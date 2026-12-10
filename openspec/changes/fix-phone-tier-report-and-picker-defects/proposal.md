@@ -216,7 +216,11 @@ master's brief:
   (`fix-contrast-sites-3`, its items 3 and 6: style rules; this batch's
   edit is one template attribute): one owner at a time, by opening —
   the lane that opens first owns the file, the other rebases after that
-  landing. Z1 is the tree's hottest file (the archived Defects
+  landing. The contrast batch's Z7,
+  `web/tests/journey/entityIdPrefixOnFill.e2e.ts`, is NOT this batch's:
+  the attach-panel cell (task 2.1) sits in the
+  `run-switcher-popover-390.e2e.ts` family or a sibling, never that
+  file. Z1 is the tree's hottest file (the archived Defects
   tab change's own warning). The first batch (`fix-test-mechanics-batch`,
   `web/tests` only) LANDED on the worktree's tip (`dfc94a2d`) after this
   clone's base: the implementer works on the tip that holds it, and any

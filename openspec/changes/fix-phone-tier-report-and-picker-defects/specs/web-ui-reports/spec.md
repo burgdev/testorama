@@ -211,9 +211,9 @@ every tier: a pick PUSHES, from every open path; stepping it (the
 Defects tab's pager, the arrow keys in its sheet and in its wide pane)
 SHALL REPLACE the entry, so a walk of rows leaves Back on the list (the
 Attachments tab has no step); dismissing it (the sheet's Back, Escape
-and backdrop, the pane's close verb, the picked row's own toggle, the
-Overview verb from 1024, the header back's pop) SHALL REPLACE the
-segment away. Below 1024, over a pick kept under another
+and backdrop, the pane's close verb, the picked Attachments row's own
+toggle, the Overview verb from 1024, the header back's pop) SHALL
+REPLACE the segment away. Below 1024, over a pick kept under another
 tab, the Overview verb is no dismissal: it PUSHES the run-summary
 sheet's own entry and the pick is dropped with it (the summary segment
 never shares a hash with a pick); browser Back from the run-summary

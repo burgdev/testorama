@@ -109,7 +109,8 @@ tree), then 2 to 6. The pins are written FIRST and run RED on the tip
 ## 2. Item 2: the attach picker's panel (Z3)
 
 - [ ] 2.1 The journey cell (the battery's `run-switcher-popover-390.e2e.ts`
-      family or a sibling), 390 touch, both themes, both mounts (the
+      family or a sibling; never `entityIdPrefixOnFill.e2e.ts`, the
+      contrast batch's Z7), 390 touch, both themes, both mounts (the
       report detail's Defects tab; the case view's Test runs tab): the
       panel wholly inside at the gutter, the page no wider, at open and
       with a search answered. ORACLE on the tip: RED: [-25, 349] and
