@@ -27209,3 +27209,48 @@ audit's branch rule; the delta's two mutants as the code review will
 run them). THE ROSTER: RUNNING (two on GLM-5.3: the batch's round 2;
 the phone batch's spec); the batch's spec lane parked until approval. IN
 FLIGHT: two (the first batch in review; the second in spec).
+
+## Beat ($T, Dec 10): THE FIRST BATCH's SPEC APPROVED in round 2 (GLM-5.3); its implementation opened; nine items where nine changes would have opened
+
+THE TEST MECHANICS BATCH, round 2 (GLM-5.3: A19's re-check tier;
+PRE-REVIEW): APPROVED, no fold, no new logic defect. The three round-1
+patches verbatim on their sites; all 35 task ids; the design still
+exactly 400 lines. THE NINE IMPLEMENTABILITY PROBES, where round 1 did
+not look, each answered from the tree: item 0's entry matches the
+ledger's shape exactly and its dead-entry test is real; item 1: every
+one of the thirty swept files has a disposition (three checked by hand:
+the compact report's quick rail carries the true class with a parse in
+its own file; two others are array slices or message truncations and
+stay); item 2: the facts named at site-class level in the design, the
+per-site read the implementer's pick among named alternatives (A4:
+clean: the behaviour and the publication mutant pin whichever is
+chosen); item 3: the settled fact is DOM-observable (the rows read
+twice; the very elements the assertions demand); item 4: the
+stable-fact helper EXISTS (`web/tests/helpers/stableFact.ts`, its doc
+carrying the two-mutant contract) and the seed's poll target exists
+(the triage queue's list endpoint); item 5: the widened fact observable
+(the registry list and its scroller: scrollHeight minus clientHeight;
+the clock stays eight seconds); item 6: no helper needed, the defects
+list the gate already calls serves each row's occurrences; item 7: why
+the one-word fix works (a type alias's right side is a closed
+structural type, so TypeScript synthesizes the implicit index
+signature; an interface is a named open type, so the claim is unsound
+and refused); item 8: the branch decidable from two DOM reads, a total
+function. THE DELTA's NEW SCENARIO, its two mutants as the code review
+will run them: the record mutant (the reason stripped from an approved
+spec, the conversions kept): nothing automated reds; the review reds,
+naming the site and the fact; the reason is recorded by the landing
+change's implementer in its approved spec; the wait mutant (the fact
+wait removed, the early read restored): the converted cell reds on its
+trigger. THE IMPLEMENTATION OPENED (GLM-5.3: A19's implementation tier
+is 5.4, spent until 15:29; a test-mechanics batch runs on 5.3 now): nine
+items in order, the red spec first, one commit per item, the focused
+cells of every touched spec, a server of its own for the journey items
+(alone and in the serial company that made them flake), every named
+mutant red, the no-pixel proof an empty diff under web/src. THE SPEED
+THIS BOUGHT: one spec, two review rounds and one implementation where
+yesterday's weight would have opened nine changes, each with its own
+spec, two or three rounds, an implementation, a check and two reviews.
+THE ROSTER: RUNNING (two on GLM-5.3: the batch's implementation; the
+phone batch's spec); nothing parked. IN FLIGHT: two (the first batch in
+code; the second in spec).
