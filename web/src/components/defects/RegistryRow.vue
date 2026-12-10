@@ -41,8 +41,22 @@
  * test-selection law: the selected band + the row's own status
  * accent) + the 600 title, never the V2 green outline card and never
  * a private band variant.
+ *
+ * THE ROW's NAME IS ITS VISIBLE TEXT (openspec fix-registry-row-name
+ * mismatch; web-ui-defects "The registry row's name is its visible
+ * text"): the list anatomy's treeitem is named by the row's OWN text
+ * parts through aria-labelledby, in DOM order, and by nothing else.
+ * THE TIP'S DEFECT: the treeitem carried an aria-label that TorListRow's
+ * own aria-labelledby over its PARTS outranked (the status part holds the
+ * bulk checkbox, the title part the open verb), so the accessibility tree
+ * named every row "Select <title> Suggested SUG-… … <title> SUG-…,
+ * Suggested, 1×, <title>" and axe's label-content-name-mismatch (WCAG
+ * 2.5.3) fired on every row and every group head. The law and its
+ * mechanics sit at `rowLabelledby` (the source), the template's
+ * separators (the tokens) and `measureClipped` (a clipped fact leaves
+ * the name).
  */
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import TorListRow from '@/components/ui/TorListRow.vue'
 import type { TorListRowSlot } from '@/components/ui/torListRow.types'
 import DefectBars from '@/components/defects/overview/DefectBars.vue'
@@ -241,11 +255,13 @@ const summary = computed(() => {
  *  the row, everything in the tooltip) */
 const titleAttr = computed(() => `${title.value} · ${summary.value}`)
 
-/** the treeitem's own accessible name (M10 + fix round 2): the li
- *  carries an explicit comma-separated name over the parts it
- *  renders, in the VISUAL order — the badge chip first (it is the
- *  first visible thing; the kind chip stands in for suggestions),
- *  then the state word, the count, the title */
+/** THE OPEN VERB's name (M10 + fix round 2; fix-registry-row-name
+ *  mismatch): the compact comma form over the parts the row renders, in
+ *  VISUAL order — the badge chip first (it is the first visible thing;
+ *  the kind chip stands in for suggestions), then the state word, the
+ *  count, the title. Until TorListRow's parts list outranked it this was
+ *  the treeitem's aria-label, dead on arrival; the verb has no visible
+ *  text, so the visible-text law does not read it, and j/k speaks it */
 const rowAria = computed(() => {
   const parts: string[] = []
   if (idChip.value) parts.push(idChip.value)
@@ -255,6 +271,112 @@ const rowAria = computed(() => {
   parts.push(title.value)
   return parts.join(', ')
 })
+
+/** THE TREEITEM's NAME (fix-registry-row-name-mismatch): the row's own
+ *  text parts, each that renders, in DOM order — the id chip, the kind
+ *  chip, the facts, the title, the override or fallback chip. This
+ *  binding REPLACES the primitive's parts list on the root (Vue merges a
+ *  fallthrough aria-labelledby over the root's own), and the treeitem
+ *  carries no aria-label at all: under a labelledby it is dead. The
+ *  primitive's parts list is not this row's name: the status part holds
+ *  the bulk checkbox and the title part the open verb (a control's name is
+ *  not a fact, the primitive's own law for `actions`), and the glyph's
+ *  state word is the facts' first word already. The counts part (the
+ *  sparkline) stays out: it contributes no visible text, and sparkAria
+ *  names the spark alone, as rowAria names the open verb */
+const uid = useId()
+const partId = (part: string) => `reg-name-${uid}-${part}`
+const ovrChip = computed(() => {
+  const source = props.row.defect?.matchSource
+  return source === 'override' || source === 'fallback'
+})
+const rowLabelledby = computed(() =>
+  [idChip.value ? partId('id') : null, kindChip.value ? partId('kind') : null, partId('facts'), partId('title'), ovrChip.value ? partId('ovr') : null]
+    .filter((id): id is string => !!id)
+    .join(' '),
+)
+
+/** THE CLIPPED FACTS (the same law): the facts box shows ONE line and
+ *  clips the facts that wrap past it (M7: a fact leaves whole, never
+ *  ellipsized; the full set rides the tooltip). A clipped fact is not
+ *  visible, so it is not in the name either: aria-hidden, MEASURED on the
+ *  box (useNameFit's lesson: which facts fit depends on the CONTENT and
+ *  the lane's width, never on the viewport alone; a container query
+ *  cannot see its own content's width). A ResizeObserver on the box and
+ *  on each fact re-measures (a font landing moves the facts without
+ *  moving the box); a facts change re-measures and re-observes (new facts
+ *  are new boxes); a fact back inside loses the mark. Both watchers flush
+ *  post, on a current DOM. With no ResizeObserver nothing is hidden and
+ *  nothing throws */
+const factsEl = ref<HTMLElement | null>(null)
+const clipped = ref<ReadonlySet<number>>(new Set())
+let factsRo: ResizeObserver | undefined
+
+/** the mark is written only when it changes: a notification that moves
+ *  nothing re-renders nothing */
+function setClipped(next: ReadonlySet<number>) {
+  const cur = clipped.value
+  if (cur.size === next.size && [...next].every((i) => cur.has(i))) return
+  clipped.value = next
+}
+
+/** every fact whose box lies below the one-line box's. A line IS the
+ *  box's height (1.3em at a 1.3 leading), so the first line ends at its
+ *  edge: the one pixel is the sub-pixel slack, and a fact straddling the
+ *  edge by less stays in the name (a word of it is still visible: safe
+ *  for the rule, which reads containment). A fact with no box (a category
+ *  the lane's container query dropped, a row not laid out) is never
+ *  marked */
+function measureClipped() {
+  const box = factsEl.value
+  if (!box) {
+    setClipped(new Set())
+    return
+  }
+  const edge = box.getBoundingClientRect().bottom + 1
+  const next = new Set<number>()
+  box.querySelectorAll('.fact').forEach((fact, i) => {
+    const rect = fact.getBoundingClientRect()
+    if (rect.height > 0 && rect.bottom > edge) next.add(i)
+  })
+  setClipped(next)
+}
+
+/** (re)observe the box and the facts it holds now; no observer, nothing */
+function observeFacts(box: HTMLElement) {
+  factsRo?.disconnect()
+  if (typeof ResizeObserver === 'undefined') return
+  factsRo ??= new ResizeObserver(() => measureClipped())
+  factsRo.observe(box)
+  for (const fact of box.querySelectorAll('.fact')) factsRo.observe(fact)
+}
+
+// the box may mount late (the list anatomy) or never (the table's): the
+// observer rides the ref itself
+watch(
+  factsEl,
+  (box) => {
+    factsRo?.disconnect()
+    if (!box) {
+      setClipped(new Set())
+      return
+    }
+    observeFacts(box)
+    measureClipped()
+  },
+  { immediate: true, flush: 'post' },
+)
+watch(
+  () => facts.value.map((f) => f.text).join('\u0000'),
+  () => {
+    const box = factsEl.value
+    if (!box) return
+    observeFacts(box)
+    measureClipped()
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => factsRo?.disconnect())
 
 /** U2: the row-level primary verb, by kind (TABLE anatomy only since
  *  R5 — the list rows carry no verbs). Defects: none (the state
@@ -409,7 +531,7 @@ defineExpose({
     }"
     role="treeitem"
     :aria-selected="current || undefined"
-    :aria-label="rowAria"
+    :aria-labelledby="rowLabelledby"
     :aria-level="(depth ?? 0) + 1"
     :data-row-id="row.id"
     :data-defect="row.defect ? row.id : undefined"
@@ -456,15 +578,25 @@ defineExpose({
          the kind chip as their identity mark, mutes the CASE badge when a
          name rides line 2) -->
     <template #id>
+      <!-- THE NAME'S SEPARATORS (the same law): a whitespace text node
+           after each name part, so the visible text tokenizes as the name
+           reads — the rule's reader concatenates text nodes, and without
+           it "…fingerprint suggestion" and "Suggested ·" glue into one
+           word. Whitespace alone inside a flex container renders nothing
+           (the nav badge's precedent): no pixel moves. No separator
+           between two facts: they are one name part, and a seam inside a
+           part reads alike on both sides -->
       <span
         v-if="idChip"
+        :id="partId('id')"
         class="idc tor-mono"
         :title="row.defect ? row.defect.id : (row.suggestion?.id ?? row.mute?.caseId)"
-      >{{ idChip }}</span>
+      >{{ idChip }}</span>{{ ' ' }}
       <span
         v-if="kindChip"
+        :id="partId('kind')"
         class="kind"
-      >{{ kindChip }}</span>
+      >{{ kindChip }}</span>{{ ' ' }}
     </template>
     <!-- LINE 1's facts (state · occurrences · last-seen · cases ·
          category). M7 (unify-defects-runs-anatomy, the reference's
@@ -474,13 +606,19 @@ defineExpose({
          (with the sparkline) drops to its own line at the trailing
          edge; the facts past the minimum wrap whole, never truncated -->
     <template #meta>
-      <span class="facts tor-nums">
+      <span
+        :id="partId('facts')"
+        ref="factsEl"
+        class="facts tor-nums"
+      >
+        <!-- a fact the box clips is out of the name too (measureClipped) -->
         <span class="facts-min">
           <span
             v-for="(f, fi) in facts.slice(0, 2)"
             :key="fi"
             class="fact"
             :class="f.drop ? `f-${f.drop}` : undefined"
+            :aria-hidden="clipped.has(fi) || undefined"
           >{{ f.text }}</span>
         </span>
         <span
@@ -488,8 +626,9 @@ defineExpose({
           :key="fi + 2"
           class="fact"
           :class="f.drop ? `f-${f.drop}` : undefined"
+          :aria-hidden="clipped.has(fi + 2) || undefined"
         >{{ f.text }}</span>
-      </span>
+      </span>{{ ' ' }}
     </template>
     <!-- LINE 1's tail: the sparkline, right-aligned next to the facts
          (the sweep's m2: one cluster), hidden below a 420px pane -->
@@ -508,16 +647,19 @@ defineExpose({
          the stretched open verb over the whole row -->
     <template #title>
       <span
+        :id="partId('title')"
         class="dname"
         :class="{ 'tor-mono': titleMono }"
-      ><span class="end-bidi">{{ title }}</span></span>
+      ><span class="end-bidi">{{ title }}</span></span>{{ ' ' }}
       <span
         v-if="row.defect?.matchSource === 'override'"
+        :id="partId('ovr')"
         class="ovr"
         title="Human pattern override: overrides match first, computed fingerprints after"
       >override</span>
       <span
         v-else-if="row.defect?.matchSource === 'fallback'"
+        :id="partId('ovr')"
         class="ovr fb"
         title="Matched via the declared fallback while the primary was down"
       >fallback</span>

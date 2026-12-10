@@ -715,10 +715,15 @@ describe('P8: the grouping tree', () => {
       const count = h.find('[data-testid="registry-group-count"]').text()
       expect(count, 'the visible count text').toMatch(/^\d+ defects?$/)
       // the name is the labelledby parts' text, the accname join between
-      // the references a space: it reads title, space, count
+      // the references a space: it reads title, space, count. Each part's
+      // text is read as the accessibility tree reads it, its edges
+      // trimmed: a whitespace-only text node at a part's edge has no box
+      // (fix-registry-row-name-mismatch R4 leaves one after the toggle,
+      // the separator the label-in-name rule's reader counts; Chromium's
+      // own name of the head is unchanged: ds-defects-look's P8/F-R2)
       const parts = (h.attributes('aria-labelledby') ?? '')
         .split(/\s+/).filter(Boolean)
-        .map((id) => document.getElementById(id)?.textContent ?? '')
+        .map((id) => (document.getElementById(id)?.textContent ?? '').trim())
       const name = parts.join(' ')
       expect(name, `${count}: the name reads title, space, count exactly once`).toBe(`${h.find('.ghead-label').text()} ${count}`)
       expect(name.split(count).length - 1, 'the count appears EXACTLY ONCE (never the hidden copy beside the visible part)').toBe(1)

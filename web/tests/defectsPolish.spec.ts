@@ -8,8 +8,11 @@
  *        title prefix (a suggestion next to its defect twin) render
  *        the KIND as an auxiliary suffix chip, ALWAYS on suggestions
  *        (the dispatch's ruling over the sweep's collision-only
- *        alternative), and the treeitem's accessible name gains
- *        separators (it read "SuggestedFailed: ... 9x").
+ *        alternative), and the treeitem's accessible name IS its
+ *        visible text (it read "SuggestedFailed: ... 9x"; the comma form
+ *        this wave pinned on it was an aria-label that TorListRow's parts
+ *        list outranked: fix-registry-row-name-mismatch re-cut the pin to
+ *        the name's source, the row's own parts by aria-labelledby).
  *   m1   the overview plot: bars capped ~24px wide (no 350px red
  *        slabs), the damped --tor-seg-failed (theme-bound, existing),
  *        ONE short caption sentence.
@@ -48,9 +51,9 @@
  * DOM structure and behavior.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type DOMWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { nextTick } from 'vue'
+import { nextTick, ref } from 'vue'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { NSelect } from 'naive-ui'
@@ -60,11 +63,13 @@ vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
 
 const routerPush = vi.fn()
 const routerReplace = vi.fn()
+/** the route's query, per cell (the M10 group cell walks in with ?group_by=status) */
+const routeQuery = ref<Record<string, string>>({})
 vi.mock('vue-router', async (importOriginal) => {
   const real = await importOriginal<typeof import('vue-router')>()
   return {
     ...real,
-    useRoute: () => ({ params: { project: 'p1' }, query: {} }),
+    useRoute: () => ({ params: { project: 'p1' }, query: routeQuery.value }),
     useRouter: () => ({ push: routerPush, replace: routerReplace }),
   }
 })
@@ -78,6 +83,20 @@ import type { SignatureDefect } from '@/components/defects/signature'
 const WEB = join(import.meta.dirname, '..')
 const src = (p: string) => readFileSync(join(WEB, 'src', p), 'utf8')
 const now = Date.now()
+
+/** axe's tokenizer in this file's words (axe-core 4.14.1, `label-content-name-mismatch`): NFKD, then whitespace and every punctuation or symbol run separate words */
+const tokensOf = (s: string) => s.normalize('NFKD').split(/[\s\p{P}\p{S}]+/u).filter(Boolean)
+
+/** the texts of the elements a treeitem's aria-labelledby names, in its order (every id resolves inside the view); the RAW text, never trimmed: a trailing space is a separator the rule's reader counts */
+function nameTexts(w: Awaited<ReturnType<typeof mountDefects>>, row: DOMWrapper<Element>): string[] {
+  const ids = (row.attributes('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)
+  expect(ids.length, 'the treeitem carries a non-empty aria-labelledby').toBeGreaterThan(0)
+  return ids.map((id) => {
+    const el = w.find(`[id="${id}"]`)
+    expect(el.exists(), `the aria-labelledby id "${id}" names an element in the view`).toBe(true)
+    return el.element.textContent ?? ''
+  })
+}
 
 // --- the fixtures: a suggestion of every kind + the defect twin --------
 
@@ -194,6 +213,7 @@ function stubMatchMedia(answers: Record<string, boolean>) {
 
 beforeEach(() => {
   Element.prototype.scrollTo = () => {}
+  routeQuery.value = {}
   apiMock.mockReset()
   mockApi()
 })
@@ -244,20 +264,58 @@ describe('M10: rows teach their kind (the suffix chip + the separated aria name)
     expect(block).not.toContain('var(--tor-text-2xs)')
   })
 
-  it("the treeitem's accessible name separates its parts (it read 'SuggestedFailed: ... 9x')", async () => {
+  it("the treeitem's accessible name is its visible text: the row's own parts by aria-labelledby, in order (it read 'SuggestedFailed: ... 9x', then a dead aria-label)", async () => {
     const w = await mountDefects()
     const row = w.find('[data-suggestion="sug-plain"]')
     expect(row.attributes('role')).toBe('treeitem')
-    // comma-separated, in the row's visual order (fix round 2: the
-    // badge chip leads — it is the first visible thing; the SUG- chip
-    // is the suggestion's identity mark since queue rows mint sug_
-    // ids, fix-suggestion-lifecycle S2 — then the state word, the
-    // count, the title)
-    expect(row.attributes('aria-label')).toBe(
+    // THE NAME'S SOURCE (fix-registry-row-name-mismatch: web-ui-defects
+    // "The registry row's name is its visible text"): the row's own text
+    // parts by aria-labelledby, in DOM order — the badge chip leads (it is
+    // the first visible thing; the SUG- chip is the suggestion's identity
+    // mark since queue rows mint sug_ ids, fix-suggestion-lifecycle S2),
+    // then the kind chip, the facts, the title. The comma form was the
+    // treeitem's aria-label until TorListRow's parts list outranked it (the
+    // name read "Select <title> Suggested SUG-… …"): it is the OPEN VERB's
+    // name now (a verb has no visible text), and the treeitem carries no
+    // aria-label at all
+    expect(row.attributes('aria-label'), 'the treeitem carries no aria-label (dead under a labelledby)').toBeUndefined()
+    // the relative times are matched by shape, never typed
+    expect(nameTexts(w, row)).toEqual([
+      'sug-plain',
+      'fingerprint suggestion',
+      expect.stringMatching(/^Suggested9×seen .+ agoassert$/),
+      'expected 200, got 500',
+    ])
+    expect(row.find('button.dopen').attributes('aria-label')).toBe(
       'sug-plain, Suggested, 9×, expected 200, got 500',
     )
-    // the defect twin's name leads with its DFC chip id
-    expect(w.find('[data-defect="d1"]').attributes('aria-label')).toBe('d1, New, 2×, expected 200, got 500')
+    // the defect twin's name leads with its DFC chip id and carries no kind chip
+    const twin = w.find('[data-defect="d1"]')
+    expect(twin.attributes('aria-label')).toBeUndefined()
+    expect(nameTexts(w, twin)).toEqual([
+      'd1',
+      expect.stringMatching(/^New2×last seen .+ ago1 caseassert$/),
+      'expected 200, got 500',
+    ])
+    expect(twin.find('button.dopen').attributes('aria-label')).toBe('d1, New, 2×, expected 200, got 500')
+    w.unmount()
+  })
+
+  it('the group row: the label and the count never glue (its name is its content, as the tip reads it)', async () => {
+    // the group treeitem is named by its content through the primitive's
+    // parts (the title toggle and the meta count); axe's reader concatenates
+    // text nodes, so "Suggested" + "4 defects" must carry a whitespace
+    // between them or the rule reads "Suggested4"
+    routeQuery.value = { group_by: 'status' }
+    const w = await mountDefects()
+    const group = w.find('[data-testid="registry-list"] > li[data-group="suggested"]')
+    expect(group.exists(), 'the status grouping renders the Suggested group head').toBe(true)
+    expect(group.attributes('role')).toBe('treeitem')
+    const [title, meta] = nameTexts(w, group)
+    expect(tokensOf(title + meta), 'the label and the count as one text: two words apart').toEqual([
+      ...tokensOf(title),
+      ...tokensOf(meta),
+    ])
     w.unmount()
   })
 })

@@ -108,8 +108,11 @@ switches.
 - **The accessible name separates its parts**: each part is its own
   element, and the root is labelled by the parts in VISUAL order (the
   registry's treeitem law, made structural); `actions` stays out of
-  the name (a verb is not a fact). The host may pass its own
-  `aria-label`.
+  the name (a verb is not a fact). The host that names the row itself
+  passes its own `aria-labelledby`; it replaces the parts list. An
+  `aria-label` cannot: the parts list outranks it. A host whose parts
+  hold a control names the row itself, and keeps the visible text
+  tokenizing as the name reads.
 - **Focus**: the li form wears `tor-ring-inset`, the inset ring of
   rows inside a scroller (L14: no ring of its own); a link row draws
   the global outline around the row.

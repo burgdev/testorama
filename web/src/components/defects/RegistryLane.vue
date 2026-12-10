@@ -1991,7 +1991,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
                   :size="12"
                 />
                 <span class="ghead-label">{{ it.g.label }}</span>
-              </button>
+              </button>{{ ' ' }}
             </template>
             <template #meta>
               <span

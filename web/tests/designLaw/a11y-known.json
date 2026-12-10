@@ -1,14 +1,7 @@
 {
   "_comment": "The \u00a78.1 a11y ratchet: PRE-EXISTING serious/critical axe findings in PHASE-E zone files (zones.md), seeded by S2 on the 2026-11-23 tree. The gate fails on NEW findings and on stale entries (shrink-only) \u2014 the owning zone lane deletes its entry when it fixes the finding. Never an out-of-zone edit from S2.",
   "key-runs-light": [],
-  "key-defects-dark": [
-    {
-      "id": "label-content-name-mismatch",
-      "selector": "li[data-row-id",
-      "owner": "S4",
-      "reason": "the registry's suggestion rows: visible text not contained in the row's accessible name (components/defects/ \u2014 S4's zone)"
-    }
-  ],
+  "key-defects-dark": [],
   "key-cases-dark": [],
   "key-board-light": [],
   "audit-report-compare-light": [
