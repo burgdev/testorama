@@ -27061,3 +27061,47 @@ queue items spot-checked; the delta testable; the gates. The lane parked
 until the verdict. THE ROSTER: RUNNING (three on GLM-5.3: the entity
 id's UI review; the test batch's spec; the law's review); PARKED (the
 law's lane; the entity id's implementer). IN FLIGHT: three.
+
+## Beat ($T, Dec 10): THE FIRST BATCH's SPEC LANDED (fix-test-mechanics-batch at f8a1a53e: nine items in one spec); its round 1 running one tier below; three items returned as product code
+
+THE FIRST BATCH UNDER A16 (a GLM-5.3 lane; four files, 728 lines; the
+design EXACTLY 400: the cap; tasks with 35 ids; one MODIFIED delta in
+journey-battery): NINE ITEMS ABSORBED, every one verified against the
+ledger with its quotes: (0) the red unit spec on the tip: RULED A LEDGER
+ROW in the spec, no product edit: the styleguide section's pill is the
+twin of the facts-line state pill (the same two tokens, already
+ledgered; it shows Open for its twin's exact reason); migrating it to
+intent tokens (the queue's old name) would misrepresent the product it
+demos: the old name is superseded by the ruling; (1) the
+character-window source pins (the ledger's 26 files; the lane's greps
+find 30 with a literal numeric slice: the enumeration at implementation
+time is authoritative; outgrowing the brief returns the item); (2) the
+journey's remaining fixed waits (the tree holds about 120
+waitForTimeout mentions: the ledgered debt closes; unrecorded debt found
+beyond the list is queued, never absorbed); (3) the dashboards'
+two-line flake at a narrow width; (4) the defects pattern's flake and
+the seed's settling; (5) the registry row-name settle poll under load;
+(6) the mobileDefectsComments gate (no open defect WITH occurrences);
+(7) the entity id spec's one-word typing fix with its ignore comment;
+(8) the quick strip snap parity AUDIT alone (a product fix it demands
+returns). THREE RETURNED AS PRODUCT CODE, each with its ledger line:
+the named card's group scope (the wire is right: the defect is the
+save-path UX), the query deadline (a Go backstop), the touch-hover
+stick (a CSS removal): to the picker, the server and the contrast
+batches. THE ZONES: web/tests only; the justfile untouched; the landing
+proof an empty diff under web/src. ONE LAW's WORDING MOVES: the journey
+battery's stable-fact requirement: its grandfathered-wait clause (which
+names this batch as the converter) re-cut into a recorded-reason rule
+with one new scenario (17 words lost, 125 gained): the one ruling the
+lane flagged for round 1. THE GATES: validate strict, the vocabulary,
+typos at the count. ROUND 1 (GLM-5.3: one tier below A19's round-1 tier,
+whose pool is spent until 15:29; round 2 on 5.4 after the reset): the
+batch against A16; item 0's twin claim in the two components; the
+delta's new rule (who records a wait's reason, where, what reds); each
+flake's FACT and its mutant (a flake fixed by widening a clock is no
+fix); item 6's condition in the journey's code; the sweep's footprint;
+A4 at the 400-line cap. The spec's lane parked until the verdict. THE
+ROSTER: RUNNING (three on GLM-5.3: the entity id's UI review; the law's
+review; the batch's round 1); PARKED (the law's lane; the batch's spec
+lane; the entity id's implementer). IN FLIGHT: three (the entity id,
+landed; the law, in review; the first batch, in review).
