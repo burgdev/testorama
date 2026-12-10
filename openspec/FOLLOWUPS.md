@@ -26624,3 +26624,48 @@ and pushed. THE ROSTER: RUNNING (four on GLM-5.3), PARKED (three
 implementers on 5.4: the compare's, the milestone's and the entity id's,
 for fix rounds once the quota resets), the dead implementer kept. IN
 FLIGHT: four (three landed, proven, awaiting reviews; one in code).
+
+## Beat (09:24, Dec 10): the milestone landing's CODE REVIEW APPROVED (GLM-5.3, one tier below); its UI review opened; the home row under the fold ruled right as built
+
+THE MILESTONE LANDING (75f754ef), CODE REVIEW on GLM-5.3 (PRE-REVIEW one
+tier below the standing fallback; the sonnet re-confirmation owed from
+Dec 13): APPROVED, no fix-first item, no fold. The zone file
+byte-identical to the landing before and after every replay. The
+focused cells 27 green. FOUR MUTANTS REPLAYED, each red and restored
+byte-exact: the landing moved back into the old handler (two red: focus
+rests on the panel; the engine byte-identical at three commits; the
+probes read the panel then the field); THE CURSOR BOUND TO THE OPTIONS
+ALONE (two red: Enter during an assigned run's first load CLEARS the
+assignment; a typed letter names an absent row; the held-load cell reds
+in both themes, and its held three-second 200 cannot trip the battery's
+guard, which counts 400-and-above, network errors and page errors
+only); A GUARD AT THE TOP OF THE KEY HANDLER (one red: a repeated
+ArrowUp must keep walking); THE HOME NOT RUN ON A CACHED OPEN (two red:
+the master's pin-4 cell). A scratch probe of two pickers in one app
+through the exit fade: no duplicate ids, each field controls its own
+listbox. The one red outside the change (the styleguide section's
+selector) confirmed pre-existing and queued. THE RULING ON THE HOME ROW
+UNDER THE FOLD: RIGHT AS BUILT: the delta's own scroll clause sits
+inside the arrows' sentence and the open's clause names no scroll; the
+house oracle the law cites, the run switcher, scrolls from the arrows
+alone (its open watcher and its settle never scroll): no drift; and
+Enter at open rewriting the same milestone is the delta's own ruled
+road (design 8 rejected Enter quiet on the current row precisely to
+keep it). The harm bounded and named: the same milestone written, the
+descendant announces the row, one arrow reveals it. QUEUED AS A
+CANDIDATE RULING (not a fix round): a scroll on the settle would be a
+deliberate improvement over the house shape, to be recorded as such.
+The three decisions where the spec was silent (the guard's lookup with
+its assertions byte-identical; the journey cells beyond the listed set;
+the failed-load cell unit-only) all read inside the letter. THE UI
+REVIEW OPENED on GLM-5.3 (the flash fallback spent; 5.3 the stronger
+anyway; PRE-REVIEW, the opus tier owed from Dec 13): pairs and the
+keyboard walk at 1440 and 390 in both themes; the ring after a pointer
+open against the house pickers; the home row confirmed or contested.
+The reviewer archived, its verdict ledgered here. THE LENS FINDING on
+the entity id's test file re-marked with its full three-line message
+(the first mark had carried the first line alone, so the check
+re-emitted it). THE ROSTER: RUNNING (four on GLM-5.3: the Defects tab's
+continuation; the compare's round 3; the entity id's code review; the
+milestone's UI review); PARKED (three implementers on the spent model);
+the dead implementer kept. IN FLIGHT: four.
