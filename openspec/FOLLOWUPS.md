@@ -25445,3 +25445,27 @@ REVIEW (GLM-5.4) and the UI REVIEW (flash; port 8960). A SLIP BY THE
 MASTER: the UI brief carried a mistyped worktree path (the lane steered
 to the right one at once). RUNNING (two: these). IN FLIGHT (three: the
 scanner waiting, the editor in its check, the registry row in review).
+
+## Beat (02:07, Dec 10): nothing new closed; the editor's check in its journeys; two reviews; the board steady
+
+THE ROSTER: RUNNING (two, GLM): the registry row's code review and UI
+review; PARKED (three): the editor's implementer (its change landed at
+70e08eb4, in its check), the registry row's (in review), the scanner's
+(approved, waiting its order); none finished since the last entry;
+nothing to archive. THE BOX: load 2.1; the demo 200 serving the dist's
+own bundle (index-DrGv4qaP.js: every archived change live); the disk
+alarm off; /home 82.0 percent (the checks' clones: the daily cleanup's
+reach); the inhibitor held; two scratch servers, both the checks' and
+reviews' own. THE TREE clean and pushed. THE EDITOR's CHECK on 70e08eb4
+(started 01:56): the build, both seeds and both identities green; the
+journeys running; the 48 spec files to follow. SINCE THE LAST BEAT
+(01:07): ONE CHANGE LANDED, the editor's four words (70e08eb4: pending
+its check and archive; the first of the forced pair); THE REGISTRY ROW
+IMPLEMENTED (a0826134: a row's name 31 words to 14) and in review. THE
+FORCED PAIR: the editor's change archives when its check is green; THE
+SCANNER (approved in its reviews) lands after it, reading zero, its
+block re-cut after the editor's paragraph. OPEN CHANGES: three (the
+scanner waiting; the editor in its check; the registry row in review).
+THIRTY-SEVEN landed in the Dec 8 to 9 wave; CLAUDE's weekly limit closed
+until Dec 13, 23:00 (the wake claude-weekly-resume-1213 at 23:27 that
+day); every verdict since Dec 9, 18:20 a fallback's, PRE-REVIEW.
