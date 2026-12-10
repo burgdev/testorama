@@ -35,10 +35,15 @@ history entry at every tier: a pick PUSHES, from every open path;
 stepping it (the pager's previous and next, the arrow keys in the
 sheet) SHALL REPLACE the entry, so a walk of rows leaves Back on the
 list; dismissing it (the sheet's Back, Escape and backdrop, the pane's
-close verb, the Overview verb, the header back's pop) SHALL REPLACE the
-segment away. A test opened from the picked row's tests list SHALL push
-its selection with the pick kept beside it, and browser Back from that
-test SHALL return to the picked row's detail, inside the report. A pick
+close verb, the Overview verb from 1024, the header back's pop) SHALL
+REPLACE the segment away. Below 1024, over a pick kept under another
+tab, the Overview verb is no dismissal: it PUSHES the run-summary
+sheet's own entry and the pick is dropped with it (the summary segment
+never shares a hash with a pick); browser Back from the run-summary
+sheet returns to that tab with the pick standing unshown. A test opened
+from the picked row's tests list SHALL push its selection with the pick
+kept beside it, and browser Back from that test SHALL return to the
+picked row's detail, inside the report. A pick
 made while a test is open SHALL replace (the open test keeps the detail
 location until it closes; no entry that Back would pop to an identical
 view). A pick that changes because the picked row itself changed (a
@@ -288,8 +293,8 @@ dropped.
 - **THEN** the hash keeps the pick beside the new fact
   (`#<rid>&tab=defects&pick=<id>`, `#tab=<key>&pick=<id>`); under the
   other tab the pick stands unshown (no sheet below 1024, the plane back
-  to the test/overview payload at wide) and its detail returns with the
-  Defects tab
+  to its own payload at wide: a test, the overview or the Attachments
+  tab's preview) and its detail returns with the Defects tab
 
 #### Scenario: A hand-edited pick never breaks the report
 

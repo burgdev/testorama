@@ -89,11 +89,13 @@ fold's mirror). Undecodable: absent.
 | a dismissal (the sheet's paths, the pane's close, the Overview verb at wide, the header back's pop) | replace | dropped |
 | the hand-off | replace | replaced, or dropped when no row remains (the hash's other segments kept, under any tab) |
 | a selection (open, step, dismiss) and the fold | the selection's own law | KEPT |
-| a tab click | push | KEPT (over a shown pick, wide-only: below wide the pick's sheet inerts the strip); under another tab the pick stands UNSHOWN: no sheet below 1024, the plane back to the test/overview payload at wide, its detail back with the tab |
+| a tab click | push | KEPT (over a shown pick, wide-only: below wide the pick's sheet inerts the strip); under another tab the pick stands UNSHOWN: no sheet below 1024, the plane back to its own payload at wide (a test, the overview, the Attachments tab's preview), its detail back with the tab |
 | the summary push (the Overview verb below wide) | push | over a shown pick it never fires (the sheet's inert set); over an unshown pick the head is live, it fires, and the pick is dropped: Overview ends the pick at every tier |
 
-Only a dismissal or a hand-off drops it: nothing else is the end of a
-pick. A pick under an open test replaces because a push there would
+Only a dismissal or a hand-off drops it (the Overview verb ends the
+pick wherever it fires: the dismissal's replace at wide, the summary
+sheet's own push below wide); nothing else is the end of a pick. A pick
+under an open test replaces because a push there would
 leave Back popping to an identical view.
 
 THE READER: the route watcher writes the pick into the two refs by the
