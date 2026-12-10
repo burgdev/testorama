@@ -27817,3 +27817,53 @@ against the phone batch. THE ROSTER: RUNNING (three on GLM-5.4: the
 phone batch's round 1; the picker batch's spec; the contrast batch's
 round 2); PARKED (the phone spec's lane and the contrast spec's lane
 until approval). IN FLIGHT: three.
+
+## Beat ($T, Dec 10): the phone batch's spec, round 1 FIX-FIRST on three logic defects (a tripwire in no zone; a scanner letter that reds three innocent files; a mutant against a selector that does not exist); the fix round running; A SERVER DEFECT CONFIRMED ON THE TIP and queued first
+
+THE PHONE-TIER BATCH, round 1 (GLM-5.4; PRE-REVIEW): FIX-FIRST on
+THREE logic defects plus five verbatim folds and two budget cuts:
+twenty-one exact patches over five files; after them the design 400
+lines, the tasks 52 ids, the deltas' lost words unchanged, validate
+strict green. THE THREE DEFECTS, each one that would have cost a wasted
+implementation: F1 THE TRIPWIRE IS IN NO ZONE: the first batch's re-cut
+cell in composedResultDetail.spec.ts reads the base tags rule from the
+tail after the last style tag; item 7's move empties that tail and reds
+the cell; no zone, task or journey names the file: the patch gives the
+zone the cell and re-cuts it WITH the move (its oracle: the move alone
+reds the old cell). F2 THE NEW SCANNER ARM's LETTER REDS THREE INNOCENT
+FILES: any non-whitespace text outside a style block reds, and three
+components open with a documentation comment before their script tag
+(CompareSection, LangIcon, CompareResultsView): the tree pin could never
+go green; with a BLOCK COMMENT not text exactly the two offenders red
+(the design's own oracle numbers already assumed that skip): the patch
+fixes the one phrase in the design and the delta and adds the
+file-header fixture. F3 ITEM 6's ACTIVE STATE DOES NOT EXIST: no active
+rule for the toggle in the file or the base sheet; its mutant is
+SURVIVED by the named cells; the real loss is the two base rules below
+the hover line: the claim drops, the source cell pins those rules, the
+mutant's loss renamed. THE RULINGS THAT STOOD: the batch lawful under
+A16; the report view and its hash built on the archived Defects tab's
+law (every table cell true against the landed code); the scanner files
+free (no change in flight names them); items 1 to 5 and 7 right in their
+mechanisms (the engine's default verified verbatim; item 3's fix the
+pointerdown guard, the keyboard path untouched; item 4's keys from the
+pane the registry's posture, the layer pop the report's own eager-image
+defect, the layer-root focus the engine's; item 5's card grammar the
+law's letter, the milestone widening the same overhang; the sweep had
+silently skipped the report's menu: re-measured: no defect); the deltas'
+every lost span the picked row extended to either kind; MODIFIED right
+for G8 (the home of the grammar); A4 clean at the cap. THE FIX ROUND:
+the SAME lane, woken on a prompt with the twenty-one patches, and told
+to run the corrected scan on the tree itself before applying F2
+(exactly two offenders red). A SERVER DEFECT CONFIRMED ON THE TIP BY THE
+MASTER (for its own change, QUEUED FIRST in the server's order:
+fix-filter-group-membership-persist, P1: a write that accepts data and
+discards it): in `internal/query/service.go` (about line 2767) the
+update path takes a filter whose scope is not the group scope through
+an else branch that CLEARS FilterGroupID whatever the client sent, and
+the request answers 200; the group scope's own check reads the RBAC
+groups table (a 404 when absent): the membership never persists, since
+7a334dd6 (2026-11-03, the user-management change). THE ROSTER: RUNNING
+(three on GLM-5.4: the contrast batch's round 2; the picker batch's
+spec; the phone batch's fix round); PARKED (the contrast spec's lane
+until approval). IN FLIGHT: three.
