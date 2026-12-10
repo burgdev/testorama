@@ -27999,3 +27999,31 @@ comes LAST, built on the contrast landing (by then the file's landed
 text carries the contrast's two rules). THE ROSTER: RUNNING (three on
 GLM-5.4: the contrast batch's implementation; the picker batch's spec;
 the phone batch's fold round); nothing parked. IN FLIGHT: three.
+
+## Beat ($T, Dec 10): the phone batch's folds landed (6c79eaa1); its implementation opened, the shared file's item last; three of the four batches now in code or review
+
+THE PHONE-TIER BATCH's FOLD ROUND (the same lane; one commit; the five
+files BYTE-IDENTICAL to the reviewer's simulated copies): FOLD A
+THROUGH THE ASSEMBLER (the dismissal list's phrase changed in the lane's
+build script, the delta REGENERATED, never past the tool; the assembler's
+check: both deltas equal their derivation; the lost words per block
+unchanged); FOLD B on the two documents (the entity-id journey is the
+contrast batch's: never this batch's). LANDED at 6c79eaa1 (the scoped
+toggle confirmed on the worktree by a whitespace-joined read: it wraps
+across two lines); validate strict; the vocabulary; typos at the count.
+THE SPEC APPROVED IN TWO ROUNDS (both GLM-5.4); the spec's lane
+archived. THE IMPLEMENTATION OPENED (GLM-5.4): seven items in the
+design's order, one commit each, each product item's journey cell RED on
+the tip first (the tip built once for the before-reds), the G8 scan run
+on the tree before and after the moves, the tripwire cell re-cut WITH
+the move, the pairs at four widths in both themes for the UI review,
+the revived rules' baselines re-taken by hand and recorded. THE SHARED
+FILE (ResultDefectLinks.vue): BY OPENING the contrast lane owns it
+first: the phone lane does that item LAST, on the worktree's landed text
+(which by then carries the contrast's two rules), and says which text it
+built on. A typo of the master's in one example command of the brief
+(the file's name) corrected by a steering message. THE BOARD: three
+lanes on the strong pool (the contrast batch's implementation; the
+picker batch's spec; the phone batch's implementation); nothing parked.
+IN FLIGHT: three. THE NEW MODEL's STATE: the first batch closed; the
+second and the third in code; the fourth in spec.
