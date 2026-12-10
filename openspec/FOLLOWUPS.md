@@ -27407,3 +27407,23 @@ completed in the registry: nothing to delete. THE FIRST BATCH's CHECK
 (a train of one: port 8963, compile slot one) running. THE ROSTER:
 RUNNING (three on GLM-5.4). IN FLIGHT: three (the first batch landed,
 in its check and review; the second and third in spec).
+
+## Beat ($T, Dec 10): the first batch's committed-tree check FULLY GREEN (348 journeys, 1115 spec tests, 34 cells); three lanes on the strong pool; the board sound
+
+THE FIRST BATCH's CHECK (dfc94a2d, a train of one, port 8963): DONE
+15:40: THE 48 SPEC FILES all rc 0, 1115 tests passed; THE JOURNEYS 348
+passed (the battery grown by this batch's own cells), none failed, 4
+skipped (13.2 minutes); the cells 34 passed; the token lint, the
+vocabulary, the zones, validate and lint all 0; the identity MATCH
+twice; its server stopped. The landing is proven as a committed tree:
+its CODE REVIEW is running (GLM-5.4); the demo rebuild follows at its
+close (test files alone: the bundle's pixels do not move). THE BOARD: up
+five days; load 2.1 (three lanes, each with its own server: the phone
+batch's spec on 8978, the contrast batch's spec on 8981, the code
+review on 8980); the demo 200 serving the dist's own bundle
+(index-Kgu9m2jK.js); the disk alarm off; /home 83.0 percent (the
+threshold 88); the inhibitor held; both compile slots free; the tree
+clean and pushed (HEAD 2ef95e43). THE ROSTER: RUNNING (three on
+GLM-5.4: the first batch's code review; the phone batch's spec; the
+contrast batch's spec); nothing finished, nothing unledgered. IN
+FLIGHT: three.
