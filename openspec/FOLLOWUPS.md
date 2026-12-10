@@ -25680,3 +25680,112 @@ shape. THE RISKS: the gate's opaque two-token compositor is new machinery
 drift, not the step-up (the labels do not render in the rail today); a
 tie base-and-target unreachable by the computed. THE REVIEW: flash round 1
 (PRE-REVIEW). RUNNING (four). IN FLIGHT (four, in spec).
+
+## Beat (04:33, Dec 10): FOUR changes in flight, every one at spec review; three first-round verdicts (two approved with folds, one fix-first, its fix round landed); the Defects tab's phone defect ruled a product fix; the entity id's finding grown to five fills
+
+THE ROSTER: RUNNING (four: the second-round re-checks of the compare
+base row's, the milestone picker's and the Defects tab's specs on
+GLM-5.4; the entity id prefix's first round on flash) and ONE PARKED
+(the Defects tab's spec fix lane, until its spec is approved). IN
+FLIGHT: FOUR (the cap, A14): fix-compare-base-row-tint-contrast,
+fix-milestone-picker-keyboard-model, fix-defects-tab-390-no-detail,
+fix-entity-id-prefix-on-fill. No landing to the demo this beat (the
+board: the demo 200 serving the dist's bundle; the tree clean and
+pushed; load about 1.8; /home 82 percent).
+THE COMPARE BASE ROW's SPEC (dd743e93) AND THE MILESTONE PICKER's
+(51683e18): round 1 on flash: EACH APPROVED WITH FOLDS, NO LOGIC
+DEFECT. The compare's: 5 of 5 rulings confirmed in source (the words
+step and the tint tokens stay; no design-system delta owed: the new fill
+kind is the compare requirement's own gate machinery; the fail-closed
+compositor; the delta verbatim but a semicolon and one bullet; the pins
+killable: the axe cell's honest mutant a live drift of the tint, not
+the step-up, because the labels render nowhere on the tint today); 23
+numbers re-derived from the token values within 0.02. The milestone's:
+the six laws consistent with the house, not a second model (K2 to K5
+read unchanged with the field as the panel's one tabbable; laws 3 and 4
+the grouping and filter pickers' cursor laws shape for shape); the cause
+verified in code (onOpen awaits its tick inside the emit; openNow queues
+the panel focus last; the engine wins); the delta 38 kept, 177 added, 0
+lost; the repeat and the press guards kept. THE MASTER's FOLDS (A8;
+b0aab44d; six, each on its exact line span, each proven by grep WITH ITS
+NEIGHBOURS READ): the compare's band range follows its own evidence
+(1.31 to 1.59, two design sites) and its task 2.1 names the FillKind
+comment the new dark shape makes stale; the milestone's scenario 4 and
+scenario 6 name their pin's mutants, and its design 3.4 names the
+ArrowUp-from-nowhere split as a ruling (THE MASTER VERIFIED IT IN SOURCE
+FIRST: the grouping picker takes both arrows from nowhere to its first
+row; the run switcher takes ArrowUp to the last). Round 2 on GLM-5.4
+for both.
+THE DEFECTS TAB's SPEC (09e798db): round 1 on flash FIX-FIRST: THE FOUR
+DELTAS CLEAN and the master's rulings all held against the tip's real
+code (the stale requirement rightly rewritten: its two old scenarios are
+false on the product; the header back CARRIED BY THE DELTA, no
+side-fix; the sheet right by the Workspace law and the registry's oracle
+read at byte level; the URL law at wide right; the auto-pick writes
+nothing today; the zones disjoint) but ONE MECHANICS DEFECT in design
+3's writers' table: below wide the Overview verb IS the summary push,
+and the summary push NEVER FIRES over a standing pick (the pick's sheet
+is open and TorSheet's layer stack inerts the Overview button): the
+table's last row gave that one verb opposite pick cells, and pin 6
+(each row) would have pinned a dead row as truth, building a
+pick-keeping summary hash no delta grants. THE FIX ROUND (9adbf9c1): the
+row split in two (a tab click: kept, wide-only over a pick; the summary
+push: never fires over a standing pick), task 2.1 asks no pick of the
+summary hash, and three precision folds (the overview empty state
+restated: the one collateral loss of the rewrite; the dismissal
+scenario names the report header's back verb; the opened-by list names
+a URL that carries the pick); the deltas rebuilt through the lane's own
+tool; four files, 12 lines gained, 7 lost, exactly the four items; the
+lane read every splice's neighbours before and after. Round 2 on
+GLM-5.4. THE LANE's RETURNED ITEMS (queued): the Attachments tab's
+preview is the same class (1440 opens the plane; 820 and 390 open
+nothing); the wide pane's defect pager titles promise the arrows and
+Esc, and neither key acts there.
+THE ENTITY ID PREFIX's SPEC (198fac53; GLM-5.4; eight files; the design
+199 lines; five deltas: four requirements ADDED, none of them in its
+main spec; web-ui-shell's entity id requirement MODIFIED, losing only
+the six words of the old two-tone sentence): THE FINDING IS LARGER THAN
+ITS REPORT: FIVE fills across three hosts read under AA (computed chain,
+pixel, axe and the gate's math agreeing; 1440 and 390): the Defects
+picker's cursor row 3.67 dark; the match row at rest 4.42 light and
+under the pointer 4.09 light; the interactive chip's own hover fill
+inside the primitive 4.09 light; the Defects tab's row 4.52 in both
+themes and 4.98 light selected; the detection policy row; at rest every
+surface identical after. THE RULING: neither of the brief's two shapes
+survives the law (a step-up in the primitive naming a host class would
+be the first ui-to-host dependency, against DESIGN.md 2.1's one
+direction; a host reaching the inner span needs a deep selector, which
+G5 refuses): THE ROOT CARRIES THE PREFIX's INK and EACH FILL STEPS THE
+ID THROUGH ITS ROOT with a G5-shaped step-up IN THE FILL's OWN FILE
+(scoped CSS reaches a child's root, which carries the host's scope);
+the primitive's own chip fill pairs its ink in the same rule; two dead
+host root colours drop; G7 (the cross-file arm) QUEUED with its wording,
+not absorbed. THE ZONE GREW PAST THE BRIEF by the three hosts' style
+blocks (flagged to its review). Round 1 on flash. ITS RETURNED ITEMS
+(queued): the Attach verb's label on the cursor row 3.23 dark (the
+button family's); the picker's cursor is not parked when the first row
+is linked. A SEQUENCING FACT: this change and the compare base row's
+both own web/tests/statusContrast.spec.ts (the gate's fill kinds and
+sites): ONE OWNER AT A TIME: the compare's implementation lands first,
+this one's builds on the landed tip.
+THE QUEUE's ADDITIONS this beat: the grouping picker's ArrowUp from
+nowhere (it takes the first row where the run switcher and the milestone
+picker take the last: the house split, to rule); the compare page's
+.setbase verb muted on the dark hover fill 4.11 (under AA); the report
+Matrix tab's base row renders no label chips (the viewed variant is
+dropped from the rows, so its doc is never fetched); the grouping and
+filter pickers' rows are tab stops too (4 of 10 and 11 of 17 tabbables).
+THREE LESSONS, THE MASTER's OWN: (1) a retry loop must READ THE ERROR,
+never name a guess: my loop printed "lock" for six failures that were a
+missing message file (the first attempt had died before writing it), and
+I believed a lock; (2) git checkout of a commit's paths STAGES as it
+checks out: the proof of a landing read git diff --cached, not git diff
+(an empty working-tree diff read as a failed landing); (3) A SPEC LANE
+STAYS PARKED UNTIL ITS SPEC IS APPROVED, as an implementer does: I
+archived the Defects tab's spec lane at its finish and its fix round
+could not return to its author (A7): a new lane continued in its clone.
+Then I archived the entity id's spec lane the same way, by habit, one
+beat after ruling otherwise: the rule is only a rule when the hand
+follows it. No other lane is affected: the four in flight have a
+parked-or-running review, and a fix round that cannot return to its
+author takes a new lane in the same clone with the record.
