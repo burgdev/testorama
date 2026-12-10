@@ -26473,3 +26473,22 @@ IMPLEMENTATION; the compare's second fix round; the milestone landing's
 code and UI reviews); PARKED (three: the compare's, the milestone's and
 the entity id's implementers). IN FLIGHT: four (two landed, one held
 at its tip, one in code).
+
+## Beat (08:07, Dec 10): the board steady; the milestone landing's check past its cells; four lanes running, nothing unledgered
+
+THE BOARD: up four days; load 4 to 7 on twenty cores; the demo 200
+serving the dist's own bundle (index-7kt74kEm.js); the disk alarm off;
+/home 82.0 percent (about 246 GB free: the scratch clones take two to
+three GB an hour while three landings are in work; the cleanup threshold
+88 percent stands); the inhibitor held; compile slot one held by the
+milestone landing's check, slot two free; the tree clean and pushed
+(HEAD 07e6afc5). THE ROSTER: RUNNING (four: the Defects tab's
+IMPLEMENTATION; the compare's second fix round; the milestone landing's
+code and UI reviews), PARKED (two: the milestone's and the entity id's
+implementers); nothing finished, nothing unledgered. IN FLIGHT: four
+(two landed: the compare's awaiting its second fix, the milestone's
+awaiting its check and reviews; the entity id's held at its tip for the
+compare's second fix; the Defects tab's in code). THE MILESTONE LANDING's
+CHECK (75f754ef, port 8967): the build by hand clean, types clean, the
+identity MATCH; THE CELLS rc 0 (the a11y gate, the nine key views and
+the styleguide sections); the journeys running.
