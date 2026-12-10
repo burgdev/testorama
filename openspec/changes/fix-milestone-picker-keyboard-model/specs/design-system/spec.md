@@ -49,7 +49,11 @@ model:
   the open) runs first; the picker's own landing SHALL be queued after it,
   from a watcher on the open (the shape the grouping picker, the filter
   picker and the run switcher land by). A focus call awaited inside the
-  `update:open` handler runs BEFORE the engine's and is undone by it.
+  `update:open` handler runs BEFORE the engine's and is undone by it. A
+  re-click on the trigger inside the exit fade takes the engine's retake
+  branch, which emits no `update:open`: no host's landing runs there and
+  focus rests on the panel, in every search-first host alike; that path
+  is the engine's owner's, outside this law.
 - THE OPTIONS SHALL BE NO TAB STOPS. Each option SHALL stay its row button
   and carry `tabindex="-1"` and an id; the field SHALL be the panel's one
   tabbable control. By the keyboard contract Tab from the field SHALL close the panel
@@ -94,8 +98,9 @@ model:
   current assignment's option alike: the road by which a derived assignment
   becomes manual), the create option creates the milestone and assigns it,
   the clear option clears; with the cursor nowhere Enter SHALL be quiet
-  (nothing written, the picker open). A repeated keydown (the key held from
-  the trigger's own activation) SHALL commit nothing. Escape stays the
+  (nothing written, the picker open). A repeated Enter keydown (Enter held
+  from the trigger's own activation; the arrows keep their repeat) SHALL
+  commit nothing. Escape stays the
   engine's.
 - A pointer press on any part of the picker's content under the panel but
   the field (the list, the notes, the space between and around them) SHALL
@@ -232,8 +237,9 @@ model:
   hold the clear option or the create option; the name typed on the empty
   note raises the listbox with the create option alone, and the field then
   reads `aria-expanded="true"`, names the create option, which is the one
-  selected option, and Enter creates that milestone and assigns it (the two
-  existing mutants; the cursor bound to the options alone: ArrowDown during
+  selected option, and Enter creates that milestone and assigns it
+  (`aria-expanded` pinned true and the settle dropped; the cursor bound to
+  the options alone: ArrowDown during
   an assigned run's first load rests it on the unrendered clear option and
   Enter CLEARS the assignment; a letter typed during the load names a row
   that is not under the panel: `aria-valid-attr-value` critical)
