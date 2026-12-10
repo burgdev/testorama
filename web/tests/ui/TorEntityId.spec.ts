@@ -44,6 +44,7 @@ interface EidProps {
 }
 
 function mountId(props: EidProps) {
+  // pi-lens-ignore: 2322
   return mount(TorEntityId, { props, attachTo: document.getElementById('app')! })
 }
 
