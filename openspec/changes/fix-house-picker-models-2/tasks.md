@@ -46,15 +46,17 @@ under two words with linked rows first, one saved filter.
       the arrows' walk and scroll; the hover moves the cursor only; axe zero
       over every panel.
 - [ ] 0.2 The unit cells (design 7), written first and run on the tip.
-      ORACLE: RED on the IME's Escape (four components, the star-name
-      field, `TorFilter.vue`'s save form and rename field), the Escape
-      listener on `TorFilter.vue`'s four panel roots, the `tabindex` of
-      the options, the stubbed `scrollIntoView` never called on a settle, the
-      park, the `group` entry, the expand dialog's `dirty` (never true: under a name, a
-      rename, a drift); the bar input's panel-closing branch; its three text
-      entries' missing guards; GREEN on the tip and
-      staying green: the standing cells of the six spec files (the
-      emulation's 460 of 462).
+      ORACLE: RED on the IME's Escape (four components, the star-name field,
+      `TorFilter.vue`'s save form and rename field), the Escape listener on
+      `TorFilter.vue`'s four panel roots, the `tabindex` of the options, the
+      stubbed `scrollIntoView` never called on a settle, the park, the
+      `group` entry, the expand dialog's `dirty` (never true: under a name,
+      a rename, a drift); the bar input's panel-closing branch; its three
+      text entries' missing guards; GREEN on the tip and staying green: the
+      bar input's blur under a consumed key (a popover open, the input
+      focused: no blur; RED with the first branch struck and the blur left
+      bare: the round-3 review's measure); the standing cells of the six
+      spec files (the emulation's 460 of 462).
 - [ ] 0.3 The BEFORE pairs on the lane's own server: the Tab walks, the
       milestone picker's open, the run switcher's widened list, the defect
       picker's fresh answer, the save form's scope row, at 1440 and 390 in
@@ -126,13 +128,19 @@ under two words with linked rows first, one saved filter.
 - [ ] 3.4 The eleventh site and the text entries (design 3, R1): the bar
       input's `onInputKeydown` loses its first branch (a panel closed by its
       own hand: the stack's or the engine's close stands in both mounts) and
-      keeps its blur behind the stack's guard; the chip's value edit's cancel
-      and the text-mode bar's clear (`onTextKeydown`) take the same guard
-      (`isComposing`: an IME's Escape is the IME's); the token grip's release
-      stays (a button starts no composition); `TorFilterLane.vue` is no zone:
-      its like handler returns. ORACLE: pin 6 green for the bar's three text
-      entries; pin 22's third clause; the standing cell "Escape clears" (the
-      text mode) stays green.
+      keeps its blur behind the stack's TWO guards (`isComposing`: an IME's
+      Escape is the IME's; `defaultPrevented`: a key the stack consumed
+      closes the top layer only, so under an open panel the input is never
+      blurred); the chip's value edit's cancel and the text-mode bar's clear
+      (`onTextKeydown`) take the composition guard (`isComposing`: an IME's
+      Escape is the IME's); the token grip's release stays (a button starts
+      no composition); `TorFilterLane.vue` is no zone: its like handler
+      returns. ORACLE: pin 7's page cell (a popover open and the input
+      focused: the first Escape closes the popover and keeps the input and
+      the overlay, the second blurs); pin 22's third clause and its
+      eleventh-site cell green for the bar's three text entries (an
+      `isComposing` Escape leaves each edit standing); the standing cell
+      "Escape clears" (the text mode) stays green.
 
 ## 4. Z2 to Z5: the settle's scroll (item 4)
 
@@ -191,17 +199,19 @@ under two words with linked rows first, one saved filter.
       7); the dirty-ask cells through the expand dialog's save form (an
       applied filter enables the save verb: a fact); axe over every panel in
       each state at zero.
-- [ ] 7.4 The mutants of design 7 by hand, each restored and logged (A9):
-      an option's `tabindex` dropped (twice); the nav made untabbable; a
-      local Escape handler restored (at each of the ten sites); the eleventh
-      site's branch restored; a guard dropped from each of the bar's three
-      text entries; one handler put back for pin 22 (in a picker file; on a
-      panel root); the settle's scroll dropped
-      (five times); the scroll inside `settleCursor`'s late branch; the
-      scroll bound to the cursor's state; the park back to row 0; the park
-      on row 0 whatever its link; the `dirty` predicate never true; the
-      predicate blind to the save form's name or the typed rename; the
-      rename field's handler restored; `disabled: false` restored.
+- [ ] 7.4 The mutants of design 7 by hand, each restored and logged (A9): an
+      option's `tabindex` dropped (twice); the nav made untabbable; a local
+      Escape handler restored (at each of the ten sites); the eleventh
+      site's branch restored (its cell reds); the blur's `defaultPrevented`
+      guard dropped (pin 7's page cell reds: the input blurred and the
+      overlay collapsed under the first key); a guard dropped from each of
+      the bar's three text entries; one handler put back for pin 22 (in a
+      picker file; on a panel root); the settle's scroll dropped (five
+      times); the scroll inside `settleCursor`'s late branch; the scroll
+      bound to the cursor's state; the park back to row 0; the park on row 0
+      whatever its link; the `dirty` predicate never true; the predicate
+      blind to the save form's name or the typed rename; the rename field's
+      handler restored; `disabled: false` restored.
 
 ## 8. Z9: the deltas
 

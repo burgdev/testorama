@@ -65,61 +65,63 @@ pathspec. Six items, each with its measure, its ruling and its pins:
   the only host that can show it: measured); no line moves (an edit
   whose difference no state shows has no red oracle, A9); a comment
   fold at the two arrows names the ruled shape.
-- **3. THE FIRST-ESCAPE LAW (absorbed; design 3).** Measured: on the
-  page mount ONE Escape closes each picker, a typed scope included (the
-  stack's capture-phase listener first): the pickers' local two-step
-  branches are dead there. They are not dead everywhere: AN IME's
-  ESCAPE (a composition set through the CDP; the browser's own keydown,
-  `isComposing` true) CLOSES the grouping picker, the filter picker,
-  the run switcher and the defect picker, where the stack leaves that
-  key to the IME by its own guard; the milestone picker (no local
-  handler) stays open; the grouping picker's star-name field, a FIFTH local
-  handler the round-1 review measured, collapses its star form. RULED:
-  Escape is the engine's alone; the four
+- **3. THE FIRST-ESCAPE LAW (absorbed; design 3).** Measured: on the page
+  mount ONE Escape closes each picker, a typed scope included (the stack's
+  capture-phase listener first): the pickers' local two-step branches are
+  dead there. They are not dead everywhere: AN IME's ESCAPE (a composition
+  set through the CDP; the browser's own keydown, `isComposing` true) CLOSES
+  the grouping picker, the filter picker, the run switcher and the defect
+  picker, where the stack leaves that key to the IME by its own guard; the
+  milestone picker (no local handler) stays open; the grouping picker's
+  star-name field, a FIFTH local handler the round-1 review measured,
+  collapses its star form. RULED: Escape is the engine's alone; the four
   components' local Escape branches, the star-name field's,
-  `TorFilter.vue`'s four panel roots' and its named card's rename field's are
-  struck (ten sites; the popover contract's "never a
-  local Escape handler" true in the five pickers' fields and the expand
-  dialog's own panels), the IME's Escape
-  leaves every picker, the star form, the save form and the named card open. THE INLINE VARIANT: the first
-  Escape in the inline picker, the save form and the value step closes the
-  whole expand dialog with its draft and the typed name (measured, all four
-  cells). RULED ON THE HOUSE's DIRTY LAW, WHICH REACHES THE EXPAND DIALOG
-  (it holds unsaved input, a draft Cancel discards and Apply saves, and
-  declares none today): design-system "TorDialog mask taps close closable
-  dialogs" ("a dirty-guarded dialog SHALL interpose its inline ask"),
-  web-ui-shell "Open, back and close" ("a surface with a dirty state SHALL
-  register it on its layer's dirty contract"; its scenarios "Unsaved dialog"
-  and "Forward with unsaved input"), web/STYLEGUIDE.md ("The dirty guard is
-  every layer's"), web/styleguide/TorDialog.md (`dirty`: "declare unsaved
-  input"). The dialog DECLARES its dirty state (the draft drifted from the
-  applied filter; a nested panel's typed value: the save form's name, the
-  named card's rename or edited expression) under a label naming what is
-  lost: a dirty dialog's first Escape, from any of its panels, shows the
-  inline ask and closes nothing (the form keeps its name under it), Keep
-  editing keeping all and Discard closing all; a clean dialog closes as
-  today; no panel of the dialog carries a local Escape handler (emulated on
-  three builds: a root or the rename field's handler left standing, the ask
-  stood over an EMPTIED form or a COLLAPSED rename form). THE TEXT
-  ENTRIES' OWN (the round-2 return, measured in the fix round on the same
-  build): the bar input's handler closed a panel by its own hand under a
-  dirty dialog's ask (an ELEVENTH site, struck) and, with no panel, blurred
-  the input under an IME's Escape as under a real one; the chip's value
-  edit's cancel and the text-mode bar's clear, and the RSQL lane's cancel
-  (outside the zones), were fired by an IME's Escape alike. RULED: a text
-  entry's own act, with no layer for the stack to act on, is not struck (a
-  spec'd or pinned road): it takes the stack's own guard (`isComposing`) in
-  the zones and returns outside them, with the master's named outside sites
-  (rename and label cancels: the same class by reading). THE PATTERN: the
-  house's pickers carried local Escape handlers as a habit; the contract's
-  "never a local Escape handler" is the law; this batch strikes every layer
-  close by a local hand in its zones (eleven sites) and guards the text
-  entries' own acts, and a SOURCE-LAW PIN keeps them out (pin 22: the five
-  picker files name no keydown Escape handler; no panel of the bar answers
-  an IME's Escape by its own hand; one handler put back reds it; RED on the
-  tip, green with the strike in this lane's scratch cells). O-1 is a
-  defect against that law, closed here; a PANEL-FIRST Escape (a layer per
-  inline panel) stays RETURNED as a candidate ruling (the stack owner's).
+  `TorFilter.vue`'s four panel roots' and its named card's rename field's
+  are struck (ten sites; the popover contract's "never a local Escape
+  handler" true in the five pickers' fields and the expand dialog's own
+  panels), the IME's Escape leaves every picker, the star form, the save
+  form and the named card open. THE INLINE VARIANT: the first Escape in the
+  inline picker, the save form and the value step closes the whole expand
+  dialog with its draft and the typed name (measured, all four cells). RULED
+  ON THE HOUSE's DIRTY LAW, WHICH REACHES THE EXPAND DIALOG (it holds
+  unsaved input, a draft Cancel discards and Apply saves, and declares none
+  today): design-system "TorDialog mask taps close closable dialogs" ("a
+  dirty-guarded dialog SHALL interpose its inline ask"), web-ui-shell "Open,
+  back and close" ("a surface with a dirty state SHALL register it on its
+  layer's dirty contract"; its scenarios "Unsaved dialog" and "Forward with
+  unsaved input"), web/STYLEGUIDE.md ("The dirty guard is every layer's"),
+  web/styleguide/TorDialog.md (`dirty`: "declare unsaved input"). The dialog
+  DECLARES its dirty state (the draft drifted from the applied filter; a
+  nested panel's typed value: the save form's name, the named card's rename
+  or edited expression) under a label naming what is lost: a dirty dialog's
+  first Escape, from any of its panels, shows the inline ask and closes
+  nothing (the form keeps its name under it), Keep editing keeping all and
+  Discard closing all; a clean dialog closes as today; no panel of the
+  dialog carries a local Escape handler (emulated on three builds: a root or
+  the rename field's handler left standing, the ask stood over an EMPTIED
+  form or a COLLAPSED rename form). THE TEXT ENTRIES' OWN (the round-2
+  return, measured in the fix round on the same build): the bar input's
+  handler closed a panel by its own hand under a dirty dialog's ask (an
+  ELEVENTH site, struck) and, with no panel, blurred the input under an
+  IME's Escape as under a real one; the chip's value edit's cancel and the
+  text-mode bar's clear, and the RSQL lane's cancel (outside the zones),
+  were fired by an IME's Escape alike. RULED: a text entry's own act, with
+  no layer for the stack to act on, is not struck (a spec'd or pinned road):
+  it takes the stack's own guards in the zones (`isComposing`; on the bar
+  input's blur `defaultPrevented` too, a consumed key closing the top layer
+  only: the round-3 review's find, measured on its builds) and returns
+  outside them, with the master's named outside sites (rename and label
+  cancels: the same class by reading; `ResultsTreeSidebar`'s a layer close
+  by a local hand: design 8e). THE PATTERN: the house's pickers carried
+  local Escape handlers as a habit; the contract's "never a local Escape
+  handler" is the law; this batch strikes every layer close by a local hand
+  in its zones (eleven sites) and guards the text entries' own acts, and a
+  SOURCE-LAW PIN keeps them out (pin 22: the five picker files name no
+  keydown Escape handler; no panel of the bar answers an IME's Escape by its
+  own hand; one handler put back reds it; RED on the tip, green with the
+  strike in this lane's scratch cells). O-1 is a defect against that law,
+  closed here; a PANEL-FIRST Escape (a layer per inline panel) stays
+  RETURNED as a candidate ruling (the stack owner's).
 - **4. THE SETTLE SCROLL (absorbed; design 4).** Measured: four pickers
   settle the cursor on a row the list does not show: the milestone
   picker at its open (the home row 163 px and 332 px under the fold),
@@ -204,9 +206,11 @@ pathspec. Six items, each with its measure, its ruling and its pins:
 - **Emulated in the clone, restored at once (design 0):** with items 1,
   3 and 5 applied, 460 of 462 standing unit cells in twelve files stay
   green (the star's strike alone: 145 of 145 in seven; the sixth class's
-  five sites, the eleventh and the three guards: 226 of 226 in nine); the
-  dirty ask, on emulated builds (`fix1/`, `fix2/`); the one red is the old
-  law's own pin
+  five sites, the eleventh and the guards: 226 of 226 in nine, re-run in
+  round 3 with the blur under both of the stack's marks, its page cell RED
+  with the bare blur and green with `defaultPrevented`: `fix3/`); the dirty
+  ask and N1's three builds, on emulated builds (`fix1/` to `fix3/`); the
+  one red is the old law's own pin
   (`torGroupByPicker.spec.ts`: "a Tab stop (focusable)"), re-pinned by
   this change; one standing journey cell Tabbed onto a row
   (`ds-runs-narrow.e2e.ts`, [P3]) is re-pinned to the arrows' road.
@@ -218,15 +222,16 @@ pathspec. Six items, each with its measure, its ruling and its pins:
   `ResultDefectLinks.vue` (the phone batch also of `TorFilter.vue` and
   `MilestoneCombobox.vue`): the implementer works on the tip that holds
   them and names any re-pin in a file they touched.
-- **Returned with the measure (design 8):** a
-  panel-first Escape for the inline variant (a layer per inline panel; the
-  dirty-ask road is taken in item 3); the text entries' local Escape
-  handlers outside the zones (`TorFilterLane.vue`, and the master's named
-  `MilestonesTable` twice, `DefectHeader`, `ResultsTreeSidebar`: the same
-  class, by reading); the group-scope chooser (a wire addition); found on the way: the run
-  switcher's pointer press on its scope toggle leaves focus on the
-  button, where the arrows are dead until the quick filter is clicked
-  again (no press guard in that host).
+- **Returned with the measure (design 8):** a panel-first Escape for the
+  inline variant (a layer per inline panel; the dirty-ask road is taken in
+  item 3); the text entries' local Escape handlers outside the zones
+  (`TorFilterLane.vue`, and the master's named `MilestonesTable` twice,
+  `DefectHeader`: the same class, by reading), and `ResultsTreeSidebar`'s
+  label input in an engine popover (a layer close by a local hand: the
+  struck class, by reading); the group-scope chooser (a wire addition);
+  found on the way: the run switcher's pointer press on its scope toggle
+  leaves focus on the button, where the arrows are dead until the quick
+  filter is clicked again (no press guard in that host).
 
 ## Deferred
 
