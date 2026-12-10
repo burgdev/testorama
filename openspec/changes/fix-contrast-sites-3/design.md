@@ -1,0 +1,396 @@
+# Design — fix-contrast-sites-3
+
+The batch law (A16): one proposal, one spec with a section per item,
+one implementation lane, one code review, ONE UI review (A18: every
+fixed item moves a pixel). The class: words and controls under AA on
+fills. Each section: the finding, the measure, the ruling, the pins and
+their mutants, the zones. Five items land; one returns with its
+evidence.
+
+## 0. The measure's rig (the tip `2ef95e43`; `~/.tmp-ci/ctr-spec-logs/`)
+
+HOW. The build by the recipe's own steps by hand (no install), the Go
+binary at four workers under the compile slot; a private server on
+127.0.0.1:8981 (a clean seed: the demo and the journey seed), its pid
+recorded and stopped by `stop-recorded-pid.sh`, the exe and cwd read.
+Playwright at 1440 (fine pointer), 390 (touch) and 390 with a fine
+pointer, both themes, localStorage set. Every site: the computed ink;
+the painted chain under it (every ancestor's background colour, then
+its flat gradient layer, composited root to element in sRGB); the WCAG
+ratio; THE PIXEL beside it (the crop's dominant colour: it agrees with
+the compositing within two levels a channel on every site); axe's
+color-contrast; and the contrast gate's own math (`gatemath.py`, the
+`compositeFill` blends). The page and the gate agree to the hundredth
+on every pair but one (section 4: a triple oklab stack the gate's sRGB
+blend under-darkens by 0.41 in the light theme). THE WORLDS are the
+standing journeys' own, seeded through the API: `cbt-matrix` (one
+parameterized test, four variants: the matrix rail, the base menu, the
+report's Matrix tab) and `eid-prefix` (the defect, the pattern, two
+failures: the picker's candidate and the match row); the editor is the
+demo case's comments composer. Hover and press are real mouse input;
+the drag state is a `dragenter`/`dragover` pair dispatched on the
+editor's root with a `DataTransfer` (the handler's own state).
+THE RECORD: `measure-tip/cells-{1..6}.jsonl`, the shots beside them,
+`pixel.txt`, `cands-axe.txt` (each ruled candidate injected as scratch
+style: axe fires on nothing after), `gatemath.txt`.
+
+## 1. The compare page's "Set as base" verb — RETURNS, not reproduced
+
+**Finding (the ledger):** `.pvt-setbase` "muted on the dark hover fill
+4.11 (under AA; 4.74 light)"; the compare change's design 7.2: "4.05:1
+dark (4.72 light; the gate's sRGB measures, the component's own
+record)".
+
+**Measure (design 0; light / dark):** the verb on the hovered row
+reads **5.48 / 6.08** over the matrix rail (`#eef3f5` / `#242f32`),
+**5.51 / 5.49** over the base menu's overlay, **5.25 / 6.77** over the
+report pane, **5.20 / 5.60** on the hovered target row (the accent
+fill survives the pointer), 6.01 / 7.01 under keyboard focus (the row
+is focus-within, no fill); the verb itself under the pointer: 11.77 /
+6.80. At 1440 and at 390, both themes (hover on a fine pointer at each
+width; the touch context reads the keyboard's focus); axe fires on
+nothing of the row in dark. THE CAUSE: the row's hover rule reads
+`background: var(--color-row-bg-hover, var(--color-control-bg-hover))`
+and the package DEFINES the first slot (`#1658790f` light,
+`#9ebff012` dark: read live off the page), so the fallback never
+fires. The carried numbers are the gate's blend of the CONTROL-HOVER
+wash (4.72 light, 4.05 dark: `gatemath.txt`, row one): a wash this row
+never paints. The component's comment says "the hovered row's fill
+(the control family)": untrue by the same evidence.
+
+**Ruling: RETURNS, nothing lands.** Two residuals go back to the
+queue with this evidence (section 8). No site, no step-up, no delta.
+
+## 2. The interactive entity-id chip: its tail and its box
+
+**Finding:** "the tail under AA when pressed (and thin when hovered):
+the link-text token on hover and press, 4.29 light and 4.15 dark over
+the chip's own fills"; "its padding is 0 (a reset wins by source order
+over the chip's 5 px)".
+
+**Measure:** the styleguide's copy chip and the History base row's
+card chip, the same to the hundredth: the tail (link-text) **4.56 /
+4.81 hovered, 4.29 / 4.15 pressed** (`#dbdede` / `#3b4242`, `#d0d8de`
+/ `#404b56`); the prefix 6.07 / 5.62 and 5.71 / 4.85 as landed. The
+TEXT mode's tail under the pointer (no fill): 5.23 / 8.75 on the
+canvas: the finding is the chip's own fills' alone. CANDIDATES on the
+pressed surface: the primary tier 11.58 / 7.52; the link family's
+hover and active tokens (teal-700 / spring-400) 5.85 / 4.90. THE BOX:
+the interactive chip computes `padding: 0px`; the plain chip `0px 5px`
+for the same text; the chapter (`web/styleguide/TorEntityId.md`) and
+the file's own comment say `padding 0 5px`. THE CAUSE: the interactive
+reset (`.tor-eid-btn { padding: 0 }`) stands AFTER the chip rule's
+`padding: 0 5px` at equal specificity; the later rest rule
+`.tor-eid-chip.tor-eid-btn` re-asserts the border and the ground and
+not the padding.
+
+**Ruling (a) THE TAIL KEEPS THE PRIMARY TIER ON THE CHIP'S OWN FILLS.**
+One rule after the hover-affordance rule, two comma parts each leading
+its own line: `.tor-eid-chip.tor-eid-btn:hover .tor-eid-tail,` then
+`.tor-eid-chip.tor-eid-btn:active .tor-eid-tail { color:
+var(--color-text-primary); }` — 12.31 / 8.71 hovered, 11.56 / 7.55
+pressed. WHY: the tail's ink is the two-tone's own (DESIGN.md §5.1.7);
+the chip's hover speaks through its border, its tint (R5) and the copy
+mark; the link colour stays the hover affordance of every id that paints
+no fill of its own (the text and link modes), where it sits on a plain
+surface; and a label on a control's own fill under the
+pointer reads the primary tier by the button family's own grammar
+(`.tor-btn.ghost:hover`). WHY NOT the link family's hover tokens
+(5.85 / 4.90 pressed): two hover greens on one primitive for a margin
+of 0.40; WHY NOT the text mode's rule: it measures AA and moves no
+pixel. **Ruling (b) ONE DECLARATION:** `padding: 0 5px;` in the later
+rest rule `.tor-eid-chip.tor-eid-btn` — the interactive chip's box is
+its grammar's: ten pixels wider at the two product mounts (the History
+rows' card chips, the Detectors registry's copy chip) and the
+styleguide's sections that mount interactive chips (TorEntityId,
+TorEntityIdCard, TorPopover, Motion).
+
+**Pins and mutants.** The gate: T1 "the interactive chip's tail under
+the pointer" (the winner the hover part; the fill `control-hover` over
+the chip's rest rule's ground; `rule`, the hover-affordance rule's
+selector, the one that wins the tail when the step-up is gone) and T2
+"…pressed" (the active part, the `pressed` kind), each naming the
+primary token: 12.31 and 11.56 light, 8.71 and 7.55 dark, PINNED
+(C2). m1, the rule dropped: the source-law cell reds naming both parts
+and C2 reds both sites (the link colour measures 4.56 and 4.81 on T1,
+4.28 and 4.17 on T2 — T1 over AA by a hair: the number alone would
+pass it, the pinned number and the source law do not). m2, the padding
+dropped: the primitive's spec reds (`TorEntityId.spec.ts`: the rest
+rule declares `0 5px`) and the journey reads `0px`. The journey
+(`entityIdPrefixOnFill.e2e.ts`, cell (e)): the History base row's chip
+hovered, then pressed (the read before the release), the tail the
+primary token's colour, at least 4.5:1 (dark about 8.71 and 7.52); the
+chip's computed padding `0px 5px`.
+
+**Zones:** `web/src/components/ui/TorEntityId.vue` (one rule, one
+declaration, their comments); `web/tests/ui/TorEntityId.spec.ts`;
+`web/styleguide/TorEntityId.md` (one sentence: the tail's tier on the
+chip's fills; the padding sentence becomes true); the gate; the
+journey; the visual baselines of the styleguide's sections that mount
+interactive chips.
+
+## 3. The Attach verb's label on the picker's cursor row
+
+**Finding:** "3.23:1 dark (`#b8c2c1` on `#5d6666`: `.tor-btn.ghost`'s
+rest fill stacked on the row's hover fill: the button family's)".
+
+**Measure:** the label (secondary) on the cursor's row — the
+keyboard's and the pointer's are one row — **3.24 dark** (axe 3.23),
+5.44 light, at 1440 and 390: the verb's rest wash (`--color-control-bg`,
+text-primary at 8.3 and 14 percent) over the row's hover wash (12.1
+and 18.6) over the overlay (`#ced3d3` / `#5d6666`). The verb ITSELF
+under the pointer: 10.23 / 4.53 (a doubled hover wash). BOTH WAYS, read
+live as injected style: THE TIER (the label primary on the stack)
+5.02 / 11.04; THE FILL (the verb's own wash dropped, the label
+secondary on the row's wash) 4.56 / 6.37; both 7.08 / 12.92; the link
+colour 2.77 / 4.09. Axe after the tier: nothing.
+
+**Ruling: THE TIER.** `.rdl-cand.active .rdl-cand-btn { color:
+var(--color-text-primary); }`, declared after the verb's rule: the
+cursor's row IS the row's hover state, and the ghost family's own
+pairing for a label on a hover wash is the primary tier
+(`.tor-btn.ghost:hover`: primary on `--color-control-bg-hover`). The
+G5 shape (the fill rule's whole compound, then the verb's class, more
+classes than the plain rule). WHY NOT THE FILL: it leaves the thinnest
+passing pair of the house (4.56 dark) and turns the verb into an
+outlined box on the row; the tier clears AA by 0.52 dark and changes
+ink alone. The verb's own hover rule (the family's, `base.css`) is
+untouched (its 4.53 dark: section 8).
+
+**Pins and mutants.** The gate: V1 "the Attach verb's label on the
+picker's cursor row", a STACK of two fills (the row's `control-hover`,
+then the verb's `control`) over `.tor-pop`'s overlay, the winner the
+step-up naming the primary token: dark about 5.02, light about 11.04.
+m-V, the step-up dropped: the host's `.rdl-cand-btn` declares no
+colour, so the pair SKIPS, counted, and the walk reds (never the
+family's secondary measured as a pass). The journey (cell (a)): axe
+over `.tor-pop` fires on NO node (today the verb is printed, never
+asserted: the returned finding closes), and the label reads the primary
+token's colour, at least 4.5:1 (dark about 5.02). A drifted layer of
+the stack skips the pair (fail-closed).
+
+**Zones:** `web/src/components/defects/ResultDefectLinks.vue` (one
+rule and its comment); the gate; the journey.
+
+## 4. The markdown editor's active mode pill on the drag fill
+
+**Finding:** `fix-editor-active-mode-pill-contrast` (P2): "in the drag
+state a contrast flag on the active mode pill (the accent text at
+4.47)".
+
+**Measure:** the pill's label (`--color-nav-item-text-active`: teal-700
+light, spring-400 dark) at rest 5.55 / 5.14 (its band, 16 and 14
+percent, over the segment control's wash over bg-primary); in the DRAG
+state **4.49 light / 4.47 dark** (axe; the compositing 4.50 / 4.48;
+`#a4c3c6` / `#2e5848`), at 1440 and 390: three stacked washes (the
+drag's accent, the control's, the band's). CANDIDATES on that stack:
+the primary tier **8.91 / 6.87**; the intent text (the same in light,
+spring-500 in dark) 4.50 / 3.80; the link tokens 3.30 / 3.80; a
+stronger band 4.27 / 4.04; the segment's wash dropped 5.18 / 6.43 (the
+OFF button's ground moves with it); the pill's own ground 6.43 / 7.51
+(two declarations, a layer, the pill no longer shows the segment's
+wash). Axe after the ink: nothing, both themes. THE GATE's OWN BLEND
+reads 4.90 light on this stack (dark 4.18): its sRGB blends under-
+darken a triple OKLAB stack by 0.41 in the light theme where single
+washes agree to the hundredth.
+
+**Ruling: THE LABEL READS THE PRIMARY TIER ON THE DRAG FILL.**
+`.tme.dragging .tme-mode-btn.on { color: var(--color-text-primary); }`
+after `.tme-mode-btn.on`: the same step-up shape as the editor's four
+muted words, the same fill, the same file; the band, the weight and
+`aria-pressed` carry the active state (never colour alone); at rest
+nothing moves. WHY NOT THE OTHERS: a token step is the design system's
+zone (and the intent text is WORSE in dark); a fill change moves the
+whole segment or the pill's own box; the ink is one declaration and
+clears AA by 4.41 and 2.37.
+
+**Pins and mutants.** The gate: P1 "the active mode pill's label on the
+drag fill", a stack of three fills (`accent-subtle`, `control`,
+`nav-active`) over `.tme`'s `--color-bg-primary`, the winner naming the
+primary token: 9.69 light and 6.42 dark by the blend, PINNED (C2).
+m-P, the step-up dropped: the plain rule's ink measures 4.18 dark
+(RED) and 4.90 light — the blend's gap leaves C1 green there, so the
+source law and the pinned number are the light theme's gate, and the
+JOURNEY is its pin on the real paint: a NEW
+`markdownEditorDragFill.e2e.ts` on the clean seed (the demo case's
+comments composer), the drag state dispatched, axe over `.tme` gated
+on color-contrast in both themes at 1440 and 390 (today the pill
+fires at 4.49 and 4.47), the label's computed pair at least 4.5:1 by
+the file's own compositing, the nav active ink again on `dragleave`.
+
+**Zones:** `web/src/components/markdown/TorMarkdownEditor.vue` (one
+rule and its comment); the gate; the new journey file.
+
+## 5. The compare target row's differing value in the light theme
+
+**Finding:** the compare UI review's returned P2: "the target row's
+differing-parameter value (`.tor-mono` in the `.differs` cell,
+`--tor-diff-text` on `--tor-diff-bg-subtle`) fails AA in light".
+
+**Measure:** the value (`#8a5a06`) **4.40 light over the rail, 4.42
+over the base menu** (axe 4.37 and 4.40; dark 6.32 and 5.76), at 1440
+and 390: the mark's wash (10 percent) on the accent fill (teal-600 at
+10) on the raised or overlay surface; on a PLAIN row the same pair
+reads 5.06 light (the report's Matrix tab rows: clean). CANDIDATES on
+the rail's composite: the primary tier **12.40 / 8.24** (the base
+menu 12.46 / 7.51); the mark on its own ground 5.06 / 7.85 (a raised
+patch inside the band); the flaky family's amber 4.50 (at the floor,
+and a changed cell would read flaky: refused). Axe after the ink:
+nothing, both placements.
+
+**Ruling: THE WORD STEPS, THE PATCH CARRIES THE MARK.**
+`.pvt-row.target .pvt-c-param.differs { color: var(--color-text-primary); }`
+after `.pvt-c-param.differs`: on the target row (the accent fill) a
+differing cell's VALUE reads the primary tier over the mark's own wash
+and radius; every other row's differing cells keep `--tor-diff-text`
+(the data mark's grammar unchanged on plain rows); the base row never
+differs and is never the target. The G5 shape (the fill rule's whole
+compound, then the cell's, more classes than the plain rule). WHY NOT
+THE GROUND: a patch of another ground inside the accent band for 5.06
+(a hair over AA); WHY NOT a token: twenty sites read the mark, the
+sheets are not this batch's.
+
+**Pins and mutants.** The gate: a NEW fill kind `diff-subtle` on
+`--tor-diff-bg-subtle`, whose hue is a SIX-DIGIT HEX LITERAL in the
+wash (`color-mix(in oklab, #8a5a06 10%, transparent)` light,
+`#facc15` at 12 dark): the parser's fourth ruled shape, fail-closed on
+any other spelling (a 3- or 8-digit hex, rgb(), a var, a second
+layer). The sites D1 (over the rail's raised surface) and D2 (over the
+base menu's overlay), stacks of `accent-subtle` then `diff-subtle`,
+the winner naming the primary token: 12.40 and 12.46 light, 8.24 and
+7.51 dark. m-D, the step-up dropped: both sites read the mark's ink,
+4.40 and 4.42 light (C1 RED; dark 6.32 and 5.76 stands) and the pinned
+numbers (C2) red in both themes, and the journey reds in light. The
+journey (`compare-matrix-contrast.e2e.ts`): the TARGET row's real
+words join the scan (the rail and the open base menu, both themes):
+the differing values, the other values, the duration; axe fires on
+none, reads each as a pass (today the value fires at 4.37 over the
+rail).
+
+**Zones:** `web/src/components/report/compare/ParamVariantTable.vue`
+(one rule and its comment; item 1's comment is NOT touched here: the
+micro's); the gate; the journey.
+
+## 6. The kind badge in dark on the hovered match row
+
+**Finding:** the entity id UI review's returned: "the `rdl-kind` badge
+fires axe color-contrast in dark on the hovered match row —
+pre-existing on both builds; the status badge family's".
+
+**Measure:** `.rdl-kind` ("the defect": `--color-intent-primary-text`
+on `--color-accent-bg-subtle`) on the match row: at rest 5.35 / 4.90
+(the accent wash over the row's `control` wash over the canvas); under
+the pointer **4.97 light (unchanged by any candidate: teal-700 is both
+tokens' light value), 4.27 dark** (axe 4.24). CANDIDATES on the hovered
+composite: the nav active ink (the R0-d step) **5.04 dark**; the
+primary tier 7.74; the secondary tier 4.98.
+
+**Ruling: THE R0-d STEP UNDER THE POINTER.** `.rdl-primary:hover
+.rdl-kind { color: var(--color-nav-item-text-active); }` after the
+badge's rule: the same teal-700 in the light theme (no pixel moves
+there), spring-400 for spring-500 in dark — the step the nav's active
+ink took for the same reason (R0-d: "spring-500 measured 4.35, under
+AA; spring-400 gives 5.14"), 4.27 to 5.04. At rest the badge keeps the
+intent ink (4.90 dark: pinned, over AA). WHY NOT primary: the badge is
+an accent word; the house's remedy for an accent ink on a stacked fill
+is the accent family's lighter step (the `.pvt-base` chip's and the
+nav's), not the neutral tier.
+
+**Pins and mutants.** The gate: K1 "the match row's kind badge under
+the pointer" (a stack of `control-hover` then `accent-subtle` over
+`.rdl`'s canvas, the winner the step-up naming the nav active ink:
+4.97 light, 5.04 dark) and K2 "…at rest" (the plain rule's intent ink
+on `control` then `accent-subtle`: 5.35 and 4.90). m-K, the step-up
+dropped: K1 reds at 4.27 dark (light 4.97 stands: no pixel moves
+there) and the journey's cell reds in dark. The journey (cell (c),
+fine pointers): the row under the pointer, axe over the section fires
+on nothing, the badge the nav active token's colour at least 4.5:1
+(dark about 5.04); at rest the intent ink.
+
+**Zones:** `web/src/components/defects/ResultDefectLinks.vue` (one rule
+and its comment); the gate; the journey.
+
+## 7. The zones (disjoint; one owner)
+
+- Z1 `web/src/components/ui/TorEntityId.vue` — item 2 (one rule, one
+  declaration, comments).
+- Z2 `web/src/components/defects/ResultDefectLinks.vue` — items 3 and
+  6 (two rules, comments).
+- Z3 `web/src/components/markdown/TorMarkdownEditor.vue` — item 4.
+- Z4 `web/src/components/report/compare/ParamVariantTable.vue` — item
+  5 (one rule, its comment; no edit of the hover comment: item 1's).
+- Z5 `web/tests/statusContrast.spec.ts` — the sibling sites list
+  (eight sites, sixteen pairs), `fills` (a site's fill STACK,
+  outermost first, each composited over the last: the measurer's one
+  generalisation), the hex-hued wash, the cells C1 to C4.
+- Z6 `web/tests/ui/TorEntityId.spec.ts` — item 2's two source pins.
+- Z7 `web/tests/journey/entityIdPrefixOnFill.e2e.ts` — cells (a), (c),
+  (e) extended.
+- Z8 `web/tests/journey/compare-matrix-contrast.e2e.ts` — the target
+  row's scan.
+- Z9 `web/tests/journey/markdownEditorDragFill.e2e.ts` — NEW.
+- Z10 `web/styleguide/TorEntityId.md`; the styleguide's visual
+  baselines under `web/tests/visual/__screenshots__/` for the sections
+  that mount interactive chips (the suite by hand, the recipe's steps
+  with the install left out; each diff is the chips' ten pixels, the
+  diff images riding with the review).
+- NOT touched: `tokens.css`, `brand.css`, `base.css`,
+  `web/tests/designLaw/**`, `known/*.json`, every template and script,
+  the standing sites lists' counts.
+
+## 8. Returned, never absorbed
+
+1. **Item 1's comment:** `ParamVariantTable.vue`'s two comments name
+   the control family where the package's row hover paints (A13's
+   class: the micro's).
+2. **Item 1's letter:** the verb on the hovered target row is a muted
+   word on the accent fill at 5.20 and 5.60 (over AA): whether the
+   hover ruling ("the word steps where the fill is") reaches it is the
+   master's call (a one-part step-up would read 6.98 and 6.96); no AA
+   gain, so not this batch's.
+3. **The Attach verb's own hover** on the cursor row: 4.53:1 dark on a
+   doubled hover wash, the family's rule in `base.css`: over AA by
+   three hundredths; margin there is the button family's ruling.
+4. **THE GATE's RESIDUALS (its mechanics, not sites: one small batch):**
+   the base `resolve()` reads brand's `:root` before the package's
+   theme block (no name overlaps today); `tokensRoot` swallows
+   media-nested root blocks (the motion tokens read their
+   reduced-motion values); one transition-duration token cannot
+   resolve; and this lane's: the sRGB blend under-darkens a triple
+   oklab stack by 0.41 in the light theme (section 4), so a stacked
+   light pair near the floor is the journey's to pin.
+
+## 9. The deltas' basis (four blocks, by the lane's script)
+
+Each item that moves law has its delta: `web-ui-shell` MODIFIED "One
+entity id rendering" (the tail's tier on the chip's fills; the box);
+`web-ui-compare` MODIFIED "Matrix mode is a parameter table" (the
+target row's value); `design-system` MODIFIED "The ratchet's known
+lists are empty…" (the pill on the drag fill, the blend's gap named);
+`web-ui-defects` ADDED, one requirement per item (3 and 6). Item 1
+moves no law. Every MODIFIED block is cut from the main spec's own
+bytes, its intended spans replaced, and reversed back to the main
+block byte for byte (`deltas.py`: the lost words are the compare's one
+punctuation mark, `diff);`; nothing else is lost).
+
+## 10. Risks
+
+- **The chip's box (item 2b)** moves pixels at two product mounts and
+  the styleguide's sections and their baselines: the UI review reads
+  the pairs; a row that wraps a chip ten pixels later is the review's
+  finding, never a silent revert.
+- **The verb on the keyboard's cursor row (item 3)** reads the primary
+  tier before the pointer reaches it: an emphasis, the family's own
+  hover pairing; the row's title is primary already.
+- **The gate's blend (item 4):** the gate reds the dropped step-up by
+  dark's C1, by C2 in both themes and by the source law; the light
+  theme's pair on the REAL paint is the journey's axe cell's.
+- **The mark's ink on the target row (item 5):** the differing value
+  loses its amber there; the wash and the radius carry it. The other
+  rows, and every other surface, keep the mark's text.
+- **axe cannot measure a hovered chip (item 2):** under R5 it returns
+  the gradient ground as incomplete: the compositing and the pixel are
+  the journey's witnesses there, as the entity id change ruled.
+- **The stacked sites (items 3 to 6)** are the gate's first: a layer
+  mis-ordered would measure another surface; C4 pins each stack's
+  composite by its hex, as the landed compositors do.
