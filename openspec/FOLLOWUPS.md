@@ -25212,3 +25212,38 @@ measured-walk sites in statusContrast.spec.ts (the design system's
 zone). THE REVIEW: flash round 1 (PRE-REVIEW). RUNNING (three: the
 registry row's implementation, the editor's spec review, the scanner's
 round 2). IN FLIGHT (three).
+
+## The editor's spec APPROVED (flash, no folds); the re-check and the implementation opened (01:16)
+
+SPEC REVIEW round 1 of fix-markdown-editor-drag-fill-words (flash,
+PRE-REVIEW;
+`spec-review-fix-markdown-editor-drag-fill-words.round1-prereview-flash.md`):
+APPROVED, no folds. THE RULINGS: (1) THE RULING CONFIRMED: drag-over
+joins the law's transient family as hover's sibling; the four words
+step; THE FOURTH WORD (.tme-preview-empty) IS STEPPED BY THE RULING (one
+of the drag-over state's four muted words: the state's words step as a
+set); concurring forces: the arm cannot read its intermediate opaque
+pane, so leaving it muted leaves a widened-scan hit with no list to land
+on (hard rule 9) and no waiver possible; the grammar line for opaque
+panes stays the scanner's, if ever (design 3); the one-pixel move honest
+and transient. (2) WHERE correct: one paragraph immediately after G2's
+line in the law requirement (the transient list, the hover ruling dated,
+drag-over joined dated, the class-toggles case, the arm's list frozen:
+no class joins it) plus one scenario; verified by diff. (3) THE DELTA a
+pure addition (115 lines byte-identical, 38 added, none dropped); the
+order verified (this lands first: the scan 0 on the fix, 4 on the tip;
+the scanner's block re-cut at its landing). (4) THE ZONES held (the
+style block alone, +13 after .tme-note; the editor's spec; the change
+dir; NOT TOUCHED untouched). (5) KILLABLE (A4): ten mutants each
+reddening its pin (the log names matching), each restored
+byte-identical; M5 and M8 also keeping the widened scan at 1. THE
+MEASURES reconciled as two recorded conventions (the gate walk 6.24 and
+4.98 against the plain 7.72 and 5.75 at rest); the load-bearing drag
+pixel 6.74 and 4.47 muted, 8.37 and 6.01 stepped; the preview's empty
+word 10.21 and 6.97. The design 149 lines; the pins 15 of 15; the
+widened scan tip 4, fix 0. OPENED on the fallback: the RE-CHECK (GLM-5.4)
+and THE IMPLEMENTATION (GLM-5.4 for the sonnet tier, PRE-REVIEW; clone
+`~/.tmp-ci/tme-impl`; port 8958; it may take the spec lane's prototype
+as its starting point, every pin and mutant verified by its own hand).
+The reviewer archived. RUNNING (four: the scanner's round 2, the
+registry row's implementation, these two). IN FLIGHT (three).
