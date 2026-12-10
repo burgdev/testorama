@@ -28802,3 +28802,58 @@ nothing unledgered. OPEN CHANGES: fix-phone-tier-report-and-picker-
 defects (live on the demo, in its two re-reviews, then the ticks, the
 archive and its close) and fix-house-picker-models-2 (in round 4). IN
 FLIGHT: two.
+
+## Beat ($T, Dec 11): the phone batch's code review round 2 APPROVED with folds (landed); THE TRAIN CHECK's GAP CLOSED: it runs the whole unit suite; ONE RED CELL IN THE WHOLE TREE; the server defect's spec opened
+
+THE PHONE BATCH, CODE REVIEW ROUND 2 (GLM-5.4; PRE-REVIEW): APPROVED
+WITH FOUR FOLDS, no fix-first item, no new logic defect in the fixed
+text. THE ARCHIVE SIMULATION on a scratch copy of the real archive:
+five requirements modified; the archived blocks equal their deltas; THE
+CONTRAST BATCH's 29 ADDED LINES ALL PRESENT in the archived ratchet
+block; ZERO words of the design-system law lost: the drift's class
+closed by proof. THE FIXED SPOTS VERIFIED: UI-F1 (the declaration on
+the base rule exactly as computed; one media line; the standing pin 16
+passed; the media line restored reds two cells; the cap dropped reds
+one; the box probe's numbers confirmed: the ch 8, 60ch 480, the
+crossover 550); UI-F2 (the pointer query the STYLEGUIDE's own shape;
+the cell 44, 44, 45 at 390 and 34, 34, 34 at 1440; the floor dropped
+reds; the query dropped reds at 1440); UI-F3 (the five copies read, one
+navigation each; the three cells five times each: 15 of 15; the tags
+row five of five; the five files whole: 38 passed); F6's mutant red; the
+law specs 126 passed. THE DEVIANCE UPHELD ON ITS MEASURE (replayed: the
+UI review's letter pins the first theme in both orders; the landed
+recipe lands both either order). FOUR FOLDS LANDED (e68e2b76): F-R2-1
+(LOGIC, test mechanics: the tags-row journey's cleanup still masked its
+test's own error: the UI review's remedy had reached two of three
+copies: the bounded shape applied by the master with the reviewer's
+leave, ONE RUN of the file: green; the guard refusing the master's first
+span, one line high: the fifth catch); F-R2-2 (the design and two tasks
+say the cap is ungated since the fix round, binding below 550, and name
+the mutant the fix's cell owns); F-R2-3 (A STANDING SPEC RED ON THE
+COMMITTED TREE SINCE THE LANDING, outside every gate: reportRunSuggestions's
+two suggestion ids not on the wire's spelling, classed as attachment
+picks by the kind reader: green at the landing's parent, red from the
+landing: re-pinned; VERIFIED BY THE RUN: five of five); F-R2-4 (six
+comment tokens: the app's mode is system, not the package's auto).
+THE PROCESS FACT OF THE NIGHT: the reviewer ran THE WHOLE UNIT SUITE
+once (by its own slip) and only so found the red standing spec: in
+neither the landing's slice, nor the lane's, nor the master's 48-file
+check: no gate read it. THE GAP CLOSED: the master's landing check now
+runs THE WHOLE UNIT SUITE in place of the 48-file loop (the suite is
+every list's superset and under five minutes). ITS FIRST RUN, on the
+tip: 319 files, 5149 passed, ONE FAILED: the cluster audit's stale
+regular expression on the compare table (queued this evening: a test
+item): ONE RED CELL IN THE WHOLE TREE, and it a pin's, not the
+product's. THE REVIEWER's NOTES (queued): a cell that times out leaves
+its run visible on the server in both shapes (a family-level sweep or
+an afterEach with its own budget); the tags row's body keeps its own
+navigation pair (documented, green). THE SERVER DEFECT's SPEC OPENED
+(GLM-5.4): fix-filter-group-membership-persist (P1: the update path
+clears a filter's group membership whatever the client sent and answers
+200; since 2026-11-03): every road measured on its own server; the law's
+letter read in api-platform and web-ui-query-builder; Go pins with
+their mutants; the lost-data note for the owner (filters already saved
+with a cleared membership cannot be recovered). THE ROSTER: RUNNING
+(three on GLM-5.4: the picker batch's round 4; the phone batch's UI
+review 2; the server defect's spec); PARKED (the phone implementer until
+its change closes; the picker spec's lane). IN FLIGHT: three.
