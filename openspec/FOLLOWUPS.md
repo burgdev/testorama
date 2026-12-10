@@ -26843,3 +26843,54 @@ milestone's, the Defects tab's and the entity id's UI reviews); PARKED
 (two implementers on the spent model); the dead implementer kept. IN
 FLIGHT: three (all landed on the demo; each awaiting its UI review,
 then the ticks, the archive and the ledger of its close).
+
+## Beat (10:07, Dec 10): THE MILESTONE PICKER CLOSED (archived 833d9731: the forty-second change of the wave); its UI review approved, and corrected the master's brief; a filter-bar defect flagged for the queue
+
+THE MILESTONE LANDING's UI REVIEW (GLM-5.3; PRE-REVIEW, the opus tier
+owed from Dec 13): APPROVED, no fix round, no fold. A CORRECTION TO THE
+MASTER's BRIEF, WITH RECEIPTS: the brief named 63fc70db as the before;
+git reads the landing's parent as bcac062d, and 63fc70db is a ledger
+commit two minutes AFTER the landing, whose web diff against it is
+empty: a before built there would have served the after and every pair
+would have been a sham zero. The reviewer checked, found the diff empty,
+and built the before at the true parent. THE MASTER's ERROR: a parent
+derived from the memory of a log instead of from git. THE RULE (beside
+the day's others): a before is read from the parent operator, never
+named from recollection. THE PAIRS (1440 and 390 touch, light and dark,
+closed, pointer-open and keyboard-open; 81 shots, a manifest and a
+pixel comparison): THE CLOSED PICKER PIXEL-IDENTICAL at both widths and
+themes; THE OPEN PANEL exactly two deltas (the ring arriving on the
+field, the focus-ring token; the before's stale fill on the first
+milestone row, gone); the style block and the global styles empty diffs.
+THE WALK, every step shot: Tab from the trigger enters the field (one
+tabbable in the panel); the ten options walk in order with the selected
+row moving and wrap to the first; ArrowUp from nowhere takes the last
+row, scrolled into view; Enter commits (verified through the API); Enter
+at open rewrites the same milestone (one write); Tab from the field
+closes and lands on the Tests pane tab; Shift+Tab closes on the trigger;
+a repeated Enter commits nothing. The empty states: a bare project (no
+listbox, the expanded state false, Enter quiet); the create row alone
+(named and selected; Enter creates and assigns); the unassigned run
+quiet; the assigned rewrite. AXE ZERO on a row, nowhere and the create
+row, both themes, and the unassigned lane. THE RULINGS: THE POINTER-OPEN
+RING IS LAWFUL: the house shape (all three house pickers land on their
+search after a pointer open and paint their ring; the grouping and
+filter pickers the same inset class and token). THE HOME ROW UNDER THE
+FOLD: RIGHT AS BUILT, confirmed by measure and code (the run switcher
+scrolls from the arrows alone); a scroll on open stays a candidate
+ruling for the queue. A NEW FLAG FOR THE QUEUE (P2): THE FILTER BAR's
+PLUS VERB OPENS NOTHING BY POINTER: its mousedown flips the bar to
+editing, the bar re-renders under the cursor mid-click, and the click
+lands on the bar (measured; it opens by Enter, or by typing then the
+plus): pre-existing TorFilter behaviour, outside the change's zones. THE
+CHANGE CLOSED: the master's ticks (5fa8fa62: thirty-one); the archive
+simulated first (a pure addition to the design-system spec: 204 lines,
+no word lost) and then real (833d9731); 31 specs valid; the
+implementer archived. Its spec approved in three rounds (flash, GLM-5.4,
+GLM-5.4); its code review approved (GLM-5.3); its UI review approved
+(GLM-5.3): every verdict a fallback's, re-confirmed at the tiers from
+Dec 13. Already live on the demo. THE ROSTER: RUNNING (two on GLM-5.3:
+the Defects tab's and the entity id's UI reviews); PARKED (one
+implementer: the entity id's, on the spent model); the dead implementer
+kept. IN FLIGHT: two (both landed, checked, their code reviews approved,
+their UI reviews running).
