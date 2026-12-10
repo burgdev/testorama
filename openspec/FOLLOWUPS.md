@@ -25315,3 +25315,42 @@ stale-comment set (seventeen) the next micro's. The implementer parked
 until then. RUNNING (two: the registry row's implementation, the editor's
 implementation). IN FLIGHT (three: the scanner approved and waiting, the
 editor in implementation, the registry row in implementation).
+
+## The editor's four words IMPLEMENTED (GLM-5.4): the widened scan reads ZERO; its two reviews opened (01:38)
+
+THE IMPLEMENTATION of fix-markdown-editor-drag-fill-words (GLM-5.4,
+PRE-REVIEW for the sonnet tier; its clone's 5943710d, two commits over
+bbb56c21; three files: the editor (+13 in its style block alone), its
+spec (+126 and -1), the tasks; both hunks byte-identical to the
+prototype's; the template and script the tip's). THE RULE as written:
+one rule after .tme-note, each selector leading its own (.tme.dragging
+over .tme-preview-empty, .tme-bytes, .tme-hint, .tme-note), the
+secondary text token, a comment naming the ruling (drag-over hover's
+sibling, a pointer state the dragging class toggles; the plain rules
+keeping the muted token). THE PINS alone on the tip: 13 passed, 2
+failed: P2 the source law and P3 the four-every-muted-word RED on the
+tip and green on the fix; P1 the fill and P4 the state GREEN on the tip
+BY THE SPEC's OWN DESIGN (design 4: they pin what the step-up rides on,
+which the tip already had; red by their mutants): the one place the
+brief's "each pin red on the tip" and the spec differ. TEN MUTANTS red
+at their pins (M1 the rule dropped, M2 a part, M3 a literal, M4 a plain
+rule stepped, M5 an intermediate compound: P2 and P3; M6 dragleave
+dropped, M7 onDrop not clearing, M10 the class binding dropped: P4; M8
+a fifth muted word: P3; M9 the fill on a surface token: P1), each
+restored byte-identical. THE WIDENED SCAN (the scanner change's reader
+at 92e7b573, imported read-only; 447 files): THE TIP 4, THIS TREE 0
+(M5 1, M8 1, M1 4). THE PAIRS (a real pointer drag, four cells, one
+clean seed): the three words on the painted fill 6.74 and 4.47 muted to
+8.37 and 6.01 stepped; the preview's empty word 8.22 and 5.19 to 10.21
+and 6.97; muted again after the release; by eye in both themes and
+widths only the four words change, no box moves. THE GATES all 0: the
+editor's spec 15 of 15; the LAW specs 123 passed and 1 skipped; the
+layout spec; the token lint; vue-tsc; the zone's eslint; validate; the
+vocabulary; typos at 2; dev lint once. RETURNED: the P1 and P4 note; the
+tasks header naming the spec lane's branch as the landing branch (a doc
+line: to the review); task 4.8's box ticked by the spec lane. OPENED IN
+PARALLEL (A10), both PRE-REVIEW: the CODE REVIEW (GLM-5.4) and the UI
+REVIEW (flash; port 8959; a real drag in both themes at 1440 and 390).
+THE ORDER: this lands first; the scanner (approved in its reviews,
+waiting) after it. RUNNING (three: the registry row's implementation,
+these two). IN FLIGHT (three).
