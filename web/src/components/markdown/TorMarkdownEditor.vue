@@ -710,6 +710,19 @@ function onKeydown(e: KeyboardEvent) {
   color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
 }
+/* L21, the muted-on-fill law (fix-markdown-editor-drag-fill-words): the
+ * drag-over is hover's sibling, a pointer state the `dragging` class
+ * toggles (@dragover sets it; dragleave and drop clear it), so the four
+ * muted words on its fill step to the secondary tier while it lasts.
+ * The plain rules keep the muted token: at rest they sit on the surface
+ * ramp. One rule, each selector leading its own: the step-up line's
+ * shape (the fill's compound, then the word's) */
+.tme.dragging .tme-preview-empty,
+.tme.dragging .tme-bytes,
+.tme.dragging .tme-hint,
+.tme.dragging .tme-note {
+  color: var(--color-text-secondary);
+}
 
 /* ── §4: the touch chrome ────────────────────────────────────────────
  * iOS Safari zooms any focused input whose font is under 16px — the

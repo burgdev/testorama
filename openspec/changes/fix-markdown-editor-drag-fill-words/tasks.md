@@ -1,6 +1,6 @@
 # Tasks: fix-markdown-editor-drag-fill-words
 
-Lane law (AGENTS.md): every command through the devtool (`dev check`, the lane gate; `dev lint` ONCE, at the end). The web unit slice runs by hand, the lane-worker law's form (`cd web && pnpm run test <spec files> --maxWorkers=2`; the devtool's `dev test` is Go's and runs no vitest). This change's brief had its lane put the spec, the fix and the pins on one branch (`tme-spec`, a clone) for the master to land by strict pathspec; the committed tree is re-checked there. Code by symbol; test mechanics are the implementer's (A4). Three zones (design 5). THE ORDER: this change lands BEFORE the scanner change (`fix-l21-scanner-class-fills`), whose widened scan must read zero on the tree. An item that outgrows its brief RETURNS to the master (a fifth muted word elsewhere, a false red on another site: reported with its shape, never listed, never waived, never fixed beside).
+Lane law (AGENTS.md): every command through the devtool (`dev check`, the lane gate; `dev lint` ONCE, at the end). The web unit slice runs by hand, the lane-worker law's form (`cd web && pnpm run test <spec files> --maxWorkers=2`; the devtool's `dev test` is Go's and runs no vitest). The spec lane put the spec, the fix and the pins on one branch as the prototype (`tme-spec`, a clone); the implementation lane delivered the fix and the pins, byte-identical to the prototype's, on `tme-impl` (a clone over `bbb56c21`), the branch the master lands by strict pathspec; the committed tree is re-checked there. Code by symbol; test mechanics are the implementer's (A4). Three zones (design 5). THE ORDER: this change lands BEFORE the scanner change (`fix-l21-scanner-class-fills`), whose widened scan must read zero on the tree. An item that outgrows its brief RETURNS to the master (a fifth muted word elsewhere, a false red on another site: reported with its shape, never listed, never waived, never fixed beside).
 
 ## 0. The baseline
 
@@ -34,11 +34,11 @@ Lane law (AGENTS.md): every command through the devtool (`dev check`, the lane g
 - [x] 4.3 `bash scripts/token-lint.sh` green.
 - [x] 4.4 `vue-tsc -b` green; eslint green on the zone.
 - [x] 4.5 `openspec validate fix-markdown-editor-drag-fill-words --strict` green.
-- [ ] 4.6 `bash scripts/check-vocabulary.sh` green over the tree, the change's own files included (read over the STAGED files: the gate lists the tracked tree).
+- [x] 4.6 `bash scripts/check-vocabulary.sh` green over the tree, the change's own files included (read over the STAGED files: the gate lists the tracked tree).
 - [x] 4.7 `./devtool typos` green (2 findings, both pre-existing elsewhere, at the recorded count).
 - [x] 4.8 `dev lint`, once, at the very end (the void-directive guard over 1,237 Go files, golangci-lint 0 issues).
-- [ ] 4.9 THE WEB GATES AT EVERY LANDING, named for the master's committed-tree check: `bash scripts/token-lint.sh` and the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`, `reportTypeFloor.spec.ts`). WEB SURFACES: the case view's comments composer (`/projects/demo/testcases/<id>?tab=comments`) and the editor's other four placements (the description editor, the edit and the two reply composers), all five the same component.
-- [ ] 4.10 The UI review's cells: a real drag-over on the composer with the four words together (design 0's state), both themes at 1440 and 390; the pairs under the lane's logs.
+- [x] 4.9 THE WEB GATES AT EVERY LANDING, named for the master's committed-tree check: `bash scripts/token-lint.sh` and the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`, `reportTypeFloor.spec.ts`). WEB SURFACES: the case view's comments composer (`/projects/demo/testcases/<id>?tab=comments`) and the editor's other four placements (the description editor, the edit and the two reply composers), all five the same component.
+- [x] 4.10 The UI review's cells: a real drag-over on the composer with the four words together (design 0's state), both themes at 1440 and 390; the pairs under the lane's logs.
 
 ## 5. The landing (the master's)
 

@@ -2,8 +2,11 @@
  * TorMarkdownEditor specs (openspec fix-case-view task 1/3c): the
  * write/preview toggle, the paste/drop file rules (client-side holds,
  * ![name](attachment:name) inserted, the 5x4MiB cap), and the toolbar's
- * selection wraps.
+ * selection wraps; the muted-on-fill law at the drag-over
+ * (fix-markdown-editor-drag-fill-words, the source law and its state).
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -129,5 +132,126 @@ describe('submit', () => {
       key: 'Enter',
     })
     expect(w.emitted('submit')).toHaveLength(1)
+  })
+})
+
+// ── fix-markdown-editor-drag-fill-words: the muted-on-fill law (design-system's
+// L21) at the drag-over, hover's sibling. The root's `dragging` class (set on
+// dragover, cleared on dragleave and drop) fills the root with the accent
+// background, and the four muted words on it step to the secondary tier. THE
+// SOURCE LAW, the file's own style read as the contrast gate reads it: each
+// step-up names the secondary token, each plain rule keeps the muted one. The
+// reader takes a selector in ANY position of its rule's comma list (split on
+// the commas outside every bracket and quote; the last rule wins), so the
+// pins never hinge on a selector leading its own line ──────────────────────────
+
+const FILE = 'src/components/markdown/TorMarkdownEditor.vue'
+
+/** the file's style text: every <style> block, comments blanked (a token
+ *  quoted in a comment is never read as a declaration) */
+function styleText(rel: string): string {
+  return [...readFileSync(join(import.meta.dirname, '..', rel), 'utf8').matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]
+    .map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, ''))
+    .join('\n')
+}
+
+/** a selector list's comma parts, split on the commas outside every bracket
+ *  and quote (`:is(.a, .b)` and `[data-x='a,b']` stay whole) */
+function partsOf(selector: string): string[] {
+  const out: string[] = []
+  let depth = 0
+  let quote = ''
+  let cur = ''
+  for (const ch of selector) {
+    if (quote) {
+      cur += ch
+      if (ch === quote) quote = ''
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      cur += ch
+      continue
+    }
+    if (ch === '(' || ch === '[') depth++
+    if (ch === ')' || ch === ']') depth--
+    if (ch === ',' && depth === 0) {
+      out.push(cur.trim())
+      cur = ''
+      continue
+    }
+    cur += ch
+  }
+  if (cur.trim()) out.push(cur.trim())
+  return out
+}
+
+/** the file's plain rules (a selector and its body; a media block's prelude
+ *  is never a rule: its inner rules are) */
+function rulesOf(style: string): { selector: string; body: string }[] {
+  return [...style.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!, body: m[2]! }))
+}
+
+/** the LAST `prop` of the rules whose selector list holds `selector` (a part
+ *  matching whole); null when no such rule declares it */
+function ruleDecl(style: string, selector: string, prop: string): string | null {
+  let value: string | null = null
+  const decl = new RegExp(`(?:^|[;\\n])\\s*${prop}\\s*:\\s*([^;\\n]+)`, 'g')
+  for (const { selector: list, body } of rulesOf(style)) {
+    if (!partsOf(list).includes(selector)) continue
+    for (const d of body.matchAll(decl)) value = d[1]!.trim()
+  }
+  return value
+}
+
+/** every selector part of the file's rules that paint their text the muted
+ *  colour: the word rules and the icon-only controls (outside the text law) */
+function mutedRules(style: string): string[] {
+  const out: string[] = []
+  for (const { selector, body } of rulesOf(style)) {
+    if (/(?:^|[;\n])\s*color\s*:\s*var\(--color-text-muted\)\s*(?:;|$)/m.test(body)) out.push(...partsOf(selector))
+  }
+  return out
+}
+
+describe('the drag-over steps the four muted words (fix-markdown-editor-drag-fill-words, the muted-on-fill law L21)', () => {
+  const css = styleText(FILE)
+  const FILL = '.tme.dragging'
+  const WORDS = ['.tme-preview-empty', '.tme-bytes', '.tme-hint', '.tme-note']
+  /** the muted rules that draw no word: an icon alone, outside the text law */
+  const ICON_ONLY = ['.tme-tool', '.tme-file-x']
+
+  it('the fill: the bound dragging class paints the accent fill on the root', () => {
+    expect(ruleDecl(css, FILL, 'background'), 'the fill rule the step-up answers').toBe('var(--color-accent-bg-subtle)')
+  })
+
+  it('the source law: each step-up names --color-text-secondary and each plain rule keeps --color-text-muted', () => {
+    for (const word of WORDS) {
+      expect(ruleDecl(css, `${FILL} ${word}`, 'color'), `the step-up of ${word}`).toBe('var(--color-text-secondary)')
+      expect(ruleDecl(css, word, 'color'), `the plain rule of ${word}`).toBe('var(--color-text-muted)')
+    }
+  })
+
+  it('the four are every muted word the file holds: a fifth is stepped here first', () => {
+    const muted = [...new Set(mutedRules(css))].sort()
+    expect(muted, 'the muted rules (each a stepped word or an icon-only control)').toEqual([...WORDS, ...ICON_ONLY].sort())
+    for (const word of muted.filter((r) => !ICON_ONLY.includes(r))) {
+      expect(ruleDecl(css, `${FILL} ${word}`, 'color'), `the step-up of ${word}`).toBe('var(--color-text-secondary)')
+    }
+  })
+
+  it('the state the step-up rides: dragging is set by dragover and cleared by dragleave and by drop', async () => {
+    const w = await editor()
+    const root = w.find('[data-testid="md-editor"]')
+    const dragging = () => root.classes().includes('dragging')
+    expect(dragging()).toBe(false)
+    await root.trigger('dragover')
+    expect(dragging()).toBe(true)
+    await root.trigger('dragleave')
+    expect(dragging()).toBe(false)
+    await root.trigger('dragover')
+    expect(dragging()).toBe(true)
+    await root.trigger('drop', { dataTransfer: { files: [] } })
+    expect(dragging()).toBe(false)
   })
 })
