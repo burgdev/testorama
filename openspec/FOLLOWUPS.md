@@ -25087,3 +25087,44 @@ re-checker archived; the implementer told the docs moved. A SLIP BY THE
 MASTER: one steer mistyped by a character (undelivered; resent). RUNNING
 (four: the scanner's code review, the editor's spec, the registry row's
 implementation, and one). IN FLIGHT (three).
+
+## The L21 scanner's CODE REVIEW: FIX-FIRST on one hole (GLM-5.4); the fix round returned to the same lane (01:05)
+
+THE CODE REVIEW of fix-l21-scanner-class-fills (GLM-5.4, the routine tier;
+`code-review-fix-l21-scanner-class-fills.glm54.md`): FIX-FIRST, ONE item;
+26 items checked, 24 SOUND. F1 (fix-first): scan.ts's G5 ID TEST (the
+commit a1354176) misses THREE VALID id spellings (.when#special,
+div#x .when, :is(.a,#b) .when): with any in a file the step-up exemption
+stands where design 3 and the spec say "no muted rule with an id":
+FAIL-OPEN, latent today (the tree holds no muted id rule); proved in the
+reviewer's scratch (log A); THE FIX proved on a copy (167 of 167; the
+tree still 4; log 17): strip the bracketed attribute spans first, then
+the simple /#[A-Za-z_]/ test, plus three P5 fixture lines; the
+P5-muted-id-removed mutant re-anchored, red. F2 (latent, not blocking):
+statusContrast.spec.ts's ruleTexts: a block-less at-rule (@import;)
+glues onto the next rule's selector (the landed regex reads past its
+semicolon): no file under web/src in the shape; a false red only; a
+two-line fix and one pin, proved: it rides F1's round. TWO VERBATIM-
+TRIVIAL: a stale "its landed scanner cannot see" comment in Z2; the G5
+comment's last sentence overstating what fails closed inside an at-rule.
+THE REVIEWER's OWN RUNS: the pins P1 to P7 red then green per the
+numbered logs (one log named green reads red: the handoff cites the
+right one, 18); the fixture mutants 24 of 24 as designed (20 red, two
+survivors green by construction, two combined red), restored to 55 and
+112; P8 15 of 15 red naming the file; THE SCAN both ways: 0 at a12b8147,
+18 (U1), 20 (U2), 24 (U4), 4 (U3); the step-up line removed 24 = 20
+exempt and 4; L22 0; no waiver; the corpus 447; the growth check green;
+the unit slice 167 of 167; the LAW specs 122 passed and 1 failed (the
+L21 ratchet naming TorMarkdownEditor.vue alone). FOUR RETURNS RULED:
+R1 THE LANDING ORDER stands (the editor's four first: not this change's
+fix); R2 the stale-comment set is SEVENTEEN (7 under web/src, 9 under
+web/tests, 1 in openspec/specs) plus a wrapped variant: the next micro's;
+R3 design 8's "four sibling ruleHas copies" STANDS (the handoff's three
+a narrow grep: no fold); R4 the lane's twelve commits in its OWN clone
+are LAWFUL (the landing takes the branch by pathspec; the skill's
+never-commit binds the shared worktree): a clarification the master
+carries to the micro. THE FIX ROUND RETURNED to the same implementer
+(A7): F1, F2, VT1, VT2; then the fixtures (170 expected), the mutants
+including the re-anchored one, P8, the scan (still 4: the editor's), the
+growth check. The reviewer archived. RUNNING (three: the editor's spec,
+the registry row's implementation, this fix round). IN FLIGHT (three).
