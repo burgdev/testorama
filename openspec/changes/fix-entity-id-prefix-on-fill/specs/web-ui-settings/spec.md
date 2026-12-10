@@ -13,9 +13,9 @@ it"), at least 4.5:1 in each theme: 6.69:1 light and 7.75:1 dark on the
 accent fill over the card (the muted tier read 4.98 and 6.24: over AA,
 muted on a fill against the law's letter). At rest the prefix stays
 muted. The row renders only for a type that carries an id, which the
-clean seed has none of: this site's pin is the contrast gate's, by the
-rules' own tokens, and its page cell comes with the first surface that
-renders it.
+clean seed has none of (only a JS detector type's row carries one):
+this site's pin is the contrast gate's, by the rules' own tokens, and
+its page cell comes with the first journey world that builds one.
 
 #### Scenario: A type with an id under the pointer
 

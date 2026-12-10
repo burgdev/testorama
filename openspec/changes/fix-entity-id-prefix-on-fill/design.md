@@ -3,7 +3,7 @@
 Read with the proposal. THE LAW IS THE SPEC (add-design-system §4.3):
 the rulings below are pinned by their cells; the mechanics that realise
 them are the implementer's (A4). Code is cited by symbol. THE LIMIT: a
-design of 400 lines or fewer; this one keeps under 200.
+design of 400 lines or fewer.
 
 ## 0. The measure (the tip `d048ecb4`; `~/.tmp-ci/eid-spec-logs/`)
 
@@ -24,7 +24,9 @@ alone). "light / dark".
 | S4 | the Defects tab's row, hovered and keyboard-focused: `.rdt-row`, `.rdt-idc` (`ResultDefectsTab.vue`) | control-bg-hover over `.rp-right` (`--color-bg-primary`) | 4.52 / 4.52 | 6.07 / 5.62 |
 | S5 | the Defects tab's row, selected: `.rdt-row.sel` | accent-bg-subtle over `.rp-right` | 4.98 / 6.24 | 6.69 / 7.75 |
 | S6 | the detection policy row under the pointer: `.dp-row:hover`, `.dp-id` (`DetectionPolicyActiveTypes.vue`) | accent-bg-subtle over `.card` (`--color-bg-primary`) | 4.98 / 6.24 | 6.69 / 7.75 |
-| S7 | the interactive chip under the pointer (the primitive's own fill): `.tor-eid-chip.tor-eid-btn:hover` | control-bg-hover over the canvas surface | **4.09** / 4.93 | 5.50 / 6.12 |
+| S7 | the interactive chip under the pointer (the primitive's own fill): `.tor-eid-chip.tor-eid-btn:hover` | under R5, control-bg-hover over the chip's own ground (`--color-bg-primary`): the pair on EVERY surface | **4.52** / 4.52 over that ground (**4.09** / 4.93 over the canvas, the tip's translucent fill) | 6.07 / 5.62 |
+| S8 | the same chip on the History list's base row (`ComposedResultDetail.vue`'s `action="card"` chips; the row wears `.tor-row-on`, and under the pointer its `:hover` sibling, base.css's band `--color-row-bg-selected-hover`, the package's token, over `.rp-right`): the tip's translucent fill, stepped and no ground | control-bg-hover over the selected-hover band over bg-primary | 3.58 / 3.11 | 4.81 / **3.86** (dark under AA; over the canvas 4.39 / 4.15); with R5 6.07 / 5.62 |
+| S9 | the interactive chip pressed: `.tor-eid-chip.tor-eid-btn:active` (the package's `--color-control-bg-active`, the one control slot `brand.css` never rebound: `#0b305629` light, `#bfd6fd42` dark) | under R5, control-bg-active over the chip's own ground | 4.24 / 3.92 over bg-primary (on the base row 3.38 / 2.79) | 5.70 / 4.86 (on the base row without R5 4.55 / 3.46) |
 
 READINGS. (a) S1 at both widths, both themes: page, pixel (`#dfe3e3`
 light, `#454f4f` dark), axe ("3.67 … 12px … expected 4.5:1" on
@@ -34,15 +36,31 @@ is `i === active`; no row is `:hover` without `.active`). (b) S2, S3 at
 both widths; S4 (hover at 1440, focus at both), S5 at both. (c) S6 is
 not renderable on the clean seed (no detector type has an id): source
 and math. (d) S7 on the styleguide's chip (`?s=TorEntityId`, the after
-build); before by the math. (e) AT REST nothing moves: the overlay
-6.04 / 6.35, bg-primary 5.75 / 7.72, canvas 5.19 / 8.22. (f) The
-`aria-disabled` row (opacity 0.7): 3.13 / 3.90 off the cursor, 2.65 to
-3.16 on it, any tier. (g) The registry row's id is `shortId()` text
+build); before by the math. S8 and S9 are source and math on the
+package's two tokens (its `index.css` under `[data-theme=dark]`): with
+the step alone the base row's chip reads 4.81 / 3.86 hovered (round
+2's finding) and 4.55 / 3.46 pressed; over the canvas 4.39 / 4.15 and
+4.15 / 3.69.
+(e) AT REST nothing moves: the overlay
+6.04 / 6.35, bg-primary 5.75 / 7.72, canvas 5.19 / 8.22; the one
+pixel outside the fills: a link-mode id's hover underline
+(`text-decoration-color: currentColor` on the `<a>`) follows the root,
+secondary to muted (5.75 / 7.72 on `--color-bg-primary`, over the 3:1
+non-text floor; no link-mode id sits under a law fill). (f) The
+`aria-disabled` row (opacity 0.7): muted 3.13 / 3.90 off the cursor;
+on it muted 2.73 / 2.60, secondary 3.28 / 3.09 (the primary tier is
+not the prefix's). (g) The registry row's id is `shortId()` text
 (lawful: "or `shortId()` (text)"), secondary at rest 8.08, hovered 7.37,
 selected 6.32: not a mount. (h) The report view mounts one id (the run
 id on the head's sub row, at rest 6.01 / 7.01); its defect chips are
-not `TorEntityId`. The other mounts (the detail headers, meta lines,
-the non-interactive chips) sit on no fill.
+not `TorEntityId`; the History rows' defect badges ARE
+(`ComposedResultDetail.vue`: `action="card"` chips on the base row's
+band, S8 and S9), as is the Detectors registry's copy chip
+(`.det-row`, no fill of its own). The other mounts (the detail
+headers, meta lines, the non-interactive chips) sit on no fill.
+`--color-row-bg-*` (TorListRow's hover, the `.tor-row-on` band) is
+outside the ruling's fill list (the scanner's own note): the milestone
+census rows' run links sit under that wash and are not sites.
 
 WHERE THE RULE LIVES. `.tor-eid-pfx` and `.tor-eid-tail`, in
 `ui/TorEntityId.vue`'s SCOPED style: a host's scoped rule reaches the
@@ -80,19 +98,38 @@ span.
   step-up pattern (the scanner change's design 3) — the owner's, not a
   P2's.
 - **R2 THE SITES: every fill that reaches an id TODAY** (the table;
-  the sweep of all twenty-one product mounts in fifteen files): S1 to S7. The chip's own fill
-  pairs its ink in the same rule (`.tor-eid-chip.tor-eid-btn:hover` and
-  `:active` name the secondary token). S4 and S5 pass AA by a hair and
-  step under the law's letter, as `.rdt-line2` did on the same row.
+  the sweep of all twenty-one product mounts in fifteen files): S1 to
+  S9. The chip's own fills pair their ink in the same rule
+  (`.tor-eid-chip.tor-eid-btn:hover` and `:active` name the secondary
+  token) and keep the chip's ground (R5). S4 and S5 pass AA by a hair
+  and step under the law's letter, as `.rdt-line2` did on the same row.
 - **R3 THE ROOT'S TIER IS THE PRIMITIVE'S ALONE.** `.rdl-cand-id`
   (secondary) and `.rdt-idc` (muted) declare the root's `color`: dead
   today, live under R1 (a host rule ties the child's root rule and wins
   by injection order, the TorMetaLine precedent). Both drop it. A
   corpus pin holds the law (P5).
 - **R4 THE DISABLED ROW** keeps the disabled grammar's exemption (the
-  sites change's design 3): at 0.7 opacity no tier reaches 4.5:1. The
+  sites change's design 3): at 0.7 opacity neither of the prefix's two
+  tiers reaches 4.5:1. The
   step-up reaches it harmlessly; no pin measures it; the axe cell parks
   the cursor on an ENABLED row.
+- **R5 THE CHIP KEEPS ITS OWN GROUND (round 2's finding: S8, S9).** The
+  interactive chip's two fills are translucent, and the tip's rules
+  REPLACE the chip's opaque rest ground with them: the pair then depends
+  on what the host paints beneath, and on the History list's base row
+  (its band the stronger selected-hover one under the pointer) the
+  stepped hover fill reads 4.81 / 3.86 (dark under AA; over the canvas
+  4.39 / 4.15), the pressed one 4.55 / 3.46 (4.15 / 3.69). So the two
+  rules KEEP the ground (the rest rule's
+  `background: var(--color-bg-primary)`; neither repaints it) and lay
+  their tint as a `background-image` layer over it, NavBadge's landed
+  shape (the gate's P14: "the pair the chip now shows on EVERY
+  surface"): hover 6.07 / 5.62, pressed 5.70 / 4.86, whatever the host
+  paints. WHY NOT THE OTHERS: returning the composite leaves a real
+  surface under AA in the dark theme behind a law that says otherwise;
+  rebinding the band or the pressed token opens the sheets this change
+  does not (`tokens.css`, `brand.css`); stepping the chip's fills to
+  primary collapses the two-tone on the hover.
 
 ## 2. The shape, verbatim (style blocks only)
 
@@ -110,8 +147,13 @@ span.
                                                 .dp-row:hover .tor-eid { …secondary… }
 ```
 
-Every step-up rule carries a comment naming the law (L21), this change
-and the measures of its row. `.rdl-primary` is a fill AT REST, so its
+The chip's two rules (R5) keep the ground: no `background` shorthand
+in either (the rest rule's `background: var(--color-bg-primary)`
+stands) and the tint as `background-image: linear-gradient(<the fill
+token>, <the fill token>)` (`--color-control-bg-hover` hovered,
+`--color-control-bg-active` pressed). Every step-up rule carries a
+comment naming the law (L21), this change and the measures of its row.
+`.rdl-primary` is a fill AT REST, so its
 step-up has one at-rest part and covers the hover by specificity.
 `.tor-eid-plain`, `.tor-eid-glyphw` and `.tor-eid-mark` keep the muted
 token (the passthrough text; a decorative glyph; an icon).
@@ -120,20 +162,22 @@ token (the passthrough text; a decorative glyph; an icon).
 
 | # | Unit | The pin | The mutant that reds |
 |---|---|---|---|
-| P1 | the gate, the sites list | E1 S1 (`.tor-pop`); E2 S2 (fill `control`, a NEW `FillKind` on `--color-control-bg`); E3 S3; E4, E5, E6 S4's hover, focus, sel (`.rp-right` in `TestRunReportView.vue`); E7 S6 (`.card` in `DetectionPolicyForm.vue`); E8, E9 S7 over `.tor-pop` and over `.rdl`: the winner's token on its fill over its surface, ≥ 4.5:1 per theme; the walk: 18 measured, none skipped, none below | a step-up dropped: its cells, the walk; the chip's hover pairing dropped: E8, E9 skip ("no colour token"), the walk |
-| P2 | the gate, the numbers | E1 reads dark about 4.56 and light about 6.37; E2 light about 5.94 (the muted tier read 4.42) | the token swapped for any other tier |
+| P1 | the gate, the sites list | E1 S1 (`.tor-pop`); E2 S2 (fill `control`, a NEW `FillKind` on `--color-control-bg`); E3 S3; E4, E5, E6 S4's hover, focus, sel (`.rp-right` in `TestRunReportView.vue`); E7 S6 (`.card` in `DetectionPolicyForm.vue`); E8 S7 (the chip's hover rule over the chip's own ground: the surface rule `.tor-eid-chip.tor-eid-btn` in the primitive's file); E9 S9 (the pressed rule, a NEW `FillKind` `pressed` on `--color-control-bg-active`, the package's 8-digit hex read fail-closed): the winner's token on its fill over its surface, ≥ 4.5:1 per theme; the walk: 18 measured, none skipped, none below | a step-up dropped: its cells, the walk; the chip's hover or pressed pairing dropped: E8 or E9 skips ("no colour token"), the walk; the ground repainted by a state rule: P4 |
+| P2 | the gate, the numbers | E1 reads dark about 4.56 and light about 6.37; E2 light about 5.94 (the muted tier read 4.42); E8 light about 6.07 and dark about 5.62; E9 light about 5.70 and dark about 4.86 | the token swapped for any other tier |
 | P3 | the gate, the shape | each host step-up: every comma part is two compounds, the first (whole, its `:hover` or `:focus-visible` included) equal to a comma part of a FILL RULE declared in the same file (the scanner's `FILL_BG` family), the second `.tor-eid` | an intermediate compound, an extra class, an attribute, `:deep()`; the fill rule renamed or its fill token removed |
-| P4 | the gate, the source law | each winner names `--color-text-secondary`, never a literal; the primitive: `.tor-eid` muted, `.tor-eid-pfx` NO colour, `.tor-eid-tail` primary, `.tor-eid-plain` muted, the chip's `:hover` and `:active` secondary | a literal; `.tor-eid-pfx` given its own colour again (the load-bearing one, with P7); `.tor-eid` back to secondary; the `:active` pairing dropped |
+| P4 | the gate, the source law | each winner names `--color-text-secondary`, never a literal; the primitive: `.tor-eid` muted, `.tor-eid-pfx` NO colour, `.tor-eid-tail` primary, `.tor-eid-plain` muted, the chip's `:hover` and `:active` secondary and keeping the ground (no `background` shorthand in either rule; the tint a `background-image` layer naming its fill token) | a literal; `.tor-eid-pfx` given its own colour again (the load-bearing one, with P7); `.tor-eid` back to secondary; the `:active` pairing dropped; the ground repainted (the translucent `background` shorthand back in a state rule) |
 | P5 | the gate, the root-colour law | no style rule under `web/src` outside the primitive's own file, whose every comma part is ONE class-only compound equal to a class a `<TorEntityId>` mount carries (its static `class` tokens), declares `color` | `.rdl-cand-id { color: … }` put back |
-| P6 | the gate, fail-closed | `control` composites text-primary at 8.3 / 14; a drifted literal skips, counts, reds the walk | the slot's literal changed |
-| P7 | the journey (new file) | both themes at 1440 and 390: (a) axe over `.tor-pop` with the cursor on an enabled row: NO `color-contrast` node naming `.tor-eid` (the Attach verb's label is logged, never asserted: Returned); (b) the computed pair on the cursor row: the prefix's colour is the secondary token's, ≥ 4.5:1 on the painted fill; (c) the match row at rest and under the pointer ≥ 4.5:1 (light about 5.94 and 5.50); (d) the Defects tab's row: at rest the prefix is the muted token's colour, then secondary on hover, focus and select; a panel screenshot per cell | P1's first mutant reds (a) and (b) in dark (3.67); P4's load-bearing mutant reds (b), (c), (d); P5's mutant reds nothing here (the gate is its kill) |
+| P6 | the gate, fail-closed | `control` composites text-primary at 8.3 / 14; `pressed` is the package's `#0b305629` light and `#bfd6fd42` dark; a drifted literal skips, counts, reds the walk | a slot's literal changed |
+| P7 | the journey (new file) | both themes at 1440 and 390: (a) axe over `.tor-pop` with the cursor on an enabled row: NO `color-contrast` node naming `.tor-eid` (the Attach verb's label is logged, never asserted: Returned); (b) the computed pair on the cursor row: the prefix's colour is the secondary token's, ≥ 4.5:1 on the painted fill; (c) the match row at rest and under the pointer ≥ 4.5:1 (light about 5.94 and 5.50); (d) the Defects tab's row: at rest the prefix is the muted token's colour, then secondary on hover, focus and select; (e) the History tab's base row (the current run's, `.tor-row-on`; its chip carries the run's defect), both themes at 1440: the chip under the pointer reads secondary, ≥ 4.5:1 (dark about 5.62); a panel screenshot per cell | P1's first mutant reds (a) and (b) in dark (3.67); P4's load-bearing mutant reds (b), (c), (d); the ground repainted reds (e) in dark (3.86) and P4; P5's mutant reds nothing here (the gate is its kill) |
 | P8 | the primitive's spec | P4's primitive half, in `TorEntityId.spec.ts` | the same mutants |
 
 The journey's world is its own (as `listbox-hosts-kind.e2e.ts` builds
 its): a defect whose title carries the run's word, a run with one
 failed result; for the match row a custom pattern targeting that defect
 (`messageRe` and `traceRe` the word) and a failed result whose
-`statusDetails.message` carries it — a match link is automation's alone.
+`statusDetails.message` carries it — a match link is automation's alone,
+and the same match puts the defect's chip on the History base row (cell
+(e)).
 
 ## 4. The zones
 
@@ -188,7 +232,7 @@ requirement per surface, the numbers of design 0.
 
 ## 7. The UI verification (rule 8) and the risks
 
-Sonnet for the component states (the four cells of P7, both themes,
+Sonnet for the component states (the cells of P7, both themes,
 1440 and 390, localStorage cleared, the before and after pair on one
 seed: the after must show the at-rest pixels identical); opus for the
 surface audit (the glance test: the two-tone still reads as two tones
@@ -197,7 +241,12 @@ on every fill). RISKS: (a) a NEW host fill is invisible until G7 lands
 outranks the primitive (P5 reads single-class rules alone; the
 primitive's own `.tor-eid-chip` rules are its); (c) a `card` id's root
 is the popover engine's, not the button: a HOST fill under an
-interactive card chip is out of this shape's reach (none exists; the
-chip's own fill is covered in the primitive); (d) S6 and S7 are
-source-and-math pins on the clean seed (their page cells come with the
-first surface that renders them).
+interactive card chip is out of this shape's reach (the History rows'
+card chips sit under the `.tor-row-on` band, outside the ruling's fill
+list, and under no law fill; the chip's own fills are covered in the
+primitive, R5); (d) S6 is a source-and-math pin (only a JS detector
+type's row carries an id; the clean seed has none: its page cell comes
+with the first journey world that builds one); S7 is the styleguide's
+chip and the Detectors registry's (0 (d)), pinned on the page by cell
+(e); S9's page cell waits for a journey that presses a chip (its pair
+is the gate's, E9).

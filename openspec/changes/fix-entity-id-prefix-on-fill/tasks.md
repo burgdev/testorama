@@ -36,7 +36,10 @@ its shape: never listed, never waived, never fixed beside.
   prefix's ink; a fill steps the id through its root; L21) and names
   this change.
 - [ ] 1.2 `.tor-eid-chip.tor-eid-btn:hover` and `.tor-eid-chip.tor-eid-btn:active`
-  name `--color-text-secondary` in the same rule as their fill.
+  name `--color-text-secondary` in the same rule as their fill, and
+  keep the chip's ground (R5): no `background` shorthand in either, the
+  fill laid as a `background-image` layer over the rest rule's
+  `--color-bg-primary`.
 - [ ] 1.3 The script doc comment's rendering sentence reads the new law
   (a comment alone: no template, no script logic, no copy).
 
@@ -59,15 +62,21 @@ its shape: never listed, never waived, never fixed beside.
 ## 3. The gate (Z5)
 
 - [ ] 3.1 A sibling sites list through the same measurer (design 3, P1):
-  the nine sites E1 to E9, each the step-up rule in the fill's own file
-  as the winner, `.tor-eid` the rule, its surface rule and file, its
-  fill kind; a new `FillKind` `control` on `--color-control-bg`.
+  the nine sites E1 to E9 (E8 and E9 the chip's own rules over the
+  chip's ground, `.tor-eid-chip.tor-eid-btn` the surface rule in the
+  primitive's file), each the step-up rule in the fill's own file as
+  the winner, its surface rule and file, its fill kind; new `FillKind`s
+  `control` on `--color-control-bg` and `pressed` on
+  `--color-control-bg-active` (the package's hex).
 - [ ] 3.2 C1 per site per theme (≥ 4.5:1, measured on the rules' own
   tokens); the walk: 18 measured, none skipped, none below.
 - [ ] 3.3 C2, the numbers: E1 dark about 4.56 and light about 6.37; E2
-  light about 5.94.
+  light about 5.94; E8 light about 6.07 and dark about 5.62; E9 light
+  about 5.70 and dark about 4.86.
 - [ ] 3.4 C3, the source law: each winner names the secondary token and
-  never a literal; the primitive's five rules as P4 lists them.
+  never a literal; the primitive's five rules as P4 lists them, the
+  chip's two keeping the ground (no `background` shorthand; the tint a
+  `background-image` layer).
 - [ ] 3.5 C3, the shape (P3): each host step-up's every part is two
   compounds, the first (whole, its `:hover` or `:focus-visible`
   included) equal to a comma part of a fill rule of the same file, the
@@ -76,7 +85,8 @@ its shape: never listed, never waived, never fixed beside.
   `<TorEntityId>` mount's static classes, the primitive's own file
   aside.
 - [ ] 3.7 C4 grows the `control` compositor (text-primary at 8.3 light
-  and 14 dark) and the fail-closed leg (P6).
+  and 14 dark) and the `pressed` one (the package's `#0b305629` light,
+  `#bfd6fd42` dark), and the fail-closed leg (P6).
 - [ ] 3.8 No site, cell or count of the three standing lists moves; the
   file's helper readers are used, not copied.
 
@@ -102,7 +112,11 @@ its shape: never listed, never waived, never fixed beside.
   pointer: secondary, at least 4.5:1.
 - [ ] 5.5 Cell (d): the Defects tab's row at rest (the muted token's
   colour), then hovered, keyboard-focused and selected (secondary).
-- [ ] 5.6 A panel screenshot per cell; `clean` asserted at each step
+- [ ] 5.6 Cell (e), both themes at 1440: the History tab's base row (the
+  current run's, `.tor-row-on`), its defect chip under the pointer:
+  secondary, at least 4.5:1 (dark about 5.62; the ground repainted reads
+  3.86 there).
+- [ ] 5.7 A panel screenshot per cell; `clean` asserted at each step
   that matters (the journey helpers' law).
 
 ## 6. The mutants, logged (A9: the reviewer re-runs them)
@@ -115,7 +129,9 @@ its shape: never listed, never waived, never fixed beside.
   var(--color-text-muted)` again (the load-bearing one: the gate's C3
   AND the journey's (b), (c), (d)); `.rdl-cand-id { color: … }` put
   back; an intermediate compound in a step-up; the `control` slot's
-  literal drifted.
+  literal drifted; the chip's ground repainted (the translucent
+  `background` shorthand back in the hover rule: the gate's C3 and the
+  journey's (e)); the `pressed` slot's literal drifted.
 - [ ] 6.2 The record lists each mutant, its edit, its red cells by name.
 
 ## 7. The gates
@@ -134,8 +150,9 @@ its shape: never listed, never waived, never fixed beside.
 
 - [ ] 8.1 The AFTER pair on the BEFORE's seed and world: S1 6.37 / 4.56,
   S2 5.94 / 7.11, S3 5.50 / 6.12, S4 6.07 / 5.62, S5 6.69 / 7.75, the
-  chip 5.50 / 6.12; the at-rest pixels identical to 0.3's on every
-  surface.
+  chip 6.07 / 5.62 hovered on its ground (5.70 / 4.86 pressed), the
+  History base row's chip the same; the at-rest pixels identical to
+  0.3's on every surface.
 - [ ] 8.2 axe over the picker's panel: no `.tor-eid` node in either
   theme; the Attach verb's label printed as the returned finding.
 - [ ] 8.3 Sonnet: the four states, both themes, 1440 and 390. Opus: the

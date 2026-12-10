@@ -54,7 +54,11 @@ primitive itself, and TWO of them fail AA —
   rest and **4.09:1** under the pointer (dark 5.72, 4.93) — text
   LIVING on a fill, the law's stronger class;
 - the interactive chip's own hover fill, inside the primitive:
-  **4.09:1 light** on the canvas surface;
+  **4.09:1 light** on the canvas surface, and 3.58 / 3.11 on the
+  History base row (the tip's translucent fill over the selected
+  band's hover wash): stepped alone, that row reads **3.86:1 dark**
+  hovered and **3.46:1** pressed (round 2's finding; the chip keeps
+  its own ground, design 1 R5);
 - the Defects tab's rows and the detection policy's rows: 4.52 and
   4.98, over AA by a hair, muted on a fill against the law's letter.
 
@@ -77,7 +81,10 @@ the dark red was printable and never gated.
   `.rdt-row.sel .tor-eid` (`ResultDefectsTab.vue`); `.dp-row:hover
   .tor-eid` (`DetectionPolicyActiveTypes.vue`). The primitive's own
   fills pair their ink in the same rule (`.tor-eid-chip.tor-eid-btn`
-  under `:hover` and `:active` name the secondary token).
+  under `:hover` and `:active` name the secondary token) and keep the
+  chip's own ground, so the pair is the same on every surface (design
+  1, R5: stepped alone, the History base row's chip reads 3.86:1 dark
+  hovered, 3.46:1 pressed).
 - **Why not as the brief proposed (design 1):** a step-up in the
   PRIMITIVE naming its hosts is the first `ui/` → host dependency
   (DESIGN.md §2.1 "one direction of dependency", T2 "domain-free"; L5's
@@ -93,10 +100,11 @@ the dark red was printable and never gated.
   is the primitive's alone; a corpus pin holds it (design 3, P5).
 - **The disabled row (design 1, R3):** the `aria-disabled` option keeps
   the disabled grammar's exemption (the sites change's design 3, the
-  linked mark): no tier reaches 4.5:1 at the row's 0.7 opacity.
+  linked mark): neither of the prefix's tiers reaches 4.5:1 at the
+  row's 0.7 opacity.
 - **The pins (design 3):** the contrast gate gains a sibling sites list
-  (nine sites, eighteen measured pairs, a new `control` fill kind for
-  the match row's fill at rest), the shape pin per step-up, the
+  (nine sites, eighteen measured pairs, new `control` and `pressed`
+  fill kinds), the shape pin per step-up, the
   primitive's source law and the root-colour corpus walk; the
   primitive's spec gains the same source law; a NEW journey
   (`entityIdPrefixOnFill.e2e.ts`) gates axe over the picker's panel

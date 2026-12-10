@@ -37,4 +37,7 @@ SHALL format an id.
   interactive chip under the pointer), in either theme
 - **THEN** the prefix reads `--color-text-secondary` at least 4.5:1 on
   the painted fill while the tail stays primary, and on a row no fill
-  reaches the prefix reads `--color-text-muted` as before
+  reaches the prefix reads `--color-text-muted` as before; with the
+  fill's step-up dropped the prefix reads the muted tier on that fill
+  again and the contrast gate's site fails (design-system, "A step-up
+  dropped reds the gate and the page")

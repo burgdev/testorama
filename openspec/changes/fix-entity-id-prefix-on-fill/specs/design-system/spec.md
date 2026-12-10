@@ -19,7 +19,10 @@ its own line, the hover and the keyboard-focus parts first and the
 at-rest part last, declared after the fill rule, its comment naming the
 law, the change and the measures.
 The primitive's own fills (the interactive chip's `:hover` and
-`:active`) SHALL pair their ink in the same rule as the fill.
+`:active`) SHALL pair their ink in the same rule as the fill and keep
+the chip's own opaque ground under it (the rest rule's
+`--color-bg-primary`, the tint a layer above it), so the pair is the
+same on every surface, a banded row included.
 `ui/TorEntityId.vue` SHALL name no host's class (DESIGN.md §2.1, one
 direction of dependency; L5's principle), and a host's scoped rule
 reaches the id's root alone (it carries the host's scope). Outside the
@@ -29,8 +32,9 @@ every comma part is one class-only compound equal to a class a
 tier is the primitive's alone. The chip variant's own opaque background
 (`--color-bg-primary`) is not a fill under this law. An `aria-disabled`
 row's id SHALL keep the disabled grammar's exemption (as the picker's
-linked mark does): under the row's 0.7 opacity no tier reaches 4.5:1,
-and no pin measures it.
+linked mark does): under the row's 0.7 opacity neither of the
+prefix's two tiers reaches 4.5:1 (muted off the cursor, secondary on
+it), and no pin measures it.
 
 This is the muted-on-fill law's first finding inside the per-file
 scanner's blind set (a child component's own muted word under a
@@ -65,11 +69,21 @@ its own change, never a list and never a waiver.
 #### Scenario: The primitive's own chip under the pointer
 
 - **WHEN** an interactive chip (`variant="chip"` with an action) is
-  under the pointer, and pressed
+  under the pointer, then pressed, on any surface or banded row
 - **THEN** its prefix reads `--color-text-secondary` on the chip's own
-  fill (about 5.50:1 in the light theme on the canvas surface, where the
-  muted tier read 4.09:1; 6.12:1 in the dark theme), declared in the
-  same rules as the fill
+  fill over the chip's own ground: about 6.07:1 in the light theme and
+  5.62:1 in the dark theme under the pointer (the muted tier read
+  4.52:1 in each over that ground), about 5.70:1 and 4.86:1 pressed
+  (4.24:1 and 3.92:1), the same pair on the History list's base row,
+  declared in the same rules as the fill
+
+#### Scenario: The chip's ground repainted reds the page
+
+- **WHEN** a state rule of the interactive chip replaces the chip's
+  ground with the translucent fill again (the tip's shape)
+- **THEN** the journey's History cell reads under 4.5:1 in the dark
+  theme on the base row (about 3.86:1 hovered, 3.46:1 pressed) and the
+  primitive's source pin fails naming the ground
 
 #### Scenario: At rest no pixel moves
 
