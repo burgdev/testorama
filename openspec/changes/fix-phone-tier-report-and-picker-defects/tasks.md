@@ -135,9 +135,13 @@ tree), then 2 to 6. The pins are written FIRST and run RED on the tip
       tap and a click mount the picker with its search focused (RED on
       the tip by the lane's own measure; the cell is written first).
 - [ ] 3.3 The mutants: the guard dropped (the pointer cells red); the
-      guard widened to `click.prevent` (the verb dead); the +N verb's own
-      guard dropped (`report.e2e.ts`'s +N step reds: the battery's; no unit
-      pin exists).
+      guard MOVED to the click (`@click.stop.prevent`, the pointerdown
+      guard dropped: the press flips the bar as on the tip, the verb dead);
+      a `.prevent` ADDED beside the guard is NO mutant (preventDefault on a
+      click cancels no handler; measured: every cell green); the +N verb's
+      own guard dropped reds NO cell (measured on a mutant build twice: the
+      +N step passes, the bar's own click re-focusing the input; the guard's
+      pin, a unit cell in the filter family, is queued).
 
 ## 4. Item 4: the pane's titled keys and the sheet's step (Z1, Z8)
 

@@ -123,24 +123,55 @@ async function finishOwnRun(page: Page, id: string): Promise<OwnRun> {
 
 /** leave no trace on the shared server: the run hidden, and the defect
  *  closed as invalid and the suggestion dismissed when the fixture got that
- *  far (each best-effort: a cleanup step must never mask a test's own
- *  failure) */
+ *  far — each call BOUNDED (5 s), so a cleanup outlives no test (fix round
+ *  1, the UI review's F3: the hide POST ran with no time left and its
+ *  timeout PRINTED in the place of the first error) */
+const CLEANUP_TIMEOUT = 5_000
 async function cleanOwnRun(page: Page, runId: string, own: OwnRun | null): Promise<void> {
-  await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${runId}/hide`, { data: { reason: 'journey defects sheet: hidden at the end' } })
+  await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${runId}/hide`, { data: { reason: 'journey defects sheet: hidden at the end' }, timeout: CLEANUP_TIMEOUT })
   if (!own) return
-  await page.request.post(`/api/v1/projects/${PROJECT}/defects/${own.defectId}/transition`, { data: { to: 'invalid' } })
-  await page.request.post(`/api/v1/projects/${PROJECT}/triage/queue/${own.suggestionId}/dismiss`, { data: { mode: 'future' } })
+  await page.request.post(`/api/v1/projects/${PROJECT}/defects/${own.defectId}/transition`, { data: { to: 'invalid' }, timeout: CLEANUP_TIMEOUT })
+  await page.request.post(`/api/v1/projects/${PROJECT}/triage/queue/${own.suggestionId}/dismiss`, { data: { mode: 'future' }, timeout: CLEANUP_TIMEOUT })
 }
 
-/** both themes by the H1 recipe (ds-defects-floors.e2e.ts): the media AND
- *  the stored mode, so the resolved scheme is the theme whatever the
- *  boot's `system` default reads. The stored mode belongs to the app's
- *  ORIGIN, so it is written from inside a page of that origin and the
- *  goto that follows boots on it (stacked init scripts have no order) */
+/** NOTHING STORED SHADOWS THE EMULATED MEDIA (fix round 1, the UI review's F3):
+ *  the theme is the emulated `prefers-color-scheme` under the mode `auto`;
+ *  the stored mode is CLEARED before the app's own scripts run, on every
+ *  document of the page (an init script: theme-independent, so stacking is
+ *  order-free). Measured (the lane's fix1/theme-recipe-probe2.log): the
+ *  earlier recipe's stored-mode write was never read — the pref store's
+ *  legacy migration is one-time and had already run at the first boot — so
+ *  its themes landed by the media alone; a stored mode written BEFORE the
+ *  first boot is read, lands in the store and PINS that theme for the
+ *  context's life (the second theme then reads the first); with nothing
+ *  stored both themes land, in either order, from ONE navigation. */
+const clearedTheme = new WeakSet<Page>()
+async function clearStoredTheme(page: Page): Promise<void> {
+  if (clearedTheme.has(page)) return
+  await page.addInitScript(() => {
+    localStorage.removeItem('testorama.theme')
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith('testorama.prefs.v1:')) continue
+      try {
+        const bucket = JSON.parse(localStorage.getItem(key) ?? 'null') as { values?: Record<string, unknown> } | null
+        if (bucket && typeof bucket === 'object' && bucket.values && typeof bucket.values === 'object' && 'theme' in bucket.values) {
+          delete bucket.values.theme
+          localStorage.setItem(key, JSON.stringify(bucket))
+        }
+      } catch {
+        /* not the store's shape: nothing to clear */
+      }
+    }
+  })
+  clearedTheme.add(page)
+}
+
+/** both themes by the H1 recipe (ds-defects-floors.e2e.ts): the media
+ *  emulated (the resolved scheme follows it under the mode `auto`), the
+ *  page navigated ONCE, nothing stored left to shadow it */
 async function setTheme(page: Page, theme: 'light' | 'dark', url: string): Promise<void> {
   await page.emulateMedia({ colorScheme: theme })
-  await page.goto(url)
-  await page.evaluate((t) => localStorage.setItem('testorama.theme', t), theme)
+  await clearStoredTheme(page)
   await page.goto(url)
   await appReady(page)
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
@@ -277,12 +308,23 @@ async function expectSheetFloors(page: Page, where: string): Promise<void> {
 async function withOwnRun(page: Page, body: (own: OwnRun) => Promise<void>): Promise<void> {
   const runId = await createOwnRun(page)
   let own: OwnRun | null = null
+  // the test's OWN error is kept and rethrown; the cleanup runs bounded
+  // after it and can neither hide it nor hang (a cleanup must never mask
+  // the test's own failure: fix round 1, the UI review's F3)
+  let first: unknown
   try {
     own = await finishOwnRun(page, runId)
     await body(own)
-  } finally {
-    await cleanOwnRun(page, runId, own)
+  } catch (e) {
+    first = e
   }
+  try {
+    await cleanOwnRun(page, runId, own)
+  } catch (e) {
+    if (first === undefined) first = e
+    else console.log(`the cleanup failed after the test's own error (kept, not printed in its place): ${String(e).slice(0, 160)}`)
+  }
+  if (first !== undefined) throw first
 }
 
 test('pin 1: at 390 touch, both themes, a defect row and a queue row tapped open the detail sheet over the mounted list on #tab=defects&pick=<id>; Back returns, Forward re-opens, the sheet\'s Back is a dismissal', async ({ page, clean }) => {

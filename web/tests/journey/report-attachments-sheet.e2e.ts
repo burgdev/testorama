@@ -103,21 +103,51 @@ async function createOwnRun(page: Page): Promise<OwnRun> {
   return { id: id!, file: byKind('attachment'), stderr: byKind('stderr'), stdout: byKind('stdout') }
 }
 
-/** leave no trace on the shared server: the run hidden (best-effort: a
- *  cleanup step must never mask a test's own failure) */
+/** leave no trace on the shared server: the run hidden — the call BOUNDED
+ *  (5 s), so a cleanup outlives no test (fix round 1, the UI review's F3) */
+const CLEANUP_TIMEOUT = 5_000
 async function cleanOwnRun(page: Page, runId: string): Promise<void> {
-  await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${runId}/hide`, { data: { reason: 'journey attachments sheet: hidden at the end' } })
+  await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${runId}/hide`, { data: { reason: 'journey attachments sheet: hidden at the end' }, timeout: CLEANUP_TIMEOUT })
 }
 
-/** both themes by the H1 recipe (ds-defects-floors.e2e.ts): the media AND
- *  the stored mode, so the resolved scheme is the theme whatever the
- *  boot's `system` default reads. The stored mode belongs to the app's
- *  ORIGIN, so it is written from inside a page of that origin and the
- *  goto that follows boots on it (stacked init scripts have no order) */
+/** NOTHING STORED SHADOWS THE EMULATED MEDIA (fix round 1, the UI review's F3):
+ *  the theme is the emulated `prefers-color-scheme` under the mode `auto`;
+ *  the stored mode is CLEARED before the app's own scripts run, on every
+ *  document of the page (an init script: theme-independent, so stacking is
+ *  order-free). Measured (the lane's fix1/theme-recipe-probe2.log): the
+ *  earlier recipe's stored-mode write was never read — the pref store's
+ *  legacy migration is one-time and had already run at the first boot — so
+ *  its themes landed by the media alone; a stored mode written BEFORE the
+ *  first boot is read, lands in the store and PINS that theme for the
+ *  context's life (the second theme then reads the first); with nothing
+ *  stored both themes land, in either order, from ONE navigation. */
+const clearedTheme = new WeakSet<Page>()
+async function clearStoredTheme(page: Page): Promise<void> {
+  if (clearedTheme.has(page)) return
+  await page.addInitScript(() => {
+    localStorage.removeItem('testorama.theme')
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith('testorama.prefs.v1:')) continue
+      try {
+        const bucket = JSON.parse(localStorage.getItem(key) ?? 'null') as { values?: Record<string, unknown> } | null
+        if (bucket && typeof bucket === 'object' && bucket.values && typeof bucket.values === 'object' && 'theme' in bucket.values) {
+          delete bucket.values.theme
+          localStorage.setItem(key, JSON.stringify(bucket))
+        }
+      } catch {
+        /* not the store's shape: nothing to clear */
+      }
+    }
+  })
+  clearedTheme.add(page)
+}
+
+/** both themes by the H1 recipe (ds-defects-floors.e2e.ts): the media
+ *  emulated (the resolved scheme follows it under the mode `auto`), the
+ *  page navigated ONCE, nothing stored left to shadow it */
 async function setTheme(page: Page, theme: 'light' | 'dark', url: string): Promise<void> {
   await page.emulateMedia({ colorScheme: theme })
-  await page.goto(url)
-  await page.evaluate((t) => localStorage.setItem('testorama.theme', t), theme)
+  await clearStoredTheme(page)
   await page.goto(url)
   await appReady(page)
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
@@ -227,15 +257,27 @@ async function expectSheetFloors(page: Page, where: string): Promise<void> {
   console.log(`${where}: floors ${JSON.stringify({ back })}; sheet ${JSON.stringify(box)}`)
 }
 
-/** the fixture's scope: the run is CREATED first (so the finally can hide it
- *  whatever the pin found), the pin runs on the finished fixture */
+/** the fixture's scope: the run is CREATED first (so the cleanup can hide
+ *  it whatever the pin found), the pin runs on the finished fixture; the
+ *  test's OWN error is kept and rethrown, and the cleanup runs bounded after
+ *  it — it can neither hide it nor hang (fix round 1, the UI review's F3:
+ *  the hide POST ran with no time left and its timeout PRINTED in the place
+ *  of the first error) */
 async function withOwnRun(page: Page, body: (own: OwnRun) => Promise<void>): Promise<void> {
   const own = await createOwnRun(page)
+  let first: unknown
   try {
     await body(own)
-  } finally {
-    await cleanOwnRun(page, own.id)
+  } catch (e) {
+    first = e
   }
+  try {
+    await cleanOwnRun(page, own.id)
+  } catch (e) {
+    if (first === undefined) first = e
+    else console.log(`the cleanup failed after the test's own error (kept, not printed in its place): ${String(e).slice(0, 160)}`)
+  }
+  if (first !== undefined) throw first
 }
 
 test('pin 1: at 390 touch, both themes, the file row and the two captures tapped open the sheet over the mounted list on #tab=attachments&pick=<id>; Back returns, Forward re-opens, the sheet\'s Back is a dismissal', async ({ page, clean }) => {

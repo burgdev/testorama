@@ -631,6 +631,20 @@ li[draggable='true']:active {
   gap: 8px;
   padding: 3px 0;
 }
+/* THE COARSE FLOOR (fix round 1, the UI review's F2; the master's ruling on
+ * the one value the revival adds): the revived 3px pitch packs these rows
+ * 34px apart, and base.css's 44px coarse band on each select then reaches
+ * into the next row's gap — the later row's band ate the inset (hit boxes
+ * 34, 34, 44 at 390 touch against the parent's 44 ×3; the STYLEGUIDE's own
+ * warning). The BOX floor on the row (the stacked-row law's shape, never
+ * `.tor-hit`): 44 tall under a coarse pointer, the fine pointer's pitch as
+ * written. A pointer query, not a width line: the component's breakpoint
+ * law is untouched. */
+@media (pointer: coarse) {
+  .ung-row {
+    min-height: 44px;
+  }
+}
 .ung-name {
   font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);

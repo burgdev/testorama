@@ -129,9 +129,12 @@ master's brief:
   the sheet: the pick's image and its URL agree at every render, so the
   layer stays and focus stays where the step found it.
 - **Item 5, the sweep's two findings and its standing pin (design 5).**
-  The milestone combobox passes `shift-into-view` (the shift alone brings
-  it to [32, 382]); the page header's description popover is capped by
-  its host to the card grammar at the phone tier (92vw: the shift alone
+  The milestone combobox passes `shift-into-view` and the engine's fixed
+  `width` 350, its settled width (the engine measures its shift once, at
+  the first placed frame, 306 wide before its rows land: the shift alone
+  left the grown card at [72, 422]); it rests at [32, 382]. The page
+  header's description popover is capped by its host to the card grammar
+  at the phone tier (92vw: the shift alone
   would push it past the RIGHT edge, [8, 398]) and passes the shift too
   (after, emulated: [19, 378]). The sweep becomes a standing journey cell
   and its law a clause of the design-system's mobile panel widths law.

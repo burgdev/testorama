@@ -482,6 +482,9 @@ describe('the writers\' table, row by row (the history\'s length read at every w
     expect(sheet()?.getAttribute('aria-label')).toBe('Test details')
     expect(q('[data-testid="detail-sheet-back"]')?.textContent?.trim()).toBe('Attachments')
     expect(q('[data-testid="run-attachment-preview"]')).toBeNull()
+    // the header back's title names the same destination: with a test open over a SHOWN
+    // attachments pick the back lands on the preview, not the list (fix round 1, CODE-F6)
+    expect(w.find('[data-testid="report-back-btn"]').attributes('title')).toBe('Back to the attachment preview')
     // the test closes: the pick's sheet shows at once, on its own hash
     ;(q('[data-testid="detail-sheet-back"]') as HTMLButtonElement).click()
     await settle()

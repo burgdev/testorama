@@ -979,7 +979,7 @@ const backTitle = computed(() => {
     // a test over a shown pick lands on the pick's detail; the pick's own
     // rung (of either kind: the wide auto-pick, the URL pick) on the list
     case 'Defects': return selected.value || selectLoading.value || selectMissing.value ? 'Back to the defect details' : 'Back to the defects list'
-    case 'Attachments': return 'Back to the attachments list'
+    case 'Attachments': return selected.value || selectLoading.value || selectMissing.value ? 'Back to the attachment preview' : 'Back to the attachments list'
     default: return 'Back to test runs'
   }
 })

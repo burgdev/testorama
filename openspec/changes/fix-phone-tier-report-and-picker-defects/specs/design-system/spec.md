@@ -206,7 +206,14 @@ fill (`.tme-preview-empty`,
 `.tme-bytes`, `.tme-hint`, `.tme-note`) SHALL read
 `--color-text-secondary` through the step-up's shape (the fill's
 compound, then the word's: `.tme.dragging .tme-note` and its three
-fellows) and `--color-text-muted` at rest.
+fellows) and `--color-text-muted` at rest. THE ACTIVE MODE PILL's LABEL
+on that same fill (`.tme-mode-btn.on`: the nav active ink over its
+band, over the segment control's wash, over the drag wash) SHALL read
+`--color-text-primary` through the same step-up shape
+(`.tme.dragging .tme-mode-btn.on`; fix-contrast-sites-3: the nav
+active ink read 4.49:1 light and 4.47:1 dark on the painted drag
+stack, under AA; the primary tier reads 8.91:1 light and 6.87:1 dark)
+and the nav active ink at rest (5.55:1 light, 5.14:1 dark).
 
 THE LAW's GRAMMAR SHALL ALSO CARRY ONE LINE OF THE FILE's OWN SHAPE (G7
 being the queued cross-file arm's letter):
@@ -220,7 +227,7 @@ being the queued cross-file arm's letter):
   block); any other non-whitespace text outside
   every block is a violation (a selector, a declaration or a stray brace),
   named by the file and the text's first line; a `</style>` with no style
-  block open, a `<style` opened inside an open block and a style block left
+  block open, a `<style` opened inside an open style block and a style block left
   open at the end of the file are violations each. The remedy is the move
   (the rule inside a style block, its values unchanged): the SFC compiler
   drops top-level text in silence, so a rule outside a block never reaches
@@ -302,6 +309,29 @@ being the queued cross-file arm's letter):
   step-up respelled with an intermediate compound, its pin fails naming
   the word, and with the step-up rule removed the widened L21 scan reads
   the file's four again
+
+#### Scenario: The active mode pill on the drag fill
+
+- **WHEN** a file is dragged over the markdown editor's root, in either
+  theme, and the root carries the `dragging` class
+- **THEN** the active mode pill's label reads `--color-text-primary`
+  and measures at least 4.5:1 on the painted drag stack (8.91:1 light
+  and 6.87:1 dark, where the nav active ink read 4.49:1 and 4.47:1),
+  its band, its weight and `aria-pressed` carrying the active state;
+  at rest it reads the nav active ink, unchanged
+- **AND** the contrast gate's two sites measure the primary tier on the
+  three stacked washes (the drag wash, the segment control's, the
+  pill's band) over each surface the editor stands on in the drag
+  state — the drag wash REPLACES the editor's rest ground, so the
+  stack stands on the host's: the comments composer's canvas (the
+  primary tier 8.91:1 light and 6.87:1 dark) and the description
+  card's card surface (9.69:1 light and 6.42:1 dark) — and read the
+  source law; with the step-up dropped the canvas site reads about
+  4.49:1 light and 4.47:1 dark as the page paints (4.5047:1 light by
+  the gate's blend: a hair over AA there, where its pinned number and
+  the source law fail it) and the card site about 4.90:1 light and
+  4.18:1 dark (under AA in dark), and the journey's axe cell on the
+  real paint stands beside them
 
 #### Scenario: A fill arriving through a class binding is read
 

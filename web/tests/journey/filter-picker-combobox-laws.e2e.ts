@@ -919,10 +919,26 @@ test.describe('the plus verb opens the picker by pointer (the pointerdown focus 
       test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, reducedMotion: 'reduce' })
       for (const theme of ['light', 'dark'] as const) {
         test(`a ${size.touch ? 'real tap' : 'click'} on the plus verb mounts the picker with its search focused (${theme})`, async ({ page, clean }) => {
-          // the theme by the H1 recipe: the media and the stored mode, written from a page of the origin
+          // the theme by the H1 recipe: the media emulated, the page navigated
+          // ONCE, nothing stored to shadow it (fix round 1, the UI review's
+          // F3: two navigations ~30 ms apart strand the app's redirect; a
+          // stored mode written before the first boot pins that theme)
           await page.emulateMedia({ colorScheme: theme })
-          await page.goto(`/projects/${PROJECT}/testruns`)
-          await page.evaluate((t) => localStorage.setItem('testorama.theme', t), theme)
+          await page.addInitScript(() => {
+            localStorage.removeItem('testorama.theme')
+            for (const key of Object.keys(localStorage)) {
+              if (!key.startsWith('testorama.prefs.v1:')) continue
+              try {
+                const bucket = JSON.parse(localStorage.getItem(key) ?? 'null') as { values?: Record<string, unknown> } | null
+                if (bucket && typeof bucket === 'object' && bucket.values && typeof bucket.values === 'object' && 'theme' in bucket.values) {
+                  delete bucket.values.theme
+                  localStorage.setItem(key, JSON.stringify(bucket))
+                }
+              } catch {
+                /* not the store's shape: nothing to clear */
+              }
+            }
+          })
           await page.goto(`/projects/${PROJECT}/testruns`)
           await appReady(page)
           await expect(page.locator('html')).toHaveAttribute('data-theme', theme)

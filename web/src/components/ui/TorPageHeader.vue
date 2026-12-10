@@ -159,9 +159,9 @@ const descCut = useTruncated(descEl)
            (fix-phone-tier-report-and-picker-defects, item 5; the design-system
            mobile panel widths law): as wide as the viewport at 390 ([-12,
            378]), the shift alone would move the overhang to the other edge
-           ([8, 398], the page widened); the phone tier's rule below caps the
-           panel to the card grammar (92vw) and the shift keeps it at the
-           gutter ([19, 378]) -->
+           ([8, 398], the page widened); the cap on the content's own rule
+           (the card grammar, 92vw, ungated) caps the panel and the shift
+           keeps it at the gutter ([19, 378]) -->
       <TorPopover
         v-if="descCut"
         v-model:open="descOpen"
@@ -255,9 +255,26 @@ const descCut = useTruncated(descEl)
   font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
 }
+/* THE CAP (fix-phone-tier-report-and-picker-defects, item 5; the
+ * design-system mobile panel widths law: a panel without a content-sized
+ * grammar spans at least 90vw at the <=640 tier — 92vw is the landed
+ * width — and a host whose content is as wide as the viewport caps it
+ * FIRST, for the shift alone moves the overhang to the other edge): the
+ * New-dashboard form's own arithmetic — 92vw less the card's chrome (the
+ * card's padding twice and its border twice, 26px), so the PANEL is the
+ * 92vw and the shift keeps it at the 8px gutter. UNGATED, on this rule:
+ * the cap is the NARROWER of the two widths wherever the landed pair
+ * applied it — the measure here is 480px (60ch at the popover's text
+ * size), under the 562.8 the cap reaches at the 640 line, so below the
+ * line both forms give the cap (92vw − 26 crosses the measure at 550:
+ * the cap below it, the measure from it up) and from the line up both
+ * give the measure; measured with long content at 390, 615, 616, 640
+ * and 1440, the box identical before and after (fix round 1, the UI
+ * review's F1: the primitive keeps the house's one line; the New-dashboard
+ * form needs its own tier because its tier's width is the WIDER one). */
 .tor-page-header-desc-full {
   margin: 0;
-  max-width: 60ch;
+  max-width: min(60ch, calc(92vw - 2 * var(--tor-space-3) - 2px));
   font-size: var(--tor-text-sm);
   color: var(--color-text-primary);
 }
@@ -305,20 +322,6 @@ const descCut = useTruncated(descEl)
   }
   .tor-page-header-actions {
     flex-wrap: wrap;
-  }
-}
-/* THE PHONE TIER's CAP (fix-phone-tier-report-and-picker-defects, item 5; the
-   design-system mobile panel widths law: a panel without a content-sized
-   grammar spans at least 90vw at the <=640 tier — 92vw is the landed width —
-   and a host whose content is as wide as the viewport caps it FIRST, for the
-   shift alone moves the overhang to the other edge): the New-dashboard
-   form's own tier rule — 92vw less the card's chrome (the card's padding
-   twice and its border twice, 26px), so the PANEL is the 92vw and the shift
-   keeps it at the 8px gutter. THE TIER IS ITS OWN RULE: a min() of the two
-   widths is the desktop measure wherever 92vw minus the chrome exceeds it. */
-@media (max-width: 640px) {
-  .tor-page-header-desc-full {
-    max-width: min(60ch, calc(92vw - 2 * var(--tor-space-3) - 2px));
   }
 }
 </style>

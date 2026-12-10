@@ -135,9 +135,9 @@ a journey cell at 390 touch and 1440, both themes: a pointer click (a
 tap at 390) mounts the picker with its search focused; unit cells in the
 filter's family: a pointer click lands on the verb (the bar unflipped at
 the mouse-up), Enter still opens, the typed-then-plus road still opens.
-MUTANTS: the guard dropped (the tip: 8 of 8 dead); the guard widened to
-`click.prevent` (the verb dead); the +N verb's guard dropped (its pin
-reds).
+MUTANTS: the guard dropped (the tip: 8 of 8 dead); the guard MOVED to the
+click (`click.prevent`, the press flips the bar: the verb dead; a `.prevent`
+ADDED beside the guard is no mutant); the +N verb's guard dropped reds NO cell.
 
 ## 4. Item 4: the wide pane's titled keys, and the sheet's step
 
@@ -214,8 +214,8 @@ the New-dashboard pass adds its 30-tall Cancel and Create. AT EVERY
 TIER: the milestone panel [292, 642] at 1440 and 1024, [128, 478] at
 820, [72, 422] at 640 (inside): the 390 tier's defect; the description
 popover has no trigger from 640 up. THE RULING: the milestone combobox
-passes `shift-into-view` (AFTER,
-emulated: the shift -40 brings it to [32, 382], the page 390). The
+passes `shift-into-view` and the engine's fixed `width` 350 (its settled
+width; the engine measures once, at 306: the shift alone read [72, 422]). The
 description popover CANNOT take the shift alone: as wide as the
 viewport, the shift moves the overhang to the other edge (emulated:
 [8, 398], past the RIGHT edge, the document widened to 398). Its host
@@ -298,7 +298,7 @@ tag; a comment is not text (HTML `<!-- -->` or block `/* */`: three files
 under `web/src` open with one before their first block); any other
 non-whitespace text outside every block reds, naming the file and the
 text's first line; a stray `</style>`, a `<style` opened inside an open
-block and an unclosed style block red each. Its known lists are EMPTY
+style block and an unclosed style block red each. Its known lists are EMPTY
 (the remedy is the move); its fixtures are the pair and the near shapes
 (a rule after the last `</style>`, one between two blocks, a stray
 closer, a nested opener, an unclosed block: each red; a custom block, a
