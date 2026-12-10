@@ -25886,3 +25886,49 @@ THE ROSTER: RUNNING (five: the Defects tab's re-check and the entity
 id's re-check on GLM-5.4; the milestone fix on GLM-5.4; the compare
 IMPLEMENTATION on GLM-5.4), one spec-fix lane parked (the Defects
 tab's). IN FLIGHT: four.
+
+## Beat (05:08, Dec 10): the board steady; the Defects tab's spec to a second fix round on a named logic defect (the unshown pick); the master rules the pick kept
+
+THE BOARD: up four days; load 0.6; the demo 200 serving the dist's own
+bundle (index-7kt74kEm.js); the disk alarm off; /home 82.0 percent; the
+inhibitor held; no scratch server standing; the compile slots free; the
+tree clean and pushed (HEAD 7b9b4b73). No landing to the demo this
+beat. THE ROSTER: RUNNING (four: the milestone picker's round 3 and the
+entity id's round 2 on GLM-5.4; the compare IMPLEMENTATION on GLM-5.4;
+the Defects tab's second fix round on flash, woken on a prompt); PARKED
+(two: the milestone's and the Defects tab's spec fix lanes, each until
+its spec is approved); one reviewer archived, its verdict ledgered
+here. IN FLIGHT: four.
+THE DEFECTS TAB's SPEC, round 2 (GLM-5.4): FIX-FIRST on ONE NEW LOGIC
+DEFECT, N1 THE UNSHOWN PICK, named as such (A5): the fix and the three
+folds of round 1 landed verbatim with their neighbours intact (10 of 10
+mechanical); the four deltas re-derive exactly (three untouched blocks
+lose 0; the rewritten master-detail loses 202 words, every span
+classified: the picker's text 69, two superseded scenarios 72, the
+corrected auto-pick and hand-off 26, mechanics and re-flow 32, one
+reworded scenario 3; 19 scenarios to 33, no collateral loss); no
+writer of the hash is missing from the table (browser Back, a paste,
+Escape, a resize, the overlays, the attachment pick: all verified). THE
+DEFECT: a pick kept in the URL while ANOTHER tab is shown (at wide:
+pick a row, click Meta) is a written state, and in it three sentences
+of the spec are false: the sheet would open over the Meta tab (the tip
+gates the detail on the Defects pane tab); with no sheet the head is
+live, so below wide the Overview push fires and would DROP the pick by
+a push under task 2.1's pick-less summary hash; and the back ladder
+would read the Defects verb over the Meta tab and stay. Round 1 had
+examined the summary push only on the pick's own tab. THE MASTER's
+RULING: R2, THE PICK IS KEPT, UNSHOWN UNDER ANOTHER TAB, AND THE
+OVERVIEW VERB ENDS IT AT EVERY TIER: the table's own row says a tab
+click keeps the pick, and the report keeps an open test across tabs the
+same way; R1 (drop on leaving the tab) would contradict the table. THE
+FIX ROUND: the parked lane that made the first fix (A7: the same
+agent), with the record's R2 patch (nine sites; the table still nine
+rows) and four folds: F2 the two feeds land independently (a literal
+hand-off must not read not-yet-landed as left: a sixth hazard and pin
+8's oracle); F3 web-ui-shell's back scenario goes stale on this
+change's own verb (a FIFTH delta through the lane's assembler, three
+count sites); F6 fold 2's no pick collides with the auto-pick paragraph
+(no row picked); F4 the pick's fold mirroring the selection's. RETURNED
+(queue): a shared pick beyond the tab's loaded rows (capped at 60)
+hands on at reload. A6: the round that reads this fix is the opus
+tier's: the fallback's PRE-REVIEW now, opus from Dec 13.
