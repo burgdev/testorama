@@ -135,20 +135,16 @@ async function everyRowInView(page: Page): Promise<void> {
       const last = el.lastElementChild?.getBoundingClientRect().bottom ?? 0
       return Math.max(0, Math.ceil(last - window.innerHeight))
     })
-  // THE PROGRESS GUARD (fix-test-mechanics-batch item 5): the loop
-  // continues while the gap SHRINKS — the viewport growth is doing its
-  // job — and a reading that stops shrinking (the battery's load: the
-  // page grew with the viewport, the gap never closed) aborts NAMING
-  // the gap and the iteration. Never a silent clock bump.
-  let prev = Number.POSITIVE_INFINITY
+  // NO PROGRESS GUARD (fix-test-mechanics-batch item 5, its code
+  // review): the loop is the tip's. One no-progress reading is also a
+  // LATE BATCH of rows landing between two growths, which the remaining
+  // growths absorb (measured at d1440 grouped by status: a 400 px batch
+  // after growth 1 reads 246, 320, 35, 0). A late batch is not a stall;
+  // a guard on one reading threw on it. A gap that never closes is the
+  // settle poll's red, below, naming the fact.
   for (let i = 0; i < 8; i++) {
     const g = await gap()
     if (g <= 2) break
-    if (g >= prev)
-      throw new Error(
-        `the viewport grew without progress: the gap holds ${g} at growth ${i + 1} of 8 — the page grows with the viewport (the load-flake's signature); the growth loop stops here and the settle poll below owns the fact`,
-      )
-    prev = g
     const vp = page.viewportSize()!
     await page.setViewportSize({ width: vp.width, height: vp.height + Math.ceil(g) + 80 })
   }
