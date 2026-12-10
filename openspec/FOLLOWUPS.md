@@ -26333,3 +26333,77 @@ NaN), and the first fix closed the landed wash half for every walk fill
 kind. THE ROSTER: RUNNING (four: THREE IMPLEMENTATIONS and the
 compare's second fix round); the compare's implementer at work; the
 round-2 reviewer archived, its verdict ledgered here. IN FLIGHT: four.
+
+## Beat (07:42, Dec 10): THE SECOND LANDING OF THE WAVE: fix-milestone-picker-keyboard-model LANDED (75f754ef); its check and its code and UI reviews running; a pre-existing red on the tip confirmed and raised
+
+THE IMPLEMENTATION (GLM-5.4, the sonnet tier's fallback; five commits in
+the lane's clone; the tip pinned by its full hash; three files, the
+zones and nothing else; no file it touches moved since its base; the
+style block, the trigger slot, the props, the options computed, the
+load, the commit and the label byte-identical to the tip; THE ENGINE
+UNTOUCHED): THE LANDING: the open lands on the field from a watcher on
+the open (onOpen no longer focuses); the focus call order read in the
+page is the panel then the field by click, Enter and Space at 1440 and
+390 (on the tip the reverse). THE OPTIONS ARE NO TAB STOPS: each row
+keeps its button with tabindex minus one and an id by option key under
+a per-instance prefix. THE COMBOBOX: the field carries the role, its
+controls, the expanded state by the listbox's existence and the
+descendant by the cursor; the cursor's option is the one selected
+option. THE CURSOR: the state is an option or nowhere; home is the
+run's own row (on a CACHED open too: the master's ruling applied, its
+mutant red: the second open names the row the cursor stood on at the
+close); the settle runs on every change of the listed options; the
+listbox's existence is one computed, the template's own condition. THE
+KEYS: the arrows wrap and from nowhere go to the first or the last;
+Enter is quiet nowhere and on a repeated keydown, the guard scoped to
+Enter alone. THE PRESS: the content root's mousedown cancels the focus
+move except on the field. THE GATES: the unit cells 14 red on the tip
+(each the spec's oracle) and 27 green after; the task's slice 151
+green; the slice and the law specs 273 green, 2 skipped; the journey 15
+red on the tip and 17 of 17 green after on a clean seed; the
+listbox-hosts journey 4 of 4; axe zero with the cursor on a row,
+nowhere, on the create row alone, on the empty note and with the
+listbox fallen; eslint, types, the token lint, the vocabulary, typos
+all clean. THE MUTANTS: ALL SIXTEEN RED at the unit tier AND the
+journey tier, each restored and verified: the landing moved back (focus
+on the panel); the tabindex dropped; the descendant dropped, or left
+naming a row that left the list (axe reads a critical in both themes);
+the selection on the pick's row; the home dropped to the first row; the
+home bound to the open alone; the home not run on a cached open; the
+settle dropped; the wrap dropped; the scroll dropped; the repeat guard
+dropped; A GUARD AT THE TOP OF THE KEY HANDLER (round 3's probe: a
+repeated ArrowUp stops walking); the press default restored; the
+expanded state pinned true; THE CURSOR BOUND TO THE OPTIONS ALONE
+(ArrowDown during an assigned run's first load names the unrendered
+clear row and Enter clears). ONE SURVIVOR named: that last mutant
+survived the first journey pass because pin 8's journey cells were the
+empty state's; the lane added a held-load cell (a route lets a 200
+through late, so the fetch guard holds) and it reds there too. Three
+edits could not build as first written (an unread local: the type
+gate's refusal) and were re-run in buildable form. DECISIONS WHERE THE
+SPEC WAS SILENT (for the code review to confirm): a standing guard's
+lookup reads the panel through the engine's class (the field now
+carries the combobox role); three journey cells beyond the listed set
+(the held load; the reverse edge on the empty project; two panels
+through the exit fade: no duplicate ids); the notes chain wrapped so
+the listbox's existence is literally one computed (the rendered DOM
+identical); the failed-load cell unit-only (a deliberate 5xx would trip
+the battery's zero-failed-fetches guard). TWO RULINGS HANDED TO THE
+REVIEWS: THE HOME ROW UNDER THE FOLD (an assigned run whose row sits
+below the fold opens with the cursor on an unseen row; the law ties
+scrolling to the arrows, so the lane did not scroll on the settle);
+THE RING AFTER A POINTER OPEN (recorded, not asserted). A PRE-EXISTING
+RED ON THE TIP, CONFIRMED BY THE MASTER: tests/intentTokenMigration.spec.ts
+(a styleguide section's selector, .sg-pill, reads a status hue without
+a ledger entry): red on the worktree's tip, OUTSIDE the check's 48-file
+list (which is why every landing check stayed green around it); the
+queue's fix-tor-meta-line-intent-token RAISED to the front (a red unit
+spec on the tip). THE LANDING (75f754ef; pushed; the unit cell 27 green
+on the worktree's own run). RUNNING: the committed-tree check (port
+8967, compile slot one; the a11y, key view and styleguide cells); the
+CODE REVIEW (GLM-5.4; by mutation) and the UI REVIEW (flash; pairs and
+the keyboard walk) on the same commit (A10). THE ROSTER: RUNNING (five:
+the Defects tab's and the entity id's IMPLEMENTATIONS; the compare's
+second fix round; the two reviews); PARKED (two: the compare's and the
+milestone's implementers until their changes close). IN FLIGHT: four
+(two landed, each pending its check and reviews).
