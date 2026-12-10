@@ -25541,3 +25541,42 @@ registryRowName, defectsPolish): to be run by hand on the landing's
 clone when the check is through. RUNNING (none: the checks are
 processes). IN FLIGHT (three: the scanner waiting, the editor in its
 check, the registry row in its check).
+
+## Beat (02:41, Dec 10): THE EDITOR's FOUR WORDS ARCHIVED (8ad4e319: the thirty-eighth); THE SCANNER LANDED (4cd42ca1) after it, its block re-cut; the registry row's check and the scanner's running
+
+THE EDITOR's CHECK on 70e08eb4, DONE 02:16: EVERY GATE GREEN (301
+journeys passed, none failed; 24 cells; 48 spec files; the token lint,
+the vocabulary, the zones, validate, lint all 0; both identities); the
+editor's own spec run by hand on the landing's committed tree (it is
+outside the 48-file list): 15 of 15. The master's ticks (536e634f; 27
+ticked, none open). THE ARCHIVE simulated, then real (8ad4e319): ONE spec
+(design-system: the muted-on-fill law), NO WORD LOST, 39 lines gained
+(the drag-over paragraph and its scenario); 31 specs valid. THE DEMO
+REBUILT BY HAND: 200 on 0.0.0.0:8670, serving the dist's bundle
+(index-Bx7zaGoM.js); the shared manifest intact; the tree clean. The
+implementer archived. WHAT IS LIVE: the markdown editor's four muted
+words read the secondary tier while a drag-over lasts (the light theme
+4.47 before, 6.01 after), muted again at rest. THE SCANNER's LANDING:
+THE ORDER MET (the tree reads zero widened hits). ITS DELTA RE-CUT onto
+the law's requirement as the editor's archive left it: a three-way merge
+against its base e98d8976 (two hunks: its grammar paragraph and its
+scenarios; LOST WORDS 0; the added words exactly its own, 1,147); then
+THE PARAGRAPH ORDER set as the re-check asked (the scanner's grammar
+lines, G3 to G6, directly under G2's bullet; the editor's drag-over
+paragraph after them): the words a multiset equal after the swap; the
+delta's block 284 lines against the main's 155. LANDED by strict
+pathspec (the base a12b8147; fourteen lane commits: twelve of the
+implementation and two of the fix round; six files: scan.ts, the
+fixtures spec, statusContrast.spec.ts, the STYLEGUIDE, audit.md, the
+tasks; no overlap since the base): 4cd42ca1, WITH THE RE-CUT DELTA (the
+tasks: 26 ticked by the lane, 7 the master's: 6.1, 6.2, 6.7, 7.1 to
+7.4). THE COMMITTED-TREE CHECK started 02:41 on 4cd42ca1 (port 8695; the
+cells keyViews, styleguide, coarseFloor and the a11y tier); its three
+test files ARE in the check's 48-file list; the scan's own counts on the
+landing's tree (the landed reader 0, the widened 0) to be read by hand
+from the lane's probe when the check is through. THE REGISTRY ROW's
+CHECK (9eb4a681, port 8696, started 02:33): its journeys running; its
+three unit files outside the list: by hand after. THE BOARD: the demo
+200; the disk alarm off; the tree clean and pushed. RUNNING (no lanes:
+two checks as processes). OPEN CHANGES: two (both landed, in their
+checks). IN FLIGHT (two). THIRTY-EIGHT landed in the Dec 8 to 10 wave.
