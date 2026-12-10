@@ -25281,3 +25281,37 @@ fallback tiers (the tier's re-check at the Dec 13 wake: the ruling
 itself, the fourth word stepped by the letter). The re-checker archived.
 RUNNING (three: the scanner's round 2, the registry row's
 implementation, the editor's implementation). IN FLIGHT (three).
+
+## The L21 scanner's round 2 APPROVED (GLM-5.4): the change stands; it waits on the editor's four (01:37)
+
+CODE REVIEW round 2 of fix-l21-scanner-class-fills (GLM-5.4, the routine
+tier, test code;
+`code-review-fix-l21-scanner-class-fills.round2-prereview-glm54.md`):
+APPROVED, no new logic defect, no folds, no third round (A5). THE FIX
+ROUND EXACTLY THE RECORD's: 92e7b573 over f908d22e byte for byte (F1, F2,
+VT1, VT2 and the three P5 lines; three files, 19 added, 4 removed); the
+pins-first commit 460efc98 reading 2 red of 167 at the tip. BY THE
+REVIEWER's OWN HAND on a fresh clone: the slice 167 of 167 (the fixtures
+55, statusContrast 112); F1's three pins EACH RED ALONE under the old
+regex and each the only line catching a regex reading the other two (red
+at 558, 559, 560; as lines in P5's test: sound); the re-anchored
+P5-muted-id-removed red; F2's own mutant red; P8 15 of 15, each naming its
+file; the scan still 4 (the editor's: the landing order, R1); the growth
+check passed; the LAW specs 122 passed and the one expected ratchet red.
+THE LANE's EVIDENCE honest. ONE GAP FOUND BY MUTATION, not the master's
+list: THE BRACKET STRIP F1 ADDED HAS NO PIN THAT CAN FAIL (with it
+removed the fixtures stay 55 of 55 and the tree reads 4): the clause is
+right and fail-closed; its one-line pin is in the record (T1), proved
+both ways: AN ASSERTION IS NO A8 FOLD: QUEUED FOR THE FIXTURES FILE's
+NEXT TOUCH (with it: O1 ids whose name starts with no ASCII letter
+(#-x, an escaped digit-first id) still unseen; O2 the MUTED_COLOR
+conjunct of the same line unpinned, predating this round). THE SCANNER
+CHANGE STANDS APPROVED IN ITS REVIEWS (the spec in two rounds; the code
+in two); IT LANDS AFTER THE EDITOR's FOUR WORDS (in implementation), its
+gate then reading zero; at its landing: its block re-cut after the
+editor's paragraph (the re-check's note: G3 to G6 directly under G2, the
+transient-list paragraph after it), design 8's count standing, the
+stale-comment set (seventeen) the next micro's. The implementer parked
+until then. RUNNING (two: the registry row's implementation, the editor's
+implementation). IN FLIGHT (three: the scanner approved and waiting, the
+editor in implementation, the registry row in implementation).
