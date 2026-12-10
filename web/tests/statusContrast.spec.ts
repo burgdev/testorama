@@ -940,14 +940,43 @@ function toHex(c: Rgba): string {
   return `#${[c[0], c[1], c[2]].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`
 }
 
+/** a percentage's NUMBER as the gate reads a fill literal, captured WHOLE:
+ *  digits with an optional fraction, or a bare fraction (CSS's own number
+ *  syntax: 20, 8.3, .5), then the percent sign. fix-compare-base-row-tint-
+ *  contrast's code review, item 1: both parsers once captured `[\d.]+` and
+ *  parsed it with parseFloat, so a LONE DOT was NaN — and a NaN share was
+ *  blended and measured (the walk printed `NaN:1` on `#NaNNaNNaN` and stayed
+ *  green); parseFloat reads a PREFIX, so a finite check alone would still
+ *  take `20.` as 20 and `1.2.3` as 1.2, two strings the browser drops as no
+ *  number (no tint painted) while the gate measured a well-formed wash. The
+ *  grammar refuses them by shape; both parsers share it, so they cannot
+ *  drift apart */
+const PCT = String.raw`((?:\d+(?:\.\d+)?|\.\d+)%)`
+const WASH_LITERAL = new RegExp(String.raw`color-mix\(in oklab,\s*var\((--[a-zA-Z0-9-]+)\)\s*${PCT},\s*transparent\)`)
+const TWO_TOKEN_LITERAL = new RegExp(
+  String.raw`color-mix\(in oklab,\s*var\((--[a-zA-Z0-9-]+)\)\s*${PCT},\s*var\((--[a-zA-Z0-9-]+)\)\s*${PCT}\)`,
+)
+
+/** the captured percentage (its percent sign included) as a finite number of
+ *  percents, or null. The grammar lets no NaN through; this is the law's
+ *  floor under it (B2R2-01: no NaN ever reaches the blend), whatever a later
+ *  edit of the grammar allows */
+function pctOf(text: string): number | null {
+  const n = parseFloat(text)
+  return Number.isFinite(n) ? n : null
+}
+
 /** a fill's literal, `color-mix(in oklab, var(<hue>) <pct>%, transparent)`:
- *  the hue TOKEN and the percentage as a fraction. controlMix's parse
- *  generalised to any slot (the hue is the literal's own token, never
- *  text-primary's by assumption). null on ANY other shape: fail-closed, a
- *  changed string fails the parse and the pair is skipped, never a NaN pass */
+ *  the hue TOKEN and the percentage as a fraction (PCT, captured whole).
+ *  controlMix's parse generalised to any slot (the hue is the literal's own
+ *  token, never text-primary's by assumption). null on ANY other shape, a
+ *  percentage that is not a number included: fail-closed, a changed string
+ *  fails the parse and the pair is skipped, never a NaN pass */
 function mixLiteral(raw: string): { hue: string; pct: number } | null {
-  const m = /color-mix\(in oklab,\s*var\((--[a-zA-Z0-9-]+)\)\s*([\d.]+)%,\s*transparent\)/.exec(raw)
-  return m ? { hue: m[1]!, pct: parseFloat(m[2]!) / 100 } : null
+  const m = WASH_LITERAL.exec(raw)
+  if (!m) return null
+  const pct = pctOf(m[2]!)
+  return pct === null ? null : { hue: m[1]!, pct: pct / 100 }
 }
 
 /** a fill slot's mix for a theme (the hue-percent-transparent literal): the
@@ -967,16 +996,19 @@ function fillMix(
 
 /** a fill's OPAQUE literal, `color-mix(in oklab, var(<first>) <pct>%,
  *  var(<second>) <rest>%)`: two tokens, no transparent, the percentages
- *  summing to 100 (off that sum the mix would carry alpha: refused) — the
- *  mix paints opaque and IGNORES its surface (the selected tint's dark shape,
- *  fix-compare-base-row-tint-contrast). null on ANY other shape: a percentage
- *  that is not a number, a colour written as a literal, a third colour */
+ *  (PCT, captured whole) summing to 100 (off that sum the mix would carry
+ *  alpha: refused) — the mix paints opaque and IGNORES its surface (the
+ *  selected tint's dark shape, fix-compare-base-row-tint-contrast). null on
+ *  ANY other shape: a percentage that is not a number, a colour written as a
+ *  literal, a third colour */
 function mixTwoLiteral(raw: string): { first: string; pct: number; second: string } | null {
-  const m = /color-mix\(in oklab,\s*var\((--[a-zA-Z0-9-]+)\)\s*([\d.]+)%,\s*var\((--[a-zA-Z0-9-]+)\)\s*([\d.]+)%\)/.exec(raw)
+  const m = TWO_TOKEN_LITERAL.exec(raw)
   if (!m) return null
-  const first = parseFloat(m[2]!)
-  const second = parseFloat(m[4]!)
-  if (Math.abs(first + second - 100) > 1e-9) return null
+  const first = pctOf(m[2]!)
+  const second = pctOf(m[4]!)
+  // the sum check written as what PASSES, so a NaN difference fails it: the
+  // old `> 1e-9` form was false for NaN and let a dot-alone percentage through
+  if (first === null || second === null || !(Math.abs(first + second - 100) <= 1e-9)) return null
   return { first: m[1]!, pct: first / 100, second: m[3]! }
 }
 
@@ -1810,6 +1842,16 @@ describe('the quiet words on class-bound fills (fix-l21-muted-words-on-class-fil
     for (const raw of [
       'color-mix(in oklab, var(--tor-teal-600) ten%, transparent)',
       'color-mix(in oklab, var(--tor-teal-600) 10 %, transparent)',
+      // a percentage that only LOOKS numeric (fix-compare-base-row-tint-contrast's
+      // code review, item 1): the dot-alone shape parseFloat made NaN (and the
+      // walk measured), a dot and a letter, an empty value; and the two a
+      // prefix read would take as numbers though the browser drops them as
+      // no number at all
+      'color-mix(in oklab, var(--tor-teal-600) .%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) .x%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) %, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) 20.%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) 1.2.3%, transparent)',
       'color-mix(in oklab, #046c73 10%, transparent)',
       'color-mix(in oklab, var(--tor-teal-600) 10%, var(--color-bg-canvas))',
       'oklab(0.5 0.1 200 / 0.1)',
@@ -1873,9 +1915,19 @@ describe('the quiet words on class-bound fills (fix-l21-muted-words-on-class-fil
     expect(lightMenu).toContain(': 6.02:1 (--color-text-secondary (#46514f)')
   })
 
-  it('C4 (fail-closed, the selected tint): a drifted literal of EITHER shape fails the parse — the dark mix\'s percentage that is not a number, a sum off 100, a colour written as a literal, a token resolving to no measurable colour; the light wash\'s drifted string — so the pair skips, is counted, and the walk reds; a token that resolves nowhere skips it too', () => {
+  it('C4 (fail-closed, the selected tint): a drifted literal of EITHER shape fails the parse — the dark mix\'s percentage that is not a number (a word, a LONE DOT on either percentage, a dot and a letter, an empty value), a sum off 100, a colour written as a literal, a token resolving to no measurable colour; the light wash\'s drifted string, the same family — so the pair skips, is counted, and the walk reds; a token that resolves nowhere skips it too', () => {
+    // the review's r2 and r3 (fix-compare-base-row-tint-contrast's code review, item 1): a LONE DOT on the
+    // dark mix's first, then its second, percentage — parseFloat made it NaN, the sum check let NaN through
+    const DOT_ALONE_FIRST = 'color-mix(in oklab, var(--color-bg-raised) .%, var(--color-text-primary) 15%)'
+    const DOT_ALONE_SECOND = 'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) .%)'
     const DARK_DRIFTS = [
       'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) fifteen%)',
+      DOT_ALONE_FIRST,
+      DOT_ALONE_SECOND,
+      // the rest of the family: a dot and a letter, an empty value, a prefix read's number the browser drops
+      'color-mix(in oklab, var(--color-bg-raised) .x%, var(--color-text-primary) 15%)',
+      'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) %)',
+      'color-mix(in oklab, var(--color-bg-raised) 85.%, var(--color-text-primary) 15%)',
       'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) 10%)',
       'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) 15%, transparent)',
       'color-mix(in oklab, #1b2424 85%, var(--color-text-primary) 15%)',
@@ -1895,17 +1947,40 @@ describe('the quiet words on class-bound fills (fix-l21-muted-words-on-class-fil
       expect(p.ratio, `${raw}: ${p.note}`).toBeNull()
       expect(p.note, raw).toContain('does not composite')
     }
-    const light = measureLiveWord(site, 'light', drift('light', 'color-mix(in oklab, var(--tor-teal-600) ten%, transparent)'))
-    expect(light.ratio, light.note).toBeNull()
-    expect(light.note).toContain('does not composite')
+    // the light wash beside it: the landed pin's ten%, and the review's r1 (a LONE DOT) with its family
+    const LIGHT_DRIFTS = [
+      'color-mix(in oklab, var(--tor-teal-600) ten%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) .%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) .x%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) %, transparent)',
+    ]
+    for (const raw of LIGHT_DRIFTS) {
+      const light = measureLiveWord(site, 'light', drift('light', raw))
+      expect(light.ratio, `${raw}: ${light.note}`).toBeNull()
+      expect(light.note, raw).toContain('does not composite')
+    }
     const nowhere = measureLiveWord(site, 'dark', drift('dark', 'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-bg-nowhere) 15%)'))
     expect(nowhere.ratio, nowhere.note).toBeNull()
     expect(nowhere.note).toContain('unresolved')
-    // THE WALK: both base-row sites skip in the drifted theme, counted; every other pair is measured, none under AA
-    const r = classFillWordReport(drift('dark', DARK_DRIFTS[0]!))
-    expect(r.skipped.map((l) => l.split(':')[0])).toEqual(['dark', 'dark'])
-    for (const l of r.skipped) expect(l).toContain('base-row labels')
-    expect(r.below).toEqual([])
-    expect(r.measured).toHaveLength(CLASS_FILL_QUIET_WORDS.length * 2 - 2)
+    // THE WALK: on the word, on each lone dot (r1, r2, r3 of the review) — the drifted theme's base-row pairs sit
+    // in `skipped`, counted, named "does not composite", and are never measured: no NaN line, none under AA
+    const skippedPairs = (r: LiveWordReport, theme: Theme, raw: string): void => {
+      const own = r.skipped.filter((l) => l.startsWith(`${theme}:`))
+      expect(own.map((l) => l.split(':')[0]), raw).toEqual([theme, theme])
+      for (const l of own) {
+        expect(l, raw).toContain('base-row labels')
+        expect(l, raw).toContain('does not composite')
+      }
+      expect(r.measured.filter((l) => l.startsWith(`${theme}:`) && l.includes('base-row labels')), `${raw}: the drifted pairs are not measured`).toEqual([])
+      expect(r.measured.filter((l) => l.includes('NaN')), `${raw}: a NaN share is never measured`).toEqual([])
+      expect(r.below, raw).toEqual([])
+    }
+    for (const raw of [DARK_DRIFTS[0]!, DOT_ALONE_FIRST, DOT_ALONE_SECOND]) {
+      const r = classFillWordReport(drift('dark', raw))
+      skippedPairs(r, 'dark', raw)
+      // and every other pair is measured — the stylesheet's own light wash among them
+      expect(r.measured, raw).toHaveLength(CLASS_FILL_QUIET_WORDS.length * 2 - 2)
+    }
+    for (const raw of LIGHT_DRIFTS) skippedPairs(classFillWordReport(drift('light', raw)), 'light', raw)
   })
 })
