@@ -73,15 +73,33 @@ pathspec. Six items, each with its measure, its ruling and its pins:
   `isComposing` true) CLOSES the grouping picker, the filter picker,
   the run switcher and the defect picker, where the stack leaves that
   key to the IME by its own guard; the milestone picker (no local
-  handler) stays open. RULED: Escape is the engine's alone; the four
-  components' local Escape branches are struck (the popover contract's "never a
-  local Escape handler" made true), the IME's Escape leaves every picker
-  open. THE INLINE VARIANT: the first Escape in the inline picker, the
-  save form and the value step closes the whole expand dialog with its
-  draft (measured, all four cells): the landed law's own consequence
-  ("riding the dialog's own layer, the engine unmounted"); O-1 is
-  RECORDED as that, and a panel-first Escape is RETURNED as a candidate
-  ruling (each inline panel a layer of its own: the stack owner's).
+  handler) stays open; the grouping picker's star-name field, a FIFTH local
+  handler the round-1 review measured, collapses its star form. RULED:
+  Escape is the engine's alone; the four
+  components' local Escape branches and the star-name field's are struck (the
+  popover contract's "never a
+  local Escape handler" true in the five pickers' fields), the IME's Escape
+  leaves every picker and the star form open. THE INLINE VARIANT: the first
+  Escape in the inline picker, the save form and the value step closes the
+  whole expand dialog with its draft and the typed name (measured, all four
+  cells). RULED ON THE HOUSE's DIRTY LAW, WHICH REACHES THE EXPAND DIALOG
+  (it holds unsaved input, a draft Cancel discards and Apply saves, and
+  declares none today): design-system "TorDialog mask taps close closable
+  dialogs" ("a dirty-guarded dialog SHALL interpose its inline ask"),
+  web-ui-shell "Open, back and close" ("a surface with a dirty state SHALL
+  register it on its layer's dirty contract"; its scenarios "Unsaved dialog"
+  and "Forward with unsaved input"), web/STYLEGUIDE.md ("The dirty guard is
+  every layer's"), web/styleguide/TorDialog.md (`dirty`: "declare unsaved
+  input"). The dialog DECLARES its dirty state (the draft drifted from the
+  applied filter; a nested panel's typed value: the save form's name, the
+  named card's rename or edited expression) under a label naming what is
+  lost: a dirty dialog's first Escape, from any of its panels, shows the
+  inline ask and closes nothing (the form keeps its name under it), Keep
+  editing keeping all and Discard closing all; a clean dialog closes as
+  today; the panel roots' Escape honours the stack's consumed key (emulated
+  on two builds: unguarded, the ask stood over an EMPTIED form). O-1 is a
+  defect against that law, closed here; a PANEL-FIRST Escape (a layer per
+  inline panel) stays RETURNED as a candidate ruling (the stack owner's).
 - **4. THE SETTLE SCROLL (absorbed; design 4).** Measured: four pickers
   settle the cursor on a row the list does not show: the milestone
   picker at its open (the home row 163 px and 332 px under the fold),
@@ -126,8 +144,11 @@ pathspec. Six items, each with its measure, its ruling and its pins:
 ### Modified Capabilities
 
 - `design-system`: ONE requirement, MODIFIED: "Grouping levels are one
-  primitive" (item 1): the options are no tab stops (the one lost word
-  `focusable,`), and one scenario, "The options are no tab stops".
+  primitive" (item 1): the options are no tab stops (two lost spans:
+  `focusable,` in the body and `(focusable,` with "Tab still reaches the
+  rows and Enter on a focused row picks it" in the scenario "The
+  listbox's options are the row buttons"), and one scenario, "The options
+  are no tab stops".
 - `web-ui-query-builder`: ONE requirement, MODIFIED: "One filter
   component, every surface" (item 1): the same law for the filter
   picker (two lost words: `focusable,` in the body and `(focusable,` in
@@ -139,9 +160,11 @@ pathspec. Six items, each with its measure, its ruling and its pins:
   stands; the new requirement widens the scroll to every settle);
   web-ui-reports "Run context in nav" and web-ui-defects "The defect
   picker's linked mark names its disabled row" (silent on the scroll and
-  the park: the new requirement carries both). By the first batch's
-  precedent a delta only for an item that MOVES LAW: items 2, 3 and 6
-  move none.
+  the park: the new requirement carries both); design-system "TorDialog
+  mask taps close closable dialogs" and web-ui-shell "Open, back and
+  close" (the dirty law item 3b applies AS WRITTEN: the expand dialog
+  conforms to it; no letter moves). By the first batch's precedent a delta
+  only for an item that MOVES LAW: items 2, 3 and 6 move none.
 
 ## Impact
 
@@ -149,7 +172,8 @@ pathspec. Six items, each with its measure, its ruling and its pins:
   `TorGroupByPicker.vue` (items 1, 3; item 2's comment); Z2
   `TorFilterPicker.vue` (items 1, 3, 4); Z3 `RunSwitcher.vue` (items 3,
   4); Z4 `MilestoneCombobox.vue` (item 4); Z5 `ResultDefectLinks.vue`
-  (items 3, 4, 5); Z6 `TorFilter.vue` (item 6: `scopeOptions` alone);
+  (items 3, 4, 5); Z6 `TorFilter.vue` (item 6's `scopeOptions`; item 3's
+  panel roots and the expand dialog's `dirty`);
   Z7 the unit cells (six files; the old law's own pin re-pinned); Z8
   the journey (one new file; one standing cell re-pinned); Z9 the two
   delta files. NOT TOUCHED: `ui/TorPopover.vue`, `ui/layers.ts`,
@@ -159,21 +183,24 @@ pathspec. Six items, each with its measure, its ruling and its pins:
   product items RED on the tip.
 - **Emulated in the clone, restored at once (design 0):** with items 1,
   3 and 5 applied, 460 of 462 standing unit cells in twelve files stay
-  green; the one red is the old law's own pin
+  green (the star's strike alone: 145 of 145 in seven); the dirty ask, on
+  two emulated builds (the fix round's `fix1/`); the one red is the old
+  law's own pin
   (`torGroupByPicker.spec.ts`: "a Tab stop (focusable)"), re-pinned by
   this change; one standing journey cell Tabbed onto a row
   (`ds-runs-narrow.e2e.ts`, [P3]) is re-pinned to the arrows' road.
 - **The UI review (A18):** ONE, for the whole batch (interactions and
-  pixels move: the Tab order, a list's scroll at its open, a disabled
-  button's fill).
+  pixels move: the Tab order, a list's scroll at its open, the inline
+  dirty ask over the save form, a disabled button's fill).
 - **The order:** this change lands AFTER the phone batch and the
   contrast batch, both in flight and both owners of
   `ResultDefectLinks.vue` (the phone batch also of `TorFilter.vue` and
   `MilestoneCombobox.vue`): the implementer works on the tip that holds
   them and names any re-pin in a file they touched.
 - **Returned with the measure (design 8):** a
-  panel-first Escape for the inline variant (a layer per inline panel);
-  the group-scope chooser (a wire addition); found on the way: the run
+  panel-first Escape for the inline variant (a layer per inline panel; the
+  dirty-ask road is taken in item 3); the group-scope chooser (a wire
+  addition); found on the way: the run
   switcher's pointer press on its scope toggle leaves focus on the
   button, where the arrows are dead until the quick filter is clicked
   again (no press guard in that host).

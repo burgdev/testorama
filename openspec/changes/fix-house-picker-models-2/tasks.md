@@ -28,19 +28,26 @@ under two words with linked rows first, one saved filter.
 - [ ] 0.1 The journey's cells (design 7, the product pins 1, 2, 6, 10 to 13,
       16, 17, 20), written first and run on the tip. ORACLE: RED where
       design 1 to 6 measured: Tab stands on option rows (4 of 10 and 11 of
-      17 tabbables); the IME's Escape closes four pickers; the milestone
+      17 tabbables); the IME's Escape closes four pickers and collapses the
+      grouping picker's star form (focus on the body); the milestone
       picker's home row under the fold (163 and 332 px); the run switcher's
       cursor under the fold after its toggle (900 and 644 px); the defect
       picker's cursor nowhere with pickable rows after a linked one; the
-      `group` scope button enabled with no reason. GREEN on the tip and
-      staying green (the guards): the first real Escape closes every picker;
+      `group` scope button enabled with no reason; the first Escape on a
+      DIRTY expand dialog closes it, no ask (the draft or the typed name
+      lost). GREEN on the tip and staying green (the guards): the first real
+      Escape closes every picker; a CLEAN expand dialog's first Escape
+      closes it;
       the arrows' walk and scroll; the hover moves the cursor only; axe zero
       over every panel.
 - [ ] 0.2 The unit cells (design 7), written first and run on the tip.
-      ORACLE: RED on the IME's Escape (four components), the `tabindex` of
+      ORACLE: RED on the IME's Escape (four components, the star-name
+      field), the `tabindex` of
       the options, the stubbed `scrollIntoView` never called on a settle, the
-      park, the `group` entry; GREEN on the tip and staying green: the
-      standing cells of the six spec files (the emulation's 460 of 462).
+      park, the `group` entry, the expand dialog's `dirty` (never true) and
+      a consumed Escape closing an in-flow panel; GREEN on the tip and
+      staying green: the standing cells of the six spec files (the
+      emulation's 460 of 462).
 - [ ] 0.3 The BEFORE pairs on the lane's own server: the Tab walks, the
       milestone picker's open, the run switcher's widened list, the defect
       picker's fresh answer, the save form's scope row, at 1440 and 390 in
@@ -65,26 +72,46 @@ under two words with linked rows first, one saved filter.
 
 ## 2. Item 2: the ArrowUp from nowhere (no code)
 
-- [ ] 2.1 Nothing moves beyond 1.3's comment; the ruling stands in design 2.
+- [ ] 2.1 Nothing moves beyond 1.3's comment and Z4's one comment fold:
+      `MilestoneCombobox.vue`'s `moveCursor` doc still reads "the grouping
+      picker takes both arrows from nowhere to its first row, a house split
+      this picker does not follow": it names the split closed by measure
+      (design 2; A8's class). The ruling stands in design 2.
       ORACLE: no line of either picker's arrow code changes (`git diff`
       read by the reviewer); the spec's review rules on the fold (kept, or
       struck with the line moved: its call, named in design 2).
 
-## 3. Z1, Z2, Z3 and Z5: Escape is the engine's alone (item 3)
+## 3. Z1, Z2, Z3, Z5 and Z6: Escape is the engine's alone, the dirty ask (item 3)
 
 - [ ] 3.1 The local Escape branches of the four components are struck
       (`TorGroupByPicker.onSearchKeydown`, `TorFilterPicker.onSearchKeydown`,
       the two of `RunSwitcher.onFilterKey`, the two of
-      `ResultDefectLinks.onFilterKey`); the empty-list arms keep their quiet
+      `ResultDefectLinks.onFilterKey`), and the fifth: the star-name field's
+      `@keydown.esc.prevent="starOpen = false"` in `TorGroupByPicker.vue`'s
+      template (the open watcher already resets `starOpen`: no stale form
+      outlives a close); the empty-list arms keep their quiet
       return; `TorFilter.vue`'s panel roots keep `@keydown.esc`. ORACLE: pin
-      6 green in both tiers (the IME's Escape leaves every picker open);
+      6 green in both tiers (the IME's Escape leaves every picker and the
+      star form open);
       pin 7 green (one real Escape closes); pin 9 green (the stack alone in
       jsdom).
 - [ ] 3.2 The comments at the five handlers cite the contract's letter
       ("never a local Escape handler") and the measure (the CDP composition:
-      three pickers closed on the IME's key). ORACLE: pin 8 green inline
-      (the dialog's Escape closes the dialog with its panel; the dialog
-      reopened shows no stale panel).
+      three pickers and the star form collapsed on the IME's key). ORACLE:
+      pin 8's clean cells green inline (a CLEAN dialog's first Escape closes
+      it with its panel; the dialog reopened shows no stale panel).
+- [ ] 3.3 Z6, the dirty ask (design 3b, the house's dirty law): the expand
+      dialog's `TorDialog` declares `dirty` (the draft drifted from the
+      applied filter, compared NORMALIZED as `namedDrifted` does; a nested
+      panel's typed value: the save form's name, the named card's rename or
+      edited expression, lifted or exposed to the dialog's predicate) under
+      a `dirtyLabel` naming what is lost; the four panel roots'
+      `@keydown.esc` honour the stack's contract (`defaultPrevented`: a
+      consumed Esc closes no in-flow panel). ORACLE: pin 8 green (the ask
+      over the save form with its name kept, focus on Keep editing; Keep
+      editing; the Escape again; Discard closing all; the draft's own drift;
+      the clean close); pin 9's dialog cells (the predicate; the consumed
+      Escape).
 
 ## 4. Z2 to Z5: the settle's scroll (item 4)
 
@@ -104,8 +131,8 @@ under two words with linked rows first, one saved filter.
       the park (5.1). ORACLE: pin 17 green; pin 15.
 - [ ] 4.6 The comments cite the law (design-system "The cursor's row is seen
       wherever the cursor settles") and the measure (the home row under the
-      fold in each host). ORACLE: pin 10's page guard (the page's `scrollY`
-      unmoved).
+      fold in each host). ORACLE: pin 10's page guard (the page's `scrollX`
+      and `scrollY` unmoved).
 
 ## 5. Z5: the defect picker's park (item 5)
 
@@ -117,7 +144,7 @@ under two words with linked rows first, one saved filter.
 
 ## 6. Z6: the group scope waits for its chooser (item 6)
 
-- [ ] 6.1 `TorFilter.vue`'s `scopeOptions`: the `group` entry `disabled:
+- [ ] 6.1 Z6 (item 6's half; 3.3 is the other): `TorFilter.vue`'s `scopeOptions`: the `group` entry `disabled:
       true` with its reason ("Needs an owning group, which this form cannot
       choose yet"); `personal` and `project` untouched; both surfaces read
       the one list. ORACLE: pins 19 to 21 green; the reason sentence case,
@@ -137,18 +164,22 @@ under two words with linked rows first, one saved filter.
       `beforeAll` through the public API and removed in an `afterAll`;
       every cell reads its facts first (the registries' counts, the list's
       overflow, the links); the IME cell through the CDP (design 10, hazard
-      7); axe over every panel in each state at zero.
+      7); the dirty-ask cells through the expand dialog's save form (an
+      applied filter enables the save verb: a fact); axe over every panel in
+      each state at zero.
 - [ ] 7.4 The mutants of design 7 by hand, each restored and logged (A9):
       an option's `tabindex` dropped (twice); the nav made untabbable; a
-      local Escape branch restored (four times); the settle's scroll dropped
+      local Escape handler restored (five times); the settle's scroll dropped
       (five times); the scroll inside `settleCursor`'s late branch; the
       scroll bound to the cursor's state; the park back to row 0; the park
-      on row 0 whatever its link; `disabled: false` restored.
+      on row 0 whatever its link; the `dirty` predicate never true; the
+      predicate blind to the save form's name; a panel root's Escape
+      ignoring `defaultPrevented`; `disabled: false` restored.
 
 ## 8. Z9: the deltas
 
 - [ ] 8.1 The three blocks land as derived: design-system MODIFIED "Grouping
-      levels are one primitive" (one lost word) and ADDED "The cursor's row
+      levels are one primitive" (two lost spans) and ADDED "The cursor's row
       is seen wherever the cursor settles"; web-ui-query-builder MODIFIED
       "One filter component, every surface" (two lost words). The master
       re-derives each against the main spec as the landing finds it

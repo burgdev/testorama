@@ -342,12 +342,14 @@ it fires.
 
 - **THEN** `aria-allowed-role`, `nested-interactive` and
   `aria-required-children` read zero: each option is its row's own
-  button (focusable, named by its content, `aria-selected` on it, its
-  row id serving the keyboard walk's scroll and its inset ring), the
+  button (no tab stop, `tabindex="-1"`, named by its content,
+  `aria-selected` on it, its row id serving the keyboard walk's scroll
+  and its inset ring), the
   list items, section heads and the note's list item carry no role of
   their own (presentational), and the "No matching field." note reads
-  as no option; Tab still reaches the rows and Enter on a focused row
-  picks it; under a coarse pointer each option's painted box stands at
+  as no option; the arrows on the search reach every row and Enter picks
+  the cursor's row, a row's press picking it (the scenario "The options
+  are no tab stops"); under a coarse pointer each option's painted box stands at
   least 44 px tall through the role's floor, 32 px on a fine pointer,
   every tap on a row lands on THAT row, and the rows' boxes do not
   overlap; where an option wraps a button again or a list item takes
@@ -566,7 +568,9 @@ at 390 the first row wholly under the fold.
 
 - **THEN** at each open the cursor rests on the run's own row (the search
   names it, it is the one selected option) and the row lies whole inside the
-  list's box, the list scrolled to it (163 px at 1440, 332 at 390); ArrowDown
+  list's box, the list scrolled to it (163 px at 1440 and 332 at 390 on the
+  spec lane's world: the row whole inside the box is the law, the pixels the
+  fact the cell reads); ArrowDown
   wraps to the first row, shown as before (on the tip before this change the
   list opened at scroll top 0 with the cursor's row under the fold; the
   settle's scroll dropped: the row is under the fold again, the journey cell
