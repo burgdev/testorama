@@ -76,10 +76,12 @@ pathspec. Six items, each with its measure, its ruling and its pins:
   handler) stays open; the grouping picker's star-name field, a FIFTH local
   handler the round-1 review measured, collapses its star form. RULED:
   Escape is the engine's alone; the four
-  components' local Escape branches and the star-name field's are struck (the
-  popover contract's "never a
-  local Escape handler" true in the five pickers' fields), the IME's Escape
-  leaves every picker and the star form open. THE INLINE VARIANT: the first
+  components' local Escape branches, the star-name field's,
+  `TorFilter.vue`'s four panel roots' and its named card's rename field's are
+  struck (ten sites; the popover contract's "never a
+  local Escape handler" true in the five pickers' fields and the expand
+  dialog's own panels), the IME's Escape
+  leaves every picker, the star form, the save form and the named card open. THE INLINE VARIANT: the first
   Escape in the inline picker, the save form and the value step closes the
   whole expand dialog with its draft and the typed name (measured, all four
   cells). RULED ON THE HOUSE's DIRTY LAW, WHICH REACHES THE EXPAND DIALOG
@@ -96,8 +98,26 @@ pathspec. Six items, each with its measure, its ruling and its pins:
   lost: a dirty dialog's first Escape, from any of its panels, shows the
   inline ask and closes nothing (the form keeps its name under it), Keep
   editing keeping all and Discard closing all; a clean dialog closes as
-  today; the panel roots' Escape honours the stack's consumed key (emulated
-  on two builds: unguarded, the ask stood over an EMPTIED form). O-1 is a
+  today; no panel of the dialog carries a local Escape handler (emulated on
+  three builds: a root or the rename field's handler left standing, the ask
+  stood over an EMPTIED form or a COLLAPSED rename form). THE TEXT
+  ENTRIES' OWN (the round-2 return, measured in the fix round on the same
+  build): the bar input's handler closed a panel by its own hand under a
+  dirty dialog's ask (an ELEVENTH site, struck) and, with no panel, blurred
+  the input under an IME's Escape as under a real one; the chip's value
+  edit's cancel and the text-mode bar's clear, and the RSQL lane's cancel
+  (outside the zones), were fired by an IME's Escape alike. RULED: a text
+  entry's own act, with no layer for the stack to act on, is not struck (a
+  spec'd or pinned road): it takes the stack's own guard (`isComposing`) in
+  the zones and returns outside them, with the master's named outside sites
+  (rename and label cancels: the same class by reading). THE PATTERN: the
+  house's pickers carried local Escape handlers as a habit; the contract's
+  "never a local Escape handler" is the law; this batch strikes every layer
+  close by a local hand in its zones (eleven sites) and guards the text
+  entries' own acts, and a SOURCE-LAW PIN keeps them out (pin 22: the five
+  picker files name no keydown Escape handler; no panel of the bar answers
+  an IME's Escape by its own hand; one handler put back reds it; RED on the
+  tip, green with the strike in this lane's scratch cells). O-1 is a
   defect against that law, closed here; a PANEL-FIRST Escape (a layer per
   inline panel) stays RETURNED as a candidate ruling (the stack owner's).
 - **4. THE SETTLE SCROLL (absorbed; design 4).** Measured: four pickers
@@ -172,19 +192,20 @@ pathspec. Six items, each with its measure, its ruling and its pins:
   `TorGroupByPicker.vue` (items 1, 3; item 2's comment); Z2
   `TorFilterPicker.vue` (items 1, 3, 4); Z3 `RunSwitcher.vue` (items 3,
   4); Z4 `MilestoneCombobox.vue` (item 4); Z5 `ResultDefectLinks.vue`
-  (items 3, 4, 5); Z6 `TorFilter.vue` (item 6's `scopeOptions`; item 3's
-  panel roots and the expand dialog's `dirty`);
+  (items 3, 4, 5); Z6 `TorFilter.vue` (item 6's `scopeOptions`; item 3's struck
+  roots and rename handler, and the expand dialog's `dirty`);
   Z7 the unit cells (six files; the old law's own pin re-pinned); Z8
   the journey (one new file; one standing cell re-pinned); Z9 the two
   delta files. NOT TOUCHED: `ui/TorPopover.vue`, `ui/layers.ts`,
   `ui/TorInput.vue` (the engine and the stack), `TorGroupLevels.vue`,
   `TorFilterValueStep.vue`, every token and every style block.
-- **Pins and mutants (design 7):** twenty-one, each item's own, the
+- **Pins and mutants (design 7):** twenty-two, each item's own, the
   product items RED on the tip.
 - **Emulated in the clone, restored at once (design 0):** with items 1,
   3 and 5 applied, 460 of 462 standing unit cells in twelve files stay
-  green (the star's strike alone: 145 of 145 in seven); the dirty ask, on
-  two emulated builds (the fix round's `fix1/`); the one red is the old
+  green (the star's strike alone: 145 of 145 in seven; the sixth class's
+  five sites, the eleventh and the three guards: 226 of 226 in nine); the
+  dirty ask, on emulated builds (`fix1/`, `fix2/`); the one red is the old
   law's own pin
   (`torGroupByPicker.spec.ts`: "a Tab stop (focusable)"), re-pinned by
   this change; one standing journey cell Tabbed onto a row
@@ -192,15 +213,17 @@ pathspec. Six items, each with its measure, its ruling and its pins:
 - **The UI review (A18):** ONE, for the whole batch (interactions and
   pixels move: the Tab order, a list's scroll at its open, the inline
   dirty ask over the save form, a disabled button's fill).
-- **The order:** this change lands AFTER the phone batch and the
-  contrast batch, both in flight and both owners of
+- **The order:** this change lands AFTER the phone batch (in flight) and the
+  contrast batch (landed at `d018752c`), both owners of
   `ResultDefectLinks.vue` (the phone batch also of `TorFilter.vue` and
   `MilestoneCombobox.vue`): the implementer works on the tip that holds
   them and names any re-pin in a file they touched.
 - **Returned with the measure (design 8):** a
   panel-first Escape for the inline variant (a layer per inline panel; the
-  dirty-ask road is taken in item 3); the group-scope chooser (a wire
-  addition); found on the way: the run
+  dirty-ask road is taken in item 3); the text entries' local Escape
+  handlers outside the zones (`TorFilterLane.vue`, and the master's named
+  `MilestonesTable` twice, `DefectHeader`, `ResultsTreeSidebar`: the same
+  class, by reading); the group-scope chooser (a wire addition); found on the way: the run
   switcher's pointer press on its scope toggle leaves focus on the
   button, where the arrows are dead until the quick filter is clicked
   again (no press guard in that host).

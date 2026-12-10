@@ -16,7 +16,7 @@ test mechanics are the implementer's. ONE LANE over ONE zone map (design 9),
 six items, each with its own pins and mutants (design 7). THE ENGINE AND THE
 STACK DO NOT MOVE (`ui/TorPopover.vue`, `ui/layers.ts`: an engine finding
 returns to the popover batch). THE ORDER: this change lands after the phone
-batch and the contrast batch; the implementer works on the tip that holds
+batch (in flight) and the contrast batch (landed at `d018752c`); the implementer works on the tip that holds
 them. THE WORLD every cell reads (design, THE MEASURE): the lane's own server
 on its private port, the demo seed and the journey seed, and the journey's
 own world through the public API: milestones enough to overflow the
@@ -29,23 +29,30 @@ under two words with linked rows first, one saved filter.
       16, 17, 20), written first and run on the tip. ORACLE: RED where
       design 1 to 6 measured: Tab stands on option rows (4 of 10 and 11 of
       17 tabbables); the IME's Escape closes four pickers and collapses the
-      grouping picker's star form (focus on the body); the milestone
+      grouping picker's star form (focus on the body), and closes the expand
+      dialog's save form and named card with their typed values (in the
+      dialog, focus on the body) and their popovers on the page; the milestone
       picker's home row under the fold (163 and 332 px); the run switcher's
       cursor under the fold after its toggle (900 and 644 px); the defect
       picker's cursor nowhere with pickable rows after a linked one; the
       `group` scope button enabled with no reason; the first Escape on a
       DIRTY expand dialog closes it, no ask (the draft or the typed name
-      lost). GREEN on the tip and staying green (the guards): the first real
+      lost); on the guarded build the typed rename is lost under the ask (the
+      rename form collapses). A composition's Escape blurs the bar's input, cancels a chip's
+      value edit and clears the text-mode bar (local acts, no layer, unguarded).
+      GREEN on the tip and staying green (the guards): the first real
       Escape closes every picker; a CLEAN expand dialog's first Escape
       closes it;
       the arrows' walk and scroll; the hover moves the cursor only; axe zero
       over every panel.
 - [ ] 0.2 The unit cells (design 7), written first and run on the tip.
       ORACLE: RED on the IME's Escape (four components, the star-name
-      field), the `tabindex` of
+      field, `TorFilter.vue`'s save form and rename field), the Escape
+      listener on `TorFilter.vue`'s four panel roots, the `tabindex` of
       the options, the stubbed `scrollIntoView` never called on a settle, the
-      park, the `group` entry, the expand dialog's `dirty` (never true) and
-      a consumed Escape closing an in-flow panel; GREEN on the tip and
+      park, the `group` entry, the expand dialog's `dirty` (never true: under a name, a
+      rename, a drift); the bar input's panel-closing branch; its three text
+      entries' missing guards; GREEN on the tip and
       staying green: the standing cells of the six spec files (the
       emulation's 460 of 462).
 - [ ] 0.3 The BEFORE pairs on the lane's own server: the Tab walks, the
@@ -90,14 +97,19 @@ under two words with linked rows first, one saved filter.
       `@keydown.esc.prevent="starOpen = false"` in `TorGroupByPicker.vue`'s
       template (the open watcher already resets `starOpen`: no stale form
       outlives a close); the empty-list arms keep their quiet
-      return; `TorFilter.vue`'s panel roots keep `@keydown.esc`. ORACLE: pin
-      6 green in both tiers (the IME's Escape leaves every picker and the
-      star form open);
+      return; and the sixth class: `TorFilter.vue`'s four panel roots'
+      `@keydown.esc` and its named card's rename field's
+      `@keydown.esc="renaming = false"` are struck (ten sites; a standing cell
+      that closed a panel by a root's handler alone is re-pinned to the
+      stack's road, its comment naming the old law). ORACLE: pin 6 green in
+      both tiers (the IME's Escape leaves every picker, the star form, the
+      save form and the named card open);
       pin 7 green (one real Escape closes); pin 9 green (the stack alone in
       jsdom).
-- [ ] 3.2 The comments at the five handlers cite the contract's letter
+- [ ] 3.2 The comments at the ten struck sites cite the contract's letter
       ("never a local Escape handler") and the measure (the CDP composition:
-      three pickers and the star form collapsed on the IME's key). ORACLE:
+      four pickers, the star form, the save form and the named card collapsed
+      on the IME's key). ORACLE:
       pin 8's clean cells green inline (a CLEAN dialog's first Escape closes
       it with its panel; the dialog reopened shows no stale panel).
 - [ ] 3.3 Z6, the dirty ask (design 3b, the house's dirty law): the expand
@@ -105,13 +117,22 @@ under two words with linked rows first, one saved filter.
       applied filter, compared NORMALIZED as `namedDrifted` does; a nested
       panel's typed value: the save form's name, the named card's rename or
       edited expression, lifted or exposed to the dialog's predicate) under
-      a `dirtyLabel` naming what is lost; the four panel roots'
-      `@keydown.esc` honour the stack's contract (`defaultPrevented`: a
-      consumed Esc closes no in-flow panel). ORACLE: pin 8 green (the ask
-      over the save form with its name kept, focus on Keep editing; Keep
-      editing; the Escape again; Discard closing all; the draft's own drift;
-      the clean close); pin 9's dialog cells (the predicate; the consumed
-      Escape).
+      a `dirtyLabel` naming what is lost. ORACLE: pin 8 green (the ask over the
+      save form with its name kept, and over the rename form with its typed
+      rename kept; focus on Keep editing, Keep editing back in the field; the
+      Escape again; Discard closing all; the draft's own drift; the clean
+      close); pin 9's dialog cells (the predicate under a name, a rename and
+      a drift; no Escape listener on a panel root).
+- [ ] 3.4 The eleventh site and the text entries (design 3, R1): the bar
+      input's `onInputKeydown` loses its first branch (a panel closed by its
+      own hand: the stack's or the engine's close stands in both mounts) and
+      keeps its blur behind the stack's guard; the chip's value edit's cancel
+      and the text-mode bar's clear (`onTextKeydown`) take the same guard
+      (`isComposing`: an IME's Escape is the IME's); the token grip's release
+      stays (a button starts no composition); `TorFilterLane.vue` is no zone:
+      its like handler returns. ORACLE: pin 6 green for the bar's three text
+      entries; pin 22's third clause; the standing cell "Escape clears" (the
+      text mode) stays green.
 
 ## 4. Z2 to Z5: the settle's scroll (item 4)
 
@@ -154,7 +175,10 @@ under two words with linked rows first, one saved filter.
 
 - [ ] 7.1 The unit cells of design 7 in the six spec files, in the jsdom
       form (design 10: the `tabIndex` read, the stubbed `scrollIntoView`,
-      the dispatched `isComposing` Escape).
+      the dispatched `isComposing` Escape); pin 22's two source-law cells:
+      the five picker files' source read outside their comments, and an
+      `isComposing` Escape dispatched on the root and on every element of
+      each open panel of the bar (read past the exit fade).
 - [ ] 7.2 The re-pins: `torGroupByPicker.spec.ts` ("a Tab stop
       (focusable)" becomes the no-tab-stop pin, its comment naming the old
       law); `ds-runs-narrow.e2e.ts`'s [P3] cell reaches the Lifecycle row by
@@ -169,12 +193,15 @@ under two words with linked rows first, one saved filter.
       each state at zero.
 - [ ] 7.4 The mutants of design 7 by hand, each restored and logged (A9):
       an option's `tabindex` dropped (twice); the nav made untabbable; a
-      local Escape handler restored (five times); the settle's scroll dropped
+      local Escape handler restored (at each of the ten sites); the eleventh
+      site's branch restored; a guard dropped from each of the bar's three
+      text entries; one handler put back for pin 22 (in a picker file; on a
+      panel root); the settle's scroll dropped
       (five times); the scroll inside `settleCursor`'s late branch; the
       scroll bound to the cursor's state; the park back to row 0; the park
       on row 0 whatever its link; the `dirty` predicate never true; the
-      predicate blind to the save form's name; a panel root's Escape
-      ignoring `defaultPrevented`; `disabled: false` restored.
+      predicate blind to the save form's name or the typed rename; the
+      rename field's handler restored; `disabled: false` restored.
 
 ## 8. Z9: the deltas
 
