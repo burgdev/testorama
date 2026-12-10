@@ -33,7 +33,13 @@ afterEach(() => {
 
 const RUN = FIXTURE_IDS.run
 
-interface EidProps {
+// A TYPE ALIAS, not an interface (fix-test-mechanics-batch item 7,
+// ledger 98ebbd6f): an object-literal type carries the implicit index
+// signature that makes it assignable to the shim's Record view of
+// *.vue props; a closed interface does not — the type server without
+// the Vue language plugin reported TS2322 on the mount line for that
+// missing signature alone.
+type EidProps = {
   kind: EntityKind
   id: string | null | undefined
   action?: 'none' | 'link' | 'copy' | 'card'
@@ -44,7 +50,6 @@ interface EidProps {
 }
 
 function mountId(props: EidProps) {
-  // pi-lens-ignore: 2322
   return mount(TorEntityId, { props, attachTo: document.getElementById('app')! })
 }
 

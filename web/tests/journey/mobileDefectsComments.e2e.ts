@@ -92,11 +92,18 @@ test('the defects page at 390: the Overview is a verb that opens a sheet, never 
   page.on('requestfailed', (r) => failures.push(`NETWORK ${r.method()} ${r.url()}`))
   page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
 
-  // the plot needs a DEFECT with occurrences (the seed ships 10 queue
-  // suggestions, 0 open defects) — confirm the first one ONCE; the
-  // created defect is legitimate seed state for every later run
-  const open = await (await page.request.get('/api/v1/projects/demo/defects?limit=1&state=open')).json()
-  if ((open?.page?.total ?? 0) === 0) {
+  // the plot needs a DEFECT WITH OCCURRENCES — the seed ships queue
+  // suggestions AND one open defect with zero occurrences
+  // (journey-new-defect), and the old open-total gate counted that
+  // defect as covered, so the confirm skipped and the plot ran empty
+  // (the ledger's 09:52 finding). The gate reads the open defects' OWN
+  // occurrence counts — the list serves them, one call, no new fetch —
+  // and confirms the first suggestion when NONE carries occurrences
+  // (the master's ruling). The created defect stays legitimate seed
+  // state; the gate stays idempotent.
+  const open = await (await page.request.get('/api/v1/projects/demo/defects?limit=25&state=open')).json()
+  const withOccurrences = ((open?.data ?? []) as Array<{ occurrences?: number }>).some((d) => (d.occurrences ?? 0) > 0)
+  if (!withOccurrences) {
     const queue = await (await page.request.get('/api/v1/projects/demo/triage/queue?limit=1')).json()
     const sug = queue?.data?.[0]
     if (sug) {

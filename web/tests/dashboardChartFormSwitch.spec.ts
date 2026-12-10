@@ -25,6 +25,58 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 
 const apiMock = vi.fn()
+
+/** THE RULE READER (fix-test-mechanics-batch item 1, the sweep; the
+ *  law: test-strategy "The tiers and what each may depend on" — a
+ *  web unit pin that reads a style block binds what it asserts to THE
+ *  RULE THAT HOLDS IT: the selector, the media prelude when the rule
+ *  stands under one, and the declaration in that rule's body), read
+ *  by a balanced-brace walk of the comment-stripped style text. NEVER
+ *  a window of characters measured from another rule: that pins the
+ *  length of whatever stands between the two (or the formatting of
+ *  the first line-start brace), and a comment alone flips it. */
+function cssRulesOf(src: string): { selector: string; body: string }[] {
+  const out: { selector: string; body: string }[] = []
+  const style = src.slice(src.indexOf('<style'), src.lastIndexOf('</style>')).replace(/<\/?style\b[^>]*>/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
+  const walk = (t: string, prelude: string): void => {
+    let i = 0
+    while (i < t.length) {
+      const open = t.indexOf('{', i)
+      if (open === -1) break
+      const selector = t.slice(i, open).trim()
+      let depth = 1
+      let j = open + 1
+      while (j < t.length && depth > 0) {
+        if (t[j] === '{') depth++
+        else if (t[j] === '}') depth--
+        j++
+      }
+      const body = t.slice(open + 1, j - 1)
+      if (selector.startsWith('@')) walk(body, `${prelude}${selector} `)
+      else out.push({ selector: `${prelude}${selector}`, body })
+      i = j
+    }
+  }
+  walk(style, '')
+  return out
+}
+
+/** THE RULE PIN: the ONE rule of that selector under that prelude
+ *  (the walk folds the prelude into the selector string) */
+function ruleOf(src: string, sel: string, media = ''): { selector: string; body: string } {
+  const norm = (s: string): string => s.replace(/\s+/g, ' ')
+  const hit = cssRulesOf(src).filter((r) => {
+    const whole = norm(r.selector)
+    if (media === '') {
+      if (whole.startsWith('@')) return false
+      return whole.split(',').some((m) => m.trim() === sel)
+    }
+    const pre = `${norm(media)} `
+    return whole.startsWith(pre) && whole.slice(pre.length).split(',').some((m) => m.trim() === sel)
+  })
+  expect(hit.map((r) => r.selector), `${sel} under ${media || 'the base rules'}`).toHaveLength(1)
+  return hit[0]!
+}
 vi.mock('@/api/client', () => ({
   api: (...a: unknown[]) => apiMock(...a),
   storedKey: () => '',
@@ -440,12 +492,13 @@ describe('the UI review’s round 1 (F2; its F8 is improve-dashboards-2’s pin 
     // at 480 px of tile and up the wrapper IS the title row: display: contents, and the marks keep their shrink budget (F7)
     expect(rule('.wmarks')).toContain('display: contents')
     // under 480: the tile's container query gives the header a second row for the wrapper, and the marks are whole there — they wrap, never ellipsize
-    const at = src.indexOf('@container widget-tile (width < 480px)')
-    expect(at).toBeGreaterThan(0)
-    const block = src.slice(at, src.indexOf('\n}\n', at))
-    expect(block).toMatch(/\.wtitle\s*\{[^}]*display: grid;/) // the header: the title and the tools on line 1
-    expect(block).toMatch(/\.wmarks\s*\{[^}]*display: flex;[^}]*grid-row: 2;/) // the wrapper: its own row, line 2
-    expect(block).toMatch(/\.wmarks \.wmark\s*\{[^}]*flex: 0 0 auto;[^}]*overflow: visible;/) // the marks whole
+    // (the sweep: the pins name their rules under the container's
+    // prelude — the old window ran from the prelude anchor to the
+    // first line-start brace, pinned to the file's formatting)
+    const container = '@container widget-tile (width < 480px)'
+    expect(ruleOf(src, '.wtitle', container).body).toMatch(/display:\s*grid/) // the header: the title and the tools on line 1
+    expect(ruleOf(src, '.wmarks', container).body).toMatch(/display:\s*flex;[\s\S]*grid-row:\s*2/) // the wrapper: its own row, line 2
+    expect(ruleOf(src, '.wmarks .wmark', container).body).toMatch(/flex:\s*0 0 auto;[\s\S]*overflow:\s*visible/) // the marks whole
     // a container query, never a media breakpoint: no @media names 480 (L8's two tier lines are the only ones)
     expect(src).not.toMatch(/@media[^{]*480/)
     // in the DOM there is ONE branch at every tier: the marks in the wrapper inside the header, before the tools; no viewport switch
@@ -766,9 +819,18 @@ describe('improve-dashboards-2: the renderer’s own pins (design 10)', () => {
     wall.unmount()
     // THE RULE: under a coarse pointer the padding yields on `.wtitle.tools` alone, never on the bare header
     const src = rendererSrc()
-    const coarse = src.slice(src.indexOf('@media (pointer: coarse) {'), src.indexOf('@container widget-tile')).replace(/\/\*[^]*?\*\//g, '')
-    expect(coarse).toMatch(/\.wtitle\.tools \{[^}]*padding-top: 0;[^}]*align-items: center;/)
-    const bare = [...coarse.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => [m[1]!.trim(), m[2]!] as [string, string]).filter(([selector]) => selector.split(',').some((s) => s.trim() === '.wtitle'))
-    expect(bare.filter(([, body]) => /padding-top:\s*0/.test(body)), 'the bare header never loses its 8px (the mutant: the scope removed)').toHaveLength(0)
+    // (the sweep: the pins name their rules under the coarse prelude —
+    // the old zone window ran from the media anchor to the container
+    // query's anchor, pinned to the rules' order)
+    const coarse = '@media (pointer: coarse)'
+    const tools = ruleOf(src, '.wtitle.tools', coarse)
+    expect(tools.body).toMatch(/padding-top:\s*0/)
+    expect(tools.body).toMatch(/align-items:\s*center/)
+    const bare = cssRulesOf(src).filter((r) => {
+      const whole = r.selector.replace(/\s+/g, ' ')
+      const pre = `${coarse} `
+      return whole.startsWith(pre) && whole.slice(pre.length).split(',').some((s) => s.trim() === '.wtitle')
+    })
+    expect(bare.filter((r) => /padding-top:\s*0/.test(r.body)), 'the bare header never loses its 8px (the mutant: the scope removed)').toHaveLength(0)
   })
 })

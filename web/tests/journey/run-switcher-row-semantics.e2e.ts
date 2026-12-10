@@ -218,9 +218,28 @@ async function panelShape(page: Page) {
  *  its row's words (exact), named so in Chromium's own tree, the active
  *  one's included; no naming attribute anywhere. The expected name is
  *  BUILT from the row's parts, never typed. A read that races a live row's
- *  re-render (its relative time moving between the two reads) is taken
- *  again: the parts read twice alike is the stable fact the names are
- *  checked on */
+ *  re-render (its relative time moving between the two reads) waits for
+ *  the stable fact — the parts read twice alike — through an
+ *  auto-retrying poll (fix-test-mechanics-batch item 2: the two fixed
+ *  300 ms sleeps the loop paced itself with are gone; the clock now
+ *  bounds the fact only, never masking an unsettled read)
+ */
+async function waitForStableRowParts(page: Page, cell: string): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const a = await rowParts(page)
+        const b = await rowParts(page)
+        return JSON.stringify(a) === JSON.stringify(b)
+      },
+      {
+        timeout: 8_000,
+        message: `${cell}: the rows' parts settle (two consecutive reads equal — a live row's re-render raced the read)`,
+      },
+    )
+    .toBe(true)
+}
+
 async function expectOptionsNamedByTheirRows(page: Page, cell: string): Promise<void> {
   const panel = page.locator(PANEL)
   const count = await page.locator(OPTIONS).count()
@@ -230,12 +249,11 @@ async function expectOptionsNamedByTheirRows(page: Page, cell: string): Promise<
   const norm = (s: string) => s.replace(/\s+/g, ' ').trim()
   let last: { expected: string[]; engine: string[]; found: string[] } | null = null
   for (let attempt = 0; attempt < 6; attempt++) {
+    // the stable fact first (the old head read twice and SLEPT 300 ms on
+    // a mismatch; the retry paced itself with another) — the poll owns
+    // the settle, the attempt reads once
+    await waitForStableRowParts(page, cell)
     const before = await rowParts(page)
-    const after = await rowParts(page)
-    if (JSON.stringify(before) !== JSON.stringify(after)) {
-      await page.waitForTimeout(300)
-      continue
-    }
     const expected = before.map((parts) => norm(parts.filter(Boolean).join(' ')))
     const engine = (await engineOptionNames(page)).map(norm)
     const found: string[] = []
@@ -255,7 +273,8 @@ async function expectOptionsNamedByTheirRows(page: Page, cell: string): Promise<
       expect.soft(named, `${cell}: no option carries aria-label or aria-labelledby (an option is named by its content alone)`).toEqual([])
       return
     }
-    await page.waitForTimeout(300)
+    // a miss retries: the next attempt's poll owns the settle (the old
+    // 300 ms sleep between attempts is gone)
   }
   const l = last!
   expect.soft(l.found, `${cell}: every option is found by the role query under its row's words, space-joined (expected ${JSON.stringify(l.expected)}; Chromium's tree reads ${JSON.stringify(l.engine)})`).toEqual([])
@@ -302,7 +321,10 @@ async function openSwitcher(page: Page, current: string, cell: string) {
   await expect(page.locator(PANEL)).toBeVisible()
   await expect(page.locator(`${OPTIONS}[aria-selected="true"]`), `${cell}: the open parks the cursor on a row`).toHaveCount(1)
   await expect(page.locator(`${OPTIONS}[aria-selected="true"]`), `${cell}: ...the current testrun's row`).toHaveAttribute('data-testid', `run-switcher-opt-${current}`)
-  await page.waitForTimeout(400) // the entrance settles before the scan
+  // the entrance's own fact (the old fixed 400 ms): the trigger's
+  // expanded state, TorPopover's wiring — auto-retrying, the clock
+  // bounding the fact only
+  await expect(trigger, `${cell}: the entrance settles (the trigger is expanded)`).toHaveAttribute('aria-expanded', 'true')
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -361,7 +383,18 @@ for (const theme of ['light', 'dark'] as const) {
       await scope.click()
       await expect(scope, `${cell}: the scope is off`).toHaveAttribute('aria-pressed', 'false')
       await expect(page.locator(OPTIONS).nth(1), `${cell}: the whole project lists (the demo seed's testruns among them)`).toBeVisible()
-      await page.waitForTimeout(300)
+      // the rows' count settles after the re-query (the old fixed
+      // 300 ms): two consecutive reads equal, auto-retrying
+      await expect
+        .poll(
+          async () => {
+            const a = await page.locator(OPTIONS).count()
+            const b = await page.locator(OPTIONS).count()
+            return a === b ? a : -1
+          },
+          { timeout: 8_000, message: `${cell}: the rows' count settles after the scope toggle (two consecutive reads equal)` },
+        )
+        .toBeGreaterThan(0)
       await expectOptionsNamedByTheirRows(page, `${cell}: all runs`)
       await expectPanelClean(page, theme, `${cell}: all runs`)
       await clean(`${cell}: zero failed fetches`)

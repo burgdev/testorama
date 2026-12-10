@@ -88,6 +88,47 @@ function cssRules(css: string): { selector: string; body: string }[] {
   return out
 }
 
+/** THE RULE PIN (fix-test-mechanics-batch item 1, the sweep): the one
+ *  rule whose selector names `sel` (an exact comma member) under
+ *  `media` ('' = the base rules). The pin reads the rule's BODY —
+ *  the law's own shape (test-strategy: bind what it asserts to the
+ *  rule that holds it: the selector, the media prelude when the rule
+ *  stands under one, and the declaration in that rule's body) —
+ *  NEVER a window of characters measured from another rule: that
+ *  pins the length of whatever stands between its anchor and its
+ *  content, and a comment alone flips it. */
+/** the rules of `css` whose own selector has `sel` as a comma member
+ *  — the walk folds the prelude into the selector string
+ *  (`@media … .trow`); it is cut before the match. `media` ('' = the
+ *  base rules, '*' = any prelude) filters by the prelude the rule
+ *  stands under. */
+const rulesNaming = (css: string, sel: string, media = ''): { selector: string; body: string }[] => {
+  const norm = (s: string): string => s.replace(/\s+/g, ' ')
+  /** the selector minus its folded at-rule prelude (an own selector
+   *  never starts with '@'; the prelude is at-rule text up to the
+   *  space before the selector's first simple selector) */
+  const ownOf = (whole: string): string =>
+    whole.replace(/^@[a-z-]+[^{}]*?(?= [.#:[\]a-zA-Z*])/, '').trimStart()
+  return cssRules(css).filter((r) => {
+    const whole = norm(r.selector)
+    if (media === '*') return ownOf(whole).split(',').some((m) => m.trim() === sel)
+    if (media === '') {
+      if (whole.startsWith('@')) return false
+      return whole.split(',').some((m) => m.trim() === sel)
+    }
+    const pre = `${norm(media)} `
+    return whole.startsWith(pre) && whole.slice(pre.length).split(',').some((m) => m.trim() === sel)
+  })
+}
+
+/** THE RULE PIN: the ONE rule of that selector under that prelude —
+ *  the pin names its rule and its media verbatim */
+const ruleOf = (css: string, sel: string, media = ''): { selector: string; body: string } => {
+  const hit = rulesNaming(css, sel, media)
+  expect(hit.map((r) => r.selector), `${sel} under ${media || 'the base rules'}`).toHaveLength(1)
+  return hit[0]!
+}
+
 const TREE = read('components/report/TreeNodeRow.vue')
 const STEPS = read('components/report/StepRows.vue')
 const TOKENS = read('styles/tokens.css')
@@ -242,11 +283,14 @@ describe('ask 5: the tree rows densify and end-truncate at the tier', () => {
 
   it('the compact block: 30px rows, the icon island STAYS (no letters), names clip the FRONT', () => {
     const css = styleOf(TREE)
-    const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
-    expect(compact).toContain('min-height: 30px')
-    expect(compact).not.toContain('the letter is the glyph on this tier')
-    expect(compact).toContain('direction: rtl')
-    expect(compact).toContain('unicode-bidi: plaintext')
+    // the sweep: each pin names its rule under the tier's media (the
+    // old zone window matched the declaration in ANY rule after the
+    // media anchor)
+    expect(ruleOf(css, '.trow', '@media (max-width: 640px)').body).toContain('min-height: 30px')
+    // the letter-swap comment is gone from the whole style block
+    expect(css).not.toContain('the letter is the glyph on this tier')
+    expect(ruleOf(css, '.trow-sub', '@media (max-width: 640px)').body).toContain('direction: rtl')
+    expect(ruleOf(css, '.end-bidi', '@media (max-width: 640px)').body).toContain('unicode-bidi: plaintext')
   })
 
   it('the name text rides the .end-bidi child (the rtl trick needs a plaintext child)', () => {
@@ -262,8 +306,8 @@ describe('ask 8: the steps tree — indent, the guide below the arrow, alignment
     expect(TOKENS).toContain('--tor-step-guide-x: 18px')
     expect(css).toContain('left: var(--tor-step-guide-x)')
     expect(css).toContain('padding-left: 20px')
-    const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
-    expect(compact).toContain('padding-left: 16px')
+    // the sweep: the tier's indent is the step rule under the media
+    expect(ruleOf(css, '.step-content', '@media (max-width: 640px)').body).toContain('padding-left: 16px')
   })
 
   it('leaf steps carry no empty caret slot (padding 8px, the branch start)', () => {
@@ -291,9 +335,12 @@ describe('ask 8: the screenshot fullscreen opens above the sheet (the z fix)', (
 
   it('the attachment controls keep 44px touch targets at the tier', () => {
     const css = styleOf(ATT)
-    const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
-    expect(compact).toContain('min-width: 44px')
-    expect(compact).toContain('min-height: 44px')
+    // the sweep: the 44px floor is the actions' button rule under the
+    // tier's media (the old zone window matched any rule after the
+    // anchor — the row's height rules carry min-height too)
+    const buttons = ruleOf(css, '.att-actions :deep(button)', '@media (max-width: 640px)')
+    expect(buttons.body).toContain('min-width: 44px')
+    expect(buttons.body).toContain('min-height: 44px')
   })
 })
 
@@ -344,25 +391,36 @@ describe('ask 1/3: the header folds and the filter strips touch-scroll', () => {
     // strip + the edge fades live under (pointer: coarse) or the
     // ≤640 compact tier
     const coarse = '@media (pointer: coarse), (max-width: 640px)'
-    const baseQuick = css.slice(css.indexOf('.rp-quick-scroll {'), css.indexOf(coarse))
-    expect(baseQuick).toContain('flex-wrap: wrap')
-    const strip = css.slice(css.indexOf(coarse))
-    const quick = strip.slice(strip.indexOf('.rp-quick-scroll {'))
-    expect(quick.slice(0, 700)).toContain('overflow-x: auto')
+    // the sweep (fix-test-mechanics-batch item 1): every pin below
+    // names its rule and its prelude. The old pins read windows of
+    // characters measured from another rule (700/800/1000/200 from
+    // the strip anchor, the wrap zone between two rules' anchors):
+    // green at 839, red at 1377 with the law unmoved — a comment
+    // alone flipped them, and a snap past the window's end greened
+    expect(ruleOf(css, '.rp-quick-scroll').body).toContain('flex-wrap: wrap')
+    const strip = ruleOf(css, '.rp-quick-scroll', coarse)
+    expect(strip.body).toContain('overflow-x: auto')
     // NO scroll-snap (task 1): a snap container that flips to overflowing
     // during load lands on the strip's END (the first chip cut off)
-    expect(quick.slice(0, 800)).not.toContain('scroll-snap-type')
-    expect(quick.slice(0, 1000)).toContain('-webkit-overflow-scrolling: touch')
+    // — no rule naming the scroller carries a snap at ANY tier
+    for (const r of cssRules(css).filter((x) => x.selector.includes('.rp-quick-scroll')))
+      expect(r.body, `${r.selector} carries the snap`).not.toContain('scroll-snap-type')
+    expect(strip.body).toContain('-webkit-overflow-scrolling: touch')
     // the wrapper stays overflow-free so the Transition menu escapes
-    const wrap = css.slice(css.indexOf('.rp-quick {'), css.indexOf('.rp-quick-scroll {'))
-    expect(wrap).not.toContain('overflow')
+    // — no rule naming the wrapper (its comma group included, any
+    // tier) declares overflow (the old window read the standalone
+    // base rule between two anchors only)
+    for (const r of rulesNaming(css, '.rp-quick', '*'))
+      expect(r.body, `${r.selector} clips the popover`).not.toContain('overflow')
     // the EDGE LAW: 'start' fades the edge that HOLDS MORE (the
     // right) — the old pair dissolved the first chip ("Failures is
     // cut of")
-    const qStart = strip.slice(strip.indexOf(".rp-quick-scroll[data-scroll='start']"))
-    expect(qStart.slice(0, 200)).toContain('linear-gradient(to left, transparent 0, #fff 24px)')
-    const sStart = strip.slice(strip.indexOf(".rp-statusrow[data-scroll='start']"))
-    expect(sStart.slice(0, 200)).toContain('linear-gradient(to left, transparent 0, #fff 20px)')
+    expect(ruleOf(css, ".rp-quick-scroll[data-scroll='start']", coarse).body).toContain(
+      'linear-gradient(to left, transparent 0, #fff 24px)',
+    )
+    expect(ruleOf(css, ".rp-statusrow[data-scroll='start']", coarse).body).toContain(
+      'linear-gradient(to left, transparent 0, #fff 20px)',
+    )
     expect(REPORT).toContain(':data-scroll="quickFade"')
     expect(REPORT).toContain(':data-scroll="statusFade"')
   })
@@ -412,10 +470,10 @@ describe('ask 1: the shell — the 2nd header row and the detail chrome', () => 
   it('the identity/theme cluster leaves the compact topbar for the More sheet', () => {
     expect(SHELL).toContain('topbar-right')
     // the compact block (the tier literal) hides the cluster's topbar
-    // copy — the compact slice starts at the media query
-    const compact = SHELL.slice(SHELL.indexOf('@media (max-width: 640px)'))
-    const cluster = compact.slice(compact.indexOf('.topbar-right'))
-    expect(cluster.slice(0, 80)).toContain('display: none')
+    // copy — the sweep: the pin names the cluster's rule under the
+    // tier's media (the old 80-character window from the cluster's
+    // anchor)
+    expect(ruleOf(styleOf(SHELL), '.topbar-right', '@media (max-width: 640px)').body).toContain('display: none')
     expect(SHELL).toContain('IdentityCluster')
     expect(BOTTOMBAR).toContain('sheet-extra')
   })
@@ -429,11 +487,14 @@ describe('ask 1: the shell — the 2nd header row and the detail chrome', () => 
 describe('ask 7: the history rows go three-line at the tier; the padding diet', () => {
   it('the compact history row: wrap, the title truncates, meta+dims own lines', () => {
     const css = styleOf(DETAIL)
-    const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
-    expect(compact).toContain('flex-wrap: wrap')
-    expect(compact).toContain('white-space: nowrap')
-    expect(compact).toContain('overflow-wrap: normal')
-    expect(compact).toContain('flex-basis: 100%')
+    // the sweep: the pins name their rules under the tier's media (the
+    // old zone window matched the declaration in ANY rule after the
+    // media anchor)
+    expect(ruleOf(css, '.rows .row', '@media (max-width: 640px)').body).toContain('flex-wrap: wrap')
+    const main = ruleOf(css, '.row-main', '@media (max-width: 640px)')
+    expect(main.body).toContain('white-space: nowrap')
+    expect(main.body).toContain('overflow-wrap: normal')
+    expect(ruleOf(css, '.row-meta', '@media (max-width: 640px)').body).toContain('flex-basis: 100%')
   })
 
   it('the detail padding diet: 24px sides halve at the tier', () => {
@@ -483,14 +544,25 @@ describe('ask 9: the defect view gets the same treatment', () => {
 
   it('the registry row diets and end-truncates at the tier', () => {
     const css = styleOf(REGROW)
-    const compact = css.slice(css.indexOf('@media (max-width: 640px)'))
     // the registry row's tall form is TorListRow's (the owner's ruling, the
     // "never a min-height in the host file" law, L30's CSS arm): the compact
     // 44px floor rides the SHARED row since Lane B (4e4773fa), not the host
-    const trow = styleOf(TORROW)
-    expect(trow.slice(trow.indexOf('@media (max-width: 640px)'))).toContain('min-height: 44px')
-    expect(compact).not.toContain('min-height')
-    expect(compact).toContain('direction: rtl')
+    // — the sweep: the floor is the shared row's tall-form rule under the
+    // tier's media, and NO rule in the host file carries a min-height (the
+    // old zone window read only the rules after the media anchor)
+    expect(
+      ruleOf(styleOf(TORROW), '.tor-list-row.tor-list-row-tall', '@media (max-width: 640px)').body,
+    ).toContain('min-height: 44px')
+    for (const r of cssRules(css))
+      expect(r.body, `${r.selector} carries the host min-height`).not.toContain('min-height')
+    // the row's name front-clips at the tier: its rule under the 640
+    // media reads direction rtl (the host carries two .dname rules
+    // there — the clamp and the clip; the pin names the clip's)
+    const dnames = rulesNaming(css, '.dname', '@media (max-width: 640px)')
+    expect(
+      dnames.some((r) => r.body.includes('direction: rtl')),
+      `the compact .dname rules: ${dnames.map((r) => r.selector).join(' | ')}`,
+    ).toBe(true)
     expect(REGROW).toContain('<span class="end-bidi">')
   })
 })
@@ -533,10 +605,8 @@ describe('E1 (fix-ux-escalations): the grouping row folds out of the compact too
     expect(SIDEBAR).toContain('!!props.foldHeadCompact && compactTier.value')
     // the flat list's sort row folds the SAME way — inside the tier's
     // own media block (the 640 literal, viewport.ts's law), never a
-    // global rule
-    const media = REPORT.slice(REPORT.indexOf('@media (max-width: 640px)'))
-    expect(media).toContain('.rp-flat-head')
-    expect(media).toContain('display: none')
+    // global rule — the sweep: the pin names the rule and its media
+    expect(ruleOf(styleOf(REPORT), '.rp-flat-head', '@media (max-width: 640px)').body).toContain('display: none')
     // the wide tier keeps every handle: the head-tools mount, the
     // flat-head renders, the icon-only sort trigger lives in both
     expect(REPORT).toContain('#head-tools')

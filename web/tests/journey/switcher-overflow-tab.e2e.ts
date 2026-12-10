@@ -43,7 +43,13 @@ async function where(page: Page): Promise<string> {
   })
 }
 const panelOpen = (page: Page) => page.locator('[data-testid="run-switcher-pop"]').count()
-const settle = (page: Page) => page.waitForTimeout(450) // Vue's flush and the exit fade (350 ms)
+/** the panel is gone (auto-retrying, the clock bounding the fact only):
+ *  the exit fade's end TorPopover reaches by unmounting the panel —
+ *  the fact the old `settle` helper's fixed 450 ms ("Vue's flush and
+ *  the exit fade") slept for and masked (fix-test-mechanics-batch
+ *  item 2: a fact wait per site, the settle helper retired) */
+const panelGone = (page: Page, because: string) =>
+  expect(page.locator('[data-testid="run-switcher-pop"]'), because).toHaveCount(0)
 
 async function openAllRuns(page: Page, cell: string) {
   await page.goto(`/projects/${PROJECT}/testruns/${world.current}/report`)
@@ -53,7 +59,19 @@ async function openAllRuns(page: Page, cell: string) {
   const scope = page.getByTestId('run-switcher-scope')
   if ((await scope.getAttribute('aria-pressed')) === 'true') await scope.click()
   await expect(scope, `${cell}: All runs`).toHaveAttribute('aria-pressed', 'false')
-  await settle(page)
+  // the list's content settles after the toggle (the old fixed 450 ms
+  // reached for Vue's flush): its height read twice alike, auto-retrying
+  await expect
+    .poll(
+      async () => {
+        const read = () => page.locator('.rs-list').evaluate((el) => `${el.scrollHeight}/${el.clientHeight}`)
+        const a = await read()
+        const b = await read()
+        return a === b ? a : null
+      },
+      { timeout: 8_000, message: `${cell}: the list's height settles after the scope toggle (two consecutive reads equal)` },
+    )
+    .not.toBeNull()
   const m = await page.locator('.rs-list').evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }))
   const more = await page.getByText('Load older runs').count()
   console.log(`world ${cell}: list ${m.sh} in ${m.ch} (${m.sh > m.ch ? 'overflowing branch' : 'fitting branch'}); next page: ${more ? 'yes (Load more follows the toggle)' : 'no (the toggle is the last control)'}`)
@@ -95,8 +113,7 @@ for (const c of CELLS) {
         expect(await where(page), 'a next page exists: Load more follows').toMatch(/tor-more/)
       } else console.log(`state ${c.name}: no next page, the toggle is the last control`)
       await page.keyboard.press('Tab')
-      await settle(page)
-      expect(await panelOpen(page), 'the last Tab closes the panel').toBe(0)
+      await panelGone(page, 'the last Tab closes the panel')
       const out = await where(page)
       console.log(`out ${c.name}: ${out}`)
       expect(out, 'focus lands on the control after the trigger').toBe(c.touch ? 'report-back-btn' : 'user-chip')
@@ -112,8 +129,7 @@ for (const c of CELLS) {
       expect(await where(page), 'the next rests on the filter').toBe('run-switcher-filter')
       expect(await panelOpen(page)).toBe(1)
       await page.keyboard.press('Shift+Tab')
-      await settle(page)
-      expect(await panelOpen(page)).toBe(0)
+      await panelGone(page, 'the next Shift+Tab closes on the trigger')
       expect(await where(page), 'the next closes on the trigger').toBe('run-switcher')
       // Escape from the list
       await page.getByTestId('run-switcher').first().click()
@@ -122,8 +138,7 @@ for (const c of CELLS) {
       await page.keyboard.press('Tab')
       expect(await where(page)).toBe('list')
       await page.keyboard.press('Escape')
-      await settle(page)
-      expect(await panelOpen(page)).toBe(0)
+      await panelGone(page, 'Escape closes the panel')
       expect(await where(page), 'Escape returns to the trigger').toBe('run-switcher')
     })
   })
@@ -136,7 +151,10 @@ test.describe('pin 7: the grouping picker (the guard)', () => {
     await appReady(page)
     await page.getByTestId('group-by-add').first().click()
     await expect(page.locator('.tgp-pop')).toBeVisible()
-    await page.waitForTimeout(450)
+    // the picker's content is rendered (the old fixed 450 ms reached
+    // for Vue's flush): the combobox's option list carries its rows —
+    // auto-retrying, the clock bounding the fact only
+    await expect(page.locator('.tgp-pop [role="option"]').first(), 'the picker entrance: the options render').toBeVisible()
     const seen: string[] = []
     for (let i = 0; i < 14; i++) {
       const info = await page.evaluate(() => {

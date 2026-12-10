@@ -524,14 +524,43 @@ describe('the code review’s round 1 (F2, F5, F6, F13)', () => {
 
   it('N3 — below 640 the renderer lets the two value headers wrap (a WHOLE key beside its total and rate); the cells and the key’s header never wrap', () => {
     const src = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'dashboards', 'WidgetRenderer.vue'), 'utf8')
-    const at = src.indexOf('below 640 the table keeps three columns')
-    expect(at).toBeGreaterThan(0)
-    const block = src.slice(at, src.indexOf('\n}\n', at))
     // measured on the demo at 390 before this rule: with the last level as the key (27-char
     // refs, 232 px) the three columns ran 25 / 48 / 6 px past the 364 px tile and the rate's
     // header clipped; with it every table sits inside (the headers take a second line only
     // when one line cannot fit)
-    expect(block).toMatch(/\.wtable th:not\(:first-child\)\s*\{\s*white-space:\s*normal;/)
+    // the sweep (fix-test-mechanics-batch item 1): the pin names the
+    // rule and its media — a balanced-brace walk (the old window ran
+    // from the comment's text to the first line-start brace, pinned
+    // to the formatting, green through a reworded comment it could
+    // not survive and red through a comment grown inside)
+    const style = src.slice(src.indexOf('<style'), src.lastIndexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '')
+    const walk = (t: string, prelude: string): { selector: string; body: string }[] => {
+      const out: { selector: string; body: string }[] = []
+      let i = 0
+      while (i < t.length) {
+        const open = t.indexOf('{', i)
+        if (open === -1) break
+        const selector = t.slice(i, open).trim()
+        let depth = 1
+        let j = open + 1
+        while (j < t.length && depth > 0) {
+          if (t[j] === '{') depth++
+          else if (t[j] === '}') depth--
+          j++
+        }
+        const body = t.slice(open + 1, j - 1)
+        if (selector.startsWith('@')) out.push(...walk(body, `${prelude}${selector} `))
+        else out.push({ selector: `${prelude}${selector}`, body })
+        i = j
+      }
+      return out
+    }
+    const rules = walk(style, '')
+    expect(
+      rules.filter((r) => r.selector === '@media (max-width: 640px) .wtable th:not(:first-child)'),
+      'the wrap rule under the tier\'s media',
+    ).toHaveLength(1)
+    expect(rules.find((r) => r.selector === '@media (max-width: 640px) .wtable th:not(:first-child)')!.body).toContain('white-space: normal')
     expect(src).toMatch(/\.wtable th,\n\.wtable td \{[^}]*white-space: nowrap;/)
     // the whole path rides the key cell's title: the template binds the model's cellTitle to the first cell alone
     expect(src).toMatch(/:title="ci === 0 \? r\.cellTitle : undefined"/)

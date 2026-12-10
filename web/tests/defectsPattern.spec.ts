@@ -393,8 +393,11 @@ describe('the signature popover (fingerprint explained in plain sight)', () => {
 })
 
 describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens on e, a broaden prefill or a split handoff; the editor itself unchanged, A8/A9: highlighter, helper, two preview layers, server-gated save)', () => {
-  /** the live preview evaluates on a 250ms debounce: let it fire */
-  const settleDebounce = () => new Promise((r) => setTimeout(r, 320))
+  /** the live preview evaluates on the product's own 250ms debounce
+   *  (PatternEditor DEBOUNCE_MS): the settled fact is waited for through
+   *  the shared helper (fix-test-mechanics-batch item 4a — the fixed
+   *  320 ms sleep masked it under the family slice's load; the clock
+   *  bounds the fact, never masks an unsettled read) */
 
   async function openPatternTab(wrapper: Awaited<ReturnType<typeof mountDefects>>) {
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
@@ -468,17 +471,22 @@ describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens o
   it('browser preview: per-row match/no-match + the matched span on the first line', async () => {
     const wrapper = await mountDefects()
     await openPatternTab(wrapper)
-    await settleDebounce()
+    let rows: ReturnType<typeof wrapper.findAll> = []
+    await waitForFact("the browser preview renders the current pattern's two rows", () => {
+      rows = wrapper.findAll('[data-testid="browser-preview-rows"] .pat-row')
+      expect(rows).toHaveLength(2)
+    })
     // the CURRENT (generated) pattern claims both shapes: all rows match
-    let rows = wrapper.findAll('[data-testid="browser-preview-rows"] .pat-row')
-    expect(rows).toHaveLength(2)
     expect(rows[0].text()).toContain('case-1')
     expect(rows[0].find('.pat-mark').classes()).toContain('ok')
 
     // narrow the trace: only shape A stays claimed (r2 falls out live)
     await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?i)at\\s+shoptests\\.checkout')
-    await settleDebounce()
-    rows = wrapper.findAll('[data-testid="browser-preview-rows"] .pat-row')
+    await waitForFact('the preview re-queries the narrowed trace (r2 falls out live)', () => {
+      rows = wrapper.findAll('[data-testid="browser-preview-rows"] .pat-row')
+      const r2probe = rows.find((r) => r.attributes('data-testid') === 'browser-preview-row-r2')
+      expect(r2probe?.find('.pat-mark').classes()).toContain('no')
+    })
     const r1 = rows.find((r) => r.attributes('data-testid') === 'browser-preview-row-r1')!
     const r2 = rows.find((r) => r.attributes('data-testid') === 'browser-preview-row-r2')!
     expect(r1.find('.pat-mark').classes()).toContain('ok')
@@ -698,7 +706,13 @@ describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens o
     // (?P<n>x) compiles in RE2, not in the browser: no row may show as
     // falling out; the preview steps aside with the honest note
     await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?P<n>shoptests)')
-    await settleDebounce()
+    // the settled fact (item 4a): the uncompilable draft's honest note
+    // publishes on the product's debounce — waited for, never slept for
+    await waitForFact('the preview steps aside for the browser-uncompilable draft', () => {
+      const preview = wrapper.find('[data-testid="browser-preview"]')
+      expect(preview.find('[data-testid="browser-preview-unavailable"]').exists()).toBe(true)
+      expect(preview.find('[data-testid="browser-preview-rows"]').exists()).toBe(false)
+    })
     const preview = wrapper.find('[data-testid="browser-preview"]')
     expect(preview.find('[data-testid="browser-preview-unavailable"]').exists()).toBe(true)
     expect(preview.find('[data-testid="browser-preview-rows"]').exists()).toBe(false)
@@ -733,8 +747,9 @@ describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens o
 
     // an unknown inline flag like (?U) is browser-invalid, not silently dropped
     await wrapper.find('[data-testid="pattern-trace-input"]').setValue('(?U)at+')
-    await settleDebounce()
-    expect(wrapper.find('[data-testid="browser-preview-unavailable"]').exists()).toBe(true)
+    await waitForFact('the (?U) draft shows the preview\'s unavailable note', () => {
+      expect(wrapper.find('[data-testid="browser-preview-unavailable"]').exists()).toBe(true)
+    })
     wrapper.unmount()
   })
 

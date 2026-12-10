@@ -21,6 +21,57 @@ const CSS = (/<style scoped>([\s\S]*?)<\/style>/.exec(SRC)?.[1] ?? '').replace(/
 
 const REPORT = { name: 'testrun-report', params: { spaceId: 'general', project: 'demo', testrunId: 'r1' } }
 
+/** THE RULE READER (fix-test-mechanics-batch item 1, the sweep; the
+ *  law: test-strategy "The tiers and what each may depend on" — a
+ *  web unit pin that reads a style block binds what it asserts to THE
+ *  RULE THAT HOLDS IT: the selector, the media prelude when the rule
+ *  stands under one, and the declaration in that rule's body), read
+ *  by a balanced-brace walk of the comment-stripped style text. NEVER
+ *  a window of characters measured from another rule or from the
+ *  first line-start brace: that pins the file's formatting, and a
+ *  comment alone flips it. */
+function walkRules(css: string): { selector: string; body: string }[] {
+  const out: { selector: string; body: string }[] = []
+  const walk = (t: string, prelude: string): void => {
+    let i = 0
+    while (i < t.length) {
+      const open = t.indexOf('{', i)
+      if (open === -1) break
+      const selector = t.slice(i, open).trim()
+      let depth = 1
+      let j = open + 1
+      while (j < t.length && depth > 0) {
+        if (t[j] === '{') depth++
+        else if (t[j] === '}') depth--
+        j++
+      }
+      const body = t.slice(open + 1, j - 1)
+      if (selector.startsWith('@')) walk(body, `${prelude}${selector} `)
+      else out.push({ selector: `${prelude}${selector}`, body })
+      i = j
+    }
+  }
+  walk(css, '')
+  return out
+}
+
+/** THE RULE PIN: the ONE rule of that selector (an exact comma
+ *  member of its own selector) under that prelude */
+function ruleOf(sel: string, media = ''): { selector: string; body: string } {
+  const norm = (s: string): string => s.replace(/\s+/g, ' ')
+  const hit = walkRules(CSS).filter((r) => {
+    const whole = norm(r.selector)
+    if (media === '') {
+      if (whole.startsWith('@')) return false
+      return whole.split(',').some((m) => m.trim() === sel)
+    }
+    const pre = `${norm(media)} `
+    return whole.startsWith(pre) && whole.slice(pre.length).split(',').some((m) => m.trim() === sel)
+  })
+  expect(hit.map((r) => r.selector), `${sel} under ${media || 'the base rules'}`).toHaveLength(1)
+  return hit[0]!
+}
+
 async function router(): Promise<Router> {
   const r = createRouter({
     history: createMemoryHistory(),
@@ -150,34 +201,29 @@ describe('TorPaneHeader: the count line and the source pins', () => {
 })
 
 describe('TorPaneHeader: one row below 1024 (openspec unify-defects-runs-anatomy, Q3)', () => {
-  const block = (): string => {
-    const at = CSS.indexOf('@media (max-width: 1023px)')
-    expect(at).toBeGreaterThan(-1)
-    return CSS.slice(at, CSS.indexOf('\n}\n', at))
-  }
-  /** the declarations of the rule whose selector list ends in `last` */
-  const decls = (last: string): string => {
-    const re = new RegExp(`[^{}]*${last.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`)
-    return re.exec(block())?.[1] ?? ''
-  }
+  // the sweep: every pin names its rule under the tier's media (the
+  // old window ran from the media anchor to the first line-start
+  // brace — pinned to the file's formatting)
+  const TIER = '@media (max-width: 1023px)'
+  const L1 = '.tor-pane-header:not(.tor-pane-header-l2)'
 
   it('level 1 is ONE wrapping row there: the header a flex row, the wrappers display: contents, the h1 first, the top row one cluster at the right (wrapping under the title), the count line spanning; level 2 is untouched', () => {
-    const L1 = '.tor-pane-header:not(.tor-pane-header-l2)'
-    const header = decls(`${L1}`)
-    expect(header).toMatch(/display:\s*flex/)
-    expect(header).toMatch(/flex-wrap:\s*wrap/)
-    expect(decls(`${L1} .tor-pane-header-text`)).toMatch(/display:\s*contents/)
-    expect(decls(`${L1} .tor-pane-header-title`)).toMatch(/order:\s*0/)
-    const top = decls(`${L1} .tor-pane-header-top`)
-    expect(top).toMatch(/order:\s*1/)
-    expect(top).toMatch(/margin-left:\s*auto/)
-    expect(top).toMatch(/justify-content:\s*flex-end/)
-    const count = decls(`${L1} .tor-pane-header-count`)
-    expect(count).toMatch(/order:\s*2/)
-    expect(count).toMatch(/flex:\s*0 0 100%/)
-    // every selector of the block is the level-1 rule alone (the :not
-    // guard): level 2 never folds
-    for (const sel of block().match(/^[^\s@][^{]*(?=\s*\{)/gm) ?? []) expect(sel).toContain(':not(.tor-pane-header-l2)')
+    const header = ruleOf(L1, TIER)
+    expect(header.body).toMatch(/display:\s*flex/)
+    expect(header.body).toMatch(/flex-wrap:\s*wrap/)
+    expect(ruleOf(`${L1} .tor-pane-header-text`, TIER).body).toMatch(/display:\s*contents/)
+    expect(ruleOf(`${L1} .tor-pane-header-title`, TIER).body).toMatch(/order:\s*0/)
+    const top = ruleOf(`${L1} .tor-pane-header-top`, TIER)
+    expect(top.body).toMatch(/order:\s*1/)
+    expect(top.body).toMatch(/margin-left:\s*auto/)
+    expect(top.body).toMatch(/justify-content:\s*flex-end/)
+    const count = ruleOf(`${L1} .tor-pane-header-count`, TIER)
+    expect(count.body).toMatch(/order:\s*2/)
+    expect(count.body).toMatch(/flex:\s*0 0 100%/)
+    // every rule of the tier's media carries the level-1 :not guard:
+    // level 2 never folds
+    for (const r of walkRules(CSS).filter((x) => x.selector.startsWith(TIER)))
+      expect(r.selector, 'a rule under the tier without the level-1 guard').toContain(':not(.tor-pane-header-l2)')
     // after the compact block, before the inset rules (which stay last)
     expect(CSS.indexOf('@media (max-width: 1023px)')).toBeGreaterThan(CSS.indexOf('@media (max-width: 640px)'))
     expect(CSS.indexOf('.tor-pane-header-inset-edge .tor-pane-header-top')).toBeGreaterThan(CSS.indexOf('@media (max-width: 1023px)'))
@@ -232,11 +278,13 @@ describe('TorPaneHeader: the inset (task 5: the three postures the tree holds, e
 
 describe('TorPaneHeader: the coarse top room (unify-defects-runs-anatomy P6)', () => {
   it('below 1024 on a coarse pointer a level-1 head takes a 6px top padding (the 44px bands of its top row clear the shell bar); level 2 and the none inset keep theirs', () => {
+    // the sweep: the pin names the rule under the coarse-or-narrow
+    // prelude (the old window spanned the prelude's brace to the first
+    // inner rule's close — a two-brace guess at the block's shape)
     const at = CSS.indexOf('@media (max-width: 1023px) and (pointer: coarse)')
     expect(at).toBeGreaterThan(CSS.indexOf('@media (max-width: 1023px) {'))
-    const block = CSS.slice(at, CSS.indexOf('}', CSS.indexOf('{', CSS.indexOf('{', at) + 1)) + 1)
-    expect(block).toContain('.tor-pane-header:not(.tor-pane-header-l2):not(.tor-pane-header-inset-none)')
-    expect(block).toMatch(/padding-top:\s*var\(--tor-space-1-5\)/)
+    const pad = ruleOf('.tor-pane-header:not(.tor-pane-header-l2):not(.tor-pane-header-inset-none)', '@media (max-width: 1023px) and (pointer: coarse)')
+    expect(pad.body).toMatch(/padding-top:\s*var\(--tor-space-1-5\)/)
   })
 })
 

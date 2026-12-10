@@ -1143,12 +1143,47 @@ describe('SOURCE PINS (a scan of the style text, not behaviour): the layouts and
     for (const cls of ['dpc-order', 'dpc-type', 'dpc-conf', 'dpc-actions']) expect(chain, cls).toMatch(new RegExp(`\\.${cls}\\s*{[^}]*grid-row:\\s*1;`, 's'))
     expect(chain).toMatch(/\.dpc-plugin-note,\s*\.dpc-row \.dpc-warning\s*{[^}]*grid-column:\s*2\s*\/\s*-1;/s)
     // the actions keep their room at 640 and below (the pinned touch-target rule)
-    const mobile = chain.slice(chain.indexOf('@media (max-width: 640px)'))
-    expect(mobile).toMatch(/\.dpc-actions\s*{[^}]*padding-block:\s*10px;/s)
-    expect(mobile).toMatch(/\.dpc-actions\s*{[^}]*margin-bottom:\s*var\(--tor-space-2\);/s)
+    // (the sweep (fix-test-mechanics-batch item 1): the pins name their
+    // rules under the tier's media — the old zone window read from the
+    // media anchor to EOF and matched the declarations in ANY later
+    // rule, inside the media or out)
+    const walkRules = (text: string, prelude: string): { selector: string; body: string }[] => {
+      const out: { selector: string; body: string }[] = []
+      const t = text.replace(/\/\*[\s\S]*?\*\//g, '')
+      let i = 0
+      while (i < t.length) {
+        const open = t.indexOf('{', i)
+        if (open === -1) break
+        const selector = t.slice(i, open).trim()
+        let depth = 1
+        let j = open + 1
+        while (j < t.length && depth > 0) {
+          if (t[j] === '{') depth++
+          else if (t[j] === '}') depth--
+          j++
+        }
+        const body = t.slice(open + 1, j - 1)
+        if (selector.startsWith('@')) out.push(...walkRules(body, `${prelude}${selector} `))
+        else out.push({ selector: `${prelude}${selector}`, body })
+        i = j
+      }
+      return out
+    }
+    const mobile = walkRules(chain.slice(chain.indexOf('<style'), chain.lastIndexOf('</style>')).replace(/<\/?style\b[^>]*>/g, ''), '')
+    const norm = (s: string): string => s.replace(/\s+/g, ' ')
+    const mediaActions = mobile.filter(
+      (r) => norm(r.selector).startsWith('@media (max-width: 640px) ') && norm(r.selector).endsWith('.dpc-actions'),
+    )
+    expect(mediaActions, 'the .dpc-actions rule under the 640 media').toHaveLength(1)
+    expect(mediaActions[0]!.body).toMatch(/padding-block:\s*10px/)
+    expect(mediaActions[0]!.body).toMatch(/margin-bottom:\s*var\(--tor-space-2\)/)
     // the state notes are the form's note recipe, and drop their indent at 640 and below
     expect(chain).toMatch(/\.dpc-note,\s*\.dpc-plugin,\s*\.dpc-plugin-note,\s*\.dpc-warning\s*{[^}]*font-size:\s*var\(--tor-text-xs\);[^}]*color:\s*var\(--color-text-secondary\);/s)
-    expect(mobile).toMatch(/\.dpc-plugin-note,\s*\.dpc-row \.dpc-warning\s*{[^}]*padding-left:\s*0;/s)
+    const mediaNotes = mobile.filter(
+      (r) => norm(r.selector).startsWith('@media (max-width: 640px) ') && norm(r.selector).endsWith('.dpc-warning'),
+    )
+    expect(mediaNotes, 'the .dpc-plugin-note/.dpc-warning rule under the 640 media').toHaveLength(1)
+    expect(mediaNotes[0]!.body).toMatch(/padding-left:\s*0/)
   })
 
   it('SOURCE PIN: reduced motion is respected by construction: the family declares no motion of its own', () => {

@@ -282,6 +282,17 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.rp-tab-lane.defects':
       'the Defects lane chip on the report tab strip: the fill names the defects lane (the owner ruling; the lane glyph rides inside, the count and the sr word beside)',
   },
+  // fix-test-mechanics-batch item 0 (the red on the tip since
+  // 7952ba49): the styleguide's demo pill is the facts-line state
+  // pill's twin — the product renders that pill through TorMetaLine's
+  // item slot (DefectHeader.vue) as DefectStatusGlyph's pill variant,
+  // whose .statepill.tone-failed paints the same two tokens and is
+  // ledgered above; the section's pill shows "Open" — its twin's
+  // exact reason
+  'src/views/styleguide/sections/TorMetaLine.vue': {
+    '.sg-pill':
+      "the styleguide's demo of the facts-line state pill (DefectStatusGlyph's .statepill.tone-failed twin, the same tokens): the hue names the shown defect state (Open rides the failed tone)",
+  },
 }
 
 /** intent-as-status debt in never-touch zones this round: named per

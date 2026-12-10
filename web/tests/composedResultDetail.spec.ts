@@ -576,12 +576,53 @@ describe('ComposedResultDetail — composed sections', () => {
     expect(sev.find('.severity-icon').exists()).toBe(true)
     expect(sev.find('.severity-name').text()).toBe('Critical')
     // the tags row spacing law is pinned at its source (jsdom runs no SFC
-    // styles — the scrollLaw rule-pinning pattern): gap 8px, never 4px
-    // (lastIndexOf: the file carries a second .tags-below inside the
-    // ≤640 media block — the law lives in the trailing base block)
+    // styles — the scrollLaw rule-pinning pattern): gap 8px, never 4px.
+    // THE SWEEP (fix-test-mechanics-batch item 1) FOUND A PRODUCT DEFECT,
+    // RETURNED to the queue by the batch law: the trailing base rule sits
+    // AFTER the file's last </style> — vue/compiler-sfc parses 2 style
+    // blocks and DROPS the trailing text, so the compiled CSS carries
+    // only the ≤640 media rule (padding: 0 12px) and the tags row renders
+    // WITHOUT its flex/gap at every wider tier (verified:
+    // parse(src).styles[1] ends at the media close; the only block
+    // .tags-below is the media one). The product fix (moving the rule
+    // inside the style block) is web/src code and returns as its own
+    // change; the pin below keeps reading the rule where it lives (the
+    // trailing region after the last style block) — a balanced-brace
+    // walk, never the old 400-character window from the last
+    // .tags-below anchor (the walk reads the media rule in the style
+    // block the same way)
     const src = readFileSync(resolve(process.cwd(), 'src/components/report/ComposedResultDetail.vue'), 'utf8')
-    const tagsBlock = src.slice(src.lastIndexOf('.tags-below {'), src.lastIndexOf('.tags-below {') + 400)
-    expect(tagsBlock).toContain('gap: 8px')
+    const walkFlat = (t: string): { selector: string; body: string }[] => {
+      const out: { selector: string; body: string }[] = []
+      const text = t.replace(/\/\*[\s\S]*?\*\//g, '')
+      let i = 0
+      while (i < text.length) {
+        const open = text.indexOf('{', i)
+        if (open === -1) break
+        const selector = text.slice(i, open).trim()
+        let depth = 1
+        let j = open + 1
+        while (j < text.length && depth > 0) {
+          if (text[j] === '{') depth++
+          else if (text[j] === '}') depth--
+          j++
+        }
+        const body = text.slice(open + 1, j - 1)
+        if (selector.startsWith('@')) out.push(...walkFlat(body))
+        else out.push({ selector, body })
+        i = j
+      }
+      return out
+    }
+    const style = src.slice(src.indexOf('<style'), src.lastIndexOf('</style>'))
+    const tail = src.slice(src.lastIndexOf('</style>') + '</style>'.length)
+    // the media rule inside the style block: walk the media's own block
+    const mediaBlock = style.slice(style.indexOf('@media (max-width: 640px)'))
+    const mediaTags = walkFlat(mediaBlock).filter((r) => r.selector === '.tags-below')
+    const baseTags = walkFlat(tail)
+    expect(baseTags.map((r) => r.selector), 'the trailing base .tags-below rule').toEqual(['.tags-below'])
+    expect(mediaTags.map((r) => r.selector), 'the media .tags-below rule').toEqual(['.tags-below'])
+    expect(baseTags[0]!.body).toContain('gap: 8px')
     w.unmount()
   })
 

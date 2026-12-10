@@ -26,6 +26,63 @@ import { plotBars } from '@/components/defects/overview/defectBarsGeometry'
 
 const src = (rel: string) => readFileSync(`src/${rel}`, 'utf8')
 
+/** THE RULE READER (fix-test-mechanics-batch item 1, the sweep; the
+ *  law: test-strategy "The tiers and what each may depend on" — a
+ *  web unit pin that reads a style block binds what it asserts to THE
+ *  RULE THAT HOLDS IT: the selector, the media prelude when the rule
+ *  stands under one, and the declaration in that rule's body). The
+ *  style tags go first, every comment blanked, a balanced-brace walk
+ *  then reads each rule as its selector WITH the prelude it stands
+ *  under. NEVER a window of characters measured from another rule:
+ *  that pins the length of whatever stands between the two, and a
+ *  comment alone flips it. */
+function cssRules(css: string): { selector: string; body: string }[] {
+  const out: { selector: string; body: string }[] = []
+  const text = css.replace(/<\/?style\b[^>]*>/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
+  const walk = (t: string, prelude: string): void => {
+    let i = 0
+    while (i < t.length) {
+      const open = t.indexOf('{', i)
+      if (open === -1) break
+      const selector = t.slice(i, open).trim()
+      let depth = 1
+      let j = open + 1
+      while (j < t.length && depth > 0) {
+        if (t[j] === '{') depth++
+        else if (t[j] === '}') depth--
+        j++
+      }
+      const body = t.slice(open + 1, j - 1)
+      if (selector.startsWith('@')) walk(body, `${prelude}${selector} `)
+      else out.push({ selector: `${prelude}${selector}`, body })
+      i = j
+    }
+  }
+  walk(text, '')
+  return out
+}
+
+/** THE RULE PIN: the ONE rule whose own selector (the walk folds the
+ *  prelude into the string; `media` '' = the base rules, '*' = any
+ *  prelude) has `sel` as a comma member */
+function ruleOf(css: string, sel: string, media = ''): { selector: string; body: string } {
+  const norm = (s: string): string => s.replace(/\s+/g, ' ')
+  const ownOf = (whole: string): string =>
+    whole.replace(/^@[a-z-]+[^{}]*?(?= [.#:[\]a-zA-Z*])/, '').trimStart()
+  const hit = cssRules(css).filter((r) => {
+    const whole = norm(r.selector)
+    if (media === '*') return ownOf(whole).split(',').some((m) => m.trim() === sel)
+    if (media === '') {
+      if (whole.startsWith('@')) return false
+      return whole.split(',').some((m) => m.trim() === sel)
+    }
+    const pre = `${norm(media)} `
+    return whole.startsWith(pre) && whole.slice(pre.length).split(',').some((m) => m.trim() === sel)
+  })
+  expect(hit.map((r) => r.selector), `${sel} under ${media || 'the base rules'}`).toHaveLength(1)
+  return hit[0]!
+}
+
 function mountOverview(over: Record<string, unknown> = {}) {
   return mount(DefectsOverview, {
     props: {
@@ -241,16 +298,16 @@ describe('the occurrences plot: value labels on the bars', () => {
 describe('the registry strips fade the edge that holds more', () => {
   it("every data-scroll mask paints 'start' on the RIGHT edge (the gradient points to left)", () => {
     const css = src('components/defects/RegistryLane.vue')
+    // the sweep: each pin names its rule and reads its mask
+    // declaration — the old 200-character windows from the rule
+    // anchors pinned the length of whatever stood between them
     for (const row of ['.rl-quick', '.chiprow']) {
-      const start = css.slice(css.indexOf(`${row}[data-scroll='start']`))
-      expect(start.slice(0, 200)).toContain('to left')
-      const end = css.slice(css.indexOf(`${row}[data-scroll='end']`))
-      expect(end.slice(0, 200)).toContain('to right')
+      expect(ruleOf(css, `${row}[data-scroll='start']`).body).toContain('to left')
+      expect(ruleOf(css, `${row}[data-scroll='end']`).body).toContain('to right')
     }
     // the detail's tab strip carries the same corrected law
     const dv = src('components/defects/DefectView.vue')
-    const start = dv.slice(dv.indexOf(".tabs[data-scroll='start']"))
-    expect(start.slice(0, 200)).toContain('to left')
+    expect(ruleOf(dv, ".tabs[data-scroll='start']").body).toContain('to left')
   })
 })
 

@@ -59,6 +59,33 @@ async function expectNoSidewaysScroll(page: Page, where: string) {
 /** the rows: the two-line form, every part present, every row fitting its width */
 async function expectTwoLineRows(page: Page, where: string) {
   const rows = page.locator('ul[data-testid="testrun-rows"] > li.tor-list-row[data-testrun]')
+  // THE SETTLED FACT (fix-test-mechanics-batch item 3, the N2 flake): the
+  // shape read below reads every row's counts parts non-null, and on a
+  // freshly restarted server the first paint can race the counts' mount
+  // (the seed's untitled live row — title === ref, no distinct title —
+  // is also a LIVE row: its counters ride the SSE patch). The cell waits
+  // for the rows' settled fact first: the row set stable across two
+  // reads AND every row carrying its counts parts; the clock bounds the
+  // fact only, never masking an unsettled read.
+  await expect
+    .poll(
+      async () => {
+        const n1 = await rows.count()
+        const parts = await rows.evaluateAll((els) =>
+          els.every(
+            (el) =>
+              !!el.querySelector('.tor-list-row-counts .counters') &&
+              !!el.querySelector('.rl-rate') &&
+              !!el.querySelector('.rl-counts') &&
+              !!el.querySelector('.tor-list-row-counts'),
+          ),
+        )
+        const n2 = await rows.count()
+        return n1 === n2 && parts ? n1 : -1
+      },
+      { timeout: 8_000, message: `${where}: the rows settle (the set stable across two reads, every row's counts parts present)` },
+    )
+    .toBeGreaterThan(0)
   const n = await rows.count()
   expect(n, `${where}: the seeded runs render as rows`).toBeGreaterThanOrEqual(5)
   const first = rows.first()
@@ -81,17 +108,39 @@ async function expectTwoLineRows(page: Page, where: string) {
   const shapes = await rows.evaluateAll((els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect()
-      const bar = el.querySelector('.tor-list-row-counts .counters')!.getBoundingClientRect()
-      const rate = el.querySelector('.rl-rate')!.getBoundingClientRect()
-      const group = el.querySelector('.rl-counts')!.getBoundingClientRect()
+      // THE GUARD (item 3: never a crash): the counts parts are read
+      // guarded — a row missing one reds BY NAME at the pin below,
+      // never as a TypeError thrown inside the browser's evaluate
+      const counters = el.querySelector('.tor-list-row-counts .counters')
+      const rate = el.querySelector('.rl-rate')
+      const group = el.querySelector('.rl-counts')
+      const countsEl = el.querySelector('.tor-list-row-counts')
       const title = el.querySelector('.tor-list-row-title')
-      const counts = el.querySelector('.tor-list-row-counts')!.getBoundingClientRect()
+      if (!counters || !rate || !group || !countsEl) {
+        return {
+          ref: el.querySelector('.ref')?.textContent?.trim() ?? '',
+          malformed: true,
+          h: Math.round(r.height),
+          group: 0,
+          rateOff: false,
+          titled: false,
+          titleW: null,
+          titleMin: null,
+          countsBelow: false,
+          countsRight: false,
+        }
+      }
+      const bar = counters.getBoundingClientRect()
+      const rateRect = rate.getBoundingClientRect()
+      const groupRect = group.getBoundingClientRect()
+      const counts = countsEl.getBoundingClientRect()
       const tb = title?.getBoundingClientRect()
       return {
         ref: el.querySelector('.ref')?.textContent?.trim() ?? '',
+        malformed: false,
         h: Math.round(r.height),
-        group: Math.round(group.height),
-        rateOff: Math.abs(bar.top - rate.top) > bar.height,
+        group: Math.round(groupRect.height),
+        rateOff: Math.abs(bar.top - rateRect.top) > bar.height,
         titled: !!el.querySelector('.rl-title'),
         titleW: tb ? Math.round(tb.width * 10) / 10 : null,
         titleMin: title ? parseFloat(getComputedStyle(title).flexBasis) : null,
@@ -100,6 +149,10 @@ async function expectTwoLineRows(page: Page, where: string) {
       }
     }),
   )
+  expect(
+    shapes.filter((x) => x.malformed).map((x) => x.ref),
+    `${where}: every row carries its counts parts (an unsettled row reds by name, never a crashed read)`,
+  ).toEqual([])
   const two = shapes.filter((x) => x.h < 48)
   const three = shapes.filter((x) => x.h >= 48)
   expect(two.length, `${where}: the two-line rows (${shapes.map((x) => x.h).join(', ')})`).toBeGreaterThan(0)
@@ -124,7 +177,12 @@ async function expectTwoLineRows(page: Page, where: string) {
   expect(shapes.filter((x) => !x.titled && x.titleW !== null).length, `${where}: a run without a distinct title has no title part`).toBe(0)
   // ONE TITLE X (P1-2): the status part is a fixed size, so every ref
   // starts at the same x whatever its verdict word
-  const xs = await rows.evaluateAll((els) => [...new Set(els.map((el) => Math.round(el.querySelector('.tor-list-row-id')!.getBoundingClientRect().left)))])
+  const xs = await rows.evaluateAll((els) => [...new Set(els.map((el) => {
+    // guarded like the counts parts above: a row missing its identity
+    // part reads -1 and reds the one-x pin by name, never a crash
+    const id = el.querySelector('.tor-list-row-id')
+    return id ? Math.round(id.getBoundingClientRect().left) : -1
+  }))])
   expect(xs.length, `${where}: every ref starts at one x (${xs.join(', ')})`).toBe(1)
   // the text carries the run, its started time and its pass rate
   const text = await first.innerText()

@@ -38,9 +38,38 @@ describe('detection policy touch targets', () => {
 
   it('the 640px .dpc-actions rule keeps its padding-block and margin-bottom (the Naive select band must not take the overlap)', () => {
     const css = src('DetectionPolicyChain.vue')
-    const media = css.slice(css.indexOf('@media (max-width: 640px)'))
-    expect(media.startsWith('@media')).toBe(true)
-    expect(media).toMatch(/\.dpc-actions\s*{[^}]*padding-block:\s*10px;/s)
-    expect(media).toMatch(/\.dpc-actions\s*{[^}]*margin-bottom:\s*var\(--tor-space-2\);/s)
+    // the sweep (fix-test-mechanics-batch item 1): the pin names the
+    // rule under the tier's media — the old zone window read from the
+    // media anchor to EOF and matched the declarations in ANY later
+    // rule, inside the media or out
+    const walkRules = (text: string, prelude: string): { selector: string; body: string }[] => {
+      const out: { selector: string; body: string }[] = []
+      const t = text.replace(/\/\*[\s\S]*?\*\//g, '')
+      let i = 0
+      while (i < t.length) {
+        const open = t.indexOf('{', i)
+        if (open === -1) break
+        const selector = t.slice(i, open).trim()
+        let depth = 1
+        let j = open + 1
+        while (j < t.length && depth > 0) {
+          if (t[j] === '{') depth++
+          else if (t[j] === '}') depth--
+          j++
+        }
+        const body = t.slice(open + 1, j - 1)
+        if (selector.startsWith('@')) out.push(...walkRules(body, `${prelude}${selector} `))
+        else out.push({ selector: `${prelude}${selector}`, body })
+        i = j
+      }
+      return out
+    }
+    const rules = walkRules(css.slice(css.indexOf('<style'), css.lastIndexOf('</style>')).replace(/<\/?style\b[^>]*>/g, ''), '')
+    const mediaActions = rules.filter(
+      (r) => r.selector.replace(/\s+/g, ' ').startsWith('@media (max-width: 640px) ') && r.selector.replace(/\s+/g, ' ').endsWith('.dpc-actions'),
+    )
+    expect(mediaActions, 'the .dpc-actions rule under the 640 media').toHaveLength(1)
+    expect(mediaActions[0]!.body).toMatch(/padding-block:\s*10px/)
+    expect(mediaActions[0]!.body).toMatch(/margin-bottom:\s*var\(--tor-space-2\)/)
   })
 })

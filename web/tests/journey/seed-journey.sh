@@ -578,4 +578,34 @@ else
   fi
 fi
 
+# THE SETTLED TAIL (fix-test-mechanics-batch item 4b): the pattern
+# matcher settles the triage queue ASYNCHRONOUSLY and IN WAVES — the
+# seeds' API writes return before the suggestions land (the ledger: the
+# registry still settling after the seeds return, the total climbing 6
+# to 10; measured 2026-12-11 on a fresh seed: 3 → 9 → 10, the waves
+# under a second apart, the last within ~2 s of the seeds' last write).
+# The tail polls the queue's total until it holds the SAME value across
+# THREE reads two 2 s gaps apart — stability held across two full gaps,
+# so a between-waves lull cannot pass for settled — then lets `done`
+# through. THE MARGIN (the timing-bound law): eight rounds of two 2 s
+# gaps bound the wait at ~32 s, ~10x the quiet full settle (~3 s),
+# carrying a loaded box at ~10 wave periods. What it PROVES: the
+# matcher's whole batch is published before `done` — the journeys never
+# walk an unsettled registry. The bound is never the oracle: a red here
+# means the matcher did not settle.
+qtotal() {
+  curl -sf "$BASE/api/v1/projects/$PROJECT/triage/queue?limit=1" \
+    | python3 -c "import json,sys; print(json.load(sys.stdin)['page']['total'])" 2>/dev/null || true
+}
+settled=""
+for _ in $(seq 1 8); do
+  a=$(qtotal); sleep 2; b=$(qtotal); sleep 2; c=$(qtotal)
+  if [ -n "$a" ] && [ "$a" = "$b" ] && [ "$b" = "$c" ]; then settled="$a"; break; fi
+done
+if [ -z "$settled" ]; then
+  say "the triage queue never settled (no total stable across two 2 s gaps in ~32 s): the journeys would walk an unsettled registry" >&2
+  exit 1
+fi
+say "the triage queue settled: $settled open suggestions (stable across two 2 s gaps)"
+
 say "done"

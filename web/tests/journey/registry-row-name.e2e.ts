@@ -135,13 +135,38 @@ async function everyRowInView(page: Page): Promise<void> {
       const last = el.lastElementChild?.getBoundingClientRect().bottom ?? 0
       return Math.max(0, Math.ceil(last - window.innerHeight))
     })
+  // THE PROGRESS GUARD (fix-test-mechanics-batch item 5): the loop
+  // continues while the gap SHRINKS — the viewport growth is doing its
+  // job — and a reading that stops shrinking (the battery's load: the
+  // page grew with the viewport, the gap never closed) aborts NAMING
+  // the gap and the iteration. Never a silent clock bump.
+  let prev = Number.POSITIVE_INFINITY
   for (let i = 0; i < 8; i++) {
     const g = await gap()
     if (g <= 2) break
+    if (g >= prev)
+      throw new Error(
+        `the viewport grew without progress: the gap holds ${g} at growth ${i + 1} of 8 — the page grows with the viewport (the load-flake's signature); the growth loop stops here and the settle poll below owns the fact`,
+      )
+    prev = g
     const vp = page.viewportSize()!
     await page.setViewportSize({ width: vp.width, height: vp.height + Math.ceil(g) + 80 })
   }
-  await expect.poll(gap, { message: 'every registry row inside the lane’s box (nothing left to scroll)' }).toBeLessThanOrEqual(2)
+  // THE WIDENED FACT (item 5): the gap closed AND stable — two
+  // consecutive reads ≤ 2 (the page stopped growing; a single read
+  // passed on instability's transient instants). The clock stays at the
+  // config's 8 s; the message is unchanged.
+  let stable = 0
+  await expect
+    .poll(
+      async () => {
+        const g = await gap()
+        stable = g <= 2 ? stable + 1 : 0
+        return stable
+      },
+      { message: 'every registry row inside the lane’s box (nothing left to scroll; stable across two reads)' },
+    )
+    .toBeGreaterThanOrEqual(2)
 }
 
 type RowKind = 'group' | 'suggestion' | 'defect' | 'mute'

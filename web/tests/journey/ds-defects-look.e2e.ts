@@ -290,6 +290,46 @@ for (const t of TIERS) {
   })
 }
 
+// audit-quick-strip-snap-parity (branch A): the registry rail's
+// load-flip — the hazard the report strip's NO SNAP ruling measured —
+// measured absent here (three cold loads, both touch tiers, 2026-12-11):
+// the rail rests at 0, the first chip fully visible. The asymmetry is
+// the two landed rulings' lawful one: the report strip carries NO snap
+// (fix-mobile-report-regressions task 1), the rail snaps at touch alone
+// (fix-grouping-control-and-defect-head D2).
+test('P6: at 390 the quick rail rests at 0 through a cold load — the report strip’s load-flip hazard, measured absent', async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  })
+  const page = await context.newPage()
+  // COLD: the first navigation is the load under test — the chips land
+  // with the shell and the snap computes against the rendered strip
+  await page.goto('/projects/demo/defects')
+  await appReady(page)
+  await expect(page.locator('.rl-quick > *').first()).toBeVisible()
+  const rest = await page.evaluate(() => {
+    const rail = document.querySelector<HTMLElement>('.rl-quick')!
+    const chip = rail.querySelector<HTMLElement>(':scope > *')!
+    const rr = rail.getBoundingClientRect()
+    const cr = chip.getBoundingClientRect()
+    return {
+      scrollLeft: rail.scrollLeft,
+      overflow: rail.scrollWidth - rail.clientWidth,
+      chipIn: cr.left >= rr.left - 0.5 && cr.right <= rr.right + 0.5,
+      snap: getComputedStyle(rail).scrollSnapType,
+    }
+  })
+  expect(rest.overflow, 'the rail overflows at 390 (the fact is not vacuous)').toBeGreaterThan(1)
+  expect(rest.snap, 'the snap is on at the touch tier').toContain('x')
+  expect(rest.scrollLeft, 'the rail rests at 0 through the cold load (no initial-snap flip)').toBe(0)
+  expect(rest.chipIn, 'the first chip fully in view').toBe(true)
+  await context.close()
+})
+
 test('P6: at 1440 the wheel scrolls the strip sideways, forwards the released delta to the lane\'s scroller, never the page', async ({ browser }) => {
   const context = await browser.newContext({
     baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
