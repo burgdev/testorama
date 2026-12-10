@@ -238,8 +238,9 @@ render disabled.
 
 - **WHEN** a defect is selected on the Defects tab (no test open) and the
   viewer clicks `(< back)`
-- **THEN** the defect's test list closes back to the tab's overview state
-  (no route change)
+- **THEN** the picked row's detail closes back to the tab's list, the
+  pick's hash segment replaced away (no page navigation, no history
+  entry)
 
 ### Requirement: Live uploads merge into the loaded tree
 
