@@ -26768,3 +26768,43 @@ implementers: the milestone's and the entity id's, on the spent model);
 the dead implementer kept. IN FLIGHT: three (two landed with their code
 reviews approved, their UI reviews running; the Defects tab landed, in
 review). THE DEMO REBUILD owed once the Defects tab's check is green.
+
+## Beat (09:52, Dec 10): the Defects tab landing's CODE REVIEW APPROVED (GLM-5.3, one tier below); its committed-tree check past its cells; the pre-existing journey red explained as an isolation artefact
+
+THE DEFECTS TAB LANDING (e0ed54c5), CODE REVIEW on GLM-5.3 (PRE-REVIEW
+one tier below; the sonnet re-confirmation owed from Dec 13): APPROVED,
+no fold. The unit slice 63 green on the reviewer's own run. NINE MUTANTS
+REPLAYED on its own clone, all red at the lane's own counts (the pick as
+view state: 8; a push for a step: 2; the selection open dropping the
+pick: 2; the Overview push keeping an unshown pick: 2; the tab gate
+dropped: 3; the auto-pick below wide: 1; the hand-off before its own
+feed lands: 3; the segment unparsed: 23; a tier branch dropped: 11),
+every restore checksum-identical. THE WRITERS' TABLE: every row true on
+the tip's real code in all four cells of the pick (shown and unshown,
+wide and below wide), and every writer of the hash maps to a row: none
+missing. Pin 1's red oracle on the tip genuine (the hash unchanged, no
+sheet, the row banded: the finding itself). The fixture's feed-wait and
+the theme's origin-then-write recipe hold against the code. The view's
+diff the law's own size, hunk by hunk, no drive-by edit; the standing
+pins not in the diff and green. THE PRE-EXISTING JOURNEY RED EXPLAINED:
+mobileDefectsComments test 2 (the occurrences plot carries value labels:
+0) is red on a clean seed in isolation, at the landing's parent and
+after alike: THE TEST's OWN GATE confirms a suggestion only when NO open
+defect exists, and the journey seed leaves an open defect with zero
+occurrences, which defeats the gate; in the serial battery another
+journey has confirmed a suggestion first and the test is green (it
+passed in the earlier landing checks and is not among the four
+skipped). So: pre-existing, outside the zones, an isolation artefact,
+not counted by the committed-tree check; in this landing's battery its
+two cells already green. RETURNED to the test's owner (queued): the gate
+should confirm when no open defect WITH OCCURRENCES exists. The three
+eslint warnings in the back-navigation spec pre-existing at the parent.
+The reviewer archived, its verdict ledgered here. THE CHECK (e0ed54c5,
+port 8963): the build and types clean; the identity MATCH twice; THE
+CELLS 34 passed (the a11y gate, the nine key views, the styleguide
+sections); the journeys running. THE ROSTER: RUNNING (three on GLM-5.3:
+the milestone's, the Defects tab's and the entity id's UI reviews);
+PARKED (two implementers on the spent model); the dead implementer
+kept. IN FLIGHT: three (all landed; two with their code reviews
+approved and UI reviews running; the Defects tab with both reviews
+under way). THE DEMO REBUILD owed once the Defects tab's check is green.
