@@ -14,19 +14,32 @@
  *   (a) axe's color-contrast over `.tor-pop` with the cursor on an ENABLED
  *       option: NO node on a rendered id, and the cursor row's prefix READ
  *       (a pass, never a withheld verdict: a scan that skipped it is no
- *       pass). The other nodes are printed, never asserted: the Attach
- *       verb's label is RETURNED to the master (the button family's);
+ *       pass). The other nodes were printed, never asserted (the Attach
+ *       verb's label was RETURNED to the master: the button family's);
+ *       fix-contrast-sites-3 closes that return: the verb's label reads the
+ *       PRIMARY tier on the cursor's row (the row's hover state), so NO node
+ *       fires at all and the label measures at least 4.5:1 on its wash over
+ *       the row's hover wash (dark about 5.02; it read 3.23:1 dark);
  *   (b) the computed pair on the cursor row: the prefix's colour is the
  *       secondary token's, at least 4.5:1 on the painted fill (dark about
  *       4.56), the tail the primary token's;
  *   (c) the match row at rest and (a fine pointer) under the pointer:
- *       secondary, at least 4.5:1 (light about 5.94 and 5.50);
+ *       secondary, at least 4.5:1 (light about 5.94 and 5.50); and
+ *       (fix-contrast-sites-3) the row's KIND BADGE reads the accent ink at
+ *       rest (dark about 4.90) and, a fine pointer on the row, the nav active
+ *       ink (dark about 5.04; it read 4.27 there), each at least 4.5:1, and
+ *       axe over the section fires on nothing;
  *   (d) the Defects tab's row: the muted token at rest, the secondary token
  *       on hover (a fine pointer), on keyboard focus and on select;
  *   (e) the History tab's base row (the current run's, `.tor-row-on`), both
  *       themes at 1440: its defect chip under the pointer reads secondary,
  *       at least 4.5:1 (dark about 5.62; the ground repainted reads 3.86
- *       there).
+ *       there); and (fix-contrast-sites-3) the chip's TAIL on the chip's own
+ *       fills reads the PRIMARY tier at least 4.5:1 — under the pointer
+ *       (dark about 8.71) and pressed, read before the release (dark about
+ *       7.52; it read the link colour, 4.81 and 4.15 there) — and the chip's
+ *       computed padding is `0px 5px`, the grammar's box (the interactive
+ *       reset's 0 outranked it: the chip computed `0px`).
  * A panel screenshot per cell, its path printed.
  *
  * THE NUMBER is this file's own compositing: every ancestor's background
@@ -50,6 +63,12 @@
  * THE MUTANTS (design 3): the picker's step-up dropped reds (a) and (b) in
  * dark (3.67:1); the prefix given its own color again reds (b), (c), (d);
  * the chip's ground repainted reds (e) in dark (3.86:1).
+ * fix-contrast-sites-3: the tail's step-up dropped reds (e) on the COLOUR
+ * (the link colour again); the padding declaration dropped reds (e) on
+ * `0px`; the Attach verb's step-up dropped reds (a) in dark (axe on
+ * `.rdl-cand-btn`, about 3.23:1, and the label's colour); the badge's
+ * step-up dropped reds (c) in dark (axe on `.rdl-kind`, about 4.24:1, and
+ * the badge's colour).
  */
 import { test, expect, appReady } from './helpers'
 import type { Locator, Page } from '@playwright/test'
@@ -338,6 +357,23 @@ async function expectPrefix(
   return { ratio: read.pfx.ratio, chain: read.pfx.chain, colorRaw: read.pfx.colorRaw }
 }
 
+/** THE CHIP's TAIL on the chip's own fill (fix-contrast-sites-3): the primary
+ *  token's color exactly, at least AA over its painted surface (the chip's
+ *  opaque ground under its tint) */
+async function expectTailOnFill(root: Locator, where: string, atLeast = AA): Promise<{ ratio: number | null; colorRaw: string }> {
+  const read = await root.evaluate((el) => {
+    const t = (window as unknown as { __eid: PageTools }).__eid
+    const p = t.pair(el.querySelector('.tor-eid-tail'))
+    return { colorRaw: p.colorRaw, ratio: p.ratio, note: p.note, chain: p.chain, token: t.tokenColor('--color-text-primary') }
+  })
+  const line = `${where}: the tail reads ${read.colorRaw} (the primary token: ${read.token}); it measures ${read.ratio ?? 'UNMEASURED'}:1 over ${read.chain.slice(-3).join(' < ')}${read.note ? ` — ${read.note}` : ''}`
+  console.log(`eid-prefix ${line}`)
+  expect(read.ratio, `${where}: ${read.note}`).not.toBeNull()
+  expect(read.colorRaw, `${where}: the tail's color is the primary token's`).toBe(read.token)
+  expect(read.ratio!, `${where}: the tail measures at least ${atLeast}:1 (${line})`).toBeGreaterThanOrEqual(atLeast)
+  return { ratio: read.ratio, colorRaw: read.colorRaw }
+}
+
 /** the tail of an id reads exactly the primary token's color */
 async function expectTailPrimary(root: Locator, where: string): Promise<void> {
   const read = await root.evaluate((el) => {
@@ -375,6 +411,12 @@ async function nodesOf(page: Page, results: AxeResult, bucket: AxeBucket): Promi
   const out: AxeRead[] = []
   for (const n of found) out.push(await nodeOn(page, n))
   return out
+}
+
+/** axe's color-contrast over a selector: the nodes it FIRES on, read back to their elements (the real paint's witness) */
+async function firesOn(page: Page, selector: string): Promise<AxeRead[]> {
+  const results = await new AxeBuilder({ page }).include(selector).withRules([RULE]).analyze()
+  return nodesOf(page, results, 'violations')
 }
 
 /** whether axe's rule read THIS element in the bucket (the element itself,
@@ -476,7 +518,7 @@ for (const theme of ['light', 'dark'] as const) {
         await page.addInitScript(PAGE_TOOLS)
       })
 
-      test("(a), (b): the picker's cursor row: axe's color-contrast names no id, and the prefix reads the secondary token at AA on the cursor's fill", async ({ page, clean }) => {
+      test("(a), (b): the picker's cursor row: axe's color-contrast fires on nothing (the Attach verb's label reads the primary tier at AA), and the prefix reads the secondary token at AA on the cursor's fill", async ({ page, clean }) => {
         test.setTimeout(90_000)
         const world = await fixture()
         await openTab(page, world, PICKER_RESULT, 'detail-tab-defects', theme, cell)
@@ -507,8 +549,24 @@ for (const theme of ['light', 'dark'] as const) {
         // the cursor row's prefix and tail: read as PASSES (a scan that skipped them is no pass)
         const pfxRead = await readIn(results, 'passes', cursor.locator('.tor-eid-pfx'))
         const tailRead = await readIn(results, 'passes', cursor.locator('.tor-eid-tail'))
-        console.log(`axe ${cell} (a): fired on the ids ${JSON.stringify(eidFired)}; withheld on the ids ${JSON.stringify(eidWithheld)}; the cursor row's prefix read as a pass: ${pfxRead}, its tail: ${tailRead}; REPORTED, never asserted (the returned findings): ${JSON.stringify(others)}`)
+        console.log(`axe ${cell} (a): fired on the ids ${JSON.stringify(eidFired)}; fired elsewhere ${JSON.stringify(others)}; withheld on the ids ${JSON.stringify(eidWithheld)}; the cursor row's prefix read as a pass: ${pfxRead}, its tail: ${tailRead}`)
         expect(eidFired, `${cell}: axe ${RULE} fires on a rendered id`).toEqual([])
+        // fix-contrast-sites-3: the returned finding is closed — the verb's label no longer fires: NO node of the panel
+        expect(fired.map((n) => n.el), `${cell}: axe ${RULE} fires on the panel (the Attach verb's label read the secondary tier: 3.23:1 dark)`).toEqual([])
+        // THE VERB's LABEL (fix-contrast-sites-3): the primary token's color on the cursor's row (the keyboard's
+        // cursor: the pointer stands off it), at least 4.5:1 on its wash over the row's hover wash — asked AFTER axe's
+        // verdict, so a dropped step-up reds in dark by axe's own number (about 3.23:1) before the colour is read
+        const label = await cursor.locator('.rdl-cand-btn').evaluate((el) => {
+          const t = (window as unknown as { __eid: PageTools }).__eid
+          const p = t.pair(el)
+          return { text: (el.textContent ?? '').trim(), colorRaw: p.colorRaw, ratio: p.ratio, note: p.note, chain: p.chain, token: t.tokenColor('--color-text-primary') }
+        })
+        console.log(`eid-prefix ${cell} (a): the Attach verb's label "${label.text}" reads ${label.colorRaw} (the primary token: ${label.token}); it measures ${label.ratio ?? 'UNMEASURED'}:1 over ${label.chain.slice(-3).join(' < ')}${label.note ? ` — ${label.note}` : ''}`)
+        expect(label.colorRaw, `${cell} (a): the Attach verb's label reads the PRIMARY token's color on the cursor's row`).toBe(label.token)
+        expect(label.ratio, `${cell} (a): ${label.note}`).not.toBeNull()
+        expect(label.ratio!, `${cell} (a): the Attach verb's label measures at least 4.5:1 (${label.ratio}:1)`).toBeGreaterThanOrEqual(AA)
+        if (theme === 'dark') expect(label.ratio!, `${cell} (a): dark about 5.02`).toBeCloseTo(5.02, 1)
+        if (theme === 'light') expect(label.ratio!, `${cell} (a): light about 11.04`).toBeCloseTo(11.04, 1)
         expect(eidWithheld, `${cell}: axe withholds its ${RULE} verdict on a rendered id (a pass by omission is no pass)`).toEqual([])
         expect(pfxRead, `${cell}: axe read the cursor row's prefix as a pass`).toBe(true)
         expect(tailRead, `${cell}: axe read the cursor row's tail as a pass`).toBe(true)
@@ -532,7 +590,7 @@ for (const theme of ['light', 'dark'] as const) {
         await clean(`${cell} (a), (b): zero failed fetches`)
       })
 
-      test('(c): the match row reads the secondary token at rest and (a fine pointer) under the pointer, at AA', async ({ page, clean }) => {
+      test('(c): the match row reads the secondary token at rest and (a fine pointer) under the pointer, at AA; its kind badge the accent ink at rest and the nav active ink under the pointer, at AA, axe firing on nothing', async ({ page, clean }) => {
         test.setTimeout(90_000)
         const world = await fixture()
         await openTab(page, world, MATCHED_RESULT, 'detail-tab-defects', theme, cell)
@@ -545,6 +603,23 @@ for (const theme of ['light', 'dark'] as const) {
         if (theme === 'light') expect(rest.ratio!, `${cell} (c): light about 5.94 at rest`).toBeCloseTo(5.94, 1)
         if (theme === 'dark') expect(rest.ratio!, `${cell} (c): dark about 7.11 at rest`).toBeCloseTo(7.11, 1)
         await expectTailPrimary(root, `${cell} (c) the match row`)
+        // THE KIND BADGE (fix-contrast-sites-3): the accent ink at rest on the row's rest fill (dark about 4.90), at AA;
+        // axe over the section fires on nothing
+        const badge = row.locator('.rdl-kind')
+        const readBadge = () =>
+          badge.evaluate((el) => {
+            const t = (window as unknown as { __eid: PageTools }).__eid
+            const p = t.pair(el)
+            return { colorRaw: p.colorRaw, ratio: p.ratio, note: p.note, intent: t.tokenColor('--color-intent-primary-text'), active: t.tokenColor('--color-nav-item-text-active') }
+          })
+        const badgeRest = await readBadge()
+        console.log(`eid-prefix ${cell} (c): the kind badge at rest reads ${badgeRest.colorRaw} (the accent ink ${badgeRest.intent}); it measures ${badgeRest.ratio ?? 'UNMEASURED'}:1`)
+        expect(badgeRest.ratio, `${cell} (c): the badge at rest ${badgeRest.note}`).not.toBeNull()
+        expect(badgeRest.colorRaw, `${cell} (c): the kind badge reads the ACCENT ink at rest`).toBe(badgeRest.intent)
+        expect(badgeRest.ratio!, `${cell} (c): the badge at rest measures at least 4.5:1 (${badgeRest.ratio}:1)`).toBeGreaterThanOrEqual(AA)
+        if (theme === 'dark') expect(badgeRest.ratio!, `${cell} (c): dark about 4.90 at rest`).toBeCloseTo(4.9, 1)
+        if (theme === 'light') expect(badgeRest.ratio!, `${cell} (c): light about 5.35 at rest`).toBeCloseTo(5.35, 1)
+        expect(await firesOn(page, '.rdl'), `${cell} (c): axe ${RULE} fires on the section at rest`).toEqual([])
         const shot = test.info().outputPath(`c-match-row-${theme}-${width}.png`)
         await shotBox(page, (await page.getByTestId('result-defect-links').first().boundingBox())!, shot)
         console.log(`shot ${cell} (c): ${shot}`)
@@ -555,6 +630,18 @@ for (const theme of ['light', 'dark'] as const) {
           const hovered = await expectPrefix(root, '--color-text-secondary', `${cell} (c) the match row under the pointer`)
           if (theme === 'light') expect(hovered.ratio!, `${cell} (c): light about 5.50 under the pointer`).toBeCloseTo(5.50, 1)
           if (theme === 'dark') expect(hovered.ratio!, `${cell} (c): dark about 6.12 under the pointer`).toBeCloseTo(6.12, 1)
+          // THE KIND BADGE under the pointer (fix-contrast-sites-3): the nav active ink on the stacked washes (dark
+          // about 5.04; the accent ink read 4.27 there) — the same teal-700 in light (4.97:1, no pixel moves); axe
+          // over the section fires on nothing (it fired on .rdl-kind in dark, about 4.24:1)
+          const firedHover = await firesOn(page, '.rdl')
+          const badgeHover = await readBadge()
+          console.log(`eid-prefix ${cell} (c): the kind badge under the pointer reads ${badgeHover.colorRaw} (the nav active ink ${badgeHover.active}); it measures ${badgeHover.ratio ?? 'UNMEASURED'}:1; axe fires on ${JSON.stringify(firedHover.map((n) => n.el))}`)
+          expect(firedHover, `${cell} (c): axe ${RULE} fires on the section under the pointer (the badge read the accent ink: 4.24:1 dark)`).toEqual([])
+          expect(badgeHover.ratio, `${cell} (c): the badge under the pointer ${badgeHover.note}`).not.toBeNull()
+          expect(badgeHover.colorRaw, `${cell} (c): the kind badge reads the NAV ACTIVE ink under the pointer`).toBe(badgeHover.active)
+          expect(badgeHover.ratio!, `${cell} (c): the badge under the pointer measures at least 4.5:1 (${badgeHover.ratio}:1)`).toBeGreaterThanOrEqual(AA)
+          if (theme === 'dark') expect(badgeHover.ratio!, `${cell} (c): dark about 5.04 under the pointer`).toBeCloseTo(5.04, 1)
+          if (theme === 'light') expect(badgeHover.ratio!, `${cell} (c): light about 4.97 under the pointer (unchanged)`).toBeCloseTo(4.97, 1)
           await page.mouse.move(2, 2)
         } else {
           console.log(`eid-prefix ${cell} (c): no hover on a coarse pointer (the rest pair is this cell's)`)
@@ -609,7 +696,7 @@ for (const theme of ['light', 'dark'] as const) {
       })
 
       if (finePointer(width)) {
-        test("(e): the History base row's defect chip under the pointer reads the secondary token at AA on its own ground, the pixel beside", async ({ page, clean }) => {
+        test("(e): the History base row's defect chip under the pointer reads the secondary token at AA on its own ground, the pixel beside; its tail the primary tier hovered and pressed (at AA); its padding the grammar's 0 5px", async ({ page, clean }) => {
           test.setTimeout(90_000)
           const world = await fixture()
           await openTab(page, world, MATCHED_RESULT, 'detail-tab-history', theme, cell)
@@ -618,6 +705,11 @@ for (const theme of ['light', 'dark'] as const) {
           const chip = base.locator(`[data-testid="entity-id-defect-${world.defect}"]`)
           await expect(chip, `${cell}: the base row carries the matched defect's chip`).toBeVisible()
           await expect(chip, `${cell}: the chip is the interactive chip`).toHaveClass(/(^|\s)tor-eid-chip(\s|$)/)
+          // THE BOX (fix-contrast-sites-3): the interactive chip's padding is the grammar's, `0 5px` — the
+          // interactive reset's `padding: 0` outranked the chip rule's by source order at the tip (it computed `0px`)
+          const padding = await chip.evaluate((el) => getComputedStyle(el).padding)
+          console.log(`eid-prefix ${cell} (e): the chip's computed padding ${padding}`)
+          expect(padding, `${cell} (e): the chip's computed padding is the grammar's box`).toBe('0px 5px')
           await page.mouse.move(2, 2)
           await expectPrefix(chip, '--color-text-muted', `${cell} (e) the chip at rest`)
           // UNDER THE POINTER (read at once: the card mode previews after
@@ -632,12 +724,30 @@ for (const theme of ['light', 'dark'] as const) {
           const hovered = await expectPrefix(chip, '--color-text-secondary', `${cell} (e) the chip under the pointer`)
           if (theme === 'dark') expect(hovered.ratio!, `${cell} (e): dark about 5.62 (the ground repainted reads 3.86)`).toBeCloseTo(5.62, 1)
           if (theme === 'light') expect(hovered.ratio!, `${cell} (e): light about 6.07`).toBeCloseTo(6.07, 1)
+          // THE TAIL on the chip's own fill (fix-contrast-sites-3): the primary tier at AA (it read the link colour:
+          // 4.56:1 light and 4.81:1 dark here)
+          const tailHovered = await expectTailOnFill(chip, `${cell} (e) the chip's tail under the pointer`)
+          if (theme === 'dark') expect(tailHovered.ratio!, `${cell} (e): dark about 8.71`).toBeCloseTo(8.71, 1)
+          if (theme === 'light') expect(tailHovered.ratio!, `${cell} (e): light about 12.31`).toBeCloseTo(12.31, 1)
           // THE CHIP'S OWN LAYERS: the opaque ground under the gradient tint
           const chipLayers = hovered.chain.find((c) => c.startsWith('<button'))
           expect(chipLayers, `${cell} (e): the chip paints an opaque ground and its tint (${hovered.chain.join(' < ')})`).toMatch(/^<button[^>]*> rgb\(\d+, \d+, \d+\) \+ /)
           // THE PIXEL: the chip's dominant color while the pointer rests on it
           // (the ink was read hovered, above: the prefix's colorRaw)
           const px = await dominantColor(page, box!)
+          // PRESSED (fix-contrast-sites-3): the button down, the tail read BEFORE the release (a pressed chip is
+          // hovered too; it read the link colour here, 4.29:1 light and 4.15:1 dark: under AA)
+          await page.mouse.down()
+          await page.waitForTimeout(120)
+          expect(await chip.evaluate((el) => el.matches(':active')), `${cell} (e): the chip is pressed`).toBe(true)
+          const tailPressed = await expectTailOnFill(chip, `${cell} (e) the chip's tail pressed`)
+          if (theme === 'dark') expect(tailPressed.ratio!, `${cell} (e): dark about 7.52 pressed`).toBeCloseTo(7.52, 1)
+          if (theme === 'light') expect(tailPressed.ratio!, `${cell} (e): light about 11.58 pressed`).toBeCloseTo(11.58, 1)
+          const shotPressed = test.info().outputPath(`e-history-chip-pressed-${theme}-${width}.png`)
+          await shotBox(page, rowBox!, shotPressed)
+          await page.mouse.up()
+          // the release was a click: the chip's card pins; close it, the pointer off
+          await page.keyboard.press('Escape')
           await page.mouse.move(2, 2)
           await page.waitForTimeout(500)
           const pixelRatio = await page.evaluate(
@@ -653,7 +763,7 @@ for (const theme of ['light', 'dark'] as const) {
           expect(pixelRatio, `${cell} (e): the prefix over the chip's own pixel measures (${px || 'no dominant color in the crop'})`).not.toBeNull()
           expect(pixelRatio!, `${cell} (e): the prefix over the chip's own pixel at least 4.5:1`).toBeGreaterThanOrEqual(AA)
           expect(Math.abs(pixelRatio! - hovered.ratio!), `${cell} (e): the compositing and the pixel agree to a sixth (${hovered.ratio} vs ${pixelRatio})`).toBeLessThanOrEqual(0.17)
-          console.log(`shot ${cell} (e): ${shot}`)
+          console.log(`shot ${cell} (e): ${shot} ; ${shotPressed}`)
           await clean(`${cell} (e): zero failed fetches`)
         })
       }

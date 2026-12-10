@@ -554,6 +554,21 @@ function onKeydown(e: KeyboardEvent) {
   color: var(--color-nav-item-text-active);
   font-weight: 500;
 }
+/* fix-contrast-sites-3: the active pill's label reads the PRIMARY tier on the
+ * drag fill. In the drag state three washes stack under the label — the
+ * drag's accent wash (a background shorthand, which REPLACES the editor's
+ * rest ground, so the stack stands on the host's own surface: the canvas,
+ * or the description card's), the segment control's, the pill's band — and
+ * the nav active ink read 4.49:1 light and 4.47:1 dark on them (under AA;
+ * 4.90:1 light and 4.18:1 dark on the description card's surface). The same
+ * step-up shape as the editor's four muted words below (the drag root's
+ * compound, then the word's): 8.91:1 light and 6.87:1 dark on the canvas,
+ * 9.69:1 and 6.42:1 on the card. The band, the weight and aria-pressed carry
+ * the active state (never colour alone); at rest nothing moves (5.55:1 and
+ * 5.14:1) */
+.tme.dragging .tme-mode-btn.on {
+  color: var(--color-text-primary);
+}
 .tme-tools {
   display: inline-flex;
   align-items: center;

@@ -261,3 +261,37 @@ describe('TorEntityId — the root carries the prefix\'s ink (fix-entity-id-pref
     }
   })
 })
+
+describe('TorEntityId — the interactive chip\'s tail and box (fix-contrast-sites-3): the source pins', () => {
+  const file = readFileSync(join(import.meta.dirname, '..', '..', 'src', 'components', 'ui', 'TorEntityId.vue'), 'utf8')
+  const style = /<style scoped>([\s\S]*?)<\/style>/.exec(file)![1]!.replace(/\/\*[\s\S]*?\*\//g, '')
+  /** the LAST declaration of `prop` in the rules `selector { … }` of the
+   *  style block (a later rule of the same selector wins, as in the cascade);
+   *  null when no rule of that selector declares the property */
+  const decl = (selector: string, prop: string): string | null => {
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const ruleRe = new RegExp(`(?:^|\\n)${esc(selector)}\\s*\\{([^{}]*)\\}`, 'g')
+    const declRe = new RegExp(`(?:^|[;{\\n])\\s*${esc(prop)}\\s*:\\s*([^;\\n]+)`, 'g')
+    let value: string | null = null
+    for (const rule of style.matchAll(ruleRe)) for (const d of rule[1]!.matchAll(declRe)) value = d[1]!.trim()
+    return value
+  }
+
+  it('the tail keeps the PRIMARY tier on the chip\'s own two fills: ONE rule, its two comma parts in the rule\'s order (the hover part leading its own line, then the pressed part), naming --color-text-primary; the plain tail stays primary and the hover affordance stays the link colour for the ids that paint no fill', () => {
+    const stepUp = /\n\.tor-eid-chip\.tor-eid-btn:hover \.tor-eid-tail,\s*\n\s*\.tor-eid-chip\.tor-eid-btn:active \.tor-eid-tail\s*\{([^{}]*)\}/.exec(style)
+    expect(stepUp, 'the step-up rule stands: the hover part leading its own line, the pressed part the next').not.toBeNull()
+    expect(stepUp![1]!.replace(/\s+/g, ' ').trim(), 'the rule declares the primary token alone').toBe('color: var(--color-text-primary);')
+    expect(decl('.tor-eid-tail', 'color'), 'the plain tail reads the primary token').toBe('var(--color-text-primary)')
+    expect(decl('.tor-eid-btn:hover .tor-eid-tail', 'color'), 'the hover affordance names the link colour (the text and link modes\' tail)').toBe('var(--color-link-text)')
+    // the OUTRANK: the step-up stands after the affordance rule and names two compounds more (each read at the start of its own line: the chip's early cursor rule carries the reset's text)
+    expect(style.indexOf('\n.tor-eid-chip.tor-eid-btn:hover .tor-eid-tail,')).toBeGreaterThan(style.indexOf('\n.tor-eid-btn:hover .tor-eid-tail'))
+  })
+
+  it('the rest rule declares the chip\'s own box, padding 0 5px: the interactive reset (padding 0) is outranked at equal specificity by the later rule', () => {
+    expect(decl('.tor-eid-chip.tor-eid-btn', 'padding'), 'the rest rule declares the grammar\'s padding').toBe('0 5px')
+    expect(decl('.tor-eid-chip', 'padding'), 'the chip rule declares it too (the plain chip\'s box)').toBe('0 5px')
+    expect(decl('.tor-eid-btn', 'padding'), 'the interactive reset still zeroes the text mode\'s padding').toBe('0')
+    // the reset stands before the LAST rest rule (the chip's cursor rule is the first): the later rule wins at equal specificity
+    expect(style.lastIndexOf('\n.tor-eid-chip.tor-eid-btn {')).toBeGreaterThan(style.indexOf('\n.tor-eid-btn {'))
+  })
+})

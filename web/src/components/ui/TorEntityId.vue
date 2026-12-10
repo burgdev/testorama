@@ -387,6 +387,24 @@ async function doCopy(): Promise<void> {
   color: var(--color-text-secondary);
   background-image: linear-gradient(var(--color-control-bg-active), var(--color-control-bg-active));
 }
+/* fix-contrast-sites-3 (the muted-on-fill law's letter, at a site its
+ * scanner exempts): the chip's TAIL keeps the PRIMARY tier on the chip's
+ * OWN two fills. The hover affordance above paints every interactive id's
+ * tail the link colour — the right affordance for the text and link modes,
+ * which paint no fill of their own and sit on a plain surface (5.23:1 light
+ * and 8.75:1 dark) — but on the chip's fills it read 4.56:1 light and
+ * 4.81:1 dark under the pointer and 4.29:1 and 4.15:1 pressed (under AA
+ * pressed). The chip's hover already speaks through its border, its tint
+ * and the copy mark, and the button family's own grammar reads a label on
+ * its control fill under the pointer primary (the ghost button's hover):
+ * the tail reads 12.31:1 light and 8.71:1 dark under the pointer, 11.56:1
+ * and 7.55:1 pressed. ONE rule, two comma parts, each leading its own line
+ * (the two state rules above, in their order). Not the link family's hover
+ * tokens: two hover greens on one primitive, for a margin of 0.40 */
+.tor-eid-chip.tor-eid-btn:hover .tor-eid-tail,
+.tor-eid-chip.tor-eid-btn:active .tor-eid-tail {
+  color: var(--color-text-primary);
+}
 /* THE HIT AREA (§3.3/§4.2): the ::before inset pads the VISUAL box
  * up to the 24px floor without growing the row — PER MODE, because
  * the visual boxes differ (the opus-review fix round: one inset for
@@ -413,6 +431,11 @@ async function doCopy(): Promise<void> {
 .tor-eid-chip.tor-eid-btn {
   border: 1px solid var(--color-border-subtle);
   background: var(--color-bg-primary);
+  /* THE CHIP's OWN BOX (§3.3): the interactive reset's `padding: 0` above
+   * outranked the chip rule's `0 5px` by source order, at equal specificity
+   * (fix-contrast-sites-3); the later rest rule wins the grammar's ten
+   * pixels back, in the same declaration block as the ground it re-asserts */
+  padding: 0 5px;
 }
 /* THE COARSE FLOOR (§4.2): under (pointer: coarse) every interactive
  * target reaches 44x44 through the same per-mode ::before insets —

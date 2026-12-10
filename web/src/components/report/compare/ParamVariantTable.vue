@@ -443,6 +443,18 @@ function onRowClick(v: MatrixVariant, e: Event) {
   background: var(--tor-diff-bg-subtle);
   border-radius: var(--tor-radius-control);
 }
+/* fix-contrast-sites-3: on the TARGET row a differing cell's VALUE reads the
+ * primary tier over the mark's own wash and radius. The mark's wash stacks on
+ * the row's accent fill (a fill at rest, through the bound `target` key),
+ * and the data mark's ink read 4.40:1 light over the matrix rail and 4.42:1
+ * over the base menu (6.32:1 and 5.76:1 dark); the primary tier reads
+ * 12.40:1 and 12.46:1 light, 8.24:1 and 7.51:1 dark. The wash and the radius
+ * carry the mark on the filled row; every other row's differing cells keep
+ * the mark's ink (the data mark's grammar unchanged on plain rows). The base
+ * row never differs and is never the target */
+.pvt-row.target .pvt-c-param.differs {
+  color: var(--color-text-primary);
+}
 /* S-C3 #2 (audit cluster 2, R0-a): the duration cells read on the
  * hover/target row FILLS (row-bg-hover = the control family) —
  * muted on a fill is banned (L21); secondary holds 5.48+ light and
@@ -493,6 +505,29 @@ function onRowClick(v: MatrixVariant, e: Event) {
 }
 .pvt-setbase:hover {
   background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+/* fix-contrast-sites-3: the verb is a muted word under the TARGET row's
+ * fill, and that fill arrives AT REST through the bound `target` key — the
+ * muted-on-fill law's plain case (L21), which steps the word whatever the
+ * composite. The per-file scanner misses the site only through the verb's
+ * own `background: none` (a transparent ground the row's fill shows
+ * through), so the step is written here by hand. TWO rules, in this order.
+ * The at-rest step reads the secondary tier: 6.98:1 light and 6.96:1 dark
+ * over the matrix rail, 7.02:1 and 6.29:1 over the base menu, where the
+ * muted tier read 5.20:1 and 5.60:1, 5.22:1 and 5.07:1. Then the verb's own
+ * hover KEEPS the primary tier on its own wash: 11.17:1 light and 6.36:1
+ * dark over the rail, 11.23:1 and 5.84:1 over the base menu. The second
+ * rule is owed beside the first: alone, the at-rest step (three classes)
+ * outranks the verb's own hover rule (two), and the verb's box would read
+ * the secondary ink on its hover wash — 5.51:1 light and 4.10:1 dark over
+ * the rail, 5.54:1 and 3.76:1 over the base menu: under AA in dark. The
+ * PLAIN row's hover keeps the muted tier: its wash is the package's own,
+ * outside the law's fill family */
+.pvt-row.target .pvt-setbase {
+  color: var(--color-text-secondary);
+}
+.pvt-row.target .pvt-setbase:hover {
   color: var(--color-text-primary);
 }
 /* group headers (S2): the grouped param's value + status capsules,

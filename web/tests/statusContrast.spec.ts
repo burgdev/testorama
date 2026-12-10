@@ -1069,6 +1069,29 @@ function alphaHexLiteral(raw: string): Rgba | null {
   return rgba && rgba[3] < 1 ? rgba : null
 }
 
+/** a fill's literal, `color-mix(in oklab, #rrggbb <pct>%, transparent)`: a
+ *  wash whose hue is a SIX-DIGIT HEX literal — the FOURTH ruled shape
+ *  (fix-contrast-sites-3: the diff mark's wash, `#8a5a06` at 10 percent light
+ *  and `#facc15` at 12 dark). The hue opaque and spelled in six digits (CSS
+ *  colour literals are case-insensitive: `#8A5A06` paints the same), the
+ *  percentage as PCT captured whole — the token-hued wash's grammar, range
+ *  and whitespace laws (WASH_LITERAL). null on ANY other spelling: a 3-, 4-
+ *  or 8-digit hex, rgb(), oklch(), a var() hue (the token-hued wash's
+ *  shape), a second colour that is not transparent, a second layer,
+ *  `!important`, a comment inside the value, a NO-BREAK SPACE, a percentage
+ *  out of range or not a number: fail-closed, the pair skips */
+const HEX_HUE_WASH_LITERAL = new RegExp(
+  String.raw`^color-mix\(in oklab,${WS}(#[0-9a-fA-F]{6})${WS}${PCT},${WS}transparent\)$`,
+)
+function hexHueWashLiteral(raw: string): { hue: Rgba; pct: number } | null {
+  const m = HEX_HUE_WASH_LITERAL.exec(raw)
+  if (!m) return null
+  const pct = pctOf(m[2]!)
+  if (pct === null) return null
+  const hue = parseCssColor(m[1]!)
+  return hue && hue[3] === 1 ? { hue, pct: pct / 100 } : null
+}
+
 /** a fill kind composited over an OPAQUE surface in sRGB, by the SHAPE of
  *  the slot's literal for the theme (never by the kind's or the theme's
  *  assumption — the resolver's hole of fix-compare-base-row-tint-contrast:
@@ -1080,7 +1103,12 @@ function alphaHexLiteral(raw: string): Rgba | null {
  *  eight-digit hex (the pressed fill) is its colour at its own alpha over
  *  the surface. null — the pair skips, counted, and the walk reds — when the
  *  literal is none of the three ruled shapes, a named token does not resolve
- *  to a measurable opaque colour, or the surface does not resolve */
+ *  to a measurable opaque colour, or the surface does not resolve.
+ *  fix-contrast-sites-3: the fourth shape, the hex-hued wash, is read by its
+ *  kind ALONE — the `diff-subtle` slot is pinned as that literal (C4), so a
+ *  drifted slot (a var() hue the token-hued wash would parse, an eight-digit
+ *  hex the pressed reader would take) skips the pair instead of measuring on
+ *  another shape's licence */
 function compositeFill(
   theme: Theme,
   kind: FillKind,
@@ -1088,6 +1116,12 @@ function compositeFill(
   resolveFn: (name: string, theme: Theme) => string = resolveWithTokens,
 ): Rgba | null {
   if (base[3] !== 1) return null
+  if (kind === 'diff-subtle') {
+    const wash = hexHueWashLiteral(resolveFn(FILL_SLOT[kind], theme))
+    if (!wash) return null
+    const blend = (h: number, b: number) => h * wash.pct + b * (1 - wash.pct)
+    return [blend(wash.hue[0], base[0]), blend(wash.hue[1], base[1]), blend(wash.hue[2], base[2]), 1]
+  }
   const wash = fillMix(theme, FILL_SLOT[kind], resolveFn)
   if (wash) {
     const blend = (h: number, b: number) => h * wash.pct + b * (1 - wash.pct)
@@ -1158,6 +1192,11 @@ interface LiveWordSite {
    *  fills of the rows whose fill arrives through a :class binding),
    *  composited over the surface token */
   fill?: FillKind
+  /** fix-contrast-sites-3: the site's fill STACK, outermost first (the
+   *  ancestor's fill, then each descendant's own), each composited over the
+   *  last, the first over the surface token; fail-closed per layer (a drifted
+   *  layer skips the pair, counted). A single `fill` reads as before */
+  fills?: readonly FillKind[]
   /** fix-l21-muted-words-on-class-fills: the step-up rule's EVERY selector
    *  in the rule's order (the hover parts, the keyboard-focus twins, then
    *  the at-rest winner, the last of them): the source law reads each of
@@ -1181,8 +1220,11 @@ interface LiveWordSite {
  *  `--color-control-bg-active`: the package's EIGHT-DIGIT HEX, `#0b305629`
  *  light and `#bfd6fd42` dark — the one control slot brand.css never
  *  rebinds), a THIRD shape, a colour at its own alpha that blends over the
- *  surface */
-type FillKind = 'control-hover' | 'accent-subtle' | 'nav-active' | 'row-selected' | 'control' | 'pressed'
+ *  surface. fix-contrast-sites-3 adds the diff mark's wash (`diff-subtle`,
+ *  `--tor-diff-bg-subtle`): a hue-percent-transparent mix whose hue is a
+ *  SIX-DIGIT HEX literal, a FOURTH shape that its kind reads ALONE (see
+ *  compositeFill) */
+type FillKind = 'control-hover' | 'accent-subtle' | 'nav-active' | 'row-selected' | 'control' | 'pressed' | 'diff-subtle'
 const FILL_SLOT: Record<FillKind, string> = {
   'control-hover': '--color-control-bg-hover',
   'accent-subtle': '--color-accent-bg-subtle',
@@ -1190,6 +1232,7 @@ const FILL_SLOT: Record<FillKind, string> = {
   'row-selected': '--tor-row-selected',
   control: '--color-control-bg',
   pressed: '--color-control-bg-active',
+  'diff-subtle': '--tor-diff-bg-subtle',
 }
 
 const LIVE_WORD_SITES: readonly LiveWordSite[] = [
@@ -1524,16 +1567,24 @@ function measureLiveWord(
   try {
     const ink = resolveFn(inkToken, theme)
     let surface = resolveFn(surfaceToken, theme)
-    if (site.fill) {
-      // the row's fill over its surface (the I1 helpers' sRGB composite,
-      // unrounded), through the slot of the site's fill kind
-      const base = parseCssColor(surface)
-      const fill = base ? compositeFill(theme, site.fill, base, resolveFn) : null
-      if (!fill) return { label, ratio: null, note: `${surfaceToken} (${surface}): the ${site.fill} fill does not composite` }
+    const stack = site.fills ?? (site.fill ? [site.fill] : [])
+    if (stack.length) {
+      // the fill(s) over the surface (the I1 helpers' sRGB composite,
+      // unrounded), each layer through the slot of its own fill kind, a
+      // stack's layer over the one before it (fix-contrast-sites-3); a layer
+      // that does not composite skips the pair, naming itself
+      let fill = parseCssColor(surface)
+      if (!fill) return { label, ratio: null, note: `${surfaceToken} (${surface}): the ${stack[0]} fill does not composite` }
+      for (const kind of stack) {
+        const over = compositeFill(theme, kind, fill, resolveFn)
+        if (!over) return { label, ratio: null, note: `${surfaceToken} (${surface}): the ${kind} fill does not composite` }
+        fill = over
+      }
       surface = toHex(fill)
       const inkRgba = parseCssColor(ink)
       const ratio = inkRgba ? contrast(inkRgba, fill) : null
-      const pair = `${inkToken} (${ink}) on the ${site.fill} fill over ${surfaceToken} (${surface})`
+      const named = site.fills ? `the ${site.fills.join(' then ')} fills` : `the ${site.fill} fill`
+      const pair = `${inkToken} (${ink}) on ${named} over ${surfaceToken} (${surface})`
       return { label, ratio, note: ratio === null ? `${pair}: an unmeasurable shape` : pair }
     }
     const ratio = measurePair(ink, surface, resolveFn('--color-bg-canvas', theme))
@@ -2435,5 +2486,451 @@ describe('the entity id\'s prefix on the fills that reach it (fix-entity-id-pref
     for (const l of pressed.skipped) expect(l, l).toContain('the interactive chip\'s id prefix pressed')
     expect(pressed.below).toEqual([])
     expect(pressed.measured).toHaveLength(ENTITY_ID_PREFIX_SITES.length * 2 - 2)
+  })
+})
+
+// ── THE THIRD CONTRAST BATCH (fix-contrast-sites-3): SITES ON FILL STACKS ──
+//
+// Words and controls that read under AA on stacked washes, and one muted word
+// under an at-rest fill of the law's family. A SIBLING list through the same
+// measurer (the live-word, class-fill and entity-id laws keep their own
+// counts). THE STACK: a site's `fills`, outermost first (the ancestor's fill,
+// then each descendant's own), each composited over the last, the first over
+// the surface token the site stands on — a state rule's `background` REPLACES
+// the rest ground (the drag wash replaces the editor's), so a stack's base is
+// the HOST's surface, never the filled element's own.
+//
+// THE REACHING RULE: `winner` is the step-up that reaches the word on its fill
+// (C3 reads its token); `fallbacks` are the rules that would reach the word
+// instead, most specific first, when the step-up is gone — the cascade's own
+// order, which the "Set as base" verb makes matter: its at-rest step outranks
+// the verb's own `:hover`, so with the hover twin dropped the AT-REST rule
+// reaches the verb's own box and reads the secondary ink on the hover wash
+// (5.51:1 light and 4.10:1 dark: under AA in dark — the one-rule trap).
+//
+// THE LAWS: C1 every pair measured, none skipped, none under 4.5:1 (twelve
+// sites by two themes: twenty-four); C2 the ruled numbers; C3 each winner
+// names its token, each plain rule keeps its own, and each step-up's head
+// compound is a comma part of a fill rule of the same file declared before it
+// (S3's second compound is the verb's own state, the one such twin); C4 each
+// composite pinned by its hex, the fourth fill shape (the hex-hued wash) and
+// the fail-closed skips.
+
+interface StackedWordSite {
+  /** the design's id (T1 … S3): the record's and the mutants' name */
+  id: string
+  word: string
+  file: string
+  /** the step-up rule's selector: the one that reaches the word on its fill */
+  winner: string
+  /** the ink token the winner names */
+  token: string
+  /** the rule the step-up governs at rest — `[selector, token]`; null where
+   *  it declares no colour of its own (the host's class on a base family) */
+  rest: readonly [string, string | null]
+  /** the rules that reach the word instead when the step-up is gone, most
+   *  specific first (the cascade's order); the last is the plain rule */
+  fallbacks: readonly string[]
+  surfaceRule: string
+  surfaceIn?: string
+  fills: readonly FillKind[]
+}
+
+const PVT = 'src/components/report/compare/ParamVariantTable.vue'
+const MARKDOWN_EDITOR = 'src/components/markdown/TorMarkdownEditor.vue'
+const PRIMARY = '--color-text-primary'
+const SECONDARY = '--color-text-secondary'
+/** the pill's stack: the drag wash, the segment control's, the pill's band */
+const PILL_STACK = ['accent-subtle', 'control', 'nav-active'] as const
+/** the two surfaces the editor stands on in the drag state (the drag wash
+ *  REPLACES `.tme`'s rest ground, so a stack's base is the HOST's surface):
+ *  the comments composer's canvas (`body`'s rule in base.css) and the
+ *  description card's section card (TorSection.vue; bg-primary) */
+const CANVAS = { surfaceRule: 'body', surfaceIn: 'src/styles/base.css' } as const
+const CARD = { surfaceRule: '.tor-section-card', surfaceIn: 'src/components/ui/TorSection.vue' } as const
+
+const SITES_3: readonly StackedWordSite[] = [
+  // S1, S2: the target row's "Set as base" verb — the accent fill over the
+  // rail's raised surface and over the base menu's overlay (the muted-on-fill
+  // law's at-rest case, which the scanner misses through the verb's own
+  // `background: none`)
+  {
+    id: 'S1', word: 'the target row\'s "Set as base" verb over the matrix rail', file: PVT,
+    winner: '.pvt-row.target .pvt-setbase', token: SECONDARY,
+    rest: ['.pvt-setbase', '--color-text-muted'], fallbacks: ['.pvt-setbase'],
+    ...CLASS_FILL_RAIL, fills: ['accent-subtle'],
+  },
+  {
+    id: 'S2', word: 'the target row\'s "Set as base" verb over the base menu\'s overlay', file: PVT,
+    winner: '.pvt-row.target .pvt-setbase', token: SECONDARY,
+    rest: ['.pvt-setbase', '--color-text-muted'], fallbacks: ['.pvt-setbase'],
+    ...CLASS_FILL_POPOVER, fills: ['accent-subtle'],
+  },
+  // S3: the verb's own box hovered, in the rail — the accent fill, then the
+  // verb's own hover wash. With the hover twin dropped, the AT-REST step
+  // (more specific than the verb's own hover) reaches the box first: the trap
+  {
+    id: 'S3', word: 'the verb\'s own box hovered on the target row (the matrix rail)', file: PVT,
+    winner: '.pvt-row.target .pvt-setbase:hover', token: PRIMARY,
+    rest: ['.pvt-setbase', '--color-text-muted'], fallbacks: ['.pvt-row.target .pvt-setbase', '.pvt-setbase:hover'],
+    ...CLASS_FILL_RAIL, fills: ['accent-subtle', 'control-hover'],
+  },
+  // T1, T2: the interactive chip's tail on the chip's own two fills, over the
+  // chip's rest rule's ground (the pair the chip shows on every surface). The
+  // step-up outranks the hover affordance, whose link colour read 4.56:1
+  // light and 4.81:1 dark under the pointer and 4.29:1 and 4.15:1 pressed
+  // (under AA pressed); with the step-up gone the affordance rule reaches
+  // the tail again (the muted ink is never measured as a pass: 4.56:1 light
+  // sits over AA by a hair, where the pinned number and the source law are
+  // the gate)
+  {
+    id: 'T1', word: "the interactive chip's tail under the pointer", file: EID_PRIMITIVE,
+    winner: '.tor-eid-chip.tor-eid-btn:hover .tor-eid-tail', token: PRIMARY,
+    rest: ['.tor-eid-tail', PRIMARY], fallbacks: ['.tor-eid-btn:hover .tor-eid-tail'],
+    surfaceRule: '.tor-eid-chip.tor-eid-btn', fills: ['control-hover'],
+  },
+  {
+    id: 'T2', word: "the interactive chip's tail pressed", file: EID_PRIMITIVE,
+    winner: '.tor-eid-chip.tor-eid-btn:active .tor-eid-tail', token: PRIMARY,
+    rest: ['.tor-eid-tail', PRIMARY], fallbacks: ['.tor-eid-btn:hover .tor-eid-tail'],
+    surfaceRule: '.tor-eid-chip.tor-eid-btn', fills: ['pressed'],
+  },
+  // V1: the Attach verb's label on the picker's cursor row — the row's hover
+  // wash, then the verb's own rest wash, over the panel's overlay. The host's
+  // class declares no colour of its own (the base family paints the label),
+  // so with the step-up gone the pair SKIPS, counted, and the walk reds —
+  // never the family's secondary measured as a pass (it read 3.24:1 dark)
+  {
+    id: 'V1', word: "the Attach verb's label on the picker's cursor row", file: EID_LINKS,
+    winner: '.rdl-cand.active .rdl-cand-btn', token: PRIMARY,
+    rest: ['.rdl-cand-btn', null], fallbacks: ['.rdl-cand-btn'],
+    ...CLASS_FILL_POPOVER, fills: ['control-hover', 'control'],
+  },
+  // P1, P1b: the active mode pill's label on the drag fill — the drag wash,
+  // the segment control's, the pill's band — over each mount's OWN surface:
+  // the drag wash REPLACES the editor's rest ground (a `background`
+  // shorthand, not a layer), so the stack stands on the host's. The comments
+  // composer's canvas (body's rule in base.css: the paint axe reads 4.49:1
+  // light and 4.47:1 dark) and the description card's section card
+  // (bg-primary: 4.90:1 light and 4.18:1 dark). With the step-up dropped the
+  // canvas site's light blend reads 4.5047 — five thousandths over the floor
+  // where the page paints 4.49: C1 alone is green there, and the pinned
+  // number, the source law and the journey's axe cell are the gate
+  {
+    id: 'P1', word: "the active mode pill's label on the drag fill (the comments composer's canvas)", file: MARKDOWN_EDITOR,
+    winner: '.tme.dragging .tme-mode-btn.on', token: PRIMARY,
+    rest: ['.tme-mode-btn.on', '--color-nav-item-text-active'], fallbacks: ['.tme-mode-btn.on'],
+    ...CANVAS, fills: PILL_STACK,
+  },
+  {
+    id: 'P1b', word: "the active mode pill's label on the drag fill (the description card's card surface)", file: MARKDOWN_EDITOR,
+    winner: '.tme.dragging .tme-mode-btn.on', token: PRIMARY,
+    rest: ['.tme-mode-btn.on', '--color-nav-item-text-active'], fallbacks: ['.tme-mode-btn.on'],
+    ...CARD, fills: PILL_STACK,
+  },
+  // D1, D2: the target row's differing VALUE — the accent fill, then the diff
+  // mark's wash (the hex-hued kind) — over the rail's raised surface and over
+  // the base menu's overlay. The mark's ink read 4.40:1 and 4.42:1 in the
+  // light theme (dark 6.32:1 and 5.76:1 stood); with the step-up dropped C1
+  // reds in light, and C2 and the source law in both themes
+  {
+    id: 'D1', word: "the target row's differing value over the matrix rail's raised surface", file: PVT,
+    winner: '.pvt-row.target .pvt-c-param.differs', token: PRIMARY,
+    rest: ['.pvt-c-param.differs', '--tor-diff-text'], fallbacks: ['.pvt-c-param.differs'],
+    ...CLASS_FILL_RAIL, fills: ['accent-subtle', 'diff-subtle'],
+  },
+  {
+    id: 'D2', word: "the target row's differing value over the base menu's overlay", file: PVT,
+    winner: '.pvt-row.target .pvt-c-param.differs', token: PRIMARY,
+    rest: ['.pvt-c-param.differs', '--tor-diff-text'], fallbacks: ['.pvt-c-param.differs'],
+    ...CLASS_FILL_POPOVER, fills: ['accent-subtle', 'diff-subtle'],
+  },
+  // K1, K2: the match row's kind badge — its accent wash over the row's
+  // hover wash (K1) and over the row's rest fill (K2) — over the section's
+  // canvas. The accent ink read 4.97:1 light under the pointer (the nav
+  // active ink is the same teal-700 there: no pixel moves) and 4.27:1 dark;
+  // the R0-d step reads 5.04:1 dark. K2's reaching rule is the plain one:
+  // its token is the accent ink, at rest
+  {
+    id: 'K1', word: "the match row's kind badge under the pointer", file: EID_LINKS,
+    winner: '.rdl-primary:hover .rdl-kind', token: '--color-nav-item-text-active',
+    rest: ['.rdl-kind', '--color-intent-primary-text'], fallbacks: ['.rdl-kind'],
+    surfaceRule: '.rdl', fills: ['control-hover', 'accent-subtle'],
+  },
+  {
+    id: 'K2', word: "the match row's kind badge at rest", file: EID_LINKS,
+    winner: '.rdl-kind', token: '--color-intent-primary-text',
+    rest: ['.rdl-kind', '--color-intent-primary-text'], fallbacks: [],
+    surfaceRule: '.rdl', fills: ['control', 'accent-subtle'],
+  },
+]
+
+/** a stacked site as the measurer reads it: the reaching rule first, then the
+ *  cascade's fallbacks, the plain rule last (K2's plain rule IS its winner) */
+const stackedSite = (s: StackedWordSite): LiveWordSite => ({
+  word: `${s.id} ${s.word}`,
+  file: s.file,
+  rule: s.fallbacks[s.fallbacks.length - 1] ?? s.winner,
+  winners: s.fallbacks.length ? [s.winner, ...s.fallbacks] : undefined,
+  surfaceRule: s.surfaceRule,
+  surfaceIn: s.surfaceIn,
+  fills: s.fills,
+})
+const SITES_3_MEASURED: readonly LiveWordSite[] = SITES_3.map(stackedSite)
+const site3 = (id: string): LiveWordSite => SITES_3_MEASURED[SITES_3.findIndex((s) => s.id === id)]!
+
+/** C2: each site's ruled ratio per theme, `[light, dark]` (the gate's own unrounded blend, printed to the hundredth) */
+const NUMBERS_3: Record<string, readonly [number, number]> = {
+  T1: [12.31, 8.71],
+  T2: [11.56, 7.55],
+  V1: [11.04, 5.02],
+  P1: [8.91, 6.87],
+  P1b: [9.69, 6.42],
+  D1: [12.4, 8.24],
+  D2: [12.46, 7.51],
+  K1: [4.97, 5.04],
+  K2: [5.35, 4.9],
+  S1: [6.98, 6.96],
+  S2: [7.02, 6.29],
+  S3: [11.17, 6.36],
+}
+
+/** C4: each site's composite per theme, `[light, dark]` (the stack over its surface, `toHex`) */
+const STACK_HEX_3: Record<string, readonly [string, string]> = {
+  T1: ['#dbdede', '#3b4242'],
+  T2: ['#d0d8de', '#404b55'],
+  V1: ['#ced3d3', '#5d6666'],
+  P1: ['#a4c3c5', '#2e5848'],
+  P1b: ['#aecbcc', '#325c4d'],
+  D1: ['#dae0d8', '#374a2c'],
+  D2: ['#d9e0d9', '#3c5033'],
+  K1: ['#bacacb', '#354e45'],
+  K2: ['#c1d1d2', '#2c453c'],
+  S1: ['#e3efef', '#1c3830'],
+  S2: ['#e2eff0', '#223f37'],
+  S3: ['#cad6d6', '#425a53'],
+}
+
+/** the walk over this batch's sites x both themes (classFillWordReport's shape) */
+const sites3Report = (resolveFn: (name: string, theme: Theme) => string = resolveWithTokens): LiveWordReport =>
+  classFillWordReport(resolveFn, SITES_3_MEASURED)
+
+/** a resolver that drifts ONE slot's literal for one theme (every other name resolves as the tree's) */
+const driftSlot = (slot: string, raw: string, theme?: Theme) => (name: string, t: Theme): string =>
+  name === slot && (theme === undefined || t === theme) ? raw : resolveWithTokens(name, t)
+
+describe('the third contrast batch (fix-contrast-sites-3): each site measures at least 4.5:1 on its fill stack in both themes, and the source, shape and fail-closed laws hold', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    for (const site of SITES_3_MEASURED) {
+      it(`C1: ${theme}: ${site.word} on its fill over ${site.surfaceRule}'s surface >= 4.5:1 (measured on the rules' own tokens)`, () => {
+        const p = measureLiveWord(site, theme)
+        expect(p.ratio, `${p.label}: ${p.note}`).not.toBeNull()
+        expect(p.ratio!, `${p.label}: ${p.note} measures ${p.ratio!.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_TEXT)
+      })
+    }
+  }
+
+  it('C1 (the walk): every pair is MEASURED, none skipped, none under 4.5:1 (the count: twelve sites by two themes, twenty-four)', () => {
+    // the batch's own count (design 7: T1, T2, V1, P1, P1b, D1, D2, K1, K2, S1, S2, S3); every site carries its ruled number and its composite: a site added to the list without them reds here
+    expect(SITES_3.map((s) => s.id)).toEqual(['S1', 'S2', 'S3', 'T1', 'T2', 'V1', 'P1', 'P1b', 'D1', 'D2', 'K1', 'K2'])
+    expect(Object.keys(NUMBERS_3).sort()).toEqual(SITES_3.map((s) => s.id).sort())
+    expect(Object.keys(STACK_HEX_3).sort()).toEqual(SITES_3.map((s) => s.id).sort())
+    const r = sites3Report()
+    expect(
+      r.below,
+      [...r.below, ...r.skipped, ...r.measured.filter((l) => !r.below.includes(l))].join('\n'),
+    ).toEqual([])
+    expect(r.skipped, r.skipped.join('\n')).toEqual([])
+    expect(r.measured).toHaveLength(24)
+  })
+
+  it(`C2 (the numbers): each site reads its ruled ratio in each theme (the gate's unrounded blend, about the hundredth): ${Object.entries(NUMBERS_3).map(([id, [l, d]]) => `${id} ${l} light and ${d} dark`).join('; ')}`, () => {
+    for (const s of SITES_3) {
+      for (const [ti, theme] of (['light', 'dark'] as const).entries()) {
+        const p = measureLiveWord(site3(s.id), theme)
+        expect(p.ratio, `${s.id} ${theme}: ${p.note}`).not.toBeNull()
+        expect(p.ratio!, `${s.id} ${theme}: ${p.note} measures ${p.ratio!.toFixed(2)}:1`).toBeCloseTo(NUMBERS_3[s.id]![ti]!, 1)
+      }
+    }
+  })
+
+  it('C3 (source law): each winner names its token and never a literal; each plain rule keeps its own token (a host\'s class on a base family declares none)', () => {
+    for (const s of SITES_3) {
+      const css = styleOf(s.file)
+      expect(soleToken(ruleDecl(css, s.winner, 'color')), `${s.id}: ${s.winner} names ${s.token}`).toBe(s.token)
+      const [restSel, restToken] = s.rest
+      expect(soleToken(ruleDecl(css, restSel, 'color')), `${s.id}: ${restSel} keeps ${restToken}`).toBe(restToken)
+    }
+  })
+
+  it('C3 (the shape): each step-up\'s head compound is a comma part of a fill rule of the same file declared before it; S3\'s second compound is the verb\'s own state (.pvt-setbase:hover), the one such twin', () => {
+    /** the scanner's fill family (designLaw/scan.ts L21's FILL_BG, mirrored as the entity id's shape law mirrors it), beside the chip's R5 layer: a control tint laid as a background-image over the kept ground */
+    const paintsFill = (body: string): boolean =>
+      /background(?:-color)?\s*:\s*[^;]*var\(--color-(?:control-bg[a-z-]*|accent-bg-subtle|nav-item-bg-active[a-z-]*|status-[a-z]+-bg-subtle)\s*\)/.test(body) ||
+      /background-image\s*:\s*[^;]*var\(--color-control-bg[a-z-]*\s*\)/.test(body)
+    const offenders: string[] = []
+    const twins: string[] = []
+    for (const s of SITES_3) {
+      // a site with no fallback is no step-up: its plain rule reaches the word at rest (K2), and the shape law reads no step-up there
+      if (s.fallbacks.length === 0) {
+        expect(s.winner, `${s.id}: a site with no fallback reaches its word by its plain rule`).toBe(s.rest[0])
+        continue
+      }
+      const rules = ruleTexts(styleOf(s.file))
+      const holds = rules.map((r, i) => ({ r, i })).filter(({ r }) => ruleHolds(r, s.winner))
+      if (holds.length !== 1) {
+        offenders.push(`${s.id}: ${s.winner} stands in ${holds.length} rules of its file (exactly one step-up rule)`)
+        continue
+      }
+      const at = holds[0]!.i
+      const compounds = s.winner.split(/\s+/)
+      if (compounds.length !== 2) {
+        offenders.push(`${s.id}: "${s.winner}" is not exactly two compounds, the fill's then the word's`)
+        continue
+      }
+      const [head, own] = compounds
+      const fillBefore = (compound: string): boolean =>
+        rules.some((r, i) => i < at && selectorList(r.selector).includes(compound) && paintsFill(r.body))
+      // the HEAD compound is the fill's rule (a comma part of it, declared before)
+      if (!head || !fillBefore(head)) offenders.push(`${s.id}: "${head}" is no comma part of a fill rule of ${s.file} declared before the step-up`)
+      // the second compound is the word's own selector; a STATE on it (S3 alone: the verb's own hover) must itself paint a fill — a fill rule of the same file, declared before
+      if (own && /:(?:hover|active|focus-visible)\b/.test(own)) {
+        twins.push(s.id)
+        if (!fillBefore(own)) offenders.push(`${s.id}: "${own}" carries a state but paints no fill rule of ${s.file} declared before the step-up (the twin's own state)`)
+      }
+    }
+    expect(offenders, offenders.join('\n')).toEqual([])
+    expect(twins, 'S3 alone carries a state on its second compound').toEqual(['S3'])
+  })
+
+  it(`C4 (the stacks): each composite pinned by its hex per theme — ${Object.entries(STACK_HEX_3).map(([id, [l, d]]) => `${id} ${l} light, ${d} dark`).join('; ')} — the landed compositors' way, the walk's lines beside`, () => {
+    for (const s of SITES_3) {
+      for (const [ti, theme] of (['light', 'dark'] as const).entries()) {
+        const surfaceDecl = ruleDecl(styleOf(s.surfaceIn ?? s.file), s.surfaceRule, 'background')
+        const surfaceToken = soleToken(surfaceDecl)
+        expect(surfaceToken, `${s.id}: ${s.surfaceRule} paints a surface token`).not.toBeNull()
+        const base = parseCssColor(resolveWithTokens(surfaceToken!, theme))!
+        let fill: Rgba | null = base
+        for (const kind of s.fills) {
+          fill = fill ? compositeFill(theme, kind, fill) : null
+          expect(fill, `${s.id} ${theme}: the ${kind} layer composites over the last`).not.toBeNull()
+        }
+        expect(toHex(fill!), `${s.id} ${theme}: the stack ${s.fills.join(' then ')} over ${surfaceToken}`).toBe(STACK_HEX_3[s.id]![ti]!)
+      }
+    }
+    // THE WALK prints the same composites: each site's line names its stack and its hex
+    const r = sites3Report()
+    expect(r.measured).toHaveLength(SITES_3.length * 2)
+    expect(r.below).toEqual([])
+    for (const s of SITES_3) {
+      for (const [ti, theme] of (['light', 'dark'] as const).entries()) {
+        const line = r.measured.find((l) => l.startsWith(`${theme}: ${s.id} `))!
+        expect(line, `${s.id} ${theme}`).toContain(`on the ${s.fills.join(' then ')} fills over`)
+        expect(line, `${s.id} ${theme}`).toContain(`(${STACK_HEX_3[s.id]![ti]!})`)
+      }
+    }
+  })
+
+  it('C4 (fail-closed, a stack): a drifted LAYER of a stack skips the pair, counted, naming the layer (never the stack measured without it); a drifted surface token likewise', () => {
+    const s = SITES_3.find((x) => x.fills.length > 1)!
+    for (const kind of s.fills) {
+      for (const theme of ['light', 'dark'] as const) {
+        const p = measureLiveWord(site3(s.id), theme, driftSlot(FILL_SLOT[kind], 'oklch(0.5 0.1 200 / 12%)'))
+        expect(p.ratio, `${s.id} ${theme}, the ${kind} layer drifted: ${p.note}`).toBeNull()
+        expect(p.note, `${s.id} ${theme}, the ${kind} layer drifted`).toContain(`the ${kind} fill does not composite`)
+      }
+    }
+    // THE WALK: the pair sits in `skipped`, counted, and is never measured
+    const [first] = s.fills
+    const r = sites3Report(driftSlot(FILL_SLOT[first!], 'oklch(0.5 0.1 200 / 12%)'))
+    expect(r.below).toEqual([])
+    expect(r.skipped.filter((l) => l.includes(`${s.id} `)).map((l) => l.split(':')[0])).toEqual(['light', 'dark'])
+    for (const l of r.skipped.filter((l) => l.includes(`${s.id} `))) expect(l).toContain(`the ${first} fill does not composite`)
+    expect(r.measured.filter((l) => l.includes(`${s.id} `))).toEqual([])
+    // a drifted surface: the first layer has nothing to composite over
+    const surfaceToken = soleToken(ruleDecl(styleOf(s.surfaceIn ?? s.file), s.surfaceRule, 'background'))!
+    for (const theme of ['light', 'dark'] as const) {
+      const p = measureLiveWord(site3(s.id), theme, driftSlot(surfaceToken, 'oklch(0.9 0.01 200)'))
+      expect(p.ratio, `${s.id} ${theme}, the surface drifted: ${p.note}`).toBeNull()
+      expect(p.note, `${s.id} ${theme}, the surface drifted`).toContain(`the ${first} fill does not composite`)
+    }
+  })
+
+  it("C4 (the compositors, the diff mark's wash): its hue is a SIX-DIGIT HEX literal — #8a5a06 at 10 percent light, #facc15 at 12 dark — the fourth ruled shape, blended as a wash over its surface; the token-hued reader takes it not, and this reader takes no token hue", () => {
+    expect(hexHueWashLiteral(resolveWithTokens('--tor-diff-bg-subtle', 'light'))).toEqual({ hue: [0x8a, 0x5a, 0x06, 1], pct: 0.1 })
+    expect(hexHueWashLiteral(resolveWithTokens('--tor-diff-bg-subtle', 'dark'))).toEqual({ hue: [0xfa, 0xcc, 0x15, 1], pct: 0.12 })
+    expect(mixLiteral(resolveWithTokens('--tor-diff-bg-subtle', 'light')), 'the token-hued reader does not take a hex hue').toBeNull()
+    expect(mixLiteral(resolveWithTokens('--tor-diff-bg-subtle', 'dark'))).toBeNull()
+    expect(hexHueWashLiteral('color-mix(in oklab, var(--tor-teal-600) 10%, transparent)'), 'this reader does not take a token hue').toBeNull()
+    // the wash over a surface: the same per-channel sRGB blend as the token-hued wash's (the mark on its own ground)
+    expect(toHex(compositeFill('light', 'diff-subtle', parseCssColor(resolveWithTokens('--color-bg-raised', 'light'))!)!)).toBe('#f1ede4')
+    expect(toHex(compositeFill('dark', 'diff-subtle', parseCssColor(resolveWithTokens('--color-bg-raised', 'dark'))!)!)).toBe('#363822')
+    expect(resolveWithTokens('--tor-diff-text', 'light'), 'the mark\'s ink is the wash\'s own hue').toBe('#8a5a06')
+    expect(resolveWithTokens('--tor-diff-text', 'dark')).toBe('#facc15')
+  })
+
+  it("C4 (fail-closed, the hex-hued wash): every other spelling is refused — a 3-, 4- or 8-digit hex, rgb(), oklch(), a var() hue, a second colour that is not transparent, a second layer, !important, a comment inside the value, a NO-BREAK SPACE, a percentage out of range or not a number, another colour space — so both sites' pairs skip, are counted, and the walk reds; and the kind reads that shape ALONE: a slot drifted to another kind's RULED shape (the token-hued wash, the eight-digit hex) skips too", () => {
+    const REFUSED = [
+      'color-mix(in oklab, #8a5 10%, transparent)',
+      'color-mix(in oklab, #8a5a 10%, transparent)',
+      'color-mix(in oklab, #8a5a06ff 10%, transparent)',
+      'color-mix(in oklab, rgb(138 90 6) 10%, transparent)',
+      'color-mix(in oklab, oklch(0.5 0.1 80) 10%, transparent)',
+      // a var() hue: the token-hued wash's ruled shape — refused HERE, where the kind reads its own shape alone
+      'color-mix(in oklab, var(--tor-diff-text) 10%, transparent)',
+      'color-mix(in oklab, #8a5a06 10%, var(--color-bg-canvas))',
+      'linear-gradient(#fff, #fff), color-mix(in oklab, #8a5a06 10%, transparent)',
+      'color-mix(in oklab, #8a5a06 10%, transparent) !important',
+      'color-mix(in oklab, #8a5a06 10%, transparent) /* a note */',
+      'color-mix(in oklab, #8a5a06\u00a010%, transparent)',
+      'color-mix(in oklab, #8a5a06\u00a0 10%, transparent)',
+      'color-mix(in oklab, #8a5a06 120%, transparent)',
+      'color-mix(in oklab, #8a5a06 100.0001%, transparent)',
+      'color-mix(in oklab, #8a5a06 .%, transparent)',
+      'color-mix(in oklab, #8a5a06 20.%, transparent)',
+      'color-mix(in oklab, #8a5a06 1.2.3%, transparent)',
+      'color-mix(in oklab, #8a5a06 ten%, transparent)',
+      'color-mix(in srgb, #8a5a06 10%, transparent)',
+      'oklab(0.5 0.1 80 / 0.1)',
+      '#f1ede4',
+    ]
+    for (const raw of REFUSED) expect(hexHueWashLiteral(raw), raw).toBeNull()
+    // and what the browser PAINTS stays accepted (the landed pins' bounds and gaps): the range's two bounds, a tab
+    // and a newline where a space is allowed, uppercase digits
+    expect(hexHueWashLiteral('color-mix(in oklab, #8a5a06 100%, transparent)')).toEqual({ hue: [0x8a, 0x5a, 0x06, 1], pct: 1 })
+    expect(hexHueWashLiteral('color-mix(in oklab, #8a5a06 0%, transparent)')).toEqual({ hue: [0x8a, 0x5a, 0x06, 1], pct: 0 })
+    expect(hexHueWashLiteral('color-mix(in oklab, #8a5a06\t10%, transparent)')).toEqual({ hue: [0x8a, 0x5a, 0x06, 1], pct: 0.1 })
+    expect(hexHueWashLiteral('color-mix(in oklab,\n#8a5a06 10%,\ntransparent)')).toEqual({ hue: [0x8a, 0x5a, 0x06, 1], pct: 0.1 })
+    expect(hexHueWashLiteral('color-mix(in oklab, #8A5A06 10%, transparent)')).toEqual({ hue: [0x8a, 0x5a, 0x06, 1], pct: 0.1 })
+    // ANOTHER KIND's ruled shape, on this slot: skipped the same (never measured on that shape's licence)
+    const OTHER_KINDS_SHAPES = [
+      'color-mix(in oklab, var(--tor-diff-text) 10%, transparent)',
+      'color-mix(in oklab, var(--color-text-primary) 8.3%, transparent)',
+      '#8a5a0629',
+      '#bfd6fd42',
+    ]
+    // THE MEASURER skips the pair instead of passing it: both sites, both themes, every refused spelling
+    for (const raw of [...REFUSED, ...OTHER_KINDS_SHAPES]) {
+      for (const id of ['D1', 'D2']) {
+        for (const theme of ['light', 'dark'] as const) {
+          const p = measureLiveWord(site3(id), theme, driftSlot('--tor-diff-bg-subtle', raw))
+          expect(p.ratio, `${id} ${theme}: ${raw}: ${p.note}`).toBeNull()
+          expect(p.note, `${id} ${theme}: ${raw}`).toContain('the diff-subtle fill does not composite')
+        }
+      }
+    }
+    // THE WALK: the two sites skip in both themes — four pairs, counted, named — and every other pair is measured
+    for (const raw of ['color-mix(in oklab, var(--tor-diff-text) 10%, transparent)', '#8a5a0629', 'color-mix(in oklab, #8a5a06 120%, transparent)']) {
+      const r = sites3Report(driftSlot('--tor-diff-bg-subtle', raw))
+      expect(r.below, raw).toEqual([])
+      expect(r.skipped.map((l) => l.split(':')[0]), raw).toEqual(['light', 'light', 'dark', 'dark'])
+      for (const l of r.skipped) {
+        expect(l, raw).toMatch(/^(light|dark): D[12] /)
+        expect(l, raw).toContain('the diff-subtle fill does not composite')
+      }
+      expect(r.measured.filter((l) => /^\w+: D[12] /.test(l)), `${raw}: the drifted pairs are not measured`).toEqual([])
+      expect(r.measured.filter((l) => l.includes('NaN')), `${raw}: a NaN share is never measured`).toEqual([])
+      expect(r.measured, raw).toHaveLength(SITES_3.length * 2 - 4)
+    }
   })
 })

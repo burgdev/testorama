@@ -717,6 +717,20 @@ async function detach(link: ResultDefectLink) {
   font-size: var(--tor-text-min);
   white-space: nowrap;
 }
+/* fix-contrast-sites-3: the match row's kind badge reads the NAV ACTIVE ink
+ * under the pointer (the R0-d step the nav's active ink and the compare
+ * base chip took: audit cluster 2). There the badge's accent wash stacks on
+ * the row's hover wash, and the accent ink read 4.27:1 in the dark theme
+ * (axe 4.24); the nav active ink is the same teal-700 in the light theme (no
+ * pixel moves there: 4.97:1) and one step lighter in dark (spring-400 for
+ * spring-500): 5.04:1. At rest the badge keeps the accent ink (5.35:1 light
+ * and 4.90:1 dark, over AA). Not the primary tier: an accent word keeps its
+ * family — the house's remedy for an accent ink on a stacked fill is the
+ * family's lighter step. The evidence rows' kind labels sit outside this
+ * row and keep their muted tier */
+.rdl-primary:hover .rdl-kind {
+  color: var(--color-nav-item-text-active);
+}
 .rdl-meta {
   flex: none;
   color: var(--color-text-secondary);
@@ -857,6 +871,18 @@ async function detach(link: ResultDefectLink) {
 }
 .rdl-cand-btn {
   flex: none;
+}
+/* fix-contrast-sites-3: the Attach verb's label reads the PRIMARY tier on the
+ * cursor's row. There the row's hover wash and the verb's own rest wash stack
+ * (the ghost button's rest fill over the row's), and the family's rest label
+ * — the secondary tier — read 3.24:1 dark and 5.44:1 light on that stack
+ * over the panel's overlay. The cursor's row IS the row's hover state (the
+ * keyboard's cursor and the pointer's are one), and the ghost family's own
+ * pairing for a label on a hover wash is the primary tier (its hover rule):
+ * 5.02:1 dark and 11.04:1 light. The label is an imperative, not a state;
+ * the verb's own hover rule (the family's, in base.css) is untouched */
+.rdl-cand.active .rdl-cand-btn {
+  color: var(--color-text-primary);
 }
 /* fix-l21-muted-words-on-class-fills: the linked mark keeps the MUTED tier:
  * it renders exactly on the options that are aria-disabled='true' (the

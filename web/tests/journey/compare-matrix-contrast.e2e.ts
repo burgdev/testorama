@@ -26,6 +26,32 @@
  * `.pvt-row.base .pvt-label` leaves this cell green BY DESIGN — the unit
  * gate (statusContrast.spec.ts, C1 and C3) is where the step-up reds.
  *
+ * THE TARGET ROW's WORDS (fix-contrast-sites-3, item 5): the row's differing
+ * VALUE — the data mark's ink on its wash over the accent fill — read
+ * 4.40:1 light over the rail and 4.42:1 over the base menu (axe 4.37 and
+ * 4.40) and reads the PRIMARY tier now, the wash and the radius carrying the
+ * mark. The cell, per theme, in both placements: the row's real words (the
+ * differing value, the other values, the duration) are read as PASSES by
+ * axe's color-contrast — none fired, none withheld, every word read.
+ * THE MUTANT (the unit gate names it; this cell reds in the LIGHT theme):
+ * the step-up dropped, axe fires on the differing value (about 4.37:1 over
+ * the rail).
+ *
+ * THE TARGET ROW's VERB (fix-contrast-sites-3, item 1): the "Set as base"
+ * verb is a muted word under the target row's at-rest fill (the
+ * muted-on-fill law's plain case; the scanner misses it through the verb's
+ * own `background: none`). The cell, per theme, in the rail and in the open
+ * base menu: hidden at rest (no pixel moves there); the row under the
+ * pointer (and keyboard-focused) — the verb reads the SECONDARY tier, at
+ * least 4.5:1 on the accent fill (about 6.98:1 light and 6.96:1 dark over
+ * the rail); the pointer on the verb's OWN box — the PRIMARY tier on its own
+ * hover wash over the accent fill (about 11.17:1 light and 6.36:1 dark over
+ * the rail). The number is this file's own compositing (the reader below).
+ * THE MUTANTS (the unit gate names them; this cell reds on the COLOUR): the
+ * at-rest rule dropped, the verb reads the muted tier on the row; the hover
+ * twin dropped, the at-rest step outranks the verb's own hover and the box
+ * reads the secondary tier (4.10:1 dark over the rail: under AA).
+ *
  * THE FIXTURE: self-seeded through the API, idempotent by external ref
  * (the audit-pills shape): a DEDICATED project, never demo (a new run there
  * moves every other journey's seeded surface — helpers.ts). One run of ONE
@@ -52,6 +78,120 @@ const RAIL = '.csh-rail'
 const MENU = '.tor-pop'
 /** a base row, by placement: the row testid carries the variant's id */
 const baseRowIn = (scope: string): string => `${scope} [data-testid^="pvt-row-"].base`
+/** the target row, by placement (the row carries the bound `target` class) */
+const targetRowIn = (scope: string): string => `${scope} [data-testid^="pvt-row-"].target`
+
+const AA = 4.5
+
+// ── the page's own reader: ONE installer, run on every document ───────────
+// (entityIdPrefixOnFill's, trimmed to the pair: every ancestor's background
+// colour, then its flat gradient layer, composited root to element in sRGB;
+// the ink over the painted surface; WCAG's ratio. A shape it does not know
+// FAILS the cell, never a skip.)
+
+interface PageTools {
+  pair: (el: Element | null) => { colorRaw: string; ratio: number | null; note: string; chain: string[] }
+  tokenColor: (name: string) => string
+}
+
+function PAGE_TOOLS(): void {
+  const parse = (s: string): number[] | null => {
+    if (!s) return null
+    let m: RegExpExecArray | null
+    if ((m = /^rgba?\(([^)]+)\)$/.exec(s))) {
+      const p = m[1]!.split(/[,\s/]+/).filter(Boolean).map(Number)
+      return [p[0]!, p[1]!, p[2]!, p.length > 3 ? p[3]! : 1]
+    }
+    if ((m = /^color\(srgb ([^)]+)\)$/.exec(s))) {
+      const p = m[1]!.split(/[\s/]+/).filter(Boolean).map(Number)
+      return [p[0]! * 255, p[1]! * 255, p[2]! * 255, p.length > 3 ? p[3]! : 1]
+    }
+    // Chrome's computed value of a color-mix(in oklab, …): oklab(L a b / alpha)
+    if ((m = /^oklab\(\s*([\d.eE+-]+)\s+([\d.eE+-]+)\s+([\d.eE+-]+)\s*(?:\/\s*([\d.eE+-]+))?\)$/.exec(s))) {
+      const L = Number(m[1]), a = Number(m[2]), b = Number(m[3]), alpha = m[4] === undefined ? 1 : Number(m[4])
+      const l_ = L + 0.3963377774 * a + 0.2158037573 * b
+      const m_ = L - 0.1055613458 * a - 0.0638541728 * b
+      const s_ = L - 0.0894841775 * a - 1.2914855487 * b
+      const l = l_ ** 3, mm = m_ ** 3, ss = s_ ** 3
+      const lin = [
+        4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * ss,
+        -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * ss,
+        -0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * ss,
+      ]
+      const enc = (v: number): number => {
+        const x = Math.min(1, Math.max(0, v))
+        return 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)
+      }
+      return [enc(lin[0]!), enc(lin[1]!), enc(lin[2]!), alpha]
+    }
+    if (s === 'transparent') return [0, 0, 0, 0]
+    return null
+  }
+  const lum = (c: number[]): number => {
+    const f = (v: number): number => {
+      const x = v / 255
+      return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+    }
+    return 0.2126 * f(c[0]!) + 0.7152 * f(c[1]!) + 0.0722 * f(c[2]!)
+  }
+  const ratio = (a: number[], b: number[]): number => {
+    const la = lum(a), lb = lum(b)
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+  }
+  const over = (top: number[], base: number[]): number[] => [0, 1, 2].map((k) => top[k]! * top[3]! + base[k]! * (1 - top[3]!))
+  /** a flat `linear-gradient(c, c)` layer's FIRST stop; null for any other image */
+  const flatGradientStop = (image: string): string | null => {
+    if (!image.startsWith('linear-gradient(') || !image.endsWith(')')) return null
+    const inner = image.slice('linear-gradient('.length, -1)
+    let depth = 0
+    for (let i = 0; i < inner.length; i++) {
+      const ch = inner[i]!
+      if (ch === '(') depth++
+      else if (ch === ')') depth--
+      else if (ch === ',' && depth === 0) return inner.slice(0, i).trim()
+    }
+    return null
+  }
+  /** the surface painted UNDER an element: root to element, composited in sRGB over white */
+  const painted = (el: Element): number[] | null => {
+    const nodes: Element[] = []
+    for (let n: Element | null = el; n; n = n.parentElement) nodes.unshift(n)
+    let surface: number[] = [255, 255, 255]
+    for (const n of nodes) {
+      const cs = getComputedStyle(n)
+      if (Number(cs.opacity) < 1) return null
+      const bg = parse(cs.backgroundColor)
+      if (!bg) return null
+      surface = over(bg, surface)
+      if (cs.backgroundImage && cs.backgroundImage !== 'none') {
+        const stop = flatGradientStop(cs.backgroundImage)
+        const tint = stop ? parse(stop) : null
+        if (!tint) return null
+        surface = over(tint, surface)
+      }
+    }
+    return surface
+  }
+  const pair = (el: Element | null): ReturnType<PageTools['pair']> => {
+    if (!el) return { colorRaw: '', ratio: null, note: 'no element', chain: [] }
+    const colorRaw = getComputedStyle(el).color
+    const ink = parse(colorRaw)
+    if (!ink) return { colorRaw, ratio: null, note: `the ink's shape is not read: ${colorRaw}`, chain: [] }
+    const under = painted(el)
+    if (ink[3] !== 1) return { colorRaw, ratio: null, note: `the ink carries alpha: ${colorRaw}`, chain: [] }
+    if (!under) return { colorRaw, ratio: null, note: 'the surface under the element is not read', chain: [] }
+    return { colorRaw, ratio: Math.round(ratio(ink, under) * 100) / 100, note: '', chain: [] }
+  }
+  const tokenColor = (name: string): string => {
+    const probe = document.createElement('span')
+    probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;color:var(${name})`
+    document.body.appendChild(probe)
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  }
+  ;(window as unknown as { __cbt: PageTools }).__cbt = { pair, tokenColor }
+}
 
 const VARIANTS = [
   { uid: 'cbt-m1-a', status: 'passed', browser: 'chromium', viewport: '1440x900', locale: 'en', ms: 2100 },
@@ -191,31 +331,73 @@ async function nodesOn(page: Page, results: AxeResult, bucket: 'violations' | 'p
   return out
 }
 
-/** THE SCAN: axe's color-contrast over the tinted row alone */
-async function scanBaseRow(page: Page, row: Locator, scope: 'rail' | 'menu', theme: string): Promise<void> {
+/** THE SCAN: axe's color-contrast over ONE row of the table alone — the
+ *  tinted base row, or the target row (fix-contrast-sites-3: whose differing
+ *  VALUE, the data mark's ink on its wash over the accent fill, read 4.37:1
+ *  in the light theme and now reads the primary tier) */
+async function scanRow(page: Page, row: Locator, scope: 'rail' | 'menu', theme: string, which: 'base' | 'target'): Promise<void> {
+  const rowName = which === 'base' ? 'the tinted row' : 'the target row'
   const where = `${theme}, the ${scope === 'rail' ? 'matrix rail' : 'open base menu'}`
   const words = await markWords(row, scope)
-  // the row's real words: the chip, at least one value, the duration
-  expect(words.length, `${where}: the tinted row carries its real words`).toBeGreaterThanOrEqual(3)
+  // the base row's real words: the chip, at least one value, the duration; the target row's: its values and the duration
+  expect(words.length, `${where}: ${rowName} carries its real words`).toBeGreaterThanOrEqual(which === 'base' ? 3 : 2)
   expect(words.some((w) => /^\d+(\.\d+)?(ms|s|m)$/.test(w)), `${where}: a duration among the words (${words.join(' | ')})`).toBe(true)
+  if (which === 'target') {
+    // the fixture's target differs from its base in ONE parameter (the browser): its value is a word of this row
+    const differing = (await row.locator('.pvt-c-param.differs .tor-mono').allTextContents()).map((t) => t.trim())
+    expect(differing, `${where}: the target row carries its differing value (the stepped word)`).toContain(TARGET.browser)
+  }
   try {
     const results = await new AxeBuilder({ page }).include(`[data-cbt-row="${scope}"]`).withRules([RULE]).analyze()
     // THE GATE: the rule fired on nothing, read every word as a pass, and withheld no verdict
     const fired = await nodesOn(page, results, 'violations')
-    expect(fired, `${where}: axe ${RULE} fires on the tinted row (a word under 4.5:1)`).toEqual([])
+    expect(fired, `${where}: axe ${RULE} fires on ${rowName} (a word under 4.5:1)`).toEqual([])
     const read = await nodesOn(page, results, 'passes')
     const marks = read.map((l) => /^word (\d+)/.exec(l)?.[1]).filter((m): m is string => m !== undefined)
-    expect(marks, `${where}: the rule read every word of the tinted row (${words.join(' | ')}): ${read.join('; ')}`).toHaveLength(words.length)
+    expect(marks, `${where}: the rule read every word of ${rowName} (${words.join(' | ')}): ${read.join('; ')}`).toHaveLength(words.length)
     expect(new Set(marks).size, `${where}: one pass per word`).toBe(words.length)
     const withheld = await nodesOn(page, results, 'incomplete')
-    expect(withheld, `${where}: axe withheld its ${RULE} verdict on the tinted row`).toEqual([])
-    console.log(`compare-matrix-contrast: ${where}: ${words.length} words read as PASS by ${RULE} (${words.join(' | ')}); violations 0; incomplete 0`)
+    expect(withheld, `${where}: axe withheld its ${RULE} verdict on ${rowName}`).toEqual([])
+    console.log(`compare-matrix-contrast: ${where}: ${words.length} words read as PASS by ${RULE} on ${rowName} (${words.join(' | ')}); violations 0; incomplete 0`)
   } finally {
     await unmark(row)
   }
 }
+const scanBaseRow = (page: Page, row: Locator, scope: 'rail' | 'menu', theme: string): Promise<void> => scanRow(page, row, scope, theme, 'base')
 
 for (const theme of ['light', 'dark'] as const) {
+  test(`the matrix target row (${theme}): axe color-contrast is green on the target row's real words — its differing value, the other values, the duration — in the rail and in the open base menu`, async ({ page, clean }) => {
+    test.setTimeout(90_000)
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+    await page.addInitScript((t) => {
+      try {
+        localStorage.setItem('theme', t)
+      } catch {
+        /* private mode: the emulated scheme stands */
+      }
+    }, theme)
+    const fx = await fixture()
+
+    // THE RAIL: the matrix mode, the base pinned (the result param), the target chosen (the hash)
+    await page.goto(`/projects/${PROJECT}/compare/matrix?run=${fx.run}&result=${fx.base}#${fx.target}`)
+    const railRow = page.locator(targetRowIn(RAIL))
+    await expect(railRow, 'the matrix rail renders its target row').toBeVisible()
+    await expect(page.locator(baseRowIn(RAIL)), 'the base is pinned beside it').toBeVisible()
+    await expect(page.locator('html'), `${theme}: the theme before the scan`).toHaveAttribute('data-theme', theme)
+    await scanRow(page, railRow, 'rail', theme, 'target')
+
+    // THE BASE MENU: the pinned base's popover renders the same table, the same target row
+    await page.getByTestId('cmp-base-trigger').click()
+    const menuRow = page.locator(targetRowIn(MENU))
+    await expect(menuRow, 'the open base menu renders its target row').toBeVisible()
+    await expect(page.locator('html'), `${theme}: the theme before the menu's scan`).toHaveAttribute('data-theme', theme)
+    await scanRow(page, menuRow, 'menu', theme, 'target')
+    await page.keyboard.press('Escape')
+    await expect(page.locator(MENU)).toBeHidden()
+
+    await clean(`compare matrix target row, ${theme}`)
+  })
+
   test(`the matrix base row on the selected tint (${theme}): axe color-contrast is green on the tinted row's real words, in the rail and in the open base menu`, async ({ page, clean }) => {
     test.setTimeout(90_000)
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
@@ -248,5 +430,90 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator(MENU)).toBeHidden()
 
     await clean(`compare matrix contrast, ${theme}`)
+  })
+}
+
+/** THE VERB's cell, in one placement: hidden at rest; the row under the
+ *  pointer — the secondary tier at AA; the row keyboard-focused — the same;
+ *  the verb's own box under the pointer — the primary tier at AA */
+async function readVerb(page: Page, scope: string, where: string, theme: string): Promise<void> {
+  const row = page.locator(`${scope} [data-testid^="pvt-row-"].target`).first()
+  const verb = row.locator('.pvt-setbase')
+  await page.mouse.move(2, 2)
+  await page.waitForTimeout(300)
+  await expect(verb, `${where}: the verb hides at rest (no pixel moves there)`).toBeHidden()
+  const read = (label: string) =>
+    verb.evaluate((el, l) => {
+      const t = (window as unknown as { __cbt: PageTools }).__cbt
+      const p = t.pair(el)
+      return { label: l, colorRaw: p.colorRaw, ratio: p.ratio, note: p.note, visible: getComputedStyle(el).visibility === 'visible', secondary: t.tokenColor('--color-text-secondary'), primary: t.tokenColor('--color-text-primary') }
+    }, label)
+  // the pointer onto the row's visible right-hand zone (never its lead cell: the verb sits there; a row wider than its clipping panel has no pixels at its right edge)
+  const box = (await row.boundingBox())!
+  const y = box.y + box.height / 2
+  const x = await row.evaluate((el, [right, yc]) => {
+    for (let x = Math.min(right, window.innerWidth) - 8; x > el.getBoundingClientRect().x + 60; x -= 6) {
+      const at = document.elementFromPoint(x, yc)
+      if (at && el.contains(at)) return x
+    }
+    return -1
+  }, [box.x + box.width, y])
+  expect(x, `${where}: a visible point inside the target row`).toBeGreaterThan(0)
+  await page.mouse.move(x, y, { steps: 5 })
+  await page.waitForTimeout(300)
+  const onRow = await read('the row under the pointer')
+  console.log(`compare-matrix-contrast: ${theme}, ${where}: the verb ${onRow.label}: ${onRow.colorRaw} ${onRow.ratio}:1 (secondary ${onRow.secondary}; primary ${onRow.primary})`)
+  expect(onRow.visible, `${where}: the verb shows on the row under the pointer`).toBe(true)
+  expect(onRow.colorRaw, `${where}: the verb reads the SECONDARY tier on the row`).toBe(onRow.secondary)
+  expect(onRow.ratio, `${where}: ${onRow.note}`).not.toBeNull()
+  expect(onRow.ratio!, `${where}: the verb measures at least 4.5:1 on the accent fill (${onRow.ratio}:1)`).toBeGreaterThanOrEqual(AA)
+  await page.mouse.move(2, 2)
+  await row.focus()
+  await page.waitForTimeout(200)
+  const focused = await read('the row keyboard-focused')
+  expect(focused.visible, `${where}: the verb shows on the keyboard-focused row`).toBe(true)
+  expect(focused.colorRaw, `${where}: the verb reads the SECONDARY tier on the keyboard-focused row`).toBe(focused.secondary)
+  expect(focused.ratio!, `${where}: keyboard-focused ${focused.note}`).toBeGreaterThanOrEqual(AA)
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  // the verb's OWN box under the pointer (the pointer reaches it through the
+  // row, which shows it): the primary tier on its own hover wash over the
+  // accent fill
+  await page.mouse.move(x, y, { steps: 4 })
+  await expect(verb, `${where}: the verb shows on the row under the pointer`).toBeVisible()
+  const vb = (await verb.boundingBox())!
+  await page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2, { steps: 4 })
+  await page.waitForTimeout(300)
+  const onVerb = await read("the verb's own box under the pointer")
+  console.log(`compare-matrix-contrast: ${theme}, ${where}: the verb ${onVerb.label}: ${onVerb.colorRaw} ${onVerb.ratio}:1`)
+  expect(onVerb.colorRaw, `${where}: the verb reads the PRIMARY tier on its own box`).toBe(onVerb.primary)
+  expect(onVerb.ratio, `${where}: ${onVerb.note}`).not.toBeNull()
+  expect(onVerb.ratio!, `${where}: the verb's own box measures at least 4.5:1 (${onVerb.ratio}:1)`).toBeGreaterThanOrEqual(AA)
+  await page.mouse.move(2, 2)
+  await page.waitForTimeout(300)
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`the target row's "Set as base" verb (${theme}): hidden at rest, the secondary tier on the row under the pointer and on keyboard focus, the primary tier on its own box, each at least 4.5:1 (the compositing)`, async ({ page, clean }) => {
+    test.setTimeout(90_000)
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+    await page.addInitScript((t) => {
+      try {
+        localStorage.setItem('theme', t)
+      } catch {
+        /* private mode: the emulated scheme stands */
+      }
+    }, theme)
+    await page.addInitScript(PAGE_TOOLS)
+    const fx = await fixture()
+    await page.goto(`/projects/${PROJECT}/compare/matrix?run=${fx.run}&result=${fx.base}#${fx.target}`)
+    await expect(page.locator(`${RAIL} [data-testid^="pvt-row-"].target`), 'a target is chosen in the rail').toHaveCount(1)
+    await expect(page.locator('html'), `${theme}: the theme before the cell`).toHaveAttribute('data-theme', theme)
+    await readVerb(page, RAIL, 'the matrix rail', theme)
+    await page.getByTestId('cmp-base-trigger').click()
+    await expect(page.locator(`${MENU} [data-testid^="pvt-row-"].target`), 'the open base menu renders the target row').toBeVisible()
+    await readVerb(page, MENU, 'the open base menu', theme)
+    await page.keyboard.press('Escape')
+    await expect(page.locator(MENU)).toBeHidden()
+    await clean(`compare matrix target row's verb, ${theme}`)
   })
 }

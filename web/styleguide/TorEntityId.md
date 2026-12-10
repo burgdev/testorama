@@ -50,7 +50,12 @@ pins. Without the `ENTITY_CARDS` provider the card degrades to copy.
   never a host's class in the primitive. The interactive chip's own two
   fills pair their ink in the same rule and keep the chip's opaque
   ground under the tint (a `background-image` layer), so their pair is
-  the same on every surface.
+  the same on every surface. On those two fills the chip's TAIL keeps
+  the primary tier (the link-coloured tail is the hover affordance of
+  the ids that paint no fill of their own: the text and link modes;
+  `fix-contrast-sites-3`), and the interactive chip computes the same
+  `padding: 0 5px` as the plain one (the interactive reset's zero is
+  outranked by the chip's rest rule: the same change).
 - `title` is always the FULL id; interactive ids title
   `${noun} ${id}` plus the action hint.
 - The chip: 18px height, control radius, 1px subtle border, padding
