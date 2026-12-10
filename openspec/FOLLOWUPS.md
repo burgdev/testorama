@@ -26492,3 +26492,71 @@ compare's second fix; the Defects tab's in code). THE MILESTONE LANDING's
 CHECK (75f754ef, port 8967): the build by hand clean, types clean, the
 identity MATCH; THE CELLS rc 0 (the a11y gate, the nine key views and
 the styleguide sections); the journeys running.
+
+## Beat (08:16, Dec 10): the compare's SECOND FIX LANDED (3678a910); THE THIRD LANDING: the entity id prefix (b16b3484), its shared gate file merged in three ways; three landings now in their checks and reviews; a false positive of the lens marked
+
+THE COMPARE's SECOND FIX ROUND (the same implementer; one commit on the
+gate's spec file alone, 79 lines gained and 13 lost): ITEM 1, THE RANGE:
+the percentage reader bounds 0 to 100 inclusive; the wash's two lists
+gain 120, 100.0001, 195 and 250; the two-token literal owes no range
+entry (unsigned, summing to 100 it is at most 100) and gains a signed
+pair pinning the sign; 100 percent and 0 percent pinned accepted. ITEM
+2, THE WHOLE VALUE: both literals anchored whole (the reader trims);
+the lists gain a gradient beneath the wash, the wash then a gradient,
+an important flag and the two-token twin; THE LANE's OWN RULING,
+documented and pinned: a comment inside the declared value makes it
+not whole too (a loud red: Chrome paints it). ITEM 3, THE WHITESPACE:
+one shared CSS whitespace class replaces the JavaScript one in the six
+gaps; the no-break-space shapes and their twin join the lists; a tab and
+a newline pinned accepted. THE LANE READ CHROME ITSELF (Chromium 156, a
+blank page, 29 cases both sides): AGREE 23, LOUD 6, FALSE GREEN 0 (the
+range paints to 100 percent and drops from 100.0001; a tab, a newline
+and no space paint, every no-break-space form drops; a gradient beneath
+the wash paints as two layers, the wash then a gradient and an
+important flag drop; a leading plus and an exponent paint and are
+refused: loud). Two probe pitfalls were the lane's own and are recorded.
+THE MUTANTS: the ten at the same counts; the dot-alone three at 6, 5
+and 5 through skipped; THE NEW SHAPES before and after: the range (195,
+200, 250: the walk GREEN on a negative-channel colour before, 6 red
+through skipped with no colour after; 120 and 300: garbage before,
+skipped after), the layers (the whole file green before, 6 red through
+skipped after), the whitespace (the same); no NaN, no negative channel
+anywhere. One reading differs from the record's table (110%/10% drops
+in the lane's Chrome; the record: paints, normalized): the parser
+refuses it either way. The gates: the file 119 green; the file and the
+law specs 274 green; types, eslint, the vocabulary, typos clean. LANDED
+at 3678a910 (119 green again on the worktree's own run); its
+committed-tree check running (port 8969, compile slot two); its CODE
+REVIEW's ROUND 3 running (GLM-5.4; the fixed spots and their
+dependents; the two records' one disagreement and the loud six handed
+to it to rule).
+THE THIRD LANDING: fix-entity-id-prefix-on-fill (b16b3484; nine files;
+1198 lines gained and 27 lost): its eight own files by plain pathspec;
+THE SHARED GATE FILE BY A THREE-WAY MERGE (the lane's base predated the
+compare's fixes): applied cleanly, no conflict marker; BOTH SIDES PROVEN
+PRESENT in the merged file (the compare's bounds, anchors, whitespace
+class and range, layer and whitespace shapes; the entity id's two fill
+kinds, nine sites and root-colour walk) and THE MERGED FILE RUNS 165
+CELLS GREEN with the primitive's spec; eslint clean. ITS CHECK queued
+(port 8971; it took compile slot one as the milestone's released it);
+its CODE REVIEW (GLM-5.4; by mutation, including a mutant on the
+compare side of the merged file) and its UI REVIEW (flash; pairs and
+ratios per site; R5's visible trade on the History base row to judge)
+running on the same commit (A10). THE SEQUENCING HELD AND PAID: one
+merge, one check.
+A FALSE POSITIVE OF THE LENS, MARKED: the automated check called a
+blocker on the entity id's test file (TS2322 at the mount line): the
+line is the tip's own text (first written on Nov 22; the landing only
+renumbered it) and THE PROJECT's TYPE GATE (vue-tsc -b builds the
+vitest project that includes the file) exits zero on the tree (the
+lane's run and two landing checks before it): the LSP's server reads
+the .vue import without the Vue language plugin. A live probe returned
+the same diagnostic (the cache was not stale); the mark is false-positive
+on the exact report, with the why.
+THE ROSTER: RUNNING (SIX: the milestone landing's code and UI reviews;
+the compare's round-3 code review; the entity id landing's code and UI
+reviews; the Defects tab's implementation), PARKED (three: the
+compare's, the milestone's and the entity id's implementers, each until
+its change closes). AT THE CAP ON RUNNING LANES. IN FLIGHT: four
+(three landed, each in its check and reviews; the Defects tab's in
+code).
