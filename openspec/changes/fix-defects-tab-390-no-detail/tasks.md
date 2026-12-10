@@ -47,9 +47,11 @@ Five zones (design 6). The pins are written FIRST and run RED on the tip.
 
 - [ ] 2.1 The `pick` segment: parsed (the first valid value wins),
       `ReportHashState.pick`; the writers' signatures carry it
-      (`selectionReportHash`, `tabReportHash`, `summaryReportHash` keep
-      the base's pick; a pick writer and a drop writer, the implementer's
-      naming); the canonical order rid, tab, pick, summary; an
+      (`selectionReportHash` and `tabReportHash` keep the base's pick;
+      `summaryReportHash` needs no pick: the summary push never fires
+      over a standing pick — design 3's table; a pick writer and a drop
+      writer, the implementer's naming); the canonical order rid, tab,
+      pick, summary; an
       undecodable value reads absent; the module's doc gains the
       segment. ORACLE: pin 7 green; `reportHashRid` and the two standing
       readers (`attachmentBack.spec.ts`, `reportDetailSheet.spec.ts`)

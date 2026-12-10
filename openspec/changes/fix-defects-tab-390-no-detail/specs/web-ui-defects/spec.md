@@ -18,7 +18,8 @@ the owner, 2026-11-19: "Defect details needs to be at the same
 location the test details are"): from 1024 the pick's detail is the
 right plane; below 1024 it is the detail SHEET over the list, opened by
 a fresh pick from every open path (a tap, a click, the keyboard's
-Enter on the row's open verb) and by no other event. The pick SHALL be
+Enter on the row's open verb), by a URL that carries the pick (a share
+link, a reload), and by no other event. The pick SHALL be
 URL state at every tier (the hash's `pick` segment, "The report's tab
 rides the URL hash"): the sheet is open exactly while the URL carries
 the pick. The sheet SHALL carry the wide plane's payload whole: the

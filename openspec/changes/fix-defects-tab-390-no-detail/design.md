@@ -87,7 +87,8 @@ with no tab segment reads on the Defects tab. Undecodable: absent.
 | a dismissal (the sheet's paths, the pane's close, Overview, the header back's pop) | replace | dropped |
 | the hand-off | replace | replaced, or dropped when no row remains |
 | a selection (open, step, dismiss) and the fold | the selection's own law | KEPT |
-| a tab click; the summary push | push | KEPT |
+| a tab click | push | KEPT (over a pick, wide-only: below wide the pick's sheet inerts the strip) |
+| the summary push | never fires over a standing pick (the sheet's inert set; at wide the Overview verb is the dismissal row) | none |
 
 Only a dismissal or a hand-off drops it: nothing else is the end of a
 pick. A pick under an open test replaces because a push there would

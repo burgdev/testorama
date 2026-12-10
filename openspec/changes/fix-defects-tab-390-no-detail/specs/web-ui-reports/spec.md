@@ -113,8 +113,8 @@ replace.
 #### Scenario: The pick's dismissal is not a navigation
 
 - **WHEN** the pick's detail is dismissed by its close affordance (the
-  sheet's Back row or Escape below 1024, the pane's close verb from
-  1024)
+  sheet's Back row or Escape below 1024, the pane's close verb, the
+  Overview verb or the report header's `(< back)` from 1024)
 - **THEN** the history's length is unchanged and browser Back never
   re-opens the dismissed pick
 
@@ -145,6 +145,7 @@ the report's own detail under the #rid push law with the pick kept
 beside it; the master-detail SHALL never demand a close-first gesture
 to change rows (the picked row's detail returns when the open test
 closes). An open test SHALL keep the detail location until it closes.
+With no pick and no open test the wide plane shows the run overview.
 
 THE AUTO-PICK IS THE WIDE PANE'S OWN: when the tab's rows land with no
 pick in the URL and the report is at the wide tier, the first row of
