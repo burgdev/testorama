@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { parse } from 'vue/compiler-sfc'
 
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')
@@ -586,11 +587,16 @@ describe('ComposedResultDetail — composed sections', () => {
     // parse(src).styles[1] ends at the media close; the only block
     // .tags-below is the media one). The product fix (moving the rule
     // inside the style block) is web/src code and returns as its own
-    // change; the pin below keeps reading the rule where it lives (the
-    // trailing region after the last style block) — a balanced-brace
-    // walk, never the old 400-character window from the last
-    // .tags-below anchor (the walk reads the media rule in the style
-    // block the same way)
+    // change; the first batch's pin read the rule where it lived (the
+    // trailing region after the last style block). THE RE-CUT
+    // (fix-phone-tier-report-and-picker-defects, item 7, WITH the move):
+    // the read goes to the LAST STYLE BLOCK's non-media region — the block
+    // cut by the real SFC parser, never a slice from <style to the end of
+    // the file (that slice would read a dead rule as shipped) — and the
+    // media rule to the media's own body. THE TRIPWIRE: the move ALONE reds
+    // the first batch's cell (its tail read finds no rule); this re-cut
+    // greens the move and reds when the rule is left outside the block (its
+    // base read finds none). Law L39 (designSystemLaw) reads the tree.
     const src = readFileSync(resolve(process.cwd(), 'src/components/report/ComposedResultDetail.vue'), 'utf8')
     const walkFlat = (t: string): { selector: string; body: string }[] => {
       const out: { selector: string; body: string }[] = []
@@ -614,15 +620,47 @@ describe('ComposedResultDetail — composed sections', () => {
       }
       return out
     }
-    const style = src.slice(src.indexOf('<style'), src.lastIndexOf('</style>'))
-    const tail = src.slice(src.lastIndexOf('</style>') + '</style>'.length)
-    // the media rule inside the style block: walk the media's own block
-    const mediaBlock = style.slice(style.indexOf('@media (max-width: 640px)'))
-    const mediaTags = walkFlat(mediaBlock).filter((r) => r.selector === '.tags-below')
-    const baseTags = walkFlat(tail)
-    expect(baseTags.map((r) => r.selector), 'the trailing base .tags-below rule').toEqual(['.tags-below'])
+    /** the same walk with the media walls kept apart: the BASE rules (outside every wall) and the MEDIA rules (inside one) */
+    const walkSplit = (t: string): { base: { selector: string; body: string }[]; media: { selector: string; body: string }[] } => {
+      const base: { selector: string; body: string }[] = []
+      const media: { selector: string; body: string }[] = []
+      const text = t.replace(/\/\*[\s\S]*?\*\//g, '')
+      let i = 0
+      while (i < text.length) {
+        const open = text.indexOf('{', i)
+        if (open === -1) break
+        const selector = text.slice(i, open).trim()
+        let depth = 1
+        let j = open + 1
+        while (j < text.length && depth > 0) {
+          if (text[j] === '{') depth++
+          else if (text[j] === '}') depth--
+          j++
+        }
+        const body = text.slice(open + 1, j - 1)
+        if (selector.startsWith('@')) {
+          for (const r of walkFlat(body)) media.push(r)
+        } else base.push({ selector, body })
+        i = j
+      }
+      return { base, media }
+    }
+    const { descriptor } = parse(src, { filename: 'ComposedResultDetail.vue' })
+    const block = descriptor.styles[descriptor.styles.length - 1]!.content
+    const { base, media } = walkSplit(block)
+    const baseTags = base.filter((r) => r.selector === '.tags-below')
+    const mediaTags = media.filter((r) => r.selector === '.tags-below')
+    expect(baseTags.map((r) => r.selector), 'the base .tags-below rule inside the last style block, outside every media wall').toEqual(['.tags-below'])
     expect(mediaTags.map((r) => r.selector), 'the media .tags-below rule').toEqual(['.tags-below'])
     expect(baseTags[0]!.body).toContain('gap: 8px')
+    expect(baseTags[0]!.body).toContain('display: flex')
+    expect(mediaTags[0]!.body).toContain('padding: 0 12px')
+    // the base rule stands AHEAD of the tier's own rule in the block (the cascade: the tier wins at ≤640)
+    expect(block.search(/\.tags-below\s*\{[^}]*display:\s*flex/), 'the base rule in the block').toBeGreaterThanOrEqual(0)
+    expect(block.search(/\.tags-below\s*\{[^}]*display:\s*flex/)).toBeLessThan(block.search(/\.tags-below\s*\{[^}]*padding:\s*0 12px/))
+    // and NOTHING stands after the last block: the tail is no rule's home (the first batch's read, kept as the move's tripwire)
+    const tail = src.slice(src.lastIndexOf('</style>') + '</style>'.length)
+    expect(walkFlat(tail), 'no rule after the last </style>').toEqual([])
     w.unmount()
   })
 

@@ -281,7 +281,7 @@ describe('the S7 closeout — the ratchets are empty and stay empty', () => {
   })
 })
 
-describe('the design-system law ratchet (L1–L25, L37 and L38, §4.3)', () => {
+describe('the design-system law ratchet (L1–L25, L37 to L39, §4.3)', () => {
   for (const law of LAW_IDS) {
     it(`${law}: the known lists are exactly the violators (shrink-only)`, () => {
       const actual = violationsOf(law, corpus, LAW_CTX)
@@ -323,6 +323,40 @@ describe('the design-system law ratchet (L1–L25, L37 and L38, §4.3)', () => {
   it('the corpus is non-empty and the laws all ran', () => {
     expect(corpus.size).toBeGreaterThan(300)
     for (const law of LAW_IDS) expect(() => runLaw(law, corpus, true, LAW_CTX)).not.toThrow()
+  })
+
+  it("L39 (fix-phone-tier-report-and-picker-defects, G8): the corpus reads ZERO — no text outside a block in any .vue under web/src (the law of a file's own shape) — and its known lists and waivers are empty; the SELF-CHECK leg: the same scan over the tree's file with its rule put back after the last </style> reds naming file and line", () => {
+    // THE BEFORE-RED on the spec's tip named the two files and their lines:
+    // web/src/components/report/ComposedResultDetail.vue:3927 (.tags-below, dead
+    // since 9628e6c6) and web/src/components/settings/FilterGroupsEditor.vue:582
+    // (nine rules, dead since 20e93fa8). The move is the remedy; the lists stay empty.
+    const raw = runLaw('L39', corpus, false, LAW_CTX) // the RAW scan: no waiver to hide behind either
+    expect(raw.map((v) => `${v.file}:${v.line}`), 'L39: no rule, no text, outside a style block (the remedy is the move)').toEqual([])
+    for (const slice of KNOWN_SLICES) {
+      expect(known.get(slice)?.L39 ?? [], `${slice}.json carries no L39 list entry`).toEqual([])
+      expect(known.get(slice)?.waivers?.L39 ?? 0, `${slice}.json carries no L39 waiver`).toBe(0)
+    }
+    // THE SELF-CHECK LEG: the scan is not vacuous — over the tree's own file
+    // with the dead rule put back where it lived (after the last </style>,
+    // the tip's shape), the same law reds naming the file and the text's
+    // first line; and over the same rule INSIDE the block it passes
+    const file = 'web/src/components/report/ComposedResultDetail.vue'
+    const content = corpus.get(file)
+    expect(content, `${file} is in the corpus`).toBeTypeOf('string')
+    const lastClose = content!.lastIndexOf('</style>')
+    expect(lastClose, `${file} carries a style block`).toBeGreaterThan(0)
+    const outside = `${content!}\n\n/* tags below the title (a comment is not text) */\n.tags-below {\n  display: flex;\n}\n`
+    const red = runLaw('L39', new Map([[file, outside]]), false, LAW_CTX)
+    const expectLine = content!.split('\n').length + 3 // the blank, the comment, then the rule
+    expect(red.map((v) => `${v.file}:${v.line}`)).toEqual([`${file}:${expectLine}`])
+    expect(red[0]!.text).toContain('.tags-below {')
+    expect(red[0]!.text).toContain('text outside every block')
+    const moved = `${content!.slice(0, lastClose)}\n.tags-below {\n  display: flex;\n}\n${content!.slice(lastClose)}`
+    expect(runLaw('L39', new Map([[file, moved]]), false, LAW_CTX)).toEqual([])
+    // every .vue of the corpus is read: the law is corpus-wide over the files the gate holds
+    const vues = [...corpus.keys()].filter((f) => f.startsWith('web/src/') && f.endsWith('.vue'))
+    expect(vues.length).toBeGreaterThan(200)
+    expect(runLaw('L39', new Map(vues.map((f) => [f, corpus.get(f)!])), false, LAW_CTX)).toEqual([])
   })
 
   it('L38 (fix-a11y-floors-and-popovers, P7): the corpus reads ZERO, TorPopover.vue is the one file under web/src with an <NPopover tag, and its known lists and waivers are empty', () => {
@@ -437,9 +471,9 @@ describe('the anatomy laws, scoped to the migrated views (L26 to L36)', () => {
   const anatomyFiles: Files = new Map([...corpus].filter(([path]) => reach.inReach(path)))
   const ANATOMY_CTX: LawContext = { anatomy: { views: MIGRATED_VIEWS, inReachOf: reach.inReachOf } }
 
-  it('the registries: ANATOMY_LAW_IDS is L26 to L36, LAW_IDS is L1 to L25, L37 (the filled primary\'s ring) and L38 (the one popover engine), both numbered after the anatomy took L26 to L36, and the two never meet', () => {
+  it('the registries: ANATOMY_LAW_IDS is L26 to L36, LAW_IDS is L1 to L25, L37 (the filled primary\'s ring), L38 (the one popover engine) and L39 (no rule outside a style block), both numbered after the anatomy took L26 to L36, and the two never meet', () => {
     expect(ANATOMY_LAW_IDS).toEqual(['L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36'])
-    expect(LAW_IDS).toEqual([...Array.from({ length: 25 }, (_, i) => `L${i + 1}`), 'L37', 'L38'])
+    expect(LAW_IDS).toEqual([...Array.from({ length: 25 }, (_, i) => `L${i + 1}`), 'L37', 'L38', 'L39'])
   })
 
   it('the reach is whole: every listed view has a zones.md block, and every rows file exists and sits in its view\'s reach', () => {

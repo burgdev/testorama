@@ -360,11 +360,27 @@ const label = computed(() =>
     :class="{ compact }"
     data-testid="milestone-combobox"
   >
+    <!-- THE HOST passes the engine's shift AND gives its panel a STABLE
+         width (fix-phone-tier-report-and-picker-defects, item 5; the
+         design-system mobile panel widths law: "the prop is the host's to
+         pass"): at 390 the panel hung 32px past the right edge ([72, 422])
+         and widened the page to 422 on three report surfaces. The engine
+         measures ONCE, at the card's first placed frame, and never again:
+         content-sized, this card was 306 wide at that frame (its rows land
+         a fetch later) and grew to 350 by the next — the shift read an
+         inside box and the growth overhung (measured frame by frame: 306 at
+         70ms, 350 at 88ms, the wrapper's translate empty throughout). The
+         width it settles at today at every tier with the seed, 350, given
+         here, makes the one measure read the box the card keeps; the shift
+         then brings it to [32, 382], the page 390. (An engine that measures
+         again on a card's growth is the engine's own question: returned.) -->
     <TorPopover
       :open="open"
       kind="dialog"
       label="Milestone"
       placement="bottom-start"
+      :width="350"
+      shift-into-view
       @update:open="onOpen"
     >
       <template #trigger="{ props: tp }">

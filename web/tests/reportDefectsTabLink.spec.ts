@@ -58,7 +58,7 @@ const TESTRUN = 'l1'
 const PROJECT = 'demo'
 const REPORT = `/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`
 const RUNS_LIST = `/spaces/general/projects/${PROJECT}/testruns`
-const DEFECT_ID = 'dfx_1'
+const DEFECT_ID = 'dfc_1' // the WIRE prefix (entityId): the report's pick kind is the id's own grammar
 
 const run: TestRunDetail = {
   id: TESTRUN, projectId: PROJECT, lifecycle: 'finished', verdict: 'failed',
@@ -145,7 +145,7 @@ function mockApi() {
       return {
         data: [
           { id: 'sg1', projectId: PROJECT, kind: 'fingerprint', defectId: DEFECT_ID, caseId: 'case-1', resultId: 'ra', category: 'product', state: 'open', sampleMessage: 'Failed: login matrix', occurrences: 4, firstSeenAt: 1, lastSeenAt: 2 },
-          { id: 'sg2', projectId: PROJECT, kind: 'fingerprint', defectId: 'dfx_other', caseId: 'case-2', resultId: 'rb', category: 'product', state: 'open', sampleMessage: 'unrelated', occurrences: 1, firstSeenAt: 1, lastSeenAt: 2 },
+          { id: 'sg2', projectId: PROJECT, kind: 'fingerprint', defectId: 'dfc_other', caseId: 'case-2', resultId: 'rb', category: 'product', state: 'open', sampleMessage: 'unrelated', occurrences: 1, firstSeenAt: 1, lastSeenAt: 2 },
         ],
         page: { total: 2 },
       }
@@ -193,10 +193,10 @@ describe("the report's Defects tab (fix-defect-surfaces-2 C: the FLAT LIST + the
     await settle()
     // the flat list names the run's defect; the feed's landing
     // auto-picked it (the newest row)
-    const row = wrapper.find('[data-row-id="dfx_1"]')
+    const row = wrapper.find('[data-row-id="dfc_1"]')
     expect(row.exists()).toBe(true)
     expect(row.text()).toContain('Failed: login matrix')
-    expect(wrapper.find('[data-row-id="dfx_1"][aria-selected="true"]').exists()).toBe(true)
+    expect(wrapper.find('[data-row-id="dfc_1"][aria-selected="true"]').exists()).toBe(true)
     // the FULL DefectView rides the right column (the owner: "When I
     // select a defect show the defect details on the right")
     const dv = wrapper.find('[data-testid="defect-view"]')
@@ -218,7 +218,7 @@ describe("the report's Defects tab (fix-defect-surfaces-2 C: the FLAT LIST + the
     await settle()
     await wrapper.find('[data-testid="pane-tab-defects"]').trigger('click')
     await settle()
-    // the auto-picked dfx_1's tests ride the DETAIL column now
+    // the auto-picked dfc_1's tests ride the DETAIL column now
     const pane = wrapper.find('[data-testid="run-defect-detail"] [data-testid="run-defect-tests"]')
     expect(pane.exists()).toBe(true)
     expect(pane.text()).toContain('test_login') // the joined display name
@@ -229,7 +229,7 @@ describe("the report's Defects tab (fix-defect-surfaces-2 C: the FLAT LIST + the
     await wrapper.find('[data-testid="run-defect-test-ra"]').trigger('click')
     await settle()
     expect(decodeURIComponent(router.currentRoute.value.hash)).toContain('ra')
-    expect(wrapper.find('[data-testid="run-defects-body"] [data-row-id="dfx_1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="run-defects-body"] [data-row-id="dfc_1"]').exists()).toBe(true)
     expect(wrapper.find('.rp-detail-body').exists()).toBe(true)
     wrapper.unmount()
   })
@@ -247,7 +247,7 @@ describe("the report's Defects tab (fix-defect-surfaces-2 C: the FLAT LIST + the
     // this run's queue (?testrun=) is empty: NO queue rows, the chip
     // disabled at its honest whole-set zero
     expect(body.find('[data-testid="status-queue"]').attributes('disabled')).toBeDefined()
-    expect(body.findAll('[data-row-id]')).toHaveLength(1) // dfx_1 only
+    expect(body.findAll('[data-row-id]')).toHaveLength(1) // dfc_1 only
     // the retired merge-candidate lane never renders
     expect(body.text()).not.toContain('Merge suggestions')
     // a queue row for a FOREIGN defect (the registry-wide feed) never

@@ -1,0 +1,430 @@
+/**
+ * THE REPORT'S ATTACHMENTS TAB BELOW 1024 (openspec fix-phone-tier-report-and-
+ * picker-defects, design 1). THE FINDING (measured on the tip,
+ * phn-spec-logs/cont/item1-attachments-preview): at 820 and 390 touch, in
+ * both themes, 9 of 9 inputs on the tab's three rows (a click, Enter, a real
+ * tap) opened NOTHING — the row banded, the hash stayed `#tab=attachments`,
+ * no sheet mounted; the pick was view state whose one reader was the wide
+ * plane's block. THE RULING: the Defects tab's landed shape on the sibling —
+ * the pick is URL state at every tier (`pick=<id>`, the artifact's bare id:
+ * its kind is the id's own grammar), and below 1024 a picked row opens the
+ * report's ONE detail sheet carrying the wide plane's payload whole.
+ *
+ *   pin 1  at 390 touch, both themes: the file row and the two captures TAPPED
+ *          open the sheet over the MOUNTED list ("Attachment preview", Back
+ *          "Attachments", no title, the expanded chip inside, no pager
+ *          cluster) on `#tab=attachments&pick=<id>`; browser Back returns to
+ *          the list, Forward re-opens; the sheet's Back row is a dismissal (a
+ *          replace: the history's length is unchanged)
+ *   pin 2  the keyboard: Enter on the row opens; Escape closes through the
+ *          URL; focus returns to the row
+ *   pin 3  the entry state: the tab opens UNBANDED at 390, no sheet, the
+ *          header back reads the runs list
+ *   pin 4  the share link at every tier: `#tab=attachments&pick=<id>` opens
+ *          the sheet at 390 and 820; a reload at 1440 opens the plane
+ *   pin 5  the kept pick: at wide a tab click keeps it unshown and its
+ *          preview returns with the tab; on a phone, over the unshown pick,
+ *          the Overview verb pushes the run-summary sheet and drops the pick,
+ *          Back returns to the tab with the pick standing
+ *   pin 6  the toggle: the picked row's second click drops the pick by a
+ *          replace (the history's length unchanged)
+ *   floors the sheet's Back row and the sheet's own box inside the viewport,
+ *          MEASURED with elementFromPoint (never read off a style)
+ *
+ * THE JOURNEY'S RUN IS ITS OWN (design 8, hazard 1: never a seeded run,
+ * whose badges other journeys count). Through the public API: a testrun
+ * carrying GLOBAL artifacts — a stdout capture, a stderr capture and one
+ * file attachment — finished, and hidden at the end. Both themes by the H1
+ * recipe (ds-defects-floors.e2e.ts). The fetch guard (`clean`) reads at each
+ * step.
+ */
+import { expect, type Page } from '@playwright/test'
+import { test, appReady } from './helpers'
+
+// 390 touch: a phone viewport with a coarse pointer (the 44px floors' media
+// query answers), reduced motion on (the pins read a settled layout; the
+// sheet's slide is the UI pairs' evidence)
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' })
+
+const VW = 390
+const VH = 844
+const PROJECT = 'demo'
+
+interface OwnRun {
+  id: string
+  file: string
+  stderr: string
+  stdout: string
+}
+
+/** one testrun with three global artifacts (the Attachments tab lists
+ *  globals only: the file attachment and the two captures) and ONE passing
+ *  result: a resultless run synthesizes no report, and the page's search-index
+ *  fetch then 404s (the fetch guard's zero-failed-fetches law); a result also
+ *  keeps the run off the fresh-run Meta default, so the Attachments tab's
+ *  facts are the tab's own at every tier */
+async function createOwnRun(page: Page): Promise<OwnRun> {
+  const nonce = Date.now().toString(36)
+  const now = Date.now()
+  const made = await page.request.post(`/api/v1/projects/${PROJECT}/testruns`, {
+    data: { external_ref: `journey-attachments-sheet#${nonce}`, title: 'Journey attachments sheet' },
+  })
+  expect(made.ok(), 'the journey creates its own testrun').toBe(true)
+  const id = ((await made.json()) as { id?: string }).id
+  expect(id, 'the created testrun carries its id').toBeTruthy()
+  const posted = await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${id}/results`, {
+    data: [
+      {
+        uuid: `journey-attachments-sheet-pass-${nonce}`, name: 'artifacts/pass', fullName: 'com.journey.attachments.AttachmentsTest.pass',
+        status: 'passed', stage: 'finished', start: now, stop: now + 400,
+      },
+    ],
+  })
+  expect(posted.ok(), 'the journey posts one passing result').toBe(true)
+  const base = `/api/v1/projects/${PROJECT}/testruns/${id}/artifacts`
+  const out = await page.request.post(base, { data: { kind: 'stdout', content: 'suite boot\nran 3 tests\n' } })
+  expect(out.ok(), 'the journey posts a stdout capture').toBe(true)
+  const err = await page.request.post(base, { data: { kind: 'stderr', content: 'warning: deprecated flag\n' } })
+  expect(err.ok(), 'the journey posts a stderr capture').toBe(true)
+  const file = await page.request.post(base, {
+    multipart: { file: { name: 'ci-log.txt', mimeType: 'text/plain', buffer: Buffer.from(`CI log ${nonce}\nline two\n`) } },
+  })
+  expect(file.ok(), 'the journey posts a file attachment').toBe(true)
+  const finished = await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${id}/finish`, { data: { finish_reason: 'explicit' } })
+  expect(finished.ok(), 'the journey finishes its run').toBe(true)
+  // the ids the tab's rows carry: the run's own artifact list, the tab's
+  // source (the POST answers' shapes differ by kind: the list is the truth)
+  const list = ((await (await page.request.get(base)).json()) as { data?: { artifacts?: { id: string; kind: string; name: string }[] } }).data?.artifacts ?? []
+  const byKind = (kind: string) => {
+    const hit = list.find((a) => a.kind === kind)
+    expect(hit?.id, `the run lists its ${kind} artifact`).toBeTruthy()
+    return hit!.id
+  }
+  return { id: id!, file: byKind('attachment'), stderr: byKind('stderr'), stdout: byKind('stdout') }
+}
+
+/** leave no trace on the shared server: the run hidden (best-effort: a
+ *  cleanup step must never mask a test's own failure) */
+async function cleanOwnRun(page: Page, runId: string): Promise<void> {
+  await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${runId}/hide`, { data: { reason: 'journey attachments sheet: hidden at the end' } })
+}
+
+/** both themes by the H1 recipe (ds-defects-floors.e2e.ts): the media AND
+ *  the stored mode, so the resolved scheme is the theme whatever the
+ *  boot's `system` default reads. The stored mode belongs to the app's
+ *  ORIGIN, so it is written from inside a page of that origin and the
+ *  goto that follows boots on it (stacked init scripts have no order) */
+async function setTheme(page: Page, theme: 'light' | 'dark', url: string): Promise<void> {
+  await page.emulateMedia({ colorScheme: theme })
+  await page.goto(url)
+  await page.evaluate((t) => localStorage.setItem('testorama.theme', t), theme)
+  await page.goto(url)
+  await appReady(page)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+}
+
+const reportUrl = (id: string) => `/projects/${PROJECT}/testruns/${id}/report`
+const rowSel = (id: string) => `[data-testid="run-global-row-${id}"]`
+
+/** the sheet, portaled to body (the report/defects/cases contract's testid) */
+const sheet = (page: Page) => page.getByTestId('detail-sheet')
+
+async function openTab(page: Page, own: OwnRun, theme: 'light' | 'dark'): Promise<void> {
+  await setTheme(page, theme, reportUrl(own.id))
+  await page.getByTestId('pane-tab-attachments').click()
+  await expect(page).toHaveURL(/#tab=attachments$/)
+  await expect(page.locator(rowSel(own.file))).toBeVisible()
+  await expect(page.locator(rowSel(own.stderr))).toBeVisible()
+  await expect(page.locator(rowSel(own.stdout))).toBeVisible()
+}
+
+/** the sheet's facts at the pick of `id` (the expanded chip, its name) */
+async function expectAttachmentSheet(page: Page, own: OwnRun, id: string, name: string): Promise<void> {
+  await expect(page).toHaveURL(new RegExp(`#tab=attachments&pick=${id}$`))
+  const dialog = sheet(page)
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveAttribute('aria-label', 'Attachment preview')
+  const back = dialog.getByTestId('detail-sheet-back')
+  await expect(back).toHaveText('Attachments')
+  await expect(back).toHaveAttribute('aria-label', 'Back to Attachments')
+  // M11: no title — the chip's summary row is the one heading
+  await expect(dialog.locator('.tor-sheet-title')).toHaveCount(0)
+  // no pager cluster: the tab has no step
+  await expect(dialog.getByTestId('defect-pager-pos')).toHaveCount(0)
+  await expect(dialog.getByTestId('defect-prev')).toHaveCount(0)
+  await expect(dialog.getByTestId('report-pager-pos')).toHaveCount(0)
+  // the wide plane's payload whole: the shared AttachmentChip expanded
+  const preview = dialog.getByTestId('run-attachment-preview')
+  await expect(preview).toBeVisible()
+  await expect(preview.locator('.att').first()).toBeVisible()
+  await expect(preview).toContainText(name)
+  // the list stays mounted under the overlay (never unmounted, never a swap)
+  await expect(page.getByTestId('run-attachments-body')).toHaveCount(1)
+  for (const other of [own.file, own.stderr, own.stdout]) await expect(page.locator(rowSel(other))).toHaveCount(1)
+  // the picked row is banded, its siblings are not
+  await expect(page.locator(rowSel(id))).toHaveAttribute('aria-pressed', 'true')
+  for (const other of [own.file, own.stderr, own.stdout].filter((x) => x !== id)) {
+    await expect(page.locator(rowSel(other))).not.toHaveAttribute('aria-pressed', 'true')
+  }
+  // below 1024 there is no right plane; the sheet is the page
+  await expect(page.locator('.rp-right')).toHaveCount(0)
+}
+
+/** the effective hit box of `sel`'s first match: from its centre, walk each
+ *  way while elementFromPoint stays inside the control — a clipping ancestor
+ *  or a later sibling painting over it shrinks the measure, as a finger
+ *  would find it (the floors law; never a pseudo-element's computed height) */
+async function hitBox(page: Page, sel: string): Promise<{ w: number; h: number }> {
+  return page.evaluate(
+    (s) => {
+      const el = document.querySelector<HTMLButtonElement>(s)
+      if (!el) return { w: -1, h: -1 }
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      const r = el.getBoundingClientRect()
+      const cxs = [Math.floor(r.left + r.width / 2), Math.ceil(r.left + r.width / 2)]
+      const cys = [Math.floor(r.top + r.height / 2), Math.ceil(r.top + r.height / 2)]
+      const inside = (x: number, y: number) => {
+        const hit = document.elementFromPoint(x, y)
+        return !!hit && (hit === el || el.contains(hit))
+      }
+      const walk = (dx: number, dy: number, cx: number, cy: number) => {
+        let n = 0
+        while (n < 80 && inside(cx + dx * (n + 1), cy + dy * (n + 1))) n++
+        return n
+      }
+      let w = 0
+      let h = 0
+      for (const cx of cxs) {
+        for (const cy of cys) {
+          if (!inside(cx, cy)) continue
+          w = Math.max(w, walk(-1, 0, cx, cy) + walk(1, 0, cx, cy) + 1)
+          h = Math.max(h, walk(0, -1, cx, cy) + walk(0, 1, cx, cy) + 1)
+        }
+      }
+      return { w, h }
+    },
+    sel,
+  )
+}
+
+/** the sheet whole inside the viewport, its Back row hitting the 44px floor */
+async function expectSheetFloors(page: Page, where: string): Promise<void> {
+  const box = await page.evaluate(() => {
+    const dialog = document.querySelector('[data-testid="detail-sheet"]')
+    if (!dialog) return null
+    const r = dialog.getBoundingClientRect()
+    return { x: r.left, y: r.top, right: r.right, bottom: r.bottom }
+  })
+  expect(box, `${where}: the sheet is on the page`).toBeTruthy()
+  expect(box!.x, `${where}: the sheet's left edge`).toBeGreaterThanOrEqual(0)
+  expect(box!.y, `${where}: the sheet's top edge`).toBeGreaterThanOrEqual(0)
+  expect(box!.right, `${where}: the sheet's right edge inside ${VW}`).toBeLessThanOrEqual(VW)
+  expect(box!.bottom, `${where}: the sheet's bottom edge inside ${VH}`).toBeLessThanOrEqual(VH)
+  expect(box!.right - box!.x, `${where}: the sheet spans the phone's width`).toBeGreaterThanOrEqual(VW - 1)
+  const back = await hitBox(page, '[data-testid="detail-sheet"] [data-testid="detail-sheet-back"]')
+  expect(back.w, `${where}: the Back row hits 44 wide`).toBeGreaterThanOrEqual(44)
+  expect(back.h, `${where}: the Back row hits 44 tall`).toBeGreaterThanOrEqual(44)
+  console.log(`${where}: floors ${JSON.stringify({ back })}; sheet ${JSON.stringify(box)}`)
+}
+
+/** the fixture's scope: the run is CREATED first (so the finally can hide it
+ *  whatever the pin found), the pin runs on the finished fixture */
+async function withOwnRun(page: Page, body: (own: OwnRun) => Promise<void>): Promise<void> {
+  const own = await createOwnRun(page)
+  try {
+    await body(own)
+  } finally {
+    await cleanOwnRun(page, own.id)
+  }
+}
+
+test('pin 1: at 390 touch, both themes, the file row and the two captures tapped open the sheet over the mounted list on #tab=attachments&pick=<id>; Back returns, Forward re-opens, the sheet\'s Back is a dismissal', async ({ page, clean }) => {
+  await withOwnRun(page, async (own) => {
+    clean('the journey\'s own run: a stdout capture, a stderr capture, a file attachment')
+    for (const theme of ['light', 'dark'] as const) {
+      await openTab(page, own, theme)
+
+      // ── THE FILE row tapped. THE BEFORE (the tip): the tap banded the row
+      // and painted NOTHING — no sheet, the hash unmoved; the facts are
+      // logged so the red and the green read the same three lines
+      await page.locator(rowSel(own.file)).tap()
+      await page.waitForTimeout(500)
+      console.log(`${theme}: after the tap -> ${JSON.stringify(await page.evaluate((sel) => ({
+        hash: location.hash,
+        sheets: document.querySelectorAll('[data-testid="detail-sheet"]').length,
+        banded: !!document.querySelector(`${sel}[aria-pressed="true"]`),
+      }), rowSel(own.file)))}`)
+      await expectAttachmentSheet(page, own, own.file, 'ci-log.txt')
+      // the modal law: the page beneath is inert (the strip, the Overview verb)
+      await expect(page.locator('#app')).toHaveAttribute('inert', '')
+      await expectSheetFloors(page, `${theme}: the file row's sheet`)
+      clean(`${theme}: the file row's sheet`)
+
+      // browser Back returns to the list where it was; Forward re-opens
+      await page.goBack()
+      await expect(page).toHaveURL(/#tab=attachments$/)
+      await expect(sheet(page)).toBeHidden()
+      await expect(page.locator(rowSel(own.file))).toBeVisible()
+      await expect(page.locator(`${rowSel(own.file)}[aria-pressed="true"]`)).toHaveCount(0)
+      await page.goForward()
+      await expectAttachmentSheet(page, own, own.file, 'ci-log.txt')
+      clean(`${theme}: Back to the list, Forward re-opens`)
+
+      // Escape closes through the URL (the primitive's law; pin 2 reads the focus)
+      await page.keyboard.press('Escape')
+      await expect(page).toHaveURL(/#tab=attachments$/)
+      await expect(sheet(page)).toBeHidden()
+
+      // ── THE TWO CAPTURES tapped, each its own pick
+      await page.locator(rowSel(own.stderr)).tap()
+      await expectAttachmentSheet(page, own, own.stderr, 'stderr')
+      await expectSheetFloors(page, `${theme}: the stderr capture's sheet`)
+      clean(`${theme}: the stderr capture's sheet`)
+      await sheet(page).getByTestId('detail-sheet-back').tap()
+      await expect(page).toHaveURL(/#tab=attachments$/)
+      await expect(sheet(page)).toBeHidden()
+      await page.locator(rowSel(own.stdout)).tap()
+      await expectAttachmentSheet(page, own, own.stdout, 'stdout')
+      clean(`${theme}: the stdout capture's sheet`)
+
+      // ── the sheet's Back row is a DISMISSAL, not a navigation: the segment
+      // replaces away, the history's length is unchanged, and browser Back
+      // lands on the entry BENEATH the tab's — never on the dismissed pick
+      const historyAtPick = await page.evaluate(() => history.length)
+      await sheet(page).getByTestId('detail-sheet-back').tap()
+      await expect(page).toHaveURL(/#tab=attachments$/)
+      await expect(sheet(page)).toBeHidden()
+      expect(await page.evaluate(() => history.length), `${theme}: the dismissal added no entry`).toBe(historyAtPick)
+      await page.goBack()
+      await expect(page).toHaveURL((u) => !u.hash.includes('pick='))
+      await expect(sheet(page)).toBeHidden()
+      await expect(page.locator('[data-testid="run-attachments-body"] [aria-pressed="true"]')).toHaveCount(0)
+      clean(`${theme}: the capture's sheet dismissed`)
+    }
+  })
+})
+
+test('pin 2: the keyboard at 390 — Enter on the row opens the sheet, Escape closes it through the URL, focus returns to that row', async ({ page, clean }) => {
+  await withOwnRun(page, async (own) => {
+    await openTab(page, own, 'light')
+    await page.locator(rowSel(own.stderr)).focus()
+    await page.keyboard.press('Enter')
+    await expectAttachmentSheet(page, own, own.stderr, 'stderr')
+    clean('Enter on the row opens the sheet')
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL(/#tab=attachments$/)
+    await expect(sheet(page)).toBeHidden()
+    // focus is back on the opener: that row
+    await expect.poll(() => page.evaluate((sel) => document.activeElement?.matches(sel) ?? false, rowSel(own.stderr)), { message: 'focus returns to the row' }).toBe(true)
+    clean('Escape closes the sheet, focus returns')
+  })
+})
+
+test('pin 3: the Attachments tab opens UNBANDED at 390 with no pick in the URL — the list is the page, no sheet, no preview, the back reads the runs list', async ({ page, clean }) => {
+  await withOwnRun(page, async (own) => {
+    for (const theme of ['light', 'dark'] as const) {
+      await setTheme(page, theme, `${reportUrl(own.id)}#tab=attachments`)
+      await expect(page.locator(rowSel(own.file))).toBeVisible()
+      await expect(page.locator('[data-testid="run-attachments-body"] [aria-pressed="true"]')).toHaveCount(0)
+      await expect(page.locator('[data-testid="run-attachments-body"] .sel')).toHaveCount(0)
+      await expect(sheet(page)).toHaveCount(0)
+      await expect(page.locator('.rp-right')).toHaveCount(0)
+      await expect(page).toHaveURL(/#tab=attachments$/)
+      await expect(page.getByTestId('report-back-btn')).toHaveAttribute('title', 'Back to test runs')
+      clean(`${theme}: the tab opens unbanded`)
+    }
+  })
+})
+
+test('pin 4: the share link at every tier — #tab=attachments&pick=<id> opens the sheet at 390 and 820; a reload at 1440 opens the plane, the row banded', async ({ page, clean }) => {
+  await withOwnRun(page, async (own) => {
+    const link = `${reportUrl(own.id)}#tab=attachments&pick=${own.file}`
+    // the theme is set from a page that opens no sheet (appReady reads the
+    // nav, which the open sheet's inert set hides); the link then loads cold
+    await setTheme(page, 'light', reportUrl(own.id))
+    // 390 (this file's viewport): the sheet
+    await page.goto(link)
+    await expectAttachmentSheet(page, own, own.file, 'ci-log.txt')
+    clean('390: the share link opens the sheet')
+    // 820: the sheet below wide
+    await page.setViewportSize({ width: 820, height: 900 })
+    await page.goto(link)
+    await expectAttachmentSheet(page, own, own.file, 'ci-log.txt')
+    clean('820: the share link opens the sheet')
+    // 1440: a reload opens the right PLANE, the row banded, no sheet
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(link)
+    await appReady(page)
+    await expect(page.locator(rowSel(own.file))).toHaveAttribute('aria-pressed', 'true')
+    const plane = page.locator('.rp-right [data-testid="run-attachment-preview"]')
+    await expect(plane).toBeVisible()
+    await expect(plane).toContainText('ci-log.txt')
+    await expect(sheet(page)).toHaveCount(0)
+    await expect(page).toHaveURL(new RegExp(`#tab=attachments&pick=${own.file}$`))
+    await expect(page.locator('.rp-right [data-testid="run-defect-detail"]')).toHaveCount(0)
+    await expect(page.getByTestId('report-back-btn')).toHaveAttribute('title', 'Back to the attachments list')
+    clean('1440: the reload opens the plane')
+  })
+})
+
+test('pin 5: the kept pick — at wide a tab click keeps it unshown and its preview returns with the tab; on a phone, over the unshown pick, the Overview verb pushes the run-summary sheet and drops the pick, Back returns', async ({ page, clean }) => {
+  await withOwnRun(page, async (own) => {
+    // WIDE: the strip is live over the preview's plane
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await setTheme(page, 'light', `${reportUrl(own.id)}#tab=attachments`)
+    await page.locator(rowSel(own.stdout)).click()
+    await expect(page).toHaveURL(new RegExp(`#tab=attachments&pick=${own.stdout}$`))
+    await expect(page.locator('.rp-right [data-testid="run-attachment-preview"]')).toBeVisible()
+    clean('wide: the stdout capture picked')
+    await page.getByTestId('pane-tab-meta').click()
+    await expect(page).toHaveURL(new RegExp(`#tab=meta&pick=${own.stdout}$`))
+    await expect(page.locator('[data-testid="run-attachment-preview"]')).toHaveCount(0)
+    await expect(page.getByTestId('report-back-btn')).toHaveAttribute('title', 'Back to test runs')
+    await page.getByTestId('pane-tab-attachments').click()
+    await expect(page).toHaveURL(new RegExp(`#tab=attachments&pick=${own.stdout}$`))
+    await expect(page.locator('.rp-right [data-testid="run-attachment-preview"]')).toBeVisible()
+    await expect(page.locator(rowSel(own.stdout))).toHaveAttribute('aria-pressed', 'true')
+    clean('wide: the preview returns with the tab')
+    // THE PHONE: the shared link's shape — the pick beside another tab (the
+    // sheet's inert set makes the strip unreachable below 1024 while the
+    // pick is shown)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`${reportUrl(own.id)}#tab=meta&pick=${own.stdout}`)
+    await appReady(page)
+    await expect(page.getByTestId('pane-tab-meta')).toHaveAttribute('aria-selected', 'true')
+    await expect(sheet(page)).toHaveCount(0)
+    clean('phone: the unshown pick under the Meta tab')
+    const historyBefore = await page.evaluate(() => history.length)
+    await page.getByTestId('report-overview-btn').tap()
+    await expect(page).toHaveURL(/#tab=meta&summary$/)
+    await expect(sheet(page)).toHaveAttribute('aria-label', 'Run overview')
+    expect(await page.evaluate(() => history.length), 'the summary push added its entry').toBe(historyBefore + 1)
+    clean('phone: the Overview push over the unshown pick')
+    await page.goBack()
+    await expect(page).toHaveURL(new RegExp(`#tab=meta&pick=${own.stdout}$`))
+    await expect(sheet(page)).toBeHidden()
+    await expect(page.getByTestId('pane-tab-meta')).toHaveAttribute('aria-selected', 'true')
+    clean('phone: Back returns to the tab with the pick unshown')
+  })
+})
+
+test('pin 6: the toggle at wide — the picked row\'s second click drops the pick by a replace (the history\'s length unchanged), the preview folds', async ({ page, clean }) => {
+  await withOwnRun(page, async (own) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await setTheme(page, 'light', `${reportUrl(own.id)}#tab=attachments`)
+    await page.locator(rowSel(own.file)).click()
+    await expect(page).toHaveURL(new RegExp(`#tab=attachments&pick=${own.file}$`))
+    await expect(page.locator('.rp-right [data-testid="run-attachment-preview"]')).toBeVisible()
+    clean('wide: the file picked')
+    const historyAtPick = await page.evaluate(() => history.length)
+    await page.locator(rowSel(own.file)).click()
+    await expect(page).toHaveURL(/#tab=attachments$/)
+    await expect(page.locator('.rp-right [data-testid="run-attachment-preview"]')).toHaveCount(0)
+    await expect(page.locator(`${rowSel(own.file)}[aria-pressed="true"]`)).toHaveCount(0)
+    expect(await page.evaluate(() => history.length), 'the toggle replaced: no new entry').toBe(historyAtPick)
+    // browser Back never re-opens the toggled-off pick
+    await page.goBack()
+    await expect(page).toHaveURL((u) => !u.hash.includes('pick='))
+    clean('wide: the toggle dropped the pick')
+  })
+})

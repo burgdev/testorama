@@ -576,8 +576,12 @@ li[draggable='true']:active {
   opacity: 0.5;
   cursor: default;
 }
-</style>
 
+/* (fix-phone-tier-report-and-picker-defects, item 7: the nine rules below
+ * stood AFTER the file's closing style tag since 20e93fa8, where the SFC
+ * compiler drops top-level text in silence — the member chips and the
+ * ungrouped rows rendered unstyled; moved inside the block, the values as
+ * written. Law L39.) */
 /* group member chips */
 .group-members {
   display: inline-flex;
@@ -642,3 +646,4 @@ li[draggable='true']:active {
   font: inherit;
   font-size: var(--tor-text-xs);
 }
+</style>

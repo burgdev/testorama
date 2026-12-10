@@ -98,17 +98,18 @@ const treeChildren = (): { data: TreeResult } => ({
   },
 })
 
-/** the run's three defects — dfx_1 is the newest (the auto-pick),
- *  dfx_3's tests INCLUDE ra (the survival case), dfx_2's do not */
+/** the run's three defects — dfc_1 is the newest (the auto-pick),
+ *  dfc_3's tests INCLUDE ra (the survival case), dfc_2's do not */
 const defectRows = [
-  { id: 'dfx_1', projectId: PROJECT, title: 'Failed: login matrix', state: 'known', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 40, occurrences: 5 },
-  { id: 'dfx_2', projectId: PROJECT, title: 'Broken: payment rail', state: 'new', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 30, occurrences: 3 },
-  { id: 'dfx_3', projectId: PROJECT, title: 'Failed: login and payment', state: 'known', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 20, occurrences: 7 },
+  // the ids wear the WIRE prefix dfc_ (entityId): the report's pick kind is the id's own grammar
+  { id: 'dfc_1', projectId: PROJECT, title: 'Failed: login matrix', state: 'known', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 40, occurrences: 5 },
+  { id: 'dfc_2', projectId: PROJECT, title: 'Broken: payment rail', state: 'new', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 30, occurrences: 3 },
+  { id: 'dfc_3', projectId: PROJECT, title: 'Failed: login and payment', state: 'known', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 20, occurrences: 7 },
 ]
 const OCCURRENCES: Record<string, string[]> = {
-  dfx_1: ['ra'],
-  dfx_2: ['rc'],
-  dfx_3: ['ra', 'rc'],
+  dfc_1: ['ra'],
+  dfc_2: ['rc'],
+  dfc_3: ['ra', 'rc'],
 }
 
 /** deferred gates: when a gate is set, that feed's response waits on
@@ -156,7 +157,7 @@ function mockApi() {
     }
     // the DETAIL fetch (the full DefectView on the right): the defect
     // row reshaped as the detail envelope
-    const dm = /\/defects\/(dfx_\d+)(\/|$)/.exec(u)
+    const dm = /\/defects\/(dfc_\d+)(\/|$)/.exec(u)
     if (dm && !u.includes('/issues') && !u.includes('/timeline') && !u.includes('/activity')) {
       const d = defectRows.find((x) => x.id === dm[1])
       return { data: { defect: d, links: [], occurrences: [], mutes: [] } }
@@ -234,14 +235,14 @@ describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat un
     expect(body.exists()).toBe(true)
     // the flat list: every row, defects first — no picker anywhere
     // the lane's own rows (two-line RegistryRow anatomy, data-row-id)
-    expect(body.find('[data-row-id="dfx_1"]').exists()).toBe(true)
-    expect(body.find('[data-row-id="dfx_2"]').exists()).toBe(true)
-    expect(body.find('[data-row-id="dfx_3"]').exists()).toBe(true)
+    expect(body.find('[data-row-id="dfc_1"]').exists()).toBe(true)
+    expect(body.find('[data-row-id="dfc_2"]').exists()).toBe(true)
+    expect(body.find('[data-row-id="dfc_3"]').exists()).toBe(true)
     expect(body.find('[data-testid="run-defect-picker"]').exists()).toBe(false)
     // the landing auto-picks the first row (the feed's newest); the selected
     // row is TorListRow's treeitem (RegistryRow.vue:388-391 `:selected="current"`,
     // `:aria-selected="current || undefined"`)
-    expect(body.find('[data-row-id="dfx_1"][aria-selected="true"]').exists()).toBe(true)
+    expect(body.find('[data-row-id="dfc_1"][aria-selected="true"]').exists()).toBe(true)
     // the RIGHT column: the run-scoped tests list + the FULL DefectView
     const detail = wrapper!.find('[data-testid="run-defect-detail"]')
     expect(detail.find('[data-testid="run-defect-tests"]').exists()).toBe(true)
@@ -257,7 +258,7 @@ describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat un
     expect(ridOf(router.currentRoute.value.hash)).toBe('ra')
     // the flat list stays in the tab body (never covered by a detail)
     const rows = wrapper!.find('[data-testid="run-defects-body"]')
-    expect(rows.find('[data-row-id="dfx_1"]').exists()).toBe(true)
+    expect(rows.find('[data-row-id="dfc_1"]').exists()).toBe(true)
     expect(rows.text()).toContain('Failed: login matrix')
     // the test detail owns the plane (the #rid law wins over the
     // defect detail); Back returns to the defect detail — the pick
@@ -277,14 +278,14 @@ describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat un
     await wrapper!.find('[data-testid="run-defect-test-ra"]').trigger('click')
     await settle()
     expect(ridOf(router.currentRoute.value.hash)).toBe('ra')
-    // pick dfx_2 (its tests do NOT include ra) — no close gesture, and
+    // pick dfc_2 (its tests do NOT include ra) — no close gesture, and
     // the open test SURVIVES: the #rid law stays every test open's own
-    await wrapper!.find('[data-row-id="dfx_2"] .dopen').trigger('click')
+    await wrapper!.find('[data-row-id="dfc_2"] .dopen').trigger('click')
     await settle()
     expect(ridOf(router.currentRoute.value.hash)).toBe('ra')
     expect(wrapper!.find('.rp-detail-body').exists()).toBe(true)
-    // the selection moved to dfx_2 (the flat list's own state)
-    expect(wrapper!.find('[data-row-id="dfx_2"][aria-selected="true"]').exists()).toBe(true)
+    // the selection moved to dfc_2 (the flat list's own state)
+    expect(wrapper!.find('[data-row-id="dfc_2"][aria-selected="true"]').exists()).toBe(true)
     // closing the test hands the plane BACK to the new defect's detail
     await wrapper!.find('[data-testid="report-close-selection"]').trigger('click')
     await settle()
@@ -305,7 +306,7 @@ describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat un
     // the Defects tab keeps its pick + its list (the master-detail
     // state is view state, Back only cleared the selection)
     expect(wrapper!.find('[data-testid="pane-tab-defects"]').attributes('aria-selected')).toBe('true')
-    expect(wrapper!.find('[data-testid="run-defects-body"] [data-row-id="dfx_1"]').exists()).toBe(true)
+    expect(wrapper!.find('[data-testid="run-defects-body"] [data-row-id="dfc_1"]').exists()).toBe(true)
     // Forward re-opens the detail (the deep-link law)
     router.forward()
     await settle()
@@ -325,16 +326,16 @@ describe('the Defects tab AS THE MAIN VIEW (fix-defect-surfaces-2 C: the flat un
     await settle()
     // the feed is deferred: the list renders its skeleton, no rows
     expect(wrapper.find('[data-testid="run-defects-loading"]').exists()).toBe(true)
-    expect(wrapper.find('[data-row-id="dfx_1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-row-id="dfc_1"]').exists()).toBe(false)
     releaseDefects()
     await settle()
     expect(wrapper.find('[data-testid="run-defects-loading"]').exists()).toBe(false)
-    expect(wrapper.find('[data-row-id="dfx_1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-row-id="dfc_1"]').exists()).toBe(true)
 
     // the occurrence walk defers next: the run-scoped tests skeleton
     let releaseOccurrences!: () => void
     gateOccurrences = new Promise((res) => (releaseOccurrences = res))
-    await wrapper.find('[data-row-id="dfx_2"] .dopen').trigger('click')
+    await wrapper.find('[data-row-id="dfc_2"] .dopen').trigger('click')
     await new Promise((r) => setTimeout(r, 30))
     expect(wrapper.find('[data-testid="run-defect-tests-loading"]').exists()).toBe(true)
     releaseOccurrences()

@@ -31,15 +31,19 @@
  * sheet over (selection writes DROP it — the canonical forms stay
  * sheet-less).
  *
- * THE DEFECTS TAB'S PICK (fix-defects-tab-390-no-detail): `pick=<id>` is
- * the picked row's WIRE id (a defect's dfc_…, a suggestion's sug_…),
- * escaped like the rid — kind-neutral, the code's own noun ("the
- * pick"). THE URL STATE OF THE PICK AT EVERY TIER: a pick PUSHES (its
- * write carries `tab=defects` and drops the summary segment, as a
- * selection does); a step, a dismissal and the hand-off REPLACE; the
- * selection and tab writes KEEP it (`selectionReportHash`,
+ * A TAB's PICK (fix-defects-tab-390-no-detail; the second kind,
+ * fix-phone-tier-report-and-picker-defects design 1): `pick=<id>` is the
+ * picked row's WIRE id, escaped like the rid — kind-neutral, the code's
+ * own noun ("the pick"). ONE segment, TWO KINDS, and THE KIND IS THE
+ * ID's OWN GRAMMAR (`pickKind`): a defect's dfc_… or a suggestion's
+ * sug_… is the Defects tab's pick; a run artifact's bare id is the
+ * Attachments tab's. Every reader judges the kind, and a tab reads its
+ * own kind's pick alone. THE URL STATE OF THE PICK AT EVERY TIER: a
+ * pick PUSHES (its write carries its OWN tab and drops the summary
+ * segment, as a selection does); a step, a dismissal and the hand-off
+ * REPLACE; the selection and tab writes KEEP it (`selectionReportHash`,
  * `tabReportHash`) — neither is the pick's end. Canonical order: rid,
- * tab, pick, summary. A pick with no tab segment reads on the Defects
+ * tab, pick, summary. A pick with no tab segment reads on its KIND's
  * tab; the summary rung never shares a hash with a pick (the Overview
  * push over an unshown pick drops it by construction).
  *
@@ -57,6 +61,8 @@
  * the artifact with one click).
  */
 
+import { kindOf } from './entityId'
+
 /** one parsed report hash: the selection + the EXPLICIT tab param
  *  (null = no param: the no-hash default applies, never a pinned tab)
  *  + the run-summary sheet flag */
@@ -66,11 +72,27 @@ export interface ReportHashState {
   /** the run-summary sheet rung: #summary (the Overview button below
    *  the wide tier) */
   summary: boolean
-  /** the Defects tab's picked row, by its wire id (`pick=<id>`). ABSENT
-   *  when the hash carries no pick — an undecodable or empty value reads
-   *  the same (the tolerance law); an absent pick adds no key, so the
-   *  standing readers compare the parsed state whole */
+  /** a tab's picked row, by its wire id (`pick=<id>`), of EITHER kind
+   *  (the Defects tab's row or the Attachments tab's: `pickKind` reads
+   *  which). ABSENT when the hash carries no pick — an undecodable or
+   *  empty value reads the same (the tolerance law); an absent pick adds
+   *  no key, so the standing readers compare the parsed state whole */
   pick?: string
+}
+
+/** the two kinds a pick can be: each is a tab's own */
+export type PickKind = 'defects' | 'attachments'
+
+/** THE PICK's KIND IS THE ID's OWN GRAMMAR (fix-phone-tier-report-and-
+ *  picker-defects design 1): a defect's `dfc_…` or a suggestion's
+ *  `sug_…` (the entity registry's wire prefixes, entityId kindOf) is the
+ *  Defects tab's pick; any other decodable non-empty value — a run
+ *  artifact's bare id — is the Attachments tab's. The kind, never the
+ *  active tab, says which tab's rows the pick names and which tab's
+ *  detail it opens. */
+export function pickKind(pick: string): PickKind {
+  const kind = kindOf(pick)
+  return kind === 'defect' || kind === 'suggestion' ? 'defects' : 'attachments'
 }
 
 /** decode that TOLERATES malformed segments (the fix-round review's
@@ -154,19 +176,21 @@ export function tabReportHash(tab: string, rid: string, pick?: string | null): s
   return `#${parts.join('&')}`
 }
 
-/** THE PICK's OWN WRITE (fix-defects-tab-390-no-detail, design 3): the
- *  hash's rid kept, `tab=defects` always carried (a pick is that tab's
- *  fact) and the summary segment DROPPED — a pick takes the run-summary
- *  sheet over, as a selection does. The caller picks the mode: a push
- *  for a fresh pick, a replace for a step, the picked row's own change
- *  and the hand-off. */
+/** THE PICK's OWN WRITE (fix-defects-tab-390-no-detail, design 3; the
+ *  second kind): the hash's rid kept, the pick's OWN tab always carried
+ *  (`tab=defects` or `tab=attachments`: a pick is that tab's fact, its
+ *  kind the id's own grammar) and the summary segment DROPPED — a pick
+ *  takes the run-summary sheet over, as a selection does. The caller
+ *  picks the mode: a push for a fresh pick, a replace for a step, the
+ *  picked row's own change and the hand-off. */
 export function pickReportHash(pick: string, base: ReportHashState): string {
-  return selectionReportHash(base.rid, 'defects', pick)
+  return selectionReportHash(base.rid, pickKind(pick), pick)
 }
 
 /** the pick DROPPED, the hash's other segments kept (a dismissal, a
  *  hand-off to none, the Overview verb at wide — every one a replace,
- *  never a push); under another tab the tab segment stays */
+ *  never a push); under another tab the tab segment stays. The pick
+ *  dropped is whatever kind the URL carries: one segment */
 export function dropPickHash(base: ReportHashState): string {
   return selectionReportHash(base.rid, base.tab)
 }

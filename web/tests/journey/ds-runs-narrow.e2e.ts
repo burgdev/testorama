@@ -1343,3 +1343,102 @@ test('P4 (fix-group-by-picker-body-inset), the run view\'s filter picker dark@14
   expect(failures, `${where}: zero failed fetches`).toEqual([])
   await context.close()
 })
+
+// ── THE STUCK HOVER ON TOUCH (openspec fix-phone-tier-report-and-picker-
+//    defects, item 6 / design 6; fix-touch-hover-stick) ──────────────────────
+//
+// THE FINDING (measured on the tip, cont/item6-touch-hover): at 390 and 820
+// touch, both themes, a REAL tap on a group head's toggle painted the hover
+// fill (`--color-control-bg-hover`) and it STUCK until a tap elsewhere — 23 of
+// 24 fresh contexts (the one miss: the head's node is re-keyed after the
+// expansion and the state dies with the old node: a miss is a re-run, never a
+// loosened cell). At 1024 and 1440 with a mouse, hover paints the same fill
+// and leaving clears it (the baseline). THE RULING: the head controls' two
+// hover rules gain the `@media (hover: hover)` guard; the desktop's paint is
+// unchanged. THE PINS: at 390 touch, both themes, a tap expands the group and
+// the toggle's computed background reads transparent at rest; the 1440 mouse
+// pair: hover paints the fill, leaving clears it.
+
+/** the hover fill as the page computes it: a probe element wearing the token (never a literal colour) */
+async function hoverFill(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const probe = document.createElement('div')
+    probe.style.background = 'var(--color-control-bg-hover)'
+    document.body.append(probe)
+    const bg = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return bg
+  })
+}
+const toggleBg = (page: Page) => page.evaluate(() => {
+  const el = document.querySelector<HTMLElement>('.ghead-toggle')
+  return el ? { bg: getComputedStyle(el).backgroundColor, expanded: el.getAttribute('aria-expanded'), hover: matchMedia('(hover: hover)').matches, coarse: matchMedia('(pointer: coarse)').matches } : null
+})
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`item 6, the stuck hover at 390 touch (${theme}): a real tap on a group head's toggle expands the group and the toggle's background reads transparent at rest`, async ({ browser }) => {
+    // a TOUCH context WITHOUT mobile emulation and WITH motion on: the
+    // condition the spec lane measured (23 of 24 fresh contexts stick). Under
+    // Chromium's mobile emulation a tap paints no :hover at all, and under
+    // reduced motion the expansion re-keys the head's node at once (measured
+    // on the tip, A/B: 0 of 4 stick with motion reduced, 3 of 4 with it on):
+    // either would let the tip pass
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false, reducedMotion: 'no-preference', colorScheme: theme })
+    await context.addInitScript((t) => { try { localStorage.setItem('testorama.theme', t) } catch { /* private mode */ } }, theme)
+    const page = await context.newPage()
+    const failures: string[] = []
+    page.on('response', (r) => { if (r.status() >= 400 && !/\/api\/v1\/auth\/sessions$/.test(r.url())) failures.push(`${r.status()} ${r.request().method()} ${r.url()}`) })
+    try {
+      await page.goto(`/projects/${PROJECT}/testruns?group_by=verdict`)
+      await appReady(page)
+      await page.locator('.ghead-toggle').first().waitFor({ state: 'visible', timeout: 15000 })
+      await page.waitForTimeout(800)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      const before = await toggleBg(page)
+      const fill = await hoverFill(page)
+      console.log(`${theme} 390: media (hover: hover)=${before!.hover} (pointer: coarse)=${before!.coarse}; the hover token computes ${fill}; BEFORE bg=${before!.bg} aria-expanded=${before!.expanded}`)
+      expect(before!.hover, 'a touch context: no pointer hovers').toBe(false)
+      expect(before!.bg).toBe('rgba(0, 0, 0, 0)')
+      // THE REAL TAP on the toggle; the head's node may be re-keyed by the expansion: read the FIRST toggle again
+      await page.locator('.ghead-toggle').first().tap()
+      await page.waitForTimeout(900)
+      const after = await toggleBg(page)
+      console.log(`${theme} 390: AFTER the tap bg=${after!.bg} aria-expanded=${after!.expanded}`)
+      expect(after!.expanded, 'the tap expanded the group').toBe('true')
+      expect(after!.bg, `${theme}: the toggle keeps its resting paint after the tap (the hover fill ${fill} does not stick)`).toBe('rgba(0, 0, 0, 0)')
+      // and a tap elsewhere changes nothing: it was never stuck
+      await page.locator('h1').first().tap()
+      await page.waitForTimeout(500)
+      expect((await toggleBg(page))!.bg).toBe('rgba(0, 0, 0, 0)')
+      expect(failures, 'zero failed fetches').toEqual([])
+    } finally {
+      await context.close()
+    }
+  })
+
+  test(`item 6, the hover pair at 1440 with a mouse (${theme}): hovering the toggle paints the fill, leaving clears it (the desktop unchanged)`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', colorScheme: theme })
+    await context.addInitScript((t) => { try { localStorage.setItem('testorama.theme', t) } catch { /* private mode */ } }, theme)
+    const page = await context.newPage()
+    try {
+      await page.goto(`/projects/${PROJECT}/testruns?group_by=verdict`)
+      await appReady(page)
+      await page.locator('.ghead-toggle').first().waitFor({ state: 'visible', timeout: 15000 })
+      await page.waitForTimeout(800)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      const fill = await hoverFill(page)
+      const box = (await page.locator('.ghead-toggle').first().boundingBox())!
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await page.waitForTimeout(400)
+      const hovered = await toggleBg(page)
+      console.log(`${theme} 1440: hover (hover: hover)=${hovered!.hover}; HOVER bg=${hovered!.bg} (the token ${fill})`)
+      expect(hovered!.hover).toBe(true)
+      expect(hovered!.bg, `${theme}: hover paints the fill`).toBe(fill)
+      await page.mouse.move(box.x + box.width / 2 + 500, box.y + box.height / 2 + 500)
+      await page.waitForTimeout(400)
+      expect((await toggleBg(page))!.bg, `${theme}: leaving clears it`).toBe('rgba(0, 0, 0, 0)')
+    } finally {
+      await context.close()
+    }
+  })
+}

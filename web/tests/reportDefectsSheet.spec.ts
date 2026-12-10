@@ -21,10 +21,10 @@
  *          landing first
  *   pin 9  the auto-pick at wide only; the flips
  *
- * THE WORLD: run l1, two defects (dfx_1 the newest, its one test ra; dfx_2,
+ * THE WORLD: run l1, two defects (dfc_1 the newest, its one test ra; dfc_2,
  * rc) and one pending suggestion (sug_1, rc). The unified list is
- * [dfx_1, dfx_2, sug_1] (the hand-off's and the auto-pick's "first row" is
- * dfx_1); the displayed list sorts Updated-desc: [dfx_1, sug_1, dfx_2].
+ * [dfc_1, dfc_2, sug_1] (the hand-off's and the auto-pick's "first row" is
+ * dfc_1); the displayed list sorts Updated-desc: [dfc_1, sug_1, dfc_2].
  *
  * jsdom computes no media queries — the tiers are driven by stubbed
  * MediaQueryLists (reportDetailSheet.spec.ts's pattern). jsdom cannot draw
@@ -120,9 +120,13 @@ const treeChildren = (node: string) => ({
 interface DefectRow { id: string; title: string; state: string; category: string; updatedAt: number; occurrences: number }
 const defect = (id: string, title: string, updatedAt: number, occurrences: number): DefectRow =>
   ({ id, title, state: 'known', category: 'product', updatedAt, occurrences })
-const DFX_1 = defect('dfx_1', 'Failed: login matrix', 40, 5)
-const DFX_2 = defect('dfx_2', 'Broken: payment rail', 20, 3)
-const OCCURRENCES: Record<string, string[]> = { dfx_1: ['ra'], dfx_2: ['rc'], dfx_9: ['rc'] }
+/** the defect ids wear the WIRE prefix `dfc_` (entityId): the pick's KIND
+ *  is the id's own grammar (fix-phone-tier-report-and-picker-defects, design
+ *  1) — a fixture spelt otherwise reads as an attachments pick and is
+ *  cleared by the Defects reader */
+const DFX_1 = defect('dfc_1', 'Failed: login matrix', 40, 5)
+const DFX_2 = defect('dfc_2', 'Broken: payment rail', 20, 3)
+const OCCURRENCES: Record<string, string[]> = { dfc_1: ['ra'], dfc_2: ['rc'], dfc_9: ['rc'] }
 const SUG_1 = {
   id: 'sug_1', projectId: PROJECT, kind: 'fingerprint', caseId: 'case-c', resultId: 'rc', category: 'product', state: 'open',
   sampleStatus: 'failed', sampleMessage: 'cart voucher ignored', occurrences: 1, runOccurrences: 1, firstSeenAt: 1, lastSeenAt: 30,
@@ -162,16 +166,16 @@ function mockApi() {
     if (u.includes('/triage/queue/') && u.includes('/confirm')) {
       // the confirm creates the fresh defect: the queue row leaves, the
       // defect feed carries it (both feeds refetch after the POST)
-      defectRows = [...defectRows, defect('dfx_9', 'Confirmed: cart voucher', 50, 1)]
+      defectRows = [...defectRows, defect('dfc_9', 'Confirmed: cart voucher', 50, 1)]
       queueRows = []
-      return { data: { suggestionId: SUG_1.id, defectId: 'dfx_9', attached: true, defect: { title: 'Confirmed: cart voucher' } } }
+      return { data: { suggestionId: SUG_1.id, defectId: 'dfc_9', attached: true, defect: { title: 'Confirmed: cart voucher' } } }
     }
     if (u.includes('/defects/') && u.includes('/occurrences')) {
       const id = u.split('/defects/')[1]!.split('/')[0]
       return { data: (OCCURRENCES[id] ?? []).map((rid, i) => ({ resultId: rid, caseId: `case-${i}`, testrunId: TESTRUN, status: 'failed', createdAt: 10 + i })) }
     }
     // the DETAIL fetch (the full DefectView): the row reshaped as the envelope
-    const dm = /\/defects\/(dfx_\w+)$/.exec(eff.pathname)
+    const dm = /\/defects\/(dfc_\w+)$/.exec(eff.pathname)
     if (dm) {
       const d = defectRows.find((x) => x.id === dm[1]) ?? { ...DFX_2, id: dm[1]! }
       return { data: { defect: { ...d, projectId: PROJECT, createdBy: 't', createdAt: 1 }, links: [], occurrences: [], mutes: [] } }
@@ -295,7 +299,7 @@ const settle = async () => {
 const waitRows = (w: VueWrapper) =>
   vi.waitFor(
     () => {
-      expect(w.find('[data-row-id="dfx_1"]').exists(), 'the defect feed landed').toBe(true)
+      expect(w.find('[data-row-id="dfc_1"]').exists(), 'the defect feed landed').toBe(true)
       expect(w.find('[data-row-id="sug_1"]').exists(), 'the queue feed landed').toBe(true)
     },
     { timeout: 4000, interval: 20 },
@@ -365,37 +369,37 @@ describe('pin 7: the grammar (lib/reportHash) — the pick segment, the canonica
   const KEYS = ['tests', 'meta', 'defects', 'attachments']
 
   it('parses `pick=<id>` beside its tab; a pick with no tab segment reads on the Defects tab (tab null, the view\'s own fold)', () => {
-    expect(parseReportHash('#tab=defects&pick=dfx_1', KEYS)).toEqual({ rid: '', tab: 'defects', pick: 'dfx_1', summary: false })
+    expect(parseReportHash('#tab=defects&pick=dfc_1', KEYS)).toEqual({ rid: '', tab: 'defects', pick: 'dfc_1', summary: false })
     expect(parseReportHash('#sug_9&pick=sug_1', KEYS)).toMatchObject({ rid: 'sug_9', tab: null, pick: 'sug_1' })
     expect(parseReportHash('#tab=defects', KEYS).pick).toBeUndefined()
   })
 
   it('the canonical order is rid, tab, pick, summary — and the pick\'s write carries tab=defects and drops the summary segment', () => {
-    expect(pickReportHash('dfx_1', parseReportHash('#ra&summary', KEYS))).toBe('#ra&tab=defects&pick=dfx_1')
-    expect(pickReportHash('dfx_1', parseReportHash('#tab=meta', KEYS))).toBe('#tab=defects&pick=dfx_1')
-    expect(dropPickHash(parseReportHash('#ra&tab=meta&pick=dfx_1', KEYS))).toBe('#ra&tab=meta')
-    expect(dropPickHash(parseReportHash('#tab=defects&pick=dfx_1', KEYS))).toBe('#tab=defects')
-    expect(tabReportHash('meta', 'ra', 'dfx_1')).toBe('#ra&tab=meta&pick=dfx_1')
-    expect(tabReportHash('tests', '', 'dfx_1')).toBe('#tab=tests&pick=dfx_1')
-    expect(selectionReportHash('ra', 'defects', 'dfx_1')).toBe('#ra&tab=defects&pick=dfx_1')
-    expect(selectionReportHash('', 'defects', 'dfx_1')).toBe('#tab=defects&pick=dfx_1')
+    expect(pickReportHash('dfc_1', parseReportHash('#ra&summary', KEYS))).toBe('#ra&tab=defects&pick=dfc_1')
+    expect(pickReportHash('dfc_1', parseReportHash('#tab=meta', KEYS))).toBe('#tab=defects&pick=dfc_1')
+    expect(dropPickHash(parseReportHash('#ra&tab=meta&pick=dfc_1', KEYS))).toBe('#ra&tab=meta')
+    expect(dropPickHash(parseReportHash('#tab=defects&pick=dfc_1', KEYS))).toBe('#tab=defects')
+    expect(tabReportHash('meta', 'ra', 'dfc_1')).toBe('#ra&tab=meta&pick=dfc_1')
+    expect(tabReportHash('tests', '', 'dfc_1')).toBe('#tab=tests&pick=dfc_1')
+    expect(selectionReportHash('ra', 'defects', 'dfc_1')).toBe('#ra&tab=defects&pick=dfc_1')
+    expect(selectionReportHash('', 'defects', 'dfc_1')).toBe('#tab=defects&pick=dfc_1')
     expect(selectionReportHash('ra', 'defects')).toBe('#ra&tab=defects')
   })
 
   it('the summary rung NEVER carries the pick (the Overview push over an unshown pick drops it by construction)', () => {
-    expect(summaryReportHash(true, parseReportHash('#ra&tab=meta&pick=dfx_1', KEYS))).toBe('#ra&tab=meta&summary')
-    expect(summaryReportHash(true, parseReportHash('#pick=dfx_1', KEYS))).toBe('#summary')
+    expect(summaryReportHash(true, parseReportHash('#ra&tab=meta&pick=dfc_1', KEYS))).toBe('#ra&tab=meta&summary')
+    expect(summaryReportHash(true, parseReportHash('#pick=dfc_1', KEYS))).toBe('#summary')
   })
 
   it('an undecodable or empty pick reads as absent — no key at all, the standing readers compare the parsed state whole (the tolerance law); the first valid value wins; an escaped id round-trips', () => {
     expect(parseReportHash('#tab=defects&pick=%E0%A4%A', KEYS)).toEqual({ rid: '', tab: 'defects', summary: false })
     expect(parseReportHash('#tab=defects&pick=%E0%A4%A', KEYS).pick).toBeUndefined()
     expect(parseReportHash('#tab=defects&pick=', KEYS).pick).toBeUndefined()
-    expect(parseReportHash('#tab=defects&pick=%&pick=dfx_2', KEYS).pick).toBe('dfx_2')
-    expect(parseReportHash('#tab=defects&pick=dfx_1&pick=dfx_2', KEYS).pick).toBe('dfx_1')
+    expect(parseReportHash('#tab=defects&pick=%&pick=dfc_2', KEYS).pick).toBe('dfc_2')
+    expect(parseReportHash('#tab=defects&pick=dfc_1&pick=dfc_2', KEYS).pick).toBe('dfc_1')
     expect(parseReportHash('#tab=defects&pick=a%26b%3Dc', KEYS).pick).toBe('a&b=c')
     // the segment alone (a hand-edited `#pick=` with nothing else) is no rid
-    expect(parseReportHash('#pick=dfx_1', KEYS).rid).toBe('')
+    expect(parseReportHash('#pick=dfc_1', KEYS).rid).toBe('')
   })
 })
 
@@ -404,7 +408,7 @@ describe('pin 9: the auto-pick is the wide pane\'s own (design 4)', () => {
     const tracked = trackedHistory()
     const { w, router } = await mountReport(`${REPORT}#tab=defects`, tracked)
     await waitRows(w)
-    expect(banded(w, 'dfx_1')).toBe(true)
+    expect(banded(w, 'dfc_1')).toBe(true)
     expect(w.find('[data-testid="run-defect-detail"]').exists()).toBe(true)
     expect(w.find('[data-testid="defect-view"]').text()).toContain('Failed: login matrix')
     expect(router.currentRoute.value.hash).toBe('#tab=defects')
@@ -432,23 +436,23 @@ describe('pin 9: the auto-pick is the wide pane\'s own (design 4)', () => {
     const tiers = stubTiers(false, false) // jsdom's default is wide
     const { w, router } = await mountReport(`${REPORT}#tab=defects`)
     await waitRows(w)
-    expect(banded(w, 'dfx_1')).toBe(true)
+    expect(banded(w, 'dfc_1')).toBe(true)
     tiers.narrow.fire(true)
     await settle()
     await vi.waitFor(() => expect(closed(), 'no sheet for the auto-pick').toBe(true))
-    expect(banded(w, 'dfx_1'), 'the auto-pick is dropped below wide').toBe(false)
+    expect(banded(w, 'dfc_1'), 'the auto-pick is dropped below wide').toBe(false)
     expect(router.currentRoute.value.hash).toBe('#tab=defects')
     // a pick at the narrow tier is URL state: the sheet opens
-    await pick(w, 'dfx_2')
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_2')
+    await pick(w, 'dfc_2')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_2')
     expect(q('[data-testid="defect-view"]')).toBeTruthy()
-    expect(banded(w, 'dfx_2'), 'the band is the URL\'s pick').toBe(true)
+    expect(banded(w, 'dfc_2'), 'the band is the URL\'s pick').toBe(true)
     // back to wide: the pane carries it; the URL is untouched
     tiers.narrow.fire(false)
     await settle()
     await vi.waitFor(() => expect(closed(), 'the sheet folds at wide').toBe(true))
     expect(w.find('.rp-right [data-testid="run-defect-detail"]').exists()).toBe(true)
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_2')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_2')
   })
 })
 
@@ -459,8 +463,8 @@ describe('pin 5: the tier branch — the pick opens the SHEET with the payload b
     const { w, router } = await mountReport(`${REPORT}#tab=defects`, tracked)
     await waitRows(w)
     const len0 = tracked.len()
-    await pick(w, 'dfx_1')
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_1')
+    await pick(w, 'dfc_1')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_1')
     expect(tracked.len(), 'a pick pushes').toBe(len0 + 1)
     const dialog = sheet()
     expect(dialog, 'the sheet is on the page').toBeTruthy()
@@ -480,7 +484,7 @@ describe('pin 5: the tier branch — the pick opens the SHEET with the payload b
     // the list stays mounted under the overlay; below wide there is no right plane
     expect(w.find('[data-testid="run-defects-body"]').exists()).toBe(true)
     expect(w.find('.rp-right').exists()).toBe(false)
-    expect(banded(w, 'dfx_1')).toBe(true)
+    expect(banded(w, 'dfc_1')).toBe(true)
   })
 
   it('NARROW (820): the same sheet, a queue row picked', async () => {
@@ -501,8 +505,8 @@ describe('pin 5: the tier branch — the pick opens the SHEET with the payload b
     // the wide pane's own auto-pick banded the first row; a fresh pick of
     // another row is the URL's now
     const len0 = tracked.len()
-    await pick(w, 'dfx_2')
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_2')
+    await pick(w, 'dfc_2')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_2')
     expect(tracked.len()).toBe(len0 + 1)
     expect(w.find('.rp-right [data-testid="run-defect-detail"]').exists()).toBe(true)
     expect(w.find('[data-testid="run-defect-detail"]').text()).toContain('test_payment')
@@ -516,10 +520,10 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     const { w, router, tracked } = await mountReport(`${REPORT}#tab=defects`)
     await waitRows(w)
     const len0 = tracked.len()
-    await pick(w, 'dfx_1')
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_1')
+    await pick(w, 'dfc_1')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_1')
     expect(tracked.len()).toBe(len0 + 1)
-    // the sheet's cluster: next through the DISPLAYED list (dfx_1, sug_1, dfx_2)
+    // the sheet's cluster: next through the DISPLAYED list (dfc_1, sug_1, dfc_2)
     const next = () => q('[data-testid="defect-next"]') as HTMLButtonElement
     ;(next()).click()
     await settle()
@@ -527,7 +531,7 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     expect(q('[data-testid="defect-view"]')?.textContent).toContain('cart voucher ignored')
     next()!.click()
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_2')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_2')
     expect(tracked.len(), 'the steps replaced: no entry per step').toBe(len0 + 1)
     expect(tracked.pushes(), 'one push: the pick').toBe(1)
     // browser Back lands on the list, never on an intermediate row
@@ -537,14 +541,14 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     await vi.waitFor(() => expect(closed()).toBe(true))
     router.forward()
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_2')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_2')
   })
 
   it('row 3, the keyboard in the sheet: ← and → step the pick (replacing) with the registry\'s guard — never in a field', async () => {
     stubTiers(true, false)
     const { w, router, tracked } = await mountReport(`${REPORT}#tab=defects`)
     await waitRows(w)
-    await pick(w, 'dfx_1')
+    await pick(w, 'dfc_1')
     const len0 = tracked.len()
     // the arrows ride the sheet's FRAME keydown (TorSheet's pane-keydown): dispatch inside it
     const frame = () => q('.tor-sheet-body')!
@@ -553,13 +557,13 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=sug_1')
     frame().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_1')
     // the guard: an arrow inside a field is the field's own
     const field = document.createElement('input')
     q('[data-testid="defect-view"]')!.append(field)
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_1')
     expect(tracked.len(), 'the arrows replaced').toBe(len0)
   })
 
@@ -570,16 +574,16 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     await settle()
     expect(router.currentRoute.value.hash).toBe('#ra&tab=defects')
     const len0 = tracked.len()
-    await pick(w, 'dfx_2')
-    expect(router.currentRoute.value.hash).toBe('#ra&tab=defects&pick=dfx_2')
+    await pick(w, 'dfc_2')
+    expect(router.currentRoute.value.hash).toBe('#ra&tab=defects&pick=dfc_2')
     expect(tracked.len(), 'a pick under a test adds no entry').toBe(len0)
     expect(tracked.pushes()).toBe(1) // the test's own open
     expect(w.find('.rp-detail-body').exists(), 'the open test keeps the plane').toBe(true)
     expect(w.find('[data-testid="run-defect-detail"]').exists()).toBe(false)
-    expect(banded(w, 'dfx_2'), 'the band moved').toBe(true)
+    expect(banded(w, 'dfc_2'), 'the band moved').toBe(true)
     await w.find('[data-testid="report-close-selection"]').trigger('click')
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_2')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_2')
     expect(tracked.len(), 'the close replaced').toBe(len0)
     expect(w.find('[data-testid="run-defect-detail"]').text()).toContain('test_payment')
   })
@@ -593,14 +597,14 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     // POSTs, both feeds refetch, and the fresh defect takes the pick
     ;(w.findComponent({ name: 'DefectView' }).vm as unknown as { $emit: (e: 'confirm', s: unknown) => void }).$emit('confirm', SUG_1)
     await settle()
-    await vi.waitFor(() => expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_9'))
+    await vi.waitFor(() => expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_9'))
     expect(tracked.len(), 'the fresh defect replaced the pick').toBe(len0)
     expect(w.find('[data-testid="run-defect-detail"]').text()).toContain('Confirmed: cart voucher')
     expect(w.find('[data-row-id="sug_1"]').exists(), 'the queue row left the list').toBe(false)
     // a merge's survivor (DefectView's open-defect): the same replace
-    ;(w.findComponent({ name: 'DefectView' }).vm as unknown as { $emit: (e: 'open-defect', id: string) => void }).$emit('open-defect', 'dfx_1')
+    ;(w.findComponent({ name: 'DefectView' }).vm as unknown as { $emit: (e: 'open-defect', id: string) => void }).$emit('open-defect', 'dfc_1')
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_1')
     expect(tracked.len()).toBe(len0)
   })
 
@@ -610,7 +614,7 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     await clickTab(w, 'defects')
     await waitRows(w)
     expect(router.currentRoute.value.hash).toBe('#tab=defects')
-    await pick(w, 'dfx_1')
+    await pick(w, 'dfc_1')
     let len0 = tracked.len()
     // the Back row
     ;(q('[data-testid="detail-sheet-back"]') as HTMLButtonElement).click()
@@ -619,7 +623,7 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     expect(tracked.len(), 'the dismissal is not a navigation').toBe(len0)
     await vi.waitFor(() => expect(closed()).toBe(true))
     // Escape
-    await pick(w, 'dfx_2')
+    await pick(w, 'dfc_2')
     len0 = tracked.len()
     sheet()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))
     await settle()
@@ -648,7 +652,7 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
   it('row 5, wide: the pane\'s close verb, the Overview verb and the header back each REPLACE the pick away and the report stays', async () => {
     const { w, router, tracked } = await mountReport(`${REPORT}#tab=defects`)
     await waitRows(w)
-    await pick(w, 'dfx_2')
+    await pick(w, 'dfc_2')
     let len0 = tracked.len()
     await w.find('[data-testid="defect-close"]').trigger('click')
     await settle()
@@ -656,7 +660,7 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     expect(tracked.len()).toBe(len0)
     expect(w.find('[data-testid="run-defect-detail"]').exists()).toBe(false)
 
-    await pick(w, 'dfx_2')
+    await pick(w, 'dfc_2')
     len0 = tracked.len()
     await w.find('[data-testid="report-overview-btn"]').trigger('click')
     await settle()
@@ -675,26 +679,26 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
 
   it('row 7: the selection writes KEEP the pick — the open pushes, the step and the dismissal replace — and the fold keeps it', async () => {
     stubTiers(true, false)
-    const { w, router, tracked } = await mountReport(`${REPORT}#tab=defects&pick=dfx_1`)
+    const { w, router, tracked } = await mountReport(`${REPORT}#tab=defects&pick=dfc_1`)
     await waitRows(w)
     await vi.waitFor(() => expect(q('[data-testid="run-defect-test-ra"]')).toBeTruthy())
     // a test of the list: its open PUSHES with the pick beside the rid
     const len0 = tracked.len()
     ;(q('[data-testid="run-defect-test-ra"]') as HTMLButtonElement).click()
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#ra&tab=defects&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#ra&tab=defects&pick=dfc_1')
     expect(tracked.len()).toBe(len0 + 1)
     expect(sheet()?.getAttribute('aria-label')).toBe('Test details')
     expect(q('[data-testid="detail-sheet-back"]')?.textContent?.trim(), 'the test sheet\'s Back names where it goes').toBe('Defects')
     // the test's step replaces, the pick kept
     ;(q('[data-testid="report-next"]') as HTMLButtonElement).click()
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#rb&tab=defects&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#rb&tab=defects&pick=dfc_1')
     expect(tracked.len()).toBe(len0 + 1)
     // the test's dismissal replaces, the pick kept: the pick's sheet returns
     ;(q('[data-testid="detail-sheet-back"]') as HTMLButtonElement).click()
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_1')
     expect(tracked.len()).toBe(len0 + 1)
     expect(sheet()?.getAttribute('aria-label')).toBe('Defect details')
   })
@@ -702,9 +706,9 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
   it('row 7, the fold: the selection\'s canonical hash keeps the pick (a hand-made summary beside a selection and a pick settles with the pick standing)', async () => {
     stubTiers(true, false)
     const tracked = trackedHistory()
-    const { router } = await mountReport(`${REPORT}#rb&tab=defects&pick=dfx_1&summary`, tracked)
+    const { router } = await mountReport(`${REPORT}#rb&tab=defects&pick=dfc_1&summary`, tracked)
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#rb&tab=defects&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#rb&tab=defects&pick=dfc_1')
     expect(sheet()?.getAttribute('aria-label')).toBe('Test details')
     expect(q('[data-testid="detail-sheet-back"]')?.textContent?.trim()).toBe('Defects')
     expect(tracked.replaces()).toBe(1)
@@ -714,12 +718,12 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
   it('THE PICK\'S FOLD: a hand-made pick without its tab segment, or beside the summary segment, settles by ONE replace on the canonical order', async () => {
     stubTiers(true, false)
     for (const [handMade, settled, opens] of [
-      ['pick=dfx_1', '#tab=defects&pick=dfx_1', 'pick'],
+      ['pick=dfc_1', '#tab=defects&pick=dfc_1', 'pick'],
       ['pick=sug_1&summary', '#tab=defects&pick=sug_1', 'pick'],
-      ['tab=defects&pick=dfx_1&summary', '#tab=defects&pick=dfx_1', 'pick'],
-      ['ra&pick=dfx_1&summary', '#ra&tab=defects&pick=dfx_1', 'test'],
+      ['tab=defects&pick=dfc_1&summary', '#tab=defects&pick=dfc_1', 'pick'],
+      ['ra&pick=dfc_1&summary', '#ra&tab=defects&pick=dfc_1', 'test'],
       // a pick under ANOTHER tab is lawful (unshown): only its summary segment folds away, the tab kept
-      ['tab=meta&pick=dfx_1&summary', '#tab=meta&pick=dfx_1', 'none'],
+      ['tab=meta&pick=dfc_1&summary', '#tab=meta&pick=dfc_1', 'none'],
     ] as const) {
       const tracked = trackedHistory()
       const from = mark()
@@ -749,17 +753,17 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
 
   it('row 8: a tab click PUSHES and KEEPS the pick under another tab — there it stands UNSHOWN (nothing opens below 1024, the plane is the tab\'s own at wide) and its detail returns with the tab', async () => {
     // wide: the strip is live over the pick's pane
-    const { w, router, tracked } = await mountReport(`${REPORT}#tab=defects&pick=dfx_1`)
+    const { w, router, tracked } = await mountReport(`${REPORT}#tab=defects&pick=dfc_1`)
     await waitRows(w)
     await vi.waitFor(() => expect(w.find('[data-testid="run-defect-detail"]').exists()).toBe(true))
     const len0 = tracked.len()
     await clickTab(w, 'meta')
-    expect(router.currentRoute.value.hash).toBe('#tab=meta&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#tab=meta&pick=dfc_1')
     expect(tracked.len(), 'the tab click pushed').toBe(len0 + 1)
     expect(w.find('[data-testid="run-defect-detail"]').exists(), 'unshown: the plane is the Meta tab\'s own').toBe(false)
     expect(w.find('[data-testid="run-meta-body"]').exists()).toBe(true)
     await clickTab(w, 'defects')
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_1')
     expect(tracked.len()).toBe(len0 + 2)
     expect(w.find('[data-testid="run-defect-detail"]').exists(), 'its detail returns with the tab').toBe(true)
     w.unmount()
@@ -769,7 +773,7 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     // compact: the unshown pick opens no sheet; the tab click back opens it
     stubTiers(true, false)
     const from = mark()
-    const c = await mountReport(`${REPORT}#tab=meta&pick=dfx_1`)
+    const c = await mountReport(`${REPORT}#tab=meta&pick=dfc_1`)
     // the rows land and NAME the pick while another tab is active: the
     // refs take it, and still nothing opens (the sheet is its own tab's)
     await waitFeedsFired(from)
@@ -779,14 +783,14 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     await clickTab(c.w, 'defects')
     await waitRows(c.w)
     await vi.waitFor(() => expect(q('[data-testid="run-defect-detail"]')).toBeTruthy())
-    expect(c.router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_1')
+    expect(c.router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_1')
     expect(sheet()?.getAttribute('aria-label')).toBe('Defect details')
   })
 
   it('row 9: over an UNSHOWN pick below wide the Overview verb fires and PUSHES the run-summary sheet, the pick dropped; Back returns to the tab with the pick standing unshown', async () => {
     stubTiers(true, false)
     const fromUnshown = mark()
-    const { w, router, tracked } = await mountReport(`${REPORT}#tab=meta&pick=dfx_1`)
+    const { w, router, tracked } = await mountReport(`${REPORT}#tab=meta&pick=dfc_1`)
     await waitFeedsFired(fromUnshown)
     expect(sheet(), 'no sheet under another tab, the rows landed').toBeNull()
     const len0 = tracked.len()
@@ -797,19 +801,19 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     expect(sheet()?.getAttribute('aria-label')).toBe('Run overview')
     router.back()
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#tab=meta&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#tab=meta&pick=dfc_1')
     await vi.waitFor(() => expect(closed(), 'the pick stands unshown: nothing opens').toBe(true))
     expect(w.find('[data-testid="run-meta-body"]').exists()).toBe(true)
   })
 
   it('row 9: over a SHOWN pick below wide the sheet is open and the page beneath is inert — the summary push never fires (the oracle is the sheet\'s open; jsdom does not honour inert for a dispatched click)', async () => {
     stubTiers(true, false)
-    const { w, router, tracked } = await mountReport(`${REPORT}#tab=defects&pick=dfx_1`)
+    const { w, router, tracked } = await mountReport(`${REPORT}#tab=defects&pick=dfc_1`)
     await waitRows(w)
     await vi.waitFor(() => expect(q('[data-testid="run-defect-detail"]')).toBeTruthy())
     expect(sheet()?.getAttribute('aria-label')).toBe('Defect details')
     expect(w.element.hasAttribute('inert'), 'the page beneath the sheet is inert (the Overview verb with it)').toBe(true)
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_1')
     expect(tracked.pushes(), 'nothing pushed over the shown pick').toBe(0)
   })
 
@@ -850,6 +854,21 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     expect(a.w.find('[data-testid="report-overview-pane"]').exists()).toBe(true)
   })
 
+  it('A DEEP LINK\'s pick dismisses too (fix-phone-tier-report-and-picker-defects, found on the way): opened at #tab=defects&pick=<id>, the pane\'s close verb replaces the pick away AND clears the image — the tip dropped the hash and left the detail standing (the reader\'s held flag was never set at mount)', async () => {
+    const { w, router, tracked } = await mountReport(`${REPORT}#tab=defects&pick=dfc_1`)
+    await waitRows(w)
+    await vi.waitFor(() => expect(w.find('[data-testid="run-defect-detail"]').exists()).toBe(true))
+    expect(banded(w, 'dfc_1')).toBe(true)
+    const len0 = tracked.len()
+    await w.find('[data-testid="defect-close"]').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#tab=defects')
+    expect(tracked.len(), 'the pop is a replace').toBe(len0)
+    expect(w.find('[data-testid="run-defect-detail"]').exists(), 'the image cleared with the URL pick').toBe(false)
+    expect(banded(w, 'dfc_1'), 'the band cleared').toBe(false)
+    expect(w.find('[data-testid="report-overview-pane"]').exists(), 'the plane is the overview\'s').toBe(true)
+  })
+
   it('the ladder under a test over a SHOWN pick names where Back goes — the pick\'s detail, for a URL pick and for the wide auto-pick alike (the owner: "Name where back goes")', async () => {
     // the wide auto-pick beneath: view state, no URL write at any step
     const a = await mountReport(`${REPORT}#tab=defects`)
@@ -867,24 +886,24 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     wrapper = null
     document.body.innerHTML = ''
     // a URL pick beneath
-    const u = await mountReport(`${REPORT}#tab=defects&pick=dfx_2`)
+    const u = await mountReport(`${REPORT}#tab=defects&pick=dfc_2`)
     await waitRows(u.w)
     await u.w.find('[data-testid="run-defect-test-rc"]').trigger('click')
     await settle()
-    expect(u.router.currentRoute.value.hash).toBe('#rc&tab=defects&pick=dfx_2')
+    expect(u.router.currentRoute.value.hash).toBe('#rc&tab=defects&pick=dfc_2')
     expect(u.w.find('[data-testid="report-back-btn"]').attributes('title')).toBe('Back to the defect details')
   })
 })
 
 describe('pin 8: the hand-off over BOTH feeds (design 4)', () => {
   it('a picked DEFECT whose row left the defect feed hands itself BY A REPLACE to the first row of the unified list; with no row left it clears by a replace', async () => {
-    const { w, router, tracked } = await mountReport(`${REPORT}#tab=defects&pick=dfx_2`)
+    const { w, router, tracked } = await mountReport(`${REPORT}#tab=defects&pick=dfc_2`)
     await waitRows(w)
     const len0 = tracked.len()
     const pushes0 = tracked.pushes()
     defectRows = [DFX_1]
     await refetch(w, 'defects')
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_1')
     expect(tracked.len(), 'the hand-off replaced').toBe(len0)
     expect(w.find('[data-testid="run-defect-detail"]').text()).toContain('test_login')
     defectRows = []
@@ -897,12 +916,12 @@ describe('pin 8: the hand-off over BOTH feeds (design 4)', () => {
 
   it('under ANOTHER tab the hand-off keeps the hash\'s other segments', async () => {
     const from = mark()
-    const { w, router, tracked } = await mountReport(`${REPORT}#ra&tab=meta&pick=dfx_2`)
+    const { w, router, tracked } = await mountReport(`${REPORT}#ra&tab=meta&pick=dfc_2`)
     await waitFeedsFired(from)
     const len0 = tracked.len()
     defectRows = [DFX_1]
     await refetch(w, 'defects')
-    expect(router.currentRoute.value.hash).toBe('#ra&tab=meta&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#ra&tab=meta&pick=dfc_1')
     expect(tracked.len()).toBe(len0)
   })
 
@@ -923,7 +942,7 @@ describe('pin 8: the hand-off over BOTH feeds (design 4)', () => {
     const len0 = tracked.len()
     queueRows = []
     await refetch(w, 'queue')
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx_1')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_1')
     expect(tracked.len()).toBe(len0)
   })
 
@@ -933,7 +952,7 @@ describe('pin 8: the hand-off over BOTH feeds (design 4)', () => {
     gateQueue = new Promise<void>((res) => (release = res))
     const tracked = trackedHistory()
     const { w, router } = await mountReport(`${REPORT}#tab=defects&pick=sug_1`, tracked)
-    await vi.waitFor(() => expect(w.find('[data-row-id="dfx_1"]').exists(), 'the defect feed landed first').toBe(true))
+    await vi.waitFor(() => expect(w.find('[data-row-id="dfc_1"]').exists(), 'the defect feed landed first').toBe(true))
     await settle()
     // the defect rows alone do not name the pick: it is NOT "left" yet
     expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=sug_1')

@@ -335,9 +335,9 @@ describe('the back law of the #<resultId> selection (owner report: "< back does 
       // to `inner`, whose defects branch answers array shapes.
       const path = new URL(u, 'http://x').pathname
       if (/\/defects\/(?!timeline$|resolution-policy$)[^/]+$/.test(path))
-        return { data: { defect: { id: 'dfx1', projectId: PROJECT, title: 'boom group', state: 'known', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 2, occurrences: 2 }, links: [], occurrences: [] } }
+        return { data: { defect: { id: 'dfc_1', projectId: PROJECT, title: 'boom group', state: 'known', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 2, occurrences: 2 }, links: [], occurrences: [] } }
       if (path.endsWith('/defects'))
-        return { data: [{ id: 'dfx1', projectId: PROJECT, title: 'boom group', state: 'known', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 2, occurrences: 2 }], page: { total: 1 } }
+        return { data: [{ id: 'dfc_1', projectId: PROJECT, title: 'boom group', state: 'known', category: 'product', createdBy: 't', createdAt: 1, updatedAt: 2, occurrences: 2 }], page: { total: 1 } }
       return inner(u, opts as never)
     })
     const { w, router } = await mountReport(RUNS_LIST)
@@ -354,7 +354,10 @@ describe('the back law of the #<resultId> selection (owner report: "< back does 
     // the open verb is the row's stretched EMPTY button (RegistryRow.vue `.dopen`: its name rides
     // the title and aria-label, never its text), so the row is found by its id and its title
     const row = () => {
-      const r = w.find('[data-row-id="dfx1"]')
+      // the fixture id wears the WIRE prefix dfc_ (entityId): the report's
+      // pick kind is the id's own grammar (a bare id reads as an
+      // attachments pick: fix-phone-tier-report-and-picker-defects)
+      const r = w.find('[data-row-id="dfc_1"]')
       return r.exists() && r.text().includes('boom group') ? r.find('button.dopen') : undefined
     }
     await waitFor(() => !!row()?.exists(), 'the defect row to render')
@@ -370,18 +373,18 @@ describe('the back law of the #<resultId> selection (owner report: "< back does 
     await settle()
     // the open COMPOSES: the rid, the tab and the KEPT pick ride the
     // hash (the legacy #<rid> stays the canonical Tests-tab form)
-    expect(router.currentRoute.value.hash).toBe('#rd&tab=defects&pick=dfx1')
+    expect(router.currentRoute.value.hash).toBe('#rd&tab=defects&pick=dfc_1')
     // Back returns INSIDE the report (to the defect's test list — the
     // tab hash is its entry), and Forward re-opens the detail — the
     // deep-link law
     router.back()
     await settle()
     expect(router.currentRoute.value.path).toBe(REPORT)
-    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx1')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_1')
     expect(w.find('[data-testid="run-defect-tests"]').exists()).toBe(true)
     router.forward()
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#rd&tab=defects&pick=dfx1')
+    expect(router.currentRoute.value.hash).toBe('#rd&tab=defects&pick=dfc_1')
     w.unmount()
   })
 

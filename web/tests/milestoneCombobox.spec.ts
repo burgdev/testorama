@@ -34,6 +34,7 @@ vi.mock('@/api/client', () => ({
 
 const MilestoneCombobox = (await import('@/components/milestones/MilestoneCombobox.vue')).default
 import type { MilestoneItem, TestRunMilestone } from '@/api/types'
+import TorPopover from '@/components/ui/TorPopover.vue'
 
 const mst = (over: Partial<MilestoneItem> = {}): MilestoneItem => ({
   id: 'mst_open',
@@ -883,3 +884,29 @@ describe('the keyboard model: the field holds focus, the arrows walk the options
     expectCursorOn('Unassigned', 'the walk alone reaches the clear option')
   })
 })
+
+// ── THE HOST PASSES THE ENGINE's SHIFT (openspec fix-phone-tier-report-and-
+//    picker-defects, item 5 / design 5; the design-system mobile panel widths
+//    law: "the prop is the host's to pass") ──────────────────────────────────
+//
+// THE FINDING (measured on the tip, cont/item5-audit-panels): at 390, both
+// themes, the report head's milestone combobox's panel read [72, 422] — 32px
+// past the RIGHT edge — and the document widened to 422 (three report
+// surfaces). The engine's shift is its documented opt-in; this host passed
+// none. The journey (audit-phone-panels.e2e.ts) reads the panel's box.
+describe('the milestone combobox passes the popover engine\'s shiftIntoView (Law L38\'s edge clause)', () => {
+  it('the host\'s TorPopover reads shiftIntoView true', () => {
+    stubList()
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
+    const pop = w.findComponent(TorPopover)
+    expect(pop.exists(), 'the combobox rides TorPopover').toBe(true)
+    expect(pop.props('shiftIntoView')).toBe(true)
+    // AND a stable width: the engine measures once, at the card's first placed
+    // frame (measured frame by frame: this card 306 wide at 70ms, 350 at 88ms
+    // as its rows land — the shift read the inside box and the growth
+    // overhung); the width it settles at today, given by the host, makes the
+    // one measure read the box the card keeps
+    expect(pop.props('width')).toBe(350)
+  })
+})
+

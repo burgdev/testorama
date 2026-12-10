@@ -1536,6 +1536,28 @@ export const LAW_SCANS: Record<LawId, Law> = {
     }
     return out
   },
+
+  /** L39 — NO RULE OUTSIDE A STYLE BLOCK (openspec fix-phone-tier-report-
+   *  and-picker-defects, design 7; the grammar's line G8): every `.vue`
+   *  file under `web/src` read at its TOP LEVEL — any non-whitespace
+   *  text outside every block (a comment is not text), a closing tag with
+   *  no block open, a `<style` opened inside an open style block and a
+   *  block left open at the end of the file, one violation per shape,
+   *  named by file and the text's first line (`textOutsideBlocks` above
+   *  is the reader, exported for the computed-style and fixture cells).
+   *  The SFC compiler drops top-level text in silence: a rule after the
+   *  last `</style>` never reaches the built CSS (the measure at the
+   *  spec's tip: `ComposedResultDetail.vue`'s `.tags-below` base rule,
+   *  dead since 2026-11-04, and `FilterGroupsEditor.vue`'s nine). Known
+   *  lists empty, no waiver (the remedy is the move, never a listing). */
+  L39: (files) => {
+    const out: Violation[] = []
+    for (const [file, content] of files) {
+      if (!src(file) || !isVue(file)) continue
+      out.push(...textOutsideBlocks(file, content))
+    }
+    return out
+  },
 }
 
 // ── the page anatomy's laws (L26 to L36; add-ui-page-anatomy, design 3) ──
@@ -2460,7 +2482,172 @@ export function closeoutGaps(
   }
 }
 
-/** every law id, in order: the ratchet's (L1 to L25, L37 and L38) and,
+/** ── the SFC top-level reader (L39, the grammar's line G8; openspec
+ *  fix-phone-tier-report-and-picker-defects, design 7) ────────────────────
+ *  A `.vue` file's TOP LEVEL: a block opens at a top-level `<template`,
+ *  `<script`, `<style` or custom block and closes at its matching closing
+ *  tag — a template's nested templates by depth (a self-closing tag closes
+ *  itself), a style block at its `</style>`, a script or custom block at
+ *  its own closer. A COMMENT is not text, outside every block (HTML
+ *  `<!--` … `-->` or a block comment `/*` … `*` `/`: three files under
+ *  web/src open with one before their first block, and eight carry one
+ *  between blocks). Any other non-whitespace text outside every block is a
+ *  violation — one per text run, a run ending at the next `<` or comment
+ *  opener — named by the file and the text's FIRST line. Three shapes red
+ *  each besides: a closing tag with no block open (`</style>` after the
+ *  last block is the lived shape), a `<style` opened INSIDE AN OPEN STYLE
+ *  BLOCK (a `<style>` element a template renders is HTML the component
+ *  draws, no style block: the nested opener reads a style block alone),
+ *  and a block left open at the end of the file. An unclosed comment
+ *  reads as text from its opener (nothing can say where it meant to end).
+ *  WHY: the SFC compiler drops top-level text in silence — a rule after
+ *  the last `</style>` never reaches the built CSS, and no style reader
+ *  that reads the blocks sees it. THE REMEDY IS THE MOVE (the rule inside
+ *  a style block, its values unchanged), so the law takes no waiver: the
+ *  ratchet's generic marker is never consulted. */
+export function textOutsideBlocks(file: string, content: string): Violation[] {
+  const out: Violation[] = []
+  const n = content.length
+  const line = (pos: number): number => content.slice(0, pos).split('\n').length
+  const push = (shape: string, pos: number, detail: string): void => {
+    out.push({ file, line: line(pos), text: `${detail} — ${shape} (L39: no rule outside a style block; the remedy is the move)` })
+  }
+  const BLOCK = /<([A-Za-z][\w.-]*)(?=[\s/>])/
+  const CLOSER = /<\/([A-Za-z][\w.-]*)\s*>/
+  const TEMPLATE_TAG = /<template(?=[\s/>])|<\/template>/g
+  const STYLE_OPENER = /<style(?=[\s/>])/
+  let i = 0
+  while (i < n) {
+    const ch = content[i]!
+    if (/\s/.test(ch)) {
+      i += 1
+      continue
+    }
+    if (content.startsWith('<!--', i)) {
+      const end = content.indexOf('-->', i + 4)
+      if (end === -1) {
+        push('an unclosed HTML comment', i, '<!--')
+        i = n
+      } else i = end + 3
+      continue
+    }
+    if (content.startsWith('/*', i)) {
+      const end = content.indexOf('*/', i + 2)
+      if (end === -1) {
+        push('an unclosed block comment', i, '/*')
+        i = n
+      } else i = end + 2
+      continue
+    }
+    if (content.startsWith('</', i)) {
+      const m = CLOSER.exec(content.slice(i, i + 200))
+      push('a closing tag with no block open', i, m ? `</${m[1]}>` : content.slice(i, i + 12))
+      i += m ? m[0].length : 2
+      continue
+    }
+    if (ch !== '<') {
+      let j = i
+      while (j < n && content[j] !== '<' && !content.startsWith('/*', j) && !content.startsWith('<!--', j)) j += 1
+      // the text's FIRST line names the run (a rule's selector line, a
+      // stray word): never the whole run, never its comment lines
+      push('text outside every block', i, (content.slice(i, j).match(/^\s*([^\n]*)/)![1] ?? '').trim().slice(0, 60))
+      i = j
+      continue
+    }
+    const m = BLOCK.exec(content.slice(i, i + 200))
+    if (!m) {
+      push('text outside every block', i, content.slice(i, i + 12))
+      i += 1
+      continue
+    }
+    const name = m[1]!
+    const gt = content.indexOf('>', i + m[0].length)
+    if (gt === -1) {
+      push(`the <${name}> block left open at the end of the file`, i, `<${name}`)
+      i = n
+      continue
+    }
+    if (content[gt - 1] === '/') {
+      i = gt + 1
+      continue
+    }
+    if (name === 'template') {
+      let depth = 1
+      let j = gt + 1
+      TEMPLATE_TAG.lastIndex = j
+      while (depth && j < n) {
+        const mm = TEMPLATE_TAG.exec(content)
+        if (!mm) {
+          j = n
+          break
+        }
+        if (mm[0] === '</template>') {
+          depth -= 1
+          j = mm.index + mm[0].length
+        } else {
+          const innerGt = content.indexOf('>', mm.index + mm[0].length)
+          j = mm.index + mm[0].length
+          if (!(innerGt !== -1 && content[innerGt - 1] === '/')) depth += 1
+        }
+      }
+      if (depth) push('the <template> block left open at the end of the file', i, '<template')
+      i = j
+    } else if (name === 'style') {
+      // THE SFC TOKENIZER's LAW (RAWTEXT): the FIRST closing tag ends the
+      // block — a comment hides no closer (verified against
+      // vue/compiler-sfc: `/* … </style> … */` truncates the block there,
+      // and the rest of the block reads as top-level text) — while a
+      // `<style` inside a comment opens nothing (the same compiler keeps
+      // the block whole): the nested opener is read outside comments alone
+      let j = gt + 1
+      for (;;) {
+        const close = content.indexOf('</style>', j)
+        const end = close === -1 ? n : close
+        let nestedAt = -1
+        let nestedLen = 0
+        for (let k = j; k < end;) {
+          // the nearer of a comment's opener and a tag's bracket decides the next step
+          const commentAt = content.indexOf('/*', k)
+          const bracketAt = content.indexOf('<', k)
+          if (commentAt !== -1 && commentAt < end && (bracketAt === -1 || commentAt < bracketAt)) {
+            const commentEnd = content.indexOf('*/', commentAt + 2)
+            k = commentEnd === -1 || commentEnd + 2 > end ? end : commentEnd + 2
+            continue
+          }
+          if (bracketAt === -1 || bracketAt >= end) break
+          const opener = STYLE_OPENER.exec(content.slice(bracketAt, Math.min(end, bracketAt + 200)))
+          if (opener) {
+            nestedAt = bracketAt
+            nestedLen = opener[0].length
+            break
+          }
+          k = bracketAt + 1
+        }
+        if (nestedAt !== -1) {
+          push('a <style opened inside an open style block', nestedAt, '<style')
+          j = nestedAt + nestedLen
+          continue
+        }
+        if (close === -1) {
+          push('the <style> block left open at the end of the file', i, '<style')
+          j = n
+        } else j = close + '</style>'.length
+        break
+      }
+      i = j
+    } else {
+      const closer = `</${name}>`
+      const close = content.indexOf(closer, gt + 1)
+      if (close === -1) {
+        push(`the <${name}> block left open at the end of the file`, i, `<${name}`)
+        i = n
+      } else i = close + closer.length
+    }
+  }
+  return out
+}
+
+/** every law id, in order: the ratchet's (L1 to L25, L37 to L39) and,
  *  beside them, the page anatomy's (L26 to L36, never inside the
  *  ratchet loop) */
 export { ANATOMY_LAW_IDS, LAW_IDS } from './laws'

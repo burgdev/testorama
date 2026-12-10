@@ -93,7 +93,7 @@ import { cloneChains, fromRsqlChains, isChip, isGroup, quoteValue, splitTopLevel
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import { externalResultPath } from '@/lib/reportUrls'
-import { dropPickHash, parseReportHash, pickReportHash, selectionReportHash, summaryReportHash, tabReportHash } from '@/lib/reportHash'
+import { dropPickHash, parseReportHash, pickKind, pickReportHash, selectionReportHash, summaryReportHash, tabReportHash } from '@/lib/reportHash'
 import { flagValue, withFlags } from '@/lib/chromeFlags'
 import { safeHref } from '@/lib/safeUrl'
 import { useToastStore } from '@/stores/toast'
@@ -269,6 +269,11 @@ async function fetchRun() {
     // an unchanged section never re-renders the fold)
     const nextGlobals = env.globals ?? null
     if (stableJson(runGlobals.value) !== stableJson(nextGlobals)) runGlobals.value = nextGlobals
+    // THE ATTACHMENTS PICK is judged from now on (design 1): this run's
+    // detail envelope landed, the globals with it — a waiting pick is
+    // applied, a re-land that dropped its row clears it by a replace
+    runLanded = true
+    settleAttachmentPick()
   } catch (err) {
     if (mySeq !== bseq) return
     // blocker #2: a failed refresh keeps the loaded report (inline
@@ -608,6 +613,49 @@ let sseq = 0
  *  back/forward, and typed URLs alike. */
 const parsedHash = computed(() => parseReportHash(route.hash, PANE_TAB_KEYS))
 
+/** THE KIND RULE (fix-phone-tier-report-and-picker-defects, design 1): the
+ *  URL carries ONE pick of EITHER kind and THE KIND IS THE ID's OWN GRAMMAR
+ *  (lib/reportHash pickKind: a dfc_/sug_ id is the Defects tab's, a run
+ *  artifact's bare id the Attachments tab's). EVERY reader judges the kind
+ *  and a tab reads its own kind's pick alone: the two computeds below are
+ *  what a reader of that kind sees in the URL — undefined when the URL
+ *  carries no pick of it (none at all, or the other kind's) */
+const defectPick = computed(() => {
+  const pick = parsedHash.value.pick
+  return pick && pickKind(pick) === 'defects' ? pick : undefined
+})
+const attachmentPick = computed(() => {
+  const pick = parsedHash.value.pick
+  return pick && pickKind(pick) === 'attachments' ? pick : undefined
+})
+/** THE STEP's PENDING PICK (design 4B: a step never closes the sheet): the
+ *  writers apply the image at once (the payload never blinks between a
+ *  step's write and its route), and the sheet's gate wants the image and
+ *  the URL to AGREE — between the two the URL still carries the OLD pick,
+ *  the gate opened false for a render, and the sheet's layer popped and
+ *  re-pushed at every step below wide (two roots, the motion re-run, focus
+ *  fallen to the new root: the arrow after a step was dead; the tip). The
+ *  pending pick holds the gate from the write until the route lands (the
+ *  hash watcher clears it; a navigation that settles without moving the
+ *  route clears it too) */
+const pendingPickId = ref('')
+/** the pick the sheet's gate agrees with: the one a writer is still writing
+ *  (it is about to be the URL's; the URL's own still reads the OLD pick until
+ *  the route lands), else the URL's Defects-kind pick */
+const gatedDefectPick = computed(() => {
+  const pending = pendingPickId.value
+  return (pending && pickKind(pending) === 'defects' ? pending : undefined) ?? defectPick.value
+})
+/** a pick's write under its gate: the image is applied before the call, the
+ *  gate holds until the route lands (the two writers that hold it:
+ *  onPickDefectRow, the row's pick and its step, and onDefectOpenDefect,
+ *  the picked row's own change) */
+function writePickHash(hash: string, mode: 'push' | 'replace') {
+  void Promise.resolve(writeReportHash(hash, mode)).then(() => {
+    pendingPickId.value = ''
+  })
+}
+
 /** resolve a #rid: local hit first (the loaded set), else the one-row
  *  fetch (id== filter), else the honest missing state. */
 async function resolveRid(rid: string) {
@@ -645,9 +693,12 @@ async function resolveRid(rid: string) {
 }
 
 function onHashChange() {
-  // THE PICK's READER rides every hash change (design 3): the URL's pick
-  // into the two refs, the hand-off judged once the rows land
+  // THE PICK's READERS ride every hash change (design 3; the second kind,
+  // design 1): the URL's Defects-kind pick into the two refs with the
+  // hand-off judged once the rows land; its Attachments-kind pick into the
+  // attachment image once the run's detail envelope has landed
   onPickHashChange()
+  onAttachmentPickHashChange()
   const rid = parsedHash.value.rid
   if (!rid) {
     // invalidate any in-flight resolve BEFORE clearing: a close during
@@ -690,7 +741,7 @@ function writeReportHash(hash: string, mode: 'push' | 'replace') {
   // happen with the fullscreens closed — a stale artifact flag never
   // rides a fresh selection entry
   const to = { hash, query: { ...route.query, fs: undefined } }
-  void (mode === 'push' ? router.push(to) : router.replace(to))
+  return mode === 'push' ? router.push(to) : router.replace(to)
 }
 
 /** ── THE FULLSCREEN RUNGS (add-design-system S6, DESIGN §7.4/§7.8):
@@ -744,6 +795,8 @@ function clearSelection() {
 watch(
   () => route.hash,
   () => {
+    // the route landed: a pending pick's gate is the URL's own now
+    pendingPickId.value = ''
     // the pick's fold runs first: a summary segment beside a pick settles
     // in ONE replace (the pick's write drops it)
     if (!foldPickSegment() && !foldSummarySegment()) onHashChange()
@@ -771,14 +824,29 @@ const pickSheetOpen = computed(
   () =>
     !wide.value &&
     paneTab.value === 'defects' &&
-    !!parsedHash.value.pick &&
-    defectSelectionId.value === parsedHash.value.pick &&
+    !!gatedDefectPick.value &&
+    defectSelectionId.value === gatedDefectPick.value &&
+    !selected.value &&
+    !selectLoading.value &&
+    !selectMissing.value,
+)
+/** THE ATTACHMENTS PICK's SHEET (fix-phone-tier-report-and-picker-defects,
+ *  design 1: the Defects tab's landed shape on the sibling tab): below wide
+ *  the URL's Attachments-kind pick alone, named by the landed globals, on
+ *  its own tab, with no test open — the same one detail location, carrying
+ *  the wide plane's preview whole */
+const attachmentSheetOpen = computed(
+  () =>
+    !wide.value &&
+    paneTab.value === 'attachments' &&
+    !!attachmentPick.value &&
+    selectedAttachmentId.value === attachmentPick.value &&
     !selected.value &&
     !selectLoading.value &&
     !selectMissing.value,
 )
 const sheetOpen = computed(
-  () => !wide.value && (!!selected.value || selectLoading.value || selectMissing.value || pickSheetOpen.value || summarySheet.value),
+  () => !wide.value && (!!selected.value || selectLoading.value || selectMissing.value || pickSheetOpen.value || attachmentSheetOpen.value || summarySheet.value),
 )
 
 /** the summary segment folds away when the ROUTE carries a rid AND the
@@ -797,20 +865,26 @@ function foldSummarySegment(): boolean {
 }
 
 const sheetTitle = computed(() =>
-  pickSheetOpen.value
-    ? undefined // M11: the defect sheet withholds the title — the detail's h2 is the one title
+  pickSheetOpen.value || attachmentSheetOpen.value
+    ? undefined // M11: a pick's sheet withholds the title — the payload's own heading is the one title (the chip's summary row)
     : selected.value || selectLoading.value || selectMissing.value
       ? (selected.value?.name || selected.value?.stableKey || 'Test details')
       : 'Overview',
 )
 const sheetLabel = computed(() =>
-  pickSheetOpen.value ? 'Defect details' : selected.value || selectLoading.value || selectMissing.value ? 'Test details' : 'Run overview',
+  attachmentSheetOpen.value
+    ? 'Attachment preview'
+    : pickSheetOpen.value
+      ? 'Defect details'
+      : selected.value || selectLoading.value || selectMissing.value
+        ? 'Test details'
+        : 'Run overview',
 )
-/** BACK NAMES ITS DESTINATION: the pick's sheet reads "‹ Defects" (the
- *  registry's own sheet); a test's sheet under a shown pick lands on that
- *  pick's sheet, so it reads "Defects" too, else "Tests" (the owner:
- *  "Name where back goes") */
-const sheetBackName = computed(() => (pickShown.value ? 'Defects' : 'Tests'))
+/** BACK NAMES ITS DESTINATION: a pick's sheet reads "‹ Defects" / "‹
+ *  Attachments" (its own tab; the registry's own sheet); a test's sheet
+ *  under a shown pick lands on that pick's sheet, so it reads the pick's
+ *  tab too, else "Tests" (the owner: "Name where back goes") */
+const sheetBackName = computed(() => (attachmentShown.value ? 'Attachments' : pickShown.value ? 'Defects' : 'Tests'))
 
 /** every close path (the sheet's Back, Escape, the backdrop tap)
  *  routes here: a selection clears via the URL law, the summary sheet
@@ -824,9 +898,9 @@ function onSheetClose() {
     clearSelection()
     return
   }
-  // the pick's sheet closes the same way: its segment REPLACED away (the
-  // sheet's Back, Escape and the backdrop all route here)
-  if (pickSheetOpen.value) {
+  // the pick's sheet closes the same way, of either kind: its segment
+  // REPLACED away (the sheet's Back, Escape and the backdrop all route here)
+  if (pickSheetOpen.value || attachmentSheetOpen.value) {
     dismissPick()
     return
   }
@@ -845,7 +919,11 @@ function onOverviewButton() {
     return
   }
   clearSelection()
+  // the URL's pick of EITHER kind is replaced away (one segment) and the
+  // wide auto-pick's image clears with it; the attachments image follows
+  // its URL pick (the reader), cleared here the same way
   dismissPick()
+  clearDefectSelection()
   selectedAttachmentId.value = ''
 }
 
@@ -863,11 +941,16 @@ function onBackButton() {
     return
   }
   if (defectDetailOwnsPlane.value) {
-    dismissPick()
+    // the Defects tab's own rung: a URL pick of ITS kind is replaced away;
+    // the wide auto-pick (view state) clears its image alone, and an
+    // attachments pick standing unshown under the tab stays (design 1)
+    dismissDefectPick()
     return
   }
-  if (selectedAttachmentId.value) {
-    selectedAttachmentId.value = ''
+  if (attachmentShown.value) {
+    // the Attachments tab's rung: the URL's pick is replaced away (a
+    // dismissal is not a navigation), the image follows the reader
+    dismissPick()
     return
   }
   void router.push({
@@ -884,9 +967,9 @@ function onBackButton() {
  * the runs list). The accessible name keeps the sentence ("Back to test
  * runs") and contains the visible words (WCAG 2.5.3, label in name). */
 const backLabel = computed(() => {
-  if (selected.value || selectLoading.value || selectMissing.value) return pickShown.value ? 'Defects' : wide.value ? 'Overview' : 'Tests'
+  if (selected.value || selectLoading.value || selectMissing.value) return attachmentShown.value ? 'Attachments' : pickShown.value ? 'Defects' : wide.value ? 'Overview' : 'Tests'
   if (defectDetailOwnsPlane.value) return 'Defects'
-  if (selectedAttachmentId.value) return 'Attachments'
+  if (attachmentShown.value) return 'Attachments'
   return 'Test runs'
 })
 const backTitle = computed(() => {
@@ -1644,13 +1727,72 @@ function openDefectStandalone() {
   })
 }
 
-/** keyboard: ←/→ prev/next test (the report reader's hands stay home) */
+/** the wide detail pane (its keydown host): the step's focus restore reads it */
+const paneEl = ref<HTMLElement | null>(null)
+
+/** THE FOCUS SURVIVES THE STEP (the sheet tier's law, the pane's too): the
+ *  detail's bar is RE-CREATED when a step crosses kinds (a suggestion's view
+ *  and a defect's are DefectView's two branches), and the focused verb's
+ *  unmount drops the focus to the body — the key after such a step was dead
+ *  (measured: → from a defect keeps the bar, ← back to the defect loses it).
+ *  Once the step's render lands the pane puts the focus back on its close
+ *  verb — only while the focus lies fallen on the body (a reader who moved
+ *  it elsewhere is never pulled back), and only for a bounded wait: the new
+ *  bar mounts behind its detail's fetch. */
+function restorePaneFocus(): void {
+  let tries = 0
+  const attempt = (): void => {
+    const pane = paneEl.value
+    if (!pane || document.activeElement !== document.body) return
+    const close = pane.querySelector<HTMLElement>('[data-testid="defect-close"]')
+    if (close) {
+      close.focus()
+      return
+    }
+    tries += 1
+    if (tries < 120) setTimeout(attempt, 25)
+  }
+  void nextTick(attempt)
+}
+
+/** keyboard: ←/→ prev/next test (the report reader's hands stay home) —
+ *  and, while the Defects tab's detail owns the wide plane, THE TITLED KEYS
+ *  ACT FROM THE PANE (fix-phone-tier-report-and-picker-defects, design 4:
+ *  the registry's own posture, DefectsView.vue's onRightKeydown). The bar's
+ *  titles promise "Previous row (←)", "Next row (→)", "Close the detail
+ *  (Esc)" and "Full size: the whole content area (Shift+F)"; on the tip 80
+ *  presses did nothing (the one keydown guarded on the selected test
+ *  alone). ← and → step the pick, REPLACING (the back law); Escape runs the
+ *  close ladder the close verb runs (the full-width state first, then the
+ *  pick's dismissal); Shift+F toggles the detail's full width. The registry's
+ *  guard keeps its shape — a field or a tab strip owns its arrows, and a
+ *  field keeps its Escape — and an Escape a layer above consumed
+ *  (defaultPrevented) never reaches the ladder. From the picked ROW the
+ *  list keeps its keys: the handler is the pane's alone. With a test
+ *  selected the pane keeps the test pager's law, unedited. */
 function onPanelKeydown(e: KeyboardEvent) {
-  if (!selected.value) return
   const t = e.target as HTMLElement | null
+  const inField = !!t?.closest('input, textarea, select, [contenteditable]')
+  const inStrip = !!t?.closest('[role="tab"], [role="tablist"]')
+  if (defectDetailOwnsPlane.value) {
+    if (e.defaultPrevented) return
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      if (inField || inStrip) return
+      // the focus survives the step (restorePaneFocus above) when the step found it inside the pane
+      const focusInPane = !!paneEl.value && paneEl.value.contains(document.activeElement)
+      goDefectNeighbor(e.key === 'ArrowLeft' ? -1 : 1)
+      if (focusInPane) restorePaneFocus()
+    } else if (e.key === 'Escape') {
+      if (!inField) onDefectDetailClose()
+    } else if (e.shiftKey && (e.key === 'F' || e.key === 'f')) {
+      if (!inField) defectDetailFull.value = !defectDetailFull.value
+    }
+    return
+  }
+  if (!selected.value) return
   // fields and the detail's TAB STRIP own their arrow keys (WAI-ARIA
   // tabs: ←/→ move between tabs) — the pager never fights them
-  if (t?.closest('input, textarea, select, [contenteditable], [role="tab"], [role="tablist"]')) return
+  if (inField || inStrip) return
   if (e.key === 'ArrowLeft') goNeighbor(-1)
   else if (e.key === 'ArrowRight') goNeighbor(1)
 }
@@ -1691,7 +1833,7 @@ const freshRunMeta = computed(
  *  as no param) — the cast only re-narrows what the parser already
  *  guaranteed. */
 const paneTab = computed<PaneTab>(() =>
-  (parsedHash.value.tab ?? (parsedHash.value.pick ? 'defects' : freshRunMeta.value ? 'meta' : 'tests')) as PaneTab)
+  (parsedHash.value.tab ?? (parsedHash.value.pick ? pickKind(parsedHash.value.pick) : freshRunMeta.value ? 'meta' : 'tests')) as PaneTab)
 
 /** the viewer's explicit choice (click or arrow key): the interaction
  *  PUSHES the explicit tab segment (the back law — Back pops to the
@@ -1824,16 +1966,16 @@ watch(rpScrolled, async () => {
 })
 
 function onPaneTabClick(key: PaneTab) {
-  const from = paneTab.value
-  const switching = from !== key
   pickPaneTab(key)
   // a tab SWITCH folds the LEFT tab's own master-detail selection (its
   // panes belong to it); ENTERING a tab keeps whatever its feed picked
   // (re-clicking the active tab is no switch at all). THE DEFECTS PICK IS
   // URL STATE (fix-defects-tab-390-no-detail, design 3): leaving the tab
   // KEEPS it standing unshown — no sheet below 1024, the plane back to its
-  // own payload at wide — and its detail returns with the tab
-  if (switching && from === 'attachments') selectedAttachmentId.value = ''
+  // own payload at wide — and its detail returns with the tab. THE
+  // ATTACHMENTS PICK IS URL STATE TOO (fix-phone-tier-report-and-picker-
+  // defects, design 1): leaving its tab keeps it the same way (unshown: no
+  // sheet below 1024, the plane the other tab's; its preview returns)
   // THE DEFECTS FLUSH (fix-defect-tab-ux, the owner's report 2: "It
   // always takes some time until I see the defects"): the tab data
   // rides a trailing debounce behind run+results — when the viewer
@@ -2412,9 +2554,11 @@ function applyPickRow(row: UnifiedRow) {
 function onPickDefectRow(row: UnifiedRow, mode?: 'push' | 'replace') {
   defectArmStrip.value = null
   selectedAttachmentId.value = ''
+  // the gate's pending pick first (design 4B): the image applies at once below
+  pendingPickId.value = row.id
   applyPickRow(row)
   const underTest = !!selected.value || selectLoading.value || selectMissing.value
-  writeReportHash(pickReportHash(row.id, parsedHash.value), mode ?? (underTest ? 'replace' : 'push'))
+  writePickHash(pickReportHash(row.id, parsedHash.value), mode ?? (underTest ? 'replace' : 'push'))
 }
 
 /** THE ROW'S PRIMARY VERB (the registry's own law): a T0 queue row
@@ -2448,8 +2592,14 @@ function onDefectOpenDefect(id: string) {
   selectedDefectId.value = id
   // the picked row ITSELF changed (a confirm's fresh defect, a merge's
   // survivor): the pick's own write, a replace (design 3's table); the
-  // wide pane's auto-pick stays view state — nothing is written for it
-  if (parsedHash.value.pick) writeReportHash(pickReportHash(id, parsedHash.value), 'replace')
+  // wide pane's auto-pick stays view state — nothing is written for it.
+  // THE KIND RULE (design 1): only the URL's DEFECTS-kind pick is
+  // rewritten; under an attachments pick (unshown here) the hand-off stays
+  // view state and that pick keeps its segment
+  if (defectPick.value) {
+    pendingPickId.value = id // the gate's pending pick (design 4B): a write follows
+    writePickHash(pickReportHash(id, parsedHash.value), 'replace')
+  }
 }
 
 function clearDefectSelection() {
@@ -2459,12 +2609,23 @@ function clearDefectSelection() {
   defectTestsLoading.value = false
 }
 
-/** THE PICK'S DISMISSAL (design 3's table): the URL pick is REPLACED away
- *  (never a push: a dismissal is not a navigation; browser Back never
- *  re-opens it); the wide pane's own auto-pick is view state and simply
- *  clears, no write */
+/** THE PICK'S DISMISSAL (design 3's table): the URL pick — of EITHER
+ *  kind, whatever segment the URL carries (fix-phone-tier-report-and-
+ *  picker-defects, design 1) — is REPLACED away (never a push: a dismissal
+ *  is not a navigation; browser Back never re-opens it); the wide pane's
+ *  own auto-pick is view state and simply clears, no write */
 function dismissPick() {
   if (parsedHash.value.pick) writeReportHash(dropPickHash(parsedHash.value), 'replace')
+  else clearDefectSelection()
+}
+
+/** THE DEFECTS TAB's OWN DISMISSAL (the kind rule): the close ladder and
+ *  the header back act on the Defects tab's pick alone — a URL pick of that
+ *  kind is replaced away; the wide auto-pick (view state) clears its image
+ *  alone, and an Attachments-kind pick standing unshown under the tab stays
+ *  in the URL (closing that auto-pick leaves the hash untouched) */
+function dismissDefectPick() {
+  if (defectPick.value) dismissPick()
   else clearDefectSelection()
 }
 
@@ -2478,7 +2639,9 @@ let urlPickHeld = false
  *  the rows land, after the hand-off check); a dropped pick clears the
  *  image */
 function onPickHashChange() {
-  const id = parsedHash.value.pick
+  // the Defects kind alone: an attachments pick in the URL is no pick of
+  // this tab's (its rows never name it; nothing here acts on it)
+  const id = defectPick.value
   if (!id) {
     if (urlPickHeld) {
       urlPickHeld = false
@@ -2500,8 +2663,10 @@ function onPickHashChange() {
  *  unified list is the pane's content — view state, nothing written, and
  *  never below wide (a phone opens on an unbanded list) */
 function settlePick() {
-  const id = parsedHash.value.pick
+  const id = defectPick.value
   if (!id) {
+    // the URL carries no pick of THIS kind (none, or the Attachments
+    // tab's): the auto-pick fires as on a bare URL
     if (wide.value && !defectSelectionId.value && defectsLanded && (defectsRows.value.length > 0 || queueLanded)) {
       const first = runDefectRows.value[0]
       if (first) applyPickRow(first)
@@ -2511,6 +2676,11 @@ function settlePick() {
   const row = runDefectRows.value.find((r) => r.id === id)
   if (row) {
     if (defectSelectionId.value !== id) applyPickRow(row)
+    // the image the reader applied is the URL's: a deep link at mount never
+    // passed through onPickHashChange's held flag, and its dismissal left
+    // the image standing (measured on the tip: the hash dropped, the
+    // detail stayed) — the URL pick is held from the moment it is applied
+    urlPickHeld = true
     return
   }
   if (!defectsLanded || !queueLanded) return // hazard 6: not "left" until the feeds that may list it have landed
@@ -2518,13 +2688,13 @@ function settlePick() {
   // pick stays unshown on the row it hands on to
   const next = runDefectRows.value[0]
   const { rid, tab } = parsedHash.value
-  writeReportHash(next ? selectionReportHash(rid, tab ?? 'defects', next.id) : dropPickHash(parsedHash.value), 'replace')
+  writeReportHash(next ? selectionReportHash(rid, tab ?? pickKind(next.id), next.id) : dropPickHash(parsedHash.value), 'replace')
 }
 
 /** the pick the Defects tab SHOWS: its own tab active with a pick — the
  *  URL's or the wide pane's own auto-pick (under another tab a URL pick
  *  stands unshown, at both tiers; below wide only the URL's exists) */
-const pickShown = computed(() => paneTab.value === 'defects' && (!!parsedHash.value.pick || !!defectSelectionId.value))
+const pickShown = computed(() => paneTab.value === 'defects' && (!!defectPick.value || !!defectSelectionId.value))
 
 /** THE PICK'S FOLD (the selection's fold's mirror): a hand-made pick
  *  without its tab segment reads on the Defects tab, and a pick beside
@@ -2537,7 +2707,9 @@ const pickShown = computed(() => paneTab.value === 'defects' && (!!parsedHash.va
 function foldPickSegment(): boolean {
   const { pick, summary, tab } = parsedHash.value
   if (!pick || (tab !== null && !summary)) return false
-  writeReportHash(selectionReportHash(parsedHash.value.rid, tab ?? 'defects', pick), 'replace')
+  // the pick's own tab is the ID's KIND's (design 1): a bare artifact id
+  // folds onto the Attachments tab, a dfc_/sug_ id onto the Defects tab
+  writeReportHash(selectionReportHash(parsedHash.value.rid, tab ?? pickKind(pick), pick), 'replace')
   return true
 }
 
@@ -2572,7 +2744,7 @@ function onDefectDetailClose() {
     defectDetailFull.value = false
     return
   }
-  dismissPick()
+  dismissDefectPick()
 }
 watch(
   defectDetailOwnsPlane,
@@ -2585,7 +2757,7 @@ watch(
 // THE AUTO-PICK IS THE WIDE PANE'S OWN (design 4): a flip away from the
 // wide tier drops it (no band, no sheet below wide); a URL pick stays
 watch(wide, (w) => {
-  if (!w && !parsedHash.value.pick) clearDefectSelection()
+  if (!w && !defectPick.value) clearDefectSelection()
 })
 watch(
   defectTreeHidden,
@@ -2770,11 +2942,52 @@ const selectedAttachment = computed(
   () =>
     [...globalAttachmentRows.value, ...globalCaptureRows.value].find((a) => a.id === selectedAttachmentId.value) ?? null,
 )
+/** the Attachments tab SHOWS its pick: its own tab active with the image
+ *  (the wide plane's preview, the sheet below wide); under another tab the
+ *  pick stands unshown (the header back and the sheet's Back name it only
+ *  while it shows) */
+const attachmentShown = computed(() => paneTab.value === 'attachments' && !!selectedAttachmentId.value)
+/** THE ATTACHMENTS PICK IS URL STATE AT EVERY TIER (fix-phone-tier-report-
+ *  and-picker-defects, design 1; the Defects tab's landed shape on the
+ *  sibling): the hash's `pick` segment carries the artifact's bare id (its
+ *  kind is the id's own grammar). THE WRITERS' TABLE: a row picked with no
+ *  test open PUSHES; a row picked while a test is open REPLACES (the open
+ *  test keeps the detail location until it closes); the picked row clicked
+ *  again is the toggle, a dismissal — the segment REPLACED away, never a
+ *  push. The image is never written here: the write leads and the reader
+ *  applies it when the route lands (no step exists on this tab) */
 function selectAttachment(id: string) {
-  selectedAttachmentId.value = selectedAttachmentId.value === id ? '' : id
-  // the Defects pick is URL state and no attachment's to end (design 3:
-  // "nothing else is the end of a pick"); each tab's payload owns the
-  // plane while its tab is active
+  if (attachmentPick.value === id) {
+    dismissPick()
+    return
+  }
+  const underTest = !!selected.value || selectLoading.value || selectMissing.value
+  writeReportHash(pickReportHash(id, parsedHash.value), underTest ? 'replace' : 'push')
+}
+/** THE ATTACHMENTS PICK's READER (design 1): on every hash change the URL's
+ *  Attachments-kind pick is applied to the image once the run's detail
+ *  envelope (which carries the globals) has landed for THIS run and its
+ *  rows name it; before that landing the pick waits; a pick the landed
+ *  rows do not name (a re-land with the section absent, a retention
+ *  tombstone) clears by a replace, the hash's other segments kept; a
+ *  dropped pick clears the image */
+let runLanded = false
+function onAttachmentPickHashChange() {
+  const id = attachmentPick.value
+  if (!id) {
+    selectedAttachmentId.value = ''
+    return
+  }
+  settleAttachmentPick()
+}
+function settleAttachmentPick() {
+  const id = attachmentPick.value
+  if (!id || !runLanded) return
+  if ([...globalAttachmentRows.value, ...globalCaptureRows.value].some((a) => a.id === id)) {
+    if (selectedAttachmentId.value !== id) selectedAttachmentId.value = id
+    return
+  }
+  writeReportHash(dropPickHash(parsedHash.value), 'replace')
 }
 
 // (the old hash-`att=` pane-adopt watcher died with the rung move —
@@ -3204,6 +3417,7 @@ watch(
       selectedSuggestionId.value = ''
       defectFilter.value = ''
       selectedAttachmentId.value = ''
+      runLanded = false // the next run's envelope is the one to judge its pick
       // the globals section is run-scoped the same way (a stale fold
       // under the new run's tabs would lie harder than a badge)
       runGlobals.value = null
@@ -4890,6 +5104,7 @@ const durationText = computed(() => {
          (§2.4: the sheet is already full) -->
     <section
       v-if="wide"
+      ref="paneEl"
       class="rp-right"
       aria-label="Test details"
       @keydown="onPanelKeydown"
@@ -5259,8 +5474,27 @@ const durationText = computed(() => {
            away; the sheet's header carries the cluster). The same testids
            as the pane's: one detail location, two hosts. The list stays
            mounted under the overlay. -->
+      <!-- THE ATTACHMENTS PICK's PAYLOAD below wide (fix-phone-tier-report-
+           and-picker-defects, design 1): the wide plane's own block — the
+           shared AttachmentChip expanded — in its sheet posture, with no
+           pager cluster (the tab has no step). The same testid as the
+           plane's: one detail location, two hosts -->
       <div
-        v-if="pickSheetOpen"
+        v-if="attachmentSheetOpen && selectedAttachment"
+        class="rp-detail rp-att-pane"
+        data-testid="run-attachment-preview"
+      >
+        <AttachmentChip
+          :key="selectedAttachment.id"
+          class="rp-att-chip"
+          :testrun-id="testrunId"
+          :link="globalChipLink(selectedAttachment)"
+          :href-override="globalBodyUrl(selectedAttachment.id)"
+          expanded
+        />
+      </div>
+      <div
+        v-else-if="pickSheetOpen"
         class="rp-defdetail"
         data-testid="run-defect-detail"
       >

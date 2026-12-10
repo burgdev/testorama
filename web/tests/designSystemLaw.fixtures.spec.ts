@@ -13,8 +13,8 @@
 import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { runLaw, reachOf, missingSince, migratedPaths, waivedCountOf, type Files, type LawContext } from './designLaw/scan'
-import { ANATOMY_LAW_IDS, LAW_IDS, type AnatomyLawId } from './designLaw/laws'
+import { runLaw, reachOf, missingSince, migratedPaths, textOutsideBlocks, waivedCountOf, type Files, type LawContext } from './designLaw/scan'
+import { ANATOMY_LAW_IDS, LAW_IDS, L39_GRAMMAR_LINE, type AnatomyLawId } from './designLaw/laws'
 import {
   ANATOMY_EXEMPT,
   KEPT_FILES,
@@ -842,6 +842,76 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
     expect(runLaw('L38', pair('<template>\n  <div>\n    <NPopover />\n  </div>\n</NPopover>\n</template>', '<template>\n  <NPopoverBody />\n</template>')).length).toBe(1)
   })
 
+  it('L39: no rule outside a style block (the grammar\'s line G8) — a rule after the last </style>, one between two blocks, a stray closer, a nested <style and an unclosed block flag by file and first line; a custom block, a comment (HTML, or a block comment opening the file) or a <script> after the styles passes; a .ts file is outside the law', () => {
+    expect(L39_GRAMMAR_LINE, 'the law\'s grammar line is G8 (G7 is the queued cross-file arm\'s letter)').toBe('G8')
+    const STYLE_A = '<style scoped src="../../styles/detail-chrome.css"></style>\n'
+    const run = (src: string, file = V) => runLaw('L39', new Map([[file, src]])).map((h) => `${h.file}:${h.line} ${h.text}`)
+    // ── THE RED SHAPES (the pair and the near shapes), each with its line ──
+    // V1 the lived shape: the base rule after the last </style>, behind a comment (the comment is not text)
+    expect(run('<template><div/></template>\n<script setup>\n</script>\n' + STYLE_A + '<style scoped>\n.a { color: red }\n</style>\n\n/* a comment */\n.tags-below {\n  display: flex;\n}\n')).toEqual([
+      `${V}:10 .tags-below { — text outside every block (L39: no rule outside a style block; the remedy is the move)`,
+    ])
+    // V2 a rule between two blocks
+    expect(run('<template><div/></template>\n\n.x { display: none }\n\n<style scoped>\n.a { color: red }\n</style>\n')).toEqual([
+      `${V}:3 .x { display: none } — text outside every block (L39: no rule outside a style block; the remedy is the move)`,
+    ])
+    // V3 a stray </style>
+    expect(run('<template><div/></template>\n<style scoped>\n.a { color: red }\n</style>\n</style>\n')).toEqual([
+      `${V}:5 </style> — a closing tag with no block open (L39: no rule outside a style block; the remedy is the move)`,
+    ])
+    // V4 a <style nested in a style block: the nested opener, then its closer meets no open block
+    expect(run('<template><div/></template>\n<style scoped>\n.a { color: red }\n<style>\n.b { color: blue }\n</style>\n</style>\n')).toEqual([
+      `${V}:4 <style — a <style opened inside an open style block (L39: no rule outside a style block; the remedy is the move)`,
+      `${V}:7 </style> — a closing tag with no block open (L39: no rule outside a style block; the remedy is the move)`,
+    ])
+    // V5 an unclosed style block
+    expect(run('<template><div/></template>\n<style scoped>\n.a { color: red }\n')).toEqual([
+      `${V}:2 <style — the <style> block left open at the end of the file (L39: no rule outside a style block; the remedy is the move)`,
+    ])
+    // V6 a stray text word outside every block
+    expect(run('<template><div/></template>\n<script setup>\n</script>\n<style scoped>\n.a { color: red }\n</style>\nfoo\n')).toEqual([
+      `${V}:7 foo — text outside every block (L39: no rule outside a style block; the remedy is the move)`,
+    ])
+    // two text runs in one tail (rules, a comment between): two violations, each at its own first line
+    expect(run(STYLE_A + '<style scoped>\n.a { color: red }\n</style>\n/* one */\n.b { color: red }\n/* two */\n.c { color: blue }\n').map((h) => h.split(' ')[0])).toEqual([`${V}:6`, `${V}:8`])
+    // THE SFC TOKENIZER's LAW (verified against vue/compiler-sfc): a closing tag inside a
+    // style comment ENDS the block — the rest of the block is top-level text and the real
+    // closer a stray; a <style inside a style comment opens nothing
+    expect(run('<template><div/></template>\n<style scoped>\n.a { color: red }\n/* naming the closer </style> in a comment */\n.b { color: blue }\n</style>\n')).toEqual([
+      `${V}:4 in a comment */ — text outside every block (L39: no rule outside a style block; the remedy is the move)`,
+      `${V}:6 </style> — a closing tag with no block open (L39: no rule outside a style block; the remedy is the move)`,
+    ])
+    expect(run('<template><div/></template>\n<style scoped>\n/* a <style in a comment opens nothing */\n.a { color: red }\n</style>\n')).toEqual([])
+    // an unclosed comment reads as text from its opener
+    expect(run(STYLE_A + '<style scoped>\n.a { color: red }\n</style>\n<!-- never closed\n')).toEqual([
+      `${V}:5 <!-- — an unclosed HTML comment (L39: no rule outside a style block; the remedy is the move)`,
+    ])
+    // ── THE CLEAN SHAPES ──
+    // C1 a custom block, an HTML comment and a script after the styles
+    expect(run('<template><div/></template>\n' + STYLE_A + '<style scoped>\n.a { color: red }\n</style>\n\n<i18n>\n{}\n</i18n>\n\n<!-- a note -->\n\n<script>\nexport {}\n</script>\n')).toEqual([])
+    // C2 a block comment opening the file (CompareSection, LangIcon, CompareResultsView's header shape)
+    expect(run('/**\n * the section\'s header: a block comment before the first block\n */\n<script setup lang="ts">\nexport {}\n</script>\n<template><div/></template>\n<style scoped>\n.a { color: red }\n</style>\n')).toEqual([])
+    // C3 templates nested by depth (a nested <template v-if #slot> closes by its own tag)
+    expect(run('<template>\n  <div>\n    <template v-for="a in b">\n      <span/>\n    </template>\n    <template\n      v-if="x"\n      #footer\n    >\n      <button/>\n    </template>\n  </div>\n</template>\n<script setup>\nexport {}\n</script>\n<style scoped>\n.a { color: red }\n</style>\n')).toEqual([])
+    // C4 an HTML comment holding a style tag (a commented-out block is no block and no text)
+    expect(run('<template><div/></template>\n<!-- <style> .old { } </style> -->\n<style scoped>\n.a { color: red }\n</style>\n')).toEqual([])
+    // a self-closing custom block, and a <style> ELEMENT inside a template (HTML the component renders)
+    expect(run('<template>\n  <style>.x { color: red }</style>\n  <i18n />\n</template>\n<style scoped>\n.a { color: red }\n</style>\n')).toEqual([])
+    // the pair through the law's own two-sided shape: the violating fixture flags, the clean one passes
+    const files = pair(
+      '<template><div/></template>\n<style scoped>\n.a { color: red }\n</style>\n\n.tags-below {\n  gap: 8px;\n}\n',
+      '<template><div/></template>\n<style scoped>\n.a { color: red }\n.tags-below {\n  gap: 8px;\n}\n</style>\n',
+    )
+    expectFlags('L39', files)
+    expectClean('L39', files)
+    // outside the law: a .ts file, a .css file, a file outside web/src
+    expect(run('.x { }\n', 'web/src/fixture/sheet.ts')).toEqual([])
+    expect(run('garbage\n', 'web/src/styles/sheet.css')).toEqual([])
+    expect(run('garbage\n', 'web/tests/fixture/Outside.vue')).toEqual([])
+    // the reader itself: the same violations, the same order, the law's text
+    expect(textOutsideBlocks(V, '</style>\nfoo\n').map((v) => v.line)).toEqual([1, 2])
+  })
+
   it('THE WAIVER: a reasoned inline marker counts, never lists; a short reason does not count', () => {
     const files = new Map<string, string>([
       // same-line waiver with a real reason (>=12 chars after the colon)
@@ -905,9 +975,9 @@ describe('the anatomy laws (L26 to L36): every law flags + passes, its licensed 
     runLaw(law, files, true, ctx).map((h) => `${h.file}:${h.line} ${h.text}`)
   const both = (inView: string, inZone: string): Files => new Map([[VIEW, sfc(inView)], [ZONE, sfc(inZone)]])
 
-  it('the registries: ANATOMY_LAW_IDS is L26 to L36 beside a LAW_IDS that is L1 to L25, L37 (the filled primary\'s ring) and L38 (the one popover engine) — both in the ratchet loop, numbered after the anatomy — and every anatomy id has a scan', () => {
+  it('the registries: ANATOMY_LAW_IDS is L26 to L36 beside a LAW_IDS that is L1 to L25, L37 (the filled primary\'s ring), L38 (the one popover engine) and L39 (no rule outside a style block) — both in the ratchet loop, numbered after the anatomy — and every anatomy id has a scan', () => {
     expect(ANATOMY_LAW_IDS).toEqual(['L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36'])
-    expect(LAW_IDS).toEqual([...Array.from({ length: 25 }, (_, i) => `L${i + 1}`), 'L37', 'L38'])
+    expect(LAW_IDS).toEqual([...Array.from({ length: 25 }, (_, i) => `L${i + 1}`), 'L37', 'L38', 'L39'])
     expect(LAW_IDS.filter((l) => ANATOMY_LAW_IDS.includes(l as AnatomyLawId))).toEqual([])
     for (const law of ANATOMY_LAW_IDS) {
       expect(() => runLaw(law, new Map(), true, anatomyOf([])), law).not.toThrow()

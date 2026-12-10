@@ -70,11 +70,27 @@
  *        a `.vue` file under `web/src` outside `components/ui/`
  *        (`ui/TorPopover` owns the popover keyboard contract K1 to K7;
  *        `NDropdown` is outside the law)
+ *
+ * L39 is the style blocks' own shape (openspec fix-phone-tier-report-and-
+ * picker-defects, design 7; the grammar's line G8, G7 being the queued
+ * cross-file arm's letter). It sits IN the ratchet loop beside L1 to L25,
+ * L37 and L38, corpus-wide over every `.vue` under `web/src`, its known
+ * lists empty by construction (the remedy is the move, never a listing):
+ *   L39  NO RULE OUTSIDE A STYLE BLOCK — a `.vue` file's top level
+ *        carries its blocks alone (template, script, style, custom): any
+ *        non-whitespace text outside every block is a violation, named by
+ *        the file and the text's first line (a comment, HTML or block, is
+ *        not text); a stray `</style>` with no style block open, a `<style`
+ *        opened inside an open style block and a style block left open at
+ *        the end of the file are violations each. The SFC compiler drops
+ *        top-level text in silence: a rule after the last `</style>` never
+ *        reaches the built CSS (the tags row lost its flex and 8px gap for
+ *        five weeks; the filter groups editor nine rules for as long)
  */
 export type LawId =
   | 'L1' | 'L2' | 'L3' | 'L4' | 'L5' | 'L6' | 'L7' | 'L8' | 'L9' | 'L10'
   | 'L11' | 'L12' | 'L13' | 'L14' | 'L15' | 'L16' | 'L17' | 'L18' | 'L19' | 'L20'
-  | 'L21' | 'L22' | 'L23' | 'L24' | 'L25' | 'L37' | 'L38'
+  | 'L21' | 'L22' | 'L23' | 'L24' | 'L25' | 'L37' | 'L38' | 'L39'
 
 export const LAW_IDS: LawId[] = [
   'L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10',
@@ -83,7 +99,13 @@ export const LAW_IDS: LawId[] = [
   // L26 to L36 are the anatomy's (ANATOMY_LAW_IDS below, beside this loop)
   'L37',
   'L38',
+  'L39',
 ]
+
+/** the style-blocks law's grammar line (design-system's ratchet requirement,
+ *  the grammar's G8): the one place the line's letter is spelled outside
+ *  the scan's own comment */
+export const L39_GRAMMAR_LINE = 'G8'
 
 /** the page anatomy's laws (add-ui-page-anatomy, design 0's table: the
  *  records numbered them L21 to L31, but L21 to L25 were already taken

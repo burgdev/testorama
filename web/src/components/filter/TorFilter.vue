@@ -2329,6 +2329,19 @@ defineExpose({
            not a tile in it (task 4 — "the + shares the field's edge"): no
            border, no fill, so the field's own edge is the + 's edge (the
            old boxed tile read as a step inside the input) -->
+              <!-- THE POINTERDOWN GUARD (fix-phone-tier-report-and-picker-
+                   defects, item 3: the +N overflow counter's own landed
+                   class, above): the root's @focusin flips the bar into its
+                   ABSOLUTE editing overlay. A pointer press on this verb
+                   would focus it first (the browser's default action), the
+                   overlay would re-render UNDER the cursor mid-click, and
+                   the click would land on the bar (which focuses the input):
+                   the picker never opened by pointer — 8 of 8 on the tip,
+                   Enter and the typed road fine. Preventing the pointerdown
+                   keeps the focus where it was: the bar stays unflipped
+                   until the verb's own click opens the picker. The keyboard
+                   path is untouched: a canceled pointerdown prevents the
+                   focus move alone, and Enter's click still fires. -->
               <button
                 class="tok add tor-hit"
                 type="button"
@@ -2336,6 +2349,7 @@ defineExpose({
                 aria-haspopup="dialog"
                 data-testid="filter-add"
                 title="Add a filter condition"
+                @pointerdown.prevent
                 @click.stop="openPicker"
               >
                 <TorIcon

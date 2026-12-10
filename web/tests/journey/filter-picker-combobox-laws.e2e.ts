@@ -899,3 +899,59 @@ for (const theme of ['light', 'dark'] as const) {
     })
   }
 }
+
+// ── THE PICKER OPENS BY POINTER (openspec fix-phone-tier-report-and-picker-
+//    defects, item 3 / design 3) ─────────────────────────────────────────────
+//
+// THE FINDING (measured on the tip, cont/item3-filter-plus-verb, four tiers
+// in both themes): a POINTER click on the plus verb targeted the BAR
+// (`DIV.torf-bar`, editing) and the picker never mounted (8 of 8); Enter
+// opened (8 of 8). THE CAUSE: the root's @focusin sets `inputFocused`, so the
+// press's focus move on the verb flipped the bar into its absolute editing
+// overlay under the cursor mid-click, and the click landed on the bar. THE
+// GUARD: `@pointerdown.prevent` on the verb (the +N overflow counter's own
+// landed class). THE PIN: at 390 with touch a real TAP, at 1440 a click, both
+// themes: the click's target is the verb, the picker mounts, its search is
+// focused. ON THE TIP: RED (no picker within the wait; the target the bar).
+test.describe('the plus verb opens the picker by pointer (the pointerdown focus guard)', () => {
+  for (const size of SIZES) {
+    test.describe(`${size.width}${size.touch ? ' touch' : ''}`, () => {
+      test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, reducedMotion: 'reduce' })
+      for (const theme of ['light', 'dark'] as const) {
+        test(`a ${size.touch ? 'real tap' : 'click'} on the plus verb mounts the picker with its search focused (${theme})`, async ({ page, clean }) => {
+          // the theme by the H1 recipe: the media and the stored mode, written from a page of the origin
+          await page.emulateMedia({ colorScheme: theme })
+          await page.goto(`/projects/${PROJECT}/testruns`)
+          await page.evaluate((t) => localStorage.setItem('testorama.theme', t), theme)
+          await page.goto(`/projects/${PROJECT}/testruns`)
+          await appReady(page)
+          await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+          const add = page.getByTestId('filter-add').first()
+          await expect(add).toBeVisible()
+          // a capture-phase click listener reads the event's target (the tip's measure read the bar)
+          await page.evaluate(() => {
+            const w = window as unknown as { __phnClicks: string[] }
+            w.__phnClicks = []
+            document.addEventListener('click', (e) => {
+              const t = e.target as HTMLElement
+              // the target names its VERB (the icon's path inside the plus is the verb's; at 390 the tap reads the button itself)
+              const verb = t.closest('[data-testid]')
+              w.__phnClicks.push(`${verb?.tagName ?? t.tagName}[${verb?.getAttribute('data-testid') ?? String(t.className).split(' ')[0]}]`)
+            }, { capture: true })
+          })
+          const input = size.touch ? 'a real tap' : 'a click'
+          if (size.touch) await add.tap()
+          else await add.click()
+          await expect(page.getByTestId(SEARCH_ID), `${input} on the plus verb mounts the picker`).toBeVisible()
+          await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? ''), { message: 'the picker\'s search is focused' }).toBe(SEARCH_ID)
+          const target = await page.evaluate(() => (window as unknown as { __phnClicks: string[] }).__phnClicks.at(-1) ?? '')
+          console.log(`${size.width} ${theme}: ${input} -> target ${target}`)
+          expect(target, `${size.width} ${theme}: the click lands on the verb`).toBe('BUTTON[filter-add]')
+          await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+          clean(`${size.width} ${theme}: the plus verb by pointer`)
+        })
+      }
+    })
+  }
+})
+

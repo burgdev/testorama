@@ -377,6 +377,13 @@ async function detach(link: ResultDefectLink) {
       :count="links.length"
     >
       <template #aside>
+        <!-- THE HOST passes the engine's shift (fix-phone-tier-report-and-
+             picker-defects, item 2; RULED THE HOST's: the engine's default is
+             false and its doc says "Hosts pass the prop, never reach for the
+             card or the wrapper"): bottom-end, 420 wide, the panel hung 25px
+             past the LEFT edge at 390 on the report detail's mount ([-25,
+             349]) and 9px on the case view's ([-9, 365]); the shift rests it
+             at the 8px gutter on both mounts by this one attribute -->
         <TorPopover
           v-if="canTriage"
           v-model:open="pickerOpen"
@@ -384,6 +391,7 @@ async function detach(link: ResultDefectLink) {
           label="Defects to attach"
           placement="bottom-end"
           :width="420"
+          shift-into-view
         >
           <template #trigger="{ props: tp, pin }">
             <button

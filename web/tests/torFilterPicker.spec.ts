@@ -504,3 +504,92 @@ describe("the filter picker's combobox laws (fix-pickers-combobox-laws)", () => 
     expect(live(), "the Saved pane's switch names what it lists").toBe(`Saved, ${SAVED.length} saved filters`)
   })
 })
+
+// ── THE PLUS VERB BY POINTER (openspec fix-phone-tier-report-and-picker-defects,
+//    item 3 / design 3) ──────────────────────────────────────────────────────
+//
+// THE FINDING (measured on the tip, cont/item3-filter-plus-verb, four tiers
+// in both themes): the pointer click's target was the BAR (`.torf-bar`,
+// editing) — the picker never mounted (8 of 8); Enter opened (8 of 8); a
+// typed query then the plus opened (8 of 8). THE CAUSE: the root's @focusin
+// sets `inputFocused`, so the pointer press's focus move on the verb flipped
+// the bar into its ABSOLUTE editing overlay under the cursor mid-click, and
+// the click landed on the bar. THE GUARD: `@pointerdown.prevent` on the verb,
+// the +N overflow counter's own landed class.
+//
+// jsdom performs none of a press's default actions, so the cell MODELS the
+// one that matters: after the pointerdown dispatches, unless the handler
+// prevented it, the verb takes focus (a browser's focus move on the press;
+// focusin bubbles to the root). On the tip the modelled press flips the bar
+// (RED); with the guard the event reads default-prevented, no focus moves,
+// the bar stays unflipped, and the click lands on the verb (GREEN).
+describe('the plus verb opens by POINTER as by Enter (the pointerdown focus guard)', () => {
+  const bar = (w: Awaited<ReturnType<typeof mountFilter>>) => w.get('[data-testid="tor-filter-bar"]')
+  const pickerOpen = () => !!document.querySelector('[data-testid="filter-picker"]')
+
+  /** a pointer press on `verb`, its default action (the focus move) modelled */
+  async function pointerPress(w: Awaited<ReturnType<typeof mountFilter>>, verb: HTMLElement): Promise<{ prevented: boolean; flipped: boolean }> {
+    const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse', button: 0 })
+    verb.dispatchEvent(down)
+    if (!down.defaultPrevented) verb.focus() // the default action jsdom leaves undone
+    await flushPromises()
+    return { prevented: down.defaultPrevented, flipped: bar(w).classes().includes('editing') }
+  }
+
+  it('a POINTER press on the verb keeps the bar unflipped (the pointerdown prevented, no focus move); the click lands on the verb: the picker mounts, its search focused', async () => {
+    const w = await mountFilter()
+    const verb = w.get('[data-testid="filter-add"]').element as HTMLButtonElement
+    const press = await pointerPress(w, verb)
+    expect(press.prevented, 'the verb prevents its pointerdown (the +N counter\'s own guard)').toBe(true)
+    expect(press.flipped, 'the bar stays unflipped through the press: the overlay never re-renders under the cursor').toBe(false)
+    expect(document.activeElement, 'no focus moved').not.toBe(verb)
+    // the click lands on the verb, as the cursor still rests on it
+    verb.click()
+    await flushPromises()
+    expect(pickerOpen(), 'the picker mounts').toBe(true)
+    expect(document.activeElement).toBe(search().element)
+  })
+
+  it('ON THE TIP\'s SHAPE the same modelled press flips the bar and the picker never opens (the guard is what the cell pins: with the verb\'s pointerdown left cancelable by a listener of its own, the flip returns)', async () => {
+    const w = await mountFilter()
+    const verb = w.get('[data-testid="filter-add"]').element as HTMLButtonElement
+    // a listener that un-prevents nothing but stands AFTER the guard would read the guard's
+    // effect; here the model runs the DEFAULT action by force, as a browser without the guard would
+    const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse', button: 0 })
+    verb.dispatchEvent(down)
+    verb.focus() // forced: the tip's press
+    await flushPromises()
+    expect(bar(w).classes().includes('editing'), 'the focus move flips the bar (the tip\'s defect, modelled)').toBe(true)
+    // the click lands on the BAR now (the overlay under the cursor): the bar's own handler focuses the input
+    bar(w).element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(pickerOpen(), 'no picker from a click that landed on the bar').toBe(false)
+  })
+
+  it('Enter on the verb still opens the picker with its search focused (the keyboard path untouched: a canceled pointerdown prevents the focus move alone)', async () => {
+    const w = await mountFilter()
+    const verb = w.get('[data-testid="filter-add"]').element as HTMLButtonElement
+    verb.focus()
+    // a button's Enter: the keydown, then the browser's own click on it (modelled)
+    verb.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    verb.click()
+    await flushPromises()
+    expect(pickerOpen(), 'Enter opens the picker').toBe(true)
+    expect(document.activeElement).toBe(search().element)
+  })
+
+  it('the typed-then-plus road still opens: a query typed in the field (the bar already editing), then the verb pressed by pointer (green on the tip too: the road the tip never broke, kept green by the guard)', async () => {
+    const w = await mountFilter()
+    const field = w.get('[data-testid="filter-input"]')
+    await field.trigger('click')
+    ;(field.element as HTMLInputElement).focus() // the click's default action (jsdom focuses nothing by itself)
+    await field.setValue('sta')
+    expect(bar(w).classes().includes('editing'), 'the field is focused: the bar edits').toBe(true)
+    const verb = w.get('[data-testid="filter-add"]').element as HTMLButtonElement
+    await pointerPress(w, verb)
+    verb.click()
+    await flushPromises()
+    expect(pickerOpen(), 'the picker mounts over the typed query').toBe(true)
+    expect(document.activeElement).toBe(search().element)
+  })
+})

@@ -3026,6 +3026,23 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   font-weight: 600;
   color: var(--color-text-secondary);
 }
+/* tags below the title (work order A) */
+.tags-below {
+  display: flex;
+  flex-wrap: wrap;
+  /* ITEM 8: tags rendered too close together (user's pass) — 4px read
+   * as one blob; 8px separates chips while keeping the group compact */
+  gap: 8px;
+  padding: 0 24px;
+  min-height: 22px;
+}
+/* (fix-phone-tier-report-and-picker-defects, item 7: this base rule stood
+ * AFTER the file's closing style tag since 9628e6c6, where the SFC
+ * compiler drops top-level text in silence — it never reached the built
+ * CSS; moved inside the block ahead of the phone tier's own .tags-below
+ * padding rule, which must win the cascade at ≤640; the values as written.
+ * Law L39. Never spell the closing style tag inside a style comment: the
+ * tokenizer ends the block there.) */
 .tag-chip {
   background: var(--color-accent-bg-subtle);
   border-color: var(--color-accent-border);
@@ -3922,14 +3939,3 @@ button.dimchip.quick.active {
   }
 }
 </style>
-
-/* tags below the title (work order A) */
-.tags-below {
-  display: flex;
-  flex-wrap: wrap;
-  /* ITEM 8: tags rendered too close together (user's pass) — 4px read
-   * as one blob; 8px separates chips while keeping the group compact */
-  gap: 8px;
-  padding: 0 24px;
-  min-height: 22px;
-}

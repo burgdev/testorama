@@ -453,3 +453,192 @@ test('the unshown pick on a phone: a pick kept under another tab opens no sheet,
     clean('Back returns to the tab with the pick unshown')
   })
 })
+
+// ── THE PANE's TITLED KEYS ACT FROM THE PANE, AND A STEP NEVER CLOSES THE
+//    SHEET (openspec fix-phone-tier-report-and-picker-defects, item 4 / design 4) ──
+//
+// THE FINDING (measured on the tip, cont/item4-pane-keys): at 1440 and 1024
+// the Defects detail's bar promised "Previous row (←)", "Next row (→)", "Close
+// the detail (Esc)" and "Full size: the whole content area (Shift+F)" — 80
+// presses did nothing (the pane's one keydown guarded on the selected test
+// alone). FOUND ON THE WAY, the same class at the sheet tier: a step popped
+// and re-pushed the sheet's layer (two roots, the motion re-run, focus fallen
+// to the new root), so the arrow after a step was dead until another tap into
+// the body. RETURNED, the engine's: on a POINTER open the focus rests on the
+// layer root, one level above the frame carrying the arrows (the step cell
+// taps into the body first).
+
+/** the displayed row order of the run's Defects tab (a fact read from the page) */
+async function displayedRows(page: Page): Promise<string[]> {
+  return page.evaluate(() => [...document.querySelectorAll('[data-testid="run-defects-body"] [data-row-id]')].map((el) => el.getAttribute('data-row-id')!))
+}
+
+/** mark `el` so a later read can tell it from a look-alike (a re-pushed layer rebuilds its nodes) */
+async function markActive(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const a = document.activeElement as (HTMLElement & { __phnMark?: string }) | null
+    if (!a) return 'none'
+    if (!a.__phnMark) a.__phnMark = Math.random().toString(36).slice(2, 8)
+    return `${a.tagName.toLowerCase()}[${a.getAttribute('data-testid') ?? String(a.className).split(' ')[0]}]#${a.__phnMark}`
+  })
+}
+const activeMark = (page: Page) => page.evaluate(() => {
+  const a = document.activeElement as (HTMLElement & { __phnMark?: string }) | null
+  return a?.__phnMark ? `${a.tagName.toLowerCase()}[${a.getAttribute('data-testid') ?? String(a.className).split(' ')[0]}]#${a.__phnMark}` : `unmarked:${a?.tagName.toLowerCase() ?? 'none'}`
+})
+
+/** THE FRAME SAMPLER: per animation frame, the layer root's identity (a mark on the element), the drawers' count and where the focus rests — for `ms` */
+async function sampleLayers(page: Page, ms = 2600): Promise<() => Promise<{ roots: string[]; noRoot: number; maxDrawers: number; actives: string[]; frames: number }>> {
+  await page.evaluate((duration) => {
+    const w = window as unknown as { __phnLayers: unknown[]; __phnT0: number }
+    w.__phnLayers = []
+    w.__phnT0 = performance.now()
+    const tick = () => {
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          const root = document.querySelector<HTMLElement & { __phnMark?: string }>('[data-tor-layer]')
+          if (root && !root.__phnMark) root.__phnMark = Math.random().toString(36).slice(2, 8)
+          const a = document.activeElement as (HTMLElement & { __phnMark?: string }) | null
+          w.__phnLayers.push({
+            root: root?.__phnMark ?? null,
+            drawers: document.querySelectorAll('.n-drawer').length,
+            active: a?.__phnMark ?? (a?.hasAttribute('data-tor-layer') ? `root-unmarked` : (a?.tagName.toLowerCase() ?? 'none')),
+          })
+          if (performance.now() - w.__phnT0 < duration) tick()
+        }, 0)
+      })
+    }
+    tick()
+  }, ms)
+  return async () => {
+    const s = (await page.evaluate(() => (window as unknown as { __phnLayers: { root: string | null; drawers: number; active: string }[] }).__phnLayers)) as { root: string | null; drawers: number; active: string }[]
+    return {
+      roots: [...new Set(s.map((x) => x.root).filter((x): x is string => !!x))],
+      noRoot: s.filter((x) => x.root === null).length,
+      maxDrawers: Math.max(...s.map((x) => x.drawers)),
+      actives: [...new Set(s.map((x) => x.active))],
+      frames: s.length,
+    }
+  }
+}
+
+test('item 4, the pane\'s titled keys at wide: with focus on the pane\'s bar, → steps to 2 / 2 by a replace, ← back, Shift+F toggles the full width, Escape runs the close ladder (both themes)', async ({ page, clean }) => {
+  await withOwnRun(page, async (own) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    for (const theme of ['light', 'dark'] as const) {
+      await setTheme(page, theme, reportUrl(own.id))
+      await page.getByTestId('pane-tab-defects').click()
+      await expect(page.locator(`${rowSel(own.defectId)} .dopen`)).toBeVisible()
+      const rows = await displayedRows(page)
+      expect(rows.length, 'the run lists its two rows').toBe(2)
+      // a pointer pick of the FIRST displayed row (focus stays on the row's verb)
+      await page.locator(`${rowSel(rows[0]!)} .dopen`).click()
+      await expect(page).toHaveURL(new RegExp(`#tab=defects&pick=${rows[0]!}$`))
+      await expect(page.locator('.rp-right [data-testid="run-defect-detail"]')).toBeVisible()
+      await expect(page.getByTestId('defect-pager-pos')).toHaveText('1 / 2')
+      // THE BAR's TITLES promise the keys (read, then held to them)
+      await expect(page.getByTestId('defect-prev')).toHaveAttribute('title', 'Previous row (←)')
+      await expect(page.getByTestId('defect-next')).toHaveAttribute('title', 'Next row (→)')
+      await expect(page.getByTestId('defect-close')).toHaveAttribute('title', 'Close the detail (Esc)')
+      await expect(page.getByTestId('defect-fullsize')).toHaveAttribute('title', 'Full size: the whole content area (Shift+F)')
+      // focus on the pane's bar (the registry's posture)
+      // focus on the pane's bar (the registry's posture) — ONCE: the keys chain from it (a step that crosses kinds re-creates the bar; the pane puts the focus back)
+      await page.getByTestId('defect-close').focus()
+      const onBar = async (where: string) => { expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? ''), `${theme}: ${where}: the focus is on the pane's bar`).toBe('defect-close') }
+      const historyAtPick = await page.evaluate(() => history.length)
+      await page.keyboard.press('ArrowRight')
+      await expect(page).toHaveURL(new RegExp(`#tab=defects&pick=${rows[1]!}$`))
+      await expect(page.getByTestId('defect-pager-pos')).toHaveText('2 / 2')
+      expect(await page.evaluate(() => history.length), `${theme}: → replaced`).toBe(historyAtPick)
+      await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? ''), { message: `${theme}: the focus stays on the bar after →` }).toBe('defect-close')
+      await page.keyboard.press('ArrowLeft')
+      await expect(page).toHaveURL(new RegExp(`#tab=defects&pick=${rows[0]!}$`))
+      await expect(page.getByTestId('defect-pager-pos')).toHaveText('1 / 2')
+      // the step back crosses kinds (a suggestion's view to a defect's: the bar is re-created): the pane puts the focus back, so the chain continues
+      await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? ''), { message: `${theme}: the focus is back on the bar after ←` }).toBe('defect-close')
+      clean(`${theme}: → steps, ← back`)
+      // Shift+F: the tree column hides and returns; the URL and the history untouched
+      await onBar('before Shift+F')
+      await page.keyboard.press('Shift+F')
+      await expect(page.locator('.rp-left')).toBeHidden()
+      await expect(page.getByTestId('defect-fullsize')).toHaveClass(/\bon\b/)
+      expect(await page.evaluate(() => history.length)).toBe(historyAtPick)
+      await page.keyboard.press('Shift+F')
+      await expect(page.locator('.rp-left')).toBeVisible()
+      clean(`${theme}: Shift+F toggles the full width`)
+      // THE LADDER: full width first, then the pick's dismissal (a replace)
+      await page.keyboard.press('Shift+F')
+      await expect(page.locator('.rp-left')).toBeHidden()
+      await onBar('before the first Escape')
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.rp-left')).toBeVisible()
+      await expect(page).toHaveURL(new RegExp(`#tab=defects&pick=${rows[0]!}$`))
+      await expect(page.locator('.rp-right [data-testid="run-defect-detail"]')).toBeVisible()
+      await onBar('before the second Escape')
+      await page.keyboard.press('Escape')
+      await expect(page).toHaveURL(/#tab=defects$/)
+      await expect(page.locator('.rp-right [data-testid="run-defect-detail"]')).toHaveCount(0)
+      expect(await page.evaluate(() => history.length), `${theme}: the dismissal replaced`).toBe(historyAtPick)
+      clean(`${theme}: Escape runs the ladder`)
+    }
+  })
+})
+
+test('item 4, a step keeps the sheet open at 390 touch: after a tap into the body, ← → each step with ONE layer root across them and the focus kept; the pager\'s Next likewise (both themes)', async ({ page, clean }) => {
+  await withOwnRun(page, async (own) => {
+    for (const theme of ['light', 'dark'] as const) {
+      await openTab(page, own, theme)
+      const rows = await displayedRows(page)
+      expect(rows.length).toBe(2)
+      await page.locator(`${rowSel(rows[0]!)} .dopen`).tap()
+      await expectPickSheet(page, own, rows[0]!)
+      // a tap into the body, on a NEUTRAL spot (the section heading's text: a
+      // control would take the focus for its own law) — the engine's open law
+      // puts the focus on the layer root, one level above the frame: RETURNED
+      const neutral = sheet(page).locator('.rp-rtests-h, .tor-sheet-body h2').first()
+      await neutral.tap()
+      await page.waitForTimeout(300)
+      const focus0 = await markActive(page)
+      console.log(`${theme}: after the tap into the body focus rests on ${focus0}`)
+      const historyAtPick = await page.evaluate(() => history.length)
+      const read = await sampleLayers(page, 3200)
+      await page.keyboard.press('ArrowRight')
+      await expect(page).toHaveURL(new RegExp(`#tab=defects&pick=${rows[1]!}$`))
+      await expect(page.getByTestId('defect-pager-pos')).toHaveText('2 / 2')
+      expect(await activeMark(page), `${theme}: the focus stays where → found it`).toBe(focus0)
+      await page.keyboard.press('ArrowLeft')
+      await expect(page).toHaveURL(new RegExp(`#tab=defects&pick=${rows[0]!}$`))
+      await expect(page.getByTestId('defect-pager-pos')).toHaveText('1 / 2')
+      expect(await activeMark(page), `${theme}: the focus stays where ← found it`).toBe(focus0)
+      // the pager's Next verb: the tap's own focus move is the gesture's (under
+      // mobile emulation a tap focuses no button: the focus stays on the
+      // frame); the step itself moves it nowhere — to the frame or the verb, never away
+      const next = sheet(page).getByTestId('defect-next')
+      await next.tap()
+      await expect(page).toHaveURL(new RegExp(`#tab=defects&pick=${rows[1]!}$`))
+      await expect(page.getByTestId('defect-pager-pos')).toHaveText('2 / 2')
+      // (the tap's own focus move is the browser's gesture law — the verb, the frame or the body: RETURNED with the pointer-open law; the STEP moves it nowhere, which the sampler's one layer shows)
+      const afterNext = await activeMark(page)
+      console.log(`${theme}: after the Next tap focus rests on ${afterNext}`)
+      await page.waitForTimeout(600)
+      const s = await read()
+      console.log(`${theme}: ${s.frames} frames; layer roots seen across the three steps: ${s.roots.length} (${s.roots.join(', ')}); frames without a root: ${s.noRoot}; max concurrent drawers: ${s.maxDrawers}; activeElement marks: ${s.actives.join(' → ')}`)
+      expect(s.frames, `${theme}: the sampler ran`).toBeGreaterThan(30)
+      expect(s.roots.length, `${theme}: ONE layer root across the three steps (no pop and re-push)`).toBe(1)
+      expect(s.noRoot, `${theme}: no frame without the sheet's layer`).toBe(0)
+      expect(s.maxDrawers, `${theme}: one drawer at a time (no leave and enter motion)`).toBe(1)
+      expect(await page.evaluate(() => history.length), `${theme}: the steps replaced`).toBe(historyAtPick)
+      expect(await activeMark(page), `${theme}: the focus after the sampler is where the Next tap left it (the step moved it nowhere)`).toBe(afterNext)
+      // the arrows act again after a tap back into the body (the gesture the engine's open law asks for), on the same layer: still one root, still stepping
+      await neutral.tap()
+      await page.waitForTimeout(300)
+      await page.keyboard.press('ArrowLeft')
+      await expect(page).toHaveURL(new RegExp(`#tab=defects&pick=${rows[0]!}$`))
+      await expect(page.getByTestId('defect-pager-pos')).toHaveText('1 / 2')
+      await expect(sheet(page)).toBeVisible()
+      expect(await page.evaluate(() => document.querySelectorAll('[data-tor-layer]').length), `${theme}: still ONE layer root after the fourth step`).toBe(1)
+      clean(`${theme}: the three steps, one layer, the focus kept`)
+    }
+  })
+})
+

@@ -656,3 +656,95 @@ describe('pin 29 — a verdict level’s group head wears the status anatomy at 
     expect(ruleBody(groupedVue, '.ghead-li .gval')).not.toContain('color:')
   })
 })
+
+// ── THE HOVER GUARD (openspec fix-phone-tier-report-and-picker-defects, item 6
+//    / design 6; fix-touch-hover-stick) ─────────────────────────────────────
+//
+// THE FINDING (measured on the tip, cont/item6-touch-hover): at 390 and 820
+// touch, both themes, a real tap on a group head's toggle painted the hover
+// fill (`--color-control-bg-hover`) and it STUCK until a tap elsewhere (23 of
+// 24 fresh contexts). THE RULING: the head controls' two hover rules gain the
+// `@media (hover: hover)` guard (the markdown editor's landed class); the
+// desktop's paint is unchanged (the query matches wherever a pointer can
+// hover); the two BASE rules stay outside it (the controls keep their resting
+// shape on every device); the row's hover rules stay (a tapped row navigates).
+// jsdom paints no `:hover` and reads no media query: this cell reads the
+// SOURCE through a brace walk in the house reader's shape (a media wall is one
+// top-level block with its rules inlined in its body); the journey
+// (ds-runs-narrow.e2e.ts) reads the paint.
+describe('the group head\'s hover rules ride (hover: hover): a tap keeps the resting paint, the desktop\'s hover unchanged (a source cell)', () => {
+  /** the style blocks' top-level blocks, media walls apart from base rules (the house reader's shape) */
+  function walk(css: string): { walls: { selector: string; rules: { selector: string; body: string }[] }[]; base: { selector: string; body: string }[] } {
+    const walls: { selector: string; rules: { selector: string; body: string }[] }[] = []
+    const base: { selector: string; body: string }[] = []
+    const text = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    const flat = (t: string): { selector: string; body: string }[] => {
+      const out: { selector: string; body: string }[] = []
+      let i = 0
+      while (i < t.length) {
+        const open = t.indexOf('{', i)
+        if (open === -1) break
+        const selector = t.slice(i, open).trim()
+        let depth = 1
+        let j = open + 1
+        while (j < t.length && depth > 0) {
+          if (t[j] === '{') depth++
+          else if (t[j] === '}') depth--
+          j++
+        }
+        const body = t.slice(open + 1, j - 1)
+        if (selector.startsWith('@')) out.push(...flat(body))
+        else out.push({ selector, body })
+        i = j
+      }
+      return out
+    }
+    let i = 0
+    while (i < text.length) {
+      const open = text.indexOf('{', i)
+      if (open === -1) break
+      const selector = text.slice(i, open).trim()
+      let depth = 1
+      let j = open + 1
+      while (j < text.length && depth > 0) {
+        if (text[j] === '{') depth++
+        else if (text[j] === '}') depth--
+        j++
+      }
+      const body = text.slice(open + 1, j - 1)
+      if (selector.startsWith('@media')) walls.push({ selector, rules: flat(body) })
+      else base.push({ selector, body })
+      i = j
+    }
+    return { walls, base }
+  }
+  const css = [...groupedVue.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]!).join('\n')
+  const { walls, base } = walk(css)
+  const hoverWalls = walls.filter((w) => /@media\s*\(hover:\s*hover\)/.test(w.selector))
+  const hoverRules = hoverWalls.flatMap((w) => w.rules)
+
+  it('the two head controls\' hover rules stand INSIDE a (hover: hover) media block (one wall or two), each carrying the hover fill', () => {
+    expect(hoverWalls.length, 'the (hover: hover) guard exists').toBeGreaterThan(0)
+    const inside = hoverRules.map((r) => r.selector).sort()
+    expect(inside).toEqual(['.ghead-toggle:hover', '.gnarrow:hover'])
+    for (const r of hoverRules) {
+      expect(r.body, `${r.selector} keeps its paint`).toContain('background: var(--color-control-bg-hover)')
+      expect(r.body).toContain('color: var(--color-text-primary)')
+    }
+  })
+
+  it('the two BASE rules and the row\'s hover rules stand OUTSIDE the guard (the controls keep their resting shape on a touch device; a tapped row navigates)', () => {
+    const outside = base.map((r) => r.selector)
+    for (const sel of ['.ghead-toggle', '.gnarrow', '.grow:hover', '.grow .ref:hover']) {
+      expect(outside, `${sel} is a base rule, outside the hover guard`).toContain(sel)
+    }
+    expect(base.find((r) => r.selector === '.ghead-toggle')?.body).toContain('width: 26px')
+    expect(base.find((r) => r.selector === '.gnarrow')?.body).toContain('text-decoration: underline')
+    // the coarse floor keeps its own wall, another query, untouched
+    const coarse = walls.find((w) => /@media\s*\(pointer:\s*coarse\)/.test(w.selector))
+    expect(coarse?.rules.map((r) => r.selector.replace(/\s+/g, ' '))).toEqual(['.ghead-toggle, .gnarrow'])
+    // and the guard wraps the hover rules alone: every base rule of the head controls stays a rule at rest
+    expect(base.filter((r) => ['.ghead-toggle', '.gnarrow'].includes(r.selector)).length).toBe(2)
+  })
+})
+

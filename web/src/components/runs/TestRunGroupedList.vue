@@ -912,9 +912,19 @@ td {
   color: var(--color-text-muted);
   cursor: pointer;
 }
-.ghead-toggle:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
+/* THE HOVER GUARD (fix-phone-tier-report-and-picker-defects, item 6; the
+   markdown editor's landed class, `@media (hover: hover)`): a touch device
+   paints `:hover` on the last tap and keeps it until a tap elsewhere — a tap
+   on a head's toggle left the hover fill stuck (23 of 24 fresh contexts at
+   390 and 820 touch). The query matches wherever a pointer can hover, so the
+   desktop's paint is unchanged; the two BASE rules stay outside the guard
+   (the controls keep their resting shape on every device). The row's hover
+   rules stay unguarded: a tapped row navigates. */
+@media (hover: hover) {
+  .ghead-toggle:hover {
+    background: var(--color-control-bg-hover);
+    color: var(--color-text-primary);
+  }
 }
 .gid {
   min-width: 200px;
@@ -948,9 +958,11 @@ td {
   text-decoration: underline;
   cursor: pointer;
 }
-.gnarrow:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
+@media (hover: hover) {
+  .gnarrow:hover {
+    background: var(--color-control-bg-hover);
+    color: var(--color-text-primary);
+  }
 }
 /* THE COARSE FLOOR (base.css's law; the UI review's F2 and F5,
    add-no-value-groups and its fix-forward): the head's two tap targets
