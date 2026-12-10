@@ -28146,3 +28146,50 @@ the picker batch's fix round), each its own scratch server (8984, 8985,
 CHANGES: fix-contrast-sites-3 and fix-phone-tier-report-and-picker-
 defects (approved, in code) and fix-house-picker-models-2 (in its fix
 round). IN FLIGHT: three.
+
+## Beat ($T, Dec 10): the picker batch's FIX ROUND landed (dc88357d): THE DIRTY-GUARD LAW REACHES THE EXPAND DIALOG: a data-loss bug found by asking the law a question; its round 2 opened
+
+THE PICKER BATCH's FIX ROUND (the same lane; four files): F1 RE-CUT
+THROUGH THE ASSEMBLER: the delta's own scenario (carried from the main
+spec untouched) re-cut in the reviewer's text: the lost words now three
+spans (focusable, twice; the Tab-still-reaches-the-rows clause): no
+focusable left in the re-cut scenario. F2 RE-MEASURED FIRST in all four
+cells on a clean seed (a real composition in the star-name field, then
+the browser's Escape with composing true: the star form collapses, the
+focus on the body, the panel open, no key acting there; a real Escape
+closes on the trigger): a scratch unit cell RED on the tip and green
+with the strike; the star's strike alone keeps 145 of 145 standing cells
+green in seven files; struck with the four. F6 RULED ON THE LETTER: THE
+LAW REACHES THE EXPAND DIALOG: design-system (a dirty-guarded dialog
+SHALL interpose its inline ask), web-ui-shell (a surface with a dirty
+state SHALL register it on its layer's dirty contract; its scenarios:
+a dialog with unsaved input asks and nothing closes until they answer),
+the styleguide (the dirty guard is every layer's; dirty makes Escape
+show the inline ask), TorDialog's chapter (declare unsaved input): the
+expand dialog HOLDS unsaved input (the draft Cancel discards; the save
+form's typed name) and passes no dirty: so a dirty dialog's first
+Escape must ask. APPLIED as item 3b (the design; pins 8 and 9; task
+3.3: the zone grows to the dialog's dirty contract and the panel roots
+honouring a prevented default). EMULATED on two hand-built builds in
+all four cells: unguarded, the ask shows over an EMPTIED form (the name
+lost); guarded, over the form with its name kept: Keep editing,
+Discard, and a clean close as pinned. A DATA-LOSS BUG the batch found by
+asking the law a question: the expand dialog's first Escape discarded
+a typed name. A panel-first Escape stays returned. F3, F5, F7 and F8
+applied (the settle scroll reads both page axes: pin 10 reads scrollX
+and scrollY); C1 to C3 verbatim; ADAPTATIONS recorded (F2b, F2e); to
+fit F6 under the cap the lane REFLOWED ITS OWN PROSE and took the room
+from its own sentences: a first pass had re-worded five of the
+reviewer's patches and it RESTORED them verbatim: the discipline the
+law asks. LANDED at dc88357d (the grouping requirement: eleven lost
+words, the three spans; 350 gained; twenty-eight scenarios); the design
+exactly 400; 35 task ids; validate strict; the vocabulary; typos at the
+count. ROUND 2 OPENED on GLM-5.4: the twenty-four patches on their
+sites; F2's composition replayed; THE LAW's REACH read in the four
+sources and item 3b's model buildable (the Cancel verb on a dirty form;
+the ask's own Escape; the panel roots and a prevented default); F8's
+pin; the zones after the growth (the dialog primitive a zone now: any
+in-flight batch's?); the deltas; A4 at the cap. THE ROSTER: RUNNING
+(three on GLM-5.4: the contrast batch's implementation; the phone
+batch's implementation; the picker batch's round 2); PARKED (the picker
+spec's lane until approval). IN FLIGHT: three.
