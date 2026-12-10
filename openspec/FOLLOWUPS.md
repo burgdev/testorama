@@ -28265,3 +28265,53 @@ code review, its UI review owed on the next free slot),
 fix-phone-tier-report-and-picker-defects (in code),
 fix-house-picker-models-2 (in round 2). IN FLIGHT: three. The 5.3 pool
 returns at 20:53.
+
+## Beat ($T, Dec 10): the picker batch's round 2 FIX-FIRST on a NEW logic defect in the fixed text (the dirty-guard model defeated by five more local Escape handlers): a third round owed under A5; THE LOCAL ESCAPE HANDLER IS A HOUSE-WIDE HABIT
+
+THE PICKER BATCH, round 2 (GLM-5.4; PRE-REVIEW): FIX-FIRST on ONE NEW
+LOGIC DEFECT in the fixed text, named as such (A5's one case for a
+third round), plus three folds and one return. THE twenty-four patches
+of round 1 verified on their sites (twenty verbatim, the recorded
+adaptations true); F2's composition replayed in all four cells; F8
+sound; the deltas re-derived (design-system loses exactly F1's three
+spans; the query-builder block byte-identical to the spec's commit).
+THE DIRTY-GUARD RULING HELD ON THE LETTER OF ALL FOUR SOURCES (web-ui-
+shell's unconditional SHALL binds): the law reaches the expand dialog;
+the model builds for the save form (the reviewer replayed the lane's
+numbers on its own guarded build); CANCEL DOES NOT ASK by the law (a
+host-driven close, the primitive's own comment; the cross and the mask
+do ask; the ask's own Escape re-shows it). THE DEFECT (G1): THE MODEL
+DEFEATED BY FIVE MORE LOCAL ESCAPE HANDLERS in the batch's own zone
+TorFilter.vue, which neither round 1 nor the fix round's hand covered:
+the four panel roots' handlers (closePopovers) and the named card's
+rename field's (renaming = false). MEASURED on two hand-built binaries
+in all four cells: on THE GUARDED BUILD ITSELF a first real Escape on a
+typed rename shows the ask over a card whose rename form has ALREADY
+COLLAPSED, and Keep editing returns to a card without the field: the
+lane's unguarded numbers, read on its guarded build; AND THE ROOTS ARE
+NOT DEAD WEIGHT: the layer stack leaves an input method's Escape
+unconsumed, so the roots close the save form with its typed name in
+both mounts, on the tip and on the guarded build alike: the
+defaultPrevented guard never sees that key. THE PATCHES (eighteen)
+strike the five with the original five and extend the pins and
+mutants; the folds: pin 10's missing jump mutant; the contrast batch's
+status (landed: the links file free); the Cancel clause. THE RETURN
+(R1): four more local Escape handlers on text entries, unmeasured.
+THE PATTERN, SEEN WHOLE (the master's grep on the tip): nine
+template-level Escape handlers across five picker and header
+components (the grouping picker's star form; the filter component's
+four roots and its rename field; the results sidebar's menu; the
+milestones table twice; the defect header) BESIDES the four script
+branches item 3 names: THE HOUSE'S PICKERS CARRIED LOCAL ESCAPE
+HANDLERS AS A HABIT, each a bypass of the layer stack, the only thing
+that respects a composition. THE SECOND FIX ROUND (the same lane):
+re-measure the five sites on its own guarded build; strike them with
+the rest; measure and rule R1 (absorbed if in a zone); NAME the pattern
+in the design; and a SOURCE-LAW PIN as the guard rail (no picker
+component of its zones declares a keydown Escape handler: one put back
+reds it). A SLIP OF THE MASTER's HAND, the fifth of its kind: the
+message malformed once more (the tool's name nested in its arguments)
+before it went: the form is tool beside args. THE ROSTER: RUNNING
+(three on GLM-5.4: the phone batch's implementation; the contrast
+batch's code review; the picker batch's second fix round); PARKED (the
+contrast implementer). IN FLIGHT: three.
