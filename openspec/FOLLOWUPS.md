@@ -25354,3 +25354,34 @@ REVIEW (flash; port 8959; a real drag in both themes at 1440 and 390).
 THE ORDER: this lands first; the scanner (approved in its reviews,
 waiting) after it. RUNNING (three: the registry row's implementation,
 these two). IN FLIGHT (three).
+
+## The editor's UI review APPROVED (flash, PRE-REVIEW): the rest state pixel-equal, the drag state's pixels inside the four words (01:49)
+
+THE UI REVIEW of fix-markdown-editor-drag-fill-words (flash, PRE-REVIEW;
+`ui-review-fix-markdown-editor-drag-fill-words.prereview-flash.md`):
+APPROVED; every number re-measured on its own run (port 8959, one clean
+seed, the lane's binaries sha-verified, REAL TRUSTED DRAGS: isTrusted
+true logged on every event), none taken from the implementer's record.
+THE DRAG STATE: the three fill words and the preview's empty word read
+SECONDARY in all four cells while the button is down (the contrast
+during the drag 7.75 dark and 6.69 light: clearing 4.5 under either
+convention); after the release the class back to tme and all four
+MUTED AGAIN (4 of 4 cells). THE LOOK: the implementer's four pairs read
+by eye (only the four words step up, no box moves); ITS OWN PIXEL
+COMPARE on the same seed: THE REST STATE fix against tip PIXEL-EQUAL (0
+differing pixels, 4 of 4 cells); THE DRAG STATE: every differing pixel
+INSIDE the four words' rects (0 outside); the root and the word rects
+equal tip-drag against fix-drag. NO REGRESSION: in, out, in, drop (on
+and secondary, off and muted, on, off; no stray chips); a drop with
+files (the chip held, the class cleared, muted after); the edit mount
+(no bytes row) and the reply composer (muted, secondary on drag,
+muted); the keyboard (Tab reaches the textarea; the focus ring; the
+hint muted while typing); no page errors, no HTTP 400 or above. AXE: at
+rest the file input's label only (identical on the tip); in the drag
+state a contrast flag on the active mode pill (the accent text at 4.47):
+PRE-EXISTING on both trees, the fix adding nothing: QUEUED as
+`fix-editor-active-mode-pill-contrast` (P2). 8959 free; both servers
+stopped by the recorded pid. OWED: the code review (GLM-5.4), then the
+landing (first of the pair), then the scanner's. RUNNING (two: the
+registry row's implementation, the editor's code review). IN FLIGHT
+(three).
