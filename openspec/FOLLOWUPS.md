@@ -25837,3 +25837,52 @@ line numbers, and a fold's proof is what the file lost, never what the
 new text says. QUEUED from the review's observations: G7's future change
 must own the hover-part extension of the step-up reader explicitly and
 must not be aligned into the landed fail-closed letter by accident.
+
+## Beat (04:56, Dec 10): the compare base row's spec APPROVED (round 2, with seven folds landed); its implementation OPENED; the milestone picker's spec to a third round on a named logic defect
+
+THE COMPARE BASE ROW's SPEC: round 2 on GLM-5.4 APPROVED WITH FOLDS, NO
+NEW LOGIC DEFECT: 60 recorded ratios reproduced within 0.023; the real
+axe (4.14.1 in Chromium) reads the tinted row's real words at all six
+placements, zero incomplete, a muted label a violation; the drift
+mutant reds. THE HOLE ROUND 1 MISSED: the gate's token resolver reads
+tokens.css's theme blocks and root before brand.css, and tokens.css's
+root declares this slot's LIGHT literal: for the DARK theme it hands
+back the light teal, the parser accepts it, and nothing fails closed: a
+compositor dispatching on the literal's shape would measure dark on a
+wash the browser never paints and stay green. Not a third-round defect:
+the specified dark pin reds on the unmended resolver, so no wrong
+build passes; the design had not known to ask. SEVEN FOLDS ON ELEVEN
+SITES (d04fe74e; each proven by the words its file lost, with the
+neighbours read): the resolver's hole named in the design and both
+tasks; four figures corrected against the evidence (the chip's ink
+over its own accent wash: 5.37, 5.41, 5.20 light and 4.95 dark, the
+thinnest word on the row; the dark blend 4.54; the 390 sheet's values
+in the secondary tier; the returned finding 4.05 and 4.72); one
+mutant's number on the selected tint (4.46 light, 4.54 dark: the number
+reds too); the gate's sRGB blend against the browser's paint. The
+delta against its main block: the only replaced words are the change's
+own (twelve parts to thirteen; the gate scenario extended to the
+selected tint); no landed SHALL moved. THE IMPLEMENTATION OPENED on
+GLM-5.4 (the sonnet tier's fallback; PRE-REVIEW): one comma part in
+ParamVariantTable.vue; the gate's new fill kind, its compositor and
+THE SLOT's DARK RESOLUTION THROUGH brand.css's DARK BLOCK (the walk's
+dark lines must print the neutral blend, never the teal wash); the axe
+journey cell whose honest mutant is a live drift of the tint.
+THE MILESTONE PICKER's SPEC: round 2 FIX-FIRST on ONE NEW LOGIC DEFECT,
+named as such (A5): during a load or after a failed one the panel
+renders NO listbox while the options list is NOT empty (the clear
+option of an assigned run, the create option under a typed name): law
+4's listed must mean RENDERED (the master confirmed it in the
+component: the listbox renders only in the template's last branch), or
+one ArrowDown in that window rests the cursor on the clear option and
+Enter CLEARS the assignment: the change's own defect by another key.
+The house shape is the run switcher's (no listbox: the cursor rests
+nowhere, the arrows and Enter quiet, the settle runs when the listbox
+appears). A second item scopes the press guard to the host's content,
+not the engine's ring. The fix round runs in the spec's own clone.
+Round 1's verdict stood everywhere it looked: the call order traced
+through Vue 3.5.44's scheduler source; the delta 38 kept, no word lost.
+THE ROSTER: RUNNING (five: the Defects tab's re-check and the entity
+id's re-check on GLM-5.4; the milestone fix on GLM-5.4; the compare
+IMPLEMENTATION on GLM-5.4), one spec-fix lane parked (the Defects
+tab's). IN FLIGHT: four.
