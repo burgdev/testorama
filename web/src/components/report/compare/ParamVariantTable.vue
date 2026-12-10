@@ -577,9 +577,13 @@ function onRowClick(v: MatrixVariant, e: Event) {
  * placement: 4.46:1 over the rail's raised surface, 4.48:1 over the base
  * menu's overlay, 4.28:1 over the report pane's primary surface; the
  * secondary tier reads 5.99:1 / 6.02:1 / 5.75:1 light and 6.04:1 dark as
- * the browser paints it (5.64:1 by the contrast gate's sRGB blend). The
- * labels render on the tint only where a labels-of slot is passed (the
- * report's Matrix tab); the hover part above already covers the pointer */
+ * the browser paints it (5.64:1 by the contrast gate's sRGB blend). No
+ * label renders on any base row at the tip: the rail and the base menu
+ * pass no labels-of slot, and the report's Matrix tab, which passes one,
+ * drops the viewed variant from its rows, so the base's doc never loads
+ * and its lead cell stays chipless. The part moves no pixel today and
+ * governs the labels the day they render; the hover part above already
+ * covers the pointer */
 .pvt-row:hover .pvt-label,
 .pvt-row.target .pvt-label,
 .pvt-row.base .pvt-label {
