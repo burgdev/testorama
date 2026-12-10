@@ -27317,3 +27317,54 @@ glm-5.4 once the pool returns (15:29:26); the phone batch's spec
 continued on glm-5.4 from its draft, then its round 1; the wake
 strong-pools-resume-1529 (id 14ba0a60) carries the program. IN FLIGHT:
 two.
+
+## Beat ($T, Dec 10): THE FIRST BATCH LANDED (fix-test-mechanics-batch at dfc94a2d: nine items, test files only); its check running as a train of one; its code review owed on the strong pool at 15:29
+
+THE TEST MECHANICS BATCH's CONTINUATION (GLM-5-turbo; nine commits, one
+per item): ITEM 2 (the predecessor's work in progress reconstructed
+byte-identical and proven: two journey files on fact waits; its two
+mutants red); ITEM 3 (the narrow dashboards flake: not reproduced in
+six proper restarts, all green; the settled-fact poll and guarded reads
+added; one mutant red at both tiers, THE OTHER FLAGGED: no producible
+trigger outside the battery's load); ITEM 4a (four settle sleeps to the
+fact helper; both mutants red: the publication removed names the fact,
+the early read reds at the read); ITEM 4b (the seed's tail waits for the
+settled queue: the matcher settles IN WAVES, measured three, nine, ten;
+stability across two two-second gaps, bounded at about thirty-two
+seconds; the tip's script returned done at the unsettled count while
+the fix waits for the true ten); ITEM 5 (the registry settle's fact
+widened and held stable across two reads; the growth loop
+progress-guarded, aborting with the gap and the growth named; the
+battery's exact shape reproduced under the guard-dropped mutant; ONE
+MUTANT FLAGGED: not producible on one lane); ITEM 6 (the gate confirms
+when no open defect WITH occurrences exists, one call reading the list's
+per-row counts: before-red on the clean seed, after-green, the mutant
+red at the same assertion); ITEM 7 (the props as a type alias, the
+ignore comment retired with its cause: nineteen cells, the types, a
+live probe all clean); ITEM 8 (THE QUICK STRIP's SNAP PARITY RULED NOT A
+DEFECT: three cold loads at two touch tiers, the rail resting at zero
+with its overflow real and the snap on; a fact cell pinned at 390 whose
+mutant reds four fine-tier pins); items 9 and 10 returned by design.
+THE GATES on its tree: the unit cells and the law specs 194 passed, one
+skipped; the six touched journeys 76 passed; the types and eslint
+clean; the vocabulary; typos at the count; validate strict; THE
+NO-PIXEL PROOF: the diff under web/src EMPTY. THE LANDING (dfc94a2d;
+eighteen files, every one under web/tests; 761 lines gained and 148
+lost; nothing it touches moved since its base): the touched unit cells
+on the worktree 318 passed in eleven files; THE LAW SPECS under their
+own names 207 passed, one skipped (the master's first invocation named
+the law's directory, which holds the scanner's source, and found no
+tests: an invocation error, not a red); eslint clean; the seed script
+parses; no fixed wait left in the converted files. ITS CHECK RUNNING as
+a train of one (port 8963, compile slot one: the next landing is hours
+out and this batch's journey changes are what the battery proves); its
+CODE REVIEW owed on glm-5.4 once the pool returns (15:29:26). A SLIP OF
+THE MASTER's: the continuation's lane was archived a minute BEFORE its
+landing (an implementer goes only when its change lands: A7); nothing
+lost (its clone holds every commit); the third hand-error of the day,
+ledgered. THE LENS FINDING on the entity id spec is cleared by item 7
+itself; three advisories remain in the batch's journey files (an await
+without effect: the code review's to rule). THE ROSTER: RUNNING (none);
+the wake strong-pools-resume-1529 deleted (its program is being run by
+hand now); a slimmer wake follows. IN FLIGHT: two (the first batch
+landed, in its check; the second's spec paused for the strong pool).
