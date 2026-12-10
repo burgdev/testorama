@@ -28697,3 +28697,18 @@ in the milestone panel (a title); the Attachments sheet's chip verbs
 persist. THE ROSTER: RUNNING (two on GLM-5.4: the phone batch's fix
 round; the picker batch's round 4); PARKED (the picker spec's lane).
 IN FLIGHT: two.
+
+## Beat (23:07, Dec 10): nothing changed; two lanes on the strong pool; the board sound
+
+THE BOARD: up five days; load 0.5; the demo 200 serving the contrast
+batch's bundle (index-C4-6p_Fe.js: the phone batch held back by its red
+train check until its fix round lands and the train is re-checked); the
+disk alarm off; /home 84.0 percent (the threshold 88); the inhibitor
+held; both compile slots free; the tree clean and pushed (HEAD
+ef54af30). THE ROSTER: RUNNING (two on GLM-5.4: the picker batch's
+round 4 (measuring on its own server, port 8983); the phone batch's fix
+round), PARKED (the picker spec's lane until its spec is approved);
+nothing finished, nothing unledgered. OPEN CHANGES:
+fix-house-picker-models-2 (in round 4) and
+fix-phone-tier-report-and-picker-defects (landed, in its fix round). IN
+FLIGHT: two.
