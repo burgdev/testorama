@@ -25247,3 +25247,37 @@ and THE IMPLEMENTATION (GLM-5.4 for the sonnet tier, PRE-REVIEW; clone
 as its starting point, every pin and mutant verified by its own hand).
 The reviewer archived. RUNNING (four: the scanner's round 2, the
 registry row's implementation, these two). IN FLIGHT (three).
+
+## The editor's spec re-checked APPROVED (GLM-5.4); the spec stands in two rounds (01:29)
+
+SPEC REVIEW round 2 of fix-markdown-editor-drag-fill-words (GLM-5.4,
+PRE-REVIEW for the sonnet tier;
+`spec-review-fix-markdown-editor-drag-fill-words.round2-prereview-glm54.md`):
+APPROVED, no new logic defect, no folds. WHAT IT VERIFIED against the
+real tree, the spec lane's clone, its logs and the scanner's source: THE
+DELTA a pure addition (116 lines of the main block byte-identical: the
+115 and the closing blank; 38 added; none dropped); THE SCANNER's DELTA
+of the same requirement also a pure addition (183 added, none dropped)
+AT THE SAME TWO INSERTION POINTS with no text overlap (its re-cut
+mechanical); THE PINS killable by reading (mutants.py asserting every
+anchor once; all ten red, the tree restored byte-identical); the widened
+scan's 4, 0, 1, 1 and 4 explained at source (the scanner's FILL_BG a
+token list: .tme.dragging the words' only fill ancestor); THE ZONES
+disjoint from the scanner's files and the registry row's seven; the
+design 149 lines; valid and the vocabulary re-run (3123 files); THE
+MEASURE: every ratio in the design's table and the scenario recomputed
+to the digit from brand.css and the painted pixels (the light muted on
+the fill 4.47, under AA; the secondary 6.01). WHAT ROUND 1 SAID LOOSELY
+(none a defect): the brief's 6.24 and 4.98 are the accent mix over the
+PRIMARY surface (a different base), as design 0 states; FOR THE SCANNER's
+RE-CUT AT ITS LANDING: G3 to G6 read best directly under G2, the
+transient-list paragraph (the editor's) after it; the scanner's clone
+has advanced two commits past the probed reader, neither touching the
+editor's file, its own log still reading the editor's four; four error
+frames in the tip's evidence are an earlier aborted probe run's residue.
+NOTHING LANDED: HEAD's editor, its spec and the main spec byte-identical
+to the measured tip. THE SPEC STANDS APPROVED in two rounds at the
+fallback tiers (the tier's re-check at the Dec 13 wake: the ruling
+itself, the fourth word stepped by the letter). The re-checker archived.
+RUNNING (three: the scanner's round 2, the registry row's
+implementation, the editor's implementation). IN FLIGHT (three).
