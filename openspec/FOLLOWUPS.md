@@ -27170,3 +27170,42 @@ pre-existing note for the micro: AGENTS.md's laws block lacks A11's
 bullet while its intro cites it. THE ROSTER: RUNNING (two on GLM-5.3:
 the test batch's round 1; the phone batch's spec); nothing parked. IN
 FLIGHT: two (the first batch in review; the second in spec).
+
+## Beat ($T, Dec 10): the first batch's spec, round 1 APPROVED WITH FOLDS (GLM-5.3); the folds landed; round 2 opened on the re-check tier
+
+THE TEST MECHANICS BATCH, round 1 (GLM-5.3: one tier below A19's
+round-1 tier, whose pool is spent until 15:29; PRE-REVIEW): APPROVED
+WITH FOLDS, no fix-first. THE BATCH LAWFUL UNDER A16: nine items, one
+class (test mechanics under the window and stable-fact law families),
+each with its own pins and named mutants, the zones web/tests only (the
+justfile untouched, verified: the scale path exits the seed script
+before the tail the wait rides); AND A RULING THAT SAVES EVERY FUTURE
+BATCH: a batch carries a delta only for the item that MOVES LAW (one
+here, item 2): a delta per item would be law churn under A4. ITEM 0
+VERIFIED IN CODE: the styleguide pill reads the same two tokens as the
+ledgered state pill, and the header renders the pill through the very
+slot the section demos: the ledger row is right; intent tokens would
+misrepresent the product. THE DELTA owed and sound: the main law's
+deferral sentence goes false after the batch, both its referents dead;
+the lost words that sentence's decayed halves alone; the first sentence
+and the scroll scenario word-identical; the recorded-reason rule sound
+(the change's approved spec records it; the review reds). THE FLAKES
+pinned to facts, not clocks (item 5's fact widened, the clock kept at
+its verified eight seconds); item 6's gate confirmed in the code (the
+total-zero condition at lines 96 to 103); the sweep's enumeration rule
+right (the greps reproduced: 30 and 21); A4 clean at the cap; the three
+returns rightly returned. TWO FOLDS LANDED (b6597f65; three patches,
+each on its declared lines, the design still exactly 400, every file
+losing only the words it replaces): the proposal's zone counts made
+true (three named unit specs; a sixth journey file if the audit's
+branch rules); the pattern flake's item cites the law's TWO mutants
+(the publication removed; the wait removed with the early read
+restored). ROUND 2 OPENED on GLM-5.3 (A19's re-check tier; PRE-REVIEW):
+the fixed spots, and ONE implementability probe per item where round 1
+did not look (the re-pin target for each swept file; the fact per
+converted wait; the widened settle fact's element; item 6's helper; why
+a type alias gets an index signature and an interface does not; the
+audit's branch rule; the delta's two mutants as the code review will
+run them). THE ROSTER: RUNNING (two on GLM-5.3: the batch's round 2;
+the phone batch's spec); the batch's spec lane parked until approval. IN
+FLIGHT: two (the first batch in review; the second in spec).
