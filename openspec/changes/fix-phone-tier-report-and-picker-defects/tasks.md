@@ -100,7 +100,10 @@ tree), then 2 to 6. The pins are written FIRST and run RED on the tip
       (its second click now a replace); `reportDefectsSheet.spec.ts`,
       `reportBackNavigation.spec.ts`, `reportDetailSheet.spec.ts`,
       `mobileReportCompact.spec.ts` green, re-pinned ONLY where an
-      assertion names the old view-state law (each re-pin listed in the
+      assertion names the old view-state law or carries a fixture id the
+      kind reader classes otherwise (`reportBackNavigation.spec.ts`'s
+      `pick=dfx1`: a bare id reads as an attachments pick; `dfc_…` keeps
+      it the Defects pick; each re-pin listed in the
       handoff with its before and after).
 
 ## 2. Item 2: the attach picker's panel (Z3)
@@ -132,7 +135,8 @@ tree), then 2 to 6. The pins are written FIRST and run RED on the tip
       the tip by the lane's own measure; the cell is written first).
 - [ ] 3.3 The mutants: the guard dropped (the pointer cells red); the
       guard widened to `click.prevent` (the verb dead); the +N verb's own
-      guard dropped (its standing pin reds).
+      guard dropped (`report.e2e.ts`'s +N step reds: the battery's; no unit
+      pin exists).
 
 ## 4. Item 4: the pane's titled keys and the sheet's step (Z1, Z8)
 
@@ -193,13 +197,13 @@ tree), then 2 to 6. The pins are written FIRST and run RED on the tip
       node's re-key: re-run, never loosen).
 - [ ] 6.2 The unit cell reading the SOURCE through the house's rule
       reader: `.ghead-toggle:hover` and `.gnarrow:hover` stand inside a
-      `(hover: hover)` media block; `.grow:hover` outside it. ORACLE on
-      the tip: RED.
+      `(hover: hover)` media block; `.grow:hover` and the two base rules
+      `.ghead-toggle` and `.gnarrow` outside it. ORACLE on the tip: RED.
 - [ ] 6.3 Z7: the `@media (hover: hover)` guard around the two rules.
       ORACLE: both cells green; the desktop baselines unchanged.
 - [ ] 6.4 The mutants: the guard dropped (the journey reds); the guard
-      wrapped around the whole control block (the `:active` rule lost:
-      the unit cell reds naming it).
+      wrapped around the whole control block (the two base rules lost at
+      the phone tier: the unit cell reds naming them).
 
 ## 7. Item 7: the dead rules and the scan (Z9, Z10, Z11, Z12, Z13)
 
@@ -227,8 +231,14 @@ tree), then 2 to 6. The pins are written FIRST and run RED on the tip
       `flex-wrap: wrap`, `gap: 8px`, `padding: 0 24px`, `min-height: 22px`.
       ORACLE on the tip: RED (`block`, `normal`, no padding).
 - [ ] 7.4 Z9: the `.tags-below` base rule moved inside the last style
-      block, as written. ORACLE: 7.1's corpus cell green for the file;
-      7.3 green; the journey tags-row cell (a journey-owned run with
+      block, as written; Z12: `composedResultDetail.spec.ts`'s item 8
+      cell re-cut in the same change (the first batch made it read the
+      base rule from the tail after the last `</style>`; the read moves
+      to the style block's non-media region; `gap: 8px` and the media
+      read kept). ORACLE: 7.1's corpus cell green for the file; the move
+      ALONE reds that cell (`walkFlat(tail)` reads no rule: the
+      tripwire) and the re-cut greens it; 7.3 green; the journey
+      tags-row cell (a journey-owned run with
       tags, 1440 and 390, both themes): the row flex, the chips 8 px
       apart, the padding 24 and 12.
 - [ ] 7.5 Z10: `FilterGroupsEditor.vue`'s nine rules moved inside its
@@ -240,7 +250,7 @@ tree), then 2 to 6. The pins are written FIRST and run RED on the tip
       the move).
 - [ ] 7.7 The mutants: the rule left outside `</style>` (the corpus cell
       reds naming file and line; the computed-style cell reds; the
-      journey reds); the scan's arm dropped (the fixture pairs and the
+      re-cut item 8 cell reds; the journey reds); the scan's arm dropped (the fixture pairs and the
       self-check leg red); the gap changed to 4px in the move (the
       computed-style cell reds: the owner's pass); the second file left
       as it is (the corpus cell reds naming it).

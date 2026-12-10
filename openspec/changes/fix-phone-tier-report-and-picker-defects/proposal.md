@@ -212,11 +212,18 @@ master's brief:
   `AttachmentChip.vue`, `DefectView.vue`, `RegistryLane.vue`,
   `DefectsView.vue`, every `known/*.json`, every token, the journeys'
   `helpers.ts`, the seed scripts.
-- **Shared files:** Z1 is the tree's hottest file (the archived Defects
+- **Shared files:** Z3 is also the contrast batch's Z2
+  (`fix-contrast-sites-3`, its items 3 and 6: style rules; this batch's
+  edit is one template attribute): one owner at a time, by opening —
+  the lane that opens first owns the file, the other rebases after that
+  landing. Z1 is the tree's hottest file (the archived Defects
   tab change's own warning). The first batch (`fix-test-mechanics-batch`,
   `web/tests` only) LANDED on the worktree's tip (`dfc94a2d`) after this
   clone's base: the implementer works on the tip that holds it, and any
-  re-pin in a file it touched is named in the handoff.
+  re-pin in a file it touched is named in the handoff: Z12's
+  `composedResultDetail.spec.ts` (its item 8 cell reads the base
+  `.tags-below` rule from the tail after the last `</style>`; item 7's
+  move reds it; the cell re-cuts with the move).
 - **The UI review (A18):** one review for the whole batch: the pairs and
   journey cells of design 8, both themes, 1440, 820 and 390, the
   Settings' Filters pair among them (item 7's second file).

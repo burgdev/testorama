@@ -3,15 +3,9 @@
 ## 0. The record, and what binds
 
 THE TIP `57c0528d`; its `web/src` byte-identical to the worktree's tip
-`a191f51e` (the first batch landed there in `web/tests` alone). THE BUILD:
-the lane's hand build of the justfile's own web steps (the install left
-out), sha256 `442f39b910d08a9c`, bundle `index-r7r3Fx48.js`, the stamp
-`57c0528d` on every shot. THE SERVER: the continuation's own
-(`cont/serve-start.sh tip 8978`): a CLEAN seed (the demo seed and the
-journey seed) plus three idempotent seeds through the public API
-(`phn-globals#1`: three globals; `phn-tags#1`: two results with four
-tags each; one filter group and four saved filters); the pid recorded,
-its exe and cwd read, stopped by the recorded pid. THE RECORD:
+`a191f51e` (the first batch landed there in `web/tests` alone). THE
+BUILD, THE SERVER and THE SEEDS are the proposal's record (the binary
+sha256 `442f39b910d08a9c`, a clean seed on 8978). THE RECORD:
 `~/.tmp-ci/phn-spec-logs/`: the lane's sixteen logs and shots at the
 root, the continuation's under `cont/` (one directory per item);
 `cont/README.md` names every file. Every number below is the
@@ -231,7 +225,11 @@ under the 640 line, the New-dashboard form's own tier rule) and passes
 the shift (AFTER, emulated: [19, 378], 358.8 wide = 92vw, no shift
 needed, the page 390). THE STANDING PIN: the
 sweep becomes a journey cell and its law a clause of the mobile panel
-widths law (the delta). RETURNED with their numbers: the sub-44 controls
+widths law (the delta); a trigger under an open layer is no trigger of the
+surface (the sweep's own run skipped `report-menu` on the report detail:
+`#app` inert under its sheet; re-measured, no defect), and a live trigger
+that opens no panel fails the cell naming it, never a skip. MUTANTS: tasks
+5.3's three. RETURNED with their numbers: the sub-44 controls
 (the floor's widening is the owner's ruling).
 
 ## 6. Item 6: the stuck hover on touch (fix-touch-hover-stick)
@@ -251,17 +249,18 @@ miss: the head's node is re-keyed after the expansion and the state
 dies with the old node). At 1024 and 1440 with a mouse: hover paints
 the same fill, leaving clears it (the baseline).
 THE RULING: the head controls' two hover rules gain the
-`@media (hover: hover)` guard: a tap keeps the resting paint (and the
-control's own `:active`), the desktop byte-identical. The row's rules
+`@media (hover: hover)` guard: a tap keeps the resting paint (the two controls
+carry no `:active` rule of their own; none is added), the desktop byte-identical. The row's rules
 stay (a tapped row navigates); no other surface is swept (the class
 grows only by measurement). PINS: a journey cell at 390
 touch, both themes: a real tap expands the group and the toggle's
 computed background reads transparent at rest; the 1440 mouse pair
 (hover paints, leaving clears); a unit cell reading the SOURCE through
 the house's rule reader: both hover rules stand inside a
-`(hover: hover)` media block. MUTANTS: the guard dropped (the tip: the
-fill sticks, 23 of 24); the guard wrapped around the whole control
-block (the resting `:active` lost with it).
+`(hover: hover)` media block and the two base rules outside it. MUTANTS:
+the guard dropped (the tip: the fill sticks, 23 of 24); the guard wrapped
+around the whole control block (the two base rules lost below the hover
+line: the source cell reds naming them).
 
 ## 7. Item 7: the dead rules after the last `</style>`, and the scan
 
@@ -295,14 +294,16 @@ and L38 precedent), its grammar line named G8 (G7 is the queued
 cross-file arm's letter): NO RULE OUTSIDE A STYLE BLOCK. The scan reads
 each `.vue` file's top level: a block opens at a top-level `<template`,
 `<script`, `<style` or custom block and closes at its matching closing
-tag; an HTML comment is not text; any other non-whitespace text outside
-every block reds, naming the file and the text's first line; a stray
-`</style>`, a `<style` opened inside an open block and an unclosed
-style block red each. Its known lists are EMPTY (the remedy is the
-move); its fixtures are the pair and the near shapes (a rule after the
-last `</style>`, one between two blocks, a stray closer, a nested
-opener, an unclosed block: each red; a custom block, a comment or a
-`<script>` after the styles: pass). THE BEFORE-RED
+tag; a comment is not text (HTML `<!-- -->` or block `/* */`: three files
+under `web/src` open with one before their first block); any other
+non-whitespace text outside every block reds, naming the file and the
+text's first line; a stray `</style>`, a `<style` opened inside an open
+block and an unclosed style block red each. Its known lists are EMPTY
+(the remedy is the move); its fixtures are the pair and the near shapes
+(a rule after the last `</style>`, one between two blocks, a stray
+closer, a nested opener, an unclosed block: each red; a custom block, a
+comment (HTML, or a block comment as a file header) or a `<script>`
+after the styles: pass). THE BEFORE-RED
 on the tip: the tree pin reds naming `ComposedResultDetail.vue:3927`
 and `FilterGroupsEditor.vue:582`. PINS: the scan's fixture pairs; the
 tree pin (every `.vue` under `web/src` passes; a self-check leg runs the
@@ -317,13 +318,9 @@ left outside (the tree pin and the computed-style cell red); the scan's
 arm dropped (the fixture pairs and the self-check leg red); a value
 changed in the move (the gap at 4: the computed-style cell reds: the
 owner's pass); the second file left as it is (the tree pin reds naming
-it). RETURNED (`cont/seed-fgroups.log`, `item7b-run.out`): the Settings'
-filter groups membership never persists. `PUT /filters/{id}` with
-`groupId` (the editor's own call) answers 200 and drops it: the server
-clears `FilterGroupID` outside `scope=group` (`7a334dd6`, 2026-11-03)
-and group scope validates the id against the RBAC `groups` table (404
-for a `settings/filter-groups` id); the editor landed the day after
-against the other model. A server and settings defect, its own change.
+it). RETURNED (`cont/seed-fgroups.log`, `item7b-run.out`): the filter
+groups membership never persists (`UpdateFilter` clears `FilterGroupID`
+outside `scope=group`, since `7a334dd6`: the proposal's return).
 
 ## 8. The pins table, and the hazards
 
@@ -370,8 +367,8 @@ pins re-pinned where they name the old law. Z9
 moves). Z11 THE LAW (item 7): `web/tests/designLaw/laws.ts`,
 `web/tests/designLaw/scan.ts`, `web/tests/designSystemLaw.fixtures.spec.ts`,
 `web/tests/designSystemLaw.spec.ts`; Z12 its cells (the computed-style
-unit cell, the journey tags-row cell); Z13 its docs (`DESIGN.md`'s law
-list, `web/STYLEGUIDE.md`'s law paragraph).
+unit cell, the journey tags-row cell, `composedResultDetail.spec.ts`'s
+item 8 cell); Z13 its docs (`DESIGN.md`'s law list, `web/STYLEGUIDE.md`'s law paragraph).
 NOT touched: the engine (`ui/TorPopover.vue`, `ui/TorSheet.vue`),
 `AttachmentChip.vue`, `DefectView.vue`, the registry's views, every
 `known/*.json`, every token, the journeys' `helpers.ts`, the seeds.
@@ -389,10 +386,14 @@ state.
 SHARED FILES: Z1 is the tree's hottest file; the first batch landed on
 the worktree's tip (`dfc94a2d`, `web/tests` only) after this clone's
 base: the implementer works on that tip and names any re-pin in a file
-it touched. RISKS: the URL law moves at the wide tier too (one history
-entry per attachments pick; no segment renamed); Z1 and Z11 are shared
-by every report and law change in flight; the sweep's census grows by
-existing;
+it touched (Z12's: `composedResultDetail.spec.ts`, item 7's tripwire).
+Z3 IS ALSO the contrast batch's Z2 (`fix-contrast-sites-3`, items 3 and
+6: style rules; this edit is one template attribute): ONE OWNER AT A
+TIME, by OPENING: the lane that opens first owns the file; the other
+rebases after that landing (no textual conflict). RISKS: the URL law
+moves at the wide tier too (one entry per attachments pick; no segment
+renamed); Z1 and Z11 are shared by every report and law change in
+flight; the sweep's census grows by existing;
 jsdom paints no `:hover` and reads no media query (items 6 and 7's tier
 pins are the journey's alone); the revived rules change the Settings'
 Filters pixels (the pair is the UI review's); the G8 scan reds any

@@ -20,7 +20,8 @@ grammar, "The report's tab rides the URL hash"). Every reader of the pick
 SHALL judge its kind, and a tab SHALL read its own kind's pick alone: the
 Defects tab's hand-off, auto-pick and close never act on an attachments
 pick, and the Attachments tab never bands or shows a `dfc_`/`sug_` id. A
-pick whose row the landed globals do not name (a re-land with the section
+pick of this kind whose row the landed globals do not name (a re-land with
+the section
 absent, a retention tombstone) SHALL clear by a replace, the hash's other
 segments kept, judged only once the run's detail envelope has landed for
 this run.
@@ -53,8 +54,8 @@ this run.
 - **WHEN** the report is opened at `#tab=attachments&pick=<id>` naming
   a listed row, at any tier
 - **THEN** the row is banded and its preview is open (the plane from
-  1024, the sheet below); a pick naming no row of the landed globals
-  clears by a replace and the report renders beneath it
+  1024, the sheet below); an attachments pick naming no row of the landed
+  globals clears by a replace and the report renders beneath it
 
 #### Scenario: The pick composes and is kept
 

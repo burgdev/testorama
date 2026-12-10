@@ -85,7 +85,10 @@ the surface that owns it, never of a list.
   the page no wider than the viewport and no panel clipped by the bottom,
   the attach picker's two mounts, the report head's milestone combobox and
   the page header's description popover among them; a host added later
-  joins the cell by existing (the triggers are read from the page), and a
+  joins the cell by existing (the triggers are read from the page), a
+  trigger under an open layer is no trigger of the surface (the report
+  detail's head under its sheet), a live trigger that opens no panel
+  within the cell's wait fails the cell naming it (never a skip), and a
   panel past an edge fails the cell naming its trigger
 
 ### Requirement: The ratchet's known lists are empty and the audit-cluster-2 debt is closed
@@ -212,7 +215,9 @@ being the queued cross-file arm's letter):
   file under `web/src` SHALL stand inside a `<style>` block. The scan SHALL
   read each file's top level: a block opens at a top-level `<template`,
   `<script`, `<style` or custom block and closes at its matching closing
-  tag; an HTML comment is not text; any other non-whitespace text outside
+  tag; a comment is not text (HTML `<!-- -->` or block `/* */`: three
+  files under `web/src` open with a block comment before their first
+  block); any other non-whitespace text outside
   every block is a violation (a selector, a declaration or a stray brace),
   named by the file and the text's first line; a `</style>` with no style
   block open, a `<style` opened inside an open block and a style block left
@@ -399,7 +404,8 @@ being the queued cross-file arm's letter):
   unclosed style block
 - **THEN** the law fails naming the file and the text's first line, with
   no list to land on; the same rules inside a style block pass, a custom
-  block, a comment or a `<script>` after the last `</style>` passes, and
+  block, a comment (HTML, or a block comment opening the file) or a
+  `<script>` after the last `</style>` passes, and
   with the line removed from the scan the violating fixture passes
 
 #### Scenario: The tags row's base rule reaches the built page
