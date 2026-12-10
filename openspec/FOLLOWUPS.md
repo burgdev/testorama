@@ -27498,3 +27498,59 @@ thirty-nine sites: an A13 micro item. THE ROSTER: RUNNING (three on
 GLM-5.4: the batch's fix round; the phone batch's spec; the contrast
 batch's spec); the code reviewer archived, its verdict ledgered here.
 IN FLIGHT: three.
+
+## Beat ($T, Dec 10): THE CONTRAST BATCH's SPEC LANDED (fix-contrast-sites-3 at 565ff71f: five sites measured on the tip, one returned as a gate artefact); its round 1 on the strong pool; THE CONTRAST GATE DIVERGES FROM PAINT IN BOTH DIRECTIONS: its own batch queued
+
+THE CONTRAST BATCH (GLM-5.4; seven files: a proposal, a design of 396
+lines, tasks with 38 ids, four deltas: design-system, web-ui-compare and
+web-ui-shell MODIFIED, web-ui-defects ADDED with two requirements; each
+delta re-derived from its main spec's bytes). EVERY NUMBER the lane's
+own measure on the tip in both themes at 1440 and 390: computed style,
+its sRGB compositing of the painted chain, the screenshot's pixel and
+axe, the gate's math beside, agreeing to the hundredth but once. FIVE
+SITES KEPT: (2) the interactive chip's tail 4.29 light and 4.15 dark
+PRESSED and its padding computing zero where the chapter says five px:
+ruled the tail keeps the primary tier on the chip's own fills (12.31 and
+8.71) and one declaration restores the padding: IT MOVES PIXELS at two
+product mounts and four styleguide sections (a recorded re-baseline);
+(3) the Attach verb's label on the defects picker's cursor row 3.24
+dark: ruled the TIER (primary: 11.04 and 5.02; the ghost family's own
+hover pairing) over the fill (6.37 and 4.56); (4) the editor's active
+mode pill on the DRAG fill 4.49 and 4.47 over three stacked washes:
+primary (8.91 and 6.87); (5) the compare target row's differing value
+4.40 and 4.42 light: primary (12.40 and 12.46; 8.24 and 7.51), the wash
+and the radius carrying the mark; (6) the kind badge on the hovered
+match row 4.27 dark: the R0-d step (the nav active ink: 5.04; no light
+pixel moves). ONE ITEM RETURNED AS NOT REPRODUCED: SET AS BASE on the
+hovered row reads 5.48 and 6.08 on the rail (5.51 and 5.49 in the base
+menu; 5.25 and 6.77 in the report pane; 5.20 and 5.60 on the hovered
+target row; 6.01 and 7.01 at keyboard focus): the row paints the
+package's row hover, so the control-hover fallback never fires; THE
+CARRIED 4.05 AND 4.72 WERE THE GATE's BLEND OF A WASH THE ROW NEVER
+PAINTS. THE MASTER's READING of its letter (the verb muted on the
+hovered target row at 5.20 and 5.60: over AA): the hover ruling's
+condition (taken where the dark pairs FAIL AA) is not met: the verb
+stays: the round-1 review confirms or contests. QUEUED FROM THE
+RETURNS: A NEW BATCH, THE GATE's OWN (P2: A GUARD RAIL WITH A HOLE):
+fix-contrast-gate-mechanics: the gate diverges from the browser's paint
+in BOTH DIRECTIONS: a false red where it blends a wash the row never
+paints (item 1), and A FALSE GREEN where its sRGB blend reads 4.90
+light on a triple-stacked wash and the browser paints 4.49 (item 4);
+with the three carried residuals (the base resolver's root-before-theme
+order; the media-nested root blocks tokensRoot swallows; the
+unresolvable transition token). The Attach verb's own hover at 4.53
+dark on a doubled wash (base.css: the button family): the button
+family's batch. Item 1's comment (it names the control family where the
+package's row hover paints): the micro's class. THE ZONES: four product
+style blocks (the primitive, the links, the editor, the compare table);
+the gate's spec file (this batch's alone now); the primitive's spec;
+three journeys (one new); the docs and the baselines. ROUND 1 OPENED on
+GLM-5.4 (A19's round-1 tier): the batch against A16 and the zones
+against the batches in flight; each ruling against the landed shapes;
+item 2's re-baseline recorded; item 3's primary on the keyboard's cursor
+row before the pointer reaches it (a false affordance?); the two
+gate-versus-paint facts recorded as the gate's owed change; the deltas
+word by word; item 1's return. THE ROSTER: RUNNING (three on GLM-5.4:
+the test batch's fix round; the phone batch's spec; the contrast batch's
+round 1); the contrast spec's lane parked until approval. IN FLIGHT:
+three.
