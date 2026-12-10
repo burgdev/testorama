@@ -81,8 +81,9 @@ code review reads the whole record.
       and the transient (the spec lane's two isolated runs were green
       — the flake needs the load).
 - [ ] 4.2 Fix: convert the flaky read to a stable-fact wait through
-      the shared helper; prove the mutant (the fact's publication
-      removed) reds the cell.
+      the shared helper; prove the law's two mutants (the fact's
+      publication removed reds the cell; the wait removed, the early
+      read restored, reds it under the reproduction's conditions).
 - [ ] 4.3 Fix: seed-journey.sh's tail waits on the settled triage
       queue (poll the total, stable across two reads; the bound's
       margin and proof stated in the comment — the timing-bound law).

@@ -123,9 +123,11 @@ file, not the section's style block).
 ## Impact
 
 - Zones: `web/tests/**` only — the spec files item 1's sweep
-  enumerates, the five named journey files, the seed script, the two
-  named unit spec files and the audit's measurement cell. No file
-  outside web/tests is touched; no product file is named.
+  enumerates, the five named journey files (six if the audit's branch
+  A rules: ds-defects-look's cell), the seed script, and the three
+  named unit spec files (intentTokenMigration, defectsPattern,
+  TorEntityId). No file outside web/tests is touched; no product file
+  is named.
 - The landing's proof: `git diff <base>..<landing> -- web/src` is
   EMPTY; `dev test` focused cells green; the named mutants red at
   their cells; the gates (validate strict, the vocabulary, typos at

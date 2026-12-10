@@ -195,8 +195,8 @@ test-strategy law's own shape ("A flake lifts itself": converted to
 wait on a stable fact through the shared helper, proven by the mutant
 that removes the fact's publication). No assertion moves.
 
-**Mutant**: the fact's publication removed → the cell reds. **Zones**:
-`web/tests/defectsPattern.spec.ts`.
+**Mutants**: publication removed → reds; wait removed (the early read
+restored) → reds. **Zones**: `web/tests/defectsPattern.spec.ts`.
 
 ### 4b. The journey seed's settling
 
