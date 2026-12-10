@@ -28555,3 +28555,77 @@ exposed end computed, not hard-coded); the swallowed heading and the
 pin table verified intact). THE ROSTER: RUNNING (three on GLM-5.4: the
 phone batch's code review; its UI review; the picker batch's round 4);
 the phone train's check running on port 8963. IN FLIGHT: two.
+
+## Beat ($T, Dec 10): THE PHONE BATCH's TRAIN CHECK RED (a standing law pin and three unstable journey cells): IT DOES NOT REACH THE DEMO (A17 held); the isolation runs DISPROVED the master's hypothesis; the code review approved with folds AND FOUND A DELTA DRIFT that would have dropped the contrast batch's law; the UI review steered
+
+THE PHONE BATCH's TRAIN CHECK (1a6bd85e, port 8963): RED. THE 48 SPEC
+FILES: one red: tests/ui/torPageHeader.spec.ts (one cell of sixteen):
+ITS STANDING SOURCE PIN wraps below 1024 on the house line only expects
+the component's media blocks to be exactly the 1023px house line and
+RECEIVED A SECOND: a max-width 640px block at TorPageHeader.vue line
+319: item 5's popover cap, implemented as a component-written breakpoint
+where the landed pin (and hard rule 9: breakpoints through the ui
+primitives and tokens) say the house line only. THE JOURNEYS: 378
+passed, 3 FAILED, 4 skipped: the attachments journey's pin 3 (its own
+row not visible within eight seconds at 390), its pin 6 (the toggle at
+wide: a thirty-second timeout during its cleanup's hide POST), and the
+DEFECTS journey's pin 3 (landed this morning, green in three batteries:
+its own defect row not visible within eight seconds at 390). The cells
+34 passed; every gate 0. BY A17 THE PHONE BATCH DOES NOT REACH THE DEMO:
+the demo keeps the contrast batch (index-C4-6p_Fe.js). THE MASTER's
+HYPOTHESIS, DISPROVED BY ITS OWN RUNS: that the three reds were the
+battery's load and crowded world; RE-RUN IN ISOLATION on the landing's
+clone with a clean seed, twice: run 1 one failed (pin 6 again), run 2
+two failed (pin 5, the kept pick; and the Defects pin 3 again): NOT load
+artefacts: the cells are unstable on a quiet box, a different one each
+run; the Defects cell's red is a REGRESSION CANDIDATE for the kind-aware
+readers until the fix round proves it the journey's own (repeat it on
+the parent's build). THE CODE REVIEW (GLM-5.4; PRE-REVIEW): APPROVED
+WITH FOUR VERBATIM FOLDS AND ONE OPTIONAL, no fix-first item: the
+landing equals the lane's tip; 456 unit cells green; L39's corpus zero
+with its lists empty and the self-check leg green; TWENTY unit mutants
+replayed, nineteen red at the record's cells, ONE SURVIVED as lettered
+(m3-2: a preventDefault on a click cancels no listener: NOT A MUTANT:
+the spec's sentence wrong); four journey mutants on one build with
+controls (the wrapper at minus 25; the fill sticking; the sweep naming
+the boxes past the right edge); one survived (m3-3: a spec'd cell that
+cannot red: the plus-N step reads the end state the verb reaches with or
+without its guard); every dead rule re-added byte-identical. THE
+RULINGS: m3-2 and m3-3's sentences corrected by folds (F2); THE HOST's
+STABLE WIDTH OF 350 LAWFUL (the engine's documented fixed-width prop,
+inside the host's own grammar: min 280, max min(360px, 90vw), ellipsized
+rows; content to 360 reds no pin and needs none), its cause (the
+engine's single measureShift read: 306 wide at 70 ms, 350 at 88 ms)
+returned to the popover batch with its numbers, the ruling written by a
+fold (F3); F4 a wording (inside an open STYLE block: the scan's letter);
+F6 optional (a back-title string). NAMED, not fix-first: the report's
+own sheet shares the returned focus drop (a tap on the pager's Next
+leaves the focus on the body). THE FINDING OF CONSEQUENCE: A DELTA
+DRIFT: the contrast batch's archive (75e724ad, this landing's parent)
+added its active-mode-pill sentence and scenario to the SAME design-
+system requirement this batch's delta modifies; the assembler's check on
+the landing tree reads DRIFT (the old span occurs zero times); ARCHIVED
+AS LANDED, THE MODIFIED BLOCK WOULD HAVE DROPPED THE CONTRAST BATCH's
+REVIEWED LAW FROM THE MAIN SPEC. THE MASTER CONFIRMED IT BY ITS OWN
+DIFF: the block loses 292 words of the main spec: the pill's sentence
+and its scenario. F1 = the re-cut through the assembler (its anchor
+moved four lines; both deltas check ok; the landed delta plus the two
+contrast spans: 451 lines) in the reviewer's clone: IT BLOCKS THE
+ARCHIVE, NOT THE LANDING. THE THIRD TIME TODAY a shared spec block
+nearly lost text (the recut helper's dropped tail; the stale picker
+scenario; now a drifted cut): THE RULE FOR EVERY FUTURE CUT: a delta is
+re-derived against the main spec AT ITS LANDING, never only at its
+writing; the archive simulation reads the lost words. THE UI REVIEW
+(STILL RUNNING) STEERED with the three facts (the second media line to
+judge against the breakpoint law; the three cells to REPEAT on its after
+build and once on its parent's; the code review's folds) so that ONE fix
+round answers both (A10). THE REVIEWER did not run the standing page-
+header spec (not among the fifteen touched files): a lesson: a landing's
+focused cells include every STANDING spec that pins a touched file.
+THE MASTER's HAND: the steering message malformed three times before it
+went (the tool's name nested in its arguments: the eighth such slip of
+the day): the form is the tool's name FIRST, then its arguments. THE
+ROSTER: RUNNING (three on GLM-5.4: the phone batch's UI review; the
+picker batch's round 4; and the slot the code review freed); PARKED (the
+phone implementer for the fix round; the picker spec's lane). IN FLIGHT:
+two.
