@@ -28368,3 +28368,54 @@ themes. THE ROSTER: RUNNING (three on GLM-5.4: the phone batch's
 implementation; the picker batch's second fix round; the contrast
 batch's UI review); PARKED (the contrast implementer until its change
 closes). IN FLIGHT: three.
+
+## Beat ($T, Dec 10): the picker batch's SECOND FIX ROUND landed (fc9f8622): eleven layer-close handlers struck; THE LANE's RULING ADOPTED OVER THE MASTER's BRIEF: an inline cancel is not a layer close; round 3 opened on the fixed spots
+
+THE PICKER BATCH's SECOND FIX ROUND (the same lane; three files; both
+deltas byte-identical to round 1): THE FIVE SITES RE-MEASURED on its
+own guarded build in all four cells (the reviewer's numbers reproduced:
+under the ask a first real Escape showed the ask AND the rename form was
+gone, Keep editing returning to a card without the field; a
+composition's Escape closed the save form in the dialog with the focus
+on the body and on the page, and the named card in both mounts); the
+eighteen patches applied (27 of 27 texts word for word; one adapted at
+its first two words, recorded); emulated with the strike: 226 of 226
+standing cells green in nine files (no cell leans on the roots alone).
+R1 MEASURED AND RULED, WITH A DEPARTURE FROM THE MASTER's BRIEF: the
+master had said strike every local Escape handler in the zones with the
+rest; THE LANE FOUND THE CLASS IS TWO: onInputKeydown with a panel open
+is a close by its own hand (under a dirty dialog's ask a real Escape
+showed the ask AND the picker closed: THE ELEVENTH LAYER-CLOSE SITE,
+STRUCK); but the INLINE CANCELS (the chip's value edit's cancel; the
+text-mode bar's clear; the RSQL lane's cancel) are not layer closes: no
+layer for the stack, a real Escape their only road (web-ui-query-
+builder: only blur-outside or Escape collapses it): striking them would
+delete a spec'd or pinned behaviour: the three in-zone ones TAKE THE
+STACK's OWN GUARD (isComposing) in item 3; TorFilterLane.vue (no zone)
+and the outside sites (the milestones table twice; the defect header;
+the results sidebar: the same class by reading) RETURN with the
+measure. THE MASTER ADOPTS THE LANE's RULING: the brief was over-broad;
+the contract's never a local Escape handler binds LAYER CLOSES, which
+bypass the only thing that respects a composition; an inline cancel
+keeps its road and learns the guard. THE SOURCE-LAW PIN (22): the five
+picker files of the zones name no keydown Escape handler outside
+comments; no panel of the bar answers an input method's Escape by its
+own hand (an isComposing Escape dispatched on the root and every
+element of each open panel leaves it standing); one handler put back
+reds it; scratch cells RED on the tip and green with the strike. The
+folds verbatim; the design exactly 400 (the room from the lane's own
+prose; the reviewers' words restored where a first pass had moved
+them); 36 task ids; 22 pins. LANDED at fc9f8622; validate strict; the
+vocabulary; typos at the count. ROUND 3 OPENED on GLM-5.4 (A5's third
+round: the fixed spots and their dependents only; a further round
+would need ANOTHER new logic defect): the five sites and the eleventh
+as lettered; the departure ruled on the contract's clause (layer closes
+only?) with the guard's pins and mutants on the three in-zone cancels;
+the source-law pin's two halves decidable; item 3b's model WHOLE (the
+rename field under the ask kept by Keep editing in both mounts). THE
+FOLLOW-UP QUEUED: the inline cancels across the house learn the
+composition guard (the milestones table, the defect header, the
+results sidebar, the filter lane). THE ROSTER: RUNNING (three on GLM-5.4:
+the phone batch's implementation; the contrast batch's UI review; the
+picker batch's round 3); PARKED (the contrast implementer; the picker
+spec's lane). IN FLIGHT: three.
