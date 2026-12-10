@@ -27723,3 +27723,53 @@ server defect confirmed from the code. THE ROSTER: RUNNING (three on
 GLM-5.4: the test batch's code review round 2; the contrast batch's fix
 round; the phone batch's round 1); PARKED (the test batch's fix lane;
 the phone spec's lane until approval). IN FLIGHT: three.
+
+## Beat ($T, Dec 10): THE FIRST BATCH OF THE NEW MODEL CLOSED (fix-test-mechanics-batch archived 83967e99: nine items in one change); the fourth batch's spec opened
+
+THE TEST MECHANICS BATCH, CODE REVIEW ROUND 2 (GLM-5.4; PRE-REVIEW):
+APPROVED WITH THREE FOLDS, no new logic defect in the fixed text. The
+reviewer's proof: the fix's diff seven comment lines in and eleven
+guard lines out; the loop BYTE-IDENTICAL to the tip before the batch
+(sha256 equal, cmp rc 0); the file green alone three times; the
+late-batch world green with the comment's numbers digit for digit
+(246, 320, 35, 0); mutant (a), the never-closing world: the four
+desktop cells red AT THE POLL naming the fact; a transient instant at
+the settle's first read: red at the poll; THE STABILITY-READ MUTANT,
+WHICH NO LANE HAD EVER RUN, measured for the first time (runs five and
+six): with the stability read dropped the settle passes on one
+transient read and the red lands OFF its fact (another assertion, or
+nowhere when the loop absorbs the batch): that wandering red is the
+flake's shape; a batch landing after the loop has exited reds at the
+poll: the fact's own red, confirmed. THREE FOLDS LANDED (860de01d; the
+design still exactly 400): the mutant sentence's replacement, RULED ON
+THE MEASURE (a world no growth closes reds the four desktop cells at
+the poll, naming the fact; the stability read dropped: one transient
+read passes); task 5.2's matching text; and the site the riding folds
+had missed (the proposal's summary line still said progress-guarded).
+A LEDGER LINE THE REVIEW OWED: the grouped 1440 page reads 246, 35, 0
+with no batch at all: the battery's red of a gap of 35 is that page's
+own second-stage row landing after the loop: it stands on the fix as on
+the tip, by design. THE CHANGE CLOSED: the master's ticks (ff10545d:
+thirty-five); the archive simulated first (journey-battery's stable-fact
+requirement modified: the lost words the decayed grandfathered-wait
+clause alone) and then real (83967e99); 31 specs valid; the fix lane
+archived; its train-of-one check green at 15:40 with the fix's focused
+re-check in two lanes; test files only: the demo's bundle unchanged.
+WHAT THE FIRST BATCH COST, HONESTLY: opened 09:40, closed 18:25: eight
+hours forty-five of wall-clock, of which about two were the pools' quota
+outage (two lanes fell and were reopened) and about one a master's brief
+error and a rate limit; the batch's own pipeline about five hours for
+NINE items (a spec, two spec rounds, an implementation in two lanes, a
+train check, two code rounds with one fix): under the old weight nine
+changes at four in flight would have taken eleven to sixteen hours.
+EVERY VERDICT a fallback's (two on GLM-5.3, three on GLM-5.4): one
+batched confirmation owed from Dec 13. THE FOURTH BATCH's SPEC OPENED
+on GLM-5.4: fix-house-picker-models-2: the grouping and filter pickers'
+rows as Tab stops (the milestone picker's landed model carried); the
+grouping picker's ArrowUp from nowhere (the house split ruled one
+shape); the first-Escape law with the inline save form; the milestone
+picker's settle scroll (ruled by measure); the cursor not parked when
+the first row is linked; the named card's group scope (the save path).
+THE ROSTER: RUNNING (three on GLM-5.4: the contrast batch's fix round;
+the phone batch's round 1; the picker batch's spec); the phone spec's
+lane parked until approval. IN FLIGHT: three. ARCHIVED TODAY: NINE.
