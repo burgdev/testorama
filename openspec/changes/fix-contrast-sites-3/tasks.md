@@ -7,14 +7,17 @@ commits (the master lands by strict pathspec and the committed tree is
 re-checked ONCE for the train, A17). Code by symbol; test mechanics are
 the implementer's (A4). Every task's evidence lands in the lane's log
 under `~/.tmp-ci/ctr-impl-logs/`; the code review reads the whole
-record. THE PRECONDITION: no change in flight shares a zone file
-(`statusContrast.spec.ts` is the one every contrast change touches;
-today this batch's alone). TWO CANDIDATES against the phone batch
-(fix-phone-tier-report-and-picker-defects), whose spec is not landed:
-Z2 `ResultDefectLinks.vue`, if its attach-picker item is ruled the
-host's, and Z7 `entityIdPrefixOnFill.e2e.ts`, if its panel cell lands
-there: the master names the one owner before the lane opens; the later
-lane rebases on the earlier landing.
+record. THE PRECONDITION: the gate file is this batch's alone
+(`statusContrast.spec.ts` is the one every contrast change touches; no
+other change in the tree names it). ONE ZONE FILE SHARED with the
+phone batch (fix-phone-tier-report-and-picker-defects, its spec
+landed): Z2 `ResultDefectLinks.vue`, its item 2 ruling the attach
+picker the host's (its edit there one template attribute, this batch's
+two style rules: no textual conflict); Z7
+`entityIdPrefixOnFill.e2e.ts` is not named there (its panel cell lands
+in the run-switcher popover's family): free. ONE OWNER AT A TIME, BY
+OPENING, both specs saying so: the lane that opens first owns the file;
+the other rebases after that landing.
 
 ## 0. The baseline
 
@@ -42,8 +45,9 @@ lane rebases on the earlier landing.
 - [ ] 1.1 Record the AA finding's return in the handoff with design
       1's numbers: the PLAIN row's hover paints the package's
       `--color-row-bg-hover` (read live) and the verb clears AA there
-      in every state and placement; its one residual (the comment,
-      design 8) as a ledger line. The hover comment is not edited here
+      in every state and placement; its two residuals (design 8: the
+      comment; the scanner's own-background exemption) as ledger lines.
+      The hover comment is not edited here
       (the micro's).
 - [ ] 1.2 `ParamVariantTable.vue`: after `.pvt-setbase:hover`, TWO
       rules in this order — `.pvt-row.target .pvt-setbase` naming

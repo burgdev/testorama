@@ -225,8 +225,8 @@ the pill's box; the ink is one declaration, AA by 4.41 and 2.37.
 primary token: P1 8.91 light and 6.87 dark, P1b 9.69 and 6.42, PINNED
 (C2). m-P, the step-up dropped: P1's plain ink 4.49 light and 4.47 dark
 (C1 RED in dark; the blend reads 4.5047 light, five thousandths over the
-floor where the paint reads 4.495: C2 and the source law red it there),
-P1b's 4.90 light and 4.18 dark (RED in dark).
+floor where axe reads 4.49 and the pixel 4.42 at 1x, 4.51 at 2x: C2 and
+the source law red it there), P1b's 4.90 light and 4.18 dark (RED in dark).
 The JOURNEY, the real paint's witness beside: a NEW
 `markdownEditorDragFill.e2e.ts` on the clean seed (the demo case's
 comments composer), the drag state dispatched, axe over `.tme` gated
@@ -347,9 +347,10 @@ rule and its comment); the gate; the journey.
 
 ## 8. Returned, never absorbed
 
-1. **Item 1's comment:** `ParamVariantTable.vue`'s two comments name
-   the control family where the package's row hover paints (A13's
-   class: the micro's).
+1. **Item 1's residuals:** the comments (the control family named where
+   the package's row hover paints: A13's class, the micro's); the L21
+   arm's own-background exemption (`background: none` exempts a muted
+   block; it hid the target-row site): the scanner's batch (G7's).
 2. **The Attach verb's own hover** on the cursor row: 4.53:1 dark on a
    doubled hover wash, the family's rule in `base.css`: over AA by
    three hundredths; margin there is the button family's ruling.
@@ -360,8 +361,9 @@ rule and its comment); the gate; the journey.
    reduced-motion values); one transition token cannot resolve; a state
    rule's `background` REPLACES the rest ground, so a stack's base is
    the HOST's surface, which no check reads (section 4: 4.49 light read
-   as 4.90 over the card's); and no fill kind for the package's row
-   hover (item 1's proxy: 4.05 dark where the page paints 6.08).
+   as 4.90 over the card's); no fill kind for the package's row hover
+   (item 1's proxy: 4.05 dark where the page paints 6.08); and the blend's
+   five thousandths on a stacked wash near the floor (section 4: axe 4.49).
 
 ## 9. The deltas' basis (five blocks, by the lane's script)
 

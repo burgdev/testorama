@@ -105,22 +105,30 @@ pathspec. The items, in the dispatch's order:
   `--color-nav-item-text-active` (the same teal-700 in light, one step
   lighter in dark: 5.04), one G5-shaped step-up.
 
-**RETURNED, never absorbed (design 8):** item 1's two returns (the
+**RETURNED, never absorbed (design 8):** item 1's three returns (the
 component's comment names the control family where the package's row
 hover paints: the micro's class; the carried AA finding itself: the
 verb on the PLAIN row's hover stays muted, the package's wash being
-outside the law's family); the Attach verb's OWN hover on the cursor
+outside the law's family; the L21 scanner's own-background exemption,
+which hid the target-row site and hides it still after the step-up: a
+muted block declaring any `background`, `none` included, is exempt from
+the template arm: queued to the scanner's own batch (G7's, the
+cross-file arm's), with this site's wording); the Attach verb's OWN
+hover on the cursor
 row (4.53:1 dark on a doubled hover wash: over AA by three hundredths,
-the button family's rule in `base.css`); the contrast gate's five
+the button family's rule in `base.css`); the contrast gate's six
 mechanics residuals, the queue's
 `fix-contrast-gate-mechanics` (the base resolver's root-before-theme
 order; the media-nested root blocks the token reader swallows; the one
 transition token that cannot resolve; a state rule's `background`
 replaces the rest ground, so a stack's base is the HOST's surface,
 which no check reads — item 4: the composer's pill read 4.90:1 light
-over the card's base where it paints 4.49:1; and no fill kind for the
+over the card's base where it paints 4.49:1; no fill kind for the
 package's row hover, the proxy that read item 1 at 4.05:1 dark where
-the page paints 6.08:1).
+the page paints 6.08:1; and the unrounded blend's five thousandths on a
+stacked wash near the floor: item 4's canvas site reads 4.5047:1 light
+by the blend, 4.49:1 by axe and 4.42:1 as the 1x raster paints it, so
+C1 is green where the page fails).
 
 ## What does NOT change
 
