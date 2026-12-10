@@ -27020,3 +27020,44 @@ ROSTER: RUNNING (three on GLM-5.3: the entity id's UI review; the
 law's lane; the test batch's spec); nothing parked on the spent model
 but the entity id's implementer. IN FLIGHT: three (the entity id landed
 and awaiting its UI review; the law; the first batch).
+
+## Beat ($T, Dec 10): THE SPEED-UP WRITTEN (speed-up-lanes at 43d998b4: ten files, A16 to A19, five skills, the queue regrouped into nine batches); its one review running
+
+THE LAW's CHANGE (a GLM-5.3 lane; ten files, 595 lines gained and 2
+lost; the no-pixel proof an empty diff under web/): `speed-up-lanes`:
+the proposal with the owner's directive word for word and the master's
+diagnosis cited; a design of 146 lines; tasks; ONE ADDED delta in
+ci-release (The lane throughput budget: a true addition); AGENTS.md's
+lane laws gain A16 to A19 as the owner's rulings of 2026-12-10 (seven,
+seven, eight and ten lines; the hard rules still nine); the five lane
+skills each gain their part (the master's: the batching, the train
+check, the no-pixel rule, Claude reserved, the two rules of the master's
+hand; the worker's: one lane, a section per item, the focused cells per
+item; the spec reviewer's: a batch reviewed as one; the code reviewer's:
+the train check and the focused re-check, the no-pixel proof; the UI
+reviewer's: the manifest-led review, the exemption, a before read from
+the parent). THE FINAL WORDING's GUARD RAILS, each named: A16 keeps the
+two-round law over the batch as a whole, disjoint zones, and every
+item's own pins and mutants; A17 keeps nothing on the demo before the
+train's check and the landing order inside a train honouring shared
+files; A18 keeps the proof the reviewer's to verify and names an
+interaction change as never a no-pixel change; A19 keeps every fallback
+verdict PRE-REVIEW and makes the batched confirmation THE re-confirmation
+in one context, not a pass around it. THE QUEUE REGROUPED, with FIVE
+CORRECTIONS the lane made to the master's list (each verified against
+the ledger): the micro's held items are four, not five (the spy leak
+landed Dec 9); the justfile's fixed names stay their own change (ruled
+not micro on Dec 9); one item the master named (the gate residuals' doc)
+has no ledger line and is carried as unverified; the phone panel widths
+audit joins the phone-tier batch; and a NINTH batch (fix-defect-view-
+surface) for what the forty-third close returned. Nine changes where the
+queue held about thirty-five items. ONE DECISION OF THE LANE's handed to
+the review: the lane-laws heading drops the Dec 3 ruling's own title
+quote. THE REVIEW (GLM-5.3; PRE-REVIEW): a docs-only change owes the
+code review alone by its own A18, so its spec and its applied edits are
+read in ONE pass: the owner's words character by character; each ruling's
+hole; the five skills against each other and against AGENTS.md; six
+queue items spot-checked; the delta testable; the gates. The lane parked
+until the verdict. THE ROSTER: RUNNING (three on GLM-5.3: the entity
+id's UI review; the test batch's spec; the law's review); PARKED (the
+law's lane; the entity id's implementer). IN FLIGHT: three.
