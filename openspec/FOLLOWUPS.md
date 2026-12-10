@@ -26162,3 +26162,58 @@ picker's, the Defects tab's and the entity id's; the compare landing's
 code and UI reviews), PARKED (one: the compare's implementer until its
 change closes). IN FLIGHT: four (one landed and checked, awaiting its
 reviews; three in code).
+
+## Beat (06:24, Dec 10): the compare landing's UI review APPROVED; its code review FIX-FIRST on one item (a lone dot defeats the fail-closed law); the comment fold landed; the fix round with the same implementer
+
+THE UI REVIEW (flash, the opus tier's fallback; PRE-REVIEW) on 5f64aaa2:
+APPROVED. The rig: the reviewer's own clones at the landing (after) and
+its parent (before), the worktree's node_modules symlinked, a compile
+slot; the build delta verified at the artifact: exactly one chunk differs
+(the compare detail's CSS, 42 bytes: the new comma part). A
+DETERMINISTIC FIXTURE built first (the spec lane's same-batch seed
+reorders rows per seed: a created-descending tie breaks on the ULID's
+random bits; proven, fixed with spaced posts and fixed start times, the
+API order identical on both servers). FOURTEEN PAIRS: the base row's
+crop pixel-identical in all fourteen (both themes, 1440 and 390);
+outside the row only the buildinfo footer at 1440 and a proven
+run-to-run flicker of the Base trigger chip at 390; nothing reflowed.
+THE SYNTHETIC PROOF (a label injected, read, removed): the ink equals the
+muted token before and the secondary token after at every placement:
+the rail 4.46 to 5.99, the base menu 4.48 to 6.02, the report's Matrix
+tab 4.28 to 5.75 light, 4.86 to 6.04 dark; the composites identical on
+both sides: THE TINT's TOKENS PROVABLY UNMOVED. Real labels on the base
+row: zero everywhere (the no-pixel premise holds). The hover: the tint
+survives the pointer. axe: dark clean everywhere; the light theme's one
+violation is the TARGET row's differs value, pre-existing on both sides
+(queued as a P2). THE CODE REVIEW (GLM-5.4, the sonnet tier's
+fallback) on the same commit: the step-up part verified (specificity;
+the base row after the hover rule); THE MEND verified inside the letter
+(a population probe over 180 names in both themes: four dark values
+moved, the light theme none, no walk reads the four; THE HOLE REOPENED
+replayed: C4's dark half red and the walk printing the wash at a false
+7.45:1 while the light lines stay true); the journey cell honest BOTH
+ways (the reviewer's probe: a real muted label on the base row reds the
+before build and passes the after); the comment's sentence FALSE as
+written; the returned items queued rightly. FIX-FIRST on ONE ITEM, found
+by mutation: BOTH PARSERS of the gate (the new two-token one and the
+landed one) accept a percentage written as a LONE DOT: parseFloat gives
+NaN and the fail-closed check is false for NaN, so the walk prints a NaN
+ratio and stays GREEN (the wash half predates the landing, proven at the
+base tree; the NaN-permeable sum check in the new compositor is this
+change's). THE ACCEPTANCE: both parsers refuse a non-finite percentage;
+the drift lists gain the dot-alone shapes; the three pins red through
+the walk's skipped list; the clean cell green; the ten mutants keep
+their counts. THE FIX ROUND: the SAME implementer (A7), woken on a
+prompt in its clone, with the sync of the comment file first. THE
+COMMENT FOLD (A8; b829031f; the master's, proven by the file's lost
+words: the helper REFUSED the master's first declaration, which had left
+the lines' leading star out: the third refusal of the day, each right):
+no label renders on any base row at the tip; the part moves no pixel
+today and governs the labels the day they render. RETURNED (the queue's):
+the target row's differs value under AA in the light theme (P2); the
+seed's same-millisecond ULID tie reorders rows per seed (the spec lane's
+seed script carries the trap); future 390 pair gates should mask the
+Base trigger chip or compare the row crop alone. THE ROSTER: RUNNING
+(four: THREE IMPLEMENTATIONS: the milestone picker's, the Defects tab's
+and the entity id's; the compare's fix round); both reviewers archived,
+their verdicts ledgered here. IN FLIGHT: four.
