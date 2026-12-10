@@ -25151,3 +25151,64 @@ product fix in implementation). OPEN CHANGES: two; two more in the
 pipe. THIRTY-SEVEN landed in the Dec 8 to 9 wave; CLAUDE's weekly limit
 closed until Dec 13, 23:00 (the wake claude-weekly-resume-1213 at 23:27
 that day); every verdict since Dec 9, 18:20 a fallback's, PRE-REVIEW.
+
+## The L21 scanner's FIX ROUND 1 done (92e7b573): the id test closes, the readers' gluing closed; round 2 opened; the editor's spec landed (7e5ba3eb) (01:13)
+
+THE FIX ROUND of fix-l21-scanner-class-fills (the same lane, A7; two
+commits over f908d22e): 460efc98 THE PINS FIRST, red on the tip (2 red
+of 167: F1's three id spellings and F2's block-less at-rule); 92e7b573
+THE FIX (three files, 19 lines added, 4 removed). F1 (scan.ts, the
+record's exact line): the attribute brackets stripped before the simple
+id test /#[A-Za-z_]/; the P5-muted-id-removed mutant re-anchored on the
+new line, RED; the three P5 fixture lines (.when#special, div#x .when,
+:is(.a,#b) .when) EACH RED ALONE under the old regex (the narrowed test
+red at the first spelling; that line removed, red at the second; both
+removed, red at the third); the eight-case table: the old regex misses
+exactly the three; an attribute's hash still no id. F2
+(statusContrast.spec.ts ruleTexts): a block-less at-rule ends at its
+semicolon; its pin in P7's first block red before, green after; its own
+mutant red. VT1 and VT2: the record's texts. THE RUNS: the fixtures 55
+of 55 (the slice 167: the three pins are lines in P5's test, not
+separate tests); statusContrast 112 of 112; the fixtures' mutants 20 of
+22 red as designed plus the re-anchored, F1's and F2's own red;
+restored to 55 and 112; P8 15 of 15 red naming the file; THE SCAN on the
+final tree STILL 4 (the editor's drag-over fill: 607, 687, 692, 708),
+L22 0, no waiver; the growth check passed; the LAW specs 122 passed and
+1 failed (the L21 ratchet naming TorMarkdownEditor.vue alone); eslint,
+vue-tsc, the token lint, the vocabulary, the design zones, typos,
+validate all 0; dev lint not re-run (test code alone). The tree clean.
+CODE REVIEW round 2 opened (GLM-5.4). THE EDITOR's SPEC landed by
+pathspec: 7e5ba3eb (five files; the design 149 lines; one MODIFIED
+delta of the design-system requirement the scanner change also modifies:
+a pure addition, 115 kept and 38 added; valid strict). ITS MEASURES (a
+real pointer drag, trusted DragEvents, both themes at 1440 and 390; tip
+91ab8484 against the fix over one clean seed): THE BRIEF's NUMBERS WERE
+AT-REST (6.24 dark and 4.98 light: the accent fill over the primary
+surface, reproduced to the digit); THE REAL BASE IS THE CANVAS (the
+dragging background replaces the primary surface; the section chain to
+the body transparent): three of the words (.tme-bytes, .tme-hint,
+.tme-note) read 6.74 dark and 4.47 LIGHT BY THE PAINTED PIXEL (4.52 by
+the gate's blend): UNDER AA, not "AA holds"; after the step-up 8.37 and
+6.01; .tme-preview-empty NEVER TOUCHES THE FILL (its pane paints its
+own opaque canvas; the scanner cannot read an intermediate pane) and is
+stepped with the other three by the ruling: 8.22 to 10.21 dark, 5.19
+to 6.97 light. THE FIX: four step-ups in the G5 shape (one rule, after
+.tme-note, with a comment naming the ruling). THE PINS in the editor's
+spec (15 of 15): the fill rule; each step-up naming the token and each
+plain rule keeping muted; the four are every muted word the file holds
+(the two icon-only controls exempt; the lane's addition, so a fifth word
+is caught before the scanner lands); dragging set by dragover and
+cleared by dragleave and drop. TEN MUTANTS red, restored
+byte-identical. THE WIDENED SCAN (the scanner change's own reader,
+read-only): tip 4, fix 0. THE ZONES: the editor's style block alone;
+its spec; the change directory. WHERE DRAG-OVER JOINS: the design-system
+requirement, one paragraph after G2's line plus one scenario; the arm's
+own conditional list unmoved (the fill arrives through a class and is
+read at rest). THE LANE's PROTOTYPE (the component and the pins)
+committed in its own branch (457bc11d): the implementation lane may
+reuse it after the spec's review. QUEUED: one docs sentence for the
+scanner's Z3 (audit.md, STYLEGUIDE.md: design 8 has the wording); four
+measured-walk sites in statusContrast.spec.ts (the design system's
+zone). THE REVIEW: flash round 1 (PRE-REVIEW). RUNNING (three: the
+registry row's implementation, the editor's spec review, the scanner's
+round 2). IN FLIGHT (three).
