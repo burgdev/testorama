@@ -27,7 +27,8 @@
  *     canvas, 6.42 on the card; light about 8.91 and 9.69);
  *   - ON DRAGLEAVE the root drops `dragging` and the label reads the nav
  *     active ink again.
- * A crop of the editor's bar per state, its path printed.
+ * A crop of the editor's bar at rest and in the drag state, its path
+ * printed.
  *
  * THE NUMBER is this file's own compositing (entityIdPrefixOnFill's reader):
  * every ancestor's background (its colour, then its flat gradient layer)

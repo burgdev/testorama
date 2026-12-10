@@ -2580,9 +2580,9 @@ const SITES_3: readonly StackedWordSite[] = [
   // step-up outranks the hover affordance, whose link colour read 4.56:1
   // light and 4.81:1 dark under the pointer and 4.29:1 and 4.15:1 pressed
   // (under AA pressed); with the step-up gone the affordance rule reaches
-  // the tail again (the muted ink is never measured as a pass: 4.56:1 light
-  // sits over AA by a hair, where the pinned number and the source law are
-  // the gate)
+  // the tail again (C1 alone would pass it: the link colour reads 4.56:1
+  // light, over AA by a hair; the pinned number and the source law are the
+  // gate)
   {
     id: 'T1', word: "the interactive chip's tail under the pointer", file: EID_PRIMITIVE,
     winner: '.tor-eid-chip.tor-eid-btn:hover .tor-eid-tail', token: PRIMARY,
