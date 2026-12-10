@@ -950,9 +950,10 @@ function mixLiteral(raw: string): { hue: string; pct: number } | null {
   return m ? { hue: m[1]!, pct: parseFloat(m[2]!) / 100 } : null
 }
 
-/** a fill slot's mix for a theme: the literal's hue resolved and its
- *  percentage; null when the slot is not the ruled literal or the hue does
- *  not resolve to a measurable colour */
+/** a fill slot's mix for a theme (the hue-percent-transparent literal): the
+ *  hue resolved and its percentage; null when the slot is not the ruled
+ *  literal or the hue does not resolve to a measurable OPAQUE colour (a hue
+ *  carrying alpha is not the shape this blend paints: fail-closed) */
 function fillMix(
   theme: Theme,
   slot: string,
@@ -961,23 +962,66 @@ function fillMix(
   const mix = mixLiteral(resolveFn(slot, theme))
   if (!mix) return null
   const hue = parseCssColor(resolveFn(mix.hue, theme))
-  return hue ? { hue, pct: mix.pct } : null
+  return hue && hue[3] === 1 ? { hue, pct: mix.pct } : null
 }
 
-/** a fill kind composited over an OPAQUE surface in sRGB (the I1 helpers'
- *  blend: `color-mix(in oklab, C p%, transparent)` paints C at alpha p, so
- *  the pixel is p*C + (1-p)*surface per channel); null when the mix or the
- *  surface does not resolve */
+/** a fill's OPAQUE literal, `color-mix(in oklab, var(<first>) <pct>%,
+ *  var(<second>) <rest>%)`: two tokens, no transparent, the percentages
+ *  summing to 100 (off that sum the mix would carry alpha: refused) — the
+ *  mix paints opaque and IGNORES its surface (the selected tint's dark shape,
+ *  fix-compare-base-row-tint-contrast). null on ANY other shape: a percentage
+ *  that is not a number, a colour written as a literal, a third colour */
+function mixTwoLiteral(raw: string): { first: string; pct: number; second: string } | null {
+  const m = /color-mix\(in oklab,\s*var\((--[a-zA-Z0-9-]+)\)\s*([\d.]+)%,\s*var\((--[a-zA-Z0-9-]+)\)\s*([\d.]+)%\)/.exec(raw)
+  if (!m) return null
+  const first = parseFloat(m[2]!)
+  const second = parseFloat(m[4]!)
+  if (Math.abs(first + second - 100) > 1e-9) return null
+  return { first: m[1]!, pct: first / 100, second: m[3]! }
+}
+
+/** a fill slot's OPAQUE mix for a theme (the two-token literal): both tokens
+ *  resolved; null when the slot is not that literal or a token does not
+ *  resolve to a measurable OPAQUE colour */
+function fillTwoMix(
+  theme: Theme,
+  slot: string,
+  resolveFn: (name: string, theme: Theme) => string = resolveWithTokens,
+): { first: Rgba; pct: number; second: Rgba } | null {
+  const mix = mixTwoLiteral(resolveFn(slot, theme))
+  if (!mix) return null
+  const first = parseCssColor(resolveFn(mix.first, theme))
+  const second = parseCssColor(resolveFn(mix.second, theme))
+  return first && second && first[3] === 1 && second[3] === 1 ? { first, pct: mix.pct, second } : null
+}
+
+/** a fill kind composited over an OPAQUE surface in sRGB, by the SHAPE of
+ *  the slot's literal for the theme (never by the kind's or the theme's
+ *  assumption — the resolver's hole of fix-compare-base-row-tint-contrast:
+ *  a dark theme once handed the light wash would have been measured on it,
+ *  green). The hue-percent-transparent wash blends over the surface (the I1
+ *  helpers' blend: `color-mix(in oklab, C p%, transparent)` paints C at
+ *  alpha p, so the pixel is p*C + (1-p)*surface per channel); the opaque
+ *  two-token mix blends its own two tokens and ignores the surface. null —
+ *  the pair skips, counted, and the walk reds — when the literal is neither
+ *  ruled shape, a named token does not resolve to a measurable opaque
+ *  colour, or the surface does not resolve */
 function compositeFill(
   theme: Theme,
   kind: FillKind,
   base: Rgba,
   resolveFn: (name: string, theme: Theme) => string = resolveWithTokens,
 ): Rgba | null {
-  const mix = fillMix(theme, FILL_SLOT[kind], resolveFn)
-  if (!mix || base[3] !== 1) return null
-  const blend = (h: number, b: number) => h * mix.pct + b * (1 - mix.pct)
-  return [blend(mix.hue[0], base[0]), blend(mix.hue[1], base[1]), blend(mix.hue[2], base[2]), 1]
+  if (base[3] !== 1) return null
+  const wash = fillMix(theme, FILL_SLOT[kind], resolveFn)
+  if (wash) {
+    const blend = (h: number, b: number) => h * wash.pct + b * (1 - wash.pct)
+    return [blend(wash.hue[0], base[0]), blend(wash.hue[1], base[1]), blend(wash.hue[2], base[2]), 1]
+  }
+  const opaque = fillTwoMix(theme, FILL_SLOT[kind], resolveFn)
+  if (!opaque) return null
+  const blend = (x: number, y: number) => x * opaque.pct + y * (1 - opaque.pct)
+  return [blend(opaque.first[0], opaque.second[0]), blend(opaque.first[1], opaque.second[1]), blend(opaque.first[2], opaque.second[2]), 1]
 }
 
 // ── THE LIVE WORDS (fix-live-label-contrast, P1 + P2) ─────────────────────
@@ -1043,15 +1087,22 @@ interface LiveWordSite {
   parts?: readonly string[]
 }
 
-/** the measured fill kinds, each a `color-mix(in oklab, <hue> p%,
- *  transparent)` literal bound to ONE token (FILL_SLOT): the control hover
+/** the measured fill kinds, each bound to ONE token (FILL_SLOT). Three are a
+ *  `color-mix(in oklab, <hue> p%, transparent)` literal: the control hover
  *  (text-primary's mix), the accent subtle fill and the nav item's active
- *  fill (teal's light, spring's dark) */
-type FillKind = 'control-hover' | 'accent-subtle' | 'nav-active'
+ *  fill (teal's light, spring's dark). The fourth, the selected tint
+ *  (fix-compare-base-row-tint-contrast), is ONE token of TWO shapes by theme:
+ *  light the hue-percent-transparent mix (teal-600 at 20 percent, over the
+ *  site's surface); dark an OPAQUE two-token mix (`color-mix(in oklab,
+ *  var(--color-bg-raised) 85%, var(--color-text-primary) 15%)`) that ignores
+ *  its surface. compositeFill reads the literal's own SHAPE, never the
+ *  theme's or the kind's assumption; any other literal is null (fail-closed) */
+type FillKind = 'control-hover' | 'accent-subtle' | 'nav-active' | 'row-selected'
 const FILL_SLOT: Record<FillKind, string> = {
   'control-hover': '--color-control-bg-hover',
   'accent-subtle': '--color-accent-bg-subtle',
   'nav-active': '--color-nav-item-bg-active',
+  'row-selected': '--tor-row-selected',
 }
 
 const LIVE_WORD_SITES: readonly LiveWordSite[] = [
@@ -1327,13 +1378,32 @@ const tokensRoot = declarations(tokensCss, /:root(?!\[)/)
 const tokensLight = declarations(tokensCss, /:root:not\(\[data-theme=['"]?dark['"]?\]\)/)
 const tokensDark = declarations(tokensCss, /:root\[data-theme=['"]?dark['"]?\]/)
 
+// THE RESOLVER'S HOLE (fix-compare-base-row-tint-contrast; the spec review's
+// round 2, verified by probe). The chain read tokens.css's two blocks and
+// only then brand.css's — as if a later FILE outranked every block before
+// it. The cascade ranks SPECIFICITY first: a theme block
+// (`:root[data-theme='dark']`, `:root:not([data-theme='dark'])`) outranks a
+// `:root` block whatever its file. tokens.css's `:root` declares the LIGHT
+// value of the slots whose dark overrides live in brand.css's dark block —
+// its own record ("dark overrides live in brand.css next to the other dark
+// slots"): --tor-row-selected, --tor-seg-failed/broken/passed,
+// --tor-rail-border. So the DARK theme was handed each one's LIGHT literal:
+// for the selected tint a teal wash the browser never paints, and one
+// mixLiteral parses — nothing failed closed, and a walk measuring the dark
+// theme on it stayed green. THE ORDER: tokens' theme block, brand's theme
+// block, tokens' root (then brand's root and the package, through resolve):
+// the theme's blocks before any root's. On this tree the mend re-reads the
+// five dark slots of that record — four to a new value, --tor-seg-passed to
+// the same one — and no light slot (no name is declared in both tokens'
+// root and brand's light block); the walk resolved none of the four beside
+// the tint before the mend and none after.
 function resolveWithTokens(name: string, theme: Theme, seen = new Set<string>()): string {
   if (seen.has(name)) throw new Error(`circular var: ${name}`)
   seen.add(name)
   const chain: (string | undefined)[] =
     theme === 'light'
-      ? [tokensLight.get(name), tokensRoot.get(name)]
-      : [tokensDark.get(name), tokensRoot.get(name)]
+      ? [tokensLight.get(name), brandLight.get(name), tokensRoot.get(name)]
+      : [tokensDark.get(name), brandDark.get(name), tokensRoot.get(name)]
   const raw = chain.find((v) => v !== undefined)
   if (raw === undefined) return resolve(name, theme)
   const ref = raw.match(/^var\((--[a-zA-Z0-9-]+)\)$/)
@@ -1612,6 +1682,22 @@ const CLASS_FILL_QUIET_WORDS: readonly LiveWordSite[] = [
     { word: 'the base menu\'s target-row labels', file: 'src/components/report/compare/ParamVariantTable.vue', rule: '.pvt-label', ...CLASS_FILL_POPOVER, fill: 'accent-subtle' },
     ['.pvt-row:hover .pvt-label', '.pvt-row.target .pvt-label'],
   ),
+  // fix-compare-base-row-tint-contrast: the BASE row's labels, on the SELECTED
+  // tint (--tor-row-selected: a non-activation emphasis band, OUTSIDE the
+  // law's fill family by the ruling — the walk measures it all the same). The
+  // muted tier read UNDER AA in the light theme at every placement (4.46:1
+  // over the rail, 4.48:1 over the base menu, 4.28:1 over the report pane,
+  // which this list does not measure: its base row renders no label today).
+  // The at-rest part is the base row's own; the hover part is the target
+  // row's, shared (the tint survives the pointer)
+  stepSite(
+    { word: 'the matrix rail\'s base-row labels', file: 'src/components/report/compare/ParamVariantTable.vue', rule: '.pvt-label', ...CLASS_FILL_RAIL, fill: 'row-selected' },
+    ['.pvt-row:hover .pvt-label', '.pvt-row.base .pvt-label'],
+  ),
+  stepSite(
+    { word: 'the base menu\'s base-row labels', file: 'src/components/report/compare/ParamVariantTable.vue', rule: '.pvt-label', ...CLASS_FILL_POPOVER, fill: 'row-selected' },
+    ['.pvt-row:hover .pvt-label', '.pvt-row.base .pvt-label'],
+  ),
   stepSite(
     { word: 'the base menu\'s chosen-row meta', file: 'src/views/CompareModeView.vue', rule: '.cmv-baseopt-meta', ...CLASS_FILL_POPOVER, fill: 'accent-subtle' },
     ['.cmv-baseopt:hover .cmv-baseopt-meta', '.cmv-baseopt.on .cmv-baseopt-meta'],
@@ -1744,5 +1830,82 @@ describe('the quiet words on class-bound fills (fix-l21-muted-words-on-class-fil
     const r = classFillWordReport(drifted)
     expect(r.skipped.length, 'every accent-fill pair is skipped, counted').toBeGreaterThan(0)
     expect(r.measured).toHaveLength(CLASS_FILL_QUIET_WORDS.length * 2 - r.skipped.length)
+  })
+
+  // fix-compare-base-row-tint-contrast: the selected tint (--tor-row-selected),
+  // ONE token of two shapes by theme — light the wash (teal-600 at 20 percent
+  // over the site's surface), dark the OPAQUE two-token mix (raised at 85 over
+  // text-primary at 15: it ignores its surface).
+  it('C4 (the compositors, the selected tint): teal-600 at 20 percent light; dark the opaque mix of raised at 85 and text-primary at 15, both tokens resolved — read through the walk\'s OWN resolver, so THE RESOLVER\'S HOLE is this pin\'s red: the dark theme never reads the light wash', () => {
+    expect(mixLiteral(resolveWithTokens('--tor-row-selected', 'light'))).toEqual({ hue: '--tor-teal-600', pct: 0.2 })
+    const dark = resolveWithTokens('--tor-row-selected', 'dark')
+    // the unmended chain handed the dark theme tokens.css's LIGHT literal, which mixLiteral parses: nothing failed closed on it
+    expect(mixLiteral(dark), `the dark theme reads no wash (got: ${dark})`).toBeNull()
+    expect(dark).toBe('color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) 15%)')
+    expect(mixTwoLiteral(dark)).toEqual({ first: '--color-bg-raised', pct: 0.85, second: '--color-text-primary' })
+    // the dark mix resolves BOTH tokens
+    expect(resolveWithTokens('--color-bg-raised', 'dark')).toBe('#1b2424')
+    expect(resolveWithTokens('--color-text-primary', 'dark')).toBe('#e8eeed')
+    // light: the wash over each surface the base row paints on
+    expect(toHex(compositeFill('light', 'row-selected', parseCssColor(resolveWithTokens('--color-bg-raised', 'light'))!)!)).toBe('#cae0e1')
+    expect(toHex(compositeFill('light', 'row-selected', parseCssColor(resolveWithTokens('--color-bg-overlay', 'light'))!)!)).toBe('#cae1e2')
+    // dark: the neutral blend, 58, 66, 66, over ANY surface (opaque, it ignores it; the browser's oklab paint is 53, 62, 62)
+    expect(toHex(compositeFill('dark', 'row-selected', parseCssColor(resolveWithTokens('--color-bg-raised', 'dark'))!)!)).toBe('#3a4242')
+    expect(toHex(compositeFill('dark', 'row-selected', parseCssColor(resolveWithTokens('--color-bg-overlay', 'dark'))!)!)).toBe('#3a4242')
+    // the mend is the CHAIN\'s, not the slot\'s: a sibling of the same record (tokens.css: "dark overrides live in brand.css") reads brand\'s dark block too
+    expect(resolveWithTokens('--tor-rail-border', 'dark')).toBe(resolveWithTokens('--color-border-strong', 'dark'))
+  })
+
+  it('C4 (the walk\'s base-row lines): the two dark ones print the neutral blend #3a4242 — never the teal wash the unmended resolver measured (#163234 over the rail, #1b393a over the base menu) — at 5.64:1; the two light ones the wash over each surface at 5.99:1 and 6.02:1', () => {
+    const r = classFillWordReport()
+    const baseRow = (theme: Theme): string[] => r.measured.filter((l) => l.startsWith(`${theme}:`) && l.includes('base-row labels'))
+    // a site dropped from the list reds here, by a count of its own
+    expect(baseRow('dark')).toHaveLength(2)
+    expect(baseRow('light')).toHaveLength(2)
+    const [darkRail, darkMenu] = baseRow('dark') as [string, string]
+    expect(darkRail).toContain('on the row-selected fill over --color-bg-raised (#3a4242)')
+    expect(darkMenu).toContain('on the row-selected fill over --color-bg-overlay (#3a4242)')
+    for (const l of [darkRail, darkMenu]) expect(l, l).toContain(': 5.64:1 (--color-text-secondary (#b8c2c1)')
+    const [lightRail, lightMenu] = baseRow('light') as [string, string]
+    expect(lightRail).toContain('on the row-selected fill over --color-bg-raised (#cae0e1)')
+    expect(lightRail).toContain(': 5.99:1 (--color-text-secondary (#46514f)')
+    expect(lightMenu).toContain('on the row-selected fill over --color-bg-overlay (#cae1e2)')
+    expect(lightMenu).toContain(': 6.02:1 (--color-text-secondary (#46514f)')
+  })
+
+  it('C4 (fail-closed, the selected tint): a drifted literal of EITHER shape fails the parse — the dark mix\'s percentage that is not a number, a sum off 100, a colour written as a literal, a token resolving to no measurable colour; the light wash\'s drifted string — so the pair skips, is counted, and the walk reds; a token that resolves nowhere skips it too', () => {
+    const DARK_DRIFTS = [
+      'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) fifteen%)',
+      'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) 10%)',
+      'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) 15%, transparent)',
+      'color-mix(in oklab, #1b2424 85%, var(--color-text-primary) 15%)',
+      'color-mix(in srgb, var(--color-bg-raised) 85%, var(--color-text-primary) 15%)',
+      'color-mix(in oklab, var(--color-bg-raised) 85%)',
+      '#3a4242',
+    ]
+    for (const raw of DARK_DRIFTS) expect(mixTwoLiteral(raw), raw).toBeNull()
+    const site = CLASS_FILL_QUIET_WORDS.find((x) => x.fill === 'row-selected')!
+    const drift =
+      (theme: Theme, raw: string) =>
+      (name: string, t: Theme): string =>
+        name === '--tor-row-selected' && t === theme ? raw : resolveWithTokens(name, t)
+    // the parse itself refused; the measurer skips the pair instead of passing it
+    for (const raw of [...DARK_DRIFTS, 'color-mix(in oklab, var(--color-control-bg-hover) 85%, var(--color-text-primary) 15%)']) {
+      const p = measureLiveWord(site, 'dark', drift('dark', raw))
+      expect(p.ratio, `${raw}: ${p.note}`).toBeNull()
+      expect(p.note, raw).toContain('does not composite')
+    }
+    const light = measureLiveWord(site, 'light', drift('light', 'color-mix(in oklab, var(--tor-teal-600) ten%, transparent)'))
+    expect(light.ratio, light.note).toBeNull()
+    expect(light.note).toContain('does not composite')
+    const nowhere = measureLiveWord(site, 'dark', drift('dark', 'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-bg-nowhere) 15%)'))
+    expect(nowhere.ratio, nowhere.note).toBeNull()
+    expect(nowhere.note).toContain('unresolved')
+    // THE WALK: both base-row sites skip in the drifted theme, counted; every other pair is measured, none under AA
+    const r = classFillWordReport(drift('dark', DARK_DRIFTS[0]!))
+    expect(r.skipped.map((l) => l.split(':')[0])).toEqual(['dark', 'dark'])
+    for (const l of r.skipped) expect(l).toContain('base-row labels')
+    expect(r.below).toEqual([])
+    expect(r.measured).toHaveLength(CLASS_FILL_QUIET_WORDS.length * 2 - 2)
   })
 })

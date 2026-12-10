@@ -567,8 +567,22 @@ function onRowClick(v: MatrixVariant, e: Event) {
  * muted tier reads 4.05:1 dark and 4.72:1 light, the secondary 5.03:1 dark
  * and 6.34:1 light (the contrast gate's measures). The higher specificity
  * wins whatever the order */
+/* fix-compare-base-row-tint-contrast: the BASE row's labels join the same
+ * step-up AT REST (the third part). The base row's fill is the selected
+ * tint --tor-row-selected, a non-activation emphasis band OUTSIDE the
+ * muted-on-fill law's fill family (the tint stays a token of its own, its
+ * values as ruled: teal-600 at 20 percent light, the neutral raised-over-text
+ * mix dark), so the law's letter governs the row here, not its scanner. On
+ * the tint the muted tier reads UNDER AA in the light theme at every
+ * placement: 4.46:1 over the rail's raised surface, 4.48:1 over the base
+ * menu's overlay, 4.28:1 over the report pane's primary surface; the
+ * secondary tier reads 5.99:1 / 6.02:1 / 5.75:1 light and 6.04:1 dark as
+ * the browser paints it (5.64:1 by the contrast gate's sRGB blend). The
+ * labels render on the tint only where a labels-of slot is passed (the
+ * report's Matrix tab); the hover part above already covers the pointer */
 .pvt-row:hover .pvt-label,
-.pvt-row.target .pvt-label {
+.pvt-row.target .pvt-label,
+.pvt-row.base .pvt-label {
   color: var(--color-text-secondary);
 }
 .sr-only {
