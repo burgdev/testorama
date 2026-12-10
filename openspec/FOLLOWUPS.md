@@ -28770,3 +28770,35 @@ ROSTER: RUNNING (three on GLM-5.4: the picker batch's round 4; the
 phone batch's code review 2; its UI review 2); PARKED (the phone
 implementer until its change closes; the picker spec's lane). IN FLIGHT:
 two.
+
+## Beat ($T, Dec 11): THE PHONE BATCH's TRAIN RE-CHECK FULLY GREEN (385 journeys, none failed; 1155 spec tests); THE DEMO REBUILT: the phone batch live; THE TAGS RULE SHIPS after five weeks
+
+THE PHONE BATCH's TRAIN RE-CHECK (509f3d36, port 8963): DONE 00:18:
+THE 48 SPEC FILES all rc 0, 1155 tests (the standing page-header pin
+among them, green as written); THE JOURNEYS 385 passed, NONE FAILED, 4
+skipped (21.4 minutes): THE RECIPE's FIX HELD THROUGH THE WHOLE
+BATTERY: the three cells that reddened before (the attachments pins 3
+and 6; the Defects pin 3) green with all the rest; the cells 34 passed;
+the token lint, the vocabulary, the zones, validate and lint all 0; the
+identity MATCH twice. THE DEMO REBUILT BY HAND (the tree's web/ identical
+to the checked commit; the shared manifest intact): 200 on
+0.0.0.0:8670, serving the dist's own bundle (index-Cy3YarTX.js):
+THE PHONE BATCH LIVE: the Attachments tab's detail sheet below wide;
+the attach picker's panel inside the viewport at 390; the filter bar's
+plus verb by pointer; the report pane's titled keys; the phone panels
+shifted and capped; the stuck touch hover scoped to pointer devices;
+and THE DEAD RULES REVIVED. THE MASTER CONFIRMED THE TAGS RULE IN THE
+SERVED CHUNK (ComposedResultDetail's stylesheet): the base rule with
+display flex, wrap, the 8 px gap, padding and min-height: the rule that
+sat after the last style tag from 2026-11-04, and the 8 px gap the
+owner asked for on 2026-11-05, SHIP TONIGHT. THE BOARD at the beat: up
+five days; load 6.6 at the pass (the check and two reviewers building
+at once), easing; the disk alarm off; /home 84.0 percent (the threshold
+88); the inhibitor held; the tree clean and pushed. THE ROSTER:
+RUNNING (three on GLM-5.4: the picker batch's round 4; the phone
+batch's code review 2; its UI review 2), PARKED (the phone implementer
+until its change closes; the picker spec's lane); nothing finished,
+nothing unledgered. OPEN CHANGES: fix-phone-tier-report-and-picker-
+defects (live on the demo, in its two re-reviews, then the ticks, the
+archive and its close) and fix-house-picker-models-2 (in round 4). IN
+FLIGHT: two.
