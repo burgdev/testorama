@@ -1504,7 +1504,14 @@ prefix plus the last 7 characters of the id body, uppercase and
 monospace. At rest the prefix reads `--color-text-muted` and the tail
 `--color-text-primary`; on a fill that reaches the id the prefix reads
 `--color-text-secondary` (the muted-on-fill law; design-system, "An
-entity id's prefix steps on every fill that reaches it"). The full id
+entity id's prefix steps on every fill that reaches it"). The
+interactive chip's TAIL SHALL keep `--color-text-primary` on the chip's
+own two fills, under the pointer and pressed: the link-coloured tail
+is the hover affordance of every id that paints no fill of its own (the
+text and link modes), where it sits on a plain surface
+(fix-contrast-sites-3). The interactive chip's box SHALL be the chip
+grammar's own, `padding: 0 5px`: the interactive mode's reset is
+outranked by the chip's rest rule (the same change). The full id
 is carried in `title`. The id is never truncated, and no other file
 SHALL format an id.
 
@@ -1535,6 +1542,21 @@ SHALL format an id.
   fill's step-up dropped the prefix reads the muted tier on that fill
   again and the contrast gate's site fails (design-system, "A step-up
   dropped reds the gate and the page")
+
+#### Scenario: An interactive chip under the pointer, then pressed
+
+- **WHEN** an interactive chip (`variant="chip"` with an action) is under
+  the pointer, then pressed, on any surface, in either theme
+- **THEN** its tail reads `--color-text-primary` on the chip's own fill
+  over the chip's ground (about 12.31:1 light and 8.71:1 dark under the
+  pointer, 11.56:1 and 7.55:1 pressed, where the link-coloured tail read
+  4.56:1 and 4.81:1, then 4.29:1 and 4.15:1), its prefix the secondary
+  tier (design-system, "The primitive's own chip under the pointer"),
+  and its computed padding is `0px 5px`, the plain chip's; with the
+  tail's rule dropped the contrast gate's two sites fail and the
+  journey's History cell reads the link colour again (under AA pressed);
+  with the padding declaration dropped the primitive's spec fails and
+  the chip computes a zero padding, ten pixels narrower than its grammar
 
 ### Requirement: Entity id actions
 

@@ -287,7 +287,13 @@ history token grammar over the loaded attempts.
 The matrix rail SHALL is a compact TABLE: columns = ONLY the parameters
 that VARY across the variants (constants collapse into one muted
 "Shared:" caption); cells differing from the base read the
---tor-diff-* tokens (the table previews the parameter diff); the
+--tor-diff-* tokens (the table previews the parameter diff), and ON THE
+TARGET ROW (the accent fill) a differing cell's VALUE reads
+`--color-text-primary` over the mark's own wash and radius
+(fix-contrast-sites-3: the mark's ink read 4.40:1 in the light theme
+over the rail and 4.42:1 over the base menu, its wash stacked on the
+accent fill; the primary tier reads 12.40:1 and 12.46:1 light, 8.24:1
+and 7.51:1 dark); the
 current variant is INCLUDED and carries the base mark (glyph + text);
 column headers sort. Labels ride the HistoryKeyPicker columns. The
 base-picker popover is the same table.
@@ -313,6 +319,20 @@ so the tab is matrix mode's preview.
 - **THEN** the rail shows 2 param columns + the Shared caption, the
   current variant's row carries the base mark, and a differing cell
   reads the diff tokens
+
+#### Scenario: A differing value on the target row
+
+- **WHEN** the matrix rail renders with a target, or the base menu opens
+  on the matrix mode, at 1440 or at 390, in either theme
+- **THEN** a differing cell on the target row keeps its wash and radius
+  and its value reads `--color-text-primary` (at least 4.5:1 on the
+  wash over the accent fill: about 12.40:1 light over the rail, 12.46:1
+  over the base menu, 8.24:1 and 7.51:1 dark, where the mark's ink read
+  4.40:1 and 4.42:1 in the light theme), the differing cells of every
+  other row keep the mark's ink, and axe's color-contrast fires on no
+  word of the target row; with the step-up dropped the journey's target
+  cell reds in the light theme (axe naming the differing value at about
+  4.37:1 over the rail) and the contrast gate's two sites fail
 
 #### Scenario: the wire field
 
@@ -435,7 +455,18 @@ be these:
   primitive's own secondary one);
 - the parameter table's target row (`ParamVariantTable.vue`,
   `.pvt-row.target`): the variant labels (`.pvt-label`), in the matrix
-  rail and in the base menu alike;
+  rail and in the base menu alike; and the row's "Set as base" verb
+  (`.pvt-setbase`: a muted word under the row's at-rest fill whenever
+  it shows, under the pointer and the row's keyboard focus), through
+  TWO rules (fix-contrast-sites-3, the master's ruling: the
+  muted-on-fill law's at-rest case, which the scanner misses through
+  the verb's own `background: none`) — `.pvt-row.target .pvt-setbase`
+  reading `--color-text-secondary` (6.98:1 light and 6.96:1 dark over
+  the rail, 7.02:1 and 6.29:1 over the base menu, where the muted tier
+  read 5.20:1 and 5.60:1, 5.22:1 and 5.07:1), then
+  `.pvt-row.target .pvt-setbase:hover` reading `--color-text-primary`
+  (the verb's own hover kept: 11.17:1 light and 6.36:1 dark over the
+  rail; one rule alone would dim it to 5.51:1 and 4.10:1 there);
 - the parameter table's base row (`ParamVariantTable.vue`,
   `.pvt-row.base`): the same variant labels, in the matrix rail, in
   the base menu and in the report's Matrix tab alike. THE BASE ROW'S
@@ -505,6 +536,23 @@ labels step through the shared hover part, with no fill change.
   theme's value in both placements and measure at least 4.5:1 on the
   accent fill over the rail's raised surface and over the panel's
   overlay; the other rows' labels keep the muted token
+
+#### Scenario: The target row's "Set as base" verb
+
+- **WHEN** the matrix rail renders with a target, or the base menu
+  opens on the matrix mode, and the pointer rests on the target row
+  (or the row takes the keyboard's focus), at 1440 or at 390, in
+  either theme
+- **THEN** the verb reads `--color-text-secondary` on the accent fill
+  (about 6.98:1 light and 6.96:1 dark over the rail, 7.02:1 and
+  6.29:1 over the base menu); with the pointer on the verb's own box
+  it reads `--color-text-primary` on its own hover wash over the
+  accent fill (about 11.17:1 light and 6.36:1 dark over the rail);
+  the PLAIN row's hover keeps the muted tier (the package's row wash
+  is outside the law's family: 5.48:1 light and 6.08:1 dark); with
+  the first rule dropped the contrast gate's two sites fail on their
+  pinned numbers and the source law; with the hover rule dropped its
+  third site reads under AA in the dark theme (about 4.10:1)
 
 #### Scenario: The parameter table's base row
 
