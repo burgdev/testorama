@@ -1056,6 +1056,19 @@ function fillTwoMix(
   return first && second && first[3] === 1 && second[3] === 1 ? { first, pct: mix.pct, second } : null
 }
 
+/** a fill slot's literal that is an EIGHT-DIGIT HEX: a colour at its own
+ *  alpha (the package's pressed fill, `#0b305629` light and `#bfd6fd42` dark).
+ *  The third ruled shape (fix-entity-id-prefix-on-fill), read off the
+ *  literal's own text: null on any other spelling — a six-digit hex (an
+ *  OPAQUE fill is no wash), an `ff` alpha, rgb(), oklab(), a var() still to
+ *  walk — so a drifted slot skips its pair instead of painting a guess */
+function alphaHexLiteral(raw: string): Rgba | null {
+  const s = raw.trim()
+  if (!/^#[0-9a-fA-F]{8}$/.test(s)) return null
+  const rgba = parseCssColor(s)
+  return rgba && rgba[3] < 1 ? rgba : null
+}
+
 /** a fill kind composited over an OPAQUE surface in sRGB, by the SHAPE of
  *  the slot's literal for the theme (never by the kind's or the theme's
  *  assumption — the resolver's hole of fix-compare-base-row-tint-contrast:
@@ -1063,10 +1076,11 @@ function fillTwoMix(
  *  green). The hue-percent-transparent wash blends over the surface (the I1
  *  helpers' blend: `color-mix(in oklab, C p%, transparent)` paints C at
  *  alpha p, so the pixel is p*C + (1-p)*surface per channel); the opaque
- *  two-token mix blends its own two tokens and ignores the surface. null —
- *  the pair skips, counted, and the walk reds — when the literal is neither
- *  ruled shape, a named token does not resolve to a measurable opaque
- *  colour, or the surface does not resolve */
+ *  two-token mix blends its own two tokens and ignores the surface; the
+ *  eight-digit hex (the pressed fill) is its colour at its own alpha over
+ *  the surface. null — the pair skips, counted, and the walk reds — when the
+ *  literal is none of the three ruled shapes, a named token does not resolve
+ *  to a measurable opaque colour, or the surface does not resolve */
 function compositeFill(
   theme: Theme,
   kind: FillKind,
@@ -1080,9 +1094,12 @@ function compositeFill(
     return [blend(wash.hue[0], base[0]), blend(wash.hue[1], base[1]), blend(wash.hue[2], base[2]), 1]
   }
   const opaque = fillTwoMix(theme, FILL_SLOT[kind], resolveFn)
-  if (!opaque) return null
-  const blend = (x: number, y: number) => x * opaque.pct + y * (1 - opaque.pct)
-  return [blend(opaque.first[0], opaque.second[0]), blend(opaque.first[1], opaque.second[1]), blend(opaque.first[2], opaque.second[2]), 1]
+  if (opaque) {
+    const blend = (x: number, y: number) => x * opaque.pct + y * (1 - opaque.pct)
+    return [blend(opaque.first[0], opaque.second[0]), blend(opaque.first[1], opaque.second[1]), blend(opaque.first[2], opaque.second[2]), 1]
+  }
+  const alphaHex = alphaHexLiteral(resolveFn(FILL_SLOT[kind], theme))
+  return alphaHex ? composite(alphaHex, base) : null
 }
 
 // ── THE LIVE WORDS (fix-live-label-contrast, P1 + P2) ─────────────────────
@@ -1157,13 +1174,22 @@ interface LiveWordSite {
  *  site's surface); dark an OPAQUE two-token mix (`color-mix(in oklab,
  *  var(--color-bg-raised) 85%, var(--color-text-primary) 15%)`) that ignores
  *  its surface. compositeFill reads the literal's own SHAPE, never the
- *  theme's or the kind's assumption; any other literal is null (fail-closed) */
-type FillKind = 'control-hover' | 'accent-subtle' | 'nav-active' | 'row-selected'
+ *  theme's or the kind's assumption; any other literal is null (fail-closed).
+ *  fix-entity-id-prefix-on-fill adds two, both for the id's prefix: the
+ *  control fill at rest (`control`, `--color-control-bg`: text-primary's own
+ *  wash, 8.3 percent light and 14 dark) and the pressed fill (`pressed`,
+ *  `--color-control-bg-active`: the package's EIGHT-DIGIT HEX, `#0b305629`
+ *  light and `#bfd6fd42` dark — the one control slot brand.css never
+ *  rebinds), a THIRD shape, a colour at its own alpha that blends over the
+ *  surface */
+type FillKind = 'control-hover' | 'accent-subtle' | 'nav-active' | 'row-selected' | 'control' | 'pressed'
 const FILL_SLOT: Record<FillKind, string> = {
   'control-hover': '--color-control-bg-hover',
   'accent-subtle': '--color-accent-bg-subtle',
   'nav-active': '--color-nav-item-bg-active',
   'row-selected': '--tor-row-selected',
+  control: '--color-control-bg',
+  pressed: '--color-control-bg-active',
 }
 
 const LIVE_WORD_SITES: readonly LiveWordSite[] = [
@@ -1788,14 +1814,19 @@ const CLASS_FILL_FOCUS_TWINS: readonly (readonly [string, string])[] = [
   ['src/views/TestRunReportView.vue', '.rp-dt-row:focus-visible .rp-dim'],
 ]
 
-/** the walk over the class-fill words x both themes (liveWordReport's shape,
- *  over this list) */
-function classFillWordReport(resolveFn: (name: string, theme: Theme) => string = resolveWithTokens): LiveWordReport {
+/** the walk over a list of stepped-word sites x both themes (liveWordReport's
+ *  shape): the class-fill words by default (fix-l21-muted-words-on-class-fills);
+ *  a sibling list passes its own (fix-entity-id-prefix-on-fill) — the
+ *  standing lists keep their own counts */
+function classFillWordReport(
+  resolveFn: (name: string, theme: Theme) => string = resolveWithTokens,
+  sites: readonly LiveWordSite[] = CLASS_FILL_QUIET_WORDS,
+): LiveWordReport {
   const measured: string[] = []
   const below: string[] = []
   const skipped: string[] = []
   for (const theme of ['light', 'dark'] as const) {
-    for (const site of CLASS_FILL_QUIET_WORDS) {
+    for (const site of sites) {
       const p = measureLiveWord(site, theme, resolveFn)
       if (p.ratio === null) {
         skipped.push(`${p.label}: ${p.note}`)
@@ -2048,5 +2079,361 @@ describe('the quiet words on class-bound fills (fix-l21-muted-words-on-class-fil
       expect(r.measured, raw).toHaveLength(CLASS_FILL_QUIET_WORDS.length * 2 - 2)
     }
     for (const raw of LIGHT_DRIFTS) skippedPairs(classFillWordReport(drift('light', raw)), 'light', raw)
+  })
+})
+
+// ── THE ENTITY ID'S PREFIX ON THE FILLS THAT REACH IT ─────────────────────
+// (fix-entity-id-prefix-on-fill: the design-system requirement "An entity
+// id's prefix steps on every fill that reaches it")
+//
+// THE BLIND SET'S FIRST TRUE FINDING. L21's scanner is per file: a child
+// component's own muted word under a parent's fill is invisible to it
+// (fix-l21-scanner-class-fills design 9) — the muted rule lives in
+// ui/TorEntityId.vue, the fills in three hosts' files. On the tip the prefix
+// read muted on five fills in three hosts and in the primitive itself, two of
+// them under AA: the Defects picker's cursor row 3.67:1 dark, the match row (a
+// fill AT REST: text LIVING on a fill) 4.42:1 light at rest and 4.09:1 under
+// the pointer. The standing journey that scans this very panel REPORTS
+// color-contrast without gating it (listbox-hosts-kind.e2e.ts).
+//
+// THE SHAPE: the id's ROOT (`.tor-eid`) carries the prefix's ink — muted at
+// rest, the prefix span declaring no colour of its own — and each host's fill
+// steps the id THROUGH ITS ROOT, in the fill's own file, the G5 step-up's
+// shape (`.the-fill .tor-eid`: two class-only compounds; no `:deep()`, and
+// the primitive names no host's class — DESIGN.md §2.1, one direction of
+// dependency). The primitive's own two fills (the interactive chip's :hover
+// and :active) pair their ink in the same rule and KEEP THE CHIP'S GROUND
+// (R5): the tint a background-image layer over the rest rule's
+// --color-bg-primary, so the pair is the same on every surface, the History
+// list's banded base row included (the translucent fill over that band read
+// 3.86:1 dark hovered and 3.46:1 pressed).
+//
+// A SIBLING LIST through the same measurer (the live-word and class-fill laws
+// keep their own counts): nine sites, eighteen measured pairs. The step-up
+// rule in the FILL'S OWN FILE is the winner, its ink measured on the fill
+// composited over the surface the row paints on, per theme. `rule` is the id's
+// root IN ITS HOST (the class the mount carries): it declares no colour at
+// rest (the root's tier is the primitive's alone), so a site whose step-up is
+// gone from its file has NO ink licensed on its fill — the pair is skipped,
+// counted, and the walk reds: never the root's muted ink measured as a pass
+// (at four of the sites the muted tier sits over AA by a hair).
+const EID_PRIMITIVE = 'src/components/ui/TorEntityId.vue'
+const EID_LINKS = 'src/components/defects/ResultDefectLinks.vue'
+const EID_TAB = 'src/components/report/ResultDefectsTab.vue'
+/** the Defects tab's one step-up rule, its three parts in the rule's order */
+const EID_TAB_STEP = ['.rdt-row:hover .tor-eid', '.rdt-row:focus-visible .tor-eid', '.rdt-row.sel .tor-eid'] as const
+const EID_MATCH_ROW = { file: EID_LINKS, rule: '.rdl-id', surfaceRule: '.rdl' } as const
+const EID_TAB_ROW = { file: EID_TAB, rule: '.rdt-idc', surfaceRule: '.rp-right', surfaceIn: 'src/views/TestRunReportView.vue' } as const
+const EID_CHIP = { file: EID_PRIMITIVE, rule: '.tor-eid-chip.tor-eid-btn', surfaceRule: '.tor-eid-chip.tor-eid-btn' } as const
+
+/** an entity-id prefix site: a stepped-word site whose winner is always named */
+type EidPrefixSite = LiveWordSite & { winners: readonly string[] }
+
+const ENTITY_ID_PREFIX_SITES: readonly EidPrefixSite[] = [
+  // E1: the Defects picker's cursor row — the keyboard's cursor and the
+  // pointer's are ONE state (`.active`; `aria-selected` names that same row):
+  // the one pair under AA at the tip, 3.67:1 dark under the muted tier
+  {
+    word: 'the Defects picker\'s id prefix on the cursor\'s row',
+    file: EID_LINKS,
+    rule: '.rdl-cand-id',
+    winners: ['.rdl-cand.active .tor-eid'],
+    surfaceRule: '.tor-pop',
+    surfaceIn: 'src/components/ui/TorPopover.vue',
+    fill: 'control-hover',
+  },
+  // E2: the match row, a fill AT REST (the `control` kind)
+  { word: 'the match row\'s id prefix at rest', ...EID_MATCH_ROW, winners: ['.rdl-primary .tor-eid'], fill: 'control' },
+  // E3: the same row under the pointer — the same at-rest step-up covers its
+  // :hover by specificity
+  { word: 'the match row\'s id prefix under the pointer', ...EID_MATCH_ROW, winners: ['.rdl-primary .tor-eid'], fill: 'control-hover' },
+  // E4, E5: the Defects tab's row, hovered, then keyboard-focused (the one
+  // rule's hover part and focus twin)
+  { word: 'the Defects tab\'s id prefix on the hovered row', ...EID_TAB_ROW, winners: [EID_TAB_STEP[0]], fill: 'control-hover' },
+  { word: 'the Defects tab\'s id prefix on the keyboard-focused row', ...EID_TAB_ROW, winners: [EID_TAB_STEP[1]], fill: 'control-hover' },
+  // E6: the selected (expanded) row, on the accent fill
+  { word: 'the Defects tab\'s id prefix on the selected row', ...EID_TAB_ROW, winners: [EID_TAB_STEP[2]], fill: 'accent-subtle' },
+  // E7: the detection policy row under the pointer (a hover-only fill)
+  {
+    word: 'the detection policy row\'s id prefix under the pointer',
+    file: 'src/components/settings/DetectionPolicyActiveTypes.vue',
+    rule: '.dp-id',
+    winners: ['.dp-row:hover .tor-eid'],
+    surfaceRule: '.card',
+    surfaceIn: 'src/components/settings/DetectionPolicyForm.vue',
+    fill: 'accent-subtle',
+  },
+  // E8, E9: the primitive's own interactive chip, under the pointer, then
+  // pressed — over the chip's OWN ground (the rest rule's surface, in the
+  // primitive's file: the pair the chip shows on EVERY surface)
+  { word: 'the interactive chip\'s id prefix under the pointer', ...EID_CHIP, winners: ['.tor-eid-chip.tor-eid-btn:hover'], fill: 'control-hover' },
+  { word: 'the interactive chip\'s id prefix pressed', ...EID_CHIP, winners: ['.tor-eid-chip.tor-eid-btn:active'], fill: 'pressed' },
+]
+
+/** the site of number n (E1 … E9, the design's table) */
+const eidSite = (n: number): EidPrefixSite => ENTITY_ID_PREFIX_SITES[n - 1]!
+
+/** a template's text: from its first `<template` to its last `</template>`
+ *  ('' for a file without one — a script never reads as a mount) */
+function templateOf(text: string): string {
+  const a = text.indexOf('<template')
+  const b = text.lastIndexOf('</template>')
+  return a === -1 || b === -1 ? '' : text.slice(a, b)
+}
+
+/** every .vue file under web/src, web-relative: its path and text */
+function vueSources(): { rel: string; text: string }[] {
+  const root = join(webDir, 'src')
+  return readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter((rel) => rel.endsWith('.vue'))
+    .sort()
+    .map((rel) => ({ rel: `src/${rel}`, text: readFileSync(join(root, rel), 'utf8') }))
+}
+
+describe('the entity id\'s prefix on the fills that reach it (fix-entity-id-prefix-on-fill): each stepped prefix measures at least 4.5:1 on its fill in both themes, and the source law holds', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    for (const [n, site] of ENTITY_ID_PREFIX_SITES.entries()) {
+      it(`C1: ${theme}: E${n + 1} ${site.word} on its fill over ${site.surfaceRule}'s surface >= 4.5:1 (measured on the rules' own tokens)`, () => {
+        const p = measureLiveWord(site, theme)
+        expect(p.ratio, `${p.label}: ${p.note}`).not.toBeNull()
+        expect(p.ratio!, `${p.label}: ${p.note} measures ${p.ratio!.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_TEXT)
+      })
+    }
+  }
+
+  it('C1 (the walk): every pair is MEASURED, none skipped, none under 4.5:1 (the count: nine sites by two themes, eighteen)', () => {
+    expect(ENTITY_ID_PREFIX_SITES).toHaveLength(9)
+    const r = classFillWordReport(resolveWithTokens, ENTITY_ID_PREFIX_SITES)
+    // the report names every pair with its measured ratio, the failing
+    // ones first, then the pairs the walk could not measure
+    expect(
+      r.below,
+      [...r.below, ...r.skipped, ...r.measured.filter((l) => !r.below.includes(l))].join('\n'),
+    ).toEqual([])
+    // THE COUNT ASSERTIONS: nothing skipped (a step-up gone from its file
+    // leaves its site no ink), eighteen pairs measured
+    expect(r.skipped, r.skipped.join('\n')).toEqual([])
+    expect(r.measured).toHaveLength(ENTITY_ID_PREFIX_SITES.length * 2)
+  })
+
+  it('C2 (the numbers): E1 dark about 4.56 and light about 6.37 (the muted tier read 3.67 dark); E2 light about 5.94 (it read 4.42); E8 light about 6.07 and dark about 5.62; E9 light about 5.70 and dark about 4.86 (the muted tier read 4.24 and 3.92 over that ground)', () => {
+    const near = (n: number, theme: Theme, ratio: number) => {
+      const p = measureLiveWord(eidSite(n), theme)
+      expect(p.ratio, p.note).not.toBeNull()
+      expect(p.ratio!, `${p.note} measures ${p.ratio!.toFixed(2)}:1`).toBeCloseTo(ratio, 1)
+    }
+    near(1, 'dark', 4.56)
+    near(1, 'light', 6.37)
+    near(2, 'light', 5.94)
+    near(8, 'light', 6.07)
+    near(8, 'dark', 5.62)
+    near(9, 'light', 5.70)
+    near(9, 'dark', 4.86)
+  })
+
+  it('C3 (source law): each step-up names --color-text-secondary and never a literal; the id\'s root in each host (the class its mount carries) declares no colour — the root\'s tier is the primitive\'s alone', () => {
+    for (const site of ENTITY_ID_PREFIX_SITES) {
+      const css = styleOf(site.file)
+      for (const sel of site.winners) {
+        expect(ruleDecl(css, sel, 'color'), `${site.file}: ${sel} names the secondary token`).toBe('var(--color-text-secondary)')
+      }
+      expect(ruleDecl(css, site.rule, 'color'), `${site.file}: ${site.rule} (the id's root) declares no colour`).toBeNull()
+    }
+  })
+
+  it('C3 (the primitive\'s own law): the ROOT carries the prefix\'s ink — .tor-eid muted, .tor-eid-pfx NO colour, the tail primary, the passthrough muted; the chip\'s two state rules pair the secondary ink and KEEP THE GROUND (no background shorthand, the tint a background-image layer naming its fill token)', () => {
+    const css = styleOf(EID_PRIMITIVE)
+    expect(ruleDecl(css, '.tor-eid', 'color'), '.tor-eid (the root) reads the muted token').toBe('var(--color-text-muted)')
+    expect(ruleDecl(css, '.tor-eid-pfx', 'color'), '.tor-eid-pfx declares no colour: the prefix inherits the root\'s ink').toBeNull()
+    expect(ruleDecl(css, '.tor-eid-tail', 'color')).toBe('var(--color-text-primary)')
+    expect(ruleDecl(css, '.tor-eid-plain', 'color')).toBe('var(--color-text-muted)')
+    // THE GROUND (R5): the rest rule paints it; a state rule never repaints it
+    expect(ruleDecl(css, '.tor-eid-chip.tor-eid-btn', 'background'), 'the rest rule lays the chip\'s own ground').toBe('var(--color-bg-primary)')
+    for (const [state, fill] of [
+      [':hover', '--color-control-bg-hover'],
+      [':active', '--color-control-bg-active'],
+    ] as const) {
+      const sel = `.tor-eid-chip.tor-eid-btn${state}`
+      expect(ruleDecl(css, sel, 'color'), `${sel} names the secondary token`).toBe('var(--color-text-secondary)')
+      expect(ruleDecl(css, sel, 'background'), `${sel}: no background shorthand (it would repaint the ground)`).toBeNull()
+      expect(ruleDecl(css, sel, 'background-color'), `${sel}: no background-color (the same repaint, in longhand)`).toBeNull()
+      expect(ruleDecl(css, sel, 'background-image'), `${sel} lays its tint as a background-image layer over the ground`).toBe(
+        `linear-gradient(var(${fill}), var(${fill}))`,
+      )
+    }
+  })
+
+  /** the scanner's fill family (designLaw/scan.ts, L21's FILL_BG — mirrored
+   *  here, never imported: that directory is another zone's): a rule painting
+   *  one of these slots is a fill rule */
+  const FILL_BG = /background(?:-color)?\s*:\s*[^;]*var\(--color-(?:control-bg[a-z-]*|accent-bg-subtle|nav-item-bg-active[a-z-]*|status-[a-z]+-bg-subtle)\s*\)/
+  /** a comma part that paints AT REST (carrying neither :hover nor :focus-visible) */
+  const atRestPart = (part: string): boolean => !/:(?:hover|focus-visible)\b/.test(part)
+
+  it('C3 (the shape): every comma part of each host step-up is exactly two compounds — the fill rule\'s whole comma part (its :hover or :focus-visible included), then .tor-eid — and that fill rule stands in the SAME file, painting the scanner\'s fill family, BEFORE the step-up; every hover and keyboard-focus part before every at-rest part', () => {
+    const offenders: string[] = []
+    for (const site of ENTITY_ID_PREFIX_SITES) {
+      if (site.file === EID_PRIMITIVE) continue // the chip's own state rules are no host step-up
+      const rules = ruleTexts(styleOf(site.file))
+      for (const sel of site.winners) {
+        const holds = rules.map((r, i) => ({ r, i })).filter(({ r }) => ruleHolds(r, sel))
+        if (holds.length !== 1) {
+          offenders.push(`${site.file}: ${sel} stands in ${holds.length} rules of its file (exactly one step-up rule)`)
+          continue
+        }
+        const at = holds[0]!.i
+        const parts = selectorList(holds[0]!.r.selector)
+        // the order law (one rule may carry an at-rest part per fill): every
+        // hover and keyboard-focus part BEFORE every at-rest part
+        const firstRest = parts.findIndex(atRestPart)
+        if (firstRest !== -1 && parts.slice(firstRest + 1).some((p) => !atRestPart(p))) {
+          offenders.push(`${site.file}: ${sel}: a hover or keyboard-focus part follows the at-rest part (${parts.join(', ')})`)
+        }
+        for (const part of parts) {
+          const compounds = part.split(/\s+/)
+          if (compounds.length !== 2 || compounds[1] !== '.tor-eid') {
+            offenders.push(`${site.file}: "${part}" is not exactly two compounds, the fill's then .tor-eid`)
+            continue
+          }
+          const head = compounds[0]!
+          const fill = rules.findIndex((r, i) => i < at && selectorList(r.selector).includes(head) && FILL_BG.test(r.body))
+          if (fill === -1) offenders.push(`${site.file}: "${head}" is no comma part of a fill rule of the same file declared before the step-up`)
+        }
+      }
+    }
+    expect(offenders, offenders.join('\n')).toEqual([])
+  })
+
+  it('C3 (the tier law): the primitive\'s style names no class but its own — every class its selectors name is one its own template writes (its static class tokens and :class keys), beside its copy mark\'s two state classes', () => {
+    const template = templateOf(readFileSync(join(webDir, EID_PRIMITIVE), 'utf8'))
+    const own = new Set<string>()
+    for (const m of template.matchAll(/\sclass\s*=\s*"([^"]*)"/g)) for (const tok of m[1]!.split(/\s+/)) if (tok) own.add(tok)
+    for (const m of template.matchAll(/\s:class\s*=\s*"([^"]*)"/g)) for (const tok of m[1]!.matchAll(/'([A-Za-z_][\w-]*)'/g)) own.add(tok[1]!)
+    // the copy mark's `` `is-${copied}` `` binding (the script's `copied`:
+    // 'idle' | 'done' | 'fail'): the two states a hovered or finished chip wears
+    own.add('is-done')
+    own.add('is-fail')
+    expect(own.has('tor-eid') && own.has('tor-eid-chip'), 'the primitive\'s own classes are read off its template').toBe(true)
+    const named = new Set([...styleOf(EID_PRIMITIVE).matchAll(/\.([A-Za-z_][\w-]*)/g)].map((m) => m[1]!))
+    const foreign = [...named].filter((c) => !own.has(c))
+    expect(foreign, `the primitive's style names a class its own template never writes: ${foreign.join(', ')}`).toEqual([])
+  })
+
+  /** the static `class` tokens of every <TorEntityId …> mount in a template:
+   *  each tag read whole to its own `>`, quote-aware (a `>` inside an
+   *  attribute's value closes nothing); a :class binding states no static
+   *  class and reads none */
+  function entityIdMountClasses(template: string): string[] {
+    const out: string[] = []
+    for (const m of template.matchAll(/<TorEntityId\b/g)) {
+      let quote: string | null = null
+      let i = m.index! + m[0].length
+      for (; i < template.length; i++) {
+        const ch = template[i]!
+        if (quote) {
+          if (ch === quote) quote = null
+        } else if (ch === '"' || ch === "'") quote = ch
+        else if (ch === '>') break
+      }
+      const cls = /\sclass\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(template.slice(m.index!, i + 1))
+      if (cls) out.push(...(cls[1] ?? cls[2] ?? '').split(/\s+/).filter(Boolean))
+    }
+    return out
+  }
+
+  it('C5 (the root-colour law): outside the primitive\'s own file, no style rule under web/src whose every comma part is ONE class-only compound — a class a <TorEntityId> mount of that file carries — declares a color (a host colour on the root ties the primitive\'s rule and wins by injection order)', () => {
+    const offenders: string[] = []
+    const mounted = new Set<string>()
+    let files = 0
+    for (const { rel, text } of vueSources()) {
+      const template = templateOf(text)
+      if (!/<TorEntityId\b/.test(template)) continue
+      files++
+      const classes = new Set(entityIdMountClasses(template))
+      for (const c of classes) mounted.add(c)
+      if (rel === EID_PRIMITIVE) continue // the primitive's own rules are its
+      for (const rule of ruleTexts(styleOf(rel))) {
+        const parts = selectorList(rule.selector)
+        if (!parts.length) continue
+        if (!parts.every((p) => /^\.([A-Za-z_][\w-]*)$/.test(p) && classes.has(p.slice(1)))) continue
+        if (!/(?:^|[;\n])\s*color\s*:\s*[^;\n]+/.test(rule.body)) continue
+        offenders.push(`${rel}: ${rule.selector.trim()} declares a colour on an id's root`)
+      }
+    }
+    // the corpus is alive: the mounts are read (fifteen product files and the
+    // styleguide's; many carry no class), the classes whose dead colours
+    // dropped among the classed ones
+    expect(files).toBeGreaterThanOrEqual(20)
+    expect([...mounted]).toEqual(expect.arrayContaining(['rdl-cand-id', 'rdt-idc', 'dp-id', 'rdl-id']))
+    expect(offenders, offenders.join('\n')).toEqual([])
+  })
+
+  it('C4 (the compositors): the control fill at rest is text-primary\'s wash at 8.3 percent light and 14 dark — the I1 blend itself, on all four surfaces; the pressed fill is the package\'s eight-digit hex, #0b305629 light and #bfd6fd42 dark, a colour at its own alpha over the surface', () => {
+    expect(mixLiteral(resolveWithTokens('--color-control-bg', 'light'))).toEqual({ hue: '--color-text-primary', pct: 0.083 })
+    expect(mixLiteral(resolveWithTokens('--color-control-bg', 'dark'))).toEqual({ hue: '--color-text-primary', pct: 0.14 })
+    expect(resolveWithTokens('--color-control-bg-active', 'light')).toBe('#0b305629')
+    expect(resolveWithTokens('--color-control-bg-active', 'dark')).toBe('#bfd6fd42')
+    expect(alphaHexLiteral('#0b305629')).toEqual([0x0b, 0x30, 0x56, 0x29 / 255])
+    // THE CONTROL COMPOSITOR IS THE I1 BLEND'S: on every surface of the ramp
+    // the `control` kind composites what compositeControl does
+    for (const theme of ['light', 'dark'] as const) {
+      for (const slot of ['--color-bg-canvas', '--color-bg-primary', '--color-bg-raised', '--color-bg-overlay'] as const) {
+        const base = parseCssColor(resolveWithTokens(slot, theme))!
+        expect(compositeFill(theme, 'control', base), `${theme}: control over ${slot}`).toEqual(compositeControl(theme, base))
+      }
+    }
+    expect(toHex(compositeFill('light', 'control', parseCssColor(resolveWithTokens('--color-bg-canvas', 'light'))!)!)).toBe('#d6dcdd')
+    expect(toHex(compositeFill('dark', 'control', parseCssColor(resolveWithTokens('--color-bg-raised', 'dark'))!)!)).toBe('#384040')
+    // the pressed fill over the chip's own ground: its alpha is never dropped
+    const ground = parseCssColor(resolveWithTokens('--color-bg-primary', 'light'))!
+    const pressed = compositeFill('light', 'pressed', ground)!
+    expect(pressed[3]).toBe(1)
+    expect(pressed).not.toEqual(ground)
+    expect(pressed).toEqual(composite([0x0b, 0x30, 0x56, 0x29 / 255], ground))
+  })
+
+  it('C4 (fail-closed): a drifted literal of either new slot fails the parse — the pair skips, is counted, and the walk reds; the eight-digit-hex reader refuses every other spelling', () => {
+    for (const raw of [
+      '#0b3056',
+      '#0b305629ff',
+      '#0b3056290',
+      'rgb(11 48 86 / 16%)',
+      'oklab(0.4 0.05 250 / 0.16)',
+      'color-mix(in oklab, var(--palette-gray-neutral-alpha-day-250) 100%, transparent)',
+      'var(--palette-gray-neutral-alpha-day-250)',
+    ]) {
+      expect(alphaHexLiteral(raw), raw).toBeNull()
+    }
+    const drift =
+      (slot: string, raw: string) =>
+      (name: string, theme: Theme): string =>
+        name === slot ? raw : resolveWithTokens(name, theme)
+    // the control slot's literal drifted: E2, the one `control` site, skips in both themes
+    const controlDrift = drift('--color-control-bg', 'oklch(0.5 0.1 200 / 8.3%)')
+    for (const theme of ['light', 'dark'] as const) {
+      const p = measureLiveWord(eidSite(2), theme, controlDrift)
+      expect(p.ratio, `${theme}: ${p.note}`).toBeNull()
+      expect(p.note, `${theme}: ${p.note}`).toContain('does not composite')
+    }
+    const control = classFillWordReport(controlDrift, ENTITY_ID_PREFIX_SITES)
+    expect(control.skipped.map((l) => l.split(':')[0])).toEqual(['light', 'dark'])
+    for (const l of control.skipped) expect(l, l).toContain('the match row\'s id prefix at rest')
+    expect(control.below).toEqual([])
+    expect(control.measured).toHaveLength(ENTITY_ID_PREFIX_SITES.length * 2 - 2)
+    // the pressed slot's literal drifted to no ruled shape: E9, the one
+    // `pressed` site, skips in both themes (a drift to a RULED shape — the
+    // text-primary wash — still measures, by the literal's own shape: the
+    // C4 literal pin and the C2 number are what red there)
+    const pressedDrift = drift('--color-control-bg-active', 'oklab(0.4 0.05 250 / 0.16)')
+    for (const theme of ['light', 'dark'] as const) {
+      const p = measureLiveWord(eidSite(9), theme, pressedDrift)
+      expect(p.ratio, `${theme}: ${p.note}`).toBeNull()
+      expect(p.note, `${theme}: ${p.note}`).toContain('does not composite')
+    }
+    const pressed = classFillWordReport(pressedDrift, ENTITY_ID_PREFIX_SITES)
+    expect(pressed.skipped.map((l) => l.split(':')[0])).toEqual(['light', 'dark'])
+    for (const l of pressed.skipped) expect(l, l).toContain('the interactive chip\'s id prefix pressed')
+    expect(pressed.below).toEqual([])
+    expect(pressed.measured).toHaveLength(ENTITY_ID_PREFIX_SITES.length * 2 - 2)
   })
 })

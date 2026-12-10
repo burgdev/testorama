@@ -11,8 +11,16 @@
  * (ids are CONTENT — readers cite them in tickets), the prefix muted
  * and the 7-char tail in primary ink (§5.1.7's two-tone signature:
  * the tail is the only part that distinguishes one id from another, so
- * it gets the ink). `variant="chip"` is the 18px badge (DefectTooltip
- * geometry, now canonical); interactive chips get a 24px hit area
+ * it gets the ink). THE ROOT CARRIES THE PREFIX'S INK
+ * (fix-entity-id-prefix-on-fill, the muted-on-fill law L21): `.tor-eid`
+ * reads muted and the prefix span declares no colour of its own, so a
+ * fill that reaches an id steps the prefix to the secondary tier
+ * THROUGH ITS ROOT, in the fill's own file (`.the-fill .tor-eid`: a
+ * host's scoped rule reaches the child's root alone); this file names
+ * no host's class. The chip's own two fills pair their ink in the same
+ * rule and keep the chip's ground under the tint.
+ * `variant="chip"` is the 18px badge (DefectTooltip geometry, now
+ * canonical); interactive chips get a 24px hit area
  * through per-mode ::before insets (-3px chip / -6px text; 44px on
  * coarse pointers, §4.2).
  *
@@ -309,7 +317,11 @@ async function doCopy(): Promise<void> {
   font-size: var(--tor-text-min);
   line-height: 1;
   white-space: nowrap;
-  color: var(--color-text-secondary);
+  /* THE ROOT CARRIES THE PREFIX'S INK (fix-entity-id-prefix-on-fill, the
+   * muted-on-fill law L21): muted at rest; the prefix span below declares
+   * no colour of its own, so a fill that reaches the id steps the prefix
+   * through this root (`.the-fill .tor-eid`, in the fill's own file) */
+  color: var(--color-text-muted);
   text-decoration: none;
 }
 .tor-eid-plain {
@@ -317,9 +329,10 @@ async function doCopy(): Promise<void> {
 }
 /* THE TWO-TONE (§5.1.7): the prefix muted, the 7-char tail in primary
  * ink — same size, same mono, same hyphen; the distinguishing part
- * reads first */
+ * reads first. The prefix declares NO colour of its own: it inherits
+ * the root's ink, which is what lets a fill's step-up reach it */
 .tor-eid-pfx {
-  color: var(--color-text-muted);
+  /* no colour: the root's */
 }
 .tor-eid-tail {
   color: var(--color-text-primary);
@@ -356,12 +369,23 @@ async function doCopy(): Promise<void> {
 .tor-eid-chip.tor-eid-btn {
   cursor: pointer;
 }
+/* fix-entity-id-prefix-on-fill (L21): the prefix pairs with the fill in the
+ * same rule, and THE CHIP KEEPS ITS OWN GROUND — the tint is a
+ * background-image layer over the rest rule's --color-bg-primary
+ * (NavBadge's shape), never the `background` shorthand, so the pair is
+ * the same on every surface, a banded row included: hovered 6.07:1 light
+ * and 5.62:1 dark (the muted tier read 4.52:1 in both; the translucent
+ * fill over the History base row's band read 3.86:1 dark) */
 .tor-eid-chip.tor-eid-btn:hover {
   border-color: var(--color-border-strong);
-  background: var(--color-control-bg-hover);
+  color: var(--color-text-secondary);
+  background-image: linear-gradient(var(--color-control-bg-hover), var(--color-control-bg-hover));
 }
+/* the pressed pair on the same ground: 5.70:1 light and 4.86:1 dark (the
+ * muted tier read 4.24:1 and 3.92:1; on the base row 3.46:1 dark) */
 .tor-eid-chip.tor-eid-btn:active {
-  background: var(--color-control-bg-active);
+  color: var(--color-text-secondary);
+  background-image: linear-gradient(var(--color-control-bg-active), var(--color-control-bg-active));
 }
 /* THE HIT AREA (§3.3/§4.2): the ::before inset pads the VISUAL box
  * up to the 24px floor without growing the row — PER MODE, because

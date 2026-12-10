@@ -1,0 +1,662 @@
+/**
+ * entityIdPrefixOnFill (openspec fix-entity-id-prefix-on-fill, design 3 P7 —
+ * the standing suite's JOURNEY tier): TorEntityId's two-tone PREFIX on the
+ * fills that reach it, gated on the page.
+ *
+ * THE FINDING: the prefix read muted on every fill that reached an id — a
+ * child component's own word under a host's fill, invisible to the per-file
+ * scanner (L21's blind set). The tip's numbers: the Defects picker's cursor
+ * row 3.67:1 dark, the match row (a fill at rest) 4.42:1 light at rest and
+ * 4.09:1 under the pointer, the Defects tab's row 4.52:1 on hover, the
+ * interactive chip on the History base row 3.86:1 dark hovered.
+ *
+ * WHAT IS GATED (design 3, P7; both themes at 1440 and 390 unless named):
+ *   (a) axe's color-contrast over `.tor-pop` with the cursor on an ENABLED
+ *       option: NO node on a rendered id, and the cursor row's prefix READ
+ *       (a pass, never a withheld verdict: a scan that skipped it is no
+ *       pass). The other nodes are printed, never asserted: the Attach
+ *       verb's label is RETURNED to the master (the button family's);
+ *   (b) the computed pair on the cursor row: the prefix's colour is the
+ *       secondary token's, at least 4.5:1 on the painted fill (dark about
+ *       4.56), the tail the primary token's;
+ *   (c) the match row at rest and (a fine pointer) under the pointer:
+ *       secondary, at least 4.5:1 (light about 5.94 and 5.50);
+ *   (d) the Defects tab's row: the muted token at rest, the secondary token
+ *       on hover (a fine pointer), on keyboard focus and on select;
+ *   (e) the History tab's base row (the current run's, `.tor-row-on`), both
+ *       themes at 1440: its defect chip under the pointer reads secondary,
+ *       at least 4.5:1 (dark about 5.62; the ground repainted reads 3.86
+ *       there).
+ * A panel screenshot per cell, its path printed.
+ *
+ * THE NUMBER is this file's own compositing: every ancestor's background
+ * (its colour, then its flat gradient layer) composited root to element in
+ * sRGB, the ink over the painted surface, WCAG's ratio — over the shapes
+ * Chrome serializes a computed color to (rgb(), rgba(), color(srgb),
+ * oklab()); a shape it does not know, an image that is no flat gradient, or
+ * an opacity group on the way FAILS the cell (never a skip). (e) reads a
+ * PIXEL beside it: axe cannot measure the hovered chip (it reads the
+ * gradient ground as incomplete), so the pixel is the paint's own witness.
+ *
+ * THE WORLD is its own (listbox-hosts-kind's shape), in a DEDICATED project,
+ * never demo (a new run there moves every other journey's seeded surface):
+ * a defect whose title carries the word; a custom pattern targeting it
+ * (messageRe and traceRe the word; replace, auto-merge: a match link is
+ * automation's alone); ONE run with TWO failed results — the matched one
+ * (its message and its trace carry the word: the match row, the History
+ * chip) and the picker's (no link: its search answers ONE enabled
+ * candidate). Idempotent by external ref, by title and by regex.
+ *
+ * THE MUTANTS (design 3): the picker's step-up dropped reds (a) and (b) in
+ * dark (3.67:1); the prefix given its own color again reds (b), (c), (d);
+ * the chip's ground repainted reds (e) in dark (3.86:1).
+ */
+import { test, expect, appReady } from './helpers'
+import type { Locator, Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+
+type AxeResult = Awaited<ReturnType<AxeBuilder['analyze']>>
+type AxeNode = AxeResult['violations'][number]['nodes'][number]
+type AxeBucket = 'violations' | 'passes' | 'incomplete'
+type Theme = 'light' | 'dark'
+
+const baseURL = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
+const RULE = 'color-contrast'
+const PANEL = '.tor-pop'
+/** the fixture's own project (the run's create auto-creates it) */
+const PROJECT = 'eid-prefix'
+const REF = 'eidpof#1'
+const WORD = 'eid-prefix-on-fill'
+const DEFECT_TITLE = `${WORD}: the defect whose title carries the word`
+/** the two failures of the one run: the picker's (no link) and the matched one */
+const PICKER_RESULT = 'cart/summary'
+const MATCHED_RESULT = 'api/login'
+const AA = 4.5
+
+interface World {
+  run: string
+  defect: string
+  picker: string
+  matched: string
+}
+
+type ResultRow = { id: string; name?: string }
+
+async function api<T>(path: string, init?: RequestInit): Promise<{ ok: boolean; body: T }> {
+  const res = await fetch(`${baseURL}${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...init?.headers },
+  })
+  const body = (await res.json().catch(() => null)) as T
+  return { ok: res.ok, body }
+}
+
+/** THE FIXTURE (idempotent by external ref, by title and by regex): the run
+ *  is created when absent; the defect when no title carries the word; the
+ *  pattern when none targets the defect with the word; a run with no
+ *  results gets its two failures and its finish (a match needs the pattern
+ *  in place BEFORE the ingest: the custom matcher attaches at ingest), then
+ *  both results' ids, by name. */
+async function fixture(): Promise<World> {
+  const runsPath = `/api/v1/projects/${PROJECT}/testruns`
+  const runPath = (id: string) => `${runsPath}/${id}`
+  const resultsOf = async (id: string): Promise<ResultRow[] | undefined> =>
+    (await api<{ data?: ResultRow[] }>(`${runPath(id)}/results?limit=100`)).body.data
+  const idOf = (b: { data?: { id: string }; id?: string }): string => b.data?.id ?? b.id ?? ''
+  const runs = (await api<{ data?: { id: string; externalRef?: string }[] }>(`${runsPath}?limit=20`)).body.data ?? []
+  let run = runs.find((r) => r.externalRef === REF)?.id ?? ''
+  if (!run) {
+    const created = await api<{ data?: { id: string }; id?: string }>(runsPath, {
+      method: 'POST',
+      body: JSON.stringify({ external_ref: REF, title: 'Entity id prefix on fill' }),
+    })
+    expect(created.ok, 'the fixture run creates').toBe(true)
+    run = idOf(created.body)
+    expect(run, 'the create answers a run id').toBeTruthy()
+  }
+  const defectsPath = `/api/v1/projects/${PROJECT}/defects`
+  const defects = (await api<{ data?: { id: string; title: string }[] }>(`${defectsPath}?limit=8&q=${WORD}&state=all`)).body.data ?? []
+  let defect = defects.find((d) => d.title === DEFECT_TITLE)?.id ?? ''
+  if (!defect) {
+    const created = await api<{ data?: { id: string }; id?: string }>(defectsPath, {
+      method: 'POST',
+      body: JSON.stringify({ title: DEFECT_TITLE, category: 'test', note: 'journey-created (entityIdPrefixOnFill)' }),
+    })
+    expect(created.ok, 'the fixture defect creates').toBe(true)
+    defect = idOf(created.body)
+    expect(defect, 'the create answers a defect id').toBeTruthy()
+  }
+  const patternsPath = `/api/v1/projects/${PROJECT}/custom-patterns`
+  const patterns = (await api<{ data?: { messageRe: string; targetDefectId?: string }[] }>(patternsPath)).body.data ?? []
+  if (!patterns.some((p) => p.messageRe === WORD && p.targetDefectId === defect)) {
+    const created = await api(patternsPath, {
+      method: 'POST',
+      body: JSON.stringify({ messageRe: WORD, traceRe: WORD, mode: 'replace', autoMerge: true, targetDefectId: defect, active: true, note: 'journey-created (entityIdPrefixOnFill)' }),
+    })
+    expect(created.ok, 'the fixture pattern creates (a replace rule targeting the defect)').toBe(true)
+  }
+  let rows = await resultsOf(run)
+  if (!rows?.length) {
+    const now = Date.now()
+    const failure = (uuid: string, historyId: string, name: string, fullName: string, message: string, trace?: string) => ({
+      uuid,
+      historyId,
+      name,
+      fullName,
+      status: 'failed',
+      stage: 'finished',
+      start: now,
+      stop: now + 900,
+      statusDetails: trace ? { message, trace } : { message },
+    })
+    const posted = await api(`${runPath(run)}/results`, {
+      method: 'POST',
+      body: JSON.stringify([
+        // the picker's failure: no word anywhere, so no rule routes it and no
+        // title search on the word ever answers it
+        failure('eidpof-r1', 'eidpof-h1', PICKER_RESULT, 'com.eidpof.PickerTest.cartSummary', 'AssertionError: expected 4 items in the cart, got 3'),
+        // the matched failure: both halves of the pattern's pair
+        failure('eidpof-r2', 'eidpof-h2', MATCHED_RESULT, 'com.eidpof.MatchTest.apiLogin', `AssertionError: ${WORD} the match row's word`, `Traceback: at com.eidpof.MatchTest.apiLogin(${WORD}:42)`),
+      ]),
+    })
+    expect(posted.ok, "the fixture's two failures post").toBe(true)
+    const finished = await api(`${runPath(run)}/finish`, { method: 'POST', body: JSON.stringify({ finish_reason: 'explicit' }) })
+    expect(finished.ok, 'the fixture run finishes').toBe(true)
+    // polled: the batch's ingest can outlive the POST's answer
+    for (let poll = 0; poll < 40 && (rows?.length ?? 0) < 2; poll++) {
+      await new Promise((r) => setTimeout(r, 250))
+      rows = await resultsOf(run)
+    }
+  }
+  const byName = (name: string): string => {
+    const id = rows?.find((r) => r.name === name)?.id ?? ''
+    expect(id, `the result ${name} has its id`).toBeTruthy()
+    return id
+  }
+  return { run, defect, picker: byName(PICKER_RESULT), matched: byName(MATCHED_RESULT) }
+}
+
+// ── the page's own reader: ONE installer, run on every document ───────────
+
+interface Pair {
+  colorRaw: string
+  ratio: number | null
+  note: string
+  /** the painted chain under the element, root to element (the last: its own) */
+  chain: string[]
+}
+
+interface PageTools {
+  pair: (el: Element | null) => Pair
+  tokenColor: (name: string) => string
+  parse: (s: string) => number[] | null
+  ratio: (a: number[], b: number[]) => number
+}
+
+function PAGE_TOOLS(): void {
+  const parse = (s: string): number[] | null => {
+    if (!s) return null
+    let m: RegExpExecArray | null
+    if ((m = /^rgba?\(([^)]+)\)$/.exec(s))) {
+      const p = m[1]!.split(/[,\s/]+/).filter(Boolean).map(Number)
+      return [p[0]!, p[1]!, p[2]!, p.length > 3 ? p[3]! : 1]
+    }
+    if ((m = /^color\(srgb ([^)]+)\)$/.exec(s))) {
+      const p = m[1]!.split(/[\s/]+/).filter(Boolean).map(Number)
+      return [p[0]! * 255, p[1]! * 255, p[2]! * 255, p.length > 3 ? p[3]! : 1]
+    }
+    // Chrome's computed value of a color-mix(in oklab, …): oklab(L a b / alpha)
+    if ((m = /^oklab\(\s*([\d.eE+-]+)\s+([\d.eE+-]+)\s+([\d.eE+-]+)\s*(?:\/\s*([\d.eE+-]+))?\)$/.exec(s))) {
+      const L = Number(m[1])
+      const a = Number(m[2])
+      const b = Number(m[3])
+      const alpha = m[4] === undefined ? 1 : Number(m[4])
+      const l_ = L + 0.3963377774 * a + 0.2158037573 * b
+      const m_ = L - 0.1055613458 * a - 0.0638541728 * b
+      const s_ = L - 0.0894841775 * a - 1.291485548 * b
+      const l = l_ ** 3
+      const mm = m_ ** 3
+      const ss = s_ ** 3
+      const lin = [
+        4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * ss,
+        -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * ss,
+        -0.0041960863 * l - 0.7034186148 * mm + 1.707614701 * ss,
+      ]
+      const enc = (v: number): number => {
+        const x = Math.min(1, Math.max(0, v))
+        return 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055)
+      }
+      return [enc(lin[0]!), enc(lin[1]!), enc(lin[2]!), alpha]
+    }
+    if (s === 'transparent') return [0, 0, 0, 0]
+    return null
+  }
+  const lum = (c: number[]): number => {
+    const f = (v: number): number => {
+      const x = v / 255
+      return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+    }
+    return 0.2126 * f(c[0]!) + 0.7152 * f(c[1]!) + 0.0722 * f(c[2]!)
+  }
+  const ratio = (a: number[], b: number[]): number => {
+    const la = lum(a)
+    const lb = lum(b)
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+  }
+  /** source-over, in sRGB: the top color at its own alpha over an opaque base */
+  const over = (top: number[], base: number[]): number[] => [0, 1, 2].map((k) => top[k]! * top[3]! + base[k]! * (1 - top[3]!))
+  /** a flat `linear-gradient(c, c)` layer's FIRST stop, split at the comma
+   *  outside every bracket; null for any other image */
+  const flatGradientStop = (image: string): string | null => {
+    if (!image.startsWith('linear-gradient(') || !image.endsWith(')')) return null
+    const inner = image.slice('linear-gradient('.length, -1)
+    let depth = 0
+    for (let i = 0; i < inner.length; i++) {
+      const ch = inner[i]!
+      if (ch === '(') depth++
+      else if (ch === ')') depth--
+      else if (ch === ',' && depth === 0) return inner.slice(0, i).trim()
+    }
+    return null
+  }
+  interface Painted {
+    surface: number[]
+    chain: string[]
+  }
+  /** the surface painted UNDER an element: every ancestor's background, root
+   *  to element, composited in sRGB over white (an element's own color, then
+   *  its flat gradient layer) */
+  const painted = (el: Element): Painted | null => {
+    const nodes: Element[] = []
+    for (let n: Element | null = el; n; n = n.parentElement) nodes.unshift(n)
+    let surface: number[] = [255, 255, 255]
+    const chain: string[] = []
+    for (const n of nodes) {
+      const cs = getComputedStyle(n)
+      if (Number(cs.opacity) < 1) return null
+      const bg = parse(cs.backgroundColor)
+      if (!bg) return null
+      const cls = typeof n.className === 'string' ? n.className.split(/\s+/).filter(Boolean).slice(0, 3).join(' ') : ''
+      const name = `<${n.tagName.toLowerCase()}${cls ? ` class="${cls}"` : ''}>`
+      if (cs.backgroundImage && cs.backgroundImage !== 'none') {
+        const stop = flatGradientStop(cs.backgroundImage)
+        const tint = stop ? parse(stop) : null
+        if (!stop || !tint) return null
+        surface = over(bg, surface)
+        surface = over(tint, surface)
+        chain.push(`${name} ${cs.backgroundColor} + ${stop}`)
+      } else {
+        surface = over(bg, surface)
+        chain.push(`${name} ${cs.backgroundColor}`)
+      }
+    }
+    return { surface, chain }
+  }
+  /** one text element's ink over its painted surface: the WCAG ratio, or
+   *  null with the reason in `note` (a translucent ink, a color this reader
+   *  does not know, an image that is no flat gradient, an opacity group) */
+  const pair = (el: Element | null): Pair => {
+    if (!el) return { colorRaw: '', ratio: null, note: 'no element', chain: [] }
+    const colorRaw = getComputedStyle(el).color
+    const ink = parse(colorRaw)
+    if (!ink) return { colorRaw, ratio: null, note: `the ink's shape is not read: ${colorRaw}`, chain: [] }
+    const under = painted(el)
+    if (ink[3] !== 1) return { colorRaw, ratio: null, note: `the ink carries alpha: ${colorRaw}`, chain: under?.chain ?? [] }
+    if (!under) return { colorRaw, ratio: null, note: 'the surface under the element is not read (an unknown color, a non-flat image, or an opacity group)', chain: [] }
+    return { colorRaw, ratio: Math.round(ratio(ink, under.surface) * 100) / 100, note: '', chain: under.chain }
+  }
+  /** a token's computed color on this page: a hidden probe's, serialized as
+   *  the browser serializes an element's computed color */
+  const tokenColor = (name: string): string => {
+    const probe = document.createElement('span')
+    probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;color:var(${name})`
+    document.body.appendChild(probe)
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  }
+  ;(window as unknown as { __eid: PageTools }).__eid = { pair, tokenColor, parse, ratio }
+}
+
+/** THE ASSERTION of every cell: the prefix reads exactly the token's color
+ *  on the page and measures at least AA over its painted surface */
+async function expectPrefix(
+  root: Locator,
+  token: '--color-text-secondary' | '--color-text-muted',
+  where: string,
+  atLeast = AA,
+): Promise<{ ratio: number | null; chain: string[]; colorRaw: string }> {
+  const read = await root.evaluate((el, name) => {
+    const t = (window as unknown as { __eid: PageTools }).__eid
+    return { pfx: t.pair(el.querySelector('.tor-eid-pfx')), tail: getComputedStyle(el.querySelector('.tor-eid-tail')!).color, token: t.tokenColor(name) }
+  }, token)
+  const line = `${where}: the prefix reads ${read.pfx.colorRaw} (the token ${token}: ${read.token}); the tail ${read.tail}; the prefix measures ${read.pfx.ratio ?? 'UNMEASURED'}:1 over ${read.pfx.chain.slice(-3).join(' < ')}${read.pfx.note ? ` — ${read.pfx.note}` : ''}`
+  console.log(`eid-prefix ${line}`)
+  expect(read.pfx.ratio, `${where}: ${read.pfx.note}`).not.toBeNull()
+  expect(read.pfx.colorRaw, `${where}: the prefix's color is the ${token} token's`).toBe(read.token)
+  expect(read.pfx.ratio!, `${where}: the prefix measures at least ${atLeast}:1 (${line})`).toBeGreaterThanOrEqual(atLeast)
+  return { ratio: read.pfx.ratio, chain: read.pfx.chain, colorRaw: read.pfx.colorRaw }
+}
+
+/** the tail of an id reads exactly the primary token's color */
+async function expectTailPrimary(root: Locator, where: string): Promise<void> {
+  const read = await root.evaluate((el) => {
+    const t = (window as unknown as { __eid: PageTools }).__eid
+    return { tail: getComputedStyle(el.querySelector('.tor-eid-tail')!).color, token: t.tokenColor('--color-text-primary') }
+  })
+  expect(read.tail, `${where}: the tail's color is the primary token's`).toBe(read.token)
+}
+
+interface AxeRead {
+  /** the node's element, as text */
+  el: string
+  /** the node sits on a rendered id (it is one, or is inside one) */
+  onEid: boolean
+}
+
+/** one axe node read back to its element: its tag, classes and text, and
+ *  whether it sits on a rendered id */
+async function nodeOn(page: Page, node: AxeNode): Promise<AxeRead> {
+  return page.evaluate((target) => {
+    let el: Element | Document | null = document
+    for (const part of target) el = el?.querySelector(part) ?? null
+    if (!(el instanceof Element)) return { el: `unresolved ${target.join(' ')}`, onEid: true }
+    const cls = el.getAttribute('class')
+    return {
+      el: `<${el.tagName.toLowerCase()}${cls ? ` class="${cls}"` : ''}> "${(el.textContent ?? '').trim().slice(0, 40)}"`,
+      onEid: el.closest('.tor-eid') !== null,
+    }
+  }, node.target as string[])
+}
+
+async function nodesOf(page: Page, results: AxeResult, bucket: AxeBucket): Promise<AxeRead[]> {
+  const found: AxeNode[] = []
+  for (const r of results[bucket]) if (r.id === RULE) found.push(...r.nodes)
+  const out: AxeRead[] = []
+  for (const n of found) out.push(await nodeOn(page, n))
+  return out
+}
+
+/** whether axe's rule read THIS element in the bucket (the element itself,
+ *  or an element containing it: the id's root) */
+async function readIn(results: AxeResult, bucket: AxeBucket, el: Locator): Promise<boolean> {
+  const found: AxeNode[] = []
+  for (const r of results[bucket]) if (r.id === RULE) found.push(...r.nodes)
+  const targets = found.map((n) => n.target as string[])
+  return el.evaluate((own, list) => {
+    let hit = false
+    for (const target of list) {
+      let el: Element | Document | null = document
+      for (const part of target) el = el?.querySelector(part) ?? null
+      if (el instanceof Element && (el === own || el.contains(own))) hit = true
+    }
+    return hit
+  }, targets)
+}
+
+/** the report of a result, its detail tab `tab` open */
+async function openTab(page: Page, world: World, nodeName: string, tab: string, theme: Theme, cell: string): Promise<void> {
+  await page.goto(`/projects/${PROJECT}/testruns/${world.run}/report`)
+  await appReady(page)
+  await expect(page.locator('html'), `${cell}: the theme`).toHaveAttribute('data-theme', theme)
+  await page.locator(`[data-testid="tree-node-${nodeName}"]`).first().click()
+  await page.getByTestId(tab).click()
+}
+
+/** a crop of a box's visible part (a crop scrolls nothing: an element
+ *  screenshot would, and a panel inside a phone's sheet moves with it) */
+async function shotBox(page: Page, box: { x: number; y: number; width: number; height: number }, path: string): Promise<void> {
+  const vw = page.viewportSize()!.width
+  const vh = page.viewportSize()!.height
+  const x = Math.max(0, Math.floor(box.x))
+  const y = Math.max(0, Math.floor(box.y))
+  await page.screenshot({ path, clip: { x, y, width: Math.max(1, Math.min(Math.ceil(box.width + box.x), vw) - x), height: Math.max(1, Math.min(Math.ceil(box.height + box.y), vh) - y) } })
+}
+
+/** THE PIXEL: the FILL inside a box's border (one pixel in) — the color the
+ *  crop paints most, read as a cluster: Chrome dithers a gradient's paint by
+ *  a level per channel, so the mode alone holds no majority on a dark chip;
+ *  every color within two levels per channel of the mode (the dither, the
+ *  anti-aliasing's nearest edge) counts to the fill, whose mean comes back
+ *  as `rgb(…)`. '' when that cluster is under half the crop (a busier crop
+ *  is no chip): the glyph, the text and the copy mark are a chip's minority */
+async function dominantColor(page: Page, box: { x: number; y: number; width: number; height: number }): Promise<string> {
+  const clip = { x: Math.floor(box.x) + 1, y: Math.floor(box.y) + 1, width: Math.max(1, Math.ceil(box.width) - 2), height: Math.max(1, Math.ceil(box.height) - 2) }
+  const b64 = (await page.screenshot({ clip })).toString('base64')
+  return page.evaluate(async (data) => {
+    const img = new Image()
+    img.src = `data:image/png;base64,${data}`
+    await img.decode()
+    const c = document.createElement('canvas')
+    c.width = img.width
+    c.height = img.height
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    const d = ctx.getImageData(0, 0, c.width, c.height).data
+    const counts = new Map<string, number>()
+    for (let i = 0; i + 3 < d.length; i += 4) {
+      const key = `#${[d[i]!, d[i + 1]!, d[i + 2]!].map((v) => v.toString(16).padStart(2, '0')).join('')}`
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    const crop = c.width * c.height
+    const [mode] = [...counts.entries()].sort((x, y) => y[1] - x[1])[0] ?? ['', 0]
+    if (!mode) return ''
+    const channels = (key: string): number[] => [1, 3, 5].map((i) => parseInt(key.slice(i, i + 2), 16))
+    const m = channels(mode)
+    let n = 0
+    const sum = [0, 0, 0]
+    for (const [key, count] of counts) {
+      const v = channels(key)
+      if (v.every((x, i) => Math.abs(x - m[i]!) <= 2)) {
+        n += count
+        for (let i = 0; i < 3; i++) sum[i] = sum[i]! + v[i]! * count
+      }
+    }
+    return n * 2 >= crop ? `rgb(${sum.map((t) => Math.round(t! / n)).join(', ')})` : ''
+  }, b64)
+}
+
+const CELL_WIDTHS = [1440, 390] as const
+const finePointer = (width: number): boolean => width >= 1024
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const width of CELL_WIDTHS) {
+    const cell = `${theme} ${width}`
+    test.describe(`the id prefix on the fills that reach it, ${cell}`, () => {
+      if (!finePointer(width)) test.use({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true })
+      test.beforeEach(async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await page.addInitScript((t) => {
+          try {
+            localStorage.setItem('theme', t)
+          } catch {
+            /* private mode: the emulated scheme stands */
+          }
+        }, theme)
+        await page.addInitScript(PAGE_TOOLS)
+      })
+
+      test("(a), (b): the picker's cursor row: axe's color-contrast names no id, and the prefix reads the secondary token at AA on the cursor's fill", async ({ page, clean }) => {
+        test.setTimeout(90_000)
+        const world = await fixture()
+        await openTab(page, world, PICKER_RESULT, 'detail-tab-defects', theme, cell)
+        await page.getByTestId('result-defect-links-attach').first().click()
+        await expect(page.locator(PANEL).first(), `${cell}: the picker's panel`).toBeVisible()
+        await page.getByTestId('result-defect-links-picker-input').fill(WORD)
+        const option = page.locator(`${PANEL} [role="option"]`)
+        await expect(option.first(), `${cell}: the search answers`).toBeVisible()
+        // the search answers ONE ENABLED candidate, the cursor parked on it
+        await expect(option, `${cell}: one candidate for the word`).toHaveCount(1)
+        const cursor = option.first()
+        await expect(cursor, `${cell}: the candidate is enabled (no link on this failure)`).not.toHaveAttribute('aria-disabled', /.*/)
+        await expect(cursor, `${cell}: the cursor is parked on the candidate`).toHaveClass(/(^|\s)active(\s|$)/)
+        await expect(cursor, `${cell}: aria-selected names the cursor's row`).toHaveAttribute('aria-selected', 'true')
+        const root = cursor.locator('.tor-eid')
+        await expect(root, `${cell}: the candidate carries the fixture's defect`).toHaveAttribute('title', world.defect)
+        const shot = test.info().outputPath(`a-picker-cursor-${theme}-${width}.png`)
+        await shotBox(page, (await page.locator(PANEL).first().boundingBox())!, shot)
+        console.log(`shot ${cell} (a): ${shot}`)
+
+        // (a) THE SCAN: axe's color-contrast over the panel, gated on the ids
+        const results = await new AxeBuilder({ page }).include(PANEL).withRules([RULE]).analyze()
+        const fired = await nodesOf(page, results, 'violations')
+        const withheld = await nodesOf(page, results, 'incomplete')
+        const eidFired = fired.filter((n) => n.onEid).map((n) => n.el)
+        const eidWithheld = withheld.filter((n) => n.onEid).map((n) => n.el)
+        const others = fired.filter((n) => !n.onEid).map((n) => n.el)
+        // the cursor row's prefix and tail: read as PASSES (a scan that skipped them is no pass)
+        const pfxRead = await readIn(results, 'passes', cursor.locator('.tor-eid-pfx'))
+        const tailRead = await readIn(results, 'passes', cursor.locator('.tor-eid-tail'))
+        console.log(`axe ${cell} (a): fired on the ids ${JSON.stringify(eidFired)}; withheld on the ids ${JSON.stringify(eidWithheld)}; the cursor row's prefix read as a pass: ${pfxRead}, its tail: ${tailRead}; REPORTED, never asserted (the returned findings): ${JSON.stringify(others)}`)
+        expect(eidFired, `${cell}: axe ${RULE} fires on a rendered id`).toEqual([])
+        expect(eidWithheld, `${cell}: axe withholds its ${RULE} verdict on a rendered id (a pass by omission is no pass)`).toEqual([])
+        expect(pfxRead, `${cell}: axe read the cursor row's prefix as a pass`).toBe(true)
+        expect(tailRead, `${cell}: axe read the cursor row's tail as a pass`).toBe(true)
+
+        // (b) THE PAIR on the cursor row: the keyboard's cursor (the pointer stands off it)
+        expect(await cursor.evaluate((el) => el.matches(':hover')), `${cell}: the pointer stands off the cursor row`).toBe(false)
+        const b = await expectPrefix(root, '--color-text-secondary', `${cell} (b) the cursor row`)
+        if (theme === 'dark') expect(b.ratio!, `${cell} (b): dark about 4.56`).toBeCloseTo(4.56, 1)
+        if (theme === 'light') expect(b.ratio!, `${cell} (b): light about 6.37`).toBeCloseTo(6.37, 1)
+        await expectTailPrimary(root, `${cell} (b) the cursor row`)
+
+        // the pointer's cursor is the same row, the same pair (a fine pointer)
+        if (finePointer(width)) {
+          const box = await cursor.boundingBox()
+          await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2, { steps: 4 })
+          await expect(cursor, `${cell}: the pointer's cursor row carries .active`).toHaveClass(/(^|\s)active(\s|$)/)
+          await expect(option, `${cell}: still the one candidate under the pointer`).toHaveCount(1)
+          await expectPrefix(root, '--color-text-secondary', `${cell} (b) the pointer's cursor row`)
+          await page.mouse.move(2, 2)
+        }
+        await clean(`${cell} (a), (b): zero failed fetches`)
+      })
+
+      test('(c): the match row reads the secondary token at rest and (a fine pointer) under the pointer, at AA', async ({ page, clean }) => {
+        test.setTimeout(90_000)
+        const world = await fixture()
+        await openTab(page, world, MATCHED_RESULT, 'detail-tab-defects', theme, cell)
+        const row = page.locator(`[data-testid="result-defect-links-primary-${world.defect}"]`)
+        await expect(row, `${cell}: the match row`).toBeVisible()
+        await expect(row, `${cell}: the match row is the filled link`).toHaveClass(/(^|\s)rdl-primary(\s|$)/)
+        await page.mouse.move(2, 2)
+        const root = row.locator('.tor-eid')
+        const rest = await expectPrefix(root, '--color-text-secondary', `${cell} (c) the match row at rest`)
+        if (theme === 'light') expect(rest.ratio!, `${cell} (c): light about 5.94 at rest`).toBeCloseTo(5.94, 1)
+        if (theme === 'dark') expect(rest.ratio!, `${cell} (c): dark about 7.11 at rest`).toBeCloseTo(7.11, 1)
+        await expectTailPrimary(root, `${cell} (c) the match row`)
+        const shot = test.info().outputPath(`c-match-row-${theme}-${width}.png`)
+        await shotBox(page, (await page.getByTestId('result-defect-links').first().boundingBox())!, shot)
+        console.log(`shot ${cell} (c): ${shot}`)
+        if (finePointer(width)) {
+          const box = await row.boundingBox()
+          await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2, { steps: 4 })
+          expect(await row.evaluate((el) => el.matches(':hover')), `${cell}: the pointer rests on the match row`).toBe(true)
+          const hovered = await expectPrefix(root, '--color-text-secondary', `${cell} (c) the match row under the pointer`)
+          if (theme === 'light') expect(hovered.ratio!, `${cell} (c): light about 5.50 under the pointer`).toBeCloseTo(5.50, 1)
+          if (theme === 'dark') expect(hovered.ratio!, `${cell} (c): dark about 6.12 under the pointer`).toBeCloseTo(6.12, 1)
+          await page.mouse.move(2, 2)
+        } else {
+          console.log(`eid-prefix ${cell} (c): no hover on a coarse pointer (the rest pair is this cell's)`)
+        }
+        await clean(`${cell} (c): zero failed fetches`)
+      })
+
+      test("(d): the Defects tab's row reads the muted token at rest, the secondary token on hover, on keyboard focus and on select", async ({ page, clean }) => {
+        test.setTimeout(90_000)
+        const world = await fixture()
+        await openTab(page, world, MATCHED_RESULT, 'detail-tab-defects', theme, cell)
+        const row = page.locator(`[data-testid="result-defects-row-${world.defect}"]`)
+        await expect(row, `${cell}: the matched defect's row on the Defects tab`).toBeVisible()
+        const root = row.locator('.tor-eid')
+        await page.mouse.move(2, 2)
+        await expect(row, `${cell}: nothing selected at rest`).not.toHaveClass(/(^|\s)sel(\s|$)/)
+        await expectPrefix(root, '--color-text-muted', `${cell} (d) the row at rest`)
+        const states: string[] = ['rest: muted']
+        if (finePointer(width)) {
+          const box = await row.boundingBox()
+          await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2, { steps: 4 })
+          expect(await row.evaluate((el) => el.matches(':hover')), `${cell}: the pointer rests on the row`).toBe(true)
+          await expectPrefix(root, '--color-text-secondary', `${cell} (d) the row hovered`)
+          states.push('hover: secondary')
+          await page.mouse.move(2, 2)
+        }
+        // the keyboard's focus: Tab lands on the row from the element before it
+        await row.focus()
+        await page.keyboard.press('Shift+Tab')
+        await page.keyboard.press('Tab')
+        expect(await row.evaluate((el) => document.activeElement === el), `${cell}: the keyboard focus lands on the row`).toBe(true)
+        expect(await row.evaluate((el) => el.matches(':focus-visible')), `${cell}: the row is focus-visible`).toBe(true)
+        expect(await row.evaluate((el) => el.matches(':hover')), `${cell}: the pointer stands off the focused row`).toBe(false)
+        await expectPrefix(root, '--color-text-secondary', `${cell} (d) the row keyboard-focused`)
+        states.push('focus: secondary')
+        const shotFocus = test.info().outputPath(`d-tab-focus-${theme}-${width}.png`)
+        await shotBox(page, (await row.locator('xpath=ancestor::ul[1]').first().boundingBox())!, shotFocus)
+        // the select: the row expands (a click's focus is no focus-visible)
+        await row.click()
+        await expect(row, `${cell}: the row is selected (expanded)`).toHaveClass(/(^|\s)sel(\s|$)/)
+        await page.mouse.move(2, 2)
+        expect(await row.evaluate((el) => el.matches(':hover')), `${cell}: the pointer stands off the selected row (its own fill alone)`).toBe(false)
+        const selected = await expectPrefix(root, '--color-text-secondary', `${cell} (d) the row selected`)
+        if (theme === 'light') expect(selected.ratio!, `${cell} (d): light about 6.69 selected`).toBeCloseTo(6.69, 1)
+        if (theme === 'dark') expect(selected.ratio!, `${cell} (d): dark about 7.75 selected`).toBeCloseTo(7.75, 1)
+        states.push('select: secondary')
+        const shot = test.info().outputPath(`d-tab-selected-${theme}-${width}.png`)
+        await shotBox(page, (await row.locator('xpath=ancestor::ul[1]').first().boundingBox())!, shot)
+        console.log(`shot ${cell} (d): ${shotFocus} ; ${shot}`)
+        console.log(`eid-prefix ${cell} (d): ${states.join(' | ')}`)
+        await clean(`${cell} (d): zero failed fetches`)
+      })
+
+      if (finePointer(width)) {
+        test("(e): the History base row's defect chip under the pointer reads the secondary token at AA on its own ground, the pixel beside", async ({ page, clean }) => {
+          test.setTimeout(90_000)
+          const world = await fixture()
+          await openTab(page, world, MATCHED_RESULT, 'detail-tab-history', theme, cell)
+          const base = page.locator(`li.tor-row-on[data-testid="history-run-${world.run}"]`)
+          await expect(base, `${cell}: the current run's row, banded`).toBeVisible()
+          const chip = base.locator(`[data-testid="entity-id-defect-${world.defect}"]`)
+          await expect(chip, `${cell}: the base row carries the matched defect's chip`).toBeVisible()
+          await expect(chip, `${cell}: the chip is the interactive chip`).toHaveClass(/(^|\s)tor-eid-chip(\s|$)/)
+          await page.mouse.move(2, 2)
+          await expectPrefix(chip, '--color-text-muted', `${cell} (e) the chip at rest`)
+          // UNDER THE POINTER (read at once: the card mode previews after
+          // 300 ms; its panel opens BESIDE the chip, never over it)
+          const box = await chip.boundingBox()
+          const rowBox = await base.boundingBox()
+          await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2, { steps: 3 })
+          expect(await chip.evaluate((el) => el.matches(':hover')), `${cell}: the pointer rests on the chip`).toBe(true)
+          // the hovered row, cropped at once (a crop needs no stability wait)
+          const shot = test.info().outputPath(`e-history-chip-${theme}-${width}.png`)
+          await shotBox(page, rowBox!, shot)
+          const hovered = await expectPrefix(chip, '--color-text-secondary', `${cell} (e) the chip under the pointer`)
+          if (theme === 'dark') expect(hovered.ratio!, `${cell} (e): dark about 5.62 (the ground repainted reads 3.86)`).toBeCloseTo(5.62, 1)
+          if (theme === 'light') expect(hovered.ratio!, `${cell} (e): light about 6.07`).toBeCloseTo(6.07, 1)
+          // THE CHIP'S OWN LAYERS: the opaque ground under the gradient tint
+          const chipLayers = hovered.chain.find((c) => c.startsWith('<button'))
+          expect(chipLayers, `${cell} (e): the chip paints an opaque ground and its tint (${hovered.chain.join(' < ')})`).toMatch(/^<button[^>]*> rgb\(\d+, \d+, \d+\) \+ /)
+          // THE PIXEL: the chip's dominant color while the pointer rests on it
+          // (the ink was read hovered, above: the prefix's colorRaw)
+          const px = await dominantColor(page, box!)
+          await page.mouse.move(2, 2)
+          await page.waitForTimeout(500)
+          const pixelRatio = await page.evaluate(
+            ({ color, ink }) => {
+              const t = (window as unknown as { __eid: PageTools }).__eid
+              const a = t.parse(color)
+              const b = t.parse(ink)
+              return a && b ? Math.round(t.ratio(a, b) * 100) / 100 : null
+            },
+            { color: px, ink: hovered.colorRaw },
+          )
+          console.log(`eid-prefix ${cell} (e): the chip's pixel ${px || '(no dominant color)'} under the hovered prefix ${hovered.colorRaw} reads ${pixelRatio ?? 'UNMEASURED'}:1 (the compositing: ${hovered.ratio}:1)`)
+          expect(pixelRatio, `${cell} (e): the prefix over the chip's own pixel measures (${px || 'no dominant color in the crop'})`).not.toBeNull()
+          expect(pixelRatio!, `${cell} (e): the prefix over the chip's own pixel at least 4.5:1`).toBeGreaterThanOrEqual(AA)
+          expect(Math.abs(pixelRatio! - hovered.ratio!), `${cell} (e): the compositing and the pixel agree to a sixth (${hovered.ratio} vs ${pixelRatio})`).toBeLessThanOrEqual(0.17)
+          console.log(`shot ${cell} (e): ${shot}`)
+          await clean(`${cell} (e): zero failed fetches`)
+        })
+      }
+    })
+  }
+}

@@ -28,7 +28,12 @@ L22's letterless glyph; G3, the template arm's reading of the classes a
 `:class` binding states; G4, a fill rule's conditional comma part excluded
 alone; G5, the step-up on an ancestor's fill; G6, the reader's true lines —
 each with its fixture pair), the waiver licence and the standing suite's
-tiers. The anatomy's laws (add-ui-page-anatomy, L26 to L36) run BESIDE that loop,
+tiers. A CHILD COMPONENT's own muted word under a host's fill (the
+per-file arm's blind set) is a true finding like any other: the step-up
+stands in the FILL's own file and reaches the child's root, which
+carries the word's ink (design-system, "An entity id's prefix steps on
+every fill that reaches it"); the cross-file arm that reads it
+mechanically is its own change, never a list and never a waiver. The anatomy's laws (add-ui-page-anatomy, L26 to L36) run BESIDE that loop,
 never in it: scoped to the migrated views (`designLaw/migratedViews.ts`,
 a list that only grows), over each migrated view's reach (its own file
 and its zone's components, minus the kept files), with zero violations,

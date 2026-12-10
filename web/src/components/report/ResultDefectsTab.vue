@@ -707,6 +707,22 @@ async function onDismissAskDone() {
 .rdt-row.sel .rdt-line2 {
   color: var(--color-text-secondary);
 }
+/* fix-entity-id-prefix-on-fill: the id's prefix steps with the row's three
+ * fills (L21, the muted-on-fill law — a child's word under a host's fill;
+ * the per-file scanner cannot see it). THE SHAPE: the step-up stands in the
+ * fill's own file and reaches the id's ROOT (`.tor-eid` carries the prefix's
+ * ink; the prefix span declares none), one rule, the hover and the
+ * keyboard-focus parts first, the at-rest part (the selected row) last. On
+ * the hover fill over the detail pane's primary surface the muted tier read
+ * 4.52:1 in both themes: the secondary tier reads 6.07:1 light and 5.62:1
+ * dark; on the selected row's accent fill 4.98:1 → 6.69:1 light and 6.24:1
+ * → 7.75:1 dark. `.rdt-idc` declares no colour: the root's tier is the
+ * primitive's alone */
+.rdt-row:hover .tor-eid,
+.rdt-row:focus-visible .tor-eid,
+.rdt-row.sel .tor-eid {
+  color: var(--color-text-secondary);
+}
 .rdt-title {
   flex: 1;
   min-width: 0;
@@ -731,7 +747,6 @@ async function onDismissAskDone() {
 }
 .rdt-idc {
   flex: none;
-  color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
 }
 .rdt-actions {

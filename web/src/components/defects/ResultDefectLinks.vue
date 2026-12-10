@@ -847,7 +847,6 @@ async function detach(link: ResultDefectLink) {
 }
 .rdl-cand-id {
   flex: none;
-  color: var(--color-text-secondary);
 }
 .rdl-cand-title {
   flex: 1;
@@ -874,5 +873,23 @@ async function detach(link: ResultDefectLink) {
   flex: none;
   color: var(--color-text-muted);
   font-size: var(--tor-text-min);
+}
+/* fix-entity-id-prefix-on-fill: the id's prefix steps to the secondary tier on
+ * every fill that reaches it (L21, the muted-on-fill law — a child's word
+ * under a host's fill; the per-file scanner cannot see it). THE SHAPE: the
+ * step-up stands in the fill's own file and reaches the id's ROOT
+ * (`.tor-eid` carries the prefix's ink; the prefix span declares none), so
+ * no `:deep()` and no host class in the primitive. The cursor's row (the
+ * keyboard's cursor and the pointer's are one state): 4.74:1 → 6.37:1 light
+ * and 3.67:1 → 4.56:1 dark on the hover fill over the panel's overlay; the
+ * match row (a fill AT REST, its `:hover` covered by the same step-up's
+ * specificity): 4.42:1 → 5.94:1 light at rest and 4.09:1 → 5.50:1 under the
+ * pointer (5.72:1 → 7.11:1 and 4.93:1 → 6.12:1 dark). The aria-disabled row
+ * reaches the step-up harmlessly: at its 0.7 opacity neither tier clears
+ * 4.5:1 (the disabled grammar's exemption). `.rdl-cand-id` declares no
+ * colour: the root's tier is the primitive's alone */
+.rdl-cand.active .tor-eid,
+.rdl-primary .tor-eid {
+  color: var(--color-text-secondary);
 }
 </style>

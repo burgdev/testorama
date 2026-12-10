@@ -3,8 +3,9 @@
  * rendering law (two-tone, mono, nowrap, title = the full id), the
  * variants, every action, the passthrough rule (never a fake badge),
  * the state-toned glyph, the keyboard path, the hit-area source pins
- * (24px fine / 44px coarse) and the dev warnings (foreign id, nesting
- * in a link).
+ * (24px fine / 44px coarse), the dev warnings (foreign id, nesting in a
+ * link) and the on-fill law of the prefix (the root carries its ink; the
+ * chip's fills pair theirs and keep the ground — fix-entity-id-prefix-on-fill).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
@@ -213,5 +214,44 @@ describe('TorEntityId — the hit-area source pins (24px fine / 44px coarse, per
     // the per-mode pairing exists (the chip overrides the text default)
     expect(src).toMatch(/\.tor-eid-chip\.tor-eid-btn::before\s*\{\s*inset: -3px;/)
     expect(src).toMatch(/\.tor-eid-chip\.tor-eid-btn::before\s*\{\s*inset: -13px -6px;/)
+  })
+})
+
+describe('TorEntityId — the root carries the prefix\'s ink (fix-entity-id-prefix-on-fill, the muted-on-fill law L21): the source pins', () => {
+  const file = readFileSync(join(import.meta.dirname, '..', '..', 'src', 'components', 'ui', 'TorEntityId.vue'), 'utf8')
+  /** the component's scoped style, its comments blanked (a declaration quoted
+   *  in a comment is never read as one) */
+  const style = /<style scoped>([\s\S]*?)<\/style>/.exec(file)![1]!.replace(/\/\*[\s\S]*?\*\//g, '')
+  /** the LAST declaration of `prop` in the rules `selector { … }` of the
+   *  style block (a later rule of the same selector wins, as in the cascade);
+   *  null when no rule of that selector declares the property */
+  const decl = (selector: string, prop: string): string | null => {
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const ruleRe = new RegExp(`(?:^|\\n)${esc(selector)}\\s*\\{([^{}]*)\\}`, 'g')
+    const declRe = new RegExp(`(?:^|[;{\\n])\\s*${esc(prop)}\\s*:\\s*([^;\\n]+)`, 'g')
+    let value: string | null = null
+    for (const rule of style.matchAll(ruleRe)) for (const d of rule[1]!.matchAll(declRe)) value = d[1]!.trim()
+    return value
+  }
+
+  it('the root reads --color-text-muted; the prefix span declares NO colour of its own (it inherits the root\'s, so a host\'s fill steps the id through the root); the tail primary; the passthrough muted', () => {
+    expect(decl('.tor-eid', 'color'), '.tor-eid (the root) reads the muted token').toBe('var(--color-text-muted)')
+    expect(decl('.tor-eid-pfx', 'color'), '.tor-eid-pfx declares no colour: the root carries the prefix\'s ink').toBeNull()
+    expect(decl('.tor-eid-tail', 'color')).toBe('var(--color-text-primary)')
+    expect(decl('.tor-eid-plain', 'color')).toBe('var(--color-text-muted)')
+  })
+
+  it('the interactive chip pairs the secondary ink in the same rule as each of its fills and KEEPS ITS OWN GROUND: no background shorthand on either state rule, the tint a background-image layer over the rest rule\'s ground', () => {
+    expect(decl('.tor-eid-chip.tor-eid-btn', 'background'), 'the rest rule lays the chip\'s ground').toBe('var(--color-bg-primary)')
+    for (const [state, fill] of [
+      [':hover', '--color-control-bg-hover'],
+      [':active', '--color-control-bg-active'],
+    ] as const) {
+      const rule = `.tor-eid-chip.tor-eid-btn${state}`
+      expect(decl(rule, 'color'), `${rule} names the secondary token`).toBe('var(--color-text-secondary)')
+      expect(decl(rule, 'background'), `${rule}: no background shorthand (it would repaint the ground, and the pair would depend on the host)`).toBeNull()
+      expect(decl(rule, 'background-color'), `${rule}: no background-color (the same repaint, in longhand)`).toBeNull()
+      expect(decl(rule, 'background-image'), `${rule} lays its tint as a background-image layer`).toBe(`linear-gradient(var(${fill}), var(${fill}))`)
+    }
   })
 })

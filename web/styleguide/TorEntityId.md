@@ -37,10 +37,20 @@ pins. Without the `ENTITY_CARDS` provider the card degrades to copy.
 ## Rendering law
 
 - `.tor-mono .tor-nums`, nowrap, `--tor-text-min` (ids are content —
-  readers cite them), `text-secondary`.
+  readers cite them); the root `.tor-eid` reads `--color-text-muted`.
 - **Two-tone**: the prefix (`RUN-`) muted, the 7-char tail in primary
   ink — the tail is the only part that distinguishes one id from
-  another.
+  another. THE ROOT CARRIES THE PREFIX'S INK: the prefix span declares
+  no colour of its own (it inherits the root's), so a fill that reaches
+  an id steps the prefix THROUGH ITS ROOT, to `--color-text-secondary`,
+  in the fill's OWN file — `.the-fill .tor-eid`, the G5 step-up shape
+  (`fix-entity-id-prefix-on-fill`; design-system, "An entity id's prefix
+  steps on every fill that reaches it"). Never a colour on the root from
+  a host (the root's tier is the primitive's alone), never `:deep()`,
+  never a host's class in the primitive. The interactive chip's own two
+  fills pair their ink in the same rule and keep the chip's opaque
+  ground under the tint (a `background-image` layer), so their pair is
+  the same on every surface.
 - `title` is always the FULL id; interactive ids title
   `${noun} ${id}` plus the action hint.
 - The chip: 18px height, control radius, 1px subtle border, padding

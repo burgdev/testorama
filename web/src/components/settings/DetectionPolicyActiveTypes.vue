@@ -662,6 +662,17 @@ onMounted(arrive)
 .dp-row:hover {
   background: var(--color-accent-bg-subtle);
 }
+/* fix-entity-id-prefix-on-fill: the row's id prefix steps under the pointer
+ * (L21, the muted-on-fill law — a child's word under a host's fill; the
+ * per-file scanner cannot see it). THE SHAPE: the step-up stands in the
+ * fill's own file and reaches the id's ROOT (`.tor-eid` carries the prefix's
+ * ink; the prefix span declares none); a hover-only fill, so no at-rest
+ * part. On the accent fill over the card's primary surface the muted tier
+ * read 4.98:1 light and 6.24:1 dark (over AA, muted on a fill against the
+ * law's letter): the secondary tier reads 6.69:1 and 7.75:1 */
+.dp-row:hover .tor-eid {
+  color: var(--color-text-secondary);
+}
 /* F1: a stored-but-forbidden row reads as kept, not offered */
 .dp-row.is-forbidden,
 .dp-row.is-unresolved {
