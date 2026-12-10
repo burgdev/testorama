@@ -25,8 +25,19 @@
  *     holds a field and notes, so the popover kind is `dialog` and the
  *     options' list is the one listbox; an option is its row's own
  *     button and a list item takes no role of its own (presentation).
+ *   - THE KEYBOARD MODEL (fix-milestone-picker-keyboard-model; the run
+ *     switcher's cursor law, the filter picker's and the grouping
+ *     picker's combobox laws, the WAI-ARIA combobox pattern): THE FIELD
+ *     HOLDS FOCUS, THE ARROWS WALK THE OPTIONS AND THE FIELD NAMES ITS
+ *     CURSOR. Measured before it, on the tip, in Chromium at 1440 and
+ *     at 390: every open called focus on the field and then on the
+ *     engine's panel, so focus rested where no key of the picker acted;
+ *     by Tab alone the reader stood on EVERY option in turn (eleven
+ *     Tabs to leave a ten-row list); and an assigned run's first open
+ *     put the cursor on the clear row, so an Enter on the field CLEARED
+ *     the assignment. Each law's comment stands at its code.
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { MilestoneItem, TestRunMilestone } from '@/api/types'
 import { assignRunMilestone, createMilestone, fetchMilestones } from './api'
 import { errorLine } from '@/lib/errorText'
@@ -55,9 +66,24 @@ const loading = ref(false)
 const loadError = ref('')
 const rows = ref<MilestoneItem[]>([])
 const acting = ref(false)
-const cursor = ref(0) // highlighted option index
+/** THE CURSOR BELONGS TO AN OPTION, NEVER TO A POSITION (the run
+ *  switcher's law, fix-switcher-cursor-after-filter): the state is the
+ *  option under the cursor, by key, or nowhere (null); the row's index,
+ *  the fill, the selection and the descendant are all DERIVED from it,
+ *  so none can name another option than the one held. Measured on the
+ *  tip, an index as the state: after a search the cursor fell off the
+ *  list in three of four cells (no fill, Enter quiet) and in the fourth
+ *  rested on whichever row had taken its index. */
+const cursorKey = ref<string | null>(null)
 const searchEl = ref<HTMLInputElement | null>(null)
 const listEl = ref<HTMLElement | null>(null)
+
+/** per-instance ids (the engine's `panelId` shape): the unassigned runs
+ *  lane mounts one picker per row, and a closing panel stays mounted
+ *  through its 120ms exit fade beside the next picker's open one (two
+ *  alike red axe's duplicate-id) */
+const uid = useId()
+const listboxId = `mst-${uid.replace(/[^a-zA-Z0-9-]/g, '')}-list`
 
 /** assignable targets: kind=milestone, not archived (iterations are
  *  date-window entities; archived entities take no new runs) */
@@ -85,6 +111,49 @@ const options = computed<Option[]>(() => {
   return out
 })
 
+/** an option's identity (the row's key too): its kind, its id and its
+ *  name; the create option is a NEW option at every letter (its name is
+ *  the typed one), so the cursor never rests on a name it no longer sees */
+function optionKey(o: Option): string {
+  return `${o.kind}:${o.id}:${o.name}`
+}
+
+/** a row's id: its option's key under the listbox's id (never an index:
+ *  a screen reader's announcement stays on the option when the rows
+ *  re-order under a search) */
+function optionId(o: Option): string {
+  return `${listboxId}-${optionKey(o).replace(/[^a-zA-Z0-9_-]/g, '-')}`
+}
+
+/** THE LISTBOX'S EXISTENCE is this ONE computed, the template's own
+ *  condition (the notes stand while it is false, the list while it is
+ *  true): the settle, the arrows, the descendant and aria-expanded all
+ *  read it, so no two of them can disagree. A listbox stands under the
+ *  panel exactly while the list is not loading, shows no error and holds
+ *  an option. */
+const listboxShown = computed(() => !loading.value && !loadError.value && options.value.length > 0)
+
+/** LISTED means RENDERED under the listbox of the OPEN panel (the run
+ *  switcher's `settleCursor`: with no rows the cursor rests nowhere).
+ *  The template renders the listbox in its last branch alone: while the
+ *  list loads, and on its error, `options` still holds an assigned run's
+ *  clear option or a typed name's create option with NO row under the
+ *  panel, and there the cursor rests nowhere, the arrows and Enter are
+ *  quiet, and the settle runs when the listbox appears. (Measured on the
+ *  tip, a cursor bound to the options alone: ArrowDown in an assigned
+ *  run's first load rested it on the unrendered clear option, and Enter
+ *  CLEARED the assignment.) The panel closed lists nothing: the open
+ *  hands the cursor its home afresh (the rows cached, at once). */
+const listed = computed<Option[]>(() => (open.value && listboxShown.value ? options.value : []))
+
+/** the cursor's row, derived: nowhere unless its option is listed */
+const cursorIndex = computed(() => (cursorKey.value === null ? -1 : listed.value.findIndex((o) => optionKey(o) === cursorKey.value)))
+const cursorOption = computed<Option | null>(() => (cursorIndex.value >= 0 ? (listed.value[cursorIndex.value] ?? null) : null))
+/** the descendant: the cursor's option's id exactly while the cursor
+ *  rests on an option, ABSENT while it rests nowhere (a reference to
+ *  nothing reds axe's aria-valid-attr-value, critical) */
+const activeDescendant = computed(() => (cursorOption.value ? optionId(cursorOption.value) : undefined))
+
 async function ensureLoaded() {
   if (rows.value.length || loading.value) return
   loading.value = true
@@ -104,42 +173,72 @@ async function ensureLoaded() {
 
 /** the popover's v-model (S5, §3.6: TorPopover owns anchoring,
  * outside-close, Esc and the focus return — the document mousedown
- * listener is retired with it, L4). Opening is the combobox law:
- * reset the cursor + filter, load lazily, focus the search. */
-async function onOpen(v: boolean) {
+ * listener is retired with it, L4): the open resets the search and
+ * loads lazily. The cursor is the settle's (below): the closed panel
+ * lists nothing, so the open's first flush hands it its home. THE
+ * LANDING IS THE WATCHER'S, not this handler's. */
+function onOpen(v: boolean) {
   open.value = v
-  if (v) {
-    cursor.value = 0
-    query.value = ''
-    void ensureLoaded()
-    await nextTick()
-    searchEl.value?.focus()
-  } else {
-    query.value = ''
-  }
+  if (v) void ensureLoaded()
+  query.value = ''
 }
+
+/** THE OPEN LANDS ON THE FILTER FIELD (the house shape: the grouping
+ *  picker, the filter picker and the run switcher land from a watcher on
+ *  the open). THE ORDER, read against TorPopover's `openNow`: the engine
+ *  emits `update:open` and THEN queues its own K2 call (`nextTick(() =>
+ *  panel.focus())`) on the flush promise; this watcher's callback runs
+ *  INSIDE the flush and chains its own call on that same promise,
+ *  second: the panel first, the field after it. A focus call awaited
+ *  INSIDE the `update:open` handler is chained FIRST and undone by the
+ *  engine's (the tip, measured: every open rested focus on the panel,
+ *  where no key of the picker acted). The engine does not move: K2 moves
+ *  focus INTO the panel, and where in the panel is the host's. */
+watch(open, async (v) => {
+  if (!v) return
+  await nextTick()
+  if (open.value) searchEl.value?.focus()
+})
 
 function close() {
   open.value = false
   query.value = ''
 }
 
-function moveCursor(delta: number) {
-  const n = options.value.length
-  if (!n) return
-  cursor.value = (cursor.value + delta + n) % n
-  const el = listEl.value?.children[cursor.value] as HTMLElement | undefined
-  el?.scrollIntoView({ block: 'nearest' })
+/** HOME: the run's own row, the option of its current assignment where
+ *  listed; a run that shows no assignment, or one whose milestone is not
+ *  listed (archived), has none (the tip's home was the first row:
+ *  measured, an Enter at an assigned run's first open cleared it, and at
+ *  an unassigned run's open assigned the newest milestone) */
+function home(list: Option[]): Option | undefined {
+  const cur = props.milestone
+  if (!cur) return undefined
+  return list.find((o) => o.kind === 'milestone' && o.id === cur.id)
 }
 
-/** pre-select the current milestone's option when opening with an
- *  assignment (keyboard flows start at "where you are") */
-watch(open, (v) => {
-  if (v && props.milestone) {
-    const i = options.value.findIndex((o) => o.kind === 'milestone' && o.id === props.milestone?.id)
-    cursor.value = i >= 0 ? i : 0
+/** THE CURSOR's LAW on a change of the listed options (the run
+ *  switcher's `settleCursor`): the cursor stays on its option wherever
+ *  that one is still listed, at its new place; else, under a search, on
+ *  the first milestone matched and, with none, on the create option;
+ *  else, at rest, on the run's own row and, where the run has none,
+ *  nowhere. A search never rests the cursor on the clear option by its
+ *  own hand. The watcher fires on every change of the LISTED options,
+ *  the lazy answer landing and the listbox appearing among them, and on
+ *  the open itself (the closed panel lists nothing): so a cached open
+ *  hands the cursor its home at once. */
+function settleCursor() {
+  const list = listed.value
+  if (cursorKey.value !== null && list.some((o) => optionKey(o) === cursorKey.value)) return
+  let next: Option | undefined
+  if (q.value) {
+    next = list.find((o) => o.kind === 'milestone') ?? list.find((o) => o.kind === 'create')
+  } else {
+    next = home(list)
   }
-})
+  cursorKey.value = next ? optionKey(next) : null
+}
+
+watch(listed, settleCursor)
 
 const actionError = ref('')
 
@@ -176,6 +275,36 @@ async function commit(opt: Option) {
   }
 }
 
+/** THE ARROWS walk every LISTED option and wrap; from nowhere ArrowDown
+ *  takes the first and ArrowUp the last (the run switcher's and the
+ *  WAI-ARIA combobox's shape; the grouping picker takes both arrows from
+ *  nowhere to its first row, a house split this picker does not
+ *  follow). With no listbox under the panel (a load, its error) both are
+ *  quiet. The clear and the create options are reached by this walk
+ *  alone. */
+function moveCursor(delta: 1 | -1) {
+  const list = listed.value
+  const n = list.length
+  if (!n) return
+  const at = cursorIndex.value
+  const to = at < 0 ? (delta > 0 ? 0 : n - 1) : (at + delta + n) % n
+  const opt = list[to]
+  if (!opt) return
+  cursorKey.value = optionKey(opt)
+  scrollRowIntoView(to)
+}
+
+/** the cursor's row scrolled into view (the list's own item at the
+ *  cursor's index: the rows are the listed options, in order) */
+function scrollRowIntoView(index: number) {
+  const el = listEl.value?.children[index] as HTMLElement | undefined
+  if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' })
+}
+
+/** the combobox keys ride the field, which holds focus (the landing's
+ *  law). Tab and Escape stay the engine's: unswallowed here, they bubble
+ *  to the panel's own handler (K3 closes at the field, the panel's one
+ *  tabbable control). */
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'ArrowDown') {
     e.preventDefault()
@@ -185,11 +314,35 @@ function onKeydown(e: KeyboardEvent) {
     moveCursor(-1)
   } else if (e.key === 'Enter') {
     e.preventDefault()
-    const opt = options.value[cursor.value]
+    // A REPEATED keydown commits nothing: Enter held from the trigger's
+    // own activation repeats onto the field the landing just focused
+    // (measured on the tip: the keydown with `repeat` set committed the
+    // row under the cursor). The guard reads Enter ALONE and never the
+    // top of this handler: set there it would kill the arrows' own
+    // repeat, the held-arrow walk.
+    if (e.repeat) return
+    const opt = cursorOption.value
+    // Enter commits the cursor's option and is quiet nowhere: after a
+    // failed load alike, where the tip committed an option by index
+    // with no row under the panel
     if (opt) void commit(opt)
   }
-  // Escape is the layer stack's (§7.3's one owner — focus returns to
-  // the trigger); the old local handler is retired with the engine
+}
+
+/** THE PRESS (the keyboard model's sixth law): a pointer press on the
+ *  picker's content but the field keeps the field's focus. The default
+ *  of a mousedown is the focus move: onto the list's scroller (the gap
+ *  between two rows is its box) or onto the engine's panel (the nearest
+ *  focusable ancestor of a note or of the content's own padding), where
+ *  no key of the picker acts (measured on the tip). The content root's
+ *  own press cancels it; the field's own press keeps it (the caret, the
+ *  selection); a row's click still fires and commits. The engine panel's
+ *  own 12px padding round this content is the engine's, untouched: a
+ *  press there rests focus on the panel, and one Tab returns to the
+ *  field. */
+function onContentMousedown(e: MouseEvent) {
+  if (e.target === searchEl.value) return
+  e.preventDefault()
 }
 
 /** the trigger label: the milestone name when assigned; explicit
@@ -251,39 +404,57 @@ const label = computed(() =>
       <div
         class="mst-pop"
         data-testid="milestone-pop"
+        @mousedown="onContentMousedown"
       >
+        <!-- THE FIELD IS THE COMBOBOX THAT NAMES ITS CURSOR: the role, the
+             autocomplete, the listbox it controls (kept while the listbox
+             is away: under aria-expanded false the reference passes axe),
+             aria-expanded by the LISTBOX's EXISTENCE and the descendant by
+             the cursor (absent nowhere: a reference to nothing reds axe
+             critical). The accessible name stays. -->
         <input
           ref="searchEl"
           v-model="query"
           class="mst-search tor-ring-inset"
           type="text"
+          role="combobox"
+          aria-autocomplete="list"
           placeholder="Filter or type a new name…"
           aria-label="Filter milestones or create one"
           data-testid="milestone-search"
+          :aria-controls="listboxId"
+          :aria-expanded="listboxShown"
+          :aria-activedescendant="activeDescendant"
           @keydown="onKeydown"
         >
-        <p
-          v-if="loading"
-          class="mst-note"
-        >
-          Loading milestones…
-        </p>
-        <p
-          v-else-if="loadError"
-          class="mst-note bad"
-          role="alert"
-          data-testid="milestone-load-error"
-        >
-          {{ loadError }}
-        </p>
-        <p
-          v-else-if="!options.length"
-          class="mst-note"
-        >
-          No milestones yet: type a name below to create the first.
-        </p>
+        <!-- THE LISTBOX'S EXISTENCE is `listboxShown`, this chain's own
+             condition: the notes stand while no listbox does, the list
+             while one does (no two readers can disagree) -->
+        <template v-if="!listboxShown">
+          <p
+            v-if="loading"
+            class="mst-note"
+          >
+            Loading milestones…
+          </p>
+          <p
+            v-else-if="loadError"
+            class="mst-note bad"
+            role="alert"
+            data-testid="milestone-load-error"
+          >
+            {{ loadError }}
+          </p>
+          <p
+            v-else
+            class="mst-note"
+          >
+            No milestones yet: type a name below to create the first.
+          </p>
+        </template>
         <ul
           v-else
+          :id="listboxId"
           ref="listEl"
           class="mst-list"
           role="listbox"
@@ -291,18 +462,26 @@ const label = computed(() =>
         >
           <li
             v-for="(opt, i) in options"
-            :key="opt.kind + opt.id + opt.name"
+            :key="optionKey(opt)"
             role="presentation"
           >
+            <!-- THE OPTIONS ARE NO TAB STOPS: each row keeps its button
+                 and takes tabindex -1 and an id; the field is the panel's
+                 one tabbable control, so Tab from it is the engine's K3.
+                 The cursor's option is the listbox's ONE aria-selected
+                 option (the pick is told by the trigger's name and the
+                 current row's own style); the hover moves the cursor. -->
             <button
+              :id="optionId(opt)"
               type="button"
               class="mst-opt tor-ring-inset"
-              :class="{ cur: opt.kind === 'milestone' && milestone?.id === opt.id, hi: i === cursor }"
+              :class="{ cur: opt.kind === 'milestone' && milestone?.id === opt.id, hi: i === cursorIndex }"
               role="option"
-              :aria-selected="opt.kind === 'milestone' && milestone?.id === opt.id"
+              :aria-selected="i === cursorIndex"
+              :tabindex="-1"
               :data-testid="`mst-opt-${opt.kind}`"
               :disabled="acting"
-              @mouseenter="cursor = i"
+              @mouseenter="cursorKey = optionKey(opt)"
               @click="commit(opt)"
             >
               <TorIcon

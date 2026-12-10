@@ -17,6 +17,8 @@
  *   409        an archived/iteration target keeps the dropdown open and
  *              shows the server's guidance
  *   degraded   a 404 (routes not mounted) states that plainly
+ *   keys       THE KEYBOARD MODEL (fix-milestone-picker-keyboard-model, the
+ *              last section: pins 1 to 8 with their mutants)
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -31,7 +33,7 @@ vi.mock('@/api/client', () => ({
 }))
 
 const MilestoneCombobox = (await import('@/components/milestones/MilestoneCombobox.vue')).default
-import type { MilestoneItem } from '@/api/types'
+import type { MilestoneItem, TestRunMilestone } from '@/api/types'
 
 const mst = (over: Partial<MilestoneItem> = {}): MilestoneItem => ({
   id: 'mst_open',
@@ -316,7 +318,9 @@ describe('MilestoneCombobox', () => {
     const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
     await openBox(w)
     const trigger = w.find('[data-testid="milestone-trigger"]')
-    const panel = popEl('[data-testid="milestone-search"]')!.closest('[role]') as HTMLElement
+    // the panel by its own class: the field carries a role of its own since the
+    // keyboard model (role="combobox"), so `closest('[role]')` stops there
+    const panel = popEl('[data-testid="milestone-search"]')!.closest('.tor-pop') as HTMLElement
     expect(panel.getAttribute('role')).toBe('dialog')
     expect(panel.getAttribute('aria-label')).toBe('Milestone')
     expect(trigger.attributes('aria-haspopup')).toBe('dialog')
@@ -377,5 +381,505 @@ describe('the cursor\'s option steps its meta to the secondary tier (fix-l21-mut
   it('the step-up stands alone as one rule of one selector (the scanner\'s step-up shape)', () => {
     const raw = readFileSync(join(import.meta.dirname, '..', FILE), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     expect(raw).toMatch(/^\.mst-opt\.hi \.mst-opt-meta \{/m)
+  })
+})
+
+// ── fix-milestone-picker-keyboard-model (design 5: pins 1 to 8 and the
+// mutants that red them; pin 9's guards are the standing cells above,
+// unedited): THE FIELD HOLDS FOCUS, THE ARROWS WALK THE OPTIONS AND THE FIELD
+// NAMES ITS CURSOR. THE JSdom FORM (the design's hazard 1): jsdom walks no
+// Tab, so the cells dispatch the keydown ON the field and read
+// `defaultPrevented` and the trigger after the fade; the landing cell reads
+// `document.activeElement` after the click (the outcome, never the order).
+// The descendant is compared with the selected option's id (a relation),
+// never a literal index: the row ids are the options' own (hazard 4). The
+// lazy answer is DEFERRED until after the open (hazard 2); the repeated Enter
+// is DISPATCHED with `repeat: true` (hazard 8). ON THE TIP (`bf3202af`), RED:
+// the landing (the panel holds focus after the click), the Tab reach (a Tab on
+// the field is not intercepted: the options are tabbable), the combobox's set,
+// home, the settle, the held Enter and the press. ───────────────────────────
+
+const K_FIELD = '[data-testid="milestone-search"]'
+const K_PANEL = '.tor-pop'
+const K_LIST = '[role="listbox"]'
+const kField = () => popEl(K_FIELD) as HTMLInputElement | null
+const kPanel = () => popEl(K_PANEL) as HTMLElement | null
+const kOptions = () => popAll('[role="option"]') as HTMLElement[]
+const kNames = () => kOptions().map((o) => (o.querySelector('.mst-opt-name')?.textContent ?? '').trim())
+const kTriggerExpanded = (w: ReturnType<typeof mount>) => w.find('[data-testid="milestone-trigger"]').attributes('aria-expanded')
+/** the exit fade of the engine's close, and a margin */
+const kFade = () => new Promise((r) => setTimeout(r, 200))
+
+const K_ROWS: MilestoneItem[] = [
+  mst(),
+  mst({ id: 'mst_s43', name: 'Sprint 43' }),
+  mst({ id: 'mst_s44', name: 'Sprint 44' }),
+  mst({ id: 'mst_r15', name: 'Release 1.5' }),
+]
+const K_ASSIGNED = { id: 'mst_open', name: '1.4.0', source: 'manual' } satisfies TestRunMilestone
+
+type KWrite = { url: string; body: Record<string, unknown> }
+/** the list answers what `list` returns (a deferred promise while a cell
+ *  holds the lazy answer back: hazard 2); every write is recorded; a create
+ *  answers `mst_created` under the name it was asked for */
+function kApi(list: () => Promise<MilestoneItem[]>, onList?: () => void) {
+  const writes: KWrite[] = []
+  let lists = 0
+  apiMock.mockImplementation(async (url: string, opts?: { method?: string; body?: unknown }) => {
+    const u = String(url)
+    if (opts?.method === 'POST') {
+      const body = (opts?.body ?? {}) as Record<string, unknown>
+      writes.push({ url: u, body })
+      if (u.endsWith('/milestones')) return { data: mst({ id: 'mst_created', name: String(body.name) }) }
+      return {}
+    }
+    if (u.endsWith('/milestones')) {
+      lists++
+      onList?.()
+      return { data: await list() }
+    }
+    return {}
+  })
+  return {
+    writes,
+    lists: () => lists,
+    assigns: () => writes.filter((w) => w.url.includes('/testruns/')).map((w) => w.body),
+    creates: () => writes.filter((w) => w.url.endsWith('/milestones')).map((w) => w.body),
+  }
+}
+
+function kDeferred() {
+  let release!: (rows: MilestoneItem[]) => void
+  let reject!: (err: Error) => void
+  const promise = new Promise<MilestoneItem[]>((res, rej) => {
+    release = res
+    reject = rej
+  })
+  return { promise, release, reject }
+}
+
+type KFact = {
+  role: string | null
+  autocomplete: string | null
+  controls: string | null
+  expanded: string | null
+  descendant: string | null
+  list: boolean
+  listId: string | null
+  /** the ids of the options reading aria-selected="true" */
+  selected: string[]
+  options: { id: string; name: string; kind: string; tabindex: string | null; selected: boolean }[]
+  focus: 'field' | 'panel' | 'other'
+}
+
+/** the picker's state as facts, read from the document (the panel teleports) */
+function kFacts(): KFact {
+  const f = kField()
+  const sel = kOptions().filter((o) => o.getAttribute('aria-selected') === 'true').map((o) => o.id)
+  return {
+    role: f?.getAttribute('role') ?? null,
+    autocomplete: f?.getAttribute('aria-autocomplete') ?? null,
+    controls: f?.getAttribute('aria-controls') ?? null,
+    expanded: f?.getAttribute('aria-expanded') ?? null,
+    descendant: f?.getAttribute('aria-activedescendant') ?? null,
+    list: !!popEl(K_LIST),
+    listId: popEl(K_LIST)?.id ?? null,
+    selected: sel,
+    options: kOptions().map((o) => ({
+      id: o.id,
+      name: (o.querySelector('.mst-opt-name')?.textContent ?? '').trim(),
+      kind: o.dataset.testid ?? '',
+      tabindex: o.getAttribute('tabindex'),
+      selected: o.getAttribute('aria-selected') === 'true',
+    })),
+    focus: document.activeElement === f ? 'field' : document.activeElement === kPanel() ? 'panel' : 'other',
+  }
+}
+const kDesc = (f: KFact): string =>
+  `rows [${f.options.map((o) => `${o.name}${o.selected ? '*' : ''}`).join(' | ')}] descendant ${JSON.stringify(f.descendant)} selected ${JSON.stringify(f.selected)} expanded ${JSON.stringify(f.expanded)} list ${f.list}`
+
+/** the field is the combobox: its role, its autocomplete, the listbox it controls */
+function expectCombobox(at: string, expanded: boolean): void {
+  const f = kFacts()
+  expect.soft(f.role, `${at}: the field reads role="combobox"`).toBe('combobox')
+  expect.soft(f.autocomplete, `${at}: the field reads aria-autocomplete="list"`).toBe('list')
+  expect.soft(f.controls, `${at}: the field names the listbox it controls`).toBeTruthy()
+  if (f.list) expect.soft(f.controls, `${at}: aria-controls is the listbox's own id`).toBe(f.listId)
+  expect.soft(f.expanded, `${at}: aria-expanded reads ${expanded ? 'true (the listbox is under the panel)' : 'false (no listbox is under the panel)'}`).toBe(expanded ? 'true' : 'false')
+}
+
+/** THE RELATION (hazard 4): the cursor rests on the option named `name`:
+ *  exactly one option reads aria-selected="true", it is that option, and the
+ *  field's aria-activedescendant is THAT option's id */
+function expectCursorOn(name: string, at: string): void {
+  const f = kFacts()
+  expect.soft(f.list, `${at}: the listbox is under the panel (${kDesc(f)})`).toBe(true)
+  expect.soft(f.options.map((o) => o.name), `${at}: the listed options`).toContain(name)
+  const sel = f.options.filter((o) => o.selected)
+  expect.soft(f.selected, `${at}: exactly one option reads aria-selected="true" (${kDesc(f)})`).toHaveLength(1)
+  expect.soft(sel[0]?.name ?? null, `${at}: the selected option is "${name}" (${kDesc(f)})`).toBe(name)
+  expect.soft(f.descendant, `${at}: the field names the selected option's id (${kDesc(f)})`).toBe(sel[0]?.id ?? '__nothing selected__')
+}
+
+/** the cursor rests nowhere: the field names nothing and no option is selected */
+function expectCursorNowhere(at: string): void {
+  const f = kFacts()
+  expect.soft(f.descendant, `${at}: the field names no descendant (${kDesc(f)})`).toBeNull()
+  expect.soft(f.selected, `${at}: no option reads selected (${kDesc(f)})`).toEqual([])
+}
+
+/** a keydown dispatched ON the field (where the landing put focus) */
+function kKey(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+  const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+  kField()?.dispatchEvent(ev)
+  return ev
+}
+/** a search typed up to `value` (a letter at a time: each call one letter more) */
+async function kType(value: string): Promise<void> {
+  await typeInto(K_FIELD, value)
+}
+/** close through the trigger's own click, past the exit fade */
+async function kClose(w: ReturnType<typeof mount>): Promise<void> {
+  await w.find('[data-testid="milestone-trigger"]').trigger('click')
+  await kFade()
+}
+
+describe('the keyboard model: the field holds focus, the arrows walk the options, the field names its cursor (fix-milestone-picker-keyboard-model, pins 1 to 8)', () => {
+  it('pin 1: the open lands on the filter field (a click: focus rests on the field; on the tip the engine panel took it back)', async () => {
+    kApi(async () => K_ROWS)
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
+    await openBox(w)
+    expect(kPanel(), 'the panel is up').toBeTruthy()
+    // the outcome, never the order (hazard 1)
+    expect(kFacts().focus, 'focus rests on the filter field').toBe('field')
+  })
+
+  it('pin 2: the options are no tab stops: every row carries tabindex -1 and an id of its own, the list none; a Tab on the field is intercepted (K3: the field is the panel one tabbable) and the panel is gone after the fade', async () => {
+    kApi(async () => K_ROWS)
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1', milestone: K_ASSIGNED }, attachTo: document.body })
+    await openBox(w)
+    // the facts first: an assigned run lists the clear row and the four milestones
+    expect(kNames()).toEqual(['Unassigned', '1.4.0', 'Sprint 43', 'Sprint 44', 'Release 1.5'])
+    for (const o of kOptions()) {
+      expect.soft(o.getAttribute('tabindex'), `the row "${(o.querySelector('.mst-opt-name')?.textContent ?? '').trim()}" is no tab stop`).toBe('-1')
+      expect.soft(o.id, 'every row carries an id the field can name').not.toBe('')
+    }
+    expect.soft(new Set(kOptions().map((o) => o.id)).size, 'no two rows share an id').toBe(kOptions().length)
+    expect.soft(popEl(K_LIST)?.hasAttribute('tabindex'), 'the list carries no tabindex').toBe(false)
+    // the engine's own reader, mirrored: the tabbable candidates under the panel
+    const tabbables = Array.from(kPanel()!.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')).filter((el) => el.getAttribute('tabindex') !== '-1' && !el.matches(':disabled'))
+    expect.soft(tabbables, 'the field is the panel one tabbable control').toEqual([kField()])
+    kField()!.focus()
+    const tab = kKey('Tab')
+    expect.soft(tab.defaultPrevented, 'a Tab on the field is intercepted: the field is the panel last tabbable, so K3 closes').toBe(true)
+    await kFade()
+    expect.soft(kTriggerExpanded(w), 'the panel is gone after the fade').toBe('false')
+  })
+
+  it('pin 3: the field is the combobox that names its cursor: the descendant equals the one selected option id, moves with the arrows and the hover, and is absent with the cursor nowhere', async () => {
+    kApi(async () => K_ROWS)
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
+    await openBox(w)
+    expect(kNames(), 'the listed options').toEqual(['1.4.0', 'Sprint 43', 'Sprint 44', 'Release 1.5'])
+    expectCombobox('at open', true)
+    expectCursorNowhere('at open (an unassigned run: the cursor rests nowhere)')
+    // the reference is kept while the listbox is away: the list appears, and the field controls IT
+    const controls = kFacts().controls
+    kKey('ArrowDown')
+    await flushPromises()
+    expectCursorOn('1.4.0', 'ArrowDown from nowhere takes the first')
+    kKey('ArrowDown')
+    await flushPromises()
+    expectCursorOn('Sprint 43', 'ArrowDown again')
+    // the pointer's hover moves the cursor to the option under it (the fourth listed)
+    kOptions()[3]!.dispatchEvent(new MouseEvent('mouseenter'))
+    await flushPromises()
+    expectCursorOn('Release 1.5', 'the pointer enters its row')
+    expect.soft(kFacts().controls, 'aria-controls keeps naming the listbox').toBe(controls)
+    // a search drops the hovered row: the descendant follows the cursor onto a row that IS under the panel (a stale reference reds axe critical)
+    await kType('1.4')
+    expect(kNames(), 'the search lists its match and the create option (the name is no exact match)').toEqual(['1.4.0', '1.4'])
+    expectCursorOn('1.4.0', 'after a search that dropped the hovered row: the first milestone matched')
+    const named = kFacts().descendant
+    expect.soft(named ? document.getElementById(named) : null, 'the descendant resolves to an element under the document').toBeTruthy()
+  })
+
+  it('pin 4: an assigned run FIRST open (the lazy answer deferred until after the open): nowhere while the list loads, then the cursor on the current row, named and selected; Enter writes that same milestone and closes', async () => {
+    const d = kDeferred()
+    const api = kApi(() => d.promise)
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1', milestone: K_ASSIGNED }, attachTo: document.body })
+    await openBox(w)
+    expect(api.lists(), 'the lazy load is asked once at the open').toBe(1)
+    expectCursorNowhere('the first open, the list still to load')
+    kKey('Enter')
+    await flushPromises()
+    expect.soft(api.writes, 'Enter is quiet while nothing is named').toEqual([])
+    expect.soft(kTriggerExpanded(w), 'the picker stays open').toBe('true')
+    d.release(K_ROWS)
+    await flushPromises()
+    expect(kNames(), 'the answer lists the clear row and the four milestones').toEqual(['Unassigned', '1.4.0', 'Sprint 43', 'Sprint 44', 'Release 1.5'])
+    expectCombobox('the lazy answer landed', true)
+    expectCursorOn('1.4.0', 'the lazy answer landed: the cursor on the current assignment option')
+    kKey('Enter')
+    await flushPromises()
+    expect(api.assigns(), 'Enter writes the current milestone (the manual source: a pick, the current option alike)').toEqual([{ milestoneId: 'mst_open' }])
+    expect(w.emitted('assigned')).toEqual([['mst_open']])
+    // the panel leaves through the engine 120ms exit fade: the OPEN panel is what must be gone
+    expect(document.querySelector('.tor-pop:not(.tor-pop-closing) [data-testid="milestone-pop"]')).toBeNull()
+  })
+
+  it('pin 4: an unassigned run opens with its rows cached (a second open): nothing named, no option selected, Enter is quiet and the run stays unassigned', async () => {
+    const api = kApi(async () => K_ROWS)
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
+    await openBox(w)
+    expectCursorNowhere('the first open of an unassigned run')
+    await kClose(w)
+    await openBox(w)
+    expect(api.lists(), 'the second open reads the cached rows (no second fetch)').toBe(1)
+    expectCombobox('the second open (the rows cached)', true)
+    expectCursorNowhere('the second open of an unassigned run: the cursor rests nowhere')
+    kKey('Enter')
+    await flushPromises()
+    expect.soft(api.writes, 'Enter is quiet: nothing is written').toEqual([])
+    expect.soft(kTriggerExpanded(w), 'the picker stays open').toBe('true')
+  })
+
+  it('pin 4 (the master ruling on round 3 second gap): the home runs on a CACHED open too: an assigned run second open names its own row at once, though the cursor stood on another row when the picker closed', async () => {
+    const api = kApi(async () => K_ROWS)
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1', milestone: K_ASSIGNED }, attachTo: document.body })
+    await openBox(w)
+    expectCursorOn('1.4.0', 'the first open, the answer landed')
+    kKey('ArrowDown')
+    await flushPromises()
+    expectCursorOn('Sprint 43', 'the cursor walked off the run own row')
+    await kClose(w)
+    await openBox(w)
+    expect(api.lists(), 'the second open reads the cached rows').toBe(1)
+    expectCursorOn('1.4.0', 'the second open (the rows cached): the run own row, at once')
+    kKey('Enter')
+    await flushPromises()
+    expect(api.assigns(), 'Enter writes the run own milestone').toEqual([{ milestoneId: 'mst_open' }])
+  })
+
+  it('pin 5: the cursor belongs to an option across a search, typed and cleared a letter at a time: its option while matched (at its new place), else the first milestone matched, else the create option (Enter creates and assigns); never the clear option by the search hand', async () => {
+    const api = kApi(async () => K_ROWS)
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1', milestone: K_ASSIGNED }, attachTo: document.body })
+    await openBox(w)
+    expectCursorOn('1.4.0', 'at open (home)')
+    const neverClear = (at: string): void => {
+      const f = kFacts()
+      expect.soft(f.options.filter((o) => o.selected).map((o) => o.kind), `${at}: never the clear option by the search own hand`).not.toContain('mst-opt-clear')
+    }
+    // "4" matches 1.4.0, Sprint 43 and Sprint 44: its option is matched, at its new place (the clear row left with the search)
+    await kType('4')
+    expect(kNames(), '"4" lists the three matches and the create option').toEqual(['1.4.0', 'Sprint 43', 'Sprint 44', '4'])
+    expectCursorOn('1.4.0', '"4": its option while matched')
+    neverClear('"4"')
+    // "43" matches Sprint 43 alone: its option left the list, the cursor rests on the first milestone matched
+    await kType('43')
+    expect(kNames(), '"43" lists its match and the create option').toEqual(['Sprint 43', '43'])
+    expectCursorOn('Sprint 43', '"43": the first milestone matched, not the create option')
+    neverClear('"43"')
+    // cleared a letter at a time: "4" keeps Sprint 43 matched; "" is home or nowhere for a listed option: the cursor stays on its option, never the clear row
+    await kType('4')
+    expectCursorOn('Sprint 43', 'cleared to "4": its option while matched')
+    await kType('')
+    expect(kNames(), 'cleared: the list at rest').toEqual(['Unassigned', '1.4.0', 'Sprint 43', 'Sprint 44', 'Release 1.5'])
+    expectCursorOn('Sprint 43', 'cleared: its option is still listed')
+    neverClear('cleared')
+    // a name matching no milestone, a letter at a time: the create option, a new one at each letter
+    for (const typed of ['z', 'zz', 'zzz']) {
+      await kType(typed)
+      expect(kNames(), `"${typed}" lists the create option alone`).toEqual([typed])
+      expectCursorOn(typed, `"${typed}": the create option`)
+    }
+    kKey('Enter')
+    await flushPromises()
+    expect(api.creates(), 'Enter on the create option creates the milestone').toEqual([{ name: 'zzz' }])
+    expect(api.assigns(), '... and assigns it').toEqual([{ milestoneId: 'mst_created' }])
+    expect(w.emitted('assigned')).toEqual([['mst_created']])
+  })
+
+  it('pin 6: the arrows walk every listed option: from nowhere ArrowDown takes the first and ArrowUp the last; the walk wraps; the cursor row is scrolled into view; a REPEATED arrow still walks', async () => {
+    kApi(async () => K_ROWS)
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
+    await openBox(w)
+    const names = kNames()
+    expect(names).toEqual(['1.4.0', 'Sprint 43', 'Sprint 44', 'Release 1.5'])
+    const n = names.length
+    expectCursorNowhere('at open')
+    const scrolled: Element[] = []
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this)
+    })
+    try {
+      kKey('ArrowDown')
+      await flushPromises()
+      expectCursorOn(names[0]!, 'ArrowDown from nowhere takes the first')
+      expect.soft(scrolled, 'the cursor row is scrolled into view').toEqual([kOptions()[0]!.closest('li')])
+      for (let i = 1; i < n; i++) kKey('ArrowDown')
+      await flushPromises()
+      expectCursorOn(names[n - 1]!, 'the walk reaches the last option')
+      expect.soft(scrolled[scrolled.length - 1], 'the last row scrolled into view').toBe(kOptions()[n - 1]!.closest('li'))
+      kKey('ArrowDown')
+      await flushPromises()
+      expectCursorOn(names[0]!, 'the walk wraps from the last to the first')
+      kKey('ArrowUp')
+      await flushPromises()
+      expectCursorOn(names[n - 1]!, 'the walk wraps from the first to the last')
+      // a REPEATED ArrowDown (the key held) still walks: the repeat guard reads Enter alone
+      kKey('ArrowUp', { repeat: true })
+      await flushPromises()
+      expectCursorOn(names[n - 2]!, 'a repeated ArrowUp still walks (the arrows keep their repeat)')
+    } finally {
+      scroll.mockRestore()
+    }
+    // ArrowUp from nowhere takes the LAST (the run switcher shape): a fresh open rests the cursor nowhere
+    await kClose(w)
+    await openBox(w)
+    expectCursorNowhere('a fresh open (the rows cached)')
+    kKey('ArrowUp')
+    await flushPromises()
+    expectCursorOn(names[n - 1]!, 'ArrowUp from nowhere takes the last')
+  })
+
+  it('pin 6: a repeated Enter keydown (Enter held from the trigger own activation) commits nothing; the Enter that follows commits the cursor option', async () => {
+    const api = kApi(async () => K_ROWS)
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
+    await openBox(w)
+    kKey('ArrowDown')
+    await flushPromises()
+    expectCursorOn('1.4.0', 'the cursor on a row')
+    kKey('Enter', { repeat: true })
+    await flushPromises()
+    expect.soft(api.writes, 'the held Enter commits nothing').toEqual([])
+    expect.soft(kTriggerExpanded(w), 'the picker stays open').toBe('true')
+    expectCursorOn('1.4.0', 'the cursor is where it was')
+    kKey('Enter')
+    await flushPromises()
+    expect(api.assigns(), 'the Enter that follows commits the cursor option').toEqual([{ milestoneId: 'mst_open' }])
+  })
+
+  it('pin 7: a pointer press on the picker content but the field keeps the field focus: a cancelled mousedown on the list own box and on the content own padding beside it; the field own press keeps its default; a row press commits as Enter does', async () => {
+    const api = kApi(async () => K_ROWS)
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
+    await openBox(w)
+    expect(kNames()).toEqual(['1.4.0', 'Sprint 43', 'Sprint 44', 'Release 1.5'])
+    const press = (el: Element): boolean => {
+      const ev = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      el.dispatchEvent(ev)
+      return ev.defaultPrevented
+    }
+    // the default of a mousedown is the focus move (to the scroller, to the engine panel): cancelled on the content, kept on the field
+    expect.soft(press(popEl(K_LIST)!), 'a press on the list own box (the gap between two rows is its) keeps the field focus').toBe(true)
+    expect.soft(press(popEl('[data-testid="milestone-pop"]')!), 'a press on the content own padding beside the list keeps the field focus').toBe(true)
+    expect.soft(press(kField()!), 'the field own press keeps its default (the caret, the selection)').toBe(false)
+    expect.soft(kFacts().focus, 'focus is still on the field').toBe('field')
+    // a row press: the focus move cancelled, the click still commits
+    expect.soft(press(kOptions()[0]!), 'a press on a row does not move focus off the field').toBe(true)
+    popClick('[data-testid="mst-opt-milestone"]')
+    await flushPromises()
+    expect(api.assigns(), 'the row press commits it as Enter does').toEqual([{ milestoneId: 'mst_open' }])
+  })
+
+  it('pin 8: no listbox under the panel while the list loads (an assigned run first load: the clear option held, no row): expanded false, nothing named, the arrows and Enter quiet; a name typed during the load names nothing until the listbox appears', async () => {
+    const d = kDeferred()
+    const api = kApi(() => d.promise)
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1', milestone: K_ASSIGNED }, attachTo: document.body })
+    await openBox(w)
+    expect.soft(kFacts().list, 'no listbox is under the panel').toBe(false)
+    expect.soft(popEl('[data-testid="mst-opt-clear"]'), 'the clear option the picker holds renders no row').toBeNull()
+    expectCombobox('during the load', false)
+    expectCursorNowhere('during the load')
+    kKey('ArrowDown')
+    kKey('Enter')
+    await flushPromises()
+    expectCursorNowhere('ArrowDown and Enter during the load')
+    expect.soft(api.writes, 'nothing is written: the assignment untouched').toEqual([])
+    expect.soft(kTriggerExpanded(w), 'the picker stays open').toBe('true')
+    await kType('43')
+    expect.soft(popEl('[data-testid="mst-opt-create"]'), 'a name typed during the load: the create option held renders no row').toBeNull()
+    expectCombobox('a name typed during the load', false)
+    expectCursorNowhere('a name typed during the load')
+    d.release(K_ROWS)
+    await flushPromises()
+    expect(kNames(), 'the answer landed under the search').toEqual(['Sprint 43', '43'])
+    expectCombobox('the answer landed', true)
+    expectCursorOn('Sprint 43', 'the answer landed under the search: the first milestone matched')
+  })
+
+  it('pin 8: a failed load (an assigned run): the error note, expanded false, nothing named; ArrowDown, a typed name and Enter leave the cursor nowhere and the assignment untouched; a reopen retries the load and the answer hands the cursor home', async () => {
+    let failing = true
+    const api = kApi(async () => {
+      if (failing) throw Object.assign(new Error('the list is away'), { status: 500 })
+      return K_ROWS
+    })
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1', milestone: K_ASSIGNED }, attachTo: document.body })
+    await openBox(w)
+    expect(popEl('[data-testid="milestone-load-error"]'), 'the error note').toBeTruthy()
+    expectCombobox('after a failed load', false)
+    expectCursorNowhere('after a failed load (the clear option held, no row)')
+    kKey('ArrowDown')
+    expectCursorNowhere('ArrowDown after a failed load')
+    await kType('zzz')
+    expect.soft(popEl('[data-testid="mst-opt-create"]'), 'a name typed after a failed load renders no row').toBeNull()
+    expectCombobox('a name typed after a failed load', false)
+    expectCursorNowhere('a name typed after a failed load')
+    kKey('Enter')
+    await flushPromises()
+    expect.soft(api.writes, 'nothing is written: no blind create, the assignment untouched').toEqual([])
+    expect.soft(kTriggerExpanded(w), 'the picker stays open').toBe('true')
+    // the reopen retries the load (ensureLoaded) and the answer hands the cursor home
+    await kClose(w)
+    failing = false
+    await openBox(w)
+    expect(api.lists(), 'the reopen asked the list again').toBe(2)
+    expectCombobox('the reopen: the answer landed', true)
+    expectCursorOn('1.4.0', 'the reopen: the answer hands the cursor home')
+  })
+
+  it('pin 8: a project without an assignable milestone (an unassigned run): the empty note, expanded false, nothing named, the arrows and Enter quiet; a name typed on the empty note raises the listbox with the create option alone: named, the one selected, Enter creates and assigns; the letter removed, the listbox falls', async () => {
+    const api = kApi(async () => [])
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1' }, attachTo: document.body })
+    await openBox(w)
+    expect(popText('.mst-note'), 'the empty note').toContain('No milestones yet')
+    expectCombobox('the empty note', false)
+    expectCursorNowhere('the empty note')
+    kKey('ArrowDown')
+    kKey('ArrowUp')
+    kKey('Enter')
+    await flushPromises()
+    expectCursorNowhere('the arrows and Enter on the empty note')
+    expect.soft(api.writes, 'nothing is written').toEqual([])
+    await kType('first')
+    expect(kNames(), 'the create row raised on the empty note').toEqual(['first'])
+    expectCombobox('the create row raised', true)
+    expectCursorOn('first', 'the create row raised on the empty note: named, the one selected')
+    // the reverse edge: the letter removed, the listbox falls with it ("listed exactly while its row is rendered")
+    await kType('')
+    expectCombobox('the name removed', false)
+    expectCursorNowhere('the name removed')
+    await kType('first')
+    expectCursorOn('first', 'the create row raised again')
+    kKey('Enter')
+    await flushPromises()
+    expect(api.creates(), 'Enter creates the milestone').toEqual([{ name: 'first' }])
+    expect(api.assigns(), '... and assigns it').toEqual([{ milestoneId: 'mst_created' }])
+    expect(w.emitted('assigned')).toEqual([['mst_created']])
+  })
+
+  it('pin 8 (round 3 precision): a run assigned a milestone that is not listed (archived): the clear-only LISTBOX is under the panel, expanded true, the cursor nowhere by home, Enter quiet; the walk alone reaches the clear option', async () => {
+    const api = kApi(async () => [mst({ status: 'archived' })])
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1', milestone: K_ASSIGNED }, attachTo: document.body })
+    await openBox(w)
+    expect(kNames(), 'the clear row alone').toEqual(['Unassigned'])
+    expectCombobox('the clear-only listbox', true)
+    expectCursorNowhere('a run whose milestone is not listed: the cursor rests nowhere')
+    kKey('Enter')
+    await flushPromises()
+    expect.soft(api.writes, 'Enter is quiet').toEqual([])
+    kKey('ArrowDown')
+    await flushPromises()
+    expectCursorOn('Unassigned', 'the walk alone reaches the clear option')
   })
 })
