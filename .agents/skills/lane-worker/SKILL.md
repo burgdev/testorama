@@ -17,6 +17,12 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   reports the count to the master; never widen your scope on your own
   call. Evidence: 2026-12-07, the micro's item 14 (a handful became 75
   files inside a micro item).
+- **A BATCH IS ONE LANE (A16)**: like items arrive as one brief with
+  a section per item; implement them as one lane over one zone map
+  with one handoff, never one branch per item; each item keeps its
+  own pins and its own named mutants, and its own focused cells run
+  at the landing (A17); an item that outgrows the batch returns to
+  the master with its shape, never swells the lane.
 - **A PRODUCT REFACTOR IS NEVER A MICRO ITEM**: A13's class is
   comment, doc, citation and config; a refactor opens as its own
   change with a spec reviewed before implementation and the code

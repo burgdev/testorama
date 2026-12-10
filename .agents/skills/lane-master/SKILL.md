@@ -64,6 +64,56 @@ testorama-design.
    Evidence: 2026-12-06, a change stood twice on the branch for
    fifteen minutes.
 
+## The speed-up (the owner's rulings, 2026-12-10: A16 to A19)
+
+- **Batch like items (A16)**: regroup the queue by class (one
+  surface, one law, one tier) BEFORE opening a lane; one proposal,
+  one spec with a section per item, one implementation lane, one code
+  review, one UI review where pixels move; the batch names every
+  item it absorbs and every item it returns; an item that outgrows
+  it returns to the queue, never swells it.
+- **One check per train (A17)**: the full committed-tree check (the
+  build, the journeys, the cells, the 48 spec files, the gates) runs
+  ONCE, on the train's final commit; each landing reads its own
+  focused cells at its landing; a fix round's re-check is the focused
+  cells of the files it touched and their mutants, then the train's
+  check; nothing reaches the demo before its train's check is green.
+- **No pixel, no UI review (A18)**: a change that provably moves no
+  pixel (a test, a comment, a doc, a gate, a spec) owes the code
+  review alone — demand its proof (a pixel-identical pair or an empty
+  diff under `web/src`) and read it yourself; where an evidence rig
+  exists, the UI review reads the rig's manifest instead of building
+  its own servers (the rig is its own change: add-ui-evidence-rig).
+- **Claude reserved (A19)**: the fallbacks first — GLM-5.4 for code,
+  implementations and spec round 1; GLM-5.3 for re-check rounds and
+  UI reviews; flash for mechanical folds and probes only (its round 1
+  missed, in three specs of three, what GLM-5.4 found in round 2);
+  Claude (opus, sonnet) for ONE batched confirmation per landed train
+  (one fresh context reading several approved changes: their specs,
+  their review records, their diffs), a contested ruling, a
+  disagreement between fallback rounds, and nothing else. Every
+  fallback verdict stays PRE-REVIEW; the batched confirmation is the
+  re-confirmation at the standing tiers, in one context.
+- **THE QUOTA AND RATE PROBES (A19)**: a spent pool (the five-hour
+  quota, 429 code 1308) is probed in its neighbouring pools with ONE
+  request each before anyone waits — a limit's scope is measured,
+  never inferred from two failures in the same minute; a per-minute
+  rate (429 code 1302) is met with fewer lanes at once, a pause, and
+  a reopen.
+- **THE GUARD RAILS THAT DO NOT MOVE**: pins with named mutants and
+  reviews by mutation (A9); the fail-closed gates; the vocabulary,
+  zones, validate and lint gates; the archive simulation; the
+  two-round spec law for product code (A5); the ledger; implementers
+  never land.
+- **TWO RULES OF THE MASTER's HAND (2026-12-10)**: (i) A BEFORE IS
+  READ FROM THE PARENT OPERATOR — no brief names a before by hash:
+  every brief says `<landing>^` and the reviewer reads it from git
+  (two briefs that day named a before from recollection, once a
+  ledger commit after the landing, once the landing's own child, and
+  both reviewers caught it with git receipts); (ii) A LIMIT's SCOPE
+  IS MEASURED — one request on a neighbouring model pool before
+  anyone waits on a quota.
+
 ## The board rhythm
 
 - Heartbeat hourly (the owner's cadence): roster, wake/revive lanes,

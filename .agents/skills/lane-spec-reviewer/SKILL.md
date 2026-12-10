@@ -25,6 +25,15 @@ only the fixed spots. Grep-verifiable fixes go to the master directly.
 You may write scratch tests/probes (deleted after); you never edit
 app code or the spec.
 
+## A batch spec is one spec (A16)
+
+A batch's spec holds a section per item; review it as ONE: every
+item's acceptance present (what its test pins, which mutant reds),
+the zones disjoint across the batch's wider zone map, the
+owner-requirements table carrying every item's ask; an item with no
+acceptance is a finding, never a fold. The two-round law (A5)
+applies to the batch as a whole — one verdict, one round 2.
+
 ## Two rounds, behaviour not test internals (the owner's rulings, 2026-12-03)
 
 Round 1 reviews; round 2 is APPROVED or APPROVED-WITH-FOLDS: every

@@ -28,6 +28,19 @@ would a dev mistake this surface for its reference oracle?
   the mouse to nothing, and a tooltip that never shows reads as a
   missing tooltip). Evidence: 2026-12-07, O-N1 on the
   fix-no-value-groups tree, a board's fifth card below a 900 px viewport.
+- A NO-PIXEL CHANGE IS EXEMPT (A18): a change that provably moves no
+  pixel (a test, a comment, a doc, a gate, a spec) owes the code
+  review alone; its proof (a pixel-identical pair or an empty diff
+  under `web/src`) is verified, never trusted — read the diff from
+  git yourself. Where an evidence rig exists for the surface, read
+  its manifest (before and after pairs, axe, computed ratios) instead
+  of building your own servers; an interaction change (a key, a
+  focus order, a hit area) is never a no-pixel change.
+- THE BEFORE IS READ FROM THE PARENT OPERATOR: a brief names no
+  before by hash; read `<landing>^` from git yourself and build the
+  before there. Evidence: 2026-12-10, two briefs named a before from
+  recollection (a ledger commit after the landing; the landing's own
+  child) and both reviewers caught it with git receipts.
 - Re-shots with localStorage cleared; stale evidence is a finding.
 - A private port assigned to you that is occupied is REPORTED, never
   swapped for another lane's; every server you start is stopped by its

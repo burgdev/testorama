@@ -27,7 +27,7 @@ quiet window) and runs `dev lint` ONCE, at the end; the heavy whole-package runs
 run only in the quiet window the master names; at most six subagents
 run at once and every finished one is archived each beat.
 
-## The lane laws (the owner's rulings, 2026-12-03, "Do all the lane improvements")
+## The lane laws (the owner's rulings, 2026-12-03 and 2026-12-10)
 
 - **A1 Permissions**: a trusted Paseo plugin answers lane permission
   requests against a committed allowlist (the devtool and just recipes,
@@ -72,6 +72,38 @@ run at once and every finished one is archived each beat.
   opens.
 - **A15 Landing trains**: landings ready in one quiet window ship as a
   train with one committed-tree check.
+- **A16 Like items batch into one change**: findings of one class
+  (one surface, one law, one tier) combine into ONE proposal and ONE
+  spec with a section per item, one implementation lane, one code
+  review, and one UI review where pixels move; the master regroups
+  the queue by class before opening a lane; a batch names every item
+  it absorbs and every item it returns; an item that outgrows the
+  batch returns to the queue, never swells it.
+- **A17 One committed-tree check per landing train**: the full check
+  (the build, the journeys, the cells, the 48 spec files, the gates)
+  runs ONCE, on the train's final commit (A15); each landing reads its
+  own focused cells at its landing; a fix round's re-check is the
+  focused cells of the files it touched and their mutants, then the
+  train's check; nothing reaches the demo before its train's check
+  is green.
+- **A18 The UI review is owed where a change moves a pixel or an
+  interaction**: a change that provably moves no pixel (a test, a
+  comment, a doc, a gate, a spec) owes the code review alone, its
+  proof a pixel-identical pair or an empty diff under `web/src`;
+  a UI review reads an evidence rig's manifest (before and after
+  pairs, axe, computed ratios) instead of building its own servers
+  wherever the rig exists (the rig is its own queued change:
+  add-ui-evidence-rig).
+- **A19 Claude is reserved**: lanes run the fallbacks first —
+  GLM-5.4 for code, implementations and spec round 1; GLM-5.3 for
+  re-check rounds and UI reviews; flash for mechanical folds and
+  probes only (its spec round 1 missed what GLM-5.4 found in
+  round 2); Claude (opus, sonnet) serves ONE batched confirmation
+  per landed train (one fresh context: the approved changes'
+  specs, records, diffs), a contested ruling, a disagreement
+  between fallback rounds, nothing else; a spent pool is probed
+  in neighbouring pools, one request each, before anyone waits;
+  a per-minute limit is met with fewer lanes, a pause, a reopen.
 
 ## Hard rules
 

@@ -34,7 +34,16 @@ Never edit app code.
 Read the lane's logged gates; run focused tests and the mutants of the
 items you judge risky, on the shared build and lint caches; whole
 suites and the cold-cache lint run once, at the master's quiet-window
-committed-tree check (A9). THE WEB GATES AT EVERY LANDING: for a
+committed-tree check (A9). THE TRAIN CHECK (A17): the full
+committed-tree check is the train's, once, on its final commit; a
+landing reads its own focused cells, and a fix round's re-check is
+the focused cells of the files it touched and their mutants, then
+the train's check. THE NO-PIXEL PROOF (A18): a change that claims to
+move no pixel shows its proof — an empty diff under `web/src` (read
+it from git yourself) or a pixel-identical pair; verify it, and the
+change owes you alone, no UI review; an interaction change (a key, a
+focus order, a hit area) is never a no-pixel change. THE WEB GATES
+AT EVERY LANDING: for a
 landing that touches `web/`, the token lint (`bash scripts/token-lint.sh`)
 and the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
 `reportTypeFloor.spec.ts`) belong to the committed-tree check's read
