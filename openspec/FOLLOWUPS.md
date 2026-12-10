@@ -28087,3 +28087,48 @@ batches in flight; the deltas word by word; A4. THE ROSTER: RUNNING
 (three on GLM-5.4: the contrast batch's implementation; the phone
 batch's implementation; the picker batch's round 1); PARKED (the picker
 spec's lane until approval). IN FLIGHT: three.
+
+## Beat ($T, Dec 10): the picker batch's spec, round 1 FIX-FIRST on two logic items (a scenario that would have archived a self-contradiction; a FIFTH local Escape handler); the fix round running with two rulings of the master's
+
+THE PICKER BATCH, round 1 (GLM-5.4; PRE-REVIEW): FIX-FIRST on TWO logic
+items plus five folds and three budget cuts: twenty-four exact patches
+over four files; after them the design 400, validate strict green, 34
+ids, 21 pins. F1 (THE DELTA's OWN SCENARIO): design-system's The
+listbox's options are the row buttons, carried from the main spec
+untouched, still said focusable and Tab still reaches the rows: against
+the requirement body's NO TAB STOP and the new scenario's never on an
+option: ARCHIVED AS WRITTEN, THE LAW WOULD HAVE CONTRADICTED ITSELF:
+the replacement mirrors what the query-builder delta did to its
+scenario. F2 (A FIFTH LOCAL ESCAPE HANDLER IN THE BATCH's OWN ZONE): the
+grouping picker's star-name input: an IME's Escape collapses the star
+form and leaves FOCUS ON THE BODY with the panel open (measured on a
+clean seed; a real Escape never reaches the handler; Vue's key
+modifier has no composition guard; no standing cell pins it; the spec
+lane's emulation had not included it): strike it with the four; the
+engine's own Escape returns on a composition (the layer stack), so the
+strike trades no bug. THE RULINGS THAT STOOD: the batch lawful; item 2
+closed by ruling on the measure (a one-row search cleared lands on a
+row every time; nowhere never meets a second listed row); item 3
+verified in the four components with the milestone picker free of a
+local branch; item 4's law justified and completing the archived
+arrows' clause (all numbers present; hover never scrolls, pinnable);
+item 5 consistent with the none-row principle; item 6 lawful (the law
+already reads each scope button that is not disabled; the reason the
+disabled button's title); the zones stated with the three-way share.
+TWO CALLS OF THE MASTER's, RULED BY A DECIDABLE CRITERION: F6 THE
+DIRTY-ASK ROAD: the house's dialog law decides: design-system's opening
+names a dirty-guarded dialog that SHALL interpose its inline ask: the
+fix lane reads that law and the styleguide for what makes a form
+dirty-guarded: if the inline save form with a draft is one, its first
+Escape MUST ask (the patch applied, with its pin and mutant); if the
+law does not reach it, the form closes with its draft by the landed
+inline law and a dirty-ask road is a candidate ruling for the owner:
+the lane says which it found, with the citation. F8: the settle scroll
+reads both page axes (nearest, never a jump): applied, with its pin.
+A SLIP OF THE MASTER's HAND, TWICE IN A MINUTE: the fix round's message
+was malformed twice (the tool's name nested inside its arguments)
+before it went: the form is tool beside args, never within. THE FIX
+ROUND: the SAME lane (A7), woken on a prompt. THE ROSTER: RUNNING
+(three on GLM-5.4: the contrast batch's implementation; the phone
+batch's implementation; the picker batch's fix round). IN FLIGHT:
+three.
