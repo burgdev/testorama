@@ -234,11 +234,11 @@ regrows, and the loop plus the poll end with the gap still 35.
 
 **Ruling — WIDEN THE FACT, NOT THE CLOCK.** The settle's fact becomes
 "the gap closed AND stable": the poll reads the gap ≤ 2 across two
-consecutive reads (the page stopped growing), the growth loop is
-progress-guarded (it continues while the gap shrinks; a no-progress
-reading aborts with the gap and iteration count in the message —
-never a silent clock bump). The clock stays at 8 seconds; the
-assertion is unchanged.
+consecutive reads (the page stopped growing); the growth loop stays
+the tip's (a late batch landing between growths is absorbed by the
+next; a guard on one no-progress reading threw on that batch — the
+code review's probe — and is not landed). The clock stays at 8
+seconds; the assertion is unchanged.
 
 **Pins and mutants.** The master's today measures stand (red once in
 the battery; green 8/8 twice in isolation). Mutants: the growth guard

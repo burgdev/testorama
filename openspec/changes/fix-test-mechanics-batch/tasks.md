@@ -95,9 +95,8 @@ code review reads the whole record.
 
 - [ ] 5.1 Fix: widen the fact (design 5): the settle polls the gap
       closed AND stable (two consecutive reads ≤ 2); the growth loop
-      progress-guarded (it continues while the gap shrinks; a
-      no-progress reading aborts with the gap and iteration count in
-      the message). The clock stays at the config's 8 seconds.
+      stays the tip's (the code review's fix round: the one-reading
+      guard removed). The clock stays at the config's 8 seconds.
 - [ ] 5.2 Prove: the journey green in isolation (8 of 8, twice); the
       mutants red (the growth guard dropped → the grouped-by-status
       cell reds with a gap > 2; the stability read dropped → the flake
