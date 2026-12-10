@@ -25932,3 +25932,56 @@ count sites); F6 fold 2's no pick collides with the auto-pick paragraph
 (queue): a shared pick beyond the tab's loaded rows (capped at 60)
 hands on at reload. A6: the round that reads this fix is the opus
 tier's: the fallback's PRE-REVIEW now, opus from Dec 13.
+
+## Beat (05:33, Dec 10): TWO SPECS APPROVED after third rounds (the milestone picker's, the Defects tab's), their folds landed; THREE IMPLEMENTATIONS running
+
+THE MILESTONE PICKER's SPEC: round 3 (GLM-5.4; the opus tier's round by
+A6, PRE-REVIEW) APPROVED WITH FOLDS, NO NEW LOGIC DEFECT in the fixed
+text: a forty-cell table of the template's states (five states, four
+runs, two searches) rests the cursor nowhere in every cell that holds an
+option with no row rendered; the empty note with the create row raised
+DOES render a listbox on the tip (the first letter makes the options the
+create option alone); the deferred load, the failed load, the reopen,
+a letter typed during the load and the reverse edge all hold; scenario
+8's adapted THEN confirmed; law 6's zone the source's own. THE SELF-NAMING
+FOLD OF THE MASTER AND THE FIX LANE IS RIGHT: three THEN clauses, three
+mutants. FIVE FOLDS LANDED (bf3202af; the helper's guard REFUSED one of
+the master's spans as one line too long, correctly: the fifth mis-count
+of the morning would have cut a line of the next law; redone on its
+true span): pin 8 names its third mutant; the implementer's brief
+scopes the repeat guard to Enter; law 1's retake sentence is scoped to
+a close the engine began (what the probe measured); design 7 gains (h)
+A FLAG FOR THE ENGINE's OWNER: THE RETAKE PRESUMES AN OPEN HOST: after a
+close the host begins (a pick) the host's open is false through the
+fade, a re-click on the trigger clears the engine's closing flag and
+emits nothing, so the panel HIDES with its layer retaken and the
+trigger's next click pins the hidden panel until an outside press or
+Escape (by reading, unmeasured, in every search-first host); scenario
+9's third cell names its run. THE MASTER's RULING on round 3's second
+gap: the implementer ADDS pin 4's cell (the home runs on a CACHED open:
+an assigned run's second open names its row at once; its mutant named).
+THE DEFECTS TAB's SPEC: round 3 (GLM-5.4) APPROVED WITH FOLDS, NO NEW
+LOGIC DEFECT: the table true row by row in the four cells of the pick
+and COMPLETE (every writer of the hash maps to a row). THE MASTER's
+PROBE ANSWERED: the Overview verb over an unshown pick is a NAVIGATION,
+a push, and a push is the lawful mode: its act is the run-summary
+sheet's open, its own history entry (a replace would red the standing
+pin and make Back visibly reopen the pick); the table, task 2.1 and the
+code agreed, the DELTAS DID NOT (the back law said replace unqualified).
+THREE FOLDS through the PARKED FIX LANE (a cut block is changed through
+the lane's assembler only; ee7b4c4c): the back law qualifies the verb
+to wide and carries the push-and-drop below wide (browser Back from the
+summary sheet returns to the tab with the pick standing unshown); the
+design's gloss names its own exception; the plane under another tab
+returns to its own payload (a test, the overview, the Attachments tab's
+preview). The deltas: three lose 0, the shell its old THEN's seven
+words, the master-detail its classified 202. Both spec-fix lanes
+archived: their specs approved (A7's purpose served).
+THE ROSTER: RUNNING (four: THREE IMPLEMENTATIONS on GLM-5.4: the compare
+base row's, the milestone picker's and the Defects tab's; the entity
+id's round 2 on GLM-5.4). IN FLIGHT: four, three of them in code. THE
+QUEUE's ADDITIONS: THE ENGINE's RETAKE after a host-begun close (the
+hidden panel with its layer retaken, the trigger dead until an outside
+press or Escape: measure first, then the engine's own change); a shared
+pick beyond the Defects tab's sixty loaded rows hands on at reload; the
+Attachments tab's preview below wide of the same class.
