@@ -27427,3 +27427,74 @@ clean and pushed (HEAD 2ef95e43). THE ROSTER: RUNNING (three on
 GLM-5.4: the first batch's code review; the phone batch's spec; the
 contrast batch's spec); nothing finished, nothing unledgered. IN
 FLIGHT: three.
+
+## Beat ($T, Dec 10): the first batch's CODE REVIEW fix-first on ONE item (a growth guard that throws on a healthy page); SEVEN folds landed; A SHIPPED PRODUCT DEFECT LEDGERED AND ROUTED (the result detail's tags rule has been dead for five weeks); the fix round running
+
+THE TEST MECHANICS BATCH, CODE REVIEW (GLM-5.4; PRE-REVIEW, re-confirmed
+with the train from Dec 13): FIX-FIRST on ONE item; 318 unit cells in
+eleven files and 207 law cells green; 76 journey cells green on its own
+server; TWENTY-THREE MUTANTS AND PROBES REPLAYED, each at its cell's
+message; the train's check read green. THE FIX ITEM: ITEM 5's GROWTH
+GUARD (eleven lines the batch added to the registry settle loop): ITS
+PREMISE IS UNSOUND: one no-progress reading is also a LATE BATCH of
+rows landing between growths, which the loop's remaining growths
+absorb; proven deterministically: healthy gaps settle [189, 0]; with a
+400 px batch after the first growth the tip's loop settles
+[189, 320, 0] while the landed guard THROWS at the second; the design's
+mutant does not discriminate (both arms red) and the guard's message
+names the settle poll as the fact's owner while it throws. Latent on
+today's seeded page; a hard-gate failure under the load it was written
+for. THE FIX: delete the guard, keep the widened fact (applied and run
+by the reviewer: eight passed); the fix round OPENED on GLM-5.4 in the
+batch's own clone (its acceptance: the file green alone; the late-batch
+reproduction green; the never-closing world still red at the poll; no
+guard in its place). THE RULINGS: item 3 honest as written (the lane's
+unproducible mutant was a missing hold point: with one row held the
+tip crashes with a TypeError, the landed cell reds at the poll naming
+its fact); item 5's assertion unmoved and honest (the widened fact a
+harmless tightening; the guard the fix item; as landed the batch does
+not turn the battery's never-closing world green); ITEM 8's RULING
+VERIFIED AND STRONGER THAN MEASURED (the reviewer FORCED the flip the
+lane could not produce: the chips zero wide, full at 500 ms, the snap
+on: the rail still rested at zero: the hazard does not move this rail;
+the cell CAN red at its own fact, a cold-load scroll; the design's
+mutant sentence was wrong, not the cell); item 4b acceptable (a bound
+of thirty-two seconds, four added on a quiet seed, loud); the three
+await hints are no-ops on pre-existing lines (thirty-nine sites
+tree-wide: an A13 micro item); item 7's red lived only in the shim's
+view (plain tsc: the interface errors, the alias clean: vue-tsc was
+never its viewer). SEVEN VERBATIM FOLDS LANDED (2ec71224; eight edits,
+each on its anchor, the words each file lost exactly the replaced ones;
+the design still exactly 400): the sweep's product finding carried in
+the change; the LEDGERED debt closes while TWENTY-TWO FURTHER POST-LAW
+WAITS QUEUE; item 8's mutant sentence names the cell's own mutant and
+the forced flip; the cell's comment carries the measurement; two date
+citations a day ahead corrected.
+LEDGER LINES OWED, WRITTEN HERE: (1) A SHIPPED PRODUCT DEFECT (the
+highest-stakes line of the week): `web/src/components/report/ComposedResultDetail.vue`'s
+BASE TAGS RULE (.tags-below: display flex, wrap, gap 8 px, padding 0
+24 px, min-height 22 px; line 3927 at the tip) sits AFTER the file's
+last style tag (line 3924) and NEVER SHIPS: the master confirmed it on
+the tip and against the built stylesheet; it has been dead since
+2026-11-04 (commit 9628e6c6, the run-view A to D polish), and the
+2026-11-05 follow-up that set the 8 px gap for the owner's own pass
+(f9ce2e2db: tags rendered too close together) was appended to the dead
+rule: THAT POLISH NEVER SHIPPED. The first implementer returned it in a
+commit message and its report died at the quota: no line existed until
+this review. ROUTED: the phone-tier batch's SEVENTH ITEM (its spec lane
+steered): the rule moved inside the style block; the guard rail that
+would have caught it: a new design-law scanner arm (G8: NO RULE OUTSIDE
+A STYLE BLOCK), its known list empty, a unit pin over every view file
+with the scan's own before-red naming the file, and a computed-style
+cell. (2) TWENTY-TWO UNRECORDED POST-LAW FIXED WAITS in three touched
+files (ds-defects-look eleven, ds-runs-narrow nine, mobileDefectsComments
+two; about eighty-eight tree-wide across nineteen files): QUEUED as the
+next fix-journey-fixed-waits with their sites and facts in the review's
+record (a scroll reached and held; a hover's transition end; a sheet's
+open state at rest): never absorbed. (3) the pattern spec's queue-merge
+cell reads its toast after one flush and redded under a held-back
+debounce: a transient read of its own: QUEUED. (4) the void awaits at
+thirty-nine sites: an A13 micro item. THE ROSTER: RUNNING (three on
+GLM-5.4: the batch's fix round; the phone batch's spec; the contrast
+batch's spec); the code reviewer archived, its verdict ledgered here.
+IN FLIGHT: three.
