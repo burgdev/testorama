@@ -27,7 +27,7 @@ the gate's math agreeing) pins the truth:
   reads **4.46:1 light** over the rail, **4.48:1 light** over the base
   menu's overlay and **4.28:1 light** over the report pane's primary
   surface: UNDER AA in the light theme at every placement;
-- dark passes thin: **4.85:1** as the browser paints the mix (4.60:1 by
+- dark passes thin: **4.85:1** as the browser paints the mix (4.54:1 by
   a plain sRGB blend);
 - the secondary tier on the same composite reads **5.99 / 6.02 / 5.75
   light and 6.04 dark**: the step clears AA with margin everywhere.

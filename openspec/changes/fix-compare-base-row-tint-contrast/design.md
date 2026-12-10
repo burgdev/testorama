@@ -40,12 +40,12 @@ ink tokens read live off the page):
 | --- | --- | --- | --- | --- | --- |
 | variant labels `.pvt-label` (at rest) | muted | **4.46** | **4.48** | **4.28** | 4.85 |
 | the same, secondary (the step) | secondary | 5.99 | 6.02 | 5.75 | 6.04 |
-| the base chip `.pvt-base` | nav-item-text-active | 6.14 | 6.17 | 5.90 | 6.10 |
+| the base chip `.pvt-base` (ink over its own accent wash on the tint; axe's reading) | nav-item-text-active | 5.37 | 5.41 | 5.20 | 4.95 |
 | the duration `.pvt-c-dur` | secondary | 5.99 | 6.02 | 5.75 | 6.04 |
 | the parameter values `.tor-mono` | primary (inherited) | 12.14 | 12.20 | 11.66 | 9.37 |
 
 The muted tier is UNDER AA in the light theme at every placement; dark
-passes thin (4.85 painted; 4.60 by a plain sRGB blend — both composite
+passes thin (4.85 painted; 4.54 by a plain sRGB blend — both composite
 paths agree above 4.5). The carried round-1 claim ("muted on it
 measures near the surface's" — 6.01/7.01) is dead: the wash pulls the
 pair 1.5 ratios below the surface's.
@@ -66,8 +66,9 @@ pair 1.5 ratios below the surface's.
 The band itself vs its surface reads 1.31–1.59: a UI-state emphasis
 whose meaning rides the chip's WORD (never hue alone); the non-text 3:1
 is not owed here and is not met — recorded, not contested. At 390 the
-report's Matrix tab renders in the compact sheet: the same tint on the
-same tokens, the same pairs (5.75/6.04 measured in the sheet).
+report's Matrix tab renders in the compact sheet: the same tint, the
+durations on the same token (5.75/6.04) and the values reading the
+secondary tier there (5.75/6.04 too, against 12.14/9.37 at 1440).
 
 THE EVIDENCE: the scripts, JSON and 20 screenshots under
 `~/.tmp-ci/cbt-spec-logs/{measure,shots}/` (never committed); the
@@ -128,6 +129,22 @@ Two candidate fixes; the measure decides:
    opaque two-token mix (raised 85 over text-primary 15 — a new
    literal shape, blended opaque; the fail-closed law stands: a literal
    that does not composite skips the pair, counted, the walk reds).
+   THE RESOLVER'S HOLE (round 2, verified by probe): the gate's
+   `resolveWithTokens` reads tokens.css's theme blocks and `:root`
+   before it ever falls to brand.css, and tokens.css's `:root` declares
+   this slot — so for the DARK theme it hands back the LIGHT teal
+   literal (the dark override lives in brand.css's
+   `:root[data-theme='dark']`, which the chain never reaches), and
+   `mixLiteral` parses that literal: nothing fails closed on it. A
+   compositor dispatching on the literal's SHAPE would measure dark on
+   a teal wash the browser never paints (about `#163234` over the
+   rail) and stay green. The slot's dark resolution must reach
+   brand.css's dark block before the compositor parses (the slot's own
+   chain, or the chain's order mended for dark); C4's dark pin, read
+   through the walk's own resolver, is the red that proves it, and the
+   walk's dark lines print the neutral blend (`#3a4242`), never the
+   wash. The walk's dark numbers are the blend's (5.64:1 secondary;
+   the browser paints 6.04:1).
    Two sites join `CLASS_FILL_QUIET_WORDS` — the rail's and the base
    menu's base-row labels (CLASS_FILL_RAIL / CLASS_FILL_POPOVER), each
    with the step `['.pvt-row:hover .pvt-label', '.pvt-row.base
@@ -183,7 +200,8 @@ holds only the archive)
    absorbed here.
 2. **"Set as base" on the dark hover fill**: `.pvt-setbase` (muted,
    hover/focus-within only, never on the base row) sits on the
-   control-family hover fill and reads **4.11:1 dark** (4.74 light) —
+   control-family hover fill and reads **4.05:1 dark** (4.72 light; the
+   gate's sRGB measures, the component's own record) —
    under AA on dark hover. Off the tint, a transient state the law's
    at-rest letter does not read; the next site of the same shape.
    Returned with its measure; not fixed here.

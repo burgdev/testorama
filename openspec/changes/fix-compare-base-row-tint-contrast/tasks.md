@@ -26,7 +26,12 @@ in flight shares a zone file.
   dark opaque two-token mix (raised 85 / text-primary 15), fail-closed
   as the law stands (design 4.2). The FillKind doc-comment above the
   type gains the new shape (row-selected: the light
-  hue-percent-transparent mix, the dark two-token opaque mix).
+  hue-percent-transparent mix, the dark two-token opaque mix). The
+  gate's `resolveWithTokens` hands the DARK theme tokens.css's LIGHT
+  literal for this slot (brand.css's dark block sits behind tokens.css's
+  `:root` in its chain): the slot's dark value must resolve through
+  brand.css's dark block, and C4's dark half reads the walk's own
+  resolver (design 4.2, the resolver's hole).
 - [ ] 2.2 The two sites join `CLASS_FILL_QUIET_WORDS` (the rail's and
   the base menu's base-row labels, CLASS_FILL_RAIL /
   CLASS_FILL_POPOVER, step `['.pvt-row:hover .pvt-label',
@@ -54,5 +59,7 @@ in flight shares a zone file.
 - [ ] 4.3 The compare journeys' grammar untouched (grep `pvt-row`,
   `pvt-base-mark` in `web/tests/journey/` — no rename to re-pin).
 - [ ] 4.4 `dev lint` ONCE, at the end.
-- [ ] 4.5 The handoff lists the files-touched (three zones) and the
-  two returned findings (design 7) for the master.
+- [ ] 4.5 The handoff lists the files-touched (three zones), the
+  walk's two dark base-row lines with the composite each prints (the
+  neutral blend `#3a4242`, never a teal wash; design 4.2) and the two
+  returned findings (design 7) for the master.
