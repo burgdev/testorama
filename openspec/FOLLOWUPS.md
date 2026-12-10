@@ -27554,3 +27554,39 @@ word by word; item 1's return. THE ROSTER: RUNNING (three on GLM-5.4:
 the test batch's fix round; the phone batch's spec; the contrast batch's
 round 1); the contrast spec's lane parked until approval. IN FLIGHT:
 three.
+
+## Beat ($T, Dec 10): the test batch's FIX ROUND landed (d29c5eea: the growth guard removed) with its two riding folds (9e7ff73c); the code review's round 2 opened
+
+THE FIX ROUND (GLM-5.4; one commit in the batch's clone; one file): the
+growth guard removed (eleven lines out, a seven-line comment in: the
+loop is the tip's again, byte for byte; the widened fact untouched). ITS
+PROOF, the right shape: on the landed guard the late-batch probe (a 400
+px block in the lane's scroller that exists only once the viewport is
+taller than 900) redded SIX OF EIGHT cells (the gap holds 320 at growth
+2); on the fix EIGHT OF EIGHT pass, the loop settling 246, 320, 35, 0
+at 1440 grouped by status and 230, 320, 0 flat; MUTANT (a), the
+never-closing world, reds AT THE POLL on the fix (the four desktop
+cells, the timeout naming the fact; the same four red at the guard on
+the landed text). The file green alone three times on clean seeds; the
+types and eslint clean; the vocabulary; typos at the count; three
+servers built by hand under the slot and stopped by their recorded
+pids. LANDED at d29c5eea (the file's landed text was the fix's parent;
+nothing else moved). THE FIX LANE's FLAGS: two spec folds of the
+review's first section the master had NOT applied (the ruling and its
+task still described the guard as landed): APPLIED at 9e7ff73c (the
+design still exactly 400; the words each file lost exactly the guard's
+description); the mutant sentence in design section 5 and task 5.2
+still names the guard: handed to round 2 for its exact replacement (the
+mutant is now the never-closing world red at the poll); a batch landing
+after the loop has exited would still red at the poll: the fact's own
+red. THE FIX LANE KEPT PARKED until the batch closes (the morning's
+slip not repeated). ROUND 2 OPENED on GLM-5.4: the fixed spot and its
+dependents: the diff the deletion and the comment alone; the loop
+byte-identical to the tip before the batch; the probe and both mutants
+replayed on its own server; the mutant sentence's replacement; nothing
+else moved since round 1. A17's SHAPE HELD: the fix round's re-check is
+the focused cells of the file it touched and its mutants (the fix lane's
+and the reviewer's runs); the train's check waits for the train's final
+commit. THE ROSTER: RUNNING (three on GLM-5.4: the phone batch's spec;
+the contrast batch's round 1; the test batch's code review round 2);
+PARKED (the test batch's fix lane). IN FLIGHT: three.
