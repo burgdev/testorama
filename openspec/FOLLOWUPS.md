@@ -26669,3 +26669,102 @@ re-emitted it). THE ROSTER: RUNNING (four on GLM-5.3: the Defects tab's
 continuation; the compare's round 3; the entity id's code review; the
 milestone's UI review); PARKED (three implementers on the spent model);
 the dead implementer kept. IN FLIGHT: four.
+
+## Beat (09:34, Dec 10): THE COMPARE BASE ROW CLOSED (archived fb2b0848: the forty-first change of the wave); THE DEFECTS TAB LANDED (e0ed54c5); two code reviews approved; the entity id's code review approved with three folds, landed
+
+THE COMPARE BASE ROW's CODE REVIEW, ROUND 3 (GLM-5.3, one tier below;
+the sonnet re-confirmation owed from Dec 13): APPROVED, no new logic
+defect, no folds. The cells at the worktree's head 165 green with the
+entity id merge read as asked. THIRTY-ONE MUTANTS REPLAYED, each on the
+real files and restored (tracked-dirty 0 after every one): the ten
+originals at the same counts; the dot-alone three; THE RANGE (195, 200
+and 250: six red, the walk red through skipped, ZERO COLOURS PRINTED,
+zero NaN; 120 and 300 through skipped; 100 percent accepted and pinned
+by its number, 1.33:1 on the painted hue; 0 percent accepted on the
+transparent wash); THE LAYERS (a gradient beneath the wash, the wash
+then a gradient, an important flag: six each through skipped; a comment
+inside the value: five red through skipped where read raw, the file
+165 green where the token is blanked); THE WHITESPACE (each no-break
+shape six, five and six through skipped; a tab and a newline accepted).
+The reverse check: the pre-fix parsers under the new lists fail exactly
+the two fail-closed pins. ITS OWN CHROME TABLE (twenty readings, two
+composite resolutions): the two records' one disagreement settled:
+110%/10% DROPS in Chromium (round 2's paints-normalized corrected; the
+implementer's reading stands; never a green either way); a leading plus
+and an exponent paint and are refused: loud, acceptable for a
+fail-closed gate; THE IMPLEMENTER's RULING ON A COMMENT INSIDE A DECLARED
+VALUE upheld (Chrome strips comments and paints; the parser refuses
+where it reads the raw value: loud; none of the eight slot declarations
+carries one); AND THE STRONGEST FACT OF THE REVIEW: THE WASH AS WRITTEN
+COMPOSITES EQUAL (premultiplied oklab with a transparent endpoint
+returns the pure hue at the share's alpha: Chrome's paint IS the gate's
+sRGB blend exactly); the two-token literal carries the file's own
+pinned model delta, conservative (Chrome 6.03:1 against the gate's
+5.66:1: no verdict flips). THE FALSE-NUMBER PROBES THE MASTER NAMED:
+NONE FOUND. THE CHANGE CLOSED: the master's ticks (5cb36a9e: eleven);
+the archive simulated first (one requirement modified; the lost words
+exactly the change's own: the part count and the gate scenario's
+extension) and then real (fb2b0848); 32 specs valid; the implementer
+archived. Its spec was approved in two rounds (flash, then GLM-5.4);
+its UI review approved (flash); its code review three rounds (5.4, 5.4,
+5.3): every verdict a fallback's, re-confirmed at the tiers from Dec 13.
+THE DEFECTS TAB's CONTINUATION (GLM-5.3): THE FIRST LANE HAD FINISHED
+THE IMPLEMENTATION and fell only before closing: ten commits, the five
+zones and nothing else (verified commit by commit; the three other
+commits in its history the master's own from its base); the
+continuation completed the gates that were stale (types by hand: exit 0;
+the token lint; the law specs 123 passed) and re-made the pair
+evidence, and made no empty commit. EVERY NAMED MUTANT ALREADY RED on
+the final tree, checksums matching: fourteen unit mutants (the payload
+unmounted below wide; the pick as view state; a push for a step; a push
+for the pick under a test; the selection open or dismiss dropping the
+pick; the tab write dropping it; the Overview push keeping an unshown
+pick; the tab gate dropped; the auto-pick below wide; the hand-off
+before its own feed lands; the hand-off reading the defect rows alone;
+the segment unparsed, 23 red; a tier branch dropped either side) and
+three journey mutants. SIXTEEN BEFORE-AND-AFTER PAIRS at 390 touch and
+820, both themes, four states each: before, the row bands and nothing
+opens (the finding, cell for cell); after, the sheet opens in the
+registry's shape with the pick in the hash and Back and Forward over
+it; the geometry by an elementFromPoint sweep: the cluster verbs 44 by
+44, the Back row 83 by 44, the sheet the viewport, the page behind
+inert. The family (23 specs naming the report view or the hash): 470
+tests green. The unit slice on the worktree's own run at the landing:
+63 green. LANDED at e0ed54c5 (five files; nothing it touches moved
+since its base); its committed-tree check running (port 8963); its CODE
+REVIEW and UI REVIEW opened on GLM-5.3. ONE PRE-EXISTING JOURNEY RED
+the continuation reports: mobileDefectsComments test 2 (the registry's
+defects page at 390: the occurrences plot carries no value labels), red
+on the tip's binary and on the fix's alike: the code review confirms
+it at the landing's parent and whether the battery counts it (the
+landing checks show four skipped each time). THE ENTITY ID's CODE
+REVIEW (GLM-5.3): APPROVED WITH THREE FOLDS, no code item: the cells
+165 green four times; nine mutants replayed, each red at its named
+cells (a step-up dropped per host family: 7, 10 and 6; the prefix
+coloured again: 2 at the unit tier and all fourteen journey cells on
+the page; the ground repainted; the control slot drifted: 9, four of
+them standing pins; the pressed slot drifted through a private overlay
+copy, the shared node_modules never written; an intermediate compound;
+and THE MERGE's OWN RISK: the compare side's wash drifted to 250
+percent: six failed, exactly the compare's cells: the bounds, the
+anchors and the whitespace class all survived the merge). THE WORDING
+RULED: THE GATE IS RIGHT: a dropped step-up leaves the root rule with
+no colour licensed on the fill, so the pair is skipped, counted, and
+the walk reds on the count; measuring the muted ink would false-green
+four of the nine sites; ruling the gate wrong would weaken it. THREE
+FOLDS LANDED (the three deltas now say counted as skipped, never the
+muted ink measured as a pass; each proven by the words its file lost).
+A TOOLING IGNORE COMMENT (98ebbd6f): the automated lens check had
+called a blocker three times on the entity id spec's mount line (a type
+server without the Vue plugin reads the .vue import through the shim;
+the project's type gate, which has the plugin, is green); two
+false-positive marks were accepted and not honoured; the tool's
+suppress disposition wrote one inline comment (the diff one line, no
+code; the file's nineteen cells green; eslint clean). THE ONE-WORD FIX
+(the props interface as a type alias) QUEUED for a lane. THE ROSTER:
+RUNNING (four on GLM-5.3: the milestone's UI review; the Defects tab's
+code and UI reviews; the entity id's UI review); PARKED (two
+implementers: the milestone's and the entity id's, on the spent model);
+the dead implementer kept. IN FLIGHT: three (two landed with their code
+reviews approved, their UI reviews running; the Defects tab landed, in
+review). THE DEMO REBUILD owed once the Defects tab's check is green.
