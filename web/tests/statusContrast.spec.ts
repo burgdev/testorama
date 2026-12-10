@@ -941,8 +941,11 @@ function toHex(c: Rgba): string {
 }
 
 /** a percentage's NUMBER as the gate reads a fill literal, captured WHOLE:
- *  digits with an optional fraction, or a bare fraction (CSS's own number
- *  syntax: 20, 8.3, .5), then the percent sign. fix-compare-base-row-tint-
+ *  digits with an optional fraction, or a bare fraction (the UNSIGNED,
+ *  EXPONENT-FREE core of CSS's number token: 20, 8.3, .5. A sign or an
+ *  exponent, `+20%` or `1e1%`, paints in the browser and is REFUSED here:
+ *  a red through the skipped list, never a green), then the percent sign.
+ *  fix-compare-base-row-tint-
  *  contrast's code review, item 1: both parsers once captured `[\d.]+` and
  *  parsed it with parseFloat, so a LONE DOT was NaN — and a NaN share was
  *  blended and measured (the walk printed `NaN:1` on `#NaNNaNNaN` and stayed
@@ -952,26 +955,51 @@ function toHex(c: Rgba): string {
  *  grammar refuses them by shape; both parsers share it, so they cannot
  *  drift apart */
 const PCT = String.raw`((?:\d+(?:\.\d+)?|\.\d+)%)`
-const WASH_LITERAL = new RegExp(String.raw`color-mix\(in oklab,\s*var\((--[a-zA-Z0-9-]+)\)\s*${PCT},\s*transparent\)`)
+/** CSS's own whitespace inside a literal — space, tab, CR, LF, FF — where the
+ *  browser allows it (round 2's item 3, one shared constant as PCT is). JS
+ *  `\s` also matches a NO-BREAK SPACE, a character the browser DROPS the
+ *  declaration for: the gate read the same wash off a literal that never
+ *  painted, and the file stayed green */
+const WS = String.raw`[ \t\r\n\f]*`
+/** both literals ANCHORED to the whole declared value (round 2's item 2; the
+ *  declaration reader trims). The four slots are consumed through
+ *  `background`, where a second layer is legal: a gradient BENEATH the wash
+ *  paints (the words sit on the wash over that layer), `!important` makes the
+ *  value invalid at computed-value time — and the unanchored exec read the
+ *  wash alone and measured it over the site's surface, green. A value
+ *  carrying more than the literal is not the literal: null, the pair skips,
+ *  counted. A comment written INSIDE the declared value (before its
+ *  semicolon; brand.css is read raw, tokens.css comment-blanked) makes it not
+ *  whole the same way — a loud red, never a green: this change's ruling */
+const WASH_LITERAL = new RegExp(
+  String.raw`^color-mix\(in oklab,${WS}var\((--[a-zA-Z0-9-]+)\)${WS}${PCT},${WS}transparent\)$`,
+)
 const TWO_TOKEN_LITERAL = new RegExp(
-  String.raw`color-mix\(in oklab,\s*var\((--[a-zA-Z0-9-]+)\)\s*${PCT},\s*var\((--[a-zA-Z0-9-]+)\)\s*${PCT}\)`,
+  String.raw`^color-mix\(in oklab,${WS}var\((--[a-zA-Z0-9-]+)\)${WS}${PCT},${WS}var\((--[a-zA-Z0-9-]+)\)${WS}${PCT}\)$`,
 )
 
 /** the captured percentage (its percent sign included) as a finite number of
- *  percents, or null. The grammar lets no NaN through; this is the law's
- *  floor under it (B2R2-01: no NaN ever reaches the blend), whatever a later
- *  edit of the grammar allows */
+ *  percents INSIDE 0..100, both bounds included (`100%` paints an opaque
+ *  band, `0%` a transparent one), or null. The grammar lets no NaN through;
+ *  this is the law's floor under it (B2R2-01: no NaN ever reaches the blend).
+ *  THE RANGE (round 2's item 1): color-mix's percentages run 0 to 100 (CSS
+ *  Color 5) and the browser DROPS a declaration above it; the parsers once
+ *  blended at an alpha above one — channels left 0..255, and from 195 to 250
+ *  percent the walk PASSED on a garbage measure of a tint never painted */
 function pctOf(text: string): number | null {
   const n = parseFloat(text)
-  return Number.isFinite(n) ? n : null
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null
 }
 
 /** a fill's literal, `color-mix(in oklab, var(<hue>) <pct>%, transparent)`:
  *  the hue TOKEN and the percentage as a fraction (PCT, captured whole).
  *  controlMix's parse generalised to any slot (the hue is the literal's own
- *  token, never text-primary's by assumption). null on ANY other shape, a
- *  percentage that is not a number included: fail-closed, a changed string
- *  fails the parse and the pair is skipped, never a NaN pass */
+ *  token, never text-primary's by assumption). null on ANY other shape — a
+ *  percentage that is not a number or out of range, a whitespace the browser
+ *  does not read, a value carrying more than the literal (a second layer,
+ *  `!important`: the literal is matched WHOLE, see WASH_LITERAL): fail-closed,
+ *  a changed string fails the parse and the pair is skipped, never a NaN
+ *  pass */
 function mixLiteral(raw: string): { hue: string; pct: number } | null {
   const m = WASH_LITERAL.exec(raw)
   if (!m) return null
@@ -1000,7 +1028,8 @@ function fillMix(
  *  alpha: refused) — the mix paints opaque and IGNORES its surface (the
  *  selected tint's dark shape, fix-compare-base-row-tint-contrast). null on
  *  ANY other shape: a percentage that is not a number, a colour written as a
- *  literal, a third colour */
+ *  literal, a third colour; and, as for the wash (WASH_LITERAL), a whitespace
+ *  the browser does not read or a value carrying more than the literal */
 function mixTwoLiteral(raw: string): { first: string; pct: number; second: string } | null {
   const m = TWO_TOKEN_LITERAL.exec(raw)
   if (!m) return null
@@ -1852,6 +1881,22 @@ describe('the quiet words on class-bound fills (fix-l21-muted-words-on-class-fil
       'color-mix(in oklab, var(--tor-teal-600) %, transparent)',
       'color-mix(in oklab, var(--tor-teal-600) 20.%, transparent)',
       'color-mix(in oklab, var(--tor-teal-600) 1.2.3%, transparent)',
+      // THE RANGE (round 2's item 1): above 100 the browser drops the declaration; from 195
+      // to 250 percent the walk passed on a garbage blend of a tint never painted
+      'color-mix(in oklab, var(--tor-teal-600) 120%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) 100.0001%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) 195%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) 250%, transparent)',
+      // THE WHOLE VALUE (round 2's item 2): a layer beneath the wash, a layer after it,
+      // !important, a comment inside the value — the literal is matched whole
+      'linear-gradient(var(--color-text-primary), var(--color-text-primary)), color-mix(in oklab, var(--tor-teal-600) 20%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) 20%, transparent), linear-gradient(var(--color-text-primary), var(--color-text-primary))',
+      'color-mix(in oklab, var(--tor-teal-600) 20%, transparent) !important',
+      'color-mix(in oklab, var(--tor-teal-600) 20%, transparent) /* a note */',
+      // THE WHITESPACE (round 2's item 3): a NO-BREAK SPACE where the browser allows a
+      // space — it drops the declaration
+      'color-mix(in oklab, var(--tor-teal-600)\u00a020%, transparent)',
+      'color-mix(in oklab,\u00a0var(--tor-teal-600) 20%, transparent)',
       'color-mix(in oklab, #046c73 10%, transparent)',
       'color-mix(in oklab, var(--tor-teal-600) 10%, var(--color-bg-canvas))',
       'oklab(0.5 0.1 200 / 0.1)',
@@ -1859,6 +1904,12 @@ describe('the quiet words on class-bound fills (fix-l21-muted-words-on-class-fil
     ]) {
       expect(mixLiteral(raw), raw).toBeNull()
     }
+    // and what the browser PAINTS stays accepted (round 2, items 1 and 3): the range's two
+    // bounds, a tab and a newline in the gaps where a space is allowed
+    expect(mixLiteral('color-mix(in oklab, var(--tor-teal-600) 100%, transparent)')).toEqual({ hue: '--tor-teal-600', pct: 1 })
+    expect(mixLiteral('color-mix(in oklab, var(--tor-teal-600) 0%, transparent)')).toEqual({ hue: '--tor-teal-600', pct: 0 })
+    expect(mixLiteral('color-mix(in oklab, var(--tor-teal-600)\t20%, transparent)')).toEqual({ hue: '--tor-teal-600', pct: 0.2 })
+    expect(mixLiteral('color-mix(in oklab,\nvar(--tor-teal-600) 20%,\ntransparent)')).toEqual({ hue: '--tor-teal-600', pct: 0.2 })
     // and the measurer skips the pair instead of passing it: a resolver that
     // drifts the accent slot's percentage string
     const drifted = (name: string, theme: Theme): string =>
@@ -1915,7 +1966,7 @@ describe('the quiet words on class-bound fills (fix-l21-muted-words-on-class-fil
     expect(lightMenu).toContain(': 6.02:1 (--color-text-secondary (#46514f)')
   })
 
-  it('C4 (fail-closed, the selected tint): a drifted literal of EITHER shape fails the parse — the dark mix\'s percentage that is not a number (a word, a LONE DOT on either percentage, a dot and a letter, an empty value), a sum off 100, a colour written as a literal, a token resolving to no measurable colour; the light wash\'s drifted string, the same family — so the pair skips, is counted, and the walk reds; a token that resolves nowhere skips it too', () => {
+  it('C4 (fail-closed, the selected tint): a drifted literal of EITHER shape fails the parse — the dark mix\'s percentage that is not a number (a word, a LONE DOT on either percentage, a dot and a letter, an empty value), a sum off 100, a colour written as a literal, a token resolving to no measurable colour; a percentage OUT OF RANGE (round 2\'s item 1), a value carrying a second LAYER (item 2), a NO-BREAK SPACE (item 3); the light wash\'s drifted strings, the same families — so the pair skips, is counted, and the walk reds; a token that resolves nowhere skips it too', () => {
     // the review's r2 and r3 (fix-compare-base-row-tint-contrast's code review, item 1): a LONE DOT on the
     // dark mix's first, then its second, percentage — parseFloat made it NaN, the sum check let NaN through
     const DOT_ALONE_FIRST = 'color-mix(in oklab, var(--color-bg-raised) .%, var(--color-text-primary) 15%)'
@@ -1928,6 +1979,13 @@ describe('the quiet words on class-bound fills (fix-l21-muted-words-on-class-fil
       'color-mix(in oklab, var(--color-bg-raised) .x%, var(--color-text-primary) 15%)',
       'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) %)',
       'color-mix(in oklab, var(--color-bg-raised) 85.%, var(--color-text-primary) 15%)',
+      // round 2, the two-token twins: a layer beneath the mix, a no-break space before its
+      // first percentage; and a SIGNED share — this entry pins the SIGN (the grammar is
+      // unsigned): an unsigned share summing to 100 is at most 100, so the RANGE owes the
+      // two-token literal no entry
+      'linear-gradient(var(--color-text-primary), var(--color-text-primary)), color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) 15%)',
+      'color-mix(in oklab, var(--color-bg-raised)\u00a085%, var(--color-text-primary) 15%)',
+      'color-mix(in oklab, var(--color-bg-raised) 120%, var(--color-text-primary) -20%)',
       'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) 10%)',
       'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) 15%, transparent)',
       'color-mix(in oklab, #1b2424 85%, var(--color-text-primary) 15%)',
@@ -1953,6 +2011,14 @@ describe('the quiet words on class-bound fills (fix-l21-muted-words-on-class-fil
       'color-mix(in oklab, var(--tor-teal-600) .%, transparent)',
       'color-mix(in oklab, var(--tor-teal-600) .x%, transparent)',
       'color-mix(in oklab, var(--tor-teal-600) %, transparent)',
+      // round 2: the range (120, a hair over 100, the green band's two ends), a layer beneath
+      // the wash, a no-break space before the number
+      'color-mix(in oklab, var(--tor-teal-600) 120%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) 100.0001%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) 195%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600) 250%, transparent)',
+      'linear-gradient(var(--color-text-primary), var(--color-text-primary)), color-mix(in oklab, var(--tor-teal-600) 20%, transparent)',
+      'color-mix(in oklab, var(--tor-teal-600)\u00a020%, transparent)',
     ]
     for (const raw of LIGHT_DRIFTS) {
       const light = measureLiveWord(site, 'light', drift('light', raw))
