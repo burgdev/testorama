@@ -28712,3 +28712,61 @@ nothing finished, nothing unledgered. OPEN CHANGES:
 fix-house-picker-models-2 (in round 4) and
 fix-phone-tier-report-and-picker-defects (landed, in its fix round). IN
 FLIGHT: two.
+
+## Beat ($T, Dec 10): the phone batch's FIX ROUND landed (509f3d36: five items answering both reviews); the train's check re-started; both re-reviews opened; the implementer bettered the reviewer's letter twice, on the measure
+
+THE PHONE BATCH's FIX ROUND (the same implementer; five commits, one
+per item; fifteen files, 525 lines gained and 116 lost): UI-F1 THE CAP
+WITHOUT A LINE: the declaration ungated on the base rule, the 640 block
+dropped: the page header carries its house line only; THE STANDING PIN
+GREEN AS WRITTEN (19 passed with the re-cut source cells); the box
+identical before and after at 390, 615, 616, 640 and 1440 in both
+themes, probed with the seed and with long content so the cap binds;
+ONE NUMBER CORRECTED by the implementer: the measure is 480 px (60ch,
+the ch 8 px), not 540; the crossover at 550, not 615: the reviewer's
+conclusion stands. UI-F2 THE COARSE FLOOR: a pointer media query with a
+44 px minimum height beside the moved values; a NEW journey cell
+(settings-filters-floors.e2e.ts, measuring by elementFromPoint): the
+landing's build 34, 34, 45 at 390 touch (red) to 44, 44, 45; the 1440
+pitch unchanged; the settings' standing pins green (176 passed with the
+law specs). UI-F3 THE RECIPE: one navigation; withOwnRun keeps and
+rethrows the first error, the hide POSTs bounded at five seconds;
+A DEVIATION FROM THE REVIEWER's LETTER, MEASURED: writing the stored
+mode from a light document pins the FIRST theme (the old write was
+never read: the pref store's legacy migration is one-time and had run
+at the first boot, so the old recipe's themes landed by the emulated
+media alone); the lane's fix: the media emulated and the stored mode
+CLEARED by an init script before the app's scripts: both themes land in
+either order, one navigation. THE RECIPE's FILES: the double navigation
+carried in FIVE journey files (the attachments and defects sheets, the
+tags row, the attach picker's copy, the plus-verb cell's inline copy):
+all five changed; the source recipe never carried it (its recipe is an
+init script and one navigation): unchanged. THE COUNTS on its server:
+the attachments pins 3, 5 and 6 each ten of ten; the Defects pin 3 ten
+of ten (twenty of twenty with a second run); the old recipe ten of ten
+for pin 6 on this box: no stall reproduced in ten: intermittent: the
+review's rates stand. CODE-F1 THE DELTA RE-CUT: the drift reproduced on
+its clone against the worktree's main specs; the anchor moved four
+lines; BYTE-IDENTICAL to the reviewer's re-cut (451 lines); both deltas
+check ok; THE RATCHET BLOCK against the CURRENT main spec: ZERO lost
+words, the contrast batch's two spans present. CODE-F2, F3, F4, F6
+applied verbatim (the design, proposal and tasks byte-identical to the
+reviewer's copies; F6 with a unit line beside row 2's cell and the
+back-title string in the report view). LANDED at 509f3d36 (no overlap
+with the worktree since the landing): the standing and touched specs on
+the worktree 350 green in 20 files (THE LESSON OF THE RED CHECK KEPT:
+the standing page-header pin and every settings spec among them); the
+types; eslint clean; the re-derived delta losing zero. THE TRAIN's
+CHECK RE-STARTED (port 8963, compile slot one: the demo waits for it).
+BOTH RE-REVIEWS OPENED in parallel (GLM-5.4): the code review's round
+2 (the re-cut delta and an ARCHIVE SIMULATION among its checks: the
+drift's class is closed only when the archived main spec keeps the
+contrast batch's text; the recipe's deviation ruled on its measure) and
+the UI review's round 2 (the popover's box at seven widths; the three
+hit boxes; the four cells live, five times each). TWO NUMBERS OF THE
+REVIEWER's THE IMPLEMENTER BETTERED ON THE MEASURE in one round (the
+cap's measure; the recipe's stored mode): the review of a review. THE
+ROSTER: RUNNING (three on GLM-5.4: the picker batch's round 4; the
+phone batch's code review 2; its UI review 2); PARKED (the phone
+implementer until its change closes; the picker spec's lane). IN FLIGHT:
+two.
