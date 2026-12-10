@@ -27368,3 +27368,42 @@ without effect: the code review's to rule). THE ROSTER: RUNNING (none);
 the wake strong-pools-resume-1529 deleted (its program is being run by
 hand now); a slimmer wake follows. IN FLIGHT: two (the first batch
 landed, in its check; the second's spec paused for the strong pool).
+
+## Beat ($T, Dec 10): the strong pool back; THREE lanes placed on it (the first batch's code review; the phone batch's spec continued; the contrast batch's spec); the Dec 13 Claude wake rewritten to the batched form
+
+THE POOLS: glm-5.4 and glm-5.3-flash returned at 15:29:26 (three lanes
+took 5.4 without an error); glm-5.3 returns at 20:53:11; the turbo and
+4.7 pools answer. THE PACING HELD: three lanes on the strong pool, the
+reviews first. OPENED: (a) THE FIRST BATCH's CODE REVIEW (GLM-5.4; by
+mutation, item by item; no UI review by A18): eleven unit specs and
+318 cells, the law specs, the flagged mutants of items 3 and 5 to rule,
+item 8's ruling to verify, the three await advisories, the delta's new
+scenario against every remaining wait; (b) THE PHONE BATCH's SPEC
+CONTINUED (GLM-5.4) in its fallen lane's clone from the uncommitted
+600-line draft and sixteen measurement logs: every item's measure
+re-taken on its own server, the Defects tab change's landed shape built
+on, item 2 ruled engine or host; (c) THE CONTRAST BATCH's SPEC
+(GLM-5.4): six contrast sites three reviews returned today, one class:
+the compare page's set-as-base verb on the dark hover fill (4.05); the
+interactive chip's tail under AA when pressed and its padding of 0
+(one file); the Attach verb's label at 3.23 dark; the editor's active
+mode pill; the compare target row's differs value; the links' kind
+badge in dark on the hovered match row; the gate's sites built on the
+landed text; the gate's three residuals returned to their own small
+batch. THE WAKES, READ FROM THE REGISTRY (`~/.paseo/schedules/*.json`:
+the schedule tool cannot see heartbeats): the hourly board active; the
+Dec 13 wake was written before the law: it would have re-confirmed
+EVERY fallback verdict of the week at its tier, each a spot check:
+dozens of Claude lanes, the very spend A19 exists to prevent; DELETED
+and REPLACED by claude-train-confirmation-1213 (id e42a0762, 23:27 Dec
+13, Europe/Zurich): probe Claude first; ONE opus context for the
+train's spec and UI verdicts and ONE sonnet context for its code
+verdicts (two lanes in all; split by capability, never by change, if a
+train exceeds about twenty changes per tier); folds applied with the
+guarded helper; fix-first items routed to the fallback tiers; the
+week's landings verified archived; the demo verified; the queue
+continued in its batches. The older claude-resume-1727 wake is already
+completed in the registry: nothing to delete. THE FIRST BATCH's CHECK
+(a train of one: port 8963, compile slot one) running. THE ROSTER:
+RUNNING (three on GLM-5.4). IN FLIGHT: three (the first batch landed,
+in its check and review; the second and third in spec).
