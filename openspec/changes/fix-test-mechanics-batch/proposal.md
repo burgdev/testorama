@@ -76,7 +76,7 @@ landing by strict pathspec. The items, in the dispatch's order:
   settled suggestion count. Nothing returns.
 - **5. the registry row-name journey's settle poll under load**
   (absorbed whole): the scroll-settle's fact is widened (the gap
-  closed AND stable, the viewport growth progress-guarded) — the
+  closed AND stable; the growth loop stays the tip's) — the
   clock is not the fix. Nothing returns.
 - **6. the mobileDefectsComments journey's own gate** (absorbed
   whole): the gate confirms a suggestion when no open defect WITH

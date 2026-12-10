@@ -241,9 +241,9 @@ code review's probe — and is not landed). The clock stays at 8
 seconds; the assertion is unchanged.
 
 **Pins and mutants.** The master's today measures stand (red once in
-the battery; green 8/8 twice in isolation). Mutants: the growth guard
-dropped → the grouped-by-status cell reds with a gap > 2; the
-stability read dropped → the flake returns under repetition.
+the battery; green 8/8 twice in isolation). Mutants: a world no growth
+closes → the four desktop cells red at the poll, naming the fact; the
+stability read dropped → the flake's shape: one transient read passes.
 
 **Zones**: `web/tests/journey/registry-row-name.e2e.ts`.
 

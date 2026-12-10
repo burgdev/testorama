@@ -98,9 +98,9 @@ code review reads the whole record.
       stays the tip's (the code review's fix round: the one-reading
       guard removed). The clock stays at the config's 8 seconds.
 - [ ] 5.2 Prove: the journey green in isolation (8 of 8, twice); the
-      mutants red (the growth guard dropped → the grouped-by-status
-      cell reds with a gap > 2; the stability read dropped → the flake
-      returns under repetition).
+      mutants red (a world no growth closes → the four desktop cells
+      red at the poll, naming the fact; the stability read dropped →
+      the flake's shape: one transient read passes).
 
 ## 6. The mobileDefectsComments gate
 
