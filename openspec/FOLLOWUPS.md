@@ -25385,3 +25385,63 @@ stopped by the recorded pid. OWED: the code review (GLM-5.4), then the
 landing (first of the pair), then the scanner's. RUNNING (two: the
 registry row's implementation, the editor's code review). IN FLIGHT
 (three).
+
+## The editor's four words LANDED (70e08eb4), their check running; the registry row IMPLEMENTED (a0826134): a row name 31 words to 14; its two reviews opened (01:58)
+
+THE EDITOR's CODE REVIEW (GLM-5.4, PRE-REVIEW for the sonnet tier;
+`code-review-fix-markdown-editor-drag-fill-words.prereview-glm54.md`):
+GREEN, nine items: eight SOUND, one finding (a doc line); TEN MUTANTS by
+its hand red at the pins design 4 names (M1 to M5 at P2; M6, M7 and M10
+at P4; M8 at P3; M9 at P1), each restored byte-identical; the pins alone
+on the tip 13 passed and 2 failed; THE WIDENED SCAN at 92e7b573: the tip
+4, this tree 0. THE RULINGS: P1 and P4 green on the tip SOUND (design
+4's table gives them M9 and M6, M7, M10, which revert what the tip
+already carries: A PIN's HONESTY IS ITS MUTANT's RED; the brief's "each
+pin red on the tip" looser than the approved spec); task 4.8's box
+sound as found; V1 the tasks header's sentence (naming the spec lane's
+branch as the landing branch: the record's replacement). FOUR INFO (no
+fix): the pins' reader flattens at-rule walls (the scanner lands next
+and fails closed there); an evidence file's closing parenthetical
+mislabelled for the UI reviewer; the brief's "design 3" is design 2's
+block; P3's icon-only exemption by name. LANDED by strict pathspec (the
+base bbb56c21; two lane commits; three files; no overlap): 70e08eb4
+WITH V1 FOLDED; THE COMMITTED-TREE CHECK started 01:56 on 70e08eb4
+(port 8695; the cells keyViews, styleguide, coarseFloor). THE REGISTRY
+ROW IMPLEMENTED (GLM-5.4, PRE-REVIEW; its clone's a0826134, TWELVE
+commits over d22ac853; eleven files: the seven zones, the change's
+design, delta and tasks, and ONE FILE OUTSIDE THE ZONES, flagged by the
+lane). THE NAMES, BEFORE AND AFTER (Chromium's own tree, the same data):
+a suggestion 31 words (Select, the checkbox's imperative leading; the
+title three times) to 14 ("SUG-1V8W1ZS fingerprint suggestion Suggested,
+1 times, seen 1m ago, the title"); a defect 35 to 14; a dismissed
+suggestion 23 to 11 (its wrapped seen lead aria-hidden at 1440); a mute
+14 to 4 ("CASE-02D5771 Muted, manual, the title"); at 390 the clipped
+seen lead leaves the name. THE PINS: the unit on the tip 13 failed and
+21 passed (the new file 11 of 13 red; the M10 cell and the group cell)
+to 34 passed; the journey 8 of 8 red on the tip binary (12 violations
+flat, 16 grouped, all four cells) to 8 of 8 green on the fix and the
+final build; the pairs (the same state, a frozen clock, 8 cells) 0
+pixels everywhere. THE MUTANTS: the unit as design 4 (M1 6 red, M2 5,
+M3a 1, M3b 4, M3c 1, M4 5, M5 2, M6 3, M7 1, M8 9, M9 1), checksums
+equal after each; the computed: cM1 8 red at P-B with P-A green (the
+first green-by-ruling), cM5 8 red at P-A, cM7 4 red, cM2 8 passed (the
+second). THE GATES all 0 (vue-tsc; the unit whole 34; the journey 8; the
+LAW specs; the a11y visual tier 12 passed with the shrink-only gate; the
+web lint 0 errors; lint once; the touched family 764 of 764). RETURNED:
+(1) THE FLAGGED EIGHTH FILE (defectsLook.spec.ts: its F-R2 cell
+hand-built the group head's name from raw DOM text and reads a double
+space under R4; re-pinned with ONE trim): THE MASTER RULES IT INTO THE
+LANDING by the law that every pin naming a changed surface moves with
+the change (the code review confirms it is one trim); (2) a flake in
+defectsPattern (once in three family runs, not attributed: the queue's);
+(3) the journey seed's registry settling after the seeds return (6 to 10
+suggestions; the serve script does not wait: the queue's); (4) a
+NEAR-MISS owned by the lane: an unguarded cd failed and an ls and an rm
+-f ran in the WORKTREE root: no-ops (the files never existed there; the
+worktree verified clean by the master too); (5) the sweep sees the
+harness's LSP servers. 8956 free; fifteen servers each stopped by their
+recorded pid. OPENED IN PARALLEL (A10), both PRE-REVIEW: the CODE
+REVIEW (GLM-5.4) and the UI REVIEW (flash; port 8960). A SLIP BY THE
+MASTER: the UI brief carried a mistyped worktree path (the lane steered
+to the right one at once). RUNNING (two: these). IN FLIGHT (three: the
+scanner waiting, the editor in its check, the registry row in review).
