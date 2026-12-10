@@ -285,3 +285,57 @@ fellows) and `--color-text-muted` at rest.
 - **THEN** L21's ratchet reads no unlisted violator and the known lists
   stay empty; each of the twelve reverted (its step-up dropped) reds the
   scan naming its file
+## ADDED Requirements
+
+### Requirement: The contrast gate's rule readers read a selector wherever it stands in its rule
+
+The contrast gate's rule readers SHALL read a selector in ANY position
+of its rule's selector list (`web/tests/statusContrast.spec.ts`:
+`ruleHas` and `ruleDecl`, the live words' and the switcher's quiet
+words' measured walk). A rule's selector list SHALL be split on the
+commas outside every bracket and quote, and a part SHALL match whole
+(`.a .y` is not `.a .y-x`; a comma inside `:is()` or an attribute's
+value is no separator). `ruleHas` SHALL be true when a rule's list holds
+the selector and the rule's body holds the declaration; `ruleDecl` SHALL
+return the property's last declaration in document order over every rule
+whose list holds the selector, and null when none does. The
+three-selector rule of the switcher's quiet words SHALL read collapsed
+onto one line as it reads with each selector leading its own line, and a
+later one-line comma group that re-paints a winner SHALL be read (the
+last rule wins), where the leading-only readers returned the stale
+earlier value and the gate stayed green while the page painted the
+pulse.
+
+#### Scenario: A selector behind another on one line is read
+
+- **WHEN** a rule's selector list stands on one line (`.a .x, .a .y {
+  color: var(--t); }`) and the readers are asked for `.a .y`
+- **THEN** `ruleDecl` returns `var(--t)` and `ruleHas` is true for its
+  declaration; with the leading-only matchers restored the readers return
+  null and false
+
+#### Scenario: A later comma group wins
+
+- **WHEN** a rule of `.a .y` declares `var(--one)` and a later rule whose
+  list holds `.a .y` behind another selector on one line declares
+  `var(--two)`
+- **THEN** `ruleDecl` returns `var(--two)`; with the leading-only
+  matchers restored it returns `var(--one)` (the false green)
+
+#### Scenario: Nothing over-reads
+
+- **WHEN** the readers are asked for `.a .y` over a source holding
+  `.a .y-x` alone, for `.y` over `.a:is(.y, .z)`, and for a rule with no
+  such selector; then for `.a:is(.y, .z)` and `.y[data-x='a,b']`, each
+  whole, over a source holding it
+- **THEN** the first three read null and false; the two whole selectors
+  read their rule's value — a comma inside `:is()` or an attribute's
+  value is no separator, and a reader split on every comma finds no
+  such selector
+
+#### Scenario: The standing sites read as before
+
+- **WHEN** the gate runs its live-word and quiet-word sites over the
+  tree's own files
+- **THEN** every measured pair and every source law that stands today
+  reads the same value, none skipped
