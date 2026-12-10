@@ -26894,3 +26894,80 @@ the Defects tab's and the entity id's UI reviews); PARKED (one
 implementer: the entity id's, on the spent model); the dead implementer
 kept. IN FLIGHT: two (both landed, checked, their code reviews approved,
 their UI reviews running).
+
+## Beat ($T, Dec 10): THE OWNER RULES THE SPEED-UP (verbatim); the law is written as its own change; the queue regrouped by class; the first batch opened
+
+THE OWNER's DIAGNOSIS REQUESTED AND ANSWERED: asked why the work runs
+for days, the master answered in three facts (about eighty findings became
+forty-two landed changes in three days and about thirty items remain;
+each change costs six to eight serial model steps by the pipeline law,
+with a 22-minute committed-tree check after every landing and every fix
+round; Claude's weekly limit and the fallbacks' five-hour quota), one
+fault of its own (the check re-run after every fix round; a UI review
+on a change that moves no pixel; an hour lost to its own tooling errors),
+and four levers (batch the nits; one check per train; no UI review where
+no pixel moves; Claude for first rounds when it returns). THE OWNER's
+RULING, VERBATIM: "Yes, do the lane speed up changes. Make sure it is
+documented in the skill. Try to reduce claude usage. If possible combine
+issues into one proposal/spec. We need much better development speed with
+sinimilar quality and guard rails .." (the owner's spelling kept). THE
+MASTER's READING (each lever a law, each guard rail named): A16 LIKE
+ITEMS BATCH INTO ONE CHANGE (one proposal and one spec with a section per
+item, one implementation lane, one code review, one UI review where
+pixels move; a batch names every item it absorbs and every item it
+returns); A17 ONE COMMITTED-TREE CHECK PER LANDING TRAIN (the full check
+once, on the train's final commit; each landing reads its own focused
+cells; a fix round's re-check is the focused cells of the files it
+touched and its mutants, then the train's check; nothing reaches the
+demo before its train's check is green); A18 THE UI REVIEW IS OWED WHERE
+A CHANGE MOVES A PIXEL OR AN INTERACTION (a no-pixel change owes the
+code review alone, its proof a pixel-identical pair or an empty diff
+under web/src; a UI review reads an evidence rig's manifest wherever the
+rig exists); A19 CLAUDE IS RESERVED (the fallbacks first: GLM-5.4 for
+code, implementations and spec round 1; GLM-5.3 for re-check rounds and
+UI reviews; flash for mechanical folds and probes only, today's lesson
+being that its round 1 missed in three specs of three what GLM-5.4
+found; Claude for ONE batched confirmation per landed train, a contested
+ruling or a disagreement between fallback rounds, and nothing else; a
+spent pool is probed in its neighbours with one request each before
+anyone waits). THE GUARD RAILS THAT DO NOT MOVE: pins with named mutants
+and reviews by mutation (A9); the fail-closed gates; the vocabulary,
+zones, validate and lint gates; the archive simulation; the two-round
+spec law for product code (A5); the ledger; implementers never land.
+THE LAW AS ITS OWN CHANGE: `speed-up-lanes` (a lane on GLM-5.3 at work:
+the proposal with the owner's words verbatim, a design, tasks, ONE ADDED
+delta in ci-release beside the compile budget's precedent; the edits to
+AGENTS.md's lane laws and to the five lane skills: the master's, the
+worker's and the three reviewers'); it takes ONE review and lands: a
+docs-only change under the very law it writes (A18: no pixel). THE QUEUE
+REGROUPED BY CLASS (the proposal's appendix; every item to be verified
+against the ledger): (0) the red unit spec on the tip
+(intentTokenMigration: a styleguide section's pill reads a status hue
+without a ledger entry): first; (1) fix-phone-tier-report-and-picker-defects
+(the Attachments tab's preview below wide; the attach picker's panel 25
+px past the left edge at 390; the filter bar's plus verb by pointer; the
+wide pane's defect pager promising arrows and Esc); (2)
+fix-contrast-sites-3 (.pvt-setbase on the dark hover fill; the
+interactive chip's tail under AA when pressed and its padding of 0; the
+Attach verb's label at 3.23 dark; the editor's active mode pill; the
+compare target row's differs value); (3) fix-house-picker-models-2 (the
+grouping and filter pickers' rows as tab stops; the grouping picker's
+ArrowUp from nowhere; the first-Escape law; the milestone picker's
+settle scroll; the cursor not parked when the first row is linked); (4)
+fix-popover-engine-retake (measure first; the retake's landing; the
+popover hosts' shift audit; the TorPopover spec's spy leak); (5)
+fix-test-mechanics-batch (eleven items; OPENED NOW on GLM-5.3: the red
+spec first, the twenty-six character-window pins, the journey's fixed
+waits, the ds-runs-narrow flake, the defectsPattern flake and the seed's
+settling, the registry row-name settle poll under load, the
+mobileDefectsComments gate, the entity id spec's one-word typing fix
+with its ignore comment, the quick strip snap parity audit, the named
+card's group scope, the earlier query deadline and touch-hover items);
+(6) add-ui-evidence-rig (A18's rig); (7) fix-l21-cross-file-arm (G7);
+(8) fix-micro-2026-12-10 (A13's classes). Eight changes where the queue
+held about thirty-five items. THE ROSTER: RUNNING (four on GLM-5.3: the
+Defects tab's and the entity id's UI reviews; the speed-up's lane; the
+test batch's spec); PARKED (one implementer on the spent model); the
+dead implementer kept. IN FLIGHT: four (two landed and awaiting their UI
+reviews; the law; the first batch). THE WAKE at 15:35 stands; its tier
+line will follow A19 once the law lands.
