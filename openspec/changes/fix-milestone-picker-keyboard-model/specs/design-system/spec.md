@@ -168,7 +168,9 @@ model:
   is named, no option is selected, Enter is quiet and the run stays
   unassigned (the cursor's home dropped to the first row: on the assigned
   run the first open rests the cursor on the clear option and Enter CLEARS
-  the assignment; on the unassigned run Enter assigns the first milestone)
+  the assignment; on the unassigned run Enter assigns the first milestone;
+  the home bound to the open alone: the lazy answer lands and nothing is
+  named, Enter quiet)
 
 #### Scenario: The cursor belongs to an option across a search
 
@@ -194,7 +196,8 @@ model:
   options reached by the walk alone, and in an overflowing list the
   cursor's row is scrolled into view; the repeated Enter commits nothing
   (the wrap dropped: the walk stops at the ends; the repeat guard dropped:
-  the held key commits the row under the cursor)
+  the held key commits the row under the cursor; the scroll dropped: the
+  cursor's row stays under the fold)
 
 #### Scenario: A pointer press keeps the field's focus
 

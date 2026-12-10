@@ -63,7 +63,7 @@ pair 1.5 ratios below the surface's.
   without one (the base row is never the target — the compare page's
   own grammar).
 
-The band itself vs its surface reads 1.35–1.59: a UI-state emphasis
+The band itself vs its surface reads 1.31–1.59: a UI-state emphasis
 whose meaning rides the chip's WORD (never hue alone); the non-text 3:1
 is not owed here and is not met — recorded, not contested. At 390 the
 report's Matrix tab renders in the compact sheet: the same tint on the
@@ -88,8 +88,8 @@ should JOIN the family, carrying the question with a wrong number.
 THIS RULING: the tint does NOT join the family — a non-activation
 emphasis band (the selected-row law's retirement record), retired for
 activations, one live consumer; admitting it to FILL_BG would put a
-1.35-ratio band inside a TEXT-contrast law family and drag every future
-consumer into the gate. The base row's words are governed by the
+1.31–1.59-ratio band inside a TEXT-contrast law family and drag every
+future consumer into the gate. The base row's words are governed by the
 compare spec's own requirement, whose letter already covers "a row
 whose fill arrives at rest through a state class bound in `:class`" —
 the base row qualifies by that letter today; the sites list was cut

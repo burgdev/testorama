@@ -24,7 +24,9 @@ in flight shares a zone file.
   `'row-selected'` → `--tor-row-selected`; the compositor resolves the
   light shape (teal-600 at 20 percent over the site's surface) and the
   dark opaque two-token mix (raised 85 / text-primary 15), fail-closed
-  as the law stands (design 4.2).
+  as the law stands (design 4.2). The FillKind doc-comment above the
+  type gains the new shape (row-selected: the light
+  hue-percent-transparent mix, the dark two-token opaque mix).
 - [ ] 2.2 The two sites join `CLASS_FILL_QUIET_WORDS` (the rail's and
   the base menu's base-row labels, CLASS_FILL_RAIL /
   CLASS_FILL_POPOVER, step `['.pvt-row:hover .pvt-label',

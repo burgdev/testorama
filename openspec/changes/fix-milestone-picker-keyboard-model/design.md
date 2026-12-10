@@ -107,7 +107,10 @@ row); a search keeps the index though the list under it changes.
   listed; else, under a search, the first milestone matched, else the
   create option; else, at rest, home or nowhere): the clear option is
   never taken by the search's own hand. The arrows wrap; from nowhere
-  ArrowDown takes the first listed option, ArrowUp the last.
+  ArrowDown takes the first listed option, ArrowUp the last (ArrowUp's
+  last is the run switcher's and the WAI-ARIA combobox's shape; the
+  grouping picker takes both arrows from nowhere to its first row — a
+  split this picker does not follow, flagged to the master with it).
 - 3.5 ENTER commits the cursor's option and closes; nowhere, it is quiet;
   a REPEATED keydown is quiet. WHY THIS IS THIS CHANGE's, not the tip's
   own: the landing makes Enter-at-open ONE key where the tip needed a
