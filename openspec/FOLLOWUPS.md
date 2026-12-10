@@ -27605,3 +27605,56 @@ each a running lane's own. OPEN CHANGES: fix-test-mechanics-batch
 (landed, its fix landed, in round 2) and fix-contrast-sites-3 (in
 review); the phone batch's spec uncommitted yet in its clone. IN FLIGHT:
 three.
+
+## Beat ($T, Dec 10): the contrast batch's spec, round 1 FIX-FIRST on two items; A CORRECTION OF THE MASTER's LEDGER: the contrast gate does NOT diverge from paint; item 1 returns to the batch as a law-letter site
+
+THE CONTRAST BATCH, round 1 (GLM-5.4; PRE-REVIEW): FIX-FIRST on two
+items plus two verbatim folds, twenty exact patches. A CORRECTION OF THE
+MASTER's OWN LINE (the 17:00 entry: the gate diverges from paint in both
+directions: its own batch queued): THE REVIEWER RE-MEASURED AND THE GATE
+IS SOUND: (a) ITEM 4's FALSE GREEN WAS THE SPEC's MIS-MODEL, not the
+gate's: in the composer the editor's drag chain has NO card ground (the
+dragging rule's background replaces the rest ground: the stack stands
+on the host's canvas), while the gate's site models the OTHER mount (the
+description card's editor inside a primary-ground card), which the spec
+never measured: there the page reads 4.90 and 4.18 and the gate's
+numbers to the hundredth; the same blend over the canvas gives the
+measured mount's 4.49 and 4.47: the gate blended nothing wrong; had the
+delta archived as written, a false cause would be law and the gate's
+batch would have chased a bug that is not there; (b) ITEM 1's FALSE RED
+WAS NEVER A GATE SITE: no row-hover fill kind exists; the resolver
+already reads the package sheet; the carried 4.05 and 4.72 were a HAND
+BLEND in an old design. SO THE QUEUED fix-contrast-gate-mechanics KEEPS
+ONLY its three carried residuals (the base resolver's root-before-theme
+order; the media-nested root blocks; the unresolvable transition token:
+none read by any walk today): a low-priority batch, no longer a hole in
+the guard rail. THE LESSON OF THE MASTER's HAND, the fourth of the day:
+a finding about a TOOL is measured against the tool's own output before
+it is ledgered as the tool's defect: two reviewers' numbers, honestly
+labelled as the gate's blend, were repeated by the master without one
+run of the gate. THE FIX ITEMS: F1 (item 4: two sites, each on its
+mount's own base; the walk eighteen; the delta's clause loses the false
+cause; the measured mount's red pinned in both themes); F2 (ITEM 1
+RETURNS TO THE BATCH: the master's reading of the hover ruling
+CONTESTED: the verb on the target row is a muted word under a fill that
+arrives AT REST through the bound target key: the muted-on-fill law's
+plain case, which steps whatever the composite; the scan misses it only
+through its background-none own-background exemption; the row's own
+labels were stepped at the same 5.20 and 5.60 to 6.98 and 6.96; a
+one-part step-up would outrank the verb's own hover and dim it: two
+parts): THE MASTER RULES IT ABSORBED (one class, one file as item 5: a
+batch names what it absorbs) and the exemption that hid it queued to the
+scanner's own batch (G7's). THE FOLDS: F3 (item 2's re-baseline set:
+two styleguide sections paint an interactive chip: EIGHT baselines, not
+four sections and sixteen); F4 (the tasks' precondition names the one
+file this batch may share with the phone batch: ResultDefectLinks.vue:
+if that spec lands first and edits it, this change rebases). THE
+RULINGS THAT STOOD: the batch lawful under A16; items 2a, 2b, 3, 5 and 6
+the landed shape (cascade verified in source); item 3 NO false affordance
+(the row already reads hovered on the cursor and is selected: the house
+has no on ink for a ghost); the deltas clean (the one lost word a
+punctuation mark); A4 clean; the owner's words verbatim. THE FIX ROUND:
+the SAME lane (A7), woken on a prompt in its clone with the twenty
+patches. THE ROSTER: RUNNING (three on GLM-5.4: the test batch's code
+review round 2; the phone batch's spec; the contrast batch's fix round);
+PARKED (the test batch's fix lane). IN FLIGHT: three.
