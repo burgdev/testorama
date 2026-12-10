@@ -27773,3 +27773,47 @@ the first row is linked; the named card's group scope (the save path).
 THE ROSTER: RUNNING (three on GLM-5.4: the contrast batch's fix round;
 the phone batch's round 1; the picker batch's spec); the phone spec's
 lane parked until approval. IN FLIGHT: three. ARCHIVED TODAY: NINE.
+
+## Beat ($T, Dec 10): the contrast batch's FIX ROUND landed (624f855b: twenty patches verbatim, four adaptations recorded); its round 2 opened; a five-thousandths gate question for it
+
+THE CONTRAST BATCH's FIX ROUND (the same lane; one commit; five files;
+the design 398; the tasks 40 ids): ALL TWENTY PATCHES VERBATIM, each OLD
+matched once; FOUR ADAPTATIONS, each with before and after in its
+record. F1 CONFIRMED ON ITS OWN SERVER: the composer's drag wash
+replaces the editor's rest ground, so the stack stands on the canvas;
+the old site had modelled the description card's mount, never measured:
+now TWO SITES, each on its mount's own base (the canvas: 4.49 and 4.47
+as painted, primary 8.91 and 6.87; the card: 4.90 and 4.18, primary
+9.69 and 6.42); the false cause withdrawn everywhere. F2 BY THE MASTER's
+RULING: item 1 is the design's first section with its own tasks: two
+rules after the verb's hover (the verb secondary on the target row:
+6.98 and 6.96 over the rail, 7.02 and 6.29 over the menu; its own hover
+primary: 11.17 and 6.36; 11.23 and 5.84); AND THE ONE-RULE TRAP
+MEASURED WORSE THAN THE RECORD SAID: not a dimming but 5.51 and 4.10
+over the rail, 5.54 and 3.76 over the menu: UNDER AA IN DARK: so a
+third gate site (the verb's own hover), a journey verb cell, and a
+second modified block in web-ui-compare (the verb joins the quiet
+words). F3 and F4 applied (eight baselines in two sections; the shared
+files with the phone batch named). THE ADAPTATIONS: (a) AN ARITHMETIC
+SLIP IN THE REVIEWER's OWN PATCH: the canvas site's C1 cell is GREEN in
+the light theme by FIVE THOUSANDTHS (the gate's unrounded sRGB blend
+4.5047 where the browser paints 4.495): the texts adapted to say C1
+reds in dark and C2 plus the source law are the light theme's gate;
+the journey's axe cell reds both themes: A GATE-VERSUS-PAINT
+DIVERGENCE OF ONE HUNDREDTH in the false-green direction, handed to
+round 2 to rule whether this batch's handling suffices and whether the
+stacked-wash path's model delta is recorded for the gate's batch; (b)
+F2 reworded to the ruling; (c) the walk is twenty-four pairs (twelve
+sites); (d) the Attach verb named where the batch has two verbs.
+LANDED at 624f855b (the fix's parent was the landed spec; nothing else
+moved); validate strict; the vocabulary; typos at the count. ROUND 2
+OPENED on GLM-5.4: the fixed spots and their dependents; the twenty
+patches and the four adaptations against the tree and the measures (the
+one-rule trap and the two-rule step-up re-measured); the
+five-thousandths question; item 1's two rules against the landed
+grammar and the scan's exemption queued to the scanner's batch; the
+deltas re-derived (the compare's two modified blocks); the zones
+against the phone batch. THE ROSTER: RUNNING (three on GLM-5.4: the
+phone batch's round 1; the picker batch's spec; the contrast batch's
+round 2); PARKED (the phone spec's lane and the contrast spec's lane
+until approval). IN FLIGHT: three.
