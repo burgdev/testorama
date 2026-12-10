@@ -1092,28 +1092,118 @@ function blankComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
 }
 
-/** true when a CSS rule `selector { … decl … }` exists in source (the
- *  `ruleHas` reading of listsScrollTables.spec.ts: the selector may sit
- *  indented inside @media blocks and may lead a comma group) */
+/** one rule of a comment-blanked sheet: its selector text and its body
+ *  (fix-l21-scanner-class-fills, U5). The walk is quote-aware (a brace
+ *  inside a string is none) and descends through at-rules: every rule is
+ *  its own entry, nested ones included, in document order; an at-rule's
+ *  own entry carries its `@` selector, which no site asks for. */
+interface RuleText {
+  selector: string
+  body: string
+}
+
+function ruleTexts(source: string): RuleText[] {
+  const text = blankComments(source)
+  const out: RuleText[] = []
+  const stack: { selector: string; body: string }[] = []
+  let buf = ''
+  let quote: string | null = null
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!
+    if (quote) {
+      buf += ch
+      if (stack.length > 0) stack[stack.length - 1]!.body += ch
+      if (ch === '\\' && i + 1 < text.length) {
+        buf += text[i + 1]!
+        if (stack.length > 0) stack[stack.length - 1]!.body += text[i + 1]!
+        i++
+      } else if (ch === quote) quote = null
+      continue
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch
+      buf += ch
+      if (stack.length > 0) stack[stack.length - 1]!.body += ch
+      continue
+    }
+    if (ch === '{') {
+      stack.push({ selector: buf, body: '' })
+      buf = ''
+      continue
+    }
+    if (ch === '}') {
+      const b = stack.pop()
+      if (b) out.push({ selector: b.selector, body: b.body })
+      buf = ''
+      continue
+    }
+    if (ch === ';' && stack.length === 0) {
+      // a block-less at-rule (`@import`, `@charset`) ends at its semicolon: no rule's selector text
+      buf = ''
+      continue
+    }
+    buf += ch
+    if (stack.length > 0) stack[stack.length - 1]!.body += ch
+  }
+  return out
+}
+
+/** a rule's selector list: its parts, split on the commas OUTSIDE every
+ *  bracket and quote (a comma inside `:is(…)` or an attribute's value is
+ *  no separator), each trimmed — a part is asked for WHOLE (`.a .y` is not
+ *  `.a .y-x`) */
+function selectorList(selector: string): string[] {
+  const parts: string[] = []
+  let part = ''
+  let depth = 0
+  let quote: string | null = null
+  for (let i = 0; i < selector.length; i++) {
+    const ch = selector[i]!
+    if (quote) {
+      part += ch
+      if (ch === '\\') part += selector[++i] ?? ''
+      else if (ch === quote) quote = null
+      continue
+    }
+    if (ch === "'" || ch === '"') quote = ch
+    else if (ch === '(' || ch === '[') depth++
+    else if (ch === ')' || ch === ']') depth--
+    if (ch === ',' && depth === 0) {
+      parts.push(part.trim())
+      part = ''
+      continue
+    }
+    part += ch
+  }
+  parts.push(part.trim())
+  return parts
+}
+
+const ruleHolds = (rule: RuleText, selector: string): boolean => selectorList(rule.selector).includes(selector.trim())
+
+/** true when a CSS rule `selector { … decl … }` exists in source: the
+ *  selector stands in ANY position of the rule's selector list (the
+ *  `ruleHas` reading of listsScrollTables.spec.ts led a line or a comma
+ *  group; fix-l21-scanner-class-fills reads it wherever it stands), inside
+ *  an at-rule included; the body holds `decl` */
 function ruleHas(source: string, selector: string, decl: string): boolean {
-  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const re = new RegExp(`(^|[{};\\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{[^}]*${esc(decl)}`)
-  return re.test(source)
+  return ruleTexts(source).some((rule) => ruleHolds(rule, selector) && rule.body.includes(decl))
 }
 
 /** the LAST declaration of `prop` in the rule `selector { … }`: a later
  *  rule of the same selector wins, as in the cascade. null when no rule
- *  of that selector declares the property. The rule is read where its
- *  selector stands alone or LEADS a comma group on its line; a selector
- *  behind another in a one-line comma group (`.x, .sel { … }`) is not
- *  read (the pulse in such a rule is still P2 (b)'s; other inks are not). */
+ *  of that selector declares the property. The rule is read wherever its
+ *  selector stands in the rule's list (fix-l21-scanner-class-fills: the
+ *  leading-only reading missed a selector behind another on one line — a
+ *  format-only change red a true pin, and a later one-line group that
+ *  re-painted a winner left the gate green on the stale value). */
 function ruleDecl(source: string, selector: string, prop: string): string | null {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const ruleRe = new RegExp(`(^|[{};\\n])[ \\t]*${esc(selector)}\\s*(,[^{]*)?\\{([^}]*)\\}`, 'g')
   const declRe = new RegExp(`(?:^|[;\\n])\\s*${esc(prop)}\\s*:\\s*([^;\\n]+)`, 'g')
   let value: string | null = null
-  for (const rule of blankComments(source).matchAll(ruleRe)) {
-    for (const d of rule[3]!.matchAll(declRe)) value = d[1]!.trim()
+  for (const rule of ruleTexts(source)) {
+    if (!ruleHolds(rule, selector)) continue
+    for (const d of rule.body.matchAll(declRe)) value = d[1]!.trim()
   }
   return value
 }
@@ -1145,6 +1235,86 @@ function styleOf(rel: string): string {
     .map((b) => b.css)
     .join('\n')
 }
+
+// fix-l21-scanner-class-fills (U5): the readers above read a selector in ANY
+// position of its rule's selector list, so a comma group's layout is no
+// pin's precondition and a later one-line group that re-paints a winner is
+// read (the last rule wins). The pins run over synthetic sheets and over the
+// tree's own switcher, as written and collapsed onto one line.
+describe('the rule readers (fix-l21-scanner-class-fills, U5): a selector is read wherever it stands in its rule, the last rule wins, nothing over-reads', () => {
+  it('P7: a selector behind another on one line is read (the value, and true); a selector on its own line and inside an at-rule as before', () => {
+    const css = '.a .x, .a .y { color: var(--t); }'
+    expect(ruleDecl(css, '.a .y', 'color')).toBe('var(--t)')
+    expect(ruleHas(css, '.a .y', 'color: var(--t)')).toBe(true)
+    expect(ruleDecl(css, '.a .x', 'color')).toBe('var(--t)')
+    expect(ruleHas(css, '.a .x', 'color: var(--t)')).toBe(true)
+    // three selectors on one line, the asked one in the middle and the last
+    expect(ruleDecl('.p .q, .p .r, .p .s { color: var(--u); }', '.p .r', 'color')).toBe('var(--u)')
+    expect(ruleDecl('.p .q, .p .r, .p .s { color: var(--u); }', '.p .s', 'color')).toBe('var(--u)')
+    // inside an at-rule, indented, a multi-line body: as the old reader took it
+    const nested = '@media (max-width: 640px) {\n  .p .x,\n  .p .y {\n    margin: 0;\n    color: var(--m);\n  }\n}'
+    expect(ruleDecl(nested, '.p .y', 'color')).toBe('var(--m)')
+    expect(ruleHas(nested, '.p .y', 'color: var(--m)')).toBe(true)
+    // a block-less at-rule before the first rule is no selector text (the landed regex read past its `;`)
+    expect(ruleDecl('@import url("./x.css");\n.a .y { color: var(--t); }', '.a .y', 'color')).toBe('var(--t)')
+  })
+
+  it('P7: a later comma group wins, as the cascade does (the leading-only reader returned the stale earlier value: the false green)', () => {
+    const css = ['.rs-opt.active .rs-when { color: var(--one); }', '.q .r, .rs-opt.active .rs-when { color: var(--two); }'].join('\n')
+    expect(ruleDecl(css, '.rs-opt.active .rs-when', 'color')).toBe('var(--two)')
+    // the last declaration of the last rule: a later declaration inside one rule wins too
+    expect(ruleDecl('.a .y { color: var(--one); color: var(--two); }', '.a .y', 'color')).toBe('var(--two)')
+    // ruleHas is existential over the rules: the later group is read beside the earlier
+    expect(ruleHas(css, '.rs-opt.active .rs-when', 'color: var(--two)')).toBe(true)
+    // a property the rule never declares reads null; a declaration no rule holds reads false
+    expect(ruleDecl(css, '.rs-opt.active .rs-when', 'font-size')).toBeNull()
+    expect(ruleHas(css, '.rs-opt.active .rs-when', 'color: var(--three)')).toBe(false)
+  })
+
+  it('P7: nothing over-reads — a longer class is another selector, a selector inside :is() is not the compound’s, an absent selector reads null and false; a comma inside :is() or an attribute’s value is no separator', () => {
+    expect(ruleDecl('.a .y-x { color: var(--t); }', '.a .y', 'color')).toBeNull()
+    expect(ruleHas('.a .y-x { color: var(--t); }', '.a .y', 'color: var(--t)')).toBe(false)
+    expect(ruleDecl('.a:is(.y, .z) { color: var(--t); }', '.y', 'color')).toBeNull()
+    expect(ruleHas('.a:is(.y, .z) { color: var(--t); }', '.y', 'color: var(--t)')).toBe(false)
+    expect(ruleDecl('.b .y { color: var(--t); }', '.a .y', 'color')).toBeNull()
+    expect(ruleHas('.b .y { color: var(--t); }', '.a .y', 'color: var(--t)')).toBe(false)
+    // the two whole selectors read their rule's value: a reader split on every comma finds neither
+    expect(ruleDecl('.a:is(.y, .z) { color: var(--t); }', '.a:is(.y, .z)', 'color')).toBe('var(--t)')
+    expect(ruleDecl(".y[data-x='a,b'] { color: var(--t); }", ".y[data-x='a,b']", 'color')).toBe('var(--t)')
+    const both = ".a:is(.y, .z), .y[data-x='a,b'] { color: var(--t); }"
+    expect(ruleHas(both, '.a:is(.y, .z)', 'color: var(--t)')).toBe(true)
+    expect(ruleHas(both, ".y[data-x='a,b']", 'color: var(--t)')).toBe(true)
+    expect(ruleHas(both, '.y[data-x=', 'color: var(--t)')).toBe(false) // a part matches whole
+    // a declaration quoted in a comment is none; a brace inside a string breaks no rule
+    expect(ruleDecl('.a .y { /* color: var(--t); */ }', '.a .y', 'color')).toBeNull()
+    expect(ruleDecl(".a .y { content: '{'; color: var(--t); }", '.a .y', 'color')).toBe('var(--t)')
+    expect(ruleDecl(".a .y { content: '}'; }\n.a .y { color: var(--t); }", '.a .y', 'color')).toBe('var(--t)')
+  })
+
+  it('P7: the switcher’s three quiet-word selectors read the same value as written (each on its own line) and collapsed onto one line; the fail-open shape, a later one-line group re-painting the active row’s live word, is read', () => {
+    const css = styleOf('src/components/report/RunSwitcher.vue')
+    const selectors = ['.rs-opt.active .rs-when', '.rs-opt.active .rs-mark-base', '.rs-opt.active .rs-mark-hidden']
+    const secondary = 'color: var(--color-text-secondary)'
+    for (const sel of selectors) {
+      expect(ruleDecl(css, sel, 'color'), sel).toBe('var(--color-text-secondary)')
+      expect(ruleHas(css, sel, secondary), sel).toBe(true)
+    }
+    // THE SAME RULE collapsed onto one line (a prettier pass, a hand edit): read alike
+    const collapsed = css.replace(/\.rs-opt\.active \.rs-when,\s*\.rs-opt\.active \.rs-mark-base,\s*\.rs-opt\.active \.rs-mark-hidden \{/, '.rs-opt.active .rs-when, .rs-opt.active .rs-mark-base, .rs-opt.active .rs-mark-hidden {')
+    expect(collapsed).not.toBe(css)
+    for (const sel of selectors) {
+      expect(ruleDecl(collapsed, sel, 'color'), sel).toBe('var(--color-text-secondary)')
+      expect(ruleHas(collapsed, sel, secondary), sel).toBe(true)
+    }
+    // THE FAIL-OPEN SHAPE: a later one-line comma group re-paints the active row's live word with the pulse
+    const repainted = `${collapsed}\n.z .q, .rs-opt.active .rs-live { color: var(--tor-live-pulse); }`
+    expect(ruleDecl(repainted, '.rs-opt.active .rs-live', 'color')).toBe('var(--tor-live-pulse)')
+    expect(ruleHas(repainted, '.rs-opt.active .rs-live', 'color: var(--tor-live-pulse)')).toBe(true)
+    expect(ruleHas(repainted, '.z .q', 'color: var(--tor-live-pulse)')).toBe(true) // the group's first selector too
+    // the tree's own sheet holds no such rule: the pulse paints no word (P2 (b)'s law)
+    expect(ruleHas(css, '.rs-opt.active .rs-live', `color: var(${LIVE_PULSE})`)).toBe(false)
+  })
+})
 
 // tokens.css (the lattice, the chip aliases, the live pulse) is a sheet
 // the gate's resolver never walked; THIS walk adds its root and theme
@@ -1383,8 +1553,9 @@ describe('the active row\'s quiet words (fix-run-switcher-row-semantics, U1)', (
 
 // fix-l21-muted-words-on-class-fills: the quiet words on fills that arrive
 // through a :class binding ({ on: … }, { active: … }, { sel: … }, { hi: … },
-// { target: … }): the muted-on-fill law (L21) at eleven words its landed
-// scanner cannot see. A sibling list through the same measurer: the rule that
+// { target: … }): the muted-on-fill law (L21) at eleven words the scanner
+// of the day could not see (fix-l21-scanner-class-fills reads them now).
+// A sibling list through the same measurer: the rule that
 // REACHES each word on its filled row (the step-up), its ink on the fill
 // composited over the surface the row paints on, per theme; one site per word
 // AND placement (a word under one fill by several placements shares its rule).

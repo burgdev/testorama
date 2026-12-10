@@ -23,9 +23,12 @@ muted-on-fill law, the text-opacity ban, the var() hex-fallback ban);
 the debt they landed with is CLOSED too (fix-web-followups): every
 L21/L22 list is empty, with no allowance and no new waiver. See the
 gate's closeout block and the [audit chapter](styleguide/audit.md) for
-the laws, the two grammar lines (L21's same-element state rule, L22's
-letterless glyph), the waiver licence and the standing suite's tiers. The
-anatomy's laws (add-ui-page-anatomy, L26 to L36) run BESIDE that loop,
+the laws, the six grammar lines (G1, L21's same-element state rule; G2,
+L22's letterless glyph; G3, the template arm's reading of the classes a
+`:class` binding states; G4, a fill rule's conditional comma part excluded
+alone; G5, the step-up on an ancestor's fill; G6, the reader's true lines —
+each with its fixture pair), the waiver licence and the standing suite's
+tiers. The anatomy's laws (add-ui-page-anatomy, L26 to L36) run BESIDE that loop,
 never in it: scoped to the migrated views (`designLaw/migratedViews.ts`,
 a list that only grows), over each migrated view's reach (its own file
 and its zone's components, minus the kept files), with zero violations,

@@ -46,10 +46,15 @@ const WAIVER_RE = /design-law-ok\s+L(\d+)\s*:\s*(.{12,})/
 
 /** ── the CSS block reader (L21/L22, audit cluster 2) ────────────────────
  *  A minimal rule-block parser for `<style>` sections and css files:
- *  strips /* * / comments, then walks balanced braces. It is NOT a css
- *  engine — it sees top-level `selector { body }` pairs plus their
- *  starting line; nested at-rules (media/supports) descend one level
- *  and keep the FULL selector chain (the media wall rides along). */
+ *  BLANKS /* * / comments (G6, fix-l21-scanner-class-fills: every
+ *  character but the newline becomes a space, so every line stays the
+ *  file’s own — the anatomy’s cssRules shape), then walks balanced
+ *  braces. It is NOT a css engine — it sees top-level `selector { body }`
+ *  pairs plus their starting line; nested at-rules (media/supports)
+ *  descend one level and keep the FULL selector chain (the media wall
+ *  rides along). A rule’s line is its selector’s FIRST character, never
+ *  the blank line a previous rule closed on: a violation names the
+ *  file’s line, and the waiver is read there (L21, L22). */
 interface CssBlock {
   selector: string
   body: string
@@ -57,12 +62,15 @@ interface CssBlock {
 }
 
 function cssBlocks(content: string): CssBlock[] {
-  const noComments = content.replace(/\/\*[\s\S]*?\*\//g, '')
+  const noComments = content.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
   const out: CssBlock[] = []
   const stack: { selector: string; body: string; line: number }[] = []
   let buf = ''
   let bufLine = 1
   let line = 1
+  // the rule’s line is its selector’s first character: set once per
+  // buffer, at the first character that is not whitespace
+  let started = false
   for (let i = 0; i < noComments.length; i++) {
     const ch = noComments[i]!
     if (ch === '\n') line++
@@ -70,7 +78,7 @@ function cssBlocks(content: string): CssBlock[] {
       const selector = buf.trim()
       stack.push({ selector, body: '', line: bufLine })
       buf = ''
-      bufLine = line + 1
+      started = false
       continue
     }
     if (ch === '}') {
@@ -79,11 +87,34 @@ function cssBlocks(content: string): CssBlock[] {
       if (stack.length === 0) out.push({ selector: b.selector, body: b.body, line: b.line })
       else stack[stack.length - 1]!.body += `${b.selector}{${b.body}}`
       buf = ''
-      bufLine = line + 1
+      started = false
       continue
     }
     buf += ch
+    if (!started && !/\s/.test(ch)) {
+      started = true
+      bufLine = line
+    }
     if (stack.length > 0) stack[stack.length - 1]!.body += ch
+  }
+  return out
+}
+
+/** L21 and L22’s rules of a file (G6, fix-l21-scanner-class-fills): a
+ *  .css file whole, a .vue’s `<style>` sections ALONE — never the braces
+ *  of its template or its script (a `:class` object is no rule, and the
+ *  first rule of a section is read by its own selector, never by the
+ *  text standing above the style) — each dated in the file’s own lines.
+ *  The anatomy’s `styleRules` shape over cssBlocks (which keeps a
+ *  nested at-rule’s rules inlined in the wall’s body). */
+function styleBlocks(file: string, content: string): CssBlock[] {
+  if (isCss(file)) return cssBlocks(content)
+  if (!isVue(file)) return []
+  const out: CssBlock[] = []
+  for (const m of content.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)) {
+    const contentStart = m.index! + m[0].indexOf('>') + 1
+    const lineOffset = content.slice(0, contentStart).split('\n').length - 1
+    for (const b of cssBlocks(m[1]!)) out.push({ selector: b.selector, body: b.body, line: b.line + lineOffset })
   }
   return out
 }
@@ -111,25 +142,383 @@ interface FillRule {
   paintsOwnColor: boolean
 }
 
+/** one placement of a class under a fill rule — the template arm's map is
+ *  per placement: through a fill rule on the element ITSELF (G1's reading)
+ *  or through a fill ANCESTOR's rule (G5's, fix-l21-scanner-class-fills) */
+interface Placement {
+  rule: FillRule
+  sameElement: boolean
+}
+
+/** G3 (fix-l21-scanner-class-fills, design 1): the class tokens a
+ *  `:class` / `v-bind:class` value states LITERALLY — what the binding can
+ *  add to its element, so a class the element carries at times. An object
+ *  literal's KEYS state (bare, quoted or shorthand); so do the plain string
+ *  literals standing as a VALUE: an array's elements, a conditional's
+ *  branches, the operands of `||`, `&&`, `??` and of a concatenation, a
+ *  parenthesized expression's. Nothing else does: a bare name, a member or
+ *  call chain (a call's argument included), a computed key, a comparison's
+ *  or an arithmetic operand (it compares, it does not render), a template
+ *  literal that interpolates, and — never — a literal inside an object
+ *  literal's VALUE (`{ on: view === 'table' }` states `on`, not `table`).
+ *  THE READER ALWAYS ADVANCES: a value it cannot parse states nothing and
+ *  ends (every loop moves its cursor; the first prototype spun on `===`
+ *  inside an array). */
+function boundClassTokens(expr: string): string[] {
+  const out: string[] = []
+  let i = 0
+  const n = expr.length
+  /** the characters an expression ends on: the caller's (a list's comma, a
+   *  closing bracket, a stray colon or semicolon) */
+  const DELIMITER = /[,;:)\]}]/
+  const ws = (): void => {
+    while (i < n && /\s/.test(expr[i]!)) i++
+  }
+  const add = (text: string | null): void => {
+    if (text !== null) out.push(...text.split(/\s+/).filter(Boolean))
+  }
+  /** an identifier where one is written (after a dot, or a primary) */
+  const name = (): void => {
+    const m = /^[A-Za-z_$][\w$]*/.exec(expr.slice(i, i + 200))
+    if (m) i += m[0]!.length
+  }
+  /** a '…' or "…" string whole; null when unterminated (the cursor then
+   *  sits at the end, and the reader ends) */
+  const readQuoted = (): string | null => {
+    const q = expr[i]!
+    let text = ''
+    i++
+    while (i < n) {
+      const c = expr[i]!
+      if (c === '\\') {
+        text += expr[i + 1] ?? ''
+        i += 2
+        continue
+      }
+      i++
+      if (c === q) return text
+      text += c
+    }
+    return null
+  }
+  /** a `…` template literal whole: its text when it does not interpolate,
+   *  null when it does (it states nothing) or is unterminated */
+  const readTemplate = (): string | null => {
+    let text = ''
+    let interpolates = false
+    i++
+    while (i < n) {
+      const c = expr[i]!
+      if (c === '\\') {
+        text += expr[i + 1] ?? ''
+        i += 2
+        continue
+      }
+      if (c === '`') {
+        i++
+        return interpolates ? null : text
+      }
+      if (c === '$' && expr[i + 1] === '{') {
+        interpolates = true
+        i += 2
+        skipInterpolation()
+        continue
+      }
+      text += c
+      i++
+    }
+    return null
+  }
+  /** an interpolation's expression, from after its `${` through its
+   *  matching `}` (strings, nested templates and braces taken whole) */
+  const skipInterpolation = (): void => {
+    let depth = 1
+    while (i < n && depth > 0) {
+      const c = expr[i]!
+      if (c === "'" || c === '"') {
+        readQuoted()
+        continue
+      }
+      if (c === '`') {
+        readTemplate()
+        continue
+      }
+      if (c === '{') depth++
+      else if (c === '}') depth--
+      i++
+    }
+  }
+  /** a bracketed construct whole — `(...)`, `[...]`, `{...}` — from its
+   *  opener through its matcher (strings and templates inside whole) */
+  const skipBracketed = (): void => {
+    let depth = 0
+    while (i < n) {
+      const c = expr[i]!
+      if (c === "'" || c === '"') {
+        readQuoted()
+        continue
+      }
+      if (c === '`') {
+        readTemplate()
+        continue
+      }
+      if (c === '(' || c === '[' || c === '{') depth++
+      else if (c === ')' || c === ']' || c === '}') {
+        i++
+        depth--
+        if (depth <= 0) return
+        continue
+      }
+      i++
+    }
+  }
+  /** what follows a primary: `.name`, `?.name`, `[…]`, `(…)` — a member, an
+   *  index, a call: all opaque */
+  const postfix = (): void => {
+    for (;;) {
+      ws()
+      const c = expr[i]
+      if (c === '.') {
+        i++
+        name()
+        continue
+      }
+      if (c === '?' && expr[i + 1] === '.') {
+        i += 2
+        name()
+        continue
+      }
+      if (c === '[' || c === '(') {
+        skipBracketed()
+        continue
+      }
+      return
+    }
+  }
+  /** an operand skipped whole — it compares, it does not render: a prefix
+   *  operator, then a string, a name, a number, a regex or a bracketed
+   *  construct, then its chain */
+  const skipOperand = (): void => {
+    for (;;) {
+      ws()
+      if (expr[i] === '!' || expr[i] === '~' || expr[i] === '+' || expr[i] === '-') {
+        i++
+        continue
+      }
+      break
+    }
+    const c = expr[i]
+    if (c === undefined) return
+    if (c === "'" || c === '"') readQuoted()
+    else if (c === '`') readTemplate()
+    else if (c === '(' || c === '[' || c === '{') skipBracketed()
+    else if (/^[A-Za-z_$]/.test(c)) name()
+    else if (/^\d/.test(c)) {
+      i++
+      while (i < n && /[\w.]/.test(expr[i]!)) i++
+    } else if (c === '/') {
+      i++
+      while (i < n && expr[i] !== '/') i += expr[i] === '\\' ? 2 : 1
+      if (i < n) i++
+      while (i < n && /[a-z]/i.test(expr[i]!)) i++
+    } else i++
+    postfix()
+  }
+  /** an object literal's value, from after its colon to the comma or the
+   *  closing brace at its own depth: never a class, whatever it holds */
+  const skipValue = (): void => {
+    let depth = 0
+    while (i < n) {
+      const c = expr[i]!
+      if (c === "'" || c === '"') {
+        readQuoted()
+        continue
+      }
+      if (c === '`') {
+        readTemplate()
+        continue
+      }
+      if (depth === 0 && (c === ',' || c === '}')) return
+      if (c === '(' || c === '[' || c === '{') depth++
+      else if (c === ')' || c === ']' || c === '}') depth--
+      i++
+    }
+  }
+  /** an object literal (after its `{`): its keys state, bare, quoted or
+   *  shorthand; a computed key, a spread and every value are skipped */
+  const object = (): void => {
+    for (;;) {
+      const at = i
+      ws()
+      const c = expr[i]
+      if (c === undefined) return
+      if (c === '}') {
+        i++
+        return
+      }
+      if (c === ',') {
+        i++
+        continue
+      }
+      if (c === "'" || c === '"') add(readQuoted())
+      else if (c === '[') skipBracketed()
+      else if (c === '`') readTemplate()
+      else if (c === '.' && expr.slice(i, i + 3) === '...') {
+        i += 3
+        skipOperand()
+      } else if (/^[A-Za-z_$]/.test(c)) {
+        const from = i
+        name()
+        out.push(expr.slice(from, i))
+      } else i++
+      ws()
+      if (expr[i] === ':') {
+        i++
+        skipValue()
+      }
+      if (expr[i] === ',') i++
+      if (i === at) i++ // the reader always advances
+    }
+  }
+  /** an array literal (after its `[`): each element is an expression */
+  const array = (): void => {
+    for (;;) {
+      const at = i
+      ws()
+      const c = expr[i]
+      if (c === undefined) return
+      if (c === ']') {
+        i++
+        return
+      }
+      if (c === ',') {
+        i++
+        continue
+      }
+      expression()
+      if (i === at) i++ // the reader always advances
+    }
+  }
+  /** one operand: its strings state — a prefix operator, then a string, a
+   *  parenthesized expression, an object or an array literal; or an opaque
+   *  primary (a name, a number, a regex) with its chain */
+  const operand = (): void => {
+    for (;;) {
+      ws()
+      if (expr[i] === '!' || expr[i] === '~' || expr[i] === '+' || expr[i] === '-') {
+        i++
+        continue
+      }
+      break
+    }
+    const c = expr[i]
+    if (c === undefined || DELIMITER.test(c)) return
+    if (c === "'" || c === '"') {
+      add(readQuoted())
+      postfix()
+    } else if (c === '`') {
+      add(readTemplate())
+      postfix()
+    } else if (c === '(') {
+      i++
+      expression()
+      ws()
+      if (expr[i] === ')') i++
+      postfix()
+    } else if (c === '{') {
+      i++
+      object()
+      postfix()
+    } else if (c === '[') {
+      i++
+      array()
+      postfix()
+    } else skipOperand()
+  }
+  /** an expression (the binding's value, an array's element, a
+   *  parenthesized or a conditional's branch): operands joined by the VALUE
+   *  operators (`||`, `&&`, `??`, `+`), each operand's strings stated; a
+   *  conditional's branches are expressions (its condition is the operand
+   *  just read); any other operator makes its right operand opaque. Ends
+   *  on a delimiter, which stays the caller's. */
+  const expression = (): void => {
+    operand()
+    for (;;) {
+      const at = i
+      ws()
+      const c = expr[i]
+      if (c === undefined || DELIMITER.test(c)) return
+      if ((c === '|' && expr[i + 1] === '|') || (c === '&' && expr[i + 1] === '&') || (c === '?' && expr[i + 1] === '?')) {
+        i += 2
+        operand()
+      } else if (c === '+') {
+        i++
+        operand()
+      } else if (c === '?') {
+        i++
+        expression()
+        ws()
+        if (expr[i] === ':') {
+          i++
+          expression()
+        }
+      } else {
+        // a comparison, arithmetic or bitwise operator (a run of them): the
+        // operand after it compares, it does not render
+        while (i < n && /[=<>!+\-*/%&|^~:\\]/.test(expr[i]!)) i++
+        skipOperand()
+      }
+      if (i === at) i++ // the reader always advances
+    }
+  }
+  expression()
+  return out
+}
+
+/** an element's classes as the template arm reads them (G3,
+ *  fix-l21-scanner-class-fills): its static `class` tokens and the tokens
+ *  its `:class` / `v-bind:class` binding states (boundClassTokens), each
+ *  attribute read by name in either quote — parseAttrs takes a quoted
+ *  value whole, so a `class=` inside another attribute's text is no
+ *  attribute. A static token that is a brace or a mustache names no class. */
+function elementClasses(attrs: string): string[] {
+  const a = parseAttrs(attrs)
+  const out: string[] = []
+  const statik = a.get('class')
+  if (statik !== undefined) out.push(...statik.split(/\s+/).filter((c) => c && !c.startsWith('{') && !c.includes('{{')))
+  for (const name of [':class', 'v-bind:class']) {
+    const bound = a.get(name)
+    if (bound !== undefined) out.push(...boundClassTokens(bound))
+  }
+  return out
+}
+
 /** L21's template arm: walk a .vue <template> with a tag stack and
- *  collect every STATIC class that sits on a TEXT-BEARING element
+ *  collect every class that sits on a TEXT-BEARING element
  *  matching a fill rule (its own class set contains one of the fill
  *  token sets) or nested inside one — muted is a TEXT tier; icon-only
  *  glyphs (an svg/TorIcon with no words) sit outside a text law. Text
  *  is any non-tag, non-comment run of word characters inside the
  *  element (mustaches `{{ … }}` interpolate words — they count).
- *  Self-closing, void and comment tags handled; :class bindings are
- *  invisible (documented limit — the static class is the mapping
- *  key). The map is PER PLACEMENT (G1, fix-web-followups design 4):
+ *  Self-closing, void and comment tags handled. An element's classes
+ *  (G3, fix-l21-scanner-class-fills) are its static `class` tokens UNION
+ *  the tokens its `:class` / `v-bind:class` binding states literally
+ *  (elementClasses): a token the binding may add is a class the element
+ *  carries at times, read as present exactly as a static one. THE LIMIT
+ *  THAT STAYS: a binding whose tokens are computed in script (a name, a
+ *  member or call chain, a computed key, an interpolating template
+ *  literal) states nothing. The map is PER PLACEMENT (G1,
+ *  fix-web-followups design 4):
  *  each class maps to the fill rules that placed it — its own
  *  element's fill rules and every fill ancestor's — never to a flat
- *  set, so the same-element exemption is read placement by placement. */
-function templateClassesUnderFill(content: string, fillRules: FillRule[]): Map<string, FillRule[]> {
+ *  set, so the exemption is read placement by placement (G1's for a
+ *  same-element placement, G5's for an ancestor's). */
+function templateClassesUnderFill(content: string, fillRules: FillRule[]): Map<string, Placement[]> {
   const tpl = /<template[^>]*>([\s\S]*)<\/template>/.exec(content)?.[1]
-  const under = new Map<string, FillRule[]>()
+  const under = new Map<string, Placement[]>()
   if (!tpl) return under
   const own = (classes: string[]): FillRule[] => fillRules.filter((r) => r.tokens.every((t) => classes.includes(t)))
-  const place = (c: string, rules: FillRule[]): void => {
+  const place = (c: string, rules: Placement[]): void => {
     if (rules.length === 0) return
     under.set(c, [...(under.get(c) ?? []), ...rules])
   }
@@ -158,16 +547,16 @@ function templateClassesUnderFill(content: string, fillRules: FillRule[]): Map<s
         // text bubbles to the parent (an ancestor of words is a
         // words-bearer too)
         if (bearsWords && stWords.length) stWords[stWords.length - 1] = true
-        // G1, PER PLACEMENT: the element's own fill rules and every fill
-        // ancestor's each place the class
-        if (bearsWords && (fill || ancestors.length)) for (const c of classes) place(c, [...own(classes), ...ancestors])
+        // G1 and G5, PER PLACEMENT: the element's own fill rules and every
+        // fill ancestor's each place the class
+        if (bearsWords && (fill || ancestors.length)) {
+          for (const c of classes) place(c, [...own(classes).map((rule) => ({ rule, sameElement: true })), ...ancestors.map((rule) => ({ rule, sameElement: false }))])
+        }
       }
       continue
     }
     const attrs = m[2] ?? ''
-    const classes = [...attrs.matchAll(/(?:^|\s)(?:v-bind:)?class\s*=\s*"([^"]*)"/g)]
-      .flatMap((c) => c[1]!.split(/\s+/))
-      .filter((c) => c && !c.startsWith('{') && !c.includes('{{'))
+    const classes = elementClasses(attrs)
     const fill = fillRules.some((r) => r.tokens.every((t) => classes.includes(t)))
     const selfClosing = (m[3] ?? '') === '/' || /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(m[1]!)
     if (selfClosing) {
@@ -723,30 +1112,56 @@ export const LAW_SCANS: Record<LawId, Law> = {
    *       what — a muted rule whose primary class sits on an element
    *       nested inside (or on) an element matching a fill rule (the
    *       file's own rules + the three global sheets) is the ruling's
-   *       flat-child case (`.bt-label` under `.bt-trigger`). Static
-   *       class attributes only (:class bindings are dynamic — the
-   *       first class token of the muted selector's last compound is
-   *       the mapping key; documented limit). --color-row-bg-* is NOT
-   *       in the ruling's fill list and stays outside the grammar. */
+   *       flat-child case (`.bt-label` under `.bt-trigger`). An
+   *       element's classes are its static `class` tokens UNION the
+   *       tokens its `:class` / `v-bind:class` binding states literally
+   *       (G3, fix-l21-scanner-class-fills: elementClasses); a binding
+   *       whose tokens are computed in script states nothing and stays
+   *       invisible (the documented limit). A fill is a fill AT REST
+   *       per comma part (G4, the same change: a conditional
+   *       pseudo-class excludes its own part alone). The first class
+   *       token of the muted selector's last compound is the mapping
+   *       key. Two narrow lines withdraw a placement, each read per
+   *       placement and needing every placement: G1 (fix-web-followups
+   *       design 4), a state fill ON the muted element itself that
+   *       paints its own colour; G5 (the same change), a fill ANCESTOR's
+   *       rule the file steps the word up on (exactly the fill's
+   *       compound, then the word's, more classes, a colour of its own,
+   *       no contender, no muted id). --color-row-bg-* is NOT in the
+   *       ruling's fill list and stays outside the grammar. */
   L21: (files) => {
     const FILL_BG = /background(?:-color)?\s*:\s*[^;]*var\(--color-(?:control-bg[a-z-]*|accent-bg-subtle|nav-item-bg-active[a-z-]*|status-[a-z]+-bg-subtle)\s*\)/
     const MUTED_COLOR = /(?:^|[;{])\s*color\s*:\s*var\(--color-text-muted\)\s*;/
     /** G1 (fix-web-followups, design 4): a fill rule that paints a colour
-     *  of its own — never the muted one, never inherit */
-    const OWN_COLOR = /(?:^|[;{])\s*color\s*:\s*(?!(?:var\(--color-text-muted\)|inherit)\s*;)[^;]+;/
+     *  of its own — never the muted one, never inherit. The lookahead
+     *  skips the leading whitespace itself: without it its own `\s*` gave
+     *  the space back and `color: inherit;` read as a colour of its own
+     *  (fix-l21-scanner-class-fills, P5's inherit pin) */
+    const OWN_COLOR = /(?:^|[;{])\s*color\s*:\s*(?!\s*(?:var\(--color-text-muted\)|inherit)\s*;)[^;]+;/
     /** a fill is a fill AT REST: hover/focus/active-conditional fills
      *  are transient states (outside the audit's measured class — a
      *  quarter-second hover wash is a different question than text
-     *  LIVING on a fill; recorded as the grammar's line) */
-    const CONDITIONAL = /:(?:hover|focus|focus-within|active|visited)\b/    /** one fill rule selector-part → its last compound's class tokens
-     *  (`.tor-btn.ghost:hover` → ['tor-btn','ghost']) */
+     *  LIVING on a fill; recorded as the grammar's line). G4
+     *  (fix-l21-scanner-class-fills, design 2): the test runs per COMMA
+     *  PART of a fill rule's selector, wherever one is collected — `.row:hover,
+     *  .row.on` keeps `.row.on` a fill at rest — never per list */
+    const CONDITIONAL = /:(?:hover|focus|focus-within|active|visited)\b/
+    const atRestParts = (selector: string): string[] => selector.split(',').filter((one) => !CONDITIONAL.test(one))
+    /** a compound's class tokens (`.row.active[data-x]` → ['row', 'active'];
+     *  an attribute's brackets are dropped first, so its value never reads
+     *  as a class) */
+    const classTokens = (compound: string): string[] => [...compound.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!)
+    /** a compound of class tokens ALONE (`.row.active`): no type, id,
+     *  attribute or pseudo-class */
+    const classOnly = (compound: string): boolean => /^(?:\.[A-Za-z0-9_-]+)+$/.test(compound)
+    /** two class lists as sets: the same length, every token on both sides */
+    const sameClasses = (a: string[], b: string[]): boolean => a.length === b.length && a.every((c) => b.includes(c))
     /** one fill rule selector-part → the template arm's FillRule (G1): its
      *  LAST compound's class tokens, that whole compound, and whether the
      *  rule paints a colour of its own (`.tor-btn.ghost:hover` →
-     *  ['tor-btn','ghost']) */
+     *  ['tor-btn','ghost']); a conditional part states no fill rule */
     const fillRulesOf = (selector: string, body: string): FillRule[] =>
-      selector
-        .split(',')
+      atRestParts(selector)
         .map((one) => selectorCompounds(one)[selectorCompounds(one).length - 1] ?? '')
         .map((last) => ({
           tokens: [...last.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!),
@@ -760,26 +1175,27 @@ export const LAW_SCANS: Record<LawId, Law> = {
       for (const g of ['web/src/styles/base.css', 'web/src/styles/tokens.css', 'web/src/styles/detail-chrome.css']) {
       const content = files.get(g)
       if (!content) continue
-      for (const b of cssBlocks(content)) if (FILL_BG.test(b.body) && !CONDITIONAL.test(b.selector)) globalFillRules.push(...fillRulesOf(b.selector, b.body))
+      for (const b of styleBlocks(g, content)) if (FILL_BG.test(b.body)) globalFillRules.push(...fillRulesOf(b.selector, b.body))
     }
     for (const [file, content] of files) {
       if (!src(file) || !(isVue(file) || isCss(file))) continue
-      const blocks = cssBlocks(content)
+      // the file's style rules, at their own lines (G6)
+      const blocks = styleBlocks(file, content)
       if (!blocks.length) continue
       const lines = content.split('\n')
       // arm 1: same-block
       const ownFillRules: FillRule[] = []
       for (const b of blocks) {
         if (FILL_BG.test(b.body) && MUTED_COLOR.test(b.body) && !/:disabled|aria-disabled|\.disabled\b/.test(b.selector)) {
-          if (!lineIsWaived(lines, b.line, 'L21')) out.push({ file, line: b.line, text: b.selector.trim() })
+          if (!lineIsWaived(lines, b.line - 1, 'L21')) out.push({ file, line: b.line, text: b.selector.trim() })
         }
-        if (FILL_BG.test(b.body) && !CONDITIONAL.test(b.selector)) ownFillRules.push(...fillRulesOf(b.selector, b.body))
+        if (FILL_BG.test(b.body)) ownFillRules.push(...fillRulesOf(b.selector, b.body))
       }
-      // arm 2: compound-descendant
+      // arm 2: compound-descendant (G4: the fill compounds of the parts at rest)
       const fillCompounds = new Set<string>()
       for (const b of blocks) {
-        if (!FILL_BG.test(b.body) || CONDITIONAL.test(b.selector)) continue
-        for (const sel of b.selector.split(',')) {
+        if (!FILL_BG.test(b.body)) continue
+        for (const sel of atRestParts(b.selector)) {
           const compounds = selectorCompounds(sel)
           const last = compounds[compounds.length - 1]
           if (last) fillCompounds.add(last)
@@ -787,10 +1203,10 @@ export const LAW_SCANS: Record<LawId, Law> = {
       }
       // arm 3: the template map (vue only) — classes that sit inside
       // (or on) an element matching ANY fill rule
-      const classesUnderFill = isVue(file) ? templateClassesUnderFill(content, [...ownFillRules, ...globalFillRules]) : new Map<string, FillRule[]>()
+      const classesUnderFill = isVue(file) ? templateClassesUnderFill(content, [...ownFillRules, ...globalFillRules]) : new Map<string, Placement[]>()
       for (const b of blocks) {
         if (!MUTED_COLOR.test(b.body)) continue
-        if (lineIsWaived(lines, b.line, 'L21')) continue
+        if (lineIsWaived(lines, b.line - 1, 'L21')) continue
         // WCAG-exempt: disabled controls (1.4.3's exception — the
         // disabled grammar stays a zone's own choice)
         if (/:disabled|aria-disabled|\.disabled\b/.test(b.selector)) continue
@@ -812,13 +1228,16 @@ export const LAW_SCANS: Record<LawId, Law> = {
         // class — that paints a colour of its own is withdrawn: the more
         // specific rule's colour wins on that element whenever the state
         // class is present, and without it the element is not filled. The
-        // exemption needs EVERY placement (one under a fill ANCESTOR, or
-        // under a same-element rule with no colour of its own, keeps the
-        // hit), and it is WITHDRAWN when another rule of the file paints
-        // muted text on a selector whose last compound carries the fill
-        // rule's whole compound (a later or more specific rule would win,
-        // and paint muted on the fill).
-        const exempt = (r: FillRule): boolean => {
+        // exemption needs EVERY placement (one under a fill ANCESTOR
+        // without its step-up, or under a same-element rule with no
+        // colour of its own, keeps the hit), and it is WITHDRAWN when
+        // another rule of the file paints muted text on a selector whose
+        // last compound carries the fill rule's whole compound (a later
+        // or more specific rule would win, and paint muted on the fill).
+        // A placement under a fill ANCESTOR is G5's reading, below.
+        const exempt = (p: Placement): boolean => {
+          if (!p.sameElement) return false // an ancestor's fill is G5's, below
+          const r = p.rule
           const classes = [...r.lastCompound.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!)
           if (!classes.includes(primary ?? '') || classes.length < 2 || !r.paintsOwnColor) return false
           return !blocks.some((o) =>
@@ -830,7 +1249,59 @@ export const LAW_SCANS: Record<LawId, Law> = {
             }),
           )
         }
-        if (placements.length && !placements.every(exempt)) {
+        // G5 (fix-l21-scanner-class-fills, design 3), THE STEP-UP LINE: a
+        // placement through a fill ANCESTOR's rule is withdrawn when the
+        // file steps the word up on that fill. The muted rule is classes
+        // alone, every comma part of it; for EVERY part the file holds a
+        // step-up rule — at rest in the part read, painting a colour of its
+        // own (OWN_COLOR), on exactly two class-only compounds joined by the
+        // descendant combinator, the fill rule's last compound's class set
+        // then the muted part's last compound's, counting more classes than
+        // the muted part; no other muted rule holds a contender's part (its
+        // non-last compounds carrying every class of the fill's last
+        // compound, its last compound every class of the muted part's), and
+        // no muted rule of the file carries an id (either would out-rank or
+        // follow the step-up on the filled site, and the scan cannot read
+        // order). The exemption needs every placement (the `every` below): a
+        // second filled state or another filled ancestor without its
+        // step-up keeps the hit. Everything the line cannot read fails
+        // closed: a pseudo-class, an attribute, a `:deep()` wrapper, a
+        // child combinator, a STEP-UP inside an at-rule. A contender or
+        // an id inside an at-rule is not read at all (cssBlocks inlines
+        // a nested rule into its wall's body: arm 3's own standing limit).
+        const mutedParts = b.selector.split(',').map((one) => one.trim()).filter(Boolean)
+        const classesAlone = mutedParts.length > 0 && mutedParts.every((part) => part.split(/\s+/).every(classOnly))
+        // an id selector in any spelling (a compound after a class or a type, behind a comma); an attribute's value is no id
+        const mutedId = blocks.some((o) => MUTED_COLOR.test(o.body) && /#[A-Za-z_]/.test(o.selector.replace(/\[[^\]]*\]/g, '')))
+        /** one comma part of a step-up rule reads exactly `<the fill's class
+         *  set> <the muted part's last compound's class set>` */
+        const stepPart = (part: string, r: FillRule, mutedPart: string): boolean => {
+          if (CONDITIONAL.test(part)) return false
+          const cs = part.trim().split(/\s+/)
+          if (cs.length !== 2 || !cs.every(classOnly)) return false
+          const mp = mutedPart.split(/\s+/)
+          const head = classTokens(cs[0]!)
+          const tail = classTokens(cs[1]!)
+          return sameClasses(head, r.tokens) && sameClasses(tail, classTokens(mp[mp.length - 1]!)) && head.length + tail.length > mp.reduce((n, c) => n + classTokens(c).length, 0)
+        }
+        /** one comma part of another muted rule that would out-rank or
+         *  follow the step-up on the filled site */
+        const contenderPart = (part: string, r: FillRule, mutedPart: string): boolean => {
+          const cs = selectorCompounds(part)
+          const head = cs.slice(0, -1).flatMap(classTokens)
+          const tail = classTokens(cs[cs.length - 1] ?? '')
+          const mutedLast = classTokens(mutedPart.split(/\s+/).pop() ?? '')
+          return r.tokens.length > 0 && mutedLast.length > 0 && r.tokens.every((t) => head.includes(t)) && mutedLast.every((t) => tail.includes(t))
+        }
+        const steppedUp = (r: FillRule): boolean =>
+          classesAlone &&
+          !mutedId &&
+          mutedParts.every(
+            (part) =>
+              blocks.some((o) => OWN_COLOR.test(o.body) && o.selector.split(',').some((one) => stepPart(one, r, part))) &&
+              !blocks.some((o) => o !== b && MUTED_COLOR.test(o.body) && o.selector.split(',').some((one) => contenderPart(one, r, part))),
+          )
+        if (placements.length && !placements.every((p) => (p.sameElement ? exempt(p) : steppedUp(p.rule)))) {
           out.push({ file, line: b.line, text: `${b.selector.trim()} (muted inside a fill element)` })
         }
       }
@@ -854,7 +1325,7 @@ export const LAW_SCANS: Record<LawId, Law> = {
     for (const [file, content] of files) {
       if (!src(file) || !(isVue(file) || isCss(file))) continue
       const lines = content.split('\n')
-      for (const b of cssBlocks(content)) {
+      for (const b of styleBlocks(file, content)) {
         if (!OPACITY.test(b.body)) continue
         if (/opacity\s*:\s*0\s*;/.test(b.body)) continue // fully hidden: presence, not quietness
         if (!FONTISH.test(b.body)) continue
@@ -867,7 +1338,7 @@ export const LAW_SCANS: Record<LawId, Law> = {
           const quoted = /(?:^|[;{])\s*content\s*:\s*(['"])(.*?)\1\s*;/.exec(b.body)
           if (quoted && !/[\p{L}\p{N}]/u.test(quoted[2]!)) continue
         }
-        if (!lineIsWaived(lines, b.line, 'L22')) out.push({ file, line: b.line, text: b.selector.trim() })
+        if (!lineIsWaived(lines, b.line - 1, 'L22')) out.push({ file, line: b.line, text: b.selector.trim() })
       }
     }
     return out
@@ -1017,8 +1488,9 @@ export const LAW_SCANS: Record<LawId, Law> = {
    *  v-bind:class, any order, a multi-line value included) holding all
    *  three tokens is the violation; the halo is a filled verb's ring. A
    *  ghost or danger verb keeps its inset ring (its fill is not the
-   *  ring's colour). `:class` bindings are invisible (the template
-   *  laws' documented limit, L21's arm). Comments are blanked (L25's
+   *  ring's colour). `:class` bindings are invisible here (L37's own
+   *  limit: the pairing is read on a static `class` or `v-bind:class`
+   *  attribute, never on a binding's value). Comments are blanked (L25's
    *  reader): a commented-out example is not a pairing. */
   L37: (files) => {
     const out: Violation[] = []
@@ -1471,9 +1943,9 @@ const OVERLAY_ROLES = new Set(['dialog', 'menu', 'listbox', 'tooltip'])
 
 /** L35's prose empty paragraph, the PINNED reading: a `<p>` with a
  *  static `class` attribute naming empty, none or nothing (a `<p>` with
- *  no class attribute is not read; a `:class` binding is invisible, as
- *  in L21's template arm), carrying no `aria-busy`, outside every
- *  overlay */
+ *  no class attribute is not read; a `:class` binding is not read here:
+ *  L35 reads the static attribute alone), carrying no `aria-busy`,
+ *  outside every overlay */
 function isEmptyProse(n: TplNode): boolean {
   if (n.key !== 'p') return false
   const a = parseAttrs(n.attrs)

@@ -100,6 +100,25 @@ shape flagged):
   alike: a violation names the file's own line, and a waiver is read at
   the rule's line or the one above it.
 
+The law's transient list is the grammar's conditional pseudo-classes
+(`:hover`, `:focus`, `:focus-within`, `:active`, `:visited`): a fill they
+toggle is not a fill at rest, and the arm does not read it. The hover and
+the keyboard-focus parts of the stepped sites were RULED IN beside the
+arm (the master, 2026-12-09), each step-up rule carrying its own comma
+parts for them. DRAG-OVER JOINS THAT LIST as hover's sibling (a pointer
+state a reader passes through; the master's ruling, 2026-12-10,
+fix-markdown-editor-drag-fill-words), and its words are stepped the same
+way. Where a CLASS toggles it (`TorMarkdownEditor.vue`'s `.dragging` on
+the markdown editor's root, set on `dragover`, cleared on `dragleave`
+and `drop`), the arm reads the fill as one at rest (a bound token is a
+class the element carries at times), and the arm's own list SHALL stay
+the pseudo-classes' (no class joins it); the four muted words on that
+fill (`.tme-preview-empty`,
+`.tme-bytes`, `.tme-hint`, `.tme-note`) SHALL read
+`--color-text-secondary` through the step-up's shape (the fill's
+compound, then the word's: `.tme.dragging .tme-note` and its three
+fellows) and `--color-text-muted` at rest.
+
 #### Scenario: Every known list is empty
 
 - **WHEN** the closeout block runs over the twelve slice files
@@ -156,6 +175,26 @@ shape flagged):
   `TorFilterLane.vue` no longer declare `font: inherit`
 - **THEN** L22 passes both files, and a `font: inherit` put back on
   either reds the gate naming it
+
+#### Scenario: The drag-over fill steps its four words
+
+- **WHEN** a file is dragged over the markdown editor's root with the
+  pointer, in either theme, and the root carries the `dragging` class
+- **THEN** the preview's empty word, the held-bytes line, the markdown
+  hint and the over-cap notice read `--color-text-secondary`
+  (`rgb(184, 194, 193)` dark, `rgb(70, 81, 79)` light), and
+  `--color-text-muted` again on `dragleave` and on `drop` (at rest
+  7.72:1 dark and 5.75:1 light on the editor's primary surface); the
+  three on the fill measure at least 4.5:1 in both themes on the painted
+  drag composite (8.37:1 dark and 6.01:1 light, where the muted tier
+  read 6.74:1 and 4.47:1), and the preview's empty word on its pane's
+  own surface (10.21:1 and 6.97:1)
+- **AND** the editor's spec reads each step-up naming the token and
+  each plain rule keeping the muted one; with a step-up part dropped,
+  its token swapped for a literal, a plain rule stepped wholesale or a
+  step-up respelled with an intermediate compound, its pin fails naming
+  the word, and with the step-up rule removed the widened L21 scan reads
+  the file's four again
 
 #### Scenario: A fill arriving through a class binding is read
 
@@ -246,58 +285,3 @@ shape flagged):
 - **THEN** L21's ratchet reads no unlisted violator and the known lists
   stay empty; each of the twelve reverted (its step-up dropped) reds the
   scan naming its file
-
-## ADDED Requirements
-
-### Requirement: The contrast gate's rule readers read a selector wherever it stands in its rule
-
-The contrast gate's rule readers SHALL read a selector in ANY position
-of its rule's selector list (`web/tests/statusContrast.spec.ts`:
-`ruleHas` and `ruleDecl`, the live words' and the switcher's quiet
-words' measured walk). A rule's selector list SHALL be split on the
-commas outside every bracket and quote, and a part SHALL match whole
-(`.a .y` is not `.a .y-x`; a comma inside `:is()` or an attribute's
-value is no separator). `ruleHas` SHALL be true when a rule's list holds
-the selector and the rule's body holds the declaration; `ruleDecl` SHALL
-return the property's last declaration in document order over every rule
-whose list holds the selector, and null when none does. The
-three-selector rule of the switcher's quiet words SHALL read collapsed
-onto one line as it reads with each selector leading its own line, and a
-later one-line comma group that re-paints a winner SHALL be read (the
-last rule wins), where the leading-only readers returned the stale
-earlier value and the gate stayed green while the page painted the
-pulse.
-
-#### Scenario: A selector behind another on one line is read
-
-- **WHEN** a rule's selector list stands on one line (`.a .x, .a .y {
-  color: var(--t); }`) and the readers are asked for `.a .y`
-- **THEN** `ruleDecl` returns `var(--t)` and `ruleHas` is true for its
-  declaration; with the leading-only matchers restored the readers return
-  null and false
-
-#### Scenario: A later comma group wins
-
-- **WHEN** a rule of `.a .y` declares `var(--one)` and a later rule whose
-  list holds `.a .y` behind another selector on one line declares
-  `var(--two)`
-- **THEN** `ruleDecl` returns `var(--two)`; with the leading-only
-  matchers restored it returns `var(--one)` (the false green)
-
-#### Scenario: Nothing over-reads
-
-- **WHEN** the readers are asked for `.a .y` over a source holding
-  `.a .y-x` alone, for `.y` over `.a:is(.y, .z)`, and for a rule with no
-  such selector; then for `.a:is(.y, .z)` and `.y[data-x='a,b']`, each
-  whole, over a source holding it
-- **THEN** the first three read null and false; the two whole selectors
-  read their rule's value — a comma inside `:is()` or an attribute's
-  value is no separator, and a reader split on every comma finds no
-  such selector
-
-#### Scenario: The standing sites read as before
-
-- **WHEN** the gate runs its live-word and quiet-word sites over the
-  tree's own files
-- **THEN** every measured pair and every source law that stands today
-  reads the same value, none skipped

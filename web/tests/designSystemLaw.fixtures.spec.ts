@@ -11,6 +11,8 @@
  * optional-chaining dotted path `(row?.caseId || '').slice(0, 8)`.
  */
 import { describe, expect, it } from 'vitest'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { runLaw, reachOf, missingSince, migratedPaths, waivedCountOf, type Files, type LawContext } from './designLaw/scan'
 import { ANATOMY_LAW_IDS, LAW_IDS, type AnatomyLawId } from './designLaw/laws'
 import {
@@ -33,6 +35,12 @@ function pair(violating: string, clean: string): Files {
     [C, clean],
   ])
 }
+
+/** bare rules placed in the fixture's style section: since G6
+ *  (fix-l21-scanner-class-fills) L21 and L22 read a .vue's `<style>`
+ *  sections alone, never its template or script, as a component's rules
+ *  stand */
+const sheet = (css: string): string => `<style>\n${css}\n</style>`
 
 function expectFlags(law: Parameters<typeof runLaw>[0], files: Files, file = V): void {
   const hits = runLaw(law, files).filter((v) => v.file === file)
@@ -251,7 +259,7 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
       // disabled controls are WCAG-exempt
       `.btn:disabled {\n  background: var(--color-control-bg);\n  color: var(--color-text-muted);\n}`,
     ].join('\n')
-    const files = pair(violating, clean)
+    const files = pair(sheet(violating), sheet(clean))
     const hits = runLaw('L21', files)
     expect(hits.length).toBe(3) // every arm, counted
     expectClean('L21', files)
@@ -325,6 +333,281 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
     expect(hits(`${pinned}\n<div class="well"><span class="dstate">Bare words</span></div>`, `${base}\n${state}\n${well}`)).toBe(1)
   })
 
+  it('L21: the template arm — G3 (fix-l21-scanner-class-fills): a fill that arrives through a :class binding is read (the RunSwitcher row shape): the row’s static class plus its bound state completes the fill rule, and the muted word inside flags; the word on the secondary tier passes', () => {
+    const doc = (when: string): string => [
+      '<template>',
+      '  <ul>',
+      '    <li v-for="r in rows" :key="r.id" class="row" :class="{ active: r.id === activeId }">',
+      '      <span class="when">3 minutes ago</span>',
+      '    </li>',
+      '  </ul>',
+      '</template>',
+      '<style>',
+      '.row.active { background: var(--color-control-bg-hover); }',
+      when,
+      '</style>',
+    ].join('\n')
+    const files = pair(doc('.when { color: var(--color-text-muted); }'), doc('.when { color: var(--color-text-secondary); }'))
+    const hits = runLaw('L21', files)
+    expect(hits.map((h) => h.text)).toEqual(['.when (muted inside a fill element)'])
+    expect(hits.every((h) => h.file === V)).toBe(true)
+    expectClean('L21', files)
+  })
+
+  it('L21: the template arm — G3, the binding reader reads what is written and nothing else: every readable shape’s token completes a fill and flags; every opaque shape states nothing (a fill named for what a wrong reader would state passes); a literal in an object’s value is never a class', () => {
+    const doc = (tag: string, fill: string): string => ['<template>', `  <div ${tag}><span class="when">Quiet words</span></div>`, '</template>', '<style>', `${fill} { background: var(--color-control-bg-hover); }`, '.when { color: var(--color-text-muted); }', '</style>'].join('\n')
+    const flags = (tag: string, fill: string): boolean => runLaw('L21', pair(doc(tag, fill), '')).length > 0
+    // READABLE: the token the binding states completes a fill rule named for it
+    for (const [shape, tag, fill] of [
+      ['a bare object key', 'class="row" :class="{ active: on }"', '.row.active'],
+      ['a quoted object key', 'class="row" :class="{ \'is-on\': on }"', '.row.is-on'],
+      ['a shorthand object key', 'class="row" :class="{ embed }"', '.row.embed'],
+      ['an array’s string element', 'class="row" :class="[\'wide\', \'tall\']"', '.row.tall'],
+      ['a conditional’s string branch', 'class="row" :class="on ? \'open\' : \'shut\'"', '.row.shut'],
+      ['a conditional’s undefined branch states nothing, its string branch does', 'class="row" :class="on ? \'open\' : undefined"', '.row.open'],
+      ['a concatenation’s string operand', 'class="row" :class="(x || \'k\') + (y ? \' live\' : \'\')"', '.row.live'],
+      ['a concatenation’s other operand', 'class="row" :class="(x || \'k\') + (y ? \' live\' : \'\')"', '.row.k'],
+      ['a template literal that does not interpolate', 'class="row" :class="`tor-btn`"', '.row.tor-btn'],
+      ['a nested object in an array', 'class="row" :class="[\'wide\', { picked: p }]"', '.row.picked'],
+      ['the v-bind:class spelling', 'class="row" v-bind:class="{ active: on }"', '.row.active'],
+      ['a single-quoted attribute', 'class=\'row\' :class=\'{ active: on }\'', '.row.active'],
+      ['a multi-line object', 'class="row"\n       :class="{\n         active: on,\n       }"', '.row.active'],
+    ] as const) {
+      expect(flags(tag, fill), `${shape}: ${fill} is a fill the binding completes`).toBe(true)
+    }
+    // OPAQUE: nothing is stated, so a fill named for what a wrong reader
+    // would state (the name, the member, the call’s argument, the computed
+    // key, the template’s head, the value’s literal) passes
+    for (const [shape, tag, fill] of [
+      ['a bare name', 'class="row" :class="cls"', '.row.cls'],
+      ['a member expression', 'class="row" :class="row.cls"', '.row.cls'],
+      ['an indexed member', 'class="row" :class="items.gaps[i]"', '.row.gaps'],
+      ['a call', 'class="row" :class="tone(\'on\')"', '.row.on'],
+      ['a call’s callee', 'class="row" :class="toneClass(on)"', '.row.toneClass'],
+      ['a computed key', 'class="row" :class="{ [\'dyn\']: on }"', '.row.dyn'],
+      ['an interpolating template literal', 'class="row" :class="`t-${x}`"', '.row.t-'],
+      ['an interpolating template literal', 'class="row" :class="`t-${x}`"', '.row.x'],
+      ['a literal inside an interpolation', 'class="row" :class="`t-${x === \'on\' ? \'a\' : \'b\'}`"', '.row.on'],
+      ['a literal in an object’s value', 'class="row" :class="{ on: view === \'table\' }"', '.row.table'],
+      ['a literal in an array element’s comparison', 'class="row" :class="[a === \'x\', b]"', '.row.x'],
+      ['a literal in a conditional’s condition', 'class="row" :class="view === \'table\' ? \'list\' : \'grid\'"', '.row.table'],
+      ['an object in a value', 'class="row" :class="{ cls: { table: on } }"', '.row.table'],
+    ] as const) {
+      expect(flags(tag, fill), `${shape}: ${fill} is no fill the binding completes`).toBe(false)
+    }
+    // the value's own KEY still states: the same binding over a fill named for it flags
+    expect(flags('class="row" :class="{ on: view === \'table\' }"', '.row.on')).toBe(true)
+    expect(flags('class="row" :class="{ cls: { table: on } }"', '.row.cls')).toBe(true)
+    // a static class beside the binding is read as today
+    expect(flags('class="row wide" :class="cls"', '.row.wide')).toBe(true)
+  })
+
+  it('L21: the template arm — G3, the binding reader ALWAYS advances: it ends on every binding of the tree and on the shapes a value-reader can lose its way in (an unterminated bracket, string or template; a comparison inside an array; a nested template)', () => {
+    const bindings: string[] = []
+    const collect = (dir: string): void => {
+      for (const name of readdirSync(dir)) {
+        const full = join(dir, name)
+        if (statSync(full).isDirectory()) {
+          collect(full)
+          continue
+        }
+        if (!name.endsWith('.vue')) continue
+        for (const m of readFileSync(full, 'utf8').matchAll(/(?:^|\s)(:|v-bind:)class\s*=\s*(["'])([\s\S]*?)\2/g)) {
+          bindings.push(`${m[1]}class=${m[2]}${m[3]}${m[2]}`)
+        }
+      }
+    }
+    collect(join(import.meta.dirname, '..', 'src'))
+    expect(bindings.length, 'the tree’s :class / v-bind:class bindings, by attribute').toBeGreaterThan(300)
+    const nasty = [
+      ':class="{ active:"', // an unterminated object
+      ":class='['", // an unterminated array
+      ':class="\'unterminated', // an unterminated string
+      ':class="`t-${', // an unterminated template
+      ':class="`a${`b${c}`}d`"', // a nested template
+      ':class="`x${ y(\'{\') }z`"', // a brace inside an interpolation’s string
+      ':class="[a === b, \'x\']"', // the first prototype spun here
+      ':class="{ \'k\': v === \'w\', [c]: d }"', // a computed key beside a value
+      ':class="a ? b : c ? \'d\' : \'e\'"', // nested conditionals
+      ':class="/re/ ? \'a\' : \'b\'"', // a regex condition
+      ':class="x in { \'a\': 1 } ? \'b\' : \'c\'"', // a keyword operator
+      ':class="(("',
+      ':class="}}"',
+      ':class="{{"',
+      ':class="\'\\\'\'"', // an escaped quote
+      ':class="=>"',
+      ':class="{ \'a\': x ? { \'b\': y } : [c, { \'d\': z }] }"', // branches of every kind
+    ]
+    // one element per binding; the words test places nothing (no fill rule
+    // is written), so the pin is the reader’s end, not its verdicts
+    const tpl = [...bindings, ...nasty].map((attr, k) => `<div class="row" data-k="${k}" ${attr}><span class="when">w</span></div>`).join('\n')
+    const files = new Map<string, string>([[V, ['<template>', tpl, '</template>', '<style>', '.when { color: var(--color-text-muted); }', '</style>'].join('\n')]])
+    const started = performance.now()
+    expect(() => runLaw('L21', files)).not.toThrow()
+    // the landed arm reads the whole tree in about 400 ms: every binding of
+    // the tree, read in one file, stays far inside the gate's budget
+    expect(performance.now() - started).toBeLessThan(5_000)
+  })
+
+  it('L21: G4 (fix-l21-scanner-class-fills): a conditional pseudo-class excludes its comma part alone — `.row:hover, .row.on` keeps `.row.on` a fill at rest in every place a fill rule is collected (the template arm, the compound-descendant arm, a global sheet), and a muted word under a static `row on` element flags; a hover-only fill rule passes as before', () => {
+    const doc = (rowClass: string, css: string): string => ['<template>', `  <div class="${rowClass}"><span class="when">Quiet words</span></div>`, '</template>', '<style>', css, '</style>'].join('\n')
+    const muted = '.when { color: var(--color-text-muted); }'
+    const texts = (files: Files): string[] => runLaw('L21', files).filter((v) => v.file === V).map((v) => v.text)
+    // the template arm: the state part of a mixed list is a fill at rest
+    expect(texts(pair(doc('row on', '.row:hover, .row.on { background: var(--color-control-bg-hover); }\n' + muted), ''))).toEqual(['.when (muted inside a fill element)'])
+    // the order of the parts is nothing
+    expect(texts(pair(doc('row on', '.row.on, .row:hover { background: var(--color-control-bg-hover); }\n' + muted), ''))).toEqual(['.when (muted inside a fill element)'])
+    // the compound-descendant arm reads the same rule so
+    expect(texts(pair(doc('row on', '.row:hover, .row.on { background: var(--color-control-bg-hover); }\n.row.on .when { color: var(--color-text-muted); }'), ''))).toEqual(['.row.on .when (muted under a fill rule)'])
+    // a global sheet's mixed list feeds the file's template arm too
+    const global = new Map<string, string>([
+      [V, doc('g-row on', muted)],
+      ['web/src/styles/base.css', '.g-row:hover, .g-row.on { background: var(--color-control-bg); }'],
+    ])
+    expect(texts(global)).toEqual(['.when (muted inside a fill element)'])
+    // a hover-only fill is transient: outside the grammar, as before
+    expect(texts(pair(doc('row', '.row:hover { background: var(--color-control-bg-hover); }\n' + muted), ''))).toEqual([])
+    expect(texts(pair(doc('row', '.row:focus-within, .row:active { background: var(--color-control-bg-hover); }\n' + muted), ''))).toEqual([])
+    // a conditional part on its own still paints nothing at rest: the state class alone is no fill
+    expect(texts(pair(doc('row', '.row:hover, .row.on { background: var(--color-control-bg-hover); }\n' + muted), ''))).toEqual([])
+  })
+
+  it('L21: G5 (fix-l21-scanner-class-fills), the step-up line: a muted word under an ANCESTOR’s fill passes when the file steps it up on that fill (exactly the fill’s compound, then the word’s, more classes, a colour of its own); G1’s same-element shape with its state class BOUND passes too; the three hand-fixed files of the tree pass with the scan green', () => {
+    const doc = (body: string, css: string): string => ['<template>', body, '</template>', '<style>', css, '</style>'].join('\n')
+    const hits = (body: string, css: string): number => runLaw('L21', pair(doc(body, css), '')).length
+    const base = '.when { color: var(--color-text-muted); }'
+    const fill = '.row.active { background: var(--color-control-bg-hover); }'
+    const step = '.row.active .when { color: var(--color-text-secondary); }'
+    const row = '<div class="row" :class="{ active: on }"><span class="when">Quiet words</span></div>'
+    // EXEMPT: the step-up shape, the row’s state bound
+    expect(hits(row, `${base}\n${fill}\n${step}`)).toBe(0)
+    // … beside a muted rule whose attribute value carries a hash: an attribute is no id
+    expect(hits(row, `${base}\n${fill}\n${step}\n.lnk[href='#'] { color: var(--color-text-muted); }`)).toBe(0)
+    // the same on a static state class
+    expect(hits('<div class="row active"><span class="when">Quiet words</span></div>', `${base}\n${fill}\n${step}`)).toBe(0)
+    // the pickers’ shape: the hover part beside the at-rest part in one rule
+    expect(hits(row, `${base}\n${fill}\n.row:hover .when,\n.row.active .when {\n  color: var(--color-text-secondary);\n}`)).toBe(0)
+    // two filled states, each with its step-up
+    expect(hits('<div class="row" :class="{ active: on, picked: p }"><span class="when">Quiet words</span></div>', `${base}\n${fill}\n.row.picked { background: var(--color-control-bg-hover); }\n${step}\n.row.picked .when { color: var(--color-text-secondary); }`)).toBe(0)
+    // a muted rule of two parts, stepped up per part (the pickers’ `-type, -tag` shape)
+    expect(hits('<div class="row" :class="{ active: on }"><span class="tag">Tag</span><span class="mark">Mark</span></div>', [`.tag,`, `.mark { color: var(--color-text-muted); }`, fill, `.row.active .tag,`, `.row.active .mark { color: var(--color-text-secondary); }`].join('\n'))).toBe(0)
+    // G1's same-element shape, its state class BOUND: the state rule fills and paints its own colour
+    expect(hits('<span class="dstate" :class="{ pinned: p }">Pinned words</span>', '.dstate { color: var(--color-text-muted); }\n.dstate.pinned { background: var(--color-accent-bg-subtle); color: var(--color-intent-primary-text); }')).toBe(0)
+    // and its near shapes keep the hit with the state class bound: a child under the fill, a state rule with no colour of its own, a second muted rule on the state compound
+    const dstate = '<span class="dstate" :class="{ pinned: p }">Pinned words</span>'
+    const dBase = '.dstate { color: var(--color-text-muted); }'
+    const dState = '.dstate.pinned { background: var(--color-accent-bg-subtle); color: var(--color-intent-primary-text); }'
+    expect(hits(`<div class="well">${dstate}</div>`, `${dBase}\n${dState}\n.well { background: var(--color-control-bg); }`)).toBe(1)
+    expect(hits(dstate, `${dBase}\n.dstate.pinned { background: var(--color-accent-bg-subtle); }`)).toBe(1)
+    // … a state rule whose colour is `inherit` paints no colour of its own (the landed lookahead read it as one)
+    expect(hits(dstate, `${dBase}\n.dstate.pinned { background: var(--color-accent-bg-subtle); color: inherit; }`)).toBe(1)
+    expect(hits(dstate, `${dBase}\n.dstate.pinned { background: var(--color-accent-bg-subtle); color:inherit; }`)).toBe(1)
+    expect(hits(dstate, `${dBase}\n${dState}\n.dstate.pinned.is-editing { color: var(--color-text-muted); }`)).toBe(1)
+    // THE TREE’s nine hand-fixed rules (fix-run-switcher-row-semantics,
+    // fix-group-by-picker-a11y, fix-group-by-picker-body-inset) pass: the
+    // three files and the three global sheets, read as the gate reads them
+    const tree = new Map<string, string>()
+    for (const rel of ['components/report/RunSwitcher.vue', 'components/filter/TorGroupByPicker.vue', 'components/filter/TorFilterPicker.vue', 'styles/base.css', 'styles/tokens.css', 'styles/detail-chrome.css']) {
+      tree.set(`web/src/${rel}`, readFileSync(join(import.meta.dirname, '..', 'src', rel), 'utf8'))
+    }
+    const treeHits = runLaw('L21', tree)
+    expect(treeHits.map((h) => `${h.file}:${h.line} ${h.text}`)).toEqual([])
+  })
+
+  it('L21: G5, what the line cannot read keeps the hit: the step-up on another state, a contender, a hover-only step-up, an attribute-state step-up, color: inherit, an intermediate compound or an extra class in the step-up, a step-up for another descendant, a muted part with a pseudo-class, an equal count, a muted id and a second filled state without its step-up each flag; `.row .when` under `.row.active .when` passes (the clean side of the count)', () => {
+    const doc = (body: string, css: string): string => ['<template>', body, '</template>', '<style>', css, '</style>'].join('\n')
+    const row = '<div class="row" :class="{ active: on, picked: p }"><span class="when">Quiet words</span></div>'
+    const base = '.when { color: var(--color-text-muted); }'
+    const fill = '.row.active { background: var(--color-control-bg-hover); }'
+    const step = '.row.active .when { color: var(--color-text-secondary); }'
+    const hits = (css: string): string[] => runLaw('L21', pair(doc(row, css), '')).map((h) => h.text)
+    // THE CLEAN SIDE OF THE COUNT: a two-class muted rule under a three-class step-up
+    expect(hits(`.row .when { color: var(--color-text-muted); }\n${fill}\n${step}`)).toEqual([])
+    // NEAR: the step-up on another state alone
+    expect(hits(`${base}\n${fill}\n.row.picked .when { color: var(--color-text-secondary); }`)).toEqual(['.when (muted inside a fill element)'])
+    // NEAR: a contender, another muted rule at least as specific on the filled site (the contender
+    // itself is the compound-descendant arm's hit; the plain rule's hit is the withdrawn exemption)
+    expect(hits(`${base}\n${fill}\n${step}\n.row.active .when.is-x { color: var(--color-text-muted); }`)).toContain('.when (muted inside a fill element)')
+    // … spelled across two ancestor compounds (the same count as the step-up)
+    expect(hits(`${base}\n${fill}\n${step}\n.row .active .when { color: var(--color-text-muted); }`)).toContain('.when (muted inside a fill element)')
+    // NEAR: a hover-only step-up
+    expect(hits(`${base}\n${fill}\n.row.active:hover .when { color: var(--color-text-secondary); }`)).toHaveLength(1)
+    // NEAR: an attribute-state step-up
+    expect(hits(`${base}\n${fill}\n.row[aria-selected='true'] .when { color: var(--color-text-secondary); }`)).toHaveLength(1)
+    // NEAR: a step-up reading color: inherit, or the muted token
+    expect(hits(`${base}\n${fill}\n.row.active .when { color: inherit; }`)).toHaveLength(1)
+    // (the muted step-up is the compound-descendant arm's own hit; the plain rule's hit is the withdrawn exemption)
+    expect(hits(`${base}\n${fill}\n.row.active .when { color: var(--color-text-muted); }`)).toContain('.when (muted inside a fill element)')
+    // NEAR: an intermediate compound in the step-up
+    expect(hits(`${base}\n${fill}\n.row.active .mid .when { color: var(--color-text-secondary); }`)).toHaveLength(1)
+    // NEAR: an extra class on either compound (it reaches only some of the rows, or some of the words)
+    expect(hits(`${base}\n${fill}\n.row.active.wide .when { color: var(--color-text-secondary); }`)).toHaveLength(1)
+    expect(hits(`${base}\n${fill}\n.row.active .when.mark { color: var(--color-text-secondary); }`)).toHaveLength(1)
+    // NEAR: a child combinator (it reaches the row’s own children, not every word under the fill)
+    expect(hits(`${base}\n${fill}\n.row.active > .when { color: var(--color-text-secondary); }`)).toHaveLength(1)
+    // NEAR: a step-up for another descendant
+    expect(hits(`${base}\n${fill}\n.row.active .other { color: var(--color-text-secondary); }`)).toHaveLength(1)
+    // NEAR: the muted rule wears a pseudo-class
+    expect(hits(`.when:first-child { color: var(--color-text-muted); }\n${fill}\n.row.active .when:first-child { color: var(--color-text-secondary); }`)).toHaveLength(1)
+    // NEAR: an equal count (`.list .row .when`, three classes, under `.row.active .when`, three)
+    expect(hits(`.list .row .when { color: var(--color-text-muted); }\n${fill}\n${step}`)).toHaveLength(1)
+    // NEAR: a muted rule carrying an id out-ranks any step-up
+    // (the id rule is a hit of its own: its primary class sits under the same fill)
+    expect(hits(`${base}\n${fill}\n${step}\n#x .when { color: var(--color-text-muted); }`)).toContain('.when (muted inside a fill element)')
+    // … in any spelling: after a class or a type in its compound, or behind a comma (an attribute's value is none, above)
+    expect(hits(`${base}\n${fill}\n${step}\n.when#special { color: var(--color-text-muted); }`)).toContain('.when (muted inside a fill element)')
+    expect(hits(`${base}\n${fill}\n${step}\ndiv#x .when { color: var(--color-text-muted); }`)).toContain('.when (muted inside a fill element)')
+    expect(hits(`${base}\n${fill}\n${step}\n:is(.a,#b) .when { color: var(--color-text-muted); }`)).toContain('.when (muted inside a fill element)')
+    // NEAR: a second filled state of the same row without its step-up
+    expect(hits(`${base}\n${fill}\n.row.picked { background: var(--color-control-bg-hover); }\n${step}`)).toHaveLength(1)
+    // NEAR: another filled ancestor without its step-up
+    expect(runLaw('L21', pair(doc(`<div class="well">${row}</div>`, `${base}\n${fill}\n${step}\n.well { background: var(--color-control-bg); }`), '')).map((h) => h.text)).toHaveLength(1)
+    // NEAR: the step-up without its colour is no step-up
+    expect(hits(`${base}\n${fill}\n.row.active .when { font-weight: 500; }`)).toHaveLength(1)
+  })
+
+  it('L21 and L22: G6 (fix-l21-scanner-class-fills), the reader’s lines are true — a violating rule behind style comments and a blank line is named at its own line (the first rule of a style section too, by its own selector), comments are blanked never cut, and a reasoned `design-law-ok` marker on the rule’s line or the one above waives it (counted, never listed)', () => {
+    const doc = (css: string): string => ['<template>', '  <div class="row active"><span class="when">Quiet words <span class="teaser">words</span></span></div>', '</template>', '<style>', css, '</style>'].join('\n')
+    /** a style whose violating rule stands on line 10: the fill rule on the fifth, three comment lines (one wrapping), the ninth, then the rule */
+    const FILL = '.row.active { background: var(--color-control-bg-hover); }'
+    const files = (ninth: string, rule: string): Files => pair(doc([FILL, '/* one comment line */', '/* a second, longer comment', '   wrapping onto two lines */', ninth, rule].join('\n')), '')
+    const lines = (law: 'L21' | 'L22', f: Files, waive = true): number[] => runLaw(law, f, waive).filter((h) => h.file === V).map((h) => h.line)
+    const muted = '.when { color: var(--color-text-muted); }'
+    const faded = '.teaser { font-size: var(--tor-text-xs); opacity: 0.75; }'
+    // L21: the hit’s line is the rule’s own (line 10), nothing waived
+    const plain = files('', muted)
+    expect(lines('L21', plain)).toEqual([10])
+    expect(lines('L21', plain, false)).toEqual([10])
+    expect(waivedCountOf('L21', plain)).toBe(0)
+    // L22 alike
+    expect(lines('L22', files('', faded))).toEqual([10])
+    // the marker on the line above (the ninth) waives: not listed, the waived count one
+    const above = files('/* design-law-ok L21: the words step up on the row’s fill by the step-up rule below */', muted)
+    expect(lines('L21', above)).toEqual([])
+    expect(lines('L21', above, false)).toEqual([10])
+    expect(waivedCountOf('L21', above)).toBe(1)
+    // on the rule’s own line alike
+    const own = files('', `${muted} /* design-law-ok L21: a recorded ruling names this site */`)
+    expect(lines('L21', own)).toEqual([])
+    expect(waivedCountOf('L21', own)).toBe(1)
+    // a marker two lines above waives nothing, and the other law’s marker neither
+    const twoAbove = pair(doc([FILL, '/* design-law-ok L21: a recorded ruling names this site */', '/* a comment */', '', muted].join('\n')), '')
+    expect(lines('L21', twoAbove)).toEqual([9])
+    expect(lines('L21', files('/* design-law-ok L22: a recorded ruling names this site */', muted))).toEqual([10])
+    // an L22 marker waives the L22 hit the same way
+    const fadedAbove = files('/* design-law-ok L22: a recorded ruling names this site */', faded)
+    expect(lines('L22', fadedAbove)).toEqual([])
+    expect(waivedCountOf('L22', fadedAbove)).toBe(1)
+    // THE FIRST RULE of a style section is named at its own line, by its own selector (never the text above the style)
+    const first = pair(['<template>', '  <div class="row active"><span class="when">Quiet words</span></div>', '</template>', '<style>', muted, '.row.active { background: var(--color-control-bg-hover); }', '</style>'].join('\n'), '')
+    const firstHits = runLaw('L21', first).filter((h) => h.file === V)
+    expect(firstHits.map((h) => h.line)).toEqual([5])
+    expect(firstHits.map((h) => h.text)).toEqual(['.when (muted inside a fill element)'])
+    // a .css file whole, its first rule behind a comment: arm 1 names the rule’s line
+    const css = new Map<string, string>([['web/src/fixture/sheet.css', ['/* the sheet’s note */', '', '.chip {', '  background: var(--color-control-bg);', '  color: var(--color-text-muted);', '}'].join('\n')]])
+    expect(runLaw('L21', css).map((h) => `${h.file}:${h.line}`)).toEqual(['web/src/fixture/sheet.css:3'])
+  })
+
   it('L22: the text-opacity ban (quieter text picks a token)', () => {
     const violating = [
       // the pattern class the audit found: an em hint at 0.7
@@ -342,7 +625,7 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
       // motion through tokens is the L10 lane, never opacity-on-text
       `.fade {\n  font-size: var(--tor-text-xs);\n  transition: opacity var(--tor-motion-fast);\n}`,
     ].join('\n')
-    const files = pair(violating, clean)
+    const files = pair(sheet(violating), sheet(clean))
     const hits = runLaw('L22', files)
     expect(hits.length).toBe(2)
     expectClean('L22', files)
@@ -350,20 +633,20 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
 
   it('L22: G2 (fix-web-followups 4) — a pseudo-element whose content has no letter and no digit draws a glyph, outside the text law; a word, in any script, or a digit still flags', () => {
     const files = new Map<string, string>([
-      [V, [
+      [V, sheet([
         // a word behind an opacity: text made quieter
         `.note::before {\n  content: 'Note';\n  font-size: var(--tor-text-xs);\n  opacity: 0.7;\n}`,
         // letters of ANY script are a word, never a glyph
         `.hint::after {\n  content: '注意';\n  font-size: var(--tor-text-xs);\n  opacity: 0.7;\n}`,
         // a digit is text too
         `.count::before {\n  content: '7';\n  font-size: var(--tor-text-xs);\n  opacity: 0.7;\n}`,
-      ].join('\n')],
-      [C, [
+      ].join('\n'))],
+      [C, sheet([
         // a decorative emoji glyph, grayscaled (the torMarkdown shape)
         `.tor-md-imagelink::before {\n  content: '🖼';\n  font-size: var(--tor-text-xs);\n  filter: grayscale(1);\n  opacity: 0.7;\n}`,
         // a punctuation-only separator
         `.sep::before {\n  content: '·';\n  font-size: var(--tor-text-xs);\n  opacity: 0.7;\n}`,
-      ].join('\n')],
+      ].join('\n'))],
     ])
     expect(runLaw('L22', files).length).toBe(3)
     expectClean('L22', files)

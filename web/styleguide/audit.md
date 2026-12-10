@@ -85,6 +85,29 @@ the muted rule's own element that paints its own colour; G2: a
 pseudo-element whose content has no letter and no digit draws a glyph)
 — each with its fixture pair in `designSystemLaw.fixtures.spec.ts`.
 
+**The template arm reads what a binding states**
+(fix-l21-scanner-class-fills): L21's template arm takes an element's
+classes as its static `class` tokens UNION the tokens its `:class` /
+`v-bind:class` binding states literally — an object literal's keys
+(bare, quoted or shorthand) and the plain string literals standing as a
+value (an array's elements, a conditional's branches, a
+concatenation's operands). A fill is a fill at rest per comma part of
+its rule (`.row:hover, .row.on` keeps `.row.on`). A muted word under an
+ANCESTOR's fill is exempt when the file steps it up on that fill:
+the muted rule is classes alone, and for every part of it the file holds
+a rule at rest, painting a colour of its own, on exactly two class-only
+compounds — the fill's, then the word's — counting more classes, with no
+contender (another muted rule at least as specific on the filled site)
+and no muted rule carrying an id; the exemption needs every placement.
+The reader names a violation at the file's own line (a style comment is
+blanked, never cut; a `.vue`'s `<style>` sections are read alone) and
+reads the waiver there. **The limit that stays**: a binding whose tokens
+are computed in script (a name, a member or call chain, a computed key,
+an interpolating template literal) states nothing, and so does a
+literal inside an object's value. A site the arm cannot read is
+remedied in the file (respell) or by a new grammar line (a spec
+change) — never a list, never a waiver.
+
 ## Reading a run
 
 The artifacts are evidence, committed policy for review rounds:
