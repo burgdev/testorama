@@ -25469,3 +25469,32 @@ scanner waiting; the editor in its check; the registry row in review).
 THIRTY-SEVEN landed in the Dec 8 to 9 wave; CLAUDE's weekly limit closed
 until Dec 13, 23:00 (the wake claude-weekly-resume-1213 at 23:27 that
 day); every verdict since Dec 9, 18:20 a fallback's, PRE-REVIEW.
+
+## The registry row's UI review APPROVED (flash, PRE-REVIEW): every name its visible text; axe 12 and 16 to 0 (02:12)
+
+THE UI REVIEW of fix-registry-row-name-mismatch (flash, PRE-REVIEW;
+`ui-review-fix-registry-row-name-mismatch.prereview-flash.md`):
+APPROVED, all five checks PASS. THE METHOD: both binaries built by hand
+(the tip d22ac853 and the fix a0826134), one clean seed and the pair
+world, THE FIX SERVED ON THE TIP's OWN STATE, the clock frozen, both
+themes at 1440 and 390 touch, flat and grouped; every server stopped by
+its recorded pid. THE NAME BY A READER: every kind's Chromium name
+equals its visible text (no Select, no glyph word, no repeated title;
+the counts in; aria-label null); AT REST AND SCROLLED (0 to 115 and 0 to
+233 px): byte-identical; AT 390 the clipped "seen just now" fact
+visually gone AND OUT OF THE NAME (14 words to 11); the group heads
+("New 1 defect" and its kin) byte-equal on both builds. THE PIXELS:
+eight pairs, the dimensions equal, 0 differing pixels on all eight. AXE:
+label-content-name-mismatch (the only violation: 12 nodes flat, 16
+grouped with the four heads) to ZERO VIOLATIONS in all eight cells; the
+other sets and the pass counts identical. NO REGRESSION (the same probe
+on both binaries, every section the same): the bulk checkbox by pointer
+and keyboard (its ring; the bar "1 selected, Confirm, Dismiss, Clear");
+the open verb (the query parameter; back returns); the head's toggle by
+pointer and Enter (aria-expanded flipping); hover tinted and restored
+(elementFromPoint-proved); the focus ring read. THE GLANCE:
+indistinguishable from the tip in both themes at 1440 and 390. NO
+FINDINGS. 8960 free; the clone clean at a0826134. The reviewer archived.
+OWED: the code review (GLM-5.4), then the landing (the flagged eighth
+file ruled in). RUNNING (one: that code review). IN FLIGHT (three: the
+scanner waiting, the editor in its check, the registry row in review).
