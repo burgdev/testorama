@@ -26971,3 +26971,52 @@ test batch's spec); PARKED (one implementer on the spent model); the
 dead implementer kept. IN FLIGHT: four (two landed and awaiting their UI
 reviews; the law; the first batch). THE WAKE at 15:35 stands; its tier
 line will follow A19 once the law lands.
+
+## Beat ($T, Dec 10): THE DEFECTS TAB CLOSED (archived f18b3e5e: the forty-third change of the wave); its UI review approved and corrected the master's brief a SECOND time; the law's lane reopened after a per-minute rate limit
+
+THE DEFECTS TAB LANDING's UI REVIEW (GLM-5.3; PRE-REVIEW, the opus
+tier owed from Dec 13): APPROVED, no fix round. A SECOND CORRECTION TO
+A MASTER's BRIEF, WITH GIT RECEIPTS: the brief named the landing's child
+(98ebbd6f, the ignore-comment commit) as the before; the landing's
+parent is 32b52f16; a before at the named commit would have shipped the
+fix twice. THE MASTER BROKE ITS OWN RULE WITHIN THE HOUR of writing it
+(a before is read from the parent operator, never named from
+recollection): the rule is now carried differently: NO BRIEF NAMES A
+BEFORE BY HASH; every brief says `<landing>^` and the reviewer reads it
+from git. THE PAIRS (118 shots, a manifest, the facts and the walk
+logs; the reviewer's own two builds from clones through the compile
+slot): the finding reproduces exactly on the before (the tap bands the
+row, the hash unmoved, no sheet, no plane; Back leaves the tab); the
+after opens the sheet on the pick's hash; the wide tiers differ in 0.22
+to 0.31 percent of pixels, all of it text (short ids, the slug, the
+build sha), no reflow; the back ladder at wide lands on the pick, then
+the list. THE REGISTRY ORACLE: ONE HOUSE SHAPE: the same defect's
+registry sheet and the report's sheet identical TO THE PIXEL in the
+header row, the back row and the pager cluster at 390 and 820 in both
+themes (the deltas the spec's own: the run-scoped tests list, the
+pager's scope numbers). THE GEOMETRY at 390 touch, both themes: the
+cluster verbs 44 by 44, the Back row 83 by 44, the test rows 45 and up,
+the sheet the viewport, nothing clipped, the app inert with the strip
+and the Overview verb unreachable; the 44 floor engages at 820 with a
+coarse pointer. The unshown pick: every cell green. AXE ZERO on eight
+scans. Four vision flags re-verified in the DOM and withdrawn. THE
+CHANGE CLOSED: the master's ticks (7b161b08: thirty-two); the archive
+simulated first (five requirements modified across three specs; the
+lost words the classified spans: the stale picker's text and the old
+THEN) and then real (f18b3e5e); 30 specs valid; the dead implementer
+archived (its change landed). Its spec approved in three rounds (flash,
+GLM-5.4, GLM-5.4), two fix rounds and a fold round; its code review
+approved (GLM-5.3); its UI review approved (GLM-5.3): every verdict a
+fallback's, re-confirmed at the tiers from Dec 13. Already live on the
+demo. RETURNED (the queue's): an intermittent project-space redirect
+hang (Opening...) when a second alias navigation interrupts resolution
+mid-boot; DefectView's dangling separators and its scroll-less-looking
+error block (both hosts, its own surface); the mobileDefectsComments
+gate (already the test batch's). THE LAW's LANE: its first run died on
+429 code 1302, a PER-MINUTE REQUEST rate (not the five-hour quota: 1308),
+four lanes on one pool at once; it had cloned nothing; REOPENED after a
+pause with the same brief plus the two rules of the master's hand. THE
+ROSTER: RUNNING (three on GLM-5.3: the entity id's UI review; the
+law's lane; the test batch's spec); nothing parked on the spent model
+but the entity id's implementer. IN FLIGHT: three (the entity id landed
+and awaiting its UI review; the law; the first batch).
