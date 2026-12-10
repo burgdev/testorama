@@ -27901,3 +27901,51 @@ its own change. THE ROSTER: RUNNING (three on GLM-5.4: the contrast
 batch's round 2; the picker batch's spec; the phone batch's round 2);
 PARKED (the phone spec's lane and the contrast spec's lane until
 approval). IN FLIGHT: three.
+
+## Beat ($T, Dec 10): the contrast batch's spec APPROVED in round 2 (with five fold items, landed); its implementation opened, the FIRST owner of the file it shares with the phone batch
+
+THE CONTRAST BATCH, round 2 (GLM-5.4; PRE-REVIEW): APPROVED WITH FIVE
+FOLD ITEMS, no new logic defect in the fixed text. The twenty patches
+verified on the tree (every OLD once before, absent after; every NEW
+present once, twelve verbatim, four through the recorded adaptations);
+the fix round's record of seventeen before-and-after pairs each true.
+THE S3 ADDITION RE-MEASURED at 1440 and 390: the tip's verb at 5.20 and
+5.60 (5.22 and 5.07 on the menu); the two rules at 6.98 and 6.96, 7.02
+and 6.29 (focus the same); its own box 11.17 and 6.36, 11.23 and 5.84;
+THE ONE-RULE TRAP: 5.51 and 4.10 over the rail, 5.54 and 3.76 over the
+menu: UNDER AA IN DARK: the addition was right. ITEM 1 AGAINST THE
+GRAMMAR: right (the order after the verb's hover; the specificity
+relation; a fill at rest through the bound target key: the muted-on-fill
+law's plain case); THE EXEMPTION VERIFIED IN THE SCANNER (it skips any
+muted block declaring a background, none included, and still does after
+the step-up): queued to the scanner's batch, but named only in the
+ledger: a fold. THE DELTAS re-derived: four files, four modified blocks
+(the compare's two: the one lost word each an intended span; the
+design-system ratchet an addition of 303 words; the shell an addition
+of 215) and two added requirements; the shell and defects files
+byte-identical to the landed commit's. THE ZONES: the phone batch's
+zone IS the links file (one template attribute against this batch's two
+style rules: no textual conflict); the entity-id journey free; the gate
+file this batch's alone. THE FIVE-THOUSANDTHS RULING: ENOUGH FOR THIS
+BATCH (the dropped step-up on the canvas site in light reds by C2, by
+C3 and by axe: C1's five thousandths decide no cell); RECORDED FOR THE
+GATE's OWN BATCH by a fold (a sixth residual); AND THE FACT SHARPENED:
+the paint 4.495 was never a pixel but the gate's composite rounded to
+its hex: measured, the gate 4.5047, the computed chain 4.5049, axe
+4.49, THE PIXEL 4.42 AT ONE TIMES AND 4.51 AT TWO: the divergence is
+the models' precision around a floor, not the oklab delta. NINE HUNKS
+LANDED (5581be57; the design EXACTLY 400: F1 two for two, F2a and F2b
+one line each; the tasks 40 ids; each file losing only the words it
+replaces): the canvas site's readings named (axe and the pixel at two
+scales); the scanner's exemption queued in the change itself; the
+gate's six residuals; item 1's three returns; the precondition's facts
+(the phone batch's spec landed; one file shared; the order by opening,
+both specs saying so). THE SPEC APPROVED IN TWO ROUNDS (both GLM-5.4);
+the spec's lane archived. THE IMPLEMENTATION OPENED (GLM-5.4): six
+items in the design's order, one commit each, the one-rule trap among
+the mutants, the eight baselines re-taken by hand, the pairs per site
+for the UI review; BY OPENING (the order both specs name) THIS LANE OWNS
+THE LINKS FILE FIRST: the phone batch's implementation rebases after
+this landing. THE ROSTER: RUNNING (three on GLM-5.4: the phone batch's
+round 2; the picker batch's spec; the contrast batch's implementation);
+PARKED (the phone spec's lane until approval). IN FLIGHT: three.
