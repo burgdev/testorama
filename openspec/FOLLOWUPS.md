@@ -25580,3 +25580,46 @@ three unit files outside the list: by hand after. THE BOARD: the demo
 200; the disk alarm off; the tree clean and pushed. RUNNING (no lanes:
 two checks as processes). OPEN CHANGES: two (both landed, in their
 checks). IN FLIGHT (two). THIRTY-EIGHT landed in the Dec 8 to 10 wave.
+
+## THE WAVE IS CLEAR: the registry row (f23cd445: the thirty-ninth) and the L21 scanner (31d2dc91: the fortieth) ARCHIVED AND LIVE; NO CHANGE OPEN; a helper defect of the master's caught and fixed (03:19)
+
+THE TWO CHECKS: the registry row's (9eb4a681, DONE 02:55) and the
+scanner's (4cd42ca1, DONE 03:02): EACH EVERY GATE GREEN (309 journeys
+passed, none failed; 36 cells with the a11y tier; 48 spec files; the
+token lint, the vocabulary, the zones, validate, lint all 0). THE HAND
+RUNS the checks do not cover: the registry row's three unit files
+outside the list (defectsLook, registryRowName, defectsPolish: 68
+passed on the landing's clone); THE SCANNER's PROBE on its landing's
+clone (a scratch spec against the landed reader's own exports, removed
+after): the corpus 447, L21 RAW 0, L22 RAW 0: THE WIDENED GATE READS
+ZERO on the landed tree, and the law spec ran green with it in the
+check. The master's ticks (3c35f472: the registry row 32, the scanner
+33; none open). THE REGISTRY ROW ARCHIVED (simulated, then real:
+f23cd445): web-ui-defects +1 requirement (the registry row's name is its
+visible text) and 1 modified (the registry polish block: exactly its two
+edits: 88 lines gained, 5 removed). THE SCANNER ARCHIVED (simulated,
+then real: 31d2dc91): design-system +1 requirement (the contrast gate's
+rule readers, four scenarios) and 1 modified (the law's requirement with
+the scanner's grammar lines and fifteen scenarios: 182 lines gained,
+none lost). 29 specs valid. THE DEMO REBUILT BY HAND: 200 on
+0.0.0.0:8670, serving the dist's bundle (index-7kt74kEm.js); the shared
+manifest intact; the tree clean. Both implementers archived. WHAT IS
+LIVE: a registry row is named by its visible text (31 words to 14; axe's
+name rule 12 and 16 to 0); the L21 scanner reads class fills, dates rules
+truly and reads selectors wherever they stand: THE NEXT muted word on a
+class-bound fill is caught at the gate. OPEN CHANGES: NONE. FORTY
+changes landed in the Dec 8 to 10 wave, every one archived, live, the
+first twenty-nine confirmed at their tiers and the rest owed the Dec 13
+wake. A DEFECT OF THE MASTER's OWN, caught and fixed: THE RE-CUT HELPER
+dropped the delta's TAIL: it rewrote the scanner's delta as the head and
+the new block and silently discarded everything after (its ADDED
+section: the readers requirement with four scenarios) in the landed
+commit 4cd42ca1; caught by READING THE ARCHIVE SIMULATION's COUNT ("+ 0,
+~ 1" where one requirement was owed) rather than its success; RESTORED
+from the spec's last committed version (d9039849: 54 lines; the parser
+then reading two deltas; the archive "+ 1, ~ 1"); THE HELPER FIXED (the
+tail after the block kept). NO OTHER DELTA HAD TWO SECTIONS (the pickers,
+the named card: one each; verified by each archive's count). A LESSON
+beside the fold lane's: a helper's output is proven by what SURVIVES
+around its edit, never by its new text alone. THE BOARD: the demo 200;
+the disk alarm off; /home 82.0 percent; the tree clean and pushed.
