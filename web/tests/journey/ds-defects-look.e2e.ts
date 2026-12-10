@@ -292,8 +292,10 @@ for (const t of TIERS) {
 
 // audit-quick-strip-snap-parity (branch A): the registry rail's
 // load-flip — the hazard the report strip's NO SNAP ruling measured —
-// measured absent here (three cold loads, both touch tiers, 2026-12-11):
-// the rail rests at 0, the first chip fully visible. The asymmetry is
+// measured absent here (three cold loads, both touch tiers, 2026-12-10;
+// the code review FORCED the flip — the chips 0 wide, full at ~500 ms,
+// the snap on — and the rail still rested at 0): the rail rests at 0,
+// the first chip fully visible. The asymmetry is
 // the two landed rulings' lawful one: the report strip carries NO snap
 // (fix-mobile-report-regressions task 1), the rail snaps at touch alone
 // (fix-grouping-control-and-defect-head D2).

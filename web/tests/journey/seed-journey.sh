@@ -582,7 +582,7 @@ fi
 # matcher settles the triage queue ASYNCHRONOUSLY and IN WAVES — the
 # seeds' API writes return before the suggestions land (the ledger: the
 # registry still settling after the seeds return, the total climbing 6
-# to 10; measured 2026-12-11 on a fresh seed: 3 → 9 → 10, the waves
+# to 10; measured 2026-12-10 on a fresh seed: 3 → 9 → 10, the waves
 # under a second apart, the last within ~2 s of the seeds' last write).
 # The tail polls the queue's total until it holds the SAME value across
 # THREE reads two 2 s gaps apart — stability held across two full gaps,

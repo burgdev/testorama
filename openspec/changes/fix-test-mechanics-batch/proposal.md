@@ -57,7 +57,8 @@ landing by strict pathspec. The items, in the dispatch's order:
   specs that pin source text through a character window (`slice(0, N)`
   — the ledger's count at its tip: twenty-six) are re-pinned to a rule
   parse each, per the standing window law (test-strategy, "The tiers
-  and what each may depend on"). Nothing returns.
+  and what each may depend on"). The pins return nothing; the sweep's
+  own finding returns as a product fix (the Impact list below).
 - **2. fix-journey-fixed-waits (P3)** (absorbed whole): the two
   journeys the ledger caught with fixed waits and no exception
   recorded (the row semantics' four, the tab trap's six) are converted
@@ -134,6 +135,8 @@ file, not the section's style block).
   the recorded count 2) green.
 - Specs affected: `openspec/specs/journey-battery/spec.md` (one
   MODIFIED requirement; the wording's basis in design 12).
-- The items that return (9, 10) leave this change as ledger lines
-  carrying their evidence; they open as their own changes under the
-  queue's order.
+- The items that return (9, 10, and the sweep's own finding: the base
+  `.tags-below` rule of `ComposedResultDetail.vue` sits after the last
+  `</style>` and never ships — the tags row renders without its flex
+  and gap above 640) leave this change as ledger lines carrying their
+  evidence; they open as their own changes under the queue's order.

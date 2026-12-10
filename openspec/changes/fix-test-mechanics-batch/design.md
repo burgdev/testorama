@@ -321,7 +321,7 @@ port, a clean seed, the first paint), the rail's resting
 closes with the ruling and ONE fact pin — a journey cell in
 `ds-defects-look.e2e.ts` (the rail's home): a cold reload at a coarse
 tier, the rail's resting scrollLeft 0, the first chip fully visible;
-mutant: the snap moved into the base rule → the cell reds. (B) Real
+mutant: a cold-load scroll of the rail → the cell reds. (B) Real
 (the rail lands past its start): the product fix (the report's ruling
 shape, web/src) RETURNS to the queue carrying this batch's
 measurements; nothing lands.
@@ -373,10 +373,10 @@ carries: "The law binds new journey code and the rows this change
 names; the existing fixed waits elsewhere are ledgered in the change's
 follow-ups list, not fixed by it." This batch converts the two
 journeys the ledger caught landing after the law with no exception
-recorded — the post-law debt class closes. The clause is re-cut to
-state the closed debt and the recorded-reason rule, with one scenario
-added ("A fixed wait lands with no recorded reason"); the pre-law
-grandfathered waits stand; the scroll-position scenario is unchanged.
+recorded — the LEDGERED debt closes; 22 further post-law sites queue.
+The clause is re-cut to state the closed debt and the recorded-reason
+rule, with one scenario added ("A fixed wait lands with no recorded
+reason"); the pre-law waits stand; the scroll-position scenario is unchanged.
 The test-strategy requirements do NOT move: the window law and the
 transient-state law bind items 1-6 as they stand; their journey
 sub-clause is its own change's history sentence, its class untouched

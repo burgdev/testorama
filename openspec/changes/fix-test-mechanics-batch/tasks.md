@@ -132,10 +132,14 @@ code review reads the whole record.
       scrollLeft and the first chip's visibility; record the numbers.
 - [ ] 8.3 Rule the branch: (A) not real → add the fact cell (a cold
       reload at a coarse tier, the rail rests at 0, the first chip
-      visible) with its mutant (the snap into the base rule reds it);
+      visible) with its mutant (a cold-load scroll of the rail reds it;
+      the snap into the base rule reds the file's four fine-tier pins,
+      the cell green — the code review's measures);
       (B) real → the product fix RETURNS as a ledger line carrying
       the measurements; nothing lands.
-- [ ] 8.4 Prove (branch A): the cell green; the mutant red.
+- [ ] 8.4 Prove (branch A): the cell green; the cell's own mutant reds
+      the cell; the forced flip (chips 0 wide, full at ~500 ms) leaves
+      the rail at 0.
 
 ## 9. fix-named-card-group-scope — RETURNS
 
