@@ -25985,3 +25985,43 @@ hidden panel with its layer retaken, the trigger dead until an outside
 press or Escape: measure first, then the engine's own change); a shared
 pick beyond the Defects tab's sixty loaded rows hands on at reload; the
 Attachments tab's preview below wide of the same class.
+
+## Beat (05:37, Dec 10): the entity id prefix's spec to a third round on a named logic defect (the chip's own fills on the History base row); the master rules the chip keeps its ground
+
+THE ENTITY ID PREFIX's SPEC, round 2 (GLM-5.4): FIX-FIRST on ONE NEW LOGIC
+DEFECT, N1, named as such (A5). Round 1's verdict stood everywhere it
+looked: the five folds on their sites with their neighbours intact (the
+tasks file whole: 42 ids, the returns-to-the-master clause under the
+precondition; the corrected referent holds); the five deltas by the
+reviewer's own script (four added blocks absent from main; the modified
+shell block losing exactly the six words of the old two-tone sentence);
+every ratio reproduced to the hundredth; the reach clean (all three
+hosts mount two-tone roots inside the scoped tree); the cascade clean;
+axe has no disabled exemption and does read opacity (pin 7's
+one-enabled-candidate world keeps its cell (a) clean). THE DEFECT: THE
+CHIP's OWN FILLS ON THE HISTORY BASE ROW (the master confirmed it in
+the tip's code: ComposedResultDetail.vue mounts action=card chips on
+every History row; TorEntityId.vue's hover and active rules REPLACE the
+rest rule's opaque ground with a translucent fill; NavBadge.vue carries
+the landed shape of a tint laid as a background-image layer over the
+ground): the current run's row wears the selected band and under the
+pointer the package's selected-hover band, so the stepped pair is a
+composite with that band: after the change as specified, secondary ink
+4.81 light and 3.86 DARK hovered, 4.55 light and 3.46 DARK pressed (the
+spec had measured the canvas and the overlay alone); three landed
+sentences false there (at least 4.5:1 in each theme; every fill that
+reaches an id TODAY, S1 to S7; the History badges are TorEntityId); no
+pin saw it. THE MASTER's RULING: R1, THE CHIP KEEPS ITS OWN GROUND: the
+two state rules lay the tint as a background-image layer over the rest
+rule's primary ground (NavBadge's landed P14 shape): 6.07 and 5.62
+hovered, 5.70 and 4.86 pressed on every host; sites E8 and E9 re-cut, a
+History journey cell, the ground in pin 4. R2 (return it with its
+wording) refused: the change's own sentence says every fill that
+reaches an id today. THE FIX ROUND on flash (the reviewer's R1 patch: 27
+sites, each OLD verified unique, applied whole in scratch) with the
+five folds of round 2 (eight sites). RETURNED (the queue's): the
+pressed fill is the package's control-bg-active, the one control slot
+brand.css never rebound; the row washes. THE ROSTER: RUNNING (five:
+three IMPLEMENTATIONS on GLM-5.4: the compare base row's, the milestone
+picker's and the Defects tab's; the entity id's fix on flash); IN
+FLIGHT: four.
