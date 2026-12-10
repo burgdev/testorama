@@ -26083,3 +26083,36 @@ picker's and the Defects tab's; the entity id's round 3; the two
 reviews); the compare's implementer PARKED until its change closes; the
 entity id's fix lane parked. IN FLIGHT: four (one landed, pending its
 check and reviews).
+
+## Beat (06:15, Dec 10): the board steady; the compare landing's committed-tree check FULLY GREEN (its cells re-run by hand after an invocation error of the master's)
+
+THE BOARD: up four days; load 3.6 to 4.4 (a landing check, two
+implementations and a reviewer's two servers at once); the demo 200
+serving the dist's own bundle (index-7kt74kEm.js); the disk alarm off;
+/home 82.0 percent; the inhibitor held; both compile slots held (the
+landing check and a lane's build); the tree clean and pushed (HEAD
+85eb4292). THE ROSTER: RUNNING (five: the milestone picker's and the
+Defects tab's IMPLEMENTATIONS; the entity id's round 3; the compare
+landing's CODE and UI reviews), PARKED (two: the compare's implementer
+until its change closes; the entity id's fix lane until its spec is
+approved); nothing finished unledgered. IN FLIGHT: four (one landed,
+awaiting its reviews).
+THE COMPARE LANDING's CHECK (5f64aaa2, port 8967, compile slot one):
+the build by hand clean; types clean; the identity MATCH (the served
+bundle the dist's own); THE JOURNEYS 311 passed, none failed, 4
+skipped (13.7 minutes), the NEW compare journey among them with both
+its cells; THE 48 SPEC FILES all rc 0, 1086 tests passed, no red word
+in any spec log; the token lint, the vocabulary, the zones, validate
+and lint all 0. THE CELLS: the check's own run read No tests found
+(rc 1 in four seconds): AN INVOCATION ERROR OF THE MASTER's, not the
+change's: the helper passes its cells UNQUOTED (space-separated) and
+its doc comment said comma-separated; a comma joins two paths into one
+pattern that matches nothing. The comment mended; THE CELLS RE-RUN BY
+HAND on the same clone with a clean seed (extra-cells.sh): 30 passed
+(the a11y gate over every styleguide section and the nine key views,
+light and dark), none red; the server stopped by its recorded pid. A
+LESSON: a helper's usage line is part of the helper: when the doc and
+the command line disagree, the first red is the doc's. OPEN on this
+landing: its code review (by mutation) and its UI review (a before and
+after pair), both running on the same commit; then the master's ticks,
+the archive (simulated first), the demo rebuild.
