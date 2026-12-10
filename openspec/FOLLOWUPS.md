@@ -27867,3 +27867,37 @@ groups table (a 404 when absent): the membership never persists, since
 (three on GLM-5.4: the contrast batch's round 2; the picker batch's
 spec; the phone batch's fix round); PARKED (the contrast spec's lane
 until approval). IN FLIGHT: three.
+
+## Beat ($T, Dec 10): the phone batch's FIX ROUND landed (bb3a5321: twenty-one patches, the files the reviewer's own patched copies); the corrected scanner arm run on the tree: exactly the two offenders; its round 2 opened
+
+THE PHONE-TIER BATCH's FIX ROUND (the same lane; one commit; five files
+BYTE-IDENTICAL to the reviewer's patched copies: sixteen document
+patches verbatim with no anchor adapted, five delta patches carried into
+its build script and re-derived: the lost words 6, 24 and 10 unchanged;
+the design exactly 400; the tasks 52 ids): F1 the tripwire cell is a
+zone (Z12) and is re-cut WITH the move (its oracle: the move alone reds
+the old cell; the re-cut greens it), named in task 7.4, 7.7's third cell
+and the proposal's shared-files bullet; F2 THE SCANNER ARM's LETTER
+CORRECTED (a comment, HTML or block, is not text: three files open with
+one) in the design, the fixtures and the delta, the file-header fixture
+among the passes; THE SCAN RUN BEFORE THE PATCH (the lane's own
+prototype with the corrected phrase): ten fixtures behave (six red, four
+pass) and OVER THE 273 TRACKED VIEW FILES EXACTLY THE TWO OFFENDERS RED,
+first lines 3927 (the result detail) and 582 (the filter groups editor):
+the design's oracle numbers, confirmed on the tree; F3 item 6's
+active-state claim drops (no such rule), its source cell pins the two
+base rules outside the media block, the mutant's loss renamed; the folds
+applied (the contrast batch's second ownership of the links file and
+the order by opening; the clear as a pick of this kind; the plus-N
+guard's pin in the battery's report step; the sweep cell's letter on
+layers and no skips; the fixture classed by the kind reader). LANDED at
+bb3a5321; validate strict; the vocabulary; typos at the count. ROUND 2
+OPENED on GLM-5.4: the fixed spots and their dependents; F1's oracle
+decidable and the re-cut pinning the rule where it will live; F2's
+scan re-run; F3's two base rules; the zones against the contrast batch
+(order by opening: both say so); the deltas word by word; each item's
+pins and mutants after the patches; the returned server defect named for
+its own change. THE ROSTER: RUNNING (three on GLM-5.4: the contrast
+batch's round 2; the picker batch's spec; the phone batch's round 2);
+PARKED (the phone spec's lane and the contrast spec's lane until
+approval). IN FLIGHT: three.
