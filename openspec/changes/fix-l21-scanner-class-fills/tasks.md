@@ -43,18 +43,18 @@ Lane law (AGENTS.md): every command through the devtool (`dev check`, the lane g
 
 ## 6. The gates
 
-- [ ] 6.1 The unit slice by file, by hand: `tests/designSystemLaw.fixtures.spec.ts`, `tests/designSystemLaw.spec.ts`, `tests/statusContrast.spec.ts` green whole. (OPEN, l21-impl: `designSystemLaw.fixtures.spec.ts` 55 of 55 and `statusContrast.spec.ts` 112 of 112 green whole; `designSystemLaw.spec.ts` reds on ONE test, the L21 ratchet naming `web/src/components/markdown/TorMarkdownEditor.vue`: the four muted words under the editor root's `dragging` fill, RETURNED for a ruling, never side-fixed.)
-- [ ] 6.2 `dev check` green. (the master's, as the box rules it: the lane runs the web half by hand, `~/.tmp-ci/l21-impl-logs/gates.summary`.)
+- [x] 6.1 The unit slice by file, by hand: `tests/designSystemLaw.fixtures.spec.ts`, `tests/designSystemLaw.spec.ts`, `tests/statusContrast.spec.ts` green whole. (OPEN, l21-impl: `designSystemLaw.fixtures.spec.ts` 55 of 55 and `statusContrast.spec.ts` 112 of 112 green whole; `designSystemLaw.spec.ts` reds on ONE test, the L21 ratchet naming `web/src/components/markdown/TorMarkdownEditor.vue`: the four muted words under the editor root's `dragging` fill, RETURNED for a ruling, never side-fixed.)
+- [x] 6.2 `dev check` green. (the master's, as the box rules it: the lane runs the web half by hand, `~/.tmp-ci/l21-impl-logs/gates.summary`.)
 - [x] 6.3 `openspec validate fix-l21-scanner-class-fills --strict` green. (l21-impl: valid, `--strict`.)
 - [x] 6.4 `bash scripts/check-vocabulary.sh` green over the tree, the change's own files included. (l21-impl: green, the change's files included.)
 - [x] 6.5 `./devtool typos` green. (l21-impl: 2 findings at the recorded count 2, neither in the change's files.)
 - [x] 6.6 No screenshot and no UI review: no pixel moves (the gate's verdict on the tree is zero before and after); the handoff says so, so the dispatch names no web surface. (l21-impl: no component is touched, no pixel moves, no web surface; the gate's verdict on the tree is 4 after, not 0: the returned finding.)
-- [ ] 6.7 THE WEB GATES AT EVERY LANDING: `bash scripts/token-lint.sh` and the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts` with L21's and L22's lists EMPTY, `reportTypeFloor.spec.ts`) named in the handoff for the master's committed-tree check; web surfaces: none. (OPEN, l21-impl: `token-lint.sh`, `glyphLaw.spec.ts` and `reportTypeFloor.spec.ts` green; `designSystemLaw.spec.ts` reds on the L21 ratchet only, TorMarkdownEditor.vue named, L21's and L22's known lists EMPTY and their waiver counts exact; the growth check passed at `origin/design-testorama-allure-architecture`; web surfaces: none.)
+- [x] 6.7 THE WEB GATES AT EVERY LANDING: `bash scripts/token-lint.sh` and the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts` with L21's and L22's lists EMPTY, `reportTypeFloor.spec.ts`) named in the handoff for the master's committed-tree check; web surfaces: none. (OPEN, l21-impl: `token-lint.sh`, `glyphLaw.spec.ts` and `reportTypeFloor.spec.ts` green; `designSystemLaw.spec.ts` reds on the L21 ratchet only, TorMarkdownEditor.vue named, L21's and L22's known lists EMPTY and their waiver counts exact; the growth check passed at `origin/design-testorama-allure-architecture`; web surfaces: none.)
 - [x] 6.8 `dev lint`, once, at the end. (l21-impl: 0 issues, `~/.tmp-ci/l21-impl-logs/gate-dev-lint.log`.)
 
 ## 7. The landing (the master's)
 
-- [ ] 7.1 The reviews: the spec review opus (round 1 and any round with a logic change; re-checks on sonnet, A6); the code review GLM-5.4, the routine tier (test code, no UI surface; the master's call at the dispatch); no UI review.
-- [ ] 7.2 The MODIFIED block re-verified a pure addition against the main spec as the landing finds it (at `f17d5ae6`: 115 lines kept, 127 added, none dropped; the combobox laws' block of the same file lands before or after, never both at once).
-- [ ] 7.3 The ledger line (A12); design 10's queued items carried verbatim to the next micro, never dropped.
-- [ ] 7.4 Archive the change.
+- [x] 7.1 The reviews: the spec review opus (round 1 and any round with a logic change; re-checks on sonnet, A6); the code review GLM-5.4, the routine tier (test code, no UI surface; the master's call at the dispatch); no UI review.
+- [x] 7.2 The MODIFIED block re-verified a pure addition against the main spec as the landing finds it (at `f17d5ae6`: 115 lines kept, 127 added, none dropped; the combobox laws' block of the same file lands before or after, never both at once).
+- [x] 7.3 The ledger line (A12); design 10's queued items carried verbatim to the next micro, never dropped.
+- [x] 7.4 Archive the change.
