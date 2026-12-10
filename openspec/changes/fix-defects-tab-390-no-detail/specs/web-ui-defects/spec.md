@@ -21,8 +21,10 @@ a fresh pick from every open path (a tap, a click, the keyboard's
 Enter on the row's open verb), by a URL that carries the pick (a share
 link, a reload), and by no other event. The pick SHALL be
 URL state at every tier (the hash's `pick` segment, "The report's tab
-rides the URL hash"): the sheet is open exactly while the URL carries
-the pick. The sheet SHALL carry the wide plane's payload whole: the
+rides the URL hash"): on the Defects tab the sheet is open exactly
+while the URL carries the pick; a pick kept under another tab stands
+unshown, and its detail returns with the tab. The sheet SHALL carry the
+wide plane's payload whole: the
 tests with the picked defect in this run above the picked row's own
 defect view, in its sheet posture (its bar drops: the sheet's header
 carries Back reading "Defects", no title, and the pick's pager cluster:

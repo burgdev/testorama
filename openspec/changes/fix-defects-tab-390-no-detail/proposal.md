@@ -88,7 +88,7 @@ battery had no eye here.
   writes, the tiers and the hand-off; the standing pins re-pinned where
   the URL now carries the pick.
 - **The mutants (design 5):** each pin's, named.
-- **Spec:** FOUR MODIFIED requirements, cut from the current main specs
+- **Spec:** FIVE MODIFIED requirements, cut from the current main specs
   by an assembler that fails loudly on drift (`build-deltas.py`).
 - **No token, wire, grammar-of-the-filter, migration or engine change.
   Not breaking.**
@@ -131,6 +131,10 @@ battery had no eye here.
     as a member") are REPLACED by the landed behaviour, stated ("A pick
     under an open test waits for the test"): RETURNED to the master
     (design 7), since the old law and the product disagree.
+- `web-ui-shell`: "Deterministic back affordances", MODIFIED: the main
+  spec's paragraph and four scenarios byte-exact; the last scenario's
+  THEN reworded (the tab-local pick is URL state: the back click
+  replaces its segment away; still no page navigation).
 
 `design-system`'s "The Workspace right pane is a sheet below 1024, never
 a stack" is NOT moved: this change satisfies it.

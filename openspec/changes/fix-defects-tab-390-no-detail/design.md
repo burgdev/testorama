@@ -76,7 +76,9 @@ carries the row's WIRE id (a defect's `dfc_…`, a suggestion's
 noun ("the pick", `onPickDefectRow`). Canonical order: rid, tab, pick,
 summary. A pick write carries `tab=defects` and drops `summary` (a pick
 takes the run-summary sheet over, as a selection does). A pick segment
-with no tab segment reads on the Defects tab. Undecodable: absent.
+with no tab segment reads on the Defects tab; a hand-made pick without
+it, or beside `summary`, folds on arrival by a replace (the selection's
+fold's mirror). Undecodable: absent.
 
 | The write | Push or replace | The pick |
 |---|---|---|
@@ -84,11 +86,11 @@ with no tab segment reads on the Defects tab. Undecodable: absent.
 | a pick while a test is open | replace | written beside the rid |
 | a step (the pager, ← →) | replace | replaced |
 | the picked row itself changed (a confirm's fresh defect, a merge's survivor) | replace | replaced |
-| a dismissal (the sheet's paths, the pane's close, Overview, the header back's pop) | replace | dropped |
-| the hand-off | replace | replaced, or dropped when no row remains |
+| a dismissal (the sheet's paths, the pane's close, the Overview verb at wide, the header back's pop) | replace | dropped |
+| the hand-off | replace | replaced, or dropped when no row remains (the hash's other segments kept, under any tab) |
 | a selection (open, step, dismiss) and the fold | the selection's own law | KEPT |
-| a tab click | push | KEPT (over a pick, wide-only: below wide the pick's sheet inerts the strip) |
-| the summary push | never fires over a standing pick (the sheet's inert set; at wide the Overview verb is the dismissal row) | none |
+| a tab click | push | KEPT (over a shown pick, wide-only: below wide the pick's sheet inerts the strip); under another tab the pick stands UNSHOWN: no sheet below 1024, the plane back to the test/overview payload at wide, its detail back with the tab |
+| the summary push (the Overview verb below wide) | push | over a shown pick it never fires (the sheet's inert set); over an unshown pick the head is live, it fires, and the pick is dropped: Overview ends the pick at every tier |
 
 Only a dismissal or a hand-off drops it: nothing else is the end of a
 pick. A pick under an open test replaces because a push there would
@@ -96,8 +98,12 @@ leave Back popping to an identical view.
 
 THE READER: the route watcher writes the pick into the two refs by the
 row's kind, once the tab's rows name it (a deep link opens when the rows
-land, after the hand-off check). The header back's ladder reads the URL
-pick of EITHER kind (today it reads `selectedDefectId` alone).
+land, after the hand-off check). The header back's ladder reads the pick
+the Defects tab SHOWS: the wide auto-pick as today (cleared, no write)
+and the URL pick of EITHER kind (replaced away; today it reads
+`selectedDefectId` alone); an unshown pick is no rung — under another
+tab the button reads the runs list (`web-ui-shell`: "an OPEN tab-local
+selection").
 
 ## 4. State: the auto-pick, the band, the hand-off
 
@@ -110,7 +116,8 @@ default: an unbanded list, no sheet unasked (a tab that opened straight
 into a full-screen sheet would bury the list the reader asked for).
 THE BAND: below wide the URL's pick alone; at wide the pick or the
 auto-pick. A FLIP: a URL pick opens the sheet on arrival below wide and
-the pane on arrival at wide (the tier-flip law of
+the pane on arrival at wide, on the Defects tab (under another tab it
+stays unshown at both; the tier-flip law of
 `reportDetailSheet.spec.ts`); leaving wide drops the auto-pick.
 THE HAND-OFF, over BOTH feeds: a pick whose row left the tab's feeds
 when they land (the defect feed after its filter; the queue feed after
@@ -128,15 +135,15 @@ measured jump, closed).
 | 3 | journey | `#tab=defects` at 390 opens unbanded, no sheet | the auto-pick kept below wide (the band) |
 | 4 | journey | a test of the list: the sheet shows the test on `#<rid>&tab=defects&pick=<id>`, Back "Defects"; Back returns to the pick's sheet, a second Back to the list | the selection write dropping the pick |
 | 5 | unit, compact and narrow | the pick opens the sheet with the payload; wide opens the pane and pushes | the tier branch dropped (either side) |
-| 6 | unit | the writers' table, each row (history lengths read) | a push for a replace, a drop for a keep |
+| 6 | unit | the writers' table, each row, and the unshown pick's cells (history lengths read): the tab click keeps the pick under another tab and nothing opens below 1024; the Overview push there drops it; a shown pick's summary row reads the sheet's open, `#app` inert (jsdom does not honour `inert` for a dispatched click) | a push for a replace, a drop for a keep, a keep for a drop (the Overview push over an unshown pick), the tab gate dropped |
 | 7 | unit | `parseReportHash`: `pick` parsed, the order, no tab segment, undecodable | the segment unparsed |
-| 8 | unit | the hand-off both ways; the picked suggestion survives a refetch | the defect-rows-alone check (the tip) |
+| 8 | unit | the hand-off both ways; the picked suggestion survives a refetch; a deep link to a suggestion stays picked through the defect feed's landing first | the defect-rows-alone check (the tip); the hand-off run before the pick's own feed lands |
 | 9 | unit | the auto-pick at wide only; the flips | the auto-pick firing at compact |
 | 10 | standing | `reportBackNavigation.spec.ts`'s drill-down re-pinned (`&pick=dfx1`); `report.e2e.ts`'s ladder and `reportDetailSheet.spec.ts` green, unedited | a stale string |
 | 11 | UI pairs | before and after, both themes, 1440, 820, 390 | none (evidence) |
 
 A9: the mutants run on the shared caches, each restored. A4: the
-mechanics are the implementer's; five hazards. (1) The journey's run is
+mechanics are the implementer's; six hazards. (1) The journey's run is
 ITS OWN: a testrun with two failed results of distinct messages (no
 seeded failure's shape) through the public API (two suggestions), one
 confirmed (one defect row beside one queue row), hidden at the end;
@@ -145,7 +152,10 @@ by the H1 recipe (`ds-defects-floors.e2e.ts`). (3) jsdom mounts the
 tiers by stubbed MediaQueryLists (`reportDetailSheet.spec.ts`). (4) The
 suggestion kind needs its row before its view: the reader waits for the
 rows. (5) The 44px floors of the cluster and the tests list are
-measured with `elementFromPoint`, never read off a style.
+measured with `elementFromPoint`, never read off a style. (6) The two
+feeds land apart (`fireTabData` fires both, independently): until a
+deep-linked pick's OWN feed has landed its row is not "left" — the
+hand-off judges a departure only from feeds that have landed.
 
 ## 6. Zones and the landing order
 

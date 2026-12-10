@@ -145,7 +145,7 @@ the report's own detail under the #rid push law with the pick kept
 beside it; the master-detail SHALL never demand a close-first gesture
 to change rows (the picked row's detail returns when the open test
 closes). An open test SHALL keep the detail location until it closes.
-With no pick and no open test the wide plane shows the run overview.
+With no row picked and no open test the wide plane shows the run overview.
 
 THE AUTO-PICK IS THE WIDE PANE'S OWN: when the tab's rows land with no
 pick in the URL and the report is at the wide tier, the first row of
@@ -233,7 +233,12 @@ SHALL drop the summary segment (a pick takes the run-summary sheet
 over, as a selection does). Selection and tab writes SHALL keep the
 pick the hash carries: neither is a dismissal of the pick, and the
 selection's canonical hash keeps it. A malformed or unknown `pick`
-value SHALL read as absent, and the report SHALL render beneath it.
+value SHALL read as absent, and the report SHALL render beneath it. A
+route hash that carries a pick without the tab segment, or the Defects
+tab's pick beside the summary segment (a hand-made link; no write of
+the report produces it) SHALL settle, by a replace, on the same facts
+in the canonical order: `tab=defects&pick=<id>`, the summary segment
+dropped.
 
 #### Scenario: Opening a run with no tab hash
 
@@ -281,7 +286,10 @@ value SHALL read as absent, and the report SHALL render beneath it.
 - **WHEN** a pick stands and a test is opened, or another tab is
   clicked
 - **THEN** the hash keeps the pick beside the new fact
-  (`#<rid>&tab=defects&pick=<id>`, `#tab=<key>&pick=<id>`)
+  (`#<rid>&tab=defects&pick=<id>`, `#tab=<key>&pick=<id>`); under the
+  other tab the pick stands unshown (no sheet below 1024, the plane back
+  to the test/overview payload at wide) and its detail returns with the
+  Defects tab
 
 #### Scenario: A hand-edited pick never breaks the report
 

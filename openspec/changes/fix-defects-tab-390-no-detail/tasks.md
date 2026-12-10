@@ -26,7 +26,7 @@ Five zones (design 6). The pins are written FIRST and run RED on the tip.
       since `c1ead7b4` (2026-11-14), the detail born on it in `67f66bd7`
       (2026-11-19).
 - [x] 0.3 The law read and the ruling written (design 2, design 3); the
-      four MODIFIED blocks cut by `build-deltas.py` (each edit asserts
+      five MODIFIED blocks cut by `build-deltas.py` (each edit asserts
       one occurrence in the main spec).
 - [x] 0.4 Ruled out and returned with a measurement: the test detail's
       own Defects tab (works at 390); the Attachments tab's preview (the
@@ -48,9 +48,10 @@ Five zones (design 6). The pins are written FIRST and run RED on the tip.
 - [ ] 2.1 The `pick` segment: parsed (the first valid value wins),
       `ReportHashState.pick`; the writers' signatures carry it
       (`selectionReportHash` and `tabReportHash` keep the base's pick;
-      `summaryReportHash` needs no pick: the summary push never fires
-      over a standing pick — design 3's table; a pick writer and a drop
-      writer, the implementer's naming); the canonical order rid, tab,
+      `summaryReportHash` never carries the pick: over a shown pick the
+      summary push never fires, over an unshown one it drops the pick —
+      design 3's table; a pick writer and a drop writer, the
+      implementer's naming); the canonical order rid, tab,
       pick, summary; an
       undecodable value reads absent; the module's doc gains the
       segment. ORACLE: pin 7 green; `reportHashRid` and the two standing
@@ -86,11 +87,14 @@ Five zones (design 6). The pins are written FIRST and run RED on the tip.
       cell unchanged in meaning (its run is the master's battery).
 - [ ] 3.5 The hand-off over both feeds (design 4), by a replace, to the
       first row of the unified list, or a clearing replace. ORACLE: pin 8
-      green both ways, the picked suggestion surviving the re-landing.
-- [ ] 3.6 The header back's ladder reads the URL pick of either kind.
-      ORACLE: a unit cell: with a picked suggestion the title reads
-      "Back to the defects list" and one click clears the pick by a
-      replace.
+      green both ways, the picked suggestion surviving the re-landing, a
+      deep-linked suggestion surviving the defect feed's landing first.
+- [ ] 3.6 The header back's ladder reads the pick the Defects tab shows
+      (design 3): the URL pick of either kind, the wide auto-pick as
+      today; an unshown pick is no rung. ORACLE: a unit cell: with a
+      URL-picked suggestion the title reads "Back to the defects list"
+      and one click clears the pick by a replace; the same pick kept
+      under another tab reads "Back to test runs".
 
 ## 4. Z3: the unit pins (`web/tests/reportDefectsSheet.spec.ts`, new)
 
@@ -100,8 +104,10 @@ Five zones (design 6). The pins are written FIRST and run RED on the tip.
 - [ ] 4.2 The mutants (A9), each applied, run, restored, the checksum
       logged: the payload unmounted below wide (pins 1, 5); the pick
       written to the refs alone (1, 4, 5, 6); a push for the step's
-      replace and for the pick under a test (6); the selection write
-      dropping the pick (4, 6); the auto-pick kept below wide (3, 9);
+      replace and for the pick under a test (6); the selection and tab
+      writes dropping the pick (4, 6); the Overview push keeping an
+      unshown pick, the tab gate dropped (6); the auto-pick kept below
+      wide (3, 9);
       the hand-off reading the defect feed alone (8); the segment
       unparsed (7); the tier branch dropped either side (5).
 
@@ -143,7 +149,7 @@ Five zones (design 6). The pins are written FIRST and run RED on the tip.
       `reportDetailSheet.spec.ts`, `attachmentBack.spec.ts` green whole.
 - [ ] 7.2 `dev build` green (vue-tsc included); `dev check` per the box.
 - [ ] 7.3 `openspec validate fix-defects-tab-390-no-detail --strict`
-      green; the four blocks re-cut by `build-deltas.py` against the main
+      green; the five blocks re-cut by `build-deltas.py` against the main
       specs as the landing finds them (a drifted block fails the
       assembler loudly).
 - [ ] 7.4 `bash scripts/check-vocabulary.sh` and `./devtool typos` green
