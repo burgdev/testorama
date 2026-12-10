@@ -47,4 +47,5 @@ exemption of "The defect picker's linked mark names its disabled row".
   `.tor-pop`'s overlay, the match row on the control fill (a fill at
   rest) and on its hover over `.rdl`'s canvas, each at least 4.5:1 in
   both themes; with either step-up dropped its cells fail and the walk
-  counts a pair under 4.5:1
+  counts the pair as skipped (counted, never the muted ink measured as
+  a pass)

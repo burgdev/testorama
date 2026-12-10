@@ -31,4 +31,5 @@ its page cell comes with the first journey world that builds one.
   prefix
 - **THEN** the site is measured on the accent fill over `.card`'s
   surface at least 4.5:1 in both themes, and with the step-up dropped
-  its cells fail and the walk counts a pair under 4.5:1
+  its cells fail and the walk counts the pair as skipped (counted,
+  never the muted ink measured as a pass)

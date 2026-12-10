@@ -98,8 +98,9 @@ its own change, never a list and never a waiver.
 #### Scenario: A step-up dropped reds the gate and the page
 
 - **WHEN** any host step-up is removed from its file
-- **THEN** the contrast gate's site for it fails by measurement and its
-  walk counts a pair under 4.5:1, and the journey's cell for that row
+- **THEN** the contrast gate's site for it fails and its walk counts the
+  pair as skipped (counted, never the muted ink measured as a pass),
+  and the journey's cell for that row
   reads the muted tier again (the picker's cursor row 3.67:1 in the dark
   theme, axe naming `.tor-eid-pfx`)
 
