@@ -31,6 +31,18 @@
  * sheet over (selection writes DROP it — the canonical forms stay
  * sheet-less).
  *
+ * THE DEFECTS TAB'S PICK (fix-defects-tab-390-no-detail): `pick=<id>` is
+ * the picked row's WIRE id (a defect's dfc_…, a suggestion's sug_…),
+ * escaped like the rid — kind-neutral, the code's own noun ("the
+ * pick"). THE URL STATE OF THE PICK AT EVERY TIER: a pick PUSHES (its
+ * write carries `tab=defects` and drops the summary segment, as a
+ * selection does); a step, a dismissal and the hand-off REPLACE; the
+ * selection and tab writes KEEP it (`selectionReportHash`,
+ * `tabReportHash`) — neither is the pick's end. Canonical order: rid,
+ * tab, pick, summary. A pick with no tab segment reads on the Defects
+ * tab; the summary rung never shares a hash with a pick (the Overview
+ * push over an unshown pick drops it by construction).
+ *
  * THE OVERLAY RUNGS MOVED TO THE QUERY (S6, §7.4's URL law): the
  * fullscreen family no longer rides hash segments — `att=`/
  * `full=` were the fix-attachment-back grammar; the artifacts are
@@ -54,6 +66,11 @@ export interface ReportHashState {
   /** the run-summary sheet rung: #summary (the Overview button below
    *  the wide tier) */
   summary: boolean
+  /** the Defects tab's picked row, by its wire id (`pick=<id>`). ABSENT
+   *  when the hash carries no pick — an undecodable or empty value reads
+   *  the same (the tolerance law); an absent pick adds no key, so the
+   *  standing readers compare the parsed state whole */
+  pick?: string
 }
 
 /** decode that TOLERATES malformed segments (the fix-round review's
@@ -89,6 +106,11 @@ export function parseReportHash(hash: string, tabKeys: readonly string[]): Repor
     } else if (eq > 0 && seg.slice(0, eq) === 'tab' && out.tab === null) {
       const v = safeDecode(seg.slice(eq + 1))
       if (v !== null && tabKeys.includes(v)) out.tab = v
+    } else if (eq > 0 && seg.slice(0, eq) === 'pick' && out.pick === undefined) {
+      // the pick's wire id: the first valid value wins; an undecodable
+      // or empty one reads as absent (the tolerance law)
+      const v = safeDecode(seg.slice(eq + 1))
+      if (v !== null && v !== '') out.pick = v
     }
   }
   return out
@@ -103,12 +125,15 @@ export function reportHashRid(hash: string): string {
 
 /** the CANONICAL hash for a selection write: the rid, plus the hash's
  *  own tab segment when one is pinned (a dismissal or a step never
- *  invents a tab — the fresh-run law's default stays URL-less).
+ *  invents a tab — the fresh-run law's default stays URL-less), plus
+ *  the pick the hash carries: a selection (its open, its step, its
+ *  dismissal) is no end of the pick, so the canonical form KEEPS it.
  *  `#<rid>` stays the canonical Tests-tab share link. */
-export function selectionReportHash(rid: string, tab: string | null): string {
+export function selectionReportHash(rid: string, tab: string | null, pick?: string | null): string {
   const parts: string[] = []
   if (rid) parts.push(encodeURIComponent(rid))
   if (tab) parts.push(`tab=${tab}`)
+  if (pick) parts.push(`pick=${encodeURIComponent(pick)}`)
   return parts.length ? `#${parts.join('&')}` : ''
 }
 
@@ -118,16 +143,42 @@ export function selectionReportHash(rid: string, tab: string | null): string {
  *  selection keeps its rid beside it (the tab switch is not a
  *  dismissal). Selection and tab writes never carry the summary
  *  sheet's segment: the sheet is the overview's own destination, and
- *  a selection takes it over. */
-export function tabReportHash(tab: string, rid: string): string {
-  return rid ? `#${encodeURIComponent(rid)}&tab=${tab}` : `#tab=${tab}`
+ *  a selection takes it over. The pick rides along: a tab switch
+ *  keeps it standing UNSHOWN under the other tab (its detail returns
+ *  with the Defects tab). */
+export function tabReportHash(tab: string, rid: string, pick?: string | null): string {
+  const parts: string[] = []
+  if (rid) parts.push(encodeURIComponent(rid))
+  parts.push(`tab=${tab}`)
+  if (pick) parts.push(`pick=${encodeURIComponent(pick)}`)
+  return `#${parts.join('&')}`
+}
+
+/** THE PICK's OWN WRITE (fix-defects-tab-390-no-detail, design 3): the
+ *  hash's rid kept, `tab=defects` always carried (a pick is that tab's
+ *  fact) and the summary segment DROPPED — a pick takes the run-summary
+ *  sheet over, as a selection does. The caller picks the mode: a push
+ *  for a fresh pick, a replace for a step, the picked row's own change
+ *  and the hand-off. */
+export function pickReportHash(pick: string, base: ReportHashState): string {
+  return selectionReportHash(base.rid, 'defects', pick)
+}
+
+/** the pick DROPPED, the hash's other segments kept (a dismissal, a
+ *  hand-off to none, the Overview verb at wide — every one a replace,
+ *  never a push); under another tab the tab segment stays */
+export function dropPickHash(base: ReportHashState): string {
+  return selectionReportHash(base.rid, base.tab)
 }
 
 /** THE RUN-SUMMARY SHEET rung (S6, §7.8): `#summary` composes over
  *  the selection+tab facts exactly like the old overlay rungs did —
  *  the Overview button (below the wide tier) PUSHES it, every close
  *  path REPLACES it away (no history litter), and the selection's
- *  canonical writes drop it. Canonical order: rid, tab, summary. */
+ *  canonical writes drop it. Canonical order: rid, tab, pick, summary —
+ *  this rung NEVER carries the pick: over a shown pick the push never
+ *  fires (the sheet's inert set), over an unshown one it fires and the
+ *  pick is dropped with it (Overview ends the pick at every tier). */
 export function summaryReportHash(summary: boolean, base: ReportHashState): string {
   const parts: string[] = []
   if (base.rid) parts.push(encodeURIComponent(base.rid))

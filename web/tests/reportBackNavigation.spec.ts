@@ -359,26 +359,29 @@ describe('the back law of the #<resultId> selection (owner report: "< back does 
     }
     await waitFor(() => !!row()?.exists(), 'the defect row to render')
     await row()!.trigger('click')
+    // fix-defects-tab-390-no-detail: the pick is URL state — the row's
+    // open pushed its own entry, and it lands before the test's click
+    await settle()
     // the pick owns the report's detail plane: the run-scoped tests
     // list above the FULL DefectView, whose single-defect fetch now
     // gets the DETAIL shape (the fix above)
     await waitFor(() => w.find('[data-testid="run-defect-tests"]').exists(), 'the run-scoped tests list')
     await w.find('[data-testid="run-defect-test-rd"]').trigger('click')
     await settle()
-    // the open COMPOSES: the rid and the tab both ride the hash (the
-    // legacy #<rid> stays the canonical Tests-tab form)
-    expect(router.currentRoute.value.hash).toBe('#rd&tab=defects')
+    // the open COMPOSES: the rid, the tab and the KEPT pick ride the
+    // hash (the legacy #<rid> stays the canonical Tests-tab form)
+    expect(router.currentRoute.value.hash).toBe('#rd&tab=defects&pick=dfx1')
     // Back returns INSIDE the report (to the defect's test list — the
     // tab hash is its entry), and Forward re-opens the detail — the
     // deep-link law
     router.back()
     await settle()
     expect(router.currentRoute.value.path).toBe(REPORT)
-    expect(router.currentRoute.value.hash).toBe('#tab=defects')
+    expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfx1')
     expect(w.find('[data-testid="run-defect-tests"]').exists()).toBe(true)
     router.forward()
     await settle()
-    expect(router.currentRoute.value.hash).toBe('#rd&tab=defects')
+    expect(router.currentRoute.value.hash).toBe('#rd&tab=defects&pick=dfx1')
     w.unmount()
   })
 
