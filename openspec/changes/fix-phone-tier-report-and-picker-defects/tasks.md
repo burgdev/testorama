@@ -182,15 +182,18 @@ tree), then 2 to 6. The pins are written FIRST and run RED on the tip
       `tor-page-header-desc-more` ([-12, 378]).
 - [ ] 5.2 Z5: `shift-into-view` on the milestone combobox's popover. Z6:
       the description popover's content capped at the phone tier
-      (`min(60ch, calc(92vw - 26px))` under the 640 line, the card's
-      chrome named in a comment) and `shift-into-view` on its popover.
+      (`min(60ch, calc(92vw - 26px))`, ungated on the content's rule since
+      fix round 1 — it binds below 550 — the card's chrome named in a
+      comment) and `shift-into-view` on its popover.
       ORACLE: the sweep green; the unit cells: both popovers read
       `shiftIntoView` true; the description panel spans at least 90vw
       (92vw landed) at 390.
 - [ ] 5.3 The mutants: the shift dropped from each host (the sweep reds
       with its number); the cap dropped (the description panel shifts
-      past the RIGHT edge: the sweep reds naming it); the sweep's reader
-      narrowed to the card's paint alone (the wrapper's overhang missed).
+      past the RIGHT edge: the sweep reds naming it); the cap re-gated
+      under a 640 line (the primitive's standing pin reds: the house's one
+      line); the sweep's reader narrowed to the card's paint alone (the
+      wrapper's overhang missed).
 
 ## 6. Item 6: the stuck hover (Z7)
 

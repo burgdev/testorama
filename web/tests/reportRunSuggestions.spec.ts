@@ -95,8 +95,8 @@ const treeChildren = (): { data: TreeResult } => ({
 /** the fixture's queue answers: run-scoped pending rows + confirm calls */
 const queueCalls: string[] = []
 let confirmed = false
-const SUGG_T0 = 'sg-t0' // 1 occurrence, no candidate — T0, confirms in place
-const SUGG_TIERED = 'sg-tiered' // 5 occurrences — tiered, routes to the registry
+const SUGG_T0 = 'sug_t0' // 1 occurrence, no candidate — T0, confirms in place
+const SUGG_TIERED = 'sug_tiered' // 5 occurrences — tiered, routes to the registry
 
 function mockApi() {
   apiMock.mockReset()

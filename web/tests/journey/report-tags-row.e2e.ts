@@ -65,13 +65,15 @@ async function createOwnRun(page: Page): Promise<OwnRun> {
   return { id: id!, resultId: results[0]!.id }
 }
 
-/** leave no trace on the shared server: the run hidden (best-effort) */
+/** leave no trace on the shared server: the run hidden — the call BOUNDED
+ *  (5 s), so a cleanup outlives no test (fix round 1, the UI review's F3) */
+const CLEANUP_TIMEOUT = 5_000
 async function cleanOwnRun(page: Page, runId: string): Promise<void> {
-  await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${runId}/hide`, { data: { reason: 'journey tags row: hidden at the end' } })
+  await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${runId}/hide`, { data: { reason: 'journey tags row: hidden at the end' }, timeout: CLEANUP_TIMEOUT })
 }
 
 /** NOTHING STORED SHADOWS THE EMULATED MEDIA (fix round 1, the UI review's F3):
- *  the theme is the emulated `prefers-color-scheme` under the mode `auto`;
+ *  the theme is the emulated `prefers-color-scheme` under the mode `system`;
  *  the stored mode is CLEARED before the app's own scripts run, on every
  *  document of the page (an init script: theme-independent, so stacking is
  *  order-free). Measured (the lane's fix1/theme-recipe-probe2.log): the
@@ -151,6 +153,7 @@ async function expectTagsRow(page: Page, where: string, padding: string, host: '
 
 test('the tags row at 1440 and 390, both themes: flex, wrap, an 8px gap, min-height 22px, the side padding 24 then 12, neighbouring chips 8px apart', async ({ page, clean }) => {
   const own = await createOwnRun(page)
+  let first: unknown
   try {
     const link = `${reportUrl(own.id)}#${own.resultId}`
     for (const theme of ['light', 'dark'] as const) {
@@ -172,7 +175,14 @@ test('the tags row at 1440 and 390, both themes: flex, wrap, an 8px gap, min-hei
       await expectTagsRow(page, `390 ${theme}`, '0px 12px', 'inSheet')
       clean(`390 ${theme}: the tags row in the sheet`)
     }
-  } finally {
-    await cleanOwnRun(page, own.id)
+  } catch (e) {
+    first = e
   }
+  try {
+    await cleanOwnRun(page, own.id)
+  } catch (e) {
+    if (first === undefined) first = e
+    else console.log(`the cleanup failed after the test's own error (kept, not printed in its place): ${String(e).slice(0, 160)}`)
+  }
+  if (first !== undefined) throw first
 })

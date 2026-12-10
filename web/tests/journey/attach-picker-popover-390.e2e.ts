@@ -30,7 +30,7 @@ const PROJECT = 'demo'
 const ATTACH = '[data-testid="result-defect-links-attach"]'
 
 /** NOTHING STORED SHADOWS THE EMULATED MEDIA (fix round 1, the UI review's F3):
- *  the theme is the emulated `prefers-color-scheme` under the mode `auto`;
+ *  the theme is the emulated `prefers-color-scheme` under the mode `system`;
  *  the stored mode is CLEARED before the app's own scripts run, on every
  *  document of the page (an init script: theme-independent, so stacking is
  *  order-free). Measured (the lane's fix1/theme-recipe-probe2.log): the

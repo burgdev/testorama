@@ -135,7 +135,7 @@ async function cleanOwnRun(page: Page, runId: string, own: OwnRun | null): Promi
 }
 
 /** NOTHING STORED SHADOWS THE EMULATED MEDIA (fix round 1, the UI review's F3):
- *  the theme is the emulated `prefers-color-scheme` under the mode `auto`;
+ *  the theme is the emulated `prefers-color-scheme` under the mode `system`;
  *  the stored mode is CLEARED before the app's own scripts run, on every
  *  document of the page (an init script: theme-independent, so stacking is
  *  order-free). Measured (the lane's fix1/theme-recipe-probe2.log): the
@@ -167,7 +167,7 @@ async function clearStoredTheme(page: Page): Promise<void> {
 }
 
 /** both themes by the H1 recipe (ds-defects-floors.e2e.ts): the media
- *  emulated (the resolved scheme follows it under the mode `auto`), the
+ *  emulated (the resolved scheme follows it under the mode `system`), the
  *  page navigated ONCE, nothing stored left to shadow it */
 async function setTheme(page: Page, theme: 'light' | 'dark', url: string): Promise<void> {
   await page.emulateMedia({ colorScheme: theme })

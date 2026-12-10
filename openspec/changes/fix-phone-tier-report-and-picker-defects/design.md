@@ -219,9 +219,9 @@ width; the engine measures once, at 306: the shift alone read [72, 422]). The
 description popover CANNOT take the shift alone: as wide as the
 viewport, the shift moves the overhang to the other edge (emulated:
 [8, 398], past the RIGHT edge, the document widened to 398). Its host
-caps the panel's content to the CARD GRAMMAR at the phone tier (the
-landed 92vw less the card's chrome, 26 px: `min(60ch, calc(92vw - 26px))`
-under the 640 line, the New-dashboard form's own tier rule) and passes
+caps the panel's content to the CARD GRAMMAR (the landed 92vw less the
+card's chrome, 26 px: `min(60ch, calc(92vw - 26px))`, UNGATED on the
+content's own rule since fix round 1: it binds below 550) and passes
 the shift (AFTER, emulated: [19, 378], 358.8 wide = 92vw, no shift
 needed, the page 390). THE STANDING PIN: the
 sweep becomes a journey cell and its law a clause of the mobile panel
