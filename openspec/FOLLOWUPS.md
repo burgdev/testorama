@@ -25623,3 +25623,60 @@ the named card: one each; verified by each archive's count). A LESSON
 beside the fold lane's: a helper's output is proven by what SURVIVES
 around its edit, never by its new text alone. THE BOARD: the demo 200;
 the disk alarm off; /home 82.0 percent; the tree clean and pushed.
+
+## Beat (04:10, Dec 10): a RATE LIMIT on the fallback profile itself; the compare base row's spec landed (dd743e93) on the second profile, its review opened; the board steady
+
+THE ROSTER: RUNNING (four: the entity id prefix's spec, the Defects tab's
+spec and the milestone picker's spec on GLM-5.4; the compare base row's
+spec review on flash); none finished since the last entry but one
+ERRORED; nothing else to archive. A NEW LIMIT: THE FALLBACK PROFILE ITSELF
+(GLM-5.4) answered a 429 ("rate limit reached for requests") to the
+compare base row's spec lane at about 03:30 (four GLM-5.4 spec lanes at
+once after a night of GLM reviews): the lane archived; ITS SERVER (started
+03:29, exe and cwd under its own scratch) stopped by the master by its
+single pid (TERM, ended at once; the port free); THE WORK RE-OPENED at
+once on the SECOND PROFILE (GLM-5.3-flash: its own quota) with the same
+brief and port: the spec WRITTEN within the hour. THE OTHER THREE lanes
+unaffected (running). THE BOARD: load 1.8; the demo 200 serving the
+dist's own bundle (index-7kt74kEm.js: every archived change live); the
+disk alarm off; /home 82.0 percent; the inhibitor held; three scratch
+servers, the three spec lanes' own; the tree clean and pushed. OPEN
+CHANGES: none yet (four specs in writing). THE COMPARE BASE ROW's SPEC
+(dd743e93; four files; the design 200 lines; one MODIFIED delta in
+web-ui-compare; valid strict): MEASURED (a live browser and the gate's
+math agreeing; the tip d048ecb4): THE TINT teal at 20 percent in the light
+theme, an OPAQUE neutral mix in the dark (its surface drops out); the
+composites: the rail rgb(202,224,225), the base menu rgb(202,225,226), the
+report pane rgb(198,220,221) light; rgb(53,62,62) dark everywhere; THE
+LABEL muted 4.46, 4.48 and 4.28 LIGHT (under AA), 4.85 dark; the same
+word secondary 5.99, 6.02 and 5.75 light, 6.04 dark; the chips, durations
+and values 5.75 and up; the states selected, hovered (THE TINT SURVIVES
+THE POINTER: .pvt-row.base after hover at equal specificity), the current
+base, with and without a compare, at 1440 and 390 in both themes (20
+screenshots): the finding's numbers reproduce exactly; the carried "near
+the surface's" claim dead. THE RULING: THE WORDS STEP, THE TINT's TOKENS
+STAY: by the law's letter the tint is no fill (FILL_BG's family list) and
+stays out (a non-activation emphasis band, one live consumer; admitting it
+would put a 1.35-ratio band inside a text-contrast family); the base row
+qualifies by the compare requirement's own letter (base bound in the
+class binding); the sites list had been cut short by the carried
+mis-measure. THE FIX: one comma part (.pvt-row.base .pvt-label) joining
+the LANDED step-up rule; moving two ruled tokens (P1-1's distinct band;
+web-ui-brand's neutral dark) rejected; NO design-system delta. THE PINS:
+the source-law pin; the walk's two new sites with a row-selected fill
+kind (a fail-closed dark compositor); C4; a journey axe cell; each with
+its named mutant (13 at-rest and 6 hover parts after). THE ZONES:
+ParamVariantTable.vue (one comma part and its comment);
+statusContrast.spec.ts (the fill kind, the compositor, two sites, C4,
+the source pin); a new journey (compare-matrix-contrast.e2e.ts); nothing
+in flight shares a file; the token files and the law grammar untouched.
+RETURNED, not absorbed (the queue's): (1) the report's Matrix tab's base
+row renders NO label chips (dedupeVariantRows drops the viewed variant
+from matrixRows, so its doc is never fetched and the dimensions come
+back empty); (2) .pvt-setbase muted on the dark hover fill 4.11 (under
+AA; 4.74 light): off the tint, transient, the next site of the same
+shape. THE RISKS: the gate's opaque two-token compositor is new machinery
+(fail-closed keeps a parse miss red); the axe cell's honest mutant a live
+drift, not the step-up (the labels do not render in the rail today); a
+tie base-and-target unreachable by the computed. THE REVIEW: flash round 1
+(PRE-REVIEW). RUNNING (four). IN FLIGHT (four, in spec).
