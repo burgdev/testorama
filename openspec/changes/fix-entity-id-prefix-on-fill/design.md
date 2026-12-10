@@ -152,7 +152,11 @@ failed result; for the match row a custom pattern targeting that defect
 - NOT TOUCHED: `tokens.css`, `brand.css`, `base.css`,
   `web/tests/designLaw/**`, `known/*.json`, every template and script,
   `TorPopover.vue`, `TorMetaLine.vue`, `listbox-hosts-kind.e2e.ts`.
-  No change is in flight; no file is shared. THE BRIEF'S ZONE (the
+  One change is in flight and shares a file:
+  fix-compare-base-row-tint-contrast shares Z5 (`statusContrast.spec.ts`)
+  alone and lands first; the `TestRunReportView.vue` that
+  fix-defects-tab-390-no-detail edits is only READ here (the gate's
+  surface rules), never edited. THE BRIEF'S ZONE (the
   primitive's style block and the gate) GROWS by the three hosts' style
   blocks: R1's consequence (§2.1), flagged in the proposal, the master's
   to confirm at the spec review.

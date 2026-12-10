@@ -83,7 +83,9 @@ the dark red was printable and never gated.
   (DESIGN.md §2.1 "one direction of dependency", T2 "domain-free"; L5's
   principle); a step-up in the HOST reaching the inner span needs
   `:deep()`, a shape G5 refuses (the review's own R1). The ruled shape
-  IS the G5 shape — in the fill's own file, where the scan reads it.
+  IS the G5 shape — in the fill's own file, where the scan reads it once
+  G7 lands (today the finding sits in the blind set: the muted rule's file
+  and the fills' files differ).
 - **Two dead root colours dropped (design 1, R2):** `.rdl-cand-id`
   (secondary) and `.rdt-idc` (muted) set the id root's `color`; dead
   today (the spans paint themselves), live under the ruled shape, and
@@ -146,9 +148,16 @@ the dark red was printable and never gated.
 - **THE ZONES (design 4):** the primitive (zone map S3), the two
   report-side hosts (S4, S6), the settings host (SETTINGS), the
   contrast gate (S1), the primitive's spec, the new journey file, the
-  primitive's styleguide chapter. No change is in flight; no file is
-  shared.
-- **THE ORDER:** this change lands alone. The cross-file grammar line
+  primitive's styleguide chapter. One change in flight shares one file:
+  fix-compare-base-row-tint-contrast also zones
+  `web/tests/statusContrast.spec.ts` (Z5); nothing else is shared, and
+  the additions compose by construction (a sibling sites list, one
+  additive FillKind member, one additive compositor; the standing lists'
+  counts untouched, task 3.8). The master lands compare first; this
+  change rebases on the landed tip.
+- **THE ORDER:** this change lands after
+  fix-compare-base-row-tint-contrast (the shared Z5), on its landed tip.
+  The cross-file grammar line
   it makes readable is QUEUED as its own change with its wording
   (Deferred), never absorbed (A13, A14).
 

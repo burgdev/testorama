@@ -9,7 +9,9 @@ proves its cells on its own scratch server, the recipe's steps by hand,
 the install left out). The implementer never commits; the master lands
 by strict pathspec and re-checks the committed tree. Code by symbol;
 test mechanics are the implementer's (A4). Eight zones (design 4). THE
-PRECONDITION: none (no change in flight). A ninth site found on the
+PRECONDITION: fix-compare-base-row-tint-contrast lands first (it shares
+Z5, `statusContrast.spec.ts`); rebase on its landed tip and re-read the
+0.2 baseline there. A ninth site found on the
 way, or an item that outgrows this brief, RETURNS to the master with
 its shape: never listed, never waived, never fixed beside.
 
