@@ -25789,3 +25789,51 @@ beat after ruling otherwise: the rule is only a rule when the hand
 follows it. No other lane is affected: the four in flight have a
 parked-or-running review, and a fix round that cannot return to its
 author takes a new lane in the same clone with the record.
+
+## The entity id prefix's spec: round 1 APPROVED WITH FOLDS (flash), the folds landed; a splice of the master's caught by proof and repaired; the fold helper gains two guards
+
+THE VERDICT (PRE-REVIEW on flash): no logic defect. THE RULING CONFIRMED
+against the landed scanner's own code: both of the brief's shapes rightly
+refused (a step-up in the primitive naming a host class: the first
+ui-to-host dependency, against DESIGN.md 2.1; a deep selector: refused
+by G5's letter in the landed reader); the at-rest parts pass the landed
+step-up reader's letter exactly; the hover and focus parts are unread by
+the landed scanner and never need reading (a hover-only fill yields no
+placement to exempt). Every delta ratio reproduced to the hundredth from
+the landed tokens; at-rest identity identical on every surface. The five
+deltas pass (the modified shell block loses exactly the old two-tone
+sentence; four added blocks truly new; the mutants killable, the
+load-bearing one killed twice). THE DESIGN-SYSTEM REQUIREMENT IS OWED
+and is not the cross-file arm by another name: it is the behaviour law
+landing with this change; the arm (G7) is the scanner's mechanics,
+queued with its wording. THE ZONE GROWTH CONFIRMED as the minimal honest
+zone (the step-up must stand in the fill's own file; the two root-colour
+drops are load-bearing). THE TWO CHANGES COMPOSE BY CONSTRUCTION (a
+sibling sites list, one additive fill kind, one additive compositor
+each; the standing lists' counts untouched): the rebase is textual (the
+kind's union, its slot map, the C4 block keep both members) plus a
+re-read of the baseline on the landed tip. THE FOLDS (landed): five
+stale sentences that claimed the change lands alone now say it lands
+after the compare change; the proposal no longer claims the scan reads
+the step-ups today. THE MASTER CORRECTED ONE REFERENT in the reviewer's
+design sentence (the report view this change only READS is the Defects
+tab change's zone; the compare change never names it): named in the
+commit. Round 2 waits for a GLM-5.4 slot (three re-checks running; the
+profile's own rate limit).
+A SPLICE OF THE MASTER's, CAUGHT AND REPAIRED BEFORE IT LANDED: applying
+the tasks fold by line span, the master took the span from a window
+printed WITHOUT LINE NUMBERS and cut one line too low: the helper
+duplicated the line above the target and DELETED a clause (the rule that
+an item outgrowing its brief RETURNS to the master: never listed, never
+waived, never fixed beside). The word count proved it (seventeen words
+lost where five were intended) and the region's read showed it; the file
+was restored from the copy taken before the run and the edit redone on
+its true line (five words lost, as intended; 42 task ids intact). THE
+HELPER NOW REFUSES BOTH: (1) a span must DECLARE the text its first and
+last line begin with (a mismatch refuses the edit and prints what it
+found); (2) every apply prints, per file, the words the file LOST
+against the committed text (a multiset). THE RULE: a span is read with
+line numbers, and a fold's proof is what the file lost, never what the
+new text says. QUEUED from the review's observations: G7's future change
+must own the hover-part extension of the step-up reader explicitly and
+must not be aligned into the landed fail-closed letter by accident.
