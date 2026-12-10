@@ -25498,3 +25498,46 @@ FINDINGS. 8960 free; the clone clean at a0826134. The reviewer archived.
 OWED: the code review (GLM-5.4), then the landing (the flagged eighth
 file ruled in). RUNNING (one: that code review). IN FLIGHT (three: the
 scanner waiting, the editor in its check, the registry row in review).
+
+## The registry row's CODE REVIEW GREEN (GLM-5.4); LANDED (9eb4a681) with the eighth file ruled in; its check running (02:34)
+
+THE CODE REVIEW of fix-registry-row-name-mismatch (GLM-5.4, PRE-REVIEW
+for the sonnet tier;
+`code-review-fix-registry-row-name-mismatch.prereview-glm54.md`): GREEN,
+19 items SOUND (eleven by symbol, eight by run), no finding, two
+verbatim-trivial. EIGHT MUTANTS by its hand, all red at their pins, all
+restored with checksums equal: the six named (M1 6 red, M3a 1, M5 2, M6
+3, M7 1, M8 9: design 4's table cell for cell) and two more (the facts
+change watcher dropped, 1; M4, 5). ITS OWN RUNS: the unit pins 34 passed
+on the fix, 13 failed and 21 passed on the tip's product files; the
+gates on the exact tip all green; the LAW specs 19, 100 and 1 skipped,
+4; vue-tsc 0; the eight pairs byte-identical PNGs. FROM THE LANE's LOGS:
+the journey 8 red on the tip, 8 green on three runs; the computed
+mutants (cM1 8 red at P-B with P-A green; cM5 8 red at P-A; cM7 the four
+grouped cells red; cM2 8 green); the a11y ratchet 12 passed with the
+key-defects-dark scan clean and the entry gone; lint 0. RE-DERIVED AND
+TESTED: the fallthrough (Vue's mergeProps) and both separator rulings
+hold against axe 4.14.1's own source; the clipped-fact measure safe (a
+wrapped fact marked exactly when axe reads it hidden); ITS ONE SUSPICION
+(a fact mixing fonts growing line one and hiding visible facts) measured
+in a server-less headless page and REFUTED. THE RETURNS: THE EIGHTH FILE
+RULED IN (one trim plus its comment, the assertion untouched: its A/B:
+the re-pinned file passes 34 on the fix; the tip's untrimmed file fails
+exactly the F-R2 cell under the fix's product); the defectsPattern flake
+and the seed settling for the queue; the near-miss a confirmed no-op.
+TWO NOTES: the lane's shell gates ran three commits short of the tip
+(the reviewer's re-run covers them); no lane log shows the shrink-only
+cell red on a stale entry (the spec author's dry run has that red; the
+lane's runs prove the other direction twice). TWO TASK LINES FOLDED IN
+THE LANDING: V1 the pathspec names the eighth file; V2 the committed-
+tree check reads defectsLook.spec.ts whole (34 cells). LANDED by strict
+pathspec (the base d22ac853; twelve lane commits; nine files: the seven
+zones and the eighth; the design and the delta already in the worktree;
+no overlap but the change's own folds): 9eb4a681. THE COMMITTED-TREE
+CHECK started 02:33 on 9eb4a681 (port 8696; the cells keyViews,
+styleguide, coarseFloor and the a11y tier with its shrink-only gate).
+THE THREE UNIT FILES outside the check's list (defectsLook,
+registryRowName, defectsPolish): to be run by hand on the landing's
+clone when the check is through. RUNNING (none: the checks are
+processes). IN FLIGHT (three: the scanner waiting, the editor in its
+check, the registry row in its check).
