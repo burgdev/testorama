@@ -26217,3 +26217,45 @@ Base trigger chip or compare the row crop alone. THE ROSTER: RUNNING
 (four: THREE IMPLEMENTATIONS: the milestone picker's, the Defects tab's
 and the entity id's; the compare's fix round); both reviewers archived,
 their verdicts ledgered here. IN FLIGHT: four.
+
+## Beat (06:47, Dec 10): the compare landing's fix round LANDED (820f2934); its committed-tree check and its second code review running
+
+THE FIX (the same implementer; a sync commit for the master's comment
+fold, then ONE commit on the gate's spec file alone, 99 lines gained and
+24 lost): three layers in both parsers: the percentage captured WHOLE by
+CSS's own number grammar (one constant shared by mixLiteral and
+mixTwoLiteral); Number.isFinite as the floor beneath; the sum check
+written as what PASSES, so NaN fails it. The drift lists gain the family
+(a lone dot, a dot and a letter, an empty value, 20. and 1.2.3); both
+fail-closed pins walk the dot-alone shapes through the walk's report:
+pairs in the skipped list, never measured, no NaN line. WHY NOT
+Number.isFinite ALONE (the implementer's reason, probed): parseFloat
+reads a prefix (20. as 20, 1.2.3 as 1.2) and Chrome DROPS both as
+invalid, painting no tint: the gate would have measured a wash the
+browser never paints. THE GATES: the focused cell 119 green (and 119
+green again on the worktree's own run at the landing); the cell and the
+law specs 274 passed, 1 skipped; types clean; eslint clean; the
+vocabulary; typos at the recorded count. THE MUTANTS: the seam
+reproduced BEFORE the fix (4, 4 and 1 red; the walk GREEN); the reverse
+check (the landed parsers under the new lists: exactly the two
+fail-closed pins red, the NaN shown); THE THREE NEW after the fix: 6, 5
+and 5 red, C1 (the walk) RED THROUGH skipped in each; THE TEN replayed:
+the same pins red at the same counts (6, 1, 8, 2, 6, 5, 2, 2, 2, 2).
+LANDED at 820f2934 (pinned by its full hash; one file; nothing else
+moved); pushed. OWED AND RUNNING: the committed-tree check on the new
+commit (port 8967, compile slot one, the cells passed space-separated
+this time); the CODE REVIEW's ROUND 2 (GLM-5.4) on the same commit, with
+ONE RULING the master handed it: THE IMPLEMENTER RETURNED a SIBLING it
+did not touch: a FINITE 120 percent is dropped by Chrome as invalid, yet
+both parsers, old and new, accept it and blend at alpha 1.2: measured,
+never painted. Is that case inside the law's letter (a literal that does
+not composite skips, is counted, and reds the walk)? Then a fix item for
+round 3 with its acceptance in exact terms; if outside, queued with the
+why. The reviewer also tests the grammar against Chrome token by token
+(20.0 percent, .5 percent, a leading plus, an exponent). RETURNED (R2:
+controlMix's seam is loud, four reds, not silent; R3: the landed wash
+half is closed for every walk fill kind by this same fix). THE ROSTER:
+RUNNING (four: THREE IMPLEMENTATIONS: the milestone picker's, the
+Defects tab's and the entity id's; the compare's second code review);
+the compare's implementer PARKED for a possible second fix round. IN
+FLIGHT: four.
