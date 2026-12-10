@@ -27296,3 +27296,24 @@ both compile slots free; the tree clean and pushed (HEAD 222f46ed).
 THE ROSTER: RUNNING (one: the test batch's continuation on GLM-5-turbo).
 IN FLIGHT: two (the first batch in code; the second's spec paused for
 the strong pool). OPEN CHANGES: fix-test-mechanics-batch.
+
+## Beat ($T, Dec 10): the board sound; the test batch's continuation on its last item; the strong pools return in twenty minutes
+
+THE BOARD: up five days; load 2.3 (one lane building and serving); the
+demo 200 serving the dist's own bundle (index-Kgu9m2jK.js); the disk
+alarm off; /home 83.0 percent (the threshold 88); the inhibitor held;
+both compile slots free; the tree clean and pushed (HEAD 6f8c27a6). THE
+ROSTER: RUNNING (one: the test batch's continuation on GLM-5-turbo);
+nothing finished, nothing unledgered. THE TEST BATCH: items 0 and 1
+committed by its first lane; items 2 through 7 COMMITTED by its
+continuation in about an hour (the journey's fixed waits; the narrow
+dashboards flake; the pattern flake and the seed's settled queue; the
+registry settle's widened fact; the defects comments gate; the entity
+id spec's type alias with its ignore comment gone), item 8 (the quick
+strip snap parity audit) in progress with its measurements logging; one
+server, its own, on 8979. OWED NEXT: its handoff; the landing by strict
+pathspec (web/tests only: the no-pixel proof); its code review on
+glm-5.4 once the pool returns (15:29:26); the phone batch's spec
+continued on glm-5.4 from its draft, then its round 1; the wake
+strong-pools-resume-1529 (id 14ba0a60) carries the program. IN FLIGHT:
+two.
