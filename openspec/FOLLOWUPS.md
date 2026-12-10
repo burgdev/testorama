@@ -26808,3 +26808,38 @@ PARKED (two implementers on the spent model); the dead implementer
 kept. IN FLIGHT: three (all landed; two with their code reviews
 approved and UI reviews running; the Defects tab with both reviews
 under way). THE DEMO REBUILD owed once the Defects tab's check is green.
+
+## Beat (10:05, Dec 10): the Defects tab landing's committed-tree check green with ONE journey red, EXPLAINED as a load-sensitive flake (twice green in isolation); THE DEMO REBUILT: four landings live
+
+THE DEFECTS TAB LANDING's CHECK (e0ed54c5, port 8963): the build by hand
+clean; types clean; the identity MATCH twice; the cells 34 passed; THE
+48 SPEC FILES all rc 0, 1115 tests passed; every gate 0; THE JOURNEYS
+346 passed (the battery grown by the change's own journey), 4 skipped,
+and ONE FAILED: the registry row-name journey (landed Dec 9 with the
+twenty-fifth change), one cell (grouped by status, dark, 1440): its
+scroll-settle predicate (every registry row inside the lane's box:
+nothing left to scroll) polled for eight seconds and read a gap of 35.
+THE FINDING PURSUED AS THE LAW ASKS: that journey passed in all three
+earlier batteries today (328, 328 and 342, none failed) and the change
+touches nothing on the registry page; RE-RUN IN ISOLATION on the same
+built clone, a clean seed, under the same load (six reviewer servers
+up): EIGHT OF EIGHT GREEN TWICE (24 and 21.5 seconds). RULED: a
+LOAD-SENSITIVE FLAKE of that journey's settle (a viewport that grows
+with the page, an eight-second poll), not a defect of this landing.
+QUEUED (the journey's owner): the registry row-name journey's settle
+poll under load (its timeout or its step). THE LANDING's CHECK STANDS
+OTHERWISE FULLY GREEN; its code review approved; its UI review running.
+THE DEMO REBUILT BY HAND (both compile slots free; the shared manifest
+intact before and after): 200 on 0.0.0.0:8670, serving the dist's own
+bundle (index-Kgu9m2jK.js); the disk alarm off; the tree clean. WHAT IS
+LIVE ON THE DEMO NOW: the compare base row (closed and archived); the
+milestone picker's keyboard model (its check green, its code review
+approved, its UI review running); the entity id prefix on the fills
+(the same); the Defects tab's phone detail (its check green, its code
+review approved, its UI review running). A phone now opens a defect's
+detail from the report's Defects tab where it banded and painted
+nothing for three weeks. THE ROSTER: RUNNING (three on GLM-5.3: the
+milestone's, the Defects tab's and the entity id's UI reviews); PARKED
+(two implementers on the spent model); the dead implementer kept. IN
+FLIGHT: three (all landed on the demo; each awaiting its UI review,
+then the ticks, the archive and the ledger of its close).
