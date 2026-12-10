@@ -26407,3 +26407,69 @@ the Defects tab's and the entity id's IMPLEMENTATIONS; the compare's
 second fix round; the two reviews); PARKED (two: the compare's and the
 milestone's implementers until their changes close). IN FLIGHT: four
 (two landed, each pending its check and reviews).
+
+## Beat (08:01, Dec 10): the entity id prefix IMPLEMENTED (its tip 77933efe), its landing HELD for the compare's second fix on the shared gate file; a phone layout defect returned to the front of the queue
+
+THE IMPLEMENTATION (GLM-5.4, the sonnet tier's fallback; seven commits
+in the lane's clone; nine files, 1198 lines gained and 27 lost; the tip
+pinned by its full hash, 77933efe, over the base 8761e454): Z1 the
+primitive: the root reads muted, the prefix span declares no colour,
+the chip's hover and active rules pair the secondary ink and lay their
+tint as a background-image layer over the ground (R5); Z2 to Z4 the
+three hosts' style blocks: the step-ups and the two dead root colours
+dropped; Z5 the gate: nine sites, eighteen pairs, the control and the
+pressed fill kinds, the shape, tier and root-colour pins; Z6 the
+primitive's spec; Z7 a new journey; Z8 the two docs. THE GATES: the
+build by hand clean; types and eslint clean; the unit slice 437 passed
+(12 files); the law specs 123 passed, 1 skipped, L21 and L22 green with
+the lists empty; the new journey 14 passed on the lane's own server,
+and AGAINST THE TIP's BUILD all fourteen cells RED with the design's
+numbers; the token lint, the vocabulary, typos, validate all clean.
+The gate's eighteen pairs reproduce the design's table to the
+hundredth; on the page every fill reads the design's numbers and every
+at-rest reading is identical before and after. THE MUTANTS: ALL
+SIXTEEN RED, each restored and the tree verified clean (the six
+step-ups dropped per site; the chip's hover and active pairing dropped;
+a literal for the token; the root back to secondary; THE PREFIX
+COLOURED AGAIN (load-bearing); a dead root colour put back; an
+intermediate compound; the control slot drifted (four standing pins
+that own that literal red too); the ground repainted; the pressed slot
+drifted); three also run on the page, each on its own build: the prefix
+coloured again reds all fourteen cells; a step-up dropped reds the two
+cells of its site in both themes and widths; the ground repainted reds
+the History cell in both themes (3.85:1 dark). The shared node_modules
+was never written (one drift sat in a private copy behind a symlink
+overlay). THE LANDING IS HELD BY THE MASTER, DELIBERATELY: the lane's
+base (8761e454) predates the compare change's FIRST fix to the same
+gate file (820f2934), and that file's SECOND fix is being written now
+(the range, the layers, the whitespace): landing now would take two
+three-way merges of one file within the hour and two committed-tree
+checks; landing after the compare's second fix takes one of each. The
+implementer stays parked until its change closes. FOUR THINGS THE LANE
+ASKED THE MASTER OR THE CODE REVIEW TO RULE (not decided by the lane):
+(1) THE SPEC's WORDING against the gate's letter: three deltas say a
+dropped step-up makes the walk COUNT a pair under 4.5:1; the gate
+counts it as SKIPPED, because at four sites the muted tier sits just
+over AA (4.52 to 6.24); the cells still fail and the walk still reds:
+the fail-closed law's wording is the truth, a fold for the code review
+to name; (2) two pins beyond the letter of the shape and root pins
+(part order; the fill rule before the step-up; the primitive's style
+naming no class but its own); (3) the journey world in a dedicated
+project (eid-prefix) rather than demo, cell (a) also requiring axe to
+have read the prefix as a pass; (4) the tasks left unticked for the
+master. RETURNED (the queue's): THE ATTACH PICKER's PANEL AT 390 SITS
+25 PX PAST THE LEFT EDGE, on the tip's build and after alike, in every
+390 context (inside at 640 and 1024; no standing journey gates its
+box): a phone layout defect, RAISED TO THE FRONT of the queue; the
+chip's tail under AA when pressed; the chip's padding is 0; the Attach
+verb's label at 3.23 dark; the cursor not parked when the first row is
+linked; G7. THE RISKS RECORDED: after R5 axe returns incomplete on a
+hovered chip (any axe gate over one loses its verdict there); R5's
+visible trade: on the History base row the hovered chip stands on its
+own ground instead of melting into the band (the UI review will see
+it); the detection policy site and the pressed chip are pinned by the
+gate alone. THE ROSTER: RUNNING (four: the Defects tab's
+IMPLEMENTATION; the compare's second fix round; the milestone landing's
+code and UI reviews); PARKED (three: the compare's, the milestone's and
+the entity id's implementers). IN FLIGHT: four (two landed, one held
+at its tip, one in code).
