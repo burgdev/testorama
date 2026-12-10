@@ -196,9 +196,9 @@ and the same match puts the defect's chip on the History base row (cell
 - NOT TOUCHED: `tokens.css`, `brand.css`, `base.css`,
   `web/tests/designLaw/**`, `known/*.json`, every template and script,
   `TorPopover.vue`, `TorMetaLine.vue`, `listbox-hosts-kind.e2e.ts`.
-  One change is in flight and shares a file:
-  fix-compare-base-row-tint-contrast shares Z5 (`statusContrast.spec.ts`)
-  alone and lands first; the `TestRunReportView.vue` that
+  One change shared a file and landed first:
+  fix-compare-base-row-tint-contrast's Z5 was `statusContrast.spec.ts`
+  alone; the `TestRunReportView.vue` that
   fix-defects-tab-390-no-detail edits is only READ here (the gate's
   surface rules), never edited. THE BRIEF'S ZONE (the
   primitive's style block and the gate) GROWS by the three hosts' style

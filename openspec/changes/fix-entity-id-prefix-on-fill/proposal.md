@@ -93,12 +93,12 @@ the dark red was printable and never gated.
   IS the G5 shape — in the fill's own file, where the scan reads it once
   G7 lands (today the finding sits in the blind set: the muted rule's file
   and the fills' files differ).
-- **Two dead root colours dropped (design 1, R2):** `.rdl-cand-id`
+- **Two dead root colours dropped (design 1, R3):** `.rdl-cand-id`
   (secondary) and `.rdt-idc` (muted) set the id root's `color`; dead
   today (the spans paint themselves), live under the ruled shape, and
   decided by injection order at equal specificity. The primitive's tier
   is the primitive's alone; a corpus pin holds it (design 3, P5).
-- **The disabled row (design 1, R3):** the `aria-disabled` option keeps
+- **The disabled row (design 1, R4):** the `aria-disabled` option keeps
   the disabled grammar's exemption (the sites change's design 3, the
   linked mark): neither of the prefix's tiers reaches 4.5:1 at the
   row's 0.7 opacity.
@@ -149,20 +149,19 @@ the dark red was printable and never gated.
   `settings/DetectionPolicyActiveTypes.vue` (one step-up line). Style
   blocks alone: no template, script or copy edit.
 - **Tests (design 3):** `web/tests/statusContrast.spec.ts` (the sites
-  list, a fill kind, the cells), `web/tests/ui/TorEntityId.spec.ts`
+  list, two fill kinds, the cells), `web/tests/ui/TorEntityId.spec.ts`
   (the primitive's source law), `web/tests/journey/
   entityIdPrefixOnFill.e2e.ts` (new: the axe cells). No law file, no
   fixture file.
 - **THE ZONES (design 4):** the primitive (zone map S3), the two
   report-side hosts (S4, S6), the settings host (SETTINGS), the
   contrast gate (S1), the primitive's spec, the new journey file, the
-  primitive's styleguide chapter. One change in flight shares one file:
-  fix-compare-base-row-tint-contrast also zones
+  primitive's styleguide chapter. One change shared a file and landed
+  first: fix-compare-base-row-tint-contrast also zoned
   `web/tests/statusContrast.spec.ts` (Z5); nothing else is shared, and
-  the additions compose by construction (a sibling sites list, one
-  additive FillKind member, one additive compositor; the standing lists'
-  counts untouched, task 3.8). The master lands compare first; this
-  change rebases on the landed tip.
+  the additions compose by construction (a sibling sites list, two
+  additive FillKind members with their compositors; the standing lists'
+  counts untouched, task 3.8). This change builds on its landed tip.
 - **THE ORDER:** this change lands after
   fix-compare-base-row-tint-contrast (the shared Z5), on its landed tip.
   The cross-file grammar line

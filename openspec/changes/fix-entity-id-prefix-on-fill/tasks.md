@@ -19,7 +19,7 @@ its shape: never listed, never waived, never fixed beside.
 
 - [ ] 0.1 The tree reads as design 0 names it: `.tor-eid`, `.tor-eid-pfx`
   and `.tor-eid-tail` in `ui/TorEntityId.vue`; the five fill rules and
-  the two root rules of the hosts (design 1, R2); no host fill reaches
+  the two root rules of the hosts (design 1, R2 and R3); no host fill reaches
   any other mount (the sweep of the twenty-one product mounts).
 - [ ] 0.2 The gates at HEAD are green: `statusContrast.spec.ts`,
   `designSystemLaw.spec.ts`, `ui/TorEntityId.spec.ts`.
@@ -115,7 +115,8 @@ its shape: never listed, never waived, never fixed beside.
 - [ ] 5.6 Cell (e), both themes at 1440: the History tab's base row (the
   current run's, `.tor-row-on`), its defect chip under the pointer:
   secondary, at least 4.5:1 (dark about 5.62; the ground repainted reads
-  3.86 there).
+  3.86 there); the number is the lane's own compositing or a pixel: axe
+  reads the hovered chip's gradient ground as incomplete.
 - [ ] 5.7 A panel screenshot per cell; `clean` asserted at each step
   that matters (the journey helpers' law).
 
