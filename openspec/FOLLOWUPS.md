@@ -27254,3 +27254,45 @@ spec, two or three rounds, an implementation, a check and two reviews.
 THE ROSTER: RUNNING (two on GLM-5.3: the batch's implementation; the
 phone batch's spec); nothing parked. IN FLIGHT: two (the first batch in
 code; the second in spec).
+
+## Beat ($T, Dec 10): THE THIRD POOL SPENT (glm-5.3 until 20:53:11); two lanes down, their work kept; the board sound; a pacing rule; the strong pools return at 15:29
+
+THE LIMIT (ledgered as the law asks): at about 13:10 both lanes then
+running on pi/zai/glm-5.3 (the test batch's implementation; the phone
+batch's spec) errored with 429, code 1308: USAGE LIMIT REACHED FOR 5
+HOUR: reset 2026-12-10 20:53:11. ALL THREE WORKING POOLS ARE NOW SPENT
+at once: glm-5.4 and glm-5.3-flash until 15:29:26; glm-5.3 until
+20:53:11. The pools that answer: glm-5-turbo and glm-4.7 (probed at
+09:10 and again at 14:08: one request each). THE WORK KEPT WHERE THE
+LANES FELL: the test batch's implementation in its clone at 21d374f3:
+ITEM 0 COMMITTED (the ledger row for the styleguide pill) and ITEM 1
+COMMITTED (the character-window pins re-cut to rule parses); ITEM 2 IN
+PROGRESS, uncommitted: two journey files edited (71 lines gained, 20
+lost), its logs showing the serial-company run green (11 passed) and its
+journey mutant run with the product tree restored; the phone batch's
+spec in its clone: an UNCOMMITTED draft of about 600 lines (a proposal,
+a design, a specs folder) beside its lane's sixteen measurement logs.
+TWO SERVERS the fallen lanes could no longer stop (ports 8978 and
+8979), each stopped by its single pid after its exe and scratch dir
+were read; none left under the scratch root; the two lanes archived.
+THE CONTINUATION OPENED ON GLM-5-TURBO (the test batch: items specified
+down to named facts and named mutants are mechanical work; the strong
+pool is worth most on reviews): verify and commit item 2 or redo it per
+the spec; items 3 to 8 in order, one commit each; STOP AND RETURN any
+item whose fact is not as the spec says. The phone batch's spec waits
+for the strong pool: measurement and rulings. THE WAKE REPLACED:
+strong-pools-resume-1529 (id 14ba0a60, 15:35 Dec 10): probe the pools;
+continue the phone batch's spec on 5.4 from the draft, then its round 1
+on 5.4; land the test batch when its continuation hands off, its code
+review on 5.4; the next batch specs as the in-flight cap allows. A
+PACING RULE, THE MASTER's STANDING PRACTICE FROM TODAY (for the lane-
+master skill with the next micro): a pool's five-hour quota drained in
+about five hours at three to four lanes and in about three at six: AT
+MOST THREE LANES ON ONE POOL AT ONCE, and the strong pool goes to the
+reviews first. THE BOARD: up five days; load 0.4 (the box at rest); the
+demo 200 serving the dist's own bundle (index-Kgu9m2jK.js); the disk
+alarm off; /home 83.0 percent (the threshold 88); the inhibitor held;
+both compile slots free; the tree clean and pushed (HEAD 222f46ed).
+THE ROSTER: RUNNING (one: the test batch's continuation on GLM-5-turbo).
+IN FLIGHT: two (the first batch in code; the second's spec paused for
+the strong pool). OPEN CHANGES: fix-test-mechanics-batch.
