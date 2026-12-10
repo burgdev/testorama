@@ -26025,3 +26025,61 @@ brand.css never rebound; the row washes. THE ROSTER: RUNNING (five:
 three IMPLEMENTATIONS on GLM-5.4: the compare base row's, the milestone
 picker's and the Defects tab's; the entity id's fix on flash); IN
 FLIGHT: four.
+
+## Beat (05:50, Dec 10): THE FIRST LANDING OF THE NEW WAVE: fix-compare-base-row-tint-contrast LANDED (5f64aaa2); its committed-tree check and its code and UI reviews running in parallel (A10)
+
+THE IMPLEMENTATION (GLM-5.4, the sonnet tier's fallback; five commits in
+the lane's clone; the tip pinned by its full hash; three files, the
+zones and nothing else; no file it touches moved since its base):
+ParamVariantTable.vue: ONE comma part (.pvt-row.base .pvt-label) joined
+to the landed step-up rule and its comment; no token moved.
+statusContrast.spec.ts: the row-selected fill kind, a two-shape
+compositor (fail-closed), THE RESOLVER's MEND, two sites, three C4
+pins. A new journey (compare-matrix-contrast.e2e.ts): the axe cell over
+the matrix rail and the open base menu in both themes. THE ROUTE THROUGH
+THE RESOLVER's HOLE (A4, the implementer's, and SAID): the chain's
+order mended: a theme block outranks a root block whatever its file;
+the hole's whole population on this tree is one record of tokens.css,
+five slots; four re-read to a new value (the segment status slots and
+the rail border; one to the same value), the light theme moves nothing,
+and the walk's before-and-after record of every name it resolves
+differs in exactly one line: the tint's own dark value; no walk read
+the four before or after. THE WALK's TWO DARK LINES print the neutral
+blend (#3a4242) at 5.64:1, never the light teal wash. THE GATES: the
+gate and the law specs 274 passed, 1 skipped (267 at the base); types
+by hand clean (red once on the lane's own cell first: the gate
+working); eslint clean; the token lint; the vocabulary; typos at the
+recorded count; the journey cell on the lane's own server: 2 passed,
+five words read as a pass in each, zero violations, zero incomplete.
+EVERY NAMED MUTANT RED AND RECORDED: the part dropped (6 red; the light
+pair at 4.46 and 4.48); the plain rule stepped; a literal for a token;
+a site dropped; the light fill unparseable; the dark fill unparseable;
+THE HOLE REOPENED (C4's dark half red and the walk printing the wash at
+a false 7.45:1 while the light pin stays green: the hole shown); the
+percentage drifted; the token drifted; the journey's live drift of the
+tint (the cell reds on the chip and the durations; green on the before
+build, not its mutant, as designed). THE BROWSER's TRUTH for a step-up
+that moves no pixel: a synthetic label on the tinted base row reads
+muted before (4.46, 4.48, 4.28 light) and secondary after (5.99, 6.02,
+5.75 light; 6.04 dark); the before-and-after row screenshots differ in
+0 pixels. RETURNED, not absorbed (the queue's): the report Matrix tab's
+base row shows no chips (design 7.1); .pvt-setbase at 4.05 dark hover
+(7.2); THE GATE's RESIDUALS: resolve() reads brand's root before the
+package's theme block (no name overlaps today); tokensRoot swallows
+media-nested root blocks (the motion tokens read their reduced-motion
+values); one transition-duration token cannot resolve; the landed site
+counts are self-referential (a dropped site never redded them). THE
+LANDED (5f64aaa2; pushed). ONE PROBE OF THE MASTER's handed to the code
+review: the comment says the labels render on the tint where a
+labels-of slot is passed (the report's Matrix tab), and both spec
+rounds found no label on any base row at the tip. RUNNING: the
+committed-tree check (port 8967, compile slot one; the a11y and key
+view cells; the 48 spec files; the new journey by hand after); the
+CODE REVIEW (GLM-5.4; by mutation on the shared caches) and the UI
+REVIEW (flash; a before and after pair that must be identical on the
+row, plus a synthetic label's ink read before and after) on the same
+commit. THE ROSTER: RUNNING (five: two IMPLEMENTATIONS: the milestone
+picker's and the Defects tab's; the entity id's round 3; the two
+reviews); the compare's implementer PARKED until its change closes; the
+entity id's fix lane parked. IN FLIGHT: four (one landed, pending its
+check and reviews).
