@@ -26259,3 +26259,26 @@ RUNNING (four: THREE IMPLEMENTATIONS: the milestone picker's, the
 Defects tab's and the entity id's; the compare's second code review);
 the compare's implementer PARKED for a possible second fix round. IN
 FLIGHT: four.
+
+## Beat (07:08, Dec 10): the board steady under load; the fix commit's check past its build and its cells; a false alarm of the master's about a compile slot
+
+THE BOARD: up four days; load about 7 on twenty cores (three
+implementations, a landing check and a reviewer at once); the demo 200
+serving the dist's own bundle (index-7kt74kEm.js); the disk alarm off;
+/home 82.0 percent; the inhibitor held; the tree clean and pushed (HEAD
+8b9f3524); four scratch servers, each a lane's own or the check's. THE
+ROSTER: RUNNING (four: the milestone picker's, the Defects tab's and the
+entity id's IMPLEMENTATIONS; the compare landing's second code review),
+PARKED (one: the compare's implementer for a possible second fix
+round); nothing finished unledgered. IN FLIGHT: four. THE FIX COMMIT's
+CHECK (820f2934, port 8967, compile slot one): the build by hand clean,
+types clean, the identity MATCH; THE CELLS rc 0 this time (the a11y gate
+and the nine key views: the invocation mended); the journeys running. A
+FALSE ALARM OF THE MASTER's, CORRECTED: the beat's slot line read slot
+two STALE (the pid note in its file named a dead process): THE SLOT IS
+AN EXCLUSIVE FLOCK and the kernel releases it when its holder dies; the
+pid is a note for humans, since flock reports no holder. Asked without
+blocking: slot two FREE, slot one held by the running check: as it
+should be; no lane waited on a slot. The rule for the beat's line: a
+slot is held if and only if its lock is (flock -n fails); the pid note
+is not the lock.
