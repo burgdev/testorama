@@ -26560,3 +26560,67 @@ compare's, the milestone's and the entity id's implementers, each until
 its change closes). AT THE CAP ON RUNNING LANES. IN FLIGHT: four
 (three landed, each in its check and reviews; the Defects tab's in
 code).
+
+## Beat ($T, Dec 10): BOTH FALLBACK PROFILES IN USE HIT THEIR FIVE-HOUR QUOTA (six lanes down at 08:2x); the quota is PER MODEL POOL (probed); the work reopened on GLM-5.3; the three landed changes' committed-tree checks FULLY GREEN; the four orphaned servers stopped
+
+THE LIMIT (ledgered as the law asks): at about 08:20 every lane then
+running errored with 429, code 1308: USAGE LIMIT REACHED FOR 5 HOUR:
+pi/zai/glm-5.4 (the code tier's fallback) AND pi/zai/glm-5.3-flash (the
+spec and UI tier's fallback), the same minute, the same message, RESET
+2026-12-10 15:29:26 (Europe/Zurich). SIX LANES DIED: the Defects tab's
+implementer (ten commits safe in its clone, its zones only: verified
+commit by commit); the milestone landing's code and UI reviews; the
+compare's round-3 code review; the entity id landing's code and UI
+reviews (none had written a verdict). Claude's weekly limit stays
+closed until Dec 13, 23:00. THE TWO ENABLED PROVIDERS: Claude and pi;
+pi's eight models are all one vendor's (zai). THE MASTER's INFERENCE
+(one account-wide quota) WAS WRONG AND ONE PROBE PROVED IT: tiny
+probe lanes, one request each: glm-4.7 ANSWERED, glm-5.3 ANSWERED,
+glm-5-turbo ANSWERED; glm-5.3-highspeed and glm-5.2-highspeed are NOT ON
+THE PLAN (code 1311, a different fact). THE POOLS: SPENT until 15:29:26:
+glm-5.4 and glm-5.3-flash; AVAILABLE: glm-5.3, glm-5-turbo, glm-4.7. THE
+LESSON: a limit's scope is measured (one request on a neighbouring
+model), never inferred from two failures in the same minute. THE
+CLEANUP BY HAND: four servers the dead lanes left running (the
+milestone UI reviewer's two, the Defects tab implementer's, the
+milestone code reviewer's), each stopped by its single pid after its
+exe and scratch dir were read; none left under the scratch root; the
+five dead reviewers archived; the dead implementer kept (its model is
+5.4: it cannot take a prompt until the reset; its change continues in a
+new lane in its own clone); the probes archived.
+THE THREE LANDED CHANGES' COMMITTED-TREE CHECKS, READ WHOLE: ALL FULLY
+GREEN. The milestone picker (75f754ef): 48 spec files, 1086 tests; THE
+JOURNEYS 328 passed (311 and its own seventeen), none failed, 4
+skipped; the cells 34 passed (the a11y gate, the nine key views, the
+styleguide sections); every gate 0; the identity MATCH twice. The
+compare's second fix (3678a910): 1086 tests; 328 journeys (its own
+compare journey among them); 30 cells; every gate 0. The entity id
+prefix (b16b3484): 1115 tests (the merged gate's cells); 342 journeys
+(328 and its own fourteen); 34 cells; every gate 0. The three landings
+are proven as committed trees; THEIR REVIEWS ARE OWED.
+THE WORK REOPENED ON GLM-5.3 (PRE-REVIEW ONE TIER BELOW THE STANDING
+FALLBACK; every verdict so marked in its record's name, re-read at the
+tier from Dec 13, or at 15:35 where a fix round follows): the Defects
+tab's CONTINUATION (a new lane in the dead lane's clone: re-derive the
+state from its ten commits and logs, finish the untouched and the
+partial, the gates, the mutants, the pairs, the handoff); the CODE
+REVIEW of the milestone landing; ROUND 3 of the compare's code review
+(the fixed spots; the grammar against Chrome; the one disagreement
+between the two records; the loud six; a comment inside a declared
+value); the CODE REVIEW of the entity id landing (the merge's own risk:
+a compare-side mutant must still red). HELD BACK to pace the 5.3 pool
+so it does not drain as the first did: THE TWO UI REVIEWS (the
+milestone landing's and the entity id landing's): they open when the
+first of the four finishes. THE WAKE: the one-shot 075bc221 deleted (no
+update tool exists) and REPLACED by zai-54-resume-1529 (id c7adb883,
+15:35 Dec 10, Europe/Zurich): probe 5.4 and flash; new lanes back to the
+standing tiers; the 5.3 lanes finish; open the two UI reviews if still
+unrun; any fix round; the Defects tab's landing when its continuation
+hands off; for each approved and green change the ticks, the archive
+(simulated first), the demo rebuild, the ledger. THE BOARD: load 0.3
+(the box at rest); the demo 200 serving the dist's own bundle; the disk
+alarm off; /home 82.0 percent; both compile slots free; the tree clean
+and pushed. THE ROSTER: RUNNING (four on GLM-5.3), PARKED (three
+implementers on 5.4: the compare's, the milestone's and the entity id's,
+for fix rounds once the quota resets), the dead implementer kept. IN
+FLIGHT: four (three landed, proven, awaiting reviews; one in code).
