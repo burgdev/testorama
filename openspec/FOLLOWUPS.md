@@ -26116,3 +26116,49 @@ the command line disagree, the first red is the doc's. OPEN on this
 landing: its code review (by mutation) and its UI review (a before and
 after pair), both running on the same commit; then the master's ticks,
 the archive (simulated first), the demo rebuild.
+
+## Beat (06:18, Dec 10): the entity id prefix's spec APPROVED (round 3, with seven folds landed); its implementation OPENED on the tip that holds the compare landing; three implementations running
+
+THE ENTITY ID PREFIX's SPEC: round 3 (GLM-5.4; the opus tier's round by
+A6, PRE-REVIEW) APPROVED WITH FOLDS, NO NEW LOGIC DEFECT in the fixed
+text. THE MASTER's BUILDABILITY QUESTIONS ANSWERED IN A REAL BROWSER:
+R5 is buildable as written (with the primitive's style block verbatim,
+the hovered and pressed chip computes the rest rule's ground as its
+background colour with the gradient as the image layer beside it; the
+state rules override only the image layer; the pressed rule wins over
+hover by source order); NO HOST GAINS A BOX (the base row's opaque chip
+ground exists at rest before the change: R5 changes only hover and
+press; on the base row the chip no longer melts into the band, the
+trade R5 names). ONE TOOL CONSTRAINT RECORDED (a fold in task 5.6):
+under R5 AXE CANNOT MEASURE THE HOVERED CHIP (axe-core returns the
+gradient background as incomplete for the prefix and the tail); on the
+step-alone shape it reports the prefix at 3.82 in dark on the base row,
+so the mutant still reds; the History cell's number is the lane's own
+compositing or a pixel. The pairs recomputed from the probe's pixels:
+the History base row hovered 6.07 light and 5.62 dark (6.03 and 5.64
+measured), pressed 5.70 and 4.86 (5.67 and 4.89); without R5 4.81 and
+3.86 hovered, 4.55 and 3.46 pressed; every other host unchanged by R5;
+every other design number to the hundredth. The fix round byte for
+byte the record's 35 patches; the deltas (four added blocks absent from
+main; the shell block losing the old two-tone sentence alone); the
+sequencing sentences true (compare landed six minutes after the fix
+commit; its resolver mend touches none of this change's tokens).
+SEVEN FOLDS LANDED (51eea8ac; each proven by its file's lost words):
+the sequencing in the past tense; two counts the fix round missed (two
+fill kinds with their compositors); three ruling citations off by one;
+the tool constraint in task 5.6. The fix lane archived: its spec
+approved. THE IMPLEMENTATION OPENED on GLM-5.4 (the sonnet tier's
+fallback) on the tip that holds the compare landing: the gate's
+additions build on the landed text, as the design says they compose.
+RETURNED (the queue's): THE INTERACTIVE CHIP's TAIL UNDER AA WHEN
+PRESSED (the link-text token on hover and press: 4.29 light and 4.13
+dark over the chip's fills on every host; it predates the change on
+plain rows; R5 improves it on the base row without fixing it; one
+pairing could rule it); THE INTERACTIVE CHIP's PADDING IS 0 (a reset
+wins by source order over the chip's 5 px; the chapter and the file's
+own comment say 5 px; one declaration in the later rest rule).
+THE ROSTER: RUNNING (five: THREE IMPLEMENTATIONS: the milestone
+picker's, the Defects tab's and the entity id's; the compare landing's
+code and UI reviews), PARKED (one: the compare's implementer until its
+change closes). IN FLIGHT: four (one landed and checked, awaiting its
+reviews; three in code).
