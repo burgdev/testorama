@@ -26282,3 +26282,54 @@ blocking: slot two FREE, slot one held by the running check: as it
 should be; no lane waited on a slot. The rule for the beat's line: a
 slot is held if and only if its lock is (flock -n fails); the pid note
 is not the lock.
+
+## Beat (07:35, Dec 10): the compare landing's code review, round 2: FIX-FIRST for round 3 (the range); the master rules all three items of the class into one fix round; the first fix commit's check fully green
+
+THE CODE REVIEW's ROUND 2 (GLM-5.4; PRE-REVIEW) on 820f2934: THE FIX
+ROUND INSIDE ITS ACCEPTANCE AS WRITTEN, every replay holding (the file
+119 green; the ten at round 1's counts; the dot-alone three at 6, 5 and
+5, each with the walk red on two does-not-composite lines and no NaN;
+the reverse check: exactly the two fail-closed pins red). THE GRAMMAR
+PROBE (Chromium 156 against the parsers, 71 readings): CSS's number
+grammar is the right authority for the token's SHAPE (the shared
+constant is a safe subset), but THE BROWSER's VERDICT HAS THREE RULES
+BEYOND THE SHAPE, and on each the parser was looser, with a false
+green. THE RANGE: Chrome drops 120 percent, 100.0001 percent and 195 to
+250 percent as invalid; the parsers accepted them and blended: at 120
+the walk reds on garbage, and AT 195 TO 250 THE WALK WAS GREEN (4.51:1
+up to 273:1 on negative colour channels): round 1's exact shape. THE
+LAYERS: a value of two layers paints in Chrome (the wash over the first
+layer) while the parser accepted the wash alone: the file 119 green.
+THE WHITESPACE: a no-break space inside the literal is dropped by
+Chrome and accepted by the parser: 119 green. THE RULING THE MASTER
+ASKED FOR (the reviewer's, adopted): THE 120 CASE IS INSIDE THE LAW's
+LETTER: does not composite means THE BROWSER's PAINT; read as our
+compositor returned null, the law is vacuous. THE MASTER's RULING: ALL
+THREE ITEMS IN THIS FIX ROUND: one class, one file, the law's one
+sentence (a literal that does not composite skips, is counted, and
+reds the walk); the reviewer named the two pre-existing seams as items
+of the same round; its own trial of the route held (119 green, the ten
+at their counts, every drifted value red through skipped). The master's
+standing rule against side-fixes is for findings outside a change's
+zone; these sit on the three lines the change's fix already owns, and
+splitting the sentence's enforcement across two changes would leave a
+known false green in the law's own gate. The acceptance with the
+reviewer's correction: the bounds in the percentage reader (0 to 100
+inclusive); the wash list gains the range shapes; the two-token literal
+owes no list entry (unsigned and summing to 100 it is at most 100; its
+minus-20 entry pins the sign); a top-level comma or a whitespace the
+CSS rules refuse means the literal is not whole; every pin reds through
+the walk's skipped list. ONE FOLD (a comment overclaiming that a
+leading plus and an exponent are refused although Chrome paints them:
+loud, not silent) rides the same commit. THE SECOND FIX ROUND runs with
+the same implementer (A7). THE FIRST FIX COMMIT's CHECK (820f2934,
+port 8967): FULLY GREEN: the build and types clean; the identity MATCH
+twice; the cells 30 passed (rc 0: the invocation mended); THE JOURNEYS
+311 passed, none failed (15.4 minutes); THE 48 SPEC FILES all rc 0,
+1086 tests passed; the token lint, the vocabulary, the zones, validate
+and lint all 0; the server stopped. A final check follows on the final
+commit. ALSO CONFIRMED: controlMix's seam is loud (four reds naming
+NaN), and the first fix closed the landed wash half for every walk fill
+kind. THE ROSTER: RUNNING (four: THREE IMPLEMENTATIONS and the
+compare's second fix round); the compare's implementer at work; the
+round-2 reviewer archived, its verdict ledgered here. IN FLIGHT: four.
