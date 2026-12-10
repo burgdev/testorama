@@ -55,8 +55,8 @@ field alone; its pre-select reads the options before the lazy list answers.
   at rest home or nowhere; never the clear option by a search's hand);
   the arrows walk every listed option and wrap; from nowhere the first and
   the last. ENTER commits the cursor's option and closes, quiet nowhere,
-  quiet on a repeated keydown. A pointer press on the panel but the field
-  keeps the field's focus.
+  quiet on a repeated keydown. A pointer press on the picker's content
+  but the field keeps the field's focus.
 - **Three clauses the brief did not name, each forced by the landing or
   measured (design 3.4 to 3.6):** the cursor's HOME and settle (the
   landing makes Enter-at-open one key: measured on the tip it clears an
@@ -76,9 +76,10 @@ field alone; its pre-select reads the options before the lazy list answers.
   the descendant dropped or dangling; `aria-selected` on the pick's row;
   the home dropped to the first row or bound to the open alone; the settle
   dropped; the wrap, the scroll or the repeat guard dropped; the press's
-  default restored; `aria-expanded` pinned true.
+  default restored; `aria-expanded` pinned true; the cursor bound to the
+  options alone.
 - **Spec:** ONE MODIFIED requirement (below), cut from the current main
-  spec (`d048ecb4`): the block's 38 lines kept verbatim, 177 added.
+  spec (`d048ecb4`): the block's 38 lines kept verbatim, none removed.
 - **Docs:** the block is the doc; no other line names the picker's keys.
 - **No engine, token, wire, grammar, migration, host or CSS change; no
   pixel moves** (the picker closed is unchanged; open, the house ring

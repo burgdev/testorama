@@ -111,6 +111,16 @@ row); a search keeps the index though the list under it changes.
   last is the run switcher's and the WAI-ARIA combobox's shape; the
   grouping picker takes both arrows from nowhere to its first row — a
   split this picker does not follow, flagged to the master with it).
+  LISTED means RENDERED under the listbox (the run switcher's
+  `settleCursor`: with no rows the cursor rests nowhere): the template
+  renders the listbox in its last branch alone, so while the list loads and
+  on its error the options hold an assigned run's clear option or a typed
+  name's create option with no row under the panel, and there the cursor
+  rests nowhere, the arrows and Enter are quiet, and the settle runs when
+  the listbox appears (the create row of a name typed on the empty note);
+  RECORDED: after a failed load Enter is quiet, where the tip's `onKeydown`
+  commits `options[cursor]` by index, a typed name's create option blind,
+  and a reopen retries the load through `ensureLoaded`.
 - 3.5 ENTER commits the cursor's option and closes; nowhere, it is quiet;
   a REPEATED keydown is quiet. WHY THIS IS THIS CHANGE's, not the tip's
   own: the landing makes Enter-at-open ONE key where the tip needed a
@@ -123,10 +133,16 @@ row); a search keeps the index though the list under it changes.
   milestone (the manual law: a derived assignment becomes manual by a
   pick, and by nothing else; so Enter on the current row stays a pick);
   an unassigned run's is quiet.
-- 3.6 THE PRESS: a pointer press on the panel but the field keeps the
-  field's focus (measured on the tip and under the model alike: a press
+- 3.6 THE PRESS: a pointer press on the picker's content but the field keeps
+  the field's focus (measured on the tip and under the model alike: a press
   on the gap between two rows rests focus on the engine's panel, where no
-  key acts; Tab there returns to the field).
+  key acts; Tab there returns to the field). The law's zone is the HOST's
+  content, `.mst-pop` (its 8 px padding and its 8 px gaps: the space
+  between and around the list and the notes); the content root's own press
+  is where the default focus move is prevented. The engine panel's 12 px
+  ring around the content (`.tor-pop`'s own padding) is the engine's and
+  untouched: a press there rests focus on the panel, and one Tab returns to
+  the field (the engine's doc: the host never reaches for the card).
 
 ## 4. The candidates, measured on the tip's build
 
@@ -147,12 +163,12 @@ row); a search keeps the index though the list under it changes.
 | 4 | journey and unit | an assigned run's FIRST open (a deferred lazy answer in the unit): the cursor on the current row, Enter writes that milestone and closes; an unassigned run's open: nothing named, Enter quiet | the home dropped to the first row (the assigned run is cleared, the unassigned assigned); the settle bound to the open alone (the tip's watcher) |
 | 5 | journey and unit | a search typed and cleared a letter at a time: its option at its new place, else the first matched, else the create option (Enter creates and assigns); never the clear option | the settle dropped (the index kept) |
 | 6 | journey and unit | from nowhere ArrowDown takes the first, ArrowUp the last; the walk wraps; the cursor's row scrolled into view; a keydown Enter with `repeat` set is quiet | the wrap dropped; the repeat guard dropped; the scroll dropped |
-| 7 | journey and unit | a press on the list's own box keeps the field's focus; a row's press commits and closes | the press's default restored |
-| 8 | unit; the journey's empty state | no listbox under the panel (loading, a failed load, an empty project): `aria-expanded="false"`, no descendant, none selected, Enter quiet | `aria-expanded` pinned true |
+| 7 | journey and unit | a press on the list's own box and on the content's own padding beside it keep the field's focus; a row's press commits and closes | the press's default restored |
+| 8 | unit; the journey's empty state | no listbox under the panel (loading, a failed load, an empty project): `aria-expanded="false"`, no descendant, none selected, Enter quiet; the arrows and a typed letter in an assigned run's first load and after a failed one (the clear and the create option held, no row rendered): the cursor nowhere, nothing named, the assignment untouched; the create row raised on the empty note by a typed name: named, the one selected, Enter creates and assigns | `aria-expanded` pinned true; the cursor bound to the options alone (ArrowDown in an assigned run's first load rests it on the unrendered clear option and Enter CLEARS the assignment; a letter typed in the load names a row not under the panel: `aria-valid-attr-value` critical) |
 | 9 | unit (guards, green on the tip) | the lazy fetch law; pick, create, clear, 409 and 404; the dialog over one named listbox and K5 (fix-listbox-hosts-kind's cell) | none |
 
 A9: the mutants run on the shared caches and are logged, each restored. A4:
-the mechanics are the implementer's; ten hazards to honour. (1) jsdom
+the mechanics are the implementer's; eleven hazards to honour. (1) jsdom
 walks no Tab: the unit cells dispatch the keydown ON the field and read
 `defaultPrevented` and the panel after the fade; the landing cell reads
 `document.activeElement` after the click (the outcome, never the order).
@@ -171,7 +187,9 @@ rows' boxes (2 px at 1440). (8) The repeated Enter is DISPATCHED with
 cells write on the journey's own run and reset it through the API. (10)
 The standing cells of `milestoneCombobox.spec.ts` stay green as they are
 (a `tabindex="-1"` button still clicks; ArrowDown then Enter on one
-milestone commits it).
+milestone commits it). (11) The listbox's existence is ONE computed, the
+template's own condition, read by the settle, the arrows, the descendant
+and `aria-expanded`, so no two of them disagree.
 
 ## 6. The kin hosts, by reading and by measure
 
@@ -227,8 +245,8 @@ home and settle, the keys and the press guard, the comments). Z2
 ones). Z3 `web/tests/journey/milestone-picker-keyboard-model.e2e.ts`
 (new: the journey's cells). Z4 the spec block
 (`openspec/specs/design-system/spec.md`: this change's MODIFIED block, cut
-from the main spec at `d048ecb4`: its 38 lines kept, 177 added, none
-removed). NOT TOUCHED: `TorPopover.vue`, `TorPopover.spec.ts`,
+from the main spec at `d048ecb4`: its 38 lines kept, none removed). NOT
+TOUCHED: `TorPopover.vue`, `TorPopover.spec.ts`,
 `layers.ts`, the other pickers, `listbox-hosts-kind.e2e.ts` (its milestone
 cell holds under the model: the dialog, the one listbox, K5, the scan at
 zero), `web/styleguide/*`, `web/STYLEGUIDE.md` (no line names the picker's

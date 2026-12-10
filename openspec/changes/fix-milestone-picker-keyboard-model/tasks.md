@@ -18,7 +18,7 @@ zone, four zones (design 9); THE ENGINE DOES NOT MOVE (design 3.1). THE
 CUT: this change's one MODIFIED block is the main spec's block at
 `d048ecb4` plus its additions (the model's paragraph and its laws before
 the block's first scenario, eight scenarios after its last; cut by a
-script from the main spec's own bytes: its 38 lines kept, 177 added, none
+script from the main spec's own bytes: its 38 lines kept, none
 dropped). THE WORLD every before and after reads: the lane's own server on
 its private port, the demo seed, the journey's own testrun and milestones
 made through the public API (eight open milestones by a stamp, so with the
@@ -73,20 +73,27 @@ seed's two the list overflows at both widths), as the spec lane measured
       cursor or nowhere, the index derived; home is the run's own row
       (nowhere for a run that shows no assignment or whose milestone is
       not listed), taken once the lazy list answers; the settle runs on
-      every change of the options (its option while listed; else, under a
-      search, the first milestone matched, else the create option; else,
-      at rest, home or nowhere). ORACLE: pins 4 and 5 green; the
-      `watch(open)` pre-select by index is gone.
+      every change of the options and when the listbox appears (an option
+      is listed exactly while its row is rendered under the listbox: while
+      the list loads and on its error the clear and the create option take
+      no cursor and the cursor rests nowhere, hazard 11; its option while
+      listed; else, under a search, the first milestone matched, else the
+      create option; else, at rest, home or nowhere). ORACLE: pins 4, 5
+      and 8 green; the `watch(open)` pre-select by index is gone.
 - [ ] 2.5 The keys (design 3.4 and 3.5): ArrowDown and ArrowUp wrap over
-      every listed option and from nowhere take the first and the last;
-      the cursor's row is scrolled into view; Enter commits the cursor's
-      option and closes, is quiet nowhere, and a keydown whose `repeat` is
-      set commits nothing; the hover moves the cursor as before. ORACLE:
-      pin 6 green.
-- [ ] 2.6 The press (design 3.6): a pointer press on the panel but the
-      field does not move focus off the field (the list's and the notes'
-      press has its default focus move prevented; the field's own press
-      keeps it); a row's press commits as Enter does. ORACLE: pin 7 green.
+      every listed option (rendered under the listbox: with no listbox,
+      through a load and on its error, both are quiet) and from nowhere
+      take the first and the last; the cursor's row is scrolled into view;
+      Enter commits the cursor's option and closes, is quiet nowhere (after
+      a failed load alike) and never commits an option no row renders, and
+      a keydown whose `repeat` is set commits nothing; the hover moves the
+      cursor as before. ORACLE: pins 6 and 8 green.
+- [ ] 2.6 The press (design 3.6): a pointer press on the picker's content
+      under the panel but the field does not move focus off the field (the
+      content root's press has its default focus move prevented; the
+      field's own press keeps it); a row's press commits as Enter does. The
+      engine panel's own padding around the content is the engine's, not
+      the host's: untouched. ORACLE: pin 7 green.
 - [ ] 2.7 The comments cite the measure (design 1: the call order, the
       Tab walk over every row, Enter clearing an assigned run at its
       first open) and name the laws applied (the grouping picker's, the
@@ -105,8 +112,14 @@ seed's two the list overflows at both widths), as the spec lane measured
       (hazard 4); home with the lazy answer DEFERRED until after the open
       (hazard 2); the settle letter by letter; the arrows from nowhere and
       the wrap; the held Enter dispatched with `repeat: true` (hazard 8);
-      the press read as a cancelled `mousedown`; `aria-expanded` with no
-      listbox under a pending, a failing and an empty list.
+      the press read as a cancelled `mousedown` on the list's box and on
+      the content's own padding beside it; `aria-expanded` with no listbox
+      under a pending, a failing and an empty list; in an assigned run's
+      first load and after a failed one (the lazy answer DEFERRED and the
+      fetch FAILED, hazard 2) ArrowDown and a typed letter leave the cursor
+      nowhere, nothing named and the assignment untouched; the create row
+      raised on the empty note by a typed name: named, the one selected,
+      Enter creates and assigns.
 - [ ] 3.2 The guards of pin 9 stay green, unedited where they hold.
 - [ ] 3.3 The mutants of design 5 by hand, each restored and logged (A9):
       the landing moved back into `onOpen`; an option's `tabindex`
@@ -114,7 +127,9 @@ seed's two the list overflows at both widths), as the spec lane measured
       the list; `aria-selected` on the pick's row; the home dropped to the
       first row; the settle bound to the open alone; the settle dropped;
       the wrap, the scroll and the repeat guard dropped; the press's
-      default restored; `aria-expanded` pinned true.
+      default restored; `aria-expanded` pinned true; the cursor bound to the
+      options alone (the settle, the arrows and the descendant reading the
+      options, not the rows rendered).
 
 ## 4. Z3: the journey (`web/tests/journey/milestone-picker-keyboard-model.e2e.ts`)
 
@@ -136,16 +151,19 @@ seed's two the list overflows at both widths), as the spec lane measured
       the API and reset: hazard 9); the search letter by letter and the
       create option (the journey's own milestone, created and removed);
       from nowhere, the wrap, the held Enter (hazard 8); the press on the
-      gap (hazard 7) and on a row; the empty state on a fixture project
-      of the journey's own; axe over the panel at every impact level in
-      each state, gated at ZERO violations.
+      gap (hazard 7), on the content's own padding beside the list and on
+      a row; the empty state on a fixture project of the journey's own, the
+      create row raised on its empty note by a typed name; axe over the
+      panel at every impact level in each state, gated at ZERO violations.
 - [ ] 4.5 The mutants of design 5, pins 1 to 8, by hand, each restored
-      and logged (one build per mutant, served on the lane's port).
+      and logged (one build per mutant, served on the lane's port; pin 8's
+      journey cells among them: the empty state, the create row raised on
+      its empty note).
 
 ## 5. Z4: the spec block
 
 - [ ] 5.1 The ONE MODIFIED block lands as cut (the main block's 38 lines
-      kept, 177 added, none dropped): the master re-verifies it against
+      kept, none dropped): the master re-verifies it against
       the main spec as the landing finds it (cut at `d048ecb4`; RE-CUT
       after any change that edits the block or lands before this one:
       design 9).

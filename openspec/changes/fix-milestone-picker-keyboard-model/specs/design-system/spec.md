@@ -82,8 +82,13 @@ model:
   to the first and from the first to the last (the clear and the create
   options are reached by this walk alone), and from nowhere ArrowDown SHALL
   rest it on the first listed option and ArrowUp on the last; the cursor's
-  row SHALL be scrolled into view. The pointer's hover SHALL move the cursor
-  to the option under it.
+  row SHALL be scrolled into view. An option SHALL be listed exactly while
+  its row is rendered under the listbox: while no listbox is under the panel
+  (the list loading, its error shown) the clear option and the create option
+  the picker holds take no cursor, the cursor rests nowhere, the arrows and
+  Enter are quiet, and the settle runs when the listbox appears (the create
+  row of a name typed on the empty note). The pointer's hover SHALL move the
+  cursor to the option under it.
 - Enter SHALL commit the option under the cursor and close the picker: a
   milestone's option assigns it (every pick writes the manual source, the
   current assignment's option alike: the road by which a derived assignment
@@ -92,8 +97,11 @@ model:
   (nothing written, the picker open). A repeated keydown (the key held from
   the trigger's own activation) SHALL commit nothing. Escape stays the
   engine's.
-- A pointer press on any part of the panel but the field SHALL NOT move
-  focus off the field; a press on a row SHALL commit it as Enter does.
+- A pointer press on any part of the picker's content under the panel but
+  the field (the list, the notes, the space between and around them) SHALL
+  NOT move focus off the field; a press on a row SHALL commit it as Enter
+  does. The engine panel's own padding around the content is the engine's:
+  a press there rests focus on the panel, and one Tab returns to the field.
 
 #### Scenario: The milestone picker's panel under the scan and the Tab
 
@@ -202,21 +210,30 @@ model:
 #### Scenario: A pointer press keeps the field's focus
 
 - **WHEN** the panel is open with focus on the field and the pointer presses
-  the list's own box between two rows, and then a row
+  the list's own box between two rows, the content's own padding beside the
+  list, and then a row
 
-- **THEN** focus stays on the field after the first press and the picker
-  stays open; the row's press commits it and closes the picker (the press's
-  default focus move restored: focus falls to the engine's panel, where no
-  key of the picker acts)
+- **THEN** focus stays on the field after the first two presses and the
+  picker stays open; the row's press commits it and closes the picker (the
+  press's default focus move restored: focus falls to the engine's panel,
+  where no key of the picker acts)
 
 #### Scenario: The list absent reads expanded false
 
 - **WHEN** the picker opens while its list is loading, on a failed load, and
-  on a project without an assignable milestone, and a name is typed on the
-  empty list
+  on a project without an assignable milestone; ArrowDown is pressed on the
+  field during an assigned run's first load and after its failed one, a name
+  is typed during the load and after a failed one, and a name is typed on
+  the empty note
 
-- **THEN** no listbox is under the panel, the field reads
-  `aria-expanded="false"`, names no descendant, no option is selected and
-  Enter is quiet; the typed name rests the cursor on the create option
-  (`aria-expanded` pinned true: `aria-valid-attr-value` critical on the
-  field, measured)
+- **THEN** while no listbox is under the panel the field reads
+  `aria-expanded="false"`, names no descendant, no option is selected, and
+  Enter and the arrows are quiet: the cursor rests nowhere though the picker
+  hold the clear option or the create option; the name typed on the empty
+  note raises the listbox with the create option alone, and the field then
+  reads `aria-expanded="true"`, names the create option, which is the one
+  selected option, and Enter creates that milestone and assigns it (the two
+  existing mutants; the cursor bound to the options alone: ArrowDown during
+  an assigned run's first load rests it on the unrendered clear option and
+  Enter CLEARS the assignment; a letter typed during the load names a row
+  that is not under the panel: `aria-valid-attr-value` critical)
