@@ -50,10 +50,11 @@ model:
   from a watcher on the open (the shape the grouping picker, the filter
   picker and the run switcher land by). A focus call awaited inside the
   `update:open` handler runs BEFORE the engine's and is undone by it. A
-  re-click on the trigger inside the exit fade takes the engine's retake
-  branch, which emits no `update:open`: no host's landing runs there and
-  focus rests on the panel, in every search-first host alike; that path
-  is the engine's owner's, outside this law.
+  re-click on the trigger inside the exit fade of a close the engine
+  began (the host's `open` still true through the fade) takes the
+  engine's retake branch, which emits no `update:open`: no host's landing
+  runs there and focus rests on the panel, in every search-first host
+  alike; that path is the engine's owner's, outside this law.
 - THE OPTIONS SHALL BE NO TAB STOPS. Each option SHALL stay its row button
   and carry `tabindex="-1"` and an id; the field SHALL be the panel's one
   tabbable control. By the keyboard contract Tab from the field SHALL close the panel
@@ -226,10 +227,10 @@ model:
 #### Scenario: The list absent reads expanded false
 
 - **WHEN** the picker opens while its list is loading, on a failed load, and
-  on a project without an assignable milestone; ArrowDown is pressed on the
-  field during an assigned run's first load and after its failed one, a name
-  is typed during the load and after a failed one, and a name is typed on
-  the empty note
+  on a project without an assignable milestone, on a run that shows no
+  assignment; ArrowDown is pressed on the field during an assigned run's
+  first load and after its failed one, a name is typed during the load and
+  after a failed one, and a name is typed on the empty note
 
 - **THEN** while no listbox is under the panel the field reads
   `aria-expanded="false"`, names no descendant, no option is selected, and

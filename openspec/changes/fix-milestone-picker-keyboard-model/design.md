@@ -164,7 +164,7 @@ row); a search keeps the index though the list under it changes.
 | 5 | journey and unit | a search typed and cleared a letter at a time: its option at its new place, else the first matched, else the create option (Enter creates and assigns); never the clear option | the settle dropped (the index kept) |
 | 6 | journey and unit | from nowhere ArrowDown takes the first, ArrowUp the last; the walk wraps; the cursor's row scrolled into view; a keydown Enter with `repeat` set is quiet | the wrap dropped; the repeat guard dropped; the scroll dropped |
 | 7 | journey and unit | a press on the list's own box and on the content's own padding beside it keep the field's focus; a row's press commits and closes | the press's default restored |
-| 8 | unit; the journey's empty state | no listbox under the panel (loading, a failed load, an empty project): `aria-expanded="false"`, no descendant, none selected, Enter quiet; the arrows and a typed letter in an assigned run's first load and after a failed one (the clear and the create option held, no row rendered): the cursor nowhere, nothing named, the assignment untouched; the create row raised on the empty note by a typed name: named, the one selected, Enter creates and assigns | `aria-expanded` pinned true; the cursor bound to the options alone (ArrowDown in an assigned run's first load rests it on the unrendered clear option and Enter CLEARS the assignment; a letter typed in the load names a row not under the panel: `aria-valid-attr-value` critical) |
+| 8 | unit; the journey's empty state | no listbox under the panel (loading, a failed load, an empty project): `aria-expanded="false"`, no descendant, none selected, Enter quiet; the arrows and a typed letter in an assigned run's first load and after a failed one (the clear and the create option held, no row rendered): the cursor nowhere, nothing named, the assignment untouched; the create row raised on the empty note by a typed name: named, the one selected, Enter creates and assigns | `aria-expanded` pinned true; the settle dropped (the create row raised on the empty note stays unnamed: none selected, Enter quiet); the cursor bound to the options alone (ArrowDown in an assigned run's first load rests it on the unrendered clear option and Enter CLEARS the assignment; a letter typed in the load names a row not under the panel: `aria-valid-attr-value` critical) |
 | 9 | unit (guards, green on the tip) | the lazy fetch law; pick, create, clear, 409 and 404; the dialog over one named listbox and K5 (fix-listbox-hosts-kind's cell) | none |
 
 A9: the mutants run on the shared caches and are logged, each restored. A4:
@@ -218,7 +218,15 @@ flag): the guard of 3.5 is this picker's alone. (f) THE ENGINE's DOC has
 no line on a host's own landing's order (`web/styleguide/TorPopover.md`):
 a doc micro. (g) ON A PHONE the field's focus on a pointer open raises
 the software keyboard, as every house picker's does; the engine's resize
-rule repositions without closing; unmeasurable in emulation.
+rule repositions without closing; unmeasurable in emulation. (h) THE
+RETAKE PRESUMES AN OPEN HOST (by reading, unmeasured): a close the host
+begins by its own model (this picker's `close` after a pick) leaves the
+host's `open` false through the fade; a re-click on the trigger inside
+it takes the branch of (d), which clears the engine's closing flag and
+emits nothing, so the panel hides (`:show` falls with both flags false)
+while its layer is retaken, and the trigger's next click pins the hidden
+panel until an outside press or Escape runs the exit fade over it and
+pops the layer. The engine's owner's, with (d).
 
 ## 8. Not taken (with the why)
 

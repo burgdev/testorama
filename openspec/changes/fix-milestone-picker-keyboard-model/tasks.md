@@ -86,8 +86,9 @@ seed's two the list overflows at both widths), as the spec lane measured
       take the first and the last; the cursor's row is scrolled into view;
       Enter commits the cursor's option and closes, is quiet nowhere (after
       a failed load alike) and never commits an option no row renders, and
-      a keydown whose `repeat` is set commits nothing; the hover moves the
-      cursor as before. ORACLE: pins 6 and 8 green.
+      an Enter keydown whose `repeat` is set commits nothing (the arrows
+      keep their repeat, as on the tip); the hover moves the cursor as
+      before. ORACLE: pins 6 and 8 green.
 - [ ] 2.6 The press (design 3.6): a pointer press on the picker's content
       under the panel but the field does not move focus off the field (the
       content root's press has its default focus move prevented; the
