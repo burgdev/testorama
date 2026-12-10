@@ -27962,3 +27962,40 @@ approved); nothing finished, nothing unledgered; one scratch server,
 the picker spec lane's own. OPEN CHANGES: fix-contrast-sites-3 (approved,
 in code) and fix-phone-tier-report-and-picker-defects (in round 2); the
 picker batch's spec uncommitted yet in its clone. IN FLIGHT: three.
+
+## Beat ($T, Dec 10): the phone batch's spec APPROVED in round 2 (two folds: one through the assembler); the fold round running; its implementation opens after, rebasing on the contrast landing
+
+THE PHONE-TIER BATCH, round 2 (GLM-5.4; PRE-REVIEW): APPROVED WITH TWO
+VERBATIM FOLDS, no new logic defect in the fixed text or its
+dependents. THE THREE FIXES VERIFIED THE HARD WAY: F1's oracle DECIDABLE
+(the tripwire cell simulated over the real file: green on the tip; the
+move alone reds it; a re-cut reading the last style block's non-media
+region greens it and reds when the rule is left outside; the rule pinned
+by selector, not a window; one note for the implementer: the media
+slice runs to the block's end); F2 TRUE ON FOUR READINGS (the lane's
+prototype re-run, the reviewer's own tokenizer, and THE REAL SFC
+COMPILER at 3.5.21 and the project's 3.5.44: 273 files, exactly two
+offenders at 3927 and 582; the three header files pass); F3 TRUE (the
+base rules at 903 and 940, the hover at 915 and 951; no active rule; the
+cell reds naming the base rules when either is wrapped). THE WRITERS'
+TABLE true cell by cell on the landed code, with ONE OVER-REACH in a
+delta. THE ZONES: both specs say by opening; EVENTS OVER TOOK THE
+BRIEF's PREMISE: the contrast lane opened first and OWNS the links file;
+this batch's lane rebases after that landing: the rule holds as
+written; the entity-id journey is NOT this batch's (the contrast's).
+THE DELTAS equal to their derivation (the lost words 6, 24 and 10 and
+0 and 0: every one a picked-row span); the items' pins and mutants
+present after the patches; the layer-pop acceptance named; the server
+defect reads as returned for its own change. THE TWO FOLDS: A (THE
+BACK LAW's DISMISSAL LIST over-reaches: the picked row's own toggle,
+where the Defects kind has none on the landed code and no task adds one:
+scoped to the Attachments kind: IN A GENERATED DELTA: applied in the
+lane's assembler script and rebuilt, never by hand past the tool); B
+(the Z7 fact on this batch's side: task 2.1 and the proposal's
+shared-files bullet: the journey file is the contrast batch's). THE
+FOLD ROUND: the same lane, woken on a prompt; short. THE IMPLEMENTATION
+opens after the fold lands: its items ordered so the shared file's item
+comes LAST, built on the contrast landing (by then the file's landed
+text carries the contrast's two rules). THE ROSTER: RUNNING (three on
+GLM-5.4: the contrast batch's implementation; the picker batch's spec;
+the phone batch's fold round); nothing parked. IN FLIGHT: three.
