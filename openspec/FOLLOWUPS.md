@@ -28518,3 +28518,40 @@ ROSTER: RUNNING (three on GLM-5.4: the picker batch's third fix round;
 the phone batch's code review; its UI review); nothing parked. IN
 FLIGHT: two (the phone batch landed, in its check and reviews; the
 picker batch in its fix round). ARCHIVED TODAY: TEN.
+
+## Beat ($T, Dec 10): the picker batch's THIRD FIX ROUND landed (714abbd6: the kept blur respects a consumed key); round 4 opened on the one fixed spot; the lanes now prove their own splices by word counts
+
+THE PICKER BATCH's THIRD FIX ROUND (the same lane; three files; both
+deltas byte-identical to round 1's commit): N1 RE-MEASURED on three
+builds of its own at 1440 in both themes, the state reached by a real
+click (the named card's panel at x 244 to 630 and the save form's at
+244 to 590 against the input's 279 to 717: 87 and 127 px exposed, the
+input under the pointer): on the tip one real Escape closes the popover
+and keeps the focus on the input (the second blurs: the spec'd road);
+as lettered the popover closes AND the focus falls to the body under the
+same key; with the fixed guard (isComposing OR defaultPrevented) as the
+tip, both popovers, both themes; a scratch unit cell red with the bare
+blur and green with the fixed guard; the 226 re-run green (the lane's
+probe's editing selector had read false everywhere: a probe miss it
+named; the focus is the carrier). THE TWELVE PATCHES on disk word for
+word: the blur under both marks (a consumed key closes the top layer
+only); hazard 11's clause; pin 7's page cell and its mutant; pin 22's
+eleventh-site cell; the tasks (two guards; the oracle's citations
+mended; task 0.2's unit guard among tip-green cells; task 7.4's
+mutant); the proposal; the struck count eleven; the results sidebar's
+handler classed a layer close for the follow-up batch. THE LANE's OWN
+CATCH, worth its line: its first matcher mis-refilled runs of lines
+(swallowed a heading, merged the pin table, dropped ORACLE from task
+0.2): CAUGHT BY WORD COUNTS, both files rebuilt from HEAD, the patches
+re-applied in their own paragraphs: the words lost against HEAD exactly
+the patches' replaced spans (design 24, tasks 9, proposal 5): the
+morning's lesson of the master's hand now the lanes' own. The design
+exactly 400 (the nine lines from its own prose; a round-1 reviewer's
+words restored); 36 task ids; 22 pins; validate strict; the vocabulary;
+typos at the count. LANDED at 714abbd6. ROUND 4 OPENED on GLM-5.4 (A5:
+the fixed spot and its dependents only: the blur's other roads to
+checked; the three states re-measured; pin 7's page cell decidable (the
+exposed end computed, not hard-coded); the swallowed heading and the
+pin table verified intact). THE ROSTER: RUNNING (three on GLM-5.4: the
+phone batch's code review; its UI review; the picker batch's round 4);
+the phone train's check running on port 8963. IN FLIGHT: two.
