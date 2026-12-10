@@ -28027,3 +28027,63 @@ lanes on the strong pool (the contrast batch's implementation; the
 picker batch's spec; the phone batch's implementation); nothing parked.
 IN FLIGHT: three. THE NEW MODEL's STATE: the first batch closed; the
 second and the third in code; the fourth in spec.
+
+## Beat ($T, Dec 10): the picker batch's spec LANDED (fix-house-picker-models-2 at 2756e287: six items, measured with a real input-method composition); its round 1 on the strong pool; the new model proving itself
+
+THE PICKER BATCH's SPEC (GLM-5.4; five files, 1971 lines; the design
+391; tasks with 34 ids; two deltas: design-system (the grouping
+requirement MODIFIED, its one lost word focusable; a requirement ADDED:
+the cursor's row is seen wherever the cursor settles, seven scenarios)
+and web-ui-query-builder (the filter requirement MODIFIED: its two lost
+words the same span)). THE MEASURE: one build by hand under the slot, a
+clean-seeded server, a probe world through the public API, Chromium and
+axe in four cells (1440 fine and 390 touch, light and dark); 61 shots.
+THE SIX ITEMS: (1) THE GROUPING AND FILTER PICKERS' ROWS ARE TAB STOPS
+(grouping: ten tabbables and four option buttons at rest, 29 and 24
+under a search; filter: 17 and 11; on an option the arrows and letters
+dead, Enter picks; identical in all four cells): ruled the milestone
+picker's LANDED MODEL carried (the options no tab stops; the gallery,
+star, nav and saved rows keep the Tab order; K3 closes at the last of
+them). (2) ARROWUP FROM NOWHERE: CLOSED BY RULING, NO CODE: nowhere never
+coexists with a second listed row in the grouping picker (one option),
+the filter picker and the run switcher (arrows quiet); only the
+milestone picker can show it and takes the last: the house shape is
+WAI-ARIA's; an unobservable edit has no red oracle: a comment fold only.
+(3) THE FIRST-ESCAPE LAW AND THE INLINE SAVE FORM: one Escape closes on
+the page mount, but AN IME's ESCAPE (a real CDP composition, composing
+true) CLOSES THE GROUPING, FILTER, RUN SWITCHER AND DEFECT PICKERS
+through LOCAL branches the popover contract forbids; THE MILESTONE
+PICKER, on the model landed this morning, STAYS OPEN: ruled the four
+local branches struck; the inline save form's first Escape closes the
+whole dialog with its draft (four of four): the landed inline law's
+consequence: it stays; a layer per inline panel RETURNED as a candidate
+ruling. (4) THE SETTLE SCROLL, kept with numbers: unseen settles in four
+pickers (the milestone picker's open: the row 163 of 332 px under the
+fold; the run switcher after a scope toggle and after a cleared search;
+the filter picker at 390: 74 px above; the grouping picker at 390: 29 px
+above): RULED THE HOUSE GAINS a scroll on the settle for every
+search-first picker (hover never scrolls): one ADDED requirement: a law
+today's two reviews had left as built, now moved on the measure. (5)
+THE CURSOR NOT PARKED WHEN THE FIRST ROW IS LINKED (the cursor rests
+nowhere while two, then three, rows are pickable; ArrowDown takes the
+linked row; Enter quiet): ruled park on the first pickable row. (6) THE
+NAMED CARD's GROUP SCOPE (the group scope enabled with no reason and no
+chooser; the wire answers 400): ruled the option disabled with a
+reason; the chooser queued as a wire change. THE EMULATION on a copy,
+restored at once: 460 of 462 standing unit cells green; the two reds
+named as re-pins (the old law's own pin; one journey cell). THE ZONES
+(nine): four pickers, the links file (items 3, 4 and 5: SHARED THREE
+WAYS now: the contrast batch first, the phone batch second, this batch
+third), TorFilter.vue's scope options only (the phone batch's item 3
+edits the same file: one owner at a time), six unit spec files, a new
+journey, the deltas. ROUND 1 OPENED on GLM-5.4: the batch against A16;
+item 2's closure by ruling; item 3's finding (the four branches and the
+milestone's absence of one; whether the ENGINE's Escape then respects a
+composition: the strike must not trade the bug for another); item 4's
+law against the two reviews that left it and the archived milestone
+law (a contradiction or a completion?); item 5 against the none-row-is-
+home ruling; item 6's reason's exposure; the zones against the two
+batches in flight; the deltas word by word; A4. THE ROSTER: RUNNING
+(three on GLM-5.4: the contrast batch's implementation; the phone
+batch's implementation; the picker batch's round 1); PARKED (the picker
+spec's lane until approval). IN FLIGHT: three.
