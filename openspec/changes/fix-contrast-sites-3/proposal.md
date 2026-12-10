@@ -1,4 +1,4 @@
-# Fix five contrast sites in one batch: the interactive chip's tail and box, the Attach verb, the editor's mode pill, the target row's differing value, the kind badge (six items, one lane, one code review, one UI review)
+# Fix six contrast sites in one batch: the target row's Set-as-base verb and differing value, the interactive chip's tail and box, the Attach verb, the editor's mode pill, the kind badge (six items, one lane, one code review, one UI review)
 
 ## Why
 
@@ -28,29 +28,37 @@ measured on the tip `2ef95e43` in both themes at 1440 and 390 by this
 lane (computed style, its own sRGB compositing of the painted chain,
 the screenshot's pixel, and axe; the contrast gate's own math beside
 every number), its evidence under `~/.tmp-ci/ctr-spec-logs/` (design
-0). FIVE reproduce and are fixed; ONE does not reproduce and returns
-with its evidence.
+0). FIVE findings reproduce and are fixed; the sixth's carried AA
+finding does not reproduce (its plain row returns with the evidence),
+and its target-row site is absorbed by the law's letter (the master's
+ruling on the review's F2).
 
 ## What Changes
 
 One lane, one code review, one UI review, one landing by strict
 pathspec. The items, in the dispatch's order:
 
-- **1. THE COMPARE PAGE's SET-AS-BASE verb (`.pvt-setbase`) — RETURNS,
-  NOT REPRODUCED.** The carried finding ("muted on the control family's
-  dark hover fill: 4.05:1 dark, 4.72 light"; the ledger's 4.11 and
-  4.74) is the contrast gate's sRGB blend of the CONTROL-HOVER wash: a
-  wash this row never paints. Its hover rule names
-  `var(--color-row-bg-hover, var(--color-control-bg-hover))`, and the
-  package defines the first slot (`#1658790f` light, `#9ebff012` dark:
-  a faint blue at six and seven percent), so the fallback never fires.
-  Measured on the tip: the verb reads **5.48:1 light and 6.08:1 dark**
-  on the hovered row over the matrix rail, **5.51 and 5.49** over the
-  base menu's overlay, **5.25 and 6.77** over the report pane, **5.20
-  and 5.60** on the hovered target row (the accent fill survives the
-  pointer), 6.01 and 7.01 under keyboard focus (no fill); at 1440 and
-  at 390. Every pair clears AA. Nothing lands for it; two residuals
-  return to the queue with the evidence (design 1).
+- **1. THE COMPARE PAGE's SET-AS-BASE verb (`.pvt-setbase`): the AA
+  finding returns, the target-row site is ABSORBED.** (a) The carried
+  finding ("muted on the control family's dark hover fill: 4.05:1
+  dark, 4.72 light"; the ledger's 4.11 and 4.74) does not reproduce:
+  the row's hover rule names `var(--color-row-bg-hover,
+  var(--color-control-bg-hover))`, the package defines the first slot
+  (`#1658790f` light, `#9ebff012` dark), and the verb on the hovered
+  PLAIN row reads **5.48:1 light and 6.08:1 dark** over the matrix
+  rail, 5.51 and 5.49 over the base menu, 5.25 and 6.77 over the
+  report pane: the fallback never fires, and the carried numbers were a
+  hand blend of its wash. (b) ON THE TARGET ROW the verb is a muted
+  word under a fill that arrives at rest through the bound `target`
+  key: the muted-on-fill law's plain case, which steps whatever the
+  composite — **5.20 and 5.60** over the rail, 5.22 and 5.07 over the
+  base menu — and the scan misses it only through the verb's own
+  `background: none`. THE RULING (the master's): TWO rules after
+  `.pvt-setbase:hover` — `.pvt-row.target .pvt-setbase` reads
+  `--color-text-secondary` (6.98 and 6.96 over the rail, 7.02 and 6.29
+  over the menu), and `.pvt-row.target .pvt-setbase:hover` reads
+  `--color-text-primary` (the verb's own hover kept: 11.17 and 6.36,
+  11.23 and 5.84; one rule alone would read 4.10 and 3.76 dark there).
 - **2. THE INTERACTIVE ENTITY-ID CHIP: its TAIL and its PADDING (one
   file, `ui/TorEntityId.vue`).** (a) The tail reads the link colour on
   the chip's own fills: **4.56:1 light and 4.81:1 dark under the
@@ -65,7 +73,8 @@ pathspec. The items, in the dispatch's order:
   comment say 5px): ONE declaration in the later rest rule. The
   interactive chip grows ten pixels to its grammar's box at the two
   product mounts (the History rows' card chips, the Detectors registry's
-  copy chip) and the styleguide's sections that mount interactive chips.
+  copy chip) and the two styleguide sections that paint an interactive
+  chip (TorEntityId, TorEntityIdCard: eight baselines).
 - **3. THE ATTACH VERB's LABEL on the defects picker's cursor row**:
   **3.24:1 dark** (axe 3.23; 5.44 light) — `.tor-btn.ghost`'s rest
   wash stacked on the row's hover wash. Measured both ways: the TIER
@@ -96,24 +105,30 @@ pathspec. The items, in the dispatch's order:
   `--color-nav-item-text-active` (the same teal-700 in light, one step
   lighter in dark: 5.04), one G5-shaped step-up.
 
-**RETURNED, never absorbed (design 8):** item 1's two residuals (the
+**RETURNED, never absorbed (design 8):** item 1's two returns (the
 component's comment names the control family where the package's row
-hover paints: the micro's class; whether the hover ruling's letter
-reaches the verb on the hovered target row at 5.20 and 5.60: the
-master's call, no AA gain); the Attach verb's OWN hover on the cursor
+hover paints: the micro's class; the carried AA finding itself: the
+verb on the PLAIN row's hover stays muted, the package's wash being
+outside the law's family); the Attach verb's OWN hover on the cursor
 row (4.53:1 dark on a doubled hover wash: over AA by three hundredths,
-the button family's rule in `base.css`); the contrast gate's four
-mechanics residuals (the base resolver's root-before-theme order; the
-media-nested root blocks the token reader swallows; the one transition
-token that cannot resolve; this batch's finding: the sRGB blend
-under-darkens a triple oklab stack by 0.41 in the light theme).
+the button family's rule in `base.css`); the contrast gate's five
+mechanics residuals, the queue's
+`fix-contrast-gate-mechanics` (the base resolver's root-before-theme
+order; the media-nested root blocks the token reader swallows; the one
+transition token that cannot resolve; a state rule's `background`
+replaces the rest ground, so a stack's base is the HOST's surface,
+which no check reads — item 4: the composer's pill read 4.90:1 light
+over the card's base where it paints 4.49:1; and no fill kind for the
+package's row hover, the proxy that read item 1 at 4.05:1 dark where
+the page paints 6.08:1).
 
 ## What does NOT change
 
 - No token, no grammar line, no list, no waiver: `tokens.css`,
   `brand.css`, `base.css`, `web/tests/designLaw/**` and `known/*.json`
   are untouched. Every step names a token and stands in its fill's own
-  file, the landed G5 shape; no markup, no script, no copy.
+  file, the landed G5 shape (item 1's second rule, the verb's own
+  hover, beside it as its twin); no markup, no script, no copy.
 - At rest no pixel moves at any item (measured; the interactive chip's
   box is the one exception by its own ruling: ten pixels of padding).
 - The gate's standing lists keep their own counts: the batch's sites
@@ -124,24 +139,25 @@ under-darkens a triple oklab stack by 0.41 in the light theme).
 - **Zones (design 7):** `ui/TorEntityId.vue` (item 2);
   `defects/ResultDefectLinks.vue` (items 3, 6);
   `markdown/TorMarkdownEditor.vue` (item 4);
-  `report/compare/ParamVariantTable.vue` (item 5);
+  `report/compare/ParamVariantTable.vue` (items 1, 5);
   `web/tests/statusContrast.spec.ts` (the sites, the fill stack, the
   hex-hued wash, the cells); `web/tests/ui/TorEntityId.spec.ts`;
   `web/tests/journey/entityIdPrefixOnFill.e2e.ts`,
   `compare-matrix-contrast.e2e.ts`, a NEW
-  `markdownEditorDragFill.e2e.ts`; the styleguide's visual baselines
-  for the sections that mount interactive chips (the padding);
-  `web/styleguide/TorEntityId.md`. Item 1 names no zone.
+  `markdownEditorDragFill.e2e.ts`; the styleguide's eight visual
+  baselines (the padding); `web/styleguide/TorEntityId.md`.
 - **Specs affected:** `web-ui-shell` (MODIFIED "One entity id
   rendering"), `web-ui-compare` (MODIFIED "Matrix mode is a parameter
-  table"), `design-system` (MODIFIED "The ratchet's known lists are
-  empty and the audit-cluster-2 debt is closed"), `web-ui-defects`
-  (ADDED, one requirement per item, items 3 and 6). Item 1 moves no law.
-  Each MODIFIED block is cut from its main spec's own bytes by the
-  lane's script and reversed back to it byte for byte.
+  table" and "A quiet word on the compare modes' filled rows reads the
+  secondary text tier": the verb joins the words list), `design-system`
+  (MODIFIED "The ratchet's known lists are empty and the
+  audit-cluster-2 debt is closed"), `web-ui-defects` (ADDED, one
+  requirement per item, items 3 and 6). Each MODIFIED block is cut
+  from its main spec's own bytes by the lane's script and reversed
+  back to it byte for byte.
 - **The landing's proof:** the focused cells green; the named mutants
   red at their cells; `openspec validate fix-contrast-sites-3 --strict`,
   the vocabulary, typos at the recorded count 2 green; the UI review
   reads the before and after pairs (both themes, 1440 and 390) at the
-  two mounts and four styleguide sections item 2's box moves and the
-  four words that change ink.
+  two mounts and two styleguide sections item 2's box moves and the
+  five words that change ink.

@@ -212,13 +212,19 @@ and the nav active ink at rest (5.55:1 light, 5.14:1 dark).
   and 6.87:1 dark, where the nav active ink read 4.49:1 and 4.47:1),
   its band, its weight and `aria-pressed` carrying the active state;
   at rest it reads the nav active ink, unchanged
-- **AND** the contrast gate's site measures the primary tier on the
+- **AND** the contrast gate's two sites measure the primary tier on the
   three stacked washes (the drag wash, the segment control's, the
-  pill's band) and reads the source law; its sRGB blend under-darkens
-  the light theme's stack (4.90:1 for the nav active ink where the
-  browser paints 4.49:1), so the DARK theme is the gate's red when the
-  step-up is dropped (4.18:1) and the journey's axe cell on the real
-  paint is the light theme's (4.49:1)
+  pill's band) over each surface the editor stands on in the drag
+  state — the drag wash REPLACES the editor's rest ground, so the
+  stack stands on the host's: the comments composer's canvas (the
+  primary tier 8.91:1 light and 6.87:1 dark) and the description
+  card's card surface (9.69:1 light and 6.42:1 dark) — and read the
+  source law; with the step-up dropped the canvas site reads about
+  4.49:1 light and 4.47:1 dark as the page paints (4.5047:1 light by
+  the gate's blend: a hair over AA there, where its pinned number and
+  the source law fail it) and the card site about 4.90:1 light and
+  4.18:1 dark (under AA in dark), and the journey's axe cell on the
+  real paint stands beside them
 
 #### Scenario: A fill arriving through a class binding is read
 
