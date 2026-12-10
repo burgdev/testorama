@@ -42,7 +42,7 @@ Lane law (AGENTS.md): every command through the devtool (`dev check`, the lane g
 
 ## 5. The landing (the master's)
 
-- [ ] 5.1 The reviews: the spec review opus; the code review sonnet (product code: a component's style) in parallel with the opus UI review (A10); one fix round answering both.
-- [ ] 5.2 THE ORDER: this lands first; the scanner change's MODIFIED block of the same requirement is re-cut on the main spec as its landing finds it (its task 7.2), this change's paragraph and scenario kept.
-- [ ] 5.3 The ledger line (A12); design 8's two queued items carried verbatim to their owners (the scanner change's Z3; the design system's zone), never dropped.
-- [ ] 5.4 Archive the change.
+- [x] 5.1 The reviews: the spec review opus; the code review sonnet (product code: a component's style) in parallel with the opus UI review (A10); one fix round answering both.
+- [x] 5.2 THE ORDER: this lands first; the scanner change's MODIFIED block of the same requirement is re-cut on the main spec as its landing finds it (its task 7.2), this change's paragraph and scenario kept.
+- [x] 5.3 The ledger line (A12); design 8's two queued items carried verbatim to their owners (the scanner change's Z3; the design system's zone), never dropped.
+- [x] 5.4 Archive the change.
