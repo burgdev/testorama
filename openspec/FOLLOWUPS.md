@@ -28629,3 +28629,71 @@ ROSTER: RUNNING (three on GLM-5.4: the phone batch's UI review; the
 picker batch's round 4; and the slot the code review freed); PARKED (the
 phone implementer for the fix round; the picker spec's lane). IN FLIGHT:
 two.
+
+## Beat ($T, Dec 10): the phone batch's UI review FIX-FIRST on three P1s (the journey mystery solved: a double navigation in the theme recipe); ONE fix round opened answering both reviews; three rulings of the master's
+
+THE PHONE BATCH's UI REVIEW (GLM-5.4; PRE-REVIEW; 392 shots, 52 pairs,
+one seed on both builds; the before read from git as the landing's
+parent): FIX-FIRST, no P0, THREE P1, all in the landing's own zones.
+THE ORACLE COMPARISON (item 1): ONE HOUSE: the registry's sheet and the
+report's Defects sheet share the header to the pixel; the Attachments
+sheet is the primitive's no-actions bar (no pager by design); the chip's
+boxes equal the test detail sheet's; the wide tiers identical outside
+the build stamp; the URL law at wide, the unshown pick, items 2 to 6 all
+hold. THE STABLE WIDTH's LOOK: right (32 to 382 at 390, the ruled shift;
+350 from the first frame where the parent jumped 306 to 377; inside the
+gutter at every width; the page never widened); its cost: a long name
+ellipsizes 27 to 36 px sooner with no title (a P2 for the queue). THE
+REVIVED RULES' LOOK: right at 1440 (the design's numbers to the pixel);
+a selector class without an element; a close verb that will lack its
+floor when memberships persist. F1 THE TREE's RED PIN: the 640 line IS
+a house line (L8), lawful in itself, BUT THE CAP NEEDS NO LINE: an
+ungated max-width on the base rule computes the SAME box at all
+eighteen widths probed (540 px from 640 up, the cap below; the
+crossover at 615): the declaration moves, the media block drops, the
+pin greens as written and no pixel moves. F2 A COARSE-FLOOR REGRESSION
+BY THE REVIVAL: the revived row rule packs the three group selects at a
+34 px pitch at 390 touch, eating the 44 px coarse floor (hit boxes 34,
+34, 44 against the parent's 44, 44, 44). F3 THE JOURNEY CELLS, SOLVED:
+every red cell is ONE stall: the page stranded at the legacy URL's
+Opening screen (the redirect view: the router ready, no pending
+request); the printed error the cleanup's hide POST, masking the first.
+THE CAUSE: the journeys' setTheme navigates TWICE about 30 ms apart (a
+goto, the stored mode written, a second goto): reproduced outside the
+runner by that alone: 14 of 14 on the landing, 3 of 3 on the parent; a
+single navigation 112 of 112; the repeats: the attachments pin 6 16 of
+20, pin 5 9 of 11, the Defects pin 3 7 of 8; on the PARENT the Defects
+pin 3 5 of 5 and the same attachments cell 2 stalls of 14: THE JOURNEY
+RECIPE's, PRE-EXISTING: NOT A REGRESSION OF THE DEFECTS LAW (the report
+view never mounts when it happens). THE MASTER CONFIRMED THE RECIPE on
+the tip: the double navigation in FOUR journey files, the source
+ds-defects-floors.e2e.ts among them. AXE: zero on every changed surface
+but the Attachments sheet: its chip's island verbs button-name critical
+twice, identical on the parent's wide plane and 24 by 24 at 820 touch:
+PRE-EXISTING (R1: the queue's). THREE RULINGS OF THE MASTER's, each by
+the law's letter: (1) F2's one added value (a pointer media query with
+a 44 px minimum height beside the moved values): YES: the coarse floor
+is the house's law; a pointer query, not a width line. (2) THE DEFECTS
+JOURNEY (landed this morning) and the SOURCE RECIPE ruled INTO this fix
+round: the same recipe's home; test files alone; no product line. (3)
+The fix navigates ONCE and writes the stored mode from a light origin
+document; the cleanup bounded and unmasked (a cleanup must never hide
+the test's own failure). THE FIX ROUND OPENED (the same implementer,
+A7): five items: the ungated cap (the pin green; the box identical at
+390, 615, 616, 640 and 1440); the coarse floor (three hit boxes at 44;
+the 1440 pitch unchanged); the recipe (each of the three cells green
+ten times in a row: thirty runs; the files green in their families'
+company once); THE DELTA RE-CUT through the assembler (the reviewer's
+re-cut taken or redone: zero words of the contrast batch's law lost
+against the CURRENT main spec); the code review's folds (the two wrong
+mutant sentences; the stable width's ruling written; a wording; the
+optional title string applied). ITS ACCEPTANCE INCLUDES the standing
+specs of every file it touches, and the splices proven by word counts.
+THE MASTER's HAND: the message malformed once more before it went (the
+ninth slip of the day: the tool's name nested in its arguments): the
+form is the tool's name first. QUEUED from the UI review: the long name
+in the milestone panel (a title); the Attachments sheet's chip verbs
+(names and the touch floor); the close verb's floor when memberships
+persist. THE ROSTER: RUNNING (two on GLM-5.4: the phone batch's fix
+round; the picker batch's round 4); PARKED (the picker spec's lane).
+IN FLIGHT: two.
