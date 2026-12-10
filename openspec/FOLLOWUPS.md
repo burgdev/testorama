@@ -28193,3 +28193,58 @@ in-flight batch's?); the deltas; A4 at the cap. THE ROSTER: RUNNING
 (three on GLM-5.4: the contrast batch's implementation; the phone
 batch's implementation; the picker batch's round 2); PARKED (the picker
 spec's lane until approval). IN FLIGHT: three.
+
+## Beat ($T, Dec 10): THE CONTRAST BATCH LANDED (fix-contrast-sites-3 at d018752c: six sites, the gate on fill stacks, eight baselines); its code review opened; A RED UNIT SPEC ON THE TIP SINCE THE MORNING, DATED AND QUEUED
+
+THE CONTRAST BATCH IMPLEMENTED (GLM-5.4; eight commits in its clone;
+the tip pinned by its full hash) and LANDED (eighteen files, every one
+under web/: four product style blocks, the gate, the primitive's spec,
+three journeys, the styleguide chapter, eight baselines; nothing it
+touches moved since its base): the landing's focused cells 199 green;
+the law specs 207 green. THE NUMBERS (light / dark; the page's
+compositing; the gate to the hundredth): Set as base on the target row
+5.20 and 5.60 to 6.98 and 6.96 over the rail and 7.02 and 6.29 over the
+menu, its own box keeping 11.17 and 6.36 (THE TRAP REPRODUCED: the twin
+rule dropped: 5.51 and 4.10); the chip's tail 4.29 and 4.15 pressed to
+12.31 and 8.71 and 11.58 and 7.52, its padding 0 to 0 5px; the Attach
+verb 5.44 and 3.24 to 11.04 and 5.02, axe silent; the active mode pill
+4.49 and 4.47 on the composer and 4.90 and 4.18 on the card to 8.91
+and 6.87 and 9.69 and 6.42 (the canvas site's C1 green in light by five
+thousandths: C2 and C3 and the journey's axe red there, by the design);
+the differing value 4.40 and 4.42 to 12.40 and 12.46; the kind badge
+4.27 to 5.04 dark. TEN unit and eight journey mutants red and recorded.
+THE GATE: a sibling list of twelve sites and twenty-four pairs on fill
+STACKS, C1 to C4 green, a fourth fill shape (the hex-hued wash). THE
+FIVE JOURNEYS green on the final binary; the dev lint 0 issues; the
+types, eslint, the token lint, the vocabulary, typos, validate all
+clean; eighty-two before and eighty-two after shots in both themes at
+1440, 390 and 390 fine. THE EIGHT BASELINES re-taken: each diff the
+chips' ten padding pixels alone; the recipe's own mode reached only six
+(the two desktop shots sit inside the suite's 0.1 percent tolerance):
+those two through the suite's capture path under a scratch
+zero-threshold config OUTSIDE the tree; the whole suite green on a
+clean seed (38 passed). THE CODE REVIEW OPENED (GLM-5.4; by mutation;
+the baseline route's lawfulness among its questions); the UI review
+takes the next free slot on the pool (the implementer's pairs and
+baselines are its evidence); the implementer PARKED until the change
+closes. THE LINKS FILE RELEASED to the phone batch's item (by opening:
+this lane was the first owner: landed). RETURNED, NOT ABSORBED: (1) A
+RED UNIT SPEC ON THE TIP, DATED BY THE MASTER: `web/tests/auditFixCluster2.spec.ts`'s
+cell ParamVariantTable.vue: the fill-tier text reads secondary: a
+source pin written as a regular expression over the file's text, STALE
+SINCE THE COMPARE LANDING added a comma part to the rule it pins: red
+on the clones of three earlier landing checks (the compare's own, the
+entity id's, the test batch's) and on the worktree before and after
+this landing (one failed of twenty-nine each time): OUTSIDE THE CHECK's
+LIST OF 48, which is why every landing check stayed green around it:
+the character-window class the test batch re-cut elsewhere, this one
+missed: QUEUED AS A PRIORITY test item (re-pin to the rule's parse);
+(2) the perf probe red at the tip on this box (the load); (3)
+TorDetailHeader's 390 pre-settle wrap in update mode (the tip too);
+(4) DetectorsSection's comment quoting 107 to 113 px going stale (the
+micro's); (5) the registry mount's live pair unreachable on an
+anonymous server (the authorship law: its box proven from source).
+THE ROSTER: RUNNING (three on GLM-5.4: the phone batch's
+implementation; the picker batch's round 2; the contrast batch's code
+review); PARKED (the contrast implementer; the picker spec's lane).
+IN FLIGHT: three.
