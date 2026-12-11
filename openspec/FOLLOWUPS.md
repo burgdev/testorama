@@ -28994,3 +28994,47 @@ round 1); PARKED (the picker spec's lane; the server defect's spec lane
 until approval). IN FLIGHT: two. A LESSON OF THE MASTER's HAND: a
 finding ledgered from a READING of the code is a hypothesis: the spec
 lane's measure is the finding.
+
+## Beat ($T, Dec 11): the server defect's spec, round 1 FIX-FIRST on five items (an undecidable success; the chip's floor on two legs); the fix round running
+
+THE SERVER DEFECT's SPEC, round 1 (GLM-5.4; PRE-REVIEW): FIX-FIRST on
+FIVE items plus five verbatim folds and three notes for the master:
+forty-three exact patches over six files (the lane's delta script among
+them: a delta fold is a script fold), each matched once. THE RULINGS
+THAT STOOD: the two concepts ORTHOGONAL by the migrations' own comments
+(the scope group's id for the group scope, no foreign key; the filter
+group's NAME, unique per project), the model and the code; the only
+sender of a scope group's id on a filter write in the tree is the
+editor itself (the defect); THE SERVER HALF RIGHT AND LEAKLESS (the 404
+stays first; the refusing guard consults no table, so the existence
+check stays behind the role check; the leaving clear by the one-scope
+sentence, pinned; the moving road carries no client or journey); the
+web half right one way (the name is the membership; rename and delete
+hold; the assign's success decidable: the response's group equals the
+name); the scope ONE change; the zones disjoint from the picker batch;
+the deltas word by word as claimed. THE FIVE ITEMS: F1 (LOGIC: THE
+UNASSIGN's SUCCESS IS NOT DECIDABLE: the response never carries the
+group, so speaking success the same way as the assign reports an error
+over every successful removal: ruled on a decidable fact, with its pin
+and mutant); F2 (LOGIC: THE CHIP's FLOOR's FINE LEG pins 12 by 15
+against the cited clause's first half: the floor law has two clauses,
+the coarse 44 and the fine 24: both pinned as the law letters them);
+F3 (LOGIC: WRAPPED CHIP LINES EAT THE INSET: five members in one group
+at 390 touch, the floor emulated as ruled: the first line's first two
+removes hit 44 by 24: the shape must hold on wrapped lines: the lane's
+ruling, measured with five and ten members); F4 (ACCEPTANCE: the
+create's BEFORE ANY ROLE unpinned: pinned with a plain developer and an
+anonymous caller; the editor's road on the create named); F5
+(ACCEPTANCE: THE OPENAPI HAS NO PIN: the golden green on a skipped
+zone: a pin that reds when the OpenAPI and its JSON drift from each
+other or from the handler's codes). THE FOLDS: the no-write wording at
+two sites; the eighth neighbour; THE OWNER's WORDS VERBATIM in the
+proposal (the speed-up's batch law); the landing's --check reads the
+clone; the focus after a remove returned. THE MASTER's THREE CALLS
+RULED: the evidence dir gains its README and its missing probe is
+restored or named; the three first mutant runs' apply glitches re-run
+clean; a wrap's edge at 90 named for the UI review. THE FIX ROUND: the
+same lane, woken on a prompt. THE MASTER's HAND: the message malformed
+once more before it went (the tenth slip of its kind). THE ROSTER:
+RUNNING (two on GLM-5.4: the picker batch's round 4; the server
+defect's fix round); PARKED (the picker spec's lane). IN FLIGHT: two.
