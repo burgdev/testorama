@@ -18,9 +18,10 @@ the layer's container in the push itself, before the owner's content
 exists in it (the push makes `#app` inert, and a focus left on an
 inert element would fall to the body, outside every layer); an owner
 whose keys ride an element below the container SHALL land its own focus
-on its first tick after its content mounts, as TorDialog, TorFullscreen
-and the popover engine do. A layer whose focus stays on its container
-is a finding of its owner, never of the stack.
+on its first tick after its content mounts, as TorDialog and
+TorFullscreen do on their panels, TorSheet on its frame and the popover
+engine on its panel. A layer whose focus stays on its container is a
+finding of its owner, never of the stack.
 
 #### Scenario: A picker inside a dialog
 
@@ -45,3 +46,16 @@ is a finding of its owner, never of the stack.
   an inert element of `#app` and never on the body), an owner's landing
   on its own tick moves it inside, and on the pop focus returns to the
   opener from wherever inside the layer it rested
+
+#### Scenario: A sheet's keys answer from its own landing
+
+- **WHEN** a sheet whose frame carries key handlers opens by a pointer
+  press and by the keyboard, and a payload focuses one of its own
+  fields on its mount
+- **THEN** focus rests on the frame one tick after the push, never on
+  the layer's container, the keys answer from the open with no tap
+  into the body and the document's scroll is unmoved (before this
+  change the focus rested on the container one level above the frame
+  and the arrows were dead until a tap into the body: measured on the
+  report's Defects sheet and the registry's sheet), and the payload's
+  own landing stands

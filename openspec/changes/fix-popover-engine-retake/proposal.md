@@ -57,7 +57,12 @@ THE ITEMS, each verified against `openspec/FOLLOWUPS.md` (lines 26955,
    registry's sheet at 820 and at 390 rests on the root alike. RULED
    (design 3): the stack's landing is its documented contract and
    stands; the owner's landing is owed by the owner; TorSheet is the
-   one modal primitive that never lands: RETURNED with its exact fix.
+   one modal primitive that never lands, and ITS LANDING IS THIS
+   BATCH's ITEM (the master's grant of 2026-12-11): the frame focused
+   one tick after the open, while the focus still rests on the
+   container; the landing emulated on the tip's build lands the frame
+   on the report's sheet, the registry's and the nav's More menu, the
+   arrows stepping with no tap into the body and the scroll unmoved.
 4. **THE ENGINE's SINGLE `measureShift` READ** (the phone batch's code
    review, F3: "306 wide at 70 ms, 350 at 88 ms: read before the font
    lands") AND THE HOSTS' SHIFT AUDIT. The audit (the font held back
@@ -99,8 +104,10 @@ THE ITEMS, each verified against `openspec/FOLLOWUPS.md` (lines 26955,
   host's `open` never left true).
 - Item 3: the ruling (the two-step landing: the stack lands the
   container in the push, the owner lands its own on its tick), a law
-  cell in `layers.spec.ts`, and TorSheet's landing returned with its
-  fix.
+  cell in `layers.spec.ts`, and TorSheet's landing: the frame focused
+  one tick after the open (`preventScroll`, and only while the focus
+  still rests on the container), the frame painting no ring like every
+  landing element of the house; its unit cells, its journey cell.
 - Item 4: the shift is read again whenever the card's box changes while
   the panel is open (its own size, or the follower's re-placement of
   the wrapper); the engine's own writes never re-trigger the read.
@@ -110,12 +117,15 @@ THE ITEMS, each verified against `openspec/FOLLOWUPS.md` (lines 26955,
 ## The zones
 
 `web/src/components/ui/TorPopover.vue`, `web/src/components/ui/layers.ts`
-(comments only: the ruling's sentence), `web/styleguide/TorPopover.md`
+(comments only: the ruling's sentence), `web/src/components/ui/TorSheet.vue`
+(the landing; the master's grant), `web/styleguide/TorPopover.md`
 (the engine's two rows), `web/tests/ui/TorPopover.spec.ts`,
-`web/tests/ui/layers.spec.ts`, one new journey file
-`web/tests/journey/popover-engine.e2e.ts`. OUTSIDE: TorDialog, TorSheet,
-TorPopover's hosts, the picker files (the picker batch's fix round owns
-them), FilterGroupsEditor, the Settings view.
+`web/tests/ui/layers.spec.ts`, `web/tests/ui/torSheet.spec.ts`, one new
+journey file `web/tests/journey/popover-engine.e2e.ts`. OUTSIDE:
+TorDialog, TorPopover's hosts, every sheet's host (the report view,
+DefectsView, CasesView, BottomBar, DashboardTabs), the picker files (the
+picker batch's fix round owns them), FilterGroupsEditor, the Settings
+view.
 
 ## The deltas owed
 
@@ -123,15 +133,16 @@ them), FilterGroupsEditor, the Settings view.
   clause and one scenario), "Law L38, one popover engine" (the retake's
   report with its scenario; the shift's second read with its scenario).
 - `web-ui-shell` MODIFIED: "Modal containment" (the two-step landing,
-  one scenario): the layer stack's law lives there, not in
-  design-system.
+  its scenario, and the sheet's scenario): the layer stack's law lives
+  there, not in design-system.
 - `web-ui-settings`: no scenario of it names the description popover;
   none moves; no delta.
 - `test-strategy`: the law item 5 cites stands; no delta.
 
 ## The returns (design 8)
 
-TorSheet's landing (its fix written); the Settings General and Labels
-sections' documents overflow (644 and 2581 px of range at 390); the
+The phone batch's journey pins that tap into the body before the
+arrows (green and true after this change); the Settings General and
+Labels sections' documents overflow (644 and 2581 px of range at 390); the
 four fixed-width hosts sound, recorded; the popover's root ring
 measured and dismissed.

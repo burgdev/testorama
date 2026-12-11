@@ -16,12 +16,15 @@ tiers), `item1-control.log` (nine Settings sections at 390 and 1024),
 `item2-scratch-unit-on-tip.log` and `item2-unit-facts.jsonl` (the
 roads), `item2-live.log` (five trials), `item3.log` and
 `item3-sheet-focus.json` (the sheet's postures),
-`item3-ring-*.log|.png` (the root's ring), `item4.log`, `item4-scan.log`
-and `item4-rdl.log` (the five hosts, the font held),
+`item3-ring-*.log|.png` (the root's ring),
+`item3-sheet/sheet-scratch-unit-on-tip.log` and
+`item3-sheet-landing.log` (the sheet's landing: the red cells, the
+landing emulated), `item4.log`, `item4-scan.log` and `item4-rdl.log`
+(the five hosts, the font held),
 `item4-grow.log` (the growth), `item5/leak-*.log` (the leak: the
 default order and four shuffled seeds). The pins below were written as cells on the tip and read RED
-where this design says red (items 1, 2, 4, 5); item 3's cell is a law's
-pin and reads green, its mutant red. WHAT BINDS: A16 (one batch, one
+where this design says red (items 1, 2, 4, 5; item 3's sheet pins S1,
+S2 and J4 red, its law pin L1 green with its mutant red). WHAT BINDS: A16 (one batch, one
 lane, one code review, one UI review where a pixel moves: A18), A4
 (what a test pins and which mutant reds; the mechanics the
 implementer's), the vocabulary law, and every ruling below read against
@@ -128,8 +131,8 @@ receives focus (read layers focus their heading; peek hover previews
 pass `focusOnOpen: false`)"); three owners land on their own tick
 (TorDialog: `[autofocus]`, else its panel; TorFullscreen: its panel;
 TorPopover: K2 on its panel); TorSheet alone never lands: neither a
-first field nor a heading nor a frame. WHY THE STACK DOES NOT LAND FOR THE OWNER: at the push the
-container is EMPTY (the content teleports into it after `teleportTarget`
+first field nor a heading nor a frame. WHY THE STACK DOES NOT LAND FOR
+THE OWNER: at the push the container is EMPTY (the content teleports into it after `teleportTarget`
 is set), and a modal push must move focus off `#app` in the push
 itself: the push makes `#app` inert, a focused element in it becomes
 unfocusable, and the browser's fixup would drop the focus to `body`,
@@ -147,17 +150,43 @@ is the finding. THE RULING: THE LANDING IS TWO STEPS and both stand: the
 stack lands the container in the push; an owner whose keys ride an
 element below the container lands its own on its first tick. A layer
 whose focus stays on its container is a finding of ITS OWNER, never of
-the stack. TORSHEET OWES ITS LANDING (returned, section 8, the fix
-written): one `nextTick` in its open branch landing `frameEl` (the
-TorFullscreen shape); its two sheets share it.
+the stack. TORSHEET's LANDING IS THIS BATCH's OWN ITEM (the master's
+grant of 2026-12-11: no other lane owns the primitive): in its open
+branch, after the push and the teleport target, the frame is focused
+one tick later (`frameEl.value?.focus({ preventScroll: true })`, the
+TorFullscreen shape), and only while the focus still rests on the
+layer's container at that tick (a host payload that lands its own
+field on its mount keeps it: the two-step law one level down). The
+FRAME, never NDrawer's `role="dialog"` panel: the frame carries
+`tabindex="-1"` and the `pane-keydown` binding inside that panel, and
+a keydown on the parent never passes through the child. The frame
+joins the house's landing elements in painting no ring (`.tor-dlg`,
+`.tor-fs`, `.tor-pop`: `outline: none`; measured, no pixel moves
+today: the drawer clips the frame's outline, 0 pixels with the rule
+and without, either modality). The landing reaches every sheet mount
+(the report's, the registry's two, the case overview, the nav's More
+menu and the dashboards' More, the styleguide's four); the dialog's
+and the fullscreen's landings stand untouched.
+MEASURED ON THE TIP (jsdom, the sheet mounted closed then opened: the
+root `tor-sheet-right` holds focus two flushes on, a keydown on it
+unheard, one on the frame heard) AND THE LANDING EMULATED live (the
+frame focused the moment the sheet is up): at 390 touch the report's
+Defects sheet, opened by a tap and by Enter, lands the frame with the
+document's scroll unmoved and ArrowRight steps the pick with no tap
+into the body (the suggestion, then back); the registry's sheet at 820
+and at 390 lands the frame and ArrowRight steps its pager (1 / 15 to
+2 / 15); the nav's More menu at 390 (the bottom placement) lands the
+frame.
 THE ROOT's RING, measured and dismissed: after a KEYBOARD open the root
 matches `:focus-visible` (outline solid 1px in the house ring colour)
 and paints no pixel: the root spans the viewport exactly ([0, 0, 390,
 844]), an outline draws outside its box, and the sheet's mask covers
 the inside (a 4px inside ring forced on the root as a probe differences
 0 pixels against none); after a pointer open `:focus-visible` is false.
-WHAT MOVES: no code of `layers.ts`; its header gains the second step;
-`layers.spec.ts` gains the law's cell; the main spec gains the clause.
+WHAT MOVES: `TorSheet.vue` (the landing and the frame's outline rule);
+`torSheet.spec.ts`, `layers.spec.ts` and the journey gain their cells;
+`layers.ts` in comments only (the second step); the main spec gains
+the clause and the sheet's scenario.
 
 ## 4. Item 4: the single `measureShift` read, and the hosts' audit
 
@@ -222,6 +251,10 @@ journey cells in `web/tests/journey/popover-engine.e2e.ts` (J).
 | P5b | the trigger-begun road alike | the trigger's second click, 30 ms, a click: the panel stays and the count of true reports is one | the condition dropped: a second true |
 | J2 | a retake after a pick keeps the panel | the runs list's grouping picker, 1440 and 390 touch: the pick, the trigger clicked inside the exit (the clock held: the exit's timer installed and not run until the click landed, or a bounded retry that fails only when every attempt lost the race): the panel visible, one layer, `aria-expanded` true, focus inside it; the next click closes it | the report dropped: no panel, one layer, `aria-expanded` false (5 of 5 on the tip) |
 | L1 | the landing is two steps (a law's pin) | `pushLayer` with `focusOnOpen`: focus on the container in the push; a child appended and focused on a later tick holds it; the pop returns the opener from inside | the container focus dropped from the push: focus stays on the opener (an inert `#app` element in a browser); the pop's return dropped: the child keeps focus after the pop |
+| S1 | the sheet lands its frame (unit, `torSheet.spec.ts`) | mounted closed, `open` true, two flushes: `.tor-sheet-frame` exists and holds focus; the layer root does not | the landing dropped: the root holds focus (the tip: `DIV|layer-root`) |
+| S2 | the arrows are heard from the landing (unit) | a keydown dispatched on whatever holds focus after the open reaches `pane-keydown` (ArrowRight heard once) | the landing dropped: nothing heard (the tip: `[]`) |
+| S3 | a payload's own landing stands (unit) | a payload that focuses its input on mount: the input holds focus after the flushes | the guard dropped: the frame overrides the input |
+| J4 | a sheet's keys answer from the open (journey) | at 390 touch the report's Defects sheet by a tap and by Enter: the focus on `.tor-sheet-frame`, the scroll unmoved, ArrowRight steps the pick with no tap into the body; the registry's sheet at 820 and 390: the frame, ArrowRight steps its pager; the nav's More menu at 390: the frame | the landing dropped: the layer root, the arrows dead (4 of 4 on the tip), the pager still |
 | P6 | the shift is read again on the card's growth | `shiftIntoView`, the stubbed box [100, 474] reads -92; the box grown to [100, 574] and the size observer's callback fired: -192, inside the gutter | the observer dropped: -92 stands (the journey's red at every tier) |
 | P7 | the shift is read again on the follower's re-placement | the wrapper's `transform` rewritten (the follower moved the card 50 px right) with the stub following: the shift follows | the placement observer dropped: the old shift stands |
 | P8 | the engine's own writes never re-trigger the read | after the settled first read, three frames add no rect read | the filter dropped: a read per frame (the loop) |
@@ -264,6 +297,13 @@ this batch is written into that file).
    host's layout.
 7. **`layers.ts` moves in comments only**; a reviewer who finds a
    logic change there has found a zone breach.
+7b. **The sheet's landing against its hosts**: it runs one tick after
+   the open and only while the focus still rests on the container
+   (S3), so a payload's mount-time landing is never overridden; the
+   dirty ask's return focus reads the frame where it read the root
+   (Keep editing lands the frame either way); the exit's focus return
+   reads the layer as holding focus either way. The landing carries
+   `preventScroll` like item 1's: a landing never scrolls.
 8. **The leak's fix first (P9)**: the five stubs restored in their own
    cells and the `afterEach` assertion; the shuffled-seed run is the
    lane's own check, not a gate.
@@ -276,26 +316,34 @@ this batch is written into that file).
     390, 820 and 1024, both themes (before: scrolled, off-screen;
     after: on screen); item 2 the grouping picker's retake (before: no
     panel; after: the panel); item 4 the growth pair at 1440 and 390.
-    Items 3 and 5 move no pixel (an empty diff under every other
-    `web/src` path).
+    Item 3's landing moves no pixel (measured: the frame's outline is
+    clipped; pairs on the report's sheet, the registry's and the nav's
+    More menu at 390, both themes, are the proof); item 5 moves no
+    pixel (an empty diff under every other `web/src` path).
 
 ## 7. Zones, the deltas, the risks
 
 ZONES: `web/src/components/ui/TorPopover.vue`; `web/src/components/ui/layers.ts`
-(comments); `web/styleguide/TorPopover.md` (the K2 row and the
-`shiftIntoView` row); `web/tests/ui/TorPopover.spec.ts`;
-`web/tests/ui/layers.spec.ts`; `web/tests/journey/popover-engine.e2e.ts`
-(new). OUTSIDE: TorDialog, TorSheet, every TorPopover host, the picker
-files, FilterGroupsEditor, the Settings view. THE DELTAS, every MODIFIED
+(comments); `web/src/components/ui/TorSheet.vue` (the landing and the
+frame's outline rule; the master's grant); `web/styleguide/TorPopover.md`
+(the K2 row and the `shiftIntoView` row); `web/tests/ui/TorPopover.spec.ts`;
+`web/tests/ui/layers.spec.ts`; `web/tests/ui/torSheet.spec.ts`;
+`web/tests/journey/popover-engine.e2e.ts` (new). OUTSIDE: TorDialog,
+every TorPopover host, every sheet's host (the report view, DefectsView,
+CasesView, BottomBar, DashboardTabs), the picker files,
+FilterGroupsEditor, the Settings view. THE DELTAS, every MODIFIED
 block cut from the CURRENT main spec by the lane's assembler
 (`build-deltas.py`, its `--check` the landing's gate), zero words lost:
 design-system's "The popover keyboard contract" (K2's clause; the
 scenario "An open never scrolls the document") and "Law L38, one popover
 engine" (the retake's report and its scenario; the second read and its
-scenario); web-ui-shell's "Modal containment" (the two-step landing and
-its scenario: the layer stack's law lives there). web-ui-settings: no
+scenario); web-ui-shell's "Modal containment" (the two-step landing,
+its scenario and the sheet's: the layer stack's law lives there). web-ui-settings: no
 scenario of it names the description popover; none moves.
-RISKS: (a) `preventScroll` at the open leaves a too-tall panel's lower
+RISKS: (a0) the sheet's landing reaches seven product mounts: a payload
+that relied on the root holding focus (none found: every focus return
+reads the layer, and the ask returns to the frame) would see the frame
+instead; (a) `preventScroll` at the open leaves a too-tall panel's lower
 part to the reader's scroll, as on every non-scrolling page today; (b)
 the retake's report makes the host-begun road visible where it was a
 ghost: the enter motion plays again, as on the engine-begun road; (c)
@@ -305,16 +353,11 @@ the re-read adds an observer per open panel, dropped at the unmount;
 
 ## 8. The returned items
 
-- **TORSHEET's LANDING** (P2 by impact: the arrows dead from every
-  sheet's open; a screen reader hears no dialog until a tap): in
-  `TorSheet.vue`'s open branch, after the push and the teleport
-  target, `void nextTick(() => frameEl.value?.focus())` (the
-  TorFullscreen shape); a unit cell in its spec (the frame holds focus
-  after the open) and the phone batch's journey pins that read "after
-  a tap into the body" re-pinned to "from the open". Zones:
-  `TorSheet.vue`, `web/tests/ui/torSheet.spec.ts`, two journey files.
-  A zone grant of those to this lane would close it in the same train
-  with no engine change: the master's call.
+- **THE PHONE BATCH's JOURNEY PINS THAT TAP INTO THE BODY**
+  (`report-defects-sheet.e2e.ts`: "after a tap into the body") stay
+  green and true after this change (the tap lands the frame as the
+  landing now does); dropping the tap is their owner's, the
+  test-mechanics class, not owed.
 - **THE SETTINGS GENERAL AND LABELS SECTIONS' DOCUMENTS OVERFLOW**
   (644 and 2581 px of range at 390; 322 and 2227 at 1024): the shell
   should scroll, the document not (the bottom bar lifts with the page:

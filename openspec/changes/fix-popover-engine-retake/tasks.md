@@ -29,7 +29,11 @@ FIRST and read RED on the tip where design 5 says red.
 - [x] 0.3 Item 2 measured on both roads (jsdom and live, five trials); the
       report ruled CONDITIONAL (a host-begun close alone).
 - [x] 0.4 Item 3 RULED (the two-step landing; the owner's finding); the
-      root's ring measured and dismissed; TorSheet returned with its fix.
+      root's ring measured and dismissed; TorSheet's landing measured
+      red in jsdom (the root holds focus, a keydown on it unheard) and
+      emulated live (the frame; the arrows step; the scroll unmoved;
+      no ring pixel) and TAKEN AS THIS BATCH's ITEM by the master's
+      grant of 2026-12-11.
 - [x] 0.5 Item 4's audit taken on all five hosts with the font held; no
       host's fix returned; the growth's red taken at four tiers.
 - [x] 0.6 Item 5 measured: not already fixed, live and order-dependent
@@ -74,16 +78,32 @@ FIRST and read RED on the tip where design 5 says red.
 - [ ] 3.4 Green after; the mutants run and red: the report dropped (P3,
       P4, J2), the condition dropped (P5, P5b: a second true).
 
-## 4. Item 3: the landing's law pinned, the sheet returned
+## 4. Item 3: the landing's law pinned, and the sheet lands its frame
 
 - [ ] 4.1 Write L1 in `web/tests/ui/layers.spec.ts` (a law's pin): green
       on the tip; its mutants red (the container focus dropped from the
       push; the pop's return dropped).
 - [ ] 4.2 `layers.ts`'s header gains the second step (comments only; a
       reviewer who finds logic there finds a zone breach).
-- [ ] 4.3 The handoff carries section 8's returns verbatim (TorSheet's
-      landing with its fix; the Settings General and Labels sections'
-      overflow; the four fixed-width hosts sound).
+- [ ] 4.3 Write S1, S2 and S3 in `web/tests/ui/torSheet.spec.ts`; read S1
+      and S2 RED on the tip (the layer root holds focus; a keydown on
+      it unheard), S3's payload cell green by construction.
+- [ ] 4.4 `TorSheet.vue`: in the open branch, after the push and the
+      teleport target, the frame focused one tick later
+      (`frameEl.value?.focus({ preventScroll: true })`), only while the
+      focus still rests on the layer's container; the frame's
+      `outline: none` (the house's landing elements); the header's
+      sentence.
+- [ ] 4.5 Write J4 (the report's Defects sheet by a tap and by Enter at
+      390 touch, the registry's sheet at 820 and 390, the nav's More
+      menu at 390); read RED on the tip (the root; the arrows dead 4 of
+      4; the pager still).
+- [ ] 4.6 Green after; the mutants run and red: the landing dropped (S1,
+      S2, J4), the guard dropped (S3: the frame overrides the payload's
+      field).
+- [ ] 4.7 The handoff carries section 8's returns verbatim (the phone
+      batch's taps into the body; the Settings General and Labels
+      sections' overflow; the four fixed-width hosts sound).
 
 ## 5. Item 4: the shift is read again while the panel is open
 
@@ -112,6 +132,8 @@ FIRST and read RED on the tip where design 5 says red.
       `dev lint` ONCE, at the end.
 - [ ] 6.3 The handoff: the files-touched list complete; the web surfaces
       named for the UI review (the Settings General section, the runs
-      list's grouping picker, the page header's description popover);
-      the before/after pair facts of items 1, 2 and 4; items 3 and 5
-      move no pixel (an empty diff under every other `web/src` path).
+      list's grouping picker, the page header's description popover,
+      the sheets: the report's, the registry's and the nav's More menu
+      at 390); the before/after pair facts of items 1, 2 and 4, and
+      item 3's no-pixel proof (the frame's outline clipped); item 5
+      moves no pixel (an empty diff under every other `web/src` path).
