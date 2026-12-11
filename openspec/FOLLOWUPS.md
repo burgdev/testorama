@@ -29095,3 +29095,51 @@ lane; the server defect's spec lane until approval); nothing finished,
 nothing unledgered. OPEN CHANGES: fix-house-picker-models-2 (in round
 4) and fix-filter-group-membership-persist (in round 2). IN FLIGHT:
 two.
+
+## Beat (02:15, Dec 11): the server defect's spec APPROVED in round 2 (three folds, landed through the lane's assembler); its implementation opened
+
+THE SERVER DEFECT's SPEC, round 2 (GLM-5.4; PRE-REVIEW; the leaner
+brief: one spec file, no server, the mutants replayed): APPROVED WITH
+THREE VERBATIM FOLDS, no new logic defect in the fixed text. The
+forty-three patches re-run from round 1's own script: byte-equal to the
+reviewer's copies; the current deltas byte-equal to the direct patches
+AND to the patched script's rebuild; the lane's additions reproducing
+HEAD's documents byte for byte; w2, w3 and w8 replayed: the tip six red,
+the fix eight of eight, each mutant redding exactly the lane's cells.
+THE RULINGS: F1 SOUND (success a function of the request's kind and the
+response alone, never the prior row: SavedFilter's group is omitempty
+and the handler always answers the row, so no group is a fact of the
+ANSWERED ROW); F3 DECIDABLE FROM THE LAW (the hit band 44 tall centred,
+a later sibling winning the overlap; the chip grammar's lines 20 tall
+and 24 apart: so a gap of at least 24 under a coarse pointer; THE FINE
+LEG CONFLICTS WITH NOTHING: 24 minus 20 is already the grammar's gap,
+so NO gap on a fine pointer, where a 24 gap would move pixels at 1440);
+F4 and F5's mutants red exactly their pins (M11: P4 and P8; M12: P9
+while the golden passes in the same run); the deltas an in-order
+subsequence of their main blocks with zero removed; the word counts
+balancing at every step. TWO OF THE LANE's EIGHT ADDITIONS found slightly
+overstated and folded true: every line but a group's last eaten is in
+truth EVERY REMOVE WITH ONE UNDER IT on the next line (a five-member
+group wraps four and one: one of four eaten); the five-chip row's two
+buttons sit on its SECOND line as written, not a third. THREE FOLDS
+LANDED (9224aa4b; seven patches over five files: the delta's mirrored
+into the lane's assembler): the unassign's success rides on A ROW
+CARRYING NO GROUP (an answer carrying no row speaks the error: the
+lane's own probe had written the absence of a group on a missing row,
+which would have spoken success over no answer); which removes the next
+line eats; the five-chip row's lines. THE DELTA SCRIPT's OWN CHECK, run
+by the master in the lane's clone before the files were brought over:
+on disk equal to the derivation for both deltas, zero words lost. THE
+FINE INSET will be the house's FIRST fine-pointer rule (46 coarse rules,
+none fine; no law forbids it: an observation for the code review). A
+refused unassign has no named cell (it rides the same catch: the code
+review reads it). THE IMPLEMENTATION OPENED (GLM-5.4): the server half
+(the create and the update refuse a scope group named outside the group
+scope before any role is asked; the OpenAPI and its JSON); the web half
+(the editor assigns by the display group's name and speaks success only
+on the membership asked for; the chip's remove takes both floors with
+the wrapped lines' gap under a coarse pointer); the pins from the spec
+lane's probe cells; the pairs for the UI review. The spec's lane
+archived (its spec approved). THE ROSTER: RUNNING (two on GLM-5.4: the
+picker batch's round 4; the server defect's implementation); PARKED (the
+picker spec's lane). IN FLIGHT: two.
