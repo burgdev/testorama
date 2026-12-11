@@ -29442,3 +29442,55 @@ nothing unledgered; one scratch server, the picker lane's own.
 OPEN CHANGES: fix-house-picker-models-2 (in code) and
 fix-filter-group-membership-persist (landed, its close pending the
 micro). IN FLIGHT: three (with the micro).
+
+## Beat (05:27, Dec 11): THE MICRO CLOSED (archived 77bde43e) and THE SERVER DEFECT CLOSED (archived 119e990c): the membership persists, LIVE on the demo with a binary rebuilt from the checked tree; THE WHOLE UNIT SUITE GREEN
+
+THE MICRO's REVIEW (GLM-5.4; A13's one review; PRE-REVIEW): APPROVED
+WITH TWO VERBATIM FOLDS, no fix round: sixteen mutants replayed, all as
+owed (the pin's eleven: a part dropped, the token swapped, the rule
+under a media, a comment grown green, a fourth part green, the rule
+commented out red where the old expression would have matched it; the
+delta's five); the delta the main block word for word plus its two
+insertions (798 words, lost 0, gained 173); every law line traced to
+the tree or a ledger beat but one. THE FOLDS, and the first is the
+day's own lesson turned on itself: item 2c's new parenthetical in the
+base sheet (the fine-pointer floor is the component's own inset under a
+fine-pointer media query) was UNTRUE of the tree's only pre-existing
+fine inset, the entity id's, written BARE (a negative outset padding to
+the same 24: the membership review's search for a centred inset had
+missed it): a finding from a reading, the very hypothesis this micro's
+own lesson names: the corrected line names BOTH grammars (a primitive
+that owns its coarse rule too writes it bare; a tor-hit wearer's stands
+under the media query, never bare); the second scopes the styleguide's
+floors line to tor-hit wearers so its letter no longer outlaws the bare
+inset the same bullet names as the house technique. Both landed
+(f38b60f1; the guard's word-anchor missing the comment's star prefixes:
+applied on its declared span). THE MICRO LANDED (a1294267: thirteen
+files inside A13's classes) and CLOSED: the master's ticks (410bb34c:
+twenty); the archive simulated (design-system's floors requirement
+modified: 173 words gained, none lost) and then real (77bde43e). THE
+WHOLE UNIT SUITE ON THE TIP: 320 files, 5161 passed, one skipped, ZERO
+failed, no unhandled error: the server defect's train check completed
+(its journey and cell results stood from its own run: 393 and 34, none
+failed). THE SERVER DEFECT CLOSED: the master's ticks (twenty-two); the
+archive simulated (auth-tenancy's scoping requirement and
+web-ui-settings' grouped filters modified: 621 and 462 words gained,
+none lost) and then real (119e990c); 30 specs valid. THE DEMO REBUILT
+ON BOTH SIDES: the web bundle by hand under the compile slot, then the
+restart, which builds the binary (05:27) with the server defect's Go
+change and the embedded bundle: 200 on 0.0.0.0:8670 serving the dist's
+own bundle (index-DZHjWwm_.js); the shared manifest intact; the tree
+clean; /home 84.8 percent (the threshold 88). BOTH LANES ARCHIVED (the
+micro's and the server defect's implementer). THE NEW MODEL's TALLY:
+FOUR OF ITS FIVE CHANGES CLOSED AND LIVE (the test mechanics, the
+contrast sites, the phone tier, the server defect) and the micro with
+them; the fifth (the picker models) in code. THIRTEEN changes archived
+since Dec 10. OPEN CHANGES: fix-house-picker-models-2 alone. THE
+QUEUE's HEAD: the group row at the phone tier (its wrap; the icon
+buttons' floor); the popover batch (the settings description popover
+off-screen at every width up to 1024 first; the retake; the layer-root
+focus; the engine's single measure); the next test batch (the seven
+regex-over-text rows; the dialog wrapper leak by class; the twenty-two
+post-law waits; the pattern spec's transient read; the void awaits; the
+inline cancels' guard across the house); the contrast gate's mechanics;
+the UI evidence rig; the scanner's cross-file arm.
