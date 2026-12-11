@@ -29038,3 +29038,46 @@ same lane, woken on a prompt. THE MASTER's HAND: the message malformed
 once more before it went (the tenth slip of its kind). THE ROSTER:
 RUNNING (two on GLM-5.4: the picker batch's round 4; the server
 defect's fix round); PARKED (the picker spec's lane). IN FLIGHT: two.
+
+## Beat ($T, Dec 11): the server defect's FIX ROUND landed (6eb25632: forty-three patches through the reviewer's own script); round 2 opened under a leaner brief
+
+THE SERVER DEFECT's FIX ROUND (the same lane; one commit; five files):
+ALL FORTY-THREE PATCHES applied from the reviewer's own patches.py
+unmodified; the five delta patches through the lane's script, the
+rebuilt deltas BYTE-EQUAL to the direct patches' result; the six files
+byte-identical to the reviewer's copies before the lane's own
+additions; WORD COUNTS per file balancing exactly (the proposal 2065
+minus 219 plus 435 is 2281; the design 2009 minus 429 plus 991 is
+2571; the tasks 1114 minus 398 plus 638 is 1354; both deltas and the
+script likewise). THE FIVE ITEMS, each with its measure: F1 THE
+UNASSIGN's SUCCESS ruled on the membership asked for (the name after an
+assign; no group after an unassign: the response never carries the
+group): its new pin W2b red on the tip and green with the change, two
+mutants red; F2 THE FINE LEG: a 24 by 24 inset under a fine pointer: 39
+of 39 removes at least 24 by 24 at 1440, the painted boxes unchanged;
+F3 THE WRAPPED LINES, MEASURED (five, ten and twenty-four members at
+390 touch in both themes, the floor emulated): WITHOUT the lines' pitch
+26 of 39 removes at 44 by 24, every line but a group's last eaten by the
+next line's remove; WITH a row gap of 24 (the lines 44 apart) 39 of 39
+at least 44 by 44; a real tap three px inside a second line's remove
+removed the chip with zero failed fetches; F4 the create's order: P4
+and P8 red on the tip and green with the change, M11 reding both; F5
+THE OPENAPI pinned: P9 red on the tip, green with the zone, M12 reding
+P9 while the golden stays green. The five folds applied; the master's
+three calls done (the evidence README; the three glitched mutants re-run
+clean; the row's own wrap at 390 measured: the ten-chip row 120 tall as
+written and 184 with the floor). THE LANE's EIGHT ADDITIONS beyond the
+forty-three, each recorded with before and after and kept (two mutants'
+lists extended to the new pin; an oracle naming the two-line wrap; the
+count of mutants run; a re-measure sentence; the emulation named; a
+hazard for the master's call). One note for the implementer: the lane's
+first emulation set the row gap with a bare style tag and a scoped rule
+outranked it: inside the component's own block a later rule wins by
+order. LANDED at 6eb25632 (the design 271; the tasks 149; both deltas
+check ok, lost words 0 and 0). ROUND 2 OPENED on GLM-5.4 UNDER THE
+NIGHT's LESSON: re-measure only what the two records disagree on; where
+the fix lane's and round 1's numbers agree, read their logs and replay
+the mutants alone; at most one server, and only for a disagreement.
+THE ROSTER: RUNNING (two on GLM-5.4: the picker batch's round 4; the
+server defect's round 2); PARKED (the picker spec's lane; the server
+defect's spec lane until approval). IN FLIGHT: two.
