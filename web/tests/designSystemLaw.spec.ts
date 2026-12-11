@@ -42,7 +42,7 @@ import { join, relative } from 'node:path'
 import { allureIcons } from '@allurereport/web-components/core'
 import { ANATOMY_LAW_IDS, LAW_IDS } from './designLaw/laws'
 import { ANATOMY_EXEMPT, KEPT_FILES, L28_LICENSED_FILES, MIGRATED_VIEWS } from './designLaw/migratedViews'
-import { runLaw, violationsOf, waivedCountOf, reachOf, missingSince, closeoutGaps, migratedPaths, l21CrossFilePlacements, type Files, type LawContext, type Violation } from './designLaw/scan'
+import { runLaw, violationsOf, waivedCountOf, reachOf, missingSince, closeoutGaps, migratedPaths, l21CrossFilePlacementsWithCounts, type Files, type LawContext, type Violation } from './designLaw/scan'
 
 const webRoot = join(import.meta.dirname, '..')
 
@@ -359,9 +359,14 @@ describe('the design-system law ratchet (L1–L25, L37 to L39, §4.3)', () => {
     expect(runLaw('L39', new Map(vues.map((f) => [f, corpus.get(f)!])), false, LAW_CTX)).toEqual([])
   })
 
-  it('L21 (fix-contrast-gate-mechanics, G4 and K6): the widened scan reads ZERO on the corpus; the cross-file arm finds exactly four at-rest TorEntityId placements (ResultDefectLinks option row and match row, ResultDefectsTab two selected rows), each withdrawn through its host step-up', () => {
+  it('L21 (fix-contrast-gate-mechanics, G4, K6 and F1 cost bound): the widened scan reads ZERO on the corpus; the cross-file arm finds exactly four at-rest TorEntityId placements, each withdrawn through its host step-up, and blanks/parses each .vue file at most once', () => {
     expect(runLaw('L21', corpus, true, LAW_CTX)).toEqual([])
-    const entries = l21CrossFilePlacements(corpus)
+    const vueCount = [...corpus.keys()].filter((f) => f.startsWith('web/src/') && f.endsWith('.vue')).length
+    const { entries, counts } = l21CrossFilePlacementsWithCounts(corpus)
+    expect(counts.blankComments, 'G7 F1: blankComments at most once per .vue file').toBeLessThanOrEqual(vueCount)
+    expect(counts.templateTree, 'G7 F1: templateTree at most once per .vue file').toBeLessThanOrEqual(vueCount)
+    expect(counts.vueComponentImports, 'G7 F1: vueComponentImports at most once per .vue file').toBeLessThanOrEqual(vueCount)
+    expect(counts.styleBlocks, 'G7 F1: styleBlocks gated in both passes (far below Pass 1 + Pass 2 over all .vue files)').toBeLessThan(vueCount)
     expect(entries, 'exactly four at-rest cross-file placements on the tree').toHaveLength(4)
     const summary = entries
       .map((e) => ({

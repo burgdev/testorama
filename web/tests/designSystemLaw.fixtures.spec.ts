@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { runLaw, reachOf, missingSince, migratedPaths, textOutsideBlocks, waivedCountOf, l21CrossFilePlacements, type Files, type LawContext } from './designLaw/scan'
+import { runLaw, reachOf, missingSince, migratedPaths, textOutsideBlocks, waivedCountOf, l21CrossFilePlacements, l21CrossFilePlacementsWithCounts, type Files, type LawContext } from './designLaw/scan'
 import { ANATOMY_LAW_IDS, LAW_IDS, L39_GRAMMAR_LINE, type AnatomyLawId } from './designLaw/laws'
 import {
   ANATOMY_EXEMPT,
@@ -866,6 +866,57 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
       '</style>',
     ].join('\n')
     expect(runLaw('L21', new Map([[CHILD, classlessPlainRoot], [HOST, hostWith()]])), 'G3: classless plain root reads no root class').toEqual([])
+  })
+
+  it('L21: G7 (F1 cost bound) — l21CrossFilePlacements blanks and parses each .vue file at most once and parses styleBlocks only for muted candidates and parents importing them', () => {
+    const CHILD = 'web/src/components/ui/ToyId.vue'
+    const PLAIN_CHILD = 'web/src/components/ui/PlainBadge.vue'
+    const HOST = 'web/src/components/fixture/ToyHost.vue'
+    const files: Files = new Map([
+      [CHILD, '<template>\n  <span class="toy-id">{{ id }}</span>\n</template>\n<style scoped>\n.toy-id { color: var(--color-text-muted); }\n</style>'],
+      [PLAIN_CHILD, '<template>\n  <span class="badge">{{ label }}</span>\n</template>\n<style scoped>\n.badge { color: var(--color-text-primary); }\n</style>'],
+      [
+        HOST,
+        [
+          '<script setup lang="ts">',
+          "import ToyId from '@/components/ui/ToyId.vue'",
+          '</script>',
+          '<template>',
+          '  <div class="row active">',
+          '    <ToyId :id="x" />',
+          '  </div>',
+          '</template>',
+          '<style scoped>',
+          '.row.active { background: var(--color-control-bg-hover); }',
+          '</style>',
+        ].join('\n'),
+      ],
+    ])
+    // five unrelated parents importing a non-muted component (no --color-text-muted)
+    for (let k = 0; k < 5; k++) {
+      files.set(
+        `web/src/components/fixture/Unrelated${k}.vue`,
+        [
+          '<script setup lang="ts">',
+          "import PlainBadge from '@/components/ui/PlainBadge.vue'",
+          '</script>',
+          '<template>',
+          '  <div class="box"><PlainBadge :label="x" /></div>',
+          '</template>',
+          '<style scoped>',
+          '.box { background: var(--color-control-bg); }',
+          '</style>',
+        ].join('\n'),
+      )
+    }
+    const vueCount = files.size // 8 .vue files
+    const { entries, counts } = l21CrossFilePlacementsWithCounts(files)
+    expect(entries.map((e) => `${e.parent}:${e.mountLine}:${e.violates}`)).toEqual([`${HOST}:6:true`])
+    expect(counts.blankComments, 'blankComments runs at most once per .vue file').toBeLessThanOrEqual(vueCount)
+    expect(counts.templateTree, 'templateTree runs at most once per .vue file').toBeLessThanOrEqual(vueCount)
+    expect(counts.vueComponentImports, 'vueComponentImports runs at most once per .vue file').toBeLessThanOrEqual(vueCount)
+    // Pass 1 parses only ToyId.vue (1); Pass 2 parses only ToyHost.vue (1) — none of the 6 unrelated files
+    expect(counts.styleBlocks, 'styleBlocks runs only for muted candidates in Pass 1 and parents importing a muted component in Pass 2').toBe(2)
   })
 
   it('L22: the text-opacity ban (quieter text picks a token)', () => {

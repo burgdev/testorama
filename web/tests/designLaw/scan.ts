@@ -108,6 +108,7 @@ function cssBlocks(content: string): CssBlock[] {
  *  The anatomy’s `styleRules` shape over cssBlocks (which keeps a
  *  nested at-rule’s rules inlined in the wall’s body). */
 function styleBlocks(file: string, content: string): CssBlock[] {
+  if (activeScanCounts) activeScanCounts.styleBlocks++
   if (isCss(file)) return cssBlocks(content)
   if (!isVue(file)) return []
   const out: CssBlock[] = []
@@ -671,6 +672,7 @@ const ICON_LADDER = new Set([12, 14, 16, 20, 24])
  *  in a .vue template, where quotes are NOT tracked (an apostrophe in
  *  prose is not a string delimiter). */
 export function blankComments(file: string, content: string): string {
+  if (activeScanCounts) activeScanCounts.blankComments++
   if (!/\.(vue|ts|css)$/.test(file)) return content
   const out = content.split('')
   const blank = (from: number, to: number): void => {
@@ -881,9 +883,11 @@ const L21_BUILTIN_WRAPPERS = new Set([
 /** the `.vue` component imports declared in a `.vue` file's `<script>`
  *  blocks (default, named, or combined; `import type` ignored), keyed by
  *  `keyOf(localName)` so PascalCase and kebab-case mounts share one key. */
-function vueComponentImports(file: string, content: string): Map<string, string> {
+function vueComponentImports(file: string, content: string, preBlanked?: string): Map<string, string> {
+  if (activeScanCounts) activeScanCounts.vueComponentImports++
   const out = new Map<string, string>()
-  const view = blankComments(file, content)
+  const view = preBlanked ?? blankComments(file, content)
+  if (!view.includes('.vue')) return out
   const resolveSpec = (spec: string): string | null => {
     if (spec.startsWith('@/')) return `web/src/${spec.slice(2)}`
     if (spec.startsWith('.')) {
@@ -1816,9 +1820,10 @@ const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'i
 const keyOf = (tag: string): string => tag.toLowerCase().replace(/-/g, '')
 const TAG_NAME = /^[a-zA-Z][\w-]*/
 
-function templateTree(file: string, content: string): TplNode | null {
+function templateTree(file: string, content: string, preBlanked?: string): TplNode | null {
+  if (activeScanCounts) activeScanCounts.templateTree++
   if (!isVue(file)) return null
-  const view = blankComments(file, content)
+  const view = preBlanked ?? blankComments(file, content)
   const open = /(^|\n)<template\b/.exec(view)
   if (!open) return null
   const from = open.index + open[0].length
@@ -2814,6 +2819,34 @@ export interface CrossFileEntry {
   violates: boolean
 }
 
+/** per-call helper-invocation counts for `l21CrossFilePlacementsWithCounts`
+ *  (F1 cost pin: bounds blanking and parsing to at most once per .vue file) */
+export interface CrossFileScanCounts {
+  blankComments: number
+  templateTree: number
+  vueComponentImports: number
+  styleBlocks: number
+}
+
+let activeScanCounts: CrossFileScanCounts | null = null
+
+/** run `l21CrossFilePlacements` while counting invocations of `blankComments`,
+ *  `templateTree`, `vueComponentImports` and `styleBlocks` (the cost pin's
+ *  pure oracle — zero module-level cache, identical entries). */
+export function l21CrossFilePlacementsWithCounts(files: Files): {
+  entries: CrossFileEntry[]
+  counts: CrossFileScanCounts
+} {
+  const counts: CrossFileScanCounts = { blankComments: 0, templateTree: 0, vueComponentImports: 0, styleBlocks: 0 }
+  const prev = activeScanCounts
+  activeScanCounts = counts
+  try {
+    return { entries: l21CrossFilePlacements(files), counts }
+  } finally {
+    activeScanCounts = prev
+  }
+}
+
 /** G7 (L21, the cross-file arm; fix-contrast-gate-mechanics, design 4):
  *  pure helper exposing every at-rest cross-file placement on a file set
  *  (parent, mount line, child file, child muted root rule, each placement
@@ -2862,17 +2895,23 @@ export function l21CrossFilePlacements(files: Files): CrossFileEntry[] {
     contenders: { block: CssBlock; maxClasses: number }[]
   }
 
-  // Pass 1: index every .vue component's root classes (for nested-mount
-  // class propagation) and its G7 muted root rules + child-side contenders
+  // Pass 1: blank, parse template, and read imports ONCE per .vue file
+  // (stored in a per-call local map — 100% pure, no module-level cache);
+  // index every component's root classes and its G7 muted root rules +
+  // child-side contenders (skipping styleBlocks when rootClasses is empty
+  // or the file does not mention `--color-text-muted`).
+  const parsed = new Map<string, { tree: TplNode; imports: Map<string, string> }>()
   const componentRoots = new Map<string, string[]>()
   const mutedComponents = new Map<string, ChildMutedComponent>()
   for (const [file, content] of files) {
     if (!src(file) || !isVue(file)) continue
-    const tree = templateTree(file, content)
+    const view = blankComments(file, content)
+    const tree = templateTree(file, content, view)
     if (!tree) continue
     const branches = rootBranches(tree)
     if (!branches.length) continue
-    const childImports = vueComponentImports(file, content)
+    const childImports = vueComponentImports(file, content, view)
+    parsed.set(file, { tree, imports: childImports })
     const rendered = branches.map((b) => renderedRoot(b, childImports))
     const perBranchStatic = rendered.map((r) => (r ? staticClassesOf(r) : []))
     const rootClasses = new Set<string>(perBranchStatic[0] ?? [])
@@ -2880,11 +2919,12 @@ export function l21CrossFilePlacements(files: Files): CrossFileEntry[] {
       for (const c of [...rootClasses]) if (!bc.includes(c)) rootClasses.delete(c)
     }
     if (rootClasses.size) componentRoots.set(file, [...rootClasses])
-    const branchUnion = new Set<string>(rendered.flatMap((r) => (r ? elementClasses(r.attrs) : [])))
-    const blocks = styleBlocks(file, content)
-    if (!blocks.length || !rootClasses.size) continue
-    const childLines = content.split('\n')
     const anyBranchBearsWords = rendered.some((r) => r !== null && r.bearsWords)
+    if (!rootClasses.size || !anyBranchBearsWords || !content.includes('--color-text-muted')) continue
+    const blocks = styleBlocks(file, content)
+    if (!blocks.length) continue
+    const branchUnion = new Set<string>(rendered.flatMap((r) => (r ? elementClasses(r.attrs) : [])))
+    const childLines = content.split('\n')
     const contenders: { block: CssBlock; maxClasses: number }[] = []
     const mutedRootRules: ChildMutedRootRule[] = []
     for (const b of blocks) {
@@ -2899,7 +2939,6 @@ export function l21CrossFilePlacements(files: Files): CrossFileEntry[] {
       if (/:disabled|aria-disabled|\.disabled\b/.test(b.selector)) continue
       if (lineIsWaived(childLines, b.line - 1, 'L21')) continue
       if (/(?:^|[;{])\s*background(?:-color)?\s*:/.test(b.body)) continue
-      if (!anyBranchBearsWords) continue
       mutedRootRules.push({ block: b, selector: b.selector.trim(), line: b.line, parts: partTokens })
     }
     if (mutedRootRules.length) {
@@ -2908,15 +2947,21 @@ export function l21CrossFilePlacements(files: Files): CrossFileEntry[] {
   }
   if (!mutedComponents.size) return []
 
-  // Pass 2: walk every parent .vue template and evaluate mounts under at-rest fills
+  // Pass 2: reuse Pass 1's parsed { tree, imports } and evaluate ONLY parents
+  // that actually import a component in `mutedComponents`
   const globalFillRules = l21GlobalFillRules(files)
   const entries: CrossFileEntry[] = []
-  for (const [file, content] of files) {
-    if (!src(file) || !isVue(file)) continue
-    const imports = vueComponentImports(file, content)
+  for (const [file, { tree, imports }] of parsed) {
     if (!imports.size) continue
-    const tree = templateTree(file, content)
-    if (!tree) continue
+    let importsMuted = false
+    for (const target of imports.values()) {
+      if (mutedComponents.has(target)) {
+        importsMuted = true
+        break
+      }
+    }
+    if (!importsMuted) continue
+    const content = files.get(file)!
     const parentBlocks = styleBlocks(file, content)
     const ownFillRules: FillRule[] = []
     for (const b of parentBlocks) {
