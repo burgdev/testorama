@@ -31602,3 +31602,21 @@ style guide's layering; the trigger's boxes at every tier). THE ROSTER:
 RUNNING five (two code reviews on 5.4; two re-reviews on 5.3; the
 implementers parked: the gate's, Stage A's, the narrow-tier's). IN
 FLIGHT: three.
+
+## Beat (21:07, Dec 11, the board): the two checks green through their builds and cells (their seed steps the changed seed script, rc 0 on both: Stage A proven live), the journeys running; four reviews alive; the third check queued
+
+THE CHECKS: the gate's (cgm) and Stage A's (tmb2a): the web build, the
+types, the Go build, the plugin build, the seeds (THE CHANGED SEED
+SCRIPT: rc nought on both), the three visual cell files rc nought; the
+journey batteries running since 21:05; the narrow-tier fix's
+queued for a slot behind them. THE ROSTER: mine running four (the gate's
+code review and Stage A's on 5.4; the narrow-tier code and UI
+re-reviews on 5.3; all writing this minute); the owner's two elsewhere;
+six on the board: the cap; none errored; the three implementers parked
+until their changes close. THE BOX: load 10 (two batteries and four
+lanes), /home 85 percent, 11 GB free; the demo 200 on 8670 serving the
+popover batch's bundle (the narrow-tier batch not on the demo until it
+closes); the sleep inhibitor held; both compile slots taken by the
+checks. THE TREE clean and pushed (65a968e0). NOTHING OWED: no verdict
+unledgered, no lane to wake; the serial battery on the tip when the
+slots free; the cut on the owner's word after a green one.
