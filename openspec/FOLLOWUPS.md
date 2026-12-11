@@ -29817,10 +29817,52 @@ zone map; the deltas where the letter moves; the tasks). THE SPEC
 LANDED at a0a898fa (five files, 983 lines, inside its folder, no
 overlap); its review opens on the amendment. THE TYPOS GATE caught the
 master: the ledger's own beat named the narrow-tier clone's branch as
-words (nto-spec: the gate reads nto as a misspelling of not: three over
+words (the clone's branch name: the gate reads its first syllable as a
+misspelling of not: three over
 the recorded two); corrected in the ledger (437fd0c2; the branch name
 left out), the gate at two; the hand's law stands (the gate before
 every ledger commit), and its lesson: a clone's branch name is never
 prose. THE ROSTER: RUNNING three on GLM-5.4 (the cap): the picker
 batch's fix round; the narrow-tier batch's spec; the popover spec's
 amendment. IN FLIGHT: three.
+
+## Beat (08:17, Dec 11): THE POPOVER SPEC AMENDED (TorSheet's landing taken in, : the design 379 lines, three deltas with zero words lost, the sheet's landing measured live on three sheets); THE MASTER's HAND corrected: the ledger beat's gates ran BEFORE the beat was appended
+
+THE AMENDMENT (the grant; rebased onto the landed tip; the design-system
+delta byte-identical to the landed one): TorSheet's landing is item 3's
+own: the frame focused one tick after the push and the teleport
+(preventScroll; only while the focus still rests on the layer's
+container, so a payload's own landing at mount stands), the frame and
+not the drawer's dialog panel (the pane's keydown binding is the
+frame's: a keydown on the parent never passes through the child), no
+outline on the frame, like every landing element of the house; the
+root-landing stands for the dialog; the return left section 8. MEASURED
+FOR IT on the tip: jsdom red (the root holds the focus two flushes on;
+a keydown on it unheard, on the frame heard); the landing emulated live
+lands the frame on the report's Defects sheet by tap and by Enter (the
+arrows step with no tap, the scroll unmoved), the registry's sheet at
+820 and 390 (its pager steps from page one to two), and the nav's More
+menu; the frame's outline nought pixels either modality. PINS S1, S2,
+S3 (unit, torSheet.spec.ts) and J4 (journey), each with its mutant (the
+landing dropped: the root, the arrows dead four of four; the guard
+dropped: the frame overrides the payload's field). THE ZONE takes
+TorSheet.vue and torSheet.spec.ts in; every sheet's host named outside;
+the landing's reach recorded (seven product mounts). THE TASKS: 31 ids
+(seven done, twenty-four open). THE DELTAS re-cut from the current main
+spec: design-system's two requirements unchanged (205 and 413 words
+gained, none lost); web-ui-shell's modal containment: 303 words gained
+(the two-step landing names the sheet among the owners; a second
+scenario: a sheet's keys answer from its own landing); the deltas check
+ok. THE GATES: validate strict valid (31 passed); the vocabulary clean.
+THE MASTER's HAND, CORRECTED: the typos gate on the committed tip read
+FOUR over the recorded two: the ledger's own two words (the beat that
+told of the first one carried it twice) and the two pre-existing (a
+comment's Skipp in the report view; increas in a nav rail spec); the
+cause in the master's beats: EVERY LEDGER BEAT RAN ITS GATES BEFORE THE
+BEAT WAS APPENDED, so the gates read the tree without the beat they
+meant to check (the first nto was caught by a lane's gate, never the
+master's); the order from this beat on: append, then the vocabulary,
+then typos, then the commit; the two words corrected. A lane's gate had
+also read the same tip honestly: a finding about a tool is measured
+against the tool's output, and the master's gate had measured another
+tree. THE SPEC's REVIEW opens now (round 1, GLM-5.4).
