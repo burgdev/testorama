@@ -31620,3 +31620,40 @@ closes); the sleep inhibitor held; both compile slots taken by the
 checks. THE TREE clean and pushed (65a968e0). NOTHING OWED: no verdict
 unledgered, no lane to wake; the serial battery on the tip when the
 slots free; the cut on the owner's word after a green one.
+
+## Beat (21:17, Dec 11): THE GATE BATCH's CODE REVIEW FIX-FIRST ON ONE ITEM: A COST (the cross-file arm blanks and parses four times over: the law spec 82 percent slower); the reviewer's scratch cure measured; the fix round with the implementer
+
+THE CODE REVIEW (GLM-5.4; PRE-REVIEW; its own clone at af7ea26b; no
+server): FIX-FIRST, ONE ITEM. EVERYTHING ELSE GREEN: the fourteen law,
+contrast and audit specs 462 passed; the seven gate specs 406 passed;
+the token lint, the vocabulary, validate, typos, the deltas check (lost
+nought, gained 1261), eslint and the types clean; the walk's diff
+exactly eight lines; THE KNOWN LISTS clean (hard rule 9); the per-part
+key clean against the landed first-class key; the spec-silent fixture
+note LAWFUL AND SOUND; A18's no-pixel proof; TEN MUTANTS replayed red
+and restored (the resolver's order, the declaration's close, the
+transition token's chain, the hex seam, the walk's plural, the
+traversal's guard, the blinded ratchet counted by its helper, the
+per-part key, the contender). THE ITEM: F1, A PERFORMANCE REGRESSION in
+the cross-file arm (scan.ts: l21CrossFilePlacements, templateTree,
+vueComponentImports): the arm runs the comment blanking (a split over
+4.8 MB of vue files) FOUR TIMES a file and re-parses the template tree
+and the style blocks twice across about 230 importing files in its
+second pass, though only about 24 import one of the six muted
+components: L21 10.7 times slower (206 ms to 2,207 ms) and
+designSystemLaw.spec.ts PLUS 14.22 s (17.31 s to 31.52 s; 7.96 s to
+19.68 s at two workers): nearly half of audit.md's thirty-second unit
+budget on every check. THE REVIEWER's SCRATCH PROOF (on its clone,
+reverted): a pre-blanked view passed once a file; the first pass's tree
+and imports kept in a local map; the first pass's style blocks skipped
+when the root classes are empty or the content lacks the muted token;
+the second pass gated on the parents importing a muted-components key:
+the arm about four times faster (1,705 ms to 434 ms cold; 303 to 473 ms
+warm); the law spec back to 17.38 s (plus 0.08 s against the base) with
+IDENTICAL verdicts. THE FIX ROUND with the implementer (rebased on the
+tip; measure first; A PIN on the arm's cost with its mutant: the
+redundant run restored reds it; the verdicts identical). The reviewer
+archived. The batch's train check (on the pre-fix landing) continues as
+the pre-fix tree's evidence; a FINAL CHECK on the fixed commit after. THE
+ROSTER: RUNNING four (Stage A's code review and this fix round on 5.4;
+the narrow-tier code and UI re-reviews on 5.3). IN FLIGHT: three.
