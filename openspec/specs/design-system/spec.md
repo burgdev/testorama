@@ -2760,6 +2760,10 @@ journey sweep (the audit's S-C5 cell) SHALL read every interactive
 element in reach by this requirement's measure, each given room first,
 clear of the sticky bars: tall for all, wide too where it is icon-only;
 a text control keeps its own width.
+Under a fine pointer an icon-only square trigger's hit area SHALL stand
+at least 24 by 24, its painted geometry unchanged (the house's first
+fine-pointer hit rule: the filter groups editor's chip remove,
+fix-filter-group-membership-persist).
 
 #### Scenario: The floor holds at 390 with touch
 
@@ -2799,6 +2803,21 @@ a text control keeps its own width.
   left band opens the syntax help, and the sweep of every interactive
   element in reach finds none under the floor (the coarse rule dropped
   from `TorFilter.vue` reds the sweep naming the four)
+
+#### Scenario: A fine pointer gives an icon-only square trigger a 24 by 24 hit area
+
+- **WHEN** the pointer is fine and an icon-only square trigger narrower
+  than 24 sits in a chip or a row (the first site: the filter groups
+  editor's chip remove, `FilterGroupsEditor.vue`'s `.member-x`)
+- **THEN** the component's own rule under `@media (pointer: fine)`
+  centres a transparent `::before` inset of 24 by 24 on the control
+  (`position: relative` on the control, `inset: calc(50% - 12px)` on
+  its pseudo), the painted box unchanged; the F-unit cell of
+  `web/tests/filterGroupsEditor.spec.ts` reads both rules and no
+  `::before` of the remove outside a media query (the fine rule dropped
+  reds it at "the remove hosts its inset"; the rule bare outside its
+  media block reds it at that line or at "no ::before of the remove
+  outside a media query")
 
 ### Requirement: The defects cells mask the seed's stamps
 
