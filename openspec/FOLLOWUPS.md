@@ -31366,3 +31366,69 @@ three items; every standing spec that pins a touched file in its slice
 this time). The UI reviewer archived. THE ROSTER: RUNNING three (the
 narrow-tier fix round and the second test batch's fix round and the gate
 spec's round 2 on 5.4). IN FLIGHT: three.
+
+## Beat (20:24, Dec 11): THE CONTRAST GATE's SPEC APPROVED IN ROUND 2 WITH THREE FOLDS (applied and grep-verified); ITS IMPLEMENTATION OPENED; THE SECOND TEST BATCH's FIX ROUND LANDED (4c144981): item 8 MEASURED and the ledger's premise refuted (the test's servers are HTTP stubs); its round 2 opened; the Go test file granted to its zones
+
+THE CONTRAST GATE's ROUND 2 (GLM-5.4; PRE-REVIEW): APPROVED-WITH-FOLDS,
+zero new logic defect: every fixed spot re-measured by the reviewer: the
+per-part rule (K1 to K5 behaving as specified; the clean pair passing
+per part and flagging under the landed every; the worktree 27 rules, 38
+coarse pairs, 43 per-part, zero before and after; the whole-compound
+mutant flagging exactly two rules); the guard (zero of 273 vue files
+with a classless plain root, zero with a muted rule behind one; six
+read, four unread, 45 mounts, four fills at rest, zero hits); the
+arithmetic (the 24 moving pairs reconciled: item 2's eight moved and
+one nowhere, doubled, the step guide equal, the transition token twice,
+two dropped root names; none of the twelve moving names among the 139
+asked steps); the deltas (the check ok; lost nought in both MODIFIED
+blocks; the ADDED requirement pure law); the cut of 7a clean (no remnant
+of its letter, pins, task or delta sentence); A4 and the tasks' order.
+THE THREE FOLDS (A8), APPLIED AND GREP-VERIFIED (3a395824): a stray copy
+of the whole-compound mutant under G2 replaced by G1's own-colour test
+dropped; the tokens root's count corrected (97, not 100: the spec lane's
+probe regex had pulled three shadow tokens of a theme block in) and R2's
+synthetic sheet given a theme-block fixture so the implementer cannot
+ship the same regex bug; item 2's prose aligned to R3 (eight differ, one
+equal, one nowhere: nine move between the chains). THE SPEC APPROVED:
+its lane ARCHIVED (A7). ITS IMPLEMENTATION OPENED (GLM-5.4; clone for
+the gate's implementation; port 8988): items 1 to 6 and 7b, 7a not
+its; the scanner and its resolver alone; the no-pixel proof in its
+gates.
+
+THE SECOND TEST BATCH's FIX ROUND (the lane; one commit; landed
+4c144981: five files, the design 400 lines): F1 the class re-measured
+and corrected everywhere (24 cells in 7 files, 13 timers: six files
+absorbed; the milestones spec returned; the report list spec dropped;
+the artifact named in the design and the tasks; both helper traps
+ruled; a new task for the base re-probe's own cleanup registered so the
+stack order runs it after every cell's); F2 the false green retired and
+the reviewer's replay shape adopted (task 7.2 must record the 320 gap
+and a growth count above the un-injected baseline or the replay is
+void); F3 the task corrected (no post-law wait; the two grandfathered
+pre-law sites stand; the clear read inside the scroll poll); F4
+fourteen journey files named; F5 the four sites taken with the opening
+gated on the narrow-tier close and the returned void awaits' owner
+named. ITEM 8, MEASURED, AND THE LEDGER's PREMISE REFUTED: the devtool
+test's two servers are HTTP STUBS (startSeedStub): NO triage matcher,
+no registry, no product load runs in it; reproduced at the landed tip
+(fail at 36.8 s; both legs exit 1 at 34.9 s); each stub met 24 unknown
+reads of the triage queue and answered 200 with an empty data object
+(the test's own law: extend seedStub); the tail against stand-ins:
+stable green at 4.1 s, quiet waves green at 8.1 s, moving red at 32.6
+s, the stub's own answer red at 33.3 s with the same message (no total,
+printed as nothing): THE DOUBLING ADDS NOTHING. A TEST question in two
+seats (the stub's route and the tail's honest read): owner this batch,
+three pins (stable, never-settling, unreadable); the three load-class
+server tests returned by name to the next server-red batch. THE
+MASTER's RULINGS: GRANTED: the Go test file (no product code) enters the
+batch's zones; ITEM 8 OPENS AHEAD, ALONE, on the spec's approval (its
+own letter permits it: the gate's red cleared first), the rest at the
+narrow-tier close. THE MASTER's OWN LESSON, the day's third: the
+finding I ledgered as a load-class matcher was a reading (the master's
+19:07 beat said the matcher did not settle): the lane's measure is the
+finding. ROUND 2 OPENED (GLM-5.4: the count and the probe's order in the
+runner's source; the replay's proof observable; item 8 whole: the
+stub's total, the fast-failing read, the never-settling pin within the
+bound; the deltas; the returns; item 8 first). THE ROSTER: RUNNING three
+on GLM-5.4 (the narrow-tier fix round; this round 2; the gate's
+implementation). IN FLIGHT: three.
