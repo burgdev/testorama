@@ -29306,3 +29306,55 @@ text in the record's O1. A4; the returned items queued. THE UI REVIEW
 and the train check still running. THE ROSTER: RUNNING (two on GLM-5.4:
 the picker batch's implementation; the server defect's UI review). IN
 FLIGHT: two.
+
+## Beat ($T, Dec 11): the server defect's UI review APPROVED (a P1 returned for its own change); its train check green but for THE ONE KNOWN RED PIN; the day's micro opened to clear it lawfully
+
+THE SERVER DEFECT's UI REVIEW (GLM-5.4; PRE-REVIEW; two builds from
+clones at the landing and its parent read from git; one seed on both;
+140 frames): APPROVED, no folds. THE ASSIGN LIVE: before, the wire
+carried the filter group's id in the scope group's field, the server
+stored nothing, the toast said assigned, the chip painted and was GONE
+after the reload; after, the wire carries the group's name, the row
+stores it, the toast names the group, and THE CHIP IS THERE AFTER THE
+RELOAD; the unassign gone after the reload; the rename follows and the
+delete ungroups at both tiers and themes. THE HIT BOXES: at 390 touch
+before 12 by 15, after 40 OF 40 at least 44 by 44 (the implementer's
+count confirmed), the lines 44 apart, no band eaten; at 1440 forty of
+forty at least 24 by 24 with the painted boxes unchanged; a real tap ten
+px beside the glyph removes where the before hit the row. THE LOOK: the
+tip's own chip at 1440, nothing moves; at 390 with the floor neither
+cramped nor loose; axe zero; zero failed fetches. R1, A P1 RETURNED
+(the master's ruling: NOT this change's): at 390 a two- or three-member
+row splits its buttons across lines (Delete alone at the left under the
+chips): the tip shows the same class: the row's own wrap, exposed now
+that chips persist (FilterGroupsEditor.vue lines 485 to 491 and its
+media lines): IT BELONGS WITH THE ICON BUTTONS' MISSING FLOOR (24 by 25
+on touch) AS ONE NEW CHANGE: the group row at the phone tier. THE
+TRAIN's CHECK (534cda2e): THE JOURNEYS 393 passed (the battery grown by
+the change's own cells), none failed; the cells 34; every gate 0; AND
+THE MENDED HELPER's FIRST WHOLE-UNIT-SUITE RUN: 5160 passed and ONE
+FAILED in the whole tree: the cluster audit's stale regular expression
+on the compare table (queued since the compare landing: a pin's, not
+the product's). A17 SAYS GREEN BEFORE THE DEMO and the master does not
+side-fix: so the server defect's close and its demo wait for THE DAY's
+MICRO (fix-micro-2026-12-11; A13: one lane, one spec-as-list, one
+review, one landing), OPENED (GLM-5.4) with: (1) THE PIN re-cut to the
+rule's parse (the landed step-up rule's three comma parts: never a
+regular expression over characters: the first batch's class); (2) THE
+THREE LAW LINES naming the house's first fine-pointer hit rule (the
+code review's O1: the styleguide's floors; the L8 line; the base
+sheet's untrue parenthetical); (3) AGENTS.md's missing A11 bullet; (4)
+the detectors section's stale pixel comment; (5) THE HAND's LAWS in the
+five lane skills: a server in the background with its pid recorded and
+its streams closed, never foreground, never through a pipe (evidence:
+the five-hour hang); the beat reads a long lane's last update; a
+re-check re-measures only what the records disagree on; a landing's
+focused cells include every standing spec that pins a touched file and
+the train runs the whole suite; a finding ledgered from a reading is a
+hypothesis; no brief names a before by hash. No skill added; no law
+moved. THE QUEUE's NEW CHANGE: the group row at the phone tier (the
+wrap; the icon buttons' floor). THE ROSTER: RUNNING (two on GLM-5.4:
+the picker batch's implementation; the day's micro); PARKED (the server
+defect's implementer until its change closes with the micro's landing).
+IN FLIGHT: three (the picker batch in code; the server defect landed,
+its close pending the micro; the micro).
