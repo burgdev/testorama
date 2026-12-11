@@ -12,9 +12,7 @@ reorganization); requirement wording is unchanged.
 - `auth-tenancy` — 16 requirements — keys, PATs, roles, sessions, SSO, org stamps
 - `virtual-projects` — 8 requirements — read-only member views resolved at the WHERE seam
 - `spaces` — 4 requirements — single-level containers, grants, the admin surface — secondary: spaces URL and UI bits live in web-ui-shell
-
 ## Requirements
-
 ### Requirement: Project-scoped API keys
 Keys SHALL carry resource:action scopes and a pinned API version, be stored hashed, and be
 revocable with immediate effect.
@@ -22,6 +20,7 @@ revocable with immediate effect.
 #### Scenario: Scoped key rejected
 - **WHEN** a key with results:write read:* calls an admin endpoint
 - **THEN** the request is denied with 403 naming the missing scope
+
 ### Requirement: Single middleware enforcement
 Every request SHALL resolve (principal, project, action) in one middleware before handlers;
 handlers never scope-check themselves.
@@ -29,6 +28,7 @@ handlers never scope-check themselves.
 #### Scenario: Cross-project access
 - **WHEN** a key scoped to project A queries project B
 - **THEN** the response is 404-without-existence-leak semantics (no cross-project data)
+
 ### Requirement: Roles as per-project scope bundles
 Users SHALL hold one of five roles per project — viewer, editor,
 maintainer, admin, service — assigned directly or through group
@@ -62,6 +62,7 @@ flag or an unrestricted key opens it).
 #### Scenario: Project-admin role stays off the admin plane
 - **WHEN** a project-admin-role user (or a PAT they minted) calls a no-project admin endpoint such as /api/v1/admin/keys
 - **THEN** the response is 403 naming the unrestricted-principal boundary, while the same wildcard keeps authorizing project routes inside the assigned projects
+
 ### Requirement: Personal access tokens capped at the minter
 Login users SHALL mint personal access tokens (ordinary API keys bound
 to the minter) through the me plane, with the token's scope set capped
@@ -85,6 +86,7 @@ audited with the user actor.
 #### Scenario: PAT as the agent Bearer
 - **WHEN** a PAT or login session is used as the Bearer for testo mcp
 - **THEN** it authorizes like any key principal with the same scopes
+
 ### Requirement: Global-admin flag
 The users table SHALL carry a global-admin flag granting every scope in
 every project (the user-plane equivalent of the bootstrap admin token),
@@ -93,6 +95,7 @@ independent of per-project assignment.
 #### Scenario: Global admin opens the management plane
 - **WHEN** a flagged user calls an admin-surface endpoint
 - **THEN** the request is authorized like the admin token
+
 ### Requirement: User and group management API
 Users, groups, membership, and per-project role assignment SHALL be
 managed through admin-scoped routes (users:/groups: scopes) that
@@ -107,6 +110,7 @@ write time.
 #### Scenario: Malformed boundary refused at write
 - **WHEN** an admin assigns a role with a standing filter that does not parse as RSQL
 - **THEN** the write fails 400 and nothing is stored
+
 ### Requirement: Login with bcrypt and long-lived bearer sessions
 Users SHALL log in with login + bcrypt-verified password. Sessions are
 minted once, hashed at rest like API keys, and revocable. How the
@@ -163,6 +167,7 @@ SHALL refuse (503) — the anonymous/proxy-header path stays unchanged.
 #### Scenario: Disable and delete kill the machine credentials too
 - **WHEN** an admin disables or deletes a user who holds personal access tokens
 - **THEN** every PAT of that user stops authenticating immediately, with a pat.revoke audit row per key naming the cause (revocation is terminal — re-enabling resurrects nothing)
+
 ### Requirement: Self plane
 Authenticated principals SHALL read their own identity
 (GET /api/v1/me — user profile with groups and effective per-project
@@ -173,6 +178,7 @@ narrow it.
 #### Scenario: Me shows the boundary
 - **WHEN** a user whose group carries a standing filter calls GET /api/v1/me
 - **THEN** the response lists the effective roles, scopes, and the standing-filter boundary (read-only)
+
 ### Requirement: Standing filters as row-level visibility
 Effective visibility for a non-bypassing principal SHALL be
 `(OR of the user's groups' standing predicates) AND (the user's standing
@@ -229,12 +235,29 @@ SHALL bypass; responses SHALL state when a boundary is active.
 #### Scenario: The SSE boundary follows assignment changes
 - **WHEN** a boundary is granted, tightened or revoked while an SSE stream is connected
 - **THEN** the frame gate re-resolves within the standing-cache TTL window (no reconnect needed) and drops its per-run cache on every re-resolution, so tightening cannot keep serving cached runs; run-keyed frames with an empty project id pass through the same run-keyed check
+
 ### Requirement: Saved-filter scoping and per-viewer favorites
 Saved filters SHALL be scoped personal (owner), group (members), or
 project (everyone); editors SHALL save personal filters only
 (enforced at write; group/project saves are maintainer+). The favorite
 flag SHALL be per viewer — favoriting a shared filter is a personal
 act stored in a per-viewer favorites table.
+
+THE SCOPE GROUP IS THE GROUP SCOPE's OWN (openspec
+fix-filter-group-membership-persist: a named group was accepted outside
+the group scope and discarded, the write answering 200). The scope
+group (`groupId`, the user-management group whose members a group
+filter is visible to) is NOT a filter group of the Settings surface:
+the display grouping is carried by the group NAME (web-ui-settings
+"Grouped saved filters"). A create or an update naming a scope group
+while the filter's scope is not the group scope (after the body's own
+scope change, when it carries one) SHALL be refused 400 before any role
+is asked; a write SHALL NOT accept a group it does not keep. The group
+scope SHALL name an existing group: a create or a re-scoping into it
+without one SHALL be refused 400, one naming no existing group 404; an
+update leaving the scope and the group as they are SHALL keep them; a
+re-scoping out of the group scope SHALL clear the stored group (a
+personal or project filter carries none).
 
 #### Scenario: Editor cannot save a shared filter
 - **WHEN** an editor-role user saves a filter with group or project scope
@@ -251,6 +274,31 @@ act stored in a per-viewer favorites table.
 #### Scenario: Invisible filters never leak
 - **WHEN** a viewer requests a foreign personal filter by id
 - **THEN** the response is a plain 404, indistinguishable from a missing filter
+
+#### Scenario: A scope group is never discarded
+- **WHEN** a viewer who may edit a saved filter updates it naming a `groupId` while its scope is personal or project, or creates one naming a `groupId` without the group scope (a maintainer; an editor naming the project scope)
+- **THEN** the write is refused 400 naming the `group` field as the road to a filter group, the editor's by the body and never the role check's 403, and the stored filter is as it was; on the tip the update answers 200 and drops the id, the create answers 201 without it; with the refusal dropped from the update the 200 returns, from the create the 201; with the create's refusal placed after the role check the editor's 403 returns
+
+#### Scenario: The owner's own wire is a refused body, never a re-scoping
+- **WHEN** an editor-role user updates their own personal filter naming a `groupId`
+- **THEN** the write is refused 400 (the body is wrong whoever sends it), and the same user's update naming a group NAME succeeds as the owner's edit; on the tip the first write is refused 403 as a re-scoping; with the refusal placed after the role check the 403 returns
+
+#### Scenario: An empty scope group on another scope is no write
+- **WHEN** a viewer who may edit the filter updates it with an empty `groupId` on a filter whose scope is not the group scope
+- **THEN** the update succeeds and the scope and the group are as they were; with the empty group refused the update fails
+
+#### Scenario: Entering the group scope names an existing group
+- **WHEN** a maintainer re-scopes a personal or project filter to the group scope
+- **THEN** a body naming no group is refused 400, one naming no existing group 404, one naming an existing group moves the filter with it; with the required-group check dropped the first write succeeds, with the existence check dropped the second does
+
+#### Scenario: Leaving the group scope clears the group
+- **WHEN** a maintainer re-scopes a group filter to personal or project
+- **THEN** the stored scope group is cleared and the answer carries no `groupId`; a body naming a `groupId` on the way out is refused 400; with the clear dropped the group survives the move
+
+#### Scenario: An unchanged scope and group are kept
+- **WHEN** a maintainer updates a group filter naming its name alone, its scope alone, its scope and its group again, or its group alone
+- **THEN** each update succeeds and the filter keeps its scope and its group; with the refusal reading the body's scope alone the last update is refused
+
 ### Requirement: Explicit project creation
 
 `POST /api/v1/projects` `{name, description?}` SHALL create a project
@@ -287,6 +335,7 @@ actor.
 - **WHEN** a key carrying a project-scoped wildcard calls the route
 - **THEN** the answer is `403` naming the unrestricted-principal boundary
   (the admin plane never opens to a project-bounded wildcard)
+
 ### Requirement: The login door redirects to SSO when configured
 When single sign-on is configured, `GET /login` SHALL answer a redirect
 into the OIDC flow (issuer + client id, auth mode keys or single-admin;
@@ -348,6 +397,7 @@ all.
   (GET /api/v1/auth/oidc/status), which answers configured only when
   the user login plane is on: the exact condition under which
   local password logins exist and the ?local=1 hatch is honored
+
 ### Requirement: Org stamps are enforced on every lane
 
 Every API lane that resolves a tenant-scoped resource SHALL enforce the
@@ -410,6 +460,7 @@ shape (session, org-stamped key, wildcard PAT). Store seams key on
   byte-identical per principal) and the event lane forwards only the
   closed event grammar — no tenant data can enter or leave the plane
   (the payload law is the enforcement, not a gate)
+
 ### Requirement: Storage accounting carries the owning org
 
 Blob registration, upload rows, and attachment references SHALL stamp the
@@ -424,6 +475,7 @@ owning org only.
 - **THEN** two org-keyed blob objects exist with org-stamped upload rows,
   and deleting org A's stored object leaves org B's report serving
   byte-exact
+
 ### Requirement: Login limiters spend on failures only
 
 Login rate-limit buckets (per-account, per-org-hint, per-IP) SHALL consume
@@ -436,6 +488,7 @@ unknown accounts (no enumeration).
 - **WHEN** failures have drained the per-org-hint bucket and the victim
   then submits correct credentials with the hint
 - **THEN** the login succeeds with a token and the bucket resets
+
 ### Requirement: Known-good pairs outlive idle sessions
 
 The system SHALL keep a known-good address pair's account-block
@@ -448,6 +501,7 @@ oldest-first under map pressure, never by whole-map wipe.
   drained from address B, and a login arrives from A past the old
   30-minute TTL
 - **THEN** the login from A succeeds
+
 ### Requirement: Virtual projects as read-only member views
 
 A virtual project SHALL be an admin-created instance-level object: a
@@ -480,6 +534,7 @@ server-side from the members and stamped on the rows).
 
 - **WHEN** an admin saves a virtual project whose predicate does not parse as testRun RSQL
 - **THEN** the write refuses with the parse error, and no row is stored
+
 ### Requirement: Reads resolve at the WHERE seam, composed per member row
 
 Every project-scoped read on a virtual project id SHALL resolve to the
@@ -505,6 +560,7 @@ different totals on the same virtual project).
 
 - **WHEN** a principal with access to none of the members requests any virtual-project route
 - **THEN** the answer is the no-leak 404, byte-identical to an unknown project
+
 ### Requirement: Slice-1 read surface set, writes refused with guidance
 
 On a virtual project the served surface SHALL be exactly the read set:
@@ -534,6 +590,7 @@ project id, and grouping by member SHALL be available (the registry
 
 - **WHEN** a viewer requests metrics or a snapshot under a virtual project id
 - **THEN** the response is the same 400 refusal (slice 1 enumerates them bypassed-honest: their query planes are not virtualized)
+
 ### Requirement: Partial-visibility audit
 
 An admin-plane endpoint SHALL report, for one virtual project, the
@@ -548,6 +605,7 @@ exclamation markers.
 
 - **WHEN** a group holds a role in members A and B of virtual project over {A, B, C}
 - **THEN** the audit reports the group as seeing [A, B] and missing [C], and member C's gap list names the group
+
 ### Requirement: Projects list and identity
 
 GET /api/v1/projects SHALL include virtual projects the principal can
@@ -559,6 +617,7 @@ membership — hidden member existence is not leaked to non-admins).
 
 - **WHEN** a key scoped to project A lists projects and a virtual project spans A and B
 - **THEN** the virtual project is listed with memberCount 1 (A only), and a virtual project spanning only B and C is absent
+
 ### Requirement: The web member picker is space-first
 
 The virtual-project create/edit surface (Settings, global scope) SHALL
@@ -601,6 +660,7 @@ member before any write leaves the browser.
 
 - **WHEN** the projects listing has not loaded yet and the admin clicks New or Edit
 - **THEN** the action is disabled with a loading note; once the listing lands the editor opens with the space preselected (never a space-less start from an empty index)
+
 ### Requirement: The space binding is displayed honestly
 
 Every surface that lists or edits a virtual project SHALL show its
@@ -640,6 +700,7 @@ absent, never guessed.
 
 - **WHEN** a virtual-project row carries spaceId/spaceName, even when the viewer's project index cannot resolve a single member (all deleted)
 - **THEN** every surface reads that space from the field, the public listing shows it to viewers without admin reach, and no member-derived guess (Mixed included) overrides it
+
 ### Requirement: Scope-set resolution for project-keyed reads
 Reads that key rows by project but cannot host the WHERE seam's compiled predicate SHALL
 resolve through the scope's project id set: `[project]` for a real project, the EFFECTIVE
@@ -667,7 +728,6 @@ law SHALL cover:
   the build, never the access; a virtual-store failure on that path
   fails closed 503 like the query seam).
 
-
 #### Scenario: Failure census across members
 
 - **WHEN** a failure key's earliest occurrence lives in member A and the queried run lives in member B of the same virtual project, while an even earlier occurrence lives in a non-member project
@@ -692,6 +752,7 @@ law SHALL cover:
 
 - **WHEN** an admin PUTs a smaller member list and the same viewer re-reads the virtual project's run list
 - **THEN** the removed member's runs are gone from the list on that very read, and its runs answer 404 through the virtual URL while the remaining members keep serving
+
 ### Requirement: Spaces in every project URL
 The web UI SHALL carry a space segment in EVERY project-scoped SPA URL —
 `/spaces/{space}/projects/{project}/…` — including the default space
@@ -727,6 +788,7 @@ only); the server's 301 project-URL redirect stays.
 - **WHEN** a space-scoped URL is visited or reloaded
 - **THEN** it resolves its route directly (no redirect strips the space
   segment) and the server's canonical 301 heals stale shapes first
+
 ### Requirement: Single-level project containers
 The platform SHALL keep spaces as single-level shared containers for
 projects: a project belongs to AT MOST one space (a nullable
@@ -744,6 +806,7 @@ role grants and settings cascade with the row.
 #### Scenario: Delete ungroups
 - **WHEN** an operator deletes a space holding member projects
 - **THEN** every member project survives ungrouped, its runs and links untouched, and the space's role grants vanish from every effective resolution
+
 ### Requirement: One-grant-covers-many roles, explicit beats inherited
 A user or user-group SHALL be able to hold one role ON A SPACE (the
 same five-role vocabulary as project grants, with the same standing
@@ -765,6 +828,7 @@ of reach by construction); only `users.is_admin` stays global.
 #### Scenario: Ungrouped is unreachable
 - **WHEN** a principal's only grants are space grants
 - **THEN** ungrouped projects answer 404 for that principal (no existence leak) regardless of the role strength on the space
+
 ### Requirement: Admin-bundled space surface, audited
 Space CRUD, project membership and the space-grant role lanes SHALL be
 admin-plane routes guarded by the `spaces:read` / `spaces:write`
@@ -781,3 +845,4 @@ ungrouped member projects.
 #### Scenario: Assignments are audited
 - **WHEN** a project is assigned to or ungrouped from a space
 - **THEN** the audit log carries the actor, the space and the project for that mutation
+
