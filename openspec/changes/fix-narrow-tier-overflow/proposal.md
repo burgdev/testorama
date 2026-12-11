@@ -92,8 +92,9 @@ pathspec. The items, in the dispatch's order:
   family's dark-only rule is the precedent): the hovered verb's ground
   is its own, so the doubled wash is hidden under it. Measured: dark
   7.0801 on the cursor row (the family's own hovered pair on the
-  overlay: the single layer), the overlay planes pixel-identical, off
-  them in dark the box lighter (the canvas `#373d3c` to `#465050`); the
+  overlay: the single layer), the planes that paint the overlay
+  (popovers, dialogs, menus) pixel-identical, off them in dark the box
+  lighter (the canvas `#373d3c` to `#465050`); the
   light theme untouched (10.2345 on the cursor row). THE FAMILY's
   MARGIN, ruled: at least 7:1 wherever a ghost verb sits.
 
@@ -117,12 +118,17 @@ content floor); the danger family's doubled wash (unread, a hypothesis).
   theme (measured); items 5 and 6 move every interactive id's box on
   every pointer by their own ruling (the grammar's face and size); item
   2 adds an attribute no pixel shows; item 7 moves the dark theme's
-  hovered ghost box off the overlay planes (listed for the UI review).
+  hovered ghost box off the planes that paint the overlay: the canvas,
+  cards, sheets and fullscreens (listed for the UI review).
 - The picker files are not touched (`TorGroupByPicker.vue`,
   `TorFilterPicker.vue`, `TorFilter.vue`, `ResultDefectLinks.vue`,
   `TorFilterLane.vue`), nor `ui/TorPopover.vue`, `ui/layers.ts`,
   `ui/TorDialog.vue`, `ui/TorSheet.vue`: the picker batch's fix round
-  owns them.
+  owns them. Two of this change's files stand in that batch's zone map
+  still (`MilestoneCombobox.vue`: its Z4; `milestoneCombobox.spec.ts`:
+  its Z7; the fix round landed without touching either): one owner at a
+  time, the master's order before this lane opens. That batch closed at
+  `6ae1ba59` while this round ran: the order is met.
 
 ## Impact
 
@@ -135,7 +141,8 @@ content floor); the danger family's doubled wash (unread, a hypothesis).
   5) and `detectors/DetectorsSection.vue` (item 6: its comment);
   `styles/base.css` (item 7: one rule); their unit cells, seven journey
   files (one new), the docs and the styleguide's eight entity-id
-  baselines.
+  baselines and every baseline that shows an interactive id (design 7,
+  Z9).
 - **Specs affected:** `design-system` (MODIFIED "The coarse-pointer
   floor reaches the named sites" and "The milestone picker's panel is a
   dialog over its list"; ADDED "A List table's wide wrap is the

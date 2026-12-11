@@ -22,7 +22,7 @@ pseudo-element's computed size:
 | Shell crumb (`App.vue`) | the root link at the compact tier |
 | Traceback viewer (`TracebackView.vue`; the block's copy, download and fullscreen sit on the error-block title, `ResultErrorBlock.vue`) | copy, download, fullscreen, syntax, Wrap |
 | Filter groups editor (`FilterGroupsEditor.vue`) | the group row's three icon verbs: Move up, Move down, Delete group |
-| Attachment chip (`AttachmentChip.vue`), on the sheet and on the wide plane | its island verbs: the rendered or source switch, fullscreen, download |
+| Attachment chip (`AttachmentChip.vue`), on the sheet and on the wide plane | its island verbs: the rendered or source switch, the syntax toggle, fullscreen, download |
 | Milestones table (`MilestonesTable.vue`, `MilestoneRowMenu.vue`) | the expand verb and the row menu's trigger, at 1024 with touch on (the tablet's table) |
 
 An icon-only trigger among them (no visible text) SHALL also stand
@@ -63,14 +63,16 @@ THE TIERS OF THE THREE ROWS fix-narrow-tier-overflow ADDS ARE THEIR OWN
 editor's row verbs and the attachment chip's island verbs are measured
 at 390, 820 and 1024 with touch on (the chip's on both its mounts: the
 sheet below 1024, the wide plane from 1024), and the milestones table's
-two triggers at 1024 with touch on. The attachment chip's floor stands
+two triggers at 1024 with touch on (the wide tier's table alone: its
+row is not read by the 390 scenario, the narrow tier's rows keeping
+their 24 by 24 triggers, returned). The attachment chip's floor stands
 under `@media (pointer: coarse)` alone (on the tip it stood under the
 width line `max-width: 640px`, and the chip's verbs hit 24 by 24 at 820
 and 1024 with touch on); the editor's row verbs take the box floor, 44
 by 44, never `.tor-hit` (three verbs 8 px apart: a later sibling's band
-eats the inset); the milestones table's two triggers take the house's
-band and a 44 wide box (the tablet's row is 54 tall: nothing paints
-outside the band, the row does not grow).
+eats the inset); the milestones table's two triggers, the wide tier's
+alone, take the house's band and a 44 wide box (the tablet's row is 54
+tall: nothing paints outside the band, the row does not grow).
 
 #### Scenario: The floor holds at 390 with touch
 
@@ -134,12 +136,12 @@ outside the band, the row does not grow).
 #### Scenario: The attachment chip's island verbs on a tablet
 
 - **WHEN** an attachment chip renders in the detail sheet at 820 with touch on, or on the wide plane at 1024 with touch on, in either theme
-- **THEN** every island verb hits at least 44 by 44 and the chip's main verb at least 44 tall; at 1440 with a mouse the verbs stay 24 by 24 and the row 32 tall; on the tip the verbs hit 24 by 24 at both tiers (the floor stood on the width line alone)
+- **THEN** every island verb hits at least 44 by 44 and the chip's main verb at least 44 tall; at 1440 with a mouse the verbs stay 24 by 24 and the row 32 tall; with a mouse at 640 and below they stand 24 by 24 as well (the width line's floor is gone: on the tip 44 by 44 there); on the tip the verbs hit 24 by 24 at both tiers (the floor stood on the width line alone)
 
 #### Scenario: The milestones table's triggers on a tablet
 
 - **WHEN** the Milestones page renders its table at 1024 with touch on, in either theme
-- **THEN** the expand verb and the row menu's trigger each hit at least 44 by 44 (the trigger read once the wrap scrolls its Actions column into view) while the row keeps the height it has with a mouse; with the coarse rule dropped both hit 24 by 24; at 1440 with a mouse both boxes are 24 by 24 as before
+- **THEN** the expand verb and the row menu's trigger each hit at least 44 by 44 (the trigger read once the wrap scrolls its Actions column into view) while the row keeps the height it has with a mouse; below 1024 with touch on the two triggers keep their 24 by 24 boxes (the narrow tier's rows are returned: a TorListRow budget ruling); with the coarse rule dropped both hit 24 by 24; at 1440 with a mouse both boxes are 24 by 24 as before
 
 ### Requirement: The milestone picker's panel is a dialog over its list
 
@@ -396,9 +398,12 @@ model:
 A List table's wide wrap SHALL be the containing block of its rows'
 positioned parts: a table rendered from 1024 inside a horizontal
 scroll guard (`MilestonesTable.vue`'s `.tbl-wrap`, `overflow-x: auto`)
-takes `position: relative` on the guard, so an absolutely positioned
-part (the Actions head's screen-reader text) is clipped by the guard
-with the table and never extends the document's scrollable area.
+takes `position: relative` on the guard when the table holds an
+absolutely positioned part (today the Milestones table's Actions head
+alone: `TestRunTable.vue`'s `.tablewrap` is the other guarded List
+table and holds none), so such a part (the Actions head's
+screen-reader text) is clipped by the guard with the table and never
+extends the document's scrollable area.
 `document.documentElement.scrollWidth` SHALL equal the viewport's width
 at 1024 and at every wider width, whatever the table's content (on the
 tip it read 1080 in 1024 with two short-named milestones and 1228 with
@@ -420,10 +425,14 @@ wash). In the dark theme the family's hover rule SHALL paint its wash
 over `--color-bg-overlay` (a `background-color` under a flat
 `background-image` layer of `--color-control-bg-hover`, the entity-id
 chip's shape), so the hovered verb's ground is its own wherever it
-sits: on the overlay planes (popovers, sheets, menus) the box is the
-one the tip painted, and off them in the dark theme it is that same
-ground instead of the surface's wash. The light theme's rule is
-unchanged (its doubled pair read 10.23:1).
+sits: on the planes that paint `--color-bg-overlay` (popovers,
+dialogs, menus) the box is the one the tip painted, and off them in the
+dark theme it is that same ground instead of the surface's wash: a
+sheet's frame (`TorSheet.vue`'s `.tor-sheet-frame`) and a fullscreen's
+(`TorFullscreen.vue`'s `.tor-fs`) paint `--color-bg-primary`, so a
+hovered ghost there reads that ground too (by token: `#3b4242` to
+`#465050`, its pair 8.71 to 7.08). The light theme's rule is unchanged
+(its doubled pair read 10.23:1).
 
 #### Scenario: The verb's own hover on the cursor row
 
@@ -432,5 +441,5 @@ unchanged (its doubled pair read 10.23:1).
 
 #### Scenario: The hovered ghost keeps its ground off the overlay planes
 
-- **WHEN** a ghost verb on a page's canvas or a card is under the pointer in the dark theme
+- **WHEN** a ghost verb on a page's canvas, a card or a sheet's frame is under the pointer in the dark theme
 - **THEN** its box reads the overlay's hovered ground (about `#465050`: on the tip the canvas's verb read `#373d3c`, a card's `#3b4242`); in the light theme the same verb's box is the surface's wash as before (the canvas's `#ced4d5`), and with the rule's dark scope dropped the light box moves

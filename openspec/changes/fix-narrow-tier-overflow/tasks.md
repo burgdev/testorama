@@ -1,27 +1,31 @@
 # Tasks — fix-narrow-tier-overflow
 
-THE PIPELINE LAW (AGENTS.md rule 2): "Spec, review, apply, check, commit,
-review, check, commit". This spec is reviewed by GLM-5.4 (round 1; re-check
-rounds on GLM-5.3, A5 and A19) BEFORE any implementation; the code review
-(GLM-5.4, PRE-REVIEW for the sonnet tier: product code; by mutation, A9) and
-the UI review (GLM-5.3, PRE-REVIEW for the opus tier; A18: interactions and
-pixels move at every item) run in parallel on one commit (A10); a fix-first
-verdict gets one fix round to the same implementer (A7); implementers never
-commit: the master lands by strict pathspec, then the committed tree is
-re-checked. Commands go through the devtool (`just dev ...`), never raw `npm`
-or `pnpm`; `dev lint` ONCE, at the end; never two compile-heavy gates at
-once in the lane. Symbols, not line numbers (A4); the test mechanics are the
-implementer's. ONE LANE over ONE zone map (design 7), SEVEN items, each with
-its own pins and mutants (design 5) and its own focused cells at the landing
-(A17). THE PICKER FILES DO NOT MOVE, nor `ui/TorPopover.vue`, `ui/layers.ts`,
-`ui/TorDialog.vue`, `ui/TorSheet.vue`, nor a token. THE ORDER: none stands
-(the picker batch's fix round landed at `631be799` without touching item 2's
-file); the implementer works on the tip the master names. THE WORLD every
-cell reads (design 0): the lane's
-own server on its private port, the demo seed and the journey seed; each
-journey cell makes its own rows through the public API (a 97-character
-milestone, filter groups of 1, 2, 3 and 5 members, a testrun with five global
-artifacts) and leaves none behind; item 6's cell mocks the listing.
+THE PIPELINE LAW (AGENTS.md rule 2): "Spec, review, apply, check,
+commit, review, check, commit". This spec is reviewed by GLM-5.4 (round
+1; re-check rounds on GLM-5.3, A5 and A19) BEFORE any implementation;
+the code review (GLM-5.4, PRE-REVIEW for the sonnet tier: product code;
+by mutation, A9) and the UI review (GLM-5.3, PRE-REVIEW for the opus
+tier; A18: interactions and pixels move at every item) run in parallel
+on one commit (A10); a fix-first verdict gets one fix round to the same
+implementer (A7); implementers never commit: the master lands by strict
+pathspec, then the committed tree is re-checked. Commands go through the
+devtool (`just dev ...`), never raw `npm` or `pnpm`; `dev lint` ONCE, at
+the end; never two compile-heavy gates at once in the lane. Symbols, not
+line numbers (A4); the test mechanics are the implementer's. ONE LANE
+over ONE zone map (design 7), SEVEN items, each with its own pins and
+mutants (design 5) and its own focused cells at the landing (A17). THE
+PICKER FILES DO NOT MOVE, nor `ui/TorPopover.vue`, `ui/layers.ts`,
+`ui/TorDialog.vue`, `ui/TorSheet.vue`, nor a token. THE ORDER: the two
+files the picker batch's zone map still names (`MilestoneCombobox.vue`
+its Z4, `milestoneCombobox.spec.ts` its Z7; that batch's fix round
+landed at `631be799` without touching either) open after that batch's
+close, one owner at a time (the master's order, design 7; met: that
+batch closed at `6ae1ba59`). THE WORLD
+every cell reads (design 0): the lane's own server on its private port,
+the demo seed and the journey seed; each journey cell makes its own rows
+through the public API (a 97-character milestone, filter groups of 1, 2,
+3 and 5 members, a testrun with five global artifacts) and leaves none
+behind; item 6's cell mocks the listing.
 
 ## 0. The before, on the tip
 
@@ -33,7 +37,8 @@ artifacts) and leaves none behind; item 6's cell mocks the listing.
       P6.1 (the host's face; 121 and 120 px), P7.2 (dark 4.5028). The F-unit
       pins (P1.1, P3.1, P3.2, P4.1, P5.1, P7.1) RED at their source legs.
       TIP-GREEN controls kept as written: the 1440 fine-pointer legs of
-      P1.2, P3.3 and P4.2; the link mode in P5.2; the light leg of P7.2.
+      P1.2, P3.3 and P4.2, and P4.2's 820 touch leg; the link mode in P5.2;
+      the light leg of P7.2.
 - [ ] 0.2 The first cell of item 3 opens the fullscreen header by
       `att-modal` and reads its island verbs (design 1.3's reading): if a
       verb there stands outside the pattern, it is a fold inside Z3, and
@@ -43,7 +48,7 @@ artifacts) and leaves none behind; item 6's cell mocks the listing.
       390 and 820 touch and the plane at 1024 touch and 1440, the
       Milestones page at 1024 mouse and touch and at 1440, the History
       chip and the styleguide's two entity-id sections, the picker's verb
-      under the pointer and a canvas ghost.
+      under the pointer, a canvas ghost and a sheet's ghost.
 
 ## 1. Z1: the group row's verbs are one unit (item 1)
 
@@ -68,10 +73,12 @@ artifacts) and leaves none behind; item 6's cell mocks the listing.
 
 ## 3. Z3: the chip's verbs are named, the floor by the pointer (item 3)
 
-- [ ] 3.1 `AttachmentChip.vue`: every `PreactIsland` mount passes `title`
-      and `'aria-label'` through `island-props` (the text its wrapper
-      carried); no wrapper `span` keeps a `:title` beside a verb (one
-      tooltip). The fullscreen header's mounts included (task 0.2).
+- [ ] 3.1 `AttachmentChip.vue`: every `IconButton` mount passes (the
+      row's four, the fullscreen header's three; the viewer mounts carry
+      none) `title` and `'aria-label'` through `island-props` (the text
+      its wrapper carried); no wrapper `span` keeps a `:title` beside a
+      verb (one tooltip). The fullscreen header's mounts included (task
+      0.2).
 - [ ] 3.2 The four floor declarations move under `@media (pointer:
       coarse)`; `.att-mime { max-width: 12ch }` stays under `(max-width:
       640px)`.
@@ -87,9 +94,11 @@ artifacts) and leaves none behind; item 6's cell mocks the listing.
       confirm strip's placement unchanged.
 - [ ] 4.3 The expand verb (`MilestonesTable.vue`) and the row menu's
       trigger (`MilestoneRowMenu.vue`) wear `tor-hit`; under `@media
-      (pointer: coarse)` both stand `min-width: 44px`.
+      (pointer: coarse)` both stand `min-width: 44px`. The wide tier's
+      table alone: the narrow rows' two triggers keep their 24 by 24
+      boxes.
 - [ ] 4.4 P4.1 green (`milestones.spec.ts`); P4.2 green
-      (`ds-milestones-list.e2e.ts`, a 1024 cell); m4-a to m4-e red.
+      (`ds-milestones-list.e2e.ts`, a 1024 cell); m4-a to m4-f red.
 
 ## 5. Z5: the id's face; the registry's comment (items 5 and 6)
 
@@ -105,10 +114,11 @@ artifacts) and leaves none behind; item 6's cell mocks the listing.
       green (`entityIdPrefixOnFill.e2e.ts`); P6.1 green
       (`detectors-id-column.e2e.ts`, new, the listing mocked); m5-a to
       m5-c and m6-a red.
-- [ ] 5.4 The eight entity-id styleguide baselines re-taken by the
-      suite's own recipe; every baseline and journey that pins an
-      interactive id's width or hit count read standing and named
-      (hazard 6).
+- [ ] 5.4 The eight entity-id styleguide baselines and every other
+      baseline that shows an interactive id (enumerated at the first
+      visual run) re-taken by the suite's own recipe; every baseline and
+      journey that pins an interactive id's width or hit count read
+      standing and named (hazard 6).
 
 ## 6. Z6: the ghost family's dark hover (item 7)
 
@@ -166,7 +176,7 @@ artifacts) and leaves none behind; item 6's cell mocks the listing.
       `designSystemLaw.spec.ts`, `reportTypeFloor.spec.ts`), the battery
       in the train's quiet window (A17).
 - [ ] 10.3 The returned items (design 8) ledgered with their measures:
-      the phone tier's own milestones rows and the run link (a TorListRow
-      budget ruling), the registry chip's coarse hit, a long name on
-      touch, the 11 px id, the danger family's doubled wash, the gate's
-      margin.
+      the phone tier's own milestones rows and the run link (a
+      TorListRow budget ruling), the registry chip's coarse hit, a long
+      name on touch and under the keyboard's cursor, the 11 px id, the
+      danger family's doubled wash, the gate's margin.

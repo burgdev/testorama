@@ -59,7 +59,7 @@ named sites"); on a fine pointer each keeps its 24 by 24 box.
 
 ### Requirement: The Detectors registry's id column keeps the chip room
 
-The Detectors registry's row grid SHALL keep a fixed id track
+The row grid of the Settings page's JS detectors section (`DetectorsSection.vue`: the Detectors registry of this requirement's title) SHALL keep a fixed id track
 (`--det-id-col`, 8rem: 128 px) so every name starts at the same edge,
 and the copy chip in it SHALL render in the id grammar's face (the mono
 family at 12 px: 107 px wide whatever the id's characters), which
