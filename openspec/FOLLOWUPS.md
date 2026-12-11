@@ -30894,3 +30894,59 @@ alone; the zones with the product file outside; the order of 7b before
 four (three on GLM-5.4: the second test batch's spec, the narrow-tier
 code review, this review; the narrow-tier UI review on 5.3); PARKED the
 narrow-tier implementer and this spec's lane. IN FLIGHT: three.
+
+## Beat (14:25, Dec 11): THE SECOND TEST BATCH's SPEC LANDED (70a5bb56: the design 304 lines; two deltas, three blocks, no word lost) with its counts correcting the ledger's; its round 1 opened
+
+THE SPEC (GLM-5.4; committed in its clone; landed by pathspec; the
+record in its logs' README; validate strict valid; the vocabulary;
+typos at the recorded two). THE SEVEN MEASURES: (1) THE POST-LAW WAITS:
+TWENTY-EIGHT sites, not the ledger's twenty-two (ds-defects-look 11;
+ds-runs-narrow 15: the ledger's nine and the phone batch's six, never
+recorded in its spec; mobileDefectsComments 2); tree-wide 137 in 26
+files: 109 in 23 files RETURNED; the cells green on a clean seed (69).
+(2) THE TOAST READS: FOUR cells, not one (three through the active
+store, one through the mount's): a 500 ms held-back push reds all four;
+nought or 5 ms reds two. (3) THE VOID AWAITS: EIGHTY-FIVE sites in 29
+files, not thirty-nine (78 typed void by the checker: 48 clean, 14
+router, 10 emit, 4 a click, one a for-each, one other; 7 more, one of
+them a journey's await of a ready call never made): 72 absorbed, 13
+returned (the narrow-tier batch's two journey files). (4) THE REGEX-
+OVER-TEXT ROWS: seven; the badge moved under a media prelude stays
+GREEN (a FALSE green, 29 of 29) where the token swapped reds (1 of 28):
+the pin's blindness named; 17 more of the class in the file returned.
+(5) THE DIALOG LEAKER BY CLASS: the origin confirmed at the cell (one
+layer, closing, the wrapper mounted, still there at the suite's end);
+the teardown symptom not reproduced in 19 runs and a tail sweep; a
+runtime probe over THE WHOLE UNIT SUITE (323 files, 5220 cells): 29
+CELLS IN 8 FILES LEAK A LAYER, 18 WITH A TIMER ARMED; one file the
+narrow-tier batch's (returned), seven absorbed. (6) THE POPOVER BATCH's
+UNPINNED GUARD: green on the tip; its re-read guard dropped reds O1
+ALONE (expected minus 92 px to be the empty string); the second guard
+dropped leaves 66 green (redundant: recorded); O2 green with its mutant
+red alone. (7) THE REGISTRY SETTLE: the growth sequences measured
+(216 and nought; 273, 35 and nought; 233 and nought; 479 and nought):
+with a 400 px batch landed after the loop the tip REDS AT THE POLL (7.4
+s, a gap of 320: the ledger's shape); growth inside the poll green in
+0.5 and 1.1 s; THE ITEM RE-FOUNDED on what stands (eight fixed growths,
+then a poll that cannot grow) with a deterministic hold point: the
+brief's quoted guard had been deleted in the first batch's fix round
+(the master's brief quoted a dead line: a finding from a reading). THE
+DELTAS (lost nought; the check green): test-strategy's tiers (523 to
+672 words; regex-over-text named; a scenario), a cell restores what it
+stubs (196 to 377: a mounted wrapper owed what a stub is; a scenario);
+journey-battery's stable fact (208 to 414: the three journeys; the
+journey brings the scroll). ITS ERRORS, NAMED BY THE LANE: one
+unintended whole-unit-suite run (a path error in its own script; green;
+its numbers used); a first CPU-throttle probe void (its session
+detached at once), dropped for the hold-point shape. LANDED (70a5bb56:
+five files, 766 lines, inside its folder, no overlap). ROUND 1 OPENED
+(GLM-5.4: item 4's false green a real red or the parse's blindness;
+the leak's class pin against the known flaky teardown; the hold point's
+clock; the deltas law not mechanics; the returns with owners; O1 and
+O2 as cells in the popover spec files, the primitives untouched). THE
+SPEC's LANE PARKED until the verdict. THE ROSTER: RUNNING three on
+GLM-5.4 (the narrow-tier code review; the gate spec's round 1; this
+round 1) and one on 5.3 (the narrow-tier UI review): FOUR, under the
+cap of six and at the pacing's three on the strong pool (the owner's
+lanes elsewhere draw from the same window: two). IN FLIGHT:
+three.
