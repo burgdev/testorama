@@ -8,7 +8,10 @@ implementation lane, one code review, ONE UI review where pixels move;
 the batch names every item it absorbs and every item it returns. THE
 CLASS: the phone and tablet tiers' overflow and floor sites the three
 landed batches' reviews returned (the ledger's beats of Dec 10 and 11:
-FOLLOWUPS lines 27541, 28455, 28694, 28892, 29355; the records
+the ledger's beats that returned them (Dec 10: the contrast batch's spec
+landing and its close; the phone batch's UI review that night and its close
+the next morning; Dec 11: the server defect's UI review beat, which queues
+the group row); the records
 `_work/briefs/ui-review-fix-phone-tier-report-and-picker-defects.*.md`
 and `ui-review-fix-contrast-sites-3.prereview-glm54.md`). Seven items,
 EACH MEASURED FIRST on a build of the tip `22754d2c` (the dispatch's
