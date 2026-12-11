@@ -31165,3 +31165,49 @@ the tree clean and pushed; the stale slot files of run two removed. FOR
 THE OWNER: a green run three lets the cut from ba0a287e stand on a
 serial gate with three load-class test defects ledgered; whether that
 suffices for an alpha is the owner's word.
+
+## Beat (19:10, Dec 11, the board): THE TIER-3 BATTERY's RUN THREE: THE SERVER BATTERY GREEN SERIAL (one shard, 890 s) and ONE REAL RED further on: the devtool's two-seeds-at-once test fails ALONE, TWICE (the journey seed's settle poll: the triage matcher never settles within its margin under the test's own doubling); THE GATE IS RED ON THE LAST CLOSED TIP BY CONSTRUCTION: NO CUT TONIGHT
+
+RUN THREE (18:07 to 18:43: the whole battery serial, one server shard at
+four workers): the build steps green; THE SERVER BATTERY GREEN (one
+shard, 890.7 s: the three load-class tests of runs one and two pass
+without inter-shard contention, as their isolation measures said);
+`_test-full` RED further on, in cmd/devtool:
+TestSeedScratchTwoRunsAtOnceShareNoFile (38.8 s): its journey-seed legs
+BOTH exit 1 after 33.7 s, the seed saying THE TRIAGE QUEUE NEVER SETTLED
+(no total stable across two 2 s gaps in about 32 s). MEASURED ALONE
+TWICE under the compile slot: FAIL both times (34.3 s each: both seeds'
+polls timing out): DETERMINISTIC, a real red, not load-class. THE TEST
+(from the change that made the seed scripts' scratch private to a run,
+landed Dec 09: two days old: the whole battery has not run since it
+landed; the landing checks seed once, never twice at once) gives each
+seed its OWN server (its law: no id reaches both servers): the two seeds
+do not share a registry; two seeds at once simply double the box's load.
+THE SEED's OWN LAW (web/tests/journey/seed-journey.sh, in its words):
+the tail polls the queue's total until it holds the same value across
+three reads two seconds apart; the margin, the timing-bound law: eight
+rounds bound the wait at about 32 s, ten times the quiet full settle of
+about 3 s, carrying a loaded box at about ten wave periods; THE BOUND IS
+NEVER THE ORACLE: a red here means the matcher did not settle. SO THE
+FINDING IS THE MATCHER's, not the poll's budget alone: under the test's
+own doubling the triage matcher published no stable batch on EITHER
+server inside the margin: either the matcher's settle scales badly with
+a concurrent load (a product question: its waves under two servers on
+one box), or the margin law must carry two seeds (a test question): A
+LANE's TO MEASURE, not the master's to guess: QUEUED as a finding with
+its source, for the second test batch's spec (in its fix round: item 8
+by A16, or its own change if the matcher is the cause). THE GATE's
+STATE: red on ba0a287e by construction (one deterministic test, three
+load-class test defects beside it): by the repo's own law (the Tier-3
+battery is the merge-to-main gate) NO CUT TONIGHT; the lawful road: the
+fix through the pipeline, the battery again serial, then the cut. THE
+BOARD: no lane of mine running (four in error until 22:27); the demo 200
+on 8670; the tree clean and pushed; the clone of the battery kept for
+the re-run on the fixed tip; its stale slot files removed; no server of
+the runs left (the devtool test stops its own). THE OWNER's DECISION,
+SHARPENED: not whether a serial gate with ledgered test defects
+suffices (it cannot: one red is deterministic), but WHEN: the fix
+tomorrow (the window at 22:23; the lanes resume at 22:27), the battery
+after it, the cut after a green one; or an alpha cut from an OLDER tip
+whose battery was green (none the ledger knows since Dec 9) is not
+available either.
