@@ -31788,3 +31788,34 @@ map's purity, the count helper's idle cost, the verdicts identical, the
 cost mutants). THE ROSTER: RUNNING one (that re-review); the checks
 three (two in their journeys since 21:05, one queued, a fourth queued).
 IN FLIGHT: three, two of them one green check from closing.
+
+## Beat (22:07, Dec 11, the board): the two earlier checks DONE (journeys green; one red each: THE KNOWN STANDING PIN on trees that predate its fix); one lint leg COLLIDED (two checks, one golangci: the helper now flocks it); the two final checks running
+
+THE CHECKS ON THE PRE-FIX TREES (the gate batch's af7ea26b; Stage A's
+c68e6778: both before the narrow-tier fix 90c63181): the journeys green
+(done 21:39); THE WHOLE UNIT SUITE one red each: THE SAME STANDING PIN
+(every new media on the two tier lines): the pointer query still in the
+table source on those trees: EXPECTED, FIXED by 90c63181 (the pin 23 of
+23 on the fixed tree); every other cell green (5250 passed). THE LINT
+LEG: the gate batch's rc nought; Stage A's rc 3: NOT a finding: the
+devtool's own guard (parallel golangci-lint is running): TWO LANDING
+CHECKS REACHED THEIR LINT LEG TOGETHER and the machine-wide one refused
+the second. THE MASTER's RIG CORRECTED: the helper's lint line now takes
+a machine-wide flock (the second check's lint waits for the first's):
+patched in place with the two running checks' shells undisturbed (lines
+one to seventy-one byte-identical; the lint line fifty lines ahead of
+their read). THE LESSON, ledgered for the rig: a landing check is not
+one build but five legs, and one of them is machine-wide by design: two
+checks in parallel need the lock, not luck. THE FINAL CHECKS (the narrow-tier
+batch's on 90c63181; the gate batch's on 2cabc920: both trees after the
+pin's fix) RUNNING:
+their builds, cells and seeds green; their journeys since about 21:40;
+their lint legs flocked. THE ROSTER: mine running one (the gate batch's
+re-review on 5.3, alive); the owner's two elsewhere; none errored; four
+implementers parked. THE BOX: load 5 (two batteries), /home 85 percent,
+16 GB free; the demo 200 on 8670; the sleep inhibitor held; both slots
+taken by the final checks. THE TREE clean and pushed (70f5d42e); the
+worktree's root clean (the implementer's stray empty directory removed).
+THE CUT's ROAD: the two final checks green, the two closes (the
+narrow-tier batch first: the demo), then THE SERIAL BATTERY on the final
+tip, then the owner's word.
