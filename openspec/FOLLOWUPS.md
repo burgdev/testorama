@@ -29942,3 +29942,38 @@ design owes one). THE ROSTER: RUNNING four (two on GLM-5.4: the
 narrow-tier spec, the popover spec's review; two on GLM-5.3: the two
 re-reviews); PARKED the implementer until its change closes. IN FLIGHT:
 three.
+
+## Beat (08:50, Dec 11): THE PICKER BATCH's CODE RE-REVIEW APPROVED IN ROUND 2 (GLM-5.3; 8 of 8 mutants red; no fold, no new defect); the UI re-review, the final train check, the two specs in flight
+
+THE CODE RE-CHECK (GLM-5.3, A6's tier; PRE-REVIEW; its own clone at
+631be799): APPROVED: the fix round answers both round-one reviews in
+full; every record number re-measured held; no new logic defect; no
+fold owed (round one's doc fold verified at design.md's line). WHAT IT
+RAN: the six unit specs with the ten law specs, sixteen files, 520
+passed and one skipped (the master's 516 a round-one baseline plus the
+eight new cells; the records agree with each other and with it); the
+deltas: both MODIFIED identical to their derivation; the token lint OK
+with the new token counted (121 refs); the mutants, all eight replayed
+on its clone, each an assertion-level kill on its own cell: M36 (F1's
+defaultPrevented guard dropped), M37 (the lane twin's), M38 (the open's
+scroll dropped), M39 and M40 (the two lists' tabindex), M41 (the search
+box restored), M42 and M43 (the two pickers' rows' margin): EIGHT OF
+EIGHT. THE RULE, ANSWERED: the twin is the same class (one letter, two
+files: it mounts in the dialog's nested bar, the same cancel op) and its
+comment true (the twin's own cell red on the before tip); the token's
+formula honest (8 + 4 + 1.5 x 12 = 30 px exact at the default; inside
+the type scale the head is 28.5 against the root-resolved 30: safe
+slack, never under the head; no scale has a 2xs line above 12 px); the
+lazy-open guard sound (rows arriving after the open funnel through the
+visible watcher: one call in all); type text loses no owed affordance
+(the clear verb the run switcher's house pattern, queued; every other
+picker's search is a text field); no drive-by (the landed tree over web
+identical to the implementer's tip; the parent differs from round one's
+read by the ten comment folds alone). No server needed; the worktree
+clean; the reviewer archived. A LANE's SENTENCE NAMING /dev/null was
+measured, not trusted: the device intact (a character device, root's,
+Dec 5). THE FINAL TRAIN CHECK (pkm2 on 631be799): the builds, the cells
+green; the journey battery running (fourteen minutes in). OPEN: the UI
+re-review (GLM-5.3), the narrow-tier spec (GLM-5.4), the popover spec's
+review (GLM-5.4). THE ROSTER: RUNNING three; PARKED the implementer.
+IN FLIGHT: three.
