@@ -31862,3 +31862,48 @@ implementer released; the gate batch: its ticks, its archive, no demo
 owed: no pixel, no Go), then THE SERIAL BATTERY on the final tip. THE
 ROSTER: none of mine running; the owner's two elsewhere. IN FLIGHT:
 three, two one lint leg from closing.
+
+## Beat (23:09, Dec 11): TWO BATCHES CLOSED AND ARCHIVED (the narrow-tier: b859bc06, LIVE on the demo; the contrast gate's mechanics: db31ec12): SEVENTEEN changes archived since Dec 10, ONE open; the serial battery's run four started on the cut's tip; STAGE B opened
+
+THE FINAL CHECKS: the narrow-tier fix's (on 90c63181) and the gate batch's
+(on 2cabc920): both DONE by 22:38 with EVERY gate at nought: the
+journeys, THE WHOLE UNIT SUITE (321 files: 5251 and 5252 passed, none
+failed, the standing pin green on both trees), the token lint, the
+vocabulary, the zones, validate, and THE FLOCKED LINTS both at nought
+(the cure held). TWO STALE SLOT FILES removed.
+
+THE NARROW-TIER BATCH CLOSED: the master's ticks (d3ce862f:
+thirty-one); the archive SIMULATED (three requirements ADDED, six
+MODIFIED across design-system, web-ui-defects, web-ui-reports,
+web-ui-settings and web-ui-shell: lost NOTHING anywhere) and REAL
+(b859bc06: 13 files); 31 specs valid; the implementer ARCHIVED and its
+errored code reviewer (its record complete, its verdict ledgered at
+16:07) archived with it. THE DEMO REBUILT: the bundle by hand under the
+slot (the web source identical to the checked tip), the restart building
+the binary at 23:08: 200 on 8670 serving the dist's own bundle
+(index-DD7bQWUZ.js): the narrow-tier batch's pixels LIVE (the group row
+at its floor, the chip verbs named, the table inside 1024, the ids in
+their host's face, the registry chip's room, the ghost verb's hover at
+7.08 in the dark).
+
+THE GATE BATCH CLOSED: the master's ticks (542a24f8: thirty-seven); the
+archive SIMULATED (design-system: one ADDED, two MODIFIED: lost
+NOTHING) and REAL (db31ec12: five files); 30 specs valid; the
+implementer ARCHIVED; no demo owed (no pixel, no Go file: A18). THE
+TALLY: SEVENTEEN changes archived since Dec 10; the old wave's forty-four
+before them; ONE open change (the second test batch, its Stage B).
+
+THE CUT's TIP: db31ec12 (every landed change closed and reviewed; the
+narrow-tier batch and the gate's mechanics in it). THE SERIAL BATTERY's
+RUN FOUR STARTED at 23:09 on it (the clone fetched and checked out; one
+server shard at four workers; its pid recorded; its streams closed): the
+gate's evidence for the cut if green (the three load-class test defects
+and the stub's route fixed or ledgered; runs one to three's findings all
+accounted for). STAGE B OPENED (the same implementer as Stage A, its
+context intact; GLM-5.4; rebased on the tip): the seven items with their
+cells first, the fourteen journey files on a clean seed, the no-pixel
+proof; a code review owed at its landing, no UI review. THE ROSTER:
+RUNNING one (Stage B on 5.4); none errored; the owner's one lane
+elsewhere. IN FLIGHT: one (the second test batch, Stage B). THE BOX:
+load nought before the battery, /home 85 percent; the demo 200; the
+sleep inhibitor held; the tree clean and pushed (db31ec12).
