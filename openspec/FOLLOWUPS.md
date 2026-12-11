@@ -30196,3 +30196,95 @@ batch at its UI re-review; two specs at their reviews), all waiting on
 the window. THE DECISION FOR THE OWNER, NAMED: with one provider
 configured, the review tiers return at 17:07:45; a second provider for
 the review tiers would be the owner's ruling, not the master's.
+
+## Beat (11:10, Dec 11): THE WINDOW OPEN EARLY (two lanes resumed); THE MASTER's HAND RAN THE RELEASE RECIPES IN THE WORKTREE BY A QUOTING SLIP (no tag, no commit, no file moved: a near-miss, measured); THE POPOVER SPEC APPROVED IN ROUND 2 WITH TWELVE FOLDS
+
+THE RESUME: the probe on GLM-5.4 answered OK at 10:50 (the window's
+reset had been read as 17:07:45: the measure beats the message); the two
+review lanes re-prompted with their context intact (the picker batch's
+UI re-review on 5.3; the popover spec's round 2 on 5.4); the narrow-tier
+spec lane's README and report HELD (the owner's two lanes in other
+workspaces draw from the same window); the wake deleted; the probe
+archived. THE OWNER's QUESTION: are we ready for a pre-release (merge
+into main, images published; which version)?
+
+THE INCIDENT (the master's hand, the gravest slip of the day): the beat
+that recorded the release facts was written through an UNQUOTED shell
+heredoc, and its text held three command names between backticks: the
+release cut, the Tier-2 check and the Tier-3 battery. The shell ran all
+three in the worktree, at once. WHAT STOPPED THE CUT: its argument (the
+usage text's bracketed list) is not a level: the recipe printed its usage
+and exited before it bumped, wrote, tagged or pushed. WHAT RAN: the
+battery's first steps (fmt, lint, the sqlc check, the build, the thin
+client's build: two binaries under the ignored bin/ rewritten at 10:54)
+until the shell call's timeout killed it five minutes in; the Tier-2
+check died the same way. MEASURED AFTER: no tag local or remote (the one
+recover-wip, never pushed); no commit (the tip still 7651e716, pushed);
+no tracked file changed (the format step rewrote nothing); no foreign
+untracked file; no test binary, toolchain process, recipe runner, vitest
+or browser of the battery alive; no container, no coverage file, no slot
+file, no stray port (the two on 8993 and 8994 the UI re-review's own);
+the demo untouched; the load falling. HAD THE SENTENCE READ THE CUT WITH
+A LEVEL, A RELEASE TAG WOULD HAVE BEEN PUSHED: the pipeline law's own
+word (an existing branch is never touched without the owner's word for
+it) was kept by a bracket, not by the master. THE HAND, CHANGED: a
+ledger beat is written with the file tool, where no shell reads it
+(never a heredoc); the commit helper warns on any recipe name between
+backticks in a beat; the law for the lane-master skill, queued for the
+micro: prose that names a command is written where no shell expands it.
+
+THE PRE-RELEASE PICTURE, MEASURED ON THE TREE: main is the INITIAL
+COMMIT of Oct 31 (a1ec62be), the merge base, nothing after it; the
+branch 3123 commits ahead, main nought ahead: a clean fast-forward; one
+tag (recover-wip), no release tag ever; the web package at 0.0.0; the
+README says alpha; the binary's version by link flags (edge-sha, or the
+tag). THE PIPELINE THAT EXISTS: on a push to main, build.yml, ci.yaml,
+security.yml and docker.yml (ghcr.io/burgdev/testorama:edge, multi-arch
+amd64 and arm64; the -ui image; the -srv serverless flavor). THE CUT is
+the release recipe's version cut (a bump, the changelog, a tag: it never
+runs tests) pushing vX.Y.Z-alpha.N; release.yml then: ci (the Tier-2
+check), the binaries by goreleaser (the fat binary and the thin client;
+artifacts on the workflow run, kept fourteen days; NO GitHub Release for
+a prerelease), docker (ghcr with the prerelease tag ONLY: no latest or
+X.Y promotion, no docs deploy; the stable cut alone gets the Release,
+latest and the docs). The Tier-3 battery (hours: the full IT battery,
+e2e, journeys, dogfood, web, docs) is the merge-to-main gate by the
+repo's own law; it has not run on this tip. THE GAP: the changelog
+pipeline is built on MERGED PRS WITH LABELS (DEVELOPMENT.md: entries are
+PR titles, grouped by the type and domain labels; the parsers in
+.cliff/): this branch's landings by the pipeline law carry no PRs (ten
+merge commits, none naming a PR; none of the last three hundred
+subjects a conventional commit): the CHANGELOG's Unreleased section is
+EMPTY and the cut's notes step would extract nothing; the truth of what
+shipped is the OPENSPEC ARCHIVE (361 changes since Oct 31: 165
+additions, 177 fixes) and the ledger. THE ROADS, FOR THE OWNER: the
+first alpha's notes written from the archive (a scripted draft, one GLM
+lane's edit: Added, Changed, Fixed, Known issues), the CHANGELOG given
+its version section before the cut; and, going forward, whether landings
+return to PRs so the label pipeline lives, or the branch stays the
+integration line with periodic merges. THE VERSION PROPOSED:
+v0.1.0-alpha.1 (SemVer's initial development line; the workflow's guard
+accepts the shape). WHAT STANDS BETWEEN THE TIP AND THE CUT: the picker
+batch's close (its UI re-review resumed); the notes; the Tier-3 battery
+green on the tip; the merge and the tag by the owner's word alone.
+
+THE POPOVER SPEC's ROUND 2 (GLM-5.4; PRE-REVIEW): APPROVED-WITH-FOLDS,
+no new logic defect in the fixed spots: F1 separates (replayed: the box
+grown past the room reads minus 92; the observer dropped leaves none);
+F2 and O2 reachable and measured (2.8 px robust: the growth is viewport
+arithmetic, exactly 14; the corrected widths max of viewport and right
+edge at every tier, the first probe's each plus 267); F3 the state
+machine's own (the close nulls the layer; the watcher calls the retake
+on a host's mid-fade true; the flag mutant reds on P5c alone); F4
+measured on the tip's code (the tip reads the card's rect twice at the
+open, then nought: the bound it meets is nought; the unfiltered chain
+runs 2000 callbacks in one task, the first timer only after); the deltas
+honest (check ok twice; removed 0, 0, 0; gained 205, 506, 303); O1
+lawful; A4 kept at 399. TWELVE VERBATIM FOLDS (the reviewer's script
+applies them 12 of 12 on copies; two in the assembler's spans): the fit
+threshold less BOTH gutters (both edges inside need width no more than
+the room less 16); a block growing the card 14 px (beside a 700 px block
+a width reads as one); the legend names P5c and P8 green on the tip; P6's
+parenthetical says the proof is the change from none; not widened for
+unwidden; task 5.2's filter letter. TO THE SPEC's LANE (the delta folds
+through the assembler: rebuild, check).
