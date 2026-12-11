@@ -29977,3 +29977,72 @@ green; the journey battery running (fourteen minutes in). OPEN: the UI
 re-review (GLM-5.3), the narrow-tier spec (GLM-5.4), the popover spec's
 review (GLM-5.4). THE ROSTER: RUNNING three; PARKED the implementer.
 IN FLIGHT: three.
+
+## Beat (09:10, Dec 11): THE POPOVER SPEC's REVIEW FIX-FIRST IN ROUND 1 (four logic items on the pins, six folds, three calls): the pins' arithmetic replayed; two rulings; the fix round with the spec's lane
+
+THE SPEC REVIEW (GLM-5.4; round 1; PRE-REVIEW; read at 735acb2f: the
+five spec files, the four main specs and the eight zone files
+byte-identical to 43a0c7e8). FIX-FIRST. WHAT IT RAN: build-deltas.py
+check, as-is and re-pointed at the worktree: ok twice, lost words nought
+three times; its own word diff: removed nought, gained 205, 413 and 303
+(the lane's 176 for the shell block the pre-amendment figure: it gains
+303); A REPLICA OF THE LANDED measureShift (shift-arithmetic.py): P6 as
+written reads minus 92 where it expects minus 192; J3 as written at 390
+ends at 8 to 734; the patched pins reachable; a mutation probe (50
+writes of the wrapper's style, 50 callbacks); patches.py: 29 EXACT
+PATCHES over five files, each matched once on copies (the design 13, the
+tasks 6, the proposal 2, the design-system delta 4, the assembler's spans
+4: the patched script's check answers on disk equal to derivation, lost
+words nought); validate strict valid on the patched copy; on the
+worktree validate all 31, the vocabulary clean. THE FOUR LOGIC ITEMS:
+F1 P6's MUTANT SURVIVES: the landed measureShift runs right first, then
+left: a box at 100 to 574 in a room of 390 reads minus 192, then the left
+correction adds 100: minus 92, THE FIRST READ's OWN NUMBER: the pin
+cannot tell a re-read from none (the file's own third shift cell pins
+that order): the fold takes a box that fits (100 to 374) grown to 100 to
+474: the shift minus 92. F2 J3's 390 LEG AND THE DELTA's SCENARIO PIN AN
+UNREACHABLE ORACLE: the measured grown card is 726 wide in 374 of room
+(the lane's own log): no translate brings both edges inside; the
+arithmetic's last word the left edge (plus 356: 8 to 734, the page wider
+than the tip's 645); at 1440 it fits (minus 118: 706 to 1432); the fix:
+the 390 leg grows WITHIN the room (a 14 px block). F3 (ACCEPTANCE): the
+retake's condition is the PROP (not open), but the delta states it by WHO
+BEGAN THE CLOSE, and no pin reds a flag-based mutant on the programmatic
+mid-fade road, real in the house (the report view's menu flag, the
+filter bar's popovers, the detectors): a pin and one delta sentence. F4
+(a behaviour claim): AN UNFILTERED STYLE OBSERVER RE-READS PER FRAME is
+false at the source: read() writes the wrapper's style twice per read,
+every write a record, so the mutant chains in microtasks and NEVER
+yields a frame: P8 hangs rather than reds unless its cell bounds the
+read count; the filter's ruling stands. SIX VERBATIM FOLDS: the tasks'
+prose order against its sections; the pins' legend (P5, P5b and S3 green
+on the tip); seven product mounts, six at the tip (the design's own list
+names six); the proposal's five ledger line cites, stale on arrival
+(ledger lines move: cite the beats); task 4.7 dropping the two host
+specs' owed folds; the Settings view's overflow returned WITH NO OWNER
+(no queue line exists). CONFIRMED AS WRITTEN: item 1's cause at the
+follower's own source (the sync's early return, the enabled watcher's
+nextTick, the registration order on the flush promise); item 2's state
+machine; item 3's landing the fullscreen's shape (the ring law does not
+count a plain outline none); item 5's five bare stubs; the zones
+disjoint against the live picker landing. THE MASTER's THREE CALLS,
+RULED: O1 THE LIMIT SENTENCE ENTERS THE DELTA (a card wider than the room
+less the gutter is its host's content to bound: there the shift's last
+word is the left edge): it states landed behaviour the standing cell
+pins: the law's letter in the delta, the why in the design; O2 THE 390
+READING IS MEASURED, NOT DERIVED: one probe on the lane's build of the
+tip with a 14 px block (the red reading) and its number in J3, the
+implementer measuring the green after the fix: a spec's oracle is a
+number someone read; O3 A STRAY FILE in the worktree's root
+(mutants-replay.pid, written 08:31 by the code re-review's lane, a
+write into the read-only worktree): gone by the beat, its pid gone, no
+other foreign file in the root: a finding about the lane, ledgered (the
+rule: a lane writes only in its clone and its record). V6 GIVEN ITS
+OWNER: THE SETTINGS VIEW's OWN OVERFLOW (its document 644 wide at 390,
+2581 with the Labels section open) is QUEUED as a change of its own
+after the popover batch. THE FIX ROUND SENT to the spec's lane (the four
+items; the reviewer's 29 patches, the delta's through the assembler; the
+two rulings; A4: 396 lines after the patches). THE ROSTER: RUNNING four
+(two on GLM-5.4: the narrow-tier spec, the popover spec's fix round; the
+UI re-review on GLM-5.3; the train check a process); PARKED the picker
+implementer. IN FLIGHT: three.
