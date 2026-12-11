@@ -28924,3 +28924,73 @@ three hand builds, to confirm what the fix lane and the round-3 reviewer
 already measured and AGREED on. Thorough, and the master's cost: a
 re-check re-measures only what the two records DISAGREE on; where they
 agree, it reads their logs and replays the mutants alone.
+
+## Beat ($T, Dec 11): the server defect's spec LANDED (fix-filter-group-membership-persist at e20a92cb): ELEVEN ROADS MEASURED; the master's brief corrected three times; the membership never persisted through the editor
+
+THE SERVER DEFECT's SPEC (GLM-5.4; measured on its own server through the
+public API, the fate read back from the stored row; five files, 628
+lines; the design 199; two deltas: auth-tenancy and web-ui-settings
+MODIFIED, each losing no word). THE ROADS: create with the group scope
+and a valid RBAC group: 201, kept; a PUT with the same scope and group,
+a changed name: 200, KEPT (THE MASTER's ROAD: it keeps); a PUT entering
+the group scope with a valid group: 200, kept; with no group: 400; with
+an unknown id: 404; leaving the group scope: 200, cleared (both roads);
+THE LAWFUL WIRE (a display group's name): 200, stored, the entity's
+rename following; THE SETTINGS EDITOR's WIRE (a display group's id
+through the scope group's field on a filter outside the group scope):
+200, DROPPED; the create with the same wrong field: 201, dropped (the
+create shares it); the editor's wire by a plain developer on their own
+filter: 403; the save form's Group option: 403 and 400. In the
+browser on the tip: a toast says assigned, the chip paints, and after a
+reload it is gone, with every stored group empty and zero failed
+fetches. THE MASTER's BRIEF CORRECTED THREE TIMES BY THE MEASURE: (1)
+the master's road keeps the membership: the discarded write is a
+groupId on a filter OUTSIDE the group scope; (2) the save form sends no
+groupId (it sends group and scope): THE WRONG WIRE IS THE SETTINGS
+EDITOR's ALONE, born in 20e93fa8 (2026-11-04, web-only), the day after
+7a334dd6 gave groupId its meaning: THE MEMBERSHIP HAS NEVER PERSISTED
+through the editor; (3) api-platform has no filter requirement to cut:
+the law lives in auth-tenancy (saved filters scoped personal, group or
+project) and web-ui-settings (a SavedFilter carries a group; rename
+follows; delete ungroups). TWO CONCEPTS: the scope group (group_id,
+groupId: the RBAC groups table) and the filter group (group_name, group:
+the display grouping): the editor writes the second through the first's
+field. THE MASTER's READING OF THE CODE was wrong in its cause: the
+else branch the master called the defect is THE CLEAR ON LEAVING THE
+SCOPE: it stays, pinned. THE RULING: SERVER: a groupId named outside
+the group scope is refused 400 by the create and the update, before any
+role is asked, nothing written; the keep, the entering roads and the
+leaving clear stand as the tip has them. EDITOR: assigns by the display
+group's name; reads the chip off group; replaces the row with the
+write's answer; speaks success only if that answer carries the
+membership. REJECTED: the server resolving a filter group's id sent as
+groupId (the axes are orthogonal: one field cannot carry both). THE
+CHIP's REMOVE takes the 44 px coarse floor (12 by 15 at 390 touch
+today; the house's shape emulated: 44 by 45, the chip 32 px wider). The
+chooser stays with the picker batch's item 6. THE ZONES (seven): the
+query service's create and update (a new error); two Go test files; the
+OpenAPI and its JSON; the editor; a unit spec; a journey; the deltas.
+THE PINS: Go P1, P2, P4, P5's last leg and P8 red on the tip and green
+with the change, ten mutants each red exactly their pins; web W1 to W3
+red on the tip and green, five mutants; eight standing Go cells and the
+editor's three spec files (127) green; the types and eslint clean. THE
+RISKS: the scope wider than the master's brief (the web wire, the
+floor, the OpenAPI): kept WHOLE (the change's name is met only whole);
+one client road moves (leaving the group scope with a groupId in the
+body: 200 to 400; no client in the tree sends it); a UI review owed
+(the chips render for the first time and widen at 390); LOST DATA FOR
+THE OWNER: every assignment since 2026-11-04 was discarded at write
+time and nothing was ever stored: no migration can recover them: they
+must be made again. RETURNED with measures (queued): the group row's
+three icon buttons hit 24 by 25 at 390 (the floor's owner); a deleted
+RBAC group strands its group-scoped filters; the Ungrouped select
+offered for filters the viewer cannot edit; the web SavedFilter type
+lacks groupId and owner (a micro). ROUND 1 OPENED on GLM-5.4 (the two
+concepts confirmed from the model; the refusing-before-the-role-check
+order against auth-tenancy; the editor's new wire against the rename
+and delete semantics; the chip's floor; the scope kept whole). THE
+ROSTER: RUNNING (two on GLM-5.4: the picker batch's round 4; this
+round 1); PARKED (the picker spec's lane; the server defect's spec lane
+until approval). IN FLIGHT: two. A LESSON OF THE MASTER's HAND: a
+finding ledgered from a READING of the code is a hypothesis: the spec
+lane's measure is the finding.
