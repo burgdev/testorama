@@ -2534,6 +2534,17 @@ func validFilterScope(scope string) bool {
 	return scope == FilterScopePersonal || scope == FilterScopeGroup || scope == FilterScopeProject
 }
 
+// errScopeGroupOutsideScope refuses a body naming a scope group for a
+// filter outside the group scope: the id is never dropped in silence (the
+// write once accepted it, discarded it and answered 200).
+// The display grouping (a filter group of the Settings surface) is the
+// group NAME, another field.
+func errScopeGroupOutsideScope() *ingest.APIError {
+	return &ingest.APIError{Status: 400, Code: "bad-filter-body",
+		Message:  "groupId names the scope group (who may see a filter with scope group) and is read with scope=group only; a filter group is assigned through group, the group's name",
+		Guidance: "to place this filter in a filter group, send group with the group's name; to share it with one group, send scope=group and groupId"}
+}
+
 const savedFilterCols = `id, project_id, name, filter, description, group_name, group_order, created_at, updated_at, scope, owner, group_id`
 
 // scanFilterInto reads one saved_filters row PLUS the trailing
@@ -2639,7 +2650,10 @@ func (s *Service) TestRunProps(ctx context.Context, org, testRun string) (map[st
 // surface, but session-local builder groups may not exist as rows. Scope
 // enforcement is at WRITE (never a silent downgrade): an editor saving a
 // group/project filter is refused 403; group scope must name an existing
-// group. Omitted scope saves personal (the safe default — the shared
+// group. A body naming a scope group (groupID) while the filter's scope is
+// not the group scope is refused 400 before any role is asked: never
+// stored, never discarded (the display grouping is the group NAME).
+// Omitted scope saves personal (the safe default — the shared
 // plane is opt-in). A nil FilterViewer is the unrestricted none-mode
 // caller.
 func (s *Service) CreateFilter(ctx context.Context, org, project, name, filter, description string,
@@ -2656,6 +2670,11 @@ func (s *Service) CreateFilter(ctx context.Context, org, project, name, filter, 
 	if !validFilterScope(scope) {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body",
 			Message: fmt.Sprintf("scope must be one of personal|group|project, got %q", scope)}
+	}
+	// The scope group has a home in the group scope alone: the body is
+	// wrong whoever sends it, so the refusal comes before any role is asked.
+	if scope != FilterScopeGroup && groupID != "" {
+		return nil, errScopeGroupOutsideScope()
 	}
 	if scope != FilterScopePersonal && fv != nil && !fv.SharedWrite && !fv.Admin {
 		return nil, &ingest.APIError{Status: 403, Code: "filter-scope-forbidden",
@@ -2719,12 +2738,29 @@ func (s *Service) CreateFilter(ctx context.Context, org, project, name, filter, 
 // oracle); content edits require edit rights; the favorite flag is the
 // VIEWER's own (anyone who can see the filter may favorite it — a
 // personal act on a shared object). Re-scoping is management: a scope
-// or groupId change requires maintainer+.
+// or groupId change requires maintainer+. A body naming a scope group
+// (groupId) while the filter's scope after the body is not the group scope
+// is refused 400 before any role is asked: never stored, never discarded
+// (the display grouping is the group NAME, the owner's content edit).
 func (s *Service) UpdateFilter(ctx context.Context, org, project, id string, name, filter, description *string,
 	favorite *bool, group *string, groupOrder *int, scope, groupID *string, fv *FilterViewer) (*SavedFilter, *ingest.APIError) {
 	f, ok := s.getFilterRow(ctx, org, project, id, fv)
 	if !ok {
 		return nil, notFound("filter", id)
+	}
+	// The scope group has a home in the group scope alone. The refusal
+	// comes before any role is asked (the body is wrong whoever sends it)
+	// and reads the scope AFTER the body: a group filter named with its
+	// group again is kept, one leaving the scope with a group in its body
+	// is refused. The clear on leaving (below) stays the law's own.
+	if groupID != nil && *groupID != "" {
+		scopeAfter := f.Scope
+		if scope != nil && validFilterScope(*scope) {
+			scopeAfter = *scope
+		}
+		if scopeAfter != FilterScopeGroup {
+			return nil, errScopeGroupOutsideScope()
+		}
 	}
 	contentChange := name != nil || filter != nil || description != nil || group != nil || groupOrder != nil
 	scopeChange := (scope != nil && *scope != f.Scope) || (groupID != nil && *groupID != f.FilterGroupID)

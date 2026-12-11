@@ -3676,6 +3676,10 @@
             "description": "filter group name (optional; groups managed on the settings surface)",
             "type": "string"
           },
+          "groupId": {
+            "description": "the scope group (a user-management group) whose members see a filter with scope group; read with scope=group only. A body naming it outside the group scope is refused 400: a filter group is assigned through group, the group's name",
+            "type": "string"
+          },
           "groupOrder": {
             "description": "order within the group",
             "format": "int64",
@@ -3683,6 +3687,10 @@
           },
           "name": {
             "description": "filter name",
+            "type": "string"
+          },
+          "scope": {
+            "description": "personal | group | project (default personal; group and project need the maintainer role)",
             "type": "string"
           }
         },
@@ -10099,7 +10107,11 @@
             "type": "string"
           },
           "group": {
-            "description": "",
+            "description": "the filter group's NAME (the display grouping; empty = ungrouped), never the scope group",
+            "type": "string"
+          },
+          "groupId": {
+            "description": "present on a filter with scope group: the scope group (a user-management group) whose members see it",
             "type": "string"
           },
           "groupOrder": {
@@ -10115,8 +10127,16 @@
             "description": "",
             "type": "string"
           },
+          "owner": {
+            "description": "a personal filter's owner actor (user:\u003cid\u003e | key:\u003cid\u003e); empty on a shared scope",
+            "type": "string"
+          },
           "projectId": {
             "description": "",
+            "type": "string"
+          },
+          "scope": {
+            "description": "personal | group | project",
             "type": "string"
           },
           "updatedAt": {
@@ -23027,6 +23047,7 @@
         ]
       },
       "post": {
+        "description": "Create a saved filter (an omitted scope saves personal). A body naming groupId without the group scope is refused 400 bad-filter-body before any role is asked: never stored; a filter group is assigned through group, the group's name",
         "parameters": [
           {
             "in": "path",
@@ -23183,7 +23204,7 @@
         ]
       },
       "put": {
-        "description": "Update a saved filter (partial merge)",
+        "description": "Update a saved filter (partial merge). A body naming groupId while the filter's scope is not group (after the body's own scope change) is refused 400 bad-filter-body before any role is asked: never stored, never discarded; a filter group is assigned through group, the group's name",
         "parameters": [
           {
             "in": "path",

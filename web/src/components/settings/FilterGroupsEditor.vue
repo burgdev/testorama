@@ -3,6 +3,17 @@
  * FilterGroupsEditor: ordered saved-filter groups (M1 Project tab).
  * Groups organize a project's saved filters; deletion keeps the filters
  * (they become ungrouped) — the hint says so, the API does so.
+ *
+ * THE MEMBERSHIP WIRE (openspec fix-filter-group-membership-persist): a
+ * saved filter joins a filter group by its NAME (`group`, the column a
+ * rename follows and a delete clears). The scope group (`groupId`: who may
+ * SEE a filter with scope=group) is another concept, and a body naming it
+ * outside the group scope is refused 400 by the server: this editor once
+ * sent a filter group's id through that field, the server answered 200 and
+ * stored nothing, and the chip painted here from a local guess was gone at
+ * the reload. The chip is now the write's answer (the server's row) and a
+ * success note is spoken only when that answer carries the membership
+ * asked for.
  */
 import { nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
@@ -50,43 +61,60 @@ async function load() {
   }
 }
 
-/** filters in one group (by groupId) */
-function groupFilters(gid: string): SavedFilter[] {
-  return filters.value.filter((f) => (f as SavedFilter & { groupId?: string }).groupId === gid)
+/** filters in one group: those carrying the group's NAME (the membership is the saved
+ *  filter's `group`, never the scope group's `groupId`) */
+function groupFilters(g: FilterGroup): SavedFilter[] {
+  return filters.value.filter((f) => (f.group ?? '') === g.name)
 }
 
-/** ungrouped filters (no groupId) */
-const ungrouped = () => filters.value.filter((f) => !(f as SavedFilter & { groupId?: string }).groupId)
+/** ungrouped filters: no group name, or one naming no filter group (a session-local builder
+ *  group's name is not a row here: its filters stay reachable, never lost from this list) */
+const ungrouped = () => {
+  const names = new Set(groups.value.map((g) => g.name))
+  return filters.value.filter((f) => !names.has(f.group ?? ''))
+}
 
-/** assign a filter to a group (PUT the saved filter with groupId) */
+/** the write's answer replaces the row: the chip is the server's stored row, never a local guess */
+function storeAnswer(row: SavedFilter | undefined) {
+  if (!row) return
+  const i = filters.value.findIndex((x) => x.id === row.id)
+  if (i >= 0) filters.value[i] = row
+}
+
+/** assign a filter to a group: PUT the saved filter with the group's NAME. Success is spoken
+ *  only when the answer carries that name (an answer with no row, or with another group, is an
+ *  error: nothing was stored that this editor can see) */
 async function assignToGroup(filterId: string, groupId: string) {
   const f = filters.value.find((x) => x.id === filterId)
-  if (!f) return
+  const g = groups.value.find((x) => x.id === groupId)
+  if (!f || !g) return
   try {
-    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/filters/${encodeURIComponent(filterId)}`, {
+    const res = await api<{ data?: SavedFilter }>(`/api/v1/projects/${encodeURIComponent(props.project)}/filters/${encodeURIComponent(filterId)}`, {
       method: 'PUT',
-      body: { name: f.name, filter: f.filter, groupId },
+      body: { group: g.name },
     })
-    const i = filters.value.findIndex((x) => x.id === filterId)
-    if (i >= 0) (filters.value[i] as SavedFilter & { groupId?: string }).groupId = groupId
-    toast.success(`"${f.name}" assigned`)
+    storeAnswer(res.data)
+    if (res.data?.group === g.name) toast.success(`"${f.name}" assigned to "${g.name}"`)
+    else toast.error(`"${f.name}" was not assigned: the server stored no group`)
   } catch (err) {
     toast.error(failText('Filter not assigned', err))
   }
 }
 
-/** unassign a filter from its group (PUT with groupId='') */
+/** unassign a filter from its group: PUT an empty group NAME. The answer of an unassign never
+ *  carries a membership (`group` is omitted when empty), so its success is a ROW carrying no
+ *  group; an answer with no row, or with the group still on it, is an error */
 async function unassign(filterId: string) {
   const f = filters.value.find((x) => x.id === filterId)
   if (!f) return
   try {
-    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/filters/${encodeURIComponent(filterId)}`, {
+    const res = await api<{ data?: SavedFilter }>(`/api/v1/projects/${encodeURIComponent(props.project)}/filters/${encodeURIComponent(filterId)}`, {
       method: 'PUT',
-      body: { name: f.name, filter: f.filter, groupId: '' },
+      body: { group: '' },
     })
-    const i = filters.value.findIndex((x) => x.id === filterId)
-    if (i >= 0) delete (filters.value[i] as SavedFilter & { groupId?: string }).groupId
-    toast.success(`"${f.name}" unassigned`)
+    storeAnswer(res.data)
+    if (res.data && !res.data.group) toast.success(`"${f.name}" unassigned`)
+    else toast.error(`"${f.name}" was not unassigned: the server kept its group`)
   } catch (err) {
     toast.error(failText('Filter not unassigned', err))
   }
@@ -302,14 +330,14 @@ async function commitRename(g: FilterGroup) {
         </button>
         <span class="group-members">
           <span
-            v-for="mf in groupFilters(g.id)"
+            v-for="mf in groupFilters(g)"
             :key="mf.id"
             class="member-chip"
             :title="mf.filter"
           >
             {{ mf.name }}
             <button
-              class="member-x"
+              class="member-x tor-hit"
               type="button"
               :aria-label="`Remove ${mf.name} from ${g.name}`"
               @click.stop="unassign(mf.id)"
@@ -659,5 +687,53 @@ li[draggable='true']:active {
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-xs);
+}
+
+/* THE CHIP's FLOOR (fix-filter-group-membership-persist; STYLEGUIDE "A11y floors": the 24px
+ * fine-pointer hit area by a ::before inset, the 44px coarse floor by the same technique, and
+ * every icon-only square trigger's rule: its hit area stands 44 wide as well as 44 tall).
+ * The chip's remove is an icon-only square trigger 12 by 15 as written, below both floors.
+ * It wears the house's `tor-hit` (the 44-tall band under the coarse media, base.css) and,
+ * under the same media, stands 44 WIDE with its glyph centred in the widened box (TorFilter's
+ * D-B shape). The group row takes the box floor, the `.ung-row` precedent above (a later row's
+ * band would eat the inset), and SO DO THE CHIP LINES: a wrapped group stacks its chip lines
+ * 24 apart as written, and each later line's removes eat the band of the line above exactly
+ * as a later row would. A 20px line and a row-gap of 24 stand them 44 apart (MEASURED on
+ * this component at 390 touch, five, ten and twenty-four members and one picked filter: 27
+ * of 40 removes hit 44 by 24 with the gap dropped, 40 of 40 at least 44 by 44 with it). The
+ * gap is the coarse pointer's alone: on a fine pointer 24 minus 20 is the grammar's own gap.
+ * THE ROW's OWN LINES take the same clearance: the band reaches 12px past the chip's box,
+ * and when the chips fill their last line the row's icon buttons drop to a line under them
+ * (MEASURED at 390 touch: one remove of a twenty-four-member group hit 44 by 41, the later
+ * buttons eating the band's last 3px), so the row's lines stand 12 apart there.
+ * Inside this block a later rule wins by order over `.group-members { gap: 4px }` above.
+ * THE FINE POINTER: a transparent 24 by 24 inset centred on the remove, inside the chip's own
+ * box (nothing painted moves), its rule UNDER (pointer: fine): a component ::before outside a
+ * media query would win the cascade over `.tor-hit::before` and opt the control out of the
+ * coarse floor (base.css's own warning at .tor-hit). */
+@media (pointer: coarse) {
+  .grow {
+    min-height: 44px;
+    row-gap: 12px;
+  }
+  .member-x {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+  }
+  .group-members {
+    row-gap: 24px;
+  }
+}
+@media (pointer: fine) {
+  .member-x {
+    position: relative;
+  }
+  .member-x::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 12px);
+  }
 }
 </style>
