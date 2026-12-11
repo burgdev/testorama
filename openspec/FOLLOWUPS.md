@@ -28857,3 +28857,51 @@ with a cleared membership cannot be recovered). THE ROSTER: RUNNING
 (three on GLM-5.4: the picker batch's round 4; the phone batch's UI
 review 2; the server defect's spec); PARKED (the phone implementer until
 its change closes; the picker spec's lane). IN FLIGHT: three.
+
+## Beat ($T, Dec 11): THE PHONE BATCH CLOSED (archived ca92af70: seven product items, live on the demo); THREE OF THE NEW MODEL's FOUR BATCHES CLOSED; a P1 of the engine's returned for its own change
+
+THE PHONE BATCH's UI REVIEW, round 2 (GLM-5.4; PRE-REVIEW; three builds
+on one seed: the parent, the landing, the fix; 222 shots, 46 pairs):
+APPROVED WITH ONE VERBATIM FOLD. THE FIXED SPOTS: F1 the cap ungated
+moves NO pixel (the landing and the fix identical at 390, 550, 615, 616,
+640, 1024 and 1440 in both themes: 42 of 42 box facts; the paragraph at
+480 from 550 up: the crossover confirmed; the parent's left edge cut at
+390: minus 12); F2 the three group selects hit 44, 44, 45 at 390 touch
+(the landing's 34, 34, 45; the parent's 45 on stacked 50.5 rows), each
+hitting itself from minus 22 to plus 21, the rows abutting with no dead
+zone, the 1440 pitch unchanged, the look right (eight px of air per
+face); F3 the committed cells 40 of 40 in two runs of five and 40 of 40
+with the theme order reversed, with never-the-redirect-view asserted:
+THE RECIPE's FIX SEEN LIVE with round 1's own probe: the landing's
+recipe strands 52 of 52 navigations on the fix build; the fix's recipe
+0 of 36. Axe zero on the two re-taken surfaces. THE FOLD LANDED
+(ce8fba25): the floors cell's header names the recipe the fix landed.
+THE CHANGE CLOSED: the master's ticks (1e0d2411: fifty-two); the archive
+simulated first (five requirements modified; THE DESIGN-SYSTEM LAW
+losing NO word; the contrast batch's pill text and scenario present in
+the archived law: the drift repaired and proven; the reports' lost words
+the Defects-only wordings widened to either kind) and then real
+(ca92af70); 30 specs valid; the implementer archived. Its train check
+green on 509f3d36 (385 journeys, none failed); LIVE on the demo
+(index-Cy3YarTX.js) since 00:20. RETURNED (the queue's): R1, P1 BY
+IMPACT AND PRE-EXISTING, THE ONE THE REVIEWER WOULD NOT LET WAIT: the
+description popover on the settings page opens OFF-SCREEN at every
+width up to 1024 (TorPopover's plain focus call fires before the
+follower places the panel, and that page's document scrolls: 467 px at
+390; identical on the parent): THE POPOVER BATCH's, first in its order;
+R2 the milestones table overflows the 1024 viewport by 56 px
+(pre-existing); the floor is the pointer's (tablets get 44 px rows too);
+the stall's root in the app stands (round 1's R6). THE NEW MODEL's
+TALLY, ITS FIRST DAY: THREE OF FOUR BATCHES CLOSED, LIVE AND ARCHIVED:
+the test mechanics (nine items), the contrast sites (six), the phone
+tier (seven): TWENTY-TWO ITEMS in three changes, each with one spec,
+its review rounds, one implementation, one code review and the UI
+review where pixels moved, one fix round at most, one train check; the
+fourth (the picker models: six items, eleven layer-close handlers found
+across its rounds) in its fourth spec round; the server defect's spec
+(a write that discards data) in writing. ELEVEN changes archived since
+Dec 10. THE ROSTER: RUNNING (three on GLM-5.4: the picker batch's round
+4; the server defect's spec; and the slot the UI review freed); PARKED
+(the picker spec's lane until its spec is approved). OPEN CHANGES:
+fix-house-picker-models-2. IN FLIGHT: two (the picker batch; the server
+defect's spec uncommitted yet).
