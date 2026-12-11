@@ -494,9 +494,12 @@ test('F7 (fix-grouping-control-and-defect-head): at 390 the add picker\'s "No gr
 // P3 (design 3): the listbox's options ARE the row buttons: aria-allowed-role,
 // nested-interactive and aria-required-children read zero over the panel (a
 // bare `li` was a listitem in a listbox: the no-match note's, the moment a
-// search matched nothing); Tab reaches a row and Enter picks; under a coarse
-// pointer the role's floor paints each option 44 tall (32 on a fine pointer)
-// and every tap on a row lands on THAT row.
+// search matched nothing); the SEARCH's arrows reach a row and Enter on the
+// search picks it (openspec fix-house-picker-models-2, item 1: the options are
+// NO tab stops, the milestone picker's model carried; this cell used to Tab
+// onto the row, the old law's own road, retired); under a coarse pointer the
+// role's floor paints each option 44 tall (32 on a fine pointer) and every
+// tap on a row lands on THAT row.
 
 type CellTheme = 'light' | 'dark'
 type AxeResult = Awaited<ReturnType<AxeBuilder['analyze']>>
@@ -911,7 +914,7 @@ test('P2 + P3 (fix-group-by-picker-a11y), the dark theme at 390 touch: a gallery
   await context.close()
 })
 
-test('P3 (fix-group-by-picker-a11y) at 390 touch: the options paint 44 tall through the role\'s floor, every tap on a row lands on that row, Tab reaches a row and Enter picks', async ({ browser }) => {
+test('P3 (fix-group-by-picker-a11y) at 390 touch: the options paint 44 tall through the role\'s floor, every tap on a row lands on that row, the search\'s arrows reach a row and Enter on the search picks', async ({ browser }) => {
   test.setTimeout(150_000)
   const { context, page, failures } = await pickerCell(browser, 390, true, 'light')
   const RUNS = `/projects/${PROJECT}/testruns`
@@ -1000,19 +1003,27 @@ test('P3 (fix-group-by-picker-a11y) at 390 touch: the options paint 44 tall thro
   expect.soft(await page.locator(PANEL).waitFor({ state: 'detached', timeout: 4_000 }).then(() => true, () => false), `${where}: [P3] a tap on the none row's bottom edge lands on it (the picker closes; nothing changes at zero levels)`).toBe(true)
   expect.soft(new URL(page.url()).searchParams.has('group_by'), `${where}: [P3] the none row's tap changes nothing at zero levels`).toBe(false)
 
-  // THE KEYBOARD: Tab reaches a row and Enter on it picks it (the rows keep
-  // their Tab stops and their Enter)
+  // THE KEYBOARD: the search's arrows reach the row and Enter on the SEARCH
+  // picks it. THE TAB ROAD IS RETIRED (openspec fix-house-picker-models-2,
+  // item 1: the options are no tab stops, the milestone picker's model
+  // carried): this cell used to Tab onto the row and press Enter on it, the
+  // old law's own road ("a Tab stop (focusable)", the unit tier's old pin).
+  // The search names its cursor: the row the arrows rest on reads
+  // aria-selected and the search's aria-activedescendant names it
   await openAddPicker(page, RUNS)
-  await page.getByTestId('group-by-add-search').fill('lifecycle')
+  const search = page.getByTestId('group-by-add-search')
+  await search.fill('lifecycle')
   const lifecycle = page.getByTestId('group-by-add-field-lifecycle')
   await expect(lifecycle, `${where}: the search lists the Lifecycle row`).toBeVisible()
-  for (let i = 0; i < 12; i++) {
-    if (await lifecycle.evaluate((el) => el === document.activeElement || el.contains(document.activeElement))) break
-    await page.keyboard.press('Tab')
+  for (let i = 0; i < 4; i++) {
+    if ((await lifecycle.getAttribute('aria-selected')) === 'true') break
+    await page.keyboard.press('ArrowDown')
   }
-  expect.soft(await lifecycle.evaluate((el) => el === document.activeElement || el.contains(document.activeElement)), `${where}: [P3] Tab reaches the option row`).toBe(true)
+  expect.soft(await lifecycle.getAttribute('aria-selected'), `${where}: [P3] the search's cursor rests on the option row (the arrows' road; the row's Tab stop retired by fix-house-picker-models-2)`).toBe('true')
+  expect.soft(await search.getAttribute('aria-activedescendant'), `${where}: [P3] the search names that row`).toBe(await lifecycle.getAttribute('id'))
+  expect.soft(await lifecycle.getAttribute('tabindex'), `${where}: [P3] the option is no tab stop`).toBe('-1')
   await page.keyboard.press('Enter')
-  await expect(page, `${where}: [P3] Enter on the focused row picks it`).toHaveURL(/group_by=lifecycle/)
+  await expect(page, `${where}: [P3] Enter on the search picks the cursor's row`).toHaveURL(/group_by=lifecycle/)
   await expect(page.getByTestId('group-by-0')).toContainText('Lifecycle')
 
   expect(failures, `${where}: zero failed fetches`).toEqual([])

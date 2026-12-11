@@ -1053,3 +1053,103 @@ describe('fix-switcher-cursor-after-filter — the cursor belongs to a testrun, 
     w.unmount()
   })
 })
+
+// ── fix-house-picker-models-2 in the run switcher (design 3 and 4; pins 6, 9, 15): ESCAPE IS THE ENGINE's ALONE
+// (the two local branches that stood in `onFilterKey` closed the switcher under an IME's key: the stack's own guard
+// leaves `isComposing` to the IME; RED on the tip) and THE SETTLE's SCROLL (the cursor's row is scrolled into view
+// wherever the cursor comes to rest by the switcher's own hand: the scope toggle and a cleared search; the scroll
+// runs in the `visible` watcher AFTER `settleCursor`, whatever it returned, since the toggle keeps the cursor's
+// testrun listed and `settleCursor` returns early there: a scroll inside its late branch alone never fires on the
+// toggle; RED on the tip, which scrolled under the arrows alone). jsdom lays nothing out: the scroll is read as the
+// stubbed `scrollIntoView`'s call on the cursor's row.
+describe('fix-house-picker-models-2: Escape is the engine\'s alone; the settle scrolls (pins 6, 9, 15)', () => {
+  const filterEl = () => bodyFind('[data-testid="run-switcher-filter"]')!
+  /** the cursor's testrun, read off the selected option's testid */
+  const cursorId = () => document.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')?.dataset.testid ?? ''
+  const scrollIntoView0 = Element.prototype.scrollIntoView
+  let scrolled: Element[]
+  beforeEach(() => {
+    scrolled = []
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this)
+    }
+  })
+  afterEach(() => {
+    Element.prototype.scrollIntoView = scrollIntoView0
+  })
+  const settle = async (ms = 320) => {
+    await flushPromises()
+    await new Promise<void>((r) => setTimeout(r, ms))
+    await flushPromises()
+  }
+
+  it('PIN 6 (unit): an isComposing Escape dispatched on the quick filter leaves the switcher OPEN, its typed text kept and its cursor unmoved, with rows listed and with none (the empty-list arm struck too); a REAL Escape still closes it (RED on the tip: both branches closed it under the IME\'s key)', async () => {
+    const w = await mountSwitcher()
+    await filterEl().setValue('night')
+    await flushPromises()
+    expect(rowIds().length, 'the quick filter lists rows (a fact)').toBeGreaterThan(0)
+    const before = { value: (filterEl().element as HTMLInputElement).value, cursor: cursorId() }
+    filterEl().element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }))
+    await settle()
+    expect(bodyHas('[data-testid="run-switcher-pop"]'), 'the switcher stands under the IME\'s Escape, past the fade (a local Escape handler restored in the main arm reds here)').toBe(true)
+    expect((filterEl().element as HTMLInputElement).value, 'its typed text kept').toBe('night')
+    expect(cursorId(), 'its cursor unmoved').toBe(before.cursor)
+    // the empty-list arm: a search matching nothing
+    await filterEl().setValue('zzzzqq')
+    await flushPromises()
+    expect(rowIds(), 'no row is listed (a fact)').toEqual([])
+    filterEl().element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }))
+    await settle()
+    expect(bodyHas('[data-testid="run-switcher-pop"]'), 'the switcher stands with no row listed under the IME\'s key (the empty-list arm restored reds here)').toBe(true)
+    // the guard (tip-green): a REAL Escape closes through the stack and returns focus to the trigger
+    filterEl().element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await settle()
+    expect(bodyHas('[data-testid="run-switcher-pop"]'), 'a REAL Escape closes the switcher').toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-testid="run-switcher"]').element)
+    w.unmount()
+  })
+
+  it('PIN 15 (unit): the settle\'s scroll on the scope toggle: scrollIntoView is called on the CURSOR\'s row (the current testrun, kept listed) once the widened page lands (RED on the tip: the scroll under the arrows alone; RED with the scroll inside settleCursor\'s late branch alone: the toggle returns early there)', async () => {
+    const w = await mountSwitcher()
+    expect(rowIds(), 'scoped at the open: the lineage of the ref (a fact)').toEqual(['run-switcher-opt-l4', 'run-switcher-opt-r-prev', 'run-switcher-opt-r-old'])
+    await settle()
+    scrolled.length = 0
+    await bodyFind('[data-testid="run-switcher-scope"]')!.trigger('click')
+    await flushPromises()
+    expect(rowIds(), 'the scope widened: every testrun of the project listed, the current at the third row (a fact)').toEqual(['run-switcher-opt-l4', 'run-switcher-opt-r-prev', 'run-switcher-opt-r-foreign', 'run-switcher-opt-r-old'])
+    await settle()
+    expect(cursorId(), 'the cursor rests on the current testrun after the toggle').toBe('run-switcher-opt-l4')
+    expect(scrolled.length, 'the toggle settled the list: the cursor\'s row was scrolled into view').toBeGreaterThan(0)
+    for (const el of scrolled) expect((el as HTMLElement).dataset.testid, 'every call on the cursor\'s row (the current testrun\'s option)').toBe('run-switcher-opt-l4')
+    expect(scrolled.at(-1), 'the last call, after the page landed, on the rendered row').toBe(document.querySelector('[data-testid="run-switcher-opt-l4"]'))
+    // the arrows keep their scroll
+    scrolled.length = 0
+    await filterEl().trigger('keydown', { key: 'ArrowDown' })
+    await flushPromises()
+    expect(scrolled.length, 'an arrow scrolls the row it reaches').toBe(1)
+    expect((scrolled[0] as HTMLElement | undefined)?.dataset.testid).toBe(cursorId())
+    w.unmount()
+  })
+
+  it('PIN 15 (unit): the settle\'s scroll on a cleared search: the cursor rests on the testrun it walked onto and its row is scrolled into view once (RED on the tip: the settle never scrolled)', async () => {
+    const w = await mountSwitcher()
+    await settle()
+    expect(rowIds(), 'scoped at the open: the lineage (a fact)').toEqual(['run-switcher-opt-l4', 'run-switcher-opt-r-prev', 'run-switcher-opt-r-old'])
+    scrolled.length = 0
+    await filterEl().setValue('night')
+    await flushPromises()
+    expect(rowIds(), '"night" lists the two Nightly rows (a fact)').toEqual(['run-switcher-opt-r-prev', 'run-switcher-opt-r-old'])
+    await filterEl().trigger('keydown', { key: 'ArrowDown' })
+    await flushPromises()
+    expect(cursorId(), 'the walk reached Nightly #140').toBe('run-switcher-opt-r-old')
+    scrolled.length = 0
+    await filterEl().setValue('')
+    await flushPromises()
+    await settle()
+    expect(rowIds(), 'the cleared search lists the lineage again').toContain('run-switcher-opt-r-old')
+    expect(cursorId(), 'the cursor rests on the testrun it walked onto').toBe('run-switcher-opt-r-old')
+    expect(scrolled.length, 'the cleared search settled the list: one call (the settle\'s scroll dropped reds here)').toBe(1)
+    expect(scrolled[0], 'on the cursor\'s row, rendered').toBe(document.querySelector('[data-testid="run-switcher-opt-r-old"]'))
+    w.unmount()
+  })
+})

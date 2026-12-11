@@ -54,7 +54,6 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  close: []
   apply: [chip: Chip]
   applySaved: [f: SavedFilter]
 }>()
@@ -177,10 +176,23 @@ const activeId = computed(() => (activeIdx.value >= 0 ? `tfp-row-${activeIdx.val
  *  row is remembered. The candidates refused (design 3.2): every change to
  *  the first row (a walk undone by the next filter), the clamp's last row
  *  (a position still). */
+/**  *  THE CURSOR's ROW IS SEEN WHEREVER THE CURSOR SETTLES (openspec design-system, the requirement ADDED by
+ *  fix-house-picker-models-2): the scroll hangs on the settle's watcher (the listed rows' change) and the arrows' move,
+ *  NEVER on a watcher over the cursor's state (the hover writes it and must not scroll); it runs AFTER the rows
+ *  render (a tick past the flush: jsdom and the lazy answer alike), `block: 'nearest'` so nothing jumps, both page
+ *  axes left alone.
+ *  Measured on the tip (design 4): at 390 a cleared search left the cursor's row 74 px above the list's edge. */
 watch(flatRows, (listed) => {
-  if (!listed.length || listed.some((r) => r.id === cursorRow.value)) return
-  cursorRow.value = listed[0]!.id
+  if (listed.length && !listed.some((r) => r.id === cursorRow.value)) cursorRow.value = listed[0]!.id
+  if (listed.length) void nextTick(scrollCursorIntoView)
 })
+
+/** the cursor's row scrolled into view on the settle (the arrows keep their own call) */
+function scrollCursorIntoView(): void {
+  if (activeIdx.value < 0) return
+  const el = document.getElementById(`tfp-row-${activeIdx.value}`)
+  if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' })
+}
 
 /** THE EMPTY SEARCH'S WORD (design 3.4): "No matching field." when a search
  *  COMES to match nothing (the arrival alone: the letters typed on inside
@@ -322,22 +334,27 @@ function addFreeValue(v: string) {
 // ── keyboard (§6): ↑/↓ walk rows, Ctrl+↑/↓ switch group, Enter picks ──
 
 function onSearchKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    if (scopePrefix.value) {
-      scopePrefix.value = ''
-      search.value = ''
-      return
-    }
-    emit('close')
-    return
-  }
+  //   // ESCAPE IS THE ENGINE's ALONE (openspec fix-house-picker-models-2, design 3; the popover contract: "never a local
+  // Escape handler"): the local branch that stood here closed this picker, dead under a REAL key (the stack's capture-phase
+  // listener closes the layer first) and LIVE under an IME's (a real composition's Escape carries `isComposing`, which the
+  // stack's own guard leaves to the IME: measured, the picker closed on it), so it is struck; a real Escape closes the
+  // picker on its trigger through the stack, one key.
+  // The component's `close` emit went with the branch (nothing else fired it): a real Escape
+  // closes the card through the engine on a page surface (its `update:open` already calls the
+  // host's close), and the dialog's layer, or its dirty ask, inline.
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
     const listed = flatRows.value
     if (!listed.length) return
     const dir = e.key === 'ArrowDown' ? 1 : -1
     const at = activeIdx.value
-    // the keys write the ROW, never the index (design 4, hazard 10); from nowhere, the first row
+    // the keys write the ROW, never the index (design 4, hazard 10); from nowhere, the first row.
+    // THE HOUSE's ONE SHAPE is the WAI-ARIA combobox's: ArrowUp from nowhere takes the LAST
+    // listed row, ArrowDown the first (the run switcher's line, the milestone picker's model).
+    // This picker MEETS it at every nowhere its settle reaches: nowhere comes in the Saved
+    // pane and under a search matching nothing, where NO row is listed and both arrows are
+    // quiet (measured, openspec fix-house-picker-models-2 design 2: an edit whose difference
+    // no reachable state shows has no red oracle) and the line stands.
     const row = at < 0 ? listed[0]! : listed[(at + dir + listed.length) % listed.length]!
     cursorRow.value = row.id
     void nextTick(() => document.getElementById(`tfp-row-${activeIdx.value}`)?.scrollIntoView({ block: 'nearest' }))
@@ -500,7 +517,17 @@ onMounted(() => {
              axe's aria-required-children, aria-allowed-role and
              nested-interactive). The role brings the coarse-pointer
              floor: an option paints 44 tall under a coarse pointer, 32
-             on a fine one. -->
+             on a fine one. THE OPTIONS ARE NO TAB STOPS (openspec
+             fix-house-picker-models-2, item 1; the milestone picker's
+             landed model carried, archived
+             fix-milestone-picker-keyboard-model): measured before it, 11
+             of the panel's 17 tabbables were option buttons, where the
+             arrows and the letters were dead. Each option keeps its
+             button, its role, its id, its `aria-selected`, its inset ring
+             and its click, and takes `tabindex="-1"`: the arrows and the
+             pointer are the road to every row, the search the panel's
+             first tabbable control, and the nav's rows (the saved rows
+             where the Saved pane shows) its other stops. -->
         <template
           v-for="s in sections"
           :key="s.group.key"
@@ -521,6 +548,7 @@ onMounted(() => {
             <button
               :id="`tfp-row-${flatRows.indexOf(row)}`"
               role="option"
+              :tabindex="-1"
               :aria-selected="row.id === cursorRow"
               class="tfp-row tor-ring-inset"
               type="button"

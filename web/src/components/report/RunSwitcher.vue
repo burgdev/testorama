@@ -26,7 +26,8 @@
  * aria-controls, aria-activedescendant), ↓/↑ walk the options (clamped,
  * the 3-dot menu's law), Home/End jump, Enter picks, Escape closes and
  * returns focus to the trigger. Options are li[role=option] with real
- * ids so the active descendant is always addressable. THE CURSOR BELONGS
+ * ids so the active descendant is always addressable. Escape closes
+ * through the layer stack's one listener (never a local handler). THE CURSOR BELONGS
  * TO A TESTRUN, NEVER TO A POSITION (fix-switcher-cursor-after-filter):
  * the open hands it the current testrun, and every change of the listed
  * rows keeps it there while that testrun is listed, else rests it on the
@@ -273,16 +274,16 @@ function pick(r: SwitchRun) {
 
 /** the combobox keys on the filter input (the filter bar's shape):
  * ↓/↑ walk (clamped, like the 3-dot menu), Home/End jump, Enter picks
- * the active option, Escape closes back to the trigger */
+ * the active option;  * ESCAPE IS THE ENGINE's ALONE (openspec fix-house-picker-models-2, design 3; the popover contract: "never a local
+ * Escape handler"): the local branch that stood here closed this picker, dead under a REAL key (the stack's capture-phase
+ * listener closes the layer first) and LIVE under an IME's (a real composition's Escape carries `isComposing`, which the
+ * stack's own guard leaves to the IME: measured, the picker closed on it), so it is struck; a real Escape closes the
+ * picker on its trigger through the stack, one key.
+ * With no row listed the keys are quiet.
+ */
 function onFilterKey(e: KeyboardEvent) {
   const n = visible.value.length
-  if (!n) {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      close()
-    }
-    return
-  }
+  if (!n) return
   const move = (to: number) => {
     e.preventDefault()
     const r = visible.value[Math.max(0, Math.min(n - 1, to))]
@@ -297,9 +298,6 @@ function onFilterKey(e: KeyboardEvent) {
     e.preventDefault()
     const r = visible.value[active.value >= 0 ? active.value : 0]
     if (r) pick(r)
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    close()
   }
 }
 
@@ -325,7 +323,20 @@ function settleCursor() {
   activeRunId.value = list[0]!.id
 }
 
-watch(visible, settleCursor)
+// // THE CURSOR's ROW IS SEEN WHEREVER THE CURSOR SETTLES (openspec design-system, the requirement ADDED by
+// fix-house-picker-models-2): the scroll hangs on the settle's watcher (the listed rows' change) and the arrows' move,
+// NEVER on a watcher over the cursor's state (the hover writes it and must not scroll); it runs AFTER the rows
+// render (a tick past the flush: jsdom and the lazy answer alike), `block: 'nearest'` so nothing jumps, both page
+// axes left alone.
+// The scroll runs in this watcher AFTER `settleCursor`,
+// whatever it returned: the scope toggle and the cached open keep the cursor's testrun listed, so
+// `settleCursor` returns early there and a scroll inside its late branch alone never fires on
+// them (measured on the tip, design 4: the current testrun 900 px and 644 px under the fold
+// after the toggle, the remembered testrun 262 px and 138 px under after a cleared search).
+watch(visible, () => {
+  settleCursor()
+  void nextTick(scrollActive)
+})
 
 // a rescope re-queries server-side (the run-list source supports the
 // RSQL filter); the old scope's rows are not the new scope's truth —

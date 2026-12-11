@@ -593,3 +593,124 @@ describe('the plus verb opens by POINTER as by Enter (the pointerdown focus guar
     expect(document.activeElement).toBe(search().element)
   })
 })
+
+// ── fix-house-picker-models-2 in the filter picker (design 1, 3 and 4; pins 2, 3, 6, 9, 15): THE OPTIONS ARE NO
+// TAB STOPS (the milestone picker's landed model carried: measured before it, 11 of the panel's 17 tabbables were
+// option buttons, where the arrows and the letters were dead), ESCAPE IS THE ENGINE's ALONE (the local branch that
+// stood in `onSearchKeydown` closed the picker under an IME's key: RED on the tip), and THE SETTLE's SCROLL (the
+// stubbed `scrollIntoView`'s call on the cursor's row, once per settle, after its row renders: RED on the tip, which
+// never scrolled on a settle). jsdom walks no Tab: the cells read an option's `tabIndex` and the engine's reader's
+// count (its selector mirrored, as the milestone spec mirrors it; never imported). The standing cell of the value
+// step's landing (an Escape dispatched on it) reads the stack's road alone now: green without the local branch.
+describe('fix-house-picker-models-2: the options are no tab stops; Escape is the engine\'s alone; the settle scrolls (pins 2, 3, 6, 9, 15)', () => {
+  const mounted: Awaited<ReturnType<typeof mountFilter>>[] = []
+  /** the engine's tabbable reader (TorPopover's TABBABLE_SELECTOR and `isTabbable`), mirrored: jsdom has no layout, so no rect check (as the engine itself skips it there) */
+  const TABBABLE = 'a[href], button, input, select, textarea, [tabindex], audio[controls], video[controls], summary'
+  const tabbablesIn = (root: ParentNode): HTMLElement[] =>
+    Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+      (el) => el.getAttribute('tabindex') !== '-1' && !el.matches(':disabled') && !el.closest('[inert], [hidden]') && !(el instanceof HTMLInputElement && el.type === 'hidden'),
+    )
+  const nameOf = (el: HTMLElement): string => el.dataset.testid ?? el.className.split(' ')[0] ?? el.tagName.toLowerCase()
+  let scrolled: Element[]
+  beforeEach(() => {
+    for (const l of [...openLayers()]) popLayer(l)
+    scrolled = []
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this)
+    }
+  })
+  afterEach(() => {
+    while (mounted.length) mounted.pop()!.unmount()
+    Element.prototype.scrollIntoView = () => {}
+  })
+  const settle = async (ms = 320) => {
+    await flushPromises()
+    await new Promise<void>((r) => setTimeout(r, ms))
+    await flushPromises()
+  }
+  async function openList() {
+    const w = await mountFilter()
+    mounted.push(w)
+    await openPicker(w)
+    await press('PageDown')
+    expect(rows().length, "a group's list shows").toBeGreaterThan(2)
+    return w
+  }
+  const imeEsc = () => search().element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }))
+
+  it('PIN 2 (unit): every option carries tabindex="-1" and none is among the panel\'s tabbable controls; the search, the nav\'s rows and the saved rows are its stops (RED on the tip: the options were tab stops)', async () => {
+    const w = await mountFilter()
+    mounted.push(w)
+    await openPicker(w)
+    const panel = document.querySelector<HTMLElement>('.tor-pop')!
+    // the Saved pane at open: no option exists; the saved rows and the nav's rows are stops
+    expect(rows().length, 'the Saved pane owns no option').toBe(0)
+    const navs = Array.from(panel.querySelectorAll<HTMLElement>('[data-testid^="filter-picker-nav-"]')).map(nameOf)
+    expect(navs.length, 'the nav rows render (facts)').toBeGreaterThan(1)
+    let stops = tabbablesIn(panel).map(nameOf)
+    expect(stops[0], 'the search is the panel\'s first tabbable control').toBe('filter-picker-search')
+    for (const n of navs) expect(stops, `the nav row ${n} stays a tab stop (the nav made untabbable too: over-reach, reds here)`).toContain(n)
+    expect(stops.filter((n) => n === 'tfp-row').length, 'the saved rows stay tab stops').toBe(panel.querySelectorAll('[data-testid="filter-picker-saved"] .tfp-row').length)
+    // a group's list: the options are no stops
+    await press('PageDown')
+    const opts = rows()
+    expect(opts.length, "a group's list shows (facts)").toBeGreaterThan(2)
+    for (const r of opts) {
+      expect(r.el.getAttribute('tabindex'), `${r.testid}: no tab stop (an option's tabindex dropped reds here: the Tab walk would stand on that row)`).toBe('-1')
+      expect(r.el.tabIndex, `${r.testid}: tabIndex reads -1`).toBe(-1)
+    }
+    stops = tabbablesIn(panel).map(nameOf)
+    expect(stops.filter((n) => n.startsWith('filter-picker-field-')), 'no option among the panel\'s tabbable controls').toEqual([])
+    expect(stops.length, 'the walk\'s count: the search and the nav\'s rows alone (on the tip eleven option buttons stood among them)').toBe(1 + navs.length)
+    expect(stops[0]).toBe('filter-picker-search')
+    w.unmount()
+  })
+
+  it('PIN 3 (unit guards): a row\'s click still opens that row\'s value step, its Back button named with the key (the click dropped with the tabindex reds here); Enter on the search opens the cursor\'s', async () => {
+    await openList()
+    const row = rows()[1]!
+    await doc().get(`[data-testid="${row.testid}"]`).trigger('click')
+    await flushPromises()
+    expect(buttonNamed(backName(keyOf(row.testid))), `a row's click opens its value step (the Back button "${backName(keyOf(row.testid))}")`).toBeTruthy()
+    await settle(300)
+    await openList()
+    await press('Enter')
+    expect(doc().find('[data-testid="filter-value-step"]').exists(), 'Enter on the search opens the cursor\'s value step').toBe(true)
+  })
+
+  it('PIN 6 (unit): an isComposing Escape dispatched on the search leaves the picker OPEN, its typed text kept and its cursor unmoved (RED on the tip: the local branch closed it under the IME\'s key); a REAL Escape still closes the card and returns focus to the bar\'s input', async () => {
+    const w = await openList()
+    // one letter of the first row's key: the row stays listed, the cursor rests on it
+    const letter = keyOf(rows()[0]!.testid)[0]!
+    await type(letter)
+    expectNamed(`"${letter}" typed`)
+    const before = { value: (search().element as HTMLInputElement).value, id: selected()[0]?.id }
+    expect(before.value, 'the search is typed (a fact)').toBe(letter)
+    imeEsc()
+    await settle(320)
+    expect(doc().find('[data-testid="filter-picker"]').exists(), 'the picker stands under the IME\'s Escape, past the fade (a local Escape handler restored here reds it)').toBe(true)
+    expect((search().element as HTMLInputElement).value, 'its typed text kept').toBe(letter)
+    expect(selected()[0]?.id, 'its cursor unmoved').toBe(before.id)
+    // the guard (tip-green): the stack's one key closes the card; the bar's input takes the focus back
+    search().element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await settle(320)
+    expect(doc().find('[data-testid="filter-popover"]').exists(), 'a REAL Escape closes the card').toBe(false)
+    expect.soft(document.activeElement, 'focus back on the bar\'s input').toBe(w.get('[data-testid="filter-input"]').element)
+  })
+
+  it('PIN 15 (unit): the settle\'s scroll: scrollIntoView is called on the cursor\'s row ONCE per settle, after its row renders (a search typed, then cleared a letter at a time); RED on the tip: the settle never scrolled', async () => {
+    const w = await openList()
+    await press('Home')
+    scrolled.length = 0
+    await type('s')
+    expectNamed('"s" typed')
+    expect(scrolled.length, 'one call for the settle').toBe(1)
+    expect(scrolled[0], 'on the cursor\'s row, rendered (the settle\'s scroll dropped reds here; the call moved ahead of the rows reads no element or a stale one)').toBe(selected()[0]?.el)
+    expect(scrolled[0]?.isConnected, 'the row is in the document').toBe(true)
+    await clear()
+    expectNamed('cleared')
+    expect(scrolled.length, 'one call for the cleared search (each letter its settle)').toBe(2)
+    expect(scrolled[1], 'on the row the cursor returned to').toBe(selected()[0]?.el)
+    w.unmount()
+  })
+})

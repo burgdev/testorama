@@ -392,7 +392,23 @@ function settle(): void {
   cursorRow.value = want !== HOME && fieldRows.value.some((r) => r.id === want) ? want : HOME
 }
 
-watch(settleKey, settle)
+/**  *  THE CURSOR's ROW IS SEEN WHEREVER THE CURSOR SETTLES (openspec design-system, the requirement ADDED by
+ *  fix-house-picker-models-2): the scroll hangs on the settle's watcher (the listed rows' change) and the arrows' move,
+ *  NEVER on a watcher over the cursor's state (the hover writes it and must not scroll); it runs AFTER the rows
+ *  render (a tick past the flush: jsdom and the lazy answer alike), `block: 'nearest'` so nothing jumps, both page
+ *  axes left alone.
+ *  Measured on the tip (design 4): at 390 a narrowed search rested the cursor 29 px above the list's edge. */
+watch(settleKey, () => {
+  settle()
+  void nextTick(scrollCursorIntoView)
+})
+
+/** the cursor's row scrolled into view on the settle (the arrows keep their own call: the same element, the same block) */
+function scrollCursorIntoView(): void {
+  if (activeIdx.value < 0) return
+  const el = document.getElementById(`${props.testid}-row-${activeIdx.value}`)
+  if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' })
+}
 
 /** THE EMPTY SEARCH'S WORD (design 3.4): "No matching field." when a search
  *  COMES to match nothing (the arrival alone: the letters typed on inside the
@@ -457,16 +473,12 @@ function pick(row: Row | null) {
 const triggerEl = ref<HTMLButtonElement | null>(null)
 
 function onSearchKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    if (scopePrefix.value) {
-      scopePrefix.value = ''
-      search.value = ''
-      return
-    }
-    close()
-    void nextTick(() => triggerEl.value?.focus())
-    return
-  }
+  //   // ESCAPE IS THE ENGINE's ALONE (openspec fix-house-picker-models-2, design 3; the popover contract: "never a local
+  // Escape handler"): the local branch that stood here closed this picker, dead under a REAL key (the stack's capture-phase
+  // listener closes the layer first) and LIVE under an IME's (a real composition's Escape carries `isComposing`, which the
+  // stack's own guard leaves to the IME: measured, the picker closed on it), so it is struck; a real Escape closes the
+  // picker on its trigger through the stack, one key.
+  // A typed scope is cleared with the close (the open's watcher resets it): one key, never two.
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
     const listed = flatRows.value
@@ -474,7 +486,14 @@ function onSearchKeydown(e: KeyboardEvent) {
     const dir = e.key === 'ArrowDown' ? 1 : -1
     const at = activeIdx.value
     // the keys write the ROW, never an index (design 3.3); from NOWHERE the list's first row
-    // (under a search matching nothing, the none row: the deliberate road to it, two keys)
+    // (under a search matching nothing, the none row: the deliberate road to it, two keys).
+    // THE HOUSE's ONE SHAPE is the WAI-ARIA combobox's: ArrowUp from nowhere takes the LAST
+    // listed row, ArrowDown the first (the run switcher's line, the milestone picker's model).
+    // This picker MEETS it at every nowhere its settle reaches: nowhere comes only under a
+    // search matching no field row, and there the none row is the ONE listed row, first and
+    // last the same, so `listed[0]` IS the last row (measured, openspec
+    // fix-house-picker-models-2 design 2: an edit whose difference no reachable state shows
+    // has no red oracle) and the line stands.
     const next = at < 0 ? listed[0] : listed[(at + dir + listed.length) % listed.length]
     cursorRow.value = next ? next.id : HOME
     void nextTick(() => document.getElementById(`${props.testid}-row-${activeIdx.value}`)?.scrollIntoView({ block: 'nearest' }))
@@ -698,6 +717,11 @@ function isRegistryGroup(groupKey: string): boolean {
             </button>
           </template>
           <template v-else>
+            <!-- The name field carries NO Escape handler (the fifth site struck, openspec
+                 fix-house-picker-models-2, design 3: its `@keydown.esc` collapsed the star form
+                 and dropped the focus to the body under an IME's Escape, which the stack leaves
+                 to the IME; a real Escape is the stack's and closes the panel with the form).
+                 The open's watcher resets `starOpen`: no stale form outlives a close. -->
             <input
               v-model="starName"
               class="tgp-starname"
@@ -706,7 +730,6 @@ function isRegistryGroup(groupKey: string): boolean {
               maxlength="128"
               :data-testid="`${testid}-star-name`"
               @keydown.enter.prevent="saveStar"
-              @keydown.esc.prevent="starOpen = false"
             >
             <button
               class="tgp-starsave"
@@ -776,11 +799,24 @@ function isRegistryGroup(groupKey: string): boolean {
                nested-interactive, minor and serious alike). The role
                brings the coarse-pointer floor with it (base.css's
                list-row family): an option paints 44 tall under a coarse
-               pointer, 32 on a fine one. -->
+               pointer, 32 on a fine one. THE OPTIONS ARE NO TAB STOPS
+               (openspec fix-house-picker-models-2, item 1; the milestone
+               picker's landed model carried, archived
+               fix-milestone-picker-keyboard-model): measured before it, 4
+               of the panel's 10 tabbables at rest and 24 of 29 under a
+               search were option buttons, where the arrows and the
+               letters were dead and Enter picked. Each option keeps its
+               button, its role, its id, its `aria-selected`, its inset
+               ring and its click, and takes `tabindex="-1"`: the arrows
+               and the pointer are the road to every row, the search the
+               combobox naming its cursor, and the gallery's rows, the
+               star and the nav keep the Tab order (K3 closes at the last
+               of them, after the trigger). -->
           <li role="presentation">
             <button
               :id="`${testid}-row-0`"
               role="option"
+              :tabindex="-1"
               :aria-selected="activeIdx === 0"
               class="tgp-row tor-ring-inset"
               type="button"
@@ -821,6 +857,7 @@ function isRegistryGroup(groupKey: string): boolean {
               <button
                 :id="`${testid}-row-${flatRows.indexOf(row)}`"
                 role="option"
+                :tabindex="-1"
                 :aria-selected="flatRows.indexOf(row) === activeIdx"
                 class="tgp-row tor-ring-inset"
                 type="button"

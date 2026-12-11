@@ -2243,3 +2243,165 @@ describe('ResultDefectLinks: the linked mark names its disabled row (fix-l21-mut
     document.body.innerHTML = ''
   })
 })
+
+// ── fix-house-picker-models-2 in the defect picker (design 3, 4 and 5; pins 6, 15, 16, 18): THE CURSOR PARKED ON THE
+// FIRST PICKABLE ROW (a fresh answer with a linked row first left the cursor NOWHERE while later rows were pickable,
+// measured on the tip; the watcher's own stated intent, "the first pickable row", made true: nowhere only while every
+// row is linked), THE SETTLE's SCROLL (the parked row scrolled into view once the answer lands: openspec design-system
+// "The cursor's row is seen wherever the cursor settles") and ESCAPE IS THE ENGINE's ALONE (the two local branches in
+// `onFilterKey` closed the picker under an IME's key: RED on the tip). The arrows keep walking every listed row, a
+// linked row included (WAI-ARIA's disabled option: named, marked "linked", Enter quiet there). jsdom lays nothing out:
+// the scroll is the stubbed `scrollIntoView`'s call (the file's own spy), read off its contexts.
+describe('fix-house-picker-models-2: the defect picker parks on a pickable row, scrolls it, and stands an IME\'s Escape (pins 6, 15, 16, 18)', () => {
+  type Cand = { id: string; title: string; state: string; occurrences: number }
+  const mk = (n: string, title: string): Cand => ({ id: `dfc_01${n.padEnd(24, '0')}`, title, state: 'new', occurrences: 1 })
+  /** the world: `linked` rows first (the list answers a search newest first), `free` ones after */
+  function mountWorld(linked: Cand[], free: Cand[], q = 'pkm') {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().profile = { kind: 'anonymous' } as never
+    const links = linked.map((c) => ({ defectId: c.id, title: c.title, state: c.state, kind: 'manual', createdAt: now - 1000 }))
+    let attached: Cand | null = null
+    apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string>; body?: unknown }) => {
+      if (path.endsWith('/defects') && (opts?.method ?? 'GET') === 'GET' && !path.includes('results')) {
+        return Promise.resolve({ data: opts?.params?.q === q ? [...linked, ...free] : [], page: { total: linked.length + free.length } })
+      }
+      if (path.includes('/results/') && path.endsWith('/defects') && opts?.method === 'POST') {
+        attached = [...linked, ...free].find((c) => c.id === (opts.body as { defectId: string }).defectId) ?? null
+        return Promise.resolve({ data: { defectId: attached?.id, title: attached?.title, state: attached?.state, kind: 'manual', createdAt: now } })
+      }
+      if (path.includes('/results/') && path.endsWith('/defects')) return Promise.resolve({ data: links })
+      return Promise.resolve({ data: {} })
+    })
+    const w = mount(ResultDefectLinks, {
+      props: { project: 'p1', resultId: 'res_01R' },
+      global: { plugins: [pinia], components: { RouterLink: { props: ['to'], template: '<a href="#"><slot /></a>' } } },
+      attachTo: document.body,
+    })
+    return { w, attached: () => attached }
+  }
+  const input = () => document.body.querySelector<HTMLInputElement>('[data-testid="result-defect-links-picker-input"]')!
+  const rows = () => Array.from(document.body.querySelectorAll<HTMLElement>('[data-testid="result-defect-links-picker-rows"] [role="option"]'))
+  const cursorIndex = () => rows().findIndex((r) => r.classList.contains('active'))
+  const selectedIndexes = () => rows().map((r, i) => (r.getAttribute('aria-selected') === 'true' ? i : -1)).filter((i) => i >= 0)
+  const namedIndex = () => rows().findIndex((r) => r.id === input().getAttribute('aria-activedescendant'))
+  const scrollCalls = () => (Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>).mock.contexts as unknown as Element[]
+  async function openAndSearch(w: ReturnType<typeof mount>, q: string) {
+    await w.find('[data-testid="result-defect-links-attach"]').trigger('click')
+    await flushPromises()
+    input().value = q
+    input().dispatchEvent(new Event('input'))
+    await new Promise((r) => setTimeout(r, 300)) // the picker's debounce
+    await flushPromises()
+  }
+  const settle = async (ms = 320) => {
+    await flushPromises()
+    await new Promise<void>((r) => setTimeout(r, ms))
+    await flushPromises()
+  }
+
+  it('PIN 16 (unit): a fresh answer with ONE linked row first parks the cursor on the SECOND row, the first pickable one: named by the search, the one selected option; Enter attaches THAT defect (RED on the tip: the cursor rested nowhere)', async () => {
+    const A = mk('A', 'pkm one A (linked)'), B = mk('B', 'pkm one B'), C = mk('C', 'pkm one C')
+    const { w, attached } = mountWorld([A], [B, C])
+    await flushPromises()
+    await openAndSearch(w, 'pkm')
+    expect(rows().map((r) => r.getAttribute('aria-disabled') === 'true'), 'the answer: the linked row first, two pickable after (facts)').toEqual([true, false, false])
+    expect(cursorIndex(), 'the cursor parks on the first PICKABLE row (the park back to the first row when that row is pickable: reds with the cursor nowhere, the tip)').toBe(1)
+    expect(selectedIndexes(), 'the one selected option').toEqual([1])
+    expect(namedIndex(), 'the search names it').toBe(1)
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(attached()?.id, 'Enter on the parked row attaches that defect').toBe(B.id)
+    expect(w.emitted('changed'), 'the host is told').toBeTruthy()
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('PIN 16 and 18 (unit): FIVE linked rows first and three pickable after: the cursor parks on the SIXTH row, the first pickable one; with EVERY row linked it rests nowhere and Enter is quiet; Home reaches a linked row and Enter is quiet there (the arrows walk every listed row: the guard, tip-green)', async () => {
+    const L = ['L1', 'L2', 'L3', 'L4', 'L5'].map((n) => mk(n, `pkm two ${n}`))
+    const P = ['P3', 'P2', 'P1'].map((n) => mk(n, `pkm two ${n}`))
+    const { w, attached } = mountWorld(L, P, 'pkmtwo')
+    await flushPromises()
+    await openAndSearch(w, 'pkmtwo')
+    expect(rows().length, 'eight candidates (a fact)').toBe(8)
+    expect(cursorIndex(), 'the cursor parks on the sixth row, the first pickable one (RED on the tip: nowhere)').toBe(5)
+    expect(selectedIndexes(), 'the one selected option').toEqual([5])
+    expect(attached(), 'nothing written yet').toBeNull()
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(attached()?.id, 'Enter attaches the sixth row: the first pickable one in the answer\'s own order (the mock answers linked first, then the free ones as listed)').toBe(P[0]!.id)
+    w.unmount()
+    document.body.innerHTML = ''
+    // every row linked: nowhere, Enter quiet
+    const L2 = ['M1', 'M2', 'M3'].map((n) => mk(n, `pkm three ${n}`))
+    const w2world = mountWorld(L2, [], 'pkmthree')
+    await flushPromises()
+    await openAndSearch(w2world.w, 'pkmthree')
+    expect(rows().length, 'three candidates, all linked (a fact)').toBe(3)
+    expect(cursorIndex(), 'every row linked: the cursor rests nowhere').toBe(-1)
+    expect(selectedIndexes(), 'no option selected').toEqual([])
+    expect(input().getAttribute('aria-activedescendant'), 'the search names nothing').toBeNull()
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(w2world.attached(), 'Enter is quiet').toBeNull()
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(cursorIndex(), 'Home reaches the first row, a linked one').toBe(0)
+    expect(rows()[0]!.querySelector('.rdl-linked'), 'the mark on the cursor\'s row').not.toBeNull()
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(w2world.attached(), 'Enter is quiet on a linked row').toBeNull()
+    w2world.w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('PIN 17 and 15 (unit): the settle\'s scroll: the parked row is scrolled into view ONCE when the answer lands, after the rows render (RED on the tip: the settle never scrolled)', async () => {
+    const L = ['L1', 'L2', 'L3', 'L4', 'L5'].map((n) => mk(n, `pkm four ${n}`))
+    const P = ['P3', 'P2', 'P1'].map((n) => mk(n, `pkm four ${n}`))
+    const { w } = mountWorld(L, P, 'pkmfour')
+    await flushPromises()
+    ;(Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>).mockClear()
+    await openAndSearch(w, 'pkmfour')
+    const calls = scrollCalls()
+    expect(calls.length, 'one call for the settle that landed the answer (the settle\'s scroll dropped reds here)').toBe(1)
+    expect(calls[0], 'on the parked row: the sixth, rendered').toBe(rows()[5])
+    expect(calls[0]?.isConnected, 'the row is in the document').toBe(true)
+    // the arrows keep their scroll
+    ;(Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>).mockClear()
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(scrollCalls().length, 'an arrow scrolls the row it reaches').toBe(1)
+    expect(scrollCalls()[0]).toBe(rows()[6])
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('PIN 6 (unit): an isComposing Escape dispatched on the input leaves the picker OPEN, its typed text kept and its cursor unmoved; a REAL Escape closes it (RED on the tip: both branches closed it under the IME\'s key)', async () => {
+    // no linked row here: the cell's RED on the tip is the IME's key alone (the park is pin 16's)
+    const A = mk('A', 'pkm five A'), B = mk('B', 'pkm five B')
+    const { w } = mountWorld([], [A, B])
+    await flushPromises()
+    await openAndSearch(w, 'pkm')
+    expect(cursorIndex(), 'the cursor rests on a row (a fact)').toBe(0)
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }))
+    await settle()
+    expect(document.body.querySelector('[data-testid="result-defect-links-picker"]'), 'the picker stands under the IME\'s Escape, past the fade (a local Escape handler restored here reds it)').toBeTruthy()
+    expect(input().value, 'its typed text kept').toBe('pkm')
+    expect(cursorIndex(), 'its cursor unmoved').toBe(0)
+    // the empty-list arm: a search matching nothing
+    input().value = 'zzzzqq'
+    input().dispatchEvent(new Event('input'))
+    await new Promise((r) => setTimeout(r, 300))
+    await flushPromises()
+    expect(rows().length, 'no row listed (a fact)').toBe(0)
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }))
+    await settle()
+    expect(document.body.querySelector('[data-testid="result-defect-links-picker"]'), 'the picker stands with no row listed under the IME\'s key (the empty-list arm restored reds here)').toBeTruthy()
+    // the guard (tip-green): a REAL Escape closes through the stack
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await settle()
+    expect(document.body.querySelector('[data-testid="result-defect-links-picker"]'), 'a REAL Escape closes the picker').toBeNull()
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+})

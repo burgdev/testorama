@@ -235,9 +235,17 @@ function announceResults() {
   announce(`${candidates.value.length} matching defect${candidates.value.length === 1 ? '' : 's'}.`)
 }
 
-/** a fresh answer parks the active option on the first pickable row */
+/** a fresh answer parks the active option on its FIRST PICKABLE row (openspec design-system "The cursor's row
+ *  is seen wherever the cursor settles", the defect picker's home: the entity id change's design 6 found this
+ *  comment saying so while the code parked on row 0 only when THAT row was pickable, else nowhere; measured on the
+ *  tip, design 5: a linked row first left the cursor nowhere while two, then three, rows were pickable, and
+ *  ArrowDown from nowhere took the LINKED row, where Enter is quiet). Nowhere only while EVERY row is linked; the
+ *  arrows keep walking every listed row, a linked one included (WAI-ARIA's disabled option: named, marked,
+ *  Enter quiet there). The row is scrolled into view with the settle. */
 watch(options, (list) => {
-  active.value = list.length && !linkedIds.value.has(list[0]!.id) ? 0 : -1
+  const first = list.findIndex((d) => !linkedIds.value.has(d.id))
+  active.value = first >= 0 ? first : -1
+  scrollCursorIntoView()
 })
 
 function pickable(i: number): boolean {
@@ -245,18 +253,25 @@ function pickable(i: number): boolean {
   return !!d && !linkedIds.value.has(d.id)
 }
 
+/**  *  THE CURSOR's ROW IS SEEN WHEREVER THE CURSOR SETTLES (openspec design-system, the requirement ADDED by
+ *  fix-house-picker-models-2): the scroll hangs on the settle's watcher (the listed rows' change) and the arrows' move,
+ *  NEVER on a watcher over the cursor's state (the hover writes it and must not scroll); it runs AFTER the rows
+ *  render (a tick past the flush: jsdom and the lazy answer alike), `block: 'nearest'` so nothing jumps, both page
+ *  axes left alone.
+ *  The scroll runs in the `options` watcher once the answer has rendered (the park's own hand, below). */
+const scrollCursorIntoView = (): void => void nextTick(scrollActive)
+
 /** the combobox keys (the house grammar): ↓/↑ walk, Home/End jump,
- *  Enter picks the active option, Esc closes (the engine returns
- *  focus to the trigger) */
+ *  Enter picks the active option;  *  ESCAPE IS THE ENGINE's ALONE (openspec fix-house-picker-models-2, design 3; the popover contract: "never a local
+ *  Escape handler"): the local branch that stood here closed this picker, dead under a REAL key (the stack's capture-phase
+ *  listener closes the layer first) and LIVE under an IME's (a real composition's Escape carries `isComposing`, which the
+ *  stack's own guard leaves to the IME: measured, the picker closed on it), so it is struck; a real Escape closes the
+ *  picker on its trigger through the stack, one key.
+ *  With no option listed the keys are quiet.
+ */
 function onFilterKey(e: KeyboardEvent) {
   const n = options.value.length
-  if (!n) {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      pickerOpen.value = false
-    }
-    return
-  }
+  if (!n) return
   const move = (to: number) => {
     e.preventDefault()
     active.value = Math.max(0, Math.min(n - 1, to))
@@ -269,9 +284,6 @@ function onFilterKey(e: KeyboardEvent) {
   else if (e.key === 'Enter') {
     e.preventDefault()
     if (active.value >= 0 && pickable(active.value)) void pick(options.value[active.value]!)
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    pickerOpen.value = false
   }
 }
 

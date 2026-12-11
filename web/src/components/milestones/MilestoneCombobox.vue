@@ -238,7 +238,24 @@ function settleCursor() {
   cursorKey.value = next ? optionKey(next) : null
 }
 
-watch(listed, settleCursor)
+// // THE CURSOR's ROW IS SEEN WHEREVER THE CURSOR SETTLES (openspec design-system, the requirement ADDED by
+// fix-house-picker-models-2): the scroll hangs on the settle's watcher (the listed rows' change) and the arrows' move,
+// NEVER on a watcher over the cursor's state (the hover writes it and must not scroll); it runs AFTER the rows
+// render (a tick past the flush: jsdom and the lazy answer alike), `block: 'nearest'` so nothing jumps, both page
+// axes left alone.
+// The scroll runs when the answer LANDS (`listed`:
+// the rows exist once the flush has rendered them), never in the open's watcher (hazard 4 of
+// the change's design). Measured on the tip: the run's own row 163 px (1440) and 332 px (390)
+// under the fold at each open, lazy and cached.
+watch(listed, () => {
+  settleCursor()
+  void nextTick(scrollCursorIntoView)
+})
+
+/** the cursor's row scrolled into view on the settle (the arrows keep their own call) */
+function scrollCursorIntoView(): void {
+  if (cursorIndex.value >= 0) scrollRowIntoView(cursorIndex.value)
+}
 
 const actionError = ref('')
 
@@ -277,9 +294,12 @@ async function commit(opt: Option) {
 
 /** THE ARROWS walk every LISTED option and wrap; from nowhere ArrowDown
  *  takes the first and ArrowUp the last (the run switcher's and the
- *  WAI-ARIA combobox's shape; the grouping picker takes both arrows from
- *  nowhere to its first row, a house split this picker does not
- *  follow). With no listbox under the panel (a load, its error) both are
+ *  WAI-ARIA combobox's shape, the house's one shape; the grouping and
+ *  filter pickers take both arrows from nowhere to their first row, which
+ *  is no split any reachable state shows: every nowhere their settle
+ *  reaches lists one row or none, first and last the same (openspec
+ *  fix-house-picker-models-2, design 2)). With no listbox under the
+ *  panel (a load, its error) both are
  *  quiet. The clear and the create options are reached by this walk
  *  alone. */
 function moveCursor(delta: 1 | -1) {

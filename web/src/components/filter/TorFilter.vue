@@ -450,6 +450,14 @@ function cancelValueEdit() {
   void nextTick(() => inputEl.value?.focus())
 }
 
+/** the edit's own cancel is no layer close (Enter/blur commit, Escape cancels: a pinned road)
+ *  and stays, behind the stack's own guard: an IME's Escape is the IME's (`isComposing`; the
+ *  tip cancelled the edit under it: measured, openspec fix-house-picker-models-2 design 3) */
+function onValueEditEsc(e: KeyboardEvent) {
+  if (e.isComposing) return
+  cancelValueEdit()
+}
+
 function addTerm(token: FilterToken, conn: Connector) {
   update((list) => {
     if (conn === 'and' && list.length) list[list.length - 1]!.push(token)
@@ -1034,6 +1042,10 @@ function condToggle(v: string, on: boolean) {
 // ── named tokens (§3) + the named card popover ────────────────────────
 
 const namedCard = ref<SavedFilter | null>(null)
+/** a bar of this component nested in a panel or the dialog (a recursive mount): what the parent reads off it */
+type NestedBar = { panelDirty?: () => boolean }
+/** the bar nested under the named card's edit step (its own typed values feed `panelDirty`) */
+const exprBar = ref<NestedBar | null>(null)
 const namedEditingExpr = ref(false)
 const namedDraft = ref('')
 const renaming = ref(false)
@@ -1054,7 +1066,13 @@ const maintainer = computed(() => canMaintainProject(auth.profile, project.value
 interface ScopeOption { value: 'personal' | 'group' | 'project'; disabled: boolean; reason: string }
 const scopeOptions = computed<ScopeOption[]>(() => [
   { value: 'personal', disabled: false, reason: '' },
-  { value: 'group', disabled: false, reason: '' },
+  // THE GROUP SCOPE WAITS FOR ITS CHOOSER (openspec fix-house-picker-models-2, design 6): the server
+  // refuses `group` without a group id (its own 400, "group scope requires groupId") and the web reads
+  // no group list, so no chooser can be filled; the option is DISABLED with its reason, the house's
+  // own pattern for `project`, on both surfaces that read this one list. The chooser is queued as its
+  // own change (add-filter-group-scope-chooser). An existing group-scoped filter's card keeps its
+  // scope words and can move to either enabled scope.
+  { value: 'group', disabled: true, reason: 'Needs an owning group, which this form cannot choose yet' },
   {
     value: 'project',
     disabled: !maintainer.value,
@@ -1245,6 +1263,19 @@ function applyDialog() {
   emit('update:filter', value)
 }
 
+/** THE DIALOG's DIRTY CONTRACT (openspec fix-house-picker-models-2, design 3b; the house's dirty law: design-system
+ *  "TorDialog mask taps close closable dialogs", web-ui-shell "Open, back and close", web/STYLEGUIDE.md "The dirty
+ *  guard is every layer's"): the expand dialog holds unsaved input and DECLARES it. DIRTY when the draft drifted
+ *  from the applied filter (NORMALIZED, as `namedDrifted` compares: quoting and ordering drift are no drift; the
+ *  dialog's value is the lane's where it holds one, as `applyDialog` reads it), or a nested panel holds a typed
+ *  value (`panelDirty`, read off the dialog's own bar). A STABLE function (the primitive registers the reference
+ *  it is given at its open: it reads the state when the stack asks, never a captured value). */
+const dialogBar = ref<NestedBar | null>(null)
+function dialogDirty(): boolean {
+  if (normalizeRsql(rsqlLane.value.trim() || draft.value) !== normalizeRsql(props.filter)) return true
+  return dialogBar.value?.panelDirty?.() ?? false
+}
+
 /** the dialog kept the overlay up (dialogOpen is an editing state);
  *  when it closes, collapse unless focus already returned to the bar */
 watch(dialogOpen, (open) => {
@@ -1279,11 +1310,21 @@ function commitRaw() {
   })
 }
 
-/** Backspace on the empty input focuses the last token; again removes */
+/** Backspace on the empty input focuses the last token; again removes.
+ *  ESCAPE HERE IS THE BLUR, the bar's own act with no layer for the stack to act on: the spec'd
+ *  road that collapses the editing overlay (web-ui-query-builder "Named saved filters": only
+ *  blur-outside or Escape collapses it). It is NOT struck (a spec'd road), and it stands down
+ *  under BOTH of the stack's marks (openspec fix-house-picker-models-2, design 3, R1 and the
+ *  round-3 review's find): `isComposing` (an IME's Escape is the IME's: the stack's own guard,
+ *  layers.ts `onEsc`; the tip blurred the input under it) and `defaultPrevented` (a key the
+ *  stack CONSUMED closed the top layer already: a panel open in either mount is a layer the
+ *  stack answers first, so the input is never blurred under it; the tip's first branch closed
+ *  the panel by its own hand here, the ELEVENTH site struck, and its else kept this blur off an
+ *  open panel). With no layer the blur runs as spec'd. */
 function onInputKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
-    if (popKind.value) closePopovers()
-    else inputEl.value?.blur()
+    if (e.isComposing || e.defaultPrevented) return
+    inputEl.value?.blur()
     return
   }
   if (e.key === 'Enter') {
@@ -1806,7 +1847,9 @@ const laneOps: FilterLaneOps = {
 
 const textEl = ref<HTMLInputElement | null>(null)
 function onTextKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.filter) {
+  // the clear is no layer close (a standing road) and stays, behind the stack's own guard: an
+  // IME's Escape is the IME's (the tip cleared the filter under it: measured)
+  if (e.key === 'Escape' && !e.isComposing && props.filter) {
     emit('update:filter', '')
   }
 }
@@ -1820,8 +1863,23 @@ const helpOpen = ref(false)
  * rsql mode — hosts advertise keyboard shortcuts where they work */
 defineOptions({ inheritAttrs: false })
 
+/** A NESTED PANEL's TYPED VALUE (the dialog's dirty contract, above): the save form's name, the named card's
+ *  rename (typed and differing from the card's own name: `commitRename` keeps an unchanged name, so nothing is
+ *  lost) or its edited expression (the draft drifted from the saved filter, NORMALIZED), and the like in a bar
+ *  nested under the card's own edit step. Exposed to the dialog's predicate; false with no panel open. */
+function panelDirty(): boolean {
+  if (popKind.value === 'save') return saveName.value.trim() !== ''
+  if (popKind.value === 'named' && namedCard.value) {
+    const f = namedCard.value
+    if (renaming.value && renameValue.value.trim() !== '' && renameValue.value.trim() !== f.name) return true
+    if (namedEditingExpr.value && normalizeRsql(namedDraft.value) !== normalizeRsql(f.filter)) return true
+  }
+  return exprBar.value?.panelDirty?.() ?? false
+}
+
 defineExpose({
   focus: () => (props.mode === 'text' ? textEl.value?.focus() : inputEl.value?.focus()),
+  panelDirty,
 })
 </script>
 
@@ -2183,7 +2241,7 @@ defineExpose({
                           spellcheck="false"
                           @input="editValueInput(($event.target as HTMLInputElement).value)"
                           @keydown.enter.prevent="commitValueEdit"
-                          @keydown.esc.stop.prevent="cancelValueEdit"
+                          @keydown.esc.stop.prevent="onValueEditEsc"
                           @blur="commitValueEdit"
                         >
                         <button
@@ -2464,16 +2522,28 @@ defineExpose({
         />
 
         <!-- the expand dialog (§2.3): a DRAFT, never auto-applied (S6b:
-         TorDialog — the stack owns Esc, focus and the mask tap; the
-         inline pickers inside ride their own component-scoped Esc) -->
+         TorDialog — the stack owns Esc, focus and the mask tap; the inline
+         panels inside carry NO Escape handler of their own, struck with the
+         eleven (openspec fix-house-picker-models-2, design 3: their
+         `@keydown.esc` closed the save form and collapsed the rename form
+         under an IME's Escape, which the stack leaves to the IME): a real
+         Escape is the stack's, closing the dialog or, DIRTY, asking.
+         THE DIRTY CONTRACT (design 3b): the dialog holds unsaved input and
+         declares it: the draft drifted from the applied filter (NORMALIZED,
+         as `namedDrifted` reads), or a nested panel's typed value (the save
+         form's name, the named card's rename or edited expression), under a
+         label naming what is lost. A dirty dialog's first Escape shows the
+         inline ask and closes nothing; the footer's Cancel is the host's own
+         discard and asks nothing; a clean dialog closes as before. -->
         <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: transient rides the tag line -->
-        <TorDialog transient :open="dialogOpen" :title="`Filter ${noun}`" :width="640" data-testid="filter-dialog" @update:open="(v: boolean) => (dialogOpen = v)">
+        <TorDialog transient :open="dialogOpen" :title="`Filter ${noun}`" :width="640" :dirty="dialogDirty" dirty-label="Discard the unsaved filter changes?" data-testid="filter-dialog" @update:open="(v: boolean) => (dialogOpen = v)">
           <div
             class="torf-dialog-body"
             @keydown.ctrl.enter.prevent="applyDialog"
             @keydown.meta.enter.prevent="applyDialog"
           >
             <TorFilter
+              ref="dialogBar"
               :filter="draft"
               :context="context"
               layout="block"
@@ -2574,7 +2644,6 @@ defineExpose({
         class="torf-pop"
         :class="{ inline: pickersInline }"
         data-testid="filter-popover"
-        @keydown.esc="closePopovers()"
         @keydown="onPanelKeydown"
       >
         <TorFilterPicker
@@ -2583,7 +2652,6 @@ defineExpose({
           :values-for="valuesFor"
           :closed-vocab="closedVocab"
           :scalar-allowed="scalarAllowed"
-          @close="closePopovers()"
           @apply="pickerApply"
           @apply-saved="pickerApplySaved"
         />
@@ -2596,7 +2664,6 @@ defineExpose({
         class="torf-pop cond"
         :class="{ inline: pickersInline }"
         data-testid="filter-popover"
-        @keydown.esc="closePopovers()"
         @keydown="onPanelKeydown"
       >
         <TorFilterValueStep
@@ -2623,7 +2690,6 @@ defineExpose({
         class="torf-pop save"
         :class="{ inline: pickersInline }"
         data-testid="filter-save-popover"
-        @keydown.esc="closePopovers()"
         @keydown="onPanelKeydown"
       >
         <p class="pop-title">
@@ -2704,7 +2770,6 @@ defineExpose({
         :class="{ inline: pickersInline }"
         tabindex="-1"
         data-testid="filter-named-card"
-        @keydown.esc="closePopovers()"
         @keydown="onPanelKeydown"
       >
         <p class="named-title">
@@ -2742,7 +2807,6 @@ defineExpose({
               aria-label="New name"
               data-testid="filter-named-rename"
               @keydown.enter.prevent="commitRename"
-              @keydown.esc="renaming = false"
             >
           </div>
           <div class="pop-row">
@@ -2785,6 +2849,7 @@ defineExpose({
 
         <template v-else>
           <TorFilter
+            ref="exprBar"
             :filter="namedDraft"
             :context="context"
             layout="block"

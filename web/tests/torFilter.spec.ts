@@ -26,6 +26,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
+import TorDialog from '@/components/ui/TorDialog.vue'
 import { closeTransient, openLayers, popLayer } from '@/components/ui/layers'
 import { filterContains, pickerGroups, joinConnector, filterKeySet, type FieldRegistries } from '@/lib/filterContexts'
 import { highlightRsql } from '@/lib/rsql'
@@ -1167,5 +1168,364 @@ describe('the filter card on the popover engine (fix-run-view-filter-card-clippe
     await settle(260)
     expect(document.querySelector('[data-testid="filter-dialog"]'), 'the expand dialog opens').toBeTruthy()
     expect(pop(), 'the card closed with it').toBeNull()
+  })
+})
+
+// ── fix-house-picker-models-2 (design 3 and 6; pins 6, 7, 8, 9, 19, 21, 22): ESCAPE IS THE ENGINE's ALONE in
+// the bar's own panels; the kept text entries' guards; the expand dialog's dirty contract; the group scope's
+// reason ──────────────────────────────────────────────────────────────────────────────────────────────────────
+// THE CONTRACT (design-system "The popover keyboard contract"): Escape closes through the layer stack's one
+// capture-phase listener, "never a local Escape handler". On the tip the four panel roots wore
+// `@keydown.esc="closePopovers()"` and the rename field `@keydown.esc="renaming = false"`: dead under a REAL key
+// (the stack consumes it first) and LIVE under an IME's (the stack's own guard leaves `isComposing` to the IME),
+// where they closed the save form with its typed name and collapsed the rename form (measured: design 3, the sixth
+// class). The eleventh site, the bar input's panel-closing branch, closed a panel by its own hand under a dirty
+// dialog's ask. All STRUCK. THE KEPT ACTS (R1's ruling): the bar input's blur (the spec'd road that collapses the
+// editing overlay where no layer stands), the value edit's cancel and the text-mode clear are no layer closes: they
+// stay, behind the stack's own guards (`isComposing` on all three; `defaultPrevented` on the blur too: a consumed key
+// closed the top layer already). THE DIRTY CONTRACT (design 3b): the expand dialog holds unsaved input and declares
+// it now (the draft drifted from the applied filter, NORMALIZED as `namedDrifted` does; a nested panel's typed
+// value: the save form's name, the named card's rename or edited expression) under a label naming what is lost; a
+// dirty dialog's first Escape shows the inline ask and closes nothing, a clean one closes. jsdom carries the
+// stack's listener (a dispatched cancelable keydown reaches it; the round-4 review's note: an uncancelable key
+// cannot carry the stack's mark). THE GROUP SCOPE (design 6): the server refuses `group` without a group id and the
+// web reads no group list, so the option is disabled with its reason, the house's own pattern for `project`.
+describe('fix-house-picker-models-2: Escape is the engine\'s alone; the text entries\' guards; the dialog\'s dirty contract; the group scope (pins 6, 7, 8, 9, 19, 21, 22)', () => {
+  const mounted: Awaited<ReturnType<typeof mountFilter>>[] = []
+  async function mountCard(filter = '', props: Record<string, unknown> = {}) {
+    const w = await mountFilter(filter, props)
+    mounted.push(w)
+    return w
+  }
+  // earlier cells of the file leave their layers in the module's stack: every count here starts from none
+  const layerCount = () => openLayers().length
+  beforeEach(() => {
+    for (const l of [...openLayers()]) popLayer(l)
+  })
+  afterEach(() => {
+    while (mounted.length) mounted.pop()!.unmount()
+  })
+  const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+  /** past the exit fade (120 ms), the collapse timer (160 ms) and the landings' task */
+  async function settle(ms = 320) {
+    await flushPromises()
+    await sleep(ms)
+    await flushPromises()
+  }
+  const q = <T extends Element>(sel: string): T | null => document.querySelector<T>(sel)
+  const pop = () => q<HTMLElement>('[data-testid="filter-popover"]')
+  const contentOf = (kind: 'picker' | 'cond' | 'save' | 'named'): HTMLElement | null =>
+    kind === 'save' ? q<HTMLElement>('[data-testid="filter-save-popover"]') : kind === 'named' ? q<HTMLElement>('[data-testid="filter-named-card"]') : pop()
+  const esc = (from: Element, init: KeyboardEventInit = {}) => from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init }))
+  const imeEsc = (from: Element) => esc(from, { isComposing: true })
+  /** every element under a root, the root first: a handler restored anywhere in the panel hears one of these */
+  const within = (root: Element): Element[] => [root, ...Array.from(root.querySelectorAll('*'))]
+  async function openKind(w: Awaited<ReturnType<typeof mountFilter>>, kind: 'picker' | 'cond' | 'save' | 'named') {
+    if (kind === 'picker') await w.get('[data-testid="filter-add"]').trigger('click')
+    else if (kind === 'cond') await w.findAll('.tok.field')[0]!.trigger('click')
+    else if (kind === 'save') await w.get('[data-testid="filter-save"]').trigger('click')
+    else await w.get('[data-testid="filter-named-token"]').trigger('click')
+    await settle(60)
+  }
+  const mountFor = (kind: 'picker' | 'cond' | 'save' | 'named') =>
+    kind === 'named' ? mountCard('(os==linux)', { saved: 'sf-1' }) : mountCard('verdict==failed')
+  /** the panel STANDS past the engine's exit fade: its content in the document on a panel that is not closing */
+  async function stands(kind: 'picker' | 'cond' | 'save' | 'named', at: string): Promise<HTMLElement> {
+    await settle(320)
+    const c = contentOf(kind)
+    expect.soft(!!c, `${at}: the panel's content is in the document past the fade (a local Escape handler restored reds here)`).toBe(true)
+    expect.soft(c?.closest('.tor-pop')?.classList.contains('tor-pop-closing') ?? false, `${at}: its panel is not closing`).toBe(false)
+    return c!
+  }
+  const typeInto = async (sel: string, value: string) => {
+    const el = q<HTMLInputElement>(sel)!
+    expect(el, `${sel} renders`).toBeTruthy()
+    await doc().get(sel).setValue(value)
+    await flushPromises()
+  }
+  const openRename = async (rootSel: string) => {
+    const btn = Array.from(q<HTMLElement>(rootSel)!.querySelectorAll<HTMLElement>('button')).find((b) => b.textContent?.trim() === 'Rename')!
+    expect(btn, 'the card\'s Rename verb').toBeTruthy()
+    btn.click()
+    await flushPromises()
+    await typeInto(`${rootSel} [data-testid="filter-named-rename"]`, 'my rename')
+  }
+
+  describe('PIN 22, the source law: no picker of the zones declares a keydown Escape handler outside its comments; no panel of the bar answers an IME\'s Escape by its own hand', () => {
+    /** the source with its comments struck (block, HTML and line comments: the line form never inside a URL's `://`) */
+    const codeOf = (file: string): string =>
+      readFileSync(join(import.meta.dirname, '..', file), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1')
+    const PICKERS = ['filter/TorGroupByPicker.vue', 'filter/TorFilterPicker.vue', 'report/RunSwitcher.vue', 'milestones/MilestoneCombobox.vue', 'defects/ResultDefectLinks.vue']
+    /** the key's name in code: a script comparison, a template modifier (`@keydown.esc`, `.esc.prevent`), Vue's `withKeys` spelling, the numeric key code */
+    const HANDLER = /['"]Escape['"]|keydown\.esc\b|\.esc\b|['"]esc['"]|keyCode\s*===?\s*27\b/g
+    for (const file of PICKERS) {
+      it(`${file} names no keydown Escape handler outside its comments (RED on the tip for the four pickers with one; the milestone picker the model; one handler put back reds here)`, () => {
+        const hits = codeOf(`src/components/${file}`).match(HANDLER)
+        expect(hits, `${file}: a local Escape handler stands in code`).toBeNull()
+      })
+    }
+    it('no panel root of TorFilter.vue carries an Escape listener (the four torf-pop roots: a source read; RED on the tip: `@keydown.esc="closePopovers()"` on each)', () => {
+      const vue = readFileSync(join(import.meta.dirname, '..', 'src/components/filter/TorFilter.vue'), 'utf8')
+      const tpl = vue.slice(vue.indexOf('<template>'), vue.lastIndexOf('</template>')).replace(/<!--[\s\S]*?-->/g, '')
+      const roots = Array.from(tpl.matchAll(/<div\b[^>]*class="torf-pop\b[^>]*>/g)).map((m) => m[0])
+      expect(roots.length, 'the four panel roots (the picker, the condition step, the save form, the named card)').toBe(4)
+      for (const root of roots) expect(root, `a panel root declares no Escape handler: ${root.slice(0, 60)}…`).not.toMatch(/keydown\.esc/)
+      // the rename field's either (struck with the ten): its own opening tag names no Escape handler (the value edit's
+      // `@keydown.esc.stop.prevent` is a KEPT act, R1's ruling, and stands elsewhere in the template)
+      const renameTag = tpl.match(/<input\b[^>]*data-testid="filter-named-rename"[^>]*>/)?.[0]
+      expect(renameTag, 'the rename field renders').toBeTruthy()
+      expect(renameTag, 'the named card\'s rename field declares no Escape handler').not.toMatch(/\.esc\b/)
+    })
+
+    for (const kind of ['picker', 'save', 'named'] as const) {
+      it(`an isComposing Escape dispatched on the ${kind} panel's root and on EVERY element of it, on the page mount, leaves it standing with its typed values (RED on the tip: the root's handler closed it under the IME's key)`, async () => {
+        const w = await mountFor(kind)
+        await openKind(w, kind)
+        const root = contentOf(kind)!
+        expect(root, 'the panel is up').toBeTruthy()
+        if (kind === 'picker') await typeInto('[data-testid="filter-picker-search"]', 'ver')
+        if (kind === 'save') await typeInto('[data-testid="filter-save-name"]', 'my saved query')
+        if (kind === 'named') await openRename('[data-testid="filter-named-card"]')
+        const n = within(root).length
+        expect(n, 'the panel holds elements to dispatch on').toBeGreaterThan(3)
+        for (const el of within(root)) imeEsc(el)
+        const after = await stands(kind, `the ${kind} panel`)
+        if (kind === 'picker') expect(q<HTMLInputElement>('[data-testid="filter-picker-search"]')?.value, 'the typed search kept').toBe('ver')
+        if (kind === 'save') expect(q<HTMLInputElement>('[data-testid="filter-save-name"]')?.value, 'the typed name kept').toBe('my saved query')
+        if (kind === 'named') {
+          expect(q('[data-testid="filter-named-rename"]'), 'the rename form stands (the rename field\'s handler restored collapses it: red)').toBeTruthy()
+          expect(q<HTMLInputElement>('[data-testid="filter-named-rename"]')?.value, 'the typed rename kept').toBe('my rename')
+        }
+        expect(after.contains(q('[data-testid="filter-named-rename"]') ?? q('[data-testid="filter-save-name"]') ?? q('[data-testid="filter-picker-search"]')), 'the typed control is still inside the panel').toBe(true)
+      })
+    }
+
+    for (const kind of ['save', 'named'] as const) {
+      it(`an isComposing Escape dispatched on the ${kind} panel's root and on every element of it, INLINE in the expand dialog, leaves it standing with its typed values (RED on the tip)`, async () => {
+        const w = await mountFor(kind)
+        await w.get('[data-testid="filter-expand"]').trigger('click')
+        await settle(200)
+        const dlg = q<HTMLElement>('[data-testid="filter-dialog"]')
+        expect(dlg, 'the expand dialog is up').toBeTruthy()
+        if (kind === 'save') {
+          const verb = Array.from(dlg!.querySelectorAll<HTMLElement>('[data-testid="filter-save"]'))[0]!
+          expect(verb, 'the nested bar\'s save verb').toBeTruthy()
+          verb.click()
+          await settle(200)
+          await typeInto('[data-testid="filter-dialog"] [data-testid="filter-save-name"]', 'my saved query')
+        } else {
+          // the named token collapses on normalized equality with a saved filter of the list: the draft '(os==linux)' reads sf-1
+          const token = q<HTMLElement>('[data-testid="filter-dialog"] [data-testid="filter-named-token"]')
+          expect(token, 'the nested bar shows the saved filter as a named token').toBeTruthy()
+          token!.click()
+          await settle(200)
+          await openRename('[data-testid="filter-dialog"] [data-testid="filter-named-card"]')
+        }
+        const root = q<HTMLElement>(`[data-testid="filter-dialog"] ${kind === 'save' ? '[data-testid="filter-save-popover"]' : '[data-testid="filter-named-card"]'}`)!
+        expect(root, 'the panel stands in flow inside the dialog').toBeTruthy()
+        for (const el of within(root)) imeEsc(el)
+        await settle(320)
+        expect(q('[data-testid="filter-dialog"]'), 'the dialog stands under the IME\'s key').toBeTruthy()
+        expect(q(`[data-testid="filter-dialog"] ${kind === 'save' ? '[data-testid="filter-save-popover"]' : '[data-testid="filter-named-card"]'}`), `the ${kind} panel stands inside it (a local handler restored reds here)`).toBeTruthy()
+        expect(q<HTMLInputElement>(kind === 'save' ? '[data-testid="filter-save-name"]' : '[data-testid="filter-named-rename"]')?.value, 'its typed value kept').toBe(kind === 'save' ? 'my saved query' : 'my rename')
+      })
+    }
+
+    it('the bar\'s text entries stand an isComposing Escape too: the input\'s blur (no panel: the focus and the overlay stay), the value edit\'s cancel (the edit and its value stay), the text-mode clear (the filter stays); a REAL key still takes each road (RED on the tip: all three fired)', async () => {
+      // the blur
+      const w = await mountCard('title == pkm')
+      const input = w.get('[data-testid="filter-input"]').element as HTMLInputElement
+      input.focus()
+      await w.get('[data-testid="tor-filter-bar"]').trigger('focusin')
+      expect(w.get('[data-testid="tor-filter-bar"]').classes(), 'the overlay is editing').toContain('editing')
+      imeEsc(input)
+      await settle(320)
+      expect.soft(document.activeElement, 'the bar input keeps focus under the IME\'s key (the blur\'s guard dropped reds here)').toBe(input)
+      expect.soft(w.get('[data-testid="tor-filter-bar"]').classes(), 'the overlay stands').toContain('editing')
+      // the value edit's cancel
+      await w.get('.tok-editbtn').trigger('click')
+      await settle(60)
+      await typeInto('[data-testid="filter-value-edit"]', 'pro')
+      const edit = q<HTMLInputElement>('[data-testid="filter-value-edit"]')!
+      imeEsc(edit)
+      await settle(320)
+      expect.soft(q<HTMLInputElement>('[data-testid="filter-value-edit"]')?.value, 'the value edit stands with its value (its guard dropped reds here)').toBe('pro')
+      // the real roads (tip-green): Escape cancels the edit; Escape on the focused input blurs and collapses
+      q('[data-testid="filter-value-edit"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      await settle(320)
+      expect(q('[data-testid="filter-value-edit"]'), 'a REAL Escape cancels the edit').toBeNull()
+      const input2 = w.get('[data-testid="filter-input"]').element as HTMLInputElement
+      input2.focus()
+      await w.get('[data-testid="tor-filter-bar"]').trigger('focusin')
+      esc(input2)
+      await settle(400)
+      expect.soft(document.activeElement, 'a REAL Escape on the input blurs it (the spec\'d road)').not.toBe(input2)
+      expect.soft(w.get('[data-testid="tor-filter-bar"]').classes(), 'and collapses the overlay').not.toContain('editing')
+      // the text mode
+      const w2 = await mountCard('Elara', { mode: 'text' })
+      const tinp = w2.get('[data-testid="tor-filter-input"]').element as HTMLInputElement
+      imeEsc(tinp)
+      await flushPromises()
+      expect.soft(w2.emitted('update:filter') ?? [], 'the text-mode filter stands under the IME\'s key (the clear\'s guard dropped reds here)').toEqual([])
+      esc(tinp)
+      await flushPromises()
+      expect(w2.emitted('update:filter'), 'a REAL Escape clears it (the standing cell\'s road)').toEqual([['']])
+    })
+
+    it('the eleventh site: with a panel open, an isComposing Escape dispatched on the BAR INPUT closes no panel (RED on the tip: the input\'s first branch closed it by its own hand)', async () => {
+      const w = await mountCard('verdict==failed')
+      await openKind(w, 'save')
+      expect(q('[data-testid="filter-save-popover"]'), 'the save form is up').toBeTruthy()
+      const input = w.get('[data-testid="filter-input"]').element as HTMLInputElement
+      input.focus()
+      imeEsc(input)
+      const after = await stands('save', 'the save form')
+      expect(after, 'the save form stands under the IME\'s key').toBeTruthy()
+      expect(layerCount(), 'its layer stands').toBe(1)
+    })
+  })
+
+  it('PIN 7 (task 0.2\'s unit guard): the bar input\'s blur stands down under a CONSUMED key: the save form\'s popover open, the input focused, a REAL Escape dispatched on it: the stack consumes the key and closes the popover, and the input KEEPS focus (GREEN on the tip, where the first branch stood and the blur sat in its else; RED with the first branch struck and the blur left bare: the round-3 review\'s measure; green behind both guards)', async () => {
+    const w = await mountCard('verdict==failed')
+    await openKind(w, 'save')
+    expect(q('[data-testid="filter-save-popover"]'), 'the save form is up').toBeTruthy()
+    const input = w.get('[data-testid="filter-input"]').element as HTMLInputElement
+    input.focus()
+    expect(document.activeElement, 'the input holds focus').toBe(input)
+    const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    input.dispatchEvent(ev)
+    expect(ev.defaultPrevented, 'the stack consumed the key (its mark is the contract with every bubbling handler)').toBe(true)
+    await settle(320)
+    expect(q('[data-testid="filter-save-popover"]'), 'the popover closed through the stack').toBeNull()
+    expect(layerCount(), 'no layer left').toBe(0)
+    expect.soft(document.activeElement, 'the input keeps focus: the blur stood down under the consumed key (the blur behind isComposing alone reds here: the focus fell to the body)').toBe(input)
+    expect.soft(w.get('[data-testid="tor-filter-bar"]').classes(), 'the editing overlay stands').toContain('editing')
+  })
+
+  describe('PIN 8 and 9: the expand dialog DECLARES its dirty state (the house\'s dirty law reaches it)', () => {
+    const dialogDirty = (w: Awaited<ReturnType<typeof mountFilter>>): boolean | undefined => {
+      const dlg = w.findComponent(TorDialog)
+      expect(dlg.exists(), 'the expand dialog is mounted').toBe(true)
+      const predicate = dlg.props('dirty')
+      return predicate?.()
+    }
+    const openDialog = async (w: Awaited<ReturnType<typeof mountFilter>>) => {
+      await w.get('[data-testid="filter-expand"]').trigger('click')
+      await settle(200)
+      expect(q('[data-testid="filter-dialog"]'), 'the expand dialog is up').toBeTruthy()
+    }
+    const ask = () => q('[data-testid="tor-dialog-ask"]')
+
+    it('CLEAN, the dialog reads dirty false, and its first REAL Escape closes it (tip-green: the guard)', async () => {
+      const w = await mountCard('verdict==failed')
+      await openDialog(w)
+      expect(dialogDirty(w), 'a fresh dialog holds no unsaved input').toBe(false)
+      // the key dispatched on the dialog's own panel (a real key bubbles from wherever the focus rests to the stack's listener)
+      esc(q('[data-testid="filter-dialog"]')!)
+      await settle(400)
+      expect(q('[data-testid="filter-dialog"]'), 'the clean dialog closed on its first Escape').toBeNull()
+      expect(ask(), 'no ask showed').toBeNull()
+    })
+
+    it('the draft DRIFTED from the applied filter (a chip typed into the nested bar): dirty true; the first Escape shows the inline ask and closes nothing; the label names what is lost; the draft typed back to the applied filter reads false again (RED on the tip: never true)', async () => {
+      const w = await mountCard('verdict==failed')
+      await openDialog(w)
+      const nested = q<HTMLInputElement>('[data-testid="filter-dialog"] [data-testid="filter-input"]')!
+      nested.focus()
+      await doc().get('[data-testid="filter-dialog"] [data-testid="filter-input"]').setValue('env == prod')
+      await doc().get('[data-testid="filter-dialog"] [data-testid="filter-input"]').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(dialogDirty(w), 'the draft drifted: dirty (the predicate never true reds here)').toBe(true)
+      // the ask on the first REAL Escape
+      esc(q('[data-testid="filter-dialog"]')!)
+      await settle(200)
+      expect(ask(), 'the dirty dialog\'s first Escape shows the inline ask').toBeTruthy()
+      expect(q('[data-testid="filter-dialog"]'), 'and closes nothing: the dialog stays').toBeTruthy()
+      expect(ask()?.getAttribute('aria-label'), 'the ask names what is lost').toMatch(/unsaved filter/i)
+      // the draft back to the applied filter: clean again (NORMALIZED: the chip that drifted it removed by the keyboard's own road)
+      const chip = Array.from(q('[data-testid="filter-dialog"]')!.querySelectorAll<HTMLElement>('.tok.field')).find((el) => el.textContent?.includes('env'))
+      expect(chip, 'the drifted chip is on the nested bar (a fact)').toBeTruthy()
+      chip!.focus()
+      chip!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }))
+      await flushPromises()
+      expect(dialogDirty(w), 'the draft back to the applied filter: clean again (read after the chip left)').toBe(false)
+    })
+
+    it('the save form\'s NAME typed inside the dialog: dirty true (RED on the tip: the predicate blind to the name reds here); the name cleared reads false', async () => {
+      const w = await mountCard('verdict==failed')
+      await openDialog(w)
+      const verb = q<HTMLElement>('[data-testid="filter-dialog"] [data-testid="filter-save"]')
+      expect(verb, 'the nested bar\'s save verb').toBeTruthy()
+      verb!.click()
+      await settle(200)
+      expect(q('[data-testid="filter-dialog"] [data-testid="filter-save-name"]'), 'the save form stands in flow').toBeTruthy()
+      expect(dialogDirty(w), 'the form open with no name typed: clean').toBe(false)
+      await typeInto('[data-testid="filter-dialog"] [data-testid="filter-save-name"]', 'my saved query')
+      expect(dialogDirty(w), 'a name typed: dirty').toBe(true)
+      await doc().get('[data-testid="filter-dialog"] [data-testid="filter-save-name"]').setValue('')
+      await flushPromises()
+      expect(dialogDirty(w), 'the name cleared: clean again').toBe(false)
+    })
+
+    it('the named card\'s RENAME typed inside the dialog over a clean draft: dirty true (RED on the tip: the predicate blind to the typed rename reds here)', async () => {
+      const list = holdList()
+      const w = await mountCard('verdict==failed')
+      list.resolve({ data: [{ id: 'sf-v', projectId: 'p1', name: 'Verdict failed', filter: 'verdict==failed', favorite: true, scope: 'personal', createdAt: 1, updatedAt: 1 }] })
+      await openDialog(w)
+      await settle(200)
+      const token = q<HTMLElement>('[data-testid="filter-dialog"] [data-testid="filter-named-token"]')
+      expect(token, 'the nested bar shows the saved filter as a named token').toBeTruthy()
+      token!.click()
+      await settle(200)
+      expect(dialogDirty(w), 'the card open, nothing typed: clean').toBe(false)
+      await openRename('[data-testid="filter-dialog"] [data-testid="filter-named-card"]')
+      expect(dialogDirty(w), 'a rename typed: dirty').toBe(true)
+    })
+  })
+
+  describe('PIN 19 and 21: the group scope waits for its chooser (the option disabled with its reason, both surfaces reading the one list)', () => {
+    const REASON = 'Needs an owning group, which this form cannot choose yet'
+    const segOf = (rootSel: string) => Array.from(q<HTMLElement>(rootSel)!.querySelectorAll<HTMLButtonElement>('.pop-segbtn')).map((b) => ({ value: b.textContent?.trim(), disabled: b.disabled, title: b.getAttribute('title') }))
+    const GROUP: SavedFilter = { id: 'sf-g', projectId: 'p1', name: 'Team linux', filter: 'os==linux', favorite: true, scope: 'group', createdAt: 1, updatedAt: 1 }
+
+    it('the save form: `group` is disabled with its reason as its title; `personal` and `project` unchanged (RED on the tip: enabled, no reason)', async () => {
+      const w = await mountCard('verdict==failed')
+      await openKind(w, 'save')
+      const seg = segOf('[data-testid="filter-save-popover"]')
+      expect(seg.map((s) => s.value), 'the three scopes (facts)').toEqual(['personal', 'group', 'project'])
+      expect(seg[1]!.disabled, 'group is disabled (`disabled: false` restored reds here)').toBe(true)
+      expect(seg[1]!.title, 'its reason rides the title, the house\'s own pattern').toBe(REASON)
+      expect(seg[0], 'personal unchanged: enabled, no reason').toEqual({ value: 'personal', disabled: false, title: null })
+      expect(seg[2]!.value, 'project unchanged').toBe('project')
+      expect(seg[2]!.title, 'project keeps its own reason or none by the maintainer law').not.toBe(REASON)
+    })
+
+    it('the named card: the same list; the group button disabled with its reason; the card\'s scope buttons read the one list (RED on the tip)', async () => {
+      const w = await mountFor('named')
+      await openKind(w, 'named')
+      const seg = segOf('[data-testid="filter-named-card"]')
+      expect(seg[1]!.disabled, 'group is disabled').toBe(true)
+      expect(seg[1]!.title, 'its reason').toBe(REASON)
+      expect(seg[0], 'personal unchanged').toEqual({ value: 'personal', disabled: false, title: null })
+    })
+
+    it('PIN 21 (guard, tip-green): an existing group-scoped filter\'s card reads its scope words, and its PUT to personal carries the scope (the disabled option is no wall: the card moves to either enabled scope)', async () => {
+      // the saved list answers the group-scoped filter AT ONCE (the collapse reads the list as it lands)
+      const base = apiMock.getMockImplementation()!
+      apiMock.mockImplementation((path: string, opts?: { params?: { q?: string } }) => (path.endsWith('/filters') ? Promise.resolve({ data: [GROUP] }) : base(path, opts)))
+      const w = await mountCard('(os==linux)', { saved: GROUP.id })
+      await openKind(w, 'named')
+      expect(q('[data-testid="filter-named-card"] .named-scope')?.textContent?.trim(), 'the card reads its scope words').toBe('group filter')
+      const personal = segOf('[data-testid="filter-named-card"]').find((s) => s.value === 'personal')!
+      expect(personal.disabled, 'personal is enabled on the card').toBe(false)
+      ;(Array.from(q('[data-testid="filter-named-card"]')!.querySelectorAll<HTMLButtonElement>('.pop-segbtn')).find((b) => b.textContent?.trim() === 'personal')!).click()
+      await flushPromises()
+      const put = apiMock.mock.calls.find(([p, o]) => (o as { method?: string } | undefined)?.method === 'PUT' && String(p).endsWith(`/filters/${GROUP.id}`))
+      expect(put, 'the card\'s PUT went to the wire').toBeTruthy()
+      expect((put![1] as { body?: unknown }).body, 'and carries the scope').toEqual({ scope: 'personal' })
+    })
   })
 })

@@ -910,3 +910,63 @@ describe('the milestone combobox passes the popover engine\'s shiftIntoView (Law
   })
 })
 
+
+// ── fix-house-picker-models-2 in the milestone picker (design 3 and 4; pins 6, 15): THE MODEL under an IME's key
+// (the picker names the key in no code: the guard, tip-green) and THE SETTLE's SCROLL (openspec design-system "The
+// cursor's row is seen wherever the cursor settles": the milestone picker's own block ties the scroll to the arrows
+// and stands as written; the new requirement widens it to the open's home and every settle of the listed rows, never
+// to the cursor's state: the hover writes it). jsdom lays nothing out: the scroll is read as the stubbed
+// `scrollIntoView`'s call on the cursor's row, once per settle, AFTER its row renders (hazard 4: the lazy first open
+// scrolls when the answer LANDS, never in the open's watcher; a call moved ahead of the rows reads no element).
+describe('fix-house-picker-models-2: the model under an IME\'s key; the settle\'s scroll (pins 6, 15)', () => {
+  it('PIN 6 (unit, the model; tip-green): an isComposing Escape dispatched on the field leaves the picker OPEN, its typed text kept and its cursor unmoved; a REAL Escape closes it', async () => {
+    kApi(async () => K_ROWS)
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1', milestone: K_ASSIGNED }, attachTo: document.body })
+    await openBox(w)
+    await kType('s')
+    expectCursorOn('Sprint 43', '"s" typed: the cursor on the first milestone matched')
+    const before = kFacts()
+    kKey('Escape', { isComposing: true })
+    await flushPromises()
+    await kFade()
+    expect(kPanel(), 'the picker stands under the IME\'s Escape, past the fade (the model: no local handler)').toBeTruthy()
+    expect(kField()?.value, 'its typed text kept').toBe('s')
+    expect(kFacts().descendant, 'its cursor unmoved').toBe(before.descendant)
+    kKey('Escape')
+    await flushPromises()
+    await kFade()
+    expect(kPanel(), 'a REAL Escape closes the picker (the stack\'s own listener)').toBeNull()
+  })
+
+  it('PIN 15 (unit): the lazy answer landing on an ASSIGNED run scrolls the run\'s own row into view ONCE, after the rows exist (never before: the first load stubs no call until the rows land); a search typed and cleared alike, once per settle', async () => {
+    const d = kDeferred()
+    kApi(() => d.promise)
+    const scrolled: Element[] = []
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this)
+    })
+    try {
+      const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1', milestone: K_ASSIGNED }, attachTo: document.body })
+      await openBox(w)
+      expect(kFacts().list, 'no listbox under the panel while the list loads').toBe(false)
+      expect(scrolled, 'nothing scrolled before the rows exist (the scroll run in the open\'s watcher or before the lazy rows render reads nothing)').toEqual([])
+      d.release(K_ROWS)
+      await flushPromises()
+      expectCursorOn('1.4.0', 'the answer landed: the cursor on the run\'s own row (its home)')
+      expect(scrolled.length, 'one call for the settle that landed the rows (the settle\'s scroll dropped reds here)').toBe(1)
+      const own = kOptions().find((o) => o.getAttribute('aria-selected') === 'true')!
+      expect(scrolled[0], 'on the cursor\'s row: the list item of the run\'s own option, rendered (the assigned run lists its clear option first: the cursor\'s row is read, never counted)').toBe(own.closest('li'))
+      expect(scrolled[0]?.isConnected, 'the row is in the document').toBe(true)
+      await kType('s')
+      expectCursorOn('Sprint 43', '"s" typed: the cursor on the first milestone matched')
+      expect(scrolled.length, 'one call for that settle').toBe(2)
+      expect(scrolled[1], 'on the row the settle rests on').toBe(kOptions().find((o) => o.getAttribute('aria-selected') === 'true')!.closest('li'))
+      await kType('')
+      expectCursorOn('Sprint 43', 'cleared: the cursor stays on its option while that one is still listed (the run switcher\'s law)')
+      expect(scrolled.length, 'one call for the cleared search').toBe(3)
+      expect(scrolled[2], 'on the row the cursor rests on').toBe(kOptions().find((o) => o.getAttribute('aria-selected') === 'true')!.closest('li'))
+    } finally {
+      scroll.mockRestore()
+    }
+  })
+})

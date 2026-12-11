@@ -178,7 +178,11 @@ describe('P4 (fix-group-by-picker-a11y): one listbox whose options are the row b
       expect(row.id, `${at}: the row id the keyboard walk scrolls to`).toBe(`gbp-row-${i}`)
       expect(row.getAttribute('aria-selected'), `${at}: aria-selected on the option (the none row is the cursor at open)`).toBe(i === 0 ? 'true' : 'false')
       expect((row as HTMLButtonElement).disabled, `${at}: enabled`).toBe(false)
-      expect(row.tabIndex, `${at}: a Tab stop (focusable)`).toBe(0)
+      // RE-PINNED (openspec fix-house-picker-models-2, item 1): the OLD LAW read `a Tab stop (focusable)`, 0 here;
+      // the milestone picker's landed model is carried: an option is NO TAB STOP (the arrows and the pointer the
+      // road to every row, the search the panel's first tabbable control). An option's `tabindex` dropped reds here.
+      expect(row.tabIndex, `${at}: no tab stop (tabindex -1; the old law's "a Tab stop (focusable)" retired by fix-house-picker-models-2)`).toBe(-1)
+      expect(row.getAttribute('tabindex'), `${at}: the attribute names -1 (the milestone picker's own form)`).toBe('-1')
       expect(row.classList.contains('tor-ring-inset'), `${at}: the inset ring (L14)`).toBe(true)
       const li = row.parentElement!
       expect(li.tagName, `${at}: the row sits in a list item`).toBe('LI')
@@ -645,5 +649,207 @@ describe('the combobox laws (fix-grouping-picker-combobox-laws, pin 8)', () => {
     expect(p.currentNav, "the clicked nav row's group is shown").toBe('gbp-nav-build')
     expect(p.live?.text, 'a clicked nav row speaks nothing').toBe('Run, 3 fields')
     expect(p.live?.marked, 'the node stands').toBe(true)
+  })
+})
+
+// ── fix-house-picker-models-2 (design 1, 3 and 4; pins 1, 3, 6, 9, 14, 15): THE OPTIONS ARE NO
+// TAB STOPS, ESCAPE IS THE ENGINE's ALONE, and THE CURSOR's ROW IS SEEN WHEREVER IT SETTLES, in
+// the unit tier ──────────────────────────────────────────────────────────────────────────────────
+// THE MODEL CARRIED is the milestone picker's (archived fix-milestone-picker-keyboard-model): each option
+// keeps its button, its role, its id, its `aria-selected`, its inset ring and its click, and takes `tabindex="-1"`;
+// the search stays the combobox naming its cursor; the gallery's rows, the star and the nav keep the Tab order.
+// jsdom walks no Tab (design 10, hazard 1): the cells read an option's `tabIndex` and the engine's reader's
+// count (its selector mirrored, as the milestone spec mirrors it; never imported). ESCAPE IS THE ENGINE's
+// ALONE (design 3): the popover contract's "never a local Escape handler"; the local branch that stood in
+// `onSearchKeydown` and the star-name field's `@keydown.esc` closed this picker under an IME's key (a real
+// composition's Escape carries `isComposing`, which the stack's own guard leaves to the IME: measured on the
+// tip, RED there), so the cells dispatch the key with `isComposing` set and read the picker standing. THE
+// SETTLE's SCROLL (design 4): jsdom lays nothing out (hazard 2), so the scroll is read as the stubbed
+// `scrollIntoView`'s call on the cursor's row, once per settle, AFTER its row renders; the hover never scrolls
+// (the scroll hangs on the settle's watcher, never on a cursor watcher: hazard 3). Each cell names the mutants
+// that red it.
+describe('fix-house-picker-models-2: the options are no tab stops; Escape is the engine\'s alone; the settle scrolls (pins 1, 3, 6, 9, 14, 15)', () => {
+  const NONE = 'gbp-field-'
+  const mounted: PickerWrapper[] = []
+  /** the keyboard walk and the settle scroll the cursor's row into view: jsdom defines no scrollIntoView; the spy records each call's element */
+  const scrollIntoView0 = Element.prototype.scrollIntoView
+  let scrolled: Element[]
+  beforeEach(() => {
+    scrolled = []
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this)
+    }
+  })
+  afterEach(() => {
+    for (const w of mounted.splice(0)) w.unmount()
+    Element.prototype.scrollIntoView = scrollIntoView0
+  })
+  /** the engine's tabbable reader (TorPopover's TABBABLE_SELECTOR and `isTabbable`), mirrored: jsdom has no layout, so no rect check (as the engine itself skips it there) */
+  const TABBABLE = 'a[href], button, input, select, textarea, [tabindex], audio[controls], video[controls], summary'
+  const tabbablesIn = (root: ParentNode): HTMLElement[] =>
+    Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+      (el) => el.getAttribute('tabindex') !== '-1' && !el.matches(':disabled') && !el.closest('[inert], [hidden]') && !(el instanceof HTMLInputElement && el.type === 'hidden'),
+    )
+  async function mountAdd(modelValue = ''): Promise<PickerWrapper> {
+    const w = await mountPicker(modelValue)
+    mounted.push(w)
+    return w
+  }
+  const q = <T extends Element>(sel: string): T => document.querySelector<T>(sel)!
+  const panel = (): HTMLElement => q<HTMLElement>('.tor-pop')
+  const options = (): HTMLElement[] => all<HTMLElement>('#tgp-list [role="option"]')
+  const selectedRow = (): HTMLElement | undefined => options().find((o) => o.getAttribute('aria-selected') === 'true')
+  const imeEsc = (el: Element) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }))
+  const gone = async (msg: string) => vi.waitFor(() => expect(!!document.querySelector('[data-testid="gbp-search"]'), msg).toBe(false), { timeout: 2_000, interval: 25 })
+  const appliesOf = (w: PickerWrapper): string[][] => (w.emitted('apply') ?? []).map((a) => [String(a[0]), String(a[1])])
+  /** the keys and the typed road, as the combobox-laws describe's (a key ON the search; an input event a letter) */
+  const search = (): HTMLInputElement => q<HTMLInputElement>('[data-testid="gbp-search"]')
+  async function key(k: string): Promise<void> {
+    search().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+    await flushPromises()
+  }
+  async function type(text: string): Promise<void> {
+    for (const ch of text) {
+      search().value += ch
+      search().dispatchEvent(new Event('input', { bubbles: true }))
+      await flushPromises()
+    }
+  }
+  async function clearSearch(): Promise<void> {
+    search().value = ''
+    search().dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+  }
+  /** the picker STANDS past the engine's exit fade (120 ms) and Vue's flush: its search in the document on a panel that is not closing (a panel read at once would still stand through the fade on the tip) */
+  async function stands(): Promise<boolean> {
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 260))
+    await flushPromises()
+    const s = document.querySelector('[data-testid="gbp-search"]')
+    return !!s && !s.closest('.tor-pop')?.classList.contains('tor-pop-closing')
+  }
+
+  it('PIN 1 (unit): every option carries tabindex="-1" and none is among the panel\'s tabbable controls; the search, the gallery\'s rows, the star and the nav\'s rows are its stops (the milestone picker\'s model carried; RED on the tip: the options were 4 of the 10)', async () => {
+    // a level set: the gallery (the built-in "by verdict") and the star show beside the Run view's three rows
+    const w = await mountAdd('verdict')
+    await open(w)
+    const opts = options()
+    expect(opts.map((o) => o.dataset.testid), 'the none row and the Run view\'s three rows are listed (facts)').toEqual([NONE, 'gbp-field-verdict', 'gbp-field-lifecycle', 'gbp-field-external_ref'])
+    for (const o of opts) {
+      expect(o.tagName, `${o.dataset.testid}: each option keeps its button`).toBe('BUTTON')
+      expect(o.getAttribute('role'), `${o.dataset.testid}: its role`).toBe('option')
+      expect(o.getAttribute('tabindex'), `${o.dataset.testid}: no tab stop (the option's tabindex dropped reds here: the Tab walk would stand on that row)`).toBe('-1')
+      expect(o.tabIndex, `${o.dataset.testid}: tabIndex reads -1`).toBe(-1)
+      expect(o.classList.contains('tor-ring-inset'), `${o.dataset.testid}: the inset ring stays`).toBe(true)
+      expect(o.id, `${o.dataset.testid}: the row id stays`).toMatch(/^gbp-row-\d+$/)
+      expect(o.hasAttribute('aria-selected'), `${o.dataset.testid}: aria-selected stays`).toBe(true)
+    }
+    const stops = tabbablesIn(panel()).map((el) => el.dataset.testid ?? el.tagName.toLowerCase())
+    const optsAmong = tabbablesIn(panel()).filter((el) => el.getAttribute('role') === 'option')
+    expect(optsAmong.length, 'no option is among the panel\'s tabbable controls').toBe(0)
+    expect(stops, 'the search is the panel\'s first tabbable control').toContain('gbp-search')
+    expect(stops[0], 'the search comes first').toBe('gbp-search')
+    for (const g of ['run', 'label', 'env', 'build']) expect(stops, `the nav row of the ${g} group stays a tab stop (the nav made untabbable too: over-reach, reds here)`).toContain(`gbp-nav-${g}`)
+    expect(stops, 'the gallery\'s built-in row stays a tab stop').toContain('gbp-builtin-by-verdict')
+    expect(stops, 'the star stays a tab stop').toContain('gbp-star')
+    expect(stops.length, 'the walk\'s count: the search, one gallery row, the star and four nav rows (an option\'s tabindex dropped adds four; the nav made untabbable subtracts four)').toBe(7)
+    w.unmount()
+  })
+
+  it('PIN 3 (unit guards): a row\'s click still picks, the none row and a field row alike (the click dropped with the tabindex reds here); Enter on the search picks the cursor\'s row', async () => {
+    const w = await mountAdd()
+    await open(w)
+    q<HTMLElement>('[data-testid="gbp-field-verdict"]').click()
+    await flushPromises()
+    expect(appliesOf(w), 'a field row\'s click applies it').toEqual([['verdict', 'dimension']])
+    await vi.waitFor(() => expect(!!document.querySelector('[data-testid="gbp-search"]'), 'the pick closed the picker').toBe(false), { timeout: 2_000, interval: 25 })
+    const w2 = await mountAdd()
+    await open(w2)
+    q<HTMLElement>('[data-testid="gbp-field-"]').click()
+    await flushPromises()
+    expect(appliesOf(w2), 'the none row\'s click removes the level').toEqual([['', 'none']])
+    await vi.waitFor(() => expect(!!document.querySelector('[data-testid="gbp-search"]'), 'the pick closed the picker').toBe(false), { timeout: 2_000, interval: 25 })
+    const w3 = await mountAdd()
+    await open(w3)
+    await type('lif')
+    const before = selectedRow()
+    expect(before?.dataset.testid, 'the cursor rests on the first field row matched (a fact)').toBe('gbp-field-lifecycle')
+    await key('Enter')
+    expect(appliesOf(w3), 'Enter on the search picks the cursor\'s row').toEqual([['lifecycle', 'dimension']])
+  })
+
+  it('PIN 6 (unit): an isComposing Escape dispatched on the search leaves the picker OPEN, its typed text kept and its cursor unmoved (RED on the tip: the local branch closed it under the IME\'s key); a REAL Escape still closes it, with a scope typed in ONE key', async () => {
+    const w = await mountAdd()
+    await open(w)
+    await type('ver')
+    const before = { value: q<HTMLInputElement>('[data-testid="gbp-search"]').value, selected: selectedRow()?.dataset.testid }
+    expect(before, 'the facts before the key: the search typed, the cursor on a row').toEqual({ value: 'ver', selected: 'gbp-field-verdict' })
+    imeEsc(q('[data-testid="gbp-search"]'))
+    expect(await stands(), 'the picker stands under the IME\'s Escape, past the fade (a local Escape handler restored here reds it)').toBe(true)
+    expect(q<HTMLInputElement>('[data-testid="gbp-search"]').value, 'its typed text kept').toBe('ver')
+    expect(selectedRow()?.dataset.testid, 'its cursor unmoved').toBe('gbp-field-verdict')
+    // the scope arm struck with it: under a typed scope the IME's key clears nothing
+    await clearSearch()
+    await type('label.')
+    imeEsc(q('[data-testid="gbp-search"]'))
+    expect(await stands(), 'the picker still stands under the IME\'s key with a scope typed').toBe(true)
+    expect(q<HTMLInputElement>('[data-testid="gbp-search"]').value, 'the typed scope kept under the IME\'s key (the scope arm restored reds here)').toBe('label.')
+    // the guard (tip-green): a REAL Escape closes on the stack's one key, never two
+    await key('Escape')
+    await gone('a REAL Escape closes the picker (the stack\'s own listener)')
+  })
+
+  it('PIN 6 (unit, the fifth site): an isComposing Escape dispatched on the STAR-NAME field leaves the star form standing with its name kept (RED on the tip: the field\'s @keydown.esc collapsed it); a REAL Escape closes the panel as before', async () => {
+    const w = await mountAdd('verdict')
+    await open(w)
+    q<HTMLElement>('[data-testid="gbp-star"]').click()
+    await flushPromises()
+    const name = q<HTMLInputElement>('[data-testid="gbp-star-name"]')
+    name.value = 'my grouping'
+    name.dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+    imeEsc(name)
+    expect(await stands(), 'the panel stands under the IME\'s Escape, past the fade').toBe(true)
+    expect(document.querySelector('[data-testid="gbp-star-name"]'), 'the star form stands under the IME\'s Escape (the field\'s handler restored reds here)').toBeTruthy()
+    expect(document.querySelector<HTMLInputElement>('[data-testid="gbp-star-name"]')?.value, 'its name kept').toBe('my grouping')
+    await key('Escape')
+    await gone('a REAL Escape closes the panel (the stack\'s own listener; the star form goes with it)')
+  })
+
+  it('PIN 15 (unit): the settle\'s scroll: scrollIntoView is called on the cursor\'s row ONCE per settle, after its row renders (a search typed, a letter added, the search cleared); RED on the tip: the settle never scrolled', async () => {
+    const w = await mountAdd()
+    await open(w)
+    expect(selectedRow()?.dataset.testid, 'at open the cursor rests on the none row (home)').toBe(NONE)
+    scrolled.length = 0
+    await type('v')
+    expect(selectedRow()?.dataset.testid, 'the settle handed the cursor to Verdict').toBe('gbp-field-verdict')
+    expect(scrolled.length, 'one call for the settle').toBe(1)
+    expect(scrolled[0], 'on the cursor\'s row, rendered (the call moved ahead of the rows reads no element or a stale one)').toBe(selectedRow())
+    expect(scrolled[0]?.isConnected, 'the row is in the document').toBe(true)
+    await type('e')
+    expect(selectedRow()?.dataset.testid, 'the cursor kept on Verdict under "ve"').toBe('gbp-field-verdict')
+    expect(scrolled.length, 'one call for that settle too (a letter added re-settles: the combobox\'s own convention)').toBe(2)
+    expect(scrolled[1], 'on the cursor\'s row').toBe(selectedRow())
+    await clearSearch()
+    expect(selectedRow()?.dataset.testid, 'the search cleared: the cursor rests on its row where the shown group lists it (Verdict), never a position').toBe('gbp-field-verdict')
+    expect(scrolled.length, 'one call for the cleared search').toBe(3)
+    expect(scrolled[2], 'on the cursor\'s row (the settle\'s scroll dropped reds here)').toBe(selectedRow())
+    w.unmount()
+  })
+
+  it('PIN 14 (unit guard): the hover moves the cursor and never scrolls (the scroll bound to a cursor watcher reds here); the arrows keep their scroll', async () => {
+    const w = await mountAdd()
+    await open(w)
+    await type('e')
+    expect(options().length, '"e" lists several rows, among them Run ref (facts)').toBeGreaterThan(2)
+    expect(options().some((o) => o.dataset.testid === 'gbp-field-external_ref'), 'Run ref is listed under "e"').toBe(true)
+    scrolled.length = 0
+    q<HTMLElement>('[data-testid="gbp-field-external_ref"]').dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    await flushPromises()
+    expect(selectedRow()?.dataset.testid, 'the pointer\'s hover moved the cursor').toBe('gbp-field-external_ref')
+    expect(scrolled.length, 'the hover never scrolls').toBe(0)
+    await key('ArrowDown')
+    expect(scrolled.length, 'an arrow keeps its scroll').toBe(1)
+    expect(scrolled[0], 'on the row the arrow reached').toBe(selectedRow())
   })
 })
