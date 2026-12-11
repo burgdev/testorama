@@ -2898,8 +2898,9 @@ export function l21CrossFilePlacements(files: Files): CrossFileEntry[] {
   // Pass 1: blank, parse template, and read imports ONCE per .vue file
   // (stored in a per-call local map — 100% pure, no module-level cache);
   // index every component's root classes and its G7 muted root rules +
-  // child-side contenders (skipping styleBlocks when rootClasses is empty
-  // or the file does not mention `--color-text-muted`).
+  // child-side contenders (skipping styleBlocks when rootClasses is empty,
+  // no branch bears words, or the file does not mention
+  // `--color-text-muted`).
   const parsed = new Map<string, { tree: TplNode; imports: Map<string, string> }>()
   const componentRoots = new Map<string, string[]>()
   const mutedComponents = new Map<string, ChildMutedComponent>()
