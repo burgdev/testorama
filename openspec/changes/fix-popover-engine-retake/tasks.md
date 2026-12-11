@@ -15,7 +15,8 @@ the symlinked `web/node_modules`; build the web by the recipe's own steps
 by hand when a server of your own is needed; `dev lint` ONCE, at the end.
 Symbols, not line numbers (A4); the test mechanics are the implementer's.
 THE ORDER: item 5 first (the file every other unit cell lands in), then
-item 1 (a P1 live on the phone), then 2, 4 and 3. Every pin is written
+item 1 (a P1 live on the phone), then 2, 3 and 4 (the sections'
+numbering). Every pin is written
 FIRST and read RED on the tip where design 5 says red.
 
 ## 0. The spec lane (done before this spec's review)
@@ -68,15 +69,16 @@ FIRST and read RED on the tip where design 5 says red.
 
 ## 3. Item 2: the retake after a host-begun close reports to the host
 
-- [ ] 3.1 Write P3, P4, P5 and P5b; read P3 and P4 RED on the tip, P5 and
-      P5b green.
+- [ ] 3.1 Write P3, P4, P5, P5b and P5c; read P3 and P4 RED on the tip,
+      P5, P5b and P5c green.
 - [ ] 3.2 The engine: in the retake branch, `if (!props.open) emit
       ('update:open', true)` once; the header's comment (the two roads).
 - [ ] 3.3 Write J2 (the grouping picker's retake at 1440 and 390 touch,
       the exit's timer held by the page clock or a bounded retry that
       fails only when every attempt lost the race); read RED on the tip.
 - [ ] 3.4 Green after; the mutants run and red: the report dropped (P3,
-      P4, J2), the condition dropped (P5, P5b: a second true).
+      P4, J2), the condition dropped (P5, P5b: a second true), a flag for
+      who began the close (P5c: a second true over an `open` already true).
 
 ## 4. Item 3: the landing's law pinned, and the sheet lands its frame
 
@@ -103,7 +105,9 @@ FIRST and read RED on the tip where design 5 says red.
       field).
 - [ ] 4.7 The handoff carries section 8's returns verbatim (the phone
       batch's taps into the body; the Settings General and Labels
-      sections' overflow; the four fixed-width hosts sound).
+      sections' overflow, queued by the master; the four fixed-width hosts
+      sound; the two host specs' stale comments as VERBATIM-TRIVIAL folds
+      for the master, A8, their exact patch text in the handoff).
 
 ## 5. Item 4: the shift is read again while the panel is open
 
@@ -113,12 +117,15 @@ FIRST and read RED on the tip where design 5 says red.
       placement; the engine's own writes filtered (no read per frame);
       none while closing; the observers dropped at the unmount; the
       header's comment and the styleguide's `shiftIntoView` row.
-- [ ] 5.3 Write J3 (the description popover's growth at 1440 and 390
-      touch, both themes); read RED on the tip ([824, 1550], 1817 wide;
-      [-348, 378], 645).
+- [ ] 5.3 Write J3 (the description popover's growth at 1440, a 700px
+      block, and at 390 touch a 14px block, both themes); read RED on the
+      tip ([824, 1550], the document 1550 wide; at 390 the card grown to
+      [5.2, 378], the left edge 2.8px past the gutter: measured on the
+      tip's build, both themes, `item4-grow14.log`).
 - [ ] 5.4 Green after; the mutants run and red: the size observer dropped
       (P6, J3), the placement observer dropped (P7), the own-write
-      filter dropped (P8).
+      filter dropped (P8; its cell bounds the read count, for unbounded the
+      chain hangs before a frame).
 
 ## 6. The deltas, the gates, the handoff
 

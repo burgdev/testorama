@@ -14,8 +14,11 @@ demo seed and the journey seed), the record under
 `~/.tmp-ci/ppr-spec-logs/` (`README.md` names every file and every
 number of the design).
 
-THE ITEMS, each verified against `openspec/FOLLOWUPS.md` (lines 26955,
-27851, 28596, 28886, 29489) or the phone batch's UI review records
+THE ITEMS, each verified against `openspec/FOLLOWUPS.md`'s ledger beats
+(the spy leak queued, 2026-12-09; the retake, the beat of 2026-12-10
+05:33; the layer-root focus returned, the phone batch's spec round 1,
+2026-12-10; the description popover, the beat of 2026-12-11 where the
+phone batch closed) or the phone batch's UI review records
 (`_work/briefs/ui-review-fix-phone-tier-report-and-picker-defects.*.md`):
 
 1. **THE DESCRIPTION POPOVER ON `/settings` OPENS OFF-SCREEN AT EVERY
@@ -77,9 +80,12 @@ THE ITEMS, each verified against `openspec/FOLLOWUPS.md` (lines 26955,
    writes no shift at any tier (the follower's flip anchors it). NO
    LIVE HOST REDS TODAY: the hazard is the engine's. A card that grows
    after the read (a 700px block appended to the open description
-   popover) ends at [824, 1550] with the document 1817 wide at 1440,
-   [474, 1200] and 1467 at 1100, [-48, 678] and 945 at 820, [-348,
-   378] and 645 at 390: the read is single and the shift stays empty.
+   popover) ends at [824, 1550] with the document widened to 1550 at
+   1440, [474, 1200] and 1200 at 1100, [-48, 678] at 820 and [-348,
+   378] at 390 with the page unwidden: the read is single and the shift
+   stays empty. A 14px growth at 390, within the room (measured on the
+   tip's build, both themes): [19.2, 378] grown to [5.2, 378], the left
+   edge 2.8px past the gutter.
    No host's own fix is returned: the audit returns none.
 5. **THE TorPopover SPEC's SPY LEAK** (queued 2026-12-09 as
    `fix-tor-popover-spec-spy-leak`, P3). NOT already fixed: five bare
@@ -143,6 +149,7 @@ view.
 
 The phone batch's journey pins that tap into the body before the
 arrows (green and true after this change); the Settings General and
-Labels sections' documents overflow (644 and 2581 px of range at 390); the
+Labels sections' documents overflow (644 and 2581 px of range at 390;
+queued by the master at the landing, no queue line existing today); the
 four fixed-width hosts sound, recorded; the popover's root ring
 measured and dismissed.

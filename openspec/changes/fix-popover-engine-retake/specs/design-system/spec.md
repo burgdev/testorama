@@ -281,7 +281,9 @@ until an outside press or an Escape (measured before this change: five
 of five on the runs list's grouping picker after a pick). A retake
 after a close the ENGINE began (Escape, Back, a route change, the
 trigger's own second click) SHALL report nothing: the host's `open`
-still reads true.
+still reads true. The report is read from the host's own `open` at the
+retake, whichever way it came to read true: a host that sets it true
+itself inside the fade is told nothing.
 
 #### Scenario: A raw popover outside ui/ is caught
 
@@ -330,17 +332,22 @@ still reads true.
   measured before this change, the panel hidden with its layer
   retaken and the trigger dead to its next click); the same click after
   an Escape-begun close reports nothing, the host's `open` never having
-  left true
+  left true, and a host that sets its own `open` true inside the fade is
+  told nothing new
 
 #### Scenario: A card that changes after the open is read again
 
 - **WHEN** a content-sized panel that carries `shiftIntoView` (the page
   header's description popover) is open at 1440 and its content grows
   wider after the first placed frame, and alike at 390 with touch where
-  the growth runs past the left edge
+  the growth runs past the left edge and stays within the room (the card
+  no wider than the viewport less the gutter)
 - **THEN** within two frames of the change the shift is read again: the
   card lies inside the viewport at the 8px gutter on both sides and
   `document.documentElement.scrollWidth` equals the viewport's width
   (the read left single: measured before this change, the card at
-  [824, 1550] with the document 1817 wide at 1440, and at [-348, 378]
-  with 645 at 390); the engine's own writes never re-trigger the read
+  [824, 1550] with the document 1550 wide at 1440, and at 390 a 14px
+  growth leaving the left edge 2.8px past the gutter); the engine's own
+  writes never re-trigger the read. A
+  card wider than the room less the gutter is its host's content to bound:
+  there the shift's last word is the left edge
