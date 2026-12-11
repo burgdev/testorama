@@ -2473,6 +2473,14 @@ while a popover is pinned open:
   handler).
 - Opening by keyboard (Enter, Space, the slot's `pin`) SHALL move focus
   into the panel.
+- The engine's own focus on its panel SHALL never scroll the document:
+  it SHALL carry `preventScroll`, at the open, at a pin and at a retake
+  alike (the follower places the panel one task after it mounts, and a
+  plain focus on the unplaced panel scrolls a document that can scroll
+  to the end of the body: measured before this change on the Settings
+  General section, 467px at 390 with the panel off-screen above, at
+  every width up to 1024). Tab from the trigger into a placed panel
+  keeps the browser's own focus.
 - Tab from the panel's last tabbable control, or from a panel that holds
   none, SHALL close the popover and move focus to the first tabbable
   element after the trigger in document order, inside the trigger's own
@@ -2537,6 +2545,18 @@ name.
 
 - **WHEN** a pinned popover's panel holds focus and Escape is pressed
 - **THEN** the popover closes and its trigger holds focus
+
+#### Scenario: An open never scrolls the document
+
+- **WHEN** a document that can scroll (the Settings General section:
+  644px of range at 390) is open at 390 with touch, at 820 and at 1024,
+  in either theme, and a popover on it is opened by a pointer press and
+  by the keyboard
+- **THEN** the document's scroll is the same before and after the open,
+  the panel lies inside the viewport with focus on it, and Escape
+  returns focus to the trigger with the scroll unmoved (a plain focus on
+  the unplaced panel: measured before this change, the document
+  scrolled 467, 296 and 322px and the panel sat off-screen above)
 
 #### Scenario: Tab out of the panel continues after the trigger
 
@@ -2687,7 +2707,11 @@ the first placed box is read, and the panel SHALL carry no translate of its
 own; the wrapper outlives the panel (the follower keeps it mounted once
 shown), so the shift SHALL be cleared from the wrapper when the panel
 unmounts and only then (`A shifted card paints in place` times it and
-keeps it through the exit fade). With a panel open, the page SHALL NOT
+keeps it through the exit fade). THE READ IS NEVER SINGLE: while the
+panel is open the shift SHALL be read again whenever the card's box
+changes (the card's own size, or the follower's re-placement of the
+wrapper), and the engine's own writes SHALL never re-trigger the read.
+With a panel open, the page SHALL NOT
 grow wider than its viewport:
 `document.documentElement.scrollWidth` SHALL equal the viewport's width on
 a page clean at rest, read from the context, never from `window.innerWidth`,
@@ -2703,6 +2727,22 @@ gutter, the right first and then the left, whichever the follower left
 outside; the prop is the host's to pass (`web/styleguide/TorPopover.md`'s
 `shiftIntoView` row), and the scenario below reads every host that passes
 it.
+
+THE ENGINE TELLS ITS HOST EVERY STATE IT REACHES. A popover's open
+state SHALL be the engine's while its layer exists and the host SHALL
+be told each change: the open reports `update:open` true when the
+layer is pushed and false when the exit fade ends, and a RETAKE (a
+trigger click inside the exit fade, which cancels the close) after a
+close the HOST began SHALL report `update:open` true once, for the
+host's `open` reads false through that fade and an unreported retake
+leaves a live layer under a hidden panel whose trigger answers nothing
+until an outside press or an Escape (measured before this change: five
+of five on the runs list's grouping picker after a pick). A retake
+after a close the ENGINE began (Escape, Back, a route change, the
+trigger's own second click) SHALL report nothing: the host's `open`
+still reads true. The report is read from the host's own `open` at the
+retake, whichever way it came to read true: a host that sets it true
+itself inside the fade is told nothing.
 
 #### Scenario: A raw popover outside ui/ is caught
 
@@ -2740,6 +2780,36 @@ it.
   re-places the wrapper) keeps it inside; where the shift is left on the
   panel alone or written as `transform`, the document reads wider and the
   bar leaves its box
+
+#### Scenario: A retake after a host's own close keeps the panel
+
+- **WHEN** a v-model host closes its popover itself (a pick) and the
+  trigger is clicked again inside the exit fade
+- **THEN** the popover is open again: its panel shown, one layer in the
+  stack, focus inside the panel, the host told `update:open` true once
+  more, and the trigger's next click closes it (the report dropped:
+  measured before this change, the panel hidden with its layer
+  retaken and the trigger dead to its next click); the same click after
+  an Escape-begun close reports nothing, the host's `open` never having
+  left true, and a host that sets its own `open` true inside the fade is
+  told nothing new
+
+#### Scenario: A card that changes after the open is read again
+
+- **WHEN** a content-sized panel that carries `shiftIntoView` (the page
+  header's description popover) is open at 1440 and its content grows
+  wider after the first placed frame, and alike at 390 with touch where
+  the growth runs past the left edge and stays within the room (the card
+  no wider than the viewport less both gutters)
+- **THEN** within two frames of the change the shift is read again: the
+  card lies inside the viewport at the 8px gutter on both sides and
+  `document.documentElement.scrollWidth` equals the viewport's width
+  (the read left single: measured before this change, the card at
+  [824, 1550] with the document 1550 wide at 1440, and at 390 a 14px
+  growth leaving the left edge 2.8px past the gutter); the engine's own
+  writes never re-trigger the read. A card wider than the room, less both
+  gutters, is its host's content to bound: there the shift's last word is
+  the left edge
 
 ### Requirement: The coarse-pointer floor reaches the named sites
 
