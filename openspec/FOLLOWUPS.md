@@ -30950,3 +30950,60 @@ round 1) and one on 5.3 (the narrow-tier UI review): FOUR, under the
 cap of six and at the pacing's three on the strong pool (the owner's
 lanes elsewhere draw from the same window: two). IN FLIGHT:
 three.
+
+## Beat (14:33, Dec 11): THE CONTRAST GATE's SPEC FIX-FIRST IN ROUND 1 (seven items: two broken mutants, an inverted one, a semicolon in a helper, a delta's title; a real contrast defect found on the way); 7a CUT by ruling; the fix round with the lane
+
+THE REVIEW (GLM-5.4; round 1; PRE-REVIEW; the worktree untouched; no
+server): FIX-FIRST, seven items. WHAT IT RAN: the assembler's check
+against the worktree (three MODIFIED, none ADDED: on disk equal to the
+derivation; lost nought; gained 1678); its own character and word diff
+of the deltas (gained 1678; words lost nought; characters lost nought);
+validate strict valid; the vocabulary clean (3146 files); typos at the
+recorded two; source and token checks over the contrast spec, the
+scanner, the laws file, the law specs, the token sheets, the package
+sheet, six views, the styleguide and the audit. THE SEVEN ITEMS: F1 TWO
+MUTANTS BROKEN (the token connector's placement beside the selected
+token withdrawn by 7a before the first-class-key mutant fires: it still
+passes with nought hits; a multi-part muted rule with its last part
+stepped still flagged under the scanner's every, the exemption keyed on
+the last part); F2 G7's SPEC DROPS THE DESIGN's GUARD on first-child
+traversal (the built-in and the mount); G3's MUTANT INVERTED (emptying
+the root classes makes a VIOLATING fixture pass, a clean fixture never
+flags); the child-side contender mandated in three places and pinned in
+none (G2's comparison ambiguous, the root multi-part); the words-bearing
+and the child own-surface cases to be named; F3 m7d's BLINDING of the
+law's violation check named honestly (it stays nought: killed by the
+placement count and G1); O1's second arm (a compound descendant with a
+background colour); F4 THE HELPER's SEMICOLON: declarations() demands
+one and so drops the last property of every minified root block of the
+package sheet (460 root names, the transition token among them, zero
+shared with the light and dark blocks: the counts corrected; it fails
+on the pin's own one-line root); R1 does not kill the tokens root
+before the package theme; R3, the population and Scenario 2's
+arithmetic; F5 THE DELTA's HONESTY: items 1 to 5 sit under a MODIFIED
+block whose title is one reader's selector position: into an ADDED
+requirement; the ten-components census out of the normative THEN; three
+color-mix regexes and two var shapes, not four and three; F6 THE SET-
+BASE VERB's SURFACE AND 7a's ORDER: the history chip renders in the
+compare shell's rail on the raised ground, not the canvas: its target
+reads 5.20 and 5.60 muted (6.98 and 6.96 secondary) and ITS HISTORY
+ROW's HOVER READS 4.72 AND 4.05 DARK MUTED (under AA in the dark: a real
+defect, found on the way); the tasks permitted a run on an unstepped
+tree against hard rule 9: F7 the tasks' cells before each fix (7b before
+7a); owners for section 8's items 2 and 3; the narrow-tier note stale
+(it landed at 376f0bda as its own pin); task 10.1 aligned with A19. THE
+MASTER's CALLS, ANSWERED: item 6 as G7 SOUND; 7b absorbed LAWFUL (once
+F1 is fixed); hover and focus parts not taken SOUND; the set-base verb
+returned SOUND, its order sound only if its step-up lands first. THE
+MASTER's RULING on F6: 7a CUT BEHIND the compare view's step-up (a
+product change of its own, QUEUED with its numbers: the compare shell's
+set-base verb and its history rows' hover at 4.72 and 4.05 dark muted);
+items 1 to 6 and 7b open UNBLOCKED now; 7a, its pins, its task and its
+delta sentence leave this change (the cut stated in section 8 with its
+owner). THE FIX ROUND with the spec's lane (its clone reset onto the
+landed tip; the deltas through its assembler; A4 kept). The reviewer
+archived. THE ROSTER: RUNNING three (the narrow-tier code review and
+the gate spec's fix round on 5.4; the narrow-tier UI review on 5.3);
+PARKED the narrow-tier implementer. IN FLIGHT: three. FOR THE QUEUE:
+fix-compare-shell-contrast (the set-base verb's step-up; the history
+rows' hover; the gate's 7a behind it).
