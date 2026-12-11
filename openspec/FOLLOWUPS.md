@@ -29358,3 +29358,40 @@ the picker batch's implementation; the day's micro); PARKED (the server
 defect's implementer until its change closes with the micro's landing).
 IN FLIGHT: three (the picker batch in code; the server defect landed,
 its close pending the micro; the micro).
+
+## Beat ($T, Dec 11): the micro's five items done (the whole suite: ZERO failures); validate refused it (no delta): the master rules the delta owed and names it
+
+THE MICRO (fix-micro-2026-12-11; GLM-5.4; twelve files, 517 lines
+gained and 10 lost): (1) THE PIN re-cut to the rule's parse (a local
+walk of the style block: exactly one rule at the base naming hover,
+target and base, declaring the secondary token): the cluster audit
+spec 29 of 29; its mutants red (a part dropped; the rule under a media
+block; the token swapped); a comment grown stays green; (2) THE THREE
+LAW LINES verbatim from the code review's O1 (the styleguide's floors
+and its L8 line; the base sheet's untrue parenthetical); (3) A11's
+bullet in AGENTS.md (A1 to A19 each once; the hard rules still nine);
+(4) the detectors section's stale pixel comment (the brief's path
+corrected by the lane); (5) THE HAND's LAWS in the five skills: the
+server bullet in the four lane skills (+7 or +8 lines each); the
+master's four additions (its fifth already present as the rule of the
+before-by-hash). THE WHOLE UNIT SUITE: 320 files, 5161 passed, ZERO
+failed, one skipped (its exit 1: one unhandled error, a TorDialog exit
+timer firing after its file's jsdom teardown: the load flake ledgered
+on 2026-11-29, not this diff's: queued with the lane's attribution).
+VALIDATE REFUSED THE CHANGE: a delta-less change (strict and plain): the
+lane returned it for a ruling rather than waive. THE MASTER's RULING:
+THE GATE IS NOT WAIVED: THE DELTA IS OWED, and the micro's own item (2)
+is why: in naming the house's first fine-pointer hit rule the change
+states a clause the design-system spec's floors law does not carry: a
+law's letter, so a delta (the law the master wrote on Dec 10). NAMED:
+design-system's floors requirement MODIFIED with one sentence (under a
+fine pointer an icon-only square trigger's hit area stands at least 24
+by 24: the house's first fine-pointer hit rule: the filter groups
+editor's chip remove) and one scenario naming its mutants; cut from the
+current main spec's bytes, no word lost. The lane's small round opened
+(A7). ALSO QUEUED: the other seven rows of the step-up pin's regex-over-
+text class (green today: the first batch's sweep missed them: the next
+test batch's). THE MASTER's HAND: the round's message malformed once
+more (the tool's name nested; a mistyped id) before it went. THE
+ROSTER: RUNNING (two on GLM-5.4: the picker batch's implementation; the
+micro's round). IN FLIGHT: three.
