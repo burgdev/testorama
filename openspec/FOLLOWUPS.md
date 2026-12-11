@@ -30385,3 +30385,57 @@ never re-added; its README's report owed with the folds). The reviewer
 archived. THE ROSTER: RUNNING three (the UI re-review on 5.3; the
 popover implementation and the narrow-tier folds on 5.4); PARKED the
 picker implementer. IN FLIGHT: three.
+
+## Beat (11:31, Dec 11): THE PICKER BATCH CLOSED AND LIVE (archived 6ae1ba59; both re-reviews approved; the demo rebuilt): the new model's FIVE OF FIVE closed in two days
+
+THE UI RE-REVIEW (GLM-5.3; round 2; PRE-REVIEW; its own two builds: the
+before at the landing's parent read from git, the after at the fix; one
+seed copied whole to both; servers on two private ports, stopped by
+their recorded pids; 188 shots with a manifest): APPROVED, no new defect
+in the three fixed spots, all four cells each. UI-F1: the walk at an
+overflowing list (1440: 748 over 420; 390: 964 over 420): before, six
+nav stops then the seventh Tab on the LISTBOX itself (no tabindex, the
+outline painted around the whole list column); after, the same six
+stops then the seventh Tab on the dialog's expert switch, zero stops on
+the list; the arrows walk, Enter commits. UI-F2: under a real
+composition the typed search wiped before, KEPT after, the panel
+standing; the real Escape closes on both; the native cross gone with the
+search type, the ring and the shape unchanged; A CLEAR AFFORDANCE NOT
+OWED (the field now matches the house's picker-search class: the
+grouping, filter and milestone searches are text fields without a clear
+verb; the run switcher's quick filter is the different pattern that
+carries the house clear verb): the queue's line of 08:22 WITHDRAWN.
+UI-F3: pins 12 and 13 at 390: before the settled row under the sticky
+head (the element at its top and middle the head; 30 of 44 px covered);
+after the row's top at the head's bottom (316 and 360), the edge above
+30 (the token's own height), the element at its top and middle the row;
+at 1440 both roads end visible on both builds. AXE: zero new (the
+defects picker's nested-interactive twice is round 1's returned item,
+identical on the parent). ITS RISKS (ledgered): the input method's
+composition stays live after its Escape (the first key after a
+composition leg is still the method's: one key longer than before); the
+picker searches class-wide without a clear affordance (a change for the
+whole class if ever wanted); Chromium's keyboard-focusable scrollers a
+standing hazard for any new in-flow list (only the two pickers' lists
+carry tabindex minus one); the margin token coupled to the head's height
+(30 px pinned). THE CLOSE: the master's ticks (3af79ac9: thirty-six);
+the archive SIMULATED first: the lost words read in situ and PROVEN THE
+INTENDED SPANS (the old letter replaced: focusable becomes no tab stop;
+Tab still reaches the rows becomes the arrows reach every row; Enter on
+a focused row picks it becomes Enter picks the cursor's row), the
+micro's floors requirement whole through it (its title standing; the
+fine-pointer mentions fourteen to eighteen); then REAL (6ae1ba59:
+design-system one requirement MODIFIED and one ADDED; web-ui-query-
+builder one MODIFIED; 31 specs valid); the implementer ARCHIVED (A7: at
+its change's close). THE DEMO REBUILT: the bundle by hand under the
+compile slot, the restart building the binary (11:31) with the embedded
+bundle: 200 on 8670 serving the dist's own bundle (index-DZYfuctL.js);
+the tree clean; /home 85.2 percent. THE NEW MODEL's TALLY: FIVE OF ITS
+FIVE CHANGES CLOSED AND LIVE IN TWO DAYS (the test mechanics, nine
+items; the phone tier, seven; the contrast sites, six; the server
+defect, one; the picker models, six in one landing and five in one fix
+round), with two micros; FOURTEEN changes archived since Dec 10; the old
+wave's forty-four before them. OPEN: the popover batch in code (its
+spec approved); the narrow-tier batch's folds with its lane (its spec
+approved); both implementations on GLM. THE ROSTER: RUNNING two (the
+popover implementation; the narrow-tier folds). IN FLIGHT: two.
