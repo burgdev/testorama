@@ -55,8 +55,7 @@ in the brief's order:
   walk's resolver), where the cascade ranks specificity first. THE
   PROOF: 139 resolver steps over one run of the gate, 73 names, 76
   naming a token the one chain's blocks declare more than once; under
-  the cascade's order **0 steps move**. The roots of brand (26 names) and tokens
-  (100) share ONE name with the package's blocks,
+  the cascade's order **0 steps move**. The roots of brand (26 names) and tokens (97) share ONE name with the package's blocks,
   `--color-change-transition-duration`, in the package's root: two
   roots, brand's the later sheet, which the landed chain reads first
   too; with the package's theme blocks they share none. It is fixed,
@@ -70,9 +69,7 @@ in the brief's order:
   block at any depth: the reduced-motion wall's eight (the five motion
   tokens, `--tor-shift`, `--tor-shift-pane`, `--tor-scale-pop`) and the
   640 wall's two (`--tor-tree-indent`, `--tor-step-guide-x`), merged
-  over the top-level values. Nine differ from the top level's value and
-  `--tor-scale-pop` has no top-level root value at all; no walk asks
-  one of the nine. The root reader takes the top-level blocks alone.
+  over the top-level values. Eight differ from the top level's value, one (`--tor-step-guide-x`) is equal, and `--tor-scale-pop` has no top-level root value at all (nine move between the chains); no walk asks any of the nine. The root reader takes the top-level blocks alone.
 - **3. THE UNRESOLVABLE TRANSITION TOKEN: `--color-change-transition-duration`
   THROWS THROUGH BOTH RESOLVERS.** brand's `:root` binds it to
   `var(--tor-motion-fast)`, a name tokens.css declares: both resolvers
