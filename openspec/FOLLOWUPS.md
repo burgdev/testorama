@@ -30197,7 +30197,7 @@ the window. THE DECISION FOR THE OWNER, NAMED: with one provider
 configured, the review tiers return at 17:07:45; a second provider for
 the review tiers would be the owner's ruling, not the master's.
 
-## Beat (11:10, Dec 11): THE WINDOW OPEN EARLY (two lanes resumed); THE MASTER's HAND RAN THE RELEASE RECIPES IN THE WORKTREE BY A QUOTING SLIP (no tag, no commit, no file moved: a near-miss, measured); THE POPOVER SPEC APPROVED IN ROUND 2 WITH TWELVE FOLDS
+## Beat (11:00, Dec 11): THE WINDOW OPEN EARLY (two lanes resumed); THE MASTER's HAND RAN THE RELEASE RECIPES IN THE WORKTREE BY A QUOTING SLIP (no tag, no commit, no file moved: a near-miss, measured); THE POPOVER SPEC APPROVED IN ROUND 2 WITH TWELVE FOLDS
 
 THE RESUME: the probe on GLM-5.4 answered OK at 10:50 (the window's
 reset had been read as 17:07:45: the measure beats the message); the two
@@ -30289,7 +30289,7 @@ parenthetical says the proof is the change from none; not widened for
 unwidden; task 5.2's filter letter. TO THE SPEC's LANE (the delta folds
 through the assembler: rebuild, check).
 
-## Beat (11:25, Dec 11): THE POPOVER SPEC APPROVED AND ITS TWELVE FOLDS LANDED (038301c9); its spec lane archived; ITS IMPLEMENTATION OPENED; the narrow-tier spec's round 1 open
+## Beat (11:04, Dec 11): THE POPOVER SPEC APPROVED AND ITS TWELVE FOLDS LANDED (038301c9); its spec lane archived; ITS IMPLEMENTATION OPENED; the narrow-tier spec's round 1 open
 
 THE FOLDS (the spec's lane; rebased onto b3c2e86c; one commit b2a3998a):
 all twelve by the reviewer's own texts: ten to the design, the proposal,
@@ -30317,3 +30317,26 @@ implementation on 5.4); PARKED the picker implementer (until its change
 closes) and the narrow-tier spec lane (in error, until its review's
 verdict). IN FLIGHT: three (the picker batch at its last review; two
 specs, one approved and in code, one in review).
+
+## Beat (11:07, Dec 11, the board): three lanes alive (the picker batch's UI re-review; the narrow-tier spec's round 1; the popover implementation); the board at the cap with the owner's three; two beat headings' times corrected, and the clock given to the helper
+
+THE ROSTER: mine running three (the UI re-review on 5.3: 188 shots, its
+record being written; the narrow-tier round 1 on 5.4; the popover
+implementation on 5.4, begun at 11:06); the owner's running three in
+other workspaces (place-parity, map-slots, burginfra), all on the same
+window; six subagents on the board: the cap, not over it; five errored
+agents not mine (other workspaces: the same window). PARKED: the picker
+implementer; the narrow-tier spec lane (in error, until its verdict).
+THE BOX: load 3 and falling, up five days, /home 85 percent; the demo
+200 serving the dist's own bundle (index-DZHjWwm_.js); the sleep
+inhibitor held; the compile slots free; the two servers on the board the
+UI re-review's own (its before and after builds). THE TREE clean and
+pushed (ab2a29be). THE MASTER's HAND, ONCE MORE: two beat headings of
+this hour again carried estimated times (11:10 and 11:25 against the
+commits' 10:59 and 11:04), within the hour of queuing the law against
+it: the headings corrected, and the law taken from the hand: THE HELPER
+STAMPS THE CLOCK (a literal time token in a beat becomes the minute of
+the append). NOTHING ELSE OWED: the picker batch at its last review; the
+popover batch in code; the narrow-tier spec in review; the pre-release
+waiting on the owner's three words (the version; the Tier-3 battery's
+hour; PRs or the branch as the integration line).
