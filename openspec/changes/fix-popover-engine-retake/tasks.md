@@ -114,14 +114,15 @@ FIRST and read RED on the tip where design 5 says red.
 - [ ] 5.1 Write P6 (the card's growth), P7 (the follower's re-placement)
       and P8 (the own-write guard); read P6 and P7 RED on the tip.
 - [ ] 5.2 The engine: the re-read on the card's size and on the wrapper's
-      placement; the engine's own writes filtered (no read per frame);
+      placement; the engine's own writes filtered (no read answers them:
+      unfiltered, a chain in microtasks that never yields a frame);
       none while closing; the observers dropped at the unmount; the
       header's comment and the styleguide's `shiftIntoView` row.
 - [ ] 5.3 Write J3 (the description popover's growth at 1440, a 700px
-      block, and at 390 touch a 14px block, both themes); read RED on the
-      tip ([824, 1550], the document 1550 wide; at 390 the card grown to
-      [5.2, 378], the left edge 2.8px past the gutter: measured on the
-      tip's build, both themes, `item4-grow14.log`).
+      block, and at 390 touch a block growing the card 14px, both themes);
+      read RED on the tip ([824, 1550], the document 1550 wide; at 390 the
+      card grown to [5.2, 378], the left edge 2.8px past the gutter:
+      measured on the tip's build, both themes, `item4-grow14.log`).
 - [ ] 5.4 Green after; the mutants run and red: the size observer dropped
       (P6, J3), the placement observer dropped (P7), the own-write
       filter dropped (P8; its cell bounds the read count, for unbounded the

@@ -341,13 +341,13 @@ itself inside the fade is told nothing.
   header's description popover) is open at 1440 and its content grows
   wider after the first placed frame, and alike at 390 with touch where
   the growth runs past the left edge and stays within the room (the card
-  no wider than the viewport less the gutter)
+  no wider than the viewport less both gutters)
 - **THEN** within two frames of the change the shift is read again: the
   card lies inside the viewport at the 8px gutter on both sides and
   `document.documentElement.scrollWidth` equals the viewport's width
   (the read left single: measured before this change, the card at
   [824, 1550] with the document 1550 wide at 1440, and at 390 a 14px
   growth leaving the left edge 2.8px past the gutter); the engine's own
-  writes never re-trigger the read. A
-  card wider than the room less the gutter is its host's content to bound:
-  there the shift's last word is the left edge
+  writes never re-trigger the read. A card wider than the room, less both
+  gutters, is its host's content to bound: there the shift's last word is
+  the left edge

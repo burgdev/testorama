@@ -82,8 +82,8 @@ phone batch closed) or the phone batch's UI review records
    after the read (a 700px block appended to the open description
    popover) ends at [824, 1550] with the document widened to 1550 at
    1440, [474, 1200] and 1200 at 1100, [-48, 678] at 820 and [-348,
-   378] at 390 with the page unwidden: the read is single and the shift
-   stays empty. A 14px growth at 390, within the room (measured on the
+   378] at 390 with the page not widened: the read is single and the
+   shift stays empty. A 14px growth at 390, within the room (measured on
    tip's build, both themes): [19.2, 378] grown to [5.2, 378], the left
    edge 2.8px past the gutter.
    No host's own fix is returned: the audit returns none.

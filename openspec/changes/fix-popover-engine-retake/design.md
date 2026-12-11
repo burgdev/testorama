@@ -220,16 +220,16 @@ async-content stand-in; the font's landing was the live instance
 before the phone batch gave the milestone panel its width: 306 wide at
 70 ms, 350 at 88) ends at [824, 1550], the document widened to 1550 at
 1440 and to 1200 at 1100 ([474, 1200]), and past the LEFT gutter at 820
-and 390 ([-48, 678], [-348, 378]) with the page unwidden (re-measured on
-the tip's build with a clean block: the first probe's block text ran
+and 390 ([-48, 678], [-348, 378]) with the page not widened (re-measured
+on the tip's build with a clean block: the first probe's block text ran
 267px past its box and had added as much to every width).
 AT 390 THAT CARD OUTGROWS THE ROOM (726 against 374): no shift brings both
 edges inside; the landed arithmetic's last word is the left edge (the shift
-+356, [8, 734]). A card wider than the room less the gutter is its host's
-content to bound, and J3's 390 leg grows within the room: a 14px block,
-MEASURED on the tip's build (binary `e34f285a96a10cd6`, both themes):
-[19.2, 378] grown to [5.2, 378], no shift written, the left edge 2.8px
-past the gutter, the document 390; the re-read lands [8.2, 381] (+3).
++356, [8, 734]). A card wider than the room less both gutters is its
+host's content to bound, and J3's 390 leg grows within the room: a block
+growing the card 14px, MEASURED on the tip's build `e34f285a96a10cd6`, both
+themes: [19.2, 378] grown to [5.2, 378], no shift written, the left edge
+2.8px past the gutter, the document 390; the re-read lands [8.2, 381] (+3).
 THE RULING: the engine owns the room WHILE THE PANEL IS OPEN (L38: "with
 a panel open, the page SHALL NOT grow wider than its viewport"), so the
 shift is read AGAIN whenever the card's box changes: (a) the card's own
@@ -248,11 +248,11 @@ room).
 
 ## 5. The pins: every pin with its mutant
 
-RED ON THE TIP unless marked: L1 a law's pin, and P5, P5b, S3 green on the
-tip (no retake reported, no landing on the tip), red on their mutants.
-Unit cells in
-`web/tests/ui/TorPopover.spec.ts` (P) and `layers.spec.ts` (L); the
-journey cells in `web/tests/journey/popover-engine.e2e.ts` (J).
+RED ON THE TIP unless marked: L1 a law's pin, and P5, P5b, P5c, P8 and S3
+green on the tip (no retake reported, no re-read, no landing there), red
+on their mutants. Unit cells in `web/tests/ui/TorPopover.spec.ts` (P) and
+`layers.spec.ts` (L); the journey cells in
+`web/tests/journey/popover-engine.e2e.ts` (J).
 
 | # | pin | what it reads | the mutant that reds it |
 |---|---|---|---|
@@ -270,10 +270,10 @@ journey cells in `web/tests/journey/popover-engine.e2e.ts` (J).
 | S2 | the arrows are heard from the landing (unit) | a keydown dispatched on whatever holds focus after the open reaches `pane-keydown` (ArrowRight heard once) | the landing dropped: nothing heard (the tip: `[]`) |
 | S3 | a payload's own landing stands (unit) | a payload that focuses its input on mount: the input holds focus after the flushes | the guard dropped: the frame overrides the input |
 | J4 | a sheet's keys answer from the open (journey) | at 390 touch the report's Defects sheet by a tap and by Enter: the focus on `.tor-sheet-frame`, the scroll unmoved, ArrowRight steps the pick with no tap into the body; the registry's sheet at 820 and 390: the frame, ArrowRight steps its pager; the nav's More menu at 390: the frame | the landing dropped: the layer root, the arrows dead (4 of 4 on the tip), the pager still |
-| P6 | the shift is read again on the card's growth | `shiftIntoView`, the stubbed box [100, 374] reads no shift (inside already); the box grown to [100, 474] and the size observer's callback fired: -92, inside the gutter (a box grown past the room reads the left correction's word, -92 again: the landed arithmetic runs right first, then left, so that number is no proof of a re-read) | the observer dropped: no shift stands, the right edge 92 past the gutter (the journey's red) |
+| P6 | the shift is read again on the card's growth | `shiftIntoView`, the stubbed box [100, 374] reads no shift (inside already); the box grown to [100, 474] and the size observer's callback fired: -92, inside the gutter (a box grown past the room reads the left correction's word, -92 too: the landed arithmetic runs right first, then left, so the re-read is proven by the change from none, never by that number alone) | the observer dropped: no shift stands, the right edge 92 past the gutter (the journey's red) |
 | P7 | the shift is read again on the follower's re-placement | the wrapper's `transform` rewritten (the follower moved the card 50 px right) with the stub following: the shift follows | the placement observer dropped: the old shift stands |
 | P8 | the engine's own writes never re-trigger the read | after the settled first read, three frames add no rect read | the filter dropped: the reads pass the cell's bound (the chain; unbounded, it hangs before a frame) |
-| J3 | a card that grows after the open comes back inside | the description popover at 1440, both themes, a 700px block appended after the open, and at 390 touch a 14px block (a growth the room holds: the card no wider than the viewport less the gutter): within two frames the card lies inside the gutter on both sides and the document's width equals the viewport's | the re-read dropped: [824, 1550], the document 1550 wide at 1440; at 390 the card grown to [5.2, 378], its left edge 2.8px past the gutter (measured on the tip's build, both themes) |
+| J3 | a card that grows after the open comes back inside | the description popover at 1440, both themes, a 700px block appended after the open, and at 390 touch a block growing the card 14px (a growth the room holds: the card no wider than the viewport less both gutters): within two frames the card lies inside the gutter on both sides and the document's width equals the viewport's | the re-read dropped: [824, 1550], the document 1550 wide at 1440; at 390 the card grown to [5.2, 378], its left edge 2.8px past the gutter (measured on the tip's build, both themes) |
 | P9 | a cell restores what it stubs (item 5) | the five `clientWidth` stubs restored in their own cells (a `finally`), and the file's `afterEach` asserts the real value (0) after every cell | one restore dropped: the `afterEach` reds at that cell, in every cell order |
 
 ITEM 5's own measure is the pin's before: the file with a cell appended
