@@ -61,8 +61,7 @@ behind; item 6's cell mocks the listing.
       takes `min-width: 44px; min-height: 44px` (the box floor, no
       `tor-hit`), with the comment naming the measure (design 1.1).
 - [ ] 1.3 P1.1 green (`filterGroupsEditor.spec.ts`); P1.2 green
-      (`settings-filter-group-membership.e2e.ts`); m1-a to m1-d red each
-      at its pin.
+      (`settings-filter-group-membership.e2e.ts`); m1-a to m1-d red each at its pin, and m1-d2 (the box floor dropped for bands: 24 wide at the page).
 
 ## 2. Z2: the milestone row's title (item 2)
 
@@ -81,7 +80,10 @@ behind; item 6's cell mocks the listing.
       0.2).
 - [ ] 3.2 The four floor declarations move under `@media (pointer:
       coarse)`; `.att-mime { max-width: 12ch }` stays under `(max-width:
-      640px)`.
+      640px)`. The fullscreen header's verbs, outside the pattern on the tip (unnamed;
+      24 by 24 at every tier: task 0.2's reading), take the same floor through a fifth
+      declaration in that block, `.att-fs-verb :deep(button)` (P3.3 reads them at the page;
+      P3.2 reads the four).
 - [ ] 3.3 P3.1 and P3.2 green (`attachmentChipVerbs.spec.ts`, new); P3.3
       green (`report-attachments-sheet.e2e.ts`); m3-a to m3-d red.
 
