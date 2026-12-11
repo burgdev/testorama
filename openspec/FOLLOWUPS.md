@@ -29267,3 +29267,42 @@ lane's whole-package run and the landing's focused runs stand as the
 proof. THE ROSTER: RUNNING (three on GLM-5.4: the picker batch's
 implementation; the server defect's code review; its UI review); nothing
 parked. IN FLIGHT: two.
+
+## Beat (03:59, Dec 11): the server defect's CODE REVIEW APPROVED (no fix item, no fold of its files); three law lines queued for the micro; the UI review and the train check still out
+
+THE SERVER DEFECT, CODE REVIEW (GLM-5.4; PRE-REVIEW): APPROVED. The
+landing blob for blob the lane's tip. The query package's Filter tests
+(23 and the pins); the server package's focused tests (the golden, P9,
+P8 and three standing); M1 (the guard dropped) reddening P1, P2, P5 and
+P8: the design's list exactly; M3 P3 alone; M11 P4 (its anonymous leg
+first) and P8; M12 P9 alone while the golden PASSES in the same run; the
+OpenAPI regenerated in the reviewer's clone IDENTICAL to the committed
+JSON by hash (the tool's output, not a hand edit); the web cells 11 of
+11; w1, w3 and w8 red at exactly the design's cells (w3 also the
+implementer's pin); the law specs 126 passed; THE JOURNEY's assign cell
+4 of 4 on its own server (started by the new law: setsid and nohup, the
+streams closed, the pid recorded; stopped by it; no hang). THE RULINGS:
+the server half right and leakless (the guard consults no table; the
+existence check behind the role check; the keep, the entering roads and
+the leaving clear untouched; THE MOVING ROAD HAS NO CLIENT: all four
+filter writers under web/src enumerated, groupId in no body anywhere);
+the web half: the name is the membership; the row replaced before any
+note; THE UNASSIGN's FACT DECIDABLE FROM THE ANSWER ALONE as written
+(res.data and not res.data.group; group omitempty; the PUT answers the
+row on every 200; the prior row state in neither decider); rename
+follows and delete ungroups with no server line; THE FINE INSET: the
+house's first fine-pointer HIT rule (one combined hover-and-fine display
+rule exists in the editor, no hit area); no law forbids it (L8 reads
+width lines alone); its shape: 24 by 24 centred on the 12 by 15 remove,
+inside the chip's box, 2 px past its 20 within the row's padding; the
+next line's inset meeting it edge to edge at the grammar's own 4 px
+gap; nothing painted moves; the cascade hazard avoided (both pseudo-
+element rules under their own media; the unit pin forbidding a bare
+one); the 24 gap coarse-only; the order verified: one scoped block, one
+specificity, the coarse block last. THE LAWS SHOULD NAME IT: three doc
+lines for the micro (A13): the STYLEGUIDE's A11y floors, the L8 line,
+base.css's now untrue parenthetical (the primitives' own): the exact
+text in the record's O1. A4; the returned items queued. THE UI REVIEW
+and the train check still running. THE ROSTER: RUNNING (two on GLM-5.4:
+the picker batch's implementation; the server defect's UI review). IN
+FLIGHT: two.
