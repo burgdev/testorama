@@ -477,6 +477,18 @@ onUnmounted(() => {
  *  render prism-highlighted by default; off = plain source text */
 const highlight = ref(true)
 
+/** THE VERBS' NAMES (fix-narrow-tier-overflow, item 3): every island verb
+ *  passes `title` AND `'aria-label'` through its island-props (the house's
+ *  pattern: ResultErrorBlock, TracebackView, RunGlobalsFold — the package's
+ *  IconButton spreads its rest props onto the button), the text its wrapper
+ *  span carried at the tip; the wrapper's own `:title` is gone (one
+ *  tooltip). ON THE TIP no verb had a name: axe's `button-name` fired
+ *  critical on every mount (2 for a text file, 3 for CSV). The two
+ *  state-dependent texts are computed once: the same expression feeds both
+ *  keys of both mounts (the row's and the fullscreen header's) */
+const switchLabel = computed(() => (sourceMode.value ? 'Rendered view' : 'Source code'))
+const syntaxLabel = computed(() => (highlight.value ? `${prismLang.value} highlighted: click for plain text` : 'Plain text: click for syntax highlighting'))
+
 watch(href, () => {
   open.value = false
   text.value = ''
@@ -773,25 +785,25 @@ function prettyHtml(src: string): string {
              rendered view (default), code symbol for raw: same slot,
              they swap. ONLY for kinds WITH a rendered view (csv table,
              html preview). text/json/image show nothing here. -->
-        <span
-          v-if="hasRenderedView && !tooBigForInline"
-          :title="sourceMode ? 'Rendered view' : 'Source code'"
-        >
+        <!-- THE VERBS ARE NAMED (fix-narrow-tier-overflow, item 3): every
+             island verb passes `title` AND `'aria-label'` through its
+             island-props (the house's pattern: the package's IconButton
+             spreads its rest props onto the button); the wrapper's own
+             `:title` is gone (one tooltip). On the tip no verb had a name:
+             axe's button-name fired critical on every mount -->
+        <span v-if="hasRenderedView && !tooBigForInline">
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: torAllureId(sourceMode ? 'report-eye' : 'code-square'), style: 'ghost', size: 's', iconSize: 's', onClick: () => (sourceMode = !sourceMode) }"
+            :island-props="{ icon: torAllureId(sourceMode ? 'report-eye' : 'code-square'), style: 'ghost', size: 's', iconSize: 's', title: switchLabel, 'aria-label': switchLabel, onClick: () => (sourceMode = !sourceMode) }"
           />
         </span>
         <!-- syntax on/off (user round 18): ONLY when a language was
              detected (json, python, etc). Plain .txt → nothing. csv/html
              → only in source mode. -->
-        <span
-          v-if="showSyntaxToggle"
-          :title="highlight ? `${prismLang} highlighted: click for plain text` : 'Plain text: click for syntax highlighting'"
-        >
+        <span v-if="showSyntaxToggle">
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: torAllureId(highlight ? 'code-square' : 'equal'), style: 'ghost', size: 's', iconSize: 's', isActive: highlight, onClick: () => (highlight = !highlight) }"
+            :island-props="{ icon: torAllureId(highlight ? 'code-square' : 'equal'), style: 'ghost', size: 's', iconSize: 's', isActive: highlight, title: syntaxLabel, 'aria-label': syntaxLabel, onClick: () => (highlight = !highlight) }"
           />
         </span>
         <span
@@ -808,20 +820,16 @@ function prettyHtml(src: string): string {
         <span
           v-if="kind !== 'download'"
           ref="expandBtn"
-          :title="`Open ${name} fullscreen`"
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: torAllureId('fullscreen'), style: 'ghost', size: 's', iconSize: 's', onClick: openFullscreen }"
+            :island-props="{ icon: torAllureId('fullscreen'), style: 'ghost', size: 's', iconSize: 's', title: `Open ${name} fullscreen`, 'aria-label': `Open ${name} fullscreen`, onClick: openFullscreen }"
           />
         </span>
-        <span
-          v-if="kind !== 'download'"
-          :title="`Download ${name} (${sizeText})`"
-        >
+        <span v-if="kind !== 'download'">
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', onClick: download }"
+            :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', title: `Download ${name} (${sizeText})`, 'aria-label': `Download ${name} (${sizeText})`, onClick: download }"
           />
         </span>
       </span>
@@ -1062,29 +1070,33 @@ function prettyHtml(src: string): string {
       :subtitle="sizeText"
       @close="closeFullscreen"
     >
+      <!-- THE HEADER's VERBS take the names and the floor like the row's
+           (fix-narrow-tier-overflow, item 3; the fold hazard 3 anticipated:
+           on the tip they hit 24 by 24 at EVERY tier, 390 touch included):
+           `.att-fs-verb` is the coarse floor's handle in the style block -->
       <template #actions>
         <span
           v-if="hasRenderedView && !tooBigForInline"
-          :title="sourceMode ? 'Rendered view' : 'Source code'"
+          class="att-fs-verb"
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: torAllureId(sourceMode ? 'report-eye' : 'code-square'), style: 'ghost', size: 's', iconSize: 's', onClick: () => (sourceMode = !sourceMode) }"
+            :island-props="{ icon: torAllureId(sourceMode ? 'report-eye' : 'code-square'), style: 'ghost', size: 's', iconSize: 's', title: switchLabel, 'aria-label': switchLabel, onClick: () => (sourceMode = !sourceMode) }"
           />
         </span>
         <span
           v-if="showSyntaxToggle"
-          :title="highlight ? `${prismLang} highlighted: click for plain text` : 'Plain text: click for syntax highlighting'"
+          class="att-fs-verb"
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: torAllureId(highlight ? 'code-square' : 'equal'), style: 'ghost', size: 's', iconSize: 's', isActive: highlight, onClick: () => (highlight = !highlight) }"
+            :island-props="{ icon: torAllureId(highlight ? 'code-square' : 'equal'), style: 'ghost', size: 's', iconSize: 's', isActive: highlight, title: syntaxLabel, 'aria-label': syntaxLabel, onClick: () => (highlight = !highlight) }"
           />
         </span>
-        <span :title="`Download ${name}`">
+        <span class="att-fs-verb">
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', onClick: download }"
+            :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', title: `Download ${name}`, 'aria-label': `Download ${name}`, onClick: download }"
           />
         </span>
       </template>
@@ -1528,11 +1540,20 @@ function prettyHtml(src: string): string {
   font-size: var(--tor-text-sm);
 }
 
-/* ══ THE COMPACT TIER (fix-mobile-report, ≤640): the attachment row's
- * controls obey the touch law (≥44px targets — the 24px icon buttons
- * were the owner's unreachable taps once the row sat near the fold),
- * the info column trims, and the fullscreen panel goes edge-to-edge ══ */
-@media (max-width: 640px) {
+/* ══ THE FLOOR BY THE POINTER (fix-mobile-report's compact tier, moved
+ * onto the pointer's media by fix-narrow-tier-overflow, item 3): the
+ * attachment row's controls obey the touch law (≥44px targets — the 24px
+ * icon buttons were the owner's unreachable taps once the row sat near the
+ * fold). THE FLOOR IS THE POINTER's, NEVER THE WIDTH's (STYLEGUIDE "A11y
+ * floors"): standing under (max-width: 640px) it never fired at 820 touch
+ * (the sheet) nor at 1024 touch (the plane), where the verbs hit 24 by 24;
+ * it also fired at 640 and below with a MOUSE, where the pointer has no
+ * floor. Every mount of the chip takes it: the sheet, the plane, the step.
+ * The fullscreen header's verbs (`.att-fs-verb`, the same islands) take it
+ * too — on the tip they stood 24 by 24 at every tier. A fine pointer at 640
+ * and below now reads the verbs 24 by 24 and the row 32 (the width line's
+ * floor gone: the pointer's law) ══ */
+@media (pointer: coarse) {
   .att-row {
     min-height: 44px;
   }
@@ -1547,6 +1568,14 @@ function prettyHtml(src: string): string {
     min-width: 44px;
     min-height: 44px;
   }
+  .att-fs-verb :deep(button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* ══ THE COMPACT TIER (fix-mobile-report, ≤640): the info column trims ══ */
+@media (max-width: 640px) {
   .att-mime {
     max-width: 12ch;
   }

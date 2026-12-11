@@ -127,7 +127,7 @@ defineExpose({ focusTrigger })
           v-bind="tp"
           ref="triggerEl"
           type="button"
-          class="menu-trigger"
+          class="menu-trigger tor-hit"
           :aria-label="`Actions for ${milestone.name}`"
           :data-testid="`milestone-menu-${milestone.name}`"
           @keydown.down.prevent="openFrom('first')"
@@ -193,7 +193,14 @@ defineExpose({ focusTrigger })
   position: relative;
 }
 /* the ⋮ trigger: the quiet 24px icon button (the expand chevron's twin
- * in the host's sheet) */
+ * in the host's sheet). THE HOUSE's BAND (fix-narrow-tier-overflow, item
+ * 4b): the trigger wears `tor-hit` at both tiers (the component's one
+ * class); under a coarse pointer the band is 44 tall, and the WIDE TIER's
+ * TABLE ALONE stands it 44 wide (the host's rule): 44 by 44 on the tablet's
+ * table with the row unchanged. Below 1024 with touch on the two-line rows
+ * keep their 24 by 24 boxes (a band plus the wide box reads 44 by 24 and 44
+ * by 34 there, the row's own lines eating the inset: returned with the
+ * phone tier's floor, design 8) */
 .menu-trigger {
   display: inline-flex;
   align-items: center;
@@ -210,6 +217,15 @@ defineExpose({ focusTrigger })
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
 }
+/* THE TIER REACHES THIS TRIGGER FROM ITS HOST (fix-narrow-tier-overflow,
+ * item 4b): the host table's coarse rule, `.tbl :deep(.menu-trigger)` in
+ * MilestonesTable.vue, stands it 44 wide — the table's own class exists at
+ * the wide tier alone (the table is `v-if="wide"`; the narrow tier is a
+ * list), so the floor lands on the wide table's triggers and on none of
+ * the narrow rows'. The band above is this component's one class; the
+ * scoped floor is the host's rule (a `:global()` compound is dropped by
+ * the scoped compiler in silence: measured, the rule never reached the
+ * build) */
 /* the menu's CONTENT inside TorPopover's panel: the primitive is the
  * ONE surface (its .tor-pop carries the overlay background, the border,
  * the radius, the shadow and the placement at the trigger), so this is

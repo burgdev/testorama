@@ -95,7 +95,8 @@ async function mountChip(link: ViewerAttachmentLink, router?: Router) {
 
 const modalInBody = () => document.body.querySelector('[data-testid="att-modal"]')
 const expandButton = (w: VueWrapper) => {
-  const btn = w.find('[title*="fullscreen"] .preact-island button')
+  // fix-narrow-tier-overflow, item 3: the verb carries its own name (the wrapper's title is gone)
+  const btn = w.find('.preact-island button[title*="fullscreen"]')
   expect(btn.exists()).toBe(true)
   return btn
 }

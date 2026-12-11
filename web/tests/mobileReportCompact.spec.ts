@@ -333,12 +333,16 @@ describe('ask 8: the screenshot fullscreen opens above the sheet (the z fix)', (
     expect(css).not.toContain('z-index: 3000')
   })
 
-  it('the attachment controls keep 44px touch targets at the tier', () => {
+  it('the attachment controls keep 44px touch targets under a coarse pointer (the floor\'s media since fix-narrow-tier-overflow)', () => {
     const css = styleOf(ATT)
     // the sweep: the 44px floor is the actions' button rule under the
-    // tier's media (the old zone window matched any rule after the
-    // anchor — the row's height rules carry min-height too)
-    const buttons = ruleOf(css, '.att-actions :deep(button)', '@media (max-width: 640px)')
+    // POINTER's media (the old zone window matched any rule after the
+    // anchor — the row's height rules carry min-height too).
+    // fix-narrow-tier-overflow, item 3: the floor stood under the tier's
+    // width line and never fired at 820 touch (the sheet) nor at 1024 touch
+    // (the plane); it stands on (pointer: coarse) now — the same two
+    // declarations, the media the pointer answers
+    const buttons = ruleOf(css, '.att-actions :deep(button)', '@media (pointer: coarse)')
     expect(buttons.body).toContain('min-width: 44px')
     expect(buttons.body).toContain('min-height: 44px')
   })

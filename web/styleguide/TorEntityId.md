@@ -55,7 +55,11 @@ pins. Without the `ENTITY_CARDS` provider the card degrades to copy.
   the ids that paint no fill of their own: the text and link modes;
   `fix-contrast-sites-3`), and the interactive chip computes the same
   `padding: 0 5px` as the plain one (the interactive reset's zero is
-  outranked by the chip's rest rule: the same change).
+  outranked by the chip's rest rule: the same change). The interactive
+  reset declares no `font` shorthand (`font-weight: inherit` alone): the
+  face is the grammar's on every mode — the family by `.tor-mono`, the
+  size and the line by the root, JetBrains Mono 12 / 12
+  (`fix-narrow-tier-overflow`).
 - `title` is always the FULL id; interactive ids title
   `${noun} ${id}` plus the action hint.
 - The chip: 18px height, control radius, 1px subtle border, padding

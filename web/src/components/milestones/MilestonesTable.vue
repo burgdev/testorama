@@ -388,9 +388,15 @@ function openDefectsLabel(n: number): string {
             :data-testid="`milestone-row-${m.name}`"
           >
             <td class="exp">
+              <!-- the house's band: under a coarse pointer this trigger
+                   stands 44 wide (the table's own coarse rule below) and
+                   the band reaches the 44 floor without growing the row
+                   (fix-narrow-tier-overflow, item 4b; the narrow tier's
+                   expand verb takes neither: its row's own lines eat a
+                   band, design 8) -->
               <button
                 type="button"
-                class="iconbtn"
+                class="iconbtn tor-hit"
                 :aria-expanded="expandedId === m.id"
                 :aria-label="`Readiness census for ${m.name}`"
                 :data-testid="`milestone-expand-${m.name}`"
@@ -1075,8 +1081,27 @@ function openDefectsLabel(n: number): string {
 /* the wrap: at the wide tier the overflow guard of a List table that may
  * still overflow from 1024 up; at the narrow tier no scroller at all
  * (R-U6: the two-line rows never scroll sideways, and a widening child
- * would reach the document gate, not hide behind a scroller) */
+ * would reach the document gate, not hide behind a scroller).
+ * THE WRAP IS THE CONTAINING BLOCK OF ITS ROWS' POSITIONED PARTS
+ * (fix-narrow-tier-overflow, item 4a): a scroll container clips nothing
+ * whose containing block is the viewport or an ancestor of it. The Actions
+ * head's screen-reader text (`span.tor-sr`, absolutely positioned) had for
+ * containing block the DOCUMENT's (the wrap stood `position: static` and no
+ * ancestor of the span is positioned): its static position rode the
+ * overflowing table to its right edge (x 1080 with the demo's two names,
+ * 1228 with a 97-character name) and extended the document's scrollable
+ * area — no ancestor reported it (body.scrollWidth 1024), and on a touch
+ * tablet the mobile viewport took that width for its layout width (the
+ * page scaled out). `position: relative` makes the wrap the containing
+ * block: its guard clips the span with the table, the document reads 1024
+ * and the layout viewport stays 1024. The guard's own scroll (1024 to
+ * about 1136) is the designed one and stays; `td.acts` keeps its own
+ * position (the menus anchor to the cell); every part inside a row keeps
+ * the row (TorListRow is `position: relative`) — the two head spans alone
+ * moved. The other guarded List table (TestRunTable's `.tablewrap`) holds
+ * no positioned part and takes nothing. */
 .tbl-wrap {
+  position: relative;
   min-width: 0;
   overflow-x: auto;
 }
@@ -1400,6 +1425,26 @@ button.chip.on {
 .iconbtn:hover {
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
+}
+/* THE WIDE TIER's TABLE ALONE (fix-narrow-tier-overflow, item 4b): at 1024
+ * with touch the table is the wide tier's and this trigger hit 24 by 24.
+ * Under a coarse pointer it stands 44 WIDE with its height kept (the
+ * STYLEGUIDE's icon-only square trigger rule) and the house's band above
+ * carries the 44 height: 44 by 44, the row unchanged at 53.9 (nothing
+ * paints outside the band). Scoped to the table's own class: the narrow
+ * tier's expand verb (`iconbtn exp`, the two-line row) keeps its 24 by 24
+ * box — its row's own lines eat a band (design 8 returns that floor). */
+@media (pointer: coarse) {
+  .tbl .iconbtn {
+    min-width: 44px;
+  }
+  /* the row menu's ⋮ trigger: THE TIER REACHES IT FROM ITS HOST ROW — the
+   * menu is mounted at both tiers and its band (`tor-hit`) is its own class;
+   * the 44 wide box is this table's rule through :deep (the wide tier's
+   * table alone: the narrow rows' triggers keep their 24 by 24 boxes) */
+  .tbl :deep(.menu-trigger) {
+    min-width: 44px;
+  }
 }
 
 /* ── THE NARROW TIER (below 1024, the .narrow wrap): the two-line rows'

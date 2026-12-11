@@ -431,6 +431,18 @@ section for the living FLIP / expand / reveal demos.
   field through `#tor-live`), and the picker speaks its empty search and
   its group switches through `#tor-live` (fix-pickers-combobox-laws). Every
   hover affordance has a tap and a keyboard equivalent.
+- **A floor stands on the pointer's media, never on a width line**
+  (`@media (pointer: coarse)`, never `(max-width: …)`): a width line
+  never fires where the tier is wide and the pointer is coarse (an 820
+  touch sheet, a 1024 touch plane: the Attachments chip's verbs hit 24 by
+  24 there) and fires where the pointer is fine (640 and below with a
+  mouse); fix-narrow-tier-overflow moved that chip's floor onto the
+  pointer. **An island verb is named through its props**: `title` and
+  `'aria-label'` in `island-props` (the package's `IconButton` spreads its
+  rest props onto its button; the wrapper carries no `:title` of its own —
+  one tooltip). Before fix-narrow-tier-overflow no verb of the
+  Attachments chip had a name: axe's `button-name` fired critical on every
+  mount.
 - Landmarks of one role carry distinct names (the shell's trail reads
   "Breadcrumb", the defect detail's location row "Defect location");
   a flat list's group toggle carries `aria-controls` naming the rows it

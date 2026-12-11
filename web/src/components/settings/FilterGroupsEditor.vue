@@ -347,46 +347,58 @@ async function commitRename(g: FilterGroup) {
             /></button>
           </span>
         </span>
-        <span class="spacer" />
-        <button
-          class="iconbtn"
-          type="button"
-          :disabled="i === 0"
-          aria-label="Move up"
-          @click="move(i, -1)"
-        >
-          <TorIcon
-            name="sort-up"
-            :size="14"
-          />
-        </button>
-        <button
-          class="iconbtn"
-          type="button"
-          :disabled="i === sorted().length - 1"
-          aria-label="Move down"
-          @click="move(i, 1)"
-        >
-          <TorIcon
-            name="sort-down"
-            :size="14"
-          />
-        </button>
-        <button
-          v-if="confirmingId !== g.id"
-          :ref="setRowTrigger(g.id)"
-          class="iconbtn"
-          type="button"
-          title="Delete group (filters survive)"
-          aria-label="Delete group"
-          :disabled="actingId === g.id"
-          @click="confirmingId = g.id"
-        >
-          <TorIcon
-            name="trash"
-            :size="14"
-          />
-        </button>
+        <!-- THE ROW VERBS ARE ONE UNIT (fix-narrow-tier-overflow, item 1):
+             `.grow` wraps, and the spacer plus each verb were flex items of
+             their own, so at 390 touch a line with room for one or two verbs
+             kept them and wrapped the rest with no spacer before them (a
+             one-member row with a wide chip put Move up and Move down on the
+             chips' line and Delete alone under). One container right-aligns
+             itself by its own auto margin and wraps as a unit or stands
+             together; the buttons are moved, never re-created (the delete
+             ref survives for the strip's focus return). The BOX floor under
+             a coarse pointer is this container's own rule, never a band
+             (three verbs 8px apart: a later sibling's band eats the inset) -->
+        <span class="grow-verbs">
+          <button
+            class="iconbtn"
+            type="button"
+            :disabled="i === 0"
+            aria-label="Move up"
+            @click="move(i, -1)"
+          >
+            <TorIcon
+              name="sort-up"
+              :size="14"
+            />
+          </button>
+          <button
+            class="iconbtn"
+            type="button"
+            :disabled="i === sorted().length - 1"
+            aria-label="Move down"
+            @click="move(i, 1)"
+          >
+            <TorIcon
+              name="sort-down"
+              :size="14"
+            />
+          </button>
+          <button
+            v-if="confirmingId !== g.id"
+            :ref="setRowTrigger(g.id)"
+            class="iconbtn"
+            type="button"
+            title="Delete group (filters survive)"
+            aria-label="Delete group"
+            :disabled="actingId === g.id"
+            @click="confirmingId = g.id"
+          >
+            <TorIcon
+              name="trash"
+              :size="14"
+            />
+          </button>
+        </span>
         <ConsequenceStrip
           v-if="confirmingId === g.id"
           class="grow-confirm"
@@ -551,8 +563,17 @@ li[draggable='true']:active {
 .rename-input {
   border-color: var(--color-focus-ring);
 }
-.spacer {
-  flex: 1;
+/* THE ROW VERBS' CONTAINER (fix-narrow-tier-overflow, item 1): the three
+ * verbs as ONE flex item, right-aligned by its own auto margin (the free
+ * space of ITS OWN line, wrapped or not, lands before it: the spacer span
+ * is gone), never growing (`flex: none`) and never splitting. On a fine
+ * pointer nothing moves: the container sits inline on the name's line at
+ * the same right edge, its verbs 24 by 24 */
+.grow-verbs {
+  display: inline-flex;
+  gap: var(--tor-space-2);
+  margin-left: auto;
+  flex: none;
 }
 .iconbtn {
   display: inline-flex;
@@ -715,6 +736,20 @@ li[draggable='true']:active {
   .grow {
     min-height: 44px;
     row-gap: 12px;
+  }
+  /* THE ROW VERBS' BOX FLOOR (fix-narrow-tier-overflow, item 1): each verb
+   * takes the 44 box by its own box, the `.ung-row` precedent (never
+   * `.tor-hit`: three verbs 8px apart, each band reaching 10 beyond its box,
+   * a later sibling's band eats the inset — refused by measure). MEASURED at
+   * 390 touch on the tip: the three verbs hit 24 by 24 on every row and the
+   * one-member row with a wide chip split them; after: one line,
+   * right-aligned, 44 by 44 each, the rows growing by the verbs' line alone
+   * (148 to 168 for five and three members, 72 to 124 for two, 73 to 92 for
+   * one), no verb's box eaten (the standing row-gap of 12px parts the chips'
+   * lines from the verbs'). The standing centreing keeps the glyph mid-box */
+  .grow-verbs .iconbtn {
+    min-width: 44px;
+    min-height: 44px;
   }
   .member-x {
     display: inline-flex;

@@ -1213,10 +1213,12 @@ describe('MilestonesTable on the List anatomy: the tier switch', () => {
   it('the compact tier (390) drops the date stamp from the counts line by CSS (the line\'s budget: D6, mobile shows less)', () => {
     const media = milestonesTableSrc.slice(milestonesTableSrc.indexOf('@media (max-width: 640px)'))
     expect(media).toMatch(/\.datestamp\s*\{\s*display: none;/)
-    // and the tiers are the two house lines only (the token-lint law)
+    // and the tiers are the two house lines only (the token-lint law). A POINTER query is no width line
+    // (STYLEGUIDE "A11y floors"; fix-narrow-tier-overflow, item 4b: the two triggers' coarse floor stands
+    // under (pointer: coarse) in both files): the width features alone are read here
     for (const src of [milestonesTableSrc, milestoneRowMenuSrc])
       for (const m of src.match(/@media[^{]+/g) ?? []) {
-      expect(m.includes('max-width: 1023px') || m.includes('max-width: 640px') || m.includes('prefers-reduced-motion')).toBe(true)
+      expect(m.includes('max-width: 1023px') || m.includes('max-width: 640px') || m.includes('prefers-reduced-motion') || !/width/.test(m), `the media prelude "${m.trim()}" is a house line or a pointer query`).toBe(true)
     }
   })
 })
@@ -1289,5 +1291,131 @@ describe('the row menu\'s trigger is named (fix-a11y-floors-and-popovers, P13)',
       w.unmount()
       await new Promise((r) => setTimeout(r, 140))
     }
+  })
+})
+
+// ── fix-narrow-tier-overflow, item 4 (design 2, P4.1): THE MILESTONES TABLE AT
+// 1024. (a) THE DOCUMENT's OVERFLOW: the wrap is a scroll container
+// (`overflow-x: auto`) and stood `position: static`; the Actions head's
+// screen-reader text (`span.tor-sr`, absolutely positioned) had for containing
+// block the document's, so its static position rode the overflowing table to
+// its right edge (x 1080 with the demo's two names, 1228 with a 97-character
+// name) and extended the document's scrollable area; on a touch tablet the
+// mobile viewport took that width for its layout width. THE FIX:
+// `position: relative` on `.tbl-wrap` (one declaration): the wrap becomes the
+// containing block, its guard clips the span with the table, the document
+// reads 1024. (b) THE TABLET's FLOOR: at 1024 touch the table is the wide
+// tier's and its two triggers hit 24 by 24; under `(pointer: coarse)` they
+// wear the house's band (`tor-hit`) and stand 44 wide, THE WIDE TIER's TABLE
+// ALONE (below 1024 with touch on the two triggers keep their 24 by 24 boxes:
+// the phone tier's own rows are returned, design 8). The tier reaches the row
+// menu's trigger from its host (the wide table's own class). HAZARD 5: the
+// positioned descendants inside the wrap are enumerated before and after (the
+// two head spans alone had the document's; every part inside a row keeps the
+// row, which is `position: relative`; `td.acts` keeps its own). THE MUTANTS:
+// m4-a the position dropped; m4-c the coarse block dropped; m4-e tor-hit off
+// the trigger; m4-f the coarse rule unscoped (it reaches the narrow tier).
+// jsdom computes no CSS: the DOM classes and the style are read here; the
+// page is ds-milestones-list.e2e.ts (P4.2).
+// ──────────────────────────────────────────────────────────────────────
+describe('the wide table\'s wrap contains its positioned parts and its two triggers take the touch floor (fix-narrow-tier-overflow, item 4; P4.1): the source and DOM pins', () => {
+  const styleOf = (sfc: string): string => {
+    const blocks = [...sfc.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]!)
+    return blocks.join('\n').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
+  }
+  /** every `@media (<query>) { … }` body of a sheet, the query verbatim */
+  const mediaBodies = (css: string): { query: string; body: string }[] => {
+    const out: { query: string; body: string }[] = []
+    for (const m of css.matchAll(/@media([^{]+)\{/g)) {
+      const open = m.index! + m[0].length - 1
+      let depth = 0
+      for (let i = open; i < css.length; i++) {
+        if (css[i] === '{') depth++
+        else if (css[i] === '}' && --depth === 0) {
+          out.push({ query: m[1]!.trim(), body: css.slice(open + 1, i) })
+          break
+        }
+      }
+    }
+    return out
+  }
+  const rulesOf = (text: string): Record<string, Set<string>> => {
+    const out: Record<string, Set<string>> = {}
+    for (const m of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const sel = m[1]!.trim().replace(/\s+/g, ' ')
+      out[sel] = new Set([...(out[sel] ?? []), ...m[2]!.split(';').map((d) => d.trim().replace(/\s+/g, ' ')).filter(Boolean)])
+    }
+    return out
+  }
+  const tableCss = styleOf(milestonesTableSrc)
+  const menuCss = styleOf(milestoneRowMenuSrc)
+  const has = (decls: Set<string> | undefined, declaration: string): boolean => !!decls && decls.has(declaration)
+  const mountTable = async (tier: 'wide' | 'narrow') => {
+    stubTier(tier)
+    stubApi({})
+    const w = mount(MilestonesTable, {
+      attachTo: document.body,
+      props: { project: 'demo', milestones: [milestone(), milestone({ id: 'mst_2', name: 'Sprint 43' })] },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+    })
+    await flushPromises()
+    return w
+  }
+
+  it('P4.1 (a): .tbl-wrap declares position: relative beside its overflow guard; td.acts keeps position: relative; the wrap\'s own positioned descendants are the two head spans (the only parts whose containing block moves: the document\'s on the tip)', () => {
+    const bare = rulesOf(tableCss.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, ''))
+    expect(bare['.tbl-wrap']?.has('position: relative'), '.tbl-wrap is the containing block of its rows\' positioned parts (m4-a drops it: the document read 1080 and 1228 at 1024)').toBe(true)
+    expect(bare['.tbl-wrap']?.has('overflow-x: auto'), 'the overflow guard stands').toBe(true)
+    expect(bare['.tbl-wrap.narrow']?.has('overflow: visible'), 'the narrow wrap is no scroller').toBe(true)
+    expect(bare['.acts']?.has('position: relative'), 'td.acts keeps its own position (the menus anchor to the cell)').toBe(true)
+    // the enumeration (hazard 5): no rule of the table\'s own sheet places a descendant absolutely; the two
+    // head spans are the house\'s screen-reader text (base.css: .tor-sr, position: absolute)
+    expect(Object.values(bare).some((decls) => [...decls].some((d) => /^position:\s*absolute/.test(d))), 'the table\'s own sheet places nothing absolutely').toBe(false)
+    expect(milestonesTableSrc.match(/<span class="tor-sr">/g), 'the two screen-reader head texts (Expand, Actions)').toHaveLength(2)
+    expect(milestonesTableSrc).toContain('<th><span class="tor-sr">Actions</span></th>')
+    // every part inside a row keeps the row for containing block (TorListRow is position: relative; its actions part too)
+    const rowCss = readFileSync(resolve(process.cwd(), 'src/components/ui/TorListRow.vue'), 'utf8')
+    expect(rulesOf(styleOf(rowCss))['.tor-list-row']?.has('position: relative'), 'the row is positioned: its parts\' containing block is the row, before and after').toBe(true)
+  })
+
+  it('P4.1 (b): the wide tier\'s expand verb and the row menu\'s trigger carry tor-hit (the narrow tier\'s expand verb wears no band); under (pointer: coarse) both stand min-width: 44px, each rule scoped to the wide tier\'s table alone', async () => {
+    const wide = await mountTable('wide')
+    expect(wide.find('table.tbl').exists(), 'the wide tier is the table').toBe(true)
+    const wideVerb = wide.find('[data-testid="milestone-expand-1.4.0"]')
+    const wideMenu = wide.find('[data-testid="milestone-menu-1.4.0"]')
+    expect(wideVerb.classes(), 'the wide tier\'s expand verb wears the house\'s band').toContain('tor-hit')
+    expect(wideMenu.classes(), 'the row menu\'s trigger wears the house\'s band (m4-e takes it off)').toContain('tor-hit')
+    expect(wideVerb.element.closest('.tbl'), 'the expand verb sits in the wide table').toBeTruthy()
+    wide.unmount()
+    await new Promise((r) => setTimeout(r, 140))
+
+    const narrow = await mountTable('narrow')
+    expect(narrow.find('table.tbl').exists(), 'the narrow tier is no table').toBe(false)
+    const narrowVerb = narrow.find('[data-testid="milestone-expand-1.4.0"]')
+    expect(narrowVerb.classes(), 'the narrow tier\'s expand verb keeps its own two classes (the scope is the wide tier\'s table alone)').toEqual(['iconbtn', 'exp'])
+    expect(narrowVerb.classes(), 'no band on the narrow expand verb: its row\'s own lines eat the band (design 8)').not.toContain('tor-hit')
+    expect(narrow.find('[data-testid="milestone-menu-1.4.0"]').classes(), 'the trigger wears the band at both tiers (the component\'s one class); the floor\'s SCOPE is the rule\'s').toContain('tor-hit')
+    narrow.unmount()
+    await new Promise((r) => setTimeout(r, 140))
+
+    // THE STYLE: under (pointer: coarse) the table's sheet stands both triggers 44 wide, scoped to the wide
+    // table; the menu's own sheet carries no floor (the tier reaches its trigger from the host: a `:global()`
+    // compound is dropped by the scoped compiler in silence, so the host's :deep rule is the mechanic)
+    const coarseTable = mediaBodies(tableCss).filter((m) => m.query === '(pointer: coarse)')
+    const coarseMenu = mediaBodies(menuCss).filter((m) => m.query === '(pointer: coarse)')
+    expect(coarseTable, 'one coarse block in the table\'s sheet (m4-c drops it)').toHaveLength(1)
+    expect(coarseMenu, 'no coarse block in the menu\'s own sheet (the floor is the host\'s rule)').toHaveLength(0)
+    const tableRules = rulesOf(coarseTable[0]!.body)
+    // the expand verb's rule names the wide table (its own class): `.tbl .iconbtn`, never a bare `.iconbtn` (m4-f reaches the narrow tier)
+    expect(has(tableRules['.tbl .iconbtn'], 'min-width: 44px'), 'the expand verb stands 44 wide under a coarse pointer').toBe(true)
+    expect(tableRules['.iconbtn'], 'no unscoped coarse rule on every icon button (the narrow tier\'s expand verb keeps its 24 by 24 box)').toBeUndefined()
+    // the menu's trigger: the host's :deep rule under the wide table (the tier reaches it from its host row)
+    expect(has(tableRules['.tbl :deep(.menu-trigger)'], 'min-width: 44px'), "the trigger stands 44 wide under a coarse pointer, by its host's rule").toBe(true)
+    expect(tableRules[':deep(.menu-trigger)'], 'no unscoped coarse rule on the trigger (m4-f: 44 wide on the narrow rows)').toBeUndefined()
+    expect(Object.keys(tableRules).some((sel) => sel.includes(':global(')), 'no :global compound (the scoped compiler drops it in silence: measured, the rule never reached the build)').toBe(false)
+    // nothing of the floor outside the coarse media (the fine pointer keeps 24 by 24)
+    const outside = rulesOf(tableCss.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, ''))
+    expect(outside['.tbl .iconbtn'], "the expand verb's floor stands under the pointer's media alone").toBeUndefined()
+    expect(outside['.tbl :deep(.menu-trigger)'], "the trigger's floor stands under the pointer's media alone").toBeUndefined()
   })
 })

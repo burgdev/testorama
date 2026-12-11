@@ -61,6 +61,17 @@
  * width's shots (the picker closed, open by the pointer, open by the
  * keyboard), clipped round the panel, for the BEFORE (the tip's build) and
  * the AFTER (this change's): the ring on the field is the one difference.
+ *
+ * fix-narrow-tier-overflow (item 2, design 1.2 and design 5, P2.2) ADDS THE
+ * LONG NAME's CELL at 1440 and 390 touch, both themes: the cell's own
+ * 97-character milestone (found or created through the public API, removed
+ * after: the world's count of ten stands for every other cell) lists with its
+ * name span ELLIPSIZED (scrollWidth over clientWidth) and the ROW's `title`
+ * the whole name (the house's pattern for an ellipsis: the trigger's, the
+ * table's name cell), the span carrying none; the row stands a short name's
+ * height. ON THE TIP no title rides the row or the span (a 97-character name
+ * showed 236 of 614 px). THE MUTANTS: m2-a the title dropped; m2-b the title
+ * bound on the name span.
  */
 import { test, expect, appReady } from './helpers'
 import AxeBuilder from '@axe-core/playwright'
@@ -1171,4 +1182,86 @@ for (const theme of ['light', 'dark'] as const) {
       await clean(`${cell}: zero failed fetches`)
     })
   })
+}
+
+// ── fix-narrow-tier-overflow, item 2: the long name's title (design 1.2, P2.2) ──
+
+/** the journey's long milestone: the spec lane's 97 characters (design 0) */
+const LONG_NAME = 'Release 2.0 the platform migration with the rebuilt ingestion pipeline and the new report anatomy'
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const size of SIZES) {
+    const tier = `${theme}@${size.width}${size.touch ? ' touch' : ''}`
+    test.describe(`${theme} at ${size.width}${size.touch ? ' touch' : ''}: fix-narrow-tier-overflow P2.2`, () => {
+      test.use({
+        viewport: { width: size.width, height: size.height },
+        hasTouch: size.touch,
+        isMobile: size.touch,
+        colorScheme: theme,
+        reducedMotion: 'reduce',
+      })
+      test.beforeEach(async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme })
+        await page.addInitScript(() => localStorage.clear())
+      })
+
+      test('P2.2: a 97-character milestone lists with its name span ellipsized and the ROW\'s title the whole name, the span carrying none; the row stands a short name\'s height', async ({ page, request, clean }) => {
+        test.setTimeout(90_000)
+        const cell = `${tier} P2.2`
+        expect(LONG_NAME.length, 'the fixture\'s long name is 97 characters').toBe(97)
+        // the cell's own row: a leftover of a dead run is reused, else it is created; removed after when this cell made it
+        const leftover = (await assignableOf(request)).find((m) => m.name === LONG_NAME)
+        let made = ''
+        if (!leftover) {
+          const res = await request.post(`${api(PROJECT)}/milestones`, { data: { name: LONG_NAME, kind: 'milestone', description: 'journey-created (fix-narrow-tier-overflow P2.2)' } })
+          expect(res.ok(), `${cell}: the long milestone is created through the public API (${res.status()}: ${(await res.text()).slice(0, 120)})`).toBe(true)
+          made = ((await res.json()) as { data: { id: string } }).data.id
+        }
+        try {
+          const short = own(1)
+          const trigger = await gotoRun(page, PROJECT, world.free)
+          await expect(page.locator('html'), `${cell}: the theme`).toHaveAttribute('data-theme', theme)
+          await openByPointer(page, trigger, size.touch)
+          const longRow = page.locator(OPTION).filter({ hasText: LONG_NAME })
+          const shortRow = page.locator(OPTION).filter({ hasText: short.name })
+          await expect(longRow, `${cell}: the long milestone is listed`).toHaveCount(1)
+          await expect(shortRow, `${cell}: a short milestone is listed beside it`).toHaveCount(1)
+          const read = await longRow.evaluate((row) => {
+            const span = row.querySelector<HTMLElement>('.mst-opt-name')!
+            const r = row.getBoundingClientRect()
+            const cs = getComputedStyle(span)
+            return {
+              title: row.getAttribute('title'),
+              spanTitle: span.hasAttribute('title'),
+              text: span.textContent?.trim() ?? '',
+              scrollWidth: span.scrollWidth,
+              clientWidth: span.clientWidth,
+              textOverflow: cs.textOverflow,
+              overflow: cs.overflow,
+              height: r.height,
+              accessible: (row.textContent ?? '').replace(/\s+/g, ' ').trim(),
+            }
+          })
+          const shortHeight = (await shortRow.boundingBox())!.height
+          console.log(`${cell}: the long row "${read.text.slice(0, 40)}…" (${read.text.length} characters): title ${JSON.stringify(read.title)}; the span ${read.clientWidth} of ${read.scrollWidth} px (${read.textOverflow}, ${read.overflow}), a title of its own: ${read.spanTitle ? 'yes' : 'none'}; the row ${read.height} tall, a short row ${shortHeight}`)
+          expect(read.text, `${cell}: the row's text is the whole name`).toBe(LONG_NAME)
+          // ELLIPSIZED (the measure: the span's content overflows its box)
+          expect(read.scrollWidth, `${cell}: the name span's content overflows its box`).toBeGreaterThan(read.clientWidth)
+          expect(read.textOverflow, `${cell}: the span ellipsizes`).toBe('ellipsis')
+          // THE ROW's TITLE is the whole name (m2-a drops it; m2-b binds it on the span instead)
+          expect(read.title, `${cell}: the ROW's title is the whole name`).toBe(LONG_NAME)
+          expect(read.spanTitle, `${cell}: the name span carries no title of its own (one tooltip: the row's)`).toBe(false)
+          expect(read.accessible, `${cell}: the row's accessible text carries the whole name`).toContain(LONG_NAME)
+          // THE ROW's HEIGHT a short name's (one line: the ellipsis holds it)
+          expect(Math.abs(read.height - shortHeight), `${cell}: the long row's height (${read.height}) is a short row's (${shortHeight})`).toBeLessThanOrEqual(0.5)
+          await clean(`${cell}: zero failed fetches`)
+        } finally {
+          if (made) {
+            const del = await request.delete(`${api(PROJECT)}/milestones/${encodeURIComponent(made)}`)
+            expect([200, 204], `${cell}: the long milestone is removed through the API`).toContain(del.status())
+          }
+        }
+      })
+    })
+  }
 }

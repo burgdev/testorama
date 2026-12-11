@@ -295,3 +295,70 @@ describe('TorEntityId — the interactive chip\'s tail and box (fix-contrast-sit
     expect(style.lastIndexOf('\n.tor-eid-chip.tor-eid-btn {')).toBeGreaterThan(style.indexOf('\n.tor-eid-btn {'))
   })
 })
+
+// ── fix-narrow-tier-overflow, design 3 (item 5) and design 5 (P5.1): every
+// interactive entity id reads the id grammar's face — `.tor-mono .tor-nums`
+// at `--tor-text-min`, line 1 — on every mode. THE FINDING (design 0, item 5):
+// the interactive reset `.tor-eid-btn { font: inherit }` (scoped, 0,2,0) stood
+// later than the root's size and line-height (equal specificity: the order
+// wins) and outranked `.tor-mono` (0,1,0), so the shorthand reset the family,
+// the size, the line-height and the variant longhands on every button-mode
+// id: the History chip read IBM Plex Sans 13 / 19.5, the styleguide's copy
+// chip 15 / 22.5. THE RULING: the reset declares `font-weight: inherit`
+// alone (the weight is the one longhand the grammar leaves to the host); the
+// family returns by `.tor-mono`, the size and the line-height by the root.
+// THE MUTANTS: m5-a `font: inherit` back (13 px sans); m5-b `font-family:
+// inherit` in its place (the host's family); m5-c `tor-mono` off the copy
+// button (the UA's family). A unit cell computes no font: this pin reads the
+// source; the page is entityIdPrefixOnFill.e2e.ts (P5.2).
+// ──────────────────────────────────────────────────────────────────────
+describe('TorEntityId — the interactive id reads the id grammar\'s face on every mode (fix-narrow-tier-overflow, item 5; P5.1): the source pins', () => {
+  const file = readFileSync(join(import.meta.dirname, '..', '..', 'src', 'components', 'ui', 'TorEntityId.vue'), 'utf8')
+  const style = /<style scoped>([\s\S]*?)<\/style>/.exec(file)![1]!.replace(/\/\*[\s\S]*?\*\//g, '')
+  /** the LAST declaration of `prop` in the rules `selector { … }` of the
+   *  style block (a later rule of the same selector wins, as in the cascade);
+   *  null when no rule of that selector declares the property */
+  const decl = (selector: string, prop: string): string | null => {
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const ruleRe = new RegExp(`(?:^|\\n)${esc(selector)}\\s*\\{([^{}]*)\\}`, 'g')
+    const declRe = new RegExp(`(?:^|[;{\\n])\\s*${esc(prop)}\\s*:\\s*([^;\\n]+)`, 'g')
+    let value: string | null = null
+    for (const rule of style.matchAll(ruleRe)) for (const d of rule[1]!.matchAll(declRe)) value = d[1]!.trim()
+    return value
+  }
+  /** every declaration of `prop` in the rules `selector { … }` (the shorthand
+   *  and its longhands are read apart: `font` never matches `font-weight`) */
+  const decls = (selector: string, prop: string): string[] => {
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const ruleRe = new RegExp(`(?:^|\\n)${esc(selector)}\\s*\\{([^{}]*)\\}`, 'g')
+    const declRe = new RegExp(`(?:^|[;{\\n])\\s*${esc(prop)}\\s*:\\s*([^;\\n]+)`, 'g')
+    const out: string[] = []
+    for (const rule of style.matchAll(ruleRe)) for (const d of rule[1]!.matchAll(declRe)) out.push(d[1]!.trim())
+    return out
+  }
+  const template = file.slice(file.indexOf('<template>'), file.indexOf('<style scoped>'))
+
+  it('P5.1: the interactive reset declares font-weight: inherit and NO font shorthand, no font-family, no font-size; the root keeps --tor-text-min and line-height 1; the three interactive templates carry tor-mono tor-nums', () => {
+    // THE RESET: one rule, `.tor-eid-btn { … }`; the weight is the one longhand it declares of the font
+    expect(decl('.tor-eid-btn', 'font-weight'), 'the reset declares font-weight: inherit (the host\'s weight, the tip\'s behaviour kept)').toBe('inherit')
+    expect(decls('.tor-eid-btn', 'font'), 'the reset declares no font shorthand (it outranked the root\'s size and line-height by order and .tor-mono\'s family by specificity)').toEqual([])
+    expect(decls('.tor-eid-btn', 'font-family'), 'the reset declares no font-family (the family is .tor-mono\'s)').toEqual([])
+    expect(decls('.tor-eid-btn', 'font-size'), 'the reset declares no font-size (the size is the root\'s)').toEqual([])
+    expect(decls('.tor-eid-btn', 'line-height'), 'the reset declares no line-height (the line is the root\'s)').toEqual([])
+    // THE ROOT: the grammar's size and line stand (the two the shorthand reset at the tip)
+    expect(decl('.tor-eid', 'font-size'), 'the root reads the grammar\'s size').toBe('var(--tor-text-min)')
+    expect(decl('.tor-eid', 'line-height'), 'the root reads the grammar\'s line').toBe('1')
+    // THE THREE INTERACTIVE TEMPLATES: each class list carries the grammar's two classes (a class outranks the UA's button rule)
+    const tags = template.match(/<(?:button|RouterLink)\b[^>]*class="tor-eid tor-eid-(?:btn|link)[^"]*"[^>]*>/g) ?? []
+    expect(tags, 'three interactive templates (the card button, the copy button, the link)').toHaveLength(3)
+    for (const tag of tags) {
+      const classes = /class="([^"]*)"/.exec(tag)![1]!.split(/\s+/)
+      expect(classes, `${tag.slice(0, 60)}… carries tor-mono`).toContain('tor-mono')
+      expect(classes, `${tag.slice(0, 60)}… carries tor-nums`).toContain('tor-nums')
+    }
+    // the copy button by name: its static class list (m5-c takes tor-mono off it)
+    const copyOpen = template.match(/<button\b[^>]*@click="doCopy\(\)"[^>]*>/)?.[0] ?? ''
+    expect(copyOpen, 'the copy button is found by its click handler').not.toBe('')
+    expect(/class="tor-eid tor-eid-btn tor-mono tor-nums"/.test(copyOpen), `the copy button's class list carries tor-mono tor-nums: ${copyOpen.replace(/\s+/g, ' ').slice(0, 200)}`).toBe(true)
+  })
+})

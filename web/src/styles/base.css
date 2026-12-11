@@ -678,6 +678,38 @@ a:hover {
   opacity: 0.45;
   cursor: default;
 }
+/* A GHOST VERB's HOVER KEEPS THE FAMILY'S MARGIN ON ANY GROUND
+ * (fix-narrow-tier-overflow, item 7). THE FINDING: a ghost's washes are
+ * translucent by design (8.3 and 12.1 per cent of the ink in light, 14 and
+ * 18.6 in dark), so with the pointer on a ghost verb that sits on a
+ * hovered row the two hover washes STACK and the label read 4.5028:1 dark
+ * on the picker's cursor row — a hair over the gate's floor, under the
+ * family's thinnest legitimate pair (the overlay's hovered pair in dark,
+ * 7.0801). THE MARGIN, RULED: a ghost verb's label under the pointer reads
+ * at least 7:1 on every ground the house paints, a hovered row's wash
+ * included. THE SHAPE: in the dark theme alone the hover paints its wash
+ * over `--color-bg-overlay` — an opaque `background-color` UNDER a flat
+ * `background-image` layer (the entity-id chip's shape; the danger
+ * family's dark-only rule below is the precedent): the hovered verb's
+ * ground is its own, the doubled wash hidden under it, the cursor row
+ * reads the family's own hovered pair on the overlay (7.0801). The planes
+ * that paint the overlay (popovers, dialogs, menus: where verbs cluster)
+ * keep the tip's box pixel for pixel; off them in dark the box is that
+ * ground instead of the surface's wash — a canvas #373d3c, a card
+ * #3b4242, a raised card #414a49, a sheet's and a fullscreen's frame too
+ * (both paint --color-bg-primary: #3b4242 to #465050) — all to #465050.
+ * THE LIGHT THEME IS UNTOUCHED: its doubled pair (10.2345) has no
+ * finding, and an under-layer there would fade the canvas hover box.
+ * THE SPECIFICITY (0,6,0) outranks every scoped hover rule on a
+ * `.tor-btn.ghost` in dark (eleven sheets repaint the family's hover, all
+ * on the family's token: they read the same under-layer); a host that
+ * paints ANOTHER wash in dark loses it to the family's ground — a wash of
+ * its own belongs on `.tor-btn.ghost:hover` in that host under the light
+ * scope, or on a class of its own. */
+:root[data-theme='dark'] .tor-btn.ghost:hover:not(:disabled) {
+  background-color: var(--color-bg-overlay);
+  background-image: linear-gradient(var(--color-control-bg-hover), var(--color-control-bg-hover));
+}
 /* the DESTRUCTIVE verb (the opus UI review of 2026-11-26, P1-1): the
  * one action on a surface that cannot be taken back. Both asks ("Discard"
  * — TorDialog's and TorSheet's) carried `tor-btn danger` with NO

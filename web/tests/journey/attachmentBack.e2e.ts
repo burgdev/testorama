@@ -110,7 +110,8 @@ async function openAttachmentFullscreen(page: Page) {
   await page.getByTestId('detail-tab-attachments').click()
   const chip = page.getByTestId('composed-attachments').locator('.att', { hasText: 'log.html' })
   await expect(chip).toContainText('log.html')
-  await chip.locator('[title*="fullscreen"]').click()
+  // fix-narrow-tier-overflow, item 3: the fullscreen verb carries its own name (the wrapper's title is gone)
+  await chip.locator('button[title*="fullscreen"]').click()
   await expect(page.getByTestId('att-modal')).toBeVisible()
 }
 

@@ -27,6 +27,24 @@
  * scope group alone); under the floor without the chip lines' pitch the wrapped lines' removes
  * hit 44 by 24 (design 2, F1's measure). At 1440 with a mouse every remove hits at least 24 by
  * 24 and the remove's PAINTED box is as written (the transparent inset moves nothing).
+ *
+ * fix-narrow-tier-overflow (item 1, design 1.1 and design 5, P1.2) ADDS THE ROW VERBS' CELLS over
+ * the four member counts the wrap shows: groups of 1, 2, 3 and 5 members (TWO and THREE are the
+ * cells' own, made through the API inside each and removed after — the standing cells count the
+ * page's removes; ONE takes its one member, a wide chip, for the cells alone). THE FINDING on the tip at 390 touch: the three row verbs (Move up, Move
+ * down, Delete group) hit 24 by 24 on every row, and the one-member row with a wide chip SPLIT
+ * them (Move up and Move down on the chips' line, Delete alone under): `.grow` wraps and each
+ * verb was a flex item of its own beside a spacer. THE RULING: the three verbs are ONE unit
+ * (`.grow-verbs`, its own auto margin right-aligning it), and under a coarse pointer each takes
+ * the BOX floor (44 by 44), never a band. GATED at 390 touch, both themes: every verb hits at
+ * least 44 by 44; the three stand on ONE line (their tops within 1 px); the unit is
+ * right-aligned (the last verb's right edge at the row's content edge, 1 px); a REAL tap 1 px
+ * inside Move down's edge on the first row moves the group; at 1440 with a mouse every verb
+ * hits at least 24 by 24, its painted box 24 square (the fine pointer's floor stands: the
+ * control), the three on one line and right-aligned, inline on the name's line where the row's
+ * chips sit on one line. THE MUTANTS: m1-a the auto margin dropped (left-aligned under); m1-b
+ * the coarse block dropped (24 by 24); m1-c the container unwrapped (the wide-chip row
+ * splits); m1-d a band on a verb.
  */
 import { expect, type Locator, type Page } from '@playwright/test'
 import { test, appReady } from './helpers'
@@ -44,6 +62,12 @@ const groupIds: string[] = []
 const filterIds: string[] = []
 let alphaId = ''
 const memberIds: string[] = []
+// fix-narrow-tier-overflow: the verbs' cells' OWN two groups (2 and 3 members), made inside the cell and
+// removed after — the standing cells count the page's removes (five: FIVE's), so the world stays theirs
+const TWO = `${PREFIX} two`
+const THREE = `${PREFIX} three`
+const PAIR = ['pair one', 'pair two'].map((m) => `${PREFIX} ${m}`)
+const TRIO = ['trio one', 'trio two', 'trio three'].map((m) => `${PREFIX} ${m}`)
 
 type IdBody = { data?: { id?: string }; id?: string }
 const idOf = (body: IdBody): string => body.data?.id ?? body.id ?? ''
@@ -334,6 +358,213 @@ for (const theme of ['light', 'dark'] as const) {
       }
       const chipBox = await groupRow(page, FIVE).locator('.member-chip').first().evaluate((c) => Math.round(c.getBoundingClientRect().height * 10) / 10)
       expect(chipBox, `${theme}: the chip's painted box is 20 tall, as written`).toBe(20)
+      expect(failures(), 'zero failed fetches (no >= 400, no network failures, no page errors)').toEqual([])
+    } finally {
+      await context.close()
+    }
+  })
+}
+
+// ── fix-narrow-tier-overflow, item 1: the row verbs (design 1.1, P1.2) ─────
+
+type VerbRead = {
+  row: string
+  members: number
+  verbs: { label: string; painted: [number, number]; hit: [number, number] | null; top: number; right: number; centreY: number }[]
+  /** the row's content right edge (its box minus its right padding) */
+  rowRight: number
+  rowHeight: number
+  nameCentreY: number
+}
+
+/** every group row's three verbs: their painted boxes, their hit boxes walked from their centres (the house's
+ *  sweep: the wider read over the centre's floor and ceil), their tops and right edges, beside the row's
+ *  content edge and the name's centre line. Never read off a style. */
+const measureVerbs = (page: Page): Promise<VerbRead[]> =>
+  page.evaluate(() => {
+    const inside = (el: Element, x: number, y: number) => {
+      const hit = document.elementFromPoint(x, y)
+      return !!hit && (hit === el || el.contains(hit))
+    }
+    return [...document.querySelectorAll<HTMLElement>('[data-testid="fg-row"]')].map((row) => {
+      row.scrollIntoView({ block: 'center' })
+      const rr = row.getBoundingClientRect()
+      const rs = getComputedStyle(row)
+      const name = row.querySelector<HTMLElement>('.gname')
+      const nr = name?.getBoundingClientRect() ?? null
+      const verbs = [...row.querySelectorAll<HTMLElement>('.iconbtn')].map((el) => {
+        const r = el.getBoundingClientRect()
+        const cxs = [Math.floor(r.left + r.width / 2), Math.ceil(r.left + r.width / 2)]
+        const cys = [Math.floor(r.top + r.height / 2), Math.ceil(r.top + r.height / 2)]
+        const walk = (dx: number, dy: number, cx: number, cy: number) => {
+          let n = 0
+          while (n < 120 && inside(el, cx + dx * (n + 1), cy + dy * (n + 1))) n++
+          return n
+        }
+        let w = 0
+        let h = 0
+        let on: [number, number] | null = null
+        for (const cx of cxs) {
+          for (const cy of cys) {
+            if (!inside(el, cx, cy)) continue
+            w = Math.max(w, walk(-1, 0, cx, cy) + walk(1, 0, cx, cy) + 1)
+            h = Math.max(h, walk(0, -1, cx, cy) + walk(0, 1, cx, cy) + 1)
+            on = [w, h]
+          }
+        }
+        return { label: el.getAttribute('aria-label') ?? '', painted: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10] as [number, number], hit: on, top: Math.round(r.top * 10) / 10, right: Math.round(r.right * 10) / 10, centreY: r.top + r.height / 2 }
+      })
+      return {
+        row: name?.textContent?.trim() ?? '?',
+        members: row.querySelectorAll('.member-chip').length,
+        verbs,
+        rowRight: Math.round((rr.right - parseFloat(rs.paddingRight)) * 10) / 10,
+        rowHeight: Math.round(rr.height * 10) / 10,
+        nameCentreY: nr ? nr.top + nr.height / 2 : -1,
+      }
+    })
+  })
+
+/** how many lines each row's chips sit on */
+const chipLineCounts = (page: Page): Promise<number[]> =>
+  page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-testid="fg-row"]')].map((row) => new Set([...row.querySelectorAll('.member-chip')].map((c) => Math.round(c.getBoundingClientRect().top))).size))
+
+const groupPositions = (page: Page): Promise<string[]> => page.locator('[data-testid="fg-row"] .gname').allTextContents()
+
+/** THE VERBS' CELLS' OWN WORLD, made through the public API inside the cell and undone after: TWO (two
+ *  members) and THREE (three) beside the standing ONE and FIVE (the four member counts the wrap shows),
+ *  and ONE taking its one member (a wide chip: the tip's split row). The standing cells count the page's
+ *  removes, so none of this outlives the cell; the position swap the tap makes is undone through the API. */
+async function withVerbWorld(page: Page, body: () => Promise<void>): Promise<void> {
+  const base = `/api/v1/projects/${PROJECT}`
+  const groups = ((await (await page.request.get(`${base}/settings/filter-groups`)).json()) as { data?: { id: string; name: string }[] }).data ?? []
+  const one = groups.find((g) => g.name === ONE)?.id ?? ''
+  const five = groups.find((g) => g.name === FIVE)?.id ?? ''
+  expect(Boolean(one && five), "the cell's groups ONE and FIVE are listed").toBe(true)
+  const made: { filters: string[]; groups: string[] } = { filters: [], groups: [] }
+  const makeGroup = async (name: string, position: number): Promise<string> => {
+    const res = await page.request.post(`${base}/settings/filter-groups`, { data: { name, position } })
+    expect(res.ok(), `the cell creates its group ${name} (${res.status()})`).toBe(true)
+    const id = idOf((await res.json()) as IdBody)
+    made.groups.push(id)
+    return id
+  }
+  const makeMember = async (name: string, group: string): Promise<void> => {
+    const res = await page.request.post(`${base}/filters`, { data: { name, filter: FILTER, favorite: false, group } })
+    expect(res.ok(), `the cell creates the member ${name} in its group (${res.status()})`).toBe(true)
+    made.filters.push(idOf((await res.json()) as IdBody))
+  }
+  try {
+    await makeGroup(TWO, 902)
+    await makeGroup(THREE, 903)
+    for (const name of PAIR) await makeMember(name, TWO)
+    for (const name of TRIO) await makeMember(name, THREE)
+    expect((await page.request.put(`${base}/filters/${alphaId}`, { data: { group: ONE } })).ok(), 'ONE takes its one member').toBe(true)
+    await body()
+  } finally {
+    // the world goes: the members, the two groups; the swap undone (a Move down on the first row exchanges
+    // ONE's position with FIVE's); ONE's member released
+    for (const id of made.filters) await page.request.delete(`${base}/filters/${id}`)
+    for (const id of made.groups) await page.request.delete(`${base}/settings/filter-groups/${id}`)
+    for (const [id, position] of [[one, 900], [five, 901]] as const) await page.request.patch(`${base}/settings/filter-groups/${id}`, { data: { position } })
+    await page.request.put(`${base}/filters/${alphaId}`, { data: { group: '' } })
+  }
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`fix-narrow-tier-overflow P1.2: the row verbs at 390 with touch (${theme}): on rows of 1, 2, 3 and 5 members every verb hits at least 44 by 44, the three stand on ONE line, right-aligned at the row's content edge, and a real tap 1 px inside Move down's edge on the first row moves the group`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', colorScheme: theme })
+    const page = await context.newPage()
+    const failures = fetchGuard(page)
+    try {
+      await setTheme(page, theme)
+      await sectionReady(page)
+      await withVerbWorld(page, async () => {
+        await reload(page)
+        expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the coarse pointer is the media').toBe(true)
+        const before = await groupPositions(page)
+        expect(before, 'the world in the position order: ONE first (its one member, a wide chip), then FIVE, TWO, THREE').toEqual([ONE, FIVE, TWO, THREE])
+        expect(await chipsOf(page, ONE), 'ONE carries its one wide chip').toEqual([ALPHA])
+        const m = await measureVerbs(page)
+        expect(m.map((r) => r.members), 'the member counts of the four rows').toEqual([1, 5, 2, 3])
+        // every row's line is logged BEFORE the first assertion (the oracle reads all four rows on the tip)
+        for (const r of m) {
+          console.log(`${theme} 390 touch: "${r.row.replace(PREFIX, '')}" (${r.members} member(s)), the row ${r.rowHeight} tall: ${r.verbs.map((v) => `${v.label} painted ${v.painted.join(' by ')} hit ${v.hit ? v.hit.join(' by ') : 'none'} top ${v.top} right ${v.right}`).join(' | ')}; the row's content right ${r.rowRight}`)
+        }
+        for (const r of m) {
+          expect(r.verbs.map((v) => v.label), `${theme}: the row's three verbs`).toEqual(['Move up', 'Move down', 'Delete group'])
+          for (const v of r.verbs) {
+            expect(v.hit, `${theme}: ${v.label} is on the page, hit from its centre`).not.toBeNull()
+            expect(v.hit![0], `${theme}: ${v.label} hits 44 wide (m1-b: 24 by 24)`).toBeGreaterThanOrEqual(44)
+            expect(v.hit![1], `${theme}: ${v.label} hits 44 tall (m1-b; m1-d: a band on a verb)`).toBeGreaterThanOrEqual(44)
+          }
+          // ONE LINE (m1-c: the wide-chip row splits on the tip) and RIGHT-ALIGNED (m1-a: the auto margin dropped)
+          const tops = r.verbs.map((v) => v.top)
+          expect(Math.max(...tops) - Math.min(...tops), `${theme}: the three verbs of "${r.row.replace(PREFIX, '')}" stand on ONE line (their tops within 1 px: ${tops.join(', ')})`).toBeLessThanOrEqual(1)
+          const last = r.verbs[2]!
+          expect(Math.abs(last.right - r.rowRight), `${theme}: the last verb's right edge (${last.right}) is the row's content edge (${r.rowRight})`).toBeLessThanOrEqual(1)
+          expect(r.rowHeight, `${theme}: the row stands 44 tall`).toBeGreaterThanOrEqual(44)
+        }
+        // A REAL TAP 1 px inside Move down's RIGHT edge on the FIRST row moves the group (ONE and FIVE exchange positions)
+        const first = groupRow(page, ONE)
+        await first.evaluate((row) => row.scrollIntoView({ block: 'center' }))
+        const moveDown = (await first.locator('.iconbtn[aria-label="Move down"]').boundingBox())!
+        await page.touchscreen.tap(moveDown.x + moveDown.width - 1, moveDown.y + moveDown.height / 2)
+        await expect.poll(() => groupPositions(page), 'the tap moved the first group down one place').toEqual([FIVE, ONE, TWO, THREE])
+        await reload(page)
+        expect(await groupPositions(page), 'after the reload the order stands').toEqual([FIVE, ONE, TWO, THREE])
+      })
+      // the world is the standing one again: the two groups gone, the order restored, ONE without its member
+      await reload(page)
+      expect(await groupPositions(page), "the order and the world are restored by the cell").toEqual([ONE, FIVE])
+      expect(await chipsOf(page, ONE), 'ONE carries no member again').toEqual([])
+      expect(await ungroupedNames(page), 'the ungrouped filters are the standing two again').toEqual([ALPHA, BETA])
+      expect(failures(), 'zero failed fetches (no >= 400, no network failures, no page errors)').toEqual([])
+    } finally {
+      await context.close()
+    }
+  })
+
+  test(`fix-narrow-tier-overflow P1.2: the row verbs at 1440 with a mouse (${theme}): every verb hits at least 24 by 24, its painted box 24 square, the three on one line and right-aligned, inline on the name's line where the chips sit on one line`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', colorScheme: theme })
+    const page = await context.newPage()
+    const failures = fetchGuard(page)
+    try {
+      await setTheme(page, theme)
+      await sectionReady(page)
+      await withVerbWorld(page, async () => {
+        await reload(page)
+        expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the fine pointer is the media').toBe(true)
+        const m = await measureVerbs(page)
+        const lines = await chipLineCounts(page)
+        expect(m.map((r) => r.members), 'the member counts of the four rows').toEqual([1, 5, 2, 3])
+        for (const r of m) {
+          console.log(`${theme} 1440 mouse: "${r.row.replace(PREFIX, '')}" (${r.members} member(s)), the row ${r.rowHeight} tall, the name's centre y ${Math.round(r.nameCentreY)}: ${r.verbs.map((v) => `${v.label} painted ${v.painted.join(' by ')} hit ${v.hit ? v.hit.join(' by ') : 'none'} centre y ${Math.round(v.centreY * 10) / 10} top ${v.top} right ${v.right}`).join(' | ')}; the row's content right ${r.rowRight}`)
+        }
+        console.log(`${theme} 1440 mouse: the rows' chip lines ${JSON.stringify(lines)}`)
+        // THE FINE POINTER's FLOOR STANDS (the control, tip-green): a row whose chips sit on ONE line carries its
+        // verbs inline on the name's line; a row whose chips wrap (the journey's long stamped names at five
+        // members) carries them on its last chip line — the tip's own reading, byte-identical after
+        for (const [i, r] of m.entries()) {
+          for (const v of r.verbs) {
+            expect(v.hit, `${theme}: ${v.label} is on the page`).not.toBeNull()
+            expect(v.hit![0], `${theme}: ${v.label} hits 24 wide`).toBeGreaterThanOrEqual(24)
+            expect(v.hit![1], `${theme}: ${v.label} hits 24 tall`).toBeGreaterThanOrEqual(24)
+            expect(v.painted, `${theme}: ${v.label}'s painted box stays 24 square with a mouse`).toEqual([24, 24])
+          }
+          const tops = r.verbs.map((v) => v.top)
+          expect(Math.max(...tops) - Math.min(...tops), `${theme}: the three verbs share one line`).toBeLessThanOrEqual(1)
+          const last = r.verbs[2]!
+          expect(Math.abs(last.right - r.rowRight), `${theme}: the unit is right-aligned at the row's content edge (${last.right} vs ${r.rowRight})`).toBeLessThanOrEqual(1)
+          if (lines[i] === 1) {
+            for (const v of r.verbs) expect(Math.abs(v.centreY - r.nameCentreY), `${theme}: ${v.label} stands inline on the name's line (${v.centreY} vs ${r.nameCentreY})`).toBeLessThanOrEqual(3)
+          }
+        }
+        expect(lines.filter((n) => n === 1).length, `${theme}: at least one row keeps its chips on one line at 1440 (the inline leg is read)`).toBeGreaterThanOrEqual(1)
+      })
+      await reload(page)
+      expect(await groupPositions(page), `${theme}: the order and the world are restored by the cell`).toEqual([ONE, FIVE])
+      expect(await ungroupedNames(page), `${theme}: the ungrouped filters are the standing two again`).toEqual([ALPHA, BETA])
       expect(failures(), 'zero failed fetches (no >= 400, no network failures, no page errors)').toEqual([])
     } finally {
       await context.close()

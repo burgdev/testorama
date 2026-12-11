@@ -37,9 +37,35 @@
  * file attachment — finished, and hidden at the end. Both themes by the H1
  * recipe (ds-defects-floors.e2e.ts). The fetch guard (`clean`) reads at each
  * step.
+ *
+ * fix-narrow-tier-overflow (item 3, design 1.3 and design 5, P3.3) ADDS THE
+ * CHIP VERBS' CELLS and a CSV file to the journey's run (a cell renders
+ * three verbs at once: the rendered or source switch, the syntax toggle in
+ * source mode, fullscreen, download; two for a plain text file). THE FINDING
+ * on the tip: every island verb passed no `title` and no `aria-label` (the
+ * wrapper span carried the text), so axe's `button-name` fired critical on
+ * every mount (2 for a text file, 3 for CSV) at 390 touch, 820 touch, 1024
+ * touch and 1440; and the chip's floor stood on a width line (max-width
+ * 640), so at 820 touch (the sheet) and 1024 touch (the plane) the verbs hit
+ * 24 by 24. THE RULING: every island verb passes `title` and `'aria-label'`
+ * through its island-props (the wrapper's own title goes), and the four
+ * floor declarations stand under (pointer: coarse). GATED, both themes, at
+ * 390 touch (the sheet), 820 touch (the sheet), 1024 touch (the plane) and
+ * 1440 with a mouse: axe `button-name` ZERO over the sheet or the plane's
+ * chip; every verb's accessible name non-empty; under touch each verb hits
+ * 44 by 44 and the main verb 44 tall; with a mouse the verbs stay 24 by 24
+ * and the row 32; the FULLSCREEN header (opened by its verb; task 0.2's
+ * reading) reads the same: axe zero over the fullscreen panel (its TESTID
+ * `tor-fullscreen`; its id is `tor-fs-<uid>`: the spec lane's probe waited
+ * for `#tor-fullscreen` and read a headless click that never opened — the
+ * click opens it), its three verbs named. THE MUTANTS: m3-a one verb's two
+ * keys dropped (axe 1); m3-b the
+ * floor moved back to the width line (820 and 1024 touch); m3-c the floor
+ * ungated (1440).
  */
 import { expect, type Page } from '@playwright/test'
 import { test, appReady } from './helpers'
+import AxeBuilder from '@axe-core/playwright'
 
 // 390 touch: a phone viewport with a coarse pointer (the 44px floors' media
 // query answers), reduced motion on (the pins read a settled layout; the
@@ -55,6 +81,8 @@ interface OwnRun {
   file: string
   stderr: string
   stdout: string
+  /** fix-narrow-tier-overflow: a CSV file (three island verbs at once: the switch, the syntax toggle, fullscreen, download) */
+  csv: string
 }
 
 /** one testrun with three global artifacts (the Attachments tab lists
@@ -90,6 +118,10 @@ async function createOwnRun(page: Page): Promise<OwnRun> {
     multipart: { file: { name: 'ci-log.txt', mimeType: 'text/plain', buffer: Buffer.from(`CI log ${nonce}\nline two\n`) } },
   })
   expect(file.ok(), 'the journey posts a file attachment').toBe(true)
+  const csv = await page.request.post(base, {
+    multipart: { file: { name: 'rows.csv', mimeType: 'text/csv', buffer: Buffer.from('name,status,ms\nlogin,passed,120\ncheckout,failed,480\n') } },
+  })
+  expect(csv.ok(), 'the journey posts a CSV file attachment').toBe(true)
   const finished = await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${id}/finish`, { data: { finish_reason: 'explicit' } })
   expect(finished.ok(), 'the journey finishes its run').toBe(true)
   // the ids the tab's rows carry: the run's own artifact list, the tab's
@@ -100,7 +132,13 @@ async function createOwnRun(page: Page): Promise<OwnRun> {
     expect(hit?.id, `the run lists its ${kind} artifact`).toBeTruthy()
     return hit!.id
   }
-  return { id: id!, file: byKind('attachment'), stderr: byKind('stderr'), stdout: byKind('stdout') }
+  // the two files by NAME (the list is newest first: the CSV posted last leads it)
+  const byName = (name: string): string => {
+    const hit = list.find((a) => a.kind === 'attachment' && a.name === name)
+    expect(hit?.id, `the run lists its file ${name}`).toBeTruthy()
+    return hit!.id
+  }
+  return { id: id!, file: byName('ci-log.txt'), stderr: byKind('stderr'), stdout: byKind('stdout'), csv: byName('rows.csv') }
 }
 
 /** leave no trace on the shared server: the run hidden — the call BOUNDED
@@ -470,3 +508,161 @@ test('pin 6: the toggle at wide — the picked row\'s second click drops the pic
     clean('wide: the toggle dropped the pick')
   })
 })
+
+// ── fix-narrow-tier-overflow, item 3: the chip's verbs (design 1.3, P3.3) ───
+
+/** every match of `sel`: its effective hit box (the sweep from its centre) and its painted box */
+async function hitBoxes(page: Page, sel: string): Promise<{ hit: [number, number] | null; painted: [number, number]; name: string }[]> {
+  return page.evaluate((s) => {
+    const inside = (el: Element, x: number, y: number) => {
+      const hit = document.elementFromPoint(x, y)
+      return !!hit && (hit === el || el.contains(hit))
+    }
+    return [...document.querySelectorAll<HTMLElement>(s)].map((el) => {
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      const r = el.getBoundingClientRect()
+      const cxs = [Math.floor(r.left + r.width / 2), Math.ceil(r.left + r.width / 2)]
+      const cys = [Math.floor(r.top + r.height / 2), Math.ceil(r.top + r.height / 2)]
+      const walk = (dx: number, dy: number, cx: number, cy: number) => {
+        let n = 0
+        while (n < 80 && inside(el, cx + dx * (n + 1), cy + dy * (n + 1))) n++
+        return n
+      }
+      let w = 0
+      let h = 0
+      let on: [number, number] | null = null
+      for (const cx of cxs) {
+        for (const cy of cys) {
+          if (!inside(el, cx, cy)) continue
+          w = Math.max(w, walk(-1, 0, cx, cy) + walk(1, 0, cx, cy) + 1)
+          h = Math.max(h, walk(0, -1, cx, cy) + walk(0, 1, cx, cy) + 1)
+          on = [w, h]
+        }
+      }
+      return { hit: on, painted: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10], name: el.getAttribute('aria-label') ?? '' }
+    })
+  }, sel)
+}
+
+/** axe's `button-name` over `sel`: the violations, read back to their elements */
+async function buttonNameFires(page: Page, sel: string): Promise<string[]> {
+  const results = await new AxeBuilder({ page }).include(sel).withRules(['button-name']).analyze()
+  return results.violations.flatMap((v) => v.nodes.map((n) => `${n.target.join(' ')} "${(n.html ?? '').slice(0, 80)}"`))
+}
+
+const CHIP_TIERS = [
+  { name: '390 with touch', width: 390, height: 844, touch: true },
+  { name: '820 with touch', width: 820, height: 1180, touch: true },
+  { name: '1024 with touch', width: 1024, height: 768, touch: true },
+  { name: '1440 with a mouse', width: 1440, height: 900, touch: false },
+] as const
+
+for (const tier of CHIP_TIERS) {
+  test.describe(`fix-narrow-tier-overflow P3.3: the Attachments chip's verbs at ${tier.name}`, () => {
+    test.use({ viewport: { width: tier.width, height: tier.height }, hasTouch: tier.touch, isMobile: tier.touch })
+
+    for (const theme of ['light', 'dark'] as const) {
+      test(`(${theme}): axe's button-name fires on nothing over the ${tier.width < 1024 ? 'sheet' : 'plane'} and the fullscreen; every verb is named; under touch each verb hits 44 by 44 and the main verb 44 tall; with a mouse the verbs stay 24 by 24 and the row 32`, async ({ page, clean }) => {
+        test.setTimeout(120_000)
+        const where = `${theme} ${tier.name}`
+        await withOwnRun(page, async (own) => {
+          // the CSV picked: the sheet below 1024, the plane from 1024
+          await setTheme(page, theme, `${reportUrl(own.id)}#tab=attachments&pick=${own.csv}`)
+          const hostSel = tier.width < 1024 ? '[data-testid="detail-sheet"]' : '.rp-right [data-testid="run-attachment-preview"]'
+          const host = page.locator(hostSel).first()
+          await expect(host, `${where}: the picked CSV's ${tier.width < 1024 ? 'sheet' : 'plane'}`).toBeVisible()
+          const chip = host.locator('.att').first()
+          await expect(chip, `${where}: the chip`).toBeVisible()
+          await expect(chip.locator('.att-name'), `${where}: the CSV's chip`).toHaveText('rows.csv')
+          expect(await page.evaluate((pointer) => matchMedia(`(pointer: ${pointer})`).matches, tier.touch ? 'coarse' : 'fine'), `${where}: the pointer is the media`).toBe(true)
+          await page.waitForTimeout(300)
+
+          // SOFT THROUGHOUT: every phase reads and logs its facts before the cell fails (the oracle reads axe, the hit
+          // boxes and the fullscreen on the tip too); the cell is red when any fact is false
+          // THE NAMES: every island verb's accessible name is non-empty (aria-label, its title beside it)
+          const verbs = chip.locator('.att-actions button')
+          const names = await verbs.evaluateAll((els) => els.map((b) => ({ aria: b.getAttribute('aria-label'), title: b.getAttribute('title'), wrapper: b.parentElement?.closest('span[title]')?.getAttribute('title') ?? null })))
+          console.log(`${where}: the chip's ${names.length} verbs: ${JSON.stringify(names)}`)
+          expect.soft(names.length, `${where}: the CSV renders its verbs`).toBeGreaterThanOrEqual(3)
+          for (const [i, n] of names.entries()) {
+            expect.soft(n.aria?.trim() ?? '', `${where}: verb ${i + 1} carries an accessible name (m3-a drops a verb's two keys)`).not.toBe('')
+            expect.soft(n.title?.trim() ?? '', `${where}: verb ${i + 1} carries its title`).not.toBe('')
+            expect.soft(n.wrapper, `${where}: verb ${i + 1}'s wrapper carries no title of its own (one tooltip: the verb's)`).toBeNull()
+          }
+          // AXE's button-name over the host: ZERO (the tip: 3 for a CSV)
+          const fired = await buttonNameFires(page, hostSel)
+          console.log(`${where}: axe button-name over the ${tier.width < 1024 ? 'sheet' : 'plane'}: ${fired.length} fired on ${JSON.stringify(fired.map((f) => f.split(' ')[0]))}`)
+          expect.soft(fired, `${where}: axe's button-name fires on nothing over the chip's host (m3-a: one verb's keys dropped reads 1)`).toEqual([])
+
+          // THE FLOOR by the pointer: under touch each verb 44 by 44 and the main verb 44 tall; with a mouse 24 by 24 and the row 32
+          const rowBox = (await chip.locator('.att-row').first().boundingBox())!
+          const verbSel = `${hostSel} .att:first-of-type .att-actions button`
+          const boxes = await hitBoxes(page, verbSel)
+          const mainBox = await chip.locator('.att-main').first().evaluate((el) => {
+            const r = el.getBoundingClientRect()
+            return [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10]
+          })
+          console.log(`${where}: the row ${Math.round(rowBox.height * 10) / 10} tall; the main verb ${mainBox.join(' by ')}; the verbs ${JSON.stringify(boxes.map((b) => ({ name: b.name, hit: b.hit, painted: b.painted })))}`)
+          expect.soft(boxes.length, `${where}: the verbs are on the page`).toBe(names.length)
+          if (tier.touch) {
+            for (const b of boxes) {
+              expect.soft(b.hit, `${where}: "${b.name}" is on the page, hit from its centre`).not.toBeNull()
+              expect.soft(b.hit![0], `${where}: "${b.name}" hits 44 wide (m3-b: the width line's floor never fired at 820 and 1024 touch)`).toBeGreaterThanOrEqual(44)
+              expect.soft(b.hit![1], `${where}: "${b.name}" hits 44 tall`).toBeGreaterThanOrEqual(44)
+            }
+            expect.soft(mainBox[1], `${where}: the main verb stands 44 tall`).toBeGreaterThanOrEqual(44)
+            expect.soft(Math.round(rowBox.height), `${where}: the row stands 48 tall`).toBe(48)
+          } else {
+            for (const b of boxes) {
+              expect.soft(b.painted, `${where}: "${b.name}"'s painted box stays 24 square with a mouse (m3-c: the floor ungated)`).toEqual([24, 24])
+              expect.soft(b.hit![0], `${where}: "${b.name}" hits 24 wide`).toBeGreaterThanOrEqual(24)
+              expect.soft(b.hit![1], `${where}: "${b.name}" hits 24 tall`).toBeGreaterThanOrEqual(24)
+            }
+            expect.soft(Math.round(rowBox.height), `${where}: the row stays 32 tall with a mouse`).toBe(32)
+          }
+
+          // THE FULLSCREEN (task 0.2's reading): opened by its verb (the chip's fullscreen icon), its three verbs named
+          const fsVerb = page.locator(`${hostSel} .att .att-actions button[aria-label^="Open "], ${hostSel} .att .att-actions span[title^="Open "] button`).first()
+          await expect.soft(fsVerb, `${where}: the chip's fullscreen verb`).toBeVisible()
+          if (await fsVerb.isVisible().catch(() => false)) {
+            if (tier.touch) await fsVerb.tap()
+            else await fsVerb.click()
+          }
+          const modal = page.locator('[data-testid="tor-fullscreen"]')
+          await expect.soft(modal, `${where}: the fullscreen opens by its verb`).toBeVisible()
+          await expect.soft(modal.locator('[data-testid="att-modal"]'), `${where}: the fullscreen carries the attachment's body`).toBeVisible()
+          await page.waitForTimeout(400)
+          const headVerbs = modal.locator('.tor-fs-actions button:not([data-testid="tor-fullscreen-close"])')
+          const headNames = await headVerbs.evaluateAll((els) => els.map((b) => ({ aria: b.getAttribute('aria-label'), title: b.getAttribute('title'), wrapper: b.parentElement?.closest('span[title]')?.getAttribute('title') ?? null })))
+          console.log(`${where}: the fullscreen header's ${headNames.length} verbs: ${JSON.stringify(headNames)}`)
+          // the header carries the chip's verbs MINUS fullscreen (it is the fullscreen): two for a CSV at rest, three in source mode
+          expect.soft(headNames.length, `${where}: the header renders the chip's verbs but the fullscreen one (by source: the switch, the syntax toggle, the download)`).toBe(names.length - 1)
+          for (const [i, n] of headNames.entries()) {
+            expect.soft(n.aria?.trim() ?? '', `${where}: the header's verb ${i + 1} carries an accessible name`).not.toBe('')
+            expect.soft(n.wrapper, `${where}: the header's verb ${i + 1}'s wrapper carries no title of its own`).toBeNull()
+          }
+          const headFired = await buttonNameFires(page, '[data-testid="tor-fullscreen"]')
+          console.log(`${where}: axe button-name over the fullscreen: ${headFired.length} fired on ${JSON.stringify(headFired.map((f) => f.split(' ')[0]))}`)
+          expect.soft(headFired, `${where}: axe's button-name fires on nothing over the fullscreen`).toEqual([])
+          const headBoxes = await hitBoxes(page, '[data-testid="tor-fullscreen"] .tor-fs-actions button:not([data-testid="tor-fullscreen-close"])')
+          console.log(`${where}: the fullscreen header's verbs ${JSON.stringify(headBoxes.map((b) => ({ name: b.name, hit: b.hit, painted: b.painted })))}`)
+          if (tier.touch) {
+            for (const b of headBoxes) {
+              expect.soft(b.hit, `${where}: the header's "${b.name}" is on the page`).not.toBeNull()
+              expect.soft(b.hit![0], `${where}: the header's "${b.name}" hits 44 wide`).toBeGreaterThanOrEqual(44)
+              expect.soft(b.hit![1], `${where}: the header's "${b.name}" hits 44 tall`).toBeGreaterThanOrEqual(44)
+            }
+          } else {
+            for (const b of headBoxes) expect.soft(b.painted, `${where}: the header's "${b.name}"'s painted box stays 24 square with a mouse`).toEqual([24, 24])
+          }
+          // close: the × is the primitive's (only when the fullscreen opened)
+          if (await modal.isVisible().catch(() => false)) {
+            await modal.getByTestId('tor-fullscreen-close').click()
+            await expect.soft(modal, `${where}: the × closes the fullscreen`).toBeHidden()
+          }
+          await clean(`${where}: zero failed fetches`)
+        })
+      })
+    }
+  })
+}

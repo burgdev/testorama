@@ -215,8 +215,9 @@ describe('adversarial: scripts never execute, app storage stays unreachable', ()
     const w = mountChip(htmlLink())
     await openChip(w)
     const att = w.find('[data-testid="att-chip-html"]').element.closest('.att') as HTMLElement
-    const expand = [...att.querySelectorAll('.att-actions span[title^="Open"]')].pop() as HTMLElement
-    expand.querySelector('button')!.click()
+    // fix-narrow-tier-overflow, item 3: the verb carries its own name (the wrapper's title is gone)
+    const expand = [...att.querySelectorAll('.att-actions button[title^="Open"]')].pop() as HTMLElement
+    expand.click()
     await flushPromises()
     await flushPromises()
 
@@ -242,8 +243,9 @@ describe('honest degradation + the source toggle', () => {
     expect(w.find('[data-testid="att-preview-html"]').text()).toContain('too large for inline preview')
 
     const att = w.find('[data-testid="att-chip-html"]').element.closest('.att') as HTMLElement
-    const expand = [...att.querySelectorAll('.att-actions span[title^="Open"]')].pop() as HTMLElement
-    expand.querySelector('button')!.click()
+    // fix-narrow-tier-overflow, item 3: the verb carries its own name (the wrapper's title is gone)
+    const expand = [...att.querySelectorAll('.att-actions button[title^="Open"]')].pop() as HTMLElement
+    expand.click()
     await flushPromises()
     const modal = document.querySelector('[data-testid="att-modal"]')
     expect(modal!.querySelector('iframe.att-html-frame')).toBeNull()
@@ -269,7 +271,7 @@ describe('honest degradation + the source toggle', () => {
 
     // the eye/code IconButton (a preact island) swaps the mode
     const att = w.find('[data-testid="att-chip-html"]').element.closest('.att') as HTMLElement
-    const srcToggle = att.querySelector('span[title="Source code"] button') as HTMLButtonElement
+    const srcToggle = att.querySelector('.att-actions button[title="Source code"]') as HTMLButtonElement
     srcToggle.click()
     await flushPromises()
     expect(w.find('[data-testid="att-preview-text"]').exists()).toBe(true)

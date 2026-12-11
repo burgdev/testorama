@@ -509,6 +509,15 @@ const label = computed(() =>
                  The cursor's option is the listbox's ONE aria-selected
                  option (the pick is told by the trigger's name and the
                  current row's own style); the hover moves the cursor. -->
+            <!-- THE ROW CARRIES ITS WHOLE NAME IN TITLE (fix-narrow-tier-
+                 overflow, item 2): `.mst-opt-name` is ellipsized and the row
+                 took no title (a 97-character name showed 236 of 614px at
+                 1440 and at 390): the house's pattern for an ellipsis (the
+                 trigger's own title, the table's name cell, the id's full
+                 id). The milestone rows alone: the create and clear rows
+                 carry none (their text is the reader's typed name or
+                 "Unassigned": never cut). The accessible name is already the
+                 row's text; the title serves the sighted pointer -->
             <button
               :id="optionId(opt)"
               type="button"
@@ -517,6 +526,7 @@ const label = computed(() =>
               role="option"
               :aria-selected="i === cursorIndex"
               :tabindex="-1"
+              :title="opt.kind === 'milestone' ? opt.name : undefined"
               :data-testid="`mst-opt-${opt.kind}`"
               :disabled="acting"
               @mouseenter="cursorKey = optionKey(opt)"

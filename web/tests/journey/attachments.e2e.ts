@@ -62,7 +62,8 @@ test('echarts attachment: opens and renders a live chart', async ({ page, clean 
   // inside the row `.att`), scoped to the panel like the chip.
   await chip.click()
   await chip.hover()
-  await panel.locator('.att', { hasText: 'chart.echarts.json' }).locator('[title*="fullscreen"]').click()
+  // fix-narrow-tier-overflow, item 3: the fullscreen verb carries its own name (the wrapper's title is gone)
+  await panel.locator('.att', { hasText: 'chart.echarts.json' }).locator('button[title*="fullscreen"]').click()
   const modal = page.getByTestId('att-modal')
   await expect(modal).toBeVisible()
   const canvas = modal.locator('canvas').first()
@@ -144,7 +145,8 @@ test('html attachment: the PAGE renders in the sandbox; scripts never execute; a
 
   // the source toggle stays available (the owner's escape hatch)
   await chip.hover()
-  await page.locator('[title="Source code"] button').click()
+  // fix-narrow-tier-overflow, item 3: the switch carries its own name (the wrapper's title is gone)
+  await page.locator('button[title="Source code"]').click()
   await expect(page.getByTestId('att-preview-text')).toBeVisible()
   clean('source view toggles')
 })

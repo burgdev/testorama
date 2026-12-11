@@ -2934,3 +2934,94 @@ describe('the third contrast batch (fix-contrast-sites-3): each site measures at
     }
   })
 })
+
+// ── fix-narrow-tier-overflow, item 7 (design 4): A GHOST VERB's HOVER KEEPS
+// THE FAMILY'S MARGIN ON ANY GROUND. THE FINDING (design 0, item 7): with the
+// pointer on a ghost verb that sits on a hovered row, the row's hover wash and
+// the verb's own stack (18.6 per cent of the ink each, dark) and the label
+// read 4.5028:1 dark (`#e8eeed` on `#646d6d`), a hair over the gate's floor and
+// under the family's thinnest legitimate pair (the overlay's hovered pair in
+// dark, 7.0801: the margin, at least 7:1 wherever a ghost verb sits). THE
+// RULING: in the dark theme the family's hover paints its wash over
+// `--color-bg-overlay` (a `background-color` under a flat `background-image`
+// layer, the entity-id chip's shape; the danger family's dark-only rule is
+// the precedent): the hovered verb's ground is its own, the doubled wash is
+// hidden under it. The light theme is untouched (its doubled pair, 10.2345,
+// has no finding). THE SPECIFICITY (0,6,0) outranks every scoped hover rule on
+// a `.tor-btn.ghost` in dark (hazard 8). THE MUTANTS: m7-a the rule dropped;
+// m7-b the token swapped to `--color-bg-primary`; m7-c the dark scope dropped
+// (the light theme's box moves too). The page is entityIdPrefixOnFill.e2e.ts
+// (P7.2); this pin reads base.css and measures the site on the rules' tokens.
+// ──────────────────────────────────────────────────────────────────────
+describe("a ghost verb's hover keeps the family's margin on any ground (fix-narrow-tier-overflow, item 7; P7.1): the dark rule's shape, the base hover rule kept, the site measured", () => {
+  const DARK_SCOPE = ":root[data-theme='dark']"
+  const GHOST_BASE = '.tor-btn.ghost:hover:not(:disabled)'
+  const GHOST_DARK = `${DARK_SCOPE} ${GHOST_BASE}`
+  const WASH_FLAT = 'linear-gradient(var(--color-control-bg-hover), var(--color-control-bg-hover))'
+  const MARGIN = 7
+
+  /** the dark rule's two tokens: its ground (background-color) and its wash (the flat layer's stop) */
+  const darkTokens = (): { ground: string | null; wash: string | null } => {
+    const ground = soleToken(ruleDecl(baseCss, GHOST_DARK, 'background-color'))
+    const image = ruleDecl(baseCss, GHOST_DARK, 'background-image')
+    const wash = (image && /^linear-gradient\(var\((--[a-zA-Z0-9-]+)\), var\(\1\)\)$/.exec(image)?.[1]) ?? null
+    return { ground, wash }
+  }
+
+  it('P7.1 (the shape): base.css holds ONE dark-scoped ghost hover rule, declaring background-color: var(--color-bg-overlay) under a flat background-image layer of --color-control-bg-hover, and no background shorthand', () => {
+    const rules = ruleTexts(baseCss)
+    const holds = rules.filter((r) => ruleHolds(r, GHOST_DARK))
+    expect(holds, 'exactly one rule carries the dark-scoped selector (m7-c drops the scope; m7-a the rule)').toHaveLength(1)
+    expect(soleToken(ruleDecl(baseCss, GHOST_DARK, 'background-color')), 'the ground is the overlay token (m7-b swaps it)').toBe('--color-bg-overlay')
+    expect(ruleDecl(baseCss, GHOST_DARK, 'background-image'), 'the wash rides a flat background-image layer of the control hover token').toBe(WASH_FLAT)
+    expect(ruleDecl(baseCss, GHOST_DARK, 'background'), 'no background shorthand (it would repaint the ground as one declaration: the entity-id chip\'s shape is two layers)').toBeNull()
+    // the danger family's dark-only rule is the precedent and stands beside it, untouched
+    expect(rules.some((r) => ruleHolds(r, `${DARK_SCOPE} .tor-btn.danger:active:not(:disabled)`)), 'the danger family\'s dark-only rule stands').toBe(true)
+    // the base hover rule stands BEFORE it (the cascade's order at equal specificity never decides here: the dark rule outranks by scope)
+    const baseAt = rules.findIndex((r) => ruleHolds(r, GHOST_BASE) && /background\s*:/.test(r.body))
+    const darkAt = rules.findIndex((r) => ruleHolds(r, GHOST_DARK))
+    expect(baseAt, 'the base hover rule exists').toBeGreaterThanOrEqual(0)
+    expect(darkAt, 'the dark rule is declared after the base hover rule').toBeGreaterThan(baseAt)
+  })
+
+  it('P7.1 (the base rule kept): the family\'s base hover rule keeps its wash and its ink — background: var(--color-control-bg-hover), color: var(--color-text-primary) — and the dark rule declares no color of its own', () => {
+    expect(ruleDecl(baseCss, GHOST_BASE, 'background'), 'the base hover wash').toBe('var(--color-control-bg-hover)')
+    expect(soleToken(ruleDecl(baseCss, GHOST_BASE, 'color')), 'the base hover ink').toBe('--color-text-primary')
+    expect(ruleDecl(baseCss, GHOST_DARK, 'color'), 'the dark rule moves the ground alone: the ink stays the base rule\'s').toBeNull()
+    // the light theme: no rule of the family keys on the light scope
+    expect(ruleTexts(baseCss).some((r) => selectorList(r.selector).some((s) => s.startsWith(":root:not([data-theme='dark'])") && s.includes('.tor-btn.ghost'))), 'no light-scoped rule of the ghost family (the light theme is untouched)').toBe(false)
+  })
+
+  it('P7.1 (the site): in dark the label over [the overlay, the verb\'s ground, its wash] measures at least 4.5 and at the family\'s margin of 7 (about 7.08: the overlay\'s own hovered pair); in light the base wash over the overlay reads about 12.92, unchanged', () => {
+    const { ground, wash } = darkTokens()
+    expect(ground, 'the dark rule names a ground token').not.toBeNull()
+    expect(wash, 'the dark rule names a wash token').not.toBeNull()
+    const overlay = parseCssColor(resolveWithTokens('--color-bg-overlay', 'dark'))
+    const groundColor = parseCssColor(resolveWithTokens(ground!, 'dark'))
+    const ink = parseCssColor(resolveWithTokens(soleToken(ruleDecl(baseCss, GHOST_BASE, 'color'))!, 'dark'))
+    expect(overlay && groundColor && ink, 'every token resolves to a measurable colour').toBeTruthy()
+    // THE GROUND IS OPAQUE and hides the doubled wash under it: the stack stands on the verb's own ground
+    expect(groundColor![3], 'the ground is opaque').toBe(1)
+    expect(ground, 'the hovered verb\'s ground is the overlay token itself (the planes that paint it keep the tip\'s box pixel for pixel)').toBe('--color-bg-overlay')
+    const stack = compositeFill('dark', 'control-hover', groundColor!)
+    expect(stack, 'the wash composites over the ground').not.toBeNull()
+    expect(toHex(stack!), 'the dark hovered box is #465050 (the canvas #373d3c, a card #3b4242, a raised card #414a49 move to it)').toBe('#465050')
+    const dark = contrast(ink!, stack!)
+    console.log(`ghost hover: dark ${dark.toFixed(4)}:1 (the ink ${toHex(ink!)} on ${toHex(stack!)})`)
+    expect(dark, `dark: the label over [the overlay, its ground, its wash] measures at least ${MARGIN}:1 (${dark.toFixed(2)})`).toBeGreaterThanOrEqual(MARGIN)
+    expect(dark, 'dark about 7.08').toBeCloseTo(7.08, 1)
+    // THE TIP's doubled wash, for the record: two hover washes over the overlay read about 4.50 (the finding)
+    const doubled = compositeFill('dark', 'control-hover', compositeFill('dark', 'control-hover', overlay!)!)
+    expect(contrast(ink!, doubled!), 'the tip\'s doubled wash reads about 4.50 in dark').toBeCloseTo(4.5, 1)
+    // LIGHT: untouched — the base rule's wash over the overlay (no dark ground, no dark rule)
+    const overlayL = parseCssColor(resolveWithTokens('--color-bg-overlay', 'light'))
+    const inkL = parseCssColor(resolveWithTokens('--color-text-primary', 'light'))
+    const washL = compositeFill('light', 'control-hover', overlayL!)
+    const light = contrast(inkL!, washL!)
+    console.log(`ghost hover: light ${light.toFixed(4)}:1 (the ink ${toHex(inkL!)} on ${toHex(washL!)})`)
+    expect(light, 'light: the base wash over the overlay reads about 12.92').toBeCloseTo(12.92, 1)
+    // FAIL-CLOSED: a drifted wash literal skips the stack (never a NaN pass)
+    const drifted = compositeFill('dark', 'control-hover', groundColor!, driftSlot('--color-control-bg-hover', 'oklch(0.5 0.1 200 / 18.6%)', 'dark'))
+    expect(drifted, 'a drifted wash literal does not composite').toBeNull()
+  })
+})

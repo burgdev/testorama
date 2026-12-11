@@ -970,3 +970,41 @@ describe('fix-house-picker-models-2: the model under an IME\'s key; the settle\'
     }
   })
 })
+
+// ── fix-narrow-tier-overflow, item 2 (design 1.2, P2.1): THE MILESTONE ROW
+// CARRIES ITS WHOLE NAME IN TITLE. THE FINDING (design 0, item 2): a
+// 97-character name showed 236 px of 614 at 1440 and at 390, and neither the
+// row nor its name span carried a title (the trigger's was whole):
+// `.mst-opt-name` is ellipsized and the option row never took one. THE RULING:
+// each milestone row carries `:title="opt.name"` (the house's pattern for an
+// ellipsis: the table's name cell, the trigger, the id's full id); the create
+// and clear rows carry none (their text is the reader's typed name or
+// "Unassigned": never cut). The accessible name is already the row's text:
+// the title serves the sighted pointer. THE MUTANTS: m2-a the title dropped;
+// m2-b the title bound on the name span (the row's is the one tooltip).
+// ──────────────────────────────────────────────────────────────────────
+describe('the milestone row carries its whole name in title (fix-narrow-tier-overflow, item 2; P2.1)', () => {
+  it('P2.1: a long and a short milestone listed: each milestone ROW\'s title is its name and its name span carries none; the create and clear rows carry no title', async () => {
+    const LONG = 'Release 2.0 the platform migration with the rebuilt ingestion pipeline and the new report anatomy'
+    expect(LONG.length, 'the fixture\'s long name is 97 characters').toBe(97)
+    stubList([mst({ id: 'mst_long', name: LONG })])
+    // an assigned run: the clear row stands on the list at the open
+    const w = mount(MilestoneCombobox, { props: { project: 'demo', testrunId: 'l1', milestone: { id: 'mst_open', name: '1.4.0', source: 'manual' } }, attachTo: document.body })
+    await openBox(w)
+    const milestoneRows = popAll('[data-testid="mst-opt-milestone"]')
+    expect(milestoneRows.map((r) => r.querySelector('.mst-opt-name')?.textContent?.trim()), 'the short and the long milestone are listed').toEqual(['1.4.0', LONG])
+    for (const r of milestoneRows) {
+      const name = r.querySelector('.mst-opt-name')?.textContent?.trim()
+      expect(r.getAttribute('title'), `the ROW's title is the whole name (${name?.slice(0, 24)}…)`).toBe(name)
+      expect(r.querySelector('.mst-opt-name')?.hasAttribute('title'), 'the name span carries no title of its own: the row\'s is the one tooltip (m2-b binds it here)').toBe(false)
+    }
+    const clear = popEl('[data-testid="mst-opt-clear"]')
+    expect(clear, 'the clear row stands on an assigned run\'s list').toBeTruthy()
+    expect(clear!.hasAttribute('title'), 'the clear row carries no title (its text, "Unassigned", is never cut)').toBe(false)
+    // the create row: a typed name no milestone matches
+    await typeInto('[data-testid="milestone-search"]', 'zzz brand-new')
+    const create = popEl('[data-testid="mst-opt-create"]')
+    expect(create?.textContent ?? '', 'the create row is raised').toContain('zzz brand-new')
+    expect(create!.hasAttribute('title'), 'the create row carries no title (its text is the reader\'s own typed name)').toBe(false)
+  })
+})

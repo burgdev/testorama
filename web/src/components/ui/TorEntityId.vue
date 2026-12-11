@@ -414,13 +414,27 @@ async function doCopy(): Promise<void> {
   position: absolute;
   inset: -6px; /* text mode: the 12px line + 2×6 = 24px */
 }
-/* the geometry the ::before pads */
+/* the geometry the ::before pads. THE RESET DECLARES THE WEIGHT ALONE
+ * (fix-narrow-tier-overflow, item 5): `font: inherit` here (scoped,
+ * 0,2,0) stood LATER than the root's size and line-height (equal
+ * specificity: the order won) and outranked `.tor-mono` (0,1,0), so the
+ * shorthand reset the family, the size, the line-height and the variant
+ * longhands on every button-mode id: the History chip read the host's IBM
+ * Plex Sans 13 / 19.5 (117 by 18), the styleguide's copy chip 15 / 22.5
+ * (142 by 18), its text-mode copy 114 by 22.5. The weight is the one
+ * longhand the grammar leaves to the host (the tip's behaviour kept: a
+ * host at 500 shows both modes 500); the family returns by `.tor-mono` (a
+ * class outranks the UA's `button` rule), the size and the line-height by
+ * the root rule: JetBrains Mono 12 / 12 on every mode — 107 by 18, 122 by
+ * 18 and 95 by 12 on the three mounts (the text mode's ::before insets
+ * were cut for this 12 px line: they now reach 24 tall on a fine pointer
+ * and 44 under a coarse one, as written). Never the shorthand again. */
 .tor-eid-btn {
   position: relative;
   border: 0;
   background: none;
   padding: 0;
-  font: inherit;
+  font-weight: inherit;
   cursor: pointer;
   appearance: none;
 }

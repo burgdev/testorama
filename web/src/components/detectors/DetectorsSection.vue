@@ -557,11 +557,16 @@ function onActivated(): void {
 
 <style scoped>
 .det {
-  /* the DET- chip's column: fixed, so every name starts at the same edge
-     whatever a chip's own width (the chip is the prefix, seven characters and a
-     copy mark, in the row's own text face; the column leaves it
-     little room: measured 115px before fix-contrast-sites-3 and 125px
-     after it, in 128px here) */
+  /* the DET- chip's column: fixed, so every name starts at the same edge —
+     TRUE FOR A CONSTANT-WIDTH CHIP ALONE, and only the id grammar's face is
+     constant. The chip (the prefix, seven characters and a copy mark) reads
+     `.tor-mono .tor-nums` at --tor-text-min since fix-narrow-tier-overflow:
+     the interactive reset's `font: inherit` read the row's proportional face
+     before it, and the real rows stood 121px and 120px by their glyphs (7
+     and 8px spare), a scratch mount 125px (3px). The grammar's chip stands
+     107px whatever the characters: 21px spare in the 128px here (115px
+     after fix-contrast-sites-3's padding). The fixed track follows the FACE,
+     never the id: a host that repainted the chip would outgrow it again */
   --det-id-col: 8rem;
   display: flex;
   flex-direction: column;

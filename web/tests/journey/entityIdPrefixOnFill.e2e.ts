@@ -60,6 +60,22 @@
  * chip) and the picker's (no link: its search answers ONE enabled
  * candidate). Idempotent by external ref, by title and by regex.
  *
+ * fix-narrow-tier-overflow ADDS TWO CELLS at 1440 (design 5, P5.2 and P7.2;
+ * the second page installer below carries their readers):
+ *   (f) P5.2, EVERY INTERACTIVE ID READS THE ID GRAMMAR'S FACE: the History
+ *       chip, the styleguide's copy chip and its text-mode copy compute the
+ *       `--tor-font-mono` family at 12 px and line 12 (the plain id beside
+ *       them the control; the link mode the same before and after), their
+ *       boxes 107 by 18, 122 by 18 and 95 by 12. ON THE TIP the interactive
+ *       reset's `font: inherit` read the host's face: IBM Plex Sans 13 / 19.5
+ *       (117 by 18) and 15 / 22.5 (142 by 18, 114 by 22.5).
+ *   (g) P7.2, A GHOST VERB's OWN HOVER KEEPS THE FAMILY'S MARGIN (at least
+ *       7:1) ON ANY GROUND: the pointer on the cursor row's verb reads 7.0 or
+ *       more (dark about 7.08; the tip's doubled wash read 4.5028), light
+ *       about 10.23 unchanged; the Milestones page's "Show archived" under
+ *       the pointer reads dark #465050 (the wash over the overlay), light
+ *       #ced4d5 unchanged.
+ *
  * THE MUTANTS (design 3): the picker's step-up dropped reds (a) and (b) in
  * dark (3.67:1); the prefix given its own color again reds (b), (c), (d);
  * the chip's ground repainted reds (e) in dark (3.86:1).
@@ -68,7 +84,11 @@
  * `0px`; the Attach verb's step-up dropped reds (a) in dark (axe on
  * `.rdl-cand-btn`, about 3.23:1, and the label's colour); the badge's
  * step-up dropped reds (c) in dark (axe on `.rdl-kind`, about 4.24:1, and
- * the badge's colour).
+ * the badge's colour). fix-narrow-tier-overflow: m5-a (`font: inherit`
+ * back), m5-b (`font-family: inherit` in its place) and m5-c (`tor-mono` off
+ * the copy button) red (f); m7-a (the dark rule dropped: 4.50), m7-b (its
+ * token swapped to bg-primary: dark #3b4242 on the canvas) and m7-c (the
+ * dark scope dropped: light #dfe3e3) red (g).
  */
 import { test, expect, appReady } from './helpers'
 import type { Locator, Page } from '@playwright/test'
@@ -337,6 +357,77 @@ function PAGE_TOOLS(): void {
   ;(window as unknown as { __eid: PageTools }).__eid = { pair, tokenColor, parse, ratio }
 }
 
+/** THE SECOND INSTALLER (fix-narrow-tier-overflow, cells (f) and (g)): the
+ *  painted surface UNDER an element as a hex (the hovered verb's own box: the
+ *  chain composited root to element, the same reader as `pair`), a font
+ *  token's computed family and size as the browser serializes them, and an
+ *  element's computed face. Reads `__eid.parse` (the first installer runs
+ *  before it). */
+interface EidExtraTools {
+  surfaceHex: (el: Element | null) => string | null
+  tokenFont: (name: string) => string
+  tokenSize: (name: string) => string
+  face: (el: Element | null) => { family: string; size: string; lineHeight: string } | null
+}
+
+function PAGE_TOOLS_EXTRA(): void {
+  const eid = () => (window as unknown as { __eid: PageTools }).__eid
+  const over = (top: number[], base: number[]): number[] => [0, 1, 2].map((k) => top[k]! * top[3]! + base[k]! * (1 - top[3]!))
+  const flatGradientStop = (image: string): string | null => {
+    if (!image.startsWith('linear-gradient(') || !image.endsWith(')')) return null
+    const inner = image.slice('linear-gradient('.length, -1)
+    let depth = 0
+    for (let i = 0; i < inner.length; i++) {
+      const ch = inner[i]!
+      if (ch === '(') depth++
+      else if (ch === ')') depth--
+      else if (ch === ',' && depth === 0) return inner.slice(0, i).trim()
+    }
+    return null
+  }
+  const painted = (el: Element): number[] | null => {
+    const nodes: Element[] = []
+    for (let n: Element | null = el; n; n = n.parentElement) nodes.unshift(n)
+    let surface: number[] = [255, 255, 255]
+    for (const n of nodes) {
+      const cs = getComputedStyle(n)
+      if (Number(cs.opacity) < 1) return null
+      const bg = eid().parse(cs.backgroundColor)
+      if (!bg) return null
+      surface = over(bg, surface)
+      if (cs.backgroundImage && cs.backgroundImage !== 'none') {
+        const stop = flatGradientStop(cs.backgroundImage)
+        const tint = stop ? eid().parse(stop) : null
+        if (!tint) return null
+        surface = over(tint, surface)
+      }
+    }
+    return surface
+  }
+  const surfaceHex = (el: Element | null): string | null => {
+    if (!el) return null
+    const surface = painted(el)
+    return surface ? `#${surface.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}` : null
+  }
+  const probe = (css: string): { family: string; size: string } => {
+    const p = document.createElement('span')
+    p.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;${css}`
+    document.body.appendChild(p)
+    const cs = getComputedStyle(p)
+    const read = { family: cs.fontFamily, size: cs.fontSize }
+    p.remove()
+    return read
+  }
+  const tokenFont = (name: string): string => probe(`font-family:var(${name})`).family
+  const tokenSize = (name: string): string => probe(`font-size:var(${name})`).size
+  const face = (el: Element | null) => {
+    if (!el) return null
+    const cs = getComputedStyle(el)
+    return { family: cs.fontFamily, size: cs.fontSize, lineHeight: cs.lineHeight }
+  }
+  ;(window as unknown as { __eidExtra: EidExtraTools }).__eidExtra = { surfaceHex, tokenFont, tokenSize, face }
+}
+
 /** THE ASSERTION of every cell: the prefix reads exactly the token's color
  *  on the page and measures at least AA over its painted surface */
 async function expectPrefix(
@@ -516,6 +607,7 @@ for (const theme of ['light', 'dark'] as const) {
           }
         }, theme)
         await page.addInitScript(PAGE_TOOLS)
+        await page.addInitScript(PAGE_TOOLS_EXTRA)
       })
 
       test("(a), (b): the picker's cursor row: axe's color-contrast fires on nothing (the Attach verb's label reads the primary tier at AA), and the prefix reads the secondary token at AA on the cursor's fill", async ({ page, clean }) => {
@@ -765,6 +857,117 @@ for (const theme of ['light', 'dark'] as const) {
           expect(Math.abs(pixelRatio! - hovered.ratio!), `${cell} (e): the compositing and the pixel agree to a sixth (${hovered.ratio} vs ${pixelRatio})`).toBeLessThanOrEqual(0.17)
           console.log(`shot ${cell} (e): ${shot} ; ${shotPressed}`)
           await clean(`${cell} (e): zero failed fetches`)
+        })
+
+        // ── fix-narrow-tier-overflow ───────────────────────────────────────
+        test("(f) P5.2: every interactive id computes the id grammar's face (the --tor-font-mono family at 12 px, line 12): the History chip, the styleguide's copy chip and its text-mode copy, their boxes 107 by 18, 122 by 18 and 95 by 12; the plain id beside them the control; the link mode the same", async ({ page, clean }) => {
+          test.setTimeout(90_000)
+          const world = await fixture()
+          await page.evaluate(() => document.fonts.ready)
+          const readFace = (loc: Locator) =>
+            loc.evaluate((el) => {
+              const t = (window as unknown as { __eidExtra: EidExtraTools }).__eidExtra
+              const r = el.getBoundingClientRect()
+              return { ...t.face(el)!, box: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10] as [number, number], mono: t.tokenFont('--tor-font-mono'), min: t.tokenSize('--tor-text-min') }
+            })
+          const expectGrammarFace = async (loc: Locator, where: string, box: [number, number]) => {
+            const f = await readFace(loc)
+            console.log(`eid-prefix ${cell} (f): ${where}: ${f.family} ${f.size} / line ${f.lineHeight}, box ${f.box.join(' by ')} (the grammar's: ${f.mono} ${f.min})`)
+            expect(f.family, `${where}: computes the --tor-font-mono family`).toBe(f.mono)
+            // the browser quotes a family name with a space: `"JetBrains Mono", ui-monospace, …`
+            expect(f.family.replace(/^["']/, '').startsWith('JetBrains Mono'), `${where}: the family's first face is JetBrains Mono`).toBe(true)
+            expect(f.size, `${where}: computes --tor-text-min (12px)`).toBe(f.min)
+            expect(f.min, 'the size token reads 12px on this page').toBe('12px')
+            expect(f.lineHeight, `${where}: line 1 of the 12px size`).toBe('12px')
+            expect(f.box, `${where}: the box`).toEqual(box)
+          }
+          // THE HISTORY TAB: the interactive chip (the button mode, chip variant) and the plain run id in the head (the control)
+          await openTab(page, world, MATCHED_RESULT, 'detail-tab-history', theme, cell)
+          const base = page.locator(`li.tor-row-on[data-testid="history-run-${world.run}"]`)
+          const chip = base.locator(`[data-testid="entity-id-defect-${world.defect}"]`)
+          await expect(chip, `${cell} (f): the History chip`).toHaveClass(/(^|\s)tor-eid-btn(\s|$)/)
+          await expectGrammarFace(chip, 'the History chip', [107, 18])
+          await expectGrammarFace(page.locator('.rp-sub span.tor-eid:not(.tor-eid-btn):not(.tor-eid-link)').first(), 'the plain run id beside it (the control)', [80, 12])
+          // THE STYLEGUIDE: the copy chip, its text-mode copy, the link mode, the plain id (the control)
+          await page.goto('/_styleguide?s=TorEntityId')
+          await page.getByTestId('styleguide').waitFor({ state: 'visible' })
+          await expect(page.locator('html'), `${cell} (f): the theme on the styleguide`).toHaveAttribute('data-theme', theme)
+          await page.evaluate(() => document.fonts.ready)
+          const copyChip = page.locator('[data-testid="styleguide"] button.tor-eid-btn.tor-eid-chip').first()
+          const textCopy = page.locator('[data-testid="styleguide"] button.tor-eid-btn:not(.tor-eid-chip)').first()
+          await expect(copyChip, `${cell} (f): the styleguide mounts a copy chip`).toBeVisible()
+          await expect(textCopy, `${cell} (f): the styleguide mounts a text-mode copy`).toBeVisible()
+          await expectGrammarFace(copyChip, "the styleguide's copy chip", [122, 18])
+          await expectGrammarFace(textCopy, "the styleguide's text-mode copy", [95, 12])
+          await expectGrammarFace(page.locator('[data-testid="styleguide"] a.tor-eid-link').first(), 'the link mode (the same before and after)', [80, 12])
+          await expectGrammarFace(page.locator('[data-testid="styleguide"] span.tor-eid:not(.tor-eid-plain)').first(), 'the plain id (the control)', [80, 12])
+          await clean(`${cell} (f): zero failed fetches`)
+        })
+
+        test('(g) P7.2: a ghost verb\'s own hover keeps the family\'s margin on any ground: the pointer on the cursor row\'s verb reads 7.0 or more (dark about 7.08; the tip 4.5028), light about 10.23; the Milestones page\'s "Show archived" under the pointer reads dark #465050, light #ced4d5', async ({ page, clean }) => {
+          test.setTimeout(90_000)
+          const world = await fixture()
+          await openTab(page, world, PICKER_RESULT, 'detail-tab-defects', theme, cell)
+          await page.getByTestId('result-defect-links-attach').first().click()
+          await expect(page.locator(PANEL).first(), `${cell} (g): the picker's panel`).toBeVisible()
+          await page.getByTestId('result-defect-links-picker-input').fill(WORD)
+          const cursor = page.locator(`${PANEL} [role="option"]`).first()
+          await expect(cursor, `${cell} (g): the cursor is parked on the candidate`).toHaveClass(/(^|\s)active(\s|$)/)
+          await page.evaluate(() => document.fonts.ready)
+          const verb = cursor.locator('.rdl-cand-btn')
+          expect(verb, `${cell} (g): the verb is the family's`).toHaveClass(/(^|\s)tor-btn(\s|$)/)
+          await expect(verb, `${cell} (g): the verb is the family's`).toHaveClass(/(^|\s)ghost(\s|$)/)
+          const read = (loc: Locator) =>
+            loc.evaluate((el) => {
+              const p = (window as unknown as { __eid: PageTools }).__eid.pair(el)
+              const surface = (window as unknown as { __eidExtra: EidExtraTools }).__eidExtra.surfaceHex(el)
+              return { colorRaw: p.colorRaw, ratio: p.ratio, note: p.note, surface, chain: p.chain.slice(-4), text: (el.textContent ?? '').trim() }
+            })
+          // AT REST on the keyboard's cursor row (the pointer off it): the control — unchanged by the ruling
+          const box = (await verb.boundingBox())!
+          await page.mouse.move(2, 2)
+          const rest = await read(verb)
+          console.log(`eid-prefix ${cell} (g): "${rest.text}" at rest on the cursor row: ${rest.colorRaw} over ${rest.surface} reads ${rest.ratio ?? 'UNMEASURED'}:1 over ${rest.chain.join(' < ')}${rest.note ? ` — ${rest.note}` : ''}`)
+          expect(rest.ratio, `${cell} (g) at rest: ${rest.note}`).not.toBeNull()
+          if (theme === 'dark') expect(rest.ratio!, `${cell} (g): dark about 5.02 at rest (the control)`).toBeCloseTo(5.02, 1)
+          if (theme === 'light') expect(rest.ratio!, `${cell} (g): light about 11.04 at rest (the control)`).toBeCloseTo(11.04, 1)
+          // THE POINTER ON THE VERB: its own hover on the cursor row's hover wash
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 })
+          expect(await verb.evaluate((el) => el.matches(':hover')), `${cell} (g): the pointer rests on the verb`).toBe(true)
+          await expect(cursor, `${cell} (g): the row is still the cursor's`).toHaveClass(/(^|\s)active(\s|$)/)
+          const hovered = await read(verb)
+          console.log(`eid-prefix ${cell} (g): "${hovered.text}" under the pointer on the cursor row: ${hovered.colorRaw} over ${hovered.surface} reads ${hovered.ratio ?? 'UNMEASURED'}:1 over ${hovered.chain.join(' < ')}${hovered.note ? ` — ${hovered.note}` : ''}`)
+          expect(hovered.ratio, `${cell} (g) hovered: ${hovered.note}`).not.toBeNull()
+          expect(hovered.ratio!, `${cell} (g): the label under the pointer measures at least 7:1 (the family's margin; the tip's doubled wash read 4.5028 dark)`).toBeGreaterThanOrEqual(7)
+          if (theme === 'dark') {
+            expect(hovered.ratio!, `${cell} (g): dark about 7.08 under the pointer`).toBeCloseTo(7.08, 1)
+            expect(hovered.surface?.toLowerCase(), `${cell} (g): dark — the hovered verb's box is its own ground: #465050`).toBe('#465050')
+          }
+          if (theme === 'light') expect(hovered.ratio!, `${cell} (g): light about 10.23 under the pointer (unchanged)`).toBeCloseTo(10.23, 1)
+          // THE CANVAS GHOST: the Milestones page's "Show archived", under the pointer on the page's canvas
+          await page.goto('/projects/demo/milestones')
+          await appReady(page)
+          await expect(page.locator('html'), `${cell} (g): the theme on the Milestones page`).toHaveAttribute('data-theme', theme)
+          const show = page.getByTestId('milestones-show-archived')
+          await expect(show, `${cell} (g): "Show archived" stands on the Milestones page`).toBeVisible()
+          expect(await show.evaluate((el) => el.getAttribute('aria-pressed')), `${cell} (g): unpressed at rest`).toBe('false')
+          await page.mouse.move(2, 2)
+          await page.waitForTimeout(150)
+          const canvasRest = await read(show)
+          const sb = (await show.boundingBox())!
+          await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2, { steps: 4 })
+          expect(await show.evaluate((el) => el.matches(':hover')), `${cell} (g): the pointer rests on "Show archived"`).toBe(true)
+          const canvasHover = await read(show)
+          console.log(`eid-prefix ${cell} (g): "Show archived" on the canvas: at rest ${canvasRest.colorRaw} over ${canvasRest.surface} reads ${canvasRest.ratio ?? 'UNMEASURED'}:1; under the pointer ${canvasHover.colorRaw} over ${canvasHover.surface} reads ${canvasHover.ratio ?? 'UNMEASURED'}:1 over ${canvasHover.chain.join(' < ')}${canvasHover.note ? ` — ${canvasHover.note}` : ''}`)
+          expect(canvasHover.ratio, `${cell} (g) canvas hovered: ${canvasHover.note}`).not.toBeNull()
+          expect(canvasHover.ratio!, `${cell} (g): "Show archived" under the pointer measures at least 7:1`).toBeGreaterThanOrEqual(7)
+          expect(canvasHover.surface?.toLowerCase(), `${cell} (g): "Show archived" under the pointer on the canvas reads its ruled ground`).toBe(theme === 'dark' ? '#465050' : '#ced4d5')
+          // at rest the canvas ghost is the family's rest wash (14 per cent of the ink in dark) over the canvas: #2d3332 dark, #d6dcdd light,
+          // on the tip and after alike (the ruling moves the HOVER alone; the tip's hovered dark box read #373d3c, 5.02:1)
+          expect(canvasRest.surface?.toLowerCase(), `${cell} (g): at rest the canvas ghost keeps its rest box`).toBe(theme === 'dark' ? '#2d3332' : '#d6dcdd')
+          expect(canvasRest.ratio!, `${cell} (g): at rest the canvas ghost reads the secondary tier`).toBeGreaterThan(4.5)
+          await page.mouse.move(2, 2)
+          await clean(`${cell} (g): zero failed fetches`)
         })
       }
     })

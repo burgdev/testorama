@@ -310,3 +310,91 @@ describe('FilterGroupsEditor: the chip\'s remove takes the floor (the source pin
     expect(Object.keys(rulesOf(css)).some((sel) => sel.includes('.member-x::before')), 'no ::before of the remove outside a media query').toBe(false)
   })
 })
+
+// ── fix-narrow-tier-overflow, item 1 (design 1.1, P1.1): THE GROUP ROW's
+// VERBS ARE ONE UNIT WITH THE BOX FLOOR. THE FINDING (design 0, item 1): at
+// 390 touch the three row verbs hit 24 by 24 on every row, and a one-member
+// row with a wide chip SPLIT them (Move up and Move down on the chips' line,
+// Delete alone under): `.grow` wraps, and `.spacer` (flex: 1) and each
+// `.iconbtn` were separate flex items, so a line with room for one or two
+// verbs kept them and wrapped the rest with no spacer before them. THE RULING:
+// one container, `.grow-verbs` (inline-flex, the gap token, margin-left auto,
+// flex none), holds the three; the spacer span goes (its role is the
+// container's auto margin); under (pointer: coarse) each `.grow-verbs
+// .iconbtn` takes the BOX floor (min-width and min-height 44px: the `.ung-row`
+// precedent), never `tor-hit` (a band is refused by measure: a later
+// sibling's band eats the inset). HAZARD 1: the buttons are MOVED, never
+// re-created (the delete ref survives for the strip's focus return). THE
+// MUTANTS: m1-c the container unwrapped; m1-b the coarse block dropped; m1-d
+// tor-hit added to a verb (and m1-a, margin-left dropped, reds the margin
+// read). jsdom lays nothing out: this pin reads the DOM and the style; the
+// journey measures it (settings-filter-group-membership.e2e.ts, P1.2).
+// ──────────────────────────────────────────────────────────────────────
+describe('FilterGroupsEditor: the group row\'s verbs are one unit and take the box floor (fix-narrow-tier-overflow, item 1; P1.1): the source pin; the journey measures it', () => {
+  it('P1.1 F-unit: on every row the three verbs share ONE parent carrying grow-verbs, none wearing tor-hit, and no spacer stands anywhere; the delete ref survives the move (a cancelled strip returns focus to it); .grow-verbs declares margin-left: auto; under (pointer: coarse) .grow-verbs .iconbtn declares min-width and min-height: 44px', async () => {
+    // the journey's world: groups of 1, 2, 3 and 5 members
+    const groups = [
+      { id: 'solo', projectId: 'demo', name: 'Solo', position: 0, createdAt: 1, updatedAt: 1 },
+      { id: 'duo', projectId: 'demo', name: 'Duo', position: 1, createdAt: 1, updatedAt: 1 },
+      { id: 'trio', projectId: 'demo', name: 'Trio', position: 2, createdAt: 1, updatedAt: 1 },
+      { id: 'kitchen', projectId: 'demo', name: 'Kitchen sink', position: 3, createdAt: 1, updatedAt: 1 },
+    ]
+    const stored = [
+      row('s1', 'Blocking regressions', { group: 'Solo' }),
+      row('d1', 'Passed on mobile', { group: 'Duo' }), row('d2', 'Flaky on firefox', { group: 'Duo' }),
+      row('t1', 'Failed in CI', { group: 'Trio' }), row('t2', 'Smoke suite', { group: 'Trio' }), row('t3', 'Nightly android', { group: 'Trio' }),
+      ...['a', 'b', 'c', 'd', 'e'].map((k) => row(`k-${k}`, `${k}-tag`, { group: 'Kitchen sink' })),
+    ]
+    apiMock.mockImplementation((path: string) => {
+      if (path.endsWith('/settings/filter-groups')) return Promise.resolve({ data: groups })
+      if (path.endsWith('/filters')) return Promise.resolve({ data: stored.map((r) => ({ ...r })) })
+      return Promise.resolve({})
+    })
+    const w = await mountEditor()
+    const rows = w.findAll('[data-testid="fg-row"]')
+    expect(rows, 'the four groups render as rows').toHaveLength(4)
+    expect(rows.map((r) => r.findAll('.member-chip').length), 'the world: 1, 2, 3 and 5 members').toEqual([1, 2, 3, 5])
+    for (const [i, r] of rows.entries()) {
+      const verbs = r.findAll('.iconbtn')
+      expect(verbs.map((b) => b.attributes('aria-label')), `row ${i + 1}: the three row verbs`).toEqual(['Move up', 'Move down', 'Delete group'])
+      const parents = new Set(verbs.map((b) => b.element.parentElement))
+      expect(parents.size, `row ${i + 1}: the three verbs share ONE parent (m1-c unwraps them)`).toBe(1)
+      const parent = [...parents][0]!
+      expect(parent.classList.contains('grow-verbs'), `row ${i + 1}: the parent carries grow-verbs`).toBe(true)
+      expect(parent.tagName, 'the container is a span (the row\'s list-item grammar unchanged)').toBe('SPAN')
+      expect(verbs.every((b) => !b.classes('tor-hit')), `row ${i + 1}: no verb wears tor-hit (m1-d: a later sibling's band eats the inset)`).toBe(true)
+      // the verbs stand in the row's flow after the chips: the container is the row's LAST child while no strip is armed
+      expect(r.element.lastElementChild, `row ${i + 1}: the container is the row's last child (the confirm strip takes that place when armed)`).toBe(parent)
+    }
+    expect(w.find('.spacer').exists(), 'the spacer span is gone (its role is the container\'s auto margin)').toBe(false)
+
+    // HAZARD 1: the buttons were MOVED, never re-created — the delete ref survives: a cancelled strip returns focus to the row's Delete verb
+    const first = rows[0]!
+    const del = first.findAll('.iconbtn')[2]!.element as HTMLButtonElement
+    await del.click()
+    await flushPromises()
+    const strip = w.find(`[data-testid="fg-confirm-solo"]`)
+    expect(strip.exists(), 'the strip arms in place').toBe(true)
+    expect(del.isConnected, 'the trigger is v-if\'d away while the strip is open (the house\'s shape)').toBe(false)
+    await strip.find('[data-strip-cancel]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="fg-confirm-solo"]').exists(), 'the strip is gone').toBe(false)
+    const again = w.findAll('[data-testid="fg-row"]')[0]!.findAll('.iconbtn')[2]!.element as HTMLButtonElement
+    expect(again.isConnected).toBe(true)
+    expect(document.activeElement, 'the focus returned to the row\'s Delete verb (the ref survived the move into the container)').toBe(again)
+
+    // THE STYLE: the container's own four declarations
+    const base = rulesOf(STYLE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media\s*\([^)]*\)\s*\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, ''))
+    for (const declaration of ['display: inline-flex', 'gap: var(--tor-space-2)', 'margin-left: auto', 'flex: none']) {
+      expect(has(base['.grow-verbs'], declaration), `.grow-verbs declares ${declaration}`).toBe(true)
+    }
+    // under a coarse pointer: the box floor on the verb, by the container's scope; nothing of the floor outside that media
+    const coarse = rulesOf(mediaBodies('pointer: coarse').join('\n'))
+    expect(has(coarse['.grow-verbs .iconbtn'], 'min-width: 44px'), 'the coarse block gives the verb the 44 width (m1-b drops it)').toBe(true)
+    expect(has(coarse['.grow-verbs .iconbtn'], 'min-height: 44px'), 'the coarse block gives the verb the 44 height').toBe(true)
+    const css = STYLE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media\s*\([^)]*\)\s*\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, '')
+    expect(rulesOf(css)['.grow-verbs .iconbtn'], 'the floor stands under the pointer\'s media alone (never bare: the fine pointer keeps 24 by 24)').toBeUndefined()
+    expect(has(coarse['.grow'], 'min-height: 44px'), "the row's own standing box floor stays").toBe(true)
+    expect(has(coarse['.grow'], 'row-gap: 12px'), "the row's own standing line gap stays").toBe(true)
+  })
+})

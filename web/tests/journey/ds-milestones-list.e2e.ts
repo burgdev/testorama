@@ -35,9 +35,30 @@
  * The API writes are scoped to one milestone this journey creates and
  * deletes; the journeys that read the demo milestones never race it
  * (the archived row stays out of their default view).
+ *
+ * fix-narrow-tier-overflow (item 4, design 2 and design 5, P4.2) ADDS THE
+ * 1024 CELL: (a) the wrap is the containing block of its rows' positioned
+ * parts — on the tip the Actions head's screen-reader text (`span.tor-sr`,
+ * absolutely positioned, its containing block the document's) rode the
+ * overflowing table to its right edge and the document read 1080 in 1024 with
+ * the demo's two names and 1228 with a 97-character name (the touch layout
+ * viewport widened to it); now `documentElement.scrollWidth` equals
+ * `innerWidth` at 1024 with a mouse and with touch, and the wrap alone
+ * scrolls. (b) the tablet's floor: at 1024 touch the wide table's two
+ * triggers (the expand verb and the row menu's) hit 44 by 44 — the house's
+ * band and a 44 wide box — with the row's height a mouse's (53.9); at 1440
+ * touch 44 by 44; at 1440 with a mouse 24 by 24; at 820 touch the NARROW
+ * rows' two triggers keep their 24 by 24 boxes (the scope is the wide tier's
+ * table alone: the phone tier's own rows are returned, design 8). The
+ * journey's world: one 97-character milestone, created here and deleted
+ * after. ON THE TIP: the document 1080 and 1228; the verbs 24 by 24 at 1024
+ * touch. THE MUTANTS: m4-a the position dropped (1080 and 1228); m4-c the
+ * coarse block dropped (24 by 24); m4-d the floor on a width line (1440
+ * touch: 24 by 24); m4-e tor-hit off the trigger (44 by 24); m4-f the coarse
+ * rule unscoped (820 touch: 44 wide).
  */
 import { test, expect, appReady } from './helpers'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 const PROJECT = 'demo'
 const VW = { phone: 390, tablet: 820 }
@@ -267,5 +288,181 @@ for (const width of [1440, 390]) {
     expect(failures, `${width}: zero failed fetches`).toEqual([])
     clean(`the Re-derive panel at ${width}`)
     await context.close()
+  })
+}
+
+// ── fix-narrow-tier-overflow, item 4: the 1024 cell (design 2, P4.2) ───────
+
+/** the journey's long milestone: 97 characters (the spec lane's measure, design 0) */
+const LONG_NAME = 'Release 2.0 the platform migration with the rebuilt ingestion pipeline and the new report anatomy'
+
+/** the effective hit box of a control: from its centre, walk each way while elementFromPoint stays inside
+ *  the control (a clipping ancestor or a later sibling painting over it shrinks the measure, as a finger
+ *  would find it: the floors law; never a pseudo-element's computed height) */
+async function hitBoxOf(locator: Locator): Promise<{ w: number; h: number; painted: [number, number] } | null> {
+  return locator.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const cx = Math.floor(r.left + r.width / 2)
+    const cy = Math.floor(r.top + r.height / 2)
+    const inside = (x: number, y: number) => {
+      const hit = document.elementFromPoint(x, y)
+      return !!hit && (hit === el || el.contains(hit))
+    }
+    if (!inside(cx, cy)) return null
+    const walk = (dx: number, dy: number) => {
+      let n = 0
+      while (n < 200 && inside(cx + dx * (n + 1), cy + dy * (n + 1))) n++
+      return n
+    }
+    return { w: walk(-1, 0) + walk(1, 0) + 1, h: walk(0, -1) + walk(0, 1) + 1, painted: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10] }
+  })
+}
+
+/** the stored theme cleared before the app's scripts (the H1 recipe: the emulated media is the theme) */
+const clearStoredTheme = async (page: Page): Promise<void> => {
+  await page.addInitScript(() => {
+    localStorage.removeItem('testorama.theme')
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith('testorama.prefs.v1:')) continue
+      try {
+        const bucket = JSON.parse(localStorage.getItem(key) ?? 'null') as { values?: Record<string, unknown> } | null
+        if (bucket && typeof bucket === 'object' && bucket.values && typeof bucket.values === 'object' && 'theme' in bucket.values) {
+          delete bucket.values.theme
+          localStorage.setItem(key, JSON.stringify(bucket))
+        }
+      } catch {
+        /* not the store's shape: nothing to clear */
+      }
+    }
+  })
+}
+
+const LONG_TIERS = [
+  { name: '1024 with a mouse', width: 1024, height: 768, touch: false },
+  { name: '1024 with touch', width: 1024, height: 768, touch: true },
+  { name: '1440 with touch', width: 1440, height: 900, touch: true },
+  { name: '1440 with a mouse', width: 1440, height: 900, touch: false },
+  { name: '820 with touch', width: 820, height: 1180, touch: true },
+] as const
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`fix-narrow-tier-overflow P4.2 (${theme}): at 1024 the document stays innerWidth wide with a 97-character milestone and the wrap alone scrolls, mouse and touch; the wide table's two triggers hit 44 by 44 at 1024 and 1440 touch and 24 by 24 with a mouse; the narrow rows keep 24 by 24 at 820 touch`, async ({ browser, request }) => {
+    expect(LONG_NAME.length, 'the long milestone is 97 characters').toBe(97)
+    const baseURL = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
+    // THE DEMO's TWO NAMES at 1024, before the world's row lands (the tip's first reading: 1080)
+    {
+      const context = await browser.newContext({ baseURL, viewport: { width: 1024, height: 768 }, reducedMotion: 'reduce', colorScheme: theme })
+      const page = await context.newPage()
+      await clearStoredTheme(page)
+      await page.goto(`/projects/${PROJECT}/milestones`)
+      await appReady(page)
+      await page.waitForSelector('[data-testid="milestones-table"]')
+      await page.waitForTimeout(300)
+      console.log(`${theme} 1024 with a mouse, the demo's two names: documentElement.scrollWidth ${await page.evaluate(() => document.documentElement.scrollWidth)}, innerWidth ${await page.evaluate(() => window.innerWidth)}`)
+      await context.close()
+    }
+    // the world: one 97-character milestone through the public API, removed after
+    const created = await request.post(`${baseURL}/api/v1/projects/${PROJECT}/milestones`, { data: { name: LONG_NAME, kind: 'milestone' } })
+    expect(created.ok(), `the long milestone is created through the public API (${created.status()}: ${(await created.text()).slice(0, 160)})`).toBe(true)
+    const made = (await created.json()) as { data?: { id: string }; id?: string }
+    const msId = made.data?.id ?? made.id ?? ''
+    expect(msId, 'the long milestone is created').toBeTruthy()
+    try {
+      for (const tier of LONG_TIERS) {
+        const where = `${theme} ${tier.name}`
+        const context = await browser.newContext({ baseURL, viewport: { width: tier.width, height: tier.height }, hasTouch: tier.touch, isMobile: tier.touch, reducedMotion: 'reduce', colorScheme: theme })
+        const page = await context.newPage()
+        const failures: string[] = []
+        page.on('response', (r) => { if (r.status() >= 400 && !(r.request().method() === 'GET' && /\/api\/v1\/auth\/sessions$/.test(r.url()) && r.status() === 503)) failures.push(`${r.status()} ${r.request().method()} ${r.url()}`) })
+        page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
+        try {
+          await clearStoredTheme(page)
+          await page.goto(`/projects/${PROJECT}/milestones`)
+          await appReady(page)
+          await expect(page.locator('html'), `${where}: the theme`).toHaveAttribute('data-theme', theme)
+          await page.waitForSelector('[data-testid="milestones-table"]')
+          await expect(page.getByTestId(`milestone-row-${LONG_NAME}`), `${where}: the long milestone's row`).toBeVisible()
+          await page.evaluate(() => document.fonts.ready)
+          await page.waitForTimeout(300)
+          expect(await page.evaluate((pointer) => matchMedia(`(pointer: ${pointer})`).matches, tier.touch ? 'coarse' : 'fine'), `${where}: the pointer is the media`).toBe(true)
+
+          // (a) THE DOCUMENT stays the viewport's width; the wrap alone scrolls
+          const doc = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, inner: window.innerWidth, body: document.body.scrollWidth }))
+          const wrap = page.locator('[data-testid="milestones-table"]')
+          const scroll = await wrap.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, position: getComputedStyle(el).position }))
+          console.log(`${where}: documentElement.scrollWidth ${doc.scrollWidth}, innerWidth ${doc.inner}, body ${doc.body}; the wrap ${scroll.sw} in ${scroll.cw} (position ${scroll.position})`)
+          // SOFT: every leg of every tier is read and logged before the cell fails (the oracle reads every number on the tip)
+          expect.soft(doc.scrollWidth, `${where}: the document is not wider than the viewport (m4-a: 1080 with the demo's two names, 1228 with a 97-character name)`).toBe(doc.inner)
+          if (tier.width === 1024) {
+            // the tip's two readings, for the record of the fix: the Actions head's screen-reader text
+            const sr = await page.evaluate(() => [...document.querySelectorAll('[data-testid="milestones-table"] th .tor-sr')].map((el) => Math.round(el.getBoundingClientRect().right)))
+            console.log(`${where}: the Actions head's screen-reader texts' right edges ${JSON.stringify(sr)} (the wrap's right edge ${scroll.cw}): contained by the wrap`)
+            expect.soft(scroll.sw, `${where}: the wide table overflows its guard (the designed scroll from 1024 to about 1136)`).toBeGreaterThan(scroll.cw)
+            expect.soft(scroll.position, `${where}: the wrap is the containing block (position: relative)`).toBe('relative')
+          }
+          if (tier.width >= 1024) {
+            // (b) THE WIDE TABLE's TWO TRIGGERS on the long row
+            const row = page.getByTestId(`milestone-row-${LONG_NAME}`)
+            const expand = row.getByTestId(`milestone-expand-${LONG_NAME}`)
+            const menu = row.getByTestId(`milestone-menu-${LONG_NAME}`)
+            expect(await expand.evaluate((el) => el.closest('table.tbl') !== null), `${where}: the wide tier is the table`).toBe(true)
+            // the expand verb leads the table: read it at the wrap's left; then the Actions column: the wrap
+            // scrolls it into view before the trigger's sweep (hazard 5)
+            const rowH = (await row.boundingBox())!.height
+            const e = await hitBoxOf(expand)
+            await wrap.evaluate((el) => { el.scrollLeft = el.scrollWidth })
+            await page.waitForTimeout(150)
+            const m = await hitBoxOf(menu)
+            console.log(`${where}: the row ${Math.round(rowH * 10) / 10} tall; the expand verb hits ${JSON.stringify(e)}; the menu's trigger hits ${JSON.stringify(m)}`)
+            expect.soft(e, `${where}: the expand verb is on the page`).not.toBeNull()
+            expect.soft(m, `${where}: the trigger is on the page once the wrap scrolls its column into view`).not.toBeNull()
+            expect.soft(Math.round(rowH), `${where}: the row's height`).toBe(54)
+            // the hit boxes are FLOORS read by the house's sweep (a 24 box straddling 25 pixel rows reads 25: the tip's own
+            // reading at 1024 was 24 by 25 and 25 by 25 — nothing grew; a dropped floor reads under 44)
+            if (tier.touch) {
+              expect.soft(e!.w, `${where}: the expand verb hits 44 wide (m4-c: 24 by 24; m4-d: a width line)`).toBeGreaterThanOrEqual(44)
+              expect.soft(e!.h, `${where}: the expand verb hits 44 tall (m4-c)`).toBeGreaterThanOrEqual(44)
+              expect.soft(m!.w, `${where}: the menu's trigger hits 44 wide`).toBeGreaterThanOrEqual(44)
+              expect.soft(m!.h, `${where}: the menu's trigger hits 44 tall (m4-e: 44 by 24 without the band)`).toBeGreaterThanOrEqual(44)
+              // the box: 44 WIDE with its HEIGHT KEPT (the STYLEGUIDE's icon-only square trigger rule; the band carries the 44 height)
+              expect.soft(e!.painted[0], `${where}: the expand verb's painted box is 44 wide under a coarse pointer`).toBeCloseTo(44, 0)
+              expect.soft(e!.painted[1], `${where}: the expand verb's painted box keeps its 24 height under a coarse pointer`).toBeCloseTo(24, 0)
+              expect.soft(m!.painted[0], `${where}: the menu trigger's painted box is 44 wide under a coarse pointer`).toBeCloseTo(44, 0)
+              expect.soft(m!.painted[1], `${where}: the menu trigger's painted box keeps its 24 height under a coarse pointer`).toBeCloseTo(24, 0)
+            } else {
+              expect.soft(e!.w, `${where}: the expand verb hits 24 wide with a mouse`).toBeGreaterThanOrEqual(24)
+              expect.soft(e!.h, `${where}: the expand verb hits 24 tall with a mouse`).toBeGreaterThanOrEqual(24)
+              expect.soft(m!.w, `${where}: the menu's trigger hits 24 wide with a mouse`).toBeGreaterThanOrEqual(24)
+              expect.soft(m!.h, `${where}: the menu's trigger hits 24 tall with a mouse`).toBeGreaterThanOrEqual(24)
+              expect.soft(e!.painted[0], `${where}: the expand verb's painted box stays 24 wide with a mouse`).toBe(24)
+              expect.soft(m!.painted[0], `${where}: the trigger's painted box stays 24 wide with a mouse`).toBe(24)
+            }
+          } else {
+            // THE NARROW ROWS (820 touch): the two triggers keep their 24 by 24 boxes — the scope is the wide tier's table alone
+            const row = page.getByTestId(`milestone-row-${LONG_NAME}`)
+            const expand = row.getByTestId(`milestone-expand-${LONG_NAME}`)
+            const menu = row.getByTestId(`milestone-menu-${LONG_NAME}`)
+            expect(await expand.evaluate((el) => el.closest('table.tbl') === null), `${where}: the narrow tier is no table`).toBe(true)
+            const e = await hitBoxOf(expand)
+            const m = await hitBoxOf(menu)
+            const eBox = await expand.boundingBox()
+            const mBox = await menu.boundingBox()
+            console.log(`${where}: the narrow row's expand verb hits ${JSON.stringify(e)} (painted ${JSON.stringify(eBox && [eBox.width, eBox.height])}); the trigger hits ${JSON.stringify(m)} (painted ${JSON.stringify(mBox && [mBox.width, mBox.height])})`)
+            expect(eBox && mBox, `${where}: the two triggers are on the page`).toBeTruthy()
+            expect(eBox!.width, `${where}: the narrow expand verb's box stays 24 wide (m4-f: 44 wide)`).toBe(24)
+            expect(mBox!.width, `${where}: the narrow trigger's box stays 24 wide (m4-f: 44 wide)`).toBe(24)
+            expect(e!.w, `${where}: the narrow expand verb's hit stays the tip's (24 wide; m4-f: 44)`).toBeLessThan(44)
+            expect(m!.w, `${where}: the narrow trigger's hit stays the tip's (24 wide; m4-f: 44)`).toBeLessThan(44)
+          }
+          expect(failures, `${where}: zero failed fetches`).toEqual([])
+        } finally {
+          await context.close()
+        }
+      }
+    } finally {
+      // the world goes: the milestone is removed through the public API
+      const del = await request.delete(`${baseURL}/api/v1/projects/${PROJECT}/milestones/${encodeURIComponent(msId)}`)
+      expect([200, 204, 409], 'the long milestone is removed through the public API').toContain(del.status())
+    }
   })
 }
