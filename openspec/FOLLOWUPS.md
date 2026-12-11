@@ -29557,3 +29557,88 @@ the settle scroll against the landed cursor laws; the walks and the
 composition cells live). THE ROSTER: RUNNING (two on GLM-5.4: the code
 review; the UI review); PARKED (the implementer until its change
 closes). OPEN CHANGES: fix-house-picker-models-2 alone. IN FLIGHT: one.
+
+## Beat (06:40, Dec 11): THE PICKER BATCH's CODE REVIEW FIX-FIRST (two logic items, both measured; ten folds landed 8566da36); the fix round waits for the UI review (A10: one round answers both)
+
+THE CODE REVIEW (GLM-5.4; PRE-REVIEW): FIX-FIRST. WHAT IT RAN: the six
+unit specs with three law specs 423 passed and one skipped; seven more
+law files 89 passed (512 green in sixteen files); eight mutants replayed
+by the implementer's strings, eight of eight red (M1, M5, M9, M16, M20,
+M24, M26, M33; M5 and M9 red on the source law AND the composition
+cell); the jump mutant J1 on a build of its own: pin 10 four of four red
+by the minimal-scroll guard (the page guard vacuous: the page cannot
+scroll at either size); the landing's pin 10 and pin 11 cells eight
+passed; nine scratch jsdom cells on the dirty guard's roads (Cancel a
+host-driven close, no ask, no layer left; a second Escape over the ask
+idempotent; Keep editing keeps all; a rename equal to the name not
+dirty, a blank neither; the outer prop changed under an open dialog
+flips the drift, no user road found while the modal is up); the gates
+re-run (the vocabulary on 3136 files, the token lint, validate strict,
+the deltas check: both MODIFIED identical, ADDED absent); two builds
+under the compile slot, two serves on 8983, two stops by recorded pid.
+F1 (TorFilter.vue, onValueEditEsc and the value edit's binding): UNDER A
+DIRTY DIALOG's ASK a real Escape on a typed text-chip value edit is
+consumed by the stack (the ask shows) AND cancels the edit by its own
+hand (isComposing alone guards it; the .prevent modifier marks the key
+BEFORE the handler reads it), pulling the focus to the nested bar's
+input: measured ask true, dialog true, edit null, the active element the
+bar's input, keep false; Keep editing then lands on the panel, no
+field: against the ADDED requirement's 3b (closes NOTHING, the typed
+value kept under it, the focus on Keep editing): THE ROUND-3 FIND's OWN
+CLASS, which round 1 lettered for the blur alone (round 4 names this
+spot unmeasured). THE FIX, MEASURED ON ITS CLONE: the binding drops
+.prevent and the handler reads isComposing OR defaultPrevented, then
+preventDefault, then the cancel: keep true, the value kept (the ask's
+focus move takes the edit's blur-commit road into the draft the ask
+guards); the torFilter spec 94 green. ACCEPTANCE: a unit cell and its
+mutant (the guard dropped: the edit cancelled under the ask);
+TorFilterLane.vue's cancel is the returned twin (the design's 8e): the
+fix round may take it or the queue does. F2 (RunSwitcher.vue,
+watch(open)): THE OPEN DOES NOT SCROLL ON CACHED ROWS: watch(visible)
+is the only settle and visible never reads open; the panel's DOM is
+re-created per open (show is open OR closing), so the list stands at
+scrollTop nought with the cursor's home under it: reachable when the
+scope was widened in an earlier open (onlyRef never reset) or the
+current testrun sits deep in its lineage: jsdom nought calls at the
+reopen; Chromium at 1440 on its own build of the landing: the widening
+scrolled it (607, inside), the reopen scrollTop 0, inside false, 607 px
+under the fold; against the ADDED requirement's body (at the open: the
+home row): THE DESIGN's HAND ASSUMED THE WATCHER FIRES AT THE CACHED
+OPEN, true for the milestone picker alone. THE FIX, MEASURED: nextTick
+of scrollActive after settleCursor in watch(open): a no-op on the lazy
+open, one call at a cached open; the lane's 42 green. ACCEPTANCE: a
+unit cell and its mutant; pin 11 gains the open's own read. THE
+RULINGS: the close emit's removal DEAD CODE, RIGHT (the filter picker's
+one mount is the filter bar, whose listener was the struck branch's
+road; no host listens, no spec reads it); a rename equal to the name
+not dirty RIGHT (commitRename returns on equality; measured);
+scrollIntoView guarded by typeof RIGHT (the house pattern; never false
+in a browser); the condition root's restored handler by the source cell
+alone ACCEPTABLE (complete for the modifier form every struck site had,
+M11 dies on it; a dispatched cell IS feasible: optional for the fix
+round); the kept cancels: the blur behind both marks right, the
+text-mode clear behind isComposing alone right (its one host has no
+layer above it), THE VALUE EDIT WRONG BY MEASURE (F1); the eleven
+strikes complete; the dirty predicate true to the shell's contract; the
+prop-change risk real but this change's letter, no user road: a note;
+the settle scroll right at every settle in four hosts, the switcher
+wrong at the open (F2); the park right and consistent with the
+none-row ruling; the re-pins honest; TorFilter.vue's diff only its
+item's lines; no drive-by; A4 holds; the returned items NOT YET QUEUED
+(the post-landing beat lacks the design's section 8 returns: the
+master's debt, next beat). THE TEN FOLDS (A8), LANDED (8566da36): nine
+doubled comment markers across the five picker files (the JSDoc and
+line forms: one marker again) and closePopovers' comment, false since
+the strike (it names the programmatic close and the engine's report, the
+two callers left); the nine by word anchors (the prefixes inside the
+anchor's words: this morning's lesson), the tenth on its declared span
+(the word anchor found nothing on a balanced parenthesis: a helper
+limitation, noted, not chased); the helper is all-or-nothing (a problem
+holds every fold back); the six unit specs 297 green, eslint clean, the
+token lint OK (by its real command: scripts/token-lint.sh; a pnpm
+script of that name does not exist). THE REVIEWER ARCHIVED. THE TRAIN's
+CHECK: the builds, the cells and the WHOLE JOURNEY BATTERY green (rc 0;
+done 06:35), the unit-suite step running. THE UI REVIEW RUNNING (the
+fix round opens when it returns: ONE round answers both). IN FLIGHT:
+one. THE ROSTER: RUNNING one on GLM-5.4 (the UI review); PARKED the
+implementer until its change closes.
