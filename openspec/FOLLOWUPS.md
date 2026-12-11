@@ -30685,3 +30685,67 @@ reviewer archived. THE POPOVER BATCH waits for its UI review (GLM-5.3)
 and its train check (the journey battery running). THE ROSTER: RUNNING
 two (the narrow-tier implementation on 5.4; the popover UI review on
 5.3); PARKED the popover implementer. IN FLIGHT: two.
+
+## Beat (13:30, Dec 11): THE POPOVER BATCH CLOSED AND LIVE (archived 594ae6b7; both reviews approved; its train check green end to end: the unit suite 5225, journeys all; the demo rebuilt): FIFTEEN changes archived since Dec 10; ONE open
+
+THE UI REVIEW (GLM-5.3; PRE-REVIEW; its own two builds under the compile
+slot; its own servers on two private ports over a clean seed and the
+journey seed, stopped by their recorded pids; 60 shots before and 77
+after with a manifest; the implementer's manifest read first and every
+number of theirs re-measured reproduced exactly): APPROVED. ITEM 1 THE
+OPEN NEVER SCROLLS: 32 legs a build (two settings sections by four
+widths by two themes by pointer and Enter): before the scroll nought to
+467 at 390, 296 at 820, 322 at 1024, 65 at 1440 (the Labels section to
+484), the panel off-screen; after nought to nought on all 32, the panel
+on screen (19.2 to 378 at y 132 to 221 at 390; 824 to 1330 at 1440),
+the focus on the panel, Escape returning the focus with the scroll
+unmoved; readable: every probe on the panel hits the panel (the sticky
+nav at 1024 below it in order). ITEM 2 THE RETAKE: ten legs a build (the
+grouping picker, the run switcher, the quick filter's Enter leg; the
+clock-held two-to-four-millisecond clicks and real gaps of 14 to 177
+ms): before the ghost on all ten (no panel, one layer, aria-expanded
+false, the next click dead); after all ten green (the panel whole, one
+layer, expanded true, the focus inside; the next click closing, the one
+after opening fresh). ITEM 3 THE SHEETS: fourteen legs a build (the
+report's Defects sheet, the registry's, the nav's More; tap and Enter;
+both themes): before the focus on the layer root, the arrows and the
+pager dead; after the focus on the frame on every leg, the pick stepping
+with no tap into the body, the pager stepping, Escape in one key with
+the focus back on the trigger; NO RING THREE WAYS (the computed outline
+none; the forced four-pixel ring painting nought pixels outside the box
+against an inside control of 6112; the at-rest pairs differing only in
+the build stamp and live timestamps); the guard unit-pinned with its
+mutant red (no live payload exercises it: every sheet host grepped); axe
+nought on every open surface, both builds. ITEM 4 THE RE-PLACEMENT: the
+growth at 390 (14 px in the 374 px room): before 5.2 to 378, 2.8 px
+past the gutter; after 8.2 to 381 (a 3 px translate) within two frames,
+no flash; at 1440 (700 px): before 824 to 1550 with the document 1550;
+after 706 to 1432 (minus 118), the document 1440; the host-scrolls case
+with no live red on either build (the follower tracks its host one to
+one on every scroll, measured; the one container-scroll host passes no
+shift and its card following its host out of view is the host's own
+unchanged surface; a resize lawfully closes the popover): the
+host-move road pinned by the unit mutant, verified red in the lane's
+log; THE REVIEWER WITHDREW the brief's scroll demand with those
+receipts. IDLE COST: nought style writes over a second open; after the
+close no card, no wrapper, no layer; the observers dropped at the
+unmount. ITS RISKS (ledgered): a too-tall panel's lower part left to the
+reader's scroll (as on every non-scrolling page); the retake's report
+replaying the enter motion on the host-begun road as on the engine's;
+one observer pair an open panel, dropped at unmount; a payload relying
+on the root's focus would see the frame (none exists); the retake's race
+window the fade's 120 ms (the journey's clock method deterministic, the
+real gaps retook on every in-fade landing). THE CLOSE: the master's
+ticks (b7d6babc: thirty-one); the archive SIMULATED (three requirements
+MODIFIED: design-system's popover keyboard contract and law L38,
+web-ui-shell's modal containment; lost nought in both specs) and REAL
+(594ae6b7; 30 specs valid); the implementer ARCHIVED. THE TRAIN CHECK
+(ppr on 312c2334): DONE at 13:27 with every gate at nought: the
+journeys, THE WHOLE UNIT SUITE 320 files and 5225 passed with no
+unhandled error, the token lint, the vocabulary, the zones, validate,
+lint; the two commits after it comments alone. THE DEMO REBUILT: the
+bundle by hand under the slot, the restart building the binary (13:29):
+200 on 8670 serving the dist's own bundle (index-D5FlJyQ1.js); the tree
+clean. THE TALLY: FIFTEEN changes archived since Dec 10; ONE open (the
+narrow-tier batch, in its implementation). THE ROSTER: RUNNING one (the
+narrow-tier implementation on 5.4). IN FLIGHT: one.
