@@ -493,34 +493,45 @@ function elementClasses(attrs: string): string[] {
   return out
 }
 
+/** one words-bearing element under at least one fill rule, recorded by the
+ *  template arm (7b, fix-contrast-gate-mechanics): its own classes, its
+ *  ancestors' class lists in order (outermost first), and the placements
+ *  reaching it (same-element fills and ancestor fills). */
+interface WordsUnderFill {
+  classes: string[]
+  ancestorClasses: string[][]
+  placements: Placement[]
+}
+
 /** L21's template arm: walk a .vue <template> with a tag stack and
- *  collect every class that sits on a TEXT-BEARING element
- *  matching a fill rule (its own class set contains one of the fill
- *  token sets) or nested inside one — muted is a TEXT tier; icon-only
- *  glyphs (an svg/TorIcon with no words) sit outside a text law. Text
- *  is any non-tag, non-comment run of word characters inside the
- *  element (mustaches `{{ … }}` interpolate words — they count).
- *  Self-closing, void and comment tags handled. An element's classes
- *  (G3, fix-l21-scanner-class-fills) are its static `class` tokens UNION
- *  the tokens its `:class` / `v-bind:class` binding states literally
- *  (elementClasses): a token the binding may add is a class the element
- *  carries at times, read as present exactly as a static one. THE LIMIT
- *  THAT STAYS: a binding whose tokens are computed in script (a name, a
- *  member or call chain, a computed key, an interpolating template
- *  literal) states nothing. The map is PER PLACEMENT (G1,
- *  fix-web-followups design 4):
- *  each class maps to the fill rules that placed it — its own
- *  element's fill rules and every fill ancestor's — never to a flat
- *  set, so the exemption is read placement by placement (G1's for a
- *  same-element placement, G5's for an ancestor's). */
-function templateClassesUnderFill(content: string, fillRules: FillRule[]): Map<string, Placement[]> {
+ *  collect every words-bearing element matching a fill rule (its own
+ *  class set contains one of the fill token sets) or nested inside one
+ *  — muted is a TEXT tier; icon-only glyphs (an svg/TorIcon with no
+ *  words) sit outside a text law. Text is any non-tag, non-comment run
+ *  of word characters inside the element (mustaches `{{ … }}` interpolate
+ *  words — they count). Self-closing, void and comment tags handled. An
+ *  element's classes (G3, fix-l21-scanner-class-fills) are its static
+ *  `class` tokens UNION the tokens its `:class` / `v-bind:class` binding
+ *  states literally (elementClasses): a token the binding may add is a
+ *  class the element carries at times, read as present exactly as a
+ *  static one. THE LIMIT THAT STAYS: a binding whose tokens are computed
+ *  in script (a name, a member or call chain, a computed key, an
+ *  interpolating template literal) states nothing. Returns BOTH the
+ *  per-element records (for 7b's per-part matching of class-only muted
+ *  rules) and the coarse first-class map (the fallback for a muted rule
+ *  carrying a non-class-only part). */
+function templateUnderFill(content: string, fillRules: FillRule[]): {
+  byClass: Map<string, Placement[]>
+  elements: WordsUnderFill[]
+} {
   const tpl = /<template[^>]*>([\s\S]*)<\/template>/.exec(content)?.[1]
-  const under = new Map<string, Placement[]>()
-  if (!tpl) return under
+  const byClass = new Map<string, Placement[]>()
+  const elements: WordsUnderFill[] = []
+  if (!tpl) return { byClass, elements }
   const own = (classes: string[]): FillRule[] => fillRules.filter((r) => r.tokens.every((t) => classes.includes(t)))
   const place = (c: string, rules: Placement[]): void => {
     if (rules.length === 0) return
-    under.set(c, [...(under.get(c) ?? []), ...rules])
+    byClass.set(c, [...(byClass.get(c) ?? []), ...rules])
   }
   // the open-element stack as PARALLEL arrays (classes / paints-a-fill
   // / bears-words / the fill ANCESTORS' rules): element state is read
@@ -548,9 +559,14 @@ function templateClassesUnderFill(content: string, fillRules: FillRule[]): Map<s
         // words-bearer too)
         if (bearsWords && stWords.length) stWords[stWords.length - 1] = true
         // G1 and G5, PER PLACEMENT: the element's own fill rules and every
-        // fill ancestor's each place the class
+        // fill ancestor's each place the element / class
         if (bearsWords && (fill || ancestors.length)) {
-          for (const c of classes) place(c, [...own(classes).map((rule) => ({ rule, sameElement: true })), ...ancestors.map((rule) => ({ rule, sameElement: false }))])
+          const placements: Placement[] = [
+            ...own(classes).map((rule) => ({ rule, sameElement: true })),
+            ...ancestors.map((rule) => ({ rule, sameElement: false })),
+          ]
+          elements.push({ classes, ancestorClasses: stClasses.map((x) => [...x]), placements })
+          for (const c of classes) place(c, placements)
         }
       }
       continue
@@ -574,7 +590,7 @@ function templateClassesUnderFill(content: string, fillRules: FillRule[]): Map<s
       : []
     stAncestors.push(parent)
   }
-  return under
+  return { byClass, elements }
 }
 
 /** waiver-filter override: `runLaw(law, files, false)` counts EVERY
@@ -796,6 +812,114 @@ function torIconTags(view: string): { tag: string; at: number }[] {
       i++
     }
     out.push({ tag: view.slice(m.index, i + 1), at: m.index })
+  }
+  return out
+}
+
+// ── L21 shared grammar constants & helpers (per-file + cross-file G7) ──────
+const L21_FILL_BG = /background(?:-color)?\s*:\s*[^;]*var\(--color-(?:control-bg[a-z-]*|accent-bg-subtle|nav-item-bg-active[a-z-]*|status-[a-z]+-bg-subtle)\s*\)/
+const L21_MUTED_COLOR = /(?:^|[;{])\s*color\s*:\s*var\(--color-text-muted\)\s*;/
+/** G1 (fix-web-followups, design 4): a fill rule that paints a colour
+ *  of its own — never the muted one, never inherit. The lookahead
+ *  skips the leading whitespace itself: without it its own `\s*` gave
+ *  the space back and `color: inherit;` read as a colour of its own
+ *  (fix-l21-scanner-class-fills, P5's inherit pin) */
+const L21_OWN_COLOR = /(?:^|[;{])\s*color\s*:\s*(?!\s*(?:var\(--color-text-muted\)|inherit)\s*;)[^;]+;/
+/** a fill is a fill AT REST: hover/focus/active-conditional fills
+ *  are transient states (outside the audit's measured class — a
+ *  quarter-second hover wash is a different question than text
+ *  LIVING on a fill; recorded as the grammar's line). G4
+ *  (fix-l21-scanner-class-fills, design 2): the test runs per COMMA
+ *  PART of a fill rule's selector, wherever one is collected — `.row:hover,
+ *  .row.on` keeps `.row.on` a fill at rest — never per list */
+const L21_CONDITIONAL = /:(?:hover|focus|focus-within|active|visited)\b/
+const l21AtRestParts = (selector: string): string[] => selector.split(',').filter((one) => !L21_CONDITIONAL.test(one))
+/** a compound's class tokens (`.row.active[data-x]` → ['row', 'active'];
+ *  an attribute's brackets are dropped first, so its value never reads
+ *  as a class) */
+const l21ClassTokens = (compound: string): string[] => [...compound.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!)
+/** a compound of class tokens ALONE (`.row.active`): no type, id,
+ *  attribute or pseudo-class */
+const l21ClassOnly = (compound: string): boolean => /^(?:\.[A-Za-z0-9_-]+)+$/.test(compound)
+/** two class lists as sets: the same length, every token on both sides */
+const l21SameClasses = (a: string[], b: string[]): boolean => a.length === b.length && a.every((c) => b.includes(c))
+/** one fill rule selector-part → the template arm's FillRule (G1): its
+ *  LAST compound's class tokens, that whole compound, and whether the
+ *  rule paints a colour of its own (`.tor-btn.ghost:hover` →
+ *  ['tor-btn','ghost']); a conditional part states no fill rule */
+const l21FillRulesOf = (selector: string, body: string): FillRule[] =>
+  l21AtRestParts(selector)
+    .map((one) => selectorCompounds(one)[selectorCompounds(one).length - 1] ?? '')
+    .map((last) => ({
+      tokens: [...last.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!),
+      lastCompound: last,
+      paintsOwnColor: L21_OWN_COLOR.test(body),
+    }))
+    .filter((r) => r.tokens.length > 0)
+
+function l21GlobalFillRules(files: Files): FillRule[] {
+  const out: FillRule[] = []
+  for (const g of ['web/src/styles/base.css', 'web/src/styles/tokens.css', 'web/src/styles/detail-chrome.css']) {
+    const content = files.get(g)
+    if (!content) continue
+    for (const b of styleBlocks(g, content)) if (L21_FILL_BG.test(b.body)) out.push(...l21FillRulesOf(b.selector, b.body))
+  }
+  return out
+}
+
+const L21_BUILTIN_WRAPPERS = new Set([
+  'template',
+  'transition',
+  'transitiongroup',
+  'teleport',
+  'suspense',
+  'keepalive',
+  'component',
+  'slot',
+])
+
+/** the `.vue` component imports declared in a `.vue` file's `<script>`
+ *  blocks (default, named, or combined; `import type` ignored), keyed by
+ *  `keyOf(localName)` so PascalCase and kebab-case mounts share one key. */
+function vueComponentImports(file: string, content: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const view = blankComments(file, content)
+  const resolveSpec = (spec: string): string | null => {
+    if (spec.startsWith('@/')) return `web/src/${spec.slice(2)}`
+    if (spec.startsWith('.')) {
+      const dir = file.slice(0, file.lastIndexOf('/'))
+      const stack: string[] = []
+      for (const seg of `${dir}/${spec}`.split('/')) {
+        if (seg === '..') stack.pop()
+        else if (seg && seg !== '.') stack.push(seg)
+      }
+      return stack.join('/')
+    }
+    return null
+  }
+  const addNamed = (namedList: string, resolved: string): void => {
+    for (const raw of namedList.split(',')) {
+      const entry = raw.trim()
+      if (!entry || /^type\s+/.test(entry)) continue
+      const local = entry.split(/\s+as\s+/).pop()!.trim()
+      if (local) out.set(keyOf(local), resolved)
+    }
+  }
+  for (const sm of view.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) {
+    const script = sm[1]!
+    // default import, optionally followed by named imports: `import Foo from '...'` or `import Foo, { Bar } from '...'`
+    for (const m of script.matchAll(/\bimport\s+(?!type\b)([A-Za-z_$][\w$]*)(?:\s*,\s*\{([^}]*)\})?\s+from\s+['"]([^'"]+\.vue)['"]/g)) {
+      const resolved = resolveSpec(m[3]!)
+      if (!resolved) continue
+      out.set(keyOf(m[1]!), resolved)
+      if (m[2]) addNamed(m[2], resolved)
+    }
+    // named imports: `import { Foo, Bar as Baz } from '...'`
+    for (const m of script.matchAll(/\bimport\s+(?!type\b)\{([^}]*)\}\s+from\s+['"]([^'"]+\.vue)['"]/g)) {
+      const resolved = resolveSpec(m[2]!)
+      if (!resolved) continue
+      addNamed(m[1]!, resolved)
+    }
   }
   return out
 }
@@ -1103,13 +1227,13 @@ export const LAW_SCANS: Record<LawId, Law> = {
    *  nav-item-bg-active*, status -bg-subtle) and muted text — its own
    *  color in the same block, or a child's color — is a violation. On
    *  a fill, text steps to --color-text-secondary; quietness comes
-   *  from weight and size. Three arms, weakest to strongest:
+   *  from weight and size. Four arms, weakest to strongest:
    *    1. same-block: the fill and the muted color in ONE rule;
    *    2. compound-descendant: `.trigger .label` under a `.trigger`
    *       fill rule (the fill selector's LAST compound is the element
    *       that paints);
    *    3. the TEMPLATE arm: a .vue template knows what nests inside
-   *       what — a muted rule whose primary class sits on an element
+   *       what — a muted rule whose parts match a words-bearing element
    *       nested inside (or on) an element matching a fill rule (the
    *       file's own rules + the three global sheets) is the ruling's
    *       flat-child case (`.bt-label` under `.bt-trigger`). An
@@ -1119,64 +1243,40 @@ export const LAW_SCANS: Record<LawId, Law> = {
    *       whose tokens are computed in script states nothing and stays
    *       invisible (the documented limit). A fill is a fill AT REST
    *       per comma part (G4, the same change: a conditional
-   *       pseudo-class excludes its own part alone). The first class
-   *       token of the muted selector's last compound is the mapping
-   *       key. Two narrow lines withdraw a placement, each read per
-   *       placement and needing every placement: G1 (fix-web-followups
-   *       design 4), a state fill ON the muted element itself that
-   *       paints its own colour; G5 (the same change), a fill ANCESTOR's
-   *       rule the file steps the word up on (exactly the fill's
-   *       compound, then the word's, more classes, a colour of its own,
-   *       no contender, no muted id). --color-row-bg-* is NOT in the
-   *       ruling's fill list and stays outside the grammar. */
+   *       pseudo-class excludes its own part alone). 7b
+   *       (fix-contrast-gate-mechanics): a class-only muted rule reads
+   *       every comma part's matched elements and checks G1/G5 against
+   *       the part that found each placement; a rule with a non-class-only
+   *       part keeps the landed first-class key. Two narrow lines
+   *       withdraw a placement, each read per placement and needing
+   *       every placement: G1 (fix-web-followups design 4), a state fill
+   *       ON the muted element itself that paints its own colour; G5
+   *       (fix-l21-scanner-class-fills), a fill ANCESTOR's rule the file
+   *       steps the word up on (exactly the fill's compound, then the
+   *       word's, more classes, a colour of its own, no contender, no
+   *       muted id);
+   *    4. G7 (fix-contrast-gate-mechanics), the CROSS-FILE arm: a
+   *       mounted component's own muted root rule (resolved via the
+   *       parent's own import, root classes shared across all root
+   *       branches through built-in wrappers or component mounts alone,
+   *       bearing words, no own background) under the mount's placements
+   *       at rest, withdrawn by G1 on the mount or G5 in the parent's
+   *       file (with no parent or child-side contender >= step-up class
+   *       count). --color-row-bg-* is NOT in the ruling's fill list and
+   *       stays outside the grammar. */
   L21: (files) => {
-    const FILL_BG = /background(?:-color)?\s*:\s*[^;]*var\(--color-(?:control-bg[a-z-]*|accent-bg-subtle|nav-item-bg-active[a-z-]*|status-[a-z]+-bg-subtle)\s*\)/
-    const MUTED_COLOR = /(?:^|[;{])\s*color\s*:\s*var\(--color-text-muted\)\s*;/
-    /** G1 (fix-web-followups, design 4): a fill rule that paints a colour
-     *  of its own — never the muted one, never inherit. The lookahead
-     *  skips the leading whitespace itself: without it its own `\s*` gave
-     *  the space back and `color: inherit;` read as a colour of its own
-     *  (fix-l21-scanner-class-fills, P5's inherit pin) */
-    const OWN_COLOR = /(?:^|[;{])\s*color\s*:\s*(?!\s*(?:var\(--color-text-muted\)|inherit)\s*;)[^;]+;/
-    /** a fill is a fill AT REST: hover/focus/active-conditional fills
-     *  are transient states (outside the audit's measured class — a
-     *  quarter-second hover wash is a different question than text
-     *  LIVING on a fill; recorded as the grammar's line). G4
-     *  (fix-l21-scanner-class-fills, design 2): the test runs per COMMA
-     *  PART of a fill rule's selector, wherever one is collected — `.row:hover,
-     *  .row.on` keeps `.row.on` a fill at rest — never per list */
-    const CONDITIONAL = /:(?:hover|focus|focus-within|active|visited)\b/
-    const atRestParts = (selector: string): string[] => selector.split(',').filter((one) => !CONDITIONAL.test(one))
-    /** a compound's class tokens (`.row.active[data-x]` → ['row', 'active'];
-     *  an attribute's brackets are dropped first, so its value never reads
-     *  as a class) */
-    const classTokens = (compound: string): string[] => [...compound.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!)
-    /** a compound of class tokens ALONE (`.row.active`): no type, id,
-     *  attribute or pseudo-class */
-    const classOnly = (compound: string): boolean => /^(?:\.[A-Za-z0-9_-]+)+$/.test(compound)
-    /** two class lists as sets: the same length, every token on both sides */
-    const sameClasses = (a: string[], b: string[]): boolean => a.length === b.length && a.every((c) => b.includes(c))
-    /** one fill rule selector-part → the template arm's FillRule (G1): its
-     *  LAST compound's class tokens, that whole compound, and whether the
-     *  rule paints a colour of its own (`.tor-btn.ghost:hover` →
-     *  ['tor-btn','ghost']); a conditional part states no fill rule */
-    const fillRulesOf = (selector: string, body: string): FillRule[] =>
-      atRestParts(selector)
-        .map((one) => selectorCompounds(one)[selectorCompounds(one).length - 1] ?? '')
-        .map((last) => ({
-          tokens: [...last.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!),
-          lastCompound: last,
-          paintsOwnColor: OWN_COLOR.test(body),
-        }))
-        .filter((r) => r.tokens.length > 0)
+    const FILL_BG = L21_FILL_BG
+    const MUTED_COLOR = L21_MUTED_COLOR
+    const OWN_COLOR = L21_OWN_COLOR
+    const CONDITIONAL = L21_CONDITIONAL
+    const atRestParts = l21AtRestParts
+    const classTokens = l21ClassTokens
+    const classOnly = l21ClassOnly
+    const sameClasses = l21SameClasses
+    const fillRulesOf = l21FillRulesOf
     const out: Violation[] = []
     // the GLOBAL sheets' fill rules (base/tokens/detail-chrome)
-    const globalFillRules: FillRule[] = []
-      for (const g of ['web/src/styles/base.css', 'web/src/styles/tokens.css', 'web/src/styles/detail-chrome.css']) {
-      const content = files.get(g)
-      if (!content) continue
-      for (const b of styleBlocks(g, content)) if (FILL_BG.test(b.body)) globalFillRules.push(...fillRulesOf(b.selector, b.body))
-    }
+    const globalFillRules = l21GlobalFillRules(files)
     for (const [file, content] of files) {
       if (!src(file) || !(isVue(file) || isCss(file))) continue
       // the file's style rules, at their own lines (G6)
@@ -1201,9 +1301,31 @@ export const LAW_SCANS: Record<LawId, Law> = {
           if (last) fillCompounds.add(last)
         }
       }
-      // arm 3: the template map (vue only) — classes that sit inside
-      // (or on) an element matching ANY fill rule
-      const classesUnderFill = isVue(file) ? templateClassesUnderFill(content, [...ownFillRules, ...globalFillRules]) : new Map<string, Placement[]>()
+      // arm 3: the template map (vue only) — words-bearing elements under any
+      // fill rule (per-element records for 7b's per-part reading, plus the
+      // coarse first-class fallback for non-class-only muted rules)
+      const tplFill = isVue(file) ? templateUnderFill(content, [...ownFillRules, ...globalFillRules]) : { byClass: new Map<string, Placement[]>(), elements: [] as WordsUnderFill[] }
+      const classesUnderFill = tplFill.byClass
+      const elementsUnderFill = tplFill.elements
+      // an id selector in any spelling (a compound after a class or a type, behind a comma); an attribute's value is no id
+      const mutedId = blocks.some((o) => MUTED_COLOR.test(o.body) && /#[A-Za-z_]/.test(o.selector.replace(/\[[^\]]*\]/g, '')))
+      /** 7b (fix-contrast-gate-mechanics): does a class-only descendant-chain
+       *  comma part match a words-bearing element (every class of the part's
+       *  last compound on the element, its earlier compounds on ancestors in
+       *  order)? */
+      const partMatchesElement = (part: string, el: WordsUnderFill): boolean => {
+        const cs = part.split(/\s+/)
+        const last = classTokens(cs[cs.length - 1] ?? '')
+        if (!last.length || !last.every((c) => el.classes.includes(c))) return false
+        let ai = el.ancestorClasses.length - 1
+        for (let k = cs.length - 2; k >= 0; k--) {
+          const need = classTokens(cs[k]!)
+          while (ai >= 0 && !need.every((c) => el.ancestorClasses[ai]!.includes(c))) ai--
+          if (ai < 0) return false
+          ai--
+        }
+        return true
+      }
       for (const b of blocks) {
         if (!MUTED_COLOR.test(b.body)) continue
         if (lineIsWaived(lines, b.line - 1, 'L21')) continue
@@ -1220,61 +1342,31 @@ export const LAW_SCANS: Record<LawId, Law> = {
           out.push({ file, line: b.line, text: `${b.selector.trim()} (muted under a fill rule)` })
           continue
         }
-        const primary = under[under.length - 1]?.match(/\.([a-zA-Z0-9_-]+)/)?.[1]
-        const placements = primary ? classesUnderFill.get(primary) ?? [] : []
-        // G1 (fix-web-followups, design 4), PER PLACEMENT: a placement
-        // through a fill rule ON THE SAME ELEMENT — its last compound
-        // carries the muted rule's primary class plus at least one more
-        // class — that paints a colour of its own is withdrawn: the more
-        // specific rule's colour wins on that element whenever the state
-        // class is present, and without it the element is not filled. The
-        // exemption needs EVERY placement (one under a fill ANCESTOR
-        // without its step-up, or under a same-element rule with no
-        // colour of its own, keeps the hit), and it is WITHDRAWN when
-        // another rule of the file paints muted text on a selector whose
-        // last compound carries the fill rule's whole compound (a later
-        // or more specific rule would win, and paint muted on the fill).
-        // A placement under a fill ANCESTOR is G5's reading, below.
-        const exempt = (p: Placement): boolean => {
-          if (!p.sameElement) return false // an ancestor's fill is G5's, below
+        const mutedParts = b.selector.split(',').map((one) => one.trim()).filter(Boolean)
+        const classesAlone = mutedParts.length > 0 && mutedParts.every((part) => part.split(/\s+/).every(classOnly))
+        // G1 (fix-web-followups, design 4), read against a given primary class:
+        // a placement through a fill rule ON THE SAME ELEMENT — its last
+        // compound carries that primary class plus at least one more class —
+        // that paints a colour of its own is withdrawn, unless another muted
+        // rule of the file paints muted text on that same compound.
+        const g1ForPrimary = (p: Placement, primaryClass: string): boolean => {
+          if (!p.sameElement) return false
           const r = p.rule
-          const classes = [...r.lastCompound.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!)
-          if (!classes.includes(primary ?? '') || classes.length < 2 || !r.paintsOwnColor) return false
+          if (!r.tokens.includes(primaryClass) || r.tokens.length < 2 || !r.paintsOwnColor) return false
           return !blocks.some((o) =>
             o !== b && MUTED_COLOR.test(o.body) &&
             o.selector.split(',').some((one) => {
-              const last = selectorCompounds(one).pop() ?? ''
-              const own = [...last.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-zA-Z0-9_-]+)/g)].map((m) => m[1]!)
-              return classes.every((c) => own.includes(c))
+              const own = classTokens(selectorCompounds(one).pop() ?? '')
+              return r.tokens.every((c) => own.includes(c))
             }),
           )
         }
-        // G5 (fix-l21-scanner-class-fills, design 3), THE STEP-UP LINE: a
-        // placement through a fill ANCESTOR's rule is withdrawn when the
-        // file steps the word up on that fill. The muted rule is classes
-        // alone, every comma part of it; for EVERY part the file holds a
-        // step-up rule — at rest in the part read, painting a colour of its
-        // own (OWN_COLOR), on exactly two class-only compounds joined by the
-        // descendant combinator, the fill rule's last compound's class set
-        // then the muted part's last compound's, counting more classes than
-        // the muted part; no other muted rule holds a contender's part (its
-        // non-last compounds carrying every class of the fill's last
-        // compound, its last compound every class of the muted part's), and
-        // no muted rule of the file carries an id (either would out-rank or
-        // follow the step-up on the filled site, and the scan cannot read
-        // order). The exemption needs every placement (the `every` below): a
-        // second filled state or another filled ancestor without its
-        // step-up keeps the hit. Everything the line cannot read fails
-        // closed: a pseudo-class, an attribute, a `:deep()` wrapper, a
-        // child combinator, a STEP-UP inside an at-rule. A contender or
-        // an id inside an at-rule is not read at all (cssBlocks inlines
-        // a nested rule into its wall's body: arm 3's own standing limit).
-        const mutedParts = b.selector.split(',').map((one) => one.trim()).filter(Boolean)
-        const classesAlone = mutedParts.length > 0 && mutedParts.every((part) => part.split(/\s+/).every(classOnly))
-        // an id selector in any spelling (a compound after a class or a type, behind a comma); an attribute's value is no id
-        const mutedId = blocks.some((o) => MUTED_COLOR.test(o.body) && /#[A-Za-z_]/.test(o.selector.replace(/\[[^\]]*\]/g, '')))
-        /** one comma part of a step-up rule reads exactly `<the fill's class
-         *  set> <the muted part's last compound's class set>` */
+        // G5 (fix-l21-scanner-class-fills, design 3) & 7b (fix-contrast-gate-mechanics),
+        // read against THE COMMA PART that found the placement: a step-up rule
+        // at rest, painting OWN_COLOR, on exactly two class-only compounds
+        // (the fill's last compound then that part's last compound, counting
+        // more classes than that part), with no contender among the file's
+        // other muted rules and no muted id in the file.
         const stepPart = (part: string, r: FillRule, mutedPart: string): boolean => {
           if (CONDITIONAL.test(part)) return false
           const cs = part.trim().split(/\s+/)
@@ -1284,8 +1376,6 @@ export const LAW_SCANS: Record<LawId, Law> = {
           const tail = classTokens(cs[1]!)
           return sameClasses(head, r.tokens) && sameClasses(tail, classTokens(mp[mp.length - 1]!)) && head.length + tail.length > mp.reduce((n, c) => n + classTokens(c).length, 0)
         }
-        /** one comma part of another muted rule that would out-rank or
-         *  follow the step-up on the filled site */
         const contenderPart = (part: string, r: FillRule, mutedPart: string): boolean => {
           const cs = selectorCompounds(part)
           const head = cs.slice(0, -1).flatMap(classTokens)
@@ -1293,18 +1383,51 @@ export const LAW_SCANS: Record<LawId, Law> = {
           const mutedLast = classTokens(mutedPart.split(/\s+/).pop() ?? '')
           return r.tokens.length > 0 && mutedLast.length > 0 && r.tokens.every((t) => head.includes(t)) && mutedLast.every((t) => tail.includes(t))
         }
-        const steppedUp = (r: FillRule): boolean =>
-          classesAlone &&
+        const g5ForPart = (r: FillRule, mutedPart: string): boolean =>
           !mutedId &&
-          mutedParts.every(
-            (part) =>
-              blocks.some((o) => OWN_COLOR.test(o.body) && o.selector.split(',').some((one) => stepPart(one, r, part))) &&
-              !blocks.some((o) => o !== b && MUTED_COLOR.test(o.body) && o.selector.split(',').some((one) => contenderPart(one, r, part))),
-          )
-        if (placements.length && !placements.every((p) => (p.sameElement ? exempt(p) : steppedUp(p.rule)))) {
-          out.push({ file, line: b.line, text: `${b.selector.trim()} (muted inside a fill element)` })
+          blocks.some((o) => OWN_COLOR.test(o.body) && o.selector.split(',').some((one) => stepPart(one, r, mutedPart))) &&
+          !blocks.some((o) => o !== b && MUTED_COLOR.test(o.body) && o.selector.split(',').some((one) => contenderPart(one, r, mutedPart)))
+
+        if (classesAlone) {
+          // 7b (fix-contrast-gate-mechanics): read EVERY comma part's matched
+          // elements, and withdraw each placement ONLY by G1 (as it stands:
+          // first class of that part's last compound) or G5 against THAT part
+          const partPlacements: { p: Placement; part: string }[] = []
+          for (const part of mutedParts) {
+            for (const el of elementsUnderFill) {
+              if (!partMatchesElement(part, el)) continue
+              for (const p of el.placements) partPlacements.push({ p, part })
+            }
+          }
+          const withdrawn = (p: Placement, part: string): boolean => {
+            if (p.sameElement) {
+              const partPrimary = classTokens(part.split(/\s+/).pop() ?? '')[0] ?? ''
+              return g1ForPrimary(p, partPrimary)
+            }
+            return g5ForPart(p.rule, part)
+          }
+          if (partPlacements.length && !partPlacements.every(({ p, part }) => withdrawn(p, part))) {
+            out.push({ file, line: b.line, text: `${b.selector.trim()} (muted inside a fill element)` })
+          }
+        } else {
+          // fallback for a rule with a non-class-only part: the landed key
+          // (first class token of the last part's last compound, over every
+          // element carrying it); G5 stays false since `!classesAlone`
+          const primary = under[under.length - 1]?.match(/\.([a-zA-Z0-9_-]+)/)?.[1]
+          const placements = primary ? classesUnderFill.get(primary) ?? [] : []
+          if (placements.length && !placements.every((p) => (p.sameElement ? g1ForPrimary(p, primary ?? '') : false))) {
+            out.push({ file, line: b.line, text: `${b.selector.trim()} (muted inside a fill element)` })
+          }
         }
       }
+    }
+    // arm 4 (G7, fix-contrast-gate-mechanics): cross-file muted root rules
+    for (const entry of l21CrossFilePlacements(files)) {
+      if (!entry.violates) continue
+      const parentContent = files.get(entry.parent)
+      if (parentContent && lineIsWaived(parentContent.split('\n'), entry.mountLine - 1, 'L21')) continue
+      const shortChild = entry.child.replace(/^web\/src\/components\//, '').replace(/^web\/src\//, '')
+      out.push({ file: entry.parent, line: entry.mountLine, text: `${entry.rule} (${shortChild}'s muted root inside a fill element)` })
     }
     return out
   },
@@ -1682,6 +1805,9 @@ interface TplNode {
   key: string
   attrs: string
   line: number
+  /** true when any non-comment word character (including mustaches `{{ … }}`)
+   *  appears inside this element or any of its descendants */
+  bearsWords: boolean
   children: TplNode[]
   parent: TplNode | null
 }
@@ -1698,8 +1824,9 @@ function templateTree(file: string, content: string): TplNode | null {
   const from = open.index + open[0].length
   const to = view.lastIndexOf('</template>')
   if (to <= from) return null
-  const tpl = view.slice(from, to).replace(/\{\{[\s\S]*?\}\}/g, (s) => s.replace(/[^\n]/g, ' '))
-  const root: TplNode = { tag: '#root', key: '#root', attrs: '', line: 1, children: [], parent: null }
+  const rawTpl = view.slice(from, to)
+  const tpl = rawTpl.replace(/\{\{[\s\S]*?\}\}/g, (s) => s.replace(/[^\n]/g, ' '))
+  const root: TplNode = { tag: '#root', key: '#root', attrs: '', line: 1, bearsWords: false, children: [], parent: null }
   const stack: TplNode[] = [root]
   // the line counter: newlines are counted once, as the cursor moves forward
   let line = view.slice(0, from).split('\n').length
@@ -1709,10 +1836,15 @@ function templateTree(file: string, content: string): TplNode | null {
     cursor = pos
     return line
   }
+  const openGt = tpl.indexOf('>')
+  let prevEnd = openGt === -1 ? 0 : openGt + 1
   let i = 0
   while (i < tpl.length) {
     const lt = tpl.indexOf('<', i)
     if (lt === -1) break
+    if (lt > prevEnd && stack.length > 1 && /\w/.test(rawTpl.slice(prevEnd, lt))) {
+      stack[stack.length - 1]!.bearsWords = true
+    }
     const closing = tpl[lt + 1] === '/'
     const name = TAG_NAME.exec(tpl.slice(lt + (closing ? 2 : 1), lt + 202))?.[0]
     if (closing) {
@@ -1726,10 +1858,14 @@ function templateTree(file: string, content: string): TplNode | null {
       const key = keyOf(name)
       for (let k = stack.length - 1; k > 0; k--) {
         if (stack[k]!.key === key) {
+          for (let m = stack.length - 1; m >= k; m--) {
+            if (stack[m]!.bearsWords && stack[m - 1]) stack[m - 1]!.bearsWords = true
+          }
           stack.length = k
           break
         }
       }
+      prevEnd = gt + 1
       i = gt + 1
       continue
     }
@@ -1765,9 +1901,10 @@ function templateTree(file: string, content: string): TplNode | null {
     at(j)
     i = j
     if (!closed) break
+    prevEnd = j
     const key = keyOf(name)
     const attrsEnd = j - (selfClosing ? 2 : 1)
-    const node: TplNode = { tag: name, key, attrs: tpl.slice(lt + 1 + name.length, attrsEnd), line: tagLine, children: [], parent: stack[stack.length - 1]! }
+    const node: TplNode = { tag: name, key, attrs: tpl.slice(lt + 1 + name.length, attrsEnd), line: tagLine, bearsWords: false, children: [], parent: stack[stack.length - 1]! }
     node.parent!.children.push(node)
     if (!selfClosing && !VOID_TAGS.has(key)) stack.push(node)
   }
@@ -2645,6 +2782,234 @@ export function textOutsideBlocks(file: string, content: string): Violation[] {
     }
   }
   return out
+}
+
+/** one at-rest fill placement reaching a mounted component's muted root (G7) */
+export interface CrossFilePlacement {
+  /** the fill rule's last compound (e.g. `.rdl-cand.active`, `.rdl-primary`) */
+  fill: string
+  /** true when the fill sits on the mount element itself (G1), false for an ancestor (G5) */
+  sameElement: boolean
+  /** true when withdrawn by G1 (same element) or G5 (ancestor) */
+  withdrawn: boolean
+}
+
+/** one mounted component's muted root rule sitting under at least one at-rest fill (G7) */
+export interface CrossFileEntry {
+  /** parent file (repo-relative, web/-prefixed) */
+  parent: string
+  /** 1-based line of the mount tag in the parent's template */
+  mountLine: number
+  /** mount tag name as written */
+  mountTag: string
+  /** resolved child component file (repo-relative, web/-prefixed) */
+  child: string
+  /** child's muted root rule selector (trimmed) */
+  rule: string
+  /** 1-based line of the rule in the child's file */
+  ruleLine: number
+  /** at-rest fill placements reaching this mount */
+  placements: CrossFilePlacement[]
+  /** true when at least one placement is not withdrawn */
+  violates: boolean
+}
+
+/** G7 (L21, the cross-file arm; fix-contrast-gate-mechanics, design 4):
+ *  pure helper exposing every at-rest cross-file placement on a file set
+ *  (parent, mount line, child file, child muted root rule, each placement
+ *  withdrawn or not). `LAW_SCANS.L21` consumes this same result directly. */
+export function l21CrossFilePlacements(files: Files): CrossFileEntry[] {
+  const staticClassesOf = (n: TplNode): string[] => {
+    const statik = parseAttrs(n.attrs).get('class')
+    return (statik ?? '').split(/\s+/).filter((c) => c && !c.startsWith('{') && !c.includes('{{'))
+  }
+  /** root branches: the template's first top-level element and every
+   *  top-level element continuing its conditional chain (`v-else-if`, `v-else`) */
+  const rootBranches = (tree: TplNode): TplNode[] => {
+    const first = tree.children[0]
+    if (!first) return []
+    const out: TplNode[] = [first]
+    for (const c of tree.children.slice(1)) {
+      const a = parseAttrs(c.attrs)
+      if (a.has('v-else-if') || a.has('v-else')) out.push(c)
+      else break
+    }
+    return out
+  }
+  /** a branch's rendered root: the branch itself when it carries a static
+   *  class, else the first element along its first-child chain that does —
+   *  traversing ONLY through built-in wrappers or another component's mount,
+   *  never through a plain HTML element */
+  const renderedRoot = (n: TplNode, childImports: Map<string, string>): TplNode | null => {
+    let x: TplNode | undefined = n
+    while (x) {
+      if (staticClassesOf(x).length > 0) return x
+      if (!L21_BUILTIN_WRAPPERS.has(x.key) && !/^[A-Z]/.test(x.tag) && !childImports.has(x.key)) return null
+      x = x.children[0]
+    }
+    return null
+  }
+
+  interface ChildMutedRootRule {
+    block: CssBlock
+    selector: string
+    line: number
+    parts: string[][]
+  }
+  interface ChildMutedComponent {
+    rootClasses: string[]
+    mutedRootRules: ChildMutedRootRule[]
+    contenders: { block: CssBlock; maxClasses: number }[]
+  }
+
+  // Pass 1: index every .vue component's root classes (for nested-mount
+  // class propagation) and its G7 muted root rules + child-side contenders
+  const componentRoots = new Map<string, string[]>()
+  const mutedComponents = new Map<string, ChildMutedComponent>()
+  for (const [file, content] of files) {
+    if (!src(file) || !isVue(file)) continue
+    const tree = templateTree(file, content)
+    if (!tree) continue
+    const branches = rootBranches(tree)
+    if (!branches.length) continue
+    const childImports = vueComponentImports(file, content)
+    const rendered = branches.map((b) => renderedRoot(b, childImports))
+    const perBranchStatic = rendered.map((r) => (r ? staticClassesOf(r) : []))
+    const rootClasses = new Set<string>(perBranchStatic[0] ?? [])
+    for (const bc of perBranchStatic.slice(1)) {
+      for (const c of [...rootClasses]) if (!bc.includes(c)) rootClasses.delete(c)
+    }
+    if (rootClasses.size) componentRoots.set(file, [...rootClasses])
+    const branchUnion = new Set<string>(rendered.flatMap((r) => (r ? elementClasses(r.attrs) : [])))
+    const blocks = styleBlocks(file, content)
+    if (!blocks.length || !rootClasses.size) continue
+    const childLines = content.split('\n')
+    const anyBranchBearsWords = rendered.some((r) => r !== null && r.bearsWords)
+    const contenders: { block: CssBlock; maxClasses: number }[] = []
+    const mutedRootRules: ChildMutedRootRule[] = []
+    for (const b of blocks) {
+      if (!L21_MUTED_COLOR.test(b.body)) continue
+      const parts = b.selector.split(',').map((s) => s.trim()).filter(Boolean)
+      if (!parts.length || !parts.every((p) => l21ClassOnly(p))) continue
+      const partTokens = parts.map(l21ClassTokens)
+      if (partTokens.every((toks) => toks.every((c) => branchUnion.has(c)))) {
+        contenders.push({ block: b, maxClasses: Math.max(...partTokens.map((t) => t.length)) })
+      }
+      if (!partTokens.every((toks) => toks.every((c) => rootClasses.has(c)))) continue
+      if (/:disabled|aria-disabled|\.disabled\b/.test(b.selector)) continue
+      if (lineIsWaived(childLines, b.line - 1, 'L21')) continue
+      if (/(?:^|[;{])\s*background(?:-color)?\s*:/.test(b.body)) continue
+      if (!anyBranchBearsWords) continue
+      mutedRootRules.push({ block: b, selector: b.selector.trim(), line: b.line, parts: partTokens })
+    }
+    if (mutedRootRules.length) {
+      mutedComponents.set(file, { rootClasses: [...rootClasses], mutedRootRules, contenders })
+    }
+  }
+  if (!mutedComponents.size) return []
+
+  // Pass 2: walk every parent .vue template and evaluate mounts under at-rest fills
+  const globalFillRules = l21GlobalFillRules(files)
+  const entries: CrossFileEntry[] = []
+  for (const [file, content] of files) {
+    if (!src(file) || !isVue(file)) continue
+    const imports = vueComponentImports(file, content)
+    if (!imports.size) continue
+    const tree = templateTree(file, content)
+    if (!tree) continue
+    const parentBlocks = styleBlocks(file, content)
+    const ownFillRules: FillRule[] = []
+    for (const b of parentBlocks) {
+      if (L21_FILL_BG.test(b.body)) ownFillRules.push(...l21FillRulesOf(b.selector, b.body))
+    }
+    const allFills = [...ownFillRules, ...globalFillRules]
+    if (!allFills.length) continue
+    const mutedIdParent = parentBlocks.some(
+      (o) => L21_MUTED_COLOR.test(o.body) && /#[A-Za-z_]/.test(o.selector.replace(/\[[^\]]*\]/g, '')),
+    )
+    const classesOfNode = (x: TplNode): string[] => {
+      const own = elementClasses(x.attrs)
+      const childPath = imports.get(x.key)
+      const inner = childPath ? componentRoots.get(childPath) : undefined
+      return inner && inner.length ? [...own, ...inner] : own
+    }
+    walkTree(tree, (n) => {
+      const childPath = imports.get(n.key)
+      const comp = childPath ? mutedComponents.get(childPath) : undefined
+      if (!childPath || !comp) return
+      const mountClasses = classesOfNode(n)
+      const own = allFills.filter((r) => r.tokens.every((t) => mountClasses.includes(t)))
+      const ancestors: FillRule[] = []
+      for (let a = n.parent; a && a.parent; a = a.parent) {
+        const ac = classesOfNode(a)
+        ancestors.push(...allFills.filter((r) => r.tokens.every((t) => ac.includes(t))))
+      }
+      const rawPlacements: Placement[] = [
+        ...own.map((rule) => ({ rule, sameElement: true })),
+        ...ancestors.map((rule) => ({ rule, sameElement: false })),
+      ]
+      if (!rawPlacements.length) return
+      for (const rule of comp.mutedRootRules) {
+        const g1Part = (partClasses: string[], r: FillRule): boolean => {
+          const primary = partClasses[0] ?? ''
+          if (!r.tokens.includes(primary) || r.tokens.length < 2 || !r.paintsOwnColor) return false
+          return !parentBlocks.some(
+            (o) =>
+              L21_MUTED_COLOR.test(o.body) &&
+              o.selector.split(',').some((one) => {
+                const ownC = l21ClassTokens(selectorCompounds(one).pop() ?? '')
+                return r.tokens.every((c) => ownC.includes(c))
+              }),
+          )
+        }
+        const g5Part = (partClasses: string[], r: FillRule): boolean => {
+          if (mutedIdParent) return false
+          const stepClasses = r.tokens.length + partClasses.length
+          if (comp.contenders.some((c) => c.block !== rule.block && c.maxClasses >= stepClasses)) return false
+          const hasStep = parentBlocks.some(
+            (o) =>
+              L21_OWN_COLOR.test(o.body) &&
+              o.selector.split(',').some((one) => {
+                if (L21_CONDITIONAL.test(one)) return false
+                const cs = one.trim().split(/\s+/)
+                if (cs.length !== 2 || !cs.every(l21ClassOnly)) return false
+                const head = l21ClassTokens(cs[0]!)
+                const tail = l21ClassTokens(cs[1]!)
+                return l21SameClasses(head, r.tokens) && l21SameClasses(tail, partClasses) && head.length + tail.length > partClasses.length
+              }),
+          )
+          if (!hasStep) return false
+          const hasParentContender = parentBlocks.some(
+            (o) =>
+              L21_MUTED_COLOR.test(o.body) &&
+              o.selector.split(',').some((one) => {
+                const cs = selectorCompounds(one)
+                const head = cs.slice(0, -1).flatMap(l21ClassTokens)
+                const tail = l21ClassTokens(cs[cs.length - 1] ?? '')
+                return r.tokens.length > 0 && partClasses.length > 0 && r.tokens.every((t) => head.includes(t)) && partClasses.every((t) => tail.includes(t))
+              }),
+          )
+          return !hasParentContender
+        }
+        const placements: CrossFilePlacement[] = rawPlacements.map((p) => ({
+          fill: p.rule.lastCompound,
+          sameElement: p.sameElement,
+          withdrawn: rule.parts.every((partClasses) => (p.sameElement ? g1Part(partClasses, p.rule) : g5Part(partClasses, p.rule))),
+        }))
+        entries.push({
+          parent: file,
+          mountLine: n.line,
+          mountTag: n.tag,
+          child: childPath,
+          rule: rule.selector,
+          ruleLine: rule.line,
+          placements,
+          violates: placements.some((p) => !p.withdrawn),
+        })
+      }
+    })
+  }
+  return entries
 }
 
 /** every law id, in order: the ratchet's (L1 to L25, L37 to L39) and,

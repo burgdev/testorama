@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { runLaw, reachOf, missingSince, migratedPaths, textOutsideBlocks, waivedCountOf, type Files, type LawContext } from './designLaw/scan'
+import { runLaw, reachOf, missingSince, migratedPaths, textOutsideBlocks, waivedCountOf, l21CrossFilePlacements, type Files, type LawContext } from './designLaw/scan'
 import { ANATOMY_LAW_IDS, LAW_IDS, L39_GRAMMAR_LINE, type AnatomyLawId } from './designLaw/laws'
 import {
   ANATOMY_EXEMPT,
@@ -550,7 +550,7 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
     // NEAR: the muted rule wears a pseudo-class
     expect(hits(`.when:first-child { color: var(--color-text-muted); }\n${fill}\n.row.active .when:first-child { color: var(--color-text-secondary); }`)).toHaveLength(1)
     // NEAR: an equal count (`.list .row .when`, three classes, under `.row.active .when`, three)
-    expect(hits(`.list .row .when { color: var(--color-text-muted); }\n${fill}\n${step}`)).toHaveLength(1)
+    expect(runLaw('L21', pair(doc(`<div class="list">${row}</div>`, `.list .row .when { color: var(--color-text-muted); }\n${fill}\n${step}`), '')).map((h) => h.text)).toHaveLength(1)
     // NEAR: a muted rule carrying an id out-ranks any step-up
     // (the id rule is a hit of its own: its primary class sits under the same fill)
     expect(hits(`${base}\n${fill}\n${step}\n#x .when { color: var(--color-text-muted); }`)).toContain('.when (muted inside a fill element)')
@@ -606,6 +606,266 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
     // a .css file whole, its first rule behind a comment: arm 1 names the rule’s line
     const css = new Map<string, string>([['web/src/fixture/sheet.css', ['/* the sheet’s note */', '', '.chip {', '  background: var(--color-control-bg);', '  color: var(--color-text-muted);', '}'].join('\n')]])
     expect(runLaw('L21', css).map((h) => `${h.file}:${h.line}`)).toEqual(['web/src/fixture/sheet.css:3'])
+  })
+
+  const doc7b = (body: string, css: string): string => ['<template>', body, '</template>', '<style>', css, '</style>'].join('\n')
+  const hits7b = (body: string, css: string): string[] => runLaw('L21', pair(doc7b(body, css), '')).filter((h) => h.file === V).map((h) => h.text)
+
+  it('L21: 7b (K1, the ancestor compound) — `.chiprow .kind` muted (no background) does not read a `.kind` under `.primary` elsewhere', () => {
+    expect(
+      hits7b(
+        '  <div class="primary"><span class="kind">Match</span></div>\n  <div class="chiprow"><span class="kind">Evidence</span></div>',
+        '.primary { background: var(--color-control-bg); }\n.chiprow .kind { color: var(--color-text-muted); }',
+      ),
+      'K1: `.chiprow .kind` must not read `.primary .kind`',
+    ).toEqual([])
+  })
+
+  it('L21: 7b (K2, every part) — `.row .x, .row2 .y` flags when `.row .x` is unstepped under `.row.on` even while `.row2 .y` is stepped under `.row2.on`', () => {
+    const tpl = '  <div class="row" :class="{ on: a }"><span class="x">One</span></div>\n  <div class="row2" :class="{ on: b }"><span class="y">Two</span></div>'
+    const css = [
+      '.row.on { background: var(--color-control-bg); }',
+      '.row2.on { background: var(--color-control-bg); }',
+      '.row .x, .row2 .y { color: var(--color-text-muted); }',
+      '.row2.on .y { color: var(--color-text-secondary); }',
+    ].join('\n')
+    expect(hits7b(tpl, css), 'K2: unstepped first part `.row .x` must flag').toEqual(['.row .x, .row2 .y (muted inside a fill element)'])
+  })
+
+  it('L21: 7b (K3, per part, not across) — `.row .x, .row2 .y` passes when `.row .x` is stepped by `.row.on .x` and `.row2 .y` by `.row2.on .y`', () => {
+    const tpl = '  <div class="row" :class="{ on: a }"><span class="x">One</span></div>\n  <div class="row2" :class="{ on: b }"><span class="y">Two</span></div>'
+    const css = [
+      '.row.on { background: var(--color-control-bg); }',
+      '.row2.on { background: var(--color-control-bg); }',
+      '.row .x, .row2 .y { color: var(--color-text-muted); }',
+      '.row.on .x { color: var(--color-text-secondary); }',
+      '.row2.on .y { color: var(--color-text-secondary); }',
+    ].join('\n')
+    expect(hits7b(tpl, css), 'K3: each part stepped on its own fill must pass').toEqual([])
+  })
+
+  it('L21: 7b (K4, G1 as it stands) — `.navrow.dim` muted beside `.navrow.active` (paints fill + own colour) passes', () => {
+    expect(
+      hits7b(
+        '  <button class="navrow" :class="{ dim: isDim, active: isActive }">Row label</button>',
+        '.navrow.dim { color: var(--color-text-muted); }\n.navrow.active { background: var(--color-control-bg-hover); color: var(--color-text-primary); }',
+      ),
+      'K4: G1 as it stands keeps `.navrow.dim` beside `.navrow.active` clean',
+    ).toEqual([])
+  })
+
+  it('L21: 7b (K5, a part not class-only) — `.y:first-child` muted under a fill, unstepped, flags as today', () => {
+    expect(
+      hits7b(
+        '  <div class="row on"><span class="y">First word</span></div>',
+        '.row.on { background: var(--color-control-bg); }\n.y:first-child { color: var(--color-text-muted); }',
+      ),
+      'K5: non-class-only muted part falls back to landed key and flags',
+    ).toEqual(['.y:first-child (muted inside a fill element)'])
+  })
+
+  it('L21: G7 (fix-contrast-gate-mechanics, G1) — a mounted component\'s muted root under a parent\'s fill at rest flags the PARENT at the mount\'s line naming the child\'s root class; a parent-file step-up withdraws it', () => {
+    const CHILD = 'web/src/components/ui/ToyId.vue'
+    const HOST = 'web/src/components/fixture/ToyHost.vue'
+    const child = [
+      '<template>',
+      '  <span class="toy-id">{{ id }}</span>',
+      '</template>',
+      '<style scoped>',
+      '.toy-id { color: var(--color-text-muted); }',
+      '</style>',
+    ].join('\n')
+    const host = (scriptImport: string, rowTag: string, mountTag: string, extraCss = ''): string => [
+      '<script setup lang="ts">',
+      scriptImport,
+      '</script>',
+      '<template>',
+      `  <div ${rowTag}>`,
+      `    ${mountTag}`,
+      '  </div>',
+      '</template>',
+      '<style scoped>',
+      '.row.active { background: var(--color-control-bg-hover); }',
+      extraCss,
+      '</style>',
+    ].join('\n')
+    const defaultImport = "import ToyId from '@/components/ui/ToyId.vue'"
+    const namedImport = "import { ToyId } from '../ui/ToyId.vue'"
+
+    // violating (bound fill at rest): flags HOST at mount line (line 6), naming `.toy-id`
+    const boundFiles: Files = new Map([
+      [CHILD, child],
+      [HOST, host(defaultImport, 'class="row" :class="{ active: on }"', '<ToyId :id="x" />')],
+    ])
+    const boundHits = runLaw('L21', boundFiles)
+    expect(boundHits.map((h) => `${h.file}:${h.line}`), 'G1: names parent file and mount line').toEqual([`${HOST}:6`])
+    expect(boundHits[0]!.text).toBe(".toy-id (ui/ToyId.vue's muted root inside a fill element)")
+    expect(l21CrossFilePlacements(boundFiles)).toEqual([
+      {
+        parent: HOST,
+        mountLine: 6,
+        mountTag: 'ToyId',
+        child: CHILD,
+        rule: '.toy-id',
+        ruleLine: 5,
+        placements: [{ fill: '.row.active', sameElement: false, withdrawn: false }],
+        violates: true,
+      },
+    ])
+
+    // static fill + kebab-case mount + named relative import: same violation
+    const kebabFiles: Files = new Map([
+      [CHILD, child],
+      [HOST, host(namedImport, 'class="row active"', '<toy-id :id="x" />')],
+    ])
+    expect(runLaw('L21', kebabFiles).map((h) => `${h.file}:${h.line}`)).toEqual([`${HOST}:6`])
+
+    // stepped in the parent's file: passes cleanly, placement recorded as withdrawn
+    const steppedFiles: Files = new Map([
+      [CHILD, child],
+      [HOST, host(defaultImport, 'class="row" :class="{ active: on }"', '<ToyId :id="x" />', '.row.active .toy-id { color: var(--color-text-secondary); }')],
+    ])
+    expect(runLaw('L21', steppedFiles)).toEqual([])
+    expect(l21CrossFilePlacements(steppedFiles)[0]!.placements).toEqual([
+      { fill: '.row.active', sameElement: false, withdrawn: true },
+    ])
+  })
+
+  it('L21: G7 (fix-contrast-gate-mechanics, G2) — near shapes (hover-only step-up, intermediate compound, extra class, parent contender, parent muted id, second filled ancestor, child-file step-up, child-side contender >= step classes, mount own-element fill without colour) each flag; two-class child contender, G1 own-colour mount fill, and the pinned limits each pass', () => {
+    const CHILD = 'web/src/components/ui/ToyId.vue'
+    const HOST = 'web/src/components/fixture/ToyHost.vue'
+    const baseChild = (tpl: string, css: string): string => ['<template>', tpl, '</template>', '<style scoped>', css, '</style>'].join('\n')
+    const stdChild = baseChild('  <span class="toy-id">{{ id }}</span>', '.toy-id { color: var(--color-text-muted); }')
+    const hostDoc = (tpl: string, css: string, imp = "import ToyId from '@/components/ui/ToyId.vue'"): string => [
+      '<script setup lang="ts">',
+      imp,
+      '</script>',
+      '<template>',
+      tpl,
+      '</template>',
+      '<style scoped>',
+      css,
+      '</style>',
+    ].join('\n')
+    const scan = (childSrc: string, hostSrc: string): string[] =>
+      runLaw('L21', new Map([[CHILD, childSrc], [HOST, hostSrc]])).filter((h) => h.file === HOST).map((h) => h.text)
+
+    const rowTpl = '  <div class="row" :class="{ active: on }"><ToyId :id="x" /></div>'
+    const fill = '.row.active { background: var(--color-control-bg-hover); }'
+    const step = '.row.active .toy-id { color: var(--color-text-secondary); }'
+
+    // ── EACH FLAGS ──
+    // hover-only step-up
+    expect(scan(stdChild, hostDoc(rowTpl, `${fill}\n.row.active:hover .toy-id { color: var(--color-text-secondary); }`)), 'hover-only step-up').toHaveLength(1)
+    // intermediate compound
+    expect(scan(stdChild, hostDoc(rowTpl, `${fill}\n.row.active .mid .toy-id { color: var(--color-text-secondary); }`)), 'intermediate compound').toHaveLength(1)
+    // extra class on either compound
+    expect(scan(stdChild, hostDoc(rowTpl, `${fill}\n.row.active.wide .toy-id { color: var(--color-text-secondary); }`)), 'extra fill class').toHaveLength(1)
+    expect(scan(stdChild, hostDoc(rowTpl, `${fill}\n.row.active .toy-id.x { color: var(--color-text-secondary); }`)), 'extra target class').toHaveLength(1)
+    // contender in parent
+    expect(scan(stdChild, hostDoc(rowTpl, `${fill}\n${step}\n.row.active .toy-id.x { color: var(--color-text-muted); }`)), 'parent contender').toContain(".toy-id (ui/ToyId.vue's muted root inside a fill element)")
+    // id in a parent's muted rule
+    expect(scan(stdChild, hostDoc(rowTpl, `${fill}\n${step}\n#x .note { color: var(--color-text-muted); }`)), 'parent muted id').toEqual([".toy-id (ui/ToyId.vue's muted root inside a fill element)"])
+    // second filled ancestor without its step-up
+    expect(scan(stdChild, hostDoc('  <div class="well"><div class="row active"><ToyId :id="x" /></div></div>', `${fill}\n${step}\n.well { background: var(--color-control-bg); }`)), 'second filled ancestor').toHaveLength(1)
+    // step-up standing in the CHILD's file
+    const childWithStep = baseChild('  <span class="toy-id">{{ id }}</span>', `.toy-id { color: var(--color-text-muted); }\n${step}`)
+    expect(scan(childWithStep, hostDoc(rowTpl, fill)), 'child-file step-up').toHaveLength(1)
+    // THE CHILD-SIDE CONTENDER: two-branch child where branch 2 carries `toy-on is-x`;
+    // `.toy-id.toy-on.is-x` muted (3 classes >= step-up `.row.active .toy-id`'s 3 classes) -> FLAGS
+    const childContender3 = baseChild(
+      '  <span v-if="a" class="toy-id">{{ id }}</span>\n  <span v-else class="toy-id toy-on is-x">{{ id }}</span>',
+      '.toy-id { color: var(--color-text-muted); }\n.toy-id.toy-on.is-x { color: var(--color-text-muted); }',
+    )
+    expect(scan(childContender3, hostDoc(rowTpl, `${fill}\n${step}`)), 'child-side contender (3 vs 3)').toEqual([".toy-id (ui/ToyId.vue's muted root inside a fill element)"])
+    // fill on the mount's own element painting no colour -> FLAGS
+    expect(scan(stdChild, hostDoc('  <ToyId class="on" :id="x" />', '.toy-id.on { background: var(--color-accent-bg-subtle); }')), 'mount own-element fill without colour').toHaveLength(1)
+
+    // ── EACH PASSES ──
+    // child-side contender with TWO classes (2 < step-up's 3) -> PASSES
+    const childContender2 = baseChild(
+      '  <span v-if="a" class="toy-id">{{ id }}</span>\n  <span v-else class="toy-id toy-on is-x">{{ id }}</span>',
+      '.toy-id { color: var(--color-text-muted); }\n.toy-id.toy-on { color: var(--color-text-muted); }',
+    )
+    expect(scan(childContender2, hostDoc(rowTpl, `${fill}\n${step}`)), 'child-side contender (2 < 3)').toEqual([])
+    // fill on the mount's own element painting its own colour (G1) -> PASSES
+    expect(scan(stdChild, hostDoc('  <ToyId class="on" :id="x" />', '.toy-id.on { background: var(--color-accent-bg-subtle); color: var(--color-text-secondary); }')), 'G1 own-element fill with own colour').toEqual([])
+    // LIMITS PINNED AS CHOICES:
+    // muted rule on a branch class alone
+    const branchOnly = baseChild('  <span v-if="a" class="toy-id">{{ id }}</span>\n  <span v-else class="toy-id toy-plain">{{ id }}</span>', '.toy-plain { color: var(--color-text-muted); }')
+    expect(scan(branchOnly, hostDoc(rowTpl, fill)), 'limit: branch class alone').toEqual([])
+    // muted descendant rule
+    const descOnly = baseChild('  <span class="toy-id"><span class="toy-inner">{{ id }}</span></span>', '.toy-inner { color: var(--color-text-muted); }')
+    expect(scan(descOnly, hostDoc(rowTpl, fill)), 'limit: descendant rule').toEqual([])
+    // icon-only root (no words)
+    const iconOnly = baseChild('  <span class="toy-id"><svg /></span>', '.toy-id { color: var(--color-text-muted); }')
+    expect(scan(iconOnly, hostDoc(rowTpl, fill)), 'limit: icon-only root').toEqual([])
+    // root rule declaring its own background
+    const ownBg = baseChild('  <span class="toy-id">{{ id }}</span>', '.toy-id { background: var(--color-bg-primary); color: var(--color-text-muted); }')
+    expect(scan(ownBg, hostDoc(rowTpl, fill)), 'limit: root rule declaring own background').toEqual([])
+    // mount under a hover-only fill
+    expect(scan(stdChild, hostDoc('  <div class="row"><ToyId :id="x" /></div>', '.row:hover { background: var(--color-control-bg-hover); }')), 'limit: hover-only fill').toEqual([])
+    // mount under no fill
+    expect(scan(stdChild, hostDoc('  <div class="plain"><ToyId :id="x" /></div>', '.plain { padding: 4px; }')), 'limit: no fill').toEqual([])
+    // tag the parent does not import
+    expect(scan(stdChild, hostDoc(rowTpl, fill, '// no import')), 'limit: unimported tag').toEqual([])
+    // root branches sharing no class
+    const disjoint = baseChild('  <span v-if="a" class="alpha">{{ id }}</span>\n  <span v-else class="beta">{{ id }}</span>', '.alpha { color: var(--color-text-muted); }\n.beta { color: var(--color-text-muted); }')
+    expect(scan(disjoint, hostDoc(rowTpl, fill)), 'limit: root branches sharing no class').toEqual([])
+  })
+
+  it('L21: G7 (fix-contrast-gate-mechanics, G3) — a five-branch root including a popover mount shares its root classes (violating flags, stepped passes); a classless plain root reads no root class and passes even under a fill', () => {
+    const CHILD = 'web/src/components/ui/ToyEntity.vue'
+    const HOST = 'web/src/components/fixture/ToyHost.vue'
+    const fiveBranchChild = [
+      '<template>',
+      '  <span v-if="m === 0" class="toy-id toy-plain">{{ id }}</span>',
+      '  <span v-else-if="m === 1" class="toy-id">{{ id }}</span>',
+      '  <RouterLink v-else-if="m === 2" class="toy-id toy-link" to="/">{{ id }}</RouterLink>',
+      '  <TorPopover v-else-if="m === 3">',
+      '    <template #trigger>',
+      '      <button class="toy-id toy-btn">{{ id }}</button>',
+      '    </template>',
+      '    <div>Card</div>',
+      '  </TorPopover>',
+      '  <button v-else class="toy-id toy-btn">{{ id }}</button>',
+      '</template>',
+      '<style scoped>',
+      '.toy-id { color: var(--color-text-muted); }',
+      '</style>',
+    ].join('\n')
+    const hostWith = (extraCss = ''): string => [
+      '<script setup lang="ts">',
+      "import ToyEntity from '@/components/ui/ToyEntity.vue'",
+      '</script>',
+      '<template>',
+      '  <div class="row active">',
+      '    <ToyEntity :id="x" />',
+      '  </div>',
+      '</template>',
+      '<style scoped>',
+      '.row.active { background: var(--color-control-bg-hover); }',
+      extraCss,
+      '</style>',
+    ].join('\n')
+
+    // five-branch root: violating flags at mount line; stepped passes
+    const badHits = runLaw('L21', new Map([[CHILD, fiveBranchChild], [HOST, hostWith()]]))
+    expect(badHits.map((h) => `${h.file}:${h.line} ${h.text}`), 'G3: five-branch root with popover mount flags when unstepped').toEqual([
+      `${HOST}:6 .toy-id (ui/ToyEntity.vue's muted root inside a fill element)`,
+    ])
+    expect(runLaw('L21', new Map([[CHILD, fiveBranchChild], [HOST, hostWith('.row.active .toy-id { color: var(--color-text-secondary); }')]])), 'G3: stepped five-branch root passes').toEqual([])
+
+    // classless plain root (`<div><span class="toy-id">`): chain stops at plain `<div>`, reads no root class, passes (the limit)
+    const classlessPlainRoot = [
+      '<template>',
+      '  <div><span class="toy-id">{{ id }}</span></div>',
+      '</template>',
+      '<style scoped>',
+      '.toy-id { color: var(--color-text-muted); }',
+      '</style>',
+    ].join('\n')
+    expect(runLaw('L21', new Map([[CHILD, classlessPlainRoot], [HOST, hostWith()]])), 'G3: classless plain root reads no root class').toEqual([])
   })
 
   it('L22: the text-opacity ban (quieter text picks a token)', () => {
@@ -843,7 +1103,7 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
   })
 
   it('L39: no rule outside a style block (the grammar\'s line G8) — a rule after the last </style>, one between two blocks, a stray closer, a nested <style and an unclosed block flag by file and first line; a custom block, a comment (HTML, or a block comment opening the file) or a <script> after the styles passes; a .ts file is outside the law', () => {
-    expect(L39_GRAMMAR_LINE, 'the law\'s grammar line is G8 (G7 is the queued cross-file arm\'s letter)').toBe('G8')
+    expect(L39_GRAMMAR_LINE, 'the law\'s grammar line is G8 (G7 is L21\'s cross-file arm, landed in fix-contrast-gate-mechanics)').toBe('G8')
     const STYLE_A = '<style scoped src="../../styles/detail-chrome.css"></style>\n'
     const run = (src: string, file = V) => runLaw('L39', new Map([[file, src]])).map((h) => `${h.file}:${h.line} ${h.text}`)
     // ── THE RED SHAPES (the pair and the near shapes), each with its line ──

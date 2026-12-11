@@ -108,6 +108,35 @@ literal inside an object's value. A site the arm cannot read is
 remedied in the file (respell) or by a new grammar line (a spec
 change) — never a list, never a waiver.
 
+**The cross-file arm (G7) and the muted rule's per-part key**
+(fix-contrast-gate-mechanics): L21's template arm matches a class-only
+muted rule PER COMMA PART — the words-bearing elements carrying every
+class of that part's last compound, with ancestors carrying its earlier
+compounds in order — and checks G1 (as it stands: the part's last
+compound's first class plus one more, painting its own colour) or G5
+against the part that found each placement alone (never the last part's
+first class alone, never every part at once); a rule with a non-class-only
+part keeps the landed first-class key. Beside the per-file arm, **G7**
+reads a mounted component's own muted root rule under its host's fills
+at rest: the mount resolves by the parent's own import (default or named;
+PascalCase and kebab-case share one key), the child's root classes are
+the static classes shared by every root branch (first top-level element
+plus its `v-else-if`/`v-else` chain; a branch's root traverses only
+built-in wrappers or component mounts, never a plain element), and a
+muted root rule (class-only compounds of root classes, not waived, not
+disabled, declaring no `background` of its own, borne by a root branch
+with words) is read under the mount's at-rest placements and withdrawn by
+G1 on the mount or G5 per comma part in the parent's file (with no parent
+contender, no parent muted id, and no other muted rule on the child's
+root or branch classes carrying at least as many classes as the step-up's
+two compounds). Violations name the parent's file and the mount's line.
+**The limits that stay** (pinned as choices): G7 reads one hop (never a
+grandparent's fill), fills at rest alone (never hover-only fills), and
+does not read branch-class-only rules, descendant rules, icon-only roots,
+rules declaring their own `background`, root branches sharing no class,
+or a classless plain root's descendant; G1 keeps its standing first-class
+reading on a two-class muted part.
+
 ## Reading a run
 
 The artifacts are evidence, committed policy for review rounds:

@@ -72,8 +72,9 @@
  *        `NDropdown` is outside the law)
  *
  * L39 is the style blocks' own shape (openspec fix-phone-tier-report-and-
- * picker-defects, design 7; the grammar's line G8, G7 being the queued
- * cross-file arm's letter). It sits IN the ratchet loop beside L1 to L25,
+ * picker-defects, design 7; the grammar's line G8, G7 being L21's
+ * cross-file arm landed in fix-contrast-gate-mechanics). It sits IN the
+ * ratchet loop beside L1 to L25,
  * L37 and L38, corpus-wide over every `.vue` under `web/src`, its known
  * lists empty by construction (the remedy is the move, never a listing):
  *   L39  NO RULE OUTSIDE A STYLE BLOCK — a `.vue` file's top level

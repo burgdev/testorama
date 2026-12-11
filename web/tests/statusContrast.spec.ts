@@ -79,9 +79,59 @@ const pkgCss = readFileSync(pkgCssPath, 'utf8')
 const STATUSES = ['failed', 'broken', 'passed', 'skipped', 'unknown'] as const
 type Theme = 'light' | 'dark'
 
-// ── a tiny CSS var cascade resolver (brand blocks + package palette) ──────
+// ── a tiny CSS var cascade resolver (tokens + brand + package) ────────────
+// fix-contrast-gate-mechanics (design 1): ONE chain in the cascade's own
+// order (specificity first, then sheet load order — main.ts loads package,
+// fonts, brand, tokens, base): theme blocks of tokens.css, brand.css and
+// the package for the theme, then top-level `:root` blocks of the same
+// three sheets (the package's `:root` blocks alone, never merged with its
+// theme blocks). A declaration ends on its semicolon OR on its block's
+// close (minified blocks omit the trailing semicolon), and the root reader
+// takes top-level `:root` blocks alone (never `@media`-nested root blocks,
+// never theme blocks).
 
 type Vars = Map<string, string>
+
+/** comments blanked to whitespace, every newline kept (a line number read
+ *  on the result still names the file's line; a declaration quoted in a
+ *  comment is never read as one) */
+function blankComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
+}
+
+/** a rule's selector list: its parts, split on the commas OUTSIDE every
+ *  bracket and quote (a comma inside `:is(…)` or an attribute's value is
+ *  no separator), each trimmed — a part is asked for WHOLE (`.a .y` is not
+ *  `.a .y-x`) */
+function selectorList(selector: string): string[] {
+  const parts: string[] = []
+  let part = ''
+  let depth = 0
+  let quote: string | null = null
+  for (let i = 0; i < selector.length; i++) {
+    const ch = selector[i]!
+    if (quote) {
+      part += ch
+      if (ch === '\\') part += selector[++i] ?? ''
+      else if (ch === quote) quote = null
+      continue
+    }
+    if (ch === "'" || ch === '"') quote = ch
+    else if (ch === '(' || ch === '[') depth++
+    else if (ch === ')' || ch === ']') depth--
+    if (ch === ',' && depth === 0) {
+      parts.push(part.trim())
+      part = ''
+      continue
+    }
+    part += ch
+  }
+  parts.push(part.trim())
+  return parts
+}
+
+/** custom-property declaration ending on a semicolon OR on its block's close */
+const DECL_RE = /(--[a-zA-Z0-9-]+)\s*:\s*([^;{}]+)(?:;|$)/g
 
 /** declarations of every block whose selector matches, merged in source
  *  order (later blocks win, mirroring the cascade for equal specificity) */
@@ -90,41 +140,149 @@ function declarations(css: string, selectorRe: RegExp): Vars {
   // \s*: brand.css spaces its braces, the package css is minified
   const blockRe = new RegExp(`${selectorRe.source}\\s*\\{([^{}]*)\\}`, 'g')
   for (const m of css.matchAll(blockRe)) {
-    for (const d of m[1].matchAll(/(--[a-zA-Z0-9-]+)\s*:\s*([^;{}]+);/g)) {
-      out.set(d[1], d[2].trim())
+    for (const d of m[1]!.matchAll(DECL_RE)) {
+      out.set(d[1]!, d[2]!.trim())
     }
   }
   return out
 }
 
-const palette = declarations(
-  pkgCss,
-  /:root(?::not\(\[data-theme=dark\]\)|\[data-theme=dark\])?/,
-)
+/** declarations of a sheet's TOP-LEVEL `:root` blocks alone, merged in source
+ *  order: a `:root` block nested inside an at-rule (`@media`, `@supports`) is
+ *  not read (its declarations hold under a condition the gate does not
+ *  evaluate), and a theme block (`:root:not([data-theme=…])`,
+ *  `:root[data-theme=…]`) or attribute-qualified `:root[…]` is no `:root`
+ *  block. */
+function rootDeclarations(css: string): Vars {
+  const out: Vars = new Map()
+  const text = blankComments(css)
+  let depth = 0
+  let buf = ''
+  let body = ''
+  let quote: string | null = null
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!
+    if (quote) {
+      if (depth === 0) buf += ch
+      else body += ch
+      if (ch === '\\' && i + 1 < text.length) {
+        const next = text[++i]!
+        if (depth === 0) buf += next
+        else body += next
+      } else if (ch === quote) quote = null
+      continue
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch
+      if (depth === 0) buf += ch
+      else body += ch
+      continue
+    }
+    if (ch === '{') {
+      if (depth === 0) body = ''
+      else body += ch
+      depth++
+      continue
+    }
+    if (ch === '}') {
+      depth--
+      if (depth === 0) {
+        const selector = buf.trim()
+        if (!selector.startsWith('@') && selectorList(selector).some((s) => s === ':root')) {
+          for (const d of body.matchAll(DECL_RE)) out.set(d[1]!, d[2]!.trim())
+        }
+        buf = ''
+        body = ''
+      } else if (depth > 0) {
+        body += ch
+      } else {
+        depth = 0
+        buf = ''
+      }
+      continue
+    }
+    if (ch === ';' && depth === 0) {
+      buf = ''
+      continue
+    }
+    if (depth === 0) buf += ch
+    else body += ch
+  }
+  return out
+}
+
+interface CascadeBlocks {
+  tokensLight: Vars
+  tokensDark: Vars
+  brandLight: Vars
+  brandDark: Vars
+  pkgLight: Vars
+  pkgDark: Vars
+  tokensRoot: Vars
+  brandRoot: Vars
+  pkgRoot: Vars
+}
+
+/** build ONE custom-property resolver over the six cascade tiers, highest
+ *  first: theme blocks (tokens -> brand -> package) for the theme, then
+ *  top-level `:root` blocks (tokens -> brand -> package). var() chains
+ *  resolve recursively through the same chain; an unresolved name throws. */
+function makeResolver(blocks: CascadeBlocks): (name: string, theme: Theme, seen?: Set<string>) => string {
+  const resolveVar = (name: string, theme: Theme, seen = new Set<string>()): string => {
+    if (seen.has(name)) throw new Error(`circular var: ${name}`)
+    seen.add(name)
+    const chain: (string | undefined)[] =
+      theme === 'light'
+        ? [
+            blocks.tokensLight.get(name),
+            blocks.brandLight.get(name),
+            blocks.pkgLight.get(name),
+            blocks.tokensRoot.get(name),
+            blocks.brandRoot.get(name),
+            blocks.pkgRoot.get(name),
+          ]
+        : [
+            blocks.tokensDark.get(name),
+            blocks.brandDark.get(name),
+            blocks.pkgDark.get(name),
+            blocks.tokensRoot.get(name),
+            blocks.brandRoot.get(name),
+            blocks.pkgRoot.get(name),
+          ]
+    const raw = chain.find((v) => v !== undefined)
+    if (raw === undefined) throw new Error(`unresolved var in ${theme}: ${name}`)
+    const ref = raw.match(/^var\((--[a-zA-Z0-9-]+)\)$/)
+    return ref ? resolveVar(ref[1]!, theme, seen) : raw
+  }
+  return resolveVar
+}
+
+const tokensCss = blankComments(readFileSync(join(webDir, 'src', 'styles', 'tokens.css'), 'utf8'))
+const pkgRoot = rootDeclarations(pkgCss)
 const pkgLight = declarations(pkgCss, /:root:not\(\[data-theme=dark\]\)/)
 const pkgDark = declarations(pkgCss, /:root\[data-theme=dark\]/)
 // brand.css's :root blocks (theme switch + brand ramp + split tokens)
-const brandRoot = declarations(brandCss, /:root(?!\[)/)
+const brandRoot = rootDeclarations(brandCss)
 // NOTE: brand.css writes [data-theme=dark] unquoted; the embedded copy
 // quotes it — the quote is optional so the same regex reads both
 const brandLight = declarations(brandCss, /:root:not\(\[data-theme=['"]?dark['"]?\]\)/)
 const brandDark = declarations(brandCss, /:root\[data-theme=['"]?dark['"]?\]/)
+const tokensRoot = rootDeclarations(tokensCss)
+const tokensLight = declarations(tokensCss, /:root:not\(\[data-theme=['"]?dark['"]?\]\)/)
+const tokensDark = declarations(tokensCss, /:root\[data-theme=['"]?dark['"]?\]/)
 
-/** resolve one custom property to a concrete value for a theme, walking
- *  the seam cascade: brand theme block -> brand :root -> package theme
- *  block -> package :root/palette. var() chains resolve recursively. */
-function resolve(name: string, theme: Theme, seen = new Set<string>()): string {
-  if (seen.has(name)) throw new Error(`circular var: ${name}`)
-  seen.add(name)
-  const chain: (string | undefined)[] =
-    theme === 'light'
-      ? [brandLight.get(name), brandRoot.get(name), pkgLight.get(name), palette.get(name)]
-      : [brandDark.get(name), brandRoot.get(name), pkgDark.get(name), palette.get(name)]
-  const raw = chain.find((v) => v !== undefined)
-  if (raw === undefined) throw new Error(`unresolved var in ${theme}: ${name}`)
-  const ref = raw.match(/^var\((--[a-zA-Z0-9-]+)\)$/)
-  return ref ? resolve(ref[1], theme, seen) : raw
-}
+const resolve = makeResolver({
+  tokensLight,
+  tokensDark,
+  brandLight,
+  brandDark,
+  pkgLight,
+  pkgDark,
+  tokensRoot,
+  brandRoot,
+  pkgRoot,
+})
+const resolveWithTokens = resolve
 
 // ── fail-closed CSS color math (B2R2-01) ─────────────────────────────────
 //
@@ -959,8 +1117,11 @@ const PCT = String.raw`((?:\d+(?:\.\d+)?|\.\d+)%)`
  *  browser allows it (round 2's item 3, one shared constant as PCT is). JS
  *  `\s` also matches a NO-BREAK SPACE, a character the browser DROPS the
  *  declaration for: the gate read the same wash off a literal that never
- *  painted, and the file stayed green */
+ *  painted, and the file stayed green. `WS1` requires one or more, used
+ *  between a six-digit hash token and its percentage (fix-contrast-gate-mechanics,
+ *  item 4): Chromium drops `#8a5a0610%` as an eight-digit hash plus stray `%`. */
 const WS = String.raw`[ \t\r\n\f]*`
+const WS1 = String.raw`[ \t\r\n\f]+`
 /** both literals ANCHORED to the whole declared value (round 2's item 2; the
  *  declaration reader trims). The four slots are consumed through
  *  `background`, where a second layer is legal: a gradient BENEATH the wash
@@ -1081,7 +1242,7 @@ function alphaHexLiteral(raw: string): Rgba | null {
  *  `!important`, a comment inside the value, a NO-BREAK SPACE, a percentage
  *  out of range or not a number: fail-closed, the pair skips */
 const HEX_HUE_WASH_LITERAL = new RegExp(
-  String.raw`^color-mix\(in oklab,${WS}(#[0-9a-fA-F]{6})${WS}${PCT},${WS}transparent\)$`,
+  String.raw`^color-mix\(in oklab,${WS}(#[0-9a-fA-F]{6})${WS1}${PCT},${WS}transparent\)$`,
 )
 function hexHueWashLiteral(raw: string): { hue: Rgba; pct: number } | null {
   const m = HEX_HUE_WASH_LITERAL.exec(raw)
@@ -1266,13 +1427,6 @@ const LIVE_WORD_SITES: readonly LiveWordSite[] = [
   },
 ]
 
-/** comments blanked to whitespace, every newline kept (a line number read
- *  on the result still names the file's line; a declaration quoted in a
- *  comment is never read as one) */
-function blankComments(css: string): string {
-  return css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
-}
-
 /** one rule of a comment-blanked sheet: its selector text and its body
  *  (fix-l21-scanner-class-fills, U5). The walk is quote-aware (a brace
  *  inside a string is none) and descends through at-rules: every rule is
@@ -1327,37 +1481,6 @@ function ruleTexts(source: string): RuleText[] {
     if (stack.length > 0) stack[stack.length - 1]!.body += ch
   }
   return out
-}
-
-/** a rule's selector list: its parts, split on the commas OUTSIDE every
- *  bracket and quote (a comma inside `:is(…)` or an attribute's value is
- *  no separator), each trimmed — a part is asked for WHOLE (`.a .y` is not
- *  `.a .y-x`) */
-function selectorList(selector: string): string[] {
-  const parts: string[] = []
-  let part = ''
-  let depth = 0
-  let quote: string | null = null
-  for (let i = 0; i < selector.length; i++) {
-    const ch = selector[i]!
-    if (quote) {
-      part += ch
-      if (ch === '\\') part += selector[++i] ?? ''
-      else if (ch === quote) quote = null
-      continue
-    }
-    if (ch === "'" || ch === '"') quote = ch
-    else if (ch === '(' || ch === '[') depth++
-    else if (ch === ')' || ch === ']') depth--
-    if (ch === ',' && depth === 0) {
-      parts.push(part.trim())
-      part = ''
-      continue
-    }
-    part += ch
-  }
-  parts.push(part.trim())
-  return parts
 }
 
 const ruleHolds = (rule: RuleText, selector: string): boolean => selectorList(rule.selector).includes(selector.trim())
@@ -1497,48 +1620,8 @@ describe('the rule readers (fix-l21-scanner-class-fills, U5): a selector is read
   })
 })
 
-// tokens.css (the lattice, the chip aliases, the live pulse) is a sheet
-// the gate's resolver never walked; THIS walk adds its root and theme
-// blocks to the chain, so the tip's red is the MEASURED 2.09 / 2.10 /
-// 2.00 and never an unresolved name. tokens.css loads after brand.css
-// (main.ts), so its blocks lead the chain; a name that resolves nowhere
-// still throws (fail-closed).
-const tokensCss = blankComments(readFileSync(join(webDir, 'src', 'styles', 'tokens.css'), 'utf8'))
-const tokensRoot = declarations(tokensCss, /:root(?!\[)/)
-const tokensLight = declarations(tokensCss, /:root:not\(\[data-theme=['"]?dark['"]?\]\)/)
-const tokensDark = declarations(tokensCss, /:root\[data-theme=['"]?dark['"]?\]/)
-
-// THE RESOLVER'S HOLE (fix-compare-base-row-tint-contrast; the spec review's
-// round 2, verified by probe). The chain read tokens.css's two blocks and
-// only then brand.css's — as if a later FILE outranked every block before
-// it. The cascade ranks SPECIFICITY first: a theme block
-// (`:root[data-theme='dark']`, `:root:not([data-theme='dark'])`) outranks a
-// `:root` block whatever its file. tokens.css's `:root` declares the LIGHT
-// value of the slots whose dark overrides live in brand.css's dark block —
-// its own record ("dark overrides live in brand.css next to the other dark
-// slots"): --tor-row-selected, --tor-seg-failed/broken/passed,
-// --tor-rail-border. So the DARK theme was handed each one's LIGHT literal:
-// for the selected tint a teal wash the browser never paints, and one
-// mixLiteral parses — nothing failed closed, and a walk measuring the dark
-// theme on it stayed green. THE ORDER: tokens' theme block, brand's theme
-// block, tokens' root (then brand's root and the package, through resolve):
-// the theme's blocks before any root's. On this tree the mend re-reads the
-// five dark slots of that record — four to a new value, --tor-seg-passed to
-// the same one — and no light slot (no name is declared in both tokens'
-// root and brand's light block); the walk resolved none of the four beside
-// the tint before the mend and none after.
-function resolveWithTokens(name: string, theme: Theme, seen = new Set<string>()): string {
-  if (seen.has(name)) throw new Error(`circular var: ${name}`)
-  seen.add(name)
-  const chain: (string | undefined)[] =
-    theme === 'light'
-      ? [tokensLight.get(name), brandLight.get(name), tokensRoot.get(name)]
-      : [tokensDark.get(name), brandDark.get(name), tokensRoot.get(name)]
-  const raw = chain.find((v) => v !== undefined)
-  if (raw === undefined) return resolve(name, theme)
-  const ref = raw.match(/^var\((--[a-zA-Z0-9-]+)\)$/)
-  return ref ? resolveWithTokens(ref[1], theme, seen) : raw
-}
+// resolve and resolveWithTokens are ONE unified cascade resolver (built at
+// the top of this file: fix-contrast-gate-mechanics, design 1).
 
 /** one word on its surface: the rule's colour token and the surface
  *  rule's token, resolved per theme, measured. ratio null (with the
@@ -1583,7 +1666,7 @@ function measureLiveWord(
       surface = toHex(fill)
       const inkRgba = parseCssColor(ink)
       const ratio = inkRgba ? contrast(inkRgba, fill) : null
-      const named = site.fills ? `the ${site.fills.join(' then ')} fills` : `the ${site.fill} fill`
+      const named = `the ${stack.join(' then ')} ${stack.length === 1 ? 'fill' : 'fills'}`
       const pair = `${inkToken} (${ink}) on ${named} over ${surfaceToken} (${surface})`
       return { label, ratio, note: ratio === null ? `${pair}: an unmeasurable shape` : pair }
     }
@@ -2825,7 +2908,8 @@ describe('the third contrast batch (fix-contrast-sites-3): each site measures at
     for (const s of SITES_3) {
       for (const [ti, theme] of (['light', 'dark'] as const).entries()) {
         const line = r.measured.find((l) => l.startsWith(`${theme}: ${s.id} `))!
-        expect(line, `${s.id} ${theme}`).toContain(`on the ${s.fills.join(' then ')} fills over`)
+        const noun = s.fills.length === 1 ? 'fill' : 'fills'
+        expect(line, `${s.id} ${theme}`).toContain(`on the ${s.fills.join(' then ')} ${noun} over`)
         expect(line, `${s.id} ${theme}`).toContain(`(${STACK_HEX_3[s.id]![ti]!})`)
       }
     }
@@ -2884,6 +2968,8 @@ describe('the third contrast batch (fix-contrast-sites-3): each site measures at
       'color-mix(in oklab, #8a5a06 10%, transparent) /* a note */',
       'color-mix(in oklab, #8a5a06\u00a010%, transparent)',
       'color-mix(in oklab, #8a5a06\u00a0 10%, transparent)',
+      'color-mix(in oklab, #8a5a0610%, transparent)',
+      'color-mix(in oklab, #facc1512%, transparent)',
       'color-mix(in oklab, #8a5a06 120%, transparent)',
       'color-mix(in oklab, #8a5a06 100.0001%, transparent)',
       'color-mix(in oklab, #8a5a06 .%, transparent)',
@@ -3023,5 +3109,161 @@ describe("a ghost verb's hover keeps the family's margin on any ground (fix-narr
     // FAIL-CLOSED: a drifted wash literal skips the stack (never a NaN pass)
     const drifted = compositeFill('dark', 'control-hover', groundColor!, driftSlot('--color-control-bg-hover', 'oklch(0.5 0.1 200 / 18.6%)', 'dark'))
     expect(drifted, 'a drifted wash literal does not composite').toBeNull()
+  })
+})
+
+// ── fix-contrast-gate-mechanics (items 1 to 5; design 1 to 3, 5) ─────────
+//
+// R1 to R3: ONE resolver chain in the cascade's own order (theme blocks of
+// tokens.css, brand.css and the package for the theme, then the three sheets'
+// top-level `:root` blocks in the same order, the package's its `:root`
+// blocks alone); `declarations()` ending on its semicolon OR its block's
+// close; `rootDeclarations()` taking top-level `:root` blocks alone (never a
+// nested `@media` wall, never a theme block).
+// S1: `HEX_HUE_WASH_LITERAL` requiring one CSS whitespace or more between the
+// six-digit hash token and the percentage (Chromium drops `#8a5a0610%`); the
+// two `var()` shapes keeping their legal zero-width reading.
+// W1: the walk naming a one-layer stack in the singular and a multi-layer
+// stack in the plural.
+describe('contrast gate mechanics (fix-contrast-gate-mechanics, items 1 to 5): one cascade resolver, top-level roots, hex-hued whitespace seam, singular walk line', () => {
+  it('R1: the resolver factory walks ONE chain in the cascade\'s order over synthetic maps (theme blocks tokens > brand > pkg, then roots tokens > brand > pkg, pkg root unmerged, var() chains and cycle detection)', () => {
+    const mapOf = (entries: Record<string, string>): Vars => new Map(Object.entries(entries))
+    const r = makeResolver({
+      tokensLight: mapOf({ '--t-all': 'tl', '--t-tb': 'tl', '--ref-theme': 'tl-target' }),
+      tokensDark: mapOf({ '--t-all': 'td', '--t-tb': 'td', '--ref-theme': 'td-target' }),
+      brandLight: mapOf({ '--t-all': 'bl', '--t-tb': 'bl', '--t-bp': 'bl' }),
+      brandDark: mapOf({ '--t-all': 'bd', '--t-tb': 'bd', '--t-bp': 'bd' }),
+      pkgLight: mapOf({ '--t-all': 'pl', '--t-bp': 'pl', '--z': 'pkg-light-only' }),
+      pkgDark: mapOf({ '--t-all': 'pd', '--t-bp': 'pd', '--x': 'pkg-dark-x', '--w': 'pkg-dark-w' }),
+      tokensRoot: mapOf({ '--w': 'tokens-root-w', '--y-all': 'tr', '--target': '120ms', '--cyc-a': 'var(--cyc-b)' }),
+      brandRoot: mapOf({ '--x': 'brand-root-x', '--y-all': 'br', '--y-bp': 'br', '--ref': 'var(--target)', '--ref-t': 'var(--ref-theme)', '--cyc-b': 'var(--cyc-a)' }),
+      pkgRoot: mapOf({ '--y-all': 'pr', '--y-bp': 'pr' }),
+    })
+    // root vs theme block across sheets: the theme block wins in its theme whatever the sheet
+    expect(r('--x', 'dark'), 'pkgDark outranks brandRoot in dark').toBe('pkg-dark-x')
+    expect(r('--x', 'light'), 'brandRoot stands in light where pkgLight omits --x').toBe('brand-root-x')
+    expect(r('--w', 'dark'), 'pkgDark outranks tokensRoot in dark').toBe('pkg-dark-w')
+    expect(r('--w', 'light'), 'tokensRoot stands in light where pkgLight omits --w').toBe('tokens-root-w')
+    // theme blocks: tokens > brand > pkg
+    for (const [theme, suffix] of [['light', 'l'], ['dark', 'd']] as const) {
+      expect(r('--t-all', theme), `${theme}: tokens theme wins over brand and pkg`).toBe(`t${suffix}`)
+      expect(r('--t-tb', theme), `${theme}: tokens theme wins over brand`).toBe(`t${suffix}`)
+      expect(r('--t-bp', theme), `${theme}: brand theme wins over pkg`).toBe(`b${suffix}`)
+    }
+    // root blocks: tokens > brand > pkg
+    for (const theme of ['light', 'dark'] as const) {
+      expect(r('--y-all', theme), `${theme}: tokens root wins over brand and pkg`).toBe('tr')
+      expect(r('--y-bp', theme), `${theme}: brand root wins over pkg`).toBe('br')
+    }
+    // package root unmerged: a name only in pkgLight reads in light and THROWS in dark
+    expect(r('--z', 'light'), 'pkgLight reads --z in light').toBe('pkg-light-only')
+    expect(() => r('--z', 'dark'), 'pkgLight never leaks into dark through pkgRoot').toThrow(/unresolved var in dark: --z/)
+    // var() references resolve through the same chain (across sheets and tiers)
+    expect(r('--ref', 'light')).toBe('120ms')
+    expect(r('--ref', 'dark')).toBe('120ms')
+    expect(r('--ref-t', 'light')).toBe('tl-target')
+    expect(r('--ref-t', 'dark')).toBe('td-target')
+    // circular var() throws
+    expect(() => r('--cyc-a', 'light')).toThrow(/circular var: --cyc-a/)
+  })
+
+  it('R2: the root reader takes top-level :root blocks alone (no @media-nested root, no theme block) and declarations() reads properties ending on a block close without a semicolon', () => {
+    const synthetic = ":root { --a: 1 } :root:not([data-theme='dark']) { --c: 4 } @media (x) { :root { --a: 2; --b: 3 } }"
+    const roots = rootDeclarations(synthetic)
+    expect(roots.get('--a'), 'top-level :root property without trailing semicolon reads').toBe('1')
+    expect(roots.has('--b'), '@media-nested :root declaration is not read').toBe(false)
+    expect(roots.has('--c'), 'a theme block (:root:not([data-theme=...])) is no :root block').toBe(false)
+    expect(roots.size, 'only the one top-level :root declaration').toBe(1)
+    // declarations() itself reads a semicolon-less trailing property on a theme block too
+    const themeLight = declarations(synthetic, /:root:not\(\[data-theme=['"]?dark['"]?\]\)/)
+    expect(themeLight.get('--c'), 'theme block property without trailing semicolon reads').toBe('4')
+    // the tree's real root maps: top-level counts and the package's three regained trailing properties
+    const pkgRootMap = rootDeclarations(pkgCss)
+    expect(pkgRootMap.get('--font-size-xs'), 'pkg root block 1 trailing property').toBe('11px')
+    expect(pkgRootMap.get('--palette-slate-night-darken-5-28'), 'pkg root block 2 trailing property').toBe('#6a7c9347')
+    expect(pkgRootMap.get('--color-change-transition-duration'), 'pkg root block 3 trailing property').toBe('var(--motion-duration-150)')
+    expect(pkgRootMap.size, 'pkg top-level :root count').toBe(460)
+    expect(pkgRootMap.has('--color-bg-canvas'), 'pkg root holds no theme-block token').toBe(false)
+    expect(rootDeclarations(tokensCss).size, 'tokens.css top-level :root count (97, excluding theme blocks and media walls)').toBe(97)
+    expect(rootDeclarations(brandCss).size, 'brand.css top-level :root count').toBe(26)
+  })
+
+  it('R3: on the tree, the ten swallowed tokens read their at-rest values (eight moved, one equal, --tor-scale-pop nowhere) and --color-change-transition-duration resolves to 120ms in both themes', () => {
+    const AT_REST: readonly [string, string][] = [
+      ['--tor-motion-fast', '120ms'],
+      ['--tor-motion-base', '200ms'],
+      ['--tor-motion-slow', '320ms'],
+      ['--tor-motion-draw', '600ms'],
+      ['--tor-motion-ambient', '1600ms'],
+      ['--tor-shift', '4px'],
+      ['--tor-shift-pane', '8px'],
+      ['--tor-tree-indent', '24px'],
+      ['--tor-step-guide-x', '18px'],
+    ]
+    for (const theme of ['light', 'dark'] as const) {
+      for (const [name, expected] of AT_REST) {
+        expect(resolve(name, theme), `resolve(${name}, ${theme})`).toBe(expected)
+        expect(resolveWithTokens(name, theme), `resolveWithTokens(${name}, ${theme})`).toBe(expected)
+      }
+      expect(() => resolve('--tor-scale-pop', theme), `${theme}: --tor-scale-pop has no top-level :root value`).toThrow(/unresolved var/)
+      expect(() => resolveWithTokens('--tor-scale-pop', theme), `${theme}: --tor-scale-pop has no top-level :root value`).toThrow(/unresolved var/)
+      expect(resolve('--color-change-transition-duration', theme), `${theme}: transition token resolves through tokens.css`).toBe('120ms')
+      expect(resolveWithTokens('--color-change-transition-duration', theme), `${theme}: transition token resolves through tokens.css`).toBe('120ms')
+    }
+  })
+
+  it('S1: HEX_HUE_WASH_LITERAL requires one CSS whitespace or more between the hash token and the percentage; the two var() shapes keep their legal zero-width reading', () => {
+    const GLUED = [
+      'color-mix(in oklab, #8a5a0610%, transparent)',
+      'color-mix(in oklab, #facc1512%, transparent)',
+    ] as const
+    for (const raw of GLUED) {
+      expect(hexHueWashLiteral(raw), `${raw} must be refused (Chromium drops an 8-digit hash + stray %)`).toBeNull()
+      for (const id of ['D1', 'D2']) {
+        for (const theme of ['light', 'dark'] as const) {
+          const p = measureLiveWord(site3(id), theme, driftSlot('--tor-diff-bg-subtle', raw))
+          expect(p.ratio, `${id} ${theme}: ${raw}`).toBeNull()
+          expect(p.note, `${id} ${theme}: ${raw}`).toContain('the diff-subtle fill does not composite')
+        }
+      }
+      const r = sites3Report(driftSlot('--tor-diff-bg-subtle', raw))
+      expect(r.skipped.map((l) => l.split(':')[0]), raw).toEqual(['light', 'light', 'dark', 'dark'])
+      expect(r.measured, raw).toHaveLength(SITES_3.length * 2 - 4)
+    }
+    // legal spellings still read
+    expect(hexHueWashLiteral('color-mix(in oklab, #8a5a06 10%, transparent)')).toEqual({ hue: [0x8a, 0x5a, 0x06, 1], pct: 0.1 })
+    expect(hexHueWashLiteral('color-mix(in oklab, #8a5a06\t10%, transparent)')).toEqual({ hue: [0x8a, 0x5a, 0x06, 1], pct: 0.1 })
+    expect(hexHueWashLiteral('color-mix(in oklab, #8a5a06\n10%, transparent)')).toEqual({ hue: [0x8a, 0x5a, 0x06, 1], pct: 0.1 })
+    expect(hexHueWashLiteral('color-mix(in oklab, #8A5A06 10%, transparent)')).toEqual({ hue: [0x8a, 0x5a, 0x06, 1], pct: 0.1 })
+    expect(hexHueWashLiteral('color-mix(in oklab, #8a5a06 100%, transparent)')).toEqual({ hue: [0x8a, 0x5a, 0x06, 1], pct: 1 })
+    expect(hexHueWashLiteral('color-mix(in oklab, #8a5a06 0%, transparent)')).toEqual({ hue: [0x8a, 0x5a, 0x06, 1], pct: 0 })
+    expect(hexHueWashLiteral('color-mix(in oklab, #8a5a06 10%,transparent)')).toEqual({ hue: [0x8a, 0x5a, 0x06, 1], pct: 0.1 })
+    // the two var() shapes keep their legal zero-width reading (Chromium accepts var(--x)10% and var(--a)85%,var(--b)15%)
+    expect(mixLiteral('color-mix(in oklab, var(--tor-teal-600)10%, transparent)')).toEqual({ hue: '--tor-teal-600', pct: 0.1 })
+    expect(mixTwoLiteral('color-mix(in oklab, var(--color-bg-raised)85%,var(--color-text-primary)15%)')).toEqual({
+      first: '--color-bg-raised',
+      pct: 0.85,
+      second: '--color-text-primary',
+    })
+  })
+
+  it('W1: the walk names a one-layer stack in the singular (eight lines: S1, S2, T1, T2 in both themes) and a multi-layer stack in the plural (sixteen lines; three layers for P1 and P1b)', () => {
+    const r = sites3Report()
+    expect(r.measured).toHaveLength(24)
+    const oneLayer = SITES_3.filter((s) => s.fills.length === 1)
+    const multiLayer = SITES_3.filter((s) => s.fills.length > 1)
+    expect(oneLayer.map((s) => s.id)).toEqual(['S1', 'S2', 'T1', 'T2'])
+    expect(multiLayer.map((s) => s.id)).toEqual(['S3', 'V1', 'P1', 'P1b', 'D1', 'D2', 'K1', 'K2'])
+    for (const theme of ['light', 'dark'] as const) {
+      for (const s of oneLayer) {
+        const line = r.measured.find((l) => l.startsWith(`${theme}: ${s.id} `))!
+        expect(line, `${s.id} ${theme}`).toContain(`on the ${s.fills[0]} fill over`)
+        expect(line, `${s.id} ${theme}`).not.toContain(' fills over')
+      }
+      for (const s of multiLayer) {
+        const line = r.measured.find((l) => l.startsWith(`${theme}: ${s.id} `))!
+        expect(line, `${s.id} ${theme}`).toContain(`on the ${s.fills.join(' then ')} fills over`)
+      }
+    }
   })
 })

@@ -42,7 +42,7 @@ import { join, relative } from 'node:path'
 import { allureIcons } from '@allurereport/web-components/core'
 import { ANATOMY_LAW_IDS, LAW_IDS } from './designLaw/laws'
 import { ANATOMY_EXEMPT, KEPT_FILES, L28_LICENSED_FILES, MIGRATED_VIEWS } from './designLaw/migratedViews'
-import { runLaw, violationsOf, waivedCountOf, reachOf, missingSince, closeoutGaps, migratedPaths, type Files, type LawContext, type Violation } from './designLaw/scan'
+import { runLaw, violationsOf, waivedCountOf, reachOf, missingSince, closeoutGaps, migratedPaths, l21CrossFilePlacements, type Files, type LawContext, type Violation } from './designLaw/scan'
 
 const webRoot = join(import.meta.dirname, '..')
 
@@ -357,6 +357,56 @@ describe('the design-system law ratchet (L1–L25, L37 to L39, §4.3)', () => {
     const vues = [...corpus.keys()].filter((f) => f.startsWith('web/src/') && f.endsWith('.vue'))
     expect(vues.length).toBeGreaterThan(200)
     expect(runLaw('L39', new Map(vues.map((f) => [f, corpus.get(f)!])), false, LAW_CTX)).toEqual([])
+  })
+
+  it('L21 (fix-contrast-gate-mechanics, G4 and K6): the widened scan reads ZERO on the corpus; the cross-file arm finds exactly four at-rest TorEntityId placements (ResultDefectLinks option row and match row, ResultDefectsTab two selected rows), each withdrawn through its host step-up', () => {
+    expect(runLaw('L21', corpus, true, LAW_CTX)).toEqual([])
+    const entries = l21CrossFilePlacements(corpus)
+    expect(entries, 'exactly four at-rest cross-file placements on the tree').toHaveLength(4)
+    const summary = entries
+      .map((e) => ({
+        parent: e.parent,
+        child: e.child,
+        rule: e.rule,
+        fills: e.placements.map((p) => p.fill),
+        allWithdrawn: e.placements.length > 0 && e.placements.every((p) => p.withdrawn),
+        violates: e.violates,
+      }))
+      .sort((a, b) => `${a.parent}:${a.fills.join(',')}`.localeCompare(`${b.parent}:${b.fills.join(',')}`))
+    expect(summary).toEqual([
+      {
+        parent: 'web/src/components/defects/ResultDefectLinks.vue',
+        child: 'web/src/components/ui/TorEntityId.vue',
+        rule: '.tor-eid',
+        fills: ['.rdl-cand.active'],
+        allWithdrawn: true,
+        violates: false,
+      },
+      {
+        parent: 'web/src/components/defects/ResultDefectLinks.vue',
+        child: 'web/src/components/ui/TorEntityId.vue',
+        rule: '.tor-eid',
+        fills: ['.rdl-primary'],
+        allWithdrawn: true,
+        violates: false,
+      },
+      {
+        parent: 'web/src/components/report/ResultDefectsTab.vue',
+        child: 'web/src/components/ui/TorEntityId.vue',
+        rule: '.tor-eid',
+        fills: ['.rdt-row.sel'],
+        allWithdrawn: true,
+        violates: false,
+      },
+      {
+        parent: 'web/src/components/report/ResultDefectsTab.vue',
+        child: 'web/src/components/ui/TorEntityId.vue',
+        rule: '.tor-eid',
+        fills: ['.rdt-row.sel'],
+        allWithdrawn: true,
+        violates: false,
+      },
+    ])
   })
 
   it('L38 (fix-a11y-floors-and-popovers, P7): the corpus reads ZERO, TorPopover.vue is the one file under web/src with an <NPopover tag, and its known lists and waivers are empty', () => {
