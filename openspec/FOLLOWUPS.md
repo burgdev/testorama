@@ -31474,3 +31474,39 @@ the quiet box (the finding found and dropped by its false-positive mark:
 the check's own confirmation). THE ROSTER: RUNNING three on GLM-5.4 (the
 narrow-tier fix round; this spec's folds; the gate's implementation). IN
 FLIGHT: three.
+
+## Beat (20:40, Dec 11): THE SECOND TEST BATCH's SPEC SEALED (four folds landed, 8f6f1283; the journey scenario restored through the assembler; item 8 first as Stage A); its lane archived; ITEM 8's LANE OPENED ALONE (the gate's red)
+
+THE FOLDS (the lane; one commit; landed 8f6f1283: four files: the design
+395 lines, the tasks 234, the journey delta 46): four of four, eleven of
+eleven, applied verbatim from the record's own bytes by a script that
+asserted each old block unique in exactly one file; each verified by
+grep: the fixed-integer nought default and the end bound's quiet time;
+the non-negative-integer read with the null-to-None false green closed
+and the route and the bad reply named; the test-only pacing knob for the
+never-settling pin; the unreadable pin failing fast on one read; row 8's
+first mutant corrected; the eight-item title; the GRANTED zone ruling in
+four places; ITEM 8 FIRST as Stage A with section 9 split (Stage A on
+the two files; Stage B whole, gated on the narrow-tier close). FOLD 1
+THROUGH THE ASSEMBLER: the journey-battery requirement's second tuple
+restored (anchored on the fixed-wait scenario), rebuilt and checked
+against the unmoved main spec: the block 208 to 405 words, lost nought;
+the generated file equal to the record's own fold byte for byte. THE
+LANE's ERROR, NAMED BY IT: its round-1 fix's assembler edit had ended
+its span at the dict's close and swallowed that tuple (the delta lost
+the scenario while the proposal and design still cited it): the hand's
+rule proven again (a delta's fold goes through its assembler, and its
+check reads the words). One repair outside the folds, a doc line (a
+heading wrapped across two lines made one again): accepted. THE GATES:
+validate strict valid; the vocabulary; typos at the recorded two. THE
+SPEC APPROVED AND SEALED; its lane ARCHIVED. ITEM 8's LANE OPENED ALONE
+(GLM-5.4; its own clone; port 8987): the stub's route and the tail's
+honest read, the cells first, the three pins (stable; never-settling
+within the failed bound; unreadable, failing fast), the mutants of row
+8; the proof the devtool package's test green; no product file, the
+no-pixel proof. THE ROAD TO THE CUT, NOW CONCRETE: item 8 lands, its
+code review (no UI review owed: no pixel), the SERIAL battery on the new
+tip, the cut on a green one; Stage B and the narrow-tier batch proceed
+in parallel and land after. THE ROSTER: RUNNING three on GLM-5.4 (the
+narrow-tier fix round; the gate's implementation; item 8's lane). IN
+FLIGHT: three.
