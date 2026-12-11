@@ -170,7 +170,7 @@ describe('PropertyTypeRegistry', () => {
     await w.find('[data-testid="pt-edit-version"]').trigger('click')
     const typeSelect = w.findAllComponents(NSelect).find((c) => c.attributes('data-testid') === 'pt-editor-type')
     if (!typeSelect) throw new Error('editor type select missing')
-    await typeSelect.vm.$emit('update:value', 'semver')
+    typeSelect.vm.$emit('update:value', 'semver')
     await w.find('[data-testid="pt-editor-regex-on"]').trigger('click')
     await w.find('[data-testid="pt-editor-semver"]').trigger('click')
     expect((w.find('[data-testid="pt-editor-regex"]').element as HTMLInputElement).value).toContain('(?P<major>')

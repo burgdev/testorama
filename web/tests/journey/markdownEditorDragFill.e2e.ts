@@ -282,7 +282,7 @@ for (const theme of ['light', 'dark'] as const) {
           await expect(root, `${where}: the root drops the dragging class on dragleave`).not.toHaveClass(/(^|\s)dragging(\s|$)/)
           await expectLabel(root, 'active', `${where}, after dragleave`)
           console.log(`shot ${cell} ${tag}: ${shotRest} ; ${shotDrag}`)
-          await clean(`${cell} ${tag}: zero failed fetches`)
+          clean(`${cell} ${tag}: zero failed fetches`)
         })
       }
     })

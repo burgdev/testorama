@@ -205,13 +205,88 @@ async function titleTop(page: Page, path: string): Promise<number> {
   return (await h1.boundingBox())!.y
 }
 
+/** Wait until a page fact satisfies `ready` and holds unchanged across two
+ *  consecutive reads (fix-test-mechanics-batch-2 item 1; config 8 s bound). */
+async function waitStableFact<T>(
+  read: () => Promise<T>,
+  ready: (v: T) => boolean,
+  message: string,
+): Promise<T> {
+  let prevKey = ''
+  let last!: T
+  await expect
+    .poll(
+      async () => {
+        const cur = await read()
+        last = cur
+        if (!ready(cur)) {
+          prevKey = ''
+          return false
+        }
+        const key = JSON.stringify(cur)
+        const held = key === prevKey
+        prevKey = key
+        return held
+      },
+      { message, intervals: [25, 50, 100, 250] },
+    )
+    .toBe(true)
+  return last
+}
+
+/** Wait until `targetSel` matches `:hover` (or not), no CSS transitions run
+ *  in its subtree, and the computed colour/background of `targetSel` and every
+ *  part selector holds unchanged across two consecutive reads (item 1b). */
+async function waitHoverAtRest(
+  page: Page,
+  targetSel: string,
+  partSels: string[],
+  wantHover: boolean,
+  message: string,
+): Promise<void> {
+  await waitStableFact(
+    () =>
+      page.evaluate(
+        ({ targetSel, partSels }) => {
+          const el = document.querySelector<HTMLElement>(targetSel)
+          if (!el) return null
+          const running = el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length
+          const styles = [targetSel, ...partSels].map((s) => {
+            const n = document.querySelector<HTMLElement>(s)
+            if (!n) return null
+            const cs = getComputedStyle(n)
+            return { color: cs.color, bg: cs.backgroundColor, opacity: cs.opacity }
+          })
+          return { hovered: el.matches(':hover'), running, styles }
+        },
+        { targetSel, partSels },
+      ),
+    (v) => v !== null && v.hovered === wantHover && v.running === 0 && v.styles.every((s) => s !== null),
+    message,
+  )
+}
+
 for (const width of [390, 820]) {
   test(`Test runs at ${width}: two-line rows at one title x, no sideways table, the one sort control, the count line through the header`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await page.goto(`/projects/${PROJECT}/testruns`)
     await appReady(page)
     await page.waitForSelector('[data-testid="testrun-list"]')
-    await page.waitForTimeout(600) // the live SSE settles
+    await waitStableFact(
+      () =>
+        page.evaluate(() => {
+          const rows = [...document.querySelectorAll<HTMLElement>('ul[data-testid="testrun-rows"] > li.tor-list-row[data-testrun]')]
+          const count = document.querySelector('[data-testid="tor-page-header-count"]')?.textContent ?? ''
+          return {
+            rows: rows.length,
+            count,
+            ids: rows.every((r) => r.querySelector('.tor-list-row-id') !== null),
+            firstText: rows[0]?.innerText ?? '',
+          }
+        }),
+      (v) => v.rows > 0 && /\d+ test runs?/.test(v.count) && v.ids && /just now|ago/.test(v.firstText),
+      `testruns@${width}: the live testrun rows and count settled at rest`,
+    )
     await expectNoSidewaysScroll(page, `testruns@${width}`)
     await expectTwoLineRows(page, `testruns@${width}`)
 
@@ -566,7 +641,24 @@ async function openAddPicker(page: Page, path: string) {
   await expect(page.locator(PANEL)).toBeVisible()
   await expect(page.getByTestId(NONE_ROW)).toBeVisible()
   await expect(page.getByTestId('group-by-add-nav-label')).toBeVisible()
-  await page.waitForTimeout(400) // the entrance (reduced motion) and the preset fetch
+  await waitStableFact(
+    () =>
+      page.evaluate((panelSel) => {
+        const panel = document.querySelector<HTMLElement>(panelSel)
+        if (!panel) return null
+        const r = panel.getBoundingClientRect()
+        return {
+          running: panel.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
+          options: panel.querySelectorAll('[role="option"]').length,
+          navs: panel.querySelectorAll('.tgp-navrow').length,
+          gallery: panel.querySelector('[data-testid="group-by-add-builtin-by-verdict"]') !== null,
+          w: Math.round(r.width),
+          h: Math.round(r.height),
+        }
+      }, PANEL),
+    (v) => v !== null && v.running === 0 && v.options > 0 && v.navs > 0 && v.gallery && v.w > 0 && v.h > 0,
+    'openAddPicker: the group-by picker rows and presets settled at rest',
+  )
 }
 
 /** the panel's scan: axe over `.tor-pop`, NO impact filtered (the gate's
@@ -722,7 +814,13 @@ async function cellNavRow(page: Page, theme: CellTheme, navTestid: string, dimme
   await expect(nav, `${cell}: the nav row is not the active one`).not.toHaveClass(/\bactive\b/)
   if (dimmed) await expect(nav, `${cell}: a search dimmed the nav row`).toHaveClass(/\bdim\b/)
   await nav.hover()
-  await page.waitForTimeout(250)
+  await waitHoverAtRest(
+    page,
+    testidSel(navTestid),
+    [testidSel(navTestid, '.tgp-navlabel'), testidSel(navTestid, '.tgp-navcount')],
+    true,
+    `${cell}: the nav row hover transition settled`,
+  )
   expect.soft(await nav.evaluate((el) => el.matches(':hover')), `${cell}: the pointer is on the nav row`).toBe(true)
   await expectReads(page, [
     { sel: testidSel(navTestid, '.tgp-navlabel'), token: dimmed ? SECONDARY : '--color-text-primary' },
@@ -740,7 +838,13 @@ async function cellGalleryRow(page: Page, theme: CellTheme, cell: string) {
   await expect(row, `${cell}: the built-in "by verdict" row is in the gallery`).toBeVisible()
   const picked = /\bpicked\b/.test((await row.getAttribute('class')) ?? '')
   await row.hover()
-  await page.waitForTimeout(250)
+  await waitHoverAtRest(
+    page,
+    testidSel('group-by-add-builtin-by-verdict'),
+    [testidSel('group-by-add-builtin-by-verdict', '.tgp-gkey'), testidSel('group-by-add-builtin-by-verdict', '.tgp-gtag')],
+    true,
+    `${cell}: the gallery row hover transition settled`,
+  )
   expect.soft(await row.evaluate((el) => el.matches(':hover')), `${cell}: the pointer is on the gallery row`).toBe(true)
   await expectReads(page, [
     { sel: testidSel('group-by-add-builtin-by-verdict'), token: picked ? '--color-nav-item-text-active' : '--color-text-primary', bg: picked ? '--color-accent-bg-subtle' : '--color-control-bg-hover' },
@@ -1147,7 +1251,22 @@ async function openFilterPicker(page: Page, path = `/projects/${PROJECT}/testrun
     await expect(page.locator(FPANEL)).toBeVisible({ timeout: 1_000 })
   }).toPass({ timeout: 10_000 })
   await expect(page.getByTestId('filter-picker-search')).toBeVisible()
-  await page.waitForTimeout(400)
+  await waitStableFact(
+    () =>
+      page.evaluate((panelSel) => {
+        const panel = document.querySelector<HTMLElement>(panelSel)
+        if (!panel) return null
+        const r = panel.getBoundingClientRect()
+        return {
+          running: panel.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
+          rows: panel.querySelectorAll('.tfp-navrow, [role="option"], [data-testid="filter-picker-saved"] .tfp-row').length,
+          w: Math.round(r.width),
+          h: Math.round(r.height),
+        }
+      }, FPANEL),
+    (v) => v !== null && v.running === 0 && v.rows > 0 && v.w > 0 && v.h > 0,
+    'openFilterPicker: the filter picker rows settled at rest',
+  )
 }
 
 /** the rows' boxes under their floor: each at least `want` tall (44 at touch, 32 fine), and a real tap
@@ -1211,7 +1330,13 @@ for (const [width, touch, theme] of [[390, true, 'dark'], [390, true, 'light'], 
         // THE SAVED ROW under the pointer: its filter text reads secondary
         const saved1 = page.getByTestId('filter-picker-saved').locator('.tfp-row').first()
         await saved1.hover()
-        await page.waitForTimeout(250)
+        await waitHoverAtRest(
+          page,
+          '[data-testid="filter-picker-saved"] .tfp-row',
+          ['[data-testid="filter-picker-saved"] .tfp-row .tfp-savedfilter', '[data-testid="filter-picker-saved"] .tfp-row .tfp-mark'],
+          true,
+          `${tier}: the saved row hover transition settled`,
+        )
         expect.soft(await saved1.evaluate((el) => el.matches(':hover')), `${tier}: the pointer is on the saved row`).toBe(true)
         await expectReads(page, [
           { sel: '[data-testid="filter-picker-saved"] .tfp-row:hover .tfp-savedfilter', token: SECONDARY },
@@ -1222,7 +1347,23 @@ for (const [width, touch, theme] of [[390, true, 'dark'], [390, true, 'light'], 
       // THE FIELD LIST at rest (a nav click), the options and the nav rows
       await page.getByTestId('filter-picker-nav-status').click()
       await expect(page.locator('#tfp-list')).toBeVisible()
-      await page.waitForTimeout(250)
+      await waitStableFact(
+        () =>
+          page.evaluate((panelSel) => {
+            const panel = document.querySelector<HTMLElement>(panelSel)
+            const list = document.getElementById('tfp-list')
+            if (!panel || !list) return null
+            const r = list.getBoundingClientRect()
+            return {
+              running: panel.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
+              options: list.querySelectorAll('[role="option"]').length,
+              w: Math.round(r.width),
+              h: Math.round(r.height),
+            }
+          }, FPANEL),
+        (v) => v !== null && v.running === 0 && v.options > 0 && v.w > 0 && v.h > 0,
+        `${tier}: the field list rows settled after nav click`,
+      )
       await fpFloors(page, touch, `${tier}: the field list`)
       await expectPanelClean(page, theme, `${tier}: at rest (the field list)`, FPANEL)
       // THE OVERRUN (O2): the card against its content, read at rest (the field list), recorded: the
@@ -1256,7 +1397,13 @@ for (const [width, touch, theme] of [[390, true, 'dark'], [390, true, 'light'], 
         await expect(dimmed, `${tier}: the search dimmed a nav row`).toBeVisible()
         const dimTestid = (await dimmed.getAttribute('data-testid'))!
         await dimmed.hover()
-        await page.waitForTimeout(250)
+        await waitHoverAtRest(
+          page,
+          FP(dimTestid),
+          [FP(dimTestid, '.tfp-navlabel'), FP(dimTestid, '.tfp-navcount')],
+          true,
+          `${tier}: the dimmed nav row hover transition settled`,
+        )
         expect.soft(await dimmed.evaluate((el) => el.matches(':hover')), `${tier}: the pointer is on the dimmed nav row`).toBe(true)
         await expectReads(page, [
           { sel: FP(dimTestid, '.tfp-navlabel'), token: SECONDARY },
@@ -1266,7 +1413,13 @@ for (const [width, touch, theme] of [[390, true, 'dark'], [390, true, 'light'], 
         await expectPanelClean(page, theme, `${tier}: the dimmed nav row under the pointer`, FPANEL)
         // the dimmed row AT REST (the pointer away): its count reads the muted tier whole
         await page.getByTestId('filter-picker-search').hover()
-        await page.waitForTimeout(250)
+        await waitHoverAtRest(
+          page,
+          FP(dimTestid),
+          [FP(dimTestid, '.tfp-navcount')],
+          false,
+          `${tier}: the dimmed nav row returned to rest after pointer left`,
+        )
         await expectReads(page, [{ sel: FP(dimTestid, '.tfp-navcount'), token: '--color-text-muted' }], `${tier}: the dimmed nav row at rest`, FPANEL)
         expect.soft(await dimmed.locator('.tfp-navcount').evaluate((el) => getComputedStyle(el).opacity), `${tier}: [P4] the dimmed count at rest is opaque`).toBe('1')
         await expectPanelClean(page, theme, `${tier}: the dimmed nav rows at rest`, FPANEL)
@@ -1403,8 +1556,24 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto(`/projects/${PROJECT}/testruns?group_by=verdict`)
       await appReady(page)
       await page.locator('.ghead-toggle').first().waitFor({ state: 'visible', timeout: 15000 })
-      await page.waitForTimeout(800)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await waitStableFact(
+        () =>
+          page.evaluate(() => {
+            const list = document.querySelector<HTMLElement>('[data-testid="testrun-list"]')
+            const el = document.querySelector<HTMLElement>('.ghead-toggle')
+            if (!el) return null
+            const running = (list ?? el).getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length
+            return {
+              count: document.querySelectorAll('.ghead-toggle').length,
+              expanded: el.getAttribute('aria-expanded'),
+              bg: getComputedStyle(el).backgroundColor,
+              running,
+            }
+          }),
+        (v) => v !== null && v.count > 0 && v.running === 0,
+        `${theme} 390: group head toggles settled at rest before tap`,
+      )
       const before = await toggleBg(page)
       const fill = await hoverFill(page)
       console.log(`${theme} 390: media (hover: hover)=${before!.hover} (pointer: coarse)=${before!.coarse}; the hover token computes ${fill}; BEFORE bg=${before!.bg} aria-expanded=${before!.expanded}`)
@@ -1412,14 +1581,40 @@ for (const theme of ['light', 'dark'] as const) {
       expect(before!.bg).toBe('rgba(0, 0, 0, 0)')
       // THE REAL TAP on the toggle; the head's node may be re-keyed by the expansion: read the FIRST toggle again
       await page.locator('.ghead-toggle').first().tap()
-      await page.waitForTimeout(900)
+      await waitStableFact(
+        () =>
+          page.evaluate(() => {
+            const list = document.querySelector<HTMLElement>('[data-testid="testrun-list"]')
+            const el = document.querySelector<HTMLElement>('.ghead-toggle')
+            if (!el) return null
+            const running = (list ?? el).getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length
+            return {
+              expanded: el.getAttribute('aria-expanded'),
+              bg: getComputedStyle(el).backgroundColor,
+              rows: document.querySelectorAll('[data-testid="testrun-list"] > li').length,
+              running,
+            }
+          }),
+        (v) => v !== null && v.expanded === 'true' && v.running === 0,
+        `${theme} 390: tap expanded the group and its animations finished at rest`,
+      )
       const after = await toggleBg(page)
       console.log(`${theme} 390: AFTER the tap bg=${after!.bg} aria-expanded=${after!.expanded}`)
       expect(after!.expanded, 'the tap expanded the group').toBe('true')
       expect(after!.bg, `${theme}: the toggle keeps its resting paint after the tap (the hover fill ${fill} does not stick)`).toBe('rgba(0, 0, 0, 0)')
       // and a tap elsewhere changes nothing: it was never stuck
       await page.locator('h1').first().tap()
-      await page.waitForTimeout(500)
+      await waitStableFact(
+        () =>
+          page.evaluate(() => {
+            const el = document.querySelector<HTMLElement>('.ghead-toggle')
+            if (!el) return null
+            const running = el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length
+            return { expanded: el.getAttribute('aria-expanded'), bg: getComputedStyle(el).backgroundColor, running }
+          }),
+        (v) => v !== null && v.running === 0,
+        `${theme} 390: toggle at rest after tapping heading`,
+      )
       expect((await toggleBg(page))!.bg).toBe('rgba(0, 0, 0, 0)')
       expect(failures, 'zero failed fetches').toEqual([])
     } finally {
@@ -1435,18 +1630,37 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto(`/projects/${PROJECT}/testruns?group_by=verdict`)
       await appReady(page)
       await page.locator('.ghead-toggle').first().waitFor({ state: 'visible', timeout: 15000 })
-      await page.waitForTimeout(800)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await waitStableFact(
+        () =>
+          page.evaluate(() => {
+            const list = document.querySelector<HTMLElement>('[data-testid="testrun-list"]')
+            const el = document.querySelector<HTMLElement>('.ghead-toggle')
+            if (!el) return null
+            const r = el.getBoundingClientRect()
+            const running = (list ?? el).getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length
+            return {
+              count: document.querySelectorAll('.ghead-toggle').length,
+              bg: getComputedStyle(el).backgroundColor,
+              x: Math.round(r.left),
+              y: Math.round(r.top),
+              w: Math.round(r.width),
+              running,
+            }
+          }),
+        (v) => v !== null && v.count > 0 && v.w > 0 && v.running === 0,
+        `${theme} 1440: group head toggles settled at rest before hover`,
+      )
       const fill = await hoverFill(page)
       const box = (await page.locator('.ghead-toggle').first().boundingBox())!
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-      await page.waitForTimeout(400)
+      await waitHoverAtRest(page, '.ghead-toggle', [], true, `${theme} 1440: hover transition settled on .ghead-toggle`)
       const hovered = await toggleBg(page)
       console.log(`${theme} 1440: hover (hover: hover)=${hovered!.hover}; HOVER bg=${hovered!.bg} (the token ${fill})`)
       expect(hovered!.hover).toBe(true)
       expect(hovered!.bg, `${theme}: hover paints the fill`).toBe(fill)
       await page.mouse.move(box.x + box.width / 2 + 500, box.y + box.height / 2 + 500)
-      await page.waitForTimeout(400)
+      await waitHoverAtRest(page, '.ghead-toggle', [], false, `${theme} 1440: hover transition cleared after leaving .ghead-toggle`)
       expect((await toggleBg(page))!.bg, `${theme}: leaving clears it`).toBe('rgba(0, 0, 0, 0)')
     } finally {
       await context.close()

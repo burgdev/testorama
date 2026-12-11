@@ -1278,6 +1278,36 @@ describe('TorPopover — P6/P7/P8 (fix-popover-engine-retake, item 4): the shift
     expect(rect.reads() - settled, 'three frames and a settle add no rect read').toBe(0)
     host.unmount()
   }))
+
+  it('O1: no re-read while closing — a size change under the exit fade leaves the shift where it stands (design 4, hazard 4)', () => withRoom(390, async () => {
+    const ro = fakeResizeObserver()
+    try {
+      const host = mountPop({ props: { shiftIntoView: true } })
+      await host.get('[data-testid="pop-trigger"]').trigger('click')
+      await settle()
+      const card = document.querySelector<HTMLElement>('.tor-pop')!
+      let grown = false
+      const rect = stubBounded(card, () => (grown ? { left: 100, right: 474 } : { left: 100, right: 374 }))
+      await rafTick()
+      await rafTick()
+      expect(wrapperOf(card).style.translate, 'the first read: inside, no shift').toBe('')
+      ;(host.vm as unknown as { open: boolean }).open = false // the HOST's own close: the fade runs, the panel stays mounted
+      await settle(30)
+      expect(document.querySelector('.tor-pop-closing'), 'the fade runs').not.toBeNull()
+      const before = rect.reads()
+      grown = true // the content changes size UNDER the fade
+      ro.fire()
+      await rafTick()
+      await settle(20)
+      expect(wrapperOf(card).style.translate, 'no re-read under the fade: the card fades where it stands (the mutant, the guard dropped: the shift re-read, -92px 0)').toBe('')
+      expect(rect.reads() - before, 'no rect read under the fade').toBe(0)
+      await settle(150)
+      expect(document.querySelector('.tor-pop'), 'the fade ended: the panel unmounted').toBeNull()
+      host.unmount()
+    } finally {
+      ro.restore()
+    }
+  }))
 })
 
 // ── fix-popover-engine-retake, item 1: THE OPEN NEVER SCROLLS THE DOCUMENT

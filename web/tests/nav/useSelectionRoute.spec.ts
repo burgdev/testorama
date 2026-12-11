@@ -113,7 +113,7 @@ describe('useSelectionRoute — the Select law (§7.1)', () => {
     expect(sel.selected.value).toBe('id-1')
     expect(router.currentRoute.value.query.sel).toBe('id-1')
     // and the base entry exists beneath: Back (memory history) drops sel
-    await router.back()
+    router.back()
     await flushPromises()
     expect(router.currentRoute.value.query.sel).toBeUndefined()
   })
@@ -169,7 +169,7 @@ describe('useOverlayRoute — the fs rung (§7.4)', () => {
     await flushPromises()
     expect(ov.isOpen.value).toBe(true)
     expect(router.currentRoute.value.query.fs).toBe('trace:rid-1')
-    await router.back()
+    router.back()
     await flushPromises()
     // the overview state: no fs (the seed dropped the deep-link flags)
     expect(router.currentRoute.value.query.fs).toBeUndefined()

@@ -189,9 +189,9 @@ describe('WidgetRenderer — clicking a plotted point opens its run report', () 
     })
   }
 
-  it('echarts click at dataIndex pushes the testrun-report route for THAT run', async () => {
+  it('echarts click at dataIndex pushes the testrun-report route for THAT run', () => {
     const w = mountWidget(widget('verdict-trend'), result('verdict-trend', trendPoints), { project: 'demo' })
-    await w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 1 })
+    w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 1 })
     expect(pushMock).toHaveBeenCalledWith({
       name: 'testrun-report',
       params: { spaceId: 'general', project: 'demo', testrunId: ULID(2) },
@@ -199,11 +199,11 @@ describe('WidgetRenderer — clicking a plotted point opens its run report', () 
     w.unmount()
   })
 
-  it('the pie (one run\'s mix) opens its run from ANY segment', async () => {
+  it('the pie (one run\'s mix) opens its run from ANY segment', () => {
     const data = { testrunId: ULID(9), createdAt: 3, counts: { passed: 1, failed: 1 } }
     const w = mountWidget(widget('verdict-pie'), result('verdict-pie', data), { project: 'demo' })
     // dataIndex 2 = the third STATUS segment, not a run index
-    await w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 2 })
+    w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 2 })
     expect(pushMock).toHaveBeenCalledWith({
       name: 'testrun-report',
       params: { spaceId: 'general', project: 'demo', testrunId: ULID(9) },
@@ -211,10 +211,10 @@ describe('WidgetRenderer — clicking a plotted point opens its run report', () 
     w.unmount()
   })
 
-  it('an out-of-bounds or missing dataIndex never navigates', async () => {
+  it('an out-of-bounds or missing dataIndex never navigates', () => {
     const w = mountWidget(widget('verdict-trend'), result('verdict-trend', trendPoints), { project: 'demo' })
-    await w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 99 })
-    await w.findComponent(VChartStub).vm.$emit('click', {})
+    w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 99 })
+    w.findComponent(VChartStub).vm.$emit('click', {})
     expect(pushMock).not.toHaveBeenCalled()
     w.unmount()
   })
@@ -250,19 +250,19 @@ describe('WidgetRenderer — clicking a plotted point opens its run report', () 
     w.unmount()
   })
 
-  it('links stay OFF when the parent disabled them (TV mode: no stray navigation)', async () => {
+  it('links stay OFF when the parent disabled them (TV mode: no stray navigation)', () => {
     const w = mountWidget(widget('verdict-trend'), result('verdict-trend', trendPoints), { project: 'demo', runLinks: false })
     expect(w.find('[data-testid="widget-runlinks-w1"]').exists()).toBe(false)
-    await w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 0 })
+    w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 0 })
     expect(pushMock).not.toHaveBeenCalled()
     w.unmount()
   })
 
-  it('aggregate charts render no fallback list and never navigate', async () => {
+  it('aggregate charts render no fallback list and never navigate', () => {
     const data = { source: 'testRuns', buckets: [{ key: 'linux', testRuns: 5 }, { key: 'mac', testRuns: 2 }] }
     const w = mountWidget(widget('counts-bar'), result('counts-bar', data), { project: 'demo' })
     expect(w.find('[data-testid="widget-runlinks-w1"]').exists()).toBe(false)
-    await w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 0 })
+    w.findComponent(VChartStub).vm.$emit('click', { dataIndex: 0 })
     expect(pushMock).not.toHaveBeenCalled()
     w.unmount()
   })

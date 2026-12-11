@@ -170,7 +170,7 @@ for (const tier of TIERS) {
         expect(esc.y, `${how} @${tier.width} ${tier.theme}: Escape leaves the scroll where the open left it`).toBe(before.y)
         expect(esc.focusIsTrigger, `${how} @${tier.width} ${tier.theme}: Escape returns the focus to the trigger`).toBe(true)
       }
-      await clean(`J1 @${tier.width} ${tier.theme}`)
+      clean(`J1 @${tier.width} ${tier.theme}`)
     })
   })
 }
@@ -238,7 +238,7 @@ for (const tier of [{ width: 1440, touch: false }, { width: 390, touch: true }])
       await expect(page.locator('.tgp-pop')).toHaveCount(0)
       await page.waitForTimeout(300)
       expect((await pickerFacts(page)).layers, 'no layer stands after the close').toBe(0)
-      await clean(`J2 @${tier.width}`)
+      clean(`J2 @${tier.width}`)
     })
   })
 }
@@ -299,7 +299,7 @@ for (const leg of [
         expect(post.box![1], `${at}: the card's right edge holds the gutter of ${post.vw}`).toBeLessThanOrEqual(post.vw - GUTTER)
         expect(post.docW, `${at}: the document is exactly the viewport's width`).toBe(post.vw)
         expect(post.translate, `${at}: the wrapper carries the shift and the card none`).not.toBe('')
-        await clean(`J3 @${leg.width} ${theme}`)
+        clean(`J3 @${leg.width} ${theme}`)
       })
     })
   }
@@ -470,7 +470,7 @@ for (const theme of ['light', 'dark'] as const) {
           await expect(page.locator('.tor-sheet-frame')).toHaveCount(0)
           await expect(page).toHaveURL(/#tab=defects$/)
         }
-        await clean(`J4 report @390 ${theme}`)
+        clean(`J4 report @390 ${theme}`)
       })
     })
   })
@@ -501,7 +501,7 @@ for (const tier of [{ width: 820, touch: false }, { width: 390, touch: true }]) 
       expect(stepped, `@${tier.width}: the pager moved one on`).not.toBe(atOpen.pager)
       await page.keyboard.press('Escape')
       await expect(page.locator('.tor-sheet-frame')).toHaveCount(0)
-      await clean(`J4 registry @${tier.width}`)
+      clean(`J4 registry @${tier.width}`)
     })
   })
 }
@@ -526,6 +526,6 @@ test.describe('J4 nav More @390 touch', () => {
     expect(atOpen.y, 'the scroll is unmoved by the open').toBe(before.y)
     await page.keyboard.press('Escape')
     await expect(page.locator('.tor-sheet-frame')).toHaveCount(0)
-    await clean('J4 nav More @390')
+    clean('J4 nav More @390')
   })
 })

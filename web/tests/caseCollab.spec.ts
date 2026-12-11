@@ -465,14 +465,14 @@ describe('the case detail header owns responsibility (task 2.2 after fix-case-vi
 
   it('shows the owner badge; owner-less offers the header assign-me only to writers', async () => {
     armLive()
-    const w = await mountDetail(caseItem('c1', 'owned', { ownerId: 'u-1', ownerName: 'Alice Dev' }))
+    const w = mountDetail(caseItem('c1', 'owned', { ownerId: 'u-1', ownerName: 'Alice Dev' }))
     await flushPromises()
     // the owner is a FACT on the header's meta line (add-ui-page-anatomy
     // task 3.A2: TorDetailHeader + TorMetaLine), no badge chip any more
     expect(w.find('[data-testid="tor-meta"]').text()).toContain('owner Alice Dev')
     expect(w.find('[data-testid="assign-quick"]').exists()).toBe(false) // owned: no re-own
     w.unmount()
-    const w2 = await mountDetail(caseItem('c2', 'free'))
+    const w2 = mountDetail(caseItem('c2', 'free'))
     await flushPromises()
     // signed-out: no write standing, no assign verb
     expect(w2.find('[data-testid="assign-quick"]').exists()).toBe(false)
@@ -487,7 +487,7 @@ describe('the case detail header owns responsibility (task 2.2 after fix-case-vi
       projects: [{ project: 'p1', roles: ['editor'], scopes: ['comments:write'], bypasses_standing_filters: true }],
     }
     auth.status = 'user'
-    const w = await mountDetail(caseItem('c2', 'free'))
+    const w = mountDetail(caseItem('c2', 'free'))
     await flushPromises()
     const btn = w.find('[data-testid="assign-quick"]')
     expect(btn.exists()).toBe(true)

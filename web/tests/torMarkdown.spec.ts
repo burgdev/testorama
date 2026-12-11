@@ -175,7 +175,7 @@ describe('internal routing', () => {
     await flushPromises()
     const a = w.element.querySelector('a[data-tor-link="internal"]') as HTMLAnchorElement
     expect(a.textContent).toContain('RUN-RPCXF0G')
-    await a.click()
+    a.click()
     expect(pushMock).toHaveBeenCalledWith({
       name: 'testrun-report',
       params: { spaceId: 'general', project: 'demo', testrunId: 'run_01M7XG2H46V3W4RHHX8RPCXF0G' },
@@ -190,7 +190,7 @@ describe('internal routing', () => {
     const w = mount(TorMarkdown, { props: { body: 'CASE-B29BC54', project: 'demo' } })
     await flushPromises()
     const a = w.element.querySelector('a[data-ref]') as HTMLAnchorElement
-    await a.click()
+    a.click()
     expect(pushMock).toHaveBeenCalledWith({
       name: 'case-detail',
       params: { spaceId: 'general', project: 'demo', caseId: 'ce00372f83b629e2cdb29bc54' },
@@ -214,7 +214,7 @@ describe('internal routing', () => {
     const w = mount(TorMarkdown, { props: { body: url, project: 'demo' } })
     await flushPromises()
     const a = w.element.querySelector('a[data-tor-link="internal"]') as HTMLAnchorElement
-    await a.click()
+    a.click()
     expect(pushMock).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'testrun-report',
@@ -230,7 +230,7 @@ describe('internal routing', () => {
     const w = mount(TorMarkdown, { props: { body: 'SUG-AAAAAAA', project: 'demo' } })
     await flushPromises()
     const a = w.element.querySelector('a[data-ref]') as HTMLAnchorElement
-    await a.click()
+    a.click()
     expect(pushMock).toHaveBeenCalledWith({
       name: 'defects',
       params: { spaceId: 'general', project: 'demo' },

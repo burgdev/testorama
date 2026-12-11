@@ -332,6 +332,35 @@ test('P6: at 390 the quick rail rests at 0 through a cold load — the report st
   await context.close()
 })
 
+/** Wait until a scroll read satisfies `moved` AND holds unchanged across two
+ *  consecutive reads (fix-test-mechanics-batch-2 item 1a; config 8 s bound). */
+async function waitScrollHeld<T>(
+  read: () => Promise<T>,
+  moved: (v: T) => boolean,
+  message: string,
+): Promise<T> {
+  let prevKey = ''
+  let last!: T
+  await expect
+    .poll(
+      async () => {
+        const cur = await read()
+        last = cur
+        if (!moved(cur)) {
+          prevKey = ''
+          return false
+        }
+        const key = JSON.stringify(cur)
+        const held = key === prevKey
+        prevKey = key
+        return held
+      },
+      { message, intervals: [25, 50, 100, 250] },
+    )
+    .toBe(true)
+  return last
+}
+
 test('P6: at 1440 the wheel scrolls the strip sideways, forwards the released delta to the lane\'s scroller, never the page', async ({ browser }) => {
   const context = await browser.newContext({
     baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
@@ -350,8 +379,11 @@ test('P6: at 1440 the wheel scrolls the strip sideways, forwards the released de
   // a vertical wheel moves the STRIP, never the page
   const before = await page.evaluate(() => ({ left: (document.querySelector('.rl-quick') as HTMLElement).scrollLeft, y: window.scrollY }))
   await page.mouse.wheel(0, 120)
-  await page.waitForTimeout(80)
-  const mid = await page.evaluate(() => ({ left: (document.querySelector('.rl-quick') as HTMLElement).scrollLeft, y: window.scrollY }))
+  const mid = await waitScrollHeld(
+    () => page.evaluate(() => ({ left: (document.querySelector('.rl-quick') as HTMLElement).scrollLeft, y: window.scrollY })),
+    (s) => s.left > before.left,
+    'P6@1440: the quick strip scrolled sideways under the vertical wheel and held',
+  )
   expect(mid.left, 'the strip took the vertical wheel sideways').toBeGreaterThan(before.left)
   expect(mid.y, 'the page never moves while the strip can scroll').toBe(before.y)
   // wheel to the end: the strip stops at its max. At the wide tiers the
@@ -359,9 +391,15 @@ test('P6: at 1440 the wheel scrolls the strip sideways, forwards the released de
   // root), so the released wheel FORWARDS to that scroller (the fix
   // round's F-R1, the master's ruling): the list scrolls on under the
   // pointer and the page never traps
-  for (let i = 0; i < 40 && (await page.evaluate(() => (document.querySelector('.rl-quick') as HTMLElement).scrollLeft)) < box.max - 1; i++) {
+  for (let i = 0; i < 40; i++) {
+    const prev = await page.evaluate(() => (document.querySelector('.rl-quick') as HTMLElement).scrollLeft)
+    if (prev >= box.max - 1) break
     await page.mouse.wheel(0, 240)
-    await page.waitForTimeout(30)
+    await waitScrollHeld(
+      () => page.evaluate(() => (document.querySelector('.rl-quick') as HTMLElement).scrollLeft),
+      (left) => left > prev || left >= box.max - 1,
+      'P6@1440: the quick strip advanced toward its end and held',
+    )
   }
   const end = await page.evaluate(() => ({
     left: (document.querySelector('.rl-quick') as HTMLElement).scrollLeft,
@@ -371,12 +409,16 @@ test('P6: at 1440 the wheel scrolls the strip sideways, forwards the released de
   }))
   expect(end.left, 'the strip reached its end').toBeGreaterThanOrEqual(end.max - 1)
   await page.mouse.wheel(0, 400)
-  await page.waitForTimeout(150)
-  const released = await page.evaluate(() => ({
-    left: (document.querySelector('.rl-quick') as HTMLElement).scrollLeft,
-    y: window.scrollY,
-    lane: (document.querySelector('.lane-scroll') as HTMLElement).scrollTop,
-  }))
+  const released = await waitScrollHeld(
+    () =>
+      page.evaluate(() => ({
+        left: (document.querySelector('.rl-quick') as HTMLElement).scrollLeft,
+        y: window.scrollY,
+        lane: (document.querySelector('.lane-scroll') as HTMLElement).scrollTop,
+      })),
+    (s) => s.lane > end.lane,
+    'P6@1440: the released wheel forwarded to .lane-scroll and held',
+  )
   expect(released.left, 'at its end the wheel is released: the strip holds (never over-scrolls)').toBe(end.left)
   expect(released.lane, 'the released wheel forwards to .lane-scroll: the list scrolls on (F-R1)').toBeGreaterThan(end.lane)
   expect(released.y, 'and nothing traps the wheel: the page holds').toBe(end.y)
@@ -388,10 +430,16 @@ test('P6: at 1440 the wheel scrolls the strip sideways, forwards the released de
   // cannot bite. The SOURCE fix stands: the forward gates by direction,
   // never swallowing at the target's own end.
   // a horizontal wheel (a trackpad's deltaX) is the browser's own: the
-  // strip scrolls natively and our handler never blocks it
+  // strip scrolls natively and our handler never blocks it (re-centre over
+  // the strip: the released wheel above scrolled the pane beneath the pointer)
+  const hBox = await centre(page, '.rl-quick')
+  await page.mouse.move(hBox.x, hBox.y)
   await page.mouse.wheel(-160, 0)
-  await page.waitForTimeout(80)
-  const afterH = await page.evaluate(() => (document.querySelector('.rl-quick') as HTMLElement).scrollLeft)
+  const afterH = await waitScrollHeld(
+    () => page.evaluate(() => (document.querySelector('.rl-quick') as HTMLElement).scrollLeft),
+    (left) => left < end.left,
+    'P6@1440: the horizontal wheel scrolled the strip natively and held',
+  )
   expect(afterH, 'a horizontal wheel is the browser\'s own: the strip scrolls natively').toBeLessThanOrEqual(end.left)
   await context.close()
 })
@@ -412,38 +460,39 @@ test('P6: at 390 the wheel at the strip\'s end releases to the scroller under th
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
   })
   await page.mouse.move(box.x, box.y)
-  const before = await page.evaluate(() => ({
-    left: (document.querySelector('.rl-quick') as HTMLElement).scrollLeft,
-    // the scroll container under the pointer: the first scrollable
-    // ancestor of the strip (the page at 390 is the view's own container;
-    // the window never scrolls on this shell)
-    cont: (() => {
-      let n: HTMLElement | null = document.querySelector<HTMLElement>('.rl-quick')!.parentElement
+  const read390 = () =>
+    page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('.rl-quick')!
+      let n: HTMLElement | null = el.parentElement
+      let contEl: HTMLElement | null = null
       while (n) {
-        if (n.scrollHeight - n.clientHeight > 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return n.scrollTop
+        if (n.scrollHeight - n.clientHeight > 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) {
+          contEl = n
+          break
+        }
         n = n.parentElement
       }
-      return null
-    })(),
-  }))
+      return {
+        left: el.scrollLeft,
+        max: el.scrollWidth - el.clientWidth,
+        cont: contEl ? contEl.scrollTop : null,
+        contMax: contEl ? contEl.scrollHeight - contEl.clientHeight : null,
+        y: window.scrollY,
+      }
+    })
+  const before = await read390()
   // wheel until both the strip and the container under it are exhausted
   for (let i = 0; i < 40; i++) {
+    const prev = await read390()
+    if (prev.left >= prev.max - 1 && prev.cont !== null && prev.contMax !== null && prev.cont >= prev.contMax - 1) break
     await page.mouse.wheel(0, 300)
-    await page.waitForTimeout(20)
+    await waitScrollHeld(
+      read390,
+      (s) => s.left !== prev.left || s.cont !== prev.cont,
+      'P6@390: the wheel moved the strip or container under the pointer and held',
+    )
   }
-  const after = await page.evaluate(() => ({
-    left: (document.querySelector('.rl-quick') as HTMLElement).scrollLeft,
-    max: (document.querySelector('.rl-quick') as HTMLElement).scrollWidth - (document.querySelector('.rl-quick') as HTMLElement).clientWidth,
-    cont: (() => {
-      let n: HTMLElement | null = document.querySelector<HTMLElement>('.rl-quick')!.parentElement
-      while (n) {
-        if (n.scrollHeight - n.clientHeight > 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return n.scrollTop
-        n = n.parentElement
-      }
-      return null
-    })(),
-    y: window.scrollY,
-  }))
+  const after = await read390()
   expect(after.left, 'the strip scrolled sideways').toBeGreaterThan(before.left)
   expect(after.cont!, 'as the strip ran out the wheel released to the container under the pointer').toBeGreaterThan(before.cont!)
   expect(after.y, 'the window never traps (the shell\'s own container scrolls, the page does not jump)').toBe(0)
@@ -581,21 +630,30 @@ for (const [name, width, height] of [
     // and the container under the pointer hold
     await page.mouse.move((await centre(page, '.rl-quick')).x, (await centre(page, '.rl-quick')).y)
     await page.mouse.wheel(0, 100)
-    await page.waitForTimeout(80)
-    const notched = await wheelState(page, '.rl-quick')
+    const notched = await waitScrollHeld(
+      () => wheelState(page, '.rl-quick'),
+      (s) => s.left > start.left,
+      `${name}: 100px notch scrolled the quick strip and held`,
+    )
     expect(movedBy(start, notched, 100), `${name}: a 100px notch moves the strip by its own pixels (${start.left} → ${notched.left})`).toBe(true)
     expect(notched.y, `${name}: the window holds while the strip scrolls`).toBe(start.y)
     expect(notched.cont, `${name}: the container under the pointer holds while the strip scrolls`).toBe(start.cont)
     // a 4px trackpad step: 4px, never rounded back (the snap is not here)
     await page.mouse.wheel(0, 4)
-    await page.waitForTimeout(80)
-    const stepped = await wheelState(page, '.rl-quick')
+    const stepped = await waitScrollHeld(
+      () => wheelState(page, '.rl-quick'),
+      (s) => s.left > notched.left,
+      `${name}: 4px step scrolled the quick strip and held`,
+    )
     expect(movedBy(notched, stepped, 4), `${name}: a 4px step moves the strip by 4px (${notched.left} → ${stepped.left})`).toBe(true)
     // a 1px step (F2's read-back, C1): the strip takes it and the container
     // holds (the mutant, the tolerance back at 1px: it moves with the strip)
     await page.mouse.wheel(0, 1)
-    await page.waitForTimeout(80)
-    const one = await wheelState(page, '.rl-quick')
+    const one = await waitScrollHeld(
+      () => wheelState(page, '.rl-quick'),
+      (s) => s.left > stepped.left,
+      `${name}: 1px step scrolled the quick strip and held`,
+    )
     expect(one.left, `${name}: a 1px step moves the strip (${stepped.left} → ${one.left})`).toBeGreaterThan(stepped.left)
     expect(movedOn(stepped, one), `${name}: the 1px step moves the strip alone, never the lane's scroller or the container with it`).toBe(false)
     expect(one.y, `${name}: the window holds under a 1px step`).toBe(stepped.y)
@@ -604,8 +662,11 @@ for (const [name, width, height] of [
     for (let i = 0; i < 40 && at.left < at.max - 1; i++) {
       const px = at.max - at.left >= 100 ? 100 : 4
       await page.mouse.wheel(0, px)
-      await page.waitForTimeout(40)
-      const next = await wheelState(page, '.rl-quick')
+      const next = await waitScrollHeld(
+        () => wheelState(page, '.rl-quick'),
+        (s) => s.left > at.left || s.left >= at.max - 1,
+        `${name}: wheel step advanced the quick strip toward its end and held`,
+      )
       if (next.left < at.max - 1) expect(movedBy(at, next, px), `${name}: the wheel keeps its own pixels (${at.left} → ${next.left})`).toBe(true)
       at = next
     }
@@ -615,8 +676,11 @@ for (const [name, width, height] of [
     // strip holds; nothing under the pointer can sit still
     expect(at.lane !== null || at.cont !== null, `${name}: something under the pointer can scroll`).toBe(true)
     await page.mouse.wheel(0, 100)
-    await page.waitForTimeout(150)
-    const released = await wheelState(page, '.rl-quick')
+    const released = await waitScrollHeld(
+      () => wheelState(page, '.rl-quick'),
+      (s) => movedOn(at, s),
+      `${name}: the released wheel moved the lane's scroller or container under the pointer and held`,
+    )
     expect(released.left, `${name}: at its end the strip holds (never over-scrolls)`).toBe(at.left)
     expect(movedOn(at, released), `${name}: the released wheel moves the lane's scroller or the container under the pointer (lane ${at.lane} → ${released.lane}, container ${at.cont} → ${released.cont})`).toBe(true)
     expect(released.y, `${name}: the window never moves`).toBe(at.y)
@@ -645,8 +709,11 @@ test('F2 (b): at 390 on a COARSE pointer a mouse wheel over the snap strip never
     await page.mouse.move(c.x, c.y)
     const before = await wheelState(page, '.rl-quick')
     await page.mouse.wheel(0, px)
-    await page.waitForTimeout(120)
-    const after = await wheelState(page, '.rl-quick')
+    const after = await waitScrollHeld(
+      () => wheelState(page, '.rl-quick'),
+      (s) => s.left !== before.left || movedOn(before, s),
+      `F2(b)@390: wheel(${px}) moved the strip or container under the pointer and held`,
+    )
     return { before, after }
   }
   // a 4px step at the strip's START: the snap rounds the write back — the

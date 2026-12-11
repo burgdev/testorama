@@ -397,7 +397,7 @@ for (const theme of ['light', 'dark'] as const) {
         .toBeGreaterThan(0)
       await expectOptionsNamedByTheirRows(page, `${cell}: all runs`)
       await expectPanelClean(page, theme, `${cell}: all runs`)
-      await clean(`${cell}: zero failed fetches`)
+      clean(`${cell}: zero failed fetches`)
     })
 
     test(`U2 + U3: the chip testrun's panel (the active row carrying a label chip) scans clean; every option is named by its row`, async ({ page, clean }) => {
@@ -420,7 +420,7 @@ for (const theme of ['light', 'dark'] as const) {
       console.log(`shot ${cell}: ${shot}`)
       await expectOptionsNamedByTheirRows(page, cell)
       await expectPanelClean(page, theme, cell)
-      await clean(`${cell}: zero failed fetches`)
+      clean(`${cell}: zero failed fetches`)
     })
   })
 }

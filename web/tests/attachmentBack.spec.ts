@@ -181,14 +181,14 @@ describe('the back law of the fullscreen preview (the owner: "use back button to
 
     // BACK: the preview closes, the chip row stays (the surface
     // beneath is the same page — same scroll, same selection)
-    await router.back()
+    router.back()
     await settleClose()
     expect(router.currentRoute.value.query.fs).toBeUndefined()
     expect(modalInBody()).toBeNull()
     expect(w.find('[data-testid="att-chip-text"]').exists()).toBe(true)
 
     // FORWARD: the rung's entry reopens the preview
-    await router.forward()
+    router.forward()
     await flushPromises()
     expect(router.currentRoute.value.query.fs).toBe('att:a1')
     expect(modalInBody()).not.toBeNull()
@@ -211,7 +211,7 @@ describe('the back law of the fullscreen preview (the owner: "use back button to
 
     // THE no-litter pin: Back must land on the pre-open base — a
     // pushed dismissal would reopen the preview here
-    await router.back()
+    router.back()
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/report')
     expect(modalInBody()).toBeNull()
@@ -306,7 +306,7 @@ describe('the close paths return focus to the opener (the drawer law §2.6 — t
     const opener = expandButton(w)
     await clickFocused(opener)
     await flushPromises()
-    await router.back()
+    router.back()
     await settleClose()
     expect(modalInBody()).toBeNull()
     expect(document.activeElement).toBe(opener.element)

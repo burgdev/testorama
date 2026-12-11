@@ -210,7 +210,7 @@ describe('the unified grammar (M1): base pinned, target = the rail', () => {
     await flushPromises()
     expect(router.currentRoute.value.query.base).toBe('h1')
     // a PUSH: the previous entry (base=rA, the anchor default) is reachable via Back
-    await router.back()
+    router.back()
     await flushPromises()
     expect(router.currentRoute.value.query.base).toBeUndefined()
     w.unmount()

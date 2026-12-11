@@ -104,7 +104,10 @@ test('a real board at ?nav=0: the full shell in zen, the alias kept, no remount'
   await expect(page.locator('.shell')).toHaveClass(/is-zen/)
   await expect(page.locator('.shell [data-testid="tor-zen-exit"]')).toBeVisible()
   await expect(page).toHaveURL(/nav=0/) // the alias is read in place, never rewritten
-  await appReady
+  // the shell is in zen mode here (nav.sidenav / bottom-bar are hidden, so
+  // appReady(page) cannot match); wait for the dashboard grid itself before
+  // stamping its identity mark (fix-test-mechanics-batch-2 item 3b)
+  await expect(page.locator('[data-testid="dashboard-grid"]')).toBeVisible()
   const assertMarks = await mark(page, '[data-testid="dashboard-grid"]')
 
   // the pill exits: the chrome returns, the alias drops, tv would stay

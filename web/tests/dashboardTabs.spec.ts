@@ -195,7 +195,7 @@ describe('the tablist a11y contract (§2.2)', () => {
     pushMock.mockClear()
     // cmd-click / middle-click are NOT intercepted (new tab keeps working)
     const evt = new MouseEvent('click', { bubbles: true, metaKey: true })
-    await tabs[1].element.dispatchEvent(evt)
+    tabs[1].element.dispatchEvent(evt)
     expect(pushMock).not.toHaveBeenCalled()
     w.unmount()
   })

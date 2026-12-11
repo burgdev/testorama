@@ -150,7 +150,32 @@ test('the defects page at 390: the Overview is a verb that opens a sheet, never 
   const url = page.url()
   await page.getByTestId('registry-overview-btn').tap()
   await page.waitForSelector('[data-testid="defects-overview-sheet"]')
-  await page.waitForTimeout(500) // the sheet's enter motion
+  // fix-test-mechanics-batch-2 item 1c: wait for the sheet's enter motion and
+  // overview bars to land and hold steady across two reads (no fixed sleep)
+  let prevSheetKey = ''
+  await expect
+    .poll(
+      async () => {
+        const st = await page.evaluate(() => {
+          const sheet = document.querySelector<HTMLElement>('[data-testid="defects-overview-sheet"]')
+          if (!sheet) return null
+          const r = sheet.getBoundingClientRect()
+          const running = sheet.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length
+          const bars = sheet.querySelectorAll('[data-testid="defect-bar-value"]').length
+          return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), running, bars }
+        })
+        if (!st || st.w <= 0 || st.h <= 0 || st.running > 0 || st.bars <= 0) {
+          prevSheetKey = ''
+          return false
+        }
+        const key = JSON.stringify(st)
+        const held = key === prevSheetKey
+        prevSheetKey = key
+        return held
+      },
+      { message: 'the overview sheet finished entering and rendered its bars at rest', intervals: [25, 50, 100, 250] },
+    )
+    .toBe(true)
 
   // ── THE SEPARATOR: every dot rides inside its fact's wrapper — a
   //    wrapped line can never end on an orphan '·' (read in the sheet)
@@ -169,8 +194,10 @@ test('the defects page at 390: the Overview is a verb that opens a sheet, never 
 
   // ── NO CLIPPED TAIL: the sheet's scroller rolled to its end, the
   //    Overview's tail is inside the scrollport (nothing hides under the
-  //    sheet's own edge or the bottom nav)
-  const clear = await page.evaluate(() => {
+  //    sheet's own edge or the bottom nav). fix-test-mechanics-batch-2
+  //    item 1a: the clear boxes are read inside the scroll-held poll, and
+  //    a sheet with no scroller skips the wait.
+  const scrollInit = await page.evaluate(() => {
     const overview = document.querySelector('[data-testid="defects-overview"]') as HTMLElement
     let scroller: HTMLElement | null = null
     for (let a = overview.parentElement; a; a = a.parentElement) {
@@ -180,12 +207,55 @@ test('the defects page at 390: the Overview is a verb that opens a sheet, never 
         break
       }
     }
-    if (scroller) scroller.scrollTo({ top: 1e9 })
-    const port = (scroller ?? overview.parentElement!)!.getBoundingClientRect()
-    const ov = overview.getBoundingClientRect()
-    return { scrolled: !!scroller, ovBottom: Math.round(ov.bottom), portBottom: Math.round(port.bottom) }
+    if (!scroller) {
+      const port = overview.parentElement!.getBoundingClientRect()
+      const ov = overview.getBoundingClientRect()
+      return { scrolled: false, beforeTop: 0, maxTop: 0, ovBottom: Math.round(ov.bottom), portBottom: Math.round(port.bottom) }
+    }
+    const beforeTop = Math.round(scroller.scrollTop)
+    const maxTop = Math.round(scroller.scrollHeight - scroller.clientHeight)
+    scroller.scrollTo({ top: 1e9 })
+    return { scrolled: true, beforeTop, maxTop, ovBottom: 0, portBottom: 0 }
   })
-  await page.waitForTimeout(300)
+  let clear = { scrolled: scrollInit.scrolled, ovBottom: scrollInit.ovBottom, portBottom: scrollInit.portBottom }
+  if (scrollInit.scrolled) {
+    let prevScrollKey = ''
+    await expect
+      .poll(
+        async () => {
+          const cur = await page.evaluate(() => {
+            const overview = document.querySelector('[data-testid="defects-overview"]') as HTMLElement
+            let scroller: HTMLElement | null = null
+            for (let a = overview.parentElement; a; a = a.parentElement) {
+              const cs = getComputedStyle(a)
+              if (/auto|scroll/.test(cs.overflowY) && a.scrollHeight > a.clientHeight + 1) {
+                scroller = a
+                break
+              }
+            }
+            const port = (scroller ?? overview.parentElement!)!.getBoundingClientRect()
+            const ov = overview.getBoundingClientRect()
+            return {
+              top: scroller ? Math.round(scroller.scrollTop) : 0,
+              maxTop: scroller ? Math.round(scroller.scrollHeight - scroller.clientHeight) : 0,
+              ovBottom: Math.round(ov.bottom),
+              portBottom: Math.round(port.bottom),
+            }
+          })
+          clear = { scrolled: true, ovBottom: cur.ovBottom, portBottom: cur.portBottom }
+          if (cur.top <= scrollInit.beforeTop && cur.top < cur.maxTop - 1) {
+            prevScrollKey = ''
+            return false
+          }
+          const key = JSON.stringify(cur)
+          const held = key === prevScrollKey
+          prevScrollKey = key
+          return held
+        },
+        { message: 'the overview sheet scroller reached its end and held', intervals: [25, 50, 100, 250] },
+      )
+      .toBe(true)
+  }
   expect(clear.ovBottom, 'the overview fully clears the sheet scrollport').toBeLessThanOrEqual(clear.portBottom + 1)
   expect(page.url(), 'the sheet is a view-state layer: the URL never moved').toBe(url)
 

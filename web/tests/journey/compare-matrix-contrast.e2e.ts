@@ -395,7 +395,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.keyboard.press('Escape')
     await expect(page.locator(MENU)).toBeHidden()
 
-    await clean(`compare matrix target row, ${theme}`)
+    clean(`compare matrix target row, ${theme}`)
   })
 
   test(`the matrix base row on the selected tint (${theme}): axe color-contrast is green on the tinted row's real words, in the rail and in the open base menu`, async ({ page, clean }) => {
@@ -429,7 +429,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.keyboard.press('Escape')
     await expect(page.locator(MENU)).toBeHidden()
 
-    await clean(`compare matrix contrast, ${theme}`)
+    clean(`compare matrix contrast, ${theme}`)
   })
 }
 
@@ -514,6 +514,6 @@ for (const theme of ['light', 'dark'] as const) {
     await readVerb(page, MENU, 'the open base menu', theme)
     await page.keyboard.press('Escape')
     await expect(page.locator(MENU)).toBeHidden()
-    await clean(`compare matrix target row's verb, ${theme}`)
+    clean(`compare matrix target row's verb, ${theme}`)
   })
 }

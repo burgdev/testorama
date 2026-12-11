@@ -73,7 +73,7 @@ describe('ReportDefaultsForm', () => {
     // active tabs (epic is a registry kind outside the tab list)
     expect((select.props('options') as { label: string; value: string }[]).map((o) => o.value)).toEqual(['behaviors', 'suite'])
     expect((select.props('options') as { label: string; value: string }[]).find((o) => o.value === 'behaviors')?.label).toContain('Behaviors')
-    await select.vm.$emit('update:value', 'suite')
+    select.vm.$emit('update:value', 'suite')
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/projects/demo/report/settings',

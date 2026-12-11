@@ -611,7 +611,7 @@ describe('the deep-link seed\'s race and remount laws (the fix-round review\'s m
     window.history.replaceState({ back: `${REPORT}#ra` }, '')
     await router.push('/away')
     await settle()
-    await router.back()
+    router.back()
     await settle()
     await settle()
     // THE pin (ONE dance only): Back pops the rung onto the single

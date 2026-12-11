@@ -25,7 +25,8 @@
  *                  selects
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
+import { createTrackedMount } from './helpers/trackedMount'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 
@@ -191,6 +192,7 @@ afterEach(() => {
   document.body.innerHTML = ''
   takeSplitHandoff('d1')
 })
+const mount = createTrackedMount()
 
 async function mountView(pages: CaseRunsEnvelope[]) {
   mockApi(pages)

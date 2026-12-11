@@ -232,7 +232,7 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   // the switch block, with the consequence BEFORE the flip
   await expect(page.getByTestId(`plugin-opt-in-consequence-${pluginId}`)).toHaveText('Turning it on: 3 proposals waiting, about to be merged.')
   await expect(page.getByTestId(`plugin-opt-in-switch-${pluginId}`)).toHaveAttribute('aria-checked', 'false')
-  await clean('the section with the proposals and the switch')
+  clean('the section with the proposals and the switch')
 
   // ── Accept: the editor prefilled, its save is the accept ────────
   const acceptPath = `/api/v1/projects/${PROJECT}/custom-patterns/${first.id}/accept`
@@ -259,7 +259,7 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   await expect(page.getByTestId(`plugin-opt-in-consequence-${pluginId}`)).toHaveText('Turning it on: 2 proposals waiting, about to be merged.')
   // P1-4: focus landed on the proposal that followed the accepted one, never the body
   await expect(page.getByTestId(`plugin-proposal-accept-${proposals[1]!.id}`)).toBeFocused()
-  await clean('the accept')
+  clean('the accept')
 
   // ── the switch ON: one PUT, the answer's true counts in place ───
   const putPath = `/api/v1/projects/${PROJECT}/custom-patterns/plugin-opt-ins/${pluginId}`
@@ -286,7 +286,7 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   }
   // P1-2 again with the merged rows on screen: the count stays whole at 1440
   await expectLine2Whole(page)
-  await clean('the switch on')
+  clean('the switch on')
 
   // ── the list re-read through the API ───────────────────────────
   const after = ((await (await page.request.get(`/api/v1/projects/${PROJECT}/custom-patterns`)).json()) as { data: WirePattern[] }).data.filter(
@@ -311,7 +311,7 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   // P2-8: the tombstone has no verb of its own; focus lands on the next
   // proposal's Accept, never the body
   await expect(page.getByTestId(`plugin-proposal-accept-${proposals[2]!.id}`)).toBeFocused()
-  await clean('the revoke')
+  clean('the revoke')
 
   // ── the switch OFF: the last merged rule revoked at once ────────
   const putOff = page.waitForResponse((r) => r.url().endsWith(putPath) && r.request().method() === 'PUT')
@@ -328,5 +328,5 @@ test('a plugin\u2019s proposals: accepted, switched on, re-read, revoked, switch
   // the final read: the accepted row stands (a human ratified it), the two others revoked
   const optInOff = await readOptIn(page, pluginId)
   expect(optInOff).toMatchObject({ autoMerge: false, waiting: 0, merged: 0 })
-  await clean('the switch off')
+  clean('the switch off')
 })

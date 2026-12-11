@@ -9,7 +9,8 @@
  * Esc and the mask inert.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
+import { createTrackedMount } from './helpers/trackedMount'
 import { createPinia, setActivePinia } from 'pinia'
 
 import { defineComponent, nextTick, ref } from 'vue'
@@ -32,6 +33,7 @@ afterEach(() => {
   document.body.innerHTML = ''
   ;(document.activeElement as HTMLElement | null)?.blur()
 })
+const mount = createTrackedMount()
 
 function esc() {
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))

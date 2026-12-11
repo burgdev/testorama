@@ -117,7 +117,7 @@ for (const theme of ['light', 'dark'] as const) {
       console.log(`shot ${cell}: ${shot}`)
       await scanPanel(page, theme, cell)
       await expectTabEntersField(page, 'milestone-trigger', 'milestone-search', cell)
-      await clean(`${cell}: zero failed fetches`)
+      clean(`${cell}: zero failed fetches`)
     })
 
     test('the attach picker: a dialog over its field, then ONE listbox once a search answers', async ({ page, clean }) => {
@@ -152,7 +152,7 @@ for (const theme of ['light', 'dark'] as const) {
       await scanPanel(page, theme, `${cell}: with a candidate`)
       await page.getByTestId('result-defect-links-picker-input').fill('')
       await expectTabEntersField(page, 'result-defect-links-attach', 'result-defect-links-picker-input', cell)
-      await clean(`${cell}: zero failed fetches`)
+      clean(`${cell}: zero failed fetches`)
     })
   })
 }

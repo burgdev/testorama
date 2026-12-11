@@ -7,7 +7,8 @@
  * download through the object URL.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
+import { createTrackedMount } from './helpers/trackedMount'
 import { createPinia, setActivePinia } from 'pinia'
 
 const apiMock = vi.fn()
@@ -40,6 +41,7 @@ beforeEach(() => {
 afterEach(() => {
   document.body.innerHTML = ''
 })
+const mount = createTrackedMount()
 
 /** FileReader.onload is a macrotask — flushPromises (microtasks) misses it */
 async function tick() {

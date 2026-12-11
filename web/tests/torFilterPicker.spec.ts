@@ -42,7 +42,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises } from '@vue/test-utils'
+import { createTrackedMount } from './helpers/trackedMount'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TorFilter from '@/components/filter/TorFilter.vue'
@@ -126,6 +127,7 @@ beforeEach(() => {
 afterEach(() => {
   document.body.innerHTML = ''
 })
+const mount = createTrackedMount()
 
 // ── the reads ─────────────────────────────────────────────────────────────
 

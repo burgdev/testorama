@@ -290,7 +290,7 @@ test.describe('1440 by 900, a fine pointer', () => {
     await panelGone(page, `${cell}: Enter closes the panel (nothing to open)`)
     console.log(`enter ${cell}: ${before} -> ${page.url()}; panels ${await panelCount(page)}`)
     expect.soft(page.url(), `${cell}: Enter on the current testrun leaves the URL`).toBe(before)
-    await clean(`${cell}: zero failed fetches`)
+    clean(`${cell}: zero failed fetches`)
   })
 
   test('pin 2 (the Base selector): "kept" typed keeps the cursor on the base, at index 0; Enter leaves the base and the page', async ({ page, clean }) => {
@@ -312,7 +312,7 @@ test.describe('1440 by 900, a fine pointer', () => {
     console.log(`enter ${cell}: ${before} -> ${page.url()}; panels ${await panelCount(page)}`)
     expect.soft(compareBase(page), `${cell}: Enter on the base leaves ?base=`).toBe(world.six)
     expect.soft(compareTestrun(page), `${cell}: Enter on the base leaves the page's testrun`).toBe(world.three)
-    await clean(`${cell}: zero failed fetches`)
+    clean(`${cell}: zero failed fetches`)
   })
 
   test('pin 2 (the Current selector): "kept" typed keeps the cursor on the current testrun, at index 0; Enter leaves the page', async ({ page, clean }) => {
@@ -334,7 +334,7 @@ test.describe('1440 by 900, a fine pointer', () => {
     console.log(`enter ${cell}: ${before} -> ${page.url()}; panels ${await panelCount(page)}`)
     expect.soft(compareTestrun(page), `${cell}: Enter on the current testrun leaves the page's testrun`).toBe(world.three)
     expect.soft(compareBase(page), `${cell}: Enter on the current testrun leaves ?base=`).toBe(world.six)
-    await clean(`${cell}: zero failed fetches`)
+    clean(`${cell}: zero failed fetches`)
   })
 
   test('pin 3: "passed" typed leaves the current testrun out: the cursor on the first match; Enter opens it', async ({ page, clean }) => {
@@ -353,7 +353,7 @@ test.describe('1440 by 900, a fine pointer', () => {
     await expect.soft(page, `${cell}: Enter opens the first match`).toHaveURL(reportUrl('seven'), FACT)
     await panelGone(page, `${cell}: Enter closes the panel`)
     console.log(`enter ${cell}: -> ${page.url()}; panels ${await panelCount(page)}`)
-    await clean(`${cell}: zero failed fetches`)
+    clean(`${cell}: zero failed fetches`)
   })
 
   test('pin 4: the scope toggle, read at once: the cursor on the current testrun at index 2; Enter (focus back on the quick filter) leaves the page', async ({ page, clean }) => {
@@ -382,7 +382,7 @@ test.describe('1440 by 900, a fine pointer', () => {
     await panelGone(page, `${cell}: Enter closes the panel (nothing to open)`)
     console.log(`enter ${cell}: ${before} -> ${page.url()}; panels ${await panelCount(page)}`)
     expect.soft(page.url(), `${cell}: Enter on the current testrun leaves the URL`).toBe(before)
-    await clean(`${cell}: zero failed fetches`)
+    clean(`${cell}: zero failed fetches`)
   })
 
   test('pin 5 (first walk): ArrowDown onto Kept two, "kept" typed: the cursor stays on Kept two, at index 2; Enter opens it', async ({ page, clean }) => {
@@ -406,7 +406,7 @@ test.describe('1440 by 900, a fine pointer', () => {
     await expect.soft(page, `${cell}: Enter opens the walked testrun`).toHaveURL(reportUrl('two'), FACT)
     await panelGone(page, `${cell}: Enter closes the panel`)
     console.log(`enter ${cell}: -> ${page.url()}; panels ${await panelCount(page)}`)
-    await clean(`${cell}: zero failed fetches`)
+    clean(`${cell}: zero failed fetches`)
   })
 
   test('pin 5 (second walk): ArrowDown twice onto Kept one, "kept" typed: the cursor stays on Kept one, at index 3; Enter opens it', async ({ page, clean }) => {
@@ -431,6 +431,6 @@ test.describe('1440 by 900, a fine pointer', () => {
     await expect.soft(page, `${cell}: Enter opens the walked testrun`).toHaveURL(reportUrl('one'), FACT)
     await panelGone(page, `${cell}: Enter closes the panel`)
     console.log(`enter ${cell}: -> ${page.url()}; panels ${await panelCount(page)}`)
-    await clean(`${cell}: zero failed fetches`)
+    clean(`${cell}: zero failed fetches`)
   })
 })

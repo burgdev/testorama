@@ -135,34 +135,34 @@ async function everyRowInView(page: Page): Promise<void> {
       const last = el.lastElementChild?.getBoundingClientRect().bottom ?? 0
       return Math.max(0, Math.ceil(last - window.innerHeight))
     })
-  // NO PROGRESS GUARD (fix-test-mechanics-batch item 5, its code
-  // review): the loop is the tip's. One no-progress reading is also a
-  // LATE BATCH of rows landing between two growths, which the remaining
-  // growths absorb (measured at d1440 grouped by status: a 400 px batch
-  // after growth 1 reads 246, 320, 35, 0). A late batch is not a stall;
-  // a guard on one reading threw on it. A gap that never closes is the
-  // settle poll's red, below, naming the fact.
-  for (let i = 0; i < 8; i++) {
-    const g = await gap()
-    if (g <= 2) break
-    const vp = page.viewportSize()!
-    await page.setViewportSize({ width: vp.width, height: vp.height + Math.ceil(g) + 80 })
-  }
-  // THE WIDENED FACT (item 5): the gap closed AND stable — two
-  // consecutive reads ≤ 2 (the page stopped growing; a single read
-  // passed on instability's transient instants). The clock stays at the
-  // config's 8 s; the message is unchanged.
+  // THE RECORDED POLL WITH GROWTH INSIDE (fix-test-mechanics-batch-2 item 7):
+  // a page may grow after any read (a late batch of rows, or layout's own
+  // response to the taller viewport), so no fixed number of growths can
+  // precede the poll. The poll reads the gap: open (> 2), it grows the
+  // viewport by gap + 80 px slack and resets stability; closed (<= 2), it
+  // increments stability and passes once closed across two consecutive
+  // reads. The config's 8 s clock bounds the whole (growths + proof); a
+  // gap that never closes reds at the poll naming the gap read and the
+  // growths made.
   let stable = 0
+  let growths = 0
   await expect
     .poll(
       async () => {
         const g = await gap()
-        stable = g <= 2 ? stable + 1 : 0
-        return stable
+        if (g > 2) {
+          stable = 0
+          const vp = page.viewportSize()!
+          await page.setViewportSize({ width: vp.width, height: vp.height + Math.ceil(g) + 80 })
+          growths++
+          return { settled: false, gap: g, growths }
+        }
+        stable++
+        return { settled: stable >= 2, gap: g, growths }
       },
-      { message: 'every registry row inside the lane’s box (nothing left to scroll; stable across two reads)' },
+      { message: 'every registry row inside the lane’s box (nothing left to scroll; stable across two reads; grows viewport inside the poll)' },
     )
-    .toBeGreaterThanOrEqual(2)
+    .toMatchObject({ settled: true })
 }
 
 type RowKind = 'group' | 'suggestion' | 'defect' | 'mute'
@@ -318,7 +318,7 @@ for (const theme of ['light', 'dark'] as Theme[]) {
             // P-C: the open verb
             if (r.verb) expect(r.verb, `${r.key}: the open verb keeps its compact name (id, state word, count, title)`).toBe(compactVerb(r))
           }
-          await clean('the registry row names')
+          clean('the registry row names')
         })
       }
     })

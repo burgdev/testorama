@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import TorSheet from '@/components/ui/TorSheet.vue'
 import { openLayers, popLayer } from '@/components/ui/layers'
+import { waitForFact } from '../helpers/stableFact'
 
 const SRC = readFileSync(join(import.meta.dirname, '../../src/components/ui/TorSheet.vue'), 'utf8')
 
@@ -152,6 +153,32 @@ describe('TorSheet: the landing is two steps — the frame, one tick after the o
     expect(input, 'the payload rendered its field').toBeTruthy()
     expect(focusIs(input!), 'the payload owns its landing: its field holds focus (the mutant: the frame overrides it)').toBe(true)
     expect(focusIs(frame()), 'the frame took no focus').toBe(false)
+    host.unmount()
+  })
+
+  it('O2: mounted open (the immediate watcher road) — layer pushed, frame holds focus, close pops the layer at once and the leave removes the frame', async () => {
+    const host = mount(
+      {
+        components: { TorSheet },
+        data: () => ({ open: true, heard: [] as string[] }),
+        template: `<div><TorSheet :open="open" back-name="Defects" label="Defects overview" @pane-keydown="heard.push('frame:' + $event.key)"><template #actions><button type="button" class="tor-btn ghost small" data-testid="next">Next</button></template><p class="payload">The overview</p></TorSheet></div>`,
+      },
+      { attachTo: document.body },
+    )
+    await flushPromises()
+    await flushPromises()
+    expect(openLayers(), 'the mount-open road pushed its modal layer').toHaveLength(1)
+    expect(root(), 'the layer root exists').not.toBeNull()
+    expect(frame(), 'the frame mounted with the open').toBeTruthy()
+    expect(focusIs(frame()), 'the frame holds focus on mount-open (the mutant, immediate or landing dropped: frame lacks focus)').toBe(true)
+    expect(focusIs(root()), 'the layer root does not hold focus').toBe(false)
+
+    ;(host.vm as unknown as { open: boolean }).open = false
+    await flushPromises()
+    expect(openLayers(), 'closing pops the layer at once').toHaveLength(0)
+    await waitForFact('the sheet leave ends and the frame unmounts', () => {
+      expect(frame()).toBeNull()
+    })
     host.unmount()
   })
 })

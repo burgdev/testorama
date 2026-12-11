@@ -319,7 +319,7 @@ for (const theme of THEMES) {
         expect(load.rest.theme, `${cell}: the theme`).toBe(theme)
         expect(load.rest.name, `${cell}: the token names the link's filter${load.rest.behind ? ' (read behind the +N chip)' : ''}`).toBe(NAME.B)
         expect(load.card, `${cell}: the card names the link's filter`).toBe(NAME.B)
-        await clean(cell)
+        clean(cell)
       })
 
       test("pin 9, the save from the card: on the forced losing order, Rename writes to the link's filter: the PUT carries its id, and through the API that filter alone is renamed", async ({ page, request, clean }) => {
@@ -358,7 +358,7 @@ for (const theme of THEMES) {
         expect(load.savedTags, `${cell}: every URL the page wore carries the link's ?saved= id`).toEqual(load.savedTags.map(() => 'B'))
         expect(load.rest.name, `${cell}: the token names the link's filter${load.rest.behind ? ' (read behind the +N chip)' : ''}`).toBe(NAME.B)
         expect(load.card, `${cell}: the card names the link's filter`).toBe(NAME.B)
-        await clean(cell)
+        clean(cell)
       })
 
       test("pin 10, the link with its query: ?filter=<expr>&saved=<B> keeps its id; the token and the card name the link's filter", async ({ page, clean }) => {
@@ -371,7 +371,7 @@ for (const theme of THEMES) {
         expect(load.final).toEqual({ filter: EXPRESSION, saved: 'B' })
         expect(load.rest.name, `${cell}: the token names the link's filter${load.rest.behind ? ' (read behind the +N chip)' : ''}`).toBe(NAME.B)
         expect(load.card, `${cell}: the card names the link's filter`).toBe(NAME.B)
-        await clean(cell)
+        clean(cell)
       })
 
       test("pin 11, the natural order: no hold, the URL keeps the link's annotation; the token and the card name the link's filter", async ({ page, clean }) => {
@@ -384,7 +384,7 @@ for (const theme of THEMES) {
         expect(load.final).toEqual({ filter: EXPRESSION, saved: 'B' })
         expect(load.rest.name, `${cell}: the token names the link's filter${load.rest.behind ? ' (read behind the +N chip)' : ''}`).toBe(NAME.B)
         expect(load.card, `${cell}: the card names the link's filter`).toBe(NAME.B)
-        await clean(cell)
+        clean(cell)
       })
     })
   }

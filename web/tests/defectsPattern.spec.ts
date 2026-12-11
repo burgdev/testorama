@@ -18,7 +18,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
 import DefectsView from '@/views/DefectsView.vue'
 import { ApiError } from '@/api/client'
-import { useToastStore } from '@/stores/toast'
 import type { Defect, Mute } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 import { toastsOf, waitForFact } from './helpers/stableFact'
@@ -573,7 +572,11 @@ describe('the pattern editor (V3 §4.4: the closed-by-default disclosure opens o
       (c) => /\/custom-patterns\/pat_1$/.test(String(c[0])) && (c[1] as { method?: string }).method === 'DELETE',
     )
     expect(del).toBeTruthy()
-    expect(toastsOf(wrapper).some((t) => t.kind === 'success' && t.text.includes('the results it routed return to normal matching'))).toBe(true)
+    await waitForFact('a success toast carrying "the results it routed return to normal matching"', () => {
+      expect(
+        toastsOf(wrapper).some((t) => t.kind === 'success' && t.text.includes('the results it routed return to normal matching')),
+      ).toBe(true)
+    })
     wrapper.unmount()
   })
 
@@ -857,12 +860,13 @@ describe('merge affordances', () => {
     const call = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/triage/queue/sug-m/confirm'))
     expect(call).toBeTruthy()
     expect(call![1]).toMatchObject({ method: 'POST' })
-    const toasts = useToastStore().toasts
-    expect(
-      toasts.some(
-        (t) => t.kind === 'success' && t.text.startsWith('Attached to "login 500s"') && t.action?.label === 'Broaden pattern',
-      ),
-    ).toBe(true)
+    await waitForFact('a success toast carrying \'Attached to "login 500s"\' with action "Broaden pattern"', () => {
+      expect(
+        toastsOf(wrapper).some(
+          (t) => t.kind === 'success' && t.text.startsWith('Attached to "login 500s"') && t.action?.label === 'Broaden pattern',
+        ),
+      ).toBe(true)
+    })
     wrapper.unmount()
   })
 
@@ -923,8 +927,11 @@ describe('merge affordances', () => {
       method: 'POST',
       body: { into: 'd2', invalidate: true },
     })
-    const toasts = useToastStore().toasts
-    expect(toasts.some((t) => t.kind === 'success' && t.text.includes('Merged into "checkout conn refused"'))).toBe(true)
+    await waitForFact('a success toast carrying \'Merged into "checkout conn refused"\'', () => {
+      expect(
+        toastsOf(wrapper).some((t) => t.kind === 'success' && t.text.includes('Merged into "checkout conn refused"')),
+      ).toBe(true)
+    })
     wrapper.unmount()
   })
 
@@ -984,17 +991,18 @@ describe('merge affordances', () => {
     const merge = calls.find(([p, o]) => p.endsWith('/defects/d5/merge') && o.method === 'POST')
     expect(merge).toBeTruthy()
     expect(merge![1]).toMatchObject({ method: 'POST', body: { into: 'd4', invalidate: true } })
-    const toasts = useToastStore().toasts
     // the honest null-path toast (the merge-stray lesson): NOT
     // broadened + WHERE the occurrences went — suggestions, named
-    expect(
-      toasts.some(
-        (t) =>
-          t.kind === 'info' &&
-          t.text.includes('NOT broadened') &&
-          t.text.includes('may open new suggestions'),
-      ),
-    ).toBe(true)
+    await waitForFact('an info toast carrying "NOT broadened" and "may open new suggestions"', () => {
+      expect(
+        toastsOf(wrapper).some(
+          (t) =>
+            t.kind === 'info' &&
+            t.text.includes('NOT broadened') &&
+            t.text.includes('may open new suggestions'),
+        ),
+      ).toBe(true)
+    })
     wrapper.unmount()
   })
 })

@@ -80,21 +80,38 @@ const declarations = (body: string): [string, string][] =>
 // ── R0-a: the muted-on-fill step (every ruled site) ────────────────────
 
 describe('R0-a — muted text steps to secondary on fills (S-C3 #2–#6, #8, #10)', () => {
-  const STEPS_TO_SECONDARY: [string, RegExp][] = [
-    ['src/components/report/compare/ParamVariantTable.vue', /\.pvt-c-dur\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
+  // fix-test-mechanics-batch-2 item 4: each row is read by its parsed
+  // rule at the base (styleRules / commaMembers / declarations), never
+  // by a regular expression over the file's text.
+  const STEPS_TO_SECONDARY: { file: string; selector: string; decls: [string, string][] }[] = [
+    { file: 'src/components/report/compare/ParamVariantTable.vue', selector: '.pvt-c-dur', decls: [['color', 'var(--color-text-secondary)']] },
     // the variant labels' step-up rule (hover, target, base) is the parsed
     // cell after the loop (fix-micro-2026-12-11 item 1): a selector list
     // is READ, never matched as text
-    ['src/components/report/compare/BaseTrigger.vue', /\.bt-label\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
-    ['src/components/settings/LinkTypesEditor.vue', /\.badge\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
-    ['src/components/settings/MetricsSettingsForm.vue', /\.mode-hint\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
-    ['src/components/settings/TemplateVarsEditor.vue', /\.addrow-lbl\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
-    ['src/components/filter/TorGroupByPicker.vue', /\.tgp-value\.none\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
-    ['src/views/CasesView.vue', /\.quiet-toggle\s*{[^}]*background:\s*var\(--color-control-bg\);[^}]*color:\s*var\(--color-text-secondary\)/s],
+    { file: 'src/components/report/compare/BaseTrigger.vue', selector: '.bt-label', decls: [['color', 'var(--color-text-secondary)']] },
+    { file: 'src/components/settings/LinkTypesEditor.vue', selector: '.badge', decls: [['color', 'var(--color-text-secondary)']] },
+    { file: 'src/components/settings/MetricsSettingsForm.vue', selector: '.mode-hint', decls: [['color', 'var(--color-text-secondary)']] },
+    { file: 'src/components/settings/TemplateVarsEditor.vue', selector: '.addrow-lbl', decls: [['color', 'var(--color-text-secondary)']] },
+    { file: 'src/components/filter/TorGroupByPicker.vue', selector: '.tgp-value.none', decls: [['color', 'var(--color-text-secondary)']] },
+    {
+      file: 'src/views/CasesView.vue',
+      selector: '.quiet-toggle',
+      decls: [
+        ['background', 'var(--color-control-bg)'],
+        ['color', 'var(--color-text-secondary)'],
+      ],
+    },
   ]
-  for (const [file, re] of STEPS_TO_SECONDARY) {
+  for (const { file, selector, decls } of STEPS_TO_SECONDARY) {
     it(`${file.split('/').pop()}: the fill-tier text reads secondary`, () => {
-      expect(src(file), `${file}`).toMatch(re)
+      const rules = styleRules(file).filter(
+        (r) => r.under === '' && commaMembers(r.selector).includes(selector),
+      )
+      expect(rules.map((r) => r.selector), `${file}: ${selector} rule, at the base`).toHaveLength(1)
+      const got = declarations(rules[0].body)
+      for (const decl of decls) {
+        expect(got, `${file}: ${selector} declarations`).toContainEqual(decl)
+      }
     })
   }
 

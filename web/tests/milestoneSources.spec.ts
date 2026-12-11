@@ -10,7 +10,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
+import { createTrackedMount } from './helpers/trackedMount'
 import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
 
@@ -50,6 +51,7 @@ afterEach(() => {
   document.body.innerHTML = ''
   vi.restoreAllMocks()
 })
+const mount = createTrackedMount()
 
 // ── pure view models ─────────────────────────────────────────────────────────
 

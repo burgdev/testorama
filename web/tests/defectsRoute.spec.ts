@@ -173,7 +173,7 @@ describe('the defects routes (§2.2, S1)', () => {
     // the push carried no stray keys (the queue-tab key would have
     // leaked had the URL law not dropped it on open)
     expect(router.currentRoute.value.query.tab).toBeUndefined()
-    await router.back()
+    router.back()
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('defects')
     expect(router.currentRoute.value.path).toBe('/spaces/general/projects/p1/defects')
@@ -195,7 +195,7 @@ describe('the defects routes (§2.2, S1)', () => {
     await w.find('[data-defect="d2"] .dopen').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/spaces/general/projects/p1/defects/d2')
-    await router.back()
+    router.back()
     await flushPromises()
     // REPLACE semantics: the d2 entry mutated the d1 entry, so Back
     // skips d1 and lands on the registry
@@ -220,7 +220,7 @@ describe('the defects routes (§2.2, S1)', () => {
     await flushPromises()
     expect(router.currentRoute.value.query.status).toBe('queue')
     // Back lands on the deep link, skipping BOTH replace changes
-    await router.back()
+    router.back()
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('defect-detail')
     expect(router.currentRoute.value.path).toBe('/spaces/general/projects/p1/defects/d1')
@@ -237,7 +237,7 @@ describe('the defects routes (§2.2, S1)', () => {
     // view, suggestion kind)
     expect(w.find('[data-testid="defect-view"][data-kind="suggestion"]').exists()).toBe(true)
     // Back closes it — the URL is the truth
-    await router.back()
+    router.back()
     await flushPromises()
     expect(router.currentRoute.value.query.s).toBeUndefined()
     expect(w.find('[data-testid="defects-overview"]').exists()).toBe(true)
@@ -374,7 +374,7 @@ describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', (
     const { router, w, r } = await bootHarness('/spaces/general/projects/p1/defects?tab=activity')
     expect(r.detailTab.value).toBe('activity')
     expect(r.chips.value.size).toBe(0) // Total: no filter
-    await r.setDetailTab('overview')
+    r.setDetailTab('overview')
     await flushPromises()
     expect(router.currentRoute.value.query.tab).toBeUndefined()
     w.unmount()

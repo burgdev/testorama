@@ -143,7 +143,7 @@ describe('the first-entry seed (§7.3 + §7.4 disambiguation)', () => {
     // on the base — the seed's replace+push pair is observable through
     // the history behavior, not just the URL
     expect(zen!.active.value).toBe(true)
-    await router.back()
+    router.back()
     await flushPromises()
     // the seeded base: same surface, the alias gone, tv kept
     expect(router.currentRoute.value.name).toBe('board')

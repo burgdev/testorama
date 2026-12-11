@@ -283,7 +283,7 @@ async function walkCell(page: Page, clean: (where: string) => void, cell: string
   const before = await openByKeyboard(page, kind, cell)
   expect.soft(before.focus, `${cell}: the landing is the card's wrapper (focus is on ${before.focused})`).toBe('wrapper')
   await walkOut(page, cell, before, blockShot)
-  await clean(cell)
+  clean(cell)
 }
 
 for (const theme of THEMES) {
@@ -331,7 +331,7 @@ for (const theme of THEMES) {
               expect.soft(f.layers, `${cell}: no layer stays`).toBe(0)
             }
           }
-          await clean(`${where}: pin 3`)
+          clean(`${where}: pin 3`)
         })
 
         test('pin 4: a click on the card\'s words focuses the wrapper; Tab walks on as from the landing', async ({ page, clean }) => {
@@ -345,7 +345,7 @@ for (const theme of THEMES) {
           expect.soft(f.focus, `${cell}: the click on the card's words focuses the card's wrapper (focus is on ${f.focused})`).toBe('wrapper')
           expect.soft(f.cardUp, `${cell}: the card stays open through the click`).toBe(true)
           await walkOut(page, cell, before)
-          await clean(cell)
+          clean(cell)
         })
       }
 
@@ -370,7 +370,7 @@ for (const theme of THEMES) {
         await page.keyboard.press('Control+Shift+KeyF')
         await expect.soft(page.getByTestId('filter-dialog'), `${cell}: the expand shortcut on the landing opens the expand dialog`).toBeVisible()
         await expect.soft(page.locator(CARD), `${cell}: the card closes with it`).toHaveCount(0)
-        await clean(cell)
+        clean(cell)
       })
     })
   }

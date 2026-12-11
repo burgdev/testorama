@@ -821,7 +821,7 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
     await router.push({ hash: '#case-cc' })
     await flushPromises()
     expect(w.find('[data-testid="cmp-pair-case-cc"]').classes()).toContain('selected')
-    await router.go(-1)
+    router.go(-1)
     await flushPromises()
     expect(w.find('[data-testid="cmp-pair-case-nf"]').classes()).toContain('selected')
     w.unmount()

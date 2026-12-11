@@ -18,7 +18,8 @@
  * - the expand dialog edits a DRAFT (nothing emits until Apply).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises } from '@vue/test-utils'
+import { createTrackedMount } from './helpers/trackedMount'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
@@ -145,6 +146,7 @@ beforeEach(() => {
 afterEach(() => {
   document.body.innerHTML = ''
 })
+const mount = createTrackedMount()
 
 describe('the focus law (fix-b2-tokens B2-07): editing is distinguishable from hover', () => {
   // source-level regression guard for the probe's P3 finding: the

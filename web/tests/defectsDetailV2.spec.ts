@@ -548,7 +548,7 @@ describe('F4: the Signature tab (ask 3: readable, tagged, copyable)', () => {
     expect(useToastStore().toasts.some((t) => /^Merged 0/.test(t.text))).toBe(false)
     // checkbox selection composes: checking rows REVEALS the selection
     // bar (§4.3: the bar appears only once a row is checked)
-    await tab.findAll('input[type="checkbox"]').forEach((c) => c.setValue(true))
+    for (const c of tab.findAll('input[type="checkbox"]')) await c.setValue(true)
     const bar = tab.find('[data-testid="root-cause-fast-merge"]')
     expect(bar.exists()).toBe(true)
     expect(bar.attributes('disabled')).toBeUndefined()
