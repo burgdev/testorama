@@ -29642,3 +29642,35 @@ done 06:35), the unit-suite step running. THE UI REVIEW RUNNING (the
 fix round opens when it returns: ONE round answers both). IN FLIGHT:
 one. THE ROSTER: RUNNING one on GLM-5.4 (the UI review); PARKED the
 implementer until its change closes.
+
+## Beat (07:08, Dec 11, the board): THE PICKER BATCH's TRAIN CHECK GREEN ON 626ded4a (the unit suite's exit 1 = the ledgered teardown flake, its origin now measured); the UI review alive; nothing else moved
+
+THE TRAIN's CHECK (626ded4a; port 8963; 06:01 to 06:45): the web build,
+the types, the Go build, the plugin build, the cells (a11y, the key
+views, the styleguide: rc 0), the WHOLE JOURNEY BATTERY (rc 0; no failed
+cell named), the unit suite (320 files, 5201 passed, one skipped, NONE
+failed; exit 1 on ONE unhandled error), the token lint, the vocabulary,
+the zones, validate, lint: all rc 0. THE ONE ERROR, MEASURED: a
+ReferenceError (document is not defined) in the layer stack's pop,
+called by the dialog's EXIT TIMER (TorDialog.vue's timeout to popLayer)
+after the environment was torn down; IT ORIGINATED IN
+milestoneSources.spec.ts: the same file the micro's review named as the
+suspect on a reading (the cell at 351 opens the ask, confirms through
+the exit timer, never unmounts, and the afterEach wipes the body): two
+runs (the micro's and this one), the same origin: a measure now, not a
+hypothesis. The landing touched neither layers.ts nor that spec (the
+leak predates it; the worktree's own run at f38b60f1 drew no error: a
+load-sensitive flake). THE QUEUE's LINE CORRECTED: the next test batch's
+leaker item names milestoneSources.spec.ts as the proven origin (the
+earlier suspect, defectsDetailRealRouter.spec.ts, was a reading); the
+fix stays by class (dialog-bearing wrappers unmounted in an afterEach).
+TWO STALE COMPILE-SLOT FILES (holders 797044 and 905918, both gone)
+removed. THE BOX: load 0.3, up five days, /home 85 percent (the
+threshold 88); the demo 200 on 8670 serving the dist's own bundle
+(index-DZHjWwm_.js); the sleep inhibitor held; THE TREE clean and pushed
+(8f57713c). THE ROSTER: RUNNING one on GLM-5.4 (the UI review, alive:
+its manifest written at 07:07, fourteen shots; the roster's own
+timestamp an hour stale: the measure is the lane's files); PARKED the
+implementer until its change closes; one change in flight. NOTHING ELSE
+OWED: the fix round (F1 the value edit under the ask; F2 the switcher's
+open on cached rows) waits for the UI review (A10).
