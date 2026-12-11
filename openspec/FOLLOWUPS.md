@@ -29753,3 +29753,74 @@ px column; the Attach verb's hover; clone for the narrow-tier spec, port 8986): 
 zones disjoint from the picker round's. IN FLIGHT: three (the picker
 batch in its fix round; two specs). THE MCP HAND: the prompt tool's
 parameter is prompt (one malformed call refused, resent).
+
+## Beat (08:07, Dec 11): THE POPOVER BATCH's SPEC LANDED (a0a898fa: five files, the design 336 lines, three deltas with zero words lost) with every item MEASURED; TorSheet's landing GRANTED to the batch (an amendment before its review); the typos gate caught the master's own word
+
+THE POPOVER BATCH's SPEC (GLM-5.4; one commit; measured on a build
+of the tip: binary af831a1936a62921, bundle index-4jqMpQ_Z.js, a
+private server on 8985 over a clean seed, stopped by its recorded pid).
+THE FIVE MEASURES: (1) THE DESCRIPTION POPOVER ON THE SETTINGS PAGE
+OPENS OFF-SCREEN, the P1: the document scroll nought to 467 at 390
+touch, 386 at 550, 298 at 615 and 616, 287 at 640, 296 at 820, 322 at
+1024 (the panel at y minus 335 to minus 246 at 390); at 1440 the scroll
+65 and the panel on screen; THE CAUSE READ AT THE CALL: the engine's
+plain focus fires on the UNPLACED panel (no placement attribute yet,
+its rect at the end of the body) and the document scrolls across that
+one call; the follower places one microtask later (its nextTick
+registers inside the flush, the engine's before); the control: the
+seven settings sections whose range is nought open on screen; Labels
+(2581) bites too. RULED: preventScroll true at the open, the pin and the
+retake; K5 keeps the plain focus. (2) THE RETAKE AFTER A HOST-BEGUN
+CLOSE: jsdom: the panel unmounted, ONE LAYER ALIVE, the host's open
+false, the focus on the body, no report; the trigger's next click DEAD;
+the host's forced open shows on the stale layer; live (the grouping
+picker, a pick then a re-click 2 to 4 ms later): five of five the
+ghost, aria-expanded false; the Escape-begun and trigger-begun roads
+green. RULED: the report update:open true ONLY when the prop is false.
+(3) THE LAYER-ROOT LANDING: a sheet opened by tap AND by Enter lands
+the focus on the layer root, the arrows dead four of four; a tap into
+the body or the Back verb makes them step; the registry's sheet at 820
+and 390 alike. RULED by the design system's own 7.3 (the layer's first
+field, or its heading): the two-step landing stands; TORSHEET OWES ITS
+OWN LANDING (the fix written: the frame focused a tick after the push
+and the teleport); the root's focus ring paints no pixel (a zero-px
+diff). (4) THE SINGLE READ AND THE HOSTS' AUDIT: the font held 1.5 s,
+five hosts: the four fixed-width ones (400, 420, 480, 350) read one
+width from the first placed frame through the font's landing; the
+content-sized one changes after the read (560.4 to 506; the trigger 889
+to 824) and writes no shift: NO LIVE HOST REDS, no host's fix returned;
+THE HAZARD MADE REAL: a 700 px block appended to the open description
+popover ends at 824 to 1550, the document 1817 wide at 1440 (minus 348
+to 378, 645 at 390). RULED: re-read on the card's size and on the
+follower's re-placement; own writes never re-trigger. (5) THE SPY LEAK
+is live, not already fixed: five bare clientWidth stubs; an appended
+cell reads 390; the tabbable finder finds nothing (K5 fails); shuffled
+seeds red 13, 15, 2 cells; no cross-file leak: the fix rides first (the
+standing test-strategy law; no delta). THE DELTAS (zero words lost
+each, build-deltas.py check): design-system MODIFIED (the popover
+keyboard contract: K2's clause and the scenario an open never scrolls
+the document, 205 words; law L38 one popover engine: the retake's
+report and its scenario, the read never single and its scenario, 413
+words); web-ui-shell MODIFIED (modal containment: the two-step landing
+and its scenario, 176 words; the layer stack's law lives there);
+web-ui-settings: no scenario names the description popover, none moves.
+THE NUMBERS: the design 336 lines (the cap 400); 27 task ids (seven
+done); validate strict valid, all 31; the vocabulary clean. ITS FLAGS:
+TorSheet.vue and torSheet.spec.ts would close item 3 in this train if
+granted; two host specs' comments name the retake quirk (stale after
+the fix: A8 folds at the landing). THE MASTER's RULING: TORSHEET's
+LANDING IS THE BATCH's OWN (no other lane owns the primitive; the
+narrow-tier batch's zone is the Attachments sheet HOST; item 3 cannot
+close without it): the spec lane re-woken for ONE amendment before the
+review (section 3 and 8: the landing taken in; its pin and mutant; the
+zone map; the deltas where the letter moves; the tasks). THE SPEC
+LANDED at a0a898fa (five files, 983 lines, inside its folder, no
+overlap); its review opens on the amendment. THE TYPOS GATE caught the
+master: the ledger's own beat named the narrow-tier clone's branch as
+words (nto-spec: the gate reads nto as a misspelling of not: three over
+the recorded two); corrected in the ledger (437fd0c2; the branch name
+left out), the gate at two; the hand's law stands (the gate before
+every ledger commit), and its lesson: a clone's branch name is never
+prose. THE ROSTER: RUNNING three on GLM-5.4 (the cap): the picker
+batch's fix round; the narrow-tier batch's spec; the popover spec's
+amendment. IN FLIGHT: three.
