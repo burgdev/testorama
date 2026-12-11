@@ -30439,3 +30439,45 @@ wave's forty-four before them. OPEN: the popover batch in code (its
 spec approved); the narrow-tier batch's folds with its lane (its spec
 approved); both implementations on GLM. THE ROSTER: RUNNING two (the
 popover implementation; the narrow-tier folds). IN FLIGHT: two.
+
+## Beat (11:40, Dec 11): THE NARROW-TIER SPEC's TEN FOLDS LANDED (5dcfb96b: the design 400 lines, six MODIFIED blocks with no word lost against the CURRENT main specs); its lane archived with the approval; ITS IMPLEMENTATION OPENED; the release-notes draft opened; the lens finding's true key found
+
+THE FOLDS (the spec's lane, woken from error; rebased onto 8d3f5a5b;
+one commit 6a0c26bb; six files): ten of ten, the record's thirty-one
+sentences each exactly once after them; folds 1 to 6 through the
+assembler (its spans patched, five deltas rebuilt); folds 1 to 3 and 7
+to 9 onto the design, the proposal and the tasks; fold 10 by the
+master's order (the two picker files stay in the zone map, opened after
+the picker batch's close: which closed while the round ran: the order
+met); fold 1's acceptance (the 820-touch leg and the sixth mutant) in
+the design, the deltas and three tasks. FOUR SMALL EDITS beyond the
+record's text, each a fold's consequence (every island verb mount; every
+baseline that shows an interactive id; a sheet's ghost among task 0.3's
+pairs): KEPT. THE DELTAS against the current main specs: design-system
+(floors 614 gained; the picker's panel 106; two ADDED requirements,
+three scenarios), web-ui-settings (202; one ADDED), web-ui-reports (150),
+web-ui-shell (230), web-ui-defects (164): lost nought in all six. THE
+MASTER's SPOT CHECK on the staged tree: five of the fold sentences once
+or thrice as they should; the term the sixth fold called coined stands
+seven times BY THE REVIEWER's OWN TEXT (the new requirement's title,
+defined against the section's name on its first line; the main spec
+never used it). LANDED (5dcfb96b: six files inside the folder, no
+overlap; the design 400 lines; validate strict; the vocabulary; typos
+at the recorded two). THE SPEC APPROVED: its lane ARCHIVED (A7). ITS
+IMPLEMENTATION OPENED (GLM-5.4; clone for the narrow-tier implementation; port 8986): seven items,
+the cells first, the pins' mutants red, the twenty baselines named at
+the landing; the popover batch's primitives outside its zones. THE
+RELEASE-NOTES DRAFT OPENED (GLM-5.4): one file under the ignored
+_work/release-notes/, from the archive's 361 changes and the ledger's
+known issues, every line traceable; the lane stopped once at its own
+preflight for a word (given; the hand's note: a brief names its
+confirmation up front). THE LENS FINDING's TRUE KEY: the harness selects
+TWO language servers for every typescript file here (typescript and
+deno; the Vue server an extension mismatch for a spec): the mark under
+the deno key cleared the block (the finding confirmed clean by the
+check); the root cause on record: a type server without the Vue plugin
+reads a component's import through the shim; a project-level lens
+config could spare every spec this class (queued for the micro as a
+harness note, not a repo change). THE ROSTER: RUNNING three (the
+popover implementation, the narrow-tier implementation and the notes
+draft, all on GLM-5.4). IN FLIGHT: two changes and the notes.
