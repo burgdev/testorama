@@ -31930,3 +31930,53 @@ sleep inhibitor held; both slots taken (the battery and the lane's
 build). THE TREE clean and pushed (904a89fb). THE ROSTER: mine running
 one (Stage B); none errored; the owner's one lane elsewhere. IN FLIGHT:
 one. NOTHING OWED: the battery's green the next word.
+
+## Beat (00:38, Dec 12): THE SERIAL BATTERY's RUN FOUR: THE GO SIDE GREEN END TO END (the devtool's seed tests among it: Stage A's fix holding inside the gate); ITS JOURNEY LEG ABORTED BY THE RECIPE's OWN INSTALL (a near-miss on the shared node_modules); the remaining legs re-run on a clone with its own install; Stage B landed (b3362ba6) with its review and check running
+
+RUN FOUR, PART A (23:09 to about 00:20, on db31ec12): fmt, lint, the
+sqlc check, the build, the thin client, THE WHOLE GO BATTERY (one
+server shard: green serial, 1174.8 s; every package after it ok,
+cmd/testorama 100 s; the devtool's seed tests among them: STAGE A's FIX
+HOLDING INSIDE THE GATE), e2e: ALL GREEN. THE JOURNEY LEG: the recipe
+ABORTED at its first line: `pnpm install --frozen-lockfile` (the
+journey recipe's own) against the clone's node_modules, a SYMLINK TO THE
+WORKTREE's: pnpm resolved to REMOVE THE MODULES DIRECTORY and re-create
+it, and stopped ONLY because no TTY could confirm: ERR_PNPM_ABORTED_
+REMOVE_MODULES_DIR_NO_TTY. THE NEAR-MISS, MEASURED: the worktree's
+shared node_modules intact (its manifest of Dec 8; the lock in sync;
+31 entries): with a TTY or CI set, the recipe would have wiped every
+lane's and the demo's install. THE LAW, SHARPENED: `just release` (the
+merge-to-main gate) and `just journey` are not runnable in a clone with
+a symlinked node_modules: their own recipes install; the gate's clone
+must carry a REAL, PRIVATE install. THE RIG: the symlink removed; a
+private install from the local store in 2.2 s (frozen, prefer-offline,
+CI set: no prompt); the orphan the aborted recipe left (its journey
+server on 8891 from the battery's clone, its detector child: the
+process tree that held a dead holder's slot) STOPPED by provenance.
+RUN FOUR, PART B (00:37, the same clone at the same commit, its own
+install): the remaining legs in one invocation: journey, dogfood-loop,
+dogfood-clean, _web-test, _web-build, _docs-build (the legs of part A
+stand as the same tree's evidence). ITS FIRST MINUTES: one journey cell
+red already (the attach picker's popover at 390 touch, light: both
+mounts inside at the gutter): OUTSIDE the known flakes; TWO JOURNEY
+BATTERIES on the box at once (Stage B's landing check beside the
+gate's): to be read at the step's end and run ALONE before it is called
+anything. STAGE B LANDED (b3362ba6: forty-two files under the tests
+alone; no product file; the unit gates green: 745 cells across the
+touched specs, the law specs 127, the new helper's 3; the quarantine's
+three annotations each with its reason and owner; the deltas check lost
+nought): its fourteen journey files' reds (the run switcher's panel
+scans at dark 390 touch; the plugin rules cell once) A/B-PROVEN BY THE
+LANE AT THE BASE db31ec12 (the same cells red with Stage B's files
+untouched in one run, green in the next): load-class journey flakes AT
+THE CUT's TIP, ledgered as findings, the queue's (the run switcher's
+panel scans under load; the cursor-after-filter pin 2; the plugin rules
+journey); its train check RUNNING (its journeys beside the gate's);
+its code review OPENED (GLM-5.4: to verify the A/B itself; the tracked
+mount's law; the converted waits' messages unmoved; eslint's 102
+warnings counted against the base's). THE ROSTER: RUNNING one (that
+review on 5.4). IN FLIGHT: one (the second test batch, Stage B landed).
+FOR THE OWNER's RIG (a finding about the repo, not this tree): the
+journey and web recipes install unconditionally; on this box they are
+lawful only over a real install; a guard in the recipes (refuse a
+symlinked node_modules) would have caught this before a TTY did.
