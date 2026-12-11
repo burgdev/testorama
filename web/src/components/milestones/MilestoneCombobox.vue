@@ -238,7 +238,7 @@ function settleCursor() {
   cursorKey.value = next ? optionKey(next) : null
 }
 
-// // THE CURSOR's ROW IS SEEN WHEREVER THE CURSOR SETTLES (openspec design-system, the requirement ADDED by
+// THE CURSOR's ROW IS SEEN WHEREVER THE CURSOR SETTLES (openspec design-system, the requirement ADDED by
 // fix-house-picker-models-2): the scroll hangs on the settle's watcher (the listed rows' change) and the arrows' move,
 // NEVER on a watcher over the cursor's state (the hover writes it and must not scroll); it runs AFTER the rows
 // render (a tick past the flush: jsdom and the lazy answer alike), `block: 'nearest'` so nothing jumps, both page

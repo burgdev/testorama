@@ -711,9 +711,9 @@ function closePopovers() {
     afterPanelClosed()
     return
   }
-  // never a second path on a repeat request mid-fade (the picker's own
-  // Escape and the wrapper's both ask): the content clears with the
-  // engine's report, once
+  // never a second path on a repeat request mid-fade (a programmatic
+  // close and the engine's own may both ask): the content clears with
+  // the engine's report, once
   popOpen.value = false
 }
 

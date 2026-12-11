@@ -176,7 +176,7 @@ const activeId = computed(() => (activeIdx.value >= 0 ? `tfp-row-${activeIdx.val
  *  row is remembered. The candidates refused (design 3.2): every change to
  *  the first row (a walk undone by the next filter), the clamp's last row
  *  (a position still). */
-/**  *  THE CURSOR's ROW IS SEEN WHEREVER THE CURSOR SETTLES (openspec design-system, the requirement ADDED by
+/** THE CURSOR's ROW IS SEEN WHEREVER THE CURSOR SETTLES (openspec design-system, the requirement ADDED by
  *  fix-house-picker-models-2): the scroll hangs on the settle's watcher (the listed rows' change) and the arrows' move,
  *  NEVER on a watcher over the cursor's state (the hover writes it and must not scroll); it runs AFTER the rows
  *  render (a tick past the flush: jsdom and the lazy answer alike), `block: 'nearest'` so nothing jumps, both page
@@ -334,7 +334,7 @@ function addFreeValue(v: string) {
 // ── keyboard (§6): ↑/↓ walk rows, Ctrl+↑/↓ switch group, Enter picks ──
 
 function onSearchKeydown(e: KeyboardEvent) {
-  //   // ESCAPE IS THE ENGINE's ALONE (openspec fix-house-picker-models-2, design 3; the popover contract: "never a local
+  // ESCAPE IS THE ENGINE's ALONE (openspec fix-house-picker-models-2, design 3; the popover contract: "never a local
   // Escape handler"): the local branch that stood here closed this picker, dead under a REAL key (the stack's capture-phase
   // listener closes the layer first) and LIVE under an IME's (a real composition's Escape carries `isComposing`, which the
   // stack's own guard leaves to the IME: measured, the picker closed on it), so it is struck; a real Escape closes the

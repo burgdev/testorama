@@ -274,7 +274,7 @@ function pick(r: SwitchRun) {
 
 /** the combobox keys on the filter input (the filter bar's shape):
  * ↓/↑ walk (clamped, like the 3-dot menu), Home/End jump, Enter picks
- * the active option;  * ESCAPE IS THE ENGINE's ALONE (openspec fix-house-picker-models-2, design 3; the popover contract: "never a local
+ * the active option. ESCAPE IS THE ENGINE's ALONE (openspec fix-house-picker-models-2, design 3; the popover contract: "never a local
  * Escape handler"): the local branch that stood here closed this picker, dead under a REAL key (the stack's capture-phase
  * listener closes the layer first) and LIVE under an IME's (a real composition's Escape carries `isComposing`, which the
  * stack's own guard leaves to the IME: measured, the picker closed on it), so it is struck; a real Escape closes the
@@ -323,7 +323,7 @@ function settleCursor() {
   activeRunId.value = list[0]!.id
 }
 
-// // THE CURSOR's ROW IS SEEN WHEREVER THE CURSOR SETTLES (openspec design-system, the requirement ADDED by
+// THE CURSOR's ROW IS SEEN WHEREVER THE CURSOR SETTLES (openspec design-system, the requirement ADDED by
 // fix-house-picker-models-2): the scroll hangs on the settle's watcher (the listed rows' change) and the arrows' move,
 // NEVER on a watcher over the cursor's state (the hover writes it and must not scroll); it runs AFTER the rows
 // render (a tick past the flush: jsdom and the lazy answer alike), `block: 'nearest'` so nothing jumps, both page
