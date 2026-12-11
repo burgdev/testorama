@@ -30841,3 +30841,56 @@ widths; the ten baselines' diffs) OPENED IN PARALLEL. THE ROSTER:
 RUNNING four (three on GLM-5.4: the two specs and the code review; the
 UI review on 5.3); PARKED the narrow-tier implementer until its change
 closes. IN FLIGHT: three (one in review, two in spec).
+
+## Beat (14:16, Dec 11): THE CONTRAST GATE's SPEC LANDED (1c0dbd14: the design 345 lines; one delta, three blocks, pure additions) with its seven measures; its round 1 opened; the narrow-tier batch's train check and reviews running
+
+THE SPEC (GLM-5.4; measured on the tree; left whole in its clone and
+landed by the master's hands, blob-identical; the record in its logs'
+README; the assembler's check green). THE SEVEN MEASURES: (1) THE
+ROOT-BEFORE-THEME ORDER PROVEN UNREAD, THEN FIXED BY CONSTRUCTION: 139
+resolver steps, 73 names, 87 naming a token declared in more than one
+block: NONE move under the cascade's order; over all 748 names of the
+six blocks the roots of brand (26) and tokens (98) share no name with
+the package's blocks (457, 154, 154); the 18 pairs that move are item
+2's. (2) THE MEDIA-NESTED ROOT BLOCKS: the tokens root swallows TEN
+declarations (the reduced-motion wall's eight, the 640 wall's two):
+nine differ from the top level's value, the pop scale has no top-level
+root value; none asked by any walk. (3) THE TRANSITION TOKEN throws
+unresolved (the motion fast token) through BOTH resolvers (the walk's
+falling to the base for the reference); 120 ms through one chain. (4)
+THE WHITESPACE SEAM: the landed reader parses a hash token of eight
+digits with a stray percent as the color at ten percent where Chromium
+drops the declaration; a variable followed by a percent is lawful and
+paints the spaced form's wash, so only the hex shape closes; both
+landed literals carry the space. (5) THE WALK's PLURAL: 8 of 24 lines
+say fills for one layer. (6) G7, THE SCANNER's CROSS-FILE ARM: a
+prototype in shadow: ten components with a muted root rule, 87 mounts
+read, four under a fill at rest, each withdrawn by the landed entity-id
+step-ups, two under hover-only fills: ZERO READ; four mutants (one
+blinded by its fixture, named). (7) THE OWN-BACKGROUND EXEMPTION
+narrowed: 85 muted rules reach the arms (77 with no placement, eight
+with, all none); narrowed alone the scan reads TWO: the compare view's
+set-base verb (TRUE: the contrast batch's first item in its second
+file, 4.52 to 1 light by the gate's blend, the page unmeasured) and the
+links' kind (FALSE by the first-class key); WITH 7b ABSORBED (a muted
+rule reads the elements its own parts match: without it 7a lands a
+false red): ONE. THE DELTAS (pure additions): the ratchet's known lists
+(1026 gained, four scenarios), the gate's rule readers (504, four), an
+entity id's prefix steps on every fill (148, one): 1678 gained, NONE
+lost, nine scenarios; the check green; validate strict valid; the
+vocabulary clean; typos at the recorded two. LANDED (1c0dbd14: four
+files inside the folder, 1383 lines). THE MASTER's CALLS, GIVEN TO THE
+REVIEW: item 6 read as G7 (the ledger's and the laws file's cross-file
+arm; the brief's bound-target-key verb being item 7's hole in one
+file); the compare view's set-base verb RETURNED (a product file) with
+THE ORDER stated (7a reads one until its step-up lands); 7b absorbed
+(one class, one gate: A16); the queued wording's hover and keyboard-
+focus parts RULED NOT TAKEN (the arm reads fills at rest alone). ROUND 1
+OPENED (GLM-5.4: every pin's mutant, the blinded one named; the large
+delta's every sentence law and none mechanics; the known lists empty
+and staying empty under hard rule 9; the seam closed for the hex shape
+alone; the zones with the product file outside; the order of 7b before
+7a). THE SPEC's LANE PARKED until the verdict (A7). THE ROSTER: RUNNING
+four (three on GLM-5.4: the second test batch's spec, the narrow-tier
+code review, this review; the narrow-tier UI review on 5.3); PARKED the
+narrow-tier implementer and this spec's lane. IN FLIGHT: three.
