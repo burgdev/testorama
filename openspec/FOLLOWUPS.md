@@ -31657,3 +31657,35 @@ archived. The batch's train check (on the pre-fix landing) continues as
 the pre-fix tree's evidence; a FINAL CHECK on the fixed commit after. THE
 ROSTER: RUNNING four (Stage A's code review and this fix round on 5.4;
 the narrow-tier code and UI re-reviews on 5.3). IN FLIGHT: three.
+
+## Beat (21:22, Dec 11): THE NARROW-TIER BATCH's UI RE-REVIEW APPROVED (the fixed spot at every tier: 24 by 34 to 24 by 24 under touch on the narrow row; the wide tier's 44 by 44 untouched; thirty at-rest clips 0-px identical; axe zero); the code re-review and the train check pending
+
+THE UI RE-CHECK (GLM-5.3; PRE-REVIEW; its own clone; before at the
+fix's parent, after at the fix; two by-hand builds under the slot; two
+servers on private ports over a clean seed, stopped by their recorded
+pids): APPROVED, no folds. THE FIXED SPOT, BEFORE AND AFTER, identical
+in light and dark: at 390 and 820 touch the narrow trigger's hit 24 by
+34 to 24 by 24 (the band's class gone), its painted box 24 by 24 both,
+the expand verb unchanged, the row 44; at 1024 and 1440 touch the wide
+table's trigger painted 44 by 24 and hit 44 by 44, unchanged, the row
+53.9; at 1440 mouse 24 by 24 throughout: exactly round one's accept
+line. The menu still opens from both triggers at every tier (five
+items, in the wrap, the document's width stable); AXE ZERO on both
+servers at every tier; THE BAND's RING PAINTS NOTHING: all thirty
+at-rest clips (the trigger, the expand verb, the whole row) 0-px
+identical before and after (the menu-open pairs differing only in the
+build stamp and the live relative times: the identical leg re-run back
+to back 0-px); THE TEN BASELINES UNCHANGED (the fix's diff touches
+nothing under the visual folder, nor does the whole range since the
+landing; the implementer's fresh-seed visual run 22 of 22 with no PNG
+rewritten). ITS OBSERVATIONS (no action): the keyed global rule floors
+every icon button a future edit adds inside the wide table (today
+exactly the two triggers; the pin reads the rule); the narrow rows'
+trigger keeps its 24 by 24 hit under touch by the owner's list-row
+budget ruling: a ruling, not a defect; the regression pinned (the band
+unconditional reds with round zero's shape; the rule unscoped measures
+the leak). The reviewer archived. THE BATCH waits for its code
+re-review (GLM-5.3, running) and its train check (queued behind the two
+running). THE ROSTER: RUNNING three (Stage A's code review and the gate
+batch's fix round on 5.4; the narrow-tier code re-review on 5.3). IN
+FLIGHT: three.
