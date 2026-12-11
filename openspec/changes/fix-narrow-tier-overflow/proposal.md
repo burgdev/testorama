@@ -114,8 +114,8 @@ content floor); the danger family's doubled wash (unread, a hypothesis).
 - No token: `tokens.css` and `brand.css` are untouched (item 7 names
   two standing tokens; no colour is invented). No grammar line, no
   list, no waiver. The vocabulary gate is green.
-- On a fine pointer no pixel moves at items 1, 3, 4 and 7's light
-  theme (measured); items 5 and 6 move every interactive id's box on
+- On a fine pointer no pixel moves at items 3, 4 and 7's light theme, nor at item 1's 1440
+  tier (measured; at 1024 item 1 heals the five-member row's split, its letter's own scope); items 5 and 6 move every interactive id's box on
   every pointer by their own ruling (the grammar's face and size); item
   2 adds an attribute no pixel shows; item 7 moves the dark theme's
   hovered ghost box off the planes that paint the overlay: the canvas,

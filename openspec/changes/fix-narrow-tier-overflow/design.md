@@ -78,8 +78,9 @@ band eats the inset. The row's standing `min-height: 44px` and
 `row-gap: 12px` (fgm) stay.
 
 **Pixels.** Coarse only: each row grows by the verbs' line (24 to 44)
-and the verbs' boxes widen to 44. Fine: byte-identical (the container
-sits inline on the name's line at the same right edge). The confirm
+and the verbs' boxes widen to 44. Fine: byte-identical at 1440 (the container sits inline on the name's line at the same right
+edge); at 1024 the five-member row's split heals under a fine pointer too (its verbs unite
+on one line: item 1's own scope, measured by the UI review). The confirm
 strip (`flex-basis: 100%`) is untouched.
 
 ### 1.2 Item 2: the milestone panel's long name carries a title
