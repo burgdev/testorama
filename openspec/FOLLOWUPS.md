@@ -29143,3 +29143,32 @@ lane's probe cells; the pairs for the UI review. The spec's lane
 archived (its spec approved). THE ROSTER: RUNNING (two on GLM-5.4: the
 picker batch's round 4; the server defect's implementation); PARKED (the
 picker spec's lane). IN FLIGHT: two.
+
+## Beat ($T, Dec 11): A LANE HUNG FIVE HOURS on a foreground server; found by its silence and freed by the master; the board sound
+
+THE FINDING: the picker batch's fourth review (GLM-5.4) had shown
+RUNNING since 22:00 with no record and no new log: its last activity at
+22:06, its last log at 22:21, nothing for five hours while the master
+read its status as running and its hours as thoroughness. THE CAUSE,
+read from its own last command: it started its server with a FOREGROUND
+serve script piped through tee inside a shell call: the call never
+returned, the turn never advanced; the server stood on 8983 under the
+lane's scratch with the serve script for its parent. THE FIX: the one
+intervention the law allows the master: the hung lane's OWN server
+stopped by its verified pid (its exe and cwd read: the lane's testorama-
+tip under its scratch; its parent the serve script), and the blocked
+call returned at once: the lane's next update four minutes later, its
+new logs serving the fixed build and probing it. Five hours lost on the
+one change whose re-check the master had already priced too high.
+TWO LESSONS: (1) A LANE's SERVER IS STARTED IN THE BACKGROUND, its pid
+recorded, never in the foreground of a shell call: for the lane-worker
+and the reviewer skills (the micro's class). (2) THE MASTER's BEAT READS
+A LONG LANE's LAST UPDATE, never its status: a lane running is a fact;
+a lane silent for an hour is a finding. THE BOARD otherwise sound: up
+five days; load 1.3 (the server defect's implementation running its Go
+tests); the demo 200 serving the dist's own bundle (index-Cy3YarTX.js);
+the disk alarm off; /home 84.0 percent (the threshold 88); the inhibitor
+held; both compile slots free; the tree clean and pushed. THE ROSTER:
+RUNNING (two on GLM-5.4: the picker batch's round 4, resumed; the server
+defect's implementation); PARKED (the picker spec's lane). IN FLIGHT:
+two.
