@@ -30621,3 +30621,67 @@ dist's own bundle; the sleep inhibitor held; two slots held by the
 lanes' builds; the worktree's root clean of foreign files. THE TREE
 clean and pushed (20d9acba). NOTHING OWED: no verdict unledgered, no
 lane to wake; the pre-release waiting on the owner's three words.
+
+## Beat (13:20, Dec 11): THE POPOVER BATCH's CODE REVIEW APPROVED WITH ONE FOLD (no logic defect; seventeen mutants red at their designed messages; an idle popover reads nought); the fold landed; ONE UNPINNED GUARD QUEUED BY NAME for the next test batch
+
+THE CODE REVIEW (GLM-5.4; PRE-REVIEW; its own clone at the tip, the zone
+files byte-identical to the landing): APPROVED-WITH-FOLDS. WHAT IT RAN:
+the three unit files 107 passed, with seven law specs 303 passed and one
+skipped, with the two folded host specs 393 passed in twelve files; the
+journey on the implementer's final binary over its own server (stopped by
+its recorded pid): the popover engine's 21 of 21, the sheet family 60 of
+60 (eleven files), the popover family 116 of 116 (seven files); layers.ts
+comments only (403 code lines equal by its own strip); the shift read's
+arithmetic and writes identical to the parent's inner read (24 lines);
+the deltas check ok twice, lost nought; the vocabulary nought; the token
+lint OK; validate strict valid. THE MUTANTS, seventeen replayed, each old
+span matched once, the file restored and its hash verified: RED at the
+designed message: P1 three times (the open, the pin, the retake: expected
+undefined to deeply equal preventScroll true), P2 (added to K5); P3 and
+P4 (the report dropped), P5 and P5b (always report), P5c ALONE on the
+who-began flag (expected 2 to be 1); S1 and S2 (the landing dropped),
+S3 (the guard dropped); L1 twice; P6 (the size observer: expected the
+empty string to be minus 92 px), P7 (the placement observer), P8 (the
+filter dropped: three cells red with the park left standing, six
+unhandled chained past the bound of 64), P9 (the first restore dropped:
+seven red in order); two green by construction (S1's closed-again guard;
+the closing guard: O1 below). THE RULINGS: (1) THE OPEN's FOCUS: K5's
+plain focus is exactly the panel start (Tab on the trigger; the listbox
+exempt); the order unchanged (the follower's sync registered inside the
+flush): only the scroll is gone; EVERY LAYER ROOT IS A BODY CHILD, so the
+old scroll went to the body's END, never toward the panel or its
+trigger: NO HOST COULD RELY ON IT; every programmatic open fires from a
+visible control. (2) THE RETAKE: the prop read at the retake covers every
+flip enumerated (a host-begun click reported; a host's own true told
+nothing; an engine-begun fade with the host false and a click reported,
+rightly; true to false a fresh fade); all 43 mounts listen and set their
+bound state on true; the focus lands on the placed panel, then the
+host's landing as at any open; one harmless extra shift read on the
+reported road. (3) THE SHEET: the guard holds because a payload's mounted
+focus runs inside the flush, before the sheet's tick; the frame is the
+keydown owner below the dialog panel; no frameless sheet exists (six
+product mounts: the brief's seven the pre-fold number); every mount's
+open, close, Back and deep link green live. (4) THE RE-READ: a loop is
+impossible (the read writes translate only, never transform); the bound
+64 a TEST-SIDE GUARD, not a mask (the pin's own assertion nought reads);
+MEASURED LIVE at 1440: three card reads at the open, NONE idle over two
+seconds, none on scroll (the follower's transform is
+scroll-invariant), none in the fade, none after the close (disconnected
+at the unmount). (5) The hot primitives: the diffs the items' lines only;
+no drive-by; the letter true; the returns queued. THE FOLD (A8), LANDED:
+the milestone picker's comment cited the engine's focus call by its old
+literal (the order it documents unchanged and true): it names the call
+by its name since the change (the lost word the stale closing of the old
+citation; eslint clean). THE MASTER's CALL, RULED: O1, A RULED BEHAVIOUR
+WITH NO PIN: no re-read while closing (design 4 and hazard 4) is coded
+twice (the closing flag in the re-read and in the shift-again watcher)
+and pinned by NO cell: the reviewer's mutant leaves the eight landed
+cells green; its own cell (in the record) greens on the tip and reds on
+the mutant. An assertion, so no fold; a one-cell fix round or the queue:
+RULED THE QUEUE, BY NAME, for the next test batch (a pin's honesty is its
+mutant's red: the cell written with the batch, its text in the record);
+with it O2, the sheet's mount-open road's companion cell (lower). The
+reviewer archived. THE POPOVER BATCH waits for its UI review (GLM-5.3)
+and its train check (the journey battery running). THE ROSTER: RUNNING
+two (the narrow-tier implementation on 5.4; the popover UI review on
+5.3); PARKED the popover implementer. IN FLIGHT: two.
