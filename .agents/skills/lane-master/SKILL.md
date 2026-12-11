@@ -113,12 +113,27 @@ testorama-design.
   both reviewers caught it with git receipts); (ii) A LIMIT's SCOPE
   IS MEASURED — one request on a neighbouring model pool before
   anyone waits on a quota.
+- **A RE-CHECK RE-MEASURES ONLY WHAT THE TWO RECORDS DISAGREE ON**
+  (2026-12-11): where they agree, read their logs and replay the
+  mutants alone; at most one build.
+- **A LANDING's FOCUSED CELLS INCLUDE EVERY STANDING SPEC THAT PINS A
+  TOUCHED FILE** (2026-12-11), and the train check runs the whole unit
+  suite. Evidence: 2026-12-11, `auditFixCluster2.spec.ts` red on the
+  tip since the compare landing (5f64aaa2) grew a rule its pin read as
+  text.
+- **THE REVIEW OF A REVIEW** (2026-12-11): a finding ledgered from a
+  reading is a hypothesis; the measure is the finding.
 
 ## The board rhythm
 
 - Heartbeat hourly (the owner's cadence): roster, wake/revive lanes,
   process handoffs, archive every finished subagent (the owner's law,
   2026-12-03), demo health, the 3-line status.
+- **THE BEAT READS A LONG LANE's LAST UPDATE, NEVER ITS STATUS**
+  (2026-12-11): running is a fact; a lane silent for an hour is a
+  finding — stop ITS server by its verified pid and the blocked call
+  returns. Evidence: 2026-12-10, the picker spec's fourth review hung
+  five hours.
 - **At most SIX RUNNING subagents at once** (the owner's law,
   2026-12-03; GLM's ceiling about seven: 429s at nine); an
   implementer is PARKED until its change lands and gets its own fix

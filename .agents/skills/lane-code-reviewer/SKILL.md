@@ -17,6 +17,13 @@ lanes' WIP is not judged), then the code.
   honesty of the lane's evidence (counts, baselines, both-ways
   proofs).
 - Scratch tests to prove findings (repro > suspicion); delete after.
+- A server you need is started in the background, its pid recorded, its
+  standard streams closed (`setsid nohup … > log 2>&1 < /dev/null &`),
+  never in the foreground of a shell call, never through a pipe (a
+  serve script that backgrounds a `cd … && setsid …` list keeps the
+  caller's pipe alive: a tee on the caller's side waits on the server's
+  life, and the call never returns). Evidence: 2026-12-10, the picker
+  spec's fourth review hung five hours.
 - A private port assigned to you that is occupied is REPORTED, never
   swapped for another lane's; every server you start is stopped by its
   recorded pid after the cwd and exe read, everyone your clones ever

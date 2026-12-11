@@ -558,9 +558,10 @@ function onActivated(): void {
 <style scoped>
 .det {
   /* the DET- chip's column: fixed, so every name starts at the same edge
-     whatever a chip's own width (the chip is 12 mono characters and a
-     copy mark; the column leaves it room: measured 107-113px across the
-     themes, 128px here) */
+     whatever a chip's own width (the chip is the prefix, seven characters and a
+     copy mark, in the row's own text face; the column leaves it
+     little room: measured 115px before fix-contrast-sites-3 and 125px
+     after it, in 128px here) */
   --det-id-col: 8rem;
   display: flex;
   flex-direction: column;

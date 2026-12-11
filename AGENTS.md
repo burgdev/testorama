@@ -62,6 +62,11 @@ run at once and every finished one is archived each beat.
   committed-tree check.
 - **A10 Code and UI reviews in parallel** on the same commit; one fix
   round answers both.
+- **A11 The compile slot**: the heavy gates (`testf`, lint, build, web
+  build) take a machine-wide compile slot of two — at most two at once
+  across every worktree — through `scripts/compile-slot.sh`; a gate
+  holds its slot for its whole life, not only its compile, and the slot
+  never nests.
 - **A12 Short briefs and ledger lines**: a brief is 200 words or fewer;
   a ledger entry is ten lines that link the records.
 - **A13 A daily micro-change**: comment, doc, citation and config

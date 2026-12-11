@@ -19,15 +19,72 @@ import { categoryAxisLabel } from '@/lib/dashboardCharts'
 
 const src = (p: string) => readFileSync(join(import.meta.dirname, '..', p), 'utf8')
 
+/** THE RULE READER (fix-micro-2026-12-11 item 1; the first batch's class,
+ *  fix-test-mechanics-batch design section 1, the quick rail's shape):
+ *  the SFC's style text with its comments gone, walked by balanced
+ *  braces into rules; an at-rule's block is walked under its prelude
+ *  (`under`, '' at the base), so a rule read here stands where it is
+ *  written. A pin binds what it asserts to THE RULE THAT HOLDS IT — the
+ *  selector's comma members and the declaration in that rule's body —
+ *  never to a regular expression over characters: the old pin matched
+ *  the selector list's TEXT up to `{`, and the compare landing
+ *  (5f64aaa2) added a third comma part to the rule it pinned; the
+ *  product stood, the pin was the stale one. */
+function styleRules(file: string): { selector: string; under: string; body: string }[] {
+  const sfc = src(file)
+  const text = Array.from(sfc.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g), (m) => m[1])
+    .join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+  const out: { selector: string; under: string; body: string }[] = []
+  const walk = (t: string, under: string): void => {
+    let i = 0
+    while (i < t.length) {
+      const open = t.indexOf('{', i)
+      if (open === -1) break
+      const selector = t.slice(i, open).trim()
+      let depth = 1
+      let j = open + 1
+      while (j < t.length && depth > 0) {
+        if (t[j] === '{') depth++
+        else if (t[j] === '}') depth--
+        j++
+      }
+      const body = t.slice(open + 1, j - 1)
+      // an at-rule's block (@media, @container, @supports) holds rules:
+      // they stand under its prelude
+      if (selector.startsWith('@')) walk(body, `${under}${selector} `)
+      else out.push({ selector, under, body })
+      i = j
+    }
+  }
+  walk(text, '')
+  return out
+}
+
+/** a selector list's comma members, each trimmed and its white space folded */
+const commaMembers = (selector: string): string[] =>
+  selector.split(',').map((m) => m.replace(/\s+/g, ' ').trim())
+
+/** a rule body's declarations as `[property, value]`, each trimmed and its
+ *  white space folded */
+const declarations = (body: string): [string, string][] =>
+  body
+    .split(';')
+    .map((d) => d.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .map((d) => {
+      const colon = d.indexOf(':')
+      return [d.slice(0, colon).trim(), d.slice(colon + 1).trim()]
+    })
+
 // ── R0-a: the muted-on-fill step (every ruled site) ────────────────────
 
 describe('R0-a — muted text steps to secondary on fills (S-C3 #2–#6, #8, #10)', () => {
   const STEPS_TO_SECONDARY: [string, RegExp][] = [
     ['src/components/report/compare/ParamVariantTable.vue', /\.pvt-c-dur\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
-    // fix-l21-muted-words-on-class-fills (L21 at a site the landed scanner cannot
-    // see: the target row's fill arrives through a :class binding): the variant
-    // labels step on the hover and on the target row, one rule, both named here
-    ['src/components/report/compare/ParamVariantTable.vue', /\.pvt-row:hover \.pvt-label\s*,\s*\.pvt-row\.target \.pvt-label\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
+    // the variant labels' step-up rule (hover, target, base) is the parsed
+    // cell after the loop (fix-micro-2026-12-11 item 1): a selector list
+    // is READ, never matched as text
     ['src/components/report/compare/BaseTrigger.vue', /\.bt-label\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
     ['src/components/settings/LinkTypesEditor.vue', /\.badge\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
     ['src/components/settings/MetricsSettingsForm.vue', /\.mode-hint\s*{[^}]*color:\s*var\(--color-text-secondary\)/s],
@@ -40,6 +97,29 @@ describe('R0-a — muted text steps to secondary on fills (S-C3 #2–#6, #8, #10
       expect(src(file), `${file}`).toMatch(re)
     })
   }
+
+  // fix-l21-muted-words-on-class-fills (L21 at a site the landed scanner
+  // cannot see: the row's fill arrives through a :class binding) and
+  // fix-compare-base-row-tint-contrast (the third part): the variant
+  // labels step on the hover, the target row and the base row, ONE rule
+  // at the base, read by its parse (styleRules). A fourth part added
+  // later does not stale this pin; a part dropped, the token swapped or
+  // the rule moved under a media does.
+  it('ParamVariantTable.vue: the fill-tier text reads secondary', () => {
+    const STEP_UP = [
+      '.pvt-row:hover .pvt-label',
+      '.pvt-row.target .pvt-label',
+      '.pvt-row.base .pvt-label',
+    ]
+    const rules = styleRules('src/components/report/compare/ParamVariantTable.vue').filter(
+      (r) => r.under === '' && STEP_UP.every((part) => commaMembers(r.selector).includes(part)),
+    )
+    expect(rules.map((r) => r.selector), 'the step-up rule, at the base').toHaveLength(1)
+    expect(declarations(rules[0].body), 'the step-up rule: its declarations').toContainEqual([
+      'color',
+      'var(--color-text-secondary)',
+    ])
+  })
 
   it('S-C3 #4: the BaseTrigger meta takes the weight step (secondary 400 beside the label 500)', () => {
     const css = src('src/components/report/compare/BaseTrigger.vue')

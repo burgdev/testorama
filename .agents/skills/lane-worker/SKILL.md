@@ -82,6 +82,14 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   re-pin each cell that names it. Evidence: the night of 2026-12-07
   (the ledger's 00:05 entry), nav.e2e's two stale legs on the landed
   tree, closed by fix-a11y-leftovers.
+- **A SERVER IS STARTED IN THE BACKGROUND, ITS PID RECORDED AND ITS
+  STANDARD STREAMS CLOSED**: `setsid nohup <server> > <log> 2>&1 <
+  /dev/null &`, the pid read from `$!` — never in the foreground of a
+  shell call, never through a pipe (a serve script that backgrounds a
+  `cd … && setsid …` list keeps the caller's pipe alive: a tee on the
+  caller's side waits on the server's life, and the shell call never
+  returns). Evidence: 2026-12-10, the picker spec's fourth review hung
+  five hours.
 - **YOUR EXE-CHECKED STOP COVERS EVERY SERVER YOU STARTED**: the
   before and after builds of an evidence pair, a second clone, each by
   its recorded pid with the cwd and the exe read; a lane that dies on

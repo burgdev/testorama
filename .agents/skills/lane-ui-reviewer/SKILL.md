@@ -42,6 +42,13 @@ would a dev mistake this surface for its reference oracle?
   recollection (a ledger commit after the landing; the landing's own
   child) and both reviewers caught it with git receipts.
 - Re-shots with localStorage cleared; stale evidence is a finding.
+- A server you need is started in the background, its pid recorded, its
+  standard streams closed (`setsid nohup … > log 2>&1 < /dev/null &`),
+  never in the foreground of a shell call, never through a pipe (a
+  serve script that backgrounds a `cd … && setsid …` list keeps the
+  caller's pipe alive: a tee on the caller's side waits on the server's
+  life, and the call never returns). Evidence: 2026-12-10, the picker
+  spec's fourth review hung five hours.
 - A private port assigned to you that is occupied is REPORTED, never
   swapped for another lane's; every server you start is stopped by its
   recorded pid after the cwd and exe read, everyone your clones ever

@@ -16,6 +16,13 @@ docs' claims), the real tree (run the zone globs yourself).
 - Check feasibility against the zone maps (files exist? one owner?).
 - Check the owner-requirements table carries the asks verbatim.
 - Verify the research's citations honestly (mark unverified).
+- A probe that needs a server starts it in the background, its pid
+  recorded, its standard streams closed (`setsid nohup … > log 2>&1 <
+  /dev/null &`), never in the foreground of a shell call, never through
+  a pipe (a serve script that backgrounds a `cd … && setsid …` list
+  keeps the caller's pipe alive: a tee on the caller's side waits on the
+  server's life, and the call never returns). Evidence: 2026-12-10, the
+  picker spec's fourth review hung five hours.
 
 ## The verdict
 

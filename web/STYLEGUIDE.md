@@ -392,7 +392,14 @@ section for the living FLIP / expand / reveal demos.
 - 12px text floor (`--tor-text-min`); the 11px auxiliary licence stays
   scoped to `.tor-type-v1`.
 - **24px** interactive hit area on fine pointers (32 controls, 28
-  quick chips, 24 via the `::before` inset on 18px chips);
+  quick chips, 24 via the `::before` inset on 18px chips); a control
+  narrower than 24 inside a chip or a row takes the same inset as the
+  component's OWN rule under `@media (pointer: fine)`
+  (`position: relative` on the control,
+  `::before { content: ''; position: absolute; inset: calc(50% - 12px) }`),
+  never outside a media query (a bare component `::before` wins the cascade
+  over `.tor-hit::before` and opts the control out of the coarse floor; the
+  first: the Settings chip's remove, fix-filter-group-membership-persist);
   **44px on coarse pointers** (`@media (pointer: coarse)`), same
   technique, visual geometry unchanged. Where the pseudo cannot widen
   a control (it is as wide as the control), a trigger narrower than 44
@@ -434,7 +441,7 @@ section for the living FLIP / expand / reveal demos.
   component writes its own focus ring); a filled `tor-btn primary`
   never wears it (L37 — the halo is its ring).
 - Status never by color alone; every chip/dot carries its label.
-- Breakpoints **640** and **1023** only (L8).
+- Breakpoints **640** and **1023** only (L8). A pointer query (`(pointer: coarse)`, `(pointer: fine)`) is not a width line: L8 reads width alone.
 - i18n and RTL are out of scope: English-only, LTR; primitives use
   logical properties where it costs nothing.
 

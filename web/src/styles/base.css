@@ -928,7 +928,8 @@ a:hover {
  * 44px tall, centred on the control, and as wide as the control — it
  * reaches into the row's gaps above and below, never sideways into a
  * neighbour. Fine pointers get nothing (the 24px fine-pointer floor is
- * the primitives' own ::before law). */
+ * the component's own ::before inset under (pointer: fine): STYLEGUIDE
+ * "A11y floors"). */
 /* the bare-control wrapper: a label around a lone checkbox/radio
  * (the box stays compact; the label owns the 44px coarse hit) */
 .tor-hit-box {
