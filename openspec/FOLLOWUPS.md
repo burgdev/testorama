@@ -31007,3 +31007,48 @@ the gate spec's fix round on 5.4; the narrow-tier UI review on 5.3);
 PARKED the narrow-tier implementer. IN FLIGHT: three. FOR THE QUEUE:
 fix-compare-shell-contrast (the set-base verb's step-up; the history
 rows' hover; the gate's 7a behind it).
+
+## Beat (14:51, Dec 11): THE SECOND TEST BATCH's SPEC FIX-FIRST IN ROUND 1 (five items: the leak class re-measured at 24 cells in 7 files; item 7's probe a false green, the reviewer's replay adopted); the fix round with the lane
+
+THE REVIEW (GLM-5.4; round 1; PRE-REVIEW; the worktree untouched): FIX-
+FIRST, five items, one pass. WHAT IT RAN: the assembler's check against
+the worktree (ok twice; lost nought); validate strict valid; the
+vocabulary clean (3151 files); typos at the recorded two; a focused unit
+baseline of five files (135 passed; no whole-suite run); A LIVE REPLAY of
+item 7 on a private port (its server stopped by the recorded script, no
+listener left): the tip with the 400 px batch RED at 8.0 s; the design's
+version with the batch injected synchronously at the first gap read
+GREEN at 1.9 s (gaps 164, nought, 320; two growths; the grouped leg
+alike); the never-closes leg RED at 8.0 s with ten growths; source
+checks of the waits at the tip (159, fifteen pre-law). THE FIVE ITEMS:
+F1 THE LEAK CLASS RE-MEASURED: Vitest runs afterEach BEFORE
+onTestFinished, so the lane's probe counted wrappers that unmount a beat
+later: the report list spec, fifteen mounts, leaks NOUGHT (every next
+cell starts at nought); THE TRUE CLASS at the tip: 24 CELLS IN 7 FILES,
+13 TIMERS (20, 6 and 10 absorbed; 4, 1 and 3 in the narrow-tier batch's
+milestones spec, returned), not 29, 8 and 18; TWO HELPER TRAPS RULED:
+Vue warns on a double unmount (the fix by class guards it), and
+undrained leaked layers cascade false reds into later cells unless
+drained in a finally after a failing one. F2 ITEM 7's PROBE A FALSE
+GREEN: its V2 log shows the gaps flat and grouped identical to the un-
+injected run (the 400 px batch never fired): the 0.5 s and 1.1 s claim
+retired; THE REVIEWER's REPLAY SHAPE ADOPTED (injected at the first
+read), task 7.2 to prove the 320 gap and the extra growth observed. F3
+an internal contradiction: one task says the three journey files carry
+no fixed wait while the proposal and the design keep two grandfathered
+pre-law waits in one of them (they stand; the task corrected); a clear
+read's move after the scroll poll noted. F4 the journey gate: fourteen
+journey files edited, not five (the proposal and the design corrected).
+F5 THE OVERLAP AFTER THE NARROW-TIER LANDING (it re-pinned attachment
+Back's spec outside its declared zone: two lines): THE MASTER RULES the
+four sites TAKEN by this batch, ITS OPENING GATED on the narrow-tier
+batch's close (one owner at a time, by order); section 8's returned void
+awaits (thirteen; nineteen in five narrow-tier files at the tip) given
+an owner by name; task 5's adoption preceded by a base re-probe measured
+after onTestFinished. THE FIX ROUND with the spec's lane (its clone reset
+onto the landed tip; the deltas through its assembler; A4 kept). The
+reviewer archived. THE NARROW-TIER BATCH's TRAIN CHECK: its journeys
+green (done 14:51); the unit suite running; its two reviews pending. THE
+ROSTER: RUNNING three (the narrow-tier code review and this spec's fix
+round on 5.4; the narrow-tier UI review on 5.3); the gate spec's fix
+round (5.4): FOUR. IN FLIGHT: three.
