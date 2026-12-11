@@ -29395,3 +29395,33 @@ test batch's). THE MASTER's HAND: the round's message malformed once
 more (the tool's name nested; a mistyped id) before it went. THE
 ROSTER: RUNNING (two on GLM-5.4: the picker batch's implementation; the
 micro's round). IN FLIGHT: three.
+
+## Beat ($T, Dec 11): the micro's round done (the delta cut, zero words lost, its mutants run); its one review opened
+
+THE MICRO's ROUND (the same lane; three files): THE DELTA: design-
+system's requirement The coarse-pointer floor reaches the named sites,
+cut by a script from the main spec's own bytes: ONE SENTENCE spliced
+after a text control keeps its own width (under a fine pointer an icon-
+only square trigger's hit area SHALL stand at least 24 by 24, its painted
+geometry unchanged: the house's first fine-pointer hit rule: the filter
+groups editor's chip remove) and ONE SCENARIO appended (a fine pointer
+gives an icon-only square trigger a 24 by 24 hit area: its mutants
+named in its THEN); lost words ZERO (the main block's 798 words in
+order; byte identity once the two insertions are lifted out); 173
+gained. THE MUTANTS RUN, NOT MERELY NAMED: the fine block dropped red;
+the pseudo-element rule bare instead red; the rule bare beside the fine
+block red at the bare-rule pin; the component restored byte-equal. THE
+GATES: validate strict VALID (plain too; its two neighbouring changes
+with it); the cluster audit spec 29 of 29; the law specs 126 passed;
+the vocabulary; typos at the count. RETURNED in the proposal's list:
+the suite's one unhandled error (no leaker in its log: only the victim;
+a grep narrowing leaves ONE SUSPECT, not a proof: defectsDetailRealRouter
+(the defects view renders a dialog): the fix by class: unmount every
+dialog-bearing wrapper in afterEach: the next test batch's); the seven
+rows of the step-up pin's regex-over-text class in seven files (24
+regex-over-source pins in that file in all: the next test batch's). THE
+MICRO's ONE REVIEW (A13) OPENED (GLM-5.4): every item inside A13's
+classes; the pin's honesty; the delta word by word and true to the
+landed code; the law lines and the skill edits true and minimal; the
+gates. THE ROSTER: RUNNING (two on GLM-5.4: the picker batch's
+implementation; the micro's review). IN FLIGHT: three.
