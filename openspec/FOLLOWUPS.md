@@ -29868,7 +29868,7 @@ also read the same tip honestly: a finding about a tool is measured
 against the tool's output, and the master's gate had measured another
 tree. THE SPEC's REVIEW opens now (round 1, GLM-5.4).
 
-## Beat (08:10, Dec 11): THE AMENDMENT LANDED (43a0c7e8); THE GATE MADE BINDING (a helper: append, the gates, commit only on zero)
+## Beat (08:19, Dec 11): THE AMENDMENT LANDED (43a0c7e8); THE GATE MADE BINDING (a helper: append, the gates, commit only on zero)
 
 The previous beat went out with the typos gate reading five: it quoted
 the tool's own findings back (the misspellings themselves) and named the
@@ -29882,7 +29882,7 @@ commit (a stash that swept the staged spec files) caught by its own
 result line and redone (43a0c7e8: the four files equal to the lane's
 tip, proven by blob hash).
 
-## Beat (08:30, Dec 11): THE PICKER BATCH's FIX ROUND LANDED (631be799: five items, 42 of 42 mutants red, the journey 44 green where 10 were red); its final train check and both re-reviews running; the doc fold landed (23ff222c)
+## Beat (08:22, Dec 11): THE PICKER BATCH's FIX ROUND LANDED (631be799: five items, 42 of 42 mutants red, the journey 44 green where 10 were red); its final train check and both re-reviews running; the doc fold landed (23ff222c)
 
 THE FIX ROUND (GLM-5.4; the same implementer; seven commits, the cells
 first; REBASED BY DIFF-PROOF: its branch reset onto the landed tip; its
@@ -29943,7 +29943,7 @@ narrow-tier spec, the popover spec's review; two on GLM-5.3: the two
 re-reviews); PARKED the implementer until its change closes. IN FLIGHT:
 three.
 
-## Beat (08:50, Dec 11): THE PICKER BATCH's CODE RE-REVIEW APPROVED IN ROUND 2 (GLM-5.3; 8 of 8 mutants red; no fold, no new defect); the UI re-review, the final train check, the two specs in flight
+## Beat (08:36, Dec 11): THE PICKER BATCH's CODE RE-REVIEW APPROVED IN ROUND 2 (GLM-5.3; 8 of 8 mutants red; no fold, no new defect); the UI re-review, the final train check, the two specs in flight
 
 THE CODE RE-CHECK (GLM-5.3, A6's tier; PRE-REVIEW; its own clone at
 631be799): APPROVED: the fix round answers both round-one reviews in
@@ -29978,7 +29978,7 @@ re-review (GLM-5.3), the narrow-tier spec (GLM-5.4), the popover spec's
 review (GLM-5.4). THE ROSTER: RUNNING three; PARKED the implementer.
 IN FLIGHT: three.
 
-## Beat (09:10, Dec 11): THE POPOVER SPEC's REVIEW FIX-FIRST IN ROUND 1 (four logic items on the pins, six folds, three calls): the pins' arithmetic replayed; two rulings; the fix round with the spec's lane
+## Beat (08:44, Dec 11): THE POPOVER SPEC's REVIEW FIX-FIRST IN ROUND 1 (four logic items on the pins, six folds, three calls): the pins' arithmetic replayed; two rulings; the fix round with the spec's lane
 
 THE SPEC REVIEW (GLM-5.4; round 1; PRE-REVIEW; read at 735acb2f: the
 five spec files, the four main specs and the eight zone files
@@ -30047,7 +30047,7 @@ two rulings; A4: 396 lines after the patches). THE ROSTER: RUNNING four
 UI re-review on GLM-5.3; the train check a process); PARKED the picker
 implementer. IN FLIGHT: three.
 
-## Beat (09:50, Dec 11): THE POPOVER SPEC's FIX ROUND LANDED (59b00437: the pins reach their oracles; the 390 reading MEASURED; the lane corrected its own probe); round 2 opened; the picker batch's final check green through its journeys
+## Beat (08:56, Dec 11): THE POPOVER SPEC's FIX ROUND LANDED (59b00437: the pins reach their oracles; the 390 reading MEASURED; the lane corrected its own probe); round 2 opened; the picker batch's final check green through its journeys
 
 THE SPEC's FIX ROUND (the spec's lane; rebased onto 27934f3a; one
 commit, four files: the design, the proposal, the tasks, the
@@ -30113,3 +30113,28 @@ claim). THE ROSTER: RUNNING three (the narrow-tier spec and the popover
 spec's round 2 on GLM-5.4; the UI re-review on GLM-5.3); PARKED the
 picker implementer and the popover spec's lane until their approvals.
 IN FLIGHT: three.
+
+## Beat (09:07, Dec 11, the board): THE PICKER BATCH's FINAL TRAIN CHECK GREEN END TO END (journeys; the unit suite 5209 passed, rc 0); three lanes alive; the board sound; four beat headings' times corrected
+
+THE FINAL TRAIN CHECK (pkm2 on 631be799; 08:22 to 09:03): the web build,
+the types, the Go build, the plugin build, the cells, THE WHOLE JOURNEY
+BATTERY (rc 0, no cell failed), THE WHOLE UNIT SUITE (320 files, 5209
+passed, one skipped, none failed, rc nought, no unhandled error: the
+teardown flake did not fire), the token lint, the vocabulary, the
+zones, validate, lint: all rc nought. THE PICKER BATCH waits for its UI
+re-review alone (the code re-review approved in round 2). THE BOX:
+load 1.2 (the journey battery just ended), up five days, /home 85
+percent; the demo 200 on 8670 serving the dist's own bundle
+(index-DZHjWwm_.js); the sleep inhibitor held; TWO STALE COMPILE-SLOT
+FILES removed (the finished check's pids). THE TREE clean and pushed.
+THE ROSTER (its timestamps UTC: an hour behind the clock, current): three
+lanes alive by their files (the narrow-tier spec: logs at 09:07; the UI
+re-review: shots at 09:02; the popover spec's round 2: started 08:57);
+PARKED the picker implementer and the popover spec's lane until their
+approvals. IN FLIGHT: three. THE MASTER's HAND, CORRECTED AGAIN: four
+beat headings of this morning carried times ESTIMATED, not read (08:30,
+08:50, 09:10 and 09:50 against the commits' 08:22, 08:36, 08:44 and
+08:56; one more at 08:10 against 08:19): corrected to the commits'
+minutes; the law for the lane-master skill QUEUED for the next micro (a
+beat's time is read from the clock, never estimated; the helper stamps
+it). NOTHING ELSE OWED.
