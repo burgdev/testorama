@@ -32,6 +32,17 @@ package main
 //	    first through post_results): each exits non-zero, the TMPDIR empty.
 //	L4  TestSeedScratchScriptsNameNoTmpPath — the three scripts as text:
 //	    no line names a path under /tmp; a script it cannot read is a red.
+//	P8  fix-test-mechanics-batch-2 item 8 (the journey seed's settled tail):
+//	    P8-a sits in L1 (seedStub answers GET .../triage/queue with a fixed
+//	    non-negative integer page.total = 0; each journey leg reads the
+//	    queue three times and finishes green);
+//	    P8-b TestSeedScratchJourneyTailMovingTotalFails — a moving total
+//	    paced through SETTLE_GAP=0 exhausts all eight rounds (24 reads) and
+//	    reds within seedFailedEndBound naming the totals read;
+//	    P8-c TestSeedScratchJourneyTailUnreadableReplyFailsAtOnce — an
+//	    unreadable reply (empty data, null/bool/string/negative total, bad
+//	    JSON, non-2xx) reds AT ONCE on read 1 within seedFailedEndBound
+//	    naming the route and bad reply, never "never settled".
 //
 // THE NAMED MUTANTS (design 5's table, each restored and red; the record is
 // task 4.7's log): M1, demo-seed.sh's capture back on its fixed
@@ -115,18 +126,21 @@ var (
 	seedHeldBound = wait.Bound{What: "the held upload arrives at the stub", Quiet: 200 * time.Millisecond, Multiple: 30}
 
 	// quiet box: a whole seed run against the stub takes 0.9 to 1.2 s
-	// (demo) and 0.6 to 0.7 s (journey), and the two runs of a pair end
-	// 0.4 ms apart (this test's "after its start" lines,
-	// TestSeedScratchTwoRunsAtOnce…, 2026-12-08). Forty times that covers a
-	// saturated box. Proves the run ended — a hung curl would be a red here
-	// — and never how long a seed takes.
-	seedEndBound = wait.Bound{What: "the seed run ends", Quiet: 1200 * time.Millisecond, Multiple: 40}
+	// (demo) and 4.8 to 5.0 s (journey: ~0.8 s seeding plus one settled-tail
+	// round of three triage-queue reads across two 2 s gaps; measured
+	// 2026-12-11 in TestSeedScratchTwoRunsAtOnceShareNoFile: 4.80 s). Twenty
+	// times that covers a saturated box (100 s bound, ~20x margin on a quiet
+	// box, no margin<10x). Proves the run ended — a hung curl would be a red
+	// here — and never how long a seed takes.
+	seedEndBound = wait.Bound{What: "the seed run ends", Quiet: 5 * time.Second, Multiple: 20}
 
 	// quiet box: a failed run ends 0.02 s (the closed port), 0.08 s (the
-	// database without testruns) and 0.14 s (the refused upload) after its
-	// start (this test's "after its start" lines, TestSeedScratchFailedRun…,
-	// 2026-12-08). Sixty times that covers a saturated box. Proves the
-	// failure ended the run and the EXIT trap ran.
+	// database without testruns), 0.14 s (the refused upload) and 0.59 to
+	// 0.76 s (the journey settled tail's moving-total or unreadable-reply
+	// exit, P8-b/P8-c, 12.7x to 16.2x margin; measured 2026-12-11) after its
+	// start. Sixty times the 0.16 s base (9.6 s) covers a saturated box for
+	// all failure shapes. Proves the failure ended the run and the EXIT trap
+	// ran.
 	seedFailedEndBound = wait.Bound{What: "the failed run ends", Quiet: 160 * time.Millisecond, Multiple: 60}
 
 	// quiet box: the signalled run ends inside the wait's first 10 ms poll
@@ -181,14 +195,15 @@ func seedTools(t *testing.T) string {
 }
 
 // seedEnv is a seed's environment: the inherited one without every
-// DEMO_* variable and TOR_JOURNEY_BASE (a lane's own, never the pin's),
-// then TMPDIR — the parent of the run's scratch — and the case's own.
-// Appended last: os/exec keeps the last entry of a name.
+// DEMO_* variable, TOR_JOURNEY_BASE and SETTLE_GAP (a lane's own or a
+// caller's override, never the pin's default), then TMPDIR — the parent
+// of the run's scratch — and the case's own. Appended last: os/exec
+// keeps the last entry of a name.
 func seedEnv(tmpdir string, kv ...string) []string {
 	env := make([]string, 0, len(os.Environ())+len(kv)+1)
 	for _, e := range os.Environ() {
 		name, _, _ := strings.Cut(e, "=")
-		if strings.HasPrefix(name, "DEMO_") || name == "TOR_JOURNEY_BASE" {
+		if strings.HasPrefix(name, "DEMO_") || name == "TOR_JOURNEY_BASE" || name == "SETTLE_GAP" {
 			continue
 		}
 		env = append(env, e)
@@ -285,15 +300,16 @@ func startSeedRun(t *testing.T, name, bash string, env []string, dir string, arg
 // start runs the script: the journey seed takes its base as its argument;
 // the demo seed reads DEMO_BASE and DEMO_DB. The run's working directory
 // is a scratch one, so the script is named by its absolute path (the
-// package directory's, go test's working directory).
-func (s seedScript) start(t *testing.T, bash, tmpdir, work, base, db string) *seedRun {
+// package directory's, go test's working directory). extraEnv carries
+// per-case overrides (e.g. SETTLE_GAP=0 for the moving-total pin).
+func (s seedScript) start(t *testing.T, bash, tmpdir, work, base, db string, extraEnv ...string) *seedRun {
 	t.Helper()
 	script, err := filepath.Abs(s.path)
 	if err != nil {
 		t.Fatalf("%s: resolve %s: %v", s.name, s.path, err)
 	}
 	argv := []string{script}
-	env := seedEnv(tmpdir)
+	env := seedEnv(tmpdir, extraEnv...)
 	if s.journey {
 		argv = append(argv, base)
 	} else {
@@ -461,6 +477,7 @@ type seedRecord struct {
 	runs       []seedMint
 	milestones []seedMint
 	addressed  []seedAddress
+	queueReads int      // GET .../triage/queue reads answered by the stub
 	unknown    []string // method + path of the requests the stub has no route for
 }
 
@@ -507,6 +524,9 @@ func (r seedRecord) String() string {
 		}
 		fmt.Fprintf(&b, "addressed %s .../%s/%s (%s)\n", a.method, a.id, a.action, whose)
 	}
+	if r.queueReads > 0 {
+		fmt.Fprintf(&b, "triage queue reads: %d\n", r.queueReads)
+	}
 	return b.String()
 }
 
@@ -517,6 +537,10 @@ type seedStubOpts struct {
 	hold bool
 	// failRef: answer 500 to the results upload of this external_ref (L3).
 	failRef string
+	// queueReply, when non-nil, overrides the default GET .../triage/queue
+	// reply (200 with a fixed non-negative integer page.total of 0). Called
+	// with the 1-based read count; returns the HTTP status and raw body.
+	queueReply func(read int) (status int, body string)
 }
 
 // seedStub is one stub server with its tag (its id space: run-a-1,
@@ -623,9 +647,28 @@ func (s *seedStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case len(seg) == 2 && seg[1] == "defects" && r.Method == http.MethodPost:
 		seedReadBody(r)
 		seedReply(w, http.StatusCreated, `{"data":{"id":"dfc-`+s.tag+`-1"}}`)
+	case len(seg) == 3 && seg[1] == "triage" && seg[2] == "queue" && r.Method == http.MethodGet:
+		s.triageQueue(w, r)
 	default:
 		s.unknownRoute(w, r)
 	}
+}
+
+// triageQueue serves GET /api/v1/projects/<p>/triage/queue (the journey
+// seed's settled tail). Default: 200 with a fixed non-negative integer
+// page.total of 0 (passes the three-reads-stable law in one round).
+func (s *seedStub) triageQueue(w http.ResponseWriter, r *http.Request) {
+	seedReadBody(r)
+	s.mu.Lock()
+	s.rec.queueReads++
+	read := s.rec.queueReads
+	s.mu.Unlock()
+	if s.queueReply != nil {
+		status, body := s.queueReply(read)
+		seedReply(w, status, body)
+		return
+	}
+	seedReply(w, http.StatusOK, `{"data":[],"page":{"limit":1,"offset":0,"total":0}}`)
 }
 
 // unknownRoute records a request the stub has no route for and answers
@@ -972,6 +1015,11 @@ func seedTwoAtOnce(t *testing.T, bash string, s seedScript) {
 	if s.journey {
 		seedAssertSaidIds(t, names[0], runs[0], recs[0])
 		seedAssertSaidIds(t, names[1], runs[1], recs[1])
+		for i, rec := range recs {
+			if rec.queueReads != 3 {
+				t.Errorf("%s: triage queue read %d times, want 3 (one settled-tail round of three stable reads)", names[i], rec.queueReads)
+			}
+		}
 	}
 	seedAssertEmpty(t, tmpdir, "after both runs of the pair ended (the normal end's removal)")
 }
@@ -1141,5 +1189,150 @@ func TestSeedScratchScriptsNameNoTmpPath(t *testing.T) {
 				t.Errorf("%s:%d names a path under /tmp: %q — the seed scripts write every file under the run directory (fix-seed-scripts-private-tmp, L4)", path, i+1, strings.TrimSpace(line))
 			}
 		}
+	}
+}
+
+// --- P8 (the journey seed's settled tail) ---------------------------------
+
+// TestSeedScratchJourneyTailMovingTotalFails is P8-b (openspec
+// fix-test-mechanics-batch-2 item 8): when GET .../triage/queue answers a
+// valid non-negative integer page.total that rises on every read, the
+// settled tail exhausts all eight rounds (24 reads), exits non-zero naming
+// the totals read, and leaves the TMPDIR empty. Paced through SETTLE_GAP=0
+// so the pin runs within seedFailedEndBound instead of spinning ~32 s.
+func TestSeedScratchJourneyTailMovingTotalFails(t *testing.T) {
+	bash := seedTools(t)
+	journey := seedScripts[1]
+	tmpdir := t.TempDir()
+
+	stub := startSeedStub(t, "a", 0, nil, seedStubOpts{
+		queueReply: func(read int) (int, string) {
+			return http.StatusOK, fmt.Sprintf(`{"data":[],"page":{"limit":1,"offset":0,"total":%d}}`, read)
+		},
+	})
+	run := journey.start(t, bash, tmpdir, t.TempDir(), stub.URL(), "unused.db", "SETTLE_GAP=0")
+	status := run.waitEnd(t, seedFailedEndBound)
+	rec := stub.record()
+	stderr := strings.Join(run.stderr.snapshot(), "\n")
+	t.Logf("P8-b moving total: %s %v after start; queueReads=%d; stderr=%s", status, time.Since(run.started), rec.queueReads, seedTail(run.stderr.snapshot(), 2))
+
+	if run.exitErr == nil {
+		t.Errorf("moving triage queue: ended with exit 0, want a failed run; output:\n%s", run.output())
+	}
+	if rec.queueReads != 24 {
+		t.Errorf("moving triage queue: read %d times, want 24 (8 rounds x 3 reads)", rec.queueReads)
+	}
+	for _, u := range rec.unknown {
+		t.Errorf("moving triage queue: unexpected unknown route: %s", u)
+	}
+	if !strings.Contains(stderr, "never settled") {
+		t.Errorf("moving triage queue: stderr must state that the queue never settled; got:\n%s", stderr)
+	}
+	wantTotals := "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24"
+	if !strings.Contains(stderr, wantTotals) {
+		t.Errorf("moving triage queue: stderr must name all totals read (%s); got:\n%s", wantTotals, stderr)
+	}
+	seedAssertEmpty(t, tmpdir, "after the moving-total settled tail failed")
+}
+
+// TestSeedScratchJourneyTailUnreadableReplyFailsAtOnce is P8-c (openspec
+// fix-test-mechanics-batch-2 item 8): an unreadable triage-queue reply
+// (missing page.total, null, boolean, string, negative, bad JSON, non-2xx)
+// reds AT ONCE on the FIRST read within seedFailedEndBound (without
+// SETTLE_GAP pacing — proves it never sleeps a 2 s gap), naming the route
+// and what it read, never "never settled", and leaves TMPDIR empty.
+func TestSeedScratchJourneyTailUnreadableReplyFailsAtOnce(t *testing.T) {
+	bash := seedTools(t)
+	journey := seedScripts[1]
+
+	cases := []struct {
+		name      string
+		status    int
+		body      string
+		wantParts []string
+	}{
+		{
+			name:      "200 empty data object",
+			status:    http.StatusOK,
+			body:      `{"data":{}}`,
+			wantParts: []string{"HTTP 200", "missing page.total"},
+		},
+		{
+			name:      "200 null total",
+			status:    http.StatusOK,
+			body:      `{"data":[],"page":{"limit":1,"offset":0,"total":null}}`,
+			wantParts: []string{"HTTP 200", "page.total=None"},
+		},
+		{
+			name:      "200 bool total",
+			status:    http.StatusOK,
+			body:      `{"data":[],"page":{"limit":1,"offset":0,"total":true}}`,
+			wantParts: []string{"HTTP 200", "page.total=True"},
+		},
+		{
+			name:      "200 string total",
+			status:    http.StatusOK,
+			body:      `{"data":[],"page":{"limit":1,"offset":0,"total":"0"}}`,
+			wantParts: []string{"HTTP 200", "page.total='0'"},
+		},
+		{
+			name:      "200 negative total",
+			status:    http.StatusOK,
+			body:      `{"data":[],"page":{"limit":1,"offset":0,"total":-1}}`,
+			wantParts: []string{"HTTP 200", "page.total=-1"},
+		},
+		{
+			name:      "200 bad JSON",
+			status:    http.StatusOK,
+			body:      `not-json`,
+			wantParts: []string{"HTTP 200", "bad JSON"},
+		},
+		{
+			name:      "500 server error",
+			status:    http.StatusInternalServerError,
+			body:      `{"status":500,"error":"internal","message":"stub: queue 500"}`,
+			wantParts: []string{"HTTP 500", "stub: queue 500"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tmpdir := t.TempDir()
+			stub := startSeedStub(t, "a", 0, nil, seedStubOpts{
+				queueReply: func(_ int) (int, string) {
+					return tc.status, tc.body
+				},
+			})
+			t.Cleanup(func() {
+				if t.Failed() {
+					t.Logf("P8-c %s on failure: queueReads=%d", tc.name, stub.record().queueReads)
+				}
+			})
+			// No SETTLE_GAP override: fail-fast must exit on read 1 before any 2 s sleep.
+			run := journey.start(t, bash, tmpdir, t.TempDir(), stub.URL(), "unused.db")
+			status := run.waitEnd(t, seedFailedEndBound)
+			rec := stub.record()
+			stderr := strings.Join(run.stderr.snapshot(), "\n")
+			t.Logf("P8-c %s: %s %v after start; queueReads=%d; stderr=%s", tc.name, status, time.Since(run.started), rec.queueReads, seedTail(run.stderr.snapshot(), 2))
+
+			if run.exitErr == nil {
+				t.Errorf("%s: ended with exit 0, want fail-fast exit 1; output:\n%s", tc.name, run.output())
+			}
+			if rec.queueReads != 1 {
+				t.Errorf("%s: triage queue read %d times, want 1 (must fail fast on the first unreadable reply)", tc.name, rec.queueReads)
+			}
+			if !strings.Contains(stderr, "/api/v1/projects/demo/triage/queue") {
+				t.Errorf("%s: stderr must name the triage queue route; got:\n%s", tc.name, stderr)
+			}
+			for _, part := range tc.wantParts {
+				if !strings.Contains(stderr, part) {
+					t.Errorf("%s: stderr must describe what it read (%q); got:\n%s", tc.name, part, stderr)
+				}
+			}
+			if strings.Contains(stderr, "never settled") {
+				t.Errorf("%s: an unreadable reply must not report 'never settled'; got:\n%s", tc.name, stderr)
+			}
+			seedAssertEmpty(t, tmpdir, "after unreadable triage-queue reply ("+tc.name+")")
+		})
 	}
 }

@@ -33,6 +33,12 @@
 #                     runs instead of 2,000 (the failed-upload oracle
 #                     drives the loop on three). Never for a family
 #                     run: the probe measures the 2,000-run list.
+#   SETTLE_GAP=<s>    test-only: seconds between the settled tail's
+#                     triage-queue reads instead of 2 (the moving-total
+#                     pin drives all eight rounds without a 32 s spin).
+#                     Non-negative number (0 skips the sleep). Never for
+#                     a journey run: the default 2 s gap holds the ruled
+#                     ~32 s margin across two full gaps.
 set -euo pipefail
 
 BASE=""
@@ -578,34 +584,136 @@ else
   fi
 fi
 
-# THE SETTLED TAIL (fix-test-mechanics-batch item 4b): the pattern
-# matcher settles the triage queue ASYNCHRONOUSLY and IN WAVES — the
-# seeds' API writes return before the suggestions land (the ledger: the
-# registry still settling after the seeds return, the total climbing 6
-# to 10; measured 2026-12-10 on a fresh seed: 3 → 9 → 10, the waves
-# under a second apart, the last within ~2 s of the seeds' last write).
-# The tail polls the queue's total until it holds the SAME value across
-# THREE reads two 2 s gaps apart — stability held across two full gaps,
-# so a between-waves lull cannot pass for settled — then lets `done`
-# through. THE MARGIN (the timing-bound law): eight rounds of two 2 s
-# gaps bound the wait at ~32 s, ~10x the quiet full settle (~3 s),
-# carrying a loaded box at ~10 wave periods. What it PROVES: the
-# matcher's whole batch is published before `done` — the journeys never
-# walk an unsettled registry. The bound is never the oracle: a red here
-# means the matcher did not settle.
-qtotal() {
-  curl -sf "$BASE/api/v1/projects/$PROJECT/triage/queue?limit=1" \
-    | python3 -c "import json,sys; print(json.load(sys.stdin)['page']['total'])" 2>/dev/null || true
-}
-settled=""
-for _ in $(seq 1 8); do
-  a=$(qtotal); sleep 2; b=$(qtotal); sleep 2; c=$(qtotal)
-  if [ -n "$a" ] && [ "$a" = "$b" ] && [ "$b" = "$c" ]; then settled="$a"; break; fi
-done
-if [ -z "$settled" ]; then
-  say "the triage queue never settled (no total stable across two 2 s gaps in ~32 s): the journeys would walk an unsettled registry" >&2
-  exit 1
-fi
-say "the triage queue settled: $settled open suggestions (stable across two 2 s gaps)"
+# THE SETTLED TAIL (fix-test-mechanics-batch item 4b; hardened in
+# fix-test-mechanics-batch-2 item 8): the pattern matcher settles the
+# triage queue ASYNCHRONOUSLY and IN WAVES — the seeds' API writes
+# return before the suggestions land (the ledger: the registry still
+# settling after the seeds return, the total climbing 6 to 10; measured
+# 2026-12-10 on a fresh seed: 3 → 9 → 10, the waves under a second
+# apart, the last within ~2 s of the seeds' last write). The tail polls
+# the queue's total until it holds the SAME non-negative integer across
+# THREE reads two gaps apart (default gap: 2 s) — stability held across
+# two full gaps, so a between-waves lull cannot pass for settled — then
+# lets `done` through.
+#
+# TWO DISTINCT REDS:
+#   1. UNREADABLE REPLY (fail fast on read 1): a read must return HTTP
+#      2xx with valid JSON carrying a non-negative integer page.total
+#      (rejecting non-2xx, transport errors, bad JSON, missing/null/
+#      boolean/float/negative/string values — null would otherwise print
+#      as None and false-green). By the tail the server has answered
+#      dozens of the seed's writes, so an unreadable queue endpoint is
+#      never a settle lull; the tail reds AT ONCE on the first unreadable
+#      read naming the route and what it read, never "never settled".
+#   2. MOVING TOTAL (ruled margin): valid totals that keep moving exhaust
+#      eight rounds of two gaps (~32 s at the default 2 s gap, ~10x the
+#      ~3 s quiet settle, carrying a loaded box at ~10 wave periods) and
+#      red naming the totals read — THAT red means the matcher did not
+#      settle. SETTLE_GAP paces the gap for tests only; the default is 2.
+SETTLE_GAP_SECS="${SETTLE_GAP:-2}"
+settled=$(python3 - "$BASE" "$PROJECT" "$SETTLE_GAP_SECS" <<'PY'
+import json
+import math
+import sys
+import time
+import urllib.error
+import urllib.request
+
+base, project, gap_raw = sys.argv[1], sys.argv[2], sys.argv[3]
+route = f"/api/v1/projects/{project}/triage/queue?limit=1"
+url = base.rstrip("/") + route
+rounds = 8
+
+
+def fail(msg: str) -> None:
+    print(f"journey-seed: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+try:
+    gap = float(gap_raw)
+except ValueError:
+    fail(f"SETTLE_GAP must be a non-negative number of seconds (got {gap_raw!r})")
+if not math.isfinite(gap) or gap < 0:
+    fail(f"SETTLE_GAP must be a non-negative number of seconds (got {gap_raw!r})")
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+opener = urllib.request.build_opener(NoRedirect())
+
+
+def snippet(raw: bytes) -> str:
+    text = raw[:200].decode("utf-8", errors="replace").strip()
+    return " ".join(text.split()) if text else "<empty>"
+
+
+def read_total() -> int:
+    try:
+        with opener.open(url, timeout=15) as resp:
+            status = resp.status
+            raw = resp.read()
+    except urllib.error.HTTPError as err:
+        try:
+            raw = err.read() if err.fp is not None else b""
+        finally:
+            err.close()
+        fail(f"triage queue route {route} unreadable: HTTP {err.code} (body: {snippet(raw)})")
+    except urllib.error.URLError as err:
+        fail(f"triage queue route {route} unreadable: request failed ({err.reason})")
+    except OSError as err:
+        fail(f"triage queue route {route} unreadable: request failed ({err})")
+
+    if status < 200 or status >= 300:
+        fail(f"triage queue route {route} unreadable: HTTP {status} (body: {snippet(raw)})")
+
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as err:
+        fail(f"triage queue route {route} unreadable: HTTP {status} bad JSON ({err}; body: {snippet(raw)})")
+
+    if not isinstance(payload, dict):
+        fail(f"triage queue route {route} unreadable: HTTP {status} expected JSON object (body: {snippet(raw)})")
+    page = payload.get("page")
+    if not isinstance(page, dict) or "total" not in page:
+        fail(f"triage queue route {route} unreadable: HTTP {status} missing page.total (body: {snippet(raw)})")
+    total = page["total"]
+    if type(total) is not int or total < 0:
+        fail(
+            f"triage queue route {route} unreadable: HTTP {status} invalid page.total={total!r} "
+            f"(want non-negative integer; body: {snippet(raw)})"
+        )
+    return total
+
+
+seen = []
+for _ in range(rounds):
+    a = read_total()
+    seen.append(a)
+    if gap > 0:
+        time.sleep(gap)
+    b = read_total()
+    seen.append(b)
+    if gap > 0:
+        time.sleep(gap)
+    c = read_total()
+    seen.append(c)
+    if a == b == c:
+        print(a)
+        sys.exit(0)
+
+totals = ", ".join(str(v) for v in seen)
+window = int(round(rounds * 2 * gap))
+fail(
+    f"the triage queue never settled on {route} "
+    f"(no total stable across two {gap:g} s gaps in {rounds} rounds / ~{window} s; "
+    f"totals read: {totals}): the journeys would walk an unsettled registry"
+)
+PY
+)
+say "the triage queue settled: $settled open suggestions (stable across two ${SETTLE_GAP_SECS} s gaps)"
 
 say "done"
