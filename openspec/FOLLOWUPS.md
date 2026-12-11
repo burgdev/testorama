@@ -29172,3 +29172,52 @@ held; both compile slots free; the tree clean and pushed. THE ROSTER:
 RUNNING (two on GLM-5.4: the picker batch's round 4, resumed; the server
 defect's implementation); PARKED (the picker spec's lane). IN FLIGHT:
 two.
+
+## Beat ($T, Dec 11): THE PICKER BATCH's SPEC APPROVED in round 4 (the fourth and last: no fold, no defect); its implementation opened with the hang's law in its brief
+
+THE PICKER BATCH, round 4 (GLM-5.4; PRE-REVIEW; three builds of its
+own, 87, 105 and 101 seconds; the exposed end COMPUTED by hit tests:
+the input x 279 to 717; the named card's panel 244 to 630: 87 px
+exposed; the save form's 244 to 590: 127): APPROVED, no fold owed, no
+new logic defect. THE THREE STATES, 1440, both themes, both popovers:
+on the tip one real Escape closes the popover and keeps the focus on the
+input with the overlay editing (the second blurs); on the mutant (the
+blur behind isComposing alone) the popover closes AND the focus falls
+to the body AND the overlay collapses under the same key; on the fixed
+guard (isComposing OR defaultPrevented) AS THE TIP; verified by the eye
+on the shots too. THE FIX TRUE AND COMPLETE: the file's single blur on a
+raw input; the layer stack marks the key only after its three early
+returns, so a prevented default at the bubble phase means exactly the
+stack consumed it; the popover pops its layer at the end of the fade, so
+panel and layer always coincide; the blur's other roads (Tab; a click
+outside) identical on all three builds; the input method's key on the
+fixed build leaves the popover, the focus and the overlay standing (the
+tip closes it); under the dirty dialog's ask one Escape closes nothing
+and Keep editing returns the focus. THE PINS DECIDABLE: the panels'
+widths fixed by the CSS anchored at the bar's left: the exposed right
+end is layout, not data or theme; a five-line hit test satisfies the
+letter; the mutant reds as its Red column says; scratch cells on four
+trees: task 0.2's guard green on the tip, red on the mutant, green on
+the fix; pin 22's eleventh-site cell red on the tip, green with the
+strike, red with the branch restored. The twelve patches on their
+sites; the headings, the pin table, the task ids and the oracles
+intact; the deltas byte-identical and re-derived; the design exactly
+400; the owner's words character-exact. THE HANG EXPLAINED BY ITS
+VICTIM, reproduced in two seconds: the serve script backgrounds a
+cd-and-setsid list, so an intermediate bash keeps the caller's pipe and
+waits on the server's life: a tee on the caller's side waits with it:
+the shell call never returns. THE LAW OF THE HAND, SHARPENED: a server
+is started in the background with its pid recorded and its standard
+streams CLOSED (setsid nohup, the output to a file, the input from
+dev null), never in the foreground of a shell call, never through a
+pipe; the lane-worker and reviewer skills take it (the micro's class).
+THE SPEC APPROVED IN FOUR ROUNDS (two fix-first, three fix rounds:
+five sites, then one blur's guard): the hardest spec of the day, on the
+house's deepest habit. THE IMPLEMENTATION OPENED (GLM-5.4): six items;
+eleven layer-close handlers to strike with their source-law pin; the
+inline cancels kept under the composition guard; the kept blur's
+consumed-key guard; the expand dialog's dirty guard; the settle scroll
+on both axes; the parked cursor; the scope option's reason; with the
+hang's law first in its brief. THE ROSTER: RUNNING (two on GLM-5.4:
+the server defect's implementation; the picker batch's implementation).
+IN FLIGHT: two.
