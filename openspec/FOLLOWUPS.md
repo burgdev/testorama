@@ -31726,3 +31726,65 @@ OPEN for Stage B (its lane parked with its context: the same implementer
 takes Stage B at the narrow-tier close). THE ROSTER: RUNNING two (the
 gate batch's fix round on 5.4; the narrow-tier code re-review on 5.3).
 IN FLIGHT: three.
+
+## Beat (21:31, Dec 11): THE NARROW-TIER BATCH's CODE RE-REVIEW APPROVED (both its reviews stand; its train check queued); THE GATE BATCH's FIX ROUND LANDED (2cabc920: the arm four times faster, the law spec faster than before the change, the cost pinned); its final check queued and its re-review opened
+
+THE NARROW-TIER CODE RE-CHECK (GLM-5.3; PRE-REVIEW; its own clone at
+the fix; its web build abandoned after nine hundred seconds on the
+slots the master's own train checks held: A11 at work; the built-CSS
+claim verified instead from the kept binaries' embedded sheets):
+APPROVED, no folds. WHAT IT RAN: the eight named specs 491 passed; THE
+LANE's WHOLE SLICE of 31 files on the landed tree 824 passed (the
+record's 810 ran on an earlier base: both green); the token lint, the
+deltas check (five lines, lost nought), validate, the design at exactly
+400 lines with Z6 and Z4 as ruled; the round-one folds all landed. THE
+MUTANTS replayed with the implementer's exact edits: the band
+unconditional RED at P4.1 (b)'s own line (the landing's 24 by 34 shape
+standing in the journey's log); the rule unscoped RED at the keyed
+rule's line (both triggers 44 wide in the journey); a pointer media
+back in a table source RED in three cells (the standing pin itself, the
+tier pin, the media loop: THE TRAIN CHECK's RED REPRODUCED); the two
+prop mutants and the landing's shape read at the same pins. THE RULINGS:
+the prop optional with no default, the wide mount's explicit pass the
+only source of truth (two mounts in the tree); the marker class lawful
+(no law reads it; the suite green), base.css the right home AND THE ONLY
+ONE THE KEPT-WHOLE PIN ALLOWS (the geometry law reads the table sources
+file-whole: a global style block would red it too), the key honest (one
+wear point; a bare selector would reach fourteen tables), specificity
+moot (different properties; grep, pin and built CSS agree); the three
+table sources pointer-free. ITS OBSERVATIONS: the worktree's stray empty
+directory from the implementer's redirect (removed by the master at the
+sweep); a same-content rebuild's sha differing from the record's (the
+before binary matches its recorded sha exactly); the demo's pid
+reported, not touched. The reviewer archived. THE BATCH: both reviews
+APPROVED; its train check queued behind the two running; its close (the
+ticks, the archive simulated and real, the demo rebuild, the
+implementer's release) on that check's green.
+
+THE GATE BATCH's FIX ROUND (its implementer; rebased on the tip; three
+files: scan.ts and the two law specs): each helper ONCE a file (a pre-
+blanked view threaded; the first pass's trees and imports kept in a
+local per-call map, no module cache; the style blocks skipped where no
+muted word can be; the second pass visiting only the parents that
+import a muted component); A PURE COUNT HELPER pinning the invocation
+bounds on the fixtures and the corpus: the blanking 1,046 to 273, the
+trees 503 to 273, the imports 546 to 273, the style blocks 506 to 233;
+THE ARM 1,485 ms cold to 343 ms (4.3 times; about 4.7 warm), the law's
+L21 1,688 to 366 ms; designSystemLaw.spec.ts 19.34 s to 14.76 s at one
+worker: FASTER THAN THE 17.31 s BASELINE BEFORE THE CHANGE; the seven
+gate specs 22.0 s to 18.4 s; the red oracle on the pre-fix tip (the
+blanking 30 over 8 on the fixture; 1,046 over 273 on the corpus); FIVE
+COST MUTANTS RED (the view dropped; the tree and the blanking re-run;
+the tree alone re-run; the imports re-run; the second pass's gate
+dropped; the first pass's token gate dropped) and the functional
+mutants re-verified red; the verdicts identical. THE MASTER's CELLS on
+the staged tree: 417 passed; eslint; validate; typos; THE KNOWN LISTS
+read again: eleven lists, every entry empty (the master's second
+heuristic of the night misfired on the scanner's SETTINGS file, which
+sits in the same folder: the read, not the sum). LANDED (2cabc920; no
+overlap; no product file). ITS FINAL TRAIN CHECK QUEUED (behind the
+running ones); ITS RE-REVIEW OPENED (GLM-5.3: the fixed spot: the local
+map's purity, the count helper's idle cost, the verdicts identical, the
+cost mutants). THE ROSTER: RUNNING one (that re-review); the checks
+three (two in their journeys since 21:05, one queued, a fourth queued).
+IN FLIGHT: three, two of them one green check from closing.
