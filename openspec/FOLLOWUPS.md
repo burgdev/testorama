@@ -30540,3 +30540,69 @@ build and a plugin detector's). THE TREE clean and pushed (9aea7c3f).
 NOTHING OWED: no verdict unledgered, no lane to wake; the pre-release
 waiting on the owner's three words (the notes drafted; the Tier-3
 battery unrun; main and no tag untouched).
+
+## Beat (12:41, Dec 11): THE POPOVER BATCH IMPLEMENTED AND LANDED (312c2334: the P1 closed at five tiers; nineteen unit cells and twenty-two journey cells red before, green after); its train check and both reviews running; two A8 folds landed
+
+THE IMPLEMENTATION (GLM-5.4; clone ppr-impl; three commits; the record
+in its README): ITEM 0 THE SPY LEAK: the popover spec's five bare
+clientWidth stubs restored in a finally; the file's afterEach reads
+nought after every cell; six shuffled seeds green; the mutant (one
+restore dropped) reds at that cell in every order tried. ITEM 1 THE OPEN
+NEVER SCROLLS: before, the document's scroll nought to 467 at 390, 386
+at 550, 287 at 640, 296 at 820, 322 at 1024, the panel at y minus 335 to
+minus 246; after, preventScroll at the open, a pin and a retake (K5
+keeping the plain focus): the scroll nought to nought at all five tiers,
+both themes, by tap, click and Enter; the panel on screen (y 132 to
+221); four unit cells red per site and on the journey's build ten of ten
+red with the tip's numbers. ITEM 2 THE RETAKE's REPORT: before, a
+re-click inside the fade left the panel unmounted, one layer, aria-
+expanded false (two of two); after, update:open true only when the prop
+reads false: the panel shown, one layer, expanded true, the focus
+inside, the next click closing; three unit cells red (the report
+dropped; an always-report; a who-began flag reddening on P5c alone, two
+against one) and the journey two of two. ITEM 3 THE SHEET's LANDING:
+before, the focus on the layer root at every sheet open (five of five);
+after, the frame focused one tick after the push and the teleport,
+guarded on the container, no ring (layers.ts comments only, its code
+byte-identical to the parent); four unit cells red, the journey five of
+five; THE NO-PIXEL PROOF: a forced four-pixel ring outside the frame
+paints nought pixels of its colour (an inside control 6112). ITEM 4 THE
+READ NEVER SINGLE: before, the card at 824 to 1550 with the document
+1550 wide at 1440, and at 390 its left edge 2.8 px past the gutter;
+after, a size observer and a wrapper transform observer with own writes
+filtered: the card lands at 706 to 1432 (minus 118) and 8.2 to 381
+(plus 3) within two frames; three unit cells red (the filter's mutant
+ends at the bound of 64 reads: unbounded it exhausts the worker's
+memory) and the journey four of four. THE GATES: the three unit files
+107 passed, with the law specs 297; the journey 21 red before, 21 green
+after, 21 green on the final build of the tip; the types clean; eslint
+nought errors; the token lint, the vocabulary, the quarantine OK; typos
+at the recorded two; validate strict valid; THE DELTAS CHECK ok with
+nought words lost (the assembler carried, its ROOT alone differing); dev
+lint once at the end: nought issues; the touched family of 57 files:
+one red, attributed by A and B to the ledgered load-class toast read in
+the defects workflows spec (green alone three of three, 57 of 57 on the
+re-run, the base 57 of 57). NINE FILES: TorPopover.vue, TorSheet.vue,
+layers.ts (comments), the styleguide's popover page, the three unit
+specs, a NEW journey, and tasks.md (THE LANE's OWN TICKS, flagged by the
+lane itself as outside its zone: LEFT OUT of the landing: the ticks are
+the master's, at the close). LANDED (312c2334: eight files, no overlap
+since its base; the landing's own cells 318 green in 12 files, no
+unhandled error; the token lint and eslint clean). TWO A8 FOLDS, the
+design's own returns (two host specs whose comments named the retake
+quirk as their waits' reason: stale since the fix): applied on their
+spans (the lost words the replaced comments' own), the two specs 90
+green after (9889ed88). ONE SLIP, UNDONE BY THE LANE: a backgrounded
+change-of-directory command wrote a driver pid file into the worktree's
+root at 11:59, removed at once (the second such slip today, two lanes:
+the hand's law for briefs: a backgrounded command runs from the clone,
+its output under the lane's logs). ITS TRAIN CHECK RUNNING (ppr, port
+8965); ITS CODE REVIEW (GLM-5.4: the open's focus against the
+follower's order; the retake's report against the state machine; the
+sheet's guard against a payload's own landing; the re-read's filter
+against a loop; the hot primitives' diffs) AND ITS UI REVIEW (GLM-5.3:
+the settings popover at four widths; the retake live; the three sheets'
+keys; the re-placement; an idle popover's cost) OPENED IN PARALLEL. THE
+ROSTER: RUNNING three (the narrow-tier implementation on 5.4; the code
+review on 5.4; the UI review on 5.3); PARKED the popover implementer
+until its change closes. IN FLIGHT: two.
