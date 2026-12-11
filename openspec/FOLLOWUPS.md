@@ -31689,3 +31689,40 @@ re-review (GLM-5.3, running) and its train check (queued behind the two
 running). THE ROSTER: RUNNING three (Stage A's code review and the gate
 batch's fix round on 5.4; the narrow-tier code re-review on 5.3). IN
 FLIGHT: three.
+
+## Beat (21:23, Dec 11): STAGE A's CODE REVIEW APPROVED (zero defects, zero folds; twenty-five edge cases of the tail live; five mutants red, the null false green reproduced and closed): THE GATE's RED FIXED AND REVIEWED
+
+THE CODE REVIEW (GLM-5.4; PRE-REVIEW; the devtool's tests run on the
+worktree under a live parallel load): APPROVED. WHAT IT RAN: the seed
+tests green in 17.0 s under load (the pair test 6.38 s: the demo seed
+1.43, the journey seed 4.95, 4.907 s of a 1 m 40 s bound, margin 20.4;
+the moving-total pin 1.10 s with 24 queue reads; the unreadable pin 7.91
+s, seven of seven shapes, one read each); THE TAIL's PARSER EXTRACTED
+VERBATIM AND RUN AGAINST TWENTY-FIVE EDGE CASES, ALL PASSED (a stable
+nought; stable waves; bool true and false; floats; a string; a negative;
+a null total; a list page; a null page; a missing total; a list root;
+bad UTF-8; a 204 with an empty body; 301, 302, 307 and a 302 with no
+location; a 404; a mid-poll 500; a negative, a string, a NaN and an
+infinite gap); A18's proofs (the web source diff empty; only the test
+file and the seed script moved); validate, the vocabulary, typos, the
+deltas check. THE MUTANTS, five on a private clone, all red: the route
+dropped (the pair test red in 1.3 s: both legs fail fast on read one,
+the empty data object named); the integer check loosened to accept null
+(the null shape red in 5.1 s: the live false green reproduced: settled
+None, exit nought); the fail-fast deferred (red at the failed bound,
+9.6 s, seven reads); the knob ignored (the moving pin red at the failed
+bound); the poll deleted (red in 0.6 s: exit nought, nought reads). THE
+RULINGS: the tail's read PASS (an exact integer check rejecting bools,
+floats, strings, null and negatives; dict checks on the payload and the
+page; UTF-8 and JSON strict; a 3xx an error on read one: lawful against
+the real route, which serves a direct 200); the knob PASS (documented
+test-only beside the series knob; no product, recipe or CI read; the
+environment strips an inherited value; the default unchanged); the stub
+and the end bound as the spec's letter. The reviewer archived. STAGE A
+IS LANDED AND REVIEWED: the Tier-3 gate's one deterministic red FIXED,
+its proof the gate's own rig (two landing checks seeded with the changed
+script, rc nought); ITS TRAIN CHECK's journeys running. THE CHANGE STAYS
+OPEN for Stage B (its lane parked with its context: the same implementer
+takes Stage B at the narrow-tier close). THE ROSTER: RUNNING two (the
+gate batch's fix round on 5.4; the narrow-tier code re-review on 5.3).
+IN FLIGHT: three.
