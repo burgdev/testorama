@@ -29674,3 +29674,82 @@ timestamp an hour stale: the measure is the lane's files); PARKED the
 implementer until its change closes; one change in flight. NOTHING ELSE
 OWED: the fix round (F1 the value edit under the ask; F2 the switcher's
 open on cached rows) waits for the UI review (A10).
+
+## Beat (07:15, Dec 11): THE PICKER BATCH's UI REVIEW FIX-FIRST (three P1, each measured live; the composition cells 24 closed before, 44 standing after, four with the text lost); ONE fix round opened to the implementer; TWO specs opened (the popover batch first, the narrow-tier overflow batch)
+
+THE UI REVIEW (GLM-5.4; PRE-REVIEW; the landing 626ded4a against its
+parent read from git; two hand-built clones under the compile slot, one
+seed copied to both, four server starts and stops by recorded pid; 1128
+shots, seventeen labelled pairs, twenty-four contact sheets): FIX-FIRST,
+no P0, THREE P1, two P2 notes; the rest of the batch holds. THE WALKS
+(four cells each, after): the grouping picker at rest ten tabbables and
+nine stops inside, now six and five; with a level twelve and eleven, now
+eight and seven; the filter picker (the page's and the inline one's)
+eighteen and seventeen, now seven and six; the closing Tab lands on the
+first tabbable after the trigger on every picker; Shift+Tab closes on
+the trigger; Tab from an open trigger enters the search on four
+pickers; the arrows move the selected row; Enter commits on all five;
+the house inset ring on the three combobox fields, the global outline on
+the two bar-shaped ones; before: the ring on option rows. THE
+COMPOSITION CELLS (twelve by four tiers, forty-eight per build, real
+CDP compositions): before CLOSED twenty-four, COLLAPSED twenty (the
+star form, the save form twice, the rename twice), STOOD four (the
+milestone picker); after STOOD forty-four and STOOD WITH THE TEXT LOST
+four (the defects picker: UI-F2); the real Escape closes each picker on
+its trigger, both builds. THE DIRTY ASK: the save form and the rename in
+the dialog: the first Escape asks (Discard the unsaved filter
+changes?), the typed value kept, the focus on Keep editing; Keep editing
+returns to the field; Escape asks again; Discard closes all, the focus
+on the expand verb; a draft alone asks; a clean form closes; Cancel
+closes without an ask; the cross asks; the look pixel for pixel the
+styleguide's own dirty dialog (43 px hit floors at 390); before: no ask,
+the name lost. The page mount loses typed names with no ask on both
+builds (R5, returned); the mask tap is inert on every dialog, both
+builds (R2, returned). ITEMS 4, 5 AND 6 HOLD: the milestone open 97 and
+240 px under, now flush below, the page unmoved; the switcher's toggle
+781 and 552 px under, now flush below; hover never scrolls (five
+hosts); the park nowhere, now row one and row five, Enter attaching the
+parked defect; the group scope disabled with its title on four
+surfaces. AXE: zero on eight open surfaces; pre-existing on three (the
+defects picker's nested-interactive twice; the dialog's save form and
+named card once), identical on the parent. THE THREE P1: UI-F1 IN THE
+EXPAND DIALOG's INLINE FILTER PICKER, wherever the list overflows (390
+with a group open; 1440 under the letter e), the seventh Tab RESTS ON
+THE LISTBOX ITSELF (no tabindex: Chromium's keyboard-focusable
+scrollers): the global outline around the whole list, the arrows scroll
+instead of walking, Enter quiet: NEW with the options' tabindex minus
+one; the journey's inline pin runs on a fitting list: THE FIX
+tabindex minus one on the list and a re-pin at an overflowing list;
+UI-F2 THE DEFECTS PICKER's INPUT-METHOD ESCAPE now leaves the panel open
+AND CLEARS THE TYPED SEARCH (an input of type search: the control, a
+bare one, goes from kaabc to empty on the composing key; type text keeps
+it): pin 6 promises the text kept; the journey's defect cell never
+asserted it: THE FIX type text (the native cross goes with it) or a
+guard on the composing key; UI-F3 THE SETTLE SCROLL PARKS THE CURSOR's
+ROW UNDER THE STICKY SECTION HEAD (the filter picker's and the grouping
+picker's): on the journey's own pins 12 and 13 at 390, 14 px of a 44 px
+row show, the name hidden (the element at the row's middle is the
+head); the guards read the box and pass; before wholly above, after
+two-thirds hidden: THE FIX scroll-margin-top the head's height (it
+heals the arrows' own old version on both builds) and a hit-test guard.
+THE REVIEWER ARCHIVED. THE FIX ROUND OPENED (A7: the same implementer;
+A10: ONE round answers both reviews): rebase on 8566da36 first (the
+landing and the master's ten comment folds, six in its five files),
+then five items, each with its red oracle, its cell and its mutant: the
+code review's F1 (the value edit under the ask) and F2 (the switcher's
+open on cached rows), and the three UI P1; TorFilterLane's twin taken
+if one class. THE ROSTER: RUNNING three on GLM-5.4 (THE CAP): the fix
+round; THE POPOVER BATCH's SPEC (fix-popover-engine-retake: the
+settings description popover off-screen at every width up to 1024
+first, the retake, the layer-root focus, the engine's single measure
+with the hosts' shift audit, the TorPopover spec's spy leak measured;
+zones TorPopover.vue, layers.ts, their specs and the journey; clone
+ppr-spec, port 8985); THE NARROW-TIER OVERFLOW BATCH's SPEC
+(fix-narrow-tier-overflow, seven sites in one change by A16: the group
+row's wrap and its icon buttons' floor; the milestone panel's long
+name; the Attachments sheet's chip verbs; the milestones table's 56 px
+at 1024; the interactive entity ids' face; the registry chip in its 128
+px column; the Attach verb's hover; clone nto-spec, port 8986): the
+zones disjoint from the picker round's. IN FLIGHT: three (the picker
+batch in its fix round; two specs). THE MCP HAND: the prompt tool's
+parameter is prompt (one malformed call refused, resent).
