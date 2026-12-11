@@ -192,7 +192,7 @@ the zones; the token grip's release (`gripKey`) sits on a button, where no
 composition starts: nothing owed. RULED: a text entry's own act is NOT
 struck (that deletes a spec'd or pinned road): it takes THE STACK's OWN
 GUARDS in the zones (three sites: item 3's): `isComposing` on all three, and
-on the bar input's blur `defaultPrevented` too (THE ROUND-3 REVIEW's FIND,
+on the bar input's blur and the value edit's cancel `defaultPrevented` too (THE ROUND-3 REVIEW's FIND,
 pin 7's cell: the struck first branch was also the `else` that kept the blur
 off an open panel; a consumed key closes the top layer only, web-ui-shell
 "Open, back and close") and returns outside them (the lane's; the master's
