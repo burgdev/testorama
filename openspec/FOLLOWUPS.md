@@ -29749,7 +29749,7 @@ ppr-spec, port 8985); THE NARROW-TIER OVERFLOW BATCH's SPEC
 row's wrap and its icon buttons' floor; the milestone panel's long
 name; the Attachments sheet's chip verbs; the milestones table's 56 px
 at 1024; the interactive entity ids' face; the registry chip in its 128
-px column; the Attach verb's hover; clone nto-spec, port 8986): the
+px column; the Attach verb's hover; clone for the narrow-tier spec, port 8986): the
 zones disjoint from the picker round's. IN FLIGHT: three (the picker
 batch in its fix round; two specs). THE MCP HAND: the prompt tool's
 parameter is prompt (one malformed call refused, resent).
