@@ -31257,3 +31257,48 @@ m1-d the unit pin's alone: four sites, the design still 400 lines, the
 lost words the replaced spans' own. THE ROSTER: RUNNING three (the UI
 review on 5.3; the two spec fix rounds on 5.4); PARKED the narrow-tier
 implementer until the fix round. IN FLIGHT: three.
+
+## Beat (20:11, Dec 11): THE CONTRAST GATE's SPEC FIX ROUND LANDED (38135d5f: all seven items answered; two MODIFIED blocks and one ADDED, no word lost; the design 354 lines); its round 2 opened
+
+THE FIX ROUND (the lane; its work kept across its own window death: the
+four edited files stashed over the move onto the tip and applied back
+byte-identical; nothing committed by the lane; landed by the master's
+hands from its working tree, blob for blob): F1 FIXED (7b ruled PER
+PART: a placement withdrawn only by G1 as it stands or G5's line read
+against the part that found it, never the last part alone, never every
+part at once; the pins K1 to K6; measured per part on the tree: 27
+rules, 38 pairs coarse, 43 per part, zero before and after); F2 FIXED
+(the traversal guard through a built-in wrapper or a mount alone,
+never a plain element, in the letter and the delta with a classless-root
+fixture; G3's mutant naming the violating fixture passing; the child-
+side contender pinned in G2 and Scenario 1, spelled at least as many;
+words and own background lettered; re-measured: six components read,
+four unread and why; 45 mounts, four under a fill at rest, each
+withdrawn; zero); F3 FIXED AND MOOT (the blinding named in G4 and two
+scenarios; O1 gone with 7a); F4 FIXED (the reader ends a declaration on
+its block's close: the package's root 460 names; the roots share ONE
+name with the package, the transition token; 139 steps, none moved, 76
+naming a multiply-declared token; 24 pairs move between the chains; R1
+pins the tokens root before the package theme block, the theme order,
+the root order and the unmerged root map; R3 and Scenario 2 read eight
+moved, one equal, one nowhere); F5 FIXED (items 1 to 5 in an ADDED
+requirement of their own; the census out of every THEN; three color-mix
+regexes and two var shapes throughout); F6 RULED (7a cut behind
+fix-compare-shell-contrast, stated in section 8 with its owner and its
+numbers: the target row 5.20 light and 5.60 dark muted, a history row's
+hover 4.72 light and 4.05 dark); F7 FIXED (every section's cells before
+its fix, 7b before G7; six returned or cut items with owners or
+dispositions; the narrow-tier note landed; task 10.1 per A19). THE
+DELTAS through the assembler against the current main spec: the
+ratchet's known lists 1097 gained, three scenarios; the entity id's
+prefix 164 gained, one scenario; the ADDED requirement on the resolver,
+the literal readers and the walk 692 words, four scenarios: lost nought;
+the check green; a multiset check agreeing. THE GATES: validate strict
+valid; the vocabulary; typos at the recorded two; THE DESIGN 354 LINES.
+LANDED (38135d5f: four files inside the folder). ROUND 2 OPENED
+(GLM-5.4: the per-part rule against the landed scanner; the guard
+against a landed classless root; the arithmetic's consistency; the
+deltas' every sentence law; no remnant of 7a). The lane parked until the
+verdict. THE ROSTER: RUNNING three (the narrow-tier UI review on 5.3;
+the second test batch's fix round and this round 2 on 5.4). IN FLIGHT:
+three.
