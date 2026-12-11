@@ -30340,3 +30340,48 @@ the append). NOTHING ELSE OWED: the picker batch at its last review; the
 popover batch in code; the narrow-tier spec in review; the pre-release
 waiting on the owner's three words (the version; the Tier-3 battery's
 hour; PRs or the branch as the integration line).
+
+## Beat (11:21, Dec 11): THE NARROW-TIER SPEC's REVIEW APPROVED WITH TEN FOLDS (every ruling stands, every pin with a mutant that reddens, the deltas pure additions); the folds to the lane, woken from error
+
+THE REVIEW (GLM-5.4; round 1; PRE-REVIEW): APPROVED-WITH-FOLDS. WHAT
+IT RAN: the dead lane's assembler check against the worktree's main spec
+five times (on disk equal to the derivation; lost words nought; total
+nought); its own character-level check of the six MODIFIED blocks (pure
+insertions: nought characters lost; both ADDED headings absent from the
+main spec); the gained words counted per delta (design-system 531, 106,
+221 and 311; settings 202 and 216; reports 147; shell 230; defects 164);
+validate strict valid on a scratch copy; the vocabulary nought over the
+change; nothing under main specs moved since the landing; no code before
+approval; no server. THE HAZARDS ANSWERED: the picker batch's head-height
+token (28.5 px by spacing and text tokens, read only by the two filter
+pickers) does not move; item 7 moves no standing visual baseline (no
+hovered shot exists); items 5 and 6 move the eight named PNGs and twelve
+more (fold 8); L21 untouched (no fill, no ink added); the id law's text
+and title untouched. THE TEN FOLDS (exact text in the record): 1 item
+4(b)'s TIER SCOPE UNPINNED (logic: the row menu and its icon button serve
+both tiers; the letter would move the phone tier the design returns: the
+rule scoped to the wide tier's table alone, an 820-touch acceptance leg
+and a sixth mutant); 2 item 7's PLANES (a sheet's frame and a fullscreen
+paint the primary background, not the overlay: a hovered ghost in a
+sheet MOVES in the dark, 8.71 to 7.08: the law's sheets-identical letter
+untrue; a sheet a UI subject); 3 item 3's row has FOUR island verbs (the
+syntax toggle omitted) and three viewer mounts the letter would red; 4
+the fine pointer under 641 loses the floor (44 to 24): the delta must
+say so; 5 the wrap's ADDED requirement broader than the change (the test
+run table's guard takes nothing); 6 a coined term (JS detectors is the
+section's name); 7 a returned item without an owner (the registry chip's
+coarse hit); 8 the baselines undercounted by twelve PNGs (three more
+mounts of interactive ids: a strict pathspec would drop them); 9 the
+sighted keyboard reader's cut name (rows never take focus); 10 the
+NOT-TOUCHED list hides two files in the picker batch's zone map (the
+milestone picker and its spec). THE MASTER's RULINGS: fold 1's leg and
+mutant TAKEN (a scope the spec's own text leaves open is pinned, not
+left); folds 1 to 6 GO TO THE LANE (they touch generated deltas: the
+assembler's spans, rebuilt, checked); fold 10 by ORDER (the two files
+stay in the map, opened only after the picker batch's close: one owner at
+a time); A4 kept at 400 or fewer. THE LANE WOKEN from error with its
+context intact (its clone reset onto the landed tip: its eight files
+never re-added; its README's report owed with the folds). The reviewer
+archived. THE ROSTER: RUNNING three (the UI re-review on 5.3; the
+popover implementation and the narrow-tier folds on 5.4); PARKED the
+picker implementer. IN FLIGHT: three.
