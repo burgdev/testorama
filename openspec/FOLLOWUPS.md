@@ -29857,12 +29857,27 @@ ok. THE GATES: validate strict valid (31 passed); the vocabulary clean.
 THE MASTER's HAND, CORRECTED: the typos gate on the committed tip read
 FOUR over the recorded two: the ledger's own two words (the beat that
 told of the first one carried it twice) and the two pre-existing (a
-comment's Skipp in the report view; increas in a nav rail spec); the
+comment's clipped Skip-ped in the report view; a clipped increase in a nav
+rail spec); the
 cause in the master's beats: EVERY LEDGER BEAT RAN ITS GATES BEFORE THE
 BEAT WAS APPENDED, so the gates read the tree without the beat they
-meant to check (the first nto was caught by a lane's gate, never the
+meant to check (the first such word was caught by a lane's gate, never the
 master's); the order from this beat on: append, then the vocabulary,
 then typos, then the commit; the two words corrected. A lane's gate had
 also read the same tip honestly: a finding about a tool is measured
 against the tool's output, and the master's gate had measured another
 tree. THE SPEC's REVIEW opens now (round 1, GLM-5.4).
+
+## Beat (08:10, Dec 11): THE AMENDMENT LANDED (43a0c7e8); THE GATE MADE BINDING (a helper: append, the gates, commit only on zero)
+
+The previous beat went out with the typos gate reading five: it quoted
+the tool's own findings back (the misspellings themselves) and named the
+first word it told of; and the master's commit loop printed a FAIL and
+committed anyway (the gates were never a condition of the commit). Both
+corrected by a hand, not a resolve: the words reworded; the ledger
+commit is now a helper (append, then the vocabulary, then typos, then
+the commit ONLY when both read zero; a red gate leaves the beat
+appended and uncommitted, the findings printed); an empty amendment
+commit (a stash that swept the staged spec files) caught by its own
+result line and redone (43a0c7e8: the four files equal to the lane's
+tip, proven by blob hash).
