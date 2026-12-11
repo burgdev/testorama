@@ -203,6 +203,14 @@ remove is an icon-only square trigger: its hit area SHALL stand at least
 house's floor (STYLEGUIDE "A11y floors"), and the group row and its chip
 lines SHALL stand far enough apart that no later row or line eats that
 extension.
+THE ROW's OWN THREE VERBS ARE ONE UNIT (openspec fix-narrow-tier-overflow:
+at 390 the row split them across two lines and they hit 24 by 24). The
+group row SHALL hold its three icon verbs (Move up, Move down, Delete
+group) in one container that carries the row's right alignment by its
+own auto margin, so the three wrap onto a line together or stand
+together, never split; under a coarse pointer each SHALL stand 44 by 44
+by its own box (design-system, "The coarse-pointer floor reaches the
+named sites"); on a fine pointer each keeps its 24 by 24 box.
 
 #### Scenario: Rename follows
 - **WHEN** a group is renamed on the settings surface
@@ -219,6 +227,11 @@ extension.
 #### Scenario: The chip's remove at the phone tier
 - **WHEN** the Settings' Filters section holds member chips at 390 with touch, one group's chips wrapping onto a second line among them
 - **THEN** each chip's remove hits at least 44 by 44 (walked from its centre while the hit stays inside it), on the wrapped lines too, each group row stands at least 44 tall, and a real tap just inside the remove's edge removes the membership; at 1440 with a mouse each remove hits at least 24 by 24 and the chip's painted box is as written; on the tip the remove hits 12 by 15
+
+#### Scenario: The group row's verbs at the phone tier
+
+- **WHEN** the Settings' Filters section holds groups of one, two, three and five members at 390 with touch on
+- **THEN** every row shows its three verbs on one line, right-aligned, each hit at least 44 by 44, and the row's height grows only by the verbs' line (measured: 148 to 168 for five and three members, 72 to 124 for two, 73 to 92 for one); on the tip the one-member row with a wide chip put Delete alone on a second line and every verb hit 24 by 24
 
 ### Requirement: Project-scoped template variables
 Template variables SHALL resolve project > global at render time (the
@@ -586,4 +599,21 @@ its page cell comes with the first journey world that builds one.
   surface at least 4.5:1 in both themes, and with the step-up dropped
   its cells fail and the walk counts the pair as skipped (counted,
   never the muted ink measured as a pass)
+
+### Requirement: The Detectors registry's id column keeps the chip room
+
+The row grid of the Settings page's JS detectors section (`DetectorsSection.vue`: the Detectors registry of this requirement's title) SHALL keep a fixed id track
+(`--det-id-col`, 8rem: 128 px) so every name starts at the same edge,
+and the copy chip in it SHALL render in the id grammar's face (the mono
+family at 12 px: 107 px wide whatever the id's characters), which
+leaves the track at least 12 px of room at the wide tier (measured on
+the tip: 121 and 120 px in the row's proportional face, 7 and 8 px of
+room, the width following the id's characters). The registry lists no
+row on an anonymous server: the cell reads the section's own rows over
+a mocked listing.
+
+#### Scenario: The registry's chip in its column
+
+- **WHEN** the Detectors registry lists two project-tier detectors at 1440 and at 390, in either theme, the listing answered by the journey's own mock
+- **THEN** each row's chip computes the mono family at 12 px, stands 107 px wide, and its right edge leaves at least 12 px before the id track's end at the wide tier, the name starting at the track's end plus the row's gap; on the tip the chip read the row's 14 px sans face and stood 120 to 125 px wide
 

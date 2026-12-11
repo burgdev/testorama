@@ -481,6 +481,11 @@ this run.
   entry under such a pick still auto-picks its first row at wide and
   closing that auto-pick leaves the hash untouched
 
+#### Scenario: The chip's island verbs are named and take the floor by the pointer
+
+- **WHEN** a global attachment's preview is open in the detail sheet at 390 or 820 with touch on, or on the wide plane at 1024 with touch on, in either theme
+- **THEN** every island verb of the chip (the rendered or source switch, the syntax toggle, fullscreen, download) carries an accessible name (its `aria-label` and `title` through the island's props, the text its wrapper used to carry) and hits at least 44 by 44, and axe over the sheet or the chip reports no `button-name` failure; at 1440 with a mouse the verbs stay 24 by 24; on the tip no verb carried a name (axe `button-name` critical: two for a text attachment, three for a CSV or HTML one) and at 820 and 1024 with touch on they hit 24 by 24
+
 ### Requirement: The overview's trend bars are run links
 
 The run overview's Trend chart SHALL bind the dashboard's run-link

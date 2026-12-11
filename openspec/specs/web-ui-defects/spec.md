@@ -2926,6 +2926,13 @@ stacks on the row's hover wash; under the secondary tier the label read
 the panel's overlay, and the primary tier reads 5.02:1 and 11.04:1. Off
 the cursor the verb keeps the family's rest pairing, and the verb's own
 hover rule (the family's, in `base.css`) is untouched.
+THE FAMILY's OWN HOVER RULE IS SINCE RE-TAKEN (openspec
+fix-narrow-tier-overflow, item 7; the sentence above states
+fix-contrast-sites-3's scope): under the pointer the verb's own box
+reads at least 7:1 on the cursor row in the dark theme (it read 4.50 by
+compositing, 4.53 by the gate: over AA by three hundredths) and keeps
+its 10.23 in the light theme, by the rule design-system carries ("A
+ghost verb's hover keeps the family's margin on any ground").
 
 #### Scenario: The cursor row's Attach verb
 
@@ -2946,6 +2953,11 @@ hover rule (the family's, in `base.css`) is untouched.
   control hover wash, then the verb's own control rest wash) composited
   over `.tor-pop`'s overlay, each layer fail-closed: with either layer's
   literal drifted the pair skips, is counted, and the walk reds
+
+#### Scenario: The verb's own hover on the cursor row keeps the family's margin
+
+- **WHEN** the pointer rests on the Attach verb's own box on the cursor row at 1440, in either theme
+- **THEN** the label measures at least 7:1 over its painted ground in the dark theme (about 7.08: the family's own hovered pair on the overlay) and at least 7:1 in the light theme (about 10.23), read by the journey's own compositing; with the family's dark rule dropped the dark pair reads about 4.50 again
 
 ### Requirement: The match row's kind badge reads the nav active ink under the pointer
 

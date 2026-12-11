@@ -1514,6 +1514,17 @@ grammar's own, `padding: 0 5px`: the interactive mode's reset is
 outranked by the chip's rest rule (the same change). The full id
 is carried in `title`. The id is never truncated, and no other file
 SHALL format an id.
+AN INTERACTIVE ID KEEPS THE ID GRAMMAR's FACE (openspec
+fix-narrow-tier-overflow: on the tip every button-mode id rendered in
+its host's family, size and line-height). The interactive reset SHALL
+declare no `font` shorthand: the family comes from the `.tor-mono`
+class, the size and the line-height from the root rule, and the reset
+SHALL leave the weight to the host (`font-weight: inherit`), so a copy
+or card id reads the same mono face and `--tor-text-min` size as the
+plain id beside it (the link mode reads them already). The text mode's
+hit insets are cut for a 12 px line: with the grammar's line-height
+they reach 24 by 24 on a fine pointer and 44 tall under a coarse one,
+as written.
 
 #### Scenario: A run id in a defect run row
 
@@ -1557,6 +1568,11 @@ SHALL format an id.
   journey's History cell reads the link colour again (under AA pressed);
   with the padding declaration dropped the primitive's spec fails and
   the chip computes a zero padding, ten pixels narrower than its grammar
+
+#### Scenario: An interactive id reads the id grammar's face
+
+- **WHEN** the History list's defect chip, the styleguide's copy chip and its text-mode copy button, or the Detectors registry's copy chip render, in either theme
+- **THEN** each computes the `--tor-font-mono` family at `--tor-text-min` (12 px) with the root's unit line-height, the same as the plain id beside it; on the tip the History chip read the host's 13 px sans face, the styleguide's copy chip 15 px, the registry's chip the row's 14 px (121 and 120 px wide in a 128 px column: 7 and 8 px spare; the grammar's face gives 107 px: 21 px spare)
 
 ### Requirement: Entity id actions
 
