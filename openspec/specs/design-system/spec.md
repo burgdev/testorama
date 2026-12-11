@@ -1482,6 +1482,24 @@ active ink read 4.49:1 light and 4.47:1 dark on the painted drag
 stack, under AA; the primary tier reads 8.91:1 light and 6.87:1 dark)
 and the nav active ink at rest (5.55:1 light, 5.14:1 dark).
 
+THE LAW's GRAMMAR SHALL ALSO CARRY ONE LINE OF THE FILE's OWN SHAPE (G7
+being the queued cross-file arm's letter):
+- G8 (the style blocks; a law of its own in the ratchet loop, the next
+  free id, its known lists empty by construction): every rule of a `.vue`
+  file under `web/src` SHALL stand inside a `<style>` block. The scan SHALL
+  read each file's top level: a block opens at a top-level `<template`,
+  `<script`, `<style` or custom block and closes at its matching closing
+  tag; a comment is not text (HTML `<!-- -->` or block `/* */`: three
+  files under `web/src` open with a block comment before their first
+  block); any other non-whitespace text outside
+  every block is a violation (a selector, a declaration or a stray brace),
+  named by the file and the text's first line; a `</style>` with no style
+  block open, a `<style` opened inside an open style block and a style block left
+  open at the end of the file are violations each. The remedy is the move
+  (the rule inside a style block, its values unchanged): the SFC compiler
+  drops top-level text in silence, so a rule outside a block never reaches
+  the built CSS and no style reader that reads the blocks sees it.
+
 #### Scenario: Every known list is empty
 
 - **WHEN** the closeout block runs over the twelve slice files
@@ -1671,6 +1689,33 @@ and the nav active ink at rest (5.55:1 light, 5.14:1 dark).
 - **THEN** L21's ratchet reads no unlisted violator and the known lists
   stay empty; each of the twelve reverted (its step-up dropped) reds the
   scan naming its file
+
+#### Scenario: A rule outside a style block reds the gate naming its file and line
+
+- **WHEN** a `.vue` file under `web/src` carries a rule after its last
+  `</style>` (the measure at the tip of
+  fix-phone-tier-report-and-picker-defects: `ComposedResultDetail.vue`'s
+  `.tags-below` base rule, dead since 2026-11-04, and
+  `FilterGroupsEditor.vue`'s nine rules), or any non-whitespace text
+  outside every block, a stray `</style>`, a nested `<style` or an
+  unclosed style block
+- **THEN** the law fails naming the file and the text's first line, with
+  no list to land on; the same rules inside a style block pass, a custom
+  block, a comment (HTML, or a block comment opening the file) or a
+  `<script>` after the last `</style>` passes, and
+  with the line removed from the scan the violating fixture passes
+
+#### Scenario: The tags row's base rule reaches the built page
+
+- **WHEN** a testrun's result detail with two or more tags renders at 1440
+  and at 390 in either theme, and the component's style blocks are read
+  into a document
+- **THEN** the tags row computes `display: flex`, `flex-wrap: wrap`, an
+  8px gap and `min-height: 22px`, its side padding 24px at 1440 and 12px
+  at 390, and neighbouring chips stand 8px apart (the measure at the tip:
+  `display: block`, the gap `normal`, no padding at 1440, the chips edge
+  to edge); with the rule left outside the last `</style>` the cell reads
+  the tip's values and the law reds naming the file
 
 ### Requirement: TorPopover warns in development on a merged trigger listener
 
@@ -3329,6 +3374,18 @@ rule SHALL be read by what it computes at the tier: a `min()` of the
 desktop width and the tier's width is the desktop width wherever the
 tier's is the wider one.
 
+THE EDGES. Every panel SHALL ALSO lie wholly inside the viewport, at the
+house's 8 px gutter on both sides, at every tier, and SHALL widen no page
+(Law L38's clause: the document as wide as its viewport). A host whose
+anchor can sit near a side edge SHALL pass the popover engine's
+`shiftIntoView` (the prop is the host's to pass); a panel whose content is
+as wide as the viewport SHALL first be capped by its host to a width
+grammar, for the shift alone moves the overhang to the other edge (measured
+before this change on the page header's description popover at 390: [-12,
+378] shifted to [8, 398], the document widened to 398). A panel past an
+edge, clipped by the viewport's bottom or widening the page is a finding of
+the surface that owns it, never of a list.
+
 #### Scenario: The new-dashboard popover spans the mobile panel law
 
 - **WHEN** the New-dashboard popover opens at 390px with touch on
@@ -3350,6 +3407,25 @@ tier's is the wider one.
   `min(300px, calc(92vw - 26px))` restored on the New-dashboard form, or
   the tier's media dropped so the tier's width applies at every width,
   reds the journey cell and the unit pin
+
+#### Scenario: The phone sweep holds
+
+- **WHEN** every popover host's visible trigger on the product's key
+  surfaces (the runs list, the Defects registry and a defect's detail, the
+  dashboards landing and a created board, the Milestones, Settings, the
+  report's Tests, Defects and Attachments tabs, the report detail and its
+  own tabs, the compare page, the Test cases and a case's detail) is opened
+  at 390 with touch in each theme, and each open engine panel's box, its
+  bottom and the document's width are read
+- **THEN** every panel lies wholly inside the viewport at the gutter with
+  the page no wider than the viewport and no panel clipped by the bottom,
+  the attach picker's two mounts, the report head's milestone combobox and
+  the page header's description popover among them; a host added later
+  joins the cell by existing (the triggers are read from the page), a
+  trigger under an open layer is no trigger of the surface (the report
+  detail's head under its sheet), a live trigger that opens no panel
+  within the cell's wait fails the cell naming it (never a skip), and a
+  panel past an edge fails the cell naming its trigger
 
 ### Requirement: The contrast gate's rule readers read a selector wherever it stands in its rule
 
