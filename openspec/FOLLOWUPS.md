@@ -30606,3 +30606,18 @@ keys; the re-placement; an idle popover's cost) OPENED IN PARALLEL. THE
 ROSTER: RUNNING three (the narrow-tier implementation on 5.4; the code
 review on 5.4; the UI review on 5.3); PARKED the popover implementer
 until its change closes. IN FLIGHT: two.
+
+## Beat (13:07, Dec 11, the board): nothing landed; three lanes alive (the narrow-tier implementation six commits in; the popover batch's code and UI reviews measuring); its train check green through its builds and cells
+
+THE ROSTER: mine running three (the narrow-tier implementation on 5.4:
+six commits in its clone, 257 log files, writing this minute; the
+popover code review on 5.4: 87 files; the popover UI review on 5.3: 112
+shots), the owner's running two elsewhere; five on the board, under the
+cap; none errored. THE POPOVER BATCH's TRAIN CHECK (ppr on 312c2334):
+the web build, the types, the Go build and the three visual cell files
+rc nought; the journey battery running (27 minutes in). THE BOX: load
+3.6, up five days, /home 85 percent; the demo 200 on 8670 serving the
+dist's own bundle; the sleep inhibitor held; two slots held by the
+lanes' builds; the worktree's root clean of foreign files. THE TREE
+clean and pushed (20d9acba). NOTHING OWED: no verdict unledgered, no
+lane to wake; the pre-release waiting on the owner's three words.
