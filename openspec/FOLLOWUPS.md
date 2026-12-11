@@ -29081,3 +29081,17 @@ the mutants alone; at most one server, and only for a disagreement.
 THE ROSTER: RUNNING (two on GLM-5.4: the picker batch's round 4; the
 server defect's round 2); PARKED (the picker spec's lane; the server
 defect's spec lane until approval). IN FLIGHT: two.
+
+## Beat (02:07, Dec 11): nothing changed; two lanes on the strong pool; the board sound
+
+THE BOARD: up five days; load 0.2; the demo 200 serving the dist's own
+bundle (index-Cy3YarTX.js: the test mechanics, the contrast sites and
+the phone tier live); the disk alarm off; /home 84.0 percent (the
+threshold 88); the inhibitor held; both compile slots free; the tree
+clean and pushed (HEAD 8a0254d8). THE ROSTER: RUNNING (two on GLM-5.4:
+the picker batch's round 4, four hours in, its emulations running on
+its own server; the server defect's round 2), PARKED (the picker spec's
+lane; the server defect's spec lane until approval); nothing finished,
+nothing unledgered. OPEN CHANGES: fix-house-picker-models-2 (in round
+4) and fix-filter-group-membership-persist (in round 2). IN FLIGHT:
+two.
