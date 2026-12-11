@@ -50,8 +50,8 @@ landing by strict pathspec. The items, in the dispatch's order:
   stand grandfathered). Each converts to one auto-retrying fact wait,
   the first batch's own shape, on the fact its class names (a scroll
   reached and held; a hover's transition end; an open state at rest;
-  a tap's expansion at rest). The tree's other post-law waits (109
-  sites in 23 files at the tip) RETURN as the ledger's next sweep.
+  a tap's expansion at rest). The tree's other post-law waits (116
+  sites in 24 files at the landed tip) RETURN as the ledger's next sweep.
 - **2. the pattern spec's transient toast reads** (absorbed WHOLE, at
   the tip's count): FOUR cells of `defectsPattern.spec.ts`, not the
   ledger's one — the queue-merge cell, the atomic-merge cell, the
@@ -59,11 +59,16 @@ landing by strict pathspec. The items, in the dispatch's order:
   one flush) and the clear-pattern cell's second toast (the mount's own
   store, after one flush). Each converts to the file's own landed shape
   (`waitForFact` through `toastsOf(wrapper)`); no expectation moves.
-- **3. the void awaits** (absorbed at the tip's count; two files
-  RETURN): 85 sites in 29 files, not the ledger's 39 — 78 awaits whose
-  operand's type is `void` and 7 more that await a value which is no
-  promise; 13 of them sit in two of the narrow-tier batch's journey
-  files and return to the queue. Every absorbed `await` goes; where
+- **3. the void awaits** (absorbed at the landed tip's count; five
+  narrow-tier files RETURN): 91 sites in 32 files, not the ledger's 39
+  — 84 awaits whose operand's type is `void` and 7 more that await a
+  value which is no promise; 19 of them sit in five files of the
+  narrow-tier batch and return to its owner by name (design 8). The
+  four sites of `attachmentBack.spec.ts`, which that batch's landing
+  re-pinned outside its own zone, are TAKEN by this batch (the
+  master's ruling) — and THIS BATCH OPENS ONLY AFTER THE NARROW-TIER
+  BATCH HAS CLOSED (one owner at a time, by order). Every absorbed
+  `await` goes; where
   the dropped tick carried a wait, the site converts to the fact it
   leaned on; one site is a missing call (a readiness function awaited,
   never called) and one a `forEach` over un-awaited updates.
@@ -74,18 +79,20 @@ landing by strict pathspec. The items, in the dispatch's order:
   landed in the same file. The file's seventeen other rule-shaped
   regular expressions (the micro's 24 with these seven) return as that
   file's second sweep, carrying this change's false-green measure.
-- **5. the dialog exit-timer leaker, by class** (seven files absorbed;
+- **5. the dialog exit-timer leaker, by class** (six files absorbed;
   one RETURNS): the origin is `milestoneSources.spec.ts` (a cell
   confirms the ask, never unmounts its wrapper; the afterEach wipes
   the body alone; the exit timer fires past the environment). The
-  class at the tip, by a runtime probe over the whole unit suite: 29
-  cells in 8 files leave a layer unpopped, 18 of them with an exit
-  timer still armed. The fix by class is the earlier fix's shape
-  (`1a382af1`: every wrapper tracked, every wrapper unmounted in an
-  afterEach) through ONE shared helper, whose afterEach also PINS the
-  leak: a layer still on the stack after the unmounts reds at its own
-  cell. `milestones.spec.ts` is the narrow-tier batch's zone and
-  returns.
+  class at the tip, RE-MEASURED by the review: 24 cells in 7 files
+  leave a layer unpopped, 13 of them with an exit timer still armed
+  (20 cells and 10 timers in the six files absorbed) — the lane's
+  first count (29, 8, 18) was its probe's artifact (design 2.5). The
+  fix by class is the earlier fix's shape (`1a382af1`: every wrapper
+  tracked, every wrapper unmounted in an afterEach) through ONE shared
+  helper, whose afterEach also PINS the leak: a layer still on the
+  stack after the unmounts reds at its own cell ALONE (the helper
+  skips a wrapper already unmounted, and drains the layer it names).
+  `milestones.spec.ts` is the narrow-tier batch's zone and returns.
 - **6. the popover batch's O1 and O2** (absorbed): O1, the closing
   guard ("no re-read while closing": ruled by that change's design 4
   and hazard 4, coded twice in `TorPopover.vue`, pinned by no cell) —
@@ -99,6 +106,18 @@ landing by strict pathspec. The items, in the dispatch's order:
   reading an open gap until its clock ends (the ledger's red, the
   ledger's number). The growth moves INSIDE the poll: the wait is one
   recorded fact wait, the clock bounding the whole.
+- **8. the Tier-3 gate's red: the two-seeds-at-once test** (absorbed,
+  MEASURED; the master's finding of Dec 11, by A16):
+  `TestSeedScratchTwoRunsAtOnceShareNoFile` (`cmd/devtool`) fails
+  alone, twice, identically — and NOT the triage matcher under load:
+  its two servers are HTTP stubs, and the stub has no route for the
+  triage queue the journey seed's settled tail reads (the test's own
+  law says "extend seedStub"); the tail's swallowed read is the second
+  half. The item stands on two files, one of them a Go TEST file
+  outside this batch's zone letter (the master's call at the review),
+  and on no narrow-tier file: it may open ahead of the batch. The
+  three load-class server tests the battery redded under its parallel
+  shards RETURN by name to the next server-red batch.
 
 **DELTAS** (three MODIFIED requirements, each cut from the current main
 spec's own bytes; a change that codifies a law owes one):
@@ -106,7 +125,8 @@ spec's own bytes; a change that codifies a law owes one):
 law's letter names the regular expression over the file's text — the
 class the first sweep missed; one scenario), `test-strategy` "A cell
 restores what it stubs" (a mounted wrapper that bears a layer owner is
-owed what a stub is; one scenario), `journey-battery` "A journey waits
+owed what a stub is, its registered cleanups run; a leak reds at its
+cell alone; one scenario), `journey-battery` "A journey waits
 on a stable fact" (this batch's three journeys named; a scroll the
 journey brings about itself waited on the same way; one scenario).
 "The tiers"' window law and "No oracle waits on a transient state"
@@ -116,38 +136,56 @@ already bind items 2 and 3 as they stand; their letter does not move.
 web/src. No item names a product file: item 5's fix is the helper and
 the specs; item 6's pins are two cells in two spec files, the
 primitives read and never edited; item 4's re-cut reads the seven
-product files and edits none.
+product files and edits none; item 8's Go file is a `_test.go` file
+(test code: the proof extends to an empty diff under every non-test
+Go file).
 
 ## Impact
 
-- Zones: `web/tests/**` alone — four journey files (ds-defects-look,
-  ds-runs-narrow, mobileDefectsComments, registry-row-name) and the ten
-  further journey files item 3 names; the unit specs items 2 to 5 name
-  (defectsPattern; auditFixCluster2; the seven leaker specs; the
-  sixteen unit files of item 3); `ui/TorPopover.spec.ts` and
-  `ui/torSheet.spec.ts` (one cell added to each, no cell moved); one
-  new helper under `web/tests/helpers/`. OUTSIDE, read and never
-  edited: the popover primitives (`TorPopover.vue`, `TorSheet.vue`,
-  `TorDialog.vue`, `layers.ts`), and the narrow-tier batch's files
+- Zones: `web/tests/**` — FOURTEEN journey files (ds-defects-look,
+  ds-runs-narrow, mobileDefectsComments, registry-row-name and item 3's
+  ten: compare-matrix-contrast, ds-nav-zen, listbox-hosts-kind,
+  markdownEditorDragFill, named-card-keyboard-walk, pluginRules,
+  popover-engine, run-switcher-cursor-after-filter,
+  run-switcher-row-semantics, saved-deep-link-annotation); the seed
+  script `journey/seed-journey.sh` (item 8: its settled tail); the unit
+  specs items 2 to 5 name (defectsPattern; auditFixCluster2; the six
+  leaker specs; the sixteen unit files of item 3,
+  `attachmentBack.spec.ts` among them by the master's ruling);
+  `ui/TorPopover.spec.ts` and `ui/torSheet.spec.ts` (one cell added to
+  each, no cell moved); one new helper under `web/tests/helpers/`; and,
+  by item 8 alone, `cmd/devtool/seed_scratch_test.go` (the stub's
+  triage route and its cells: a Go TEST file, no product code —
+  outside the brief's zone letter, named for the master's ruling).
+  OUTSIDE, read and never edited: every product file (the popover
+  primitives `TorPopover.vue`, `TorSheet.vue`, `TorDialog.vue`,
+  `layers.ts` among them), and the narrow-tier batch's files
   (`fix-narrow-tier-overflow`'s zone map: `milestoneCombobox.spec.ts`,
   `milestones.spec.ts`, `filterGroupsEditor.spec.ts`,
   `attachmentChipVerbs.spec.ts`, `ui/TorEntityId.spec.ts`,
   `statusContrast.spec.ts`; the journeys `milestone-picker-keyboard-model`,
   `entityIdPrefixOnFill`, `settings-filter-group-membership`,
   `report-attachments-sheet`, `ds-milestones-list`, `detectors-id-column`).
-- The landing's proof: `git diff <base>..<landing> -- web/src` is EMPTY;
-  the focused cells green (each touched unit file whole; the five
-  journey files on a clean seed); the named mutants red at their cells;
-  the gates (validate strict, the vocabulary, typos at the recorded
-  count) green.
+  THE PRECONDITION: this batch's lane opens only after
+  `fix-narrow-tier-overflow` has closed (its landing `376f0bda`
+  re-pinned `attachmentBack.spec.ts`; one owner at a time, by order);
+  item 8 touches no file of that batch and may open ahead of it.
+- The landing's proof: `git diff <base>..<landing> -- web/src` is EMPTY
+  and no non-test Go file moves; the focused cells green (each touched
+  unit file whole; the FOURTEEN journey files on a clean seed, one
+  worker; item 8's Go test through the devtool); the named mutants red
+  at their cells; the gates (validate strict, the vocabulary, typos at
+  the recorded count) green.
 - Specs affected: `openspec/specs/test-strategy/spec.md` (two MODIFIED
   requirements), `openspec/specs/journey-battery/spec.md` (one MODIFIED
   requirement).
 - The items that return leave this change as ledger lines carrying
-  their evidence (design 8): the tree's other 109 post-law waits; the
-  thirteen void awaits in the narrow-tier batch's two journey files;
-  the seventeen other rule-shaped regular expressions of
-  `auditFixCluster2.spec.ts`; the leaker class's eighth file
-  (`milestones.spec.ts`); the second coding of the closing guard
-  (redundant, recorded); the teardown symptom's own reproduction under
-  the battery (the battery is its only oracle).
+  their evidence and their owner (design 8): the tree's other 116
+  post-law waits; the nineteen void awaits in the narrow-tier batch's
+  five files (its fix round's); the seventeen other rule-shaped
+  regular expressions of `auditFixCluster2.spec.ts`; the leaker class's
+  seventh file (`milestones.spec.ts`: that batch's zone; the helper
+  after it closes); the second coding of the closing guard (redundant,
+  recorded); the teardown symptom's own reproduction under the
+  battery; the three load-class server tests (the next server-red
+  batch's, by name).

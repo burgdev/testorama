@@ -81,12 +81,13 @@ on a green or on a red; a file's run SHALL leave no stubbed global
 behind it.
 A mounted wrapper is owed the same: no wrapper a cell mounts that
 bears a layer owner (a dialog, a popover, a sheet) SHALL outlive its
-own cell with a layer open or closing. A close in flight holds an exit
-timer that only the unmount clears, and fired past the environment it
-throws where no cell can name it; so a spec unmounts every wrapper it
-mounts in an afterEach, and that hook asserts the layer stack is empty
-once it has, so a leaked wrapper reds at its own cell
-(fix-test-mechanics-batch-2, the dialog exit-timer leaker).
+own cell, its registered cleanups run, with a layer open or closing.
+A close in flight holds an exit timer that only the unmount clears,
+and fired past the environment it throws where no cell can name it; so
+a spec unmounts every wrapper it mounts in an afterEach, that hook
+asserts the layer stack is empty once it has, and a leaked layer,
+named, is drained: a leak reds at its own cell alone, never the cells
+after it (fix-test-mechanics-batch-2, the dialog exit-timer leaker).
  Where a cell's body cannot be trusted to restore (a red
 path, a timeout whose `finally` waits for the body to settle), the
 hook that owns the stub's scope SHALL assert the stub is gone, so a
@@ -105,7 +106,8 @@ leaked stub reds at its own cell in every cell order.
   without unmounting the wrapper, and the file's afterEach wipes the
   body alone
 - **THEN** the hook that unmounts the spec's wrappers finds a layer
-  still on the stack and reds at that cell, naming it; the cell's
-  wrapper is mounted through the spec's tracking mount, and the
-  mutant that leaves one wrapper untracked reds there in every file
-  order
+  still on the stack and reds at that cell, naming it, and drains the
+  layer so the cells after it are judged on their own; a wrapper the
+  cell already unmounted, by its own hand or by a cleanup it
+  registered, is no leak; the mutant that leaves one wrapper untracked
+  reds at that cell alone, in every file order
