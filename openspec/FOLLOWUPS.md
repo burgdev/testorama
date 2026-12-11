@@ -30046,3 +30046,70 @@ two rulings; A4: 396 lines after the patches). THE ROSTER: RUNNING four
 (two on GLM-5.4: the narrow-tier spec, the popover spec's fix round; the
 UI re-review on GLM-5.3; the train check a process); PARKED the picker
 implementer. IN FLIGHT: three.
+
+## Beat (09:50, Dec 11): THE POPOVER SPEC's FIX ROUND LANDED (59b00437: the pins reach their oracles; the 390 reading MEASURED; the lane corrected its own probe); round 2 opened; the picker batch's final check green through its journeys
+
+THE SPEC's FIX ROUND (the spec's lane; rebased onto 27934f3a; one
+commit, four files: the design, the proposal, the tasks, the
+design-system delta; the web-ui-shell delta unchanged): the reviewer's
+29 patches by its own script (25 to the files, 4 to the assembler's
+spans; the deltas regenerated from the patched assembler byte-identical
+to the reviewer's patched copies before the rulings' edits). THE FOUR
+ITEMS' NEW ORACLES: F1 (P6): the stubbed box 100 to 374 reads no shift;
+grown to 100 to 474 it reads minus 92 (the replica: first nought, then
+minus 92); the row says why a box grown past the room is no proof (the
+left correction's word, minus 92 again); the mutant: no shift stands,
+the right edge 92 past the gutter. F2 (J3's 390 leg, the delta): the
+growth stays WITHIN the room, a 14 px block; the delta's WHEN carries it
+(the card no wider than the viewport less the gutter). O1: THE LIMIT
+SENTENCE ENTERS THE DELTA (a card wider than the room less the gutter is
+its host's content to bound: there the shift's last word is the left
+edge); the why in the design's section 4. O2, MEASURED on a build of the
+tip (binary e34f285a96a10cd6, both themes at 390 touch): the card 19.2
+to 378 (358.8 wide) grown exactly 14 px to 5.2 to 378 (372.8), no shift
+written, THE LEFT EDGE 2.8 PX PAST THE GUTTER, the document 390: J3's
+red reading, written into J3, the design, the delta's parenthetical, the
+proposal and task 5.3; the green (8.2 to 381, plus 3) the
+implementer's to measure. F3: the retake's condition is the PROP however
+it came to read true (the delta's sentence: a host that sets it true
+itself inside the fade is told nothing; its scenario's clause); P5c
+added and MEASURED GREEN ON THE TIP (the host's own open true 30 ms into
+the fade: the panel true, one layer, one report); its mutant (a flag for
+who began the close) reds with a second true. F4: the claim corrected in
+the design and its third hazard (an unfiltered observer chains in
+microtasks, its two style writes each a record, and never yields a
+frame); P8's cell bounds its read count. A CORRECTION OF THE LANE's OWN
+RECORD, found while measuring O2: the first growth probe's block text
+ran 267 px past its box and had added that much to every document width
+(1817, 1467, 945, 645); re-measured with a clean block on the tip's
+build: the card boxes stand (824 to 1550; 474 to 1200; minus 48 to 678;
+minus 348 to 378); the documents 1550 and 1200 (widened, the right edge
+out) at 1440 and 1100 and 820 and 390 (unwidened, the left edge out 56
+and 356 px) at 820 and 390; corrected in the design, the proposal, J3,
+the delta and task 5.3. THE SIX FOLDS applied verbatim. THE DELTAS cut
+from the current main spec, no drift: the popover keyboard contract
+none lost (205 gained); law L38 none lost (506 gained: the patches' 87
+and O2's measured parenthetical); modal containment none lost (303); the
+deltas check ok. THE GATES: validate strict valid (31 passed); the
+vocabulary gate OK (3141 files); the typos gate at the recorded two;
+THE DESIGN 399 LINES (the cap 400). LANDED (59b00437: four files inside
+its folder, no overlap). ROUND 2 OPENED (GLM-5.4: a round with logic
+fixes is the opus tier by A6, taken as PRE-REVIEW): A5, it approves or
+names a NEW logic defect in the fixed spots (the new box's separation
+under the landed order; the 2.8 px red's robustness; the corrected
+widths against the card boxes; the prop's sentence against the state
+machine; the bound against the tip's two writes; the deltas; A4 at 399).
+THE PICKER BATCH's FINAL TRAIN CHECK (pkm2 on 631be799): the builds and
+the cells green, THE WHOLE JOURNEY BATTERY green (rc 0, done 08:54), the
+unit-suite step running. THE LENS MARK corrected: the first mark keyed
+under the generic tool while the finding renders under its real id
+(typescript, the not-callable rule): the same class as the TorEntityId
+spec's mark of Dec 10 (a type server without the Vue plugin reads the
+dialog's import through the shim); re-marked under the real key with the
+rule; the project's own gate (vue-tsc with the plugin over the tests'
+project) run fresh on the tree: rc 0, no output; the live probe timed
+out twice under the journey battery's load (inconclusive, never a
+claim). THE ROSTER: RUNNING three (the narrow-tier spec and the popover
+spec's round 2 on GLM-5.4; the UI re-review on GLM-5.3); PARKED the
+picker implementer and the popover spec's lane until their approvals.
+IN FLIGHT: three.
