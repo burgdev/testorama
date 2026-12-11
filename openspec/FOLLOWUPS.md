@@ -31432,3 +31432,45 @@ stub's total, the fast-failing read, the never-settling pin within the
 bound; the deltas; the returns; item 8 first). THE ROSTER: RUNNING three
 on GLM-5.4 (the narrow-tier fix round; this round 2; the gate's
 implementation). IN FLIGHT: three.
+
+## Beat (20:36, Dec 11): THE SECOND TEST BATCH's SPEC APPROVED IN ROUND 2 WITH FOUR FOLDS (one in a generated delta: the lane's to apply through its assembler); item 8 moved first as Stage A; a null total proven to FALSE-GREEN the poll; the lens line resolved by a completed probe
+
+THE ROUND 2 (GLM-5.4; PRE-REVIEW; the worktree otherwise untouched; no
+listener left on its port): APPROVED-WITH-FOLDS, four, exact and grep-
+verifiable (eleven replacements, each matched uniquely on copies; the
+folded design 395 lines; the tasks 235). WHAT IT RAN: the deltas' check
+against the worktree (ok on both files; lost nought); its own character
+and word diff (three blocks: 523 to 672, 196 to 416, 208 to 328 words;
+lost nought); validate strict valid; the vocabulary clean; typos at the
+recorded two; THE RUNNER's ORDER READ IN ITS SOURCE (the setup files'
+beforeEach registered before the collection; the current test set before
+the spec's beforeEach, so a finished-probe registered in a setup file
+lands at the stack's noughtth index; afterEach before onFinished with
+its reverse: task 5.0's base re-probe runs after every cell's own
+cleanup: SOUND); the true class confirmed (seven files, 24 cells, 13
+timer-growing cells; six absorbed at 20 cells and 10 timers; the
+milestones spec at 4 and 3); the replay shape deterministic with its
+proof observable; ITEM 8's TAIL REPLAYED LIVE against a stub: a fixed
+nought settles in one round (4.1 s, three reads); A NULL TOTAL PRINTED
+AS NONE ALSO SETTLES (4.1 s): a FALSE GREEN unless the read demands a
+non-negative integer by name. THE FOUR FOLDS: (1) the journey-battery
+delta's DROPPED scenario restored (The journey brings the scroll about
+itself: the block 208 to 405 words, lost nought): a fold in a GENERATED
+delta: THE LANE's, through its assembler; (2) the design's section 3.8
+and the row 8 pins: the stub's default fixed integer nought and the end
+bound's quiet-time update (about 5 s: the journey law's L3); the read
+requiring a non-negative integer total by the route's name, a bad reply
+named; a test-only pacing knob for the never-settling pin inside the
+failed end bound instead of a 32 s spin; the unreadable pin failing
+fast (one read); the first mutant fixed; (3) and (4) as the record gives
+them: THE TASKS with ITEM 8 MOVED FIRST as Stage A and section 9 split
+into Stage A and Stage B (the rest's opening still gated on the
+narrow-tier close). SENT to the spec's lane (its clone reset onto the
+tip; the four folds; the assembler's check; A4): the last round before
+the approval is sealed; then the master lands its commit and opens ITEM
+8's LANE ALONE, FIRST (the gate's red). The reviewer archived. THE LENS
+LINE on the milestones spec RESOLVED: the live probe completed clean on
+the quiet box (the finding found and dropped by its false-positive mark:
+the check's own confirmation). THE ROSTER: RUNNING three on GLM-5.4 (the
+narrow-tier fix round; this spec's folds; the gate's implementation). IN
+FLIGHT: three.
