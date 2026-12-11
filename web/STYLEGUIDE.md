@@ -393,8 +393,8 @@ section for the living FLIP / expand / reveal demos.
   scoped to `.tor-type-v1`.
 - **24px** interactive hit area on fine pointers (32 controls, 28
   quick chips, 24 via the `::before` inset on 18px chips); a control
-  narrower than 24 inside a chip or a row takes the same inset as the
-  component's OWN rule under `@media (pointer: fine)`
+  narrower than 24 inside a chip or a row that wears `tor-hit` takes
+  the same inset as the component's OWN rule under `@media (pointer: fine)`
   (`position: relative` on the control,
   `::before { content: ''; position: absolute; inset: calc(50% - 12px) }`),
   never outside a media query (a bare component `::before` wins the cascade
