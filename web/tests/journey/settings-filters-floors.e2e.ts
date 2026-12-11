@@ -24,8 +24,8 @@
  * the floor gated to the coarse pointer). THE WORLD is the cell's own,
  * through the public API, idempotent and removed after: one filter group and
  * three saved filters left ungrouped. The theme by the ONE-navigation recipe
- * (fix round 1, UI-F3: the stored mode written from a light document of the
- * origin, the page navigated once). ON THE LANDING: RED at 390 (34, 34, 44).
+ * (fix round 1, UI-F3: the media emulated, the stored mode cleared before the
+ * app's scripts, the page navigated once). ON THE LANDING: RED at 390 (34, 34, 44).
  */
 import { expect, type Page } from '@playwright/test'
 import { test, appReady } from './helpers'
