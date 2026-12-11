@@ -29881,3 +29881,64 @@ appended and uncommitted, the findings printed); an empty amendment
 commit (a stash that swept the staged spec files) caught by its own
 result line and redone (43a0c7e8: the four files equal to the lane's
 tip, proven by blob hash).
+
+## Beat (08:30, Dec 11): THE PICKER BATCH's FIX ROUND LANDED (631be799: five items, 42 of 42 mutants red, the journey 44 green where 10 were red); its final train check and both re-reviews running; the doc fold landed (23ff222c)
+
+THE FIX ROUND (GLM-5.4; the same implementer; seven commits, the cells
+first; REBASED BY DIFF-PROOF: its branch reset onto the landed tip; its
+ten commits would have doubled the landing: the five zone files differ
+from the old tip by the master's ten comment lines alone, the eight test
+files not at all). F1: TorFilter.vue's binding drops the prevent
+modifier; the handler reads isComposing OR defaultPrevented, then
+preventDefault, then the cancel; ITS TWIN TorFilterLane.vue (a bracket
+group's lane inside the dialog's bar: one class) takes the same two
+tokens: before, unit red with the reviewer's facts (the ask true, the
+edit null, the focus on the bar's input; the lane alike); after, the
+ask, the dialog, the chip carrying the typed text, the focus on Keep
+editing, Keep editing keeps it (96 green); M36 and M37 red. F2: the
+switcher's watch(open) scrolls on the cached rows alone (rows present:
+the lazy first open keeps one call in all; the reviewer's bare line
+read two calls under a mock answering within the tick): before, unit
+red (no call at the reopen) and the journey's new reopen read red four
+times (the row 781 and 552 px under the fold); after, one call on the
+cursor's row, the row inside; M38 red; the journey mutant red four
+times. UI-F1: tabindex minus one on both lists: before, the DOM cells
+red and the inline walk at an overflowing list (1440 under the letter e;
+390 Status) rested its seventh Tab on the listbox; after, six nav rows
+then the Expert mode switch at both sizes; M39 and M40 red; the journey
+mutant red twice. UI-F2: the search a text field (the native cross goes
+with it; the run switcher's clear verb is the house pattern if a clear
+is wanted: QUEUED): before, the attribute cell red and pin 6's defects
+leg emptied (the typed ka to empty) at both sizes; after, kept; M41 red;
+the journey mutant red twice. UI-F3: THE TOKEN (the sticky head's
+height: its two paddings and one 2xs line at the body's line height, 30
+px) in tokens.css beside the picker's geometry, the scroll margin on
+the two pickers' rows (their style blocks alone; the links' style
+untouched): before, the source cells red and pins 12 and 13's hit test
+found the head at the row's middle (14 of 44 px visible); after, the row
+at its middle and its top, after the arrows' walk too; M42 and M43 red;
+the journey mutant red twice at 390. THE GATES: 654 passed in 23 files
+(the six specs, the ten law files, the pickers' families, the blocks
+spec); the mutants 42 of 42 (the first round's 34 re-run on this tree,
+M18 re-cut for the new handler shape); the journey 44 passed, none
+failed; the types, eslint, the token lint (121 refs with the new token),
+the vocabulary, validate, typos (2), the deltas check all green; four
+serves, four stops by recorded pid. LANDED (631be799: thirteen files,
+two new to the pathspec by the brief's letter: the twin and the token;
+no overlap; the landing's own cells 516 green in 15 files, no unhandled
+error; the token lint and eslint clean). THE DOC FOLD (A8; the code
+review's one letter in design 3: the value edit's cancel named among the
+guarded acts) landed (23ff222c; the design 400 lines, the cap). ITS
+FINAL TRAIN CHECK RUNNING (pkm2, port 8964, the whole unit suite in its
+spec step). BOTH RE-REVIEWS OPENED in parallel ON GLM-5.3 (A6: re-check
+rounds on the lighter tier; the strong pool kept for the two specs in
+flight): the code re-check reads only the five fixed spots and replays
+their mutants; the UI re-check measures only the three fixed spots live
+(the walk at an overflowing list; the typed search kept under a real
+composition; the row wholly below the head). ITS NOTE FOR THE QUEUE:
+the defects picker's clear affordance (the native cross gone with the
+search type: the house pattern is the run switcher's clear verb, if the
+design owes one). THE ROSTER: RUNNING four (two on GLM-5.4: the
+narrow-tier spec, the popover spec's review; two on GLM-5.3: the two
+re-reviews); PARKED the implementer until its change closes. IN FLIGHT:
+three.
