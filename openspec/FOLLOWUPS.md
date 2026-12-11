@@ -29061,7 +29061,7 @@ F3 THE WRAPPED LINES, MEASURED (five, ten and twenty-four members at
 next line's remove; WITH a row gap of 24 (the lines 44 apart) 39 of 39
 at least 44 by 44; a real tap three px inside a second line's remove
 removed the chip with zero failed fetches; F4 the create's order: P4
-and P8 red on the tip and green with the change, M11 reding both; F5
+and P8 red on the tip and green with the change, M11 reds both; F5
 THE OPENAPI pinned: P9 red on the tip, green with the zone, M12 reding
 P9 while the golden stays green. The five folds applied; the master's
 three calls done (the evidence README; the three glitched mutants re-run
