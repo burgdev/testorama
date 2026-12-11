@@ -29425,3 +29425,20 @@ classes; the pin's honesty; the delta word by word and true to the
 landed code; the law lines and the skill edits true and minimal; the
 gates. THE ROSTER: RUNNING (two on GLM-5.4: the picker batch's
 implementation; the micro's review). IN FLIGHT: three.
+
+## Beat (05:07, Dec 11): nothing changed; two lanes on the strong pool, both alive by their last update; the board sound
+
+THE BOARD: up five days; load 1.6; the demo 200 serving the dist's own
+bundle (index-Cy3YarTX.js: the test mechanics, the contrast sites and
+the phone tier live; the server defect held for the micro's landing);
+the disk alarm off; /home 84.0 percent (the threshold 88); the inhibitor
+held; both compile slots free; the tree clean and pushed (HEAD
+024aa7bc). THE ROSTER, READ BY THE NEW LAW (each lane's last update,
+not its status): RUNNING (two on GLM-5.4: the picker batch's
+implementation and the micro's review, each updated within the minute),
+PARKED (the micro's lane until its review's verdict; the server
+defect's implementer until its change closes); nothing finished,
+nothing unledgered; one scratch server, the picker lane's own.
+OPEN CHANGES: fix-house-picker-models-2 (in code) and
+fix-filter-group-membership-persist (landed, its close pending the
+micro). IN FLIGHT: three (with the micro).
