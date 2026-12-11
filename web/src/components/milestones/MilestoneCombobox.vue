@@ -187,8 +187,10 @@ function onOpen(v: boolean) {
  *  picker, the filter picker and the run switcher land from a watcher on
  *  the open). THE ORDER, read against TorPopover's `openNow`: the engine
  *  emits `update:open` and THEN queues its own K2 call (`nextTick(() =>
- *  panel.focus())`) on the flush promise; this watcher's callback runs
- *  INSIDE the flush and chains its own call on that same promise,
+ *  panel.focus())`; since fix-popover-engine-retake `nextTick(focusPanelInPlace)`,
+ *  the panel focused with `preventScroll`) on the flush promise; this
+ *  watcher's callback runs INSIDE the flush and chains its own call on that
+ *  same promise,
  *  second: the panel first, the field after it. A focus call awaited
  *  INSIDE the `update:open` handler is chained FIRST and undone by the
  *  engine's (the tip, measured: every open rested focus on the panel,
