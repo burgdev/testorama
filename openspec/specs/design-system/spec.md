@@ -1798,8 +1798,13 @@ read the field row's picked pair (the accent fill and the active text
 colour, at least 4.5:1 in each theme), never its name's colour on the
 hover fill.
 The list SHALL be one listbox
-whose options ARE the row buttons (each focusable, named by its content,
-carrying its `aria-selected`, its row id and the inset ring, and holding
+whose options ARE the row buttons (each named by its content, NO TAB STOP:
+`tabindex="-1"`, the arrows and the pointer the road to every row and the
+search the panel's first tabbable control, the gallery's rows and the nav's
+its other stops (openspec fix-house-picker-models-2: measured before it, 4 of
+the panel's 10 tabbables at rest and 24 of 29 under a search were option
+buttons, where the arrows and the letters were dead), carrying its
+`aria-selected`, its row id and the inset ring, and holding
 no focusable child; under a coarse pointer the option's painted box
 stands at least 44 px tall through the role's floor, 32 px on a fine
 pointer, every tap on a row lands on that row, and the rows do not
@@ -2101,12 +2106,14 @@ it fires.
 
 - **THEN** `aria-allowed-role`, `nested-interactive` and
   `aria-required-children` read zero: each option is its row's own
-  button (focusable, named by its content, `aria-selected` on it, its
-  row id serving the keyboard walk's scroll and its inset ring), the
+  button (no tab stop, `tabindex="-1"`, named by its content,
+  `aria-selected` on it, its row id serving the keyboard walk's scroll
+  and its inset ring), the
   list items, section heads and the note's list item carry no role of
   their own (presentational), and the "No matching field." note reads
-  as no option; Tab still reaches the rows and Enter on a focused row
-  picks it; under a coarse pointer each option's painted box stands at
+  as no option; the arrows on the search reach every row and Enter picks
+  the cursor's row, a row's press picking it (the scenario "The options
+  are no tab stops"); under a coarse pointer each option's painted box stands at
   least 44 px tall through the role's floor, 32 px on a fine pointer,
   every tap on a row lands on THAT row, and the rows' boxes do not
   overlap; where an option wraps a button again or a list item takes
@@ -2252,6 +2259,29 @@ it fires.
   cursor's state a position the kept-row cell reds; with the settle
   leaving the cursor on the none row the finding's cell reds; with each
   word dropped its read reds
+
+#### Scenario: The options are no tab stops
+
+- **WHEN** the add-level picker opens on Test runs by a pointer press, by
+  Enter and by Space, at 1440 with a fine pointer and at 390 with touch, in
+  the light and in the dark theme, its registries landed; a chip's picker
+  alike at 1440; and the reader presses Tab from the search until the panel
+  closes, Shift+Tab from the search, and Tab from the trigger while the panel
+  is open; the panel's tabbable controls are counted by the engine's reader
+
+- **THEN** every option carries `tabindex="-1"` and none is among the panel's
+  tabbable controls (the search, the gallery's rows, the star where it shows
+  and the nav's four rows alone); Tab from the search rests on each of them in
+  turn and the next Tab closes the panel on the first tabbable control after
+  the trigger, never on an option; Shift+Tab from the search closes it on the
+  trigger; Tab from the trigger enters the search; the arrows on the search
+  walk every row and Enter picks the cursor's row, and a row's press picks it
+  as before; axe over the panel reads zero violations in each state (on the
+  tip before this change: ten tabbables at rest, four of them option buttons,
+  nine stops before the closing Tab, and twenty-nine under a search, twenty-four
+  of them options; an option's `tabindex` dropped: the walk stands on that row;
+  the gallery's or the nav's rows made untabbable too: a control of the panel
+  is no longer reached and the walk's count reds)
 
 ### Requirement: The chart form switch pattern
 Every chart widget whose family offers more than one form SHALL carry a form trigger in its header wherever the widget's `...` menu renders: an icon button wearing the registered `chart-form` glyph (Lucide's combined chart: a chart's kinds; owned by no entity and by no widget type) and a chevron, labelled "Chart form: <form>", opening a `TorPopover` menu of the family's forms as text rows with roving focus and the current form checked. The trigger SHALL NOT render where the `...` menu does not (the TV board, the single-widget surface, the builder). THE FORM TRIGGER SHALL BE VISIBLE AT REST AT EVERY TIER (no hover or focus reveal) and SHALL carry a `title` equal to its label, so a pointer hover names it as a screen reader does; the `...` menu alone keeps the reveal: hidden at rest and shown on hover and focus-within from 1024 up, always visible below 1024 (no hover on touch). Under a coarse pointer the trigger and the `...` menu button SHALL wear `.tor-hit`, and the header that carries them SHALL yield its own top padding to the 44px box (the box takes the row from the card's edge and the title centres on it); a header that carries no tools (the TV board's, the single-widget surface's) SHALL keep its 8px. The trigger's glyph SHALL be the registered `chart-form`: a NAME registered for an installed Lucide glyph under the icon laws (Allure has no chart-form concept, so Lucide carries it; imported in `TorIcon.vue` alone, the one path) (a package glyph registered by name: never a custom icon, never an entity's and never a widget type's mark), worn by every form alike (never a glyph per form). A widget whose resolved form differs from its document's SHALL wear a muted "your view: <form>" mark in the widget's mark slot.
@@ -3632,4 +3662,140 @@ its own change, never a list and never a waiver.
   step-up, under 4.5:1 by the row's 0.7 opacity (about 3.2:1 in both
   themes), an inactive component's text (WCAG 1.4.3's exception), and
   no pin measures it
+
+### Requirement: The cursor's row is seen wherever the cursor settles
+
+A SEARCH-FIRST PICKER SHALL SCROLL ITS CURSOR'S ROW INTO VIEW WHEREVER THE
+CURSOR COMES TO REST BY THE PICKER'S OWN HAND: at the open (the home row: the
+run's own milestone, the current testrun), on every settle of the listed
+rows (a search typed or cleared a letter at a time, a scope toggled, the
+remembered row's return, the rows landing, a group switched) and under the
+arrows, as the arrows already did. The pointer's hover SHALL NOT scroll: the
+row the pointer rests on is seen by construction. The law binds the five
+hosts whose search names its cursor over a list that can overflow: the
+milestone picker, the run switcher, the grouping picker, the filter picker
+and the defect picker (openspec fix-house-picker-models-2: the deliberate
+improvement the milestone picker's code review queued as a candidate ruling;
+that picker's own block ties the scroll to the arrows and stands as written,
+the arrows keeping theirs). THE DEFECT PICKER's HOME IS ITS FIRST PICKABLE
+ROW: a fresh answer SHALL park the cursor on the first row that is not linked
+(a linked row is listed, named and marked, never the cursor's home), and
+nowhere while every row is linked. THE WHY: the search names the cursor's
+row through `aria-activedescendant`, and a reader following that name is told
+a row the list does not show; Enter commits an unseen row, and the first
+arrow jumps the list from a place the reader never saw. Measured before this
+change on the tip, in Chromium at 1440 with a fine pointer and at 390 with
+touch, in both themes, alike in each: the milestone picker opened on an
+assigned run whose row sat last of thirteen with its list at scroll top 0,
+the row 163 px (1440) and 332 px (390) below the list's bottom edge; the run
+switcher, its scope widened to every testrun, held the cursor on the current
+testrun, row 21 of 21, 900 px and 644 px under the fold, and a cleared search
+returned it to its remembered testrun 262 px and 138 px under; the filter
+picker at 390, a search cleared, rested the cursor on the first row while
+the list kept its scroll, the row 74 px above the top edge; the grouping
+picker at 390, a narrowed search, rested it 29 px above the edge; the defect
+picker's fresh answer left the cursor nowhere while later rows were pickable
+(one linked row first: nowhere with two pickable rows after it; five first:
+nowhere with three), and the park it owed put the cursor on the sixth row,
+at 390 the first row wholly under the fold.
+
+#### Scenario: The milestone picker opens on a row it shows
+
+- **WHEN** a run assigned the last-listed of thirteen milestones opens the
+  milestone picker by a pointer press, for the first time (its list still to
+  load) and again with its rows cached, at 1440 with a fine pointer and at
+  390 with touch, in the light and in the dark theme; the cursor's row and
+  the list's box are read after each open, then ArrowDown is pressed
+
+- **THEN** at each open the cursor rests on the run's own row (the search
+  names it, it is the one selected option) and the row lies whole inside the
+  list's box, the list scrolled to it (163 px at 1440 and 332 at 390 on the
+  spec lane's world: the row whole inside the box is the law, the pixels the
+  fact the cell reads); ArrowDown
+  wraps to the first row, shown as before (on the tip before this change the
+  list opened at scroll top 0 with the cursor's row under the fold; the
+  settle's scroll dropped: the row is under the fold again, the journey cell
+  reds; the scroll run before the lazy rows render: nothing is scrolled and
+  the cell reds alike)
+
+#### Scenario: The run switcher's settle shows the cursor's row
+
+- **WHEN** the report of the project's oldest testrun opens the run switcher,
+  its list holding more testruns than its box shows (its overflow read as a
+  fact), and the scope is widened to every testrun; and once, widened, a
+  search is typed, four ArrowDowns walk the matches and the search is cleared
+  a letter at a time; each at 1440 and at 390 with touch, in each theme
+
+- **THEN** after the toggle the cursor rests on the current testrun (its row
+  read as a fact: 21 of 21 on the spec lane's world) and the row lies whole
+  inside the list's box (the list scrolled 900 px at 1440, 644 at 390); after the cleared search the
+  cursor rests on the testrun it walked onto and its row lies inside the box
+  (262 px and 138 px under the fold on the tip before this change); with the
+  scroll kept to the arrows alone both cells red with the list at scroll top 0
+
+#### Scenario: A cleared search shows the cursor's row in the filter picker
+
+- **WHEN** the filter picker shows the Status group at 390 with touch, in each
+  theme, its list overflowing (read as a fact), "s" is typed, nine ArrowDowns
+  walk the matches and the search is cleared
+
+- **THEN** the cursor rests on the first listed row and the row lies whole
+  inside the list's box (the list back at its top; on the tip before this
+  change the list kept 105 px of scroll and the row sat 74 px above the top
+  edge); with the settle's scroll dropped the cell reds; at 1440, where the
+  list fits, nothing scrolls
+
+#### Scenario: A narrowed search shows the cursor's row in the grouping picker
+
+- **WHEN** the add-level picker's Label group lists more fields than its box
+  shows at 390 with touch, in each theme, "label." is typed, fifteen
+  ArrowDowns walk the list and "t" narrows it to a list that still overflows
+
+- **THEN** the cursor rests on the third match and the row lies whole inside
+  the list's box (on the tip before this change the list kept its scroll and
+  the row sat 29 px above the top edge); with the settle's scroll dropped the
+  cell reds
+
+#### Scenario: The defect picker parks on a pickable row and shows it
+
+- **WHEN** the defect picker's search answers one linked row first and two
+  pickable rows after it, and once five linked rows first and three pickable
+  ones after them (eight candidates), at 1440 with a fine pointer and at 390
+  with touch, in each theme; Enter is pressed on the parked row
+
+- **THEN** the cursor rests on the FIRST PICKABLE row (the second, then the
+  sixth), named by the search and the one selected option, never on a linked
+  one, and at 390 the sixth row lies whole inside the list's box (it sat the
+  first row under the fold); Enter on it attaches that defect; a search whose
+  every row is linked rests the cursor nowhere and Enter is quiet (on the tip
+  before this change the cursor rested nowhere in both answers while later
+  rows were pickable, and ArrowDown from nowhere took the linked row, where
+  Enter is quiet; the park back to the first row when that row is pickable:
+  the cell reds with the cursor nowhere; the park on the first row whatever
+  its link: the parked row reads `aria-disabled` and the cell reds; the
+  settle's scroll dropped: the 390 cell reds with the row under the fold)
+
+#### Scenario: The hover moves the cursor and never the scroll
+
+- **WHEN** a list overflows and the cursor rests on a row the arrows scrolled
+  to, then the pointer rests on another visible row near the list's edge,
+  in the grouping picker, the filter picker and the run switcher
+
+- **THEN** the cursor moves to the pointed row and the list's scroll top does
+  not move (a guard, green before this change; the scroll bound to the hover:
+  the list jumps under the pointer and the cell reds)
+
+#### Scenario: The settle's scroll in the unit tier
+
+- **WHEN** the five components mount with their rows' `scrollIntoView`
+  stubbed, where nothing lays out, and a settle comes to rest on a row (the
+  milestone picker's lazy answer landing on an assigned run; the run
+  switcher's scope toggled; a search cleared in the grouping and the filter
+  pickers; the defect picker's answer landing on pickable rows)
+
+- **THEN** the row the cursor rests on is the element whose `scrollIntoView`
+  was called, once per settle, after its row renders (never before: the
+  milestone picker's first load stubs no call until the rows exist); with the
+  call dropped from a settle its cell reds, and with it moved ahead of the
+  rows the cell reads no call
 

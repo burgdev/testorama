@@ -133,7 +133,11 @@ active nav row keeping its active text colour) and the dimmed nav row's
 label and count under the pointer; its dimmed nav row's count SHALL NOT
 be faded by opacity (L22: it reads the muted tier, as its label does).
 Its list, while it holds a row, SHALL be one listbox whose options ARE the row buttons (each
-focusable, named by its content, carrying its `aria-selected`, its row
+named by its content, NO TAB STOP: `tabindex="-1"`, the arrows and the pointer
+the road to every row, the search the panel's first tabbable control and the
+nav rows its last (openspec fix-house-picker-models-2: measured before it,
+11 of the panel's 17 tabbables were option buttons, where the arrows and the
+letters were dead), carrying its `aria-selected`, its row
 id and the inset ring, and holding no focusable child), its list items and section heads presentational (no role of their own), and Enter on the search with the
 keyboard's cursor on a row SHALL open that row's value step. THE LISTBOX SHALL
 EXIST WHILE IT OWNS AN OPTION (openspec fix-filter-picker-empty-listbox): the
@@ -289,8 +293,8 @@ layer, the engine unmounted (the save form and the named card, absolute over the
 
 - **THEN** `aria-allowed-role`, `nested-interactive` and
   `aria-required-children` read zero: each option is its row's own
-  button (focusable, named by its content, `aria-selected` on it, its
-  row id serving the keyboard walk's scroll and its inset ring), the
+  button (no tab stop, `tabindex="-1"`, named by its content, `aria-selected`
+  on it, its row id serving the keyboard walk's scroll and its inset ring), the
   list items and section heads carry no role of their own (presentational), the
   "No matching field." note reads as no option, and the value step opens for
   the cursor's row; where an option wraps a button again or a list item takes
@@ -633,6 +637,29 @@ layer, the engine unmounted (the save form and the named card, absolute over the
   their moments; with the cursor's state a position the kept-row cell reds;
   with the landing not called the landing cell reads the body (jsdom: the
   search unmounted, nothing focused); with a word dropped its read reds
+
+#### Scenario: The options are no tab stops
+
+- **WHEN** the filter picker opens on Test runs by Enter on the add verb, on a
+  page surface and once inline in the expand dialog at 1440, at 390 with
+  touch alike, in each theme, a group's list showing; and the reader presses
+  Tab from the search until the panel closes, Shift+Tab from the search, and
+  Tab from the add verb while the panel is open
+
+- **THEN** every option carries `tabindex="-1"` and none is among the panel's
+  tabbable controls (the search and the nav's rows, the saved rows where the
+  Saved pane shows, alone); Tab from the search rests on each nav row and the
+  next Tab closes the panel on the first tabbable control after the filter's
+  root, never on an option; Shift+Tab from the search closes it on the bar's
+  input; Tab from the add verb walks the bar's controls, enters the search and
+  goes on as from it; inline the walk leaves the picker for the dialog's next
+  control after the nav's rows; the arrows on the search walk every row and
+  Enter opens the cursor's value step, and a row's press opens it as before;
+  axe over the panel reads zero violations in each state (on the tip before
+  this change: seventeen tabbables, eleven of them option buttons, sixteen
+  stops before the closing Tab; an option's `tabindex` dropped: the walk
+  stands on that row; the nav's rows made untabbable too: a group can no
+  longer be reached by Tab and the walk's count reds)
 
 ### Requirement: The one-height token law
 
