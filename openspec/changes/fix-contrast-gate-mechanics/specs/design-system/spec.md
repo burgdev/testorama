@@ -144,7 +144,7 @@ being the queued cross-file arm's letter):
   drops top-level text in silence, so a rule outside a block never reaches
   the built CSS and no style reader that reads the blocks sees it.
 
-THE LAW's GRAMMAR SHALL ALSO CARRY THREE LINES OF THE TEMPLATE ARM'S OWN
+THE LAW's GRAMMAR SHALL ALSO CARRY TWO LINES OF THE TEMPLATE ARM'S OWN
 READING (fix-contrast-gate-mechanics; G7, the letter once queued behind
 G8's, lands here):
 - G7 (L21, the cross-file arm): a component mounted in a `.vue`'s
@@ -155,42 +155,48 @@ G8's, lands here):
   a tag the parent does not import states nothing. A component's ROOT
   BRANCHES are its template's first top-level element and every
   top-level element continuing its conditional chain (`v-else-if`,
-  `v-else`), a branch's root being the branch's element when it carries
-  a static class and else the first element along its first-child chain
-  that does; its ROOT CLASSES are the static classes every root branch
-  carries. A MUTED ROOT RULE is a rule of the component's style
-  declaring `--color-text-muted` whose every comma part is one
-  class-only compound of its root classes. The arm SHALL read the
-  rule's class under the mount's placements as the per-file arm reads
-  them; a placement on the mount's own element is withdrawn by G1, one
-  under an ancestor's fill by G5's line read in the PARENT's file (the
-  child's root class the muted part), and no other muted rule of the
-  child on that root carries as many classes as the step-up's two
-  compounds. A violation SHALL name the parent's file and the mount's
-  line, its remedy the step-up in the fill's own file or the child's
-  root carrying its ink: never a list and never a waiver. The arm reads
-  fills at rest alone (the transient list): a hover-only fill yields no
-  placement and needs no step-up. NOT READ, each a limit: a muted rule
-  on a class only some root branches carry; the child's muted rules on
-  descendants; a component whose root branches share no class; a fill
-  of a grandparent.
-- THE OWN BACKGROUND (L21): a muted block's own `background` SHALL
-  withdraw a placement under a fill ancestor only when the declared
-  value is a surface: one `var(--color-bg-…)` token, or an opaque
-  colour literal (a 3- or 6-digit hex, a named colour that is no
-  keyword). `none`, `transparent`, the keywords, an alpha literal, a
-  function and any other token SHALL keep the placement (the ancestor's
-  fill is the ground, whatever the wash); a placement on the muted
-  element's own element through its own fill rule is withdrawn as
-  before.
+  `v-else`); a branch's root is the branch's element when it carries a
+  static class and else the first element along its first-child chain
+  that does, the chain running only through a built-in wrapper
+  (`template`, `Transition`, `TransitionGroup`, `Teleport`, `Suspense`,
+  `KeepAlive`, `component`, `slot`) or another component's mount, never
+  through a plain element; its ROOT CLASSES are the static classes
+  every root branch carries. A MUTED ROOT RULE is a rule of the
+  component's style declaring `--color-text-muted` whose every comma
+  part is one class-only compound of its root classes, not waived, not
+  disabled, declaring no `background` of its own, and carried by a root
+  branch that bears words (the per-file words test on the child's
+  template: text or a mustache; an icon-only root states nothing). The
+  arm SHALL read the rule under the mount's placements as the per-file
+  arm reads them; a placement on the mount's own element is withdrawn
+  by G1 as it stands, one under an ancestor's fill by G5's line, read
+  per comma part of the rule in the PARENT's file (that part's last
+  compound the step-up's second), with no contender among the parent's
+  muted rules, no muted rule of the parent an id, and no other muted
+  rule of the child that can sit on that root (every comma part a
+  class-only compound of its root or branch classes) carrying at least
+  as many classes as the step-up's two compounds. A violation SHALL name the parent's file
+  and the mount's line, its remedy the step-up in the fill's own file
+  or the child's root carrying its ink: never a list and never a
+  waiver. The arm reads fills at rest alone (the transient list): a
+  hover-only fill yields no placement and needs no step-up. NOT READ,
+  each a limit: a muted rule on a class only some root branches carry;
+  the child's muted rules on descendants and icon-only roots; a rule
+  declaring its own background; a component whose root branches share
+  no class; a fill of a grandparent.
 - THE MUTED RULE's KEY (L21): a muted rule whose every comma part is
   class-only compounds joined by the descendant combinator SHALL read
   the placements of the words-bearing elements carrying every class of
   a part's last compound, their ancestors carrying in order the classes
-  of that part's earlier compounds, every part read; any other part (a
-  type, an id, an attribute, a pseudo-class, another combinator) keeps
-  the landed reading: the first class token of the rule's last part's
-  last compound.
+  of that part's earlier compounds, every part read; and each placement
+  SHALL be withdrawn only by the line read against the part that found
+  it: G1 as it stands for a placement on the element's own fill rule
+  (the fill rule's last compound carrying the part's last compound's
+  first class plus at least one more, and painting its own colour),
+  G5's for one under an ancestor's fill (never the rule's last part
+  alone, never every part at once). A rule with a part that is not
+  class-only keeps the landed reading: the first class token of the
+  rule's last part's last compound.
 
 #### Scenario: Every known list is empty
 
@@ -411,117 +417,21 @@ G8's, lands here):
 
 #### Scenario: A mounted component's muted root under a parent's fill is read
 
-- **WHEN** a component whose root carries a class with a muted rule on it is mounted, by the parent's own import, inside an element carrying a law fill at rest, and the parent's file declares no step-up
-- **THEN** L21 fails naming the parent's file and the mount's line; with a step-up of the fill's compound then the child's root class, declaring a colour of its own, declared in the parent's file, it passes; with the arm removed the violating shape passes, and a step-up declared in the child's file, a hover-only step-up, one carrying an intermediate compound or a contender in the parent keeps the hit
-- **AND** a muted rule on a class only some root branches carry, a muted descendant rule of the child, a mount under a hover-only fill, a mount under no fill and a tag the parent does not import pass (the limits, pinned as choices)
+- **WHEN** a component whose single root bears words and carries a class with a muted rule on it is mounted, by the parent's own import, inside an element carrying a law fill at rest, and the parent's file declares no step-up
+- **THEN** L21 fails naming the parent's file and the mount's line; with a step-up of the fill's compound then the child's root class, declaring a colour of its own, declared in the parent's file, it passes; with the arm removed the violating shape passes, and a hover-only step-up, one carrying an intermediate compound or an extra class, a contender in the parent, an id in a parent's muted rule, a second filled ancestor without its step-up, a step-up declared in the child's file, and a child's other muted rule on the root with at least as many classes as the step-up's two compounds each keep the hit
+- **AND** a muted rule on a class only some root branches carry, a muted descendant rule, an icon-only root, a root rule declaring its own background, a mount under a hover-only fill, a mount under no fill, a tag the parent does not import, root branches sharing no class, and a classless plain root's descendant class pass (the limits, pinned as choices)
 
 #### Scenario: The cross-file arm reads zero on the landing tree
 
 - **WHEN** the widened scan reads the tree after fix-contrast-gate-mechanics
-- **THEN** L21 reads no unlisted violator over the ten components that carry a muted root rule and their 87 mounts; four mounts sit under a fill at rest (`ResultDefectLinks.vue`'s option row under `.rdl-cand.active` and match row under `.rdl-primary`, `ResultDefectsTab.vue`'s two selected rows under `.rdt-row.sel`), each withdrawn through the step-ups fix-entity-id-prefix-on-fill landed
-- **AND** with the match row's or the option row's at-rest part dropped the scan reads one naming the file and the mount's line, with the Defects tab's at-rest part dropped two, and with the id's root back to the secondary tier the four vanish
-
-#### Scenario: An own background withdraws an ancestor's placement only when it paints a surface
-
-- **WHEN** a muted rule declares its own `background` and sits under a fill ancestor
-- **THEN** `none` and `transparent` keep the hit (the shape that passed at the tip: the compare table's and the compare mode view's "Set as base" verbs were hidden by it) and one `--color-bg-*` token or an opaque colour literal withdraws it; a function, an alpha literal, the keywords and a non-law wash keep it; a placement on the muted element's own element through its own fill rule is withdrawn as before
-- **AND** with the exemption restored the `none` fixture passes, and with the surface letter widened to any value but `none` and `transparent` the gradient and the wash fixtures pass
+- **THEN** L21 reads no unlisted violator, and the mounts of `TorEntityId` under a fill at rest are four (`ResultDefectLinks.vue`'s option row and match row, `ResultDefectsTab.vue`'s two selected rows), each withdrawn through the step-ups fix-entity-id-prefix-on-fill landed
+- **AND** with the match row's or the option row's at-rest part dropped the scan reads one naming the file and the mount's line, with the Defects tab's at-rest part dropped two; with the id's root back to the secondary tier the arm reads nothing of the id and the violation count stays at zero, so only the arm's placement count (the four gone) and the fixture red
 
 #### Scenario: A muted rule reads the placements of the elements its own parts match
 
-- **WHEN** a muted rule's comma part names classes that other elements carry in part (a connector `.tok.conn` beside filled `.tok.sel` chips; the evidence rows' `.chiprow .kind` beside the match row's `.kind`), or its first part names a word its second does not (`.row .x, .row2 .y`)
-- **THEN** the arm reads the connector no placement and the evidence rows' badge none under the match row's fill, and reads BOTH parts' words (a step-up missing on the first flags it); with the first-class key restored the connector flags, with the last part alone read the unstepped first part passes
-
-### Requirement: The contrast gate's rule readers read a selector wherever it stands in its rule
-
-The contrast gate's rule readers SHALL read a selector in ANY position
-of its rule's selector list (`web/tests/statusContrast.spec.ts`:
-`ruleHas` and `ruleDecl`, the live words' and the switcher's quiet
-words' measured walk). A rule's selector list SHALL be split on the
-commas outside every bracket and quote, and a part SHALL match whole
-(`.a .y` is not `.a .y-x`; a comma inside `:is()` or an attribute's
-value is no separator). `ruleHas` SHALL be true when a rule's list holds
-the selector and the rule's body holds the declaration; `ruleDecl` SHALL
-return the property's last declaration in document order over every rule
-whose list holds the selector, and null when none does. The
-three-selector rule of the switcher's quiet words SHALL read collapsed
-onto one line as it reads with each selector leading its own line, and a
-later one-line comma group that re-paints a winner SHALL be read (the
-last rule wins), where the leading-only readers returned the stale
-earlier value and the gate stayed green while the page painted the
-pulse.
-
-THE GATE's OTHER READERS READ THE CASCADE's OWN SHAPES
-(fix-contrast-gate-mechanics). The resolver SHALL be one chain over
-block maps in the cascade's order: the theme blocks of tokens.css,
-brand.css and the package for the theme, then the three sheets'
-top-level `:root` blocks in the same order; a name resolves to the
-first block declaring it, a `var()` reference through the same chain,
-and a name no block declares throws. The root reader SHALL take a
-sheet's top-level `:root` blocks alone: a `:root` block nested in an
-at-rule is not read. The hex-hued wash's reader SHALL require one
-whitespace or more between the hash token and the percentage (a hash
-token glued to its percentage is no wash: the browser drops the
-declaration); the three `var()` shapes keep their zero-width reading,
-which the browser accepts. The walk SHALL name a one-layer stack in
-the singular and a multi-layer stack in the plural.
-
-#### Scenario: A selector behind another on one line is read
-
-- **WHEN** a rule's selector list stands on one line (`.a .x, .a .y {
-  color: var(--t); }`) and the readers are asked for `.a .y`
-- **THEN** `ruleDecl` returns `var(--t)` and `ruleHas` is true for its
-  declaration; with the leading-only matchers restored the readers return
-  null and false
-
-#### Scenario: A later comma group wins
-
-- **WHEN** a rule of `.a .y` declares `var(--one)` and a later rule whose
-  list holds `.a .y` behind another selector on one line declares
-  `var(--two)`
-- **THEN** `ruleDecl` returns `var(--two)`; with the leading-only
-  matchers restored it returns `var(--one)` (the false green)
-
-#### Scenario: Nothing over-reads
-
-- **WHEN** the readers are asked for `.a .y` over a source holding
-  `.a .y-x` alone, for `.y` over `.a:is(.y, .z)`, and for a rule with no
-  such selector; then for `.a:is(.y, .z)` and `.y[data-x='a,b']`, each
-  whole, over a source holding it
-- **THEN** the first three read null and false; the two whole selectors
-  read their rule's value — a comma inside `:is()` or an attribute's
-  value is no separator, and a reader split on every comma finds no
-  such selector
-
-#### Scenario: The standing sites read as before
-
-- **WHEN** the gate runs its live-word and quiet-word sites over the
-  tree's own files
-- **THEN** every measured pair and every source law that stands today
-  reads the same value, none skipped
-
-#### Scenario: The resolver reads the cascade's order over the three sheets
-
-- **WHEN** a name is declared in a root block of one sheet and a theme block of another, or in the root blocks of two sheets, or in one theme block alone
-- **THEN** over synthetic maps the theme block's value wins in its theme and the later sheet's among roots; a name only in the package's light block throws in the dark theme; on the tree `--color-change-transition-duration` resolves to 120ms in both themes (at the tip it threw naming `--tor-motion-fast` through both resolvers)
-- **AND** with the landed order restored (a root before the package's theme block) the first read reds
-
-#### Scenario: The root reader takes the top-level blocks alone
-
-- **WHEN** tokens.css declares the five motion tokens, `--tor-shift`, `--tor-shift-pane` and `--tor-scale-pop` in the reduced-motion wall's root block and `--tor-tree-indent` in the 640 wall's
-- **THEN** the reader holds their top-level values (120ms, 200ms, 320ms, 600ms, 1600ms, 4px, 8px and 24px) and no `--tor-scale-pop`; with the nested blocks read again the motion tokens read 80ms and the transition token 80ms
-
-#### Scenario: A hash token glued to its percentage is refused
-
-- **WHEN** the hex-hued slot's literal is spelled `#8a5a0610%` or `#facc1512%` (a hash token of eight digits and a stray percent, which the browser drops: nothing painted)
-- **THEN** the reader returns null and both sites skip, counted, and the walk reds; the landed literals (`#8a5a06 10%` light, `#facc15 12%` dark), a tab or a newline between, and the zero-width `var(--hue)10%` still read
-- **AND** with the whitespace optional again the glued string measures a 10 percent wash
-
-#### Scenario: The walk names a one-layer stack in the singular
-
-- **WHEN** the third batch's walk prints its twenty-four lines
-- **THEN** the eight one-layer lines (S1, S2, T1, T2 in both themes) read "on the <kind> fill over" and the sixteen others "on the <a> then <b> fills over", every ratio and composite as before
-- **AND** with the plural restored the eight red the walk's line pin; with the singular everywhere the other eight sites red
+- **WHEN** a muted rule's comma part names classes that other elements carry in part (a connector `.tok.conn` beside filled `.tok.sel` chips; the evidence rows' `.chiprow .kind` beside the match row's `.kind`), or its parts name words under different fills (`.row .x, .row2 .y`)
+- **THEN** the arm reads the connector no placement and the evidence rows' badge none under the match row's fill, reads BOTH parts' words (a step-up missing on the first flags it; a clean pair passes), and withdraws a placement only by the line read against the part that found it
+- **AND** with the first-class key restored the evidence rows' badge flags, with the last part alone read the unstepped first part passes, with the landed check across every part restored the clean pair flags, and a two-class muted part under its own element's fill keeps G1's standing reading (`.navrow.dim` beside `.navrow.active`)
 
 ### Requirement: An entity id's prefix steps on every fill that reaches it
 
@@ -668,4 +578,52 @@ line.
 #### Scenario: The scanner reads the id's muted root under its hosts' fills
 
 - **WHEN** the L21 scan reads the tree after fix-contrast-gate-mechanics
-- **THEN** the four mounts of the id under a fill at rest are each withdrawn through its host's step-up and the scan reads zero; with the match row's at-rest part (`.rdl-primary .tor-eid`) dropped the scan reads one naming `ResultDefectLinks.vue` and the mount's line, and with the id's root back to the secondary tier the arm reads nothing of the id
+- **THEN** the four mounts of the id under a fill at rest are each withdrawn through its host's step-up and the scan reads zero; with the match row's at-rest part (`.rdl-primary .tor-eid`) dropped the scan reads one naming `ResultDefectLinks.vue` and the mount's line; with the id's root back to the secondary tier the arm reads nothing of the id and the violation count stays at zero (blind), which the arm's placement count and the fixture red
+
+## ADDED Requirements
+
+### Requirement: The contrast gate's resolver, literal readers and walk read the cascade's own shapes
+
+The contrast gate's resolver SHALL be one chain over block maps in the
+cascade's order (`web/tests/statusContrast.spec.ts`): the theme blocks
+of tokens.css, brand.css and the package for the theme, then the three
+sheets' top-level `:root` blocks in the same order, the package's its
+`:root` blocks alone; a name resolves to the first block declaring it,
+a `var()` reference through the same chain, and a name no block
+declares throws. The gate's declaration reader SHALL end a declaration
+on its semicolon or on its block's close (the package's minified root
+blocks lost their last property: `--font-size-xs`,
+`--palette-slate-night-darken-5-28` and
+`--color-change-transition-duration`), and its root reader SHALL take
+a sheet's top-level `:root` blocks alone: a `:root` block nested in an
+at-rule is not read. The hex-hued wash's reader SHALL require one
+whitespace or more between the hash token and the percentage (a hash
+token glued to its percentage is no wash: the browser drops the
+declaration); the two `var()` shapes of the three `color-mix` literal
+regexes keep their zero-width reading, which the browser accepts. The
+walk SHALL name a one-layer stack in the singular and a multi-layer
+stack in the plural.
+
+#### Scenario: The resolver reads the cascade's order over the three sheets
+
+- **WHEN** a name is declared in a root block of one sheet and a theme block of another (brand's root and the package's dark block; tokens' root and the package's dark block), in the theme blocks of two sheets, in the root blocks of two sheets, or in one theme block alone
+- **THEN** over synthetic maps the theme block's value wins in its theme whatever the sheet, tokens' theme block before brand's and brand's before the package's, tokens' root before brand's and brand's before the package's; a name only in the package's light block throws in the dark theme (its root map carries no theme block's name); on the tree `--color-change-transition-duration` resolves to 120ms in both themes (at the tip it threw naming `--tor-motion-fast` through both resolvers)
+- **AND** with each inversion restored in turn (a root before a theme block, brand's theme before tokens', brand's root before tokens', the package's theme blocks merged into its root map) its line reds
+
+#### Scenario: The root reader takes the top-level blocks alone and a declaration ends on its block's close
+
+- **WHEN** tokens.css declares the five motion tokens, `--tor-shift`, `--tor-shift-pane` and `--tor-scale-pop` in the reduced-motion wall's root block and `--tor-tree-indent` in the 640 wall's
+- **THEN** the reader holds their top-level values (120ms, 200ms, 320ms, 600ms, 1600ms, 4px, 8px and 24px) and no `--tor-scale-pop`; over a synthetic sheet `:root { --a: 1 } @media (x) { :root { --a: 2; --b: 3 } }` it holds `--a: 1` and no `--b`, and a declaration without its semicolon reads
+- **AND** with the walls read again the fast, base and slow tokens read 80ms, draw 0ms, ambient 0s and the transition token 80ms; with the semicolon demanded again the synthetic sheet reads no `--a` and the package's root loses three names; with tokens.css dropped from the chain the transition token throws
+
+#### Scenario: A hash token glued to its percentage is refused
+
+- **WHEN** the hex-hued slot's literal is spelled `#8a5a0610%` or `#facc1512%` (a hash token of eight digits and a stray percent, which the browser drops: nothing painted)
+- **THEN** the reader returns null and both sites skip, counted, and the walk reds; the landed literals (`#8a5a06 10%` light, `#facc15 12%` dark), a tab or a newline between, and the zero-width `var(--hue)10%` still read
+- **AND** with the whitespace optional again the glued string measures a 10 percent wash
+
+#### Scenario: The walk names a one-layer stack in the singular
+
+- **WHEN** the third batch's walk prints its twenty-four lines
+- **THEN** the eight one-layer lines (S1, S2, T1, T2 in both themes) read "on the <kind> fill over" and the sixteen others "on the <a> then <b> fills over", every ratio and composite as before
+- **AND** with the plural restored the eight red the walk's line pin; with the singular everywhere the other eight sites red
