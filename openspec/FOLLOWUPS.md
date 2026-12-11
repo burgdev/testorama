@@ -29494,3 +29494,66 @@ regex-over-text rows; the dialog wrapper leak by class; the twenty-two
 post-law waits; the pattern spec's transient read; the void awaits; the
 inline cancels' guard across the house); the contrast gate's mechanics;
 the UI evidence rig; the scanner's cross-file arm.
+
+## Beat ($T, Dec 11): THE PICKER BATCH LANDED (fix-house-picker-models-2 at 626ded4a: eleven handlers struck, the dirty ask, the settle scroll); its train check and both reviews running
+
+THE PICKER BATCH IMPLEMENTED (GLM-5.4; ten commits, the cells first,
+one per item; the hang's law kept: six serves, six stops by recorded
+pid) and LANDED (fourteen files: six product sources, six unit specs,
+one journey re-pinned, one new; no overlap with the worktree since its
+base; the landing's own cells 508 green in 15 files, no unhandled
+error). THE ITEMS, each with its red oracle on the tip and its mutants:
+(1) THE ROWS NO TAB STOPS (tabindex minus one on the grouping picker's
+two option buttons and the filter picker's one: the walk stood on
+option rows, 9 and 17 stops; now 7 and the nav's rows, closing after the
+trigger; M1 to M4 red); (2) ARROWUP FROM NOWHERE: comment folds only, no
+arrow code moved (closed by ruling); (3) THE ELEVEN LAYER-CLOSE HANDLERS
+STRUCK (the grouping picker's search keydown with its scope arm and its
+star-name input; the filter picker's keydown (its close emit and the
+host's listener went with it, dead after the strike: the implementer's
+call); the run switcher's two; the links' two; the filter bar's four
+panel roots one by one, its rename field, and the eleventh in
+onInputKeydown): THE KEPT CANCELS under the composition guard (the
+bar's blur behind isComposing OR a consumed key; the value edit's
+cancel; the text-mode clear); THE EXPAND DIALOG DECLARES DIRTY (the ask:
+Discard the unsaved filter changes: the normalized drift or the nested
+bar's exposed panel dirty): unit 34 cells red on the tip (an input
+method's Escape on every field and panel in both mounts; the text
+entries; the eleventh site; the source law; four dirty cells) and all
+green after; the journey's composition cells (real CDP compositions):
+four pickers closed, the star form collapsed, the bar's panels closed
+before: all standing after; the ask shown, Keep editing, Discard, the
+clean close; M5 to M23 red (each site restored alone); (4) THE SETTLE
+SCROLL in the five hosts' settle watchers, a tick after the flush,
+nearest, never on the cursor's state: the pinned scroll calls nought to
+one on the cursor's row after render; the journey's under-the-fold
+cells (163 of 332; 900 of 644; 74 and 29 px above) inside now; M24 to
+M31 and J1 to J4 red (the jump and the hover-bound scroll read by the
+sharpened guards); (5) THE PARK on the first unlinked row (nowhere only
+when all linked: minus one to one and five; the journey's sixth row
+shown at 390; M33 and M34 red); (6) THE GROUP SCOPE disabled with its
+reason (Needs an owning group, which this form cannot choose yet: red to
+green; M35 red). THE SOURCE-LAW PIN (22): before, four picker files red
+and the four roots and the rename field red, the milestone picker green
+(the model); after, all green. THE GATES: the unit cells with the law
+specs 423 passed; the item's families 524 green; the mutants 34 of 34
+killed; the journey 43 passed, none failed (eleven red before); the
+types, eslint, the token lint, the vocabulary, typos, validate all
+clean; the deltas check ok (the zone needed no edit); 28 shots before
+and 40 after. ITS DECISIONS WHERE THE SPEC WAS SILENT (the code
+review's): the close emit's removal; a rename equal to the card's name
+not dirty; scrollIntoView guarded by typeof (the house pattern; unguarded
+it raised fourteen unhandled rejections in the torFilter spec); the
+condition root's restored handler read by the source cell alone. ITS
+RISKS: the page guard of pin 10 vacuous at these sizes (the minimal-
+scroll guard carries the jump mutant); pin 12's list-back-at-its-top
+reads 31 px here; the dirty predicate compares against the outer bar's
+prop (a prop change under an open dialog flips the drift); the journey's
+world leaves its defects on the scratch server. ITS TRAIN's CHECK
+RUNNING (port 8963, compile slot two: the whole unit suite in its spec
+step); ITS CODE REVIEW AND UI REVIEW OPENED in parallel (GLM-5.4: the
+eleven strikes complete; the dirty guard against the shell's contract;
+the settle scroll against the landed cursor laws; the walks and the
+composition cells live). THE ROSTER: RUNNING (two on GLM-5.4: the code
+review; the UI review); PARKED (the implementer until its change
+closes). OPEN CHANGES: fix-house-picker-models-2 alone. IN FLIGHT: one.
