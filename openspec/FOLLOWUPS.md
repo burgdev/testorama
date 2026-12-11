@@ -31052,3 +31052,55 @@ green (done 14:51); the unit suite running; its two reviews pending. THE
 ROSTER: RUNNING three (the narrow-tier code review and this spec's fix
 round on 5.4; the narrow-tier UI review on 5.3); the gate spec's fix
 round (5.4): FOUR. IN FLIGHT: three.
+
+## Beat (16:09, Dec 11): THE WINDOW SPENT AGAIN (reset 22:23:04): four lanes errored at 14:53 and are parked in error; THE NARROW-TIER BATCH's CODE REVIEW LEFT A COMPLETE RECORD (fix-first, one item) and ITS TRAIN CHECK CAUGHT A STANDING PIN's RED (a law conflict: the pointer's query in a table file); two servers of a dead lane stopped
+
+THE LIMIT: 429, code 1308, both tiers at 14:53 (13:53Z); the reset at
+22:23:04. THE FOUR LANES, in error with their context intact: the
+narrow-tier batch's code review (its record COMPLETE at 14:52, 272
+lines: it died on the reply); its UI review (212 shots, no record); the
+gate spec's fix round (its clone seven commits over its base, its logs
+at 14:52: mid-work); the second test batch's fix round (nothing done:
+its logs end at 14:23, its clone unmoved). THE CODE REVIEW's VERDICT,
+READ FROM ITS RECORD: FIX-FIRST, ONE ITEM: item 4 (b): THE TRIGGER's
+BAND REACHES THE NARROW TIER; THE 820 LEG CANNOT SEE IT: the trigger
+wears tor-hit at both tiers (the component's one class, unconditional),
+so below 1024 under touch its hit reads 24 by 34 at 390 and at 820 where
+the tip read 24 by 24; the 820 leg asserts the painted and the hit
+WIDTHS and no height; its title says keep 24 by 24; the approved letter
+gives the band to the wide tier's triggers alone (the delta's table
+paragraph and design 2 (b) in two places). With it its folds (doc lines
+and citations: the fifth floor declaration, the fullscreen header's,
+named where the design and the tasks say four) and its rulings: the
+master applies the folds at the landing. THE TRAIN CHECK (the narrow-tier
+batch on 376f0bda): the journeys green (done 14:51); THE WHOLE UNIT SUITE: ONE
+FAILED CELL: listsScrollTables.spec.ts, the geometry law pinned at
+source: EVERY NEW MEDIA SITS ON THE TWO TIER LINES (the token-lint law
+holds): the landing put a COARSE-POINTER query into the milestones
+table (the floor by the pointer, the spec's own ruling) where the
+standing pin admits the two width lines and reduced motion alone: TWO
+LAWFUL LETTERS IN ONE FILE (the spec's hazards never saw the standing
+pin; the lane's slice and the master's landing cells both left the
+standing specs of the touched files out: A17's committed-tree check
+caught it: the law working); every other gate at nought (the token lint,
+the vocabulary, the zones, validate, lint). THE MASTER's RULINGS: the
+red is THE FIX ROUND's FIRST ITEM with the code review's: the pin's
+letter is the law's and is amended only in the open: the pointer axis
+admitted to the pin WITH a delta sentence in design-system's token-law
+requirement (the assembler), or the rule moved out of the table file:
+the implementer's to measure, the master's to rule at the re-review; no
+quiet test edit. THE FIX ROUND waits for the window (the implementer
+parked). THE DEAD UI LANE's TWO SERVERS (its before and after builds
+under its own tmp dir, pids read by exe) STOPPED by the master's hand
+(provenance proven; the ports free); two stale slot files removed. THE
+BOX: load nought, up six days, /home 85 percent; the demo 200 on 8670
+serving the dist's own bundle (the popover batch's: the narrow-tier
+batch NOT on the demo until it closes); the tree clean and pushed
+(986a651f); the worktree's root clean. THE WAKE SET for 22:26 (one
+run): the probe, then the narrow-tier fix round (both items), the UI
+review's redo, the two spec fix rounds, at most three on the pool. THE
+PRE-RELEASE, FOR THE OWNER: the last tip where every landed change is
+closed and reviewed is ba0a287e (13:31: the popover batch's close and
+the ledger beat after it): a cut from it needs no lane; the Tier-3
+battery could run on it NOW in a clone while no lane runs (the quiet
+window: named). IN FLIGHT: three, all waiting on the window.
