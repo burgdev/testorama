@@ -31211,3 +31211,18 @@ tomorrow (the window at 22:23; the lanes resume at 22:27), the battery
 after it, the cut after a green one; or an alpha cut from an OLDER tip
 whose battery was green (none the ledger knows since Dec 9) is not
 available either.
+
+## Beat (20:07, Dec 11, the board): nothing changed; four lanes parked in error until the window (22:23:04; the wake at 22:27); the board idle and sound; one probe sent
+
+THE ROSTER: none of mine running; four in error with their context
+intact (the narrow-tier batch's code review: its record complete and
+ledgered; its UI review; the gate spec's fix round; the second test
+batch's fix round); the implementer of the narrow-tier batch parked; the
+owner's one lane elsewhere. THE BOX: load 0.2, up six days, /home 85
+percent; the demo 200 on 8670 serving the popover batch's bundle; the
+sleep inhibitor held; the compile slots free; no server but the demo's.
+THE TREE clean and pushed (1ba10677). THE WAKE glm-reset-resume-1211b
+active (22:27, one run); the Dec 13 confirmation wake active. ONE PROBE
+sent on GLM-5.4 (the window opened early once today: a single request
+against hours). NOTHING ELSE OWED: the gate's red by construction
+ledgered with its source; the cut waits on the fix and a green battery.
