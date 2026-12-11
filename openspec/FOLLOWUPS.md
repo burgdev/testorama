@@ -30749,3 +30749,37 @@ bundle by hand under the slot, the restart building the binary (13:29):
 clean. THE TALLY: FIFTEEN changes archived since Dec 10; ONE open (the
 narrow-tier batch, in its implementation). THE ROSTER: RUNNING one (the
 narrow-tier implementation on 5.4). IN FLIGHT: one.
+
+## Beat (13:31, Dec 11): TWO SPECS OPENED on the queue's next batches (the second test-mechanics batch; the contrast gate's mechanics with the scanner's cross-file arm); three lanes on the strong pool
+
+THE QUEUE WORKED (A16: like items in one change; A14: two in flight,
+under the cap): (1) fix-test-mechanics-batch-2 (GLM-5.4; clone for the
+second test batch; port 8987): seven items, each measured first: the
+twenty-two unrecorded post-law fixed waits in three journey files (about
+eighty-eight tree-wide across nineteen), recorded per the journey law
+with their facts; the pattern spec's queue-merge cell (a transient read
+of its toast); the thirty-nine void awaits; the seven regex-over-text
+rows in the cluster audit re-cut to the rule's parse as the day's micro
+re-cut the one; the dialog exit-timer leaker, its origin measured twice
+(milestoneSources.spec.ts), fixed BY CLASS with a pin that reds on a
+leak; THE POPOVER BATCH's UNPINNED GUARD (O1: no re-read while closing,
+its cell text in the code review's record) and its companion (O2: the
+sheet's mount-open road); the registry settle poll flake (a recorded
+wait). Zones: the tests alone; the popover primitives and the
+narrow-tier batch's files outside (in code now). (2)
+fix-contrast-gate-mechanics (GLM-5.4; clone for the gate's mechanics;
+port 8988): LOW, with the disproven divergence left disproven: the base
+resolver's root-before-theme order (prove it read by no walk, then fix
+or retire it with the proof); the media-nested root blocks the tokens
+root swallows; the unresolvable transition token; the zero-width
+whitespace seam; the walk's plural for a one-layer stack; G7, the
+scanner's CROSS-FILE ARM (a muted word under a fill another file
+declares); the own-background exemption that hid the contrast batch's
+first item. Zones: the scanner and its resolver alone (a new arm's known
+list empty and staying empty); no product file, no pixel, no baseline.
+Both briefs name their confirmation up front (the notes lane's pause at
+its preflight this morning). THE ROSTER: RUNNING three on GLM-5.4 (the
+narrow-tier implementation; the two specs). IN FLIGHT: three (one in
+code, two in spec). THE PRE-RELEASE: waiting on the owner's three words
+(the notes drafted; the narrow-tier batch the last change with pixels
+before the cut would be taken).
