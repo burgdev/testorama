@@ -42,8 +42,8 @@ personal or project filter carries none).
 - **THEN** the response is a plain 404, indistinguishable from a missing filter
 
 #### Scenario: A scope group is never discarded
-- **WHEN** a viewer who may edit a saved filter updates it naming a `groupId` while its scope is personal or project, or creates one naming a `groupId` without the group scope
-- **THEN** the write is refused 400 naming the `group` field as the road to a filter group, and the stored filter is as it was; on the tip the update answers 200 and drops the id, the create answers 201 without it; with the refusal dropped from the update the 200 returns, from the create the 201
+- **WHEN** a viewer who may edit a saved filter updates it naming a `groupId` while its scope is personal or project, or creates one naming a `groupId` without the group scope (a maintainer; an editor naming the project scope)
+- **THEN** the write is refused 400 naming the `group` field as the road to a filter group, the editor's by the body and never the role check's 403, and the stored filter is as it was; on the tip the update answers 200 and drops the id, the create answers 201 without it; with the refusal dropped from the update the 200 returns, from the create the 201; with the create's refusal placed after the role check the editor's 403 returns
 
 #### Scenario: The owner's own wire is a refused body, never a re-scoping
 - **WHEN** an editor-role user updates their own personal filter naming a `groupId`

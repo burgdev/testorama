@@ -111,17 +111,22 @@ VOCABULARY: a STANDING filter is the row-level visibility predicate
   `{group: ""}`, reads the chips off `group`, replaces the row by the write's
   answer and speaks success only when that answer carries the membership. A
   filter whose group names no filter group stays under Ungrouped.
-- **F. THE CHIP's REMOVE TAKES THE FLOOR.** The change wakes a 12 by 15 tap
-  target; the remove is an icon-only square trigger and stands 44 by 44
-  under a coarse pointer by the house's shape, and the group row takes the
-  pitch that keeps the extension whole.
+- **F. THE CHIP's REMOVE TAKES THE FLOOR, BOTH OF THEM.** The change wakes a
+  12 by 15 tap target; the remove is an icon-only square trigger and stands
+  at least 24 by 24 on a fine pointer (a transparent inset: nothing painted
+  moves) and 44 by 44 under a coarse pointer by the house's shape, its
+  glyph centred in the widened box; the group row AND ITS CHIP LINES take
+  the pitch that keeps the extension whole (five members in one group wrap
+  at 390: MEASURED, the first line's first two removes hit 44 by 24 without
+  the lines' pitch).
 - **THE PUBLIC DOCUMENT NAMES THE FIELDS.** In the OpenAPI `FilterBody`
   gains `scope` and `groupId`, `SavedFilter` those and `owner`, and the
   PUT's description states the refusal.
 - **NO WIRE SHAPE CHANGE.** No endpoint, parameter or migration. The roads
   that move: an update or a create naming a `groupId` outside the group
-  scope (200 and dropped, or 201: now 400; the owner's own 403: now 400),
-  and an update leaving the group scope with a `groupId` in its body (200
+  scope (200 and dropped, or 201: now 400; an editor's own 403 on the
+  update, and an editor's 403 on a create naming the project scope: now
+  400), and an update leaving the group scope with a `groupId` in its body (200
   and dropped: now 400). The chooser (WHICH group shares a group-scoped filter: the save form
   and the named card offer the scope without one, R11) is NOT this change's:
   the house-picker batch's item 6 and its queued wire change own it.
@@ -154,13 +159,15 @@ VOCABULARY: a STANDING filter is the row-level visibility predicate
   Z7 the two deltas. NOT touched: `internal/query/settings.go` (the filter
   groups' own roads stand), `TorFilter.vue` (the chooser's zone),
   `web/src/api/types.ts`, every migration, token and style value.
-- **Pins and mutants (design 4):** eight Go pins (seven at the service, one
-  over the wire), seven unit pins on the web, the floor's two, one journey.
-  RED on the tip: the Go P1, P2, P4, P5 and P8; the unit W1, W1b, W1c, W2 and
-  W3; the journey J1 and the floor's journey leg. Ten Go and five web
-  mutants were run, each red exactly its named pins; the floor's two are
-  read off the same measure (the as-written build: the remove 12 by 15,
-  the group rows 37 tall).
+- **Pins and mutants (design 4):** nine Go pins (seven at the service, one
+  over the wire, one on the document), eight unit pins on the web, the
+  floor's two, one journey. RED on the tip: the Go P1, P2, P4, P5, P8 and
+  P9; the unit W1, W1b, W1c, W2, W2b and W3; the journey J1 and the floor's
+  journey leg. Twelve Go mutants and six web mutants were run (M11, M12 and
+  w8 in the fix round), each red exactly its named pins (w2 and w8 red W2b
+  as well: measured); the floor's other four are read off the browser's
+  measure (the as-written build: the remove 12 by 15, the group rows 37
+  tall; the floor without the lines' pitch: 26 of 39 removes at 44 by 24).
 - **Emulated in the clone, restored at once (design 0):** with the server
   change applied the eight standing neighbours stay green (five in
   `internal/query`, three in `internal/server`), the new pins beside them;
@@ -169,7 +176,9 @@ VOCABULARY: a STANDING filter is the row-level visibility predicate
 - **The UI review (A18):** ONE, for the web half: the chips render for the
   first time and widen by 32 px at 390. The pair is before (the chip from the
   local guess, gone at the reload; the remove 12 by 15) and after (the chip
-  persisted; 44 by 44), 1440 and 390, both themes.
+  persisted; 44 by 44; a five-member group's chip lines 44 apart), 1440
+  and 390, both themes; at 1440 the painted pair is identical and the
+  remove hits 24 by 24.
 - **A NOTE FOR THE OWNER, the lost assignments:** every assignment made in
   the Settings' Filters section since `20e93fa8` (2026-11-04) was discarded
   at write time (200 for a maintainer, an admin or the none mode's single
@@ -179,7 +188,12 @@ VOCABULARY: a STANDING filter is the row-level visibility predicate
   filter's `updated_at`. The assignments are to be made again once this
   lands; no read ever depended on them (the templates list and the
   suggestions read `group_name`, which stayed empty), so nothing else moved.
-- **The order:** one lane, one commit; the halves may also land apart when
+- **The order:** ONE CHANGE, not a batch of like items: one defect with two
+  halves and the floor it wakes (the name is met only whole), under the
+  owner's standing law on scope (the ruling of 2026-12-10, verbatim: "If
+  possible combine issues into one proposal/spec. We need much better
+  development speed with sinimilar quality and guard rails .."; the owner's
+  spelling kept). One lane, one commit; the halves may also land apart when
   the master needs the server's order first (design 6): the server half is
   complete alone, the wire half needs no server change (R8).
 - **Found on the way, returned (design 7):** the group row's three icon
@@ -188,7 +202,11 @@ VOCABULARY: a STANDING filter is the row-level visibility predicate
   answered 204, the member sees nothing, the admin lists it with a dead
   `groupId`; no foreign key, no sweep: its own change); the Ungrouped list
   offers its select for a filter the viewer
-  cannot edit (honest 403 after this change); the web's `SavedFilter` type
+  cannot edit (honest 403 after this change); the chip's remove leaves the
+  focus nowhere once the chip is gone (Enter on it drops the focus to the
+  body; the grouping chip's shape, "the chip now at the removed slot, else
+  the one before it", is the house's remedy: the UI review's call or its
+  own item); the web's `SavedFilter` type
   lacks `groupId` and `owner` (a micro).
 
 ## Deferred
