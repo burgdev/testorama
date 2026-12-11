@@ -31907,3 +31907,26 @@ RUNNING one (Stage B on 5.4); none errored; the owner's one lane
 elsewhere. IN FLIGHT: one (the second test batch, Stage B). THE BOX:
 load nought before the battery, /home 85 percent; the demo 200; the
 sleep inhibitor held; the tree clean and pushed (db31ec12).
+
+## Beat (00:07, Dec 12, the board): THE SERIAL BATTERY's RUN FOUR an hour in: the server battery GREEN serial (1175 s, no failure), every Go package so far ok, the devtool tests and the web legs ahead; Stage B alive with forty-two files in motion; the board sound
+
+THE BATTERY (run four, on db31ec12; one server shard at four workers;
+58 minutes at the beat): the build steps green; THE SERVER BATTERY GREEN
+SERIAL (one shard, 1174.8 s: none failed); the packages after it ok so
+far (auth 281 s, ingest 139, ops 316, triage 627, the tui, the units,
+the vcs, the version, the four plugins); no FAIL line in its log; the
+devtool's tests (Stage A's fix in them), the e2e, the journeys, the
+dogfood loop, the web tests and the docs still ahead. STAGE B (the
+second test batch; GLM-5.4): alive: its clone rebased onto db31ec12
+(not behind), forty-two files in motion (the cells first: the journey
+files copied before and after; a clean seed on its port; its server and
+the plugin detector up by recorded pid); its logs under a STAGE B
+directory the master's beat first looked for in Stage A's: the silence
+was the path, not the lane (the hand's law kept: the roster's own
+update, four minutes old, and the clone's state read). THE BOX: load
+2.9 (the battery and the lane), /home 85 percent, 17 GB free; the demo
+200 on 8670 serving the dist's own bundle (index-DD7bQWUZ.js); the
+sleep inhibitor held; both slots taken (the battery and the lane's
+build). THE TREE clean and pushed (904a89fb). THE ROSTER: mine running
+one (Stage B); none errored; the owner's one lane elsewhere. IN FLIGHT:
+one. NOTHING OWED: the battery's green the next word.
