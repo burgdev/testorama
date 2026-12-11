@@ -30481,3 +30481,46 @@ config could spare every spec this class (queued for the micro as a
 harness note, not a repo change). THE ROSTER: RUNNING three (the
 popover implementation, the narrow-tier implementation and the notes
 draft, all on GLM-5.4). IN FLIGHT: two changes and the notes.
+
+## Beat (11:52, Dec 11): THE RELEASE-NOTES DRAFT WRITTEN (214 lines; 295 citations each matched to an archive folder; the closing table by kind and area); its lane archived; two claims to settle at the cut
+
+THE DRAFT (`_work/release-notes/0.1.0-alpha.1-draft.md`, git-ignored;
+one file; the worktree otherwise untouched; nothing committed, nothing
+tagged): the summary in six lines for a reader who has never seen the
+product (a self-hosted, Allure-native test-results platform: one Go
+binary embedding the web app and the viewer; SQLite by default, Postgres
+and S3 when you grow; the ways to send results; RSQL, SSE, the embedded
+report per testrun with no build step, fingerprints, defects and mutes;
+trends, dashboards, compare, a terminal dashboard, plugins, the hosted
+MCP endpoint); Added, Changed and Fixed grouped by area (the API and
+ingest, the CLI, the web app, plugins, the MCP endpoints, storage,
+operations, the docs); Known issues with the severities the ledger and
+the two open specs give (two P1s: the settings description popover
+off-screen up to 1024, its fix in code; the seven narrow-tier sites,
+their fix in code; the Settings page's overflow at 390, queued; the
+input method's live composition; the keyboard-focusable scrollers) and
+each one's fix state; Install and upgrade in the docs' own words (the
+three images and their flavors; the binaries on the workflow run,
+fourteen days; the minimal container run from the Install page with the
+tag in place of latest; the first start; the alpha caveat verbatim);
+the closing table: 361 changes, 165 additions, 178 fixes (the master's
+177 was an about), 4 improvements, 14 other; by area: the web app 139,
+the docs and tooling 76, the API 66, operations 26, storage 19, plugins
+16, the CLI 15, MCP 4. ITS FIVE MOST NOTABLE, BY ITS OWN JUDGMENT: the
+idempotent, content-addressed ingest of Allure results and JUnit XML
+with a rebuildable database; the embedded Allure viewer per testrun with
+no report build step; the run command with zero-config discovery and the
+thin client and curl script; uploads deduplicated by content hash with a
+repair command; the plugin protocol with format plugins, the sandboxed
+JS detector platform and the hosted MCP endpoint. THE VOCABULARY: the
+forbidden word nought; no em dash in a heading. TWO CLAIMS TO SETTLE AT
+THE CUT: the summary's binary size (about 56 MB, the docs' figure) against
+the release binary (the demo's dev build stands at 94 MB: the release
+flavor's own number to be read from the workflow's artifact); and one
+sentence calling the two open batches the queue's whole unimplemented
+remainder (the queue runs deeper: the contrast gate's mechanics, the
+scanner's cross-file arm, the evidence rig, the next test batch, the
+inline cancels' guard, the deleted RBAC group's stranded filters, the
+query deadline backstop, the touch hover stick: none a reader's P1, the
+sentence to say so). THE LANE ARCHIVED. THE ROSTER: RUNNING two (the
+popover and the narrow-tier implementations on GLM-5.4). IN FLIGHT: two.
