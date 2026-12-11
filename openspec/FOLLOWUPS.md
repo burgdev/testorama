@@ -30783,3 +30783,61 @@ narrow-tier implementation; the two specs). IN FLIGHT: three (one in
 code, two in spec). THE PRE-RELEASE: waiting on the owner's three words
 (the notes drafted; the narrow-tier batch the last change with pixels
 before the cut would be taken).
+
+## Beat (14:11, Dec 11): THE NARROW-TIER BATCH IMPLEMENTED AND LANDED (376f0bda: thirty-seven files; the shared file applied three-way with both sides proven); its train check and both reviews running; four lanes, three in flight
+
+THE IMPLEMENTATION (GLM-5.4; its clone; seven commits over
+5dcfb96b, one per item in the design's order (5, 6, 4, 1, 2, 3, 7); the
+record in its RECORD.md; shots before and after with manifests): ITEM 5
+THE IDS' FACE: before IBM Plex Sans at 13 and 19.5 (the history chip 120
+by 18; the copy chip 15 and 22.5 at 142 by 18; the text copy 114 by
+22.5); after JetBrains Mono at 12 and 12: 107 by 18, 122 by 18, 95 by
+12; plain ids and links unchanged; three mutants red at three pins.
+ITEM 6 THE REGISTRY CHIPS: before 14 and 21, 116 and 121 wide (12 and 7
+px spare); after 107 both, 21 px spare, the name at the track's end
+plus 12; m6-a red (a 100 px track: minus 7). ITEM 4 THE TABLE AT 1024:
+before the document 1228 over 1024, the window's inner width 1228 at
+touch, the wrap static, the verbs 24 by 24; after the document 1024 by
+mouse and touch, the wrap relative, the verbs 44 by 44 (painted 44 by
+24), the row 53.9; 1440 mouse and 820 touch unchanged; five mutants red
+(m4-f the 820-touch leg the design's own). ITEM 1 THE GROUP ROW: before
+the verbs 24 by 24 on every row and the one-member row split; after one
+line, right-aligned, 44 by 44, the rows 148 to 168, 72 to 124, 73 to 92
+to the pixel of the spec lane's world; 1440 byte-identical; four mutants
+red (m1-d reds a unit pin and is invisible at the page: the band equals
+the 44 box; m1-d2 reds the page pin). ITEM 2 THE ROW's TITLE: before
+null, the name's span 236 of 614; after the row's title the whole name,
+no pixel moving; two mutants red. ITEM 3 THE CHIP VERBS: before axe's
+button-name three on every mount, 24 by 24 at 820 and 1024 touch, the
+row 32; after axe nought, 44 by 44 at 390, 820 and 1024 touch (the row
+48), 1440 mouse unchanged; four mutants red. ITEM 7 THE GHOST VERB's
+HOVER: before dark 4.5028 on one ground (light 10.2345); after dark
+7.0801 on the cursor row, the canvas and a sheet's frame; the light
+untouched; three mutants red. THE GATES on the committed tree: the unit
+slice 569 passed in 17 files; the six journey files 77 of 77 and the
+re-pinned neighbours 22 of 22; the types clean; eslint nought errors;
+the token lint, the vocabulary, typos (2), validate strict, the deltas
+check all green; dev lint once: nought issues; no server left. ITS
+SPEC-SILENT DECISIONS (the code review's): the trigger's floor through
+the host table's deep selector (a global compound silently dropped by
+the scoped compiler: measured on the first after build); the fullscreen
+header's verbs taking names and floor too (hazard 3 anticipated: 24 by
+24 at every tier on the tip, 390 touch included); the band against the
+box; m6-a re-run apart from m5-a; task 0.2's reading (the fullscreen
+panel's id against its testid); FIVE TEST FILES OUTSIDE THE ZONE LIST
+re-pinned, one selector each (the wrapper-title grammar moved onto the
+verb); the eight entity-id baselines and the popover's two phone frames
+re-taken by the recipe. THE LANDING: thirty-seven files; ONE OVERLAP
+with the worktree since the base (MilestoneCombobox.vue: the popover
+batch's comment fold landed after it): THE SHARED-FILE RULE KEPT (the
+lane's patch applied three-way; both sides proven present: the fold's
+comment and the lane's title attribute); the other thirty-six by
+checkout; the landing's own cells 561 green in 18 files, no unhandled
+error; the token lint, eslint, validate and typos clean (376f0bda). ITS
+TRAIN CHECK RUNNING (the narrow-tier batch, port 8966); ITS CODE REVIEW (GLM-5.4: the
+floors by the pointer alone; item 4's scope; the face from tokens; the
+re-pins' honesty) AND ITS UI REVIEW (GLM-5.3: the seven items at four
+widths; the ten baselines' diffs) OPENED IN PARALLEL. THE ROSTER:
+RUNNING four (three on GLM-5.4: the two specs and the code review; the
+UI review on 5.3); PARKED the narrow-tier implementer until its change
+closes. IN FLIGHT: three (one in review, two in spec).
