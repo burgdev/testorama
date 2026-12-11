@@ -311,16 +311,16 @@ its order stands in THE ORDER below). Z3
 `web/src/components/milestones/MilestonesTable.vue` and
 `web/src/components/milestones/MilestoneRowMenu.vue` (item 4; the second
 is the table's own row control: a named extension of the brief's
-"MilestonesTable.vue", one rule and one class). Z5
-`web/src/components/ui/TorEntityId.vue` (item 5) and
-`web/src/components/detectors/DetectorsSection.vue` (item 6: its
-comment). Z6 `web/src/styles/base.css` (item 7: one rule). Z7 the unit
-cells: `web/tests/filterGroupsEditor.spec.ts`,
-`milestoneCombobox.spec.ts`, `attachmentChipVerbs.spec.ts` (new),
-`milestones.spec.ts`, `ui/TorEntityId.spec.ts`,
+"MilestonesTable.vue", one class, its band the wide mount's `band` prop since the
+fix round). Z5 `web/src/components/ui/TorEntityId.vue` (item 5) and
+`web/src/components/detectors/DetectorsSection.vue` (item 6: its comment). Z6
+`web/src/styles/base.css` (item 7: one rule; since the fix round, item 4b's coarse
+floor too, keyed on the wide table's marker class so the table sources keep the
+tier lines' media). Z7
+the unit cells: `web/tests/filterGroupsEditor.spec.ts`, `milestoneCombobox.spec.ts`,
+`attachmentChipVerbs.spec.ts` (new), `milestones.spec.ts`, `ui/TorEntityId.spec.ts`,
 `statusContrast.spec.ts`. Z8 the journeys:
-`settings-filter-group-membership.e2e.ts`,
-`milestone-picker-keyboard-model.e2e.ts`,
+`settings-filter-group-membership.e2e.ts`, `milestone-picker-keyboard-model.e2e.ts`,
 `report-attachments-sheet.e2e.ts`, `ds-milestones-list.e2e.ts`,
 `entityIdPrefixOnFill.e2e.ts`, `detectors-id-column.e2e.ts` (new). Z9
 the docs and baselines: `web/styleguide/TorEntityId.md` (one sentence),

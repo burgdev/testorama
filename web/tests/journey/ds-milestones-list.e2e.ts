@@ -52,10 +52,15 @@
  * table alone: the phone tier's own rows are returned, design 8). The
  * journey's world: one 97-character milestone, created here and deleted
  * after. ON THE TIP: the document 1080 and 1228; the verbs 24 by 24 at 1024
- * touch. THE MUTANTS: m4-a the position dropped (1080 and 1228); m4-c the
- * coarse block dropped (24 by 24); m4-d the floor on a width line (1440
- * touch: 24 by 24); m4-e tor-hit off the trigger (44 by 24); m4-f the coarse
- * rule unscoped (820 touch: 44 wide).
+ * touch. THE FIX ROUND (the two reviews' P1: the trigger's band reached the
+ * narrow tier, its hit 24 by 34 at 820 and 390 touch where the tip read 24
+ * by 24): the leg now reads BOTH narrow tiers and pins the tip's numbers,
+ * box AND hit, the band the wide tier's alone (the trigger's by a prop its
+ * host mount sets). THE MUTANTS: m4-a the position dropped (1080 and 1228);
+ * m4-c the coarse block dropped (24 by 24); m4-d the floor on a width line
+ * (1440 touch: 24 by 24); m4-e the wide trigger's band dropped (44 by 24 at
+ * 1024 touch); m4-f the coarse rule unscoped (820 touch: 44 wide); m4-g the
+ * band unconditional again (820 touch: the trigger's hit 34 tall).
  */
 import { test, expect, appReady } from './helpers'
 import type { Locator, Page } from '@playwright/test'
@@ -343,10 +348,12 @@ const LONG_TIERS = [
   { name: '1440 with touch', width: 1440, height: 900, touch: true },
   { name: '1440 with a mouse', width: 1440, height: 900, touch: false },
   { name: '820 with touch', width: 820, height: 1180, touch: true },
+  // the fix round (the reviews' P1: the band reached the narrow tier's trigger, 24 by 34 at 390 and 820 touch)
+  { name: '390 with touch', width: 390, height: 844, touch: true },
 ] as const
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`fix-narrow-tier-overflow P4.2 (${theme}): at 1024 the document stays innerWidth wide with a 97-character milestone and the wrap alone scrolls, mouse and touch; the wide table's two triggers hit 44 by 44 at 1024 and 1440 touch and 24 by 24 with a mouse; the narrow rows keep 24 by 24 at 820 touch`, async ({ browser, request }) => {
+  test(`fix-narrow-tier-overflow P4.2 (${theme}): at 1024 the document stays innerWidth wide with a 97-character milestone and the wrap alone scrolls, mouse and touch; the wide table's two triggers hit 44 by 44 at 1024 and 1440 touch and 24 by 24 with a mouse; the narrow rows' two triggers hit 24 by 24 and paint 24 by 24 at 820 and 390 touch (no band below 1024)`, async ({ browser, request }) => {
     expect(LONG_NAME.length, 'the long milestone is 97 characters').toBe(97)
     const baseURL = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
     // THE DEMO's TWO NAMES at 1024, before the world's row lands (the tip's first reading: 1080)
@@ -438,21 +445,33 @@ for (const theme of ['light', 'dark'] as const) {
               expect.soft(m!.painted[0], `${where}: the trigger's painted box stays 24 wide with a mouse`).toBe(24)
             }
           } else {
-            // THE NARROW ROWS (820 touch): the two triggers keep their 24 by 24 boxes — the scope is the wide tier's table alone
+            // THE NARROW ROWS (820 and 390 touch): the two triggers keep the TIP's 24 by 24 — box AND hit. The scope is
+            // the wide tier's table alone: neither the 44 wide box nor the house's band reaches this tier (the fix round:
+            // the band on the trigger read 24 by 34 here). The hit is read by the sweep (a 24 box straddling pixel rows
+            // reads 24 or 25); both triggers are scrolled clear of the compact tier's fixed bottom bar first
             const row = page.getByTestId(`milestone-row-${LONG_NAME}`)
             const expand = row.getByTestId(`milestone-expand-${LONG_NAME}`)
             const menu = row.getByTestId(`milestone-menu-${LONG_NAME}`)
             expect(await expand.evaluate((el) => el.closest('table.tbl') === null), `${where}: the narrow tier is no table`).toBe(true)
+            await row.evaluate((r) => r.scrollIntoView({ block: 'center' }))
+            await page.waitForTimeout(150)
             const e = await hitBoxOf(expand)
             const m = await hitBoxOf(menu)
             const eBox = await expand.boundingBox()
             const mBox = await menu.boundingBox()
-            console.log(`${where}: the narrow row's expand verb hits ${JSON.stringify(e)} (painted ${JSON.stringify(eBox && [eBox.width, eBox.height])}); the trigger hits ${JSON.stringify(m)} (painted ${JSON.stringify(mBox && [mBox.width, mBox.height])})`)
-            expect(eBox && mBox, `${where}: the two triggers are on the page`).toBeTruthy()
-            expect(eBox!.width, `${where}: the narrow expand verb's box stays 24 wide (m4-f: 44 wide)`).toBe(24)
-            expect(mBox!.width, `${where}: the narrow trigger's box stays 24 wide (m4-f: 44 wide)`).toBe(24)
-            expect(e!.w, `${where}: the narrow expand verb's hit stays the tip's (24 wide; m4-f: 44)`).toBeLessThan(44)
-            expect(m!.w, `${where}: the narrow trigger's hit stays the tip's (24 wide; m4-f: 44)`).toBeLessThan(44)
+            const classes = { expand: (await expand.getAttribute('class')) ?? '', menu: (await menu.getAttribute('class')) ?? '' }
+            console.log(`${where}: the narrow row's expand verb hits ${JSON.stringify(e && [e.w, e.h])} (painted ${JSON.stringify(e?.painted)}, class "${classes.expand}"); the menu trigger hits ${JSON.stringify(m && [m.w, m.h])} (painted ${JSON.stringify(m?.painted)}, class "${classes.menu}")`)
+            expect.soft(eBox && mBox, `${where}: the two triggers are on the page`).toBeTruthy()
+            for (const [name, box, hit, cls] of [['expand verb', eBox, e, classes.expand], ['menu trigger', mBox, m, classes.menu]] as const) {
+              expect.soft(box?.width, `${where}: the narrow ${name}'s painted box stays 24 wide (m4-f: 44)`).toBe(24)
+              expect.soft(box?.height, `${where}: the narrow ${name}'s painted box stays 24 tall`).toBe(24)
+              expect.soft(hit, `${where}: the narrow ${name} is on the page, hit from its centre`).not.toBeNull()
+              expect.soft(hit?.w, `${where}: the narrow ${name}'s hit stays the tip's 24 wide (m4-f: 44)`).toBeGreaterThanOrEqual(24)
+              expect.soft(hit?.w, `${where}: the narrow ${name}'s hit stays the tip's 24 wide`).toBeLessThanOrEqual(25)
+              expect.soft(hit?.h, `${where}: the narrow ${name}'s hit stays the tip's 24 TALL (the band the wide tier's alone: m4-g reads 34)`).toBeGreaterThanOrEqual(24)
+              expect.soft(hit?.h, `${where}: the narrow ${name}'s hit stays the tip's 24 TALL (the band the wide tier's alone: m4-g reads 34)`).toBeLessThanOrEqual(25)
+              expect.soft(cls, `${where}: the narrow ${name} wears no band below 1024 (the trigger's by its host mount: the narrow row's slot passes none)`).not.toContain('tor-hit')
+            }
           }
           expect(failures, `${where}: zero failed fetches`).toEqual([])
         } finally {

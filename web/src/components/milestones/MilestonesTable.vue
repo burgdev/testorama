@@ -353,7 +353,7 @@ function openDefectsLabel(n: number): string {
          table whose columns exceed the six names) ══ -->
     <table
       v-if="wide"
-      class="tbl"
+      class="tbl milestones-wide-table"
     >
       <thead v-if="milestones.length">
         <tr>
@@ -389,11 +389,11 @@ function openDefectsLabel(n: number): string {
           >
             <td class="exp">
               <!-- the house's band: under a coarse pointer this trigger
-                   stands 44 wide (the table's own coarse rule below) and
-                   the band reaches the 44 floor without growing the row
-                   (fix-narrow-tier-overflow, item 4b; the narrow tier's
-                   expand verb takes neither: its row's own lines eat a
-                   band, design 8) -->
+                   stands 44 wide (base.css's coarse rule, keyed on this
+                   table's marker class) and the band reaches the 44 floor
+                   without growing the row (fix-narrow-tier-overflow, item
+                   4b; the narrow tier's expand verb takes neither: its
+                   row's own lines eat a band, design 8) -->
               <button
                 type="button"
                 class="iconbtn tor-hit"
@@ -521,8 +521,11 @@ function openDefectsLabel(n: number): string {
               {{ dateLine(m) }}
             </td>
             <td class="acts">
+              <!-- the band is the wide tier's alone: this mount alone
+                   passes it (the narrow row's slot below does not) -->
               <MilestoneRowMenu
                 :ref="setMenuComp(m.id)"
+                band
                 :milestone="m"
                 :open="menuFor === m.id"
                 @update:open="(v: boolean) => onMenuOpen(m.id, v)"
@@ -1427,26 +1430,18 @@ button.chip.on {
   background: var(--color-control-bg-hover);
 }
 /* THE WIDE TIER's TABLE ALONE (fix-narrow-tier-overflow, item 4b): at 1024
- * with touch the table is the wide tier's and this trigger hit 24 by 24.
- * Under a coarse pointer it stands 44 WIDE with its height kept (the
- * STYLEGUIDE's icon-only square trigger rule) and the house's band above
- * carries the 44 height: 44 by 44, the row unchanged at 53.9 (nothing
- * paints outside the band). Scoped to the table's own class: the narrow
- * tier's expand verb (`iconbtn exp`, the two-line row) keeps its 24 by 24
- * box — its row's own lines eat a band (design 8 returns that floor). */
-@media (pointer: coarse) {
-  .tbl .iconbtn {
-    min-width: 44px;
-  }
-  /* the row menu's ⋮ trigger: THE TIER REACHES IT FROM ITS HOST ROW — the
-   * menu is mounted at both tiers and its band (`tor-hit`) is its own class;
-   * the 44 wide box is this table's rule through :deep (the wide tier's
-   * table alone: the narrow rows' triggers keep their 24 by 24 boxes) */
-  .tbl :deep(.menu-trigger) {
-    min-width: 44px;
-  }
-}
-
+ * with touch the table is the wide tier's and its two triggers hit 24 by
+ * 24. Under a coarse pointer they stand 44 WIDE with their height kept (the
+ * STYLEGUIDE's icon-only square trigger rule) and the house's band carries
+ * the 44 height: 44 by 44, the row unchanged at 53.9 (nothing paints
+ * outside the band). THE COARSE RULE STANDS IN base.css, keyed on this
+ * table's marker class (`milestones-wide-table`, the `<table>` above: the
+ * wide tier's alone, the table being `v-if="wide"`): the geometry law keeps
+ * every table source's media on the tier lines (listsScrollTables.spec.ts),
+ * and a global selector reaches the row menu's trigger there with no :deep.
+ * The narrow tier's two triggers keep the tip's 24 by 24, box AND hit — its
+ * rows' own lines eat a band (design 8 returns that floor). No min-width
+ * on either trigger in this sheet: the unit pin reads both sheets */
 /* ── THE NARROW TIER (below 1024, the .narrow wrap): the two-line rows'
  * own content. TorListRow owns the row box, the two lines, the
  * hairlines and the hover; the table owns what each slot holds. The

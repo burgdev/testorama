@@ -979,3 +979,30 @@ a:hover {
     inset: calc(50% - 22px) 0;
   }
 }
+
+/* THE MILESTONES TABLE's TWO TRIGGERS — THE WIDE TIER's TABLE ALONE
+ * (fix-narrow-tier-overflow, item 4b): at 1024 with touch the table is the
+ * wide tier's and its expand verb and its row menu's ⋮ trigger hit 24 by 24.
+ * Under a coarse pointer both stand 44 WIDE with their height kept (the
+ * STYLEGUIDE's icon-only square trigger rule, the floor the filter bar's
+ * actions take under their own coarse rules) and wear the house's band
+ * above for the 44 height: 44 by 44, the row unchanged at 53.9 (measured).
+ * THE RULE LIVES HERE, not in the table's scoped sheet: the geometry law
+ * keeps every table source's media on the two tier lines or reduced motion
+ * (listsScrollTables.spec.ts), and a global selector reaches the row menu's
+ * trigger with no :deep (the menu is its own component, mounted at both
+ * tiers). THE KEY IS THE MARKER CLASS the wide table alone wears
+ * (`milestones-wide-table`, MilestonesTable.vue's `<table v-if="wide">`):
+ * `.tbl` and `.iconbtn` are common names (ten other tables wear `.tbl`), so
+ * a bare `.tbl .iconbtn` would floor icon buttons that never asked. Below
+ * 1024 the narrow rows carry no marker, no band and no floor: their two
+ * triggers keep the tip's 24 by 24 (the phone tier's rows are returned,
+ * design 8). `min-width` outranks the scoped sheets' `width: 24px` by
+ * property, not by order; neither sheet declares a min-width on these
+ * triggers (the unit pin reads both sheets and this rule) */
+@media (pointer: coarse) {
+  .milestones-wide-table .iconbtn,
+  .milestones-wide-table .menu-trigger {
+    min-width: 44px;
+  }
+}
