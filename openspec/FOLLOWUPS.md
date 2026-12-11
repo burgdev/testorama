@@ -31104,3 +31104,35 @@ closed and reviewed is ba0a287e (13:31: the popover batch's close and
 the ledger beat after it): a cut from it needs no lane; the Tier-3
 battery could run on it NOW in a clone while no lane runs (the quiet
 window: named). IN FLIGHT: three, all waiting on the window.
+
+## Beat (17:09, Dec 11, the board): THE TIER-3 BATTERY ON THE LAST CLOSED TIP: RUN ONE RED AT ONE TEST UNDER SATURATION (measured alone: green in 0.87 s: a load-class defect of the test by the house's own ruling); RUN TWO STARTED AT FOUR WORKERS A SHARD
+
+THE QUIET WINDOW NAMED (no lane of mine running; the GLM window dead
+until 22:23:04): the Tier-3 battery, the merge-to-main gate, run by the
+master's hand in a clone at ba0a287e (the last tip where every landed
+change is closed and reviewed: the popover batch's close), the node
+modules symlinked to the worktree's, its pid recorded, its streams
+closed. RUN ONE (started 16:11; four server shards at twelve workers
+each on twenty cores: SATURATED by construction): fmt, lint, the sqlc
+check, the build and the thin client green; THE SERVER BATTERY RED at
+ONE TEST in shard two: TestRemoteImportIdentityExecutorDerived: a
+project import job never reached done within its minute (bytes fetched
+41946, nothing counted: the job's audit write failing at the teardown
+with the context canceled); the recipe chain stopped there (e2e, the
+journeys, the dogfood loop, the web tests and the docs never ran); the
+other three shards ok (415, 450 and 982 s). MEASURED ALONE under the
+compile slot: THE SAME TEST GREEN IN 0.87 SECONDS. THE HOUSE's RULING
+(DEVELOPMENT.md, the gates table): a test red only under saturation is a
+LOAD-CLASS DEFECT OF THE TEST (the rig runs on the shared box only): the
+test's fixed minute breaks the load contract (the test strategy's own
+law): QUEUED by name for the next server-red batch (the wait per the
+load contract; the job's last state read: fetched, uncounted). RUN TWO
+(17:09): the whole battery again at FOUR WORKERS A SHARD (the lanes'
+own cap: sixteen threads on twenty cores: the load the box can serve
+with headroom for the owner's lanes), one clean log the gate's evidence
+if green. THE BOARD: no lane of mine running (four in error until the
+wake at 22:27); the owner's one lane elsewhere; the demo 200 on 8670
+serving the popover batch's bundle; the sleep inhibitor held; the tree
+clean and pushed; two stale slot files of run one removed. FOR THE
+OWNER: a green run two would let v0.1.0-alpha.1 be cut from ba0a287e
+this evening; the saturated red stays a ledgered finding either way.
