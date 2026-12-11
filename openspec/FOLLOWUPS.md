@@ -31302,3 +31302,67 @@ deltas' every sentence law; no remnant of 7a). The lane parked until the
 verdict. THE ROSTER: RUNNING three (the narrow-tier UI review on 5.3;
 the second test batch's fix round and this round 2 on 5.4). IN FLIGHT:
 three.
+
+## Beat (20:17, Dec 11): THE NARROW-TIER BATCH's UI REVIEW FIX-FIRST ON ONE P1 (the code review's item, CONFIRMED LIVE at 390 and 820 touch) and one doc fold; the six other items approved with numbers; ONE FIX ROUND SENT answering both reviews and the train check's standing pin
+
+THE UI REVIEW (GLM-5.3; round 1; PRE-REVIEW; its own two servers stopped
+by their recorded pids; 192 PNGs with a manifest and receipts): FIX-
+FIRST, one P1, one P2 fold, the rest approved. THE P1, ITS OWN NUMBERS:
+the milestone row menu's trigger wears tor-hit unconditionally and the
+band's before-pseudo-element is coarse-scoped in the sheet, so below
+1024 under touch its hit reads 24 by 34 after against 24 by 24 before
+(painted 24 by 24 both), at 390 touch and 820 touch; the expand verb
+keeps 24 by 24 on both sides; the letter gives the band to the wide
+tier's triggers alone: the code review's item CONFIRMED: one fix round
+answers both (A10). THE SEVEN ITEMS: (1) the group row: 44 by 44 painted
+and hit, one line, right-aligned (378 equal), the rows 168, 168, 124 and
+92; before 24 by 24 with the one-member row split; A REAL TAP 17 px off
+the centre (inside the 44, outside the 24) moves the group after and
+misses before; 1440 mouse byte-identical; THE P2 FOLD: at 1024 with a
+fine pointer the change MOVES pixels (the five-member row's split heals:
+its verbs from a right edge of 544 to 1000, the row 69 to 68): the
+design's and the proposal's fine-byte-identical claims were measured at
+1440 alone. (2) The milestone title: the row's title the whole 97-
+character name at every tier, the heights unchanged, the pairs pixel-
+identical. (3) The chip verbs: every verb named (axe's button-name three
+to nought on the sheet, the plane and the fullscreen, every tier); 44 by
+44 at 390, 820 and 1024 touch (the row 48), 24 by 24 at 1440 (the row
+32); the header's verbs 44 by 44 under touch, the cross 28 by 28
+(returned); the fourth verb proven over the HTML-in-source leg (a CSV
+never mounts it). (4) The table at 1024: the document 1228 to 1024 by
+mouse and touch; the wrap relative, its guard designed; the row menu
+open inside the wrap with the document unchanged; the narrow-tier band
+the P1 above. (5) The ids' face: the history chip 118 to 107 (13 and
+19.5 to JetBrains Mono 12 and 12 at 1440 AND 390), the copy chip 142 to
+122, the text copy 114 by 22.5 to 95 by 12; plain and link unchanged;
+the full id in every title. (6) The registry chips: 116 and 121 wide
+with 12 and 7 px spare to 107 wide with 21 px spare; no clip (the spans
+end exactly at the content edge; the scroll-width flag an integer
+rounding). (7) The ghost hover: dark 4.5028 to 7.0801 on the cursor row,
+the canvas 9.49 to 7.08, the sheet 8.71 to 7.08, all on one ground; the
+light pairs identical. THE TEN BASELINES: exactly ten of 52 PNGs changed,
+the other 42 byte-identical; the eight entity-id frames smaller with the
+diffs confined to the interactive-id rows; the two popover frames: 7 and
+4 pixels in a 61 by 3 sliver, settled by a vision diff as the Actions
+button's one-to-two-pixel edge shift (from item 5's layout), NOT the
+copy chip the implementer's record named (the code review's O1
+confirmed). AXE: 44 surfaces, full runs on both servers: ZERO NEW; ten
+button-name violations gone. ITS RISKS: the fix round small (the row menu
+and its pins; the mutants already named) or letter-only; the other six
+items need no re-measure; the baselines no re-take. THE MASTER's RULINGS:
+THE LETTER STANDS (the band the wide tier's alone: the trigger's class
+conditional by a prop, not the law moved); THE STANDING PIN's LETTER IS
+THE LAW's (the train check's red): kept whole first (the table's coarse
+rule moved out of the table source into the base sheet beside the
+table's own rules), amended only in the open if the selector cannot
+reach (the pointer axis admitted WITH a delta sentence through the
+assembler): the implementer measures and says which road. THE FOLDS
+(doc lines, A8), LANDED: the fine-pointer claims of the design and the
+proposal name their 1440 tier and the 1024 heal (98ccc4a4); the design's
+pixels paragraph rewrapped to its four lines (the cap of 400 held after
+the fold had pushed it to 401: two filler words gone, every fact kept:
+f5a3f58b). THE FIX ROUND SENT to the implementer (rebased on the tip;
+three items; every standing spec that pins a touched file in its slice
+this time). The UI reviewer archived. THE ROSTER: RUNNING three (the
+narrow-tier fix round and the second test batch's fix round and the gate
+spec's round 2 on 5.4). IN FLIGHT: three.
