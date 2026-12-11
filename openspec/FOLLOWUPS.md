@@ -30288,3 +30288,32 @@ a width reads as one); the legend names P5c and P8 green on the tip; P6's
 parenthetical says the proof is the change from none; not widened for
 unwidden; task 5.2's filter letter. TO THE SPEC's LANE (the delta folds
 through the assembler: rebuild, check).
+
+## Beat (11:25, Dec 11): THE POPOVER SPEC APPROVED AND ITS TWELVE FOLDS LANDED (038301c9); its spec lane archived; ITS IMPLEMENTATION OPENED; the narrow-tier spec's round 1 open
+
+THE FOLDS (the spec's lane; rebased onto b3c2e86c; one commit b2a3998a):
+all twelve by the reviewer's own texts: ten to the design, the proposal,
+the tasks and the delta's prose; two to the assembler's spans (the fit
+threshold less BOTH gutters, in O1's sentence and the delta's WHEN): the
+deltas REBUILT from the patched assembler, byte-identical to the
+reviewer's patched copies; the deltas check ok twice; lost 0, 0 and 0;
+gained 205, 506 and 303. The design 399 lines (one spare); the tasks 147;
+the proposal 155. The gates: validate strict valid (32 passed); the
+vocabulary; typos at the recorded two. The lane's debt paid: its README
+now holds the fix-round and round-2 sections (the four items' oracles,
+the O2 measurement, its own probe's correction). LANDED (038301c9: four
+files inside the folder, no overlap; no unwidden left; both gutters
+twice). THE SPEC IS APPROVED (round 2, A5): its lane ARCHIVED (A7's
+other half: a spec lane goes when its spec is approved). THE
+IMPLEMENTATION OPENED (GLM-5.4; clone ppr-impl, port 8985): the spy
+leak's fix first, then the four items with their cells before each, the
+pins' mutants red, TorSheet's landing among the zones, the hosts' audit
+read-only; its report owed with each item's red oracle in numbers.
+THE NARROW-TIER SPEC's ROUND 1 OPENED (GLM-5.4: seven items, five
+deltas by the dead lane's assembler, the zones against the picker and
+popover batches). THE ROSTER: RUNNING three (the picker batch's UI
+re-review on 5.3; the narrow-tier spec's round 1 and the popover
+implementation on 5.4); PARKED the picker implementer (until its change
+closes) and the narrow-tier spec lane (in error, until its review's
+verdict). IN FLIGHT: three (the picker batch at its last review; two
+specs, one approved and in code, one in review).
