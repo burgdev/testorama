@@ -1,4 +1,4 @@
-# Fix the test mechanics in one batch, the second: the post-law fixed waits in three journeys, the pattern spec's transient toast reads, the void awaits, the seven regex-over-text rows, the dialog exit-timer leaker by class, the popover batch's two unpinned roads and the registry settle's fixed growths (seven items, one lane, no pixel under web/src)
+# Fix the test mechanics in one batch, the second: the post-law fixed waits in three journeys, the pattern spec's transient toast reads, the void awaits, the seven regex-over-text rows, the dialog exit-timer leaker by class, the popover batch's two unpinned roads, the registry settle's fixed growths and the Tier-3 two-seeds gate red (eight items, no pixel under web/src, no non-test Go file)
 
 ## Why
 
@@ -113,9 +113,9 @@ landing by strict pathspec. The items, in the dispatch's order:
   its two servers are HTTP stubs, and the stub has no route for the
   triage queue the journey seed's settled tail reads (the test's own
   law says "extend seedStub"); the tail's swallowed read is the second
-  half. The item stands on two files, one of them a Go TEST file
-  outside this batch's zone letter (the master's call at the review),
-  and on no narrow-tier file: it may open ahead of the batch. The
+  half. The item stands on two files, including `cmd/devtool/seed_scratch_test.go`
+  (a Go TEST file, GRANTED into this batch's zones by the master's
+  ruling), and on no narrow-tier file: it opens ahead, alone. The
   three load-class server tests the battery redded under its parallel
   shards RETURN by name to the next server-red batch.
 
@@ -156,7 +156,7 @@ Go file).
   each, no cell moved); one new helper under `web/tests/helpers/`; and,
   by item 8 alone, `cmd/devtool/seed_scratch_test.go` (the stub's
   triage route and its cells: a Go TEST file, no product code —
-  outside the brief's zone letter, named for the master's ruling).
+  GRANTED into this batch's zones by the master's ruling).
   OUTSIDE, read and never edited: every product file (the popover
   primitives `TorPopover.vue`, `TorSheet.vue`, `TorDialog.vue`,
   `layers.ts` among them), and the narrow-tier batch's files

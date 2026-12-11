@@ -36,3 +36,11 @@ journey's settle is converted by the same change.
   reads, and its approved spec records no reason for the wait
 - **THEN** the review returns a fix verdict naming the site and the
   fact it should wait on, and the wait is converted to that fact
+
+#### Scenario: The journey brings the scroll about itself
+- **WHEN** a journey grows the viewport so a list fits its lane and
+  the page grows with it under load (a late batch of rows)
+- **THEN** the poll grows and reads until the position holds across
+  two reads, the clock bounding the whole; a fixed number of growths
+  before a poll that cannot grow is not a wait on the fact, and the
+  review names it

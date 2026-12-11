@@ -7,14 +7,14 @@ lane's own measure (done, its logs under `~/.tmp-ci/tmb2-spec-logs/`);
 the implementer re-measures at its base before each item (a count
 above the spec's RETURNS the extra sites, never swells the lane).
 
-THE PRECONDITION (design 1): this lane opens only after
-`fix-narrow-tier-overflow` has closed (its landing `376f0bda`
-re-pinned `attachmentBack.spec.ts`; this batch takes that file's four
-void awaits by the master's ruling: one owner at a time, by order).
-Item 8 touches no file of that batch and may open ahead, alone.
+EXECUTION ORDER AND PRECONDITION (design 1): Item 8 touches no
+narrow-tier file and OPENS FIRST, ALONE on this spec's approval (Stage
+A: section 8 + gates 9.2–9.4 on its two files). Items 1 to 7 open only
+after `fix-narrow-tier-overflow` has closed (Stage B: sections 1–7 +
+gates 9.1–9.4; its landing `376f0bda` re-pinned `attachmentBack.spec.ts`,
+whose four void awaits this batch takes by the master's ruling).
 
-## 0. The measures (the spec lane's; done: `5eb7e29d` at the first
-## round, the landed tip `c63c1f01` at the fix round)
+## 0. The measures (the spec lane's; done: `5eb7e29d` at the first round, the landed tip `c63c1f01` at the fix round)
 
 - [x] 0.1 Item 1: the blame of every `waitForTimeout` under the three
       journeys against the law's landing `b3739be7`: 28 post-law sites
@@ -63,7 +63,33 @@ Item 8 touches no file of that batch and may open ahead, alone.
       waves 8.1 s green; moving 32.6 s red; the stub's own answer 33.3
       s red, the same message; the pair 33.3 s each).
 
-## 1. The post-law fixed waits (three journeys, 28 sites)
+## 8. The Tier-3 gate's red (OPENS FIRST, ALONE — Stage A)
+
+- [ ] 8.1 The stub (`cmd/devtool/seed_scratch_test.go`): `seedStub`
+      gains `GET .../triage/queue` answering a stub-controlled
+      non-negative integer `page.total` (default fixed `0`, passing
+      the three-reads-stable law in one round; design 3.8a); update
+      `seedEndBound` for the ~5 s journey quiet time (law L3, no
+      `margin<10x` on a quiet box). Go TEST file alone; no product
+      file moves.
+- [ ] 8.2 The tail (`web/tests/journey/seed-journey.sh`, design 3.8b):
+      require a non-negative integer `page.total` (reject non-2xx, bad
+      JSON, missing/`null`/non-int); red AT ONCE on the first
+      unreadable read naming the route and what it read; keep the
+      first batch's default margin on a moving total naming the totals
+      read, paced for tests via a test-only env knob (`SCALE_SERIES`
+      shape, default unchanged); update the tail comment to tell the
+      two reds apart.
+- [ ] 8.3 Prove: `dev test TestSeedScratch ./cmd/devtool` green — P8-a
+      pair test green (3 queue reads/leg, today's 36.8 s red gone);
+      P8-b moving total paced through the test-only knob reds within
+      `seedFailedEndBound` naming the totals (never a 32 s spin); P8-c
+      unreadable reply (`200 {"data":{}}` or non-2xx) reds at once (1
+      read, within `seedFailedEndBound`) naming the route and bad
+      reply, never `"never settled"`; plus the three mutants of design
+      5, row 8.
+
+## 1. The post-law fixed waits (three journeys, 28 sites; Stage B)
 
 - [ ] 1.1 Re-measure at the base: the blame of the three files; record
       the count and the sites (28 at both tips).
@@ -190,28 +216,7 @@ Item 8 touches no file of that batch and may open ahead, alone.
       the growths; the growth removed from the poll reds in every
       world.
 
-## 8. The Tier-3 gate's red (item 8: the stub's route, the tail's honest read)
-
-- [ ] 8.1 The stub (`cmd/devtool/seed_scratch_test.go`): `seedStub`
-      gains the triage queue's route (`GET .../triage/queue`), its
-      `page.total` a count the stub controls (design 3.8a); the pair
-      test's legs settle. A Go TEST file alone; no product file moves.
-- [ ] 8.2 The tail (`web/tests/journey/seed-journey.sh`, design 3.8b):
-      a read that yields no total is named at once (the HTTP status,
-      or an answer with no `page.total`) and reds on the FIRST such
-      read; a moving total keeps the first batch's margin and a message
-      naming the totals read; the comment's law ("a red here means the
-      matcher did not settle") tells the two apart.
-- [ ] 8.3 Prove: P8-a the pair test green through the devtool (`dev
-      test TestSeedScratchTwoRunsAtOnceShareNoFile ./cmd/devtool`,
-      today's 36.8 s red gone); P8-b a never-settling route: the tail
-      exhausts its margin and reds naming the totals (the pin the
-      master named; the margin's cost, about 33 s, unless paced through
-      a knob whose default is the ruled margin); P8-c an unreadable
-      route: the tail reds at once naming the route (the false "never
-      settled" gone); the three mutants of design 5, row 8.
-
-## 9. The deltas and the gates (the lane's own tree)
+## 9. The deltas and the gates (Stage A: 9.2–9.4 on item 8's two files; Stage B: 9.1–9.4 whole)
 
 - [ ] 9.1 The deltas: the lane's `build-deltas.py --check` at its base
       (the three MODIFIED blocks re-derived from the main specs' bytes;

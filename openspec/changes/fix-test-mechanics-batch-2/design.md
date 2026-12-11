@@ -26,16 +26,14 @@ matters; the logs under `~/.tmp-ci/tmb2-spec-logs/`, per item in tasks 0.
 | 7 | the registry settle poll: a recorded wait per the law | 1 helper | nothing |
 | 8 | the Tier-3 gate's red: the two-seeds-at-once test, measured (the master's finding, A16) | the stub's route and three cells; the seed tail's honest read | the three load-class server tests (by name; the next server-red batch's) |
 
-THE ZONES AND THE PRECONDITION. `web/tests/**` alone, with ONE named
-exception for the master's ruling: item 8's
-`cmd/devtool/seed_scratch_test.go`, a Go TEST file (no product code;
-the no-pixel proof extends to every non-test Go file). THIS BATCH OPENS
+THE ZONES AND THE PRECONDITION. `web/tests/**` plus ONE GRANTED Go TEST
+file: item 8's `cmd/devtool/seed_scratch_test.go` (no product code; the
+no-pixel proof extends to every non-test Go file). ITEMS 1 TO 7 OPEN
 ONLY AFTER `fix-narrow-tier-overflow` HAS CLOSED: its landing
 (`376f0bda`) re-pinned `attachmentBack.spec.ts` outside its own zone,
 and this batch takes that file's four void awaits (the master's ruling:
 one owner at a time, by order). Item 8 touches no file of that batch
-and may open ahead of it, from this spec, as the gate's red. No product
-file is edited.
+and opens AHEAD, ALONE on this spec's approval. No product file moves.
 
 ## 2. The measures on the tip
 
@@ -251,25 +249,24 @@ of growths can precede the poll.
 By the measure (design 2.8) this is a TEST question, in two seats —
 not the product's matcher, which never runs in that test, and not the
 margin law, which no readable total ever reached. (a) THE STUB:
-`seedStub` gains the triage queue's route (`GET .../triage/queue`),
-answering `page.total` from a count the STUB controls; the pair test's
-journey legs then settle, and the test's own law ("extend seedStub")
-is met. (b) THE TAIL (`seed-journey.sh`): a read that yields no total
-is its own fact, never "not settled yet". The tail names what it read
-(the HTTP status, or an answer with no `page.total`) and reds AT ONCE
-on the first unreadable read — by the tail the server has answered
-dozens of the seed's own calls, so a queue it cannot answer is no boot
-race — while a total that MOVES keeps the margin the first batch ruled
-and its message names the totals it read. THE PINS live in the Go
-test, the integration test of the seed scripts, which already runs
-them against stubs: P8-a the stable route (the pair test green:
-today's red gone, its legs about 5 s); P8-b a never-settling route
-(the count rises on every read): the tail exhausts its margin and
-reds naming the totals — the pin the master named (it costs the
-margin, about 33 s, unless the implementer paces it through a knob
-whose default is the ruled margin); P8-c an unreadable route (the
-stub's answer today): the tail reds at once, naming the route. No
-product file moves; the Tier-3 gate's red closes with the landing.
+`seedStub` gains `GET .../triage/queue`, answering a stub-controlled
+non-negative integer `page.total` (default fixed `0`, passing the
+three-reads-stable law in one round); the pair test's legs settle and
+`seedEndBound` reflects the ~5 s journey quiet time (law L3, no
+`margin<10x` on a quiet box). (b) THE TAIL (`seed-journey.sh`): a read
+that yields no non-negative integer `page.total` (non-2xx, bad JSON,
+missing/`null`/non-int — `null` otherwise prints `None` and false-greens)
+reds AT ONCE on the first such read, naming the route and what it read;
+a moving total keeps the first batch's default margin and reds naming
+the totals read. THE PINS live in the Go test: P8-a the stable route
+(pair test green, 3 queue reads per leg); P8-b a never-settling route
+(total rises on every read), paced via a test-only env knob (defaulting
+to the ruled margin, `SCALE_SERIES` shape) so it exhausts the rounds
+and reds naming the totals inside `seedFailedEndBound`, never a 32 s
+spin; P8-c an unreadable route (`200 {"data":{}}` or non-2xx): reds at
+once (1 read, inside `seedFailedEndBound`) naming the route and bad
+reply, never `"never settled"`. No product file moves; the Tier-3
+gate's red closes with the landing.
 
 ## 4. The deltas' basis (three letters move)
 
@@ -310,7 +307,7 @@ product file moves; the Tier-3 gate's red closes with the landing.
 | 6a | O1: no re-read under the exit fade (the translate stays, no rect read) | the guard dropped from `reReadShift`: O1 alone reds, "expected '-92px 0' to be ''" (measured) |
 | 6b | O2: the mount-open road's layer, frame, focus; the close and the leave | the watcher's `immediate` dropped: O2 ALONE reds (measured); the landing dropped: S1, S2 and O2 red (measured) |
 | 7 | the settle: the gap closed across two reads, grown inside the poll | a world no growth closes (the list's box pinned at 200 px): red at the bound naming the gap and the growths (measured: 8.0 s, ten growths); the 400 px batch injected synchronously at the poll's first closed read: the OLD settle reds at 8.0 s (measured), the new green in about 1.9 s with the gap 320 read and a second growth (measured); the growth removed from the poll: red in every world |
-| 8 | the stub's route (P8-a: the pair test green); the tail (P8-b: a moving total reds at the margin, naming the totals; P8-c: an unreadable total reds at once, naming the route) | the route dropped from the stub: P8-a reds as today (24 unknown reads, both legs "never settled"); the tail's early red dropped: P8-c reds only at the margin's end, the false "never settled"; the tail's poll deleted: P8-b passes a moving total (red at the pin) |
+| 8 | the stub's route (P8-a: pair test green, 3 reads/leg); the tail (P8-b: moving total reds within `seedFailedEndBound` under test pacing, naming totals; P8-c: unreadable total reds at once — 1 read — naming route and bad reply) | the route dropped from the stub: P8-a reds at once (1 unknown read/leg, unknown-route error + fail-fast unreadable error, never 24 reads/"never settled"); the tail's early red dropped: P8-c spins past 1 read and reds with "never settled" (or hits bound); the tail's poll deleted: P8-b passes a moving total (red at the pin) |
 
 ## 6. Hazards
 
@@ -331,11 +328,9 @@ product file moves; the Tier-3 gate's red closes with the landing.
   whole-suite run (a path error in its own script): one run, green.
 - **The poll that grows** (item 7): a world that grows forever is
   bounded by the clock alone (8 s), as the first batch ruled.
-- **Item 8's zone** (a Go test file outside the brief's zone letter):
-  the master's ruling at the review; refused, the item returns WHOLE
-  to its own change with this measure (the tail's half alone cannot
-  green the gate). The Tier-3 gate is red by this test, and the item
-  stands on no narrow-tier file: it may open ahead of the batch.
+- **Item 8's zone** (`cmd/devtool/seed_scratch_test.go`, GRANTED by the
+  master): Go test code alone, no narrow-tier file; opens ahead, alone,
+  to close the Tier-3 gate red while items 1 to 7 wait on narrow-tier.
 - **O1's helper set** (item 6): the cell uses the P6/P7/P8 describe's
   local `fakeResizeObserver` and `stubBounded`; it lands inside that
   describe, never in a new file. No code line number is cited anywhere
@@ -351,8 +346,8 @@ product file moves; the Tier-3 gate's red closes with the landing.
   `--maxWorkers` passed); the FOURTEEN touched journey files on a
   clean seed, one worker, against a server started in the background,
   its pid recorded, stopped by `scripts/stop-recorded-pid.sh`; item
-  8's Go test through the devtool (`dev test
-  TestSeedScratchTwoRunsAtOnceShareNoFile ./cmd/devtool`).
+  8's Go tests through the devtool (`dev test TestSeedScratch
+  ./cmd/devtool`).
 - **The named mutants**: each red at its cell's message, applied in
   the lane's clone and restored; item 7's replay records the 320 gap
   and the extra growth observed.
