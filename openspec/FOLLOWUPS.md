@@ -31819,3 +31819,46 @@ worktree's root clean (the implementer's stray empty directory removed).
 THE CUT's ROAD: the two final checks green, the two closes (the
 narrow-tier batch first: the demo), then THE SERIAL BATTERY on the final
 tip, then the owner's word.
+
+## Beat (22:36, Dec 11): THE GATE BATCH's CODE RE-REVIEW APPROVED WITH ONE COMMENT FOLD (applied, 74ccce76): its reviews all stand; THE NARROW-TIER FIX's FINAL CHECK green through its journeys and its whole unit suite (the standing pin green among 5251); the last legs running
+
+THE GATE BATCH's RE-CHECK (GLM-5.3; PRE-REVIEW; its own clone at the
+fix; the heavy gate slotted, waiting out two busy slots): APPROVED-
+WITH-FOLDS, one comment, no logic defect. THE FIXED SPOT READ AND
+PROBED: the first pass blanks each file once and threads the view into
+both helpers; the parsed map a per-call local (the only module local the
+counter, the runLaw pattern: one null-check when inactive); the second
+pass reuses the tree and the imports, blanking nothing; the imports
+reader's early exit sound by construction; the wrapper's entries
+identical to the plain function's (probed) and a shrinking file set
+returning nothing (no stale memo). THE RESULT LINES: the seven gate
+specs 417 passed in 16.2 s; the law spec 17.3 and 17.9 s at two workers
+under the master's two landing checks, 19.0 s contended at one, the
+implementer's quiet log 15.0: no new slow cell; ITS INDEPENDENT ARM
+PROFILE: the counts 273, 273, 273, 233 (identical to the implementer's),
+four entries, zero violations, 603 ms cold and 374 to 421 warm (the pre-
+fix warm 1,192 to 1,496), the L21 law 689 ms (the pre-fix 2,207); the
+vocabulary; the deltas check (two MODIFIED, one ADDED: lost nought,
+gained 1261); A18 (three test files, nothing under the web source: no
+pixel). THE MUTANTS, each red at its pin: the view dropped (16 over 8;
+the corpus 546 over 273); the tree and blanking re-run (9 over 8; the
+corpus 295 over 273); the second pass's gate dropped (the style blocks
+7 for 2); THE FUNCTIONAL MUTANT (a withdrawn placement's rule dropped):
+both L21 cells red naming the file (the gate does not blind the arm);
+the traversal's guard removed: red. THE FOLD (A8): the first pass's
+comment named two of its three skip conditions: the third (no branch
+bears words) named: applied on its span (one lost word, the replaced
+span's own), eslint clean, typos at the recorded two (74ccce76). The
+reviewer archived. THE GATE BATCH: spec approved in two rounds; landed;
+its fix round landed; its code review approved in round 2: IT WAITS FOR
+ITS FINAL CHECK alone (on 2cabc920: the journeys green at 22:26; the
+unit suite and the flocked lint running). THE NARROW-TIER BATCH: both
+reviews approved; ITS FINAL CHECK (on 90c63181): the journeys green at
+22:25; THE WHOLE UNIT SUITE green (321 files, 5251 passed, one skipped,
+none failed: THE STANDING PIN GREEN among them); the flocked lint leg
+running. ON GREEN: two closes (the narrow-tier batch first: its ticks,
+its archive simulated and real, THE DEMO REBUILT with it, its
+implementer released; the gate batch: its ticks, its archive, no demo
+owed: no pixel, no Go), then THE SERIAL BATTERY on the final tip. THE
+ROSTER: none of mine running; the owner's two elsewhere. IN FLIGHT:
+three, two one lint leg from closing.
