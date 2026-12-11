@@ -252,9 +252,10 @@ async function pickGroup(w: Awaited<ReturnType<typeof mountDefects>>, value: str
   item.click()
   await flushPromises()
   // the panel rides its 120ms exit fade (TorPopover's closeNow): a
-  // trigger click inside it is the engine's cancelled-exit retake, a
-  // path a host-driven close (the pick) leaves inconsistent — so a
-  // second pick waits the fade out
+  // trigger click inside it is the engine's retake, which since
+  // fix-popover-engine-retake (item 2) reports to a host-driven close
+  // too — the path is consistent; a second pick still waits the fade
+  // out (a clean reopen on a fresh layer)
   await new Promise((r) => setTimeout(r, 180))
   await flushPromises()
 }

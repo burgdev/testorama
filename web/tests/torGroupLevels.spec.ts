@@ -150,8 +150,9 @@ describe('the level chips (the delta’s scenarios)', () => {
     await flushPromises()
     expect(emitted(w)).toBe('lifecycle,verdict')
     // "No grouping" removes the level (the popover's 120ms exit fade
-    // runs out first: a re-click DURING the fade hides the panel — a
-    // TorPopover retake quirk, ledgered, not this control's)
+    // runs out first, so the panel is gone before the document resets; a
+    // re-click during the fade would RETAKE it since fix-popover-engine-
+    // retake (item 2), so the fade is waited out here, never raced)
     await new Promise((r) => setTimeout(r, 200))
     document.body.innerHTML = ''
     await w.setProps({ modelValue: 'verdict,lifecycle' })
