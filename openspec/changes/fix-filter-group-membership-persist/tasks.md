@@ -84,8 +84,9 @@ editor's; the chooser is NOT this change's.
       matches no filter group; `assignToGroup` PUTs `{ group: g.name }`,
       replaces the row by the answer and speaks success only when the
       answer carries the group; `unassign` PUTs `{ group: "" }` the same
-      way, its success spoken only when the answer carries NO group (design
-      2, W2: the field is absent or empty). The template calls
+      way, its success spoken only when the answer is a row carrying NO group
+      (design 2, W2: the field absent on the row or empty; an answer with no
+      row is another answer: an error). The template calls
       `groupFilters(g)`. No style value moves.
 - [ ] 2.2 GATES: 0.2's run GREEN (8 of 8); the standing cells of
       `settingsProjectPlane.spec.ts` and `designSystemLaw.spec.ts` GREEN
@@ -116,8 +117,8 @@ editor's; the chooser is NOT this change's.
       wrapping included (the second seeded group); at 1440 with a mouse the
       remove hits at least 24 by 24 and the chip's painted box is as
       written. ORACLE on the tip: 12 by 15 and 37 (design 0's measure);
-      under w9 (the pitch dropped): 44 by 24 on the wrapped group's first
-      line (design 2, F1's second measure).
+      under w9 (the pitch dropped): 44 by 24 on the wrapped group's removes
+      with one under them on the next line (design 2, F1's measures).
 - [ ] 3.4 `settings-filters-floors.e2e.ts` (the phone batch's cell: three
       ungrouped rows) read once and run: GREEN, untouched.
 

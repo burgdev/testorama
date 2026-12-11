@@ -17,7 +17,8 @@ never off the scope group (`groupId`, auth-tenancy "Saved-filter scoping
 and per-viewer favorites"); the member chip SHALL be the server's stored
 row, never a local guess, and a success note SHALL be spoken only when
 the write's answer carries the membership asked for: the group's name
-after an assign, no group after an unassign. A filter whose group names
+after an assign, a row carrying no group after an unassign (an answer
+carrying no row speaks the error). A filter whose group names
 no filter group SHALL stay reachable in the ungrouped list. The chip's
 remove is an icon-only square trigger: its hit area SHALL stand at least
 24 by 24 on a fine pointer and 44 by 44 under a coarse pointer by the

@@ -73,8 +73,9 @@ the group and reads `f.group === g.name`.
 W2. The chip is the SERVER's row: the write's answer replaces the row, and
 the success note is spoken only when that answer carries the membership
 ASKED FOR: after an assign the group's name (`group` equal to it); after an
-unassign NO group (the field is absent: `SavedFilter`'s `group` is
-`omitempty`, or empty). Any other answer, or a refusal, changes nothing and
+unassign a ROW carrying no group (the field absent on the row: `SavedFilter`'s
+`group` is `omitempty`, or empty). Any other answer (one carrying no row
+among them), or a refusal, changes nothing and
 speaks an error note. WHY: the tip painted the chip from a local guess over
 a write that stored nothing; and an unassign's answer never carries a
 membership, so one reading of "the same way" would speak an error over
@@ -111,8 +112,8 @@ cascade over `.tor-hit::before` and opts the control out of the coarse
 floor (base.css's own warning at `.tor-hit`); nothing painted moves at
 1440. RE-MEASURED IN THE FIX ROUND (five, ten and twenty-four members in
 one group, 390 touch, both themes): without the lines' pitch 26 of 39
-removes hit 44 BY 24 (every line but a group's last, eaten by the next
-line's remove); with it (the lines 44 apart) 39 of 39 hit at least 44 by
+removes hit 44 BY 24 (every remove with one under it on the next line,
+eaten by it); with it (the lines 44 apart) 39 of 39 hit at least 44 by
 44, and a real tap 3 px inside a second line's remove removes the chip; at
 1440 with a mouse the fine inset gives 39 of 39 at least 24 by 24 (the
 twenty-four's two lines included) and the painted boxes are unchanged.
@@ -267,5 +268,6 @@ three icon buttons), and once the chips do not fit beside the name they
 take the row's full width (366) and the icon buttons drop to a line under
 them (MEASURED: the ten-chip row 120 tall as written and 184 with the
 floor; the five-chip row 69 as written, its Move up left beside the name
-and its other two buttons on a third line, 140 with the floor): the layout
+and its other two buttons on a second line under them, 140 with the
+floor): the layout
 the tip would render were its chips ever stored, a frame the pair reads.
