@@ -2405,3 +2405,35 @@ describe('fix-house-picker-models-2: the defect picker parks on a pickable row, 
     document.body.innerHTML = ''
   })
 })
+
+// ── THE FIX ROUND (the UI review's UI-F2): THE DEFECTS PICKER's INPUT IS NO SEARCH BOX. Under a REAL composition the
+// IME's Escape left the panel standing (the strike worked) but CLEARED the typed search ("pkmuione" → "" in all four
+// cells): the input was `type="search"`, the only one of the five pickers, and Chromium's native Escape-clear of a
+// search input fires on the composing key too (the browser's own act, one the stack cannot see or consume). THE FIX:
+// `type="text"` (the field already carries `role="combobox"`); the native × clear button goes with it. jsdom runs no
+// native search act: the cell reads the attribute; the journey's composition cell reads the text kept.
+describe('the fix round: the defects picker\'s input is no search box (the UI review\'s UI-F2)', () => {
+  it('UI-F2: the picker\'s input is type="text" (RED on the landing: type="search", whose native Escape-clear fired on the IME\'s key and wiped the typed search)', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().profile = { kind: 'anonymous' } as never
+    apiMock.mockImplementation((path: string) => {
+      if (path.includes('/results/') && path.endsWith('/defects')) return Promise.resolve({ data: [] })
+      return Promise.resolve({ data: [] })
+    })
+    const w = mount(ResultDefectLinks, {
+      props: { project: 'p1', resultId: 'res_01R' },
+      global: { plugins: [pinia], components: { RouterLink: { props: ['to'], template: '<a href="#"><slot /></a>' } } },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await w.find('[data-testid="result-defect-links-attach"]').trigger('click')
+    await flushPromises()
+    const input = document.body.querySelector<HTMLInputElement>('[data-testid="result-defect-links-picker-input"]')
+    expect(input, 'the picker is open').toBeTruthy()
+    expect(input!.getAttribute('role'), 'the field is the combobox (unchanged)').toBe('combobox')
+    expect(input!.getAttribute('type'), 'and no search box: no native Escape-clear under a composition (type="search" restored reds here)').toBe('text')
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+})

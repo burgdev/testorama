@@ -853,3 +853,35 @@ describe('fix-house-picker-models-2: the options are no tab stops; Escape is the
     expect(scrolled[0], 'on the row the arrow reached').toBe(selectedRow())
   })
 })
+
+// ── THE FIX ROUND (the UI review's UI-F1 and UI-F3, the grouping picker's parity): the listbox `#tgp-list` takes
+// `tabindex="-1"` alike (it never mounts in flow today: parity with its sibling, and the same keyboard-focusable-scroller
+// hazard if it ever does), and its option rows keep the sticky head's height above them (`--tor-filter-picker-sec-h`).
+describe('the fix round: the grouping picker\'s listbox is no tab stop; its rows keep the sticky head\'s height (UI-F1, UI-F3)', () => {
+  const src = (p: string): string => readFileSync(join(import.meta.dirname, '..', p), 'utf8')
+  const ruleOf = (css: string, selector: string): string => {
+    const i = css.indexOf(`\n${selector} {`)
+    return i >= 0 ? css.slice(i, css.indexOf('\n}', i) + 2) : ''
+  }
+  const mounted: PickerWrapper[] = []
+  afterEach(() => {
+    for (const w of mounted.splice(0)) w.unmount()
+  })
+
+  it('UI-F1 (parity): #tgp-list carries tabindex="-1" (RED on the landing: no attribute)', async () => {
+    const w = await mountPicker()
+    mounted.push(w)
+    await open(w)
+    const list = document.querySelector<HTMLElement>('#tgp-list')
+    expect(list?.getAttribute('role'), 'the list is the listbox').toBe('listbox')
+    expect(list?.getAttribute('tabindex'), 'the listbox is no tab stop').toBe('-1')
+  })
+
+  it('UI-F3 (source, parity): the option rows carry scroll-margin-top naming the head\'s height token (RED on the landing)', () => {
+    const css = src('src/components/filter/TorGroupByPicker.vue')
+    const rowRule = ruleOf(css, '.tgp-row')
+    expect(rowRule, 'the option row\'s rule').toBeTruthy()
+    expect(rowRule, 'the rows keep the head\'s height above them').toMatch(/scroll-margin-top:\s*var\(--tor-filter-picker-sec-h\)/)
+    expect(ruleOf(css, '.tgp-sec'), 'the head is sticky at the top').toMatch(/position:\s*sticky/)
+  })
+})

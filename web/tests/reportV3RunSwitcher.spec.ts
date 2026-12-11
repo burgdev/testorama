@@ -1153,3 +1153,58 @@ describe('fix-house-picker-models-2: Escape is the engine\'s alone; the settle s
     w.unmount()
   })
 })
+
+// ── THE FIX ROUND (the code review's F2, measured on the landing): THE OPEN ON CACHED ROWS DID NOT SCROLL. The scroll's
+// only settle was `watch(visible)`, and `visible` reads the rows and the quick filter, never `open`: the open's watcher
+// handed the cursor its home and settled, and nothing scrolled, though the panel's DOM is re-created at each open (the
+// list at scroll top 0). REACHABLE: the scope widened in an earlier open (never reset at the open), the current testrun
+// deep in the full list (measured in Chromium: 607 px under the fold at the reopen). THE FIX: the open's watcher scrolls
+// too, a tick after the flush; a no-op on the lazy first open (no element until the rows land, whose landing scrolls
+// through `watch(visible)`: still ONE call in all).
+describe('the fix round: the run switcher\'s open on cached rows scrolls the cursor\'s row (the code review\'s F2)', () => {
+  const scrollIntoView0 = Element.prototype.scrollIntoView
+  let scrolled: Element[]
+  beforeEach(() => {
+    scrolled = []
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this)
+    }
+  })
+  afterEach(() => {
+    Element.prototype.scrollIntoView = scrollIntoView0
+  })
+  const settle = async (ms = 320) => {
+    await flushPromises()
+    await new Promise<void>((r) => setTimeout(r, ms))
+    await flushPromises()
+  }
+
+  it('F2: the scope widened in an earlier open, a close through the fade, a REOPEN: one call on the cursor\'s row at the open (the current testrun, deep in the full list); the lazy first open still one call in all (RED on the landing: no call at the reopen)', async () => {
+    // the page's testrun is the OLDEST of the mock's world: the last row of the full list (created:desc), deep under the fold in a browser
+    const w = await mountSwitcher({ current: 'r-old' })
+    await settle()
+    const firstOpen = [...scrolled]
+    expect(firstOpen.length, 'the lazy first open: one call in all (the rows landing)').toBe(1)
+    expect(firstOpen[0], '... on the cursor\'s row').toBe(document.querySelector('[data-testid="run-switcher-opt-r-old"]'))
+    await bodyFind('[data-testid="run-switcher-scope"]')!.trigger('click')
+    await flushPromises()
+    await settle()
+    expect(rowIds().at(-1), 'the scope widened: the current testrun is the last row of the full list (a fact)').toBe('run-switcher-opt-r-old')
+    // a close through the engine's exit fade, then the reopen on the CACHED rows (no refetch)
+    const callsBefore = listCalls().length
+    await bodyFind('[data-testid="run-switcher-filter"]')!.trigger('keydown', { key: 'Escape' })
+    await fadeSettled()
+    expect(bodyHas('[data-testid="run-switcher-pop"]'), 'the panel closed').toBe(false)
+    scrolled.length = 0
+    await w.find('[data-testid="run-switcher"]').trigger('click')
+    await flushPromises()
+    await settle()
+    expect(listCalls().length, 'no refetch at the reopen: the rows cached (a fact)').toBe(callsBefore)
+    const sel = document.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')
+    console.log(`F2: the reopen: ${scrolled.length} call(s), on ${scrolled.map((el) => (el as HTMLElement).dataset.testid).join(', ')}; the cursor on ${sel?.dataset.testid}`)
+    expect(scrolled.length, 'ONE call at the open').toBe(1)
+    expect(scrolled[0], 'on the cursor\'s row (the current testrun, kept as the open\'s home)').toBe(document.querySelector('[data-testid="run-switcher-opt-r-old"]'))
+    expect(sel?.dataset.testid, 'the cursor rests on the current testrun').toBe('run-switcher-opt-r-old')
+    w.unmount()
+  })
+})

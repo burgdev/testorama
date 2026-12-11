@@ -37,6 +37,18 @@ const props = defineProps<{
 function addrOf(ci: number, ti: number): TermHop[] {
   return [...props.hops, { ci, ti }]
 }
+
+/** the lane's own cancel is no layer close and stays, behind the stack's TWO marks (the code
+ *  review's F1's twin: TorFilter.vue's `onValueEditEsc` carries the letter): an IME's Escape is
+ *  the IME's, and a key the stack consumed closed or asked the top layer already (under a dirty
+ *  dialog's ask the same key cancelled the edit and pulled the focus off Keep editing, measured).
+ *  The binding carries no `.prevent`: the key is marked here, once the guards let it through, and
+ *  the cancel follows. */
+function onValueEsc(e: KeyboardEvent) {
+  if (e.isComposing || e.defaultPrevented) return
+  e.preventDefault()
+  props.ops.cancelValueEdit()
+}
 const keyOf = (a: TermHop[]) => a.map((h) => `${h.ci}:${h.ti}`).join('/')
 
 /** the rendered items: one per term, in render order; chain boundaries
@@ -295,7 +307,7 @@ import { computed } from 'vue'
             spellcheck="false"
             @input="ops.editValueInput(($event.target as HTMLInputElement).value)"
             @keydown.enter.prevent="ops.commitValueEdit()"
-            @keydown.esc.stop.prevent="ops.cancelValueEdit()"
+            @keydown.esc.stop="onValueEsc"
             @blur="ops.commitValueEdit()"
           >
           <button

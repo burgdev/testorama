@@ -491,10 +491,17 @@ onMounted(() => {
           No saved filters for this context yet.
         </p>
       </div>
+      <!-- THE LISTBOX IS NO TAB STOP EITHER (the UI review's UI-F1): with every option at
+           `tabindex="-1"` the list, a scroll container with no keyboard-focusable child, became a
+           sequential focus stop in Chromium wherever it overflows (keyboard-focusable scrollers):
+           in the expand dialog's in-flow panel the seventh Tab rested on the list itself, where
+           the arrows move no cursor and Enter is quiet, and no engine K3 closes there. The
+           attribute keeps the scroller out of the Tab order on every mount. -->
       <ul
         v-else
         id="tfp-list"
         class="tfp-list"
+        tabindex="-1"
         :role="flatRows.length ? 'listbox' : undefined"
         aria-label="Fields"
       >
@@ -764,6 +771,10 @@ onMounted(() => {
   width: 100%;
   min-width: 0;
   height: var(--tor-filter-picker-row-h);
+  /* the sticky section head's height kept above the row on every scroll road (the UI review's
+   * UI-F3): scrollIntoView({ block: 'nearest' }) aligned a row above the box flush with the
+   * scroller's top edge, under the head; the margin rests it below */
+  scroll-margin-top: var(--tor-filter-picker-sec-h);
   box-sizing: border-box;
   padding: 0 var(--tor-space-2);
   border: 0;

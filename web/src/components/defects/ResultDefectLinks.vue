@@ -450,10 +450,16 @@ async function detach(link: ResultDefectLink) {
             <template v-else>
               <label class="rdl-search">
                 <span class="rdl-sr">Search defects to attach</span>
+                <!-- NO SEARCH BOX (the UI review's UI-F2): as `type="search"` the field carried a
+                     native Escape-clear the browser fires on an IME's composing key too, and the
+                     typed search was wiped under the composition (measured on the landing: the
+                     panel stood, the text gone). The field is the combobox by its role; the
+                     native × clear button goes with the type (the run switcher's clear verb is
+                     the house pattern, a queued road if the pointer's clear is wanted here). -->
                 <input
                   ref="filterEl"
                   v-model="query"
-                  type="search"
+                  type="text"
                   role="combobox"
                   aria-autocomplete="list"
                   :aria-expanded="options.length > 0"

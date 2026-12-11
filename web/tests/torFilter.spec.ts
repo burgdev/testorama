@@ -1529,3 +1529,109 @@ describe('fix-house-picker-models-2: Escape is the engine\'s alone; the text ent
     })
   })
 })
+
+// ── THE FIX ROUND (the code review's F1, measured on the landing): THE VALUE EDIT's CANCEL UNDER A DIRTY DIALOG's ASK.
+// The expand dialog DIRTY (a chip typed into the nested bar), a TEXT chip's value edit open with a value typed, a REAL
+// Escape: the stack's capture listener consumes the key (the ask shows), and the SAME key cancelled the edit by its own
+// hand (the handler stood behind `isComposing` alone) and pulled the focus to the bar's input: the typed value lost,
+// the focus off Keep editing. THE FIX: the binding drops `.prevent` (the modifier marks the key BEFORE the handler
+// reads it, so a guard on `defaultPrevented` behind it would never fire) and the handler reads the stack's two marks
+// first, then preventDefault, then the cancel. Under the ask the edit's blur road (Enter/blur commit) carries the
+// typed value into the draft the ask guards. The twin in `TorFilterLane.vue` (a bracket group's lane, rendered in the
+// dialog's nested bar too: the same class) takes the same two tokens.
+describe('the fix round: the value edit\'s cancel stands down under a dirty dialog\'s ask (the code review\'s F1)', () => {
+  const mounted: Awaited<ReturnType<typeof mountFilter>>[] = []
+  const q = <T extends Element>(sel: string): T | null => document.querySelector<T>(sel)
+  const DLG = '[data-testid="filter-dialog"]'
+  beforeEach(() => {
+    for (const l of [...openLayers()]) popLayer(l)
+  })
+  afterEach(() => {
+    while (mounted.length) mounted.pop()!.unmount()
+  })
+  const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+  async function settle(ms = 320) {
+    await flushPromises()
+    await sleep(ms)
+    await flushPromises()
+  }
+  async function mountCard(filter = '', props: Record<string, unknown> = {}) {
+    const w = await mountFilter(filter, props)
+    mounted.push(w)
+    return w
+  }
+  /** the dialog open, its draft DRIFTED by a chip typed into the nested bar (the save form's road to dirty, without a panel) */
+  async function dirtyDialog(filter: string) {
+    const w = await mountCard(filter)
+    await w.get('[data-testid="filter-expand"]').trigger('click')
+    await settle(250)
+    const nested = doc().get(`${DLG} [data-testid="filter-input"]`)
+    await nested.setValue('env == prod')
+    await nested.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(q(DLG), 'the expand dialog is up').toBeTruthy()
+    return w
+  }
+  const chipTexts = () => Array.from(q(DLG)!.querySelectorAll<HTMLElement>('.tok.value .tok-text')).map((el) => el.textContent?.trim() ?? '')
+  const state = () => ({
+    ask: !!q(`${DLG} [data-testid="tor-dialog-ask"]`),
+    dialog: !!q(DLG),
+    edit: q<HTMLInputElement>(`${DLG} [data-testid="filter-value-edit"]`)?.value ?? null,
+    chips: chipTexts(),
+    focus: document.activeElement?.hasAttribute('data-ask-keep') ? 'keep' : (document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName.toLowerCase()),
+  })
+
+  it('F1: a REAL Escape on the typed value edit under the ask: the ask shows, the dialog stands, the typed value KEPT (the edit\'s blur road commits it into the draft), focus on Keep editing; Keep editing keeps the ask off, the dialog and the chip (RED on the landing: the edit cancelled, the value lost, the focus off Keep editing)', async () => {
+    const w = await dirtyDialog('title == pkm')
+    const verb = q<HTMLElement>(`${DLG} .tok-editbtn`)
+    expect(verb, 'the title chip\'s value verb').toBeTruthy()
+    verb!.click()
+    await settle(60)
+    const edit = q<HTMLInputElement>(`${DLG} [data-testid="filter-value-edit"]`)
+    expect(edit, 'the value edit is open').toBeTruthy()
+    expect(document.activeElement, 'the edit holds focus').toBe(edit)
+    await doc().get(`${DLG} [data-testid="filter-value-edit"]`).setValue('pkm2')
+    await flushPromises()
+    const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    edit!.dispatchEvent(ev)
+    expect(ev.defaultPrevented, 'the stack consumed the key (the ask is its consumption)').toBe(true)
+    await settle(250)
+    let s = state()
+    console.log(`F1: after the REAL Escape: ${JSON.stringify(s)}`)
+    expect.soft(s.ask, 'the ask shows').toBe(true)
+    expect.soft(s.dialog, 'the dialog stands').toBe(true)
+    expect.soft(s.chips.some((t) => t === 'pkm2'), `the typed value KEPT in the draft (the chip carries it: ${JSON.stringify(s.chips)})`).toBe(true)
+    expect.soft(s.focus, 'focus on Keep editing (the cancel\'s own focus pull is gone)').toBe('keep')
+    await doc().get(`${DLG} [data-ask-keep]`).trigger('click')
+    await settle(250)
+    s = state()
+    console.log(`F1: after Keep editing: ${JSON.stringify(s)}`)
+    expect.soft(s.ask, 'the ask gone').toBe(false)
+    expect.soft(s.dialog, 'the dialog kept').toBe(true)
+    expect.soft(s.chips.some((t) => t === 'pkm2'), 'and the chip with its typed value kept').toBe(true)
+    void w
+  })
+
+  it('F1, the twin (TorFilterLane): a bracket group\'s lane value edit under the ask alike (RED on the landing)', async () => {
+    await dirtyDialog('(title == pkm, env == prod)')
+    expect(q(`${DLG} .grp-bracket`), 'a bracket group renders its lane in the dialog\'s bar (a fact)').toBeTruthy()
+    const verbs = Array.from(q(DLG)!.querySelectorAll<HTMLElement>('.tok-editbtn'))
+    expect(verbs.length, 'the lane\'s value verbs').toBeGreaterThan(0)
+    verbs[0]!.click()
+    await settle(60)
+    const edit = q<HTMLInputElement>(`${DLG} [data-testid="filter-value-edit"]`)
+    expect(edit, 'the lane\'s value edit is open').toBeTruthy()
+    await doc().get(`${DLG} [data-testid="filter-value-edit"]`).setValue('pkm2')
+    await flushPromises()
+    const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    edit!.dispatchEvent(ev)
+    expect(ev.defaultPrevented, 'the stack consumed the key').toBe(true)
+    await settle(250)
+    const s = state()
+    console.log(`F1 (the lane): after the REAL Escape: ${JSON.stringify(s)}`)
+    expect.soft(s.ask, 'the ask shows').toBe(true)
+    expect.soft(s.dialog, 'the dialog stands').toBe(true)
+    expect.soft(s.chips.some((t) => t === 'pkm2'), `the typed value KEPT (the lane's chip carries it: ${JSON.stringify(s.chips)})`).toBe(true)
+    expect.soft(s.focus, 'focus on Keep editing').toBe('keep')
+  })
+})

@@ -780,10 +780,14 @@ function isRegistryGroup(groupKey: string): boolean {
             <span class="tgp-navcount tor-nums">{{ groupCounts[g.key] ?? 0 }}</span>
           </button>
         </nav>
+        <!-- THE LISTBOX IS NO TAB STOP EITHER (the UI review's UI-F1, the grouping picker's
+             parity with its sibling: never in flow today, the same keyboard-focusable-scroller
+             hazard wherever a list's rows leave the Tab order) -->
         <ul
           id="tgp-list"
           class="tgp-list"
           role="listbox"
+          tabindex="-1"
           aria-label="Grouping fields"
           :data-testid="`${testid}-list`"
         >
@@ -1233,6 +1237,10 @@ function isRegistryGroup(groupKey: string): boolean {
   width: 100%;
   min-width: 0;
   height: var(--tor-filter-picker-row-h);
+  /* the sticky section head's height kept above the row on every scroll road (the UI review's
+   * UI-F3): scrollIntoView({ block: 'nearest' }) aligned a row above the box flush with the
+   * scroller's top edge, under the head; the margin rests it below */
+  scroll-margin-top: var(--tor-filter-picker-sec-h);
   box-sizing: border-box;
   padding: 0 var(--tor-space-2);
   border: 0;

@@ -211,7 +211,7 @@ type Facts = {
   list: { scrollTop: number; scrollHeight: number; clientHeight: number; overflows: boolean } | null
   rows: RowFact[]
   /** the cursor's row against the list's box */
-  cursor: { index: number; testid: string; name: string; inside: boolean; clippedAbove: number; clippedBelow: number; edgeAbove: number; edgeBelow: number } | null
+  cursor: { index: number; testid: string; name: string; inside: boolean; clippedAbove: number; clippedBelow: number; edgeAbove: number; edgeBelow: number; hitMiddle: boolean; hitTop: boolean } | null
   /** the page's own scroll, read beside the list's (the page guard of pin 10) */
   page: { scrollX: number; scrollY: number }
   tabbables: string[]
@@ -255,7 +255,17 @@ async function readPicker(page: Page, inline = false): Promise<Facts> {
         field: field ? { value: field.value, descendant: desc, focused: document.activeElement === field, expanded: field.getAttribute('aria-expanded') } : null,
         list: list ? { scrollTop: list.scrollTop, scrollHeight: list.scrollHeight, clientHeight: list.clientHeight, overflows: list.scrollHeight > list.clientHeight } : null,
         rows,
-        cursor: rowEl && rb && lb ? { index: idx, testid: rows[idx]!.testid, name: rows[idx]!.name, inside: rb.top >= lb.top - 0.5 && rb.bottom <= lb.bottom + 0.5, clippedAbove: Math.max(0, Math.round(lb.top - rb.top)), clippedBelow: Math.max(0, Math.round(rb.bottom - lb.bottom)), edgeAbove: Math.round(rb.top - lb.top), edgeBelow: Math.round(rb.bottom - lb.bottom) } : idx >= 0 ? { index: idx, testid: rows[idx]!.testid, name: rows[idx]!.name, inside: false, clippedAbove: -1, clippedBelow: -1, edgeAbove: -1, edgeBelow: -1 } : null,
+        cursor: rowEl && rb && lb
+          ? {
+              index: idx, testid: rows[idx]!.testid, name: rows[idx]!.name,
+              inside: rb.top >= lb.top - 0.5 && rb.bottom <= lb.bottom + 0.5,
+              clippedAbove: Math.max(0, Math.round(lb.top - rb.top)), clippedBelow: Math.max(0, Math.round(rb.bottom - lb.bottom)),
+              edgeAbove: Math.round(rb.top - lb.top), edgeBelow: Math.round(rb.bottom - lb.bottom),
+              // THE HIT TEST (the UI review's UI-F3): a row parked flush under a STICKY section head is inside the box and hidden; the element at the row's middle (and at its top edge) must be the row's own
+              hitMiddle: (() => { const h = document.elementFromPoint(rb.left + rb.width / 2, rb.top + rb.height / 2); return !!h && (h === rowEl || rowEl.contains(h)) })(),
+              hitTop: (() => { const h = document.elementFromPoint(rb.left + rb.width / 2, rb.top + 1); return !!h && (h === rowEl || rowEl.contains(h)) })(),
+            }
+          : idx >= 0 ? { index: idx, testid: rows[idx]!.testid, name: rows[idx]!.name, inside: false, clippedAbove: -1, clippedBelow: -1, edgeAbove: -1, edgeBelow: -1, hitMiddle: false, hitTop: false } : null,
         page: { scrollX: window.scrollX, scrollY: window.scrollY },
         tabbables: Array.from(panel.querySelectorAll<HTMLElement>(TABBABLE)).filter(isTabbable).map(name),
         focus,
@@ -358,7 +368,13 @@ async function tabWalk(page: Page, cell: string, inline = false): Promise<{ insi
     const f = await readPicker(page, inline)
     const who = `${f.focus.tag}${f.focus.testid ? `[${f.focus.testid}]` : ''}`
     if (inline) {
-      if (!f.panel) return { inside, closing: who, out: '' }
+      // the inline picker has no engine to close it: the walk ends where the focus LEAVES the in-flow panel for the dialog's next control
+      const inPicker = await page.evaluate(() => {
+        const pop = document.querySelector('[data-testid="filter-dialog"] [data-testid="filter-popover"]')
+        const a = document.activeElement
+        return !!(pop && a && pop.contains(a))
+      })
+      if (!inPicker) return { inside, closing: who, out: who }
       inside.push(who)
       continue
     }
@@ -751,32 +767,51 @@ for (const theme of THEMES) {
   }
 }
 
-test(`pin 2: the filter picker INLINE in the expand dialog at 1440: the options are no tab stops, the walk the nav's rows, then the dialog's next control`, async ({ page, clean }) => {
-  test.setTimeout(90_000)
-  const cell = 'inline 1440 pin 2'
-  await page.emulateMedia({ colorScheme: 'light' })
-  await openFilterPicker(page, RUNS, true)
-  const f = await readPicker(page, true)
-  for (const r of f.rows) {
-    expect.soft(r.tabindex, `${cell}: ${r.testid} carries tabindex="-1"`).toBe('-1')
-  }
-  const inPage = await page.evaluate((TABBABLE) => {
-    const pop = document.querySelector('[data-testid="filter-dialog"] [data-testid="filter-popover"]')!
-    const tabbables = Array.from(pop.querySelectorAll<HTMLElement>(TABBABLE)).filter((el) => el.getAttribute('tabindex') !== '-1' && !el.matches(':disabled') && el.getClientRects().length > 0)
-    return { tabbables: tabbables.length, options: tabbables.filter((el) => el.getAttribute('role') === 'option').length, inline: pop.classList.contains('inline'), layers: document.querySelectorAll('[data-tor-layer]').length }
-  }, TABBABLE)
-  console.log(`${cell}: ${JSON.stringify(inPage)}; the panel's tabbables ${JSON.stringify(f.tabbables)}`)
-  expect.soft(inPage.options, `${cell}: no option among the inline picker's tabbables`).toBe(0)
-  expect.soft(inPage.inline, `${cell}: the panel is in flow (the inline surface)`).toBe(true)
-  expect.soft(inPage.layers, `${cell}: one layer: the dialog's`).toBe(1)
-  await page.getByTestId('filter-picker-search').first().focus()
-  const walk = await tabWalk(page, cell, true)
-  const who = await focused(page)
-  console.log(`${cell}: the walk inside the picker: ${walk.inside.length} stops ${JSON.stringify(walk.inside)}; then focus ${JSON.stringify(who)}`)
-  expect.soft(walk.inside.some((s) => s.includes('filter-picker-field-')), `${cell}: the walk stands on no option`).toBe(false)
-  await ensureBare(page)
-  clean(`${cell}: zero failed fetches`)
-})
+/** THE FIX ROUND (the UI review's UI-F1): the inline picker's Tab walk read at an OVERFLOWING list. With every option at
+ *  `tabindex="-1"` the list (a scroll container with no keyboard-focusable child) became a sequential focus stop in
+ *  Chromium wherever it overflows (keyboard-focusable scrollers), and the in-flow panel has no engine K3 to close at the
+ *  last tabbable: on the landing the seventh Tab rested on the listbox itself (1440 under "e": 748 over 420; 390 with
+ *  the Status group's rows open: 525 over 420), where ArrowDown moves no cursor and Enter is quiet. A fitting list
+ *  (393 of 393: the first cut's world) shows nothing. THE FIX: `tabindex="-1"` on the listbox: from the search the walk
+ *  passes to the dialog's next control with no stop between. */
+for (const size of SIZES) {
+  const tier = `light@${size.width}${size.touch ? ' touch' : ''}`
+  test.describe(`the filter picker inline at an overflowing list, ${tier}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, colorScheme: 'light', reducedMotion: 'reduce' })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ colorScheme: 'light' })
+      await page.addInitScript(() => localStorage.clear())
+    })
+    test(`pin 2 (the fix round, UI-F1): the options are no tab stops and NOR IS THE LISTBOX: at an overflowing list the walk from the search passes the nav's rows to the dialog's next control, resting on nothing between`, async ({ page, clean }) => {
+      test.setTimeout(120_000)
+      const cell = `${tier} pin 2 (inline, overflowing)`
+      await openFilterPicker(page, RUNS, true)
+      // the list made to OVERFLOW (a fact read before the walk): under "e" at 1440, the Status group's rows at 390
+      let f = await readPicker(page, true)
+      if (!f.list?.overflows) {
+        await page.getByTestId('filter-picker-search').fill('e')
+        await settle(page, 600)
+        f = await readPicker(page, true)
+      }
+      console.log(`${cell}: rows ${f.rows.length} list ${JSON.stringify(f.list)}; the listbox's tabindex ${await page.locator('#tfp-list').getAttribute('tabindex')}`)
+      expect(f.list?.overflows, `${cell}: the list overflows its box (a fact)`).toBe(true)
+      for (const r of f.rows) expect.soft(r.tabindex, `${cell}: ${r.testid} carries tabindex="-1"`).toBe('-1')
+      expect.soft(await page.locator('#tfp-list').getAttribute('tabindex'), `${cell}: the listbox itself is no tab stop (on the landing: no attribute, the scroller a focus stop)`).toBe('-1')
+      await page.getByTestId('filter-picker-search').first().focus()
+      const walk = await tabWalk(page, cell, true)
+      const who = await focused(page)
+      console.log(`${cell}: the walk inside the picker: ${walk.inside.length} stops ${JSON.stringify(walk.inside)}; then focus ${JSON.stringify(who)}`)
+      expect.soft(walk.inside.some((s) => s.includes('filter-picker-field-')), `${cell}: the walk stands on no option`).toBe(false)
+      expect.soft(walk.inside.some((s) => s.includes('tfp-list') || s.startsWith('ul')), `${cell}: the walk rests on NO listbox (on the landing the seventh Tab rested on the list)`).toBe(false)
+      expect.soft(walk.inside.every((s) => s.includes('filter-picker-nav-')), `${cell}: the nav's rows alone are the stops inside`).toBe(true)
+      // the dialog's next control after the in-flow panel is the Expert mode switch (the UI review's measure: "the walk passes to the dialog's Expert mode input")
+      expect.soft(who.testid, `${cell}: the walk passes from the nav's last row to the dialog's next control, the Expert mode switch`).toBe('filter-dialog-expert')
+      expect.soft(walk.inside.length, `${cell}: the walk's count inside: the nav's rows alone`).toBeGreaterThan(0)
+      await ensureBare(page)
+      clean(`${cell}: zero failed fetches`)
+    })
+  })
+}
 
 // ══ ITEM 3: the first-Escape law (pins 6 and 7) ═════════════════════════════════════════════════════════════
 
@@ -872,6 +907,8 @@ for (const theme of ['light'] as const) {
         console.log(`${cell}: defect picker: composition ${JSON.stringify(ime.before)} -> ${JSON.stringify(ime.after)}; panel ${f.panel} closing ${f.closing} cursor ${f.rows.findIndex((r) => r.selected)} (before ${d0})`)
         expect.soft(f.panel && !f.closing, `${cell}: the defect picker stands under the IME's Escape (on the tip it closes)`).toBe(true)
         expect.soft(f.rows.findIndex((r) => r.selected), `${cell}: its cursor unmoved`).toBe(d0)
+        // THE TYPED TEXT KEPT (the UI review's UI-F2): the input was a search box, whose native Escape-clear fired on the composing key too
+        expect.soft(ime.after, `${cell}: the defects picker keeps its typed search under the IME's Escape (on the landing: a type=search input, cleared)`).toBe(ime.before)
         await ensureClosed(page)
         // PIN 7 (the guards, tip-green): the first REAL Escape closes each picker on its trigger, the URL unmoved
         await openGrouping(page)
@@ -1261,6 +1298,16 @@ for (const theme of THEMES) {
         expect.soft(f.cursor?.inside, `${cell}: its row lies inside the list's box`).toBe(true)
         expect.soft([f.page.scrollX, f.page.scrollY], `${cell}: the page's own scroll unmoved`).toEqual([pageBefore.x, pageBefore.y])
         await shot(page, `item4-switcher-${cell}`, page.locator(PANEL))
+        // THE OPEN's OWN READ (the code review's F2): a close through the fade, a REOPEN on the cached rows (the widened scope kept): the cursor's row inside the box at the open
+        await page.keyboard.press('Escape')
+        await expect(page.locator(PANEL), `${cell}: the switcher closed through the fade`).toHaveCount(0, { timeout: FADE + 2_000 })
+        await page.getByTestId('run-switcher').first().click()
+        await page.waitForSelector(`${PANEL} [role="option"]`, { timeout: 8_000 })
+        await settle(page, 700)
+        const reopen = await readPicker(page)
+        console.log(`${cell}: the REOPEN on the cached rows: rows ${reopen.rows.length} cursor ${JSON.stringify(reopen.cursor)} scrollTop ${reopen.list?.scrollTop}`)
+        expect.soft(reopen.cursor?.testid, `${cell}: at the reopen the cursor rests on the current testrun (its home)`).toBe(`run-switcher-opt-${oldest}`)
+        expect.soft(reopen.cursor?.inside, `${cell}: and its row lies inside the list's box at the open (on the landing: 607 px under the fold, no scroll at the cached open)`).toBe(true)
         // a search typed, four ArrowDowns, cleared a letter at a time: the cursor's row inside the box
         await page.getByTestId('run-switcher-filter').click()
         await settle(page, 200)
@@ -1306,15 +1353,17 @@ for (const theme of THEMES) {
         await settle(page, 300)
         const q = await readPicker(page)
         console.log(`${cell}: "s" typed, nine ArrowDowns: rows ${q.rows.length} cursor ${JSON.stringify(q.cursor)} scrollTop ${q.list?.scrollTop}`)
+        // the arrows' own scroll keeps the row clear of the head too (the UI review measured the arrows hiding a section's first row on both builds: the same cure)
+        expect.soft(q.cursor?.hitMiddle, `${cell}: after the arrows' walk the element at the cursor's row's middle is the row (not the sticky head)`).toBe(true)
         await page.keyboard.press('Backspace')
         await settle(page, 800)
         f = await readPicker(page)
         console.log(`${cell}: cleared: rows ${f.rows.length} cursor ${JSON.stringify(f.cursor)} scrollTop ${f.list?.scrollTop}`)
         expect.soft(f.cursor?.index, `${cell}: the cursor rests on the first listed row`).toBe(0)
         expect.soft(f.cursor?.inside, `${cell}: the first row lies whole inside the box (on the tip: 74 px above the edge, the list keeping its scroll)`).toBe(true)
-        // the list's own scroll is the recorded fact: `nearest` rests the row at the list's top edge, so a section head
-        // above the first row (the Status group's, 31 px) scrolls out of view where the spec lane's world had none
-        console.log(`${cell}: the list's scroll top after the cleared search ${f.list?.scrollTop} (the spec lane's world read 0: no head above the first row there)`)
+        // the list's own scroll is the recorded fact: `nearest` rests the row at the list's top edge; the head above it is STICKY and covers it unless the rows keep its height (the UI review's UI-F3: 14 px of a 44 px row visible on the landing)
+        console.log(`${cell}: the list's scroll top after the cleared search ${f.list?.scrollTop}; the hit at the row's middle ${f.cursor?.hitMiddle}, at its top ${f.cursor?.hitTop}`)
+        expect.soft(f.cursor?.hitMiddle, `${cell}: the element at the cursor's row's MIDDLE is the row itself, not the sticky section head (on the landing: the head, 14 px of the row visible)`).toBe(true)
         await shot(page, `item4-filter-${cell}`, page.locator(PANEL))
         await ensureClosed(page)
         // pin 13: the grouping picker's narrowed search
@@ -1332,12 +1381,15 @@ for (const theme of THEMES) {
         await settle(page, 300)
         const q13 = await readPicker(page)
         console.log(`${c13}: fifteen ArrowDowns: cursor ${JSON.stringify(q13.cursor)} scrollTop ${q13.list?.scrollTop}`)
+        expect.soft(q13.cursor?.hitMiddle, `${c13}: after the arrows' walk the element at the cursor's row's middle is the row`).toBe(true)
         await page.keyboard.type('t', { delay: 40 })
         await settle(page, 800)
         f = await readPicker(page)
         console.log(`${c13}: "t" typed: rows ${f.rows.length} cursor ${JSON.stringify(f.cursor)} scrollTop ${f.list?.scrollTop}`)
         expect.soft(f.rows.length, `${c13}: the narrowed list still overflows (a fact)`).toBeGreaterThan(3)
         expect.soft(f.cursor?.inside, `${c13}: the cursor's row (the third match on the spec lane's world) lies whole inside the box (on the tip: 29 px above the edge)`).toBe(true)
+        expect.soft(f.cursor?.hitMiddle, `${c13}: the element at the cursor's row's MIDDLE is the row itself, not the sticky head (on the landing: the head, 14 px of the row visible)`).toBe(true)
+        console.log(`${c13}: the hit at the row's middle ${f.cursor?.hitMiddle}, at its top ${f.cursor?.hitTop}`)
         await shot(page, `item4-grouping-${cell}`, page.locator(PANEL))
         await ensureClosed(page)
         clean(`${cell}: zero failed fetches`)

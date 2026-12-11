@@ -253,6 +253,14 @@ watch(open, (on) => {
   // the current testrun finds the cursor on it
   activeRunId.value = props.current
   settleCursor()
+  // THE OPEN's OWN SCROLL (openspec design-system "The cursor's row is seen wherever the cursor
+  // settles": at the open, the home row; the code review's F2): the panel's DOM is re-created at
+  // each open with the list at scroll top 0, and `visible` never reads `open`, so the cached open
+  // (the scope widened in an earlier open, the current testrun deep in the full list) scrolled
+  // nothing: its row 607 px under the fold, measured. The CACHED rows alone: the lazy first open
+  // has no element until its rows land, and their landing scrolls through the `visible` watcher
+  // (one call in all).
+  if (rows.value.length) void nextTick(scrollActive)
   void nextTick(() => filterEl.value?.focus())
 })
 

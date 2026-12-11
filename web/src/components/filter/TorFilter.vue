@@ -451,10 +451,18 @@ function cancelValueEdit() {
 }
 
 /** the edit's own cancel is no layer close (Enter/blur commit, Escape cancels: a pinned road)
- *  and stays, behind the stack's own guard: an IME's Escape is the IME's (`isComposing`; the
- *  tip cancelled the edit under it: measured, openspec fix-house-picker-models-2 design 3) */
+ *  and stays, behind the stack's TWO marks (openspec fix-house-picker-models-2, design 3; the code
+ *  review's F1): an IME's Escape is the IME's (`isComposing`: the tip cancelled the edit under
+ *  it, measured), and a key the stack CONSUMED closed or asked the top layer already
+ *  (`defaultPrevented`): under a dirty dialog's ask the same key used to cancel the edit by its
+ *  own hand and pull the focus off Keep editing, the typed value lost (measured on the landing).
+ *  The binding carries NO `.prevent`: the modifier marks the key BEFORE this handler reads it,
+ *  so a guard on the mark would never fire behind it; the key is marked here, once the guards let
+ *  it through, and the cancel follows. Under the ask the edit's blur road commits the typed value
+ *  into the draft the ask guards. */
 function onValueEditEsc(e: KeyboardEvent) {
-  if (e.isComposing) return
+  if (e.isComposing || e.defaultPrevented) return
+  e.preventDefault()
   cancelValueEdit()
 }
 
@@ -2241,7 +2249,7 @@ defineExpose({
                           spellcheck="false"
                           @input="editValueInput(($event.target as HTMLInputElement).value)"
                           @keydown.enter.prevent="commitValueEdit"
-                          @keydown.esc.stop.prevent="onValueEditEsc"
+                          @keydown.esc.stop="onValueEditEsc"
                           @blur="commitValueEdit"
                         >
                         <button

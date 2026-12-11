@@ -223,6 +223,11 @@
   --tor-filter-picker-w: 480px;
   --tor-filter-picker-nav-w: 152px;
   --tor-filter-picker-row-h: var(--tor-control-h);
+  /* the picker's STICKY SECTION HEAD, its height: the head's two paddings and its one 2xs line
+   * at the body's line-height (base.css: 1.5), 30 px at the default scale. The option rows keep
+   * it as their scroll-margin-top, so scrollIntoView (the settle's and the arrows' road) rests a
+   * row BELOW the head, never under it (the UI review's UI-F3: 14 px of a 44 px row visible) */
+  --tor-filter-picker-sec-h: calc(var(--tor-space-2) + var(--tor-space-1) + 1.5 * var(--tor-text-2xs));
   --tor-filter-picker-max-h: 420px;
   --tor-filter-dialog-w: 640px;
 

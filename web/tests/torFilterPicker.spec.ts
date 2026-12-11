@@ -39,6 +39,8 @@
  * and the kept-row cell; GREEN on the tip and staying green: the group
  * switch's hand, the Saved pane's nothing, the one selected option.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -712,5 +714,54 @@ describe('fix-house-picker-models-2: the options are no tab stops; Escape is the
     expect(scrolled.length, 'one call for the cleared search (each letter its settle)').toBe(2)
     expect(scrolled[1], 'on the row the cursor returned to').toBe(selected()[0]?.el)
     w.unmount()
+  })
+})
+
+// ── THE FIX ROUND (the UI review's UI-F1 and UI-F3): THE LISTBOX IS NO TAB STOP, and THE CURSOR's ROW IS SEEN UNDER
+// THE STICKY HEAD. UI-F1: with every option at `tabindex="-1"` the list (a scroll container with no keyboard-focusable
+// child) became a sequential focus stop in Chromium wherever it overflows (keyboard-focusable scrollers): in the expand
+// dialog's in-flow panel the seventh Tab rested on the listbox itself, where the arrows move no cursor and no engine K3
+// closes. THE FIX: `tabindex="-1"` on the listbox (`#tgp-list` alike for parity). UI-F3: `scrollIntoView({ block:
+// 'nearest' })` aligned a row that was above the box flush with the scroller's top edge, where the sticky section head
+// sits: 14 px of a 44 px row visible at 390. THE FIX: `scroll-margin-top` on the option rows equal to the head's
+// height (`--tor-filter-picker-sec-h`, the picker's geometry beside its row height), which every road honours, the
+// settle's and the arrows'; the journey's hit test reads the row at its middle. jsdom lays nothing out: these read the
+// DOM attribute and the source's rules; the journey reads the walk and the pixels.
+describe('the fix round: the listbox is no tab stop; the rows keep the sticky head\'s height (the UI review\'s UI-F1, UI-F3)', () => {
+  const mounted: Awaited<ReturnType<typeof mountFilter>>[] = []
+  const src = (p: string): string => readFileSync(join(import.meta.dirname, '..', p), 'utf8')
+  beforeEach(() => {
+    for (const l of [...openLayers()]) popLayer(l)
+  })
+  afterEach(() => {
+    while (mounted.length) mounted.pop()!.unmount()
+  })
+  /** the rule block of a selector in an SFC's style (the first block that opens with it) */
+  const ruleOf = (css: string, selector: string): string => {
+    const i = css.indexOf(`\n${selector} {`)
+    return i >= 0 ? css.slice(i, css.indexOf('\n}', i) + 2) : ''
+  }
+
+  it('UI-F1: the listbox carries tabindex="-1" while it exists (a group\'s list showing): the scroller is no Tab stop in an in-flow mount (RED on the landing: no attribute, the seventh Tab rested on the list)', async () => {
+    const w = await mountFilter()
+    mounted.push(w)
+    await openPicker(w)
+    await press('PageDown')
+    expect(rows().length, "a group's list shows (the listbox exists)").toBeGreaterThan(2)
+    const list = document.querySelector<HTMLElement>('#tfp-list')
+    expect(list?.getAttribute('role'), 'the list is the listbox').toBe('listbox')
+    expect(list?.getAttribute('tabindex'), 'the listbox is no tab stop (the attribute dropped: the seventh Tab rests on the list again)').toBe('-1')
+    expect(list!.tabIndex, 'tabIndex reads -1').toBe(-1)
+  })
+
+  it('UI-F3 (source): the option rows carry scroll-margin-top naming the sticky head\'s height token, and the token is defined beside the picker\'s geometry (RED on the landing: no margin, the row under the head)', () => {
+    const css = src('src/components/filter/TorFilterPicker.vue')
+    const rowRule = ruleOf(css, '.tfp-row')
+    expect(rowRule, 'the option row\'s rule').toBeTruthy()
+    expect(rowRule, 'the rows keep the head\'s height above them on every scroll road (the declaration dropped: the settle parks the row under the head)').toMatch(/scroll-margin-top:\s*var\(--tor-filter-picker-sec-h\)/)
+    const secRule = ruleOf(css, '.tfp-sec')
+    expect(secRule, 'the head is sticky at the top (the fact the margin answers to)').toMatch(/position:\s*sticky/)
+    const tokens = src('src/styles/tokens.css')
+    expect(tokens, 'the token defined where every --tor-* token is').toMatch(/--tor-filter-picker-sec-h:\s*calc\(/)
   })
 })
