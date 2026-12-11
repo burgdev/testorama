@@ -28905,3 +28905,22 @@ Dec 10. THE ROSTER: RUNNING (three on GLM-5.4: the picker batch's round
 (the picker spec's lane until its spec is approved). OPEN CHANGES:
 fix-house-picker-models-2. IN FLIGHT: two (the picker batch; the server
 defect's spec uncommitted yet).
+
+## Beat (01:07, Dec 11): nothing changed; two lanes on the strong pool; a lesson on the price of a re-check
+
+THE BOARD: up five days; load 1.3; the demo 200 serving the dist's own
+bundle (index-Cy3YarTX.js: the test mechanics, the contrast sites and
+the phone tier live); the disk alarm off; /home 84.0 percent (the
+threshold 88); the inhibitor held; both compile slots free; the tree
+clean and pushed (HEAD 9869a9dc). THE ROSTER: RUNNING (two on GLM-5.4:
+the picker batch's round 4; the server defect's spec), the picker
+spec's lane closed-and-parked until its spec is approved; nothing
+finished, nothing unledgered. OPEN CHANGES: fix-house-picker-models-2.
+IN FLIGHT: two. A LESSON ON THE PRICE OF A RE-CHECK: the picker batch's
+fourth round has run three hours over ONE fixed spot because the
+master's brief asked it to re-measure the three states on its OWN
+builds: it is building the tip, the lettered strike and the fixed guard,
+three hand builds, to confirm what the fix lane and the round-3 reviewer
+already measured and AGREED on. Thorough, and the master's cost: a
+re-check re-measures only what the two records DISAGREE on; where they
+agree, it reads their logs and replays the mutants alone.
