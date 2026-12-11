@@ -31510,3 +31510,95 @@ tip, the cut on a green one; Stage B and the narrow-tier batch proceed
 in parallel and land after. THE ROSTER: RUNNING three on GLM-5.4 (the
 narrow-tier fix round; the gate's implementation; item 8's lane). IN
 FLIGHT: three.
+
+## Beat (20:59, Dec 11): THREE LANDINGS IN AN HOUR: the gate's mechanics (af7ea26b), STAGE A of the second test batch (c68e6778: THE GATE's RED GONE, measured on the tip: the devtool's seed tests green in 10.5 s), the narrow-tier fix round (90c63181: the band a prop, THE STANDING PIN KEPT WHOLE); their checks and four reviews running
+
+THE GATE's MECHANICS IMPLEMENTED (GLM-5.4; one commit; SEVEN files, none a
+product file; the no-pixel proof empty; thirty-three mutants red and
+restored): item 1 ONE RESOLVER FACTORY in the cascade's order (a theme,
+then the roots: tokens, brand, the package) and a declaration ending on
+its block's close: the package's root 460 names, regaining its three
+(the font size, a palette shade, the transition token); brand 26; tokens
+97; 139 baseline steps, NONE moved; the walk lines unchanged ratio for
+ratio; item 2 the root reader walks top-level blocks alone (97; the
+theme blocks and the media walls excluded): eight moved, one equal, one
+nowhere; item 3 the transition token 120 ms through one chain; item 4
+the whitespace seam closed for the HEX shape alone (the var shapes keep
+their zero-width forms: the landed literals carry their spaces); item 5
+the walk's plural: exactly eight lines changed, fills to fill, sixteen
+multi-layer lines keeping fills; item 6 G7, THE CROSS-FILE ARM: a pure
+function in the scanner, the traversal through built-in wrappers or
+mounts alone, the child-side contender at least as many, the parent's
+tests per part: the corpus ZERO violations, four withdrawn at-rest
+placements; item 7b the per-part key: 27 rules, 38 coarse pairs to 43
+per-part, zero before and after; twelve mutants for the arm and the key,
+each red; its spec-silent note (a standing fixture's equal-count
+assertion wrapped in its list ancestor so the pin stays live): the code
+review's. THE GATES: 416 passed in seven files; the types, eslint, the
+token lint (74 media rules), the vocabulary, typos, validate, THE
+DELTAS CHECK (two MODIFIED and one ADDED: lost nought, gained 1261), dev
+lint once: nought issues. LANDED (af7ea26b; the landing's own cells 406
+green in ten files; the KNOWN LISTS read by the master's own eye: twelve
+files, each a dict of zeros, waivers and all twenty-three laws at
+nought: hard rule 9 kept; the master's first byte heuristic read them
+non-empty: the read, not the bytes, was wrong). ITS TRAIN CHECK RUNNING
+(port 8967); ITS CODE REVIEW OPENED (GLM-5.4; no UI review owed: A18).
+
+STAGE A OF THE SECOND TEST BATCH IMPLEMENTED (GLM-5.4; one commit; TWO
+files, no product file: the devtool's seed test and the journey seed):
+THE STUB serves the triage queue with a fixed total of nought and
+counts the reads; a per-read override for the moving and the unreadable
+pins; the end bound's quiet time 1.2 s by 40 to 5 s by 20 (law L3; the
+failed bound kept at 9.6 s); the environment stripped of an inherited
+knob; THE TAIL: one Python poll with a no-redirect opener requiring a
+2xx, UTF-8 JSON, a present NON-NEGATIVE INTEGER total (bool, float,
+string, negative, a list: all rejected), failing AT ONCE on the first
+unreadable read and naming the route and what it read; the default
+eight rounds by two 2 s gaps kept on a moving total, exiting with every
+total read; a test-only SETTLE_GAP knob (default 2; nought skips the
+sleep; validated). THE PINS: P8-a the pair test FAILING at 34.6 s
+before (48 unknown-route errors, 24 a leg) and PASSING at 4.85 s quiet
+and 5.19 s under load after (three queue reads a leg, nought unknown,
+the scratch empty); P8-b the moving total paced red within the failed
+bound naming the totals; P8-c the unreadable reply red at once on one
+read (seven shapes). THE MASTER's OWN MEASURE on the landing: the
+devtool's seed tests GREEN IN 10.5 s (were 36.5 s red). LANDED
+(c68e6778). ITS TRAIN CHECK QUEUED then RUNNING (port 8968: its seed
+step runs the changed seed script itself); ITS CODE REVIEW OPENED
+(GLM-5.4; no UI review owed). THE ROAD TO THE CUT: on both checks green,
+THE SERIAL BATTERY on the tip, the cut on a green one.
+
+THE NARROW-TIER FIX ROUND (the same implementer; one commit over the
+tip; SIX files): ITEM 1 THE BAND BY A PROP: MilestoneRowMenu takes it;
+the trigger's class bound to it; the wide table's actions cell passes
+it, the narrow row's slot does not: at 820 and 390 touch the trigger
+hits 24 by 24, painted 24 by 24, no band; 1024 touch keeps 44 by 44;
+1440 mouse 24 by 24; P4.1 (b) re-pinned on the wide mount alone; P4.2's
+narrow leg reading both tiers, hit AND painted sizes, its title true;
+THREE MUTANTS RED (the bound class dropped: 45 by 25 at 1024 and 1440
+touch; the wide mount's prop unbound: the same; the band unconditional
+again: 24 by 34 at 820 and 390, the landing's shape reproduced). ITEM 2
+THE STANDING PIN's RED: THE PIN KEPT WHOLE: the triggers' 44-wide rule
+MOVED INTO THE BASE SHEET beside the band's own rule, as a global
+selector keyed on a marker class the wide table alone wears (a bare
+table-and-button selector would reach ten other tables: measured: the
+marker chosen); the three table sources hold tier lines and reduced
+motion alone; listsScrollTables.spec.ts untouched, 23 of 23; THREE
+MUTANTS RED (the rule unscoped: both triggers 44 wide at 820 and 390
+touch, the leak measured; a pointer media back in a table source: the
+standing pin, the strict tier pin and P4.1's media loop, three cells
+each). The design's Z6 line reads the table's coarse rule beside item
+7's; Z4 names the prop; the design 400 lines. THE GATES: the unit slice
+PLUS EVERY STANDING SPEC OF A TOUCHED FILE (31 files, 810 passed); the
+six journey files 77 of 77; the visual suite 22 of 22, NO PNG
+REWRITTEN; the types, eslint, the token lint, the vocabulary, typos,
+validate, the deltas check, dev lint: all green; six servers stopped by
+their recorded pids. LANDED (90c63181: no overlap; the master's cells
+491 green in eight files; the pointer media gone from the table sources
+by grep). ITS TRAIN CHECK QUEUED (port 8969: waits for a slot behind
+the two running); ITS CODE RE-REVIEW AND UI RE-REVIEW OPENED (GLM-5.3;
+the fixed spots only: the prop's default; the marker class under the
+style guide's layering; the trigger's boxes at every tier). THE ROSTER:
+RUNNING five (two code reviews on 5.4; two re-reviews on 5.3; the
+implementers parked: the gate's, Stage A's, the narrow-tier's). IN
+FLIGHT: three.
