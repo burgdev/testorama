@@ -31226,3 +31226,34 @@ active (22:27, one run); the Dec 13 confirmation wake active. ONE PROBE
 sent on GLM-5.4 (the window opened early once today: a single request
 against hours). NOTHING ELSE OWED: the gate's red by construction
 ledgered with its source; the cut waits on the fix and a green battery.
+
+## Beat (20:09, Dec 11): THE WINDOW OPEN EARLY AGAIN (GLM-5.4 answered at 20:07): THREE LANES RESUMED (the narrow-tier UI review; the two spec fix rounds); the code review's folds landed; the battery's finding sent to the second test batch as its eighth item; the 22:27 wake deleted
+
+THE PROBE (one request, sent on the hourly beat against the stated reset
+of 22:23:04): GLM-5.4 answered OK at 20:07: the measure beats the
+message a second time today; the probe archived; the wake deleted. THE
+RESUME, IN A10's ORDER: (1) the narrow-tier batch's UI REVIEW, round one,
+resumed on the LANDED tree (its 212 shots kept; its two servers, stopped
+by the master at 16:07 by provenance, to rebuild if needed): its
+findings and the code review's one item will meet in ONE fix round (the
+code review's record read to it: item 4 (b) to confirm or contest live
+at 390 and 820 touch); (2) the gate spec's fix round resumed (its
+commits since its base kept: it continues from where it died); (3) the
+second test batch's fix round begun (its clone reset onto the current
+tip) with the record's five items AS RULED and ITEM 8, NEW, BY A16: THE
+BATTERY's FINDING, MEASURED: the devtool's two-seeds-at-once test red
+alone twice (both journey-seed legs exiting at 33.7 s: the triage queue
+never settled within the seed's margin, each seed on its own server):
+the lane to MEASURE THE CAUSE before writing the item (the matcher's
+settle under the doubling: a product question, returned with numbers;
+or the margin law's carry for two seeds: a test question, its own: the
+poll's hold point deterministic per the load contract, its pin red on a
+never-settling registry); the three load-class server tests queued by
+name as a return to the next server-red batch. THE CODE REVIEW's TWO
+FOLDS (A8; doc lines and citations) LANDED by the master's hand: the
+fifth floor declaration (the fullscreen header's) named where the design
+and the tasks said four; item 1's page mutant carrying m1-d2's name with
+m1-d the unit pin's alone: four sites, the design still 400 lines, the
+lost words the replaced spans' own. THE ROSTER: RUNNING three (the UI
+review on 5.3; the two spec fix rounds on 5.4); PARKED the narrow-tier
+implementer until the fix round. IN FLIGHT: three.
