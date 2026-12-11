@@ -90,8 +90,16 @@ function onDocPointerdown(event: PointerEvent): void {
  *    content — per event, never a `(hover: hover)` media query: a
  *    hybrid laptop previews for the trackpad and pins on tap) and
  *    click PINS — including a click on an ALREADY-OPEN preview; a
- *    re-click during the exit fade CANCELS the close; `manual` is
- *    v-model only.
+ *    re-click during the exit fade CANCELS the close and, when the HOST
+ *    began that close (its own `open` false: a pick), reports `update:open`
+ *    true once more (fix-popover-engine-retake, item 2: the host's `open`
+ *    reads false through that fade, and an unreported retake left a live
+ *    layer under an unmounted panel — the ghost, a trigger answering
+ *    nothing); a close the ENGINE began (Escape, Back, a route change, the
+ *    trigger's own second click) reports nothing: the host's `open` never
+ *    left true. The report is read from the prop AT THE RETAKE, however it
+ *    came to read true: a host that sets its `open` true itself inside the
+ *    fade is told nothing. `manual` is v-model only.
  *  - THE PREVIEW FOCUS LAW (§3.4, the opus-review fix round): a
  *    preview "does not take focus" — and it must not GIVE focus
  *    either. The layer's `opener` is registered only once the
@@ -115,7 +123,12 @@ function onDocPointerdown(event: PointerEvent): void {
  *          trigger, through the layer stack's one capture-phase
  *          listener (`layers.ts` `onEsc`). No local Escape handler (L15).
  *      K2  OPENING PINNED (click, Enter, Space, the slot's `pin`) moves
- *          focus into the panel.
+ *          focus into the panel — WITH `preventScroll` (fix-popover-
+ *          engine-retake, item 1: the follower places the panel one task
+ *          after it mounts, and a plain focus on the unplaced panel
+ *          scrolls a document that can scroll to the end of the body;
+ *          `focusPanelInPlace` below carries the why). K5's entry keeps the plain
+ *          focus: its panel is placed.
  *      K3  TAB OUT OF THE END: Tab from the panel's last tabbable
  *          control (or from a panel holding none, or from a non-tabbable
  *          child — a roving menu's item) closes the popover and lands on
@@ -224,7 +237,10 @@ const props = withDefaults(
      *  follower's flip mirrors a placement and leaves the
      *  panel where it lands, so a fixed-width card near either side edge
      *  runs past it at a narrow viewport (fix-run-switcher-popover-390).
-     *  With this prop the card's box is read once placed and
+     *  With this prop the card's box is read once placed — and AGAIN
+     *  while the panel is open, whenever the card's box changes (its own
+     *  size, or the follower's re-placement of the wrapper:
+     *  fix-popover-engine-retake, item 4, `watchShiftAgain`) — and
      *  the shift lands as an inline `translate` on the follower's
      *  WRAPPER (`.v-binder-follower-content`; the card rides it, so the
      *  page never widens past the viewport), bringing both edges inside
@@ -313,6 +329,25 @@ function scheduleHoverClose(): void {
   }, HOVER_OUT_MS)
 }
 
+/** THE ENGINE's OWN FOCUS ON ITS PANEL (fix-popover-engine-retake, item 1 —
+ *  design 1): it carries `preventScroll`, at the open, at a pin and at a
+ *  retake alike. The follower places the panel one task AFTER it mounts (this
+ *  focus rides the flush promise, queued in `openNow`; vueuc's placement
+ *  rides a watcher's own nextTick registered INSIDE the flush, so it runs
+ *  one microtask later), and a PLAIN focus on the unplaced panel — its box
+ *  at the end of the body, where the layer's container stands in flow —
+ *  scrolls a document that can scroll: measured on the Settings General
+ *  section, 467px at 390 with the panel off-screen above, at every width up
+ *  to 1024. The panel's room is the follower's (L38: the engine owns its
+ *  room) and a scroll is never the engine's intent; the option changes
+ *  nothing where nothing would scroll (the placed panel of a pin or a
+ *  retake). K5's entry (`focusPanelStart`) keeps the plain focus: its panel
+ *  is placed, and revealing a control below the fold of a tall panel is the
+ *  browser's own Tab semantics. */
+function focusPanelInPlace(): void {
+  panelEl.value?.focus({ preventScroll: true })
+}
+
 /** pin an open preview (a click on an already-open hover preview —
  * §3.4; the opus-review fix round: openNow early-returned here
  * before, so preview → click → leave closed a popover the reader
@@ -323,7 +358,7 @@ function pinOpen(): void {
   clearTimeout(hoverOutTimer)
   registerOpener(layer)
   armTrigger()
-  void nextTick(() => panelEl.value?.focus())
+  void nextTick(focusPanelInPlace)
 }
 
 /** §3.4's focus law, the sweep bug's fix (the opus-review fix
@@ -375,7 +410,23 @@ function openNow(focusPanel: boolean): void {
     }
     registerOutside()
     watchViewport()
-    if (focusPanel) void nextTick(() => panelEl.value?.focus())
+    // THE RETAKE REPORTS TO A HOST THAT BEGAN THE CLOSE (fix-popover-engine-
+    // retake, item 2 — design 2): read from the PROP here, however it came
+    // to read true. A host that closed the popover itself (a pick:
+    // `open.value = false`) reads false through the fade; the retake clears
+    // `closing`, so `:show="open || closing"` would fall to false and
+    // NPopover would unmount the panel UNDER the live layer — the ghost the
+    // trigger could not clear. After a close the ENGINE began (Escape, Back,
+    // a route change, the trigger's own second click) the prop still reads
+    // true: nothing is reported, for a second true would run every
+    // `@update:open` listener again for no state change (the milestone
+    // picker's `onOpen(true)` clears its typed search). A host that sets its
+    // `open` true ITSELF inside the fade reaches this branch through the
+    // watcher with the prop already true: told nothing. The emit runs in
+    // this handler, before the flush: the host's `open` is true again when
+    // the panel's show is read, and the panel never unmounts.
+    if (!props.open) emit('update:open', true)
+    if (focusPanel) void nextTick(focusPanelInPlace)
     return
   }
   if (layer) {
@@ -403,7 +454,7 @@ function openNow(focusPanel: boolean): void {
   watchViewport()
   if (focusPanel) {
     armTrigger()
-    void nextTick(() => panelEl.value?.focus())
+    void nextTick(focusPanelInPlace)
   }
 }
 
@@ -747,81 +798,165 @@ const SHIFT_PARK = 10000
 let shiftFrame = 0
 let shiftWrapper: HTMLElement | null = null
 let shiftObserver: MutationObserver | null = null
+/** THE READ IS NEVER SINGLE (fix-popover-engine-retake, item 4 — design
+ *  4): vueuc re-syncs the follower on fonts ready, on scroll and on resize,
+ *  never on the CONTENT's own size, and one read left a card that grew or
+ *  moved after it with the shift of its old box (measured: the page
+ *  header's description popover with a 700px block appended after the open
+ *  ended at [824, 1550] with the document widened to 1550 at 1440). While
+ *  the panel is open the shift is therefore read AGAIN whenever the card's
+ *  box changes: (a) the card's own size, a size observer on the card; (b)
+ *  the follower's re-placement, the wrapper's `transform` (vueuc's write at
+ *  every sync). The engine's OWN writes — the park and the shift, both
+ *  `translate` on the same wrapper — never re-trigger the read: the
+ *  placement callback compares the transform the last read read (a
+ *  same-value transform is the engine's own echo or a sync that moved
+ *  nothing); unfiltered, each read's two style writes are two mutation
+ *  records and the chain runs in microtasks, never yielding a frame. No
+ *  re-read while closing (the card fades where it stands, by law), the
+ *  first read's timing and the arithmetic unchanged, the observers dropped
+ *  at the unmount with the shift. */
+let shiftCard: HTMLElement | null = null
+let shiftStarted = 0
+let shiftSizeObserver: ResizeObserver | null = null
+let shiftPlaceObserver: MutationObserver | null = null
+/** the follower's placement (`transform`) as the last read read it */
+let shiftPlacement: string | null = null
+/** the card whose re-read observers stand armed (once per measure) */
+let shiftArmed: HTMLElement | null = null
 
 function clearShift(): void {
   if (shiftWrapper) shiftWrapper.style.translate = ''
   shiftWrapper = null
 }
 
+/** stop every watcher of the shift — the frame fallback, the
+ *  first-placement observer and the two re-read observers. The shift itself
+ *  stays on the wrapper until the card unmounts (`clearShift`): a shifted
+ *  card paints in place through the exit fade. */
+function stopShiftWatch(): void {
+  shiftObserver?.disconnect()
+  shiftObserver = null
+  shiftSizeObserver?.disconnect()
+  shiftSizeObserver = null
+  shiftPlaceObserver?.disconnect()
+  shiftPlaceObserver = null
+  shiftArmed = null
+  shiftCard = null
+  if (shiftFrame && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(shiftFrame)
+  shiftFrame = 0
+}
+
+/** THE READ: parks the wrapper, reads the card's UN-shifted box and lands
+ *  the shift (`measureShift` starts it; `reReadShift` runs it again while
+ *  the panel is open). The first read waits for a box WITH width inside a
+ *  PLACED follower (the card mounts boxless and unplaced: the positioner
+ *  places it on the tick after the mount; a bound of ~0.5s covers a slow
+ *  first placement) and reads on the FIRST such frame — in the frame's
+ *  callback, before it paints: the card never paints at its un-shifted
+ *  place (the final review's F3: the read used to wait for the enter
+ *  animation to settle, and the card painted 200ms 84px past a 390
+ *  viewport, then snapped). */
+function readShift(): void {
+  const el = shiftCard
+  if (!el || panelEl.value !== el) return
+  const follower = el.closest<HTMLElement>('.v-binder-follower-content')
+  const placed = !follower || follower.hasAttribute('v-placement')
+  // parked for the read (see SHIFT_PARK): a re-measure never derives
+  // from a box a shift moved either
+  if (follower && placed) follower.style.translate = `-${SHIFT_PARK}px 0`
+  const parked = follower && placed ? SHIFT_PARK : 0
+  const raw = el.getBoundingClientRect()
+  if (!raw.width || !placed) {
+    if (follower) follower.style.translate = ''
+    if (performance.now() - shiftStarted < 500) shiftFrame = requestAnimationFrame(readShift)
+    return
+  }
+  // (to a hundredth: adding the offset back must not leave float dust
+  // for the ceil below to read as a pixel)
+  const back = (x: number): number => Math.round((x + parked) * 100) / 100
+  const box = { left: back(raw.left), right: back(raw.right), width: raw.width }
+  // the enter keyframes scale the card about its centre (0.98 for its
+  // first frames): the rect reads the SCALED box, so the layout box's
+  // edges come back from the element's own width (jsdom lays nothing
+  // out: offsetWidth reads 0 there and the stubbed rect is trusted)
+  const inset = ((el.offsetWidth || box.width) - box.width) / 2
+  const room = document.documentElement.clientWidth || window.innerWidth
+  let shift = 0
+  const over = box.right + inset - (room - SHIFT_GUTTER)
+  if (over > 0) shift = -Math.ceil(over)
+  const left = box.left - inset + shift
+  // a half-pixel of tolerance: the corrected edges carry the scale's
+  // rounding, and an 8.00 gutter must not read as 7.99 and gain a pixel
+  if (left < SHIFT_GUTTER - 0.5) shift += Math.ceil(SHIFT_GUTTER - left)
+  if (follower) {
+    shiftWrapper = follower
+    follower.style.translate = shift ? `${shift}px 0` : ''
+  }
+  // THE READ IS NEVER SINGLE: the placement this read read is the one the
+  // re-read filter compares against, and from the first placed box on the
+  // card is watched for a change of its box
+  shiftPlacement = follower ? follower.style.transform : null
+  watchShiftAgain(el, follower)
+}
+
+/** arm the re-read (a) on the card's own size and (b) on the follower's
+ *  re-placement of the wrapper; once per measure (a re-read never re-arms:
+ *  a size observer's first notification follows its observe, and re-arming
+ *  from every read would chain frame to frame for the panel's life) */
+function watchShiftAgain(el: HTMLElement, follower: HTMLElement | null): void {
+  if (shiftArmed === el || closing.value) return
+  shiftArmed = el
+  if (typeof ResizeObserver !== 'undefined') {
+    shiftSizeObserver = new ResizeObserver(() => reReadShift())
+    shiftSizeObserver.observe(el)
+  }
+  if (follower && typeof MutationObserver !== 'undefined') {
+    shiftPlaceObserver = new MutationObserver(() => {
+      // the engine's own writes are `translate`: a style record that left
+      // the follower's placement where the last read read it re-reads nothing
+      if (follower.style.transform === shiftPlacement) return
+      reReadShift()
+    })
+    shiftPlaceObserver.observe(follower, { attributes: true, attributeFilter: ['style'] })
+  }
+}
+
+function reReadShift(): void {
+  // no re-read while closing: the shift lives through the exit fade and the
+  // card fades where it stands — a content shrinking under the fade must
+  // not move it
+  if (!shiftCard || closing.value) return
+  readShift()
+}
+
 function measureShift(): void {
   const el = panelEl.value
   if (!props.shiftIntoView || !el || typeof requestAnimationFrame === 'undefined') return
-  // the card mounts boxless and unplaced: the positioner (vueuc's
-  // follower) places it on the tick after the mount, so the read waits
-  // for a box WITH width inside a PLACED follower (a bound of ~0.5s
-  // covers a slow first placement) and reads on the FIRST such frame —
-  // in the frame's callback, before it paints: the card never paints at
-  // its un-shifted place (the final review's F3: the read used to wait
-  // for the enter animation to settle, and the card painted 200ms 84px
-  // past a 390 viewport, then snapped)
-  const started = performance.now()
-  const read = (): void => {
-    if (panelEl.value !== el) return
-    const follower = el.closest<HTMLElement>('.v-binder-follower-content')
-    const placed = !follower || follower.hasAttribute('v-placement')
-    // parked for the read (see SHIFT_PARK): a re-measure never derives
-    // from a box a shift moved either
-    if (follower && placed) follower.style.translate = `-${SHIFT_PARK}px 0`
-    const parked = follower && placed ? SHIFT_PARK : 0
-    const raw = el.getBoundingClientRect()
-    if (!raw.width || !placed) {
-      if (follower) follower.style.translate = ''
-      if (performance.now() - started < 500) shiftFrame = requestAnimationFrame(read)
-      return
-    }
-    // (to a hundredth: adding the offset back must not leave float dust
-    // for the ceil below to read as a pixel)
-    const back = (x: number): number => Math.round((x + parked) * 100) / 100
-    const box = { left: back(raw.left), right: back(raw.right), width: raw.width }
-    // the enter keyframes scale the card about its centre (0.98 for its
-    // first frames): the rect reads the SCALED box, so the layout box's
-    // edges come back from the element's own width (jsdom lays nothing
-    // out: offsetWidth reads 0 there and the stubbed rect is trusted)
-    const inset = ((el.offsetWidth || box.width) - box.width) / 2
-    const room = document.documentElement.clientWidth || window.innerWidth
-    let shift = 0
-    const over = box.right + inset - (room - SHIFT_GUTTER)
-    if (over > 0) shift = -Math.ceil(over)
-    const left = box.left - inset + shift
-    // a half-pixel of tolerance: the corrected edges carry the scale's
-    // rounding, and an 8.00 gutter must not read as 7.99 and gain a pixel
-    if (left < SHIFT_GUTTER - 0.5) shift += Math.ceil(SHIFT_GUTTER - left)
-    if (follower) {
-      shiftWrapper = follower
-      follower.style.translate = shift ? `${shift}px 0` : ''
-    }
-  }
+  // a measure starts clean: an earlier frame loop, first-placement observer
+  // and re-read observers of this or another card are stopped first
+  stopShiftWatch()
+  shiftStarted = performance.now()
+  shiftCard = el
   // the placement lands in a task of vueuc's own and a layout can follow
   // it before the next frame: the wrapper's `v-placement` attribute is
   // watched (a microtask, ahead of any layout) and the read runs there;
   // the frame loop stays as the fallback
-  shiftObserver?.disconnect()
-  shiftObserver = null
   const wrapper = el.closest<HTMLElement>('.v-binder-follower-content')
   if (wrapper && typeof MutationObserver !== 'undefined') {
     if (wrapper.hasAttribute('v-placement')) {
-      read()
+      readShift()
     } else {
       shiftObserver = new MutationObserver(() => {
         if (!wrapper.hasAttribute('v-placement')) return
         shiftObserver?.disconnect()
         shiftObserver = null
-        read()
+        readShift()
       })
       shiftObserver.observe(wrapper, { attributes: true, attributeFilter: ['v-placement'] })
     }
   }
-  shiftFrame = requestAnimationFrame(read)
+  shiftFrame = requestAnimationFrame(readShift)
 }
 
 // the card binds one render AFTER open flips: the REF BINDING is the
@@ -832,7 +967,10 @@ function measureShift(): void {
 // start) — and the unmount alone resets it, on the wrapper held
 watch(panelEl, (el) => {
   if (el && props.open) measureShift()
-  else if (!el) clearShift()
+  else if (!el) {
+    stopShiftWatch()
+    clearShift()
+  }
 })
 watch(
   () => props.open,
@@ -841,8 +979,7 @@ watch(
   },
 )
 onBeforeUnmount(() => {
-  shiftObserver?.disconnect()
-  if (shiftFrame && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(shiftFrame)
+  stopShiftWatch()
 })
 
 // the card carries the width alone: the shift rides the wrapper

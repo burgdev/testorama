@@ -40,6 +40,15 @@
  *    focus their heading; peek hover previews pass `focusOnOpen:
  *    false` — §7.3's "previews do not move focus"); on close focus
  *    returns to the opener if it is still in the DOM.
+ *    THE LANDING ON OPEN IS TWO STEPS (fix-popover-engine-retake, item 3):
+ *    the stack lands the CONTAINER in the push itself, before the owner's
+ *    content exists in it (the push makes `#app` inert, and a focus left
+ *    on an inert element would fall to the body, outside every layer); an
+ *    owner whose keys ride an element below the container lands its own on
+ *    its first tick after its content mounts (TorDialog and TorFullscreen
+ *    on their panels, TorSheet on its frame, the popover engine on its
+ *    panel). A layer whose focus stays on its container is a finding of
+ *    ITS OWNER, never of the stack.
  *  - Dirty: a layer may declare `dirty()`. Esc/Back/Forward on a dirty
  *    layer asks (the layer's own inline "Discard changes?" UI via
  *    `onDirtyAsk`) and never closes silently. The ask remembers whether
@@ -117,7 +126,9 @@ export interface LayerOptions {
   close: () => void
   /** move focus into the layer on open (peek hover previews pass
    *  false — §7.3 "previews do not move focus"); default: modal layers
-   *  focus, non-modal do not until pinned */
+   *  focus, non-modal do not until pinned. The FIRST step of the landing
+   *  (the container, in the push); the owner's own landing on its tick is
+   *  the second (the header) */
   focusOnOpen?: boolean
   /** the body container's geometry: `flow` (default — a zero-flow
    *  positioned box; popovers and fixed-position engines) or

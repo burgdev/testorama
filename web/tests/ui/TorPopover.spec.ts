@@ -26,6 +26,15 @@ afterEach(async () => {
   await new Promise((r) => setTimeout(r, 150))
   for (const l of [...openLayers()]) popLayer(l)
   document.body.innerHTML = ''
+  // A CELL RESTORES WHAT IT STUBS (test-strategy's standing law;
+  // fix-popover-engine-retake, item 5 — the pin P9): five bare
+  // `clientWidth` stubs of the shiftIntoView cells once stood past their
+  // cells, and with one standing the engine's `isTabbable` turned its rect
+  // check on and found NO tabbable in jsdom (K5's entry red); under three
+  // shuffled seeds the file reded 13, 15 and 2 cells. jsdom lays nothing
+  // out: the real value is 0, and anything else here is a stub that
+  // outlived the cell that made it — red at THAT cell, in every cell order.
+  expect(document.documentElement.clientWidth, 'P9: a cell restores what it stubs — a viewport stub outlived its cell').toBe(0)
 })
 
 interface Opts {
@@ -1026,35 +1035,53 @@ describe('TorPopover — THE TAB CONTRACT (fix-a11y-floors-and-popovers, design 
 })
 
 // ── shiftIntoView (improve-dashboards-2 R6.3, fix round 2; fix-popover-
-// wrapper-overhang): the WRAPPER (vueuc's `.v-binder-follower-content`)
-// takes the shift and the card rides it — the host passes the prop,
-// never reaches for the card by class. The measure reads the CARD's box
-// one frame after the mount (a zero box retries), so these pins stub
-// the card's rect to a placed 390 viewport and read the wrapper's
-// `translate`; the card's own reads ''. The journeys pin the page's
-// width on the real hosts.
-describe('TorPopover — shiftIntoView, the wrapper shifts and the card rides it (fix-popover-wrapper-overhang)', () => {
-  const wrapperOf = (card: HTMLElement): HTMLElement => card.closest<HTMLElement>('.v-binder-follower-content')!
-  const rafTick = () => new Promise((r) => requestAnimationFrame(() => r(null)))
-  function stubBox(card: HTMLElement, left: number, right: number): void {
-    // the stub is the card's UN-shifted box: a real box moves with the
-    // wrapper's translate (the read parks the wrapper), so the stub does too
-    vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => {
-      const t = parseFloat(wrapperOf(card).style.translate) || 0
-      return { left: left + t, right: right + t, top: 0, bottom: 40, width: right - left, height: 40, x: left + t, y: 0 } as DOMRect
-    })
-  }
-  async function openCard(props: Record<string, unknown>): Promise<{ host: ReturnType<typeof mountPop>; card: HTMLElement }> {
-    const host = mountPop({ props })
-    await host.find('[data-testid="pop-trigger"]').trigger('click')
-    await settle()
-    const card = document.querySelector<HTMLElement>('.tor-pop')!
-    expect(card, 'the card mounts with the open').toBeTruthy()
-    return { host, card }
-  }
+// wrapper-overhang; fix-popover-engine-retake, item 4): the WRAPPER (vueuc's
+// `.v-binder-follower-content`) takes the shift and the card rides it — the
+// host passes the prop, never reaches for the card by class. The measure
+// reads the CARD's box (a zero box retries), so these pins stub the card's
+// rect to a placed 390 viewport and read the wrapper's `translate`; the
+// card's own reads ''. The journeys pin the page's width on the real hosts.
+// The helpers are the file's: both shiftIntoView describes read them.
+const wrapperOf = (card: HTMLElement): HTMLElement => card.closest<HTMLElement>('.v-binder-follower-content')!
+const rafTick = () => new Promise((r) => requestAnimationFrame(() => r(null)))
 
-  it('with the prop, a card whose right runs past the viewport takes a negative translate into the 8px gutter', async () => {
-    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390)
+/** THE ROOM of a shiftIntoView cell: jsdom lays nothing out (every rect is
+ *  0), so the viewport's width is stubbed for the cell's body ALONE and
+ *  restored before the cell ends, in a `finally` (test-strategy's standing
+ *  law — a cell restores what it stubs; fix-popover-engine-retake, item 5,
+ *  the pin P9: the five bare stubs of the first describe's cells once stood
+ *  past them, and with one standing the engine's `isTabbable` found no
+ *  tabbable in jsdom; the file's afterEach reads the real 0 after every
+ *  cell). */
+async function withRoom<T>(width: number, body: () => Promise<T>): Promise<T> {
+  const room = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(width)
+  try {
+    return await body()
+  } finally {
+    room.mockRestore()
+  }
+}
+
+function stubBox(card: HTMLElement, left: number, right: number): void {
+  // the stub is the card's UN-shifted box: a real box moves with the
+  // wrapper's translate (the read parks the wrapper), so the stub does too
+  vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => {
+    const t = parseFloat(wrapperOf(card).style.translate) || 0
+    return { left: left + t, right: right + t, top: 0, bottom: 40, width: right - left, height: 40, x: left + t, y: 0 } as DOMRect
+  })
+}
+
+async function openCard(props: Record<string, unknown>): Promise<{ host: ReturnType<typeof mountPop>; card: HTMLElement }> {
+  const host = mountPop({ props })
+  await host.find('[data-testid="pop-trigger"]').trigger('click')
+  await settle()
+  const card = document.querySelector<HTMLElement>('.tor-pop')!
+  expect(card, 'the card mounts with the open').toBeTruthy()
+  return { host, card }
+}
+
+describe('TorPopover — shiftIntoView, the wrapper shifts and the card rides it (fix-popover-wrapper-overhang)', () => {
+  it('with the prop, a card whose right runs past the viewport takes a negative translate into the 8px gutter', () => withRoom(390, async () => {
     const { host, card } = await openCard({ shiftIntoView: true })
     stubBox(card, 100, 474) // the re-check N1's runs-list card: 84px past 390
     await rafTick()
@@ -1062,10 +1089,9 @@ describe('TorPopover — shiftIntoView, the wrapper shifts and the card rides it
     expect(wrapperOf(card).style.translate, 'the wrapper shifted to its 8px gutter: 474 - (390 - 8) = 92 left, the right edge at 382').toBe('-92px 0')
     expect(card.style.translate, 'the card carries none of its own').toBe('')
     host.unmount()
-  })
+  }))
 
-  it('without the prop the card never shifts (the mutant: the translate dropped reds this)', async () => {
-    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390)
+  it('without the prop the card never shifts (the mutant: the translate dropped reds this)', () => withRoom(390, async () => {
     const { host, card } = await openCard({})
     stubBox(card, 100, 474)
     await rafTick()
@@ -1073,10 +1099,9 @@ describe('TorPopover — shiftIntoView, the wrapper shifts and the card rides it
     expect(wrapperOf(card).style.translate, 'no translate without the prop').toBe('')
     expect(card.style.translate).toBe('')
     host.unmount()
-  })
+  }))
 
-  it('a card wider than the room shifts right so its LEFT edge clears the gutter too', async () => {
-    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390)
+  it('a card wider than the room shifts right so its LEFT edge clears the gutter too', () => withRoom(390, async () => {
     const { host, card } = await openCard({ shiftIntoView: true })
     stubBox(card, -20, 354) // right already inside; the left edge hangs out
     await rafTick()
@@ -1084,10 +1109,9 @@ describe('TorPopover — shiftIntoView, the wrapper shifts and the card rides it
     expect(wrapperOf(card).style.translate, 'the left edge lifted to the gutter: 8 - (-20) = 28 right').toBe('28px 0')
     expect(card.style.translate, 'the card carries none of its own').toBe('')
     host.unmount()
-  })
+  }))
 
-  it('fix round 3 (the final review’s F3): the read binds on the FIRST placed frame and corrects the enter scale — a rect scaled 0.98 about the centre of the [100, 474] layout box reads its LAYOUT right edge (offsetWidth 374): the shift lands the 8px gutter exactly, never short by the scale’s inset', async () => {
-    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390)
+  it('fix round 3 (the final review’s F3): the read binds on the FIRST placed frame and corrects the enter scale — a rect scaled 0.98 about the centre of the [100, 474] layout box reads its LAYOUT right edge (offsetWidth 374): the shift lands the 8px gutter exactly, never short by the scale’s inset', () => withRoom(390, async () => {
     const { host, card } = await openCard({ shiftIntoView: true })
     // tor-pop-in’s first frames: scale(0.98) about the centre (287) → [103.74, 470.26]
     stubBox(card, 103.74, 470.26)
@@ -1097,10 +1121,9 @@ describe('TorPopover — shiftIntoView, the wrapper shifts and the card rides it
     expect(wrapperOf(card).style.translate, 'the layout right edge 474 - (390 - 8) = 92 left (the scaled rect alone would read 89)').toBe('-92px 0')
     expect(card.style.translate, 'the card carries none of its own').toBe('')
     host.unmount()
-  })
+  }))
 
-  it('fix round 3 (the final review’s F3): the wrapper’s shift is KEPT through the exit fade — a host closing through v-model fades the card where it stands, and the shift drops only at the unmount (the reset on the persisting wrapper)', async () => {
-    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390)
+  it('fix round 3 (the final review’s F3): the wrapper’s shift is KEPT through the exit fade — a host closing through v-model fades the card where it stands, and the shift drops only at the unmount (the reset on the persisting wrapper)', () => withRoom(390, async () => {
     const host = mountPop({ props: { shiftIntoView: true } })
     await host.find('[data-testid="pop-trigger"]').trigger('click')
     await settle()
@@ -1127,6 +1150,401 @@ describe('TorPopover — shiftIntoView, the wrapper shifts and the card rides it
     const again = document.querySelector<HTMLElement>('.tor-pop')!
     expect(wrapperOf(again).style.translate, 'no stale shift on a fresh open').toBe('')
     for (const l of [...openLayers()]) l.close()
+    await settle(150)
+    host.unmount()
+  }))
+})
+
+// ── fix-popover-engine-retake, item 4: THE READ IS NEVER SINGLE (design
+// 5's pins P6 to P8; design 4). The first read's hazard: vueuc re-syncs the
+// follower on fonts ready, on scroll and on resize, never on the CONTENT's
+// own size, and the tip read the card's box once — a card that grew after
+// the read kept the shift of its old box (measured on the page header's
+// description popover with a 700px block appended after the open: the card
+// at [824, 1550], the document widened to 1550 at 1440; a 14px growth at
+// 390 left the left edge 2.8px past the gutter). THE RULING: while the
+// panel is open the shift is read again whenever the card's box changes —
+// (a) the card's own size, a size observer on the card; (b) the follower's
+// re-placement, the wrapper's `transform` (vueuc's write at every sync) —
+// and the engine's OWN writes (the park and the shift, both `translate`)
+// never re-trigger the read: unfiltered, each read's two style writes are
+// two mutation records and the observer chains in microtasks, never
+// yielding a frame (so P8's cell bounds its read count: the mutant reds
+// where it would hang). No re-read while closing (the card fades where it
+// stands); the observers drop at the unmount; the arithmetic is unchanged.
+// P6 and P7 are red on the tip; P8 is green there (0 reads after the
+// settle) and red on its mutant. jsdom has no size observer of its own and
+// the setup file's stand-in never calls back: a cell that delivers a
+// growth installs one that does.
+describe('TorPopover — P6/P7/P8 (fix-popover-engine-retake, item 4): the shift is read again while the panel is open', () => {
+  /** a size observer the CELL fires: it records what the engine observes
+   *  and delivers a notification on demand; restored with the cell */
+  function fakeResizeObserver(): { observed: Element[]; fire: () => void; restore: () => void } {
+    const prev = window.ResizeObserver
+    const observed: Element[] = []
+    const callbacks: ResizeObserverCallback[] = []
+    class RO {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb)
+      }
+      observe(el: Element) {
+        observed.push(el)
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    window.ResizeObserver = RO as unknown as typeof ResizeObserver
+    return {
+      observed,
+      fire: () => {
+        for (const cb of [...callbacks]) cb([], {} as ResizeObserver)
+      },
+      restore: () => {
+        window.ResizeObserver = prev
+      },
+    }
+  }
+  const box = (left: number, right: number): DOMRect =>
+    ({ left, right, top: 0, bottom: 40, width: right - left, height: 40, x: left, y: 0 }) as DOMRect
+  /** THE BOUND on the read count, in every cell's rect stub: the legit path
+   *  reads the card twice at the open (the v-placement observer, then the
+   *  frame fallback) and once per change after; a read past the bound
+   *  THROWS, which ends a chain in microtasks where a thrown-away filter
+   *  would never yield a frame (unbounded, the worker runs out of memory
+   *  before any cell reports) and fails the cell on its count */
+  const BOUND = 64
+  function stubBounded(card: HTMLElement, boxOf: () => { left: number; right: number }): { reads: () => number } {
+    let reads = 0
+    vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => {
+      reads += 1
+      if (reads > BOUND) throw new Error(`the read chained past its bound of ${BOUND}: the engine's own writes re-triggered the read`)
+      // the stub follows the wrapper's translate (the read parks it)
+      const t = parseFloat(wrapperOf(card).style.translate) || 0
+      const b = boxOf()
+      return box(b.left + t, b.right + t)
+    })
+    return { reads: () => reads }
+  }
+
+  it("P6: the shift is read again on the card's growth — the stubbed box [100, 374] reads no shift (inside already); grown to [100, 474] with the size observer's callback fired: -92, inside the gutter (the proof is the CHANGE from none: a box grown past the room reads -92 too, the landed arithmetic running right first, then left)", () => withRoom(390, async () => {
+    const ro = fakeResizeObserver()
+    try {
+      const { host, card } = await openCard({ shiftIntoView: true })
+      let grown = false
+      const rect = stubBounded(card, () => (grown ? { left: 100, right: 474 } : { left: 100, right: 374 })) // inside already
+      await rafTick()
+      await rafTick()
+      expect(wrapperOf(card).style.translate, 'the first read: inside, no shift').toBe('')
+      grown = true // the card grew 100 px AFTER the first read
+      ro.fire()
+      expect(wrapperOf(card).style.translate, 'read again: 474 - (390 - 8) = 92 left, the right edge at 382 (the mutant, the size observer dropped: no shift stands, the right edge 92 past the gutter)').toBe('-92px 0')
+      expect(card.style.translate, 'the card carries none of its own').toBe('')
+      expect(ro.observed, 'the engine observes the CARD while the panel is open').toContain(card)
+      expect(rect.reads(), 'no chain: the reads stay inside the bound').toBeLessThanOrEqual(BOUND)
+      host.unmount()
+    } finally {
+      ro.restore()
+    }
+  }))
+
+  it("P7: the shift is read again on the follower's re-placement — the wrapper's transform rewritten (the follower moved the card 50 px right) with the stub following: the shift follows (the mutant, the placement observer dropped: the old shift stands)", () => withRoom(390, async () => {
+    const { host, card } = await openCard({ shiftIntoView: true })
+    let moved = 0
+    const rect = stubBounded(card, () => ({ left: 100 + moved, right: 474 + moved }))
+    await rafTick()
+    await rafTick()
+    const wrapper = wrapperOf(card)
+    expect(wrapper.style.translate, 'the first read').toBe('-92px 0')
+    // vueuc re-syncs the follower (a scroll, a resize, the fonts landing) and rewrites the wrapper's transform
+    moved = 50
+    wrapper.style.transform = 'translateX(1250px) translateY(318px) translateX(-100%)'
+    await rafTick()
+    expect(wrapper.style.translate, "read again on the re-placement: 524 - (390 - 8) = 142 left (the mutant: the old shift -92 stands)").toBe('-142px 0')
+    expect(rect.reads(), 'no chain: the reads stay inside the bound').toBeLessThanOrEqual(BOUND)
+    host.unmount()
+  }))
+
+  it("P8: the engine's own writes never re-trigger the read — after the settled first read, three frames add no rect read (the mutant, the filter dropped: the reads pass the cell's bound — the chain; unbounded, it never yields a frame)", () => withRoom(390, async () => {
+    const { host, card } = await openCard({ shiftIntoView: true })
+    const rect = stubBounded(card, () => ({ left: 100, right: 474 }))
+    await rafTick()
+    await rafTick()
+    await settle(30)
+    const settled = rect.reads()
+    expect(wrapperOf(card).style.translate, 'the first read landed').toBe('-92px 0')
+    expect(settled, 'the reads at the open stay inside the bound (the mutant: the chain runs to the bound and past it)').toBeLessThanOrEqual(BOUND)
+    for (let i = 0; i < 3; i++) await rafTick()
+    await settle(30)
+    expect(rect.reads() - settled, 'three frames and a settle add no rect read').toBe(0)
+    host.unmount()
+  }))
+})
+
+// ── fix-popover-engine-retake, item 1: THE OPEN NEVER SCROLLS THE DOCUMENT
+// (design 5's pins P1 and P2). THE CAUSE, read at the call: the engine queues
+// its focus in `openNow` BEFORE the flush (its callback rides the flush
+// promise) and vueuc's follower queues its own placement from a watcher
+// INSIDE the flush, so the focus ran FIRST, on the UNPLACED panel (no
+// `v-placement`; its rect at the end of the body), and a PLAIN focus scrolls
+// a document that can scroll to it — measured before this change on the
+// Settings General section: 467px at 390 with the panel off-screen above, at
+// every width up to 1024. THE RULING: the engine's own focus on its panel
+// carries `{ preventScroll: true }` at its three sites (the fresh open, a
+// pin, a retake): the panel's room is the follower's (L38) and a scroll is
+// never the engine's intent. K5's entry (`focusPanelStart`) keeps the plain
+// focus: its panel is placed, and revealing a control below the fold of a
+// tall panel is the browser's own Tab semantics. jsdom ignores the option (a
+// cell that asserts the landing after nextTick is untouched), so these pins
+// read the CALLS: a spy on `HTMLElement.prototype.focus` records every
+// call's context and argument. Each pin's mutant is named (design 5).
+describe("TorPopover — P1/P2 (fix-popover-engine-retake, item 1): the engine's own focus never scrolls the document", () => {
+  type FocusCall = { el: HTMLElement; arg: unknown }
+  /** the focus spy: every call's context and argument, the real call through */
+  function spyFocus(): { calls: FocusCall[]; restore: () => void } {
+    const calls: FocusCall[] = []
+    const orig = HTMLElement.prototype.focus
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, opts?: FocusOptions) {
+      calls.push({ el: this, arg: opts })
+      return orig.call(this, opts)
+    })
+    return { calls, restore: () => spy.mockRestore() }
+  }
+  const panelOf = (host: ReturnType<typeof mountPop>): HTMLElement =>
+    document.getElementById(host.get('[data-testid="pop-trigger"]').attributes('aria-controls')!)!
+  const onPanel = (calls: FocusCall[], panel: HTMLElement): FocusCall[] => calls.filter((c) => c.el === panel)
+
+  it("P1: the engine's focus on its panel carries { preventScroll: true } at the fresh open, at a pin and at a retake", async () => {
+    const focus = spyFocus()
+    try {
+      // (a) THE FRESH OPEN
+      const host = mountPop()
+      await host.get('[data-testid="pop-trigger"]').trigger('click')
+      await settle()
+      const panel = panelOf(host)
+      const open = onPanel(focus.calls, panel)
+      expect(open, 'K2: the open focused the panel').toHaveLength(1)
+      expect(open[0]!.arg, 'the fresh open: the follower has not placed the panel yet').toEqual({ preventScroll: true })
+      focus.calls.length = 0
+
+      // (c) THE RETAKE: a close the ENGINE began (Escape), 30 ms into the fade, a trigger click
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      await settle(30)
+      expect(document.querySelector('.tor-pop-closing'), 'the fade runs').not.toBeNull()
+      await host.get('[data-testid="pop-trigger"]').trigger('click') // the retake
+      await settle()
+      const retake = onPanel(focus.calls, panel)
+      expect(retake, 'K2: the retake focused the panel again').toHaveLength(1)
+      expect(retake[0]!.arg, 'the retake').toEqual({ preventScroll: true })
+      for (const l of [...openLayers()].reverse()) l.close()
+      await settle(150)
+      host.unmount()
+      focus.calls.length = 0
+
+      // (b) THE PIN: a hover preview takes no focus; the click that pins it focuses the panel
+      vi.useFakeTimers()
+      try {
+        const hover = mountPop({ props: { trigger: 'hover-click' } })
+        await hover.get('[data-testid="pop-trigger"]').trigger('pointerenter', { pointerType: 'mouse' })
+        await vi.advanceTimersByTimeAsync(310) // the preview opens
+        const preview = panelOf(hover)
+        expect(openLayers()).toHaveLength(1)
+        expect(onPanel(focus.calls, preview), 'a preview takes no focus').toHaveLength(0)
+        await hover.get('[data-testid="pop-trigger"]').trigger('click') // the click PINS the preview
+        await vi.advanceTimersByTimeAsync(10)
+        const pin = onPanel(focus.calls, preview)
+        expect(pin, 'the pin focuses the panel').toHaveLength(1)
+        expect(pin[0]!.arg, 'the pin').toEqual({ preventScroll: true })
+        for (const l of [...openLayers()].reverse()) l.close()
+        await vi.advanceTimersByTimeAsync(150)
+        hover.unmount()
+      } finally {
+        vi.useRealTimers()
+      }
+    } finally {
+      focus.restore()
+    }
+  })
+
+  it("P2: K5's entry keeps the plain focus — the call whose context is the panel's first control carries no options", async () => {
+    const focus = spyFocus()
+    try {
+      const host = mountPop({ content: '<button type="button" data-testid="first">first</button>' })
+      await host.get('[data-testid="pop-trigger"]').trigger('click')
+      await settle()
+      const trig = host.get('[data-testid="pop-trigger"]').element as HTMLElement
+      trig.focus() // a refocused trigger (a host that opened it by v-model)
+      focus.calls.length = 0
+      trig.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+      const first = document.querySelector<HTMLElement>('[data-testid="first"]')!
+      expect(document.activeElement, 'K5: Tab from the trigger enters the first control').toBe(first)
+      const entry = focus.calls.filter((c) => c.el === first)
+      expect(entry, 'the entry focused the control once').toHaveLength(1)
+      expect(entry[0]!.arg, "the browser's own Tab semantics on a placed panel: no options (the mutant: preventScroll added here)").toBeUndefined()
+      for (const l of [...openLayers()].reverse()) l.close()
+      await settle(150)
+      host.unmount()
+    } finally {
+      focus.restore()
+    }
+  })
+})
+
+// ── fix-popover-engine-retake, item 2: THE RETAKE AFTER A HOST-BEGUN CLOSE
+// REPORTS TO THE HOST (design 5's pins P3, P4, P5, P5b, P5c; design 2). A
+// v-model host that closes its popover itself (a pick: `open.value = false`)
+// and a trigger click inside the 120 ms exit: BEFORE, the retake restored
+// the layer and never told the host — the host's `open` read false, the
+// panel UNMOUNTED under the live layer, focus fell to the body, and the
+// trigger's next click opened nothing (the ghost: measured before this
+// change, five of five on the runs list's grouping picker). THE RULING: a
+// retake after a close the HOST began reports `update:open` true ONCE, read
+// from the prop at the retake (`if (!props.open) emit(...)`, however it came
+// to read true); after a close the ENGINE began (Escape, Back, a route
+// change, the trigger's own second click) it reports nothing — the host's
+// `open` never left true, and a second true would run every listener again
+// for no state change. The two roads the tip already served (P5, P5b) and
+// the programmatic mid-fade open (P5c) are green on the tip and red on
+// their mutants; P3 and P4 are red on the tip.
+describe('TorPopover — P3/P4/P5/P5b/P5c (fix-popover-engine-retake, item 2): the retake after a host-begun close reports to the host', () => {
+  const hostOpen = (host: ReturnType<typeof mountPop>) => (host.vm as unknown as { open: boolean })
+  const panel = () => document.querySelector<HTMLElement>('.tor-pop')
+  const content = () => document.querySelector('[data-testid="pop-content"]')
+  const fading = () => document.querySelector('.tor-pop-closing')
+
+  /** open by a click, settle: the panel up, the open's ONE true report */
+  async function openOnce(host: ReturnType<typeof mountPop>): Promise<{ w: ReturnType<typeof pop>; trues: () => number }> {
+    const w = pop(host)
+    await host.get('[data-testid="pop-trigger"]').trigger('click')
+    await settle()
+    expect(content(), 'the panel is up').not.toBeNull()
+    expect(openLayers()).toHaveLength(1)
+    const trues = () => (w.emitted('update:open') ?? []).filter((e) => e[0] === true).length
+    expect(trues(), 'the open reports true once').toBe(1)
+    return { w, trues }
+  }
+  /** the popover's posture after a retake that the host was told of */
+  function expectRetaken(host: ReturnType<typeof mountPop>, where: string): void {
+    expect(content(), `${where}: the panel is shown`).not.toBeNull()
+    expect(fading(), `${where}: not closing`).toBeNull()
+    expect(openLayers(), `${where}: one layer`).toHaveLength(1)
+    expect(hostOpen(host).open, `${where}: the host's open reads true`).toBe(true)
+    expect(document.activeElement, `${where}: K2 lands on the panel`).toBe(panel()!)
+  }
+  async function closeAll(host: ReturnType<typeof mountPop>): Promise<void> {
+    for (const l of [...openLayers()].reverse()) l.close()
+    await settle(150)
+    host.unmount()
+  }
+
+  it("P3: the host closed itself (a pick), the trigger is re-clicked 30 ms into the fade, 200 ms on: the panel mounted, one layer, the host's open true, focus on the panel, update:open true reported once more", async () => {
+    const host = mountPop()
+    const { trues } = await openOnce(host)
+    hostOpen(host).open = false // THE HOST's OWN CLOSE
+    await settle(30)
+    expect(fading(), 'the fade runs').not.toBeNull()
+    await host.get('[data-testid="pop-trigger"]').trigger('click') // THE RETAKE
+    await settle(200) // past the fade's span
+    expectRetaken(host, 'after the retake')
+    expect(trues(), "update:open true reported once more: the retake's report").toBe(2)
+    await closeAll(host)
+  })
+
+  it("P4: the ghost never forms — after P3's retake the trigger's next click CLOSES (the fade ends: no panel, no layer), and the click after opens fresh on a NEW layer", async () => {
+    const host = mountPop()
+    const { w, trues } = await openOnce(host)
+    hostOpen(host).open = false
+    await settle(30)
+    await host.get('[data-testid="pop-trigger"]').trigger('click') // the retake
+    await settle(200)
+    expectRetaken(host, 'after the retake')
+    const retaken = openLayers()[0]!
+    await host.get('[data-testid="pop-trigger"]').trigger('click') // THE NEXT CLICK closes
+    await settle(150)
+    expect(content(), 'the next click closed it: the panel is gone').toBeNull()
+    expect(openLayers(), 'no layer stands').toHaveLength(0)
+    expect(hostOpen(host).open, 'the host is told false').toBe(false)
+    expect(w.emitted('update:open')?.at(-1)).toEqual([false])
+    await host.get('[data-testid="pop-trigger"]').trigger('click') // the click after opens fresh
+    await settle(30)
+    expect(content(), 'the fresh open shows the panel').not.toBeNull()
+    expect(openLayers()).toHaveLength(1)
+    expect(openLayers()[0], 'a NEW layer').not.toBe(retaken)
+    expect(retaken.closed, 'the retaken layer is gone').toBe(true)
+    expect(trues()).toBe(3)
+    await closeAll(host)
+  })
+
+  it("P5: a retake after an ENGINE-begun close (Escape, 30 ms, a trigger click) reports nothing: the count of true reports is the open's one", async () => {
+    const host = mountPop()
+    const { trues } = await openOnce(host)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await settle(30)
+    expect(fading(), 'the fade runs').not.toBeNull()
+    expect(hostOpen(host).open, "the host's open never left true").toBe(true)
+    await host.get('[data-testid="pop-trigger"]').trigger('click') // the retake
+    await settle(200)
+    expectRetaken(host, 'after the retake')
+    expect(trues(), "the retake reports nothing: the host's open never left true (the mutant: always report — a second true)").toBe(1)
+    await closeAll(host)
+  })
+
+  it("P5b: the trigger-begun road alike — the trigger's second click, 30 ms, a click: the panel stays and the count of true reports is one", async () => {
+    const host = mountPop()
+    const { trues } = await openOnce(host)
+    await host.get('[data-testid="pop-trigger"]').trigger('click') // close through the trigger
+    await settle(30)
+    expect(fading(), 'the fade runs').not.toBeNull()
+    await host.get('[data-testid="pop-trigger"]').trigger('click') // the retake
+    await settle(200)
+    expectRetaken(host, 'after the retake')
+    expect(trues(), 'the retake reports nothing (the mutant: always report — a second true)').toBe(1)
+    await closeAll(host)
+  })
+
+  it("P5c: a host that opens ITSELF inside the fade is told nothing — the host's open false, 30 ms, the host's own open true (no click), 200 ms: the panel mounted, one layer, the host's open true, and the count of true reports is the open's one", async () => {
+    const host = mountPop()
+    const { trues } = await openOnce(host)
+    hostOpen(host).open = false // the host's own close
+    await settle(30)
+    expect(fading(), 'the fade runs').not.toBeNull()
+    hostOpen(host).open = true // the host's OWN open inside the fade: reaches the retake through the watcher
+    await settle(200)
+    expectRetaken(host, 'after the programmatic retake')
+    expect(trues(), 'told nothing new: its open already reads true (the mutant: a flag for who began the close, read instead of the prop — a second true)').toBe(1)
+    await closeAll(host)
+  })
+})
+
+// ── fix-popover-engine-retake, item 5: A CELL RESTORES WHAT IT STUBS (the
+// pin P9). The five `clientWidth` stubs of the shiftIntoView cells above
+// are restored in their own cells (`withRoom`'s `finally`) and the file's
+// `afterEach` reads the real width after every cell. These two cells sit
+// AFTER them, in the file's order, where the leak used to show: the first
+// read 390 here, and under it the engine's `isTabbable` found no tabbable
+// in jsdom (its rect check turned on), so K5's "Tab from the trigger enters
+// the panel" landed on the panel, never on its control. The mutant — one
+// restore dropped — reds at that cell through the afterEach, in every
+// cell order (the shuffled-seed runs are the lane's own check, logged).
+describe('TorPopover — P9 (fix-popover-engine-retake, item 5): a cell restores what it stubs', () => {
+  it('P9: after the shiftIntoView cells the viewport reads its real jsdom width, 0 (their stubs died with them)', () => {
+    expect(document.documentElement.clientWidth, 'the leaked 390 stub outlived its cell').toBe(0)
+  })
+
+  it("P9: the engine's isTabbable finds a tabbable after the shiftIntoView cells: Tab from the trigger enters the panel's first control (K5)", async () => {
+    const host = mountPop()
+    await host.get('[data-testid="pop-trigger"]').trigger('click')
+    await settle()
+    const panel = document.querySelector<HTMLElement>('.tor-pop')!
+    const btn = document.createElement('button')
+    btn.textContent = 'in panel'
+    panel.append(btn)
+    const trig = host.get('[data-testid="pop-trigger"]').element as HTMLElement
+    trig.focus()
+    const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    trig.dispatchEvent(e)
+    expect(e.defaultPrevented, 'K5 owns this Tab').toBe(true)
+    expect(document.activeElement, "Tab from the trigger enters the panel's control").toBe(btn)
+    for (const l of [...openLayers()].reverse()) l.close()
     await settle(150)
     host.unmount()
   })

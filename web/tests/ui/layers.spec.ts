@@ -649,3 +649,39 @@ describe('layers — the shell outlets', () => {
     expect(a.live.childNodes).toHaveLength(1) // replaced, not appended
   })
 })
+
+// ── fix-popover-engine-retake, item 3: THE LANDING ON OPEN IS TWO STEPS (a
+// law's pin — design 5's L1; web-ui-shell's "Modal containment"). The stack
+// lands the layer's CONTAINER in the push itself, before the owner's content
+// exists in it (the push makes `#app` inert, and a focus left on an inert
+// element would fall to the body, outside every layer); an owner whose keys
+// ride an element below the container lands its own on its first tick after
+// its content mounts (TorDialog and TorFullscreen on their panels, TorSheet
+// on its frame, the popover engine on its panel). A layer whose focus stays
+// on its container is a finding of its owner, never of the stack. Green on
+// the tip — the stack's behaviour is unchanged here, `layers.ts` moves in
+// comments only. The mutants: the container focus dropped from the push
+// (focus stays on the opener — an inert `#app` element in a browser); the
+// pop's return dropped (the owner's element keeps focus after the pop).
+describe('layers — L1 (fix-popover-engine-retake, item 3): the landing on open is two steps', () => {
+  it("L1: the push lands the EMPTY container; an owner's landing on a later tick holds it; the pop returns to the opener from inside", async () => {
+    const opener = document.createElement('button')
+    document.getElementById('app')!.append(opener)
+    opener.focus()
+    expect(document.activeElement).toBe(opener)
+    const l = pushLayer({ id: 'two-step', modal: true, opener, focusOnOpen: true, close: () => popLayer(l) })
+    // STEP 1 — the stack's: in the push, the container is empty and holds the focus
+    expect(l.root.children, 'the container is empty in the push: the owner has not rendered into it yet').toHaveLength(0)
+    expect(document.activeElement, 'step 1: the container, from the push').toBe(l.root)
+    // STEP 2 — the owner's: its content mounts a tick later and lands its own element
+    await Promise.resolve()
+    const own = document.createElement('div')
+    own.tabIndex = -1
+    l.root.append(own)
+    own.focus()
+    expect(document.activeElement, "step 2: the owner's landing, on its own tick").toBe(own)
+    // THE POP: back to the opener from wherever inside the layer the focus rested
+    popLayer(l)
+    expect(document.activeElement, 'the pop returns focus to the opener').toBe(opener)
+  })
+})

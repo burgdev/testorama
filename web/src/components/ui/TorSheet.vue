@@ -20,6 +20,16 @@
  * THE ENGINE (§7.3): NDrawer with `:trap-focus="false"`
  * `:auto-focus="false"`, teleported into the layer's OWN body
  * container; the stack owns Esc, the inert set, focus return.
+ * THE LANDING IS TWO STEPS (fix-popover-engine-retake, item 3): the
+ * stack lands the layer's CONTAINER in the push itself (the push makes
+ * `#app` inert; a focus left there would fall to the body, outside every
+ * layer), and the sheet lands its OWN one tick after the open — the
+ * FRAME (it carries the `pane-keydown` binding; the arrows were dead from
+ * the open while the focus rested on the container one level above it),
+ * only while the focus still rests on that container (a payload's
+ * mount-time landing stands), with `preventScroll` (a landing never
+ * scrolls). The frame paints no ring, like every landing element of the
+ * house (`.tor-dlg`, `.tor-fs`, `.tor-pop`).
  * `placement="right"` (the DetailSheet posture) or `"bottom"` (the
  * compact menu sheet — the BottomBar "more" pattern).
  *
@@ -282,6 +292,21 @@ watch(
       // a fresh open never inherits an earlier ask
       askVisible.value = false
       askReturnFocus = null
+      // THE SECOND STEP of the landing (the header; fix-popover-engine-
+      // retake, item 3): the push landed the container; the frame — one
+      // level below it, the element the pane's keys ride — is focused one
+      // tick later, after the teleport, and only while the focus STILL
+      // rests on the container: a payload that lands its own field on its
+      // mount keeps it (the two-step law one level down). Never NDrawer's
+      // `role="dialog"` panel: the keydown binding is the frame's, inside
+      // that panel. A closed-again sheet (the layer gone, or `open` false
+      // by this tick) lands nothing; `preventScroll`: a landing never
+      // scrolls (item 1's law).
+      void nextTick(() => {
+        if (layer !== entry || !props.open) return
+        if (document.activeElement !== entry.root) return
+        frameEl.value?.focus({ preventScroll: true })
+      })
     } else if (!open && layer) {
       const entry = layer
       layer = null
@@ -478,11 +503,17 @@ onBeforeUnmount(() => document.documentElement.classList.remove('tor-detail-open
 </template>
 
 <style scoped>
+/* the frame is a LANDING element (item 3: the sheet focuses it one tick
+ * after the open) and paints no ring, like every landing element of the
+ * house (`.tor-dlg`, `.tor-fs`, `.tor-pop`): a ring forced on the frame
+ * paints no pixel outside its box — the drawer clips it — in either theme
+ * or modality (measured on the nav's More menu at 390) */
 .tor-sheet-frame {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-width: 0;
+  outline: none;
   background: var(--color-bg-primary);
 }
 .tor-sheet-grab {
