@@ -31136,3 +31136,32 @@ serving the popover batch's bundle; the sleep inhibitor held; the tree
 clean and pushed; two stale slot files of run one removed. FOR THE
 OWNER: a green run two would let v0.1.0-alpha.1 be cut from ba0a287e
 this evening; the saturated red stays a ledgered finding either way.
+
+## Beat (18:08, Dec 11, the board): THE TIER-3 BATTERY's RUN TWO RED AT TWO OTHER TESTS (each green alone: 0.6 s and 1.4 s); RUN THREE STARTED SERIAL (one shard, four workers): the same tests, no inter-shard contention
+
+RUN TWO (17:09 to 17:23: four shards at four workers each, sixteen
+threads on twenty cores): the build steps green again; the server
+battery RED in shard nought at TWO TESTS, neither of them run one's:
+TestTriageMuteExpiryAutoLifts (10.3 s: the mute expected visible, the
+list answering empty with a total of nought) and
+TestTrackerWebhookFloodGuardE2E (19.5 s: the flood beyond the burst must
+answer 429 and answered nought); run one's remote-import test GREEN this
+time (in its shard); the other three shards ok (331, 261 and 819 s);
+the chain stopped at the battery again. MEASURED ALONE under the compile
+slot: the mute test GREEN IN 0.60 SECONDS; the flood guard GREEN IN 1.37
+SECONDS. THE PICTURE: THREE TIME-SHAPED TESTS so far, each green alone
+and red under the battery's parallel shards on this shared box (the
+remote import's fixed minute; the mute's visibility wait; the flood
+guard's window): by the house's ruling each a LOAD-CLASS DEFECT OF THE
+TEST (its wait breaks the load contract): QUEUED BY NAME for the next
+server-red batch (the fourth set: the three tests, their waits per the
+load contract, the rig's report line). RUN THREE (18:07:47): THE WHOLE
+BATTERY SERIAL (SERVER_SHARDS one, four workers: the same tests, once
+each, no inter-shard contention: the gate's gentlest lawful
+configuration; its slowest: about an hour and a half): if it stays red,
+the reds are real, not load. THE BOARD: no lane of mine running (four in
+error until 22:27); the owner's one lane elsewhere; the demo 200 on 8670;
+the tree clean and pushed; the stale slot files of run two removed. FOR
+THE OWNER: a green run three lets the cut from ba0a287e stand on a
+serial gate with three load-class test defects ledgered; whether that
+suffices for an alpha is the owner's word.
