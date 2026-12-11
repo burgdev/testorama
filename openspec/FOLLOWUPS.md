@@ -30138,3 +30138,61 @@ beat headings of this morning carried times ESTIMATED, not read (08:30,
 minutes; the law for the lane-master skill QUEUED for the next micro (a
 beat's time is read from the clock, never estimated; the helper stamps
 it). NOTHING ELSE OWED.
+
+## Beat (10:26, Dec 11): THE GLM WINDOW SPENT (both review tiers at once; the reset 17:07:45): three lanes errored mid-flight and are parked in error; the narrow-tier spec LANDED by the master's hands from the dead lane's clone (edb44dc7); the wake set
+
+THE LIMIT: 429, code 1308, the five-hour window, on GLM-5.4 AND GLM-5.3
+alike (one plan window: the reset at 17:07:45 for both; the earlier
+belief in two pools with separate resets is corrected by this measure:
+the tiers share the window). THE THREE LANES, ERRORED between 09:11 and
+09:12 and left in error, their context intact for a re-prompt after the
+reset: the narrow-tier spec (its clone holds eight whole files, every
+gate logged green, no README, nothing committed: it died in its last
+quarter); the picker batch's UI re-review (four shots, no manifest, no
+record: it had just begun); the popover spec's round 2 (twenty-one log
+files: begun). THE PROBES, one request each: glm-5-turbo OK, glm-5.3-
+flash OK: the mechanical tiers live; the review tiers dead until the
+reset. THE CONFIGURED PROVIDERS: one (zai): no other review tier exists
+on this profile: the lawful road is the wait. THE TWO STRANGERS ON THE
+ROSTER: two running agents not this master's (the owner's lanes in two
+other workspaces, burginfra and poi-style-sharing, both on GLM-5.4,
+updated this minute): they draw from the same window; not this master's
+to archive; they count toward the six. THE NARROW-TIER SPEC, TAKEN OVER
+BY THE MASTER's HANDS (A19's mechanical remainder; no tier needed): the
+eight files read whole (every section present; every file ending on a
+complete sentence; the design-system delta's 436 lines equal to its
+assembler's log; the five deltas written by the assembler in one minute,
+no word lost in any), copied blob-identical into the worktree, the gates
+re-run by the master: validate strict valid (32 items), the vocabulary,
+typos at the recorded two, THE DESIGN 391 LINES; LANDED (edb44dc7: 8
+files, 1432 lines): fix-narrow-tier-overflow, seven items (the group
+row's wrap and its icon buttons' floor; the milestone panel's long name;
+the Attachments sheet's chip verbs; the milestones table's 56 px at
+1024; the interactive entity ids' face; the registry chip in its 128 px
+column; the ghost verb's own hover), five deltas (design-system: two
+MODIFIED, two ADDED; web-ui-settings, web-ui-reports, web-ui-shell,
+web-ui-defects: one MODIFIED each). ITS PROPOSAL CITED THE LEDGER BY LINE
+NUMBER (five lines, the master's own brief's numbers: the popover spec's
+review flagged the same class this morning): FOLDED to the beats
+(a70a2664), and the fold's doubled phrase corrected (f624a785). The
+lane's agent stays parked in error for the spec's fix round if one is
+named (A7); it owes its README and report only. THE WAKE SET:
+glm-reset-resume-1211 (id e873cd62; 17:12, Europe/Zurich; one run): the
+probe on 5.3 first (a 429 1308 means the window moved: read its reset
+and stop), then the three lanes re-prompted in order (at most three on
+the pool: the owner's other workspaces draw from it), then the
+narrow-tier spec's round 1. FOR THE MICRO's QUEUE (A13): the lane-master
+skill gains the beat's law (a beat's time is read from the clock, never
+estimated: the helper stamps it; a brief cites the ledger's beats, never
+its lines); the ledger's five older beat headings hold a literal dollar
+T where the clock belonged (a quoted heredoc): to be mended by a
+scripted pass. FOR THE QUEUE: the defects picker's clear affordance (the
+native cross gone with the search type; the house pattern the run
+switcher's clear verb); the Settings view's own overflow (queued at
+08:44). THE BOARD: load 0.3, /home 85 percent, the demo 200 serving the
+dist's bundle, the sleep inhibitor held, the tree clean and pushed, the
+compile slots free; the probes archived. IN FLIGHT: three (the picker
+batch at its UI re-review; two specs at their reviews), all waiting on
+the window. THE DECISION FOR THE OWNER, NAMED: with one provider
+configured, the review tiers return at 17:07:45; a second provider for
+the review tiers would be the owner's ruling, not the master's.
