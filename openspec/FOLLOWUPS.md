@@ -34655,3 +34655,39 @@ gates lane on its fourth round on 5.4: three on the 5.4 pool: at the
 cap); parked: the attachment's implementer, the spec lane (until its
 review). THE COMMITTED-TREE CHECK train2 building on c8c782fd. IN
 FLIGHT: three.
+
+## Beat (15:55, Dec 12): THE ATTACHMENT FIX's CODE REVIEW APPROVED (six mutants replayed on the landed content: both image-guard forms with their live beacons counted; the completeness walk over every code point: nought roads left); four blind spots in the SUITE's beacon capture queued
+
+THE CODE REVIEW (GLM-5.4; the sonnet tier as PRE-REVIEW; A9 by
+mutation on the LANDED content, a real server on its own port and
+Chromium): APPROVED, nought defects. THE MUTANTS REPLAYED BY THE
+REVIEWER's OWN HAND: the clean baseline 41 of 41 in the unit file and
+the three browser cells across the three postures with nought beacons,
+nought canvases; the sanitizer dropped: 38 unit reds; THE IMAGE GUARD
+DROPPED: 21 unit reds and the cells red with SEVEN LIVE BEACONS under
+the server's own posture (four same-origin, three cross-origin) and
+three CSP errors under the strict one; THE GUARD RE-ANCHORED: 8 unit
+reds and TWO LIVE BEACONS (the empty-image symbol and decal); the theme
+before the sanitizer: 14; the hardener dropped: 5; the stale-text guard
+dropped: 1. THE COMPLETENESS WALK (the installed charting library and
+its renderer read at their registered versions): NOUGHT ROADS LEFT: the
+image loader reached solely through own-image objects and the two
+factories' anchored checks; non-plain objects unreachable (the guard
+sees only the walk's fresh plain output); a scan of ALL 1,114,112 code
+points: nought bypasses; callbacks impossible from JSON; the over-refusal
+measured: nought occurrences in the shipped builders and fixtures; the
+races: nought. THE ALERT: two alert nodes in the raw DOM when the inline
+preview and the fullscreen are both open, but the app beneath the modal
+is INERT: the live accessibility tree exposes ONE alert (measured); the
+source view and the download work live on a refused attachment. FOUR
+BLIND SPOTS NAMED IN THE SECURITY SUITE's BEACON CAPTURE (non-blocking
+for this fix's cells: its mutants red with beacons counted under both
+forms; QUEUED as the suite's next item): (1) the probe's patched fetch
+intercepts the call before the network layer: the route capture never
+sees it (logged, unasserted); (2) the capture's glob does not cross a
+slash: a nested beacon path escapes; (3) the allowlist of hosts and
+paths is narrow: an arbitrary host or path is missed (under the strict
+posture the CSP's own errors catch the cross-origin ones); (4) channels
+outside routed HTTP (a websocket, a prefetch, a preconnect). The
+reviewer archived. THE UI REVIEW still running; the committed-tree
+check train2 on its journeys. THE CHANGE CLOSES when both stand.
