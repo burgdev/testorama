@@ -32480,3 +32480,57 @@ fix round with the lane; A4 to hold (351 lines: the hazards yield to
 the pins if the cap presses). The reviewer archived. THE ROSTER: RUNNING
 two on GLM-5.4 (this fix round; the compare shell's round 2). IN
 FLIGHT: two (both in spec). THE CUT: waiting on the owner's word.
+
+## Beat (04:58, Dec 12): THE COMPARE SHELL's SPEC APPROVED IN ROUND 2 WITH ONE FOLD (a clause's attachment: with the lane); THE INLINE CANCELS' FIX ROUND LANDED (4d607312: the filter bar's two handlers in; the assembler rooted; every return with an owner); its round 2 opened
+
+THE COMPARE SHELL's ROUND 2 (GLM-5.4; PRE-REVIEW; no server): APPROVED-
+WITH-FOLDS, zero new logic defects: every number recomputed
+independently (H3 5.49 and 6.07 with its mutant 4.72 and 4.05; H4 5.54 and
+6.46 with 4.76 and 4.31; H5 11.79 and 6.79 with 10.19 and 4.85: the
+grounds named); the lane's own measure files read: the tip's dark plain
+row firing two axe violations at both widths, the base row one at 1440
+and none at 390 (the run link clipped: four nodes), the ruling's zero
+across all four matrices; the deltas checked (the ratchet block 412
+gained, the resolver block 213, the compare block 675: lost nought words
+and nought characters by two methods); validate; the vocabulary; typos.
+THE FOLD: a wording order at four places (the design-system delta's
+second block, the assembler's span, the design's section 2, task 1.1):
+the clause NEVER FALLING THROUGH THE COLOR-MIX READERS must attach to the
+row-hover kind, not to pressed (no lost words, no line change): IN A
+GENERATED DELTA AND ITS ASSEMBLER: the lane's, by the hand's rule: sent
+(the clone reset onto the tip; rebuilt; checked): the fold seals the
+approval. The reviewer archived.
+
+THE INLINE CANCELS' FIX ROUND (the lane; four files edited in place;
+landed by the master's hands blob for blob): F1 FIXED: the filter bar's
+two handlers MEASURED RED on the tip before written (the input's blur
+with the consumed-key mark absent; the text-mode clear under a consumed
+key, its preventDefault absent on a real Escape); the zone Z9 (the two
+handlers alone) and the pin P13 (torFilter.spec.ts) with three mutants;
+the return removed: the delta's normative claim TRUE of the tree at the
+landing (an empty text-mode filter still passes its Escape unprevented
+per the filter law: named); THE ASSEMBLER ROOTED (a root argument
+defaulting to the cwd; task 6.1 passing the top level): the master's own
+run from the worktree: check ok against the worktree's main spec. F2
+FIXED: all seven consumers of the key registry in the design and the
+hazard; the capture-against-bubble non-blinding invariant stated; P12
+extended with three legs (an empty input's composing Escape; an open
+layer's coexistence: a real Escape closes the layer through the layers
+without firing the binding, a composing one leaves both untouched; a
+mod-true binding standing down under a composition while running
+non-composing inside an input). F3 FIXED: P8 no PATCH on blur (verified
+in the code); P11 homed in the milestones spec and scheduled red-first
+before any rename file is modified; the preventDefault-dropped mutants
+added to P3 to P10 and P13; J3 extended with a real-Escape close guard
+on four sites. F4 FIXED: owners and slugs for every return (six slugs:
+the defect header's blur save; the dashboard grid's consumed Escape; the
+search input's composing clear; the inline enter's composition guard;
+the Escape-law scanner arm; one a design note). THE DESIGN 334 LINES.
+LANDED (4d607312: validate; the vocabulary; typos). ROUND 2 OPENED
+(GLM-5.4: the taken-in handlers' demanded shape against the picker
+batch's landed model and the filter law's empty passage; the rooted
+assembler run; P12's three legs observable; the PATCH verb; the slugs
+against the archive; the deltas; A4). The lane parked. THE ROSTER:
+RUNNING two on GLM-5.4 (this round 2; the compare shell's fold with its
+lane). IN FLIGHT: two (both in spec, both one step from approved). THE
+CUT: waiting on the owner's word.
