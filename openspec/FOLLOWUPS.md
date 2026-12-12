@@ -35246,3 +35246,43 @@ minutes); the merge method; the labels; Advanced Security.
 ## Beat (22:07, Dec 12, the board): NOTHING CHANGED (no lane running; no landing; the release candidate checked; the PR waiting on the owner's billing for seven hours; the box idle; the demo on its own bundle; the tree clean and pushed; no usage limit; nothing owed)
 
 ## Beat (23:07, Dec 12, the board): NOTHING CHANGED (no lane running; no landing; the release candidate checked; the PR waiting on the owner's billing for eight hours; the box idle; the demo on its own bundle; the tree clean and pushed; no usage limit; nothing owed)
+
+## Beat (00:08, Dec 13, the board): SUNDAY: CLAUDE RETURNS; THE BATCHED OPUS CONFIRMATION of the Dec 12 landing train OPENED in the night window (one lane; the wake of 23:27 superseded once its verdict is in); THE DAILY MICRO of Dec 13 opened (the sibling copy; a hand's law); the board otherwise unchanged
+
+THE CLOCK crossed into Sunday: the owner's word was Claude until Sunday:
+the tier the law names for specs, UI and security is available again.
+THE BATCHED CONFIRMATION (the wake `claude-train-confirmation-1213`,
+set for Sunday evening: moved to the night by the master: the train it
+confirms is complete, the box is idle, and a defect found overnight
+saves a day): ONE opus lane (Claude; bypass permissions by A1), reading
+the three changes the fallback ruling landed under GLM's pre-review:
+the HIGH attachment fix (its spec through three rounds, its security
+code, its refused state: the tier's own measure: the two image-guard
+mutants replayed with live beacons, THREE ATTACKS OF ITS OWN outside
+the records' thirty-eight vectors, the over-refusal on the shipped
+builders; the archived proposal and design read for a defect three GLM
+rounds did not name; its own screenshots of the refused state and the
+benign chart in both themes and widths), the security suite's spec and
+the runner-exposed batch's spec (every scenario against the landed
+tree; one mutant of each guard replayed); the CI gates batch EXCLUDED
+(routine config: GLM's tier). THE VERDICT SHAPE: per change CONFIRMED,
+CONFIRMED-WITH-NOTES or DEFECT with its reproduction; the record
+`_work/briefs/opus-confirmation-train-2026-12-12.md`. The scheduled
+wake stands until that verdict is ledgered: then it is paused (no
+second confirmation of one train). THE DAILY MICRO `fix-micro-2026-12-13`
+OPENED (A13: one spec-as-list, one lane GLM-5.4, one review, one
+landing): (1) the attachment chip's TWO SIBLING messages (the same gap
+the UI fold closed in the three new ones: the road named where the
+source view and the download are truly available in that state: read
+per message, proven by screenshot at both widths and themes); (2) the
+SIXTH hand's law in the lane-master skill: a deltas check is read by
+its own exit code and its failure line, never by its summary (the
+incident of Dec 12 in one clause). THE ROSTER: RUNNING two (the opus
+confirmation; the micro's lane on 5.4); every finished lane archived;
+the five errored agents of another project left alone; the untitled
+closed agent left alone. THE BOX: idle (load under one); /home 81
+percent; the demo 200 on its own bundle; the sleep inhibitor held; no
+stale slot; one server (the demo); the tree clean and pushed. THE PR:
+eight refused, fifteen skipped (billing: the owner's: ninth hour). IN
+FLIGHT: two (the gates batch: approved, awaiting the PR's proof; the
+micro: in spec). NO USAGE LIMIT on either pool.
