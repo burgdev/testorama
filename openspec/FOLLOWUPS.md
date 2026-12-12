@@ -34811,3 +34811,47 @@ last leg running. THE ROSTER: RUNNING three (the gates lane's fourth
 round on 5.4; the attachment's UI review and this round 2 on 5.3);
 parked: the attachment's implementer and the spec lane. IN FLIGHT:
 three. THE RUNNERS still refusing (billing: the owner's).
+
+## Beat (16:23, Dec 12): THE GATES BATCH's FOURTH FIX ROUND LANDED (9d026922: the server legs build the bundle; the minutes economy: superseded runs cancelled, a fail-closed fast path); THE MASTER RULED ITS ONE TRADE-OFF A HOLE (a ledger push must not report green over the matrix it cancelled); the attachment landing's committed-tree check GREEN end to end
+
+THE FOURTH ROUND (the lane; seven files; the gates the commit's
+condition: the YAMLs parsed with their concurrency blocks read from the
+YAML itself; the justfile; the fast-path script parsed; the zizmor gate
+clean; validate; the vocabulary; typos at two; the deltas lost nought).
+ITEM D: the server legs BUILD THE WEB BUNDLE before their tests (the
+reproduction: shard two red without it; the three zero-telemetry tests
+green with it under a CI runner's flag; two and a half to three and a
+half minutes added to each server leg; the release workflow likewise).
+ITEM E: the PR workflow's concurrency group cancels a superseded head's
+run within seconds of the next push (never a push to main; the release
+workflow never cancels); the fast path: the plan job reads the push's
+changed paths and answers `run=false` ONLY for a pull request's
+synchronization whose every path is the ledger, the briefs, the docs or
+a root document: the Go and web legs skip; the checks job ALWAYS runs
+(the docs gate stays); the required aggregator reports success on such
+a push; it FAILS CLOSED to the full matrix on any doubt (another event,
+another action, an unreachable head, an empty diff, any other path).
+THE LANE's ARITHMETIC (187 runs read): TODAY's BURN 2,201 billed
+minutes (1,981 actual): the ci workflow 1,849 (84 percent: no
+concurrency and 21 of 34 pushes ledger or root documents); the
+security workflow 310; the dogfood 42: a 2,000-minute month spent in an
+afternoon (the plan an assumption: the billing closed to the bot).
+AFTER: a ledger push about 9 minutes; A FULL CODE PUSH ABOUT 195 TO 200
+(ten such runs exhaust the month): the owner's alternatives to name.
+THE MASTER's RULING (the lane's recorded trade-off read and refused):
+a ledger-only push that CANCELS a code push's matrix in flight and then
+reports success on the fast path is a GATE HOLE: the required check
+green over unproven code. THE FIX (round five, with the lane): the plan
+job PROVES the superseded head: its previous ci run on the `before`
+head must exist and have concluded success (whatever its kind: a
+fast-path success proves ITS head); cancelled, failed, absent, in
+progress or unreadable: the full matrix runs. LANDED (9d026922). THE
+PR's run on it: refused at start (billing: the owner's). THE
+ATTACHMENT LANDING's COMMITTED-TREE CHECK (train2 on c8c782fd): DONE at
+16:18, every gate at nought: the builds by hand, the identity (served
+equals the dist), the a11y cells, the journeys, THE WHOLE UNIT SUITE
+(323 files, 5354 passed), the token lint, the flocked lint. The
+attachment change owes its UI review alone. THE ROSTER: RUNNING three
+(the gates lane's fifth round on 5.4; the attachment's UI review and
+the test batch's spec round 2 on 5.3); parked: the attachment's
+implementer, the spec lane. IN FLIGHT: three.
