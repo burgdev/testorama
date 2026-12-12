@@ -35308,3 +35308,49 @@ the owner's billing; the box idle; the demo on its own bundle; the tree
 clean and pushed. THE OWNER's DECISIONS, UNCHANGED: the billing (the
 runners refuse to start); the gate's cost; the merge method; the
 labels; Advanced Security.
+
+## Beat (00:38, Dec 13): THE DAILY MICRO WRITTEN AND COMMITTED at its lane's tip (94d3febb: five files; both sibling messages judged by their state before a word was added; the sixth hand's law); its ONE review opened (GLM-5.3)
+
+THE MICRO `fix-micro-2026-12-13` (A13: one spec-as-list, one lane, one
+review, one landing): the proposal as a numbered list (168 lines), the
+tasks (52), ONE delta (39 lines: an ADDED requirement on the web-ui
+reports capability pinning the copy contract: the reader's road named
+in the chip's refusal messages: nought existing requirements modified;
+the archive simulated: plus one, lost nought), no design. ITEM 1 (the
+sibling copy), THE TRUTH READ PER MESSAGE before a word was added: the
+JSON-parse refusal (reached only for the declared chart kind under the
+inline cap, the bytes loaded: the effective kind the chart, a rendered
+view: BOTH the source view and the download rendered and working on
+both surfaces) and the chart-error refusal (at both handlers, declared
+and shape-probed: the option set and the error set together: both verbs
+rendered and working: a live probe five of five): each now ends with
+the house's sentence; A 0-byte file noted honestly (the source view
+empty but present: both controls remain). THE VISUAL PROOF (the lane's
+own builds before and after on its port against one seeded malformed
+chart attachment): sixteen screenshots at 1440 and 390 in both themes,
+inline and fullscreen: the wrap clean (1440 inline one line to two; the
+fullscreen one to one; 390 two to three), nought clipped, nought
+overflowing the viewport, the contrast 8.32 to 9.73. ITEM 2 (the
+hand's law) as written in the lane-master skill, the sixth after the
+five of Dec 12: a deltas check is read by its own exit code and its
+failure line, never by its summary line (a zero lost-word count can
+hide a drifted delta whose archive erases another change's landed
+requirement: the incident in one clause). THE LANE's GATES: twelve unit
+files and the standing web laws 272 passed; the design-system law specs
+untouched; the token lint; eslint (nought errors, nought warnings on
+the touched lines); the types; the vocabulary; typos at two; validate
+strict (the change and the whole: 31 of 31); the skill-link check.
+THE REVIEW OPENED (GLM-5.3: the UI and re-check tier, a PRE-REVIEW
+until Claude's reset at 23:00): item 1's truth per message by ITS OWN
+read of the landed chip (a state where the sentence would lie is a
+defect: the 0-byte case ruled), its own after-screenshots at both
+widths and the contrast measured, the delta's shape (one ADDED
+requirement for a copy contract: right or not), the law's wording
+against the skill's other text (a contradiction named with its exact
+replacement), A13's shape and A4, the vocabulary. THE ROSTER: RUNNING
+one (this review on 5.3); the micro's lane parked for its fix round or
+its close; every other lane archived. IN FLIGHT: two (the gates batch:
+approved, awaiting the PR's proof; the micro: in review). THE BOARD
+otherwise unchanged: the release candidate checked; the PR waiting on
+the owner's billing; the box idle; the demo on its own bundle; the tree
+clean and pushed; Claude's weekly limit until 23:00 tonight.
