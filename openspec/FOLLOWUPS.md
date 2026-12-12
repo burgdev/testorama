@@ -33918,3 +33918,81 @@ the finding is proven with numbers: the alpha must not ship before this
 fix lands. THE ROSTER: RUNNING three on GLM-5.4 (the alpha's CI gates;
 the suite's implementation; this round 1). IN FLIGHT: three (the suite
 in code; the attachment in review; the gates in code).
+
+## Beat (13:22, Dec 12): THE ALPHA's CI GATES LANDED (c8f43cef: nineteen files; every gate green before the commit; ALL EIGHT SECURITY GATES GREEN on the box; gitleaks' eight are zero real secrets); the PR's checks re-running on the new head; the batch's check and review running
+
+THE GATES LANE (GLM-5.4; a self-contained clone; its record by item;
+`just security` run whole on the box: ALL EIGHT GATES GREEN): (1) THE
+LINT: v2.15.0 pinned (the box's own, built with go1.27.3): `just lint`
+nought issues. (2) THE WEB HEAP: the runner died in the TYPE-CHECK
+(vue-tsc at about 2 GiB), before any test: measured at a 4 GiB heap:
+the type-check's peak 3.15 GiB in 42 s; vitest at two workers 864 MiB a
+worker, 322 files, 5312 passed in 475 s: the jobs' env (two workers, a
+4 GiB heap): `just web test` green at a 3.16 GiB peak; the build 28.5 s.
+(3) CODEQL: `actions: read` on the codeql job, codified. (4) ZIZMOR's
+cache: the release docs job's node cache dropped (`package-manager-cache:
+false`): nought findings (52 ignored). (5) THE TENANCY MARKERS: TWELVE
+offenders, not two (five in the keys queries, seven in the settings):
+all twelve had carried reasoned markers until an earlier change
+(fix-sqlc-generate) replaced their em dashes with commas to dodge sqlc's
+multibyte offset bug, and the gate's pattern reads dashes: the markers
+restored in ASCII (`-- tenancy: global -- <reason>`, the form two other
+query files already use: safe for sqlc and read by the gate), every
+reason verbatim; the generated code regenerated (comments alone by a
+hash oracle); the gate PASS with all twelve listed. (6) THE
+DEPENDENCIES: the web: eleven vulnerabilities in five transitive
+packages: five overrides in package.json (cross-spawn 7.1.1; dompurify
+3.5.0; glob 14.0.6; minimatch 11.0.8; ws 8.23.0) and the lockfile
+refreshed (seven packages in, six out; frozen verified); the audit: no
+known vulnerabilities; the Go: the gate blocks only on REACHABLE stacks;
+the CI's cached Go 1.27.4 exposed six reachable stdlib CVEs (all fixed
+in 1.27.5); on 1.27.5 one unbaselined reachable remained (x/net's IDNA
+through the HTTP/2 transport: fixed in 0.64.0) and one baselined
+(compress 1.20.1: fixed in 1.20.2): the toolchain bumped to 1.27.5 in
+go.mod and all five workflows; x/net to 0.64.0 (four x/ modules with
+it); compress to 1.20.2; three resolved ignores retired from the
+scanner's config; the MCP server library's finding unreachable (report-
+only). (7) SEMGREP's BLOCKING: THE RULING: the rule gains an EXACT
+SINGLE-FILE exception for the markdown editor, and D11's ruling is
+codified: the editor renders HUMAN-AUTHORED markdown (case comments,
+defect notes: never ingested test data: report descriptions stay on
+Allure's own preview); its renderer is SAFE BY CONSTRUCTION (every text
+run and attribute escaped; every URL scheme-checked; a strict tag and
+attribute allowlist; a nesting cap of 32; no raw byte emitted; pinned by
+the markdown XSS spec and its inline lint guard): not moved to a
+sandboxed frame (it needs the router, the batched id resolution and the
+authenticated image fetches); semgrep nought findings across 1450 files;
+the sensitivity mutant (a sibling file with v-html) still fails the
+rule. (8) GITLEAKS' EIGHT: ZERO REAL SECRETS (the owner rotates
+nothing): two demo placeholders in an example's docs and helper; three
+test fixture tokens; two synthetic hex keys in a detector's tests; one
+product constant (a localStorage key): each allowlisted by exact path,
+the product one by a condition matching the path AND the secret so
+product code is never path-wide; the tree and all 3168 commits clean; a
+sensitivity mutant (a key literal in the product file) still fails.
+(9) THE DEPENDENCY REVIEW: the probe answers 403 on the compare and
+404 on the SBOM (the private repo without the Dependency graph): a pre-
+step probes through env-passed values (no template injection), skips
+with a named notice on 403 or 404, proceeds on 200 and on unexpected
+errors (fail-closed), codified. THE MASTER's GATES on the staged tree,
+ALL GREEN BEFORE THE COMMIT (the commit conditioned on them, the
+morning's law): the Go build, vet and the db and commands tests; the law
+specs and the markdown and security cells on the NEW dependencies (390
+passed); the org-scope gate; the sqlc check; the token lint; the
+vocabulary; typos; validate; the deltas lost nought (three MODIFIED
+blocks); THE SHARED INSTALL brought to the new lockfile by the master's
+hand (the worktree's own node_modules: `pnpm install --frozen-lockfile`
+in 750 ms; the manifest intact; `pnpm audit` clean on the worktree).
+LANDED (c8f43cef: nineteen files; no product pixel; no migration). THE
+PR's CHECKS on the new head: the dependency review PASS (its probe's
+notice); ci, web, both CodeQL jobs, the security gates, the self-test
+and the web-security suite PENDING. ITS TRAIN CHECK RUNNING (port 8977;
+the first build on the new lockfile); ITS CODE REVIEW OPENED (GLM-5.4:
+the overrides' consumers read (glob 14 and minimatch 11 are MAJOR bumps
+of transitive packages: who depends on them; an ESM-only glob under a
+CJS consumer); the renderer's safety by construction VERIFIED against
+its code and its mutants; the triage's eight; the workflows' letters;
+the probe's fail-closed road; the deltas). THE ROSTER: RUNNING three on
+GLM-5.4 (the security suite's implementation; the attachment's round 1;
+this code review); the gates lane parked until its close. IN FLIGHT:
+three (all in the release's service).
