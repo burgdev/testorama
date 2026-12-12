@@ -32210,3 +32210,64 @@ percent; the demo 200 on 8670; the sleep inhibitor held; the slots
 free; the tree clean and pushed (4c265b30). IN FLIGHT: one (the micro).
 THE CUT: waits on the docs leg (the micro's landing and the docs build's
 green on the new tip), then the owner's word.
+
+## Beat (03:25, Dec 12): THE MICRO IMPLEMENTED (7a9ebd3e, in the worktree's object store, NOT landed: its one review first); the recut; THE GUARD in every recipe that installs (eight targets, twenty-four assertions, four mutants); the hand's five laws; FIFTY ledger headings mended (the brief had said five)
+
+THE MICRO (GLM-5.4; a self-contained clone with private installs in the
+web and the docs site; the worktree untouched): ITEM 1 THE RECUT: the
+docs versions check's baseline red (1,014,052 against 1,015,661 bytes;
+267 paths and 342 schemas on both sides; the diff confined to the saved
+filter's body and record and its two paths); the dated copy re-cut per
+the precedent (byte-identical, 33,873 lines); ONLY the dated copy
+tracked (current.json, the generated API pages, the explorer's copy, the
+schemas, the generated dirs and the build all gitignored and regenerated
+by every docs build: read from the site's ignore file); THE DOCS BUILD
+GREEN in 121 s (778 API pages scanned; current.json refreshed
+byte-identical to the live spec; the Docusaurus build a success; the
+explorer's assets checked; no generated drift after). ITEM 2 THE GUARD,
+ITS REACH MEASURED (the brief corrected: the web-test recipe carries no
+install line; six web recipes do, and the docs install): a new internal
+recipe refusing a symlinked node_modules (live or dangling) with exit 2
+and the law named, wired as the FIRST prerequisite of the install, the
+build, the build steps, THE JOURNEY (before its serve dependency: no
+more orphaned scratch servers), the scale, the visual and the browser-
+security recipes, and the matching refusal atop the docs install; the
+temp-clone installs (the docs battery, the committed check) lawful as
+they are; the standing justfile pin green; PROOF in a scratch copy with
+stubbed pnpm and go: TWENTY-FOUR OF TWENTY-FOUR assertions (all eight
+web targets refusing with pnpm and go never reached, on live and on
+dangling symlinks; a real directory or an absent one passing; the docs
+install refusing, passing, reaching), FOUR MUTANTS (the guard dropped
+from the journey recipe: its serve entered and its scratch dir created;
+the guard and the serve dropped: pnpm reached; the guard dropped from
+the install: pnpm reached; the test for a symlink replaced by existence:
+a dangling symlink reaching pnpm). THE DELTA: ci-release's Three-tier
+verify ladder MODIFIED with the scenario (the journey recipe refuses a
+symlinked node_modules before installing): 371 to 528 words, LOST
+NOUGHT, the check green. ITEM 3 THE HAND's LAWS: five lines in the
+lane-master skill after the review-of-a-review (the beat's time from the
+clock; a clone named as a clone in prose; a brief cites beats never
+lines; the landing check's order the law for any clone that runs the
+gate; a stale slot cleared before a wait): 204 to 217 lines, pure
+additions, the skill-links check green. ITEM 4 THE LEDGER's HEADINGS,
+THE BRIEF CORRECTED AGAIN: not five but FIFTY held the literal dollar-T
+(37 of Dec 10, 13 of Dec 11); each mended to its own commit's minute by
+a derivation (every heading line matched one-to-one to its introducing
+ledger commit: the author and committer minutes equal, the date matching
+the heading, strictly monotonic across all fifty and between the real-
+clock beats beside them: the fifty commits listed in the record); the
+line and word counts unchanged (32,212 and 342,857); the fifty edits
+fifty for fifty; fifty-five older headings of other shapes left and
+recorded as returned. THE GATES on the tip: the vocabulary (3,139
+files), the skill links, the layout (4,895 files), typos at the recorded
+two, validate strict, the deltas check, the justfile parsing, the docs
+versions check, THE DOCS BUILD; the no-pixel and no-Go proofs. SEVEN
+FILES; fetched into the worktree's object store (7a9ebd3e; its base the
+tip; no overlap); NOT LANDED: ITS ONE REVIEW OPENED (GLM-5.4: the recut
+by cmp; the guard's mutants replayed; every install in the justfile
+mapped to a guard or a lawful temp clone; the five lines against the
+ledgered facts; ten of the fifty headings against git; the delta; the
+gates). The implementer parked until the micro lands. THE ROSTER:
+RUNNING one (that review). IN FLIGHT: one (the micro). THE CUT: the
+micro's landing, the docs build's green on the new tip, then the owner's
+word.
