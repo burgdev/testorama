@@ -34251,3 +34251,39 @@ jobs PASS by their probe; the dependency review and the self-test PASS;
 the rest as this beat's check found them). THE ROSTER: RUNNING three on
 GLM-5.4 (the gates batch's round 2; the security suite's code review;
 the attachment spec's third round). IN FLIGHT: three (all in review).
+
+## Beat (14:10, Dec 12): THE ATTACHMENT SPEC's THIRD ROUND LANDED (53bec48e: the image-URL guard unanchored; six bypass surfaces pinned; the design 392 lines; the delta lost nought); its round 3 opened on the fixed spot alone
+
+THE THIRD ROUND's FIX (the lane; its clone reset onto the tip; four
+files edited in place; landed by the master's hands blob for blob; the
+gates the commit's condition: validate, the vocabulary, typos at two,
+the deltas lost nought): the guard's string check broadened from the
+anchored form to the UNANCHORED case-insensitive image scheme (the
+house's own posture in the sanitizer's eval-ish pattern: its javascript
+check unanchored), closing the library's empty-prefix stripping and any
+future prefix-stripped symbol transform; own image objects still refused
+at every depth; `path://` allowed; nought occurrences across the source
+and the tests; eleven of eleven attack vectors and bypasses refused; the
+guard's cost unchanged (a linear walk: 3.94 to 13.18 ms on 510 KiB deep
+options). THE PINS: the unit pin U7 names all six bypass surfaces beside
+the seven round-one vectors (a series' symbol in both spellings; a
+legend's icon; a dataZoom's handle icon; a gauge pointer's icon; an axis
+line's symbol array; a series' item-style decal symbol): each refused
+with the alert, no chart inline or fullscreen, the source view working,
+`path://` allowed; the browser cell E4 (the attachment's image-URL cell)
+gains the two spellings on the symbol and the decal beside the round-one
+payloads across the three CSP postures; the mutant 4.7 reds U7 and E4
+whether the guard is bypassed OR the pattern re-anchored. THE DELTA:
+security's Ingested content is untrusted: 180 base words, 1001 in the
+delta, four scenarios, lost NOUGHT. THE DESIGN 392 LINES (eight under the
+cap). LANDED (53bec48e). ROUND 3 OPENED (GLM-5.4: the security tier as
+PRE-REVIEW; A5's clause: reads ONLY the fixed spot): the unanchored
+pattern's completeness against EVERY entry to the canvas image creator
+(any other transform before the scheme check; a pattern object; a RELATIVE
+URL without the scheme reaching the loader: measured: a NEW defect if
+so); the over-refusal's cost (a benign string mentioning the scheme in a
+label or a data array: refused: acceptable: said so); the pins' reds
+under both mutant forms; the delta; A4. The lane parked. THE ROSTER:
+RUNNING three on GLM-5.4 (the gates batch's round 2; the security
+suite's code review; this round 3). IN FLIGHT: three (all in review).
+THE CUT: waiting on the three and the owner's merge.
