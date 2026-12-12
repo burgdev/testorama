@@ -222,8 +222,8 @@ No product file (`web/src/**`, non-test Go, `helpers.ts`). The
   `.journey/plugins/` while `fsnotify` watches `.journey/conf/` alone).
 - **`run-switcher-cursor-after-filter.e2e.ts`**: in `openEveryRun`,
   await `optionsCount(page, WORLD.length - leftOut.length, ...)` after
-  clicking `SCOPE` and assert `OPTIONS` holds that full count right
-  before pressing `Escape`; drop the narrowed `FACT = { timeout: 5_000 }`
+  clicking `SCOPE` and assert an immediate `OPTIONS.count()` holds
+  that count right before `Escape`; drop `FACT = { timeout: 5_000 }`
   so waits use `playwright.config.ts`'s standard 8 s bound. Do NOT
   exempt `ERR_NETWORK_CHANGED` in `helpers.ts`.
 
@@ -281,8 +281,8 @@ raw `.css` files, comments stripped, tracking `under`) and re-cut all
 | 2 | `reportBackgroundLoading.spec.ts`: pre-imported view + `RunOverviewView`, settled boot, stubbed `fetch` (L8), 44,999 ms elapsed from mount (`44_699` after 300 ms settle) + 1 ms tick | `finishedTimer` removed: OLD cell 2 false-greens via fallback, new reds at 45 s; `fetch` stub dropped: cell 2 reds at pre-tick silence check (unstubbed `fetch` falls back before 45 s); boot settle dropped + delayed import: reds `expected 3 to be 2`; `fetch` restore dropped: `afterEach` reds; green whole, `-t`, shuffled and under rig |
 | 3a | `nav.e2e.ts` G6: exact-pathname `GET /api/v1/projects/demo/dashboards` + settled landing (`board` URL + `dashboard-tabs` on grown, `dashboard-template-picker` on clean) | 800 ms route delay on `GET /projects/demo/dashboards` on grown seed: OLD reds yanked to `/dashboards/dsh_...`, new green; landing wait deleted: reds under same 800 ms hold |
 | 3b | `run-switcher-row-semantics.e2e.ts`: `STAMP`-scoped results + `verdict === 'failed'` precondition + settled `.tor-pop` animations | grown seed after `listbox-hosts-kind` + `mobileDefectsComments`: OLD reds dark 390 touch (`unstable`, 3.87:1), new green with `verdict === 'failed'`; `STAMP` scoping reverted on grown seed: reds precondition `verdict === 'failed'` |
-| 3c | `pluginRules.e2e.ts`: `expect.poll` in `landProposals` + `finally` (dir removed first, then `plugins.yaml` rewritten, then `GET /api/v1/plugins` polled until gone) | `finally` dropped OR reversed (YAML rewritten before dir deleted): `pluginId` stays active in `GET /api/v1/plugins`; `TESTPLUGIN_RULES` dropped: `expect.poll` reds naming the booking fact |
-| 3d | `run-switcher-cursor-after-filter.e2e.ts`: pre-Escape `optionsCount` + count check; standard 8 s config bound | 6 s delay on `GET /testruns` reds old `FACT` (5 s) while config's 8 s passes; under 500 ms scope-off delay, pre-Escape full-count check reds when pre-Escape `optionsCount` wait is dropped and passes with it |
+| 3c | `pluginRules.e2e.ts`: `expect.poll` in `landProposals` + `finally` (dir removed first, then `plugins.yaml` rewritten, then `GET /api/v1/plugins` polled until gone) | `finally` dropped OR reversed (YAML rewritten and reloaded past 250 ms debounce before dir deleted): `pluginId` stays active in `GET /api/v1/plugins`; `TESTPLUGIN_RULES` dropped: `expect.poll` reds naming the booking fact |
+| 3d | `run-switcher-cursor-after-filter.e2e.ts`: pre-Escape `optionsCount` + immediate count check; standard 8 s config bound | 6 s delay on `GET /testruns` reds old `FACT` (5 s) while config's 8 s passes; under 500 ms scope-off delay, immediate pre-Escape `OPTIONS.count()` check reds when pre-Escape `optionsCount` wait is dropped and passes with it |
 | 4 | 5 narrow-tier files: all 19 void awaits dropped | `void-awaits.cjs --root <clone>` reads `void=0 nonThenable=0` (down from 19 in 5 files); 13 unit cells + 57 journey cells green; re-adding any `await clean(...)` or `await del.click()` makes checker non-zero |
 | 5 | `auditFixCluster2.spec.ts`: all 24 CSS regexes re-cut to `styleRules` / `cssRules` / `commaMembers` / `declarations` | `.bt-meta` moved under `@media (pointer: coarse)`: OLD green (measured), new red; `.tor-iff` `border` moved into a comment: OLD green, new red; `opacity: 0.5` added in `TorInlineForm` or `.pair-teaser-line.ctx`: new red; `brand.css` dark `--color-nav-item-text-active` swapped or moved under `@media`: new red; `.form {}` added to a consumer `<style>`: new red; grep for CSS `.toMatch`/`.not.toMatch` in file reads 0 |
 

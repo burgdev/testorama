@@ -147,9 +147,9 @@ and touched files only).
       from the active host.
 - [ ] 3.4 `web/tests/journey/run-switcher-cursor-after-filter.e2e.ts`:
       in `openEveryRun`, await `optionsCount` after clicking `SCOPE`
-      and assert `OPTIONS` holds that full count right before pressing
-      `Escape`; drop the narrowed `5_000` ms `FACT` cap so fact waits
-      use the config's 8 s default. Do NOT edit `helpers.ts`.
+      and assert an immediate `OPTIONS.count()` holds that full count
+      right before `Escape`; drop the narrowed `5_000` ms `FACT` cap so
+      fact waits use the config's 8 s default. Do NOT edit `helpers.ts`.
 - [ ] 3.5 Prove Item 3: against a private embedded server (built by
       hand without `pnpm install`, `testplugin` built, started in
       background with pid recorded and streams closed, stopped via
@@ -162,10 +162,11 @@ and touched files only).
       3a–3d (3a 800 ms hold on `GET /projects/demo/dashboards` old red
       vs new green; 3b `STAMP` scoping reverted on grown seed reds
       `verdict === 'failed'`; 3c teardown dropped OR reversed — YAML
-      rewritten before dir deleted — leaves `pluginId` active in
-      `GET /api/v1/plugins`; 3d 6 s `GET /testruns` delay reds old 5 s
-      `FACT` while 8 s passes, and under 500 ms scope-off delay
-      dropping pre-Escape `optionsCount` reds the pre-Escape count check).
+      rewritten and reloaded past 250 ms debounce before dir deleted —
+      leaves `pluginId` active in `GET /api/v1/plugins`; 3d 6 s
+      `GET /testruns` delay reds old 5 s `FACT` while 8 s passes, and
+      under 500 ms scope-off delay dropping pre-Escape `optionsCount`
+      reds the immediate pre-Escape `OPTIONS.count()` check).
 
 ## 4. The nineteen void awaits (five narrow-tier files)
 
