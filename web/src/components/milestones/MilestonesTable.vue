@@ -138,6 +138,12 @@ function cancelRename() {
   renamingId.value = ''
 }
 
+function onRenameEsc(e: KeyboardEvent) {
+  if (e.isComposing || e.defaultPrevented) return
+  e.preventDefault()
+  cancelRename()
+}
+
 async function commitRename(m: MilestoneItem) {
   if (renameSettled.value) return
   renameSettled.value = true
@@ -418,7 +424,7 @@ function openDefectsLabel(n: number): string {
                   maxlength="256"
                   aria-label="Milestone name"
                   @keydown.enter.prevent="commitRename(m)"
-                  @keydown.esc.prevent="cancelRename()"
+                  @keydown.esc="onRenameEsc"
                   @blur="commitRename(m)"
                 >
                 <p class="rename-hint">
@@ -806,7 +812,7 @@ function openDefectsLabel(n: number): string {
               maxlength="256"
               aria-label="Milestone name"
               @keydown.enter.prevent="commitRename(m)"
-              @keydown.esc.prevent="cancelRename()"
+              @keydown.esc="onRenameEsc"
               @blur="commitRename(m)"
             >
             <!-- the name never wraps (B0R2-11): one line, the full name

@@ -257,6 +257,93 @@ describe('conflict detection + the help (dev)', () => {
   })
 })
 
+describe('composition entry gate (fix-inline-cancels-composition-guard, P12)', () => {
+  it('P12(a): surface and global Escape bindings stand down on isComposing even inside an empty <input>; non-composing empty fires and non-empty is held by escHeldByTextValue', () => {
+    const surfaceRun = vi.fn()
+    const globalRun = vi.fn()
+    registerKey({ id: 'test:surface-esc', key: 'Escape', scope: 'surface', label: 'Close surface', run: surfaceRun })
+    registerKey({ id: 'test:global-esc', key: 'Escape', scope: 'global', label: 'Close global', run: globalRun })
+    const input = document.createElement('input')
+    input.value = ''
+    document.body.append(input)
+    try {
+      // IME Escape on an empty input: escHeldByTextValue returns false on '',
+      // so the entry gate's ev.isComposing check is the only barrier
+      const imeConsumed = fire('Escape', { isComposing: true }, input)
+      expect(imeConsumed, 'isComposing Escape on empty input is not prevented by the registry').toBe(false)
+      expect(surfaceRun, 'surface Escape stands down during composition').not.toHaveBeenCalled()
+      expect(globalRun, 'global Escape stands down during composition').not.toHaveBeenCalled()
+
+      // guard: non-empty input still holds a real Escape per the filter law
+      input.value = 'typed'
+      const nonEmptyConsumed = fire('Escape', {}, input)
+      expect(nonEmptyConsumed).toBe(false)
+      expect(surfaceRun).not.toHaveBeenCalled()
+
+      // guard: non-composing Escape on empty input fires the surface binding
+      input.value = ''
+      const realConsumed = fire('Escape', {}, input)
+      expect(realConsumed).toBe(true)
+      expect(surfaceRun).toHaveBeenCalledTimes(1)
+      expect(globalRun).not.toHaveBeenCalled()
+    } finally {
+      input.remove()
+    }
+  })
+
+  it('P12(b): open pushLayer coexistence — real Escape closes the layer via capture-phase layers.ts without firing the binding, while isComposing leaves both untouched', () => {
+    const bindingRun = vi.fn()
+    const layerClose = vi.fn(() => {
+      popLayer(layer)
+    })
+    const layer = pushLayer({ id: 'p12-layer', modal: true, close: layerClose })
+    const input = document.createElement('input')
+    input.value = ''
+    layer.root.append(input)
+    registerKey({ id: 'test:layer-esc-guard', key: 'Escape', scope: 'surface', label: 'Surface Esc', run: bindingRun })
+    try {
+      // dispatch on a DOM element inside the layer so capture (layers.ts) runs before bubble (ui/keys.ts)
+      const imeEv = key('Escape', { isComposing: true })
+      input.dispatchEvent(imeEv)
+      expect(imeEv.defaultPrevented, 'IME Escape stays unprevented for the input method').toBe(false)
+      expect(layerClose, 'layers.ts stands down on isComposing').not.toHaveBeenCalled()
+      expect(openLayers().some((l) => l.id === 'p12-layer'), 'layer stays open on isComposing').toBe(true)
+      expect(bindingRun, 'bubble-phase key registry stands down on isComposing').not.toHaveBeenCalled()
+
+      // guard (non-blinding invariant): real cancelable Escape closes the layer via capture-phase layers.ts
+      // and marks defaultPrevented before bubble-phase ui/keys.ts runs
+      const realEv = key('Escape')
+      input.dispatchEvent(realEv)
+      expect(realEv.defaultPrevented, 'layers.ts marks defaultPrevented when closing the layer').toBe(true)
+      expect(layerClose, 'layers.ts closes the open layer on real Escape').toHaveBeenCalledTimes(1)
+      expect(openLayers().some((l) => l.id === 'p12-layer'), 'layer is popped').toBe(false)
+      expect(bindingRun, 'key registry does not double-fire after layers.ts consumed the key').not.toHaveBeenCalled()
+    } finally {
+      if (!layer.closed) popLayer(layer)
+    }
+  })
+
+  it('P12(c): a mod: true binding (Ctrl+S / Ctrl+Z class) stands down under isComposing and still runs non-composing inside an <input>', () => {
+    const saveRun = vi.fn()
+    registerKey({ id: 'test:mod-save', key: 's', mod: true, scope: 'surface', label: 'Save', run: saveRun })
+    const input = document.createElement('input')
+    input.value = 'draft'
+    document.body.append(input)
+    try {
+      const imeConsumed = fire('s', { ctrlKey: true, isComposing: true }, input)
+      expect(imeConsumed, 'mod: true binding does not prevent default during composition').toBe(false)
+      expect(saveRun, 'mod: true binding stands down during composition').not.toHaveBeenCalled()
+
+      // guard: non-composing Ctrl+S still fires inside an input
+      const realConsumed = fire('s', { ctrlKey: true }, input)
+      expect(realConsumed).toBe(true)
+      expect(saveRun).toHaveBeenCalledTimes(1)
+    } finally {
+      input.remove()
+    }
+  })
+})
+
 /** minimal GlobalKeyActions stand-in */
 function fakeActions(): GlobalKeyActions {
   return {

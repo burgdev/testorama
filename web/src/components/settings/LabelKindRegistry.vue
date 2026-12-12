@@ -154,6 +154,12 @@ function editName(k: LabelKind) {
   nameDraft.value = k.displayName ?? ''
 }
 
+function onRenameEsc(e: KeyboardEvent) {
+  if (e.isComposing || e.defaultPrevented) return
+  e.preventDefault()
+  editingName.value = null
+}
+
 async function saveName(k: LabelKind) {
   if (editingName.value !== k.kind) return
   editingName.value = null
@@ -342,7 +348,7 @@ async function onDrop(i: number) {
                   maxlength="64"
                   aria-label="Display name"
                   @keydown.enter.prevent="saveName(k)"
-                  @keydown.esc.prevent="editingName = null"
+                  @keydown.esc="onRenameEsc"
                   @blur="saveName(k)"
                 >
               </template>

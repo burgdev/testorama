@@ -215,4 +215,48 @@ describe('LabelKindRegistry', () => {
     const w = await mountRegistry()
     expect(w.find('[data-testid="lk-error"]').text()).toContain('needs admin')
   })
+
+  it('P9 (fix-inline-cancels-composition-guard): display-name rename input ignores isComposing and defaultPrevented Escape; real unconsumed Escape cancels, marks defaultPrevented, and sends no PUT on blur', async () => {
+    const w = await mountRegistry()
+    await w.find('button.displayname').trigger('click')
+    await flushPromises()
+    const input = w.find('input[aria-label="Display name"]')
+    expect(input.exists(), 'display-name rename input mounts').toBe(true)
+    await input.setValue('Band-ime')
+    const el = input.element as HTMLInputElement
+    apiMock.mockClear()
+
+    const readDraft = () => {
+      const f = w.find('input[aria-label="Display name"]')
+      return f.exists() ? (f.element as HTMLInputElement).value : undefined
+    }
+
+    // 1. IME Escape: stays open, draft intact, unprevented
+    const imeEv = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })
+    el.dispatchEvent(imeEv)
+    await flushPromises()
+    expect.soft(imeEv.defaultPrevented, 'isComposing Escape stays unprevented').toBe(false)
+    expect.soft(w.find('input[aria-label="Display name"]').exists(), 'stays open under isComposing Escape').toBe(true)
+    expect.soft(readDraft(), 'draft intact after isComposing Escape').toBe('Band-ime')
+
+    // 2. Consumed Escape (defaultPrevented already true): stays open, draft intact
+    const consumedEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    consumedEv.preventDefault()
+    el.dispatchEvent(consumedEv)
+    await flushPromises()
+    expect.soft(w.find('input[aria-label="Display name"]').exists(), 'stays open under defaultPrevented Escape').toBe(true)
+    expect.soft(readDraft(), 'draft intact after defaultPrevented Escape').toBe('Band-ime')
+
+    // 3. Guard: real unconsumed Escape cancels, marks defaultPrevented, and blur sends no PUT
+    const realEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    el.dispatchEvent(realEv)
+    await flushPromises()
+    expect(realEv.defaultPrevented, 'real Escape marks defaultPrevented').toBe(true)
+    expect(w.find('input[aria-label="Display name"]').exists(), 'real Escape cancels rename').toBe(false)
+    el.dispatchEvent(new FocusEvent('blur'))
+    await flushPromises()
+    const puts = apiMock.mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === 'PUT')
+    expect(puts, 'no PUT sent on blur after cancel').toHaveLength(0)
+    w.unmount()
+  })
 })

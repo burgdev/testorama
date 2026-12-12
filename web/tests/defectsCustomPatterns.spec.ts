@@ -352,6 +352,52 @@ describe('CustomPatternEditor (the light customs editor)', () => {
     document.body.innerHTML = ''
   })
 
+  it('P7 (fix-inline-cancels-composition-guard): under isAccept, isComposing and defaultPrevented Escape emit no cancel; real unconsumed Escape emits cancel and marks defaultPrevented; create/edit ignore Escape', async () => {
+    apiMock.mockResolvedValue({ data: proposal() })
+    const accept = await mountEditor(proposal())
+    const msgEl = accept.find('[data-testid="custom-pattern-msg-input"]').element as HTMLElement
+
+    // 1. IME Escape: emits no cancel and leaves event unprevented
+    const imeEv = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })
+    msgEl.dispatchEvent(imeEv)
+    await flushPromises()
+    expect.soft(imeEv.defaultPrevented, 'isComposing Escape stays unprevented').toBe(false)
+    expect.soft(accept.emitted('cancel'), 'isComposing Escape emits no cancel').toBeUndefined()
+
+    // 2. Consumed Escape (defaultPrevented already true): emits no cancel
+    const consumedEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    consumedEv.preventDefault()
+    msgEl.dispatchEvent(consumedEv)
+    await flushPromises()
+    expect.soft(accept.emitted('cancel'), 'defaultPrevented Escape emits no cancel').toBeUndefined()
+
+    // 3. Guard: real unconsumed Escape emits cancel once and marks defaultPrevented
+    const realEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    msgEl.dispatchEvent(realEv)
+    await flushPromises()
+    expect(realEv.defaultPrevented, 'real Escape marks defaultPrevented').toBe(true)
+    expect(accept.emitted('cancel'), 'real Escape emits cancel once').toHaveLength(1)
+    accept.unmount()
+    document.body.innerHTML = ''
+
+    // 4. Guards: create and edit modes ignore Escape
+    const edit = await mountEditor(row())
+    const editEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    edit.find('[data-testid="custom-pattern-msg-input"]').element.dispatchEvent(editEv)
+    expect(editEv.defaultPrevented, 'edit mode leaves Escape unprevented').toBe(false)
+    expect(edit.emitted('cancel'), 'edit mode emits no cancel').toBeUndefined()
+    edit.unmount()
+    document.body.innerHTML = ''
+
+    const create = await mountEditor(null)
+    const createEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    create.find('[data-testid="custom-pattern-msg-input"]').element.dispatchEvent(createEv)
+    expect(createEv.defaultPrevented, 'create mode leaves Escape unprevented').toBe(false)
+    expect(create.emitted('cancel'), 'create mode emits no cancel').toBeUndefined()
+    create.unmount()
+    document.body.innerHTML = ''
+  })
+
   it('the zero case gets its own sentence; the 13%-without-strong-confirm names the minimum-sample rule (round 3 P2)', async () => {
     apiMock.mockImplementation((path: string, opts?: { method?: string }) => {
       if (path.endsWith('/custom-patterns/preview') && opts?.method === 'POST')

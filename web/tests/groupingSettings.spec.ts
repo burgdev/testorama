@@ -9,8 +9,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
+import { openLayers, popLayer } from '@/components/ui/layers'
 import { waitForFact } from './helpers/stableFact'
 
 const apiMock = vi.fn()
@@ -132,6 +135,7 @@ beforeEach(() => {
   sessionStorage.clear()
 })
 afterEach(() => {
+  for (const l of [...openLayers()]) popLayer(l)
   document.body.innerHTML = ''
 })
 
@@ -435,5 +439,75 @@ describe('custom label hierarchies ride the grouping dropdown (report-v3)', () =
       expect.objectContaining({ params: expect.objectContaining({ group_by: 'custom:plat' }) }),
     )
     w.unmount()
+  })
+})
+
+describe('ResultsTreeSidebar layer-owned Escape (fix-inline-cancels-composition-guard, P1 & P2)', () => {
+  it('P1: isComposing Escape on tree-custom-label keeps TorPopover and text open; real cancelable Escape closes via layers.ts onto tree-group-by', async () => {
+    stubApi({})
+    const w = mountSidebar()
+    await flushPromises()
+    const trigger = w.find('[data-testid="tree-group-by"]').element as HTMLButtonElement
+    trigger.focus()
+    await w.find('[data-testid="tree-group-by"]').trigger('click')
+    await flushPromises()
+    menuItem('tree-group-custom').click()
+    await flushPromises()
+
+    const input = document.querySelector<HTMLInputElement>('[data-testid="tree-custom-label"]')
+    expect(input, 'custom-label input mounts inside the popover').toBeTruthy()
+    input!.focus()
+    input!.value = 'sev'
+    input!.dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+
+    // IME Escape: layers.ts leaves isComposing unconsumed; with no local Escape handler
+    // the popover and input stay open with the typed text intact
+    const imeEv = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    input!.dispatchEvent(imeEv)
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 200))
+    await flushPromises()
+    const stillOpen = document.querySelector<HTMLInputElement>('[data-testid="tree-custom-label"]')
+    expect(stillOpen, 'tree-custom-label stays mounted under isComposing Escape').toBeTruthy()
+    expect(stillOpen?.value, 'typed text stays intact under isComposing Escape').toBe('sev')
+    expect(document.querySelector('[data-testid="tree-group-custom"]'), 'TorPopover stays open').toBeTruthy()
+
+    // guard: real cancelable Escape closes via capture-phase layers.ts even past
+    // .tree-menu-label-editor's bubble-phase @keydown.stop, returning focus to tree-group-by
+    const realEv = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    })
+    stillOpen!.dispatchEvent(realEv)
+    expect(realEv.defaultPrevented, 'layers.ts consumes the real Escape').toBe(true)
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 220))
+    await flushPromises()
+    expect(document.querySelector('[data-testid="tree-custom-label"]'), 'popover closed on real Escape').toBeNull()
+    expect(document.activeElement, 'focus returns to tree-group-by').toBe(trigger)
+    w.unmount()
+  })
+
+  it('P2: source law — ResultsTreeSidebar.vue outside comments declares no .esc or Escape handler on tree-custom-label', () => {
+    const raw = readFileSync(
+      resolve(process.cwd(), 'src/components/report/ResultsTreeSidebar.vue'),
+      'utf8',
+    )
+    const tmplStart = raw.indexOf('<template>')
+    const tmplEnd = raw.lastIndexOf('</template>')
+    const templateNoComments = raw
+      .slice(tmplStart, tmplEnd)
+      .replace(/<!--[\s\S]*?-->/g, '')
+    const inputTag = templateNoComments.match(/<input\b[^>]*data-testid="tree-custom-label"[^>]*>/s)?.[0]
+    expect(inputTag, 'tree-custom-label input tag found in template').toBeTruthy()
+    expect(inputTag, 'no .esc modifier on tree-custom-label').not.toMatch(/\.esc\b/i)
+    expect(inputTag, 'no Escape handler reference on tree-custom-label').not.toMatch(/escape/i)
   })
 })

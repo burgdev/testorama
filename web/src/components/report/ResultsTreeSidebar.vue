@@ -1336,7 +1336,9 @@ function select(node: TreeNode) {
             </button>
             <!-- ONE group-by control (ux-overhaul P1-9): the label editor
                  opens INLINE in the menu: the old always-visible input
-                 row cost the left pane a full-width row before any test -->
+                 row cost the left pane a full-width row before any test.
+                 Escape belongs to TorPopover's capture-phase layer stack
+                 (popover keyboard contract), never a local input handler. -->
             <div
               v-if="labelEditing"
               class="tree-menu-label-editor"
@@ -1351,7 +1353,6 @@ function select(node: TreeNode) {
                 title="Group by any label key (e.g. env, severity, owner)"
                 data-testid="tree-custom-label"
                 @keydown.enter.prevent="menuOpen = false"
-                @keydown.esc.prevent="menuOpen = false"
               >
             </div>
           </div>

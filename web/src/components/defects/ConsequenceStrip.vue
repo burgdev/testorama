@@ -65,14 +65,13 @@ onMounted(() => {
 })
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    e.preventDefault()
-    // the strip owns this Esc: without the stop, the event bubbles to
-    // the window handlers (the shell would close the whole detail
-    // under the strip it was cancelling)
-    e.stopPropagation()
-    emit('cancel')
-  }
+  if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return
+  e.preventDefault()
+  // the strip owns this Esc: without the stop, the event bubbles to
+  // the window handlers (the shell would close the whole detail
+  // under the strip it was cancelling)
+  e.stopPropagation()
+  emit('cancel')
 }
 </script>
 

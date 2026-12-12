@@ -235,6 +235,12 @@ function startRename(g: FilterGroup) {
   renameDraft.value = g.name
 }
 
+function onRenameEsc(e: KeyboardEvent) {
+  if (e.isComposing || e.defaultPrevented) return
+  e.preventDefault()
+  editingId.value = null
+}
+
 async function commitRename(g: FilterGroup) {
   if (editingId.value !== g.id) return
   editingId.value = null
@@ -315,7 +321,7 @@ async function commitRename(g: FilterGroup) {
             maxlength="64"
             aria-label="Group name"
             @keydown.enter.prevent="commitRename(g)"
-            @keydown.esc.prevent="editingId = null"
+            @keydown.esc="onRenameEsc"
             @blur="commitRename(g)"
           >
         </template>

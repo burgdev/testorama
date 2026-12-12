@@ -11,6 +11,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { openLayers, popLayer } from '@/components/ui/layers'
 
 // read at MODULE scope (the listsScrollTables scrollLaw precedent) —
 // and URL-free: this spec's import graph swaps a jsdom-flavored URL
@@ -76,6 +77,7 @@ beforeEach(() => {
   Element.prototype.scrollTo = () => {}
 })
 afterEach(() => {
+  for (const l of [...openLayers()]) popLayer(l)
   document.body.innerHTML = ''
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -1442,5 +1444,108 @@ describe('the wide table\'s wrap contains its positioned parts and its two trigg
       const floors = Object.entries(rulesOf(css)).filter(([sel, d]) => /iconbtn|menu-trigger/.test(sel) && [...d].some((x) => x.startsWith('min-width')))
       expect(floors.map(([sel]) => sel), `${name}'s own sheet declares no min-width on its triggers (the floor is base.css's)`).toEqual([])
     }
+  })
+})
+
+describe('inline rename composition & consumed-key guards (fix-inline-cancels-composition-guard, P3 & P11)', () => {
+  for (const tier of ['wide', 'narrow'] as const) {
+    it(`P3 (${tier}): rename input ignores isComposing and defaultPrevented Escape; real unconsumed Escape cancels, marks defaultPrevented, and sends no PATCH on blur`, async () => {
+      stubTier(tier)
+      const patches: { body: Record<string, unknown> }[] = []
+      stubApi({
+        '/milestones/mst_1': (_url: string, opts?: { body?: unknown; method?: string }) => {
+          if (opts?.method === 'PATCH') patches.push({ body: (opts?.body ?? {}) as Record<string, unknown> })
+          return { data: milestone() }
+        },
+      })
+      const w = mount(MilestonesTable, {
+        attachTo: document.body,
+        props: { project: 'demo', milestones: [milestone()] },
+        global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+      })
+      await flushPromises()
+      expect(w.find('table.tbl').exists(), `mounted in ${tier} tier`).toBe(tier === 'wide')
+
+      await w.find('[data-testid="milestone-menu-1.4.0"]').trigger('click')
+      await w.findAll('.menu-item').find((b) => b.text().includes('Rename'))!.trigger('click')
+      // let the row menu TorPopover finish its 120ms exit fade so no stale layer
+      // sits on layers.ts when the real unconsumed Escape fires
+      await new Promise((r) => setTimeout(r, 200))
+      await flushPromises()
+      expect(openLayers().length, `${tier}: row menu layer closed before rename Escape`).toBe(0)
+
+      const input = w.find('input[aria-label="Milestone name"]')
+      expect(input.exists(), `${tier} rename input mounts`).toBe(true)
+      await input.setValue('1.4.0-ime')
+      const el = input.element as HTMLInputElement
+
+      const readDraft = () => {
+        const f = w.find('input[aria-label="Milestone name"]')
+        return f.exists() ? (f.element as HTMLInputElement).value : undefined
+      }
+
+      // 1. IME Escape: stays mounted, draft intact, event left unprevented for IME
+      const imeEv = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        isComposing: true,
+        bubbles: true,
+        cancelable: true,
+      })
+      el.dispatchEvent(imeEv)
+      await flushPromises()
+      expect.soft(imeEv.defaultPrevented, `${tier}: isComposing Escape is not prevented`).toBe(false)
+      expect.soft(w.find('input[aria-label="Milestone name"]').exists(), `${tier}: stays open under isComposing Escape`).toBe(true)
+      expect.soft(readDraft(), `${tier}: draft intact after isComposing Escape`).toBe('1.4.0-ime')
+
+      // 2. Consumed Escape (defaultPrevented already true): stays mounted, draft intact
+      const consumedEv = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      })
+      consumedEv.preventDefault()
+      el.dispatchEvent(consumedEv)
+      await flushPromises()
+      expect.soft(w.find('input[aria-label="Milestone name"]').exists(), `${tier}: stays open under defaultPrevented Escape`).toBe(true)
+      expect.soft(readDraft(), `${tier}: draft intact after defaultPrevented Escape`).toBe('1.4.0-ime')
+      expect.soft(patches, `${tier}: zero PATCHes under guarded Escapes`).toHaveLength(0)
+
+      // 3. Guard: real unconsumed Escape cancels, marks defaultPrevented, and blur sends no PATCH
+      const realEv = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      })
+      el.dispatchEvent(realEv)
+      await flushPromises()
+      expect(realEv.defaultPrevented, `${tier}: real Escape marks defaultPrevented`).toBe(true)
+      expect(w.find('input[aria-label="Milestone name"]').exists(), `${tier}: real Escape cancels rename`).toBe(false)
+      el.dispatchEvent(new FocusEvent('blur'))
+      await flushPromises()
+      expect(patches, `${tier}: no PATCH on unmount blur after cancel`).toHaveLength(0)
+      w.unmount()
+    })
+  }
+
+  it('P11: source law — none of the five house inline-rename components binds @keydown.esc.prevent or @keyup.esc outside comments', () => {
+    const renameFiles = [
+      'src/components/milestones/MilestonesTable.vue',
+      'src/components/defects/DefectHeader.vue',
+      'src/components/settings/FilterGroupsEditor.vue',
+      'src/components/settings/LabelKindRegistry.vue',
+      'src/components/settings/SpacesSection.vue',
+    ]
+    const forbidden = /@(?:keydown(?:\.[a-z]+)*\.esc(?:\.[a-z]+)*\.prevent|keydown(?:\.[a-z]+)*\.prevent(?:\.[a-z]+)*\.esc|keyup(?:\.[a-z]+)*\.esc)\b/g
+    const violations: string[] = []
+    for (const rel of renameFiles) {
+      const raw = readFileSync(resolve(process.cwd(), rel), 'utf8')
+      const tmplStart = raw.indexOf('<template>')
+      const tmplEnd = raw.lastIndexOf('</template>')
+      const templateNoComments = raw.slice(tmplStart, tmplEnd).replace(/<!--[\s\S]*?-->/g, '')
+      for (const m of templateNoComments.matchAll(forbidden)) {
+        violations.push(`${rel}: ${m[0]}`)
+      }
+    }
+    expect(violations, 'no inline rename binds @keydown.esc.prevent or @keyup.esc outside comments').toEqual([])
   })
 })

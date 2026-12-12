@@ -24,12 +24,16 @@ vi.mock('@/api/client', () => ({
 
 const FilterHelpDialog = (await import('@/components/FilterHelpDialog.vue')).default
 const MyTokens = (await import('@/components/preferences/MyTokens.vue')).default
+const ConsequenceStrip = (await import('@/components/defects/ConsequenceStrip.vue')).default
+const TorPopover = (await import('@/components/ui/TorPopover.vue')).default
+const { openLayers, popLayer } = await import('@/components/ui/layers')
 
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
 })
 afterEach(() => {
+  for (const l of [...openLayers()]) popLayer(l)
   document.body.innerHTML = ''
   ;(document.activeElement as HTMLElement | null)?.blur()
 })
@@ -256,5 +260,101 @@ describe('MyTokens — the ConsequenceStrip cancel class (MUST 3) + the reveal (
     await flushPromises()
     const closed = reveal()
     expect(closed === null || closed!.style.display === 'none').toBe(true)
+  })
+})
+
+describe('ConsequenceStrip composition & consumed-key guards (fix-inline-cancels-composition-guard, P5 & P6)', () => {
+  it('P5: inside a #fields input and on the root, isComposing and defaultPrevented Escape emit no cancel and leave defaultPrevented untouched; real unconsumed Escape emits cancel once, sets defaultPrevented, and stops propagation', async () => {
+    const cancels: number[] = []
+    const parentEsc = vi.fn()
+    const Host = defineComponent({
+      components: { ConsequenceStrip },
+      setup() {
+        const note = ref('reason ')
+        return { note, onCancel: () => cancels.push(Date.now()), onParentKeydown: (e: KeyboardEvent) => { if (e.key === 'Escape') parentEsc() } }
+      },
+      template: `
+        <div @keydown="onParentKeydown">
+          <ConsequenceStrip label="Dismiss suggestion" verb="Dismiss" testid="p5-strip" @cancel="onCancel">
+            <template #fields>
+              <input v-model="note" type="text" data-testid="p5-note" />
+            </template>
+          </ConsequenceStrip>
+        </div>
+      `,
+    })
+    const w = mount(Host, { attachTo: document.body })
+    await flushPromises()
+    const input = document.querySelector<HTMLInputElement>('[data-testid="p5-note"]')!
+    const root = document.querySelector<HTMLElement>('[data-testid="p5-strip"]')!
+    expect(input).toBeTruthy()
+    expect(root).toBeTruthy()
+
+    for (const [label, target] of [['#fields input', input], ['strip root', root]] as const) {
+      const imeEv = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })
+      target.dispatchEvent(imeEv)
+      await flushPromises()
+      expect.soft(cancels, `${label}: isComposing emits no cancel`).toHaveLength(0)
+      expect.soft(imeEv.defaultPrevented, `${label}: isComposing leaves defaultPrevented false`).toBe(false)
+
+      const consumedEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      consumedEv.preventDefault()
+      target.dispatchEvent(consumedEv)
+      await flushPromises()
+      expect.soft(cancels, `${label}: defaultPrevented emits no cancel`).toHaveLength(0)
+    }
+
+    // guard: real unconsumed Escape emits cancel once, sets defaultPrevented, and stops propagation
+    parentEsc.mockClear()
+    const realEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    input.dispatchEvent(realEv)
+    await flushPromises()
+    expect(cancels, 'real Escape emits cancel once').toHaveLength(1)
+    expect(realEv.defaultPrevented, 'real Escape marks defaultPrevented').toBe(true)
+    expect(parentEsc, 'real Escape stops propagation before parent').not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('P6: inside an open TorPopover, real cancelable Escape is consumed by capture-phase layers.ts and ConsequenceStrip does NOT also emit cancel', async () => {
+    const cancels = vi.fn()
+    const Host = defineComponent({
+      components: { TorPopover, ConsequenceStrip },
+      setup() {
+        const open = ref(false)
+        return { open, cancels }
+      },
+      template: `
+        <TorPopover :open="open" kind="dialog" label="Detach defect" @update:open="(v) => (open = v)">
+          <template #trigger="{ props: tp }">
+            <button type="button" data-testid="p6-trigger" v-bind="tp">Open</button>
+          </template>
+          <ConsequenceStrip label="Detach?" verb="Detach" testid="p6-strip" @cancel="cancels">
+            <template #fields>
+              <input type="text" data-testid="p6-field" />
+            </template>
+          </ConsequenceStrip>
+        </TorPopover>
+      `,
+    })
+    const w = mount(Host, { attachTo: document.body })
+    await flushPromises()
+    const trigger = document.querySelector<HTMLButtonElement>('[data-testid="p6-trigger"]')!
+    trigger.focus()
+    trigger.click()
+    await flushPromises()
+
+    const field = document.querySelector<HTMLInputElement>('[data-testid="p6-field"]')!
+    expect(field, 'ConsequenceStrip mounted inside open TorPopover').toBeTruthy()
+    field.focus()
+
+    const realEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    field.dispatchEvent(realEv)
+    await flushPromises()
+    expect(realEv.defaultPrevented, 'capture-phase layers.ts consumed Escape for TorPopover').toBe(true)
+    expect(cancels, 'ConsequenceStrip stands down on defaultPrevented and does not double-emit cancel').not.toHaveBeenCalled()
+    await new Promise((r) => setTimeout(r, 200))
+    await flushPromises()
+    expect(document.querySelector('[data-testid="p6-strip"]'), 'TorPopover closed').toBeNull()
+    w.unmount()
   })
 })

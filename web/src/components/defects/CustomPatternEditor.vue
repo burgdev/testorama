@@ -452,7 +452,7 @@ const deleteCopy = computed(() =>
  *  before it climbs here; the create and edit editors keep the stack's
  *  Esc, which is not this law's. */
 function onKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || !isAccept.value) return
+  if (e.key !== 'Escape' || !isAccept.value || e.isComposing || e.defaultPrevented) return
   e.preventDefault()
   e.stopPropagation()
   emit('cancel')

@@ -1637,3 +1637,80 @@ describe('the fix round: the value edit\'s cancel stands down under a dirty dial
     expect.soft(s.focus, 'focus on Keep editing').toBe('keep')
   })
 })
+
+describe('TorFilter inline cancel guards (fix-inline-cancels-composition-guard, P13)', () => {
+  const mounted: Awaited<ReturnType<typeof mountFilter>>[] = []
+  beforeEach(() => {
+    for (const l of [...openLayers()]) popLayer(l)
+  })
+  afterEach(() => {
+    while (mounted.length) mounted.pop()!.unmount()
+    for (const l of [...openLayers()]) popLayer(l)
+  })
+
+  it('P13(a): onInputKeydown blurs on real unconsumed Escape AND sets defaultPrevented: true, while standing down on isComposing and defaultPrevented', async () => {
+    const w = await mountFilter('title == pkm')
+    mounted.push(w)
+    const input = w.get('[data-testid="filter-input"]').element as HTMLInputElement
+    input.focus()
+    expect(document.activeElement).toBe(input)
+
+    // guard: isComposing stands down and leaves event unprevented
+    const imeEv = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })
+    input.dispatchEvent(imeEv)
+    await flushPromises()
+    expect.soft(imeEv.defaultPrevented, 'isComposing Escape stays unprevented').toBe(false)
+    expect.soft(document.activeElement, 'isComposing Escape keeps focus on bar input').toBe(input)
+
+    // guard: already defaultPrevented stands down
+    const consumedEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    consumedEv.preventDefault()
+    input.dispatchEvent(consumedEv)
+    await flushPromises()
+    expect.soft(document.activeElement, 'defaultPrevented Escape keeps focus on bar input').toBe(input)
+
+    // RED on tip: real unconsumed Escape blurs AND sets defaultPrevented: true
+    const realEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    input.dispatchEvent(realEv)
+    await flushPromises()
+    expect(realEv.defaultPrevented, 'real unconsumed Escape on bar input marks defaultPrevented').toBe(true)
+    expect(document.activeElement, 'real unconsumed Escape blurs bar input').not.toBe(input)
+  })
+
+  it('P13(b): onTextKeydown ignores isComposing and defaultPrevented, clears non-empty filter with defaultPrevented: true, and leaves empty filter unprevented per the filter law', async () => {
+    const w = await mountFilter('Elara', { mode: 'text' })
+    mounted.push(w)
+    const input = w.get('[data-testid="tor-filter-input"]').element as HTMLInputElement
+
+    // guard: isComposing emits nothing and leaves event unprevented
+    const imeEv = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })
+    input.dispatchEvent(imeEv)
+    await flushPromises()
+    expect.soft(imeEv.defaultPrevented, 'isComposing Escape stays unprevented').toBe(false)
+    expect.soft(w.emitted('update:filter') ?? [], 'isComposing Escape emits nothing').toEqual([])
+
+    // RED on tip: already defaultPrevented emits nothing
+    const consumedEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    consumedEv.preventDefault()
+    input.dispatchEvent(consumedEv)
+    await flushPromises()
+    expect.soft(w.emitted('update:filter') ?? [], 'defaultPrevented Escape emits nothing').toEqual([])
+
+    // RED on tip: non-empty real unconsumed Escape emits '' AND marks defaultPrevented
+    const realEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    input.dispatchEvent(realEv)
+    await flushPromises()
+    expect.soft(realEv.defaultPrevented, 'non-empty real Escape marks defaultPrevented').toBe(true)
+    expect.soft(w.emitted('update:filter') ?? [], 'non-empty real Escape clears filter once').toEqual([['']])
+
+    // guard (the filter law): empty text-mode filter passes Escape unprevented
+    const wEmpty = await mountFilter('', { mode: 'text' })
+    mounted.push(wEmpty)
+    const emptyInput = wEmpty.get('[data-testid="tor-filter-input"]').element as HTMLInputElement
+    const emptyEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    emptyInput.dispatchEvent(emptyEv)
+    await flushPromises()
+    expect(emptyEv.defaultPrevented, 'empty text-mode filter leaves Escape unprevented per the filter law').toBe(false)
+    expect(wEmpty.emitted('update:filter') ?? [], 'empty text-mode filter emits nothing').toEqual([])
+  })
+})

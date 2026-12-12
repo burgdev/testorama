@@ -476,6 +476,12 @@ function cancelRename() {
   editing.value = false
 }
 
+function onRenameEsc(e: KeyboardEvent) {
+  if (e.isComposing || e.defaultPrevented) return
+  e.preventDefault()
+  cancelRename()
+}
+
 // --- the menus: the path popover + the more menu ----------------------------------
 
 const stateMenuEl = ref<HTMLDetailsElement | null>(null)
@@ -613,7 +619,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
         data-testid="defect-title-input"
         :disabled="saving"
         @keydown.enter.prevent="saveRename"
-        @keydown.esc.prevent="cancelRename"
+        @keydown.esc="onRenameEsc"
         @blur="saveRename"
       >
     </div>

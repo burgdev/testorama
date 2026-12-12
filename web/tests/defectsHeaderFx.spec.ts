@@ -568,3 +568,59 @@ describe('M9: the title heading + the rename entries', () => {
     w.unmount()
   })
 })
+
+describe('DefectHeader inline rename guards (fix-inline-cancels-composition-guard, P4)', () => {
+  it('P4: defect-title-input ignores isComposing and defaultPrevented Escape (mounted, draft intact, no PATCH); real unconsumed Escape cancels and marks defaultPrevented', async () => {
+    const w = await mountHeader()
+    await w.find('[data-testid="defect-rename"]').trigger('click')
+    const input = w.find('[data-testid="defect-title-input"]')
+    expect(input.exists()).toBe(true)
+    await input.setValue('draft-ime')
+    const el = input.element as HTMLInputElement
+    apiMock.mockClear()
+
+    const readDraft = () => {
+      const f = w.find('[data-testid="defect-title-input"]')
+      return f.exists() ? (f.element as HTMLInputElement).value : undefined
+    }
+
+    // 1. IME Escape: stays mounted, draft intact, unprevented, zero PATCH
+    const imeEv = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    el.dispatchEvent(imeEv)
+    await flushPromises()
+    expect.soft(imeEv.defaultPrevented, 'isComposing Escape stays unprevented').toBe(false)
+    expect.soft(w.find('[data-testid="defect-title-input"]').exists(), 'input stays mounted under isComposing Escape').toBe(true)
+    expect.soft(readDraft(), 'draft stays intact under isComposing Escape').toBe('draft-ime')
+
+    // 2. Consumed Escape (defaultPrevented already true): stays mounted, draft intact, zero PATCH
+    const consumedEv = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    })
+    consumedEv.preventDefault()
+    el.dispatchEvent(consumedEv)
+    await flushPromises()
+    expect.soft(w.find('[data-testid="defect-title-input"]').exists(), 'input stays mounted under defaultPrevented Escape').toBe(true)
+    expect.soft(readDraft(), 'draft stays intact under defaultPrevented Escape').toBe('draft-ime')
+    const patchesDuringGuarded = apiMock.mock.calls.filter(([, o]) => (o as { method?: string } | undefined)?.method === 'PATCH')
+    expect.soft(patchesDuringGuarded, 'zero PATCHes under guarded Escapes').toHaveLength(0)
+
+    // 3. Guard: real unconsumed Escape cancels and marks defaultPrevented
+    const realEv = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    })
+    el.dispatchEvent(realEv)
+    await flushPromises()
+    expect(realEv.defaultPrevented, 'real Escape marks defaultPrevented').toBe(true)
+    expect(w.find('[data-testid="defect-title-input"]').exists(), 'real Escape cancels rename').toBe(false)
+    w.unmount()
+  })
+})

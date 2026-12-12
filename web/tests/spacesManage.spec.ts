@@ -395,3 +395,52 @@ describe('the autocomplete picker (owner follow-up: "maybe add a autocomplete se
     w.unmount()
   })
 })
+
+describe('SpacesSection inline rename guards (fix-inline-cancels-composition-guard, P10)', () => {
+  it('P10: space rename input ignores isComposing and defaultPrevented Escape on keydown AND ignores keyup Escape; real unconsumed keydown Escape cancels and marks defaultPrevented', async () => {
+    stubApi(WIRE)
+    const w = await mountSection()
+    await w.find('[data-testid="space-card-sp1"] [data-testid="space-rename"]').trigger('click')
+    await flushPromises()
+    const input = w.find('input[aria-label="Rename Payments"]')
+    expect(input.exists(), 'space rename input mounts').toBe(true)
+    await input.setValue('Payments-ime')
+    const el = input.element as HTMLInputElement
+
+    const readDraft = () => {
+      const f = w.find('input[aria-label="Rename Payments"]')
+      return f.exists() ? (f.element as HTMLInputElement).value : undefined
+    }
+
+    // 1. IME Escape on keydown: stays open, draft intact, unprevented
+    const imeEv = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })
+    el.dispatchEvent(imeEv)
+    await flushPromises()
+    expect.soft(imeEv.defaultPrevented, 'isComposing keydown Escape stays unprevented').toBe(false)
+    expect.soft(w.find('input[aria-label="Rename Payments"]').exists(), 'stays open under isComposing keydown Escape').toBe(true)
+    expect.soft(readDraft(), 'draft intact after isComposing keydown Escape').toBe('Payments-ime')
+
+    // 2. Consumed Escape (defaultPrevented already true) on keydown: stays open, draft intact
+    const consumedEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    consumedEv.preventDefault()
+    el.dispatchEvent(consumedEv)
+    await flushPromises()
+    expect.soft(w.find('input[aria-label="Rename Payments"]').exists(), 'stays open under defaultPrevented keydown Escape').toBe(true)
+    expect.soft(readDraft(), 'draft intact after defaultPrevented keydown Escape').toBe('Payments-ime')
+
+    // 3. keyup Escape (the old @keyup.esc road): ignored completely
+    const keyupEv = new KeyboardEvent('keyup', { key: 'Escape', bubbles: true, cancelable: true })
+    el.dispatchEvent(keyupEv)
+    await flushPromises()
+    expect.soft(w.find('input[aria-label="Rename Payments"]').exists(), 'stays open under keyup Escape (no @keyup.esc handler)').toBe(true)
+    expect.soft(readDraft(), 'draft intact after keyup Escape').toBe('Payments-ime')
+
+    // 4. Guard: real unconsumed keydown Escape cancels and marks defaultPrevented
+    const realEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    el.dispatchEvent(realEv)
+    await flushPromises()
+    expect(realEv.defaultPrevented, 'real keydown Escape marks defaultPrevented').toBe(true)
+    expect(w.find('input[aria-label="Rename Payments"]').exists(), 'real keydown Escape cancels rename').toBe(false)
+    w.unmount()
+  })
+})

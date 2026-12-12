@@ -205,7 +205,8 @@ function modHeld(ev: KeyboardEvent): boolean {
 }
 
 function onKeydown(ev: KeyboardEvent): void {
-  if (ev.defaultPrevented) return // the stack (or an earlier consumer) took it
+  // the stack (or an earlier consumer) took it, or an input method owns the composition
+  if (ev.defaultPrevented || ev.isComposing) return
   if (ev.altKey) return // Alt combos belong to the browser/screen readers
   const inField = isEditableTarget(ev.target)
   // GLOBAL KEYS YIELD UNDER A MODAL LAYER (the fix-round ruling,

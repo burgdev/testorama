@@ -1332,6 +1332,7 @@ function commitRaw() {
 function onInputKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     if (e.isComposing || e.defaultPrevented) return
+    e.preventDefault()
     inputEl.value?.blur()
     return
   }
@@ -1855,11 +1856,12 @@ const laneOps: FilterLaneOps = {
 
 const textEl = ref<HTMLInputElement | null>(null)
 function onTextKeydown(e: KeyboardEvent) {
-  // the clear is no layer close (a standing road) and stays, behind the stack's own guard: an
-  // IME's Escape is the IME's (the tip cleared the filter under it: measured)
-  if (e.key === 'Escape' && !e.isComposing && props.filter) {
-    emit('update:filter', '')
-  }
+  // the clear is no layer close (a standing road) and stays, behind the stack's two guards:
+  // an IME's Escape belongs to the IME and a consumed key must not double-act; an empty
+  // filter returns unprevented per the filter law
+  if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || !props.filter) return
+  e.preventDefault()
+  emit('update:filter', '')
 }
 
 // ── the help dialog ───────────────────────────────────────────────────
