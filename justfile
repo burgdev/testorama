@@ -754,6 +754,7 @@ _test-full:
 # filesystem when the TMPDIR default (the /home law, AGENTS.md) is the
 # one over the cap.
 server_shards := env_var_or_default("SERVER_SHARDS", "4")
+server_shard_index := env_var_or_default("SERVER_SHARD_INDEX", "")
 server_shard_timeout := env_var_or_default("SERVER_SHARD_TIMEOUT", "20m")
 server_shard_parallel := env_var_or_default("SERVER_SHARD_PARALLEL", "6")
 
@@ -787,6 +788,21 @@ test-server:
     shards="{{ server_shards }}"
     case "$shards" in ''|*[!0-9]*) echo "server battery: SERVER_SHARDS must be a positive integer (got '$shards')" >&2; exit 2 ;; esac
     [ "$shards" -ge 1 ] || { echo "server battery: SERVER_SHARDS must be >= 1" >&2; exit 2; }
+    shards=$((10#$shards))
+    # Optional 1-based single-shard selector for CI matrix legs
+    # (openspec fix-ci-gates-alpha FF-R2-1): unset runs all shards
+    # locally as before; 1..SERVER_SHARDS runs only that deterministic
+    # slice on this runner, keeping the exact same partition and slow-
+    # family guard.
+    only_shard="{{ server_shard_index }}"
+    if [ -n "$only_shard" ]; then
+        case "$only_shard" in ''|*[!0-9]*) echo "server battery: SERVER_SHARD_INDEX must be an integer in 1..$shards (got '$only_shard')" >&2; exit 2 ;; esac
+        only_shard=$((10#$only_shard))
+        if [ "$only_shard" -lt 1 ] || [ "$only_shard" -gt "$shards" ]; then
+            echo "server battery: SERVER_SHARD_INDEX must be in 1..$shards (got '$only_shard')" >&2
+            exit 2
+        fi
+    fi
 
     btmp="${TESTORAMA_BATTERY_TMPDIR:-$TMPDIR}"
     mkdir -p "$btmp"
@@ -836,10 +852,11 @@ test-server:
         fi
     fi
 
-    echo "server battery: ${#names[@]} tests → $shards shard(s) (TMPDIR=$btmp, fs ${pct}%, parallel={{ server_shard_parallel }})"
+    echo "server battery: ${#names[@]} tests → $shards shard(s)$( [ -n "$only_shard" ] && echo " [running shard $only_shard/$shards only]" ) (TMPDIR=$btmp, fs ${pct}%, parallel={{ server_shard_parallel }})"
 
-    pids=() logs=()
+    pids=() logs=() shard_nums=()
     for ((i = 0; i < shards; i++)); do
+        if [ -n "$only_shard" ] && [ $((i + 1)) -ne "$only_shard" ]; then continue; fi
         parts=()
         for ((j = i; j < ${#names[@]}; j += shards)); do parts+=("${names[j]}"); done
         [ "${#parts[@]}" -gt 0 ] || continue
@@ -850,16 +867,17 @@ test-server:
             -run "$re" -timeout "{{ server_shard_timeout }}" \
             -parallel "{{ server_shard_parallel }}" -cover \
             -coverprofile="$btmp/server-shard-$i.cover" >"$log" 2>&1 &
-        pids+=("$!"); logs+=("$log")
+        pids+=("$!"); logs+=("$log"); shard_nums+=("$((i + 1))")
         echo "server battery: shard $((i+1))/$shards — ${#parts[@]} tests (pid $!, log $log)"
     done
 
     fail=0
     for i in "${!pids[@]}"; do
+        snum="${shard_nums[$i]}"
         if wait "${pids[$i]}"; then
-            echo "server battery: shard $((i+1))/${#pids[@]} PASS — $(grep -m1 '^ok' "${logs[$i]}" | tr -s ' ')"
+            echo "server battery: shard ${snum}/${shards} PASS — $(grep -m1 '^ok' "${logs[$i]}" | tr -s ' ')"
         else
-            echo "server battery: shard $((i+1))/${#pids[@]} FAIL — tail of ${logs[$i]}:" >&2
+            echo "server battery: shard ${snum}/${shards} FAIL — tail of ${logs[$i]}:" >&2
             tail -25 "${logs[$i]}" >&2
             fail=1
         fi
@@ -1261,6 +1279,121 @@ _ci: fmt lint _sqlc-check _test-tier2 _web-vitest build _build-thin _docs-build
     @bash scripts/check-skill-links.sh
     @bash scripts/check-layout.sh
     @bash scripts/check-quarantine.sh
+
+# ── Sharded CI matrix legs of Tier 2 / Tier 3 (openspec fix-ci-gates-alpha
+# FF-R2-1): GitHub Actions runs each leg on its own 2-vCPU runner under
+# RACE_P=1 RACE_SLOTS=1 so the PR gate finishes in ~18-25 min wall rather
+# than timing out serializing ~140-240 min onto one runner. Local single-box
+# `just check` (_ci) and `just release` (_ci-release) stay unchanged.
+[group('verify')]
+_ci-checks: fmt lint _sqlc-check build _build-thin _docs-build
+    @bash scripts/check-skill-links.sh
+    @bash scripts/check-layout.sh
+    @bash scripts/check-quarantine.sh
+
+[group('verify')]
+_ci-race-guard:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    slots="{{ race_slots }}"
+    case "$slots" in ''|*[!0-9]*) echo "race-slot: RACE_SLOTS must be a positive integer (got '$slots')" >&2; exit 2 ;; esac
+    [ "$slots" -ge 1 ] || { echo "race-slot: RACE_SLOTS must be >= 1" >&2; exit 2; }
+    slots=$((10#$slots))
+    p="{{ race_p }}"
+    case "$p" in ''|*[!0-9]*) echo "race-slot: RACE_P must be a positive integer (got '$p')" >&2; exit 2 ;; esac
+    [ "$p" -ge 1 ] || { echo "race-slot: RACE_P must be >= 1" >&2; exit 2; }
+    p=$((10#$p))
+    ncpu=$(nproc)
+    half=$((ncpu / 2))
+    if [ $((p * slots)) -gt "$half" ]; then
+        echo "race-slot: RACE_P $p x $slots slot(s) = $((p * slots)) > ncpu/2 = $half (ncpu $ncpu): lower RACE_P or RACE_SLOTS" >&2
+        exit 2
+    fi
+    echo "race-slot: RACE_P $p x $slots slot(s) = $((p * slots)) <= ncpu/2 = $half (ncpu $ncpu)"
+
+[group('verify')]
+_test-tier2-sweep SHARD TOTAL: _ci-race-guard
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+    p=$((10#{{ race_p }}))
+    mapfile -t pkgs < <(bash scripts/go-sweep-shard.sh "{{ SHARD }}" "{{ TOTAL }}")
+    if [ "${#pkgs[@]}" -eq 0 ]; then
+        echo "test(T2): sweep shard {{ SHARD }}/{{ TOTAL }}: 0 packages" >&2
+        exit 2
+    fi
+    echo "test(T2): sweep shard {{ SHARD }}/{{ TOTAL }}: ${#pkgs[@]} package(s) at -race + coverage (p $p)"
+    go test "${pkgs[@]}" -p "$p" \
+        -race -count=1 -coverprofile="$TMPDIR/cover-sweep-{{ SHARD }}.out" -covermode=atomic -timeout 20m
+
+[group('verify')]
+_test-tier2-heavy PKG: _ci-race-guard
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+    module=$(go list -m)
+    ceiling=$(bash scripts/go-sweep-shard.sh --heavy-ceiling "{{ PKG }}")
+    slug="{{ PKG }}"
+    slug="${slug//\//_}"
+    echo "test(T2): heavy: {{ PKG }} at -race + coverage, ceiling $ceiling"
+    go test -race -count=1 -timeout "$ceiling" \
+        -coverprofile="$TMPDIR/heavy-${slug}.cover" -covermode=atomic "$module/{{ PKG }}"
+
+[group('verify')]
+_test-tier2-server SHARD TOTAL: _ci-race-guard
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+    SERVER_SHARDS="{{ TOTAL }}" SERVER_SHARD_INDEX="{{ SHARD }}" just test-server
+
+[group('verify')]
+_ci-merge-cover DIR EXPECT="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+    mapfile -t files < <(find "{{ DIR }}" -type f \( -name '*.cover' -o -name 'cover-*.out' \) | sort)
+    if [ "${#files[@]}" -eq 0 ]; then
+        echo "test(T2): merge-cover: no coverage profiles found under {{ DIR }}" >&2
+        exit 1
+    fi
+    if [ -n "{{ EXPECT }}" ] && [ "${#files[@]}" -ne "{{ EXPECT }}" ]; then
+        echo "test(T2): merge-cover: found ${#files[@]} profile(s) under {{ DIR }}, expected {{ EXPECT }}" >&2
+        exit 1
+    fi
+    hdr=$(head -1 "${files[0]}")
+    case "$hdr" in mode:*) ;; *) echo "test(T2): merge-cover: bad header '$hdr' in ${files[0]}" >&2; exit 1 ;; esac
+    {
+        printf '%s\n' "$hdr"
+        for f in "${files[@]}"; do
+            fh=$(head -1 "$f")
+            if [ "$fh" != "$hdr" ]; then
+                echo "test(T2): merge-cover: header mismatch in $f (got '$fh', want '$hdr')" >&2
+                exit 1
+            fi
+            tail -n +2 "$f"
+        done
+    } > "$TMPDIR/cover-total.out"
+    pct=$(go tool cover -func="$TMPDIR/cover-total.out" | tail -1 | awk '{print $3}')
+    echo "test(T2): merged ${#files[@]} profile(s) — coverage: $pct total — profile: $TMPDIR/cover-total.out"
+
+# Tier-3 non-Go-race tail (web build + e2e + journeys + dogfood + web
+# gates + docs) run by ci.yaml's release-e2e job alongside the sharded
+# Go race matrix on pushes to main. `_web-build` runs before `journey`
+# so `_journey-serve`'s scratch binary embeds the built SPA.
+[group('release')]
+_ci-release-tail:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just _web-build
+    just e2e
+    just journey
+    just journey-clean
+    just dogfood-loop
+    just dogfood-clean
+    just _web-test
+    just _docs-build
+    bash scripts/check-skill-links.sh
+    echo "release(T3): tail green — web build + e2e + journeys + dogfood + web gates + docs"
 
 # (internal) the committed-tree pin: orphans, then the version and sqlc diff.
 # Absent binary: SKIPPED locally, FAILS when CI is set.

@@ -65,6 +65,7 @@ Layered gates, each seeing what the others cannot:
 | Build badge | `just web build` stamp | stale embedded dist served as fresh (sidenav footer + Settings → About) |
 | Parity pairs | `just parity-capture` | OUR report vs the vendored AWESOME report, same seeded run (review evidence, not a gate) |
 | Saturated run | `just test-saturated` | Tier 1 under one busy loop per core for the whole run; a test red only there is a load-class defect of the test (the rig runs on the shared box only). Tier 2 and Tier 3 instead promise green on a quiet box with a race slot held at `RACE_P`, and make no promise under the rig |
+| CI PR/release matrix | `.github/workflows/ci.yaml` & `release.yml` (`_ci-checks`, `_test-tier2-sweep`, `_test-tier2-heavy`, `_test-tier2-server`, `_ci-merge-cover`) | On 2-vCPU GitHub runners, the race-slot rule fixes `RACE_P=1` and `RACE_SLOTS=1` per runner. Rather than serializing ~140–240 min of Tier 2 onto one runner, CI shards Tier 2 across parallel 2-vCPU legs (6 LPT sweep shards via `scripts/go-sweep-shard.sh`, 1 runner per `scripts/test-heavy.txt` row, 4 `internal/server` shards via `SERVER_SHARD_INDEX` at `SERVER_SHARD_PARALLEL=2`, `ci-checks`, and `web`) and merges all shard profiles into `go-coverage-profile` in the `ci` gate job; pushes to `main` keep full `internal/server` (`TESTORAMA_SKIP_SLOW=0`) plus `release-e2e` (`just _ci-release-tail`). Local single-box `just check` and `just release` stay unchanged |
 
 The [test strategy](https://burgdev.github.io/testorama/developers/test-strategy/)
 is the law these gates are written by: the tiers and what each may
@@ -364,7 +365,7 @@ and the jobs split accordingly:
 
 | Job | stable `vX.Y.Z` | prerelease `vX.Y.Z-<pre>.N` |
 | --- | --- | --- |
-| `ci` | tag-shape guard (strict `vX.Y.Z` or `vX.Y.Z-(rc\|beta\|alpha).N` only — a pushed `v1.2.3-weird` is rejected here with a clear error), then `just check` (fmt + lint + race tests + build) — gate for everything below | same |
+| `tag-guard` → `ci` | `tag-guard` enforces strict `vX.Y.Z` or `vX.Y.Z-(rc\|beta\|alpha).N` (rejecting `v1.2.3-weird` immediately) and reads `scripts/test-heavy.txt`; parallel sharded Tier-2 legs (`ci-checks` + `_web-vitest`, 6 `go-sweep` shards, `go-heavy`, 4 `go-server` shards at `RACE_P=1 RACE_SLOTS=1`, caching off) converge in `ci`, which exports `shape` as the gate for everything below | same |
 | `goreleaser` | Binaries for linux/darwin × amd64/arm64 + windows/amd64 (`tar.gz`, `zip` on windows), `checksums.txt`, and the GitHub Release whose notes are the folded changelog section of `CHANGELOG.md` | — (the `prerelease` job runs instead) |
 | `prerelease` | — | `goreleaser build` of the same 5 targets + `checksums.txt` uploaded to the run as `testorama-<tag>` (14-day retention) — **no GitHub Release object** |
 | `docker` | Multi-arch ghcr.io image tagged `vX.Y.Z`, `X.Y`, `latest` (version injected via `--build-arg`, `testo` symlink included) | ghcr.io image tagged `vX.Y.Z-<pre>.N` only — no `X.Y`/`latest` promotion |

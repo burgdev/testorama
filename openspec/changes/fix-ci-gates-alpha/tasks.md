@@ -88,3 +88,30 @@ under `scripts/compile-slot.sh` with `GOFLAGS=-p=4 GOMAXPROCS=4`.
       YAML parse + probe shell cases, `build-deltas.py --check --root`,
       `check-vocabulary.sh`, `just typos`, `openspec validate --strict`,
       and empty `web/src` diff.
+
+## 4. Round 2 fix (FF-R2-1 — Strategy A sharded two-vCPU CI matrix)
+
+- [x] 4.1 Add `scripts/go-sweep-shard.sh` (deterministic LPT bin-packing
+      by `*_test.go` LOC across 6 shards + `--heavy-json` /
+      `--heavy-ceiling` with full `scripts/test-heavy.txt` validation);
+      verify exact 64-package partition (0 missing, 0 overlap).
+- [x] 4.2 Extend `justfile` `test-server` with optional 1-based
+      `SERVER_SHARD_INDEX` (`1..SERVER_SHARDS`, default unset = unchanged
+      local behavior); add `_ci-checks`, `_ci-race-guard`,
+      `_test-tier2-sweep`, `_test-tier2-heavy`, `_test-tier2-server`,
+      `_ci-merge-cover` (exact expected count guard), and `_ci-release-tail`
+      (`_web-build` before `journey`).
+- [x] 4.3 Shard `.github/workflows/ci.yaml` (`plan`, `ci-checks`, 6
+      `go-sweep`, dynamic `go-heavy`, 4 `go-server` at
+      `SERVER_SHARD_PARALLEL=2`, `release-e2e` on `push`, fail-closed `ci`
+      coverage merge) and `.github/workflows/release.yml` (`tag-guard` ->
+      sharded Tier-2 legs with caching disabled -> `ci` exporting `shape`).
+- [x] 4.4 Update `DEVELOPMENT.md` (verification battery & release CI table),
+      `openspec/changes/fix-ci-gates-alpha/proposal.md` (Strategy A
+      arithmetic), and generate `specs/ci-release/spec.md` (`Three-tier
+      verify ladder`, 0 lost words) via `build-deltas.py`.
+- [x] 4.5 Verify `just _sec-actions` (zizmor), workflow YAML parse,
+      `just --list`, `TestJustfileWebGatesCarryThePoolCap`, shard partition
+      & merge-cover tests, `build-deltas.py --check --root` (`TOTAL lost
+      words: 0`), `check-vocabulary.sh`, `just typos`, `openspec validate
+      fix-ci-gates-alpha --strict`, and empty `web/src` diff.

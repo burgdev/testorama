@@ -16,14 +16,16 @@ review, one landing), every item was measured from the PR's job logs
 private clone off tip `3c053465` before editing.
 
 No file under `web/src/` changed (`git diff -- web/src` empty; A18: zero
-pixels move, code review alone). One spec delta (`specs/security/spec.md`)
-records the three places where written security law moves: the design D11
-markdown `v-html` ruling (`Ingested content is untrusted`), the CodeQL
-`actions: read` permission and code-scanning availability probe (`CI security
-workflow and cadence`), and the report-only 403/404 probe on
-`dependency-review` (`Mechanical dependency gates`), assembled through
-`build-deltas.py` with **0 lost words** across all three requirements. The
-tenancy SQL law's letter is untouched.
+pixels move, code review alone). Two spec deltas
+(`specs/security/spec.md` and `specs/ci-release/spec.md`) record every
+place where written law moves: the design D11 markdown `v-html` ruling
+(`Ingested content is untrusted`), the CodeQL `actions: read` permission
+and code-scanning availability probe (`CI security workflow and cadence`),
+the report-only 403/404 probe on `dependency-review` (`Mechanical
+dependency gates`), and the sharded two-vCPU CI matrix for Tier 2 / Tier 3
+(`Three-tier verify ladder`), assembled through `build-deltas.py` with
+**0 lost words** across all four requirements. The tenancy SQL law's
+letter is untouched.
 
 ## What Changes
 
@@ -50,16 +52,75 @@ THE LIST (items 1–9, each measured first, then fixed).
   `vue-tsc -b` peaks at **3,302,724 kB (~3.15 GiB)** RSS (42.41 s);
   `vitest run --maxWorkers=2` peaks at **884,604 kB (~864 MiB)** per worker
   (322/322 test files, 5312 passed | 1 skipped, 474.50 s).
-- **Fix**: set job-level `env` (`TESTORAMA_WEB_WORKERS: '2'` via
-  `scripts/web-workers.sh` and `NODE_OPTIONS: '--max-old-space-size=4096'`)
-  on both `web` and `ci` jobs in `.github/workflows/ci.yaml`. In the fix
-  round, PR job `150630263610` passed lint (`0 issues.`) and then hit the
-  race-slot guard on the 2-vCPU runner:
-  `race-slot: RACE_P 5 x 2 slot(s) = 10 > ncpu/2 = 1 (ncpu 2): lower RACE_P or RACE_SLOTS`.
-  Added `RACE_P: '1'` and `RACE_SLOTS: '1'` (`1 x 1 <= 1`, lawful serial
-  runner execution) to every workflow job running `just check` / `just release`:
-  `.github/workflows/ci.yaml`'s `ci` job and `.github/workflows/release.yml`'s
-  `ci` job (alongside the same web heap/worker caps on `release.yml`'s `ci` job).
+- **Fix (Strategy A — Sharded PR/release matrix, FF-R2-1)**:
+  - Set job-level `env` (`TESTORAMA_WEB_WORKERS: '2'` via
+    `scripts/web-workers.sh`, `NODE_OPTIONS: '--max-old-space-size=4096'`)
+    on `web` (`timeout-minutes: 30`; measured **13.5 min** live on a 2-vCPU
+    GitHub runner in PR #1 run `48977409818`).
+  - Round 1 fix (`c5ffa686`) added `RACE_P: '1'` and `RACE_SLOTS: '1'` to
+    satisfy the race-slot guard (`1 x 1 <= 2/2`) on 2-vCPU runners, which
+    Round 2 review (`FF-R2-1`) proved would serialize **~115–152+ min** (at
+    20-core lower-bound speeds; **~140–240+ min** on 2 vCPUs) inside
+    `ci.yaml`'s 60-minute timeout while still oversubscribing
+    `internal/server` at 4×6 = 24 concurrent `-race` servers under a 20m
+    shard timeout.
+  - **Chosen strategy — Strategy (A): Sharded CI matrix** across standard
+    2-vCPU `ubuntu-latest` runners (every test runs with `-race` and
+    atomic coverage, zero skips, local `just check` / `just release` /
+    `just test-server` untouched, `DEVELOPMENT.md` and `specs/ci-release/spec.md`
+    updated):
+    - Added `scripts/go-sweep-shard.sh` (deterministic LPT bin-packing by
+      `*_test.go` line count across 6 shards over all 64 non-server,
+      non-heavy packages; exact union = 64, 0 overlaps; plus `--heavy-json`
+      and `--heavy-ceiling <pkg>` with full `scripts/test-heavy.txt`
+      manifest validation).
+    - Extended `just test-server` with optional 1-based `SERVER_SHARD_INDEX`
+      (`1..SERVER_SHARDS`, default unset = run all shards locally).
+    - Added sharded CI recipes in `justfile`: `_ci-checks`,
+      `_ci-race-guard`, `_test-tier2-sweep`, `_test-tier2-heavy`,
+      `_test-tier2-server`, `_ci-merge-cover` (asserting exact expected
+      profile count), and `_ci-release-tail` (embedding `web/dist` via
+      `_web-build` before `journey`).
+    - Wired `.github/workflows/ci.yaml` (`plan`, `ci-checks`, 6 `go-sweep`,
+      dynamic `go-heavy`, 4 `go-server`, `release-e2e` on `push`, fail-closed
+      `ci` aggregator merging all 15 `.cover` profiles into
+      `go-coverage-profile`) and `.github/workflows/release.yml`
+      (`tag-guard` -> sharded Tier-2 legs with caching disabled -> `ci`
+      preserving `needs.ci.outputs.shape`).
+  - **Per-leg timeout arithmetic** (20-core `i7-1280P` lower bounds from
+    `~/.tmp-ci/tier3-logs/release-run4a-go-green-journey-install-aborted.log`,
+    `frb-quiet-1448.log`, `frb-held-1-1712.log`, and PR #1 live 2-vCPU
+    runner runs; conservative factor **2.0×** on 20-core with-cover
+    readings, **2.5×** on 20-core no-cover readings combining ~1.35×
+    atomic-coverage overhead × ~1.85× 2-vCPU scaling; note single-threaded
+    `0 t.Parallel()` packages like `internal/db`, `auth`, `ops`, `triage`,
+    `metrics`, `notify`, `live`, `config` are single-vCPU bound):
+    - `ci-checks` (1 runner): ~4.2 min lower bound (`lint` 1.0m on 2 vCPUs
+      + builds 1.0m + docs 2.0m + scripts 0.2m) -> expected ~5–8 min;
+      **step timeout 25m**.
+    - `go-sweep` (6 LPT shards, `RACE_P=1 RACE_SLOTS=1`): shard lower
+      bounds on 20 cores no-cover = `10.45m` (`triage`), `12.34m`,
+      `15.53m`, `11.69m`, `17.14m` (max), `12.73m`; at 2.5× upper bound
+      = `42.9m` (expected ~18–30m); Go per-pkg `-timeout 20m`, **step
+      timeout 60m**.
+    - `go-heavy` (5 runners, 1 per `scripts/test-heavy.txt` row,
+      `RACE_P=1 RACE_SLOTS=1`): 20-core with-cover readings `ingest` 2.12m,
+      `query` 5.71m, `auth` 6.43m, `ops` 8.64m, `db` 12.04m held / 18.55m
+      busy (`0 t.Parallel()`, single-vCPU bound); expected ~3–24m; Go
+      ceiling `25m` (manifest law), **step timeout 45m**.
+    - `go-server` (4 shards, `RACE_P=1 RACE_SLOTS=1`,
+      `SERVER_SHARD_PARALLEL=2`): 20-core 4-shard sum 28.4–36.7m ->
+      ~6.6–8.5m/shard Tier-2 carved (751 tests, ~188/shard) and ~7.1–9.2m
+      Tier-3 full (808 tests, ~202/shard); at 2.2× on 2 vCPUs = ~14–20m
+      (PR) / ~16–22m (main); **PR `SERVER_SHARD_TIMEOUT=35m` / step 45m**;
+      **main `SERVER_SHARD_TIMEOUT=45m` / step 60m**.
+    - `web` (1 runner): **13.5m measured live** on PR #1 2-vCPU runner ->
+      **step timeout 30m**.
+    - `release-e2e` (`push` to `main` only): journeys ~45m + web 13.5m +
+      e2e/dogfood/docs ~5m = ~64m expected -> **step timeout 120m**.
+    - `ci` aggregator (1 runner): ~1m merge & upload -> **step timeout 15m**.
+    - **Expected PR wall**: **~18–28 minutes** (bounded by slowest parallel
+      leg, verified on PR #1 after push).
 - **Proof**: `TESTORAMA_WEB_WORKERS=2 NODE_OPTIONS="--max-old-space-size=4096" just web test`
   green (peak RSS 3,311,220 kB ~3.16 GiB; `token-lint` OK, `vocab` OK,
   `quarantine` OK, `vue-tsc -b` OK, 322/322 vitest files / 5312 passed,
@@ -290,3 +351,6 @@ THE LIST (items 1–9, each measured first, then fixed).
   pure additions, **0 lost words** (`Ingested content is untrusted`: 180 ->
   415 words, 0 lost; `CI security workflow and cadence`: 206 -> 390 words,
   0 lost; `Mechanical dependency gates`: 105 -> 232 words, 0 lost).
+- `ci-release` (delta, `specs/ci-release/spec.md`): one MODIFIED requirement,
+  pure additions, **0 lost words** (`Three-tier verify ladder`: 528 -> 909
+  words, 0 lost).
