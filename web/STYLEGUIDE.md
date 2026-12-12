@@ -27,8 +27,9 @@ the laws, the grammar lines (G1, L21's same-element state rule; G2,
 L22's letterless glyph; G3, the template arm's reading of the classes a
 `:class` binding states; G4, a fill rule's conditional comma part excluded
 alone; G5, the step-up on an ancestor's fill; G6, the reader's true lines;
-G7, L21's cross-file arm; G8, L39's style blocks; and L21's per-part muted
-rule key — each with its fixture pair), the waiver licence and the standing
+G7, L21's cross-file arm; G8, L39's style blocks; L21's per-part muted
+rule key; and L21's narrowed own-background surface check (7a) — each with
+its fixture pair), the waiver licence and the standing
 suite's tiers. A CHILD COMPONENT's own muted word under a host's fill is
 read mechanically by G7 (fix-contrast-gate-mechanics): the step-up stands
 in the FILL's own file and reaches the child's root, which carries the

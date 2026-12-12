@@ -414,6 +414,48 @@ describe('the design-system law ratchet (L1–L25, L37 to L39, §4.3)', () => {
     ])
   })
 
+  it('L21 (fix-compare-shell-contrast, O3): 7a narrowed own-background reads ZERO on the corpus with all 12 known lists empty and 0 waivers; in-memory self-checks flag CompareModeView .cmv-setbase and ParamVariantTable .pvt-setbase when their target step-up is dropped', () => {
+    expect(runLaw('L21', corpus, true, LAW_CTX)).toEqual([])
+    expect(waivedCountOf('L21', corpus, LAW_CTX)).toBe(0)
+    expect(KNOWN_SLICES).toHaveLength(12)
+    for (const slice of KNOWN_SLICES) {
+      const file = known.get(slice) ?? {}
+      for (const [law, list] of Object.entries(file)) {
+        if (law === 'waivers') continue
+        expect(list, `${slice}.json ${law} must stay empty`).toEqual([])
+      }
+      for (const [law, count] of Object.entries(file.waivers ?? {})) {
+        expect(count, `${slice}.json waivers.${law} must stay 0`).toBe(0)
+      }
+    }
+
+    // self-check 1: dropping `.cmv-hist-row.target .cmv-setbase` from CompareModeView.vue reads 1 hit
+    const cmvPath = 'web/src/views/CompareModeView.vue'
+    const cmvOrig = corpus.get(cmvPath)
+    expect(cmvOrig, `${cmvPath} in corpus`).toBeDefined()
+    const cmvDropRe = /\.cmv-hist-row\.target \.cmv-setbase\s*\{[^}]*\}/
+    expect(cmvDropRe.test(cmvOrig!), 'CompareModeView.vue declares .cmv-hist-row.target .cmv-setbase').toBe(true)
+    const cmvMut = new Map(corpus)
+    cmvMut.set(cmvPath, cmvOrig!.replace(cmvDropRe, ''))
+    const cmvHits = runLaw('L21', cmvMut, true, LAW_CTX)
+    expect(cmvHits, 'dropping .cmv-hist-row.target .cmv-setbase must flag exactly 1 L21 hit').toHaveLength(1)
+    expect(cmvHits[0]!.file).toBe(cmvPath)
+    expect(cmvHits[0]!.text).toContain('.cmv-setbase')
+
+    // self-check 2: dropping `.pvt-row.target .pvt-setbase` from ParamVariantTable.vue reads 1 hit
+    const pvtPath = 'web/src/components/report/compare/ParamVariantTable.vue'
+    const pvtOrig = corpus.get(pvtPath)
+    expect(pvtOrig, `${pvtPath} in corpus`).toBeDefined()
+    const pvtDropRe = /\.pvt-row\.target \.pvt-setbase\s*\{[^}]*\}/
+    expect(pvtDropRe.test(pvtOrig!), 'ParamVariantTable.vue declares .pvt-row.target .pvt-setbase').toBe(true)
+    const pvtMut = new Map(corpus)
+    pvtMut.set(pvtPath, pvtOrig!.replace(pvtDropRe, ''))
+    const pvtHits = runLaw('L21', pvtMut, true, LAW_CTX)
+    expect(pvtHits, 'dropping .pvt-row.target .pvt-setbase must flag exactly 1 L21 hit').toHaveLength(1)
+    expect(pvtHits[0]!.file).toBe(pvtPath)
+    expect(pvtHits[0]!.text).toContain('.pvt-setbase')
+  })
+
   it('L38 (fix-a11y-floors-and-popovers, P7): the corpus reads ZERO, TorPopover.vue is the one file under web/src with an <NPopover tag, and its known lists and waivers are empty', () => {
     expect(runLaw('L38', corpus, false, LAW_CTX)).toEqual([]) // the RAW scan: no waiver to hide behind either
     const withTag = [...corpus].filter(([, content]) => /<(?:NPopover|n-popover)\b/.test(content)).map(([f]) => f)

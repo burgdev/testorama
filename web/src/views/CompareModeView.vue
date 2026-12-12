@@ -2142,8 +2142,16 @@ const baseMeta = computed(() => {
   cursor: pointer;
   border-bottom: 1px solid var(--color-border-subtle);
 }
+/* fix-compare-shell-contrast (item 2): align the history row's hover wash
+ * with the house row-hover token (ParamVariantTable's .pvt-row:hover in the
+ * same CompareShell .csh-rail, ChangeList.vue, TorListRow.vue), declared
+ * before .cmv-hist-row.target so hovered target rows keep the accent fill.
+ * On --color-bg-raised, --color-row-bg-hover composites to #eef3f5 light /
+ * #242f32 dark: plain .cmv-setbase keeps muted at 5.48 / 6.08 live (5.49 /
+ * 6.07 gate), .cmv-hist-run moves to 5.53 / 6.47 (5.54 / 6.46 gate), and
+ * .cmv-setbase:hover moves to 11.77 / 6.80 (11.79 / 6.79 gate). */
 .cmv-hist-row:hover {
-  background: var(--color-control-bg-hover);
+  background: var(--color-row-bg-hover);
 }
 .cmv-hist-row.base {
   cursor: default;
@@ -2187,6 +2195,21 @@ const baseMeta = computed(() => {
 }
 .cmv-setbase:hover {
   background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+/* fix-compare-shell-contrast (item 1; L21): .cmv-setbase is a muted word
+ * under the target row's at-rest accent fill over CompareShell's .csh-rail
+ * (--color-bg-raised), hidden from the landed scanner only by its own
+ * `background: none`. Two rules after .cmv-setbase:hover, matching sibling
+ * ParamVariantTable.vue's .pvt-setbase: the target row steps to secondary
+ * (6.98:1 light / 6.96:1 dark on #e3efef / #1c3830, up from 5.20 / 5.60
+ * muted), then the hover twin keeps primary on the verb's own hover wash
+ * (11.17:1 light / 6.36:1 dark on #cad6d6 / #425a53; alone, the first rule
+ * outranks .cmv-setbase:hover and drops the box to 5.51 / 4.10 dark). */
+.cmv-hist-row.target .cmv-setbase {
+  color: var(--color-text-secondary);
+}
+.cmv-hist-row.target .cmv-setbase:hover {
   color: var(--color-text-primary);
 }
 .cmv-hist-status {
@@ -2256,8 +2279,9 @@ const baseMeta = computed(() => {
  * ones). On the accent fill over the rail's raised surface
  * the muted tier reads 5.60:1 in the dark theme and 5.20:1 in the light; the
  * secondary tier reads 6.96:1 dark and 6.98:1 light. On the hovered row's
- * fill over the rail the muted tier reads 4.05:1 dark and 4.72:1 light, the
- * secondary 5.03:1 dark and 6.34:1 light (the contrast gate's measures). The
+ * fill (--color-row-bg-hover, fix-compare-shell-contrast) over the rail the
+ * muted tier reads 6.08:1 dark and 5.48:1 light live (6.07 / 5.49 gate), the
+ * secondary 7.55:1 dark and 7.37:1 light live (7.54 / 7.38 gate). The
  * higher specificity wins whatever the order */
 .cmv-hist-row:hover .cmv-basemark,
 .cmv-hist-row:hover .cmv-hist-current,

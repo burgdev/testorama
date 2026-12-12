@@ -517,3 +517,303 @@ for (const theme of ['light', 'dark'] as const) {
     clean(`compare matrix target row's verb, ${theme}`)
   })
 }
+
+// ── fix-compare-shell-contrast (J1): THE HISTORY RAIL's "SET AS BASE" VERB
+// AND ROW HOVER (items 1 & 2, design 5).
+//
+// Dedicated self-seeded project `csc-hist` (three testruns of one testcase:
+// oldest = plain, middle = target, latest = base; idempotent by external_ref).
+// Both themes (light, dark) at both widths (1440, 390):
+//   - target row: `.cmv-setbase` hidden at rest; secondary & >= 4.5:1 on row
+//     hover and keyboard focus; primary & >= 4.5:1 on verb box hover; axe
+//     color-contrast 0 violations / 0 incomplete across all three states;
+//   - plain row: `.cmv-setbase` hidden at rest; on row hover `.cmv-setbase`
+//     muted & >= 4.5:1, `.cmv-hist-run` link & >= 4.5:1; on verb box hover
+//     `.cmv-setbase` primary & >= 4.5:1; axe 0 violations / 0 incomplete;
+//   - base row: on row hover axe 0 violations / 0 incomplete (at 1440
+//     `.cmv-hist-run` is read and >= 4.5:1; at 390 `.cmv-hist-run` clips to
+//     zero width beside `.cmv-hist-current`).
+
+const HIST_PROJECT = 'csc-hist'
+const HIST_RUNS = [
+  { ref: 'csc-hist#1', title: 'CSC history run 1 oldest', status: 'passed', ms: 1200, env: 'prod', region: 'eu-west' },
+  { ref: 'csc-hist#2', title: 'CSC history run 2 middle', status: 'failed', ms: 1850, env: 'staging', region: 'us-east' },
+  { ref: 'csc-hist#3', title: 'CSC history run 3 latest', status: 'passed', ms: 940, env: 'prod', region: 'eu-west' },
+] as const
+
+interface HistoryFixture {
+  plain: { runId: string; resultId: string }
+  target: { runId: string; resultId: string }
+  base: { runId: string; resultId: string }
+}
+
+async function historyFixture(): Promise<HistoryFixture> {
+  const runsPath = `/api/v1/projects/${HIST_PROJECT}/testruns`
+  const seeded: { runId: string; resultId: string }[] = []
+  for (let i = 0; i < HIST_RUNS.length; i++) {
+    const sp = HIST_RUNS[i]!
+    const listed = await api<{ data?: { id: string; externalRef?: string }[] }>(`${runsPath}?limit=20`)
+    let runId = listed.body?.data?.find((r) => r.externalRef === sp.ref)?.id ?? ''
+    if (!runId) {
+      const created = await api<{ id?: string; data?: { id: string } }>(runsPath, {
+        method: 'POST',
+        body: JSON.stringify({
+          external_ref: sp.ref,
+          title: sp.title,
+          properties: { region: sp.region },
+        }),
+      })
+      expect(created.ok, `create history fixture run ${sp.ref}`).toBe(true)
+      runId = created.body?.data?.id ?? created.body?.id ?? ''
+      expect(runId, `run id for ${sp.ref}`).toBeTruthy()
+    }
+    const readResults = async (): Promise<{ id: string }[]> =>
+      (await api<{ data?: { id: string }[] }>(`${runsPath}/${runId}/results?limit=10`)).body?.data ?? []
+    let rows = await readResults()
+    if (!rows.length) {
+      const now = Date.now() - (HIST_RUNS.length - i) * 3600_000
+      const posted = await api(`${runsPath}/${runId}/results`, {
+        method: 'POST',
+        body: JSON.stringify([
+          {
+            uuid: `csc-hist-u-${i + 1}`,
+            historyId: 'csc-hist-shared-case',
+            name: 'Checkout calculates tax',
+            fullName: 'com.csc.CheckoutTest.calculatesTax',
+            status: sp.status,
+            stage: 'finished',
+            start: now,
+            stop: now + sp.ms,
+            labels: [{ name: 'env', value: sp.env }],
+            statusDetails: sp.status === 'failed' ? { message: 'expected 19.00 got 18.50' } : null,
+          },
+        ]),
+      })
+      expect(posted.ok, `post result for ${sp.ref}`).toBe(true)
+      const finished = await api(`${runsPath}/${runId}/finish`, {
+        method: 'POST',
+        body: JSON.stringify({ finish_reason: 'explicit' }),
+      })
+      expect(finished.ok, `finish ${sp.ref}`).toBe(true)
+      await expect
+        .poll(async () => {
+          rows = await readResults()
+          return rows.length
+        }, { timeout: 10_000, intervals: [100, 200, 250] })
+        .toBeGreaterThan(0)
+    }
+    seeded.push({ runId, resultId: rows[0]!.id })
+  }
+  return { plain: seeded[0]!, target: seeded[1]!, base: seeded[2]! }
+}
+
+async function hoverHistoryRow(page: Page, row: Locator, where: string): Promise<{ x: number; y: number }> {
+  const box = (await row.boundingBox())!
+  expect(box, `${where}: row has a bounding box`).toBeTruthy()
+  const y = box.y + box.height / 2
+  const x = await row.evaluate((el, [right, yc]) => {
+    const left = el.getBoundingClientRect().x
+    for (let xx = Math.min(right, window.innerWidth) - 8; xx > left + 4; xx -= 6) {
+      const at = document.elementFromPoint(xx, yc)
+      if (at && el.contains(at) && !at.closest('.cmv-setbase')) return xx
+    }
+    return -1
+  }, [box.x + box.width, y])
+  expect(x, `${where}: a visible non-verb point inside the history row`).toBeGreaterThan(0)
+  await page.mouse.move(x, y, { steps: 4 })
+  await expect
+    .poll(() => row.evaluate((el) => el.matches(':hover')), { message: `${where}: row enters :hover` })
+    .toBe(true)
+  return { x, y }
+}
+
+async function unhoverHistoryRow(page: Page, row: Locator, where: string): Promise<void> {
+  await page.mouse.move(2, 2)
+  await expect
+    .poll(() => row.evaluate((el) => el.matches(':hover')), { message: `${where}: row leaves :hover` })
+    .toBe(false)
+}
+
+async function readHistoryNode(node: Locator): Promise<{
+  colorRaw: string
+  ratio: number | null
+  note: string
+  visible: boolean
+  muted: string
+  secondary: string
+  primary: string
+  link: string
+}> {
+  return node.evaluate((el) => {
+    const t = (window as unknown as { __cbt: PageTools }).__cbt
+    const p = t.pair(el)
+    return {
+      colorRaw: p.colorRaw,
+      ratio: p.ratio,
+      note: p.note,
+      visible: getComputedStyle(el).visibility === 'visible',
+      muted: t.tokenColor('--color-text-muted'),
+      secondary: t.tokenColor('--color-text-secondary'),
+      primary: t.tokenColor('--color-text-primary'),
+      link: t.tokenColor('--color-link-text'),
+    }
+  })
+}
+
+async function axeHistoryRow(
+  page: Page,
+  rowTestId: string,
+  where: string,
+  mustPassSelectors: readonly string[],
+): Promise<void> {
+  const results = await new AxeBuilder({ page })
+    .include(`[data-testid="${rowTestId}"]`)
+    .withRules([RULE])
+    .analyze()
+  const fmt = (bucket: 'violations' | 'passes' | 'incomplete'): string[] =>
+    results[bucket]
+      .filter((r) => r.id === RULE)
+      .flatMap((r) =>
+        r.nodes.map((n) => {
+          const data = n.any?.[0]?.data as { contrastRatio?: number } | undefined
+          return `${n.target.join(' ')}${data?.contrastRatio !== undefined ? ` (${data.contrastRatio}:1)` : ''}`
+        }),
+      )
+  const violations = fmt('violations')
+  const incomplete = fmt('incomplete')
+  const passes = fmt('passes')
+  expect(violations, `${where}: axe ${RULE} violations`).toEqual([])
+  expect(incomplete, `${where}: axe ${RULE} incomplete`).toEqual([])
+  expect(passes.length, `${where}: axe ${RULE} read visible words on row`).toBeGreaterThan(0)
+  for (const sel of mustPassSelectors) {
+    expect(
+      passes.some((p) => p.includes(sel)),
+      `${where}: axe ${RULE} passes include ${sel} (got: ${passes.join('; ')})`,
+    ).toBe(true)
+  }
+}
+
+for (const width of [1440, 390] as const) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`the history rail's Set-as-base verb and row hover (${theme}, ${width}px): target verb steps secondary/primary, plain & base rows ride row-hover with axe 0 violations`, async ({ page, clean }) => {
+      test.setTimeout(90_000)
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await page.addInitScript((t) => {
+        try {
+          localStorage.setItem('theme', t)
+        } catch {
+          /* private mode: emulated scheme stands */
+        }
+      }, theme)
+      await page.addInitScript(PAGE_TOOLS)
+
+      const fx = await historyFixture()
+      await page.goto(`/projects/${HIST_PROJECT}/compare/history?run=${fx.base.runId}&result=${fx.base.resultId}#${fx.target.resultId}`)
+
+      const plainTid = `crv-hist-${fx.plain.resultId}`
+      const targetTid = `crv-hist-${fx.target.resultId}`
+      const baseTid = `crv-hist-${fx.base.resultId}`
+      const plainRow = page.getByTestId(plainTid)
+      const targetRow = page.getByTestId(targetTid)
+      const baseRow = page.getByTestId(baseTid)
+
+      await expect(plainRow, `${theme} ${width}: plain row visible`).toBeVisible()
+      await expect(page.locator(`${RAIL} [data-testid="${targetTid}"].target`), `${theme} ${width}: target row active`).toBeVisible()
+      await expect(page.locator(`${RAIL} [data-testid="${baseTid}"].base`), `${theme} ${width}: base row active`).toBeVisible()
+      await expect(page.locator('html'), `${theme} ${width}: theme active`).toHaveAttribute('data-theme', theme)
+
+      const ctx = `${theme} ${width}px`
+      const targetVerb = targetRow.locator('.cmv-setbase')
+      const plainVerb = plainRow.locator('.cmv-setbase')
+
+      // 1. Target row: hidden at rest
+      await page.mouse.move(2, 2)
+      await expect(targetVerb, `${ctx} target at rest: .cmv-setbase hidden`).toBeHidden()
+      await expect(plainVerb, `${ctx} plain at rest: .cmv-setbase hidden`).toBeHidden()
+
+      // 2. Target row hovered: .cmv-setbase secondary & >= 4.5:1, axe 0 violations/0 incomplete
+      const ptTarget = await hoverHistoryRow(page, targetRow, `${ctx} target row hover`)
+      await expect(targetVerb, `${ctx} target row hover: .cmv-setbase visible`).toBeVisible()
+      const tHover = await readHistoryNode(targetVerb)
+      console.log(`compare-history-contrast: ${ctx} target row hover .cmv-setbase: ${tHover.colorRaw} ${tHover.ratio}:1`)
+      expect(tHover.visible, `${ctx} target row hover: visible`).toBe(true)
+      expect(tHover.colorRaw, `${ctx} target row hover: secondary tier`).toBe(tHover.secondary)
+      expect(tHover.ratio, `${ctx} target row hover: ${tHover.note}`).not.toBeNull()
+      expect(tHover.ratio!, `${ctx} target row hover >= AA`).toBeGreaterThanOrEqual(AA)
+      await axeHistoryRow(page, targetTid, `${ctx} target row hover`, ['.cmv-setbase'])
+
+      // 3. Target row keyboard-focused: .cmv-setbase secondary & >= 4.5:1, axe 0 violations/0 incomplete
+      await unhoverHistoryRow(page, targetRow, `${ctx} before target focus`)
+      await expect(targetVerb, `${ctx} target unhovered: hidden`).toBeHidden()
+      await targetRow.focus()
+      await expect(targetVerb, `${ctx} target row focus: .cmv-setbase visible`).toBeVisible()
+      const tFocus = await readHistoryNode(targetVerb)
+      console.log(`compare-history-contrast: ${ctx} target row focus .cmv-setbase: ${tFocus.colorRaw} ${tFocus.ratio}:1`)
+      expect(tFocus.colorRaw, `${ctx} target row focus: secondary tier`).toBe(tFocus.secondary)
+      expect(tFocus.ratio, `${ctx} target row focus: ${tFocus.note}`).not.toBeNull()
+      expect(tFocus.ratio!, `${ctx} target row focus >= AA`).toBeGreaterThanOrEqual(AA)
+      await axeHistoryRow(page, targetTid, `${ctx} target row focus`, ['.cmv-setbase'])
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      await expect(targetVerb, `${ctx} target blurred: hidden`).toBeHidden()
+
+      // 4. Target row verb box hovered: .cmv-setbase primary & >= 4.5:1 (kills one-rule trap), axe 0 violations/0 incomplete
+      await page.mouse.move(ptTarget.x, ptTarget.y, { steps: 4 })
+      await expect(targetVerb, `${ctx} target verb hover setup: visible`).toBeVisible()
+      const tb = (await targetVerb.boundingBox())!
+      await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2, { steps: 4 })
+      await expect
+        .poll(() => targetVerb.evaluate((el) => el.matches(':hover')), { message: `${ctx} target .cmv-setbase enters :hover` })
+        .toBe(true)
+      const tVerb = await readHistoryNode(targetVerb)
+      console.log(`compare-history-contrast: ${ctx} target verb hover .cmv-setbase: ${tVerb.colorRaw} ${tVerb.ratio}:1`)
+      expect(tVerb.colorRaw, `${ctx} target verb hover: primary tier`).toBe(tVerb.primary)
+      expect(tVerb.ratio, `${ctx} target verb hover: ${tVerb.note}`).not.toBeNull()
+      expect(tVerb.ratio!, `${ctx} target verb hover >= AA`).toBeGreaterThanOrEqual(AA)
+      await axeHistoryRow(page, targetTid, `${ctx} target verb hover`, ['.cmv-setbase'])
+
+      // 5. Plain row hovered: .cmv-setbase muted & >= 4.5:1, .cmv-hist-run >= 4.5:1, axe 0 violations/0 incomplete
+      await hoverHistoryRow(page, plainRow, `${ctx} plain row hover`)
+      await expect(plainVerb, `${ctx} plain row hover: .cmv-setbase visible`).toBeVisible()
+      const pHover = await readHistoryNode(plainVerb)
+      const pLink = await readHistoryNode(plainRow.locator('.cmv-hist-run'))
+      console.log(`compare-history-contrast: ${ctx} plain row hover: .cmv-setbase ${pHover.ratio}:1, .cmv-hist-run ${pLink.ratio}:1`)
+      expect(pHover.colorRaw, `${ctx} plain row hover: muted tier`).toBe(pHover.muted)
+      expect(pHover.ratio, `${ctx} plain row hover .cmv-setbase: ${pHover.note}`).not.toBeNull()
+      expect(pHover.ratio!, `${ctx} plain row hover .cmv-setbase >= AA`).toBeGreaterThanOrEqual(AA)
+      expect(pLink.colorRaw, `${ctx} plain row hover: link tier`).toBe(pLink.link)
+      expect(pLink.ratio, `${ctx} plain row hover .cmv-hist-run: ${pLink.note}`).not.toBeNull()
+      expect(pLink.ratio!, `${ctx} plain row hover .cmv-hist-run >= AA`).toBeGreaterThanOrEqual(AA)
+      await axeHistoryRow(page, plainTid, `${ctx} plain row hover`, ['.cmv-setbase', '.cmv-hist-run'])
+
+      // 6. Plain row verb box hovered: .cmv-setbase primary & >= 4.5:1, axe 0 violations/0 incomplete
+      const pb = (await plainVerb.boundingBox())!
+      await page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2, { steps: 4 })
+      await expect
+        .poll(() => plainVerb.evaluate((el) => el.matches(':hover')), { message: `${ctx} plain .cmv-setbase enters :hover` })
+        .toBe(true)
+      const pVerb = await readHistoryNode(plainVerb)
+      console.log(`compare-history-contrast: ${ctx} plain verb hover .cmv-setbase: ${pVerb.colorRaw} ${pVerb.ratio}:1`)
+      expect(pVerb.colorRaw, `${ctx} plain verb hover: primary tier`).toBe(pVerb.primary)
+      expect(pVerb.ratio, `${ctx} plain verb hover: ${pVerb.note}`).not.toBeNull()
+      expect(pVerb.ratio!, `${ctx} plain verb hover >= AA`).toBeGreaterThanOrEqual(AA)
+      await axeHistoryRow(page, plainTid, `${ctx} plain verb hover`, ['.cmv-setbase'])
+
+      // 7. Base row hovered: axe 0 violations/0 incomplete (1440 reads .cmv-hist-run; at 390 it clips beside .cmv-hist-current)
+      await hoverHistoryRow(page, baseRow, `${ctx} base row hover`)
+      if (width === 1440) {
+        const bLink = await readHistoryNode(baseRow.locator('.cmv-hist-run'))
+        console.log(`compare-history-contrast: ${ctx} base row hover .cmv-hist-run: ${bLink.ratio}:1`)
+        expect(bLink.colorRaw, `${ctx} base row hover: link tier`).toBe(bLink.link)
+        expect(bLink.ratio, `${ctx} base row hover .cmv-hist-run: ${bLink.note}`).not.toBeNull()
+        expect(bLink.ratio!, `${ctx} base row hover .cmv-hist-run >= AA`).toBeGreaterThanOrEqual(AA)
+        await axeHistoryRow(page, baseTid, `${ctx} base row hover`, ['.cmv-hist-run'])
+      } else {
+        await axeHistoryRow(page, baseTid, `${ctx} base row hover`, ['.cmv-basemark', '.cmv-hist-current'])
+      }
+
+      await unhoverHistoryRow(page, baseRow, `${ctx} teardown`)
+      clean(`compare history contrast, ${ctx}`)
+    })
+  }
+}

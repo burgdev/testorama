@@ -137,6 +137,21 @@ rules declaring their own `background`, root branches sharing no class,
 or a classless plain root's descendant; G1 keeps its standing first-class
 reading on a two-class muted part.
 
+**The narrowed own-background exemption (7a)**
+(fix-compare-shell-contrast): in L21's per-file arms (arm 2
+compound-descendant and arm 3 template), a muted block's own `background`
+or `background-color` (the last such declaration in the block, ending on
+`;` or the block's close) withdraws an ancestor fill placement ONLY when
+its value paints a surface (`var(--color-bg-…)` or an opaque 3-/6-digit
+hex or non-keyword named CSS colour). `none`, `transparent`, CSS keywords
+(`inherit`, `initial`, `unset`, `revert`, `revert-layer`, `currentcolor`),
+4-/8-digit alpha hexes, functions (`linear-gradient()`, `color-mix()`,
+`rgb()`, `oklch()`), multi-token shorthands and non-surface tokens keep
+the ancestor placement (withdrawn only by G5). Any own `background` or
+`background-color` keeps withdrawing same-element placements in arm 3
+without hiding a companion ancestor placement (same-element specificity
+order and G7's child-root own-background check stay pinned limits).
+
 ## Reading a run
 
 The artifacts are evidence, committed policy for review rounds:

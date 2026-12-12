@@ -664,6 +664,121 @@ describe('the law grammars — every law flags + passes (§4.3)', () => {
     ).toEqual(['.y:first-child (muted inside a fill element)'])
   })
 
+  it('L21: 7a (fix-compare-shell-contrast, O1) — own background withdraws an ancestor placement in arms 2 and 3 ONLY when the last declaration paints a surface; same-element withdrawal stays without hiding a companion ancestor placement', () => {
+    const rowTpl = '  <div class="row" :class="{ on: active }"><span class="label">Word</span></div>'
+    const fill = '.row.on { background: var(--color-control-bg); }'
+
+    // ARM 3 (template arm) — non-surface own backgrounds MUST flag under fill ancestor
+    const arm3MustFlag: readonly [string, string][] = [
+      ['none', 'background: none;'],
+      ['transparent', 'background: transparent;'],
+      ['background-color: transparent', 'background-color: transparent;'],
+      ['keyword inherit', 'background: inherit;'],
+      ['keyword initial', 'background: initial;'],
+      ['keyword unset', 'background: unset;'],
+      ['keyword revert', 'background: revert;'],
+      ['keyword revert-layer', 'background: revert-layer;'],
+      ['keyword currentcolor', 'background: currentcolor;'],
+      ['keyword currentColor (mixed case)', 'background-color: currentColor;'],
+      ['4-digit alpha hex', 'background: #fff8;'],
+      ['8-digit alpha hex', 'background: #fcfdfd80;'],
+      ['linear-gradient()', 'background: linear-gradient(transparent, transparent);'],
+      ['color-mix()', 'background: color-mix(in oklab, var(--color-bg-raised) 50%, transparent);'],
+      ['rgb()', 'background: rgb(255 255 255 / 0.5);'],
+      ['oklch()', 'background: oklch(0.95 0.01 200);'],
+      ['multi-token shorthand', 'background: var(--color-bg-primary) no-repeat;'],
+      ['non-surface token (--tor-diff-bg-subtle)', 'background: var(--tor-diff-bg-subtle);'],
+      ['last decl wins (surface then transparent)', 'background: var(--color-bg-primary); background-color: transparent;'],
+    ]
+    for (const [label, bgDecl] of arm3MustFlag) {
+      expect(
+        hits7b(rowTpl, `${fill}\n.label { ${bgDecl} color: var(--color-text-muted); }`),
+        `O1 arm 3 must flag: ${label}`,
+      ).toEqual(['.label (muted inside a fill element)'])
+    }
+
+    // ARM 3 (template arm) — surface own backgrounds and G5 step-up MUST pass
+    const arm3MustPass: readonly [string, string][] = [
+      ['var(--color-bg-primary)', 'background: var(--color-bg-primary);'],
+      ['var(--color-bg-canvas)', 'background: var(--color-bg-canvas);'],
+      ['var(--color-bg-raised)', 'background: var(--color-bg-raised);'],
+      ['var(--color-bg-overlay)', 'background: var(--color-bg-overlay);'],
+      ['background-color: var(--color-bg-raised)', 'background-color: var(--color-bg-raised);'],
+      ['semicolon-less trailing var(--color-bg-canvas)', 'color: var(--color-text-muted); background: var(--color-bg-canvas)'],
+      ['6-digit opaque hex #fcfdfd', 'background: #fcfdfd;'],
+      ['3-digit opaque hex #fff', 'background: #fff;'],
+      ['named CSS colour white', 'background: white;'],
+      ['last decl wins (none then surface)', 'background: none; background-color: var(--color-bg-overlay);'],
+      ['last decl wins without trailing semicolon', 'background: none; color: var(--color-text-muted); background-color: var(--color-bg-overlay)'],
+    ]
+    for (const [label, decls] of arm3MustPass) {
+      const body = decls.includes('color:') ? decls : `${decls} color: var(--color-text-muted);`
+      expect(hits7b(rowTpl, `${fill}\n.label { ${body} }`), `O1 arm 3 must pass: ${label}`).toEqual([])
+    }
+    // G5 step-up withdraws a `background: none` muted rule under a fill ancestor
+    expect(
+      hits7b(
+        rowTpl,
+        `${fill}\n.label { background: none; color: var(--color-text-muted); }\n.row.on .label { color: var(--color-text-secondary); }`,
+      ),
+      'O1 arm 3: G5 step-up passes',
+    ).toEqual([])
+
+    // ARM 3 — same-element withdrawal stays intact without hiding a companion ancestor placement
+    const chipCss = [
+      '.chip { background: var(--color-control-bg); }',
+      '.chip.dim { background: none; color: var(--color-text-muted); }',
+    ].join('\n')
+    expect(
+      hits7b('  <button class="chip dim">Tag</button>', chipCss),
+      'O1 same-element: .chip.dim (background: none) over .chip passes alone',
+    ).toEqual([])
+    expect(
+      hits7b('  <div class="row" :class="{ on: active }"><button class="chip dim">Tag</button></div>', `${fill}\n${chipCss}`),
+      'O1 same-element + companion ancestor: .chip.dim under unstepped .row.on still flags',
+    ).toEqual(['.chip.dim (muted inside a fill element)'])
+    // non-class-only fallback path: same-element passes, ancestor flags
+    expect(
+      hits7b(
+        '  <button class="chip">Tag</button>',
+        '.chip { background: var(--color-control-bg); }\n.chip:first-child { background: none; color: var(--color-text-muted); }',
+      ),
+      'O1 fallback same-element: passes',
+    ).toEqual([])
+    expect(
+      hits7b(
+        '  <div class="row on"><span class="label">Tag</span></div>',
+        `${fill}\n.label:first-child { background: none; color: var(--color-text-muted); }`,
+      ),
+      'O1 fallback ancestor: flags',
+    ).toEqual(['.label:first-child (muted inside a fill element)'])
+
+    // ARM 2 (compound-descendant arm) — empty template so only arm 2 fires
+    const emptyTpl = '  <div />'
+    for (const [label, bgDecl] of [
+      ['background: none', 'background: none;'],
+      ['background-color: transparent', 'background-color: transparent;'],
+      ['surface then transparent (last wins)', 'background: var(--color-bg-primary); background-color: transparent;'],
+    ] as const) {
+      expect(
+        hits7b(emptyTpl, `${fill}\n.row.on .label { ${bgDecl} color: var(--color-text-muted); }`),
+        `O1 arm 2 must flag: ${label}`,
+      ).toEqual(['.row.on .label (muted under a fill rule)'])
+    }
+    for (const [label, decls] of [
+      ['background: var(--color-bg-primary)', 'background: var(--color-bg-primary); color: var(--color-text-muted);'],
+      ['background-color: var(--color-bg-raised)', 'background-color: var(--color-bg-raised); color: var(--color-text-muted);'],
+      ['semicolon-less trailing var(--color-bg-canvas)', 'color: var(--color-text-muted); background: var(--color-bg-canvas)'],
+      ['none then surface (last wins)', 'background: none; background-color: var(--color-bg-overlay); color: var(--color-text-muted);'],
+      ['opaque hex #fff', 'background: #fff; color: var(--color-text-muted);'],
+    ] as const) {
+      expect(
+        hits7b(emptyTpl, `${fill}\n.row.on .label { ${decls} }`),
+        `O1 arm 2 must pass: ${label}`,
+      ).toEqual([])
+    }
+  })
+
   it('L21: G7 (fix-contrast-gate-mechanics, G1) — a mounted component\'s muted root under a parent\'s fill at rest flags the PARENT at the mount\'s line naming the child\'s root class; a parent-file step-up withdraws it', () => {
     const CHILD = 'web/src/components/ui/ToyId.vue'
     const HOST = 'web/src/components/fixture/ToyHost.vue'

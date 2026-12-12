@@ -820,6 +820,38 @@ function torIconTags(view: string): { tag: string; at: number }[] {
 
 // ── L21 shared grammar constants & helpers (per-file + cross-file G7) ──────
 const L21_FILL_BG = /background(?:-color)?\s*:\s*[^;]*var\(--color-(?:control-bg[a-z-]*|accent-bg-subtle|nav-item-bg-active[a-z-]*|status-[a-z]+-bg-subtle)\s*\)/
+/** 7a (fix-compare-shell-contrast): own `background` / `background-color`
+ *  declarations on a muted block (the last such declaration in the block wins,
+ *  ending on `;` or the block's close). Withdraws an ancestor fill placement
+ *  in arms 2 and 3 ONLY when the value paints a SURFACE: one
+ *  `var(--color-bg-…)` token, an opaque 3- or 6-digit hex, or a named CSS
+ *  colour that is no keyword. `none`, `transparent`, CSS keywords, 4-/8-digit
+ *  alpha hexes, functions (`linear-gradient()`, `color-mix()`, `rgb()`,
+ *  `oklch()`), multi-token shorthands and non-surface tokens keep the ancestor
+ *  placement (withdrawn only by G5). Same-element placements in arm 3 stay
+ *  withdrawn by any own `background` / `background-color` without hiding a
+ *  companion ancestor placement. G7 keeps its pinned limit. */
+const L21_OWN_BG_PROP = /(?:^|[;{])\s*background(?:-color)?\s*:/i
+const L21_OWN_BG_DECL = /(?:^|[;{])\s*background(?:-color)?\s*:\s*([^;}]+)/gi
+const L21_BG_NON_SURFACE_KEYWORDS = new Set([
+  'none',
+  'transparent',
+  'inherit',
+  'initial',
+  'unset',
+  'revert',
+  'revert-layer',
+  'currentcolor',
+])
+function l21OwnBgIsSurface(body: string): boolean {
+  let last: string | null = null
+  for (const m of body.matchAll(L21_OWN_BG_DECL)) last = m[1]!.trim()
+  if (last === null) return false
+  if (/^var\(\s*--color-bg-[a-z0-9-]+\s*\)$/i.test(last)) return true
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(last)) return true
+  if (/^[a-z]+$/i.test(last) && !L21_BG_NON_SURFACE_KEYWORDS.has(last.toLowerCase())) return true
+  return false
+}
 const L21_MUTED_COLOR = /(?:^|[;{])\s*color\s*:\s*var\(--color-text-muted\)\s*;/
 /** G1 (fix-web-followups, design 4): a fill rule that paints a colour
  *  of its own — never the muted one, never inherit. The lookahead
@@ -1337,15 +1369,20 @@ export const LAW_SCANS: Record<LawId, Law> = {
         // disabled grammar stays a zone's own choice)
         if (/:disabled|aria-disabled|\.disabled\b/.test(b.selector)) continue
         if (FILL_BG.test(b.body)) continue // arm 1 already flagged this block
-        // the muted block declares its OWN background — the element's
-        // fill comes from this block (none/transparent/surface: exempt;
-        // a fill: arm 1 already caught it), never from the ancestor's
-        if (/(?:^|[;{])\s*background(?:-color)?\s*:/.test(b.body)) continue
+        // 7a (fix-compare-shell-contrast): an own background withdraws an
+        // ancestor fill placement (arms 2 and 3) ONLY when its last
+        // declaration paints a surface (var(--color-bg-*), 3-/6-digit opaque
+        // hex, or non-keyword named colour); any own background still
+        // withdraws a same-element placement in arm 3 without hiding a
+        // companion ancestor placement.
+        const ownBg = L21_OWN_BG_PROP.test(b.body)
+        const ownBgSurface = ownBg && l21OwnBgIsSurface(b.body)
         const under = selectorCompounds(b.selector)
-        if (under.length >= 2 && under.slice(0, -1).some((a) => fillCompounds.has(a))) {
+        if (!ownBgSurface && under.length >= 2 && under.slice(0, -1).some((a) => fillCompounds.has(a))) {
           out.push({ file, line: b.line, text: `${b.selector.trim()} (muted under a fill rule)` })
           continue
         }
+        if (ownBgSurface) continue
         const mutedParts = b.selector.split(',').map((one) => one.trim()).filter(Boolean)
         const classesAlone = mutedParts.length > 0 && mutedParts.every((part) => part.split(/\s+/).every(classOnly))
         // G1 (fix-web-followups, design 4), read against a given primary class:
@@ -1405,6 +1442,7 @@ export const LAW_SCANS: Record<LawId, Law> = {
           }
           const withdrawn = (p: Placement, part: string): boolean => {
             if (p.sameElement) {
+              if (ownBg) return true
               const partPrimary = classTokens(part.split(/\s+/).pop() ?? '')[0] ?? ''
               return g1ForPrimary(p, partPrimary)
             }
@@ -1419,7 +1457,7 @@ export const LAW_SCANS: Record<LawId, Law> = {
           // element carrying it); G5 stays false since `!classesAlone`
           const primary = under[under.length - 1]?.match(/\.([a-zA-Z0-9_-]+)/)?.[1]
           const placements = primary ? classesUnderFill.get(primary) ?? [] : []
-          if (placements.length && !placements.every((p) => (p.sameElement ? g1ForPrimary(p, primary ?? '') : false))) {
+          if (placements.length && !placements.every((p) => (p.sameElement ? (ownBg || g1ForPrimary(p, primary ?? '')) : false))) {
             out.push({ file, line: b.line, text: `${b.selector.trim()} (muted inside a fill element)` })
           }
         }

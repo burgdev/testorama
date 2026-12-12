@@ -1269,7 +1269,12 @@ function hexHueWashLiteral(raw: string): { hue: Rgba; pct: number } | null {
  *  kind ALONE — the `diff-subtle` slot is pinned as that literal (C4), so a
  *  drifted slot (a var() hue the token-hued wash would parse, an eight-digit
  *  hex the pressed reader would take) skips the pair instead of measuring on
- *  another shape's licence */
+ *  another shape's licence.
+ *  fix-compare-shell-contrast: `row-hover` (`--color-row-bg-hover`) likewise
+ *  carries a per-kind guard reading `alphaHexLiteral` ALONE (mirroring
+ *  `diff-subtle`, never falling through `fillMix` or `fillTwoMix`; `pressed`
+ *  stays untouched), so a token-hued or two-token `color-mix()` drift on the
+ *  row-hover slot skips the pair instead of measuring */
 function compositeFill(
   theme: Theme,
   kind: FillKind,
@@ -1282,6 +1287,10 @@ function compositeFill(
     if (!wash) return null
     const blend = (h: number, b: number) => h * wash.pct + b * (1 - wash.pct)
     return [blend(wash.hue[0], base[0]), blend(wash.hue[1], base[1]), blend(wash.hue[2], base[2]), 1]
+  }
+  if (kind === 'row-hover') {
+    const alphaHex = alphaHexLiteral(resolveFn(FILL_SLOT[kind], theme))
+    return alphaHex ? composite(alphaHex, base) : null
   }
   const wash = fillMix(theme, FILL_SLOT[kind], resolveFn)
   if (wash) {
@@ -1384,8 +1393,11 @@ interface LiveWordSite {
  *  surface. fix-contrast-sites-3 adds the diff mark's wash (`diff-subtle`,
  *  `--tor-diff-bg-subtle`): a hue-percent-transparent mix whose hue is a
  *  SIX-DIGIT HEX literal, a FOURTH shape that its kind reads ALONE (see
- *  compositeFill) */
-type FillKind = 'control-hover' | 'accent-subtle' | 'nav-active' | 'row-selected' | 'control' | 'pressed' | 'diff-subtle'
+ *  compositeFill). fix-compare-shell-contrast adds the package's row-hover
+ *  wash (`row-hover`, `--color-row-bg-hover`: `#1658790f` light and
+ *  `#9ebff012` dark), guarded per-kind in `compositeFill` to read
+ *  `alphaHexLiteral` ALONE (never falling through `fillMix` / `fillTwoMix`) */
+type FillKind = 'control-hover' | 'accent-subtle' | 'nav-active' | 'row-selected' | 'control' | 'pressed' | 'diff-subtle' | 'row-hover'
 const FILL_SLOT: Record<FillKind, string> = {
   'control-hover': '--color-control-bg-hover',
   'accent-subtle': '--color-accent-bg-subtle',
@@ -1394,6 +1406,7 @@ const FILL_SLOT: Record<FillKind, string> = {
   control: '--color-control-bg',
   pressed: '--color-control-bg-active',
   'diff-subtle': '--tor-diff-bg-subtle',
+  'row-hover': '--color-row-bg-hover',
 }
 
 const LIVE_WORD_SITES: readonly LiveWordSite[] = [
@@ -3264,6 +3277,339 @@ describe('contrast gate mechanics (fix-contrast-gate-mechanics, items 1 to 5): o
         const line = r.measured.find((l) => l.startsWith(`${theme}: ${s.id} `))!
         expect(line, `${s.id} ${theme}`).toContain(`on the ${s.fills.join(' then ')} fills over`)
       }
+    }
+  })
+})
+
+// ── fix-compare-shell-contrast (items 1 & 2; design 1, 2, 5: H1–H5, H-shape,
+// H-fill): THE HISTORY RAIL's "SET AS BASE" VERB AND ROW HOVER.
+//
+// Standing lists (`CLASS_FILL_QUIET_WORDS`, `SITES_3`) stay untouched; this
+// batch's five sites ride a sibling list through `measureLiveWord`:
+//   H1: `.cmv-setbase` on `.cmv-hist-row.target` (`accent-subtle` over `.csh-rail`)
+//   H2: `.cmv-setbase:hover` on `.cmv-hist-row.target` (`accent-subtle` then
+//       `control-hover` — the second rule kills the one-rule specificity trap
+//       that otherwise drops the hovered verb box to 4.10:1 dark)
+//   H3: `.cmv-setbase` on plain `.cmv-hist-row:hover` (declared row-hover fill)
+//   H4: `.cmv-hist-run` on plain/base `.cmv-hist-row:hover` (same declared fill)
+//   H5: `.cmv-setbase:hover` on plain `.cmv-hist-row:hover` (same declared fill,
+//       then `control-hover`)
+// All three hover sites (`H3`–`H5`) derive their row-hover layer directly from
+// `.cmv-hist-row:hover`'s own `background` declaration and fail-closed (skip,
+// counted, walk reds) on any unknown token or literal.
+// ──────────────────────────────────────────────────────────────────────────
+
+interface HistoryContrastSite {
+  id: 'H1' | 'H2' | 'H3' | 'H4' | 'H5'
+  word: string
+  winner: string
+  token: string
+  rest: readonly [string, string]
+  fallbacks: readonly string[]
+  /** static fill layers when not reading from `.cmv-hist-row:hover` */
+  fixedFills?: readonly FillKind[]
+  /** additional fill layers stacked after `.cmv-hist-row:hover`'s declared fill */
+  afterHoverFills?: readonly FillKind[]
+}
+
+const CMV_FILE = 'src/views/CompareModeView.vue'
+const LINK_TEXT = '--color-link-text'
+const MUTED = '--color-text-muted'
+
+const SLOT_TO_FILL_KIND: Record<string, FillKind> = Object.fromEntries(
+  (Object.entries(FILL_SLOT) as [FillKind, string][]).map(([kind, slot]) => [slot, kind]),
+)
+
+const HISTORY_CONTRAST_SITES: readonly HistoryContrastSite[] = [
+  {
+    id: 'H1',
+    word: 'the history target row\'s "Set as base" verb over .csh-rail',
+    winner: '.cmv-hist-row.target .cmv-setbase',
+    token: SECONDARY,
+    rest: ['.cmv-setbase', MUTED],
+    fallbacks: ['.cmv-setbase'],
+    fixedFills: ['accent-subtle'],
+  },
+  {
+    id: 'H2',
+    word: 'the history target row\'s "Set as base" verb box hovered over .csh-rail',
+    winner: '.cmv-hist-row.target .cmv-setbase:hover',
+    token: PRIMARY,
+    rest: ['.cmv-setbase', MUTED],
+    fallbacks: ['.cmv-hist-row.target .cmv-setbase', '.cmv-setbase:hover'],
+    fixedFills: ['accent-subtle', 'control-hover'],
+  },
+  {
+    id: 'H3',
+    word: 'the plain history row\'s "Set as base" verb on row hover over .csh-rail',
+    winner: '.cmv-setbase',
+    token: MUTED,
+    rest: ['.cmv-setbase', MUTED],
+    fallbacks: [],
+    afterHoverFills: [],
+  },
+  {
+    id: 'H4',
+    word: 'the plain/base history row\'s run link on row hover over .csh-rail',
+    winner: '.cmv-hist-run',
+    token: LINK_TEXT,
+    rest: ['.cmv-hist-run', LINK_TEXT],
+    fallbacks: [],
+    afterHoverFills: [],
+  },
+  {
+    id: 'H5',
+    word: 'the plain history row\'s "Set as base" verb box hovered on row hover over .csh-rail',
+    winner: '.cmv-setbase:hover',
+    token: PRIMARY,
+    rest: ['.cmv-setbase', MUTED],
+    fallbacks: [],
+    afterHoverFills: ['control-hover'],
+  },
+]
+
+/** ruled ratios per theme `[light, dark]` (gate's unrounded blend) */
+const HISTORY_NUMBERS: Record<HistoryContrastSite['id'], readonly [number, number]> = {
+  H1: [6.98, 6.96],
+  H2: [11.17, 6.36],
+  H3: [5.49, 6.07],
+  H4: [5.54, 6.46],
+  H5: [11.79, 6.79],
+}
+
+/** ruled composites per theme `[light, dark]` over `.csh-rail` (`--color-bg-raised`) */
+const HISTORY_HEX: Record<HistoryContrastSite['id'], readonly [string, string]> = {
+  H1: ['#e3efef', '#1c3830'],
+  H2: ['#cad6d6', '#425a53'],
+  H3: ['#eef3f5', '#242f32'],
+  H4: ['#eef3f5', '#242f32'],
+  H5: ['#d4dadb', '#495255'],
+}
+
+/** read `.cmv-hist-row:hover`'s declared `background` token and map it to its
+ *  `FillKind`; returns `{ kind: null, raw }` on any unknown token or literal
+ *  so H3–H5 fail closed (skip, counted, walk reds) */
+function declaredHistoryHoverFill(css: string = styleOf(CMV_FILE)): { kind: FillKind | null; raw: string | null } {
+  const raw = ruleDecl(css, '.cmv-hist-row:hover', 'background')
+  const tok = soleToken(raw)
+  return { kind: tok ? (SLOT_TO_FILL_KIND[tok] ?? null) : null, raw }
+}
+
+function measureHistorySite(
+  s: HistoryContrastSite,
+  theme: Theme,
+  resolveFn: (name: string, theme: Theme) => string = resolveWithTokens,
+  cssOverride?: string,
+): { label: string; ratio: number | null; note: string } {
+  let fills: readonly FillKind[]
+  if (s.fixedFills) {
+    fills = s.fixedFills
+  } else {
+    const { kind, raw } = declaredHistoryHoverFill(cssOverride)
+    if (!kind) {
+      const label = `${theme}: ${s.id} ${s.word} on ${CLASS_FILL_RAIL.surfaceRule} (${CLASS_FILL_RAIL.surfaceIn})`
+      return {
+        label,
+        ratio: null,
+        note: `.cmv-hist-row:hover declares no known fill token (its background reads: ${raw ?? 'nothing'})`,
+      }
+    }
+    fills = [kind, ...(s.afterHoverFills ?? [])]
+  }
+  const liveSite: LiveWordSite = {
+    word: `${s.id} ${s.word}`,
+    file: CMV_FILE,
+    rule: s.fallbacks[s.fallbacks.length - 1] ?? s.winner,
+    winners: s.fallbacks.length ? [s.winner, ...s.fallbacks] : undefined,
+    ...CLASS_FILL_RAIL,
+    fills,
+  }
+  return measureLiveWord(liveSite, theme, resolveFn)
+}
+
+function historyContrastReport(
+  resolveFn: (name: string, theme: Theme) => string = resolveWithTokens,
+  cssOverride?: string,
+): LiveWordReport {
+  const measured: string[] = []
+  const below: string[] = []
+  const skipped: string[] = []
+  for (const theme of ['light', 'dark'] as const) {
+    for (const s of HISTORY_CONTRAST_SITES) {
+      const p = measureHistorySite(s, theme, resolveFn, cssOverride)
+      if (p.ratio === null) {
+        skipped.push(`${p.label}: ${p.note}`)
+        continue
+      }
+      const line = `${p.label}: ${p.ratio.toFixed(2)}:1 (${p.note})`
+      measured.push(line)
+      if (p.ratio < AA_TEXT) below.push(line)
+    }
+  }
+  return { measured, below, skipped }
+}
+
+describe('the compare shell history contrast batch (fix-compare-shell-contrast; H1–H5, H-shape, H-fill): target-row Set-as-base step-up and row-hover wash', () => {
+  const siteH = (id: HistoryContrastSite['id']): HistoryContrastSite =>
+    HISTORY_CONTRAST_SITES.find((s) => s.id === id)!
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const s of HISTORY_CONTRAST_SITES) {
+      it(`${s.id} (${theme}): ${s.word} >= 4.5:1 (measured on the rules' own tokens)`, () => {
+        const p = measureHistorySite(s, theme)
+        expect(p.ratio, `${p.label}: ${p.note}`).not.toBeNull()
+        expect(p.ratio!, `${p.label}: ${p.note} measures ${p.ratio!.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_TEXT)
+      })
+    }
+  }
+
+  it('H1–H5 (the walk): 10 measured, 0 skipped, 0 below', () => {
+    expect(HISTORY_CONTRAST_SITES.map((s) => s.id)).toEqual(['H1', 'H2', 'H3', 'H4', 'H5'])
+    const r = historyContrastReport()
+    expect(
+      r.below,
+      [...r.below, ...r.skipped, ...r.measured.filter((l) => !r.below.includes(l))].join('\n'),
+    ).toEqual([])
+    expect(r.skipped, r.skipped.join('\n')).toEqual([])
+    expect(r.measured).toHaveLength(10)
+  })
+
+  it(`H1–H5 (the numbers & composites): each site reads its ruled ratio and composite hex (${Object.entries(HISTORY_NUMBERS).map(([id, [l, d]]) => `${id} ${l}/${d}`).join('; ')})`, () => {
+    const r = historyContrastReport()
+    const mismatches: string[] = []
+    for (const s of HISTORY_CONTRAST_SITES) {
+      const expectedFills = s.fixedFills ?? ['row-hover', ...(s.afterHoverFills ?? [])]
+      const noun = expectedFills.length === 1 ? 'fill' : 'fills'
+      for (const [ti, theme] of (['light', 'dark'] as const).entries()) {
+        const p = measureHistorySite(s, theme)
+        const wantRatio = HISTORY_NUMBERS[s.id][ti]!
+        const wantHex = HISTORY_HEX[s.id][ti]!
+        if (p.ratio === null || Math.abs(p.ratio - wantRatio) >= 0.005) {
+          mismatches.push(`${s.id} ${theme}: ratio ${p.ratio?.toFixed(2) ?? 'null'} !== ${wantRatio.toFixed(2)} (${p.note})`)
+        }
+        const line = r.measured.find((l) => l.startsWith(`${theme}: ${s.id} `)) ?? ''
+        if (!line.includes(`on the ${expectedFills.join(' then ')} ${noun} over`) || !line.includes(`(${wantHex})`)) {
+          mismatches.push(`${s.id} ${theme}: line "${line}" missing stack "${expectedFills.join(' then ')} ${noun}" or hex (${wantHex})`)
+        }
+      }
+    }
+    expect(mismatches, mismatches.join('\n')).toEqual([])
+  })
+
+  it('H-shape (source law & rule placement): H1 and H2 each stand in one rule after .cmv-setbase:hover; head .cmv-hist-row.target and H2\'s .cmv-setbase:hover are FILL_BG rules declared before them; plain .cmv-setbase keeps muted and background: none', () => {
+    const css = styleOf(CMV_FILE)
+    const rules = ruleTexts(css)
+    const paintsFill = (body: string): boolean =>
+      /background(?:-color)?\s*:\s*[^;]*var\(--color-(?:control-bg[a-z-]*|accent-bg-subtle|nav-item-bg-active[a-z-]*|status-[a-z]+-bg-subtle)\s*\)/.test(body)
+
+    const offenders: string[] = []
+    // source law: every winner names its token (never a literal) and rest rules keep theirs
+    for (const s of HISTORY_CONTRAST_SITES) {
+      const winTok = soleToken(ruleDecl(css, s.winner, 'color'))
+      if (winTok !== s.token) offenders.push(`${s.id}: ${s.winner} names ${String(winTok)}, expected ${s.token}`)
+      const [restSel, restTok] = s.rest
+      const gotRest = soleToken(ruleDecl(css, restSel, 'color'))
+      if (gotRest !== restTok) offenders.push(`${s.id}: ${restSel} keeps ${String(gotRest)}, expected ${restTok}`)
+    }
+    const baseBg = ruleDecl(css, '.cmv-setbase', 'background')
+    if (baseBg !== 'none') offenders.push(`plain .cmv-setbase background is ${String(baseBg)}, expected none`)
+
+    // placement: H1 and H2 each stand in one rule, after .cmv-setbase:hover, with exactly two compounds
+    const verbHoverAt = rules.findIndex((r) => ruleHolds(r, '.cmv-setbase:hover'))
+    if (verbHoverAt < 0 || !paintsFill(rules[verbHoverAt]!.body)) {
+      offenders.push('.cmv-setbase:hover is missing or not a FILL_BG rule')
+    }
+    const targetFillAt = rules.findIndex((r) => selectorList(r.selector).includes('.cmv-hist-row.target') && paintsFill(r.body))
+    if (targetFillAt < 0) offenders.push('.cmv-hist-row.target is not a FILL_BG rule')
+
+    for (const id of ['H1', 'H2'] as const) {
+      const s = siteH(id)
+      const holds = rules.map((r, i) => ({ r, i })).filter(({ r }) => ruleHolds(r, s.winner))
+      if (holds.length !== 1) {
+        offenders.push(`${id}: ${s.winner} stands in ${holds.length} rules (expected 1)`)
+        continue
+      }
+      const at = holds[0]!.i
+      if (at <= verbHoverAt) offenders.push(`${id}: ${s.winner} must be declared after .cmv-setbase:hover`)
+      if (at <= targetFillAt) offenders.push(`${id}: ${s.winner} must be declared after .cmv-hist-row.target`)
+      const compounds = s.winner.split(/\s+/)
+      if (compounds.length !== 2 || compounds[0] !== '.cmv-hist-row.target') {
+        offenders.push(`${id}: "${s.winner}" must be exactly two compounds headed by .cmv-hist-row.target`)
+      }
+      if (id === 'H2' && compounds[1] !== '.cmv-setbase:hover') {
+        offenders.push(`H2: second compound must be .cmv-setbase:hover, got ${String(compounds[1])}`)
+      }
+    }
+    expect(offenders, offenders.join('\n')).toEqual([])
+  })
+
+  it('H-fill (row-hover fill kind, per-kind alphaHexLiteral-only guard, rule order & fail-closed skips): --color-row-bg-hover composites #eef3f5/#242f32 over raised (#d4dadb/#495255 under control-hover); non-8-digit spellings and color-mix drifts skip H3–H5; .cmv-hist-row:hover declares var(--color-row-bg-hover) BEFORE .cmv-hist-row.target', () => {
+    // 1. package token values and composites
+    expect(resolveWithTokens('--color-row-bg-hover', 'light')).toBe('#1658790f')
+    expect(resolveWithTokens('--color-row-bg-hover', 'dark')).toBe('#9ebff012')
+    const raisedLight = parseCssColor(resolveWithTokens('--color-bg-raised', 'light'))!
+    const raisedDark = parseCssColor(resolveWithTokens('--color-bg-raised', 'dark'))!
+    const rowLight = compositeFill('light', 'row-hover', raisedLight)
+    const rowDark = compositeFill('dark', 'row-hover', raisedDark)
+    expect(rowLight && toHex(rowLight), 'light row-hover over --color-bg-raised').toBe('#eef3f5')
+    expect(rowDark && toHex(rowDark), 'dark row-hover over --color-bg-raised').toBe('#242f32')
+    const stackLight = compositeFill('light', 'control-hover', rowLight!)
+    const stackDark = compositeFill('dark', 'control-hover', rowDark!)
+    expect(stackLight && toHex(stackLight), 'light row-hover then control-hover over raised').toBe('#d4dadb')
+    expect(stackDark && toHex(stackDark), 'dark row-hover then control-hover over raised').toBe('#495255')
+
+    // 2. .cmv-hist-row:hover declares var(--color-row-bg-hover) BEFORE .cmv-hist-row.target (m-H3, m-order)
+    const css = styleOf(CMV_FILE)
+    expect(soleToken(ruleDecl(css, '.cmv-hist-row:hover', 'background')), '.cmv-hist-row:hover paints --color-row-bg-hover').toBe('--color-row-bg-hover')
+    const rules = ruleTexts(css)
+    const hoverIdx = rules.findIndex((r) => ruleHolds(r, '.cmv-hist-row:hover') && /background\s*:/.test(r.body))
+    const targetIdx = rules.findIndex((r) => ruleHolds(r, '.cmv-hist-row.target') && /background\s*:/.test(r.body))
+    expect(hoverIdx, '.cmv-hist-row:hover background rule exists').toBeGreaterThanOrEqual(0)
+    expect(targetIdx, '.cmv-hist-row.target background rule exists').toBeGreaterThanOrEqual(0)
+    expect(hoverIdx, '.cmv-hist-row:hover must be declared BEFORE .cmv-hist-row.target so hovered target rows keep --color-accent-bg-subtle').toBeLessThan(targetIdx)
+
+    // 3. per-kind alphaHexLiteral-only guard (m-row-hover): token-hued and two-token color-mix() drifts MUST skip, not fall through fillMix/fillTwoMix
+    const REFUSED_ROW_HOVER = [
+      '#eef3f5', // 6-digit opaque hex
+      '#165879ff', // ff-alpha hex
+      'color-mix(in oklab, var(--color-text-primary) 12.1%, transparent)', // token-hued color-mix drift
+      'color-mix(in oklab, var(--tor-teal-600) 10%, transparent)', // token-hued color-mix drift
+      'color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) 15%)', // two-token color-mix drift
+      'color-mix(in oklab, #8a5a06 10%, transparent)', // hex-hued color-mix drift
+      'rgb(22 88 121 / 0.06)',
+      'oklch(0.5 0.1 200 / 12%)',
+    ] as const
+    for (const raw of REFUSED_ROW_HOVER) {
+      for (const [theme, base] of [['light', raisedLight], ['dark', raisedDark]] as const) {
+        expect(
+          compositeFill(theme, 'row-hover', base, driftSlot('--color-row-bg-hover', raw)),
+          `compositeFill(${theme}, 'row-hover') must refuse ${raw}`,
+        ).toBeNull()
+        for (const id of ['H3', 'H4', 'H5'] as const) {
+          const p = measureHistorySite(siteH(id), theme, driftSlot('--color-row-bg-hover', raw))
+          expect(p.ratio, `${id} ${theme} drifted to ${raw}: ${p.note}`).toBeNull()
+          expect(p.note, `${id} ${theme} drifted to ${raw}`).toContain('the row-hover fill does not composite')
+        }
+      }
+      const r = historyContrastReport(driftSlot('--color-row-bg-hover', raw))
+      expect(r.below, raw).toEqual([])
+      expect(r.skipped, `${raw}: H3–H5 skip in both themes (6 pairs)`).toHaveLength(6)
+      for (const l of r.skipped) {
+        expect(l, raw).toMatch(/^(light|dark): H[345] /)
+        expect(l, raw).toContain('the row-hover fill does not composite')
+      }
+      expect(r.measured, `${raw}: only H1 and H2 remain measured (4 pairs)`).toHaveLength(4)
+    }
+
+    // 4. fail-closed on unknown token or literal on .cmv-hist-row:hover
+    for (const badCss of [
+      css.replace('background: var(--color-row-bg-hover);', 'background: var(--color-unknown-row-hover);'),
+      css.replace('background: var(--color-row-bg-hover);', 'background: #eef3f5;'),
+    ]) {
+      const r = historyContrastReport(resolveWithTokens, badCss)
+      expect(r.skipped, 'unknown token/literal skips H3–H5 in both themes (6 pairs)').toHaveLength(6)
+      for (const l of r.skipped) expect(l).toContain('.cmv-hist-row:hover declares no known fill token')
+      expect(r.measured, 'only H1 and H2 remain measured (4 pairs)').toHaveLength(4)
     }
   })
 })
