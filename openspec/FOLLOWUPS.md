@@ -33655,3 +33655,68 @@ open): the merge method (a merge commit keeps the record); the
 dependency review's setting; the missing labels (domain and BUILD).
 THE ROSTER: RUNNING two (the two lanes on 5.4). IN FLIGHT: two (both
 in the release's service).
+
+## Beat (12:46, Dec 12): THE SECURITY SUITE MEASURED STALE, NOT A HOLE (both defenses intact; the harness crashes before the app mounts; a blind spot found and closed in the spec); its spec landed (7ce31c92) and its round 1 opened; A RETURNED HIGH FINDING opened as its own change (the attachment's ECharts option unsanitized)
+
+THE MEASURE (GLM-5.4; on the tip's build on its port; the CI job's log
+read; the five cells run alone with the console and the browser's
+graphics read): STALE (the harness, the world's fixtures and the
+selectors): NO PRODUCT HOLE on the two tested surfaces: safeHref on
+every report href sink and sanitizeOption plus hardenTooltip on stored
+widget options intact; the pie's tooltip MORE secure than before (canvas
+richText since Dec 6). THE CAUSES: (1) the harness's serve-src.mjs
+serves transpiled source without Vite and never defines import.meta.env:
+five UI files read its DEV flag and the key registry's install throws
+in the app's setup BEFORE the app mounts (the app's html 22 bytes; no
+probe call: all five cells identically); (2) the report surface and
+fixture drift: the report opens on the tests tab and the links sit in
+the LAZILY MOUNTED meta pane (the bare URL never mounts them: the
+hostile-anchors check vacuous); the probe's fixtures off the schema
+(label for name; synthesisOK for synthesis_ok; an ISO createdAt; a one-
+shape dashboards mock; an array for the results tree); with the meta tab
+visited and the fixtures aligned all three CSP modes render the
+javascript URL as an inert chip and the good link as an anchor; the
+drop-safehref mutant flips all three hostile URLs to anchors and opens
+two popups; (3) the dashboard geometry (the hostile widget at 931 px
+under a 900 px viewport) and ECharts 6.1's richText painting canvas
+spans with NO DOM (the old div assertion matched only the pre-Dec-6
+HTML fallback); A BLIND SPOT: with richText the default, dropping the
+sanitizer would have PASSED; the spec forces HTML mode on the hostile
+widget and adds a second widget (an HTML-only formatter without eval-ish
+keywords) so both legs are exercised and mutant-pinned: the drop-
+sanitize and drop-harden mutants each red their leg; (4) the harness's
+node-modules sandbox refusing symlinked clones (403 on every module:
+local lanes only); (5) RETURNED: AttachmentChip.vue passes UPLOADED
+ECharts JSON attachments straight into VChart with neither the
+sanitizer nor the hardener (confirmed by the master's grep: the
+sanitizer's users today are WidgetRenderer and metricCharts alone). THE
+PROTOTYPE (the lane's scratch harness): EIGHT PASSED, none failed, no
+console error, no page error; five mutants red at their cells (drop-
+safehref, drop-sanitize, drop-harden, drop-csp, drop-import-meta-env).
+THE SPEC: proposal 173 lines, design 291 (A4; no line-number citation),
+tasks 126, the security delta (Browser-driven security regressions run
+in CI: MODIFIED; the 113 base words verbatim; 479 gained; three
+scenarios; LOST NOUGHT); the zone web/tests/security alone (no UI review
+owed); the harness's law (it defines the build environment), the world's
+(the schema), the proof's (both legs pinned); validate strict; the
+vocabulary nought. LANDED (7ce31c92: four files, blob for blob).
+ROUND 1 OPENED (GLM-5.4: every mutant at its cell; THE PROOF NEVER
+WEAKENED TO PASS (the forced HTML mode against the richText path
+asserted apart); the second widget's formatter; the harness's DEV flag's
+effect on what the cells prove; the fixtures against the types; the
+sandbox's tightening; the delta by hand; the returned finding with its
+owner). THE RETURNED FINDING OPENED AS ITS OWN CHANGE: a spec lane
+(GLM-5.4; fix-attachment-echarts-sanitize, HIGH): the measure first (a
+hostile ECharts attachment uploaded through the real API and opened
+under the three CSP modes: what fires today, in numbers); the ruling
+(harden through the house's grammar, or refuse with a reason shown to
+the reader: against D11 and the attachment's nature); every other VChart
+fed by user data grepped; its unit pin, its security cell (ordered after
+the suite's repair), its journey; the deltas owed. The suite's lane
+parked until its verdict. THE ROSTER: RUNNING three on GLM-5.4 (the
+alpha's CI gates; the suite's round 1; the attachment's spec). IN
+FLIGHT: three (all in the release's service). FOR THE OWNER: the
+attachment finding named plainly: an uploader's stored chart option is
+rendered for every viewer unsanitized today; the alpha should not ship
+before its fix lands (the lane is on it; the fix is small: the house's
+sanitizer already exist).
