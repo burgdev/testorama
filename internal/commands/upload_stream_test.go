@@ -23,6 +23,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/burgdev/testorama/internal/testutil/cienv"
 )
 
 // fakeImportServer accepts the batch/testrun/finish calls the URL lane
@@ -170,6 +172,7 @@ func tDir(t *testing.T) string {
 // finish rides it), and each POST carries a valid zip of exactly the
 // staged files.
 func TestUploadURLStreamingBatches(t *testing.T) {
+	cienv.Scrub(t)
 	f := newFakeImportServer(t)
 	fs := &fakeStream{}
 	fs.install(t)
@@ -221,6 +224,7 @@ func TestUploadURLStreamingBatches(t *testing.T) {
 // explicit create/finish (the implicit finish rides the last batch). The
 // old-client shape the handshake must never change.
 func TestUploadURLStreamingLeaselessDegrade(t *testing.T) {
+	cienv.Scrub(t)
 	t.Setenv("TESTORAMA_UPLOAD_LEASE", "0")
 	f := newFakeImportServer(t)
 	fs := &fakeStream{}
@@ -255,6 +259,7 @@ func TestUploadURLStreamingLeaselessDegrade(t *testing.T) {
 // itself — resolve + explicit finish. A successful URL upload always
 // leaves the ref's run existing and finished.
 func TestUploadURLStreamingZeroBatchFinish(t *testing.T) {
+	cienv.Scrub(t)
 	f := newFakeImportServer(t)
 	prev := StreamURLSource
 	StreamURLSource = func(ctx context.Context, rawURL string, o URLStreamOptions, spoolRoot string,
@@ -293,6 +298,7 @@ func TestUploadURLStreamingZeroBatchFinish(t *testing.T) {
 // a hash-of-URL directory under the spool parent (env-overridable) —
 // stable for one URL, distinct for two, never shared.
 func TestUploadURLSpoolRootPerSource(t *testing.T) {
+	cienv.Scrub(t)
 	parent := t.TempDir()
 	t.Setenv("TESTORAMA_IMPORT_SPOOL", parent)
 	f := newFakeImportServer(t)
@@ -333,6 +339,7 @@ func TestUploadURLSpoolRootPerSource(t *testing.T) {
 // there — the ref-less server lane refuses it, pinned in
 // upload_serverlane_test.go). Un-flagged runs keep the zero value.
 func TestUploadURLAllowPrivateHostsOptIn(t *testing.T) {
+	cienv.Scrub(t)
 	f := newFakeImportServer(t)
 
 	var mu sync.Mutex
@@ -379,6 +386,7 @@ func TestUploadURLAllowPrivateHostsOptIn(t *testing.T) {
 // TestUploadURLThinRefusal pins the thin-client behavior: with the seam
 // unwired a URL positional is a usage refusal, not a crash.
 func TestUploadURLThinRefusal(t *testing.T) {
+	cienv.Scrub(t)
 	if StreamURLSource != nil {
 		t.Skip("seam wired (fat build)")
 	}

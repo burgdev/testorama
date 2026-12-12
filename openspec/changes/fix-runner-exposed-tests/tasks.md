@@ -33,11 +33,11 @@ only (zero non-test production Go files, zero `web/src/` edits).
 
 ## 1. Stdlib-only `internal/testutil/cienv` and bidirectional exact-set guard
 
-- [ ] 1.1 Add stdlib-only test helper package `internal/testutil/cienv`
+- [x] 1.1 Add stdlib-only test helper package `internal/testutil/cienv`
       (`os`, `slices`, `strings`, `testing`) owning the canonical 52-var
       list and exposing `Vars`, `Scrub` (`t.Setenv` + `os.Unsetenv`),
       and `CleanEnviron` (**zero production edits**).
-- [ ] 1.2 Add `internal/testutil/cienv/cienv_test.go`: (a) full-list
+- [x] 1.2 Add `internal/testutil/cienv/cienv_test.go`: (a) full-list
       scrub + restore + `CleanEnviron` preservation self-test; (b)
       bidirectional `go/ast` exact-set guard over `internal/vcs/vcs.go`
       `providers`, `internal/commands/watch.go` `executorFromEnv`,
@@ -48,7 +48,7 @@ only (zero non-test production Go files, zero `web/src/` edits).
 
 ## 2. Item 1 — `cmd/testorama` complete child-env wall & static guard
 
-- [ ] 2.1 Add `e2eBaseEnv` (`cienv.CleanEnviron(os.Environ())`),
+- [x] 2.1 Add `e2eBaseEnv` (`cienv.CleanEnviron(os.Environ())`),
       `e2eCommand`, and `e2eCommandContext` in
       `cmd/testorama/e2e_test.go`; route EVERY child spawn of the binary
       and `scripts/testo.sh` through `e2eBaseEnv` — including `e2eRun`,
@@ -58,7 +58,7 @@ only (zero non-test production Go files, zero `web/src/` edits).
       `sandbox_worker_e2e_test.go`, plus all 3 `os.Environ()` loops
       (`cleanTestoramaEnv`, `TestE2ECIUploadLive`, `serveRun`) — leaving
       only `e2eRunEnv`'s caller-supplied `env` as passed.
-- [ ] 2.2 Add a package-wide `go/ast` guard test in `cmd/testorama` that
+- [x] 2.2 Add a package-wide `go/ast` guard test in `cmd/testorama` that
       walks every `exec.Command` / `exec.CommandContext` /
       `os.StartProcess` and `os.Environ` use in `cmd/testorama/*_test.go`
       and fails on any un-routed one (`syscall.Exec` needs no walk:
@@ -68,29 +68,29 @@ only (zero non-test production Go files, zero `web/src/` edits).
 
 ## 3. Item 2 — `internal/commands` upload/watch test isolation
 
-- [ ] 3.1 Call `cienv.Scrub(t)` before test-specific `t.Setenv` across
+- [x] 3.1 Call `cienv.Scrub(t)` before test-specific `t.Setenv` across
       all upload and watch tests in `internal/commands`
       (`upload_git_test.go`, `upload_props_test.go`,
       `upload_stream_test.go`, `watch_executor_test.go`, and siblings).
-- [ ] 3.2 Verify `go test -count=1 ./internal/commands` passes clean AND
+- [x] 3.2 Verify `go test -count=1 ./internal/commands` passes clean AND
       under the GitHub, GitLab, and Jenkins CI env sets (all 7 PR #1
       tests green); verify mutant `M-SCRUB-CMD` reds under those vars.
 
 ## 4. Item 3 — `internal/ops` `TestPruneAudit` timezone independence & survivor identity
 
-- [ ] 4.1 Update `TestPruneAudit` (`internal/ops/jobs_test.go`) to use
+- [x] 4.1 Update `TestPruneAudit` (`internal/ops/jobs_test.go`) to use
       `ids.New`, an explicit UTC reference timestamp
       (`time.Date(..., time.UTC)`), and assert **which row survived**
       (surviving row's `id` equals the fresh ID and `created_at` equals
       the fresh timestamp, not merely `COUNT(*) == 1`).
-- [ ] 4.2 Verify `TestPruneAudit` passes under `TZ=UTC`,
+- [x] 4.2 Verify `TestPruneAudit` passes under `TZ=UTC`,
       `TZ=Europe/Berlin`, and `TZ=Asia/Tokyo`; verify mutants
       `M-AUDIT-TZ` (local `150405.000` IDs) and `M-AUDIT-PRED` (inverted
       `pruneAudit` `<` predicate) both red in `TZ=UTC`.
 
 ## 5. Item 4 — `internal/server` shards 2–4 open slot
 
-- [ ] 5.1 Read PR #1's `dfff6cfd` server shard logs once reported:
+- [x] 5.1 Read PR #1's `dfff6cfd` server shard logs once reported:
       confirm `requireWebBundle` failures stay routed to
       `fix-ci-gates-alpha` (never weakened); apply the same isolation /
       timezone laws + repro + mutant to any additional runner-exposed
@@ -99,13 +99,13 @@ only (zero non-test production Go files, zero `web/src/` edits).
 
 ## 6. Verification gates (implementation handoff — focused lane)
 
-- [ ] 6.1 Run focused Go tests (`internal/testutil/cienv`,
+- [x] 6.1 Run focused Go tests (`internal/testutil/cienv`,
       `internal/testutil/wait`, `internal/commands`, `cmd/testorama`,
       `internal/ops`) clean, with runner CI vars, and with `TZ=UTC`.
-- [ ] 6.2 Confirm zero production files touched (`git diff` restricted
+- [x] 6.2 Confirm zero production files touched (`git diff` restricted
       to `internal/testutil/cienv/` and `*_test.go` plus `openspec/`),
       run `dev build` and `dev lint` (once at the end).
-- [ ] 6.3 Re-run `build-deltas.py --check --root`,
+- [x] 6.3 Re-run `build-deltas.py --check --root`,
       `bash scripts/check-vocabulary.sh`, `./devtool typos`,
       `openspec validate fix-runner-exposed-tests --strict`, and confirm
       `git diff -- web/src` is empty (A18).

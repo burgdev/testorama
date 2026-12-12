@@ -151,7 +151,7 @@ func TestE2EUploadURLHeaderEnv(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	env := append(os.Environ(), "TESTORAMA_IMPORT_HEADER_X-Ci-Auth=tok-123")
+	env := append(e2eBaseEnv(), "TESTORAMA_IMPORT_HEADER_X-Ci-Auth=tok-123")
 	stdout, stderr, err := e2eRunEnv(t, env, bin, "upload",
 		"--api-url", base, "--project", "e2e-url", "--testrun-ref", "url#4",
 		"--format", "json", "--retries", "1", srv.URL+"/")
@@ -204,7 +204,7 @@ func startE2EServerWithImports(t *testing.T) string {
 	port := freePort(t)
 	base := "http://127.0.0.1:" + strconv.Itoa(port)
 	p := newE2EProc(bin, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(port))
-	p.cmd.Env = append(os.Environ(),
+	p.cmd.Env = append(e2eBaseEnv(),
 		"TESTORAMA_AUTH=none",
 		"TESTORAMA_CONFIG_DIR="+cfgDir,
 		"TESTORAMA_DB=sqlite://"+filepath.Join(tmp, "db.sqlite"),
@@ -467,7 +467,7 @@ func TestE2EUploadURLResumeZeroBatchFinish(t *testing.T) {
 	bin := testoramaBin(t)
 	src := serveReportFixture(t)
 	spool := t.TempDir()
-	env := append(os.Environ(), "TESTORAMA_IMPORT_SPOOL="+spool)
+	env := append(e2eBaseEnv(), "TESTORAMA_IMPORT_SPOOL="+spool)
 
 	args := []string{"upload", "--api-url", base, "--project", "e2e-url",
 		"--testrun-ref", "url#resume", "--format", "json"}

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/burgdev/testorama/internal/commands"
+	"github.com/burgdev/testorama/internal/testutil/cienv"
 	"github.com/burgdev/testorama/internal/testutil/wait"
 	"go/ast"
 	"go/parser"
@@ -65,7 +66,7 @@ func testoramaBin(t *testing.T) string {
 		}
 		e2eBuild.dir = dir
 		bin := filepath.Join(dir, "testorama")
-		out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput() //nolint:gosec // G204: the suite's own build of the binary under test: the Go toolchain over this package, into the suite's temp dir (fix-lint-gosec, R-LG-6)
+		out, err := e2eCommand("go", "build", "-o", bin, ".").CombinedOutput()
 		if err != nil {
 			e2eBuild.err = fmt.Errorf("go build: %w: %s", err, out)
 			return
@@ -164,11 +165,36 @@ type e2eProc struct {
 	done chan struct{}
 }
 
+// e2eBaseEnv returns os.Environ() with every CI-provider variable scrubbed
+// through internal/testutil/cienv (openspec fix-runner-exposed-tests). This is
+// the sole os.Environ() call permitted in cmd/testorama tests (enforced by
+// TestE2EChildEnvIsolationGuard).
+func e2eBaseEnv() []string {
+	return cienv.CleanEnviron(os.Environ())
+}
+
+// e2eCommand creates an *exec.Cmd pre-initialized with e2eBaseEnv() so no
+// child process inherits ambient runner CI variables.
+func e2eCommand(name string, args ...string) *exec.Cmd {
+	cmd := exec.Command(name, args...) //nolint:gosec // G204: the harness's own command: every caller passes this package's built binary, bash/testo.sh, or toolchain with harness-owned arguments (fix-lint-gosec, R-LG-6)
+	cmd.Env = e2eBaseEnv()
+	return cmd
+}
+
+// e2eCommandContext creates a context-bound *exec.Cmd pre-initialized with
+// e2eBaseEnv().
+func e2eCommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // G204: the harness's own context-bound command: toolchain/binary with harness-owned arguments (fix-lint-gosec, R-LG-6)
+	cmd.Env = e2eBaseEnv()
+	return cmd
+}
+
 // newE2EProc builds a command the harness will wait on once: in its own
-// process group, with WaitDelay set. The site configures cmd (Env, Stdout,
-// Stderr), calls start, and reads exited.
+// process group, with WaitDelay set and cmd.Env initialized to e2eBaseEnv().
+// The site configures cmd (Env, Stdout, Stderr), calls start, and reads exited.
 func newE2EProc(name string, arg ...string) *e2eProc {
 	cmd := exec.Command(name, arg...) //nolint:gosec // G204: the harness's own command, every site passes the harness's own arguments (temp dirs, ports, URLs it started; this package's freshly built binary, bash, a script of this repo), never input
+	cmd.Env = e2eBaseEnv()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = e2eWaitDelay
 	return &e2eProc{cmd: cmd}
@@ -255,7 +281,7 @@ func startE2EServerAddr(t *testing.T, addr string) string {
 	tmp := t.TempDir()
 	base := "http://" + addr
 	p := newE2EProc(bin, "serve", "--addr", addr)
-	p.cmd.Env = append(os.Environ(),
+	p.cmd.Env = append(e2eBaseEnv(),
 		"TESTORAMA_AUTH=none",
 		"TESTORAMA_DB=sqlite://"+filepath.Join(tmp, "db.sqlite"),
 		"TESTORAMA_STORAGE=fs://"+filepath.Join(tmp, "store"),
@@ -463,7 +489,7 @@ func e2eWriteFixture(t *testing.T, dir, name string) {
 
 func e2eRun(t *testing.T, name string, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
-	return e2eRunEnv(t, os.Environ(), name, args...)
+	return e2eRunEnv(t, e2eBaseEnv(), name, args...)
 }
 
 func e2eRunEnv(t *testing.T, env []string, name string, args ...string) (stdout, stderr string, err error) {
@@ -532,7 +558,7 @@ func TestE2ECIUploadOnce(t *testing.T) {
 	} {
 		e2eWriteFixture(t, dir, f)
 	}
-	stdout, stderr, err := e2eRunEnv(t, append(os.Environ(),
+	stdout, stderr, err := e2eRunEnv(t, append(e2eBaseEnv(),
 		"TESTORAMA_API_URL="+base,
 		"TESTORAMA_PROJECT=e2e-ci",
 		"TESTORAMA_TESTRUN_REF=ci-once#1",
@@ -574,8 +600,9 @@ func TestE2ECIUploadLive(t *testing.T) {
 	// do, but two definitions of one variable in an environment disagree
 	// between readers, so the inherited one is dropped
 	scriptTmp := t.TempDir()
-	env := make([]string, 0, len(os.Environ())+6)
-	for _, kv := range os.Environ() {
+	baseEnv := e2eBaseEnv()
+	env := make([]string, 0, len(baseEnv)+6)
+	for _, kv := range baseEnv {
 		if !strings.HasPrefix(kv, "TMPDIR=") {
 			env = append(env, kv)
 		}
@@ -967,7 +994,7 @@ func TestE2ECIUploadWatchRetriesDeadServer(t *testing.T) {
 	// Phase 1 — server down: the watch loop parks the batch and retries
 	// per poll instead of dropping it.
 	p := newE2EProc("bash", "../../scripts/testo.sh", "watch", dir)
-	p.cmd.Env = append(os.Environ(),
+	p.cmd.Env = append(e2eBaseEnv(),
 		"TESTORAMA_API_URL="+deadURL,
 		"TESTORAMA_PROJECT=e2e-retry",
 		"TESTORAMA_TESTRUN_REF=ci-retry#1",
@@ -1044,7 +1071,7 @@ func TestE2ECIUploadFailFast(t *testing.T) {
 
 			dir := t.TempDir()
 			e2eWriteFixture(t, dir, "00-login-passed-result.json")
-			stdout, stderr, err := e2eRunEnv(t, append(os.Environ(),
+			stdout, stderr, err := e2eRunEnv(t, append(e2eBaseEnv(),
 				"TESTORAMA_API_URL="+srv.URL,
 				"TESTORAMA_PROJECT=e2e-failfast",
 				"TESTORAMA_TESTRUN_REF=ci-ff#1"),
@@ -1340,7 +1367,7 @@ func TestE2ECIUploadWatchDuringContinuousWrites(t *testing.T) {
 	base := startE2EServer(t)
 	dir := t.TempDir()
 	p := newE2EProc("bash", "../../scripts/testo.sh", "watch", dir)
-	p.cmd.Env = append(os.Environ(),
+	p.cmd.Env = append(e2eBaseEnv(),
 		"TESTORAMA_API_URL="+base,
 		"TESTORAMA_PROJECT=e2e-hb",
 		"TESTORAMA_TESTRUN_REF=ci-hb#1",
@@ -1414,7 +1441,7 @@ func serveRun(t *testing.T, env map[string]string, args ...string) (*syncBuf, <-
 	bin := testoramaBin(t)
 	tmp := t.TempDir()
 	base := []string{}
-	for _, kv := range os.Environ() {
+	for _, kv := range e2eBaseEnv() {
 		if strings.HasPrefix(kv, "TESTORAMA_AUTH=") || strings.HasPrefix(kv, "TESTORAMA_ADDR=") ||
 			strings.HasPrefix(kv, "TESTORAMA_AUTH_INSECURE_BIND=") {
 			continue // scrub: the case under test owns these knobs

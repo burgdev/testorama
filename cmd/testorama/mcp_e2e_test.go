@@ -14,7 +14,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -67,7 +66,7 @@ func startMCP(t *testing.T, bin, base, project, apiKey string) *mcpProc {
 		args = append(args, "--api-key", apiKey)
 	}
 	proc := newE2EProc(bin, args...)
-	proc.cmd.Env = append(os.Environ(), "TESTORAMA_LOG_FORMAT=json")
+	proc.cmd.Env = append(e2eBaseEnv(), "TESTORAMA_LOG_FORMAT=json")
 	stdin, err := proc.cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -612,7 +611,7 @@ func TestE2EMCPScopeEnforcement(t *testing.T) {
 	seedWithKey := func(project, key string) {
 		dir := t.TempDir()
 		out := &syncBuf{}
-		cmd := exec.Command(bin, "run", //nolint:gosec // test-controlled fixture script
+		cmd := e2eCommand(bin, "run",
 			"--api-url", base, "--api-key", key, "--project", project, "--testrun-ref", "s#1",
 			"--results-dir", dir, "--format", "json",
 			"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms", "--batch-wait", "800ms",
@@ -802,7 +801,7 @@ func startE2EServerAuthKeys(t *testing.T) string {
 	port := freePort(t)
 	base := "http://127.0.0.1:" + fmt.Sprintf("%d", port)
 	p := newE2EProc(bin, "serve", "--addr", "127.0.0.1:"+fmt.Sprintf("%d", port))
-	p.cmd.Env = append(os.Environ(),
+	p.cmd.Env = append(e2eBaseEnv(),
 		"TESTORAMA_AUTH=keys",
 		"TESTORAMA_ADMIN_TOKEN=tor_admin_mcp_e2e",
 		"TESTORAMA_DB=sqlite://"+filepath.Join(tmp, "db.sqlite"),

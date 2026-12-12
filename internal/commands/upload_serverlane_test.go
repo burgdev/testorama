@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/burgdev/testorama/internal/testutil/cienv"
 )
 
 // fakeJobServer accepts the project-scoped remote-import enqueue, the job
@@ -46,6 +48,7 @@ type fakeJobServer struct {
 
 func newFakeJobServer(t *testing.T) *fakeJobServer {
 	t.Helper()
+	cienv.Scrub(t)
 	f := &fakeJobServer{
 		finalRef: "UP-aa11bb22",
 		runView: map[string]any{
@@ -358,6 +361,7 @@ func TestUploadURLServerLaneAllowPrivateRefusal(t *testing.T) {
 // location, so the opt-in there is a pointed usage error, not a silent
 // no-op.
 func TestUploadAllowPrivateHostsRequiresURLSource(t *testing.T) {
+	cienv.Scrub(t)
 	stubFatSeam(t)
 	err := Upload([]string{
 		"--api-url", "http://x.test", "--project", "p1",
@@ -376,6 +380,7 @@ func TestUploadAllowPrivateHostsRequiresURLSource(t *testing.T) {
 // TestUploadResultsDirRefStillRequired pins that the ref stays REQUIRED
 // for --results-dir uploads (no report to derive an identity from).
 func TestUploadResultsDirRefStillRequired(t *testing.T) {
+	cienv.Scrub(t)
 	stubFatSeam(t)
 	err := Upload([]string{
 		"--api-url", "http://x.test", "--project", "p1",

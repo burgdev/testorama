@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/storage"
 	"github.com/burgdev/testorama/internal/testutil/dbtemplate"
@@ -375,12 +376,19 @@ func TestHeartbeatLostAbortsRun(t *testing.T) {
 func TestPruneAudit(t *testing.T) {
 	d, _ := openOpsDB(t)
 	ctx := context.Background()
-	now := time.Now()
+	now := time.Date(2026, 12, 12, 14, 3, 55, 321_000_000, time.UTC)
 	old, fresh := now.Add(-200*24*time.Hour).UnixMilli(), now.UnixMilli()
-	for _, ts := range []int64{old, fresh} {
+	oldID, freshID := ids.New(), ids.New()
+	for _, row := range []struct {
+		id string
+		ts int64
+	}{
+		{oldID, old},
+		{freshID, fresh},
+	} {
 		if _, err := d.Write.ExecContext(ctx, d.Rebind(
 			`INSERT INTO audit_log (id, actor, action, target, old_value, new_value, source_ip, created_at)
-			 VALUES (?, 'system', 'x', '', '', '', '', ?)`), "id"+string(rune(ts%1000))+"-"+time.UnixMilli(ts).Format("150405.000"), ts); err != nil {
+			 VALUES (?, 'system', 'x', '', '', '', '', ?)`), row.id, row.ts); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -388,9 +396,29 @@ func TestPruneAudit(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("prune: %d %v", n, err)
 	}
-	var left int
-	if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_log`).Scan(&left); err != nil || left != 1 {
-		t.Fatalf("remaining: %d %v", left, err)
+	rows, err := d.Read.QueryContext(ctx, `SELECT id, created_at FROM audit_log`)
+	if err != nil {
+		t.Fatalf("select surviving audit rows: %v", err)
+	}
+	defer rows.Close()
+	type survivor struct {
+		id        string
+		createdAt int64
+	}
+	var kept []survivor
+	for rows.Next() {
+		var s survivor
+		if err := rows.Scan(&s.id, &s.createdAt); err != nil {
+			t.Fatalf("scan surviving audit row: %v", err)
+		}
+		kept = append(kept, s)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate surviving audit rows: %v", err)
+	}
+	if len(kept) != 1 || kept[0].id != freshID || kept[0].createdAt != fresh {
+		t.Fatalf("surviving audit rows = %+v, want exactly [{id:%s createdAt:%d}] (old id=%s must be pruned)",
+			kept, freshID, fresh, oldID)
 	}
 }
 

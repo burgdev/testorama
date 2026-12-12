@@ -20,7 +20,6 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -139,7 +138,7 @@ func startE2EServerEnvStorage(t *testing.T, extraEnv ...string) (base, storage s
 	port := freePort(t)
 	base = "http://127.0.0.1:" + strconv.Itoa(port)
 	p := newE2EProc(bin, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(port))
-	p.cmd.Env = append(os.Environ(),
+	p.cmd.Env = append(e2eBaseEnv(),
 		"TESTORAMA_AUTH=none",
 		"TESTORAMA_DB=sqlite://"+filepath.Join(tmp, "db.sqlite"),
 		"TESTORAMA_STORAGE=fs://"+storage,
@@ -405,7 +404,7 @@ func TestE2ETusRunInheritsWatch(t *testing.T) {
 	sse := tusSSEWatch(t, base)
 
 	out := &syncBuf{}
-	cmd := exec.Command(bin, "run", //nolint:gosec // G204: the suite's own binary under test (testoramaBin: this package built once into a temp dir), run with the harness's own arguments (fix-lint-gosec, R-LG-6)
+	cmd := e2eCommand(bin, "run",
 		"--api-url", base, "--project", "e2e-tus", "--testrun-ref", "run#1",
 		"--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms",
@@ -452,7 +451,7 @@ func TestE2ETusResumeAfterKill(t *testing.T) {
 	out1 := &syncBuf{}
 	p := newE2EProc(bin, upArgs...)
 	p.cmd.Stdout, p.cmd.Stderr = out1, out1
-	p.cmd.Env = append(os.Environ(), "TMPDIR="+tmp)
+	p.cmd.Env = append(e2eBaseEnv(), "TMPDIR="+tmp)
 	p.start(t)
 	waitOutput(t, out1, `"offset":4194304`, 30*time.Second)
 	_ = p.cmd.Process.Kill() // SIGKILL: no cleanup, no journal flush beyond what persisted
@@ -494,9 +493,9 @@ func TestE2ETusResumeAfterKill(t *testing.T) {
 	// Run 2: the same command resumes from the recorded location.
 	patchBytes.Store(0)
 	out2 := &syncBuf{}
-	cmd2 := exec.Command(bin, upArgs...) //nolint:gosec // G204: the suite's own binary under test (testoramaBin), the same argv as the first run (fix-lint-gosec, R-LG-6)
+	cmd2 := e2eCommand(bin, upArgs...)
 	cmd2.Stdout, cmd2.Stderr = out2, out2
-	cmd2.Env = append(os.Environ(), "TMPDIR="+tmp)
+	cmd2.Env = append(e2eBaseEnv(), "TMPDIR="+tmp)
 	if err := cmd2.Run(); err != nil {
 		t.Fatalf("resume run: %v\noutput:\n%s", err, out2.String())
 	}
@@ -593,7 +592,7 @@ func TestE2ETusHeartbeatKeepsRunLiveDuringSlowUpload(t *testing.T) {
 			"--api-url", proxy, "--project", "e2e-hb", "--testrun-ref", ref,
 			"--results-dir", dir, "--format", "json", "--tus-threshold", "1MB")
 		p.cmd.Stdout, p.cmd.Stderr = outBuf, outBuf
-		p.cmd.Env = append(os.Environ(), append([]string{"TMPDIR=" + t.TempDir()}, hbEnv...)...)
+		p.cmd.Env = append(e2eBaseEnv(), append([]string{"TMPDIR=" + t.TempDir()}, hbEnv...)...)
 		// The helper's cleanup is the belt (never leak a hung child): it ends
 		// the group and observes the one Wait under e2eCleanupBound, also when
 		// the deadline below killed the upload and nobody observed it.

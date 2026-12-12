@@ -57,9 +57,9 @@ func TestE2EFailingCommandReachesErrorDSN(t *testing.T) {
 	}
 	dsn := "http://publickey@" + stub.Listener.Addr().String() + "/1"
 
-	cmd := exec.Command(bin, "init") //nolint:gosec // G204: the suite's own binary under test (testoramaBin: this package built once into a temp dir), run with the harness's own arguments (fix-lint-gosec, R-LG-6)
+	cmd := e2eCommand(bin, "init")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "TESTORAMA_ERRORS_DSN="+dsn)
+	cmd.Env = append(e2eBaseEnv(), "TESTORAMA_ERRORS_DSN="+dsn)
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Fatalf("init unexpectedly succeeded (want the clobber refusal):\n%s", out)
@@ -116,8 +116,8 @@ func TestE2ECleanExitNoErrorEvents(t *testing.T) {
 	bin := testoramaBin(t)
 
 	// `testo init --print` succeeds and needs no server.
-	cmd := exec.Command(bin, "init", "--print") //nolint:gosec // G204: the suite's own binary under test (testoramaBin: this package built once into a temp dir), run with the harness's own arguments (fix-lint-gosec, R-LG-6)
-	cmd.Env = append(os.Environ(), "TESTORAMA_ERRORS_DSN=http://publickey@"+stub.Listener.Addr().String()+"/1")
+	cmd := e2eCommand(bin, "init", "--print")
+	cmd.Env = append(e2eBaseEnv(), "TESTORAMA_ERRORS_DSN=http://publickey@"+stub.Listener.Addr().String()+"/1")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("init --print failed: %v\n%s", err, out)
 	}

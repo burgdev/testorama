@@ -15,11 +15,14 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/burgdev/testorama/internal/testutil/cienv"
 )
 
 // TestWatchShutdownFinishesOnFreshContext: the signal context dead, the
 // drain uploads the pending batch and the finish lands.
 func TestWatchShutdownFinishesOnFreshContext(t *testing.T) {
+	cienv.Scrub(t)
 	f := newFakeExecutorServer(t)
 	root := t.TempDir()
 	// A journal of its own (the ref keys the file under os.TempDir): a

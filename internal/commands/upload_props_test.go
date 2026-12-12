@@ -23,6 +23,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/burgdev/testorama/internal/testutil/cienv"
 )
 
 // propsBatchServer accepts batch POSTs and records the
@@ -96,6 +98,7 @@ func writeClientConfig(t *testing.T, envFile string) {
 // stamp their properties on the batch zip's environment.properties —
 // exactly one pair each, alongside any other riding entries.
 func TestUploadMilestoneVersionFlagsRideBatch(t *testing.T) {
+	cienv.Scrub(t)
 	t.Chdir(t.TempDir()) // no repo, no CI env — the flags are the only source
 	g := newPropsBatchServer(t)
 	dir := gitResultsDir(t, "")
@@ -122,6 +125,7 @@ func TestUploadMilestoneVersionFlagsRideBatch(t *testing.T) {
 // TESTORAMA_VERSION ride when the flags are absent (the env var is the
 // flag default — flag > env var > env-file entry).
 func TestUploadMilestoneVersionEnvVars(t *testing.T) {
+	cienv.Scrub(t)
 	t.Setenv("TESTORAMA_MILESTONE", "sprint-7")
 	t.Setenv("TESTORAMA_VERSION", "2.0.0")
 	t.Chdir(t.TempDir())
@@ -145,6 +149,7 @@ func TestUploadMilestoneVersionEnvVars(t *testing.T) {
 // while UNRELATED env-file keys keep riding; without the flag, the
 // env-file entry rides as-is.
 func TestUploadMilestoneFlagPrecedence(t *testing.T) {
+	cienv.Scrub(t)
 	t.Run("flag wins over env-file key, unrelated keys ride", func(t *testing.T) {
 		writeClientConfig(t, "milestone=envfile-ms\nhost=runner-7\n")
 		g := newPropsBatchServer(t)
@@ -188,6 +193,7 @@ func TestUploadMilestoneFlagPrecedence(t *testing.T) {
 // expand from the [cli] env file (the same expansion ref/title use); a
 // missing key keeps the literal placeholder and warns.
 func TestUploadMilestoneTemplateExpansion(t *testing.T) {
+	cienv.Scrub(t)
 	t.Run("expands from the env file", func(t *testing.T) {
 		writeClientConfig(t, "sprint=42\n")
 		g := newPropsBatchServer(t)
@@ -234,6 +240,7 @@ func TestUploadMilestoneTemplateExpansion(t *testing.T) {
 // git capture on one environment.properties — git.* pairs from the CI
 // env, milestone/version from the flags.
 func TestUploadMilestoneRidesWithGitCapture(t *testing.T) {
+	cienv.Scrub(t)
 	t.Setenv("GITHUB_ACTIONS", "true")
 	t.Setenv("GITHUB_REF_TYPE", "branch")
 	t.Setenv("GITHUB_REF_NAME", "main")
@@ -288,6 +295,7 @@ func TestUploadURLSourceGitCaptureEnvOnly(t *testing.T) {
 	fs.install(t)
 	setup := func(t *testing.T) *propsBatchServer {
 		t.Helper()
+		cienv.Scrub(t)
 		g := newPropsBatchServer(t)
 		t.Chdir(writeDotGitRepo(t)) // cwd IS a checkout — the decoy
 		return g
@@ -343,6 +351,7 @@ func TestUploadURLSourceGitCaptureEnvOnly(t *testing.T) {
 // win, staged survivors keep their lines) — the same contract the dir
 // lane's zipDirStream applies.
 func TestUploadURLSourcePropsMergeStaged(t *testing.T) {
+	cienv.Scrub(t)
 	prev := StreamURLSource
 	StreamURLSource = func(ctx context.Context, rawURL string, o URLStreamOptions, spoolRoot string,
 		onEstimate func(URLEstimate), onBatch func(URLStreamBatch) error,
@@ -389,6 +398,7 @@ func TestUploadURLSourcePropsMergeStaged(t *testing.T) {
 // client-side batches to carry properties — --milestone/--version warn
 // and are ignored, like --title.
 func TestUploadServerLaneMilestoneIgnored(t *testing.T) {
+	cienv.Scrub(t)
 	fj := newFakeJobServer(t)
 	fs := &fakeStream{}
 	fs.install(t)

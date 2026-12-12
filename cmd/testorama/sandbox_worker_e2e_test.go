@@ -28,7 +28,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -93,9 +92,9 @@ func staticTestoramaBin(t *testing.T) string {
 		}
 		staticBin.dir = dir
 		bin := filepath.Join(dir, "testorama")
-		cmd := exec.CommandContext(t.Context(), "go", "build", "-trimpath", //nolint:gosec // audited — this package's own sources; see the file header
+		cmd := e2eCommandContext(t.Context(), "go", "build", "-trimpath",
 			"-ldflags=-s -w", "-o", bin, ".")
-		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+		cmd.Env = append(e2eBaseEnv(), "CGO_ENABLED=0")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			staticBin.err = err
 			t.Logf("static build failed: %v\n%s", err, out)
@@ -147,7 +146,7 @@ func TestShippedBinaryOwnsTheSandboxWorkerArm(t *testing.T) {
 	}
 	bin := staticTestoramaBin(t)
 	// the argv law: the arm refuses arguments, by name (never "unknown subcommand")
-	if out, err := exec.Command(bin, script.WorkerSubcommand, "extra").CombinedOutput(); err == nil || //nolint:gosec // G204: the suite's own binary under test (testoramaBin) with the worker subcommand of this package's own script package and a constant argument (fix-lint-gosec, R-LG-6)
+	if out, err := e2eCommand(bin, script.WorkerSubcommand, "extra").CombinedOutput(); err == nil ||
 		!strings.Contains(string(out), "sandbox-worker takes no arguments") {
 		t.Fatalf("the arm must refuse arguments by name: err=%v out=%s", err, out)
 	}

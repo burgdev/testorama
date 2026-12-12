@@ -17,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/burgdev/testorama/internal/testutil/cienv"
 )
 
 // fakeExecutorServer accepts the create/upload/finish calls the wrapper
@@ -90,6 +92,7 @@ func newFakeExecutorServer(t *testing.T) *fakeExecutorServer {
 // setFakeCIEnv pins the executorFromEnv inputs to a GitHub-shaped context.
 func setFakeCIEnv(t *testing.T) {
 	t.Helper()
+	cienv.Scrub(t)
 	t.Setenv("GITHUB_ACTIONS", "true")
 	t.Setenv("GITHUB_JOB", "ci-tests")
 	t.Setenv("GITHUB_RUN_NUMBER", "42")

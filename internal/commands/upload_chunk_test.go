@@ -21,6 +21,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/burgdev/testorama/internal/testutil/cienv"
 )
 
 // ---------- the chunk planner ----------
@@ -159,6 +161,7 @@ type fakeChunkServer struct {
 
 func newFakeChunkServer(t *testing.T) *fakeChunkServer {
 	t.Helper()
+	cienv.Scrub(t)
 	f := &fakeChunkServer{landed: map[string]bool{}}
 	mux := http.NewServeMux()
 	view := func(lifecycle, verdict string) map[string]any {

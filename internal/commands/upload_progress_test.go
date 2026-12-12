@@ -18,6 +18,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/burgdev/testorama/internal/testutil/cienv"
 )
 
 // pinResults writes three tiny result files (deterministic content).
@@ -38,6 +40,7 @@ func pinResults(t *testing.T, prefix string) string {
 // is defined at the DEFAULT info level) and restores it after.
 func pinVerb(t *testing.T) {
 	t.Helper()
+	cienv.Scrub(t)
 	ResetVerbosity()
 	t.Cleanup(ResetVerbosity)
 }
@@ -184,6 +187,7 @@ func TestWatchProgressBarForcedOn(t *testing.T) {
 // TestUploadProgressFlagGrammar: unknown values are usage-class errors
 // naming the grammar; both commands share it.
 func TestUploadProgressFlagGrammar(t *testing.T) {
+	cienv.Scrub(t)
 	for _, cmd := range []struct {
 		name string
 		fn   func([]string) error

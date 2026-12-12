@@ -51,7 +51,7 @@ func testoSeedRun(t *testing.T, base, project, ref, dir string, script string, w
 	t.Helper()
 	bin := testoramaBin(t)
 	out := &syncBuf{}
-	cmd := exec.Command(bin, "run", //nolint:gosec // G204: the suite's own binary under test (testoramaBin: this package built once into a temp dir), run with the harness's own arguments (fix-lint-gosec, R-LG-6)
+	cmd := e2eCommand(bin, "run",
 		"--api-url", base, "--project", project, "--testrun-ref", ref,
 		"--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms",
@@ -440,7 +440,7 @@ func TestE2ETestoNoColorEquality(t *testing.T) {
 	if err != nil {
 		t.Fatalf("piped run: %v\n%s", err, stderr)
 	}
-	noColor, stderr, err := e2eRunEnv(t, append(os.Environ(), "NO_COLOR=1"), bin, args...)
+	noColor, stderr, err := e2eRunEnv(t, append(e2eBaseEnv(), "NO_COLOR=1"), bin, args...)
 	if err != nil {
 		t.Fatalf("NO_COLOR run: %v\n%s", err, stderr)
 	}
@@ -469,7 +469,7 @@ func TestE2ETestoNoColorEquality(t *testing.T) {
 	// doctor too: plain == NO_COLOR, no escapes (migrate the scratch DB
 	// first: doctor reports gaps, it never migrates)
 	docDir := t.TempDir()
-	docEnv := append(os.Environ(),
+	docEnv := append(e2eBaseEnv(),
 		"TESTORAMA_AUTH=none", "TESTORAMA_ADDR=127.0.0.1:8080",
 		"TESTORAMA_DISK_CAP=1",
 		"TESTORAMA_DB=sqlite://"+filepath.Join(docDir, "d.db"),
@@ -495,7 +495,7 @@ func TestE2ETestoNoColorEquality(t *testing.T) {
 func TestE2EDoctorJSONSchema(t *testing.T) {
 	bin := testoramaBin(t)
 	docDir := t.TempDir()
-	env := append(os.Environ(),
+	env := append(e2eBaseEnv(),
 		"TESTORAMA_AUTH=none", "TESTORAMA_ADDR=127.0.0.1:8080",
 		"TESTORAMA_DISK_CAP=1",
 		"TESTORAMA_DB=sqlite://"+filepath.Join(docDir, "d.db"),
@@ -542,7 +542,7 @@ func TestE2ETestoExitCodes(t *testing.T) {
 
 	exitOf := func(args ...string) int {
 		t.Helper()
-		cmd := exec.Command(bin, args...) //nolint:gosec // G204: the suite's own binary under test (testoramaBin) with this helper's callers' literal arguments (fix-lint-gosec, R-LG-6)
+		cmd := e2eCommand(bin, args...)
 		cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 		err := cmd.Run()
 		if err == nil {
@@ -594,7 +594,7 @@ func TestE2ETestoRunStreamsChildOutput(t *testing.T) {
 		`echo child-says-hello; exit 0`, -1)
 	_ = out // (json progress mode; the echo asserts via the process's own stdout)
 	var buf bytes.Buffer
-	cmd := exec.Command(bin, "run", //nolint:gosec // G204: the suite's own binary under test (testoramaBin) wrapping a bash script the test wrote into its own temp dir; nosemgrep: dangerous-exec-command, a test-controlled fixture script (fix-lint-gosec, R-LG-6)
+	cmd := e2eCommand(bin, "run",
 		"--api-url", base, "--project", "e2e-stdout", "--testrun-ref", "so#2",
 		"--results-dir", t.TempDir(), "--format", "json", "--",
 		"bash", bashScriptFile(t, "echo child-says-hello"))
@@ -861,7 +861,7 @@ func TestE2ETestoRunFinishFailsExitOne(t *testing.T) {
 	t.Cleanup(finFailing.Close)
 
 	out := &syncBuf{}
-	cmd := exec.Command(bin, "run", //nolint:gosec // G204: the suite's own binary under test (testoramaBin) wrapping a bash script the test wrote into its own temp dir; nosemgrep: dangerous-exec-command, a test-controlled fixture script (fix-lint-gosec, R-LG-6)
+	cmd := e2eCommand(bin, "run",
 		"--api-url", finFailing.URL, "--project", "e2e-finfail", "--testrun-ref", "ff#1",
 		"--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms", "--",
@@ -1063,7 +1063,7 @@ func TestE2ETestoRunTerminatorChildArgvVerbatim(t *testing.T) {
 	bin := testoramaBin(t)
 
 	out := &syncBuf{}
-	cmd := exec.Command(bin, "run", //nolint:gosec // G204: the suite's own binary under test (testoramaBin) wrapping a bash script the test wrote into its own temp dir; nosemgrep: dangerous-exec-command, a test-controlled fixture script (fix-lint-gosec, R-LG-6)
+	cmd := e2eCommand(bin, "run",
 		"--api-url", base, "--project", "e2e-term", "--testrun-ref", "term#1",
 		"--results-dir", t.TempDir(), "--format", "json", "--title", "wrapper-title",
 		"--", "bash", bashScriptFile(t, `printf 'child-saw:%s\n' "$@"`),

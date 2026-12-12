@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/burgdev/testorama/internal/testutil/cienv"
 )
 
 const ghCommit = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"
@@ -99,6 +101,7 @@ func (g *gitBatchServer) state(t *testing.T) (props, title string) {
 // git.* pairs. The cwd is moved OUTSIDE any repository so the .git
 // fallback stays out of the assertion (pure env capture).
 func TestUploadGitPropsFromEnvRideBatch(t *testing.T) {
+	cienv.Scrub(t)
 	t.Setenv("GITHUB_ACTIONS", "true")
 	t.Setenv("GITHUB_REF_TYPE", "branch")
 	t.Setenv("GITHUB_REF_NAME", "main")
@@ -131,6 +134,7 @@ func TestUploadGitPropsFromEnvRideBatch(t *testing.T) {
 // TestUploadGitPropsNoGitPropsOptOut: --no-git-props skips the capture
 // entirely — no environment.properties is synthesized for it.
 func TestUploadGitPropsNoGitPropsOptOut(t *testing.T) {
+	cienv.Scrub(t)
 	t.Setenv("GITHUB_ACTIONS", "true")
 	t.Setenv("GITHUB_REF_TYPE", "branch")
 	t.Setenv("GITHUB_REF_NAME", "main")
@@ -161,6 +165,7 @@ func TestUploadGitPropsNoGitPropsOptOut(t *testing.T) {
 // (e.g. git.tag on a branch pipeline) keep the file's value — that is
 // the file's own claim, not the capture's to erase.
 func TestUploadGitPropsCaptureWinsOverRepoFile(t *testing.T) {
+	cienv.Scrub(t)
 	t.Setenv("GITHUB_ACTIONS", "true")
 	t.Setenv("GITHUB_REF_TYPE", "branch")
 	t.Setenv("GITHUB_REF_NAME", "main")
@@ -195,6 +200,7 @@ func TestUploadGitPropsCaptureWinsOverRepoFile(t *testing.T) {
 // reads (the fallback, task 3.2) capture from the checkout the upload
 // runs in, branch AND tag AND commit.
 func TestUploadGitPropsFromDotGit(t *testing.T) {
+	cienv.Scrub(t)
 	const head = "0e3d3e48149a8f4ebd7ab2c2e0f57d86f5b9f0bb"
 	repo := t.TempDir()
 	for rel, content := range map[string]string{
@@ -237,6 +243,7 @@ func TestUploadGitPropsFromDotGit(t *testing.T) {
 // checkout but the results dir sits INSIDE it — the second capture
 // dir finds the repo.
 func TestUploadGitPropsResultsDirRepoFallback(t *testing.T) {
+	cienv.Scrub(t)
 	const head = "0e3d3e48149a8f4ebd7ab2c2e0f57d86f5b9f0bb"
 	repo := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(repo, ".git", "refs", "heads"), 0o750); err != nil {

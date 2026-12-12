@@ -11,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -91,7 +90,7 @@ sweep_interval = "30s"
 // output + exit status (a real operator invocation).
 func runConfigCmd(t *testing.T, bin, cfgPath string, args ...string) (string, error) {
 	t.Helper()
-	cmd := exec.Command(bin, append([]string{"--config", cfgPath}, args...)...) //nolint:gosec // G204: the suite's own binary under test (testoramaBin) with the test's own scratch config path and the callers' constant arguments (fix-lint-gosec, R-LG-6)
+	cmd := e2eCommand(bin, append([]string{"--config", cfgPath}, args...)...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -160,7 +159,7 @@ func TestE2EConfigFileCleanBoot(t *testing.T) {
 	port2 := freePort(t)
 	var logs2 strings.Builder
 	p2 := newE2EProc(bin, "--config", cfgPath, "serve")
-	p2.cmd.Env = append(os.Environ(), "TESTORAMA_ADDR=127.0.0.1:"+strconv.Itoa(port2))
+	p2.cmd.Env = append(e2eBaseEnv(), "TESTORAMA_ADDR=127.0.0.1:"+strconv.Itoa(port2))
 	p2.cmd.Stdout = &logs2
 	p2.cmd.Stderr = &logs2
 	p2.start(t)
