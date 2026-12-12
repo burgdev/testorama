@@ -32074,3 +32074,35 @@ slot); THE FINAL CHECK QUEUED on the fix commit; THE RE-REVIEW OPENED
 (GLM-5.3: the two fixed spots only). THE ROSTER: RUNNING one (that re-
 review); the battery a process. IN FLIGHT: one (the second test batch,
 its fix round landed).
+
+## Beat (01:58, Dec 12): STAGE B's CODE RE-REVIEW APPROVED (both fixed spots re-measured; no new defect): THE SECOND TEST BATCH waits on its final check alone
+
+THE RE-CHECK (GLM-5.3; PRE-REVIEW; its own clone at 6409bdc3; its
+server build waiting out the master's own train check at the very
+commit; its server stopped by its recorded pid): APPROVED. F1: the poll
+returns strings and asserts settled; the gap and the growths are numbers
+in the string and print in the failure diff; the stable-one-of-two
+string informative, never a false red (only the 8 s timeout reds, then
+with its numbers); the poll's bound the config's unchanged 8,000 (the
+commit touched the two test files alone); the clean run eight of eight
+on its own server (13.3 s); THE NEVER-CLOSES MUTANT RED at the timeout:
+Expected settled, Received gap 821 px after 10 growths (the
+implementer's 637: the same shape, both numbers); the injection's 320
+gap and the growths above the baseline read from the record (task 7.2's
+exact demand). F2: the runner's order read by the reviewer (afterEach
+strictly before onFinished); no shared spy; exactly two cells; whole
+two passed; each in isolation passed; shuffled with seeds 3 (reversed),
+11 and 42: two passed each; THE SKIP-DROPPED MUTANT RED at test two
+(unmount called twice for once); THE UNMOUNT-DROPPED MUTANT RED at test
+one (a layer left on the stack): onTestFinished cannot mask a leak. The
+implementer's gates read green (the types; eslint 102 for 102, none
+new; 193 touched cells; the law specs; validate, the token lint, the
+vocabulary, the quarantine, typos, the deltas check). The reviewer
+archived. THE SECOND TEST BATCH: its spec approved in two rounds; Stage
+A landed, reviewed and proven inside the gate; Stage B landed, its fix
+round landed, both reviews approved: IT WAITS FOR ITS FINAL CHECK (on
+6409bdc3) alone; on green: the ticks, the archive simulated and real
+(test-strategy's two blocks and journey-battery's one: MODIFIED), the
+implementer released; no demo owed (no pixel, no Go file). THE ROSTER:
+none of mine running. IN FLIGHT: one, one green check from closing. THE
+BATTERY's PART B2 (on db31ec12, its bundle embedded): running.
