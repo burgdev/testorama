@@ -34108,3 +34108,48 @@ release's service). THE PR: four checks green, three red (two with the
 gates lane now, one with the suite's repair). THE MASTER's HAND: one
 malformed archive call (an id mistyped: refused by the tool, redone
 with the id from the roster): ids from the roster, never from memory.
+
+## Beat (13:52, Dec 12): THE ATTACHMENT SPEC's FIX ROUND LANDED (719ab287: the image-URL road closed at every depth; the design 372 lines; the delta lost nought); its round 2 opened
+
+THE FIX ROUND (the lane; its clone reset onto the tip; four files edited
+in place; landed by the master's hands blob for blob; the gates the
+commit's condition: validate, the vocabulary, typos at two, the deltas
+lost nought). F1 CLOSED (THE HIGH): an iterative `assertNoImageUrls`
+ruled in the chip's loadText, called immediately after the sanitizer
+for the declared and the shape-probed options alike, refusing at EVERY
+depth any string matching an image-URL scheme (case-insensitive,
+whitespace-tolerant) AND any plain object carrying an own string image
+property, through the unsafe-option error to the alert (no chart mounts;
+the source view and the download kept; `path://` vector symbols still
+allowed); the proposal records the seven live vectors from the
+reviewer's own measure; the delta gains the refusal's bullet and a
+scenario; the mutant drop-image-url-guard logged (4.7); the sanitizer
+library itself untouched (its three returned gaps stand). F2 CLOSED:
+the harness's existing inline chart-sizing style block extended with the
+frame's rules (strictly after the suite's repair lands: nought conflict
+by construction; the harness's module, sandbox and CSP logic never
+touched) and `page.route` on the beacon paths (same-origin and the
+exfiltration host) so clean and mutant runs never stall on a 404 or an
+external name; the zones and tasks aligned. F3 CLOSED: the unit pin by a
+spy on the sanitizer: exactly one call whose argument is the raw
+unmerged JSON (no theme defaults injected); a theme flip updates the
+option with ZERO further calls; a refused option keeps the computed
+null; the mutant theme-before-sanitize logged (4.6). F4 CLOSED: the
+real-server contingency (if ever shipped ahead of the suite's repair)
+across all three CSP postures with the delta aligned to whichever path
+ships; the sequence guard re-checked AFTER the awaited blob text (the
+race); the walk's worst case at its true weight (about 1.16 and 1.08
+seconds on 510 KiB: a synchronous freeze over a second: a returned
+MEDIUM alpha denial-of-service item under harden-metric-charts-
+sanitizer). THE DELTA: security's Ingested content is untrusted: lost
+NOUGHT. THE DESIGN 372 LINES (A4). LANDED (719ab287). ROUND 2 OPENED
+(GLM-5.4: the security tier as PRE-REVIEW: the guard's completeness by
+the reviewer's own seven vectors and the relative paths replayed against
+it; a data-URL image weighed (a legitimate chart use: no beacon road: a
+decode bomb's cost); the guard's own walk doubling the denial-of-service
+weight stated; the harness's style block in the suite's zone by ORDER;
+the beacon routes matching the cells' payloads; the spy's pin exact; the
+contingency; the delta; A4). The lane parked. THE ROSTER: RUNNING three
+on GLM-5.4 (the security suite's implementation; the gates batch's fix
+round; this round 2). IN FLIGHT: three (all in the release's service).
+THE CUT: waiting on the three and the owner's merge.
