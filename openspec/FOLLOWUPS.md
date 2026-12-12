@@ -32027,3 +32027,50 @@ stumbled on the vanished file and lives; Stage B's check takes the slot
 on its next pass (moot for the landing: the fix round's commit will
 carry its own). THE ROSTER: RUNNING one (Stage B's fix round on 5.4). IN
 FLIGHT: one.
+
+## Beat (01:12, Dec 12): THE BATTERY's PART B RED ON EVERY JOURNEY CELL (183 of 183): THE RIG, NOT THE PRODUCT (the clone's bundle not embedded: part A's build had cleaned its generated embed); the embed step done by hand, the legs re-run; STAGE B's FIX ROUND LANDED (6409bdc3); its re-review and final check opened
+
+THE BATTERY's PART B (00:37): its journey leg reddened EVERY cell (183
+marks, none passing): the first failure read by hand: appReady waiting
+eight seconds for a sidenav that never came: THE APP DID NOT RENDER on
+the recipe's server: its index 1,172 bytes with NO SCRIPT (the web-
+bundle-not-embedded placeholder); THE CLONE's DIST EMPTY: part A's
+`just build` had embedded the bundle into ITS binary and cleaned the
+generated embed behind it, so the journey recipe's fresh Go build
+produced a server with no web app. THE PRODUCT BLAMELESS: the same
+cells green in three landing checks tonight (whose helper always runs
+the web build and the embed before its Go build: the step the master's
+part-b invocation skipped). THE RIG, CORRECTED: the wasted leg stopped
+by its session id (its journey server by provenance); the embed step
+run by hand in the clone with its private install (the web build, then
+the embed: 217 files written; the dist index-DuCcMZBY.js); PART B2
+STARTED at 01:11 on db31ec12: the remaining legs (journey, dogfood-loop,
+dogfood-clean, the web tests, the web build, the docs); its server
+serving its bundle within the half minute; the attach picker's panel
+answering inside the gutter at once. TWO LESSONS FOR THE RIG, ledgered:
+the gate's recipes assume a self-contained clone (a real install AND the
+embedded bundle present when a recipe builds its own server): the
+landing helper's order is the law for any clone that would run them; and
+a stale slot file must be cleared BEFORE a wait begins, never under a
+helper's loop (the loop stumbled and lived). STAGE B's FIX ROUND (the
+implementer; two files, plus 15 minus 14): F1 the registry settle's poll
+returns a string (settled, or the gap and the growth count) and asserts
+it: the clean run eight of eight; the un-injected baseline's gaps
+traced; the 400 px injection green with its numbers (flat: 230, nought,
+320, two growths; grouped: 246, 35, nought, 320, three); THE NEVER-
+CLOSES MUTANT RED AT 8 s PRINTING BOTH: gap 637 px after 10 growths;
+the growth-removed mutant red: gap 230 px after nought growths. F2 the
+tracked mount's spec: the post-afterEach assertions inside the first and
+second tests through onTestFinished; the shared spy and the third test
+gone: whole two passed; each test in isolation passed; shuffled with
+three seeds (one reversed) passed; the skip-dropped mutant red at test
+two (unmount called twice for once); the unmount-dropped mutant red at
+test one (a layer left on the stack). THE GATES: the touched unit specs
+193 passed in seven files; the types, eslint, the vocabulary, typos,
+validate, the deltas check. LANDED (6409bdc3; the master's cells 193
+green in seven files; eslint; typos). THE SUPERSEDED CHECK on the pre-
+fix commit stopped (its wrapper had waited half an hour behind a stale
+slot); THE FINAL CHECK QUEUED on the fix commit; THE RE-REVIEW OPENED
+(GLM-5.3: the two fixed spots only). THE ROSTER: RUNNING one (that re-
+review); the battery a process. IN FLIGHT: one (the second test batch,
+its fix round landed).
