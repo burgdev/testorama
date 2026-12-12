@@ -33179,3 +33179,32 @@ against a design at 398 of 400 lines: THE LANE's, not the master's hand
 onto the tip; no delta moves). The reviewer archived. THE ROSTER: RUNNING
 two on GLM-5.4 (the product batch's fix round; this fold round). IN
 FLIGHT: two. THE CUT: waiting on the owner's word.
+
+## Beat (08:46, Dec 12): THE THIRD TEST BATCH's SPEC SEALED (81751fbf: two folds at five sites, the design 398 of 400); its lane archived; ITS IMPLEMENTATION OPENED; the product batch's fix round running
+
+THE FOLDS (the lane; two files edited in place; landed by the master's
+hands blob for blob): the reversed-teardown mutant named to let the yaml
+reload fire past the watcher's 250 ms debounce before the directory is
+deleted (row 3c and task 3.5); the pre-Escape count read made IMMEDIATE
+(section 3.3, row 3d, tasks 3.4 and 3.5: a retrying toHaveCount can no
+longer mask the dropped wait); no delta moved (the rooted assembler's
+check from the worktree lost nought); THE DESIGN 398 LINES; validate
+strict; typos at the recorded two. THE SPEC APPROVED AND SEALED; its lane
+ARCHIVED (A7). ITS IMPLEMENTATION OPENED (GLM-5.4; its own clone; port
+8985): the three server tests by the load contract (the import's status
+wait with its quiet and multiple measured; the mute's far-future until
+with the Rebind backdate; the flood guard's barrier-aligned wave with
+its refill poll and its broken-refill mutant); the cadence pin's fixture
+(top-level imports, the boot fetch settled, the abort-aware global stub
+restored and asserted, the pre-tick assertion at 44,699 after the 300 ms
+settle); the four journey cells' preconditions (the badge self-minted
+with an exact-pathname match; the switcher's immediate count read under
+the standard bound; the plugin teardown's strict order with its two
+mutants; the cursor-after-filter cell); the nineteen void awaits; the
+seventeen regex rows; the rig for the load-class proofs and isolated
+runs only; fourteen zone files, tests alone, the no-pixel and no-Go-
+product proofs; a code review owed at its landing, no UI review. THE
+ROSTER: RUNNING two on GLM-5.4 (the product batch's fix round; this
+implementation). IN FLIGHT: two (one in code, one in spec). THE CUT:
+waiting on the owner's word (every gate leg green on 864f1572; the tip
+closed).
