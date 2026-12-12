@@ -32418,3 +32418,65 @@ spec's lane (its clone reset onto the tip; the deltas through its
 assembler; A4 kept). The reviewer archived. THE ROSTER: RUNNING two on
 GLM-5.4 (the inline cancels' round 1; this fix round). IN FLIGHT: two.
 THE CUT: waiting on the owner's word.
+
+## Beat (04:51, Dec 12): THE COMPARE SHELL's FIX ROUND LANDED (129be951: the gate's letter mended; three blocks re-cut, no word lost); its round 2 opened; THE INLINE CANCELS' SPEC FIX-FIRST IN ROUND 1 (four items; the filter bar's two handlers TAKEN IN by ruling; the assembler's root); the fix round with its lane
+
+THE COMPARE SHELL's FIX ROUND (the lane; its clone reset onto the tip;
+the five landed files edited in place; landed by the master's hands blob
+for blob): F1 THE GATE's LETTER: the composite fill gains an explicit
+row-hover branch reading the alpha-hex literal alone (mirroring the
+diff-subtle branch; pressed untouched; beside pressed gone from every
+file); the H-fill row pins a token-hued and a two-token color-mix drift
+on the row-hover token (skipping H3 to H5) and the mutant m-row-hover;
+scenario 5 carries its AND mutant clause (the fall-through to the mix
+readers reds the fail-closed pin). F2 H5's declared fill the same
+derivation as H3 and H4 (the row's own hover declaration): the shape
+mutant drops H5 to 10.19 and 4.85; task 1.2 names the source-law pin's
+red on the unedited file. F3 the design's journey row and the compare
+delta's scenario 2 qualified (under the shape mutant in the dark: both
+words on a plain row at 1440 and 390; the run link alone on the base row
+at 1440; at 390 it clips to zero width). THE DELTAS (verified against
+the tip and the worktree): the ratchet block 412 gained; the resolver
+block 213; the compare quiet word 675: lost NOUGHT words and nought
+characters; THE DESIGN 333 LINES. THE MASTER's GREP on the staged tree:
+beside pressed nought left; the mutant named three times; the deltas'
+check lost nought; validate; the vocabulary; typos. LANDED (129be951).
+ROUND 2 OPENED (GLM-5.4: the branch's mirror exact against the landed
+composite; the mutant's red; H3 to H5 one derivation; the qualified
+claims true to the lane's measure files; the deltas; A4). The lane
+parked.
+
+THE INLINE CANCELS' ROUND 1 (GLM-5.4; PRE-REVIEW; a full-tree audit of
+115 Escape hits with nought missed, the seven consumers of the key
+registry read, the delta checked and diffed lost nought): FIX-FIRST,
+FOUR items. SOUND: the architecture; the struck-layer against guarded-
+inline split; the keyup-to-keydown move (no test depends on keyup); the
+defect header's keydown-only scoping; the registry's one-line entry
+gate (bubble phase after the capture-phase close: it cannot blind the
+engine); the zones disjoint. THE ITEMS: F1 THE LAW's LETTER FALSE OF THE
+TREE: the delta's normative claim covered TorFilter.vue (outside the
+zone): its text-mode handler checks only isComposing (no consumed-key
+mark, no preventDefault) and its input handler omits preventDefault: the
+lane had returned it in its design 8d; AND THE ASSEMBLER's ROOT
+HARDCODED to the lane's clone (no root argument: task 6.1 would
+silently check the frozen clone, never the repo: the hand's law broken
+by a tool). F2 THE SHARED PRIMITIVE's HAZARD: the key registry's seven
+consumers (the app, the defects keymap, the dashboard board, the
+builder's mod-true save and undo, the compare shell, the compare filter
+bar, the keyboard help with its layer scope): the hazard named two; the
+capture-against-bubble non-blinding invariant unnamed; the pin P12
+holding neither an open layer nor a mod-true binding under a
+composition. F3 the pins' letters (P8 says no PUT on blur: the code
+sends PATCH; P11 without a home, scheduled after the tasks that strip
+the handlers it reads; P3 to P10's mutants omitting preventDefault
+dropped; J3 omitting a real-Escape close guard). F4 the seven returned
+items without owners or slugs (8a the defect header's saveRename blur
+bug; 8f the keyup-enter beside the keydown-enter). THE MASTER's RULING
+on F1: the filter bar's two handlers TAKEN INTO the change (the picker
+batch landed and closed: its files free; the same class, the same
+guard, their own pins and mutants: the letter whole at the landing);
+the assembler rooted (a root argument; the worktree the default). The
+fix round with the lane; A4 to hold (351 lines: the hazards yield to
+the pins if the cap presses). The reviewer archived. THE ROSTER: RUNNING
+two on GLM-5.4 (this fix round; the compare shell's round 2). IN
+FLIGHT: two (both in spec). THE CUT: waiting on the owner's word.
