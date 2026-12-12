@@ -33069,3 +33069,41 @@ with the spec's lane (its clone reset onto the tip; the deltas through
 its rooted assembler; A4 kept at 400 or fewer). The reviewer archived.
 THE ROSTER: RUNNING two on GLM-5.4 (the product batch's round 1; this
 fix round). IN FLIGHT: two. THE CUT: waiting on the owner's word.
+
+## Beat (08:34, Dec 12): THE THIRD TEST BATCH's FIX ROUND LANDED (85338095: all five items; the design 398 lines; three blocks, no word lost); its round 2 opened
+
+THE FIX ROUND (the lane; its clone reset onto the tip; four files edited
+in place; landed by the master's hands blob for blob): F1 the pre-tick
+silence on THE MOUNT's CLOCK: the cell advances 44,699 after its 300 ms
+boot settle (44,999 elapsed from the fake t equals nought inside the
+mount, one ms before the tick at 45,000) asserting the count unchanged,
+then 1 ms to the tick; the stub-dropped mutant in row 2 and task 2.2
+(the unstubbed fetch's four failures into the polling before the tick).
+F2 the teardown in STRICT ORDER: the plugin directory deleted first, the
+yaml rewritten second, the plugins list polled until the id disappears
+third; row 3c and task 3.5 pin the dropped and the reversed teardown
+mutants (the id left active); the delta through the assembler. F3 the
+nav cell's response wait requiring GET and the exact pathname,
+anchored. F4 the sibling test named from the file everywhere (the wrong
+name nought left by the master's grep) and the backdate as a Rebind
+statement. F5 the quiet-box note naming its build; the raw sixty-second
+deadline restored under the race rig as a mutant; the refill-broken
+mutant (the limiter's refill zeroed under a short bound: the wait reds
+naming its what, bound, quiet and multiple); the run switcher's two
+concrete mutants (a six-second delay redding the old five-second fact
+while the config's eight passes; a 500 ms scope-off delay redding an
+immediate pre-Escape count when its wait is dropped). A TOOLING NOTE by
+the lane: its void-await checker's root resolved (the nineteen in five
+files confirmed). THE DELTAS (the rooted assembler from the worktree):
+test-strategy's tiers 672 to 869; its timing bound 501 to 693; journey-
+battery's preconditions as the record states: lost NOUGHT; THE DESIGN
+398 LINES (two under the cap). THE MASTER's GATES on the staged tree:
+validate strict; the vocabulary; typos at the recorded two; the
+arithmetic named three times; the wrong symbol nought. LANDED
+(85338095: four files). ROUND 2 OPENED (GLM-5.4: the arithmetic against
+the product's own registration; the teardown against the host's
+discovery and the watcher (is the poll sufficient; is the rewrite itself
+reload-triggering); the anchored match; the symbol's existence; each new
+mutant's arithmetic; the deltas; A4 at 398). The lane parked. THE
+ROSTER: RUNNING two on GLM-5.4 (the product batch's round 1; this round
+2). IN FLIGHT: two. THE CUT: waiting on the owner's word.
