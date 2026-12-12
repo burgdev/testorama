@@ -32381,3 +32381,40 @@ returned; the zones disjoint from the compare shell's). The spec's lane
 parked until the verdict. THE ROSTER: RUNNING two (the two round-1
 reviews on 5.4); two spec lanes parked. IN FLIGHT: two (both in review).
 THE CUT: waiting on the owner's word (every gate leg green on 864f1572).
+
+## Beat (04:47, Dec 12): THE COMPARE SHELL's SPEC FIX-FIRST IN ROUND 1 (three items: a logic defect in the gate's letter; a pin's wiring; a journey cell's honesty); the fix round with the lane; the inline cancels' round 1 running
+
+THE REVIEW (GLM-5.4; round 1; PRE-REVIEW; no server): FIX-FIRST, three
+items, one pass. WHAT IT RAN: the assembler's check against the worktree
+(two MODIFIED in design-system, one in web-ui-compare: lost nought;
+gained 553 and 660); its own word and character diff of the three blocks
+(gained 412, 141 and 660 words; lost nought words and nought characters);
+validate strict; the vocabulary; typos. VERIFIED SOUND: H1 and H2 (the
+one-rule trap at 5.51 light and 4.10 dark), H3 and H4, the shape and
+order mutants, the 7a pins with their five mutants, item 2's row-hover
+ruling and its refused alternatives, the eight-line grouped rule the
+anatomy spec pins untouched, no visual baseline for either component,
+the twelve known lists empty with no waiver, five returned items with
+owners, the zones disjoint from the inline cancels' spec. THE THREE
+ITEMS: F1 A LOGIC DEFECT IN THE GATE's LETTER: the design, task 1.1 and
+the design-system delta's second block told the new row-hover fill kind
+to sit beside pressed in the gate's fill kinds and slot map, yet the
+delta's scenario requires a color-mix wash on the row-hover token to
+skip and red the walk: the gate's composite fill has NO per-kind branch
+for pressed (a color-mix drift falls through the two mix readers and is
+MEASURED: only the diff-subtle kind has a per-kind guard): the fix an
+explicit row-hover branch reading the alpha-hex literal alone (pressed
+untouched), its two drift pins and the mutant in the design and the
+task, the delta re-cut. F2 H5's declared-fill wiring left implicit (its
+mutant needs H5's first layer derived from the row's own hover
+declaration) and task 1.2's red oracle to say that H2's source-law pin
+reds on the unedited file while its ratio pin passes until its mutant.
+F3 THE 390 HONESTY: the lane's own measure files show the base-row axe
+at 390 reads four nodes (the run link clips to zero width beside the
+current chip): under the shape mutant the dark axe fires on the base row
+at 1440 alone and on the plain row at both widths: the design's journey
+row and the compare delta's scenario qualified. THE FIX ROUND with the
+spec's lane (its clone reset onto the tip; the deltas through its
+assembler; A4 kept). The reviewer archived. THE ROSTER: RUNNING two on
+GLM-5.4 (the inline cancels' round 1; this fix round). IN FLIGHT: two.
+THE CUT: waiting on the owner's word.
