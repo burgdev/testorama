@@ -33208,3 +33208,51 @@ ROSTER: RUNNING two on GLM-5.4 (the product batch's fix round; this
 implementation). IN FLIGHT: two (one in code, one in spec). THE CUT:
 waiting on the owner's word (every gate leg green on 864f1572; the tip
 closed).
+
+## Beat (08:48, Dec 12): THE PRODUCT BATCH's FIX ROUND LANDED (23d748bb: all six items; the engine's esc-only-when-dirty flag with its pin; the login's macrotask submit guard; the design 379 lines; seven blocks, no word lost); its round 2 opened
+
+THE FIX ROUND (the lane; nine files edited in place; landed by the
+master's hands blob for blob): F1 THE ENGINE GRANTED AND TAKEN:
+`LayerOptions.escOnlyWhenDirty` in ui/layers.ts: the engine's own
+Escape returns early BEFORE preventDefault and the close when the top
+layer carries the flag and is not dirty; the board's draft layer passes
+it; EVERY OTHER pushLayer caller (the dialog, the sheet, the fullscreen,
+the popover) read and named untouched; a layer stacked above the draft
+still consumes the Escape; THE UNIT PIN P2a in the layers spec (clean:
+unprevented; dirty: consumed with the dirty ask; a layer above: still
+consumed), P2b in the dashboard keyboard spec, J2's clean and dirty
+legs; the web-ui-dashboards and design-system deltas synchronized. F2
+THE LOGIN: the keydown left unprevented for the OS input method when
+the Enter stands down (isComposing, the 229 keyCode or a consumed key)
+and A MACROTASK-SCOPED GUARD armed at that Enter (cleared by a zero
+timeout, never a microtask; cleared on unmount) that the form's submit
+handler checks: Chromium's trailing native submit DROPPED while a real
+Enter and the Sign-in button each submit once (the reviewer's own
+timing honored: the submit after the microtasks and before the zero
+timeout: the guard still armed at it); P14 in the auth spec with its
+two mutants (the guard dropped; narrowed to a microtask); J4 under a
+real composition with the auth routes mocked; the stale citation
+replaced by the reviewer's proofs. F3 THE TWO BROWSER ROADS named
+(isComposing for Chromium and Firefox during a composition; the 229
+keyCode for Safari and the legacy CJK methods, where compositionend
+fires before the confirming Enter and Vue's key modifier still matches
+on the key) in the design, its hazard and the delta; the markdown
+editor's return aligned. F4 THE SHARED SPEC FILE (the filter groups
+editor's spec: a one-line void-await drop owned by the test batch in
+flight) given a SERIALIZATION GATE (Hard Rule 3: never both lanes at
+once; the test batch lands first and this lane rebases, or the master
+hands off): THE MASTER WILL ENFORCE IT at this batch's opening. F5 the
+journey leg J5 re-founded (the editor's read-only state under auth none
+with the routes mocked; a Go test G3 on the single-admin server owning
+the live cascade). F6 the pin and the layout arithmetic tightened. THE
+MASTER's GREP on the staged tree: the flag named sixteen times across
+the design and the deltas; the guard five; the deltas' check from the
+worktree lost NOUGHT (seven blocks in six capabilities); THE DESIGN 379
+LINES; validate; the vocabulary; typos. LANDED (23d748bb: six files
+changed of the nine). ROUND 2 OPENED (GLM-5.4: the engine's early
+return placed before both the mark and the close; the flag false by
+default with no caller but the board; the login's guard against the
+reviewer's timing; the two roads true of the installed Vue; the gate's
+order; J5 and G3 observable; the deltas; A4). The lane parked. THE
+ROSTER: RUNNING two on GLM-5.4 (the test batch's implementation; this
+round 2). IN FLIGHT: two. THE CUT: waiting on the owner's word.
