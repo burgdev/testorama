@@ -1,0 +1,148 @@
+# Tasks — fix-attachment-echarts-sanitize
+
+Security product fix (HIGH). Zones: `AttachmentChip.vue` option path +
+unit spec (`Z1`), `web/tests/security/` cells ordered AFTER
+`fix-security-browser-suite` lands (`Z2`), security delta (`Z3`). Lane
+law (AGENTS.md): NEVER run `pnpm install` while `web/node_modules` is a
+symlink; `dev lint` ONCE at the end; never commit (the master lands by
+strict pathspec). Code cited by symbol; test mechanics are the
+implementer's (A4). Every task's evidence lands under
+`$HOME/.tmp-ci/<lane>-logs/`.
+
+## 0. Baseline & ordering check (before any edit)
+
+- [ ] 0.1 Confirm `web/tests/security/sanitize-option-grammar.spec.ts`
+      passes (`pnpm exec vitest run --maxWorkers=2
+      tests/security/sanitize-option-grammar.spec.ts`: 18 passed) and
+      `tests/attachmentHtmlRender.spec.ts`,
+      `tests/attachmentChipVerbs.spec.ts`, `tests/echartsProbe.spec.ts`
+      pass.
+- [ ] 0.2 Verify ordering against `fix-security-browser-suite`: confirm
+      this lane is rebased on landed `fix-security-browser-suite` before
+      editing `Z2` (`web/tests/security/`). If security priority forces
+      landing ahead of `fix-security-browser-suite`, follow design §3's
+      explicit contingency and record it in the handoff.
+
+## 1. Z1: `web/src/components/report/AttachmentChip.vue` (design 1)
+
+- [ ] 1.1 Import `OptionUnsafeError` and `sanitizeOption` from
+      `@/lib/metricCharts`.
+- [ ] 1.2 In `loadText`, clear `echartsError` on start, keep `JSON.parse`
+      and `sanitizeOption` in separate `try/catch` blocks, and route BOTH
+      explicit `kind === 'echarts'` and shape-probed
+      `looksLikeEchartsOption(json)` options through `sanitizeOption(json)`
+      ONCE at parse time before assigning `echartsOption`.
+- [ ] 1.3 On `OptionUnsafeError` or `RangeError` from `sanitizeOption`:
+      keep `echartsOption` `null` (`<VChart>` never mounts) and set
+      `echartsError` to a clear sentence-case, em-dash-free named refusal
+      message. Rethrow any other unexpected error outside the JSON-parse
+      catch block.
+- [ ] 1.4 Update `effectiveKind` so it returns `'echarts'` when
+      `echartsOption` OR `echartsError` is set, and update
+      `hasRenderedView` to check `effectiveKind` so BOTH declared and
+      shape-probed ECharts attachments expose the `Source code` /
+      `Rendered view` switch (`CodeViewer`, inert text).
+- [ ] 1.5 Keep `themedEchartsOption` merging ONLY the house's own theme
+      defaults (`textStyle.color`, `CATEGORICAL_PALETTE`) strictly AFTER
+      sanitization, with `!Array.isArray(opt.textStyle)` guarded and zero
+      `tooltip` override.
+- [ ] 1.6 Add an explicit `echartsError` branch inside the `TorFullscreen`
+      modal (`att-modal`) when `effectiveKind === 'echarts' && !sourceMode
+      && echartsError`, rendering `<p class="att-text-err" role="alert"
+      data-testid="echarts-error">{{ echartsError }}</p>` before the raw
+      `CodeViewer` fallback.
+- [ ] 1.7 In `watch(href)`, reset `echartsOption = null`, `echartsError =
+      ''`, `sourceMode = false`, and increment `seq` alongside `urlSeq` so
+      reused chips and racing fetches never leak option or error state.
+
+## 2. Z1: Unit pin `web/tests/attachmentEchartsSanitize.spec.ts` (design 5, U1–U6)
+
+- [ ] 2.1 Pin U1 (`EVALISH` strings: run-6 PoC, `=>`, `eval(`, `function`;
+      prototype-pollution keys `__proto__`, `constructor`, `prototype` at
+      top level and nested): `echarts-error` (`role="alert"`) visible in
+      both inline preview and fullscreen modal, `<VChart>` never mounts,
+      `Source code` toggle switches to inert `CodeViewer`.
+- [ ] 2.2 Pin U2 (HTML-only formatters without `EVALISH`, omitted
+      `renderMode`, explicit `renderMode: 'html'`, per-series
+      `series[].tooltip`, `axisPointer.tooltip`): `<VChart>` receives
+      `renderMode: 'richText'` and `confine: true` on every tooltip at
+      every depth.
+- [ ] 2.3 Pin U3 (shape-probed `application/json` via
+      `looksLikeEchartsOption` for both HTML-only hardening and `EVALISH`
+      / `__proto__` refusal + `Source code` toggle; plain non-chart
+      `application/json` carrying `"function"` stays `text` with zero
+      refusal).
+- [ ] 2.4 Pin U4 (theme tokens `textStyle.color` and `CATEGORICAL_PALETTE`
+      applied in light AND reactive dark flip AFTER sanitization, user
+      `textStyle` wins key-by-key, array `textStyle` guarded,
+      `tooltip.renderMode === 'richText'` + `confine === true` preserved).
+- [ ] 2.5 Pin U5 (adversarial deep nesting `RangeError` and non-object
+      JSON root `[1, 2]` fail closed to `echarts-error` with no `<VChart>`
+      and no stuck `echarts-loading`).
+- [ ] 2.6 Pin U6 (`href` change resets `echartsOption`, `echartsError`,
+      and `sourceMode` cleanly).
+
+## 3. Z2: Security browser cells (design 3 & 5, E1–E3; post-`fix-security-browser-suite`)
+
+- [ ] 3.1 Extend `web/tests/security/probe-init.js` with hostile ECharts
+      attachments on `run-probe` (`att-echarts-run6`, `att-echarts-html`
+      carrying same-origin `/__beacon`, cross-origin `http://exfil.test/__beacon`,
+      `onerror` `<img>`, and per-series HTML tooltip, plus
+      `att-echarts-shape` bare `application/json`).
+- [ ] 3.2 Extend `web/tests/security/security.e2e.ts` with attachment
+      ECharts regression cells across `CSP=none`, `CSP=go`, and
+      `CSP=nginx`: pin E1 (`EVALISH` refusal, zero `<canvas>`, zero DOM
+      injection, zero beacons, zero JS, zero CSP errors), E2 (HTML-only
+      canvas `richText` tooltip with live ZRender `TSpan`, `renderMode ===
+      'richText'`, `confine === true`, zero injected `<img>`, zero
+      same-origin and zero cross-origin beacons, zero JS, zero CSP
+      errors), and E3 (shape-probed `application/json`).
+- [ ] 3.3 Update `web/tests/security/README.md` with the new ECharts
+      attachment regressions.
+- [ ] 3.4 Run the entire Playwright security suite (`TOR_SEC_PORT=<port>
+      pnpm exec playwright test -c tests/security/playwright.config.ts`):
+      confirm all cells pass with 0 failures.
+
+## 4. Mutants logged (A9: reviewer re-runs them; design 5)
+
+- [ ] 4.1 Mutant `drop-sanitize` (temporarily assign raw `json` without
+      `sanitizeOption` in `AttachmentChip.loadText`): confirm U1, U2, U3,
+      E1, and E2 red; restore and confirm green.
+- [ ] 4.2 Mutant `drop-harden` (temporarily bypass `hardenTooltip` while
+      keeping `walk` check): confirm U2 and E2 red (DOM injection +
+      beacons under `none`/`go`/`nginx`, JS under `none`); restore and
+      confirm green.
+- [ ] 4.3 Mutant `drop-shape-probe-sanitize` (temporarily skip
+      `sanitizeOption` on the `kind === 'text'` branch): confirm U3 and E3
+      red; restore and confirm green.
+- [ ] 4.4 Mutant `drop-fullscreen-error` (temporarily remove modal
+      `echartsError` branch): confirm U1's fullscreen leg reds; restore
+      and confirm green.
+- [ ] 4.5 Mutant `drop-href-reset` (temporarily drop `echartsOption` /
+      `echartsError` reset in `watch(href)`): confirm U6 reds; restore
+      and confirm green.
+
+## 5. Standing journeys, visual evidence (A18) & final gates
+
+- [ ] 5.1 Build embedded binary in the lane clone (manual steps under
+      `scripts/compile-slot.sh`, no `pnpm install`) and run standing
+      journeys against a backgrounded server (pid recorded, streams
+      closed, exe/cwd-checked stop): `web/tests/journey/attachments.e2e.ts`
+      (J1) and `web/tests/journey/report-attachments-sheet.e2e.ts` (J2)
+      green.
+- [ ] 5.2 Capture before/after visual pairs for UI review (A18): benign
+      ECharts attachment tooltip (`richText` on canvas, light + dark) and
+      refused unsafe attachment (inline preview, fullscreen modal, and
+      `Source code` toggle, desktop 1440 + phone 390).
+- [ ] 5.3 Verify `git diff --name-only` stays strictly inside Z1 + Z2 +
+      Z3 (`web/src/lib/metricCharts.ts`, `sanitize-option-grammar.spec.ts`,
+      and `serve-src.mjs` untouched).
+- [ ] 5.4 Run final gates:
+      - `pnpm exec vitest run --maxWorkers=2 tests/attachmentEchartsSanitize.spec.ts tests/attachmentHtmlRender.spec.ts tests/attachmentChipVerbs.spec.ts tests/echartsProbe.spec.ts tests/security/sanitize-option-grammar.spec.ts`
+      - `bash scripts/token-lint.sh`
+      - LAW specs: `pnpm exec vitest run --maxWorkers=2 tests/glyphLaw.spec.ts tests/designSystemLaw.spec.ts tests/reportTypeFloor.spec.ts`
+      - `cd web && pnpm run check` (vue-tsc)
+      - `openspec validate fix-attachment-echarts-sanitize --strict`
+      - `python3 ~/.tmp-ci/aes-spec-logs/build-deltas.py --root . --check`
+      - `bash scripts/check-vocabulary.sh`
+      - `dev lint` ONCE at the end.
