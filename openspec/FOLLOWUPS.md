@@ -33316,3 +33316,45 @@ inhibitor held; the compile slots free; the tree clean and pushed
 file by the gate. NOTHING OWED: no verdict unledgered, no lane to wake;
 the cut waiting on the owner's word (every gate leg green on 864f1572;
 the tip closed).
+
+## Beat (09:41, Dec 12): THE THIRD TEST BATCH IMPLEMENTED AND LANDED (e11dc9e0: fourteen test files, no product file; the three server tests green in all four settings after failing under the race rig before; the cadence pin's fixture); its check and review running; THE GATE OPENED for the product batch's lane
+
+THE IMPLEMENTATION (GLM-5.4; one commit; FOURTEEN test files: three Go,
+three web unit specs, eight journey specs; the web source and the non-
+test Go files untouched). ITEM 1 THE THREE SERVER TESTS: red on the tip
+under the rig with the race detector (the import 101.8 s: never done
+within its minute, 301 imported, the status running; the flood guard
+53.7 s: the flood beyond the burst answering four; the mute's
+visibility under a 300 ms hold: the list empty) and green alone and
+under the rig without the race detector; AFTER: the import's status
+wait through the wait helper (quiet 7 s, multiple 50, its last state
+logged on failure: the margin 855 times alone, 48 under the race
+detector, 147 under the rig); the mute's far-future until with the
+Rebind backdate and three polls through the helper; the flood guard's
+presigned barrier-aligned wave of eighty (no fatal in a worker; the
+envelope and Retry-After asserted on the test goroutine; a refill poll
+at 22 times its bound); GREEN AFTER IN ALL FOUR SETTINGS (alone non-race
+0.46, 0.73 and 1.36 s; alone race 8.0, 8.0 and 14.0; the rig non-race
+2.4, 3.1 and 4.6; the rig race as the record states). ITEM 2 the
+cadence pin's fixture (top-level imports; the boot fetch settled in the
+mount; the global fetch stub restored and asserted; the pre-tick
+silence at 44,699 after the 300 ms settle then 1 ms): the cell green by
+name on a quiet box. ITEM 3 the four journey cells' preconditions (the
+badge self-minted; the exact-pathname match; the plugin teardown in its
+strict order; the switcher's immediate count read). ITEM 4 the nineteen
+void awaits; ITEM 5 the seventeen regex rows; every mutant red. THE
+MASTER's CELLS on the staged tree: the three web unit specs 49 passed,
+no unhandled error; THE THREE SERVER TESTS ALONE on the worktree green
+in 1.99 s; eslint; validate; typos; the deltas' check lost nought.
+LANDED (e11dc9e0: no overlap). ITS TRAIN CHECK RUNNING (port 8975); ITS
+CODE REVIEW OPENED (GLM-5.4: each wait's quiet and multiple named, no
+deadline widened blindly; the stub's eighth-law compliance; the
+journey cells' preconditions and their mutants; the checker and the
+audit's counts; A18; no UI review owed). THE GATE OPENED: the product
+batch's lane told (its running turn steered) that the shared file has
+landed: it rebases onto the new tip when it reaches that item and takes
+the file on top of the landed line. THE ROSTER: RUNNING three on
+GLM-5.4 (the product batch's implementation; this code review; the
+test batch's implementer parked until its close); the check a process.
+IN FLIGHT: two (the test batch in review; the product batch in code).
+THE CUT: waiting on the owner's word.
