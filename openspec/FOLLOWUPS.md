@@ -34428,3 +34428,58 @@ GLM-5.4 (the attachment's implementation; this round 3); two implementers
 parked. IN FLIGHT: three (the attachment in code; the gates batch in
 review; the suite awaiting its train check). THE CUT: waiting on the
 lanes, the PR's green, and the owner's merge.
+
+## Beat (15:06, Dec 12): THE GATES BATCH's ROUND 3: A NEW LOGIC DEFECT THE SECOND FIX ROUND INTRODUCED (the aggregator omitted the web job: a red web suite would leave the required check green); the fix round with the lane, one line in three places
+
+THE ROUND 3 (GLM-5.4; the security tier as PRE-REVIEW; reads the new
+shape; the arithmetic recomputed from the box's own Tier-3 measures
+with an empirical two-vCPU ratio from the PR's live web job): FIX-FIRST
+on ONE new logic defect introduced by the second fix round (A5's clause
+met), plus one verbatim doc fold; checks one to four and six to eight
+GREEN. THE RECOMPUTED ARITHMETIC: the checks job 5 to 8 minutes against a
+25-minute step; the release workflow's checks 16 to 19 against 45; the
+six sweep shards (by the box's lower bounds and the named factors) 13 to
+34 minutes against 60-minute steps; the five heavy legs 3 to 18 minutes
+against a 25-minute Go timeout and a 45-minute step; the four server
+shards 4 to 9 minutes a leg at parallel two on two vCPUs; TWO LEGS TO
+WATCH on the PR's own run: the first sweep shard's triage package
+(single-core bound: 13 to 20 minutes against its 20-minute Go timeout:
+1.02 to 1.49 times the margin) and the heavy db leg (14 to 18 against
+25: 1.38 to 1.73): read, not widened blindly. THE SERVER SHARD's
+DISJOINTNESS proven (every server test in exactly one shard by the
+recipe's own listing: 810 tests, 57 carved, 753 in the Tier-2 legs); the
+coverage merge's exact count; the release workflow's order; the local
+law byte-for-byte. THE NEW DEFECT (FF-R3-1: THE GATE WEAKENED): the
+checks recipe dropped its web-vitest leg (delegating the web tests to
+the parallel web job) BUT the ci aggregator omitted the web job from its
+needs and its fail-closed loop: on a PR where the web job fails (a red
+vitest, the types, eslint or the token lint) the SINGLE REQUIRED check
+still exits success and uploads the coverage: the web gate silently
+gone from the PR, against the change's own ci-release delta's letter and
+DEVELOPMENT.md's (the release workflow keeps its web tests inside its
+checks job). THE FIX: the web job in the needs, its result in the map,
+its pair in the loop (nought minutes added to the wall: the web job 13.5
+live against the slowest Go leg's 18 to 31). THE FOLD (VT-1: the
+proposal's arithmetic: the server counts 753 and 810 at the head; the
+triage package's single-core factor 1.5 to 1.9, not 2.5; a note on a
+fourth-shard outlier beside the quiet legs): with the lane (its file).
+The reviewer archived. THE PR's FIRST MATRIX RUN (head 8c9a3041): THE ARITHMETIC HOLDS WHERE
+THE LEGS RAN: the plan 31 s; the checks 5m45s; the sweep legs one, two,
+three and six in 9 to 12 minutes; THE WEB JOB 12m24s (green again on
+this head: its earlier red transient or the head's own); the security
+suite 1m54s; the security gates 6m07s; the self-test; CodeQL both; the
+dependency review. ELEVEN LEGS RED, TWO CAUSES BY THE RUNNERS' OWN
+ANNOTATIONS: (A) EVERY HEAVY LEG (ingest 4m37s, ops 7m14s, query
+6m24s) AND EVERY SERVER SHARD LEG (one to four: 5 to 13 minutes) FAILED
+AT ITS COVERAGE UPLOAD: `No files were found with the provided path:
+/home/runner/.tmp-ci/heavy-*.cover` and `server-shard-*.cover`: the
+profiles never landed where the upload looks (the recipe's path or name
+against the job's env: the tests themselves likely passed: the legs'
+times match the lower bounds); (B) THE SWEEP LEG FOUR OF SIX failed in
+its test step (exit 1 at 16m11s): a real failure or a crash: its log
+waits for the run's end: the lane to measure on this box. BOTH STEERED
+INTO THE LANE's running round (with FF-R3-1): the uploads' path made
+one truth (the recipe's write and the step's read), the sweep leg's
+failing test found and ruled (a gate-config cause fixed here; a test
+defect returned by name with the leg honestly red: never a skip). THE ROSTER: RUNNING two on GLM-5.4 (the attachment's
+implementation; the gates batch's third fix round). IN FLIGHT: three.
