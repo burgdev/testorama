@@ -32728,3 +32728,43 @@ simulated and real: design-system two MODIFIED and web-ui-compare one;
 the demo rebuilt with it; the implementer released). THE ROSTER: RUNNING
 one (the inline cancels' implementation on 5.4); the compare
 implementer parked until its close. IN FLIGHT: two.
+
+## Beat (06:03, Dec 12): THE INLINE CANCELS' GUARD IMPLEMENTED AND LANDED (243d7f75: every site red on the tip with a real composition event and green after; thirty-five of thirty-five mutants red; no style edit); its train check and both reviews running
+
+THE IMPLEMENTATION (GLM-5.4; one commit; TWENTY-ONE files: ten product
+files (the keydown handlers of the consequence strip, the pattern
+editor, the defect header, the filter bar's two, the milestones table,
+three Settings editors; the results sidebar's handler struck; the key
+registry's one line), ten unit specs, one new journey; NO CSS, token or
+layout edit: the master's own count of style lines in the source diff
+nought). THE RED ORACLES on the tip (unit and Chromium composition
+cells on the tip's build): the registry's gate three legs red (an empty
+input's composing Escape, an open layer's, a mod-true binding's) and the
+journey's URL LEAVING THE DEFECT PAGE with the detail hidden; the
+sidebar's popover closed under a composition (its text sevka gone); the
+milestones rename at both tiers and all SIX rename templates (P11 red
+before any edit); the defect header's field gone; the strip, the editor,
+the three Settings editors, the filter bar's two: each red with the
+field gone and the focus on the body. THE AFTER: every pin green (the
+registry twenty of twenty; the sidebar sixteen of sixteen; the
+milestones forty-seven of forty-seven; the header thirty of thirty; the
+rest as the record lists them); the journey's finals green with the
+fields KEPT under a composition and the REAL Escape still cancelling,
+closing and clearing with no patch sent. THE MUTANTS: THIRTY-FIVE OF
+THIRTY-FIVE red (the registry's composing line dropped: three legs; the
+struck handler restored: two; the guard's three parts dropped at each
+site; the bindings' prevent restored; the keyup restored). THE MASTER's
+CELLS on the staged tree: the ten specs with four law specs 537 passed
+in fourteen files, no unhandled error; the token lint; eslint; validate;
+typos. LANDED (243d7f75: no overlap with the compare shell's landing
+beside it). ITS TRAIN CHECK RUNNING (port 8974); ITS CODE REVIEW
+(GLM-5.4: the guard's shape at every site; the registry's one line among
+its seven consumers; the capture-against-bubble invariant; the filter
+law's empty passage; the blur bug left as found) AND ITS UI REVIEW
+(GLM-5.3: every touched surface under a real composition at 1440 and
+390; the registry's URL reads; at rest 0-px) OPENED IN PARALLEL
+(interactions move: both owed). THE COMPARE SHELL's TRAIN CHECK: green
+through its cells and journeys, its unit suite running. THE ROSTER:
+RUNNING four (two reviews on 5.4; the UI review on 5.3; the compare
+shell's check a process); two implementers parked until their closes. IN
+FLIGHT: two (both in review).
