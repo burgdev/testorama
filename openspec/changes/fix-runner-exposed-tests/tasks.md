@@ -112,7 +112,7 @@ only (zero non-test production Go files, zero `web/src/` edits).
 
 ## 7. Master's pre-cut gate (release train committed-tree check, A15/A17 — NOT the focused lane's)
 
-- [ ] 7.1 **Master task (quiet window, before alpha cut)**: run ONE
+- [x] 7.1 **Master task (quiet window, before alpha cut)**: run ONE
       full-battery sweep under `TZ=UTC` on this box (full Go battery
       with embedded web bundle + `web` unit vitest suite); return any
       newly exposed UTC-only failure by name into Slot 4 or a follow-up
