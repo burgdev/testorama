@@ -33373,3 +33373,67 @@ inhibitor held; one stale slot file removed; the tree clean and pushed
 (efa55580). NOTHING OWED: no verdict unledgered, no lane to wake; the
 cut waiting on the owner's word (every gate leg green on 864f1572; the
 tip closed).
+
+## Beat (10:26, Dec 12): THE THIRD TEST BATCH's CODE REVIEW APPROVED (zero defects: every setting re-run on its own clone, the three server tests green under the race rig); THE PRODUCT BATCH IMPLEMENTED AND LANDED (568db7ff: forty-eight files; the engine's flag in five lines; the deleted group's cascade in a transaction; the OpenAPI with its dated copy); its check and both reviews running
+
+THE TEST BATCH's CODE REVIEW (GLM-5.4; PRE-REVIEW; its own clone; its
+server stopped by the recorded script): APPROVED, zero defects, zero
+folds. WHAT IT RAN: the three server tests in ALL FOUR SETTINGS on its
+own clone (alone non-race: 0.65, 1.19 and 1.48 s with their margins
+named, the mute's third poll 136,740 times its bound; alone race: 12.7,
+13.4 and 21.8 s; the rig non-race: 2.9, 3.5 and 5.3 s; THE RIG WITH THE
+RACE DETECTOR: 55.1, 55.9 and 130.9 s: all PASS, the import's margin 4.7
+times its bound under the race rig (named under ten: the contract's
+report line doing its office)); the cadence spec BEFORE (the whole file
+one failed; the cell by name failed) and AFTER (seven passed; the cell
+by name passed in 0.3 s; under the rig seven passed in 55 s); the four
+journey cells on a clean seed (25 passed; no plugin leaked) and on a
+GROWN seed (25 and 17 passed; none leaked); the void-await checker at
+NOUGHT (from ninety-one in thirty-two files two days ago); the deltas'
+check lost nought; validate; the vocabulary; typos; the token lint; the
+implementer's dev lint, types, eslint and its eight-journey run
+verified. THE MUTANTS: the import's raw deadline restored under the race
+rig red at 103.9 s; the rest as the record lists them, each at its pin.
+A18: no product file, no UI review owed. The reviewer archived. THE
+BATCH waits on its train check alone (its journeys running).
+
+THE PRODUCT BATCH (the lane; rebased onto the tip after the gate opened;
+the shared file taken on top of the landed line: both present, 15 of
+15): ITEM 1 the header's renameSettled guard at its three places, AND A
+SECOND ROAD ITS LIVE CELL FOUND: at 390 the engine's own Escape closed
+the whole sheet on a cancel and fired the blur PATCH from the unmount:
+cured by the engine's EXISTING opt-in (the esc-self attribute on the
+title input: a focused element handling its own Escape) and a
+settlement on unmount: the sheet stays, no PATCH; three mutants red.
+ITEM 2 the engine's flag in FIVE LINES (false by default; every other
+caller untouched) with the grid's consumed-key guard: the layers spec
+37 of 37; the keyboard spec 13 of 13; five mutants red. ITEM 3 the three
+search fields as text with the clear-verb pattern. ITEM 4 the eighteen
+Enter bindings and the login's macrotask guard. ITEM 5 the atomic
+delete in the store's transaction, the EXISTS backstop, the assign
+rule, the type widened, G3 green on the single-admin server; the
+OpenAPI and ITS DATED DOCS COPY re-cut (the micro's lesson learned by
+the lane: the docs check green). ITEMS 6 and 7 the touch hover and the
+compare shell's two as absorbed. THE MASTER's GATES on the staged tree:
+644 web cells in 21 files, no unhandled error; go build, vet and the
+auth and query packages' tests green (85 and 136 s); vue-tsc on both
+projects nought lines; the token lint; the docs versions check;
+validate; typos; the deltas lost nought (seven blocks in six
+capabilities); no migration, no baseline moved; the engine's diff read:
+the flag alone. LANDED (568db7ff: forty-eight files, no overlap). ITS
+TRAIN CHECK RUNNING (port 8976); ITS CODE REVIEW (GLM-5.4: the
+transaction's atomicity; the backstop's reads; the flag's callers; the
+esc-self opt-in's effect on a real Escape; each Enter binding's shape;
+the search fields' verbs; the hover's media) AND ITS UI REVIEW (GLM-
+5.3: the cancelled rename at both widths with the sheet kept; the
+board's selection under the ask; the three search surfaces that move;
+the Enter guard probed; the deleted group's readers; the hover sites at
+390 touch; every other surface 0-px at rest) OPENED IN PARALLEL. THE
+LENS: the milestones spec's line (the Vue-less type server's class,
+shifted two lines by Stage B) marked under the key that takes, with the
+fresh measure (vue-tsc over the tests' project: rc nought on the staged
+tree); its Go "undefined" lines the single-file view of one package
+whose tests ran green. THE ROSTER: RUNNING three (two reviews on 5.4;
+the UI review on 5.3); two implementers parked; two checks as processes.
+IN FLIGHT: two (the test batch one check from closing; the product batch
+in review). THE CUT: waiting on the owner's word.
