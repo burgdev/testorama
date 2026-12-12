@@ -81,9 +81,23 @@ protocol-relative (`//host/...`) and bare-relative (`__beacon_rel`) paths.
 Six of seven fire on open with zero hover; same-origin beacons fire live
 under strict `CSP=go` (0 CSP errors) and `CSP=nginx`; cross-origin beacons
 fire live under `CSP=nginx` (0 CSP errors) and emit `img-src` CSP errors
-under `CSP=go`. Closing these two entry points (`image://` strings and own
-`{ image: <string> }` objects; zero uses in `web/src/` or `web/tests/`) is
-part of this change.
+under `CSP=go`.
+
+ROUND-2 BYPASS MEASURE (`~/.tmp-ci/aes-review2-glm54-logs/verify-guard.{log,json}`,
+`verify-decal-and-fix.log`): ECharts 6.1's `createSymbol`
+(`echarts/lib/util/symbol`) strips a leading `empty` prefix and lowercases
+character 6 before its `indexOf('image://') === 0` check (and
+`SliderZoomView` checks unanchored `indexOf('image://') < 0`), so
+`"emptyimage://..."` and `"emptyImage://..."` bypassed an anchored
+`/^\s*image:\/\//i` regex and fired live HTTP beacons on open (zero hover)
+across six registered surfaces: `series[].symbol`, `legend.icon`,
+`dataZoom[].handleIcon`, `gauge` `pointer.icon`, `xAxis.axisLine.symbol`
+array, and `series[].itemStyle.decal.symbol`. Broadening the string match
+to unanchored `/image:\/\//i` (matching `EVALISH`'s unanchored
+`javascript:` posture; zero occurrences in `web/src/` or `web/tests/`)
+refuses 11/11 attack vectors and bypasses while allowing `path://` and
+benign options. Closing these two entry points (unanchored `/image:\/\//i`
+strings and own `{ image: <string> }` objects) is part of this change.
 
 EXHAUSTIVE `VChart` AUDIT (`~/.tmp-ci/aes-spec-logs/grep-vchart.log`):
 across the entire `web/src/` tree, exactly four components (five `<VChart>`
@@ -121,9 +135,10 @@ pin, and its browser security regression cells (ordered after
   - **Rejected by `sanitizeOption` or `assertNoImageUrls`
     (`OptionUnsafeError`) or adversarial nesting (`RangeError`):**
     refuses `EVALISH` strings, prototype-pollution keys, non-object roots,
-    non-finite numbers, AND any `/^\s*image:\/\//i` string or own
-    `{ image: <string> }` object at any depth (ZRender `loadImage`'s two
-    sole entry points). Unlike dashboard widgets or metric prefs, an
+    non-finite numbers, AND any unanchored `/image:\/\//i` string
+    (covering `image://`, `emptyimage://`, `emptyImage://`, and any
+    prefix-stripped symbol transform) or own `{ image: <string> }` object
+    at any depth (ZRender `loadImage`'s two sole entry points). Unlike dashboard widgets or metric prefs, an
     attachment has no built-in fallback chart. The option is refused with
     a named `role="alert"` message (`data-testid="echarts-error"`,
     sentence case, no em-dash) in BOTH the inline preview and the
@@ -140,8 +155,10 @@ pin, and its browser security regression cells (ordered after
     and bumps `seq` so reused chips and racing loads never leak state.
 - **Unit pin (`web/tests/attachmentEchartsSanitize.spec.ts`):** mounts
   `AttachmentChip` against hostile `EVALISH`, prototype-pollution, all
-  seven canvas/richText image-URL vector classes, deep-nesting, HTML-only
-  (top-level, per-series, `axisPointer`, omitted and explicit
+  seven canvas/richText image-URL vector classes plus `emptyimage://` /
+  `emptyImage://` bypasses (including `series[].itemStyle.decal.symbol`,
+  `gauge` `pointer.icon`, and `xAxis.axisLine.symbol`), deep-nesting,
+  HTML-only (top-level, per-series, `axisPointer`, omitted and explicit
   `renderMode: 'html'`), shape-probed `application/json`, fullscreen
   modal, `href`-switch (including stale `blob.text()` race), single-call
   pre-theme sanitization across theme flips, and benign control fixtures;

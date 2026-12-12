@@ -36,8 +36,10 @@ parse time BEFORE the house's chart theme tokens (`textStyle`,
   requests, zero script execution, and zero CSP console errors across
   `CSP=none`, `CSP=go`, and `CSP=nginx`.
 - Options carrying any canvas or richText image-URL reference at any
-  depth — any string matching `/^\s*image:\/\//i` (including
-  `series[].symbol`, `legend.icon`, `dataZoom[].handleIcon`,
+  depth — any string matching unanchored `/image:\/\//i` (including
+  `series[].symbol`, `legend.icon`, `dataZoom[].handleIcon`, `gauge`
+  `pointer.icon`, `axisLine.symbol`, `itemStyle.decal.symbol`,
+  `emptyimage://` / `emptyImage://` prefix-stripped variants,
   protocol-relative `image:////...`, and bare-relative paths) OR any
   object with an own string `image` property (including root
   `backgroundColor`, hardened `tooltip.backgroundColor`, `axisLabel` /
@@ -111,9 +113,11 @@ parse time BEFORE the house's chart theme tokens (`textStyle`,
 #### Scenario: Canvas and richText image-URL vectors in ECharts attachments are refused
 - **WHEN** a viewer opens an uploaded `application/vnd.echarts+json`
   (`*.echarts.json`) or shape-probed `application/json` chart
-  attachment carrying an `image://` string (`series[].symbol`,
-  `legend.icon`, `dataZoom[].handleIcon`, including protocol-relative
-  or whitespace/case variants) or an own `{ image: <string> }` object
+  attachment carrying an `image://` substring (`series[].symbol`,
+  `legend.icon`, `dataZoom[].handleIcon`, `gauge` `pointer.icon`,
+  `axisLine.symbol`, `series[].itemStyle.decal.symbol`, including
+  `emptyimage://` / `emptyImage://`, protocol-relative, or
+  whitespace/case variants) or an own `{ image: <string> }` object
   (root `backgroundColor`, hardened `tooltip.backgroundColor`,
   `axisLabel`/`label` `rich.*.backgroundColor`,
   `series[].itemStyle.color`, or root `color[]` pattern, with

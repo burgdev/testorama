@@ -32,9 +32,11 @@ implementer's (A4). Every task's evidence lands under
 - [ ] 1.1 Import `OptionUnsafeError` and `sanitizeOption` from
       `@/lib/metricCharts`, and add the iterative helper
       `assertNoImageUrls(option)` inside `AttachmentChip.vue` refusing
-      any string matching `/^\s*image:\/\//i` and any plain object with an
-      own string `image` property at any depth by throwing
-      `OptionUnsafeError` (allowing `path://` vector symbols).
+      any string matching unanchored `/image:\/\//i` (closing `image://`,
+      `emptyimage://`, `emptyImage://`, and any prefix-stripped symbol
+      variant) and any plain object with an own string `image` property
+      at any depth by throwing `OptionUnsafeError` (allowing `path://`
+      vector symbols).
 - [ ] 1.2 In `loadText`, clear `echartsError` on start, read `const
       rawText = await blob.text()` and re-check `if (mySeq !== seq) return`
       BEFORE assigning `text.value` or parsing, keep `JSON.parse` and
@@ -98,14 +100,18 @@ implementer's (A4). Every task's evidence lands under
 - [ ] 2.6 Pin U6 (`href` change resets `echartsOption`, `echartsError`,
       and `sourceMode`, and a stale `blob.text()` resolving after `href`
       changes cannot overwrite the new attachment's option or error).
-- [ ] 2.7 Pin U7 (all 7 canvas/richText image-URL vector classes:
-      `series[].symbol: 'image://...'` + whitespace/case/protocol-relative,
+- [ ] 2.7 Pin U7 (all 7 R1 canvas/richText image-URL vector classes PLUS
+      the 6 `emptyimage://` / `emptyImage://` bypass surfaces:
+      `series[].symbol: 'image://...'` / `'emptyimage:///__beacon'` /
+      `'emptyImage://http://exfil.test/__beacon'` + whitespace/case/
+      protocol-relative, `legend.icon`, `dataZoom[].handleIcon`, `gauge`
+      `pointer.icon`, `xAxis.axisLine.symbol` array,
+      `series[].itemStyle.decal.symbol: 'emptyImage://http://exfil.test/__beacon'`,
       root `backgroundColor: { image }` + bare-relative,
       `tooltip.backgroundColor: { image }`, `axisLabel`/`label`
       `rich.*.backgroundColor: { image }`, `series[].itemStyle.color` +
-      root `color[]` `{ image }`, `legend.icon` + `dataZoom[].handleIcon:
-      'image://...'`, and shape-probed `application/json` `{ image }`):
-      all refused via `OptionUnsafeError` -> `echarts-error`
+      root `color[]` `{ image }`, and shape-probed `application/json`
+      `{ image }`): all refused via `OptionUnsafeError` -> `echarts-error`
       (`role="alert"`), `<VChart>` absent inline + fullscreen, `Source
       code` works; vector `path://` symbols still accepted.
 
@@ -121,10 +127,11 @@ implementer's (A4). Every task's evidence lands under
       carrying same-origin `/__beacon`, cross-origin
       `http://exfil.test/__beacon`, `onerror` `<img>`, and per-series HTML
       tooltip, `att-echarts-shape` bare `application/json`, and
-      `att-echarts-imgurl` covering `image://`,
-      `tooltip.backgroundColor: { image }`, and `rich.*.backgroundColor:
-      { image }` with same-origin + cross-origin + bare/protocol-relative
-      URLs).
+      `att-echarts-imgurl` covering `image://`, `emptyimage:///__beacon`
+      and `emptyImage://http://exfil.test/__beacon` on `series[].symbol`
+      and `series[].itemStyle.decal.symbol`, `tooltip.backgroundColor:
+      { image }`, and `rich.*.backgroundColor: { image }` with
+      same-origin + cross-origin + bare/protocol-relative URLs).
 - [ ] 3.3 Extend `web/tests/security/security.e2e.ts` (registering
       `page.route` on `**/__beacon*` and `http://exfil.test/**` to count
       and fulfill beacons cleanly) with attachment ECharts regression
@@ -166,9 +173,11 @@ implementer's (A4). Every task's evidence lands under
       `themedEchartsOption`): confirm U4 reds (unmerged-input check and
       zero-re-calls-on-theme-flip check); restore and confirm green.
 - [ ] 4.7 Mutant `drop-image-url-guard` (temporarily bypass
-      `assertNoImageUrls` in `AttachmentChip.loadText`): confirm U7 and E4
-      red (live beacons fire on open and hover across `none`/`go`/`nginx`,
-      `img-src` CSP errors under `go`); restore and confirm green.
+      `assertNoImageUrls` in `AttachmentChip.loadText`, AND verify
+      re-anchoring `/image:\/\//i` back to `/^\s*image:\/\//i`): confirm
+      U7 and E4 red (live beacons fire on open and hover across
+      `none`/`go`/`nginx`, `img-src` CSP errors under `go`); restore and
+      confirm green.
 
 ## 5. Standing journeys, visual evidence (A18) & final gates
 

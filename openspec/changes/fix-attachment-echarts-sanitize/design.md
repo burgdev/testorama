@@ -65,6 +65,20 @@ Three findings stand out from the measure:
    under `CSP=go` (0 CSP errors) and `CSP=nginx`; cross-origin beacons
    fire under `CSP=nginx` (0 CSP errors) and raise `img-src` errors under
    `CSP=go`.
+5. **Round-2 `emptyimage://` / `emptyImage://` bypass measure
+   (`~/.tmp-ci/aes-review2-glm54-logs/verify-guard.{log,json}`,
+   `verify-decal-and-fix.log`):** ECharts 6.1 `createSymbol`
+   (`echarts/lib/util/symbol`) strips a leading `empty` prefix and
+   lowercases character 6 before `indexOf('image://') === 0` (and
+   `SliderZoomView` checks unanchored `indexOf('image://') < 0`), so
+   `"emptyimage://..."` and `"emptyImage://..."` bypassed `/^\s*image:\/\//i`
+   and fired live beacons on open (0 hover) across 6 surfaces:
+   `series[].symbol` (`sameB=1` all 3 CSPs; `crossB=1` `none`/`nginx`),
+   `legend.icon`, `dataZoom[].handleIcon`, `gauge` `pointer.icon`,
+   `xAxis.axisLine.symbol` array, and `series[].itemStyle.decal.symbol`.
+   Unanchored `/image:\/\//i` refused 11/11 vectors & bypasses while
+   allowing `path://` and clean options (0 hits in `web/src/` or
+   `web/tests/`).
 
 ## 1. Ruling: harden-on-accept, refuse-on-unsafe (D11 & attachment nature)
 
@@ -106,12 +120,14 @@ merges the house's chart theme:
    confine: true }` on every `tooltip` object at any depth, replacing
    non-object or array `tooltip` values, and inserting a hardened
    `tooltip` when absent); `assertNoImageUrls` then walks the sanitized
-   tree iteratively (explicit stack, zero added recursion depth) and
-   confirms zero string values match `/^\s*image:\/\//i` and zero plain
-   objects carry an own property `image` whose value is a string (fail
-   closed across the entire tree; vector `path://` symbols stay allowed).
-   Under `renderMode: 'richText'`, ECharts routes exclusively to
-   `TooltipRichContent` (ZRender `<canvas>` `TSpan` graphics — zero DOM
+   tree iteratively (explicit stack, linear $O(N)$, zero added recursion
+   depth) and confirms zero string values match unanchored `/image:\/\//i`
+   (matching `EVALISH`'s unanchored `javascript:` posture — closing
+   `image://`, `emptyimage://`, `emptyImage://`, and any future
+   library-stripped prefix transform) and zero plain objects carry an own
+   property `image` whose value is a string (fail closed across the entire
+   tree; vector `path://` symbols stay allowed). Under `renderMode:
+   'richText'`, ECharts routes exclusively to `TooltipRichContent` (ZRender `<canvas>` `TSpan` graphics — zero DOM
    `innerHTML`). HTML-only formatters paint as inert literal text on
    canvas: zero injected DOM, zero same-origin or cross-origin image
    requests, zero script execution, zero CSP console errors, and zero
@@ -207,9 +223,11 @@ Grep proof (`~/.tmp-ci/aes-spec-logs/grep-vchart.log`: `rg -n
      `att-echarts-html` with same-origin + cross-origin `<img>` beacons +
      `onerror` and per-series HTML tooltip, `att-echarts-shape` bare
      `application/json`, and `att-echarts-imgurl` covering `image://`,
-     `tooltip.backgroundColor: { image }`, and `rich.*.backgroundColor:
-     { image }` with same-origin + cross-origin + bare/protocol-relative
-     URLs), tested across **`CSP=none`, `CSP=go`, and `CSP=nginx`**,
+     `emptyimage://` / `emptyImage://` (`series[].symbol`,
+     `series[].itemStyle.decal.symbol`), `tooltip.backgroundColor:
+     { image }`, and `rich.*.backgroundColor: { image }` with same-origin
+     + cross-origin + bare/protocol-relative URLs), tested across
+     **`CSP=none`, `CSP=go`, and `CSP=nginx`**,
      with `page.route('**/__beacon*', ...)` + `http://exfil.test/**`
      counting and fulfilling requests so neither clean nor mutant runs
      stall on unrouted beacon 404s or external DNS.
@@ -249,11 +267,11 @@ Grep proof (`~/.tmp-ci/aes-spec-logs/grep-vchart.log`: `rg -n
 | U4 | `attachmentEchartsSanitize.spec.ts` | Single-call pre-theme sanitization + reactive theme merge: spy on `sanitizeOption` proves it runs **exactly once** in `loadText` on the raw unmerged JSON (no default `textStyle.color` or `CATEGORICAL_PALETTE` present on its input); flipping `resolvedTheme` light <-> dark updates `<VChart>` `:option` with **zero extra `sanitizeOption` calls**, preserving `renderMode: 'richText'` + `confine: true`, user `textStyle` precedence, and non-array `textStyle` guard; refused options keep `themedEchartsOption` `null` | `theme-before-sanitize` (move `sanitizeOption` after theme merge inside `themedEchartsOption`) -> input already carries theme defaults AND theme flip bumps call count 1 -> 2 (red); drop theme defaults -> palette/color missing (red) |
 | U5 | `attachmentEchartsSanitize.spec.ts` | Deep nesting (`RangeError`) fails closed to `echarts-error` with no `<VChart>` mount and no stuck `echarts-loading`; non-object JSON (`[1,2]`) fails closed to `echarts-error` | remove `RangeError` handling -> unhandled rejection / stuck `echarts-loading` (red) |
 | U6 | `attachmentEchartsSanitize.spec.ts` | Changing `href` resets `echartsOption`, `echartsError`, and `sourceMode`, and a stale `blob.text()` resolving after `href` changes cannot overwrite the new attachment's option or error | drop `echartsOption`/`echartsError` reset in `watch(href)` or omit post-`blob.text()` `mySeq !== seq` check -> stale refusal/chart leaks (red) |
-| U7 | `attachmentEchartsSanitize.spec.ts` | All 7 canvas/richText image-URL vector classes (`series[].symbol: 'image://...'` + whitespace/case/protocol-relative, root `backgroundColor: { image }` + bare-relative, `tooltip.backgroundColor: { image }`, `axisLabel`/`label` `rich.*.backgroundColor: { image }`, `itemStyle.color` + root `color[]` `{ image }`, `legend.icon` + `dataZoom[].handleIcon: 'image://...'`, and shape-probed `application/json` `{ image }`) are refused via `OptionUnsafeError` -> `echarts-error` (`role="alert"`), `<VChart>` absent inline + fullscreen, `Source code` works; vector `path://` symbols still accepted | `drop-image-url-guard` (bypass `assertNoImageUrls`) -> `<VChart>` mounts with live `image://` / `{ image }` payload (red) |
+| U7 | `attachmentEchartsSanitize.spec.ts` | All 7 R1 canvas/richText image-URL classes PLUS the 6 `emptyimage://` / `emptyImage://` bypass surfaces (`series[].symbol: 'image://...'` / `'emptyimage:///__beacon'` / `'emptyImage://http://exfil.test/__beacon'`, `legend.icon`, `dataZoom[].handleIcon`, `gauge` `pointer.icon`, `xAxis.axisLine.symbol` array, `series[].itemStyle.decal.symbol: 'emptyImage://http://exfil.test/__beacon'`, root `backgroundColor: { image }` + bare-relative, `tooltip.backgroundColor: { image }`, `axisLabel`/`label` `rich.*.backgroundColor: { image }`, `itemStyle.color` + root `color[]` `{ image }`, and shape-probed `application/json` `{ image }`) are refused via `OptionUnsafeError` -> `echarts-error` (`role="alert"`), `<VChart>` absent inline + fullscreen, `Source code` works; `path://` vector symbols still accepted | `drop-image-url-guard` (bypass `assertNoImageUrls`) OR re-anchoring `/image:\/\//i` back to `/^\s*image:\/\//i` -> `<VChart>` mounts with `image://` / `emptyimage://` / `emptyImage://` / `{ image }` payload (red) |
 | E1 | `security.e2e.ts` (post-`fix-security-browser-suite`) | `att-echarts-run6` under `CSP={none,go,nginx}`: `echarts-error` (`role="alert"`) visible, zero `<canvas>` mounted, zero injected `<img>`/`<a>`, zero beacons, zero JS fired, zero CSP console errors | bypass `sanitizeOption` in `AttachmentChip.vue` -> `<canvas>` mounts, `<img>` + `javascript:` `<a>` injected, `att-run6-img-ran` fires under `none` and CSP errors fire under `go`/`nginx` (red) |
 | E2 | `security.e2e.ts` (post-`fix-security-browser-suite`) | `att-echarts-html` (HTML-only + same/cross-origin `<img>` beacons + `onerror` + per-series HTML tooltip) under `CSP={none,go,nginx}` (with `serve-src.mjs` chart sizing + `page.route` beacon capture): non-zero `<canvas>` renders, hover paints visible ZRender `TSpan` (`z >= 60`), `renderMode === 'richText'`, `confine === true`, zero injected `<img>`, zero same-origin AND zero cross-origin `/__beacon` requests, zero JS fired, zero CSP errors | bypass `hardenTooltip` (keeping `walk()`) -> `renderMode: 'html'`, 3 `<img>` injected, 52 beacons fired under `none` and `nginx`, 26 same-origin beacons under `go`, JS fires under `none` (red) |
 | E3 | `security.e2e.ts` (post-`fix-security-browser-suite`) | `att-echarts-shape` (`application/json` shape-probed) under `CSP={none,go,nginx}`: HTML-only hardens on non-zero canvas with zero DOM/beacons/CSP errors; `EVALISH` refuses with `echarts-error` | skip sanitization on shape-probed `kind === 'text'` path -> DOM injection + JS/CSP failure (red) |
-| E4 | `security.e2e.ts` (post-`fix-security-browser-suite`) | `att-echarts-imgurl` (`image://`, `tooltip.backgroundColor: { image }`, `rich.*.backgroundColor: { image }` with same-origin + cross-origin + bare/protocol-relative URLs) under `CSP={none,go,nginx}`: `echarts-error` (`role="alert"`) visible, zero `<canvas>` mounted, zero same-origin AND zero cross-origin beacon hits on open or hover, zero CSP console errors | `drop-image-url-guard` -> `<canvas>` mounts, same-origin beacons fire under `none`/`go`/`nginx`, cross-origin beacons fire under `none`/`nginx`, `img-src` CSP errors fire under `go` (red) |
+| E4 | `security.e2e.ts` (post-`fix-security-browser-suite`) | `att-echarts-imgurl` (`image://`, `emptyimage:///__beacon` + `emptyImage://http://exfil.test/__beacon` on `series[].symbol` and `series[].itemStyle.decal.symbol`, `tooltip.backgroundColor: { image }`, `rich.*.backgroundColor: { image }` with same-origin + cross-origin + bare/protocol-relative URLs) under `CSP={none,go,nginx}`: `echarts-error` (`role="alert"`) visible, zero `<canvas>` mounted, zero same-origin AND zero cross-origin beacon hits on open or hover, zero CSP console errors | `drop-image-url-guard` (or re-anchoring `/image:\/\//i`) -> `<canvas>` mounts, same-origin beacons fire under `none`/`go`/`nginx`, cross-origin beacons fire under `none`/`nginx`, `img-src` CSP errors fire under `go` (red) |
 | G1 | `sanitize-option-grammar.spec.ts` | 18/18 standing grammar cells untouched and green | none (untouched control) |
 | J1 | `attachments.e2e.ts` | `chart.echarts.json` opens and renders non-zero `<canvas>` in chip + fullscreen | breaking benign chart render or theme merge reds journey |
 | J2 | `report-attachments-sheet.e2e.ts` | Global Attachments tab sheet/plane, axe `button-name` = 0, touch floors | breaking chip verbs or expanded posture reds journey |
@@ -274,8 +292,10 @@ Grep proof (`~/.tmp-ci/aes-spec-logs/grep-vchart.log`: `rg -n
     freezes the main thread for **1,155.73 ms** (`170×1500` arrays) /
     **1,079.19 ms** (`28×3000` objects; `~/.tmp-ci/aes-review-glm54-logs/bench-dos.log`).
     `loadText` catches `RangeError` locally and `assertNoImageUrls` uses
-    an iterative stack; fixing `walk()`'s depth bound and quadratic path
-    copies in `metricCharts.ts` is returned in §8.
+    an iterative $O(N)$ stack (measured `3.94 ms` on 510 KiB arrays,
+    `13.18 ms` on 504 KiB objects: <2% overhead, never doubles `walk()`'s
+    freeze); fixing `walk()`'s depth bound and quadratic path copies in
+    `metricCharts.ts` is returned in §8.
 - **False positives on English `"function"` & reader escape hatch:**
   `EVALISH` matches `\bfunction\b` anywhere in strings (measured:
   `{"title":{"text":"Latency as a function of load"}}` throws
