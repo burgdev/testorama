@@ -34059,3 +34059,52 @@ gates lane parked until its close. IN FLIGHT: three (all in the
 release's service). FOR THE OWNER: the attachment's fix is one round
 longer and the better for it: the spec now closes the image-URL road
 the first letter missed.
+
+## Beat (13:47, Dec 12): THE GATES BATCH's CODE REVIEW FIX-FIRST ON THREE ITEMS (an unanchored exclude a nested file could bypass; an XSS spec blind to style smuggling; a false premise in the letter); with the PR's two config items: ONE fix round of five with the lane
+
+THE CODE REVIEW (GLM-5.4; the security tier as PRE-REVIEW; its private
+clone with a private install, removed after; the security battery run
+whole ONCE: ALL EIGHT GATES GREEN: nought reachable CVEs, nought issues
+in 539 packages, nought leaks in 3178 commits, semgrep nought findings
+over 1450 files, zizmor nought, the audit clean, the licences clean, the
+org scope 110 tenant tables and twelve marked globals): FIX-FIRST, three
+items, all on the D11 markdown exception; items one to six, eight and
+nine GREEN. VERIFIED GREEN: the dependencies (a frozen private install;
+the audit nought across 540; the overrides' consumers read: cross-spawn
+7.1.2 CJS and dev-only; ws 8.23.2 dual and dev-only; dompurify 3.5.1 the
+sole production override with its two consumers and a sanitize smoke
+check; GLOB 14 DUAL CJS AND ESM: the master's worry answered; the Go
+bumps with their tests); the tenancy markers by a recomputed hash
+oracle; gitleaks' triage with its sensitivity mutant; the workflows'
+letters; the probe's fail-closed road. THE THREE ITEMS: FF-1 (A
+SECURITY DEFECT): the semgrep exclude names the markdown editor's path
+WITHOUT ITS LEADING SLASH: Semgrep warns it matches any nested copy:
+THE REVIEWER's MUTANT SURVIVED: a nested `web/src/evil/web/src/
+components/markdown/TorMarkdown.vue` with v-html bypasses the rule: the
+fix the anchor (verified in its clone: the real file passes; the rule's
+tests 3 of 3; a sibling with v-html fails; the nested path fails; the
+warning clears). FF-2 (A MUTANT GAP): the renderer disallows the style
+ATTRIBUTE, but the reviewer's mutant ADDING it to the allowlist on four
+tags survived BOTH the XSS spec and the renderer spec green: the helper
+checks style elements, not style attributes, and no cell passes an
+inline style payload: the fix style-smuggling payloads and an assertion
+that no element carries a style attribute outside the table's
+alignment: the three mutants each red; no edit under the web source.
+FF-3 (A FALSE PREMISE): the delta, the rule's comment and the proposal
+state the editor mounts ONLY human-authored markdown: FALSE:
+CaseDescriptionCard mounts it over case descriptions SYNCED FROM THE
+NEWEST INGESTED TEST RESULT until pinned: the letter must state the
+true caller set and anchor the exception on the renderer's safety by
+construction, never on trusted input. WITH THE PR's TWO CONFIG ITEMS
+(the race-slot guard refusing a two-vCPU runner: the job to set one
+worker and one slot; CodeQL's code-scanning setting: the same probe
+shape as the dependency review's, fail-closed, codified): ONE FIX ROUND
+OF FIVE with the gates lane (its clone reset onto the tip; the
+mutants of FF-1 and FF-2 red by its own replay; the deltas through its
+rooted assembler). The reviewer archived. THE ROSTER: RUNNING three on
+GLM-5.4 (the security suite's implementation; the attachment spec's fix
+round; the gates batch's fix round). IN FLIGHT: three (all in the
+release's service). THE PR: four checks green, three red (two with the
+gates lane now, one with the suite's repair). THE MASTER's HAND: one
+malformed archive call (an id mistyped: refused by the tool, redone
+with the id from the roster): ids from the roster, never from memory.
