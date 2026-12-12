@@ -34855,3 +34855,40 @@ attachment change owes its UI review alone. THE ROSTER: RUNNING three
 (the gates lane's fifth round on 5.4; the attachment's UI review and
 the test batch's spec round 2 on 5.3); parked: the attachment's
 implementer, the spec lane. IN FLIGHT: three.
+
+## Beat (16:28, Dec 12): THE RUNNER-EXPOSED TESTS' SPEC APPROVED IN ROUND 2 (two doc folds, zero new logic defects) AND LANDED (f935d948); its implementation opened with the same lane
+
+THE ROUND 2 (GLM-5.3; the re-check tier by A6; the fixed spots alone):
+APPROVED-WITH-FOLDS: all four TRUE and COMPLETE on the lane's committed
+tip: the stdlib-only helper owning the fifty-two variables with the
+bidirectional guard over the four detector symbols (their floors read at
+38, 14, 11 and 7; the two mutants sound against the real read forms);
+nought production files; the survivor's identity pinned (the inverted
+predicate leaves the OLD row: red by construction); the wall with every
+round-one site named by symbol and verified at the tip (and one more
+the spec found itself); the pre-cut gate written as the master's task.
+ZERO new logic defects. THE FOLDS (the reviewer's exact text, applied by
+the master and grep-verified): the static guard names `os.StartProcess`
+too and rules `syscall.Exec` out of reach by construction (it replaces
+the test process: no child to scrub) in the design, the proposal and
+the tasks; the A18 phrase made true at the design's head (the sole
+non-test code is the helper, imported by tests alone). THE MASTER's ONE
+ADDITION: the same stale phrase at a SECOND site the fold never named
+(the proposal's A18 bullet): the reviewer's intent applied there (a
+verbatim-trivial doc line): the old phrase nought hits after. THE
+GATES AT THE LANDING: validate strict; the vocabulary; typos at two;
+the delta `ci-release :: CI pipeline` equal to its derivation (50 base
+words, 652 in the delta, lost nought); nought outside the change's
+directory; nought overlap. LANDED (f935d948: four files). THE
+IMPLEMENTATION OPENED with the same lane (A7): the cells first (the
+three reds reproduced with the spec's commands), the helper and its
+guard, the wall and the static guard, the survivor's identity, the seven
+mutants each red by its own replay, the server shards' three tests
+measured green with the bundle under a runner's flag; nought production
+files; the pre-cut sweep left to the master. The round-2 reviewer
+archived. THE ROSTER: RUNNING three (this implementation and the gates
+lane's fifth round on 5.4; the attachment's UI review on 5.3); parked:
+the attachment's implementer. IN FLIGHT: three (the attachment: its
+tree check green, its UI review running; the gates batch: its fifth
+round; this batch: in code). THE RUNNERS still refusing (billing: the
+owner's).
