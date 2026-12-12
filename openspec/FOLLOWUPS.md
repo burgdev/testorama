@@ -32865,3 +32865,53 @@ the sleep inhibitor held; two stale slot files removed; the tree clean
 and pushed (a1e237fd). THE ROSTER: RUNNING one (that review); the
 implementer parked until the close. IN FLIGHT: one. THE CUT: waiting on
 the owner's word (every gate leg green on 864f1572; the tip closed).
+
+## Beat (07:30, Dec 12): THE INLINE CANCELS' BATCH CLOSED AND ARCHIVED (90932871: its UI review APPROVED with no findings; both reviews and its check green): THE BOARD EMPTY (twenty-one changes archived since Dec 10; none open); TWO SPECS OPENED from the queue (the product follow-ups batch 3; the test batch 3: the gate's findings)
+
+THE UI REVIEW (GLM-5.3; PRE-REVIEW; two fresh clones built by hand
+under a slot; one clean seed and the review's fixtures copied to both;
+three servers stopped by their recorded pids): APPROVED, no findings.
+EVERY SITE under a REAL composition event and Escape (the composing key
+proved by a capture-phase listener: composing true, prevented false) at
+1440 and 390 touch in both themes: BEFORE the fields gone with the focus
+on the body (the milestones renames at both tiers; the defect header at
+1440 and in its sheet; the three Settings editors; the strip's note
+destroyed; the pattern editor cancelled; the sidebar's popover closed);
+AFTER every field KEPT with its typed text, the REAL Escape cancelling
+and closing, Enter committing (the header's PATCH on Enter; the
+editors' PATCH and PUT on Enter). THE REGISTRY's URL READS: the defects
+page's empty-field composing keydown BEFORE NAVIGATED to the base
+defects page (prevented true), after the query KEPT (prevented false);
+the board's focus param before DROPPED, after KEPT; the real Escape's
+ladder read (the first blurs, the second closes the detail: per the
+spec's hazard 1a); a real composition with text in the field staying on
+both trees; the help sheet opening and closing on a real Escape. AT
+REST: forty crop pairs, twenty-three exactly nought, every non-zero
+attributed with a receipt (the settings version card's own sha by the
+stamp law: the section crops excluding it nought; the live pill's pulse
+nought under reduced motion; a ticking relative time; a sub-pixel noise
+that flips on re-takes); axe zero new (one pre-existing select-label
+violation identical on both trees). ITS OBSERVATIONS (none blocking):
+the pre-existing rename-blur PATCH (returned: this change shields it
+under an input method); the designed delta that a real Escape on an
+EMPTY filter field no longer double-fires the surface escape (named for
+the opus confirmation); a probe artifact of its own. THE CLOSE: the
+ticks (9aa30c52: thirty); the archive SIMULATED (design-system's popover
+keyboard contract: MODIFIED; lost NOTHING) and REAL (90932871: 29 specs
+valid); the implementer and the reviewer archived; NO demo rebuild owed
+(the demo's bundle is HEAD's own web build: the window of the 06:19 slip
+closed by the green check). THE TALLY: TWENTY-ONE changes archived since
+Dec 10; NONE OPEN; the tree at 90932871. THE PIPELINE, MEANWHILE: TWO
+SPECS OPENED on GLM-5.4, disjoint (tests against product): (1)
+fix-product-follow-ups-batch-3 (A16: the defect header's rename-blur
+save; the dashboard grid's consumed Escape; the remaining search
+fields' composing clear; the inline Enter's composition guard; the
+deleted RBAC group's stranded filters with the Ungrouped select and the
+SavedFilter type; the touch hover stick; the compare shell's two P2s
+measured); (2) fix-test-mechanics-batch-3 (the gate's findings: the
+server battery's three load-class tests; the web cadence pin; the
+journey flakes on a grown seed and a loaded box; the nineteen void
+awaits; the seventeen regex rows; each measured alone against loaded;
+the load contract's letter; no deadline widened blindly). THE ROSTER:
+RUNNING two (the two specs). IN FLIGHT: two (in spec). THE CUT: waiting
+on the owner's word (every gate leg green on 864f1572; the tip closed).
