@@ -155,14 +155,14 @@ async function everyRowInView(page: Page): Promise<void> {
           const vp = page.viewportSize()!
           await page.setViewportSize({ width: vp.width, height: vp.height + Math.ceil(g) + 80 })
           growths++
-          return { settled: false, gap: g, growths }
+          return `gap=${g}px after ${growths} growth(s)`
         }
         stable++
-        return { settled: stable >= 2, gap: g, growths }
+        return stable >= 2 ? 'settled' : `gap=${g}px after ${growths} growth(s) (stable ${stable}/2)`
       },
       { message: 'every registry row inside the lane’s box (nothing left to scroll; stable across two reads; grows viewport inside the poll)' },
     )
-    .toMatchObject({ settled: true })
+    .toBe('settled')
 }
 
 type RowKind = 'group' | 'suggestion' | 'defect' | 'mute'

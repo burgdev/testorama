@@ -6,7 +6,7 @@
  *  - reds naming the cell when an untracked layer remains on the stack, and
  *    drains the stack in a finally so the next cell starts clean.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, h, onBeforeUnmount, onMounted } from 'vue'
 import { openLayers, popLayer, pushLayer, type LayerHandle } from '@/components/ui/layers'
 import { createTrackedMount } from './trackedMount'
@@ -33,24 +33,25 @@ afterEach(() => {
 const mount = createTrackedMount()
 
 describe('createTrackedMount', () => {
-  let prevUnmountSpy: ReturnType<typeof vi.spyOn> | null = null
-
   it('unmounts tracked wrappers bearing an open layer at cell end', () => {
     mount(LayerOwner, { attachTo: document.body })
     expect(openLayers()).toHaveLength(1)
+    onTestFinished(() => {
+      expect(openLayers()).toHaveLength(0)
+    })
   })
 
   it('skips a wrapper the cell already unmounted (never calls unmount twice)', () => {
     const w = mount(LayerOwner, { attachTo: document.body })
-    prevUnmountSpy = vi.spyOn(w, 'unmount')
+    const unmountSpy = vi.spyOn(w, 'unmount')
     w.unmount()
     expect(openLayers()).toHaveLength(0)
-    expect(prevUnmountSpy).toHaveBeenCalledTimes(1)
-  })
-
-  it('confirmed: the previous cell wrapper was not unmounted a second time by afterEach', () => {
-    expect(prevUnmountSpy).not.toBeNull()
-    expect(prevUnmountSpy).toHaveBeenCalledTimes(1)
-    expect(openLayers()).toHaveLength(0)
+    expect(unmountSpy).toHaveBeenCalledTimes(1)
+    // onTestFinished runs strictly after afterEach (vitest runner order):
+    // proves createTrackedMount's afterEach skipped the already-unmounted wrapper
+    onTestFinished(() => {
+      expect(unmountSpy).toHaveBeenCalledTimes(1)
+      expect(openLayers()).toHaveLength(0)
+    })
   })
 })
