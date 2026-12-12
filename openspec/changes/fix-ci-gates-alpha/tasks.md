@@ -185,3 +185,25 @@ under `scripts/compile-slot.sh` with `GOFLAGS=-p=4 GOMAXPROCS=4`.
       record per-push costs (~185–190m code vs ~8–9m ledger) in
       `proposal.md`, `DEVELOPMENT.md`, and `specs/ci-release/spec.md`
       (`TOTAL lost words: 0`).
+
+## 7. Round 5 fix (close E2 cancelled-head gate hole + owner budget note)
+
+- [x] 7.1 Extend `scripts/ci-fast-path.sh` to query
+      `GET /repos/{owner}/{repo}/actions/workflows/ci.yaml/runs?head_sha=<before>`
+      and emit `run=false` ONLY when the latest matching run for `<before>`
+      has `status == completed` and `conclusion == success` (failing closed
+      to `run=true` on `cancelled`, `failure`, `timed_out`, `startup_failure`,
+      `in_progress`, absent, missing token, HTTP != 200, or parse error).
+- [x] 7.2 Grant job-scoped `permissions: { actions: read, contents: read }`
+      on `jobs.plan` in `.github/workflows/ci.yaml` and pass `GH_TOKEN` /
+      `REPO` via `env:` to the `fastpath` step.
+- [x] 7.3 Update `proposal.md` (close the trade-off, name ledger-after-green
+      ~9m vs ledger-cancelling-code ~200m, add the 3-option owner budget
+      note), `DEVELOPMENT.md`, and regenerate `specs/ci-release/spec.md`
+      via `build-deltas.py` (`TOTAL lost words: 0`).
+- [x] 7.4 Verify extended synthetic HTTP + git dry proofs (`success`,
+      `cancelled`, `absent`, `failure`, `in_progress`, `timed_out`,
+      `startup_failure`, no token, HTTP 403, network error), 9-case
+      aggregator replay, YAML parse, `bash -n`, `just _sec-actions`
+      (zizmor), `build-deltas.py --check --root`, `openspec validate
+      --strict`, `check-vocabulary.sh`, and `just typos`.

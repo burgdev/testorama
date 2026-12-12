@@ -80,16 +80,25 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   cancelling pushes to `main`), and `.github/workflows/release.yml`
   SHALL define a top-level `concurrency` group keyed by workflow,
   event, and ref with `cancel-in-progress: false` (never cancelling a
-  release tag); on `pull_request` `synchronize` events, `plan` SHALL
-  run `scripts/ci-fast-path.sh` over `git diff --name-only before
-  after` (requiring `fetch-depth: 0` with `persist-credentials: false`,
+  release tag); on `pull_request` `synchronize` events, `plan` (carrying
+  job-scoped `actions: read` alongside `contents: read`) SHALL run
+  `scripts/ci-fast-path.sh` over `git diff --name-only before after`
+  (requiring `fetch-depth: 0` with `persist-credentials: false`,
   failing closed to `run=true` on any non-PR event, non-`synchronize`
   action, unreachable SHA, or diff outside `openspec/FOLLOWUPS.md`,
-  `_work/*`, `docs/*`, and root `*.md`) and emit `run=false` when only
-  those paths changed so the Go and web test matrices skip while
-  `ci-checks` (including the strict docs build) still runs and the `ci`
-  aggregator accepts the skipped test legs as satisfied (`~8–9` billed
-  minutes vs `~185–190` on a code push);
+  `_work/*`, `docs/*`, and root `*.md`) AND SHALL prove the superseded
+  `before` head by querying
+  `GET /repos/{owner}/{repo}/actions/workflows/ci.yaml/runs?head_sha=<before>`:
+  `plan` SHALL emit `run=false` ONLY when every changed path matches
+  AND the latest `ci.yaml` run for `<before>` has `status == completed`
+  and `conclusion == success` (failing closed to `run=true` on
+  `cancelled`, `failure`, `timed_out`, `startup_failure`,
+  `in_progress`, absent run, missing token, or API error), so a ledger
+  push that cancelled an in-flight code run runs the full matrix
+  (`~185–190` billed minutes in `ci.yaml`) while a ledger push after a
+  green run skips Go and web test matrices while `ci-checks` (including
+  the strict docs build) still runs and the `ci` aggregator accepts the
+  skipped test legs as satisfied (`~8–9` billed minutes);
 - Local single-box `just check` (`_ci`), `just release` (`_ci-release`),
   and `just test-server` (with `SERVER_SHARD_INDEX` unset) SHALL stay
   unchanged.
@@ -146,14 +155,18 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   leg and merges all expected shard profiles into one
   `go-coverage-profile` artifact
 
-#### Scenario: Ledger-only PR push fast-paths without disabling docs checks or main gates
+#### Scenario: Ledger-only PR push fast-paths only after a proven previous head
 - **WHEN** a pull-request `synchronize` push changes only paths under
   `openspec/FOLLOWUPS.md`, `_work/`, `docs/`, or root `*.md`
 - **THEN** `ci.yaml`'s `concurrency` group cancels any superseded
-  in-flight PR run, `plan` (`scripts/ci-fast-path.sh`) emits
-  `run=false`, the Go and web test matrices skip while `ci-checks`
-  (including `just _docs-build`) still runs, and `ci` succeeds if and
-  only if `plan` and `ci-checks` succeed (a broken docs build still
-  fails `ci`, and any code change, PR open, force-push with missing
-  `before`, or push to `main` sets `run=true` and runs the full matrix
-  without cancelling pushes to `main` or release tags)
+  in-flight PR run, `plan` (`scripts/ci-fast-path.sh`, with
+  `actions: read`) queries `ci.yaml`'s latest run for the `before` SHA
+  and emits `run=false` ONLY when that run completed with conclusion
+  `success` (answering `run=true` fail-closed on `cancelled`,
+  `failure`, `timed_out`, `startup_failure`, `in_progress`, absent, or
+  unreadable API); when `run=false`, Go and web test matrices skip
+  while `ci-checks` (including `just _docs-build`) still runs and `ci`
+  succeeds if and only if `plan` and `ci-checks` succeed (a broken docs
+  build still fails `ci`, a ledger push that cancelled an in-flight
+  code run executes the full matrix, and pushes to `main` or release
+  tags never cancel or fast-path)

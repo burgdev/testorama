@@ -34,6 +34,9 @@ jobs:
   plan:
     name: ci plan (fast-path + heavy manifest)
     runs-on: ubuntu-latest
+    permissions:
+      actions: read # query prior head's ci.yaml run conclusion (E2 fail-closed proof)
+      contents: read # checkout
     outputs:
       run: ${{ steps.fastpath.outputs.run }}
       heavy_json: ${{ steps.plan.outputs.heavy_json }}
@@ -53,6 +56,8 @@ jobs:
           EVENT_ACTION: ${{ github.event.action }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           line=$(bash scripts/ci-fast-path.sh)
           echo "$line" >> "$GITHUB_OUTPUT"

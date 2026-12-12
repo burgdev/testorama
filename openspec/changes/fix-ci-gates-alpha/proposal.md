@@ -223,34 +223,67 @@ THE LIST (items 1–9, each measured first, then fixed).
         and `.github/workflows/release.yml` (`group: ${{ github.workflow
         }}-${{ github.event_name }}-${{ github.ref }}`,
         `cancel-in-progress: false` — never cancels a release tag).
-      - **Ruling E2 (ledger/briefs/docs fast path)**: `scripts/ci-fast-path.sh`
-        runs in `plan` (`fetch-depth: 0`, `persist-credentials: false`,
-        ~8s on fast path / ~30s full) on `git diff --name-only before after`:
-        fails closed to `run=true` on non-PR events, non-`synchronize` PR
-        actions, missing/unreachable SHAs (e.g. force-push), or any path
-        outside `{openspec/FOLLOWUPS.md, _work/*, docs/*, <root>/*.md}`.
-        When `run=false`, `go-sweep`, `go-heavy`, `go-server`, `web`, and
-        `web-security` skip while **`ci-checks` STILL RUNS** (protecting
-        `just _docs-build` against broken docs/root-md changes), and the
-        required `ci` aggregator treats skipped Go/web legs as satisfied
-        only when `EVENT_NAME=pull_request` and `RUN_TESTS=false` (while
-        failing closed if `plan` or `ci-checks` fails). Known trade-off:
-        pushing a ledger commit while an earlier code commit's matrix is
-        still running cancels the earlier run and fast-paths the ledger
-        push; re-running `ci` before merge or waiting for code CI closes
-        that window, and pushes to `main` always run full Tier 3.
+      - **Ruling E2 (fail-closed ledger/briefs/docs fast path — inductive
+        proof of `before`)**: `scripts/ci-fast-path.sh` runs in `plan`
+        (`fetch-depth: 0`, `persist-credentials: false`, job-scoped
+        `actions: read`, ~9–10s on fast path / ~30s full — the single
+        Actions API GET adds **<1 s**, and only executes on fast-path
+        diffs) on `git diff --name-only before after`:
+        1. Fails closed to `run=true` on non-PR events, non-`synchronize`
+           PR actions, missing/unreachable SHAs (e.g. force-push), empty
+           diff, or any path outside `{openspec/FOLLOWUPS.md, _work/*,
+           docs/*, <root>/*.md}`.
+        2. Proves the superseded `before` head via
+           `GET /repos/{owner}/{repo}/actions/workflows/ci.yaml/runs?head_sha=<before>&per_page=20`
+           with `GH_TOKEN` (`actions: read`): answers `run=false` ONLY when
+           the latest matching `ci.yaml` run for `<before>` has
+           `status == completed` AND `conclusion == success` (inductive
+           chain: a prior fast-path `success` proved its own predecessor
+           back to the last green code run). Any other state (`cancelled`,
+           `failure`, `timed_out`, `startup_failure`, `in_progress`,
+           absent, no token, HTTP != 200, or parse error) fails closed to
+           `run=true`, closing the cancelled-in-flight-code gate hole
+           completely.
+        3. When `run=false`, `go-sweep`, `go-heavy`, `go-server`, `web`,
+           and `web-security` skip while **`ci-checks` STILL RUNS**
+           (protecting `just _docs-build` against broken docs/root-md
+           changes), and the required `ci` aggregator accepts skipped
+           Go/web legs only when `EVENT_NAME=pull_request` and
+           `RUN_TESTS=false` (failing closed if `plan` or `ci-checks`
+           fails).
       - **Per-push cost after E1 + E2 + D (E3)**:
         - **Code push (`run=true`)**: `ci.yaml` **~185–190 billed min**
-          (run `48985337407` measured 164m + ~11m web full + ~12m across 4
-          server shards for Item D's `just web build`: `plan` 1m +
-          `ci-checks` 7m + 6 `go-sweep` 75m + 5 `go-heavy` 36m + 4
-          `go-server` ~51m + `web` 13m + `web-security` 2m + `ci` 1m), plus
-          `security` ~10m + `dogfood` ~1m = **~195–200 billed min** total;
-          superseded pushes cancel within seconds.
-        - **Ledger / brief / docs-only PR push (`run=false`)**: `plan`
-          (~8s -> 1 billed min) + `ci-checks` (~6–7 billed min) + `ci`
-          (~10s -> 1 billed min) = **~8–9 billed min** in `ci.yaml` (~95%
-          reduction vs a code push).
+          (`plan` 1m + `ci-checks` 7m + 6 `go-sweep` 75m + 5 `go-heavy`
+          36m + 4 `go-server` ~51m incl. +12m for Item D's `just web build`
+          + `web` 13m + `web-security` 2m + `ci` 1m) + `security` ~10m +
+          `dogfood` ~1m = **~195–200 billed min** total; superseded pushes
+          cancel within seconds.
+        - **Ledger / brief / docs-only PR push after a GREEN run
+          (`run=false`)**: `plan` (~9s -> 1m) + `ci-checks` (~6–7m, incl.
+          strict docs build) + `ci` (~10s -> 1m) = **~8–9 billed min** in
+          `ci.yaml` (~95% reduction).
+        - **Ledger push that cancelled an in-flight code run (or follows a
+          failed/absent run, `run=true`)**: **~185–190 billed min** in
+          `ci.yaml` (~195–200 total) — the honest price of order.
+      - **Owner budget note (informational — no workflow change; 10 full
+        code pushes at ~195–200 billed min exhaust a 2,000-minute/month
+        pool)**:
+        - **Self-hosted runner on the owner's 20-core box**: `0` billed
+          GitHub minutes/month and runs the local 20-core `RACE_P=5` shape
+          (~15–20m wall on one host); carries fork-PR untrusted-code
+          execution risk (acceptable while the repo stays private with
+          trusted maintainers/bots only; must be revisited before public
+          visibility).
+        - **Paid GitHub plan / raised spending limit**: GitHub Team
+          includes `3,000` Linux minutes/month (~15 full code pushes before
+          overage), and overage 2-vCPU Linux minutes bill at `$0.008/min`
+          (`~$1.60` per 200-min code push, `~$16` per 10 pushes) with zero
+          runner maintenance.
+        - **Fewer PR legs**: deferring the 5 heavy packages or uncarved
+          sweeps from PRs to merge-to-main / nightly cuts a code PR to
+          ~40–60 billed minutes (~35–50 pushes inside 2,000 min/month),
+          trading earlier PR race/coverage signal for budget (requires an
+          explicit spec ruling).
 - **Proof**: `TESTORAMA_WEB_WORKERS=2 NODE_OPTIONS="--max-old-space-size=4096" just web test`
   green (peak RSS 3,311,220 kB ~3.16 GiB; `token-lint` OK, `vocab` OK,
   `quarantine` OK, `vue-tsc -b` OK, 322/322 vitest files / 5312 passed,
@@ -482,5 +515,5 @@ THE LIST (items 1–9, each measured first, then fixed).
   415 words, 0 lost; `CI security workflow and cadence`: 206 -> 390 words,
   0 lost; `Mechanical dependency gates`: 105 -> 232 words, 0 lost).
 - `ci-release` (delta, `specs/ci-release/spec.md`): one MODIFIED requirement,
-  pure additions, **0 lost words** (`Three-tier verify ladder`: 528 -> 1207
+  pure additions, **0 lost words** (`Three-tier verify ladder`: 528 -> 1306
   words, 0 lost).
