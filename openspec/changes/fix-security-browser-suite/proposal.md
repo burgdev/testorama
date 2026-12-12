@@ -88,8 +88,10 @@ One lane, one zone (`web/tests/security/`), zero product edits under
     `NODE_ENV: 'production'`.
   - Sandbox `/nm/` against `fs.realpathSync(path.join(webdir,
     'node_modules'))` so symlinked lane checkouts work while tightening
-    the boundary strictly to `node_modules` (traversal outside
-    `node_modules` still answers `403`).
+    the boundary strictly to `node_modules` (`/nm/etc/passwd` still
+    answers `403`, and paths inside `web/` outside `node_modules` such
+    as `/nm/<webdir>/package.json` — previously `200` — now answer
+    `403`).
   - Serve static assets from `web/public/` (sandboxed strictly to
     `realpathSync(path.join(webdir, 'public'))`) so `/logo.svg` answers
     `200` with zero spurious 404 console noise.

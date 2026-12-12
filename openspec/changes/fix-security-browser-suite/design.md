@@ -63,8 +63,10 @@ clone). Static `/logo.svg` from `web/public/` also 404s on every load.
 - Compute `nmRoot = fs.realpathSync(path.join(webdir, 'node_modules'))`
   and accept `/nm/` paths strictly under `nmRoot + path.sep`. This
   supports symlinked `web/node_modules` AND narrows the `/nm/` sandbox
-  from the whole `web/` tree to `node_modules` alone (traversal to
-  `/etc/passwd` or `web/package.json` still returns `403`).
+  from the whole `web/` tree to `node_modules` alone (`/nm/etc/passwd`
+  still returns `403`, and files inside `web/` outside `node_modules`
+  such as `/nm/<webdir>/package.json` — previously `200` — now return
+  `403`).
 - Serve static files from `web/public/` strictly inside
   `fs.realpathSync(path.join(webdir, 'public')) + path.sep` (with
   `x-content-type-options: nosniff`) so `/logo.svg` resolves `200` and
@@ -231,8 +233,10 @@ cells 6, 7, and 8.
   load-bearing to prove `hardenTooltip()` live in the browser.
 - **Keep the `/nm/` and `/public/` sandboxes strict.** Fixing symlinked
   `node_modules` MUST resolve `realpathSync` against `web/node_modules`
-  (not disable the prefix check); a traversal probe (`/nm/etc/passwd`,
-  `/nm/../package.json`) MUST still answer `403`.
+  (not disable the prefix check); paths outside `node_modules` entering
+  `/nm/` (`/nm/etc/passwd`, `/nm/<webdir>/package.json`) MUST answer
+  `403` (relative `/nm/../package.json` normalizes in WHATWG `URL` to
+  `/package.json` and answers `404`).
 - **Keep cold-load margin explicit (`test-strategy`).** First load of a
   CSP variant compiles the module graph (~30–90 s on CI). Event-driven
   locator waits replace arbitrary boot sleeps, with bounded hover/click
@@ -259,9 +263,9 @@ cells 6, 7, and 8.
    ingested attachment carrying `tooltip: { renderMode: 'html',
    formatter: '<img src=x onerror=...>' }` reaches ECharts' HTML sink
    unsanitized (code-level XSS under `CSP=none`, HTML injection and
-   prototype-pollution keys under shipped CSP). **Owner:** new dedicated
-   security product change (e.g., `fix-echarts-attachment-sanitize`);
-   never absorbed into this test-harness change.
+   prototype-pollution keys under shipped CSP). **Owner:** dedicated
+   security product change `fix-attachment-echarts-sanitize`; never
+   absorbed into this test-harness change.
 2. **Built-in cartesian charts without explicit `renderMode: 'richText'`
    (LOW — defense-in-depth hardening).** `renderPlot` (when
    `opts.measure` is absent: `verdictTrendOption`, `qualityStackOption`)
