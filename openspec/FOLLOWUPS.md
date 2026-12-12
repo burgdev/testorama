@@ -34508,3 +34508,53 @@ bundle, the sleep inhibitor held, two stale slot files removed, the
 tree clean. THE ROSTER: RUNNING two on GLM-5.4 (the attachment's
 implementation, 71 log files; the gates batch's third fix round, 36:
 both writing this minute); none errored. NOTHING ELSE OWED.
+
+## Beat (15:25, Dec 12): THE GATES BATCH's THIRD FIX ROUND LANDED (dfff6cfd: the aggregator honest to the web job; the coverage uploads' true cause: the artifact globber skips a dot-directory); THE REMAINING RED LEGS ARE TEST DEFECTS THE RUNNER EXPOSES (named, reproduced here, returned to the queue: never silenced); their batch's spec opened with the audit id's product question
+
+THE THIRD FIX ROUND (the lane; five files: the two workflows, the
+justfile, the proposal, the tasks; the gates the commit's condition:
+the YAMLs parsed, the justfile with its 80 recipes, the zizmor gate
+clean, validate, the vocabulary, typos at two, the deltas lost nought;
+the aggregator read FROM THE YAML ITSELF: the web job in the needs, its
+result in the map, its pair in the fail-closed loop; the lane's replay:
+all green at nought, the web leg's failure at one). THE UPLOADS' TRUE
+CAUSE (measured from the runners' own logs: the tests PASSED and WROTE
+their profiles: ingest 104 s, auth 291 s, query 222 s, the first server
+shard 112 s): the artifact action's globbing SKIPS A DOT-DIRECTORY by
+default: the profiles sat under the hidden scratch directory and the
+globs found nothing: the flag set on all four uploads; the heavy legs
+install the pinned sqlc for the generated-code test (the db leg's own
+red); the server recipe names its failing tests in the log (they sat
+above the tail). LANDED (dfff6cfd). THE REMAINING RED LEGS: REAL TEST
+DEFECTS THE RUNNER EXPOSES (its UTC clock and its CI variables), each
+REPRODUCED ON THIS BOX by the lane, each RETURNED TO THE QUEUE BY NAME,
+none skipped or muted: (1) the e2e executor-merge test (cmd/testorama):
+the runner's six CI variables leak through the e2e run's environment
+into the upload's CI detector, which overwrites the executor file's
+build fields (green clean in 4.6 s; red with the variables in 3.2 s);
+(2) SEVEN upload tests in internal/commands: the same leak (green clean;
+red with four variables); (3) the audit prune test (internal/ops): a
+UNIQUE violation on the audit id: two timestamps 200 days apart carry
+the same millisecond and the same time of day in UTC (green here only
+by CET's hour shift); (4) the server shards two to four: their tests
+not yet named (above the tail): the landed diagnostic line names them on
+the PR's next run. THE MASTER's READING OF (3): a HYPOTHESIS, not a
+finding: an audit id derived from a millisecond and a time of day may
+collide in production too; the measure decides (a probe outside the
+test: two inserts 200 days apart at the same millisecond of day: the
+second's fate); if reachable the batch carries a PRODUCT fix with its
+own requirement; if not, the proof is recorded and the test's mechanics
+carry the fix. THE BATCH OPENED: `fix-runner-exposed-tests` (a spec
+lane, GLM-5.4; its own clone; spec first, then a review, then the same
+lane implements): the ISOLATION law (one helper scrubbing EVERY variable
+the detector reads, its list derived from the detector's own table so a
+new provider cannot drift; the product's detector untouched: in real CI
+the variables are the reader's truth), the TIMEZONE law (a convention
+found or a per-test law: no wall-clock arithmetic without an explicit
+location), the audit id's reachability, acceptance by reproduction and
+mutant, the server shards' numbered slot. IN FLIGHT: THREE (the gates
+batch: landed, awaiting the PR's run and a re-check of the fixed spots;
+the attachment's fix in code; this batch in spec). A RE-CHECK ROUND (the
+re-check tier) owed on the gates' fixed spots once the PR's run
+reports. THE PR: re-running on dfff6cfd (its server shards to name
+their tests).
