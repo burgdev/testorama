@@ -29,31 +29,34 @@ while a popover is pinned open:
   double-act). Its Vue binding SHALL NOT wear `.prevent` (the modifier
   marks `defaultPrevented` before the handler reads it);
   `e.preventDefault()` SHALL run inside the handler once both guards
-  pass, so the key does not leak to bubbling keymap bindings. The
-  handler SHALL bind on `keydown`, never `keyup` (where
-  `compositionend` can clear `isComposing` before `keyup` runs). The
-  house's inline cancels governed by this law are: `TorFilter` (bar
-  input blur, chip value-edit cancel, text-mode clear) and
-  `TorFilterLane` (RSQL lane value-edit cancel), landed in
-  `fix-house-picker-models-2`; and across the house, `MilestonesTable`
-  (wide table and narrow card inline rename), `DefectHeader` (inline
-  defect title rename), `ConsequenceStrip` (in-flow confirm strips
-  hosting text fields such as `DismissSuggestionAsk` and
-  `MuteDefectCases`), `CustomPatternEditor` (in-flow plugin-proposal
-  accept editor cancel), `FilterGroupsEditor` (inline group rename),
-  `LabelKindRegistry` (inline display-name rename) and `SpacesSection`
-  (inline space rename). The key registry (`ui/keys.ts`) SHALL likewise
-  return early while `ev.isComposing` is true so an unprevented input
-  method's Escape from an empty inline field (which `escHeldByTextValue`
-  does not hold) never bubbles into a surface or global Escape binding
-  (`defects:Escape`, `board:exit-focus`, `tor:zen-esc`). Non-editable
-  controls where no composition can start (`TorFilter`'s drag-grip
-  button, `DashboardBoardView`'s button-only unsaved-changes leave bar,
-  `TestRunReportView`'s non-field Defects-tab pane close ladder) owe no
-  composition guard; `DashboardBoardView`'s leave bar sits under its
-  own dirty `board-draft` layer whose capture-phase `onEsc` already
-  marks `defaultPrevented`, so a `defaultPrevented` guard there is
-  forbidden.
+  pass and the handler acts, so the key does not leak to bubbling
+  keymap bindings (a text-mode filter with an empty value returns
+  without preventing default, preserving the filter law). The handler
+  SHALL bind on `keydown`, never `keyup` (where `compositionend` can
+  clear `isComposing` before `keyup` runs). The house's inline cancels
+  governed by this law are: `TorFilter` (chip value-edit cancel, bar
+  input blur and non-empty text-mode clear) and `TorFilterLane` (RSQL
+  lane value-edit cancel), `MilestonesTable` (wide table and narrow
+  card inline rename), `DefectHeader` (inline defect title rename),
+  `ConsequenceStrip` (in-flow confirm strips hosting text fields such
+  as `DismissSuggestionAsk` and `MuteDefectCases`),
+  `CustomPatternEditor` (in-flow plugin-proposal accept editor cancel),
+  `FilterGroupsEditor` (inline group rename), `LabelKindRegistry`
+  (inline display-name rename) and `SpacesSection` (inline space
+  rename). The key registry (`ui/keys.ts`, bubble phase on `window`
+  after `ui/layers.ts`'s capture-phase `onEsc`) SHALL likewise return
+  early while `ev.isComposing` is true across all its bindings
+  (including `mod: true` bindings and empty-field Escape) so an
+  unprevented input method's Escape from an empty inline field (which
+  `escHeldByTextValue` does not hold) never bubbles into a surface or
+  global binding, without blinding `ui/layers.ts`'s capture-phase layer
+  close on a real Escape. Non-editable controls where no composition
+  can start (`TorFilter`'s drag-grip button, `DashboardBoardView`'s
+  button-only unsaved-changes leave bar, `TestRunReportView`'s
+  non-field Defects-tab pane close ladder) owe no composition guard;
+  `DashboardBoardView`'s leave bar sits under its own dirty
+  `board-draft` layer whose capture-phase `onEsc` already marks
+  `defaultPrevented`, so a `defaultPrevented` guard there is forbidden.
 - Opening by keyboard (Enter, Space, the slot's `pin`) SHALL move focus
   into the panel.
 - The engine's own focus on its panel SHALL never scroll the document:
@@ -148,25 +151,32 @@ name.
 
 - **WHEN** an input-method Escape (`isComposing` true) or an already
   consumed Escape (`defaultPrevented` true) fires on any of the house's
-  inline cancels (`MilestonesTable` wide table and narrow card rename
-  inputs, `DefectHeader` rename input, `ConsequenceStrip` in
+  inline cancels (`TorFilter` bar input blur, chip value-edit cancel
+  and text-mode clear, `TorFilterLane` value-edit cancel,
+  `MilestonesTable` wide table and narrow card rename inputs,
+  `DefectHeader` rename input, `ConsequenceStrip` in
   `DismissSuggestionAsk` Note and `MuteDefectCases` Reason inputs,
   `CustomPatternEditor` accept editor fields, `FilterGroupsEditor`
   group rename input, `LabelKindRegistry` display-name rename input,
   `SpacesSection` space rename input), including when an empty inline
-  field on `DefectsView`, a focused board or a zen view bubbles an
-  unprevented `isComposing` Escape to `ui/keys.ts`; and when a real
-  unconsumed Escape is pressed instead
+  field bubbles an unprevented `isComposing` Escape to `ui/keys.ts` or
+  a `mod: true` key fires under `isComposing` or a layer is open on
+  `ui/layers.ts`; and when a real unconsumed Escape is pressed instead
 - **THEN** the input-method Escape and the consumed Escape leave every
-  inline edit, strip, accept editor, defect detail, focused widget and
-  zen state open with its typed text intact (measured before this
-  change: each inline cancel closed or unmounted under an input-method
-  Escape, `SpacesSection` fired on `keyup.esc`, and `ui/keys.ts` closed
-  the defect detail or exited widget focus on an empty input's
-  `isComposing` Escape), while a real unconsumed Escape cancels the
-  inline edit or strip and marks `defaultPrevented` so bubbling keymap
-  bindings do not double-fire; dropping `e.isComposing`, dropping
-  `e.defaultPrevented`, restoring Vue's `.prevent` modifier on the
+  inline edit, filter, strip, accept editor, open layer, defect detail,
+  focused widget and zen state untouched with typed text intact (before
+  this change each inline cancel closed or unmounted under an
+  input-method Escape, `TorFilter.onTextKeydown` cleared under a
+  consumed Escape and omitted `preventDefault`, `TorFilter.onInputKeydown`
+  blurred without `preventDefault`, `SpacesSection` fired on
+  `keyup.esc`, and `ui/keys.ts` closed the defect detail or exited
+  widget focus on an empty input's `isComposing` Escape), while a real
+  unconsumed Escape closes an open layer via `layers.ts` without firing
+  `ui/keys.ts` or cancels, clears or blurs the inline control and marks
+  `defaultPrevented` (except an empty `TorFilter` text-mode input,
+  which passes Escape unprevented per the filter law); dropping
+  `e.isComposing`, dropping `e.defaultPrevented`, dropping
+  `e.preventDefault()`, restoring Vue's `.prevent` modifier on the
   binding, keeping `@keyup.esc` on `SpacesSection` or dropping
   `ev.isComposing` from `ui/keys.ts` reds its pin
 
