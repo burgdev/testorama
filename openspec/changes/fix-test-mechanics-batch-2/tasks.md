@@ -65,14 +65,14 @@ whose four void awaits this batch takes by the master's ruling).
 
 ## 8. The Tier-3 gate's red (OPENS FIRST, ALONE — Stage A)
 
-- [ ] 8.1 The stub (`cmd/devtool/seed_scratch_test.go`): `seedStub`
+- [x] 8.1 The stub (`cmd/devtool/seed_scratch_test.go`): `seedStub`
       gains `GET .../triage/queue` answering a stub-controlled
       non-negative integer `page.total` (default fixed `0`, passing
       the three-reads-stable law in one round; design 3.8a); update
       `seedEndBound` for the ~5 s journey quiet time (law L3, no
       `margin<10x` on a quiet box). Go TEST file alone; no product
       file moves.
-- [ ] 8.2 The tail (`web/tests/journey/seed-journey.sh`, design 3.8b):
+- [x] 8.2 The tail (`web/tests/journey/seed-journey.sh`, design 3.8b):
       require a non-negative integer `page.total` (reject non-2xx, bad
       JSON, missing/`null`/non-int); red AT ONCE on the first
       unreadable read naming the route and what it read; keep the
@@ -80,7 +80,7 @@ whose four void awaits this batch takes by the master's ruling).
       read, paced for tests via a test-only env knob (`SCALE_SERIES`
       shape, default unchanged); update the tail comment to tell the
       two reds apart.
-- [ ] 8.3 Prove: `dev test TestSeedScratch ./cmd/devtool` green — P8-a
+- [x] 8.3 Prove: `dev test TestSeedScratch ./cmd/devtool` green — P8-a
       pair test green (3 queue reads/leg, today's 36.8 s red gone);
       P8-b moving total paced through the test-only knob reds within
       `seedFailedEndBound` naming the totals (never a 32 s spin); P8-c
@@ -91,22 +91,22 @@ whose four void awaits this batch takes by the master's ruling).
 
 ## 1. The post-law fixed waits (three journeys, 28 sites; Stage B)
 
-- [ ] 1.1 Re-measure at the base: the blame of the three files; record
+- [x] 1.1 Re-measure at the base: the blame of the three files; record
       the count and the sites (28 at both tips).
-- [ ] 1.2 Convert each site per its class (design 3.1: a scroll reached
+- [x] 1.2 Convert each site per its class (design 3.1: a scroll reached
       and held, 12; a hover's transition end, 7; an open state at rest,
       5; a tap's expansion at rest, 4): one auto-retrying fact wait per
       site, the first batch's shape; in mobileDefectsComments the
       `clear` boxes are read inside the scroll poll (guarded when the
       sheet has no scroller); no assertion message moves, no timeout
       widened.
-- [ ] 1.3 Prove per class: the three files whole on a clean seed (33,
+- [x] 1.3 Prove per class: the three files whole on a clean seed (33,
       26 and 2 passed at the tip); each hold point (a deferred wheel
       handler, a lengthened transition, a delayed list response, a
       held-back expansion): the OLD cell's red replayed on the tip's
       file, the converted cell green; the poll deleted, red under the
       same hold; the fact never published, red at the poll's message.
-- [ ] 1.4 Record the three files' wall-clock before and after (it does
+- [x] 1.4 Record the three files' wall-clock before and after (it does
       not grow) and the boundary: the three files carry NO POST-LAW
       `waitForTimeout` (the two pre-law grandfathered sites of
       `mobileDefectsComments.e2e.ts` stand); the tree's other post-law
@@ -115,16 +115,16 @@ whose four void awaits this batch takes by the master's ruling).
 
 ## 2. The pattern spec's transient toast reads (four cells)
 
-- [ ] 2.1 Convert the four reads to `waitForFact` through
+- [x] 2.1 Convert the four reads to `waitForFact` through
       `toastsOf(wrapper)` (design 3.2); the expectations unmoved.
-- [ ] 2.2 Prove: the file's 20 cells green; the publication removed
+- [x] 2.2 Prove: the file's 20 cells green; the publication removed
       reds each cell naming its toast; held back 500 ms the tip's four
       red (replayed) and the converted four green; the wait deleted,
       red under the hold.
 
 ## 3. The void awaits (72 sites in 27 files; 19 returned)
 
-- [ ] 3.1 Re-measure at the base with the checker (the spec lane's
+- [x] 3.1 Re-measure at the base with the checker (the spec lane's
       `void-awaits.cjs` shape: every `await` whose operand's type is
       `void`, then the not-thenable net); record the sites (91 in 32
       files at the landed tip). The nineteen sites of the narrow-tier
@@ -134,10 +134,10 @@ whose four void awaits this batch takes by the master's ruling).
       RETURN to that batch's fix round (design 8.2);
       `attachmentBack.spec.ts`'s four are this batch's (the master's
       ruling; the precondition above).
-- [ ] 3.2 Drop each absorbed `await`; the `forEach` over `setValue`
+- [x] 3.2 Drop each absorbed `await`; the `forEach` over `setValue`
       callbacks in `defectsDetailV2.spec.ts` becomes a real wait;
       `ds-nav-zen.e2e.ts`'s `await appReady` becomes `appReady(page)`.
-- [ ] 3.3 Prove: each touched file whole green (the counts before and
+- [x] 3.3 Prove: each touched file whole green (the counts before and
       after; all FOURTEEN touched journey files on a clean seed, one
       worker); the `forEach` cell under its hold point (one update held
       back: the tip reds at "2 defects", the new green; the wait
@@ -147,10 +147,10 @@ whose four void awaits this batch takes by the master's ruling).
 
 ## 4. The seven regex-over-text rows
 
-- [ ] 4.1 Re-cut the seven rows through `styleRules`, `commaMembers`
+- [x] 4.1 Re-cut the seven rows through `styleRules`, `commaMembers`
       and `declarations` (design 3.4): one base rule, its comma
       members, its declaration; the titles and the S-C3 citations kept.
-- [ ] 4.2 Prove: the file's 29 cells green, its count unchanged; the
+- [x] 4.2 Prove: the file's 29 cells green, its count unchanged; the
       four mutants (the rule under a media prelude: the old row green,
       the new red "at the base"; the token swapped: both red; the text
       left in a comment: the old green, the new red; a compound
@@ -158,7 +158,7 @@ whose four void awaits this batch takes by the master's ruling).
 
 ## 5. The dialog exit-timer leaker by class (six files, one helper)
 
-- [ ] 5.0 The base re-probe, BEFORE any adoption: the stack probe (the
+- [x] 5.0 The base re-probe, BEFORE any adoption: the stack probe (the
       spec lane's shape: the stack's growth and the live exit timers
       per cell) with its read placed AFTER `onTestFinished` — the
       probe's own `onTestFinished`, registered in a `beforeEach`, so
@@ -167,17 +167,17 @@ whose four void awaits this batch takes by the master's ruling).
       family. Record the leaker cells, files and timers (24, 7 and 13
       at the landed tip); a NEW leaker file outside the six is adopted
       with the rest or RETURNED, named (A16).
-- [ ] 5.1 Write the helper under `web/tests/helpers/`: a mount that
+- [x] 5.1 Write the helper under `web/tests/helpers/`: a mount that
       records every wrapper; an afterEach that SKIPS a wrapper already
       unmounted, unmounts the rest, then asserts `openLayers()` empty
       naming the cell, and in a `finally` drains any layer still on the
       stack (design 3.5's two traps).
-- [ ] 5.2 Adopt it in `torFilter.spec.ts`, `torFilterPicker.spec.ts`,
+- [x] 5.2 Adopt it in `torFilter.spec.ts`, `torFilterPicker.spec.ts`,
       `settingsImport.spec.ts`, `defectCompareGroups.spec.ts`,
       `overlayFocus.spec.ts` and `milestoneSources.spec.ts`; each keeps
       its own body wipe. `reportV3List.spec.ts` is NO leaker (it
       unmounts in `onTestFinished`) and is NOT adopted.
-- [ ] 5.3 Prove: the six files whole green, their output clean (no
+- [x] 5.3 Prove: the six files whole green, their output clean (no
       `[Vue warn]: Cannot unmount an app that is not mounted`); the
       re-probe over the six: no cell ends with a layer unpopped or a
       timer armed (20 and 10 at the tip); the four mutants (an
@@ -189,10 +189,10 @@ whose four void awaits this batch takes by the master's ruling).
 
 ## 6. The popover batch's O1 and O2
 
-- [ ] 6.1 Add O1 after P8 inside the P6/P7/P8 describe (the
+- [x] 6.1 Add O1 after P8 inside the P6/P7/P8 describe (the
       reviewer's cell text); add O2 after S3 in the landing describe
       (S1's body mounted open, the leave's end through `waitForFact`).
-- [ ] 6.2 Prove: `ui/TorPopover.spec.ts` 66 green and
+- [x] 6.2 Prove: `ui/TorPopover.spec.ts` 66 green and
       `ui/torSheet.spec.ts` 7 green; the guard dropped from
       `reReadShift` reds O1 alone; from `watchShiftAgain` 66 green
       (recorded, design 8); the watcher's `immediate` dropped reds O2
@@ -200,10 +200,10 @@ whose four void awaits this batch takes by the master's ruling).
 
 ## 7. The registry settle's fixed growths
 
-- [ ] 7.1 Convert `everyRowInView` (design 3.7): the growth inside the
+- [x] 7.1 Convert `everyRowInView` (design 3.7): the growth inside the
       poll, the gap closed across two reads, the clock at the config's
       8 s, the message naming the gap and the growths.
-- [ ] 7.2 Prove, in the REVIEWER's REPLAY SHAPE (the 400 px batch
+- [x] 7.2 Prove, in the REVIEWER's REPLAY SHAPE (the 400 px batch
       injected SYNCHRONOUSLY inside the poll, at its first closed
       read; never the lane's first shape, whose batch never fired on
       the converted road): the journey 8 of 8 on a clean seed; under
@@ -218,17 +218,17 @@ whose four void awaits this batch takes by the master's ruling).
 
 ## 9. The deltas and the gates (Stage A: 9.2–9.4 on item 8's two files; Stage B: 9.1–9.4 whole)
 
-- [ ] 9.1 The deltas: the lane's `build-deltas.py --check` at its base
+- [x] 9.1 The deltas: the lane's `build-deltas.py --check` at its base
       (the three MODIFIED blocks re-derived from the main specs' bytes;
       lost words 0).
-- [ ] 9.2 The no-pixel proof: `git diff <base>..<tip> -- web/src` is
+- [x] 9.2 The no-pixel proof: `git diff <base>..<tip> -- web/src` is
       empty and no non-test Go file moves; the zones hold (no file
       outside `web/tests`, the change's own files and item 8's one Go
       test file; no narrow-tier batch file).
-- [ ] 9.3 `openspec validate fix-test-mechanics-batch-2 --strict`
+- [x] 9.3 `openspec validate fix-test-mechanics-batch-2 --strict`
       green; `bash scripts/check-vocabulary.sh` green; `./devtool
       typos` at the recorded count 2; `dev lint` once, at the end.
-- [ ] 9.4 The handoff report: per item, what landed with evidence (test
+- [x] 9.4 The handoff report: per item, what landed with evidence (test
       tails, the mutants' reds, file and symbol for every claim); the
       files-touched list complete (the master's pathspec); the eight
       returns (design 8) as ledger lines, each with its owner.
