@@ -34382,3 +34382,49 @@ GLM-5.4 (the attachment's implementation; the gates batch's second fix
 round); the suite's implementer parked until the train's check. IN
 FLIGHT: three (the attachment in code; the suite awaiting its check; the
 gates batch in its fix round).
+
+## Beat (14:39, Dec 12): THE GATES BATCH's SECOND FIX ROUND LANDED (8c9a3041: the PR gate SHARDED across a matrix of standard runners); THE PR SHOWS THE MATRIX (the plan, four server shard legs, six sweep legs, the checks); its round 3 opened on the new shape
+
+THE SECOND FIX ROUND (the lane; eight files: ci.yaml, release.yml,
+DEVELOPMENT.md, the justfile's new recipes, a new shard planner script,
+the proposal, the tasks and a NEW ci-release requirement's delta; the
+gates the commit's condition: the workflow YAMLs parsed; the justfile
+with its 80 recipes; the shard script parsed and answering the heavy
+manifest as JSON; the zizmor gate clean; validate; the vocabulary; typos
+at two; the deltas lost nought). THE STRATEGY (A: the owner's word: a PR
+check of minutes, never a silent skip): standard two-vCPU runners: the
+server battery in FOUR shard legs, each its own runner (the race slot at
+one worker and one slot: the guard satisfied per leg; the shard's
+parallel at two; a 35-minute shard timeout on PRs, 45 on main); the heavy
+packages a DYNAMIC matrix from the manifest (five legs: a package added
+to the manifest leaves the sweep automatically); the sweep in SIX shards
+balanced by test weight (a deterministic bin-packing by test-file lines:
+the union 64 packages, nought overlap, verified); the ci job the SINGLE
+required gate aggregating the legs fail-closed and merging the coverage
+profiles into one artifact (the exact count asserted); the release
+workflow behind its tag guard aligned with caching off; the release tail
+building the web bundle before the journey serve (the embed's order);
+THE LOCAL RECIPES UNCHANGED (the shard index unset: the single box as
+before). THE ARITHMETIC (the lane's table: the box's own measures with
+named factors: 2.0 on with-cover readings, 2.5 on no-cover, 2.2 on the
+server battery from parallel six to two; the single-threaded packages
+bound by one core nearer 1.2 to 1.5): THE EXPECTED PR WALL the slowest
+leg: ABOUT 18 TO 28 MINUTES against the serial 140 to 240. LANDED
+(8c9a3041). THE PR's CHECKS ON THE NEW HEAD: the matrix AS DESIGNED: the
+ci checks job, the ci plan (the heavy manifest), the go race server legs
+one to four, the go race sweep legs one to six: all pending (their
+runs the proof); CodeQL both PASS; the dependency review PASS; the
+security gates, the self-test, the web job and the security suite
+pending. ROUND 3 OPENED (GLM-5.4: the security tier as PRE-REVIEW; A5's
+clause met: reads the new shape): the arithmetic recomputed from the
+box's measures with the factors justified and the margins named; the
+shard script's determinism, the union and the nought overlap by its own
+run; the server shard index's disjointness PROVEN (every server test in
+exactly one shard: by a dry listing if the recipe offers one); the
+coverage merge's fail-closed count; the aggregator's fail-closed road (a
+leg's failure fails ci, never skipped); the release workflow's order; the
+local law byte-for-byte; zizmor; the delta. THE ROSTER: RUNNING two on
+GLM-5.4 (the attachment's implementation; this round 3); two implementers
+parked. IN FLIGHT: three (the attachment in code; the gates batch in
+review; the suite awaiting its train check). THE CUT: waiting on the
+lanes, the PR's green, and the owner's merge.
