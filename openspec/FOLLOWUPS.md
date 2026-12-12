@@ -33023,3 +33023,49 @@ delete against the migrations law; the backstop against the scoping
 delta; the zones against the test batch in flight). The spec's lane
 parked. THE ROSTER: RUNNING two on GLM-5.4 (the two round-1 reviews). IN
 FLIGHT: two (in spec). THE CUT: waiting on the owner's word.
+
+## Beat (08:30, Dec 12): THE THIRD TEST BATCH's SPEC FIX-FIRST IN ROUND 1 (five items: a pre-tick arithmetic 299 ms past the tick; a plugin cleanup re-spawning its subprocess; a response wait capturing the wrong call; a wrong sibling symbol; mutant gaps); the fix round with the lane
+
+THE REVIEW (GLM-5.4; round 1; PRE-REVIEW; isolated replays only): FIX-
+FIRST, five items, one pass. WHAT IT RAN: the deltas' check against the
+worktree (test-strategy's tiers: 672 to 869 words; lost nought; the
+other blocks as the record lists them); validate; the vocabulary;
+typos; the three Go fixes read against the load contract; item 2's
+reclassification reproduced independently on its own clone (the cell
+alone by name: red on a quiet box). VERIFIED SOUND: the three Go fixes
+honest (the concurrent flood wave stays the guard's subject: its burst,
+Retry-After and refill; safe under the single-connection pool); the
+fixture reclassification and its eighth-law stub; the grown-seed
+preconditions (the badge self-minted under the fixture-owns-its-
+resources law; the stamp scoping) and eight returns with owners;
+fourteen zone files with no product edit; no line-number citation. THE
+FIVE ITEMS: F1 A LOGIC DEFECT THAT BREAKS WHEN BUILT: the 44,999 ms pre-
+tick silence check forgets the cell's existing 300 ms advance before its
+before-count: the product registers its forty-five-second interval at
+fake t equals nought inside the mount, so the advance lands 299 ms PAST
+the tick and reds on the real product: advance 44,699 then 1 ms; the
+stub-dropped mutant added. F2 A RUNTIME DEFECT AND ITS DELTA: the plugin
+cleanup ordered to rewrite the plugins yaml BEFORE removing the plugin
+directory, with no reload wait: the host auto-discovers every
+subdirectory by reading the plugins dir while the watcher watches the
+conf dir alone: the rewrite first REBUILDS THE PLUGINS WHILE THE
+DIRECTORY IS STILL ON DISK (re-spawning the leaked subprocess) and the
+later deletion triggers no reload: DELETE THE DIRECTORY FIRST, THEN
+rewrite, and poll the plugins list until the id disappears; the delta
+through the assembler. F3 A RUNTIME FOOTGUN: the nav cell's response
+wait for the dashboards list must anchor its pathname so it cannot
+capture the parallel templates call (whose data length is always above
+nought on a clean seed). F4 A WRONG SYMBOL AND SQL PORTABILITY: the
+sibling test cited does not exist (the actual one named from the file);
+the backdate as a Rebind statement (the house's portable SQL rule). F5
+MUTANT AND QUIET-BUILD GAPS: the quiet-box note naming its build (race
+against non-race) matching the wait's quiet; the raw sixty-second
+deadline restored under the race rig as a mutant; a refill-broken
+mutant; the run switcher's non-redding short-delay claim replaced with
+two concrete red mutants (a six-second delay against the old five-
+second fact and the config's eight; a 500 ms scope-off delay redding an
+immediate pre-Escape count when its wait is dropped). THE FIX ROUND
+with the spec's lane (its clone reset onto the tip; the deltas through
+its rooted assembler; A4 kept at 400 or fewer). The reviewer archived.
+THE ROSTER: RUNNING two on GLM-5.4 (the product batch's round 1; this
+fix round). IN FLIGHT: two. THE CUT: waiting on the owner's word.
