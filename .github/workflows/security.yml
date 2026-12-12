@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3 - - caching intentionally NOT enabled (zizmor cache-poisoning)
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
@@ -80,11 +80,36 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      # Probe whether the repository has Dependency graph + GHAS enabled
+      # (private repos require the owner's repository setting). Report-only
+      # skip on 403/404 with a named notice; any other status proceeds so
+      # enabled repos still gate and transient errors fail closed.
+      - name: Probe dependency-graph availability
+        id: probe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${REPO}/dependency-graph/compare/${BASE}...${HEAD}")
+          echo "dependency-graph compare probe HTTP status: $code"
+          if [ "$code" = "403" ] || [ "$code" = "404" ]; then
+            echo "::notice::Skipping dependency review (HTTP $code): Dependency graph with GitHub Advanced Security is not enabled on this repository (report-only until enabled by the owner)."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
       # v5.0.0 - fails the PR on HIGH+ advisories in the diff and on
       # new copyleft dependencies; comments the added-dependency list
       # (task 7.3). The judgment criteria live in
       # DEVELOPMENT.md; this is the mechanical tier.
       - name: Dependency review
+        if: steps.probe.outputs.available == 'true'
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: high
@@ -174,6 +199,7 @@ jobs:
       (github.event_name == 'schedule' && github.event.schedule == '31 4 * * 0')
     runs-on: ubuntu-latest
     permissions:
+      actions: read # required by github/codeql-action/analyze (get-a-workflow-run)
       contents: read # checkout
       security-events: write # REQUIRED for this job only (CodeQL SARIF)
     strategy:
@@ -186,7 +212,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
       # security-extended queries; data-flow (taint) analysis on top
       # of the semgrep PR tier. Report-only: findings go to code
       # scanning, PRs are not blocked by CodeQL.

@@ -54,7 +54,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
           # zizmor cache-poisoning: this workflow publishes release
           # artifacts — no cache a PR run could poison
           cache: false
@@ -94,7 +94,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
           # zizmor cache-poisoning: this workflow publishes release
           # artifacts — no cache a PR run could poison
           cache: false
@@ -137,7 +137,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
           # zizmor cache-poisoning: this workflow publishes release
           # artifacts — no cache a PR run could poison
           cache: false
@@ -293,11 +293,10 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: '24'
-          cache: pnpm
-          cache-dependency-path: docs-site/pnpm-lock.yaml
-          # zizmor cache-poisoning note: the pnpm store cache is keyed to
-          # the committed docs-site/pnpm-lock.yaml only (contents-read
-          # sources); build outputs never feed back into it.
+          # zizmor cache-poisoning: this workflow publishes release
+          # artifacts (GitHub Pages docs) — release runs are rare, so
+          # disable the package-manager cache rather than trust a shared store.
+          package-manager-cache: false
       - name: Install docs-site deps
         run: cd docs-site && pnpm install --frozen-lockfile
       - name: Install just

@@ -13,7 +13,7 @@ const deleteSetting = `-- name: DeleteSetting :execrows
 DELETE FROM settings WHERE name = ?
 `
 
-// tenancy: global, settings writes are admin-plane (instance)
+// tenancy: global -- settings writes are admin-plane (instance)
 func (q *Queries) DeleteSetting(ctx context.Context, name string) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteSetting, name)
 	if err != nil {
@@ -30,7 +30,7 @@ SELECT name, org_id, value, secret, updated_at, updated_by FROM settings WHERE n
 // Static settings + audit queries (specs 08/09). Settings rows named
 // "config.<path>" are DB runtime overrides of config-dir values (precedence:
 // defaults < dir < env < DB, spec 09). Secret-typed rows are write-only.
-// tenancy: global, settings are the INSTANCE plane today (operator
+// tenancy: global -- settings are the INSTANCE plane today (operator
 // token + admin surface); org-scoped settings ride org_members/org
 // settings rows, not this table
 func (q *Queries) GetSetting(ctx context.Context, name string) (Setting, error) {
@@ -87,7 +87,7 @@ const listAudit = `-- name: ListAudit :many
 SELECT id, org_id, actor, "action", target, old_value, new_value, source_ip, created_at FROM audit_log ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
 `
 
-// tenancy: global, the admin audit surface's INSTANCE-plane read
+// tenancy: global -- the admin audit surface's INSTANCE-plane read
 // (org-bound callers use ListAuditOrg below; finding 3)
 func (q *Queries) ListAudit(ctx context.Context, limit int64, offset int64) ([]AuditLog, error) {
 	rows, err := q.db.QueryContext(ctx, listAudit, limit, offset)
@@ -166,7 +166,7 @@ const listConfigOverrides = `-- name: ListConfigOverrides :many
 SELECT name, org_id, value, secret, updated_at, updated_by FROM settings WHERE name LIKE 'config.%' ORDER BY name
 `
 
-// tenancy: global, config overrides are the instance plane's runtime
+// tenancy: global -- config overrides are the instance plane's runtime
 // precedence layer (spec 09: defaults < dir < env < DB)
 func (q *Queries) ListConfigOverrides(ctx context.Context) ([]Setting, error) {
 	rows, err := q.db.QueryContext(ctx, listConfigOverrides)
@@ -202,7 +202,7 @@ const listSettings = `-- name: ListSettings :many
 SELECT name, org_id, value, secret, updated_at, updated_by FROM settings ORDER BY name
 `
 
-// tenancy: global, the operator's settings inventory (instance plane)
+// tenancy: global -- the operator's settings inventory (instance plane)
 func (q *Queries) ListSettings(ctx context.Context) ([]Setting, error) {
 	rows, err := q.db.QueryContext(ctx, listSettings)
 	if err != nil {
@@ -237,7 +237,7 @@ const pruneAuditBefore = `-- name: PruneAuditBefore :execrows
 DELETE FROM audit_log WHERE created_at < ?
 `
 
-// tenancy: global, retention sweeps all tenants (spec 09 retention,
+// tenancy: global -- retention sweeps all tenants (spec 09 retention,
 // the spec's own example of a justified global query)
 func (q *Queries) PruneAuditBefore(ctx context.Context, createdAt int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, pruneAuditBefore, createdAt)
@@ -257,7 +257,7 @@ ON CONFLICT (name) DO UPDATE SET
     updated_by = excluded.updated_by
 `
 
-// tenancy: global, settings writes are admin-plane, audited with the
+// tenancy: global -- settings writes are admin-plane, audited with the
 // acting principal (the audit row carries the actor; org stamping of
 // per-org settings is the orgs surface's own tables)
 func (q *Queries) UpsertSetting(ctx context.Context, name string, value string, secret int64, updatedAt int64, updatedBy string) error {

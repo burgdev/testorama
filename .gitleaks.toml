@@ -24,9 +24,39 @@ useDefault = true
 #     '''^internal/auth/testdata/oidc_fake_secret\.txt$''',
 #   ]
 
-# The log-secrets law test (add-security-gates 6.5) plants FAKE
-# credentials to hunt them through the captured log stream - fakes by
-# construction (the -LAW suffix), never real.
-[allowlist]
-description = "test fixtures with deliberately fake credentials only (the log-law hunt)"
-paths = ['^internal/auth/log_secrets_law_test\.go$']
+# The log-secrets law test (add-security-gates 6.5) and the demo/test
+# fixtures below carry deliberately fake placeholders or synthetic hex
+# keys (never real credentials). Every entry names an exact path with
+# its reason; product code is NEVER path-wide allowlisted.
+[[allowlists]]
+description = "test fixtures and compose demo placeholders with deliberately fake tokens only"
+paths = [
+  # log-secrets law test (add-security-gates 6.5): fake tokens with -LAW suffix
+  '''^internal/auth/log_secrets_law_test\.go$''',
+  # Zitadel compose demo README: explicit placeholder 'change-me-before-anything-real'
+  '''^examples/compose/zitadel-postgres/README\.md$''',
+  # Zitadel compose demo setup helper: echoes explicit placeholder 'change-me-before-anything-real'
+  '''^examples/compose/zitadel-postgres/sso-setup\.sh$''',
+  # tracker host-bind IT: fake token 'tok_leaky_secret_0123456789' for loopback httptest stub
+  '''^internal/server/it_tracker_token_host_internal_test\.go$''',
+  # tracker repoint IT: fake token 'tok_mole_secret_0123456789' for refusal-leak test
+  '''^internal/server/it_tracker_repoint_internal_test\.go$''',
+  # tracker HTTP-downgrade unit test: fake token 'tok_downgrade_secret_01' (also nolint:gosec G101)
+  '''^internal/tracker/client_guard_test\.go$''',
+  # plugin detector collision test: synthetic 64-bit hex ConfigKey 'p-0123456789abcdef', not a secret
+  '''^internal/triage/plugindetector_candidates_test\.go$''',
+  # plugin detector snapshot test: synthetic 64-bit hex ConfigKey 'p-0123456789abcdef', not a secret
+  '''^internal/triage/plugindetector_test\.go$''',
+]
+
+# Product-code false positive: browser localStorage key name constant
+# MIGRATED_KEY = 'testorama.prefs.v1.migrated' trips generic-api-key by
+# identifier suffix + entropy. Scoped with condition = "AND" to BOTH
+# the exact file and the exact secret literal so any real credential
+# added to prefs.ts still fails the scan.
+[[allowlists]]
+description = "web/src/stores/prefs.ts localStorage migration key literal (not a credential)"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^web/src/stores/prefs\.ts$''']
+regexes = ['''^testorama\.prefs\.v1\.migrated$''']

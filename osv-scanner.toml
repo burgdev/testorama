@@ -4,30 +4,7 @@
 # ignoreUntil review date - `just _sec-deps` fails the gate once a date
 # expires, so baselines can never go stale silently
 # (DEVELOPMENT.md (the security gates) > suppressions and baselines).
-
-[[IgnoredVulns]]
-# govulncheck reports GO-2026-6865 (klauspost/compress < v1.20.2, panic
-# on two-block frames) as REACHABLE from internal/storage's zstd path.
-# The fix is a one-line go.mod bump to v1.20.2+ - but go.mod is owned
-# by the analytics lane's in-flight work right now, so the bump is a
-# tracked follow-up the moment that lane lands. This baseline expires:
-# re-triage (bump or extend with a fresh reason) before the date below.
-id = "GO-2026-6865"
-reason = "klauspost/compress v1.20.1 panic-on-two-block-frames; go.mod bump to v1.20.2 blocked by the analytics lane's WIP ownership - tracked follow-up, see the add-security-gates lane report"
-ignoreUntil = 2027-02-06
-
-[[IgnoredVulns]]
-# dompurify 3.4.16: GHSA-cg2g-xh64-v4q7 (CRITICAL) and its HIGH-severity
-# sibling GHSA-mrv2-3pqr-j5jr are fixed in 3.4.17. web/package.json is
-# shared wiring (one owner at a time; not this lane's zone) - the bump
-# to 3.4.17 is the tracked follow-up for the web lane. `just _sec-web`
-# (pnpm audit) stays red on purpose until that bump lands; this entry
-# only unblocks the osv tier so the rest of the lockfile keeps gating.
-id = "GHSA-cg2g-xh64-v4q7"
-reason = "dompurify 3.4.16 mXSS; fixed in 3.4.17 - web/package.json bump pending (shared file, not this lane's zone); _sec-web stays red until the bump"
-ignoreUntil = 2027-02-06
-
-[[IgnoredVulns]]
-id = "GHSA-mrv2-3pqr-j5jr"
-reason = "dompurify 3.4.16 (HIGH sibling of GHSA-cg2g-xh64-v4q7); fixed in 3.4.17 - same tracked web-lane bump"
-ignoreUntil = 2027-02-06
+#
+# Currently empty: GO-2026-6865 (klauspost/compress v1.20.2) and
+# GHSA-cg2g-xh64-v4q7 / GHSA-mrv2-3pqr-j5jr (dompurify >=3.5.0) were
+# retired by fix-ci-gates-alpha.

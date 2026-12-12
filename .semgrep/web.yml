@@ -5,21 +5,34 @@
 # catches the same shapes in `just security` and CI, including files
 # generated or vendored outside the lint scope.
 rules:
-  # v-html renders attacker-controllable test data as HTML - the ONLY
-  # sanctioned path for inline HTML/SVG is the sandboxed-frame attachment
-  # viewer (design D11). Mirrors eslint vue/no-v-html (error).
+  # v-html renders attacker-controllable test data as HTML - the two
+  # sanctioned inline-HTML paths are:
+  #   1. the sandboxed-frame attachment viewer for ingested HTML/SVG
+  #      attachments (design D11), and
+  #   2. web/src/components/markdown/TorMarkdown.vue (openspec
+  #      fix-case-view; design D11 ruling in fix-ci-gates-alpha), which
+  #      mounts ONLY human-authored markdown rendered by the
+  #      safe-by-construction renderer (web/src/lib/markdown/renderer.ts:
+  #      esc() on every text run and attribute value, safeSchemeHref() on
+  #      every URL, strict tag+attribute allowlist in scanHtmlTag(), no
+  #      raw user bytes ever emitted), pinned by web/tests/markdownXss.spec.ts
+  #      and guarded inline by eslint vue/no-v-html.
+  # Every other file under web/src/** stays strictly blocked.
   # (.semgrep/web.vue is the semgrep --test fixture - see go.yml.)
   - id: web-no-v-html
     languages: [generic]
     severity: ERROR
     message: >-
       v-html renders ingested data as HTML (XSS) - render as text; the
-      only inline-HTML path is the sandboxed attachment frame (design
-      D11).
+      only sanctioned inline-HTML paths are the sandboxed attachment
+      frame and the safe-by-construction TorMarkdown renderer (design
+      D11, web/src/lib/markdown/renderer.ts, web/tests/markdownXss.spec.ts).
     paths:
       include:
         - "web/src/**"
         - "web.vue"
+      exclude:
+        - "web/src/components/markdown/TorMarkdown.vue"
     # generic-mode metavariables can't see through dotted quoted values -
     # and ANY v-html is a violation, so match the directive itself
     pattern-regex: 'v-html\s*='

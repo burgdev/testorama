@@ -54,7 +54,7 @@ const getAPIKey = `-- name: GetAPIKey :one
 SELECT id, org_id, name, key_hash, prefix, projects, scopes, pinned_api_version, expires_at, revoked, revoked_at, created_by, created_at, last_used_at, version FROM api_keys WHERE id = ?
 `
 
-// tenancy: global, admin-surface key inspection (the operator token
+// tenancy: global -- admin-surface key inspection (the operator token
 // plane resolves keys cross-org by design; org isolation for the API
 // surface is enforced at the auth middleware, not this lookup)
 func (q *Queries) GetAPIKey(ctx context.Context, id string) (ApiKey, error) {
@@ -84,7 +84,7 @@ const listAPIKeys = `-- name: ListAPIKeys :many
 SELECT id, org_id, name, key_hash, prefix, projects, scopes, pinned_api_version, expires_at, revoked, revoked_at, created_by, created_at, last_used_at, version FROM api_keys ORDER BY created_at DESC, id
 `
 
-// tenancy: global, the operator's key inventory spans orgs (admin
+// tenancy: global -- the operator's key inventory spans orgs (admin
 // surface, instance-plane only)
 func (q *Queries) ListAPIKeys(ctx context.Context) ([]ApiKey, error) {
 	rows, err := q.db.QueryContext(ctx, listAPIKeys)
@@ -129,7 +129,7 @@ const lookupAPIKeyByHash = `-- name: LookupAPIKeyByHash :one
 SELECT id, org_id, name, key_hash, prefix, projects, scopes, pinned_api_version, expires_at, revoked, revoked_at, created_by, created_at, last_used_at, version FROM api_keys WHERE key_hash = ?
 `
 
-// tenancy: global, the AUTH hot path: keys authenticate by keyed
+// tenancy: global -- the AUTH hot path: keys authenticate by keyed
 // hash (an unguessable capability lookup); the org stamp rides the
 // resolved principal afterwards, never this lookup
 func (q *Queries) LookupAPIKeyByHash(ctx context.Context, keyHash string) (ApiKey, error) {
@@ -160,7 +160,7 @@ UPDATE api_keys SET revoked = 1, revoked_at = ?, version = version + 1
 WHERE id = ? AND revoked = 0
 `
 
-// tenancy: global, revocation is terminal and instance-plane (an
+// tenancy: global -- revocation is terminal and instance-plane (an
 // admin-side kill switch; callers pre-check ownership)
 func (q *Queries) RevokeAPIKey(ctx context.Context, revokedAt *int64, iD string) (int64, error) {
 	result, err := q.db.ExecContext(ctx, revokeAPIKey, revokedAt, iD)
@@ -174,7 +174,7 @@ const touchAPIKeyLastUsed = `-- name: TouchAPIKeyLastUsed :exec
 UPDATE api_keys SET last_used_at = ? WHERE id = ?
 `
 
-// tenancy: global, usage telemetry on the auth hot path (same
+// tenancy: global -- usage telemetry on the auth hot path (same
 // capability-lookup class as LookupAPIKeyByHash)
 func (q *Queries) TouchAPIKeyLastUsed(ctx context.Context, lastUsedAt *int64, iD string) error {
 	_, err := q.db.ExecContext(ctx, touchAPIKeyLastUsed, lastUsedAt, iD)
