@@ -28,6 +28,7 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { useTheme } from '@/composables/useTheme'
 import { CATEGORICAL_PALETTE } from '@/styles/statusPalette'
 import { VChart, useChartTheme } from '@/lib/echartsCore'
+import { OptionUnsafeError, sanitizeOption } from '@/lib/metricCharts'
 import { IconButton } from '@allurereport/web-components/core'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
 import { MarkdownPreview } from '@allurereport/web-components'
@@ -245,30 +246,93 @@ async function download() {
   a.click()
 }
 
+/** Unanchored case-insensitive match for ECharts image:// symbol/icon URLs
+ *  (closes image://, emptyimage://, emptyImage://, protocol-relative, and
+ *  any future prefix-stripped ECharts symbol transform; path:// stays allowed). */
+const IMAGE_URL_SCHEME = /image:\/\//i
+
+/** Iterative O(N) guard rejecting the two sole ZRender loadImage entry points
+ *  in CanvasRenderer: any string matching unanchored /image:\/\//i or any
+ *  plain object carrying an own string `image` property at any depth. */
+function assertNoImageUrls(root: unknown): void {
+  const stack: unknown[] = [root]
+  while (stack.length > 0) {
+    const cur = stack.pop()
+    if (typeof cur === 'string') {
+      if (IMAGE_URL_SCHEME.test(cur)) {
+        throw new OptionUnsafeError('image:// URLs are not allowed')
+      }
+      continue
+    }
+    if (Array.isArray(cur)) {
+      for (let i = 0; i < cur.length; i++) stack.push(cur[i])
+      continue
+    }
+    if (typeof cur === 'object' && cur !== null) {
+      const obj = cur as Record<string, unknown>
+      if (Object.prototype.hasOwnProperty.call(obj, 'image') && typeof obj.image === 'string') {
+        throw new OptionUnsafeError('image object references are not allowed')
+      }
+      for (const val of Object.values(obj)) stack.push(val)
+    }
+  }
+}
+
+/** the parsed echarts option (set by the shape-probe OR by the explicit
+ *  echarts kind after text loads and passes sanitizeOption + assertNoImageUrls);
+ *  rendered by VChart */
+const echartsOption = ref<Record<string, unknown> | null>(null)
+
+/** echarts parse/sanitize/render refusal message (shown inline + fullscreen) */
+const echartsError = ref('')
+
 async function loadText() {
   const mySeq = ++seq
   textError.value = ''
+  echartsOption.value = null
+  echartsError.value = ''
   try {
     const blob = await apiBlob(href.value)
     if (mySeq !== seq) return
-    text.value = await blob.text()
+    const rawText = await blob.text()
+    if (mySeq !== seq) return
+    text.value = rawText
     // echarts loading (two paths):
-    // 1. kind='echarts': the MIME declared it (vnd.echarts+json) — parse
-    //    and set the option unconditionally (the render needs it)
+    // 1. kind='echarts': the MIME declared it (vnd.echarts+json) — parse,
+    //    sanitize, and guard against canvas/richText image URLs once
     // 2. kind='text': the shape-probe (bare application/json with a series
-    //    array + axis/legend/dataset marker) — the zero-ceremony upgrade
+    //    array + axis/legend/dataset marker) — the zero-ceremony upgrade,
+    //    routed through the exact same sanitizeOption + assertNoImageUrls gate
     if (kind.value === 'echarts' || kind.value === 'text') {
+      let parsed = false
+      let json: unknown
       try {
-        const json = JSON.parse(text.value)
-        if (kind.value === 'echarts' || looksLikeEchartsOption(json)) {
-          echartsOption.value = json
-        }
+        json = JSON.parse(rawText)
+        parsed = true
       } catch (parseErr) {
         if (kind.value === 'echarts') {
           // declared echarts but malformed JSON: honest error, never silent hang
-          echartsError.value = `Invalid JSON in echarts attachment: ${(parseErr as Error).message}`
+          echartsError.value = parseErr instanceof RangeError
+            ? 'Chart attachment cannot be rendered: option nesting exceeds safe validation depth'
+            : `Invalid JSON in echarts attachment: ${(parseErr as Error).message}`
         }
         // kind='text': malformed JSON stays text
+      }
+      if (parsed && (kind.value === 'echarts' || looksLikeEchartsOption(json))) {
+        try {
+          const safe = sanitizeOption(json)
+          assertNoImageUrls(safe)
+          echartsOption.value = safe
+        } catch (err) {
+          echartsOption.value = null
+          if (err instanceof OptionUnsafeError) {
+            echartsError.value = `Chart attachment cannot be rendered: unsafe option (${err.message})`
+          } else if (err instanceof RangeError) {
+            echartsError.value = 'Chart attachment cannot be rendered: option nesting exceeds safe validation depth'
+          } else {
+            throw err
+          }
+        }
       }
     }
   } catch (err) {
@@ -277,12 +341,10 @@ async function loadText() {
   }
 }
 
-/** the parsed echarts option (set by the shape-probe OR by the explicit
- *  echarts kind after text loads); rendered by VChart */
-const echartsOption = ref<Record<string, unknown> | null>(null)
-
 /** inject OUR design tokens where the option leaves them unset (the token
  *  bridge: textStyle/color defaults — user-specified values ALWAYS win).
+ *  Runs strictly AFTER sanitizeOption + assertNoImageUrls so theme flips
+ *  never re-run sanitization and never overwrite hardened tooltips.
  *  Theme source is the useTheme SIGNAL, not a one-shot DOM read — the old
  *  data-theme snapshot went stale the moment the user toggled the scheme
  *  with a chart open (ux-overhaul lane E, audit major #9). */
@@ -299,21 +361,18 @@ const themedEchartsOption = computed(() => {
   }
   // deep-merge: user wins for any explicitly-set value
   const merged: Record<string, unknown> = { ...tokens, ...opt }
-  if (opt.textStyle && typeof opt.textStyle === 'object') {
+  if (opt.textStyle && typeof opt.textStyle === 'object' && !Array.isArray(opt.textStyle)) {
     merged.textStyle = { ...(tokens.textStyle as object), ...(opt.textStyle as object) }
   }
   return merged
 })
 
 /** the EFFECTIVE kind: the MIME-based classify, upgraded to echarts when
- *  the shape-probe found a chart option in the loaded text */
+ *  the shape-probe found a chart option (accepted or refused) in the loaded text */
 const effectiveKind = computed<Kind>(() => {
-  if (echartsOption.value) return 'echarts'
+  if (echartsOption.value || echartsError.value) return 'echarts'
   return kind.value
 })
-
-/** echarts render error: a series-bearing option that fails to render */
-const echartsError = ref('')
 
 function toggle() {
   open.value = !open.value
@@ -346,7 +405,7 @@ watch(() => props.expanded, applyExpanded, { immediate: true })
 
 /** does this kind have a rendered (non-code) view? drives the source
  * toggle's existence (user round 7) */
-const hasRenderedView = computed(() => RENDERED_KINDS.has(kind.value))
+const hasRenderedView = computed(() => RENDERED_KINDS.has(effectiveKind.value))
 
 /** syntax toggle visibility (user round 18): ONLY when prism detected
  * a language AND the kind benefits. Plain .txt → never. json → always.
@@ -460,6 +519,7 @@ onMounted(() => {
   if (fullscreen.value) rendersModal.value = claimModal()
 })
 onBeforeUnmount(() => {
+  seq++
   urlSeq++ // a load still in flight must not mint an object URL after unmount (the review's leak)
   revokeObjectUrl()
 })
@@ -493,6 +553,10 @@ watch(href, () => {
   open.value = false
   text.value = ''
   textError.value = ''
+  echartsOption.value = null
+  echartsError.value = ''
+  sourceMode.value = false
+  seq++ // a stale in-flight loadText must not attach the old attachment's text/option to the new href
   urlSeq++ // a stale in-flight load must not attach the old attachment's blob to the new href
   revokeObjectUrl()
 })
@@ -974,6 +1038,13 @@ function prettyHtml(src: string): string {
       >
         {{ echartsError }}
       </p>
+      <p
+        v-else-if="textError"
+        class="att-text-err"
+        role="alert"
+      >
+        Failed to load attachment: {{ textError }}
+      </p>
       <div
         v-else-if="!themedEchartsOption"
         class="att-echarts-loading"
@@ -1161,10 +1232,18 @@ function prettyHtml(src: string): string {
           :title="name"
           class="att-html-frame att-modal-html"
         />
-        <!-- echarts: the LIVE chart in the dialog too (our kind —
+        <!-- echarts: refusal alert OR live chart in the dialog too (our kind —
                  att-modal-echarts-frame existed but no branch rendered
                  it, so fullscreen fell through to raw JSON; found by the
                  journey suite's ECharts attachment journey) -->
+        <p
+          v-else-if="effectiveKind === 'echarts' && !sourceMode && echartsError"
+          class="att-text-err"
+          role="alert"
+          data-testid="echarts-error"
+        >
+          {{ echartsError }}
+        </p>
         <div
           v-else-if="effectiveKind === 'echarts' && !sourceMode && themedEchartsOption"
           class="att-modal-echarts"

@@ -16,8 +16,8 @@ This harness lifts run-6's preserved toolchain
 | run-6 artifact            | in-tree successor                    |
 | ------------------------- | ------------------------------------ |
 | `store-import.cjs`        | **superseded** — it materialized `node_modules` from the read-only pnpm file store of the offline audit sandbox (`/opt/pnpm-store`); in-tree, `pnpm install` (the `just web install` lane) provides the same tree. Not lifted; nothing here depends on it. |
-| `mini-serve-run6.cjs`     | `serve-src.mjs` — the no-build transform server (vue/compiler-sfc + tsc transpile, bare-import rewrites, production `import.meta.env` substitution for `/src/`, `realpathSync`-sandboxed `/nm/` strictly under `web/node_modules` for real and symlinked checkouts, `web/public/` static assets, loopback bind), with paths de-hardcoded and the CSP strings read from the SHIPPED sources at startup. |
-| `probe-init.js`           | `probe-init.js` — the pre-app fetch patch carrying the demonstrated payloads (javascript:/data: report links, both stored `tooltip.formatter` PoCs — `w-hostile` and `w-hostile-html`), plus in-page execution flags (`__probeFired`) the suite asserts stay false. |
+| `mini-serve-run6.cjs`     | `serve-src.mjs` — the no-build transform server (vue/compiler-sfc + tsc transpile, bare-import rewrites, production `import.meta.env` substitution for `/src/`, `realpathSync`-sandboxed `/nm/` strictly under `web/node_modules` for real and symlinked checkouts, `web/public/` static assets, minimal inline chart-sizing `<style>` for `.wbody`, `.att-echarts-frame`, and `.att-modal-echarts-frame`, loopback bind), with paths de-hardcoded and the CSP strings read from the SHIPPED sources at startup. |
+| `probe-init.js`           | `probe-init.js` — the pre-app fetch patch carrying the demonstrated payloads (javascript:/data: report links, both stored `tooltip.formatter` PoCs — `w-hostile` and `w-hostile-html`, and the uploaded ECharts attachment PoCs on `run-probe`/`r-fail` — `att-echarts-run6`, `att-echarts-html`, `att-echarts-shape`, `att-echarts-shape-evalish`, `att-echarts-imgurl*`), plus in-page execution flags (`__probeFired`) the suite asserts stay false. |
 | `probeB-run6.mjs`         | `security.e2e.ts` — the chromium driver is now the Playwright suite itself (popup/beacon/DOM and ZRender canvas `richText` assertions per regression, no ad-hoc driver needed). |
 | chromium-only posture     | kept: the config pins chromium (`run-6`'s CSP analysis; the PoCs are chromium-shaped). |
 
@@ -52,6 +52,34 @@ This harness lifts run-6's preserved toolchain
    `docker/nginx-default.conf` `add_header`), both variants carry
    `script-src 'self'`, and inline script execution is actually blocked
    under the shipped policy.
+4. **Uploaded ECharts attachment sanitization & image-URL refusal**
+   (`openspec fix-attachment-echarts-sanitize`, E1–E4) — exercises
+   `AttachmentChip.vue` across `CSP=none`, `CSP=go`, and `CSP=nginx` on
+   `run-probe` / `r-fail` with `page.route` intercepting `**/__beacon*`
+   and `http://exfil.test/**`:
+   - `att-echarts-run6` (E1, `EVALISH` `javascript:` + `onerror`): refused
+     with `role="alert"` (`data-testid="echarts-error"`) inline and in
+     fullscreen, zero `<canvas>`, zero DOM injection, zero beacons, zero
+     JS, zero CSP errors.
+   - `att-echarts-html` (E2, HTML-only top-level + per-series `renderMode:
+     'html'` with same-origin and cross-origin `<img>` beacons): hardened
+     by `hardenTooltip` onto a non-zero `<canvas>` (sized via
+     `serve-src.mjs`'s `.att-echarts-frame` rule) with live ZRender
+     `TSpan` text (`z >= 60`), `renderMode === 'richText'`, `confine ===
+     true` at every depth, zero injected DOM, zero beacons, zero JS, zero
+     CSP errors.
+   - `att-echarts-shape` & `att-echarts-shape-evalish` (E3, bare
+     `application/json` upgraded via `looksLikeEchartsOption`): HTML-only
+     hardens to canvas `richText`; `EVALISH` refuses with `echarts-error`
+     and keeps the `Source code` toggle visible.
+   - `att-echarts-imgurl`, `att-echarts-imgurl-empty`, and
+     `att-echarts-imgurl-bg` (E4, canvas/richText image-URL refusal):
+     `image://`, protocol-relative `image:////`, `emptyimage://`
+     (`series[].symbol`), `emptyImage://` (`series[].itemStyle.decal.symbol`),
+     root bare-relative `{ image }`, `tooltip.backgroundColor: { image }`,
+     and `axisLabel.rich.*.backgroundColor: { image }` are all refused via
+     `OptionUnsafeError` (`echarts-error`, zero `<canvas>`, zero same-origin
+     and zero cross-origin beacons on open or hover, zero CSP errors).
 
 ## Running
 

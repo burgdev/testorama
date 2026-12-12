@@ -242,6 +242,7 @@ const server = http.createServer((reqq, res) => {
  * containers need explicit height or echarts renders into 0px). */
 .runtime, .runtime > div, [data-testid^="widget-"] { min-height: 300px; }
 .wbody { height: 260px; }
+.att-echarts-frame, .att-modal-echarts-frame { display: block; width: 100%; height: 300px; }
 </style>
 <script src="/env.js"></script>
 <script src="/probe-init.js"></script>

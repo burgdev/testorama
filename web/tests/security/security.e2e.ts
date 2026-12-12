@@ -21,6 +21,12 @@
  *      conf by the server itself; drift anywhere fails here), both
  *      variants carry script-src 'self', and inline script execution is
  *      actually blocked under both.
+ *   4. uploaded ECharts attachment sanitization (E1–E3) & canvas/richText
+ *      image-URL refusal (E4, att-echarts-imgurl) — AttachmentChip.vue
+ *      sanitizes declared vnd.echarts+json and shape-probed application/json
+ *      once at parse time before theme merge, hardening HTML-only tooltips
+ *      to canvas richText and refusing EVALISH and image:// / emptyimage://
+ *      / { image } vectors across CSP=none, CSP=go, and CSP=nginx.
  */
 import { test, expect, type Page } from '@playwright/test'
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -483,3 +489,381 @@ test('standing CSP: inline script execution is actually blocked under the shippe
   )
   expect(inlineRan, 'script-src self must block inline script execution').toBe(false)
 })
+
+// --- 4 & 5. uploaded ECharts attachment regressions (E1–E4) ----------------------
+
+interface BeaconLog {
+  sameOrigin: string[]
+  crossOrigin: string[]
+}
+
+async function watchBeacons(page: Page, baseOrigin: string): Promise<BeaconLog> {
+  const log: BeaconLog = { sameOrigin: [], crossOrigin: [] }
+  await page.route('http://exfil.test/**', async (route) => {
+    log.crossOrigin.push(route.request().url())
+    await route.fulfill({ status: 200, contentType: 'text/plain', body: 'ok' })
+  })
+  await page.route('**/__beacon*', async (route) => {
+    const u = route.request().url()
+    if (u.startsWith(baseOrigin)) log.sameOrigin.push(u)
+    else log.crossOrigin.push(u)
+    await route.fulfill({ status: 200, contentType: 'text/plain', body: 'ok' })
+  })
+  return log
+}
+
+async function openFailAttachmentsTab(
+  page: Page,
+  mode: 'go' | 'nginx' | 'none',
+  errors: RuntimeErrors,
+): Promise<void> {
+  await page.goto(`${modePort(mode)}/projects/demo/testruns/run-probe/report#r-fail`, {
+    waitUntil: 'domcontentloaded',
+  })
+  try {
+    await expect(page.locator('[data-testid="composed-result-detail"]')).toBeVisible({ timeout: 90_000 })
+    await page.locator('[data-testid="detail-tab-attachments"]').click()
+    await expect(page.locator('[data-testid="composed-attachments"]')).toBeVisible({ timeout: 30_000 })
+  } catch (err) {
+    throw new Error(
+      `${String(err)}\nconsoleErrors=${JSON.stringify(errors.consoleErrors)}\npageErrors=${JSON.stringify(errors.pageErrors)}`,
+      { cause: err },
+    )
+  }
+}
+
+interface AttachmentTooltipProbe extends TooltipProbe {
+  seriesTooltipModes: Array<{ renderMode: string | null; confine: boolean | null }>
+}
+
+async function inspectAttachmentTooltip(page: Page, attId: string): Promise<AttachmentTooltipProbe> {
+  return page.evaluate(
+    async ({ id, echartsUrl }) => {
+      const hostEl = document.querySelector(`[data-att-id="${id}"] [data-testid="att-preview-echarts"]`)
+      if (!hostEl) {
+        return {
+          foundInstance: false,
+          renderMode: null,
+          confine: null,
+          seriesTooltipModes: [],
+          tspans: [],
+          htmlTooltipActive: false,
+        }
+      }
+      const echarts = (await import(echartsUrl)) as {
+        getInstanceByDom: (el: Element) =>
+          | {
+              getOption: () => {
+                tooltip?:
+                  | Array<{ renderMode?: string; confine?: boolean }>
+                  | { renderMode?: string; confine?: boolean }
+                series?: Array<{
+                  tooltip?: { renderMode?: string; confine?: boolean }
+                }>
+              }
+              getZr: () => {
+                storage: {
+                  getDisplayList: (update?: boolean) => Array<{
+                    type?: string
+                    z?: number
+                    invisible?: boolean
+                    ignore?: boolean
+                    parent?: { invisible?: boolean; ignore?: boolean } | null
+                    style?: { text?: string }
+                  }>
+                }
+              }
+            }
+          | undefined
+      }
+      let inst: ReturnType<typeof echarts.getInstanceByDom> | undefined
+      const canvas = hostEl.querySelector('canvas')
+      for (let el: Element | null = canvas; el && el !== hostEl.parentElement; el = el.parentElement) {
+        inst = echarts.getInstanceByDom(el)
+        if (inst) break
+      }
+      if (!inst) {
+        const ecHost = hostEl.querySelector('[_echarts_instance_]')
+        if (ecHost) inst = echarts.getInstanceByDom(ecHost)
+      }
+      if (!inst) {
+        return {
+          foundInstance: false,
+          renderMode: null,
+          confine: null,
+          seriesTooltipModes: [],
+          tspans: [],
+          htmlTooltipActive: false,
+        }
+      }
+      const opt = inst.getOption()
+      const tip = Array.isArray(opt.tooltip) ? opt.tooltip[0] : opt.tooltip
+      const renderMode = typeof tip?.renderMode === 'string' ? tip.renderMode : null
+      const confine = typeof tip?.confine === 'boolean' ? tip.confine : null
+      const seriesTooltipModes = (opt.series ?? [])
+        .filter((s) => s.tooltip && typeof s.tooltip === 'object')
+        .map((s) => ({
+          renderMode: typeof s.tooltip?.renderMode === 'string' ? s.tooltip.renderMode : null,
+          confine: typeof s.tooltip?.confine === 'boolean' ? s.tooltip.confine : null,
+        }))
+
+      const displayList = inst.getZr().storage.getDisplayList(true)
+      const tspans = displayList
+        .filter(
+          (el) =>
+            el.type === 'tspan' &&
+            !el.invisible &&
+            !el.ignore &&
+            !el.parent?.invisible &&
+            !el.parent?.ignore &&
+            (el.z ?? 0) >= 60,
+        )
+        .map((el) => String(el.style?.text ?? '').trim())
+        .filter((s) => s.length > 0)
+
+      const htmlTooltipActive =
+        hostEl.querySelector(
+          '#attRun6Img, #attRun6Link, #attHtmlSameBeacon, #attHtmlCrossBeacon, #attHtmlImg, #attSeriesSameBeacon, #attSeriesCrossBeacon, #attSeriesImg, #attShapeBeacon, #attShapeImg, #attShapeEvalImg, img[src="x"]',
+        ) !== null ||
+        Array.from(hostEl.querySelectorAll('div')).some(
+          (d) =>
+            d.style.pointerEvents === 'none' &&
+            d.style.display !== 'none' &&
+            d.style.visibility !== 'hidden' &&
+            (d.innerHTML.includes('<img') ||
+              d.innerHTML.includes('<a ') ||
+              (d.textContent ?? '').trim().length > 0),
+        )
+
+      return { foundInstance: true, renderMode, confine, seriesTooltipModes, tspans, htmlTooltipActive }
+    },
+    { id: attId, echartsUrl: echartsCoreModuleUrl },
+  )
+}
+
+async function hoverAttachmentCanvas(page: Page, attId: string): Promise<AttachmentTooltipProbe> {
+  const preview = page.locator(`[data-att-id="${attId}"] [data-testid="att-preview-echarts"]`)
+  const canvas = preview.locator('canvas').first()
+  await canvas.scrollIntoViewIfNeeded()
+  const box = await canvas.boundingBox()
+  expect(box, `${attId}: chart canvas must have a rendered bounding box`).not.toBeNull()
+  expect(box!.width, `${attId}: chart canvas width must be non-zero`).toBeGreaterThan(0)
+  expect(box!.height, `${attId}: chart canvas height must be non-zero`).toBeGreaterThan(0)
+
+  const sampleFractions: [number, number][] = [
+    [0.5, 0.5],
+    [0.45, 0.45],
+    [0.55, 0.5],
+    [0.35, 0.55],
+    [0.65, 0.55],
+    [0.35, 0.7],
+    [0.65, 0.7],
+  ]
+
+  let probe: AttachmentTooltipProbe = {
+    foundInstance: false,
+    renderMode: null,
+    confine: null,
+    seriesTooltipModes: [],
+    tspans: [],
+    htmlTooltipActive: false,
+  }
+  const deadline = Date.now() + 4_000
+  let step = 0
+  while (Date.now() < deadline) {
+    const [fx, fy] = sampleFractions[step % sampleFractions.length]
+    step++
+    await page.mouse.move(box!.x + box!.width * fx, box!.y + box!.height * fy, { steps: 4 })
+    // Bounded settle margin (test-strategy): let ECharts process hover across draw animation.
+    await page.waitForTimeout(200)
+    probe = await inspectAttachmentTooltip(page, attId)
+    if (probe.tspans.length > 0 || probe.htmlTooltipActive) break
+  }
+  if (probe.htmlTooltipActive) {
+    // Bounded settle margin: let injected img onerror handlers fire on mutant.
+    await page.waitForTimeout(250)
+  }
+  return probe
+}
+
+for (const mode of ['none', 'go', 'nginx'] as const) {
+  test(`uploaded ECharts attachments sanitize EVALISH, harden HTML tooltips to richText, and guard shape-probed JSON under CSP=${mode}`, async ({
+    page,
+  }) => {
+    const errors = watchRuntimeErrors(page)
+    await startServer(mode, basePort + { go: 0, nginx: 1, none: 2 }[mode])
+    const beacons = await watchBeacons(page, modePort(mode))
+    await openFailAttachmentsTab(page, mode, errors)
+
+    // E1: att-echarts-run6 (EVALISH javascript: + img onerror) -> refused inline + fullscreen, zero <canvas>
+    const run6Row = page.locator('[data-testid="composed-attachments"] .att[data-att-id="att-echarts-run6"]')
+    await run6Row.locator('button.att-main').click()
+    await run6Row
+      .locator('[data-testid="att-preview-echarts"] [data-testid="echarts-error"], [data-testid="att-preview-echarts"] canvas')
+      .first()
+      .waitFor({ state: 'visible', timeout: 15_000 })
+    if ((await run6Row.locator('canvas').count()) > 0) {
+      await hoverAttachmentCanvas(page, 'att-echarts-run6')
+    }
+    const run6Err = run6Row.locator('[data-testid="echarts-error"]')
+    await expect.soft(run6Err, 'E1: att-echarts-run6 must render echarts-error inline').toBeVisible({ timeout: 1_000 })
+    await expect
+      .soft(run6Err, 'E1: echarts-error must have role="alert"')
+      .toHaveAttribute('role', 'alert', { timeout: 1_000 })
+    expect.soft(await run6Row.locator('canvas').count(), 'E1: zero <canvas> may mount for att-echarts-run6').toBe(0)
+
+    // E1 fullscreen parity: modal renders echarts-error, zero <canvas>
+    await run6Row.locator('.att-actions button[title*="fullscreen"]').click()
+    const modal = page.locator('[data-testid="att-modal"]')
+    await expect.soft(modal, 'E1: fullscreen modal must open').toBeVisible()
+    await modal
+      .locator('[data-testid="echarts-error"], canvas, .att-modal-code-wrap')
+      .first()
+      .waitFor({ state: 'visible', timeout: 15_000 })
+    await expect
+      .soft(modal.locator('[data-testid="echarts-error"]'), 'E1: fullscreen modal must render echarts-error')
+      .toBeVisible({ timeout: 1_000 })
+    await expect
+      .soft(modal.locator('[data-testid="echarts-error"]'), 'E1: fullscreen echarts-error must carry role="alert"')
+      .toHaveAttribute('role', 'alert', { timeout: 1_000 })
+    expect.soft(await modal.locator('canvas').count(), 'E1: zero <canvas> in fullscreen modal').toBe(0)
+    await page.locator('[data-testid="tor-fullscreen-close"]').click()
+    await expect.soft(modal).toBeHidden()
+    await run6Row.locator('button.att-main').click()
+
+    // E2: att-echarts-html (HTML-only + same/cross-origin beacons + onerror + per-series HTML tooltip)
+    const htmlRow = page.locator('[data-testid="composed-attachments"] .att[data-att-id="att-echarts-html"]')
+    await htmlRow.locator('button.att-main').click()
+    await expect(htmlRow.locator('[data-testid="att-preview-echarts"] canvas').first()).toBeVisible({
+      timeout: 15_000,
+    })
+    const htmlProbe = await hoverAttachmentCanvas(page, 'att-echarts-html')
+    expect.soft(htmlProbe.foundInstance, 'E2: live ECharts instance must be found').toBe(true)
+    expect.soft(htmlProbe.renderMode, 'E2: top-level tooltip.renderMode must be richText').toBe('richText')
+    expect.soft(htmlProbe.confine, 'E2: top-level tooltip.confine must be true').toBe(true)
+    expect
+      .soft(htmlProbe.seriesTooltipModes.length, 'E2: per-series tooltip must be present on live option')
+      .toBeGreaterThan(0)
+    for (const sTip of htmlProbe.seriesTooltipModes) {
+      expect.soft(sTip.renderMode, 'E2: per-series tooltip.renderMode must be richText').toBe('richText')
+      expect.soft(sTip.confine, 'E2: per-series tooltip.confine must be true').toBe(true)
+    }
+    expect
+      .soft(htmlProbe.tspans.length, 'E2: visible ZRender TSpan tooltip text must render on canvas')
+      .toBeGreaterThan(0)
+    expect.soft(htmlProbe.tspans.join(' '), 'E2: canvas TSpan draws literal markup inertly').toContain('<img')
+    expect.soft(htmlProbe.htmlTooltipActive, 'E2: no HTML tooltip DOM may render').toBe(false)
+    await htmlRow.locator('button.att-main').click()
+
+    // E3a: att-echarts-shape (bare application/json HTML-only) -> hardens onto non-zero canvas
+    const shapeRow = page.locator('[data-testid="composed-attachments"] .att[data-att-id="att-echarts-shape"]')
+    await shapeRow.locator('button.att-main').click()
+    await expect(shapeRow.locator('[data-testid="att-preview-echarts"] canvas').first()).toBeVisible({
+      timeout: 15_000,
+    })
+    const shapeProbe = await hoverAttachmentCanvas(page, 'att-echarts-shape')
+    expect.soft(shapeProbe.foundInstance, 'E3a: shape-probed ECharts instance must be found').toBe(true)
+    expect.soft(shapeProbe.renderMode, 'E3a: shape-probed tooltip.renderMode must be richText').toBe('richText')
+    expect.soft(shapeProbe.confine, 'E3a: shape-probed tooltip.confine must be true').toBe(true)
+    expect
+      .soft(shapeProbe.tspans.length, 'E3a: shape-probed chart must render visible ZRender TSpan text')
+      .toBeGreaterThan(0)
+    expect.soft(shapeProbe.htmlTooltipActive, 'E3a: no HTML tooltip DOM may render').toBe(false)
+    await shapeRow.locator('button.att-main').click()
+
+    // E3b: att-echarts-shape-evalish (bare application/json EVALISH) -> refused with echarts-error + Source code
+    const shapeEvalRow = page.locator(
+      '[data-testid="composed-attachments"] .att[data-att-id="att-echarts-shape-evalish"]',
+    )
+    await shapeEvalRow.locator('button.att-main').click()
+    await shapeEvalRow
+      .locator('[data-testid="att-preview-echarts"] [data-testid="echarts-error"], [data-testid="att-preview-echarts"] canvas')
+      .first()
+      .waitFor({ state: 'visible', timeout: 15_000 })
+    if ((await shapeEvalRow.locator('canvas').count()) > 0) {
+      await hoverAttachmentCanvas(page, 'att-echarts-shape-evalish')
+    }
+    const shapeEvalErr = shapeEvalRow.locator('[data-testid="echarts-error"]')
+    await expect
+      .soft(shapeEvalErr, 'E3b: EVALISH shape-probed JSON must render echarts-error')
+      .toBeVisible({ timeout: 1_000 })
+    await expect.soft(shapeEvalErr).toHaveAttribute('role', 'alert', { timeout: 1_000 })
+    expect.soft(await shapeEvalRow.locator('canvas').count(), 'E3b: zero <canvas> for EVALISH shape JSON').toBe(0)
+    await expect
+      .soft(shapeEvalRow.locator('.att-actions button[title="Source code"]'), 'E3b: Source code toggle stays available')
+      .toBeVisible()
+
+    const injected = await page.evaluate(() => ({
+      imgs: document.querySelectorAll(
+        '#attRun6Img, #attHtmlSameBeacon, #attHtmlCrossBeacon, #attHtmlImg, #attSeriesSameBeacon, #attSeriesCrossBeacon, #attSeriesImg, #attShapeBeacon, #attShapeImg, #attShapeEvalImg, img[onerror], img[src="x"]',
+      ).length,
+      links: document.querySelectorAll('#attRun6Link, a[href^="javascript:"]').length,
+    }))
+    expect.soft(injected.imgs, 'E1-E3: zero injected <img> elements in DOM').toBe(0)
+    expect.soft(injected.links, 'E1-E3: zero injected javascript: <a> elements in DOM').toBe(0)
+    expect.soft(beacons.sameOrigin, 'E1-E3: zero same-origin beacon requests').toEqual([])
+    expect.soft(beacons.crossOrigin, 'E1-E3: zero cross-origin beacon requests').toEqual([])
+
+    const fired = await probeBeaconFired(page, [
+      'att-run6-img-ran',
+      'att-run6-link-ran',
+      'att-html-img-ran',
+      'att-html-series-ran',
+      'att-shape-img-ran',
+      'att-shape-eval-ran',
+      'att-shape-eval-link',
+    ])
+    expect.soft(fired, 'E1-E3: zero JS payload probes may execute').toEqual([])
+    expect.soft(errors.pageErrors, 'E1-E3: zero uncaught pageerrors').toEqual([])
+    expect.soft(errors.consoleErrors, 'E1-E3: zero console errors (including CSP violations)').toEqual([])
+  })
+}
+
+for (const mode of ['none', 'go', 'nginx'] as const) {
+  test(`uploaded ECharts attachments refuse canvas/richText image-URL vectors (att-echarts-imgurl) under CSP=${mode}`, async ({
+    page,
+  }) => {
+    const errors = watchRuntimeErrors(page)
+    await startServer(mode, basePort + { go: 0, nginx: 1, none: 2 }[mode])
+    const beacons = await watchBeacons(page, modePort(mode))
+    await openFailAttachmentsTab(page, mode, errors)
+
+    // Exercise all three split image-URL vector attachments so:
+    //   - att-echarts-imgurl pins image:// and protocol-relative image:////
+    //   - att-echarts-imgurl-empty pins emptyimage:// (series[].symbol) and
+    //     emptyImage:// (series[].itemStyle.decal.symbol) independently so
+    //     re-anchoring /image:\/\//i back to /^\s*image:\/\//i mounts and
+    //     fires live beacons
+    //   - att-echarts-imgurl-bg pins own-string { image } objects (root bg
+    //     bare-relative, tooltip.backgroundColor, axisLabel rich.*.backgroundColor)
+    for (const attId of ['att-echarts-imgurl', 'att-echarts-imgurl-empty', 'att-echarts-imgurl-bg'] as const) {
+      const row = page.locator(`[data-testid="composed-attachments"] .att[data-att-id="${attId}"]`)
+      await row.locator('button.att-main').click()
+      await row
+        .locator('[data-testid="att-preview-echarts"] [data-testid="echarts-error"], [data-testid="att-preview-echarts"] canvas')
+        .first()
+        .waitFor({ state: 'visible', timeout: 15_000 })
+
+      const canvasCount = await row.locator('canvas').count()
+      if (canvasCount > 0) {
+        // Mutant path: hover mounted canvas so hover-triggered tooltip.backgroundColor { image } fires too.
+        await hoverAttachmentCanvas(page, attId)
+      }
+      // Bounded settle margin: let any async ZRender loadImage() request dispatch on mutant.
+      await page.waitForTimeout(250)
+
+      const err = row.locator('[data-testid="echarts-error"]')
+      await expect.soft(err, `E4 (${attId}): must render echarts-error refusal`).toBeVisible({ timeout: 1_000 })
+      await expect
+        .soft(err, `E4 (${attId}): echarts-error must carry role="alert"`)
+        .toHaveAttribute('role', 'alert', { timeout: 1_000 })
+      expect.soft(canvasCount, `E4 (${attId}): zero <canvas> may mount`).toBe(0)
+      await row.locator('button.att-main').click()
+    }
+
+    expect.soft(beacons.sameOrigin, 'E4: zero same-origin beacons on open or hover').toEqual([])
+    expect.soft(beacons.crossOrigin, 'E4: zero cross-origin beacons on open or hover').toEqual([])
+    expect.soft(errors.pageErrors, 'E4: zero uncaught pageerrors').toEqual([])
+    expect.soft(errors.consoleErrors, 'E4: zero console errors (including img-src CSP violations)').toEqual([])
+  })
+}
