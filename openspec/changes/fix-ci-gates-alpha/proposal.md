@@ -82,45 +82,98 @@ THE LIST (items 1–9, each measured first, then fixed).
       profile count), and `_ci-release-tail` (embedding `web/dist` via
       `_web-build` before `journey`).
     - Wired `.github/workflows/ci.yaml` (`plan`, `ci-checks`, 6 `go-sweep`,
-      dynamic `go-heavy`, 4 `go-server`, `release-e2e` on `push`, fail-closed
-      `ci` aggregator merging all 15 `.cover` profiles into
-      `go-coverage-profile`) and `.github/workflows/release.yml`
-      (`tag-guard` -> sharded Tier-2 legs with caching disabled -> `ci`
-      preserving `needs.ci.outputs.shape`).
+      dynamic `go-heavy`, 4 `go-server`, `web`, `release-e2e` on `push`,
+      fail-closed `ci` aggregator checking every needed job — including
+      `web`, closing FF-R3-1 with 0 min added PR wall — and merging all 15
+      `.cover` profiles into `go-coverage-profile`) and
+      `.github/workflows/release.yml` (`tag-guard` -> sharded Tier-2 legs
+      with caching disabled -> `ci` preserving `needs.ci.outputs.shape`).
   - **Per-leg timeout arithmetic** (20-core `i7-1280P` lower bounds from
     `~/.tmp-ci/tier3-logs/release-run4a-go-green-journey-install-aborted.log`,
     `frb-quiet-1448.log`, `frb-held-1-1712.log`, and PR #1 live 2-vCPU
     runner runs; conservative factor **2.0×** on 20-core with-cover
-    readings, **2.5×** on 20-core no-cover readings combining ~1.35×
-    atomic-coverage overhead × ~1.85× 2-vCPU scaling; note single-threaded
-    `0 t.Parallel()` packages like `internal/db`, `auth`, `ops`, `triage`,
-    `metrics`, `notify`, `live`, `config` are single-vCPU bound):
+    readings, **2.5×** on 20-core no-cover multi-package readings combining
+    ~1.35× atomic-coverage overhead × ~1.85× 2-vCPU scaling; single-threaded
+    `0`–`3 t.Parallel()` packages like `internal/db`, `auth`, `ops`,
+    `triage`, `metrics`, `notify`, `live`, `config` are single-vCPU bound):
     - `ci-checks` (1 runner): ~4.2 min lower bound (`lint` 1.0m on 2 vCPUs
       + builds 1.0m + docs 2.0m + scripts 0.2m) -> expected ~5–8 min;
       **step timeout 25m**.
     - `go-sweep` (6 LPT shards, `RACE_P=1 RACE_SLOTS=1`): shard lower
-      bounds on 20 cores no-cover = `10.45m` (`triage`), `12.34m`,
-      `15.53m`, `11.69m`, `17.14m` (max), `12.73m`; at 2.5× upper bound
-      = `42.9m` (expected ~18–30m); Go per-pkg `-timeout 20m`, **step
-      timeout 60m**.
+      bounds on 20 cores no-cover = `10.45m` (`triage`, `8.93m` in `run3`),
+      `12.34m`, `15.53m`, `11.69m`, `17.14m` (max), `12.73m`. Shard 1/6
+      (`internal/triage`, 3 `t.Parallel()`, single-core bound) scales at
+      ~**1.5–1.9×** (`1.2–1.5×` single-core × `1.25×` cover -> `~13.4–19.6m`
+      against the `20m` Go sweep ceiling, rather than the generic 2.5×
+      multi-package upper bound which would read `26.14m > 20m`); shards
+      2–6 reach `42.9m` at the 2.5× upper bound (expected ~21–34m); Go
+      per-pkg `-timeout 20m`, **step timeout 60m**.
     - `go-heavy` (5 runners, 1 per `scripts/test-heavy.txt` row,
       `RACE_P=1 RACE_SLOTS=1`): 20-core with-cover readings `ingest` 2.12m,
       `query` 5.71m, `auth` 6.43m, `ops` 8.64m, `db` 12.04m held / 18.55m
-      busy (`0 t.Parallel()`, single-vCPU bound); expected ~3–24m; Go
-      ceiling `25m` (manifest law), **step timeout 45m**.
+      busy (`0 t.Parallel()`, single-vCPU bound -> `14.4–18.1m` expected at
+      `1.2–1.5×` on `12.04m`); Go ceiling `25m` (manifest law), **step
+      timeout 45m**.
     - `go-server` (4 shards, `RACE_P=1 RACE_SLOTS=1`,
-      `SERVER_SHARD_PARALLEL=2`): 20-core 4-shard sum 28.4–36.7m ->
-      ~6.6–8.5m/shard Tier-2 carved (751 tests, ~188/shard) and ~7.1–9.2m
-      Tier-3 full (808 tests, ~202/shard); at 2.2× on 2 vCPUs = ~14–20m
-      (PR) / ~16–22m (main); **PR `SERVER_SHARD_TIMEOUT=35m` / step 45m**;
-      **main `SERVER_SHARD_TIMEOUT=45m` / step 60m**.
-    - `web` (1 runner): **13.5m measured live** on PR #1 2-vCPU runner ->
-      **step timeout 30m**.
+      `SERVER_SHARD_PARALLEL=2`): quiet 4-shard baseline (`e28ab445`) is
+      `4.4–6.3m` per shard (sum `20.47m`), while `run2`/`run1` summed
+      `28.4–36.7m` (~6.6–8.5m/shard Tier-2 carved — **753** tests on HEAD,
+      `[189, 188, 188, 188]`, 57 carved — and ~7.1–9.2m Tier-3 full —
+      **810** tests on HEAD, `[203, 203, 202, 202]`, with an observed
+      `run1`/`run2` Shard 4/4 wall-clock outlier of `13.66m`/`16.36m`); at
+      2.2× on 2 vCPUs = ~14–20m (PR) / ~16–22m (main); **PR
+      `SERVER_SHARD_TIMEOUT=35m` / step 45m**; **main
+      `SERVER_SHARD_TIMEOUT=45m` / step 60m**.
+    - `web` (1 runner, wired into `ci.needs`): **13.5m measured live** on
+      PR #1 2-vCPU runner -> **step timeout 30m**.
     - `release-e2e` (`push` to `main` only): journeys ~45m + web 13.5m +
-      e2e/dogfood/docs ~5m = ~64m expected -> **step timeout 120m**.
-    - `ci` aggregator (1 runner): ~1m merge & upload -> **step timeout 15m**.
-    - **Expected PR wall**: **~18–28 minutes** (bounded by slowest parallel
-      leg, verified on PR #1 after push).
+      e2e/dogfood/docs ~8.5m = ~67m expected -> **step timeout 120m**.
+    - `ci` aggregator (1 runner): ~1–2m merge & upload -> **step timeout
+      15m**.
+    - **Expected PR wall**: **~18–31 minutes** (bounded by slowest parallel
+      Go leg; `web` at 13.5m adds 0 min to wall).
+    - **Watch list for the PR's own run (recorded, not widened blindly)**:
+      (a) `go-sweep` shard 1/6 (`internal/triage`) is tight against its
+      `20m` Go sweep ceiling (`1.02–1.49×` margin); (b) `go-heavy`
+      `internal/db` sits at `1.38–1.73×` against its `25m` Go manifest
+      ceiling — both measured live on PR #1 run `48980913578` well under
+      ceiling (`go-sweep` 1/6: **12m 30s** PASS; `go-heavy` `internal/db`:
+      **6m 44s**; `auth` 7m 17s, `ops` 7m 14s, `query` 6m 24s, `ingest`
+      4m 37s; `go-server` 1/4: 4m 58s / `112.1s` test time, 2/4–4/4:
+      6m–13m; `web`: 12m 24s; `ci-checks`: 5m 45s).
+    - **First PR matrix run (`48980913578`) gate-config fixes folded in
+      Round 3**:
+      - `actions/upload-artifact` v7 defaults to `include-hidden-files:
+        false`, which skips glob wildcards (`heavy-*.cover`,
+        `server-shard-*.cover`) inside dot-directory `/home/runner/.tmp-ci/`
+        even while non-globbed paths (`cover-sweep-1.out`) succeed; set
+        `include-hidden-files: true` on all four coverage upload steps in
+        `ci.yaml`.
+      - `go-heavy` (`internal/db`) failed `TestSqlcGeneratedIsCurrent`
+        because `sqlc v1.30.0` was only installed in `ci-checks`; added
+        sha256-pinned `Install sqlc` (`if: matrix.pkg == 'internal/db'`)
+        to `go-heavy` in `ci.yaml` and `release.yml`.
+      - `justfile` `test-server` prints matching `--- FAIL:` / `FAIL\t`
+        lines before `tail -25` on shard failure so CI logs name failing
+        server tests directly.
+    - **Test defects exposed on GitHub Actions (returned to queue; NOT
+      silenced or skipped in CI)**:
+      - `cmd/testorama/e2e_test.go:1211` `TestE2EUploadExecutorMerge`
+        (sweep 4/6): leaks runner `GITHUB_ACTIONS` / `GITHUB_JOB` /
+        `GITHUB_RUN_*` env into `testorama upload` (reproduced locally:
+        PASS clean `4.65s`, FAIL `rc=1` with `GITHUB_ACTIONS=true`).
+      - `internal/commands` 7 tests in `upload_git_test.go`,
+        `upload_props_test.go`, `upload_stream_test.go` (sweep 5/6): same
+        leaked `GITHUB_ACTIONS` / `GITHUB_HEAD_REF` / `GITHUB_SHA` runner
+        env (reproduced locally: PASS clean `1.23s`, FAIL `rc=1` with
+        `GITHUB_ACTIONS=true`).
+      - `internal/ops/jobs_test.go:384` `TestPruneAudit` (heavy `ops`):
+        deterministic UTC PK collision (`UNIQUE constraint failed:
+        audit_log.id`) on `now.Add(-200*24*time.Hour)` + `Format("150405.000")`
+        when timezone has no DST.
+      - `internal/server` shards 2/4, 3/4, 4/4: failed tests above
+        `tail -25` in run `48980913578` (surfaced by the `test-server`
+        diagnostic line on the next run).
 - **Proof**: `TESTORAMA_WEB_WORKERS=2 NODE_OPTIONS="--max-old-space-size=4096" just web test`
   green (peak RSS 3,311,220 kB ~3.16 GiB; `token-lint` OK, `vocab` OK,
   `quarantine` OK, `vue-tsc -b` OK, 322/322 vitest files / 5312 passed,

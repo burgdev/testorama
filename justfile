@@ -877,7 +877,8 @@ test-server:
         if wait "${pids[$i]}"; then
             echo "server battery: shard ${snum}/${shards} PASS — $(grep -m1 '^ok' "${logs[$i]}" | tr -s ' ')"
         else
-            echo "server battery: shard ${snum}/${shards} FAIL — tail of ${logs[$i]}:" >&2
+            echo "server battery: shard ${snum}/${shards} FAIL — failing tests + tail of ${logs[$i]}:" >&2
+            grep -E '(^--- FAIL:|FAIL\t)' "${logs[$i]}" | head -n 40 >&2 || true
             tail -25 "${logs[$i]}" >&2
             fail=1
         fi

@@ -115,3 +115,34 @@ under `scripts/compile-slot.sh` with `GOFLAGS=-p=4 GOMAXPROCS=4`.
       & merge-cover tests, `build-deltas.py --check --root` (`TOTAL lost
       words: 0`), `check-vocabulary.sh`, `just typos`, `openspec validate
       fix-ci-gates-alpha --strict`, and empty `web/src` diff.
+
+## 5. Round 3 fix (FF-R3-1, VT-1, and PR #1 matrix run gate-config fixes)
+
+- [x] 5.1 FF-R3-1: add `web` to `jobs.ci.needs`, `RES_WEB` to
+      `Verify all required CI legs succeeded`'s `env:`, and `"web:$RES_WEB"`
+      to the fail-closed check loop in `.github/workflows/ci.yaml`.
+- [x] 5.2 VT-1: update `openspec/changes/fix-ci-gates-alpha/proposal.md`
+      item 2 with HEAD server test counts (`753` / `810`), single-core
+      `internal/triage` scaling (`~1.5–1.9×` against `20m`), `run1`/`run2`
+      Shard 4/4 outlier beside quiet `4.4–6.3m`, and the watch-list legs
+      with live PR #1 run `48980913578` readings.
+- [x] 5.3 PR matrix item (A) — coverage upload hidden-directory fix: add
+      `include-hidden-files: true` to all four `actions/upload-artifact`
+      steps reading `/home/runner/.tmp-ci/...` in `.github/workflows/ci.yaml`;
+      verify locally where `_test-tier2-heavy` and `_test-tier2-server`
+      write their `.cover` files under `$TMPDIR`.
+- [x] 5.4 PR matrix gate-config fixes: install sha256-pinned `sqlc v1.30.0`
+      in `go-heavy` when `matrix.pkg == 'internal/db'` (`ci.yaml` and
+      `release.yml`, fixing `TestSqlcGeneratedIsCurrent`), and surface
+      `--- FAIL:` lines before `tail -25` on `test-server` shard failure
+      in `justfile`.
+- [x] 5.5 PR matrix item (B) — triage sweep 4/6 (`TestE2EUploadExecutorMerge`),
+      sweep 5/6 (7 `internal/commands` CI-env tests), and heavy `ops`
+      (`TestPruneAudit` UTC PK collision): reproduce locally, confirm test
+      defects (not gate-config), record by name and return to queue
+      without skipping or muting.
+- [x] 5.6 Verify workflow YAML parse, aggregator needs/loop completeness
+      (including failing closed on `RES_WEB=failure`), `just _sec-actions`
+      (zizmor), `build-deltas.py --check --root` (`TOTAL lost words: 0`),
+      `check-vocabulary.sh`, `just typos`, `openspec validate --strict`,
+      and empty `web/src` diff.

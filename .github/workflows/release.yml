@@ -190,6 +190,14 @@ jobs:
           curl -fsSL
           https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
           | sudo tar xz -C /usr/local/bin just
+      # internal/db's TestSqlcGeneratedIsCurrent requires pinned sqlc when CI is set.
+      - name: Install sqlc (pinned; required by internal/db sqlc pin test)
+        if: matrix.pkg == 'internal/db'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/sqlc.tgz" https://github.com/sqlc-dev/sqlc/releases/download/v1.30.0/sqlc_1.30.0_linux_amd64.tar.gz
+          echo "468aecee071bfe55e97fcbcac52ea0208eeca444f67736f3b8f0f3d6a106132e  $RUNNER_TEMP/sqlc.tgz" | sha256sum -c -
+          sudo tar xzf "$RUNNER_TEMP/sqlc.tgz" -C /usr/local/bin sqlc
+          sqlc version
       - name: Run heavy package at -race + coverage
         timeout-minutes: 45
         env:
