@@ -32347,3 +32347,37 @@ the zones disjoint from the inline cancels' spec in flight). The spec's
 lane parked until the verdict. THE ROSTER: RUNNING three on GLM-5.4 (the
 inline cancels' spec; this round 1; the compare spec's lane parked). IN
 FLIGHT: two (both in spec).
+
+## Beat (04:36, Dec 12): THE INLINE CANCELS' SPEC LANDED (40c0628e: the design 351 lines; one MODIFIED block, no word lost) with ELEVEN sites measured (the queue had named four); its round 1 opened; two specs in review
+
+THE SPEC (GLM-5.4; every site measured with a REAL Chromium composition
+event and in jsdom on a build of the tip; a scratch server stopped by
+the recorded script; landed from its clone blob for blob; the delta's
+check on the worktree lost nought). THE SITES AND THEIR RULINGS: the
+results sidebar's menu close (a LAYER CLOSE inside a popover: its local
+handler closed the popover under an input method's Escape: STRIKE); the
+milestones table's rename at BOTH tiers (an inline cancel: the input
+gone, the focus on the body: GUARD); the defect header's cancel-rename
+(GUARD the keydown alone; A PRE-EXISTING BUG RETURNED in its design 8a:
+the unmount blur PATCHes the typed title: `saveRename`); the consequence
+strip's dismiss-ask note (GUARD); the custom pattern editor's accept
+toggle (GUARD); THREE DISCOVERED IN SETTINGS (the filter groups editor's
+edit, the label kind registry's name, the spaces section's rename on
+KEYUP: GUARD, the last moved to keydown); the filter lane (DONE by the
+picker batch's fix round: untouched); THE KEY REGISTRY's ENTRY GATE in
+ui/keys.ts (an input method's Escape on an empty input FAILED the held-
+by-text-value test and FIRED THE SURFACE BINDINGS: navigated to the
+defects page, the board's exit-focus: GUARD one line at the entry: a
+shared primitive, its hazard to be held). THE QUEUE's LIST WAS FOUR; THE
+MEASURE FOUND ELEVEN. THE DELTA: design-system's popover keyboard
+contract MODIFIED (the sites named as the house's inline cancels; the
+registry gate's sentence): lost NOUGHT. THE GATES: validate strict valid;
+the vocabulary; typos at the recorded two. LANDED (40c0628e: four files).
+ROUND 1 OPENED (GLM-5.4: every pin's mutant; the registry's entry gate
+lawful under the layer-owned Escape and the keymap's scope law: the
+engine's own close on a real Escape must stand: the hazard named and
+pinned; the keyup-to-keydown move; the blur bug left as found and
+returned; the zones disjoint from the compare shell's). The spec's lane
+parked until the verdict. THE ROSTER: RUNNING two (the two round-1
+reviews on 5.4); two spec lanes parked. IN FLIGHT: two (both in review).
+THE CUT: waiting on the owner's word (every gate leg green on 864f1572).
