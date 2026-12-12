@@ -32172,3 +32172,41 @@ one load-class cell proven alone; part d running. THE BOARD: no lane of
 mine running; none errored; the owner's one lane elsewhere; the demo 200
 on 8670; the sleep inhibitor held; the tree clean and pushed (5daa95a8);
 /home 85 percent.
+
+## Beat (03:08, Dec 12, the board): THE BATTERY's PART D: the web lint and the web build green; THE DOCS BUILD RED ON A REAL DRIFT (the dated OpenAPI copy against the live spec: the server defect's landing never re-cut it); the micro opened with the recut, the install guard and the hand's laws
+
+PART D (02:07, on db31ec12): the web lint (by hand as the recipe runs
+it) green; the web build green; `_docs-build`: the API pages, the
+sidebars, the CLI and config docs, the docs shots generated; THE DOCS
+VERSIONS CHECK FAILED: static/openapi-specs/2026-11-09.json differs
+from api/openapi-v1.json (while no shaper CLI exists, dated artifacts
+are the canonical spec as of their cut date: recut or drop the
+divergence); current.json differs too. THE DRIFT, MEASURED: 267 paths
+and 342 schemas on both sides: the saved filter's create and update
+schemas' new fields alone (the server defect's landing of Dec 11 moved
+the live spec; the dated copy was last re-cut on Dec 6): A REAL FINDING
+AGAINST A LANDING OF THE MASTER's OWN (the docs gate doing its office);
+the repo's precedent for the cure: a commit named Re-cut the dated
+OpenAPI copy with the canonical spec. THE GATE's COMPOSITE ON db31ec12:
+part A green (the build steps, THE GO BATTERY SERIAL with the devtool's
+seed tests in it, e2e); the journeys green by the landing checks' four
+clean-seed runs and the seven alone; the dogfood legs green; the web
+tests green save one load-class cell proven alone; the web lint and the
+web build green; THE DOCS LEG RED on the drift: THE ONE OPEN LEG OF THE
+GATE. THE MICRO OPENED (A13; GLM-5.4; one lane, one review, one
+landing): fix-micro-2026-12-12: (1) the dated and current OpenAPI copies
+re-cut from the canonical spec, the docs build green in its clone (a
+PRIVATE install: the law the battery taught); (2) THE RIG's GUARD: the
+journey and web-test recipes refuse a symlinked node_modules before
+their install (the near-miss of 00:20), with the delta owed in the
+standing requirement; (3) THE HAND's LAWS for the lane-master skill
+(the beat's time from the clock; a clone named as a clone in prose; a
+brief cites beats not lines; the landing check's order the law for any
+clone that runs the gate; a stale slot cleared before a wait, never
+under a loop); (4) the ledger's five literal dollar-T headings mended by
+a scripted pass with each beat's commit minute. THE ROSTER: RUNNING one
+(the micro on 5.4); none errored. THE BOARD: load nought, /home 85
+percent; the demo 200 on 8670; the sleep inhibitor held; the slots
+free; the tree clean and pushed (4c265b30). IN FLIGHT: one (the micro).
+THE CUT: waits on the docs leg (the micro's landing and the docs build's
+green on the new tip), then the owner's word.
