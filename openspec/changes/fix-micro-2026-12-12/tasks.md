@@ -52,6 +52,6 @@ through `build-deltas.py`.
 
 ## 3. The review and the landing
 
-- [ ] 3.1 THE ONE REVIEW (A13: GLM's routine tier).
-- [ ] 3.2 THE MASTER LANDS by strict pathspec, then re-checks the
+- [x] 3.1 THE ONE REVIEW (A13: GLM's routine tier).
+- [x] 3.2 THE MASTER LANDS by strict pathspec, then re-checks the
       committed tree.
