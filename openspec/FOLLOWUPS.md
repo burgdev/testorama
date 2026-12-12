@@ -32768,3 +32768,18 @@ through its cells and journeys, its unit suite running. THE ROSTER:
 RUNNING four (two reviews on 5.4; the UI review on 5.3; the compare
 shell's check a process); two implementers parked until their closes. IN
 FLIGHT: two (both in review).
+
+## Beat (06:07, Dec 12, the board): nothing landed; two checks going (the compare shell's green through its journeys, in its unit suite; the inline cancels' started); two reviews alive; the cut waiting on the owner's word
+
+THE ROSTER: mine running two (the inline cancels' code review on 5.4
+and its UI review on 5.3, both updated this minute); the owner's two
+elsewhere; none errored; two implementers parked until their closes.
+THE CHECKS: the compare shell's (on 827317cd) green through its cells
+and its whole journey battery (done 06:00), its unit suite running; the
+inline cancels' (on 243d7f75) started at 06:03 behind it (the flocked
+lints). THE BOX: load 5.7 (a battery and two lanes), /home 86 percent;
+the demo 200 on 8670 serving the dist's own bundle; the sleep inhibitor
+held; both compile slots taken by the checks; the tree clean and pushed
+(3f56a8cf); the worktree's root clean. NOTHING OWED: no verdict
+unledgered, no lane to wake; both batches in review; the cut waiting on
+the owner's word (every gate leg green on 864f1572; the tip closed).
