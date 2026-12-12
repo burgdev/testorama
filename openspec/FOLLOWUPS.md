@@ -32210,3 +32210,68 @@ percent; the demo 200 on 8670; the sleep inhibitor held; the slots
 free; the tree clean and pushed (4c265b30). IN FLIGHT: one (the micro).
 THE CUT: waits on the docs leg (the micro's landing and the docs build's
 green on the new tip), then the owner's word.
+
+## Beat (03:35, Dec 12): THE MICRO CLOSED AND ARCHIVED (864f1572): NINETEEN changes archived since Dec 10, NONE open; THE TIER-3 GATE's LAST LEG GREEN on the closed tip: EVERY LEG OF THE MERGE-TO-MAIN GATE READS GREEN: THE CUT IS READY FOR THE OWNER's WORD
+
+THE MICRO's REVIEW (GLM-5.4; PRE-REVIEW; its own clone with private
+installs; stubs for pnpm, go and the slot helper): APPROVED, zero
+defects, zero folds. WHAT IT RAN: the recut BYTE-IDENTICAL by cmp
+(1,015,661 bytes; 267 paths and 342 schemas; the live spec's diff
+nought); the site's ignore file read (the dated copy the sole tracked
+copy); the docs versions check OK on its clone; the lane's docs build
+verified (121 s, 778 pages, a success); THE GUARD: twenty-eight of
+twenty-eight stub assertions (all eight web targets refusing live and
+dangling symlinks with pnpm, go and the slot never reached; the scratch
+dir never created; the docs install refusing; real and absent
+directories passing); the recipes' order read (the guard before the
+serve dependency and before the slot); ALL TEN INSTALL SITES IN THE
+JUSTFILE accounted for (seven guarded working-tree lines; three lawful
+temp-clone installs); the justfile parsing; the standing justfile pin
+green under the slot; THE SKILL's five lines pure additions in the
+house's form, each against a ledgered slip of Dec 11 and 12 (the commits
+named), no sixth; THE LEDGER: the line and word counts unchanged; the
+fifty edits fifty for fifty, strictly the heading's token; nought left;
+the fifty-five older headings untouched; ALL FIFTY COMMITS VERIFIED
+against git (mismatches nought); the delta (371 to 528 words; lost
+nought by two checks; the scenario law, not mechanics); the vocabulary,
+typos, validate, the skill links, the layout; A18. FIVE MUTANTS RED (the
+guard dropped from the journey recipe: its serve entered; the guard and
+the serve dropped: pnpm reached on a symlinked install; the guard
+dropped from the web build: the slot entered on a symlink; and the two
+the lane named). THE LANDING (e31a8bfd: seven files; the master's own
+gates on the staged tree: the headings nought left; validate; the
+vocabulary; typos; the skill links; the justfile; THE DOCS VERSIONS
+CHECK OK on the worktree at once). THE CLOSE: the ticks (e21aed94:
+fifteen); the archive SIMULATED (ci-release's Three-tier verify ladder:
+MODIFIED; lost NOTHING) and REAL (864f1572: 29 specs valid); the
+implementer archived; the reviewer archived. THE TALLY: NINETEEN changes
+archived since Dec 10; NONE OPEN; the cut's tip 864f1572 (every landed
+change reviewed and closed; the board empty). THE GATE's LAST LEG: THE
+DOCS BUILD on the closed tip in the battery's clone (its private
+installs): GREEN (the versions check OK; the Docusaurus build a success;
+the explorer's assets resolved). THE TIER-3 GATE, AS A COMPOSITE ON THE
+CUT's TREE (db31ec12's product, identical to 864f1572's: the micro moved
+docs, a justfile guard, a skill and the ledger): part A green (fmt,
+lint, the sqlc check, the build, the thin client, THE GO BATTERY SERIAL
+with the devtool's seed tests in it, e2e); the journeys green (the
+landing checks' four clean-seed whole-battery runs and the seven alone);
+the dogfood legs green; the web tests green (one load-class cell proven
+alone: queued); the web lint green; the web build green; THE DOCS GREEN
+on the closed tip: EVERY LEG READS GREEN. THE FINDINGS THE GATE LEFT,
+ALL LEDGERED: the server battery's three load-class tests (the next
+server-red batch's); the journey flakes under a grown seed and a loaded
+box (the badge, the cadence); the web unit cadence pin under load; the
+rig's three lessons (a self-contained clone; the landing helper's order;
+a stale slot before a wait); the install near-miss (the guard landed).
+THE NOTES: drafted (214 lines; two claims to settle at the cut: the
+binary size against the release artifact; the queue's remainder
+sentence). THE ROAD TO THE CUT, FOR THE OWNER's WORD: the tip 864f1572;
+the version proposed v0.1.0-alpha.1; the notes folded into the
+CHANGELOG's version section; `just release cut minor --pre alpha` (it
+commits and tags locally, never pushes); main fast-forwarded (3,000-odd
+commits, no divergence); the tag pushed by the owner's word; release.yml
+then (the Tier-2 check, the binaries on the workflow run, the ghcr
+image with the tag alone). THE ROSTER: none running; none errored. THE
+BOX: load nought; /home 85 percent; the demo 200 on 8670 serving the
+dist's own bundle (the narrow-tier batch live); the sleep inhibitor
+held; the tree clean and pushed (864f1572).
