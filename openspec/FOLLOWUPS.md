@@ -35134,3 +35134,44 @@ this batch's lane (both until their changes close); the pre-cut train
 the one process of the master's. IN FLIGHT: two (the gates batch:
 approved, awaiting the PR's proof; this batch: approved, awaiting the
 sweep). THE RUNNERS still refusing (billing: the owner's).
+
+## Beat (18:09, Dec 12, the board): THE PRE-CUT TRAIN's LANDING CHECK GREEN END TO END on the release candidate (cells, journeys, 5354 unit cells, the lint); THE UTC SWEEP's tier one: ONE red, PROVEN A FLAKE ALONE (24 of 24 under both zones; its package alone green): a load-class defect of the test, queued by name; the race battery under UTC running
+
+THE LANDING CHECK on c8f15816 (precut1): DONE at 17:46, every leg at
+nought: the builds by hand (the web bundle, the types, the Go binary,
+the plugin), the seeds on a clean base, the identity on both seeds (the
+served bundle EQUAL to the built one), the a11y cells, the journeys
+(27 minutes), THE WHOLE UNIT SUITE (323 files, 5354 passed, one
+skipped), the token lint, the vocabulary, the zones, validate, the
+flocked lint. THE UTC SWEEP (the master's pre-cut gate; `TZ=UTC` read
+from the shell itself: zone=UTC): TIER ONE (`just test`): rc ONE with
+ONE failing test of the whole tier: `TestTLSListenerTakesTheServeContext`
+(`internal/commands/full`, a pin of the lint-context change's M-C6): a
+serve cancelled before the bind must refuse it; it bound once. THE
+MEASURE (the master's, in the same clone): ALONE, TWELVE RUNS UNDER UTC
+and TWELVE UNDER THE LOCAL ZONE: 24 OF 24 GREEN; the whole package alone
+under UTC: green (6.6 s). THE READING (the test's own comment): the
+cancellation reaches the bind ONLY through the name resolution (the
+standard library consults the context nowhere else; a numeric address
+binds without it): the test's oracle is WHICH resolver path a lookup
+takes (this box resolves through the host file, then mDNS, then DNS):
+under tier one's parallel load the path varied once. A LOAD-CLASS
+DEFECT OF THE TEST (the standing ruling: a test red only under load is
+the test's defect; no blind deadline widened; no retry added): QUEUED BY
+NAME with this measure for the test-strategy batch; the zone is not the
+cause (green under UTC alone and in its package alone): THE SWEEP's UTC
+VERDICT STANDS FOR TIER ONE (every other package ok). The leg will be
+RUN ONCE MORE on the quiet box after the battery for a clean record (a
+gate's leg is green by its own exit code, or the red is named: never
+waved through). TIER TWO (the race battery under UTC): RUNNING (the
+race slot held by its pid); the web unit suite under UTC follows. THE
+ROSTER: RUNNING nought on GLM; the two parked lanes (the gates lane and
+the runner-exposed batch's lane) now show CLOSED by the host, not
+archived by the master: both changes landed and approved: if a fix
+round is owed, a fresh lane takes it with the records. THE BOX: up a
+week and four hours and a half; load 7 (the battery); /home 81 percent;
+17 GiB free; the demo 200 on its own bundle; the sleep inhibitor held;
+no stale compile-slot file; the tree clean and pushed. THE PR: eight
+refused, fifteen skipped (billing: the owner's). NO USAGE LIMIT on the
+model pool. IN FLIGHT: two (both approved; the gates batch awaiting the
+PR's proof; the test batch awaiting this train).
