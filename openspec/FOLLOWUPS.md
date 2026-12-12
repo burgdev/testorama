@@ -32594,3 +32594,17 @@ popover primitives and the layers outside; no file shared with the
 compare shell's implementation running beside it. THE ROSTER: RUNNING
 two on GLM-5.4 (the two implementations). IN FLIGHT: two (both in code).
 THE CUT: waiting on the owner's word (every gate leg green on 864f1572).
+
+## Beat (05:07, Dec 12, the board): nothing landed; both implementations alive an hour in (the compare shell's editing; the inline cancels' preparing its private install); the board sound; the cut waiting on the owner's word
+
+THE ROSTER: mine running two (GLM-5.4: the compare shell's
+implementation, its logs written this minute, two files in motion; the
+inline cancels' implementation, its clone rebased, its node_modules
+symlink removed for a private install: the micro's law kept before its
+cells); the owner's two elsewhere; none errored. THE BOX: load 1.6,
+/home 86 percent, 16 GB free; the demo 200 on 8670 serving the dist's own
+bundle; the sleep inhibitor held; the compile slots free; the tree clean
+and pushed (a5c63f52); the worktree's root clean. NOTHING OWED: no
+verdict unledgered, no lane to wake; both changes in code; the cut
+waiting on the owner's word (every gate leg green on 864f1572; the tip
+closed).
