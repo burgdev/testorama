@@ -41,14 +41,24 @@ characters stand (in a comment, under a media prelude, after the last
 style tag) and stays green while the rule it means is gone from where
 the reader sees it; fix-test-mechanics-batch-2 re-cuts the seven rows
 of the cluster audit's step table the first sweep left (the day's
-micro re-cut the eighth).
+micro re-cut the eighth). `fix-test-mechanics-batch-3` finishes the cluster audit's CSS sweep,
+re-cutting its remaining CSS regular expressions (seventeen SFC rule
+rows, two SFC negative style checks and five theme-block slices) to
+the parsed rule reader so zero CSS regular expressions remain in that
+file.
  The kinds SHALL be
 defined by what a test does, not by the tier that runs it: a test that
 starts a child process, opens a socket, reads a database file or a
 container, or reads the wall clock as an input is an integration test
 whichever recipe runs it (Tier 1's Go sweep runs both kinds). A unit
 test SHALL NOT depend on the network, a child process, the wall clock
-or another test's order. An integration test SHALL use only resources it owns (a
+or another test's order. A web unit spec that mounts a view opening a live transport or
+rendering a lazy async child SHALL stub the transport's network call
+(restored per L8) and pre-import or settle the lazy child before
+snapshotting a call-count baseline, so neither an unstubbed network
+fallback nor a cold dynamic import racing the baseline can flip a
+cadence count under load or under isolated `-t` execution
+(`fix-test-mechanics-batch-3`, `reportBackgroundLoading.spec.ts`). An integration test SHALL use only resources it owns (a
 temp directory, an ephemeral port, a baseline-copy database, a process
 or container it started) and SHALL NOT depend on a shared server, a
 fixed port, the demo's state directory or a sibling's state. A journey
@@ -93,6 +103,16 @@ one worker and no retries.
 - **THEN** the pin is re-cut to the rule's parse; the re-cut pin is
   shown green with the rule unmoved and red under the named mutant
   the regular expression passed
+
+#### Scenario: A lazy child or unstubbed transport races a unit baseline
+- **WHEN** a web unit spec snapshots an API call count under fake
+  timers while a lazy async child's cold import or an unstubbed live
+  SSE `fetch` is still in flight
+- **THEN** the spec pre-imports and settles the lazy child before the
+  snapshot and stubs `fetch` (restored in `afterEach`), so every cell
+  passes in whole-file, isolated `-t`, shuffled and saturated runs,
+  and removing the cadence timer reds the cadence cell instead of
+  passing on a network-failure fallback
 
 ### Requirement: No oracle waits on a transient state
 
@@ -146,7 +166,19 @@ from `fix-load-class-reds` (2026-11-29) on; the race-build bars already in the t
 ledgered, not swept. The reading that turns the margin into the
 product's problem (half the bar, quiet, in the non-race build) SHALL
 route the reading to the product's owner as a product fix, never into
-a wider bar.
+a wider bar. A server integration test that passes alone and fails only under
+parallel shards or CPU saturation is a load-class defect of the test,
+never a reason to widen a literal deadline blindly: a short wall-clock
+expiry race converts to an explicit state transition (a far-future
+expiry asserted live, then backdated for the sweep), a sequential
+flood against a refilling token bucket converts to a barrier-aligned
+concurrent wave followed by a `wait.For` refill wait, and a raw
+deadline loop on a multi-batch wait converts to `wait.For` declaring
+measured `Quiet` and `Multiple`; each fix is verified under
+`scripts/stress-run.sh` with its `stress:` report line recorded
+(`fix-test-mechanics-batch-3`:
+`TestRemoteImportIdentityExecutorDerived`,
+`TestTriageMuteExpiryAutoLifts`, `TestTrackerWebhookFloodGuardE2E`).
 
 #### Scenario: A budget is read where a kind was expected
 - **WHEN** a test observes a breach kind and leaves a job budget at its
@@ -177,6 +209,17 @@ a wider bar.
   product bar
 - **THEN** the reading goes to the product's owner as a product fix,
   and the bar stays where the product claim put it
+
+#### Scenario: A server integration test reds only under parallel shards or the rig
+- **WHEN** a server integration test passes alone and fails under
+  parallel shards or `scripts/stress-run.sh` on a raw deadline, a
+  short wall-clock expiry race or a sequential flood outpaced by
+  bucket refill
+- **THEN** the test converts to `internal/testutil/wait` with
+  measured `Quiet` and `Multiple`, an explicit state transition or a
+  barrier-aligned concurrent wave (never a blindly widened literal
+  deadline or fixed sleep), and passes under `scripts/stress-run.sh`
+  with its `stress:` report line recorded
 
 ### Requirement: A gate or a security-critical oracle is proven red under a named mutant
 
