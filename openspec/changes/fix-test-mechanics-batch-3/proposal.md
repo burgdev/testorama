@@ -77,10 +77,10 @@ review, one landing by strict pathspec. Five items, tests alone:
     wall-clock race between mute creation and the active-list
     visibility GET by creating the mute with a far-future `until`,
     asserting visibility while live, backdating `mutes.until` past now
-    for the real expiry sweep (the same idiom `TestTriageScopeOnlyDefectAutoVerifies`
-    already uses in the same file), and converting its three
-    `eventually` waits to `wait.For` with measured `Quiet` and
-    `Multiple`.
+    via `e.dbh.Rebind` for the real expiry sweep (the same idiom
+    `TestTriageScopeOnlyVerifiedWindow` already uses in the same file),
+    and converting its three `eventually` waits to `wait.For` with
+    measured `Quiet` and `Multiple`.
   - `TestTrackerWebhookFloodGuardE2E`
     (`internal/server/it_tracker_test.go`): replace the 70-request
     sequential loop (which takes 19–62 s under `-race` load while the
@@ -108,9 +108,11 @@ review, one landing by strict pathspec. Five items, tests alone:
   the fallback instead of `finishedTimer`). Fix: top-level import of
   `TestRunReportView.vue` and `RunOverviewView.vue`, settle
   `RunOverviewView`'s boot fetch inside `mountReport` before any cell
-  reads `before = counts()`, and stub `globalThis.fetch` in
-  `beforeEach` with an AbortSignal-respecting pending stream restored
-  and asserted in `afterEach` (L8).
+  reads `before = counts()`, stub `globalThis.fetch` in `beforeEach`
+  with an AbortSignal-respecting pending stream restored and asserted
+  in `afterEach` (L8), and assert pre-tick silence at 44,999 ms elapsed
+  from mount (44,699 ms after cell 2's 300 ms settle) before advancing
+  1 ms to `t = 45,000`.
 
 - **3. The journey flakes under a grown seed and a loaded box**
   (absorbed for the four named journey files; two uncovered product
@@ -148,8 +150,11 @@ review, one landing by strict pathspec. Five items, tests alone:
     `landProposals` uses a manual `waitForTimeout(500)` loop and
     appends `testorama.journey.rules-*` to `.journey/conf/plugins.yaml`
     without cleanup (leaking live `testplugin` subprocesses on every
-    run). Fix: convert the poll to `expect.poll(...)` and clean up this
-    run's `plugins.yaml` entry and plugin directory in `finally`.
+    run). Fix: convert the poll to `expect.poll(...)` and wrap setup
+    and flow in `try`/`finally` that deletes `.journey/plugins/<pluginId>`
+    first, then rewrites `.journey/conf/plugins.yaml` removing this
+    run's block, and polls `GET /api/v1/plugins` until `pluginId`
+    disappears from the active host.
   - `web/tests/journey/run-switcher-cursor-after-filter.e2e.ts` (pin 2):
     the one recorded red was a host-level Chromium `net::ERR_NETWORK_CHANGED`
     on a static chunk while all cursor assertions passed (never masked

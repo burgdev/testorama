@@ -137,9 +137,10 @@ No product file (`web/src/**`, non-test Go, `helpers.ts`). The
   logging `last` when `!done && t.Failed()` so timeout errors retain
   the last job payload alongside `wait.For`'s bound/quiet/multiple
   line. Call it with a `wait.Bound` carrying `What: "project import job
-  reaches done"`, `Quiet` set to the measured quiet time (documented
-  with `// quiet box: ...` per `wait`'s doc) and `Multiple` wide enough
-  for a 20-hog saturated `-race` run (e.g. `Quiet: 15*time.Second,
+  reaches done"`, `Quiet` set to the measured quiet time (with the
+  `// quiet box:` comment naming the build, `-race` or non-race, that
+  matches `Quiet`) and `Multiple` wide enough for a 20-hog saturated
+  `-race` run (e.g. `// quiet box (-race): 13s`, `Quiet: 15*time.Second,
   Multiple: 20, Every: 50*time.Millisecond`, bound 5 m < 20 m shard cap;
   the implementer measures quiet and rig `-race` and sets `Quiet` and
   `Multiple` from the measure, never a blind literal). Other
@@ -148,9 +149,9 @@ No product file (`web/src/**`, non-test Go, `helpers.ts`). The
   mute with `until := time.Now().Add(time.Hour).UnixMilli()` (exercises
   `CreateMute`'s future-`until` path, immune to load), assert
   `GET /mutes?case=<caseID>` returns 200 with 1 mute, then backdate
-  `mutes.until` (`UPDATE mutes SET until = ? WHERE id = ?` with
-  `time.Now().Add(-time.Second).UnixMilli()`, matching
-  `TestTriageScopeOnlyDefectAutoVerifies`). Replace the test's three
+  `mutes.until` via `e.dbh.Rebind("UPDATE mutes SET until = ? WHERE id = ?")`
+  (`time.Now().Add(-time.Second).UnixMilli()`, matching
+  `TestTriageScopeOnlyVerifiedWindow`). Replace the test's three
   `eventually` waits (suggestion, mute expired and lifted, expiry lift
   history) with `wait.For` carrying measured `Quiet` and `Multiple`
   covering saturated `-race` runs (`Every: 30*time.Millisecond`).
@@ -180,18 +181,22 @@ No product file (`web/src/**`, non-test Go, `helpers.ts`). The
    returning, so `before = counts()` is identical (`summary=2`) across
    whole-file, isolated `-t` and shuffled runs.
 3. Stub `globalThis.fetch` in `beforeEach` with an AbortSignal-aware
-   pending promise (representing a live SSE connection that never
-   errors into reconnect fallback, rejecting cleanly with `AbortError`
-   on abort) and restore + assert restored (`globalThis.fetch ===
-   origFetch`) in `afterEach` (L8). Cell 2 ("the 45s cadence") also
-   asserts zero summary check at `44_999` ms before advancing the final
-   1 ms so it genuinely pins `finishedTimer` and never passes on an
-   early fallback.
+   pending promise (never erroring into reconnect fallback, rejecting
+   with `AbortError` on abort) and restore + assert restored
+   (`globalThis.fetch === origFetch`) in `afterEach` (L8). Because
+   `finishedTimer` starts at fake `t = 0` inside `mountReport()`, cell 2
+   ("the 45s cadence") asserts `counts().summary === before.summary`
+   after advancing `44_699` ms past its 300 ms boot settle (elapsed
+   44,999 ms from mount, 1 ms before the tick at `t = 45_000`), then
+   advances `1` ms to `t = 45_000` (`before.summary + 1`).
 
 ### 3.3 Item 3 — four journey specs (clean + grown seed)
 
 - **`nav.e2e.ts` (G6)**: before clicking `demo` in `project-switcher`,
-  arm `page.waitForResponse` for `GET /api/v1/projects/demo/dashboards`;
+  arm `page.waitForResponse` matching `method === 'GET'` and exact
+  pathname `new URL(r.url()).pathname === '/api/v1/projects/demo/dashboards'`
+  (anchored to the end so it cannot capture the parallel
+  `/dashboards/templates` call, whose `data.length` is always `> 0`);
   after clicking `demo`, await that response, read its `data.length`,
   and await the landing's settled fact — when `> 0` (grown seed),
   `toHaveURL(/\/projects\/demo\/dashboards\/[^/]+$/)` and
@@ -207,15 +212,18 @@ No product file (`web/src/**`, non-test Go, `helpers.ts`). The
   await finished `.tor-pop` animations (`getAnimations()`) before
   `scanPanel` runs.
 - **`pluginRules.e2e.ts`**: convert `landProposals`'s manual
-  `waitForTimeout(500)` loop to `expect.poll(...)`; wrap the test body
-  in `try`/`finally` that removes this run's appended `pluginId` block
-  from `.journey/conf/plugins.yaml` (preserving other entries, including
-  `testorama.journey.detector`) and removes `.journey/plugins/<pluginId>`
-  so no rules `testplugin` child process leaks onto a grown server.
+  `waitForTimeout(500)` loop to `expect.poll(...)`; wrap `landProposals`
+  and the test body in `try`/`finally` in strict order — (1) remove
+  `.journey/plugins/<pluginId>` FIRST (`rmSync(..., { recursive: true,
+  force: true })`), (2) rewrite `.journey/conf/plugins.yaml` removing
+  only this run's `pluginId` block (preserving `testorama.journey.detector`),
+  and (3) poll `GET /api/v1/plugins` until `pluginId` disappears from
+  the active host (`Host.Load` auto-discovers every subdirectory under
+  `.journey/plugins/` while `fsnotify` watches `.journey/conf/` alone).
 - **`run-switcher-cursor-after-filter.e2e.ts`**: in `openEveryRun`,
   await `optionsCount(page, WORLD.length - leftOut.length, ...)` after
-  clicking `SCOPE` before pressing `Escape` (so the scope-off list
-  settles before close); drop the narrowed `FACT = { timeout: 5_000 }`
+  clicking `SCOPE` and assert `OPTIONS` holds that full count right
+  before pressing `Escape`; drop the narrowed `FACT = { timeout: 5_000 }`
   so waits use `playwright.config.ts`'s standard 8 s bound. Do NOT
   exempt `ERR_NETWORK_CHANGED` in `helpers.ts`.
 
@@ -267,14 +275,14 @@ raw `.css` files, comments stripped, tracking `under`) and re-cut all
 
 | # | the pin | reds under |
 |---|---|---|
-| 1a | `TestRemoteImportIdentityExecutorDerived`: `projectImportStatusWait` via `wait.For` (`Quiet`/`Multiple`), last payload logged on fail | unreachable `want` (or held listing source) with short test-scoped bound reds naming `What`, bound, `Quiet`, `Multiple` and logs last job payload; `Quiet: 0` refused before polling; passes under `-race` rig (`stress:` line) |
-| 1b | `TestTriageMuteExpiryAutoLifts`: far-future `until`, live visibility, DB backdate, 3 `wait.For` polls | 300 ms hold between POST and GET: OLD test reds (`data:[]`), new green; backdate dropped (short bound): new reds at `wait.For("mute expired and lifted")`; passes under `-race` rig (`stress:` line) |
-| 1c | `TestTrackerWebhookFloodGuardE2E`: barrier-aligned concurrent wave (80), `Retry-After` + envelope check, `wait.For` refill | `AllowWebhook` bypassed (or rate raised >80) in scratch copy: reds `flood beyond the burst must 429, got 0`; `Retry-After` header dropped: reds; under `-race` rig: OLD test reds (`got 0`), new green (`stress:` line) |
-| 2 | `reportBackgroundLoading.spec.ts`: pre-imported view + `RunOverviewView`, settled boot, stubbed `fetch` (restored in `afterEach`), 44,999 ms silence check | `finishedTimer` removed in `TestRunReportView.vue`: OLD test 2 false-greens via unstubbed `fetch` fallback, new test 2 reds at 45 s; `RunOverviewView` boot settle removed + delayed import: reds `expected 3 to be 2`; `fetch` restore dropped: `afterEach` reds; passes whole, `-t` isolated, shuffled and under `stress-run.sh` |
-| 3a | `nav.e2e.ts` G6: waits for `GET /projects/demo/dashboards` + settled landing (`board` URL + `dashboard-tabs` on grown seed, `dashboard-template-picker` on clean) | 800 ms route delay on `GET /projects/demo/dashboards` on grown seed: OLD test reds yanked to `/dashboards/dsh_...`, new green; landing wait deleted: reds under same 800 ms hold |
-| 3b | `run-switcher-row-semantics.e2e.ts`: `STAMP`-scoped results + `verdict === 'failed'` precondition + settled `.tor-pop` animations | grown seed after `listbox-hosts-kind` + `mobileDefectsComments`: OLD test reds dark 390 touch (`unstable`, 3.87:1), new green with `verdict === 'failed'`; `STAMP` scoping reverted on grown seed: reds precondition `verdict === 'failed'` |
-| 3c | `pluginRules.e2e.ts`: `expect.poll` in `landProposals` + `finally` cleanup of `plugins.yaml` entry and plugin dir | `finally` cleanup dropped: `plugins.yaml` still contains `pluginId` and directory remains after run; `TESTPLUGIN_RULES` dropped: `expect.poll` reds naming the booking fact |
-| 3d | `run-switcher-cursor-after-filter.e2e.ts`: scope-off options awaited before `Escape`; standard 8 s config bound | delayed scope-off list response: OLD `openEveryRun` closes mid-flight, new waits for full list; pin assertions unchanged (tested clean and grown) |
+| 1a | `TestRemoteImportIdentityExecutorDerived`: `projectImportStatusWait` via `wait.For` (`Quiet`/`Multiple`), last payload logged on fail | raw 60 s deadline restored under `-race` rig reds (`item1-rig-race.log`, 106.82 s) while `wait.For` passes (`stress:` line); unreachable `want` with short test-scoped bound reds naming `What`, bound, `Quiet`, `Multiple` and logs `last`; `Quiet: 0` refused before polling |
+| 1b | `TestTriageMuteExpiryAutoLifts`: far-future `until`, live visibility, `Rebind` DB backdate, 3 `wait.For` polls | 300 ms hold between POST and GET: OLD test reds (`data:[]`), new green; backdate dropped (short bound): new reds at `wait.For("mute expired and lifted")`; passes under `-race` rig (`stress:` line) |
+| 1c | `TestTrackerWebhookFloodGuardE2E`: barrier-aligned concurrent wave (80), `Retry-After` + envelope check, `wait.For` refill | `AllowWebhook` bypassed (or rate >80): reds `got 0`; `Retry-After` dropped: reds; refill zeroed in `ipLimiter.Allow` (scratch copy, short bound): `wait.For` reds naming `What`, bound, `Quiet`, `Multiple`; under `-race` rig: OLD reds (`got 0`), new green (`stress:` line) |
+| 2 | `reportBackgroundLoading.spec.ts`: pre-imported view + `RunOverviewView`, settled boot, stubbed `fetch` (L8), 44,999 ms elapsed from mount (`44_699` after 300 ms settle) + 1 ms tick | `finishedTimer` removed: OLD cell 2 false-greens via fallback, new reds at 45 s; `fetch` stub dropped: cell 2 reds at pre-tick silence check (unstubbed `fetch` falls back before 45 s); boot settle dropped + delayed import: reds `expected 3 to be 2`; `fetch` restore dropped: `afterEach` reds; green whole, `-t`, shuffled and under rig |
+| 3a | `nav.e2e.ts` G6: exact-pathname `GET /api/v1/projects/demo/dashboards` + settled landing (`board` URL + `dashboard-tabs` on grown, `dashboard-template-picker` on clean) | 800 ms route delay on `GET /projects/demo/dashboards` on grown seed: OLD reds yanked to `/dashboards/dsh_...`, new green; landing wait deleted: reds under same 800 ms hold |
+| 3b | `run-switcher-row-semantics.e2e.ts`: `STAMP`-scoped results + `verdict === 'failed'` precondition + settled `.tor-pop` animations | grown seed after `listbox-hosts-kind` + `mobileDefectsComments`: OLD reds dark 390 touch (`unstable`, 3.87:1), new green with `verdict === 'failed'`; `STAMP` scoping reverted on grown seed: reds precondition `verdict === 'failed'` |
+| 3c | `pluginRules.e2e.ts`: `expect.poll` in `landProposals` + `finally` (dir removed first, then `plugins.yaml` rewritten, then `GET /api/v1/plugins` polled until gone) | `finally` dropped OR reversed (YAML rewritten before dir deleted): `pluginId` stays active in `GET /api/v1/plugins`; `TESTPLUGIN_RULES` dropped: `expect.poll` reds naming the booking fact |
+| 3d | `run-switcher-cursor-after-filter.e2e.ts`: pre-Escape `optionsCount` + count check; standard 8 s config bound | 6 s delay on `GET /testruns` reds old `FACT` (5 s) while config's 8 s passes; under 500 ms scope-off delay, pre-Escape full-count check reds when pre-Escape `optionsCount` wait is dropped and passes with it |
 | 4 | 5 narrow-tier files: all 19 void awaits dropped | `void-awaits.cjs --root <clone>` reads `void=0 nonThenable=0` (down from 19 in 5 files); 13 unit cells + 57 journey cells green; re-adding any `await clean(...)` or `await del.click()` makes checker non-zero |
 | 5 | `auditFixCluster2.spec.ts`: all 24 CSS regexes re-cut to `styleRules` / `cssRules` / `commaMembers` / `declarations` | `.bt-meta` moved under `@media (pointer: coarse)`: OLD green (measured), new red; `.tor-iff` `border` moved into a comment: OLD green, new red; `opacity: 0.5` added in `TorInlineForm` or `.pair-teaser-line.ctx`: new red; `brand.css` dark `--color-nav-item-text-active` swapped or moved under `@media`: new red; `.form {}` added to a consumer `<style>`: new red; grep for CSS `.toMatch`/`.not.toMatch` in file reads 0 |
 

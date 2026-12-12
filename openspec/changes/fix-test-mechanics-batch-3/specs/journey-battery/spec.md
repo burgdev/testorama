@@ -16,9 +16,11 @@ journey that switches onto a project's dashboards landing SHALL await
 the landing's settled state (the template picker when board-less, or
 the redirected board route when boards exist) before clicking away;
 and a journey that appends a temporary plugin to
-`.journey/conf/plugins.yaml` SHALL remove that entry and its plugin
-directory on teardown so grown runs accumulate no leaked child plugin
-processes (`fix-test-mechanics-batch-3`: `nav.e2e.ts`,
+`.journey/conf/plugins.yaml` SHALL delete its plugin directory before
+rewriting `.journey/conf/plugins.yaml` and poll `GET /api/v1/plugins`
+until the plugin disappears from the active host, so grown runs
+accumulate no leaked child plugin processes
+(`fix-test-mechanics-batch-3`: `nav.e2e.ts`,
 `run-switcher-row-semantics.e2e.ts`, `pluginRules.e2e.ts`).
 
 #### Scenario: An earlier journey left state behind
@@ -40,5 +42,6 @@ processes (`fix-test-mechanics-batch-3`: `nav.e2e.ts`,
 - **THEN** each journey's fixture results carry stamp-scoped case
   identity and failure text, project switches onto dashboards await
   the landing's settled route before clicking away, and temporary
-  plugin entries and directories are removed on teardown so every
-  cell passes on both a clean seed and a grown one
+  plugin teardown deletes the plugin directory before rewriting
+  `plugins.yaml` and waits on `GET /api/v1/plugins` until the plugin
+  unloads, so every cell passes on both a clean seed and a grown one

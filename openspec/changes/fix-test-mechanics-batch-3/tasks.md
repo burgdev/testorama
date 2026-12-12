@@ -66,34 +66,39 @@ and touched files only).
       `t.Cleanup` when `!done && t.Failed()`. Switch
       `TestRemoteImportIdentityExecutorDerived` to it with a `wait.Bound`
       whose `Quiet` and `Multiple` come from measured quiet and rig
-      `-race` timings (comment naming measurement source per `wait`'s
-      doc; never a blind literal deadline). Leave other callers
-      untouched.
+      `-race` timings (comment naming measurement source and build,
+      `-race` or non-race, matching `Quiet`; never a blind literal
+      deadline). Leave other callers untouched.
 - [ ] 1.2 `internal/server/it_triage_test.go`: in
       `TestTriageMuteExpiryAutoLifts`, POST the mute with
       `until = time.Now().Add(time.Hour).UnixMilli()`, assert active
       visibility (`GET /mutes?case=...` returns 1), backdate
-      `mutes.until` past now (`UPDATE mutes SET until = ? WHERE id = ?`,
-      matching `TestTriageScopeOnlyDefectAutoVerifies`), and replace
-      its three `eventually` polls with `wait.For` declarations
-      carrying measured `Quiet` and `Multiple`.
+      `mutes.until` past now via
+      `e.dbh.Rebind("UPDATE mutes SET until = ? WHERE id = ?")`
+      (matching `TestTriageScopeOnlyVerifiedWindow`), and replace its
+      three `eventually` polls with `wait.For` declarations carrying
+      measured `Quiet` and `Multiple`.
 - [ ] 1.3 `internal/server/it_tracker_test.go`: in
-      `TestTrackerWebhookFloodGuardE2E`, replace the 70-request
-      sequential loop with a barrier-aligned concurrent wave (e.g. 80
-      goroutines collecting `(code, retryAfter, body, err)` in a slice,
-      zero `t.Fatal` inside goroutines), assert `ok >= 50`,
-      `limited >= 5`, `error == "rate-limited"`, and non-empty
-      `Retry-After` after `wg.Wait()`, and replace
-      `time.Sleep(1100 * time.Millisecond)` with `wait.For` polling
-      unique delivery ids (`flood-after-%d`) until 200 (`duplicate == false`).
+      `TestTrackerWebhookFloodGuardE2E`, pre-sign wave payloads on the
+      test goroutine, replace the 70-request sequential loop with a
+      barrier-aligned concurrent wave (e.g. 80 goroutines collecting
+      `(code, retryAfter, body, err)` in a slice, zero `t.Fatal` inside
+      goroutines), assert `ok >= 50`, `limited >= 5`,
+      `error == "rate-limited"`, and non-empty `Retry-After` after
+      `wg.Wait()`, and replace `time.Sleep(1100 * time.Millisecond)`
+      with `wait.For` polling unique delivery ids (`flood-after-%d`)
+      until 200 (`duplicate == false`).
 - [ ] 1.4 Prove Item 1: pre-compile non-race and `-race` test binaries
       for `./internal/server` under `scripts/compile-slot.sh`
       (`GOFLAGS=-p=4 GOMAXPROCS=4`), run ONLY the 3 tests alone
       (non-race and `-race`) and under `scripts/stress-run.sh "$(nproc)"`
       (non-race and `-race`), recording each run's `wait:` margin lines
-      and `stress:` report line. Prove all three mutants of design 5
-      (1a, 1b including the 300 ms POST-to-GET hold on old vs new, 1c
-      including the `-race` rig red on old vs green on new).
+      and `stress:` report line. Prove all mutants of design 5 rows
+      1a–1c (1a restored raw 60 s deadline under `-race` rig +
+      unreachable `want`; 1b 300 ms POST-to-GET hold on old vs new +
+      backdate dropped; 1c `-race` rig red on old vs green on new +
+      `AllowWebhook` bypassed + `Retry-After` dropped + refill zeroed
+      in `ipLimiter.Allow` under short bound).
 
 ## 2. The web unit cadence pin (`web/tests/reportBackgroundLoading.spec.ts`)
 
@@ -102,21 +107,27 @@ and touched files only).
       `mountReport()` before returning; stub `globalThis.fetch` in
       `beforeEach` with an AbortSignal-aware pending SSE promise and
       restore + assert `globalThis.fetch === origFetch` in `afterEach`
-      (L8); add the `44_999` ms pre-tick assertion inside cell 2 ("the
-      45s cadence") before advancing the final 1 ms.
+      (L8); in cell 2 ("the 45s cadence"), advance `44_699` ms after
+      the 300 ms boot settle (44,999 ms elapsed from mount, 1 ms before
+      `finishedTimer`'s tick at `t = 45_000`) asserting
+      `counts().summary === before.summary`, then advance `1` ms to
+      `t = 45_000`.
 - [ ] 2.2 Prove Item 2: whole file green (7 passed), cell 2 alone
       (`-t "the 45s cadence"`) green (was red on the tip), shuffled
       with 3 seeds green, and green under `scripts/stress-run.sh
       "$(nproc)"` with `stress:` report line recorded. Prove all
       mutants of design 5 row 2 (dropping `finishedTimer` in a scratch
-      edit reds cell 2 instead of false-greening; dropping boot settle
-      under delayed import reds; dropping `fetch` restore reds
-      `afterEach`).
+      edit reds cell 2 instead of false-greening; dropping the
+      `globalThis.fetch` stub reds cell 2 at the pre-tick silence
+      check; dropping boot settle under delayed import reds; dropping
+      `fetch` restore reds `afterEach`).
 
 ## 3. The four journey flakes (clean seed and grown seed)
 
 - [ ] 3.1 `web/tests/journey/nav.e2e.ts` (G6): arm
-      `page.waitForResponse` for `GET /api/v1/projects/demo/dashboards`
+      `page.waitForResponse` matching `method === 'GET'` and exact
+      pathname `new URL(r.url()).pathname === '/api/v1/projects/demo/dashboards'`
+      (anchored to the end so it cannot capture `/dashboards/templates`)
       before clicking `demo` in `project-switcher`, await it, and await
       the landing's settled state (board URL + `dashboard-tabs` when
       boards exist; `dashboard-template-picker` when zero) before
@@ -128,15 +139,17 @@ and touched files only).
       in `openSwitcher` before `scanPanel`.
 - [ ] 3.3 `web/tests/journey/pluginRules.e2e.ts`: convert
       `landProposals`'s manual `waitForTimeout(500)` loop to
-      `expect.poll(...)`; wrap the test body in `try`/`finally`
-      removing this run's appended `pluginId` entry from
-      `.journey/conf/plugins.yaml` and removing
-      `.journey/plugins/<pluginId>`.
+      `expect.poll(...)`; wrap `landProposals` and the test body in
+      `try`/`finally` in strict order: (1) remove
+      `.journey/plugins/<pluginId>` FIRST, (2) rewrite
+      `.journey/conf/plugins.yaml` removing only this run's `pluginId`
+      block, (3) poll `GET /api/v1/plugins` until `pluginId` disappears
+      from the active host.
 - [ ] 3.4 `web/tests/journey/run-switcher-cursor-after-filter.e2e.ts`:
       in `openEveryRun`, await `optionsCount` after clicking `SCOPE`
-      before pressing `Escape`; drop the narrowed `5_000` ms `FACT` cap
-      so fact waits use the config's 8 s default. Do NOT edit
-      `helpers.ts`.
+      and assert `OPTIONS` holds that full count right before pressing
+      `Escape`; drop the narrowed `5_000` ms `FACT` cap so fact waits
+      use the config's 8 s default. Do NOT edit `helpers.ts`.
 - [ ] 3.5 Prove Item 3: against a private embedded server (built by
       hand without `pnpm install`, `testplugin` built, started in
       background with pid recorded and streams closed, stopped via
@@ -144,11 +157,15 @@ and touched files only).
       (25 passed) AND on a GROWN seed (board created in `demo` +
       `listbox-hosts-kind` + `mobileDefectsComments` + prior
       `pluginRules` run: 25 passed, zero leaked `testorama.journey.rules-*`
-      entries in `plugins.yaml` or child processes). Prove all mutants
-      of design 5 (3a 800 ms hold on `GET /projects/demo/dashboards`
-      old red vs new green; 3b `STAMP` scoping reverted on grown seed
-      reds `verdict === 'failed'`; 3c cleanup dropped leaves entry +
-      dir; 3d delayed scope-off list response).
+      entries in `plugins.yaml`, zero in `GET /api/v1/plugins`, zero
+      leaked child processes). Prove all mutants of design 5 rows
+      3a–3d (3a 800 ms hold on `GET /projects/demo/dashboards` old red
+      vs new green; 3b `STAMP` scoping reverted on grown seed reds
+      `verdict === 'failed'`; 3c teardown dropped OR reversed — YAML
+      rewritten before dir deleted — leaves `pluginId` active in
+      `GET /api/v1/plugins`; 3d 6 s `GET /testruns` delay reds old 5 s
+      `FACT` while 8 s passes, and under 500 ms scope-off delay
+      dropping pre-Escape `optionsCount` reds the pre-Escape count check).
 
 ## 4. The nineteen void awaits (five narrow-tier files)
 
