@@ -35011,3 +35011,49 @@ written into the lane-master skill. THE QUEUE (its own change): the
 security suite's beacon capture: four blind spots the code reviewer
 named (the patched fetch unasserted; the glob not crossing a slash;
 the narrow allowlist; the channels outside routed HTTP).
+
+## Beat (16:57, Dec 12): THE RUNNER-EXPOSED TEST BATCH LANDED (904991bc: twenty-two files, NOUGHT production files; every gate by its own exit code); its code review opened; the day's last named cause of the PR's reds answered
+
+THE LANE's COMMIT (pinned by its full hash after the master's ask: the
+twenty-two files staged exactly by zone; nought unstaged; nought
+production files by the lane's own filter; the deltas check reported by
+its exit code and its failure-line count, as the hand's law now reads).
+THE MASTER's GATES AT THE LANDING, each by its own word: gofmt (nought
+files unformatted); the helper's package green (its guard's arithmetic:
+38 + 14 + 11 + 6 + 3, the union fifty-two, the list fifty-two); the
+e2e guard and the executor-merge test under UTC green; the audit prune
+test under UTC green; the seven upload tests under a runner's eleven
+variables green; the deltas check rc NUGHT with nought failure lines
+and nought lost words; validate strict; the vocabulary; typos at two;
+nought overlap since the base; nought product lines. LANDED (904991bc:
++759/-73). WHAT IT CARRIES: the stdlib-only helper owning the
+fifty-two variables the detectors read, pinned by the bidirectional
+exact-set guard over the four existing detector symbols with their
+floors (a provider cannot be added without the list following; a stale
+entry cannot linger); every child spawn under the e2e package through
+the scrubbed base, held by the static guard that lists each spawn (five
+routed, nought un-routed, nought process-start primitives); the
+commands tests wired before any test-specific variable; the prune test
+minting random ids with an explicit UTC timestamp and asserting WHICH
+row survived (the inverted predicate red: the old row kept: named); the
+Zone H guard green (495 product files, 785 packages in the closure,
+nought imports of the test utilities); the slot-four measure (the
+three bundle-requiring server tests green with the bundle under a CI
+flag: the gate batch's own fix, landed). THE LANE's EIGHT MUTANTS each
+red by its own replay (a bonus floor mutant among them). ITS CODE
+REVIEW OPENED (GLM-5.4; A9: replays at least five mutants itself; the
+helper's semantics read whole (the restoration, the parallel interplay,
+the child environment, the residual blind spot of an aliased read named
+honestly); the wall's completeness against the product's own child
+spawns; the audit test's strength; slot-four candidates by grep; the
+delta by its own exit code; no skip, no widened deadline, no muted
+test). The lane parked until its change closes (A7). ITS COMMITTED-TREE
+CHECK: the master's pre-cut gate covers it (the whole battery under UTC
+at the release train's check: A15, A17). THE ROSTER: RUNNING one (this
+review on 5.4); parked: the gates lane, this batch's lane. IN FLIGHT:
+two (the gates batch: approved, awaiting the PR's proof; this batch: in
+review). THE ALPHA's ROAD, WHOLE: the owner's billing (the runners
+refuse) -> the PR's full run on the newest head (the sharded gate with
+the bundle on its server legs, the fast path, the test batch's fixes)
+-> green -> the pre-cut train check with the UTC sweep -> the owner's
+merge -> the cut. THE RUNNERS still refusing (billing: the owner's).
