@@ -32684,3 +32684,47 @@ sleep; the 390 clip honoured; the docs true. The reviewer archived. THE
 BATCH waits on its UI review (GLM-5.3) and its train check. THE ROSTER:
 RUNNING two (the inline cancels' implementation on 5.4; the UI review on
 5.3). IN FLIGHT: two.
+
+## Beat (06:00, Dec 12): THE COMPARE SHELL's UI REVIEW APPROVED (no P0, no P1: every number matched on its own two servers; the three row-hover wearers identical live; at rest 0-px; axe zero on every row state); two P2 observations returned; the batch's train check in its unit suite
+
+THE UI REVIEW (GLM-5.3; PRE-REVIEW; its own two servers on one clean
+seed, compositing root to element and live axe, 1440 and 390 in both
+themes; 478 lines of manifest; a null-calibrated pixel verdict):
+APPROVED. THE ITEMS, ITS OWN NUMBERS: (1) THE TARGET VERB: hidden at
+rest; hovered 6.9834 light and 6.9559 dark (before 5.1957 and 5.6007
+muted): the ink stepping from muted to secondary on the unchanged
+ground; its own hover 11.17 and 6.36 over the same grounds in both
+trees (THE TRAP NEVER SHIPS); the hovered target row keeping its accent
+fill. (2) A PLAIN ROW on the row-hover ground: the link 5.53 and 6.47
+(before 4.76 and 4.31); the verb 5.48 and 6.08 (before 4.72 and 4.05);
+the verb's own hover 11.77 and 6.80 (before 10.19 and 4.85 on the
+doubled wash); the quiet words 7.3694 and 7.5504 with their ink tier
+unchanged; the ground over the rail; THE THREE SURFACES MATCH LIVE: the
+compare history row's hover, the ParamVariantTable's and TorListRow's
+one and the same token (the before mismatching with the control's). (3)
+AT REST: every rail crop 0-px identical in all four cells; the fulls
+identical save a six-pixel sub-eight-level blob inside the null
+calibration's own wobble (the rig's noise floor, not the rail). (4) LIVE
+AXE: nought violations and nought incomplete on every row state, both
+widths, both themes; at 390 the base row reads exactly four nodes with
+the run link clipped to zero width (shot taken); the before's dark
+failures reproduced (4.03 and 4.29): THE MARGIN THIS CHANGE RESTORES.
+(5) THE DARK GLANCE: the hovered row identifiable (the verb's reveal and
+the wash), the wash alone faint (1.15 to one over the rail, a lightness
+step of about one percent against the control wash's five). ITS RISKS
+(P2, RETURNED WITH OWNERS): the dark row-hover wash near the perception
+threshold in isolation: THE HOUSE TOKEN's OWN PROPERTY (exact family
+parity; the spec's ruled option; a stronger wash left the link at 4.29
+under axe): a token-level question FOR THE DESIGN SYSTEM, not this
+change (QUEUED by name); the pre-existing 390 base-row graze (the
+current chip overlapping the duration beside the known clip: geometry
+identical both sides) and the verb's two-line wrap: pre-existing, out of
+zone (queued). One vision claim (an icon-column misalignment on hover)
+WITHDRAWN WITH RECEIPTS (the icon's x one number in every row, at rest
+and hovered). The reviewer archived. THE BATCH: both reviews APPROVED;
+ITS TRAIN CHECK green through its cells and journeys (done 06:00), its
+whole unit suite running: on green the close (the ticks, the archive
+simulated and real: design-system two MODIFIED and web-ui-compare one;
+the demo rebuilt with it; the implementer released). THE ROSTER: RUNNING
+one (the inline cancels' implementation on 5.4); the compare
+implementer parked until its close. IN FLIGHT: two.
