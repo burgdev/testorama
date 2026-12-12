@@ -37,6 +37,15 @@ The repository SHALL expose exactly three verify tiers through `just`:
 The version-cut flow SHALL be `just release cut [major|minor|patch]
 [--pre rc|beta|alpha]` (it tags a release and never runs tests).
 
+Every `justfile` recipe that runs `pnpm install` in the working tree
+(`_web-install`, `_web-build`, `_web-build-steps`, `journey`, `scale`,
+`visual` and `security-browser` over `web/node_modules`, and
+`_docs-install` over `docs-site/node_modules`) SHALL refuse with exit
+2 before starting a scratch server, taking a compile slot or invoking
+`pnpm` whenever its `node_modules` path is a symlink (live or
+dangling), naming the law that a clone running an installing gate
+carries a real, private install (`fix-micro-2026-12-12`).
+
 #### Scenario: PR and merge gates
 - **WHEN** CI runs on a pull request
 - **THEN** it runs Tier 2 (`just check`), the strict docs build
@@ -62,6 +71,18 @@ The version-cut flow SHALL be `just release cut [major|minor|patch]
 - **THEN** that package's tests run in full, once, alone (no other
   package at the same time), after the parallel sweep, which does not
   include it; Tier 2 does not read the manifest
+
+#### Scenario: The journey recipe refuses a symlinked node_modules before installing
+- **WHEN** `web/node_modules` is a symlink (live or dangling) and
+  `just journey` — or any other working-tree installing recipe
+  (`_web-install`, `_web-build`, `_web-build-steps`, `scale`, `visual`,
+  `security-browser`) — runs
+- **THEN** the recipe refuses with exit 2 before starting
+  `_journey-serve`, before taking a compile slot and before invoking
+  `pnpm`, naming `web/node_modules` as a symlink and stating the law
+  that a clone running the gate carries a real, private install;
+  `_docs-install` refuses a symlinked `docs-site/node_modules` the same
+  way before invoking `pnpm`
 
 ### Requirement: Smoke IT manifest
 
