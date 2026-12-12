@@ -123,6 +123,19 @@ testorama-design.
   text.
 - **THE REVIEW OF A REVIEW** (2026-12-11): a finding ledgered from a
   reading is a hypothesis; the measure is the finding.
+- **A LEDGER BEAT's TIME IS READ FROM THE CLOCK** (2026-12-12): the
+  commit helper stamps it; never estimated.
+- **A CLONE IS NAMED AS A CLONE IN PROSE** (2026-12-12): never by its
+  branch or a check's label (the typos gate reads them as words: five
+  refusals in one day).
+- **A BRIEF CITES THE LEDGER's BEATS, NEVER ITS LINES** (2026-12-12):
+  lines move.
+- **THE LANDING CHECK's ORDER IS THE LAW FOR ANY CLONE THAT RUNS THE
+  GATE's RECIPES** (2026-12-12): a real install, then the web build
+  and the embed before a Go build (the gate's own journey recipe
+  built a server with no web app otherwise).
+- **A STALE COMPILE-SLOT FILE IS CLEARED BEFORE A WAIT BEGINS**
+  (2026-12-12): never under a helper's loop.
 
 ## The board rhythm
 

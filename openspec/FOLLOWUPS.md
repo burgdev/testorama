@@ -26561,7 +26561,7 @@ its change closes). AT THE CAP ON RUNNING LANES. IN FLIGHT: four
 (three landed, each in its check and reviews; the Defects tab's in
 code).
 
-## Beat ($T, Dec 10): BOTH FALLBACK PROFILES IN USE HIT THEIR FIVE-HOUR QUOTA (six lanes down at 08:2x); the quota is PER MODEL POOL (probed); the work reopened on GLM-5.3; the three landed changes' committed-tree checks FULLY GREEN; the four orphaned servers stopped
+## Beat (09:14, Dec 10): BOTH FALLBACK PROFILES IN USE HIT THEIR FIVE-HOUR QUOTA (six lanes down at 08:2x); the quota is PER MODEL POOL (probed); the work reopened on GLM-5.3; the three landed changes' committed-tree checks FULLY GREEN; the four orphaned servers stopped
 
 THE LIMIT (ledgered as the law asks): at about 08:20 every lane then
 running errored with 429, code 1308: USAGE LIMIT REACHED FOR 5 HOUR:
@@ -26895,7 +26895,7 @@ implementer: the entity id's, on the spent model); the dead implementer
 kept. IN FLIGHT: two (both landed, checked, their code reviews approved,
 their UI reviews running).
 
-## Beat ($T, Dec 10): THE OWNER RULES THE SPEED-UP (verbatim); the law is written as its own change; the queue regrouped by class; the first batch opened
+## Beat (10:14, Dec 10): THE OWNER RULES THE SPEED-UP (verbatim); the law is written as its own change; the queue regrouped by class; the first batch opened
 
 THE OWNER's DIAGNOSIS REQUESTED AND ANSWERED: asked why the work runs
 for days, the master answered in three facts (about eighty findings became
@@ -26972,7 +26972,7 @@ dead implementer kept. IN FLIGHT: four (two landed and awaiting their UI
 reviews; the law; the first batch). THE WAKE at 15:35 stands; its tier
 line will follow A19 once the law lands.
 
-## Beat ($T, Dec 10): THE DEFECTS TAB CLOSED (archived f18b3e5e: the forty-third change of the wave); its UI review approved and corrected the master's brief a SECOND time; the law's lane reopened after a per-minute rate limit
+## Beat (10:22, Dec 10): THE DEFECTS TAB CLOSED (archived f18b3e5e: the forty-third change of the wave); its UI review approved and corrected the master's brief a SECOND time; the law's lane reopened after a per-minute rate limit
 
 THE DEFECTS TAB LANDING's UI REVIEW (GLM-5.3; PRE-REVIEW, the opus
 tier owed from Dec 13): APPROVED, no fix round. A SECOND CORRECTION TO
@@ -27021,7 +27021,7 @@ law's lane; the test batch's spec); nothing parked on the spent model
 but the entity id's implementer. IN FLIGHT: three (the entity id landed
 and awaiting its UI review; the law; the first batch).
 
-## Beat ($T, Dec 10): THE SPEED-UP WRITTEN (speed-up-lanes at 43d998b4: ten files, A16 to A19, five skills, the queue regrouped into nine batches); its one review running
+## Beat (10:38, Dec 10): THE SPEED-UP WRITTEN (speed-up-lanes at 43d998b4: ten files, A16 to A19, five skills, the queue regrouped into nine batches); its one review running
 
 THE LAW's CHANGE (a GLM-5.3 lane; ten files, 595 lines gained and 2
 lost; the no-pixel proof an empty diff under web/): `speed-up-lanes`:
@@ -27062,7 +27062,7 @@ until the verdict. THE ROSTER: RUNNING (three on GLM-5.3: the entity
 id's UI review; the test batch's spec; the law's review); PARKED (the
 law's lane; the entity id's implementer). IN FLIGHT: three.
 
-## Beat ($T, Dec 10): THE FIRST BATCH's SPEC LANDED (fix-test-mechanics-batch at f8a1a53e: nine items in one spec); its round 1 running one tier below; three items returned as product code
+## Beat (10:43, Dec 10): THE FIRST BATCH's SPEC LANDED (fix-test-mechanics-batch at f8a1a53e: nine items in one spec); its round 1 running one tier below; three items returned as product code
 
 THE FIRST BATCH UNDER A16 (a GLM-5.3 lane; four files, 728 lines; the
 design EXACTLY 400: the cap; tasks with 35 ids; one MODIFIED delta in
@@ -27106,7 +27106,7 @@ review; the batch's round 1); PARKED (the law's lane; the batch's spec
 lane; the entity id's implementer). IN FLIGHT: three (the entity id,
 landed; the law, in review; the first batch, in review).
 
-## Beat ($T, Dec 10): THE OLD WAVE COMPLETE: the entity id prefix CLOSED (archived 9e1a0332: the forty-fourth change); THE SPEED-UP LANDED AND ARCHIVED (ddd9c94e, 6b1a4106): the law is in AGENTS.md, the five skills and ci-release; the second batch opened
+## Beat (10:52, Dec 10): THE OLD WAVE COMPLETE: the entity id prefix CLOSED (archived 9e1a0332: the forty-fourth change); THE SPEED-UP LANDED AND ARCHIVED (ddd9c94e, 6b1a4106): the law is in AGENTS.md, the five skills and ci-release; the second batch opened
 
 THE ENTITY ID PREFIX's UI REVIEW (GLM-5.3; PRE-REVIEW, the opus tier
 owed from Dec 13): APPROVED, no fix round. THE PAIRS (160 shots and a
@@ -27171,7 +27171,7 @@ bullet while its intro cites it. THE ROSTER: RUNNING (two on GLM-5.3:
 the test batch's round 1; the phone batch's spec); nothing parked. IN
 FLIGHT: two (the first batch in review; the second in spec).
 
-## Beat ($T, Dec 10): the first batch's spec, round 1 APPROVED WITH FOLDS (GLM-5.3); the folds landed; round 2 opened on the re-check tier
+## Beat (10:57, Dec 10): the first batch's spec, round 1 APPROVED WITH FOLDS (GLM-5.3); the folds landed; round 2 opened on the re-check tier
 
 THE TEST MECHANICS BATCH, round 1 (GLM-5.3: one tier below A19's
 round-1 tier, whose pool is spent until 15:29; PRE-REVIEW): APPROVED
@@ -27210,7 +27210,7 @@ run them). THE ROSTER: RUNNING (two on GLM-5.3: the batch's round 2;
 the phone batch's spec); the batch's spec lane parked until approval. IN
 FLIGHT: two (the first batch in review; the second in spec).
 
-## Beat ($T, Dec 10): THE FIRST BATCH's SPEC APPROVED in round 2 (GLM-5.3); its implementation opened; nine items where nine changes would have opened
+## Beat (11:07, Dec 10): THE FIRST BATCH's SPEC APPROVED in round 2 (GLM-5.3); its implementation opened; nine items where nine changes would have opened
 
 THE TEST MECHANICS BATCH, round 2 (GLM-5.3: A19's re-check tier;
 PRE-REVIEW): APPROVED, no fold, no new logic defect. The three round-1
@@ -27255,7 +27255,7 @@ THE ROSTER: RUNNING (two on GLM-5.3: the batch's implementation; the
 phone batch's spec); nothing parked. IN FLIGHT: two (the first batch in
 code; the second in spec).
 
-## Beat ($T, Dec 10): THE THIRD POOL SPENT (glm-5.3 until 20:53:11); two lanes down, their work kept; the board sound; a pacing rule; the strong pools return at 15:29
+## Beat (14:10, Dec 10): THE THIRD POOL SPENT (glm-5.3 until 20:53:11); two lanes down, their work kept; the board sound; a pacing rule; the strong pools return at 15:29
 
 THE LIMIT (ledgered as the law asks): at about 13:10 both lanes then
 running on pi/zai/glm-5.3 (the test batch's implementation; the phone
@@ -27297,7 +27297,7 @@ THE ROSTER: RUNNING (one: the test batch's continuation on GLM-5-turbo).
 IN FLIGHT: two (the first batch in code; the second's spec paused for
 the strong pool). OPEN CHANGES: fix-test-mechanics-batch.
 
-## Beat ($T, Dec 10): the board sound; the test batch's continuation on its last item; the strong pools return in twenty minutes
+## Beat (15:07, Dec 10): the board sound; the test batch's continuation on its last item; the strong pools return in twenty minutes
 
 THE BOARD: up five days; load 2.3 (one lane building and serving); the
 demo 200 serving the dist's own bundle (index-Kgu9m2jK.js); the disk
@@ -27318,7 +27318,7 @@ continued on glm-5.4 from its draft, then its round 1; the wake
 strong-pools-resume-1529 (id 14ba0a60) carries the program. IN FLIGHT:
 two.
 
-## Beat ($T, Dec 10): THE FIRST BATCH LANDED (fix-test-mechanics-batch at dfc94a2d: nine items, test files only); its check running as a train of one; its code review owed on the strong pool at 15:29
+## Beat (15:19, Dec 10): THE FIRST BATCH LANDED (fix-test-mechanics-batch at dfc94a2d: nine items, test files only); its check running as a train of one; its code review owed on the strong pool at 15:29
 
 THE TEST MECHANICS BATCH's CONTINUATION (GLM-5-turbo; nine commits, one
 per item): ITEM 2 (the predecessor's work in progress reconstructed
@@ -27369,7 +27369,7 @@ the wake strong-pools-resume-1529 deleted (its program is being run by
 hand now); a slimmer wake follows. IN FLIGHT: two (the first batch
 landed, in its check; the second's spec paused for the strong pool).
 
-## Beat ($T, Dec 10): the strong pool back; THREE lanes placed on it (the first batch's code review; the phone batch's spec continued; the contrast batch's spec); the Dec 13 Claude wake rewritten to the batched form
+## Beat (15:34, Dec 10): the strong pool back; THREE lanes placed on it (the first batch's code review; the phone batch's spec continued; the contrast batch's spec); the Dec 13 Claude wake rewritten to the batched form
 
 THE POOLS: glm-5.4 and glm-5.3-flash returned at 15:29:26 (three lanes
 took 5.4 without an error); glm-5.3 returns at 20:53:11; the turbo and
@@ -27408,7 +27408,7 @@ completed in the registry: nothing to delete. THE FIRST BATCH's CHECK
 RUNNING (three on GLM-5.4). IN FLIGHT: three (the first batch landed,
 in its check and review; the second and third in spec).
 
-## Beat ($T, Dec 10): the first batch's committed-tree check FULLY GREEN (348 journeys, 1115 spec tests, 34 cells); three lanes on the strong pool; the board sound
+## Beat (16:07, Dec 10): the first batch's committed-tree check FULLY GREEN (348 journeys, 1115 spec tests, 34 cells); three lanes on the strong pool; the board sound
 
 THE FIRST BATCH's CHECK (dfc94a2d, a train of one, port 8963): DONE
 15:40: THE 48 SPEC FILES all rc 0, 1115 tests passed; THE JOURNEYS 348
@@ -27428,7 +27428,7 @@ GLM-5.4: the first batch's code review; the phone batch's spec; the
 contrast batch's spec); nothing finished, nothing unledgered. IN
 FLIGHT: three.
 
-## Beat ($T, Dec 10): the first batch's CODE REVIEW fix-first on ONE item (a growth guard that throws on a healthy page); SEVEN folds landed; A SHIPPED PRODUCT DEFECT LEDGERED AND ROUTED (the result detail's tags rule has been dead for five weeks); the fix round running
+## Beat (16:31, Dec 10): the first batch's CODE REVIEW fix-first on ONE item (a growth guard that throws on a healthy page); SEVEN folds landed; A SHIPPED PRODUCT DEFECT LEDGERED AND ROUTED (the result detail's tags rule has been dead for five weeks); the fix round running
 
 THE TEST MECHANICS BATCH, CODE REVIEW (GLM-5.4; PRE-REVIEW, re-confirmed
 with the train from Dec 13): FIX-FIRST on ONE item; 318 unit cells in
@@ -27499,7 +27499,7 @@ GLM-5.4: the batch's fix round; the phone batch's spec; the contrast
 batch's spec); the code reviewer archived, its verdict ledgered here.
 IN FLIGHT: three.
 
-## Beat ($T, Dec 10): THE CONTRAST BATCH's SPEC LANDED (fix-contrast-sites-3 at 565ff71f: five sites measured on the tip, one returned as a gate artefact); its round 1 on the strong pool; THE CONTRAST GATE DIVERGES FROM PAINT IN BOTH DIRECTIONS: its own batch queued
+## Beat (16:35, Dec 10): THE CONTRAST BATCH's SPEC LANDED (fix-contrast-sites-3 at 565ff71f: five sites measured on the tip, one returned as a gate artefact); its round 1 on the strong pool; THE CONTRAST GATE DIVERGES FROM PAINT IN BOTH DIRECTIONS: its own batch queued
 
 THE CONTRAST BATCH (GLM-5.4; seven files: a proposal, a design of 396
 lines, tasks with 38 ids, four deltas: design-system, web-ui-compare and
@@ -27555,7 +27555,7 @@ the test batch's fix round; the phone batch's spec; the contrast batch's
 round 1); the contrast spec's lane parked until approval. IN FLIGHT:
 three.
 
-## Beat ($T, Dec 10): the test batch's FIX ROUND landed (d29c5eea: the growth guard removed) with its two riding folds (9e7ff73c); the code review's round 2 opened
+## Beat (16:54, Dec 10): the test batch's FIX ROUND landed (d29c5eea: the growth guard removed) with its two riding folds (9e7ff73c); the code review's round 2 opened
 
 THE FIX ROUND (GLM-5.4; one commit in the batch's clone; one file): the
 growth guard removed (eleven lines out, a seven-line comment in: the
@@ -27606,7 +27606,7 @@ each a running lane's own. OPEN CHANGES: fix-test-mechanics-batch
 review); the phone batch's spec uncommitted yet in its clone. IN FLIGHT:
 three.
 
-## Beat ($T, Dec 10): the contrast batch's spec, round 1 FIX-FIRST on two items; A CORRECTION OF THE MASTER's LEDGER: the contrast gate does NOT diverge from paint; item 1 returns to the batch as a law-letter site
+## Beat (17:09, Dec 10): the contrast batch's spec, round 1 FIX-FIRST on two items; A CORRECTION OF THE MASTER's LEDGER: the contrast gate does NOT diverge from paint; item 1 returns to the batch as a law-letter site
 
 THE CONTRAST BATCH, round 1 (GLM-5.4; PRE-REVIEW): FIX-FIRST on two
 items plus two verbatim folds, twenty exact patches. A CORRECTION OF THE
@@ -27659,7 +27659,7 @@ patches. THE ROSTER: RUNNING (three on GLM-5.4: the test batch's code
 review round 2; the phone batch's spec; the contrast batch's fix round);
 PARKED (the test batch's fix lane). IN FLIGHT: three.
 
-## Beat ($T, Dec 10): the phone batch's spec LANDED (fix-phone-tier-report-and-picker-defects at 2f2a4a88: seven product items, every measure re-taken); its round 1 on the strong pool; a SERVER DEFECT returned for its own change
+## Beat (17:17, Dec 10): the phone batch's spec LANDED (fix-phone-tier-report-and-picker-defects at 2f2a4a88: seven product items, every measure re-taken); its round 1 on the strong pool; a SERVER DEFECT returned for its own change
 
 THE PHONE-TIER BATCH's SPEC (GLM-5.4, the continuation in the fallen
 lane's clone; five files, 1724 lines; the design 399; tasks with 52 ids;
@@ -27724,7 +27724,7 @@ GLM-5.4: the test batch's code review round 2; the contrast batch's fix
 round; the phone batch's round 1); PARKED (the test batch's fix lane;
 the phone spec's lane until approval). IN FLIGHT: three.
 
-## Beat ($T, Dec 10): THE FIRST BATCH OF THE NEW MODEL CLOSED (fix-test-mechanics-batch archived 83967e99: nine items in one change); the fourth batch's spec opened
+## Beat (17:21, Dec 10): THE FIRST BATCH OF THE NEW MODEL CLOSED (fix-test-mechanics-batch archived 83967e99: nine items in one change); the fourth batch's spec opened
 
 THE TEST MECHANICS BATCH, CODE REVIEW ROUND 2 (GLM-5.4; PRE-REVIEW):
 APPROVED WITH THREE FOLDS, no new logic defect in the fixed text. The
@@ -27774,7 +27774,7 @@ THE ROSTER: RUNNING (three on GLM-5.4: the contrast batch's fix round;
 the phone batch's round 1; the picker batch's spec); the phone spec's
 lane parked until approval. IN FLIGHT: three. ARCHIVED TODAY: NINE.
 
-## Beat ($T, Dec 10): the contrast batch's FIX ROUND landed (624f855b: twenty patches verbatim, four adaptations recorded); its round 2 opened; a five-thousandths gate question for it
+## Beat (17:31, Dec 10): the contrast batch's FIX ROUND landed (624f855b: twenty patches verbatim, four adaptations recorded); its round 2 opened; a five-thousandths gate question for it
 
 THE CONTRAST BATCH's FIX ROUND (the same lane; one commit; five files;
 the design 398; the tasks 40 ids): ALL TWENTY PATCHES VERBATIM, each OLD
@@ -27818,7 +27818,7 @@ phone batch's round 1; the picker batch's spec; the contrast batch's
 round 2); PARKED (the phone spec's lane and the contrast spec's lane
 until approval). IN FLIGHT: three.
 
-## Beat ($T, Dec 10): the phone batch's spec, round 1 FIX-FIRST on three logic defects (a tripwire in no zone; a scanner letter that reds three innocent files; a mutant against a selector that does not exist); the fix round running; A SERVER DEFECT CONFIRMED ON THE TIP and queued first
+## Beat (17:39, Dec 10): the phone batch's spec, round 1 FIX-FIRST on three logic defects (a tripwire in no zone; a scanner letter that reds three innocent files; a mutant against a selector that does not exist); the fix round running; A SERVER DEFECT CONFIRMED ON THE TIP and queued first
 
 THE PHONE-TIER BATCH, round 1 (GLM-5.4; PRE-REVIEW): FIX-FIRST on
 THREE logic defects plus five verbatim folds and two budget cuts:
@@ -27868,7 +27868,7 @@ groups table (a 404 when absent): the membership never persists, since
 spec; the phone batch's fix round); PARKED (the contrast spec's lane
 until approval). IN FLIGHT: three.
 
-## Beat ($T, Dec 10): the phone batch's FIX ROUND landed (bb3a5321: twenty-one patches, the files the reviewer's own patched copies); the corrected scanner arm run on the tree: exactly the two offenders; its round 2 opened
+## Beat (17:46, Dec 10): the phone batch's FIX ROUND landed (bb3a5321: twenty-one patches, the files the reviewer's own patched copies); the corrected scanner arm run on the tree: exactly the two offenders; its round 2 opened
 
 THE PHONE-TIER BATCH's FIX ROUND (the same lane; one commit; five files
 BYTE-IDENTICAL to the reviewer's patched copies: sixteen document
@@ -27902,7 +27902,7 @@ batch's round 2; the picker batch's spec; the phone batch's round 2);
 PARKED (the phone spec's lane and the contrast spec's lane until
 approval). IN FLIGHT: three.
 
-## Beat ($T, Dec 10): the contrast batch's spec APPROVED in round 2 (with five fold items, landed); its implementation opened, the FIRST owner of the file it shares with the phone batch
+## Beat (18:05, Dec 10): the contrast batch's spec APPROVED in round 2 (with five fold items, landed); its implementation opened, the FIRST owner of the file it shares with the phone batch
 
 THE CONTRAST BATCH, round 2 (GLM-5.4; PRE-REVIEW): APPROVED WITH FIVE
 FOLD ITEMS, no new logic defect in the fixed text. The twenty patches
@@ -27963,7 +27963,7 @@ the picker spec lane's own. OPEN CHANGES: fix-contrast-sites-3 (approved,
 in code) and fix-phone-tier-report-and-picker-defects (in round 2); the
 picker batch's spec uncommitted yet in its clone. IN FLIGHT: three.
 
-## Beat ($T, Dec 10): the phone batch's spec APPROVED in round 2 (two folds: one through the assembler); the fold round running; its implementation opens after, rebasing on the contrast landing
+## Beat (18:13, Dec 10): the phone batch's spec APPROVED in round 2 (two folds: one through the assembler); the fold round running; its implementation opens after, rebasing on the contrast landing
 
 THE PHONE-TIER BATCH, round 2 (GLM-5.4; PRE-REVIEW): APPROVED WITH TWO
 VERBATIM FOLDS, no new logic defect in the fixed text or its
@@ -28000,7 +28000,7 @@ text carries the contrast's two rules). THE ROSTER: RUNNING (three on
 GLM-5.4: the contrast batch's implementation; the picker batch's spec;
 the phone batch's fold round); nothing parked. IN FLIGHT: three.
 
-## Beat ($T, Dec 10): the phone batch's folds landed (6c79eaa1); its implementation opened, the shared file's item last; three of the four batches now in code or review
+## Beat (18:16, Dec 10): the phone batch's folds landed (6c79eaa1); its implementation opened, the shared file's item last; three of the four batches now in code or review
 
 THE PHONE-TIER BATCH's FOLD ROUND (the same lane; one commit; the five
 files BYTE-IDENTICAL to the reviewer's simulated copies): FOLD A
@@ -28028,7 +28028,7 @@ picker batch's spec; the phone batch's implementation); nothing parked.
 IN FLIGHT: three. THE NEW MODEL's STATE: the first batch closed; the
 second and the third in code; the fourth in spec.
 
-## Beat ($T, Dec 10): the picker batch's spec LANDED (fix-house-picker-models-2 at 2756e287: six items, measured with a real input-method composition); its round 1 on the strong pool; the new model proving itself
+## Beat (18:30, Dec 10): the picker batch's spec LANDED (fix-house-picker-models-2 at 2756e287: six items, measured with a real input-method composition); its round 1 on the strong pool; the new model proving itself
 
 THE PICKER BATCH's SPEC (GLM-5.4; five files, 1971 lines; the design
 391; tasks with 34 ids; two deltas: design-system (the grouping
@@ -28088,7 +28088,7 @@ batches in flight; the deltas word by word; A4. THE ROSTER: RUNNING
 batch's implementation; the picker batch's round 1); PARKED (the picker
 spec's lane until approval). IN FLIGHT: three.
 
-## Beat ($T, Dec 10): the picker batch's spec, round 1 FIX-FIRST on two logic items (a scenario that would have archived a self-contradiction; a FIFTH local Escape handler); the fix round running with two rulings of the master's
+## Beat (18:58, Dec 10): the picker batch's spec, round 1 FIX-FIRST on two logic items (a scenario that would have archived a self-contradiction; a FIFTH local Escape handler); the fix round running with two rulings of the master's
 
 THE PICKER BATCH, round 1 (GLM-5.4; PRE-REVIEW): FIX-FIRST on TWO logic
 items plus five folds and three budget cuts: twenty-four exact patches
@@ -28147,7 +28147,7 @@ CHANGES: fix-contrast-sites-3 and fix-phone-tier-report-and-picker-
 defects (approved, in code) and fix-house-picker-models-2 (in its fix
 round). IN FLIGHT: three.
 
-## Beat ($T, Dec 10): the picker batch's FIX ROUND landed (dc88357d): THE DIRTY-GUARD LAW REACHES THE EXPAND DIALOG: a data-loss bug found by asking the law a question; its round 2 opened
+## Beat (19:41, Dec 10): the picker batch's FIX ROUND landed (dc88357d): THE DIRTY-GUARD LAW REACHES THE EXPAND DIALOG: a data-loss bug found by asking the law a question; its round 2 opened
 
 THE PICKER BATCH's FIX ROUND (the same lane; four files): F1 RE-CUT
 THROUGH THE ASSEMBLER: the delta's own scenario (carried from the main
@@ -28194,7 +28194,7 @@ in-flight batch's?); the deltas; A4 at the cap. THE ROSTER: RUNNING
 batch's implementation; the picker batch's round 2); PARKED (the picker
 spec's lane until approval). IN FLIGHT: three.
 
-## Beat ($T, Dec 10): THE CONTRAST BATCH LANDED (fix-contrast-sites-3 at d018752c: six sites, the gate on fill stacks, eight baselines); its code review opened; A RED UNIT SPEC ON THE TIP SINCE THE MORNING, DATED AND QUEUED
+## Beat (19:49, Dec 10): THE CONTRAST BATCH LANDED (fix-contrast-sites-3 at d018752c: six sites, the gate on fill stacks, eight baselines); its code review opened; A RED UNIT SPEC ON THE TIP SINCE THE MORNING, DATED AND QUEUED
 
 THE CONTRAST BATCH IMPLEMENTED (GLM-5.4; eight commits in its clone;
 the tip pinned by its full hash) and LANDED (eighteen files, every one
@@ -28266,7 +28266,7 @@ fix-phone-tier-report-and-picker-defects (in code),
 fix-house-picker-models-2 (in round 2). IN FLIGHT: three. The 5.3 pool
 returns at 20:53.
 
-## Beat ($T, Dec 10): the picker batch's round 2 FIX-FIRST on a NEW logic defect in the fixed text (the dirty-guard model defeated by five more local Escape handlers): a third round owed under A5; THE LOCAL ESCAPE HANDLER IS A HOUSE-WIDE HABIT
+## Beat (20:20, Dec 10): the picker batch's round 2 FIX-FIRST on a NEW logic defect in the fixed text (the dirty-guard model defeated by five more local Escape handlers): a third round owed under A5; THE LOCAL ESCAPE HANDLER IS A HOUSE-WIDE HABIT
 
 THE PICKER BATCH, round 2 (GLM-5.4; PRE-REVIEW): FIX-FIRST on ONE NEW
 LOGIC DEFECT in the fixed text, named as such (A5's one case for a
@@ -28316,7 +28316,7 @@ before it went: the form is tool beside args. THE ROSTER: RUNNING
 batch's code review; the picker batch's second fix round); PARKED (the
 contrast implementer). IN FLIGHT: three.
 
-## Beat ($T, Dec 10): the contrast batch's CODE REVIEW APPROVED with two comment folds (landed); its UI review opened; the guard refused one of the master's spans again
+## Beat (20:26, Dec 10): the contrast batch's CODE REVIEW APPROVED with two comment folds (landed); its UI review opened; the guard refused one of the master's spans again
 
 THE CONTRAST BATCH, CODE REVIEW (GLM-5.4; PRE-REVIEW): APPROVED WITH
 TWO VERBATIM-TRIVIAL FOLDS, no fix-first item. Its proof: the focused
@@ -28369,7 +28369,7 @@ implementation; the picker batch's second fix round; the contrast
 batch's UI review); PARKED (the contrast implementer until its change
 closes). IN FLIGHT: three.
 
-## Beat ($T, Dec 10): the picker batch's SECOND FIX ROUND landed (fc9f8622): eleven layer-close handlers struck; THE LANE's RULING ADOPTED OVER THE MASTER's BRIEF: an inline cancel is not a layer close; round 3 opened on the fixed spots
+## Beat (20:47, Dec 10): the picker batch's SECOND FIX ROUND landed (fc9f8622): eleven layer-close handlers struck; THE LANE's RULING ADOPTED OVER THE MASTER's BRIEF: an inline cancel is not a layer close; round 3 opened on the fixed spots
 
 THE PICKER BATCH's SECOND FIX ROUND (the same lane; three files; both
 deltas byte-identical to round 1): THE FIVE SITES RE-MEASURED on its
@@ -28420,7 +28420,7 @@ the phone batch's implementation; the contrast batch's UI review; the
 picker batch's round 3); PARKED (the contrast implementer; the picker
 spec's lane). IN FLIGHT: three.
 
-## Beat ($T, Dec 10): THE CONTRAST BATCH CLOSED AND LIVE (archived 75e724ad; its train check green; the demo rebuilt); THE PHONE BATCH LANDED (1a6bd85e: seven product items) with its check and both reviews running; the picker batch's third round fix-first on one narrower defect
+## Beat (21:36, Dec 10): THE CONTRAST BATCH CLOSED AND LIVE (archived 75e724ad; its train check green; the demo rebuilt); THE PHONE BATCH LANDED (1a6bd85e: seven product items) with its check and both reviews running; the picker batch's third round fix-first on one narrower defect
 
 THE CONTRAST BATCH's UI REVIEW (GLM-5.4; PRE-REVIEW): APPROVED, no fix
 round, no P0 to P2. Its rig: the before read from git as the landing's
@@ -28519,7 +28519,7 @@ the phone batch's code review; its UI review); nothing parked. IN
 FLIGHT: two (the phone batch landed, in its check and reviews; the
 picker batch in its fix round). ARCHIVED TODAY: TEN.
 
-## Beat ($T, Dec 10): the picker batch's THIRD FIX ROUND landed (714abbd6: the kept blur respects a consumed key); round 4 opened on the one fixed spot; the lanes now prove their own splices by word counts
+## Beat (21:53, Dec 10): the picker batch's THIRD FIX ROUND landed (714abbd6: the kept blur respects a consumed key); round 4 opened on the one fixed spot; the lanes now prove their own splices by word counts
 
 THE PICKER BATCH's THIRD FIX ROUND (the same lane; three files; both
 deltas byte-identical to round 1's commit): N1 RE-MEASURED on three
@@ -28556,7 +28556,7 @@ pin table verified intact). THE ROSTER: RUNNING (three on GLM-5.4: the
 phone batch's code review; its UI review; the picker batch's round 4);
 the phone train's check running on port 8963. IN FLIGHT: two.
 
-## Beat ($T, Dec 10): THE PHONE BATCH's TRAIN CHECK RED (a standing law pin and three unstable journey cells): IT DOES NOT REACH THE DEMO (A17 held); the isolation runs DISPROVED the master's hypothesis; the code review approved with folds AND FOUND A DELTA DRIFT that would have dropped the contrast batch's law; the UI review steered
+## Beat (22:14, Dec 10): THE PHONE BATCH's TRAIN CHECK RED (a standing law pin and three unstable journey cells): IT DOES NOT REACH THE DEMO (A17 held); the isolation runs DISPROVED the master's hypothesis; the code review approved with folds AND FOUND A DELTA DRIFT that would have dropped the contrast batch's law; the UI review steered
 
 THE PHONE BATCH's TRAIN CHECK (1a6bd85e, port 8963): RED. THE 48 SPEC
 FILES: one red: tests/ui/torPageHeader.spec.ts (one cell of sixteen):
@@ -28630,7 +28630,7 @@ picker batch's round 4; and the slot the code review freed); PARKED (the
 phone implementer for the fix round; the picker spec's lane). IN FLIGHT:
 two.
 
-## Beat ($T, Dec 10): the phone batch's UI review FIX-FIRST on three P1s (the journey mystery solved: a double navigation in the theme recipe); ONE fix round opened answering both reviews; three rulings of the master's
+## Beat (23:06, Dec 10): the phone batch's UI review FIX-FIRST on three P1s (the journey mystery solved: a double navigation in the theme recipe); ONE fix round opened answering both reviews; three rulings of the master's
 
 THE PHONE BATCH's UI REVIEW (GLM-5.4; PRE-REVIEW; 392 shots, 52 pairs,
 one seed on both builds; the before read from git as the landing's
@@ -28713,7 +28713,7 @@ fix-house-picker-models-2 (in round 4) and
 fix-phone-tier-report-and-picker-defects (landed, in its fix round). IN
 FLIGHT: two.
 
-## Beat ($T, Dec 10): the phone batch's FIX ROUND landed (509f3d36: five items answering both reviews); the train's check re-started; both re-reviews opened; the implementer bettered the reviewer's letter twice, on the measure
+## Beat (23:46, Dec 10): the phone batch's FIX ROUND landed (509f3d36: five items answering both reviews); the train's check re-started; both re-reviews opened; the implementer bettered the reviewer's letter twice, on the measure
 
 THE PHONE BATCH's FIX ROUND (the same implementer; five commits, one
 per item; fifteen files, 525 lines gained and 116 lost): UI-F1 THE CAP
@@ -28771,7 +28771,7 @@ phone batch's code review 2; its UI review 2); PARKED (the phone
 implementer until its change closes; the picker spec's lane). IN FLIGHT:
 two.
 
-## Beat ($T, Dec 11): THE PHONE BATCH's TRAIN RE-CHECK FULLY GREEN (385 journeys, none failed; 1155 spec tests); THE DEMO REBUILT: the phone batch live; THE TAGS RULE SHIPS after five weeks
+## Beat (00:20, Dec 11): THE PHONE BATCH's TRAIN RE-CHECK FULLY GREEN (385 journeys, none failed; 1155 spec tests); THE DEMO REBUILT: the phone batch live; THE TAGS RULE SHIPS after five weeks
 
 THE PHONE BATCH's TRAIN RE-CHECK (509f3d36, port 8963): DONE 00:18:
 THE 48 SPEC FILES all rc 0, 1155 tests (the standing page-header pin
@@ -28803,7 +28803,7 @@ defects (live on the demo, in its two re-reviews, then the ticks, the
 archive and its close) and fix-house-picker-models-2 (in round 4). IN
 FLIGHT: two.
 
-## Beat ($T, Dec 11): the phone batch's code review round 2 APPROVED with folds (landed); THE TRAIN CHECK's GAP CLOSED: it runs the whole unit suite; ONE RED CELL IN THE WHOLE TREE; the server defect's spec opened
+## Beat (00:33, Dec 11): the phone batch's code review round 2 APPROVED with folds (landed); THE TRAIN CHECK's GAP CLOSED: it runs the whole unit suite; ONE RED CELL IN THE WHOLE TREE; the server defect's spec opened
 
 THE PHONE BATCH, CODE REVIEW ROUND 2 (GLM-5.4; PRE-REVIEW): APPROVED
 WITH FOUR FOLDS, no fix-first item, no new logic defect in the fixed
@@ -28858,7 +28858,7 @@ with a cleared membership cannot be recovered). THE ROSTER: RUNNING
 review 2; the server defect's spec); PARKED (the phone implementer until
 its change closes; the picker spec's lane). IN FLIGHT: three.
 
-## Beat ($T, Dec 11): THE PHONE BATCH CLOSED (archived ca92af70: seven product items, live on the demo); THREE OF THE NEW MODEL's FOUR BATCHES CLOSED; a P1 of the engine's returned for its own change
+## Beat (01:01, Dec 11): THE PHONE BATCH CLOSED (archived ca92af70: seven product items, live on the demo); THREE OF THE NEW MODEL's FOUR BATCHES CLOSED; a P1 of the engine's returned for its own change
 
 THE PHONE BATCH's UI REVIEW, round 2 (GLM-5.4; PRE-REVIEW; three builds
 on one seed: the parent, the landing, the fix; 222 shots, 46 pairs):
@@ -28925,7 +28925,7 @@ already measured and AGREED on. Thorough, and the master's cost: a
 re-check re-measures only what the two records DISAGREE on; where they
 agree, it reads their logs and replays the mutants alone.
 
-## Beat ($T, Dec 11): the server defect's spec LANDED (fix-filter-group-membership-persist at e20a92cb): ELEVEN ROADS MEASURED; the master's brief corrected three times; the membership never persisted through the editor
+## Beat (01:12, Dec 11): the server defect's spec LANDED (fix-filter-group-membership-persist at e20a92cb): ELEVEN ROADS MEASURED; the master's brief corrected three times; the membership never persisted through the editor
 
 THE SERVER DEFECT's SPEC (GLM-5.4; measured on its own server through the
 public API, the fate read back from the stored row; five files, 628
@@ -28995,7 +28995,7 @@ until approval). IN FLIGHT: two. A LESSON OF THE MASTER's HAND: a
 finding ledgered from a READING of the code is a hypothesis: the spec
 lane's measure is the finding.
 
-## Beat ($T, Dec 11): the server defect's spec, round 1 FIX-FIRST on five items (an undecidable success; the chip's floor on two legs); the fix round running
+## Beat (01:40, Dec 11): the server defect's spec, round 1 FIX-FIRST on five items (an undecidable success; the chip's floor on two legs); the fix round running
 
 THE SERVER DEFECT's SPEC, round 1 (GLM-5.4; PRE-REVIEW): FIX-FIRST on
 FIVE items plus five verbatim folds and three notes for the master:
@@ -29039,7 +29039,7 @@ once more before it went (the tenth slip of its kind). THE ROSTER:
 RUNNING (two on GLM-5.4: the picker batch's round 4; the server
 defect's fix round); PARKED (the picker spec's lane). IN FLIGHT: two.
 
-## Beat ($T, Dec 11): the server defect's FIX ROUND landed (6eb25632: forty-three patches through the reviewer's own script); round 2 opened under a leaner brief
+## Beat (01:59, Dec 11): the server defect's FIX ROUND landed (6eb25632: forty-three patches through the reviewer's own script); round 2 opened under a leaner brief
 
 THE SERVER DEFECT's FIX ROUND (the same lane; one commit; five files):
 ALL FORTY-THREE PATCHES applied from the reviewer's own patches.py
@@ -29144,7 +29144,7 @@ archived (its spec approved). THE ROSTER: RUNNING (two on GLM-5.4: the
 picker batch's round 4; the server defect's implementation); PARKED (the
 picker spec's lane). IN FLIGHT: two.
 
-## Beat ($T, Dec 11): A LANE HUNG FIVE HOURS on a foreground server; found by its silence and freed by the master; the board sound
+## Beat (03:12, Dec 11): A LANE HUNG FIVE HOURS on a foreground server; found by its silence and freed by the master; the board sound
 
 THE FINDING: the picker batch's fourth review (GLM-5.4) had shown
 RUNNING since 22:00 with no record and no new log: its last activity at
@@ -29173,7 +29173,7 @@ RUNNING (two on GLM-5.4: the picker batch's round 4, resumed; the server
 defect's implementation); PARKED (the picker spec's lane). IN FLIGHT:
 two.
 
-## Beat ($T, Dec 11): THE PICKER BATCH's SPEC APPROVED in round 4 (the fourth and last: no fold, no defect); its implementation opened with the hang's law in its brief
+## Beat (03:30, Dec 11): THE PICKER BATCH's SPEC APPROVED in round 4 (the fourth and last: no fold, no defect); its implementation opened with the hang's law in its brief
 
 THE PICKER BATCH, round 4 (GLM-5.4; PRE-REVIEW; three builds of its
 own, 87, 105 and 101 seconds; the exposed end COMPUTED by hit tests:
@@ -29222,7 +29222,7 @@ hang's law first in its brief. THE ROSTER: RUNNING (two on GLM-5.4:
 the server defect's implementation; the picker batch's implementation).
 IN FLIGHT: two.
 
-## Beat ($T, Dec 11): THE SERVER DEFECT LANDED (fix-filter-group-membership-persist at 534cda2e: the membership persists); its train check and both reviews running
+## Beat (03:35, Dec 11): THE SERVER DEFECT LANDED (fix-filter-group-membership-persist at 534cda2e: the membership persists); its train check and both reviews running
 
 THE SERVER DEFECT IMPLEMENTED (GLM-5.4; seven commits, pins first, by
 the bot) and LANDED (eight files; no overlap with the worktree since its
@@ -29307,7 +29307,7 @@ and the train check still running. THE ROSTER: RUNNING (two on GLM-5.4:
 the picker batch's implementation; the server defect's UI review). IN
 FLIGHT: two.
 
-## Beat ($T, Dec 11): the server defect's UI review APPROVED (a P1 returned for its own change); its train check green but for THE ONE KNOWN RED PIN; the day's micro opened to clear it lawfully
+## Beat (04:12, Dec 11): the server defect's UI review APPROVED (a P1 returned for its own change); its train check green but for THE ONE KNOWN RED PIN; the day's micro opened to clear it lawfully
 
 THE SERVER DEFECT's UI REVIEW (GLM-5.4; PRE-REVIEW; two builds from
 clones at the landing and its parent read from git; one seed on both;
@@ -29359,7 +29359,7 @@ defect's implementer until its change closes with the micro's landing).
 IN FLIGHT: three (the picker batch in code; the server defect landed,
 its close pending the micro; the micro).
 
-## Beat ($T, Dec 11): the micro's five items done (the whole suite: ZERO failures); validate refused it (no delta): the master rules the delta owed and names it
+## Beat (04:46, Dec 11): the micro's five items done (the whole suite: ZERO failures); validate refused it (no delta): the master rules the delta owed and names it
 
 THE MICRO (fix-micro-2026-12-11; GLM-5.4; twelve files, 517 lines
 gained and 10 lost): (1) THE PIN re-cut to the rule's parse (a local
@@ -29396,7 +29396,7 @@ more (the tool's name nested; a mistyped id) before it went. THE
 ROSTER: RUNNING (two on GLM-5.4: the picker batch's implementation; the
 micro's round). IN FLIGHT: three.
 
-## Beat ($T, Dec 11): the micro's round done (the delta cut, zero words lost, its mutants run); its one review opened
+## Beat (04:55, Dec 11): the micro's round done (the delta cut, zero words lost, its mutants run); its one review opened
 
 THE MICRO's ROUND (the same lane; three files): THE DELTA: design-
 system's requirement The coarse-pointer floor reaches the named sites,
@@ -29495,7 +29495,7 @@ post-law waits; the pattern spec's transient read; the void awaits; the
 inline cancels' guard across the house); the contrast gate's mechanics;
 the UI evidence rig; the scanner's cross-file arm.
 
-## Beat ($T, Dec 11): THE PICKER BATCH LANDED (fix-house-picker-models-2 at 626ded4a: eleven handlers struck, the dirty ask, the settle scroll); its train check and both reviews running
+## Beat (06:02, Dec 11): THE PICKER BATCH LANDED (fix-house-picker-models-2 at 626ded4a: eleven handlers struck, the dirty ask, the settle scroll); its train check and both reviews running
 
 THE PICKER BATCH IMPLEMENTED (GLM-5.4; ten commits, the cells first,
 one per item; the hang's law kept: six serves, six stops by recorded
@@ -32210,64 +32210,3 @@ percent; the demo 200 on 8670; the sleep inhibitor held; the slots
 free; the tree clean and pushed (4c265b30). IN FLIGHT: one (the micro).
 THE CUT: waits on the docs leg (the micro's landing and the docs build's
 green on the new tip), then the owner's word.
-
-## Beat (03:25, Dec 12): THE MICRO IMPLEMENTED (7a9ebd3e, in the worktree's object store, NOT landed: its one review first); the recut; THE GUARD in every recipe that installs (eight targets, twenty-four assertions, four mutants); the hand's five laws; FIFTY ledger headings mended (the brief had said five)
-
-THE MICRO (GLM-5.4; a self-contained clone with private installs in the
-web and the docs site; the worktree untouched): ITEM 1 THE RECUT: the
-docs versions check's baseline red (1,014,052 against 1,015,661 bytes;
-267 paths and 342 schemas on both sides; the diff confined to the saved
-filter's body and record and its two paths); the dated copy re-cut per
-the precedent (byte-identical, 33,873 lines); ONLY the dated copy
-tracked (current.json, the generated API pages, the explorer's copy, the
-schemas, the generated dirs and the build all gitignored and regenerated
-by every docs build: read from the site's ignore file); THE DOCS BUILD
-GREEN in 121 s (778 API pages scanned; current.json refreshed
-byte-identical to the live spec; the Docusaurus build a success; the
-explorer's assets checked; no generated drift after). ITEM 2 THE GUARD,
-ITS REACH MEASURED (the brief corrected: the web-test recipe carries no
-install line; six web recipes do, and the docs install): a new internal
-recipe refusing a symlinked node_modules (live or dangling) with exit 2
-and the law named, wired as the FIRST prerequisite of the install, the
-build, the build steps, THE JOURNEY (before its serve dependency: no
-more orphaned scratch servers), the scale, the visual and the browser-
-security recipes, and the matching refusal atop the docs install; the
-temp-clone installs (the docs battery, the committed check) lawful as
-they are; the standing justfile pin green; PROOF in a scratch copy with
-stubbed pnpm and go: TWENTY-FOUR OF TWENTY-FOUR assertions (all eight
-web targets refusing with pnpm and go never reached, on live and on
-dangling symlinks; a real directory or an absent one passing; the docs
-install refusing, passing, reaching), FOUR MUTANTS (the guard dropped
-from the journey recipe: its serve entered and its scratch dir created;
-the guard and the serve dropped: pnpm reached; the guard dropped from
-the install: pnpm reached; the test for a symlink replaced by existence:
-a dangling symlink reaching pnpm). THE DELTA: ci-release's Three-tier
-verify ladder MODIFIED with the scenario (the journey recipe refuses a
-symlinked node_modules before installing): 371 to 528 words, LOST
-NOUGHT, the check green. ITEM 3 THE HAND's LAWS: five lines in the
-lane-master skill after the review-of-a-review (the beat's time from the
-clock; a clone named as a clone in prose; a brief cites beats never
-lines; the landing check's order the law for any clone that runs the
-gate; a stale slot cleared before a wait): 204 to 217 lines, pure
-additions, the skill-links check green. ITEM 4 THE LEDGER's HEADINGS,
-THE BRIEF CORRECTED AGAIN: not five but FIFTY held the literal dollar-T
-(37 of Dec 10, 13 of Dec 11); each mended to its own commit's minute by
-a derivation (every heading line matched one-to-one to its introducing
-ledger commit: the author and committer minutes equal, the date matching
-the heading, strictly monotonic across all fifty and between the real-
-clock beats beside them: the fifty commits listed in the record); the
-line and word counts unchanged (32,212 and 342,857); the fifty edits
-fifty for fifty; fifty-five older headings of other shapes left and
-recorded as returned. THE GATES on the tip: the vocabulary (3,139
-files), the skill links, the layout (4,895 files), typos at the recorded
-two, validate strict, the deltas check, the justfile parsing, the docs
-versions check, THE DOCS BUILD; the no-pixel and no-Go proofs. SEVEN
-FILES; fetched into the worktree's object store (7a9ebd3e; its base the
-tip; no overlap); NOT LANDED: ITS ONE REVIEW OPENED (GLM-5.4: the recut
-by cmp; the guard's mutants replayed; every install in the justfile
-mapped to a guard or a lawful temp clone; the five lines against the
-ledgered facts; ten of the fifty headings against git; the delta; the
-gates). The implementer parked until the micro lands. THE ROSTER:
-RUNNING one (that review). IN FLIGHT: one (the micro). THE CUT: the
-micro's landing, the docs build's green on the new tip, then the owner's
-word.

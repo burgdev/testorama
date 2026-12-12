@@ -1207,11 +1207,18 @@ _docs-build:
     node scripts/check-explorer-assets.mjs
 
 # (internal) pnpm install for the docs site (self-heals a fresh clone;
-# CI installs explicitly — this is the local no-op fast path).
+# CI installs explicitly — this is the local no-op fast path). Refuses a
+# symlinked docs-site/node_modules (openspec fix-micro-2026-12-12, item
+# 2: a clone that runs the docs gate carries a real, private install).
 [group('docs')]
 _docs-install:
     #!/usr/bin/env bash
     set -euo pipefail
+    if [ -L docs-site/node_modules ]; then
+        target=$(readlink docs-site/node_modules 2>/dev/null || true)
+        echo "docs-modules-guard: refused: docs-site/node_modules is a symlink${target:+ (-> $target)}; pnpm install through a symlink can remove or rewrite the shared modules directory. Law: a clone that runs the gate carries a real, private install — remove the symlink (rm docs-site/node_modules) and install privately (cd docs-site && CI=true pnpm install --frozen-lockfile --prefer-offline)." >&2
+        exit 2
+    fi
     if [ ! -d docs-site/node_modules ]; then cd docs-site && pnpm install --frozen-lockfile; fi
 
 ### docs screenshots ### — the guide-page screenshot pairs (openspec
@@ -1829,11 +1836,32 @@ _release-cut *args:
 # `go build` / `go test` stay green: web.Dist() is nil and the server
 # answers / with a "UI not built" notice (web/web.go documents the contract).
 
+# (internal) SYMLINKED-MODULES GUARD (openspec fix-micro-2026-12-12,
+# item 2; ci-release "Three-tier verify ladder"): every working-tree
+# recipe that runs `pnpm install` against `web/` runs this guard BEFORE
+# its install (and before `_journey-serve` where the recipe starts a
+# scratch server, or the compile slot on `_web-build`). On a shared dev
+# box a clone often symlinks `web/node_modules` to the worktree's
+# install; `pnpm install --frozen-lockfile` resolves to remove
+# `node_modules` and re-create it, wiping every lane's and the demo's
+# shared install (stopped on 2026-12-12 only by a missing TTY). Law: a
+# clone that runs an installing gate carries a real, private install.
+# `[ -L ... ]` catches both a live symlink and a dangling one.
+[group('web')]
+_web-guard-modules:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -L web/node_modules ]; then
+        target=$(readlink web/node_modules 2>/dev/null || true)
+        echo "web-modules-guard: refused: web/node_modules is a symlink${target:+ (-> $target)}; pnpm install through a symlink can remove or rewrite the shared modules directory. Law: a clone that runs the gate carries a real, private install — remove the symlink (rm web/node_modules) and install privately (cd web && CI=true pnpm install --frozen-lockfile --prefer-offline)." >&2
+        exit 2
+    fi
+
 # Install web workspace dependencies (node_modules/, gitignored).
 # pnpm (pinned via web/package.json "packageManager" — corepack resolves
 # it); frozen lockfile, same discipline as go.mod/go.sum.
 [group('web')]
-_web-install:
+_web-install: _web-guard-modules
     cd web && pnpm install --frozen-lockfile
 
 # Build the SPA (vue-tsc type-check + vite build), embed it, and rebuild
@@ -1842,13 +1870,13 @@ _web-install:
 # the steps, one take covering the pnpm build and the go build; the
 # steps live in _web-build-steps, unslotted, and run only from here.
 [group('web')]
-_web-build:
+_web-build: _web-guard-modules
     bash scripts/compile-slot.sh just _web-build-steps
 
 # (internal) _web-build's steps, verbatim; take them through _web-build
 # (the compile slot), never directly.
 [group('web')]
-_web-build-steps:
+_web-build-steps: _web-guard-modules
     bash scripts/gen-web-buildinfo.sh
     cd web && pnpm install --frozen-lockfile && pnpm run build && bash scripts/gen-embed.sh
     go build -trimpath -ldflags="-s -w" -o bin/testorama ./cmd/testorama
@@ -2031,7 +2059,7 @@ _journey-serve:
 # Playwright deps live in web/package.json (@playwright/test);
 # browsers: `cd web && pnpm exec playwright install chromium` once.
 [group('verify')]
-journey: _journey-serve
+journey: _web-guard-modules _journey-serve
     #!/usr/bin/env bash
     set -euo pipefail
     cd web && pnpm install --frozen-lockfile
@@ -2103,7 +2131,7 @@ journey-clean: _journey-stop
 
 # The scale family by hand on a quiet box: the idle floor first, the fixtures seeded, then the 10k probe alone.
 [group('verify')]
-scale: _journey-serve
+scale: _web-guard-modules _journey-serve
     #!/usr/bin/env bash
     set -euo pipefail
     (cd web && pnpm install --frozen-lockfile)
@@ -2215,7 +2243,7 @@ audit-sheets run="ui-consistency-1" *args:
 # ride with its review. S2 appends the styleguide sections to the
 # suite.
 [group('verify')]
-visual what="": _journey-serve
+visual what="": _web-guard-modules _journey-serve
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{ what }}" in
@@ -2997,7 +3025,7 @@ _sec-dast:
 # `cd web && pnpm exec playwright install chromium` once, or a system
 # chromium at /usr/bin/chromium is used automatically.
 [group('verify')]
-security-browser:
+security-browser: _web-guard-modules
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "$TMPDIR"
