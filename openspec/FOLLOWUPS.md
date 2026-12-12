@@ -34333,3 +34333,52 @@ The fix round with the gates lane; the PR's own ci check the final
 measure. The reviewer archived. THE ROSTER: RUNNING three on GLM-5.4
 (the security suite's code review; the attachment spec's round 3; the
 gates batch's second fix round). IN FLIGHT: three (all in review).
+
+## Beat (14:27, Dec 12): THE ATTACHMENT SPEC APPROVED IN ROUND 3 (the bypass closed: 38 of 38 vectors refused; nothing new found); its reviewer and lane archived; ITS IMPLEMENTATION OPENED (the HIGH fix); the PR: the security suite's check passes, the web job red again (its log waited on)
+
+THE ROUND 3 (GLM-5.4; the security tier as PRE-REVIEW; reads the fixed
+spot alone; Node attack replays against the real registry and live
+Chromium on its port): APPROVED, zero new logic defects, zero folds.
+R2-F1 CLOSED: the source audit (the canvas image loader called solely by
+the image creator on a string, entered by own-image objects and the
+symbol factory's prefix strip and the icon factory's anchored check); an
+exhaustive check of the whole basic-multilingual plane: NO non-ASCII
+character folds to the image scheme; the Node replay: THIRTY-EIGHT OF
+THIRTY-EIGHT REFUSED (nineteen symbol vectors; two icon vectors;
+seventeen image objects without the scheme: bare-relative, nested,
+root-relative, protocol-relative, cross-origin, a data URL); the live
+relative URLs in image objects (loaded by the library when the guard is
+bypassed: same-origin beacons on the root background, the tooltip's and
+the rich backgrounds and the fill patterns): ALL SEVENTEEN refused by
+the own-image predicate; an adversarial probe of non-scheme, non-string
+image candidates live across the three postures (forty-two runs): nought
+same-origin, nought cross-origin, nought source, nought CSP error. THE
+OVER-REFUSAL: benign controls seven of seven allowed (`path://` and its
+empty twin, an empty circle, a decal with a path, https and data-image
+strings in data, a string `image:foo`); benign strings containing the
+scheme (a formatter, a series name, an axis datum, an item name, a label
+formatter) five of five refused: nought occurrences in the source or the
+tests; the house's unanchored posture matched; the source view and the
+download preserved. THE MUTANTS: both forms red (the bypass passes all
+thirty-eight vectors and fires beacons; the re-anchoring passes all six
+bypass surfaces and the browser cells and fires live beacons on open
+across the three postures). THE DELTA: 180 base words, 1001 in the
+delta, four scenarios, lost nought; the design 392; the proposal 210;
+the tasks 206. THE SPEC APPROVED AND SEALED; its reviewer and lane
+ARCHIVED (A7). ITS IMPLEMENTATION OPENED (GLM-5.4; its own clone; port
+8982): the sanitizer once at parse, the unanchored image guard after,
+the refusal with the reader's road, the sequence guard, the unit pins
+with the thirteen vector classes, the browser cell across the three
+postures on the repaired harness, seven mutants each red by its own
+replay; a code review and a UI review owed (the refusal a new visible
+state). THE PR: the SECURITY SUITE's check PASSES (the repair proven on
+the PR); six checks green (CodeQL both, the security gates, the
+dependency review, the self-test, the suite); TWO red: `ci` (the sizing
+defect with the gates lane) and THE WEB JOB (green on the earlier head,
+red on this one at its web-gates step, exit 1: its log waits for the
+run's end: read at the next beat; the local gates on the staged trees
+were green: a runner-side cause to find). THE ROSTER: RUNNING two on
+GLM-5.4 (the attachment's implementation; the gates batch's second fix
+round); the suite's implementer parked until the train's check. IN
+FLIGHT: three (the attachment in code; the suite awaiting its check; the
+gates batch in its fix round).
