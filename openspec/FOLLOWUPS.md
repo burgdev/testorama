@@ -35286,3 +35286,25 @@ stale slot; one server (the demo); the tree clean and pushed. THE PR:
 eight refused, fifteen skipped (billing: the owner's: ninth hour). IN
 FLIGHT: two (the gates batch: approved, awaiting the PR's proof; the
 micro: in spec). NO USAGE LIMIT on either pool.
+
+## Beat (00:09, Dec 13, the board, a correction): A USAGE LIMIT: CLAUDE's WEEKLY LIMIT still stands (the opus lane refused at its first request: `You've hit your weekly limit`, the reset at 23:00 Europe/Zurich tonight, Sunday Dec 13); THE FALLBACK STAYS (GLM's pre-review verdicts lawful until then); the batched confirmation runs at its wake (23:27); the master's reading of `until Sunday` corrected
+
+THE FACT: the opus confirmation lane, opened at the last beat, was
+REFUSED at its first request: Claude's WEEKLY LIMIT: the reset at ELEVEN
+AT NIGHT, EUROPE/ZURICH, TONIGHT (Sunday, Dec 13). The master's reading
+of the owner's `Claude is out until Sunday` as the day's first hour was
+wrong: the day's last hour. The lane archived (nought work done: its
+clone removed, its port free). THE FALLBACK PROFILE STAYS IN FORCE until
+the reset: every review by GLM's pre-review under the owner's ruling of
+Dec 12 (GLM-5.4 for the first rounds and product code, GLM-5.3 for
+re-checks and UI): the verdicts of Dec 12 STAND as the lawful reviews;
+nought is owed twice. THE BATCHED OPUS CONFIRMATION of the Dec 12 train
+RUNS AT ITS WAKE (`claude-train-confirmation-1213`: 23:27 local, the
+reset's far side: the schedule active: the master wakes on it; the
+lane's brief as written at the last beat). THE ROSTER: RUNNING one (the
+daily micro's lane on GLM-5.4); every other lane archived. THE BOARD
+otherwise unchanged: the release candidate checked; the PR waiting on
+the owner's billing; the box idle; the demo on its own bundle; the tree
+clean and pushed. THE OWNER's DECISIONS, UNCHANGED: the billing (the
+runners refuse to start); the gate's cost; the merge method; the
+labels; Advanced Security.
