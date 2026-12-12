@@ -32608,3 +32608,44 @@ and pushed (a5c63f52); the worktree's root clean. NOTHING OWED: no
 verdict unledgered, no lane to wake; both changes in code; the cut
 waiting on the owner's word (every gate leg green on 864f1572; the tip
 closed).
+
+## Beat (05:23, Dec 12): THE COMPARE SHELL's CONTRAST IMPLEMENTED AND LANDED (827317cd: every red oracle measured on the tip, every number matched live and by the gate after; the one-rule trap reddening at the predicted 4.10); its train check and both reviews running
+
+THE IMPLEMENTATION (GLM-5.4; one commit; EIGHT files: CompareModeView's
+style block, the contrast spec, the scanner and its two law specs, the
+compare journey, the styleguide and the audit; NO baseline moved). ITEM
+1 THE TARGET ROW's VERB: red on the tip (H1 5.20 light and 5.60 dark
+muted; the shape missing both rules; the journey four of four red); two
+rules after the verb's own hover (the secondary tier, then the primary
+on its hover): H1 6.98 and 6.96; H2 11.17 and 6.36; the gate and the
+live read identical at 1440 and 390 on row hover and keyboard focus; the
+plain verb untouched at rest (hidden: no pixel moved at rest); THE
+MUTANTS: the step-up dropped red (5.20 and 5.60; the shape; the ratchet
+and the 7a pin: one hit naming the verb); THE ONE-RULE TRAP red at
+exactly the predicted number (the verb's hover in the dark 4.10 under
+the 4.5 floor; the walk; 5.51 and 4.10). ITEM 2 THE ROW's HOVER on the
+house's row-hover token: red on the tip (H3 4.72 and 4.05; H4 4.76 and
+4.31; H5 10.19 and 4.85; the fill kind reading the control's hover);
+the declaration before the target row's; the shell untouched; the
+eight-line grouped rule untouched (its comment alone); H3 5.48 and 6.08
+(the gate 5.49 and 6.07); H4 5.53 and 6.47 (5.54 and 6.46); H5 11.77
+and 6.80 (11.79 and 6.79); THE GATE's row-hover fill kind with its own
+branch reading the alpha-hex literal alone (pressed untouched); the
+journey TEN OF TEN (six standing cells and four new history cells at
+1440 and 390 in both themes; live axe color-contrast zero violations
+and zero incomplete across every row state; no fixed sleep). ITEM 3
+THE 7a: the exemption narrowed; the known lists empty. THE MASTER's
+CELLS on the staged tree: the gate specs and the law specs 433 passed
+in seven files, no unhandled error; the token lint; eslint; the KNOWN
+LISTS read: no entry, no waiver; validate; typos. LANDED (827317cd: no
+overlap; the implementer's record under its logs). ITS TRAIN CHECK
+RUNNING (port 8973); ITS CODE REVIEW (GLM-5.4: the two-rule order in the
+built CSS; the row-hover token's lawful wearers; the branch's mirror;
+the 7a exemption; the arm's cost; the journey's cells) AND ITS UI
+REVIEW (GLM-5.3: the pairs at 1440 and 390; the three row-hover wearers
+matching; at rest 0-px; axe per state; the dark wash's glance test)
+OPENED IN PARALLEL (pixels move: both owed). THE ROSTER: RUNNING three
+(the inline cancels' implementation on 5.4; the code review on 5.4; the
+UI review on 5.3); the compare implementer parked until its change
+closes. IN FLIGHT: two (both in review or code). THE CUT: waiting on
+the owner's word (every gate leg green on 864f1572).
