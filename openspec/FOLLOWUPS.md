@@ -33145,3 +33145,37 @@ rooted assembler; the flag's letter in the contract; A4 to hold). The
 reviewer archived. THE ROSTER: RUNNING two on GLM-5.4 (the test batch's
 round 2; this fix round). IN FLIGHT: two. THE CUT: waiting on the
 owner's word.
+
+## Beat (08:44, Dec 12): THE THIRD TEST BATCH's SPEC APPROVED IN ROUND 2 WITH TWO EXACT FOLDS (zero new logic defects; every fixed spot verified against the product's own code); the folds with the lane (five wrapped sites against a design two lines under its cap)
+
+THE ROUND 2 (GLM-5.4; PRE-REVIEW): APPROVED-WITH-FOLDS. WHAT IT RAN:
+the deltas' check against the worktree (test-strategy's tiers 672 to
+869; its timing bound 501 to 693; journey-battery's preconditions 149 to
+369: lost NOUGHT; law, not mechanics); validate; the vocabulary (3151
+files; the change dir nought); typos at the recorded two. THE SIX
+CHECKS: F1 exact (the interval registered at the fake t equals nought
+inside the mount; 300 ms and 44,699 make 44,999 elapsed, one ms before
+the tick; the stub-dropped mutant failing four times through the live
+store and Vitest's own timeout yield before the tick); F2 the teardown
+order and the plugins poll verified against the host's load, the
+watcher (the conf dir; a fingerprint of the yaml), the rebuild (the old
+runtime cancelled and reaped before the swap; a transient 503 during
+it: the poll checks the response's ok) and the instance-plane gate; F3
+the exact pathname excluding the templates and settings calls; F4 the
+sibling test existing in its file, the old name nought, the Rebind
+statement lawful under the fourth hard rule; F5 the quiet-box note and
+the raw-deadline mutant; the refill zeroed in the limiter leaving the
+burst green (sixty ok, twenty limited) and the wait red; the switcher's
+six-second delay redding the five-second fact while the config's eight
+passes, and the 500 ms scope-off delay redding on the synchronous row
+clear. THE TWO FOLDS (verbatim): (1) row 3c and task 3.5: the reversed-
+teardown mutant must let the yaml reload fire PAST the watcher's 250 ms
+debounce before the directory is deleted (a synchronous swap would
+delete it first: the mutant would not redden); (2) section 3.3, row 3d,
+tasks 3.4 and 3.5: an IMMEDIATE count read so a retrying toHaveCount
+cannot mask the dropped pre-Escape wait. FIVE SITES, each re-wrapped
+against a design at 398 of 400 lines: THE LANE's, not the master's hand
+(the record's own line counts stand after them). Sent (the clone reset
+onto the tip; no delta moves). The reviewer archived. THE ROSTER: RUNNING
+two on GLM-5.4 (the product batch's fix round; this fold round). IN
+FLIGHT: two. THE CUT: waiting on the owner's word.
