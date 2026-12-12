@@ -33256,3 +33256,49 @@ reviewer's timing; the two roads true of the installed Vue; the gate's
 order; J5 and G3 observable; the deltas; A4). The lane parked. THE
 ROSTER: RUNNING two on GLM-5.4 (the test batch's implementation; this
 round 2). IN FLIGHT: two. THE CUT: waiting on the owner's word.
+
+## Beat (08:56, Dec 12): THE PRODUCT BATCH's SPEC APPROVED IN ROUND 2 (zero new logic defects; the engine's flag and the login's guard verified against the live sources and the reviewer's timing log); its reviewer and lane archived; ITS IMPLEMENTATION OPENED with the shared file's gate enforced; both specs of the morning in code
+
+THE ROUND 2 (GLM-5.4; PRE-REVIEW): APPROVED. WHAT IT RAN: the deltas'
+check against the worktree (seven blocks in six capabilities: lost
+NOUGHT everywhere); validate strict; the vocabulary (3151 files); typos
+at the recorded two; the symbol-citation check (no line-number citation
+in any of the nine files). THE SPOT CHECKS: (1) THE ENGINE FLAG: the
+composition guard, the empty stack and the held-by-entry test stay
+first in onEsc; the flag's early return sits BEFORE both preventDefault
+and the close; false by default; the four other pushLayer callers
+untouched; a dirty draft still consumed with its ask (the leave bar
+untouched); a layer above still consuming; both deltas synchronized.
+(2) THE LOGIN GUARD: matched to the reviewer's own timing log (the
+native submit after the microtasks and before the zero timeout: the
+keydown left unprevented for the OS input method while the trailing
+submit is dropped); the 229 road covered when isComposing reads false;
+the timer cleared on unmount; a real Enter and the Sign-in button each
+submitting once (P14 and its mutants); J4 passing the login door.
+(3) THE BROWSER ROADS confirmed against the installed Vue's key
+modifier (matching on the hyphenated key): isComposing for Chromium and
+Firefox; the 229 keyCode for Safari and the legacy methods: stated
+truly across the proposal, the design, its hazard, the markdown
+editor's return and the delta. (4) THE SERIALIZATION GATE: the filter
+groups editor's spec the sole file overlapping the test batch in
+flight; the Hard Rule 3 gate and its ORDER stated in three places.
+(5) J5 and G3: the settings filters route free of an auth guard with
+the app seeding its auth state: reachable and observable. (6) the
+deltas law not mechanics; A4 at 379; the vocabulary; the tasks' order.
+THE LINES: the design 379; the proposal 210; the tasks 301; the deltas
+1875. THE SPEC APPROVED AND SEALED; its reviewer and its lane ARCHIVED
+(A7). ITS IMPLEMENTATION OPENED (GLM-5.4; its own clone; port 8983)
+WITH THE GATE ENFORCED: the shared spec file NOT touched until the
+master sends the test batch's landing (every other item first; the lane
+says when only that file remains and waits); the seven items with their
+cells first (the header's guard; the grid's consumed key and THE
+ENGINE's FLAG with its three-legged pin; the three search fields with
+their clear verbs; the eighteen Enter bindings and the login's
+macrotask guard; the deleted group's stranded filters with the atomic
+delete, the backstop, the type and G3 on the single-admin server; the
+touch hover; the compare shell's two); a code review and a UI review
+owed at its landing (pixels move at the search fields and the hover
+sites). THE ROSTER: RUNNING two on GLM-5.4 (the two implementations:
+the test batch's and the product batch's, serialized on one file). IN
+FLIGHT: two (both in code). THE CUT: waiting on the owner's word (every
+gate leg green on 864f1572; the tip closed).
