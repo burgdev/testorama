@@ -33599,3 +33599,59 @@ rebase-and-merge keeps the 3,261 commits' record: a squash would
 collapse it); the dependency review (enable, or a conditional job in a
 follow-up); the missing labels (domain and BUILD: to create); then the
 cut on main after the merge. THE ROSTER: none running; none errored.
+
+## Beat (12:11, Dec 12, the board): THE RELEASE PR's FIRST FULL RUN READ: SEVEN CHECKS RED (three CI configuration; four real findings of never-exercised gates; the security browser suite's five reds); two lanes opened (the alpha's CI gates; the security suite's measure)
+
+THE PR (burgdev/testorama#1, head 3c053465): OPEN, MERGEABLE, its state
+UNSTABLE; the checks on the head: self-test PASS; SEVEN FAIL (ci; web;
+web-security; the security gates; dependency review; CodeQL go and js);
+the docker and edge checks skipping for want of the BUILD label. EACH
+FAILURE READ IN ITS OWN WORDS (the logs by job): (1) THE LINT (ci):
+`can't load config: the Go language version (go1.24) used to build
+golangci-lint is lower than the targeted Go version (1.27.3)`: the
+action v7 now runs but golangci-lint 2.1.0 was built with Go 1.24: THE
+BOX's OWN GATE RUNS v2.15.0 BUILT WITH go1.27.3: the CI's pin never
+matched the gate it mirrors: the fix v2.15.0. (2) THE WEB JOB: the
+whole unit suite on the runner died of `JavaScript heap out of memory`
+at about 2 GB in the web test recipe (its worker count from the box's
+core script uncapped on the runner): the workers and the heap to cap
+for CI. (3) CODEQL (both languages): `Resource not accessible by
+integration ... get-a-workflow-run` at the analysis: the security
+workflow grants `contents: read` alone: the job needs `actions: read`.
+(4) ZIZMOR's one high (cache poisoning, confidence low): release.yml's
+node setup with `cache: pnpm` in a workflow that publishes release
+artifacts. (5) THE TENANCY GATE: two audit queries (ListAudit,
+PruneAuditBefore on the audit_log table) without the global marker.
+(6) THE DEPENDENCIES: cross-spawn 7.0.6 (critical: command injection on
+Windows: patched 7.1.0), dompurify 3.4.17 and ws 8.22.1 (high); the web
+audit: eleven vulnerabilities (one critical, four high, six moderate);
+govulncheck red on REPORT-ONLY findings (three in net/http; one in the
+MCP dependency): the gate's policy to read. (7) SEMGREP's one
+blocking: TorMarkdown.vue's `v-html="render.html"` under the house rule
+(the only inline-HTML path the design allows is the sandboxed
+attachment frame, D11): the markdown editor landed Dec 6 and never met
+this gate: a PRODUCT RULING for the lane (the rule's exception with its
+sanitizer proof, or the preview moved onto the allowed path).
+(8) GITLEAKS: `leaks found: 8` in one commit (the PR's merge ref): to
+triage locally: fixtures against real (a real leak the owner's to
+rotate). (9) THE DEPENDENCY REVIEW: a repository setting (the
+Dependency graph with Advanced Security on a private repo): the
+owner's; the job to skip gracefully until then. (10) THE SECURITY
+BROWSER SUITE (web-security): FIVE CELLS RED: `href-sink stays-rejected`
+under CSP go, nginx and none (the run-6 payload) and `stored widget
+tooltip.formatter renders richText` under CSP none and go (the run-6
+PoC): the cell waits for the hostile widget's testid and finds no
+element: THE DASHBOARDS' STORED-XSS PROOFS RED since their overhaul of
+Dec 6: stale selectors or a real hole: a measure decides. TWO LANES
+OPENED on GLM-5.4: (A) fix-ci-gates-alpha (A13 and A16's batch: the
+nine config, deps, citation and policy items above; the gitleaks
+triage; the markdown ruling; the local proofs; the PR's own checks the
+final proof); (B) fix-security-browser-suite (a spec lane: the five
+cells run on the tip's build with the console read: stale or real; the
+spec says which: the proof never weakened to pass). THE BOARD: no
+change open; the demo 200 on 8670 serving the dist's own bundle; the
+tree clean and pushed (3c053465). FOR THE OWNER (asked at 11:5x, still
+open): the merge method (a merge commit keeps the record); the
+dependency review's setting; the missing labels (domain and BUILD).
+THE ROSTER: RUNNING two (the two lanes on 5.4). IN FLIGHT: two (both
+in the release's service).
