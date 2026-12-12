@@ -34216,3 +34216,38 @@ race slot and the CodeQL probe). THE ROSTER: RUNNING three on GLM-5.4
 suite's code review); two implementers parked. IN FLIGHT: three (all in
 review). THE CUT: waiting on the reviews, the train's check, and the
 owner's merge.
+
+## Beat (14:06, Dec 12): THE ATTACHMENT SPEC's ROUND 2: A NEW LOGIC DEFECT (the anchored image pattern bypassed by an `empty` prefix the library strips: six more surfaces beacon on open); the third round lawful and with the lane; the PR's checks read
+
+THE ROUND 2 (GLM-5.4; the security tier as PRE-REVIEW; live Chromium
+through the real sanitizer, the prototyped guard and the real registry
+on its port): FIX-FIRST on ONE NEW LOGIC DEFECT (A5's third-round clause
+met: named as such); the round-1 items F2, F3 and F4 CLOSED; F1 closed
+all seven round-one vectors: a data-URL image refused (a sound trade-
+off: no beacon road, a decode bomb's cost avoided); richText formatters
+inert (nought same-origin, nought cross-origin, nought CSP error); the
+guard's cost 3.94 to 13.18 ms on 510 KiB deep payloads: a linear walk,
+not a doubling of the sanitizer's quadratic freeze. THE NEW DEFECT
+(R2-F1, HIGH): THE ANCHORED PATTERN IS BYPASSED: ECharts 6.1's symbol
+factory strips a leading `empty` prefix and lowercases the sixth
+character BEFORE its own image-scheme check, and the slider's zoom view
+checks the scheme unanchored before calling it: so `emptyimage://` and
+`emptyImage://` pass the spec's anchored form and beacon: SIX SURFACES
+proven live on open with zero hover: a series' symbol (same-origin under
+all three postures; cross-origin under none and nginx); a legend's icon;
+a dataZoom's handle icon; a gauge pointer's icon; an axis line's symbol
+array; a series' item-style DECAL symbol (a live hit on the
+exfiltration host). THE FIX SENT: the guard's string check UNANCHORED
+(`image://`, case-insensitive: the house's own javascript check in the
+sanitizer is unanchored: nought hits across the source and the tests;
+eleven of eleven vectors and bypasses refused, `path://` and clean
+options allowed, verified by the reviewer), the new payloads named in
+the unit pin and the browser cell (the decal among them), the four files
+and the delta through the rooted assembler; the mutant still red; A4
+kept at 372. The reviewer archived. THE DELTA (as landed): 984 words in
+the delta, lost nought; the design 372; the proposal 193; the tasks 197.
+THE PR's CHECKS on the head (52a93808): read at this beat (the CodeQL
+jobs PASS by their probe; the dependency review and the self-test PASS;
+the rest as this beat's check found them). THE ROSTER: RUNNING three on
+GLM-5.4 (the gates batch's round 2; the security suite's code review;
+the attachment spec's third round). IN FLIGHT: three (all in review).
