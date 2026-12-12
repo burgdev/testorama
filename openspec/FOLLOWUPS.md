@@ -32817,3 +32817,35 @@ the flocked lint): with both its reviews approved THE BATCH CLOSES NOW
 the implementer released). THE
 ROSTER: RUNNING one (the UI review on 5.3); two implementers parked. IN
 FLIGHT: two.
+
+## Beat (06:20, Dec 12): THE COMPARE SHELL's BATCH CLOSED AND ARCHIVED (1e3ff51b: both reviews approved; its train check green end to end: 5272 unit cells); the demo rebuilt: THE MASTER's SLIP NAMED (the rebuild at HEAD carried the inline cancels' landing, whose train check still runs); twenty changes archived since Dec 10
+
+THE CLOSE: the master's ticks (0fd78af3: twenty-one); the archive
+SIMULATED (design-system's ratchet and resolver requirements and
+web-ui-compare's quiet word: three MODIFIED; lost NOTHING) and REAL
+(1e3ff51b: 30 specs valid); the implementer ARCHIVED. THE TALLY: TWENTY
+changes archived since Dec 10; ONE open (the inline cancels' guard,
+landed and in review). THE DEMO REBUILT at 06:19 (the bundle by hand
+under the slot, the restart building the binary): 200 on 8670 serving
+the dist's own bundle (index-B5h-pbDw.js): the compare shell's three
+sites LIVE (the target row's verb in the secondary tier; the history
+rows' hover on the house's ground; the run link above the floor in the
+dark). THE SLIP, BY THE MASTER's OWN CHECK LINE: the rebuild's tree
+(HEAD) DIFFERS from the compare shell's checked tip (827317cd) because
+THE INLINE CANCELS' LANDING (243d7f75) sits above it, and THAT change's
+train check was still running (its code review approved; its UI review
+running): for the window until that check is green THE DEMO SERVES A
+CHANGE THE LAW SAYS WAITS FOR A GREEN CHECK (nothing reaches the demo
+before the train's check): the master's rebuild at HEAD after a close,
+without reading the landings above the closed batch. THE REMEDY, RULED:
+no rebuild from a tree carrying an unchecked landing; the next rebuild
+only on the inline cancels' green check (which makes the demo lawful
+again: the same bytes, then verified); the hand-rolled alternative (an
+older binary served by hand) refused as a greater risk to the demo than
+the window. THE LAW FOR THE SKILL (the micro's queue): a close's demo
+rebuild reads the landings above the closed batch first; an unchecked
+landing above it delays the rebuild to its own green. THE ROSTER:
+RUNNING one (the inline cancels' UI review on 5.3); its train check
+running; its implementer parked. IN FLIGHT: one. THE CUT: waiting on
+the owner's word (every gate leg green on 864f1572: unaffected by this
+window: the cut's tip predates both landings).
