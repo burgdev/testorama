@@ -32649,3 +32649,38 @@ OPENED IN PARALLEL (pixels move: both owed). THE ROSTER: RUNNING three
 UI review on 5.3); the compare implementer parked until its change
 closes. IN FLIGHT: two (both in review or code). THE CUT: waiting on
 the owner's word (every gate leg green on 864f1572).
+
+## Beat (05:48, Dec 12): THE COMPARE SHELL's CODE REVIEW APPROVED (twelve mutants red; the built CSS audited; the arm's cost unchanged to a tenth of a millisecond); the batch waits on its UI review and its train check
+
+THE CODE REVIEW (GLM-5.4; PRE-REVIEW; its own clone at the landing with
+the node modules symlinked, no install, no server): APPROVED. WHAT IT
+RAN: the gate and law specs (seven files: 423 passed, one skipped;
+re-verified after every mutant's restoration); the law spec solo 14.83 s
+against the gate batch's quiet 15.00: no new slow cell; THE ARM's WARM
+PROFILE on 447 corpus files before and after: the median 571.3 against
+571.2 ms (nought delta in the scanner); the web build clean and THE
+BUILT CSS AUDITED (the two rules after the verb's own hover; the row-
+hover declaration before the target row's); the token lint (121 var and
+14 quoted refs; 74 media rules on the tier lines); the vocabulary;
+validate; THE DELTAS CHECK (two MODIFIED in design-system gained 625,
+one in web-ui-compare gained 675: lost nought); typos; eslint on the six
+touched files (nought errors, nought warnings); the implementer's logs
+audited (the red oracles: six failed in the gate spec and four of four
+in the journey on the tip; the after: ten of ten with axe nought and
+nought incomplete; dev lint nought issues). THE MUTANTS, TWELVE
+REPLAYED, ALL RED AND RESTORED: the step-up dropped (5.20 and 5.60; the
+shape; the ratchet and the 7a pins: one hit naming the verb); THE ONE-
+RULE TRAP (the verb's hover in the dark 4.10 under the floor; the
+walk; 5.51 and 4.10; the shape; the fill); the row-hover ground reverted
+(H3 in the dark 4.05; H4 4.31; the numbers and the hexes); THE ORDER
+(the row's hover moved after the target's: the fill kind's position);
+THE BRANCH DROPPED (a color-mix wash measured instead of nought: the
+fail-closed pin red); the 7a mutants (the blanket skip restored: the
+arm and the self-check red; the rest as the record lists them). THE
+RULINGS (in the record): the step-up against the entity id's and the
+ParamVariantTable's precedents; the token's lawful wearer; the mirror
+exact; the known lists empty; the journey's cells without a fixed
+sleep; the 390 clip honoured; the docs true. The reviewer archived. THE
+BATCH waits on its UI review (GLM-5.3) and its train check. THE ROSTER:
+RUNNING two (the inline cancels' implementation on 5.4; the UI review on
+5.3). IN FLIGHT: two.
