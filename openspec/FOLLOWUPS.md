@@ -34287,3 +34287,49 @@ under both mutant forms; the delta; A4. The lane parked. THE ROSTER:
 RUNNING three on GLM-5.4 (the gates batch's round 2; the security
 suite's code review; this round 3). IN FLIGHT: three (all in review).
 THE CUT: waiting on the three and the owner's merge.
+
+## Beat (14:18, Dec 12): THE GATES BATCH's ROUND 2: A NEW LOGIC DEFECT THE FIX ROUND INTRODUCED (the serial race battery cannot finish inside the PR job's timeout); the master rules a sharded gate; the fix round with the lane
+
+THE ROUND 2 (GLM-5.4; the security tier as PRE-REVIEW; its private
+clone at the fix round, removed after): FIX-FIRST on ONE new logic
+defect introduced by the fix round (A5's clause met); everything else
+GREEN: the semgrep gate nought findings with the deprecation warning
+gone; the zizmor gate clean; the markdown specs 59 green; the caller
+audit exact (three callers; the report surface on Allure's preview; the
+exception anchored on the renderer); the CodeQL probe's harness over the
+exact step script: five cases as designed and a network error failing
+closed loudly (the probe step exits non-zero; never skips); the deltas
+lost nought (180 to 415; 206 to 390; 105 to 232); the vocabulary; typos;
+validate; A18. THE MUTANTS REPLAYED: FF-1 (the anchored exclude: the real
+file green; the rule's tests 3 of 3; the sibling and the NESTED mutants
+red); FF-2 (all four red: the unescaped run 8 failed; the style
+attribute 1; a javascript: URL 2; a TH value-injection smuggling a
+background into the text-align value 1: the regex anchored to the whole
+value). THE NEW DEFECT (FF-R2-1): THE TIMEOUT ARITHMETIC: the race slot
+at one worker and one slot satisfies the guard on a two-vCPU runner, but
+the Tier-2 check cannot finish inside its sixty-minute timeout: by the
+box's own measures (a strict LOWER BOUND for a two-vCPU, seven-GiB
+runner): the server battery in one shard 14.9 to 19.6 minutes on twenty
+cores; the 56-package sweep at one worker 72 to 80 minutes of package
+time on twenty cores (serial on two: far more); the five heavy packages
+with the race detector and atomic coverage 41.5 minutes on twenty cores;
+lint, vitest and the builds about 11 minutes: ABOUT 115 TO 152 MINUTES
+AT TWENTY-CORE SPEEDS against sixty: GUARANTEED TO TIME OUT ON EVERY PR;
+Tier 3's three hundred minutes exposed to the server shard's twenty-
+minute kill under its four-by-six shards; the release workflow's check
+step without an explicit timeout but inheriting the same shards. THE
+MASTER's RULING (the owner's standing word: a PR check of minutes, not
+hours): ONE LAWFUL SIZING STRATEGY, measured, its arithmetic in the
+proposal: (A) THE PREFERENCE: the PR gate SHARDED ACROSS A MATRIX (the
+server battery and the heavy packages as matrix legs, each on its own
+two-vCPU runner with the guard satisfied per leg; the legs in parallel:
+the PR's wall the slowest leg, not the sum; the timeouts the measured
+budget times a named margin; the shard knobs per leg); (B) if the matrix
+cannot express the recipes: a larger runner for the race job with its
+arithmetic; NEVER a silent skip of the race battery or the heavy packages
+on the PR; the workflows' letters aligned; the delta where the law moves
+(the PR gate's time bound and its sharding); the docs with the change.
+The fix round with the gates lane; the PR's own ci check the final
+measure. The reviewer archived. THE ROSTER: RUNNING three on GLM-5.4
+(the security suite's code review; the attachment spec's round 3; the
+gates batch's second fix round). IN FLIGHT: three (all in review).
