@@ -33302,3 +33302,17 @@ sites). THE ROSTER: RUNNING two on GLM-5.4 (the two implementations:
 the test batch's and the product batch's, serialized on one file). IN
 FLIGHT: two (both in code). THE CUT: waiting on the owner's word (every
 gate leg green on 864f1572; the tip closed).
+
+## Beat (09:07, Dec 12, the board): nothing landed; both implementations alive (the test batch's rig loading the box; the product batch's lane at work); the board sound; the cut waiting on the owner's word
+
+THE ROSTER: mine running two (GLM-5.4: the test batch's implementation,
+53 log files, its rig of twenty hogs under the race detector pushing the
+load to ten over the last quarter hour; the product batch's
+implementation, its logs begun this minute); the owner's two elsewhere;
+none errored. THE BOX: load 5 (the rig), /home 86 percent; the demo 200
+on 8670 serving the dist's own bundle (HEAD's own web build); the sleep
+inhibitor held; the compile slots free; the tree clean and pushed
+(a7cd9227); TWO changes in flight, both in code, serialized on one spec
+file by the gate. NOTHING OWED: no verdict unledgered, no lane to wake;
+the cut waiting on the owner's word (every gate leg green on 864f1572;
+the tip closed).
