@@ -484,8 +484,8 @@ THE GATE's FILL KINDS SHALL ALSO CARRY `row-hover` on
 eight-digit hex row-hover wash (`#1658790f` light, `#9ebff012` dark),
 guarded per-kind in `compositeFill` so `row-hover` reads the eight-digit
 alpha-hex literal reader (`alphaHexLiteral`) ALONE (mirroring
-`diff-subtle`'s per-kind guard; `pressed` stays untouched, never falling
-through the `color-mix()` readers) and composites over the row's surface
+`diff-subtle`'s per-kind guard, never falling through the `color-mix()`
+readers; `pressed` stays untouched) and composites over the row's surface
 (over `--color-bg-raised`, `#eef3f5` light and `#242f32` dark; stacked
 under `control-hover`, `#d4dadb` light and `#495255` dark). Any other
 spelling — a six-digit opaque hex, a token-hued or two-token

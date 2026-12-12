@@ -28,9 +28,9 @@ implementer's (A4). Logs under `~/.tmp-ci/csc-impl-logs/`.
       -> `'--color-row-bg-hover'` to `FillKind` / `FILL_SLOT`, and add
       an explicit `kind === 'row-hover'` branch in `compositeFill`
       reading `alphaHexLiteral` ALONE (mirroring `diff-subtle`'s
-      per-kind guard; leave `'pressed'` untouched so token-hued and
-      two-token `color-mix()` drifts on `--color-row-bg-hover` skip
-      instead of falling through `fillMix` / `fillTwoMix`).
+      per-kind guard so token-hued and two-token `color-mix()` drifts on
+      `--color-row-bg-hover` skip instead of falling through `fillMix` /
+      `fillTwoMix`; leave `'pressed'` untouched).
 - [ ] 1.2 In `web/tests/statusContrast.spec.ts` (Z3), add the sibling
       describe block pinning `H-fill`, `H-shape`, and `H1` to `H5` (5
       sites, 10 pairs; `H3`–`H5` each derive their row-hover fill layer

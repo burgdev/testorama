@@ -137,11 +137,10 @@ other row surfaces). The package defines `--color-row-bg-hover` as
 - Contrast gate (`statusContrast.spec.ts`): adds `'row-hover'` ->
   `'--color-row-bg-hover'` to `FillKind` / `FILL_SLOT`, with an
   explicit `kind === 'row-hover'` branch in `compositeFill` reading
-  `alphaHexLiteral` ALONE (mirroring `diff-subtle`'s per-kind guard;
-  `'pressed'` stays untouched, so a token-hued or two-token
-  `color-mix()` drift skips instead of falling through `fillMix` /
-  `fillTwoMix` — closing the residual noted in `fix-contrast-sites-3`
-  §8 item 3).
+  `alphaHexLiteral` ALONE (mirroring `diff-subtle`'s per-kind guard, so
+  a token-hued or two-token `color-mix()` drift skips instead of falling
+  through `fillMix` / `fillTwoMix`; `'pressed'` stays untouched —
+  closing the residual noted in `fix-contrast-sites-3` §8 item 3).
 
 **Rejected alternatives (measured live).** (a) Keeping
 `--color-control-bg-hover` on `.cmv-hist-row:hover`, stepping
