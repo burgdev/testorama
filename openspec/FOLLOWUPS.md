@@ -35175,3 +35175,47 @@ no stale compile-slot file; the tree clean and pushed. THE PR: eight
 refused, fifteen skipped (billing: the owner's). NO USAGE LIMIT on the
 model pool. IN FLIGHT: two (both approved; the gates batch awaiting the
 PR's proof; the test batch awaiting this train).
+
+## Beat (19:15, Dec 12, the board): THE PRE-CUT GATE GREEN BY EVERY LEG's OWN WORD (the tier-one leg under UTC green again on the quiet box: 63 packages, nought fails; the race battery 62 ok; the web unit suite 5354); THE RUNNER-EXPOSED TEST BATCH CLOSED AND ARCHIVED (1ae59f10: twenty-six since Dec 10); ONE change open
+
+THE TIER-ONE LEG UNDER UTC, RUN AGAIN on the idle box (load under one):
+rc NOUGHT, NOUGHT fails, 63 packages ok: the single red of the first
+pass stands as the flake it was measured to be (24 of 24 alone; its
+package alone; now the whole tier alone on a quiet box): the test is
+QUEUED BY NAME as a load-class defect of the test (`TestTLSListenerTakes
+TheServeContext`: its oracle the resolver's path). THE PRE-CUT GATE
+(fix-runner-exposed-tests, the master's task 7.1) ON THE RELEASE
+CANDIDATE c8f15816, EVERY LEG BY ITS EXIT CODE: the landing check
+(builds, identity, cells, journeys, the whole unit suite, the lint) at
+nought; tier one under UTC at nought (the second pass); the race
+battery under UTC at nought (62 ok, nought fails); the web unit suite
+under UTC at nought (323 files, 5354 passed, one skipped). THE CODE TREE
+OF EVERY COMMIT SINCE IS THAT TIP's (the ledger, the ticks and the
+archive alone: no code landed after). THE BATCH CLOSED: the master's
+task ticked (057fb635: eighteen ticks); the archive SIMULATED
+(ci-release's CI pipeline requirement MODIFIED: 12,106 words to 12,708:
+lost NOTHING) and REAL (1ae59f10: archived as
+2026-12-12-fix-runner-exposed-tests); validate 30 of 30; the batch's
+lane and the gates lane archived (both closed by the host already; the
+gates change is landed and approved in every round: if the PR's proof
+names a defect, a fresh lane takes it with the records). THE TALLY:
+TWENTY-SIX changes archived since Dec 10; ONE open: the gates batch
+(approved through its re-check: its close waits on the PR's own ci
+check, the gate's final measure). THE ROSTER: RUNNING nought on GLM;
+the five errored agents on the roster belong to another project's
+worktree (not this board's): left alone. THE BOX: up a week and five
+hours and a half; load under one; /home 81 percent; 20 GiB free; the
+demo 200 on its own bundle; the sleep inhibitor held; no stale slot
+(the race slot's dead pid is the finished battery's own record). THE
+TREE: clean and pushed. THE PR: eight refused, fifteen skipped
+(billing: the owner's). NO USAGE LIMIT on the model pool. THE ALPHA's
+ROAD, WHOLE: the owner's billing -> the PR's full run on this head
+-> green -> the gates change archived -> the owner's merge -> the cut
+(`just release cut minor --pre alpha` on main). THE QUEUE (tomorrow's
+daily micro, A13): the two sibling copy messages of the attachment
+chip; the hand's law of the deltas check (its exit code and its failure
+line, never its summary) written into the lane-master skill. THE QUEUE
+(a test-strategy batch): the TLS listener test's load-class flake; the
+clock-derived ids and local-time fixtures the code review named (slot
+four's candidates). THE QUEUE (its own change): the security suite's
+beacon capture: four blind spots.
