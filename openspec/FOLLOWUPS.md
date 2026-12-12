@@ -32534,3 +32534,28 @@ against the archive; the deltas; A4). The lane parked. THE ROSTER:
 RUNNING two on GLM-5.4 (this round 2; the compare shell's fold with its
 lane). IN FLIGHT: two (both in spec, both one step from approved). THE
 CUT: waiting on the owner's word.
+
+## Beat (05:00, Dec 12): THE COMPARE SHELL's SPEC SEALED (7aef1a10: four folds through the assembler; three blocks at zero lost words); its lane archived; ITS IMPLEMENTATION OPENED; the inline cancels' round 2 running
+
+THE FOLDS (the lane; its clone reset onto the tip; four of four,
+verbatim from the round-2 record): the assembler's span, the design-
+system delta's second block (re-derived), the design's section 2 and
+task 1.1 reordered so NEVER FALLING THROUGH THE COLOR-MIX READERS
+attaches to the row-hover kind's per-kind guard before the pressed
+clause; THE DELTAS verified against the tip and the worktree: the ratchet
+block 412 gained, the resolver block 213, the compare block 675
+(untouched): lost NOUGHT words and nought characters; the design 332
+lines (one wrap shorter). THE MASTER's GATES on the staged tree:
+validate strict; typos at the recorded two; the assembler's check from
+the worktree lost nought (the generated delta equal to its derivation).
+LANDED (7aef1a10: three files). THE SPEC APPROVED AND SEALED; its lane
+ARCHIVED (A7). ITS IMPLEMENTATION OPENED (GLM-5.4; its own clone; port
+8984): the three items with their cells first (the verb's two-rule step-
+up with the one-rule trap pinned; the row's hover on the house's row-
+hover token with the gate's per-kind branch and its mutant; the gate's
+7a: the exemption narrowed, the known lists empty and staying empty);
+CompareShell untouched; no baseline; a code review and a UI review owed
+at its landing (pixels move). THE ROSTER: RUNNING two on GLM-5.4 (the
+inline cancels' round 2; the compare shell's implementation). IN FLIGHT:
+two (one in code, one in review). THE CUT: waiting on the owner's word
+(every gate leg green on 864f1572; these land after it).
