@@ -32927,3 +32927,47 @@ inhibitor held; two stale slot files removed; the tree clean and pushed
 (a051cd32); no open change. NOTHING OWED: no verdict unledgered, no lane
 to wake; the cut waiting on the owner's word (every gate leg green on
 864f1572; the tip closed).
+
+## Beat (08:13, Dec 12): THE THIRD TEST BATCH's SPEC LANDED (2f101e29: the design 390 lines; three blocks in two deltas, no word lost) with the gate's findings MEASURED on a rig; its round 1 opened
+
+THE SPEC (GLM-5.4; every finding reproduced on demand; a private
+embedded server on its port stopped; the deltas' check from the
+worktree lost nought). (1) THE SERVER BATTERY's THREE: ALONE one to
+one and a half seconds (non-race) and eight to thirteen under the race
+detector; UNDER A RIG of twenty CPU hogs non-race all three PASS; UNDER
+THE RIG WITH THE RACE DETECTOR all three FAIL (106.8 s: the raw sixty-
+second cap hit in the finish phase with 301 imported; 59.9 s: barely
+surviving a 250 ms post-to-get race; 62.1 s: the flood beyond the burst
+answering nought because SEVENTY SEQUENTIAL CALLS OUTLAST A SIXTY-PER-
+MINUTE REFILL): the gate's reds of Dec 11 reproduced to the second. THE
+FIXES: the import's status wait through the wait helper with its quiet
+and multiple measured and its last state logged on failure; the mute's
+far-future until with a database backdate (a sibling test's precedent)
+and its three eventualities through the helper; the flood guard's
+presigned barrier-aligned concurrent wave of eighty (no fatal in a
+worker; the envelope and Retry-After checked on the test goroutine; a
+refill poll for a fixed 1100 ms sleep). (2) THE WEB CADENCE PIN: the
+whole file alone seven passed; CELL TWO ALONE BY NAME ON A QUIET BOX
+FAILS (expected three for two) DETERMINISTICALLY: both extra calls fired
+at about 14.9 s from an UNSTUBBED FETCH in the live store's connect
+(failing four times into the polling) and the overview view's LAZY
+ASYNC COMPONENT resolving after the before-count: NOT A LOAD FLAKE, A
+FIXTURE DEFECT (the master's ledger of Dec 12 at 02:1x called it load-
+class: the measure corrects the reading); under the stress script five
+failed; the fix: top-level imports, the overview's boot fetch settled
+inside the mount, a global fetch stub (abort-aware, a pending SSE,
+restored and asserted in afterEach), a pre-tick assertion at 44,999 ms.
+(3) THE FOUR JOURNEY CELLS on a clean seed (25 passed) and on a GROWN
+seed (the nav badge's precondition; a nav yank reproduced: the record).
+(4) The nineteen void awaits in five files; (5) the seventeen regex rows.
+THE DELTAS: test-strategy's tiers and its timing-bound requirement, and
+journey-battery's preconditions (a journey states its own): MODIFIED;
+lost NOUGHT; the design 390 lines. THE GATES: validate strict valid; the
+vocabulary; typos at the recorded two. LANDED (2f101e29: five files).
+ROUND 1 OPENED (GLM-5.4: every wait's mutant red under the rig; the
+fixes honest against the load contract, no deadline widened blindly; the
+flood's wave still the guard's subject; the cadence pin's
+reclassification by its timings; the stub's lawfulness; a grown seed's
+precondition made true lawfully). The spec's lane parked. THE ROSTER:
+RUNNING two on GLM-5.4 (the product batch's spec; this round 1). IN
+FLIGHT: two (in spec). THE CUT: waiting on the owner's word.
