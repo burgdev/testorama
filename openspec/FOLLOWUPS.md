@@ -35219,3 +35219,24 @@ line, never its summary) written into the lane-master skill. THE QUEUE
 clock-derived ids and local-time fixtures the code review named (slot
 four's candidates). THE QUEUE (its own change): the security suite's
 beacon capture: four blind spots.
+
+## Beat (20:07, Dec 12, the board): NOTHING CHANGED (no lane running; no landing; the release candidate checked; the PR waiting on the owner's billing); one stale record swept
+
+THE ROSTER: RUNNING nought on GLM; every finished lane of this board
+archived; one closed agent without a title (created at 12:46, this
+worktree) left alone: not provably a finished lane (possibly the
+scheduled Claude wake's own): nothing unledgered. THE BOX: up a week
+and six hours and a half; load under one (idle); /home 81 percent; 20
+GiB free; the demo 200 on its own bundle; the sleep inhibitor held; no
+stale compile-slot file; the race slot's dead pid (the finished
+battery's own record) cleared from its file; one server on the box (the
+demo). THE TREE: clean at 47593cfd and pushed. THE PR: eight checks
+refused at start, fifteen skipped behind them (billing: the owner's):
+unchanged for five hours. IN FLIGHT: one (the gates batch: approved;
+its close waits on the PR's own ci check). THE RELEASE CANDIDATE:
+checked by the pre-cut gate on c8f15816 (every leg green by its exit
+code); the code tree unchanged since. NO USAGE LIMIT on the model pool.
+NOTHING ELSE OWED. THE OWNER's DECISIONS, UNCHANGED: the billing (the
+runners refuse to start); the gate's cost (about 200 billed minutes a
+full code push: a self-hosted runner on this box, or a paid plan's
+minutes); the merge method; the labels; Advanced Security.
