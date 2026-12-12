@@ -34691,3 +34691,44 @@ posture the CSP's own errors catch the cross-origin ones); (4) channels
 outside routed HTTP (a websocket, a prefetch, a preconnect). The
 reviewer archived. THE UI REVIEW still running; the committed-tree
 check train2 on its journeys. THE CHANGE CLOSES when both stand.
+
+## Beat (16:08, Dec 12, the board): GITHUB REFUSES TO START THE PR's JOBS (billing: the runners' own words); THE CAUSE THE MASTER's PUSH CHURN (a full sixteen-job matrix per push, superseded heads never cancelled: the private repo's included minutes burned); the owner's decision asked; the minutes economy ruled into the gates lane
+
+THE FINDING (the PR on its newest head 6c855cd0): EVERY check failed
+within ONE SECOND: all sixteen jobs of the run, CodeQL and the plan job
+among them (which run no test): the annotation on the jobs, verbatim:
+`The job was not started because recent account payments have failed or
+your spending limit needs to be increased. Please check the 'Billing &
+plans' section in your settings`. The billing endpoint is closed to the
+bot (403 by the integration): the owner alone can read it. THE CAUSE,
+THE MASTER's OWN: every push to the branch today (about a dozen: the
+ledger's beats among them) started a FULL sixteen-job matrix on a
+PRIVATE repo's included minutes, and a superseded head's run was never
+cancelled (no concurrency group): three or four whole matrices ran in
+parallel for heads nobody would merge (the run list shows them). THE
+MASTER's RULINGS (into the gates lane's round, item E: minutes economy):
+(E1) a concurrency group on both workflows keyed by workflow, event and
+ref with cancel-in-progress, EXCEPT a tag's release run and a push to
+main (never cancelled); (E2) THE LEDGER FAST PATH: the plan job (always
+first, about thirty seconds) reads the push's changed paths: a push
+that touches only the ledger and the briefs skips every Go and web leg
+(the docs gate stays: a docs-only change can still break the docs) and
+the required aggregator reports success on such a push (the PR must be
+mergeable on a ledger commit); (E3) the arithmetic named in the
+proposal: today's burned minutes counted from the run history, the
+per-push cost after both rulings. NO GATE WEAKENED: a code push still
+runs the whole matrix. THE OWNER's DECISION ASKED (blocking the PR's
+green, not the work): check Billing and plans (a failed payment or the
+spending limit); until the runners start again NO check of the PR can
+pass: the alpha's PR waits on it. THE WORK CONTINUES ON THIS BOX (every
+gate provable here: the committed-tree checks; the security suite on
+the landed trees by the lanes): the attachment's UI review, the test
+batch's spec review and the gates lane's fourth round RUNNING (three on
+the 5.4 pool, one on 5.3: at the cap); two parked; none errored. THE
+BOX: up a week and two hours; load 4; /home 81 percent; 15 GiB free of
+31; the demo 200 serving the dist's own bundle; the sleep inhibitor
+held; two stale slot files removed; the tree clean and pushed; the
+committed-tree check train2 on its journeys (builds, identity, the a11y
+cells green). NO USAGE LIMIT on the model pool (no refusal seen). THE
+PUSHES: they continue (a run refused at start costs no minutes); the
+economy rulings land before the billing returns.
