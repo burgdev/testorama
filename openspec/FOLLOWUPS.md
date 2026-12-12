@@ -33107,3 +33107,41 @@ reload-triggering); the anchored match; the symbol's existence; each new
 mutant's arithmetic; the deltas; A4 at 398). The lane parked. THE
 ROSTER: RUNNING two on GLM-5.4 (the product batch's round 1; this round
 2). IN FLIGHT: two. THE CUT: waiting on the owner's word.
+
+## Beat (08:40, Dec 12): THE PRODUCT BATCH's SPEC FIX-FIRST IN ROUND 1 (six items: two BLOCKERS proven runtime-breaking by live probes; the engine GRANTED to the change for the first); the fix round with the lane
+
+THE REVIEW (GLM-5.4; round 1; PRE-REVIEW; full-tree greps and source
+reads across the seven items, the key modifier's runtime read in the
+installed Vue; live Chromium probes with real compositions on a scratch
+server stopped by the recorded script): FIX-FIRST, six items. WHAT IT
+RAN: the deltas' check against the worktree (seven blocks in six
+capabilities: lost NOUGHT everywhere); validate; the vocabulary (3151
+files); typos at the recorded two; the zones compared against the test
+batch in flight; three probes on the tip's binary. THE TWO BLOCKERS:
+F1 (ITEM 2): DashboardBoardView keeps its board-draft layer on the
+engine's stack EVEN WHEN CLEAN, and the engine's own Escape handler
+calls preventDefault UNCONDITIONALLY (the probe on a clean board: the
+key already consumed at the widget): so guarding the grid's keydown
+behind the consumed-key mark while leaving the engine and the board view
+untouched BREAKS clean-board deselection and fails the journey cell: THE
+FIX NEEDS THE ENGINE: an esc-only-when-dirty flag on the layer entry;
+THE MASTER GRANTS IT (ui/layers.ts and DashboardBoardView into the
+zone; a unit pin in the layers spec; the popover contract's letter
+saying what the flag does; every other layer's road read and named
+untouched): the first change since the popover batch allowed the engine.
+F2 (ITEM 4): on the login view, returning early from the Enter keydown
+WITHOUT preventDefault STILL FIRES the form's submit under a real
+composition (the probe's timing: the submit after the microtasks, before
+a zero timeout): the guard must preventDefault on the composing Enter;
+an unverified citation in the design to verify or remove. F3 the
+browser rationale for the guard's letter (isComposing against the 229
+keyCode: the browsers' two roads named and the choice reasoned). F4 a
+cross-change zone overlap with the test batch in flight (resolved by
+zone letter). F5 an unfeasible auth-none journey leg (re-founded on the
+single-admin server or dropped with its reason). F6 a pin and a layout
+arithmetic tightened as the record gives them. THE FIX ROUND with the
+spec's lane (its clone reset onto the tip; the deltas through its
+rooted assembler; the flag's letter in the contract; A4 to hold). The
+reviewer archived. THE ROSTER: RUNNING two on GLM-5.4 (the test batch's
+round 2; this fix round). IN FLIGHT: two. THE CUT: waiting on the
+owner's word.
