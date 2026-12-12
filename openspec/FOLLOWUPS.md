@@ -34777,3 +34777,37 @@ attachment's UI review on 5.3; the spec lane's fix round and the gates
 lane's fourth round on 5.4: at the cap); parked: the attachment's
 implementer. IN FLIGHT: three. THE RUNNERS still refusing (billing: the
 owner's).
+
+## Beat (16:17, Dec 12): THE RUNNER-EXPOSED TESTS' SPEC: its four fixes folded and committed (8bb2215d in its lane's clone; nought production files in the zones); round 2 opened on the fixed spots; the attachment landing's whole unit suite GREEN
+
+THE FIX ROUND (the spec lane; the spec rebased onto the newest tip and
+COMMITTED at its clone's 8bb2215d: four files; its delta re-derived
+against the main spec at that tip: lost nought): (1) the helper
+`internal/testutil/cienv` STDLIB-ONLY, owning the canonical
+fifty-two-variable list, pinned by a BIDIRECTIONAL exact-set guard over
+the four existing detector symbols with a non-zero floor per symbol
+(two mutants: an unregistered read red; a stale entry red; a renamed or
+emptied symbol red); every reference to the product exports gone; the
+delta's wording now the exact-set guard over the detectors' source;
+NOUGHT production files in the zones or the tasks; (2) the audit prune
+test asserts WHICH row survived (the survivor's id and created time are
+the fresh ones): the inverted predicate red by construction in UTC;
+(3) the child-environment wall COMPLETE under the e2e package: every
+child spawn of the binary and the shell script routes through the
+scrubbed base (the eleven nil-environment sites and the three
+whole-environment builders, each by its symbol); a static guard lists
+every spawn and whole-environment read and fails on an un-routed one;
+(4) the pre-cut gate written as the master's task: one quiet-window
+sweep of the whole battery under UTC at the release train's
+committed-tree check. ROUND 2 OPENED (GLM-5.3: the re-check tier by A6;
+A5: reads ONLY the fixed spots: each true and COMPLETE against round
+one's defect text, the two new mutants' constructions, the guard's reach
+(a spawn through a helper it does not know), the delta lost nought and
+disjoint, A4). THE COMMITTED-TREE CHECK train2 on the attachment's
+landing c8c782fd: THE WHOLE UNIT SUITE GREEN (323 files, 5354 passed,
+one skipped: the forty-one new pins among them); the token lint green;
+the journeys and the a11y cells green before it; the flocked lint the
+last leg running. THE ROSTER: RUNNING three (the gates lane's fourth
+round on 5.4; the attachment's UI review and this round 2 on 5.3);
+parked: the attachment's implementer and the spec lane. IN FLIGHT:
+three. THE RUNNERS still refusing (billing: the owner's).
