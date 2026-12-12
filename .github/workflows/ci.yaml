@@ -11,9 +11,14 @@ jobs:
     # Two vitest workers + 4 GiB Node old-space cap: vue-tsc -b peaks at
     # ~3.15 GiB RSS (exceeding Node's default ~2 GiB cap on standard
     # runners), and vitest at 2 workers peaks at ~864 MiB RSS per worker.
+    # RACE_P=1 + RACE_SLOTS=1 satisfies the race-slot guard
+    # (RACE_P x RACE_SLOTS <= ncpu/2) on 2-vCPU GitHub runners (serial
+    # on the runner: 1 x 1 <= 1).
     env:
       TESTORAMA_WEB_WORKERS: '2'
       NODE_OPTIONS: '--max-old-space-size=4096'
+      RACE_P: '1'
+      RACE_SLOTS: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

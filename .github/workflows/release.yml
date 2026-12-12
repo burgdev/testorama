@@ -27,6 +27,14 @@ jobs:
   # tag shape decides which downstream jobs run.
   ci:
     runs-on: ubuntu-latest
+    # Satisfy the race-slot guard (RACE_P x RACE_SLOTS <= ncpu/2) on
+    # 2-vCPU runners (1 x 1 <= 1) and cap web workers + Node heap for
+    # `just check` (mirrors ci.yaml).
+    env:
+      TESTORAMA_WEB_WORKERS: '2'
+      NODE_OPTIONS: '--max-old-space-size=4096'
+      RACE_P: '1'
+      RACE_SLOTS: '1'
     outputs:
       shape: ${{ steps.tag.outputs.shape }}
     steps:

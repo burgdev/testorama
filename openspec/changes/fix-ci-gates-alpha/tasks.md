@@ -61,3 +61,30 @@ under `scripts/compile-slot.sh` with `GOFLAGS=-p=4 GOMAXPROCS=4`.
 - [x] 2.5 Run `bash scripts/check-vocabulary.sh`, `just typos` (count <= 2),
       `openspec validate fix-ci-gates-alpha --strict`, and confirm
       `git diff -- web/src` is empty (A18).
+
+## 3. Fix round (review FF-1..FF-3 + PR checks ci race-slot & CodeQL probe)
+
+- [x] 3.1 FF-1: anchor `.semgrep/web.yml` `web-no-v-html` `paths.exclude` to
+      `"/web/src/components/markdown/TorMarkdown.vue"`; replay real file
+      pass, `semgrep --test` 3/3, sibling mutant red, nested mutant red,
+      and exclude warning gone.
+- [x] 3.2 FF-2: add inline-HTML `style=` smuggling payloads and `expectInert`
+      `style` attribute guard (allowing only hardcoded `TH`/`TD` table
+      alignment) in `web/tests/markdownXss.spec.ts` (zero `web/src` edits);
+      verify baseline green and mutants `M-MD1`/`M-MD2`/`M-MD3` each red.
+- [x] 3.3 FF-3: update `specs/security/spec.md`, `.semgrep/web.yml`, and
+      `proposal.md` to state the true `TorMarkdown` caller set (including
+      `CaseDescriptionCard.vue`'s result-synced case descriptions) and anchor
+      D11 strictly on `renderer.ts` being safe by construction.
+- [x] 3.4 PR `ci` race-slot guard: set `RACE_P: '1'` and `RACE_SLOTS: '1'` on
+      `.github/workflows/ci.yaml`'s `ci` job and `.github/workflows/release.yml`'s
+      `ci` job (every runner job executing `just check` / `just release`).
+- [x] 3.5 PR `codeql` probe: add `Probe code-scanning availability` pre-step
+      (env-passed `GH_TOKEN`/`REPO`, skip with named notice on 403/404 except
+      404 `"no analysis found"`, proceed fail-closed otherwise) in
+      `.github/workflows/security.yml` and codify in `specs/security/spec.md`
+      (`TOTAL lost words: 0`).
+- [x] 3.6 Re-verify full `just security`, markdown unit/XSS specs, workflow
+      YAML parse + probe shell cases, `build-deltas.py --check --root`,
+      `check-vocabulary.sh`, `just typos`, `openspec validate --strict`,
+      and empty `web/src` diff.

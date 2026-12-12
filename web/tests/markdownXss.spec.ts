@@ -28,6 +28,14 @@ function expectInert(src: string) {
       const name = attr.name.toLowerCase()
       expect(name.startsWith('on'), `${why} [${node.tagName} ${attr.name}]`).toBe(false)
       expect(name.startsWith('xlink:'), `${why} [${node.tagName} ${attr.name}]`).toBe(false)
+      if (name === 'style') {
+        // the only style attribute the renderer ever emits is hardcoded
+        // GFM table column alignment on TH/TD (fix-ci-gates-alpha FF-2)
+        const allowedTableAlign =
+          (node.tagName === 'TH' || node.tagName === 'TD') &&
+          /^text-align:\s*(left|center|right)$/.test(attr.value.trim())
+        expect(allowedTableAlign, `${why} [${node.tagName} style=${attr.value}]`).toBe(true)
+      }
       if (URL_ATTRS.has(name)) {
         expect(attr.value, `${why} [${node.tagName} ${attr.name}=${attr.value}]`).not.toMatch(
           /^\s*(javascript|vbscript|data):/i,
@@ -86,6 +94,19 @@ describe('XSS: script and event-handler vectors', () => {
     expectInert('<a HREF="javascript:alert(1)">x</a>')
     expectInert("<a href='javascript:alert(1)'>x</a>")
     expectInert('<a href=javascript:alert(1)>x</a>')
+  })
+
+  it('inline-HTML style attributes never bind', () => {
+    expectInert('<a href="https://ok.dev" style="background:url(javascript:alert(1))">x</a>')
+    expectInert('<abbr title="x" style="color:red">t</abbr>')
+    expectInert('<span style="position:fixed;inset:0;opacity:0">overlay</span>')
+    expectInert('<b style="color:red">bold</b>')
+    expectInert('<strong STYLE="background-image:url(https://evil.dev/beacon)">s</strong>')
+    // hardcoded GFM table alignment on TH/TD stays allowed while inline
+    // style smuggling inside table cells is still stripped
+    const tableOut = expectInert('| h |\n| :---: |\n| <b style="color:red">x</b> |')
+    expect(tableOut).toContain('style="text-align:center"')
+    expect(tableOut).not.toContain('color:red')
   })
 
   it('unclosed/malformed tags stay literal', () => {

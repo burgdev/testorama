@@ -16,21 +16,30 @@ text field) and assert that no payload runs and no `dialog`/console
 marker fires on the testrun, report, results tree, case detail,
 compare and attachment views.
 
-Human-authored markdown in Testorama surfaces (case comments, defect
-notes) mounted exclusively through
-`web/src/components/markdown/TorMarkdown.vue` SHALL be the sole
-sanctioned `v-html` exception to design D11 alongside the sandboxed
-attachment frame (`openspec fix-ci-gates-alpha`): its output SHALL come
-exclusively from the safe-by-construction renderer
-`web/src/lib/markdown/renderer.ts` (`esc()` on every literal text run
-and attribute value, `safeSchemeHref()` on every URL, strict tag and
-attribute allowlists in `scanHtmlTag()`, no raw user bytes emitted),
-pinned by the adversarial suite `web/tests/markdownXss.spec.ts`.
-`.semgrep/web.yml` (`web-no-v-html`) SHALL exclude only that exact
-single file path while continuing to block `v-html` in every other file
-under `web/src/**`, and `TorMarkdown.vue` SHALL keep its justified
-inline `eslint-disable vue/no-v-html` comment. Report-surface ingested
-descriptions SHALL remain outside `TorMarkdown`.
+Markdown mounted exclusively through
+`web/src/components/markdown/TorMarkdown.vue` — `CaseCommentsPanel.vue`
+(case comments), `CaseDescriptionCard.vue` (case descriptions synced
+from the case's newest ingested test result until manually pinned),
+`TorMarkdownEditor.vue` (live preview), and future defect-note
+surfaces — SHALL be the sole sanctioned `v-html` exception to design D11
+alongside the sandboxed attachment frame (`openspec fix-ci-gates-alpha`).
+This exception rests strictly on the renderer
+`web/src/lib/markdown/renderer.ts` being safe by construction, never on
+assuming trusted-only input (`esc()` on every literal text run and
+attribute value, `safeSchemeHref()` on every URL, strict tag and
+attribute allowlists in `scanHtmlTag()` with inline-HTML `style`
+attributes disallowed, no raw user bytes emitted), pinned by the
+adversarial suite `web/tests/markdownXss.spec.ts` (which SHALL assert
+no `style` attribute survives outside hardcoded GFM table alignment on
+`TH`/`TD`). `.semgrep/web.yml` (`web-no-v-html`) SHALL exclude only the
+root-anchored single file path
+`/web/src/components/markdown/TorMarkdown.vue` while continuing to
+block `v-html` in every other file under `web/src/**` (including any
+nested path carrying the same trailing segments), and `TorMarkdown.vue`
+SHALL keep its justified inline `eslint-disable vue/no-v-html` comment.
+Report-surface result descriptions (`DescriptionSection.vue`,
+`AttachmentChip.vue`) SHALL remain outside `TorMarkdown` on Allure's
+`MarkdownPreview`.
 
 #### Scenario: Script in a test name
 - **WHEN** a result named `<img src=x onerror=alert(1)>` is ingested and
@@ -42,13 +51,14 @@ descriptions SHALL remain outside `TorMarkdown`.
 - **THEN** it renders in a sandboxed frame with scripts disabled, or
   downloads
 
-#### Scenario: Human-authored markdown in TorMarkdown stays safe by construction
+#### Scenario: TorMarkdown stays safe by construction under anchored semgrep and XSS pins
 - **WHEN** `just _sec-semgrep` scans `web/src` and `web/tests/markdownXss.spec.ts` runs
-- **THEN** `TorMarkdown.vue`'s single `v-html="render.html"` binding
-  passes under its exact-path D11 rule exception while any `v-html`
-  added to any other file under `web/src/**` fails `semgrep.web-no-v-html`,
-  and every adversarial XSS payload in `markdownXss.spec.ts` renders
-  inert
+- **THEN** `/web/src/components/markdown/TorMarkdown.vue`'s single
+  `v-html="render.html"` binding passes under its root-anchored D11 rule
+  exception while any `v-html` added to any sibling or nested path under
+  `web/src/**` fails `semgrep.web-no-v-html`, and every adversarial XSS
+  payload in `markdownXss.spec.ts` (including inline-HTML `style=`
+  smuggling, unescaped runs, and `javascript:` URLs) renders inert
 
 ### Requirement: CI security workflow and cadence
 `.github/workflows/security.yml` SHALL follow the repo's workflow
@@ -70,8 +80,15 @@ SARIF to GitHub code scanning wherever the tool produces SARIF.
 The `codeql` job SHALL additionally grant `actions: read` alongside
 `contents: read` and `security-events: write` so
 `github/codeql-action/analyze` can query workflow-run metadata
-(`get-a-workflow-run`) on private repositories (`openspec
-fix-ci-gates-alpha`).
+(`get-a-workflow-run`) on private repositories, and SHALL probe
+`GET /repos/{owner}/{repo}/code-scanning/alerts?per_page=1` through
+env-passed values before initializing CodeQL: when GitHub answers HTTP
+403 or 404 (except HTTP 404 `"no analysis found"`, which indicates code
+scanning is enabled with zero prior analyses uploaded), the job SHALL
+emit a named `::notice::` and skip gracefully (report-only until the
+repository owner enables GitHub Advanced Security / code scanning); on
+HTTP 200 or any unexpected status or transport failure, the job SHALL
+proceed and fail closed (`openspec fix-ci-gates-alpha`).
 
 #### Scenario: Workflow self-check
 - **WHEN** zizmor runs over `security.yml`
@@ -83,13 +100,16 @@ fix-ci-gates-alpha`).
 - **THEN** the job fails, the finding appears in the repo's code
   scanning alerts, and PR jobs are unaffected
 
-#### Scenario: CodeQL job carries actions: read
+#### Scenario: CodeQL job carries actions: read and probes code scanning
 - **WHEN** `security.yml` runs the `codeql` matrix on a private
   repository pull request
 - **THEN** the job's `permissions` block grants `actions: read`,
-  `contents: read` and `security-events: write` so `codeql-action/analyze`
-  does not fail with HTTP 403 on `get-a-workflow-run`, and zizmor still
-  reports zero excessive-permission findings
+  `contents: read` and `security-events: write`, zizmor reports zero
+  excessive-permission or template-injection findings, and when GitHub
+  Advanced Security / code scanning is disabled (HTTP 403 or non-empty
+  disabled 404) the pre-step emits a named notice and skips CodeQL
+  gracefully while proceeding fail-closed on HTTP 200, 404 `"no analysis
+  found"`, or unexpected errors
 
 ### Requirement: Mechanical dependency gates
 `just security` SHALL include a license gate: `go-licenses` over the

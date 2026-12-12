@@ -210,18 +210,50 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      # Probe whether code scanning (GitHub Advanced Security) is enabled
+      # on this repository (private repos require the owner's repository
+      # setting). Report-only skip on HTTP 403 or 404 (except 404 "no
+      # analysis found", which means code scanning IS enabled with zero
+      # analyses uploaded yet); proceed on 200 and on unexpected errors
+      # so enabled repos scan normally and transient errors fail closed.
+      - name: Probe code-scanning availability
+        id: probe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          resp=$(curl -sS -w '\n%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${REPO}/code-scanning/alerts?per_page=1")
+          code=${resp##*$'\n'}
+          body=${resp%$'\n'*}
+          echo "code-scanning alerts probe HTTP status: $code"
+          if [ "$code" = "403" ]; then
+            echo "::notice::Skipping CodeQL (HTTP $code): GitHub Advanced Security / code scanning is not enabled on this repository (report-only until enabled by the owner)."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          elif [ "$code" = "404" ] && ! printf '%s' "$body" | grep -qi "no analysis found"; then
+            echo "::notice::Skipping CodeQL (HTTP $code): GitHub Advanced Security / code scanning is not enabled on this repository (report-only until enabled by the owner)."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        if: steps.probe.outputs.available == 'true'
         with:
           go-version: '1.27.5'
       # security-extended queries; data-flow (taint) analysis on top
       # of the semgrep PR tier. Report-only: findings go to code
       # scanning, PRs are not blocked by CodeQL.
       - name: Initialize CodeQL
+        if: steps.probe.outputs.available == 'true'
         uses: github/codeql-action/init@52cf1852265d99e9bea071b03366fc777a602909 # codeql-bundle-v2.27.4 (action v3.29.x)
         with:
           languages: ${{ matrix.language }}
           queries: security-extended
       - name: Perform CodeQL Analysis
+        if: steps.probe.outputs.available == 'true'
         uses: github/codeql-action/analyze@52cf1852265d99e9bea071b03366fc777a602909 # codeql-bundle-v2.27.4 (action v3.29.x)
         with:
           category: '/language:${{ matrix.language }}'

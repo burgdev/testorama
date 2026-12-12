@@ -19,10 +19,11 @@ No file under `web/src/` changed (`git diff -- web/src` empty; A18: zero
 pixels move, code review alone). One spec delta (`specs/security/spec.md`)
 records the three places where written security law moves: the design D11
 markdown `v-html` ruling (`Ingested content is untrusted`), the CodeQL
-`actions: read` permission (`CI security workflow and cadence`), and the
-report-only 403/404 probe on `dependency-review` (`Mechanical dependency
-gates`), assembled through `build-deltas.py` with **0 lost words** across all
-three requirements. The tenancy SQL law's letter is untouched.
+`actions: read` permission and code-scanning availability probe (`CI security
+workflow and cadence`), and the report-only 403/404 probe on
+`dependency-review` (`Mechanical dependency gates`), assembled through
+`build-deltas.py` with **0 lost words** across all three requirements. The
+tenancy SQL law's letter is untouched.
 
 ## What Changes
 
@@ -51,26 +52,46 @@ THE LIST (items 1–9, each measured first, then fixed).
   (322/322 test files, 5312 passed | 1 skipped, 474.50 s).
 - **Fix**: set job-level `env` (`TESTORAMA_WEB_WORKERS: '2'` via
   `scripts/web-workers.sh` and `NODE_OPTIONS: '--max-old-space-size=4096'`)
-  on both `web` and `ci` jobs in `.github/workflows/ci.yaml`.
+  on both `web` and `ci` jobs in `.github/workflows/ci.yaml`. In the fix
+  round, PR job `150630263610` passed lint (`0 issues.`) and then hit the
+  race-slot guard on the 2-vCPU runner:
+  `race-slot: RACE_P 5 x 2 slot(s) = 10 > ncpu/2 = 1 (ncpu 2): lower RACE_P or RACE_SLOTS`.
+  Added `RACE_P: '1'` and `RACE_SLOTS: '1'` (`1 x 1 <= 1`, lawful serial
+  runner execution) to every workflow job running `just check` / `just release`:
+  `.github/workflows/ci.yaml`'s `ci` job and `.github/workflows/release.yml`'s
+  `ci` job (alongside the same web heap/worker caps on `release.yml`'s `ci` job).
 - **Proof**: `TESTORAMA_WEB_WORKERS=2 NODE_OPTIONS="--max-old-space-size=4096" just web test`
   green (peak RSS 3,311,220 kB ~3.16 GiB; `token-lint` OK, `vocab` OK,
   `quarantine` OK, `vue-tsc -b` OK, 322/322 vitest files / 5312 passed,
   `eslint` 0 errors); `pnpm run build` green (`built in 28.54s`, peak RSS
   3,297,296 kB).
 
-### 3. CODEQL (`.github/workflows/security.yml`): add `actions: read`
+### 3. CODEQL (`.github/workflows/security.yml`): add `actions: read` and probe code scanning
 
 - **Measure**: jobs `150599295108` (`go`) and `150599295257`
   (`javascript-typescript`) completed extraction and SARIF export, then died
   in `Perform CodeQL Analysis` with:
   `Resource not accessible by integration - https://docs.github.com/rest/actions/workflow-runs#get-a-workflow-run`
   because top-level permissions are `contents: read` and the `codeql` job
-  only added `security-events: write`.
+  only added `security-events: write`. After adding `actions: read`, jobs
+  `150630390067` (`go`) and `150630390042` (`javascript-typescript`) failed
+  at SARIF upload with:
+  `Advanced Security must be enabled for this repository to use code scanning.`;
+  probing `GET /repos/burgdev/testorama/code-scanning/alerts?per_page=1`
+  directly returned HTTP **403 Forbidden** with that exact message
+  (`X-Accepted-Github-Permissions: security_events=read`).
 - **Fix**: add `actions: read` to the `codeql` job's `permissions` block in
-  `.github/workflows/security.yml`; record in `specs/security/spec.md`
-  (`CI security workflow and cadence`).
+  `.github/workflows/security.yml` and add a `Probe code-scanning availability`
+  pre-step (env-passed `GH_TOKEN` and `REPO`, zero template injection)
+  gating `setup-go`, `Initialize CodeQL`, and `Perform CodeQL Analysis`:
+  skips gracefully with a named `::notice::` when GitHub answers HTTP `403`
+  or `404` (except HTTP `404` `"no analysis found"`, which means code
+  scanning IS enabled with zero prior analyses uploaded), and proceeds
+  fail-closed on `200` and unexpected errors. Codify in
+  `specs/security/spec.md` (`CI security workflow and cadence`).
 - **Proof**: `just _sec-actions` (zizmor `--pedantic --min-severity medium`)
-  reports `No findings to report.`.
+  reports `No findings to report.`; shell probe verified across HTTP 200,
+  403, 404 (disabled), 404 (`"no analysis found"`), 500, and transport error.
 
 ### 4. ZIZMOR's HIGH (`cache-poisoning`, `.github/workflows/release.yml:293`)
 
@@ -155,36 +176,56 @@ THE LIST (items 1–9, each measured first, then fixed).
   `go test ./internal/db/... ./internal/commands/...`, `pnpm run build`, and
   full `just web test` (322/322 vitest files, eslint 0 errors) all green.
 
-### 7. SEMGREP's BLOCKING (`TorMarkdown.vue:295`, `.semgrep/web.yml` + D11 delta)
+### 7. SEMGREP's BLOCKING (`TorMarkdown.vue:295`, `.semgrep/web.yml`, `markdownXss.spec.ts` + D11 delta)
 
 - **Measure**: job `150599295269` (`_sec-semgrep`) failed with 1 blocking
   finding: `web/src/components/markdown/TorMarkdown.vue:295`
   `v-html="render.html"` under `semgrep.web-no-v-html`.
-- **Ruling**: **extend the semgrep rule's exception to the single exact file
-  `web/src/components/markdown/TorMarkdown.vue` and codify the D11 ruling in
-  `specs/security/spec.md`** (do NOT move `TorMarkdown` into a sandboxed
-  iframe). Why:
-  1. `TorMarkdown.vue` (`openspec fix-case-view`) renders **human-authored**
-     markdown (case comments, defect notes) — NOT ingested test data
-     (report-surface result descriptions stay on Allure's `MarkdownPreview`).
-  2. It requires SPA router navigation (`@click` -> `router.push`), batch
-     ULID ref resolution (`RUN-`/`DFC-`/`SUG-`/`CASE-`), and authenticated
-     `apiBlob` image fetches, which a `sandbox=""` iframe cannot perform.
-  3. Its renderer (`web/src/lib/markdown/renderer.ts`, `renderMarkdown()`) is
-     **safe by construction** (not post-hoc DOMPurify): every literal text
-     run and attribute value passes through `esc()`, every URL passes through
-     `safeSchemeHref()`, inline HTML passes through `scanHtmlTag()`'s strict
-     tag+attribute allowlist (`HTML_TAGS`, `HTML_ATTRS`), block nesting caps
-     at `MAX_NESTING = 32`, and no raw user byte is ever copied unescaped;
-     pinned by the adversarial XSS suite `web/tests/markdownXss.spec.ts` and
-     the justified inline `eslint-disable vue/no-v-html` comment.
-- **Fix**: add `exclude: ["web/src/components/markdown/TorMarkdown.vue"]` with
-  proof and reason comment to `web-no-v-html` in `.semgrep/web.yml`; codify
-  the ruling in `specs/security/spec.md` (`Ingested content is untrusted`).
+- **Ruling (amended in fix round per FF-1, FF-2, FF-3)**: **extend the
+  semgrep rule's exception to the root-anchored single file
+  `/web/src/components/markdown/TorMarkdown.vue`, pin inline-HTML `style`
+  attribute rejection in `web/tests/markdownXss.spec.ts`, and codify the D11
+  ruling in `specs/security/spec.md`** (do NOT move `TorMarkdown` into a
+  sandboxed iframe). Why:
+  1. True caller set (`grep TorMarkdown web/src/`): `CaseCommentsPanel.vue`
+     (case comments), `CaseDescriptionCard.vue` (case descriptions synced
+     from the case's newest **ingested** test result until manually pinned),
+     `TorMarkdownEditor.vue` (live preview), and future defect-note surfaces;
+     report-surface result descriptions (`DescriptionSection.vue`,
+     `AttachmentChip.vue`) remain outside `TorMarkdown` on Allure's
+     `MarkdownPreview`.
+  2. `TorMarkdown` requires SPA router navigation (`@click` -> `router.push`),
+     batch ULID ref resolution (`RUN-`/`DFC-`/`SUG-`/`CASE-`), and
+     authenticated `apiBlob` image fetches, which a `sandbox=""` iframe
+     cannot perform.
+  3. The D11 exception therefore rests **strictly on
+     `web/src/lib/markdown/renderer.ts` (`renderMarkdown()`) being safe by
+     construction — never on assuming trusted-only input**: every literal
+     text run and attribute value passes through `esc()`, every URL passes
+     through `safeSchemeHref()`, inline HTML passes through `scanHtmlTag()`'s
+     strict tag+attribute allowlist (`HTML_TAGS`, `HTML_ATTRS`; no `style`
+     attribute), block nesting caps at `MAX_NESTING = 32`, and no raw user
+     byte is ever copied unescaped; pinned by `web/tests/markdownXss.spec.ts`
+     (including `style` attribute disallowance outside hardcoded `TH`/`TD`
+     table alignment) and the justified inline `eslint-disable vue/no-v-html`.
+- **Fix**:
+  - `.semgrep/web.yml` (`web-no-v-html`): root-anchor `exclude` to
+    `["/web/src/components/markdown/TorMarkdown.vue"]` (FF-1) and state the
+    true caller set and strict safe-by-construction basis (FF-3).
+  - `web/tests/markdownXss.spec.ts` (FF-2, zero edits under `web/src/`):
+    assert in `expectInert` that no `style` attribute survives outside
+    hardcoded GFM table alignment (`TH`/`TD` `text-align: left|center|right`)
+    and add inline-HTML `style=` smuggling payloads across `a`, `abbr`,
+    `span`, `b`, `strong`, and aligned table cells.
+  - Codify in `specs/security/spec.md` (`Ingested content is untrusted`).
 - **Proof**: `just _sec-semgrep` PASS (`6/6` + `3/3` rule tests, `0 findings`
-  across 1450 files); sensitivity mutant (a sibling `.vue` file under
-  `web/src/components/markdown/` containing `v-html="x"`) still fails
-  `semgrep.web-no-v-html` with exit 1.
+  across 1450 files, zero exclude deprecation warning); FF-1 mutants
+  (sibling `web/src/components/markdown/__ff1_sibling_mutant.vue` AND nested
+  `web/src/evil/web/src/components/markdown/TorMarkdown.vue` with `v-html`)
+  both fail `semgrep.web-no-v-html` (`rc=1`); `vitest run tests/markdownXss.spec.ts
+  tests/markdownRenderer.spec.ts` passes on baseline and all three FF-2
+  mutants (`M-MD1` unescaped run, `M-MD2` `style` added to `HTML_ATTRS`,
+  `M-MD3` `javascript:` allowed in `safeSchemeHref`) fail RED (`rc=1`).
 
 ### 8. GITLEAKS' 8 (`.gitleaks.toml`)
 
@@ -247,5 +288,5 @@ THE LIST (items 1–9, each measured first, then fixed).
 
 - `security` (delta, `specs/security/spec.md`): three MODIFIED requirements,
   pure additions, **0 lost words** (`Ingested content is untrusted`: 180 ->
-  342 words, 0 lost; `CI security workflow and cadence`: 206 -> 283 words,
+  415 words, 0 lost; `CI security workflow and cadence`: 206 -> 390 words,
   0 lost; `Mechanical dependency gates`: 105 -> 232 words, 0 lost).
