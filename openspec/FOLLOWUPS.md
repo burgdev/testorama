@@ -34558,3 +34558,55 @@ the attachment's fix in code; this batch in spec). A RE-CHECK ROUND (the
 re-check tier) owed on the gates' fixed spots once the PR's run
 reports. THE PR: re-running on dfff6cfd (its server shards to name
 their tests).
+
+## Beat (15:32, Dec 12): THE ATTACHMENT's HIGH FIX LANDED (c8c782fd: the hostile chart refused or sanitized, nought injected, nought beacons under every posture); its code review and UI review in parallel; the committed-tree check started
+
+THE RED ORACLE (the lane; the tip's own build, the real public API,
+Chromium): hostile ECharts attachments INJECTED elements (an image and a
+link on the run-six vector; three images on the HTML one) and FIRED
+BEACONS under every shipped posture (fifty-two on the HTML vector: 26
+same-origin and 26 cross-origin, with the server's own CSP silent: the
+hole HIGH as ruled); three beacons on the image-URL vector. THE FIX as
+the spec ruled: `sanitizeOption` ONCE at parse in the chip's text load
+for the declared kind and the shape-probed JSON alike; the iterative
+image guard immediately after: at every depth any string matching the
+UNANCHORED scheme and any plain object carrying an own string image
+property refused through the unsafe-option error; the theme merged
+strictly after (a spy pins the sanitizer's input free of theme
+defaults); the sequence guard re-checked after the awaited text; the
+refusal: no chart mounts, an alert on the inline preview and the
+fullscreen, the source view and the download kept; the reset on the
+link's change and at unmount. THE AFTER (the fixed build, the same API
+and postures): the run-six and image-URL vectors REFUSED (nought
+canvases); the HTML, shape and global vectors rendered SANITIZED: nought
+elements injected, nought beacons, nought probes fired; the clean chart
+unchanged. THE PINS: forty-one unit tests (the seven round-one classes,
+the six bypass surfaces of round two, the single pre-theme call across
+theme flips, the range error, the stale-text race); six browser cells
+across the three postures (the suite whole at 14 of 14); the journeys 16
+of 16. THE MUTANTS (the lane's replay): NINE, each red in the unit file
+AND the browser cells, both forms of the image-guard mutant (dropped:
+21 unit reds and live beacons in the cells; re-anchored: 8 unit reds and
+the empty-image beacons live). THE GATES AT THE LANDING (the commit's
+condition, on the staged tree): the types at nought errors; eslint on
+the five sources; the unit pin file 41 of 41; the vocabulary; typos at
+two; validate; nought overlap since the base; the forbidden zones
+untouched. LANDED (c8c782fd: six files, +1638/-25). THE REVIEWS, IN
+PARALLEL (A10): the code review (GLM-5.4: the sonnet tier as
+PRE-REVIEW; A9: replays the four risky mutants itself on the LANDED
+content, walks the guard's completeness against the installed library's
+readers, reads the over-refusal against the tree's own option builders,
+the races, the capture's blind spots) and the UI review (GLM-5.3; A18
+owed: the refusal a new visible state: the design laws, the copy's
+road, both themes and widths, the contrast measured, the alert announced
+once, the benign chart unchanged). THE COMMITTED-TREE CHECK started
+(train2 on c8c782fd; port 8987): the build by hand, the visual cells on
+a clean seed, the journeys, the whole unit suite, the lint; the
+security suite's measure on the committed tree is the PR's own
+web-security check on this head. THE PR: the matrix re-running on
+c8c782fd (seventeen pending); its red legs the runner-exposed test
+defects with their batch's spec lane. IN FLIGHT: THREE (the attachment
+landed, in review and check; the gates batch awaiting the PR's run and
+a re-check; the runner-exposed tests in spec). RUNNING: four on GLM
+(two on 5.4, one on 5.3, the spec lane on 5.4). THE ROSTER: the
+attachment's implementer parked until its change closes (A7).
