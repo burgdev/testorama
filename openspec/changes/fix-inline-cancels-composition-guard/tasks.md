@@ -1,0 +1,160 @@
+# Tasks
+
+THE PIPELINE LAW (AGENTS.md rule 2): "Spec, review, apply, check, commit,
+review, check, commit". THE BATCH LAW (A16 to A19): ONE lane implements
+every item as ONE batch over one zone map (design 7), each site keeping
+its own red-first pins and named mutants; the spec is reviewed before
+implementation; implementers never commit (the master lands by strict
+pathspec and re-checks the committed tree, A17). An item that outgrows
+its brief STOPS and returns to the master; never widen a zone on your
+own call. Commands go through `just dev`, never raw `npm` or `pnpm`;
+never run an install through a symlinked `web/node_modules`; `dev lint`
+runs ONCE, at the end. Symbols, not line numbers (A4); test mechanics
+are the implementer's. ORDER: Z9 (`ui/keys.ts`) first, then Z1 (struck
+layer close), then Z2-Z8 (inline cancels), then Z10 journeys, then gates.
+
+## 0. The spec lane (done before this spec's review)
+
+- [x] 0.1 Full-tree grep of every Escape handler in `web/src/` outside
+      the picker files, `TorFilter`, `TorFilterLane`, `TorInput` and
+      `layers.ts`; every site classified (struck layer close, guarded
+      inline cancel, key registry entry gate, or kept/returned).
+- [x] 0.2 Measured on the tip `49ebc8a3` (binary sha256
+      `e5b61c0273ba11ae`, bundle `index-Db0Qlw6l.js`, scratch server on
+      `127.0.0.1:8989`, stopped via `scripts/stop-recorded-pid.sh`):
+      real Chromium CDP `Input.imeSetComposition` probes (`probe-tip.log`
+      through `probe-tip-4.log`) and Vitest jsdom probes (`probe-unit.log`),
+      all under `~/.tmp-ci/icg-spec-logs/`.
+- [x] 0.3 Verified `TorFilterLane.onValueEsc` already landed in
+      `631be799`, `TorCodeEditor.ESC_STEP` guarded in `@codemirror/view`
+      (`ignoreDuringComposition`), `TestRunReportView.onPanelKeydown`
+      already gated on `defaultPrevented` + `!inField`, and
+      `DashboardBoardView.keepEditing` button-only under `board-draft`'s
+      capture-phase `defaultPrevented: true`.
+- [x] 0.4 Cut the `design-system` delta ("The popover keyboard contract")
+      from the current main spec via
+      `~/.tmp-ci/icg-spec-logs/build-deltas.py`: 0 words lost, `--check`
+      green.
+
+## 1. Z9: key registry entry gate (`ui/keys.ts`)
+
+- [ ] 1.1 Write pin P12 in `web/tests/nav/keys.spec.ts` (surface and
+      global `Escape` bindings ignore `ev.isComposing: true` even on an
+      empty `<input>`, while non-composing Escape on an empty input
+      still fires and a non-empty input still holds Escape); read P12
+      RED on the tip.
+- [ ] 1.2 In `web/src/components/ui/keys.ts` (`onKeydown`), guard the
+      entry with `if (ev.defaultPrevented || ev.isComposing) return`
+      (do NOT touch scope handling or `defects/keymap.ts`).
+- [ ] 1.3 Verify P12 and all standing cells in `nav/keys.spec.ts` green;
+      verify the mutant (`ev.isComposing` dropped) reds P12.
+
+## 2. Z1: struck layer close (`ResultsTreeSidebar.vue`)
+
+- [ ] 2.1 Write pins P1 (IME Escape keeps `TorPopover` and
+      `tree-custom-label` open; real cancelable Escape closes via
+      `layers.ts` and returns focus to `tree-group-by`) and P2 (source
+      law: no Escape handler on `tree-custom-label` outside comments)
+      in `web/tests/groupingSettings.spec.ts`; read both RED on the tip.
+- [ ] 2.2 In `web/src/components/report/ResultsTreeSidebar.vue`, strike
+      `@keydown.esc.prevent="menuOpen = false"` from `labelInputEl`
+      (keep `.tree-menu-label-editor`'s `@keydown.stop` and add a short
+      comment citing the popover keyboard contract).
+- [ ] 2.3 Verify P1, P2 and all standing cells in
+      `groupingSettings.spec.ts` green; verify the mutant (handler
+      restored) reds both P1 and P2.
+
+## 3. Z2-Z5: inline cancels (Milestones, DefectHeader, ConsequenceStrip, CustomPatternEditor)
+
+- [ ] 3.1 Write pin P3 in `web/tests/milestones.spec.ts` (wide table AND
+      narrow card rename inputs ignore `isComposing` and
+      `defaultPrevented` Escape; real unconsumed Escape cancels, marks
+      `defaultPrevented` and sends no `PATCH` on blur); read RED on tip.
+- [ ] 3.2 In `web/src/components/milestones/MilestonesTable.vue`,
+      replace both `@keydown.esc.prevent="cancelRename()"` bindings
+      (wide and narrow) with `@keydown.esc="onRenameEsc"` where
+      `onRenameEsc` checks `if (e.isComposing || e.defaultPrevented)
+      return`, calls `e.preventDefault()` and runs `cancelRename()`.
+- [ ] 3.3 Write pin P4 in `web/tests/defectsHeaderFx.spec.ts`
+      (`defect-title-input` ignores `isComposing` and `defaultPrevented`
+      Escape with no `PATCH`; real unconsumed Escape cancels and marks
+      `defaultPrevented`); read RED on tip.
+- [ ] 3.4 In `web/src/components/defects/DefectHeader.vue`, replace
+      `@keydown.esc.prevent="cancelRename"` with
+      `@keydown.esc="onRenameEsc"` using the same two-mark guard and
+      `e.preventDefault()` before `cancelRename()` (do NOT touch
+      `saveRename`: returned in design 8a).
+- [ ] 3.5 Write pins P5 (inside a `#fields` text input and on the root,
+      `isComposing` and `defaultPrevented` Escape emit no `cancel`) and
+      P6 (inside a `TorPopover`, a real cancelable Escape consumed by
+      `layers.ts` does not also fire `ConsequenceStrip`'s `cancel`) in
+      `web/tests/overlayFocus.spec.ts`; read both RED on tip.
+- [ ] 3.6 In `web/src/components/defects/ConsequenceStrip.vue`, update
+      `onKeydown` to `if (e.key !== 'Escape' || e.isComposing ||
+      e.defaultPrevented) return` before `e.preventDefault()`,
+      `e.stopPropagation()` and `emit('cancel')`.
+- [ ] 3.7 Write pin P7 in `web/tests/defectsCustomPatterns.spec.ts`
+      (`isAccept` mode ignores `isComposing` and `defaultPrevented`
+      Escape on `custom-pattern-msg-input`; real unconsumed Escape
+      emits `cancel` and marks `defaultPrevented`; create/edit still
+      ignore Escape); read RED on tip.
+- [ ] 3.8 In `web/src/components/defects/CustomPatternEditor.vue`,
+      update `onKeydown` to `if (e.key !== 'Escape' || !isAccept.value
+      || e.isComposing || e.defaultPrevented) return`.
+- [ ] 3.9 Verify P3-P7 and standing specs green; verify each named
+      mutant (dropping `e.isComposing`, dropping `e.defaultPrevented`,
+      restoring `.prevent`) reds its pin.
+
+## 4. Z6-Z8: Settings inline renames (FilterGroupsEditor, LabelKindRegistry, SpacesSection)
+
+- [ ] 4.1 Write pins P8 (`web/tests/filterGroupsEditor.spec.ts`), P9
+      (`web/tests/labelKinds.spec.ts`), P10 (`web/tests/spacesManage.spec.ts`,
+      including that `keyup` Escape does not cancel), and P11 (source
+      check: none of the six house rename templates uses
+      `@keydown.esc.prevent` or `@keyup.esc`); read all RED on tip.
+- [ ] 4.2 Update `FilterGroupsEditor.vue`, `LabelKindRegistry.vue` and
+      `SpacesSection.vue` so each rename input binds
+      `@keydown.esc="onRenameEsc"` (dropping `.prevent` on the first two
+      and moving `SpacesSection` from `@keyup.esc` to `@keydown.esc`)
+      with `if (e.isComposing || e.defaultPrevented) return;
+      e.preventDefault(); <clear editing state>`.
+- [ ] 4.3 Verify P8-P11 and standing specs green; verify each mutant
+      (guard dropped, `.prevent` restored, `@keyup.esc` restored) reds
+      its pin.
+
+## 5. Z10: journey cells (one cell per class, Chromium CDP)
+
+- [ ] 5.1 Create `web/tests/journey/inline-cancels-composition-guard.e2e.ts`
+      with three cells using real CDP `Input.imeSetComposition` +
+      `page.keyboard.press('Escape')`:
+      - J1 (struck layer close): `ResultsTreeSidebar` `tree-custom-label`
+        inside `TorPopover` stays open under IME Escape and closes back
+        to `tree-group-by` under real Escape.
+      - J2 (inline renames): `MilestonesTable` (wide 1440 and narrow
+        390) and `DefectHeader` (1440, following design 6 hazard 5)
+        stay open with zero `PATCH` under IME Escape and close under
+        real Escape.
+      - J3 (confirm strip, Settings renames & empty-field keymap):
+        `ConsequenceStrip` (`DismissSuggestionAsk` Note on `DefectsView`),
+        `FilterGroupsEditor`, `LabelKindRegistry` and `SpacesSection`
+        stay open under IME Escape; empty-input `isComposing` Escape on
+        `DefectsView` leaves the defect detail open (`ui/keys.ts`).
+- [ ] 5.2 Read J1-J3 RED on the tip build and GREEN after the edits;
+      verify key mutants red their journey cell.
+
+## 6. The delta, the gates, and the handoff
+
+- [ ] 6.1 Run `python3 ~/.tmp-ci/icg-spec-logs/build-deltas.py --check`
+      against the current main spec: exit 0, `TOTAL lost words: 0`.
+- [ ] 6.2 Run the web and repo gates: all touched unit specs, the three
+      law specs (`designSystemLaw.spec.ts`, `glyphLaw.spec.ts`,
+      `reportTypeFloor.spec.ts`), `vue-tsc`, `bash scripts/token-lint.sh`,
+      `bash scripts/check-vocabulary.sh`, `just dev typos`,
+      `openspec validate fix-inline-cancels-composition-guard --strict`,
+      the zone's eslint, and `just dev lint` ONCE at the end.
+- [ ] 6.3 Handoff report: complete files-touched list (strict pathspec),
+      red-before/green-after tails and mutant matrix, zero resting-pixel
+      change note (no CSS/token/layout edits; keyboard Escape
+      interactions verified on report tree menu, Milestones table,
+      Defects header and strips, Settings Filters/Labels/Spaces), and
+      design 8's seven returned items verbatim.
