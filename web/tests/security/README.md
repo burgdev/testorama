@@ -16,24 +16,37 @@ This harness lifts run-6's preserved toolchain
 | run-6 artifact            | in-tree successor                    |
 | ------------------------- | ------------------------------------ |
 | `store-import.cjs`        | **superseded** — it materialized `node_modules` from the read-only pnpm file store of the offline audit sandbox (`/opt/pnpm-store`); in-tree, `pnpm install` (the `just web install` lane) provides the same tree. Not lifted; nothing here depends on it. |
-| `mini-serve-run6.cjs`     | `serve-src.mjs` — the no-build transform server (vue/compiler-sfc + tsc transpile, bare-import rewrites, loopback bind), with paths de-hardcoded and the CSP strings read from the SHIPPED sources at startup. |
-| `probe-init.js`           | `probe-init.js` — the pre-app fetch patch carrying the demonstrated payloads (javascript:/data: report links, the stored `tooltip.formatter` PoC), plus in-page execution flags (`__probeFired`) the suite asserts stay false. |
-| `probeB-run6.mjs`         | `security.e2e.ts` — the chromium driver is now the Playwright suite itself (popup/beacon/DOM assertions per regression, no ad-hoc driver needed). |
+| `mini-serve-run6.cjs`     | `serve-src.mjs` — the no-build transform server (vue/compiler-sfc + tsc transpile, bare-import rewrites, production `import.meta.env` substitution for `/src/`, `realpathSync`-sandboxed `/nm/` strictly under `web/node_modules` for real and symlinked checkouts, `web/public/` static assets, loopback bind), with paths de-hardcoded and the CSP strings read from the SHIPPED sources at startup. |
+| `probe-init.js`           | `probe-init.js` — the pre-app fetch patch carrying the demonstrated payloads (javascript:/data: report links, both stored `tooltip.formatter` PoCs — `w-hostile` and `w-hostile-html`), plus in-page execution flags (`__probeFired`) the suite asserts stay false. |
+| `probeB-run6.mjs`         | `security.e2e.ts` — the chromium driver is now the Playwright suite itself (popup/beacon/DOM and ZRender canvas `richText` assertions per regression, no ad-hoc driver needed). |
 | chromium-only posture     | kept: the config pins chromium (`run-6`'s CSP analysis; the PoCs are chromium-shaped). |
 
 ## The regressions
 
 1. **href-sink stays-rejected** (`security.e2e.ts`) — ingestor-controlled
-   `report.url` / `report.links` must never bind `javascript:`/`data:`
-   URLs to anchors (`TestRunReportView.vue`'s `isHttpUrl` guard), and
-   the payload beacons must never fire — under `go`, `nginx`, AND no
-   CSP. The legitimate https link still renders (the guard rejects,
-   never over-blocks).
-2. **ECharts tooltip stored-HTML PoC** — a stored dashboard
-   `widget.option.tooltip.formatter` carrying markup + an `onerror`
-   handler + a `javascript:` anchor must render richText
-   (`WidgetRenderer.vue`'s `sanitizeOption` pass): no injected elements
-   in the DOM, no handler firing — proven strongest under no CSP.
+   `report.url` (header external-report chip) and `report.links` (the
+   lazily-mounted Meta tab's links section) must never bind
+   `javascript:`/`data:`/`vbscript:` URLs to anchors (`TestRunReportView.vue`'s
+   `safeHref` guard in `web/src/lib/safeUrl.ts`), and the payload beacons
+   must never fire — under `go`, `nginx`, AND no CSP. Both surfaces render
+   hostile URLs as visible inert non-anchor elements while the legitimate
+   `https:` control link (`ok-link`) still renders as a visible anchor (the
+   guard rejects, never over-blocks).
+2. **ECharts tooltip stored-HTML PoC** — exercises BOTH sanitizer legs on
+   two stored `verdict-pie` widgets carrying `renderMode: 'html'`:
+   - `w-hostile` carries the run-6 `javascript:` + HTML `formatter`,
+     proving `sanitizeOption` (`walk()`) rejects `EVALISH` payloads and
+     `WidgetRenderer.vue` falls back to the safe `pieTooltip`
+     (`renderMode: 'richText'`).
+   - `w-hostile-html` carries an HTML-only `formatter` with no `EVALISH`
+     keywords, proving `hardenTooltip()` (`web/src/lib/metricCharts.ts`)
+     forces `renderMode: 'richText'` + `confine: true` on accepted options.
+   For each widget, the suite scrolls `<canvas>` into view, sweeps the
+   donut ring, and verifies via the live ECharts instance (`getInstanceByDom`)
+   that `renderMode === 'richText'`, `confine === true`, and visible
+   ZRender `TSpan` tooltip text (`z >= 60`) rendered on canvas with zero
+   injected DOM elements and zero payload beacons — proven strongest under
+   `CSP=none` and also under `CSP=go`.
 3. **Standing CSP assertion** — the served header is byte-equal to the
    SHIPPED strings (`internal/server/routes_ui.go` `uiBaseCSP`, the
    `docker/nginx-default.conf` `add_header`), both variants carry

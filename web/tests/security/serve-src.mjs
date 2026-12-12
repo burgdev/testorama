@@ -36,6 +36,13 @@ const PORT = parseInt(process.argv[3] || '8899', 10);
 const req = createRequire(path.join(webdir, 'package.json'));
 const sfc = req('vue/compiler-sfc');
 const ts = req('typescript');
+const nmRoot = fs.realpathSync(path.join(webdir, 'node_modules'));
+const publicDir = path.join(webdir, 'public');
+const publicRoot = fs.existsSync(publicDir) ? fs.realpathSync(publicDir) : null;
+// Vite defines import.meta.env at build time; native ESM leaves it undefined.
+// Match probe-init.js's NODE_ENV: 'production' so dev-only console.warn guards
+// stay silent while the app boots identically to the shipped bundle.
+const PROD_IMPORT_META_ENV = '({DEV:false,PROD:true,MODE:"production",BASE_URL:"/",SSR:false})';
 
 // The shipped CSP strings, read from the shipped sources (drift-free).
 function shippedCSP() {
@@ -267,13 +274,13 @@ const server = http.createServer((reqq, res) => {
     }
     if (p.startsWith('/nm/')) {
       const real = p.slice(3).split('?')[0];
-      // Sandbox (review fix 9): /nm/ maps into web/node_modules only —
-      // any resolved path escaping the workspace root (an absolute-path
-      // traversal probing the filesystem) is refused.
+      // Sandbox (review fix 9, tightened in fix-security-browser-suite):
+      // /nm/ maps strictly into the resolved web/node_modules directory —
+      // supports symlinked lane node_modules while refusing any resolved
+      // path outside node_modules (e.g. /nm/etc/passwd, /nm/<webdir>/package.json).
       let realp = null;
       try { realp = fs.realpathSync(path.resolve(real)); } catch { /* fallthrough */ }
-      const rootp = fs.realpathSync(webdir);
-      if (!realp || !realp.startsWith(rootp + path.sep)) {
+      if (!realp || !realp.startsWith(nmRoot + path.sep)) {
         console.log('NM-SANDBOX-REFUSED', real);
         res.writeHead(403); res.end('forbidden'); return;
       }
@@ -351,10 +358,21 @@ const server = http.createServer((reqq, res) => {
         res.end(fs.readFileSync(real));
         return;
       }
+      code = code.replace(/\bimport\.meta\.env\b/g, PROD_IMPORT_META_ENV);
       code = rewriteImports(code, real);
       res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
       res.end(code);
       return;
+    }
+    if (publicRoot) {
+      const candidate = path.resolve(publicRoot, p.replace(/^\/+/, ''));
+      let pubReal = null;
+      try { pubReal = fs.realpathSync(candidate); } catch { /* not found */ }
+      if (pubReal && pubReal.startsWith(publicRoot + path.sep) && fs.statSync(pubReal).isFile()) {
+        res.writeHead(200, { 'content-type': mime(pubReal), 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+        res.end(fs.readFileSync(pubReal));
+        return;
+      }
     }
     res.writeHead(404); res.end('nf');
   } catch (e) {
