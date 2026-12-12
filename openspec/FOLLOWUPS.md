@@ -32971,3 +32971,55 @@ reclassification by its timings; the stub's lawfulness; a grown seed's
 precondition made true lawfully). The spec's lane parked. THE ROSTER:
 RUNNING two on GLM-5.4 (the product batch's spec; this round 1). IN
 FLIGHT: two (in spec). THE CUT: waiting on the owner's word.
+
+## Beat (08:24, Dec 12): THE PRODUCT FOLLOW-UPS BATCH's SPEC LANDED (5906817c: the design 391 lines; six capabilities' deltas, no word lost) with its five measures (the Enter guard EIGHTEEN bindings in eleven files; the deleted group's stranded filters measured on a single-admin server); its round 1 opened
+
+THE SPEC (GLM-5.4; measured on a build of the tip served with auth
+none and single-admin; its servers stopped by the recorded script; the
+deltas' check from the worktree lost nought). ITEM 1 THE DEFECT HEADER's
+BLUR SAVE ABSORBED: a real Escape on an edited title unmounts and PATCHes
+THE CANCELLED DRAFT at 1440 and in the 390 sheet: the ruling a
+renameSettled guard (before the editing flag falls on cancel, before
+the PATCH on commit, reset in the catch). ITEM 2 THE GRID's CONSUMED
+ESCAPE ABSORBED: on a dirty board the Escape on a selected widget raises
+the unsaved ask with the key consumed, YET the grid's own handler clears
+the selection: respect the consumed key; preventDefault when
+deselecting. ITEM 3 THE SEARCH FIELDS ABSORBED: THREE remaining
+type=search inputs (the dashboard tabs' More popover and its 390 sheet;
+the defect cases section's link-case search and its box): ALL wipe
+their typed text under a composition's Escape (measured at both
+widths): type text plus the run switcher's clear-verb pattern (the
+coarse floor, the hover media). ITEM 4 THE INLINE ENTER's GUARD ABSORBED:
+EIGHTEEN unguarded text-input Enter bindings in ELEVEN non-picker files
+(the milestones table twice, the defect header, the filter groups editor
+twice, the label kind registry, the spaces section's keyup enter, the
+global settings section twice, the template vars editor thrice, the
+results sidebar's custom label, the login view thrice, the filter bar
+four times, the filter lane once): EVERY probed one fired under a real
+composition (PATCH, POST and PUT writes; a popover closed; a filter
+applied; a login): SIX PICKER FILES RETURNED as
+fix-picker-enter-composition-guard (the pickers' Enter: their own
+change). ITEM 5 THE DELETED GROUP's STRANDED FILTERS ABSORBED: a group's
+DELETE answers 204 and its scope's filters stay (a former member 404s; a
+maintainer and the admin still read and write them with a dead group id);
+a developer is offered an ENABLED assign select whose pick answers 403;
+the SavedFilter type lacks the group and the owner: the ruling an
+atomic in-transaction delete of the group's scope filters in the
+store's DeleteGroup plus an EXISTS backstop on the reads; the select
+offered only for filters the user can edit; the type widened. ITEMS 6
+AND 7 (the touch hover stick; the compare shell's two P2s): as the
+record states them (absorbed or returned with numbers). THE DELTAS: six
+capabilities (auth-tenancy's scoping; design-system's popover contract
+and coarse floor; web-ui-compare's history mode; web-ui-dashboards'
+keyboard; web-ui-defects' header; web-ui-settings' grouped filters):
+lost NOUGHT; the design 391 lines. THE GATES: validate strict valid;
+the vocabulary; typos at the recorded two. LANDED (5906817c: nine
+files). ROUND 1 OPENED (GLM-5.4: every pin's mutant; the header's guard
+against its commit road; the grid's consumed key against the dirty ask;
+the three clear verbs owed; THE ENTER GUARD's LETTER: isComposing alone
+or the 229 keyCode (a composition's end fires before the keydown in
+some browsers): the design must name it; the login's three; the atomic
+delete against the migrations law; the backstop against the scoping
+delta; the zones against the test batch in flight). The spec's lane
+parked. THE ROSTER: RUNNING two on GLM-5.4 (the two round-1 reviews). IN
+FLIGHT: two (in spec). THE CUT: waiting on the owner's word.
