@@ -34892,3 +34892,59 @@ the attachment's implementer. IN FLIGHT: three (the attachment: its
 tree check green, its UI review running; the gates batch: its fifth
 round; this batch: in code). THE RUNNERS still refusing (billing: the
 owner's).
+
+## Beat (16:33, Dec 12): THE ATTACHMENT's HIGH FIX CLOSED AND ARCHIVED (its UI review approved with one fold: the reader's road; the fold landed 493bd1a0; archived 851558de: twenty-five since Dec 10); the demo rebuilt from the closed tree; the gates batch's fifth round landed (the fast path proves the head it supersedes); its re-check opened
+
+THE UI REVIEW (GLM-5.3; A18: the refusal a new visible state; its own
+clone of the landed commit built by the recipe's order; twenty-six
+screenshots of its own, before pairs from the parent): APPROVED-WITH-FOLDS,
+no P0, no P1. MEASURED: the alert on tokens only (the ratchet green); the
+text tier at or above the floor; no clipping at 390 (two lines; the
+source road scrolls); forty-four by forty-four on both verbs under
+touch; the alert's motion inert and the modal's eighty milliseconds
+under reduced motion; THE CONTRAST of the alert's text on its surface:
+inline 8.70 to 1 light and 8.83 dark, the modal 8.32 light and 9.73
+dark (AA and AAA at both widths); the alert announced ONCE on each
+surface (mount receipts measured; the direct fullscreen exactly one);
+the focus into the labelled dialog and back to the opener on Escape;
+THE BENIGN CHART PIXEL-IDENTICAL against the parent (the ruled tooltip
+re-render alone: the same text and box); the hostile one refused with
+nought canvases and nought beacons on the landed build, live on the
+parent; the journeys 16 of 16 replayed on a private port. THE FOLD
+(F1: VERBATIM-TRIVIAL: a message string): the refusal's copy named no
+road: the three templates now end with `Source code and download remain
+available.` (the reviewer measured the sentence wrapping clean at 390
+on both surfaces before proposing it). LANDED by the master (493bd1a0:
+three strings; the unit pins 54 of 54 across the three files; eslint;
+the vocabulary; nought logic). THE TWO SIBLING messages with the same
+gap predate the change: queued as a micro item (A13) if the owner wants
+the state-wide copy. THE CHANGE CLOSED: the ticks (5291cf63: thirty-two);
+the archive SIMULATED (security's Ingested content is untrusted:
+MODIFIED, 6894 words to 7715: lost NOTHING) and REAL (851558de: archived
+as 2026-12-12-fix-attachment-echarts-sanitize); the implementer and the
+reviewer archived; validate: 31 of 31. TWENTY-FIVE changes archived
+since Dec 10; TWO open. A STALE SERVER SWEPT (the UI reviewer's report:
+the Tier-3 battery's own journey server, fifteen hours old, holding the
+shared journey port 8891: verified by its executable and its clone,
+stopped: the port free). THE DEMO REBUILT from the closed tree
+(8b609e37: the HIGH fix's landing with its green tree check; the gates
+rounds touch no product pixel): 200 on 8670, the served bundle EQUAL to
+the dist's (index-DZRVP9rr.js). THE GATES BATCH's FIFTH ROUND (the
+lane): THE FAST PATH PROVES THE HEAD IT SUPERSEDES: the plan job reads
+the before-head's latest ci run under a read-only actions permission
+and answers `run=false` ONLY when it exists and concluded success;
+cancelled, failed, absent, in progress, unreadable: the full matrix;
+fifteen dry proofs of the lane's; under a second added; the owner's
+three cost options recorded beside the arithmetic (a self-hosted runner
+on the twenty-core box at nought billed minutes; a paid plan's minutes;
+fewer legs by a spec ruling). LANDED (8b609e37: the gates the commit's
+condition: the YAMLs, the script's parse, the zizmor gate, validate,
+the vocabulary, typos at two, the deltas lost nought; the token and the
+repository read at the plan step from the YAML itself). ITS RE-CHECK
+OPENED (GLM-5.3: the fixed spots of rounds three to five; its own
+replays of the aggregator and the fast path; the latest-run question;
+the other workflows' honesty). THE ROSTER: RUNNING two (the runner-
+exposed tests' implementation on 5.4; this re-check on 5.3); parked: the
+gates lane and the spec lane (both until their changes close). IN
+FLIGHT: two (the gates batch in re-check; the runner-exposed tests in
+code). THE RUNNERS still refusing (billing: the owner's).
