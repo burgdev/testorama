@@ -34153,3 +34153,66 @@ contingency; the delta; A4). The lane parked. THE ROSTER: RUNNING three
 on GLM-5.4 (the security suite's implementation; the gates batch's fix
 round; this round 2). IN FLIGHT: three (all in the release's service).
 THE CUT: waiting on the three and the owner's merge.
+
+## Beat (14:05, Dec 12): TWO LANDINGS: THE GATES BATCH's FIX ROUND (c5ffa686: the semgrep exclude anchored; the style-smuggling pin; the true callers named; the race slot sized for a runner; CodeQL probing for its setting) and THE SECURITY SUITE's REPAIR (52a93808: eight of eight green; the blind spot closed); both reviews running; the PR's checks re-run on the new head
+
+THE GATES BATCH's FIX ROUND (the lane; eight files; the gates the
+commit's condition: the markdown specs 59 green; the semgrep gate nought
+findings; the zizmor gate clean; the workflow YAMLs parsed; validate; the
+vocabulary; typos at two; the deltas lost nought): FF-1 THE EXCLUDE
+ANCHORED: the real file passes; the rule's tests 3 of 3; the sibling
+mutant with v-html RED; THE NESTED MUTANT RED (the bypass closed); the
+deprecation warning gone. FF-2 THE STYLE PIN: the XSS spec's helper fails
+on any style attribute outside the table's alignment (TH and TD with
+text-align left, center or right); a new cell with style attributes on
+five inline tags and an aligned table carrying a styled bold; no edit
+under the web source; the baseline 59 and 2 green; the three mutants
+red (an unescaped run 8 failed; the style attribute 1 failed; a
+javascript: URL 2 failed). FF-3 THE TRUE CALLER SET named in the delta,
+the rule's comment and the proposal (the case comments panel; the case
+description card over INGESTED descriptions until pinned; the editor; the
+report surface's result descriptions on Allure's preview) and the
+exception anchored on the renderer's safety by construction, never on
+trusted-only input. THE PR's TWO ITEMS: the race slot at one worker and
+one slot on the ci job of ci.yaml AND release.yml's ci job (with the web
+workers and the heap): the guard's rule lawful on a two-vCPU runner; CodeQL's
+job gains a probe step (env-passed values, no template injection)
+gating its three steps: skips with a named notice on 403 and on 404
+except a 404 saying no analysis found (code scanning enabled, nought
+uploaded: proceeds), proceeds fail-closed on 200 and unexpected errors;
+a synthetic HTTP harness over the exact step script passed five cases;
+codified. The security battery whole: all eight gates green again;
+gitleaks on the commit clean. LANDED (c5ffa686).
+
+THE SECURITY SUITE's REPAIR (the lane; four files under the tests
+alone; the web source untouched): the harness defines the build
+environment the app reads before it mounts; the probe's fixtures aligned
+with the schema; the report's meta pane visited so the hostile links
+mount and are asserted inert; the hostile widget brought into view with
+its tooltip forced to HTML mode and a SECOND widget added so both
+tooltip legs are exercised; the sandbox resolved against the modules
+root's realpath; the echarts singleton resolved in Node (the reviewer's
+note); the sweep and poll against the draw animation; the click leg's
+anchors scrolled. THE EIGHT CELLS: five failed on the tip in about five
+minutes (the pre-mount crash; the forty-second waits for the hostile
+widget); ALL EIGHT PASS in 1.1 minutes (nought console or page error on
+every cell; the chip a non-anchor; the good link visible; the two hostile
+links inert; both widgets in richText mode with live canvas text, no
+injected DOM, no beacon; the three standing CSP cells). THE FIVE MUTANTS
+EACH RED: drop-safehref three of three (the chip an anchor with the
+javascript URL; three bad anchors; two popups under none; two CSP
+violations under go and nginx); drop-sanitize two of two (BOTH widgets
+in HTML mode; DOM injection; beacons under none; CSP violations under
+go); drop-harden two of two (the first widget caught by the walk; THE
+SECOND BY THE HARDENER: the blind spot closed); drop-csp and
+drop-import-meta-env as the record lists them. THE MASTER's GATES on the
+staged tree: eslint on the suite; the types on the tests' project; the
+vocabulary; typos; validate. LANDED (52a93808). THE TRAIN's CHECK on the
+final commit (52a93808: the three landings of the day's release
+service: no product pixel among them): STARTED (port 8978). THE PR's
+CHECKS re-run on the new head (read at the next beat: the proof of the
+race slot and the CodeQL probe). THE ROSTER: RUNNING three on GLM-5.4
+(the attachment spec's round 2; the gates batch's round 2; the security
+suite's code review); two implementers parked. IN FLIGHT: three (all in
+review). THE CUT: waiting on the reviews, the train's check, and the
+owner's merge.
