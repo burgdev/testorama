@@ -34732,3 +34732,48 @@ committed-tree check train2 on its journeys (builds, identity, the a11y
 cells green). NO USAGE LIMIT on the model pool (no refusal seen). THE
 PUSHES: they continue (a run refused at start costs no minutes); the
 economy rulings land before the billing returns.
+
+## Beat (16:11, Dec 12): THE RUNNER-EXPOSED TESTS' SPEC: ROUND 1 FIX-FIRST on four logic defects (the reviewer's own measures confirm the counts and two rulings); the fix round with the spec lane; the cut's UTC sweep ordered
+
+THE REVIEW (GLM-5.4; the opus tier as PRE-REVIEW; by measure): FIX-FIRST
+on FOUR logic defects; its own measures: the fifty-two variables
+CONFIRMED (nought missed across every non-test source and the shell
+script; the four detector tables' distinct counts as the lane found
+them); the environment setter's restoration semantics read against the
+standard library's own; THE AUDIT RULING STANDS (five writers, all
+through the random id: no product defect, no audit delta); THE TIMEZONE
+RULING STANDS (per-test: a zone pinned in the recipes or the gate would
+mask UTC and DST bugs); the delta lost nought, valid, disjoint from the
+two open changes on the same capability; the helper package's name in
+the delta a contract; A4, the vocabulary, typos, A16 and A18 pass. THE
+FOUR DEFECTS (all adopted by the master): (1) THE PRODUCT EXPORTS: the
+spec's wall exported detector tables from three product packages and
+refactored a detector: the reviewer's road is better: the detector's
+symbols are imperative switches, not tables, so the guard reads source
+either way: a STDLIB-ONLY test helper OWNS the canonical list, pinned by
+a BIDIRECTIONAL exact-set guard over the four existing detector symbols
+(a read variable missing from the list: red; a stale entry: red; a
+non-zero floor per symbol): the product untouched BY CONSTRUCTION, the
+thin client's closure and the vcs boundary not crossed for a test's
+sake, nought production files in the zones; (2) THE AUDIT MUTANT
+FALSE-GREEN BY CONSTRUCTION: the prune test asserts only a count:
+inverting the predicate deletes the FRESH row and still passes: the test
+must assert WHICH row survived; (3) THE CHILD-ENV WALL INCOMPLETE:
+fourteen paths under the e2e package still inherit the runner's
+environment whole (eleven direct process sites with a nil environment;
+three builders iterating all of it): every child spawn routes through
+the scrubbed base; a guard test lists every spawn and fails on an
+un-routed one; (4) THE CUT's UTC MEASURE: four packages measured of
+some sixty, the web specs unmeasured: THE MASTER ORDERS the pre-cut
+gate: ONE quiet-window sweep of the WHOLE battery under UTC on this box
+(the Go battery with the embedded bundle and the web unit suite), at the
+release train's committed-tree check (A15, A17), never inside a focused
+lane; a UTC-exposed failure it finds returns by name. THE FIX ROUND with
+the spec lane (its clone; the spec committed at its tip; round 2 will
+read the fixed spots alone). The reviewer archived. THE COMMITTED-TREE
+CHECK train2 on the attachment's landing: the journeys GREEN (rc nought
+at 16:08); the whole unit suite running. THE ROSTER: RUNNING three (the
+attachment's UI review on 5.3; the spec lane's fix round and the gates
+lane's fourth round on 5.4: at the cap); parked: the attachment's
+implementer. IN FLIGHT: three. THE RUNNERS still refusing (billing: the
+owner's).
