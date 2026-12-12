@@ -33503,3 +33503,99 @@ serving the dist's own bundle (HEAD's own web build); the sleep
 inhibitor held; the tree clean and pushed (51424e2e); ONE open change.
 NOTHING OWED: the cut waiting on the owner's word (every gate leg green
 on 864f1572; the tip closed).
+
+## Beat (11:34, Dec 12): THE PRODUCT BATCH CLOSED AND ARCHIVED (abf546b1; both reviews approved; its check green: 5312 unit cells); THE BOARD EMPTY (twenty-three changes archived since Dec 10; none open); the demo rebuilt lawfully; THE OWNER's WORD GIVEN: the alpha release; THE RELEASE PR OPENED: burgdev/testorama#1; its first run found a broken CI pin (fixed) and a repository setting (the owner's)
+
+THE PRODUCT BATCH's UI REVIEW (GLM-5.3; PRE-REVIEW; two fresh builds by
+hand under a slot, one clean seed copied to both, the single-admin
+fixture added: the first user becomes the org owner and silently un-
+gates the RBAC surface, caught on its first fixture run; real
+compositions throughout; 49 pairs and 152 checks): APPROVED. THE ITEMS,
+ITS NUMBERS: (1) the rename cancel: the parent PATCHed the cancelled
+draft on the unmount blur at 1440 AND 390, changed the title and closed
+the sheet; the landing: NO PATCH, the title surviving a reload, the
+sheet open. (2) the board: a dirty board's ask rises on both, the
+parent clearing the selection under the consumed key, the landing
+keeping it; a clean board deselects on both. (3) THE THREE SEARCH
+FIELDS: the native cross gone; the clear verb 22 px fine and 44 px
+coarse with its inset proven by the element at plus and minus 21 px;
+hover reveals the control's wash; an input method's Escape keeps the
+text; the verb clears and refocuses; the shapes unchanged; the resting
+look pixel-identical. (4) THE ENTER GUARD: on the header, the
+milestones, a Settings editor and the login an input method's Enter
+commits nothing (the parent: a PATCH and a POST); a real Enter commits
+exactly once; the login one request per real Enter and one per click.
+(5) THE DELETED GROUP: the parent stranded its filters in every
+reader's list with 200 on GET and PUT and offered the developer the
+403-bound assign; the landing: gone from the member, the maintainer,
+the admin and the maintainer's UI; the developer answered Maintainer
+role required; the maintainer keeping her controls. (6) THE TOUCH
+HOVER: the rail and the add verb sticking on the parent; the landing at
+the selected-resting values and transparent; the mouse hover painting
+and clearing on both. (7) THE COMPARE SHELL: the set-base verb on one
+line; uniform 34 px rows (the parent 47 and 34); at 390 the graze and
+the garbled meta become a clean two-line wrap with nought overlap. AT
+REST: thirteen surfaces 0-px identical, every non-zero attributed (the
+build stamps, the clocks, a sub-visual AA); axe nought on eleven touched
+surfaces on both builds. ITS NOTES: the implementer's fourteen pairs
+are thirteen before (one dark shot missing from its set: the
+reviewer's own pair covers it); a developer's login-session filter list
+omitting his personal filters (pre-existing, both sides: FOR THE RBAC
+QUEUE); the login's trailing-submit guard a macrotask race by nature
+(spec-measured, live-confirmed); the returns correct (the picker Enter
+guard, the markdown editor's 229 arm, the scanner arm). THE CLOSE: the
+ticks (ab6d3639: thirty-four); the archive SIMULATED (seven
+requirements across six specs: auth-tenancy, design-system twice,
+web-ui-compare, web-ui-dashboards, web-ui-defects, web-ui-settings:
+MODIFIED; lost NOTHING) and REAL (abf546b1: 29 specs valid); the
+implementer and the reviewer archived; THE DEMO REBUILT LAWFULLY (no
+product file between the checked tip and the tree: the slip of the
+morning's law kept): the bundle by hand under the slot, the binary at
+11:29: 200 on 8670 serving the dist's own bundle (index-6TxQBafC.js).
+THE TALLY: TWENTY-THREE changes archived since Dec 10; NONE OPEN; the
+tree at abf546b1.
+
+THE OWNER's WORD (Dec 12, the morning): finish the UI work and fix the
+issues, then the alpha release; and: was the PR created? THE ANSWER
+GIVEN: no PR existed: the wave landed by the pipeline law directly on
+the branch (3,261 commits, no pull requests: why the changelog pipeline
+found nothing); the docs measured current (the docs build green on the
+tip; every feature area documented across several pages; the API docs
+in lockstep; 18 of 18 live captures) save ONE GAP: THE CHANGELOG EMPTY
+(nothing under Unreleased); and one small follow-up: the README's quick
+start without the image install. THE LAW OF THE CUT RECIPE READ: git-
+cliff re-renders the whole changelog from tags on every cut: a hand-
+written section would be overwritten at the cut itself: the durable
+home for the first alpha's notes is the release PR's body (the
+changelog gains its entry from that PR, as the pipeline intends); the
+README gains the image install (e06c1883: the gates green: the
+vocabulary, typos, the layout). THE RELEASE PR OPENED per the
+pr-conventions skill (loaded first; the labels fetched): burgdev/
+testorama#1, Add the Testorama platform: self-hosted, Allure-native test
+results (v0.1.0-alpha.1): base main, head the branch at e06c1883, 4,919
+files, one label the repo has for the kind (type:feature); the body
+compact and evidence-linked (what and why; the changes by area; the
+Tier-3 gate's composite with its runs; the risks and follow-ups: the
+known issues at the cut, the standing hazards, the changelog pipeline's
+labels, the Claude confirmation owed). MERGEABLE; its state UNSTABLE
+(non-passing checks). THE REPO's LABELS, MEASURED: seventeen (BREAKING,
+INTERNAL, the priorities, the types): NO domain labels and NO BUILD:
+the three-axis scheme's seed list never reached GitHub: the master
+creates none (the skill's law): the owner's call. THE PR's FIRST RUN
+FOUND TWO THINGS NO LANDING COULD SEE (no PR ever ran CI on this
+branch): (1) THE LINT PIN BROKEN: ci.yaml pinned golangci-lint-action
+v6 (55c2c144) with golangci-lint v2.1.0: the action's own error (v6
+cannot run v2: update to v7): every step after it skipped: FIXED on the
+branch (b69cd3b0: v7.0.1 by its SHA 9fae48ac: the action's note: v7
+supports golangci-lint v2 only); (2) THE DEPENDENCY REVIEW a
+REPOSITORY SETTING: the action's error: Dependency review is not
+supported on this repository: enable the Dependency graph with GitHub
+Advanced Security (the repo PRIVATE: a paid feature, or the job made
+conditional): the owner's: asked. The other checks (the web job, the
+CodeQL jobs, the security gates, the self-test) running; the docker
+build-only check and the edge image skipping for want of the BUILD
+label. FOR THE OWNER's DECISIONS: the merge method (a merge commit or
+rebase-and-merge keeps the 3,261 commits' record: a squash would
+collapse it); the dependency review (enable, or a conditional job in a
+follow-up); the missing labels (domain and BUILD: to create); then the
+cut on main after the merge. THE ROSTER: none running; none errored.
