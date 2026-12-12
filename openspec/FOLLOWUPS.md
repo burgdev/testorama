@@ -32849,3 +32849,19 @@ RUNNING one (the inline cancels' UI review on 5.3); its train check
 running; its implementer parked. IN FLIGHT: one. THE CUT: waiting on
 the owner's word (every gate leg green on 864f1572: unaffected by this
 window: the cut's tip predates both landings).
+
+## Beat (07:07, Dec 12, the board): THE INLINE CANCELS' TRAIN CHECK GREEN END TO END (06:48: its journeys; 5289 unit cells, none failed; the lint at zero): THE DEMO's WINDOW CLOSED (what it serves has its green check); its UI review alone remaining, alive
+
+THE CHECK (on 243d7f75): the builds, the cells, THE WHOLE JOURNEY BATTERY
+(done 06:39), THE WHOLE UNIT SUITE (322 files, 5289 passed, one skipped,
+none failed, no unhandled error), the flocked lint: every gate at
+nought. THE WINDOW of the 06:19 slip CLOSED: the demo serves the inline
+cancels' landing with its train check green (the UI review, the change's
+last gate, running: the demo's law is the check's, and it is met). THE
+UI REVIEW (GLM-5.3): alive, 209 shots, its manifest written this
+minute, its record not yet. THE BOARD: load nought, /home 86 percent;
+the demo 200 on 8670 serving the dist's own bundle (index-B5h-pbDw.js);
+the sleep inhibitor held; two stale slot files removed; the tree clean
+and pushed (a1e237fd). THE ROSTER: RUNNING one (that review); the
+implementer parked until the close. IN FLIGHT: one. THE CUT: waiting on
+the owner's word (every gate leg green on 864f1572; the tip closed).
