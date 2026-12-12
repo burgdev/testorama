@@ -35,7 +35,14 @@ rule that holds it (the selector, the media prelude when the rule
 stands under one, and the declaration in that rule's body, read by a
 parse of the rules), never to a window of characters measured from
 another rule: a window pins the length of whatever stands between the
-two, a comment included. The kinds SHALL be
+two, a comment included. The same law binds a regular expression over
+the file's text, a window by another name: it matches wherever the
+characters stand (in a comment, under a media prelude, after the last
+style tag) and stays green while the rule it means is gone from where
+the reader sees it; fix-test-mechanics-batch-2 re-cuts the seven rows
+of the cluster audit's step table the first sweep left (the day's
+micro re-cut the eighth).
+ The kinds SHALL be
 defined by what a test does, not by the tier that runs it: a test that
 starts a child process, opens a socket, reads a database file or a
 container, or reads the wall clock as an input is an integration test
@@ -78,6 +85,14 @@ one worker and no retries.
   red under a named mutant that moves the rule's media, deletes its
   declaration or drops its items' align; the product is never moved
   back to satisfy a window
+
+#### Scenario: The text still carries the rule
+- **WHEN** a web unit pin matched a rule by a regular expression over
+  the file's text and a landed change moves that rule under a media
+  prelude, or leaves its text in a comment while the live rule changes
+- **THEN** the pin is re-cut to the rule's parse; the re-cut pin is
+  shown green with the rule unmoved and red under the named mutant
+  the regular expression passed
 
 ### Requirement: No oracle waits on a transient state
 
@@ -455,7 +470,17 @@ made it: a viewport stub lives inside its cell, and no stub of a shared
 object (a spied getter on `document`, the clock, a method on an
 element) SHALL outlive its own cell into the later cells of its file,
 on a green or on a red; a file's run SHALL leave no stubbed global
-behind it. Where a cell's body cannot be trusted to restore (a red
+behind it.
+A mounted wrapper is owed the same: no wrapper a cell mounts that
+bears a layer owner (a dialog, a popover, a sheet) SHALL outlive its
+own cell, its registered cleanups run, with a layer open or closing.
+A close in flight holds an exit timer that only the unmount clears,
+and fired past the environment it throws where no cell can name it; so
+a spec unmounts every wrapper it mounts in an afterEach, that hook
+asserts the layer stack is empty once it has, and a leaked layer,
+named, is drained: a leak reds at its own cell alone, never the cells
+after it (fix-test-mechanics-batch-2, the dialog exit-timer leaker).
+ Where a cell's body cannot be trusted to restore (a red
 path, a timeout whose `finally` waits for the body to settle), the
 hook that owns the stub's scope SHALL assert the stub is gone, so a
 leaked stub reds at its own cell in every cell order.
@@ -467,4 +492,15 @@ leaked stub reds at its own cell in every cell order.
   cell; the cell restores the stub in its own body, and the mutant
   that drops the restore reds in every cell order, at the leaking
   cell itself
+
+#### Scenario: A wrapper outlives its cell with a close in flight
+- **WHEN** a cell confirms a dialog's ask (its exit fade begins), ends
+  without unmounting the wrapper, and the file's afterEach wipes the
+  body alone
+- **THEN** the hook that unmounts the spec's wrappers finds a layer
+  still on the stack and reds at that cell, naming it, and drains the
+  layer so the cells after it are judged on their own; a wrapper the
+  cell already unmounted, by its own hand or by a cleanup it
+  registered, is no leak; the mutant that leaves one wrapper untracked
+  reds at that cell alone, in every file order
 
