@@ -66,7 +66,9 @@ pathspec. The three items:
   live axe in dark on TWO words on a plain row — `.cmv-setbase`
   (**4.72:1 light / 4.05:1 dark**, axe 4.03) and `.cmv-hist-run`
   (**4.76:1 light / 4.31:1 dark**, axe 4.29) — failing live axe on
-  `.cmv-hist-run` on the hovered base row (4.29), and doubling the wash
+  `.cmv-hist-run` on the hovered base row at 1440 (4.29; at 390
+  `.cmv-hist-run` clips to zero width beside `.cmv-hist-current`), and
+  doubling the wash
   under `.cmv-setbase:hover` (**10.19:1 light / 4.85:1 dark**). THE
   RULING: align `.cmv-hist-row:hover` to `var(--color-row-bg-hover)`
   (`#1658790f` light / `#9ebff012` dark -> `#eef3f5` / `#242f32` over
@@ -82,7 +84,8 @@ pathspec. The three items:
   for `compareAnatomy.spec.ts`), and live axe reports **0 violations**
   across every state at 1440 and 390 in both themes. The contrast gate
   gains the fail-closed `row-hover` 8-digit-hex fill kind
-  (`--color-row-bg-hover`) via the existing `alphaHexLiteral` reader.
+  (`--color-row-bg-hover`), guarded per-kind in `compositeFill` through
+  `alphaHexLiteral` alone (mirroring `diff-subtle`; `pressed` untouched).
 - **3. THE L21 SCANNER's OWN-BACKGROUND EXEMPTION (7a, lifted from
   `fix-contrast-gate-mechanics` design 8).** Cut from that change behind
   item 1 under hard rule 9, now unblocked. On `49ebc8a3` (with 7b

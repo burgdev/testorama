@@ -482,11 +482,15 @@ stack in the plural.
 THE GATE's FILL KINDS SHALL ALSO CARRY `row-hover` on
 `--color-row-bg-hover` (fix-compare-shell-contrast): the package's
 eight-digit hex row-hover wash (`#1658790f` light, `#9ebff012` dark),
-read fail-closed through the alpha-hex literal reader beside `pressed`
-and composited over the row's surface (over `--color-bg-raised`,
-`#eef3f5` light and `#242f32` dark; stacked under `control-hover`,
-`#d4dadb` light and `#495255` dark). Any other spelling skips the pair,
-is counted, and reds the walk.
+guarded per-kind in `compositeFill` so `row-hover` reads the eight-digit
+alpha-hex literal reader (`alphaHexLiteral`) ALONE (mirroring
+`diff-subtle`'s per-kind guard; `pressed` stays untouched, never falling
+through the `color-mix()` readers) and composites over the row's surface
+(over `--color-bg-raised`, `#eef3f5` light and `#242f32` dark; stacked
+under `control-hover`, `#d4dadb` light and `#495255` dark). Any other
+spelling — a six-digit opaque hex, a token-hued or two-token
+`color-mix()` wash, `rgb()`, `oklch()` — skips the pair, is counted, and
+reds the walk.
 
 #### Scenario: The resolver reads the cascade's order over the three sheets
 
@@ -515,4 +519,5 @@ is counted, and reds the walk.
 #### Scenario: The row-hover fill kind composites the package's eight-digit hex wash fail-closed
 
 - **WHEN** the contrast gate resolves `--color-row-bg-hover` in both themes and composites `row-hover` over `--color-bg-raised` (and stacked under `control-hover`)
-- **THEN** light resolves `#1658790f` and dark `#9ebff012`, compositing to `#eef3f5` light and `#242f32` dark (and `#d4dadb` / `#495255` under `control-hover`); a six-digit opaque hex, a `color-mix()` wash, `rgb()`, `oklch()` or any non-eight-digit spelling on the slot skips the pair, is counted, and reds the walk
+- **THEN** light resolves `#1658790f` and dark `#9ebff012`, compositing to `#eef3f5` light and `#242f32` dark (and `#d4dadb` / `#495255` under `control-hover`); a six-digit opaque hex, a token-hued or two-token `color-mix()` wash, `rgb()`, `oklch()` or any non-eight-digit spelling on the slot skips the pair, is counted, and reds the walk
+- **AND** with the per-kind guard removed from `compositeFill` so `row-hover` falls through the `color-mix()` readers as `pressed` does, a token-hued or two-token `color-mix()` wash on the slot measures instead of skipping and reds the fail-closed pin

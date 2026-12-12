@@ -5,7 +5,10 @@ narrowed own-background arm that guards its verb), one proposal, one
 design with a section per item, one lane, one code review (GLM-5.4), ONE
 UI review (A18: pixels move on hover and focus; GLM-5.3 per A19). Code
 is cited by symbol, never line number; test mechanics are the
-implementer's (A4). Limit: 400 lines or fewer.
+implementer's (A4). Limit: 400 lines or fewer. ROUND 1 of the spec's
+review folded: `row-hover` per-kind guard in `compositeFill` and
+`m-row-hover` (F1), `H5`'s declared-fill wiring and `H2`'s red oracle
+(F2), and the 390 base-row `.cmv-hist-run` clip qualifier (F3).
 
 ## 0. The measure's rig (tip `49ebc8a3`; `~/.tmp-ci/csc-spec-logs/`)
 
@@ -93,8 +96,9 @@ causes THREE dark-mode defects on the live page:
   FAIL in dark).
 - `.cmv-hist-run` (the run link, `--color-link-text` `#046c73` /
   `#27ca85`): **4.76:1 light / 4.31:1 dark** (axe **4.29:1**, FAIL in
-  dark on BOTH plain hovered rows AND the base row hovered — surfaced by
-  measuring live).
+  dark on plain hovered rows at 1440 and 390 and on the hovered base
+  row at 1440; at 390 `.cmv-hist-run` clips to zero width beside
+  `.cmv-hist-current` — surfaced by measuring live).
 - `.cmv-setbase:hover` on a plain hovered row stacks TWO
   `--color-control-bg-hover` washes (`#c7cbcb` / `#606868`), pulling
   primary ink down to **10.19:1 light / 4.85:1 dark**.
@@ -131,9 +135,13 @@ other row surfaces). The package defines `--color-row-bg-hover` as
   six row states at 1440 and 390 in both themes: **0 violations, 0
   incomplete, every visible word passes**.
 - Contrast gate (`statusContrast.spec.ts`): adds `'row-hover'` ->
-  `'--color-row-bg-hover'` to `FillKind` / `FILL_SLOT`, read fail-closed
-  through the existing `alphaHexLiteral` reader beside `'pressed'`
-  (closing the residual noted in `fix-contrast-sites-3` §8 item 3).
+  `'--color-row-bg-hover'` to `FillKind` / `FILL_SLOT`, with an
+  explicit `kind === 'row-hover'` branch in `compositeFill` reading
+  `alphaHexLiteral` ALONE (mirroring `diff-subtle`'s per-kind guard;
+  `'pressed'` stays untouched, so a token-hued or two-token
+  `color-mix()` drift skips instead of falling through `fillMix` /
+  `fillTwoMix` — closing the residual noted in `fix-contrast-sites-3`
+  §8 item 3).
 
 **Rejected alternatives (measured live).** (a) Keeping
 `--color-control-bg-hover` on `.cmv-hist-row:hover`, stepping
@@ -230,12 +238,12 @@ hover-measure line in the grouped step-up rule's comment updates to name
 | H2 | `statusContrast.spec.ts` (sibling list) | `.cmv-setbase:hover` on `.cmv-hist-row.target` (`accent-subtle` then `control-hover`): winner `.cmv-hist-row.target .cmv-setbase:hover` (`--color-text-primary`), fallbacks `[.cmv-hist-row.target .cmv-setbase, .cmv-setbase:hover]`, >= 4.5:1, pinned 11.17 light / 6.36 dark (`#cad6d6` / `#425a53`) | `m-H2`: drop `.cmv-hist-row.target .cmv-setbase:hover` (one-rule trap) -> fallback reads secondary 5.51 light / **4.10 dark** (AA floor reds dark, pinned numbers and source law red both) |
 | H3 | `statusContrast.spec.ts` (sibling list) | `.cmv-setbase` on plain `.cmv-hist-row:hover` over `.csh-rail` (fill kind read from `.cmv-hist-row:hover`'s own declaration -> `row-hover`): plain rule `--color-text-muted`, >= 4.5:1, pinned 5.49 light / 6.07 dark (`#eef3f5` / `#242f32`) | `m-H3`: revert `.cmv-hist-row:hover` to `--color-control-bg-hover` -> reads 4.72 light / **4.05 dark** (AA floor reds dark, pinned numbers and H-fill red) |
 | H4 | `statusContrast.spec.ts` (sibling list) | `.cmv-hist-run` on plain/base `.cmv-hist-row:hover` over `.csh-rail` (same declared fill -> `row-hover`): `--color-link-text`, >= 4.5:1, pinned 5.54 light / 6.46 dark (`#eef3f5` / `#242f32`) | `m-H3`: revert `.cmv-hist-row:hover` to `--color-control-bg-hover` -> reads 4.76 light / **4.31 dark** (AA floor reds dark, pinned numbers red) |
-| H5 | `statusContrast.spec.ts` (sibling list) | `.cmv-setbase:hover` on plain `.cmv-hist-row:hover` (`row-hover` then `control-hover`): `--color-text-primary`, >= 4.5:1, pinned 11.79 light / 6.79 dark (`#d4dadb` / `#495255`) | `m-H3`: revert `.cmv-hist-row:hover` to `--color-control-bg-hover` -> reads 10.19 light / 4.85 dark (`#c7cbcb` / `#606868`: pinned numbers and hex red) |
+| H5 | `statusContrast.spec.ts` (sibling list) | `.cmv-setbase:hover` on plain `.cmv-hist-row:hover` (same declared fill -> `row-hover`, then `control-hover`; all three hover sites `H3`–`H5` derive their row-hover layer from `.cmv-hist-row:hover`'s own `background` declaration and skip/red on any unknown token or literal): `--color-text-primary`, >= 4.5:1, pinned 11.79 light / 6.79 dark (`#d4dadb` / `#495255`) | `m-H3`: revert `.cmv-hist-row:hover` to `--color-control-bg-hover` -> reads 10.19 light / 4.85 dark (`#c7cbcb` / `#606868`: pinned numbers and hex red) |
 | H-shape | `statusContrast.spec.ts` | H1 and H2 each stand in one rule after `.cmv-setbase:hover`, head `.cmv-hist-row.target` is a `FILL_BG` rule declared before them, H2's second compound `.cmv-setbase:hover` is a `FILL_BG` rule declared before it; plain `.cmv-setbase` keeps `--color-text-muted` and `background: none`; walk prints 10 measured, 0 skipped, 0 below | intermediate compound, extra class, wrong order, or literal ink -> shape/source pin reds |
-| H-fill | `statusContrast.spec.ts` | `row-hover` resolves `--color-row-bg-hover` (`#1658790f` light / `#9ebff012` dark) via `alphaHexLiteral`, composites to `#eef3f5` / `#242f32` over `--color-bg-raised`; drifted literal skips H3–H5 (counted, walk reds); `.cmv-hist-row:hover` declares `var(--color-row-bg-hover)` BEFORE `.cmv-hist-row.target` | `m-H3` (wrong hover token) reds; `m-order` (`.cmv-hist-row:hover` moved after `.cmv-hist-row.target`) reds; drifted slot literal skips and reds |
+| H-fill | `statusContrast.spec.ts` | `row-hover` resolves `--color-row-bg-hover` (`#1658790f` light / `#9ebff012` dark) via an explicit `kind === 'row-hover'` branch in `compositeFill` reading `alphaHexLiteral` ALONE (mirroring `diff-subtle`; `'pressed'` untouched), composites to `#eef3f5` / `#242f32` over `--color-bg-raised`; a six-digit opaque hex, a token-hued `color-mix()` drift, a two-token `color-mix()` drift, `rgb()`, or `oklch()` on `--color-row-bg-hover` skips H3–H5 (counted, walk reds); `.cmv-hist-row:hover` declares `var(--color-row-bg-hover)` BEFORE `.cmv-hist-row.target` | `m-H3` (wrong hover token) reds; `m-order` (`.cmv-hist-row:hover` moved after `.cmv-hist-row.target`) reds; `m-row-hover` (per-kind `kind === 'row-hover'` guard dropped from `compositeFill` so `row-hover` falls through `fillMix` / `fillTwoMix` as `'pressed'` does): token-hued and two-token `color-mix()` drifts measure instead of skipping -> RED |
 | O1 | `designSystemLaw.fixtures.spec.ts` | 7a fixtures — **arm 3**: `.label` under `.row.on` flags for `none`, `transparent`, `background-color: transparent`, all CSS keywords (`inherit`, `initial`, `unset`, `revert`, `revert-layer`, `currentcolor`), 4-/8-digit alpha hex, `linear-gradient()`, `color-mix()`, `rgb()`, `oklch()`, multi-token shorthand, non-surface token (`--tor-diff-bg-subtle`), and `background: var(--color-bg-primary); background-color: transparent;` (last wins); passes for `var(--color-bg-*)`, `background-color: var(--color-bg-raised)`, semicolon-less trailing `var(--color-bg-canvas)`, `#fcfdfd`, `#fff`, `white`, `background: none; background-color: var(--color-bg-overlay);`, and G5 step-up; same-element `.chip.dim` (`background: none`) over `.chip` passes alone and flags if also under an unstepped fill ancestor. **Arm 2** (compound-descendant): `.row.on .label` with `background: none` or `background-color: transparent` flags; with `background` or `background-color` surface passes | `m-O1a` (blanket skip restored): `none` fixtures pass; `m-O1b` (only `none`/`transparent` rejected): gradient/alpha/keyword/wash fixtures pass; `m-O1c` (skip left ahead of arm 2): arm-2 `none` fixture passes; `m-O1d` (same-element withdrawal dropped): `.chip.dim` flags; `m-O1e` (first decl or required `;`): multi-decl / semicolon-less fixtures fail |
 | O3 | `designSystemLaw.spec.ts` | On the landing tree L21 reads 0, all 12 `known/*.json` slices empty with 0 waivers; in-memory self-checks: dropping `.cmv-hist-row.target .cmv-setbase` from `CompareModeView.vue` reads 1 naming `CompareModeView.vue` and `.cmv-setbase`; dropping `.pvt-row.target .pvt-setbase` from `ParamVariantTable.vue` reads 1 naming `ParamVariantTable.vue` and `.pvt-setbase` | `m-O1a` (blanket skip restored): both in-memory self-checks return `[]` -> RED |
-| J1 | `compare-matrix-contrast.e2e.ts` | Dedicated self-seeded project `csc-hist` (3 testruns of one testcase), light & dark, 1440 & 390: target row `.cmv-setbase` hidden at rest, secondary & >= 4.5:1 on row hover/focus, primary & >= 4.5:1 on verb box hover, axe 0 violations/0 incomplete; plain row hovered `.cmv-setbase` muted & >= 4.5:1, `.cmv-hist-run` >= 4.5:1, `.cmv-setbase:hover` primary & >= 4.5:1, axe 0 violations/0 incomplete; base row hovered axe 0 violations/0 incomplete | `m-H1` reds target-row colour; `m-H2` reds target verb box dark (4.10 / axe 4.08); `m-H3` reds dark axe on plain row (`.cmv-setbase` 4.03 + `.cmv-hist-run` 4.29) and base row (`.cmv-hist-run` 4.29) |
+| J1 | `compare-matrix-contrast.e2e.ts` | Dedicated self-seeded project `csc-hist` (3 testruns of one testcase), light & dark, 1440 & 390: target row `.cmv-setbase` hidden at rest, secondary & >= 4.5:1 on row hover/focus, primary & >= 4.5:1 on verb box hover, axe 0 violations/0 incomplete; plain row hovered `.cmv-setbase` muted & >= 4.5:1, `.cmv-hist-run` >= 4.5:1, `.cmv-setbase:hover` primary & >= 4.5:1, axe 0 violations/0 incomplete; base row hovered axe 0 violations/0 incomplete (1440 reads `.cmv-hist-run`; at 390 `.cmv-hist-run` clips to zero width beside `.cmv-hist-current`) | `m-H1` reds target-row colour; `m-H2` reds target verb box dark (4.10 / axe 4.08); `m-H3` reds dark axe on plain row at 1440 and 390 (`.cmv-setbase` 4.03 + `.cmv-hist-run` 4.29) and on `.cmv-hist-run` on the base row at 1440 (at 390 `.cmv-hist-run` clips beside `.cmv-hist-current`) |
 
 ## 6. The hazards
 
@@ -313,9 +321,9 @@ hover-measure line in the grouped step-up rule's comment updates to name
 **0 lost words**): `design-system` MODIFIED twice — "The ratchet's known
 lists are empty and the audit-cluster-2 debt is closed" (+412 words, 0
 lost, +1 scenario: 7a) and "The contrast gate's resolver, literal
-readers and walk read the cascade's own shapes" (+141 words, 0 lost, +1
+readers and walk read the cascade's own shapes" (+213 words, 0 lost, +1
 scenario: `row-hover`); `web-ui-compare` MODIFIED once — "A quiet word
-on the compare modes' filled rows reads the secondary text tier" (+660
+on the compare modes' filled rows reads the secondary text tier" (+675
 words, 0 lost, +2 scenarios: `.cmv-setbase` and `.cmv-hist-row:hover`).
 
 **UI verification (A18, A19)**: GLM-5.3 UI review over before/after

@@ -25,14 +25,21 @@ implementer's (A4). Logs under `~/.tmp-ci/csc-impl-logs/`.
 ## 1. Z3 & Z1: contrast gate cells first, then items 1 & 2 (`CompareModeView.vue`)
 
 - [ ] 1.1 In `web/tests/statusContrast.spec.ts` (Z3), add `'row-hover'`
-      -> `'--color-row-bg-hover'` to `FillKind` / `FILL_SLOT` (read
-      fail-closed through the existing `alphaHexLiteral` reader beside
-      `'pressed'`).
+      -> `'--color-row-bg-hover'` to `FillKind` / `FILL_SLOT`, and add
+      an explicit `kind === 'row-hover'` branch in `compositeFill`
+      reading `alphaHexLiteral` ALONE (mirroring `diff-subtle`'s
+      per-kind guard; leave `'pressed'` untouched so token-hued and
+      two-token `color-mix()` drifts on `--color-row-bg-hover` skip
+      instead of falling through `fillMix` / `fillTwoMix`).
 - [ ] 1.2 In `web/tests/statusContrast.spec.ts` (Z3), add the sibling
       describe block pinning `H-fill`, `H-shape`, and `H1` to `H5` (5
-      sites, 10 pairs; `SITES_3` and `CLASS_FILL_QUIET_WORDS` untouched).
-      Confirm `H1`, `H3`, `H4`, `H5`, `H-shape`, and `H-fill` RED on the
-      unedited `CompareModeView.vue`.
+      sites, 10 pairs; `H3`–`H5` each derive their row-hover fill layer
+      from `.cmv-hist-row:hover`'s own `background` declaration and
+      skip/red on any unknown token or literal; `SITES_3` and
+      `CLASS_FILL_QUIET_WORDS` untouched). Confirm `H1`, `H2`'s
+      source-law pin, `H3`, `H4`, `H5`, `H-shape`, and `H-fill` RED on
+      the unedited `CompareModeView.vue` (while `H2`'s ratio pin passes
+      until `m-H2` once `H1` lands).
 - [ ] 1.3 In `web/src/views/CompareModeView.vue` (Z1, style block alone;
       item 1): declare `.cmv-hist-row.target .cmv-setbase`
       (`--color-text-secondary`) and `.cmv-hist-row.target
@@ -103,8 +110,9 @@ implementer's (A4). Logs under `~/.tmp-ci/csc-impl-logs/`.
       beside G7 and 7b; leave the stale "custom-surface licence"
       paragraph untouched).
 - [ ] 4.2 Replay and log every mutant of design 5 (`m-H1`, `m-H2`,
-      `m-H3`, `m-order`, `m-O1a` to `m-O1e`): each reds at its named
-      pin(s), each restored green; record tails in the handoff.
+      `m-H3`, `m-order`, `m-row-hover`, `m-O1a` to `m-O1e`): each reds
+      at its named pin(s), each restored green; record tails in the
+      handoff.
 
 ## 5. Deltas and gates
 
