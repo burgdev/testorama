@@ -33740,3 +33740,51 @@ the tree clean and pushed (fd9b39ac); ONE change open (the suite's, in
 review) and two in the making. NOTHING OWED beyond the lanes. THE CUT:
 waiting on the gates, the suite's repair and the attachment's fix (the
 HIGH finding), then the owner's merge.
+
+## Beat (13:12, Dec 12): THE SECURITY SUITE's SPEC APPROVED IN ROUND 1 WITH THREE FOLDS (applied, b5e97b2e: every cell and mutant re-run live by the reviewer); its lane archived; ITS IMPLEMENTATION OPENED with the reviewer's three implementer notes
+
+THE REVIEW (GLM-5.4; round 1; PRE-REVIEW; live Chromium probes on its
+port against a symlinked clone, the port stopped and free): APPROVED-
+WITH-FOLDS, zero logic defects. WHAT IT RAN: validate strict; the
+vocabulary (3142 files; the forbidden word nought in the change); typos
+at the recorded two; the delta by a word diff (the base requirement 113
+words, the delta 592, gained 479, lost NOUGHT; no base line missing);
+the sources verified (the five import.meta.env.DEV sites all
+console.warn guards only; the styleguide's glob; every component the
+spec cites; ECharts 6.1's tooltip model at z 60, its richText content,
+zrender's text graphic). THE LIVE PROBES: the sandbox (`/nm/etc/passwd`
+403; a worktree file under /nm/ 403; a clone file 403; the relative
+`/nm/../package.json` 404 and its percent-encoded twin 404 (the WHATWG
+URL normalizes both before the prefix test): the fold's measure; a
+logo 200 with nosniff); the href-sink cells clean under go, nginx and
+none (the chip a SPAN, the good link an anchor, the two hostile links
+inert spans, no bad anchor, no console or page error, no 4xx); the
+drop-safehref mutant (the chip an A, three bad anchors, two popups);
+the tooltip cells clean under none and go (both widgets in richText
+mode with their canvas text spans at z 60: the second widget's span the
+literal image tag as TEXT; no injected image; no probe fired; no
+console error); the drop-sanitize mutant (both widgets in HTML mode, no
+text span, two to three images injected, both probes fired under none
+and two CSP violations under go); the rest as the record lists. THE
+THREE FOLDS (verbatim; four sites): the sandbox probes named truly
+(paths entering /nm/ from outside the modules root answer 403; the
+relative traversal normalizes to 404: measured); the newly refused
+against the still refused stated plain (a file inside web/ outside the
+modules root: 200 before, 403 now); the returned finding's change name
+aligned to the one opened (fix-attachment-echarts-sanitize). APPLIED by
+the guarded helper (four anchors unique; the lost words the replaced
+spans' own); the design 295 lines; validate; typos. LANDED (b5e97b2e).
+THE SPEC APPROVED AND SEALED; its lane ARCHIVED (A7). ITS
+IMPLEMENTATION OPENED (GLM-5.4; its own self-contained clone; port
+8981) WITH THE REVIEWER's THREE IMPLEMENTER NOTES (each verified live:
+Chromium's 250-entry Resource Timing buffer drops the echarts singleton
+among five thousand modules: resolve it in Node; the 600 ms pie draw
+animation can empty a too-early hover's text: sweep or poll; the report
+click leg's anchors below the viewport: scroll or click through the
+locator): the zone web/tests/security alone (the web source untouched:
+A18: no UI review owed); the proof the eight cells green with the five
+mutants red by its own replay. THE ROSTER: RUNNING three on GLM-5.4
+(the alpha's CI gates; the attachment's sanitize spec; this
+implementation). IN FLIGHT: three (the suite in code; the attachment in
+spec; the gates in code). THE CUT: waiting on all three and the owner's
+merge.
