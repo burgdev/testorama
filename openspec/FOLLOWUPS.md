@@ -32144,3 +32144,31 @@ CUT's TIP, FOR THE OWNER: f1a5764f (every change closed) or db31ec12
 running; none errored; the owner's lanes elsewhere. THE BOX: load
 falling, /home 85 percent; the demo 200 on 8670; the tree clean and
 pushed (f1a5764f).
+
+## Beat (02:08, Dec 12, the board): THE BATTERY's PART C: the dogfood legs GREEN (four of four verified); the web tests red on ONE unit cell (a polling-cadence pin: three ticks for two under a load of fifteen; ALONE SEVEN PASSED: a load-class unit flake, queued by name); the last legs running
+
+PART C (02:00, on db31ec12): dogfood-loop GREEN (the upload, the run, the
+REST verify four of four: a finished, passed testrun with its counters;
+the report viewer; the server stopped by its recorded pid), dogfood-clean
+GREEN (its state removed); _web-test: the token lint OK (121 var and 14
+quoted refs; 74 media rules on the tier lines), the vocabulary OK (3139
+files), the quarantine OK (321 spec files), the types clean, THE WHOLE
+UNIT SUITE at the recipe's ten workers: ONE FAILED of 321 files:
+tests/reportBackgroundLoading.spec.ts, a polling tick does the LIGHT
+check only (expected 3 to be 2: a cadence count under a load of
+fifteen); the chain stopped there (the recipe's web lint, the web build
+and the docs unreached). MEASURED ALONE in the battery's clone (its
+private install, one worker): the spec SEVEN PASSED: a LOAD-CLASS UNIT
+FLAKE, new to the ledger (no mention before): QUEUED BY NAME for the
+next test batch (the cadence pin's count under load). THE MASTER's
+SLIP, NAMED: the first run of the last legs named a recipe that does
+not exist (the justfile refused it; nothing ran); stopped and re-issued
+with the real ones: the web lint by hand as the recipe runs it, then
+_web-build and _docs-build (part d, 02:07). THE GATE's COMPOSITE ON
+db31ec12 so far: part A green (the build steps, THE GO BATTERY SERIAL,
+e2e); the journeys green by the landing checks' four clean-seed runs
+and the seven alone; the dogfood legs green; the web tests green save
+one load-class cell proven alone; part d running. THE BOARD: no lane of
+mine running; none errored; the owner's one lane elsewhere; the demo 200
+on 8670; the sleep inhibitor held; the tree clean and pushed (5daa95a8);
+/home 85 percent.
