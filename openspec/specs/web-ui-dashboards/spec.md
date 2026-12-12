@@ -397,12 +397,44 @@ The grid editor SHALL be keyboard-operable per the a11y law: Tab
   Config changes preview debounced at 400ms in place on the grid; a
   save 400 highlights the NAMED widget's panel inline (no hint copy).
 
+  CONSUMED ESCAPE IN THE GRID EDITOR AND CLEAN BOARD DRAFT (openspec
+  fix-product-follow-ups-batch-3, item 2: `DashboardBoardView`'s
+  `board-draft` layer stayed on `ui/layers.ts` even when clean, so
+  `layers.ts` `onEsc` marked Escape `defaultPrevented` unconditionally
+  on a clean board, while `DashboardGridEditor` `onKeydown` ignored
+  `defaultPrevented` and still deselected a focused widget behind a
+  dirty `unsaved-confirm` or an open overlay). `DashboardBoardView`'s
+  `board-draft` layer SHALL pass `escOnlyWhenDirty: true` to
+  `pushLayer` so a clean draft leaves Escape unconsumed for the grid
+  and inline editors while a dirty draft (or any popover/dialog stacked
+  above `board-draft`) consumes Escape in capture phase.
+  `DashboardGridEditor` `onKeydown` SHALL honour `e.defaultPrevented` on
+  Escape (leaving the focused widget selected when an earlier consumer
+  already handled the key), and SHALL call `e.preventDefault()` when it
+  deselects a selected widget on an unconsumed Escape (leaving Escape
+  unprevented when no widget is selected).
+
 #### Scenario: The keyboard contract
 - **WHEN** a focused widget receives ArrowDown, Shift+ArrowRight,
   Delete, Enter, or Esc
 - **THEN** it moves one cell, grows one column, is removed with an undo
   toast + announcement, opens its config, or deselects (respectively);
   a blocked move announces the block and mutates nothing
+
+#### Scenario: Consumed Escape never also deselects a focused grid widget while clean Escape still deselects
+- **WHEN** a focused selected grid widget receives Escape on a clean
+  board edit (with `board-draft` pushed via `escOnlyWhenDirty: true`),
+  and then receives Escape on a dirty board draft (where `layers.ts`
+  marks `defaultPrevented: true` and raises `unsaved-confirm`) or with
+  a popover/dialog stacked above `board-draft`
+- **THEN** the clean Escape arrives unprevented, deselects the widget,
+  and marks `defaultPrevented` (an unconsumed Escape with nothing
+  selected leaves `defaultPrevented` false), while the dirty or
+  overlay-consumed Escape leaves the widget selected
+  (`aria-current="true"`, no `select(null)` emitted); dropping
+  `escOnlyWhenDirty: true` on `board-draft` breaks clean-board
+  deselection, and dropping `e.defaultPrevented` or `e.preventDefault()`
+  in `DashboardGridEditor.onKeydown` reds the unit and journey pins
 
 #### Scenario: Undo over the draft history
 - **WHEN** the caller presses Ctrl/Cmd+Z (or Shift+Z) anywhere in edit

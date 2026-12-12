@@ -2612,6 +2612,67 @@ while a popover is pinned open:
   `DashboardBoardView`'s leave bar sits under its own dirty
   `board-draft` layer whose capture-phase `onEsc` already marks
   `defaultPrevented`, so a `defaultPrevented` guard there is forbidden.
+- DIRTY-ONLY ESCAPE LAYERS AND CONSUMED ESCAPE ON NON-EDITABLE WIDGETS
+  (openspec `fix-product-follow-ups-batch-3`, item 2): `ui/layers.ts`
+  `LayerOptions` SHALL support an optional `escOnlyWhenDirty?: boolean`
+  flag (default `false`). When the top layer on the stack sets
+  `escOnlyWhenDirty: true` and its `dirty?.()` predicate is false,
+  `onEsc` SHALL return early without calling `event.preventDefault()` or
+  `top.close()`, leaving Escape unconsumed for page-level controls and
+  inline cancels; when `top.dirty?.()` is true, `onEsc` SHALL consume
+  Escape (`event.preventDefault()`) and invoke `onDirtyAsk` as usual.
+  Every non-opt-in layer (`TorDialog`, `TorSheet`, `TorFullscreen`,
+  `TorPopover`) SHALL keep its unchanged unconditional Escape close and
+  dirty-ask behaviour, and any layer stacked above an `escOnlyWhenDirty`
+  layer (`DashboardBoardView`'s `board-draft`) SHALL continue to consume
+  Escape as the top layer. A non-editable widget handler that acts on
+  Escape (`DashboardGridEditor` `onKeydown`) SHALL return early when
+  `e.defaultPrevented` is true so a layer-consumed Escape never
+  double-acts underneath, and SHALL mark `e.preventDefault()` when it
+  deselects a selected widget.
+- NO `type="search"` INPUTS UNDER IME (openspec
+  `fix-product-follow-ups-batch-3`, item 3, carrying forward
+  `fix-house-picker-models-2` UI-F2): browser-native `<input
+  type="search">` fires a native Escape-clear even during an active IME
+  composition (`isComposing: true`), wiping typed text. No Vue template
+  under `web/src/` SHALL render `<input type="search">`; search fields
+  (`DashboardTabs` wide More popover and 390 sheet `more-search`,
+  `DefectCasesSection` `link-case-search`) SHALL render `type="text"`
+  with an explicit clear verb following `RunSwitcher`'s pattern (`v-if`
+  only when non-empty, `type="button"`, accessible `aria-label`,
+  focus returned to the input on click, `.tor-hit` + 44px coarse floor,
+  hover paint gated behind `@media (hover: hover)`).
+- INLINE ENTER COMPOSITION GUARD (openspec
+  `fix-product-follow-ups-batch-3`, item 4): an input method's Enter
+  confirms the active composition and belongs to the input method, never
+  to the host's commit handler. Both browser roads SHALL be guarded on
+  Enter: `e.isComposing` (W3C UI Events / Chromium / Firefox while
+  composition is active) AND `e.keyCode === 229` (Safari/WebKit and
+  legacy CJK IMEs where `compositionend` fires before the confirming
+  Enter `keydown`, leaving `e.isComposing` false while Vue 3's
+  `withKeys` still matches `e.key === 'Enter'`). Every text-input Enter
+  commit handler outside the excluded picker zone (`MilestonesTable`
+  wide and narrow rename, `DefectHeader` rename, `FilterGroupsEditor`
+  rename and create, `LabelKindRegistry` display-name rename,
+  `SpacesSection` space rename, `GlobalSettingsSection` name and value
+  upsert, `TemplateVarsEditor` name, value and note add,
+  `ResultsTreeSidebar` `tree-custom-label`, `LoginView` login, password
+  and device-label submit, `TorFilter` raw input commit, chip
+  value-edit, save-filter name and named-filter rename, and
+  `TorFilterLane` chip value-edit) SHALL bind on `keydown` (never
+  `keyup`, moving `SpacesSection` off `@keyup.enter`), SHALL NOT wear
+  Vue's `.prevent` modifier on the Enter binding (`.prevent` blocks IME
+  confirmation before the handler runs), SHALL return early when
+  `e.isComposing || e.keyCode === 229 || e.defaultPrevented`, and SHALL
+  call `e.preventDefault()` inside once the guard passes and the handler
+  commits. Where a guarded input sits inside a `<form>` (`LoginView`),
+  because Chromium still fires the native `<form>` `submit` event after
+  microtasks on an unprevented composing Enter, standing down in
+  `onInputEnter` SHALL arm a macrotask-scoped `imeSubmitGuard` cleared
+  in `setTimeout(..., 0)` (never `queueMicrotask`, cleaned up on
+  unmount) that `<form @submit.prevent="onFormSubmit">` honours so the
+  native submit is dropped while `keydown` stays unprevented for the OS
+  IME, real Enter submits once, and the submit button submits once.
 - Opening by keyboard (Enter, Space, the slot's `pin`) SHALL move focus
   into the panel.
 - The engine's own focus on its panel SHALL never scroll the document:
@@ -2870,6 +2931,62 @@ name.
   control in document order, a scroll container outside the panel
   skipped (the step rule applied to the entry or the landing: red)
 
+#### Scenario: A dirty-only Escape layer stands down while clean and consumes when dirty
+
+- **WHEN** a layer pushed with `escOnlyWhenDirty: true` (such as
+  `DashboardBoardView`'s `board-draft`) is the top layer on
+  `ui/layers.ts` and receives a cancelable Escape while clean, while
+  dirty, and while a standard popover or dialog is stacked above it
+- **THEN** while clean, `onEsc` leaves `event.defaultPrevented` false
+  and calls neither `close` nor `onDirtyAsk` (allowing page controls
+  such as `DashboardGridEditor` to handle Escape); while dirty, `onEsc`
+  marks `event.defaultPrevented` true and calls `onDirtyAsk`; while a
+  standard layer (`TorPopover`, `TorDialog`, `TorFullscreen`,
+  `TorSheet`) sits above it, that top layer consumes Escape and closes
+  unchanged; dropping the `escOnlyWhenDirty` check in `onEsc` consumes
+  clean Escape and reds `web/tests/ui/layers.spec.ts`
+
+#### Scenario: Search inputs preserve text under IME Escape and clear through an explicit verb
+
+- **WHEN** a user types into `DashboardTabs` `more-search` (wide More
+  popover or 390 sheet) or `DefectCasesSection` `link-case-search`,
+  starts an IME composition (`Input.imeSetComposition`), and presses
+  Escape; and when the user clicks the explicit clear verb while
+  non-empty
+- **THEN** no `<input type="search">` exists in `web/src/**/*.vue`, the
+  IME Escape leaves the typed text intact (before this change Chromium's
+  native `type="search"` cleared `"Extraka"` and `"loginka"` to `""`),
+  and clicking the clear verb empties the query and returns focus to the
+  input (absent at rest when empty, wearing `.tor-hit`, `@media (pointer:
+  coarse)` 44px width, and `@media (hover: hover)` hover paint);
+  restoring `type="search"` on any of the three inputs or dropping a
+  clear verb's coarse-floor or hover-media rule reds the unit and CDP
+  journey pins
+
+#### Scenario: Inline Enter commits stand down during IME composition
+
+- **WHEN** an active composition (`Input.imeSetComposition` with
+  `isComposing: true`), a Safari/WebKit confirming-Enter `keyCode ===
+  229` keydown, or a `defaultPrevented` Enter fires on any governed
+  house text-input Enter handler (`MilestonesTable` wide and narrow,
+  `DefectHeader`, `FilterGroupsEditor` rename and create,
+  `LabelKindRegistry`, `SpacesSection`, `GlobalSettingsSection`,
+  `TemplateVarsEditor`, `ResultsTreeSidebar` `tree-custom-label`,
+  `LoginView` including its `<form>` native submit after microtasks,
+  `TorFilter` four inputs, `TorFilterLane` value-edit); and when a real
+  uncomposed Enter (or `LoginView`'s submit button) fires instead
+- **THEN** the composing, `keyCode === 229`, and consumed Enter events
+  leave every input mounted with its draft intact, emit zero network
+  writes or navigations (on `LoginView`, `imeSubmitGuard` drops the
+  trailing native `<form>` submit while keeping `keydown` unprevented),
+  and leave `defaultPrevented` false (and `SpacesSection` ignores
+  `keyup` Enter), while a real uncomposed Enter commits once and marks
+  `defaultPrevented`; dropping `e.isComposing`, dropping `e.keyCode ===
+  229`, dropping `e.defaultPrevented`, dropping `e.preventDefault()`,
+  dropping `imeSubmitGuard` or narrowing it to `queueMicrotask`,
+  restoring `.prevent` on the Vue binding, or restoring `@keyup.enter`
+  on `SpacesSection` reds its pin
+
 ### Requirement: Law L38, one popover engine
 
 Law L38 (`web/tests/designSystemLaw.spec.ts`) SHALL flag every
@@ -3072,6 +3189,21 @@ eats the inset); the milestones table's two triggers, the wide tier's
 alone, take the house's band and a 44 wide box (the tablet's row is 54
 tall: nothing paints outside the band, the row does not grow).
 
+TOUCH HOVER STICK IS PREVENTED BY POINTER MEDIA (openspec
+fix-product-follow-ups-batch-3, item 6, extending
+`fix-phone-tier-report-and-picker-defects` item 6 on
+`TestRunGroupedList`): on touch devices (`(hover: hover)` false), the
+browser retains `:hover` on a tapped control until a tap elsewhere.
+Hover-only paint rules on measured touch-stick sites (`StyleguideView`
+`.sg-rail-btn:hover`, `base.css` `.tor-row-on.tor-row-on.tor-row-on:hover`,
+and `TorGroupLevels` `.tgl-pick:hover`, `.tgl-x:hover`,
+`.tgl-add:hover`, `.tgl-quick:hover`, joining `TestRunGroupedList`
+`.ghead-toggle:hover` and `.gnarrow:hover`) SHALL be gated behind
+`@media (hover: hover)`. Every base rule and every `:focus-visible`
+rule SHALL remain outside `@media (hover: hover)` so desktop pointer
+hover stays byte-identical, touch taps retain resting paint, and
+keyboard focus indicators stay intact on every device.
+
 #### Scenario: The floor holds at 390 with touch
 
 - **WHEN** each surface of the table renders at 390 with touch on
@@ -3140,6 +3272,11 @@ tall: nothing paints outside the band, the row does not grow).
 
 - **WHEN** the Milestones page renders its table at 1024 with touch on, in either theme
 - **THEN** the expand verb and the row menu's trigger each hit at least 44 by 44 (the trigger read once the wrap scrolls its Actions column into view) while the row keeps the height it has with a mouse; below 1024 with touch on the two triggers keep their 24 by 24 boxes (the narrow tier's rows are returned: a TorListRow budget ruling); with the coarse rule dropped both hit 24 by 24; at 1440 with a mouse both boxes are 24 by 24 as before
+
+#### Scenario: Tapped controls keep resting paint on touch while keeping hover on fine pointers
+
+- **WHEN** a user taps `.sg-rail-btn` on `/_styleguide` or `.tgl-pick` / `.tgl-add` on a grouped list at 390 with touch on (`(hover: hover)` false) in either theme, and when a mouse hovers and leaves those same controls at 1440 (`(hover: hover)` true)
+- **THEN** on touch after the tap, `.sg-rail-btn` paints its resting `.tor-row-on` background and secondary ink (not the stuck hover tint or primary ink: light `0.10` not `0.13`, dark `0.12` not `0.17`), and `.tgl-pick` / `.tgl-add` keep transparent resting backgrounds (not `--color-control-bg-hover`); on a mouse at 1440, hover paints the same wash and ink and leaving clears them; and `:focus-visible` remains outside `@media (hover: hover)` on every `TorGroupLevels` control; dropping `@media (hover: hover)` from any site restores the stuck touch paint and reds both its source pin and journey cell, while wrapping a base or `:focus-visible` rule inside `@media (hover: hover)` reds the source pin
 
 ### Requirement: The defects cells mask the seed's stamps
 

@@ -39,6 +39,17 @@ connector under one node; the track caps at ~560px. Below 1024 the
 track SHALL wrap one state per line (glyph and word whole) with the exit
 label on its own line and no connector between wrapped nodes.
 
+INLINE DEFECT RENAME SETTLES BEFORE UNMOUNT (openspec
+fix-product-follow-ups-batch-3, item 1: before this change, real Escape
+on an edited draft fired `PATCH /defects/{id}` on unmount blur at both
+1440 and 390). Cancelling an inline defect title rename via Escape
+(`DefectHeader` `cancelRename`) SHALL settle the rename BEFORE the input
+unmounts so the browser's unmount `blur` SHALL NOT send a `PATCH` for
+the cancelled draft. Committing (Enter or an uncancelled blur) SHALL
+settle before the request so unmount blur never sends a duplicate
+`PATCH`, while a failed `PATCH` SHALL clear the settled mark so the
+still-open input stays retryable.
+
 #### Scenario: the popover at the verified widths
 - **WHEN** the Change-state popover opens at 1440, 1180 or 980
 - **THEN** its bounding box lies inside the detail pane and the
@@ -61,6 +72,17 @@ label on its own line and no connector between wrapped nodes.
 - **THEN** nothing happens: the title is an h2 heading, and rename
   opens only through its pencil button or the `r` key, both seeding
   the draft from the current title
+
+#### Scenario: cancelling a defect rename never PATCHes on unmount blur
+- **WHEN** a viewer opens inline defect rename (`DefectHeader`), edits
+  the draft to a different string, and presses real Escape (at 1440
+  standalone or 390 sheet) so the input unmounts and fires `blur`
+- **THEN** zero `PATCH /defects/{id}` requests are sent and the defect
+  keeps its original title; committing via Enter sends exactly one
+  `PATCH` even when unmount `blur` follows, an uncancelled click-away
+  `blur` commits once, and a failed `PATCH` leaves the input retryable;
+  dropping the settled guard before `editing = false` restores the
+  unmount-blur `PATCH` and reds both the unit and journey pins
 
 #### Scenario: the exit reads whole, draws no false branch
 - **WHEN** the lifecycle track renders (popover or Overview rail)

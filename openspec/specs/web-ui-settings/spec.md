@@ -212,6 +212,23 @@ together, never split; under a coarse pointer each SHALL stand 44 by 44
 by its own box (design-system, "The coarse-pointer floor reaches the
 named sites"); on a fine pointer each keeps its 24 by 24 box.
 
+EDIT RIGHTS GATE GROUP ASSIGNMENT IN THE EDITOR (openspec
+fix-product-follow-ups-batch-3, item 5: the Ungrouped assign select was
+rendered for shared filters a non-maintainer could not edit, leading to
+a doomed 403 on pick, and the web `SavedFilter` type lacked `groupId`
+and `owner`). The web `SavedFilter` type (`web/src/api/types.ts`) SHALL
+declare optional `groupId` and `owner` fields matching the Go and
+OpenAPI schemas. `FilterGroupsEditor` SHALL determine per-filter edit
+rights mirroring `auth-tenancy`'s `FilterViewer.edits` (admin and
+none-mode anonymous edit all; `scope === 'personal'` is editable by its
+owner matching `myActor`; `group`, `project`, or omitted scope requires
+`canMaintainProject`; an absent/unloaded auth profile fails closed). The
+editor SHALL render the Ungrouped assign select (`NSelect`) and the
+member chip's remove trigger (`member-x`) ONLY for filters the viewer
+can edit; non-editable ungrouped filters SHALL render a quiet read-only
+caption ("Maintainer role required") with no select, and non-editable
+member chips SHALL render without a remove trigger.
+
 #### Scenario: Rename follows
 - **WHEN** a group is renamed on the settings surface
 - **THEN** every saved filter carrying the old name moves with it
@@ -232,6 +249,11 @@ named sites"); on a fine pointer each keeps its 24 by 24 box.
 
 - **WHEN** the Settings' Filters section holds groups of one, two, three and five members at 390 with touch on
 - **THEN** every row shows its three verbs on one line, right-aligned, each hit at least 44 by 44, and the row's height grows only by the verbs' line (measured: 148 to 168 for five and three members, 72 to 124 for two, 73 to 92 for one); on the tip the one-member row with a wide chip put Delete alone on a second line and every verb hit 24 by 24
+
+#### Scenario: Non-editable filters offer no Ungrouped select or chip remove
+
+- **WHEN** a developer without `project-settings:write` opens the Settings' Filters section holding their own `personal` filter alongside a `project` filter and a `group` filter (both ungrouped and assigned to a display group), or when the auth profile is absent
+- **THEN** the developer sees the Ungrouped assign select and chip remove ONLY on their own `personal` filter, sees the read-only caption ("Maintainer role required") with no select on the ungrouped `project` and `group` filters, and sees no remove button on shared member chips; a maintainer or admin sees selects and remove buttons on all editable filters (a foreign `personal` filter stays read-only to a non-admin maintainer), and an absent auth profile fails closed; dropping the `canEditFilter` gate exposes the doomed select on shared filters and reds the pin
 
 ### Requirement: Project-scoped template variables
 Template variables SHALL resolve project > global at render time (the
