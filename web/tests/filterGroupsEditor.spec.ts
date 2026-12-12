@@ -371,7 +371,7 @@ describe('FilterGroupsEditor: the group row\'s verbs are one unit and take the b
     // HAZARD 1: the buttons were MOVED, never re-created — the delete ref survives: a cancelled strip returns focus to the row's Delete verb
     const first = rows[0]!
     const del = first.findAll('.iconbtn')[2]!.element as HTMLButtonElement
-    await del.click()
+    del.click()
     await flushPromises()
     const strip = w.find(`[data-testid="fg-confirm-solo"]`)
     expect(strip.exists(), 'the strip arms in place').toBe(true)

@@ -30,6 +30,7 @@ import (
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/server"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/internal/testutil/wait"
 	"github.com/burgdev/testorama/internal/triage"
 )
 
@@ -645,19 +646,94 @@ func TestTrackerWebhookFloodGuardE2E(t *testing.T) {
 			"issue":  map[string]any{"number": 900 + i, "state": "closed", "body": "not ours"},
 		}
 	}
+	// Pre-sign all wave payloads on the test goroutine, then fire a
+	// barrier-aligned concurrent wave so the in-memory token bucket (burst 60)
+	// drains ahead of SQLite even under heavy -race contention. Workers never
+	// call t.Fatal; all assertions run on the test goroutine after done.Wait().
+	const waveSize = 80
+	type signedWebhook struct {
+		delivery string
+		raw      []byte
+		sig      string
+	}
+	wave := make([]signedWebhook, waveSize)
+	for i := range wave {
+		raw, sig := signedBody(t, payload(i))
+		wave[i] = signedWebhook{
+			delivery: fmt.Sprintf("flood-%d", i),
+			raw:      raw,
+			sig:      sig,
+		}
+	}
+	type waveResult struct {
+		code       int
+		retryAfter string
+		body       map[string]any
+		err        error
+	}
+	results := make([]waveResult, waveSize)
+	var ready, done sync.WaitGroup
+	start := make(chan struct{})
+	ready.Add(waveSize)
+	done.Add(waveSize)
+	for i := 0; i < waveSize; i++ {
+		go func(i int) {
+			defer done.Done()
+			w := wave[i]
+			req, err := http.NewRequest(http.MethodPost, e.ts.URL+"/api/v1/trackers/locked-gh/webhook",
+				bytes.NewReader(w.raw))
+			if err != nil {
+				ready.Done()
+				results[i].err = err
+				return
+			}
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-Hub-Signature-256", w.sig)
+			req.Header.Set("X-GitHub-Delivery", w.delivery)
+			ready.Done()
+			<-start
+			resp, err := e.client.Do(req)
+			if err != nil {
+				results[i].err = err
+				return
+			}
+			rawBody, readErr := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if readErr != nil {
+				results[i].err = readErr
+				return
+			}
+			var out map[string]any
+			_ = json.Unmarshal(rawBody, &out)
+			results[i] = waveResult{
+				code:       resp.StatusCode,
+				retryAfter: resp.Header.Get("Retry-After"),
+				body:       out,
+			}
+		}(i)
+	}
+	ready.Wait()
+	close(start)
+	done.Wait()
+
 	ok, limited := 0, 0
-	for i := 0; i < 70; i++ {
-		code, body := e.webhook(t, "locked-gh", fmt.Sprintf("flood-%d", i), payload(i), "")
-		switch code {
+	for i, r := range results {
+		if r.err != nil {
+			t.Fatalf("flood hit %d transport error: %v", i, r.err)
+		}
+		switch r.code {
 		case 200:
 			ok++
 		case 429:
 			limited++
-			if mstr(t, body, "error") != "rate-limited" {
-				t.Fatalf("429 envelope: %v", body)
+			if mstr(t, r.body, "error") != "rate-limited" {
+				t.Fatalf("429 envelope: %v", r.body)
+			}
+			if r.retryAfter == "" {
+				t.Fatalf("429 hit %d missing Retry-After header", i)
 			}
 		default:
-			t.Fatalf("flood hit %d: unexpected %d %v", i, code, body)
+			t.Fatalf("flood hit %d: unexpected %d %v", i, r.code, r.body)
 		}
 	}
 	if ok < 50 {
@@ -666,12 +742,28 @@ func TestTrackerWebhookFloodGuardE2E(t *testing.T) {
 	if limited < 5 {
 		t.Fatalf("flood beyond the burst must 429, got %d", limited)
 	}
-	// Capacity refills: after a quiet second a legit delivery lands again.
-	time.Sleep(1100 * time.Millisecond)
-	code, body := e.webhook(t, "locked-gh", "flood-after", payload(99), "")
-	if code != 200 || dataMap(t, body)["duplicate"] == true {
-		t.Fatalf("post-backoff delivery: %d %v", code, body)
-	}
+	// Capacity refills: poll unique delivery ids until a token refills and a
+	// legit delivery lands again (429s are shed before dedupe and preserve
+	// fractional refill in ipLimiter.Allow).
+	// quiet box (non-race and -race): 1.1s (60/min = 1 token/s; TestTrackerWebhookFloodGuardE2E, 2026-12-12);
+	// 20x (22s) covers a 20-hog saturated -race run.
+	attempt := 0
+	wait.For(t, wait.Bound{
+		What:     "webhook flood bucket refills and admits a fresh delivery",
+		Quiet:    1100 * time.Millisecond,
+		Multiple: 20,
+		Every:    100 * time.Millisecond,
+	}, func() bool {
+		attempt++
+		code, body := e.webhook(t, "locked-gh", fmt.Sprintf("flood-after-%d", attempt), payload(99+attempt), "")
+		if code == http.StatusTooManyRequests {
+			return false
+		}
+		if code != http.StatusOK || dataMap(t, body)["duplicate"] == true {
+			t.Fatalf("post-backoff delivery %d: %d %v", attempt, code, body)
+		}
+		return true
+	})
 }
 
 // --- scopes --------------------------------------------------------------------------

@@ -132,6 +132,29 @@ function counts() {
 
 const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
+// Pre-import both the report view and its lazy RunOverviewView child at module
+// load so cold transform cost never rides cell 1's timeout or races before = counts().
+const TestRunReportView = (await import('@/views/TestRunReportView.vue')).default
+await import('@/components/report/RunOverviewView.vue')
+
+/** real wall-clock timer captured before vi.useFakeTimers() for yielding to any
+ *  in-flight async component chunk load without advancing fake time past t = 0 */
+const realSetTimeout = globalThis.setTimeout
+/** original global fetch captured once at module load for L8 restore proof */
+const ORIGINAL_FETCH = globalThis.fetch
+
+/** AbortSignal-aware pending SSE stream stub: keeps useLiveStore().connect()
+ *  quietly pending instead of dialing loopback and tripping _startPolling(). */
+function pendingSseFetch(_input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return new Promise<Response>((_resolve, reject) => {
+    const abort = () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }))
+    if (init?.signal?.aborted) {
+      abort()
+      return
+    }
+    init?.signal?.addEventListener('abort', abort, { once: true })
+  })
+}
 
 /** the wrapper mounted by mountReport — afterEach unmounts it even
  * when a test fails mid-body (the load-hardening cleanup below) */
@@ -142,18 +165,35 @@ async function settle() {
   for (let i = 0; i < 4; i++) await vi.advanceTimersByTimeAsync(0)
 }
 
+/** settle until ReportDetailBody's async RunOverviewView child has fired and
+ *  settled its boot fetches (/dashboards/data + /testruns/l1) at fake t = 0. */
+async function settleOverviewBoot() {
+  for (let i = 0; i < 40; i++) {
+    await settle()
+    if (
+      apiMock.mock.calls.some(([u]) => String(u).includes('/dashboards/data')) &&
+      counts().summary >= 2
+    ) {
+      await settle()
+      return
+    }
+    await new Promise<void>((r) => realSetTimeout(r, 5))
+  }
+  throw new Error('mountReport: RunOverviewView boot fetch (/dashboards/data) did not settle')
+}
+
 async function mountReport() {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
-  const View = (await import('@/views/TestRunReportView.vue')).default
-  const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
+  const w = mount(TestRunReportView, { global: { plugins: [router] }, attachTo: document.body })
   activeWrapper = w
-  await settle()
+  await settleOverviewBoot()
   return { w, router }
 }
 
 beforeEach(() => {
   vi.useFakeTimers()
+  globalThis.fetch = vi.fn(pendingSseFetch) as typeof globalThis.fetch
   setActivePinia(createPinia())
   runState = { ...runState, lifecycle: 'finished', counters: { ...FINISHED_COUNTS } }
   mockApi()
@@ -171,6 +211,8 @@ afterEach(() => {
     /* the test already unmounted it — nothing to do */
   }
   activeWrapper = null
+  globalThis.fetch = ORIGINAL_FETCH
+  expect(globalThis.fetch).toBe(ORIGINAL_FETCH)
   vi.useRealTimers()
   document.body.innerHTML = ''
   sessionStorage.clear()
@@ -207,9 +249,14 @@ describe('finished runs: cheap-check first, cadence-gated (3.1, 3.4)', () => {
     const { w } = await mountReport()
     await vi.advanceTimersByTimeAsync(300)
     const before = counts()
-    // the view's OWN interval (healthy SSE fires no periodic
-    // advisories — the view owns the finished-run cadence)
-    await vi.advanceTimersByTimeAsync(45_000)
+    // finishedTimer starts at fake t = 0 inside mountReport(); advancing
+    // 44,699 ms after the 300 ms boot settle reaches t = 44,999 (1 ms before
+    // the 45 s tick) — zero summary checks may fire before the tick.
+    await vi.advanceTimersByTimeAsync(44_699)
+    expect(counts().summary).toBe(before.summary)
+    // +1 ms lands on t = 45,000: the view's OWN interval ticks once (healthy
+    // SSE fires no periodic advisories — the view owns the finished-run cadence).
+    await vi.advanceTimersByTimeAsync(1)
     const after = counts()
     expect(after.summary).toBe(before.summary + 1)
     expect(after.list).toBe(before.list)

@@ -660,7 +660,7 @@ for (const tier of CHIP_TIERS) {
             await modal.getByTestId('tor-fullscreen-close').click()
             await expect.soft(modal, `${where}: the × closes the fullscreen`).toBeHidden()
           }
-          await clean(`${where}: zero failed fetches`)
+          clean(`${where}: zero failed fetches`)
         })
       })
     }

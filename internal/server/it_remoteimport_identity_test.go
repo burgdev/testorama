@@ -27,6 +27,7 @@ import (
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/server"
+	"github.com/burgdev/testorama/internal/testutil/wait"
 )
 
 // upRefPattern pins the server-assigned ref format: UP- + exactly 8
@@ -76,6 +77,40 @@ func projectImportStatus(t *testing.T, c importClient, project, jobID, want stri
 	}
 	t.Fatalf("project import job %s never reached %q within %s (last: %v)", jobID, want, timeout, last)
 	return nil
+}
+
+// projectImportStatusWait polls the PROJECT-scoped job status route through
+// wait.For until the wanted status, returning the final data payload. When
+// the wait fails, t.Cleanup logs the last job payload alongside wait.For's
+// bound/quiet/multiple line.
+func projectImportStatusWait(t *testing.T, c importClient, project, jobID, want string, b wait.Bound) map[string]any {
+	t.Helper()
+	var last map[string]any
+	var done bool
+	t.Cleanup(func() {
+		if !done && t.Failed() {
+			t.Logf("project import job %s never reached %q (last: %v)", jobID, want, last)
+		}
+	})
+	wait.For(t, b, func() bool {
+		resp, err := c.client.Get(c.base + "/api/v1/projects/" + project + "/remote-import/" + jobID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var parsed map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&parsed)
+		_ = resp.Body.Close()
+		if resp.StatusCode == 200 {
+			data, _ := parsed["data"].(map[string]any)
+			last = data
+			if s, _ := data["status"].(string); s == want {
+				done = true
+				return true
+			}
+		}
+		return false
+	})
+	return last
 }
 
 // enqueueProjectImport POSTs the project-scoped route and returns the job
@@ -170,7 +205,14 @@ func TestRemoteImportIdentityExecutorDerived(t *testing.T) {
 	src, _ := listingSource(t, dir)
 
 	jobID, _ := enqueueProjectImport(t, c, "imp", `{"url":"`+src.URL+`/"}`)
-	final := projectImportStatus(t, c, "imp", jobID, "done", 60*time.Second)
+	// quiet box (-race): 6.6s wait (461ms non-race; TestRemoteImportIdentityExecutorDerived, 2026-12-12);
+	// 50x (5m50s) covers a 20-hog saturated -race run (65.3s measured).
+	final := projectImportStatusWait(t, c, "imp", jobID, "done", wait.Bound{
+		What:     "project import job reaches done",
+		Quiet:    7 * time.Second,
+		Multiple: 50,
+		Every:    50 * time.Millisecond,
+	})
 	if got, _ := final["ref"].(string); got != "late-job#9" {
 		t.Fatalf("ref = %q, want executor-derived late-job#9 (the probe must beat the late batch): %v", got, final)
 	}

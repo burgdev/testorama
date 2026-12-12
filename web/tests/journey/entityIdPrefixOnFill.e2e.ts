@@ -679,7 +679,7 @@ for (const theme of ['light', 'dark'] as const) {
           await expectPrefix(root, '--color-text-secondary', `${cell} (b) the pointer's cursor row`)
           await page.mouse.move(2, 2)
         }
-        await clean(`${cell} (a), (b): zero failed fetches`)
+        clean(`${cell} (a), (b): zero failed fetches`)
       })
 
       test('(c): the match row reads the secondary token at rest and (a fine pointer) under the pointer, at AA; its kind badge the accent ink at rest and the nav active ink under the pointer, at AA, axe firing on nothing', async ({ page, clean }) => {
@@ -738,7 +738,7 @@ for (const theme of ['light', 'dark'] as const) {
         } else {
           console.log(`eid-prefix ${cell} (c): no hover on a coarse pointer (the rest pair is this cell's)`)
         }
-        await clean(`${cell} (c): zero failed fetches`)
+        clean(`${cell} (c): zero failed fetches`)
       })
 
       test("(d): the Defects tab's row reads the muted token at rest, the secondary token on hover, on keyboard focus and on select", async ({ page, clean }) => {
@@ -784,7 +784,7 @@ for (const theme of ['light', 'dark'] as const) {
         await shotBox(page, (await row.locator('xpath=ancestor::ul[1]').first().boundingBox())!, shot)
         console.log(`shot ${cell} (d): ${shotFocus} ; ${shot}`)
         console.log(`eid-prefix ${cell} (d): ${states.join(' | ')}`)
-        await clean(`${cell} (d): zero failed fetches`)
+        clean(`${cell} (d): zero failed fetches`)
       })
 
       if (finePointer(width)) {
@@ -856,7 +856,7 @@ for (const theme of ['light', 'dark'] as const) {
           expect(pixelRatio!, `${cell} (e): the prefix over the chip's own pixel at least 4.5:1`).toBeGreaterThanOrEqual(AA)
           expect(Math.abs(pixelRatio! - hovered.ratio!), `${cell} (e): the compositing and the pixel agree to a sixth (${hovered.ratio} vs ${pixelRatio})`).toBeLessThanOrEqual(0.17)
           console.log(`shot ${cell} (e): ${shot} ; ${shotPressed}`)
-          await clean(`${cell} (e): zero failed fetches`)
+          clean(`${cell} (e): zero failed fetches`)
         })
 
         // ── fix-narrow-tier-overflow ───────────────────────────────────────
@@ -901,7 +901,7 @@ for (const theme of ['light', 'dark'] as const) {
           await expectGrammarFace(textCopy, "the styleguide's text-mode copy", [95, 12])
           await expectGrammarFace(page.locator('[data-testid="styleguide"] a.tor-eid-link').first(), 'the link mode (the same before and after)', [80, 12])
           await expectGrammarFace(page.locator('[data-testid="styleguide"] span.tor-eid:not(.tor-eid-plain)').first(), 'the plain id (the control)', [80, 12])
-          await clean(`${cell} (f): zero failed fetches`)
+          clean(`${cell} (f): zero failed fetches`)
         })
 
         test('(g) P7.2: a ghost verb\'s own hover keeps the family\'s margin on any ground: the pointer on the cursor row\'s verb reads 7.0 or more (dark about 7.08; the tip 4.5028), light about 10.23; the Milestones page\'s "Show archived" under the pointer reads dark #465050, light #ced4d5', async ({ page, clean }) => {
@@ -967,7 +967,7 @@ for (const theme of ['light', 'dark'] as const) {
           expect(canvasRest.surface?.toLowerCase(), `${cell} (g): at rest the canvas ghost keeps its rest box`).toBe(theme === 'dark' ? '#2d3332' : '#d6dcdd')
           expect(canvasRest.ratio!, `${cell} (g): at rest the canvas ghost reads the secondary tier`).toBeGreaterThan(4.5)
           await page.mouse.move(2, 2)
-          await clean(`${cell} (g): zero failed fetches`)
+          clean(`${cell} (g): zero failed fetches`)
         })
       }
     })

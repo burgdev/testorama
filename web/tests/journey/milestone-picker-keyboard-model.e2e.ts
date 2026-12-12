@@ -672,7 +672,7 @@ for (const theme of ['light', 'dark'] as const) {
         }
         await page.keyboard.press('Escape')
         await expectClosed(page, `${cell}: Escape`)
-        await clean(`${cell}: zero failed fetches`)
+        clean(`${cell}: zero failed fetches`)
       })
     })
   }
@@ -727,7 +727,7 @@ test('pin 1, the lane: the unassigned runs lane picker lands on the field; Tab c
   expect.soft(new Set(shared.fields).size, `${cell}: each field controls a listbox of its own`).toBe(shared.fields.length)
   await page.keyboard.press('Escape')
   await ensureClosed(page)
-  await clean(`${cell}: zero failed fetches`)
+  clean(`${cell}: zero failed fetches`)
 })
 
 // ── pins 4 to 8 at 1440, in both themes ───────────────────────────────────
@@ -799,7 +799,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.keyboard.press('Escape')
       await expectClosed(page, `${cell}: Escape`)
       expect(writes(), `${cell}: nothing else was written`).toHaveLength(1)
-      await clean(`${cell}: zero failed fetches (the assigned run)`)
+      clean(`${cell}: zero failed fetches (the assigned run)`)
 
       // an unassigned run: the open with its rows cached; nothing named, Enter quiet, the run stays unassigned
       const freeTrigger = await gotoRun(page, PROJECT, world.free)
@@ -829,7 +829,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect(await assignmentOf(request, PROJECT, world.free), `${cell}: the run stays unassigned, read through the API`).toBeNull()
       await page.keyboard.press('Escape')
       await expectClosed(page, `${cell}: Escape`)
-      await clean(`${cell}: zero failed fetches (the free run)`)
+      clean(`${cell}: zero failed fetches (the free run)`)
     })
 
     test('pin 5: the cursor belongs to an option across a search, typed and cleared a letter at a time; the create option creates and assigns', async ({ page, request, clean }) => {
@@ -897,7 +897,7 @@ for (const theme of ['light', 'dark'] as const) {
       // the write is reset through the API (hazard 9); the created milestone is the journey's own and goes
       await resetAssigned(request)
       await request.delete(`${api(PROJECT)}/milestones/${encodeURIComponent(newId!)}`)
-      await clean(`${cell}: zero failed fetches`)
+      clean(`${cell}: zero failed fetches`)
     })
 
     test('pin 6: from nowhere the first and the last, the walk wraps, the cursor row scrolls into view; a held Enter is quiet', async ({ page, request, clean }) => {
@@ -978,7 +978,7 @@ for (const theme of ['light', 'dark'] as const) {
       const clear = await request.post(milestoneUrl(PROJECT, world.free), { data: { milestoneId: '' } })
       expect(clear.ok(), `${cell}: the free run's assignment is reset through the API`).toBe(true)
       expect(await assignmentOf(request, PROJECT, world.free), `${cell}: the free run is unassigned again`).toBeNull()
-      await clean(`${cell}: zero failed fetches`)
+      clean(`${cell}: zero failed fetches`)
     })
 
     test('pin 7: a pointer press keeps the field focus: the gap between two rows, the content own padding beside the list; a row press commits', async ({ page, request, clean }) => {
@@ -1047,7 +1047,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect((await assignmentOf(request, PROJECT, world.free))?.name, `${cell}: the write read back through the API`).toBe(rowName)
       const clear = await request.post(milestoneUrl(PROJECT, world.free), { data: { milestoneId: '' } })
       expect(clear.ok(), `${cell}: the free run's assignment is reset through the API`).toBe(true)
-      await clean(`${cell}: zero failed fetches`)
+      clean(`${cell}: zero failed fetches`)
     })
 
     test('pin 8, the load: an assigned run first open with the lazy answer HELD: no listbox, expanded false, nothing named; ArrowDown, Enter and a typed letter quiet, the assignment untouched; the answer lands and hands the cursor home', async ({ page, request, clean }) => {
@@ -1101,7 +1101,7 @@ for (const theme of ['light', 'dark'] as const) {
       await scanPanel(page, theme, `${cell}: the answer landed`)
       await page.keyboard.press('Escape')
       await expectClosed(page, `${cell}: Escape`)
-      await clean(`${cell}: zero failed fetches`)
+      clean(`${cell}: zero failed fetches`)
     })
 
     test('pin 8: the empty state on the journey own project: expanded false, nothing named, Enter quiet; the create row raised on the empty note is named, the one selected, and Enter creates and assigns', async ({ page, request, clean }) => {
@@ -1179,7 +1179,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect(cleared.ok(), `${cell}: the run's assignment is reset through the API`).toBe(true)
       const gone = await request.delete(`${api(world.emptyProject)}/milestones/${encodeURIComponent(createdBody.data!.id)}`)
       expect(gone.ok(), `${cell}: the created milestone is removed through the API`).toBe(true)
-      await clean(`${cell}: zero failed fetches`)
+      clean(`${cell}: zero failed fetches`)
     })
   })
 }
@@ -1254,7 +1254,7 @@ for (const theme of ['light', 'dark'] as const) {
           expect(read.accessible, `${cell}: the row's accessible text carries the whole name`).toContain(LONG_NAME)
           // THE ROW's HEIGHT a short name's (one line: the ellipsis holds it)
           expect(Math.abs(read.height - shortHeight), `${cell}: the long row's height (${read.height}) is a short row's (${shortHeight})`).toBeLessThanOrEqual(0.5)
-          await clean(`${cell}: zero failed fetches`)
+          clean(`${cell}: zero failed fetches`)
         } finally {
           if (made) {
             const del = await request.delete(`${api(PROJECT)}/milestones/${encodeURIComponent(made)}`)

@@ -19,28 +19,25 @@ import { categoryAxisLabel } from '@/lib/dashboardCharts'
 
 const src = (p: string) => readFileSync(join(import.meta.dirname, '..', p), 'utf8')
 
-/** THE RULE READER (fix-micro-2026-12-11 item 1; the first batch's class,
- *  fix-test-mechanics-batch design section 1, the quick rail's shape):
- *  the SFC's style text with its comments gone, walked by balanced
- *  braces into rules; an at-rule's block is walked under its prelude
- *  (`under`, '' at the base), so a rule read here stands where it is
- *  written. A pin binds what it asserts to THE RULE THAT HOLDS IT — the
- *  selector's comma members and the declaration in that rule's body —
- *  never to a regular expression over characters: the old pin matched
- *  the selector list's TEXT up to `{`, and the compare landing
- *  (5f64aaa2) added a third comma part to the rule it pinned; the
- *  product stood, the pin was the stale one. */
-function styleRules(file: string): { selector: string; under: string; body: string }[] {
-  const sfc = src(file)
-  const text = Array.from(sfc.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g), (m) => m[1])
-    .join('\n')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-  const out: { selector: string; under: string; body: string }[] = []
+type CssRule = { selector: string; under: string; body: string }
+
+/** Walk comment-stripped CSS text by balanced braces into rules; an at-rule's
+ *  block (@media, @container, @supports) is walked under its prelude (`under`,
+ *  '' at the base), while standalone at-statements terminated by `;` are
+ *  skipped cleanly. */
+function parseCssRules(css: string): CssRule[] {
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const out: CssRule[] = []
   const walk = (t: string, under: string): void => {
     let i = 0
     while (i < t.length) {
       const open = t.indexOf('{', i)
       if (open === -1) break
+      const semi = t.indexOf(';', i)
+      if (semi !== -1 && semi < open && t.slice(i, semi).trim().startsWith('@')) {
+        i = semi + 1
+        continue
+      }
       const selector = t.slice(i, open).trim()
       let depth = 1
       let j = open + 1
@@ -61,6 +58,29 @@ function styleRules(file: string): { selector: string; under: string; body: stri
   return out
 }
 
+/** THE RULE READER (fix-micro-2026-12-11 item 1; the first batch's class,
+ *  fix-test-mechanics-batch design section 1, the quick rail's shape):
+ *  the SFC's style text with its comments gone, walked by balanced
+ *  braces into rules; an at-rule's block is walked under its prelude
+ *  (`under`, '' at the base), so a rule read here stands where it is
+ *  written. A pin binds what it asserts to THE RULE THAT HOLDS IT — the
+ *  selector's comma members and the declaration in that rule's body —
+ *  never to a regular expression over characters: the old pin matched
+ *  the selector list's TEXT up to `{`, and the compare landing
+ *  (5f64aaa2) added a third comma part to the rule it pinned; the
+ *  product stood, the pin was the stale one. */
+function styleRules(file: string): CssRule[] {
+  const sfc = src(file)
+  const text = Array.from(sfc.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g), (m) => m[1]).join('\n')
+  return parseCssRules(text)
+}
+
+/** THE RULE READER over a standalone `.css` file (fix-test-mechanics-batch-3
+ *  item 5): the same comment-stripping balanced-brace walker as `styleRules`. */
+function cssRules(file: string): CssRule[] {
+  return parseCssRules(src(file))
+}
+
 /** a selector list's comma members, each trimmed and its white space folded */
 const commaMembers = (selector: string): string[] =>
   selector.split(',').map((m) => m.replace(/\s+/g, ' ').trim())
@@ -76,6 +96,24 @@ const declarations = (body: string): [string, string][] =>
       const colon = d.indexOf(':')
       return [d.slice(0, colon).trim(), d.slice(colon + 1).trim()]
     })
+
+/** assert one base-level rule (`under === ''`) whose `commaMembers` match
+ *  `selector` carries every `[property, value]` pair in `decls` */
+function expectBaseRule(
+  rules: CssRule[],
+  file: string,
+  selector: string | ((member: string) => boolean),
+  decls: [string, string][],
+  label = typeof selector === 'string' ? selector : 'matching selector',
+): void {
+  const match = typeof selector === 'string' ? (m: string) => m === selector : selector
+  const matched = rules.filter((r) => r.under === '' && commaMembers(r.selector).some(match))
+  expect(matched.map((r) => r.selector), `${file}: ${label} rule, at the base`).toHaveLength(1)
+  const got = declarations(matched[0]!.body)
+  for (const decl of decls) {
+    expect(got, `${file}: ${label} declarations`).toContainEqual(decl)
+  }
+}
 
 // ── R0-a: the muted-on-fill step (every ruled site) ────────────────────
 
@@ -139,15 +177,21 @@ describe('R0-a — muted text steps to secondary on fills (S-C3 #2–#6, #8, #10
   })
 
   it('S-C3 #4: the BaseTrigger meta takes the weight step (secondary 400 beside the label 500)', () => {
-    const css = src('src/components/report/compare/BaseTrigger.vue')
-    expect(css).toMatch(/\.bt-meta\s*{[^}]*color:\s*var\(--color-text-secondary\);[^}]*font-weight:\s*400/s)
-    expect(css).toMatch(/\.bt-label\s*{[^}]*font-weight:\s*500/s)
+    const file = 'src/components/report/compare/BaseTrigger.vue'
+    const rules = styleRules(file)
+    expectBaseRule(rules, file, '.bt-meta', [
+      ['color', 'var(--color-text-secondary)'],
+      ['font-weight', '400'],
+    ])
+    expectBaseRule(rules, file, '.bt-label', [['font-weight', '500']])
   })
 
   it('S-C3 #2 (dark half): .pvt-base reads the ACTIVE accent token (R0-d rides it)', () => {
-    expect(src('src/components/report/compare/ParamVariantTable.vue')).toMatch(
-      /\.pvt-base\s*{[^}]*background:\s*var\(--color-accent-bg-subtle\);[^}]*color:\s*var\(--color-nav-item-text-active\)/s,
-    )
+    const file = 'src/components/report/compare/ParamVariantTable.vue'
+    expectBaseRule(styleRules(file), file, '.pvt-base', [
+      ['background', 'var(--color-accent-bg-subtle)'],
+      ['color', 'var(--color-nav-item-text-active)'],
+    ])
   })
 })
 
@@ -162,10 +206,15 @@ describe('R0-b — quieter text picks a token, never opacity', () => {
   })
 
   it('the diff context line reads the muted TOKEN (the law-caught site beyond the ruling list)', () => {
-    expect(src('src/components/report/compare/AttachmentPairView.vue')).not.toMatch(/\.pair-teaser-line\.ctx\s*{[^}]*opacity/s)
-    expect(src('src/components/report/compare/AttachmentPairView.vue')).toMatch(
-      /\.pair-teaser-line\.ctx \.pair-teaser-text\s*{[^}]*color:\s*var\(--color-text-muted\)/s,
-    )
+    const file = 'src/components/report/compare/AttachmentPairView.vue'
+    const rules = styleRules(file)
+    const ctxOpacity = rules
+      .filter((r) => commaMembers(r.selector).includes('.pair-teaser-line.ctx'))
+      .flatMap((r) => declarations(r.body).filter(([prop]) => prop === 'opacity'))
+    expect(ctxOpacity, `${file}: .pair-teaser-line.ctx declares no opacity`).toEqual([])
+    expectBaseRule(rules, file, '.pair-teaser-line.ctx .pair-teaser-text', [
+      ['color', 'var(--color-text-muted)'],
+    ])
   })
 })
 
@@ -173,18 +222,24 @@ describe('R0-b — quieter text picks a token, never opacity', () => {
 
 describe('S-C3 #7 — the unbound var(--color-status-*) tokens are rebound', () => {
   it('ConnectionDataSection: danger/passed/broken read the real roles (no raw hex fallbacks)', () => {
-    const css = src('src/components/preferences/ConnectionDataSection.vue')
-    expect(css).toMatch(/button\.danger\s*{[^}]*color:\s*var\(--color-intent-danger-text\)/s)
-    expect(css).toMatch(/\.status-chip\[data-state='synced'\]\s*{[^}]*color:\s*var\(--color-status-passed-text\)/s)
-    expect(css).toMatch(/\.status-chip\[data-state='offline'\]\s*{[^}]*color:\s*var\(--color-status-broken-text\)/s)
-    expect(css).not.toContain('#c0392b')
+    const file = 'src/components/preferences/ConnectionDataSection.vue'
+    const rules = styleRules(file)
+    expectBaseRule(rules, file, 'button.danger', [['color', 'var(--color-intent-danger-text)']])
+    expectBaseRule(rules, file, ".status-chip[data-state='synced']", [
+      ['color', 'var(--color-status-passed-text)'],
+    ])
+    expectBaseRule(rules, file, ".status-chip[data-state='offline']", [
+      ['color', 'var(--color-status-broken-text)'],
+    ])
+    expect(src(file)).not.toContain('#c0392b')
   })
 
   it('ProfilePasswordSection: the field error reads the intent danger token', () => {
-    const css = src('src/components/preferences/ProfilePasswordSection.vue')
-    expect(css).toMatch(/\.field-error\s*{[^}]*color:\s*var\(--color-intent-danger-text\)/s)
-    expect(css).toMatch(/\.field-ok\s*{[^}]*color:\s*var\(--color-status-passed-text\)/s)
-    expect(css).not.toContain('#c0392b')
+    const file = 'src/components/preferences/ProfilePasswordSection.vue'
+    const rules = styleRules(file)
+    expectBaseRule(rules, file, '.field-error', [['color', 'var(--color-intent-danger-text)']])
+    expectBaseRule(rules, file, '.field-ok', [['color', 'var(--color-status-passed-text)']])
+    expect(src(file)).not.toContain('#c0392b')
   })
 })
 
@@ -192,30 +247,43 @@ describe('S-C3 #7 — the unbound var(--color-status-*) tokens are rebound', () 
 
 describe('R0-d — dark nav-item-text-active steps to spring-400 (S-C3 #9)', () => {
   it('brand.css: the dark block binds spring-400, light keeps teal-700, links/rings keep spring-500', () => {
-    const css = src('src/styles/brand.css')
-    const dark = css.slice(css.indexOf(":root[data-theme='dark']"))
-    expect(dark).toMatch(/--color-nav-item-text-active:\s*var\(--tor-spring-400\)/)
-    expect(dark).toMatch(/--color-link-text:\s*var\(--tor-spring-500\)/)
-    expect(dark).toMatch(/--color-focus-ring:\s*var\(--tor-spring-500\)/)
-    const light = css.slice(css.indexOf(":root:not([data-theme='dark'])"))
-    expect(light).toMatch(/--color-nav-item-text-active:\s*var\(--tor-teal-700\)/)
+    const file = 'src/styles/brand.css'
+    const rules = cssRules(file)
+    expectBaseRule(rules, file, ":root[data-theme='dark']", [
+      ['--color-nav-item-text-active', 'var(--tor-spring-400)'],
+      ['--color-link-text', 'var(--tor-spring-500)'],
+      ['--color-focus-ring', 'var(--tor-spring-500)'],
+    ])
+    expectBaseRule(rules, file, ":root:not([data-theme='dark'])", [
+      ['--color-nav-item-text-active', 'var(--tor-teal-700)'],
+    ])
   })
 
   it('the viewer mirror carries the same binding (the SYNC LAW)', () => {
-    const css = src('../internal/reports/assets/brand.css')
-    // the viewer mirror writes [data-theme=dark] UNQUOTED (the SYNC
-    // LAW's own note) — match from the dark block, quote-optional
-    const dark = css.slice(css.search(/:root\[data-theme=?["']?dark["']?\]/))
-    expect(dark).toMatch(/--color-nav-item-text-active:\s*var\(--tor-spring-400\)/)
+    const file = '../internal/reports/assets/brand.css'
+    // the viewer mirror allows [data-theme=dark] quote-optional (the SYNC
+    // LAW's own note) — match the parsed base block by exact selector member
+    const isDarkRoot = (m: string) => /^:root\[data-theme=["']?dark["']?\]$/.test(m)
+    expectBaseRule(
+      cssRules(file),
+      file,
+      isDarkRoot,
+      [['--color-nav-item-text-active', 'var(--tor-spring-400)']],
+      ":root[data-theme='dark']",
+    )
   })
 
   it('the segmented actives read the token (the composite the audit measured at 4.35 dark)', () => {
-    expect(src('src/components/settings/ResolutionPolicyForm.vue')).toMatch(
-      /\.mode\.on\s*{[^}]*background:\s*var\(--color-nav-item-bg-active\);[^}]*color:\s*var\(--color-nav-item-text-active\)/s,
-    )
-    expect(src('src/components/settings/CaseVersionLabelForm.vue')).toMatch(
-      /\.qual\.on\s*{[^}]*background:\s*var\(--color-nav-item-bg-active\);[^}]*color:\s*var\(--color-nav-item-text-active\)/s,
-    )
+    const policy = 'src/components/settings/ResolutionPolicyForm.vue'
+    expectBaseRule(styleRules(policy), policy, '.mode.on', [
+      ['background', 'var(--color-nav-item-bg-active)'],
+      ['color', 'var(--color-nav-item-text-active)'],
+    ])
+    const version = 'src/components/settings/CaseVersionLabelForm.vue'
+    expectBaseRule(styleRules(version), version, '.qual.on', [
+      ['background', 'var(--color-nav-item-bg-active)'],
+      ['color', 'var(--color-nav-item-text-active)'],
+    ])
   })
 })
 
@@ -294,14 +362,27 @@ describe('I2 — the compact chart-axis law (labels never rotate ≤640)', () =>
 
 describe('I3 — TorInlineForm owns the well grammar (S-C3 #11 at the root)', () => {
   it('the primitive: raised well + dashed border, secondary labels/hints, the control fill', () => {
-    const css = src('src/components/ui/TorInlineForm.vue')
-    expect(css).toMatch(/\.tor-iff\s*{[^}]*background:\s*var\(--color-bg-raised\)/s)
-    expect(css).toMatch(/border:\s*1px dashed var\(--color-border-default\)/)
-    expect(css).toMatch(/:deep\(\.tor-iff-field > span\)\s*{[^}]*color:\s*var\(--color-text-secondary\)[^}]*font-weight:\s*500/s)
-    expect(css).toMatch(/:deep\(\.tor-iff-field > span em\)\s*{[^}]*font-weight:\s*400/s)
-    expect(css).toMatch(/:deep\(\.tor-iff-in\)\s*{[^}]*background:\s*var\(--color-control-bg\)/s)
-    // R0-b: no opacity anywhere in the primitive
-    expect(css).not.toMatch(/opacity:\s*0?\.\d/)
+    const file = 'src/components/ui/TorInlineForm.vue'
+    const rules = styleRules(file)
+    expectBaseRule(rules, file, '.tor-iff', [
+      ['background', 'var(--color-bg-raised)'],
+      ['border', '1px dashed var(--color-border-default)'],
+    ])
+    expectBaseRule(rules, file, '.tor-iff :deep(.tor-iff-field > span)', [
+      ['color', 'var(--color-text-secondary)'],
+      ['font-weight', '500'],
+    ])
+    expectBaseRule(rules, file, '.tor-iff :deep(.tor-iff-field > span em)', [
+      ['font-weight', '400'],
+    ])
+    expectBaseRule(rules, file, '.tor-iff :deep(.tor-iff-in)', [
+      ['background', 'var(--color-control-bg)'],
+    ])
+    // R0-b: no fractional opacity declaration anywhere in the primitive (any at-rule)
+    const opacityDecls = rules.flatMap((r) =>
+      declarations(r.body).filter(([prop, val]) => prop === 'opacity' && /^0?\.\d/.test(val)),
+    )
+    expect(opacityDecls, `${file}: no fractional opacity declaration`).toEqual([])
   })
 
   it('the four consumers render it (the duplicated local form blocks are gone)', () => {
@@ -314,7 +395,10 @@ describe('I3 — TorInlineForm owns the well grammar (S-C3 #11 at the root)', ()
       const vue = src(f)
       expect(vue, f).toContain('<TorInlineForm')
       expect(vue, f).toContain('tor-iff-field')
-      expect(vue, f).not.toMatch(/^\.form\s*{/m)
+      expect(
+        styleRules(f).filter((r) => commaMembers(r.selector).includes('.form')),
+        `${f}: no .form rule`,
+      ).toEqual([])
       expect(vue, f).not.toContain('opacity: 0.7')
     }
   })

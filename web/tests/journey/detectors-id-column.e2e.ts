@@ -220,7 +220,7 @@ for (const theme of ['light', 'dark'] as const) {
           }
         }
         expect(answered, 'the listing was read, never written').toEqual(['GET'])
-        await clean(`${theme} ${tier.name}: zero failed fetches (the listing mocked)`)
+        clean(`${theme} ${tier.name}: zero failed fetches (the listing mocked)`)
       })
     })
   }

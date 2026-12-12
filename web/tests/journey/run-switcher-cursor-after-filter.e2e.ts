@@ -202,26 +202,23 @@ const record = (cell: string, step: string, read: PanelRead) =>
   console.log(`read ${cell} ${step}: filter "${read.text}"; rows ${JSON.stringify(read.rows.slice(0, 6))}${read.rows.length > 6 ? ' …' : ''}; cursor ${read.descendant >= 0 ? `"${read.rows[read.descendant]}" at index ${read.descendant}` : 'none'}; selected ${JSON.stringify(read.selected)}; filter focused ${read.filterFocused}; scope ${read.scope}`)
 
 // ── the facts a read waits (each ONE, soft and web-first: it retries by
-// itself, and a tree without the fix gives up softly, so the cell walks on) ──
-
-/** the bound of one wait: well under a cell's 30 s, for a cell holds at most
- *  three, and every fact here is a local one (the list, the cursor, the URL) */
-const FACT = { timeout: 5_000 }
+// itself under playwright.config.ts's standard 8 s expect timeout, and a
+// tree without the fix gives up softly, so the cell walks on) ──
 
 /** the cursor's index: the search's `aria-activedescendant` names the option
  *  at `at` (an option's id ends `-opt-<index>`) */
 async function cursorIndex(page: Page, at: number, note: string): Promise<void> {
-  await expect.soft(page.locator(FILTER), `${note}: the cursor's index`).toHaveAttribute('aria-activedescendant', new RegExp(`-opt-${at}$`), FACT)
+  await expect.soft(page.locator(FILTER), `${note}: the cursor's index`).toHaveAttribute('aria-activedescendant', new RegExp(`-opt-${at}$`))
 }
 
 /** the options' count: the list has landed and rendered */
 async function optionsCount(page: Page, count: number, note: string): Promise<void> {
-  await expect.soft(page.locator(OPTIONS), note).toHaveCount(count, FACT)
+  await expect.soft(page.locator(OPTIONS), note).toHaveCount(count)
 }
 
 /** the panel has left the page */
 async function panelGone(page: Page, note: string): Promise<void> {
-  await expect.soft(page.locator(PANEL), note).toHaveCount(0, FACT)
+  await expect.soft(page.locator(PANEL), note).toHaveCount(0)
 }
 
 /** the page shows the report of a testrun of the world */
@@ -239,6 +236,11 @@ async function openEveryRun(page: Page, trigger: Locator, cell: string, own: str
   await expect(page.locator(SCOPE), `${cell}: the lineage scope is on`).toHaveAttribute('aria-pressed', 'true')
   await page.locator(SCOPE).click()
   await expect(page.locator(SCOPE), `${cell}: every testrun of the project`).toHaveAttribute('aria-pressed', 'false')
+  // Wait for the scope-off list to settle and verify the immediate
+  // (non-retrying) count before Escape so the reopen reads cached rows.
+  const wantCount = WORLD.length - leftOut.length
+  await optionsCount(page, wantCount, `${cell}: every testrun of the project settles before close`)
+  expect(await page.locator(OPTIONS).count(), `${cell}: immediate pre-Escape options count holds every testrun`).toBe(wantCount)
   // a pointer toggle leaves focus on the scope button: Escape there closes
   // through the layer stack's one Esc owner, and the engine's exit fade
   // unmounts the panel (the next line's own fact)
@@ -246,7 +248,7 @@ async function openEveryRun(page: Page, trigger: Locator, cell: string, own: str
   await expect(page.locator(PANEL), `${cell}: the panel closed`).toHaveCount(0)
   await trigger.click()
   await expect(page.locator(PANEL), `${cell}: the panel reopens`).toBeVisible()
-  await optionsCount(page, WORLD.length - leftOut.length, `${cell}: every testrun of the project is listed at the reopen`)
+  await optionsCount(page, wantCount, `${cell}: every testrun of the project is listed at the reopen`)
   const read = await readPanel(page)
   record(cell, 'at the reopen', read)
   return read
@@ -350,7 +352,7 @@ test.describe('1440 by 900, a fine pointer', () => {
     expect.soft(afterPassed.rows, `${cell}: "passed" removes the current testrun and keeps four`).toEqual(PASSED_ROWS)
     expectCursorOn(afterPassed, 'Dropped seven', 0, `${cell}: after "passed"`)
     await page.keyboard.press('Enter')
-    await expect.soft(page, `${cell}: Enter opens the first match`).toHaveURL(reportUrl('seven'), FACT)
+    await expect.soft(page, `${cell}: Enter opens the first match`).toHaveURL(reportUrl('seven'))
     await panelGone(page, `${cell}: Enter closes the panel`)
     console.log(`enter ${cell}: -> ${page.url()}; panels ${await panelCount(page)}`)
     clean(`${cell}: zero failed fetches`)
@@ -403,7 +405,7 @@ test.describe('1440 by 900, a fine pointer', () => {
     expect.soft(afterKept.rows, `${cell}: "kept" keeps four testruns and removes the newest`).toEqual(KEPT_ROWS)
     expectCursorOn(afterKept, 'Kept two', 2, `${cell}: after "kept"`)
     await page.keyboard.press('Enter')
-    await expect.soft(page, `${cell}: Enter opens the walked testrun`).toHaveURL(reportUrl('two'), FACT)
+    await expect.soft(page, `${cell}: Enter opens the walked testrun`).toHaveURL(reportUrl('two'))
     await panelGone(page, `${cell}: Enter closes the panel`)
     console.log(`enter ${cell}: -> ${page.url()}; panels ${await panelCount(page)}`)
     clean(`${cell}: zero failed fetches`)
@@ -428,7 +430,7 @@ test.describe('1440 by 900, a fine pointer', () => {
     expect.soft(afterKept.rows, `${cell}: "kept" keeps four testruns and removes the newest`).toEqual(KEPT_ROWS)
     expectCursorOn(afterKept, 'Kept one', 3, `${cell}: after "kept"`)
     await page.keyboard.press('Enter')
-    await expect.soft(page, `${cell}: Enter opens the walked testrun`).toHaveURL(reportUrl('one'), FACT)
+    await expect.soft(page, `${cell}: Enter opens the walked testrun`).toHaveURL(reportUrl('one'))
     await panelGone(page, `${cell}: Enter closes the panel`)
     console.log(`enter ${cell}: -> ${page.url()}; panels ${await panelCount(page)}`)
     clean(`${cell}: zero failed fetches`)

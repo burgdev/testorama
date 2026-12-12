@@ -27,6 +27,7 @@ import (
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/server"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/internal/testutil/wait"
 	"github.com/burgdev/testorama/internal/triage"
 )
 
@@ -611,12 +612,21 @@ func TestTriageMuteExpiryAutoLifts(t *testing.T) {
 		"hist-mute", "Flaky.widget renders", msgTimeout, "TimeoutError: timeout")); code != 200 {
 		t.Fatalf("upload: %d %v", code, ub)
 	}
-	eventually(t, "suggestion for the case", func() bool { return len(e.queueSuggestions(t, "open")) == 1 })
+	// quiet box (-race): 1.19s (68ms non-race; TestTriageMuteExpiryAutoLifts, 2026-12-12);
+	// 50x (1m0s) covers a 20-hog saturated -race run (4.23s measured).
+	wait.For(t, wait.Bound{
+		What:     "suggestion for the case",
+		Quiet:    1200 * time.Millisecond,
+		Multiple: 50,
+		Every:    30 * time.Millisecond,
+	}, func() bool { return len(e.queueSuggestions(t, "open")) == 1 })
 	sg := e.queueSuggestions(t, "open")[0]
 	caseID := mstr(t, sg, "caseId")
 
-	// Manual mute with a 250 ms expiry.
-	until := time.Now().Add(250 * time.Millisecond).UnixMilli()
+	// Manual mute with a far-future expiry (exercises CreateMute's future-until
+	// path without racing the visibility check under load), then backdated past
+	// now to exercise the real expiry sweep (matching TestTriageScopeOnlyVerifiedWindow).
+	until := time.Now().Add(time.Hour).UnixMilli()
 	code, mb := e.post(t, "/api/v1/projects/proj/mutes",
 		map[string]any{"caseId": caseID, "reason": "infra flake window", "until": until}, nil)
 	if code != 201 {
@@ -629,16 +639,36 @@ func TestTriageMuteExpiryAutoLifts(t *testing.T) {
 	if code != 200 || len(ml["data"].([]any)) != 1 {
 		t.Fatalf("mute visible: %d %v", code, ml)
 	}
+	// Backdate mutes.until past now so the sweep observes an expired mute.
+	if _, err := e.dbh.Write.ExecContext(context.Background(),
+		e.dbh.Rebind("UPDATE mutes SET until = ? WHERE id = ?"),
+		time.Now().Add(-time.Second).UnixMilli(), muteID); err != nil {
+		t.Fatal(err)
+	}
 	// …auto-lifted by the sweep on expiry (mutes lift = row deleted; the
 	// active-only view hides expired rows before the sweep runs, so wait
 	// on the all-rows view).
-	eventually(t, "mute expired and lifted", func() bool {
+	// quiet box (-race): 93ms (62ms non-race; TestTriageMuteExpiryAutoLifts, 2026-12-12);
+	// 600x (1m0s) covers a 20-hog saturated -race run (3.06s measured).
+	wait.For(t, wait.Bound{
+		What:     "mute expired and lifted",
+		Quiet:    100 * time.Millisecond,
+		Multiple: 600,
+		Every:    30 * time.Millisecond,
+	}, func() bool {
 		code, ml := e.get(t, "/api/v1/projects/proj/mutes?case="+caseID+"&all=1", nil)
 		return code == 200 && len(ml["data"].([]any)) == 0
 	})
 	// The sweep writes lift history: the expiry leaves a triage action row
 	// (the raw DELETE it replaced wrote none).
-	eventually(t, "expiry lift history in the triage log", func() bool {
+	// quiet box (-race): 1.5ms (within one 30ms poll tick; TestTriageMuteExpiryAutoLifts, 2026-12-12);
+	// 1000x (30s) covers a 20-hog saturated -race run (13.6ms measured).
+	wait.For(t, wait.Bound{
+		What:     "expiry lift history in the triage log",
+		Quiet:    30 * time.Millisecond,
+		Multiple: 1000,
+		Every:    30 * time.Millisecond,
+	}, func() bool {
 		var n int64
 		q := e.dbh.Rebind("SELECT COUNT(*) FROM triage WHERE note LIKE ?")
 		if err := e.dbh.Read.QueryRowContext(context.Background(), q, "mute expired (case "+caseID+")%").Scan(&n); err != nil {

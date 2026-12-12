@@ -274,11 +274,27 @@ test('nav badges G6: a new run badges Test runs, visiting clears it', async ({ p
   })
   expect(resp.ok()).toBeTruthy()
 
-  // switch project (mobile → demo): the badge poll re-asks for demo and
-  // the chip appears beside the Test runs label
+  // switch project (mobile → demo): arm the exact-pathname dashboards GET
+  // before clicking demo so we cannot capture /dashboards/templates, then
+  // await the landing's settled state (redirected board on a grown seed,
+  // template picker on a clean seed) before clicking Test runs.
+  const demoDashboards = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'GET' &&
+      new URL(r.url()).pathname === '/api/v1/projects/demo/dashboards',
+  )
   await page.getByTestId('project-switcher').click()
   await page.locator('.n-base-select-option', { hasText: /^demo$/ }).click()
-  await expect(page).toHaveURL(/\/projects\/demo\/dashboards/)
+  const dashResp = await demoDashboards
+  expect(dashResp.ok(), 'demo dashboards list answered').toBe(true)
+  const dashBody = (await dashResp.json()) as { data?: unknown[] }
+  if ((dashBody.data?.length ?? 0) > 0) {
+    await expect(page).toHaveURL(/\/projects\/demo\/dashboards\/[^/]+$/)
+    await expect(page.getByTestId('dashboard-tabs')).toBeVisible()
+  } else {
+    await expect(page).toHaveURL(/\/projects\/demo\/dashboards$/)
+    await expect(page.getByTestId('dashboard-template-picker')).toBeVisible()
+  }
   // THE LANDED GRAMMAR (fix-a11y-leftovers D-J; `App.vue`): the link's NAME
   // is `<item> <shown>: <words>` (`navAriaLabel`: the badge's shown form
   // behind the label, so the visible text sits inside the name, WCAG 2.5.3,

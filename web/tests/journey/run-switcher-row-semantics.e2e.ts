@@ -65,13 +65,43 @@ async function createTestrun(request: APIRequestContext, ref: string, title: str
 }
 
 /** three results (two passed, one failed): the demo seed's own wire (the
- *  JSON array body) */
+ *  JSON array body), STAMP-scoped by name, historyId and statusDetails so
+ *  no earlier journey's defect or mute on demo's api/login collides */
 async function postResults(request: APIRequestContext, id: string, tag: string): Promise<void> {
   const start = Date.now() - 60_000
+  const prefix = `rsw-sem-${STAMP}-${tag}`
   const results = [
-    { uuid: `${tag}-checkout`, name: 'checkout', status: 'passed', stage: 'finished', start, stop: start + 900 },
-    { uuid: `${tag}-login`, name: 'api/login', status: 'failed', stage: 'finished', start: start + 2000, stop: start + 3300 },
-    { uuid: `${tag}-smoke`, name: 'ui/smoke', status: 'passed', stage: 'finished', start: start + 4000, stop: start + 7000 },
+    {
+      uuid: `${prefix}-checkout`,
+      historyId: `${prefix}-checkout`,
+      name: `${prefix}/checkout`,
+      status: 'passed',
+      stage: 'finished',
+      start,
+      stop: start + 900,
+    },
+    {
+      uuid: `${prefix}-login`,
+      historyId: `${prefix}-login`,
+      name: `${prefix}/login`,
+      status: 'failed',
+      stage: 'finished',
+      statusDetails: {
+        message: `rsw-sem failure ${STAMP} ${tag}`,
+        trace: `Error: rsw-sem failure ${STAMP} ${tag}\n    at rswSem (${prefix}.spec.ts:1:1)`,
+      },
+      start: start + 2000,
+      stop: start + 3300,
+    },
+    {
+      uuid: `${prefix}-smoke`,
+      historyId: `${prefix}-smoke`,
+      name: `${prefix}/smoke`,
+      status: 'passed',
+      stage: 'finished',
+      start: start + 4000,
+      stop: start + 7000,
+    },
   ]
   const r = await request.post(`/api/v1/projects/${PROJECT}/testruns/${id}/results`, { data: results })
   expect(r.status(), `the results of ${tag}`).toBe(200)
@@ -323,8 +353,15 @@ async function openSwitcher(page: Page, current: string, cell: string) {
   await expect(page.locator(`${OPTIONS}[aria-selected="true"]`), `${cell}: ...the current testrun's row`).toHaveAttribute('data-testid', `run-switcher-opt-${current}`)
   // the entrance's own fact (the old fixed 400 ms): the trigger's
   // expanded state, TorPopover's wiring — auto-retrying, the clock
-  // bounding the fact only
+  // bounding the fact only, then any finite popover animations settled
+  // before scanPanel reads computed colors
   await expect(trigger, `${cell}: the entrance settles (the trigger is expanded)`).toHaveAttribute('aria-expanded', 'true')
+  await page.locator(PANEL).evaluate(async (el) => {
+    const finite = el
+      .getAnimations({ subtree: true })
+      .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+    await Promise.allSettled(finite.map((a) => a.finished))
+  })
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -344,8 +381,10 @@ for (const theme of ['light', 'dark'] as const) {
       await appReady(page)
       await expect(page.locator('html'), `${cell}: the theme`).toHaveAttribute('data-theme', theme)
       // the stated precondition, read as a stable fact: the testrun is live
+      // and failed (never flipped to unstable by a foreign defect in demo)
       const d = await detail(page.request, world.live)
       expect(d.lifecycle, `${cell}: the testrun is live`).toBe('live')
+      expect(d.verdict, `${cell}: the testrun verdict is failed`).toBe('failed')
       expect(d.counters?.total, `${cell}: its three results landed`).toBe(3)
       await openSwitcher(page, world.live, cell)
       await expect(page.locator(`${OPTIONS}[aria-selected="true"] .rs-live`), `${cell}: the active row carries the live word`).toHaveCount(1)
@@ -407,9 +446,10 @@ for (const theme of ['light', 'dark'] as const) {
       await appReady(page)
       await expect(page.locator('html'), `${cell}: the theme`).toHaveAttribute('data-theme', theme)
       // the stated precondition, read as a stable fact: the detail wire
-      // carries the run's properties (the row's chips come from it)
+      // carries the run's properties and failed verdict
       const d = await detail(page.request, world.chip)
       expect(d.lifecycle, `${cell}: the testrun is finished`).toBe('finished')
+      expect(d.verdict, `${cell}: the testrun verdict is failed`).toBe('failed')
       expect(d.properties?.branch, `${cell}: the testrun carries a property`).toBe('main')
       await openSwitcher(page, world.chip, cell)
       await expect(page.locator(`${OPTIONS}[aria-selected="true"] [data-testid="run-switcher-label-branch"]`), `${cell}: the active row carries the label chip`).toHaveText('branch:main')
