@@ -52,7 +52,11 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   `SERVER_SHARD_PARALLEL=2` (`just _test-tier2-server`, honoring
   `TESTORAMA_SKIP_SLOW=1` and `SERVER_SHARD_TIMEOUT=35m` on PRs and
   `TESTORAMA_SKIP_SLOW=0` and `SERVER_SHARD_TIMEOUT=45m` on pushes to
-  `main`);
+  `main`); each server runner SHALL first build the embedded web bundle
+  via `just web build` (`gen-web-buildinfo`, `pnpm run build`,
+  `gen-embed`, carrying `TESTORAMA_WEB_WORKERS=2` and
+  `NODE_OPTIONS=--max-old-space-size=4096`) so `web/distembed_gen.go`
+  is present for the zero-telemetry and shell-CSP tests under `CI=true`;
 - Static checks, fat and thin builds, and the strict docs build SHALL
   run via `just _ci-checks`, while `web` runs `just web test` in
   parallel (`TESTORAMA_WEB_WORKERS=2`,
@@ -68,6 +72,24 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   gate behind `tag-guard` with action/package caches disabled
   (`cache: false`, `package-manager-cache: false`, `skip-cache: true`),
   preserving `needs.ci.outputs.shape` for downstream publishing jobs;
+- Minutes economy (`openspec fix-ci-gates-alpha` item E):
+  `.github/workflows/ci.yaml` SHALL define a top-level `concurrency`
+  group keyed by workflow, event, and ref (`github.head_ref ||
+  github.ref`) with `cancel-in-progress: ${{ github.event_name !=
+  'push' }}` (cancelling superseded PR runs immediately, never
+  cancelling pushes to `main`), and `.github/workflows/release.yml`
+  SHALL define a top-level `concurrency` group keyed by workflow,
+  event, and ref with `cancel-in-progress: false` (never cancelling a
+  release tag); on `pull_request` `synchronize` events, `plan` SHALL
+  run `scripts/ci-fast-path.sh` over `git diff --name-only before
+  after` (requiring `fetch-depth: 0` with `persist-credentials: false`,
+  failing closed to `run=true` on any non-PR event, non-`synchronize`
+  action, unreachable SHA, or diff outside `openspec/FOLLOWUPS.md`,
+  `_work/*`, `docs/*`, and root `*.md`) and emit `run=false` when only
+  those paths changed so the Go and web test matrices skip while
+  `ci-checks` (including the strict docs build) still runs and the `ci`
+  aggregator accepts the skipped test legs as satisfied (`~8–9` billed
+  minutes vs `~185–190` on a code push);
 - Local single-box `just check` (`_ci`), `just release` (`_ci-release`),
   and `just test-server` (with `SERVER_SHARD_INDEX` unset) SHALL stay
   unchanged.
@@ -115,10 +137,23 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   two-vCPU `ubuntu-latest` runner pool
 - **THEN** `ci-checks`, 6 `go-sweep` shards (`scripts/go-sweep-shard.sh`),
   1 `go-heavy` leg per `scripts/test-heavy.txt` row, 4 `go-server`
-  shards (`SERVER_SHARD_INDEX=1..4`, `SERVER_SHARD_PARALLEL=2`,
+  shards (building the embedded web bundle via `just web build` before
+  `SERVER_SHARD_INDEX=1..4`, `SERVER_SHARD_PARALLEL=2`,
   `TESTORAMA_SKIP_SLOW=1`), and `web` run in parallel with `RACE_P=1`
   and `RACE_SLOTS=1` satisfying the race-slot guard on every Go runner,
   every non-server and non-carved server test runs with `-race` and
   atomic coverage, and the `ci` gate job fails closed on any non-success
   leg and merges all expected shard profiles into one
   `go-coverage-profile` artifact
+
+#### Scenario: Ledger-only PR push fast-paths without disabling docs checks or main gates
+- **WHEN** a pull-request `synchronize` push changes only paths under
+  `openspec/FOLLOWUPS.md`, `_work/`, `docs/`, or root `*.md`
+- **THEN** `ci.yaml`'s `concurrency` group cancels any superseded
+  in-flight PR run, `plan` (`scripts/ci-fast-path.sh`) emits
+  `run=false`, the Go and web test matrices skip while `ci-checks`
+  (including `just _docs-build`) still runs, and `ci` succeeds if and
+  only if `plan` and `ci-checks` succeed (a broken docs build still
+  fails `ci`, and any code change, PR open, force-push with missing
+  `before`, or push to `main` sets `run=true` and runs the full matrix
+  without cancelling pushes to `main` or release tags)

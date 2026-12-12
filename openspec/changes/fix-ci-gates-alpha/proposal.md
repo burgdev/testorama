@@ -115,15 +115,28 @@ THE LIST (items 1–9, each measured first, then fixed).
       `1.2–1.5×` on `12.04m`); Go ceiling `25m` (manifest law), **step
       timeout 45m**.
     - `go-server` (4 shards, `RACE_P=1 RACE_SLOTS=1`,
-      `SERVER_SHARD_PARALLEL=2`): quiet 4-shard baseline (`e28ab445`) is
-      `4.4–6.3m` per shard (sum `20.47m`), while `run2`/`run1` summed
-      `28.4–36.7m` (~6.6–8.5m/shard Tier-2 carved — **753** tests on HEAD,
-      `[189, 188, 188, 188]`, 57 carved — and ~7.1–9.2m Tier-3 full —
-      **810** tests on HEAD, `[203, 203, 202, 202]`, with an observed
-      `run1`/`run2` Shard 4/4 wall-clock outlier of `13.66m`/`16.36m`); at
-      2.2× on 2 vCPUs = ~14–20m (PR) / ~16–22m (main); **PR
-      `SERVER_SHARD_TIMEOUT=35m` / step 45m**; **main
-      `SERVER_SHARD_TIMEOUT=45m` / step 60m**.
+      `SERVER_SHARD_PARALLEL=2`, `TESTORAMA_WEB_WORKERS=2`,
+      `NODE_OPTIONS=--max-old-space-size=4096`): each shard first runs
+      `just web build` (`gen-web-buildinfo`, `pnpm install --frozen-lockfile`,
+      `pnpm run build`, `gen-embed` -> `web/distembed_gen.go`; measured
+      **2m 35.94s** / 2.77 GiB peak RSS locally, adding **~2.5–3.5m** wall
+      on a 2-vCPU runner under `timeout-minutes: 10`, also warming the Go
+      build cache) before `just _test-tier2-server "$SHARD" 4` so the three
+      `requireWebBundle` zero-telemetry/CSP ITs (`TestZeroTelemetry` shard
+      2/4, `TestZeroTelemetryShellCSP` shard 3/4,
+      `TestAnalyticsInjectionAndCSP` shard 4/4) pass under `CI=true`. Quiet
+      4-shard baseline (`e28ab445`) is `4.4–6.3m` per shard (sum `20.47m`),
+      while `run2`/`run1` summed `28.4–36.7m` (~6.6–8.5m/shard Tier-2 carved
+      — **753** tests on HEAD, `[189, 188, 188, 188]`, 57 carved — and
+      ~7.1–9.2m Tier-3 full — **810** tests on HEAD, `[203, 203, 202, 202]`,
+      with an observed `run1`/`run2` Shard 4/4 wall-clock outlier of
+      `13.66m`/`16.36m`); live PR #1 run `48985337407` test wall was
+      `2.5m` (1/4), `3.1m` (2/4), `12.6m` (3/4), `2.5m` (4/4), so adding
+      `~2.5–3.5m` for `just web build` yields ~5–16m live (2.2× upper ~17–24m
+      PR / ~19–26m main); **bundle step 10m**, **PR `SERVER_SHARD_TIMEOUT=35m`
+      / step 45m**; **main `SERVER_SHARD_TIMEOUT=45m` / step 60m**.
+      Same `just web build` step (with `package-manager-cache: false` for
+      zizmor) added to `release.yml`'s `go-server` job.
     - `web` (1 runner, wired into `ci.needs`): **13.5m measured live** on
       PR #1 2-vCPU runner -> **step timeout 30m**.
     - `release-e2e` (`push` to `main` only): journeys ~45m + web 13.5m +
@@ -171,9 +184,73 @@ THE LIST (items 1–9, each measured first, then fixed).
         deterministic UTC PK collision (`UNIQUE constraint failed:
         audit_log.id`) on `now.Add(-200*24*time.Hour)` + `Format("150405.000")`
         when timezone has no DST.
-      - `internal/server` shards 2/4, 3/4, 4/4: failed tests above
-        `tail -25` in run `48980913578` (surfaced by the `test-server`
-        diagnostic line on the next run).
+      - `internal/server` shards 2/4, 3/4, 4/4 on run `48985337407`
+        (`b9afbcb4`, with the new `test-server` diagnostic line): failed
+        exclusively on the three `requireWebBundle` tests
+        (`TestZeroTelemetry` in 2/4, `TestZeroTelemetryShellCSP` in 3/4,
+        `TestAnalyticsInjectionAndCSP` in 4/4; zero other server failures
+        across all 753 tests) — fixed in Item D above by running
+        `just web build` before `_test-tier2-server` on every server leg.
+    - **Item E — Minutes economy (E1 concurrency + E2 ledger fast path +
+      E3 arithmetic, folded with Item D in Round 4)**:
+      - **Incident**: on 2026-12-12, GitHub refused to start all 16 jobs of
+        run `48988271744` (`6c855cd0`) with `The job was not started because
+        recent account payments have failed or your spending limit needs to
+        be increased`.
+      - **Measured burn (E3 — complete `gh run list -L 250` across all 187
+        runs on 2026-12-12, 37 unique pushed head SHAs, 367 executed jobs,
+        96 refused)**:
+        - `ci`: 37 runs -> **1,849 billed min** (`1,733.2` actual job-min —
+          84.0% of total burn, because `ci.yaml` lacked a `concurrency:`
+          group while `security.yml` and `dogfood.yml` already cancelled
+          superseded runs)
+        - `security`: 37 runs -> **310 billed min** (`219.5` actual)
+        - `dogfood`: 37 runs -> **42 billed min** (`28.1` actual)
+        - `build` / `docker`: 38 runs each -> **0 billed min** (skipped)
+        - **Total burned today**: **2,201 billed job-minutes** (`1,980.8`
+          actual). **Included quota assumption**: org billing plan is not
+          readable by the bot; assuming GitHub Free private repo (**2,000
+          included Linux minutes/month**; GitHub Team carries 3,000/month),
+          2,201 billed minutes exhausted a 2,000-minute monthly pool in one
+          afternoon. Of 34 inspected `ci` pushes in local history, **21
+          (62%)** were 1-file `openspec/FOLLOWUPS.md` or `README.md` commits
+          (four consecutive ledger pushes alone burned 666 billed minutes!).
+      - **Ruling E1 (concurrency)**: add top-level `concurrency:` on both
+        `.github/workflows/ci.yaml` (`group: ${{ github.workflow }}-${{
+        github.event_name }}-${{ github.head_ref || github.ref }}`,
+        `cancel-in-progress: ${{ github.event_name != 'push' }}` — cancels
+        superseded PR runs within seconds, never cancels pushes to `main`)
+        and `.github/workflows/release.yml` (`group: ${{ github.workflow
+        }}-${{ github.event_name }}-${{ github.ref }}`,
+        `cancel-in-progress: false` — never cancels a release tag).
+      - **Ruling E2 (ledger/briefs/docs fast path)**: `scripts/ci-fast-path.sh`
+        runs in `plan` (`fetch-depth: 0`, `persist-credentials: false`,
+        ~8s on fast path / ~30s full) on `git diff --name-only before after`:
+        fails closed to `run=true` on non-PR events, non-`synchronize` PR
+        actions, missing/unreachable SHAs (e.g. force-push), or any path
+        outside `{openspec/FOLLOWUPS.md, _work/*, docs/*, <root>/*.md}`.
+        When `run=false`, `go-sweep`, `go-heavy`, `go-server`, `web`, and
+        `web-security` skip while **`ci-checks` STILL RUNS** (protecting
+        `just _docs-build` against broken docs/root-md changes), and the
+        required `ci` aggregator treats skipped Go/web legs as satisfied
+        only when `EVENT_NAME=pull_request` and `RUN_TESTS=false` (while
+        failing closed if `plan` or `ci-checks` fails). Known trade-off:
+        pushing a ledger commit while an earlier code commit's matrix is
+        still running cancels the earlier run and fast-paths the ledger
+        push; re-running `ci` before merge or waiting for code CI closes
+        that window, and pushes to `main` always run full Tier 3.
+      - **Per-push cost after E1 + E2 + D (E3)**:
+        - **Code push (`run=true`)**: `ci.yaml` **~185–190 billed min**
+          (run `48985337407` measured 164m + ~11m web full + ~12m across 4
+          server shards for Item D's `just web build`: `plan` 1m +
+          `ci-checks` 7m + 6 `go-sweep` 75m + 5 `go-heavy` 36m + 4
+          `go-server` ~51m + `web` 13m + `web-security` 2m + `ci` 1m), plus
+          `security` ~10m + `dogfood` ~1m = **~195–200 billed min** total;
+          superseded pushes cancel within seconds.
+        - **Ledger / brief / docs-only PR push (`run=false`)**: `plan`
+          (~8s -> 1 billed min) + `ci-checks` (~6–7 billed min) + `ci`
+          (~10s -> 1 billed min) = **~8–9 billed min** in `ci.yaml` (~95%
+          reduction vs a code push).
 - **Proof**: `TESTORAMA_WEB_WORKERS=2 NODE_OPTIONS="--max-old-space-size=4096" just web test`
   green (peak RSS 3,311,220 kB ~3.16 GiB; `token-lint` OK, `vocab` OK,
   `quarantine` OK, `vue-tsc -b` OK, 322/322 vitest files / 5312 passed,
@@ -405,5 +482,5 @@ THE LIST (items 1–9, each measured first, then fixed).
   415 words, 0 lost; `CI security workflow and cadence`: 206 -> 390 words,
   0 lost; `Mechanical dependency gates`: 105 -> 232 words, 0 lost).
 - `ci-release` (delta, `specs/ci-release/spec.md`): one MODIFIED requirement,
-  pure additions, **0 lost words** (`Three-tier verify ladder`: 528 -> 909
+  pure additions, **0 lost words** (`Three-tier verify ladder`: 528 -> 1207
   words, 0 lost).

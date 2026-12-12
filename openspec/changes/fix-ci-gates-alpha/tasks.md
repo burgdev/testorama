@@ -146,3 +146,42 @@ under `scripts/compile-slot.sh` with `GOFLAGS=-p=4 GOMAXPROCS=4`.
       (zizmor), `build-deltas.py --check --root` (`TOTAL lost words: 0`),
       `check-vocabulary.sh`, `just typos`, `openspec validate --strict`,
       and empty `web/src` diff.
+
+## 6. Round 4 fix (embedded web bundle on `go-server` legs)
+
+- [x] 6.1 Confirm on PR #1 run `48985337407` (`b9afbcb4`) that `go-server`
+      2/4, 3/4, 4/4 failed exclusively on the three `requireWebBundle`
+      tests (`TestZeroTelemetry`, `TestZeroTelemetryShellCSP`,
+      `TestAnalyticsInjectionAndCSP`; 0 other server failures) and that
+      `go-heavy` (`auth`, `query`, `ingest`, `db`) + `go-server` (1/4)
+      all uploaded `.cover` artifacts cleanly under `include-hidden-files: true`.
+- [x] 6.2 Reproduce shard 2/4 failure locally with `web/dist` absent under
+      `CI=true`, run `NODE_OPTIONS="--max-old-space-size=4096" just web build`
+      (`2m 35.94s`, 217 files embedded), and verify all 3 tests pass under
+      `CI=true` (`15.282s`).
+- [x] 6.3 Add `pnpm/action-setup`, `actions/setup-node` (`cache: pnpm` in
+      `ci.yaml`, `package-manager-cache: false` in `release.yml`),
+      `TESTORAMA_WEB_WORKERS: '2'`, `NODE_OPTIONS: '--max-old-space-size=4096'`,
+      and `just web build` (`timeout-minutes: 10`) before `_test-tier2-server`
+      in `.github/workflows/ci.yaml` and `.github/workflows/release.yml`.
+- [x] 6.4 Update `proposal.md` arithmetic (+~2.5–3.5m bundle wall) and
+      regenerate `specs/ci-release/spec.md` (`Three-tier verify ladder`,
+      0 lost words) via `build-deltas.py`.
+- [x] 6.5 Verify YAML parse, `just _sec-actions` (zizmor),
+      `build-deltas.py --check --root` (`TOTAL lost words: 0`),
+      `openspec validate --strict`, `check-vocabulary.sh`, `just typos`,
+      and empty `web/src` diff.
+- [x] 6.6 Item E1 (concurrency): add top-level `concurrency:` on
+      `.github/workflows/ci.yaml` (`cancel-in-progress: ${{ github.event_name != 'push' }}`)
+      and `.github/workflows/release.yml` (`cancel-in-progress: false`).
+- [x] 6.7 Item E2 (ledger fast path): add `scripts/ci-fast-path.sh`, wire
+      `plan` (`fetch-depth: 0`, `persist-credentials: false`, `run` output)
+      to gate `go-sweep`, `go-heavy`, `go-server`, `web`, and `web-security`
+      while keeping `ci-checks` always on, and update `ci` aggregator to
+      accept skipped test legs only when `EVENT_NAME=pull_request` and
+      `RUN_TESTS=false`.
+- [x] 6.8 Item E3 (minutes arithmetic): measure all 187 runs on 2026-12-12
+      (2,201 billed min across 37 pushed SHAs; 21/34 fast-path commits) and
+      record per-push costs (~185–190m code vs ~8–9m ledger) in
+      `proposal.md`, `DEVELOPMENT.md`, and `specs/ci-release/spec.md`
+      (`TOTAL lost words: 0`).
