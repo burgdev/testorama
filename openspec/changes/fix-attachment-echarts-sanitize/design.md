@@ -147,7 +147,7 @@ Grep proof (`~/.tmp-ci/aes-spec-logs/grep-vchart.log`: `rg -n
    zero dependency on `fix-security-browser-suite`; mounts `AttachmentChip`
    with a `VChart` stub recording its `:option` prop and covers every
    attack shape, theme merge order, refusal copy/escape hatch, fullscreen
-   modal error, shape-probe path, plain-JSON non-overblocking, and `href`
+   modal error, shape-probe path, plain JSON not over-blocked, and `href`
    reset.
 2. **Untouched grammar control:** `web/tests/security/sanitize-option-grammar.spec.ts`
    (18/18) runs unmodified before and after.
