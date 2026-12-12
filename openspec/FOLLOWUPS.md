@@ -32304,3 +32304,46 @@ cancel-rename, the consequence strip, the custom pattern editor's accept
 toggle, the milestones table's two sites found or proven gone; the law
 landed Dec 11 by the picker batch). THE ROSTER: RUNNING two (the two
 specs on 5.4). IN FLIGHT: two (in spec).
+
+## Beat (04:34, Dec 12): THE COMPARE SHELL's SPEC LANDED (204364af: the design 325 lines; three MODIFIED blocks, no word lost) with its three measures; its round 1 opened; the inline cancels' spec in flight
+
+THE SPEC (GLM-5.4; measured live in Chromium at 1440 and 390, light and
+dark, the gate's math beside; a scratch server stopped by the recorded
+script; landed from its clone blob for blob; the deltas' check on the
+worktree lost nought). ITEM 1 THE SET-BASE VERB on the shell's raised
+rail: muted on the accent-subtle fill at 5.20 light and 5.60 dark
+(hidden today by background: none); THE ONE-RULE TRAP MEASURED (a single
+rule outranking the verb's own hover: 5.51 light and 4.10 dark, live axe
+4.08: under AA: the entity id's lesson again); the two-rule step-up
+after the verb's hover (the ParamVariantTable's precedent): the target
+row's verb 6.98 and 6.96; its hover 11.17 and 6.36. ITEM 2 THE HISTORY
+ROW's HOVER: before, the control-bg-hover ground: the verb 4.72 light and
+4.05 dark (live axe 4.03: FAIL); THE LINK `.cmv-hist-run` 4.76 light and
+4.31 dark (live axe 4.29: FAIL dark on plain AND base-hovered rows: FOUND
+BY THE MEASURE, not in the queue); the verb's hover on a doubled wash
+10.19 and 4.85; THE RULING: the row wears the house's row-hover token
+(the ParamVariantTable, ChangeList and TorListRow precedent; the shell
+untouched; the gate gaining a fail-closed eight-digit-hex row-hover fill
+kind): the verb 5.48 and 6.08; the link 5.53 and 6.47; the verb's hover
+11.77 and 6.80; the stepped quiet words 7.37 and 7.55; live axe across
+six row states at both widths and themes ZERO; BASELINES MOVED: NOUGHT
+(no snapshot of either component; at rest 0-px identical). ITEM 3 THE
+GATE's CUT 7a: the census on the tip with 7b landed: 85 non-fill muted
+own-background rules reaching the arms (13 surfaces, 72 non-surfaces;
+no arm-2 hit; 79 with no placement; 6 with: four same-element
+withdrawn, two ancestor-only: ParamVariantTable's verb withdrawn by G5,
+CompareModeView's verb THE SOLE VIOLATOR); the verdicts: one hit on the
+tip, NOUGHT once item 1 lands (twelve known lists empty, no waiver); the
+mutants named (either step-up rule dropped: one hit). THE DELTAS:
+design-system's ratchet requirement (7a's sentence lifted and re-cut)
+and its resolver-and-readers requirement (the row-hover fill kind);
+web-ui-compare's quiet word on the filled rows: lost NOUGHT. THE GATES:
+validate strict valid; the vocabulary; typos at the recorded two. LANDED
+(204364af: five files). ROUND 1 OPENED (GLM-5.4: every pin's mutant
+against the gate's cells and the live axe; the one-rule trap pinned;
+the row-hover token on a raised rail lawful; the deltas law not
+mechanics; the eight-line grouped rule the anatomy spec pins untouched;
+the zones disjoint from the inline cancels' spec in flight). The spec's
+lane parked until the verdict. THE ROSTER: RUNNING three on GLM-5.4 (the
+inline cancels' spec; this round 1; the compare spec's lane parked). IN
+FLIGHT: two (both in spec).
