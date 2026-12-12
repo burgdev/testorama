@@ -32783,3 +32783,37 @@ held; both compile slots taken by the checks; the tree clean and pushed
 (3f56a8cf); the worktree's root clean. NOTHING OWED: no verdict
 unledgered, no lane to wake; both batches in review; the cut waiting on
 the owner's word (every gate leg green on 864f1572; the tip closed).
+
+## Beat (06:16, Dec 12): THE INLINE CANCELS' CODE REVIEW APPROVED (seventeen of seventeen mutants red; 479 cells green; the rooted delta check at zero); the batch waits on its UI review and its train check
+
+THE CODE REVIEW (GLM-5.4; PRE-REVIEW; its own clone at the landing with
+the node modules symlinked read-only, no install, no server; the clone
+deleted after the replay): APPROVED. WHAT IT RAN: the ten touched unit
+specs 351 passed (re-verified after the mutants' restoration); three law
+specs 128 passed and one skipped (479 across thirteen files); the types;
+eslint on all twenty-one files (nought errors; six warnings pre-existing
+in test hosts); the token lint; the vocabulary (3146 files); the
+quarantine (322 spec files, nought annotations); THE ROOTED DELTA CHECK
+against the worktree (the popover keyboard contract: 1954 to 2702
+words; lost nought runs and nought words); validate; typos; the
+implementer's evidence audited (all twenty-one files byte for byte
+identical to the landing; the tip-red logs red on every site, P11 on all
+six rename templates before any edit; the journey's tip run three of
+three failed; its two final runs three passed each; the keyup mutant
+red; dev lint clean). THE MUTANTS, SEVENTEEN REPLAYED, ALL RED AND
+RESTORED: the registry's composing line dropped (its three legs); the
+struck handler restored (two); the guard's three parts dropped at the
+milestones table (two each); the narrow binding's prevent restored (two);
+the header's prevent restored (P4 and P11); the strip's consumed-key mark
+dropped (two); the editor's composing mark (P7); the groups editor's
+preventDefault (P8); the registry's consumed-key mark (P9); the spaces
+section's keyup restored (P10 and P11); the filter bar's two handlers'
+mutants as the record lists them. The reviewer archived. THE BATCH waits
+on its UI review (GLM-5.3) and its train check. THE COMPARE SHELL's
+TRAIN CHECK: DONE at 06:12, every gate at nought (its whole journey battery;
+ITS WHOLE UNIT SUITE: 322 files, 5272 passed, one skipped, none failed;
+the flocked lint): with both its reviews approved THE BATCH CLOSES NOW
+(the ticks, the archive simulated and real, the demo rebuilt with it,
+the implementer released). THE
+ROSTER: RUNNING one (the UI review on 5.3); two implementers parked. IN
+FLIGHT: two.
