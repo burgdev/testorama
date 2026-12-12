@@ -33437,3 +33437,49 @@ whose tests ran green. THE ROSTER: RUNNING three (two reviews on 5.4;
 the UI review on 5.3); two implementers parked; two checks as processes.
 IN FLIGHT: two (the test batch one check from closing; the product batch
 in review). THE CUT: waiting on the owner's word.
+
+## Beat (10:50, Dec 12): THE PRODUCT BATCH's CODE REVIEW APPROVED (sixteen mutants red; a scratch trigger proving the cascade's rollback); the batch waits on its UI review and its train check
+
+THE CODE REVIEW (GLM-5.4; PRE-REVIEW; its own clone; its port closed by
+the recorded script): APPROVED. WHAT IT RAN: the touched web specs with
+the law specs (twenty-one files: 786 passed, one skipped; no pending
+licence; the anatomy nought missing, nought unknown); the types on both
+projects nought lines; eslint nought errors on the twenty-one touched
+files; THE GO TESTS (the auth package with G1; the query package with
+G2 and its three siblings; the server package with G3, G4 and the two
+OpenAPI goldens) all PASS under the slot; the token lint (75 media rules
+on the tier lines); the vocabulary (3152 files); THE DOCS VERSIONS
+CHECK with a diff of both OpenAPI copies empty; validate; typos; the
+deltas lost nought; the implementer's dev lint and its journey run read.
+THE MUTANTS, SIXTEEN REPLAYED, ALL RED AND RESTORED: the header's
+settled guard dropped (the blur PATCH) and its catch reset dropped (a
+retry sending one PATCH for two); the esc-self attribute dropped (the
+sheet's close called); the engine's flag return dropped (the clean
+board's Escape consumed); the grid's consumed-key guard dropped; the
+login's composing guard dropped and its guard narrowed to a microtask
+(P14 both); the spaces section's keyup restored; THE CASCADE: the in-
+transaction sweep dropped (G1: one filter left for nought); the EXISTS
+backstop dropped from either read (G2); both dropped (G3: the
+maintainer still seeing the dead group's filter); AND A SCRATCH
+TRANSACTION PROOF: a BEFORE DELETE trigger on the filters' table that
+ABORTS confirms the real DeleteGroup ROLLS BACK the group's own delete
+when the sweep fails (the group survives), while moving the sweep after
+the commit fails the pin (nought filters for one): THE ATOMICITY
+MEASURED, NOT ASSERTED; the assign rule dropped on either control
+(P17); a search field's type restored; the hover rule unwrapped; the
+compare lead narrowed (each red). THE LIVE PROBES on the after binary
+with real compositions as the record lists them. THE RULINGS (in the
+record): the transaction; the backstop's reads; the flag's callers; the
+opt-in's effect on a real Escape; each binding's shape; the verbs; the
+media. The reviewer archived. THE BATCH waits on its UI review (GLM-5.3)
+and its train check. THE TEST BATCH's TRAIN CHECK: DONE at 10:36, every gate at nought (its journeys;
+ITS WHOLE UNIT SUITE: 322 files, 5289 passed, one skipped, none failed;
+the flocked lint): with its code review approved and no UI review owed,
+THE THIRD TEST BATCH CLOSED AND ARCHIVED: the ticks (5b9470d5: twenty-six);
+the archive simulated (test-strategy's two blocks and journey-battery's
+one: MODIFIED; lost NOTHING) and real; its implementer archived; no demo
+owed (no pixel, no product file). THE TALLY: TWENTY-TWO changes archived
+since Dec 10; ONE open (the product batch, in review).
+THE ROSTER: RUNNING one (the UI review on 5.3); two implementers parked;
+two checks as processes. IN FLIGHT: two. THE CUT: waiting on the owner's
+word.
