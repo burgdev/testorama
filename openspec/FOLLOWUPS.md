@@ -33788,3 +33788,133 @@ mutants red by its own replay. THE ROSTER: RUNNING three on GLM-5.4
 implementation). IN FLIGHT: three (the suite in code; the attachment in
 spec; the gates in code). THE CUT: waiting on all three and the owner's
 merge.
+
+## Beat (13:15, Dec 12): THE ATTACHMENT's FINDING MEASURED LIVE (a stored XSS with beacons firing under every shipped CSP); its spec landed (38b94e2c) and its round 1 opened; the master's hand landed past the typos gate once (caught and corrected in a minute)
+
+THE MEASURE (GLM-5.4; the tip's embedded build on a clean SQLite and
+filesystem store; four hostile ECharts attachments and one control
+UPLOADED THROUGH THE REAL PUBLIC API (the results multipart and the
+artifacts route); opened on the inline preview, the fullscreen modal and
+the expanded attachments tab under the three shipped CSP postures;
+Chromium 156): WITH NO CSP: the run-6 payload (its renderMode omitted:
+ECharts defaults to HTML): one image and one javascript: anchor
+injected, the image's handler run TWENTY-SIX times, the link's once; the
+same in the modal (twenty-seven); an HTML-only formatter with no eval-ish
+keyword: three images and FIFTY-TWO HTTP BEACONS (twenty-six same-
+origin, twenty-six to an exfiltration host); a bare application/json
+shape upgraded by the chip's own probe: injected (thirty-one); the
+expanded tab: two images, twenty-six same-origin beacons. UNDER THE
+STRICT CSP (scripts from self; images from self, data and blob): the
+inline scripts blocked (twenty-six to fifty-two console errors a
+surface) YET the DOM injection (one to three images, a javascript:
+anchor) AND TWENTY-SIX REAL SAME-ORIGIN BEACONS STILL FIRE; under the
+nginx posture (images also from https and http): FIFTY-TWO BEACONS
+LIVE, cross-origin included. THE CONTROL: nothing injected, no beacon,
+no script, no console error, in all three modes. THE GREP: five VChart
+mounts in four components; the attachment chip the ONLY one fed by an
+uploader's JSON without the sanitizer. THE SANITIZER's COST at the text
+cap (512 KiB): 20.66 ms numeric (23,000 points); 4.06 ms string-heavy;
+117.84 ms at depth 5,000; a RangeError at depth 6,000 (36 KiB: caught
+locally today). THE RULING (against D11 and the attachment's nature: a
+chart spec on a canvas, not an HTML document: no sandboxed iframe):
+HARDEN ON ACCEPT (sanitizeOption once at parse for the explicit kind and
+the shape-probed JSON alike; every tooltip at every depth forced to
+canvas richText with confine: text spans only; the house theme merged
+strictly after) and REFUSE ON UNSAFE (the unsafe-option error or the
+range error: no chart mounts; a role-of-alert message on both surfaces;
+the source view and the download kept reachable; the reset on the link's
+change); the security browser cells ordered after the suite's repair
+(a real-server contingency documented); the grammar spec untouched; two
+journeys green; code and UI reviews owed; THREE HARDENING GAPS in the
+sanitizer library returned with proofs (the walk's depth cap and its
+quadratic path copies; a non-recursive hardener; canvas image URLs
+offscreen). THE DELTA: security's Ingested content is untrusted:
+MODIFIED (180 base words, 775 in the delta, three scenarios; LOST
+NOUGHT); web-ui-reports: none owed (the tab delegates to the chip).
+THE LINES: the design 306 (A4; no line-number citation); the proposal
+161; the tasks 148; the delta 106. THE GATES: validate strict; the
+vocabulary; the deltas' check from the worktree lost nought. LANDED
+(38b94e2c: four files, blob for blob). THE SLIP: the master's landing
+command printed the typos gate's FAIL (three over two: a coinage in the
+design, over-blocking) and committed anyway: the gate was no condition of
+that commit (the very slip the ledger helper exists to stop: the helper
+guards the ledger alone): corrected in a minute (b11bfa09: plain words;
+the gate at two); THE LAW for the hand: a landing's commit conditions on
+its gates' zero as the ledger's does. ROUND 1 OPENED (GLM-5.4: the
+security tier as the opus tier, taken as PRE-REVIEW under the owner's
+fallback ruling): every pin's mutant; THE RULING MEASURED (a hostile
+formatter under the hardened path: zero injection, zero beacon, zero
+console error, the chart still drawn; whether a hardened option can
+still carry an image URL that fetches: a NEW logic defect if
+unaddressed); the refusal's message and the reader's road; the order;
+the returned gaps (the depth cap as a viewer-thread denial of service;
+the image URLs); the delta; A4. The spec's lane parked. FOR THE OWNER:
+the finding is proven with numbers: the alpha must not ship before this
+fix lands. THE ROSTER: RUNNING three on GLM-5.4 (the alpha's CI gates;
+the suite's implementation; this round 1). IN FLIGHT: three (the suite
+in code; the attachment in review; the gates in code).
+
+## Beat (13:15, Dec 12): THE ATTACHMENT's FINDING MEASURED LIVE (a stored XSS with beacons firing under every shipped CSP); its spec landed (38b94e2c) and its round 1 opened; the master's hand landed past the typos gate once (caught and corrected in a minute)
+
+THE MEASURE (GLM-5.4; the tip's embedded build on a clean SQLite and
+filesystem store; four hostile ECharts attachments and one control
+UPLOADED THROUGH THE REAL PUBLIC API (the results multipart and the
+artifacts route); opened on the inline preview, the fullscreen modal and
+the expanded attachments tab under the three shipped CSP postures;
+Chromium 156): WITH NO CSP: the run-6 payload (its renderMode omitted:
+ECharts defaults to HTML): one image and one javascript: anchor
+injected, the image's handler run TWENTY-SIX times, the link's once; the
+same in the modal (twenty-seven); an HTML-only formatter with no eval-ish
+keyword: three images and FIFTY-TWO HTTP BEACONS (twenty-six same-
+origin, twenty-six to an exfiltration host); a bare application/json
+shape upgraded by the chip's own probe: injected (thirty-one); the
+expanded tab: two images, twenty-six same-origin beacons. UNDER THE
+STRICT CSP (scripts from self; images from self, data and blob): the
+inline scripts blocked (twenty-six to fifty-two console errors a
+surface) YET the DOM injection (one to three images, a javascript:
+anchor) AND TWENTY-SIX REAL SAME-ORIGIN BEACONS STILL FIRE; under the
+nginx posture (images also from https and http): FIFTY-TWO BEACONS
+LIVE, cross-origin included. THE CONTROL: nothing injected, no beacon,
+no script, no console error, in all three modes. THE GREP: five VChart
+mounts in four components; the attachment chip the ONLY one fed by an
+uploader's JSON without the sanitizer. THE SANITIZER's COST at the text
+cap (512 KiB): 20.66 ms numeric (23,000 points); 4.06 ms string-heavy;
+117.84 ms at depth 5,000; a RangeError at depth 6,000 (36 KiB: caught
+locally today). THE RULING (against D11 and the attachment's nature: a
+chart spec on a canvas, not an HTML document: no sandboxed iframe):
+HARDEN ON ACCEPT (sanitizeOption once at parse for the explicit kind and
+the shape-probed JSON alike; every tooltip at every depth forced to
+canvas richText with confine: text spans only; the house theme merged
+strictly after) and REFUSE ON UNSAFE (the unsafe-option error or the
+range error: no chart mounts; a role-of-alert message on both surfaces;
+the source view and the download kept reachable; the reset on the link's
+change); the security browser cells ordered after the suite's repair
+(a real-server contingency documented); the grammar spec untouched; two
+journeys green; code and UI reviews owed; THREE HARDENING GAPS in the
+sanitizer library returned with proofs (the walk's depth cap and its
+quadratic path copies; a non-recursive hardener; canvas image URLs
+offscreen). THE DELTA: security's Ingested content is untrusted:
+MODIFIED (180 base words, 775 in the delta, three scenarios; LOST
+NOUGHT); web-ui-reports: none owed (the tab delegates to the chip).
+THE LINES: the design 306 (A4; no line-number citation); the proposal
+161; the tasks 148; the delta 106. THE GATES: validate strict; the
+vocabulary; the deltas' check from the worktree lost nought. LANDED
+(38b94e2c: four files, blob for blob). THE SLIP: the master's landing
+command printed the typos gate's FAIL (three over two: a coinage in the
+design, over-blocking) and committed anyway: the gate was no condition of
+that commit (the very slip the ledger helper exists to stop: the helper
+guards the ledger alone): corrected in a minute (b11bfa09: plain words;
+the gate at two); THE LAW for the hand: a landing's commit conditions on
+its gates' zero as the ledger's does. ROUND 1 OPENED (GLM-5.4: the
+security tier as the opus tier, taken as PRE-REVIEW under the owner's
+fallback ruling): every pin's mutant; THE RULING MEASURED (a hostile
+formatter under the hardened path: zero injection, zero beacon, zero
+console error, the chart still drawn; whether a hardened option can
+still carry an image URL that fetches: a NEW logic defect if
+unaddressed); the refusal's message and the reader's road; the order;
+the returned gaps (the depth cap as a viewer-thread denial of service;
+the image URLs); the delta; A4. The spec's lane parked. FOR THE OWNER:
+the finding is proven with numbers: the alpha must not ship before this
+fix lands. THE ROSTER: RUNNING three on GLM-5.4 (the alpha's CI gates;
+the suite's implementation; this round 1). IN FLIGHT: three (the suite
+in code; the attachment in review; the gates in code).
