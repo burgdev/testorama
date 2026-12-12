@@ -313,7 +313,7 @@ async function loadText() {
         if (kind.value === 'echarts') {
           // declared echarts but malformed JSON: honest error, never silent hang
           echartsError.value = parseErr instanceof RangeError
-            ? 'Chart attachment cannot be rendered: option nesting exceeds safe validation depth'
+            ? 'Chart attachment cannot be rendered: option nesting exceeds safe validation depth. Source code and download remain available.'
             : `Invalid JSON in echarts attachment: ${(parseErr as Error).message}`
         }
         // kind='text': malformed JSON stays text
@@ -326,9 +326,9 @@ async function loadText() {
         } catch (err) {
           echartsOption.value = null
           if (err instanceof OptionUnsafeError) {
-            echartsError.value = `Chart attachment cannot be rendered: unsafe option (${err.message})`
+            echartsError.value = `Chart attachment cannot be rendered: unsafe option (${err.message}). Source code and download remain available.`
           } else if (err instanceof RangeError) {
-            echartsError.value = 'Chart attachment cannot be rendered: option nesting exceeds safe validation depth'
+            echartsError.value = 'Chart attachment cannot be rendered: option nesting exceeds safe validation depth. Source code and download remain available.'
           } else {
             throw err
           }
