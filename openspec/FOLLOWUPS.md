@@ -34610,3 +34610,48 @@ landed, in review and check; the gates batch awaiting the PR's run and
 a re-check; the runner-exposed tests in spec). RUNNING: four on GLM
 (two on 5.4, one on 5.3, the spec lane on 5.4). THE ROSTER: the
 attachment's implementer parked until its change closes (A7).
+
+## Beat (15:53, Dec 12): THE RUNNER-EXPOSED TESTS' SPEC WRITTEN AND IN REVIEW (three questions measured: the audit id NOT a product defect; no timezone convention anywhere; the server shards' red a GATE defect found before the PR could name it); the gates lane on its fourth round
+
+THE SPEC (the lane; four files, the design at 53 lines; a delta on the
+ci-release capability's CI pipeline requirement: 50 base words, 514 in
+the delta, lost nought; validate; the vocabulary; typos at two). THE
+ISOLATION LAW, MEASURED: the CI detector reads FIFTY-TWO VARIABLES
+across TWELVE PROVIDERS plus the generic one (four tables: the vcs
+providers, the executor read from the environment, the progress bar's,
+the dogfood's subset): the master's hand-list of six was the drift the
+law forbids; the wall proposed: read-only tables exported from the
+product packages, a test-only helper package scrubbing through the
+test's own environment setter and the child's environment, wired into
+the e2e harness's environment builders and the commands tests before
+any test-specific variable, pinned by a self-test and a syntax-tree
+drift guard over the five detector symbols; the product's detector
+untouched in real CI; reproduced on the tip: the e2e test and the seven
+upload tests green clean, red under GitHub's, GitLab's and Jenkins'
+variables. THE AUDIT ID, MEASURED: NOT REACHABLE IN PRODUCTION: all
+five writers mint through the house's random id (sixteen crypto-random
+bytes; the probe: five production rows, none colliding; the TEST's raw
+clock-derived id collides): the master's hypothesis REFUTED by the
+probe; test mechanics only: no audit delta. THE TIMEZONE LAW, MEASURED:
+NO zone pin anywhere in the repo (the recipes, the workflows, the
+scripts, the code): the law per-test (an explicit location; ids free
+of the wall clock), verified under three zones. THE SERVER SHARDS'
+RED, FOUND BEFORE THE PR COULD NAME IT: under the recipe's exact
+753-test four-shard partition the three bundle-requiring zero-telemetry
+tests land ONE EACH IN SHARDS TWO, THREE AND FOUR (none in one: why one
+alone passed), all failing under a CI runner without the embedded web
+bundle: a GATE-CONFIG DEFECT: the server legs never build the bundle:
+RETURNED to the gates lane (its fourth fix round, one item: the server
+legs build the bundle in the recipe's order, the added wall named, the
+release workflow likewise). The batch's fourth slot stays open for the
+PR's further names. THE SPEC's REVIEW OPENED (GLM-5.4; round 1; reads
+by measure: the exports' road against a parsed-source guard, the scrub's
+completeness against the four tables, the audit ruling's writers, the
+timezone ruling's reach: whether the cut owes a whole-battery run under
+UTC before the alpha, the delta's truth and its disjointness from the
+gates batch's). THE ROSTER: RUNNING four on GLM (the attachment's code
+review and this review on 5.4; the attachment's UI review on 5.3; the
+gates lane on its fourth round on 5.4: three on the 5.4 pool: at the
+cap); parked: the attachment's implementer, the spec lane (until its
+review). THE COMMITTED-TREE CHECK train2 building on c8c782fd. IN
+FLIGHT: three.
