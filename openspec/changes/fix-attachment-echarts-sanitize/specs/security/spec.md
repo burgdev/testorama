@@ -22,36 +22,49 @@ bare `application/json` attachments upgraded by `looksLikeEchartsOption`,
 on every `AttachmentChip` mount: inline step preview, fullscreen
 `TorFullscreen` modal, and expanded Attachments tab pane or sheet)
 SHALL pass through the shared chart option sanitizer (`sanitizeOption`,
-which runs the allowlist `walk` and deep `hardenTooltip` pass) BEFORE
-the house's chart theme tokens (`textStyle`, `CATEGORICAL_PALETTE`) are
-merged and BEFORE any option reaches `<VChart>`:
+which runs the allowlist `walk` and deep `hardenTooltip` pass) AND the
+canvas/richText image-URL refusal guard (`assertNoImageUrls`) ONCE at
+parse time BEFORE the house's chart theme tokens (`textStyle`,
+`CATEGORICAL_PALETTE`) are merged and BEFORE any option reaches
+`<VChart>`:
 
-- Options accepted by the grammar SHALL render on `<canvas>` with every
+- Options accepted by both guards SHALL render on `<canvas>` with every
   `tooltip` object at any depth (top-level, per-series, `axisPointer`,
   or missing) forced to `{ renderMode: 'richText', confine: true }`, so
   an HTML-bearing `formatter` renders only as inert canvas text with
   zero DOM injection, zero same-origin or cross-origin image/beacon
   requests, zero script execution, and zero CSP console errors across
   `CSP=none`, `CSP=go`, and `CSP=nginx`.
+- Options carrying any canvas or richText image-URL reference at any
+  depth — any string matching `/^\s*image:\/\//i` (including
+  `series[].symbol`, `legend.icon`, `dataZoom[].handleIcon`,
+  protocol-relative `image:////...`, and bare-relative paths) OR any
+  object with an own string `image` property (including root
+  `backgroundColor`, hardened `tooltip.backgroundColor`, `axisLabel` /
+  `label` `rich.*.backgroundColor`, `series[].itemStyle.color`, and
+  root `color[]` patterns) — SHALL be refused via `OptionUnsafeError`
+  so ZRender's `loadImage` (`new Image()`) never initiates a same-origin
+  or cross-origin network request on open or on hover.
 - Options rejected by the grammar (`OptionUnsafeError` for `EVALISH`
   strings such as `javascript:`, `function`, `=>`, `eval(`, `new
   Function`, `import(`, `require(`; prototype-pollution keys
-  `__proto__`, `constructor`, `prototype`; non-object roots; or
-  non-finite numbers) or exceeding safe validation depth (`RangeError`)
-  SHALL be refused cleanly with a named `role="alert"` message
-  (`data-testid="echarts-error"`) in both the inline preview and the
-  fullscreen modal; `<VChart>` SHALL NOT mount, and the source-code
-  toggle (`CodeViewer`, inert text) and download action SHALL remain
-  available so the reader can inspect the raw JSON safely.
+  `__proto__`, `constructor`, `prototype`; canvas/richText image-URL
+  references; non-object roots; or non-finite numbers) or exceeding
+  safe validation depth (`RangeError`) SHALL be refused cleanly with a
+  named `role="alert"` message (`data-testid="echarts-error"`) in both
+  the inline preview and the fullscreen modal; `<VChart>` SHALL NOT
+  mount, and the source-code toggle (`CodeViewer`, inert text) and
+  download action SHALL remain available so the reader can inspect the
+  raw JSON safely.
 - Plain `application/json` attachments that do not match
   `looksLikeEchartsOption` SHALL remain unaffected as text in
   `CodeViewer`.
 - Real-browser security regressions in `web/tests/security/security.e2e.ts`
-  (ordered after `fix-security-browser-suite`) SHALL pin both sanitizer
-  legs on uploaded ECharts attachments (`EVALISH` refusal AND
-  HTML-only `hardenTooltip` canvas `richText` closure, plus
-  shape-probed `application/json`) across `CSP=none`, `CSP=go`, and
-  `CSP=nginx`.
+  (ordered after `fix-security-browser-suite`) SHALL pin all three
+  guards on uploaded ECharts attachments (`EVALISH` refusal, HTML-only
+  `hardenTooltip` canvas `richText` closure, and canvas/richText
+  image-URL refusal, plus shape-probed `application/json`) across
+  `CSP=none`, `CSP=go`, and `CSP=nginx`.
 
 #### Scenario: Script in a test name
 - **WHEN** a result named `<img src=x onerror=alert(1)>` is ingested and
@@ -95,12 +108,31 @@ merged and BEFORE any option reaches `<VChart>`:
   same-origin or cross-origin beacon requests fire, zero inline
   handlers execute, and zero CSP console errors occur
 
+#### Scenario: Canvas and richText image-URL vectors in ECharts attachments are refused
+- **WHEN** a viewer opens an uploaded `application/vnd.echarts+json`
+  (`*.echarts.json`) or shape-probed `application/json` chart
+  attachment carrying an `image://` string (`series[].symbol`,
+  `legend.icon`, `dataZoom[].handleIcon`, including protocol-relative
+  or whitespace/case variants) or an own `{ image: <string> }` object
+  (root `backgroundColor`, hardened `tooltip.backgroundColor`,
+  `axisLabel`/`label` `rich.*.backgroundColor`,
+  `series[].itemStyle.color`, or root `color[]` pattern, with
+  same-origin, cross-origin, protocol-relative, or bare-relative URLs)
+  across `CSP=none`, `CSP=go`, and `CSP=nginx`
+- **THEN** `AttachmentChip` refuses the option via `OptionUnsafeError`
+  with the named `role="alert"` message (`data-testid="echarts-error"`),
+  `<VChart>` does not mount, zero same-origin or cross-origin HTTP
+  image/beacon requests fire on open or hover, zero CSP console errors
+  occur, and `Source code` (`CodeViewer`, inert text) plus download
+  remain available
+
 #### Scenario: Legitimate ECharts attachment keeps rendering with theme tokens
 - **WHEN** a viewer opens a benign uploaded ECharts attachment (such as
   `chart.echarts.json` in `attachments.e2e.ts`) in the inline preview
   or fullscreen modal in light or dark theme
 - **THEN** the chart renders onto `<canvas>` with `renderMode:
   'richText'`, `confine: true`, and the house's `textStyle` and
-  `CATEGORICAL_PALETTE` defaults merged after sanitization, and plain
-  `application/json` attachments that do not match
-  `looksLikeEchartsOption` continue rendering as text without refusal
+  `CATEGORICAL_PALETTE` defaults merged after sanitization, vector
+  `path://` symbols remain allowed, and plain `application/json`
+  attachments that do not match `looksLikeEchartsOption` continue
+  rendering as text without refusal

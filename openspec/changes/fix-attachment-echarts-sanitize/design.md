@@ -46,6 +46,25 @@ Three findings stand out from the measure:
 3. **Every `AttachmentChip` surface is live:** inline step/detail preview,
    `TorFullscreen` modal, shape-probed `application/json`, and expanded
    global Attachments tab all feed the same unsanitized `echartsOption`.
+4. **Hardened-option canvas/richText image-URL bypass (Round-1 review
+   measure, `~/.tmp-ci/aes-review-glm54-logs/measure-hardened.{log,json}`,
+   `measure-extra-img.log`):** running real `sanitizeOption` + real
+   ECharts 6.1 `REGISTERED` in Chromium 156 verified that `hardenTooltip`
+   closes `tooltip.formatter` cleanly (`0` DOM, `0` beacons, `0` JS, `0`
+   CSP errors, inert canvas `TSpan` drawn across `CSP={none,go,nginx}`),
+   **but seven canvas/richText image-URL vectors pass `sanitizeOption`
+   unchanged and fire ZRender `loadImage` (`new Image()`) HTTP beacons:**
+   (1) `series[].symbol: "image://..."`, (2) root `backgroundColor: {
+   image }` (including bare-relative `"__beacon_rel"`), (3) hardened
+   `tooltip.backgroundColor: { image }` (fires on hover), (4)
+   `axisLabel`/`label` `rich.*.backgroundColor: { image }`, (5)
+   `series[].itemStyle.color` and root `color[]` `{ image }` patterns,
+   (6) `legend.icon` and `dataZoom[].handleIcon: "image://..."`, and (7)
+   protocol-relative `image:////exfil.test/...` / `{ image: "//exfil.test/..." }`.
+   Six of seven fire on open with zero hover: same-origin beacons fire
+   under `CSP=go` (0 CSP errors) and `CSP=nginx`; cross-origin beacons
+   fire under `CSP=nginx` (0 CSP errors) and raise `img-src` errors under
+   `CSP=go`.
 
 ## 1. Ruling: harden-on-accept, refuse-on-unsafe (D11 & attachment nature)
 
@@ -54,43 +73,57 @@ Three findings stand out from the measure:
 inline HTML ONLY inside a sandboxed iframe (`sandbox` with no
 `allow-same-origin` and no `allow-scripts` by default); every other
 ingested artifact MUST render without injecting HTML or script into the
-SPA DOM. An ECharts attachment is a JSON chart specification rendered onto
-`<canvas>`, NOT an HTML document: `web/src/lib/echartsCore.ts` freezes
-`REGISTERED` to `CanvasRenderer` + five chart types + five components
-(`TooltipComponent` included; `SVGRenderer`, `ToolboxComponent`, and
-`TitleComponent` excluded and pinned out by `echartsCore.spec.ts`). A full
-grep of `node_modules/echarts/lib/` confirms `TooltipHTMLContent`
-(`innerHTML`) is the ONLY DOM/HTML sink reachable in `REGISTERED`.
+SPA DOM or initiating attacker-controlled network beacons. An ECharts
+attachment is a JSON chart specification rendered onto `<canvas>`, NOT an
+HTML document: `web/src/lib/echartsCore.ts` freezes `REGISTERED` to
+`CanvasRenderer` + five chart types + five components (`TooltipComponent`
+included; `SVGRenderer`, `ToolboxComponent`, and `TitleComponent` excluded
+and pinned out by `echartsCore.spec.ts`). A full audit of
+`node_modules/echarts/lib/` and `zrender` confirms two reachable
+browser sinks in `REGISTERED`: (a) `TooltipHTMLContent` (`innerHTML`),
+closed by `hardenTooltip`; (b) ZRender `createOrUpdateImage` /
+`platformApi.loadImage` (`new Image()`), entered solely by `image://`
+strings (`symbol`/`icon`/`handleIcon`) and own `{ image: <string> }`
+objects (`isImagePatternObject` fills/backgrounds and
+`ZRText._renderBackground` on `tooltip` and `rich.*`). Zero uses of either
+image-URL form exist in `web/src/` or `web/tests/`.
 
-**Ruling — two-outcome house grammar (never iframe, never strip-and-guess,
-never synthetic fallback):**
+**Ruling — two-outcome house grammar + canvas image-URL refusal (never
+iframe, never strip-and-guess, never synthetic fallback):**
 Route every parsed ECharts attachment option in `AttachmentChip.vue`
 through `sanitizeOption` (imported from `@/lib/metricCharts`, alongside
-`OptionUnsafeError`), ONCE at parse time inside `loadText`, for BOTH
-explicit `kind === 'echarts'` (`application/vnd.echarts+json`,
+`OptionUnsafeError`) AND an iterative helper `assertNoImageUrls(safe)`
+inside `AttachmentChip.vue`, ONCE at parse time inside `loadText`, for
+BOTH explicit `kind === 'echarts'` (`application/vnd.echarts+json`,
 `*.echarts.json`) AND shape-probed `kind === 'text'` (`application/json`
 matching `looksLikeEchartsOption`), strictly BEFORE `themedEchartsOption`
 merges the house's chart theme:
 
-1. **Path A — Accepted by `sanitizeOption` (hardened canvas render):**
-   `sanitizeOption` runs `walk` (validating plain JSON-safe object, zero
-   `EVALISH` strings, zero `UNSAFE_KEYS`, finite numbers) and then
-   `hardenTooltip` (deeply forcing `{ renderMode: 'richText', confine:
-   true }` on every `tooltip` object at any depth, replacing non-object
-   or array `tooltip` values, and inserting a hardened `tooltip` when
-   absent). Under `renderMode: 'richText'`, ECharts routes exclusively to
+1. **Path A — Accepted by `sanitizeOption` and `assertNoImageUrls`
+   (hardened canvas render):** `sanitizeOption` runs `walk` (plain
+   JSON-safe object, zero `EVALISH` strings, zero `UNSAFE_KEYS`, finite
+   numbers) and `hardenTooltip` (deeply forcing `{ renderMode: 'richText',
+   confine: true }` on every `tooltip` object at any depth, replacing
+   non-object or array `tooltip` values, and inserting a hardened
+   `tooltip` when absent); `assertNoImageUrls` then walks the sanitized
+   tree iteratively (explicit stack, zero added recursion depth) and
+   confirms zero string values match `/^\s*image:\/\//i` and zero plain
+   objects carry an own property `image` whose value is a string (fail
+   closed across the entire tree; vector `path://` symbols stay allowed).
+   Under `renderMode: 'richText'`, ECharts routes exclusively to
    `TooltipRichContent` (ZRender `<canvas>` `TSpan` graphics — zero DOM
-   `innerHTML`). HTML-only formatters (like `hostile-html.echarts.json`)
-   therefore paint as inert literal text on canvas: zero injected DOM,
-   zero same-origin or cross-origin image requests, zero script execution,
-   zero CSP console errors, and zero regression on legitimate charts.
-2. **Path B — Rejected by `sanitizeOption` (`OptionUnsafeError`) or
-   stack overflow on adversarial nesting (`RangeError`) (honest refusal):**
+   `innerHTML`). HTML-only formatters paint as inert literal text on
+   canvas: zero injected DOM, zero same-origin or cross-origin image
+   requests, zero script execution, zero CSP console errors, and zero
+   regression on legitimate charts.
+2. **Path B — Rejected by `sanitizeOption` or `assertNoImageUrls`
+   (`OptionUnsafeError`) or stack overflow on adversarial nesting
+   (`RangeError`) (honest refusal):**
    Unlike `WidgetRenderer` (which falls back to a server-queried built-in
    chart) or `MetricHistoryPanel` (which falls back to an auto-proposed
    default pref), **an uploaded chart attachment has no built-in fallback
-   chart** — its JSON is the entire artifact. On `OptionUnsafeError` or
-   `RangeError`:
+   chart** — its JSON is the entire artifact. On `OptionUnsafeError`
+   (from `sanitizeOption` or `assertNoImageUrls`) or `RangeError`:
    - `echartsOption` MUST remain `null` (`<VChart>` never mounts);
    - `echartsError` MUST be set to a clear, sentence-case, em-dash-free
      named refusal reason (e.g., `Chart attachment cannot be rendered:
@@ -118,15 +151,19 @@ merges the house's chart theme:
    `color: CATEGORICAL_PALETTE[dark ? 'dark' : 'light']`) beneath `opt`
    (user-set `textStyle` / `color` still win key-by-key; guard
    `!Array.isArray(opt.textStyle)` so an array `textStyle` is never
-   spread). The theme merge carries zero user data and MUST NOT write or
-   overwrite `tooltip`, so every `tooltip` in `themedEchartsOption` keeps
+   spread). The theme merge carries zero user data, runs zero extra
+   `sanitizeOption` calls on theme flips, and MUST NOT write or overwrite
+   `tooltip`, so every `tooltip` in `themedEchartsOption` keeps
    `renderMode: 'richText'` and `confine: true` across light/dark flips.
-4. **Reset on `href` change (`watch(href)`):** clear `echartsOption`,
-   `echartsError`, and `sourceMode`, and bump `seq` alongside `urlSeq` so
-   reused chips and in-flight fetches never leak state across attachments.
-   Keep `JSON.parse` and `sanitizeOption` in separate `try/catch` blocks
-   so an unexpected non-sanitizer error is never misreported as malformed
-   JSON.
+4. **Reset on `href` change & second-`await` race guard (`loadText`,
+   `watch(href)`):** read `const rawText = await blob.text()` into a local
+   string and re-check `if (mySeq !== seq) return` AFTER `await
+   blob.text()` before assigning `text.value`, parsing, or sanitizing (a
+   `href` flip during `blob.text()` cannot overwrite the new attachment).
+   In `watch(href)`, clear `echartsOption`, `echartsError`, and
+   `sourceMode`, and bump `seq` alongside `urlSeq`. Keep `JSON.parse` and
+   `sanitizeOption`/`assertNoImageUrls` in separate `try/catch` blocks so
+   unexpected non-sanitizer errors are never misreported as malformed JSON.
 
 ## 2. Exhaustive audit of every `VChart` consumer in `web/src/`
 
@@ -151,24 +188,40 @@ Grep proof (`~/.tmp-ci/aes-spec-logs/grep-vchart.log`: `rg -n
    reset.
 2. **Untouched grammar control:** `web/tests/security/sanitize-option-grammar.spec.ts`
    (18/18) runs unmodified before and after.
-3. **Security browser e2e cells (`web/tests/security/{probe-init.js,security.e2e.ts}`):**
+3. **Security browser e2e cells (`web/tests/security/{serve-src.mjs,probe-init.js,security.e2e.ts}`):**
    **ORDERING RULING:** `fix-security-browser-suite` lands FIRST (it
    repairs `serve-src.mjs`'s `import.meta.env`, symlinked `/nm/` sandbox,
    and `/public/`, aligns `probe-init.js` schemas, and introduces the
    live canvas ZRender `TSpan` check). This change's implementation lane
-   rebases onto the landed `fix-security-browser-suite` tip and extends
-   `probe-init.js` + `security.e2e.ts` with three attachment ECharts
-   fixtures on `run-probe` (`att-echarts-run6`, `att-echarts-html` with
-   same-origin + cross-origin `<img>` beacons + `onerror` and per-series
-   HTML tooltip, and `att-echarts-shape` bare `application/json`) tested
-   across **`CSP=none`, `CSP=go`, and `CSP=nginx`** (all three, because
-   `nginx` leaks cross-origin image beacons).
+   rebases onto the landed `fix-security-browser-suite` tip and:
+   - extends `serve-src.mjs`'s existing inline chart-sizing `<style>`
+     block (where `.runtime`, `[data-testid^="widget-"]`, and `.wbody`
+     already live because `transformVue` discards `.vue` `<style>` blocks)
+     with `.att-echarts-frame, .att-modal-echarts-frame { display: block;
+     width: 100%; height: 300px; }` — chosen over runtime `addStyleTag`
+     because it matches the dashboard sizing contract, stays inside Z2
+     with zero conflict post-rebase, and never relies on runtime style
+     injection;
+   - extends `probe-init.js` + `security.e2e.ts` with four attachment
+     ECharts fixtures on `run-probe` (`att-echarts-run6`,
+     `att-echarts-html` with same-origin + cross-origin `<img>` beacons +
+     `onerror` and per-series HTML tooltip, `att-echarts-shape` bare
+     `application/json`, and `att-echarts-imgurl` covering `image://`,
+     `tooltip.backgroundColor: { image }`, and `rich.*.backgroundColor:
+     { image }` with same-origin + cross-origin + bare/protocol-relative
+     URLs), tested across **`CSP=none`, `CSP=go`, and `CSP=nginx`**,
+     with `page.route('**/__beacon*', ...)` + `http://exfil.test/**`
+     counting and fulfilling requests so neither clean nor mutant runs
+     stall on unrouted beacon 404s or external DNS.
    **Contingency (if urgent security ship precedes `fix-security-browser-suite`):**
-   do NOT patch `serve-src.mjs` from this zone; ship the unit pin plus a
-   real-server Playwright security cell against the built binary (same
-   real-API upload path as `attachments.e2e.ts` / `xss.e2e.ts`), and fold
-   the `serve-src.mjs` 3-CSP matrix cell into `security.e2e.ts` once
-   `fix-security-browser-suite` lands.
+   do NOT patch `serve-src.mjs` ahead of `fix-security-browser-suite`;
+   ship the unit pin plus a real-server Playwright security cell against
+   the built binary that tests **all three CSP postures (`none`, `go`,
+   `nginx`)** via `page.route` document `Content-Security-Policy` header
+   override (byte-equal to `uiBaseCSP` and `docker/nginx-default.conf`)
+   and `**/__beacon*` interception, and align the `specs/security/spec.md`
+   delta clause so it does not claim `security.e2e.ts` coverage until the
+   `security.e2e.ts` fold lands after `fix-security-browser-suite`.
 4. **Standing journey controls:** `web/tests/journey/attachments.e2e.ts`
    (`chart.echarts.json` renders live canvas in chip + fullscreen) and
    `web/tests/journey/report-attachments-sheet.e2e.ts` (Attachments tab
@@ -193,12 +246,14 @@ Grep proof (`~/.tmp-ci/aes-spec-logs/grep-vchart.log`: `rg -n
 | U1 | `attachmentEchartsSanitize.spec.ts` | Declared `vnd.echarts+json` carrying run-6 `EVALISH` formatter, `=>`, `eval(`, or `__proto__`/`constructor`/`prototype` key is refused: `echarts-error` visible (`role="alert"`), `<VChart>` absent in inline AND fullscreen, `Source code` toggle renders raw JSON via `CodeViewer` | bypass `sanitizeOption` in `AttachmentChip.loadText` -> `<VChart>` mounts with raw hostile option, `echarts-error` absent (red) |
 | U2 | `attachmentEchartsSanitize.spec.ts` | HTML-only formatter (no `EVALISH`) with omitted `renderMode`, explicit `renderMode: 'html'`, per-series `series[].tooltip`, and `axisPointer.tooltip` passes `sanitizeOption` -> `<VChart>` receives `renderMode: 'richText'` and `confine: true` at EVERY tooltip depth | bypass `hardenTooltip` (pass `walk`-only or raw `json`) -> `renderMode` stays `'html'` / `undefined` (red) |
 | U3 | `attachmentEchartsSanitize.spec.ts` | Shape-probed `application/json` (`looksLikeEchartsOption` true): HTML-only hardens to `richText`; `EVALISH` / `__proto__` refuses with `echarts-error` + `Source code` toggle visible (`hasRenderedView` tracks `effectiveKind`); plain non-chart JSON (`{ name: "fn", note: "function x" }`) stays `text` with no refusal | skip `sanitizeOption` on the `kind === 'text'` branch -> raw option reaches `<VChart>` (red); drop `effectiveKind` on `hasRenderedView` -> source switch missing on refused shape-probed JSON (red) |
-| U4 | `attachmentEchartsSanitize.spec.ts` | Theme merge runs AFTER sanitization: `themedEchartsOption` carries `textStyle.color` and `CATEGORICAL_PALETTE` for light AND reactive dark flip, user `textStyle` wins key-by-key, non-array `textStyle` guarded, and `tooltip.renderMode === 'richText'` + `confine === true` survive flips | merge theme BEFORE or drop theme defaults -> missing palette/color or stale scheme on dark flip (red) |
+| U4 | `attachmentEchartsSanitize.spec.ts` | Single-call pre-theme sanitization + reactive theme merge: spy on `sanitizeOption` proves it runs **exactly once** in `loadText` on the raw unmerged JSON (no default `textStyle.color` or `CATEGORICAL_PALETTE` present on its input); flipping `resolvedTheme` light <-> dark updates `<VChart>` `:option` with **zero extra `sanitizeOption` calls**, preserving `renderMode: 'richText'` + `confine: true`, user `textStyle` precedence, and non-array `textStyle` guard; refused options keep `themedEchartsOption` `null` | `theme-before-sanitize` (move `sanitizeOption` after theme merge inside `themedEchartsOption`) -> input already carries theme defaults AND theme flip bumps call count 1 -> 2 (red); drop theme defaults -> palette/color missing (red) |
 | U5 | `attachmentEchartsSanitize.spec.ts` | Deep nesting (`RangeError`) fails closed to `echarts-error` with no `<VChart>` mount and no stuck `echarts-loading`; non-object JSON (`[1,2]`) fails closed to `echarts-error` | remove `RangeError` handling -> unhandled rejection / stuck `echarts-loading` (red) |
-| U6 | `attachmentEchartsSanitize.spec.ts` | Changing `href` resets `echartsOption`, `echartsError`, and `sourceMode` (switching from hostile to clean chart renders clean chart, and vice versa) | drop `echartsOption`/`echartsError` reset in `watch(href)` -> stale refusal or stale chart persists (red) |
+| U6 | `attachmentEchartsSanitize.spec.ts` | Changing `href` resets `echartsOption`, `echartsError`, and `sourceMode`, and a stale `blob.text()` resolving after `href` changes cannot overwrite the new attachment's option or error | drop `echartsOption`/`echartsError` reset in `watch(href)` or omit post-`blob.text()` `mySeq !== seq` check -> stale refusal/chart leaks (red) |
+| U7 | `attachmentEchartsSanitize.spec.ts` | All 7 canvas/richText image-URL vector classes (`series[].symbol: 'image://...'` + whitespace/case/protocol-relative, root `backgroundColor: { image }` + bare-relative, `tooltip.backgroundColor: { image }`, `axisLabel`/`label` `rich.*.backgroundColor: { image }`, `itemStyle.color` + root `color[]` `{ image }`, `legend.icon` + `dataZoom[].handleIcon: 'image://...'`, and shape-probed `application/json` `{ image }`) are refused via `OptionUnsafeError` -> `echarts-error` (`role="alert"`), `<VChart>` absent inline + fullscreen, `Source code` works; vector `path://` symbols still accepted | `drop-image-url-guard` (bypass `assertNoImageUrls`) -> `<VChart>` mounts with live `image://` / `{ image }` payload (red) |
 | E1 | `security.e2e.ts` (post-`fix-security-browser-suite`) | `att-echarts-run6` under `CSP={none,go,nginx}`: `echarts-error` (`role="alert"`) visible, zero `<canvas>` mounted, zero injected `<img>`/`<a>`, zero beacons, zero JS fired, zero CSP console errors | bypass `sanitizeOption` in `AttachmentChip.vue` -> `<canvas>` mounts, `<img>` + `javascript:` `<a>` injected, `att-run6-img-ran` fires under `none` and CSP errors fire under `go`/`nginx` (red) |
-| E2 | `security.e2e.ts` (post-`fix-security-browser-suite`) | `att-echarts-html` (HTML-only + same/cross-origin `<img>` beacons + `onerror` + per-series HTML tooltip) under `CSP={none,go,nginx}`: `<canvas>` renders, hover paints visible ZRender `TSpan` (`z >= 60`), `renderMode === 'richText'`, `confine === true`, zero injected `<img>`, zero same-origin AND zero cross-origin `/__beacon` requests, zero JS fired, zero CSP errors | bypass `hardenTooltip` (keeping `walk()`) -> `renderMode: 'html'`, 3 `<img>` injected, 52 beacons fired under `none` and `nginx`, 26 same-origin beacons under `go`, JS fires under `none` (red) |
-| E3 | `security.e2e.ts` (post-`fix-security-browser-suite`) | `att-echarts-shape` (`application/json` shape-probed) under `CSP={none,go,nginx}`: HTML-only hardens on canvas with zero DOM/beacons/CSP errors; `EVALISH` refuses with `echarts-error` | skip sanitization on shape-probed `kind === 'text'` path -> DOM injection + JS/CSP failure (red) |
+| E2 | `security.e2e.ts` (post-`fix-security-browser-suite`) | `att-echarts-html` (HTML-only + same/cross-origin `<img>` beacons + `onerror` + per-series HTML tooltip) under `CSP={none,go,nginx}` (with `serve-src.mjs` chart sizing + `page.route` beacon capture): non-zero `<canvas>` renders, hover paints visible ZRender `TSpan` (`z >= 60`), `renderMode === 'richText'`, `confine === true`, zero injected `<img>`, zero same-origin AND zero cross-origin `/__beacon` requests, zero JS fired, zero CSP errors | bypass `hardenTooltip` (keeping `walk()`) -> `renderMode: 'html'`, 3 `<img>` injected, 52 beacons fired under `none` and `nginx`, 26 same-origin beacons under `go`, JS fires under `none` (red) |
+| E3 | `security.e2e.ts` (post-`fix-security-browser-suite`) | `att-echarts-shape` (`application/json` shape-probed) under `CSP={none,go,nginx}`: HTML-only hardens on non-zero canvas with zero DOM/beacons/CSP errors; `EVALISH` refuses with `echarts-error` | skip sanitization on shape-probed `kind === 'text'` path -> DOM injection + JS/CSP failure (red) |
+| E4 | `security.e2e.ts` (post-`fix-security-browser-suite`) | `att-echarts-imgurl` (`image://`, `tooltip.backgroundColor: { image }`, `rich.*.backgroundColor: { image }` with same-origin + cross-origin + bare/protocol-relative URLs) under `CSP={none,go,nginx}`: `echarts-error` (`role="alert"`) visible, zero `<canvas>` mounted, zero same-origin AND zero cross-origin beacon hits on open or hover, zero CSP console errors | `drop-image-url-guard` -> `<canvas>` mounts, same-origin beacons fire under `none`/`go`/`nginx`, cross-origin beacons fire under `none`/`nginx`, `img-src` CSP errors fire under `go` (red) |
 | G1 | `sanitize-option-grammar.spec.ts` | 18/18 standing grammar cells untouched and green | none (untouched control) |
 | J1 | `attachments.e2e.ts` | `chart.echarts.json` opens and renders non-zero `<canvas>` in chip + fullscreen | breaking benign chart render or theme merge reds journey |
 | J2 | `report-attachments-sheet.e2e.ts` | Global Attachments tab sheet/plane, axe `button-name` = 0, touch floors | breaking chip verbs or expanded posture reds journey |
@@ -213,11 +268,14 @@ Grep proof (`~/.tmp-ci/aes-spec-logs/grep-vchart.log`: `rg -n
   - Calling `sanitizeOption` ONCE in `loadText` (never inside the
     `themedEchartsOption` computed) keeps theme flips at **0 ms** and
     avoids mutating `echartsError` inside a computed property.
-  - Adversarial deep nesting inside 512 KiB: depth 5,000 (30 KiB) took
-    **117.84 ms** and depth 6,000 (36 KiB) threw **`RangeError: Maximum
-    call stack size exceeded`** in `walk()`. Catching `RangeError` in
-    `loadText` fails closed locally; fixing `walk()`'s depth bound in
-    `metricCharts.ts` is returned in §8.
+  - Adversarial deep nesting inside 512 KiB: depth 6,000 (36 KiB) throws
+    **`RangeError: Maximum call stack size exceeded`** in `walk()`, and
+    multi-branch nesting within 510 KiB without triggering `RangeError`
+    freezes the main thread for **1,155.73 ms** (`170×1500` arrays) /
+    **1,079.19 ms** (`28×3000` objects; `~/.tmp-ci/aes-review-glm54-logs/bench-dos.log`).
+    `loadText` catches `RangeError` locally and `assertNoImageUrls` uses
+    an iterative stack; fixing `walk()`'s depth bound and quadratic path
+    copies in `metricCharts.ts` is returned in §8.
 - **False positives on English `"function"` & reader escape hatch:**
   `EVALISH` matches `\bfunction\b` anywhere in strings (measured:
   `{"title":{"text":"Latency as a function of load"}}` throws
@@ -227,61 +285,68 @@ Grep proof (`~/.tmp-ci/aes-spec-logs/grep-vchart.log`: `rg -n
   `Source code` (`CodeViewer`) + `Download` MUST stay reachable on both
   declared and shape-probed attachments so the reader is never locked out
   of legitimate JSON bytes.
-- **Separate `try/catch` blocks:** keep `JSON.parse` and `sanitizeOption`
-  in distinct `try/catch` blocks so unexpected errors are never masked as
-  `"Invalid JSON"`.
+- **Separate `try/catch` blocks & second-`await` sequence check:** keep
+  `JSON.parse` and `sanitizeOption`/`assertNoImageUrls` in distinct
+  `try/catch` blocks so unexpected errors are never masked as `"Invalid
+  JSON"`, and re-check `mySeq !== seq` AFTER `await blob.text()` so a
+  `href` switch mid-decode never overwrites the newer attachment.
 - **Fullscreen modal parity:** without an explicit `echartsError` branch
   in `TorFullscreen` before `v-else-if="text"`, opening fullscreen on a
   refused chart silently skips the refusal alert.
-- **Never weaken `web/tests/security/` coordination:** never edit
-  `serve-src.mjs` from this change; rebase onto `fix-security-browser-suite`
-  before adding E1–E3 to `probe-init.js` and `security.e2e.ts`.
+- **`serve-src.mjs` chart sizing & coordination:** `transformVue`
+  discards `.vue` `<style>` blocks, so `<x-vue-echarts>` measures `0×0`
+  unless `.att-echarts-frame, .att-modal-echarts-frame` are sized in
+  `serve-src.mjs`'s inline `<style>`. Rebase onto `fix-security-browser-suite`
+  before editing any Z2 file; touch ONLY the inline chart-sizing `<style>`
+  rule in `serve-src.mjs` (never its ESM, sandbox, or CSP logic).
 
 ## 7. The zones (disjoint)
 
 - **Z1 (`AttachmentChip` option path + unit pin):**
   `web/src/components/report/AttachmentChip.vue` (`loadText`,
-  `themedEchartsOption`, `effectiveKind`, `hasRenderedView`,
-  `watch(href)`, fullscreen `echartsError` branch),
+  `assertNoImageUrls`, `themedEchartsOption`, `effectiveKind`,
+  `hasRenderedView`, `watch(href)`, fullscreen `echartsError` branch),
   `web/tests/attachmentEchartsSanitize.spec.ts` (new).
 - **Z2 (`web/tests/security/`, ordered AFTER `fix-security-browser-suite`
-  lands):** `web/tests/security/probe-init.js`,
+  lands):** `web/tests/security/serve-src.mjs` (inline chart-sizing
+  `<style>` rule for `.att-echarts-frame` / `.att-modal-echarts-frame`
+  only), `web/tests/security/probe-init.js`,
   `web/tests/security/security.e2e.ts`, `web/tests/security/README.md`.
 - **Z3 (delta):**
   `openspec/changes/fix-attachment-echarts-sanitize/specs/security/spec.md`.
 - **Not touched:** `web/src/components/dashboards/**`,
   `web/src/lib/metricCharts.ts`, `web/src/lib/echartsCore.ts`,
-  `web/tests/security/sanitize-option-grammar.spec.ts`,
-  `web/tests/security/serve-src.mjs`, `internal/**`, `docker/**`.
+  `web/tests/security/sanitize-option-grammar.spec.ts`, `internal/**`,
+  `docker/**`.
 
 ## 8. Returned, never absorbed (each with proof and owner)
 
 1. **`web/src/lib/metricCharts.ts` `walk()` missing depth cap & quadratic
-   path copies (MEDIUM — shared sanitizer DoS hardening).** Proof
-   (`~/.tmp-ci/aes-spec-logs/bench-sanitize.log`): depth 5,000 (30 KiB)
-   spends 117.84 ms copying `[...path, k]`; depth 6,000 (36 KiB, well
-   below 512 KiB `TEXT_CAP_BYTES`) throws `RangeError: Maximum call stack
-   size exceeded`. `AttachmentChip` catches `RangeError` locally, while
-   `WidgetRenderer` and `MetricHistoryPanel` rethrow non-`OptionUnsafeError`
-   exceptions. **Owner:** new dedicated change
-   `harden-metric-charts-sanitizer` (add explicit depth cap throwing
-   `OptionUnsafeError`, mutable push/pop path array, unit pins).
+   path copies (MEDIUM — shared sanitizer DoS hardening for alpha).**
+   Proof (`~/.tmp-ci/aes-spec-logs/bench-sanitize.log` &
+   `~/.tmp-ci/aes-review-glm54-logs/bench-dos.log`): within
+   `TEXT_CAP_BYTES` (512 KiB) without triggering `RangeError`,
+   `multi-array 170×1500` (510,363 B) spends **`1,155.73 ms`** in
+   `sanitizeOption` (+ 84.54 ms parse) and `multi-obj 28×3000` (504,079 B)
+   spends **`1,079.19 ms`** (+ 15.30 ms parse) — a **>1 s synchronous
+   main-thread freeze** from `[...path, k]` $O(D^2)$ copies; depth 6,000
+   (36 KiB) throws `RangeError: Maximum call stack size exceeded`.
+   `AttachmentChip` catches `RangeError` locally, while `WidgetRenderer`
+   and `MetricHistoryPanel` rethrow non-`OptionUnsafeError` exceptions.
+   **Owner:** new dedicated change `harden-metric-charts-sanitizer` (add
+   explicit depth cap throwing `OptionUnsafeError`, mutable push/pop path
+   array, unit pins).
 2. **`web/src/lib/metricCharts.ts` `hardenedTooltip()` non-recursive
-   spread & canvas `image://` / external-image-URL loads (LOW–MEDIUM —
-   shared sanitizer defense-in-depth).** Proof
-   (`~/.tmp-ci/aes-spec-logs/bench-sanitize.log` & `node_modules/echarts/lib/`
-   audit): (a) `hardenedTooltip` performs `{ ...v }` without recursing
-   `hardenAll`, leaving nested `{ tooltip: { axisPointer: { tooltip: {
-   renderMode: 'html' } } } }` unhardened; (b) `CanvasRenderer` (`ZRImage`)
-   loads `symbol: 'image://http://...'`, `legend.icon: 'image://...'`,
-   `dataZoom.handleIcon: 'image://...'`, and `backgroundColor: { image:
-   'http://...' }` via offscreen `Image` fetches (zero DOM injection and
-   zero JS execution; blocked cross-origin under `go` `uiBaseCSP`, but
-   allowed under `nginx` split-mode `img-src ... http: https:`).
+   spread (LOW — shared sanitizer defense-in-depth).** Proof
+   (`~/.tmp-ci/aes-spec-logs/bench-sanitize.log` &
+   `~/.tmp-ci/aes-review-glm54-logs/measure-hardened.log`):
+   `hardenedTooltip` performs `{ ...v }` without recursing `hardenAll`,
+   leaving `{ tooltip: { axisPointer: { tooltip: { renderMode: 'html' } } } }`
+   with inner `'html'`; verified inert on ECharts 6.1 `REGISTERED`
+   (`TooltipView.prototype.init` reads `renderMode` once from top-level
+   `tooltipModel`: `domImg=0, sameB=0, crossB=0, cspErr=0`).
    **Owner:** same `harden-metric-charts-sanitizer` change (recurse
-   `hardenAll` inside `hardenedTooltip`; rule on external `image://` /
-   `backgroundColor.image` URLs against legitimate `data:`/`path://`
-   usage).
+   `hardenAll` inside `hardenedTooltip`).
 3. **Built-in cartesian charts without explicit `renderMode: 'richText'`**
    (`dashboardCharts.ts` `renderPlot` without `opts.measure`,
    `ComposedResultDetail.vue` `plotOption`) — already returned in
@@ -294,12 +359,13 @@ Grep proof (`~/.tmp-ci/aes-spec-logs/grep-vchart.log`: `rg -n
   modifies ONE requirement in `openspec/specs/security/spec.md`:
   `Ingested content is untrusted` — assembled via `build-deltas.py --root`
   as a pure addition preserving 100% of existing requirement and scenario
-  wording (**0 lost words**, 0 lost runs; +3 scenarios covering hostile
+  wording (**0 lost words**, 0 lost runs; +4 scenarios covering hostile
   `EVALISH`/prototype-pollution refusal, HTML-only `hardenTooltip` canvas
-  `richText` closure across `CSP={none,go,nginx}`, and benign control
-  preservation). Modifying `Ingested content is untrusted` (D11's own
-  requirement) avoids any conflict with `fix-security-browser-suite`'s
-  concurrent delta on `Browser-driven security regressions run in CI`.
+  `richText` closure, canvas/richText image-URL refusal across
+  `CSP={none,go,nginx}`, and benign control preservation). Modifying
+  `Ingested content is untrusted` (D11's own requirement) avoids any
+  conflict with `fix-security-browser-suite`'s concurrent delta on
+  `Browser-driven security regressions run in CI`.
 - `openspec/specs/web-ui-reports/spec.md`: **no delta owed.** Its
   Attachments tab requirement already specifies that global attachments
   render via the shared `AttachmentChip` viewer, and its pick, sheet,

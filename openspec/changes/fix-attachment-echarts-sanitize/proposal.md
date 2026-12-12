@@ -65,6 +65,26 @@ shipped CSP postures; record `~/.tmp-ci/aes-spec-logs/measure-tip.{log,json}`):
 - **Benign control (`clean.echarts.json`):** `0` injected elements, `0`
   beacons, `0` JS fired, `0` console errors in all three CSP modes.
 
+ROUND-1 HARDENED-OPTION MEASURE (`~/.tmp-ci/aes-review-glm54-logs/measure-hardened.{log,json}`,
+`measure-extra-img.log`): running real `sanitizeOption` + real ECharts 6.1
+`REGISTERED` in Chromium 156 proved that while `hardenTooltip` completely
+closes `tooltip.formatter` (`0` DOM, `0` beacons, `0` JS, `0` CSP errors,
+inert canvas `TSpan` painted across all three CSP modes), **seven canvas
+and richText image-URL vectors pass `sanitizeOption` unchanged and fire
+live HTTP requests via ZRender `loadImage` (`new Image()`):**
+`series[].symbol: "image://..."`, root `backgroundColor: { image }`,
+`tooltip.backgroundColor: { image }` (on the hardened `richText` tooltip
+itself), `axisLabel`/`label` `rich.*.backgroundColor: { image }`,
+`series[].itemStyle.color` and root `color[]` `{ image }` patterns,
+`legend.icon` and `dataZoom[].handleIcon: "image://..."`, plus
+protocol-relative (`//host/...`) and bare-relative (`__beacon_rel`) paths.
+Six of seven fire on open with zero hover; same-origin beacons fire live
+under strict `CSP=go` (0 CSP errors) and `CSP=nginx`; cross-origin beacons
+fire live under `CSP=nginx` (0 CSP errors) and emit `img-src` CSP errors
+under `CSP=go`. Closing these two entry points (`image://` strings and own
+`{ image: <string> }` objects; zero uses in `web/src/` or `web/tests/`) is
+part of this change.
+
 EXHAUSTIVE `VChart` AUDIT (`~/.tmp-ci/aes-spec-logs/grep-vchart.log`):
 across the entire `web/src/` tree, exactly four components (five `<VChart>`
 mounts) render charts — `WidgetRenderer.vue` (sanitized via
@@ -85,19 +105,25 @@ pin, and its browser security regression cells (ordered after
 
 - **Ruling (`AttachmentChip.vue`, design 1):** apply the house's
   two-outcome chart grammar (`sanitizeOption`, which executes `walk` AND
-  deep `hardenTooltip`) ONCE at parse time inside `loadText` for BOTH
-  explicit `kind === 'echarts'` and shape-probed `looksLikeEchartsOption`
-  JSON attachments, BEFORE the house's theme tokens (`textStyle`,
-  `CATEGORICAL_PALETTE`) merge in `themedEchartsOption`:
-  - **Accepted by grammar:** every `tooltip` object at any depth is forced
-    to `{ renderMode: 'richText', confine: true }`. An attachment is a
-    rendered chart specification painted onto `<canvas>` (`CanvasRenderer`
+  deep `hardenTooltip`) followed immediately by an iterative canvas /
+  richText image-URL guard (`assertNoImageUrls`) ONCE at parse time inside
+  `loadText` for BOTH explicit `kind === 'echarts'` and shape-probed
+  `looksLikeEchartsOption` JSON attachments, BEFORE the house's theme
+  tokens (`textStyle`, `CATEGORICAL_PALETTE`) merge in
+  `themedEchartsOption`:
+  - **Accepted by both guards:** every `tooltip` object at any depth is
+    forced to `{ renderMode: 'richText', confine: true }`. An attachment is
+    a rendered chart specification painted onto `<canvas>` (`CanvasRenderer`
     frozen in `echartsCore.ts`), not an HTML document for a D11 sandboxed
     iframe; `renderMode: 'richText'` closes ECharts' sole registered DOM
     sink (`TooltipHTMLContent`) so HTML-only formatters render as inert
     canvas text with zero DOM injection, zero beacons, and zero CSP errors.
-  - **Rejected by grammar (`OptionUnsafeError`) or adversarial nesting
-    (`RangeError`):** unlike dashboard widgets or metric prefs, an
+  - **Rejected by `sanitizeOption` or `assertNoImageUrls`
+    (`OptionUnsafeError`) or adversarial nesting (`RangeError`):**
+    refuses `EVALISH` strings, prototype-pollution keys, non-object roots,
+    non-finite numbers, AND any `/^\s*image:\/\//i` string or own
+    `{ image: <string> }` object at any depth (ZRender `loadImage`'s two
+    sole entry points). Unlike dashboard widgets or metric prefs, an
     attachment has no built-in fallback chart. The option is refused with
     a named `role="alert"` message (`data-testid="echarts-error"`,
     sentence case, no em-dash) in BOTH the inline preview and the
@@ -107,21 +133,27 @@ pin, and its browser security regression cells (ordered after
     action available so the reader can safely inspect the raw JSON.
   - **Theme merge & `href` reset:** `themedEchartsOption` merges only the
     house's own theme defaults (`textStyle.color`, `CATEGORICAL_PALETTE`)
-    after sanitization (with a non-array guard on `opt.textStyle` and no
-    `tooltip` override). `watch(href)` resets `echartsOption`,
-    `echartsError`, `sourceMode`, and bumps `seq` so reused chips and
-    racing loads never leak option or error state across attachments.
+    after sanitization (with a non-array guard on `opt.textStyle`, no
+    `tooltip` override, and zero re-calls of `sanitizeOption` on theme
+    flips). `loadText` re-checks `seq` after `await blob.text()`, and
+    `watch(href)` resets `echartsOption`, `echartsError`, `sourceMode`,
+    and bumps `seq` so reused chips and racing loads never leak state.
 - **Unit pin (`web/tests/attachmentEchartsSanitize.spec.ts`):** mounts
-  `AttachmentChip` against hostile `EVALISH`, prototype-pollution,
-  deep-nesting, HTML-only (top-level, per-series, `axisPointer`, omitted
-  and explicit `renderMode: 'html'`), shape-probed `application/json`,
-  fullscreen modal, `href`-switch, and benign control fixtures; proves
-  theme tokens still apply after sanitization and plain non-chart JSON
-  is untouched.
-- **Browser security cells (`web/tests/security/{probe-init.js,security.e2e.ts}`):**
+  `AttachmentChip` against hostile `EVALISH`, prototype-pollution, all
+  seven canvas/richText image-URL vector classes, deep-nesting, HTML-only
+  (top-level, per-series, `axisPointer`, omitted and explicit
+  `renderMode: 'html'`), shape-probed `application/json`, fullscreen
+  modal, `href`-switch (including stale `blob.text()` race), single-call
+  pre-theme sanitization across theme flips, and benign control fixtures;
+  proves plain non-chart JSON and `path://` vector symbols are untouched.
+- **Browser security cells (`web/tests/security/{serve-src.mjs,probe-init.js,security.e2e.ts}`):**
   ordered after `fix-security-browser-suite` lands (implementation lane
-  rebases on its repaired harness). Pins both sanitizer legs (`EVALISH`
-  refusal and HTML-only `hardenTooltip` canvas `richText` closure, plus
+  rebases on its repaired harness). Adds `.att-echarts-frame` /
+  `.att-modal-echarts-frame` sizing to `serve-src.mjs`'s inline chart
+  `<style>` (next to `.wbody`, so `<x-vue-echarts>` has non-zero
+  dimensions), intercepts `/__beacon*` routes in `security.e2e.ts`, and
+  pins all three guards (`EVALISH` refusal, HTML-only `hardenTooltip`
+  canvas `richText` closure, and canvas/richText image-URL refusal, plus
   shape-probed `application/json`) across `CSP=none`, `CSP=go`, and
   `CSP=nginx` with zero DOM injection, zero beacons (same-origin and
   cross-origin), zero JS execution, and zero CSP console errors.
@@ -135,11 +167,10 @@ pin, and its browser security regression cells (ordered after
   `MetricHistoryPanel.vue`, `MetricPlot.vue`, `RunOverviewView.vue`, and
   `echartsCore.ts` are not edited.
 - **Shared sanitizer library (`web/src/lib/metricCharts.ts`) & grammar
-  spec (`sanitize-option-grammar.spec.ts`):** untouched here. Three
-  measured sanitizer-library hardening gaps (deep-nesting stack cap /
-  quadratic path copy, non-recursive `hardenedTooltip`, and canvas
-  `image://` offscreen image URLs) are returned in design §8 with proof
-  and owner.
+  spec (`sanitize-option-grammar.spec.ts`):** untouched here. Two
+  measured sanitizer-library hardening items (deep-nesting stack cap /
+  >1 s quadratic path-copy DoS at 510 KiB, and non-recursive
+  `hardenedTooltip`) are returned in design §8 with proof and owner.
 - **HTML/SVG attachment sandboxing, server serving policy, and CSP
   strings:** untouched.
 
@@ -147,8 +178,9 @@ pin, and its browser security regression cells (ordered after
 
 - **Zones:** `web/src/components/report/AttachmentChip.vue` (option path
   only), `web/tests/attachmentEchartsSanitize.spec.ts` (new),
-  `web/tests/security/{probe-init.js,security.e2e.ts,README.md}` (rebased
-  after `fix-security-browser-suite`), and
+  `web/tests/security/{serve-src.mjs,probe-init.js,security.e2e.ts,README.md}`
+  (rebased after `fix-security-browser-suite`; `serve-src.mjs` chart-sizing
+  `<style>` rule only), and
   `openspec/changes/fix-attachment-echarts-sanitize/specs/security/spec.md`.
 - **Specs affected:** `security` MODIFIED once (`Ingested content is
   untrusted`, assembled via `build-deltas.py --root`, **0 lost words**,
