@@ -34948,3 +34948,66 @@ exposed tests' implementation on 5.4; this re-check on 5.3); parked: the
 gates lane and the spec lane (both until their changes close). IN
 FLIGHT: two (the gates batch in re-check; the runner-exposed tests in
 code). THE RUNNERS still refusing (billing: the owner's).
+
+## Beat (16:47, Dec 12): THE GATES BATCH's RE-CHECK APPROVED WITH ONE LOAD-BEARING FOLD (the delta drift rule caught in the act: its archive would have erased the ECharts requirement); THE MASTER's OWN GATE MISS owned (the deltas check read by its summary line, not its exit code: the fifth round landed past a red); the fold landed and the archive proven safe
+
+THE RE-CHECK (GLM-5.3; the re-check tier by A6; the fixed spots of
+rounds three to five; every replay its own, the lane's dry proofs not
+trusted): APPROVED-WITH-FOLDS. THE AGGREGATOR: eighteen cases green
+(all success; the web leg failed; a heavy leg failed; the plan failed;
+a push with the e2e leg failed or skipped; the fast path's skipped legs
+accepted on a pull request alone; a failed or cancelled leg under the
+fast path red; a push never accepting skipped legs, three ways; a full
+matrix with a skipped leg red): the web job in the needs, the map and
+the loop. THE FAST PATH: twenty-six cases green (the previous head's
+run success, cancelled, absent, a failure older than a success, a
+success older than a failure, the server's errors, a dead network, a
+malformed body, a missing key, an empty token, an all-zeros head, a
+push, an opened pull request, a code diff, an in-progress run, a
+timeout, a startup failure, an empty diff, an unreachable head, the
+ledger, the briefs, the docs, a root document). THE LATEST-RUN QUESTION
+answered by a sort probe: the script takes the latest run by creation
+time and then id (not by number): the newest evidence governs (a re-run
+that passed re-proves the unchanged tree; a newer re-run that failed
+un-proves it). THE OTHER WORKFLOWS (the security gates, the dogfood,
+the build, the image) trigger on every pull-request synchronization
+with their own groups: the fast path gates nothing of theirs and never
+reports on their behalf: they stay honest. ALSO GREEN: the four
+uploads' hidden-files flag; the pinned sqlc in both workflows; the
+bundle before the server recipe in both with the two-worker and 4 GiB
+environment; the diagnostic line; both concurrency groups; the checks
+job always running; DEVELOPMENT.md's tier table; zizmor; six YAMLs; the
+vocabulary; A18 (nought product lines across the three commits). THE
+FOLD (LOAD-BEARING): the change's security delta DIFFERED FROM ITS
+DERIVATION: the attachment fix archived at 851558de (between the
+fourth and the fifth rounds) grew the main security spec; the delta,
+written before, went stale; DEMONSTRATED by the reviewer on a scratch
+copy: archiving the change as it stood DELETED the ECharts requirement
+(the HIGH fix's own law) from the main spec. THE MASTER's OWN GATE
+MISS, OWNED: the landing gates of the fifth round read the deltas
+check's SUMMARY line (its lost-word count at nought) and not its exit
+code nor its CHECK FAILED line: the fifth round landed past a red gate:
+the hand's law broken once, by the master's grep; caught by the
+re-check. THE LAW PRACTISED FROM THIS BEAT: a deltas check is read by
+its own exit code and its CHECK FAILED line, never by its summary
+(queued for the lane-master skill's hand's laws in the next daily
+micro). THE FOLD LANDED: the delta REBUILT by the assembler from the
+main spec as it stands (+115 lines, nought removed: pure addition); the
+check exits nought by its own word; the ECharts requirement carried
+(once in the main spec, once in the delta); validate; the vocabulary;
+typos at two. THE ARCHIVE PROVEN SAFE on a scratch copy: four
+requirements modified (ci-release 12,106 words to 12,884; security
+7,715 to 8,261), LOST NOTHING, the ECharts requirement standing before
+and after. The re-check reviewer archived. THE CHANGE STAYS OPEN: its
+final measure is the PR's own ci check on the sharded gate (the
+runners refuse: billing: the owner's); the gates lane parked until it
+closes (A7). THE ROSTER: RUNNING one (the runner-exposed tests'
+implementation on 5.4); parked: the gates lane, the spec lane. IN
+FLIGHT: two (the gates batch: approved, awaiting the PR's proof; the
+runner-exposed tests: in code). THE QUEUE (the next daily micro, A13):
+the two sibling copy messages of the attachment chip (the same gap the
+UI fold closed in the new ones); the hand's law of the deltas check
+written into the lane-master skill. THE QUEUE (its own change): the
+security suite's beacon capture: four blind spots the code reviewer
+named (the patched fetch unasserted; the glob not crossing a slash;
+the narrow allowlist; the channels outside routed HTTP).
