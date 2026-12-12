@@ -31980,3 +31980,50 @@ FOR THE OWNER's RIG (a finding about the repo, not this tree): the
 journey and web recipes install unconditionally; on this box they are
 lawful only over a real install; a guard in the recipes (refuse a
 symlinked node_modules) would have caught this before a TTY did.
+
+## Beat (01:04, Dec 12): STAGE B's CODE REVIEW FIX-FIRST ON TWO ITEMS (a pin's match stripping its own numbers from the failure; a test leaning on another's order); the fix round with the implementer; the battery's part b in its journeys; a stale slot and the helper's wait
+
+THE CODE REVIEW (GLM-5.4; PRE-REVIEW; its private clone at the landing;
+its journey server stopped by the recorded script): FIX-FIRST, two
+items, neither A8's class (both change assertions or test structure);
+EVERY JOURNEY RED PROVEN PRE-EXISTING AT THE BASE (the reviewer's own A/
+B: not Stage B's). WHAT IT RAN: the touched unit specs 745 passed in 27
+files; the law specs 127 passed; vue-tsc exit nought; ESLint base 232
+warnings against landing 232: ZERO NEW; THE VOID-AWAIT CHECKER at the
+base 91 in 32 files and at the landing 19 in 5: 72 removed across 27
+files; validate, the vocabulary (3141 files), the token lint, the
+quarantine (322 spec files), typos at the recorded two, the deltas check
+lost nought; A18: forty-two files in the landing, nothing under the web
+source, nothing outside the tests. THE MUTANTS: a leak planted red at
+its cell alone (the rest green through the finally drain); the unmount
+dropped red across two files; the skip dropped red (unmount called twice
+for once); the closing guard dropped from the popover: O1 ALONE red (the
+batch's sixth item proven); the rest as the record lists them. THE TWO
+ITEMS: F1 the registry settle's pin (everyRowInView): `toMatchObject`
+strips the unmentioned keys from Playwright's failure diff, so on the
+never-closes mutant the poll reds printing only settled true against
+false with NEITHER THE GAP NOR THE GROWTH COUNT NAMED (the design's 3.7,
+its row 7, the tasks' 7.1 and 7.2): the fix returns a string (settled,
+or gap and growths) and asserts it; acceptance: eight of eight green,
+the 400 px injection green with its numbers, the never-closes mutant red
+at 8 s printing them. F2 the tracked mount's spec: its third test
+(confirmed: no second unmount by afterEach) reads a spy the second test
+populated and fails under -t in isolation: a unit test SHALL NOT depend
+on another test's order (the test strategy's own law): the fix asserts
+the post-afterEach count INSIDE the second test through onTestFinished
+(strictly after afterEach: the runner's source as round 2 read it), the
+shared spy and the third test gone; acceptance: whole, isolated, and
+under a shuffled sequence; the skip dropped still reds. THE REVIEWER
+VERIFIED BOTH FIXES LIVE before naming them. The fix round with the same
+implementer (rebased on the tip; the acceptance runs logged; the gates
+as before). The reviewer archived. THE BATTERY's PART B (on db31ec12,
+its own install): twenty-six minutes in, its journeys running beside
+Stage B's own; its first-seen red (the attach picker's popover at 390
+touch) to be read at the step's end and run alone. THE SLOTS: one stale
+file (a holder dead, its session empty: the helper's staleness test
+looking at the clone's directory, where part b now runs, would have
+waited forever) removed by the master's hand: the helper's loop
+stumbled on the vanished file and lives; Stage B's check takes the slot
+on its next pass (moot for the landing: the fix round's commit will
+carry its own). THE ROSTER: RUNNING one (Stage B's fix round on 5.4). IN
+FLIGHT: one.
