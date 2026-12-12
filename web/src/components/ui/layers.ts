@@ -119,6 +119,10 @@ export interface LayerOptions {
   /** the layer shows its inline "Discard changes?" ask (never closes
    *  silently, never the browser's native confirm) */
   onDirtyAsk?: () => void
+  /** when true, onEsc returns early without preventDefault or close
+   *  while dirty?.() is false, leaving Escape unconsumed for page-level
+   *  controls (e.g. DashboardBoardView's board-draft layer); default false */
+  escOnlyWhenDirty?: boolean
   /** the stack's close entry: Esc top layer, a Back traversal
    *  (`closeTopForTraversal`), a route change (`closeTransient`) all
    *  arrive here. The owner runs its leave transition and calls
@@ -149,6 +153,7 @@ interface LayerEntry extends LayerHandle {
   opener: HTMLElement | null
   dirty?: () => boolean
   onDirtyAsk?: () => void
+  escOnlyWhenDirty: boolean
   focusOnOpen: boolean
   closed: boolean
   /** a STACK-initiated close is mid-flight (the owner's leave fade
@@ -281,6 +286,7 @@ export function pushLayer(opts: LayerOptions): LayerHandle {
     opener: defaultOpener(opts.opener),
     dirty: opts.dirty,
     onDirtyAsk: opts.onDirtyAsk,
+    escOnlyWhenDirty: opts.escOnlyWhenDirty ?? false,
     focusOnOpen: opts.focusOnOpen ?? modal,
     closed: false,
     closeRequested: false,
@@ -746,6 +752,7 @@ function onEsc(event: KeyboardEvent): void {
   if (escHeldByEntry(event.target)) return // the entry's own Esc: not consumed, never prevented
   const top = stack.at(-1)
   if (!top) return
+  if (top.escOnlyWhenDirty && !(top.dirty && top.dirty())) return
   // CONSUMED: preventDefault is the contract between the stack and
   // every legacy bubbling handler (round-4 review — the board's
   // exitBare race). Called for the dirty ask too: the ask IS the

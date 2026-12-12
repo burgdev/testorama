@@ -13312,7 +13312,7 @@
     },
     "/api/v1/admin/groups/{id}": {
       "delete": {
-        "description": "Delete a group (memberships and role assignments cascade)",
+        "description": "Delete a group (memberships, role assignments, and group-scoped saved filters cascade)",
         "parameters": [
           {
             "in": "path",

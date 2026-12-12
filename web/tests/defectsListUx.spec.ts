@@ -405,4 +405,43 @@ describe('ask 5: the defect test cases carry the CASE badge, name and hierarchy'
     expect(dotted.find('.cpath').text()).toBe('com.demo.api.LoginTimeoutTest')
     w.unmount()
   })
+
+  it('P20 (fix-product-follow-ups-batch-3, item 6): base.css .tor-row-on.tor-row-on.tor-row-on:hover sits inside @media (hover: hover) while base .tor-row-on sits outside', () => {
+    const css = baseCss.replace(/\/\*[\s\S]*?\*\//g, '')
+    const hoverBlocks: string[] = []
+    let outside = ''
+    let i = 0
+    while (i < css.length) {
+      const m = /@media\s*\(hover:\s*hover\)\s*\{/g
+      m.lastIndex = i
+      const hit = m.exec(css)
+      if (!hit) {
+        outside += css.slice(i)
+        break
+      }
+      outside += css.slice(i, hit.index)
+      let depth = 1
+      let j = hit.index + hit[0].length
+      while (j < css.length && depth > 0) {
+        if (css[j] === '{') depth++
+        else if (css[j] === '}') depth--
+        j++
+      }
+      hoverBlocks.push(css.slice(hit.index + hit[0].length, j - 1))
+      i = j
+    }
+    const inside = hoverBlocks.join('\n')
+    expect(inside, '.tor-row-on.tor-row-on.tor-row-on:hover sits inside @media (hover: hover)').toContain(
+      '.tor-row-on.tor-row-on.tor-row-on:hover {',
+    )
+    expect(outside, 'no bare .tor-row-on...:hover outside @media (hover: hover)').not.toContain(
+      '.tor-row-on.tor-row-on.tor-row-on:hover',
+    )
+    expect(outside, 'base .tor-row-on sits outside @media (hover: hover)').toContain(
+      '.tor-row-on.tor-row-on.tor-row-on {',
+    )
+    expect(inside, 'base .tor-row-on must not sit inside @media (hover: hover)').not.toContain(
+      '.tor-row-on.tor-row-on.tor-row-on {',
+    )
+  })
 })

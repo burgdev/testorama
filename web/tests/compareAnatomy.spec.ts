@@ -387,4 +387,29 @@ describe('the compare modes step their quiet words on the filled rows (fix-l21-m
       '.cmv-hist-row.target .cmv-dimchip',
     ])
   })
+
+  it('P22 (fix-product-follow-ups-batch-3, item 7): CompareModeView history row keeps Set as base single-line in 78px lead, hides empty .cmv-hist-dims, clips .cmv-hist-main, and wraps compact meta flush under main', () => {
+    const raw = readFileSync(join(import.meta.dirname, '..', FILE), 'utf8')
+    const tmpl = raw.slice(raw.indexOf('<template>'), raw.lastIndexOf('</template>')).replace(/<!--[\s\S]*?-->/g, '')
+    const css = styleText(FILE)
+
+    expect(tmpl, '.cmv-hist-dims renders conditionally when historyDims(h).length > 0').toMatch(
+      /<span[^>]*v-if="historyDims\(h\)\.length"[^>]*class="cmv-hist-dims"/,
+    )
+    expect(css, '.cmv-setbase wears white-space: nowrap').toMatch(/\.cmv-setbase\s*\{[^}]*white-space:\s*nowrap/)
+    expect(css, '.cmv-hist-lead widens to 78px').toMatch(/\.cmv-hist-lead\s*\{[^}]*width:\s*78px/)
+    expect(css, '.cmv-hist-main clips overflow').toMatch(/\.cmv-hist-main\s*\{[^}]*overflow:\s*hidden/)
+
+    // Compact @media (max-width: 640px) block
+    const m = /@media\s*\(max-width:\s*640px\)\s*\{([\s\S]*)\n\}/.exec(css)
+    expect(m, 'CompareModeView declares @media (max-width: 640px)').not.toBeNull()
+    const compactCss = m![1]!
+    expect(compactCss, '.cmv-hist-row wraps with 2px row-gap').toMatch(/\.cmv-hist-row\s*\{[^}]*flex-wrap:\s*wrap/)
+    expect(compactCss, '.cmv-hist-row sets row-gap: 2px').toMatch(/\.cmv-hist-row\s*\{[^}]*row-gap:\s*2px/)
+    expect(compactCss, '.cmv-hist-main takes flex: 1 1 0').toMatch(/\.cmv-hist-main\s*\{[^}]*flex:\s*1 1 0/)
+    expect(compactCss, '.cmv-hist-meta and .cmv-hist-dims wrap to 100% width with 118px left indent').toMatch(
+      /\.cmv-hist-meta[\s\S]*?\.cmv-hist-dims\s*\{[^}]*flex-basis:\s*100%[^}]*padding-left:\s*calc\(78px \+ 16px \+ 24px\)/,
+    )
+    expect(compactCss, '.cmv-hist-dims wraps its chips at compact').toMatch(/\.cmv-hist-dims\s*\{[^}]*flex-wrap:\s*wrap/)
+  })
 })

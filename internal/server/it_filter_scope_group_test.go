@@ -191,3 +191,95 @@ func TestSavedFilterOpenAPIDeclaresTheScopeGroup(t *testing.T) {
 		t.Errorf("the PUT's description does not state the refusal: %q", put.Description)
 	}
 }
+
+// TestDeleteGroupRemovesGroupSavedFiltersIT pins G3 (openspec
+// fix-product-follow-ups-batch-3, item 5A): deleting an RBAC group on a live
+// single-admin server answers 204 and removes its group-scoped saved filters
+// so member, maintainer, and admin all see it absent from GET /filters and
+// receive 404 on GET/PUT/DELETE /filters/{id}, while project, personal, and
+// other groups' filters survive untouched.
+func TestDeleteGroupRemovesGroupSavedFiltersIT(t *testing.T) {
+	t.Parallel()
+	e, _, _, _, maint := itVisEnv(t)
+	filtersPath := "/api/v1/projects/alpha/filters"
+	const expr = "lifecycle == finished"
+
+	bobID := apiCreateUser(t, e, "bob.grpdel", "password-one", false)
+	apiSetRole(t, e, "/api/v1/admin/users/"+bobID+"/roles/alpha", "developer", "")
+	bobTok := loginAs(t, e, "bob.grpdel", "password-one")
+
+	gA := apiCreateGroup(t, e, "delete-target-crew")
+	gB := apiCreateGroup(t, e, "keep-other-crew")
+	if status, _, body := e.call("POST", "/api/v1/admin/groups/"+gA+"/members/"+bobID, adminToken, nil, nil); status != http.StatusOK {
+		t.Fatalf("add bob to gA: %d %v", status, body)
+	}
+
+	create := func(tok string, payload map[string]any) string {
+		t.Helper()
+		status, _, body := e.call("POST", filtersPath, tok, jsonBody(t, payload), nil)
+		if status != http.StatusCreated {
+			t.Fatalf("create filter %v: %d %v", payload["name"], status, body)
+		}
+		id, _ := body["data"].(map[string]any)["id"].(string)
+		return id
+	}
+	fGroupA := create(maint.token, map[string]any{"name": "Team A Filter", "filter": expr, "scope": "group", "groupId": gA})
+	fGroupB := create(maint.token, map[string]any{"name": "Team B Filter", "filter": expr, "scope": "group", "groupId": gB})
+	fProj := create(maint.token, map[string]any{"name": "Project Filter", "filter": expr, "scope": "project"})
+	fPers := create(bobTok, map[string]any{"name": "Bob Personal", "filter": expr, "scope": "personal"})
+	if status, _, body := e.call("PUT", filtersPath+"/"+fGroupA, bobTok, jsonBody(t, map[string]any{"favorite": true}), nil); status != http.StatusOK {
+		t.Fatalf("bob favorite fGroupA: %d %v", status, body)
+	}
+
+	hasFilter := func(tok, id string) bool {
+		t.Helper()
+		status, _, body := e.call("GET", filtersPath, tok, nil, nil)
+		if status != http.StatusOK {
+			t.Fatalf("list filters: %d %v", status, body)
+		}
+		list, _ := body["data"].([]any)
+		for _, item := range list {
+			if m, ok := item.(map[string]any); ok && m["id"] == id {
+				return true
+			}
+		}
+		return false
+	}
+	for _, viewer := range []struct {
+		name, tok string
+	}{{"bob", bobTok}, {"maint", maint.token}, {"admin", adminToken}} {
+		if !hasFilter(viewer.tok, fGroupA) {
+			t.Fatalf("precondition: %s should see %s before delete", viewer.name, fGroupA)
+		}
+	}
+
+	status, _, body := e.call("DELETE", "/api/v1/admin/groups/"+gA, adminToken, nil, nil)
+	if status != http.StatusNoContent {
+		t.Fatalf("DELETE group A: want 204, got %d %v", status, body)
+	}
+
+	for _, viewer := range []struct {
+		name, tok string
+	}{{"bob", bobTok}, {"maint", maint.token}, {"admin", adminToken}} {
+		if hasFilter(viewer.tok, fGroupA) {
+			t.Fatalf("%s still sees deleted group's filter %s in GET /filters", viewer.name, fGroupA)
+		}
+		if st, _, b := e.call("GET", filtersPath+"/"+fGroupA, viewer.tok, nil, nil); st != http.StatusNotFound {
+			t.Fatalf("%s GET deleted group's filter: want 404, got %d %v", viewer.name, st, b)
+		}
+		if st, _, b := e.call("PUT", filtersPath+"/"+fGroupA, viewer.tok, jsonBody(t, map[string]any{"name": "Still Alive"}), nil); st != http.StatusNotFound {
+			t.Fatalf("%s PUT deleted group's filter: want 404, got %d %v", viewer.name, st, b)
+		}
+		if st, _, b := e.call("DELETE", filtersPath+"/"+fGroupA, viewer.tok, nil, nil); st != http.StatusNotFound {
+			t.Fatalf("%s DELETE deleted group's filter: want 404, got %d %v", viewer.name, st, b)
+		}
+	}
+
+	// Surviving scopes stay untouched.
+	if !hasFilter(bobTok, fProj) || !hasFilter(bobTok, fPers) {
+		t.Fatalf("bob lost surviving project or personal filter")
+	}
+	if !hasFilter(maint.token, fGroupB) || !hasFilter(adminToken, fGroupB) {
+		t.Fatalf("other group's filter %s did not survive", fGroupB)
+	}
+}

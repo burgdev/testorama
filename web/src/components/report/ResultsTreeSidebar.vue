@@ -388,6 +388,12 @@ function pickCustom() {
   void nextTick(() => labelInputEl.value?.focus())
 }
 
+function onCustomLabelEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+  e.preventDefault()
+  menuOpen.value = false
+}
+
 const labelEditing = ref(false)
 const labelInputEl = ref<HTMLInputElement | null>( null)
 
@@ -1352,7 +1358,7 @@ function select(node: TreeNode) {
                 placeholder="label key… e.g. severity"
                 title="Group by any label key (e.g. env, severity, owner)"
                 data-testid="tree-custom-label"
-                @keydown.enter.prevent="menuOpen = false"
+                @keydown.enter="onCustomLabelEnter"
               >
             </div>
           </div>

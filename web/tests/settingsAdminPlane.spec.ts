@@ -260,3 +260,82 @@ describe('GlobalRequirementsSources — the global base list (W4)', () => {
     w.unmount()
   })
 })
+
+describe('Item 4 (fix-product-follow-ups-batch-3): P11 GlobalSettingsSection & P12 TemplateVarsEditor Enter composition guards', () => {
+  it('P11: GlobalSettingsSection name & value inputs ignore isComposing, keyCode 229, and defaultPrevented Enter; real Enter upserts once and marks defaultPrevented', async () => {
+    for (const label of ['New setting name', 'New setting value'] as const) {
+      apiMock.mockClear()
+      const w = mount(GlobalSettingsSection, { attachTo: document.body })
+      await flushPromises()
+      await w.find('input[aria-label="New setting name"]').setValue('ui.ime')
+      await w.find('input[aria-label="New setting value"]').setValue('compact')
+      const el = w.find(`input[aria-label="${label}"]`).element as HTMLInputElement
+      apiMock.mockClear()
+
+      const puts = () => apiMock.mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === 'PUT')
+
+      const imeEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+      el.dispatchEvent(imeEv)
+      await flushPromises()
+      expect.soft(imeEv.defaultPrevented, `${label}: isComposing Enter stays unprevented`).toBe(false)
+
+      const wkEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: false, bubbles: true, cancelable: true })
+      Object.defineProperty(wkEv, 'keyCode', { value: 229 })
+      el.dispatchEvent(wkEv)
+      await flushPromises()
+      expect.soft(wkEv.defaultPrevented, `${label}: keyCode 229 Enter stays unprevented`).toBe(false)
+
+      const consumedEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      consumedEv.preventDefault()
+      el.dispatchEvent(consumedEv)
+      await flushPromises()
+      expect.soft(puts(), `${label}: zero PUTs under guarded Enters`).toHaveLength(0)
+
+      const realEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      el.dispatchEvent(realEv)
+      await flushPromises()
+      expect(realEv.defaultPrevented, `${label}: real Enter marks defaultPrevented`).toBe(true)
+      expect(puts(), `${label}: real Enter upserts once`).toHaveLength(1)
+      w.unmount()
+    }
+  })
+
+  it('P12: TemplateVarsEditor name, value & note inputs ignore isComposing, keyCode 229, and defaultPrevented Enter; real Enter adds once and marks defaultPrevented', async () => {
+    for (const label of ['New variable name', 'New variable value', 'New variable note'] as const) {
+      apiMock.mockClear()
+      const w = mount(TemplateVarsEditor, { attachTo: document.body })
+      await flushPromises()
+      await w.find('input[aria-label="New variable name"]').setValue('ci_url')
+      await w.find('input[aria-label="New variable value"]').setValue('https://example.test')
+      await w.find('input[aria-label="New variable note"]').setValue('note')
+      const el = w.find(`input[aria-label="${label}"]`).element as HTMLInputElement
+      apiMock.mockClear()
+
+      const puts = () => apiMock.mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === 'PUT')
+
+      const imeEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+      el.dispatchEvent(imeEv)
+      await flushPromises()
+      expect.soft(imeEv.defaultPrevented, `${label}: isComposing Enter stays unprevented`).toBe(false)
+
+      const wkEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: false, bubbles: true, cancelable: true })
+      Object.defineProperty(wkEv, 'keyCode', { value: 229 })
+      el.dispatchEvent(wkEv)
+      await flushPromises()
+      expect.soft(wkEv.defaultPrevented, `${label}: keyCode 229 Enter stays unprevented`).toBe(false)
+
+      const consumedEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      consumedEv.preventDefault()
+      el.dispatchEvent(consumedEv)
+      await flushPromises()
+      expect.soft(puts(), `${label}: zero PUTs under guarded Enters`).toHaveLength(0)
+
+      const realEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      el.dispatchEvent(realEv)
+      await flushPromises()
+      expect(realEv.defaultPrevented, `${label}: real Enter marks defaultPrevented`).toBe(true)
+      expect(puts(), `${label}: real Enter writes once`).toHaveLength(1)
+      w.unmount()
+    }
+  })
+})

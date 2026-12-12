@@ -850,3 +850,81 @@ func TestSessionLastUsedMapTrimmed(t *testing.T) {
 	}
 	sess.luMu.Unlock()
 }
+
+// TestDeleteGroupCascadesGroupSavedFilters pins G1 (openspec
+// fix-product-follow-ups-batch-3, item 5A): DeleteGroup atomically removes
+// scope='group' saved_filters (and by FK cascade their filter_favorites)
+// while leaving personal, project, and other groups' filters untouched.
+func TestDeleteGroupCascadesGroupSavedFilters(t *testing.T) {
+	d := testDB(t)
+	s := NewUserStore(d)
+	ctx := context.Background()
+	seedProject(t, s, "alpha")
+	gA, err := s.CreateGroup(ctx, model.DefaultOrgID, "group-a", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gB, err := s.CreateGroup(ctx, model.DefaultOrgID, "group-b", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ins := func(id, name, scope, owner, groupID string) {
+		t.Helper()
+		if _, err := d.Write.ExecContext(ctx, d.Rebind(
+			`INSERT INTO saved_filters (id, org_id, project_id, name, filter, scope, owner, group_id, created_at, updated_at)
+			 VALUES (?, ?, 'alpha', ?, 'verdict == failed', ?, ?, ?, 1, 1)`),
+			id, model.DefaultOrgID, name, scope, owner, groupID); err != nil {
+			t.Fatalf("insert filter %s: %v", id, err)
+		}
+	}
+	ins("flt_grp_a", "Group A", "group", "", gA.ID)
+	ins("flt_grp_b", "Group B", "group", "", gB.ID)
+	ins("flt_proj", "Project Shared", "project", "", "")
+	ins("flt_pers", "Alice Personal", "personal", "user:alice", "")
+	if _, err := d.Write.ExecContext(ctx, d.Rebind(
+		`INSERT INTO filter_favorites (filter_id, org_id, viewer, created_at) VALUES (?, ?, 'user:bob', 1)`),
+		"flt_grp_a", model.DefaultOrgID); err != nil {
+		t.Fatalf("insert favorite: %v", err)
+	}
+
+	// Deleting a missing group returns false, nil and leaves all filters intact.
+	if ok, err := s.DeleteGroup(ctx, "grp_missing"); err != nil || ok {
+		t.Fatalf("delete missing group: ok=%v err=%v", ok, err)
+	}
+
+	ok, err := s.DeleteGroup(ctx, gA.ID)
+	if err != nil || !ok {
+		t.Fatalf("delete group A: ok=%v err=%v", ok, err)
+	}
+
+	count := func(q string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := d.Read.QueryRowContext(ctx, d.Rebind(q), args...).Scan(&n); err != nil {
+			t.Fatalf("count %s: %v", q, err)
+		}
+		return n
+	}
+	if n := count(`SELECT COUNT(*) FROM saved_filters WHERE id = ?`, "flt_grp_a"); n != 0 {
+		t.Fatalf("deleted group's saved filter survived: count=%d, want 0", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM filter_favorites WHERE filter_id = ?`, "flt_grp_a"); n != 0 {
+		t.Fatalf("deleted group filter's favorite survived: count=%d, want 0", n)
+	}
+	for _, want := range []struct {
+		id, scope, gid string
+	}{
+		{"flt_grp_b", "group", gB.ID},
+		{"flt_proj", "project", ""},
+		{"flt_pers", "personal", ""},
+	} {
+		var sc, gid string
+		if err := d.Read.QueryRowContext(ctx, d.Rebind(
+			`SELECT scope, group_id FROM saved_filters WHERE id = ?`), want.id).Scan(&sc, &gid); err != nil {
+			t.Fatalf("surviving filter %s missing: %v", want.id, err)
+		}
+		if sc != want.scope || gid != want.gid {
+			t.Fatalf("surviving filter %s mutated: scope=%q group_id=%q, want %q/%q", want.id, sc, gid, want.scope, want.gid)
+		}
+	}
+}

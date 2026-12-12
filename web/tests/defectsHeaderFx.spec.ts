@@ -623,4 +623,162 @@ describe('DefectHeader inline rename guards (fix-inline-cancels-composition-guar
     expect(w.find('[data-testid="defect-title-input"]').exists(), 'real Escape cancels rename').toBe(false)
     w.unmount()
   })
+
+  it('P1 (fix-product-follow-ups-batch-3): Escape + unmount blur sends 0 PATCH; Enter + blur sends 1 PATCH; uncancelled blur sends 1 PATCH; failed PATCH stays retryable', async () => {
+    const patches = () =>
+      apiMock.mock.calls.filter(([, o]) => (o as { method?: string } | undefined)?.method === 'PATCH')
+
+    // Leg 1: edited draft + real Escape + unmount blur -> 0 PATCH (RED on tip)
+    {
+      const w = await mountHeader()
+      await w.find('[data-testid="defect-rename"]').trigger('click')
+      const input = w.find('[data-testid="defect-title-input"]')
+      await input.setValue('cancelled-draft-p1')
+      const el = input.element as HTMLInputElement
+      apiMock.mockClear()
+
+      const escEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      el.dispatchEvent(escEv)
+      // Simulate browser unmount blur while the input listener is still wired
+      el.dispatchEvent(new FocusEvent('blur'))
+      await flushPromises()
+      expect(escEv.defaultPrevented).toBe(true)
+      expect(w.find('[data-testid="defect-title-input"]').exists()).toBe(false)
+      expect(patches(), 'cancelled rename must send 0 PATCH on unmount blur').toHaveLength(0)
+      w.unmount()
+    }
+
+    // Leg 2: Enter commit + blur (both mid-flight and post-resolve) -> exactly 1 PATCH
+    {
+      let resolvePatch!: (v: unknown) => void
+      const patchPromise = new Promise((r) => {
+        resolvePatch = r
+      })
+      const w = await mountHeader()
+      await w.find('[data-testid="defect-rename"]').trigger('click')
+      const input = w.find('[data-testid="defect-title-input"]')
+      await input.setValue('committed-title-p1')
+      const el = input.element as HTMLInputElement
+      apiMock.mockClear()
+      apiMock.mockReturnValueOnce(patchPromise)
+
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      el.dispatchEvent(new FocusEvent('blur'))
+      resolvePatch({ data: {} })
+      await flushPromises()
+      el.dispatchEvent(new FocusEvent('blur'))
+      await flushPromises()
+      expect(patches(), 'Enter commit + unmount blur must send exactly 1 PATCH').toHaveLength(1)
+      expect(w.find('[data-testid="defect-title-input"]').exists()).toBe(false)
+      w.unmount()
+    }
+
+    // Leg 3: uncancelled click-away blur -> 1 PATCH
+    {
+      const w = await mountHeader()
+      await w.find('[data-testid="defect-rename"]').trigger('click')
+      const input = w.find('[data-testid="defect-title-input"]')
+      await input.setValue('blur-committed-p1')
+      apiMock.mockClear()
+      apiMock.mockResolvedValueOnce({ data: {} })
+
+      await input.trigger('blur')
+      await flushPromises()
+      expect(patches(), 'uncancelled blur must send 1 PATCH').toHaveLength(1)
+      expect(w.find('[data-testid="defect-title-input"]').exists()).toBe(false)
+      w.unmount()
+    }
+
+    // Leg 4: failed PATCH leaves input open and retryable (renameSettled reset in catch)
+    {
+      const w = await mountHeader()
+      await w.find('[data-testid="defect-rename"]').trigger('click')
+      const input = w.find('[data-testid="defect-title-input"]')
+      await input.setValue('retryable-title-p1')
+      const el = input.element as HTMLInputElement
+      apiMock.mockClear()
+      apiMock.mockRejectedValueOnce(new Error('network blip'))
+      apiMock.mockResolvedValueOnce({ data: {} })
+
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      await flushPromises()
+      expect(patches(), 'first attempt sends 1 PATCH').toHaveLength(1)
+      expect(w.find('[data-testid="defect-title-input"]').exists(), 'failed PATCH keeps input open').toBe(true)
+
+      // Retry via Enter (would be swallowed if renameSettled stayed true in catch)
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      await flushPromises()
+      expect(patches(), 'retry sends second PATCH').toHaveLength(2)
+      expect(w.find('[data-testid="defect-title-input"]').exists(), 'successful retry closes input').toBe(false)
+      w.unmount()
+    }
+
+    // Leg 5: inside an open modal layer (390 TorSheet), defect-title-input wears data-tor-esc-self
+    // so Escape cancels the rename without closing the sheet or sending a PATCH on unmount blur
+    {
+      const { popLayer, pushLayer } = await import('@/components/ui/layers')
+      const sheetClose = vi.fn()
+      const layer = pushLayer({ id: 'defect-sheet-p1', modal: true, close: sheetClose })
+      const w = await mountHeader()
+      try {
+        await w.find('[data-testid="defect-rename"]').trigger('click')
+        const input = w.find('[data-testid="defect-title-input"]')
+        await input.setValue('cancelled-draft-390-sheet')
+        const el = input.element as HTMLInputElement
+        expect(el.hasAttribute('data-tor-esc-self'), 'defect-title-input opts into data-tor-esc-self for TorSheet Escape').toBe(true)
+        apiMock.mockClear()
+
+        const escEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+        el.dispatchEvent(escEv)
+        el.dispatchEvent(new FocusEvent('blur'))
+        await flushPromises()
+        expect(sheetClose, 'Escape while renaming inside TorSheet cancels rename, not the sheet').not.toHaveBeenCalled()
+        expect(w.find('[data-testid="defect-title-input"]').exists()).toBe(false)
+        expect(patches(), 'zero PATCHes on Escape inside TorSheet').toHaveLength(0)
+      } finally {
+        w.unmount()
+        popLayer(layer)
+      }
+    }
+  })
+
+  it('P7 (fix-product-follow-ups-batch-3, item 4): defect-title-input ignores isComposing, keyCode 229, and defaultPrevented Enter; real Enter commits and marks defaultPrevented', async () => {
+    const patches = () =>
+      apiMock.mock.calls.filter(([, o]) => (o as { method?: string } | undefined)?.method === 'PATCH')
+    const w = await mountHeader()
+    await w.find('[data-testid="defect-rename"]').trigger('click')
+    const input = w.find('[data-testid="defect-title-input"]')
+    await input.setValue('ime-enter-draft')
+    const el = input.element as HTMLInputElement
+    apiMock.mockClear()
+    apiMock.mockResolvedValue({ data: {} })
+
+    const imeEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+    el.dispatchEvent(imeEv)
+    await flushPromises()
+    expect.soft(imeEv.defaultPrevented, 'isComposing Enter stays unprevented').toBe(false)
+    expect.soft(w.find('[data-testid="defect-title-input"]').exists(), 'input stays mounted under isComposing Enter').toBe(true)
+
+    const wkEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: false, bubbles: true, cancelable: true })
+    Object.defineProperty(wkEv, 'keyCode', { value: 229 })
+    el.dispatchEvent(wkEv)
+    await flushPromises()
+    expect.soft(wkEv.defaultPrevented, 'keyCode 229 Enter stays unprevented').toBe(false)
+    expect.soft(w.find('[data-testid="defect-title-input"]').exists(), 'input stays mounted under keyCode 229 Enter').toBe(true)
+
+    const consumedEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    consumedEv.preventDefault()
+    el.dispatchEvent(consumedEv)
+    await flushPromises()
+    expect.soft(w.find('[data-testid="defect-title-input"]').exists(), 'input stays mounted under consumed Enter').toBe(true)
+    expect.soft(patches(), 'zero PATCHes under guarded Enters').toHaveLength(0)
+
+    const realEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    el.dispatchEvent(realEv)
+    await flushPromises()
+    expect(realEv.defaultPrevented, 'real Enter marks defaultPrevented').toBe(true)
+    expect(patches(), 'real Enter commits once').toHaveLength(1)
+    expect(w.find('[data-testid="defect-title-input"]').exists()).toBe(false)
+    w.unmount()
+  })
 })

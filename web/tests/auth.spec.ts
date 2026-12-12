@@ -320,3 +320,96 @@ describe('LoginView — the OIDC door (add-mcp-oidc)', () => {
     delete _query.reason
   })
 })
+
+describe('LoginView — P14 (fix-product-follow-ups-batch-3, item 4): Enter composition guard + macrotask imeSubmitGuard', () => {
+  it('P14: login, password, and device-label inputs leave composing/229/consumed Enter unprevented and drop trailing <form> submit across microtasks; real Enter submits once and Sign-in button submits once after macrotask', async () => {
+    const loginPosts = () =>
+      apiMock.mock.calls.filter(([p, init]) => p === '/api/v1/auth/login' && (init as { method?: string } | undefined)?.method === 'POST')
+
+    for (const testid of ['login-handle', 'login-password', 'login-session-name'] as const) {
+      apiMock.mockImplementation((p: string) => {
+        if (p === '/api/v1/me') return Promise.reject(Object.assign(new Error('login required'), { status: 401 }))
+        if (p === '/api/v1/auth/sessions') return Promise.reject(Object.assign(new Error('unauthorized'), { status: 401 }))
+        if (p === '/api/v1/auth/oidc/status') return Promise.resolve({ configured: false })
+        if (p === '/api/v1/auth/login')
+          return Promise.resolve({ token: 'tor_session_secret', user: USER_SESSION.data.user })
+        return Promise.reject(new Error(`unexpected ${p}`))
+      })
+      const w = mount(LoginView, { attachTo: document.body })
+      await flushPromises()
+      await w.find('[data-testid="login-handle"]').setValue('alice')
+      await w.find('[data-testid="login-password"]').setValue('Secret123!')
+      await w.find('[data-testid="login-session-name"]').setValue('laptop')
+      const el = w.find(`[data-testid="${testid}"]`).element as HTMLInputElement
+      const form = w.find('form').element as HTMLFormElement
+      apiMock.mockClear()
+
+      // 1. isComposing: true Enter + trailing native <form> submit after microtasks (must stay armed past microtasks -> reds queueMicrotask mutant)
+      const imeEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+      el.dispatchEvent(imeEv)
+      expect.soft(imeEv.defaultPrevented, `${testid}: isComposing Enter stays unprevented for OS IME`).toBe(false)
+      await Promise.resolve()
+      await Promise.resolve()
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await flushPromises()
+      expect.soft(loginPosts(), `${testid}: 0 POSTs after isComposing Enter + post-microtask native form submit`).toHaveLength(0)
+
+      // Wait macrotask so guard clears cleanly before next leg
+      await new Promise((r) => setTimeout(r, 10))
+
+      // 2. Safari/WebKit keyCode === 229 with isComposing === false + trailing native <form> submit after microtasks
+      const wkEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: false, bubbles: true, cancelable: true })
+      Object.defineProperty(wkEv, 'keyCode', { value: 229 })
+      el.dispatchEvent(wkEv)
+      expect.soft(wkEv.defaultPrevented, `${testid}: keyCode 229 Enter stays unprevented for OS IME`).toBe(false)
+      await Promise.resolve()
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await flushPromises()
+      expect.soft(loginPosts(), `${testid}: 0 POSTs after keyCode 229 Enter + native form submit`).toHaveLength(0)
+
+      await new Promise((r) => setTimeout(r, 10))
+
+      // 3. defaultPrevented: true Enter + trailing submit -> 0 POSTs
+      const consumedEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      consumedEv.preventDefault()
+      el.dispatchEvent(consumedEv)
+      await Promise.resolve()
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await flushPromises()
+      expect.soft(loginPosts(), `${testid}: 0 POSTs after consumed Enter`).toHaveLength(0)
+
+      await new Promise((r) => setTimeout(r, 10))
+
+      // 4. Real uncomposed Enter submits once and marks defaultPrevented
+      const realEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      el.dispatchEvent(realEv)
+      await flushPromises()
+      expect(realEv.defaultPrevented, `${testid}: real Enter marks defaultPrevented`).toBe(true)
+      expect(loginPosts(), `${testid}: real Enter submits once`).toHaveLength(1)
+      w.unmount()
+    }
+
+    // 5. After macrotask clears imeSubmitGuard, plain Sign-in button (form submit) submits once
+    apiMock.mockImplementation((p: string) => {
+      if (p === '/api/v1/me') return Promise.reject(Object.assign(new Error('login required'), { status: 401 }))
+      if (p === '/api/v1/auth/sessions') return Promise.reject(Object.assign(new Error('unauthorized'), { status: 401 }))
+      if (p === '/api/v1/auth/oidc/status') return Promise.resolve({ configured: false })
+      if (p === '/api/v1/auth/login')
+        return Promise.resolve({ token: 'tor_session_secret', user: USER_SESSION.data.user })
+      return Promise.reject(new Error(`unexpected ${p}`))
+    })
+    const wBtn = mount(LoginView, { attachTo: document.body })
+    await flushPromises()
+    await wBtn.find('[data-testid="login-handle"]').setValue('alice')
+    await wBtn.find('[data-testid="login-password"]').setValue('Secret123!')
+    apiMock.mockClear()
+    const el = wBtn.find('[data-testid="login-handle"]').element as HTMLInputElement
+    const form = wBtn.find('form').element as HTMLFormElement
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }))
+    await new Promise((r) => setTimeout(r, 10))
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(loginPosts(), 'Sign-in button submit succeeds once after macrotask clears imeSubmitGuard').toHaveLength(1)
+    wBtn.unmount()
+  })
+})

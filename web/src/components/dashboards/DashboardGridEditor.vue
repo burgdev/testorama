@@ -267,9 +267,13 @@ function onKeydown(e: KeyboardEvent, id: string) {
   if (!w) return
   const meta = e.ctrlKey || e.metaKey
   if (e.key === 'Escape') {
+    if (e.defaultPrevented) return
     // Esc deselects — it NEVER discards the draft (§3.3)
-    selectedId.value = null
-    emit('select', null)
+    if (selectedId.value !== null) {
+      e.preventDefault()
+      selectedId.value = null
+      emit('select', null)
+    }
     return
   }
   if (e.key === 'Enter') {

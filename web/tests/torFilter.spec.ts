@@ -1713,4 +1713,125 @@ describe('TorFilter inline cancel guards (fix-inline-cancels-composition-guard, 
     expect(emptyEv.defaultPrevented, 'empty text-mode filter leaves Escape unprevented per the filter law').toBe(false)
     expect(wEmpty.emitted('update:filter') ?? [], 'empty text-mode filter emits nothing').toEqual([])
   })
+
+  it('P15 (fix-product-follow-ups-batch-3, item 4): TorFilter (onInputKeydown, filter-value-edit, filter-save-name, filter-named-rename) & TorFilterLane (filter-value-edit) ignore isComposing, keyCode 229, and defaultPrevented Enter; real Enter commits and marks defaultPrevented', async () => {
+    const dispatchGuardedEnters = async (el: HTMLInputElement, label: string) => {
+      const imeEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+      el.dispatchEvent(imeEv)
+      await flushPromises()
+      expect.soft(imeEv.defaultPrevented, `${label}: isComposing Enter stays unprevented`).toBe(false)
+
+      const wkEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: false, bubbles: true, cancelable: true })
+      Object.defineProperty(wkEv, 'keyCode', { value: 229 })
+      el.dispatchEvent(wkEv)
+      await flushPromises()
+      expect.soft(wkEv.defaultPrevented, `${label}: keyCode 229 Enter stays unprevented`).toBe(false)
+
+      const consumedEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      consumedEv.preventDefault()
+      el.dispatchEvent(consumedEv)
+      await flushPromises()
+    }
+
+    // 1. TorFilter raw input (onInputKeydown)
+    {
+      const w = await mountFilter('')
+      mounted.push(w)
+      const inp = w.get('[data-testid="filter-input"]')
+      await inp.setValue('title == pkm')
+      await dispatchGuardedEnters(inp.element as HTMLInputElement, 'TorFilter.onInputKeydown')
+      expect.soft(w.emitted('update:filter') ?? [], 'onInputKeydown: 0 emits under guarded Enters').toEqual([])
+
+      const realEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      inp.element.dispatchEvent(realEv)
+      await flushPromises()
+      expect(realEv.defaultPrevented, 'onInputKeydown: real Enter marks defaultPrevented').toBe(true)
+      expect((w.emitted('update:filter') ?? []).length, 'onInputKeydown: real Enter commits').toBeGreaterThan(0)
+    }
+
+    // 2. TorFilter chip value edit (filter-value-edit)
+    {
+      const w = await mountFilter('title == pkm')
+      mounted.push(w)
+      await w.get('.tok-editbtn').trigger('click')
+      await flushPromises()
+      const edit = w.get('[data-testid="filter-value-edit"]')
+      await edit.setValue('pkm2')
+      await dispatchGuardedEnters(edit.element as HTMLInputElement, 'TorFilter.valueEdit')
+      expect.soft(w.find('[data-testid="filter-value-edit"]').exists(), 'TorFilter.valueEdit stays open under guarded Enters').toBe(true)
+
+      const realEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      edit.element.dispatchEvent(realEv)
+      await flushPromises()
+      expect(realEv.defaultPrevented, 'TorFilter.valueEdit: real Enter marks defaultPrevented').toBe(true)
+      expect(w.find('[data-testid="filter-value-edit"]').exists(), 'TorFilter.valueEdit closes on real Enter').toBe(false)
+    }
+
+    // 3. TorFilter save-filter name (filter-save-name)
+    {
+      const w = await mountFilter('os==linux')
+      mounted.push(w)
+      await w.get('[data-testid="filter-save"]').trigger('click')
+      await flushPromises()
+      const saveInp = doc().get('[data-testid="filter-save-name"]')
+      await saveInp.setValue('ImeSaved')
+      apiMock.mockClear()
+      await dispatchGuardedEnters(saveInp.element as HTMLInputElement, 'TorFilter.saveName')
+      const postsAfterGuarded = apiMock.mock.calls.filter((c) => c[1]?.method === 'POST' && String(c[0]).endsWith('/filters'))
+      expect.soft(postsAfterGuarded, 'saveName: 0 POSTs under guarded Enters').toHaveLength(0)
+
+      const realEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      saveInp.element.dispatchEvent(realEv)
+      await flushPromises()
+      expect(realEv.defaultPrevented, 'saveName: real Enter marks defaultPrevented').toBe(true)
+      const postsAfterReal = apiMock.mock.calls.filter((c) => c[1]?.method === 'POST' && String(c[0]).endsWith('/filters'))
+      expect(postsAfterReal, 'saveName: real Enter posts once').toHaveLength(1)
+    }
+
+    // 4. TorFilter named-filter rename (filter-named-rename)
+    {
+      const w = await mountFilter('os==linux', { saved: 'sf-1' })
+      mounted.push(w)
+      await w.get('[data-testid="filter-named-token"]').trigger('click')
+      await flushPromises()
+      const renameBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.torf-pop.named button')).find(
+        (b) => b.textContent?.trim() === 'Rename',
+      )!
+      expect(renameBtn, 'named card Rename button').toBeTruthy()
+      renameBtn.click()
+      await flushPromises()
+      const renInp = doc().get('[data-testid="filter-named-rename"]')
+      await renInp.setValue('Linux-renamed')
+      apiMock.mockClear()
+      await dispatchGuardedEnters(renInp.element as HTMLInputElement, 'TorFilter.namedRename')
+      const putsAfterGuarded = apiMock.mock.calls.filter((c) => c[1]?.method === 'PUT')
+      expect.soft(putsAfterGuarded, 'namedRename: 0 PUTs under guarded Enters').toHaveLength(0)
+
+      const realEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      renInp.element.dispatchEvent(realEv)
+      await flushPromises()
+      expect(realEv.defaultPrevented, 'namedRename: real Enter marks defaultPrevented').toBe(true)
+      const putsAfterReal = apiMock.mock.calls.filter((c) => c[1]?.method === 'PUT')
+      expect(putsAfterReal, 'namedRename: real Enter puts once').toHaveLength(1)
+    }
+
+    // 5. TorFilterLane chip value edit (inside bracket group)
+    {
+      const w = await mountFilter('(title == pkm, env == prod)', { layout: 'block' })
+      mounted.push(w)
+      expect(w.find('[data-testid="filter-group"]').exists(), 'bracket group mounts TorFilterLane').toBe(true)
+      await w.get('[data-testid="filter-group"] .tok-editbtn').trigger('click')
+      await flushPromises()
+      const laneEdit = w.get('[data-testid="filter-group"] [data-testid="filter-value-edit"]')
+      await laneEdit.setValue('pkm3')
+      await dispatchGuardedEnters(laneEdit.element as HTMLInputElement, 'TorFilterLane.valueEdit')
+      expect.soft(w.find('[data-testid="filter-group"] [data-testid="filter-value-edit"]').exists(), 'TorFilterLane.valueEdit stays open under guarded Enters').toBe(true)
+
+      const realEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      laneEdit.element.dispatchEvent(realEv)
+      await flushPromises()
+      expect(realEv.defaultPrevented, 'TorFilterLane.valueEdit: real Enter marks defaultPrevented').toBe(true)
+      expect(w.find('[data-testid="filter-group"] [data-testid="filter-value-edit"]').exists(), 'TorFilterLane.valueEdit closes on real Enter').toBe(false)
+    }
+  })
 })

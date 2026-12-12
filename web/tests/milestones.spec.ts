@@ -1548,4 +1548,94 @@ describe('inline rename composition & consumed-key guards (fix-inline-cancels-co
     }
     expect(violations, 'no inline rename binds @keydown.esc.prevent or @keyup.esc outside comments').toEqual([])
   })
+
+  for (const tier of ['wide', 'narrow'] as const) {
+    it(`P6 (fix-product-follow-ups-batch-3, ${tier}): rename input ignores isComposing, keyCode 229, and defaultPrevented Enter; real Enter commits and marks defaultPrevented`, async () => {
+      stubTier(tier)
+      const patches: unknown[] = []
+      stubApi({
+        'milestones/mst_1': (_url: string, opts?: { method?: string; body?: unknown }) => {
+          if (opts?.method === 'PATCH') patches.push(opts.body)
+          return { data: milestone({ name: '1.4.0-real' }) }
+        },
+      })
+      const w = mount(MilestonesTable, {
+        props: { project: 'demo', milestones: [milestone()] },
+        global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+        attachTo: document.body,
+      })
+      await flushPromises()
+      await w.find('[data-testid="milestone-menu-1.4.0"]').trigger('click')
+      await w
+        .findAll('.tor-pop:not(.tor-pop-closing) .menu-item')
+        .find((b) => b.text().includes('Rename'))!
+        .trigger('click')
+      await flushPromises()
+      const input = w.find('input[aria-label="Milestone name"]')
+      expect(input.exists()).toBe(true)
+      await input.setValue('1.4.0-ime')
+      const el = input.element as HTMLInputElement
+
+      // 1. isComposing: true
+      const imeEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+      el.dispatchEvent(imeEv)
+      await flushPromises()
+      expect.soft(imeEv.defaultPrevented, `${tier}: isComposing Enter stays unprevented`).toBe(false)
+      expect.soft(w.find('input[aria-label="Milestone name"]').exists(), `${tier}: stays open under isComposing Enter`).toBe(true)
+
+      // 2. Safari/WebKit keyCode === 229 with isComposing === false
+      const wkEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: false, bubbles: true, cancelable: true })
+      Object.defineProperty(wkEv, 'keyCode', { value: 229 })
+      el.dispatchEvent(wkEv)
+      await flushPromises()
+      expect.soft(wkEv.defaultPrevented, `${tier}: keyCode 229 Enter stays unprevented`).toBe(false)
+      expect.soft(w.find('input[aria-label="Milestone name"]').exists(), `${tier}: stays open under keyCode 229 Enter`).toBe(true)
+
+      // 3. defaultPrevented: true
+      const consumedEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      consumedEv.preventDefault()
+      el.dispatchEvent(consumedEv)
+      await flushPromises()
+      expect.soft(w.find('input[aria-label="Milestone name"]').exists(), `${tier}: stays open under consumed Enter`).toBe(true)
+      expect.soft(patches, `${tier}: zero PATCHes under guarded Enters`).toHaveLength(0)
+
+      // 4. Real uncomposed Enter commits once and marks defaultPrevented
+      await input.setValue('1.4.0-real')
+      const realEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      el.dispatchEvent(realEv)
+      await flushPromises()
+      expect(realEv.defaultPrevented, `${tier}: real Enter marks defaultPrevented`).toBe(true)
+      expect(patches, `${tier}: real Enter commits once`).toHaveLength(1)
+      expect(w.find('input[aria-label="Milestone name"]').exists(), `${tier}: input closes on commit`).toBe(false)
+      w.unmount()
+    })
+  }
+
+  it('P16 (fix-product-follow-ups-batch-3): source law — none of the 11 governed text-input Enter hosts binds @keydown.enter.prevent or @keyup.enter outside comments', () => {
+    const enterFiles = [
+      'src/components/milestones/MilestonesTable.vue',
+      'src/components/defects/DefectHeader.vue',
+      'src/components/settings/FilterGroupsEditor.vue',
+      'src/components/settings/LabelKindRegistry.vue',
+      'src/components/settings/SpacesSection.vue',
+      'src/components/settings/GlobalSettingsSection.vue',
+      'src/components/settings/TemplateVarsEditor.vue',
+      'src/components/report/ResultsTreeSidebar.vue',
+      'src/views/LoginView.vue',
+      'src/components/filter/TorFilter.vue',
+      'src/components/filter/TorFilterLane.vue',
+    ]
+    const forbidden = /@(?:keydown\.enter\.prevent|keydown\.prevent\.enter|keyup(?:\.[a-z]+)*\.enter)\b/g
+    const violations: string[] = []
+    for (const rel of enterFiles) {
+      const raw = readFileSync(resolve(process.cwd(), rel), 'utf8')
+      const tmplStart = raw.indexOf('<template>')
+      const tmplEnd = raw.lastIndexOf('</template>')
+      const templateNoComments = raw.slice(tmplStart, tmplEnd).replace(/<!--[\s\S]*?-->/g, '')
+      for (const m of templateNoComments.matchAll(forbidden)) {
+        violations.push(`${rel}: ${m[0]}`)
+      }
+    }
+    expect(violations, 'no governed text-input Enter host binds @keydown.enter.prevent or @keyup.enter outside comments').toEqual([])
+  })
 })

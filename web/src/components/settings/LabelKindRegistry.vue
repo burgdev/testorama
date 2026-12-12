@@ -160,6 +160,12 @@ function onRenameEsc(e: KeyboardEvent) {
   editingName.value = null
 }
 
+function onRenameEnter(e: KeyboardEvent, k: LabelKind) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+  e.preventDefault()
+  void saveName(k)
+}
+
 async function saveName(k: LabelKind) {
   if (editingName.value !== k.kind) return
   editingName.value = null
@@ -347,7 +353,7 @@ async function onDrop(i: number) {
                   type="text"
                   maxlength="64"
                   aria-label="Display name"
-                  @keydown.enter.prevent="saveName(k)"
+                  @keydown.enter="onRenameEnter($event, k)"
                   @keydown.esc="onRenameEsc"
                   @blur="saveName(k)"
                 >

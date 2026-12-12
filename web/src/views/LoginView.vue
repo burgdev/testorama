@@ -29,7 +29,7 @@
  *    server (the graceful state — the message says how to turn it on)
  * Already signed in? Redirect straight through.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { errorText } from '@/lib/errorText'
@@ -166,6 +166,38 @@ onMounted(async () => {
 
 const canSubmit = computed(() => login.value.trim() !== '' && password.value !== '' && !busy.value)
 
+/** Macrotask-scoped guard for Chromium's native trailing <form> submit after
+ *  an unprevented composing Enter: cleared via setTimeout(..., 0) (never
+ *  queueMicrotask, since submit fires after microtasks) and on unmount. */
+let imeSubmitGuard = false
+let imeSubmitTimer: ReturnType<typeof setTimeout> | null = null
+
+onBeforeUnmount(() => {
+  if (imeSubmitTimer !== null) {
+    clearTimeout(imeSubmitTimer)
+    imeSubmitTimer = null
+  }
+})
+
+function onInputEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) {
+    imeSubmitGuard = true
+    if (imeSubmitTimer !== null) clearTimeout(imeSubmitTimer)
+    imeSubmitTimer = setTimeout(() => {
+      imeSubmitGuard = false
+      imeSubmitTimer = null
+    }, 0)
+    return
+  }
+  e.preventDefault()
+  void submit()
+}
+
+function onFormSubmit() {
+  if (imeSubmitGuard) return
+  void submit()
+}
+
 function finish() {
   const next = typeof route.query.next === 'string' ? route.query.next : ''
   router.replace(next && next.startsWith('/') ? next : { name: 'dashboard' })
@@ -222,7 +254,7 @@ async function submit() {
       <form
         v-else
         class="form"
-        @submit.prevent="submit"
+        @submit.prevent="onFormSubmit"
       >
         <label class="field">
           <span>Login</span>
@@ -232,7 +264,7 @@ async function submit() {
             autocomplete="username"
             spellcheck="false"
             data-testid="login-handle"
-            @keydown.enter.prevent="submit"
+            @keydown.enter="onInputEnter"
           >
         </label>
         <label class="field">
@@ -242,7 +274,7 @@ async function submit() {
             type="password"
             autocomplete="current-password"
             data-testid="login-password"
-            @keydown.enter.prevent="submit"
+            @keydown.enter="onInputEnter"
           >
         </label>
         <label class="field optional">
@@ -253,7 +285,7 @@ async function submit() {
             maxlength="64"
             placeholder="ci-laptop"
             data-testid="login-session-name"
-            @keydown.enter.prevent="submit"
+            @keydown.enter="onInputEnter"
           >
         </label>
         <p

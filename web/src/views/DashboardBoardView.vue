@@ -195,6 +195,7 @@ watch(
         modal: false,
         urlBacked: true,
         focusOnOpen: false,
+        escOnlyWhenDirty: true,
         opener: null,
         dirty: () => !!builder.value?.dirty,
         onDirtyAsk: () => {

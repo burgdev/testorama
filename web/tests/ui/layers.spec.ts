@@ -685,3 +685,58 @@ describe('layers — L1 (fix-popover-engine-retake, item 3): the landing on open
     expect(document.activeElement, 'the pop returns focus to the opener').toBe(opener)
   })
 })
+
+describe('layers — P2a (fix-product-follow-ups-batch-3, item 2): escOnlyWhenDirty', () => {
+  it('P2a: clean escOnlyWhenDirty layer leaves Escape unprevented and calls neither close nor onDirtyAsk; dirty consumes Escape and calls onDirtyAsk; stacked popover above still consumes Escape and closes', () => {
+    let dirty = false
+    const draftClose = vi.fn()
+    const draftAsk = vi.fn()
+    const draft = pushLayer({
+      id: 'board-draft',
+      modal: false,
+      urlBacked: true,
+      focusOnOpen: false,
+      escOnlyWhenDirty: true,
+      dirty: () => dirty,
+      onDirtyAsk: draftAsk,
+      close: draftClose,
+    })
+
+    // Leg 1: clean draft -> Escape passes through unprevented, neither close nor onDirtyAsk runs (RED on tip)
+    const cleanEv = dispatchEsc()
+    expect(cleanEv.defaultPrevented, 'clean escOnlyWhenDirty layer must leave Escape unprevented').toBe(false)
+    expect(draftClose).not.toHaveBeenCalled()
+    expect(draftAsk).not.toHaveBeenCalled()
+    expect(openLayers().map((l) => l.id)).toEqual(['board-draft'])
+
+    // Leg 2: dirty draft -> Escape is consumed (defaultPrevented) and calls onDirtyAsk
+    dirty = true
+    const dirtyEv = dispatchEsc()
+    expect(dirtyEv.defaultPrevented, 'dirty escOnlyWhenDirty layer must consume Escape').toBe(true)
+    expect(draftAsk).toHaveBeenCalledTimes(1)
+    expect(draftClose).not.toHaveBeenCalled()
+
+    // Leg 3: standard popover stacked above a clean (or dirty) escOnlyWhenDirty layer still consumes Escape and closes
+    dirty = false
+    const popClose = vi.fn()
+    const pop = pushLayer({
+      id: 'above-popover',
+      modal: false,
+      close: () => {
+        popClose()
+        popLayer(pop)
+      },
+    })
+    const popEv = dispatchEsc()
+    expect(popEv.defaultPrevented, 'standard popover above board-draft must consume Escape').toBe(true)
+    expect(popClose).toHaveBeenCalledTimes(1)
+    expect(draftClose).not.toHaveBeenCalled()
+    expect(openLayers().map((l) => l.id)).toEqual(['board-draft'])
+
+    // After popover closes, clean draft still leaves Escape unprevented
+    const cleanAfterPop = dispatchEsc()
+    expect(cleanAfterPop.defaultPrevented).toBe(false)
+    expect(draftClose).not.toHaveBeenCalled()
+    popLayer(draft)
+  })
+})

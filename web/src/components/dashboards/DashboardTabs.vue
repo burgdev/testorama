@@ -726,6 +726,12 @@ async function onMenuSelect(key: string) {
 
 const moreShow = ref(false)
 const moreQuery = ref('')
+const moreSearchEl = ref<HTMLInputElement | null>(null)
+
+function clearMoreSearch() {
+  moreQuery.value = ''
+  moreSearchEl.value?.focus()
+}
 
 function matches(r: Row): boolean {
   const q = moreQuery.value.trim().toLowerCase()
@@ -1144,14 +1150,30 @@ defineExpose({
             class="more-menu more-pop"
             data-testid="dashboard-more"
           >
-            <input
-              v-model="moreQuery"
-              class="more-search"
-              type="search"
-              placeholder="Search dashboards"
-              aria-label="Search dashboards"
-              data-testid="more-search"
-            >
+            <div class="more-search-row">
+              <input
+                ref="moreSearchEl"
+                v-model="moreQuery"
+                class="more-search"
+                type="text"
+                placeholder="Search dashboards"
+                aria-label="Search dashboards"
+                data-testid="more-search"
+              >
+              <button
+                v-if="moreQuery"
+                type="button"
+                class="more-search-x tor-hit"
+                aria-label="Clear dashboard search"
+                data-testid="more-search-clear"
+                @click="clearMoreSearch"
+              >
+                <TorIcon
+                  name="x"
+                  :size="12"
+                />
+              </button>
+            </div>
             <p
               v-if="!moreSections.length"
               class="more-empty"
@@ -1371,14 +1393,30 @@ defineExpose({
         </template>
 
         <div class="more-menu dsheet-boards">
-          <input
-            v-model="moreQuery"
-            class="more-search"
-            type="search"
-            placeholder="Search dashboards"
-            aria-label="Search dashboards"
-            data-testid="more-search"
-          >
+          <div class="more-search-row">
+            <input
+              ref="moreSearchEl"
+              v-model="moreQuery"
+              class="more-search"
+              type="text"
+              placeholder="Search dashboards"
+              aria-label="Search dashboards"
+              data-testid="more-search"
+            >
+            <button
+              v-if="moreQuery"
+              type="button"
+              class="more-search-x tor-hit"
+              aria-label="Clear dashboard search"
+              data-testid="more-search-clear"
+              @click="clearMoreSearch"
+            >
+              <TorIcon
+                name="x"
+                :size="12"
+              />
+            </button>
+          </div>
           <p
             v-if="!moreSections.length"
             class="more-empty"
@@ -1904,7 +1942,14 @@ a[role='tab'][aria-selected='true']::after {
   padding: var(--tor-space-2);
   gap: var(--tor-space-2);
 }
+.more-search-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 .more-search {
+  flex: 1;
+  min-width: 0;
   height: 30px;
   padding: 0 10px;
   border: 1px solid var(--color-border-default);
@@ -1913,6 +1958,29 @@ a[role='tab'][aria-selected='true']::after {
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
+}
+.more-search-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .more-search-x:hover {
+    color: var(--color-text-primary);
+    background: var(--color-control-bg-hover);
+  }
+}
+@media (pointer: coarse) {
+  .more-search-x {
+    min-width: 44px;
+  }
 }
 .more-empty {
   margin: 0;

@@ -443,4 +443,52 @@ describe('SpacesSection inline rename guards (fix-inline-cancels-composition-gua
     expect(w.find('input[aria-label="Rename Payments"]').exists(), 'real keydown Escape cancels rename').toBe(false)
     w.unmount()
   })
+
+  it('P10 (fix-product-follow-ups-batch-3, item 4): space rename ignores isComposing, keyCode 229, defaultPrevented keydown Enter, and keyup Enter; real keydown Enter commits and marks defaultPrevented', async () => {
+    stubApi(WIRE)
+    const w = await mountSection()
+    await w.find('[data-testid="space-card-sp1"] [data-testid="space-rename"]').trigger('click')
+    await flushPromises()
+    const input = w.find('input[aria-label="Rename Payments"]')
+    expect(input.exists()).toBe(true)
+    await input.setValue('Payments-new')
+    const el = input.element as HTMLInputElement
+    apiMock.mockClear()
+
+    const puts = () => apiMock.mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === 'PUT')
+
+    const imeEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+    el.dispatchEvent(imeEv)
+    await flushPromises()
+    expect.soft(imeEv.defaultPrevented, 'isComposing keydown Enter stays unprevented').toBe(false)
+    expect.soft(w.find('input[aria-label="Rename Payments"]').exists(), 'stays open under isComposing Enter').toBe(true)
+
+    const wkEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: false, bubbles: true, cancelable: true })
+    Object.defineProperty(wkEv, 'keyCode', { value: 229 })
+    el.dispatchEvent(wkEv)
+    await flushPromises()
+    expect.soft(wkEv.defaultPrevented, 'keyCode 229 keydown Enter stays unprevented').toBe(false)
+    expect.soft(w.find('input[aria-label="Rename Payments"]').exists(), 'stays open under keyCode 229 Enter').toBe(true)
+
+    const consumedEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    consumedEv.preventDefault()
+    el.dispatchEvent(consumedEv)
+    await flushPromises()
+    expect.soft(w.find('input[aria-label="Rename Payments"]').exists(), 'stays open under consumed Enter').toBe(true)
+
+    // Old @keyup.enter road must be ignored completely
+    const keyupEv = new KeyboardEvent('keyup', { key: 'Enter', bubbles: true, cancelable: true })
+    el.dispatchEvent(keyupEv)
+    await flushPromises()
+    expect.soft(w.find('input[aria-label="Rename Payments"]').exists(), 'stays open under keyup Enter').toBe(true)
+    expect.soft(puts(), 'zero PUTs under guarded/keyup Enters').toHaveLength(0)
+
+    const realEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    el.dispatchEvent(realEv)
+    await flushPromises()
+    expect(realEv.defaultPrevented, 'real keydown Enter marks defaultPrevented').toBe(true)
+    expect(puts(), 'real keydown Enter commits once').toHaveLength(1)
+    expect(w.find('input[aria-label="Rename Payments"]').exists()).toBe(false)
+    w.unmount()
+  })
 })

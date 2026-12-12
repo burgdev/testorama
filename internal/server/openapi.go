@@ -1120,7 +1120,7 @@ func apiRoutes() []apiRoute {
 			Desc: "Rename / redescription a group",
 			Tags: []string{"users"}, BodyRef: "GroupUpdate", RespRef: "GroupRecord"},
 		{Method: "DELETE", Path: "/api/v1/admin/groups/{id}", Summary: "Delete a group",
-			Desc: "Delete a group (memberships and role assignments cascade)",
+			Desc: "Delete a group (memberships, role assignments, and group-scoped saved filters cascade)",
 			Tags: []string{"users"}, NoBody: true, Status: 204},
 		{Method: "POST", Path: "/api/v1/admin/groups/{id}/members/{member}", Summary: "Add a group member",
 			Desc: "Add a user to a group (idempotent)",

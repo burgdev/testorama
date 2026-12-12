@@ -57,9 +57,15 @@ function caseParts(l: DefectLink): { leaf: string; path: string } {
 
 const linkOpen = ref(false)
 const query = ref('')
+const searchEl = ref<HTMLInputElement | null>(null)
 const results = ref<CaseItem[]>([])
 const loading = ref(false)
 let seq = 0
+
+function clearSearch() {
+  query.value = ''
+  searchEl.value?.focus()
+}
 
 const linkedIds = computed(() => new Set(props.links.map((l) => l.caseId)))
 
@@ -196,13 +202,30 @@ function pick(c: CaseItem) {
       class="dlink-box"
       data-testid="link-case-box"
     >
-      <input
-        v-model="query"
-        type="search"
-        placeholder="Find case…"
-        aria-label="Find a case to link"
-        data-testid="link-case-search"
-      >
+      <div class="dlink-search-row">
+        <input
+          ref="searchEl"
+          v-model="query"
+          class="dlink-search"
+          type="text"
+          placeholder="Find case…"
+          aria-label="Find a case to link"
+          data-testid="link-case-search"
+        >
+        <button
+          v-if="query"
+          type="button"
+          class="dlink-search-x tor-hit"
+          aria-label="Clear case search"
+          data-testid="link-case-search-clear"
+          @click="clearSearch"
+        >
+          <TorIcon
+            name="x"
+            :size="12"
+          />
+        </button>
+      </div>
       <p
         v-if="loading"
         class="dnote"
@@ -383,7 +406,14 @@ function pick(c: CaseItem) {
   border-radius: var(--tor-radius-control);
   background: var(--color-bg-canvas);
 }
-.dlink-box input[type='search'] {
+.dlink-search-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.dlink-search {
+  flex: 1;
+  min-width: 0;
   height: 28px;
   padding: 0 10px;
   border: 1px solid var(--color-border-default);
@@ -392,6 +422,29 @@ function pick(c: CaseItem) {
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-sm);
+}
+.dlink-search-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .dlink-search-x:hover {
+    color: var(--color-text-primary);
+    background: var(--color-control-bg-hover);
+  }
+}
+@media (pointer: coarse) {
+  .dlink-search-x {
+    min-width: 44px;
+  }
 }
 .dlink-results {
   list-style: none;

@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -96,4 +97,40 @@ func routeProbePath(pattern string) string {
 		"{member}", "mb-drift",
 		"{id}", "id-drift",
 	).Replace(pattern)
+}
+
+// TestDeleteGroupOpenAPIDeclaresFilterCascadeAndDocsMatch pins G4 (openspec
+// fix-product-follow-ups-batch-3, item 5A): DELETE /api/v1/admin/groups/{id}
+// documents that group-scoped saved filters cascade alongside memberships and
+// role assignments, and the docs-site OpenAPI spec matches api/openapi-v1.json.
+func TestDeleteGroupOpenAPIDeclaresFilterCascadeAndDocsMatch(t *testing.T) {
+	t.Parallel()
+	doc, err := server.OpenAPIv1()
+	if err != nil {
+		t.Fatalf("render openapi: %v", err)
+	}
+	var spec struct {
+		Paths map[string]map[string]struct {
+			Description string `json:"description"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(doc, &spec); err != nil {
+		t.Fatal(err)
+	}
+	del, ok := spec.Paths["/api/v1/admin/groups/{id}"]["delete"]
+	if !ok {
+		t.Fatal("DELETE /api/v1/admin/groups/{id} missing from OpenAPI")
+	}
+	desc := strings.ToLower(del.Description)
+	if !strings.Contains(desc, "saved filter") || !strings.Contains(desc, "cascade") {
+		t.Fatalf("DELETE /api/v1/admin/groups/{id} description does not state group-scoped saved filter cascade: %q", del.Description)
+	}
+	docsSpecPath := filepath.Join("..", "..", "docs-site", "static", "openapi-specs", "2026-11-09.json")
+	docsWant, err := os.ReadFile(docsSpecPath) //nolint:gosec // G304: constant repository OpenAPI docs artifact path
+	if err != nil {
+		t.Fatalf("read docs OpenAPI spec: %v", err)
+	}
+	if string(doc) != strings.TrimRight(string(docsWant), "\n") {
+		t.Fatalf("docs-site/static/openapi-specs/2026-11-09.json drifted from generated OpenAPI")
+	}
 }

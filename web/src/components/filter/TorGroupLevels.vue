@@ -565,14 +565,21 @@ function applyQuick(p: GroupingPreset) {
   color: var(--color-text-muted);
   cursor: pointer;
 }
-.tgl-pick:hover,
 .tgl-pick:focus-visible {
   background: var(--color-control-bg-hover);
 }
-.tgl-x:hover,
 .tgl-x:focus-visible {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+@media (hover: hover) {
+  .tgl-pick:hover {
+    background: var(--color-control-bg-hover);
+  }
+  .tgl-x:hover {
+    background: var(--color-control-bg-hover);
+    color: var(--color-text-primary);
+  }
 }
 /* the add button: the token's height, a dashed border (the "add" grammar
    of the bar's + Filter) */
@@ -591,10 +598,15 @@ function applyQuick(p: GroupingPreset) {
   white-space: nowrap;
   cursor: pointer;
 }
-.tgl-add:hover,
 .tgl-add:focus-visible {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+@media (hover: hover) {
+  .tgl-add:hover {
+    background: var(--color-control-bg-hover);
+    color: var(--color-text-primary);
+  }
 }
 /* THE FLOOR (unify-defects-runs-anatomy's fix round, zone R: P13 names the
  * Group by trigger; the 44px touch floor is a law for every control) IS
@@ -678,10 +690,15 @@ function applyQuick(p: GroupingPreset) {
   text-overflow: ellipsis;
   cursor: pointer;
 }
-.tgl-quick:hover,
 .tgl-quick:focus-visible {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+@media (hover: hover) {
+  .tgl-quick:hover {
+    background: var(--color-control-bg-hover);
+    color: var(--color-text-primary);
+  }
 }
 .tgl-quick.pressed {
   border-color: var(--color-accent-border);

@@ -104,6 +104,12 @@ function writeRow(name: string): void {
   })
 }
 
+function onAddVarEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+  e.preventDefault()
+  void addVar()
+}
+
 async function addVar() {
   const name = newName.value.trim()
   if (!name) return
@@ -339,7 +345,7 @@ function removeCopy(v: TemplateVar): string {
         maxlength="64"
         placeholder="name"
         aria-label="New variable name"
-        @keydown.enter.prevent="addVar"
+        @keydown.enter="onAddVarEnter"
       >
       <input
         v-model="newValue"
@@ -348,7 +354,7 @@ function removeCopy(v: TemplateVar): string {
         maxlength="512"
         placeholder="value"
         aria-label="New variable value"
-        @keydown.enter.prevent="addVar"
+        @keydown.enter="onAddVarEnter"
       >
       <input
         v-model="newDesc"
@@ -357,7 +363,7 @@ function removeCopy(v: TemplateVar): string {
         maxlength="256"
         placeholder="note (optional)"
         aria-label="New variable note"
-        @keydown.enter.prevent="addVar"
+        @keydown.enter="onAddVarEnter"
       >
       <button
         class="ghost"

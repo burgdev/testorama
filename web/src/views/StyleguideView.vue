@@ -329,9 +329,11 @@ watch(openId, revealActive, { flush: 'post' })
   color: var(--color-text-secondary);
   cursor: pointer;
 }
-.sg-rail-btn:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
+@media (hover: hover) {
+  .sg-rail-btn:hover {
+    background: var(--color-control-bg-hover);
+    color: var(--color-text-primary);
+  }
 }
 .sg-main {
   flex: 1;

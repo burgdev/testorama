@@ -48,6 +48,7 @@ vi.mock('@/composables/useTheme', async () => {
 })
 
 const DashboardGridEditor = (await import('@/components/dashboards/DashboardGridEditor.vue')).default
+const DashboardBoardViewRaw = (await import('@/views/DashboardBoardView.vue?raw')).default
 const { GridItem } = await import('grid-layout-plus')
 const DashboardBuilder = (await import('@/components/dashboards/DashboardBuilder.vue')).default
 const { useDashboardDraft, HISTORY_CAP } = await import('@/composables/useDashboardDraft')
@@ -104,6 +105,44 @@ describe('the keyboard contract (§3.3, the a11y law)', () => {
     key(item.element, 'Escape')
     await flushPromises()
     expect(item.attributes('aria-current')).toBeUndefined()
+    w.unmount()
+  })
+
+  it('P2b (fix-product-follow-ups-batch-3, item 2): consumed Escape keeps aria-current and emits no select(null); unconsumed Escape deselects and marks defaultPrevented; nothing selected leaves defaultPrevented false', async () => {
+    const { w } = mountEditor()
+    const item = w.find('[data-testid="grid-item-kpi1"]')
+
+    // Nothing selected: Escape leaves defaultPrevented false
+    const idleEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    item.element.dispatchEvent(idleEv)
+    await flushPromises()
+    expect(idleEv.defaultPrevented, 'nothing selected leaves Escape unprevented').toBe(false)
+
+    // Select widget
+    await w.find('[data-testid="builder-config-kpi1"]').trigger('click')
+    expect(item.attributes('aria-current')).toBe('true')
+    const selectCountBefore = (w.emitted('select') ?? []).length
+
+    // Consumed Escape (defaultPrevented already true): keeps selection, emits no select(null) (RED on tip)
+    const consumedEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    consumedEv.preventDefault()
+    item.element.dispatchEvent(consumedEv)
+    await flushPromises()
+    expect(item.attributes('aria-current'), 'consumed Escape must keep aria-current="true"').toBe('true')
+    expect((w.emitted('select') ?? []).length, 'consumed Escape must not emit select(null)').toBe(selectCountBefore)
+
+    // Unconsumed Escape while selected: deselects, emits select(null), and marks defaultPrevented
+    const realEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    item.element.dispatchEvent(realEv)
+    await flushPromises()
+    expect(realEv.defaultPrevented, 'unconsumed Escape that deselects must mark defaultPrevented').toBe(true)
+    expect(item.attributes('aria-current')).toBeUndefined()
+    const selectEvents = w.emitted('select') ?? []
+    expect(selectEvents[selectEvents.length - 1]).toEqual([null])
+
+    // DashboardBoardView's board-draft layer must opt into escOnlyWhenDirty: true
+    // so clean Escape reaches DashboardGridEditor unconsumed (J2 proves it live too)
+    expect(DashboardBoardViewRaw).toMatch(/id:\s*['"]board-draft['"][\s\S]{0,250}escOnlyWhenDirty:\s*true/)
     w.unmount()
   })
 

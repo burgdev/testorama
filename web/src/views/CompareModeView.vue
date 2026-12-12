@@ -1548,7 +1548,10 @@ const baseMeta = computed(() => {
                     :title="relTime(h.createdAt)"
                   >{{ absTime(h.createdAt) }}</span>
                 </span>
-                <span class="cmv-hist-dims">
+                <span
+                  v-if="historyDims(h).length"
+                  class="cmv-hist-dims"
+                >
                   <span
                     v-for="d in historyDims(h)"
                     :key="`${d.lane}:${d.key}=${d.value}`"
@@ -2161,7 +2164,7 @@ const baseMeta = computed(() => {
 }
 .cmv-hist-lead {
   flex: none;
-  width: 70px;
+  width: 78px;
   display: inline-flex;
   justify-content: flex-start;
 }
@@ -2186,6 +2189,7 @@ const baseMeta = computed(() => {
   color: var(--color-text-muted);
   font: inherit;
   font-size: var(--tor-text-2xs);
+  white-space: nowrap;
   cursor: pointer;
   visibility: hidden;
 }
@@ -2218,6 +2222,7 @@ const baseMeta = computed(() => {
 }
 .cmv-hist-main {
   min-width: 0;
+  overflow: hidden;
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
@@ -2427,5 +2432,23 @@ const baseMeta = computed(() => {
 }
 .cmv-pdelta-mark {
   margin-right: 5px;
+}
+@media (max-width: 640px) {
+  .cmv-hist-row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .cmv-hist-main {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .cmv-hist-meta,
+  .cmv-hist-dims {
+    flex-basis: 100%;
+    padding-left: calc(78px + 16px + 24px);
+  }
+  .cmv-hist-dims {
+    flex-wrap: wrap;
+  }
 }
 </style>

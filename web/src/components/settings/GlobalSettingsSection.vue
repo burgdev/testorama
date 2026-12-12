@@ -45,6 +45,12 @@ async function load() {
 
 onMounted(load)
 
+function onUpsertEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+  e.preventDefault()
+  void upsert()
+}
+
 async function upsert() {
   const name = newName.value.trim()
   if (!name || !newValue.value) return
@@ -239,7 +245,7 @@ function removeCopy(s: GlobalSettingEntry): string {
         maxlength="128"
         placeholder="name"
         aria-label="New setting name"
-        @keydown.enter.prevent="upsert"
+        @keydown.enter="onUpsertEnter"
       >
       <input
         v-model="newValue"
@@ -248,7 +254,7 @@ function removeCopy(s: GlobalSettingEntry): string {
         maxlength="512"
         placeholder="value"
         aria-label="New setting value"
-        @keydown.enter.prevent="upsert"
+        @keydown.enter="onUpsertEnter"
       >
       <label class="secret-toggle tor-hit">
         <input

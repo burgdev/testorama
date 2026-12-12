@@ -222,3 +222,81 @@ func TestSavedFilterScopeGroupWrites(t *testing.T) {
 		}
 	})
 }
+
+// TestStrandedGroupScopedFilterBackstop pins G2 (openspec
+// fix-product-follow-ups-batch-3, item 5A): a pre-existing scope='group' row
+// whose group_id is absent from groups never surfaces in ListFilters and
+// answers 404 on GetFilter/UpdateFilter/DeleteFilter for every viewer
+// (member, maintainer, admin, and none-mode nil viewer).
+func TestStrandedGroupScopedFilterBackstop(t *testing.T) {
+	t.Parallel()
+	s := newReqTestService(t)
+	groupA, _ := seedScopeGroups(t, s)
+	const org, proj = model.DefaultOrgID, "proj"
+	ctx := context.Background()
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO projects (id, name, created_at) VALUES ('proj', 'proj', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	maintainer := &FilterViewer{Actor: "user:maint", SharedWrite: true}
+	validGrp, aerr := s.CreateFilter(ctx, org, proj, "Valid Group", "lifecycle == finished", "", false, "", 0, FilterScopeGroup, groupA, maintainer)
+	if aerr != nil {
+		t.Fatalf("create valid group filter: %v", aerr)
+	}
+	validProj, aerr := s.CreateFilter(ctx, org, proj, "Valid Project", "lifecycle == finished", "", false, "", 0, FilterScopeProject, "", maintainer)
+	if aerr != nil {
+		t.Fatalf("create valid project filter: %v", aerr)
+	}
+	const orphanID = "flt_stranded_orphan"
+	const missingGroupID = "grp_missing_orphan"
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`INSERT INTO saved_filters (id, org_id, project_id, name, filter, scope, owner, group_id, created_at, updated_at)
+		 VALUES (?, ?, ?, 'Stranded Group', 'lifecycle == finished', 'group', '', ?, 1, 1)`),
+		orphanID, org, proj, missingGroupID); err != nil {
+		t.Fatalf("insert stranded filter: %v", err)
+	}
+
+	viewers := []struct {
+		name string
+		fv   *FilterViewer
+	}{
+		{"member", &FilterViewer{Actor: "user:member", Groups: []string{missingGroupID, groupA}}},
+		{"maintainer", maintainer},
+		{"admin", &FilterViewer{Actor: "admin", Admin: true, SharedWrite: true}},
+		{"none-mode", nil},
+	}
+	for _, tc := range viewers {
+		t.Run(tc.name, func(t *testing.T) {
+			list, lerr := s.ListFilters(ctx, org, proj, tc.fv)
+			if lerr != nil {
+				t.Fatalf("ListFilters: %v", lerr)
+			}
+			var sawOrphan, sawValidGrp, sawValidProj bool
+			for _, f := range list {
+				switch f.ID {
+				case orphanID:
+					sawOrphan = true
+				case validGrp.ID:
+					sawValidGrp = true
+				case validProj.ID:
+					sawValidProj = true
+				}
+			}
+			if sawOrphan {
+				t.Fatalf("ListFilters leaked stranded group filter %s to %s", orphanID, tc.name)
+			}
+			if !sawValidGrp || !sawValidProj {
+				t.Fatalf("ListFilters dropped valid filters (validGrp=%v validProj=%v)", sawValidGrp, sawValidProj)
+			}
+			if _, gerr := s.GetFilter(ctx, org, proj, orphanID, tc.fv); gerr == nil || gerr.Status != 404 {
+				t.Fatalf("GetFilter stranded: want 404, got %v", gerr)
+			}
+			if _, uerr := s.UpdateFilter(ctx, org, proj, orphanID, strPtr("Renamed"), nil, nil, nil, nil, nil, nil, nil, tc.fv); uerr == nil || uerr.Status != 404 {
+				t.Fatalf("UpdateFilter stranded: want 404, got %v", uerr)
+			}
+			if derr := s.DeleteFilter(ctx, org, proj, orphanID, tc.fv); derr == nil || derr.Status != 404 {
+				t.Fatalf("DeleteFilter stranded: want 404, got %v", derr)
+			}
+		})
+	}
+}

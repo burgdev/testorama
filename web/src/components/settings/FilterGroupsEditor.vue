@@ -18,6 +18,8 @@
 import { nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
+import { canMaintainProject, myActor } from '@/lib/collab'
+import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
@@ -27,6 +29,7 @@ import type { FilterGroup, SavedFilter } from '@/api/types'
 
 const props = defineProps<{ project: string }>()
 
+const auth = useAuthStore()
 const toast = useToastStore()
 const groups = ref<FilterGroup[]>([])
 const filters = ref<SavedFilter[]>([])
@@ -59,6 +62,20 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+/** Mirrors server FilterViewer.edits: admin/anonymous edit all; personal is
+ *  editable by its owner (myActor); group/project/omitted requires maintainer
+ *  rights (project-settings:write); absent profile fails closed. */
+function canEditFilter(f: SavedFilter): boolean {
+  const p = auth.profile
+  if (!p) return false
+  if (p.global_admin || p.user?.is_admin || p.kind === 'admin' || p.kind === 'anonymous') return true
+  if (f.scope === 'personal') {
+    const me = myActor(p)
+    return !!me && f.owner === me
+  }
+  return canMaintainProject(p, props.project)
 }
 
 /** filters in one group: those carrying the group's NAME (the membership is the saved
@@ -241,6 +258,18 @@ function onRenameEsc(e: KeyboardEvent) {
   editingId.value = null
 }
 
+function onRenameEnter(e: KeyboardEvent, g: FilterGroup) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+  e.preventDefault()
+  void commitRename(g)
+}
+
+function onCreateEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+  e.preventDefault()
+  void create()
+}
+
 async function commitRename(g: FilterGroup) {
   if (editingId.value !== g.id) return
   editingId.value = null
@@ -320,7 +349,7 @@ async function commitRename(g: FilterGroup) {
             type="text"
             maxlength="64"
             aria-label="Group name"
-            @keydown.enter.prevent="commitRename(g)"
+            @keydown.enter="onRenameEnter($event, g)"
             @keydown.esc="onRenameEsc"
             @blur="commitRename(g)"
           >
@@ -343,6 +372,7 @@ async function commitRename(g: FilterGroup) {
           >
             {{ mf.name }}
             <button
+              v-if="canEditFilter(mf)"
               class="member-x tor-hit"
               type="button"
               :aria-label="`Remove ${mf.name} from ${g.name}`"
@@ -426,7 +456,9 @@ async function commitRename(g: FilterGroup) {
       class="ungrouped"
     >
       <p class="ung-hint">
-        Ungrouped filters: pick a group for each:
+        {{ ungrouped().some(canEditFilter)
+          ? 'Ungrouped filters: pick a group for each:'
+          : 'Ungrouped filters (read-only: maintainer role required to organize shared filters):' }}
       </p>
       <div
         v-for="uf in ungrouped()"
@@ -435,6 +467,7 @@ async function commitRename(g: FilterGroup) {
       >
         <span class="ung-name">{{ uf.name }}</span>
         <NSelect
+          v-if="canEditFilter(uf)"
           :value="null"
           :options="sorted().map((g) => ({ label: g.name, value: g.id }))"
           size="small"
@@ -443,6 +476,11 @@ async function commitRename(g: FilterGroup) {
           :data-testid="`assign-${uf.id}`"
           @update:value="(v: string) => assignToGroup(uf.id, v)"
         />
+        <span
+          v-else
+          class="ung-ro"
+          :data-testid="`assign-ro-${uf.id}`"
+        >Maintainer role required</span>
       </div>
     </div>
 
@@ -454,7 +492,7 @@ async function commitRename(g: FilterGroup) {
         maxlength="64"
         placeholder="New group name"
         aria-label="New group name"
-        @keydown.enter.prevent="create"
+        @keydown.enter="onCreateEnter"
       >
       <button
         class="ghost"
@@ -704,6 +742,10 @@ li[draggable='true']:active {
   font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
   min-width: 140px;
+}
+.ung-ro {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
 }
 .ung-sel {
   height: 26px;

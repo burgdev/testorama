@@ -915,10 +915,16 @@ func (s *UserStore) UpdateGroup(ctx context.Context, id string, name, descriptio
 	return s.GetGroup(ctx, "", id)
 }
 
-// DeleteGroup removes a group and, by FK cascade, its memberships and
-// project-role assignments.
+// DeleteGroup removes a group and atomically sweeps its group-scoped saved
+// filters in the same transaction; memberships, role assignments, and
+// per-viewer filter_favorites cascade by foreign key.
 func (s *UserStore) DeleteGroup(ctx context.Context, id string) (bool, error) {
-	res, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+	tx, err := s.d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("auth: delete group: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, s.d.Rebind(
 		`DELETE FROM groups WHERE id = ?`), id)
 	if err != nil {
 		return false, fmt.Errorf("auth: delete group: %w", err)
@@ -926,6 +932,13 @@ func (s *UserStore) DeleteGroup(ctx context.Context, id string) (bool, error) {
 	n, _ := res.RowsAffected()
 	if n == 0 {
 		return false, nil
+	}
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(
+		`DELETE FROM saved_filters WHERE scope = 'group' AND group_id = ?`), id); err != nil {
+		return false, fmt.Errorf("auth: delete group saved filters: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("auth: delete group commit: %w", err)
 	}
 	s.invalidateAll()
 	return true, nil

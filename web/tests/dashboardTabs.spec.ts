@@ -34,7 +34,7 @@
  * PUT-assertion tests WAIT for the fact (helpers/stableFact: the PUT on
  * the api mock) instead of reading an instant behind two flushes.
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -1166,5 +1166,116 @@ describe('the More browser steps the widget count on the active board\'s row (fi
   it('the step-up is ONE rule: the hover part leads on its own line, the at-rest part closes the group', () => {
     const raw = readFileSync(join(import.meta.dirname, '..', FILE), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     expect(raw).toMatch(/^\.more-open:hover \.more-count,\n\.more-row\.active \.more-count \{/m)
+  })
+})
+
+describe('Item 3 (fix-product-follow-ups-batch-3): P3 DashboardTabs search inputs & P5 tree search law', () => {
+  const FILE = 'src/components/dashboards/DashboardTabs.vue'
+
+  function stubCompactMode(on: boolean) {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((q: string) => ({
+        matches: on ? q.includes('max-width: 640px)') : !q.includes('max-width: 640px)'),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('P3: wide popover and compact sheet more-search use type="text"; clear verb is absent when empty, clears & refocuses input when filled; source pins .tor-hit, coarse 44px width, and hover media', async () => {
+    // Wide popover leg
+    {
+      stubCompactMode(false)
+      const w = await mountTabs()
+      const trig = document.querySelector<HTMLElement>('[data-testid="dashboard-more-trigger"]')!
+      trig.click()
+      await flushPromises()
+      const input = document.querySelector<HTMLInputElement>('[data-testid="more-search"]')!
+      expect(input, 'wide more-search mounted').not.toBeNull()
+      expect(input.type, 'wide more-search must be type="text"').toBe('text')
+      expect(document.querySelector('[data-testid="more-search-clear"]'), 'clear verb absent when empty').toBeNull()
+
+      input.value = 'Health'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await flushPromises()
+      const clearBtn = document.querySelector<HTMLButtonElement>('[data-testid="more-search-clear"]')
+      expect(clearBtn, 'clear verb visible when non-empty').not.toBeNull()
+      expect(clearBtn!.getAttribute('type')).toBe('button')
+      expect(clearBtn!.getAttribute('aria-label')).toBe('Clear dashboard search')
+      expect(clearBtn!.classList.contains('tor-hit')).toBe(true)
+
+      clearBtn!.click()
+      await flushPromises()
+      expect(input.value, 'clear verb empties moreQuery').toBe('')
+      expect(document.activeElement, 'clear verb returns focus to input').toBe(input)
+      expect(document.querySelector('[data-testid="more-search-clear"]'), 'clear verb hides once empty').toBeNull()
+      w.unmount()
+    }
+
+    // Compact 390 sheet leg
+    {
+      stubCompactMode(true)
+      const w = await mountTabs()
+      const trig = document.querySelector<HTMLElement>('[data-testid="dashboard-more-trigger"]')!
+      trig.click()
+      await flushPromises()
+      const input = document.querySelector<HTMLInputElement>('[data-testid="more-search"]')!
+      expect(input, 'compact sheet more-search mounted').not.toBeNull()
+      expect(input.type, 'compact sheet more-search must be type="text"').toBe('text')
+      expect(document.querySelector('[data-testid="more-search-clear"]'), 'sheet clear verb absent when empty').toBeNull()
+
+      input.value = 'Mobile'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await flushPromises()
+      const clearBtn = document.querySelector<HTMLButtonElement>('[data-testid="more-search-clear"]')
+      expect(clearBtn, 'sheet clear verb visible when non-empty').not.toBeNull()
+      clearBtn!.click()
+      await flushPromises()
+      expect(input.value, 'sheet clear verb empties moreQuery').toBe('')
+      expect(document.activeElement, 'sheet clear verb returns focus to input').toBe(input)
+      w.unmount()
+    }
+
+    // Source CSS pins: .tor-hit on both clear verbs, @media (pointer: coarse) min-width: 44px, @media (hover: hover) on :hover
+    const raw = readFileSync(join(import.meta.dirname, '..', FILE), 'utf8')
+      .replace(/<!--[\s\S]*?-->/g, '')
+    const css = styleText(FILE)
+    expect((raw.match(/data-testid="more-search-clear"/g) ?? []).length, 'clear verb on both wide popover and compact sheet').toBe(2)
+    expect((raw.match(/class="more-search-x tor-hit"/g) ?? []).length, 'both clear verbs wear .tor-hit').toBe(2)
+    expect(css, 'coarse floor sets min-width: 44px on .more-search-x').toMatch(
+      /@media\s*\(pointer:\s*coarse\)\s*\{[\s\S]*?\.more-search-x\s*\{[^}]*min-width:\s*44px/,
+    )
+    expect(css, '.more-search-x:hover sits inside @media (hover: hover)').toMatch(
+      /@media\s*\(hover:\s*hover\)\s*\{[\s\S]*?\.more-search-x:hover\s*\{/,
+    )
+    // No bare .more-search-x:hover outside @media (hover: hover)
+    const strippedHoverBlocks = css.replace(/@media\s*\(hover:\s*hover\)\s*\{[\s\S]*?\n\}/g, '')
+    expect(strippedHoverBlocks, 'no bare .more-search-x:hover outside @media (hover: hover)').not.toMatch(/\.more-search-x:hover/)
+  })
+
+  it('P5: zero <input ... type="search"> elements across web/src/**/*.vue outside comments', () => {
+    const srcRoot = join(import.meta.dirname, '..', 'src')
+    const offenders: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir)) {
+        const p = join(dir, entry)
+        if (statSync(p).isDirectory()) walk(p)
+        else if (p.endsWith('.vue')) {
+          const text = readFileSync(p, 'utf8')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+          for (const m of text.matchAll(/<input\b[^>]*\btype\s*=\s*["']search["'][^>]*>/gi)) {
+            offenders.push(`${p.slice(srcRoot.length + 1)}: ${m[0].replace(/\s+/g, ' ').slice(0, 80)}`)
+          }
+        }
+      }
+    }
+    walk(srcRoot)
+    expect(offenders, 'no Vue template under web/src/ may render <input type="search">').toEqual([])
   })
 })

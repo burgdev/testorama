@@ -7,6 +7,8 @@
  * leave, the toggle writers leave no bare query keys, and the robots
  * meta is RESTORED to its prior content (not blindly `index`).
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
@@ -103,5 +105,39 @@ describe('StyleguideView — query writers + the robots meta', () => {
     expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex')
     host.unmount()
     expect(document.querySelector('meta[name="robots"]')).toBeNull()
+  })
+
+  it('P19 (fix-product-follow-ups-batch-3, item 6): .sg-rail-btn:hover sits inside @media (hover: hover) while base .sg-rail-btn sits outside', () => {
+    const raw = readFileSync(join(import.meta.dirname, '..', '..', 'src', 'views', 'StyleguideView.vue'), 'utf8')
+    const css = [...raw.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]
+      .map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, ''))
+      .join('\n')
+    const hoverBlocks: string[] = []
+    let outside = ''
+    let i = 0
+    while (i < css.length) {
+      const m = /@media\s*\(hover:\s*hover\)\s*\{/g
+      m.lastIndex = i
+      const hit = m.exec(css)
+      if (!hit) {
+        outside += css.slice(i)
+        break
+      }
+      outside += css.slice(i, hit.index)
+      let depth = 1
+      let j = hit.index + hit[0].length
+      while (j < css.length && depth > 0) {
+        if (css[j] === '{') depth++
+        else if (css[j] === '}') depth--
+        j++
+      }
+      hoverBlocks.push(css.slice(hit.index + hit[0].length, j - 1))
+      i = j
+    }
+    const inside = hoverBlocks.join('\n')
+    expect(inside, '.sg-rail-btn:hover sits inside @media (hover: hover)').toMatch(/\.sg-rail-btn:hover\s*\{/)
+    expect(outside, 'no bare .sg-rail-btn:hover outside @media (hover: hover)').not.toMatch(/\.sg-rail-btn:hover/)
+    expect(outside, 'base .sg-rail-btn rule stays outside @media (hover: hover)').toMatch(/\.sg-rail-btn\s*\{/)
+    expect(inside, 'base .sg-rail-btn rule must not sit inside @media (hover: hover)').not.toMatch(/\.sg-rail-btn\s*\{/)
   })
 })

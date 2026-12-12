@@ -49,6 +49,12 @@ function onValueEsc(e: KeyboardEvent) {
   e.preventDefault()
   props.ops.cancelValueEdit()
 }
+
+function onValueEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+  e.preventDefault()
+  props.ops.commitValueEdit()
+}
 const keyOf = (a: TermHop[]) => a.map((h) => `${h.ci}:${h.ti}`).join('/')
 
 /** the rendered items: one per term, in render order; chain boundaries
@@ -306,7 +312,7 @@ import { computed } from 'vue'
             data-testid="filter-value-edit"
             spellcheck="false"
             @input="ops.editValueInput(($event.target as HTMLInputElement).value)"
-            @keydown.enter.prevent="ops.commitValueEdit()"
+            @keydown.enter="onValueEnter"
             @keydown.esc.stop="onValueEsc"
             @blur="ops.commitValueEdit()"
           >

@@ -31,7 +31,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
+import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import type { SavedFilter } from '@/api/types'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -40,18 +42,7 @@ vi.mock('@/api/client', () => ({
 
 const FilterGroupsEditor = (await import('@/components/settings/FilterGroupsEditor.vue')).default
 
-type Row = {
-  id: string
-  projectId: string
-  name: string
-  filter: string
-  favorite: boolean
-  group?: string
-  scope?: string
-  groupId?: string
-  createdAt: number
-  updatedAt: number
-}
+type Row = SavedFilter
 const GROUPS = [
   { id: 'g1', projectId: 'demo', name: 'Regression', position: 0, createdAt: 1, updatedAt: 1 },
   { id: 'g2', projectId: 'demo', name: 'Nightly', position: 1, createdAt: 2, updatedAt: 2 },
@@ -117,6 +108,7 @@ const removeOf = (w: Wrapper, groupName: string, name: string) => {
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  useAuthStore().profile = { kind: 'anonymous' }
   vi.clearAllMocks()
 })
 afterEach(() => {
@@ -443,5 +435,182 @@ describe('FilterGroupsEditor inline rename guards (fix-inline-cancels-compositio
     const patches = apiMock.mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === 'PATCH')
     expect(patches, 'no PATCH sent on blur after cancel').toHaveLength(0)
     w.unmount()
+  })
+
+  it('P8 (fix-product-follow-ups-batch-3, item 4): rename and create inputs ignore isComposing, keyCode 229, and defaultPrevented Enter; real Enter commits and marks defaultPrevented', async () => {
+    server([row('f1', 'solo')])
+    const w = await mountEditor()
+
+    // 1. Group rename input
+    await w.findAll('[data-testid="fg-row"]')[0]!.find('button.gname').trigger('click')
+    await flushPromises()
+    const renInput = w.find('input[aria-label="Group name"]')
+    await renInput.setValue('Regression-enter')
+    const renEl = renInput.element as HTMLInputElement
+    apiMock.mockClear()
+    const patches = () => apiMock.mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === 'PATCH')
+
+    const imeRen = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+    renEl.dispatchEvent(imeRen)
+    await flushPromises()
+    expect.soft(imeRen.defaultPrevented, 'rename: isComposing Enter stays unprevented').toBe(false)
+    expect.soft(w.find('input[aria-label="Group name"]').exists(), 'rename stays open under isComposing Enter').toBe(true)
+
+    const wkRen = new KeyboardEvent('keydown', { key: 'Enter', isComposing: false, bubbles: true, cancelable: true })
+    Object.defineProperty(wkRen, 'keyCode', { value: 229 })
+    renEl.dispatchEvent(wkRen)
+    await flushPromises()
+    expect.soft(wkRen.defaultPrevented, 'rename: keyCode 229 Enter stays unprevented').toBe(false)
+    expect.soft(w.find('input[aria-label="Group name"]').exists(), 'rename stays open under keyCode 229 Enter').toBe(true)
+
+    const consRen = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    consRen.preventDefault()
+    renEl.dispatchEvent(consRen)
+    await flushPromises()
+    expect.soft(w.find('input[aria-label="Group name"]').exists(), 'rename stays open under consumed Enter').toBe(true)
+    expect.soft(patches(), 'rename: 0 PATCHes under guarded Enters').toHaveLength(0)
+
+    const realRen = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    renEl.dispatchEvent(realRen)
+    await flushPromises()
+    expect(realRen.defaultPrevented, 'rename: real Enter marks defaultPrevented').toBe(true)
+    expect(patches(), 'rename: real Enter sends 1 PATCH').toHaveLength(1)
+
+    // 2. New group create input
+    const createInput = w.find('input[aria-label="New group name"]')
+    await createInput.setValue('Release')
+    const createEl = createInput.element as HTMLInputElement
+    apiMock.mockClear()
+    const posts = () => apiMock.mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === 'POST')
+
+    const imeCr = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+    createEl.dispatchEvent(imeCr)
+    await flushPromises()
+    expect.soft(imeCr.defaultPrevented, 'create: isComposing Enter stays unprevented').toBe(false)
+
+    const wkCr = new KeyboardEvent('keydown', { key: 'Enter', isComposing: false, bubbles: true, cancelable: true })
+    Object.defineProperty(wkCr, 'keyCode', { value: 229 })
+    createEl.dispatchEvent(wkCr)
+    await flushPromises()
+    expect.soft(wkCr.defaultPrevented, 'create: keyCode 229 Enter stays unprevented').toBe(false)
+
+    const consCr = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    consCr.preventDefault()
+    createEl.dispatchEvent(consCr)
+    await flushPromises()
+    expect.soft(posts(), 'create: 0 POSTs under guarded Enters').toHaveLength(0)
+
+    const realCr = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    createEl.dispatchEvent(realCr)
+    await flushPromises()
+    expect(realCr.defaultPrevented, 'create: real Enter marks defaultPrevented').toBe(true)
+    expect(posts(), 'create: real Enter sends 1 POST').toHaveLength(1)
+    w.unmount()
+  })
+})
+
+describe('Item 5B/5C (fix-product-follow-ups-batch-3): P17 SavedFilter type & FilterGroupsEditor edit-rights gate', () => {
+  const fixtureRows = (): SavedFilter[] => [
+    row('f_own_ung', 'My Personal Ung', { scope: 'personal', owner: 'user:usr_bob' }),
+    row('f_for_ung', 'Alice Personal Ung', { scope: 'personal', owner: 'user:usr_alice' }),
+    row('f_proj_ung', 'Project Shared Ung', { scope: 'project' }),
+    row('f_grp_ung', 'Group Shared Ung', { scope: 'group', groupId: 'grp_crew' }),
+    row('f_own_mem', 'My Personal Mem', { scope: 'personal', owner: 'user:usr_bob', group: 'Regression' }),
+    row('f_for_mem', 'Alice Personal Mem', { scope: 'personal', owner: 'user:usr_alice', group: 'Regression' }),
+    row('f_proj_mem', 'Project Shared Mem', { scope: 'project', group: 'Regression' }),
+    row('f_grp_mem', 'Group Shared Mem', { scope: 'group', groupId: 'grp_crew', group: 'Regression' }),
+  ]
+
+  const chipHasRemove = (w: Wrapper, name: string) =>
+    groupRow(w, 'Regression')!
+      .findAll('.member-chip')
+      .find((c) => c.text().trim() === name)!
+      .find('.member-x')
+      .exists()
+
+  it('P17: developer edits only own personal; maintainer edits shared + own personal; admin/anonymous edit all; null profile fails closed', async () => {
+    const auth = useAuthStore()
+
+    // 1. Developer without project-settings:write
+    auth.profile = {
+      kind: 'user',
+      user: { id: 'usr_bob', login: 'bob', display_name: 'Bob', email: 'bob@example.test', is_admin: false, created_at: 1 },
+      projects: [{ project: 'demo', roles: ['developer'], scopes: ['runs:read', 'defects:write'], bypasses_standing_filters: false }],
+    }
+    server(fixtureRows())
+    {
+      const w = await mountEditor()
+      expect(w.find('[data-testid="assign-f_own_ung"]').exists(), 'dev sees NSelect on own personal').toBe(true)
+      expect(w.find('[data-testid="assign-f_for_ung"]').exists(), 'dev sees no NSelect on foreign personal').toBe(false)
+      expect(w.find('[data-testid="assign-f_proj_ung"]').exists(), 'dev sees no NSelect on project filter').toBe(false)
+      expect(w.find('[data-testid="assign-f_grp_ung"]').exists(), 'dev sees no NSelect on group filter').toBe(false)
+      expect(w.find('[data-testid="assign-ro-f_proj_ung"]').text()).toBe('Maintainer role required')
+      expect(w.find('[data-testid="assign-ro-f_grp_ung"]').text()).toBe('Maintainer role required')
+      expect(w.find('[data-testid="assign-ro-f_for_ung"]').text()).toBe('Maintainer role required')
+      expect(chipHasRemove(w, 'My Personal Mem'), 'dev sees .member-x on own personal chip').toBe(true)
+      expect(chipHasRemove(w, 'Alice Personal Mem'), 'dev sees no .member-x on foreign personal chip').toBe(false)
+      expect(chipHasRemove(w, 'Project Shared Mem'), 'dev sees no .member-x on project chip').toBe(false)
+      expect(chipHasRemove(w, 'Group Shared Mem'), 'dev sees no .member-x on group chip').toBe(false)
+      expect(w.find('.ung-hint').text()).toBe('Ungrouped filters: pick a group for each:')
+      w.unmount()
+    }
+
+    // 1b. Developer with ONLY shared ungrouped filters -> read-only .ung-hint copy
+    server([row('f_proj_only', 'Project Only', { scope: 'project' })])
+    {
+      const w = await mountEditor()
+      expect(w.find('[data-testid="assign-f_proj_only"]').exists()).toBe(false)
+      expect(w.find('[data-testid="assign-ro-f_proj_only"]').text()).toBe('Maintainer role required')
+      expect(w.find('.ung-hint').text()).toBe('Ungrouped filters (read-only: maintainer role required to organize shared filters):')
+      w.unmount()
+    }
+
+    // 2. Maintainer (project-settings:write) edits shared + own personal, NOT foreign personal
+    auth.profile = {
+      kind: 'user',
+      user: { id: 'usr_bob', login: 'bob', display_name: 'Bob', email: 'bob@example.test', is_admin: false, created_at: 1 },
+      projects: [{ project: 'demo', roles: ['maintainer'], scopes: ['project-settings:write'], bypasses_standing_filters: false }],
+    }
+    server(fixtureRows())
+    {
+      const w = await mountEditor()
+      expect(w.find('[data-testid="assign-f_own_ung"]').exists(), 'maintainer edits own personal').toBe(true)
+      expect(w.find('[data-testid="assign-f_proj_ung"]').exists(), 'maintainer edits project filter').toBe(true)
+      expect(w.find('[data-testid="assign-f_grp_ung"]').exists(), 'maintainer edits group filter').toBe(true)
+      expect(w.find('[data-testid="assign-f_for_ung"]').exists(), 'non-admin maintainer cannot edit foreign personal').toBe(false)
+      expect(chipHasRemove(w, 'My Personal Mem')).toBe(true)
+      expect(chipHasRemove(w, 'Project Shared Mem')).toBe(true)
+      expect(chipHasRemove(w, 'Group Shared Mem')).toBe(true)
+      expect(chipHasRemove(w, 'Alice Personal Mem')).toBe(false)
+      w.unmount()
+    }
+
+    // 3. Admin and anonymous edit all
+    for (const prof of [
+      { kind: 'admin' as const },
+      { kind: 'anonymous' as const },
+    ]) {
+      auth.profile = prof
+      server(fixtureRows())
+      const w = await mountEditor()
+      for (const id of ['f_own_ung', 'f_for_ung', 'f_proj_ung', 'f_grp_ung']) {
+        expect(w.find(`[data-testid="assign-${id}"]`).exists(), `${prof.kind} edits ${id}`).toBe(true)
+      }
+      for (const name of ['My Personal Mem', 'Alice Personal Mem', 'Project Shared Mem', 'Group Shared Mem']) {
+        expect(chipHasRemove(w, name), `${prof.kind} removes ${name}`).toBe(true)
+      }
+      w.unmount()
+    }
+
+    // 4. Null profile fails closed (zero selects, zero remove buttons)
+    auth.profile = null
+    server(fixtureRows())
+    {
+      const w = await mountEditor()
+      expect(w.findAllComponents(NSelect), 'null profile renders 0 NSelects').toHaveLength(0)
+      expect(w.findAll('.member-x'), 'null profile renders 0 .member-x buttons').toHaveLength(0)
+      expect(w.find('.ung-hint').text()).toBe('Ungrouped filters (read-only: maintainer role required to organize shared filters):')
+      w.unmount()
+    }
   })
 })

@@ -144,6 +144,12 @@ function onRenameEsc(e: KeyboardEvent) {
   cancelRename()
 }
 
+function onRenameEnter(e: KeyboardEvent, m: MilestoneItem) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+  e.preventDefault()
+  void commitRename(m)
+}
+
 async function commitRename(m: MilestoneItem) {
   if (renameSettled.value) return
   renameSettled.value = true
@@ -423,7 +429,7 @@ function openDefectsLabel(n: number): string {
                   type="text"
                   maxlength="256"
                   aria-label="Milestone name"
-                  @keydown.enter.prevent="commitRename(m)"
+                  @keydown.enter="onRenameEnter($event, m)"
                   @keydown.esc="onRenameEsc"
                   @blur="commitRename(m)"
                 >
@@ -811,7 +817,7 @@ function openDefectsLabel(n: number): string {
               type="text"
               maxlength="256"
               aria-label="Milestone name"
-              @keydown.enter.prevent="commitRename(m)"
+              @keydown.enter="onRenameEnter($event, m)"
               @keydown.esc="onRenameEsc"
               @blur="commitRename(m)"
             >

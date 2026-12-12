@@ -259,4 +259,45 @@ describe('LabelKindRegistry', () => {
     expect(puts, 'no PUT sent on blur after cancel').toHaveLength(0)
     w.unmount()
   })
+
+  it('P9 (fix-product-follow-ups-batch-3, item 4): display-name input ignores isComposing, keyCode 229, and defaultPrevented Enter; real Enter commits and marks defaultPrevented', async () => {
+    const w = await mountRegistry()
+    await w.find('button.displayname').trigger('click')
+    await flushPromises()
+    const input = w.find('input[aria-label="Display name"]')
+    expect(input.exists()).toBe(true)
+    await input.setValue('Band-enter')
+    const el = input.element as HTMLInputElement
+    apiMock.mockClear()
+
+    const puts = () => apiMock.mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === 'PUT')
+
+    const imeEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+    el.dispatchEvent(imeEv)
+    await flushPromises()
+    expect.soft(imeEv.defaultPrevented, 'isComposing Enter stays unprevented').toBe(false)
+    expect.soft(w.find('input[aria-label="Display name"]').exists(), 'stays open under isComposing Enter').toBe(true)
+
+    const wkEv = new KeyboardEvent('keydown', { key: 'Enter', isComposing: false, bubbles: true, cancelable: true })
+    Object.defineProperty(wkEv, 'keyCode', { value: 229 })
+    el.dispatchEvent(wkEv)
+    await flushPromises()
+    expect.soft(wkEv.defaultPrevented, 'keyCode 229 Enter stays unprevented').toBe(false)
+    expect.soft(w.find('input[aria-label="Display name"]').exists(), 'stays open under keyCode 229 Enter').toBe(true)
+
+    const consumedEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    consumedEv.preventDefault()
+    el.dispatchEvent(consumedEv)
+    await flushPromises()
+    expect.soft(w.find('input[aria-label="Display name"]').exists(), 'stays open under consumed Enter').toBe(true)
+    expect.soft(puts(), 'zero PUTs under guarded Enters').toHaveLength(0)
+
+    const realEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    el.dispatchEvent(realEv)
+    await flushPromises()
+    expect(realEv.defaultPrevented, 'real Enter marks defaultPrevented').toBe(true)
+    expect(puts(), 'real Enter commits once').toHaveLength(1)
+    expect(w.find('input[aria-label="Display name"]').exists()).toBe(false)
+    w.unmount()
+  })
 })

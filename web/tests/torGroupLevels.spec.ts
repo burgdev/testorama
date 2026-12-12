@@ -846,4 +846,43 @@ describe('F3 (fix-grouping-control-and-defect-head): an add at a host\'s ceiling
     expect(active()?.dataset.level).toBe('case')
     w.unmount()
   })
+
+  it('P21 (fix-product-follow-ups-batch-3, item 6): .tgl-{pick,x,add,quick}:hover sit inside @media (hover: hover) while base rules and :focus-visible sit outside', () => {
+    const raw = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'filter', 'TorGroupLevels.vue'), 'utf8')
+    const css = [...raw.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]
+      .map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, ''))
+      .join('\n')
+    const hoverBlocks: string[] = []
+    let outside = ''
+    let i = 0
+    while (i < css.length) {
+      const m = /@media\s*\(hover:\s*hover\)\s*\{/g
+      m.lastIndex = i
+      const hit = m.exec(css)
+      if (!hit) {
+        outside += css.slice(i)
+        break
+      }
+      outside += css.slice(i, hit.index)
+      let depth = 1
+      let j = hit.index + hit[0].length
+      while (j < css.length && depth > 0) {
+        if (css[j] === '{') depth++
+        else if (css[j] === '}') depth--
+        j++
+      }
+      hoverBlocks.push(css.slice(hit.index + hit[0].length, j - 1))
+      i = j
+    }
+    const inside = hoverBlocks.join('\n')
+    for (const cls of ['.tgl-pick', '.tgl-x', '.tgl-add', '.tgl-quick'] as const) {
+      const esc = cls.replace('.', '\\.')
+      expect(inside, `${cls}:hover sits inside @media (hover: hover)`).toMatch(new RegExp(`${esc}:hover\\b`))
+      expect(outside, `no bare ${cls}:hover outside @media (hover: hover)`).not.toMatch(new RegExp(`${esc}:hover\\b`))
+      expect(outside, `${cls}:focus-visible stays outside @media (hover: hover)`).toMatch(new RegExp(`${esc}:focus-visible\\b`))
+      expect(inside, `${cls}:focus-visible must not sit inside @media (hover: hover)`).not.toMatch(new RegExp(`${esc}:focus-visible\\b`))
+      expect(outside, `base ${cls} rule stays outside @media (hover: hover)`).toMatch(new RegExp(`${esc}\\s*\\{`))
+      expect(inside, `base ${cls} rule must not sit inside @media (hover: hover)`).not.toMatch(new RegExp(`${esc}\\s*\\{`))
+    }
+  })
 })

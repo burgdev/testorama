@@ -126,6 +126,12 @@ function onRenameEsc(e: KeyboardEvent) {
   renamingId.value = null
 }
 
+function onRenameEnter(e: KeyboardEvent, s: SpaceRecord) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+  e.preventDefault()
+  void rename(s)
+}
+
 async function rename(s: SpaceRecord) {
   const name = renameDraft.value.trim()
   renamingId.value = null
@@ -335,7 +341,7 @@ onMounted(() => {
             class="name-input"
             type="text"
             :aria-label="`Rename ${s.name}`"
-            @keyup.enter="rename(s)"
+            @keydown.enter="onRenameEnter($event, s)"
             @keydown.esc="onRenameEsc"
           >
           <button

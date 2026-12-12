@@ -2906,7 +2906,7 @@ func (s *Service) listFiltersSync(ctx context.Context, org, project string, fv *
 		favSel = "EXISTS(SELECT 1 FROM filter_favorites ff WHERE ff.filter_id = f.id AND ff.viewer = ?)"
 		args = append(args, fv.Actor)
 	}
-	where := "f.project_id = ?"
+	where := "f.project_id = ? AND (f.scope != 'group' OR EXISTS(SELECT 1 FROM groups g WHERE g.id = f.group_id))"
 	args = append(args, project)
 	if fv != nil && !fv.Admin {
 		where += " AND (f.scope = 'project' OR (f.scope = 'personal' AND f.owner = ?)"
@@ -2957,7 +2957,7 @@ func (s *Service) getFilterRow(ctx context.Context, org, project, id string, fv 
 	}
 	args = append(args, id, project)
 	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT `+savedFilterCols+`, `+favSel+` FROM saved_filters f WHERE f.id = ? AND f.project_id = ?`), args...)
+		`SELECT `+savedFilterCols+`, `+favSel+` FROM saved_filters f WHERE f.id = ? AND f.project_id = ? AND (f.scope != 'group' OR EXISTS(SELECT 1 FROM groups g WHERE g.id = f.group_id))`), args...)
 	f, err := scanFilterInto(row)
 	if err != nil {
 		return nil, false

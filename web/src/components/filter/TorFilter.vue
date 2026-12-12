@@ -466,6 +466,24 @@ function onValueEditEsc(e: KeyboardEvent) {
   cancelValueEdit()
 }
 
+function onValueEditEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+  e.preventDefault()
+  commitValueEdit()
+}
+
+function onSaveEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+  e.preventDefault()
+  void saveCurrent()
+}
+
+function onRenameEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+  e.preventDefault()
+  void commitRename()
+}
+
 function addTerm(token: FilterToken, conn: Connector) {
   update((list) => {
     if (conn === 'and' && list.length) list[list.length - 1]!.push(token)
@@ -1337,6 +1355,7 @@ function onInputKeydown(e: KeyboardEvent) {
     return
   }
   if (e.key === 'Enter') {
+    if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
     e.preventDefault()
     commitRaw()
     return
@@ -2250,7 +2269,7 @@ defineExpose({
                           data-testid="filter-value-edit"
                           spellcheck="false"
                           @input="editValueInput(($event.target as HTMLInputElement).value)"
-                          @keydown.enter.prevent="commitValueEdit"
+                          @keydown.enter="onValueEditEnter"
                           @keydown.esc.stop="onValueEditEsc"
                           @blur="commitValueEdit"
                         >
@@ -2715,7 +2734,7 @@ defineExpose({
           placeholder="Filter name..."
           spellcheck="false"
           data-testid="filter-save-name"
-          @keydown.enter.prevent="saveCurrent"
+          @keydown.enter="onSaveEnter"
         >
         <div class="pop-row">
           <span class="pop-label">Scope</span>
@@ -2816,7 +2835,7 @@ defineExpose({
               type="text"
               aria-label="New name"
               data-testid="filter-named-rename"
-              @keydown.enter.prevent="commitRename"
+              @keydown.enter="onRenameEnter"
             >
           </div>
           <div class="pop-row">

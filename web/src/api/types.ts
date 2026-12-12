@@ -223,6 +223,10 @@ export interface SavedFilter {
   group?: string
   groupOrder?: number
   scope?: string
+  /** audit actor string for personal-scoped filters (matches myActor) */
+  owner?: string
+  /** RBAC group id for group-scoped filters (never the display group name) */
+  groupId?: string
   createdAt: number
   updatedAt: number
 }

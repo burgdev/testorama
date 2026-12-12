@@ -856,8 +856,10 @@ a:hover {
    * box-shadow here, so focus composes WITH the bar instead of
    * erasing it (§5.1.7, the composition law) */
 }
-.tor-row-on.tor-row-on.tor-row-on:hover {
-  background: var(--color-row-bg-selected-hover);
+@media (hover: hover) {
+  .tor-row-on.tor-row-on.tor-row-on:hover {
+    background: var(--color-row-bg-selected-hover);
+  }
 }
 
 /* ── THE INLINE EMPTY/LOADING NOTE (add-design-system S2, §2.3/§1.7) ──

@@ -22,7 +22,7 @@
  * still emits the same intents into the view's T1/T2 handlers; the
  * action-<to> test ids are kept.
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -429,6 +429,11 @@ const editing = ref(false)
 const draft = ref('')
 const renameEl = ref<HTMLInputElement | null>(null)
 const saving = ref(false)
+/** settled = cancelled (Esc) or committed (Enter/blur): set BEFORE the
+ *  input unmounts or disables so the browser's unmount blur cannot
+ *  PATCH a cancelled draft or double-PATCH a committed one (reset in
+ *  catch so failed saves stay retryable). */
+const renameSettled = ref(false)
 
 /** the `r` key: open + focus the rename input (through startRename,
  *  so the draft is always seeded from the current title) */
@@ -443,6 +448,7 @@ watch(
 function startRename() {
   if (!renamable.value) return
   draft.value = props.defect?.title ?? ''
+  renameSettled.value = false
   editing.value = true
   void nextTick().then(() => {
     renameEl.value?.focus()
@@ -451,11 +457,14 @@ function startRename() {
 }
 
 async function saveRename() {
+  if (renameSettled.value || !editing.value || saving.value) return
   const next = draft.value.trim()
-  if (!next || next === props.defect?.title || saving.value || !props.defect) {
+  if (!next || next === props.defect?.title || !props.defect) {
+    renameSettled.value = true
     editing.value = false
     return
   }
+  renameSettled.value = true
   saving.value = true
   try {
     await api(`/api/v1/projects/${props.project}/defects/${props.defect.id}`, {
@@ -466,6 +475,7 @@ async function saveRename() {
     editing.value = false
     emit('renamed')
   } catch (err) {
+    renameSettled.value = false
     toast.error(failText('Title not saved', err))
   } finally {
     saving.value = false
@@ -473,13 +483,24 @@ async function saveRename() {
 }
 
 function cancelRename() {
+  renameSettled.value = true
   editing.value = false
 }
+
+onBeforeUnmount(() => {
+  renameSettled.value = true
+})
 
 function onRenameEsc(e: KeyboardEvent) {
   if (e.isComposing || e.defaultPrevented) return
   e.preventDefault()
   cancelRename()
+}
+
+function onRenameEnter(e: KeyboardEvent) {
+  if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
+  e.preventDefault()
+  void saveRename()
 }
 
 // --- the menus: the path popover + the more menu ----------------------------------
@@ -617,8 +638,9 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
         maxlength="300"
         aria-label="Defect title"
         data-testid="defect-title-input"
+        data-tor-esc-self
         :disabled="saving"
-        @keydown.enter.prevent="saveRename"
+        @keydown.enter="onRenameEnter"
         @keydown.esc="onRenameEsc"
         @blur="saveRename"
       >

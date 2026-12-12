@@ -37,9 +37,22 @@
  * (the defectsFrameV3 / defectsHeaderFx precedent); the visual walk
  * at 1440/1180/980 belongs to the lane evidence.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+
+vi.mock('@/api/client', () => ({
+  api: vi.fn().mockResolvedValue({
+    data: [{ id: 'case_1', name: 'loginTimeout', fullName: 'com.demo.LoginTest.loginTimeout' }],
+  }),
+}))
+
+vi.mock('@/lib/spaceNav', () => ({
+  useSpaceNav: () => ({ projectParams: (p: string) => ({ spaceId: 'general', project: p }) }),
+}))
+
+const DefectCasesSection = (await import('@/components/defects/DefectCasesSection.vue')).default
 
 const WEB = join(import.meta.dirname, '..')
 const SRC = join(WEB, 'src')
@@ -403,5 +416,56 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
       if (m) offenders.push(`${rel(f)}: ${m[0].slice(0, 40)}`)
     }
     expect(offenders.join('\n'), 'em-dashes are banned in copy: use a period or colon').toBe('')
+  })
+})
+
+describe('Item 3 (fix-product-follow-ups-batch-3): P4 DefectCasesSection search input & clear verb', () => {
+  it('P4: link-case-search uses type="text" + .dlink-search; link-case-search-clear absent when empty, clears & refocuses when filled; source pins .tor-hit, coarse 44px width, and hover media', async () => {
+    const w = mount(DefectCasesSection, {
+      props: { project: 'demo', links: [], mutes: [] },
+      attachTo: document.body,
+      global: { stubs: { RouterLink: true } },
+    })
+    await w.find('[data-testid="link-case-open"]').trigger('click')
+    await flushPromises()
+
+    const input = w.find<HTMLInputElement>('[data-testid="link-case-search"]')
+    expect(input.exists()).toBe(true)
+    expect(input.element.type, 'link-case-search must be type="text"').toBe('text')
+    expect(input.classes(), 'link-case-search wears .dlink-search').toContain('dlink-search')
+    expect(w.find('[data-testid="link-case-search-clear"]').exists(), 'clear verb absent when empty').toBe(false)
+
+    await input.setValue('login')
+    await flushPromises()
+    const clearBtn = w.find<HTMLButtonElement>('[data-testid="link-case-search-clear"]')
+    expect(clearBtn.exists(), 'clear verb visible when non-empty').toBe(true)
+    expect(clearBtn.attributes('type')).toBe('button')
+    expect(clearBtn.attributes('aria-label')).toBe('Clear case search')
+    expect(clearBtn.classes()).toContain('tor-hit')
+
+    await clearBtn.trigger('click')
+    await flushPromises()
+    expect(input.element.value, 'clear verb empties query').toBe('')
+    expect(document.activeElement, 'clear verb refocuses input').toBe(input.element)
+    expect(w.find('[data-testid="link-case-search-clear"]').exists(), 'clear verb hides once empty').toBe(false)
+    w.unmount()
+
+    // Source CSS pins
+    const raw = readFileSync(join(SRC, 'components', 'defects', 'DefectCasesSection.vue'), 'utf8')
+    const style = [...raw.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]
+      .map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, ''))
+      .join('\n')
+    expect(style, 'no stale input[type=search] selector').not.toMatch(/input\[type\s*=\s*['"]search['"]\]/)
+    expect(style, '.dlink-search selector styled').toMatch(/\.dlink-search\s*\{/)
+    expect(style, 'coarse floor sets min-width: 44px on .dlink-search-x').toMatch(
+      /@media\s*\(pointer:\s*coarse\)\s*\{[\s\S]*?\.dlink-search-x\s*\{[^}]*min-width:\s*44px/,
+    )
+    expect(style, '.dlink-search-x:hover sits inside @media (hover: hover)').toMatch(
+      /@media\s*\(hover:\s*hover\)\s*\{[\s\S]*?\.dlink-search-x:hover\s*\{/,
+    )
+    const strippedHoverBlocks = style.replace(/@media\s*\(hover:\s*hover\)\s*\{[\s\S]*?\n\}/g, '')
+    expect(strippedHoverBlocks, 'no bare .dlink-search-x:hover outside @media (hover: hover)').not.toMatch(
+      /\.dlink-search-x:hover/,
+    )
   })
 })
