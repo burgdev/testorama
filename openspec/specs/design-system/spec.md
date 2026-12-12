@@ -1553,6 +1553,24 @@ G8's, lands here):
   alone, never every part at once). A rule with a part that is not
   class-only keeps the landed reading: the first class token of the
   rule's last part's last compound.
+- THE OWN BACKGROUND (L21, fix-compare-shell-contrast; the cut item 7a
+  lifted after `.cmv-setbase` steps): a muted block's own `background`
+  or `background-color` (the last such declaration in the block, ending
+  on a semicolon or on the block's close) SHALL withdraw a placement
+  under a fill ancestor — in the compound-descendant arm (arm 2) and
+  the template arm (arm 3) alike — ONLY when the declared value is a
+  surface: one `var(--color-bg-…)` token, or an opaque colour literal
+  (a 3- or 6-digit hex, or a named CSS colour that is no keyword: never
+  `none`, `transparent`, `inherit`, `initial`, `unset`, `revert`,
+  `revert-layer`, `currentcolor`). `none`, `transparent`, the keywords,
+  an alpha literal (a 4- or 8-digit hex), a function (a gradient,
+  `color-mix()`, `rgb()`, `oklch()`), a multi-token shorthand and any
+  other token SHALL keep the ancestor placement: the ancestor's fill is
+  the ground, whatever the wash, and only a G5 step-up withdraws it. A
+  placement on the muted element's OWN element through its own fill
+  rule is withdrawn by any own `background` or `background-color` as
+  before (the same-element order stays a limit; G7's child-root
+  own-background check keeps its pinned limit).
 
 #### Scenario: Every known list is empty
 
@@ -1788,6 +1806,12 @@ G8's, lands here):
 - **WHEN** a muted rule's comma part names classes that other elements carry in part (a connector `.tok.conn` beside filled `.tok.sel` chips; the evidence rows' `.chiprow .kind` beside the match row's `.kind`), or its parts name words under different fills (`.row .x, .row2 .y`)
 - **THEN** the arm reads the connector no placement and the evidence rows' badge none under the match row's fill, reads BOTH parts' words (a step-up missing on the first flags it; a clean pair passes), and withdraws a placement only by the line read against the part that found it
 - **AND** with the first-class key restored the evidence rows' badge flags, with the last part alone read the unstepped first part passes, with the landed check across every part restored the clean pair flags, and a two-class muted part under its own element's fill keeps G1's standing reading (`.navrow.dim` beside `.navrow.active`)
+
+#### Scenario: An own background withdraws an ancestor's placement only when it paints a surface
+
+- **WHEN** a muted rule declares its own `background` or `background-color` and sits under a fill ancestor in the template arm (arm 3) or the compound-descendant arm (arm 2)
+- **THEN** `none`, `transparent`, the CSS keywords (`inherit`, `initial`, `unset`, `revert`, `revert-layer`, `currentcolor`), a 4- or 8-digit alpha hex literal, a function (`linear-gradient()`, `color-mix()`, `rgb()`, `oklch()`), a multi-token shorthand and a non-surface token (`--tor-diff-bg-subtle`) keep the hit in both arms (the shape that hid `ParamVariantTable.vue`'s `.pvt-setbase` and `CompareModeView.vue`'s `.cmv-setbase`), while one `var(--color-bg-…)` token or an opaque 3- or 6-digit hex or named colour withdraws it; the last `background` or `background-color` declaration in the block decides, with or without a trailing semicolon; a placement on the muted element's own element through its own fill rule is withdrawn as before, without hiding a companion ancestor placement
+- **AND** on the landing tree L21 reads zero with all twelve known lists empty; dropping `.cmv-hist-row.target .cmv-setbase` reds naming `CompareModeView.vue` and `.cmv-setbase`, and dropping `.pvt-row.target .pvt-setbase` reds naming `ParamVariantTable.vue` and `.pvt-setbase`; with the blanket exemption restored both `none` fixtures and both tree self-checks pass, with the surface test widened to any value other than `none` and `transparent` the gradient, alpha-hex, keyword and non-surface-token fixtures pass, and with the own-background skip left ahead of arm 2 the compound-descendant `none` fixture passes
 
 ### Requirement: TorPopover warns in development on a merged trigger listener
 
@@ -4065,6 +4089,19 @@ regexes keep their zero-width reading, which the browser accepts. The
 walk SHALL name a one-layer stack in the singular and a multi-layer
 stack in the plural.
 
+THE GATE's FILL KINDS SHALL ALSO CARRY `row-hover` on
+`--color-row-bg-hover` (fix-compare-shell-contrast): the package's
+eight-digit hex row-hover wash (`#1658790f` light, `#9ebff012` dark),
+guarded per-kind in `compositeFill` so `row-hover` reads the eight-digit
+alpha-hex literal reader (`alphaHexLiteral`) ALONE (mirroring
+`diff-subtle`'s per-kind guard, never falling through the `color-mix()`
+readers; `pressed` stays untouched) and composites over the row's surface
+(over `--color-bg-raised`, `#eef3f5` light and `#242f32` dark; stacked
+under `control-hover`, `#d4dadb` light and `#495255` dark). Any other
+spelling — a six-digit opaque hex, a token-hued or two-token
+`color-mix()` wash, `rgb()`, `oklch()` — skips the pair, is counted, and
+reds the walk.
+
 #### Scenario: The resolver reads the cascade's order over the three sheets
 
 - **WHEN** a name is declared in a root block of one sheet and a theme block of another (brand's root and the package's dark block; tokens' root and the package's dark block), in the theme blocks of two sheets, in the root blocks of two sheets, or in one theme block alone
@@ -4088,4 +4125,10 @@ stack in the plural.
 - **WHEN** the third batch's walk prints its twenty-four lines
 - **THEN** the eight one-layer lines (S1, S2, T1, T2 in both themes) read "on the <kind> fill over" and the sixteen others "on the <a> then <b> fills over", every ratio and composite as before
 - **AND** with the plural restored the eight red the walk's line pin; with the singular everywhere the other eight sites red
+
+#### Scenario: The row-hover fill kind composites the package's eight-digit hex wash fail-closed
+
+- **WHEN** the contrast gate resolves `--color-row-bg-hover` in both themes and composites `row-hover` over `--color-bg-raised` (and stacked under `control-hover`)
+- **THEN** light resolves `#1658790f` and dark `#9ebff012`, compositing to `#eef3f5` light and `#242f32` dark (and `#d4dadb` / `#495255` under `control-hover`); a six-digit opaque hex, a token-hued or two-token `color-mix()` wash, `rgb()`, `oklch()` or any non-eight-digit spelling on the slot skips the pair, is counted, and reds the walk
+- **AND** with the per-kind guard removed from `compositeFill` so `row-hover` falls through the `color-mix()` readers as `pressed` does, a token-hued or two-token `color-mix()` wash on the slot measures instead of skipping and reds the fail-closed pin
 

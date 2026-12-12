@@ -507,6 +507,44 @@ pointer keeps the tint (the at-rest part stands after the hover part
 at equal specificity — the emphasis survives the cursor) and its
 labels step through the shared hover part, with no fill change.
 
+THE HISTORY RAIL's "SET AS BASE" VERB AND ROW HOVER JOIN THIS LAW
+(fix-compare-shell-contrast):
+
+- the history rail's target row (`CompareModeView.vue`,
+  `.cmv-hist-row.target`, over `CompareShell.vue`'s `.csh-rail`
+  `--color-bg-raised` ground): the "Set as base" verb (`.cmv-setbase`:
+  a muted word with `background: none`, hidden at rest and revealed on
+  row hover or row focus-within, under the row's at-rest accent fill)
+  SHALL step through TWO rules declared after `.cmv-setbase:hover`,
+  matching `ParamVariantTable.vue`'s `.pvt-setbase` —
+  `.cmv-hist-row.target .cmv-setbase` reading `--color-text-secondary`
+  (6.98:1 light and 6.96:1 dark on `#e3efef` / `#1c3830`, where muted
+  read 5.20:1 and 5.60:1), then `.cmv-hist-row.target .cmv-setbase:hover`
+  reading `--color-text-primary` (11.17:1 light and 6.36:1 dark on
+  `#cad6d6` / `#425a53`: one rule alone outranks `.cmv-setbase:hover`
+  and drops the hovered verb box to 5.51:1 light and 4.10:1 dark, under
+  AA in the dark theme). Plain `.cmv-setbase` SHALL keep
+  `--color-text-muted` and `background: none`.
+- the history rail's row hover (`CompareModeView.vue`,
+  `.cmv-hist-row:hover`, declared BEFORE `.cmv-hist-row.target` so the
+  target row keeps `--color-accent-bg-subtle` under the pointer): the
+  rule SHALL paint `var(--color-row-bg-hover)` (the package's row-hover
+  wash, `#1658790f` light and `#9ebff012` dark -> `#eef3f5` / `#242f32`
+  over `.csh-rail`, matching `ParamVariantTable.vue`'s `.pvt-row:hover`,
+  outside L21's fill family), never `--color-control-bg-hover` (which
+  painted `#e0e2e2` / `#414a49`, putting `.cmv-setbase` at 4.72:1 light
+  and 4.05:1 dark and `.cmv-hist-run` at 4.76:1 light and 4.31:1 dark —
+  both under AA in dark — and stacking a doubled control-hover wash
+  `#606868` under `.cmv-setbase:hover` at 4.85:1 dark). On
+  `--color-row-bg-hover`, plain `.cmv-setbase` keeps muted at 5.48:1
+  light and 6.08:1 dark painted (5.49 / 6.07 by the gate's blend),
+  `.cmv-hist-run` reads 5.53:1 light and 6.47:1 dark (5.54 / 6.46),
+  `.cmv-setbase:hover` reads `--color-text-primary` at 11.77:1 light
+  and 6.80:1 dark (11.79 / 6.79 on `#d4dadb` / `#495255`), and the
+  existing stepped quiet words keep their grouped hover-and-target rule
+  at 7.37:1 light and 7.55:1 dark (7.38 / 7.54). `CompareShell.vue`'s
+  `.csh-rail` keeps `--color-bg-raised` unchanged.
+
 #### Scenario: The history rail's target row
 
 - **WHEN** the compare page opens in history mode with a base pinned,
@@ -603,4 +641,16 @@ labels step through the shared hover part, with no fill change.
   themes, color-contrast green on the tinted row's real words (the base
   chip, the durations, the parameter values), reds when a live drift
   drops one under AA
+
+#### Scenario: The history rail's target row "Set as base" verb
+
+- **WHEN** the compare page opens in history mode with a base pinned and a target selected, at 1440 or at 390, in either theme, and the pointer rests on the target row (or the row takes keyboard focus)
+- **THEN** `.cmv-setbase` is hidden at rest (no at-rest pixel moves); on target-row hover and keyboard focus it is visible, reads `--color-text-secondary`, and measures at least 4.5:1 on the accent fill over `.csh-rail` (about 6.98:1 light and 6.96:1 dark); with the pointer on `.cmv-setbase`'s own box it reads `--color-text-primary` and measures at least 4.5:1 (about 11.17:1 light and 6.36:1 dark); axe `color-contrast` fires on no node of the target row and withholds no verdict
+- **AND** with `.cmv-hist-row.target .cmv-setbase` dropped the contrast gate's source law and pinned numbers red and L21's narrowed own-background scan reds naming `CompareModeView.vue` and `.cmv-setbase`; with `.cmv-hist-row.target .cmv-setbase:hover` dropped the verb box reads under AA in dark (about 4.10:1; axe about 4.08:1) and both the contrast gate and the journey red
+
+#### Scenario: The history rail's plain and base rows under the pointer
+
+- **WHEN** the compare page opens in history mode at 1440 or at 390, in either theme, and the pointer rests on a plain history row, on a plain row's `.cmv-setbase` box, or on the base row
+- **THEN** `.cmv-hist-row:hover` paints `var(--color-row-bg-hover)` over `.csh-rail`'s `--color-bg-raised` (`#eef3f5` light, `#242f32` dark), declared before `.cmv-hist-row.target` so a hovered target row keeps `--color-accent-bg-subtle`; on a plain row hovered `.cmv-setbase` keeps `--color-text-muted` at least 4.5:1 (about 5.48:1 light and 6.08:1 dark painted; 5.49 / 6.07 gate), `.cmv-hist-run` measures at least 4.5:1 (about 5.53:1 light and 6.47:1 dark), `.cmv-setbase:hover` reads `--color-text-primary` at least 4.5:1 (about 11.77:1 light and 6.80:1 dark on `#d4dadb` / `#495255`), and axe `color-contrast` passes every visible word of the plain and base hovered rows with zero violations and zero incomplete nodes
+- **AND** with `.cmv-hist-row:hover` reverted to `var(--color-control-bg-hover)` the contrast gate's source law and dark AA pins red (`.cmv-setbase` 4.05:1 and `.cmv-hist-run` 4.31:1) and the journey's dark axe scan fires on both words on a plain row (at 1440 and 390) and on `.cmv-hist-run` on the base row at 1440 (at 390 `.cmv-hist-run` clips to zero width beside `.cmv-hist-current`); with `.cmv-hist-row:hover` moved after `.cmv-hist-row.target` the rule-order pin reds
 
