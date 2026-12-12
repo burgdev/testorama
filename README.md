@@ -58,6 +58,25 @@ just build
     --testrun-ref "$(git rev-parse --short HEAD)" path/to/allure-results/
 ```
 
+Or run the published image (linux/amd64 and arm64; the data volume must be
+writable by the image's user, hence the one-time `chown`):
+
+```bash
+docker volume create testorama-data
+docker run --rm -v testorama-data:/data alpine:3 chown -R 65532:65532 /data
+docker run -d --name testorama \
+    -p 127.0.0.1:8670:8670 \
+    -v testorama-data:/data \
+    -e TESTORAMA_DB=sqlite:///data/testorama.db \
+    -e TESTORAMA_STORAGE=fs:///data \
+    -e TESTORAMA_ADDR=0.0.0.0:8670 \
+    -e TESTORAMA_AUTH_INSECURE_BIND=1 \
+    ghcr.io/burgdev/testorama:v0.1.0-alpha.1
+```
+
+The [install guide](https://burgdev.github.io/testorama/docs/self-hosting/install)
+covers Postgres, S3, authentication and the reverse proxy.
+
 No results handy? Run the bundled demo suite straight through the
 uploader — `testo run` executes the command, watches the results land,
 uploads live, and propagates the exit code (needs
