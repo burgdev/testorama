@@ -11,9 +11,16 @@ Commands go through `just dev`, never raw `npm` or `pnpm`; never run an
 install through a symlinked `web/node_modules`; heavy Go runs under
 `scripts/compile-slot.sh` with `GOFLAGS=-p=4 GOMAXPROCS=4`; `dev lint` runs
 ONCE at the end. Symbols, not line numbers (A4); test mechanics are the
-implementer's. ORDER: Z6-Z7 (Go + OpenAPI) -> Z1-Z5 & Z8 (IME/Esc/RBAC web;
-write P5 & P16 red-first before editing) -> Z9-Z10 (touch hover & Compare)
--> Z13 (journeys) -> gates.
+implementer's. SHARED-FILE SERIALIZATION (Hard Rule 3, round-1 F4):
+`web/tests/filterGroupsEditor.spec.ts` overlaps in-flight
+`fix-test-mechanics-batch-3` (Item 4: 1-line void-await drop on
+`del.click()`); never run both implementation lanes in parallel — either
+`fix-test-mechanics-batch-3` lands first and this lane rebases, or this lane
+opens only after explicit single-owner handoff from the master. ORDER:
+serialize past `fix-test-mechanics-batch-3` on `filterGroupsEditor.spec.ts`
+-> Z6-Z7 (Go + OpenAPI) -> Z1-Z5 & Z8 (IME/Esc/RBAC web; write P5 & P16
+red-first before editing) -> Z9-Z10 (touch hover & Compare) -> Z13
+(journeys) -> gates.
 
 ## 0. The spec lane (done before this spec's approval)
 
@@ -30,11 +37,15 @@ write P5 & P16 red-first before editing) -> Z9-Z10 (touch hover & Compare)
       via `scripts/stop-recorded-pid.sh`): real Chromium CDP
       `Input.imeSetComposition` probes (`probe-tip.log` to
       `probe-tip-5.log`) and live RBAC API + browser probes
-      (`probe-rbac.log`), all under `~/.tmp-ci/pfu3-spec-logs/`.
+      (`probe-rbac.log`) under `~/.tmp-ci/pfu3-spec-logs/`, plus round-1
+      review live proofs (`probe-review.log`, `probe-review-2.log`,
+      `probe-login-timing.log`) under `~/.tmp-ci/pfu3-review-glm54-logs/`.
 - [x] 0.3 Cut all six deltas (seven MODIFIED requirement blocks:
       `auth-tenancy`, `web-ui-settings`, `web-ui-defects`,
-      `web-ui-dashboards`, `design-system` x2, `web-ui-compare`) from the
-      current main specs via rooted
+      `web-ui-dashboards`, `design-system` x2, `web-ui-compare`, updated in
+      round-1 fix round for `escOnlyWhenDirty`, `LoginView`
+      `imeSubmitGuard`, Safari/WebKit `229`, clear-verb CSS, and Compare
+      `24px` status width) from the current main specs via rooted
       `~/.tmp-ci/pfu3-spec-logs/build-deltas.py --root`: `TOTAL lost words:
       0`, `--check` green.
 
@@ -84,29 +95,50 @@ write P5 & P16 red-first before editing) -> Z9-Z10 (touch hover & Compare)
       `true` BEFORE `editing = false`; `saveRename` guards
       `renameSettled || !editing || saving`, sets `renameSettled = true`
       before `PATCH`, and resets `false` in `catch`).
-- [ ] 2.3 Write pin P2 in `web/tests/dashboardKeyboardUndo.spec.ts`
-      (consumed Escape `defaultPrevented: true` keeps `aria-current="true"`
-      and emits no `select(null)`; unconsumed Escape deselects and sets
+- [ ] 2.3 Write pin P2a in `web/tests/ui/layers.spec.ts` (clean
+      `escOnlyWhenDirty: true` layer leaves cancelable Escape unprevented
+      and calls neither `close` nor `onDirtyAsk`; dirty marks
+      `defaultPrevented: true` and calls `onDirtyAsk`; a standard popover or
+      dialog stacked above it still consumes Escape and closes) and pin P2b
+      in `web/tests/dashboardKeyboardUndo.spec.ts` (consumed Escape
+      `defaultPrevented: true` keeps `aria-current="true"` and emits no
+      `select(null)`; unconsumed Escape deselects and sets
       `defaultPrevented: true`; nothing selected leaves `defaultPrevented:
-      false`). Read P2 RED on tip.
-- [ ] 2.4 In `web/src/components/dashboards/DashboardGridEditor.vue`
-      (`onKeydown`), return early on `e.defaultPrevented` in the Escape
-      branch and call `e.preventDefault()` when `selectedId.value !== null`
-      before clearing and emitting `select(null)`.
-- [ ] 2.5 Verify P1, P2 and standing tests green; verify mutants
-      (`renameSettled` dropped on cancel/commit or not reset in `catch`;
-      `e.defaultPrevented` or `e.preventDefault()` dropped) red their pins.
+      false`). Read P2a and P2b RED on tip.
+- [ ] 2.4 In `web/src/components/ui/layers.ts`, add optional
+      `escOnlyWhenDirty?: boolean` to `LayerOptions` / `LayerEntry` (copied
+      in `pushLayer`) and return early in `onEsc` when
+      `top.escOnlyWhenDirty && !(top.dirty && top.dirty())` BEFORE
+      `event.preventDefault()` and `top.close()` (every other layer caller
+      — `TorDialog`, `TorSheet`, `TorFullscreen`, `TorPopover` — untouched);
+      in `web/src/views/DashboardBoardView.vue`, pass
+      `escOnlyWhenDirty: true` on `board-draft`'s `pushLayer` (`.leave-bar`
+      `keepEditing` untouched); in
+      `web/src/components/dashboards/DashboardGridEditor.vue` (`onKeydown`),
+      return early on `e.defaultPrevented` in the Escape branch and call
+      `e.preventDefault()` when `selectedId.value !== null` before clearing
+      and emitting `select(null)`.
+- [ ] 2.5 Verify P1, P2a, P2b, `ui/layers.spec.ts`, `dashboardsUxOverhaul.spec.ts`,
+      and standing tests green; verify mutants (`renameSettled` dropped on
+      cancel/commit or not reset in `catch`; `escOnlyWhenDirty` check or
+      `dirty()` dropped in `onEsc`; `escOnlyWhenDirty: true` dropped on
+      `board-draft`; `e.defaultPrevented` or `e.preventDefault()` dropped
+      in `DashboardGridEditor.onKeydown`) red their pins.
 
 ## 3. Z3 & Z12: Item 3 — Remaining `type="search"` inputs & clear verbs
 
 - [ ] 3.1 Write pins P3 & P5 in `web/tests/dashboardTabs.spec.ts` (`more-search`
       wide & narrow carry `type="text"`, `more-search-clear` absent when
-      empty, clears `moreQuery` and refocuses input when filled; tree pin
-      P5 asserts zero `<input ... type="search">` across `web/src/**/*.vue`
-      outside comments) and P4 in `web/tests/defectsFloorsFx.spec.ts`
-      (`link-case-search` carries `type="text"` + `.dlink-search` styling,
-      `link-case-search-clear` clears `query` and refocuses input). Read
-      P3-P5 RED on tip.
+      empty, clears `moreQuery` and refocuses input when filled, plus source
+      assertions that `more-search-clear` wears `.tor-hit`, `@media
+      (pointer: coarse)` `min-width: 44px`, and `@media (hover: hover)` on
+      its `:hover`; tree pin P5 asserts zero `<input ... type="search">`
+      across `web/src/**/*.vue` outside comments) and P4 in
+      `web/tests/defectsFloorsFx.spec.ts` (`link-case-search` carries
+      `type="text"` + `.dlink-search` styling, `link-case-search-clear`
+      clears `query` and refocuses input, plus source assertions for
+      `.tor-hit`, `@media (pointer: coarse)` `min-width: 44px`, and
+      `@media (hover: hover)`). Read P3-P5 RED on tip.
 - [ ] 3.2 Update `web/src/components/dashboards/DashboardTabs.vue` (both
       `more-search` inputs) and
       `web/src/components/defects/DefectCasesSection.vue`
@@ -117,7 +149,9 @@ write P5 & P16 red-first before editing) -> Z9-Z10 (touch hover & Compare)
       `min-width: 44px`, `:hover` under `@media (hover: hover)`).
 - [ ] 3.3 Verify P3-P5 and standing tests green; verify mutants
       (`type="search"` restored on any of the 3 sites, clear verb dropped,
-      or `.dlink-search` selector left stale) red their pins.
+      `.dlink-search` selector left stale, or `.tor-hit` / `@media (pointer:
+      coarse)` `min-width: 44px` / `@media (hover: hover)` dropped on either
+      clear verb) red their pins.
 
 ## 4. Z1, Z4, Z5, Z8 & Z12: Item 4 — Inline Enter composition guard (18 bindings, 11 files)
 
@@ -131,22 +165,31 @@ write P5 & P16 red-first before editing) -> Z9-Z10 (touch hover & Compare)
       `spacesManage.spec.ts`, `settingsAdminPlane.spec.ts` for
       `GlobalSettingsSection` & `TemplateVarsEditor`,
       `groupingSettings.spec.ts` for `ResultsTreeSidebar`, `auth.spec.ts`
-      for `LoginView`, `torFilter.spec.ts` for `TorFilter` x4 &
+      for `LoginView` `P14`, `torFilter.spec.ts` for `TorFilter` x4 &
       `TorFilterLane`): each ignores `isComposing: true`, `keyCode === 229`,
       and `defaultPrevented: true` Enter (leaving event unprevented and
       emitting zero writes/navigations; `SpacesSection` also ignores
-      `keyup` Enter), while real uncomposed Enter commits and sets
+      `keyup` Enter; `P14` on `LoginView` also dispatches `<form>` `submit`
+      in the same tick / after microtasks and verifies 0 `POST /auth/login`
+      while real Enter submits once and clicking Sign-in after a macrotask
+      submits once), while real uncomposed Enter commits and sets
       `defaultPrevented`. Read P6-P15 RED on tip.
 - [ ] 4.3 Update all 18 text-input Enter bindings across Z1, Z4, Z5 and Z8
       to `@keydown.enter="on...Enter"` (dropping `.prevent` from Vue
       bindings, moving `SpacesSection` off `@keyup.enter` onto
       `@keydown.enter`, and guarding `TorFilter.onInputKeydown`'s Enter
       branch) with `if (e.isComposing || e.keyCode === 229 ||
-      e.defaultPrevented) return; e.preventDefault(); <commit>`.
+      e.defaultPrevented) return; e.preventDefault(); <commit>`. In
+      `LoginView.vue`, when `onInputEnter` stands down, leave `keydown`
+      unprevented for the OS IME and arm a macrotask-scoped
+      `imeSubmitGuard` (`setTimeout(() => { imeSubmitGuard = false }, 0)`,
+      never `queueMicrotask`, cleared in `onBeforeUnmount`) checked by
+      `<form @submit.prevent="onFormSubmit">`.
 - [ ] 4.4 Verify P6-P16 and all standing tests green; verify mutants
       (`e.isComposing`, `e.keyCode === 229`, `e.defaultPrevented`, or
-      `e.preventDefault()` dropped; `.prevent` or `@keyup.enter` restored)
-      red their pins.
+      `e.preventDefault()` dropped; `imeSubmitGuard` dropped or narrowed to
+      `queueMicrotask` on `LoginView`; `.prevent` or `@keyup.enter`
+      restored) red their pins.
 
 ## 5. Z8 & Z12: Item 5B/5C — `SavedFilter` type & `FilterGroupsEditor` edit-rights gate
 
@@ -188,11 +231,12 @@ write P5 & P16 red-first before editing) -> Z9-Z10 (touch hover & Compare)
 - [ ] 6.3 Write source pin P22 in `web/tests/compareAnatomy.spec.ts`
       asserting `.cmv-setbase` `white-space: nowrap`, `.cmv-hist-lead`
       `78px`, `.cmv-hist-main` `overflow: hidden`, `.cmv-hist-dims` `v-if`,
-      and `@media (max-width: 640px)` wrap of `.cmv-hist-meta`. Read P22
-      RED on tip.
+      and `@media (max-width: 640px)` wrap of `.cmv-hist-meta` with
+      `padding-left: calc(78px + 16px + 24px)`. Read P22 RED on tip.
 - [ ] 6.4 Update `web/src/views/CompareModeView.vue` with the P2-2 and P2-3
-      fixes (keeping every contrast rule and the 8-line grouped secondary
-      rule untouched).
+      fixes (`padding-left: calc(78px + 16px + 24px)` aligning `.cmv-hist-meta`
+      and `.cmv-hist-dims` flush under `.cmv-hist-main`, keeping every
+      contrast rule and the 8-line grouped secondary rule untouched).
 - [ ] 6.5 Verify P19-P22, `statusContrast.spec.ts`, `compareAnatomy.spec.ts`,
       and `designSystemLaw.spec.ts` green; verify mutants (dropping
       `@media (hover: hover)`, wrapping base/`:focus-visible` inside it, or
@@ -204,18 +248,26 @@ write P5 & P16 red-first before editing) -> Z9-Z10 (touch hover & Compare)
       cells J1-J7:
       - J1: `DefectHeader` 1440 + 390 edited draft + real Escape sends 0
         `PATCH` and preserves original title on reload.
-      - J2: Dirty `DashboardGridEditor` focused widget + real Escape raises
-        `unsaved-confirm` AND keeps `aria-current="true"`; clean Escape
-        deselects.
+      - J2: Clean `DashboardGridEditor` focused widget + real Escape
+        deselects (`board-draft` `escOnlyWhenDirty: true` leaves key
+        unconsumed); dirty `DashboardGridEditor` focused widget + real
+        Escape raises `unsaved-confirm` AND keeps `aria-current="true"`.
       - J3: All 3 `type="text"` search inputs (`DashboardTabs` 1440 & 390,
         `DefectCasesSection`) keep text under CDP IME Escape, and each
         clear verb empties and refocuses its input.
       - J4: Real CDP `Input.imeSetComposition` + `Enter` across inline
-        renames, settings forms, `ResultsTreeSidebar`, and `TorFilter`
-        leaves inputs mounted with 0 writes; real uncomposed Enter commits.
-      - J5: RBAC `FilterGroupsEditor` / server road (developer sees
-        read-only caption on shared filter, select on own personal filter;
-        deleted RBAC group removes group-scoped filter).
+        renames, settings forms, `ResultsTreeSidebar`, `TorFilter`, and
+        `LoginView` (via `page.route` mocking `/api/v1/me` 401,
+        `/api/v1/auth/sessions` 401, and spying on `/api/v1/auth/login`)
+        leaves inputs mounted with 0 writes/submits; real uncomposed Enter
+        commits.
+      - J5: `FilterGroupsEditor` developer/read-only UI under `auth=none`
+        journey server via `page.route` (`/api/v1/me` returning a developer
+        profile without `project-settings:write` + project/group/personal
+        filters fixture: `assign-ro-*` with no `NSelect` on shared filters,
+        `NSelect` + `.member-x` on own personal filter; Go integration test
+        `G3` owns live `auth=single-admin` HTTP `DELETE /admin/groups/{id}`
+        cascade verification because `auth=none` answers `503`).
       - J6: 390 touch tap on `/_styleguide` `.sg-rail-btn` and grouped runs
         `.tgl-pick` keeps resting paint in both themes (light `0.10` /
         dark `0.12` on `.sg-rail-btn`, transparent on `.tgl-pick`), while

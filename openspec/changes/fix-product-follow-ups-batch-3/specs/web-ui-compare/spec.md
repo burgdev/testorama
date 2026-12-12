@@ -21,9 +21,11 @@ in height; `.cmv-hist-dims` SHALL render only when dimension chips are
 present so empty rows lose no trailing gap; `.cmv-hist-main` SHALL clip
 its own overflow; and at the compact tier (`@media (max-width: 640px)`)
 `.cmv-hist-row` SHALL wrap `.cmv-hist-meta` (and `.cmv-hist-dims` when
-present) onto a second line aligned under `.cmv-hist-main`, so the base
-row's `"this attempt"` mark never overlaps the duration and the run link
-stays readable with non-zero width.
+present) onto a second line aligned flush under `.cmv-hist-main`
+(`padding-left: calc(78px + 16px + 24px)`, matching `.cmv-hist-lead`,
+the two 8px gaps, and the 24px `.cmv-hist-status`), so the base row's
+`"this attempt"` mark never overlaps the duration and the run link stays
+readable with non-zero width.
 
 #### Scenario: the rail and the link
 
@@ -40,8 +42,9 @@ stays readable with non-zero width.
   `47px` against the base row's `34px`), and at 390 on the base row the
   `"this attempt"` mark has `0 px` overlap with `.cmv-hist-meta`
   (before this change: `14 px` overlap), `.cmv-hist-run` has non-zero
-  readable width (before this change: `0 px` clipped), and the page does
-  not overflow `390 px`; dropping `white-space: nowrap` or narrowing
-  `.cmv-hist-lead` back to `70px` restores the 2-line wrap and reds the
-  pin, and dropping the `@media (max-width: 640px)` wrap restores the
-  `14 px` overlap and zero-width run clip and reds the 390 journey cell
+  readable width (before this change: `0 px` clipped), `.cmv-hist-meta`
+  aligns flush under `.cmv-hist-main`, and the page does not overflow
+  `390 px`; dropping `white-space: nowrap` or narrowing `.cmv-hist-lead`
+  back to `70px` restores the 2-line wrap and reds the pin, and dropping
+  the `@media (max-width: 640px)` wrap restores the `14 px` overlap and
+  zero-width run clip and reds the 390 journey cell

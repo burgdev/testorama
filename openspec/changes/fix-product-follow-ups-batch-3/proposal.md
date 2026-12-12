@@ -29,7 +29,14 @@ and what it returns:
    focused selected widget (`grid-item-w1`) lets `layers.ts` mark
    `defaultPrevented=true` and raise `unsaved-confirm`, yet
    `DashboardGridEditor.onKeydown` still runs and clears `aria-current`
-   from `"true"` to `null`. **ABSORBED.**
+   from `"true"` to `null`; furthermore, round-1 review proved live
+   (`~/.tmp-ci/pfu3-review-glm54-logs/probe-review.log`) that
+   `DashboardBoardView` keeps `board-draft` pushed on `ui/layers.ts` even
+   while clean, causing `layers.ts` `onEsc` to mark clean Escape
+   `defaultPrevented=true` unconditionally. Per the master's round-1 engine
+   grant, `ui/layers.ts` adds `escOnlyWhenDirty?: boolean` and
+   `DashboardBoardView`'s `board-draft` passes `escOnlyWhenDirty: true`
+   (every other layer caller untouched). **ABSORBED.**
 3. **Remaining `type="search"` inputs composing clear
    (`fix-search-input-ime-clear`)** — returned in
    `fix-inline-cancels-composition-guard` design 8d (carrying forward
@@ -98,7 +105,7 @@ and what it returns:
 | Source (verbatim / beat) | Ruling & Design section | Pins |
 |---|---|---|
 | Brief item 1: `fix-defect-header-rename-blur-save` (2026-12-12 06:16 beat; inline cancels design 8a): "on an unmount blur the header PATCHes the typed title even when the rename was cancelled: a save only on commit" | `DefectHeader` settles rename (`renameSettled`) before unmount on Escape cancel and before commit `PATCH` (retryable on error); Design 1 | P1, J1 |
-| Brief item 2: `fix-dashboard-grid-esc-consumed` (design 8b): "a key the layer stack consumed still reaching the grid's own handler" | `DashboardGridEditor.onKeydown` honours `e.defaultPrevented` on Escape and marks `e.preventDefault()` when deselecting a selected widget; Design 2 | P2, J2 |
+| Brief item 2 & round-1 engine grant: `fix-dashboard-grid-esc-consumed` (design 8b; `_work/briefs/spec-review-fix-product-follow-ups-batch-3.round1-prereview-glm54.md` F1): "a key the layer stack consumed still reaching the grid's own handler" + `ui/layers.ts` `escOnlyWhenDirty` | `ui/layers.ts` `onEsc` leaves Escape unconsumed when `top.escOnlyWhenDirty && !top.dirty?.()`; `DashboardBoardView` `board-draft` passes `escOnlyWhenDirty: true` (other layers untouched); `DashboardGridEditor.onKeydown` honours `e.defaultPrevented` and calls `e.preventDefault()` when deselecting; Design 2 | P2a, P2b, J2 |
 | Brief item 3: `fix-search-input-ime-clear` (design 8d): "every remaining `type=search` field in the house clears its typed text under an input method's Escape ... find the others ... the run switcher's clear-verb pattern if a clear is owed" | All 3 remaining `type="search"` inputs (`DashboardTabs` x2, `DefectCasesSection` x1) move to `type="text"` with explicit `RunSwitcher`-pattern clear verbs + source pin; Design 3 | P3, P4, P5, J3 |
 | Brief item 4: `fix-inline-enter-composition-guard` (design 8e): "an Enter that commits a rename or an edit under a composition (`isComposing` or the 229 keyCode): the inline commits across the house, SpacesSection's `keyup.enter` among them: grep the enter bindings ... measure each with a real CDP composition" | All 18 non-picker text-input Enter commit bindings across 11 files move to `@keydown.enter` (no `.prevent`, `SpacesSection` off `@keyup.enter`) behind `e.isComposing \|\| e.keyCode === 229 \|\| e.defaultPrevented` + `e.preventDefault()`; excluded pickers returned with live proof; Design 4 | P6-P16, J4 |
 | Brief item 5 (2026-12-11 01:12 beat): "a deleted RBAC group strands its saved filters; the Ungrouped select is offered for filters the user cannot edit; the `SavedFilter` type lacks `groupId` and `owner`" | `UserStore.DeleteGroup` atomically deletes `scope='group'` filters in-tx; `listFiltersSync` & `getFilterRow` add `EXISTS(groups)` backstop; OpenAPI + docs JSON updated; `SavedFilter` adds `groupId`/`owner`; `FilterGroupsEditor` gates `NSelect` & `member-x` on `canEditFilter`; Design 4.5 | G1-G4, P17, P18, J5 |
@@ -111,15 +118,25 @@ and what it returns:
 - **Item 1**: Guard `DefectHeader.saveRename` with `renameSettled` so Escape
   cancel settles before unmount (zero `PATCH` on unmount blur) and commit
   sends at most one `PATCH` (retryable on error).
-- **Item 2**: Guard `DashboardGridEditor.onKeydown`'s Escape branch with
-  `e.defaultPrevented` and call `e.preventDefault()` when deselecting.
+- **Item 2**: Add `escOnlyWhenDirty?: boolean` to `ui/layers.ts`
+  (`onEsc` leaves Escape unconsumed when `top.escOnlyWhenDirty &&
+  !top.dirty?.()`; `TorDialog`, `TorSheet`, `TorFullscreen`, `TorPopover`
+  untouched), pass `escOnlyWhenDirty: true` on `DashboardBoardView.vue`'s
+  `board-draft` layer (`.leave-bar` untouched), and guard
+  `DashboardGridEditor.onKeydown`'s Escape branch with `e.defaultPrevented`
+  plus `e.preventDefault()` when deselecting.
 - **Item 3**: Replace all three remaining `<input type="search">` inputs
   (`DashboardTabs` x2, `DefectCasesSection` x1 + its CSS selector) with
   `type="text"` and explicit `RunSwitcher`-pattern clear verbs.
 - **Item 4**: Guard all 18 non-picker text-input Enter commit handlers
   across 11 files behind `e.isComposing || e.keyCode === 229 ||
-  e.defaultPrevented`, dropping `.prevent` from Vue bindings and moving
-  `SpacesSection` from `@keyup.enter` to `@keydown.enter`.
+  e.defaultPrevented` (covering both Chromium/Firefox `isComposing` and
+  Safari/WebKit `compositionend`-before-`keydown` `keyCode === 229`),
+  dropping `.prevent` from Vue bindings, moving `SpacesSection` from
+  `@keyup.enter` to `@keydown.enter`, and arming a macrotask-scoped
+  `imeSubmitGuard` (`setTimeout(..., 0)`) on `LoginView.vue`'s `<form>` so
+  Chromium's native trailing submit is dropped while `keydown` stays
+  unprevented for the OS IME.
 - **Item 5**: Cascade-delete `scope='group'` saved filters atomically inside
   `UserStore.DeleteGroup`, add read-side `EXISTS(groups)` backstop in
   `listFiltersSync` and `getFilterRow`, update `DELETE /admin/groups/{id}`
@@ -137,7 +154,10 @@ and what it returns:
 
 ## The zones
 
-IN ZONE: `DefectHeader.vue`, `DashboardGridEditor.vue`, `DashboardTabs.vue`,
+IN ZONE: `DefectHeader.vue`, `ui/layers.ts` (`escOnlyWhenDirty` option &
+`onEsc` clean-pass alone, per master's round-1 grant),
+`DashboardBoardView.vue` (`board-draft` `pushLayer` option alone;
+`.leave-bar` untouched), `DashboardGridEditor.vue`, `DashboardTabs.vue`,
 `DefectCasesSection.vue`, `MilestonesTable.vue`, `FilterGroupsEditor.vue`,
 `LabelKindRegistry.vue`, `SpacesSection.vue`, `GlobalSettingsSection.vue`,
 `TemplateVarsEditor.vue`, `ResultsTreeSidebar.vue`, `LoginView.vue`,
@@ -150,17 +170,19 @@ row layout alone), `internal/auth/users.go` (`DeleteGroup`),
 `internal/query/service.go` (`listFiltersSync`, `getFilterRow`),
 `internal/server/openapi.go`, `api/openapi-v1.json`,
 `docs-site/static/openapi-specs/2026-11-09.json`, their home Go/web unit
-specs, one new journey file
-`web/tests/journey/product-follow-ups-batch-3.e2e.ts`, and the six delta
-files.
+specs (including `web/tests/ui/layers.spec.ts`; shared-file serialization
+with in-flight `fix-test-mechanics-batch-3` on
+`web/tests/filterGroupsEditor.spec.ts` recorded in Design 7), one new
+journey file `web/tests/journey/product-follow-ups-batch-3.e2e.ts`, and the
+six delta files.
 
 OUTSIDE (untouched): popover & dialog primitives (`TorPopover`, `TorDialog`,
-`TorFullscreen`, `TorSheet`, `TorInput`, `TorCodeEditor`), `ui/layers.ts`,
-`ui/keys.ts`, `defects/keymap.ts`, the five pickers and picker value step
+`TorFullscreen`, `TorSheet`, `TorInput`, `TorCodeEditor`), `ui/keys.ts`,
+`defects/keymap.ts`, the five pickers and picker value step
 (`TorGroupByPicker`, `TorFilterPicker`, `TorFilterValueStep`, `RunSwitcher`,
 `ResultDefectLinks`, `MilestoneCombobox`), `TestRunGroupedList.vue` (already
-fixed), `DashboardBoardView.vue`, `TorMarkdownEditor.vue`, and all token
-files (`tokens.css`, `brand.css`).
+fixed), `DashboardBoardView.vue` outside `board-draft`'s `pushLayer`,
+`TorMarkdownEditor.vue`, and all token files (`tokens.css`, `brand.css`).
 
 ## The deltas owed
 
@@ -175,8 +197,9 @@ Six capabilities, seven MODIFIED blocks cut via rooted
    `TorFilterValueStep` (measured RED on `RunSwitcher`: closed on CDP IME
    Enter) -> follow-up `fix-picker-enter-composition-guard` (owner: picker
    queue).
-2. `TorMarkdownEditor.vue` `keyCode === 229` parity beside its existing
-   `e.isComposing` guard -> note for markdown editor queue.
+2. `TorMarkdownEditor.vue` missing Safari/WebKit `keyCode === 229` arm on
+   confirming Enter beside its existing `e.isComposing` guard -> note for
+   markdown editor queue.
 3. `CompareModeView` UI review P2-1 (dark `--color-row-bg-hover` subtle
    wash presence, 1.15:1 vs rail) -> design-system token radar (owner:
    design system).

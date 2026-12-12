@@ -57,12 +57,24 @@ while a popover is pinned open:
   `DashboardBoardView`'s leave bar sits under its own dirty
   `board-draft` layer whose capture-phase `onEsc` already marks
   `defaultPrevented`, so a `defaultPrevented` guard there is forbidden.
-- CONSUMED ESCAPE ON NON-EDITABLE WIDGETS (openspec
-  `fix-product-follow-ups-batch-3`, item 2): a non-editable widget
-  handler that acts on Escape (`DashboardGridEditor` `onKeydown`) SHALL
-  return early when `e.defaultPrevented` is true so a layer-consumed
-  Escape never double-acts underneath, and SHALL mark
-  `e.preventDefault()` when it deselects a selected widget.
+- DIRTY-ONLY ESCAPE LAYERS AND CONSUMED ESCAPE ON NON-EDITABLE WIDGETS
+  (openspec `fix-product-follow-ups-batch-3`, item 2): `ui/layers.ts`
+  `LayerOptions` SHALL support an optional `escOnlyWhenDirty?: boolean`
+  flag (default `false`). When the top layer on the stack sets
+  `escOnlyWhenDirty: true` and its `dirty?.()` predicate is false,
+  `onEsc` SHALL return early without calling `event.preventDefault()` or
+  `top.close()`, leaving Escape unconsumed for page-level controls and
+  inline cancels; when `top.dirty?.()` is true, `onEsc` SHALL consume
+  Escape (`event.preventDefault()`) and invoke `onDirtyAsk` as usual.
+  Every non-opt-in layer (`TorDialog`, `TorSheet`, `TorFullscreen`,
+  `TorPopover`) SHALL keep its unchanged unconditional Escape close and
+  dirty-ask behaviour, and any layer stacked above an `escOnlyWhenDirty`
+  layer (`DashboardBoardView`'s `board-draft`) SHALL continue to consume
+  Escape as the top layer. A non-editable widget handler that acts on
+  Escape (`DashboardGridEditor` `onKeydown`) SHALL return early when
+  `e.defaultPrevented` is true so a layer-consumed Escape never
+  double-acts underneath, and SHALL mark `e.preventDefault()` when it
+  deselects a selected widget.
 - NO `type="search"` INPUTS UNDER IME (openspec
   `fix-product-follow-ups-batch-3`, item 3, carrying forward
   `fix-house-picker-models-2` UI-F2): browser-native `<input
@@ -78,21 +90,34 @@ while a popover is pinned open:
 - INLINE ENTER COMPOSITION GUARD (openspec
   `fix-product-follow-ups-batch-3`, item 4): an input method's Enter
   confirms the active composition and belongs to the input method, never
-  to the host's commit handler. Every text-input Enter commit handler
-  outside the excluded picker zone (`MilestonesTable` wide and narrow
-  rename, `DefectHeader` rename, `FilterGroupsEditor` rename and create,
-  `LabelKindRegistry` display-name rename, `SpacesSection` space rename,
-  `GlobalSettingsSection` name and value upsert, `TemplateVarsEditor`
-  name, value and note add, `ResultsTreeSidebar` `tree-custom-label`,
-  `LoginView` login, password and device-label submit, `TorFilter` raw
-  input commit, chip value-edit, save-filter name and named-filter
-  rename, and `TorFilterLane` chip value-edit) SHALL bind on `keydown`
-  (never `keyup`, moving `SpacesSection` off `@keyup.enter`), SHALL NOT
-  wear Vue's `.prevent` modifier on the Enter binding (`.prevent` blocks
-  IME confirmation before the handler runs), SHALL return early when
+  to the host's commit handler. Both browser roads SHALL be guarded on
+  Enter: `e.isComposing` (W3C UI Events / Chromium / Firefox while
+  composition is active) AND `e.keyCode === 229` (Safari/WebKit and
+  legacy CJK IMEs where `compositionend` fires before the confirming
+  Enter `keydown`, leaving `e.isComposing` false while Vue 3's
+  `withKeys` still matches `e.key === 'Enter'`). Every text-input Enter
+  commit handler outside the excluded picker zone (`MilestonesTable`
+  wide and narrow rename, `DefectHeader` rename, `FilterGroupsEditor`
+  rename and create, `LabelKindRegistry` display-name rename,
+  `SpacesSection` space rename, `GlobalSettingsSection` name and value
+  upsert, `TemplateVarsEditor` name, value and note add,
+  `ResultsTreeSidebar` `tree-custom-label`, `LoginView` login, password
+  and device-label submit, `TorFilter` raw input commit, chip
+  value-edit, save-filter name and named-filter rename, and
+  `TorFilterLane` chip value-edit) SHALL bind on `keydown` (never
+  `keyup`, moving `SpacesSection` off `@keyup.enter`), SHALL NOT wear
+  Vue's `.prevent` modifier on the Enter binding (`.prevent` blocks IME
+  confirmation before the handler runs), SHALL return early when
   `e.isComposing || e.keyCode === 229 || e.defaultPrevented`, and SHALL
   call `e.preventDefault()` inside once the guard passes and the handler
-  commits.
+  commits. Where a guarded input sits inside a `<form>` (`LoginView`),
+  because Chromium still fires the native `<form>` `submit` event after
+  microtasks on an unprevented composing Enter, standing down in
+  `onInputEnter` SHALL arm a macrotask-scoped `imeSubmitGuard` cleared
+  in `setTimeout(..., 0)` (never `queueMicrotask`, cleaned up on
+  unmount) that `<form @submit.prevent="onFormSubmit">` honours so the
+  native submit is dropped while `keydown` stays unprevented for the OS
+  IME, real Enter submits once, and the submit button submits once.
 - Opening by keyboard (Enter, Space, the slot's `pin`) SHALL move focus
   into the panel.
 - The engine's own focus on its panel SHALL never scroll the document:
@@ -351,6 +376,21 @@ name.
   control in document order, a scroll container outside the panel
   skipped (the step rule applied to the entry or the landing: red)
 
+#### Scenario: A dirty-only Escape layer stands down while clean and consumes when dirty
+
+- **WHEN** a layer pushed with `escOnlyWhenDirty: true` (such as
+  `DashboardBoardView`'s `board-draft`) is the top layer on
+  `ui/layers.ts` and receives a cancelable Escape while clean, while
+  dirty, and while a standard popover or dialog is stacked above it
+- **THEN** while clean, `onEsc` leaves `event.defaultPrevented` false
+  and calls neither `close` nor `onDirtyAsk` (allowing page controls
+  such as `DashboardGridEditor` to handle Escape); while dirty, `onEsc`
+  marks `event.defaultPrevented` true and calls `onDirtyAsk`; while a
+  standard layer (`TorPopover`, `TorDialog`, `TorFullscreen`,
+  `TorSheet`) sits above it, that top layer consumes Escape and closes
+  unchanged; dropping the `escOnlyWhenDirty` check in `onEsc` consumes
+  clean Escape and reds `web/tests/ui/layers.spec.ts`
+
 #### Scenario: Search inputs preserve text under IME Escape and clear through an explicit verb
 
 - **WHEN** a user types into `DashboardTabs` `more-search` (wide More
@@ -362,28 +402,35 @@ name.
   IME Escape leaves the typed text intact (before this change Chromium's
   native `type="search"` cleared `"Extraka"` and `"loginka"` to `""`),
   and clicking the clear verb empties the query and returns focus to the
-  input (absent at rest when empty); restoring `type="search"` on any of
-  the three inputs reds both the source pin and the CDP journey cell
+  input (absent at rest when empty, wearing `.tor-hit`, `@media (pointer:
+  coarse)` 44px width, and `@media (hover: hover)` hover paint);
+  restoring `type="search"` on any of the three inputs or dropping a
+  clear verb's coarse-floor or hover-media rule reds the unit and CDP
+  journey pins
 
 #### Scenario: Inline Enter commits stand down during IME composition
 
 - **WHEN** an active composition (`Input.imeSetComposition` with
-  `isComposing: true`), a legacy IME `keyCode === 229` Enter, or a
-  `defaultPrevented` Enter fires on any governed house text-input Enter
-  handler (`MilestonesTable` wide and narrow, `DefectHeader`,
-  `FilterGroupsEditor` rename and create, `LabelKindRegistry`,
-  `SpacesSection`, `GlobalSettingsSection`, `TemplateVarsEditor`,
-  `ResultsTreeSidebar` `tree-custom-label`, `LoginView`, `TorFilter`
-  four inputs, `TorFilterLane` value-edit); and when a real uncomposed
-  Enter fires instead
+  `isComposing: true`), a Safari/WebKit confirming-Enter `keyCode ===
+  229` keydown, or a `defaultPrevented` Enter fires on any governed
+  house text-input Enter handler (`MilestonesTable` wide and narrow,
+  `DefectHeader`, `FilterGroupsEditor` rename and create,
+  `LabelKindRegistry`, `SpacesSection`, `GlobalSettingsSection`,
+  `TemplateVarsEditor`, `ResultsTreeSidebar` `tree-custom-label`,
+  `LoginView` including its `<form>` native submit after microtasks,
+  `TorFilter` four inputs, `TorFilterLane` value-edit); and when a real
+  uncomposed Enter (or `LoginView`'s submit button) fires instead
 - **THEN** the composing, `keyCode === 229`, and consumed Enter events
   leave every input mounted with its draft intact, emit zero network
-  writes or navigations, and leave `defaultPrevented` false (and
-  `SpacesSection` ignores `keyup` Enter), while a real uncomposed Enter
-  commits and marks `defaultPrevented`; dropping `e.isComposing`,
-  dropping `e.keyCode === 229`, dropping `e.defaultPrevented`, dropping
-  `e.preventDefault()`, restoring `.prevent` on the Vue binding, or
-  restoring `@keyup.enter` on `SpacesSection` reds its pin
+  writes or navigations (on `LoginView`, `imeSubmitGuard` drops the
+  trailing native `<form>` submit while keeping `keydown` unprevented),
+  and leave `defaultPrevented` false (and `SpacesSection` ignores
+  `keyup` Enter), while a real uncomposed Enter commits once and marks
+  `defaultPrevented`; dropping `e.isComposing`, dropping `e.keyCode ===
+  229`, dropping `e.defaultPrevented`, dropping `e.preventDefault()`,
+  dropping `imeSubmitGuard` or narrowing it to `queueMicrotask`,
+  restoring `.prevent` on the Vue binding, or restoring `@keyup.enter`
+  on `SpacesSection` reds its pin
 
 ### Requirement: The coarse-pointer floor reaches the named sites
 
