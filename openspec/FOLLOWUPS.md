@@ -32559,3 +32559,38 @@ at its landing (pixels move). THE ROSTER: RUNNING two on GLM-5.4 (the
 inline cancels' round 2; the compare shell's implementation). IN FLIGHT:
 two (one in code, one in review). THE CUT: waiting on the owner's word
 (every gate leg green on 864f1572; these land after it).
+
+## Beat (05:05, Dec 12): THE INLINE CANCELS' SPEC APPROVED IN ROUND 2 (zero folds); its reviewer and lane archived; ITS IMPLEMENTATION OPENED: both of the morning's specs in code, in parallel, on disjoint files
+
+THE ROUND 2 (GLM-5.4; PRE-REVIEW): APPROVED, zero folds, zero new logic
+defects. WHAT IT RAN: the deltas' check BOTH ways (the cwd default and
+the top-level root: check ok against the worktree's main spec); validate
+strict; the vocabulary (3145 files); typos at the recorded two. CHECKS
+ONE TO FIVE: F1 the two taken-in handlers of the filter bar MATCH THE
+PICKER BATCH's LANDED MODEL (the blur behind both marks; the clear
+behind isComposing with preventDefault after the guard); the empty
+text-mode filter's Escape passage INTACT per the filter law; P13's three
+mutants red at their cells; the rooted assembler green. F2 all seven
+consumers of the key registry enumerated; the capture (layers.ts)
+against bubble (keys.ts) non-blinding invariant TRUE OF THE CODE (both
+read); P12's three legs observable and red on the tip. F3 P8's PATCH
+and P9's PUT verified in the sources; P11 homed in the milestones spec
+and red-first in task 3.1 before any rename file is modified; the
+preventDefault-dropped mutants on P3 to P10 and P13; J3's real-Escape
+close guards present. F4 six returns with owners and slugs, NO
+COLLISION across two active and 366 archived changes and the ledger;
+SpacesSection's keyup-enter verified. A4: no line-number citation in
+any of the four files; the zones disjoint from the compare shell's; the
+tasks' order sound. THE DELTA: the popover keyboard contract: 1954 to
+2702 words (748 gained; lost nought runs and nought words by two
+methods); the design 334 lines. THE SPEC APPROVED AND SEALED; its
+reviewer and its lane ARCHIVED (A7). ITS IMPLEMENTATION OPENED (GLM-5.4;
+its own clone; port 8989): the eleven sites with their cells first
+(one layer close struck; nine inline cancels guarded, the filter bar's
+two among them; the key registry's one-line entry gate; P11 red-first),
+their mutants (the guard's three parts; preventDefault), the law specs,
+the journey; the picker files beyond the filter bar's two handlers, the
+popover primitives and the layers outside; no file shared with the
+compare shell's implementation running beside it. THE ROSTER: RUNNING
+two on GLM-5.4 (the two implementations). IN FLIGHT: two (both in code).
+THE CUT: waiting on the owner's word (every gate leg green on 864f1572).
