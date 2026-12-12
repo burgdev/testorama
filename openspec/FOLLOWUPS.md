@@ -32275,3 +32275,32 @@ image with the tag alone). THE ROSTER: none running; none errored. THE
 BOX: load nought; /home 85 percent; the demo 200 on 8670 serving the
 dist's own bundle (the narrow-tier batch live); the sleep inhibitor
 held; the tree clean and pushed (864f1572).
+
+## Beat (04:09, Dec 12, the board): the board empty and clean; THE CUT waiting on the owner's word (every gate leg green on 864f1572); TWO SPECS OPENED from the queue (the compare shell's contrast with the gate's cut 7a; the inline cancels' composition guard)
+
+THE BOARD: none of mine running before the two specs; none errored;
+every agent of the wave archived; no open change; the tree clean and
+pushed (49ebc8a3); the demo 200 on 8670 serving the dist's own bundle;
+the sleep inhibitor held; two stale slot files removed; /home 86 percent
+(the threshold 88: the scratch root at 69 GB of two days' lanes; the
+cleanup helper armed for 88: not run). THE CUT: READY (the beat of
+03:40): every leg of the Tier-3 gate green on the cut's tree; the tip
+864f1572; the version proposed v0.1.0-alpha.1; the notes drafted;
+waiting on the owner's three words. THE PIPELINE, MEANWHILE (the queue
+does not wait for the cut: landings after it go to the next alpha): TWO
+SPECS OPENED on GLM-5.4, disjoint: (1) fix-compare-shell-contrast
+(A16's batch of THREE: the set-base verb's step-up on the shell's raised
+rail at 5.20 light and 5.60 dark muted; the history rows' hover wash at
+4.72 light and 4.05 dark, under AA in the dark; THE GATE's CUT 7a lifted
+whole from the archived change's section 8: the own-background
+exemption narrowed, its pins and delta sentence, unblocked by the two
+sites' step-ups; the known list empty and staying empty); (2)
+fix-inline-cancels-composition-guard (the queue's line of Dec 10: the
+sites MEASURED FIRST and each ruled an inline cancel (the guard), a
+layer close (struck: the engine's alone) or the keymap's own scope (the
+engine's, untouched): the dashboard board's keep-editing key, the report
+view's handler, the results sidebar's menu close, the defect header's
+cancel-rename, the consequence strip, the custom pattern editor's accept
+toggle, the milestones table's two sites found or proven gone; the law
+landed Dec 11 by the picker batch). THE ROSTER: RUNNING two (the two
+specs on 5.4). IN FLIGHT: two (in spec).
