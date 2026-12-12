@@ -35057,3 +35057,33 @@ refuse) -> the PR's full run on the newest head (the sharded gate with
 the bundle on its server legs, the fast path, the test batch's fixes)
 -> green -> the pre-cut train check with the UTC sweep -> the owner's
 merge -> the cut. THE RUNNERS still refusing (billing: the owner's).
+
+## Beat (17:09, Dec 12, the board): the quiet window taken (one review writing, the box idle): THE PRE-CUT TRAIN STARTED on the release candidate (c8f15816): the landing check, then the whole battery under UTC (the master's task of the runner-exposed batch); nothing else changed
+
+THE ROSTER: RUNNING one (the runner-exposed batch's code review on
+GLM-5.4, writing at 17:06); parked: the gates lane and the batch's lane
+(both until their changes close); none errored; no report unledgered.
+THE BOX: up a week and three hours; load under one (the lanes idle);
+/home 81 percent; 18 GiB free of 31; the demo 200 on 8670 serving the
+dist's own bundle (index-DZRVP9rr.js); the sleep inhibitor held; no
+stale compile-slot file; one server on the box (the demo). THE TREE:
+clean at c8f15816 and pushed. THE PR: eight checks refused at start
+(billing: the owner's) and fifteen skipped behind the refused plan job
+(the fast path's dependencies): the owners' decision unchanged. THE
+MASTER's USE OF THE QUIET WINDOW (A15, A17: one committed-tree check per
+landing train; the spec's task 7.1: the master's pre-cut gate): THE
+PRE-CUT TRAIN `precut1` STARTED on c8f15816 (the tip with all three of
+the day's changes landed: the attachment fix closed, the gates batch's
+five rounds and its delta fold, the runner-exposed batch's landing):
+the landing check first (the builds by hand with the embedded bundle,
+the visual cells on a clean seed, the journeys, the whole unit suite,
+the flocked lint), THEN THE WHOLE BATTERY UNDER `TZ=UTC` in the same
+clone (tier one by `just test`, the tier-two race battery by
+`just _test-tier2`, the web unit suite), each leg's exit code written to
+the summary; a helper of the master's (`pre-cut-check.sh`: its first
+start dropped the name argument to the landing check and died before
+any work: mended and restarted within the minute). IF the code review
+approves with nought defects, this train IS the release tip's check;
+if a fix round lands, the train runs again on the new tip (the law: a
+fix round answers the review, the committed tree is re-checked). NO
+USAGE LIMIT on the model pool. NOTHING ELSE OWED.
