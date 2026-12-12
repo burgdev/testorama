@@ -33996,3 +33996,66 @@ the probe's fail-closed road; the deltas). THE ROSTER: RUNNING three on
 GLM-5.4 (the security suite's implementation; the attachment's round 1;
 this code review); the gates lane parked until its close. IN FLIGHT:
 three (all in the release's service).
+
+## Beat (13:46, Dec 12): THE ATTACHMENT FIX's SPEC FIX-FIRST IN ROUND 1 (a NEW logic defect found by the review: seven image-URL vectors pass the sanitizer and beacon on open); the fix round with the lane; the gates batch's PR checks read
+
+THE SPEC REVIEW (GLM-5.4; the security tier as the opus tier, taken as
+PRE-REVIEW; live Chromium 156 through the REAL sanitizer and the real
+ECharts registry on its port): FIX-FIRST, four items. F1 (HIGH: A NEW
+LOGIC DEFECT: THE HOLE THE FIX WOULD HAVE LEFT): SEVEN canvas and
+richText IMAGE-URL VECTORS pass sanitizeOption unchanged and fire live
+HTTP requests through the canvas image loader: a series' symbol
+(`image://`); the root background's image; THE HARDENED RICHTEXT
+TOOLTIP's OWN background image; axis-label and label rich-text
+backgrounds; item colours and the root colour array's image patterns;
+legend icons and dataZoom handles; and protocol-relative and bare-
+relative paths: same-origin beacons LIVE under the strict CSP with
+nought CSP errors and under the nginx posture; cross-origin live under
+nginx and with img-src errors under the strict posture; SIX OF SEVEN ON
+OPEN WITH ZERO HOVER. THE FIX THE SPEC MUST STATE: refuse `image://`
+strings and own image objects (the canvas image creator's two sole entry
+points: nought uses in the source or the tests: a refusal is free) at
+every depth; the delta updated; unit and three-CSP browser pins; the
+drop-image-url-guard mutant red. F2 (MEDIUM: BREAKS WHEN BUILT): the
+security harness discards a component's style block and sizes three
+selectors alone: the chart's element and its frame at nought by nought:
+the spec's forbidding of the harness cannot stand: include the harness's
+chart-sizing style in the zone (after the suite's repair: nought
+conflict) or rule an injected style and a beacon route in the e2e file:
+to choose and align. F3 (MEDIUM: A MUTANT GAP): theme-before-sanitize
+does not red the unit pin as written (the theme's hex defaults JSON-
+safe: the sanitizer moved after the merge passes every current check)
+and is absent from the tasks: pin the SINGLE sanitizer call on the
+unmerged input at parse with nought re-calls on a theme flip; the
+mutant logged. F4 (LOW): the real-server contingency across all three
+CSP modes with the delta aligned; the sequence guard re-checked after
+the awaited blob text (a race); the walk's amplified worst case
+recorded at its true weight (about 1.16 and 1.08 seconds on a 510 KiB
+input: a synchronous freeze over a second: a returned MEDIUM denial-of-
+service item for the alpha). VERIFIED CLEAN (kept): the hardened
+formatter in richText mode (its template never JS-evaluated: nought
+injection, nought beacon, nought JS, nought CSP error; the chart and
+its canvas text painted in all three modes); the refusal's copy and the
+reader's road; the Attachments tab's letter; the deltas lost nought.
+The reviewer archived. THE FIX ROUND with the spec's lane (its clone
+reset onto the tip; the deltas through its rooted assembler; A4 kept).
+THE PR's CHECKS on the gates batch's head (c8f43cef): FOUR PASS (the web
+job: the lint with v2.15.0 ran clean and the web suite fit the runner;
+the security gates: all of them; the dependency review by its probe;
+the self-test); THREE RED, each read in its own words: (a) `ci`: every
+setup step green, the failure INSIDE the Tier-2 check: the race-slot
+GUARD refuses a two-vCPU runner (its rule: race workers times slots at
+most half the cores: the defaults five and two make ten against one:
+the job sets neither): a config item for the gates batch's fix round
+(RACE_P one, RACE_SLOTS one: the gate then serial on the runner);
+(b) CodeQL, both languages: `Advanced Security must be enabled for
+this repository to use code scanning`: the SAME KEY as the dependency
+review's (a private repo's paid setting): the owner's; or the job
+skips gracefully until then (the fix round); (c) the security browser
+suite: expected until its repair lands (in code). THE GATES BATCH's
+train check: its builds and cells green, its journeys running. THE ROSTER: RUNNING three on GLM-5.4 (the security suite's
+implementation; the gates batch's code review; this fix round); the
+gates lane parked until its close. IN FLIGHT: three (all in the
+release's service). FOR THE OWNER: the attachment's fix is one round
+longer and the better for it: the spec now closes the image-URL road
+the first letter missed.
