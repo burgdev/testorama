@@ -35447,3 +35447,60 @@ proof; this batch: in spec). THE BOARD otherwise unchanged: the PR
 waiting on the owner's billing (the eleventh hour); the demo on its own
 bundle (the micro's copy lands on it after the train stands); Claude's
 weekly limit until 23:00 tonight.
+
+## Beat (02:48, Dec 13): THE MECHANICS BATCH 4 SPECIFIED AND COMMITTED (two items measured: the TLS listener's hole CONFIRMED at the product; the seed test's cause a cross-package port steal that FALSE-GREENED a health wait); its round 1 opened; THE PRE-CUT TRAIN's second battery: one red, the hammer test (a known load-class test whose oracle is throughput: STEERED INTO THE BATCH as item 3)
+
+THE SPEC LANE's MEASURES (its clone, committed at 8732e5e3: five files,
+581 lines; the deltas on server-ops and test-strategy by the assembler's
+own exit code: lost nought): ITEM 1, THE TLS LISTENER: THE MASTER's
+HYPOTHESIS CONFIRMED AND WORSE: on the tip a serve already cancelled
+BINDS when the address is numeric: the TLS listener bound, the plain
+listener bound, the redirect listener reached the bind call: the law (a
+cancelled serve refuses the bind) held only by INCIDENT (the standard
+library consults the context only in name resolution); the first pass's
+race reproduced at TWO OF TWO THOUSAND under concurrent localhost
+lookups (the resolver's singleflight on an uncancelled group context and
+Go's random select between done and result); a sketched guard (a select
+on the context's done with a default before the listen: eleven
+nanoseconds) refused all four address shapes and bound NOUGHT of two
+thousand: THE SHAPE: a small product fix (one helper wired to the three
+bind sites) with its own delta on the cited requirement, and the test
+pinning the hardest case (a numeric address: which today's test cannot).
+ITEM 2, THE TWO-AT-ONCE SEED: THE CAUSE neither the seed script (its
+runs send nought health probes: the full request trace) nor the stub's
+routes: a CROSS-PACKAGE PORT STEAL: the e2e package's tests (about
+forty-five server boots a run over freed ports, in the same wave beside
+the devtool package) hold a freed port UNBOUND for hundreds of
+milliseconds; a controlled replay: a foreign listener took the port, the
+harness's health wait got `200 OK` from the STRANGER and FALSE-GREENED
+while the harness's own server had died on `address already in use`; the
+stub recorded the stranger's probe: the second pass's exact failure. THE
+SHAPE: tests only: atomic port-zero binds across six e2e test files (the
+server picks its own port: no gap), a shared health wait that peeks the
+exit and reads the body's status, a banner-first wait, a stub answering
+unknown routes with 404 and recording the user agent, an AST guard
+against any freed-port server boot; the returns named (the thin server's
+own serve, the synthetic audit harness). THE QUIETER FINDING named for
+the ledger: a green e2e run could, by that road, have been proving a
+foreign server: the batch closes it. ROUND 1 OPENED (GLM-5.4: the opus
+tier by A6 for a spec that carries a product change; by measure: every
+OTHER bind in the product on a cancellable context; the helper's home
+against the thin client's closure law; the false-green reasoning; the
+stub's unlisted-request measure on the tip; the deltas' exit codes).
+THE PRE-CUT TRAIN's SECOND BATTERY (the race battery under UTC): 62
+packages ok, ONE red: `TestIPRateLimitHammerIntegration` (33.7 s): its
+words: 720 hammering requests never hit the pre-auth per-IP cap of 600 a
+minute: nought 429: under the load of the spec lane's probes the
+requests outlasted the window: A KNOWN LOAD-CLASS TEST (ledgered on Dec
+6 among nine) whose ORACLE IS THROUGHPUT: THE MASTER's RULING: it
+cannot stay queued: the PR's gate runs the server battery on two-vCPU
+runners under the race detector, where the same requests are slower
+still: the gate would redden on it BY DESIGN: STEERED INTO THE BATCH as
+ITEM 3 (a second commit on the spec's branch: the measure under a small
+GOMAXPROCS and under contention; the limiter's configuration read; the
+shape by the measure: a configured cap, an injected clock, or a small
+testability seam with its delta and mutants; the law: no widened
+deadline, no retry, no skip). The web unit suite under UTC still to
+come on the train. THE ROSTER: RUNNING two on GLM-5.4 (the batch's
+review; the batch's lane on item 3). IN FLIGHT: two (the gates batch:
+approved, awaiting the PR's proof; this batch: in spec and review).
