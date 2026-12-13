@@ -36436,3 +36436,22 @@ alone (not a required check): the owner dismisses them with the
 written reasons after the merge. THE RUNNERS: read at this beat (the
 command's output above). THE OPUS CONFIRMATION at the wake (23:27)
 reads both changes' rulings.
+
+## Beat (17:07, Dec 13, the board): NOTHING LANDED; three lanes running on the 5.4 pool's cap (the Go sweep's spec; the SPA's twelve; the docs' tags and the README's serve); the runners on the newest head restarted by the last ledger push (9 pass, 16 running, CodeQL's check the red); THE PUSH OF THIS BEAT WITHHELD until the multi-arch docker job reports (a push restarts the run it belongs to); the box at the lanes' load; the demo on its own bundle; the tree clean
+
+THE ROSTER: RUNNING three on GLM-5.4 (the pool's cap): the triage lane
+writing the Go sweep's spec; the SPA lane measuring its twelve; the docs
+lane on the tags, the README's `serve` and its page-by-page read. NO
+report unledgered. THE RUNNERS on the newest head (a ledger push
+restarts the run each time: the minutes free, the restarts a noise
+while three changes are still to land): 9 pass, 16 running, the
+CodeQL check the one red. THE MASTER's HAND for this beat: the ledger
+beat COMMITTED and its PUSH WITHHELD until the docker job (`pr`: the
+multi-arch build-only check the new label woke) has reported: a push
+would cancel that run: the push follows the job's word or the next
+landing, whichever comes first. THE BOX: up a week, a day and three
+hours and a half; load 3.6 (the lanes); /home 79 percent; the demo 200
+on its own bundle; the sleep inhibitor held; two stale compile-slot
+records of finished builds swept. THE TREE: clean at 7a954673 and
+pushed (before this beat). CLAUDE's weekly limit until 23:00 (the wake
+at 23:27). NO USAGE LIMIT on the GLM pool. NOTHING ELSE OWED.
