@@ -36550,3 +36550,166 @@ intermittent the runners have shown (with the server shard's red on a
 cancelled run: unread: watched on the next runs). THE ROSTER: RUNNING
 two (the Go sweep's review and the SPA's twelve on 5.4). IN FLIGHT:
 three (the gates batch; the Go sweep; the SPA sweep).
+
+## Beat (HELD, Dec 13, ~17:50): THE SPA's TWELVE MEASURED (nought a hole today: one local edge, nine URL-hygiene leaks, a DOM id's randomness, a dead escape); their spec committed and in round 1
+
+THE MEASURE (GLM-5.4; probes in its own clone; the SARIF read whole):
+the TEN property injections all take their keys from the BROWSER URL's
+query (free text through vue-router's parser), never from an API field,
+and all land on fresh object literals: ONE site with a real LOCAL edge
+(`BoardWidgetView.vue`'s back link: the raw value kept: an own
+`__proto__` key mutates the local object's prototype and leaks into the
+link: measured); NINE inert for pollution (a primitive string value
+makes the `__proto__` setter a no-op: `({}).polluted === undefined`
+measured with real mounts) but leaking URL junk (`?constructor=x`
+serializes native function text into a back link: a hygiene bug, not
+XSS); the insecure randomness: a DOM/ARIA id prefix (never persisted,
+never sent: a one-line `useId()` fix matching seventeen siblings); the
+identity replacement in the RSQL highlighter: an escape that replaces
+`=` with itself: a no-op on today's nine operators and a `SyntaxError`
+the day one with a regex metacharacter is added (proved: an
+`escapeRegExp` fix). THE SHAPE: one exported guard for safe query keys
+with each builder on a `Map` and `Object.fromEntries`; three MODIFIED
+deltas (the shell's Zen mode, the dashboards' focus, the query builder's
+expert mode: the homes the lane judged: the reviewer rules them); A18:
+nought pixels and nought interactions move (every fix in script logic:
+the proof an empty template and style diff): no UI review owed by the
+lane's reading: the reviewer rules that too. THE SPEC COMMITTED at the
+lane's tip (2f07e0f4: eight files; the design 82 lines; the deltas by
+the assembler's exit code: lost nought). ROUND 1 OPENED (GLM-5.4: the
+edge replayed; the guard's precise claim (which of the three names the
+`Map` construction already neutralizes); any unflagged site of the
+class; the hygiene text's landing; the deltas' homes; the assembler's
+home). THE ROSTER: RUNNING two on 5.4 (the Go sweep's review; this).
+THE PUSH STILL WITHHELD (the docker job under emulation).
+
+## Beat (HELD, Dec 13, ~17:55): THE DOCKER CHECK's HUNDRED MINUTES READ (the build stages run under arm64 emulation: the Dockerfiles do not pin the build platform); the gates batch's SIXTH round opened (the stages pinned, timeouts named)
+
+THE FINDING (the master's, by the docker job's own clock): the PR's
+multi-arch build-only job (`pr`), woken by the new label, ran FORTY MINUTES OLD at the
+master's reading (it began at 16:10 UTC: 17:10 by the box's clock: the
+master's first reading took the UTC hour for the local one and overcounted
+by an hour: corrected here): the three Dockerfiles' BUILD STAGES are
+not pinned to the build platform (`FROM node:24-alpine AS webdist`,
+`FROM golang:1.27-alpine AS build`, in the server, the serverless and
+the UI images): for `linux/arm64` buildx runs the node web build and
+the Go toolchain under QEMU emulation on the amd64 runner, twenty times
+slower: the workflow's own comment ("buildx sets TARGETARCH, so both
+platforms build on the amd64 runner") is true for the Go cross-compile
+and false for the stage itself; NEITHER docker job carries a
+`timeout-minutes` (the default six hours): the release's docker job at
+the tag would pay the same hours with nothing to stop a hang. THE FIX:
+the gates batch's SIXTH round (a fresh lane with the records: GLM-5.4):
+the build stages pinned to the build platform in the three Dockerfiles
+(the final stages stay on the target platform: a copy and a base pull:
+nothing executed under emulation); the workflow's comment made true;
+`timeout-minutes` on both docker jobs with the arithmetic; the
+DEVELOPMENT guide a line; a ci-release scenario stating the bound; the
+proof on this box (no arm64 emulation here: the point): a container
+builder building both platforms to an OCI archive in minutes: the amd64
+images smoked; the arm64 manifests and the cross-compiled binary's
+architecture inspected without execution. THE ROSTER: RUNNING three on
+5.4 (the pool's cap: the Go sweep's review; the SPA sweep's review; the
+gates' sixth round). IN FLIGHT: three (the gates batch; the Go sweep;
+the SPA sweep). THE PUSH STILL WITHHELD: the docker job's word first.
+
+## Beat (HELD, Dec 13, ~18:05): THE GO SWEEP's SPEC: ROUND 1 FIX-FIRST on four logic defects and three verbatim-trivial folds (the HIGH replayed LIVE: the Teredo guard's second unguarded field; the jail's containment around both branches; two open changes on one requirement caught in advance); the fix round with the spec's lane
+
+THE ROUND 1 (GLM-5.4; the security tier as PRE-REVIEW): FIX-FIRST. THE
+HIGH REPLAYED LIVE over HTTP on the tip: the backslash id `..\\..\\escape`
+and `../../escape` answer 400 `bad-filename` at the INGEST DOOR (the
+name sanitizer) before storage; THE LIVE LINUX 500s TODAY are a NUL byte
+in the id (passes the name sanitizer AND the key validator: the rename
+fails) and `a/b/../../c` (passes the clean check, crashes the validator);
+`a\\..\\b` and `dir\\file` write a LITERAL backslash on Linux and diverge
+on Windows: the key validator measured accepting six bad keys (a NUL
+byte, backslash traversals, drive prefixes both ways) while refusing the
+forward-slash forms: the Windows binary's shipment confirmed; the walls
+ruled: the key validator the primary (every file and object store method
+passes it), the path's containment the second (sound for a symlinked
+root once it wraps BOTH branches and survives a root ending in a
+separator), the decoder's sanitizer the third. THE TWO ADJACENT: the
+Teredo guard bypassed in THREE forms (the inverted client address, the
+inverted link-local, AND the RFC's server address field: unguarded by
+the dual check): RULED the BLUNT refusal of the whole `2001::/32` range
+(the dual check already refused a fifth of public Teredo clients; nought
+tests expect one to pass); the size parser's fix SOUND at the exact
+boundary. THE SEVENTEEN LEGIBILITY REFACTORS: each ruled (nought
+behaviour change for the order switch, the allocation hints, the
+integer bound, the path containment; a benign encoding delta in the
+404; a deliberate hardening on hand-built configs for the redirect
+guards: its letter to say so). THE CONFIG's THREE RULINGS: the tests
+path never shipped (the SPA's bundle built from its source alone; nought
+`pull_request_target` workflows: no privilege to gain); the log
+exclusion SOUND (three handlers probe: one line each: newlines and
+escapes quoted in messages and attributes alike; nought raw-line loggers
+in the product code: one phrase of the comment corrected); the
+assembler INSIDE the change LAWFUL by the layout check but NOT the
+house's shape (nought of 376 archived changes commit one): a fold. THE
+DELTAS by the assembler's exit code: nought; the attachment fix's four
+scenarios kept whole; AN OVERLAP CAUGHT: the open gates batch ALSO
+modifies `security :: Ingested content is untrusted` (its TorMarkdown
+scenario): the second to archive re-derives against the post-archive
+main spec: the delta drift rule by name. THE FOUR DEFECTS and the three
+folds with the spec's lane as a second commit; round 2 to follow. The
+reviewer archived. THE PUSH STILL WITHHELD (the docker job).
+
+## Beat (HELD, Dec 13, ~18:15): THE GO SWEEP's FIX ROUND COMMITTED (191726ab: the four defects and three folds; six requirements MODIFIED: lost nought; the assembler moved to the lane's logs); ROUND 2 opened on the re-check tier
+
+THE SECOND COMMIT on the spec's branch (the first untouched): the
+Teredo range refused whole (the deny list) with all four forms pinned
+and the mutant named; the jail's containment around BOTH branches of
+the path builder with the root's separator not doubled; the triage's
+story of the HIGH as Linux lives it (the ingest door's 400; the two live
+500s; the literal-backslash divergence; the Windows binary's escape);
+the plugin directory's pin with a symlinked root and a non-existent
+candidate; the redirect guards' letter aligned with their mutant and
+scenario; the overlap with the gates batch written with the delta drift
+rule and the second archiver's re-derivation required. THE FOLDS by
+grep: the assembler OUT of the change (five references updated, nought
+stale) into the lane's logs; `tus-staging` and the SSRF test symbol
+cited; the log-exclusion phrase replaced in six places with nought
+stale; the three globs single-quoted. THE DELTAS by the assembler's
+exit code: nought; failure lines nought; lost nought (six MODIFIED
+requirements across three capabilities). ROUND 2 OPENED (GLM-5.3: the
+four fixed spots; the Windows claim's support ruled: a reproduction or
+a construction named as such; the deltas' exit codes; the folds' greps).
+THE ROSTER: RUNNING three (the SPA sweep's review and the gates' sixth
+round on 5.4; this round 2 on 5.3). THE PUSH STILL WITHHELD.
+
+## Beat (HELD, Dec 13, ~18:25): THE GO SWEEP's SPEC: ROUND 2 APPROVED-WITH-FOLDS (no new logic defect: the Windows claim ruled true BY CONSTRUCTION, not by reproduction: the triage to say so at three sites); the fold applied and the spec LANDED (74bb3a75); the implementation opened with the spec's lane
+
+THE ROUND 2 (GLM-5.3; the re-check tier by A6; the four fixed spots):
+APPROVED-WITH-FOLDS: each spot true and complete against round 1's
+defect text (the Teredo range refused with all four forms pinned and the
+overrides verified in the code; the jail's containment read sound by the
+reviewer's own construction: a root of `/` contained, a vanishing key
+refused, the blob branch inside; the plugin and redirect pins aligned
+with their scenarios; the overlap with the gates batch written with the
+delta drift rule). THE WINDOWS CLAIM RULED: true by construction from
+the key grammar and the OS's path rules (nought Windows run on this
+box): the spec never said which: THE FOLD (verbatim-trivial: one phrase
+at three sites of the triage: `by construction from the key grammar and
+Windows path rules, not by reproduction (no Windows run on this box)`).
+THE ROUND-1 FOLDS verified on the tip by the reviewer's own grep; the
+deltas by the assembler's exit code at nought (six MODIFIED: lost
+nought; the attachment fix's scenarios whole; every added scenario
+behavioural); the design 102 lines; A18 (nought `web/src`). THE MASTER's
+LANDING: the fold applied by exact replacement (three sites; the
+qualifier present three times); the gates each green on the staged tree
+(the assembler absent from the change; nought stale phrase; the globs
+single-quoted; the deltas check rc nought; validate; the vocabulary;
+typos; nought outside the change; nought overlap); LANDED (74bb3a75:
+seven files). THE IMPLEMENTATION OPENED with the spec's lane (A7): the
+cells first (the six bad keys; the two live 500s over HTTP; the literal
+backslash; the listing's anchors; the plugin symlink; the Teredo forms;
+the parser's wrap), then the fixes as the spec says, the seventeen
+legibility refactors, the CodeQL config, every mutant red, nought lines
+under `web/src`. THE CLOCK CORRECTED (the master's own): the docker
+job's timestamps are UTC: forty minutes old at the reading, not a
+hundred: the gates' sixth round steered with the true clock and the
+per-image measures to take. THE ROSTER: RUNNING three (the SPA sweep's
+review and the gates' sixth round on 5.4; the Go sweep's implementation
+on 5.4: the pool's cap). THE PUSH STILL WITHHELD (the docker job on its
+second image). UNPUSHED LOCALLY: the docs landing, its archive, the held
+beats, the Go sweep's spec.
