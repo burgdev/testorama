@@ -36765,3 +36765,62 @@ THE TREE: clean at 9317cd6f; FIVE commits held: the docs landing, its
 archive, the Go sweep's spec, the held beats. THE ROSTER: RUNNING three
 on GLM-5.4 (the pool's cap); none errored. CLAUDE's weekly limit until
 23:00 (the wake at 23:27). NO USAGE LIMIT on the GLM pool.
+
+## Beat (HELD, Dec 13, ~18:20): THE SPA SWEEP's FIX ROUND COMMITTED (64396f57: fourteen sites of the class in thirteen files; the thirty spread sites returned by name; the guard's claim exact with the overclaim gone; the deltas re-homed: one ADDED, one MODIFIED, one deleted); ROUND 2 opened on the re-check tier
+
+THE SECOND COMMIT on the spec's branch (the first untouched): the two
+unflagged sites absorbed into the class, the zone, the mutant and the
+triage; the thirty-odd spread sites across fifteen files RETURNED by
+name as a distinct class; the guard's claim split as round 1 measured
+it (the construction clears the sinks and prevents the prototype's
+mutation; the `__proto__` drop load-bearing at the router; the other
+two keys hygiene and legibility) with the overclaim gone and the
+upstream parser's residual leaks named so the promise is bounded to
+three keys; the deltas re-homed (the shell's ONE ADDED behavioural
+requirement with bare spread forwards excluded; the dashboards'
+MODIFIED stripped of mechanics; the query builder's deleted with its
+pin kept); the A18 proof tightened (the script hunks audited with a
+pixel pair or the master's waiver). THE FOLDS by grep (the assembler
+out of the change with nought stale references; the sibling count; the
+mutant's reach; the devtool's entries). THE DELTAS by the assembler's
+exit code: nought; lost nought. ROUND 2 OPENED (GLM-5.3: the four
+fixed spots; the spread exclusion's truth confirmed by a probe or the
+record; the deltas' exit codes). THE ROSTER: RUNNING three (the Go
+sweep's implementation and the gates' sixth round on 5.4; this on 5.3).
+THE PUSH STILL WITHHELD (the docker job).
+
+## Beat (HELD, Dec 13, ~18:25): THE SPA SWEEP's SPEC: ROUND 2 APPROVED (no fold, no new logic defect: the spread exclusion proven by a probe against the real router); the spec LANDED (58269145); the implementation opened with its lane; the docker job on its third image
+
+THE ROUND 2 (GLM-5.3; the re-check tier by A6; the four fixed spots):
+APPROVED: fourteen sites counted (thirteen files); the thirty-odd
+spread sites returned by name; the guard's claim exactly as measured
+with the overclaim gone (nought hits for its phrases) and the upstream
+parser's residuals named; the deltas re-homed (the shell's ONE ADDED
+requirement with nought mechanics in its letter; the dashboards'
+MODIFIED stripped; the query builder's delta absent with its pin kept);
+the A18 proof tightened. THE SPREAD EXCLUSION PROVEN: a probe against
+the installed router: the parser's output carries nought own
+`__proto__` key; a spread copies the own keys only; the target's
+prototype stays the object prototype; the spread operator never invokes
+the setter: TRUE for all thirty-one sites in the fifteen files (every
+one spreads the parser's output) and honest (a spread still serializes
+the constructor text: why the return by name stands). THE DELTAS by the
+assembler's exit code: nought; one ADDED (the shell, 190 words) and one
+MODIFIED (the dashboards: 440 to 542: base whole); lost nought;
+disjoint from the Go sweep's and the gates batch's. THE MASTER's LANDING
+(each gate by its own word on the staged tree): the query builder's
+delta absent; the assembler absent from the change; nought mechanics in
+the shell delta; nought overclaim phrases; the deltas check rc nought;
+validate; the vocabulary; typos; nought outside the change; nought
+overlap. LANDED (58269145: six files). THE IMPLEMENTATION OPENED with
+the spec's lane (A7): the cells first (the local prototype mutation and
+its leak; the constructor text in a back link; the dead escape's throw),
+then the guard across the fourteen sites on a map, the `useId()` and
+the `escapeRegExp` one-liners, every mutant red, the A18 audit of every
+script hunk. THE DOCKER JOB: the server image in forty-two minutes, the
+UI image in twenty-four (both architectures under emulation), the
+serverless image building: the full per-image times near. THE ROSTER:
+RUNNING three on 5.4 (the pool's cap: the Go sweep's implementation;
+the gates' sixth round; the SPA sweep's implementation). UNPUSHED:
+seven commits (the docs landing and archive; the Go sweep's spec; the
+SPA sweep's spec; the held beats).
