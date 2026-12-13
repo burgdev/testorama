@@ -4,16 +4,31 @@
 # --8<-- [start:compose]
 services:
   testorama:
-    image: ghcr.io/burgdev/testorama:latest
-    command: serve --config-dir /etc/testorama
+    image: ghcr.io/burgdev/testorama:v0.1.0-alpha.1
+    command: serve
+    depends_on:
+      volume-perms:
+        condition: service_completed_successfully
     volumes:
+      - testorama-data:/data
       - ./config:/etc/testorama:ro          # carries volumes.yaml
       - ./watch:/watch                      # the mapped dirs live here
     environment:
+      TESTORAMA_ADDR: 0.0.0.0:8080
+      TESTORAMA_CONFIG_DIR: /etc/testorama
       TESTORAMA_DB: sqlite:///data/testorama.db
       TESTORAMA_STORAGE: fs:///data/objects
-      TESTORAMA_AUTH: none                  # loopback/intranet posture
-    ports: ["8080:8080"]
+      TESTORAMA_AUTH: none                  # loopback trial posture
+      TESTORAMA_AUTH_INSECURE_BIND: "1"
+    ports: ["127.0.0.1:8080:8080"]
+
+  # one-shot: named volumes are created root-owned and the server runs
+  # as nonroot (uid 65532) — hand the data volume over once per up
+  volume-perms:
+    image: alpine:3.21
+    command: ["chown", "-R", "65532:65532", "/data"]
+    volumes:
+      - testorama-data:/data
 
   # Your CI job (or Jenkins agent) writes allure results straight into
   # the shared volume; the watcher ingests them as they settle.
@@ -23,4 +38,7 @@ services:
       - ./watch/acme-nightly:/work/allure-results
     environment:
       ALLURE_RESULTS_DIR: /work/allure-results
+
+volumes:
+  testorama-data:
 # --8<-- [end:compose]

@@ -25,7 +25,7 @@ questions.
 | `404 project-not-found` on upload | `TESTORAMA_AUTO_CREATE_PROJECTS=false` is on: create the project explicitly (admin API or the UI's New project). |
 | `409 testrun-closed` | The run is closed; late batches are rejected and quarantined. Send results as a new test run (new external ref). |
 | Files show `quarantined` in the batch receipt | Read the `detail`: unparsable files are parked under the run's `quarantine/` prefix, never silently dropped. See [Monitoring](monitoring.md). |
-| A CI fleet shares one IP and trips 429s | The pre-auth per-IP cap (120/min); raise `TESTORAMA_IP_RATE_PER_MIN` for local load. |
+| A CI fleet shares one IP and trips 429s | The pre-auth per-IP cap (600/min); raise `TESTORAMA_IP_RATE_PER_MIN` for local load. |
 
 ## Login and auth
 

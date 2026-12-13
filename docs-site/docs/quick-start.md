@@ -18,8 +18,11 @@ release binary.
 
 
 Download the archive for your platform from the
-[releases page](https://github.com/burgdev/testorama/releases),
-unpack it, and start the server:
+[releases page](https://github.com/burgdev/testorama/releases) (stable
+`vX.Y.Z` releases publish archives there; during prereleases such as
+`v0.1.0-alpha.1`, binaries attach to the release workflow run instead,
+or use the Docker tab or build from source), unpack it, and start the
+server:
 
 ```console
 $ ./testorama serve --addr 127.0.0.1:8080
@@ -42,8 +45,13 @@ $ docker run -d --name testorama -p 127.0.0.1:8080:8080 \
     -e TESTORAMA_STORAGE=fs:///data \
     -e TESTORAMA_ADDR=0.0.0.0:8080 \
     -e TESTORAMA_AUTH_INSECURE_BIND=1 \
-    ghcr.io/burgdev/testorama:latest serve
+    ghcr.io/burgdev/testorama:v0.1.0-alpha.1 serve
 ```
+
+**Tag policy:** prereleases (`vX.Y.Z-alpha.N`, `-beta.N`, `-rc.N`) publish
+their exact tag only; `:edge` updates from `main` after a
+`BUILD:docker`-labeled merge (or a manual `add_edge` workflow run);
+`:latest` and `X.Y` are published from the first stable `vX.Y.Z` release.
 
 The container must bind `0.0.0.0` for the port mapping to see it, and
 auth is off for this local trial, so the port is published to your
@@ -59,11 +67,11 @@ boot; there is no extra setup step to forget.
 
 ## 2. Push a real test suite
 
-Testorama ships an example pytest suite: 16 test items covering every
-result status (stable passes, a deliberate failure, a broken test, a skip,
-a flaky test with retries), a parameterized matrix, and attachments of
-every flavor. The failures are shipped on purpose, so your very first run
-has something to triage.
+Testorama ships an example pytest suite: 21 test items covering every
+result status (stable passes, deliberate failures, broken tests, a skip,
+a flaky test with retries), a parameterized matrix, deep step trees, and
+attachments of every flavor. The failures are shipped on purpose, so your
+very first run has something to triage.
 
 Open a second terminal, in the directory where you unpacked the
 release, and put the binary on `PATH` for this session (Docker users:
@@ -104,11 +112,11 @@ testorama run — uv run --directory examples/demo/tests/python pytest
 watching …/examples/demo/tests/python/.allure-results → http://127.0.0.1:8080 (project demo, ref local#1)
 testorama run: project project=demo source=flag or env
 testorama run: testrun testrunId=run_01M7… lifecycle=live
-… pytest runs the 16-item suite; the three deliberate failures print their tracebacks …
-=================== 3 failed, 12 passed, 1 skipped in 0.07s ====================
+… pytest runs the 21-item suite; the deliberate failures and setup error print their tracebacks …
+=============== 4 failed, 15 passed, 1 skipped, 1 error in 0.28s ===============
 testorama run: globals message=captured exit code + output tail as run-level globals artifacts=3 testrunId=run_01M7…
-testorama run: uploaded 51 files in 2 batches
-testorama run: finish testrunId=run_01M7… lifecycle=finished verdict=failed counters=passed=12 failed=2 broken=1 skipped=1 unknown=0 total=16 flaky=0
+testorama run: uploaded 63 files in 2 batches
+testorama run: finish testrunId=run_01M7… lifecycle=finished verdict=failed counters=passed=15 failed=3 broken=2 skipped=1 unknown=0 total=21 flaky=0
 testorama run: exit exitCode=1 signaled=false signal=0 durationMs=763
 exit code 1 after 763ms
 ```
@@ -119,8 +127,8 @@ What just happened:
   auto-provisions the project), results streamed in live while pytest
   ran, and the run finished with the suite's exit code. The `exit code 1`
   is the suite's own failure, passed through.
-- pytest's `3 failed` = Testorama's `2 failed + 1 broken` (allure-pytest
-  separates assertion failures from unexpected exceptions). The flaky
+- pytest's `4 failed` + `1 error` = Testorama's `3 failed + 2 broken` (allure-pytest
+  separates assertion failures from unexpected exceptions and fixture setup errors). The flaky
   test drew a pass in this run (`flaky=0`); when its dice strike, the
   failed attempt and its passing retry collapse into one case flagged
   `flaky`. Re-running the same command (same `-R local#1`) adds attempts

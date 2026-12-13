@@ -6,12 +6,15 @@ Serverless Containers (the canonical example), Google Cloud Run, Azure
 Container Apps, or anything that speaks `PORT` + HTTP probes.
 
 The flavor is the `testorama-srv` image (the binary inside is
-`testo-server`); same tag policy as the main image (`vX.Y.Z`, `X.Y`,
-`latest`, `edge`).
+`testo-server`), following the same tag policy as the main and
+`testorama-ui` images: prereleases (`vX.Y.Z-alpha.N`, `-beta.N`, `-rc.N`)
+publish their exact tag only; `:edge` updates from `main` after a
+`BUILD:docker`-labeled merge (or a manual `add_edge` workflow run);
+`:latest` and `X.Y` are published from the first stable `vX.Y.Z` release.
 
 ```sh
 docker build -f Dockerfile.srv -t testorama-srv .
-# or: ghcr.io/burgdev/testorama-srv
+# or: ghcr.io/burgdev/testorama-srv:v0.1.0-alpha.1
 ```
 
 ## What the flavor drops, and keeps

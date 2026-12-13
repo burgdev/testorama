@@ -8,7 +8,7 @@ reference is [generated](../reference/plugins.md).
 ## Enable the plugin host
 
 Plugins are **off** until a `plugins.yaml` in the config dir enables
-them (`TESTORAMA_CONFIG_DIR`, default `/etc/testorama`):
+them (`TESTORAMA_CONFIG_DIR`, unset by default; for example `/etc/testorama`):
 
 ```yaml
 enabled: true

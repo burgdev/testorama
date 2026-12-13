@@ -103,7 +103,7 @@ redacted values out so sourcing cannot poison the real `TESTORAMA_DB`.
   [Database and storage](database-storage.md))
 - GC and job cadence (`TESTORAMA_GC_INTERVAL`, `TESTORAMA_GC_AT`,
   `TESTORAMA_QUOTA_INTERVAL`)
-- `TESTORAMA_IP_RATE_PER_MIN`, the pre-auth per-IP cap (default 120;
+- `TESTORAMA_IP_RATE_PER_MIN`, the pre-auth per-IP cap (default 600;
   raise it when a CI fleet shares one IP, `0` keeps the default, a
   negative value disables the limiter with a loud boot warning)
 

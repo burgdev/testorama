@@ -1,6 +1,6 @@
 # Install
 
-Testorama is one static binary (~56 MB with the web UI and report
+Testorama is one static binary (~67 MB with the web UI and report
 viewer embedded; distroless container image, no
 shell, runs as uid 65532). Pick a shape: the release binary for a quick
 look, Docker for a durable single box, or the compose stack with
@@ -9,8 +9,10 @@ Postgres and single sign-on for a team.
 ## Release binary
 
 Download the archive for your platform from the
-[releases page](https://github.com/burgdev/testorama/releases), unpack,
-and start the server:
+[releases page](https://github.com/burgdev/testorama/releases) (stable
+`vX.Y.Z` releases publish archives there; prereleases such as
+`v0.1.0-alpha.1` ship as tagged container images and workflow-run
+artifacts instead), unpack, and start the server:
 
 ```console
 $ ./testorama serve --addr 127.0.0.1:8080
@@ -47,8 +49,13 @@ $ docker run -d --name testorama \
     -e TESTORAMA_STORAGE=fs:///data \
     -e TESTORAMA_ADDR=0.0.0.0:8080 \
     -e TESTORAMA_AUTH_INSECURE_BIND=1 \
-    ghcr.io/burgdev/testorama:latest serve
+    ghcr.io/burgdev/testorama:v0.1.0-alpha.1 serve
 ```
+
+**Tag policy:** prereleases (`vX.Y.Z-alpha.N`, `-beta.N`, `-rc.N`) publish
+their exact tag only; `:edge` updates from `main` after a
+`BUILD:docker`-labeled merge (or a manual `add_edge` workflow run);
+`:latest` and `X.Y` are published from the first stable `vX.Y.Z` release.
 
 Two bind details matter inside a container:
 

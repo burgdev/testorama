@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" width="96" alt="Testorama logo" />
+  <img src="assets/brand/logo.svg" width="96" alt="Testorama logo" />
   <br />
   <strong>Testorama</strong>
 </p>
@@ -22,7 +22,7 @@ binary: SQLite by default, Postgres and S3 when you grow.
 self-host binary AND the image family (`ghcr.io/burgdev/testorama`,
 `testorama-srv` serverless, `testorama-ui` split); the thin FLAVOR
 binaries share the short prefix as siblings — `testo-client` (CI:
-run/watch/upload + login) and `testo-server` (serverless: serve +
+run/watch/upload) and `testo-server` (serverless: serve +
 jobs) — orthogonal slices shedding the client and server halves of the
 monolith respectively. The `testo` alias rides whatever is installed.
 
@@ -47,19 +47,22 @@ monolith respectively. The `testo` alias rides whatever is installed.
 ## Quick start
 
 ```bash
-# from source (Go 1.24+)
-just build
+# from source (Go 1.27.5+, plus Node 24 + pnpm for the embedded web UI;
+# use `just build` instead for the API/CLI binary without the web UI)
+just web build
 
 # start a server — loopback, no auth, free port, prints the URL
 ./bin/testorama serve
 
 # push your Allure results
-./bin/testorama upload --url http://127.0.0.1:PORT --project my-project \
-    --testrun-ref "$(git rev-parse --short HEAD)" path/to/allure-results/
+./bin/testorama upload --api-url http://127.0.0.1:PORT --project my-project \
+    --testrun-ref "$(git rev-parse --short HEAD)" \
+    --results-dir path/to/allure-results/
 ```
 
 Or run the published image (linux/amd64 and arm64; the data volume must be
-writable by the image's user, hence the one-time `chown`):
+writable by the image's user, hence the one-time `chown`; the entrypoint is
+the bare binary, so `serve` is required):
 
 ```bash
 docker volume create testorama-data
@@ -71,10 +74,15 @@ docker run -d --name testorama \
     -e TESTORAMA_STORAGE=fs:///data \
     -e TESTORAMA_ADDR=0.0.0.0:8670 \
     -e TESTORAMA_AUTH_INSECURE_BIND=1 \
-    ghcr.io/burgdev/testorama:v0.1.0-alpha.1
+    ghcr.io/burgdev/testorama:v0.1.0-alpha.1 serve
 ```
 
-The [install guide](https://burgdev.github.io/testorama/docs/self-hosting/install)
+**Tag policy:** prereleases (`vX.Y.Z-alpha.N`, `-beta.N`, `-rc.N`) publish
+their exact tag only; `:edge` updates from `main` after a
+`BUILD:docker`-labeled merge (or a manual `add_edge` workflow run);
+`:latest` and `X.Y` are published from the first stable `vX.Y.Z` release.
+
+The [install guide](https://burgdev.github.io/testorama/self-hosting/install/)
 covers Postgres, S3, authentication and the reverse proxy.
 
 No results handy? Run the bundled demo suite straight through the
@@ -84,9 +92,9 @@ uploads live, and propagates the exit code (needs
 purpose — that's the palette you want to look at):
 
 ```bash
-cd examples/python
-../../bin/testorama run -a http://127.0.0.1:PORT -p demo \
-    -d .allure-results -- uv run pytest
+./bin/testorama run -a http://127.0.0.1:PORT -p demo \
+    -d examples/demo/tests/python/.allure-results \
+    -- uv run --directory examples/demo/tests/python pytest
 ```
 
 Open the printed URL, click through to your project — done. Authentication,

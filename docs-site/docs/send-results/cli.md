@@ -140,7 +140,7 @@ surface in the web run page, the TUI and the API.
 
 ## The thin client and the bash fallback
 
-- **`testo-client`** (~8 MB vs ~56 MB; the fat binary embeds the
+- **`testo-client`** (~8 MB vs ~67 MB; the fat binary embeds the
   report viewer and web UI and grows with them) carries exactly `run`,
   `watch` and `upload`, same flags and exit codes, built plain for CI
   logs. Both binaries ship in the release archive.

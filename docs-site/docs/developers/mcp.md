@@ -94,7 +94,7 @@ Flags mirror the CLI family, with `TESTORAMA_*` env fallbacks.
   `DELETE /mcp` plus the session id header.
 - Rate limits stack: each `/mcp` request crosses the API's auth
   middleware once, each `tools/call` a second time; the practical
-  cap is the API's pre-auth per-IP bucket (120 req/min, about 60
+  cap is the API's pre-auth per-IP bucket (600 req/min, about 300
   sustained tool calls). Whichever trips first answers `429` +
   `Retry-After`.
 - Behind a proxy on localhost, keep the `Host` header loopback (the

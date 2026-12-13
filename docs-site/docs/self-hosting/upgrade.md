@@ -7,9 +7,9 @@ automatically on boot (forward-only, guarded).
 ## The basic upgrade
 
 ```console
-$ docker pull ghcr.io/burgdev/testorama:1.9.0     # or build your own: docker build -t testorama:1.9.0 .
+$ docker pull ghcr.io/burgdev/testorama:v1.9.0     # or build your own: docker build -t testorama:v1.9.0 .
 $ docker stop testorama && docker rm testorama
-$ docker run -d --name testorama … ghcr.io/burgdev/testorama:1.9.0 serve   # same flags
+$ docker run -d --name testorama … ghcr.io/burgdev/testorama:v1.9.0 serve   # same flags
 ```
 
 (The bare-binary path is the same shape: replace the binary, restart
@@ -51,7 +51,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: migrate
-          image: testorama:1.8.0     # same version as the rollout
+          image: ghcr.io/burgdev/testorama:v1.8.0   # same version as the rollout
           args: ["migrate"]          # the standalone admin command
           env:
             - name: TESTORAMA_DB

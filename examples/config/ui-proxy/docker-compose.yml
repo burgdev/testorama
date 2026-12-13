@@ -8,7 +8,7 @@
 services:
   testorama:
     build:
-      context: ../..
+      context: ../../..
       dockerfile: Dockerfile
     # the image entrypoint is the bare binary — serve is the argument
     command: serve
@@ -41,7 +41,7 @@ services:
   # --8<-- [start:ui]
   ui:
     build:
-      context: ../..
+      context: ../../..
       dockerfile: docker/Dockerfile.ui
     depends_on:
       - testorama

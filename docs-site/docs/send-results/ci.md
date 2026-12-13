@@ -16,10 +16,13 @@ Three things, once per project:
    `watch` and `upload`) is a single static file from the
    [releases page](https://github.com/burgdev/testorama/releases).
    Release archives carry the version in their file name, so the
-   recipes resolve the latest release first: GitHub Actions uses
+   recipes resolve the latest stable release first: GitHub Actions uses
    `gh release download` with a pattern; GitLab and Jenkins resolve
    the tag from the `releases/latest` redirect, then fetch the
-   versioned archive with curl.
+   versioned archive with curl. (Prereleases such as `v0.1.0-alpha.1`
+   attach binaries to their release workflow run rather than a GitHub
+   Release object; download them with `gh run download` or use the
+   `scripts/testo.sh` fallback below.)
 2. **The server URL**, for example `https://testorama.example.com`.
 3. **An API key with the upload permission.** Mint one per project
    with the `results:write` scope:
@@ -90,8 +93,8 @@ is right for local runs and wrong for CI.
 
 ## Git context on every upload
 
-Every `testo run`, `watch` and `upload` records the version-control
-context as run properties: `git.branch`, `git.tag`, `git.commit`. No
+`testo upload` records the version-control context as run properties:
+`git.branch`, `git.tag`, `git.commit`. No
 git binary is needed: the capture reads CI environment variables
 (GitHub Actions, GitLab CI, Jenkins, Woodpecker, Buildkite,
 CircleCI, Bitbucket, Azure, Drone are recognized) and falls back to
@@ -100,12 +103,12 @@ win over the same keys in `environment.properties`; unrelated keys
 pass through. `--no-git-props` skips the capture entirely.
 
 `--milestone` / `--version` (or `TESTORAMA_MILESTONE` /
-`TESTORAMA_VERSION`) set the `milestone` / `version` properties the
-same way, and accept `{KEY}` templates expanding from the `[cli]` env
-file:
+`TESTORAMA_VERSION`) on `testo upload` set the `milestone` / `version`
+properties the same way, and accept `{KEY}` templates expanding from
+the `[cli]` env file:
 
 ```console
-$ testo run -R "ci#42" --milestone 'sprint-{SPRINT}' --version 1.2.3-rc.1 -- npm test
+$ testo upload -p acme -R "ci#42" --milestone 'sprint-{SPRINT}' --version 1.2.3-rc.1 -d allure-results
 # props.env: SPRINT=42  →  property milestone=sprint-42
 ```
 
