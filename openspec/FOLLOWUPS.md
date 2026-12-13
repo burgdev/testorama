@@ -37682,3 +37682,105 @@ hours and a half; load three (the lane); /home 80 percent; twelve GiB
 free; the demo 200 on its own bundle; the sleep inhibitor held; two
 stale compile-slot records swept; the tree clean and pushed; the network
 steady this hour.
+
+## Beat (@TIME@, Dec 13): THE TEST-MECHANICS BATCH FIVE: SPEC AND IMPLEMENTATION LANDED (e29f0bb5 and e2a88c8d: thirty files, twenty-eight mutants red, every oracle red before and green after); its code review opened; THE FINAL TRAIN precut8 STARTED on the tip that carries everything; the last two open items' lanes opened (the CLI help's strings; the comments test's same-millisecond tie)
+
+THE BATCH's SPEC (its round 2 on the fallback: three folds; the lane's
+third commit): LANDED (e29f0bb5: five files; the folds verified on the
+staged tree: the fetch classifier's fail-closed parse three times, the
+AST boundary three, the corrected event twice, the stale event nought;
+the deltas check rc nought by the lane's assembler; validate; the
+vocabulary; typos). THE IMPLEMENTATION (the lane's fourth commit): THE
+ORACLES BEFORE: the guard red on TWENTY-SIX bare reads across the
+nineteen specs; the four hijack classes; the capture missing FIFTEEN OF
+FIFTEEN; the MCP cliffs (forty-nine requests a second under spinners:
+the pre-auth replay `401=620, 429=0`); the lattice's 80 MB at two
+threads; the tracker race (`createsBeforeLock=1`, the job `done`, nought
+failed). AFTER: the guard GREEN on an EMPTY ratchet; the nineteen specs
+314 of 314 alone and inside the whole web suite (324 files, 5378 cells);
+the four hijack probes with NOUGHT hijacks; THE SECURITY SUITE 17 of 17
+(fourteen standing cells with nought beacons, nought unexpected fetch
+calls, nought websockets, nought CSP errors, and the three new self-test
+cells across the postures in under 150 ms each: DNS-free addresses so
+offline or slow DNS never flakes); the MCP tests GREEN in 243 and 323 ms
+under sixty-four spinners (cliffs at 0.20 and 0.267 requests a second)
+and the default pinned at 240 at a frozen clock; the soak green on four
+and two cores with its oracle test eight of eight; THE TRACKER TEST five
+of five alone in 0.16 to 0.35 s (margins 320 to 652 times the unchanged
+bound) and three of three under one core with thirty-two spinners.
+TWENTY-EIGHT MUTANTS red and restored (the guard with bare reads planted
+direct and aliased; the drain dropped; the product's own toast call
+dropped: the converted spec catches it; the fetch classifier, the
+catch-all route, the websocket listener and its routing-hook twin, the
+console-error recording; eight for the MCP caps including the constant
+changed and the old shape restored; five for the soak including the
+fixed allowance reverted and the resident ceiling dropped; four for the
+tracker test). THREE PRE-EXISTING FLAKES the lane met and named: a DNS
+miss in the tenancy matrix (green alone); a parallel wait in the
+pattern-override test (green alone); `TestCaseCommentsLifecycleIT`: two
+comments in the same millisecond tie on random hex: ONE OF THREE alone:
+a real intermittent. THE MASTER's GATES AT THE LANDING (each by its own
+word): gofmt; vet on four packages; the MCP tests and the default pin;
+the tracker-outage test; the script package whole; the thin client's
+closure; the types; eslint on the touched tests; the twenty converted
+and guard specs with the laws (450 tests); the token lint; the deltas at
+nought; validate; the vocabulary; typos; NOUGHT `web/src`; nought overlap
+since the base. LANDED (e29f0bb5; e2a88c8d: +1420/-263) and PUSHED. THE
+CODE REVIEW OPENED (GLM-5.4: at least eight mutants of its own across the
+five items; the nineteen afterEach blocks tabled; the capture's rulings;
+the option's no-change proof; the soak's bounds read from the diff; the
+tracker test alone and under spinners; the comments tie measured and its
+mechanism named). THE FINAL TRAIN precut8 STARTED at 23:21 on e2a88c8d
+(the guards' change and batch five aboard: the tip that will be cut,
+checked whole). THE LAST TWO OPEN ITEMS' LANES OPENED (the owner's
+order: fixed before the cut): the micro `fix-micro-2026-12-13-b` (the
+CLI help's six capitalized `Serve` strings: a refactor drift: lowercase;
+the generated CLI reference regenerated; a pin); `fix-comments-lifecycle
+-id-tie` (measure first: the product's ordering of same-millisecond
+comments defined or not: the shape by the measure). IN FLIGHT: four
+(the guards' change and batch five: on the train and in review; the
+micro and the tie fix: in spec). THE ROSTER: RUNNING three on GLM-5.4
+(the pool's cap). THE PUSH OF THIS BEAT HELD (the PR's full run on the
+code head in progress). CLAUDE ANSWERING (the probe's word at 23:08):
+the opus confirmation on the event (the train complete).
+
+## Beat (@TIME@, Dec 13): THE WAKE ANSWERED: CLAUDE PROBED (`OK` at 23:08); THE BATCHED CONFIRMATION OPENED on the SECURITY AND RELEASE capability (ten changes: the train's highest risk), two lanes (opus for the spec and UI verdicts; sonnet for the code verdicts); the rest of the train's confirmation owed after the cut (the master's scoping under A19's `reduce Claude usage`)
+
+THE WAKE `claude-train-confirmation-1213` fired at 23:27 as its schedule
+had it (the pause failed on the CLI's shortened id: ledgered). THE
+PROGRAM: (1) the probe: ANSWERED (`OK` at 23:08: one request: the limit's
+scope measured with one request as the hand's rule says). (2) THE
+BATCHED CONFIRMATION: the train since Dec 9 18:20 is some SEVENTY-SEVEN
+changes (the Dec 8 to 10 wave's forty-four and thirty-three archived
+since Dec 10): far past one context per tier: the program's own clause
+applies: SPLIT BY CAPABILITY; and under A19 (`TRY TO REDUCE CLAUDE
+USAGE`) the master SCOPED the first batch to what the alpha ships and
+what can hurt: THE SECURITY AND RELEASE CAPABILITY, TEN CHANGES: the
+attachment fix (spec three rounds, code, UI), the security suite, the
+runner-exposed batch, the mechanics batch four (the serve's bind law), the
+web cell (the toast hijack), the CodeQL Go sweep, the CodeQL SPA sweep,
+the gates batch (the release path: six rounds), the guards' change
+(landed: the complete checks and the exported bind guard), the mechanics
+batch five (landed: the nineteen specs, the capture, the MCP caps, the
+soak, the tracker race). TWO LANES: OPUS (the spec and UI verdicts: the
+records beside the landed specs and trees; the riskiest scenarios
+verified in the code by symbol; the guards' refusal of the naming and
+regexp hacks confirmed against the library) and SONNET (the code
+verdicts: the landed product files; one mutant replayed at each crux:
+the image guard, the key grammar's backslash check, the bind guard's nil
+branch, the complete check, the MCP option, the fast path's wrong
+answer): each writing ONE record (`train-confirmation-opus-1213.md`,
+`train-confirmation-sonnet-1213.md`), early and extended as it goes.
+THE REST OF THE TRAIN's confirmation (the Dec 8 to 10 wave's UI and
+product changes; the docs; the micros; the runner batches): OWED in a
+second batch per capability AFTER the cut (A19: one per landed train:
+the alpha's train closes with the cut): ledgered as owed, not dropped.
+(3) The folds and fix-first items: applied and routed when the two
+records land. (4) Every landing of the week archived: all but the two
+just landed (the guards' change and batch five: on the final train);
+the demo serves the dist's own bundle (its rebuild owed after the final
+train: nought unchecked on the demo). (5) The queue: three lanes on
+GLM-5.4 (batch five's code review; the help-strings micro; the comments
+tie's measure) and the final train precut8 building. THE ROSTER: RUNNING
+FIVE (three on 5.4: the pool's cap; two on Claude: within the cap of
+six). THE PUSH OF THIS BEAT HELD (the PR's full run on the code head).
