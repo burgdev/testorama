@@ -33,6 +33,7 @@
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { BUILD_SHA, BUILD_TS } from '@/generated/buildInfo'
@@ -216,15 +217,15 @@ function normalizeLegacyQuery() {
     (scope !== rawScope) || // covers the tab=admin scope hop and junk scopes
     junkFocus
   if (!needsRedirect) return
-  const next: Record<string, string> = {}
+  const next = new Map<string, string>()
   for (const [k, v] of Object.entries(q)) {
-    if (v === undefined || v === '' || ['tab', 'section', 'scope'].includes(k)) continue
+    if (v === undefined || v === '' || !isSafeQueryKey(k) || ['tab', 'section', 'scope'].includes(k)) continue
     if (junkFocus && k === 'focus') continue
-    next[k] = String(v)
+    next.set(k, String(v))
   }
-  if (scope) next.scope = scope
-  if (section) next.section = section
-  router.replace({ query: next })
+  if (scope) next.set('scope', scope)
+  if (section) next.set('section', section)
+  router.replace({ query: Object.fromEntries(next) })
 }
 
 const projectId = computed(() => {

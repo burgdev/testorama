@@ -1208,3 +1208,69 @@ describe('the fix round: the run switcher\'s open on cached rows scrolls the cur
     w.unmount()
   })
 })
+
+describe('fix-codeql-spa-sweep M4 — RunSwitcher uses deterministic Vue useId()', () => {
+  it('two sibling RunSwitcher instances inside one Vue app get distinct CSS-selector-safe ids with zero Math.random calls', async () => {
+    const { defineComponent, h } = await import('vue')
+    const randSpy = vi.spyOn(Math, 'random')
+    apiMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/testruns')) {
+        return {
+          data: [
+            {
+              id: 'r-1', projectId: PROJECT, lifecycle: 'finished', verdict: 'passed',
+              externalRef: REF, title: 'Run 1', createdAt: now - 10_000, resultSeq: 1,
+              counters: { passed: 1, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 1, flaky: 0, newFails: 0 },
+            },
+          ],
+          page: { total: 1 },
+        }
+      }
+      return { data: [] }
+    })
+
+    try {
+      const Pair = defineComponent({
+        setup: () => () => h('div', [
+          h(RunSwitcher, { project: PROJECT, current: 'r-1' }),
+          h(RunSwitcher, { project: PROJECT, current: 'r-1' }),
+        ]),
+      })
+      const w = mount(Pair, { attachTo: document.body })
+      expect(randSpy).not.toHaveBeenCalled()
+
+      const triggers = w.findAll('[data-testid="run-switcher"]')
+      expect(triggers).toHaveLength(2)
+
+      // open first sibling -> record its ARIA ids and verify active-option querySelector matches
+      await triggers[0]!.trigger('click')
+      await flushPromises()
+      const filter1 = document.querySelector<HTMLInputElement>('[data-testid="run-switcher-filter"]')!
+      const ctrl1 = filter1.getAttribute('aria-controls') ?? ''
+      const list1 = document.querySelector(`#${ctrl1}`)
+      const desc1 = filter1.getAttribute('aria-activedescendant') ?? ''
+      expect(ctrl1).toMatch(/^rs-[a-zA-Z0-9-]+-list$/)
+      expect(list1).toBeTruthy()
+      expect(desc1).toMatch(/^rs-[a-zA-Z0-9-]+-opt-0$/)
+      expect(document.querySelector(`#${desc1}`)).toBeTruthy()
+      await triggers[0]!.trigger('click')
+      await fadeSettled()
+
+      // open second sibling -> distinct CSS-selector-safe ids in the same Vue app
+      await triggers[1]!.trigger('click')
+      await flushPromises()
+      const filter2 = document.querySelector<HTMLInputElement>('[data-testid="run-switcher-filter"]')!
+      const ctrl2 = filter2.getAttribute('aria-controls') ?? ''
+      const desc2 = filter2.getAttribute('aria-activedescendant') ?? ''
+      expect(ctrl2).toMatch(/^rs-[a-zA-Z0-9-]+-list$/)
+      expect(ctrl2).not.toBe(ctrl1)
+      expect(desc2).not.toBe(desc1)
+      expect(document.querySelector(`#${ctrl2}`)).toBeTruthy()
+      expect(document.querySelector(`#${desc2}`)).toBeTruthy()
+      expect(randSpy).not.toHaveBeenCalled()
+      w.unmount()
+    } finally {
+      randSpy.mockRestore()
+    }
+  })
+})

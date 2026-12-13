@@ -15,6 +15,7 @@ import { absTime, humanDuration, relTime } from '@/lib/format'
 
 import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
@@ -447,13 +448,13 @@ const caseMenu = computed<TorToolbarMoreItem[]>(() => [
 function setTab(t: CaseTab) {
   // preserve the sibling query keys (the split view's ?case= selection
   // lives in the same URL; a tab switch is a refinement, never a wipe)
-  const q: Record<string, string> = {}
+  const q = new Map<string, string>()
   for (const [k, v] of Object.entries(route.query)) {
-    if (v !== undefined && v !== '') q[k] = String(v)
+    if (v !== undefined && v !== '' && isSafeQueryKey(k)) q.set(k, String(v))
   }
-  if (t === 'runs') delete q.tab
-  else q.tab = t
-  router.replace({ query: q })
+  if (t === 'runs') q.delete('tab')
+  else q.set('tab', t)
+  router.replace({ query: Object.fromEntries(q) })
 }
 
 // --- collaboration standing (the server decides; these only keep the

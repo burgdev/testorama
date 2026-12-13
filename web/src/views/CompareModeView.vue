@@ -23,6 +23,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { api } from '@/api/client'
 import type {
   CaseRunGroup,
@@ -987,13 +988,13 @@ function selectDefect(d: Defect) {
 
 /** the compare's OWN params never ride along (the back-link law) */
 function filteredQuery(drop: string[]): Record<string, string> {
-  const out: Record<string, string> = {}
+  const out = new Map<string, string>()
   for (const [k, v] of Object.entries(route.query)) {
-    if (drop.includes(k) || k === 'base') continue
+    if (drop.includes(k) || k === 'base' || !isSafeQueryKey(k)) continue
     const first = Array.isArray(v) ? v[0] : v
-    if (first !== null && first !== undefined) out[k] = String(first)
+    if (first !== null && first !== undefined) out.set(k, String(first))
   }
-  return out
+  return Object.fromEntries(out)
 }
 
 // --- the back affordance (M2/M7/S3: deterministic, tab-carrying) -------------------------------------------
@@ -1006,20 +1007,21 @@ const backTarget = computed(() => {
       query: { tab: 'testcases' },
     }
   }
-  const query: Record<string, string> = {}
+  const query = new Map<string, string>()
   for (const [k, v] of Object.entries(route.query)) {
-    if (['base', 'group', 'defect', 'case', 'mode', 'result', 'run'].includes(k)) continue
+    if (['base', 'group', 'defect', 'case', 'mode', 'result', 'run'].includes(k) || !isSafeQueryKey(k)) continue
     const first = Array.isArray(v) ? v[0] : v
-    if (first !== null && first !== undefined) query[k] = String(first)
+    if (first !== null && first !== undefined) query.set(k, String(first))
   }
+  const out = Object.fromEntries(query)
   return runParam.value
     ? {
         name: 'testrun-report',
         params: { ...projectParams(project.value), testrunId: runParam.value },
-        query,
+        query: out,
         hash: resultParam.value ? `#${encodeURIComponent(resultParam.value)}` : route.hash,
       }
-    : { name: 'testruns', params: projectParams(project.value), query }
+    : { name: 'testruns', params: projectParams(project.value), query: out }
 })
 
 /** the back link's word: the PARENT PAGE'S name (add-ui-page-anatomy

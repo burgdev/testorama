@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  OPS,
   cloneChains,
+  escapeRegExp,
   fromRsql,
   fromRsqlChains,
+  highlightRsql,
   isChip,
   isGroup,
   quoteValue,
@@ -218,5 +221,29 @@ describe('bracket groups (fix-filter-blocks: FilterToken[][] bodies, identity ro
     expect(toRsqlChains(original)).toBe('(os==linux,os==mac);env==dev')
     // the clone: a 1-chain body left unwraps at serialize time
     expect(toRsqlChains(clone)).toBe('os==mac;env==dev')
+  })
+})
+
+describe('fix-codeql-spa-sweep M5 — escapeRegExp & highlightRsql operator escaping', () => {
+  it('escapeRegExp escapes all RegExp metacharacters so metacharacter operators compile and match', () => {
+    expect(escapeRegExp('*=')).toBe('\\*=')
+    expect(escapeRegExp('?=')).toBe('\\?=')
+    expect(escapeRegExp('.*+?^${}()|[]\\')).toBe('\\.\\*\\+\\?\\^\\$\\{\\}\\(\\)\\|\\[\\]\\\\')
+    // metacharacter operator alternation compiles and matches instead of throwing SyntaxError
+    expect(() => new RegExp(`(${[...OPS, '*=', '?='].join('|')})`)).toThrow(SyntaxError)
+    const re = new RegExp(`(${[...OPS, '*=', '?='].map(escapeRegExp).join('|')})`)
+    expect('a*=b'.match(re)?.[1]).toBe('*=')
+    expect('a?=b'.match(re)?.[1]).toBe('?=')
+    // byte-identical operator branch on today's nine OPS
+    expect(OPS.map(escapeRegExp).join('|')).toBe(OPS.join('|'))
+  })
+
+  it('highlightRsql emits kind=op and verbatim round-trip for every operator in OPS', () => {
+    for (const op of OPS) {
+      const sample = op === '=in=' || op === '=out=' ? `branch${op}(main,dev)` : `branch${op}main`
+      const spans = highlightRsql(sample)
+      expect(spans.filter((s) => s.kind === 'op').map((s) => s.text), op).toEqual([op])
+      expect(spans.map((s) => s.text).join(''), op).toBe(sample)
+    }
   })
 })

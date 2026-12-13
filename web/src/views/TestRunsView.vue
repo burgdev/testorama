@@ -24,6 +24,7 @@ import type { TestRunGroup, TestRunItem, ListEnvelope, PropKeyInfo, SavedFilter 
 import { quoteKey, quoteValue } from '@/lib/rsql'
 import { groupLevelKind, noValuePredicate } from '@/lib/groupLevelKind'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { relTime } from '@/lib/format'
 import { copyText } from '@/lib/clipboard'
 import { useToastStore } from '@/stores/toast'
@@ -93,14 +94,14 @@ const setLatestPerGroup = (v: boolean) =>
   patchQuery({ latest_per_group: v && groupBy.value ? '1' : undefined })
 
 function patchQuery(patch: Record<string, string | undefined>) {
-  const q: Record<string, string> = {}
+  const q = new Map<string, string>()
   for (const [k, v] of Object.entries({ ...route.query, ...patch })) {
-    if (v !== undefined && v !== '') q[k] = String(v)
+    if (v !== undefined && v !== '' && isSafeQueryKey(k)) q.set(k, String(v))
   }
   // replace (not push) is deliberate: filter edits are refinements of the
   // same view — the back button must not replay every keystroke; the
   // testruns<->detail transition stays a push, so back still works there.
-  router.replace({ query: q })
+  router.replace({ query: Object.fromEntries(q) })
 }
 // (filter edits themselves flow through the page's TorFilterBar (D1) and
 // the quick chips: onQuickPatch clears the saved pill in the same single

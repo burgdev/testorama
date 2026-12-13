@@ -50,7 +50,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useSelectionRoute } from '@/composables/useSelectionRoute'
-import { withFlags, flagValue } from '@/lib/chromeFlags'
+import { withFlags, flagValue, isSafeQueryKey } from '@/lib/chromeFlags'
 import { parseRegistryLevels } from '@/components/defects/registryRows'
 
 export type DefectsLifecycle = 'open' | 'closed'
@@ -267,7 +267,7 @@ export function useDefectsRoute() {
    *  travels; on the registry route the detail tab is not a place and
    *  drops. */
   function carriedQuery(): Record<string, string> {
-    const query: Record<string, string> = {}
+    const query = new Map<string, string>()
     // v2 (F3): the tab is a PREFERENCE that outlives kinds, so it also
     // travels off a side-row (?s=/?m=) detail on the registry route:
     // the Q9 confirm transform and every kind hop keep it
@@ -280,6 +280,7 @@ export function useDefectsRoute() {
       if (
         v === undefined ||
         v === '' ||
+        !isSafeQueryKey(k) ||
         k === 'occ' ||
         k === 'sec' ||
         k === 's' ||
@@ -294,12 +295,12 @@ export function useDefectsRoute() {
       // the live spelling on the registry), so the dead flag never
       // lands on a route where it means nothing
       if (k === 'nav' && String(v) === '0') {
-        query.zen = flagValue(true)!
+        query.set('zen', flagValue(true)!)
         continue
       }
-      query[k] = String(v)
+      query.set(k, String(v))
     }
-    return query
+    return Object.fromEntries(query)
   }
 
   // --- setters: one state change, one URL write, no history spam -------

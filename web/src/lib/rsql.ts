@@ -290,10 +290,17 @@ export interface RsqlSpan {
   kind: 'key' | 'op' | 'val' | 'sep' | 'grp'
 }
 
+/** Escape regular-expression metacharacters so operator literals compile
+ *  safely into `HL_RE` (fix-codeql-spa-sweep: replaces the dead identity
+ *  `.replace(/=/g, '=')`). */
+export function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 const HL_RE = new RegExp(
   [
     "('(?:\\\\.|[^'\\\\])*'|\"(?:\\\\.|[^\"\\\\])*\")", // quoted strings
-    `(${OPS.map((o) => o.replace(/=/g, '=')).join('|')})`, // operators
+    `(${OPS.map(escapeRegExp).join('|')})`, // operators
     '([(),;])', // parens + separators
     '([A-Za-z0-9_.:@#/\\-]+)', // identifiers / bare values
     '(\\s+)',

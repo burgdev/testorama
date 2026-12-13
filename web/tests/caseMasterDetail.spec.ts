@@ -257,3 +257,21 @@ describe('the selection', () => {
     w.unmount()
   })
 })
+
+describe('fix-codeql-spa-sweep M3 — CasesView patchQuery omits prototype-chain keys', () => {
+  it('a patch keeps legitimate query keys verbatim and drops constructor/prototype', async () => {
+    routeState.query = JSON.parse('{"status":"failed","constructor":"x","prototype":"y"}')
+    routeApi(/\/testcases$/, envelope([caseItem('c1', 'login')]))
+    const w = mount(CasesView)
+    await flushPromises()
+    await w.find('[data-case-row="c1"]').trigger('click')
+    expect(replaceMock).toHaveBeenCalled()
+    const q = replaceMock.mock.calls.at(-1)![0].query as Record<string, string>
+    expect(q.case).toBe('c1')
+    expect(q.status).toBe('failed')
+    expect(Object.hasOwn(q, 'constructor')).toBe(false)
+    expect(Object.hasOwn(q, 'prototype')).toBe(false)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    w.unmount()
+  })
+})

@@ -32,25 +32,25 @@ files, zero `<template>` edits, and zero `<style>` edits (A18).
 
 ## 1. Shared query-key guard & `withFlags` (`web/src/lib/chromeFlags.ts`)
 
-- [ ] 1.1 Export `isSafeQueryKey(key: string): boolean` rejecting `__proto__`,
+- [x] 1.1 Export `isSafeQueryKey(key: string): boolean` rejecting `__proto__`,
       `constructor`, and `prototype` in `web/src/lib/chromeFlags.ts`.
-- [ ] 1.2 Rewrite `withFlags` to accumulate entries in `new Map<string, string>()`
+- [x] 1.2 Rewrite `withFlags` to accumulate entries in `new Map<string, string>()`
       (applying `isSafeQueryKey` to both `from.query` and `patch` loops,
       using `Map.prototype.set`/`delete`) and return `Object.fromEntries(next)`.
       Pin in `web/tests/nav/chromeFlags.spec.ts` (M1).
 
 ## 2. Remaining eleven SPA carried-query copiers (`Map` + `isSafeQueryKey` + `Object.fromEntries`)
 
-- [ ] 2.1 `web/src/components/dashboards/BoardWidgetView.vue` (`backHref`):
+- [x] 2.1 `web/src/components/dashboards/BoardWidgetView.vue` (`backHref`):
       build `new Map<string, unknown>([['focus', wid.value]])`, skip `title`,
       `theme`, and `!isSafeQueryKey(k)`, and pass `Object.fromEntries(q)` to
       `router.resolve`. Pin in `web/tests/boardWidgetView.spec.ts` (M2).
-- [ ] 2.2 Class B (`String(first)`): refactor `ComposedResultDetail.vue`
+- [x] 2.2 Class B (`String(first)`): refactor `ComposedResultDetail.vue`
       (`watch(activeTab)`), `CompareResultsView.vue` (`backTarget`), and
       `CompareModeView.vue` (`filteredQuery` and `backTarget`) to build
       `new Map<string, string>()`, skip `!isSafeQueryKey(k)`, and materialize
       with `Object.fromEntries(...)`. Pin every site in focused unit specs (M3).
-- [ ] 2.3 Class C (`String(v)`): refactor `CaseDetailView.vue` (`setTab`),
+- [x] 2.3 Class C (`String(v)`): refactor `CaseDetailView.vue` (`setTab`),
       `CasesView.vue` (`patchQuery`), `TestRunsView.vue` (`patchQuery`),
       `useDefectsRoute.ts` (`carriedQuery`), `MetricHistoryPanel.vue`
       (deep-link sync watcher), and `SettingsView.vue` (`normalizeLegacyQuery`)
@@ -61,26 +61,26 @@ files, zero `<template>` edits, and zero `<style>` edits (A18).
 
 ## 3. Deterministic DOM id & RSQL RegExp escaping
 
-- [ ] 3.1 `web/src/components/report/RunSwitcher.vue`: import `useId` from
+- [x] 3.1 `web/src/components/report/RunSwitcher.vue`: import `useId` from
       `'vue'` and replace the `Math.random()` `uid` initializer with
       `` `rs-${useId().replace(/[^a-zA-Z0-9-]/g, '')}` ``. Pin two sibling
       `RunSwitcher` instances inside one Vue app in
       `web/tests/reportV3RunSwitcher.spec.ts` (M4).
-- [ ] 3.2 `web/src/lib/rsql.ts`: export `escapeRegExp(s: string): string`
+- [x] 3.2 `web/src/lib/rsql.ts`: export `escapeRegExp(s: string): string`
       (`s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')`) and replace
       `OPS.map((o) => o.replace(/=/g, '='))` in `HL_RE` with
       `OPS.map(escapeRegExp)`. Pin in `web/tests/rsql.spec.ts` (M5).
 
 ## 4. Proofs, mutants & landing web gates
 
-- [ ] 4.1 Run `./devtool web test` (typecheck + unit suite + lint) or focused
+- [x] 4.1 Run `./devtool web test` (typecheck + unit suite + lint) or focused
       Vitest runs (`--maxWorkers`) covering every touched file (`chromeFlags`,
       `boardWidgetView`, `composedResultDetail`, `compareResultsView`,
       `compareShell`/`fixCompareUnified`, `caseMasterDetail`/`caseCollab`,
       `runsFilterBar`/`runsViewOptions`, `defectsRoute`, `metricsPanel`,
       `settingsShell`, `reportV3RunSwitcher`, `rsql`, `torFilter`), and prove
       mutants M1–M5 red in scratch copies, restored cleanly.
-- [ ] 4.2 Run standing web gates: `bash scripts/token-lint.sh`, law specs
+- [x] 4.2 Run standing web gates: `bash scripts/token-lint.sh`, law specs
       (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
       `reportTypeFloor.spec.ts`), `./devtool web lint`, and satisfy A18's
       landing proof: empty `<template>`/`<style>` diff + code-review audit of
@@ -88,7 +88,7 @@ files, zero `<template>` edits, and zero `<style>` edits (A18).
       `useId()`, and `escapeRegExp` were touched (zero rendered bindings or
       handlers moved), paired with either a pixel-identical pair or an
       explicit master A18 non-visual waiver recorded at code review.
-- [ ] 4.3 Run spec & repo gates:
+- [x] 4.3 Run spec & repo gates:
       `python3 ~/.tmp-ci/cql-js-logs/build-deltas.py --check --root <clone>`
       (exit `0`, `TOTAL lost words: 0`),
       `openspec validate fix-codeql-spa-sweep --strict`,

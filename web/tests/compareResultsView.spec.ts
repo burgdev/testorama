@@ -274,3 +274,20 @@ describe('CompareResultsView — deep-link empty states and errors', () => {
     w.unmount()
   })
 })
+
+describe('fix-codeql-spa-sweep M3 — CompareResultsView backTarget omits prototype-chain keys', () => {
+  it('omits constructor and prototype from backTarget while keeping legitimate query keys verbatim', async () => {
+    const w = await mountCompare(
+      '/spaces/general/projects/demo/compare?left=rA&right=rB&run=l1&constructor=x&prototype=y&tab=history&show=hidden',
+    )
+    const backHref = w.find('a').attributes('href')!
+    expect(backHref).toContain('tab=history')
+    expect(backHref).toContain('show=hidden')
+    expect(backHref).not.toContain('constructor=')
+    expect(backHref).not.toContain('prototype=')
+    expect(backHref).not.toContain('function+Object')
+    expect(backHref).not.toContain('function+Array')
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    w.unmount()
+  })
+})

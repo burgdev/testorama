@@ -19,6 +19,7 @@ import { useDashboardsStore } from '@/stores/dashboards'
 import { selectionFromQuery, type FilterSelection } from '@/lib/dashboardFilters'
 import { effectiveRefreshMode, useBoardAutoRefresh } from './boardRefresh'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { useTheme, type ThemeMode } from '@/composables/useTheme'
 import DashboardRuntime from './DashboardRuntime.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -68,15 +69,15 @@ const isTop = typeof window !== 'undefined' && window.self === window.top
 const backLabel = computed(() => dashboard.value?.doc?.name ?? dashboard.value?.name ?? '')
 const backHref = computed(() => {
   if (!dashboard.value) return ''
-  const q: Record<string, unknown> = { focus: wid.value }
+  const q = new Map<string, unknown>([['focus', wid.value]])
   for (const [k, v] of Object.entries(route.query)) {
-    if (k === 'title' || k === 'theme') continue
-    q[k] = v
+    if (k === 'title' || k === 'theme' || !isSafeQueryKey(k)) continue
+    q.set(k, v)
   }
   return router.resolve({
     name: 'board',
     params: { ...projectParams(project.value), dashboardId: dashboardId.value },
-    query: q as Record<string, string>,
+    query: Object.fromEntries(q) as Record<string, string>,
   }).href
 })
 useBoardAutoRefresh({

@@ -326,3 +326,26 @@ describe('the tab in the URL (M7)', () => {
     w.unmount()
   })
 })
+
+describe('fix-codeql-spa-sweep M3 — ComposedResultDetail tab-sync omits prototype-chain keys', () => {
+  it('a tab switch keeps legitimate query flags verbatim and drops constructor/prototype', async () => {
+    mockApi()
+    const { w, router } = await mountDetail(
+      '/spaces/general/projects/demo/testruns/l1?constructor=x&prototype=y&nav=0&show=hidden',
+    )
+    // guard: mount itself must NOT strip constructor/prototype before the tab switch
+    expect(Object.hasOwn(router.currentRoute.value.query, 'constructor')).toBe(true)
+    expect(Object.hasOwn(router.currentRoute.value.query, 'prototype')).toBe(true)
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    const q = router.currentRoute.value.query
+    expect(q.tab).toBe('history')
+    expect(q.nav).toBe('0')
+    expect(q.show).toBe('hidden')
+    expect(Object.hasOwn(q, 'constructor')).toBe(false)
+    expect(Object.hasOwn(q, 'prototype')).toBe(false)
+    expect(router.currentRoute.value.fullPath).not.toContain('function+')
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    w.unmount()
+  })
+})

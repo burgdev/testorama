@@ -13,6 +13,7 @@ import {
   dropDeepLinkFlags,
   dropZenFlags,
   flagValue,
+  isSafeQueryKey,
   navColumnOff,
   withFlags,
 } from '@/lib/chromeFlags'
@@ -136,5 +137,48 @@ describe('the base-entry + zen-exit queries', () => {
     // the report's nav=0 is EMBED, never dropped by a zen exit (zen is a
     // no-op there — but the helper must not eat the embed flag)
     expect(dropZenFlags({ name: 'testrun-report', query: { nav: '0' } })).toEqual({ nav: '0' })
+  })
+})
+
+describe('fix-codeql-spa-sweep M1 — isSafeQueryKey & withFlags prototype-key guard', () => {
+  it('isSafeQueryKey rejects __proto__, constructor, prototype and admits normal keys', () => {
+    expect(isSafeQueryKey('__proto__')).toBe(false)
+    expect(isSafeQueryKey('constructor')).toBe(false)
+    expect(isSafeQueryKey('prototype')).toBe(false)
+    expect(isSafeQueryKey('zen')).toBe(true)
+    expect(isSafeQueryKey('filter')).toBe(true)
+    expect(isSafeQueryKey('v.label.env')).toBe(true)
+    // promise is strictly bounded to the three prototype-chain keys
+    expect(isSafeQueryKey('toString')).toBe(true)
+  })
+
+  it('withFlags drops __proto__, constructor, prototype from from.query and patch while preserving legitimate params', () => {
+    const hostileQuery = JSON.parse(
+      '{"__proto__":{"polluted":"yes"},"constructor":"x","prototype":"y","zen":"1","filter":"verdict==failed"}',
+    ) as Record<string, unknown>
+    const hostilePatch = JSON.parse(
+      '{"__proto__":"evil","constructor":"c","prototype":"p","show":"hidden"}',
+    ) as Record<string, string | undefined>
+
+    const outFrom = withFlags({ name: 'board', query: hostileQuery })
+    expect(outFrom).toEqual({ zen: '1', filter: 'verdict==failed' })
+    expect(Object.hasOwn(outFrom, '__proto__')).toBe(false)
+    expect(Object.hasOwn(outFrom, 'constructor')).toBe(false)
+    expect(Object.hasOwn(outFrom, 'prototype')).toBe(false)
+    expect(Object.getPrototypeOf(outFrom)).toBe(Object.prototype)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+
+    const outPatch = withFlags({ name: 'board', query: { zen: '1' } }, hostilePatch)
+    expect(outPatch).toEqual({ zen: '1', show: 'hidden' })
+    expect(Object.hasOwn(outPatch, '__proto__')).toBe(false)
+    expect(Object.hasOwn(outPatch, 'constructor')).toBe(false)
+    expect(Object.hasOwn(outPatch, 'prototype')).toBe(false)
+    expect(Object.getPrototypeOf(outPatch)).toBe(Object.prototype)
+
+    const hostileArr = JSON.parse('{"__proto__":["a","b"],"tv":"1"}') as Record<string, unknown>
+    const outArr = withFlags({ name: 'board', query: hostileArr })
+    expect(outArr).toEqual({ tv: '1' })
+    expect(Object.hasOwn(outArr, '__proto__')).toBe(false)
+    expect(Object.getPrototypeOf(outArr)).toBe(Object.prototype)
   })
 })

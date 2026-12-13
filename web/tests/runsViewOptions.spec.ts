@@ -197,3 +197,39 @@ describe('the view options (cards + table, persisted per user)', { timeout: 30_0
     wrapper.unmount()
   })
 })
+
+describe('fix-codeql-spa-sweep M3 — TestRunsView patchQuery omits prototype-chain keys', () => {
+  it('toggling Show hidden keeps legitimate query keys verbatim and drops constructor/prototype', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().$patch({ status: 'user', profile: { user: { id: 'u1', login: 'ada', display_name: 'Ada', is_admin: false } } as never })
+    apiMock.mockImplementation(async (path: string) => {
+      if (String(path).endsWith('/testruns')) return { data: ITEMS, page: { total: 3 } }
+      return { data: [] }
+    })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/projects/:project/testruns', name: 'testruns', component: TestRunsView },
+        { path: '/projects/:project/testruns/:testrunId/report', name: 'testrun-report', component: { template: '<div />' } },
+      ],
+    })
+    await router.push('/projects/demo/testruns?constructor=x&prototype=y&filter=verdict==failed')
+    await router.isReady()
+    const wrapper = mount(TestRunsView, {
+      attachTo: document.body,
+      global: { plugins: [pinia, router] },
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="show-hidden"]').trigger('click')
+    await flushPromises()
+    const q = router.currentRoute.value.query
+    expect(q.show).toBe('hidden')
+    expect(q.filter).toBe('verdict==failed')
+    expect(Object.hasOwn(q, 'constructor')).toBe(false)
+    expect(Object.hasOwn(q, 'prototype')).toBe(false)
+    expect(router.currentRoute.value.fullPath).not.toContain('function+')
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    wrapper.unmount()
+  })
+})

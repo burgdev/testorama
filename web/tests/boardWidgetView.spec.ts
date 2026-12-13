@@ -19,7 +19,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, routeLocationKey } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
 const apiMock = vi.fn()
@@ -49,7 +49,7 @@ await Promise.all([
   import('@/views/DashboardsManage.vue'),
   import('@/components/dashboards/BoardWidgetView.vue'),
 ])
-import { defineComponent, nextTick } from 'vue'
+import { defineComponent, h, markRaw, nextTick, provide, shallowReactive } from 'vue'
 import type { Dashboard, Widget } from '@/api/types'
 
 const W: Widget[] = [
@@ -295,5 +295,84 @@ describe('R7.2 (DSH-7, pin 26) — the title once and the way back', () => {
     } finally {
       Object.defineProperty(window, 'top', { value: top, configurable: true })
     }
+  })
+})
+
+describe('fix-codeql-spa-sweep M2 — BoardWidgetView backHref drops prototype-chain keys', () => {
+  it('real router: omits constructor and prototype while keeping focus and valid filter params verbatim', async () => {
+    world()
+    const { w } = await boot(
+      '/projects/demo/dashboards/p1/widgets/w1?constructor=x&prototype=y&v.label.platform=im910&filter=branch==main',
+    )
+    const href = w.find('[data-testid="board-widget-back"]').attributes('href')!
+    expect(href).toContain('focus=w1')
+    expect(href).toContain('v.label.platform=im910')
+    expect(href).toContain('filter=branch==main')
+    expect(href).not.toContain('constructor=')
+    expect(href).not.toContain('prototype=')
+    expect(href).not.toContain('function+Object')
+    expect(href).not.toContain('function+Array')
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    w.unmount()
+  })
+
+  it('synthetic own __proto__ (object and array): never mutates local or resolved query prototype and never leaks polluted keys into backHref', async () => {
+    const BoardWidgetView = (await import('@/components/dashboards/BoardWidgetView.vue')).default
+    async function mountWithQuery(rawJson: string) {
+      world()
+      const pinia = createPinia()
+      setActivePinia(pinia)
+      useAuthStore().$patch({ status: 'principal', profile: { kind: 'key', id: 'k1', name: 'key', scopes: [], projects: [] } as never })
+      const router = createRouter({ history: createMemoryHistory(), routes })
+      await router.push('/spaces/general/projects/demo/dashboards/p1/widgets/w1?filter=branch==main')
+      await router.isReady()
+      const qObj = markRaw(JSON.parse(rawJson))
+      const fakeRoute = shallowReactive({
+        ...router.currentRoute.value,
+        params: { ...router.currentRoute.value.params },
+        query: qObj,
+      })
+      const resolveSpy = vi.spyOn(router, 'resolve')
+      const Host = defineComponent({
+        setup() {
+          provide(routeLocationKey, fakeRoute as never)
+          return () => h(BoardWidgetView)
+        },
+      })
+      const w = mount(Host, { global: { plugins: [pinia, router] } })
+      await flushPromises()
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      return { w, resolveSpy }
+    }
+
+    // (a) synthetic own __proto__ carrying an object { polluted: 'yes' }
+    const a = await mountWithQuery('{"__proto__":{"polluted":"yes"},"filter":"branch==main","constructor":"x","prototype":"y"}')
+    const hrefObj = a.w.find('[data-testid="board-widget-back"]').attributes('href')!
+    expect(hrefObj).toContain('focus=w1')
+    expect(hrefObj).toContain('filter=branch==main')
+    expect(hrefObj).not.toContain('polluted=yes')
+    expect(hrefObj).not.toContain('__proto__')
+    expect(hrefObj).not.toContain('constructor=')
+    expect(hrefObj).not.toContain('prototype=')
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    a.resolveSpy.mockRestore()
+    a.w.unmount()
+
+    // (b) synthetic own __proto__ carrying an array ['a','b']: without isSafeQueryKey,
+    // vue-router normalizeQuery mutates resolved.query's prototype to that Array
+    const b = await mountWithQuery('{"__proto__":["a","b"],"filter":"branch==main"}')
+    const hrefArr = b.w.find('[data-testid="board-widget-back"]').attributes('href')!
+    expect(hrefArr).toContain('focus=w1')
+    expect(hrefArr).toContain('filter=branch==main')
+    expect(hrefArr).not.toContain('__proto__')
+    const resolved = b.resolveSpy.mock.results
+      .map((r) => r.value as { name?: unknown; query?: Record<string, unknown> } | undefined)
+      .find((v) => v?.name === 'board')
+    expect(resolved?.query).toBeTruthy()
+    expect(Object.getPrototypeOf(resolved!.query)).toBe(Object.prototype)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    b.resolveSpy.mockRestore()
+    b.w.unmount()
   })
 })

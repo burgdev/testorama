@@ -526,3 +526,22 @@ describe('the T1 route-leave flush (S2, real router)', () => {
     w.unmount()
   })
 })
+
+describe('fix-codeql-spa-sweep M3 — useDefectsRoute carriedQuery omits prototype-chain keys', () => {
+  it('openDefect omits constructor and prototype while carrying legitimate query keys verbatim', async () => {
+    const { router, w, r } = await bootHarness(
+      '/spaces/general/projects/p1/defects?constructor=x&prototype=y&q=timeout&show=hidden',
+    )
+    r.openDefect('d1')
+    await flushPromises()
+    const path = router.currentRoute.value.fullPath
+    expect(path).toContain('q=timeout')
+    expect(path).toContain('show=hidden')
+    expect(path).not.toContain('constructor=')
+    expect(path).not.toContain('prototype=')
+    expect(path).not.toContain('function+Object')
+    expect(path).not.toContain('function+Array')
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    w.unmount()
+  })
+})

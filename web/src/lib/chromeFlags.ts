@@ -141,6 +141,34 @@ function firstString(v: unknown): string | undefined {
 }
 
 /**
+ * Prototype-chain keys excluded by SPA carried-query builders
+ * (`fix-codeql-spa-sweep`):
+ *  - `Map` + `Object.fromEntries` eliminates dynamic property writes
+ *    (`DataFlow::PropWrite` / `DeleteExpr`) and prevents own-object
+ *    `[[Prototype]]` mutation via `CreateDataPropertyOrThrow`, yet still
+ *    materializes own `__proto__`, `constructor`, and `prototype` keys.
+ *  - Dropping `__proto__` is load-bearing at the vue-router boundary:
+ *    without it `stringifyQuery` re-emits `__proto__=` and array values
+ *    mutate `resolved.query`'s prototype inside `normalizeQuery`.
+ *  - Dropping `constructor` and `prototype` is URL hygiene/legibility.
+ *
+ * Bounded promise: ONLY these three keys are filtered here. Upstream
+ * `vue-router` `parseQuery` still produces native-function text for other
+ * `Object.prototype` keys (e.g. `toString`) and for `Array.prototype`
+ * collisions (e.g. `filter` when paired with `?__proto__=`); those
+ * upstream parser quirks are NOT claimed fixed by this guard.
+ */
+const PROTOTYPE_QUERY_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+])
+
+export function isSafeQueryKey(key: string): boolean {
+  return !PROTOTYPE_QUERY_KEYS.has(key)
+}
+
+/**
  * THE query writer (§7.4's contract): start from the CURRENT query,
  * keep every other key (the session flags included), apply the patch
  * (`undefined` removes). With a `target` (a cross-route write):
@@ -155,14 +183,16 @@ export function withFlags(
   patch: Record<string, string | undefined> = {},
   target?: { name?: unknown },
 ): Record<string, string> {
-  const next: Record<string, string> = {}
+  const next = new Map<string, string>()
   for (const [k, v] of Object.entries(from.query ?? {})) {
+    if (!isSafeQueryKey(k)) continue
     const s = firstString(v)
-    if (s !== undefined) next[k] = s
+    if (s !== undefined) next.set(k, s)
   }
   for (const [k, v] of Object.entries(patch)) {
-    if (v === undefined) delete next[k]
-    else next[k] = v
+    if (!isSafeQueryKey(k)) continue
+    if (v === undefined) next.delete(k)
+    else next.set(k, v)
   }
   if (target) {
     const toName = typeof target.name === 'string' ? target.name : ''
@@ -175,13 +205,13 @@ export function withFlags(
       // one-flag-one-meaning); `zen` survives only onto a zen-capable
       // target. `embed`, `show` and `navcol` mean the same everywhere
       // and ride along.
-      delete next.fs
-      delete next.nav
-      delete next.tv
-      if (!ZEN_ROUTES.has(toName)) delete next.zen
+      next.delete('fs')
+      next.delete('nav')
+      next.delete('tv')
+      if (!ZEN_ROUTES.has(toName)) next.delete('zen')
     }
   }
-  return next
+  return Object.fromEntries(next)
 }
 
 /**

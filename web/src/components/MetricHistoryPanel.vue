@@ -21,6 +21,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import type {
@@ -261,18 +262,20 @@ const METRIC_QUERY_KEYS = new Set(['name', 'from', 'group_by', 'group_key', 'dim
 watch(
   [name, windowKey, groupBy, groupKeySuffix, dims],
   () => {
-    const q: Record<string, string> = {}
+    const q = new Map<string, string>()
     for (const [k, v] of Object.entries(route.query)) {
-      if (v !== undefined && v !== '' && !METRIC_QUERY_KEYS.has(k)) q[k] = String(v)
+      if (v !== undefined && v !== '' && !METRIC_QUERY_KEYS.has(k) && isSafeQueryKey(k)) {
+        q.set(k, String(v))
+      }
     }
-    if (name.value) q.name = name.value
-    if (windowKey.value !== '30d') q.from = windowKey.value
+    if (name.value) q.set('name', name.value)
+    if (windowKey.value !== '30d') q.set('from', windowKey.value)
     if (groupBy.value) {
-      q.group_by = groupByFull.value
-      if (groupBy.value.endsWith('.') && groupKeySuffix.value) q.group_key = groupKeySuffix.value
+      q.set('group_by', groupByFull.value)
+      if (groupBy.value.endsWith('.') && groupKeySuffix.value) q.set('group_key', groupKeySuffix.value)
     }
-    if (dims.value.length) q.dims = dims.value.join(',')
-    router.replace({ query: q })
+    if (dims.value.length) q.set('dims', dims.value.join(','))
+    router.replace({ query: Object.fromEntries(q) })
   },
 )
 

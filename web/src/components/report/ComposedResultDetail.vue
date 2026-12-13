@@ -68,6 +68,7 @@ import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { parseFs } from '@/composables/useOverlayRoute'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Button, Counter, Heading, IconButton, StatusLabel, Tag, TreeItemIcon, ArrowButton } from '@allurereport/web-components/core'
@@ -282,14 +283,14 @@ watch(
  *  rung included) ride along. */
 watch(activeTab, (tab) => {
   if (tabFromQuery() === tab) return
-  const query: Record<string, string> = {}
+  const query = new Map<string, string>()
   for (const [k, v] of Object.entries(route.query)) {
-    if (k === 'tab') continue
+    if (k === 'tab' || !isSafeQueryKey(k)) continue
     const first = Array.isArray(v) ? v[0] : v
-    if (first !== null && first !== undefined) query[k] = String(first)
+    if (first !== null && first !== undefined) query.set(k, String(first))
   }
-  if (tab !== 'summary') query.tab = tab
-  void router.replace({ query, hash: route.hash })
+  if (tab !== 'summary') query.set('tab', tab)
+  void router.replace({ query: Object.fromEntries(query), hash: route.hash })
 })
 
 /** fix-history-matrix (the badge/list agreement law): the badge

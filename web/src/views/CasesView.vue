@@ -44,6 +44,7 @@ import { api, storedKey } from '@/api/client'
 import type { CaseItem, Counts, ListEnvelope } from '@/api/types'
 import { relTime } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
+import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { errorText } from '@/lib/errorText'
 import { flakyShare, healthRank } from '@/lib/caseHealth'
 import { useViewport } from '@/lib/viewport'
@@ -98,11 +99,11 @@ const showHidden = computed(() => (route.query.show as string) === 'hidden')
 const tree = computed(() => (route.query.view as string) === 'tree')
 
 function patchQuery(patch: Record<string, string | undefined>) {
-  const q: Record<string, string> = {}
+  const q = new Map<string, string>()
   for (const [k, v] of Object.entries({ ...route.query, ...patch })) {
-    if (v !== undefined && v !== '') q[k] = String(v)
+    if (v !== undefined && v !== '' && isSafeQueryKey(k)) q.set(k, String(v))
   }
-  router.replace({ query: q })
+  router.replace({ query: Object.fromEntries(q) })
 }
 
 function setShowHidden(v: boolean) {

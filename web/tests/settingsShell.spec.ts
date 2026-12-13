@@ -384,3 +384,20 @@ describe('B1B-07 (fix-b1b-musts): the space-scope empty states carry an action a
     w.unmount()
   })
 })
+
+describe('fix-codeql-spa-sweep M3 — SettingsView normalizeLegacyQuery omits prototype-chain keys', () => {
+  it('legacy ?tab=admin redirect keeps legitimate query keys verbatim and drops constructor/prototype', async () => {
+    routeQuery.tab = 'admin'
+    routeQuery.show = 'hidden'
+    Object.assign(routeQuery, JSON.parse('{"constructor":"x","prototype":"y"}'))
+    const w = await mountView()
+    expect(replaceMock).toHaveBeenCalled()
+    const q = replaceMock.mock.calls.at(-1)![0].query as Record<string, string>
+    expect(q.scope).toBe('global')
+    expect(q.show).toBe('hidden')
+    expect(Object.hasOwn(q, 'constructor')).toBe(false)
+    expect(Object.hasOwn(q, 'prototype')).toBe(false)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    w.unmount()
+  })
+})

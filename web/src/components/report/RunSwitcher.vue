@@ -41,7 +41,7 @@
  * aria-label, WCAG 2.5.3). By the engine's keyboard contract a Tab from
  * the trigger of the open panel enters it, landing on the quick filter.
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { api } from '@/api/client'
 import type { ListEnvelope, TestRunDetail, TestRunItem } from '@/api/types'
 import { absTime, relTime } from '@/lib/format'
@@ -119,7 +119,7 @@ watch(
 const filterText = ref('')
 const filterEl = ref<HTMLInputElement | null>(null)
 const popEl = ref<HTMLElement | null>(null)
-const uid = `rs-${Math.random().toString(36).slice(2, 9)}`
+const uid = `rs-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`
 
 // --- the run list (lazy: first open owns the fetch) -----------------------------------
 

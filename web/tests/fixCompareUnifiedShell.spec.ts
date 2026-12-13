@@ -476,3 +476,38 @@ describe('the per-mode filters (S1)', () => {
     w.unmount()
   })
 })
+
+describe('fix-codeql-spa-sweep M3 — CompareModeView filteredQuery/backTarget omit prototype-chain keys', () => {
+  it('backTarget, wholeRunsTo (filteredQuery), and mode switch keep legitimate flags verbatim and drop constructor/prototype', async () => {
+    const { w, router } = await boot(
+      '/spaces/general/projects/demo/compare/history?run=l1&result=rA&constructor=x&prototype=y&show=hidden&tab=history#h1',
+    )
+    // (1) backTarget
+    const backHref = w.find('a[class*="tor-pane-header-verb"]').attributes('href') ?? ''
+    expect(backHref).toContain('show=hidden')
+    expect(backHref).toContain('tab=history')
+    expect(backHref).not.toContain('constructor=')
+    expect(backHref).not.toContain('prototype=')
+    expect(backHref).not.toContain('function+')
+
+    // (2) filteredQuery via wholeRunsTo link
+    const wholeHref = w.find('[data-testid="cmp-wholetestruns"]').attributes('href') ?? ''
+    expect(wholeHref).toContain('show=hidden')
+    expect(wholeHref).toContain('tab=history')
+    expect(wholeHref).not.toContain('constructor=')
+    expect(wholeHref).not.toContain('prototype=')
+    expect(wholeHref).not.toContain('function+')
+
+    // (3) filteredQuery via mode switch (history -> matrix)
+    await w.find('[data-testid="cmp-mode-matrix"]').trigger('click')
+    await flushPromises()
+    const q = router.currentRoute.value.query
+    expect(q.show).toBe('hidden')
+    expect(q.tab).toBe('history')
+    expect(Object.hasOwn(q, 'constructor')).toBe(false)
+    expect(Object.hasOwn(q, 'prototype')).toBe(false)
+    expect(router.currentRoute.value.fullPath).not.toContain('function+')
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    w.unmount()
+  })
+})

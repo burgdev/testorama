@@ -41,6 +41,7 @@ import type { HistoryItem, ListEnvelope, ResultDetail } from '@/api/types'
 import { absTime, humanDuration, EMPTY_VALUE } from '@/lib/format'
 
 import { useSpaceNav } from '@/lib/spaceNav'
+import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import { reapplyTheme } from '@/composables/useTheme'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -304,20 +305,21 @@ const COMPARE_OWN_KEYS = new Set(['left', 'right', 'leftRun', 'rightRun', 'run',
  *  then ?leftRun (resolvable before the docs land) */
 const backRun = computed(() => routeQuery('run') || pair.value?.leftRun || routeQuery('leftRun'))
 const backTarget = computed(() => {
-  const query: Record<string, string> = {}
+  const query = new Map<string, string>()
   for (const [k, v] of Object.entries(route.query)) {
-    if (COMPARE_OWN_KEYS.has(k)) continue
+    if (COMPARE_OWN_KEYS.has(k) || !isSafeQueryKey(k)) continue
     const first = Array.isArray(v) ? v[0] : v
-    if (first !== null && first !== undefined) query[k] = String(first)
+    if (first !== null && first !== undefined) query.set(k, String(first))
   }
+  const out = Object.fromEntries(query)
   // the viewed result (the pair's LEFT side) re-selects on the report
   // — only when a left side and its run are known; the testruns-list
   // fallback carries no hash
   const leftRid = routeQuery('left')
   const hash = backRun.value && leftRid ? `#${encodeURIComponent(leftRid)}` : route.hash
   return backRun.value
-    ? { name: 'testrun-report', params: { ...projectParams(project.value), testrunId: backRun.value }, query, hash }
-    : { name: 'testruns', params: projectParams(project.value), query }
+    ? { name: 'testrun-report', params: { ...projectParams(project.value), testrunId: backRun.value }, query: out, hash }
+    : { name: 'testruns', params: projectParams(project.value), query: out }
 })
 const backLabel = computed(() => (backRun.value ? 'Run report' : 'Test runs'))
 /** the mode as the tab: ONE segment, pressed (design 5: the mode is a

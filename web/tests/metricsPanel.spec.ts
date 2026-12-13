@@ -258,3 +258,37 @@ describe('MetricSparkline', () => {
     expect(wrapper.text()).toContain('first point')
   })
 })
+
+describe('fix-codeql-spa-sweep M3 — MetricHistoryPanel deep-link sync omits prototype-chain keys', () => {
+  it('syncing metric controls preserves legitimate foreign query keys and drops constructor/prototype', async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/metrics')) return { data: registry }
+      if (path.includes('/metrics/series')) {
+        return seriesResponse('boot_ms', [{ group: '', points: [point(1, 1000)] }])
+      }
+      if (path.includes('/chart')) return chartView
+      throw new Error('unexpected fetch ' + path)
+    })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const router = testRouter()
+    await router.push('/?tab=metrics&constructor=x&prototype=y')
+    const wrapper = mount(MetricHistoryPanel, {
+      props: { project: 'demo', caseId: 'case-1' },
+      global: {
+        plugins: [pinia, router],
+        stubs: { MetricPlot: { template: '<div class="plot-stub" />' } },
+      },
+    })
+    await flushPromises()
+    // registry auto-selects boot_ms, firing the deep-link sync watcher
+    const q = router.currentRoute.value.query
+    expect(q.tab).toBe('metrics')
+    expect(q.name).toBe('boot_ms')
+    expect(Object.hasOwn(q, 'constructor')).toBe(false)
+    expect(Object.hasOwn(q, 'prototype')).toBe(false)
+    expect(router.currentRoute.value.fullPath).not.toContain('function+')
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    wrapper.unmount()
+  })
+})

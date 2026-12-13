@@ -22,17 +22,18 @@ vi.mock('@/api/client', () => ({
 import CaseDetailView from '@/views/CaseDetailView.vue'
 import type { CaseItem, HistoryItem } from '@/api/types'
 
-const { routeState } = vi.hoisted(() => ({
+const { routeState, replaceMock } = vi.hoisted(() => ({
   routeState: {
     params: { project: 'p1', caseId: 'c1' } as Record<string, string>,
     query: {} as Record<string, string>,
   },
+  replaceMock: vi.fn(),
 }))
 // RouterLink: the mock's stub for the ui/ primitives that render a link
 // (TorDetailHeader's back link, add-ui-page-anatomy task 3.A2)
 vi.mock('vue-router', () => ({
   useRoute: () => routeState,
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: replaceMock, push: vi.fn() }),
   RouterLink: { props: ['to'], template: '<a><slot /></a>' },
 }))
 
@@ -174,6 +175,28 @@ describe('the case view defect-links section (fix-caseview-verb)', () => {
     expect(w.find('[data-testid="case-defect-links"]').exists()).toBe(false)
     // and nothing asked for any result's links
     expect(apiMock.mock.calls.map((c) => String(c[0])).some((p) => p.endsWith('/defects'))).toBe(false)
+    w.unmount()
+  })
+})
+
+describe('fix-codeql-spa-sweep M3 — CaseDetailView setTab omits prototype-chain keys', () => {
+  it('a tab switch keeps the sibling query keys verbatim and drops constructor/prototype', async () => {
+    replaceMock.mockReset()
+    const history = [hrow('res_pass', 'passed', 'run_900', 'build-900')]
+    routeState.query = JSON.parse('{"case":"c1","constructor":"x","prototype":"y","tab":"runs"}')
+    const w = mountCase(history)
+    await flushPromises()
+    const strip = w.findComponent({ name: 'PaneTabStrip' })
+    expect(strip.exists()).toBe(true)
+    strip.vm.$emit('update:modelValue', 'description')
+    await flushPromises()
+    expect(replaceMock).toHaveBeenCalled()
+    const q = replaceMock.mock.calls.at(-1)![0].query as Record<string, string>
+    expect(q.case).toBe('c1')
+    expect(q.tab).toBe('description')
+    expect(Object.hasOwn(q, 'constructor')).toBe(false)
+    expect(Object.hasOwn(q, 'prototype')).toBe(false)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
     w.unmount()
   })
 })
