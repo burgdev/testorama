@@ -37023,3 +37023,37 @@ restarts the PR's runs while no green run stands behind the head (the
 fast path's condition): it goes with the next landing or a green run.
 CLAUDE's weekly limit until 23:00 (the wake at 23:27). NO USAGE LIMIT on
 the GLM pool. NOTHING ELSE OWED.
+
+## Beat (HELD, Dec 13, ~19:15): THE GO SWEEP's CODE REVIEW: FIX-FIRST on one defect and one fold (the two storage path sites: a LEGIBILITY refactor ruled over a dismissal: CodeQL's own Go library credits a relative-path containment when the guarded value is what flows to the sink); the fix round with the lane
+
+THE CODE REVIEW (GLM-5.4; the sonnet and security tier as PRE-REVIEW):
+FIX-FIRST on ONE defect plus ONE verbatim-trivial fold. THE MUTANTS
+REPLAYED by the reviewer's own hand on the landed commit: nine, EIGHT
+RED (the key grammar's backslash check dropped; the containment's body
+bypassed: four escapes admitted; THE DOOR's sanitizer bypassed: the
+HTTP statuses measured: SIX 500s and one silent drive-prefix write
+restored; the Teredo range removed: four forms admitted; the symlink
+resolution dropped; the 404's escaper reverted; the listing's allow
+dropped: four anchors admitted; the parser's bound reverted: five
+wraps) and ONE SURVIVED (the containment's call removed from the path
+builder: a defence-in-depth form masked by the key grammar). THE LIVE
+RESULT RULED: the ten remaining alerts: the eight named dismissals and
+THE TWO STORAGE SITES (the path builder's rename and mkdir: the triage's
+rows eighteen and nineteen: FIXED by the key grammar and the
+containment, but the analysis credited neither): THE REVIEWER READ
+CODEQL's OWN GO LIBRARY: the path-injection query DOES credit a
+relative-path containment and a prefix check (why the plugin directory's
+three alerts cleared): the storage path builder's two remain ONLY
+because the containment helper returns an error and DISCARDS the guarded
+path, so the builder returns the UNGUARDED path to the sinks (the
+library's own test says so). RULED: A LEGIBILITY REFACTOR, not a
+dismissal (the dismissal list stays at eight): the helper returns the
+guarded path with its error; the builder returns the helper's value on
+both branches (four lines and five test sites; the surviving mutant dies
+with the call): THE LANE's FIX ROUND. THE FOLD: a stale comment above the
+IPv4 deny list (Teredo named as decoded though now refused whole). THE
+CONTINGENCY (the two-row dismissal) recorded in the review and NOT taken.
+The reviewer archived. THE PUSH STILL WITHHELD (the PR's runs on the
+head; the train on the tip: the fix round moves the tip: the train runs
+again on the final tip). THE ROSTER: RUNNING two on 5.4 (the Go sweep's
+fix round; the SPA sweep's code review). IN FLIGHT: three.
