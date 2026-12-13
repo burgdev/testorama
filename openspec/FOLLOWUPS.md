@@ -35356,3 +35356,51 @@ the owner's billing; the box idle; the demo on its own bundle; the tree
 clean and pushed; Claude's weekly limit until 23:00 tonight.
 
 ## Beat (01:07, Dec 13, the board): NOTHING CHANGED but the micro's review still measuring (its own build and server on its private port; two stale compile-slot records of its finished builds swept); no landing; the release candidate checked; the PR waiting on the owner's billing (the tenth hour); Claude's weekly limit until 23:00; the box idle; the demo on its own bundle; the tree clean and pushed; no usage limit on the GLM pool
+
+## Beat (01:12, Dec 13): THE MICRO OF DEC 13 REVIEWED (approved, no fold) LANDED (e8732e1f) AND ARCHIVED (56477321: twenty-seven since Dec 10); THE RELEASE CANDIDATE MOVED: the pre-cut train started again on the new head (precut2 on 56477321)
+
+THE REVIEW (GLM-5.3; the UI and re-check tier; a PRE-REVIEW until
+Claude's reset): APPROVED: no P0, no P1, no fold, no fix round. ITEM
+1's TRUTH BY THE REVIEWER's OWN LIVE CLICKS on the landed chip: the
+JSON-parse refusal TRUE on both surfaces (the bytes loaded before the
+parse; the source view showed the raw text inline and in the modal);
+the chart-error refusal TRUE on both surfaces (the handler fires only
+after a successful load: both roads present; triggered on the real
+chart's own event bus); THE 0-BYTE EDGE RULED TRUE: the sentence claims
+the roads, not the content: both controls remain (verified on a seeded
+empty file): not a defect. ITS OWN SIXTEEN SCREENSHOTS (both messages,
+both surfaces, both themes, both widths; the second message on a dev
+rig: the charting library emits no error event in production, so the
+message is defensive-only: recorded): the wraps as the lane measured,
+nought clipped, nought overflowing; THE CONTRAST measured again: 8.7,
+8.32, 8.83 and 9.73 (AAA); the sentence once per message, the house's
+string verbatim; vision-diffed against the lane's pairs: the alert
+blocks match. THE DELTA's SHAPE: one ADDED requirement is right (the
+micro codifies a copy law: it owes a delta): valid, whole, disjoint
+from the gates batch's. THE LAW's WORDING: in the skill's own voice,
+the sixth after the five; the skill grepped: nought contradiction. THE
+LANE's GATES REPLIED: the chip's three unit files (54); the token lint;
+the vocabulary; typos; the skill links; A4 (168, 52 and 39). TWO
+PRE-EXISTING OBSERVATIONS for the ledger (nought owed by the micro):
+the fullscreen source mode shows its loading line for a 0-byte file (a
+falsy empty text: a candidate for a future micro); the second message
+defensive-only in the live UI. THE MASTER's GATES AT THE LANDING (the
+commit's condition): the chip's unit pins 54 of 54; eslint; the skill
+links; the house's sentence six times in the chip (three before, three
+new); nought em dash in the three strings (two in the proposal's prose:
+allowed); validate strict; the vocabulary; typos at two; nought overlap
+since the base. LANDED (e8732e1f: five files); the ticks (b2201832:
+eleven); the archive SIMULATED (web-ui-reports: ONE requirement ADDED,
+16,694 words to 16,962: lost NOTHING) and REAL (56477321); validate 30
+of 30; the lane and the reviewer archived. TWENTY-SEVEN changes
+archived since Dec 10; ONE open (the gates batch: approved; its close
+waits on the PR's own ci check). THE RELEASE CANDIDATE MOVED (the micro
+changed three product strings after the checked tip c8f15816): THE
+PRE-CUT TRAIN STARTED AGAIN on the new head (precut2 on 56477321: the
+landing check, then the whole battery under UTC: the law: the tip that
+is cut is the tip that was checked). THE ROSTER: RUNNING nought on GLM;
+every finished lane archived. THE BOARD otherwise unchanged: the PR
+waiting on the owner's billing; the box idle before the train; the demo
+on its own bundle (the micro's copy not on it yet: the demo rebuild
+owed after the train stands: no unchecked landing on the demo); Claude's
+weekly limit until 23:00 tonight.
