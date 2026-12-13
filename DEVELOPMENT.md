@@ -113,6 +113,25 @@ blocking `dependency-review` on PRs, nightly Trivy, weekly CodeQL +
 Scorecard; SARIF lands in the Code scanning view. Private reporting:
 SECURITY.md.
 
+CodeQL (`openspec/changes/fix-codeql-first-sweep/`): `.github/codeql/codeql-config.yml`
+(wired from `.github/workflows/security.yml` alongside `queries: security-extended`)
+ignores only non-shipped paths (`'openspec/**'`, `'internal/script/bench/**'`,
+`'web/tests/**'`) and excludes `go/log-injection` because Go's structured
+`log/slog` handlers (`NewJSONHandler`, `NewTextHandler`, `prettyHandler`)
+quote/escape both messages and attribute values (re-enable if an unstructured
+raw-line logger is ever introduced). Eight false-positive CodeQL alerts whose
+runtime guards CodeQL cannot model across transports or struct fields are
+recorded for owner UI dismissal as **False positive** after merge to `main`:
+six `go/request-forgery` sites in `internal/importfmt/` (`Location.openArchive`,
+`Location.headSize`, `Location.rangeGet`, `Location.rangeGetSuffix`,
+`Location.httpOpenOnce`, `Location.fetchPrefixCap` — guarded by `netguard.Guard`,
+`guardedImportClient`, `acceptRemoteImport`, `importfmt.safeRel`, and
+`importfmt.underRoot`; pinned by `internal/netguard` and
+`TestRemoteImportSSRFDefaultDeny`), plus two `go/bad-redirect-check` `*Server`
+struct-field taint smears (`storage.ValidateKey` via `tusStagingDir`
+`"tus-staging"` and `importfmt.safeRel` — neither validates redirects; both
+reject leading `/`).
+
 ### Dependency policy
 
 Every new dependency (Go module, npm package, GitHub Action) answers

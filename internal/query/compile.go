@@ -1026,9 +1026,10 @@ func parseOrder(raw []string, resolve resolver, defField, defDir string) ([]orde
 			dir = strings.ToUpper(strings.TrimSpace(parts[1]))
 		}
 		switch dir {
-		case "ASC", "DESC":
-		case "":
+		case "ASC", "":
 			dir = "ASC"
+		case "DESC":
+			dir = "DESC"
 		default:
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
 				Message: fmt.Sprintf("invalid order direction %q for field %q (want asc|desc)", parts[1], field)}

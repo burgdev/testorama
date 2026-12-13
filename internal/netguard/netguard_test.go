@@ -108,8 +108,13 @@ func TestCheckIPDenySet(t *testing.T) {
 		"::ffff:127.0.0.1", "::ffff:10.0.0.5", "::ffff:192.168.0.1",
 		// 6to4 carrying RFC1918 payload
 		"2002:0a00:0005::", "2002:ac10:0001::",
-		// Teredo carrying loopback payload (2001:0000::/32, last 32 bits)
+		// Teredo (2001::/32): raw loopback, RFC 4380 XOR loopback (80ff:fffe),
+		// XOR link-local metadata (5601:5601), and private Teredo server IPv4
+		// (2001:0000:7f00:0001:...) — whole 2001::/32 range refused (fix-codeql-first-sweep M5).
 		"2001:0000:4136:e378:8000:63bf:7f00:0001",
+		"2001:0000:4136:e378:8000:63bf:80ff:fffe",
+		"2001:0000:4136:e378:8000:63bf:5601:5601",
+		"2001:0000:7f00:0001:8000:63bf:a247:27dd",
 		// NAT64 carrying private payload
 		"64:ff9b::7f00:1", "64:ff9b::0a00:5",
 		// CGNAT, unspecified, reserved, multicast, broadcast

@@ -26,7 +26,7 @@ Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
 
 ## 1. Real security fixes (6 alerts)
 
-- [ ] 1.1 `internal/storage/storage.go` (`ValidateKey`) & `internal/storage/fs.go` (`FS.path`):
+- [x] 1.1 `internal/storage/storage.go` (`ValidateKey`) & `internal/storage/fs.go` (`FS.path`):
       reject `\`, `\x00`, and Windows drive/volume prefixes (`filepath.VolumeName`
       plus OS-independent ASCII `<letter>:` check) in `ValidateKey`; wrap BOTH
       the `blobKeyHash` fanout branch and the generic branch in `FS.path` with
@@ -34,18 +34,18 @@ Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
       (`filepath.Rel` and a root-prefix check that does not double the
       separator when `cleanRoot` already ends in `filepath.Separator`, e.g.
       `/` or `C:\`). Pin in `internal/storage/storage_test.go` (M1).
-- [ ] 1.2 `internal/server/server.go` (`Server.decodeJSONResults`): pass
+- [x] 1.2 `internal/server/server.go` (`Server.decodeJSONResults`): pass
       client-supplied `uuid` through `sanitizeUploadName` on both single-object
       and array branches before appending `-result.json`. Pin in focused server
       upload test (M2).
-- [ ] 1.3 `internal/importfmt/listing.go` (`parseListing`): replace the
+- [x] 1.3 `internal/importfmt/listing.go` (`parseListing`): replace the
       `mailto:`/`javascript:` denylist with explicit `http`/`https` and
       same-scheme allowlist (`resolved.Scheme` equal to `base.Scheme` and
       `resolved.Host` equal to `base.Host`, case-insensitively). Pin opaque
       and authority-bearing `data:`, `vbscript:`, `JAVASCRIPT:`, and
       cross-scheme `https:` refusals plus valid `http:`/relative acceptance in
       `internal/importfmt/importfmt_test.go` (M3).
-- [ ] 1.4 `internal/server/routes_plugin.go` (`Server.validatePluginDir`):
+- [x] 1.4 `internal/server/routes_plugin.go` (`Server.validatePluginDir`):
       resolve `filepath.EvalSymlinks` on both `rt.dir` and `dir`, assert
       containment beneath the resolved root (`filepath.Rel` + root-prefix
       check), and pass the reconstructed `safeDir` to `plugin.LoadManifest`
@@ -56,14 +56,14 @@ Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
 
 ## 2. Adjacent real fixes (2 findings)
 
-- [ ] 2.1 `internal/netguard/netguard.go` (`deny6`, `embeddedIPv4`):
+- [x] 2.1 `internal/netguard/netguard.go` (`deny6`, `embeddedIPv4`):
       add `"2001::/32"` to `deny6` (`AllowPrivate` and `AllowHosts` still
       override `deny6`), drop the Teredo branch from `embeddedIPv4`, and
       update the comment. Pin `Guard.CheckIP` refusal (`KindPrivateIP`) for
       RFC 4380 XOR loopback (`80ff:fffe`), XOR metadata (`5601:5601`),
       private Teredo server IPv4 (`2001:0000:7f00:0001:...`), and existing
       raw fixture (`...7f00:0001`) in `internal/netguard/netguard_test.go` (M5).
-- [ ] 2.2 `internal/units/units.go` (`ParseBytes`): change fractional overflow
+- [x] 2.2 `internal/units/units.go` (`ParseBytes`): change fractional overflow
       guard to `math.IsInf(total, 0) || total >= float64(math.MaxInt64)` and
       add explicit `n > math.MaxInt64` ahead of `n > uint64(math.MaxInt64/mul)`.
       Pin `9223372036854775296.5b`, `9223372036854775807.5b`, and
@@ -73,15 +73,15 @@ Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
 
 ## 3. CodeQL visibility refactors (remaining 15 of 17 false positives)
 
-- [ ] 3.1 `internal/query/compile.go` (`parseOrder`): assign literal `"ASC"`
+- [x] 3.1 `internal/query/compile.go` (`parseOrder`): assign literal `"ASC"`
       and `"DESC"` constants in the direction switch (`case "ASC", "": dir = "ASC"`,
       `case "DESC": dir = "DESC"`).
-- [ ] 3.2 `internal/server/routes_ui.go` (`Server.serveUIShell404`): escape
+- [x] 3.2 `internal/server/routes_ui.go` (`Server.serveUIShell404`): escape
       `r.URL.Path` with stdlib `html.EscapeString` (keeping `htmlTextEsc` on
       constant-message JSON `payload` in `<pre>`).
-- [ ] 3.3 `internal/metrics/parse.go` (`mergeDims`): allocate via `maps.Clone`
+- [x] 3.3 `internal/metrics/parse.go` (`mergeDims`): allocate via `maps.Clone`
       (handling nil `base`) so no `+` enters `make`.
-- [ ] 3.4 `internal/config/config.go` (`ValidateOrgRouting`) &
+- [x] 3.4 `internal/config/config.go` (`ValidateOrgRouting`) &
       `internal/server/middleware_orgurl.go` (`newOrgRouting`): add explicit
       `//` and `/\` guards (`ValidateOrgRouting`: `prefix[1] == '/' || prefix[1] == '\\'`;
       `newOrgRouting`: reject `\` and collapse leading `/` via `strings.TrimLeft`
@@ -89,26 +89,26 @@ Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
 
 ## 4. CodeQL config, workflow wiring & baseline docs
 
-- [ ] 4.1 Create `.github/codeql/codeql-config.yml` with single-quoted
+- [x] 4.1 Create `.github/codeql/codeql-config.yml` with single-quoted
       `paths-ignore` globs (`'openspec/**'`, `'internal/script/bench/**'`,
       `'web/tests/**'`, each carrying its non-shipped reason comment) and
       `query-filters` excluding `go/log-injection` with comment (structured
       `log/slog` handlers quote/escape both messages and attribute values;
       re-enable if a raw-line logger is ever introduced).
-- [ ] 4.2 Wire `config-file: ./.github/codeql/codeql-config.yml` into
+- [x] 4.2 Wire `config-file: ./.github/codeql/codeql-config.yml` into
       `.github/workflows/security.yml` (`Initialize CodeQL`, keeping
       `queries: security-extended`) and verify `zizmor` passes (M8).
-- [ ] 4.3 Record the CodeQL exclusions and the 8 post-merge UI dismissal
+- [x] 4.3 Record the CodeQL exclusions and the 8 post-merge UI dismissal
       baselines in `DEVELOPMENT.md` (`Security gates`).
 
 ## 5. Proofs, mutants & landing gates
 
-- [ ] 5.1 Run focused Go tests for all touched packages (`internal/storage`,
+- [x] 5.1 Run focused Go tests for all touched packages (`internal/storage`,
       `internal/server`, `internal/importfmt`, `internal/netguard`,
       `internal/units`, `internal/query`, `internal/metrics`, `internal/config`)
       via `dev test` and prove mutants M1–M8 red in scratch copies, restored
       cleanly.
-- [ ] 5.2 Run landing gates: `git diff <base>..<tip> -- web/src` empty (A18);
+- [x] 5.2 Run landing gates: `git diff <base>..<tip> -- web/src` empty (A18);
       `python3 ~/.tmp-ci/cql-triage-logs/build-deltas.py --check --root <clone>`
       exits `0` (`TOTAL lost words: 0`; delta-drift rule: open change
       `fix-ci-gates-alpha` also modifies `security :: Ingested content is

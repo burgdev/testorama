@@ -102,6 +102,33 @@ func TestFormatRoundTrip(t *testing.T) {
 	}
 }
 
+// TestParseBytesFractionalOverflowBoundary pins fix-codeql-first-sweep M6:
+// fractional inputs reaching or exceeding float64(math.MaxInt64) (2^63) must
+// error rather than wrap to math.MinInt64, while values below 2^63 - 1024 pass.
+func TestParseBytesFractionalOverflowBoundary(t *testing.T) {
+	overflow := []string{
+		"9223372036854775296.5b",
+		"9223372036854775807.5b",
+		"9223372036854775808.1b",
+		"8388607.999999999999999tb",
+		"8388608.000000000000001tb",
+	}
+	for _, in := range overflow {
+		got, err := ParseBytes(in)
+		if err == nil {
+			t.Errorf("ParseBytes(%q) = %d (err=nil), want overflow error", in, got)
+		}
+		if got != 0 {
+			t.Errorf("ParseBytes(%q) returned non-zero %d alongside error %v", in, got, err)
+		}
+	}
+	// Just below the float64 boundary: 2^63 - 1024 = 9223372036854774784.
+	got, err := ParseBytes("9223372036854774784.5b")
+	if err != nil || got != 9223372036854774784 {
+		t.Errorf("ParseBytes(9223372036854774784.5b) = (%d, %v), want (9223372036854774784, nil)", got, err)
+	}
+}
+
 func ExampleParseBytes() {
 	for _, s := range []string{"512kb", "10", "2 GB", "1b"} {
 		n, _ := ParseBytes(s)

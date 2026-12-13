@@ -1076,7 +1076,7 @@ func ValidateOrgRouting(suffix, prefix string) error {
 		}
 	}
 	if prefix != "" {
-		if len(prefix) < 2 || prefix[0] != '/' || !isDNSLabel(prefix[1:]) {
+		if len(prefix) < 2 || prefix[0] != '/' || prefix[1] == '/' || prefix[1] == '\\' || !isDNSLabel(prefix[1:]) {
 			return fmt.Errorf("config: TESTORAMA_ORG_PATH_PREFIX must be a /-rooted single lowercase segment like /o (got %q)", prefix)
 		}
 	}

@@ -97,21 +97,25 @@ type orgRouting struct {
 
 // newOrgRouting normalizes the config knobs (defensive for hand-built
 // Configs that bypass FromEnv's validation): the suffix lowercases and
-// sheds stray dots; the prefix gains its leading slash and sheds trailing
-// ones. A bare "/" prefix would address EVERY first path segment as an
-// org — degenerate, refused back to off.
+// sheds stray dots; backslash prefixes are refused back to off, and extra
+// leading or trailing slashes collapse to a single leading slash. A bare
+// "/" prefix would address EVERY first path segment as an org — degenerate,
+// refused back to off (fix-codeql-first-sweep R6).
 func newOrgRouting(suffix, prefix string) orgRouting {
 	rt := orgRouting{
 		suffix: strings.ToLower(strings.Trim(strings.TrimSpace(suffix), ".")),
 		prefix: strings.TrimSpace(prefix),
 	}
 	if rt.prefix != "" {
-		if !strings.HasPrefix(rt.prefix, "/") {
-			rt.prefix = "/" + rt.prefix
-		}
-		rt.prefix = strings.TrimRight(rt.prefix, "/")
-		if rt.prefix == "" || rt.prefix == "/" {
+		if strings.Contains(rt.prefix, "\\") {
 			rt.prefix = ""
+		} else {
+			trimmed := strings.Trim(rt.prefix, "/")
+			if trimmed == "" {
+				rt.prefix = ""
+			} else {
+				rt.prefix = "/" + trimmed
+			}
 		}
 	}
 	rt.on = rt.suffix != "" || rt.prefix != ""

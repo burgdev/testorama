@@ -1142,9 +1142,10 @@ func (s *Server) decodeJSONResults(w http.ResponseWriter, r *http.Request) ([]in
 	// the per-result lane is defined by result JSON bodies (spec 02).
 	var one map[string]any
 	if json.Unmarshal(body, &one) == nil && one != nil {
-		name, _ := one["uuid"].(string)
-		if name == "" {
-			name = fmt.Sprintf("anon-%d", nowMillis())
+		rawName, _ := one["uuid"].(string)
+		name, ok := s.safeJSONResultName(w, rawName, fmt.Sprintf("anon-%d", nowMillis()))
+		if !ok {
+			return nil, false
 		}
 		return []ingest.FileInput{{Name: name + "-result.json", Content: body}}, true
 	}
@@ -1156,16 +1157,53 @@ func (s *Server) decodeJSONResults(w http.ResponseWriter, r *http.Request) ([]in
 	}
 	files := make([]ingest.FileInput, 0, len(many))
 	for i, raw := range many {
-		name := fmt.Sprintf("anon-%d-%d", nowMillis(), i)
 		var probe struct {
 			UUID string `json:"uuid"`
 		}
-		if json.Unmarshal(raw, &probe) == nil && probe.UUID != "" {
-			name = probe.UUID
+		rawName := ""
+		if json.Unmarshal(raw, &probe) == nil {
+			rawName = probe.UUID
+		}
+		name, ok := s.safeJSONResultName(w, rawName, fmt.Sprintf("anon-%d-%d", nowMillis(), i))
+		if !ok {
+			return nil, false
 		}
 		files = append(files, ingest.FileInput{Name: name + "-result.json", Content: raw})
 	}
 	return files, true
+}
+
+// safeJSONResultName validates and normalizes a client-supplied JSON result
+// uuid at the HTTP door (fix-codeql-first-sweep R1): NUL bytes, backslashes,
+// traversal/vanishing paths, and keys rejected by storage.ValidateKey answer
+// HTTP 400 bad-filename instead of leaking 500s or platform separator drift.
+func (s *Server) safeJSONResultName(w http.ResponseWriter, raw, fallback string) (string, bool) {
+	if raw == "" {
+		return fallback, true
+	}
+	if strings.ContainsRune(raw, 0) {
+		s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{
+			Status: http.StatusBadRequest, Code: "bad-filename",
+			Message: "result uuid must not contain NUL bytes",
+		})
+		return "", false
+	}
+	if strings.Contains(raw, "\\") {
+		s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{
+			Status: http.StatusBadRequest, Code: "bad-filename",
+			Message: fmt.Sprintf("unsafe result uuid %q: backslash not allowed", raw),
+		})
+		return "", false
+	}
+	clean := sanitizeUploadName(raw)
+	if clean != raw || storage.ValidateKey(clean+"-result.json") != nil {
+		s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{
+			Status: http.StatusBadRequest, Code: "bad-filename",
+			Message: fmt.Sprintf("unsafe result uuid %q", raw),
+		})
+		return "", false
+	}
+	return clean, true
 }
 
 func firstNonEmptyStr(ss ...string) string {

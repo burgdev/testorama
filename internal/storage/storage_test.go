@@ -175,3 +175,83 @@ func TestOpenRejectsUnknownScheme(t *testing.T) {
 		t.Fatal("scheme-less URL accepted")
 	}
 }
+
+// TestValidateKeyRejectsCrossPlatformHostiles pins fix-codeql-first-sweep M1:
+// backslashes, NUL bytes, and Windows drive/volume prefixes are refused
+// alongside standard traversal and absolute keys.
+func TestValidateKeyRejectsCrossPlatformHostiles(t *testing.T) {
+	bad := []string{
+		"",
+		"../escape.txt",
+		"/etc/passwd",
+		"p/demo/l/r1/raw/../../escape.txt",
+		`p/demo/l/r1/raw/..\..\escape.txt`,
+		`..\..\escape.txt`,
+		"p/demo/l/r1/raw/nul\x00byte.txt",
+		`C:\Windows\Temp\x.txt`,
+		"C:/Windows/Temp/x.txt",
+		"C:foo.txt",
+		"z:bar/baz.json",
+	}
+	for _, k := range bad {
+		if err := ValidateKey(k); err == nil {
+			t.Errorf("ValidateKey(%q) = nil, want error", k)
+		}
+	}
+	good := []string{
+		"p/demo/l/r1/raw/result-1.json",
+		"org1/blobs/" + strings.Repeat("a", 64),
+		"p/demo/l/r1/raw/2026-12-13T10:00:00Z.png",
+	}
+	for _, k := range good {
+		if err := ValidateKey(k); err != nil {
+			t.Errorf("ValidateKey(%q) = %v, want nil", k, err)
+		}
+	}
+}
+
+// TestFSPathContainmentBothBranchesAndRootSep pins fix-codeql-first-sweep M1:
+// FS.path wraps both the blobKeyHash fanout branch and the generic branch in
+// containment without doubling a trailing separator on root "/".
+func TestFSPathContainmentBothBranchesAndRootSep(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	blobKey := "org1/blobs/" + hash
+	genericKey := "p/demo/l/r1/raw/ok.json"
+
+	fsDir, err := NewFS(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewFS: %v", err)
+	}
+	for _, k := range []string{blobKey, genericKey} {
+		dst, perr := fsDir.path(k)
+		if perr != nil {
+			t.Fatalf("fsDir.path(%q) = %v, want nil", k, perr)
+		}
+		if !strings.HasPrefix(dst, fsDir.root) {
+			t.Fatalf("fsDir.path(%q) = %q, outside root %q", k, dst, fsDir.root)
+		}
+	}
+	// Root ending with separator ("/") must not double the separator in prefix check.
+	rootFS := &FS{root: "/"}
+	if dst, perr := rootFS.path(genericKey); perr != nil || dst != "/p/demo/l/r1/raw/ok.json" {
+		t.Errorf("rootFS.path(generic) = (%q, %v), want (/p/demo/l/r1/raw/ok.json, nil)", dst, perr)
+	}
+	wantBlob := "/org1/blobs/" + hash[:2] + "/" + hash
+	if dst, perr := rootFS.path(blobKey); perr != nil || dst != wantBlob {
+		t.Errorf("rootFS.path(blob) = (%q, %v), want (%q, nil)", dst, perr, wantBlob)
+	}
+	// Containment helper directly rejects root-equal, sibling-prefix, and parent escapes.
+	for _, tc := range []struct{ root, dst string }{
+		{"/var/data", "/var/data"},
+		{"/var/data", "/var/data-evil/file"},
+		{"/var/data", "/var/other/file"},
+		{"/var/data", "/etc/passwd"},
+	} {
+		if err := checkUnderRoot(tc.root, tc.dst, "probe"); err == nil {
+			t.Errorf("checkUnderRoot(%q, %q) = nil, want escape error", tc.root, tc.dst)
+		}
+	}
+	if err := checkUnderRoot("/", "/p/demo/file", "probe"); err != nil {
+		t.Errorf("checkUnderRoot(/, /p/demo/file) = %v, want nil", err)
+	}
+}

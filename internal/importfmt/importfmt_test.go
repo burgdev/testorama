@@ -921,3 +921,44 @@ func TestRequestTimeoutBoundsFetch(t *testing.T) {
 		t.Fatal("slow origin must fail within the request timeout")
 	}
 }
+
+// TestParseListingSchemeAllowlist pins fix-codeql-first-sweep M3: opaque and
+// authority-bearing non-HTTP/cross-scheme anchors are dropped while same-scheme
+// http and relative child anchors continue to resolve.
+func TestParseListingSchemeAllowlist(t *testing.T) {
+	base, err := url.Parse("http://example.test/dir/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rejected := []string{
+		"data:text/html,hello",
+		"vbscript:msgbox",
+		"javascript:void(0)",
+		"JAVASCRIPT:void(0)",
+		"data://example.test/dir/child-data.json",
+		"vbscript://example.test/dir/child-vbs.json",
+		"JAVASCRIPT://example.test/dir/child-js.json",
+		"https://example.test/dir/child-https.json",
+	}
+	for _, href := range rejected {
+		entries, ok := parseListing([]byte(`<a href="`+href+`">x</a>`), base)
+		if ok || len(entries) != 0 {
+			t.Errorf("parseListing(%q) = (%+v, %v), want ([], false)", href, entries, ok)
+		}
+	}
+	accepted := []struct {
+		href string
+		want string
+	}{
+		{"http://example.test/dir/legit.json", "legit.json"},
+		{"HTTP://EXAMPLE.TEST/dir/upper.json", "upper.json"},
+		{"rel-child.json", "rel-child.json"},
+		{"subdir/", "subdir"},
+	}
+	for _, tc := range accepted {
+		entries, ok := parseListing([]byte(`<a href="`+tc.href+`">x</a>`), base)
+		if !ok || len(entries) != 1 || entries[0].Path != tc.want {
+			t.Errorf("parseListing(%q) = (%+v, %v), want Path=%q", tc.href, entries, ok, tc.want)
+		}
+	}
+}

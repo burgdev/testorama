@@ -347,17 +347,24 @@ func parseListing(body []byte, base *url.URL) ([]FileInfo, bool) {
 	for mi, m := range matches {
 		href := firstNonEmptyStr(submatch(s, m, 1), submatch(s, m, 2), submatch(s, m, 3))
 		href = strings.TrimSpace(href)
-		if href == "" || strings.HasPrefix(href, "#") ||
-			strings.HasPrefix(href, "mailto:") || strings.HasPrefix(href, "javascript:") {
+		if href == "" || strings.HasPrefix(href, "#") {
 			continue
 		}
 		ref, err := url.Parse(href)
 		if err != nil {
 			continue
 		}
+		// Explicit http/https scheme allowlist (fix-codeql-first-sweep R2):
+		// relative links carry ref.Scheme == ""; absolute links must be
+		// http or https and match the listing base's scheme and host.
+		if ref.Scheme != "" && !strings.EqualFold(ref.Scheme, "http") && !strings.EqualFold(ref.Scheme, "https") {
+			continue
+		}
 		resolved := base.ResolveReference(ref)
-		if resolved.Host != base.Host {
-			continue // off-site link
+		if (!strings.EqualFold(resolved.Scheme, "http") && !strings.EqualFold(resolved.Scheme, "https")) ||
+			!strings.EqualFold(resolved.Scheme, base.Scheme) ||
+			!strings.EqualFold(resolved.Host, base.Host) {
+			continue // off-site or non-matching scheme
 		}
 		// Only direct children of the listed directory count: deeper links,
 		// parent/self links and apache "?C=N;O=D" sort links all fail this.

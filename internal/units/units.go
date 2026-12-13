@@ -69,15 +69,18 @@ func ParseBytes(s string) (int64, error) {
 			return 0, fmt.Errorf("invalid size %q: bad number %q", orig, num)
 		}
 		total := float64(n)*float64(mul) + frac*float64(mul)
-		if total > float64(math.MaxInt64) {
+		// float64(math.MaxInt64) rounds up to 2^63 in IEEE-754, so `>=`
+		// refuses every value that would wrap int64(total) to MinInt64
+		// (fix-codeql-first-sweep R5).
+		if math.IsInf(total, 0) || total >= float64(math.MaxInt64) {
 			return 0, fmt.Errorf("invalid size %q: overflows 64-bit", orig)
 		}
 		return int64(total), nil
 	}
-	if n > uint64(math.MaxInt64/int64(mul)) { //nolint:gosec // G115: mul is positive by the mul == 0 refusal above (a bare number is 1<<20, a unit one of the unitSteps constants), so the quotient is positive and fits, and it is the bound n is compared against (n*mul would exceed MaxInt64) (fix-lint-gosec, R-LG-1)
+	if n > math.MaxInt64 || n > uint64(math.MaxInt64/int64(mul)) { //nolint:gosec // G115: mul is positive by the mul == 0 refusal above (a bare number is 1<<20, a unit one of the unitSteps constants), so the quotient is positive and fits, and n <= MaxInt64 is explicit ahead of it (fix-lint-gosec, R-LG-1; fix-codeql-first-sweep R5)
 		return 0, fmt.Errorf("invalid size %q: overflows 64-bit", orig)
 	}
-	return int64(n) * mul, nil //nolint:gosec // G115: n is bounded by the comparison on the line above (n <= MaxInt64/mul), so the product fits int64 (fix-lint-gosec, R-LG-1)
+	return int64(n) * mul, nil
 }
 
 // splitNumber splits leading digits (with at most one '.') from the rest.

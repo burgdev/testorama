@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -64,10 +65,20 @@ type Storage interface {
 	List(ctx context.Context, prefix string) ([]Object, error)
 }
 
-// ValidateKey rejects keys that could escape the layout (path traversal).
+// ValidateKey rejects keys that could escape the layout (path traversal,
+// backslashes, NUL bytes, and Windows drive/volume prefixes).
 func ValidateKey(key string) error {
 	if key == "" {
 		return fmt.Errorf("storage: empty key")
+	}
+	if strings.ContainsRune(key, 0) {
+		return fmt.Errorf("storage: NUL byte in key %q", key)
+	}
+	if strings.Contains(key, "\\") {
+		return fmt.Errorf("storage: backslash in key %q", key)
+	}
+	if filepath.VolumeName(key) != "" || isWindowsDrivePrefix(key) {
+		return fmt.Errorf("storage: volume prefix in key %q", key)
 	}
 	if strings.HasPrefix(key, "/") {
 		return fmt.Errorf("storage: absolute key %q", key)
@@ -78,6 +89,18 @@ func ValidateKey(key string) error {
 		}
 	}
 	return nil
+}
+
+// isWindowsDrivePrefix reports an ASCII "<letter>:" prefix (e.g. "C:/..."
+// or "C:foo") regardless of host OS — filepath.VolumeName only detects
+// drive prefixes on Windows, so this keeps Linux tests and servers enforcing
+// the same cross-platform key grammar.
+func isWindowsDrivePrefix(key string) bool {
+	if len(key) < 2 || key[1] != ':' {
+		return false
+	}
+	c := key[0]
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
 // BlobKey builds the ORG-SCOPED content-addressed blob key

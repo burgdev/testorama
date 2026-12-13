@@ -25,6 +25,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"io/fs"
 	"net/http"
 	"path"
@@ -410,7 +411,7 @@ overflow-wrap:anywhere;word-break:break-word}
 <p>No page lives at <code>%s</code> on this server.</p>
 <pre>%s</pre>
 </main></body></html>`
-	body := fmt.Sprintf(page, htmlTextEsc.Replace(r.URL.Path), htmlTextEsc.Replace(string(payload)))
+	body := fmt.Sprintf(page, html.EscapeString(r.URL.Path), htmlTextEsc.Replace(string(payload)))
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	// Error answers never carry freshness (writeJSON's law for status>=400,
@@ -422,5 +423,5 @@ overflow-wrap:anywhere;word-break:break-word}
 	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 	h.Set("Content-Security-Policy", uiBaseCSP)
 	w.WriteHeader(http.StatusNotFound)
-	_, _ = w.Write([]byte(body)) //nolint:gosec // G705: the 404 page's two request-derived parts (the path, the JSON payload) each pass htmlTextEsc before the template; served as text/html under nosniff, no-store and the shell's uiBaseCSP (fix-lint-gosec, R-LG-8)
+	_, _ = w.Write([]byte(body))
 }

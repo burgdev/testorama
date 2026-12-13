@@ -35,6 +35,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -238,7 +240,19 @@ func TestRefGrammarFilesProperty(t *testing.T) {
 		}
 	}
 	put("p/proj-b/l/run1/att.json", "RG-FOREIGN-RUN-BYTES")
-	put("p/proj-b/l/run1/att\\..\\..\\..\\meta", "RG-BACKSLASH-BYTES")
+	// fix-codeql-first-sweep R1: storage.ValidateKey now refuses backslash keys
+	// directly; assert that refusal and still plant the rogue bytes on disk so
+	// /files continues to prove pre-existing backslash files never leak.
+	if _, berr := st.Put(context.Background(), `p/proj-b/l/run1/att\..\..\..\meta`, strings.NewReader("RG-BACKSLASH-BYTES")); berr == nil {
+		t.Fatal(`st.Put with backslash key must be refused by storage.ValidateKey`)
+	}
+	bsDir := filepath.Join(st.Root(), "p", "proj-b", "l", "run1")
+	if mkErr := os.MkdirAll(bsDir, 0o750); mkErr != nil {
+		t.Fatalf("mkdir backslash fixture: %v", mkErr)
+	}
+	if wErr := os.WriteFile(filepath.Join(bsDir, `att\..\..\..\meta`), []byte("RG-BACKSLASH-BYTES"), 0o600); wErr != nil {
+		t.Fatalf("seed backslash fixture: %v", wErr)
+	}
 	put("meta/proj-b/state-latest.json", "RG-FOREIGN-STATE-BYTES")
 	put("meta/proj-b/state-7.json", "RG-FOREIGN-STATE7-BYTES")
 	put("blobs/"+rgBlobHex, "RG-BLOB-BYTES")

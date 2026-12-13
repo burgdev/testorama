@@ -164,3 +164,16 @@ migrate_on_boot = false
 		t.Fatal("TESTORAMA_MIGRATE_ON_BOOT=1 must win over server.migrate_on_boot = false")
 	}
 }
+
+// TestValidateOrgRoutingRejectsProtocolRelative pins fix-codeql-first-sweep M7:
+// protocol-relative // and /\ prefixes are refused while valid /o passes.
+func TestValidateOrgRoutingRejectsProtocolRelative(t *testing.T) {
+	for _, bad := range []string{"//o", `/\o`, "//", `/\`, "o", "/"} {
+		if err := ValidateOrgRouting("", bad); err == nil {
+			t.Errorf("ValidateOrgRouting(\"\", %q) = nil, want error", bad)
+		}
+	}
+	if err := ValidateOrgRouting("", "/o"); err != nil {
+		t.Errorf("ValidateOrgRouting(\"\", \"/o\") = %v, want nil", err)
+	}
+}

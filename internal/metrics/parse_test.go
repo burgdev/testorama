@@ -325,3 +325,28 @@ func TestValueTypes(t *testing.T) {
 		t.Errorf("ValidMode broken")
 	}
 }
+
+// TestMergeDimsNilAndOverlay pins fix-codeql-first-sweep mergeDims semantics:
+// nil+nil stays nil, nil+overlay allocates, and base+overlay merges without
+// mutating base.
+func TestMergeDimsNilAndOverlay(t *testing.T) {
+	if got := mergeDims(nil, nil); got != nil {
+		t.Errorf("mergeDims(nil, nil) = %v, want nil", got)
+	}
+	if got := mergeDims(map[string]string{}, map[string]string{}); got != nil {
+		t.Errorf("mergeDims(empty, empty) = %v, want nil", got)
+	}
+	onlyOverlay := mergeDims(nil, map[string]string{"a": "1"})
+	if !reflect.DeepEqual(onlyOverlay, map[string]string{"a": "1"}) {
+		t.Errorf("mergeDims(nil, overlay) = %v", onlyOverlay)
+	}
+	base := map[string]string{"a": "1", "b": "2"}
+	got := mergeDims(base, map[string]string{"b": "override", "c": "3"})
+	want := map[string]string{"a": "1", "b": "override", "c": "3"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("mergeDims(base, overlay) = %v, want %v", got, want)
+	}
+	if base["b"] != "2" || len(base) != 2 {
+		t.Errorf("mergeDims mutated base: %v", base)
+	}
+}

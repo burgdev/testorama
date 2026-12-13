@@ -246,13 +246,15 @@ var deny4 = mustCIDRs(
 var deny6 = mustCIDRs(
 	"::/128",    // unspecified
 	"::1/128",   // loopback
+	"2001::/32", // Teredo (deprecated NAT traversal; embeds server + XOR-inverted client IPv4 — refused outright; fix-codeql-first-sweep R4)
 	"fc00::/7",  // ULA
 	"fe80::/10", // link-local
 	"ff00::/8",  // multicast
-	// NOTE: IPv4-mapped (::ffff:0:0/96), 6to4 (2002::/16), Teredo
-	// (2001:0000::/32) and NAT64 (64:ff9b::/96) are NOT blanket-denied:
-	// their embedded IPv4 payload is decoded and checked against deny4, so
-	// private payloads are refused while public ones pass (CheckIP below).
+	// NOTE: IPv4-mapped (::ffff:0:0/96), 6to4 (2002::/16), and NAT64
+	// (64:ff9b::/96) are NOT blanket-denied: their embedded IPv4 payload is
+	// decoded and checked against deny4, so private payloads are refused
+	// while public ones pass (CheckIP below). Teredo (2001::/32) is
+	// blanket-denied above (AllowPrivate and AllowHosts still override).
 )
 
 func mustCIDRs(cidrs ...string) []*net.IPNet {
@@ -283,8 +285,9 @@ func (g *Guard) CheckIP(ip net.IP) error {
 	if err := checkList(ip, ip.To16(), deny6); err != nil {
 		return err
 	}
-	// 6to4 / Teredo / NAT64: decode the embedded IPv4 payload and re-check
-	// it against the v4 deny set (IPv4-mapped handled by To4 above).
+	// 6to4 / NAT64: decode the embedded IPv4 payload and re-check it against
+	// the v4 deny set (IPv4-mapped handled by To4 above; Teredo 2001::/32 is
+	// refused outright in deny6).
 	if emb := embeddedIPv4(ip); emb != nil {
 		return checkList(ip, emb, deny4)
 	}
@@ -300,9 +303,8 @@ func checkList(orig, ip net.IP, nets []*net.IPNet) error {
 	return nil
 }
 
-// embeddedIPv4 extracts the IPv4 payload from 6to4 (2002::/16, bits 16-47),
-// Teredo (2001::/32, last 32 bits), and NAT64 (64:ff9b::/96, last 32 bits)
-// addresses; nil for anything else.
+// embeddedIPv4 extracts the IPv4 payload from 6to4 (2002::/16, bits 16-47)
+// and NAT64 (64:ff9b::/96, last 32 bits) addresses; nil for anything else.
 func embeddedIPv4(ip net.IP) net.IP {
 	b := ip.To16()
 	if b == nil {
@@ -311,8 +313,6 @@ func embeddedIPv4(ip net.IP) net.IP {
 	switch {
 	case isPrefix(b, 0x20, 0x02): // 6to4: public bits 16..47
 		return net.IPv4(b[2], b[3], b[4], b[5])
-	case isPrefix(b, 0x20, 0x01) && b[2] == 0 && b[3] == 0: // Teredo 2001:0000::/32
-		return net.IPv4(b[12], b[13], b[14], b[15])
 	case isPrefix(b, 0x00, 0x64) && b[2] == 0xff && b[3] == 0x9b: // NAT64 64:ff9b::/96
 		return net.IPv4(b[12], b[13], b[14], b[15])
 	}

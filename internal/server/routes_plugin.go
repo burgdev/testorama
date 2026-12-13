@@ -1091,7 +1091,32 @@ func (s *Server) validatePluginDir(rt *pluginRuntime, id, dir string) error {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("dir %q must live under the configured plugin root %s", dir, root)
 	}
-	m, err := plugin.LoadManifest(dir)
+	// Resolve symlinks on BOTH root and candidate dir so a symlinked plugin
+	// root (e.g. macOS /var -> /private/var) admits real subdirs while a
+	// symlink directory inside root pointing outside root is refused
+	// (fix-codeql-first-sweep R3).
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return fmt.Errorf("plugin root %s: %w", root, err)
+	}
+	realRoot = filepath.Clean(realRoot)
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return fmt.Errorf("dir %q: %w", dir, err)
+	}
+	realRel, err := filepath.Rel(realRoot, realDir)
+	if err != nil || realRel == "." || realRel == ".." || strings.HasPrefix(realRel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("dir %q must live under the configured plugin root %s", dir, root)
+	}
+	safeDir := filepath.Join(realRoot, realRel)
+	prefix := realRoot
+	if !strings.HasSuffix(prefix, string(filepath.Separator)) {
+		prefix += string(filepath.Separator)
+	}
+	if !strings.HasPrefix(safeDir, prefix) {
+		return fmt.Errorf("dir %q must live under the configured plugin root %s", dir, root)
+	}
+	m, err := plugin.LoadManifest(safeDir)
 	if err != nil {
 		return fmt.Errorf("manifest: %w", err)
 	}
@@ -1102,7 +1127,7 @@ func (s *Server) validatePluginDir(rt *pluginRuntime, id, dir string) error {
 	if e, ok := rt.settings.PluginByID(m.ID); ok {
 		pin = e.Digest
 	}
-	if _, err := plugin.ValidateRegistrationDir(dir, pin); err != nil {
+	if _, err := plugin.ValidateRegistrationDir(safeDir, pin); err != nil {
 		return err
 	}
 	return nil
