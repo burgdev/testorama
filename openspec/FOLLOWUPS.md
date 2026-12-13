@@ -35667,3 +35667,50 @@ defect). THE ROSTER: RUNNING one (this review on 5.3); the spec lane
 parked. THE BOARD otherwise unchanged: the PR waiting on the owner's
 billing (the fourteenth hour); the box idle; the demo on its own
 bundle; the tree clean and pushed; Claude's weekly limit until 23:00.
+
+## Beat (04:32, Dec 13): THE MECHANICS BATCH 4's SPEC: ROUND 2 APPROVED-WITH-FOLDS (no new logic defect; every fixed spot true and complete; item 1's five mutants walked red by construction); two one-line folds with the lane; the landing next
+
+THE ROUND 2 (GLM-5.3; the re-check tier by A6; the fixed spots of
+defects one to four, item 3 and the folds; every claim grep-, source-
+or log-backed): APPROVED-WITH-FOLDS. THE FIVE SPOTS, each TRUE and
+COMPLETE: (1) the bind census (six sites in four files confirmed by
+the reviewer's own census; the three in the zone; the thin server's,
+the offline scratch listener's bare bind with both callers, and the
+audit harness's two returned by symbol; five packages with nought
+binds named) and the helper-home ruling (the thin client's closure test
+cited and verified: the server package later, never the commands
+package the thin client imports); (2) item 1's pins (the localhost leg
+retired from the committed test; the port-zero numeric address, the
+already-occupied loopback address refusing with the context's error
+and never in-use under any user, the redirect address through the
+helper; the guard's precedence; the exact floors of three and one on
+the context argument); (3) item 2 (the impossibility proof verified
+against the real serve's bind-before-banner; the guard's allowances and
+floors exact against the real tree with its reach honest; the broken
+glob nought hits; the quiet to be measured, the ceiling unwaived); (4)
+the deltas (the bind law its own ADDED requirement, behavioural; both
+test-strategy scenarios free of mechanics; the overclaim nought hits;
+the sixty-second bound stated); (5) item 3 (the cap, the count, both
+trusted proxies, the assertions, the companion pin, both MCP tests
+returned with their cliffs: the arithmetic verified). THE MUTANTS'
+WALK, each red by construction: the guard dropped (the numeric address
+binds; the occupied address answers in-use); the TLS constructor
+binding directly (the floor pin red; the TLS leg binds); a plain or
+redirect bind bypassing the helper (the floors red naming the site); a
+background context anywhere (the argument pin red at the site); the
+guard after the listen (the precedence pin red and the occupied address
+answers in-use: safe under root). THE DELTAS by the assembler's exit
+code: nought; failure lines nought; lost nought; disjoint from the gates
+batch's. THE FOLDS (the reviewer's exact text, with the lane as a fifth
+commit): R2-1 in the GENERATED delta (through the assembler): the
+margin figure was anchored to the wrong reading (sixty seconds is over
+200 times the one-core-contended reading and about 2500 to 3000 times
+the quiet one; 300 is the cliff ratio); R2-2 the proposal's summary
+line carrying the folded proxy list. One non-blocking note (the
+proposal and the tasks disagree on the probe's historical proxy form:
+the lane settles it from the logs or marks it undetermined). The
+round-2 reviewer archived. NEXT: the spec landed by pathspec with the
+gates (the deltas check by its own exit code), the implementation
+opened with the same lane (A7). THE BOARD otherwise unchanged: the PR
+waiting on the owner's billing; the box idle; the demo on its own
+bundle; the tree clean and pushed; Claude's weekly limit until 23:00.
