@@ -37503,3 +37503,76 @@ dismissals alone). THE TRAIN precut7's verdict read at this beat (the
 command's output above). IN FLIGHT: four (the Go sweep and the SPA
 sweep: on the train; the guards' change: approved, awaiting the final
 train; batch five: in review).
+
+## Beat (@TIME@, Dec 13): THE PUSH THROUGH (8f727d5d: the guards' spec and implementation, the held beats; the network blip passed); THE TRAIN's BATTERY: ONE RED PROVEN A FLAKE OF SATURATION (the tracker-outage test: green alone three of three with the race detector in twelve seconds; red at thirty-six under a load of thirty): by the owner's order an ITEM of batch five, not a queue entry; THE BATCH's ROUND 1: APPROVED-WITH-FOLDS (three exact folds): the fix round with the lane
+
+THE PUSH: the first attempt met `Could not resolve host: github.com` (a
+blip of the box's network: resolved a minute later: github.com
+answering): the retry went through: HEAD 8f727d5d: the PR's runs awake
+on it: THE LIVE CODEQL MEASURE of the guards' fix among them (six
+expected). THE TRAIN's RACE BATTERY UNDER UTC (the first ever on the
+first sweep's code): 62 packages ok, ONE red: `TestTrackerOutageNever
+BreaksTriageE2E` (the server battery's shard four): `timed out waiting
+for job failed visibly` after 36.56 s: the box at the time SATURATED by
+two sibling reviews' test runs beside the battery (load thirty: the
+master's own scheduling: within the compile slot's law of two, but the
+battery's timing tests paid). PROVEN: ALONE with the race detector on
+the train's own tree (load three): GREEN THREE OF THREE (11.9, 13.4 and
+13.0 s): the wait's bound exceeded by a saturated box: a load-class
+defect of the TEST's timing oracle: NOT a regression (the test's
+subject untouched by the sweeps). THE RULING under the owner's order
+(`fix the open issues first`): an ITEM of the test-mechanics batch
+(the fifth): the road by the law that a bound states its margin: a
+deterministic trigger of the job if one exists, else the bound raised
+with the measure and the margin in the test's own words (never a blind
+widening). THE TRAIN's VERDICT FOR THE TWO SWEEPS: the landing check
+green; tier one's Go part green (62 ok: its one red the nineteenth-spec
+web flake: proven alone); the battery 62 ok and one proven flake; the
+web leg under UTC: read at its end. THE BATCH FIVE's ROUND 1 (GLM-5.4):
+APPROVED-WITH-FOLDS: the live train red replayed with the lane's delay
+(the exact assertion); the census confirmed; the two returned specs
+safe; the fetch allowlist sound; the catch-all's allowlist measured
+across the postures; the websocket listener right and the routing hook's
+suppression measured; the hints out of reach; the MCP seam and the
+soak's arithmetic ruled. THREE EXACT FOLDS (the route order LIFO with
+orthogonal mutants; the parsed-URL origin pin with a malformed-URL
+fallback; the AST guard's namespace and member reach) and ITEM FIVE
+with the lane (a second commit); round 2 to follow. THE ROSTER: RUNNING
+one on 5.4 (batch five's fix round). IN FLIGHT: four.
+
+## Beat (21:47, Dec 13): THE TRAIN DONE (every leg green except two flakes proven alone: both items of batch five); THE TWO CODEQL SWEEPS CLOSED AND ARCHIVED (3cd86474: thirty-three since Dec 10; ONE open); CODEQL ON THE PUSHED HEAD: SIX alerts (the guards' fix proven live: the two redirect smears gone); a tick loop's error of the master's corrected before the archive; one server shard red on the runner: its log waited
+
+THE TRAIN precut7 DONE at 20:30 on 8af15a9b: THE LANDING CHECK green
+end to end; TIER ONE under UTC: 62 packages ok, its one red the
+detectors-editor toast cell (the nineteenth-spec class: proven alone);
+THE RACE BATTERY under UTC: 62 packages ok, its one red the
+tracker-outage test (a setup race under saturation: proven alone three
+of three in twelve seconds: batch five's fifth item: the lane's measure
+found the true cause: the outage armed after the seed); THE WEB UNIT
+SUITE under UTC: 323 files, 5376 cells GREEN (the toast cell among
+them). THE RULING: the committed tree's code is proven on every leg; its
+two reds are measured defects of TESTS, both fixed in the batch in
+review: the two sweeps CLOSE. THE MASTER's FOLD on the first sweep's
+tasks (task 6.2 marked SUPERSEDED by the guards' change: the two
+redirect smears gone from the check: task 6.1's six the owner's sole
+post-merge task); THE MASTER's ERROR, OWNED AND CORRECTED BEFORE THE
+ARCHIVE: a typo in the tick loop's extraction pattern ticked the two
+tasks that must stay open (the owner's and the superseded one): caught
+by the open-count read in the same command: un-ticked in a correction
+commit (52b41a5c) before any archive. THE FIRST SWEEP ARCHIVED (the
+simulation: six requirements MODIFIED: ingest, plugins, security: lost
+NOTHING; the real archive: 2026-12-13-fix-codeql-first-sweep); THE SPA
+SWEEP ARCHIVED (the shell's ADDED requirement and the dashboards'
+MODIFIED: 3cd86474: eighteen files); validate 30 of 30. THIRTY-THREE
+changes archived since Dec 10; ONE open (the guards' change: approved,
+awaiting the final train; its delta now differing from its derivation
+as expected: the reconciliation at its archive). CODEQL ON THE PUSHED
+HEAD (8f727d5d): SIX alerts, all six the request-forgery dismissals:
+THE GUARDS' FIX PROVEN LIVE (the two redirect smears gone). THE PR's
+RUNS on that head: 23 pass; ONE server shard red (the third: five
+minutes and twenty-four seconds: a quick red): its log not yet readable
+(the run's last leg pending: the log API lags a run in progress): read
+at the next beat; the tracker-outage race is the likely cause on a
+slow runner (the guards' change adds one file to that package and
+binds in two others: not this test's subject). IN FLIGHT: two (the
+guards' change: approved; batch five: in round 2).
