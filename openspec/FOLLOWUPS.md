@@ -35541,3 +35541,53 @@ tier-two battery 62 ok and the one load-class red (item 3's own); the
 web unit suite under UTC the last leg. THE ROSTER: RUNNING one on
 GLM-5.4 (the batch's round 1, reading all three items); the spec lane
 parked. IN FLIGHT: two.
+
+
+## Beat (03:03, Dec 13): THE MECHANICS BATCH 4's ROUND 1 on items one and two: FIX-FIRST on four logic defects (a bind census incomplete; item 1's pins blind to two mutants; item 2's guard honest and a glob that matched nothing; a delta in the wrong home); the fix round with the lane; item 3 still under the reviewer's eye; the pre-cut train's second pass complete: not clean by exit code, both reds the batch's own
+
+THE ROUND 1 (GLM-5.4; the opus tier by A6; by measure): FIX-FIRST on
+FOUR logic defects; confirmed on the way: both empirical root causes
+(the numeric-address hole; the port steal), the design's length, the
+law of no widened deadline, the vocabulary, typos, the deltas'
+disjointness, A18. THE REVIEWER's CENSUS (worth the ledger): SIX binds
+in the product across four files and NOUGHT in the sandbox worker, the
+dogfood, the plugins, the devtool and the thin client: the three of the
+serve command IN the zone; the thin server's bind RETURNED as the spec
+wrote; the offline scratch listener's bare bind (NO context: the
+lint-context change's residue: both callers arm a cancellable guard)
+and the audit harness's bind on a cancellable context OMITTED by the
+spec. THE HELPER-HOME RULING: the private helper in the serve command
+is the least change (nought bytes into the thin client, whose closure
+test bans the package); the shared home for the returned binds is the
+server package (imported by all three callers, banned from the thin
+client): NEVER the commands package (which the thin client imports).
+THE FOUR DEFECTS (all adopted; the fix round with the lane as a THIRD
+commit, the two beneath untouched): (1) the census completed with every
+bind's disposition and the home ruling written; (2) item 1's acceptance
+blind to a WRONG-CONTEXT mutant (the binds fed a background context:
+all three tests green) and to a guard placed AFTER the listen (green on
+the port-zero address; proving nothing on privileged ports under root):
+pinned by an exact floor on the context argument, by an ALREADY-OCCUPIED
+address whose refusal must be the context's error and never in-use, by
+the guard's precedence, and by RETIRING the incidental localhost leg
+(the defect class itself); (3) item 2: the false-green IMPOSSIBILITY
+PROOF written (exclusive kernel ownership from the atomic port-zero
+bind plus the child's own banner read first: no foreign server can hold
+our port), the AST guard extended to aliases and import-resolved listen
+calls with its reach stated honestly, the glob that never matched the
+primary e2e file replaced, the health wait's quiet measured rather than
+back-solved; (4) the deltas: the bind law ADDED as its own requirement
+(the cited stop-path requirement is about teardown), and the
+test-strategy delta's scenario freed of test mechanics. ITEM 3 (the
+hammer test: the cap already configurable: tests only) under the
+reviewer's eye in a second turn: its addendum to follow. THE PRE-CUT
+TRAIN's SECOND PASS (precut2 on 56477321) COMPLETE at 01:59: the landing
+check green on every real leg (the validate leg a false red of the
+master's helper: mended); tier one under UTC: the two-at-once seed red
+once, FIVE OF FIVE GREEN ALONE under UTC at this beat; the race battery
+under UTC: 62 ok and the hammer test red once (a known load-class test:
+item 3); the web unit suite under UTC: 5354 green. THE RULING: the pass
+is NOT clean by exit code: both reds are the batch's own items: THE
+TRAIN RUNS AGAIN on the tip that carries the batch. THE ROSTER: RUNNING
+two on GLM-5.4 (the batch's lane on its fix round; the reviewer on item
+3). IN FLIGHT: two.
