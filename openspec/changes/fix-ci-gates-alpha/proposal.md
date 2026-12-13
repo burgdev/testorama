@@ -508,12 +508,116 @@ THE LIST (items 1–9, each measured first, then fixed).
 - **Proof**: zizmor `--pedantic --min-severity medium .github/` reports zero
   findings on the updated `security.yml`.
 
+### 10. ITEM F — MULTI-ARCH DOCKER BUILD STAGES ON `$BUILDPLATFORM` & JOB TIMEOUTS (`Dockerfile`, `Dockerfile.srv`, `docker/Dockerfile.ui`, `.github/workflows/{docker,release}.yml`, `DEVELOPMENT.md`)
+
+- **Measure (PR #1 live run `49132265400`, job `151138131730`, `ubuntu-latest`, started `2026-12-13T16:10:38Z` + local `gates-r6` container builder at tip `00d42740`)**:
+  - None of the three Dockerfiles pinned `--platform=$BUILDPLATFORM` on its build
+    stages (`FROM node:24-alpine AS webdist` and `FROM golang:1.27-alpine AS build`
+    in `Dockerfile`; `FROM golang:1.27-alpine AS build` in `Dockerfile.srv`;
+    `FROM node:24-alpine AS build` plus final-stage `RUN chmod` / `RUN nginx -t`
+    in `docker/Dockerfile.ui`). Although `.github/workflows/docker.yml` claimed
+    "no QEMU needed: the Dockerfile cross-compiles per TARGETARCH", BuildKit's
+    container image (`moby/buildkit:buildx-stable-1`) bundles
+    `/usr/bin/buildkit-qemu-aarch64` and silently emulated every unpinned
+    `linux/arm64` stage.
+  - **Live PR #1 run `49132265400` (queried at `2026-12-13T17:24:54Z`, elapsed
+    `74.27m` and still running)**:
+    - Step 6 (`Dockerfile`, server multi-arch): **`42.00m`** (`2,520.0s`,
+      `16:10:51Z -> 16:52:51Z`, `success`).
+    - Step 8 (`docker/Dockerfile.ui`, UI multi-arch): **`23.42m`** (`1,405.0s`,
+      `16:52:52Z -> 17:16:17Z`, `success`).
+    - Step 10 (`Dockerfile.srv`, serverless multi-arch): `in_progress`,
+      **`8.59m`** elapsed so far (`17:16:19Z -> ...`; full emulated total
+      recorded when the job concludes).
+  - **Local BEFORE on `gates-r6` container builder at tip `00d42740`** (host
+    `/proc/sys/fs/binfmt_misc/` has no arm64 binfmt — `docker run --platform
+    linux/arm64 alpine:3 uname -m` fails `exec format error` — while
+    `buildkit-qemu-aarch64` inside the container builder emulated the arm64
+    stages):
+    - `Dockerfile`: `linux/amd64` finished in `~265s`, while `linux/arm64`
+      took `3.1s` vs `0.3s` (`corepack`), `145.8s` vs `24.6s` (`pnpm install`),
+      `51.9s` vs `20.0s` (`go mod download`), and stalled inside emulated
+      `vue-tsc -b` past the **`600s` timeout** before even starting arm64
+      `go build`.
+    - `Dockerfile.srv` (`--no-cache`, `240s` cap): `linux/amd64` finished in
+      `~105s`, while emulated `linux/arm64` `go build` timed out at **`240.34s`
+      (`rc=124`)**.
+    - `docker/Dockerfile.ui` (`--no-cache`, `240s` cap): `linux/amd64`
+      finished in `~195s`, while emulated `linux/arm64` took `156.0s` vs
+      `16.6s` (`pnpm install`) and stalled in `pnpm run build` at **`240.17s`
+      (`rc=124`)**.
+  - Neither `.github/workflows/docker.yml` (`pr`, `edge`) nor
+    `.github/workflows/release.yml` (`docker`) set `timeout-minutes` (falling
+    back to GitHub Actions' 360-minute default).
+- **Fix**:
+  - Pin every build stage to `--platform=$BUILDPLATFORM`:
+    - `Dockerfile`: `FROM --platform=$BUILDPLATFORM node:24-alpine AS webdist`
+      and `FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build` (moving
+      `ARG VERSION` / `ARG TARGETARCH` below shared `go mod download` and
+      `COPY` layers so they run once across both platforms; `GOARCH=${TARGETARCH:-amd64}`
+      cross-compiles natively).
+    - `Dockerfile.srv`: `FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build`
+      (same shared `go mod download` / `COPY` placement).
+    - `docker/Dockerfile.ui`: `FROM --platform=$BUILDPLATFORM node:24-alpine AS build`,
+      move the `nginx -t` ship-check of both nginx configs into
+      `FROM --platform=$BUILDPLATFORM nginx:1.28-alpine AS nginx-check` (copied
+      into the final stage so BuildKit always executes it without target
+      emulation), and replace `RUN chmod 0755` with `COPY --chmod=0755` so the
+      final `FROM nginx:1.28-alpine` stage has zero `RUN` steps.
+  - Make the `setup-buildx-action` comments in `.github/workflows/docker.yml`
+    and `.github/workflows/release.yml` true, document native multi-arch builds
+    and bounds in `DEVELOPMENT.md`, and codify under `Container image` in
+    `specs/ci-release/spec.md`.
+  - **Timeout arithmetic (measured native multi-arch cold `--no-cache` times on
+    `gates-r6` × conservative runner scaling × named safety margin; never a
+    silent cut — a timeout that fires is a red)**:
+    - Measured cold local multi-arch (`linux/amd64,linux/arm64`, 0 arm64 `RUN`
+      steps): `Dockerfile` **`274.36s` (`4.57m`)** + `docker/Dockerfile.ui`
+      **`122.29s` (`2.04m`)** + `Dockerfile.srv` **`117.17s` (`1.95m`)** =
+      **`513.82s` (`8.56m`)** cold sum.
+    - Expected GitHub Actions `ubuntu-latest` native wall: **`~13m`** on
+      4-vCPU public runners (`~1.5×` cold sum), **`~17.1m`** worst-case on
+      2-vCPU private runners (`2.0×` cold sum); add **`~2–3m`** for GHCR
+      multi-arch layer/manifest push on `edge` and `release.yml` (`~15m`
+      4-vCPU / `~20m` 2-vCPU).
+    - `.github/workflows/docker.yml` `pr` (build-only): **`timeout-minutes: 45`**
+      (`17.1m × 2.6×` margin over 2-vCPU worst case; `~3.5×` over 4-vCPU
+      expected; still well below the >`74m` emulated run).
+    - `.github/workflows/docker.yml` `edge` and `.github/workflows/release.yml`
+      `docker` (build + GHCR push): **`timeout-minutes: 50`** (`20m × 2.5×`
+      margin over 2-vCPU worst case; `~3.3×` over 4-vCPU expected).
+- **Proof**:
+  - All three multi-arch (`linux/amd64,linux/arm64`) cold `--no-cache` builds
+    succeeded to OCI archives with **0** `linux/arm64` `RUN` steps (`server`
+    `274.36s` / `48.0 MB` tar; `srv` `117.17s` / `36.6 MB` tar; `ui` `122.29s`
+    / `56.0 MB` tar).
+  - OCI manifest & binary proofs: `server` arm64 manifest `sha256:8cf85a06...`
+    (`arm64/linux`, `/usr/local/bin/testorama` `65,011,872 B`, `testo` symlink,
+    `file`: `ELF 64-bit LSB executable, ARM aarch64 ... statically linked`,
+    `go version -m`: `go1.27.5`, `CGO_ENABLED=0`, `GOARCH=arm64`, `GOOS=linux`);
+    `srv` arm64 manifest `sha256:f29462a2...` (`arm64/linux`,
+    `/usr/local/bin/testo-server` `48,431,264 B`, `file`: `ELF 64-bit LSB
+    executable, ARM aarch64 ... statically linked`, `go version -m`:
+    `-tags=srv,nostyle`, `CGO_ENABLED=0`, `GOARCH=arm64`, `GOOS=linux`);
+    `ui` arm64 manifest `sha256:36c079e3...` (`arm64/linux`, official
+    `nginx:1.28-alpine` `linux/arm64/v8` base `sha256:1be286f7...`,
+    `/usr/sbin/nginx` `ELF 64-bit LSB pie executable, ARM aarch64`,
+    `10-testorama-ui.sh` mode `0755`, `web/dist` `219` static files with `0`
+    native binaries).
+  - Loaded `amd64` smoke tests on port `8994`: `server` `--version` & `testo
+    --version` (`gates-r6-after`), README `serve` `/healthz` `200`, `/readyz`
+    `200`, `/` embedded SPA `200` (`1052 B`); `srv` `--version`
+    (`gates-r6-after`), no-arg `serve` `/healthz` `200`; `ui` `/` `200`
+    (`1052 B`) and `/env.js` `200` (`apiUrl: 'https://api.example.test'`);
+    `nginx-check` mutant (invalid nginx directive in `nginx-default.conf`)
+    failed RED (`rc=1`).
+
 ## Capabilities
 
 - `security` (delta, `specs/security/spec.md`): three MODIFIED requirements,
-  pure additions, **0 lost words** (`Ingested content is untrusted`: 180 ->
-  415 words, 0 lost; `CI security workflow and cadence`: 206 -> 390 words,
+  pure additions, **0 lost words** (`Ingested content is untrusted`: 1001 ->
+  1236 words, 0 lost; `CI security workflow and cadence`: 206 -> 390 words,
   0 lost; `Mechanical dependency gates`: 105 -> 232 words, 0 lost).
-- `ci-release` (delta, `specs/ci-release/spec.md`): one MODIFIED requirement,
+- `ci-release` (delta, `specs/ci-release/spec.md`): two MODIFIED requirements,
   pure additions, **0 lost words** (`Three-tier verify ladder`: 528 -> 1306
-  words, 0 lost).
+  words, 0 lost; `Container image`: 51 -> 370 words, 0 lost).

@@ -207,3 +207,34 @@ under `scripts/compile-slot.sh` with `GOFLAGS=-p=4 GOMAXPROCS=4`.
       aggregator replay, YAML parse, `bash -n`, `just _sec-actions`
       (zizmor), `build-deltas.py --check --root`, `openspec validate
       --strict`, `check-vocabulary.sh`, and `just typos`.
+
+## 8. Round 6 fix (Item F — native multi-arch Docker build stages & job timeouts)
+
+- [x] 8.1 Measure BEFORE on live PR #1 run `49132265400` (job `151138131730`,
+      emulated `Dockerfile` `42.00m`, `docker/Dockerfile.ui` `23.42m`,
+      `Dockerfile.srv` in progress at `8.59m`, total `74.27m`+) and locally on
+      container builder `gates-r6` at tip `00d42740` (unpinned arm64 stages
+      emulated by `buildkit-qemu-aarch64`, timing out at `600s` / `240s` /
+      `240s` caps while native `amd64` finished in `~265s` / `~105s` / `~195s`).
+- [x] 8.2 Pin `--platform=$BUILDPLATFORM` on all build stages in `Dockerfile`
+      (`webdist`, `build`), `Dockerfile.srv` (`build`), and
+      `docker/Dockerfile.ui` (`build` + native `nginx-check` stage copied into
+      final stage + `COPY --chmod=0755` for `ui-init.sh` so every final stage
+      executes zero `RUN` instructions under target emulation).
+- [x] 8.3 Make the `setup-buildx-action` comments true and add arithmetic-backed
+      `timeout-minutes` (`45` on `docker.yml` `pr`, `50` on `docker.yml`
+      `edge` and `release.yml` `docker`), plus document native multi-arch
+      builds and timeouts in `DEVELOPMENT.md`.
+- [x] 8.4 Prove AFTER on `gates-r6` container builder (`--no-cache`,
+      `linux/amd64,linux/arm64` OCI archives): `server` `274.36s`, `srv`
+      `117.17s`, `ui` `122.29s` (0 `linux/arm64` `RUN` steps), verify arm64
+      manifests + `file` + `go version -m` (`ARM aarch64`, `GOARCH=arm64`),
+      official multi-arch `nginx:1.28-alpine` arm64 base, arch-independent
+      `web/dist` (`219` files, 0 native binaries), loaded `amd64` smoke tests
+      on port `8994` (`--version`, `serve` `/healthz`/`/readyz`/`/`, `ui`
+      `/env.js`), and `nginx-check` mutant RED (`rc=1`).
+- [x] 8.5 Re-derive `specs/ci-release/spec.md` (`Container image`) and
+      `specs/security/spec.md` through `build-deltas.py` (`--check --root`,
+      `TOTAL lost words: 0`), run all gates (YAML parse, `just _sec-actions`,
+      `openspec validate fix-ci-gates-alpha --strict`, `check-vocabulary.sh`,
+      `./devtool typos`), commit by pathspec, and tear down `gates-r6` builder.

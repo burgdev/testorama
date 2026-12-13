@@ -402,6 +402,10 @@ jobs:
     # tag (no promotion — `latest` never points at an RC).
     needs: ci
     runs-on: ubuntu-latest
+    # Cold native multi-arch build of all 3 images (~17m 2-vCPU / ~13m 4-vCPU)
+    # + ~2-3m ghcr push (~20m worst-case) x2.5 margin -> 50m (never the 360m
+    # default; openspec fix-ci-gates-alpha item F).
+    timeout-minutes: 50
     permissions:
       contents: read # checkout
       packages: write # push image to ghcr (X.Y/latest + edge tags)
@@ -412,6 +416,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      # v4.4.1 — no QEMU needed: all build stages pin --platform=$BUILDPLATFORM
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:

@@ -219,6 +219,15 @@ rebuild (its `labeled` event fires the workflow again).
 
 ### `BUILD:docker` — image builds
 
+- **Native multi-arch builds:** every build stage across `Dockerfile`,
+  `Dockerfile.srv`, and `docker/Dockerfile.ui` pins
+  `--platform=$BUILDPLATFORM` (Go cross-compiles natively via
+  `GOARCH=${TARGETARCH:-amd64}`, Node builds the arch-independent SPA
+  once, and `nginx -t` validates both configs natively), while the final
+  distroless/nginx stages only pull their target-platform base and
+  `COPY` outputs (zero QEMU emulation). Job timeouts are bounded to
+  `45m` on `docker.yml`'s `pr` check and `50m` on `docker.yml`'s `edge`
+  and `release.yml`'s `docker` push jobs.
 - **On the PR:** a build-only docker check (multi-arch, no registry
   push, no auth) — reviewers see the image build without registry
   pollution.

@@ -17,13 +17,13 @@
 #     the container contract; `jobs` runs the one-shot pass instead)
 # Deployment guide: docs/self-hosting/serverless/ (Scaleway Serverless
 # Containers canonical, Cloud Run parity).
-FROM golang:1.27-alpine AS build
-ARG VERSION=""
-ARG TARGETARCH
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.* ./
 RUN go mod download
 COPY . .
+ARG VERSION=""
+ARG TARGETARCH
 RUN mkdir -p /src/cmd/testorama-srv/_overlay \
     && printf 'package web\n' > /src/cmd/testorama-srv/_overlay/dist_none.go \
     && printf '{"Replace":{"web/distembed_gen.go":"/src/cmd/testorama-srv/_overlay/dist_none.go"}}' > /tmp/srv-overlay.json \

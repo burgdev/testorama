@@ -53,14 +53,21 @@ jobs:
       !github.event.pull_request.draft &&
       contains(github.event.pull_request.labels.*.name, 'BUILD:docker')
     runs-on: ubuntu-latest
+    # Cold native multi-arch (linux/amd64+arm64) build of all 3 images
+    # measured 8.56m locally (server 4.57m + ui 2.04m + srv 1.95m); x2.0
+    # 2-vCPU ceiling = ~17.1m (4-vCPU public ~13m); x2.6 margin -> 45m.
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      # v4.4.1 — no QEMU needed: the Dockerfile cross-compiles per
-      # TARGETARCH, so both platforms build on the amd64 runner
+      # v4.4.1 — no QEMU needed: every build stage across Dockerfile,
+      # Dockerfile.srv, and docker/Dockerfile.ui pins --platform=$BUILDPLATFORM
+      # (Go cross-compiles via GOARCH=${TARGETARCH:-amd64}; Node and the
+      # nginx -t ship-check run once natively), and the final distroless/nginx
+      # stages only pull their target-arch base and COPY outputs.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
       # v6.2.0 — type=edge would tag; a raw sha tag is enough for a check
       - id: meta
@@ -170,6 +177,9 @@ jobs:
     needs: edge-gate
     if: needs.edge-gate.outputs.build == 'true'
     runs-on: ubuntu-latest
+    # Same 3 native multi-arch builds (~17m 2-vCPU / ~13m 4-vCPU) + ~2-3m
+    # ghcr push (~20m worst-case) x2.5 margin -> 50m.
+    timeout-minutes: 50
     permissions:
       contents: read # checkout
       packages: write # push edge images to ghcr
@@ -177,6 +187,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      # v4.4.1 — no QEMU needed: all build stages pin --platform=$BUILDPLATFORM
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
