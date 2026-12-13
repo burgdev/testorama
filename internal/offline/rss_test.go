@@ -41,7 +41,7 @@ func TestOfflineRSS16k(t *testing.T) {
 		t.Fatalf("boot 16k: %v", err)
 	}
 	defer s.Close()
-	ln, err := s.Listen()
+	ln, err := s.Listen(t.Context())
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}

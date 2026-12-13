@@ -7,6 +7,10 @@ package offline
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"net"
 	"net/http"
@@ -149,7 +153,7 @@ func isolatedTemp(t *testing.T) {
 // shutting the listener down is clean.
 func TestListenServesAPIAndDocument(t *testing.T) {
 	s := bootFixture(t)
-	ln, err := s.Listen()
+	ln, err := s.Listen(t.Context())
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
@@ -245,7 +249,7 @@ func TestListenServesAPIAndDocument(t *testing.T) {
 // channel stays open.
 func TestListenerCloseSettlesItsServer(t *testing.T) {
 	s := bootFixture(t)
-	ln, err := s.Listen()
+	ln, err := s.Listen(t.Context())
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
@@ -264,5 +268,97 @@ func TestListenerCloseSettlesItsServer(t *testing.T) {
 	if conn, derr := net.DialTimeout("tcp", host, 2*time.Second); derr == nil {
 		_ = conn.Close()
 		t.Fatalf("the socket %s still accepts after Close", host)
+	}
+}
+
+// TestScratchListenCancelledContextRefusesBind pins fix-guards-complete-legible
+// M2b: a cancelled (or nil) context refuses (*Scratch).Listen immediately
+// before bind(2) and before server.New, returning a nil Listener and
+// context.Canceled (or nil-context error), while a live context binds cleanly.
+func TestScratchListenCancelledContextRefusesBind(t *testing.T) {
+	s := bootFixture(t)
+
+	dead, cancel := context.WithCancel(t.Context())
+	cancel()
+	ln, err := s.Listen(dead)
+	if ln != nil {
+		_ = ln.Close()
+	}
+	if ln != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Scratch.Listen(cancelled) = (listener=%v, err=%v), want (false, context.Canceled)", ln != nil, err)
+	}
+
+	var nilCtx context.Context
+	ln, err = s.Listen(nilCtx)
+	if ln != nil {
+		_ = ln.Close()
+	}
+	if ln != nil || err == nil || !strings.Contains(err.Error(), "server: nil context") {
+		t.Fatalf("Scratch.Listen(nil) = (listener=%v, err=%v), want (false, server: nil context)", ln != nil, err)
+	}
+
+	// Zero-value scratch with nil DB proves refusal happens before server.New.
+	if zln, zerr := (&Scratch{}).Listen(dead); zln != nil || !errors.Is(zerr, context.Canceled) {
+		if zln != nil {
+			_ = zln.Close()
+		}
+		t.Fatalf("zero Scratch.Listen(cancelled) = (listener=%v, err=%v), want (false, context.Canceled)", zln != nil, zerr)
+	}
+
+	// Live context still binds and closes cleanly.
+	live, err := s.Listen(t.Context())
+	if err != nil {
+		t.Fatalf("Scratch.Listen(live): %v", err)
+	}
+	if err := live.Close(); err != nil {
+		t.Fatalf("close live listener: %v", err)
+	}
+}
+
+// TestOfflineBindsThroughServerListenTCP pins structurally on offline.go that
+// zero bare net.Listen / direct .Listen( calls exist and (*Scratch).Listen
+// binds through server.ListenTCP(ctx, ...) passing identifier ctx.
+func TestOfflineBindsThroughServerListenTCP(t *testing.T) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "offline.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse offline.go: %v", err)
+	}
+	var directListen, serverListenTCP int
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			continue
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if sel.Sel.Name == "Listen" {
+				directListen++
+				t.Errorf("offline.go:%d (%s): direct .Listen( call — must route through server.ListenTCP",
+					fset.Position(call.Pos()).Line, fn.Name.Name)
+			}
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "server" && sel.Sel.Name == "ListenTCP" {
+				serverListenTCP++
+				if len(call.Args) < 1 {
+					t.Errorf("offline.go:%d (%s): server.ListenTCP missing ctx arg", fset.Position(call.Pos()).Line, fn.Name.Name)
+				} else if arg, ok := call.Args[0].(*ast.Ident); !ok || arg.Name != "ctx" {
+					t.Errorf("offline.go:%d (%s): server.ListenTCP arg 0 must be identifier ctx", fset.Position(call.Pos()).Line, fn.Name.Name)
+				}
+			}
+			return true
+		})
+	}
+	if directListen != 0 {
+		t.Errorf("offline.go direct .Listen( calls = %d, want 0", directListen)
+	}
+	if serverListenTCP != 1 {
+		t.Errorf("offline.go server.ListenTCP calls = %d, want 1", serverListenTCP)
 	}
 }

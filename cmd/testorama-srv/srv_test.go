@@ -12,9 +12,14 @@ package main
 // with the JSON notice + hosted-UI redirect.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -386,4 +391,122 @@ func TestSrvNoticeAndRedirect(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestSrvServeDefaultSignalContextNotNil pins fix-guards-complete-legible M3:
+// calling serve(args) directly without touching srvSignalContext receives a
+// live non-nil context from the declaration-initialized function var (never
+// panics and never fails with "server: nil context"). Binding an already-
+// occupied loopback address returns EADDRINUSE before DB init without leaving
+// any listener bound.
+func TestSrvServeDefaultSignalContextNotNil(t *testing.T) {
+	occ, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("open occupied loopback listener: %v", err)
+	}
+	defer func() { _ = occ.Close() }()
+
+	t.Setenv("TESTORAMA_DB", "postgres://127.0.0.1:1/unused")
+	t.Setenv("TESTORAMA_AUTH", "none")
+	t.Setenv("TESTORAMA_ROLES", "")
+	t.Setenv("TESTORAMA_ADDR", "")
+	t.Setenv("PORT", "")
+	t.Setenv("TESTORAMA_ERRORS_DSN", "")
+
+	serr := serve([]string{"--addr", occ.Addr().String()})
+	if serr == nil {
+		t.Fatal("serve on occupied loopback returned nil error, want bind error")
+	}
+	if errors.Is(serr, context.Canceled) || strings.Contains(serr.Error(), "nil context") {
+		t.Fatalf("direct serve(args) saw dead/nil default signal context: %v", serr)
+	}
+}
+
+// TestSrvServeCancelledContextRefusesBind pins fix-guards-complete-legible M3:
+// with an already-cancelled srvSignalContext, serve refuses both a free numeric
+// address (127.0.0.1:0) and an already-occupied loopback address immediately
+// with context.Canceled (never binding the free port and never returning
+// EADDRINUSE).
+func TestSrvServeCancelledContextRefusesBind(t *testing.T) {
+	occ, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("open occupied loopback listener: %v", err)
+	}
+	defer func() { _ = occ.Close() }()
+
+	t.Setenv("TESTORAMA_DB", "postgres://127.0.0.1:1/unused")
+	t.Setenv("TESTORAMA_AUTH", "none")
+	t.Setenv("TESTORAMA_ROLES", "")
+	t.Setenv("TESTORAMA_ADDR", "")
+	t.Setenv("PORT", "")
+	t.Setenv("TESTORAMA_ERRORS_DSN", "")
+
+	orig := srvSignalContext
+	t.Cleanup(func() { srvSignalContext = orig })
+	srvSignalContext = func() (context.Context, context.CancelFunc) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		return ctx, cancel
+	}
+
+	for _, tc := range []struct {
+		name string
+		addr string
+	}{
+		{"free numeric", "127.0.0.1:0"},
+		{"occupied loopback", occ.Addr().String()},
+	} {
+		serr := serve([]string{"--addr", tc.addr})
+		if !errors.Is(serr, context.Canceled) {
+			t.Fatalf("serve(%s %s) on cancelled ctx = %v, want context.Canceled", tc.name, tc.addr, serr)
+		}
+	}
+}
+
+// TestSrvServeBindsThroughServerListenTCP pins structurally on
+// cmd/testorama-srv/serve.go that zero direct .Listen( calls remain and
+// exactly one server.ListenTCP(ctx, ...) call passes bare identifier ctx.
+func TestSrvServeBindsThroughServerListenTCP(t *testing.T) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "serve.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse serve.go: %v", err)
+	}
+	var directListen, serverListenTCP int
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			continue
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if sel.Sel.Name == "Listen" {
+				directListen++
+				t.Errorf("serve.go:%d (%s): direct .Listen( call — must route through server.ListenTCP",
+					fset.Position(call.Pos()).Line, fn.Name.Name)
+			}
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "server" && sel.Sel.Name == "ListenTCP" {
+				serverListenTCP++
+				if len(call.Args) < 1 {
+					t.Errorf("serve.go:%d (%s): server.ListenTCP missing ctx arg", fset.Position(call.Pos()).Line, fn.Name.Name)
+				} else if arg, ok := call.Args[0].(*ast.Ident); !ok || arg.Name != "ctx" {
+					t.Errorf("serve.go:%d (%s): server.ListenTCP arg 0 must be identifier ctx", fset.Position(call.Pos()).Line, fn.Name.Name)
+				}
+			}
+			return true
+		})
+	}
+	if directListen != 0 {
+		t.Errorf("cmd/testorama-srv/serve.go direct .Listen( calls = %d, want 0", directListen)
+	}
+	if serverListenTCP != 1 {
+		t.Errorf("cmd/testorama-srv/serve.go server.ListenTCP calls = %d, want 1", serverListenTCP)
+	}
 }

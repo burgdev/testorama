@@ -681,3 +681,30 @@ func TestReportImportNeverFetchesOutsideRoot(t *testing.T) {
 	}
 	assertAllUnderRoot(t, rec, "/deep/root/")
 }
+
+// TestSafeRelSchemeRelativeCompleteCheck pins fix-guards-complete-legible M1b:
+// safeRel refuses // and /\ explicitly as scheme-relative paths (wrapping
+// ErrUnsafePath) right after the empty check and before strings.Contains(p, "\\"),
+// while keeping single-leading-slash and backslash inputs refused and
+// legitimate single-letter leading segments ("", a/b.json, widgets/summary.json)
+// accepted unchanged.
+func TestSafeRelSchemeRelativeCompleteCheck(t *testing.T) {
+	for _, p := range []string{"//evil.example/x", `/\evil.example/x`, "//", `/\`} {
+		got, err := safeRel(p)
+		if got != "" || !errors.Is(err, ErrUnsafePath) || !strings.Contains(err.Error(), "scheme-relative") {
+			t.Errorf("safeRel(%q) = (%q, %v), want (\"\", ErrUnsafePath scheme-relative)", p, got, err)
+		}
+	}
+	if _, err := safeRel("/etc/passwd"); !errors.Is(err, ErrUnsafePath) || !strings.Contains(err.Error(), "absolute path") {
+		t.Errorf("safeRel(/etc/passwd) = %v, want ErrUnsafePath absolute path", err)
+	}
+	if _, err := safeRel(`a\b`); !errors.Is(err, ErrUnsafePath) || !strings.Contains(err.Error(), "backslash separator") {
+		t.Errorf("safeRel(a\\b) = %v, want ErrUnsafePath backslash separator", err)
+	}
+	for _, p := range []string{"", "a", "a/b.json", "widgets/summary.json", "data/test-cases/abc.json"} {
+		got, err := safeRel(p)
+		if err != nil || got != p {
+			t.Errorf("safeRel(%q) = (%q, %v), want (%q, nil)", p, got, err, p)
+		}
+	}
+}

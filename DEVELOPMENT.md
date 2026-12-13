@@ -113,24 +113,27 @@ blocking `dependency-review` on PRs, nightly Trivy, weekly CodeQL +
 Scorecard; SARIF lands in the Code scanning view. Private reporting:
 SECURITY.md.
 
-CodeQL (`openspec/changes/fix-codeql-first-sweep/`): `.github/codeql/codeql-config.yml`
+CodeQL (`openspec/changes/fix-codeql-first-sweep/`, updated by
+`openspec/changes/fix-guards-complete-legible/`): `.github/codeql/codeql-config.yml`
 (wired from `.github/workflows/security.yml` alongside `queries: security-extended`)
 ignores only non-shipped paths (`'openspec/**'`, `'internal/script/bench/**'`,
 `'web/tests/**'`) and excludes `go/log-injection` because Go's structured
 `log/slog` handlers (`NewJSONHandler`, `NewTextHandler`, `prettyHandler`)
 quote/escape both messages and attribute values (re-enable if an unstructured
-raw-line logger is ever introduced). Eight false-positive CodeQL alerts whose
-runtime guards CodeQL cannot model across transports or struct fields are
-recorded for owner UI dismissal as **False positive** after merge to `main`:
-six `go/request-forgery` sites in `internal/importfmt/` (`Location.openArchive`,
+raw-line logger is ever introduced). Six false-positive `go/request-forgery`
+CodeQL alerts in `internal/importfmt/` (`Location.openArchive`,
 `Location.headSize`, `Location.rangeGet`, `Location.rangeGetSuffix`,
 `Location.httpOpenOnce`, `Location.fetchPrefixCap` — guarded by `netguard.Guard`,
 `guardedImportClient`, `acceptRemoteImport`, `importfmt.safeRel`, and
-`importfmt.underRoot`; pinned by `internal/netguard` and
-`TestRemoteImportSSRFDefaultDeny`), plus two `go/bad-redirect-check` `*Server`
-struct-field taint smears (`storage.ValidateKey` via `tusStagingDir`
-`"tus-staging"` and `importfmt.safeRel` — neither validates redirects; both
-reject leading `/`).
+`importfmt.underRoot`, where CodeQL's `RequestForgeryCustomizations.qll`
+models no transport-level SSRF barrier; pinned by `internal/netguard` and
+`TestRemoteImportSSRFDefaultDeny`) are recorded for owner UI dismissal as
+**False positive** after merge to `main`. `go/request-forgery` stays enabled
+in `.github/codeql/codeql-config.yml` so every other outbound HTTP fetch in
+the codebase remains covered. (The two `go/bad-redirect-check` `*Server`
+taint smears in `storage.ValidateKey` and `importfmt.safeRel` originally
+listed by `fix-codeql-first-sweep` were retired by completing their `//` and
+`/\` prefix checks in `fix-guards-complete-legible`.)
 
 ### Dependency policy
 

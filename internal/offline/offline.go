@@ -382,20 +382,22 @@ type Listener struct {
 	ln     net.Listener
 }
 
-// Listen boots the ephemeral server on 127.0.0.1 with a random port and
-// starts serving. Close shuts it down gracefully and closes the server.
-// The socket is bound BEFORE the server is built (add-full-server-close
-// R-F2): a bind failure leaves no server behind to close.
-func (s *Scratch) Listen() (*Listener, error) {
+// Listen boots the ephemeral server on 127.0.0.1 with a random port under
+// ctx and starts serving. Close shuts it down gracefully and closes the
+// server. The socket is bound via server.ListenTCP BEFORE the server is
+// built (add-full-server-close R-F2; fix-guards-complete-legible): a
+// cancelled or nil ctx refuses the bind immediately before bind(2) and
+// leaves no server behind to close.
+func (s *Scratch) Listen(ctx context.Context) (*Listener, error) {
 	cfg := config.Defaults()
 	cfg.Addr = "127.0.0.1:0"
 	cfg.DBURL = "sqlite://" + s.DBPath
 	cfg.StorageURL = "fs://" + filepath.Join(s.Dir, "blobs")
-	ln, err := net.Listen("tcp", cfg.Addr) //nolint:noctx // the listener's lifetime is the offline command's own (the guard's context at the two callers in internal/commands/full, another zone): Listen takes no context at HEAD, and the thread's call sites are the residue task 6 names in the task note (fix-lint-context, R-LC-5)
+	ln, err := server.ListenTCP(ctx, cfg.Addr)
 	if err != nil {
 		return nil, fmt.Errorf("offline: listen: %w", err)
 	}
-	srv := server.New(cfg, s.dbHandle(), s.Store, s.Svc, ops.NewChecker(filepath.Join(s.Dir, "blobs")))
+	srv := server.New(cfg, s.dbHandle(), s.Store, s.Svc, ops.NewChecker(filepath.Join(s.Dir, "blobs"))) //nolint:contextcheck // server.New owns its own lifecycle closed by Listener.Close (l.server.Close); ctx bounds the TCP bind only and New takes no context (fix-lint-context, R-LC-4)
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = hs.Serve(ln) }()
 	return &Listener{Base: "http://" + ln.Addr().String(), server: srv, hs: hs, ln: ln}, nil

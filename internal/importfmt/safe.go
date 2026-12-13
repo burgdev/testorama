@@ -31,6 +31,9 @@ func safeRel(p string) (string, error) {
 	if p == "" {
 		return "", nil
 	}
+	if strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") {
+		return "", fmt.Errorf("%w: %q: scheme-relative path", ErrUnsafePath, p)
+	}
 	if strings.Contains(p, "\\") {
 		return "", fmt.Errorf("%w: %q: backslash separator", ErrUnsafePath, p)
 	}

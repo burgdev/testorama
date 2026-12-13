@@ -45,6 +45,16 @@ import (
 	"github.com/burgdev/testorama/internal/version"
 )
 
+// srvSignalContext returns the serve's signal-bound context and stop func.
+// Function-valued and initialized at declaration (matching migrateDB /
+// closeServer in internal/commands/full/serve.go) so direct serve(args) calls
+// in tests always receive a live non-nil context without setup, while
+// cancelled-context tests can substitute a pre-cancelled context and restore
+// it via t.Cleanup (fix-guards-complete-legible R3).
+var srvSignalContext = func() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+}
+
 func serve(args []string) error {
 	fs := pflag.NewFlagSet("serve", pflag.ContinueOnError)
 	commands.RegisterVerbosityFlags(fs)
@@ -133,7 +143,7 @@ func serve(args []string) error {
 		return err
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := srvSignalContext()
 	defer stop()
 
 	// Sentry-compatible error tracking — env-only here (no file layer),
@@ -145,10 +155,11 @@ func serve(args []string) error {
 	// The listener and the liveness/readiness answers exist before any
 	// pool is opened: a cold-starting platform probe gets healthz 200 /
 	// readyz 503 "starting" in microseconds, never a refused connection.
-	// The bind runs on the serve's signal context (fix-lint-context
-	// R-LC-5): the listener's lifetime is the serve's own.
-	var listenCfg net.ListenConfig
-	ln, err := listenCfg.Listen(ctx, "tcp", cfg.Addr)
+	// The bind routes through server.ListenTCP on the serve's signal
+	// context (fix-lint-context R-LC-5; fix-guards-complete-legible R3):
+	// an already-cancelled or nil context refuses immediately before
+	// bind(2) for every address shape.
+	ln, err := server.ListenTCP(ctx, cfg.Addr)
 	if err != nil {
 		return err
 	}

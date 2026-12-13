@@ -66,13 +66,17 @@ type Storage interface {
 }
 
 // ValidateKey rejects keys that could escape the layout (path traversal,
-// backslashes, NUL bytes, and Windows drive/volume prefixes).
+// scheme-relative prefixes, backslashes, NUL bytes, and Windows
+// drive/volume prefixes).
 func ValidateKey(key string) error {
 	if key == "" {
 		return fmt.Errorf("storage: empty key")
 	}
 	if strings.ContainsRune(key, 0) {
 		return fmt.Errorf("storage: NUL byte in key %q", key)
+	}
+	if strings.HasPrefix(key, "//") || strings.HasPrefix(key, "/\\") {
+		return fmt.Errorf("storage: scheme-relative key %q", key)
 	}
 	if strings.Contains(key, "\\") {
 		return fmt.Errorf("storage: backslash in key %q", key)

@@ -32,14 +32,14 @@ after spec approval. Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
 
 ## 1. Item 1 — Complete `go/bad-redirect-check` guards & update baseline
 
-- [ ] 1.1 `internal/storage/storage.go` (`storage.ValidateKey`): add explicit
+- [x] 1.1 `internal/storage/storage.go` (`storage.ValidateKey`): add explicit
       `if strings.HasPrefix(key, "//") || strings.HasPrefix(key, "/\\")`
       returning `"storage: scheme-relative key %q"` after the NUL check and
       before `strings.Contains(key, "\\")` and `strings.HasPrefix(key, "/")`.
       Pin scheme-relative refusal, single-slash/backslash refusal, and
       legitimate single-letter-segment keys (`p/...`, `a/b.json`, `tus-staging`)
       in `internal/storage/storage_test.go` (M1a).
-- [ ] 1.2 `internal/importfmt/safe.go` (`importfmt.safeRel`): add explicit
+- [x] 1.2 `internal/importfmt/safe.go` (`importfmt.safeRel`): add explicit
       `if strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\")` returning
       `fmt.Errorf("%w: %q: scheme-relative path", ErrUnsafePath, p)` right
       after `if p == ""` and before `strings.Contains(p, "\\")` (keeping
@@ -49,7 +49,7 @@ after spec approval. Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
       single-slash/backslash refusal, and legitimate single-letter-segment
       paths (`""`, `a/b.json`, `widgets/summary.json`) in
       `internal/importfmt/adversarial_test.go` (M1b).
-- [ ] 1.3 `DEVELOPMENT.md` (`Security gates`): update the CodeQL post-merge UI
+- [x] 1.3 `DEVELOPMENT.md` (`Security gates`): update the CodeQL post-merge UI
       dismissal baseline from 8 alerts down to the **6 `go/request-forgery`
       importer alerts** (retiring the 2 cleared `go/bad-redirect-check` smears
       and noting why `go/request-forgery` stays enabled in
@@ -57,7 +57,7 @@ after spec approval. Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
 
 ## 2. Item 2 — Exported `server.ListenTCP` across full, offline & serverless binds
 
-- [ ] 2.1 `internal/server/listen.go` (new) & `internal/server/listen_test.go`
+- [x] 2.1 `internal/server/listen.go` (new) & `internal/server/listen_test.go`
       (new): export `server.ListenTCP(ctx context.Context, addr string)
       (net.Listener, error)` with `if ctx == nil { return nil,
       errors.New("server: nil context") }` ahead of non-blocking `select` on
@@ -66,12 +66,12 @@ after spec approval. Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
       substitution, no bind), cancelled-context refusal on free numeric,
       occupied loopback, and empty-host addresses, live bind, and guard
       ordering (M2a).
-- [ ] 2.2 `internal/commands/full/serve.go` & `serve_context_test.go`: replace
+- [x] 2.2 `internal/commands/full/serve.go` & `serve_context_test.go`: replace
       the private `listenTCP` helper with `server.ListenTCP` across all three
       bind sites (plain `Serve`, `:80` redirect `Serve`, `newTLSListener`);
       update `serve_context_test.go` to pin zero direct `.Listen(` calls in
       `serve.go` and three `server.ListenTCP(ctx, ...)` calls (M2a).
-- [ ] 2.3 `internal/offline/offline.go`, `internal/commands/full/tui_offline.go`,
+- [x] 2.3 `internal/offline/offline.go`, `internal/commands/full/tui_offline.go`,
       `internal/commands/full/report.go`, and `internal/offline/{offline,export,rss}_test.go`:
       change `(*Scratch).Listen` to `Listen(ctx context.Context) (*Listener,
       error)` using `server.ListenTCP(ctx, cfg.Addr)` before `server.New`
@@ -79,7 +79,7 @@ after spec approval. Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
       `guard.ctx` and existing offline tests to pass `t.Context()`. Pin
       cancelled-context refusal on `(*Scratch).Listen`, zero bare `.Listen(`
       in `offline.go`, and `guard.ctx` wiring at both callers (M2b).
-- [ ] 2.4 `cmd/testorama-srv/serve.go` & `cmd/testorama-srv/srv_test.go`:
+- [x] 2.4 `cmd/testorama-srv/serve.go` & `cmd/testorama-srv/srv_test.go`:
       bind via `server.ListenTCP(ctx, cfg.Addr)` and declare function-valued
       `var srvSignalContext = func() (context.Context, context.CancelFunc) {
       return signal.NotifyContext(context.Background(), os.Interrupt,
@@ -92,7 +92,7 @@ after spec approval. Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
 
 ## 3. Proofs, mutants, gates & live CodeQL measure
 
-- [ ] 3.1 Run focused Go tests (`dev test`) across `internal/storage`,
+- [x] 3.1 Run focused Go tests (`dev test`) across `internal/storage`,
       `internal/importfmt`, `internal/server`, `internal/commands/full`,
       `internal/offline`, `cmd/testorama-srv`, and `cmd/testo-client`, and
       prove mutants M1a, M1b, M2a, M2b, and M3 red in scratch replays (restored

@@ -289,3 +289,33 @@ func TestFSPathContainmentBothBranchesAndRootSep(t *testing.T) {
 		t.Errorf("checkUnderRoot(/, /p/demo/file) = (%q, %v), want (/p/demo/file, nil)", got, cerr)
 	}
 }
+
+// TestValidateKeySchemeRelativeCompleteCheck pins fix-guards-complete-legible
+// M1a: ValidateKey refuses // and /\ explicitly as scheme-relative keys ahead
+// of the backslash and single-leading-slash checks, while preserving refusal
+// of single-slash and backslash keys and acceptance of legitimate single-letter
+// leading segments (p/..., a/b.json, tus-staging).
+func TestValidateKeySchemeRelativeCompleteCheck(t *testing.T) {
+	for _, k := range []string{"//evil.example/x", `/\evil.example/x`, "//", `/\`} {
+		err := ValidateKey(k)
+		if err == nil || !strings.Contains(err.Error(), "scheme-relative") {
+			t.Errorf("ValidateKey(%q) = %v, want explicit scheme-relative rejection", k, err)
+		}
+	}
+	if err := ValidateKey("/etc/passwd"); err == nil || !strings.Contains(err.Error(), "absolute key") {
+		t.Errorf("ValidateKey(/etc/passwd) = %v, want absolute key rejection", err)
+	}
+	if err := ValidateKey(`a\b`); err == nil || !strings.Contains(err.Error(), "backslash") {
+		t.Errorf("ValidateKey(a\\b) = %v, want backslash rejection", err)
+	}
+	for _, k := range []string{
+		"p/demo/l/r1/raw/result-1.json",
+		"a/b.json",
+		"tus-staging",
+		"org1/blobs/" + strings.Repeat("a", 64),
+	} {
+		if err := ValidateKey(k); err != nil {
+			t.Errorf("ValidateKey(%q) = %v, want nil", k, err)
+		}
+	}
+}

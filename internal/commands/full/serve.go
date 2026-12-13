@@ -258,19 +258,20 @@ func Serve(args []string) error {
 	useTLS := eff.TLSCertFile != "" && eff.TLSKeyFile != ""
 	var ln net.Listener
 	var lerr error
-	// The listen calls route through listenTCP on the serve's context:
-	// listenTCP checks ctx.Done() before calling (*net.ListenConfig).Listen,
-	// so an already-cancelled serve refuses EVERY bind (numeric, empty-host
-	// redirect, or named) without reaching bind(2) or depending on the
-	// stdlib resolver; the serve's shutdown closes the listeners it serves
-	// (fix-lint-context R-LC-5; fix-test-mechanics-batch-4).
+	// The listen calls route through server.ListenTCP on the serve's context:
+	// server.ListenTCP fails closed on nil ctx and checks ctx.Done() before
+	// calling (*net.ListenConfig).Listen, so an already-cancelled serve refuses
+	// EVERY bind (numeric, empty-host redirect, or named) without reaching
+	// bind(2) or depending on the stdlib resolver; the serve's shutdown closes
+	// the listeners it serves (fix-lint-context R-LC-5;
+	// fix-test-mechanics-batch-4; fix-guards-complete-legible).
 	if useTLS {
 		ln, lerr = newTLSListener(ctx, eff.Addr, eff.TLSCertFile, eff.TLSKeyFile)
 	} else {
 		// Bind explicitly so the banner can print the REAL address: the
 		// default addr is 127.0.0.1:0 (loopback, kernel-picked port), so the
 		// port only exists once the socket is bound.
-		ln, lerr = listenTCP(ctx, eff.Addr)
+		ln, lerr = server.ListenTCP(ctx, eff.Addr)
 	}
 	if lerr != nil {
 		return lerr
@@ -299,7 +300,7 @@ func Serve(args []string) error {
 			Handler:           redirectHandler(listenerPort(ln)),
 			ReadHeaderTimeout: 10 * time.Second,
 		}
-		redirLn, rerr := listenTCP(ctx, httpRedirectAddr)
+		redirLn, rerr := server.ListenTCP(ctx, httpRedirectAddr)
 		if rerr != nil {
 			return fmt.Errorf("http→https redirect listener %s: %w (tls.redirect_http is on; unset server.tls.redirect_http when a reverse proxy terminates TLS and owns port 80)", httpRedirectAddr, rerr)
 		}
@@ -417,30 +418,17 @@ func migrateAtBoot(ctx context.Context, d *db.DB, on bool) error {
 // loopback port without depending on non-root EACCES on port 80.
 var httpRedirectAddr = ":80"
 
-// listenTCP binds addr on ctx, refusing the bind immediately with ctx.Err()
-// when ctx is already done (numeric, empty-host, or named) without reaching
-// bind(2) or depending on (*net.ListenConfig).Listen's resolver path.
-func listenTCP(ctx context.Context, addr string) (net.Listener, error) {
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	default:
-	}
-	var listenCfg net.ListenConfig
-	return listenCfg.Listen(ctx, "tcp", addr)
-}
-
-// newTLSListener binds addr through listenTCP and wraps it in a stdlib TLS
-// listener with the static cert/key pair (load failures are boot errors — a
-// server that believes TLS is on must not come up plain). A cancelled ctx
-// refuses the bind before bind(2) for every address shape (numeric, empty,
+// newTLSListener binds addr through server.ListenTCP and wraps it in a stdlib
+// TLS listener with the static cert/key pair (load failures are boot errors —
+// a server that believes TLS is on must not come up plain). A cancelled or nil
+// ctx refuses the bind before bind(2) for every address shape (numeric, empty,
 // or named); the serve's shutdown closes the listeners it serves.
 func newTLSListener(ctx context.Context, addr, certFile, keyFile string) (net.Listener, error) {
 	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
 		return nil, fmt.Errorf("tls: load cert/key (%s, %s): %w", certFile, keyFile, err)
 	}
-	ln, err := listenTCP(ctx, addr)
+	ln, err := server.ListenTCP(ctx, addr)
 	if err != nil {
 		return nil, err
 	}

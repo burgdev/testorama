@@ -107,7 +107,7 @@ func Report(args []string) error {
 	}
 
 	// Serve lane: ephemeral loopback listener, the honest URL, block.
-	ln, err := scratch.Listen()
+	ln, err := scratch.Listen(guard.ctx)
 	if err != nil {
 		return err
 	}

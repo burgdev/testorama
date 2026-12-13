@@ -1,12 +1,12 @@
 package full
 
-// serve_context_test.go pins M-C6 of fix-lint-context (design 3.4, R-LC-5)
-// and fix-test-mechanics-batch-4 Item 1 (server-ops "A cancelled serve
-// refuses every TCP listener bind"): every TCP bind in serve.go routes
-// through listenTCP on the serve's ctx, checking ctx.Done() BEFORE bind(2)
-// so an already-cancelled serve refuses numeric (free or already occupied),
-// empty-host redirect, and named addresses with context.Canceled and a nil
-// listener, and the serve's shutdown closes the bound listener.
+// serve_context_test.go pins M-C6 of fix-lint-context (design 3.4, R-LC-5),
+// fix-test-mechanics-batch-4 Item 1, and fix-guards-complete-legible Item 2
+// (server-ops "A cancelled serve refuses every TCP listener bind"): every TCP
+// bind in serve.go routes through server.ListenTCP on the serve's ctx (with
+// zero direct .Listen( calls in serve.go), and both offline command callers
+// (tui_offline.go and report.go) pass their cancellable guard.ctx into
+// scratch.Listen.
 
 import (
 	"context"
@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/burgdev/testorama/internal/server"
 )
 
 // TestTLSListenerTakesTheServeContext: a dead serve context refuses the TLS
@@ -80,8 +82,8 @@ func TestTLSListenerTakesTheServeContext(t *testing.T) {
 	}
 }
 
-// TestListenTCPTakesTheServeContext pins listenTCP directly for the plain
-// HTTP bind (free and already-occupied numeric addresses) and the :80
+// TestListenTCPTakesTheServeContext pins server.ListenTCP directly for the
+// plain HTTP bind (free and already-occupied numeric addresses) and the :80
 // redirect bind (httpRedirectAddr) on a cancelled context, plus a live bind.
 func TestListenTCPTakesTheServeContext(t *testing.T) {
 	occ, err := net.Listen("tcp", "127.0.0.1:0")
@@ -101,19 +103,19 @@ func TestListenTCPTakesTheServeContext(t *testing.T) {
 		{"occupied loopback", occ.Addr().String()},
 		{"redirect addr", httpRedirectAddr},
 	} {
-		ln, lerr := listenTCP(dead, tc.addr)
+		ln, lerr := server.ListenTCP(dead, tc.addr)
 		if ln != nil {
 			_ = ln.Close()
 		}
 		if ln != nil || !errors.Is(lerr, context.Canceled) {
-			t.Fatalf("listenTCP(%s %s) on cancelled ctx: want listener=false err=context.Canceled, got listener=%v err=%v",
+			t.Fatalf("server.ListenTCP(%s %s) on cancelled ctx: want listener=false err=context.Canceled, got listener=%v err=%v",
 				tc.name, tc.addr, ln != nil, lerr)
 		}
 	}
 
-	ln, err := listenTCP(t.Context(), "127.0.0.1:0")
+	ln, err := server.ListenTCP(t.Context(), "127.0.0.1:0")
 	if err != nil {
-		t.Fatalf("listenTCP live: %v", err)
+		t.Fatalf("server.ListenTCP live: %v", err)
 	}
 	if err := ln.Close(); err != nil {
 		t.Fatalf("close live listener: %v", err)
@@ -122,11 +124,11 @@ func TestListenTCPTakesTheServeContext(t *testing.T) {
 
 // TestServeBindsThroughListenTCP pins structurally on serve.go that:
 //
-//  1. Every .Listen( call sits inside listenTCP (exact floor = 1);
-//  2. Inside listenTCP, a select receiving <-ctx.Done() precedes .Listen(;
-//  3. Every call to listenTCP (exact floor = 3: plain Serve, :80 redirect
-//     Serve, and newTLSListener) and newTLSListener (exact floor = 1: TLS
-//     Serve) passes the bare identifier ctx as its first argument.
+//  1. Zero direct .Listen( calls remain in serve.go (the private listenTCP
+//     helper is retired in favour of exported server.ListenTCP);
+//  2. Every call to server.ListenTCP (exact floor = 3: plain Serve, :80
+//     redirect Serve, and newTLSListener) and newTLSListener (exact floor = 1:
+//     TLS Serve) passes the bare identifier ctx as its first argument.
 func TestServeBindsThroughListenTCP(t *testing.T) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "serve.go", nil, 0)
@@ -134,33 +136,7 @@ func TestServeBindsThroughListenTCP(t *testing.T) {
 		t.Fatalf("parse serve.go: %v", err)
 	}
 
-	var listenInside, listenOutside int
-	var listenTCPCalls, newTLSListenerCalls int
-	var listenTCPGuardPos, listenTCPListenPos token.Pos
-
-	isCtxDoneRecv := func(n ast.Node) bool {
-		var found bool
-		ast.Inspect(n, func(m ast.Node) bool {
-			u, ok := m.(*ast.UnaryExpr)
-			if !ok || u.Op != token.ARROW {
-				return true
-			}
-			call, ok := u.X.(*ast.CallExpr)
-			if !ok || len(call.Args) != 0 {
-				return true
-			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != "Done" {
-				return true
-			}
-			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "ctx" {
-				found = true
-				return false
-			}
-			return true
-		})
-		return found
-	}
+	var directListenCalls, serverListenTCPCalls, newTLSListenerCalls int
 
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
@@ -169,57 +145,32 @@ func TestServeBindsThroughListenTCP(t *testing.T) {
 		}
 		fnName := fn.Name.Name
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.SelectStmt:
-				if fnName != "listenTCP" {
-					return true
+			x, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			switch fun := x.Fun.(type) {
+			case *ast.SelectorExpr:
+				if fun.Sel.Name == "Listen" {
+					directListenCalls++
+					t.Errorf("serve.go:%d (%s): direct .Listen( call — must route through server.ListenTCP",
+						fset.Position(x.Pos()).Line, fnName)
 				}
-				hasDefault, hasCtxDone := false, false
-				for _, s := range x.Body.List {
-					cc, ok := s.(*ast.CommClause)
-					if !ok {
-						continue
-					}
-					if cc.Comm == nil {
-						hasDefault = true
-					} else if isCtxDoneRecv(cc.Comm) {
-						hasCtxDone = true
+				if id, ok := fun.X.(*ast.Ident); ok && id.Name == "server" && fun.Sel.Name == "ListenTCP" {
+					serverListenTCPCalls++
+					if len(x.Args) < 1 {
+						t.Errorf("serve.go:%d (%s): server.ListenTCP missing ctx arg", fset.Position(x.Pos()).Line, fnName)
+					} else if arg, ok := x.Args[0].(*ast.Ident); !ok || arg.Name != "ctx" {
+						t.Errorf("serve.go:%d (%s): server.ListenTCP arg 0 must be identifier ctx", fset.Position(x.Pos()).Line, fnName)
 					}
 				}
-				if hasDefault && hasCtxDone && !listenTCPGuardPos.IsValid() {
-					listenTCPGuardPos = x.Pos()
-				}
-			case *ast.CallExpr:
-				switch fun := x.Fun.(type) {
-				case *ast.SelectorExpr:
-					if fun.Sel.Name == "Listen" {
-						if fnName == "listenTCP" {
-							listenInside++
-							if !listenTCPListenPos.IsValid() {
-								listenTCPListenPos = x.Pos()
-							}
-						} else {
-							listenOutside++
-							t.Errorf("serve.go:%d (%s): direct .Listen( call outside listenTCP",
-								fset.Position(x.Pos()).Line, fnName)
-						}
-					}
-				case *ast.Ident:
-					switch fun.Name {
-					case "listenTCP":
-						listenTCPCalls++
-						if len(x.Args) < 1 {
-							t.Errorf("serve.go:%d (%s): listenTCP missing ctx arg", fset.Position(x.Pos()).Line, fnName)
-						} else if id, ok := x.Args[0].(*ast.Ident); !ok || id.Name != "ctx" {
-							t.Errorf("serve.go:%d (%s): listenTCP arg 0 must be identifier ctx", fset.Position(x.Pos()).Line, fnName)
-						}
-					case "newTLSListener":
-						newTLSListenerCalls++
-						if len(x.Args) < 1 {
-							t.Errorf("serve.go:%d (%s): newTLSListener missing ctx arg", fset.Position(x.Pos()).Line, fnName)
-						} else if id, ok := x.Args[0].(*ast.Ident); !ok || id.Name != "ctx" {
-							t.Errorf("serve.go:%d (%s): newTLSListener arg 0 must be identifier ctx", fset.Position(x.Pos()).Line, fnName)
-						}
+			case *ast.Ident:
+				if fun.Name == "newTLSListener" {
+					newTLSListenerCalls++
+					if len(x.Args) < 1 {
+						t.Errorf("serve.go:%d (%s): newTLSListener missing ctx arg", fset.Position(x.Pos()).Line, fnName)
+					} else if arg, ok := x.Args[0].(*ast.Ident); !ok || arg.Name != "ctx" {
+						t.Errorf("serve.go:%d (%s): newTLSListener arg 0 must be identifier ctx", fset.Position(x.Pos()).Line, fnName)
 					}
 				}
 			}
@@ -227,18 +178,75 @@ func TestServeBindsThroughListenTCP(t *testing.T) {
 		})
 	}
 
-	if listenOutside != 0 || listenInside != 1 {
-		t.Errorf("serve.go .Listen( calls: inside listenTCP=%d outside=%d, want 1 and 0", listenInside, listenOutside)
+	if directListenCalls != 0 {
+		t.Errorf("serve.go direct .Listen( calls = %d, want 0", directListenCalls)
 	}
-	if !listenTCPGuardPos.IsValid() || !listenTCPListenPos.IsValid() || listenTCPGuardPos >= listenTCPListenPos {
-		t.Errorf("listenTCP: non-blocking select on <-ctx.Done() (pos=%v) must precede .Listen( (pos=%v)",
-			listenTCPGuardPos, listenTCPListenPos)
-	}
-	if listenTCPCalls != 3 {
-		t.Errorf("serve.go listenTCP calls = %d, want exactly 3 (plain Serve, :80 redirect Serve, newTLSListener)", listenTCPCalls)
+	if serverListenTCPCalls != 3 {
+		t.Errorf("serve.go server.ListenTCP calls = %d, want exactly 3 (plain Serve, :80 redirect Serve, newTLSListener)", serverListenTCPCalls)
 	}
 	if newTLSListenerCalls != 1 {
 		t.Errorf("serve.go newTLSListener calls = %d, want exactly 1 (TLS Serve)", newTLSListenerCalls)
+	}
+}
+
+// TestOfflineCallersPassGuardContextToScratchListen pins fix-guards-complete-
+// legible M2b at the command callers: both tui_offline.go (tuiOffline) and
+// report.go (Report) pass guard.ctx as the sole argument to scratch.Listen.
+func TestOfflineCallersPassGuardContextToScratchListen(t *testing.T) {
+	for _, tc := range []struct {
+		file string
+		fn   string
+	}{
+		{"tui_offline.go", "tuiOffline"},
+		{"report.go", "Report"},
+	} {
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, tc.file, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", tc.file, err)
+		}
+		var listenCalls int
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil || fn.Name.Name != tc.fn {
+				continue
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "Listen" {
+					return true
+				}
+				recv, ok := sel.X.(*ast.Ident)
+				if !ok || recv.Name != "scratch" {
+					return true
+				}
+				listenCalls++
+				if len(call.Args) != 1 {
+					t.Errorf("%s:%d (%s): scratch.Listen takes %d args, want 1 (guard.ctx)",
+						tc.file, fset.Position(call.Pos()).Line, tc.fn, len(call.Args))
+					return true
+				}
+				argSel, ok := call.Args[0].(*ast.SelectorExpr)
+				if !ok {
+					t.Errorf("%s:%d (%s): scratch.Listen arg 0 must be guard.ctx",
+						tc.file, fset.Position(call.Pos()).Line, tc.fn)
+					return true
+				}
+				argBase, ok := argSel.X.(*ast.Ident)
+				if !ok || argBase.Name != "guard" || argSel.Sel.Name != "ctx" {
+					t.Errorf("%s:%d (%s): scratch.Listen arg 0 must be guard.ctx, got %s.%s",
+						tc.file, fset.Position(call.Pos()).Line, tc.fn, argBase, argSel.Sel.Name)
+				}
+				return true
+			})
+		}
+		if listenCalls != 1 {
+			t.Errorf("%s (%s): scratch.Listen calls = %d, want exactly 1", tc.file, tc.fn, listenCalls)
+		}
 	}
 }
 

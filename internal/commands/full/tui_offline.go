@@ -62,7 +62,7 @@ func tuiOffline(src string, run tuiRun) error {
 	defer guard.runCleanup() // normal exit path
 	defer guard.stop()       // disarm the signal handler (runs first, LIFO)
 
-	ln, err := scratch.Listen()
+	ln, err := scratch.Listen(guard.ctx)
 	if err != nil {
 		return err
 	}

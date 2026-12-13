@@ -86,7 +86,7 @@ func TestExportMatchesReportMount(t *testing.T) {
 	if err := s.Export(context.Background(), dst); err != nil {
 		t.Fatalf("export: %v", err)
 	}
-	ln, err := s.Listen()
+	ln, err := s.Listen(t.Context())
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
