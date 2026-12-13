@@ -37504,7 +37504,7 @@ command's output above). IN FLIGHT: four (the Go sweep and the SPA
 sweep: on the train; the guards' change: approved, awaiting the final
 train; batch five: in review).
 
-## Beat (@TIME@, Dec 13): THE PUSH THROUGH (8f727d5d: the guards' spec and implementation, the held beats; the network blip passed); THE TRAIN's BATTERY: ONE RED PROVEN A FLAKE OF SATURATION (the tracker-outage test: green alone three of three with the race detector in twelve seconds; red at thirty-six under a load of thirty): by the owner's order an ITEM of batch five, not a queue entry; THE BATCH's ROUND 1: APPROVED-WITH-FOLDS (three exact folds): the fix round with the lane
+## Beat (00:42, Dec 13): THE PUSH THROUGH (8f727d5d: the guards' spec and implementation, the held beats; the network blip passed); THE TRAIN's BATTERY: ONE RED PROVEN A FLAKE OF SATURATION (the tracker-outage test: green alone three of three with the race detector in twelve seconds; red at thirty-six under a load of thirty): by the owner's order an ITEM of batch five, not a queue entry; THE BATCH's ROUND 1: APPROVED-WITH-FOLDS (three exact folds): the fix round with the lane
 
 THE PUSH: the first attempt met `Could not resolve host: github.com` (a
 blip of the box's network: resolved a minute later: github.com
@@ -37683,7 +37683,7 @@ free; the demo 200 on its own bundle; the sleep inhibitor held; two
 stale compile-slot records swept; the tree clean and pushed; the network
 steady this hour.
 
-## Beat (@TIME@, Dec 13): THE TEST-MECHANICS BATCH FIVE: SPEC AND IMPLEMENTATION LANDED (e29f0bb5 and e2a88c8d: thirty files, twenty-eight mutants red, every oracle red before and green after); its code review opened; THE FINAL TRAIN precut8 STARTED on the tip that carries everything; the last two open items' lanes opened (the CLI help's strings; the comments test's same-millisecond tie)
+## Beat (00:42, Dec 13): THE TEST-MECHANICS BATCH FIVE: SPEC AND IMPLEMENTATION LANDED (e29f0bb5 and e2a88c8d: thirty files, twenty-eight mutants red, every oracle red before and green after); its code review opened; THE FINAL TRAIN precut8 STARTED on the tip that carries everything; the last two open items' lanes opened (the CLI help's strings; the comments test's same-millisecond tie)
 
 THE BATCH's SPEC (its round 2 on the fallback: three folds; the lane's
 third commit): LANDED (e29f0bb5: five files; the folds verified on the
@@ -37744,7 +37744,7 @@ micro and the tie fix: in spec). THE ROSTER: RUNNING three on GLM-5.4
 code head in progress). CLAUDE ANSWERING (the probe's word at 23:08):
 the opus confirmation on the event (the train complete).
 
-## Beat (@TIME@, Dec 13): THE WAKE ANSWERED: CLAUDE PROBED (`OK` at 23:08); THE BATCHED CONFIRMATION OPENED on the SECURITY AND RELEASE capability (ten changes: the train's highest risk), two lanes (opus for the spec and UI verdicts; sonnet for the code verdicts); the rest of the train's confirmation owed after the cut (the master's scoping under A19's `reduce Claude usage`)
+## Beat (00:42, Dec 13): THE WAKE ANSWERED: CLAUDE PROBED (`OK` at 23:08); THE BATCHED CONFIRMATION OPENED on the SECURITY AND RELEASE capability (ten changes: the train's highest risk), two lanes (opus for the spec and UI verdicts; sonnet for the code verdicts); the rest of the train's confirmation owed after the cut (the master's scoping under A19's `reduce Claude usage`)
 
 THE WAKE `claude-train-confirmation-1213` fired at 23:27 as its schedule
 had it (the pause failed on the CLI's shortened id: ledgered). THE
@@ -37785,7 +37785,7 @@ tie's measure) and the final train precut8 building. THE ROSTER: RUNNING
 FIVE (three on 5.4: the pool's cap; two on Claude: within the cap of
 six). THE PUSH OF THIS BEAT HELD (the PR's full run on the code head).
 
-## Beat (@TIME@, Dec 13): THE BATCHED CLAUDE CONFIRMATION OF THE SECURITY TRAIN: OPUS nine of ten confirmed, nought folds, ONE fix-first (the fast path's rename hole: reproduced: routed to the micro in flight); SONNET ten of ten confirmed with ten mutants of its own replayed; a miss of the master's owned (the gates batch's security delta had no spec review: opus reviewed it and found it sound); two low-risk follow-ups queued; the guards' live-measure task ticked
+## Beat (00:42, Dec 13): THE BATCHED CLAUDE CONFIRMATION OF THE SECURITY TRAIN: OPUS nine of ten confirmed, nought folds, ONE fix-first (the fast path's rename hole: reproduced: routed to the micro in flight); SONNET ten of ten confirmed with ten mutants of its own replayed; a miss of the master's owned (the gates batch's security delta had no spec review: opus reviewed it and found it sound); two low-risk follow-ups queued; the guards' live-measure task ticked
 
 THE OPUS RECORD (`_work/briefs/train-confirmation-opus-1213.md`: the spec and
 UI verdicts of the ten): NINE CONFIRMED: the attachment fix (both roads
@@ -37881,7 +37881,7 @@ retaken code review; the micro with the fast-path fix; this review).
 THE PUSH OF THE HELD BEATS: with the next landing.
 
 
-## Beat (@TIME@, Dec 13): THE SECOND MICRO LANDED (the CLI help's lowercase serve with its pin; THE FAST PATH's RENAME HOLE CLOSED: the diff read with rename detection off and the script's FIRST COMMITTED TEST: three rename cases and fifteen dry-proof cases in the devtool package: eighteen of eighteen); its one review opened
+## Beat (00:42, Dec 13): THE SECOND MICRO LANDED (the CLI help's lowercase serve with its pin; THE FAST PATH's RENAME HOLE CLOSED: the diff read with rename detection off and the script's FIRST COMMITTED TEST: three rename cases and fifteen dry-proof cases in the devtool package: eighteen of eighteen); its one review opened
 
 THE MICRO (the lane; two commits; eight files): ITEM 1: the six sites
 lowercase (the flag set's name, both usage strings, the starter
@@ -37918,3 +37918,94 @@ the base. LANDED and PUSHED with the held beats. ITS ONE REVIEW OPENED
 (GLM-5.4: A13's single review). IN FLIGHT: four (the guards' change and
 batch five: on the train and in review; the comments tie: in review; the
 micro: in review).
+
+## Beat (HELD, Dec 14, ~00:10): BATCH FIVE CODE REVIEW APPROVED (11/11 mutants red, 19/19 afterEach table clean, 17/17 security cells, 2-core soak, spinner outage, zero folds); COMMENTS-TIE SPEC R1 FIX-FIRST (product ruling and time-prefixed id endorsed; four defects -> fix pass to c47fa79b); precut8 landing legs ALL GREEN (now in UTC sweep)
+
+BATCH FIVE CODE REVIEW (GLM-5.4, `_work/briefs/code-review-fix-test-mechanics-batch-5.prereview-glm54.md`):
+APPROVED, 0 defects, 0 folds. 11/11 mutants independently replayed RED
+on landed `e2a88c8d` (direct + aliased bare reads, no-drain real-clock
+hijack, fetch classifier, catch-all, WebSocket route swap, MCP rate
+option ignored, gate order inverted, fixed 80 MiB soak, resident ceiling
+dropped, tracker outage arming order reverted). 19/19 afterEach table
+clean; 17/17 security cells pass; `MCPSessionRatePerMin <= 0` no-change
+proof confirmed; 2-core cgo soak pass; 3/3 alone + `GOMAXPROCS=1` 32
+spinners tracker outage pass; rooted delta check `rc=0`, lost words 0;
+A18 `web/src` diff 0 lines. Lane `37ab95c6` and reviewer `4b21eb5f`
+archived.
+
+COMMENTS-TIE SPEC R1 (GLM-5.4, `_work/briefs/spec-review-fix-comments-lifecycle-id-tie.round1-prereview-glm54.md`):
+FIX-FIRST (4 defects). PRODUCT ruling confirmed (independent replay 2/50
+red at dt=0ms, `Comments on test cases` promises chronological order).
+Time-prefixed ID + per-case tail floor endorsed over monotonic
+`created_at` (avoids N-1 ms burst drift + Postgres Read Committed ties)
+and DB sequence (avoids dialect-split migration pre-alpha). Four
+defects sent to parked `c47fa79b`: D1 move bit-layout/mutex/SQL
+mechanics out of capability delta into `design.md`; D2 fix
+`ListComments(desc)` per-level reversal (roots reverse, each root's
+replies reverse independently — not flat `reverse(asc)`); D3 separate
+single-site `now < s.commentLastMs` backward-clock pin on empty tail +
+pin `MaxUint32` wrap + sample `commentNow()` under `commentMu`; D4 name
+`P1`/`M1a` as load-independent deterministic killer of `ids.New` and
+explicitly pin Tier 2 `-race` on `P4`/`M4`. Reviewer `d43413d7`
+archived.
+
+PRECUT8 (`e2a88c8d`): web/vue-tsc/go/plugin builds, a11y/keyViews/styleguide
+cells, ALL journeys, 324/324 web unit files (5378 passed, 1 skipped),
+token-lint, vocab, zones, validate, lint ALL `rc=0`. Now running the
+`TZ=UTC` Go sweep. Holding ledger push so PR #1's matrix for `fcc91d01`
+is not cancelled.
+
+## Beat (HELD, Dec 14, ~00:15): MICRO REVIEW APPROVED-WITH-FOLDS (F1 folded, 0 defects; lanes archived); COMMENTS-TIE SPEC FIX PASS LANDED ON CLONE (`6125c65c`) -> ROUND 2 OPENED
+
+MICRO `fix-micro-2026-12-13-b` REVIEW (GLM-5.4, `_work/briefs/review-fix-micro-2026-12-13-b.prereview-glm54.md`):
+APPROVED-WITH-FOLDS (0 logic defects, 1 VERBATIM-TRIVIAL fold under A8).
+Replayed all 3 mutants RED (1A example string runtime+AST, 1B flagset
+name AST, 2 `--no-renames` dropped on all 3 rename subtests); 0 sibling
+capitalized command tokens repo-wide; regenerated CLI reference verified
+byte-identical and HTML renders lowercase `serve`; all 4 rename/deletion
+semantics proved live; env-scrubbing proved under poisoned ambient vars
+(18/18 pass, 0 network); rooted delta check `rc=0`. Fold F1 (inserting
+`--no-renames` in `ci-release` SHALL body, 0 lost words) applied and
+verified (`build-deltas.py --check --root` `rc=0`, `openspec validate`
+valid, vocab/typos green) + task 4.3 ticked locally (unpushed so PR #1's
+15m `ci` run is not cancelled). Reviewer `97786f0e` and implementer
+`0b62d2d8` archived.
+
+COMMENTS-TIE SPEC FIX PASS (`c47fa79b`, clone `~/.tmp-ci/ccl-spec` @
+`6125c65c`): all four R1 defects (D1–D4) closed; `design.md` 60 lines;
+rooted `build-deltas.py --check` `rc=0` (0 `CHECK FAILED`, 0 lost words),
+`openspec validate --strict`, vocab, org-scope, layout, typos all `rc=0`.
+Round 2 spec re-check opened (GLM-5.4 fallback, A5 reads only fixed
+spots).
+
+## Beat (HELD, Dec 14, ~00:18): COMMENTS-TIE SPEC R2 APPROVED AND LANDED (edd359df) -> IMPLEMENTATION OPENED ON c47fa79b
+
+COMMENTS-TIE SPEC R2 (GLM-5.4, `_work/briefs/spec-review-fix-comments-lifecycle-id-tie.round2-prereview-glm54.md`):
+APPROVED (0 defects, 0 folds). All four R1 defects (D1–D4) verified
+closed; rooted `build-deltas.py --check` `rc=0` (0 `CHECK FAILED`, 0
+lost words); `openspec validate --strict`, vocab, org-scope, typos all
+`rc=0`; A4 (`design.md` 60 lines, 0 `:line`), A18 (0 `web/src`).
+Reviewer `a08b57e4` archived. Spec landed locally at `edd359df`
+(withholding push until implementation lands so we do not trigger a
+redundant PR matrix). Implementation dispatched to `c47fa79b`.
+
+## Beat (00:42, Dec 14): COMMENTS-TIE IMPLEMENTATION LANDED (44d46c06) AND PUSHED WITH HELD BEATS; PR #1 CI FOR fcc91d01 GREEN -> FRESH-CONTEXT CODE REVIEW OPENED
+
+IMPLEMENTATION (`c47fa79b`, branch `ccl-impl` @ `3c8be1d0`, 5 files,
+0 `web/src`, 0 migrations, 0 `//nolint`): `query.Service` adds
+`commentMu`/nonce/lastMs/seq/now; `CreateComment` mints time-prefixed
+32-hex IDs floored in-tx against the case's `ix_case_comments_case`
+tail without cross-case watermark poisoning; `collab_order_test.go`
+(P1–P4, parallel, zero sleep) and `it_case_collab_test.go` (P5 HTTP
+per-level asc/desc burst + retired stale comment). All 8 deterministic
+mutants (`M1a`, `M1b`, `M1c`, `M2`, `M3a`, `M3b`, `M3c`, `M4` under
+`-race`) proven RED and restored; `TestCaseCommentsLifecycleIT -count=50`
+50/50 PASS; lane `./devtool lint` 0 issues. Master landing gates:
+`gofmt`, `go vet`, `query -race`, `server lifecycle x20`, `server
+comments -race`, rooted `build-deltas.py --check` (`rc=0`, 0 lost
+words), `openspec validate --strict`, vocab, org-scope, typos ALL GREEN.
+PR #1 `ci` run `49175764756` on `fcc91d01` completed `success`
+(alongside `docker`, `security`, `dogfood` green), so pushing now
+cancels nothing and starts the PR matrix on the complete closing code
+head. Fresh-context code review opened (GLM-5.4; `c47fa79b` parked per
+A7).
