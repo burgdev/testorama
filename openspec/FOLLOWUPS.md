@@ -36071,3 +36071,5 @@ the lane parked. IN FLIGHT: two (the gates batch: approved, awaiting
 the PR's proof; this change: in review). THE BOARD otherwise unchanged:
 the PR waiting on the owner's billing (the twentieth hour); the demo on
 the closed tree's own bundle; Claude's weekly limit until 23:00.
+
+## Beat (10:07, Dec 13, the board): NOTHING CHANGED but the web cell's spec review still measuring (an hour in, its record not yet written); no landing; the PR waiting on the owner's billing (the twenty-first hour); the box idle; the demo on the closed tree's own bundle; the tree clean and pushed; Claude's weekly limit until 23:00; no usage limit on the GLM pool
