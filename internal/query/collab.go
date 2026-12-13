@@ -16,9 +16,13 @@ package query
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -156,6 +160,66 @@ func (s *Service) EnsureCaseVisible(ctx context.Context, org, project, caseID st
 // nowMsCollab is the plane's clock.
 func nowMsCollab() int64 { return time.Now().UnixMilli() }
 
+// encodeCommentID packs [48-bit ms][48-bit nonce][32-bit seq] into 32
+// lowercase hex chars (ids.EventSequencer's layout without narrowing byte
+// shifts). Negative ms clamps to 0.
+func encodeCommentID(ms int64, nonce [6]byte, seq uint32) string {
+	if ms < 0 {
+		ms = 0
+	}
+	var b [16]byte
+	binary.BigEndian.PutUint64(b[:8], uint64(ms)<<16)
+	copy(b[6:12], nonce[:])
+	binary.BigEndian.PutUint32(b[12:16], seq)
+	return hex.EncodeToString(b[:])
+}
+
+// nextCommentStamp mints a strictly ordered (id, created_at) pair for a new
+// case comment (openspec fix-comments-lifecycle-id-tie). Single-service
+// bursts keep truthful wall-clock created_at (0 ms drift) while commentSeq
+// increments without resetting across ms ticks; backward clock steps clamp
+// to commentLastMs. When a prior comment tail exists on this case, only
+// this row is floored past (prevCreatedAt, prevID) without mutating
+// commentLastMs so one case's outlier timestamp never poisons another case.
+func (s *Service) nextCommentStamp(hasPrev bool, prevCreatedAt int64, prevID string) (string, int64) {
+	s.commentMu.Lock()
+	defer s.commentMu.Unlock()
+	if !s.commentNonceReady {
+		if _, err := rand.Read(s.commentNonce[:]); err != nil {
+			panic(fmt.Sprintf("query: crypto/rand failed: %v", err))
+		}
+		s.commentNonceReady = true
+	}
+	nowFn := s.commentNow
+	if nowFn == nil {
+		nowFn = nowMsCollab
+	}
+	now := nowFn()
+	if now > s.commentLastMs {
+		s.commentLastMs = now
+	} else {
+		now = s.commentLastMs
+	}
+	s.commentSeq++
+	if s.commentSeq == 0 {
+		s.commentLastMs++
+		now = s.commentLastMs
+		s.commentSeq = 1
+	}
+	id := encodeCommentID(now, s.commentNonce, s.commentSeq)
+	if hasPrev {
+		if now < prevCreatedAt {
+			now = prevCreatedAt
+			id = encodeCommentID(now, s.commentNonce, s.commentSeq)
+		}
+		if now == prevCreatedAt && id <= prevID {
+			now = prevCreatedAt + 1
+			id = encodeCommentID(now, s.commentNonce, s.commentSeq)
+		}
+	}
+	return id, now
+}
+
 // CommentInput is one validated attachment ref at create time — the
 // handler stored the bytes (PutIfAbsent) and passes the content address.
 type CommentInput struct {
@@ -214,13 +278,26 @@ func (s *Service) CreateComment(ctx context.Context, org, project, caseID, actor
 	if authorName = trimTo(authorName, model.MaxAuthorNameLen); authorName == "" {
 		authorName = actor
 	}
-	now := nowMsCollab()
-	id := ids.New()
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, s.internalQ(err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	var prevCreatedAt int64
+	var prevID string
+	hasPrev := true
+	if err := tx.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT created_at, id FROM case_comments
+		WHERE case_id = ? AND project_id = ? AND org_id = ?
+		ORDER BY created_at DESC, id DESC LIMIT 1`),
+		caseID, project, org).Scan(&prevCreatedAt, &prevID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			hasPrev = false
+		} else {
+			return nil, s.internalQ(err)
+		}
+	}
+	id, now := s.nextCommentStamp(hasPrev, prevCreatedAt, prevID)
 	parent := toNullString(parentID)
 	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO case_comments (id, org_id, project_id, case_id, author, author_name, body, parent_id, created_at)

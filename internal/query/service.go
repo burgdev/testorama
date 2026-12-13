@@ -102,6 +102,16 @@ type Service struct {
 
 	mu   sync.Mutex
 	jobs map[string]*ExportJob
+
+	// Case-comment monotonic ordering state (openspec
+	// fix-comments-lifecycle-id-tie): guards lazy nonce init, clock
+	// reads, and non-resetting sequence minting; never held across DB I/O.
+	commentMu         sync.Mutex
+	commentNonce      [6]byte
+	commentNonceReady bool
+	commentLastMs     int64
+	commentSeq        uint32
+	commentNow        func() int64 // test hook; nil defaults to nowMsCollab
 }
 
 // NewService builds the query service.

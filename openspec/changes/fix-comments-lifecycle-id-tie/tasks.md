@@ -32,16 +32,16 @@ no widened deadline, no retry, no sleep.
 
 ## 1. Product fix (`internal/query/service.go`, `internal/query/collab.go`)
 
-- [ ] 1.1 Add unexported comment-stamp fields (`commentMu`, `commentNonce`,
+- [x] 1.1 Add unexported comment-stamp fields (`commentMu`, `commentNonce`,
       `commentNonceReady`, `commentLastMs`, `commentSeq`, `commentNow`)
       to `query.Service` in `internal/query/service.go`.
-- [ ] 1.2 Implement `(*Service).nextCommentStamp` and `encodeCommentID`
+- [x] 1.2 Implement `(*Service).nextCommentStamp` and `encodeCommentID`
       in `internal/query/collab.go` (`s.commentNow()` sampled inside
       `s.commentMu`; 48-bit clamped ms + 48-bit lazy `crypto/rand` nonce
       + non-resetting 32-bit sequence counter; wrap advances
       `commentLastMs`; per-case tail floor bumps only the row without
       mutating `commentLastMs`).
-- [ ] 1.3 Wire `(*Service).CreateComment` in `internal/query/collab.go`
+- [x] 1.3 Wire `(*Service).CreateComment` in `internal/query/collab.go`
       to read the case's existing `(created_at, id)` tail inside `tx`
       (`WHERE case_id = ? AND project_id = ? AND org_id = ? ORDER BY
       created_at DESC, id DESC LIMIT 1`), mint `(id, now)` via
@@ -50,7 +50,7 @@ no widened deadline, no retry, no sleep.
 
 ## 2. Unit & integration pins (`internal/query/collab_order_test.go`, `internal/server/it_case_collab_test.go`)
 
-- [ ] 2.1 Add `internal/query/collab_order_test.go` implementing
+- [x] 2.1 Add `internal/query/collab_order_test.go` implementing
       parallel-safe pins P1 (frozen-clock 20 roots + 10 replies, truthful
       `CreatedAt`, roots in creation order and each root's replies in
       creation order in `asc` with each level reversed in `desc` — not
@@ -64,7 +64,7 @@ no widened deadline, no retry, no sleep.
       `T_future` across a `T -> T+1` tick without PK collision), and P4
       (concurrent `K` root-only goroutines under `-race`, executed in
       both focused `-race` runs and Tier 2 `just check`).
-- [ ] 2.2 Update `TestCaseCommentsLifecycleIT` in
+- [x] 2.2 Update `TestCaseCommentsLifecycleIT` in
       `internal/server/it_case_collab_test.go` to retire the stale
       clock-gap comment and add P5 (rapid HTTP root + reply burst
       asserting per-level asc/desc wire order — roots reversed and each
@@ -74,13 +74,13 @@ no widened deadline, no retry, no sleep.
 
 ## 3. Mutation verification & lane gates
 
-- [ ] 3.1 Verify every named mutant (`M1a`, `M1b`, `M1c`, single-site
+- [x] 3.1 Verify every named mutant (`M1a`, `M1b`, `M1c`, single-site
       `M2`, `M3a`, `M3b`, `M3c`, `M4` under `-race`) deterministically
       reds its pin in scratch edits and restore; note `M5` (reverted
       `ids.New` against real-clock HTTP P5) reds statistically on a
       quiet box and is load-dependent under load (`P1`/`M1a` is the
       deterministic killer).
-- [ ] 3.2 Run focused tests under `scripts/compile-slot.sh`:
+- [x] 3.2 Run focused tests under `scripts/compile-slot.sh`:
       `go test -race -count=1 -run 'TestCaseComment|TestCollabComment' ./internal/query`
       (verifying P4/`M4` under `-race`, matching Tier 2 `just check`'s
       `-race` battery),

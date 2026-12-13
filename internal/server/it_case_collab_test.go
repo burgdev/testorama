@@ -79,7 +79,7 @@ func TestCaseCommentsLifecycleIT(t *testing.T) {
 		t.Fatal("comment id missing")
 	}
 
-	// A second comment (later created_at ordering needs a real gap).
+	// A second comment (same-millisecond comments keep creation order deterministically).
 	status, _ = collabComment(t, e, "acme", caseID, "second note", nil)
 	if status != 201 {
 		t.Fatalf("second comment: %d", status)
@@ -149,6 +149,107 @@ func TestCaseCommentsLifecycleIT(t *testing.T) {
 	if page, _ := list["page"].(map[string]any); page["total"].(float64) != 2 {
 		t.Fatalf("total after delete: %v", page)
 	}
+}
+
+// TestCaseCommentsSameMsBurstIT (P5, openspec fix-comments-lifecycle-id-tie):
+// pins the end-to-end HTTP per-level asc/desc ordering wire contract across
+// a rapid back-to-back burst of roots and threaded replies (zero sleeps).
+func TestCaseCommentsSameMsBurstIT(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, nil)
+	caseID := collabSeedCase(t, e, "acme", "r1", "Burst order test")
+	base := "/api/v1/projects/acme/testcases/" + caseID + "/comments"
+
+	const numRoots = 12
+	wantRoots := make([]string, 0, numRoots)
+	for i := 0; i < numRoots; i++ {
+		st, res := collabComment(t, e, "acme", caseID, fmt.Sprintf("root-%02d", i), nil)
+		if st != http.StatusCreated {
+			t.Fatalf("create root %d: %d %v", i, st, res)
+		}
+		wantRoots = append(wantRoots, res["data"].(map[string]any)["id"].(string))
+	}
+
+	const numRepliesFirst = 6
+	const numRepliesLast = 4
+	wantReplies := map[string][]string{}
+	for _, spec := range []struct {
+		rootID string
+		count  int
+		prefix string
+	}{
+		{wantRoots[0], numRepliesFirst, "r0"},
+		{wantRoots[numRoots-1], numRepliesLast, "rLast"},
+	} {
+		for i := 0; i < spec.count; i++ {
+			st, res := reqDo(e, http.MethodPost, base, map[string]any{
+				"body":     fmt.Sprintf("%s-reply-%02d", spec.prefix, i),
+				"parentId": spec.rootID,
+			})
+			if st != http.StatusCreated {
+				t.Fatalf("create reply %s-%d: %d %v", spec.prefix, i, st, res)
+			}
+			wantReplies[spec.rootID] = append(wantReplies[spec.rootID], res["data"].(map[string]any)["id"].(string))
+		}
+	}
+
+	extractLevels := func(rows []any) ([]string, map[string][]string) {
+		t.Helper()
+		var roots []string
+		byRoot := map[string][]string{}
+		curRoot := ""
+		for i, raw := range rows {
+			m := raw.(map[string]any)
+			id := m["id"].(string)
+			pid, _ := m["parentId"].(string)
+			if pid == "" {
+				curRoot = id
+				roots = append(roots, id)
+				continue
+			}
+			if curRoot == "" || pid != curRoot {
+				t.Fatalf("row %d (%s) parentId=%q does not follow root %q", i, id, pid, curRoot)
+			}
+			byRoot[curRoot] = append(byRoot[curRoot], id)
+		}
+		return roots, byRoot
+	}
+	assertEq := func(label string, got, want []string) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Fatalf("%s: len=%d want %d (got=%v want=%v)", label, len(got), len(want), got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("%s[%d]: got %s want %s", label, i, got[i], want[i])
+			}
+		}
+	}
+	rev := func(in []string) []string {
+		out := make([]string, len(in))
+		for i := range in {
+			out[i] = in[len(in)-1-i]
+		}
+		return out
+	}
+
+	st, ascBody := reqGet(t, e, base+"?limit=50")
+	if st != http.StatusOK {
+		t.Fatalf("list asc: %d %v", st, ascBody)
+	}
+	ascRoots, ascReplies := extractLevels(ascBody["data"].([]any))
+	assertEq("asc roots", ascRoots, wantRoots)
+	assertEq("asc replies[first]", ascReplies[wantRoots[0]], wantReplies[wantRoots[0]])
+	assertEq("asc replies[last]", ascReplies[wantRoots[numRoots-1]], wantReplies[wantRoots[numRoots-1]])
+
+	st, descBody := reqGet(t, e, base+"?limit=50&order=desc")
+	if st != http.StatusOK {
+		t.Fatalf("list desc: %d %v", st, descBody)
+	}
+	descRoots, descReplies := extractLevels(descBody["data"].([]any))
+	assertEq("desc roots", descRoots, rev(wantRoots))
+	assertEq("desc replies[first]", descReplies[wantRoots[0]], rev(wantReplies[wantRoots[0]]))
+	assertEq("desc replies[last]", descReplies[wantRoots[numRoots-1]], rev(wantReplies[wantRoots[numRoots-1]]))
 }
 
 func TestCaseCommentAttachmentsIT(t *testing.T) {
