@@ -35404,3 +35404,46 @@ waiting on the owner's billing; the box idle before the train; the demo
 on its own bundle (the micro's copy not on it yet: the demo rebuild
 owed after the train stands: no unchecked landing on the demo); Claude's
 weekly limit until 23:00 tonight.
+
+## Beat (02:08, Dec 13, the board): THE PRE-CUT TRAIN's SECOND PASS: the landing check green on every real leg and ONE FALSE RED of the master's own helper (validate by an archived change's name: mended); tier one under UTC: a SECOND intermittent test (the two-at-once seed): a mechanics batch's spec lane opened to measure both
+
+THE LANDING CHECK of precut2 on 56477321: every real leg at nought
+(builds, identity, the a11y cells, the journeys, THE WHOLE UNIT SUITE
+323 files and 5354 cells, the token lint, the vocabulary, the zones, the
+flocked lint) EXCEPT `validate rc=1`: read: `Unknown item
+'fix-micro-2026-12-13'`: THE MASTER's HELPER validated the change BY
+NAME after the master had archived it: a FALSE RED of the helper's
+design, not of the tree: the committed tree in the same clone validated
+WHOLE at this beat: 30 of 30. THE HELPER MENDED (outside the repo): an
+archived change validates the whole tree instead. THE TIER-ONE LEG UNDER
+UTC: rc ONE with ONE failing test, A DIFFERENT ONE from the first pass:
+`TestSeedScratchTwoRunsAtOnceShareNoFile` (`cmd/devtool`: the scenario
+Two seeds run at once: the journey seed script twice against two stub
+servers with a rendezvous): seed b's stub received `GET /api/v1/health`,
+a request it has no route for (eighteen rendezvous meets, the longest
+wait 216 ms, nought answered behind an ended twin). THE PATTERN, NAMED:
+two passes of the whole tier under UTC, two different single reds, each
+green alone (the first proven 24 of 24; the second's alone-proof waits
+for the battery to free the box): two INTERMITTENT TESTS older than this
+week's changes, which will also redden the alpha's PR matrix (about 200
+billed minutes a run). THE MASTER's RULING: they are fixed BEFORE the
+cut, by measure, in one mechanics batch: `fix-test-mechanics-batch-4`,
+its spec lane OPENED (GLM-5.4; spec first, then a review, then the same
+lane implements): ITEM 1 the TLS listener test: the law is the product's
+(a cancelled serve refuses every bind) but its guarantee today is
+INCIDENTAL (the standard library consults the context only in NAME
+resolution): the master's hypothesis, to be measured with a NUMERIC
+address: the product should check the context's error itself before
+every bind (three lines by the library's own idiom): then a small
+product fix with its own delta and a test pinning the hardest case;
+ITEM 2 the two-at-once seed: WHO sends the health probe and WHY it
+reached the wrong stub: a real sharing the test exists to catch (the
+seed script's defect) or the stub's missing route (the test's): the
+evidence decides the shape. TIER TWO (the race battery under UTC):
+running (the slot held); the web unit suite under UTC follows. THE
+ROSTER: RUNNING one (the batch's spec lane on 5.4); every finished lane
+archived. IN FLIGHT: two (the gates batch: approved, awaiting the PR's
+proof; this batch: in spec). THE BOARD otherwise unchanged: the PR
+waiting on the owner's billing (the eleventh hour); the demo on its own
+bundle (the micro's copy lands on it after the train stands); Claude's
+weekly limit until 23:00 tonight.
