@@ -16,6 +16,8 @@ import (
 	"go/token"
 	"net"
 	"net/http"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -238,4 +240,58 @@ func TestServeBindsThroughListenTCP(t *testing.T) {
 	if newTLSListenerCalls != 1 {
 		t.Errorf("serve.go newTLSListener calls = %d, want exactly 1 (TLS Serve)", newTLSListenerCalls)
 	}
+}
+
+// TestServeRedirectBindFailureClosesTLSListener pins that when Serve binds
+// its TLS listener and the subsequent redirect bind fails (EADDRINUSE or a
+// context cancel in the between-window), Serve closes the already-bound TLS
+// listener before returning so the TLS address is immediately rebindable
+// (fix-test-mechanics-batch-4 code review Defect 1).
+func TestServeRedirectBindFailureClosesTLSListener(t *testing.T) {
+	certPath, keyPath := selfSignedCert(t)
+
+	// Hold an occupied loopback listener for httpRedirectAddr so the redirect
+	// bind fails deterministically with EADDRINUSE even under UID 0.
+	occRedir, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("open occupied redirect listener: %v", err)
+	}
+	defer func() { _ = occRedir.Close() }()
+	prevRedirect := httpRedirectAddr
+	httpRedirectAddr = occRedir.Addr().String()
+	t.Cleanup(func() { httpRedirectAddr = prevRedirect })
+
+	// Reserve a concrete loopback address for the TLS listener so we can
+	// verify Serve closes it before returning.
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("pick tls address: %v", err)
+	}
+	tlsAddr := probe.Addr().String()
+	if err := probe.Close(); err != nil {
+		t.Fatalf("release picked tls address: %v", err)
+	}
+
+	dir := t.TempDir()
+	t.Setenv("TESTORAMA_ADDR", tlsAddr)
+	t.Setenv("TESTORAMA_AUTH", "none")
+	t.Setenv("TESTORAMA_DB", "sqlite://"+filepath.Join(dir, "db.sqlite"))
+	t.Setenv("TESTORAMA_STORAGE", "fs://"+filepath.Join(dir, "store"))
+	t.Setenv("TESTORAMA_DISK_CAP", "1")
+	t.Setenv("TESTORAMA_RECONCILE_INTERVAL", "0")
+	t.Setenv("TESTORAMA_TLS_CERT_FILE", certPath)
+	t.Setenv("TESTORAMA_TLS_KEY_FILE", keyPath)
+	t.Setenv("TESTORAMA_TLS_REDIRECT_HTTP", "true")
+
+	err = Serve(nil)
+	if err == nil || !strings.Contains(err.Error(), "http→https redirect listener") {
+		t.Fatalf("Serve with occupied redirect addr: err=%v, want redirect-listener failure", err)
+	}
+
+	// The TLS listener must already be closed: rebinding tlsAddr succeeds.
+	rebind, rerr := net.Listen("tcp", tlsAddr)
+	if rerr != nil {
+		t.Fatalf("TLS listener %s leaked after failed redirect bind: rebind failed: %v", tlsAddr, rerr)
+	}
+	_ = rebind.Close()
 }

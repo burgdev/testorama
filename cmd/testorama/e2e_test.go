@@ -279,46 +279,93 @@ var e2eHealthBound = wait.Bound{
 	Multiple: 15000,
 }
 
+// e2eHealthProbeTimeout caps a single /api/v1/health HTTP round-trip inside
+// waitE2EHealth so a stalled handler cannot hang past e2eHealthBound's 15 s
+// ceiling or block child-exit peeks. Measured quiet probe latency is 0.66–0.85 ms
+// (before-item2-oracle.log); 2 s is ~2000x that reading while still allowing
+// multiple exit peeks inside the 15 s ceiling.
+const e2eHealthProbeTimeout = 2 * time.Second
+
 // e2eHealthProbe performs one non-blocking child-exit peek followed by a
-// single GET /api/v1/health check expecting HTTP 200 and JSON "status":"ok".
-func e2eHealthProbe(base, authHeader string, exited <-chan error) (healthy bool, exitedErr error, childExited bool) {
+// context-bounded GET /api/v1/health check expecting HTTP 200 and JSON
+// "status":"ok".
+func e2eHealthProbe(ctx context.Context, base, authHeader string, exited <-chan error) (healthy bool, exitedErr error, childExited bool, probeErr error) {
 	select {
 	case err := <-exited:
-		return false, err, true
+		return false, err, true, nil
 	default:
 	}
-	req, err := http.NewRequest(http.MethodGet, base+"/api/v1/health", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/v1/health", nil)
 	if err != nil {
-		return false, nil, false
+		return false, nil, false, err
 	}
 	if authHeader != "" {
 		req.Header.Set("Authorization", authHeader)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return false, nil, false
+		return false, nil, false, err
 	}
-	body, _ := io.ReadAll(resp.Body)
+	body, rerr := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
+	if rerr != nil {
+		return false, nil, false, rerr
+	}
 	if resp.StatusCode != http.StatusOK {
-		return false, nil, false
+		return false, nil, false, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	var env struct {
 		Status string `json:"status"`
 	}
 	if err := json.Unmarshal(body, &env); err != nil {
-		return false, nil, false
+		return false, nil, false, err
 	}
-	return env.Status == "ok", nil, false
+	if env.Status != "ok" {
+		return false, nil, false, fmt.Errorf("unexpected health status %q", env.Status)
+	}
+	return true, nil, false, nil
+}
+
+// e2eHealthTick executes one bounded tick of waitE2EHealth: peeks exited,
+// clamps the single-probe context deadline to min(remaining, probeCap), and
+// calls e2eHealthProbe so a stalled handler neither outruns the total
+// ceiling nor starves child-exit peeks.
+func e2eHealthTick(deadline time.Time, probeCap time.Duration, base, authHeader string, exited <-chan error) (healthy bool, exitedErr error, childExited bool, probeErr error) {
+	select {
+	case err := <-exited:
+		return false, err, true, nil
+	default:
+	}
+	rem := time.Until(deadline)
+	if rem <= 0 {
+		return false, nil, false, context.DeadlineExceeded
+	}
+	capDur := probeCap
+	if capDur <= 0 || rem < capDur {
+		capDur = rem
+	}
+	probeCtx, cancel := context.WithTimeout(context.Background(), capDur)
+	defer cancel()
+	return e2eHealthProbe(probeCtx, base, authHeader, exited)
 }
 
 // waitE2EHealth verifies that the child server announced at base answers
-// /api/v1/health with HTTP 200 and JSON {"status":"ok"}, failing fast if
-// exited fires before health is reached (fix-test-mechanics-batch-4 Item 2).
+// /api/v1/health with HTTP 200 and JSON {"status":"ok"}, bounding every
+// single probe to min(remaining, e2eHealthProbeTimeout) so a stalled
+// endpoint cannot hang past e2eHealthBound's 15 s ceiling or block
+// child-exit peeks (fix-test-mechanics-batch-4 Item 2).
 func waitE2EHealth(t *testing.T, base, authHeader string, logs *syncBuf, exited <-chan error) {
 	t.Helper()
+	deadline := time.Now().Add(e2eHealthBound.Limit())
+	var lastProbeErr error
+	var okDone bool
+	t.Cleanup(func() {
+		if !okDone && t.Failed() && lastProbeErr != nil {
+			t.Logf("waitE2EHealth(%s) last probe error before ceiling: %v", base, lastProbeErr)
+		}
+	})
 	wait.For(t, e2eHealthBound, func() bool {
-		ok, err, dead := e2eHealthProbe(base, authHeader, exited)
+		ok, err, dead, pErr := e2eHealthTick(deadline, e2eHealthProbeTimeout, base, authHeader, exited)
 		if dead {
 			logText := ""
 			if logs != nil {
@@ -326,7 +373,12 @@ func waitE2EHealth(t *testing.T, base, authHeader string, logs *syncBuf, exited 
 			}
 			t.Fatalf("server exited while awaiting /api/v1/health on %s: %v\nlogs:\n%s", base, err, logText)
 		}
-		return ok
+		if ok {
+			okDone = true
+			return true
+		}
+		lastProbeErr = pErr
+		return false
 	})
 }
 
@@ -1515,20 +1567,38 @@ func serveRun(t *testing.T, env map[string]string, args ...string) (*syncBuf, <-
 	return out, p.exited
 }
 
-// serveBannerURL extracts the FULL bound URL from serve's boot banner
-// ("testorama: serving on http://127.0.0.1:PORT (db=… …)") — empty while
-// the banner has not landed yet.
+// serveBannerURL extracts the FULL bound URL from serve's non-TTY boot
+// banner ("testorama: serving on http://127.0.0.1:PORT (db=… …)\n") —
+// empty while no complete newline-terminated banner line has landed yet.
+// Only complete '\n'-terminated lines anchored at line start on
+// "testorama: serving on " are accepted, so partial pipe reads never yield
+// a truncated URL and earlier log lines mentioning "serving on " are
+// ignored. When multiple complete banner lines exist, the LAST wins
+// (a normal single boot emits the banner once; if an earlier notice ever
+// appeared, the latest live announcement wins).
 func serveBannerURL(out string) string {
-	const marker = "serving on "
-	i := strings.Index(out, marker)
-	if i < 0 {
+	const prefix = "testorama: serving on "
+	nl := strings.LastIndexByte(out, '\n')
+	if nl < 0 {
 		return ""
 	}
-	rest := out[i+len(marker):]
-	if j := strings.IndexAny(rest, " \n"); j >= 0 {
-		rest = rest[:j]
+	found := ""
+	for _, rawLine := range strings.Split(out[:nl], "\n") {
+		line := strings.TrimSuffix(rawLine, "\r")
+		rest, ok := strings.CutPrefix(line, prefix)
+		if !ok {
+			continue
+		}
+		tok := rest
+		if sp := strings.IndexByte(tok, ' '); sp >= 0 {
+			tok = tok[:sp]
+		}
+		tok = strings.TrimSpace(tok)
+		if strings.HasPrefix(tok, "http://") || strings.HasPrefix(tok, "https://") {
+			found = tok
+		}
 	}
-	return strings.TrimSpace(rest)
+	return found
 }
 
 // waitForServeBanner polls output for the bound URL, failing on early
@@ -2058,13 +2128,15 @@ func TestWaitE2EHealthRejectsNonHealth200AndFastFailsOnExit(t *testing.T) {
 	defer fakeStub.Close()
 
 	live := make(chan error, 1)
-	if ok, _, dead := e2eHealthProbe(fakeStub.URL, "", live); ok || dead {
+	ctx, cancel := context.WithTimeout(t.Context(), e2eHealthProbeTimeout)
+	defer cancel()
+	if ok, _, dead, _ := e2eHealthProbe(ctx, fakeStub.URL, "", live); ok || dead {
 		t.Fatalf("200 {\"data\":{}} stub must be rejected as unhealthy, got ok=%v dead=%v", ok, dead)
 	}
 
 	deadCh := make(chan error, 1)
 	deadCh <- errors.New("exit status 1: address already in use")
-	if ok, err, dead := e2eHealthProbe(fakeStub.URL, "", deadCh); ok || !dead || err == nil {
+	if ok, err, dead, _ := e2eHealthProbe(ctx, fakeStub.URL, "", deadCh); ok || !dead || err == nil {
 		t.Fatalf("exited child must fast-fail immediately, got ok=%v dead=%v err=%v", ok, dead, err)
 	}
 
@@ -2076,6 +2148,114 @@ func TestWaitE2EHealthRejectsNonHealth200AndFastFailsOnExit(t *testing.T) {
 	defer goodStub.Close()
 
 	waitE2EHealth(t, goodStub.URL, "", nil, live)
+}
+
+// TestWaitE2EHealthStalledEndpointBounded pins that a stalled /api/v1/health
+// handler cannot hang e2eHealthProbe or e2eHealthTick past either the per-probe
+// cap or the remaining total ceiling, and still lets child-exit peeks fire
+// between probes (code review Defect 2).
+func TestWaitE2EHealthStalledEndpointBounded(t *testing.T) {
+	release := make(chan struct{})
+	stalled := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	t.Cleanup(func() {
+		close(release)
+		stalled.Close()
+	})
+
+	// 1. Single probe honours its context deadline (never hangs on a stalled handler).
+	live := make(chan error, 1)
+	pStart := time.Now()
+	pCtx, pCancel := context.WithTimeout(t.Context(), 120*time.Millisecond)
+	ok, _, dead, pErr := e2eHealthProbe(pCtx, stalled.URL, "", live)
+	pCancel()
+	pElapsed := time.Since(pStart)
+	if ok || dead || !errors.Is(pErr, context.DeadlineExceeded) {
+		t.Fatalf("stalled single probe: got ok=%v dead=%v err=%v, want context.DeadlineExceeded", ok, dead, pErr)
+	}
+	if pElapsed > 2*time.Second {
+		t.Fatalf("stalled single probe took %v, exceeded bound", pElapsed)
+	}
+
+	// 2. Remaining ceiling clamps a larger per-probe cap (rem < probeCap).
+	rStart := time.Now()
+	rok, _, rdead, rErr := e2eHealthTick(time.Now().Add(150*time.Millisecond), e2eHealthProbeTimeout, stalled.URL, "", live)
+	rElapsed := time.Since(rStart)
+	if rok || rdead || !errors.Is(rErr, context.DeadlineExceeded) {
+		t.Fatalf("remaining-clamped tick: got ok=%v dead=%v err=%v, want context.DeadlineExceeded", rok, rdead, rErr)
+	}
+	if rElapsed >= e2eHealthProbeTimeout {
+		t.Fatalf("remaining-clamped tick took %v (>= probeCap %v): remaining ceiling was ignored", rElapsed, e2eHealthProbeTimeout)
+	}
+
+	// 3. Per-probe cap bounds a stalled tick inside a longer ceiling and lets
+	// the next tick immediately observe a child exit.
+	cStart := time.Now()
+	cok, _, cdead, cErr := e2eHealthTick(time.Now().Add(5*time.Second), 100*time.Millisecond, stalled.URL, "", live)
+	cElapsed := time.Since(cStart)
+	if cok || cdead || !errors.Is(cErr, context.DeadlineExceeded) {
+		t.Fatalf("probe-capped tick: got ok=%v dead=%v err=%v, want context.DeadlineExceeded", cok, cdead, cErr)
+	}
+	if cElapsed > 2*time.Second {
+		t.Fatalf("probe-capped tick took %v, exceeded per-probe cap", cElapsed)
+	}
+	live <- errors.New("exit status 1: child died during stall")
+	dok, dErr, ddead, _ := e2eHealthTick(time.Now().Add(5*time.Second), 100*time.Millisecond, stalled.URL, "", live)
+	if dok || !ddead || dErr == nil {
+		t.Fatalf("post-stall exit peek: got ok=%v dead=%v err=%v, want childExited=true", dok, ddead, dErr)
+	}
+}
+
+// TestServeBannerURLParsing pins line-oriented, prefix-anchored parsing of
+// serveBannerURL (code review Defect 3): partial reads return "", earlier
+// unanchored log lines are ignored, LAST complete banner wins, and valid
+// http/https banners extract cleanly.
+func TestServeBannerURLParsing(t *testing.T) {
+	cases := []struct {
+		name string
+		out  string
+		want string
+	}{
+		{
+			name: "partial truncated line without newline returns empty",
+			out:  "testorama: serving on http://127.0.0.1:42",
+			want: "",
+		},
+		{
+			name: "earlier unanchored log line with serving on is ignored",
+			out: "level=INFO msg=\"not serving on old-addr\"\n" +
+				"testorama: serving on http://127.0.0.1:42123 (db=sqlite storage=fs auth=none)\n",
+			want: "http://127.0.0.1:42123",
+		},
+		{
+			name: "unanchored log line alone returns empty",
+			out:  "level=INFO msg=\"not serving on http://127.0.0.1:9999\"\n",
+			want: "",
+		},
+		{
+			name: "multiple complete banner lines pick the LAST complete one",
+			out: "testorama: serving on http://127.0.0.1:11111 (db=sqlite storage=fs auth=none)\n" +
+				"testorama: serving on http://127.0.0.1:22222 (db=sqlite storage=fs auth=none)\n" +
+				"testorama: serving on http://127.0.0.1:33", // trailing incomplete line ignored
+			want: "http://127.0.0.1:22222",
+		},
+		{
+			name: "happy path https banner with CRLF",
+			out:  "testorama: serving on https://127.0.0.1:8443 (db=sqlite storage=fs auth=keys)\r\n",
+			want: "https://127.0.0.1:8443",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := serveBannerURL(tc.out); got != tc.want {
+				t.Fatalf("serveBannerURL(%q) = %q, want %q", tc.out, got, tc.want)
+			}
+		})
+	}
 }
 
 // TestE2ENoFreePortServerBoot enforces statically across every

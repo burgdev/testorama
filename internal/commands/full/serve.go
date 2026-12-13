@@ -275,6 +275,15 @@ func Serve(args []string) error {
 	if lerr != nil {
 		return lerr
 	}
+	// Ownership guard: close ln on any early return before httpSrv.Serve
+	// takes ownership (e.g. a failed redirect-listener bind when
+	// tls.redirect_http is on); once Serve starts, stdlib closes ln on exit.
+	lnOwned := false
+	defer func() {
+		if !lnOwned {
+			_ = ln.Close() // listener cleanup on failed boot before httpSrv.Serve owns it
+		}
+	}()
 	scheme := "http"
 	if useTLS {
 		scheme = "https"
@@ -298,6 +307,7 @@ func Serve(args []string) error {
 		go func() { errCh <- redirSrv.Serve(redirLn) }()
 	}
 
+	lnOwned = true
 	go func() {
 		// Boot banner (task 1.x polish): the FULL bound URL on one line —
 		// UI, API and docs hints all live under it. Styled on a terminal,
@@ -401,9 +411,11 @@ func migrateAtBoot(ctx context.Context, d *db.DB, on bool) error {
 }
 
 // httpRedirectAddr is the plain listener behind tls.redirect_http. Fixed
-// to :80 — the knob exists for bare-metal proxy-less serving; anything
-// fancier (custom port, per-host routing) belongs to the reverse proxy.
-const httpRedirectAddr = ":80"
+// to :80 in production — the knob exists for bare-metal proxy-less serving;
+// anything fancier belongs to the reverse proxy. Kept as a package var
+// (like migrateDB/closeServer) so unit tests can point it at an occupied
+// loopback port without depending on non-root EACCES on port 80.
+var httpRedirectAddr = ":80"
 
 // listenTCP binds addr on ctx, refusing the bind immediately with ctx.Err()
 // when ctx is already done (numeric, empty-host, or named) without reaching

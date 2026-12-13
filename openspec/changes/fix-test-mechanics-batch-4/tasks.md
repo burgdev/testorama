@@ -207,3 +207,22 @@ changes strictly inside the 11-file zone map (zero edits under `web/`).
       `examples/synthetic/audit/harness.go`,
       `cmd/testorama-srv/startup_test.go`,
       `internal/server/it_mcp_test.go`).
+
+## 5. Code review fix round 1 (3 defects, in-zone, no spec/delta edits)
+
+- [x] 5.1 Defect 1 (`internal/commands/full/serve.go`, `serve_context_test.go`):
+      add ownership-guarded `defer` (`if !lnOwned { _ = ln.Close() }`) closing
+      `ln` on any early return before `httpSrv.Serve(ln)` takes ownership
+      (covering redirect-bind failure including between-window cancel); convert
+      `httpRedirectAddr` to package `var` for UID-0-safe testing; add
+      `TestServeRedirectBindFailureClosesTLSListener` proving the TLS address
+      is immediately rebindable after redirect failure; prove mutant M-fix1 red.
+- [x] 5.2 Defect 2 (`cmd/testorama/e2e_test.go`): bound `e2eHealthProbe` via
+      `http.NewRequestWithContext` and `e2eHealthTick` clamping each probe to
+      `min(remaining, e2eHealthProbeTimeout)` (`2 s` cap, ~2000x the 0.85 ms
+      quiet reading; `15 s` ceiling unchanged); add
+      `TestWaitE2EHealthStalledEndpointBounded`; prove mutants M-fix2a/M-fix2b red.
+- [x] 5.3 Defect 3 (`cmd/testorama/e2e_test.go`): make `serveBannerURL`
+      line-oriented over complete `\n`-terminated lines only, anchored on
+      `"testorama: serving on "` at line start (LAST complete banner wins);
+      add `TestServeBannerURLParsing`; prove mutant M-fix3 red.
