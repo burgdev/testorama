@@ -36455,3 +36455,43 @@ on its own bundle; the sleep inhibitor held; two stale compile-slot
 records of finished builds swept. THE TREE: clean at 7a954673 and
 pushed (before this beat). CLAUDE's weekly limit until 23:00 (the wake
 at 23:27). NO USAGE LIMIT on the GLM pool. NOTHING ELSE OWED.
+
+
+## Beat (17:09, Dec 13): THE DOCS' PAGE-BY-PAGE READ DONE (eighteen files; the first-time reader's road was broken in a dozen places; every fix proven against the image or the code); its one review opened on the re-check tier
+
+THE CHANGE `fix-docs-alpha-image-tags` (doc-only; committed at the lane's
+tip 563712ec; one ADDED requirement on the docs capability: tags,
+pull commands, compose examples and quickstart links and flags stay
+true to the workflows and the binary). THE TAGS: five sites fixed (the
+quick-start's and the install page's `:latest`; an implicit `:latest` on
+the serverless page; the volume-watch compose example; the upgrade
+page's example versions without their `v`): nought Testorama pulls name
+`:latest` after; a tag-policy sentence beside each first pull. THE
+README: the run line GIVEN `serve` (the entrypoint the bare binary:
+no-arg exits 2: proven); the logo path (the file moved), the docs URL
+(its route base: a 404 before), the examples path (moved), the upload
+command's flags (`--url` never existed; the positional form refused),
+the Go version (1.24 against a 1.27.5 module), the thin client's
+`login` claim (no such command): all mended and PROVEN LIVE against the
+master's local image (health, readiness, the API, the shell with its
+CSP). THE EXAMPLES: both UI compose files' build contexts one level
+short (could not build); the volume-watch compose's unknown flag
+`--config-dir` and its missing address, insecure bind, data volume and
+chown; the GitLab example's undefined variable. THE PAGES: the CI page's
+flags that exit 2 scoped to `testo upload`; the per-IP cap's default
+stated as 120 against the code's 600 on three pages; the binary sizes;
+the config-dir default; the example output's counts; the plugins page's
+default path. RULED: the CLI help's capitalized `Serve` is a REFACTOR
+DRIFT (the dispatcher knows only lowercase: `Serve` exits 2): the docs
+stay lowercase; six stale strings in two Go files RETURNED to a Go
+follow-up (they feed the generated CLI reference). THE GATES: the docs
+build green; the versions check; the vocabulary; the skill links; the
+layout; typos; validate strict; the README's nine links whole; the
+generator's tests. THE REVIEW OPENED (GLM-5.3: the 5.4 pool at its cap):
+the reader's road RUN on the local image; every number against the
+code; the examples' contexts and flags; the delta's law new or a
+duplicate and behavioural; five of the audit's `OK` rows spot-checked.
+THE QUEUE: the help's `Serve` strings (a Go micro item). THE ROSTER:
+RUNNING three (two on 5.4: the Go sweep's spec, the SPA's twelve; this
+review on 5.3). IN FLIGHT: four (the gates batch; the Go sweep; the SPA
+sweep; the docs): AT A14's CAP: no new change until one closes.
