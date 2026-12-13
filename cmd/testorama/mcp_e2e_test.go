@@ -798,9 +798,7 @@ func startE2EServerAuthKeys(t *testing.T) string {
 	t.Helper()
 	bin := testoramaBin(t)
 	tmp := t.TempDir()
-	port := freePort(t)
-	base := "http://127.0.0.1:" + fmt.Sprintf("%d", port)
-	p := newE2EProc(bin, "serve", "--addr", "127.0.0.1:"+fmt.Sprintf("%d", port))
+	p := newE2EProc(bin, "serve", "--addr", "127.0.0.1:0")
 	p.cmd.Env = append(e2eBaseEnv(),
 		"TESTORAMA_AUTH=keys",
 		"TESTORAMA_ADMIN_TOKEN=tor_admin_mcp_e2e",
@@ -810,23 +808,10 @@ func startE2EServerAuthKeys(t *testing.T) string {
 	)
 	var logs syncBuf
 	p.cmd.Stdout, p.cmd.Stderr = &logs, &logs
-	// The server's cleanup is the helper's (design 6.1; at HEAD: the terminate
-	// signal and one unbounded Wait): the group is ended and the one Wait
-	// observed.
+	// The server's cleanup is the helper's (design 6.1): the group is ended
+	// and the one Wait observed.
 	p.start(t)
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		req, _ := http.NewRequest(http.MethodGet, base+"/api/v1/health", nil)
-		req.Header.Set("Authorization", "Bearer tor_admin_mcp_e2e")
-		if resp, err := http.DefaultClient.Do(req); err == nil {
-			_, _ = io.Copy(io.Discard, resp.Body)
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return base
-			}
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	t.Fatalf("auth-keys server never became healthy; logs:\n%s", logs.String())
-	return ""
+	base := waitForServeBanner(t, &logs, p.exited)
+	waitE2EHealth(t, base, "Bearer tor_admin_mcp_e2e", &logs, p.exited)
+	return base
 }

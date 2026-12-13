@@ -1,42 +1,61 @@
 package full
 
-// serve_context_test.go pins M-C6 of fix-lint-context (design 3.4,
-// R-LC-5) for the serve's listeners: the bind runs on the serve's context
-// (a serve already cancelled refuses the bind, so nothing is left open),
-// and the listener's lifetime is the serve's (its shutdown closes it).
-// The mutant that binds on a fresh context turns the refusal leg green-for-
-// the-wrong-reason and this test red.
+// serve_context_test.go pins M-C6 of fix-lint-context (design 3.4, R-LC-5)
+// and fix-test-mechanics-batch-4 Item 1 (server-ops "A cancelled serve
+// refuses every TCP listener bind"): every TCP bind in serve.go routes
+// through listenTCP on the serve's ctx, checking ctx.Done() BEFORE bind(2)
+// so an already-cancelled serve refuses numeric (free or already occupied),
+// empty-host redirect, and named addresses with context.Canceled and a nil
+// listener, and the serve's shutdown closes the bound listener.
 
 import (
 	"context"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net"
 	"net/http"
 	"testing"
 	"time"
 )
 
-// TestTLSListenerTakesTheServeContext: a dead serve context refuses the
-// bind; a live one binds, and the serve's shutdown closes the listener.
+// TestTLSListenerTakesTheServeContext: a dead serve context refuses the TLS
+// bind on both a free numeric address (127.0.0.1:0) and an already-occupied
+// loopback address (must return context.Canceled, never EADDRINUSE —
+// proving bind(2) was never reached even under UID 0); a live serve binds,
+// and its shutdown closes the listener.
 func TestTLSListenerTakesTheServeContext(t *testing.T) {
 	certPath, keyPath := selfSignedCert(t)
 
-	// A serve cancelled before the bind refuses it. The context reaches
-	// the bind through the address resolution (the stdlib consults it
-	// there and nowhere else: a numeric address binds without it), so
-	// the address is a name, as an operator's --addr may be.
+	occ, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("open occupied loopback listener: %v", err)
+	}
+	defer func() { _ = occ.Close() }()
+
 	dead, cancel := context.WithCancel(t.Context())
 	cancel()
-	ln, err := newTLSListener(dead, "localhost:0", certPath, keyPath)
-	if ln != nil {
-		_ = ln.Close()
-	}
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("M-C6: a cancelled serve must refuse the bind, got listener=%v err=%v", ln != nil, err)
+
+	for _, tc := range []struct {
+		name string
+		addr string
+	}{
+		{"free numeric", "127.0.0.1:0"},
+		{"occupied loopback", occ.Addr().String()},
+	} {
+		ln, lerr := newTLSListener(dead, tc.addr, certPath, keyPath)
+		if ln != nil {
+			_ = ln.Close()
+		}
+		if ln != nil || !errors.Is(lerr, context.Canceled) {
+			t.Fatalf("M-C6 (%s %s): a cancelled serve must refuse the bind with context.Canceled and nil listener, got listener=%v err=%v",
+				tc.name, tc.addr, ln != nil, lerr)
+		}
 	}
 
 	// A live serve binds; its shutdown closes the listener.
-	ln, err = newTLSListener(t.Context(), "127.0.0.1:0", certPath, keyPath)
+	ln, err := newTLSListener(t.Context(), "127.0.0.1:0", certPath, keyPath)
 	if err != nil {
 		t.Fatalf("newTLSListener: %v", err)
 	}
@@ -56,5 +75,167 @@ func TestTLSListenerTakesTheServeContext(t *testing.T) {
 	if conn, err := net.DialTimeout("tcp", addr, 2*time.Second); err == nil {
 		_ = conn.Close()
 		t.Fatalf("M-C6: the serve's shutdown must close the listener, %s still accepts", addr)
+	}
+}
+
+// TestListenTCPTakesTheServeContext pins listenTCP directly for the plain
+// HTTP bind (free and already-occupied numeric addresses) and the :80
+// redirect bind (httpRedirectAddr) on a cancelled context, plus a live bind.
+func TestListenTCPTakesTheServeContext(t *testing.T) {
+	occ, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("open occupied loopback listener: %v", err)
+	}
+	defer func() { _ = occ.Close() }()
+
+	dead, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	for _, tc := range []struct {
+		name string
+		addr string
+	}{
+		{"free numeric", "127.0.0.1:0"},
+		{"occupied loopback", occ.Addr().String()},
+		{"redirect addr", httpRedirectAddr},
+	} {
+		ln, lerr := listenTCP(dead, tc.addr)
+		if ln != nil {
+			_ = ln.Close()
+		}
+		if ln != nil || !errors.Is(lerr, context.Canceled) {
+			t.Fatalf("listenTCP(%s %s) on cancelled ctx: want listener=false err=context.Canceled, got listener=%v err=%v",
+				tc.name, tc.addr, ln != nil, lerr)
+		}
+	}
+
+	ln, err := listenTCP(t.Context(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listenTCP live: %v", err)
+	}
+	if err := ln.Close(); err != nil {
+		t.Fatalf("close live listener: %v", err)
+	}
+}
+
+// TestServeBindsThroughListenTCP pins structurally on serve.go that:
+//
+//  1. Every .Listen( call sits inside listenTCP (exact floor = 1);
+//  2. Inside listenTCP, a select receiving <-ctx.Done() precedes .Listen(;
+//  3. Every call to listenTCP (exact floor = 3: plain Serve, :80 redirect
+//     Serve, and newTLSListener) and newTLSListener (exact floor = 1: TLS
+//     Serve) passes the bare identifier ctx as its first argument.
+func TestServeBindsThroughListenTCP(t *testing.T) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "serve.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse serve.go: %v", err)
+	}
+
+	var listenInside, listenOutside int
+	var listenTCPCalls, newTLSListenerCalls int
+	var listenTCPGuardPos, listenTCPListenPos token.Pos
+
+	isCtxDoneRecv := func(n ast.Node) bool {
+		var found bool
+		ast.Inspect(n, func(m ast.Node) bool {
+			u, ok := m.(*ast.UnaryExpr)
+			if !ok || u.Op != token.ARROW {
+				return true
+			}
+			call, ok := u.X.(*ast.CallExpr)
+			if !ok || len(call.Args) != 0 {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "Done" {
+				return true
+			}
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "ctx" {
+				found = true
+				return false
+			}
+			return true
+		})
+		return found
+	}
+
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			continue
+		}
+		fnName := fn.Name.Name
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.SelectStmt:
+				if fnName != "listenTCP" {
+					return true
+				}
+				hasDefault, hasCtxDone := false, false
+				for _, s := range x.Body.List {
+					cc, ok := s.(*ast.CommClause)
+					if !ok {
+						continue
+					}
+					if cc.Comm == nil {
+						hasDefault = true
+					} else if isCtxDoneRecv(cc.Comm) {
+						hasCtxDone = true
+					}
+				}
+				if hasDefault && hasCtxDone && !listenTCPGuardPos.IsValid() {
+					listenTCPGuardPos = x.Pos()
+				}
+			case *ast.CallExpr:
+				switch fun := x.Fun.(type) {
+				case *ast.SelectorExpr:
+					if fun.Sel.Name == "Listen" {
+						if fnName == "listenTCP" {
+							listenInside++
+							if !listenTCPListenPos.IsValid() {
+								listenTCPListenPos = x.Pos()
+							}
+						} else {
+							listenOutside++
+							t.Errorf("serve.go:%d (%s): direct .Listen( call outside listenTCP",
+								fset.Position(x.Pos()).Line, fnName)
+						}
+					}
+				case *ast.Ident:
+					switch fun.Name {
+					case "listenTCP":
+						listenTCPCalls++
+						if len(x.Args) < 1 {
+							t.Errorf("serve.go:%d (%s): listenTCP missing ctx arg", fset.Position(x.Pos()).Line, fnName)
+						} else if id, ok := x.Args[0].(*ast.Ident); !ok || id.Name != "ctx" {
+							t.Errorf("serve.go:%d (%s): listenTCP arg 0 must be identifier ctx", fset.Position(x.Pos()).Line, fnName)
+						}
+					case "newTLSListener":
+						newTLSListenerCalls++
+						if len(x.Args) < 1 {
+							t.Errorf("serve.go:%d (%s): newTLSListener missing ctx arg", fset.Position(x.Pos()).Line, fnName)
+						} else if id, ok := x.Args[0].(*ast.Ident); !ok || id.Name != "ctx" {
+							t.Errorf("serve.go:%d (%s): newTLSListener arg 0 must be identifier ctx", fset.Position(x.Pos()).Line, fnName)
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
+
+	if listenOutside != 0 || listenInside != 1 {
+		t.Errorf("serve.go .Listen( calls: inside listenTCP=%d outside=%d, want 1 and 0", listenInside, listenOutside)
+	}
+	if !listenTCPGuardPos.IsValid() || !listenTCPListenPos.IsValid() || listenTCPGuardPos >= listenTCPListenPos {
+		t.Errorf("listenTCP: non-blocking select on <-ctx.Done() (pos=%v) must precede .Listen( (pos=%v)",
+			listenTCPGuardPos, listenTCPListenPos)
+	}
+	if listenTCPCalls != 3 {
+		t.Errorf("serve.go listenTCP calls = %d, want exactly 3 (plain Serve, :80 redirect Serve, newTLSListener)", listenTCPCalls)
+	}
+	if newTLSListenerCalls != 1 {
+		t.Errorf("serve.go newTLSListener calls = %d, want exactly 1 (TLS Serve)", newTLSListenerCalls)
 	}
 }

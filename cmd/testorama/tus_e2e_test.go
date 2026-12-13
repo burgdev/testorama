@@ -135,9 +135,7 @@ func startE2EServerEnvStorage(t *testing.T, extraEnv ...string) (base, storage s
 	bin := testoramaBin(t)
 	tmp := t.TempDir()
 	storage = filepath.Join(tmp, "store")
-	port := freePort(t)
-	base = "http://127.0.0.1:" + strconv.Itoa(port)
-	p := newE2EProc(bin, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(port))
+	p := newE2EProc(bin, "serve", "--addr", "127.0.0.1:0")
 	p.cmd.Env = append(e2eBaseEnv(),
 		"TESTORAMA_AUTH=none",
 		"TESTORAMA_DB=sqlite://"+filepath.Join(tmp, "db.sqlite"),
@@ -148,24 +146,12 @@ func startE2EServerEnvStorage(t *testing.T, extraEnv ...string) (base, storage s
 	var logs syncBuf
 	p.cmd.Stdout = &logs
 	p.cmd.Stderr = &logs
-	// The server's cleanup is the helper's (design 6.1; at HEAD: the terminate
-	// signal and one unbounded Wait): the group is ended and the one Wait
-	// observed.
+	// The server's cleanup is the helper's (design 6.1): the group is ended
+	// and the one Wait observed.
 	p.start(t)
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/health")
-		if err == nil {
-			_, _ = io.Copy(io.Discard, resp.Body)
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return base, storage
-			}
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	t.Fatalf("server never became healthy; logs:\n%s", logs.String())
-	return "", ""
+	base = waitForServeBanner(t, &logs, p.exited)
+	waitE2EHealth(t, base, "", &logs, p.exited)
+	return base, storage
 }
 
 // startE2EServerStorage boots the real server like startE2EServer but

@@ -18,7 +18,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -201,9 +200,7 @@ func startE2EServerWithImports(t *testing.T) string {
 	}
 	bin := testoramaBin(t)
 	tmp := t.TempDir()
-	port := freePort(t)
-	base := "http://127.0.0.1:" + strconv.Itoa(port)
-	p := newE2EProc(bin, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(port))
+	p := newE2EProc(bin, "serve", "--addr", "127.0.0.1:0")
 	p.cmd.Env = append(e2eBaseEnv(),
 		"TESTORAMA_AUTH=none",
 		"TESTORAMA_CONFIG_DIR="+cfgDir,
@@ -211,27 +208,15 @@ func startE2EServerWithImports(t *testing.T) string {
 		"TESTORAMA_STORAGE=fs://"+filepath.Join(tmp, "store"),
 		"TESTORAMA_DISK_CAP=1",
 	)
-	var logs bytes.Buffer
+	var logs syncBuf
 	p.cmd.Stdout = &logs
 	p.cmd.Stderr = &logs
-	// The server's cleanup is the helper's (design 6.1; at HEAD: the terminate
-	// signal and one unbounded Wait): the group is ended and the one Wait
-	// observed.
+	// The server's cleanup is the helper's (design 6.1): the group is ended
+	// and the one Wait observed.
 	p.start(t)
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/health")
-		if err == nil {
-			_, _ = io.Copy(io.Discard, resp.Body)
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return base
-			}
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	t.Fatalf("server never became healthy; logs:\n%s", logs.String())
-	return ""
+	base := waitForServeBanner(t, &logs, p.exited)
+	waitE2EHealth(t, base, "", &logs, p.exited)
+	return base
 }
 
 // TestE2EUploadURLNoRefServerAssigned pins add-remote-import-identity

@@ -58,7 +58,7 @@ changes strictly inside the 11-file zone map (zero edits under `web/`).
 
 ## 1. Item 1 — Pre-bind context guard on serve listeners (`internal/commands/full/`)
 
-- [ ] 1.1 `internal/commands/full/serve.go`: add `listenTCP(ctx
+- [x] 1.1 `internal/commands/full/serve.go`: add `listenTCP(ctx
       context.Context, addr string) (net.Listener, error)` with
       `select { case <-ctx.Done(): return nil, ctx.Err(); default: }`
       before `(*net.ListenConfig).Listen(ctx, "tcp", addr)`. Route all
@@ -66,7 +66,7 @@ changes strictly inside the 11-file zone map (zero edits under `web/`).
       the plain HTTP bind in `Serve`, and the `httpRedirectAddr` (`:80`)
       bind in `Serve`. Update the inline comments to reflect the
       guaranteed pre-bind check.
-- [ ] 1.2 `internal/commands/full/serve_context_test.go`:
+- [x] 1.2 `internal/commands/full/serve_context_test.go`:
       - Update `TestTLSListenerTakesTheServeContext` to retire the
         incidental `localhost:0` leg and pin dead-context refusal
         (`errors.Is(err, context.Canceled)` and `ln == nil`) on
@@ -86,7 +86,7 @@ changes strictly inside the 11-file zone map (zero edits under `web/`).
         `listenTCP` call (exact floor = 3) and `newTLSListener` call
         (exact floor = 1) in `serve.go` passes identifier `ctx` as
         arg 0.
-- [ ] 1.3 Prove Item 1: run `./internal/commands/full` (including
+- [x] 1.3 Prove Item 1: run `./internal/commands/full` (including
       `TestTLSListenerTakesTheServeContext`,
       `TestListenTCPTakesTheServeContext`,
       `TestServeBindsThroughListenTCP`, `TestTLSListenerRoundTrip`,
@@ -97,7 +97,7 @@ changes strictly inside the 11-file zone map (zero edits under `web/`).
 
 ## 2. Item 2 — Atomic `:0` server boots in `cmd/testorama` & `seedStub` 404/UA hardening
 
-- [ ] 2.1 `cmd/testorama/e2e_test.go`:
+- [x] 2.1 `cmd/testorama/e2e_test.go`:
       - Add shared `waitE2EHealth(t, base, authHeader, logs, exited)`
         backed by `wait.For` whose `Quiet` is measured post-banner on
         the quiet box (documented per L3, ceiling `<= 15 s`, never
@@ -124,7 +124,7 @@ changes strictly inside the 11-file zone map (zero edits under `web/`).
         stated in the comment (package files only; external helpers not
         traced); add a focused unit pin for `waitE2EHealth` (rejecting
         `200 {"data":{}}` and fast-failing on an exited child).
-- [ ] 2.2 Convert the remaining five e2e test files under
+- [x] 2.2 Convert the remaining five e2e test files under
       `cmd/testorama/*_test.go` off `freePort` onto `127.0.0.1:0` +
       `&syncBuf{}` + `waitForServeBanner` + `waitE2EHealth`:
       - `cmd/testorama/configfile_e2e_test.go`:
@@ -141,12 +141,12 @@ changes strictly inside the 11-file zone map (zero edits under `web/`).
         `TestE2EInitRoundTrip` (`--addr 127.0.0.1:0`, `&syncBuf{}`).
       - `cmd/testorama/tus_e2e_test.go`: `startE2EServerEnvStorage`
         (`127.0.0.1:0`).
-- [ ] 2.3 `cmd/devtool/seed_scratch_test.go`: change
+- [x] 2.3 `cmd/devtool/seed_scratch_test.go`: change
       `seedStub.unknownRoute` to answer `404 Not Found` (never `200`)
       and record `r.UserAgent()` alongside method + path in
       `s.rec.unknown`; add `TestSeedStubUnknownRouteRefusesWith404AndNamesUA`.
       Do NOT add `GET /api/v1/health` to `seedStub`.
-- [ ] 2.4 Prove Item 2: run `./cmd/devtool` (`TestSeedScratch...` +
+- [x] 2.4 Prove Item 2: run `./cmd/devtool` (`TestSeedScratch...` +
       `TestSeedStubUnknownRouteRefusesWith404AndNamesUA`, `-count=5`),
       full `./cmd/testorama` (including `TestE2ECleanupWaitsOnce`,
       `TestE2EChildEnvIsolationGuard`, `TestE2ENoFreePortServerBoot`),
@@ -157,7 +157,7 @@ changes strictly inside the 11-file zone map (zero edits under `web/`).
 
 ## 3. Item 3 — Configurable-cap pre-auth hammer (`internal/server/`, `internal/auth/`)
 
-- [ ] 3.1 `internal/server/it_auth_fixes_test.go`: rewrite
+- [x] 3.1 `internal/server/it_auth_fixes_test.go`: rewrite
       `TestIPRateLimitHammerIntegration` (keeping `t.Parallel()`) to
       boot via `server.OpenEnvDB` + `server.NewWithOptions(...,
       server.Options{IPRatePerMin: 6})` with `cfg.TrustedProxies =
@@ -174,13 +174,13 @@ changes strictly inside the 11-file zone map (zero edits under `web/`).
       "per-IP rate limit exceeded"`. Immediately probe IP B
       (`X-Forwarded-For: 198.51.100.20`) with both an unknown token
       (`401`) and `adminToken` (`200`), asserting neither is `429`.
-- [ ] 3.2 `internal/auth/auth_fixes_test.go`: add
+- [x] 3.2 `internal/auth/auth_fixes_test.go`: add
       `TestIPRateLimitDefaultZeroUsesDefaultIPPerMin` constructing
       `NewMiddleware(MiddlewareConfig{Mode: ModeKeys, IPRatePerMin: 0})`
       and verifying at a frozen `time.Time` that `DefaultIPPerMin ==
       600`, IP A is allowed `600` times and denied on the 601st with
       `retryAfter > 0`, and IP B is still allowed at the same instant.
-- [ ] 3.3 Prove Item 3: run `TestIPRateLimitDefaultZeroUsesDefaultIPPerMin`
+- [x] 3.3 Prove Item 3: run `TestIPRateLimitDefaultZeroUsesDefaultIPPerMin`
       in `./internal/auth` and `TestIPRateLimitHammerIntegration`,
       `TestEveryTestEnvClosesItsServer`, and
       `TestEnvBootFreshCountReadsZero` in `./internal/server` under
@@ -191,17 +191,17 @@ changes strictly inside the 11-file zone map (zero edits under `web/`).
 
 ## 4. Deltas, proofs & gates
 
-- [ ] 4.1 Verify deltas on base tip: `python3 build-deltas.py --check
+- [x] 4.1 Verify deltas on base tip: `python3 build-deltas.py --check
       --root <clone>` exits 0, zero `CHECK FAILED`, `TOTAL lost words: 0`.
-- [ ] 4.2 Zone & no-pixel proof (A18): `git diff <base>..<tip> -- web/src`
+- [x] 4.2 Zone & no-pixel proof (A18): `git diff <base>..<tip> -- web/src`
       is EMPTY; only the 11 zoned Go files plus this change's spec files
       changed; zero edits to `web/tests/journey/seed-journey.sh`,
       `web/scripts/demo-seed.sh`, `internal/auth/ratelimit.go`,
       `internal/auth/middleware.go`, or `internal/server/middleware_auth.go`.
-- [ ] 4.3 Repo gates: `openspec validate fix-test-mechanics-batch-4
+- [x] 4.3 Repo gates: `openspec validate fix-test-mechanics-batch-4
       --strict`, `bash scripts/check-vocabulary.sh`, `./devtool typos`,
       and `dev lint` ONCE at the end.
-- [ ] 4.4 Handoff report: per-item before/after measures, mutant logs,
+- [x] 4.4 Handoff report: per-item before/after measures, mutant logs,
       complete pathspec list, and Returns (`cmd/testorama-srv/serve.go`,
       `internal/offline/offline.go` + `tui_offline.go`/`report.go`,
       `examples/synthetic/audit/harness.go`,

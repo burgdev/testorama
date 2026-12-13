@@ -258,20 +258,19 @@ func Serve(args []string) error {
 	useTLS := eff.TLSCertFile != "" && eff.TLSKeyFile != ""
 	var ln net.Listener
 	var lerr error
-	// The listen calls take the serve's context: the listener's lifetime is
-	// the serve's (fix-lint-context, R-LC-5). The stdlib consults the
-	// context only in the address resolution: a NAMED address is refused
-	// under a dead context, a numeric one like the 127.0.0.1:0 default or
-	// :80 binds regardless; the serve's shutdown closes the listeners it
-	// serves.
-	var listenCfg net.ListenConfig
+	// The listen calls route through listenTCP on the serve's context:
+	// listenTCP checks ctx.Done() before calling (*net.ListenConfig).Listen,
+	// so an already-cancelled serve refuses EVERY bind (numeric, empty-host
+	// redirect, or named) without reaching bind(2) or depending on the
+	// stdlib resolver; the serve's shutdown closes the listeners it serves
+	// (fix-lint-context R-LC-5; fix-test-mechanics-batch-4).
 	if useTLS {
 		ln, lerr = newTLSListener(ctx, eff.Addr, eff.TLSCertFile, eff.TLSKeyFile)
 	} else {
 		// Bind explicitly so the banner can print the REAL address: the
 		// default addr is 127.0.0.1:0 (loopback, kernel-picked port), so the
 		// port only exists once the socket is bound.
-		ln, lerr = listenCfg.Listen(ctx, "tcp", eff.Addr)
+		ln, lerr = listenTCP(ctx, eff.Addr)
 	}
 	if lerr != nil {
 		return lerr
@@ -291,7 +290,7 @@ func Serve(args []string) error {
 			Handler:           redirectHandler(listenerPort(ln)),
 			ReadHeaderTimeout: 10 * time.Second,
 		}
-		redirLn, rerr := listenCfg.Listen(ctx, "tcp", httpRedirectAddr)
+		redirLn, rerr := listenTCP(ctx, httpRedirectAddr)
 		if rerr != nil {
 			return fmt.Errorf("http→https redirect listener %s: %w (tls.redirect_http is on; unset server.tls.redirect_http when a reverse proxy terminates TLS and owns port 80)", httpRedirectAddr, rerr)
 		}
@@ -406,20 +405,30 @@ func migrateAtBoot(ctx context.Context, d *db.DB, on bool) error {
 // fancier (custom port, per-host routing) belongs to the reverse proxy.
 const httpRedirectAddr = ":80"
 
-// newTLSListener binds addr and wraps it in a stdlib TLS listener with
-// the static cert/key pair (load failures are boot errors — a server
-// that believes TLS is on must not come up plain). The bind takes the
-// serve's context, which the stdlib consults only in the address
-// resolution: a NAMED address is refused under a dead context, a numeric
-// one like the 127.0.0.1:0 default or :80 binds regardless; the serve's
-// shutdown closes the listeners it serves.
+// listenTCP binds addr on ctx, refusing the bind immediately with ctx.Err()
+// when ctx is already done (numeric, empty-host, or named) without reaching
+// bind(2) or depending on (*net.ListenConfig).Listen's resolver path.
+func listenTCP(ctx context.Context, addr string) (net.Listener, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	default:
+	}
+	var listenCfg net.ListenConfig
+	return listenCfg.Listen(ctx, "tcp", addr)
+}
+
+// newTLSListener binds addr through listenTCP and wraps it in a stdlib TLS
+// listener with the static cert/key pair (load failures are boot errors — a
+// server that believes TLS is on must not come up plain). A cancelled ctx
+// refuses the bind before bind(2) for every address shape (numeric, empty,
+// or named); the serve's shutdown closes the listeners it serves.
 func newTLSListener(ctx context.Context, addr, certFile, keyFile string) (net.Listener, error) {
 	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
 		return nil, fmt.Errorf("tls: load cert/key (%s, %s): %w", certFile, keyFile, err)
 	}
-	var listenCfg net.ListenConfig
-	ln, err := listenCfg.Listen(ctx, "tcp", addr)
+	ln, err := listenTCP(ctx, addr)
 	if err != nil {
 		return nil, err
 	}

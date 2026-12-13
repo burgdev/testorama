@@ -671,15 +671,16 @@ func (s *seedStub) triageQueue(w http.ResponseWriter, r *http.Request) {
 	seedReply(w, http.StatusOK, `{"data":[],"page":{"limit":1,"offset":0,"total":0}}`)
 }
 
-// unknownRoute records a request the stub has no route for and answers
-// it plainly; the leg fails naming it, so a route a seed newly reads is
-// added here, never passed over.
+// unknownRoute records a request the stub has no route for (including its
+// User-Agent so a stray cross-package client identifies itself at once) and
+// answers 404 Not Found — never 200 OK, so a neighbour's health poll cannot
+// false-green against this stub; the leg still fails naming it.
 func (s *seedStub) unknownRoute(w http.ResponseWriter, r *http.Request) {
 	seedReadBody(r)
 	s.mu.Lock()
-	s.rec.unknown = append(s.rec.unknown, r.Method+" "+r.URL.Path)
+	s.rec.unknown = append(s.rec.unknown, fmt.Sprintf("%s %s (ua=%q)", r.Method, r.URL.Path, r.UserAgent()))
 	s.mu.Unlock()
-	seedReply(w, http.StatusOK, `{"data":{}}`)
+	seedReply(w, http.StatusNotFound, `{"status":404,"error":"not-found","message":"stub: unknown route"}`)
 }
 
 // create mints a testrun, pairs it with the twin's create of the same
@@ -1334,5 +1335,34 @@ func TestSeedScratchJourneyTailUnreadableReplyFailsAtOnce(t *testing.T) {
 			}
 			seedAssertEmpty(t, tmpdir, "after unreadable triage-queue reply ("+tc.name+")")
 		})
+	}
+}
+
+// TestSeedStubUnknownRouteRefusesWith404AndNamesUA pins fix-test-mechanics-batch-4
+// Item 2: an unknown route such as GET /api/v1/health answers 404 (never 200,
+// preventing any stray probe from false-greening) and records the sender's
+// User-Agent alongside method and path in rec.unknown.
+func TestSeedStubUnknownRouteRefusesWith404AndNamesUA(t *testing.T) {
+	stub := startSeedStub(t, "a", 0, nil, seedStubOpts{})
+	req, err := http.NewRequest(http.MethodGet, stub.URL()+"/api/v1/health", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("User-Agent", "stray-probe-client/1.0")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknownRoute GET /api/v1/health status = %d, want 404 Not Found", resp.StatusCode)
+	}
+	rec := stub.record()
+	if len(rec.unknown) != 1 {
+		t.Fatalf("rec.unknown = %v, want 1 entry", rec.unknown)
+	}
+	if !strings.Contains(rec.unknown[0], "GET /api/v1/health") || !strings.Contains(rec.unknown[0], "stray-probe-client/1.0") {
+		t.Fatalf("rec.unknown[0] = %q, want method, path, and User-Agent", rec.unknown[0])
 	}
 }

@@ -5,12 +5,15 @@
 package server_test
 
 import (
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -141,25 +144,103 @@ func TestAdminTokenRotationDigestRoundTripIntegration(t *testing.T) {
 
 func TestIPRateLimitHammerIntegration(t *testing.T) {
 	t.Parallel()
-	e := newAuthEnv(t, nil) // fresh env: the probe IP's bucket starts full
+	// Configure a small pre-auth per-IP cap (6/min, refill 0.1 tokens/s =
+	// 1 token / 10 s; 12 requests fail to trip only if T >= 60 s, < 0.20 req/s
+	// — a 300x lower throughput cliff than the production 600/min 720-request
+	// loop, while TestIPRateLimitDefaultZeroUsesDefaultIPPerMin pins the
+	// 0 -> DefaultIPPerMin (600) default at a frozen clock;
+	// fix-test-mechanics-batch-4 Item 3).
+	dir := t.TempDir()
+	ctx := context.Background()
+	d, err := server.OpenEnvDB(t, ctx, filepath.Join(dir, "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() }) // registered before serveEnv: runs after listener & server close
+	objDir := filepath.Join(dir, "objects")
+	st, err := storage.NewFS(objDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{
+		Addr:               ":0",
+		DBURL:              "sqlite://" + filepath.Join(dir, "test.db"),
+		StorageURL:         "fs://" + objDir,
+		DiskCapRatio:       0.90,
+		AutoCreateProjects: true,
+		AuthMode:           config.AuthKeys,
+		AdminToken:         adminToken,
+		KeyPepper:          "integration-pepper",
+		TrustedProxies:     []string{"127.0.0.1/32", "::1/128"},
+	}
+	svc := ingest.NewService(d, st, ingest.Options{
+		AutoCreateProjects: true,
+		DiskCapRatio:       cfg.DiskCapRatio,
+		Disk:               ops.NewChecker(objDir),
+	})
+	const capPerMin = 6
+	const hammerN = 12
+	srv := server.NewWithOptions(cfg, d, st, svc, nil, server.Options{IPRatePerMin: capPerMin})
+	ts := serveEnv(t, srv)
+
+	callAs := func(clientIP, token string) (int, http.Header, map[string]any) {
+		t.Helper()
+		req, rerr := http.NewRequest(http.MethodGet, ts.URL+"/api/v1/projects/ci/testruns", nil)
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("X-Forwarded-For", clientIP)
+		resp, derr := ts.Client().Do(req)
+		if derr != nil {
+			t.Fatal(derr)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		return resp.StatusCode, resp.Header, body
+	}
+
+	const ipA = "198.51.100.10"
+	const ipB = "198.51.100.20"
+	const unknownTok = "tor_hammerunknownbutshaped0123456789"
+
 	codes := map[int]int{}
-	// 720 against the 600/min cap: the 120-request margin absorbs the
-	// bucket's refill under load — a full battery shares the machine, and
-	// at ~10 tokens/s refilled the trailing requests must still outrun
-	// the refill (the old 620 margin flaked exactly there).
-	for i := 0; i < 720; i++ {
-		status, _, _ := e.call("GET", "/api/v1/projects/ci/testruns",
-			"tor_hammerunknownbutshaped0123456789", nil, nil)
+	hammerStart := time.Now()
+	for range hammerN {
+		status, hdr, body := callAs(ipA, unknownTok)
 		codes[status]++
+		if status == http.StatusTooManyRequests {
+			ra, perr := strconv.Atoi(hdr.Get("Retry-After"))
+			if perr != nil || ra <= 0 {
+				t.Fatalf("429 missing positive integer Retry-After header, got %q", hdr.Get("Retry-After"))
+			}
+			if body["error"] != "rate-limited" || body["message"] != "per-IP rate limit exceeded" {
+				t.Fatalf("429 body = %v, want error=rate-limited message='per-IP rate limit exceeded'", body)
+			}
+		}
 	}
+	hammerElapsed := time.Since(hammerStart)
+	t.Logf("hammer (%d/min, N=%d): elapsed=%v rate=%.2f req/s codes=%v",
+		capPerMin, hammerN, hammerElapsed.Round(time.Millisecond), float64(hammerN)/hammerElapsed.Seconds(), codes)
 	if codes[http.StatusTooManyRequests] == 0 {
-		t.Fatalf("720 hammering requests never hit the pre-auth per-IP cap (600/min): %v", codes)
+		t.Fatalf("%d hammering requests from %s never hit the pre-auth per-IP cap (%d/min): %v", hammerN, ipA, capPerMin, codes)
 	}
-	if codes[http.StatusUnauthorized] < 100 {
-		t.Fatalf("hammering did not reach authn before the cap: %v", codes)
+	if codes[http.StatusUnauthorized] < capPerMin {
+		t.Fatalf("hammering did not reach authn before the cap (%d): %v", capPerMin, codes)
 	}
-	if codes[http.StatusUnauthorized]+codes[http.StatusTooManyRequests] != 720 {
+	if codes[http.StatusUnauthorized]+codes[http.StatusTooManyRequests] != hammerN {
 		t.Fatalf("unexpected statuses while hammering: %v", codes)
+	}
+
+	// Per-IP isolation: while ipA is exhausted, a distinct client ipB is not
+	// throttled (unknown token reaches authn -> 401; valid admin token -> 200).
+	if stBUnknown, _, body := callAs(ipB, unknownTok); stBUnknown != http.StatusUnauthorized {
+		t.Fatalf("distinct IP %s with unknown token = %d %v, want 401 (must not share %s's exhausted bucket)", ipB, stBUnknown, body, ipA)
+	}
+	if stBAdmin, _, body := callAs(ipB, adminToken); stBAdmin != http.StatusOK {
+		t.Fatalf("distinct IP %s with admin token = %d %v, want 200 (must not be throttled by %s)", ipB, stBAdmin, body, ipA)
 	}
 }
 

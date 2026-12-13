@@ -238,3 +238,32 @@ func TestAuditPruneDropsRowsPastRetention(t *testing.T) {
 		t.Fatalf("default-window prune = %d, want 1", n)
 	}
 }
+
+// TestIPRateLimitDefaultZeroUsesDefaultIPPerMin pins fix-test-mechanics-batch-4
+// Item 3 at a frozen clock: MiddlewareConfig{IPRatePerMin: 0} installs an
+// active pre-auth per-IP limiter at DefaultIPPerMin (600/min), exhausting one
+// client IP after exactly 600 calls while leaving a second client IP untouched.
+func TestIPRateLimitDefaultZeroUsesDefaultIPPerMin(t *testing.T) {
+	if DefaultIPPerMin != 600 {
+		t.Fatalf("DefaultIPPerMin = %d, want 600", DefaultIPPerMin)
+	}
+	m := NewMiddleware(MiddlewareConfig{Mode: ModeKeys, IPRatePerMin: 0})
+	if m.ipLimiter == nil {
+		t.Fatal("IPRatePerMin == 0 left ipLimiter nil, want active DefaultIPPerMin limiter")
+	}
+	if m.ipLimiter.perMin != DefaultIPPerMin {
+		t.Fatalf("ipLimiter.perMin = %d, want %d", m.ipLimiter.perMin, DefaultIPPerMin)
+	}
+	now := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	for i := range DefaultIPPerMin {
+		if ok, _ := m.ipLimiter.Allow("198.51.100.10", now); !ok {
+			t.Fatalf("call %d of %d unexpectedly denied at frozen clock", i+1, DefaultIPPerMin)
+		}
+	}
+	if ok, retryAfter := m.ipLimiter.Allow("198.51.100.10", now); ok || retryAfter <= 0 {
+		t.Fatalf("call %d: got ok=%v retryAfter=%v, want denied with retryAfter > 0", DefaultIPPerMin+1, ok, retryAfter)
+	}
+	if ok, _ := m.ipLimiter.Allow("198.51.100.20", now); !ok {
+		t.Fatal("second IP unexpectedly denied when first IP exhausted default bucket")
+	}
+}

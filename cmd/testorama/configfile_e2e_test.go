@@ -8,14 +8,10 @@ package main
 import (
 	"fmt"
 	"github.com/burgdev/testorama/internal/commands"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestSplitConfigFlag pins the persistent-flag extraction: any position,
@@ -95,35 +91,13 @@ func runConfigCmd(t *testing.T, bin, cfgPath string, args ...string) (string, er
 	return string(out), err
 }
 
-// waitHealthy polls /api/v1/health until 200 (startE2EServer budget).
-func waitHealthy(t *testing.T, base string, logs fmt.Stringer) {
-	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/health")
-		if err == nil {
-			_, _ = io.Copy(io.Discard, resp.Body)
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return
-			}
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	if logs != nil {
-		t.Fatalf("server never became healthy; logs:\n%s", logs.String())
-	}
-	t.Fatalf("server at %s never became healthy", base)
-}
-
 // TestE2EConfigFileCleanBoot drives the whole story: one file, no env —
 // migrate and doctor run through it, serve boots on it, doctor reports
 // it, and env still overrides the file on a real boot.
 func TestE2EConfigFileCleanBoot(t *testing.T) {
 	bin := testoramaBin(t)
 	tmp := t.TempDir()
-	port := freePort(t)
-	cfgPath := configFileFixture(t, tmp, "127.0.0.1:"+strconv.Itoa(port))
+	cfgPath := configFileFixture(t, tmp, "127.0.0.1:0")
 
 	// migrate is file-aware (db.url from the file, not the default).
 	if out, err := runConfigCmd(t, bin, cfgPath, "migrate"); err != nil {
@@ -142,28 +116,34 @@ func TestE2EConfigFileCleanBoot(t *testing.T) {
 		t.Fatalf("doctor found failing checks:\n%s", out)
 	}
 
-	// serve boots on the file alone (no TESTORAMA_* env at all).
-	base := "http://127.0.0.1:" + strconv.Itoa(port)
-	var logs strings.Builder
-	// The server's cleanup is the helper's (design 6.1; at HEAD: the terminate
-	// signal and one unbounded Wait): the group is ended and the one Wait
-	// observed. Each server takes its own, so the last registered runs first,
-	// as before.
+	// serve boots on the file alone (no TESTORAMA_* env at all) via atomic :0.
+	var logs syncBuf
+	// The server's cleanup is the helper's (design 6.1): the group is ended
+	// and the one Wait observed. Each server takes its own, so the last
+	// registered runs first, as before.
 	p := newE2EProc(bin, "--config", cfgPath, "serve")
 	p.cmd.Stdout = &logs
 	p.cmd.Stderr = &logs
 	p.start(t)
-	waitHealthy(t, base, &logs)
+	base := waitForServeBanner(t, &logs, p.exited)
+	waitE2EHealth(t, base, "", &logs, p.exited)
 
-	// env beats the file on a real boot: same file, different port.
-	port2 := freePort(t)
-	var logs2 strings.Builder
-	p2 := newE2EProc(bin, "--config", cfgPath, "serve")
-	p2.cmd.Env = append(e2eBaseEnv(), "TESTORAMA_ADDR=127.0.0.1:"+strconv.Itoa(port2))
+	// env beats the file on a real boot: write a second config whose [server].addr
+	// equals server 1's still-bound address (so obeying the file would fail
+	// EADDRINUSE), override with TESTORAMA_ADDR=127.0.0.1:0, and assert a distinct URL.
+	tmp2 := t.TempDir()
+	overrideCfg := configFileFixture(t, tmp2, strings.TrimPrefix(base, "http://"))
+	var logs2 syncBuf
+	p2 := newE2EProc(bin, "--config", overrideCfg, "serve")
+	p2.cmd.Env = append(e2eBaseEnv(), "TESTORAMA_ADDR=127.0.0.1:0")
 	p2.cmd.Stdout = &logs2
 	p2.cmd.Stderr = &logs2
 	p2.start(t)
-	waitHealthy(t, "http://127.0.0.1:"+strconv.Itoa(port2), &logs2)
+	base2 := waitForServeBanner(t, &logs2, p2.exited)
+	if base2 == base {
+		t.Fatalf("TESTORAMA_ADDR override bound the same URL %s as server 1", base2)
+	}
+	waitE2EHealth(t, base2, "", &logs2, p2.exited)
 }
 
 // TestE2EConfigExportRoundTrip: export --format toml output boots as a
@@ -171,8 +151,7 @@ func TestE2EConfigFileCleanBoot(t *testing.T) {
 func TestE2EConfigExportRoundTrip(t *testing.T) {
 	bin := testoramaBin(t)
 	tmp := t.TempDir()
-	port := freePort(t)
-	cfgPath := configFileFixture(t, tmp, "127.0.0.1:"+strconv.Itoa(port))
+	cfgPath := configFileFixture(t, tmp, "127.0.0.1:0")
 
 	if out, err := runConfigCmd(t, bin, cfgPath, "migrate"); err != nil {
 		t.Fatalf("migrate: %v\n%s", err, out)
@@ -190,13 +169,13 @@ func TestE2EConfigExportRoundTrip(t *testing.T) {
 	}
 
 	// The exported file boots clean — same db, so migrations carry over.
-	var logs strings.Builder
-	// The server's cleanup is the helper's (design 6.1; at HEAD: the terminate
-	// signal and one unbounded Wait): the group is ended and the one Wait
-	// observed.
+	var logs syncBuf
+	// The server's cleanup is the helper's (design 6.1): the group is ended
+	// and the one Wait observed.
 	p := newE2EProc(bin, "--config", exported, "serve")
 	p.cmd.Stdout = &logs
 	p.cmd.Stderr = &logs
 	p.start(t)
-	waitHealthy(t, "http://127.0.0.1:"+strconv.Itoa(port), &logs)
+	base := waitForServeBanner(t, &logs, p.exited)
+	waitE2EHealth(t, base, "", &logs, p.exited)
 }

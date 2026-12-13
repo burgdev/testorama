@@ -32,6 +32,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -267,19 +268,82 @@ func (s stripForwardedTransport) RoundTrip(r *http.Request) (*http.Response, err
 	return s.base.RoundTrip(r)
 }
 
-func startE2EServer(t *testing.T) string {
-	t.Helper()
-	return startE2EServerAddr(t, "127.0.0.1:"+strconv.Itoa(freePort(t)))
+// e2eHealthBound bounds the post-banner /api/v1/health verification.
+// quiet box: 0.66–0.85 ms (max 0.85 ms across 5 quiet :0 boots, 2026-12-13,
+// before-item2-oracle.log; rounded to 1 ms). 15000x holds the existing 15 s
+// ceiling without widening it, covering saturated -race / CI runners where
+// the accept loop schedules behind startup work.
+var e2eHealthBound = wait.Bound{
+	What:     "the e2e server answers /api/v1/health with status ok after its banner",
+	Quiet:    time.Millisecond,
+	Multiple: 15000,
 }
 
-// startE2EServerAddr boots the real server bound to one fixed address —
-// retry-lane tests need the URL to stay stable across a dead phase (the
-// watch points at the address, then the server materializes on it).
+// e2eHealthProbe performs one non-blocking child-exit peek followed by a
+// single GET /api/v1/health check expecting HTTP 200 and JSON "status":"ok".
+func e2eHealthProbe(base, authHeader string, exited <-chan error) (healthy bool, exitedErr error, childExited bool) {
+	select {
+	case err := <-exited:
+		return false, err, true
+	default:
+	}
+	req, err := http.NewRequest(http.MethodGet, base+"/api/v1/health", nil)
+	if err != nil {
+		return false, nil, false
+	}
+	if authHeader != "" {
+		req.Header.Set("Authorization", authHeader)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false, nil, false
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false, nil, false
+	}
+	var env struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return false, nil, false
+	}
+	return env.Status == "ok", nil, false
+}
+
+// waitE2EHealth verifies that the child server announced at base answers
+// /api/v1/health with HTTP 200 and JSON {"status":"ok"}, failing fast if
+// exited fires before health is reached (fix-test-mechanics-batch-4 Item 2).
+func waitE2EHealth(t *testing.T, base, authHeader string, logs *syncBuf, exited <-chan error) {
+	t.Helper()
+	wait.For(t, e2eHealthBound, func() bool {
+		ok, err, dead := e2eHealthProbe(base, authHeader, exited)
+		if dead {
+			logText := ""
+			if logs != nil {
+				logText = logs.String()
+			}
+			t.Fatalf("server exited while awaiting /api/v1/health on %s: %v\nlogs:\n%s", base, err, logText)
+		}
+		return ok
+	})
+}
+
+func startE2EServer(t *testing.T) string {
+	t.Helper()
+	return startE2EServerAddr(t, "127.0.0.1:0")
+}
+
+// startE2EServerAddr boots the real server on addr ("127.0.0.1:0" for an
+// atomic kernel-assigned port, or a fixed address for dead-to-live retry
+// tests), reads the bound URL from the child's own startup banner BEFORE
+// issuing any HTTP probe (so a stolen port fails on EADDRINUSE with zero
+// requests sent to a foreign listener), then verifies /api/v1/health.
 func startE2EServerAddr(t *testing.T, addr string) string {
 	t.Helper()
 	bin := testoramaBin(t)
 	tmp := t.TempDir()
-	base := "http://" + addr
 	p := newE2EProc(bin, "serve", "--addr", addr)
 	p.cmd.Env = append(e2eBaseEnv(),
 		"TESTORAMA_AUTH=none",
@@ -290,26 +354,15 @@ func startE2EServerAddr(t *testing.T, addr string) string {
 		// the CI lanes against scratch storage, not disk-cap policy.
 		"TESTORAMA_DISK_CAP=1",
 	)
-	var logs bytes.Buffer
+	var logs syncBuf
 	p.cmd.Stdout = &logs
 	p.cmd.Stderr = &logs
-	// The server's cleanup is the helper's (design 6.1; at HEAD: SIGTERM and
-	// one unbounded Wait): the group is ended and the one Wait observed.
+	// The server's cleanup is the helper's (design 6.1): the group is ended
+	// and the one Wait observed.
 	p.start(t)
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/health")
-		if err == nil {
-			_, _ = io.Copy(io.Discard, resp.Body)
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return base
-			}
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	t.Fatalf("server never became healthy; logs:\n%s", logs.String())
-	return ""
+	base := waitForServeBanner(t, &logs, p.exited)
+	waitE2EHealth(t, base, "", &logs, p.exited)
+	return base
 }
 
 // e2eTestRunItem mirrors one item of the testruns list response.
@@ -1990,4 +2043,152 @@ while true; do wait; done
 		p.cmd.Process.Pid, p.pgid, sleepPID, state)
 	// The test ends with both alive: the helper's cleanup ends the group and
 	// observes the one Wait within e2eCleanupBound.
+}
+
+// TestWaitE2EHealthRejectsNonHealth200AndFastFailsOnExit pins the defence-in-depth
+// guarantees of e2eHealthProbe / waitE2EHealth (fix-test-mechanics-batch-4 Item 2):
+// a 200 OK {"data":{}} stub is rejected (never mistaken for Testorama health),
+// an exited child is detected immediately, and a 200 {"status":"ok"} envelope passes.
+func TestWaitE2EHealthRejectsNonHealth200AndFastFailsOnExit(t *testing.T) {
+	fakeStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"data":{}}`)
+	}))
+	defer fakeStub.Close()
+
+	live := make(chan error, 1)
+	if ok, _, dead := e2eHealthProbe(fakeStub.URL, "", live); ok || dead {
+		t.Fatalf("200 {\"data\":{}} stub must be rejected as unhealthy, got ok=%v dead=%v", ok, dead)
+	}
+
+	deadCh := make(chan error, 1)
+	deadCh <- errors.New("exit status 1: address already in use")
+	if ok, err, dead := e2eHealthProbe(fakeStub.URL, "", deadCh); ok || !dead || err == nil {
+		t.Fatalf("exited child must fast-fail immediately, got ok=%v dead=%v err=%v", ok, dead, err)
+	}
+
+	goodStub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"status":"ok"}`)
+	}))
+	defer goodStub.Close()
+
+	waitE2EHealth(t, goodStub.URL, "", nil, live)
+}
+
+// TestE2ENoFreePortServerBoot enforces statically across every
+// cmd/testorama/*_test.go file (fix-test-mechanics-batch-4 Item 2) that:
+//
+//  1. Every *ast.Ident reference to freePort (both direct calls and value
+//     aliases) sits ONLY in func freePort itself (its declaration) and
+//     TestE2ECIUploadWatchRetriesDeadServer (exact floor = 1 reference outside
+//     func freePort);
+//  2. Every import-resolved net.Listen / net.ListenConfig / net.ListenTCP /
+//     net.ListenPacket use sits ONLY in freePort (floor = 1) and
+//     throttleTUSProxy (floor = 1).
+//
+// Static reach (honest boundary): scans cmd/testorama/*_test.go only; it does
+// not trace helper functions imported from external packages.
+func TestE2ENoFreePortServerBoot(t *testing.T) {
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("read cmd/testorama dir: %v", err)
+	}
+	var testFiles []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), "_test.go") {
+			testFiles = append(testFiles, e.Name())
+		}
+	}
+	slices.Sort(testFiles)
+	if len(testFiles) == 0 {
+		t.Fatal("guard walked 0 *_test.go files under cmd/testorama; refusing to pass")
+	}
+
+	const freePortName = "freePort"
+	const allowedDeadRetry = "TestE2ECIUploadWatchRetriesDeadServer"
+	const allowedProxy = "throttleTUSProxy"
+
+	freePortRefsInDeadRetry := 0
+	netListenInFreePort := 0
+	netListenInProxy := 0
+
+	fset := token.NewFileSet()
+	for _, name := range testFiles {
+		f, perr := parser.ParseFile(fset, name, nil, 0)
+		if perr != nil {
+			t.Fatalf("parse %s: %v", name, perr)
+		}
+		importPathByAlias := map[string]string{}
+		for _, imp := range f.Imports {
+			p, uerr := strconv.Unquote(imp.Path.Value)
+			if uerr != nil {
+				continue
+			}
+			alias := p
+			if i := strings.LastIndex(p, "/"); i >= 0 {
+				alias = p[i+1:]
+			}
+			if imp.Name != nil {
+				alias = imp.Name.Name
+			}
+			importPathByAlias[alias] = p
+		}
+
+		for _, decl := range f.Decls {
+			enclosing := "<top-level>"
+			var walkNode ast.Node = decl
+			if fd, ok := decl.(*ast.FuncDecl); ok {
+				enclosing = fd.Name.Name
+				if fd.Body != nil {
+					walkNode = fd.Body
+				} else {
+					continue
+				}
+			}
+			ast.Inspect(walkNode, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.Ident:
+					if x.Name == freePortName {
+						if enclosing == allowedDeadRetry {
+							freePortRefsInDeadRetry++
+						} else if enclosing != freePortName {
+							t.Errorf("%s:%d (%s): forbidden %s reference (server boots must bind 127.0.0.1:0 + waitForServeBanner, never bind-and-close)",
+								name, fset.Position(x.Pos()).Line, enclosing, freePortName)
+						}
+					}
+				case *ast.SelectorExpr:
+					pkgIdent, ok := x.X.(*ast.Ident)
+					if !ok || importPathByAlias[pkgIdent.Name] != "net" {
+						return true
+					}
+					switch x.Sel.Name {
+					case "Listen", "ListenConfig", "ListenTCP", "ListenPacket":
+						switch enclosing {
+						case freePortName:
+							netListenInFreePort++
+						case allowedProxy:
+							netListenInProxy++
+						default:
+							t.Errorf("%s:%d (%s): forbidden net.%s use (inline bind-and-close twin outside %s/%s)",
+								name, fset.Position(x.Pos()).Line, enclosing, x.Sel.Name, freePortName, allowedProxy)
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+
+	if freePortRefsInDeadRetry != 1 {
+		t.Errorf("%s references in %s = %d, want exact floor 1", freePortName, allowedDeadRetry, freePortRefsInDeadRetry)
+	}
+	if netListenInFreePort != 1 {
+		t.Errorf("net.Listen* uses in %s = %d, want exact floor 1", freePortName, netListenInFreePort)
+	}
+	if netListenInProxy != 1 {
+		t.Errorf("net.Listen* uses in %s = %d, want exact floor 1", allowedProxy, netListenInProxy)
+	}
 }

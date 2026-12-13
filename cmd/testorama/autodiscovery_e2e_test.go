@@ -21,7 +21,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -445,35 +444,21 @@ func TestE2EInitRoundTrip(t *testing.T) {
 
 	// serve accepts: boot the real server from the starter file (scratch
 	// DB/storage via env — env wins over the file, the layering contract)
-	// and wait for health.
-	port := freePort(t)
-	serve := newE2EProc(bin, "--config", cfgPath, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(port))
+	// via atomic :0 and wait for banner + health.
+	serve := newE2EProc(bin, "--config", cfgPath, "serve", "--addr", "127.0.0.1:0")
 	serve.cmd.Env = append(cleanTestoramaEnv(),
 		"TESTORAMA_DB=sqlite://"+filepath.Join(dir, "db.sqlite"),
 		"TESTORAMA_STORAGE=fs://"+filepath.Join(dir, "store"),
 		"TESTORAMA_DISK_CAP=1",
 	)
-	var logs strings.Builder
+	var logs syncBuf
 	serve.cmd.Stdout = &logs
 	serve.cmd.Stderr = &logs
-	// The server's cleanup is the helper's (design 6.1; at HEAD: the terminate
-	// signal and one unbounded Wait): the group is ended and the one Wait
-	// observed.
+	// The server's cleanup is the helper's (design 6.1): the group is ended
+	// and the one Wait observed.
 	serve.start(t)
-	base := "http://127.0.0.1:" + strconv.Itoa(port)
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/health")
-		if err == nil {
-			_, _ = io.Copy(io.Discard, resp.Body)
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return // serve accepted the starter config
-			}
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	t.Fatalf("serve never became healthy on the starter config; logs:\n%s", logs.String())
+	base := waitForServeBanner(t, &logs, serve.exited)
+	waitE2EHealth(t, base, "", &logs, serve.exited)
 }
 
 // gitDirRepo mirrors commands' discovery-test helper: a scratch git
