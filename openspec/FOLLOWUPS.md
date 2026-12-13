@@ -35751,3 +35751,62 @@ awaiting the PR's proof; this batch: in code). THE ROSTER: RUNNING one
 the owner's billing (the fifteenth hour); the box idle; the demo on its
 own bundle; the tree clean and pushed; Claude's weekly limit until
 23:00 (the wake at 23:27).
+
+## Beat (05:05, Dec 13): THE MECHANICS BATCH 4 LANDED (5875fa1c: twelve files, ONE product file: the serve's guard before every bind; sixteen mutants red by the lane's own replay); its code review opened; THE PRE-CUT TRAIN started a third time on the new head (precut3 on 5875fa1c)
+
+THE CELLS, REPRODUCED ON THE LANDED SPEC's TIP (the lane): item 1: a
+dead context and the TLS constructor on the numeric port-zero address
+BOUND; an occupied loopback address answered in-use; the plain listener
+BOUND; the redirect listener reached the bind call; item 2: the clean
+boot held a freed port UNBOUND for 285 ms, the stub captured the
+stranger's health probe, the wait FALSE-GREENED while the child had
+died on the bind; the two-at-once seed green alone; item 3: the hammer
+test under one core with eight busy goroutines: 49 requests a second,
+720 unauthorized and nought limited: RED. THE AFTER (the lane's
+measures): item 1: the five pins 120 runs green; the localhost replay
+(handoff only) bound NOUGHT of two thousand; item 2: the harness's quiet
+MEASURED post-banner at 0.85 ms (five boots: 656 to 848 microseconds):
+declared as one millisecond against the fifteen-second ceiling
+UNWAIVED (a margin of seventeen to twenty-two thousand); the stub's 404
+and the seed five runs green; two packages at once, three runs green;
+item 3: at a cap of six and twelve requests: 891 to 1221 requests a
+second idle, 49 to 50 under one core with eight or twenty-four busy
+goroutines: six unauthorized, six limited, the Retry-After and the
+envelope right: GREEN (a margin of 250 times). SIXTEEN MUTANTS across
+nineteen sub-checks, each red by the lane's own replay and restored
+byte-exact (item 1's five: the guard dropped, the TLS constructor
+bypassing the helper, the redirect bypassing it, a background context
+at a call, the guard after the listen; item 2's: an alias of the freed-
+port helper with an inline listen, an occupied-port probe answered by
+the stub, the status check dropped, the exit peek dropped, the address
+variable dropped on the second server, the unknown route answering 200,
+the user agent dropped; item 3's: the limiter skipped, the cap's wiring
+dropped, a constant bucket key limiting IP B, the Retry-After dropped,
+the zero cap left nil, the default changed, the old shape under
+load). THE MASTER's GATES AT THE LANDING (the commit's condition, each
+by its own word): gofmt; go vet on four packages; item 1's pins; item
+2's guard and the clean boot; the stub's 404 and the two-at-once seed;
+item 3's companion pin; the hammer test idle without the race detector;
+the thin client's closure test; the deltas check rc NOUGHT with nought
+failure lines and nought lost words; validate strict; the vocabulary;
+typos at two; nought overlap since the base; nought web lines; three
+added lines matched a loose grep for skip, sleep or retry: read: a
+comment naming the dead-to-live scenario and the limiter's own
+retry-after value: no skip, no sleep, no retry loop. LANDED (5875fa1c:
++675/-224; the product file the serve command's alone). THE CODE
+REVIEW OPENED (GLM-5.4: the sonnet tier as PRE-REVIEW; A9: at least six
+mutants of its own, both the post-listen and the wrong-context forms
+among them; the product guard read whole: any bind reached from the
+serve path outside the helper, the window between the guard and the
+listen and the close path's soundness; the banner parser's robustness;
+the hammer test's proof weighed: what the old test proved that the new
+one does not, and whether the spec's letter says it plainly; the
+deltas by their own exit code). THE PRE-CUT TRAIN precut3 STARTED on
+5875fa1c (the landing check, then the whole battery under UTC): the
+tip that will be cut. A18: nought web lines: no UI review owed. TWO
+changes open (the gates batch: approved, awaiting the PR's proof; this
+batch: in review). THE ROSTER: RUNNING one (the code review on 5.4);
+the batch's lane parked for its fix round or its close. THE BOARD
+otherwise unchanged: the PR waiting on the owner's billing; the demo on
+its own bundle (the micro's copy and this guard land on it after the
+train stands); Claude's weekly limit until 23:00 (the wake at 23:27).
