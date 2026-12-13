@@ -36335,3 +36335,52 @@ findings: refreshed once the triage has ruled. THE ROSTER: RUNNING two
 on GLM-5.4 (the triage; the docs). IN FLIGHT: three (the gates batch:
 its proof running on the PR; the CodeQL sweep: in triage; the docs'
 tags: in spec).
+
+
+## Beat (16:49, Dec 13): THE OWNER's THREE ANSWERS taken (the label created and on the PR: the multi-arch build-only check running on the runners; the alpha by images only: no GitHub Release; the merge method and the title explained); THE THREE IMAGES BUILT AND PROVEN HERE; A README DEFECT found by running its quick-start as written (the run line lacks `serve`): with the docs lane
+
+THE OWNER's ANSWERS: (1) the `BUILD:docker` label: YES: CREATED (green; the guide's own
+description: a build-only multi-arch check on the PR, the edge refresh
+on merge) and PUT ON THE PR: the docker workflow woke on the newest head
+(build-only, amd64 and arm64, no push: RUNNING); (2) the alpha as a
+GitHub pre-release: NOT YET: images only: the release workflow as
+designed stands; (3) the merge method and the title suffix: explained
+to the owner in plain words (below). THE EDGE TAGS, READ FROM THE
+WORKFLOW (the owner's question): a SINGLE rolling tag `:edge` (the
+workflow's own comment: single edge tag): NO timestamp tag and NO hash
+tag; the commit is carried INSIDE the image: the metadata step writes
+the OCI revision label (the full commit sha) and the binary's version
+reads `edge-<short sha>` (`testorama --version` in the container); a PR's
+build-only job tags `sha-<short>` and pushes nothing; a release tags the
+version raw (and `X.Y` with `latest` on a stable only). THE MASTER
+OFFERED: immutable edge tags beside the rolling one (`edge-<short sha>`,
+optionally a timestamp): a small gates item if the owner wants them.
+THE MERGE METHOD, EXPLAINED: what GitHub does at the merge button: a
+MERGE COMMIT keeps every one of the PR's commits on main beside one
+merge commit AND keeps their hashes (the edge build after a merge finds
+the PR BY ITS COMMITS: the guide's caveat: a REBASE merge rewrites the
+hashes and the edge build is skipped; every hash the ledger cites would
+go stale too); a SQUASH collapses the whole platform into one commit
+(the history, the blame and the ledger's references die): RECOMMENDED:
+the merge commit. THE TITLE SUFFIX: the PR's title becomes the
+changelog's first line under the version's own heading (git-cliff): the
+suffix repeats the version: dropping it suggested: the owner's call.
+THE IMAGES BUILT HERE at the tip (amd64: `docker-check.sh` from a clean
+archive): the server image in 237 s (72 MB), the UI image in 105 s (68
+MB), the serverless flavor in 66 s (55 MB): the serverless image prints
+its version and help; the UI image carries the SPA and nginx 1.28.3.
+THE README's QUICK-START RUN AS WRITTEN against the server image: the
+run line ends at the image name with NO SUBCOMMAND: the container prints
+the binary's usage and EXITS 2 (the entrypoint is the binary alone:
+no default command): THE README's FIRST COMMAND FAILS AS WRITTEN (the
+site's quick-start has `serve`); with `serve` and the one-time chown of
+the volume kept (without the chown the nonroot image cannot open its
+database: `unable to open database file (14)`): UP IN TWO SECONDS:
+healthz 200, the UI served (title Testorama, a bundle, the shell's CSP
+header), the projects API 200. WITH THE DOCS LANE (steered): the missing
+`serve` on every `docker run` line of the README and the site, each
+PROVEN against the master's local image; the CLI usage line's
+capitalized `Serve` against the docs (ruled by the CLI spec's letter).
+THE CI on the newest head (a ledger push restarted the run: the minutes
+free now): running. THE ROSTER: RUNNING two on GLM-5.4 (the CodeQL
+triage; the docs). IN FLIGHT: three.
