@@ -35859,3 +35859,49 @@ identity and the a11y cells green): its UTC legs will read the three
 fixed tests on THIS tip; the tip will move with the fix round: the
 train runs once more on the final tip. THE ROSTER: RUNNING one (the
 lane on its fix round, GLM-5.4). TWO changes open.
+
+## Beat (05:31, Dec 13): THE MECHANICS BATCH 4's FIX ROUND LANDED (dfc3ee29: the leaked listener closed by an ownership guard; the health probe bounded; the banner parser line-oriented; four files); its re-check opened; the train continues on the previous tip and will run once more on the final one
+
+THE FIX ROUND (the lane; nought spec or delta edits): (1) THE LEAK:
+an ownership guard in the serve command: unowned after the bind, a
+deferred close while unowned, owned right before the server's `Serve`
+takes the listener: total by construction against ANY early return
+before the transfer; the redirect address a package variable (for a
+test that points it at an occupied address without root); the pin: the
+TLS address REBINDABLE after a failed redirect bind; the lane's audit
+of every other early return after a bind in that file: the TLS
+constructor sound (the key pair loaded before the bind; the wrapper
+infallible), the plain path and the TLS path without the redirect
+sound (nought fallible steps between the bind and the server's own
+close-on-serve), the redirect listener after its bind sound (a log
+line alone precedes its server): the leaking path the one, now closed;
+(2) THE PROBE: the request on the wait's context, each probe clamped to
+the lesser of the remaining bound and TWO SECONDS (about two thousand
+times the measured quiet of 0.85 ms): the fifteen-second ceiling
+UNCHANGED; the pin against a STALLED server: the wait ends within its
+ceiling; (3) THE PARSER: complete newline-terminated lines only,
+anchored at line start on the serve's exact banner prefix, the address
+the line's space-delimited URL token, the LAST complete banner winning;
+a unit pin with the truncated read, the earlier line, the happy path
+and the mid-line impostor. FOUR NEW MUTANTS, four sub-checks red by the
+lane's replay and restored byte-exact (the close dropped: the rebind
+fails in-use; the context dropped: the stall pin hangs; the remaining
+clamp dropped: the clamp pin red; the old parser restored: the parser
+pin red on all four cases). THE MASTER's GATES AT THE LANDING (each by
+its own word): gofmt; go vet on both packages; item 1's pins with the
+leak pin green; the parser, the stall, the guard and the clean boot
+green; the deltas check rc NOUGHT with nought failure lines; validate
+strict; the vocabulary; typos at two; nought overlap since the base;
+nought web lines; the redirect pin runs in NO parallel test (the
+package variable's mutation safe); the live probe of the review graph:
+zero diagnostics over the package's forty-five files. LANDED
+(dfc3ee29: +296/-29). THE RE-CHECK OPENED (GLM-5.3: the three fixed
+spots only; the package-variable ruling; the stall's measured end; the
+parser's prefix against the serve's real banner; the four mutants of
+its own). THE TRAIN: precut3 continues on 5875fa1c (the tip before the
+fix round: its UTC legs will read the three fixed tests there): the
+final tip is dfc3ee29's: THE TRAIN RUNS ONCE MORE on it after the
+re-check's word. THE ROSTER: RUNNING one (the re-check on 5.3); the
+batch's lane parked. TWO changes open. THE BOARD otherwise unchanged:
+the PR waiting on the owner's billing; the demo on its own bundle;
+Claude's weekly limit until 23:00.
