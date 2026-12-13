@@ -35905,3 +35905,50 @@ re-check's word. THE ROSTER: RUNNING one (the re-check on 5.3); the
 batch's lane parked. TWO changes open. THE BOARD otherwise unchanged:
 the PR waiting on the owner's billing; the demo on its own bundle;
 Claude's weekly limit until 23:00.
+
+## Beat (05:40, Dec 13): THE MECHANICS BATCH 4's RE-CHECK APPROVED (no fold, no new defect: the leak fixed and sound by the standard library's own close; the stall's end the designed one; the parser's prefix verbatim; four of four mutants red by the reviewer's hand); THE FINAL PRE-CUT TRAIN started on the approved tip (precut4); the superseded train stopped
+
+THE RE-CHECK (GLM-5.3; the re-check tier by A6; the three fixed spots
+only; a scratch clone of the landed commit): APPROVED. THE THREE SPOTS:
+(1) THE LEAK, fixed and sound: the round-one reproduction (a failed
+redirect bind, then a rebind of the TLS address) now passes; the
+ownership flips on the `go` statement itself, and this Go version's
+`Serve` closes the listener on EVERY return path (its once-close
+wrapper and its deferred close, the untracked-listener case after a
+racing shutdown included): no path between the flip and the serve
+leaves the listener neither served nor closed; the guard's close runs
+first in the defer order (before the database's close: sound on a
+failed boot); THE PACKAGE VARIABLE ruled ACCEPTABLE: nought production
+writers, one serve a process, unexported, restored by the test's
+cleanup, NOUGHT parallel tests in the package, the race detector on the
+focused pins clean; it follows the file's own seam precedent; (2) THE
+PROBE, fixed: the designed behaviour CONFIRMED by measure: a stalled
+endpoint with a live child ends the wait at 15.0003 s after EIGHT
+checks (each probe about two seconds: neither a spin nor a first-probe
+fail-fast nor a hang) with a clear error naming the last probe's
+deadline; a healthy probe measured at 540 microseconds: the two-second
+cap its two-thousandfold margin; (3) THE PARSER, fixed and anchored:
+the serve's real piped banner is exactly `testorama: serving on <url>
+(db=...)` on stderr (the styled form never appears on a pipe); the
+prefix matches verbatim, the token ends at the first space, the http
+and https guard rejects the rest; all five pin cases green. FOUR OF
+FOUR MUTANTS red by the reviewer's own replay (the close dropped: the
+leak reproduced in 0.21 s; the context dropped: the stall pin hangs:
+the defect's own shape; the remaining clamp dropped: the ceiling
+ignored; the old parser restored: four of five pin cases red). THE
+GATES green on the landed tree; no skip, no widened deadline, no retry
+in the diff. The re-check reviewer archived. THE BATCH IS APPROVED: it
+closes when the committed-tree check of its FINAL tip stands. THE
+TRAINS: precut3 (on 5875fa1c, the tip before the fix round) had its
+builds, seeds, identity, the a11y cells and the journeys green (ten
+legs at nought, nought red) when the master STOPPED it by its process
+group at this hour: its tip superseded; stopped cleanly (nought
+leftover, the port free, no slot held); its partial record kept. THE
+FINAL TRAIN precut4 STARTED on the approved tip (the code tree of
+dfc3ee29): the landing check, then the whole battery under UTC. ON
+GREEN: the batch's ticks, its archive (simulated and real), the
+lane archived, the demo rebuilt (the micro's copy and the serve's guard
+land on it). THE ROSTER: RUNNING nought on GLM; the batch's lane parked
+until its change closes. TWO changes open. THE BOARD otherwise
+unchanged: the PR waiting on the owner's billing (the seventeenth
+hour); Claude's weekly limit until 23:00 (the wake at 23:27).
