@@ -127,8 +127,9 @@ func blobKeyHash(key string) (hash string, orgPrefix string) {
 
 // path maps a logical key to its on-disk path. Blob keys fan out one
 // level ({org}/blobs/{hash[:2]}/{hash}); all other keys map 1:1.
-// ValidateKey runs first, and both branches share checkUnderRoot strictly
-// beneath the cleaned storage root (fix-codeql-first-sweep R1).
+// ValidateKey runs first, and both branches return directly through
+// checkUnderRoot so the guarded cleanDst flows straight to callers
+// (fix-codeql-first-sweep R1).
 func (f *FS) path(key string) (string, error) {
 	if err := ValidateKey(key); err != nil {
 		return "", err
@@ -139,30 +140,27 @@ func (f *FS) path(key string) (string, error) {
 	} else {
 		dst = filepath.Join(f.root, filepath.FromSlash(key))
 	}
-	if err := checkUnderRoot(f.root, dst, key); err != nil {
-		return "", err
-	}
-	return dst, nil
+	return checkUnderRoot(f.root, dst, key)
 }
 
 // checkUnderRoot verifies that dst lies strictly beneath filepath.Clean(root)
 // without doubling the path separator when cleanRoot already ends in one
-// (such as "/" or "C:\").
-func checkUnderRoot(root, dst, key string) error {
+// (such as "/" or "C:\"), returning the guarded cleanDst on success.
+func checkUnderRoot(root, dst, key string) (string, error) {
 	cleanRoot := filepath.Clean(root)
 	cleanDst := filepath.Clean(dst)
 	rel, err := filepath.Rel(cleanRoot, cleanDst)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("storage: key %q escapes storage root", key)
+		return "", fmt.Errorf("storage: key %q escapes storage root", key)
 	}
 	prefix := cleanRoot
 	if !strings.HasSuffix(prefix, string(filepath.Separator)) {
 		prefix += string(filepath.Separator)
 	}
 	if !strings.HasPrefix(cleanDst, prefix) {
-		return fmt.Errorf("storage: key %q escapes storage root", key)
+		return "", fmt.Errorf("storage: key %q escapes storage root", key)
 	}
-	return nil
+	return cleanDst, nil
 }
 
 // unshardKey maps an on-disk relative path (slash form, root-relative) back

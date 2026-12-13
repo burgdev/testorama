@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -231,6 +233,30 @@ func TestFSPathContainmentBothBranchesAndRootSep(t *testing.T) {
 			t.Fatalf("fsDir.path(%q) = %q, outside root %q", k, dst, fsDir.root)
 		}
 	}
+	// Symlinked storage root (e.g. macOS /var -> /private/var) stays purely
+	// lexical and admits both generic and blob-fanout keys without mismatch.
+	symBase := t.TempDir()
+	realRoot := filepath.Join(symBase, "real-store")
+	if mkErr := os.MkdirAll(realRoot, 0o750); mkErr != nil {
+		t.Fatal(mkErr)
+	}
+	symRoot := filepath.Join(symBase, "sym-store")
+	if slErr := os.Symlink(realRoot, symRoot); slErr != nil {
+		t.Fatal(slErr)
+	}
+	symFS, err := NewFS(symRoot)
+	if err != nil {
+		t.Fatalf("NewFS(symRoot): %v", err)
+	}
+	for _, k := range []string{blobKey, genericKey} {
+		dst, perr := symFS.path(k)
+		if perr != nil {
+			t.Fatalf("symFS.path(%q) = %v, want nil", k, perr)
+		}
+		if !strings.HasPrefix(dst, symFS.root+string(filepath.Separator)) {
+			t.Fatalf("symFS.path(%q) = %q, outside root %q", k, dst, symFS.root)
+		}
+	}
 	// Root ending with separator ("/") must not double the separator in prefix check.
 	rootFS := &FS{root: "/"}
 	if dst, perr := rootFS.path(genericKey); perr != nil || dst != "/p/demo/l/r1/raw/ok.json" {
@@ -240,6 +266,14 @@ func TestFSPathContainmentBothBranchesAndRootSep(t *testing.T) {
 	if dst, perr := rootFS.path(blobKey); perr != nil || dst != wantBlob {
 		t.Errorf("rootFS.path(blob) = (%q, %v), want (%q, nil)", dst, perr, wantBlob)
 	}
+	// Zero-value unrooted FS fails closed through FS.path's checkUnderRoot call
+	// on both branches (pins that FS.path cannot bypass checkUnderRoot).
+	unrootedFS := &FS{}
+	for _, k := range []string{genericKey, blobKey} {
+		if dst, perr := unrootedFS.path(k); perr == nil {
+			t.Errorf("unrootedFS.path(%q) = (%q, nil), want escape error", k, dst)
+		}
+	}
 	// Containment helper directly rejects root-equal, sibling-prefix, and parent escapes.
 	for _, tc := range []struct{ root, dst string }{
 		{"/var/data", "/var/data"},
@@ -247,11 +281,11 @@ func TestFSPathContainmentBothBranchesAndRootSep(t *testing.T) {
 		{"/var/data", "/var/other/file"},
 		{"/var/data", "/etc/passwd"},
 	} {
-		if err := checkUnderRoot(tc.root, tc.dst, "probe"); err == nil {
-			t.Errorf("checkUnderRoot(%q, %q) = nil, want escape error", tc.root, tc.dst)
+		if got, cerr := checkUnderRoot(tc.root, tc.dst, "probe"); cerr == nil || got != "" {
+			t.Errorf("checkUnderRoot(%q, %q) = (%q, %v), want (\"\", escape error)", tc.root, tc.dst, got, cerr)
 		}
 	}
-	if err := checkUnderRoot("/", "/p/demo/file", "probe"); err != nil {
-		t.Errorf("checkUnderRoot(/, /p/demo/file) = %v, want nil", err)
+	if got, cerr := checkUnderRoot("/", "/p/demo/file", "probe"); cerr != nil || got != "/p/demo/file" {
+		t.Errorf("checkUnderRoot(/, /p/demo/file) = (%q, %v), want (/p/demo/file, nil)", got, cerr)
 	}
 }

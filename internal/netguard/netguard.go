@@ -227,7 +227,7 @@ func (g *Guard) checkIPAllowed(host string, ip net.IP) error {
 }
 
 // deny4 / deny6 are the CIDR deny sets checked in order. IPv4-in-IPv6
-// embeddings (mapped/6to4/Teredo/NAT64) are decoded first, so an embedded
+// embeddings (mapped/6to4/NAT64; Teredo 2001::/32 is blanket-denied in deny6) are decoded first, so an embedded
 // private address is denied regardless of which form carries it.
 var deny4 = mustCIDRs(
 	"0.0.0.0/8",      // "this" network (unspecified-as-literal bypass)
