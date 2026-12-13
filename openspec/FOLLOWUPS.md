@@ -37355,3 +37355,151 @@ the soak's growth oracle on a two-vCPU runner. IN FLIGHT: four again
 (the Go sweep and the SPA sweep: on the train; the guards' change: in
 its fix round; batch five: in spec). THE PUSH: with the next landing
 (the archives are openspec-only: the fast path does not cover them).
+
+## Beat (HELD, Dec 13, ~20:35): THE GUARDS' SPEC FIX ROUND COMMITTED (3110925e: the nil context fails closed with its scenario; the thin server's context a function at declaration; the one placement; the reconciliation IN THE ASSEMBLER: self-tested against the first sweep's delta spliced in: nought stale count); ROUND 2 opened on the re-check tier
+
+THE SECOND COMMIT on the guards' branch (the first untouched): the
+exported guard's nil-context branch (before the select and the bind: an
+error, never a panic, never a silent background context: pinned, its
+mutant red, its server-ops scenario); the thin server's context a
+FUNCTION-VALUED package var initialized at its declaration with the
+direct-call pin; the importer's relative-path check's ONE placement
+(right after the empty check and before the backslash containment
+check: both arms reachable: nought outcome change) in all four
+documents; the reconciliation recorded in both places AND WRITTEN INTO
+THE ASSEMBLER (against the main spec after the first sweep's archive it
+REPLACES the `eight` and two-smear clauses with `six` and the retirement
+reason: an edit, never an addition: the lane's self-test against the
+first sweep's delta spliced in: rc nought, nought stale `eight`, nought
+lost words); the polish. THE DELTAS by the assembler's exit code at
+nought (the pre-archive form: lost nought). THE DESIGN 88 lines. ROUND
+2 OPENED (GLM-5.3: the three fixed spots; the reconciliation replayed
+or read; the deltas' exit codes). THE PUSH OF THIS BEAT HELD. THE
+ROSTER: RUNNING two (batch five's spec on 5.4; this round 2 on 5.3).
+
+## Beat (HELD, Dec 13, ~20:40): THE GUARDS' SPEC APPROVED IN ROUND 2 (no fold; the reconciliation replayed by the reviewer against the first sweep's delta spliced in: nought stale count, nought lost) AND LANDED (7d19616a); the implementation opened with its lane
+
+THE ROUND 2 (GLM-5.3; the re-check tier by A6; the three fixed spots):
+APPROVED: the nil-context guard stated identically in three documents
+with its pin, its red mutant and its behavioural scenario; the thin
+server's context a function-valued package var of the exact type, the
+direct-call pin; the one placement in four documents, feasible against
+the helper's real order with nought moved lines; the reconciliation
+recorded in both places and IN THE ASSEMBLER: the reviewer READ its
+code (an edit by replacement: never an addition leaving both counts: a
+drift guard against a stale count) and REPLAYED it: the first sweep's
+committed delta spliced into a scratch copy of the main spec, the
+assembler in write mode: the reconciled form (290 to 399 words), nought
+unexpectedly lost, TOTAL lost nought, nought `eight`, the six-count and
+the retirement reason present, the first sweep's other clauses verbatim.
+THE MASTER's LANDING (each gate by its own word on the staged tree): the
+polish (nought bare symbol); the nil scenario present; the assembler
+absent from the change; the deltas check rc nought (the pre-archive
+form consistent with the main as it stands: the first sweep not yet
+archived); validate; the vocabulary; typos; nought outside the change;
+nought overlap. LANDED (7d19616a: five files, 452 lines; the design
+88). THE IMPLEMENTATION OPENED with the spec's lane (A7): the cells
+first (the nil context's panic; the two bare binds on a dead context),
+then the two complete checks at their one placement, the exported guard
+with its nil branch, the three homes (the full server's three sites, the
+scratch listener, the thin server), every mutant red, the closure
+guards green. THE TRAIN precut7: the battery under UTC at 57 packages,
+nought red; the web UTC leg to follow. THE ROSTER: RUNNING two on 5.4
+(batch five's spec; the guards' implementation). IN FLIGHT: four (the
+Go sweep and the SPA sweep: on the train; the guards' change: in code;
+batch five: in spec). THE PUSH OF THIS BEAT HELD.
+
+## Beat (HELD, Dec 13, ~21:15): THE GUARDS' IMPLEMENTATION LANDED (4d57f37c: eighteen files; the exported guard failing closed on a nil context; three homes through it; twelve mutants red); its code review opened; THE TEST-MECHANICS BATCH FIVE's SPEC WRITTEN WITH EVERY ITEM MEASURED (the nineteen specs: four hijack classes reproduced, the live train red among them; the beacon capture: fifteen probes, nought caught by the old capture, websockets caught by the page event and two hint channels named out of reach; the MCP caps: one new knob for the hardcoded session cap; the soak: a range oracle on a lattice of arenas and thread stacks: the allowance a function of new threads plus a resident ceiling); its round 1 opened
+
+THE GUARDS' IMPLEMENTATION (the lane): the oracles red before (the nil
+context's panic; the scratch listener binding on a dead caller context;
+the thin server binding on a dead context) and green after; TWELVE
+mutants red and restored byte-exact (each arm of each complete check
+dropped; the nil guard dropped: the panic returns; the select dropped:
+runtime and AST red; a background context at the full server's site and
+at one caller; both bare listens restored); both closure guards green
+(the thin client's and the thin server's); seven packages whole (the
+server package's whole run: two reds attributed by A/B to a pre-existing
+flake and a transient DNS timeout: nought from the diff). THE MASTER's
+GATES AT THE LANDING: gofmt; the nil branch read before the select;
+nought direct listen in the full server; the scratch listener and the
+thin server through the guard; vet on seven packages; storage,
+importfmt, offline and the full server's package whole; the guard's
+focus, the thin server, both closure guards; the deltas at nought (the
+landed deltas unchanged); validate; the vocabulary; typos; nought
+`web/src`; DEVELOPMENT.md's correction true (six dismissals, the two
+retired named). LANDED (4d57f37c: +670/-164). THE CODE REVIEW OPENED
+(GLM-5.4: the sonnet and security tier as PRE-REVIEW: at least six
+mutants of its own; the guard's between-window and keep-alive rulings;
+the three homes (the other scratch caller tried); the door's mapping of
+a scheme-relative id; the context-check suppression's justification).
+THE BATCH FIVE SPEC (the lane; five files; the design 58 lines; the
+proposal's measures 435 lines): ITEM 1: the census (nineteen specs:
+eight mount with the store in their plugins, eleven without); the four
+hijack classes reproduced on the tip (the live train red: 2500 ms: the
+exact assertion; 3600 ms: the fact wait's timeout; a 500 ms gap: the
+absence assertion; an orphaned 8000 ms timer: 8100 ms after the
+unmount); an empty-ratchet AST guard; two specs already on the mount's
+own store returned by name (their missing drain named). ITEM 2: the
+beacon capture measured open on all four blind spots (fifteen probes:
+nought captured): the patched fetch recorded and asserted; the glob
+widened and a catch-all with a measured allowlist; a websocket caught by
+the page event (NOT the routing hook: it would mask the browser's own
+CSP refusals: measured); a prefetch link caught; preconnect and
+DNS-prefetch hints NAMED OUT OF REACH (nought across every hook and the
+CSP errors). ITEM 3: the cliffs measured (310 and 20 requests a second:
+49 under one core with spinners: the pre-auth replay red at 620 to
+nought); the pre-auth cap configurable, the SESSION cap a hardcoded
+constant: ONE NEW OPTION (`MCPSessionRatePerMin`: at or below zero the
+today's 240: a small product seam: a frozen-clock pin); both tests on
+tiny caps (0.20 and 0.267 requests a second: 247 and 185 times below
+the contention); the gate-order oracle kept red by the asymmetry. ITEM
+4: the soak's oracle read (a RANGE check: the maximum minus the minimum
+under 80 MiB): the address space on a lattice (an arena of 65,608 kB
+mid-life; a cgo thread's stack of 8,196 kB each): two new threads
+reproduce the PR's exact 80 MB while resident memory stays flat: the
+allowance as the arena plus each new thread's stack (80 to 112 MiB: a
+second arena still refused at every thread count) and a resident-memory
+ceiling of 64 MiB (25 times the noise floor): every bound and the
+timeout unchanged; a deterministic oracle test. THE DELTAS: test-harness
+MODIFIED and test-strategy MODIFIED twice (the grandfathering retired;
+the knob's law); nought for items two and four (their laws already
+require what the fixes tighten). ROUND 1 OPENED (GLM-5.4: one hijack
+class replayed; the census; the guard's reach; the capture's four
+rulings; the seam and the asymmetry; the soak's arithmetic at every
+thread count; the deltas). THE ROSTER: RUNNING two on 5.4 (the guards'
+code review; this review). IN FLIGHT: four.
+
+## Beat (21:25, Dec 13): THE GUARDS' CODE REVIEW APPROVED (zero defects, zero folds; ten of ten mutants red by the reviewer's hand, the scratch listener's OTHER caller among them; every guard ruling sound); the push for the live CodeQL measure
+
+THE CODE REVIEW (GLM-5.4; the sonnet and security tier as PRE-REVIEW; on
+the landed commit): APPROVED. THE MUTANTS REPLAYED: ten of ten red (the
+nil guard dropped: the panic; the select dropped: runtime and AST; each
+arm of each complete check dropped: the scheme-relative form falling
+through to the later refusal; the scratch listener's bare listen
+restored; the TUI's caller fed a background context (the caller the lane
+had not tried); the thin server's bare listen restored; the redirect
+bind fed a background context at its site). THE GUARD RULED: the window
+between the select and the bind: every owner closes a listener bound
+there (the full server by its owned-listener defer and its shutdown;
+the scratch listener by the guard's cleanups and its close's shutdown;
+the thin server by the shutdown after every fallible boot step and on
+the signal); the keep-alive setting UNCHANGED (the standard library's
+own `net.Listen` constructs the same zero-valued config: read in its
+source). THE THREE HOMES: the full server's three sites pass the
+unshadowed context (the pins read the argument); both scratch callers
+pass the guard context; the thin server's function-valued context with
+nought init-order dependency, under both build shapes. THE DOOR: a
+scheme-relative id answers 400 `bad-filename` (probed live: by the door
+after the name sanitizer and by the key validator's mapping). THE
+SUPPRESSION justified (the server constructor takes no context: its
+planes owned by the base context and the stop: the bind before it, the
+close after it: both pinned). THE DELTAS by the assembler's exit code at
+nought; DEVELOPMENT.md's correction true; the first sweep's documents
+untouched (the master's fold at its archive). The reviewer archived.
+THE PUSH: the guards' spec and implementation and the held beats: the
+PR's next run carries THE LIVE MEASURE (six expected: the named
+dismissals alone). THE TRAIN precut7's verdict read at this beat (the
+command's output above). IN FLIGHT: four (the Go sweep and the SPA
+sweep: on the train; the guards' change: approved, awaiting the final
+train; batch five: in review).
