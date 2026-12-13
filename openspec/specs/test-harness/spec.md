@@ -590,7 +590,20 @@ fake timers advanced by that timer's duration once, the product's
 constant cited by its source line, and then read once. A store the
 mounted component reads SHALL be read back, and written, through the
 mount's own Pinia instance, never through a store resolved against
-whatever Pinia is active at the moment. Every converted spec SHALL be
+whatever Pinia is active at the moment. This binds positive reads, store actions, and absence assertions
+(such as asserting zero toasts after inert key presses) alike across
+new and converted mounted-view specs (the nineteen pre-existing
+sibling mounted-view specs carrying bare `useToastStore()` calls are
+ledgered as returned candidates in `fix-defects-inert-keys-toast`,
+not swept here): a bare `useToastStore()` in a mounted-view spec is
+the defect class because an orphaned auto-dismissal timer from an
+earlier real-timer cell invoking Pinia's wrapped action calls
+`setActivePinia` with the earlier cell's Pinia, hijacking the global
+active Pinia so bare `useToastStore()` reads another cell's live
+toast (or empty store) instead of the mount's own
+(`fix-defects-inert-keys-toast`, `web/tests/defectsWorkflows.spec.ts`
+and `web/tests/helpers/stableFact.ts`'s `toastsOf` / `piniaOf` /
+`drainToasts`). Every converted spec SHALL be
 proven by a mutant: the product's publication removed in a scratch
 copy turns the spec red naming the fact it awaited, and by a second
 mutant that proves the WAIT: in a scratch copy the publication is held
@@ -650,4 +663,17 @@ conversion is evidence, never the oracle.
 - **THEN** the review refuses it: the shape is a mount helper or the
   spec's own `beforeEach`, because a global instance would mask a
   store read before the app installs one
+
+#### Scenario: A mounted-view toast read or absence assertion uses the mount's own Pinia
+- **WHEN** a cell in a new or converted mounted-view spec asserts
+  that inert actions emit zero toasts, or reads or invokes any toast
+  store action, in a file whose earlier cells pushed toasts on real
+  timers
+- **THEN** the cell reads and invokes the toast store through the
+  mount's own Pinia (`toastsOf` / `piniaOf`), never through bare
+  `useToastStore()`, so an active-Pinia switch from another instance
+  can neither inject a foreign toast nor hide a real one, while a
+  mutant that alters the mounted view's toast publication (such as
+  making an inert key push a toast or dropping a positive toast)
+  reds immediately
 
