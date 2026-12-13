@@ -35593,3 +35593,48 @@ two on GLM-5.4 (the batch's lane on its fix round; the reviewer on item
 3). IN FLIGHT: two.
 
 ## Beat (03:07, Dec 13, the board): NOTHING CHANGED but the mechanics batch's two lanes writing (the spec lane on its fix round of four defects; the reviewer on item 3); no landing; the PR waiting on the owner's billing (the twelfth hour); the box idle; the demo on its own bundle; the tree clean and pushed; Claude's weekly limit until 23:00; no usage limit on the GLM pool
+
+
+## Beat (04:07, Dec 13, the board): THE MECHANICS BATCH 4: its four round-1 defects folded at the spec lane's third commit; THE REVIEWER's ITEM 3 ADDENDUM READ (an hour late: the master's own miss: the steer that started the reviewer's second turn was sent with its finish notification switched off); item 3 ruled sound with two small folds; those with the lane
+
+THE FOUR DEFECTS FOLDED (the spec lane's THIRD commit d098c8e1: the two
+beneath untouched; the design at 86 lines under its cap; the deltas by
+the assembler's own exit code: lost nought): the bind census complete
+(six binds in four files named with each disposition; the five packages
+with nought binds named; the helper's home ruled: private here, the
+server package later, never the commands package); item 1's pins (the
+incidental localhost leg RETIRED, the 2000x replay a handoff measure
+alone; the refusal on the port-zero numeric address AND an
+already-occupied address, the context's error and never in-use; the
+redirect address; the guard's precedence pinned; an exact floor on the
+context argument at every call); item 2's proof (exclusive kernel
+ownership from the atomic port-zero bind plus the child's own banner
+first: no foreign server can hold our port), the guard over every
+identifier reference and import-resolved listen call with its reach
+stated honestly, the glob replaced, the quiet to be measured; the
+deltas (the bind law its own ADDED requirement of 150 words; the
+test-strategy scenarios behavioural). THE ITEM 3 ADDENDUM (in the same
+record): the shape RULED SOUND: the bucket's arithmetic: a 429 appears
+whenever twelve requests finish inside sixty seconds (the average above
+a fifth of a request a second): 107 times the PR shard's measured rate
+and 14.7 times December 6's pathological one: WIDE ENOUGH without a
+clock seam; the interleaving proof sound for every refill (the refill
+ignores non-positive elapsed time: the first six always admitted; the
+Retry-After at least one; the envelope right); the unsynchronized clock
+global rightly left alone under parallel tests. TWO SMALL FOLDS: the
+trusted proxies gain the IPv6 loopback (an IPv6-only fallback must not
+collapse the two synthetic addresses onto one key); the returns name a
+second MCP rate-limit test beside the first (300 requests against 240 a
+minute: a cliff at 20 requests a second). ONE OVERCLAIM in item 3's
+scenario letter (`never depends on sequential request throughput`: the
+truth is a sixty-second bound with a measured margin) to be confirmed
+gone. THE MASTER's MISS, OWNED: the steer that started the reviewer's
+second turn was sent with its finish notification switched off: the
+addendum sat in the record from 03:08 until this beat's read (04:07):
+an hour of the lane's time lost; the practice mended: a steer that
+starts a turn keeps its notification on. The round-1 reviewer archived.
+THE FOLDS with the lane (a fourth commit), then ROUND 2 (the fixed
+spots, item 3 and the folds). THE BOARD otherwise unchanged: the PR
+waiting on the owner's billing (the thirteenth hour); the box idle; the
+demo on its own bundle; the tree clean and pushed; Claude's weekly limit
+until 23:00. THE ROSTER: RUNNING one (the spec lane on the folds).
