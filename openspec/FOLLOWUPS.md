@@ -36116,3 +36116,50 @@ three exports, the converted spec, the helper's own spec, the mutants;
 nought lines under `web/src`; the whole unit suite once by its exit
 code): the master lands the spec from the second and the implementation
 from the third. The reviewer archived. IN FLIGHT: two.
+
+## Beat (10:47, Dec 13): THE WEB CELL's SPEC LANDED (22db5fbc: round 1's three folds verified on the staged tree) AND ITS IMPLEMENTATION LANDED (e2e1ecce: nought lines under `web/src`); THE FLAKE GONE BY MEASURE (the whole web unit suite exit nought at 5360 cells; the two-file shape nought hijacks in ten); its code review opened; THE RELEASE TIP's TRAIN started (precut5 on e2e1ecce)
+
+THE LANE's THIRD COMMIT (the implementation, on the folds' second): the
+helper's three exports (the mount's own store, its toasts, the drain
+that dismisses every toast a mount armed); the converted spec (every
+bare store read replaced: nought left by grep); the helper's own spec
+(the immunity; the drain cancelling every armed timer, observed by the
+active store staying the mount's after the old timer's expiry; the
+point-in-time nature). THE ORACLES, BEFORE AND AFTER (the lane's): alone
+with a 300 ms post-mount delay: before one of three red, after FIVE OF
+FIVE green; the two-file shape: before nine of ten hijacks, after
+NOUGHT of ten; THE WHOLE WEB UNIT SUITE by its exit code: NOUGHT: 323
+files, 5360 cells (the cell's count grown by the helper's pins). FIVE
+MUTANTS red by the lane's replay and restored (a key wired in the
+PRODUCT to push a toast: the cell red: the pin still proves the keys
+inert; the old bare read restored with the drain dropped: the exact
+assertion red; the drain reduced to wiping the array without
+dismissing: the timer still armed and hijacking; the drain dropped from
+the spec's afterEach: a later cell red deterministically; the helper's
+store argument dropped: both immunity pins red). THE MASTER's GATES AT
+THE TWO LANDINGS (each by its own word): the folds on the staged tree
+(the design's sentence once; the harness delta's new-and-converted
+clause once; the strategy delta free of the hook and the test-file
+name: nought and nought); the deltas check rc NOUGHT with nought failure
+lines (twice: at the spec's landing and the implementation's); validate
+strict; the vocabulary; typos at two; nought bare store reads in the
+converted spec; the helper's three exports present; eslint on the three
+files; the types (the vitest project) at nought errors; the two spec
+files twice green (54 cells each run); the law specs green (124 and one
+skipped); nought overlap since the base; nought outside the change's
+directory and `web/tests`. LANDED: the spec (22db5fbc: five files, 617
+lines); the implementation (e2e1ecce: four files, +189/-34, nought
+`web/src`). THE CODE REVIEW OPENED (GLM-5.4: at least four of the five
+mutants of its own; the drain's point-in-time contract against any cell
+whose handler could push late; `piniaOf` after the unmount measured;
+the nineteen returned specs ranked by their timer shapes for the
+ledger: the three most flake-prone named, not fixed). THE RELEASE TIP's
+TRAIN precut5 STARTED on e2e1ecce (every landing of the last two days
+beneath it: the attachment fix, the gates batch's five rounds, the
+runner-exposed batch, the micro, the mechanics batch, this change): the
+landing check, then the whole battery under UTC: THE TIP THAT WILL BE
+CUT, CHECKED WHOLE. THE ROSTER: RUNNING one (the code review on 5.4);
+the lane parked. IN FLIGHT: two (the gates batch: approved, awaiting
+the PR's proof; this change: in review). THE BOARD otherwise unchanged:
+the PR waiting on the owner's billing (the twenty-second hour); Claude's
+weekly limit until 23:00 (the wake at 23:27).
