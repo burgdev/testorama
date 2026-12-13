@@ -35591,3 +35591,5 @@ is NOT clean by exit code: both reds are the batch's own items: THE
 TRAIN RUNS AGAIN on the tip that carries the batch. THE ROSTER: RUNNING
 two on GLM-5.4 (the batch's lane on its fix round; the reviewer on item
 3). IN FLIGHT: two.
+
+## Beat (03:07, Dec 13, the board): NOTHING CHANGED but the mechanics batch's two lanes writing (the spec lane on its fix round of four defects; the reviewer on item 3); no landing; the PR waiting on the owner's billing (the twelfth hour); the box idle; the demo on its own bundle; the tree clean and pushed; Claude's weekly limit until 23:00; no usage limit on the GLM pool
