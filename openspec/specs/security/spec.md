@@ -73,12 +73,35 @@ project segments, stored widget options) covering %-encodings, path
 normalization, traversal, suffix tricks, backslashes, unicode folds,
 null bytes and overlong UTF-8 — each row declaring its honest answer
 class, with byte-identity to the canonical miss where applicable and
-over-blocking guards (legitimate refs still serve).
+over-blocking guards (legitimate refs still serve). Storage keys and JSON upload filenames SHALL obey the same
+cross-platform containment law (`fix-codeql-first-sweep`): `storage.ValidateKey` SHALL reject backslashes, NUL bytes, and Windows
+drive or volume prefixes (`filepath.VolumeName` plus an OS-independent
+ASCII `<letter>:` check) alongside empty, absolute, `.`, and `..`
+segments; `storage.FS.path` SHALL wrap BOTH the `blobKeyHash` fanout
+branch and the generic branch in a single post-join containment check
+strictly beneath the cleaned storage root (`filepath.Rel` and root-prefix
+check that does not double the separator when `cleanRoot` already ends in
+`filepath.Separator`, such as `/` or `C:\`); and
+`Server.decodeJSONResults` (single-object and array arms) SHALL normalize
+client-supplied result ids through `sanitizeUploadName`, matching the
+multipart and zip decoders.
 
 <!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
 #### Scenario: Attack table rejects every hostile ref
 - **WHEN** the standing attack table runs against the ref grammars (files refs, tracker names, and friends)
 - **THEN** every hostile entry is rejected by the grammar under test
+
+#### Scenario: Storage keys and JSON uploads reject cross-platform traversal
+- **WHEN** a storage key carries a backslash, NUL byte, or Windows drive
+  prefix (such as `p/demo/l/r1/raw/..\..\escape.txt`, `C:/Windows/Temp/x`,
+  `C:foo.txt`, or `a\x00b`), or a JSON result upload carries internal
+  traversal segments or backslashes in `uuid` (such as `a/b/../../c` or
+  `a\..\b`)
+- **THEN** `storage.ValidateKey` rejects the hostile key, `storage.FS.path`
+  enforces root containment across both the blob-fanout and generic
+  branches without doubling a root trailing separator, and
+  `Server.decodeJSONResults` normalizes the result id through
+  `sanitizeUploadName` before storage
 
 ### Requirement: A hostile snapshot corpus stands against the importer
 The repository SHALL carry a corpus of malicious snapshot bundles run
@@ -295,6 +318,16 @@ parse time BEFORE the house's chart theme tokens (`textStyle`,
   image-URL refusal, plus shape-probed `application/json`) across
   `CSP=none`, `CSP=go`, and `CSP=nginx`.
 
+Server-side HTML error rendering and remote directory-listing parsing
+SHALL uphold the same untrusted-input posture (`fix-codeql-first-sweep`):
+`Server.serveUIShell404` SHALL escape the reflected request path
+(`r.URL.Path`) with stdlib `html.EscapeString` inside `<code>` while
+keeping verbatim JSON quotes for the constant-message error payload inside
+`<pre>`, and `importfmt.parseListing` SHALL admit listing anchors only
+through an explicit `http`/`https` and same-scheme allowlist
+(`resolved.Scheme` equal to `base.Scheme` and `resolved.Host` equal to
+`base.Host`, case-insensitively) instead of a scheme prefix denylist.
+
 #### Scenario: Script in a test name
 - **WHEN** a result named `<img src=x onerror=alert(1)>` is ingested and
   viewed
@@ -376,6 +409,21 @@ parse time BEFORE the house's chart theme tokens (`textStyle`,
   `path://` symbols remain allowed, and plain `application/json`
   attachments that do not match `looksLikeEchartsOption` continue
   rendering as text without refusal
+
+#### Scenario: Remote directory listing rejects non-HTTP and cross-scheme anchors
+- **WHEN** `importfmt.parseListing` parses an HTML listing under an `http:`
+  base URL containing opaque or authority-bearing `data:`, `vbscript:`,
+  `JAVASCRIPT:`, or cross-scheme `https:` anchors targeting the same host
+- **THEN** every non-HTTP and cross-scheme anchor is dropped, while
+  same-scheme `http:` and relative child anchors continue to resolve
+
+#### Scenario: Browser 404 page escapes reflected path while keeping JSON error payload quotes
+- **WHEN** a browser requests an unknown shell path carrying HTML markup
+  or quote characters
+- **THEN** `Server.serveUIShell404` escapes `r.URL.Path` via
+  `html.EscapeString` inside `<code>`, preserves literal JSON quotes for
+  the constant-message error payload inside `<pre>`, and emits `uiBaseCSP`
+  and `X-Content-Type-Options: nosniff`
 
 ### Requirement: Safe URLs in links
 The SPA SHALL only render links whose scheme is allowed. Every `href`/`src` built from data (link templates, tracker links,
@@ -646,7 +694,20 @@ as a product file's, its fixture suppressed inline with the fixture
 named). An integer conversion of an input from outside the function
 (an archive's bytes, a request's size, a token's bytes, a filesystem's
 signed counts (a BSD `Bavail`)) SHALL be bounded by a check with a test, and a conversion
-bounded by construction SHALL be suppressed with the bound stated.
+bounded by construction SHALL be suppressed with the bound stated. Where CodeQL flags a guarded check because the bound or allowlist is
+indirect, the guard SHALL be expressed directly so the analysis sees it
+without a suppression (`fix-codeql-first-sweep`): `units.ParseBytes` SHALL
+guard BOTH its fractional path (`math.IsInf(total, 0) || total >=
+float64(math.MaxInt64)`, preventing IEEE-754 rounding of `MaxInt64` to
+`2^63` from wrapping to a negative `int64`) and its integer path
+(`n > math.MaxInt64` before `math.MaxInt64/mul`); `metrics.mergeDims`
+SHALL clone via `maps.Clone` rather than passing summed map lengths into
+`make`; `query.parseOrder` SHALL assign literal `"ASC"`/`"DESC"` constants
+in its direction switch; `config.ValidateOrgRouting` SHALL explicitly
+refuse protocol-relative `//` and `/\` path prefixes; and
+`server.newOrgRouting` SHALL refuse backslash prefixes and collapse extra
+leading `/` characters to a single `/` prefix (hardening hand-built
+configs).
 
 #### Scenario: Unjustified suppression
 
@@ -724,6 +785,23 @@ bounded by construction SHALL be suppressed with the bound stated.
 - **THEN** `just lint` reports the gosec G101 finding unless the
   fixture is made un-credential-shaped or suppressed inline with the
   fixture named, never through an exclusion of test files
+
+#### Scenario: Fractional byte-size boundary refuses IEEE-754 overflow
+- **WHEN** `units.ParseBytes` parses a fractional size whose float value
+  reaches or exceeds `float64(math.MaxInt64)` (such as
+  `9223372036854775296.5b`, `9223372036854775807.5b`, or
+  `8388607.999999999999999tb`)
+- **THEN** `units.ParseBytes` returns an overflow error and zero bytes
+  rather than wrapping to a negative `int64`, while values below the
+  boundary (`9223372036854774784.5b`, `9223372036854775807b`, `1.5mb`)
+  continue to parse cleanly
+
+#### Scenario: Org path-prefix validation rejects protocol-relative prefixes
+- **WHEN** `config.ValidateOrgRouting` or `server.newOrgRouting` receives
+  a prefix carrying `//` or `/\`
+- **THEN** `ValidateOrgRouting` refuses both `//` and `/\` with an error,
+  and `newOrgRouting` refuses backslash prefixes (`prefix == ""`) and
+  collapses extra leading slashes to a single `/` prefix
 
 ### Requirement: Secret scanning
 Secret scanning SHALL run on every PR over the PR's commits, and
@@ -816,12 +894,39 @@ the tool expects it: an inline suppression with a reason, a
 `.semgrepignore`/`.gitleaks.toml` entry with a comment, an
 osv-scanner/govulncheck ignore entry with a reason and a review-by
 date, or a CodeQL dismissal with a reason. `docs/how-to/security-scanning.md`
-SHALL describe this policy.
+SHALL describe this policy. Repository-scoped CodeQL exclusions SHALL live in
+`.github/codeql/codeql-config.yml` wired into `.github/workflows/security.yml`'s
+`Initialize CodeQL` step (`config-file`), with `paths-ignore` restricted
+strictly to non-shipped trees (`openspec/**`, `internal/script/bench/**`,
+and `web/tests/**`, each single-quoted in YAML with its reason comment and
+excluding zero shipped code) and `query-filters` excluding
+`go/log-injection` with a comment stating the invariant (structured
+`log/slog` handlers quote/escape both messages and attribute values, so
+forged log lines are impossible; re-enable if an unstructured raw-line
+logger is ever introduced). False-positive CodeQL alerts whose runtime
+guard the analysis cannot model across transports or struct fields (the
+six `go/request-forgery` importer alerts guarded by `netguard.Guard`,
+`guardedImportClient`, and `importfmt.underRoot`, plus the two
+`go/bad-redirect-check` `*Server` taint smears in `storage.ValidateKey`
+and `importfmt.safeRel`) SHALL be dismissed by the owner in GitHub Code
+Scanning UI after merge (PR-only alerts cannot be dismissed before merge)
+and documented alongside the CodeQL config in `DEVELOPMENT.md`
+(`Security gates`, the active docs location after `fix-repo-layout`)
+(`fix-codeql-first-sweep`).
 
 #### Scenario: Expired accepted vulnerability
 - **WHEN** an osv-scanner ignore entry passes its review-by date
 - **THEN** `just security` fails until the entry is renewed with a new
   reason or removed
+
+#### Scenario: CodeQL config limits exclusions to non-shipped paths and structured logging
+- **WHEN** CI initializes CodeQL from `.github/workflows/security.yml`
+- **THEN** `Initialize CodeQL` loads `.github/codeql/codeql-config.yml`
+  alongside `queries: security-extended`, ignoring only `'openspec/**'`,
+  `'internal/script/bench/**'`, and `'web/tests/**'`, excluding only
+  `go/log-injection` with its re-enable comment, leaving `web/src/**` and
+  all shipped Go packages scanned, and recording the eight post-merge UI
+  dismissals in `DEVELOPMENT.md`
 
 ### Requirement: Cross-tenant route matrix
 A test SHALL enumerate every operation in `api/openapi-v1.json` and

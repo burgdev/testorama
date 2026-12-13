@@ -15,9 +15,7 @@ reorganization); requirement wording is unchanged.
 - `failure-projection` — 3 requirements — ingest-time projections: message_key, defect_id snapshot, the AI-verdict contract
 - `import-formats` — 2 requirements — JUnit and Allure 3 import formats
 - `volume-watcher` — 1 requirement — server-side volume ingest
-
 ## Requirements
-
 ### Requirement: Idempotent ingest
 Uploads SHALL be idempotent per (test run, filename) + content hash; changed content for the
 same filename stores a new immutable raw version without double counting.
@@ -25,6 +23,7 @@ same filename stores a new immutable raw version without double counting.
 #### Scenario: Re-upload identical batch
 - **WHEN** the same results directory is uploaded twice to the same test run
 - **THEN** counters are unchanged and the second response reports no-op per file
+
 ### Requirement: Format registry with allure2 and JUnit
 
 The ingest format registry MUST parse allure2 and JUnit inputs across
@@ -43,6 +42,7 @@ two registries share result identities but not sniffing logic.
 - **WHEN** results arrive via remote import instead of batch upload
 - **THEN** they pass the same parsing, dedupe, and testrun-resolution
   path as batch results
+
 ### Requirement: Test run resolution and finish
 
 Uploads MUST carry a resolvable external_ref (else 400 with guidance);
@@ -107,6 +107,7 @@ dead tx; 6 of 8 concurrent first-sighting uploads answered 500.)
 - **THEN** the response is 503 with a stable machine code and
   `Retry-After` — any non-CLI client (curl, CI plugin, reporter) can
   retry honestly
+
 ### Requirement: Raw storage
 Uploaded file bytes SHALL be staged to the run's raw plane append-only (immutable
 versions, registry hash always matching bytes) — with the single-copy + single-record
@@ -160,6 +161,7 @@ blob plane's refcount sweep owns those bytes — one copy, one TTL).
   untouched (refcount-governed), while raw-keyed rows delete their objects as
   before; registry-skipped files contribute nothing to the sweep (no row, no
   object — nothing leaks)
+
 ### Requirement: Upload lease (the uploader handshake)
 
 A live test run SHALL support an upload lease — a per-run "an uploader
@@ -204,6 +206,7 @@ heartbeat timeout (one inactivity law, one knob).
   finish included) and never resurrects a dead session into a
   live-forever run; on a finished run nothing changes (straggler
   semantics unchanged)
+
 ### Requirement: Lease lapse is honest
 
 A lease that stops being refreshed SHALL go cold after the grace window
@@ -226,6 +229,7 @@ as long as its uploader keeps the lease refreshed.
 - **WHEN** a live leased run's last batch is older than the heartbeat
   timeout but its lease was refreshed within the grace
 - **THEN** the finisher leaves the run live (lease refresh is activity)
+
 ### Requirement: The result writer resolves failure texts through the dictionaries
 
 The ingest write path SHALL resolve every non-empty result
@@ -254,6 +258,7 @@ tables).
 - **WHEN** a later run repeats a message an earlier run already stored
 - **THEN** the dictionary insert conflicts away and both runs' results
   reference the one row
+
 ### Requirement: Per-run upload content dedup
 
 The direct upload path SHALL skip a result file whose content hash
@@ -272,6 +277,7 @@ response), and SHALL land files with new content normally.
 - **WHEN** a result file carries changed content (different status,
   timing, or message) for a case already in the run
 - **THEN** it lands as a new result and renders as a retry
+
 ### Requirement: The duplicate collapse repair
 
 A repair command SHALL collapse content-identical result rows within
@@ -306,6 +312,7 @@ nothing, events included.
 
 - **WHEN** the repair runs in dry-run mode
 - **THEN** no rows are hidden and no outbox rows are written
+
 ### Requirement: File-derived properties land from every batch
 
 `environment.properties` (and every file-derived property source) MUST
@@ -345,6 +352,7 @@ import would. Wrapper executor context still claims its keys on arrival
   (a CI retry reusing the run)
 - **THEN** the `source=file` rows update in place (the existing DO
   UPDATE law), one row per (testRun, key, source)
+
 ### Requirement: Batch size cap
 
 The server SHALL cap the number of files one ingest batch may carry
@@ -384,6 +392,7 @@ on the instance, and grows the WAL un-checkpointable mid-transaction.
   retries once; a single result+attachment unit larger than the cap
   fails with guidance (raise the server cap or split the directory)
   instead of looping
+
 ### Requirement: Landed-hash probe (the resume seam)
 
 The server SHALL answer a content-hash probe for a testrun: given a
@@ -435,6 +444,7 @@ chunks are transmitted.
 - **THEN** the uploader degrades to today's idempotent full re-POST
   (server-side dedupe absorbs it) — resume is an optimization, never
   a requirement
+
 ### Requirement: Pushed projects resolve a space
 
 The system SHALL resolve a newly minted project's space at push time:
@@ -460,6 +470,7 @@ naming the spaces.
 - **WHEN** a user belonging to multiple spaces pushes without an
   explicit space
 - **THEN** the push fails with an error naming the spaces
+
 ### Requirement: SQLite lock contention surfaces as 503 Retry-After, never 500
 The ingest plane SHALL classify SQLite lock contention (SQLITE_BUSY, the
 517 snapshot form) distinctly from internal errors: a busy-class failure
@@ -487,6 +498,7 @@ server fault.
 - **THEN** the pass retries in place, and a residual busy records a
   `busy` outcome (warn-level, counted) rather than `error` — the next
   tick retries naturally and operators do not page on lock contention
+
 ### Requirement: Lone re-send of linked attachment bytes is a blob-plane noop
 
 The ingest staging SHALL treat an attachment-class file (parsed as
@@ -521,6 +533,7 @@ hash collisions with linked attachments.
   row in the testrun
 - **THEN** it lands via the raw path with its registry row, exactly
   as before
+
 ### Requirement: Batch retry-chain seeding is O(distinct cases), not O(run rows)
 The batch transaction's per-case retry-chain seeding (each new result's `retry_of` pointing at the case's current latest result in the same testrun) SHALL be
 resolved with queries whose cost is bounded by the batch's distinct cases — batched IN-list
@@ -534,7 +547,6 @@ Rationale (Block 5 B5-01c, the FABLE-DECIDED correction): the
 per-testcase fan is the prime suspect behind the unchunked 50k batch's
 ~5.5× blowup at 50k distinct cases vs 9k; every seam slimmed compounds
 across every chunk of every upload.
-
 
 #### Scenario: A chunked 50k run holds a flat per-chunk budget
 
@@ -553,6 +565,7 @@ across every chunk of every upload.
   the per-case probe resolved it (the `is_latest` flag is the
   visible-chain law's marker — a hidden row never becomes the retry
   target)
+
 ### Requirement: URL as an upload source
 The `testo upload` command MUST accept an HTTP(S) URL as the source. The
 client MUST resolve the location shape — single archive (zip/tar.gz),
@@ -610,6 +623,7 @@ zip.
 - **WHEN** the location matches no registered format and none is forced
 - **THEN** the command exits non-zero with a classification error naming
   what was probed
+
 ### Requirement: Pluggable import formats
 
 Import formats MUST live in a registry keyed by format ID. Core MUST
@@ -631,6 +645,7 @@ API body field stays `format`.)
 - **WHEN** a plugin registers an import format with an ID
 - **THEN** `--format <id>` resolves to it and its results ingest like any
   other format
+
 ### Requirement: Attachment size gate
 
 Imports MUST accept a max-attachment size in human units (b/kb/mb/gb/tb,
@@ -649,6 +664,7 @@ gate alone.
 
 - **WHEN** `--max-attachment 10` is given
 - **THEN** the cap is 10 MiB
+
 ### Requirement: Report snapshot artifact
 
 `--include-report` MUST preserve the fetched location as a zip artifact
@@ -663,6 +679,7 @@ document).
 - **WHEN** an import with `--include-report` completes
 - **THEN** the testrun exposes a downloadable report-snapshot artifact
   whose bytes round-trip to the original location
+
 ### Requirement: Server-side remote import job
 
 The run-scoped route (`POST /api/v1/projects/{p}/testruns/{ref}/remote-import`, `{ref}` = external_ref of an existing run) SHALL keep its existing behavior; both routes SHALL share the enqueue validation, the job machinery (late `TestRunID` binding), and the finish semantics (default finish, reason implicit-batch; `finish:false` keeps the run live — the job, never a mid-stream batch, owns the finish).
@@ -671,6 +688,7 @@ The run-scoped route (`POST /api/v1/projects/{p}/testruns/{ref}/remote-import`, 
 
 - **WHEN** a remote import is enqueued on the run-scoped route
 - **THEN** the job binds the named run exactly as before (explicit-bind path), and its status answers on both the run-scoped and project-scoped status routes while the serving process owns the job in memory
+
 ### Requirement: SSRF guard on server-side fetches
 
 Server-side imports MUST deny private destinations by default (loopback,
@@ -678,7 +696,12 @@ link-local, RFC1918, ULA, IPv6-mapped), MUST re-check the resolved IP
 before connecting (DNS rebinding), and MUST follow only same-host
 redirects. Credentials MUST be server-held and referenced by name; raw
 secret values MUST NOT be accepted in requests. Opt-in via config
-explicitly allows private hosts.
+explicitly allows private hosts. The deprecated Teredo IPv6 prefix (`2001::/32`) SHALL be refused
+outright in `netguard.deny6` (with the Teredo branch removed from
+`netguard.embeddedIPv4`, while `AllowPrivate` and `AllowHosts` still
+override `deny6`), closing RFC 4380 XOR-obfuscated client IPv4 octets
+(`^b[12..15]`), raw trailing octets (`b[12..15]`), and private Teredo
+server IPv4 addresses (`b[4..7]`) alike (`fix-codeql-first-sweep`).
 
 #### Scenario: Private destination refused
 
@@ -712,6 +735,14 @@ explicitly allows private hosts.
   schema
 - **THEN** the API rejects it with the known-field list instead of
   silently dropping them
+
+#### Scenario: Teredo 2001::/32 destinations refused outright
+- **WHEN** `netguard.Guard.CheckIP` evaluates any Teredo `2001::/32`
+  address — including RFC 4380 XOR-obfuscated loopback (`80ff:fffe`),
+  link-local metadata (`5601:5601`), private Teredo server IPv4
+  (`2001:0000:7f00:0001:...`), or raw trailing loopback (`...7f00:0001`)
+- **THEN** the guard refuses the destination with `KindPrivateIP`
+
 ### Requirement: Idempotent re-import
 
 Re-importing the same URL MUST re-produce identical result identities;
@@ -723,6 +754,7 @@ state imported/deduped counts.
 - **WHEN** the same location imports twice
 - **THEN** no duplicate results appear and the second report counts them
   as deduped
+
 ### Requirement: Project-scoped import identity
 
 `POST /api/v1/projects/{p}/remote-import` SHALL accept an import with no run named and resolve the testrun identity server-side in tier order: an explicit body `ref` (resolve-or-create, the batch-lane ref semantics), else the report's executor context (`buildName`+`buildOrder` → `job#buildOrder`, probed from the classified source before the stream so a late-batch executor cannot be missed), else a server-assigned ref `UP-<8hex>` = hex(sha256(normalized-url))[:8]. The `UP-` prefix SHALL mark server-assigned provenance as a convention, not a reserved namespace.
@@ -755,6 +787,7 @@ The enqueue's project gate SHALL carry the same auto-create awareness the batch-
 
 - **WHEN** the same executor-less URL is imported twice with no ref
 - **THEN** both jobs resolve the same `UP-<8hex>` ref and land on ONE run, the second import deduping every file
+
 ### Requirement: Returned-ref contract
 
 The project-scoped job status GET (`GET /api/v1/projects/{p}/remote-import/{id}`, ownership bound by project — the run id is not knowable before the first batch resolves it) and the final SSE `import.progress` done frame SHALL carry the resolved-or-assigned `ref` explicitly; the 202 SHALL carry it when the explicit tier made it known at enqueue. The CLI ref-less URL upload SHALL print the completion line naming the ref and the `--testrun-ref` reuse.
@@ -763,6 +796,7 @@ The project-scoped job status GET (`GET /api/v1/projects/{p}/remote-import/{id}`
 
 - **WHEN** a project-scoped import reaches done
 - **THEN** the project-scoped status GET and the done frame both answer the same `ref` (and `testrunId`), and a wrong-project status read answers the same 404 envelope as an unknown job id
+
 ### Requirement: URL normalization for assigned identity
 
 The assigned-ref hash input SHALL normalize the URL: scheme and host lowercased, default ports (`:80`/`:443`) dropped and non-default ports kept, the path kept as-is (case-sensitive, never slash-folded), the query re-encoded with sorted keys and values, and the fragment dropped.
@@ -771,6 +805,7 @@ The assigned-ref hash input SHALL normalize the URL: scheme and host lowercased,
 
 - **WHEN** two URLs differ only by host case, default port, or query parameter order
 - **THEN** they mint the same `UP-` ref; URLs differing by path case, trailing slash, or query values mint different refs
+
 ### Requirement: Ref-optional CLI URL uploads
 
 `testo upload <URL>` SHALL accept the omission of `--testrun-ref` by enqueueing the project-scoped server job and polling it to completion (gentle poll backoff; the overall wait bounded by `--job-timeout`, default 30m, `0` = unbounded), printing the resolved ref; `--testrun-ref` SHALL remain required for `--results-dir` uploads. Client-held request headers — `--header` flags and `TESTORAMA_IMPORT_HEADER_<NAME>` env entries alike — SHALL be refused on the ref-less lane (the server fetches; secrets never cross the API); on interrupt or timeout the CLI SHALL say the server job continues and that re-running the same command converges on the same run.
@@ -784,6 +819,7 @@ The assigned-ref hash input SHALL normalize the URL: scheme and host lowercased,
 
 - **WHEN** the server job stays `running` past `--job-timeout`
 - **THEN** the CLI exits naming the job id and the status route to re-check, stating that the server job continues — never implying the import died
+
 ### Requirement: Ref salting opt-in
 
 The server SHALL support a boot-time imports.ref_salt_url (default false) and a per-project override: when active, tier-2 (executor-derived) refs are salted as <job>#<order>@<8hex> (the normalized-URL sha256 prefix - the same hash tier 3 mints). Explicit refs and UP- assignments SHALL NOT be salted. Same-URL imports converge under the salt; distinct artifact URLs split branch collisions.
@@ -794,6 +830,7 @@ The server SHALL support a boot-time imports.ref_salt_url (default false) and a 
 - THEN the two imports land as distinct runs (different salts)
 - WHEN the same URL is re-imported
 - THEN the runs converge (deterministic salt)
+
 ### Requirement: Failed imports finalize landed work
 
 A remote-import job that fails after at least one batch landed SHALL finalize its run (lifecycle finished, reason implicit-batch, honest landed counts). A failure before any batch landed SHALL leave no run. finish:false SHALL be honored on the failure path.
@@ -801,6 +838,7 @@ A remote-import job that fails after at least one batch landed SHALL finalize it
 #### Scenario: mid-stream failure finalizes with honest counts
 - WHEN a job fails after N batches landed
 - THEN the run is finished with those counts and a healed re-import converges to completeness
+
 ### Requirement: Static-host known path set
 Static report hosts MUST serve a discoverable report vocabulary: the location's listing
 surface MUST enumerate the report vocabulary the import formats read:
@@ -829,6 +867,7 @@ attachment bytes remain reachable by reference only.
   (from the environment widget), and the run's property rows carry the
   executor facts (executor source) and the environment keys (file
   source)
+
 ### Requirement: Bounded concurrent walk fetches
 The import's walk-based fetches (directory listing walks and the report formats' per-file fetch passes) MUST fetch
 files through a bounded worker pool — default 6 workers, operator-tunable via
@@ -866,6 +905,7 @@ emitting.
 - **THEN** a byte-claim damper degrades the pool toward fewer
   in-flight fetches (the streaming lane's batch-bounded memory story
   holds; the per-file fetch cap remains absolute)
+
 ### Requirement: Total-byte cap lanes
 The import total-byte cap (`imports.max_total_mb` / `--max-total`) MUST
 be SOFT for attachments: results and perf files always land; once the
@@ -904,6 +944,7 @@ carry guidance naming `imports.max_total_mb` and `--max-total`.
   measured the attachment split, and the result bytes stay in-cap
 - **THEN** the job proceeds, the preflight event carries the soft-cap
   warning, and the import lands with soft attachment skipping
+
 ### Requirement: Progress result dimension
 Preflight estimates and import progress MUST carry a RESULT dimension
 alongside the file/byte counters (transport truth): the estimate
@@ -921,6 +962,7 @@ file-kind projection.
 - **THEN** the projection carries ~N as the RESULT dimension, the file
   total stays unknown, and progress lines read `↓ N files · ~R test
   results (B)` — never `↓ N/~R files`
+
 ### Requirement: Transient fetch retry
 Per-file fetches MUST retry TRANSIENT transport failures a bounded
 number of times (default 3 attempts, exponential backoff, Retry-After
@@ -939,6 +981,7 @@ statuses — MUST fail immediately without retry.
 - **WHEN** a fetched file answers 404
 - **THEN** the fetch fails fast with the typed not-found error — exactly
   one request, no retry
+
 ### Requirement: Resumable large-artifact uploads
 Large artifacts SHALL upload through a tus-protocol endpoint (embedded tusd)
 with byte-level resume, checksum verification, and staged completion into the
@@ -954,6 +997,7 @@ files continue on the batch path.
 - **WHEN** a results batch of 30 small JSONs uploads
 - **THEN** it uses the existing batch POST unchanged (journal retry, idempotent
   upserts)
+
 ### Requirement: Completion-pool lifecycle
 The tus completion consumer SHALL run on the server's lifecycle context
 (worker pool over tusd's completion events): cancellation stops accepting
@@ -978,6 +1022,7 @@ canceled context.
 - **WHEN** the promote fully landed but the context is already canceled
 - **THEN** the staged file is removed anyway — the next boot must not
   re-feed a finished upload through recovery
+
 ### Requirement: Boot-time recovery of completed leftovers
 A server boot over an existing tus staging directory SHALL run a recovery
 pass before the completion pool consumes live events: every staged upload
@@ -1004,6 +1049,7 @@ staging entries (the TTL sweep owns those).
   declared size
 - **THEN** recovery leaves it untouched; the client resumes it through
   the tus protocol (byte-exact HEAD offset across the restart)
+
 ### Requirement: message_key frozen at result insert
 Every test_results row SHALL carry `message_key` written ONCE at insert —
 the hash of status + the first normalized message line, byte-identical to
@@ -1028,6 +1074,7 @@ for genuinely empty messages, never a synthetic catch-all.
   message-tier key at the default config
 - **THEN** both values are identical (the projection is the same hash,
   stored at insert, not a second formula)
+
 ### Requirement: defect_id as the match-time snapshot
 `test_results.defect_id` SHALL be the match-time defect snapshot: written
 only into an empty prior value, frozen at match time like
@@ -1041,6 +1088,7 @@ closes makes the fail no longer known on every surface that computes it.
   resolves D2
 - **THEN** the stored snapshot stays D1 (the guarded update touches only
   empty values)
+
 ### Requirement: The AI-verdict ingest contract
 Results SHALL accept an optional free-text AI verdict + next-action (one
 column, both wire forms accepted — JSON object or bare string, 4KiB bound
@@ -1052,6 +1100,7 @@ runner: Testorama never executes or interprets verdicts.
 - **WHEN** a results file carries aiVerdict as a JSON object
 - **THEN** the file ingests normally with the verdict stored, instead of
   being rejected the way a malformed payload would be
+
 ### Requirement: JUnit import format
 
 The import registry MUST classify and import JUnit XML sources
@@ -1064,6 +1113,7 @@ allure sources.
 - **WHEN** a URL serving `TEST-*.xml` JUnit reports is imported
 - **THEN** results enter the same batch lane as file-based JUnit
   uploads with matching counters
+
 ### Requirement: Allure 3 import formats
 
 The import registry MUST support allure3 output where its shapes
@@ -1094,6 +1144,7 @@ recorded provenance).
 - **AND** the clone read requires a non-zero shared start: two records
   with absent timing (0/0) never read as clones, because dropping a
   possible real retry is worse than counting a duplicate
+
 ### Requirement: Server-side volume ingest
 Mapped results directories SHALL be watched by the server and ingested without
 any CI-side tooling, with settle/debounce batching, quarantine for unparsable
@@ -1105,3 +1156,4 @@ when a volume goes quiet.
 - **THEN** batches ingest as they settle (no client software), the testrun
   auto-finishes when the volume goes quiet per the shared staleness rules, and
   a second replica does not double-ingest (registry lease)
+
