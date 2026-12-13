@@ -61,7 +61,21 @@ cadence count under load or under isolated `-t` execution
 (`fix-test-mechanics-batch-3`, `reportBackgroundLoading.spec.ts`). An integration test SHALL use only resources it owns (a
 temp directory, an ephemeral port, a baseline-copy database, a process
 or container it started) and SHALL NOT depend on a shared server, a
-fixed port, the demo's state directory or a sibling's state. A journey
+fixed port, the demo's state directory or a sibling's state. An integration test that starts a server subprocess SHALL bind `:0`
+directly in the child and read the assigned URL from the child's own
+startup banner rather than probing a port with bind-and-close
+(`freePort`) and polling `/api/v1/health` on the closed port (which
+opens a TOCTOU window where a concurrent package's `httptest.NewServer`,
+such as `cmd/devtool`'s `seedStub`, receives that freed odd ephemeral
+port and catches the neighbour's health probe); an intentional
+dead-to-live retry test that must reuse one address SHALL still wait
+for its own child's startup banner before sending HTTP probes (failing
+fast on early child exit), health checks SHALL verify both child
+liveness and the server's `{"status":"ok"}` JSON envelope, and test
+stubs such as `seedStub` SHALL answer `404` (never `200`) on unknown
+routes while recording the request's `User-Agent`
+(`fix-test-mechanics-batch-4`: `cmd/testorama/*_test.go`,
+`cmd/devtool/seed_scratch_test.go`). A journey
 and a visual test SHALL run against the recipe's scratch server with
 one worker and no retries.
 
@@ -113,6 +127,18 @@ one worker and no retries.
   passes in whole-file, isolated `-t`, shuffled and saturated runs,
   and removing the cadence timer reds the cadence cell instead of
   passing on a network-failure fallback
+
+#### Scenario: A child-server test binds an ephemeral port directly instead of probing and closing one
+- **WHEN** an integration test starts a server subprocess beside
+  concurrent packages binding ephemeral loopback ports in Tier 1
+- **THEN** the child binds `:0` atomically and announces its bound URL
+  on its startup banner before any health probe is sent (an allowlisted
+  fixed-address dead-to-live retry test still waits for its child's
+  banner before probing), health waits fail fast if the child exits and
+  verify the expected health payload, a static guard prevents
+  un-allowlisted bind-and-close server boots, and test stubs return
+  `404` recording `User-Agent` on unknown routes so no stray probe can
+  false-green a neighbour or poison another package's stub
 
 ### Requirement: No oracle waits on a transient state
 
@@ -178,7 +204,20 @@ measured `Quiet` and `Multiple`; each fix is verified under
 `scripts/stress-run.sh` with its `stress:` report line recorded
 (`fix-test-mechanics-batch-3`:
 `TestRemoteImportIdentityExecutorDerived`,
-`TestTriageMuteExpiryAutoLifts`, `TestTrackerWebhookFloodGuardE2E`).
+`TestTriageMuteExpiryAutoLifts`, `TestTrackerWebhookFloodGuardE2E`). Where a server rate-limiter test already has a configurable rate cap
+option (`server.Options.IPRatePerMin`), a throughput-dependent flood
+test against a high production rate (`600/min`, whose `720`-request
+sequential loop fails below `60.0 req/s` under `-race` shards or
+2-vCPU CI runners) SHALL configure a small cap (e.g. `IPRatePerMin: 6`,
+`0.1 req/s` refill, `0.2 req/s` 12-request cliff — 300x margin) and
+pin pre-cap `401` reach, `429` + `Retry-After` + `rate-limited`
+envelope refusal, and cross-IP isolation (`TrustedProxies` +
+`X-Forwarded-For`) while a frozen-clock unit pin verifies the zero
+default installs `auth.DefaultIPPerMin` (`600`)
+(`fix-test-mechanics-batch-4`: `TestIPRateLimitHammerIntegration` in
+`internal/server/it_auth_fixes_test.go`,
+`TestIPRateLimitDefaultZeroUsesDefaultIPPerMin` in
+`internal/auth/auth_fixes_test.go`).
 
 #### Scenario: A budget is read where a kind was expected
 - **WHEN** a test observes a breach kind and leaves a job budget at its
@@ -220,6 +259,24 @@ measured `Quiet` and `Multiple`; each fix is verified under
   barrier-aligned concurrent wave (never a blindly widened literal
   deadline or fixed sleep), and passes under `scripts/stress-run.sh`
   with its `stress:` report line recorded
+
+#### Scenario: A pre-auth rate-limit integration test configures a small cap instead of racing a 600/min refill
+- **WHEN** a pre-auth per-IP rate-limit integration test runs under
+  `-race` shards or a CPU-contended 1–2 vCPU runner where a sequential
+  flood against the production cap drops below the request rate its
+  refill allows
+- **THEN** the integration test configures a small per-IP rate cap
+  (instead of racing the production 600/min refill) so the flood
+  exhausts the burst within a stated wall-clock bound that carries its
+  measured margin (twelve requests against a six-per-minute cap hold
+  a bound of sixty seconds — over 200 times even the 1-core-contended
+  reading, a throughput cliff 300x lower than the production 600/min
+  shape), and
+  verifies pre-cap `401` reach, `429` refusal carrying `Retry-After`
+  and the `rate-limited` envelope, and unthrottled traffic from a
+  second client IP behind the trusted proxy, while a frozen-clock
+  unit pin proves the zero default enforces the production `600/min`
+  cap, keeping the integration test parallel-safe
 
 ### Requirement: A gate or a security-critical oracle is proven red under a named mutant
 
