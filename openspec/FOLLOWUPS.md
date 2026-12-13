@@ -37606,3 +37606,79 @@ aboard), the archives (the guards' change with its reconciliation), the
 final head's run: then the merge and the cut. CLAUDE's weekly limit
 until 23:00 (the wake at 23:27: the batched confirmation of the day's
 train). NO OTHER LIMIT on the GLM-5.4 pool.
+
+## Beat (HELD, Dec 13, ~21:55): A USAGE LIMIT ON THE GLM-5.3 POOL: two reviewers of the batch five's round 2 TERMINATED by the provider mid-work (no quota message in either: the first in its first steps; the second after verifying the three folds, the types, A4 and the bound): THE RE-CHECK PASSED TO THE FALLBACK PROFILE (GLM-5.4) under A19; the reset unknown (no message); the pool probed at the next re-check
+
+THE FACTS: `Spec review: test mechanics batch 5 (r2)` (GLM-5.3): terminated
+(`stopReason=error`) while extracting the record's OLD/NEW blocks; the
+retake (GLM-5.3): terminated after it had verified the three folds
+byte-exact, the typos (two pre-existing: nought new), A4 (66 lines) and
+the unchanged twenty-second bound (`wait.For`'s limit: the quiet of
+100 ms times 200), with its last checks unwritten: NO RECORD either
+time. THE READING: a termination without a quota message twice in one
+hour on one pool: the pool unstable or limited tonight; a third attempt
+risks a third loss. THE RULING (A19's fallback): the re-check round
+passes to GLM-5.4 (the first-round tier: lawful as the fallback when the
+re-check tier is unusable); the ledger records it; Claude's reset at
+23:00 (the wake at 23:27) is the third road if the fallback fails too.
+THE ROSTER: RUNNING one on GLM-5.4 (the round 2 on the fallback).
+
+## Beat (HELD, Dec 13, ~22:20): THE BATCH FIVE's ROUND 2 ON THE FALLBACK: APPROVED-WITH-FOLDS (no logic defect; three exact folds; the arming order proven deterministic; the direct write ruled sound; zero delta edits; no third round); the folds and the implementation with the lane in one turn
+
+THE ROUND 2 (GLM-5.4: the fallback profile under A19 after the five-three
+pool's two terminations; the record written early as briefed): APPROVED-
+WITH-FOLDS. ROUND 1's THREE FOLDS verified byte-exact (eleven of eleven
+OLD blocks absent, eleven NEW present: the counts as the lane reported).
+ITEM 5: THE ARMING ORDER DETERMINISTIC by the reviewer's own search of
+every enqueue caller: the plane's tail is the production caller, fired
+solely by outbox rows reaching the create-on state; the seed's confirm
+is the job's only trigger (the event `defect.created` with the state
+known: a citation corrected by the third fold); the outage armed before
+the seed happens-before that commit and every serve: the live plane can
+never see the healthy stub for this job. THE DIRECT WRITE RULED SOUND
+(both house precedents confirmed verbatim: the plane's transient-error
+test and the mute-expiry test): the window UPDATE never creates, links
+or completes an issue: it removes only the wall-clock backoff wait and
+the load-burned attempt exhaustion: idempotent: an in-flight failure
+finishing after the outage clears handled. THE FAIL-FAST tripwire on a
+succeeded job: sound. THE FOUR MUTANTS each red by construction. THREE
+FOLDS (the reviewer's exact text): the fetch classifier's parse inside a
+`try/catch` failing closed on a malformed entry; the AST guard's
+per-file boundary named honestly (a cross-file renamed barrel re-export
+beyond a per-file AST: nought exist in the repo); the seed's event type
+corrected to `defect.created`. ZERO delta edits. The reviewer archived.
+THE FOLDS AND THE IMPLEMENTATION with the lane in one turn (a third
+commit for the folds; a fourth for the code: the master lands both from
+the branch). THE ROSTER: RUNNING one on GLM-5.4 (the batch's lane). IN
+FLIGHT: two (the guards' change: approved; batch five: in code). THE
+CLOCK: the implementation (the largest of the closing changes: twenty-
+nine files), its code review, the final train with the guards' change
+aboard, the archives, the final head's run: the alpha in the late
+evening or the morning: the owner's call at each step.
+
+## Beat (HELD, Dec 13, 23:07, the board): CLAUDE's RESET HOUR PASSED; THE CONFIRMATION WAKE (23:27) PAUSED by the master: the train it confirms is not complete (batch five in code); THE OPUS CONFIRMATION opens on the event (the train complete: batch five landed and reviewed) with ONE fresh context for the whole; Claude probed with one word
+
+THE FACTS: Claude's weekly limit reset at 23:00; the scheduled wake
+`claude-train-confirmation-1213` (23:27) would have opened the batched
+confirmation of the day's train; the train is NOT complete: batch five's
+implementation is in its lane (twenty-nine files open in its clone: its
+third commit, the round-2 folds, at 420ec432). THE PAUSE FAILED: the
+schedule CLI prints a shortened identifier for the wake and its pause and
+inspect refuse that same identifier (`Schedule not found`): a defect of
+the tooling (queued for the Paseo side: the list must print the full id
+the pause accepts); the wake WILL fire at 23:27 and be answered by a
+ledger line that the train is incomplete. CLAUDE PROBED: one opus request
+answered `OK` at 23:08: the tier is back. THE RULING: one
+confirmation of the WHOLE train beats two of its halves (A19: one fresh
+context: the approved changes' specs, records and diffs): the wake
+PAUSED (the schedule kept, not deleted); the opus lane opens on the
+event: the train complete. THE PROBE: one opus request (`Reply with the
+single word OK`): whether Claude answers tonight: its answer read at
+the next beat. THE BATCH's LANE: running (its folds committed; the
+implementation under way: logs at 23:07). THE PR on 3950b8df (the
+ledger push behind the green `ci`): the fast path at work (9 pass, 14
+skipping, CodeQL's six the one red). THE BOX: up a week, a day and nine
+hours and a half; load three (the lane); /home 80 percent; twelve GiB
+free; the demo 200 on its own bundle; the sleep inhibitor held; two
+stale compile-slot records swept; the tree clean and pushed; the network
+steady this hour.
