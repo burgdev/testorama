@@ -37085,3 +37085,44 @@ the final train runs on the final tip once the SPA sweep's code review
 has ruled. THE PUSH (the fix round and the held beats): the PR's next
 run carries the LIVE CODEQL MEASURE of the fix: eight alerts expected
 (the named dismissals alone).
+
+## Beat (19:20, Dec 13): THE SPA SWEEP's CODE REVIEW APPROVED (zero defects, zero folds; nine of nine mutants red by the reviewer's hand; every builder's round-trip byte-identical to the parent; the pixel waiver CONFIRMED by its own walk of all sixty-six hunks); THE RELEASE TRAIN precut7 started on the tip that carries everything
+
+THE CODE REVIEW (GLM-5.4; the sonnet tier as PRE-REVIEW; on the landed
+commit; under a load of four to twelve with nought run alone: nought
+load-class red): APPROVED. THE MUTANTS REPLAYED: nine of nine red (the
+guard dropped at either input of the flags builder; the raw write
+restored in the board widget's back link; the map kept with the guard
+dropped: the `__proto__` drop proven load-bearing at the router a second
+time; the guard dropped at the two absorbed sites and the compare view's
+filter; the random id restored; the identity escape restored). THE
+GUARD's EDGE KEYS PROBED: a leading space, an upper-case form, a
+trailing space and a legitimate `Constructor` all survive verbatim and
+are inert (the object prototype untouched; nought native text): the
+guard neither trims nor folds case: right. EVERY BUILDER's ROUND-TRIP:
+byte-identical to the parent on legitimate queries (the key order; an
+empty value kept where it was kept and dropped where it was dropped; a
+repeated parameter an array in the one builder that passed arrays and
+the first value in those that did not: as before); the absorbed sites'
+semantics whole (the legacy aliasing; the metric keys; the foreign keys
+kept). THE ID: the framework's id stripped to selector-safe characters
+with the literal prefix: a valid selector always; the arrow key's
+option found and scrolled (probed). THE ESCAPE: the standard one; the
+highlighter's source byte-identical on the nine operators. THE A18
+WAIVER CONFIRMED: all sixty-six hunks walked (sixty-two of key
+filtering, two of the id, two of the escape): NOUGHT template, nought
+style, nought rendered binding or handler changed; nought selector
+anywhere keyed on the old id; no pixel pair taken: the walk and the
+byte-identical round-trips stand for it. THE DELTAS by the assembler's
+exit code at nought (one ADDED, one MODIFIED: every clause and scenario
+true of the landed code); nought spread site touched; the gates green;
+no skip, no widened deadline, no retry. The reviewer archived. THE SPA
+SWEEP awaits its committed-tree check alone. THE RELEASE TRAIN precut7
+STARTED on 8af15a9b: the tree with the gates' six rounds, the Go sweep
+with its fix round, the SPA sweep and every landing of the day: the tip
+that will be cut, checked whole (the Go sweep's re-check of the four-line
+fix runs beside it: a defect there moves the tip and the train again).
+THE ROSTER: RUNNING one on 5.3 (the Go sweep's re-check). IN FLIGHT:
+three (the gates batch: reviewed whole, its close on the PR's ci check;
+the Go sweep: in re-check; the SPA sweep: approved, awaiting the train).
+THE PUSH OF THIS BEAT HELD (the PR's runs on the pushed head).
