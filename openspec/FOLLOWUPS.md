@@ -37168,3 +37168,43 @@ Ingested content is untrusted`), then one push and the final head's
 run, then the owner's merge and the cut. THE ROSTER: RUNNING nought on
 GLM: every lane archived or parked. THE PUSH OF THIS BEAT HELD (the
 PR's runs on the pushed head).
+
+## Beat (19:47, Dec 13): THE OWNER's WORD (`Fix the open issues first`): NOTHING THE ALPHA's NOTES LIST AS A FOLLOW-UP SHIPS UNFIXED; THE PR's WHOLE MATRIX GREEN on the pushed head (26 pass; CodeQL's eight the one red); the first of three closing changes opened (the guards made complete and legible: the CodeQL eight and the scratch listener's bare bind)
+
+THE OWNER's WORD, taken as the master's order: every item the notes list
+under `Risks and follow-ups` is fixed before the merge; the CodeQL eight
+first (the PR's one red check). THE PLAN, BY CLASS AND BY THE CAP OF
+FOUR IN FLIGHT (A14): (1) NOW (the one free slot): the class GUARDS MADE
+COMPLETE AND LEGIBLE: `fix-guards-complete-legible`: the two redirect
+smears made complete (refuse a slash or a backslash anywhere in the
+first segment), the six request-forgery sites made legible IF CodeQL's
+Go library credits a guard shape (the lane reads the library: else the
+dismissal road stands with its reasons and the cost of a query exclusion
+named and refused), and the offline scratch listener's bare bind brought
+under the serve's bind law through the server package's exported guard
+(the fourth mechanics batch's returned item; the thin server's own bind
+in the same section if its shape allows); its spec lane OPENED (GLM-5.4:
+the security tier as PRE-REVIEW; the library's credited shapes quoted
+with their paths; the live measure stated as the acceptance). (2) WHEN
+THE TRAIN FREES TWO SLOTS (the two sweeps' archives): the class TEST
+MECHANICS, batch five: the nineteen specs' conversion to the mount's own
+store with the drain (the helper exists), the security suite's four
+beacon-capture blind spots, the two throughput-oracle MCP tests (the
+cap knob as the hammer fix), the soak's growth oracle on a two-vCPU
+runner (the sweep shard's one red). (3) THE MICRO (the last slot): the
+CLI help's six capitalized `Serve` strings and the generated CLI
+reference. THE TRAIN precut7 on the full tip: its journeys running (the
+builds and the cells green). THE PR on 8af15a9b: THE WHOLE MATRIX GREEN:
+26 pass; the `ci` check SUCCESS (the gates batch's final measure); the
+docker check green; nought pending; CodeQL's check the one red (the
+eight: the named dismissals). THE PUSH OF THIS BEAT: a ledger-only push
+behind a green `ci`: THE FAST PATH's FIRST REAL TEST: the plan job
+should answer `run=false` in seconds and the aggregator succeed with
+the legs skipped: read at the next beat. THE ROSTER: RUNNING one on
+GLM-5.4 (the guards' spec lane). IN FLIGHT: four (the gates batch: its
+proof in; the Go sweep and the SPA sweep: approved, awaiting the train;
+the guards' change: in spec). THE ALPHA's CLOCK: the three closing
+changes land, review and run their train (one train for the three), the
+final head's run: the merge and the cut follow: the estimate now late
+evening. THE OPUS CONFIRMATION at the wake (23:27) reads the day's train
+including these.
