@@ -35812,3 +35812,50 @@ its own bundle (the micro's copy and this guard land on it after the
 train stands); Claude's weekly limit until 23:00 (the wake at 23:27).
 
 ## Beat (05:07, Dec 13, the board): NOTHING CHANGED but the mechanics batch's code review reading and its pre-cut train past its builds (precut3 on 5875fa1c: the web bundle, the types, the Go binary and the plugin built by hand); no landing; the PR waiting on the owner's billing (the sixteenth hour); the box at the train's load; the demo on its own bundle; the tree clean and pushed; Claude's weekly limit until 23:00; no usage limit on the GLM pool
+
+## Beat (05:18, Dec 13): THE MECHANICS BATCH 4's CODE REVIEW: FIX-FIRST on three defects inside the existing zone (a TLS listener leaked on a failed redirect bind; a health probe with no deadline; a banner parser not line-oriented); nine of nine mutants red by the reviewer's own replay; the fix round with the lane
+
+THE CODE REVIEW (GLM-5.4; the sonnet tier as PRE-REVIEW; A9 on the
+LANDED commit in a scratch clone): FIX-FIRST on THREE defects, nought
+folds, nought spec or delta edits needed. NINE OF NINE MUTANTS RED by
+the reviewer's own replay (the guard dropped; the guard after the
+listen with the occupied address answering in-use and the precedence
+pin red; a background context at the redirect call; an alias of the
+freed-port helper in a scratch test; the health status check dropped;
+the stub's unknown route answering 200; a constant bucket key limiting
+IP B; the cap's wiring dropped; the zero cap's default branch dropped).
+THE GUARD's BETWEEN-WINDOW, RULED: all three binds route through the
+helper at eleven nanoseconds; the plain path and the TLS path without
+the redirect are SOUND (the standard library's own close-on-serve:
+reviewed against the server's source: the listener closed even when the
+shutdown wins the race before the listener is tracked; the defers
+unwind in order); THE TLS PATH WITH THE REDIRECT IS NOT: a cancellation
+landing between the two binds makes the second guard refuse and the
+serve returns WITHOUT closing the first listener (reproduced: the TLS
+address cannot be rebound). THE HAMMER TEST: CLEAN: every assertion,
+both trusted proxies, the cleanup order, the parallel safety and the
+companion pin as the spec says; what it LOST (the live exercise of the
+600-a-minute default over HTTP, now split into a tiny cap over HTTP
+and a frozen-clock pin on the default's value) RULED ACCEPTABLE: decided
+in the design and stated in the delta's letter. THE GATES REPLIED: the
+deltas by their exit code at nought; validate; the vocabulary; typos;
+gofmt; vet; the thin client's closure; nought skips, nought widened
+deadlines (the harness's bound one millisecond times fifteen thousand:
+the old ceiling), nought retries. THE THREE DEFECTS (the fix round with
+the lane): (1) `serve.go`'s redirect error path: the TLS listener
+leaks: close it before returning and PIN the address rebindable after a
+failed redirect bind; every other early return between a bound listener
+and its server's ownership read and ruled; (2) the harness's health
+probe: a request with NO deadline on the default client: a stalled
+endpoint hangs the wait past its own ceiling and the wait stops peeking
+the child's exit: a request bound to the remaining bound with a per-
+probe cap, pinned against a STALLED server, the ceiling unchanged; (3)
+the banner parser: not line-oriented: a truncated address on a partial
+read or an earlier line's address (both reproduced): complete
+newline-terminated lines only, anchored on the serve's exact banner
+prefix, with a unit pin for each case. The reviewer archived. THE
+PRE-CUT TRAIN precut3 on 5875fa1c continues (its builds, seeds,
+identity and the a11y cells green): its UTC legs will read the three
+fixed tests on THIS tip; the tip will move with the fix round: the
+train runs once more on the final tip. THE ROSTER: RUNNING one (the
+lane on its fix round, GLM-5.4). TWO changes open.
