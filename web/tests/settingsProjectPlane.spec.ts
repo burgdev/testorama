@@ -18,10 +18,10 @@
  * the answer moves only the snapshot). Each with the held round trip.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises, mount as mountRaw, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { NSelect } from 'naive-ui'
-import { useToastStore } from '@/stores/toast'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -33,14 +33,29 @@ const MetricsSettingsForm = (await import('@/components/settings/MetricsSettings
 const RequirementsSourcesSection = (await import('@/components/settings/RequirementsSourcesSection.vue')).default
 const FilterGroupsEditor = (await import('@/components/settings/FilterGroupsEditor.vue')).default
 
+let pinia: Pinia
+const mountedWrappers: VueWrapper[] = []
+const mount = ((comp: Parameters<typeof mountRaw>[0], opts?: Parameters<typeof mountRaw>[1]) => {
+  const existing = opts?.global?.plugins ?? []
+  const plugins = existing.includes(pinia) ? existing : [...existing, pinia]
+  const w = mountRaw(comp, { ...opts, global: { ...opts?.global, plugins } })
+  mountedWrappers.push(w)
+  return w
+}) as typeof mountRaw
+
 beforeEach(() => {
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   vi.clearAllMocks()
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   // jsdom lacks scrollTo — naive-ui's virtualized menus call it on open
   Element.prototype.scrollTo = () => {}
 })
 afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  drainToasts(pinia)
   document.body.innerHTML = ''
   vi.restoreAllMocks()
 })
@@ -130,7 +145,7 @@ describe('ReportDefaultsForm — the grouping row inherits (W2)', () => {
     expect(puts()).toHaveLength(2)
     expect(puts()[1]![1]).toEqual({ method: 'PUT', body: { values: { grouping_options: ['suites', 'behaviors'] } } })
     // silent on success
-    expect(useToastStore().toasts.map((t) => t.text)).toEqual([])
+    expect(toastsOf(w).map((t) => t.text)).toEqual([])
   })
 
   it('the Manual switch wrote the row, so Inherit DELETEs it (never the dead DELETE of a draft: there is no draft any more)', async () => {
@@ -216,7 +231,7 @@ describe('MetricsSettingsForm autosaves (no mx-save)', () => {
     await flushPromises()
     expect(puts()).toHaveLength(2)
     expect(puts()[1]![1]).toEqual(expect.objectContaining({ body: { mode: 'strict', dims: [{ key: 'branch', class: 'identity' }, { key: 'arch', class: 'identity' }] } }))
-    expect(useToastStore().toasts.map((t) => t.text)).toEqual([])
+    expect(toastsOf(w).map((t) => t.text)).toEqual([])
     w.unmount()
   })
 

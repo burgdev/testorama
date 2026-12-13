@@ -49,9 +49,14 @@ type Options struct {
 	// derivation and the same test-lifecycle rationale as TriageCtx).
 	JobsCtx context.Context
 	// IPRatePerMin overrides the pre-auth per-IP rate cap for the auth
-	// middleware (0 = default 120/min; negative = off - tests with busy
-	// poll loops).
+	// middleware (0 = default auth.DefaultIPPerMin; negative = off - tests
+	// with busy poll loops).
 	IPRatePerMin int
+	// MCPSessionRatePerMin overrides the hosted /mcp plane's per-session
+	// rate cap (<= 0 = default mcpPerMin, 240/min, fail-safe so no caller
+	// can accidentally disable the protocol backstop; > 0 = custom cap for
+	// deterministic rate-limit integration tests).
+	MCPSessionRatePerMin int
 }
 
 // initAuth resolves the auth mode, bootstraps the admin token, builds the

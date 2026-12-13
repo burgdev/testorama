@@ -6,8 +6,10 @@
  * builder owns.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises, mount as mountRaw, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
+import { useToastStore } from '@/stores/toast'
+import { drainToasts, piniaOf } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -63,6 +65,16 @@ const DOC: DashboardDoc = {
   ],
 }
 
+let pinia: Pinia
+const mountedWrappers: VueWrapper[] = []
+const mount = ((comp: Parameters<typeof mountRaw>[0], opts?: Parameters<typeof mountRaw>[1]) => {
+  const existing = opts?.global?.plugins ?? []
+  const plugins = existing.includes(pinia) ? existing : [...existing, pinia]
+  const w = mountRaw(comp, { ...opts, global: { ...opts?.global, plugins } })
+  mountedWrappers.push(w)
+  return w
+}) as typeof mountRaw
+
 function mountEditor(doc: DashboardDoc = DOC) {
   const draft = useDashboardDraft(doc)
   const w = mount(DashboardGridEditor, {
@@ -73,10 +85,15 @@ function mountEditor(doc: DashboardDoc = DOC) {
 }
 
 beforeEach(() => {
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   document.body.innerHTML = ''
 })
 afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  drainToasts(pinia)
   document.body.innerHTML = ''
 })
 
@@ -277,8 +294,7 @@ describe('the keyboard contract (§3.3, the a11y law)', () => {
     expect(draft.draft.value.widgets.map((x) => x.id)).toEqual(['trend1'])
     // the undo toast fired — WITH the action (must-fix 4), and the
     // action's run() restores the widget
-    const { useToastStore } = await import('@/stores/toast')
-    const store = useToastStore()
+    const store = useToastStore(piniaOf(w))
     const toast = store.toasts.find((t: { text: string }) => t.text.includes('Removed Pass rate'))
     expect(toast).toBeTruthy()
     expect(toast!.action?.label).toBe('Undo')

@@ -15,16 +15,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openLayers, popLayer } from '@/components/ui/layers'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import { ApiError } from '@/api/client'
 import { nextTick } from 'vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 import type { DetectionPolicyRead, MeProfile, PolicyCandidate } from '@/api/types'
-import { useToastStore } from '@/stores/toast'
 import type { PolicyDraft } from '@/components/settings/detectionPolicy'
-import { toastsOf, waitForFact } from './helpers/stableFact'
+import { drainToasts, toastsOf, waitForFact } from './helpers/stableFact'
 
 const reads = vi.hoisted(() => ({ get: vi.fn(), candidates: vi.fn() }))
 vi.mock('@/api/detectionPolicy', () => ({ getDetectionPolicy: reads.get, listPolicyCandidates: reads.candidates }))
@@ -101,7 +100,8 @@ const text = (sel: string): string => document.body.querySelector(sel)?.textCont
  *  issue span inside the named InheritableSetting's body, never the foot */
 const issueAt = (key: string): string => text(`[data-testid="inheritable-${key}"] [data-testid="detection-policy-issue"]`)
 const issueAtExists = (key: string): boolean => exists(`[data-testid="inheritable-${key}"] [data-testid="detection-policy-issue"]`)
-const toasts = (): string[] => useToastStore().toasts.map((t) => t.text)
+const mountedPinias: Pinia[] = []
+const toasts = (wrapper: VueWrapper = w!): string[] => toastsOf(wrapper).map((t) => t.text)
 type Call = [string, { method: string; body?: unknown }]
 const put = (): Call[] => apiMock.mock.calls.filter(([, o]) => (o as { method?: string })?.method === 'PUT') as Call[]
 const del = (): Call[] => apiMock.mock.calls.filter(([, o]) => (o as { method?: string })?.method === 'DELETE') as Call[]
@@ -142,6 +142,7 @@ async function mountForm(props: Record<string, unknown> = {}, r: DetectionPolicy
   // one pinia, created, activated, mounted with and read from by name: no later switch of the
   // active pinia (a sibling's beforeEach, a late setup) can land between the capture and the form's setup
   const pinia = createPinia()
+  mountedPinias.push(pinia)
   setActivePinia(pinia)
   const auth = useAuthStore(pinia)
   auth.profile = MAINTAINER
@@ -196,6 +197,7 @@ beforeEach(() => {
 afterEach(() => {
   w?.unmount()
   w = null
+  for (const p of mountedPinias.splice(0).reverse()) drainToasts(p)
   document.body.innerHTML = ''
 })
 

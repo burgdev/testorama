@@ -1693,6 +1693,7 @@ func TestPoolKeepsAWarmChildPerSlot(t *testing.T) {
 // assertions stand alone).
 type procSample struct {
 	VmSizeKB uint64
+	VmRSSKB  uint64
 	Threads  int
 }
 
@@ -1712,6 +1713,8 @@ func sampleProc(pid int) (procSample, bool) {
 		switch f[0] {
 		case "VmSize:":
 			s.VmSizeKB, _ = strconv.ParseUint(f[1], 10, 64)
+		case "VmRSS:":
+			s.VmRSSKB, _ = strconv.ParseUint(f[1], 10, 64)
 		case "Threads:":
 			s.Threads, _ = strconv.Atoi(f[1])
 		}
@@ -1776,19 +1779,72 @@ const soakJobs = 200
 // this host" there and pass: the retire-every-child mutant in pool.go
 // (runJob's `c.retiring` made always true) ran both soaks green with no
 // sample at all (the fix round of 2026-11-28); under the guard it skips.
+// warmLife holds the per-PID /proc/<pid>/status bounds sampled across
+// one warm worker's life in warmSoak.
+type warmLife struct {
+	firstThreads   int
+	maxThreads     int
+	minVS, maxVS   uint64
+	minRSS, maxRSS uint64
+	samples        int
+}
+
+// THE HEADROOM & GROWTH ORACLE CONSTANTS (openspec fix-test-mechanics-batch-5,
+// Item 4 — measured on linux/amd64 via /proc/<pid>/maps across 60+ cgo warm
+// lives on 2 vCPUs and static warm lives):
+//   - warmArenaKB (80 MiB = 81920 kB): one Go heap arena reservation
+//     (65608 kB = 4096 kB [anon: Go: heap] + 61440 kB PROT_NONE [anon: Go:
+//     heap reservation] + 72 kB [anon: Go: immortal metadata]) plus 256–512 kB
+//     of immortal metadata and a 15.4 MiB margin; still rejects any 2-arena
+//     (128+ MiB) virtual-memory leak.
+//   - warmPthreadStackKB (8196 kB): each new OS thread in a cgo-linked build
+//     maps one glibc pthread stack (8192 kB [anon:rw-p]) plus its guard page
+//     (4 kB [anon:---p]). Clamped at warmMaxNewThreads (4) so allowVS runs
+//     from 80 MiB (+0 threads) to 112 MiB (+4 threads), matching the thread
+//     check right below it and still reporting both errors on a simultaneous
+//     thread + VS leak.
+//   - warmRSSGrowthKB (64 MiB): >25x the measured <= 2.5 MiB healthy resident
+//     growth floor (17.0–19.6 MiB cgo, 16.0–17.9 MiB static), catching any
+//     genuine resident heap accumulation even inside one 64 MiB virtual arena.
+const (
+	warmArenaKB        uint64 = 80 << 10
+	warmPthreadStackKB uint64 = 8196
+	warmMaxNewThreads         = 4
+	warmRSSGrowthKB    uint64 = 64 << 10
+)
+
+// checkWarmLife evaluates the headroom, address-space growth, resident-memory
+// growth, and thread-count invariants for one warm worker life.
+func checkWarmLife(pid int, l warmLife) []string {
+	const needFree = WorkerHeapSoft >> 10    // kB
+	const boundKB = WorkerAddressSpace >> 10 // kB
+	var errs []string
+	// a worker cannot hold more than the kernel allows it: no wrap
+	free := boundKB - min(l.maxVS, boundKB)
+	if free < needFree {
+		errs = append(errs, fmt.Sprintf("worker %d reached %dMB of its %dMB address-space bound: %dMB left, under the GC's soft heap line (%dMB) — the runtime's reservation or the thread stacks are eating the ceiling", pid, l.maxVS>>10, boundKB>>10, free>>10, needFree>>10))
+	}
+	newThreads := min(max(0, l.maxThreads-l.firstThreads), warmMaxNewThreads)
+	allowVS := warmArenaKB + uint64(newThreads)*warmPthreadStackKB
+	if grew := l.maxVS - l.minVS; grew > allowVS {
+		errs = append(errs, fmt.Sprintf("worker %d's address space grew %dMB job over job (%d samples, +%d threads, allow %dMB): the warm child is accumulating", pid, grew>>10, l.samples, newThreads, allowVS>>10))
+	}
+	if rssGrew := l.maxRSS - l.minRSS; rssGrew > warmRSSGrowthKB {
+		errs = append(errs, fmt.Sprintf("worker %d's resident memory grew %dMB job over job (%d samples, allow %dMB): the warm child is accumulating", pid, rssGrew>>10, l.samples, warmRSSGrowthKB>>10))
+	}
+	if l.maxThreads > l.firstThreads+warmMaxNewThreads || l.maxThreads > 48 {
+		errs = append(errs, fmt.Sprintf("worker %d's thread count is not the runtime's fixed set: %d at first, %d at most", pid, l.firstThreads, l.maxThreads))
+	}
+	return errs
+}
+
 func warmSoak(t *testing.T, p *Pool, jobs int) {
 	t.Helper()
 	inputs, keys := readGolden(t)
 	ref := referenceJS(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	type life struct {
-		firstThreads int
-		minVS, maxVS uint64
-		maxThreads   int
-		samples      int
-	}
-	lives := map[int]*life{}
+	lives := map[int]*warmLife{}
 	proc := haveProc()
 	for i := 0; i < jobs; i++ {
 		part := (i % (1000 / soakSlice)) * soakSlice
@@ -1812,12 +1868,14 @@ func warmSoak(t *testing.T, p *Pool, jobs int) {
 		pid := c.cmd.Process.Pid
 		l := lives[pid]
 		if l == nil {
-			l = &life{firstThreads: s.Threads, minVS: s.VmSizeKB}
+			l = &warmLife{firstThreads: s.Threads, minVS: s.VmSizeKB, minRSS: s.VmRSSKB}
 			lives[pid] = l
 		}
 		l.samples++
 		l.minVS = min(l.minVS, s.VmSizeKB)
 		l.maxVS = max(l.maxVS, s.VmSizeKB)
+		l.minRSS = min(l.minRSS, s.VmRSSKB)
+		l.maxRSS = max(l.maxRSS, s.VmRSSKB)
 		l.maxThreads = max(l.maxThreads, s.Threads)
 	}
 	// THE ACCOUNTING INVARIANT (shape (b)) in place of the reuse floor
@@ -1844,37 +1902,88 @@ func warmSoak(t *testing.T, p *Pool, jobs int) {
 	if mostSamples < 2 {
 		t.Skipf("under load, not measurable here: no warm life with two samples, so the creep oracle cannot read; %d jobs of %d results, %d spawns, %d retired, %d reused, deaths %d; %d worker lives sampled, at most %d job(s) on one (a child retiring after every job is lawful: the accounting above holds); the address-space assertions did not run", jobs, soakSlice, st.Spawns, st.Retired, st.Reused, st.Deaths, len(lives), mostSamples)
 	}
-	// THE HEADROOM LAW (the bug this soaks for): a warm worker always
-	// keeps the GC's soft heap line (WorkerHeapSoft) of its address-space
-	// bound FREE — the heap must be able to reach the line the collector
-	// defends before any ceiling is met. Under the old 1GiB bound a
-	// cgo-linked worker had 3MB left at its greeting; measured at 1920MiB
-	// (limits.go): the shipped static binary keeps 560-620MB, a
-	// cgo-linked build 430-500MB — the runtime's ~1.3GiB of reservation,
-	// the binary and the stacks taking the rest.
-	// Within one child's life the address space may grow by one heap arena
-	// (64MiB) and its summaries — measured: a child is flat within its
-	// life (to under 1MB); children differ at birth by one reserved arena
-	// (the shipped static binary: 1298-1362MiB across six lives).
-	const arena = 80 << 10                   // kB
-	const needFree = WorkerHeapSoft >> 10    // kB
 	const boundKB = WorkerAddressSpace >> 10 // kB
 	var tightest uint64
+	var peakRSS uint64
 	for pid, l := range lives {
-		// a worker cannot hold more than the kernel allows it: no wrap
-		free := boundKB - min(l.maxVS, boundKB)
-		if free < needFree {
-			t.Errorf("worker %d reached %dMB of its %dMB address-space bound: %dMB left, under the GC's soft heap line (%dMB) — the runtime's reservation or the thread stacks are eating the ceiling", pid, l.maxVS>>10, boundKB>>10, free>>10, needFree>>10)
-		}
-		if grew := l.maxVS - l.minVS; grew > arena {
-			t.Errorf("worker %d's address space grew %dMB job over job (%d samples): the warm child is accumulating", pid, grew>>10, l.samples)
-		}
-		if l.maxThreads > l.firstThreads+4 || l.maxThreads > 48 {
-			t.Errorf("worker %d's thread count is not the runtime's fixed set: %d at first, %d at most", pid, l.firstThreads, l.maxThreads)
+		for _, msg := range checkWarmLife(pid, *l) {
+			t.Error(msg)
 		}
 		tightest = max(tightest, l.maxVS)
+		peakRSS = max(peakRSS, l.maxRSS)
 	}
-	t.Logf("the soak: %d jobs of %d results, %d spawns (retirements), %d reused, deaths %d; warm worker address space at most %dMB of the %dMB bound (%dMB free); %d worker lives sampled, at most %d jobs on one", jobs, soakSlice, st.Spawns, st.Reused, st.Deaths, tightest>>10, boundKB>>10, (boundKB-tightest)>>10, len(lives), mostSamples)
+	t.Logf("the soak: %d jobs of %d results, %d spawns (retirements), %d reused, deaths %d; warm worker address space at most %dMB of the %dMB bound (%dMB free), peak RSS %dMB; %d worker lives sampled, at most %d jobs on one", jobs, soakSlice, st.Spawns, st.Reused, st.Deaths, tightest>>10, boundKB>>10, (boundKB-tightest)>>10, peakRSS>>10, len(lives), mostSamples)
+}
+
+// TestWarmSoakGrowthOracle deterministically pins checkWarmLife's lawful cgo
+// and static trajectories (including the exact PR shard-5 1-arena + 2-thread
+// trace) against virtual-memory, resident-memory, thread, and headroom leaks.
+func TestWarmSoakGrowthOracle(t *testing.T) {
+	const baseVS uint64 = 1364040 // measured cgo warm-child start (~1332 MiB)
+	const baseRSS uint64 = 18000  // measured cgo warm-child RSS (~17.6 MiB)
+	cases := []struct {
+		name      string
+		life      warmLife
+		wantSub   []string // non-empty => every substring must match a reported error
+		wantCount int      // exact number of errors expected
+	}{
+		{
+			name: "healthy_static_flat_vs",
+			life: warmLife{firstThreads: 8, maxThreads: 9, minVS: 1238520, maxVS: 1238520, minRSS: 16000, maxRSS: 17964, samples: 43},
+		},
+		{
+			name: "pr_shard5_lawful_cgo_1arena_2threads",
+			life: warmLife{firstThreads: 8, maxThreads: 10, minVS: baseVS, maxVS: baseVS + 65608 + 2*8196 + 512, minRSS: baseRSS, maxRSS: baseRSS + 2048, samples: 65},
+		},
+		{
+			name: "worst_lawful_cgo_1arena_4threads",
+			life: warmLife{firstThreads: 8, maxThreads: 12, minVS: baseVS, maxVS: baseVS + 65608 + 4*8196 + 512, minRSS: baseRSS, maxRSS: baseRSS + 2560, samples: 65},
+		},
+		{
+			name:      "two_arena_virtual_leak",
+			life:      warmLife{firstThreads: 8, maxThreads: 9, minVS: baseVS, maxVS: baseVS + 2*65608, minRSS: baseRSS, maxRSS: baseRSS + 2048, samples: 40},
+			wantSub:   []string{"address space grew"},
+			wantCount: 1,
+		},
+		{
+			name:      "resident_heap_leak_inside_one_arena",
+			life:      warmLife{firstThreads: 8, maxThreads: 8, minVS: baseVS, maxVS: baseVS + 65608, minRSS: baseRSS, maxRSS: baseRSS + (72 << 10), samples: 45},
+			wantSub:   []string{"resident memory grew"},
+			wantCount: 1,
+		},
+		{
+			name:      "thread_leak",
+			life:      warmLife{firstThreads: 8, maxThreads: 13, minVS: baseVS, maxVS: baseVS + 5*8196, minRSS: baseRSS, maxRSS: baseRSS + 1024, samples: 30},
+			wantSub:   []string{"thread count"},
+			wantCount: 1,
+		},
+		{
+			name:      "simultaneous_thread_and_vs_leak_clamped",
+			life:      warmLife{firstThreads: 8, maxThreads: 13, minVS: baseVS, maxVS: baseVS + (120 << 10), minRSS: baseRSS, maxRSS: baseRSS + 1024, samples: 30},
+			wantSub:   []string{"address space grew", "thread count"},
+			wantCount: 2,
+		},
+		{
+			name:      "headroom_breach",
+			life:      warmLife{firstThreads: 8, maxThreads: 8, minVS: (WorkerAddressSpace >> 10) - (200 << 10), maxVS: (WorkerAddressSpace >> 10) - (200 << 10), minRSS: baseRSS, maxRSS: baseRSS, samples: 10},
+			wantSub:   []string{"under the GC's soft heap line"},
+			wantCount: 1,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			errs := checkWarmLife(4242, tc.life)
+			if len(errs) != tc.wantCount {
+				t.Fatalf("checkWarmLife = %d errors %v, want %d", len(errs), errs, tc.wantCount)
+			}
+			joined := strings.Join(errs, "\n")
+			for _, sub := range tc.wantSub {
+				if !strings.Contains(joined, sub) {
+					t.Errorf("errors %q missing expected %q", joined, sub)
+				}
+			}
+		})
+	}
 }
 
 // soakLimits is the warm soak's clock, WIDE open: the slot, the

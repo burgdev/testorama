@@ -24,8 +24,8 @@
  * pin the rendering and the verbs against the mounted view.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
@@ -45,8 +45,7 @@ vi.mock('vue-router', async (importOriginal) => {
 })
 
 import DefectsView from '@/views/DefectsView.vue'
-import { waitForFact } from './helpers/stableFact'
-import { useToastStore } from '@/stores/toast'
+import { drainToasts, toastsOf, waitForFact } from './helpers/stableFact'
 import type { Mute } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 import {
@@ -153,12 +152,20 @@ beforeEach(() => {
   })
 })
 
+const mountedWrappers: VueWrapper[] = []
+const mountedPinias: Pinia[] = []
+
 afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  for (const p of mountedPinias.splice(0).reverse()) drainToasts(p)
   document.body.innerHTML = ''
 })
 
 async function mountDefects() {
   const pinia = createPinia()
+  mountedPinias.push(pinia)
   setActivePinia(pinia)
   const wrapper = mount(DefectsView, {
     global: {
@@ -167,6 +174,7 @@ async function mountDefects() {
     },
     attachTo: document.body,
   })
+  mountedWrappers.push(wrapper)
   await flushPromises()
   return wrapper
 }
@@ -421,7 +429,7 @@ describe('the unified registry (mounted)', () => {
     await w.find('[data-testid="mute-demute"]').trigger('click')
     await flushPromises()
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/mutes/mu-driven'))).toBe(true)
-    expect(useToastStore().toasts.some((t) => t.text.includes('Demuted'))).toBe(true)
+    expect(toastsOf(w).some((t) => t.text.includes('Demuted'))).toBe(true)
     w.unmount()
   })
 
@@ -570,7 +578,7 @@ describe('the registry bulk MERGE verb', () => {
     // helpers/stableFact.ts; the instant read flaked under load in this
     // lane's continuation run, the same class as defectsWorkflows' read)
     await waitForFact('the "Merged 2 defects" toast in the store', () => {
-      const toast = useToastStore().toasts.find((t) => t.text.includes('Merged 2 defects'))
+      const toast = toastsOf(w).find((t) => t.text.includes('Merged 2 defects'))
       expect(toast?.text).toContain('occurrences carried')
       expect(toast?.text).not.toContain('—')
     })
@@ -619,7 +627,7 @@ describe('the registry bulk MERGE verb', () => {
     // the toast is a fact the component publishes after the POSTs
     // resolved: awaited (the stable-fact shape), never read at an instant
     await waitForFact('the merged toast in the store', () => {
-      expect(useToastStore().toasts.some((t) => t.text.includes('Merged 2 suggestions'))).toBe(true)
+      expect(toastsOf(w).some((t) => t.text.includes('Merged 2 suggestions'))).toBe(true)
     })
     w.unmount()
   })

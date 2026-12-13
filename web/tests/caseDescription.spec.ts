@@ -15,8 +15,8 @@
  *   label-kind shape is blocked client-side.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises, mount as mountRaw, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', async (importOriginal) => {
@@ -33,8 +33,8 @@ import CaseDescriptionCard from '@/components/cases/CaseDescriptionCard.vue'
 import CaseChangelogPanel from '@/components/cases/CaseChangelogPanel.vue'
 import LabelKindRegistry from '@/components/settings/LabelKindRegistry.vue'
 import CaseVersionLabelForm from '@/components/settings/CaseVersionLabelForm.vue'
-import { useToastStore } from '@/stores/toast'
 import type { CaseDescription, ChangelogEntry, LabelKind } from '@/api/types'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 
 const { routeState } = vi.hoisted(() => ({
   routeState: {
@@ -127,10 +127,21 @@ function armLive() {
   return live
 }
 
+let pinia: Pinia
+const mountedWrappers: VueWrapper[] = []
+const mount = ((comp: Parameters<typeof mountRaw>[0], opts?: Parameters<typeof mountRaw>[1]) => {
+  const existing = opts?.global?.plugins ?? []
+  const plugins = existing.includes(pinia) ? existing : [...existing, pinia]
+  const w = mountRaw(comp, { ...opts, global: { ...opts?.global, plugins } })
+  mountedWrappers.push(w)
+  return w
+}) as typeof mountRaw
+
 let consoleWarn: ReturnType<typeof vi.spyOn> | null = null
 
 beforeEach(() => {
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   apiMock.mockReset()
   installApiRouter()
   routes.length = 0
@@ -139,11 +150,15 @@ beforeEach(() => {
   consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  drainToasts(pinia)
   consoleWarn?.mockRestore()
 })
 
-function lastToast(): string {
-  return useToastStore().toasts.at(-1)?.text ?? ''
+function lastToast(w: VueWrapper): string {
+  return toastsOf(w).at(-1)?.text ?? ''
 }
 
 // ── CaseDescriptionCard ────────────────────────────────────────────────────
@@ -205,8 +220,8 @@ describe('CaseDescriptionCard', () => {
       '/api/v1/projects/p1/testcases/c1/description',
       expect.objectContaining({ method: 'PUT', body: { description: 'The edited body' } }),
     )
-    expect(lastToast()).toContain('revision 3')
-    expect(lastToast()).toContain('2.4.1')
+    expect(lastToast(w)).toContain('revision 3')
+    expect(lastToast(w)).toContain('2.4.1')
     expect(w.find('[data-testid="case-description-pinned"]').exists()).toBe(true)
     expect(w.find('[data-testid="case-description-editor"]').exists()).toBe(false)
   })
@@ -249,7 +264,7 @@ describe('CaseDescriptionCard', () => {
       '/api/v1/projects/p1/testcases/c1/description/reset',
       expect.objectContaining({ method: 'POST' }),
     )
-    expect(lastToast()).toContain('reset')
+    expect(lastToast(w)).toContain('reset')
     expect(w.find('[data-testid="case-description-pinned"]').exists()).toBe(false)
   })
 

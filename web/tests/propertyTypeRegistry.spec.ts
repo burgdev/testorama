@@ -8,9 +8,10 @@
  * server may keep its own type on the non-text path).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { NSelect } from 'naive-ui'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -19,7 +20,6 @@ vi.mock('@/api/client', () => ({
 }))
 
 const PropertyTypeRegistry = (await import('@/components/settings/PropertyTypeRegistry.vue')).default
-const { useToastStore } = await import('@/stores/toast')
 import type { LabelKind, PropertyKeyItem } from '@/api/types'
 
 const pkRow = (over: Partial<PropertyKeyItem> = {}): PropertyKeyItem => ({
@@ -68,15 +68,26 @@ function stubApi(routes: Record<string, RouteHandler | unknown>) {
   })
 }
 
-const mountRegistry = () =>
-  mount(PropertyTypeRegistry, { props: { project: 'demo' }, attachTo: document.body })
+let pinia: Pinia
+const mountedWrappers: VueWrapper[] = []
+
+const mountRegistry = () => {
+  const w = mount(PropertyTypeRegistry, { props: { project: 'demo' }, attachTo: document.body, global: { plugins: [pinia] } })
+  mountedWrappers.push(w)
+  return w
+}
 
 beforeEach(() => {
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   vi.clearAllMocks()
   Element.prototype.scrollTo = () => {}
 })
 afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  drainToasts(pinia)
   document.body.innerHTML = ''
   vi.restoreAllMocks()
 })
@@ -272,7 +283,6 @@ describe('PropertyTypeRegistry', () => {
     sel.vm.$emit('update:value', 'commit')
     await flushPromises()
     expect(calls).toBe(1)
-    const toast = useToastStore()
-    expect(toast.toasts.some((t) => t.text.includes('kept its inferred type'))).toBe(true)
+    expect(toastsOf(w).some((t) => t.text.includes('kept its inferred type'))).toBe(true)
   })
 })

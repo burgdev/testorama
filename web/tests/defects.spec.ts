@@ -12,11 +12,11 @@
  *   tests, now through the merged registry's queue detail).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import DefectsView from '@/views/DefectsView.vue'
-import { useToastStore } from '@/stores/toast'
 import type { Defect, Mute, TriageSuggestion } from '@/api/types'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
@@ -136,12 +136,21 @@ beforeEach(() => {
   })
 })
 
+const mountedWrappers: VueWrapper[] = []
+const mountedPinias: Pinia[] = []
+
 afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  for (const p of mountedPinias.splice(0).reverse()) drainToasts(p)
+  vi.useRealTimers()
   document.body.innerHTML = ''
 })
 
 async function mountDefects() {
   const pinia = createPinia()
+  mountedPinias.push(pinia)
   setActivePinia(pinia)
   const wrapper = mount(DefectsView, {
     global: {
@@ -152,6 +161,7 @@ async function mountDefects() {
     },
     attachTo: document.body,
   })
+  mountedWrappers.push(wrapper)
   await flushPromises()
   return wrapper
 }
@@ -265,14 +275,14 @@ describe('DefectsView badges + registry', () => {
       await wrapper.find('[data-testid="bulk-fixed"]').trigger('click')
       // T1: the request is HELD (6 s Undo window) — nothing sent yet
       expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/defects/bulk'))).toBe(false)
-      const toast = useToastStore()
-      expect(toast.toasts.some((t) => t.text === '2 defects marked fixed.')).toBe(true)
+      expect(toastsOf(wrapper).some((t) => t.text === '2 defects marked fixed.')).toBe(true)
       await vi.advanceTimersByTimeAsync(6100)
       await flushPromises()
       const bulkCall = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/defects/bulk'))
       expect(bulkCall).toBeTruthy()
       expect(bulkCall![1]).toMatchObject({ method: 'POST', body: { ids: ['d1', 'd2'], action: 'transition', to: 'fixed' } })
       wrapper.unmount()
+      drainToasts(wrapper)
     } finally {
       vi.useRealTimers()
     }
@@ -303,7 +313,7 @@ describe('DefectsView queue rollback (ported from TriageView)', () => {
     await flushPromises()
     expect(wrapper.findAll('[data-suggestion]')).toHaveLength(2)
     expect(wrapper.find('[data-testid="defect-view"][data-kind="suggestion"]').text()).toContain('expected 200, got 500')
-    const toasts = useToastStore().toasts
+    const toasts = toastsOf(wrapper)
     expect(toasts.some((t) => t.kind === 'error' && t.text.includes('Dismiss failed'))).toBe(true)
     // the chip badge never moved (the envelope's 37)
     expect(wrapper.find('[data-testid="status-queue"] .chipbadge').text()).toBe('37')

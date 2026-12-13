@@ -18,13 +18,13 @@
  * committed meanwhile was carried by the held write. The write re-checks
  * the gate inside the callback; pinned with the held round trip.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
-import { useToastStore } from '@/stores/toast'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import LinkTypesEditor from '@/components/settings/LinkTypesEditor.vue'
 import { LINK_ICONS } from '@/lib/linkIcons'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
@@ -39,8 +39,13 @@ const SEED = {
   },
 }
 
+let pinia: Pinia
+const mountedWrappers: VueWrapper[] = []
+
 function mountEditor() {
-  return mount(LinkTypesEditor, { global: { plugins: [createPinia()] } })
+  const w = mount(LinkTypesEditor, { global: { plugins: [pinia] } })
+  mountedWrappers.push(w)
+  return w
 }
 
 type Call = [string, { method: 'PUT'; body: { types: { key: string; label: string; icon: string; hasState?: boolean }[] } }]
@@ -50,9 +55,17 @@ const echo = () => apiMock.mockImplementation(async (_p: string, init?: { method
   init?.method === 'PUT' ? { data: { types: init.body?.types } } : SEED)
 
 beforeEach(() => {
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   apiMock.mockReset()
   apiMock.mockResolvedValue(SEED)
+})
+afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  drainToasts(pinia)
+  document.body.innerHTML = ''
 })
 
 describe('LinkTypesEditor: load + write model', () => {
@@ -251,7 +264,7 @@ describe('LinkTypesEditor: ordering + icons', () => {
     const body = puts().at(-1)![1].body
     expect(body.types).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'spec', label: 'Spec', hasState: true })]))
     // silent on success
-    expect(useToastStore().toasts.map((t) => t.text)).toEqual([])
+    expect(toastsOf(w).map((t) => t.text)).toEqual([])
     w.unmount()
   })
 })

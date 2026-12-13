@@ -56,15 +56,27 @@ const mcpPerMin = 240
 type mcpPlane struct {
 	transport http.Handler
 	limiter   *auth.IPRateLimiter
+	perMin    int
+}
+
+// resolveMCPSessionRatePerMin returns the effective per-session /mcp cap:
+// any non-positive option fails safely to the production default mcpPerMin (240).
+func resolveMCPSessionRatePerMin(opt int) int {
+	if opt > 0 {
+		return opt
+	}
+	return mcpPerMin
 }
 
 // routesMCP constructs and mounts the hosted MCP endpoint (called from
 // routes(); the transport resolves the server's root handler lazily per
 // tool call, so mount order carries no construction-order hazard).
 func (s *Server) routesMCP(m *http.ServeMux) {
+	perMin := resolveMCPSessionRatePerMin(s.opt.MCPSessionRatePerMin)
 	s.mcp = &mcpPlane{
 		transport: mcpserver.NewHosted(mcpserver.HostedConfig{Root: s.Handler, Log: s.log}),
-		limiter:   auth.NewIPRateLimiter(mcpPerMin),
+		limiter:   auth.NewIPRateLimiter(perMin),
+		perMin:    perMin,
 	}
 	// Method-explicit patterns: a method-less "/mcp" would collide with
 	// the UI shell's "GET /" catch-all in ServeMux precedence (panic at
@@ -119,7 +131,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			Status: http.StatusTooManyRequests, Code: "rate-limited",
 			Message: "MCP session rate limit exceeded",
 			Guidance: "retry after the Retry-After interval; the /mcp plane caps at " +
-				strconv.Itoa(mcpPerMin) + " requests/min per session (pre-handshake: per client IP). " +
+				strconv.Itoa(s.mcp.perMin) + " requests/min per session (pre-handshake: per client IP). " +
 				"In default config the API's pre-auth per-IP cap (" +
 				strconv.Itoa(auth.DefaultIPPerMin) + "/min) binds first — this bucket trips only where that allowance was raised",
 		})

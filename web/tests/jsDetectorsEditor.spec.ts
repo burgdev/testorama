@@ -30,11 +30,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openLayers, popLayer } from '@/components/ui/layers'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
 import type { Detector, DetectorGeneration, DetectorPreview } from '@/api/types'
-import { useToastStore } from '@/stores/toast'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 
 const api = vi.hoisted(() => ({
   create: vi.fn(),
@@ -173,7 +173,8 @@ const CAPS = { org: false, space: true, project: true }
 const offErr = (): ApiError => new ApiError(409, 'js_detectors_off', 'the JS detector runtime is off')
 
 let w: VueWrapper | null = null
-const toasts = (): string[] => useToastStore().toasts.map((t) => t.text)
+let pinia: Pinia
+const toasts = (wrapper: VueWrapper = w!): string[] => toastsOf(wrapper).map((t) => t.text)
 const body = (sel: string): DOMWrapper<Element> => {
   const el = document.body.querySelector(sel)
   if (!el) throw new Error(`not in the document: ${sel}`)
@@ -204,7 +205,7 @@ async function mountEditor(props: Record<string, unknown> = {}): Promise<VueWrap
     history: createMemoryHistory(),
     routes: [{ path: '/spaces/:spaceId/projects/:project/testruns/:testrunId/report', name: 'testrun-report', component: { template: '<div />' } }],
   })
-  w = mount(DetectorEditor, { props: { open: true, project: 'checkout', row: null, capabilities: CAPS, ...props }, attachTo: document.body, global: { plugins: [router] } })
+  w = mount(DetectorEditor, { props: { open: true, project: 'checkout', row: null, capabilities: CAPS, ...props }, attachTo: document.body, global: { plugins: [router, pinia] } })
   await router.push('/spaces/general/projects/checkout/testruns/run_01M6VZA2NM02VB4BP69RUN001/report')
   await flushPromises()
   await flushPromises()
@@ -218,7 +219,8 @@ const trailText = (i: number): string => trailRows()[i]?.textContent ?? ''
 beforeEach(() => {
   // the layer stack is module state: a layer a failed earlier test left open must not leak into this one
   for (const l of [...openLayers()]) popLayer(l)
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   vi.clearAllMocks()
   focusPos.calls.length = 0
   api.off.mockImplementation((err: unknown) => !!err && (err as { code?: unknown }).code === 'js_detectors_off')
@@ -227,6 +229,7 @@ beforeEach(() => {
 afterEach(() => {
   w?.unmount()
   w = null
+  drainToasts(pinia)
   vi.useRealTimers()
   document.body.innerHTML = ''
 })
@@ -879,7 +882,7 @@ describe("the server's compile position on a save", () => {
 
 describe('DetectorPreviewPanel on its own', () => {
   it('idle, running, failed, and a mismatch without a report', async () => {
-    w = mount(DetectorPreviewPanel, { props: { state: { kind: 'running' } }, attachTo: document.body })
+    w = mount(DetectorPreviewPanel, { props: { state: { kind: 'running' } }, attachTo: document.body, global: { plugins: [pinia] } })
     expect(body('[data-testid="detector-preview-running"]').attributes('aria-busy')).toBe('true')
     await w.setProps({ state: { kind: 'failed', message: 'sandbox down', guidance: 'check the slots' } } as never)
     // the house join: the message, then the guidance as its own sentence
@@ -891,7 +894,7 @@ describe('DetectorPreviewPanel on its own', () => {
   })
 
   it('without a project a sample chip copies instead of linking (a result id alone is only citable)', async () => {
-    w = mount(DetectorPreviewPanel, { props: { state: { kind: 'ok', preview: preview() } }, attachTo: document.body })
+    w = mount(DetectorPreviewPanel, { props: { state: { kind: 'ok', preview: preview() } }, attachTo: document.body, global: { plugins: [pinia] } })
     const chip = document.body.querySelector('[data-testid="detector-preview-group"] [data-testid^="entity-id-result-"]')
     expect(chip?.tagName).toBe('BUTTON')
     expect(chip?.getAttribute('title')).toContain('click to copy')
@@ -913,7 +916,7 @@ describe('DetectorActivateDialog', () => {
     })
     await router.push('/settings?section=detectors&scope=project&project=checkout')
     await router.isReady()
-    w = mount(DetectorActivateDialog, { props: { open: true, project: 'checkout', row: detail(), ...props }, attachTo: document.body, global: { plugins: [router] } })
+    w = mount(DetectorActivateDialog, { props: { open: true, project: 'checkout', row: detail(), ...props }, attachTo: document.body, global: { plugins: [router, pinia] } })
     await flushPromises()
     return w
   }

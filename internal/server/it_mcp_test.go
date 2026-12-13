@@ -13,11 +13,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/ingest"
 	testomcp "github.com/burgdev/testorama/internal/mcp"
@@ -42,6 +42,13 @@ func newMCPEnv(t *testing.T, opts func(*config.Config)) *authEnv {
 // setting (same semantics as server.Options.IPRatePerMin: 0 = the default
 // auth.DefaultIPPerMin, negative = off).
 func newMCPEnvIPRate(t *testing.T, opts func(*config.Config), ipRatePerMin int) *authEnv {
+	t.Helper()
+	return newMCPEnvOpts(t, opts, server.Options{IPRatePerMin: ipRatePerMin})
+}
+
+// newMCPEnvOpts is newMCPEnv with explicit server.Options (e.g. tiny
+// IPRatePerMin / MCPSessionRatePerMin caps for load-independent rate tests).
+func newMCPEnvOpts(t *testing.T, opts func(*config.Config), srvOpts server.Options) *authEnv {
 	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
@@ -77,7 +84,7 @@ func newMCPEnvIPRate(t *testing.T, opts func(*config.Config), ipRatePerMin int) 
 		DiskCapRatio:       cfg.DiskCapRatio,
 		Disk:               ops.NewChecker(dir + "/objects"),
 	})
-	srv := server.NewWithOptions(cfg, d, st, svc, nil, server.Options{IPRatePerMin: ipRatePerMin})
+	srv := server.NewWithOptions(cfg, d, st, svc, nil, srvOpts)
 	t.Cleanup(func() { _ = d.Close() }) // registered before serveEnv: runs after the listener and the server closed
 	ts := serveEnv(t, srv)
 	e := &authEnv{ts: ts, dbh: d, client: ts.Client(), t: t, srv: srv}
@@ -443,67 +450,158 @@ func TestMCPHostedRevocationIsImmediate(t *testing.T) {
 	}
 }
 
-// TestMCPHostedSessionRateLimit: the per-session bucket (240/min) refuses
-// a runaway session with 429 + Retry-After — keyed on the session id once
-// the handshake issued one.
+// TestMCPHostedSessionRateLimit: the per-session bucket refuses a runaway
+// session with 429 + Retry-After + rate-limited envelope — keyed on the
+// session id once the handshake issued one, leaving sibling sessions
+// unthrottled. Uses a tiny configured cap (MCPSessionRatePerMin: 6, N=12,
+// refill 0.10 req/s, 12-request cliff 0.20 req/s — 100x lower than the
+// old 240/min N=300 20.0 req/s cliff and 247x below the 49.5 req/s
+// 1-core-contended reading; production default 240/min is pinned at a
+// frozen clock by TestMCPSessionRateLimitDefaultZeroUses240).
 func TestMCPHostedSessionRateLimit(t *testing.T) {
 	t.Parallel()
-	e := newMCPEnv(t, nil)
-	sid := mcpInitializeRaw(t, e, adminToken)
+	const capPerMin = 6
+	const floodN = 12
+	e := newMCPEnvOpts(t, nil, server.Options{
+		IPRatePerMin:         -1,
+		MCPSessionRatePerMin: capPerMin,
+	})
+	sid1 := mcpInitializeRaw(t, e, adminToken)
 
-	saw429 := false
-	for i := 0; i < 300 && !saw429; i++ {
+	codes := map[int]int{}
+	okCount := 0
+	start := time.Now()
+	for i := range floodN {
 		status, hdr, body := e.call("POST", "/mcp", adminToken,
 			strings.NewReader(`{"jsonrpc":"2.0","method":"notifications/initialized"}`),
-			map[string]string{testomcp.SessionIDHeader: sid, "Content-Type": "application/json",
-				"Accept": "application/json, text/event-stream"})
+			map[string]string{
+				testomcp.SessionIDHeader: sid1,
+				"Content-Type":           "application/json",
+				"Accept":                 "application/json, text/event-stream",
+			})
+		codes[status]++
 		switch {
 		case status == http.StatusTooManyRequests:
-			if body["error"] != "rate-limited" || hdr.Get("Retry-After") == "" {
-				t.Fatalf("429 shape = %v (Retry-After %q)", body, hdr.Get("Retry-After"))
+			ra, perr := strconv.Atoi(hdr.Get("Retry-After"))
+			if perr != nil || ra <= 0 {
+				t.Fatalf("429 missing positive integer Retry-After header, got %q", hdr.Get("Retry-After"))
 			}
-			saw429 = true
-		case status >= 400:
+			if body["error"] != "rate-limited" || body["message"] != "MCP session rate limit exceeded" {
+				t.Fatalf("429 shape = %v, want error=rate-limited message='MCP session rate limit exceeded'", body)
+			}
+		case status >= 200 && status < 300:
+			okCount++
+		default:
 			t.Fatalf("request %d: unexpected %d %v", i, status, body)
 		}
 	}
-	if !saw429 {
-		t.Fatal("300 requests in one session never hit the 240/min bucket")
+	elapsed := time.Since(start)
+	t.Logf("mcp session rate (%d/min, N=%d): elapsed=%v rate=%.2f req/s codes=%v",
+		capPerMin, floodN, elapsed.Round(time.Millisecond), float64(floodN)/elapsed.Seconds(), codes)
+	if codes[http.StatusTooManyRequests] == 0 {
+		t.Fatalf("%d requests in session %s never hit the %d/min bucket: %v", floodN, sid1, capPerMin, codes)
+	}
+	if okCount < capPerMin {
+		t.Fatalf("session %s did not admit full burst (%d) before 429: %v", sid1, capPerMin, codes)
+	}
+	if okCount+codes[http.StatusTooManyRequests] != floodN {
+		t.Fatalf("unexpected status tally: %v", codes)
+	}
+
+	// Per-session isolation: while sid1 is exhausted, a fresh session sid2
+	// initializes cleanly (initialize keys on ip:, only 2 calls <= cap 6)
+	// and its own session bucket is unthrottled.
+	sid2 := mcpInitializeRaw(t, e, adminToken)
+	status2, _, body2 := e.call("POST", "/mcp", adminToken,
+		strings.NewReader(`{"jsonrpc":"2.0","method":"notifications/initialized"}`),
+		map[string]string{
+			testomcp.SessionIDHeader: sid2,
+			"Content-Type":           "application/json",
+			"Accept":                 "application/json, text/event-stream",
+		})
+	if status2 < 200 || status2 >= 300 {
+		t.Fatalf("sibling session %s throttled while %s exhausted: %d %v", sid2, sid1, status2, body2)
 	}
 }
 
-// TestMCPHostedPreAuthRateLimitReplay: with the DEFAULT posture (the
-// middleware's pre-auth per-IP limiter on, auth.DefaultIPPerMin) a flood
-// of /mcp requests from one client IP trips the PROBE's pre-auth bucket
-// — not the plane's 240/min session bucket — and the mount replays the
-// middleware's own 429 verbatim: status, Retry-After and the pre-auth
-// error shape, never a second drifting rate-limit response.
+// TestMCPHostedPreAuthRateLimitReplay: an unauthenticated flood of /mcp
+// requests from one client IP trips the AUTH MIDDLEWARE's pre-auth per-IP
+// bucket — NOT the plane's session bucket — and /mcp replays the
+// middleware's 429 verbatim (status, positive Retry-After, pre-auth error
+// envelope) while leaving a second client IP unthrottled.
+//
+// Configures tiny caps preserving the production asymmetry
+// IPRatePerMin (8) > MCPSessionRatePerMin (4) (mirroring 600 > 240 so
+// inverting gate order in handleMCP trips the session bucket on request 5
+// and reds immediately; N=16, refill 0.133 req/s, 16-request cliff
+// 0.267 req/s — 1,162x lower than the old 600/min N=620 310.0 req/s cliff
+// and 185x below the 49.4 req/s 1-core-contended reading). Routing via
+// TrustedProxies + X-Forwarded-For also isolates the test IP from the
+// 127.0.0.1 bootstrap call in newMCPEnvOpts.
 func TestMCPHostedPreAuthRateLimitReplay(t *testing.T) {
 	t.Parallel()
-	e := newMCPEnvIPRate(t, nil, 0) // 0 = the production default limiter
+	const ipCapPerMin = 8
+	const sessionCapPerMin = 4
+	const floodN = 16
+	const ipA = "198.51.100.10"
+	const ipB = "198.51.100.20"
 
-	var saw429 bool
-	for i := 0; i < auth.DefaultIPPerMin+20 && !saw429; i++ {
+	e := newMCPEnvOpts(t, func(c *config.Config) {
+		c.TrustedProxies = []string{"127.0.0.1/32", "::1/128"}
+	}, server.Options{
+		IPRatePerMin:         ipCapPerMin,
+		MCPSessionRatePerMin: sessionCapPerMin,
+	})
+
+	codes := map[int]int{}
+	start := time.Now()
+	for i := range floodN {
 		status, hdr, body := e.call("POST", "/mcp", "",
 			strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`),
-			map[string]string{"Content-Type": "application/json",
-				"Accept": "application/json, text/event-stream"})
-		switch {
-		case status == http.StatusTooManyRequests:
+			map[string]string{
+				"Content-Type":    "application/json",
+				"Accept":          "application/json, text/event-stream",
+				"X-Forwarded-For": ipA,
+			})
+		codes[status]++
+		switch status {
+		case http.StatusTooManyRequests:
 			if body["error"] != "rate-limited" || body["message"] != "per-IP rate limit exceeded" {
 				t.Fatalf("429 body = %v — want the middleware's pre-auth shape verbatim", body)
 			}
-			if hdr.Get("Retry-After") == "" {
-				t.Fatal("replayed 429 lacks the middleware's Retry-After header")
+			ra, perr := strconv.Atoi(hdr.Get("Retry-After"))
+			if perr != nil || ra <= 0 {
+				t.Fatalf("replayed 429 lacks positive integer Retry-After header, got %q", hdr.Get("Retry-After"))
 			}
-			saw429 = true
-		case status != http.StatusUnauthorized:
+		case http.StatusUnauthorized:
+			// expected before the pre-auth bucket trips
+		default:
 			t.Fatalf("request %d: unexpected %d %v (want 401 until the bucket trips)", i, status, body)
 		}
 	}
-	if !saw429 {
-		t.Fatalf("%d requests never tripped the default pre-auth bucket (%d/min)",
-			auth.DefaultIPPerMin+20, auth.DefaultIPPerMin)
+	elapsed := time.Since(start)
+	t.Logf("mcp pre-auth replay (%d/min > session %d/min, N=%d): elapsed=%v rate=%.2f req/s codes=%v",
+		ipCapPerMin, sessionCapPerMin, floodN, elapsed.Round(time.Millisecond), float64(floodN)/elapsed.Seconds(), codes)
+	if codes[http.StatusTooManyRequests] == 0 {
+		t.Fatalf("%d requests from %s never tripped the pre-auth bucket (%d/min): %v", floodN, ipA, ipCapPerMin, codes)
+	}
+	if codes[http.StatusUnauthorized] < ipCapPerMin {
+		t.Fatalf("pre-auth flood did not admit full burst (%d) before 429 (gate order inverted?): %v", ipCapPerMin, codes)
+	}
+	if codes[http.StatusUnauthorized]+codes[http.StatusTooManyRequests] != floodN {
+		t.Fatalf("unexpected status tally: %v", codes)
+	}
+
+	// Cross-IP isolation: while ipA is throttled, ipB still reaches authn (401).
+	statusB, _, bodyB := e.call("POST", "/mcp", "",
+		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`),
+		map[string]string{
+			"Content-Type":    "application/json",
+			"Accept":          "application/json, text/event-stream",
+			"X-Forwarded-For": ipB,
+		})
+	if statusB != http.StatusUnauthorized {
+		t.Fatalf("bystander IP %s = %d %v, want 401 (must not share %s's exhausted bucket)", ipB, statusB, bodyB, ipA)
 	}
 }
 

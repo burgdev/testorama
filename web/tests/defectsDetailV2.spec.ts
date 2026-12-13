@@ -25,14 +25,14 @@
  *     /defects/:id, the kind flips, the tab is kept, no Open toast).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { reactive } from 'vue'
 import DefectView from '@/components/defects/DefectView.vue'
 import DefectsView from '@/views/DefectsView.vue'
-import { useToastStore } from '@/stores/toast'
 import type { Mute, TriageSuggestion } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', async (importOriginal) => ({
@@ -211,7 +211,15 @@ beforeEach(() => {
   })
 })
 
+const mountedWrappers: VueWrapper[] = []
+const mountedPinias: Pinia[] = []
+
 afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  for (const p of mountedPinias.splice(0).reverse()) drainToasts(p)
+  vi.useRealTimers()
   document.body.innerHTML = ''
   sessionStorage.clear()
 })
@@ -219,6 +227,7 @@ afterEach(() => {
 /** mount the ONE view for a subject kind */
 async function mountView(props: Partial<InstanceType<typeof DefectView>['$props']> = {}) {
   const pinia = createPinia()
+  mountedPinias.push(pinia)
   setActivePinia(pinia)
   const w = mount(DefectView, {
     props: {
@@ -237,6 +246,7 @@ async function mountView(props: Partial<InstanceType<typeof DefectView>['$props'
     },
     attachTo: document.body,
   })
+  mountedWrappers.push(w)
   await flushPromises()
   await flushPromises()
   return w
@@ -543,9 +553,9 @@ describe('F4: the Signature tab (ask 3: readable, tagged, copyable)', () => {
     expect(mergeCall).toBeTruthy()
     // honest failure: the (unmocked) merge rejected, so the toast must
     // be an ERROR naming the twin, never a "Merged 0 defects" success
-    const failToast = useToastStore().toasts.find((t) => t.text.startsWith('Nothing merged'))
+    const failToast = toastsOf(w).find((t) => t.text.startsWith('Nothing merged'))
     expect(failToast?.text).toContain('"login 502s"')
-    expect(useToastStore().toasts.some((t) => /^Merged 0/.test(t.text))).toBe(false)
+    expect(toastsOf(w).some((t) => /^Merged 0/.test(t.text))).toBe(false)
     // checkbox selection composes: checking rows REVEALS the selection
     // bar (§4.3: the bar appears only once a row is checked)
     for (const c of tab.findAll('input[type="checkbox"]')) await c.setValue(true)
@@ -624,6 +634,7 @@ describe('F5: the Links tab', () => {
       await flushPromises()
       expect(apiMock.mock.calls.some((c) => String(c[0]).includes('/extlinks/') && c[1]?.method === 'DELETE')).toBe(true)
       w.unmount()
+      drainToasts(w)
     } finally {
       vi.useRealTimers()
     }
@@ -726,6 +737,7 @@ describe('Q9: confirming transforms the open view in place (mounted DefectsView)
 
   async function mountShell() {
     const pinia = createPinia()
+    mountedPinias.push(pinia)
     setActivePinia(pinia)
     apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string | number> }) => {
       const method = opts?.method ?? 'GET'
@@ -754,6 +766,7 @@ describe('Q9: confirming transforms the open view in place (mounted DefectsView)
       },
       attachTo: document.body,
     })
+    mountedWrappers.push(w)
     await flushPromises()
     await flushPromises()
     return w
@@ -792,7 +805,7 @@ describe('Q9: confirming transforms the open view in place (mounted DefectsView)
     // the tab was kept across the kind change
     expect(w.find('[data-testid="detail-tab-signature"]').attributes('aria-selected')).toBe('true')
     // the toast states the attached count and offers NO Open action
-    const toast = useToastStore().toasts.find((t) => t.text.startsWith('Defect "login 500s" created'))
+    const toast = toastsOf(w).find((t) => t.text.startsWith('Defect "login 500s" created'))
     expect(toast?.text).toBe('Defect "login 500s" created. 14 failures attached.')
     expect(toast?.action?.label).toBeUndefined()
     w.unmount()

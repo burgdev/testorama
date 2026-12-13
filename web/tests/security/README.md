@@ -55,8 +55,8 @@ This harness lifts run-6's preserved toolchain
 4. **Uploaded ECharts attachment sanitization & image-URL refusal**
    (`openspec fix-attachment-echarts-sanitize`, E1–E4) — exercises
    `AttachmentChip.vue` across `CSP=none`, `CSP=go`, and `CSP=nginx` on
-   `run-probe` / `r-fail` with `page.route` intercepting `**/__beacon*`
-   and `http://exfil.test/**`:
+   `run-probe` / `r-fail` under the tightened `watchBeacons` +
+   `readUnexpectedFetchCalls` capture:
    - `att-echarts-run6` (E1, `EVALISH` `javascript:` + `onerror`): refused
      with `role="alert"` (`data-testid="echarts-error"`) inline and in
      fullscreen, zero `<canvas>`, zero DOM injection, zero beacons, zero
@@ -80,6 +80,48 @@ This harness lifts run-6's preserved toolchain
      and `axisLabel.rich.*.backgroundColor: { image }` are all refused via
      `OptionUnsafeError` (`echarts-error`, zero `<canvas>`, zero same-origin
      and zero cross-origin beacons on open or hover, zero CSP errors).
+
+## Beacon capture contract & out-of-reach boundary (`openspec fix-test-mechanics-batch-5`)
+
+`watchBeacons` and `readUnexpectedFetchCalls` run across every view
+regression (href-sink, stored widget tooltips, E1–E3, E4) and are pinned
+across `CSP={none,go,nginx}` by the committed `watchBeacons self-test`
+cells:
+
+1. **Patched `window.fetch` (BS1)**: `probe-init.js` intercepts
+   `window.fetch` before the browser network layer and Blink CSP, logging
+   resolved full URLs (`new URL(u, window.location.href).href`, with a
+   `try/catch` raw-string fallback on malformed input) into
+   `window.__probeCalls`. `readUnexpectedFetchCalls` parses every entry
+   inside `try/catch` (malformed entries fail closed as unexpected in
+   `crossOrigin`), allowing only `parsed.origin === baseOrigin` with
+   `pathname.startsWith('/api/v1/')` or `'/testruns/run-probe/'`.
+2. **Nested beacons & arbitrary HTTP hosts/paths (BS2 & BS3)**:
+   `watchBeacons` registers a catch-all `page.route('**/*', ...)` FIRST
+   and widened `**/__beacon**` SECOND (Playwright LIFO `_routes.unshift`,
+   so `**/__beacon**` preempts even allowlisted prefixes). The catch-all
+   continues ONLY the measured shell/asset allowlist (`document` for
+   SPA routes, `script` for `/env.js`, `/probe-init.js`, `/src/**`,
+   `/nm/**`, and `image` for `web/public` icons `/logo.svg`,
+   `/logo_mono.svg`, `/favicon.svg`), fulfilling and classifying every
+   other HTTP request (`<img>`, `navigator.sendBeacon`, CSS
+   `background-image`, `<link rel="prefetch">`) into `sameOrigin` vs
+   `crossOrigin`.
+3. **WebSocket & CSP errors (BS4)**: `page.on('websocket', ...)` records
+   same-origin WebSocket attempts (and cross-origin under `CSP=none`)
+   without suppressing Blink's native `connect-src` CSP error under
+   `CSP=go` and `CSP=nginx` (unlike `page.routeWebSocket`, which hooks
+   `window.WebSocket` before Blink's CSP check). Every regression also
+   asserts `errors.consoleErrors` empty, catching CSP-blocked
+   cross-origin attempts (`img-src`, `connect-src`, `default-src`).
+4. **Out of harness reach — `<link rel="preconnect">` and
+   `<link rel="dns-prefetch">`**: measured `0` across `page.route`,
+   `page.on('request')`, `page.on('websocket')`, `page.routeWebSocket`,
+   and Blink CSP console errors in all three CSP modes (`none`, `go`,
+   `nginx`). Chromium treats these as speculative DNS/TCP transport
+   hints outside the Fetch and CSP pipelines (hostname only, zero
+   path/query/body, and unreachable without raw `<link>` DOM injection
+   already blocked upstream).
 
 ## Running
 

@@ -17,16 +17,16 @@
  *                    ULID in its hover title (AGENTS.md rule 9)
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import DefectsView from '@/views/DefectsView.vue'
 import ResultDefectsTab from '@/components/report/ResultDefectsTab.vue'
 import PatternEditor from '@/components/defects/PatternEditor.vue'
-import { useToastStore } from '@/stores/toast'
 import type { Defect, Mute, ResultItem } from '@/api/types'
 import type { DraftPatternState, SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 import { routes } from '@/router/routes'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 // shared router spies (the module mock hands every useRouter() caller
@@ -150,13 +150,21 @@ beforeEach(() => {
   })
 })
 
+const mountedWrappers: VueWrapper[] = []
+const mountedPinias: Pinia[] = []
+
 afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  for (const p of mountedPinias.splice(0).reverse()) drainToasts(p)
   document.body.innerHTML = ''
   sessionStorage.clear() // the pattern disclosure's session state never leaks
 })
 
 async function mountRegistry() {
   const pinia = createPinia()
+  mountedPinias.push(pinia)
   setActivePinia(pinia)
   const wrapper = mount(DefectsView, {
     global: {
@@ -165,6 +173,7 @@ async function mountRegistry() {
     },
     attachTo: document.body,
   })
+  mountedWrappers.push(wrapper)
   await flushPromises()
   await flushPromises()
   return wrapper
@@ -264,7 +273,7 @@ describe('the confirm carries the edited pattern (the registry strip)', () => {
     const body = confirmBody('sug-p')
     expect(body?.pattern).toEqual({ message: '(?i)expected\\s+.*\\s+got', trace: genA.trace })
     // the created-defect toast (the view transforms in place)
-    expect(useToastStore().toasts.some((t) => t.kind === 'success' && t.text.includes('created'))).toBe(true)
+    expect(toastsOf(wrapper).some((t) => t.kind === 'success' && t.text.includes('created'))).toBe(true)
     wrapper.unmount()
   })
 
@@ -335,12 +344,14 @@ describe('the compact tab (the test view\'s own suggestion detail)', () => {
 
   async function mountTab() {
     const pinia = createPinia()
+    mountedPinias.push(pinia)
     setActivePinia(pinia)
     const router = createRouter({ history: createMemoryHistory(), routes })
     const w = mount(ResultDefectsTab, {
       props: { project: PROJECT, testrunId: 'l1', result },
       global: { plugins: [pinia, router] },
     })
+    mountedWrappers.push(w)
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()

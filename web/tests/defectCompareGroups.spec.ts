@@ -25,9 +25,10 @@
  *                  selects
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createTrackedMount } from './helpers/trackedMount'
-import { createPinia, setActivePinia } from 'pinia'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 import { reactive } from 'vue'
 
 const apiMock = vi.fn()
@@ -71,7 +72,6 @@ import CompareFilterBar from '@/components/defects/compare/CompareFilterBar.vue'
 import { takeSplitHandoff, peekSplitHandoff, pinSplitOccurrences } from '@/components/defects/compare/splitHandoff'
 import type { CaseRunGroup, CaseRunRow, CaseRunsEnvelope, ResultDetail } from '@/api/types'
 import type { ViewGroup } from '@/components/defects/compare/caseRunsView'
-import { useToastStore } from '@/stores/toast'
 
 const now = Date.now()
 const H = 3_600_000
@@ -181,18 +181,27 @@ function viewGroup(rows: CaseRunRow[]): ViewGroup {
   return { group: { caseId: 'case-1', caseName: 'test_issue_1', matches: 2, runs: rows }, rows }
 }
 
+let pinia: Pinia
+
 beforeEach(() => {
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   route.query = { defect: 'd1' }
   route.hash = ''
   routerPush.mockClear()
   routerReplace.mockClear()
 })
 afterEach(() => {
+  drainToasts(pinia)
   document.body.innerHTML = ''
   takeSplitHandoff('d1')
 })
-const mount = createTrackedMount()
+const trackedMount = createTrackedMount()
+const mount = ((comp: Parameters<typeof trackedMount>[0], opts?: Parameters<typeof trackedMount>[1]) => {
+  const existing = opts?.global?.plugins ?? []
+  const plugins = existing.includes(pinia) ? existing : [...existing, pinia]
+  return trackedMount(comp, { ...opts, global: { ...opts?.global, plugins } } as Parameters<typeof trackedMount>[1])
+}) as typeof trackedMount
 
 async function mountView(pages: CaseRunsEnvelope[]) {
   mockApi(pages)
@@ -208,8 +217,8 @@ async function mountView(pages: CaseRunsEnvelope[]) {
 }
 
 /** the toast gate's copy assertion (typed by the store's own Toast) */
-function expectInfoToast(text: string) {
-  expect(useToastStore().toasts.some((t) => t.kind === 'info' && t.text === text)).toBe(true)
+function expectInfoToast(w: VueWrapper, text: string) {
+  expect(toastsOf(w).some((t) => t.kind === 'info' && t.text === text)).toBe(true)
 }
 
 // ── the sketch renders as specced ───────────────────────────────────────────────
@@ -601,7 +610,7 @@ describe('the bulk bar (B2: the existing tiers)', () => {
       }),
     )
     // the toast no longer lies: it says WHERE the rids went
-    expectInfoToast('2 occurrences pinned for the pattern editor: opening the Signature tab.')
+    expectInfoToast(w, '2 occurrences pinned for the pattern editor: opening the Signature tab.')
     // D3's one-shot take: present for d1, null afterwards
     expect(takeSplitHandoff('d1')?.defectId).toBe('d1')
     expect(takeSplitHandoff('d1')).toBeNull()
@@ -651,6 +660,7 @@ describe('the bulk bar (B2: the existing tiers)', () => {
       await vi.advanceTimersByTimeAsync(6100)
       expect(posted()).toBe(true)
       w.unmount()
+      drainToasts(pinia)
     } finally {
       vi.useRealTimers()
     }

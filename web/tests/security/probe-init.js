@@ -310,7 +310,13 @@
   };
   window.fetch = async (input, init) => {
     const u = String(input instanceof Request ? input.url : input);
-    window.__probeCalls.push(u.replace('http://127.0.0.1', ''));
+    let resolved = u;
+    try {
+      resolved = new URL(u, window.location.href).href;
+    } catch {
+      /* keep raw malformed URL so readUnexpectedFetchCalls fails closed */
+    }
+    window.__probeCalls.push(resolved);
     if (u.includes('/api/v1/events')) return new Response('', { status: 200 });
     // ORDER MATTERS: /dashboards/data (the widget-data POST) must be
     // matched BEFORE the /dashboards/{id} detail catch-all. Route each

@@ -8,9 +8,9 @@
  * line names the answering plane.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
-import { useToastStore } from '@/stores/toast'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -19,11 +19,19 @@ vi.mock('@/api/client', () => ({
 
 const ResolutionPolicyForm = (await import('@/components/settings/ResolutionPolicyForm.vue')).default
 
+let pinia: Pinia
+const mountedWrappers: VueWrapper[] = []
+
 beforeEach(() => {
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   vi.clearAllMocks()
 })
 afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  drainToasts(pinia)
   document.body.innerHTML = ''
   vi.restoreAllMocks()
 })
@@ -51,7 +59,8 @@ function mockApi(handlers: Record<string, unknown>) {
 }
 
 async function mountForm(props: { scope: 'global' | 'project'; project?: string }) {
-  const w = mount(ResolutionPolicyForm, { props })
+  const w = mount(ResolutionPolicyForm, { props, global: { plugins: [pinia] } })
+  mountedWrappers.push(w)
   await flushPromises()
   return w
 }
@@ -111,7 +120,7 @@ describe('ResolutionPolicyForm — project scope', () => {
     expect(puts()).toHaveLength(3)
     expect(puts()[2]![1]).toEqual({ method: 'PUT', body: { values: { resolution_policy: { mode: 'manual', n: 5 } } } })
     // silent on success
-    expect(useToastStore().toasts.map((t) => t.text)).toEqual([])
+    expect(toastsOf(w).map((t) => t.text)).toEqual([])
   })
 
   it('inherit reset deletes the project KV key', async () => {

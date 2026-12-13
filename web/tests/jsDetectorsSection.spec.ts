@@ -23,10 +23,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { ApiError } from '@/api/client'
 import type { Detector, DetectorGeneration } from '@/api/types'
-import { useToastStore } from '@/stores/toast'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 
 const api = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), remove: vi.fn(), off: vi.fn() }))
 vi.mock('@/api/detectors', () => ({
@@ -98,7 +98,8 @@ const ALL = { org: true, space: true, project: true }
 const offErr = (): ApiError => new ApiError(409, 'js_detectors_off', 'the JS detector runtime is off', 'an operator flips triage.js_detectors')
 
 let w: VueWrapper | null = null
-const toasts = (): string[] => useToastStore().toasts.map((t) => t.text)
+let pinia: Pinia
+const toasts = (wrapper: VueWrapper = w!): string[] => toastsOf(wrapper).map((t) => t.text)
 const body = (sel: string): DOMWrapper<Element> => {
   const el = document.body.querySelector(sel)
   if (!el) throw new Error(`not in the document: ${sel}`)
@@ -106,13 +107,14 @@ const body = (sel: string): DOMWrapper<Element> => {
 }
 
 async function mountSection(): Promise<VueWrapper> {
-  w = mount(DetectorsSection, { props: { project: 'checkout' }, attachTo: document.body })
+  w = mount(DetectorsSection, { props: { project: 'checkout' }, attachTo: document.body, global: { plugins: [pinia] } })
   await flushPromises()
   return w
 }
 
 beforeEach(() => {
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   vi.clearAllMocks()
   api.off.mockImplementation((err: unknown) => !!err && (err as { code?: unknown }).code === 'js_detectors_off')
   api.get.mockResolvedValue({ ...row(), generations: [gen({ id: 'dgn_a', state: 'active', codeHashPrefix: '3f9a1c2' })] })
@@ -121,6 +123,7 @@ beforeEach(() => {
 afterEach(() => {
   w?.unmount()
   w = null
+  drainToasts(pinia)
   document.body.innerHTML = ''
 })
 

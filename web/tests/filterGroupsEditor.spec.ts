@@ -28,12 +28,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { NSelect } from 'naive-ui'
 import { useAuthStore } from '@/stores/auth'
-import { useToastStore } from '@/stores/toast'
 import type { SavedFilter } from '@/api/types'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -79,8 +79,14 @@ function server(stored: Row[], mode: Mode = 'store') {
   return writes
 }
 
+let pinia: Pinia
+const mountedWrappers: VueWrapper[] = []
+let lastMounted: VueWrapper | null = null
+
 const mountEditor = async () => {
-  const w = mount(FilterGroupsEditor, { props: { project: 'demo' }, attachTo: document.body })
+  const w = mount(FilterGroupsEditor, { props: { project: 'demo' }, attachTo: document.body, global: { plugins: [pinia] } })
+  mountedWrappers.push(w)
+  lastMounted = w
   await flushPromises()
   return w
 }
@@ -90,9 +96,9 @@ const groupRow = (w: Wrapper, groupName: string) =>
 const chipsUnder = (w: Wrapper, groupName: string) =>
   (groupRow(w, groupName)?.findAll('.member-chip') ?? []).map((c) => c.text().replace(/\s+$/, ''))
 const ungroupedNames = (w: Wrapper) => w.findAll('.ung-row .ung-name').map((n) => n.text())
-const notes = () => useToastStore().toasts.map((t) => `${t.kind}: ${t.text}`)
-const successNotes = () => notes().filter((n) => n.startsWith('success:'))
-const errorNotes = () => notes().filter((n) => n.startsWith('error:'))
+const notes = (w: VueWrapper = lastMounted!): string[] => toastsOf(w).map((t) => `${t.kind}: ${t.text}`)
+const successNotes = (w: VueWrapper = lastMounted!) => notes(w).filter((n) => n.startsWith('success:'))
+const errorNotes = (w: VueWrapper = lastMounted!) => notes(w).filter((n) => n.startsWith('error:'))
 const pickFor = async (w: Wrapper, name: string, groupId: string) => {
   const i = w.findAll('.ung-row .ung-name').findIndex((n) => n.text() === name)
   expect(i, `${name} is listed under Ungrouped`).toBeGreaterThanOrEqual(0)
@@ -107,11 +113,17 @@ const removeOf = (w: Wrapper, groupName: string, name: string) => {
 }
 
 beforeEach(() => {
-  setActivePinia(createPinia())
-  useAuthStore().profile = { kind: 'anonymous' }
+  pinia = createPinia()
+  setActivePinia(pinia)
+  useAuthStore(pinia).profile = { kind: 'anonymous' }
   vi.clearAllMocks()
 })
 afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  lastMounted = null
+  drainToasts(pinia)
   document.body.innerHTML = ''
   vi.restoreAllMocks()
 })

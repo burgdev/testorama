@@ -575,7 +575,8 @@ func TestDefectTrackerRoundTripE2E(t *testing.T) {
 }
 
 // TestTrackerOutageNeverBreaksTriageE2E: a 502-ing tracker fails jobs
-// visibly; triage mutations keep working throughout.
+// visibly; triage mutations keep working throughout; recovery completes
+// the create job without depending on real-clock retry backoff.
 func TestTrackerOutageNeverBreaksTriageE2E(t *testing.T) {
 	t.Parallel()
 	stub := newStubGitHub()
@@ -585,22 +586,43 @@ func TestTrackerOutageNeverBreaksTriageE2E(t *testing.T) {
 	e := newTrackerEnv(t, nil, "")
 	putAPITracker(t, e, stubTS.URL)
 
-	defectID := e.seedDefect(t) // confirm → known → create enqueued
-
-	// Stub outage: the create job fails with the HTTP status in last_error.
+	// Arm the outage BEFORE seedDefect: POST .../confirm commits
+	// defect.created (state=known) to event_outbox before returning HTTP
+	// 200, so arming failAll after seedDefect raced the 20ms tracker plane
+	// under load (job finished state=done before failAll flipped -> empty
+	// jobs?state=failed forever).
 	stub.mu.Lock()
 	stub.failAll = true
 	stub.mu.Unlock()
-	eventually(t, "job failed visibly", func() bool {
-		code, body := e.get(t, "/api/v1/projects/proj/trackers/gh-api/jobs?state=failed")
+
+	defectID := e.seedDefect(t) // confirm → known → create_issue enqueued
+
+	// Quiet measurement (2026-12-13, TrackerPoll 20ms): 31ms quiet, 71ms
+	// under GOMAXPROCS=1 + 32 busy goroutines. Quiet=100ms x Multiple=200
+	// keeps the existing 20s ceiling unchanged while logging margin (L3).
+	wait.For(t, wait.Bound{
+		What:     "create_issue job failed visibly with HTTP 502",
+		Quiet:    100 * time.Millisecond,
+		Multiple: 200,
+		Every:    30 * time.Millisecond,
+	}, func() bool {
+		code, body := e.get(t, "/api/v1/projects/proj/trackers/gh-api/jobs")
 		if code != 200 {
 			return false
 		}
-		jobs := dataMap(t, body)["jobs"].([]any)
-		if len(jobs) == 0 {
-			return false
+		for _, raw := range dataMap(t, body)["jobs"].([]any) {
+			j := raw.(map[string]any)
+			if mstr(t, j, "op") != "create_issue" {
+				continue
+			}
+			switch mstr(t, j, "state") {
+			case "done":
+				t.Fatalf("create_issue succeeded while outage was armed: %v", j)
+			case "failed":
+				return strings.Contains(mstr(t, j, "lastError"), "HTTP 502")
+			}
 		}
-		return strings.Contains(mstr(t, jobs[0].(map[string]any), "lastError"), "HTTP 502")
+		return false
 	})
 
 	// Triage is fully functional while the tracker is down.
@@ -610,16 +632,34 @@ func TestTrackerOutageNeverBreaksTriageE2E(t *testing.T) {
 		t.Fatalf("triage must not be blocked: %d %v", code, tb)
 	}
 
-	// Recovery: retry backoff (attempt 1 → 1s) lets the create through.
+	// Recovery: lift the outage and explicitly open the failed job's
+	// retry-backoff window inside the poll (same house pattern as
+	// plane_test.go TestPlaneTransientErrorsRetry and
+	// TestTriageMuteExpiryAutoLifts) so neither load-burned exponential
+	// backoff (up to 30s > 20s), exhausted maxAttempts=8, nor an in-flight
+	// running 502 finishing right after failAll=false can starve recovery.
+	// Quiet measurement: 31ms quiet, 71ms under GOMAXPROCS=1 + 32 spinners;
+	// Quiet=100ms x Multiple=200 keeps the 20s ceiling unchanged (L3).
 	stub.mu.Lock()
 	stub.failAll = false
 	stub.mu.Unlock()
-	eventually(t, "recovered create completes", func() bool {
+	wait.For(t, wait.Bound{
+		What:     "recovered create_issue links the issue",
+		Quiet:    100 * time.Millisecond,
+		Multiple: 200,
+		Every:    30 * time.Millisecond,
+	}, func() bool {
 		code, body := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/issues")
-		if code != 200 {
-			return false
+		if code == 200 && len(dataMap(t, body)["issues"].([]any)) == 1 {
+			return true
 		}
-		return len(dataMap(t, body)["issues"].([]any)) == 1
+		if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
+			`UPDATE tracker_jobs SET updated_at = 0, attempts = 1
+			 WHERE defect_id = ? AND tracker = 'gh-api' AND op = 'create_issue'
+			   AND state = 'failed' AND updated_at > 0`), defectID); err != nil {
+			t.Fatalf("open tracker retry backoff window: %v", err)
+		}
+		return false
 	})
 }
 

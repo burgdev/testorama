@@ -32,10 +32,10 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
-import { useToastStore } from '@/stores/toast'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 import CustomPatternsSection from '@/components/defects/CustomPatternsSection.vue'
 import {
   PATTERN_AUDIT_LABELS,
@@ -116,11 +116,18 @@ function calls() {
   }))
 }
 
+const mountedWrappers: VueWrapper[] = []
+const mountedPinias: Pinia[] = []
+
 beforeEach(() => {
   vi.clearAllMocks()
 })
 
 afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  for (const p of mountedPinias.splice(0).reverse()) drainToasts(p)
   document.body.innerHTML = ''
 })
 
@@ -131,8 +138,9 @@ function mountSection(opts: {
   flip?: (on: boolean) => unknown
 }) {
   const pinia = createPinia()
+  mountedPinias.push(pinia)
   setActivePinia(pinia)
-  const auth = useAuthStore()
+  const auth = useAuthStore(pinia)
   auth.profile = (opts.profile ?? { kind: 'anonymous' }) as never
   // the server's state as the mock holds it: a flip changes what the
   // next read answers (the switch re-reads its own word)
@@ -163,6 +171,7 @@ function mountSection(opts: {
     global: { plugins: [pinia] },
     attachTo: document.body,
   })
+  mountedWrappers.push(w)
   return flushPromises()
     .then(() => w.find('[data-testid="custom-patterns-toggle"]').trigger('click'))
     .then(() => flushPromises())
@@ -244,8 +253,9 @@ describe('the opt-in switch block (R-R6, the project admin\u2019s switch)', () =
 
   it('the read failed: the block says so over the plugins that hold rows, and the next read retries', async () => {
     const pinia = createPinia()
+    mountedPinias.push(pinia)
     setActivePinia(pinia)
-    const auth = useAuthStore()
+    const auth = useAuthStore(pinia)
     auth.profile = { kind: 'anonymous' } as never
     let fail = true
     apiMock.mockImplementation((path: string, o?: { method?: string }) => {
@@ -315,9 +325,7 @@ describe('the flip writes at once (design 10: the autosave model; the success to
       optIns: [optIn({ waiting: 3 })],
       flip: (on) => ({ autoMerge: on, merged: 2, superseded: 0, skipped: 1, revoked: 0 }),
     })
-    // the component's own store: read AFTER the mount (the mount installs
-    // the pinia the component resolves its stores from)
-    const toast = useToastStore()
+    // the component's own store: read through the mount's own Pinia
     await sw(w)!.trigger('click')
     await flushPromises()
     const put = calls().find((c) => c.method === 'PUT')
@@ -332,7 +340,7 @@ describe('the flip writes at once (design 10: the autosave model; the success to
     const gets = calls().filter((c) => c.method === 'GET' && c.path.endsWith('/custom-patterns/plugin-opt-ins'))
     expect(gets.length).toBeGreaterThanOrEqual(2)
     // the per-write success toast is gone
-    expect(toast.toasts).toEqual([])
+    expect(toastsOf(w)).toEqual([])
     // the switch shows the word for its new state once the read lands
     expect(sw(w)!.text()).toBe('on')
   })
@@ -363,8 +371,9 @@ describe('the flip writes at once (design 10: the autosave model; the success to
 
   it('a refused flip shows its error AT the switch and the last saved state stands', async () => {
     const pinia = createPinia()
+    mountedPinias.push(pinia)
     setActivePinia(pinia)
-    const auth = useAuthStore()
+    const auth = useAuthStore(pinia)
     auth.profile = { kind: 'anonymous' } as never
     apiMock.mockImplementation((path: string, o?: { method?: string }) => {
       if (path.endsWith('/custom-patterns/plugin-opt-ins') && (o?.method ?? 'GET') === 'GET')
@@ -396,8 +405,9 @@ describe('the flip writes at once (design 10: the autosave model; the success to
   function deferredFlip(entry: PluginRuleOptIn) {
     let resolvePut: (v: unknown) => void = () => {}
     const pinia = createPinia()
+    mountedPinias.push(pinia)
     setActivePinia(pinia)
-    const auth = useAuthStore()
+    const auth = useAuthStore(pinia)
     auth.profile = { kind: 'anonymous' } as never
     // the server's state as the mock holds it: the PUT moves the switch
     const switches = [{ ...entry }]
@@ -414,6 +424,7 @@ describe('the flip writes at once (design 10: the autosave model; the success to
       return Promise.resolve({ data: {} })
     })
     const w = mount(CustomPatternsSection, { props: { project: 'p1' }, global: { plugins: [pinia] }, attachTo: document.body })
+    mountedWrappers.push(w)
     return flushPromises()
       .then(() => w.find('[data-testid="custom-patterns-toggle"]').trigger('click'))
       .then(() => flushPromises())

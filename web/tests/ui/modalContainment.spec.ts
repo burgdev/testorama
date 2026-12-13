@@ -13,24 +13,40 @@
  *    inert) using the modal's layer as the fallback anchor root.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { mount as mountRaw, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
 import ToastStack from '@/components/ToastStack.vue'
 import { ensureShellOutlets, openLayers, popLayer, pushLayer } from '@/components/ui/layers'
 import { useToastStore } from '@/stores/toast'
+import { drainToasts, piniaOf } from '../helpers/stableFact'
 
 const copyMock = vi.fn(async (_t: string, _a: Element | null) => true)
 vi.mock('@/lib/clipboard', () => ({ copyText: (text: string, anchor: Element | null) => copyMock(text, anchor) }))
 
+let pinia: Pinia
+const mountedWrappers: VueWrapper[] = []
+const mount = ((comp: Parameters<typeof mountRaw>[0], opts?: Parameters<typeof mountRaw>[1]) => {
+  const existing = opts?.global?.plugins ?? []
+  const plugins = existing.includes(pinia) ? existing : [...existing, pinia]
+  const w = mountRaw(comp, { ...opts, global: { ...opts?.global, plugins } })
+  mountedWrappers.push(w)
+  return w
+}) as typeof mountRaw
+
 beforeEach(() => {
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   document.body.innerHTML = '<div id="app">app surface</div>'
   ensureShellOutlets()
   copyMock.mockClear()
 })
 afterEach(async () => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  drainToasts(pinia)
   for (const l of [...openLayers()]) l.close()
   // wait out the popover exit fade (the layer pops at its end), then
   // force-pop any straggler a fake-timer switch abandoned
@@ -112,7 +128,7 @@ describe('the bare modal layer (round-2 M2 fixture)', () => {
   it('a toast fired from inside the modal: rendered in #tor-toasts, announced, action out of the tab order', async () => {
     const modal = openBareModalLayer()
     const stack = mount(ToastStack, { attachTo: document.body })
-    const toasts = useToastStore()
+    const toasts = useToastStore(piniaOf(stack))
     toasts.success('Token created', { label: 'Copy', run: () => {} })
     await settle()
 

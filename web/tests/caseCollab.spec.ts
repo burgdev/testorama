@@ -16,10 +16,10 @@
  *   panel (the real store's fan-out, not a mock).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount as mountRaw, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { Component } from 'vue'
-import { toastsOf, waitForFact } from './helpers/stableFact'
+import { drainToasts, toastsOf, waitForFact } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 const apiBlobMock = vi.mocked(apiBlob)
@@ -39,7 +39,6 @@ import CaseCommentsPanel from '@/components/cases/CaseCommentsPanel.vue'
 import { apiBlob } from '@/api/client'
 import CaseChangelogPanel from '@/components/cases/CaseChangelogPanel.vue'
 import CaseDetailView from '@/views/CaseDetailView.vue'
-import { useToastStore } from '@/stores/toast'
 
 const { routeState, replaceMock } = vi.hoisted(() => ({
   routeState: {
@@ -116,6 +115,14 @@ let consoleWarn: ReturnType<typeof vi.spyOn> | null = null
 /** the Pinia each test activates: the one the header's mount installs, so
  *  the mount's own instance is the one its stores are read back through */
 let pinia: ReturnType<typeof createPinia>
+const mountedWrappers: VueWrapper[] = []
+const mount = ((comp: Parameters<typeof mountRaw>[0], opts?: Parameters<typeof mountRaw>[1]) => {
+  const existing = opts?.global?.plugins ?? []
+  const plugins = existing.includes(pinia) ? existing : [...existing, pinia]
+  const w = mountRaw(comp, { ...opts, global: { ...opts?.global, plugins } })
+  mountedWrappers.push(w)
+  return w
+}) as typeof mountRaw
 
 beforeEach(() => {
   pinia = createPinia()
@@ -129,6 +136,10 @@ beforeEach(() => {
   consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  drainToasts(pinia)
   consoleWarn?.mockRestore()
 })
 
@@ -137,7 +148,7 @@ afterEach(() => {
 import { useLiveStore } from '@/stores/live'
 
 function armLive() {
-  const live = useLiveStore()
+  const live = useLiveStore(pinia)
   live.subscribe({ topics: [] }, {
     fetcher: () =>
       new Promise<Response>(() => {
@@ -177,7 +188,7 @@ describe('CaseMembersPanel', () => {
       '/api/v1/projects/p1/testcases/c1/members/u-2',
       expect.objectContaining({ method: 'PUT', body: { role: 'owner' } }),
     )
-    expect(useToastStore().toasts.at(-1)?.text).toContain('owner')
+    expect(toastsOf(w).at(-1)?.text).toContain('owner')
     expect(w.emitted('changed')).toBeTruthy()
   })
 
@@ -217,7 +228,7 @@ describe('CaseMembersPanel', () => {
     routeApi(/\/members\/u-2$/, null, 409, 'PUT')
     await w.find('[data-testid="assign-me"]').trigger('click')
     await flushPromises()
-    const toast = useToastStore().toasts.at(-1)
+    const toast = toastsOf(w).at(-1)
     expect(toast?.text).toContain('the case already has an owner')
     // ux-overhaul F1: failText composes the sentence (guidance
     // capitalized as its own sentence)

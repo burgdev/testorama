@@ -24,9 +24,9 @@
  * client's gate inside the callback; pinned with the held round trip.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
-import { useToastStore } from '@/stores/toast'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
@@ -40,7 +40,14 @@ type Put = [string, { method: 'PUT'; body: { label_name: string; link_type: stri
 function puts(): Put[] {
   return apiMock.mock.calls.filter(([, o]) => (o as { method?: string } | undefined)?.method === 'PUT') as Put[]
 }
-const toasts = (): string[] => useToastStore().toasts.map((t) => t.text)
+let pinia: Pinia
+const mountedWrappers: VueWrapper[] = []
+function mountForm(): VueWrapper {
+  const w = mount(RequirementsConfigForm, { props: { project: 'demo' }, attachTo: document.body, global: { plugins: [pinia] } })
+  mountedWrappers.push(w)
+  return w
+}
+const toasts = (w: VueWrapper): string[] => toastsOf(w).map((t) => t.text)
 
 /** a text field's commit: the user's text, then the native change (blur or Enter).
  *  @vue/test-utils' setValue fires input AND change (the v-model.lazy idiom), so it IS the commit */
@@ -73,7 +80,8 @@ function heldPuts(): { bodies: Array<{ key_pattern: string }>; release: () => vo
 }
 
 beforeEach(() => {
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   apiMock.mockReset()
   apiMock.mockImplementation((path: string, init?: { method?: string; body?: unknown }) => {
     if (path === URL && init?.method === 'PUT') return Promise.resolve({ data: init.body })
@@ -82,12 +90,16 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  for (const w of mountedWrappers.splice(0).reverse()) {
+    try { w.unmount() } catch { /* already unmounted */ }
+  }
+  drainToasts(pinia)
   document.body.innerHTML = ''
 })
 
 describe('RequirementsConfigForm autosaves (no pending state)', () => {
   it('a committed change PUTs the /requirements config; no rq-save, no Discard, nothing unsaved', async () => {
-    const w = mount(RequirementsConfigForm, { props: { project: 'demo' }, attachTo: document.body })
+    const w = mountForm()
     await flushPromises()
     expect((w.find('[data-testid="rq-label"]').element as HTMLInputElement).value).toBe('requirement')
     // the pending-state grammar is gone
@@ -101,12 +113,12 @@ describe('RequirementsConfigForm autosaves (no pending state)', () => {
     expect(puts()).toHaveLength(1)
     expect(puts()[0]).toEqual([URL, { method: 'PUT', body: { label_name: 'story', link_type: 'issue', key_pattern: 'REQ-\\d+', url_template: 'https://tracker.example/req/{g0}' } }])
     // silent on success (the per-write toast went with the Save button)
-    expect(toasts()).toEqual([])
+    expect(toasts(w)).toEqual([])
     w.unmount()
   })
 
   it('typing alone never writes: the field commits on change only', async () => {
-    const w = mount(RequirementsConfigForm, { props: { project: 'demo' }, attachTo: document.body })
+    const w = mountForm()
     await flushPromises()
     await type(w, 'rq-label', 'st')
     expect(puts()).toHaveLength(0)
@@ -115,7 +127,7 @@ describe('RequirementsConfigForm autosaves (no pending state)', () => {
   })
 
   it('an invalid pattern is never written: the error at the field, the last saved value standing; the fixed pattern writes', async () => {
-    const w = mount(RequirementsConfigForm, { props: { project: 'demo' }, attachTo: document.body })
+    const w = mountForm()
     await flushPromises()
     await commit(w, 'rq-pattern', 'REQ-(\\d+')
     expect(puts()).toHaveLength(0)
@@ -137,7 +149,7 @@ describe('RequirementsConfigForm autosaves (no pending state)', () => {
 
   it('an invalid pattern committed while a valid change is held behind a write in flight never reaches the wire (the code review, item 2)', async () => {
     const { bodies, release } = heldPuts()
-    const w = mount(RequirementsConfigForm, { props: { project: 'demo' }, attachTo: document.body })
+    const w = mountForm()
     await flushPromises()
     // the label commits: PUT 1 in flight
     await commit(w, 'rq-label', 'story')
@@ -175,7 +187,7 @@ describe('RequirementsConfigForm autosaves (no pending state)', () => {
       if (path === URL) return Promise.resolve({ data: CONFIG })
       return Promise.resolve({})
     })
-    const w = mount(RequirementsConfigForm, { props: { project: 'demo' }, attachTo: document.body })
+    const w = mountForm()
     await flushPromises()
     await commit(w, 'rq-pattern', 'REQ-(\\d+)(\\w+)')
     const err = w.find('[data-testid="rq-save-error"]')
@@ -189,7 +201,7 @@ describe('RequirementsConfigForm autosaves (no pending state)', () => {
     await commit(w, 'rq-pattern', 'REQ-([A-Z]+-\\d+)')
     expect(puts()).toHaveLength(2)
     expect(w.find('[data-testid="rq-save-error"]').exists()).toBe(false)
-    expect(toasts()).toEqual([])
+    expect(toasts(w)).toEqual([])
     w.unmount()
   })
 })

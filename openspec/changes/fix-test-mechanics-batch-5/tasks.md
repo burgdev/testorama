@@ -94,7 +94,7 @@ and keep changes strictly inside the 29-file zone map (ZERO edits under
 
 ## 1. Item 1 — Convert all nineteen mounted-view toast specs + static AST guard
 
-- [ ] 1.1 Convert all 11 Class-B specs (adding `pinia` into
+- [x] 1.1 Convert all 11 Class-B specs (adding `pinia` into
       `global.plugins` on every mount, routing all toast reads/writes/absence
       checks through `toastsOf(wrapper)` / `useToastStore(piniaOf(wrapper))`,
       unmounting tracked wrappers and calling `drainToasts` in `afterEach`
@@ -110,7 +110,7 @@ and keep changes strictly inside the 29-file zone map (ZERO edits under
       `web/tests/resolutionPolicyForm.spec.ts`,
       `web/tests/settingsProjectPlane.spec.ts`,
       `web/tests/ui/modalContainment.spec.ts`.
-- [ ] 1.2 Convert all 8 Class-A specs (routing remaining bare
+- [x] 1.2 Convert all 8 Class-A specs (routing remaining bare
       `useToastStore()` calls through `toastsOf(wrapper)` /
       `useToastStore(piniaOf(wrapper))`, installing `pinia` on the 17
       un-plugged mounts in `caseCollab.spec.ts`, unifying the split two-Pinia
@@ -124,7 +124,7 @@ and keep changes strictly inside the 29-file zone map (ZERO edits under
       `web/tests/detectionPolicyForm.spec.ts`,
       `web/tests/pluginRuleOptIn.spec.ts`,
       `web/tests/settingsLinkTypes.spec.ts`.
-- [ ] 1.3 Add `web/tests/toastStoreLaw.spec.ts` using `ts.createSourceFile`
+- [x] 1.3 Add `web/tests/toastStoreLaw.spec.ts` using `ts.createSourceFile`
       over all `web/tests/**/*.{spec,test}.ts` files: detect mounted-view
       specs semantically (`mount`, `shallowMount`, `createTrackedMount`),
       allowlist ONLY `web/tests/helpers/stableFact.spec.ts` (asserted
@@ -134,7 +134,7 @@ and keep changes strictly inside the 29-file zone map (ZERO edits under
       per-file AST) with an EMPTY ratchet list and
       anti-vacuous file-count floors (`>= 200` scanned, `>= 50`
       mounted-view).
-- [ ] 1.4 Prove Item 1: run all 19 converted specs + `toastStoreLaw.spec.ts`
+- [x] 1.4 Prove Item 1: run all 19 converted specs + `toastStoreLaw.spec.ts`
       (and replay the BEFORE delay probes on the converted `jsDetectorsEditor`,
       `defectsUnifiedRegistry`, `filterGroupsEditor`, and
       `ui/modalContainment` specs showing 0 hijacks); prove mutants
@@ -142,12 +142,12 @@ and keep changes strictly inside the 29-file zone map (ZERO edits under
 
 ## 2. Item 2 — Tighten `watchBeacons` across all four blind spots
 
-- [ ] 2.1 `web/tests/security/probe-init.js`: record resolved full URLs
+- [x] 2.1 `web/tests/security/probe-init.js`: record resolved full URLs
       (`new URL(u, window.location.href).href`, falling back to raw `u` in
       `try/catch` on malformed input) into `window.__probeCalls`
       on every patched `window.fetch` call (preserving all existing API
       mock responses).
-- [ ] 2.2 `web/tests/security/security.e2e.ts`:
+- [x] 2.2 `web/tests/security/security.e2e.ts`:
       - Update `watchBeacons(page, baseOrigin)` to register a catch-all
         `page.route('**/*', ...)` FIRST and widened `**/__beacon**` SECOND
         (Playwright LIFO order so `**/__beacon**` preempts allowlisted
@@ -171,23 +171,23 @@ and keep changes strictly inside the 29-file zone map (ZERO edits under
         `CSP={none,go,nginx}` exercising BS1 (`fetch`), BS2 (nested
         `/__beacon/nested/*`), BS3 (arbitrary path/host `img` and
         `sendBeacon`), and BS4 (`WebSocket` and `<link rel="prefetch">`).
-- [ ] 2.3 `web/tests/security/README.md`: document the tightened capture
+- [x] 2.3 `web/tests/security/README.md`: document the tightened capture
       contract and explicitly record `<link rel="preconnect">` and `<link
       rel="dns-prefetch">` as out of Playwright's and CSP's reach with
       the measured reason.
-- [ ] 2.4 Prove Item 2: run `security.e2e.ts` end-to-end (using port
+- [x] 2.4 Prove Item 2: run `security.e2e.ts` end-to-end (using port
       `8995`, server stopped cleanly); prove mutants M2a–M2f red and
       restore each cleanly.
 
 ## 3. Item 3 — Configurable tiny caps for both hosted MCP rate-limit tests
 
-- [ ] 3.1 `internal/server/middleware_auth.go` &
+- [x] 3.1 `internal/server/middleware_auth.go` &
       `internal/server/routes_mcp.go`: add `MCPSessionRatePerMin int` to
       `server.Options` (`<= 0` fail-safely defaults to `mcpPerMin = 240`,
       `> 0` sets a custom per-minute session cap), store resolved `perMin`
       on `mcpPlane`, wire `auth.NewIPRateLimiter(perMin)`, and use
       `s.mcp.perMin` in the 429 guidance text.
-- [ ] 3.2 `internal/server/it_mcp_test.go`:
+- [x] 3.2 `internal/server/it_mcp_test.go`:
       - Add option-passing helper plumbing beside `newMCPEnv` /
         `newMCPEnvIPRate` (preserving `t.Cleanup(d.Close)` before
         `serveEnv(t, srv)`).
@@ -206,12 +206,12 @@ and keep changes strictly inside the 29-file zone map (ZERO edits under
         asserting pre-cap `401` reach (`>= 8`), `429` + positive-integer
         `Retry-After` + verbatim pre-auth body, and `198.51.100.20` gets
         `401`.
-- [ ] 3.3 `internal/server/routes_mcp_test.go` (`package server`): add
+- [x] 3.3 `internal/server/routes_mcp_test.go` (`package server`): add
       frozen-clock `TestMCPSessionRateLimitDefaultZeroUses240` verifying
       `MCPSessionRatePerMin: 0` and `-1` both install a `240/min`
       (`mcpPerMin`) limiter (240 allowed for session A, 241st denied with
       `retryAfter > 0`, session B still allowed).
-- [ ] 3.4 Prove Item 3: run `TestMCPHostedSessionRateLimit`,
+- [x] 3.4 Prove Item 3: run `TestMCPHostedSessionRateLimit`,
       `TestMCPHostedPreAuthRateLimitReplay`,
       `TestMCPSessionRateLimitDefaultZeroUses240`,
       `TestEveryTestEnvClosesItsServer`, and `TestEnvBootFreshCountReadsZero`
@@ -220,7 +220,7 @@ and keep changes strictly inside the 29-file zone map (ZERO edits under
 
 ## 4. Item 4 — Thread-stack-accounted `VmSize` growth & `VmRSS` creep oracle
 
-- [ ] 4.1 `internal/script/worker_test.go`:
+- [x] 4.1 `internal/script/worker_test.go`:
       - Extend `procSample` and `sampleProc` to read `VmRSS:` alongside
         `VmSize:` and `Threads:` from `/proc/<pid>/status`, and track
         `minRSS`/`maxRSS` per warm life in `warmSoak`.
@@ -237,7 +237,7 @@ and keep changes strictly inside the 29-file zone map (ZERO edits under
         shard-5 lawful cgo trace (`82512 kB`, `+2` threads, `2 MiB` RSS),
         2-arena `VmSize` leak, `VmRSS` resident leak, thread leak, and
         headroom breach.
-- [ ] 4.2 Prove Item 4: run `TestWarmSoakGrowthOracle`,
+- [x] 4.2 Prove Item 4: run `TestWarmSoakGrowthOracle`,
       `TestPoolWarmSoakHoldsItsHeadroom`, and
       `TestPoolWarmSoakHoldsItsHeadroomInACgoBuild` under `GOMAXPROCS=4`
       and `taskset -c 0,1` `GOMAXPROCS=2` (with and without busy
@@ -246,7 +246,7 @@ and keep changes strictly inside the 29-file zone map (ZERO edits under
 
 ## 5. Item 5 — Fix tracker-outage test-order race & recovery backoff
 
-- [ ] 5.1 `internal/server/it_tracker_test.go`
+- [x] 5.1 `internal/server/it_tracker_test.go`
       (`TestTrackerOutageNeverBreaksTriageE2E`):
       - Arm `stub.failAll = true` BEFORE `e.seedDefect(t)`.
       - Convert both raw `eventually` calls to `wait.For` (`Quiet: 100ms,
@@ -260,7 +260,7 @@ and keep changes strictly inside the 29-file zone map (ZERO edits under
         defect_id = ? AND tracker = 'gh-api' AND op = 'create_issue' AND
         state = 'failed' AND updated_at > 0` inside the poll closure until
         `GET .../issues` returns the linked issue.
-- [ ] 5.2 Prove Item 5: run `TestTrackerOutageNeverBreaksTriageE2E`
+- [x] 5.2 Prove Item 5: run `TestTrackerOutageNeverBreaksTriageE2E`
       alone (`GOMAXPROCS=4`, `-count=5`) and under `GOMAXPROCS=1` + 32
       busy goroutines (including simulated `attempts=8` burnout); prove
       mutants M5a–M5d red (including M5b failure never surfaces -> red
@@ -268,20 +268,20 @@ and keep changes strictly inside the 29-file zone map (ZERO edits under
 
 ## 6. Deltas, proofs & gates
 
-- [ ] 6.1 Verify deltas on base tip: `python3
+- [x] 6.1 Verify deltas on base tip: `python3
       ~/.tmp-ci/tmb5-logs/build-deltas.py --check --root <clone>` exits 0,
       zero `CHECK FAILED`, `TOTAL lost words: 0`.
-- [ ] 6.2 Zone & no-pixel proof (A18): `git diff <base>..<tip> -- web/src`
+- [x] 6.2 Zone & no-pixel proof (A18): `git diff <base>..<tip> -- web/src`
       is EMPTY; only the 29 zoned files plus this change's spec files
       changed.
-- [ ] 6.3 Web & repo gates: `bash scripts/token-lint.sh`, law specs
+- [x] 6.3 Web & repo gates: `bash scripts/token-lint.sh`, law specs
       (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
       `reportTypeFloor.spec.ts`, `toastStoreLaw.spec.ts`), `vue-tsc -b`,
       `eslint` on all touched web test files, `openspec validate
       fix-test-mechanics-batch-5 --strict`, `bash
       scripts/check-vocabulary.sh`, `./devtool typos`, and `dev lint` ONCE
       at the end.
-- [ ] 6.4 Handoff report: per-item before/after measures, mutant logs,
+- [x] 6.4 Handoff report: per-item before/after measures, mutant logs,
       complete 29-file pathspec list, and Returns
       (`web/tests/dashboardsUxOverhaul.spec.ts`,
       `web/tests/defectsPattern.spec.ts`).
