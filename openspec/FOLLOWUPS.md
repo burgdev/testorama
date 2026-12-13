@@ -35952,3 +35952,5 @@ land on it). THE ROSTER: RUNNING nought on GLM; the batch's lane parked
 until its change closes. TWO changes open. THE BOARD otherwise
 unchanged: the PR waiting on the owner's billing (the seventeenth
 hour); Claude's weekly limit until 23:00 (the wake at 23:27).
+
+## Beat (06:07, Dec 13, the board): NOTHING CHANGED but the final pre-cut train's progress (precut4 on the approved tip: the builds by hand, the seeds, the identity and the a11y cells green; the journeys running); no lane running (the mechanics batch's lane parked until its change closes); no landing; the PR waiting on the owner's billing (the seventeenth hour); the demo on its own bundle; the tree clean and pushed; Claude's weekly limit until 23:00; no usage limit on the GLM pool
