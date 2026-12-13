@@ -35983,3 +35983,44 @@ stands: nought further owed of the lane). THE BOARD otherwise
 unchanged: the PR waiting on the owner's billing (the eighteenth
 hour); the demo on its own bundle (the rebuild owed on the train's
 green); the tree clean and pushed; Claude's weekly limit until 23:00.
+
+## Beat (08:08, Dec 13, the board): THE FINAL TRAIN STANDS on the release tip for every Go leg (tier one 63 ok and the race battery 62 ok, both under UTC: the three intermittent tests FIXED and proven in the tier's own shape); THE MECHANICS BATCH 4 CLOSED AND ARCHIVED (ad108e72: twenty-eight since Dec 10, ONE open); the web unit cell that reddens only in the whole suite gets its own lane (a measure before a spec); the demo rebuilt
+
+THE TRAIN precut4 COMPLETE at 06:29 on the release tip (the code tree
+of dfc3ee29): TIER ONE UNDER UTC rc NOUGHT (63 ok); THE RACE BATTERY
+UNDER UTC rc NOUGHT (62 ok): THE HAMMER TEST GREEN in its shard under
+the tier's own load: the batch's three intermittent tests all stand
+fixed in the whole battery's shape; THE WEB UNIT SUITE UNDER UTC rc ONE:
+the SAME cell as the landing check's leg (5353 passed, one failed):
+`tests/defectsWorkflows.spec.ts`, the keyboard map's `occurrence keys
+[ ] o b are registered but inert: no toast, nothing`: ONE toast where
+nought was expected. THE MEASURE AND THE READING, CORRECTED: the file
+ALONE three of three green (40 of 40 each); the master's first reading
+(a toast leaking from an earlier test through a shared store) was
+WRONG: the mount helper builds a FRESH store per mount: the toast is
+born INSIDE the test under the whole suite's slower timing: one of four
+keys documented inert produces a toast when the test lives long enough
+to see it: a PRODUCT defect (a key not inert) or a TEST defect (an
+assertion before an async path lands): THE MEASURE DECIDES: the same
+cell in both whole-suite runs on this tip: it will meet the PR's
+two-vCPU runner: A LANE OPENED (GLM-5.4) to instrument the toast's text
+and stack under the suite's load, name the mechanism by symbol, rule
+the shape (a product fix with its delta on the defects keyboard map, or
+a test-hygiene fix), and open its spec. THE RULING for the batch: its
+committed-tree check STANDS: nought web lines in the batch; every Go
+leg green by its own exit code on the final tip; the web cell's red
+another change's (it predates the batch: the Tier-3 gate met its class
+on Dec 12). THE BATCH CLOSED: the lane had ticked every task; the
+archive SIMULATED (server-ops: one requirement ADDED; test-strategy:
+two MODIFIED: lost NOTHING) and REAL (ad108e72: archived as
+2026-12-13-fix-test-mechanics-batch-4); validate 30 of 30; the lane
+archived. TWENTY-EIGHT changes archived since Dec 10; ONE open (the
+gates batch: approved: its close waits on the PR's own ci check). THE
+DEMO REBUILD STARTED from the closed tree (ad108e72): the micro's copy
+and the serve's guard land on it. THE ROSTER: RUNNING one (the web
+cell's lane on GLM-5.4). THE RELEASE TIP: ad108e72 and whatever the web
+cell's change adds: the train's Go legs stand; the web cell's change,
+when landed, owes the landing check's web legs once more (the whole
+unit suite by its own exit code). THE BOARD otherwise unchanged: the PR
+waiting on the owner's billing (the nineteenth hour); Claude's weekly
+limit until 23:00 (the wake at 23:27).
