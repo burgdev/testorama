@@ -36384,3 +36384,55 @@ capitalized `Serve` against the docs (ruled by the CLI spec's letter).
 THE CI on the newest head (a ledger push restarted the run: the minutes
 free now): running. THE ROSTER: RUNNING two on GLM-5.4 (the CodeQL
 triage; the docs). IN FLIGHT: three.
+
+
+## Beat (17:01, Dec 13): CODEQL's FIRST SWEEP TRIAGED BY MEASURE (48 alerts: SIX real, one HIGH; FORTY false positives with their guards named; two not shipped; two more real bugs found beside the alerted lines; and FORTY-FOUR more results the check never showed); the fix spec with the triage lane; the SPA's twelve with a second lane
+
+THE TRIAGE (GLM-5.4; the security tier as PRE-REVIEW; probes in its own
+clone; the record carried into the change): OF THE FORTY-EIGHT: SIX
+REAL: (1) HIGH, the storage jail (`internal/storage/fs.go`'s put and
+stage; the key validator; the JSON upload decoder): the key grammar
+accepts BACKSLASHES, NUL bytes and WINDOWS VOLUME PREFIXES: a result's
+id of `..\..\escape` passes the decoder (measured: ok, 200) and the
+validator (measured: four bad keys accepted while `../escape.txt` and
+`/etc/passwd` are refused): on the WINDOWS binary the platform ships
+(goreleaser's `testorama_windows_amd64.exe`) that is a write outside the
+storage root; on Linux a storage error (a 500); (2) LOW: the import
+listing's scheme check (a denylist without a resolved-scheme equality:
+authority-bearing `data://`, `vbscript://`, `JAVASCRIPT://` and a cross-
+scheme `https://` anchor accepted: measured: bounded, re-fetched over
+the base's own scheme: not an XSS); (3) LOW, three sites, admin-only:
+the plugin directory's symlink containment (a symlinked directory
+inside the plugins root pointing outside it: admitted). FORTY FALSE
+POSITIVES, the guards named: six request-forgery (the net guard, the
+guarded import client, the under-root check), six SQL (the order-by
+switch: an allowlist, not injection), five reflected XSS (the shell's
+404: the escaper not modelled), two allocation overflows, one integer
+conversion, one zip-slip (the post-join containment guard), two
+redirect checks (taint smears), fifteen log entries (the structured
+logger). TWO NOT SHIPPED (a benchmark reference script; an archived
+audit script). TWO ADJACENT REAL BUGS outside the alerted lines: the
+net guard's Teredo decode omits the RFC's bit inversion (a Teredo-
+encoded private address could pass the guard: medium-low: needs Teredo
+routing); the size parser's fractional path wraps at the signed limit
+(a CLI flag only). AND: the JavaScript analysis holds FORTY-FOUR MORE
+results the check never showed (the annotation cap): thirty-two under
+the tests (attack fixtures and a local harness: not shipped) and TWELVE
+UNDER THE SHIPPED SPA (ten property injections from remote data, one
+insecure randomness, one identity replacement in the RSQL library that
+looks like a real bug). THE MASTER's RULINGS: ONE batch for Go and the
+config (`fix-codeql-first-sweep`: the six and the two fixed with pins
+and mutants; seventeen false positives made legible by zero-cost
+refactors; a CodeQL config ignoring `openspec/**`, the benchmark folder
+and `web/tests/**` and excluding the log-injection query with its
+reason; eight dismissals named as the owner's task after the merge:
+PR-only alerts cannot be dismissed before); a SECOND lane for the SPA's
+twelve (measure each: the object and the key, a probe per site class,
+real or inert by construction; the RSQL line's truth; the randomness's
+role; A18 ruled per site). BOTH RUNNING (with the docs lane: three on
+the 5.4 pool: at the cap). THE CONSEQUENCE FOR THE PR: after the two
+changes the CodeQL check should show the eight dismissable alerts
+alone (not a required check): the owner dismisses them with the
+written reasons after the merge. THE RUNNERS: read at this beat (the
+command's output above). THE OPUS CONFIRMATION at the wake (23:27)
+reads both changes' rulings.
