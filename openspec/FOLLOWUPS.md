@@ -37002,3 +37002,24 @@ review; the SPA sweep's). IN FLIGHT: three (the gates batch: reviewed
 through six rounds, its close on the PR's ci check; the Go sweep and
 the SPA sweep: in code review). CLAUDE's weekly limit until 23:00 (the
 wake at 23:27).
+
+## Beat (HELD, Dec 13, 19:07, the board): NOTHING LANDED; two code reviews running (the Go sweep's and the SPA sweep's); THE RELEASE TRAIN precut6 under way on the pushed tip (2b48b602); the PR's runs awake on that head (22 running); the push of this beat withheld (a ledger-only push would cancel the runs: the fast path needs a green run behind it first)
+
+THE ROSTER: RUNNING two on GLM-5.4 (the Go sweep's code review, steered
+with the ten remaining CodeQL alerts; the SPA sweep's code review, with
+the per-hunk A18 walk); PARKED three (the gates' sixth-round lane, the
+SPA sweep's lane, the Go sweep's lane: each until its change closes: A7);
+none errored; nought unledgered. THE RELEASE TRAIN precut6 on 2b48b602
+(the tree with the gates' six rounds, both security sweeps and every
+landing of the day): started at 19:05: its builds first; the landing
+check, then the whole battery under UTC: the tip that will be cut,
+checked whole. THE PR on 2b48b602: its runs awake (22 running, 3 pass:
+CodeQL's check not yet run on this head). THE BOX: up a week, a day and
+five hours and a half; load 4.8 (the train and the reviews); /home 79
+percent; nine GiB free; the demo 200 on its own bundle; the sleep
+inhibitor held; no stale slot. THE TREE: clean at 2b48b602 and pushed
+(before this beat). THE PUSH OF THIS BEAT WITHHELD: a ledger-only push
+restarts the PR's runs while no green run stands behind the head (the
+fast path's condition): it goes with the next landing or a green run.
+CLAUDE's weekly limit until 23:00 (the wake at 23:27). NO USAGE LIMIT on
+the GLM pool. NOTHING ELSE OWED.
