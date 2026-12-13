@@ -36165,3 +36165,60 @@ the PR waiting on the owner's billing (the twenty-second hour); Claude's
 weekly limit until 23:00 (the wake at 23:27).
 
 ## Beat (11:07, Dec 13, the board): NOTHING CHANGED but the web cell's code review measuring and the release tip's train past its builds, seeds, identity and the a11y cells (precut5 on e2e1ecce: the journeys running); no landing; the PR waiting on the owner's billing (the twenty-third hour); the demo on the closed tree's own bundle; the tree clean and pushed; Claude's weekly limit until 23:00; no usage limit on the GLM pool
+
+
+## Beat (11:14, Dec 13): THE WEB CELL's CODE REVIEW APPROVED (zero defects, zero folds; five of five mutants red by the reviewer's hand; the drain's contract ruled sufficient after an audit of all forty cells; the nineteen sibling specs RANKED for the ledger); the change closes when the release tip's train stands
+
+THE CODE REVIEW (GLM-5.4; a private clone and install of its own; one
+worker; no race slot): APPROVED. THE MUTANTS REPLAYED on the landed
+content, five of five red: the helper's store argument dropped (two of
+fourteen red: the cross-store isolation and the hijack immunity); the
+drain reduced to wiping the array without dismissing (the ten-second
+timer pin red: the active store hijacked); the drain dropped from the
+spec's afterEach (a later cell red at once: two toasts); the old bare
+read restored with the drain dropped under the delay (red: and under a
+load-independent alignment of 3.6 seconds the EXACT assertion red,
+while the landed tree passes the same alignment); a PRODUCT key wired
+to push a toast (the cell red at once: the pin still proves the keys
+inert). THE UNMODIFIED REPLAYS: the helper's spec alone 14 of 14; the
+converted spec alone 40 of 40; two files sequential 131 of 131 and
+concurrent 40 and 91: all at nought; nought bare reads and nought
+active-store reads left in the converted file. THE DRAIN's POINT-IN-
+TIME CONTRACT RULED SUFFICIENT: all forty cells and every reachable
+toast publisher audited: the cells with live timers at unmount arm the
+six-second holds, and the deferred-action composable's unmount hook
+takes them (cancelling the hold and dismissing the toast) while its
+chain never pushes; every async toast-pushing cell flushes its promises
+before the unmount; running pending timers before the drain would
+HARM (firing holds instead of cancelling them); the helper's spec pins
+the contract explicitly (a push after the drain re-arms and is not
+swept: alive at three seconds, expired at three and a half).
+`piniaOf(wrapper)` AFTER THE UNMOUNT, MEASURED: the spec tracks its
+stores directly (one `mount` call in the file) and drains the store
+itself; for a wrapper the helper resolves through the instance's app
+context (never `__VUE__`): measured on a minimal component and the real
+view: after the unmount the app context, the global property and the
+provide all still carry the store, and a post-unmount drain empties it
+and keeps the active store another's past ten seconds. THE NINETEEN
+RETURNED SPECS: the reviewer's own search: twenty-one files with a bare
+read minus the helper's own spec and the toast store's direct unit
+test: EXACTLY nineteen, one to one with the design's return list; NUGHT
+law specs and NUGHT report specs among them. THE RANKING for the ledger
+(the three most likely to flake on the PR's runner, by their timer
+shapes): (1) `defectsUnifiedRegistry.spec.ts` (twenty-one heavy mounts
+on real timers: a cell pushing two 3.5-second toasts, three to five
+seconds before two cells poll the bare store inside a fact wait: a
+hijack times the wait out); (2) `defectsDetailV2.spec.ts` (twenty-four
+mounts: a six-second error toast, a 3.5-second toast, an 800 ms real
+sleep, then a cell reading the bare store at once inside both windows);
+(3) `filterGroupsEditor.spec.ts` (fifteen real-timer cells, seven
+zero-toast assertions and eight positive ones through the bare store:
+two six-second error toasts on one store right before a zero
+assertion). QUEUED BY NAME with the ranking for the batch after the
+alpha (the helper seam ready: a conversion, not a design). THE GATES on
+the landed tree: the deltas by the assembler's exit code at nought;
+validate; the vocabulary; typos; the token lint; eslint on the three
+files; the law specs; A18 (nought `web/src` lines). The reviewer
+archived. THE CHANGE CLOSES when the train on the release tip (precut5:
+running) stands. THE ROSTER: RUNNING nought on GLM; the lane parked
+until the close. IN FLIGHT: two.
