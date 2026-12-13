@@ -37240,3 +37240,118 @@ change: in spec). THE CLOSING CHANGES' CLOCK: the test-mechanics batch
 five and the help-strings micro open when the train frees two slots
 (ETA half past nine). CLAUDE's weekly limit until 23:00 (the wake at
 23:27). NO USAGE LIMIT on the GLM pool. NOTHING ELSE OWED.
+
+## Beat (HELD, Dec 13, ~20:15): THE GUARDS' SPEC WRITTEN WITH CODEQL's OWN LIBRARY READ TO THE LETTER (the two redirect alerts made complete by the checks the query credits; the six request-forgery alerts: every barrier read and the three dishonest roads REFUSED: the dismissal road stands at six; the bind guard's lawful home and the thin server taken); its round 1 opened
+
+THE LIBRARY READ (github/codeql: the queries, their libraries, their
+own passing tests): the redirect-check query sinks any leading-slash
+test and is silenced only when the SAME value is also tested for a
+second slash and a second backslash (prefix checks or an indexed
+comparison, or a clean, or a parsed URL path); the request-forgery
+query sinks every client call's URL regardless of the transport or the
+redirect policy, and credits exactly seven barriers (a constant-host
+equality; a constant-prefix sanitizer; the request's own host; numeric
+and bool sanitizers; external models: nought in the standard set; a
+guard call NAMED like `isValidRedirect`; any regexp match: the library
+itself calls the last over-approximate). THE TWO REDIRECT ALERTS: made
+COMPLETE by the two prefix checks (`//` and `/\\`) in the key validator
+and the importer's relative-path check: measured: nought legitimate
+key or path changes outcome (a slash at index one is not a scheme
+separator): pins and mutants. THE SIX REQUEST-FORGERY ALERTS: the
+lane RULED that no barrier honestly models the net guard (its DNS
+resolution, its embedded-address unmasking, its deny sets, its
+dial-by-literal rebinding defence, its proxy-less transport, its
+same-host no-downgrade redirects): REFUSED a guard renamed to trip the
+query's name pattern (a lie), REFUSED a decorative regexp (it enforces
+nought and would blind the query the day the guarded client were
+dropped), REFUSED a query exclusion (it would drop SSRF coverage on
+every other outbound fetch): THE ROAD: the owner's dismissal after the
+merge with the reasons written: the list corrected from eight to six:
+THE LIVE TARGET six alerts on the PR's next run. THE BIND GUARD:
+`server.ListenTCP` exported from the server package (already imported
+by the full server's package, the offline package and the thin server:
+banned from the thin client: the closure guards confirmed); the full
+server's three sites through it; the offline scratch listener's
+`Listen(ctx)` through it on the callers' guard context; the thin
+serverless binary's bind through it (measured on the tip: the bare
+listen binds on a dead context). THREE MODIFIED REQUIREMENTS (lost
+nought); the drift against the open first sweep noted. THE SPEC
+COMMITTED at the lane's tip (1762d2ab: five files; the design 81 lines).
+ROUND 1 OPENED (GLM-5.4: the security tier as PRE-REVIEW: the two
+complete checks replayed; the seven barriers confirmed against the
+library and the refusal ruled; the first sweep's dismissal list
+correction ruled; the thin server's package-level context variable and
+a nil context's reach into the helper: a defect class the review must
+close). THE PUSH OF THIS BEAT HELD (the PR's checks behind a ledger
+push are cheap now: the push follows the next landing).
+
+## Beat (HELD, Dec 13, ~20:25): THE GUARDS' SPEC: ROUND 1 FIX-FIRST on three defects and one polish (a nil context reaching the exported guard panics today: replayed: the guard must fail closed; the thin server's context a function initialized at declaration; one check's placement wording; the two changes' dismissal counts reconciled at the second archive); the fix round with the lane
+
+THE ROUND 1 (GLM-5.4; the security tier as PRE-REVIEW): FIX-FIRST on
+THREE logic defects plus one verbatim-trivial polish; CONFIRMED on the
+way: the two complete checks replayed (nought legitimate key or path
+changes outcome; the scheme-relative forms already refused at the base:
+nought behaviour change for any stored object); the query's two
+suppression predicates verified verbatim in its library (the order of
+the checks matters to the runtime, not to the analysis); ALL SEVEN
+request-forgery barriers read and the lane's THREE REFUSALS RULED TRUE
+(the name-only barrier a semantic lie; the regexp barrier explicitly
+over-approximate; the query exclusion dropping SSRF coverage on every
+other outbound fetch: the tracker, the analytics, the OIDC flows, the
+API client, the SSE); the dismissal road at six; the first sweep's list
+correction ruled a fold at ITS archive (its task 6.2 retired as
+superseded: 6.1's six the owner's sole task). DEFECT 1 (THE NIL
+CONTEXT: replayed: the private helper panics on a nil context at its
+select): the exported guard MUST fail closed with an error (never a
+panic, never a silent background context, never the bind): a pin, a red
+mutant and a delta scenario; the thin server's context a FUNCTION-VALUED
+package var initialized at its declaration (a direct `serve` call never
+sees a nil). DEFECT 2: the placement wording for the importer's
+relative-path check (the prefix checks right after the empty check and
+before the backslash check: the one placement every document agrees
+on). DEFECT 3: the RECONCILIATION recorded: the master's archive fold
+retiring the first sweep's task 6.2 AND the second archive's delta
+RE-DERIVED against the main spec as it stands then: MODIFYING the first
+sweep's `eight` clauses to six (an edit, never a blind addition leaving
+two counts side by side): the delta drift rule in its full form. THE
+POLISH: one symbol's name. The fix round with the lane (a second
+commit); round 2 to follow. The reviewer archived. THE PUSH OF THIS
+BEAT HELD.
+
+## Beat (20:27, Dec 13): THE GATES BATCH CLOSED AND ARCHIVED (31a6af17: six rounds, its proof the PR's own `ci` green); THE DELTA DRIFT RULE CAUGHT A REAL DRIFT LIVE (the first sweep's delta re-derived: 34 lines carried, lost nought); the train's tier-one leg: ONE web cell red under load (the detectors editor's toast cell: one of the nineteen: proven alone: batch five's item); the test-mechanics batch's lane opened in the freed slot
+
+THE GATES BATCH CLOSED: its proof in (the PR's whole matrix green on
+81c6556f's parent: the `ci` check itself, the docker check in five
+minutes); its tasks nought open; the archive SIMULATED (five
+requirements MODIFIED: ci-release 12,708 to 13,805 words; security
+7,715 to 8,261: lost NOTHING) and REAL (31a6af17). THIRTY-ONE changes
+archived since Dec 10. THE DELTA DRIFT RULE, LIVE: the instant after
+that archive the FIRST SWEEP's security delta DIFFERED from its
+derivation (the check rc one: the ingested-content requirement had
+grown by the gates batch's markdown renderer scenario): a blind archive
+would have shipped a delta that drops that scenario; the re-derivation
+carried the 34 lines into the first sweep's delta; the check rc nought
+again with nought lost words: committed. THE ORDER STANDS: the first
+sweep archives on the train's green (its deltas current); the guards'
+change after it (its two shared requirements re-derived then: the
+reconciliation eight to six among them). THE TRAIN's TIER-ONE LEG UNDER
+UTC: rc one with NOUGHT failing Go tests (62 packages ok): ONE WEB CELL
+red: `tests/jsDetectorsEditor.spec.ts`'s kill-switch toast cell (`expected
+false to be true`: the toast never seen: the active store hijacked by an
+earlier cell's timer: the class the web cell's review ranked): PROVEN
+ALONE three of three green under the battery's load; the spec IS one of
+the nineteen (its toast helper reads the bare active store); the same
+tree's whole suite passed it in the landing check seventy minutes
+before: A LOAD-CLASS FLAKE OF THE NINETEENTH-SPEC CLASS: batch five's
+item, now with a live red on the record. THE RULING for the train: the
+tier-one leg's Go part green by its own count; its one web red a named,
+queued, proven flake of a test (the owner's order: fixed in batch five
+before the cut). THE SLOT FREED: THE TEST-MECHANICS BATCH FIVE's lane
+OPENED (GLM-5.4: spec first): the nineteen specs' conversion to the
+mount's own store with the drain (the helper landed: `toastsOf`,
+`drainToasts`); the security suite's four beacon-capture blind spots;
+the two throughput-oracle MCP tests (the cap knob as the hammer fix);
+the soak's growth oracle on a two-vCPU runner. IN FLIGHT: four again
+(the Go sweep and the SPA sweep: on the train; the guards' change: in
+its fix round; batch five: in spec). THE PUSH: with the next landing
+(the archives are openspec-only: the fast path does not cover them).
