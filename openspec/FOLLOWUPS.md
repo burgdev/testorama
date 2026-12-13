@@ -36917,3 +36917,88 @@ implementation and this review on 5.4; the gates' re-check on 5.3). IN
 FLIGHT: three (the gates batch: its re-check running, its proof on the
 PR native and green; the Go sweep: in code review; the SPA sweep: in
 code).
+
+## Beat (HELD, Dec 13, ~19:00): THE GATES' SIXTH ROUND RE-CHECK APPROVED (the reviewer's own cold rebuild under load: ten minutes for both architectures of the three images; the arm64 exec bit verified; the shared layers built once; the timeouts honest); CODEQL RE-RAN ON THE FIXED CODE: TEN alerts where it reported FORTY-EIGHT: eight the spec's named dismissals, two the storage path builder's sites the fix made safe but not legible: ruled by the running code review
+
+THE SIXTH ROUND's RE-CHECK (GLM-5.3): APPROVED, no fold, no defect: the
+reviewer's OWN cold rebuild of the three images for both architectures
+under a load of ten to fifty-eight: 4.94, 2.97 and 2.01 minutes (9.92 in
+all against the lane's 8.56 on a quieter box); the arm64 manifests
+(entrypoints, the nonroot user, the binaries at 0755, the `testo`
+symlink, the official arm64 nginx base, the entrypoint script's EXEC
+BIT: the one defect class an amd64 smoke cannot see); the extracted
+arm64 binary ARM aarch64 statically linked with `GOARCH=arm64`; the
+VERSION argument reaching both architectures; the amd64 smoke (health,
+readiness, the shell); the argument order right; the shared layers ONE
+vertex each with the Go build split per architecture natively (nought
+arm64 `RUN` vertex in the three logs); the dist files byte-identical
+between the architectures; the timeouts honest (2.63 and 2.49 times the
+worst cases; a hang dies at 45 or 50 minutes instead of 360); the deltas
+by the assembler's exit code at nought (five MODIFIED; the Go sweep's
+overlap left to the second to archive); the moved ship-check's mutant
+red. THE GATES BATCH: all six rounds landed and reviewed: ITS CLOSE
+awaits the PR's `ci` check green. THE NATIVE BUILD's FIRST RUN on a
+runner (ledgered at the last beat): five minutes. CODEQL's CHECK ON THE
+FIXED CODE (the PR on fad0b793): `10 new alerts including 6 critical`:
+TWELVE annotations where there were forty-eight: EIGHT the spec's named
+dismissals (six request-forgery in the importer; two taint smears);
+TWO NOT ON THE LIST: `internal/storage/fs.go`'s two path-injection sites
+(the triage's rows 18 and 19: REAL and FIXED): safe now by the key
+grammar and the containment guard, but the analysis credits neither
+custom guard: STEERED into the running code review: to rule them the
+fixed sites (both guards before the sink on every path: the mutants
+M1a to M1d), and the least road: the two JOIN the owner's dismissals
+with the reason (a verbatim-trivial fold on the list: ten), or a
+legibility refactor the Go query credits (measure or document: the
+sites survived the join-and-relative construction). THE PR on fad0b793
+otherwise: 24 pass, ONE leg running (the sweep shard four: the e2e
+package's). THE PUSH OF THIS BEAT HELD until that leg concludes. THE
+ROSTER: RUNNING two (the SPA sweep's implementation; the Go sweep's code
+review: both on 5.4). IN FLIGHT: three.
+
+## Beat (19:05, Dec 13): THE SPA SWEEP's IMPLEMENTATION LANDED (61a5b048: twenty-seven files; fifteen pins red before, all green after; sixteen mutants red; the master's pixel waiver granted on the diff's audit, to be confirmed); its code review opened; THE RELEASE TRAIN started on the tip that carries all three changes; the push
+
+THE SPA SWEEP's IMPLEMENTATION (the lane; its base reset onto the landed
+spec): THE ORACLES on the untouched tip: FIFTEEN pins red across
+thirteen files (the BoardWidgetView builder: the real router's native
+text in its back link AND a synthetic own `__proto__` mutating the local
+prototype with `polluted=yes` leaked straight into the link; nine more
+writers leaking `constructor` and `prototype`; the switcher's id from
+the random call twice; the highlighter's `SyntaxError` on a
+metacharacter operator); AFTER: the thirteen pin files 219 green (once
+under a load of fifty-five, once on a quiet box); THE WHOLE WEB UNIT
+SUITE on a quiet box: 323 files, 5376 cells: exit nought; SIXTEEN
+MUTANTS red and restored byte-exact (among them the map construction
+kept with the guard dropped: the `__proto__` drop proven load-bearing at
+the router), one test-setup bug caught on a mutant's first replay and
+mended (a boot seed masking its own site); THE A18 AUDIT: sixty-six
+script hunks (sixty-two of key filtering, two of the id, two of the
+escape), NOUGHT template and nought style hunks; no pixel pair taken.
+THE MASTER's GATES AT THE LANDING (each by its own word): the guard
+exported; the random call gone from the switcher with the framework's
+id in; the escape exported with the identity replacement left only in
+the comment that records it; NOUGHT spread site touched; the types at
+nought errors; eslint on the twenty-six files; the thirteen pin files
+219 green; the law specs; the token lint; the deltas check rc nought;
+validate; the vocabulary; typos; nought overlap since the base. THE
+PIXEL WAIVER: GRANTED at this landing on the diff's own audit (the
+commit message records it), CONDITIONAL on the code review's per-hunk
+walk: one hunk that renders or handles and it is withdrawn and a UI
+review owed. LANDED (61a5b048: +568/-79). THE CODE REVIEW OPENED
+(GLM-5.4: the sonnet tier as PRE-REVIEW: at least six mutants of its
+own; the guard's edge keys (` __proto__`, `__PROTO__`, `Constructor`)
+probed; every builder's round-trip, its falsy and array values; the
+absorbed sites' semantics; the id's selector safety; the A18 walk).
+THE PR on fad0b793 (before this landing): 26 pass, ONE leg pending,
+CodeQL's check the one red (ten alerts: eight the named dismissals, two
+the storage path builder's: with the Go sweep's code review). THE PUSH:
+the SPA sweep's landing and the held beats in one. THE RELEASE TRAIN
+precut6 STARTED on the pushed tip: the landing check and the whole
+battery under UTC on the tree that carries the gates' six rounds, both
+security sweeps and every landing of the day: the tip that will be cut,
+checked whole (a fix round from either review moves the tip: the train
+runs again then). THE ROSTER: RUNNING two on 5.4 (the Go sweep's code
+review; the SPA sweep's). IN FLIGHT: three (the gates batch: reviewed
+through six rounds, its close on the PR's ci check; the Go sweep and
+the SPA sweep: in code review). CLAUDE's weekly limit until 23:00 (the
+wake at 23:27).
