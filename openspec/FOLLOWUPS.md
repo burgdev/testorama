@@ -36024,3 +36024,5 @@ when landed, owes the landing check's web legs once more (the whole
 unit suite by its own exit code). THE BOARD otherwise unchanged: the PR
 waiting on the owner's billing (the nineteenth hour); Claude's weekly
 limit until 23:00 (the wake at 23:27).
+
+## Beat (09:07, Dec 13, the board): NOTHING CHANGED but the web cell's lane measuring (an hour in, still writing); no landing; the release tip's Go legs standing; the PR waiting on the owner's billing (the twentieth hour); the demo on the closed tree's own bundle; the tree clean and pushed; Claude's weekly limit until 23:00; no usage limit on the GLM pool
