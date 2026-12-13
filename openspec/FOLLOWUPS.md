@@ -37849,3 +37849,72 @@ record's named dismissals) and batch five's code record (the retaken
 review running). BOTH LANES ARCHIVED (two Claude lanes in all: A19's one
 batched confirmation: the security and release capability: the rest of
 the train owed after the cut).
+
+## Beat (HELD, Dec 13, ~23:50): THE COMMENTS TIE MEASURED: A PRODUCT DEFECT (two comments in one millisecond ordered by a random id: a coin flip: 6 of 50 runs red; 45 percent of same-millisecond pairs inverted in a burst); its spec (a time-prefixed id with a sequence, floored against the case's tail: nought migration) in round 1
+
+THE MEASURE (the lane): `TestCaseCommentsLifecycleIT` alone fails 6 of
+50 at a quiet load; EVERY same-millisecond pair with the second id
+smaller is INVERTED (6 of 6); every pair with the first smaller passes by
+luck (5 of 5); every pair a millisecond or more apart passes (39 of
+39); a hundred-comment burst through the service: 42 same-millisecond
+adjacent pairs, 19 inverted (45 percent); the threads test (the same
+ORDER BY) nought of 30. THE ROOT CAUSE: the comment's creator stamps
+the millisecond and mints a pure-random id; the sole ordering reader
+tie-breaks on the id: same-millisecond order UNDEFINED in the product:
+a reader-visible defect (a double-click, a quick follow-up). THE RULING:
+PRODUCT. THE SPEC (the lane; four files; the design 59 lines; a MODIFIED
+delta on the testruns capability's `Comments on test cases`: lost
+nought): NOUGHT migration: a mutex-serialized stamp minting the id as
+time-prefixed (a clamped 48-bit millisecond, a lazy 48-bit nonce, a
+32-bit sequence) FLOORED inside the write transaction against the case's
+existing tail; nought `web/src`. ROUND 1 OPENED (GLM-5.4: the ruling
+confirmed against the requirement's letter; the fix's shape weighed
+against the simpler MONOTONIC STAMP (the timestamp pushed a millisecond
+per same-millisecond comment: its cost in numbers) and a database
+sequence (a migration: heavier before the alpha); five edge cases ruled
+(one instance, two instances, a backward clock, a legacy random tail,
+the lock's hold across a round trip); the display law (the last seven
+chars as the sequence's low bits); the pins and mutants incl. the lock
+dropped red under the race detector; the delta by its own exit code).
+THE ROSTER: RUNNING three on GLM-5.4 (the pool's cap: batch five's
+retaken code review; the micro with the fast-path fix; this review).
+THE PUSH OF THE HELD BEATS: with the next landing.
+
+
+## Beat (@TIME@, Dec 13): THE SECOND MICRO LANDED (the CLI help's lowercase serve with its pin; THE FAST PATH's RENAME HOLE CLOSED: the diff read with rename detection off and the script's FIRST COMMITTED TEST: three rename cases and fifteen dry-proof cases in the devtool package: eighteen of eighteen); its one review opened
+
+THE MICRO (the lane; two commits; eight files): ITEM 1: the six sites
+lowercase (the flag set's name, both usage strings, the starter
+config's two comment lines, the boot banner); the generated CLI
+reference regenerated on disk (git-ignored by the repo's layout ruling:
+built by the docs recipe: its diff exactly the two help lines); the pin
+`TestServeUsageLowercase` (three subtests: the help output; the starter
+config and the init output; a syntax-tree walk over every string literal
+in both files: nought capitalized tokens); its mutant (one string
+reverted) red at both the runtime and the tree. ITEM 2 (opus's FF-CG-1):
+the script's diff read with `--no-renames` (the header comment matching;
+the workflow untouched: the plan job calls the script by path); THE
+TEST: `cmd/devtool/ci_fast_path_test.go` by the house's precedent for
+script tests (beside the compile-slot, the web-workers, the typos-count
+and the seed-scratch tests): three rename cases (a Go test moved into
+the docs set, into the briefs, into a root document: each proving FIRST
+that plain git hides the source path: then answering `run=true` with
+nought API calls) and fifteen dry-proof cases (the ledger behind a
+green run: `run=false`; cancelled, failed, in progress, timed out,
+startup failure, absent, nought token, a forbidden response, a push, an
+opened pull request, a gated Go edit, the docs site's own markdown, an
+empty diff, an unreachable head: `run=true`); its mutant (the flag
+dropped) red at all three rename cases. THE DELTA: the ci-release
+capability's verify-ladder requirement with opus's exact parenthetical
+on the fast path's WHEN (the diff read with rename detection off: a
+rename counts its source as well as its destination): lost nought. THE
+MASTER's GATES AT THE LANDING (each by its own word): gofmt; the script's
+diff line present twice (the line and its comment) and nought bare diff
+left; nought capitalized token in any string of the two product files;
+vet on two packages; the usage pin and the init tests; the fast path's
+eighteen subtests; the script's parse; the deltas check rc nought;
+validate; the vocabulary; typos; nought `web/src`; nought overlap since
+the base. LANDED and PUSHED with the held beats. ITS ONE REVIEW OPENED
+(GLM-5.4: A13's single review). IN FLIGHT: four (the guards' change and
+batch five: on the train and in review; the comments tie: in review; the
+micro: in review).
