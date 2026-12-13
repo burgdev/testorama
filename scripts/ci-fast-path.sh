@@ -8,7 +8,7 @@
 #   2. Any PR action other than synchronize (opened, reopened) -> run=true.
 #   3. Missing, zero, or unreachable before/after commit -> run=true.
 #   4. Empty diff or any diff error -> run=true.
-#   5. Any changed path in `git diff --name-only before after` outside:
+#   5. Any changed path in `git diff --no-renames --name-only before after` outside:
 #        openspec/FOLLOWUPS.md
 #        _work/*
 #        docs/*
@@ -82,7 +82,7 @@ if ! before_full=$(git rev-parse --verify "${BEFORE}^{commit}" 2>/dev/null) \
     exit 0
 fi
 
-if ! changed=$(git diff --name-only "$before_full" "$after_full" 2>/dev/null); then
+if ! changed=$(git diff --no-renames --name-only "$before_full" "$after_full" 2>/dev/null); then
     echo "fast-path: git diff failed -> full matrix (fail-closed)" >&2
     echo "run=true"
     exit 0

@@ -36,15 +36,15 @@ import (
 )
 
 func Serve(args []string) error {
-	fs := pflag.NewFlagSet("Serve", pflag.ContinueOnError)
+	fs := pflag.NewFlagSet("serve", pflag.ContinueOnError)
 	commands.RegisterVerbosityFlags(fs) // -v re-levels slog live (verbosity.go)
 	addr := fs.String("addr", "", "listen address (overrides TESTORAMA_ADDR)")
 	insecure := fs.Bool("insecure", false,
 		"allow auth=none on non-loopback binds (intranet/proxy-fronted; you own the consequences)")
 	noMigrate := fs.Bool("no-migrate", false,
 		"skip the boot-time migration (server.migrate_on_boot=false; migrate out-of-band via 'testorama migrate' — controlled-migration deploys)")
-	fs.Usage = commands.SubUsage(fs, "testorama Serve [--addr ADDR] [--insecure] [--no-migrate] [flags]",
-		"testorama Serve --addr 0.0.0.0:8080 --insecure")
+	fs.Usage = commands.SubUsage(fs, "testorama serve [--addr ADDR] [--insecure] [--no-migrate] [flags]",
+		"testorama serve --addr 0.0.0.0:8080 --insecure")
 	if commands.WantsHelp(args) {
 		fs.Usage()
 		return nil
