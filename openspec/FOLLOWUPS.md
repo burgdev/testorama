@@ -35354,3 +35354,5 @@ approved, awaiting the PR's proof; the micro: in review). THE BOARD
 otherwise unchanged: the release candidate checked; the PR waiting on
 the owner's billing; the box idle; the demo on its own bundle; the tree
 clean and pushed; Claude's weekly limit until 23:00 tonight.
+
+## Beat (01:07, Dec 13, the board): NOTHING CHANGED but the micro's review still measuring (its own build and server on its private port; two stale compile-slot records of its finished builds swept); no landing; the release candidate checked; the PR waiting on the owner's billing (the tenth hour); Claude's weekly limit until 23:00; the box idle; the demo on its own bundle; the tree clean and pushed; no usage limit on the GLM pool
