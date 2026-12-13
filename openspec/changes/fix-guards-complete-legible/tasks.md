@@ -118,7 +118,7 @@ after spec approval. Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
       `bash scripts/check-vocabulary.sh`; `bash scripts/check-layout.sh`;
       `devtool typos`; `dev lint` (once at end, confirming zero `noctx` or
       `contextcheck` findings and retired `//nolint:noctx`).
-- [ ] 3.3 **Live CodeQL measure after push to PR head**: verify the PR's next
+- [x] 3.3 **Live CodeQL measure after push to PR head**: verify the PR's next
       CodeQL check run reports **6 alerts** (down from 8) — both
       `go/bad-redirect-check` warnings (`internal/importfmt/safe.go` and
       `internal/storage/storage.go`) GONE, and exactly the 6 Critical

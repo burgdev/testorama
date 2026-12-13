@@ -37784,3 +37784,68 @@ GLM-5.4 (batch five's code review; the help-strings micro; the comments
 tie's measure) and the final train precut8 building. THE ROSTER: RUNNING
 FIVE (three on 5.4: the pool's cap; two on Claude: within the cap of
 six). THE PUSH OF THIS BEAT HELD (the PR's full run on the code head).
+
+## Beat (@TIME@, Dec 13): THE BATCHED CLAUDE CONFIRMATION OF THE SECURITY TRAIN: OPUS nine of ten confirmed, nought folds, ONE fix-first (the fast path's rename hole: reproduced: routed to the micro in flight); SONNET ten of ten confirmed with ten mutants of its own replayed; a miss of the master's owned (the gates batch's security delta had no spec review: opus reviewed it and found it sound); two low-risk follow-ups queued; the guards' live-measure task ticked
+
+THE OPUS RECORD (`_work/briefs/train-confirmation-opus-1213.md`: the spec and
+UI verdicts of the ten): NINE CONFIRMED: the attachment fix (both roads
+through the sanitizer and the image guard before the theme; the alert on
+both surfaces; the copy fold landed: confirmed from the record's
+measurements and the landed template: the screenshot folders were swept
+by the scratch cleanup: a lesson: the UI evidence of a landed change
+should outlive the twelve-hour sweep); the security suite (the module
+route serving only the real modules root); the runner-exposed batch (the
+guard's three failure modes; no TZ pinned anywhere); the mechanics batch
+four (the three binds through the exported guard); the web cell (the
+hijack real against the installed Pinia: its action wrapper re-activates
+the store; the timers keyed by a global id); the CodeQL Go sweep (the key
+rules and the containment on both branches; the Teredo range; the
+symlink resolution); the SPA sweep (script-only diff: no UI review
+owed); the guards' change (the CodeQL library read by opus itself: the
+redirect barrier by NAME ALONE; the URL barrier against a CONSTANT; the
+regexp barrier on both branches: the refusals of the rename and the
+regexp right: the six dismissals the honest route); the mechanics batch
+five (the tracker race's root cause: the confirm commits the outbox event
+before it returns; the outage first and both writes under the stub's
+mutex; the soak's arithmetic redone: 81,920 kB at no new threads (15.4
+MiB above the 66,120 kB floor), 98,312 at two (the measured 82,512
+passes), 114,704 at four: a second arena refused at every count; the MCP
+cap's default). ONE FIX-FIRST (FF-CG-1): the fast path's diff read with
+rename detection on: a Go test moved into the docs set lists only its
+destination: with a green previous head the script answers `run=false`
+and the matrices skip while a test has left the tree (reproduced in a
+scratch repo with git 2.34.1: with `--no-renames` both paths listed; the
+exposure the PR merge gate only): THE FIX: `--no-renames`; the script's
+FIRST test (a rename from a gated path into the docs set answers
+`run=true`; the flag dropped makes it fail); the spec text (the
+allowed-set's WHEN gains opus's exact parenthetical): ROUTED to the
+micro in flight as its second item. THE MISS, THE MASTER's: the gates
+batch changed the security capability (the markdown renderer's raw-HTML
+allowance for the semgrep gate) without a spec review: opus reviewed that
+part in this confirmation and found it sound (allowlisted tags and
+attributes only; every value escaped; links scheme-checked; the raw HTML
+in one component): owned; the law's gap closed by this confirmation.
+TWO LOW-RISK FOLLOW-UPS QUEUED (neither changes a verdict): dashboard
+widget options are not checked for the image scheme as attachments now
+are (the CSP limits the most to a same-origin GET); the plugin manifest
+loader follows a symlinked manifest (an operator-write-only reach). THE
+SONNET RECORD (`train-confirmation-sonnet-1213.md`: the code verdicts of
+the ten): TEN CONFIRMED, nought folds, nought fix-first; TEN MUTANTS
+replayed by its own hand (the key grammar's backslash check: two tests
+red; the complete check's slash arm: one; the bind guard's nil branch:
+the panic; the MCP option ignored; THE ATTACHMENT IMAGE GUARDS DROPPED:
+unit 21 of 41 and the live browser cell red under all three postures
+with beacons live; the fast path's success test replaced by `True`: the
+cancelled case wrongly fast: caught; batch four's ownership guard;
+`isSafeQueryKey` always true: four of 34; batch five's growth oracle
+with the virtual bound times a hundred and with the resident check
+dropped); the fast path's six scripted cases true on the clean script;
+the clean baselines green (the attachment spec 41 of 41; the SPA specs
+34 of 34; batch four's pins; batch five's oracle, tracker and
+MCP-default tests; three batch five web specs 27 of 27). ITS TWO ITEMS
+FOR THE MASTER: the guards' live-measure task (TICKED: the PR's CodeQL
+at six on the pushed head: read by the master: the measure matches the
+record's named dismissals) and batch five's code record (the retaken
+review running). BOTH LANES ARCHIVED (two Claude lanes in all: A19's one
+batched confirmation: the security and release capability: the rest of
+the train owed after the cut).
