@@ -37576,3 +37576,33 @@ at the next beat; the tracker-outage race is the likely cause on a
 slow runner (the guards' change adds one file to that package and
 binds in two others: not this test's subject). IN FLIGHT: two (the
 guards' change: approved; batch five: in round 2).
+
+## Beat (22:07, Dec 13, the board): THE PR's WHOLE MATRIX GREEN on the pushed head (26 pass; the `ci` check itself; the docker check; nought pending): CodeQL's six the one red (the named dismissals); the server shard that reddened once is green this run (the tracker-outage race under a slow runner: batch five's item); one lane running (batch five's round 2 on the fallback); two archived
+
+THE PR on ee659f9e: 26 pass, nought pending, ONE red: CodeQL's six
+(the request-forgery dismissals: the guards' fix proven live at the last
+beat); THE SERVER SHARD THREE that reddened in five minutes on the
+previous head is GREEN on this run (the shard's tests untouched between
+the heads: the red a race under a slow runner: the tracker-outage test's
+setup race is the measure-matched cause: batch five's item 5). THE
+MATRIX's legs on this run: every race shard, every heavy leg, the
+checks, the plan, the security suite, the dependency review, CodeQL's
+two analyses, the self-test, the docker build-only check (native). THE
+ROSTER: RUNNING one on GLM-5.4 (batch five's round 2 on the fallback:
+the five-three pool's two terminations ledgered); ARCHIVED two (the
+batch's round-1 reviewer: its verdict ledgered; the guards' lane: its
+change landed and approved); PARKED one (batch five's lane: until its
+change lands). THE BOX: up a week, a day and eight hours and a half;
+load under one (quiet between lanes); /home 80 percent; fifteen GiB
+free; the demo 200 on its own bundle; the sleep inhibitor held (six);
+two stale compile-slot records swept; a transient failure to reach the
+API host at the beat's start (the next call through: the box's network
+blipped twice tonight: ledgered). THE TREE: clean at ee659f9e and
+pushed. IN FLIGHT: two (the guards' change: approved, awaiting the
+final train; batch five: in round 2 on the fallback). THE CLOSING
+CLOCK: batch five's round 2, then its implementation and its review;
+then ONE train on the final tip (the guards' change and batch five
+aboard), the archives (the guards' change with its reconciliation), the
+final head's run: then the merge and the cut. CLAUDE's weekly limit
+until 23:00 (the wake at 23:27: the batched confirmation of the day's
+train). NO OTHER LIMIT on the GLM-5.4 pool.
