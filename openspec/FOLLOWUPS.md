@@ -36870,3 +36870,50 @@ sweep's implementation on 5.4; this re-check on 5.3). IN FLIGHT: three
 (the gates batch: its re-check and its proof; the Go sweep: in code; the
 SPA sweep: in code). CLAUDE's weekly limit until 23:00 (the wake at
 23:27).
+
+## Beat (18:44, Dec 13): THE NATIVE DOCKER JOB PROVEN ON A RUNNER (five minutes for both architectures of all three images against eighty-one under emulation); THE GO SWEEP's IMPLEMENTATION LANDED (016e0f9c: twenty-five files; the two 500s and every silent write a 400 at the door; thirteen mutants red); its code review opened; the push
+
+THE NATIVE BUILD's FIRST RUN on a runner (the docker workflow on 32a29559:
+the build-only check with the stages pinned): SUCCESS in FIVE MINUTES:
+the server image 17:34 to 17:37 UTC, the UI one minute, the serverless
+one: both architectures of each: THE SIXTH ROUND's PROOF (the arithmetic
+predicted thirteen to fifteen on a runner: the measure five: the cache
+warm from the emulated run's layers: the cold bound stands as the
+arithmetic's). THE GO SWEEP's IMPLEMENTATION (the lane): THE ORACLES
+BEFORE AND AFTER: the key validator seven of seven bad keys accepted
+before (backslash traversals, a NUL byte, drive prefixes three ways),
+NOUGHT after; THE LIVE HTTP DOOR: nine hostile ids that were 500s (a
+NUL byte, a vanishing path) or silent literal-backslash writes now 400
+`bad-filename` (the handler's pin eleven of eleven; a clean id 200); the
+listing's eight hostile and cross-scheme anchors dropped with the four
+legitimate kept; the plugin symlinks refused with a symlinked root
+admitted and a missing candidate refused; the Teredo forms refused with
+the override kept; the parser's five boundary inputs an overflow error
+with the exact in-bound value returned; the redirect guards (the
+protocol-relative and backslash forms refused; the leading slashes
+collapsed: the hardening the spec names); the 404's quotes escaped with
+the JSON kept; THIRTEEN MUTANTS red and restored byte-exact; TEN
+PACKAGES whole green; two stale lint suppressions retired. THE MASTER's
+GATES AT THE LANDING (each by its own word, on the staged tree; the box
+under load): gofmt; vet on seven packages; the focused pins (the key
+grammar; the Teredo refusal; the parser's bounds; the listing's allow;
+the door; the plugin dir; the redirect guards; the 404; the metrics) all
+green; the YAMLs; zizmor; the deltas check rc nought; validate; the
+vocabulary; typos; nought `web/src`; nought skip, sleep or retry in the
+added lines; DEVELOPMENT.md MERGED THREE WAYS with the sixth round's
+lines (the shared-file rule: both changes' text present, nought
+conflict marker). LANDED (016e0f9c: +667/-63). THE CODE REVIEW OPENED
+(GLM-5.4: the security tier as PRE-REVIEW: at least six mutants of its
+own with the HTTP statuses measured; the key grammar's residual forms
+ruled one by one (a UNC path, a device name, a trailing dot, an
+alternate data stream); the door's every path; the storage root as a
+symlink; the redirect guards' accepted shapes against existing
+deployments; the log exclusion's comment; the deltas' scenarios walked
+against the landed code). THE PUSH (the Go sweep's landing): the PR's
+next run re-runs CodeQL on the fixed code: the measure of the sweep
+itself. THE PR on 32a29559 before this push: 20 pass, 5 legs running,
+CodeQL's check the one red. THE ROSTER: RUNNING three (the SPA sweep's
+implementation and this review on 5.4; the gates' re-check on 5.3). IN
+FLIGHT: three (the gates batch: its re-check running, its proof on the
+PR native and green; the Go sweep: in code review; the SPA sweep: in
+code).
