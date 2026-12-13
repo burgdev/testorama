@@ -36824,3 +36824,49 @@ RUNNING three on 5.4 (the pool's cap: the Go sweep's implementation;
 the gates' sixth round; the SPA sweep's implementation). UNPUSHED:
 seven commits (the docs landing and archive; the Go sweep's spec; the
 SPA sweep's spec; the held beats).
+
+## Beat (18:33, Dec 13): THE PR's DOCKER JOB CONCLUDED: success in EIGHTY-ONE MINUTES under emulation (the server 42.00, the UI 23.42, the serverless 15: both architectures of each); THE GATES' SIXTH ROUND LANDED (0df777ff: the build stages pinned; the UI's final stage without a command under emulation; the timeouts with their arithmetic); its re-check opened; THE PUSH: nine landings and the held beats
+
+THE PR's DOCKER JOB (the build-only check the label woke on c5f3a3c5):
+CONCLUDED SUCCESS at 17:32 UTC: one hundred twenty-one minutes and
+twenty-four seconds in all; its three multi-arch builds FORTY-TWO
+MINUTES (the server), TWENTY-THREE AND A HALF (the UI) and FIFTEEN (the
+serverless): about eighty-one of them under arm64 emulation: the
+measure the sixth round's arithmetic stands on (the master's earlier
+reading of its age corrected in the previous beats). THE SIXTH ROUND
+LANDED (0df777ff: nine files; the gates each green on the staged tree:
+the two YAMLs parsed; the pins counted (two, one and two); NOUGHT `RUN`
+under the UI's target-platform final stage; the timeouts read from the
+YAML (45, 50, 50); the zizmor gate; the deltas check rc nought by the
+lane's assembler: five MODIFIED requirements: lost nought; validate;
+the vocabulary; typos; nought overlap since the base). THE LANE's
+MEASURES (the record in its logs): the BEFORE on this box (the
+unpinned builds TIME OUT under emulation: the server past six hundred
+seconds inside the type check; the serverless and the UI past two
+hundred and forty) and on the PR (above); the AFTER: cold multi-arch
+builds to OCI archives for both architectures: the server 4.57 minutes,
+the serverless 1.95, the UI 2.04: 8.56 in all: NOUGHT `RUN` step
+executed for arm64; the arm64 manifests (the entrypoints; the nonroot
+user; the binaries' sizes; the official arm64 nginx base; the server's
+`testo` symlink); the binaries extracted and verified (`file`: ARM
+aarch64 statically linked; `go version -m`: `GOARCH=arm64`); the amd64
+images smoked (health; readiness; the shell; the serverless by its
+port; the UI's index and `env.js`); the moved nginx ship-check's mutant
+red; the timeouts: 45 for the PR's check (17.1 expected on a two-vCPU
+runner: 2.6 times), 50 for the pushes (20 expected: 2.5 times). THE
+LANDED TREE's own image builds STARTED (amd64, from a clean archive:
+the committed-tree check of the Dockerfiles). THE RE-CHECK OPENED
+(GLM-5.3: rebuilds all three cold for both architectures itself;
+inspects the arm64 manifests (the entrypoint script's exec bit among
+them); extracts an arm64 binary; rules the argument order and the
+cache's unity; the timeouts' margins; the overlap with the Go sweep's
+delta). THE PUSH: nought withheld any longer: NINE landings (the docs
+change and its archive; the Go sweep's spec; the SPA sweep's spec; the
+gates' sixth round; the held beats) in ONE push: one run measures the
+head: the matrix, and the docker job's FIRST NATIVE build on a runner
+(the measure the sixth round predicts at thirteen to fifteen minutes).
+THE ROSTER: RUNNING three (the Go sweep's implementation and the SPA
+sweep's implementation on 5.4; this re-check on 5.3). IN FLIGHT: three
+(the gates batch: its re-check and its proof; the Go sweep: in code; the
+SPA sweep: in code). CLAUDE's weekly limit until 23:00 (the wake at
+23:27).
