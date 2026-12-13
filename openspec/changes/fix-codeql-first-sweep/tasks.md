@@ -122,7 +122,7 @@ Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
 
 ## 6. Owner post-merge UI dismissals (after merge to `main` — stays unticked at landing)
 
-- [x] 6.1 Dismiss the 6 `go/request-forgery` alerts in `internal/importfmt/`
+- [ ] 6.1 Dismiss the 6 `go/request-forgery` alerts in `internal/importfmt/`
       (`archive.go` `Location.openArchive`, `estimate.go` `Location.headSize`,
       `Location.rangeGet`, `Location.rangeGetSuffix`, `listing.go`
       `Location.httpOpenOnce`, `Location.fetchPrefixCap`) as **False positive**
@@ -130,7 +130,7 @@ Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
       `proposal.md` (citing `netguard.Guard`, `guardedImportClient`,
       `importfmt.underRoot`, `internal/netguard`, and
       `TestRemoteImportSSRFDefaultDeny`).
-- [x] 6.2 SUPERSEDED by `fix-guards-complete-legible` (the two checks made complete: both alerts gone from the PR's CodeQL check; six remain under 6.1): Dismiss the 2 `go/bad-redirect-check` taint-smear alerts
+- [ ] 6.2 SUPERSEDED by `fix-guards-complete-legible` (the two checks made complete: both alerts gone from the PR's CodeQL check; six remain under 6.1): Dismiss the 2 `go/bad-redirect-check` taint-smear alerts
       (`internal/storage/storage.go` `storage.ValidateKey`,
       `internal/importfmt/safe.go` `importfmt.safeRel`) as **False positive**
       in GitHub Code Scanning UI with the exact reasons recorded in
