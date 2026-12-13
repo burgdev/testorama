@@ -36073,3 +36073,46 @@ the PR waiting on the owner's billing (the twentieth hour); the demo on
 the closed tree's own bundle; Claude's weekly limit until 23:00.
 
 ## Beat (10:07, Dec 13, the board): NOTHING CHANGED but the web cell's spec review still measuring (an hour in, its record not yet written); no landing; the PR waiting on the owner's billing (the twenty-first hour); the box idle; the demo on the closed tree's own bundle; the tree clean and pushed; Claude's weekly limit until 23:00; no usage limit on the GLM pool
+
+
+## Beat (10:16, Dec 13): THE WEB CELL's SPEC: ROUND 1 APPROVED-WITH-FOLDS (zero logic defects: the mechanism confirmed against pinia's own source and replayed live; the title's word a holdover: NO PRODUCT DEFECT); three doc folds and then the implementation with the same lane in one turn
+
+THE ROUND 1 (GLM-5.4; the opus tier as PRE-REVIEW; a private clone and
+a private install of its own): APPROVED-WITH-FOLDS. THE MECHANISM
+CONFIRMED: pinia 3.0.4's action wrapper calls `setActivePinia` for its
+own store unconditionally (its source read at the line) and its install
+registers no unmount hook; a two-cell probe with the real view (the
+first cell's toasts on its own store, unmounted; the second cell's own
+store empty; after 3.7 seconds the ACTIVE store the first's: the bare
+read red with the exact assertion); the real spec file replayed with a
+320 ms post-mount delay: red, 39 of 40, the stack as the lane measured
+it. THE TITLE AGAINST THE CODE, RULED: the defects capability (and the
+design system's and the shell's) has NO requirement or scenario asking
+`[`, `]`, `o` or `b` to be registered, shown as inert, or default-
+prevented; the keyboard help enforces the feature-check law (never list
+an inert key); `registered` in the cell's title is a holdover from a
+pre-S4 no-op branch (dropped by the S4 migration): NO PRODUCT FINDING.
+THE FIX's SUFFICIENCY, each by the reviewer's prototype (seven of
+seven): the mount's own store immune by construction; the drain cancels
+EVERY store's timers (the timers map keyed by monotonic id; the dismiss
+never re-arms); the afterEach order (unmount, drain, restore) right
+under Vitest's LIFO hooks; the helper seam (`drainToasts` over a
+wrapper or a store by public API) ready for the nineteen returned specs
+(the count confirmed: twenty-two bare reads in the tree minus three).
+THE CONTRACT-vs-MECHANICS RULING: the helper module's public exports
+named in a capability's requirement are a CONTRACT (the class of the
+Go test utilities the house names in its deltas); test-file names and a
+Vitest hook inside a scenario are MECHANICS (kept in the design and the
+tasks, out of the scenario). THE DELTAS by the assembler's exit code at
+nought (test-harness 714 to 879 words; test-strategy 416 to 605), lost
+nought, disjoint from every open and archived change. THE THREE FOLDS
+(the reviewer's exact replacement blocks): one sentence in the design
+ruling the title's word; both deltas scoped to the tree they land on
+(new and converted specs bound; the nineteen siblings returned; the
+mechanics stripped from a scenario). THE FOLDS and THE IMPLEMENTATION
+with the lane in ONE turn (a second commit for the folds through the
+assembler; a third for the implementation: the cells first, the helper's
+three exports, the converted spec, the helper's own spec, the mutants;
+nought lines under `web/src`; the whole unit suite once by its exit
+code): the master lands the spec from the second and the implementation
+from the third. The reviewer archived. IN FLIGHT: two.
