@@ -36026,3 +36026,48 @@ waiting on the owner's billing (the nineteenth hour); Claude's weekly
 limit until 23:00 (the wake at 23:27).
 
 ## Beat (09:07, Dec 13, the board): NOTHING CHANGED but the web cell's lane measuring (an hour in, still writing); no landing; the release tip's Go legs standing; the PR waiting on the owner's billing (the twentieth hour); the demo on the closed tree's own bundle; the tree clean and pushed; Claude's weekly limit until 23:00; no usage limit on the GLM pool
+
+## Beat (09:34, Dec 13): THE WEB CELL MEASURED TO ITS FRAMES (the product's keys truly inert; the toast an EARLIER cell's, kept alive by a real-clock timer whose action re-activates its own store as the global one); the shape: test hygiene, nought product lines; its spec committed and in review
+
+THE MEASURE (the lane; its clone; instrumentation reverted after): THE
+TOAST is `Ignored in future (sug-1).` (eight seconds) on an EARLIER
+cell's store (`#3 dismiss`): the toast store keeps real-clock dismissal
+timers in module scope; neither the unmount nor the file's afterEach
+cancels them; when an earlier cell's 3.5-second timer fires INSIDE this
+cell, the store's dismiss action runs through pinia's action wrapper,
+which unconditionally re-activates the action's own store as the global
+active one: the cell's bare `useToastStore()` then reads the OLD store
+(one toast) while the cell's OWN store is empty throughout (the stack:
+the timer's callback, the store's dismiss, the wrapper's
+`setActivePinia`). THE PRODUCT's KEYS: `[`, `]`, `o` and `b` are
+registered NOWHERE (not in the keymap's rows or installer, the detail's
+or the view's key handlers, or the global keys), share no path with
+`c`, and push nought toasts: INERT, as the law says. THE RATES (the
+lane's, and the master's reading corrected): ALONE 21 of 23 pass (two
+fail: 8.7 percent: the master's three of three was luck); the WHOLE
+SUITE one of three pass; a controlled two-file run hijacked in six of
+twenty; a 300 ms post-mount delay reproduces the exact assertion; on a
+quiet box the cell sits 206 to 266 ms shy of the timer: a coin toss on
+the runner's load. THE SHAPE RULED: TEST HYGIENE (nought under
+`web/src`: no UI review by A18): the spec's assertions read the MOUNT's
+own store (a helper beside the stable-fact helper) and an afterEach
+DRAINS the store's timers after the unmount; two MODIFIED deltas (the
+test harness's `A vitest spec waits on a fact the component publishes`;
+the test strategy's `A cell restores what it stubs`); NINETEEN sibling
+specs with bare store reads RETURNED by name (the same latent hijack:
+a later batch's). THE SPEC (five files, 603 lines; the design at 133;
+the deltas by the assembler's own exit code: lost nought; validate; the
+vocabulary; typos) COMMITTED at the lane's tip (3d6aeebc). ROUND 1
+OPENED (GLM-5.4; by measure: the reproduction replayed once; the
+action wrapper's line read in the installed pinia; ONE QUESTION the
+measure left open put to the reviewer: the cell's title and the
+keyboard-map law call the four keys REGISTERED but inert while the code
+registers them nowhere: a letter the product deviates from (a product
+finding to name) or a test's phrase (the spec says so in one line);
+the fix's sufficiency (the drain's ordering and reach); whether a test
+helper's name in a capability's requirement is a contract or mechanics;
+the deltas' exit codes). THE ROSTER: RUNNING one (this review on 5.4);
+the lane parked. IN FLIGHT: two (the gates batch: approved, awaiting
+the PR's proof; this change: in review). THE BOARD otherwise unchanged:
+the PR waiting on the owner's billing (the twentieth hour); the demo on
+the closed tree's own bundle; Claude's weekly limit until 23:00.
