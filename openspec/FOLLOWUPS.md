@@ -36224,3 +36224,42 @@ running) stands. THE ROSTER: RUNNING nought on GLM; the lane parked
 until the close. IN FLIGHT: two.
 
 ## Beat (12:07, Dec 13, the board): THE RELEASE TIP's LANDING CHECK GREEN END TO END (precut5 on e2e1ecce: the builds, the seeds, the identity, the a11y cells, the journeys, THE WHOLE UNIT SUITE 323 files and 5360 cells with the web flake GONE on the committed tree, the token lint, the vocabulary, the zones, validate, the lint); tier one under UTC green (63 ok); the race battery under UTC running; no lane running; no landing; the PR waiting on the owner's billing (the twenty-fourth hour)
+
+## Beat (13:08, Dec 13, the board): THE RELEASE TIP CHECKED WHOLE (precut5 on e2e1ecce: EVERY leg at nought by its own exit code: the landing check, tier one under UTC 63 ok, the race battery under UTC 62 ok, the web unit suite under UTC 5360 cells); THE WEB CELL's CHANGE CLOSED AND ARCHIVED (twenty-nine since Dec 10, ONE open); the release candidate ready for the owner's billing, the PR's run and the merge
+
+THE TRAIN precut5 COMPLETE at 11:41 on the release tip e2e1ecce (every
+landing of the last two days beneath it): THE LANDING CHECK green end
+to end (the builds by hand, the seeds, the identity on both, the a11y
+cells, the journeys, THE WHOLE UNIT SUITE 323 files and 5360 cells, the
+token lint, the vocabulary, the zones, validate, the flocked lint); THE
+SWEEP UNDER UTC: TIER ONE rc NOUGHT (63 packages ok), THE RACE BATTERY
+rc NOUGHT (62 ok: the three intermittent tests of the fourth batch
+fixed and proven in the tier's own shape), THE WEB UNIT SUITE rc NOUGHT
+(323 files, 5360 cells: the cell that reddened two whole-suite runs in
+three now green under the suite's own shape, twice on this tip). FOR
+THE FIRST TIME every leg of the pre-cut gate at nought by its own
+word. THE WEB CELL's CHANGE CLOSED: the lane had ticked every task; the
+archive SIMULATED (test-harness and test-strategy: two requirements
+MODIFIED: lost NOTHING) and REAL (archived as
+2026-12-13-fix-defects-inert-keys-toast); validate 30 of 30; the lane
+archived. TWENTY-NINE changes archived since Dec 10; ONE open: the gates
+batch (approved through its re-check: its close waits on the PR's own
+ci check, the gate's final measure). THE RELEASE CANDIDATE: the tip
+e2e1ecce and the ledger above it (the code tree unchanged since): ready
+for (1) the owner's billing (the runners refuse to start: the
+twenty-fifth hour), (2) the PR's full run on this head (the sharded
+gate with its bundle on the server legs, its fail-closed fast path, the
+three batches' fixes), (3) green: the gates change archived, (4) the
+owner's merge, (5) the cut (`just release cut minor --pre alpha` on
+main). THE DEMO: on the closed tree's own bundle (the last rebuild from
+ad108e72: this change touched tests only: no rebuild owed). THE OPUS
+CONFIRMATION of the Dec 12 train runs at its wake (23:27: after Claude's
+reset at 23:00). THE QUEUE for after the alpha: the nineteen sibling
+specs' conversion (ranked); the security suite's four beacon-capture
+blind spots; the two MCP throughput-oracle tests and the offline
+scratch listener's bare bind (returned by the fourth batch). THE
+ROSTER: RUNNING nought; every finished lane archived; the five errored
+agents of another project left alone. THE BOX: idle; /home 81 percent;
+the demo 200; the sleep inhibitor held; no stale slot; the tree clean
+and pushed. NO USAGE LIMIT on the GLM pool. NOTHING ELSE OWED UNTIL THE
+OWNER'S BILLING OR THE WAKE.
