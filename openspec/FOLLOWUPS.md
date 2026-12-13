@@ -37208,3 +37208,35 @@ changes land, review and run their train (one train for the three), the
 final head's run: the merge and the cut follow: the estimate now late
 evening. THE OPUS CONFIRMATION at the wake (23:27) reads the day's train
 including these.
+
+## Beat (20:07, Dec 13, the board): THE FULL TIP's LANDING CHECK GREEN END TO END (the whole web unit suite 5376; every static gate; the lint); the UTC sweep running; THE FAST PATH PROVEN WHOLE on the PR (a ledger-only push: the `ci` check passed in four seconds, fourteen legs skipped behind the plan's word); three landed lanes archived; one lane running (the guards' spec)
+
+THE TRAIN precut7 on 8af15a9b: THE LANDING CHECK DONE at 20:04, every
+leg at nought: the builds by hand, the seeds, the identity, the a11y
+cells, the journeys, THE WHOLE WEB UNIT SUITE (323 files, 5376 cells),
+the token lint, the vocabulary, the zones, validate (the helper's mended
+leg), the flocked lint; THE SWEEP UNDER UTC running (tier one, then the
+race battery, then the web unit suite): the load at thirty under it.
+THE FAST PATH's FIRST REAL RUN on the PR (81c6556f: a ledger-only push
+behind the green `ci` of the head before): the plan job SUCCESS; EVERY Go
+and web leg SKIPPED (fourteen skipping); the checks job (the docs gate
+among its gates) green; THE `ci` CHECK PASS IN FOUR SECONDS; the docker
+workflow's build-only check skipped behind its own gate; CodeQL's check
+the one red (the eight: with the guards' change). THE FIFTH ROUND's
+ARITHMETIC TRUE ON A RUNNER: a ledger push costs the plan and the checks
+job instead of a two-hundred-minute matrix. THE ROSTER: RUNNING one on
+GLM-5.4 (the guards' spec lane: the CodeQL eight and the scratch
+listener's bind); ARCHIVED three lanes whose changes have landed (the Go
+sweep's, the gates' sixth round's, the SPA sweep's: A7: their changes
+await their archives, nought further owed of a lane); the five errored
+agents of another project gone from the roster. THE BOX: up a week, a
+day and six hours and a half; load thirty (the train's battery); /home 79
+percent; ten GiB free; the demo 200 on its own bundle; the sleep
+inhibitor held (six: the train's own among them); two stale compile-slot
+records swept. THE TREE: clean at 81c6556f and pushed. IN FLIGHT: four
+(the gates batch: its proof in, its archive with the train's green; the
+Go sweep and the SPA sweep: approved, awaiting the train; the guards'
+change: in spec). THE CLOSING CHANGES' CLOCK: the test-mechanics batch
+five and the help-strings micro open when the train frees two slots
+(ETA half past nine). CLAUDE's weekly limit until 23:00 (the wake at
+23:27). NO USAGE LIMIT on the GLM pool. NOTHING ELSE OWED.
