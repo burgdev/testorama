@@ -35714,3 +35714,40 @@ gates (the deltas check by its own exit code), the implementation
 opened with the same lane (A7). THE BOARD otherwise unchanged: the PR
 waiting on the owner's billing; the box idle; the demo on its own
 bundle; the tree clean and pushed; Claude's weekly limit until 23:00.
+
+## Beat (04:37, Dec 13): THE MECHANICS BATCH 4's SPEC APPROVED AND LANDED (0301a564: five files, 817 lines; the deltas check at nought by its own word); ITS IMPLEMENTATION OPENED with the same lane
+
+THE FIFTH COMMIT (the lane's `1601ce56`: the four beneath untouched):
+FOLD R2-1 edited in the ASSEMBLER and rebuilt (the margin figure now
+over 200 times the one-core-contended reading: a cliff 300 times lower
+than the production shape: the old phrase nought hits); FOLD R2-2 in
+the proposal (both trusted proxies in the summary line); the
+reviewer's note settled from the logs (the tip probe ran with the IPv4
+proxy alone; the tasks' historical line aligned back; the three
+implementation sections carry both). THE MASTER's GATES AT THE LANDING
+(each by its own word): the deltas check rc NOUGHT, failure lines
+nought, lost nought (the server-ops requirement ADDED at 150 words; the
+test-strategy requirement MODIFIED twice: 869 to 1116 and 693 to 945);
+the folds verified on the staged tree (the old phrase nought, the new
+once, both proxies once in the proposal, the overclaim nought, the
+broken glob nought); validate strict; the vocabulary; typos at two;
+nought outside the change's directory; nought overlap since the base;
+A4 (the design 86 under its cap; 817 lines in all). LANDED (0301a564).
+THE IMPLEMENTATION OPENED (the same lane, A7; the box quiet: the
+compile slot its own; port 8993 for any server): the cells first (the
+three oracles by the spec's own commands on the landed tree), then the
+fixes as the spec says: the private `listenTCP` helper wired to the
+three bind sites of the serve command with every call passing the
+context (the ONE product file of the batch: the bind law's delta); the
+e2e harness's atomic port-zero binds, the banner-first wait, the shared
+health wait, the stub's 404 on unknown routes, the AST guard with the
+spec's allowances and floors, the quiet MEASURED post-banner; the
+hammer test at a cap of six with twelve requests and both trusted
+proxies; sixteen mutants across the three items each red by the lane's
+own replay; nought production files beyond the one; no skip, no widened
+deadline, no retry. TWO changes open (the gates batch: approved,
+awaiting the PR's proof; this batch: in code). THE ROSTER: RUNNING one
+(the lane on GLM-5.4). THE BOARD otherwise unchanged: the PR waiting on
+the owner's billing (the fifteenth hour); the box idle; the demo on its
+own bundle; the tree clean and pushed; Claude's weekly limit until
+23:00 (the wake at 23:27).
