@@ -52,6 +52,31 @@ text field) and assert that no payload runs and no `dialog`/console
 marker fires on the testrun, report, results tree, case detail,
 compare and attachment views.
 
+Markdown mounted exclusively through
+`web/src/components/markdown/TorMarkdown.vue` — `CaseCommentsPanel.vue`
+(case comments), `CaseDescriptionCard.vue` (case descriptions synced
+from the case's newest ingested test result until manually pinned),
+`TorMarkdownEditor.vue` (live preview), and future defect-note
+surfaces — SHALL be the sole sanctioned `v-html` exception to design D11
+alongside the sandboxed attachment frame (`openspec fix-ci-gates-alpha`).
+This exception rests strictly on the renderer
+`web/src/lib/markdown/renderer.ts` being safe by construction, never on
+assuming trusted-only input (`esc()` on every literal text run and
+attribute value, `safeSchemeHref()` on every URL, strict tag and
+attribute allowlists in `scanHtmlTag()` with inline-HTML `style`
+attributes disallowed, no raw user bytes emitted), pinned by the
+adversarial suite `web/tests/markdownXss.spec.ts` (which SHALL assert
+no `style` attribute survives outside hardcoded GFM table alignment on
+`TH`/`TD`). `.semgrep/web.yml` (`web-no-v-html`) SHALL exclude only the
+root-anchored single file path
+`/web/src/components/markdown/TorMarkdown.vue` while continuing to
+block `v-html` in every other file under `web/src/**` (including any
+nested path carrying the same trailing segments), and `TorMarkdown.vue`
+SHALL keep its justified inline `eslint-disable vue/no-v-html` comment.
+Report-surface result descriptions (`DescriptionSection.vue`,
+`AttachmentChip.vue`) SHALL remain outside `TorMarkdown` on Allure's
+`MarkdownPreview`.
+
 Uploaded ECharts chart attachments (both explicitly declared
 `application/vnd.echarts+json` or `*.echarts.json` attachments and
 bare `application/json` attachments upgraded by `looksLikeEchartsOption`,
@@ -123,6 +148,15 @@ through an explicit `http`/`https` and same-scheme allowlist
 - **WHEN** a user opens an HTML attachment containing `<script>`
 - **THEN** it renders in a sandboxed frame with scripts disabled, or
   downloads
+
+#### Scenario: TorMarkdown stays safe by construction under anchored semgrep and XSS pins
+- **WHEN** `just _sec-semgrep` scans `web/src` and `web/tests/markdownXss.spec.ts` runs
+- **THEN** `/web/src/components/markdown/TorMarkdown.vue`'s single
+  `v-html="render.html"` binding passes under its root-anchored D11 rule
+  exception while any `v-html` added to any sibling or nested path under
+  `web/src/**` fails `semgrep.web-no-v-html`, and every adversarial XSS
+  payload in `markdownXss.spec.ts` (including inline-HTML `style=`
+  smuggling, unescaped runs, and `javascript:` URLs) renders inert
 
 #### Scenario: Hostile ECharts attachment with EVALISH or prototype-pollution option is refused
 - **WHEN** a viewer opens an uploaded `application/vnd.echarts+json`
