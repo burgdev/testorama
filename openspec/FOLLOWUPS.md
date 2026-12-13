@@ -35504,3 +35504,40 @@ deadline, no retry, no skip). The web unit suite under UTC still to
 come on the train. THE ROSTER: RUNNING two on GLM-5.4 (the batch's
 review; the batch's lane on item 3). IN FLIGHT: two (the gates batch:
 approved, awaiting the PR's proof; this batch: in spec and review).
+
+
+## Beat (03:02, Dec 13): ITEM 3 OF THE MECHANICS BATCH 4 MEASURED AND WRITTEN (the hammer test's oracle is throughput: a cliff at 60 requests a second; a contended box gave it 48, the PR's shard 21); the shape: the cap is already configurable: tests only, a cliff three hundred times lower; steered into the running round 1
+
+THE MEASURE (the spec lane, `-race`, the tip): the pre-auth per-IP
+limiter is a token bucket of 600 a minute refilled ten a second: for
+720 sequential requests to trip even one 429 the wall time must stay
+under twelve seconds: A CLIFF AT SIXTY REQUESTS A SECOND (six times the
+steady line): idle at GOMAXPROCS four, two and one the test achieved
+500 to 680 requests a second (green); under eight or twenty-four busy
+goroutines FORTY-EIGHT (RED: the second pass's red reproduced: the
+shard itself achieved twenty-one): the PR's two-vCPU runners under the
+race detector sit on the wrong side of that cliff by design. THE
+LIMITER AS READ: the cap passes from the server's options into the
+middleware's config (zero the default, negative disables): ALREADY
+CONFIGURABLE. THE SHAPE (a): tests only, nought product code: the test
+boots with the cap at SIX and sends twelve requests from one IP: the
+cliff falls to a fifth of a request a second: THREE HUNDRED TIMES THE
+MARGIN: green at 43 to 47 requests a second under the same contention
+(two hundred and eighty milliseconds); the assertions: the 401s at
+least six, the 429s more than nought, their sum twelve, a positive
+integer Retry-After, the rate-limited envelope; a second IP never
+limited; a companion unit pin that zero still means the default at a
+frozen time (the default-branch mutant). COMMITTED as a second commit
+on the spec's branch (e51a12c9: the first untouched: the design 81
+lines under its cap). THE MASTER's QUESTIONS added to the running round
+1 (steered): the far end of the cliff (a run slower than a request in
+ten seconds refills the bucket and voids the 429s: compute it: sixty
+seconds for twelve requests: rule the margin for a two-vCPU runner in
+a contended shard); whether the limiter can see the test's synthetic
+IPs behind the trusted proxy (the peer is the loopback: both addresses
+must not collapse into one key: read how the file's existing tests
+inject IPs); the returns named. THE PRE-CUT TRAIN's second pass: the
+tier-two battery 62 ok and the one load-class red (item 3's own); the
+web unit suite under UTC the last leg. THE ROSTER: RUNNING one on
+GLM-5.4 (the batch's round 1, reading all three items); the spec lane
+parked. IN FLIGHT: two.
