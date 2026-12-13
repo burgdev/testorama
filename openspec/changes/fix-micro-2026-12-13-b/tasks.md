@@ -39,4 +39,4 @@ not committed).
 
 - [x] 4.1 Commit Item 1 on `micro-1213b` by strict pathspec (`73cf78aa`) as `tbxy-agent[bot] <336722940+tbxy-agent[bot]@users.noreply.github.com>`.
 - [x] 4.2 Commit Item 2 as a second commit on `micro-1213b` (never amending the first) by strict pathspec (`openspec/changes/fix-micro-2026-12-13-b/`, `scripts/ci-fast-path.sh`, `cmd/devtool/ci_fast_path_test.go`; assembler kept in logs dir) as `tbxy-agent[bot] <336722940+tbxy-agent[bot]@users.noreply.github.com>`.
-- [ ] 4.3 Park for the one GLM review (A13) and the master's landing.
+- [x] 4.3 Park for the one GLM review (A13) and the master's landing.

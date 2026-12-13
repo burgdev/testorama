@@ -82,7 +82,7 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   event, and ref with `cancel-in-progress: false` (never cancelling a
   release tag); on `pull_request` `synchronize` events, `plan` (carrying
   job-scoped `actions: read` alongside `contents: read`) SHALL run
-  `scripts/ci-fast-path.sh` over `git diff --name-only before after`
+  `scripts/ci-fast-path.sh` over `git diff --no-renames --name-only before after`
   (requiring `fetch-depth: 0` with `persist-credentials: false`,
   failing closed to `run=true` on any non-PR event, non-`synchronize`
   action, unreachable SHA, or diff outside `openspec/FOLLOWUPS.md`,
