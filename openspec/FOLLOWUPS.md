@@ -37057,3 +37057,31 @@ The reviewer archived. THE PUSH STILL WITHHELD (the PR's runs on the
 head; the train on the tip: the fix round moves the tip: the train runs
 again on the final tip). THE ROSTER: RUNNING two on 5.4 (the Go sweep's
 fix round; the SPA sweep's code review). IN FLIGHT: three.
+
+## Beat (19:18, Dec 13): THE GO SWEEP's FIX ROUND LANDED (6c5f6765: the path builder returns the guarded value on both branches; the surviving mutant dead in both its forms; the dismissal list at eight); the release train on the superseded tip stopped; the push for the live CodeQL measure
+
+THE FIX ROUND (the lane; three files): `FS.path` returns the containment
+helper's value on both branches; `checkUnderRoot` returns the path it
+verified with its error (the same checks: the relative path, the
+separator-safe prefix; the same refusals); the five test sites updated
+with a symlinked storage root and an unrooted store pinned on both
+branches; the stale Teredo comment mended. THE MUTANTS: six replayed, all
+red (the key grammar's two checks; the separator doubled; the
+containment's body bypassed; and the defence-in-depth form that
+SURVIVED the review now red twice: bypassed at the call (two assertions
+on both branches) and structurally dead when the call is deleted (the
+call is the return: a compile error)). THE SPEC's LETTERS: nought
+changed (the helper is never named in the spec: the dismissal count
+eight everywhere). THE MASTER's GATES AT THE LANDING (each by its own
+word): gofmt; the builder's return read from the source (one line); the
+helper's return (one); vet on three packages; the storage and netguard
+packages whole; the door, the files property and the plugin dir green;
+the deltas check rc nought; validate; the vocabulary; typos; nought
+overlap since the base. LANDED (6c5f6765: +48/-16). THE RELEASE TRAIN
+precut6 STOPPED by the master (its tip superseded: its builds, seeds,
+identity and the a11y cells green to that point: stopped cleanly by its
+process group: nought leftover, the port free, the race slot cleared):
+the final train runs on the final tip once the SPA sweep's code review
+has ruled. THE PUSH (the fix round and the held beats): the PR's next
+run carries the LIVE CODEQL MEASURE of the fix: eight alerts expected
+(the named dismissals alone).
