@@ -36495,3 +36495,58 @@ THE QUEUE: the help's `Serve` strings (a Go micro item). THE ROSTER:
 RUNNING three (two on 5.4: the Go sweep's spec, the SPA's twelve; this
 review on 5.3). IN FLIGHT: four (the gates batch; the Go sweep; the SPA
 sweep; the docs): AT A14's CAP: no new change until one closes.
+
+## Beat (HELD, Dec 13, ~17:15): THE GO SWEEP's SPEC COMMITTED (efcdae93: eight files; six requirements MODIFIED across three capabilities: lost nought by the assembler's own exit code; the forty-eight-row triage its annex; the eight dismissals written for the owner's hand after the merge); its round 1 opened on the security tier
+
+THE SHAPE AS RULED: the six real and the two adjacent bugs fixed with
+pins and mutants; seventeen false positives made legible by zero-cost
+refactors; the CodeQL config (three paths ignored, one query excluded
+with its reason); eight dismissals as the owner's post-merge task
+(PR-only alerts cannot be dismissed before); nought lines under
+`web/src`. THE DESIGN at 97 lines. ROUND 1 OPENED (GLM-5.4: the HIGH
+replayed by the reviewer's own probes and its wall ruled; the two
+adjacent rulings; each legibility refactor's behaviour ruled; the
+config's three rulings (the tests path, the log exclusion against any
+raw-line logger, the assembler's home); six deltas by their exit codes
+and behavioural). THE LEDGER's PUSH STILL WITHHELD (the run on the
+pushed head in progress: the docker job among its legs). THE ROSTER:
+RUNNING three (the SPA's twelve on 5.4; this review on 5.4; the docs
+review on 5.3).
+
+## Beat (HELD, Dec 13, ~17:40): THE DOCS CHANGE LANDED LOCALLY AND ARCHIVED (d9cdcc03 and baaa76a1: eighteen files; the review's one-character fold applied; thirty changes archived since Dec 10); THE PUSH WITHHELD while the docker job runs (thirty-five minutes under emulation); THE RUN on c5f3a3c5 COMPLETE: 23 pass, the aggregator red on ONE leg: a NEW intermittent, a memory soak's growth oracle
+
+THE DOCS REVIEW (GLM-5.3): APPROVED-WITH-FOLDS: the reader's road RUN
+on the master's image (the README's block verbatim: health on the first
+poll; readiness; the API; the shell with its CSP; the from-source lines
+against the recipes: `just web build` embeds, `just build` does not);
+every number against the code (the cap's default; the sizes measured;
+the demo suite's counts; the config-dir default); the examples'
+contexts counted and flags tried on both binaries; five of the audit's
+`OK` rows spot-checked true; THE DELTA RULED NEW (the main docs
+capability pins nothing on tags or commands) and behavioural (its
+first scenario run end to end). THE FOLD (verbatim-trivial): the
+quick-start's example output `artifacts=2` to `artifacts=3` (a reader's
+FIRST run from a fresh clone captures the venv's creation as a third
+artifact: proved both ways, cold and warm). LANDED with the fold
+(d9cdcc03: the gates each green: the docs build; validate; the skill
+links; the layout; the vocabulary; typos; nought pull naming a tag the
+release does not publish); the ticks; the archive SIMULATED (the docs
+capability: ONE requirement ADDED: lost NOTHING) and REAL (baaa76a1);
+validate 30 of 30; the lane and the reviewer archived. THIRTY changes
+archived since Dec 10; ONE open (the gates batch). THE PUSH WITHHELD:
+the docker job (`pr`: the multi-arch build-only check the label woke)
+thirty-five minutes in under emulation: a push would cancel it a third
+time: the push follows its word. THE RUN on c5f3a3c5 COMPLETE at 17:28:
+23 pass; the aggregator red because ONE leg is: `go race sweep (5/6)`:
+`TestPoolWarmSoakHoldsItsHeadroomInACgoBuild` (`internal/script`: the
+cgo-linked soak): `the warm child is accumulating: worker's address
+space grew 80MB job over job (65 samples)`; the warm worker at most
+1468 MB of the 1920 bound; three spawns, 197 reused, nought deaths: a
+GROWTH-RATE ORACLE tuned on the twenty-core box, meeting a two-vCPU
+runner under the race detector: green on the run before and in every
+battery here: QUEUED BY NAME with its numbers for the next mechanics
+batch (a robust slope after a warm-up, or a margin stated): the third
+intermittent the runners have shown (with the server shard's red on a
+cancelled run: unread: watched on the next runs). THE ROSTER: RUNNING
+two (the Go sweep's review and the SPA's twelve on 5.4). IN FLIGHT:
+three (the gates batch; the Go sweep; the SPA sweep).
