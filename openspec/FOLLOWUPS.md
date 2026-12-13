@@ -35638,3 +35638,32 @@ spots, item 3 and the folds). THE BOARD otherwise unchanged: the PR
 waiting on the owner's billing (the thirteenth hour); the box idle; the
 demo on its own bundle; the tree clean and pushed; Claude's weekly limit
 until 23:00. THE ROSTER: RUNNING one (the spec lane on the folds).
+
+## Beat (04:20, Dec 13): THE MECHANICS BATCH 4's SPEC at its fourth commit (item 3's two folds in; the overclaim gone from the scenario's letter: the bound and its measured margin stated instead); ROUND 2 opened on the re-check tier
+
+THE FOURTH COMMIT (the spec lane's `70faf745`: three beneath untouched;
+three files): FOLD 3a: the test's trusted proxies carry the IPv6
+loopback beside the IPv4 one (an IPv6-only fallback server must never
+collapse the two synthetic addresses onto one key); FOLD 3b: the
+returns name a second MCP rate-limit test beside the first (300
+requests against 240 a minute: a cliff at 20 requests a second; the
+first at 310): both of the throughput-oracle class, for a later batch.
+THE OVERCLAIM: the lane's third commit HAD left the phrase in item 3's
+scenario (independent of sequential request throughput): the scenario
+REWRITTEN through the assembler: the flood exhausts the burst within a
+stated wall-clock bound that carries its measured margin (twelve
+requests against a six-per-minute cap: a bound of sixty seconds, about
+three hundred times the quiet reading) and the test stays parallel-safe:
+the phrase nought hits in the change (both its phrasings); the embedded
+test numbers gone from the letter. THE DELTAS by the assembler's own
+exit code: nought; failure lines nought; lost nought (server-ops ADDED
+150 words; test-strategy MODIFIED twice: 869 to 1116 and 693 to 933).
+THE GATES: validate strict; the vocabulary; typos at two; A4 (the
+design 86, the proposal 271, the tasks 208; 814 in all). ROUND 2
+OPENED (GLM-5.3: the re-check tier by A6; A5: the fixed spots of
+defects one to four, item 3 and the folds; each mutant of item 1 walked
+against its pin; the deltas' exit codes; a half-answer named as a new
+defect). THE ROSTER: RUNNING one (this review on 5.3); the spec lane
+parked. THE BOARD otherwise unchanged: the PR waiting on the owner's
+billing (the fourteenth hour); the box idle; the demo on its own
+bundle; the tree clean and pushed; Claude's weekly limit until 23:00.
