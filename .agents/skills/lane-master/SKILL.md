@@ -136,6 +136,11 @@ testorama-design.
   built a server with no web app otherwise).
 - **A STALE COMPILE-SLOT FILE IS CLEARED BEFORE A WAIT BEGINS**
   (2026-12-12): never under a helper's loop.
+- **A DELTAS CHECK IS READ BY ITS OWN EXIT CODE AND ITS `CHECK FAILED`
+  LINE, NEVER BY ITS SUMMARY LINE** (2026-12-12): a zero lost-word
+  count can hide a drifted delta whose archive erases another change's
+  landed requirement (the gates batch's fifth round landed past such a
+  red on a grepped summary; the re-check caught it).
 
 ## The board rhythm
 

@@ -314,7 +314,7 @@ async function loadText() {
           // declared echarts but malformed JSON: honest error, never silent hang
           echartsError.value = parseErr instanceof RangeError
             ? 'Chart attachment cannot be rendered: option nesting exceeds safe validation depth. Source code and download remain available.'
-            : `Invalid JSON in echarts attachment: ${(parseErr as Error).message}`
+            : `Invalid JSON in echarts attachment: ${(parseErr as Error).message}. Source code and download remain available.`
         }
         // kind='text': malformed JSON stays text
       }
@@ -1069,7 +1069,7 @@ function prettyHtml(src: string): string {
         :theme="chartTheme"
         autoresize
         class="att-echarts-frame"
-        @error="echartsError = 'Invalid chart option'"
+        @error="echartsError = 'Invalid chart option. Source code and download remain available.'"
       />
     </div>
     <div
@@ -1254,7 +1254,7 @@ function prettyHtml(src: string): string {
               :theme="chartTheme"
               autoresize
               style="width: 100%; height: 100%"
-              @error="echartsError = 'Invalid chart option'"
+              @error="echartsError = 'Invalid chart option. Source code and download remain available.'"
             />
           </div>
         </div>
