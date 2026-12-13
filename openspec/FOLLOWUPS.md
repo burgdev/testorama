@@ -36269,3 +36269,69 @@ OWNER'S BILLING OR THE WAKE.
 ## Beat (15:07, Dec 13, the board): NOTHING CHANGED (no lane running; no landing; the release tip checked whole; the PR waiting on the owner's billing for twenty-seven hours; the box idle; the demo on the closed tree's own bundle; the tree clean and pushed; Claude's weekly limit until 23:00; the wake at 23:27; no usage limit on the GLM pool; nothing owed until the owner or the wake)
 
 ## Beat (16:07, Dec 13, the board): NOTHING CHANGED (no lane running; no landing; the release tip checked whole; the PR waiting on the owner's billing for twenty-eight hours; the box idle; the demo on the closed tree's own bundle; the tree clean and pushed; Claude's weekly limit until 23:00; the wake at 23:27; no usage limit on the GLM pool; nothing owed until the owner or the wake)
+
+## Beat (16:39, Dec 13): THE REPO PUBLIC, THE RUNNERS FREE (the owner's word: unlimited computing); THE PR's FULL RUN on the release tip (22 pass, the server legs green in seven minutes each: the bundle fix proven on the runners; two legs running); CODEQL's FIRST SWEEP of the platform (48 alerts: a triage lane by measure); the docs' `:latest` defect (a lane); the three images building here
+
+THE REPO PUBLIC (the owner at this hour): GitHub Actions free on a
+public repository; Advanced Security no longer a decision. THE PR's
+RUN on c101c041 (the push after the change started it): TWENTY-TWO
+PASS: the plan (24 s), the checks (3m38s), CodeQL both languages, the
+dependency review, the security gates (4m24s), the self-test, the
+security suite (2m13s), the five heavy legs (2m46s to 9m09s), the
+server shards one, two and four (7m10s to 7m35s: THE BUNDLE FIX
+PROVEN on the runners: the first matrix's red shards all green), the
+sweep shards one, two, three, five and six (7m50s to 10m31s: the
+triage package inside its Go timeout); RUNNING: the server shard three
+and the sweep shard four (the e2e package's shard: the executor-merge
+test fixed by the runner-exposed batch); ONE RED: GitHub's `CodeQL`
+check (not a required check). THE IMAGES (the answer to the owner's
+question, from the workflows' own words): THREE, each linux/amd64 and
+linux/arm64, on ghcr.io/burgdev/testorama: the SERVER image (the root
+Dockerfile: the web dist built in a node stage, the single Go binary
+with the embedded UI, the final stage distroless static as nonroot),
+the UI image (`testorama-ui`: the SPA built in a node stage and served
+by nginx 1.28), the SERVERLESS flavor (`testorama-srv`: the server
+binary alone on distroless); WHEN: a PR carrying the label
+`BUILD:docker` gets a build-only check (no push); a push to main after
+a labelled merge refreshes `:edge`; a release tag: stable
+`vX.Y.Z` publishes `vX.Y.Z`, `X.Y` and `latest`; a PRERELEASE
+publishes ITS TAG ONLY (no `X.Y`, no `latest`): the alpha will publish
+`ghcr.io/burgdev/testorama:v0.1.0-alpha.1` and the two siblings by the
+same tag; AND: a prerelease makes NO GitHub Release: its binaries
+(GoReleaser's matrix: the server and the thin client) are workflow-run
+artifacts; a stable release makes the Release with folded notes and
+deploys the docs. THE REPO HAS NO `BUILD` LABEL (the owner's decision
+asked on Dec 12): so the PR builds no image: THE MASTER BUILDS THE
+THREE HERE at the tip instead (amd64: `docker-check.sh`): the SERVER
+image built in 237 s: 72 MB; the other two building. THE LICENSE in the
+tree (Apache 2.0 and the fonts' licences). CODEQL's FIRST SWEEP: the
+security workflow's analysis (security-extended, autobuild) ran on the
+code for the FIRST time (the private repo's probe had skipped it):
+GitHub's PR check reports 48 NEW ALERTS (6 critical, 23 high, 19
+medium: 29 failures and 19 warnings over some thirty files): the
+classes: request forgery in the importer (six sites), an unsanitized
+archive entry in the server, five XSS writes, a URL-scheme check that
+forgets `data:` and `vbscript:`, six SQL queries on user input, paths
+from user input in the storage jail and the plugin host, an integer
+overflow in a parse, a conversion without a bound, log entries (15), a
+benchmark script and a dev script (not shipped: to be confirmed): A
+TRIAGE LANE OPENED (GLM-5.4: the security tier as PRE-REVIEW until
+Claude's reset): each of the 48 ruled REAL with a reproduction, or
+FALSE POSITIVE with the guard's symbol, or NOT SHIPPED; the real ranked
+by reachability; the least fix and its pin; the false positives' road
+(made legible, excluded by config with the cost named, or dismissed by
+the owner with the reason). THE DOCS: the docs gate GREEN at the tip
+(`just _docs-build`: the site with its generated API, CLI, schema and
+changelog pieces); THE AUDIT's FINDING: the quick-start and the install
+page tell a user `ghcr.io/burgdev/testorama:latest serve`: a
+prerelease publishes its tag only: the docs' FIRST COMMAND would fail
+on the alpha's day (the README already names the alpha's tag): A
+DOC-ONLY LANE OPENED (GLM-5.4: the two sites to the alpha's tag, the
+tag policy in one sentence, and a page-by-page read of every user-
+facing page and the README against the tip's truth); the upgrade page's
+example versions (1.8.0 to 1.9.0) left to its read. THE PR's BODY
+predates the HIGH attachment fix, the sharded gate and today's
+findings: refreshed once the triage has ruled. THE ROSTER: RUNNING two
+on GLM-5.4 (the triage; the docs). IN FLIGHT: three (the gates batch:
+its proof running on the PR; the CodeQL sweep: in triage; the docs'
+tags: in spec).
