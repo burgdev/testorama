@@ -37126,3 +37126,45 @@ THE ROSTER: RUNNING one on 5.3 (the Go sweep's re-check). IN FLIGHT:
 three (the gates batch: reviewed whole, its close on the PR's ci check;
 the Go sweep: in re-check; the SPA sweep: approved, awaiting the train).
 THE PUSH OF THIS BEAT HELD (the PR's runs on the pushed head).
+
+## Beat (19:25, Dec 13): THE GO SWEEP's RE-CHECK APPROVED (the fixed spot only: the four lines change no behaviour: the cleaned path byte-identical; the surviving mutant dead in both forms; THE LIVE MEASURE: CodeQL on the pushed head reads EIGHT alerts: exactly the owner's dismissal list); both sweeps approved; the train on the full tip; the PR's runs in progress
+
+THE RE-CHECK (GLM-5.3; the re-check tier by A6; the fixed spot only):
+APPROVED, no fold, no new logic defect. THE MUTANTS as the reviewer
+measured them: the call replaced by the unguarded return RED on both
+branches; the call deleted a COMPILE ERROR (the call is the return);
+the containment's body bypassed RED (six assertions: the unrooted store
+on both branches and the four escapes); the packages whole green. THE
+CLEANED PATH RULED EQUIVALENT BY MEASURE: the builder's five callers
+(the put, the put-if-absent, the get, the exists, the delete) received
+the join's output before, which is already a cleaned path: a scratch
+test proved byte-identity over six keys and two roots on both branches
+and a real put landing at the identical path; the rename pair
+consistent; every prefix comparison in the package on cleaned values.
+THE SYMLINKED ROOT RULED: the lexical check sound (a key under the
+lexical root admitted on both branches including the blob fanout: the
+hash cannot escape its sixty-four-hex gate); the residual NAMED, not
+fixed: a symlink inside the root pointing out is not caught lexically,
+and NO product path plants a symlink inside the root (temp files,
+regular files by rename, directories of validated keys: the lone
+symlink call in non-test code is a test double in its own plugin
+scratch): an attacker able to plant one already holds write access
+there, inside the trust boundary. THE LIVE MEASURE (the reviewer read
+it): the PR head's CodeQL check: `8 new alerts including 6 critical`:
+EXACTLY the eight the owner's dismissal list names (six critical
+request-forgery in the importer; two medium redirect checks): THE TWO
+STORAGE SITES GONE: the check's red conclusion is the standing of six
+dismissals, not a fix failure. THE DELTAS by the assembler's exit code
+at nought; nought `web/`; no skip, no widened deadline, no retry. The
+reviewer archived. THE STATE OF THE THREE OPEN CHANGES: the gates batch
+(six rounds landed and reviewed: its close on the PR's ci check); the
+Go sweep (approved through its re-check: its close on the train); the
+SPA sweep (approved: its close on the train). THE TRAIN precut7 on
+8af15a9b: running (the builds, then the landing check and the whole
+battery under UTC). ON GREEN: the two sweeps' ticks and archives (the
+gates batch's archive after the PR's ci green: ITS delta re-derived
+after the Go sweep's: the delta drift rule: both modify `security ::
+Ingested content is untrusted`), then one push and the final head's
+run, then the owner's merge and the cut. THE ROSTER: RUNNING nought on
+GLM: every lane archived or parked. THE PUSH OF THIS BEAT HELD (the
+PR's runs on the pushed head).
