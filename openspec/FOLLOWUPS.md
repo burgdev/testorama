@@ -36713,3 +36713,55 @@ review and the gates' sixth round on 5.4; the Go sweep's implementation
 on 5.4: the pool's cap). THE PUSH STILL WITHHELD (the docker job on its
 second image). UNPUSHED LOCALLY: the docs landing, its archive, the held
 beats, the Go sweep's spec.
+
+## Beat (HELD, Dec 13, ~18:35): THE SPA SWEEP's SPEC: ROUND 1 FIX-FIRST on four logic defects and three folds (an overclaim caught before it became a law: the router's own parser still leaks native text for other names; two unflagged sites absorbed; thirty spread sites returned; the deltas re-homed); the fix round with the lane
+
+THE ROUND 1 (GLM-5.4; the opus tier as PRE-REVIEW): FIX-FIRST. THE EDGE
+REPLAYED with a real router mount and a synthetic own `__proto__`: the
+global prototype untouched; the LOCAL object's prototype mutated; the
+back link carrying `polluted=yes`; and with the real parser the query's
+own prototype turned into an array and three back links carrying native
+function text. THE INERT SITES confirmed with real mounts. THE GUARD's
+CLAIM MEASURED: the `Map` plus `Object.fromEntries` construction alone
+removes the analysis's sinks and prevents the own object's prototype
+mutation but still yields own `__proto__`, `constructor` and
+`prototype` keys; the guard's `__proto__` drop is load-bearing at the
+router (without it the URL re-emits the key and an array value mutates
+the resolved query's prototype); `constructor` and `prototype` are
+hygiene and legibility alone; THE OVERCLAIM CAUGHT: with the three-key
+guard vue-router's own parser STILL serializes native-function text for
+`toString` and a parse-mutated `filter`: the spec may promise the three
+keys only. TWO UNFLAGGED SITES of the class found (`MetricHistoryPanel`'s
+deep-link watcher; `SettingsView`'s legacy-query normalizer): absorbed;
+THIRTY-ODD SPREAD SITES across fifteen files: a distinct class, not the
+analysis's sink: returned by name under A16. THE URL-HYGIENE CLAIM
+RULED: hygiene only, nought XSS (the router encodes and keeps a scheme
+inside a value; nought raw-HTML sinks in the SPA save one sanitized).
+THE DELTAS' HOMES RULED: the shell's Zen mode the WRONG home: ONE new
+ADDED requirement `A carried query keeps only safe keys`, behavioural;
+the dashboards' focus requirement kept as MODIFIED, stripped of
+mechanics; the query builder's delta DROPPED (a byte-identical
+highlighter: nought observable change). THE ASSEMBLER's home: out of
+the change (nought of 378 archived changes commit one). A18: no UI
+review owed, but the empty template and style diff alone does not
+satisfy the law's letter: the script hunks audited, with a pixel pair
+or the master's explicit waiver. THE FIX ROUND with the lane (a second
+commit); round 2 to follow. The reviewer archived. THE ROSTER: RUNNING
+three on 5.4 (the pool's cap: the Go sweep's implementation; the gates'
+sixth round; this fix round). THE PUSH STILL WITHHELD.
+
+## Beat (HELD, Dec 13, 18:07, the board): NOTHING LANDED; three lanes running on the pool's cap (the Go sweep's implementation; the gates' sixth round; the SPA sweep's fix round); the docker job fifty-seven minutes in (its first image, the server, built for both architectures in forty-two minutes under emulation: the second building); five landings held locally for its word; the box at load 29 under the lanes' builds (eight GiB free); the demo on its own bundle; the runners' last complete run: 23 pass, the aggregator and one leg red, CodeQL's check red
+
+THE CLOCK, SETTLED: the box keeps UTC+1: the docker job began at 16:10
+UTC: 17:10 by the box: fifty-seven minutes old at this beat; its first
+image forty-two of them (both architectures under emulation). THE PUSH:
+withheld until the job concludes (the second image building; the third
+to follow: the full per-image emulated times the sixth round's
+arithmetic needs) or until 18:45 by the box, whichever comes first.
+THE BOX: load 29 (three lanes' builds: the sixth round's multi-arch
+builder among them); eight GiB free of thirty-one; /home 79 percent; the
+demo 200 on its own bundle; the sleep inhibitor held; no stale slot.
+THE TREE: clean at 9317cd6f; FIVE commits held: the docs landing, its
+archive, the Go sweep's spec, the held beats. THE ROSTER: RUNNING three
+on GLM-5.4 (the pool's cap); none errored. CLAUDE's weekly limit until
+23:00 (the wake at 23:27). NO USAGE LIMIT on the GLM pool.
