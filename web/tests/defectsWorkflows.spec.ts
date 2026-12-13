@@ -14,9 +14,9 @@
  *   g d/g q/g m, z undo, ? cheat sheet, detail a/f/v/i/m/e/r, the S3
  *   occurrence-key hints; inert in inputs).
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { nextTick } from 'vue'
 import { NSelect } from 'naive-ui'
 import DefectsView from '@/views/DefectsView.vue'
@@ -24,7 +24,8 @@ import { useToastStore, type Toast } from '@/stores/toast'
 import type { CaseItem, Mute } from '@/api/types'
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 import { DEFECTS_KEY_ROWS } from '@/components/defects/keymap'
-import { toastsOf, waitForFact } from './helpers/stableFact'
+import { drainToasts, piniaOf, toastsOf, waitForFact } from './helpers/stableFact'
+import { createTrackedMount } from './helpers/trackedMount'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', async (importOriginal) => ({
@@ -273,6 +274,15 @@ beforeEach(() => {
   })
 })
 
+const mountedPinias: Pinia[] = []
+
+// Vitest runs afterEach hooks in LIFO (stack) order:
+//   1. createTrackedMount unmounts any tracked wrapper not already unmounted
+//      and asserts openLayers() is empty;
+//   2. drainToasts cancels every pending toast auto-dismissal timeout for
+//      every Pinia created in the cell (manually-unmounted and auto-unmounted
+//      alike) while the cell's real or fake clock is still active;
+//   3. body wipe, vi.useRealTimers(), and sessionStorage.clear() run last.
 afterEach(() => {
   document.body.innerHTML = ''
   vi.useRealTimers()
@@ -281,8 +291,15 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
+afterEach(() => {
+  for (const p of mountedPinias.splice(0)) drainToasts(p)
+})
+
+const mount = createTrackedMount()
+
 async function mountDefects() {
   const pinia = createPinia()
+  mountedPinias.push(pinia)
   setActivePinia(pinia)
   const wrapper = mount(DefectsView, {
     global: {
@@ -313,8 +330,8 @@ function helpEl(): HTMLElement | null {
   return document.querySelector<HTMLElement>('[data-testid="keyboard-help"]')
 }
 
-function toastWith(pred: (t: Toast) => boolean): Toast | undefined {
-  return useToastStore().toasts.find(pred)
+function toastWith(wrapper: VueWrapper, pred: (t: Toast) => boolean): Toast | undefined {
+  return toastsOf(wrapper).find(pred)
 }
 
 async function openDetail(wrapper: Awaited<ReturnType<typeof mountDefects>>, id = 'd1') {
@@ -334,12 +351,12 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
     await flushPromises()
     expect(transitionCalls).toBe(0)
     expect(wrapper.find('[data-testid="defect-view"] [data-testid="state-pill"]').attributes('data-state')).toBe('known')
-    const t = toastWith((x) => x.text === '"login 500s" acknowledged.')
+    const t = toastWith(wrapper, (x) => x.text === '"login 500s" acknowledged.')
     expect(t).toBeTruthy()
     expect(t!.action?.label).toBe('Undo')
     // Undo: reverts local state, and after the whole hold window the
     // wire stayed silent (the apiMock answer is a hard failure)
-    useToastStore().runAction(t!.id)
+    useToastStore(piniaOf(wrapper)).runAction(t!.id)
     await flushPromises()
     expect(wrapper.find('[data-testid="defect-view"] [data-testid="state-pill"]').attributes('data-state')).toBe('new')
     await vi.advanceTimersByTimeAsync(30_000)
@@ -378,7 +395,7 @@ describe('the T1 engine (deferred commit + true Undo)', () => {
     expect(transitionCalls).toBe(1)
     expect(wrapper.find('[data-testid="defect-view"] [data-testid="state-pill"]').attributes('data-state')).toBe('new')
     expect(
-      toastWith((x) => x.kind === 'error' && x.text.includes('acknowledged failed')),
+      toastWith(wrapper, (x) => x.kind === 'error' && x.text.includes('acknowledged failed')),
     ).toBeTruthy()
     wrapper.unmount()
   })
@@ -746,7 +763,7 @@ describe('the T2 strips (exact §1.3 copy, the V3 words)', () => {
     // awaited (the stable-fact shape), never read at an instant (the
     // instant read flaked under load in this lane's continuation run)
     await waitForFact('the "created. 3 failures attached." toast in the store', () => {
-      const t = toastWith((x) => x.text.startsWith('Defect "expected 200, got 500" created.'))
+      const t = toastWith(wrapper, (x) => x.text.startsWith('Defect "expected 200, got 500" created.'))
       expect(t?.text).toBe('Defect "expected 200, got 500" created. 3 failures attached.')
       expect(t?.action?.label).toBeUndefined()
     })
@@ -809,6 +826,13 @@ describe('the T2 strips (exact §1.3 copy, the V3 words)', () => {
     const call = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/triage/queue/sug-1/dismiss'))
     expect(call).toBeTruthy()
     expect(call![1]).toMatchObject({ method: 'POST', body: { note: 'flaky infra blip', mode: 'future' } })
+    const p = piniaOf(wrapper)
+    // onTestFinished runs strictly after afterEach: proves drainToasts
+    // cleared both toasts (#3 dismiss pushes an 8 s Undo toast plus a
+    // 3.5 s plain toast) and cancelled their dismissal timeouts
+    onTestFinished(() => {
+      expect(useToastStore(p).toasts).toHaveLength(0)
+    })
     wrapper.unmount()
   })
 
@@ -895,11 +919,11 @@ describe('link/unlink (§1.3 #11/#12, T1)', () => {
     // already-linked case-1/case-2 are excluded; the matches render
     await wrapper.find('[data-testid="link-case-case-9"]').trigger('click')
     await flushPromises()
-    const t = toastWith((x) => x.text === 'Case Checkout test linked.')
+    const t = toastWith(wrapper, (x) => x.text === 'Case Checkout test linked.')
     expect(t).toBeTruthy()
     expect(wrapper.find('[data-testid="link-case-box"]').exists()).toBe(false) // box closed
     // Undo: the link never leaves
-    useToastStore().runAction(t!.id)
+    useToastStore(piniaOf(wrapper)).runAction(t!.id)
     await vi.advanceTimersByTimeAsync(30_000)
     await flushPromises()
     expect(apiMock.mock.calls.some((c) => /\/defects\/d1\/links$/.test(String(c[0])))).toBe(false)
@@ -937,12 +961,12 @@ describe('bulk (§1.3): the T1/T2 threshold', () => {
     await boxes[0].setValue(true)
     await boxes[1].setValue(true)
     await wrapper.find('[data-testid="bulk-known"]').trigger('click')
-    const t = toastWith((x) => x.text === '2 defects acknowledged.')
+    const t = toastWith(wrapper, (x) => x.text === '2 defects acknowledged.')
     expect(t).toBeTruthy()
     expect(
       apiMock.mock.calls.some((c) => String(c[0]).endsWith('/defects/bulk')),
     ).toBe(false)
-    useToastStore().runAction(t!.id)
+    useToastStore(piniaOf(wrapper)).runAction(t!.id)
     await vi.advanceTimersByTimeAsync(30_000)
     await flushPromises()
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/defects/bulk'))).toBe(false)
@@ -991,7 +1015,7 @@ describe('bulk (§1.3): the T1/T2 threshold', () => {
     await boxes[1].setValue(true)
     await wrapper.find('[data-testid="queue-bulk-confirm"]').trigger('click')
     expect(wrapper.findAll('li[data-suggestion]')).toHaveLength(1) // optimistic
-    const t = toastWith((x) => x.text === '2 suggestions confirmed.')
+    const t = toastWith(wrapper, (x) => x.text === '2 suggestions confirmed.')
     expect(t).toBeTruthy()
     expect(apiMock.mock.calls.some((c) => String(c[0]).endsWith('/triage/queue/bulk'))).toBe(false)
     await vi.advanceTimersByTimeAsync(6100)
@@ -1057,7 +1081,7 @@ describe('the keyboard map (§2.5)', () => {
     const wrapper = await mountDefects()
     await openDetail(wrapper)
     await key('a') // acknowledge under the cursor-open detail
-    expect(toastWith((x) => x.text === '"login 500s" acknowledged.')).toBeTruthy()
+    expect(toastWith(wrapper, (x) => x.text === '"login 500s" acknowledged.')).toBeTruthy()
     await key('z')
     await vi.advanceTimersByTimeAsync(30_000)
     await flushPromises()
@@ -1095,7 +1119,7 @@ describe('the keyboard map (§2.5)', () => {
     expect(wrapper.find('li[data-defect="d2"]').classes()).not.toContain('cursor')
     // a must NOT fire the acknowledge either
     await key('a')
-    expect(toastWith((x) => x.text === '"login 500s" acknowledged.')).toBeFalsy()
+    expect(toastWith(wrapper, (x) => x.text === '"login 500s" acknowledged.')).toBeFalsy()
     expect(transitionCalls).toBe(0)
     // ? still answers (the dialog's own LAYER binding): it CLOSES the sheet
     await key('?')
@@ -1178,7 +1202,7 @@ describe('the keyboard map (§2.5)', () => {
     await key('r')
     expect(wrapper.find('[data-testid="defect-title-input"]').exists()).toBe(true)
     await key('a')
-    expect(toastWith((x) => x.text === '"login 500s" acknowledged.')).toBeTruthy()
+    expect(toastWith(wrapper, (x) => x.text === '"login 500s" acknowledged.')).toBeTruthy()
     expect(transitionCalls).toBe(0)
     wrapper.unmount()
   })
@@ -1189,7 +1213,7 @@ describe('the keyboard map (§2.5)', () => {
     await openDetail(wrapper, 'd2') // known: 'f' would Mark fixed
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true }))
     await flushPromises()
-    expect(toastWith((x) => x.text.includes('marked fixed'))).toBeFalsy()
+    expect(toastWith(wrapper, (x) => x.text.includes('marked fixed'))).toBeFalsy()
     expect(transitionCalls).toBe(0)
     // the shell's keys bail too: Ctrl+J never moves the cursor
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', ctrlKey: true }))
@@ -1210,7 +1234,7 @@ describe('the keyboard map (§2.5)', () => {
     await nextTick()
     // the global handler stayed out: no cursor-row open happened
     expect(routerPush).not.toHaveBeenCalled()
-    expect(useToastStore().toasts.length).toBe(0)
+    expect(toastsOf(wrapper)).toHaveLength(0)
     // the button itself is the Enter path (the browser's native
     // activation, simulated here by its click)
     await wrapper.find('[data-testid="defect-view"] [data-testid="action-known"]').trigger('click')
@@ -1218,15 +1242,25 @@ describe('the keyboard map (§2.5)', () => {
     // awaited (the stable-fact shape, helpers/stableFact.ts), never read
     // at an instant (the instant read flaked under load in this lane's run)
     await waitForFact('the acknowledged toast in the store', () => {
-      expect(toastWith((x) => x.text === '"login 500s" acknowledged.')).toBeTruthy()
+      expect(toastWith(wrapper, (x) => x.text === '"login 500s" acknowledged.')).toBeTruthy()
     })
     wrapper.unmount()
   })
 
   it('occurrence keys [ ] o b are registered but inert: no toast, nothing (fix 6; c went live with V3-A)', async () => {
     const wrapper = await mountDefects()
+    const baselineCalls = apiMock.mock.calls.length
+    routerPush.mockClear()
     for (const k of ['[', ']', 'o', 'b']) await key(k)
-    expect(useToastStore().toasts.length).toBe(0)
+    expect(toastsOf(wrapper)).toHaveLength(0)
+    expect(routerPush).not.toHaveBeenCalled()
+    const afterCalls = apiMock.mock.calls.slice(baselineCalls)
+    expect(
+      afterCalls.some((c) => {
+        const method = ((c[1] as { method?: string } | undefined)?.method ?? 'GET').toUpperCase()
+        return method !== 'GET'
+      }),
+    ).toBe(false)
     wrapper.unmount()
   })
 })

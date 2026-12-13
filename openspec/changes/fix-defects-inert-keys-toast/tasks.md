@@ -39,13 +39,13 @@ test zone (`git diff <base>..<tip> -- web/src` MUST stay empty).
 
 ## 1. Shared toast-drain helper (`web/tests/helpers/`)
 
-- [ ] 1.1 `web/tests/helpers/stableFact.ts`: export
+- [x] 1.1 `web/tests/helpers/stableFact.ts`: export
       `drainToasts(target: VueWrapper | Pinia): void` beside `piniaOf`
       and `toastsOf` (no-op when `'toast' in pinia.state.value` is
       false; dismisses every live toast via `store.dismiss(t.id)` to
       cancel every armed timeout in `web/src/stores/toast.ts`, clears
       `store.queue`, and restores the prior `activePinia`).
-- [ ] 1.2 `web/tests/helpers/stableFact.spec.ts`: add deterministic
+- [x] 1.2 `web/tests/helpers/stableFact.spec.ts`: add deterministic
       fake-timer pins proving: (a) without `drainToasts`, an earlier
       Pinia's `3500 ms` toast expiry hijacks `getActivePinia()` back to
       the dead Pinia leaving an `8000 ms` toast visible on bare
@@ -58,20 +58,20 @@ test zone (`git diff <base>..<tip> -- web/src` MUST stay empty).
 
 ## 2. Isolate Pinia reads and drain timers in `web/tests/defectsWorkflows.spec.ts`
 
-- [ ] 2.1 Adopt `createTrackedMount()` and record every Pinia created by
+- [x] 2.1 Adopt `createTrackedMount()` and record every Pinia created by
       `mountDefects()`; wire `afterEach` in Vitest LIFO hook order so
       tracked wrapper unmount + `openLayers()` check run first,
       `drainToasts(p)` runs second for every recorded Pinia (including
       manually-unmounted wrappers, before restoring real timers), and
       body wipe + `vi.useRealTimers()` + `sessionStorage.clear()` run
       third.
-- [ ] 2.2 Convert every toast read and action in
+- [x] 2.2 Convert every toast read and action in
       `web/tests/defectsWorkflows.spec.ts` (`toastWith`, `runAction`,
       `Enter on a focused control`, `occurrence keys [ ] o b`) to read
       and invoke through `toastsOf(wrapper)` /
       `useToastStore(piniaOf(wrapper))`, leaving zero bare
       `useToastStore()` calls in the file.
-- [ ] 2.3 Strengthen `occurrence keys [ ] o b` to assert zero toasts on
+- [x] 2.3 Strengthen `occurrence keys [ ] o b` to assert zero toasts on
       `toastsOf(wrapper)`, zero `routerPush` calls, and zero mutating
       API calls after pressing `[`, `]`, `o`, `b`; add a deterministic
       post-`afterEach` (`onTestFinished`) check on `#3 dismiss` proving
@@ -79,17 +79,17 @@ test zone (`git diff <base>..<tip> -- web/src` MUST stay empty).
 
 ## 3. Proofs, mutants & gates
 
-- [ ] 3.1 Run focused specs (`web/tests/helpers/stableFact.spec.ts`,
+- [x] 3.1 Run focused specs (`web/tests/helpers/stableFact.spec.ts`,
       `web/tests/defectsWorkflows.spec.ts`) alone (including repeated
       runs and concurrent-load runs beside `defectsCustomPatterns.spec.ts`)
       and verify `rg 'useToastStore\(\)' web/tests/defectsWorkflows.spec.ts`
       returns zero matches.
-- [ ] 3.2 Prove mutants M1–M5 in `design.md` §4 red in scratch copies
+- [x] 3.2 Prove mutants M1–M5 in `design.md` §4 red in scratch copies
       and restore each cleanly.
-- [ ] 3.3 Zone & no-pixel proof (A18): verify
+- [x] 3.3 Zone & no-pixel proof (A18): verify
       `git diff <base>..<tip> -- web/src` is EMPTY and only the 3 zoned
       test files (plus spec files) changed.
-- [ ] 3.4 Gates: `build-deltas.py --check --root <clone>` exits `0` with
+- [x] 3.4 Gates: `build-deltas.py --check --root <clone>` exits `0` with
       `TOTAL lost words: 0`; `openspec validate
       fix-defects-inert-keys-toast --strict`;
       `bash scripts/check-vocabulary.sh`; `./devtool typos`; web

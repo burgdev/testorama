@@ -11,10 +11,10 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { createPinia, getActivePinia, setActivePinia } from 'pinia'
 import { defineComponent, h } from 'vue'
 import { useToastStore } from '@/stores/toast'
-import { FACT_BOUND_MS, pastOwnTimer, piniaOf, toastsOf, waitForFact } from './stableFact'
+import { drainToasts, FACT_BOUND_MS, pastOwnTimer, piniaOf, toastsOf, waitForFact } from './stableFact'
 
 /**
  * the fixture: a button whose click publishes a toast the way a
@@ -121,6 +121,100 @@ describe('piniaOf and toastsOf: the mount\'s own Pinia instance', () => {
     const { w } = mountPublisher('request', false)
     expect(() => piniaOf(w)).toThrow(/piniaOf: the mount installed no Pinia/)
     w.unmount()
+  })
+
+  it('piniaOf(w) still returns the mount\'s Pinia after w.unmount()', () => {
+    const { w, pinia } = mountPublisher()
+    w.unmount()
+    expect(piniaOf(w)).toBe(pinia)
+  })
+})
+
+describe('drainToasts: cancel auto-dismissal timers and prevent activePinia hijack', () => {
+  it('without drainToasts an earlier cell\'s 3500 ms expiry hijacks activePinia while toastsOf(w) stays immune', () => {
+    vi.useFakeTimers()
+    const { w: wA, pinia: piniaA } = mountPublisher()
+    const storeA = useToastStore(piniaA)
+    storeA.info('Ignored in future (sug-1).', { label: 'Undo', run: () => {} }) // 8000 ms TTL
+    storeA.info('Suggestion dismissed') // 3500 ms TTL
+    wA.unmount()
+
+    const { w: wB, pinia: piniaB } = mountPublisher()
+    expect(getActivePinia()).toBe(piniaB)
+    vi.advanceTimersByTime(3500)
+    // Pinia's wrappedAction ran setActivePinia(piniaA) inside dismiss()
+    expect(getActivePinia()).toBe(piniaA)
+    expect(useToastStore().toasts.map((t) => t.text)).toEqual(['Ignored in future (sug-1).'])
+    // the mount's own Pinia reader stays immune to the hijack
+    expect(toastsOf(wB)).toHaveLength(0)
+
+    drainToasts(wA)
+    wB.unmount()
+  })
+
+  it('drainToasts after unmount cancels every armed timer so activePinia stays on the later mount past 10 s', () => {
+    vi.useFakeTimers()
+    const { w: wA, pinia: piniaA } = mountPublisher()
+    const storeA = useToastStore(piniaA)
+    storeA.info('Ignored in future (sug-1).', { label: 'Undo', run: () => {} }) // 8000 ms TTL
+    storeA.info('Suggestion dismissed') // 3500 ms TTL
+    wA.unmount()
+    drainToasts(wA)
+    expect(storeA.toasts).toHaveLength(0)
+
+    const { w: wB, pinia: piniaB } = mountPublisher()
+    vi.advanceTimersByTime(10_000)
+    expect(getActivePinia()).toBe(piniaB)
+    expect(useToastStore().toasts).toHaveLength(0)
+    expect(toastsOf(wB)).toHaveLength(0)
+    wB.unmount()
+  })
+
+  it('point-in-time contract: a push after drainToasts re-arms its own timer and is not swept', () => {
+    vi.useFakeTimers()
+    const { w, pinia } = mountPublisher()
+    const store = useToastStore(pinia)
+    store.info('before drain')
+    drainToasts(pinia)
+    expect(store.toasts).toHaveLength(0)
+
+    store.info('after drain')
+    expect(store.toasts.map((t) => t.text)).toEqual(['after drain'])
+    vi.advanceTimersByTime(3000) // 3500 ms plain TTL: still alive
+    expect(store.toasts.map((t) => t.text)).toEqual(['after drain'])
+    vi.advanceTimersByTime(500) // expires on its own fresh timer
+    expect(store.toasts).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('drains zen-queued live toasts so a later zen exit replays nothing', () => {
+    vi.useFakeTimers()
+    const { w, pinia } = mountPublisher()
+    const store = useToastStore(pinia)
+    store.setZen(true)
+    store.pushLive('src', () => 'queued event')
+    expect(store.queue).toHaveLength(1)
+    drainToasts(pinia)
+    expect(store.queue).toHaveLength(0)
+    store.setZen(false)
+    expect(store.toasts).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('is a no-op when toast was never instantiated and always preserves the caller\'s activePinia', () => {
+    const pinia1 = createPinia()
+    const pinia2 = createPinia()
+    setActivePinia(pinia2)
+    drainToasts(pinia1)
+    expect('toast' in pinia1.state.value).toBe(false)
+    expect(getActivePinia()).toBe(pinia2)
+
+    // even when pinia1 DID instantiate toast, draining it preserves activePinia = pinia2
+    useToastStore(pinia1).info('stale')
+    setActivePinia(pinia2)
+    drainToasts(pinia1)
+    expect(getActivePinia()).toBe(pinia2)
+    expect(useToastStore(pinia1).toasts).toHaveLength(0)
   })
 })
 

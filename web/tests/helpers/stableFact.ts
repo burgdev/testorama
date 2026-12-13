@@ -38,7 +38,7 @@
  */
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { vi } from 'vitest'
-import type { Pinia } from 'pinia'
+import { getActivePinia, setActivePinia, type Pinia } from 'pinia'
 import { useToastStore, type Toast } from '@/stores/toast'
 
 /**
@@ -99,6 +99,33 @@ export function piniaOf(w: VueWrapper): Pinia {
 /** the toast store's toasts, read through the mount's own Pinia */
 export function toastsOf(w: VueWrapper): Toast[] {
   return useToastStore(piniaOf(w)).toasts
+}
+
+/**
+ * Drain every live toast and cancel every armed auto-dismissal timer
+ * belonging to `target`'s Pinia (openspec fix-defects-inert-keys-toast).
+ *
+ * `useToastStore.push` arms a `setTimeout(() => this.dismiss(id), ttl)`
+ * that `wrapper.unmount()` never clears (Pinia's `install` registers no
+ * unmount hook). When an orphaned timeout fires in a later cell, Pinia's
+ * action wrapper calls `setActivePinia` with the dead cell's Pinia,
+ * hijacking global `activePinia`. Call this in `afterEach` (after
+ * unmounting wrappers and before `vi.useRealTimers()`) for every Pinia
+ * a cell created.
+ *
+ * Point-in-time sweep: only toasts already present are dismissed; any
+ * push after `drainToasts` arms its own timer normally. Uses public
+ * `Pinia` API only (`pinia.state.value`) and preserves the caller's
+ * active Pinia.
+ */
+export function drainToasts(target: VueWrapper | Pinia): void {
+  const pinia = 'state' in target ? target : piniaOf(target)
+  if (!('toast' in pinia.state.value)) return
+  const prev = getActivePinia()
+  const store = useToastStore(pinia)
+  for (const t of [...store.toasts]) store.dismiss(t.id)
+  store.queue = []
+  if (prev !== pinia) setActivePinia(prev)
 }
 
 /**
