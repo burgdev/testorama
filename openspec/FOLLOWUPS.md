@@ -38009,3 +38009,78 @@ PR #1 `ci` run `49175764756` on `fcc91d01` completed `success`
 cancels nothing and starts the PR matrix on the complete closing code
 head. Fresh-context code review opened (GLM-5.4; `c47fa79b` parked per
 A7).
+
+## Beat (HELD, Dec 14, ~00:56): COMMENTS-TIE CODE REVIEW APPROVED (8/8 mutants red, 50/50 lifecycle, 0 folds); ALL FOUR CLOSING CHANGES APPROVED; precut8 stopped (superseded) -> A19 CLAUDE BATCHED CONFIRMATION OPENED (Opus 5.5 + Sonnet 5.5) BEFORE FINAL TRAIN precut9
+
+COMMENTS-TIE CODE REVIEW (`05d21938`, GLM-5.4, `_work/briefs/code-review-fix-comments-lifecycle-id-tie.prereview-glm54.md`):
+APPROVED (0 defects, 0 folds). 8/8 deterministic mutants independently
+replayed RED (`M1a`, `M1b`, `M1c`, `M2`, `M3a`, `M3b`, `M3c`, `M4`
+`-race`); `TestCaseCommentsLifecycleIT -count=50` 50/50 PASS; `query`
+and `server` `-race` PASS; SQLite/Postgres portability, `encodeCommentID`
+zero-nolint layout, and `build-deltas.py --check` (`rc=0`, 0 lost words)
+all verified; A18 `web/src` diff 0 lines. Reviewer `05d21938` and
+implementer `c47fa79b` archived (0 subagents remaining).
+
+PR #1 on `568de05b`: `docker` (7m04s), `security` (3m17s), `dogfood`
+(43s) completed `success`; `ci` (`49180389164`) in progress (~9.5m).
+
+PRECUT8 (`e2a88c8d`, superseded by micro b and comments tie) stopped
+cleanly via PGID `4189580` to clear the box. Per A19 + A17, opened ONE
+batched Claude confirmation (Opus 5.5 on specs/deltas/rulings + Sonnet
+5.5 on code/mutants) for the 4 closing changes (`fix-guards-complete-legible`,
+`fix-test-mechanics-batch-5`, `fix-micro-2026-12-13-b`,
+`fix-comments-lifecycle-id-tie`) BEFORE running the single final
+committed-tree train `precut9` on the confirmed final tip.
+
+## Beat (HELD, Dec 14, ~01:02): OPUS 5.5 CONFIRMS ALL FOUR CLOSING CHANGES (4/4 confirmed, 0 fix-first; 2 clean, 2 with folds)
+
+OPUS CONFIRMATION (`1a0dc70f`, `_work/briefs/train-confirmation-closing-opus-1214.md`):
+4/4 confirmed, 0 fix-first.
+- `fix-guards-complete-legible`: CONFIRMED-WITH-FOLDS (re-derive
+  `specs/security/spec.md` with `guards-spec-logs/build-deltas.py --root`
+  before archive so `fix-codeql-first-sweep`'s storage-key & CodeQL
+  config clauses stay intact; 0 lost words; archive order free across
+  8 distinct requirements).
+- `fix-test-mechanics-batch-5`: CONFIRMED (zero defects; `MCPSessionRatePerMin`
+  production fallback verified).
+- `fix-micro-2026-12-13-b`: CONFIRMED-WITH-FOLDS (FF-CG-1 CLOSED; optional
+  VERBATIM-TRIVIAL comment fold F-MB-1 in `.github/workflows/ci.yaml`:
+  add `--no-renames` in comment above checkout).
+- `fix-comments-lifecycle-id-tie`: CONFIRMED (future note queued: if
+  comment IDs ever get a reader-facing short display, last-7 would
+  collide across restarts since the tail is a per-process counter).
+A18 (0 `web/src`), A4, waits, and all review records confirmed. Reviewer
+`1a0dc70f` archived; awaiting Sonnet 5.5 (`3a648748`) before applying
+folds and starting `precut9`.
+
+## Beat (01:03, Dec 14): SONNET 5.5 CONFIRMS ALL FOUR CLOSING CHANGES (4/4, 13/13 mutants red, 0 folds); OPUS FOLDS APPLIED (F-MB-1 + reconciled guards security delta); ALL FOUR CHANGES ARCHIVED (ef425c71; 0 open changes, 37 archived since Dec 10); PR #1 CI ON 568de05b GREEN -> PUSHED AND FINAL TRAIN precut9 STARTED ON FINAL HEAD
+
+SONNET 5.5 CONFIRMATION (`3a648748`, `_work/briefs/train-confirmation-closing-sonnet-1214.md`):
+4/4 CONFIRMED, 0 folds, 0 fix-first. 13/13 targeted high-risk mutants
+replayed RED across all four changes (`ListenTCP` nil-ctx & `ctx.Done()`,
+storage `/\` & importfmt `//`, `MCPSessionRatePerMin` zero/negative &
+ignored option, soak resident ceiling & fixed 80 MiB, `ci-fast-path.sh`
+`--no-renames`, CLI `Serve` string, `commentMu` lock under `-race`,
+`hasPrev` floor, `now > commentLastMs` clamp). `collab.go` concurrency,
+SQL portability, clock wrap, legacy rows, floor math, and house-idiom
+`crypto/rand` panic confirmed sound. Reviewer `3a648748` archived (0
+subagents running or parked).
+
+FOLDS & ARCHIVES: Applied Opus F-MB-1 (`.github/workflows/ci.yaml`
+comment `--no-renames`), re-derived `fix-guards-complete-legible`'s
+reconciled `security` delta (0 unexpected lost words), verified ALL
+FOUR rooted assemblers (`rc=0`, 0 `CHECK FAILED`, 0 lost words),
+ran `openspec validate --all --strict`, vocab, layout, typos, and
+`./devtool lint` (ALL GREEN), ticked task 3.2 (`632c81c0`), and
+archived all four changes (`ef425c71`: 0 open changes remaining in
+`openspec/changes/`; 29/29 main specs valid strictly; 37 archived
+since Dec 10). Queued Opus's future note on comment-ID short display
+(last-7 would collide across restarts if comments ever adopt reader-facing
+short IDs).
+
+PR #1: `ci` run `49180389164` on `568de05b` completed `success`
+(alongside `docker`, `security`, `dogfood`). Pushing final archived
+HEAD now and starting the single final committed-tree train `precut9`
+(port 8989, all three visual cell files quoted cleanly + journeys +
+whole web unit suite + lint + `TZ=UTC` Tier 1/2/web battery) on this
+exact HEAD. Demo on `:8670` held until `precut9` is green (A17).
