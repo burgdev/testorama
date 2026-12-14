@@ -44,7 +44,7 @@ jobs:
       expected_profiles: ${{ steps.plan.outputs.expected_profiles }}
     steps:
       # fetch-depth: 0 keeps before/after commits locally available for
-      # `git diff --name-only before after` without persisting credentials.
+      # `git diff --no-renames --name-only before after` without persisting credentials.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0

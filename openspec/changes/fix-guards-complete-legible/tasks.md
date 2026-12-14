@@ -97,7 +97,7 @@ after spec approval. Keep `git diff <base>..<tip> -- web/src` EMPTY (A18).
       `internal/offline`, `cmd/testorama-srv`, and `cmd/testo-client`, and
       prove mutants M1a, M1b, M2a, M2b, and M3 red in scratch replays (restored
       byte-exact).
-- [ ] 3.2 Run landing gates: `git diff <base>..<tip> -- web/src` empty (A18);
+- [x] 3.2 Run landing gates: `git diff <base>..<tip> -- web/src` empty (A18);
       `python3 ~/.tmp-ci/guards-spec-logs/build-deltas.py --check --root <clone>`
       exits `0` (`TOTAL lost words: 0` on the pre-archive form committed here);
       archive-reconciliation contract against open `fix-codeql-first-sweep`:
