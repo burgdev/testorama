@@ -119,7 +119,6 @@ func (d *holderGateDeliverer) Deliver(_ context.Context, _ string, _ Delivery) (
 // goroutineParkedOnMutex reports whether any goroutine is currently
 // blocked inside sync.Mutex.Lock on mu's exact pointer address.
 func goroutineParkedOnMutex(mu *sync.Mutex) bool {
-	addr := fmt.Sprintf("%p", mu)
 	buf := make([]byte, 64<<10)
 	for {
 		n := runtime.Stack(buf, true)
@@ -129,12 +128,31 @@ func goroutineParkedOnMutex(mu *sync.Mutex) bool {
 		}
 		buf = make([]byte, len(buf)*2)
 	}
-	for _, block := range strings.Split(string(buf), "\n\n") {
+	return stackDumpParkedOnMutex(string(buf), fmt.Sprintf("%p", mu))
+}
+
+// stackDumpParkedOnMutex inspects a runtime.Stack dump and matches addr
+// ONLY on a (*Mutex).lockSlow( or (*Mutex).Lock( frame line inside a
+// [sync.Mutex.Lock] goroutine block. Because passMu is at offset 0 of
+// Router (&r.passMu == r), a whole-block substring check would falsely
+// match an unlocked goroutine contending on an unrelated mutex (such as
+// modernc.org/sqlite's allocator mutex) whenever (*Router).FlushDaily or
+// Pass appears lower on the call stack.
+func stackDumpParkedOnMutex(dump, addr string) bool {
+	exact := "(" + addr + ")"
+	reg := "(" + addr + "?"
+	comma := "(" + addr + ","
+	for _, block := range strings.Split(dump, "\n\n") {
 		if !strings.Contains(block, "[sync.Mutex.Lock") {
 			continue
 		}
-		if strings.Contains(block, addr) {
-			return true
+		for _, line := range strings.Split(block, "\n") {
+			if !strings.Contains(line, "(*Mutex).lockSlow(") && !strings.Contains(line, "(*Mutex).Lock(") {
+				continue
+			}
+			if strings.Contains(line, exact) || strings.Contains(line, reg) || strings.Contains(line, comma) {
+				return true
+			}
 		}
 	}
 	return false
@@ -660,4 +678,102 @@ func TestRouterTransportErrorReleasesPassMu(t *testing.T) {
 			t.Errorf("daily rows remain after retry FlushDaily: %d", len(due))
 		}
 	})
+}
+
+// TestStackDumpParkedOnMutexRejectsLowerFramePointer pins the D1
+// harness fix: &r.passMu == r (offset 0) lower in the call stack must
+// never match a goroutine parked on an unrelated mutex (such as SQLite's
+// allocator mutex), while a genuine lock frame on &r.passMu must match.
+func TestStackDumpParkedOnMutexRejectsLowerFramePointer(t *testing.T) {
+	t.Parallel()
+
+	const targetAddr = "0xc0001fc5f0"
+
+	sqliteFalsePositive := strings.Join([]string{
+		"goroutine 77 [sync.Mutex.Lock]:",
+		"internal/sync.(*Mutex).lockSlow(0x1e59990)",
+		"\t/usr/local/go/src/internal/sync/mutex.go:173 +0x35",
+		"sync.(*Mutex).Lock(...)",
+		"\t/usr/local/go/src/sync/mutex.go:92",
+		"modernc.org/sqlite.(*conn).malloc(0xc000240000, 0x40)",
+		"\t/go/pkg/mod/modernc.org/sqlite/sqlite.go:1234 +0x42",
+		"github.com/burgdev/testorama/internal/notify.(*Router).FlushDaily(0xc0001fc5f0, {0x1, 0x2})",
+		"\t/repo/internal/notify/router.go:346 +0x64",
+	}, "\n")
+	if stackDumpParkedOnMutex(sqliteFalsePositive, targetAddr) {
+		t.Fatal("falsely matched unrelated sqlite allocator mutex because Router pointer appeared lower in stack")
+	}
+
+	prefixCollision := strings.Join([]string{
+		"goroutine 78 [sync.Mutex.Lock]:",
+		"internal/sync.(*Mutex).lockSlow(0xc0001fc5f00)",
+		"\t/usr/local/go/src/internal/sync/mutex.go:173 +0x35",
+	}, "\n")
+	if stackDumpParkedOnMutex(prefixCollision, targetAddr) {
+		t.Fatal("falsely matched longer pointer sharing prefix with targetAddr")
+	}
+
+	nonBlocked := strings.Join([]string{
+		"goroutine 79 [runnable]:",
+		"sync.(*Mutex).Lock(0xc0001fc5f0)",
+		"\t/usr/local/go/src/sync/mutex.go:92",
+	}, "\n")
+	if stackDumpParkedOnMutex(nonBlocked, targetAddr) {
+		t.Fatal("falsely matched non-[sync.Mutex.Lock] goroutine")
+	}
+
+	for _, tc := range []struct {
+		name  string
+		frame string
+	}{
+		{"lockSlow_exact", "internal/sync.(*Mutex).lockSlow(0xc0001fc5f0)"},
+		{"lockSlow_reg_abi", "internal/sync.(*Mutex).lockSlow(0xc0001fc5f0?)"},
+		{"lockSlow_multi_arg", "internal/sync.(*Mutex).lockSlow(0xc0001fc5f0, 0x1)"},
+		{"Lock_exact", "sync.(*Mutex).Lock(0xc0001fc5f0)"},
+		{"Lock_reg_abi", "sync.(*Mutex).Lock(0xc0001fc5f0?)"},
+	} {
+		dump := "goroutine 80 [sync.Mutex.Lock]:\n" + tc.frame + "\n\t/usr/local/go/src/sync/mutex.go:92\n"
+		if !stackDumpParkedOnMutex(dump, targetAddr) {
+			t.Errorf("%s: did not match genuine mutex lock frame %q", tc.name, tc.frame)
+		}
+	}
+
+	// Live verification against a real *Router's passMu.
+	var r, other Router
+	r.passMu.Lock()
+	locked := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.passMu.Lock()
+		close(locked)
+		r.passMu.Unlock()
+	}()
+
+	deadline := time.NewTimer(serializeSafetyBound)
+	defer deadline.Stop()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for !goroutineParkedOnMutex(&r.passMu) {
+		runtime.Gosched()
+		select {
+		case <-tick.C:
+		case <-deadline.C:
+			r.passMu.Unlock()
+			<-done
+			t.Fatal("timed out waiting for goroutineParkedOnMutex to match live &r.passMu")
+		}
+	}
+	if goroutineParkedOnMutex(&other.passMu) {
+		r.passMu.Unlock()
+		<-done
+		t.Fatal("goroutineParkedOnMutex falsely matched unrelated &other.passMu")
+	}
+	r.passMu.Unlock()
+	select {
+	case <-locked:
+		<-done
+	case <-time.After(serializeSafetyBound):
+		t.Fatal("waiter did not acquire &r.passMu after unlock")
+	}
 }
