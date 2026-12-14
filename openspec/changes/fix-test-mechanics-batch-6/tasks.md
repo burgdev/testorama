@@ -45,13 +45,13 @@ introduce zero skips, sleeps, or widened deadlines.
 
 ## 1. Item 1 — API-role `newTriageEnvRaw` and `d0Settle` precondition guard
 
-- [ ] 1.1 In `internal/server/it_triage_test.go`, add `srv *server.Server`
+- [x] 1.1 In `internal/server/it_triage_test.go`, add `srv *server.Server`
       to `triageEnv`, default `cfg.Roles = config.RoleAPI` in
       `newTriageEnvRaw` BEFORE invoking `cfgOpts` (documenting the
       `ops.Registry` background-job isolation rationale, mirroring
       `itVisEnv` in `internal/server/it_visibility_test.go`), and populate
       `srv: srv` in the returned `&triageEnv{...}`.
-- [ ] 1.2 In `internal/server/it_defectview_d0_test.go`, add an upfront
+- [x] 1.2 In `internal/server/it_defectview_d0_test.go`, add an upfront
       guard in `(*triageEnv).d0Settle` failing fast when `e.srv.RunsJobs()`
       is true (naming the `ops.Registry` background-job race), leave
       `(*triageEnv).d0Snapshot` completely unfiltered and unchanged, and
@@ -59,7 +59,7 @@ introduce zero skips, sleeps, or widened deadlines.
 
 ## 2. Item 2 — `handleRemoteImport` gate order and DNS-free matrix probes
 
-- [ ] 2.1 In `internal/server/routes_remoteimport.go`, remove
+- [x] 2.1 In `internal/server/routes_remoteimport.go`, remove
       `guard.CheckHost` from `(*Server).acceptRemoteImport` so it performs
       pure-local validation only (updating its doc comment), extract
       `(*Server).checkImportDestination(w http.ResponseWriter, r *http.Request, view config.Imports, u *url.URL) bool`,
@@ -67,7 +67,7 @@ introduce zero skips, sleeps, or widened deadlines.
       `lifecycle == "closed"` (`409`) in `(*Server).handleRemoteImport`,
       and call `checkImportDestination` AFTER `len(ref) > importMaxRefLen`
       (`400 bad-ref`) in `(*Server).handleProjectImport`.
-- [ ] 2.2 In `internal/server/it_remoteimport_test.go`, add parallel-safe
+- [x] 2.2 In `internal/server/it_remoteimport_test.go`, add parallel-safe
       `TestRemoteImportRunOwnershipPrecedesDestinationCheck` verifying
       offline (zero public DNS):
       - missing and foreign-project `{testRun}` with
@@ -82,14 +82,14 @@ introduce zero skips, sleeps, or widened deadlines.
         oversized `ref` (> `importMaxRefLen`) and `http://127.0.0.1:1/nowhere`
         -> `400 bad-ref` before `CheckHost`, and valid `ref` with
         `http://127.0.0.1:1/nowhere` -> `400 ssrf-refused:private-ip`.
-- [ ] 2.3 In `internal/server/it_foreign_id_matrix_test.go`, replace both
+- [x] 2.3 In `internal/server/it_foreign_id_matrix_test.go`, replace both
       `http://example.com/...` probe URLs (`POST /testruns/{testRun}/remote-import`
       and `PUT /schedules/{id}`) in `foreignMatrixRows` with RFC 5737
       TEST-NET-2 `http://198.51.100.1/...`, and enforce an in-test guard
       (with anti-vacuous count >= 2) asserting every `/remote-import` and
       `/schedules` probe body URL host parses via `net.ParseIP` and passes
       `netguard.New(netguard.Options{}).CheckHost` without DNS.
-- [ ] 2.4 In `internal/server/it_security_sweep_internal_test.go`, replace
+- [x] 2.4 In `internal/server/it_security_sweep_internal_test.go`, replace
       the two parameterized `http://example.com/...` probe URLs
       (`PUT /schedules/{id}`, `POST /testruns/{testRun}/remote-import`)
       in `sweepBodies` with RFC 5737 `http://198.51.100.1/...`, replace
@@ -106,7 +106,7 @@ introduce zero skips, sleeps, or widened deadlines.
 
 ## 3. Mutation verification & lane gates
 
-- [ ] 3.1 Verify every named single-site mutant deterministically reds its
+- [x] 3.1 Verify every named single-site mutant deterministically reds its
       pin in scratch edits and restore cleanly:
       - `M1a` (omit `Roles: config.RoleAPI` in `newTriageEnvRaw`),
       - `M1b` (rogue `s.audit.Record` with `actor="system", action="job.run"`
@@ -125,7 +125,7 @@ introduce zero skips, sleeps, or widened deadlines.
         parameterized remote-import probe body in `foreignMatrixRows`, AND
         swap `127.0.0.1:1` to `198.51.100.1` on
         `sweepBodies["POST /remote-import"]`).
-- [ ] 3.2 Run focused verification via `./devtool test` (never raw `go test`,
+- [x] 3.2 Run focused verification via `./devtool test` (never raw `go test`,
       never nested `compile-slot.sh`; `TMPDIR="$HOME/.tmp-ci"`):
       - Item 1 D0 + triage families (`TestDefectD0`, `TestTriage`,
         `TestDefectView`, `TestResolutionPolicies`, `TestPatternUpdateOrder`,

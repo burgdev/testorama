@@ -37,6 +37,7 @@ type triageEnv struct {
 	dbh    *db.DB
 	client *http.Client
 	cancel context.CancelFunc
+	srv    *server.Server
 }
 
 // newTriageEnv boots the server with fast matcher loops; triOpts tunes the
@@ -66,6 +67,14 @@ func newTriageEnvRaw(t *testing.T, cfgOpts func(*config.Config), triOpts func(*t
 		DiskCapRatio:       0.90,
 		AutoCreateProjects: true,
 		ConfigDir:          configDir,
+		// API-role default (openspec fix-test-mechanics-batch-6): keep
+		// ops.Registry background jobs (analytics-rollup, audit-prune,
+		// state-snapshot, usage-refresh, milestone-pull, quota, gc) off
+		// so scheduled job.run / job.finished rows cannot race read-only
+		// d0Snapshot brackets while triage.Consumer stays active;
+		// callers needing worker jobs may override Roles in cfgOpts
+		// (same precedent as itVisEnv in it_visibility_test.go).
+		Roles: config.RoleAPI,
 		Limits: config.Limits{
 			MaxBodyBytes:      100 << 20,
 			MaxFileBytes:      50 << 20,
@@ -99,7 +108,7 @@ func newTriageEnvRaw(t *testing.T, cfgOpts func(*config.Config), triOpts func(*t
 	// stop the consumer loops before the pools close, or they log a burst
 	// of closed-database errors on every test teardown.
 	t.Cleanup(cancel)
-	return &triageEnv{ts: ts, dbh: d, client: ts.Client(), cancel: cancel}
+	return &triageEnv{ts: ts, dbh: d, client: ts.Client(), cancel: cancel, srv: srv}
 }
 
 func (e *triageEnv) post(t *testing.T, url string, body any, hdr map[string]string) (int, map[string]any) {

@@ -17,14 +17,18 @@ package server_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/burgdev/testorama/internal/jsdetector"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/netguard"
 	"github.com/burgdev/testorama/internal/server"
 )
 
@@ -218,7 +222,7 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		"PUT /defects/{id}/pattern":          `{"message":"fm pattern"}`,
 		"PUT /filters/{id}":                  `{"name":"fm-put"}`,
 		"PUT /dashboards/{id}":               `{"name":"fm-put","doc":{"version":1,"widgets":[]}}`,
-		"PUT /schedules/{id}":                `{"name":"fm-put","action":{"type":"import","url":"http://example.com/x"}}`,
+		"PUT /schedules/{id}":                `{"name":"fm-put","action":{"type":"import","url":"http://198.51.100.1/x"}}`,
 		"PUT /metrics/{name}/chart":          `{"query":{},"option":{}}`,
 		"PUT /settings/label-kinds/{kind}":   `{"displayName":"FM"}`,
 		"PATCH /settings/filter-groups/{id}": `{"name":"fm-patch"}`,
@@ -246,9 +250,10 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		"POST /testcases/{case}/comments":                 `{"body":"fm-probe"}`,
 		"POST /requirements/{id}/links":                   `{"caseIds":["` + s.caseID + `"]}`,
 		"POST /requirements/sources/{id}/hide":            "",
-		"POST /testruns/{testRun}/remote-import":          `{"url":"http://example.com/nowhere"}`,
+		"POST /testruns/{testRun}/remote-import":          `{"url":"http://198.51.100.1/nowhere"}`,
 		"POST /testruns/{testRun}/remote-import/snapshot": "{}",
 	}
+	assertForeignMatrixDNSFreeURLs(t, bodies)
 	tusHdr := map[string]string{ // tus protocol headers (create AND patch/delete)
 		"Tus-Resumable": "1.0.0", "Upload-Length": "5",
 		"Upload-Offset": "0", "Content-Type": "application/offset+octet-stream",
@@ -726,5 +731,54 @@ func TestForeignIDHiddenAndDeletedSweeps(t *testing.T) {
 		if status, raw := fireForeign(t, e, fmRow{method: "GET", path: path}); status != http.StatusNotFound {
 			t.Errorf("deleted filter GET from %s project = %d, want 404: %s", scope, status, truncateFor(raw, 160))
 		}
+	}
+}
+
+// assertForeignMatrixDNSFreeURLs pins the DNS-free matrix law (openspec
+// fix-test-mechanics-batch-6): every remote-import and schedule probe
+// body in foreignMatrixRows must carry a literal IP host (zero public
+// DNS) that passes netguard.Guard.CheckHost as a non-private destination
+// (RFC 5737 documentation IP such as 198.51.100.1).
+func assertForeignMatrixDNSFreeURLs(t *testing.T, bodies map[string]string) {
+	t.Helper()
+	guard := netguard.New(netguard.Options{})
+	checked := 0
+	for route, raw := range bodies {
+		if !strings.Contains(route, "/remote-import") && !strings.Contains(route, "/schedules") {
+			continue
+		}
+		if strings.TrimSpace(raw) == "" {
+			continue
+		}
+		var doc struct {
+			URL    string `json:"url"`
+			Action *struct {
+				URL string `json:"url"`
+			} `json:"action"`
+		}
+		if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+			t.Fatalf("foreignMatrixRows[%q]: invalid JSON body: %v", route, err)
+		}
+		rawURL := doc.URL
+		if rawURL == "" && doc.Action != nil {
+			rawURL = doc.Action.URL
+		}
+		if rawURL == "" {
+			continue
+		}
+		u, err := url.Parse(rawURL)
+		if err != nil || u.Host == "" {
+			t.Fatalf("foreignMatrixRows[%q]: invalid probe URL %q: %v", route, rawURL, err)
+		}
+		if net.ParseIP(u.Hostname()) == nil {
+			t.Fatalf("foreignMatrixRows[%q]: probe URL %q uses a DNS hostname; use a literal RFC 5737 IP (e.g. 198.51.100.1) so matrices never touch public DNS", route, rawURL)
+		}
+		if err := guard.CheckHost(t.Context(), u.Host); err != nil {
+			t.Fatalf("foreignMatrixRows[%q]: parameterized probe URL %q refused by netguard (%v); use a non-private RFC 5737 IP literal (e.g. 198.51.100.1)", route, rawURL, err)
+		}
+		checked++
+	}
+	if checked < 2 {
+		t.Fatalf("anti-vacuous floor: expected >= 2 DNS-free URL probe bodies in foreignMatrixRows, checked %d", checked)
 	}
 }

@@ -244,6 +244,102 @@ func TestRemoteImportSSRFDefaultDeny(t *testing.T) {
 	}
 }
 
+// TestRemoteImportRunOwnershipPrecedesDestinationCheck pins the handler
+// gate order (openspec fix-test-mechanics-batch-6): on the run-scoped
+// route, target-run resolution (404 testrun-not-found) and closed-run
+// refusal (409 testrun-closed) execute BEFORE netguard.CheckHost so
+// missing, foreign-project, or closed run refs never trigger outbound
+// DNS resolution or answer 400 ssrf-refused ahead of 404/409; on the
+// project-scoped route, the ref length bound (400 bad-ref) precedes
+// netguard.CheckHost; and valid targets still fail fast with
+// 400 ssrf-refused:private-ip before job enqueue. Completely offline
+// (private loopback literal + RFC 2606 .invalid host).
+func TestRemoteImportRunOwnershipPrecedesDestinationCheck(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, nil)
+	c := importClient{t: t, base: e.ts.URL, client: e.client}
+
+	createImportRun(t, c, "imp", "own-live#1")
+	closedID := createImportRun(t, c, "imp", "own-closed#1")
+	createImportRun(t, c, "imp-foreign", "foreign#1")
+
+	// Finish then close own-closed#1 so it reaches lifecycle="closed".
+	for _, step := range []string{"finish", "close"} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+			e.ts.URL+"/api/v1/projects/imp/testruns/"+url.PathEscape(closedID)+"/"+step, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := e.client.Do(req)
+		if err != nil {
+			t.Fatalf("%s closed run: %v", step, err)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s closed run = %d: %s", step, resp.StatusCode, raw)
+		}
+	}
+
+	// Run-scoped missing, foreign, and closed refs must answer 404 / 409
+	// before any destination SSRF/DNS check.
+	for _, tc := range []struct {
+		name     string
+		ref      string
+		url      string
+		wantHTTP int
+		wantCode string
+	}{
+		{"missing_private_ip", "missing#1", "http://127.0.0.1:1/nowhere", http.StatusNotFound, "testrun-not-found"},
+		{"missing_unresolvable", "missing#1", "http://unresolvable.invalid/nowhere", http.StatusNotFound, "testrun-not-found"},
+		{"foreign_private_ip", "foreign#1", "http://127.0.0.1:1/nowhere", http.StatusNotFound, "testrun-not-found"},
+		{"foreign_unresolvable", "foreign#1", "http://unresolvable.invalid/nowhere", http.StatusNotFound, "testrun-not-found"},
+		{"closed_private_ip", "own-closed#1", "http://127.0.0.1:1/nowhere", http.StatusConflict, "testrun-closed"},
+		{"closed_unresolvable", "own-closed#1", "http://unresolvable.invalid/nowhere", http.StatusConflict, "testrun-closed"},
+		{"live_owned_private_ip", "own-live#1", "http://127.0.0.1:1/nowhere", http.StatusBadRequest, "ssrf-refused:private-ip"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			status, parsed := c.post("/api/v1/projects/imp/testruns/"+tc.ref+"/remote-import",
+				`{"url":"`+tc.url+`"}`)
+			if status != tc.wantHTTP || errCode(t, parsed) != tc.wantCode {
+				t.Fatalf("ref=%q url=%q: got %d/%v, want %d/%s",
+					tc.ref, tc.url, status, parsed, tc.wantHTTP, tc.wantCode)
+			}
+		})
+	}
+
+	// Project-scoped route: ref length bound precedes destination check;
+	// valid ref still hits CheckHost and refuses private IP before enqueue.
+	longRef := strings.Repeat("a", 201)
+	for _, tc := range []struct {
+		name     string
+		body     string
+		wantHTTP int
+		wantCode string
+	}{
+		{"project_bad_ref_private_ip", `{"url":"http://127.0.0.1:1/nowhere","ref":"` + longRef + `"}`, http.StatusBadRequest, "bad-ref"},
+		{"project_bad_ref_unresolvable", `{"url":"http://unresolvable.invalid/nowhere","ref":"` + longRef + `"}`, http.StatusBadRequest, "bad-ref"},
+		{"project_valid_ref_private_ip", `{"url":"http://127.0.0.1:1/nowhere","ref":"valid-ref#1"}`, http.StatusBadRequest, "ssrf-refused:private-ip"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			status, parsed := c.post("/api/v1/projects/imp/remote-import", tc.body)
+			if status != tc.wantHTTP || errCode(t, parsed) != tc.wantCode {
+				t.Fatalf("%s: got %d/%v, want %d/%s", tc.name, status, parsed, tc.wantHTTP, tc.wantCode)
+			}
+		})
+	}
+
+	// Zero import jobs were enqueued across all refusal paths.
+	var jobs int
+	if err := e.dbh.Read.QueryRowContext(t.Context(),
+		`SELECT COUNT(*) FROM jobs WHERE name LIKE 'remote-import:%'`).Scan(&jobs); err != nil {
+		t.Fatalf("count import jobs: %v", err)
+	}
+	if jobs != 0 {
+		t.Fatalf("expected 0 enqueued remote-import jobs, got %d", jobs)
+	}
+}
+
 // TestRemoteImportJobE2E is the happy path with the allow-private opt-in:
 // progress events, report counts, the snapshot artifact round-trip, and
 // the idempotent double-import (D6).

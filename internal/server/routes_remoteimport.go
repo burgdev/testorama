@@ -353,15 +353,17 @@ type remoteImportBody struct {
 // in URLs forever. Generous over any CI job#buildOrder shape.
 const importMaxRefLen = 200
 
-// acceptRemoteImport is the shared enqueue validation (both lanes):
-// availability, project, body shape (secret-scan + strict decode), URL
-// shape (absolute http(s), no user info), named credential, attachment
-// gate, and the cheap destination pre-check. On failure the response is
-// already written and ok is false. lateBinding marks the project-scoped
-// identity lane, whose project gate is auto-create aware (see
-// requireProjectAutoCreate) — the run-scoped lane keeps the plain
-// requireProject (an import targets an existing run, so the project
-// must exist too).
+// acceptRemoteImport is the shared pure-local enqueue validation (both
+// lanes): availability, project, body shape (secret-scan + strict
+// decode), URL shape (absolute http(s), no user info), named
+// credential, attachment gate, and file-count ceiling. It performs no
+// network or DNS I/O; each handler invokes checkImportDestination after
+// target-run / ref resolution (openspec fix-test-mechanics-batch-6). On
+// failure the response is already written and ok is false. lateBinding
+// marks the project-scoped identity lane, whose project gate is
+// auto-create aware (see requireProjectAutoCreate) — the run-scoped
+// lane keeps the plain requireProject (an import targets an existing
+// run, so the project must exist too).
 func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request, lateBinding bool) (project string, body remoteImportBody,
 	view config.Imports, creds map[string]config.ImportCredential, gate int64, maxFiles int, u *url.URL, ok bool) {
 	if s.imports == nil || s.jobs == nil {
@@ -485,15 +487,21 @@ func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request, late
 		}
 		maxFiles = body.MaxFiles
 	}
-	// Cheap destination pre-check (DNS/shape only — no connection): a
-	// default-denied private destination fails HERE, visible, before any
-	// job machinery runs (the dial-time guard re-checks anyway).
+	return project, body, view, creds, gate, maxFiles, u, true
+}
+
+// checkImportDestination runs the cheap destination pre-check (DNS/shape
+// only — no connection) after local validation and target resolution: a
+// default-denied private or unresolvable destination fails here, visible,
+// before any job machinery runs (the dial-time guard re-checks anyway).
+// On refusal the response is already written and false is returned.
+func (s *Server) checkImportDestination(w http.ResponseWriter, r *http.Request, view config.Imports, u *url.URL) bool {
 	guard := netguard.New(netguard.Options{AllowPrivate: view.AllowPrivateHosts})
 	if gerr := guard.CheckHost(r.Context(), u.Host); gerr != nil {
 		s.writeErr(w, s.ssrfEnvelope(gerr))
-		return "", body, view, creds, 0, 0, nil, false
+		return false
 	}
-	return project, body, view, creds, gate, maxFiles, u, true
+	return true
 }
 
 // requireProjectAutoCreate is the project-scoped identity lane's project
@@ -527,12 +535,14 @@ func (s *Server) requireProjectAutoCreate(r *http.Request, project string) *inge
 // enqueues the import as a jobs-registry job. Answers 202 with the job id
 // and the SSE topics the progress events ride on.
 func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
-	project, body, view, creds, gate, maxFiles, _, ok := s.acceptRemoteImport(w, r, false)
+	project, body, view, creds, gate, maxFiles, u, ok := s.acceptRemoteImport(w, r, false)
 	if !ok {
 		return
 	}
 	// Resolve the target run by external ref (import targets an existing
-	// run; a typo'd ref must not provision a stray run).
+	// run; a typo'd ref must not provision a stray run). Ownership and
+	// closed-state gates run before checkImportDestination so missing,
+	// foreign, or closed run refs never trigger outbound DNS queries.
 	testRunID, lifecycle, rerr := s.importTargetRun(r.Context(), project, r.PathValue("testRun"))
 	if rerr != nil {
 		s.writeErr(w, rerr)
@@ -541,6 +551,9 @@ func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
 	if lifecycle == "closed" {
 		s.writeJSON(w, 409, &ingest.APIError{Status: 409, Code: "testrun-closed",
 			Message: "testrun " + r.PathValue("testRun") + " is closed; imports quarantine against closed runs"})
+		return
+	}
+	if !s.checkImportDestination(w, r, view, u) {
 		return
 	}
 
@@ -571,7 +584,7 @@ func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
 // normalized URL (tier 3). The run binds LATE: the first ingest batch
 // resolves-or-creates it, so TestRunID stays empty here.
 func (s *Server) handleProjectImport(w http.ResponseWriter, r *http.Request) {
-	project, body, view, creds, gate, maxFiles, _, ok := s.acceptRemoteImport(w, r, true)
+	project, body, view, creds, gate, maxFiles, u, ok := s.acceptRemoteImport(w, r, true)
 	if !ok {
 		return
 	}
@@ -580,6 +593,9 @@ func (s *Server) handleProjectImport(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-ref",
 			Message:  fmt.Sprintf("ref must be at most %d characters, got %d", importMaxRefLen, len(ref)),
 			Guidance: "refs are opaque CI identities (e.g. ci-tests#42) — keep them short"})
+		return
+	}
+	if !s.checkImportDestination(w, r, view, u) {
 		return
 	}
 

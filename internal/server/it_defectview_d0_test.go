@@ -63,24 +63,31 @@ func (e *triageEnv) d0Snapshot(t *testing.T) map[string]string {
 }
 
 // d0Settle lets the async planes go quiet BEFORE a d0Snapshot bracket
-// (openspec fix-server-red-set-2, R8). The snapshot counts the mutation
-// tables AND the event, outbox, consumer and audit planes, and the seeded
-// uploads drain asynchronously: taken right after the HTTP responses, two
-// brackets read the triage consumer's work in flight (the T1:
-// triage_suggestions 1 -> 2 and audit_log 2 -> 4 around the case-runs GET;
-// event_outbox 24 -> 25 around the previews — both green alone). THE
-// BRACKET IS NOT WEAKENED: it still compares everything; the settle only
-// waits for the planes to be idle first — (1) the triage consumer's
-// cursor (triage_consumer.last_event_id) at the tail of the stream it
-// tails (consumer.pollOnce reads the result.ingested rows past the
-// cursor), then (2) a steady probe: two whole snapshots one consumer
-// poll apart (60 ms) reading equal. The loop is bounded by the shared
-// eventually bound; a plane that never settles is a failure naming what
-// moved. A write the bracket's own request makes still lands inside the
-// bracket and reds it (the mutants: a case-runs audit row, a preview
-// outbox row).
+// (openspec fix-server-red-set-2, R8; fix-test-mechanics-batch-6). The
+// snapshot counts the mutation tables AND the event, outbox, consumer
+// and audit planes, and the seeded uploads drain asynchronously: taken
+// right after the HTTP responses, two brackets read the triage
+// consumer's work in flight (the T1: triage_suggestions 1 -> 2 and
+// audit_log 2 -> 4 around the case-runs GET; event_outbox 24 -> 25
+// around the previews — both green alone). THE BRACKET IS NOT WEAKENED:
+// it still compares everything unfiltered; newTriageEnvRaw boots
+// config.RoleAPI so ops.Registry background jobs (analytics-rollup,
+// audit-prune, state-snapshot, usage-refresh, milestone-pull, quota,
+// gc) never run and cannot race the bracket (pinned up front by
+// !e.srv.RunsJobs()), while the settle waits for triage.Consumer to be
+// idle first — (1) triage_consumer.last_event_id at the tail of the
+// stream it tails (consumer.pollOnce reads the result.ingested rows
+// past the cursor), then (2) a steady probe: two whole snapshots one
+// consumer poll apart (60 ms) reading equal. The loop is bounded by the
+// shared eventually bound; a plane that never settles is a failure
+// naming what moved. A write the bracket's own request makes still
+// lands inside the bracket and reds it (the mutants: a case-runs audit
+// row, a preview outbox row, an in-place defects update).
 func (e *triageEnv) d0Settle(t *testing.T) {
 	t.Helper()
+	if e.srv.RunsJobs() {
+		t.Fatalf("d0Settle requires an API-role server (RunsJobs() == false) so ops.Registry background jobs cannot race the unfiltered d0Snapshot bracket")
+	}
 	deadline := time.Now().Add(eventuallyBound)
 	for {
 		moved, ok := e.d0Quiet(t)

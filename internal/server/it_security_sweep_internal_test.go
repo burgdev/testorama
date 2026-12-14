@@ -33,8 +33,10 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -45,6 +47,7 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/jsdetector"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/netguard"
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -640,7 +643,7 @@ func sweepBodies(s *sweepSeeds) map[string]string {
 		"PUT /defects/{id}/resolution-policy":              `{"policy":"noop"}`,
 		"PUT /filters/{id}":                                `{"name":"sw-put"}`,
 		"PUT /dashboards/{id}":                             `{"name":"sw-put","doc":{"version":1,"widgets":[]}}`,
-		"PUT /schedules/{id}":                              `{"name":"sw-put","action":{"type":"import","url":"http://example.com/x"}}`,
+		"PUT /schedules/{id}":                              `{"name":"sw-put","action":{"type":"import","url":"http://198.51.100.1/x"}}`,
 		"PUT /metrics/{name}/chart":                        `{"query":{},"option":{}}`,
 		"PUT /settings/label-kinds/{kind}":                 `{"displayName":"SW"}`,
 		"PUT /settings/label-kinds/{kind}/type":            `{"type":"text"}`,
@@ -661,7 +664,7 @@ func sweepBodies(s *sweepSeeds) map[string]string {
 		"POST /requirements/{id}/links":                    `{"caseIds":["` + s.caseID + `"]}`,
 		"POST /requirements/sources/{id}/hide":             "",
 		"POST /requirements/sources/{id}/unhide":           "",
-		"POST /testruns/{testRun}/remote-import":           `{"url":"http://example.com/nowhere"}`,
+		"POST /testruns/{testRun}/remote-import":           `{"url":"http://198.51.100.1/nowhere"}`,
 		"POST /testruns/{testRun}/remote-import/snapshot":  "{}",
 		"POST /testruns/{testRun}/hide":                    "{}",
 		"POST /testruns/{testRun}/unhide":                  "{}",
@@ -684,25 +687,97 @@ func sweepBodies(s *sweepSeeds) map[string]string {
 		"POST /settings/filter-groups":                     `{"name":"sw-probe"}`,
 		"POST /settings/import":                            `{"values":{}}`,
 		"POST /snapshot/import":                            `{"kind":"testorama.snapshot","schema_version":1,"project":"sw-probe","created_at":1,"sections":{}}`,
-		"POST /remote-import":                              `{"url":"http://example.com/nowhere"}`,
-		"POST /testruns":                                   `{"external_ref":"sw-probe"}`,
-		"POST /uploads":                                    "",
-		"POST /config/vars":                                `{"vars":[]}`,
-		"PUT /settings":                                    `{"values":{}}`,
-		"PUT /report/settings":                             `{"mode":"embedded"}`,
-		"PUT /requirements/config":                         `{}`,
-		"PUT /metrics/settings":                            `{}`,
-		"PUT /gates":                                       `{"gates":[]}`,
-		"DELETE /gates":                                    "",
-		"POST /triage/queue/bulk":                          `{"ids":[],"action":"confirm"}`,
-		"POST /triage/queue/{id}/confirm":                  "",
-		"POST /triage/queue/{id}/dismiss":                  "",
+		// Non-parameterized project-enqueue probes use loopback 127.0.0.1:1
+		// (matching POST /schedules above) so TestRBACRouteTableRoleColumns
+		// fails synchronously at checkImportDestination (400 ssrf-refused:private-ip)
+		// with zero DNS and zero enqueued jobs/outbound TCP dials
+		// (openspec fix-test-mechanics-batch-6).
+		"POST /remote-import":             `{"url":"http://127.0.0.1:1/nowhere"}`,
+		"POST /testruns":                  `{"external_ref":"sw-probe"}`,
+		"POST /uploads":                   "",
+		"POST /config/vars":               `{"vars":[]}`,
+		"PUT /settings":                   `{"values":{}}`,
+		"PUT /report/settings":            `{"mode":"embedded"}`,
+		"PUT /requirements/config":        `{}`,
+		"PUT /metrics/settings":           `{}`,
+		"PUT /gates":                      `{"gates":[]}`,
+		"DELETE /gates":                   "",
+		"POST /triage/queue/bulk":         `{"ids":[],"action":"confirm"}`,
+		"POST /triage/queue/{id}/confirm": "",
+		"POST /triage/queue/{id}/dismiss": "",
 		// the lifecycle verbs (fix-suggestion-lifecycle): the row's PATCH,
 		// the reopen, and the registry's remove (the split)
 		"PATCH /triage/queue/{id}":                        `{"title":"sw-probe"}`,
 		"POST /triage/queue/{id}/reopen":                  "",
 		"DELETE /defects/{id}/fingerprints/{fingerprint}": "",
 	}
+}
+
+// assertSweepBodiesDNSFreeURLs pins the two-class DNS-free probe law on
+// sweepBodies (openspec fix-test-mechanics-batch-6): every remote-import
+// and schedule probe body must carry a literal IP host (zero public DNS);
+// parameterized ownership probes (PUT /schedules/{id},
+// POST /testruns/{testRun}/remote-import) must carry a non-private RFC 5737
+// IP admitted by netguard.Guard.CheckHost, while non-parameterized
+// project-enqueue probes (POST /remote-import, POST /schedules) must carry
+// a private loopback literal synchronously refused as KindPrivateIP so
+// authorized RBAC legs never enqueue live outbound TCP fetches.
+func assertSweepBodiesDNSFreeURLs(t *testing.T, bodies map[string]string) {
+	t.Helper()
+	guard := netguard.New(netguard.Options{})
+	nonPrivate, privateRefused := 0, 0
+	for route, raw := range bodies {
+		if !strings.Contains(route, "/remote-import") && !strings.Contains(route, "/schedules") {
+			continue
+		}
+		if strings.TrimSpace(raw) == "" {
+			continue
+		}
+		var doc struct {
+			URL    string `json:"url"`
+			Action *struct {
+				URL string `json:"url"`
+			} `json:"action"`
+		}
+		if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+			t.Fatalf("sweepBodies[%q]: invalid JSON body: %v", route, err)
+		}
+		rawURL := doc.URL
+		if rawURL == "" && doc.Action != nil {
+			rawURL = doc.Action.URL
+		}
+		if rawURL == "" {
+			continue
+		}
+		u, err := url.Parse(rawURL)
+		if err != nil || u.Host == "" {
+			t.Fatalf("sweepBodies[%q]: invalid probe URL %q: %v", route, rawURL, err)
+		}
+		if net.ParseIP(u.Hostname()) == nil {
+			t.Fatalf("sweepBodies[%q]: probe URL %q uses a DNS hostname; use a literal IP so matrices never touch public DNS", route, rawURL)
+		}
+		err = guard.CheckHost(t.Context(), u.Host)
+		if strings.Contains(route, "{") {
+			if err != nil {
+				t.Fatalf("sweepBodies[%q]: parameterized ownership probe URL %q refused by netguard (%v); use a non-private RFC 5737 IP literal (e.g. 198.51.100.1)", route, rawURL, err)
+			}
+			nonPrivate++
+		} else {
+			kind, ok := netguard.RefusedKind(err)
+			if !ok || kind != netguard.KindPrivateIP {
+				t.Fatalf("sweepBodies[%q]: project-enqueue probe URL %q must be refused as %s (got err=%v); use loopback 127.0.0.1:1 so authorized RBAC legs never enqueue outbound fetches", route, rawURL, netguard.KindPrivateIP, err)
+			}
+			privateRefused++
+		}
+	}
+	if nonPrivate < 2 || privateRefused < 2 {
+		t.Fatalf("anti-vacuous floor: sweepBodies URL guard checked nonPrivate=%d (want >=2), privateRefused=%d (want >=2)", nonPrivate, privateRefused)
+	}
+}
+
+func TestSweepBodiesProbeURLsAreDNSFree(t *testing.T) {
+	t.Parallel()
+	assertSweepBodiesDNSFreeURLs(t, sweepBodies(&sweepSeeds{caseID: "case-sw-guard", trackerName: "sw-guard-tracker"}))
 }
 
 var sweepTusHdr = map[string]string{
@@ -816,6 +891,7 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 	idOwner := sweepIDOwnerTable(s)
 	nameOwner := sweepNameOwnerTable(s)
 	bodies := sweepBodies(s)
+	assertSweepBodiesDNSFreeURLs(t, bodies)
 	// THE SPACE-ICON ROUTE's probe bundle (fix-triage-followups, design
 	// 3.2, S1): three spaces through the admin verbs, and the cast the
 	// route's own class probes with — the three above plus a foreign-org
