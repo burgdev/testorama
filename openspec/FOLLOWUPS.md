@@ -38328,3 +38328,134 @@ starting final committed-tree train `precut10` (port 8990, all three
 visual cell suites, journeys, 324 web unit specs, static gates, lint,
 and full `TZ=UTC` Tier 1/2/web battery) on this exact HEAD. Demo on
 `:8670` held until `precut10` finishes green (A17).
+
+## Beat (HELD, Dec 14, ~07:16): PRECUT10 FINISHED ON 575f55d5 WITH BOTH PRECUT9 FIXES GREEN AND 2 PRE-EXISTING SERVER-SHARD FLAKES (`TestDefectD0CaseRuns` audit_log 2->3 vs background `usage-refresh`; `TestSecurityTenancyMatrixPostgres` `example.com` DNS blip) -> BATCH 6 MEASURE+SPEC OPENED
+
+PRECUT10 (`575f55d5`, port 8990, completed 05:49): ALL builds, all 3
+visual cell suites, ALL journeys, 324/324 web units (twice, incl.
+`TZ=UTC`), `token-lint`, `vocab`, `zones`, `validate`, `lint`, and
+`tz-utc-tier1` (`0 fails`) ALL GREEN (`rc=0`). Both `precut9` fixes
+(`TestRemoteImportMidStreamFailureFinalizesRun` and
+`TestJSDetectorContractIT/lifecycle`) PASSED in `tz-utc-battery`.
+`tz-utc-battery` returned `rc=1` (62 ok, 2 FAIL in `internal/server`
+shards 3/4 and 4/4):
+1. **`TestDefectD0CaseRuns`** (`it_defectview_d0_test.go:549`):
+   `case-runs wrote audit_log: 2 -> 3` right beside `usage-refresh`
+   background job activity (`d0Settle` only checks `triage_consumer` +
+   60ms quiet, not `ops.Registry` jobs like `usage-refresh`'s multi-second
+   throttle window). Passed alone `-race` in `5.67s`.
+2. **`TestSecurityTenancyMatrixPostgres/POST_.../remote-import`**
+   (`it_security_tenancy_postgres_test.go:110`): `400 ssrf-refused:
+   unresolvable-host` (`example.com` live public DNS lookup during a box
+   DNS blip before `importTargetRun`'s 404 ownership check — same
+   pre-existing DNS flake as `TestForeignIDMatrixIT`).
+
+Per owner's standing order ("Fix the open issues first ..") and A16,
+batched both into ONE change `fix-test-mechanics-batch-6` and opened its
+measure+spec lane on GLM-5.4. Holding demo rebuild, ledger push, and
+merge-ready call until batch 6 clears and a clean final train stands.
+
+## Beat (HELD, Dec 14, ~07:36): TEST-MECHANICS BATCH 6 SPEC COMPLETE (`9b48172b`) -> ROUND 1 SPEC REVIEW OPENED
+
+MEASURE & SPEC (`341d13a6`, clone `/home/tobias/.tmp-ci/tmb6-spec` @
+`9b48172b`, 5 spec files, `design.md` 92 lines, 0 `web/src`, 0
+migrations):
+- Item 1: proved `newTriageEnvRaw` ran 9 background `ops.Registry` jobs
+  (`analytics-rollup` +5s, `usage-refresh`/`audit-prune`/`state-snapshot`
+  +15s -> exact match to `precut10`'s 20.71s `audit_log` jump); setting
+  `cfg.Roles = config.RoleAPI` before `cfgOpts` yielded 0 drift across
+  all 14 `d0Snapshot` keys over 21.5s while keeping `d0Snapshot` 100%
+  unfiltered and `triage.Consumer` live.
+- Item 2: reproduced `TestSecurityTenancyMatrixPostgres` `example.com`
+  DNS failure alone (20.01s); proposed extracting `guard.CheckHost` out
+  of `acceptRemoteImport` into `checkImportDestination` (called after
+  `importTargetRun` 404 / `closed` 409 and `bad-ref` 400) AND replacing
+  all 5 `http://example.com/...` URLs across `foreignMatrixRows` and
+  `sweepBodies` with RFC 5737 `http://198.51.100.1/...` (6.69us, 0 DNS).
+Rooted `build-deltas.py --check` `rc=0` (`test-strategy` + `ingest`,
+0 lost words); strict validate, vocab, org-scope, layout, typos all
+`rc=0`. Round 1 spec review opened on GLM-5.4 (`341d13a6` parked).
+
+## Beat (HELD, Dec 14, ~07:45): TEST-MECHANICS BATCH 6 SPEC R1 FIX-FIRST (Item 1 & `acceptRemoteImport` audit confirmed; 2 defects -> fix pass sent to 341d13a6)
+
+BATCH 6 SPEC R1 (`11d9a461`, GLM-5.4, `_work/briefs/spec-review-fix-test-mechanics-batch-6.round1-prereview-glm54.md`):
+FIX-FIRST (2 defects). Item 1 (`RoleAPI` across all 13 `newTriageEnv`
+files, `RunsJobs()` in `jobs.go`, unfiltered `d0Snapshot`), exact 2
+callers of `acceptRemoteImport` (snapshot untouched), and `netguard` on
+`198.51.100.1` all CONFIRMED. Two defects sent to parked `341d13a6`:
+D1 `sweepBodies["POST /remote-import"]` is called by
+`TestRBACRouteTableRoleColumns` as maintainer/owner on real `rbac-proj`
+-> use `http://127.0.0.1:1/nowhere` (matching sibling `POST /schedules`)
+for synchronous `400 ssrf-refused:private-ip` with zero enqueued jobs/
+TCP dials, keeping `198.51.100.1` for the 4 parameterized ownership
+probes, and enforce both classes in the `sweepBodies` guard + drop `e.srv`
+from `test-strategy/spec.md`; D2 keep `specs/ingest/spec.md` purely
+behavioural (remove the 5 Go symbol names). Reviewer `11d9a461` archived.
+
+## Beat (HELD, Dec 14, ~08:06): TEST-MECHANICS BATCH 6 SPEC FIX PASS DONE (`6bc28223`) -> ROUND 2 SPEC RE-CHECK OPENED
+
+BATCH 6 SPEC FIX PASS (`341d13a6`, `tmb6-spec` @ `6bc28223`): closed D1
+(two explicit IP-literal classes: `198.51.100.1` for the 4 parameterized
+ownership probes, `127.0.0.1:1` for `sweepBodies["POST /remote-import"]`
+matching `POST /schedules`, both classes guarded & mutated in `M2d`,
+`e.srv` dropped from `test-strategy/spec.md`, RBAC/cross-org tests in
+`tasks.md` 3.2) and D2 (0 Go symbol names in `specs/ingest/spec.md`);
+`design.md` 99 lines; rooted `build-deltas.py --check` `rc=0` (0 lost
+words), strict validate, vocab, org-scope, layout, typos all `rc=0`.
+Round 2 spec re-check opened (GLM-5.4 fallback, A5 reads only fixed
+spots; `341d13a6` parked).
+
+## Beat (HELD, Dec 14, ~08:11): TEST-MECHANICS BATCH 6 SPEC R2 APPROVED AND LANDED (acea277e) -> IMPLEMENTATION DISPATCHED TO 341d13a6
+
+BATCH 6 SPEC R2 (`70759b81`, GLM-5.4, `_work/briefs/spec-review-fix-test-mechanics-batch-6.round2-prereview-glm54.md`):
+APPROVED (0 defects, 0 folds). D1–D2 verified closed; rooted
+`build-deltas.py --check` `rc=0` (0 lost words across `test-strategy`
+and `ingest`); strict validate, vocab, org-scope, typos all `rc=0`;
+A4 (`design.md` 99 lines, 0 `:line`), A18 (0 `web/src`). Reviewer
+`70759b81` archived. Spec landed locally at `acea277e`.
+Implementation dispatched to `341d13a6` on branch `tmb6-impl`.
+
+## Beat (HELD, Dec 14, ~08:30): TEST-MECHANICS BATCH 6 IMPLEMENTATION LANDED LOCALLY (`b721896e`, 11/11 mutants killed, 108/108 -race tests PASS, Postgres matrix 4.64s) -> FRESH-CONTEXT CODE REVIEW OPENED
+
+IMPLEMENTATION (`341d13a6`, `tmb6-impl` @ `bf859759` after `gofmt`
+column-alignment fix on `it_security_sweep_internal_test.go`, landed
+locally at `b721896e`, 7 files, 0 `web/src`, 0 migrations):
+- Item 1: `cfg.Roles = config.RoleAPI` before `cfgOpts` in
+  `newTriageEnvRaw`, `!e.srv.RunsJobs()` upfront guard in `d0Settle`,
+  `d0Snapshot` 100% unfiltered (56/56 `-race` tests PASS).
+- Item 2: extracted `checkImportDestination` after `importTargetRun`
+  (404) / `closed` (409) and `bad-ref` (400), offline ownership-first
+  test (`TestRemoteImportRunOwnershipPrecedesDestinationCheck`), RFC
+  5737 `198.51.100.1` for 4 parameterized ownership probes + loopback
+  `127.0.0.1:1` for `sweepBodies["POST /remote-import"]` + two-class
+  DNS-free IP-literal guards (52/52 `-race` tests PASS;
+  `TestSecurityTenancyMatrixPostgres` `4.64s` vs `24.35s` fail).
+11/11 mutants RED and restored; lane `./devtool lint` 0 issues; master
+landing gates (`gofmt: 0`, `go vet`, focused `-race` `15.15s`, rooted
+`build-deltas.py --check` `rc=0` with 0 lost words, strict validate,
+vocab, org-scope, typos) ALL GREEN. Fresh-context code review opened
+(GLM-5.4; `341d13a6` parked per A7).
+
+## Beat (08:58, Dec 14): TEST-MECHANICS BATCH 6 CODE REVIEW APPROVED (12/12 mutants killed, 0 defects, 0 folds) AND ARCHIVED (4a36b6c2; 0 open changes, 40 archived since Dec 10); PUSHED TO PR #1 AND FINAL TRAIN precut11 STARTED ON FINAL HEAD
+
+BATCH 6 CODE REVIEW (`05704c31`, GLM-5.4, `_work/briefs/code-review-fix-test-mechanics-batch-6.prereview-glm54.md`):
+APPROVED (0 defects, 0 folds). 12/12 mutants independently replayed RED
+on landed `b721896e` (`M1a`–`M1d`, `M2a`, `M2b` fm+sw, `M2c` run+proj,
+`M2d` param fm+sw+enqueue); 14/14 baseline `-race` tests PASS (`22.7s`,
+`TestSecurityTenancyMatrixPostgres` `5.41s` with `POST .../remote-import`
+at `0.00s`, `TestRBACRouteTableRoleColumns` `16.52s` with 0 enqueued
+jobs); rooted `build-deltas.py --check` `rc=0` (0 lost words); strict
+validate, vocab, org-scope, typos, gofmt, go vet ALL GREEN; A18 0
+`web/src`, 0 migrations. Reviewer `05704c31` and implementer `341d13a6`
+archived (0 subagents running or parked). Batch 6 joins the queued A19
+Claude confirmation batch once `claude auth login` refreshes OAuth.
+
+ARCHIVE & FINAL TRAIN: Pre- and post-archive gates (`openspec validate
+--all --strict`, vocab, layout, typos, `./devtool lint`) ALL GREEN;
+archived `fix-test-mechanics-batch-6` (`4a36b6c2`: 0 open changes
+remaining in `openspec/changes/`; 29/29 main specs strictly valid; 40
+archived since Dec 10). Pushing final archived HEAD to PR #1 and
+starting final committed-tree train `precut11` (port 8991, all three
+visual cell suites, journeys, 324 web unit specs, static gates, lint,
+and full `TZ=UTC` Tier 1/2/web battery) on this exact HEAD. Demo on
+`:8670` held until `precut11` finishes green (A17).
