@@ -1,0 +1,36 @@
+# integrations Specification (delta)
+
+## MODIFIED Requirements
+
+### Requirement: Notification router over the canonical outbox
+The platform SHALL route subscribable events (`testrun.finished`,
+`defect.created`, `defect.updated`, `defect.state_changed`) from the
+canonical event outbox to CHANNEL PLUGINS per stored subscriptions, with
+the core carrying no channel logic; delivery SHALL push the event plus
+routing context to the plugin's `event.deliver` hook and treat its ack
+as load-bearing. Within a process, one router instance SHALL serialize its routing
+pass and digest-flush entrypoints (`Pass`, `FlushPerRun`, `FlushHeld`,
+and `FlushDaily`) so concurrent callers — including the background
+`notify.route` and `notify.digest.daily` jobs and direct pass or flush
+callers — execute one at a time without double-routing,
+double-delivering, or double-auditing the same outbox event or digest
+batch, and without self-deadlocking when a routing pass performs its
+internal per-run and held flushes (`fix-notify-router-pass-serialize`).
+
+#### Scenario: Immediate delivery
+- **WHEN** a `testrun.finished` event matches a subscription with digest `immediate`
+- **THEN** the router pushes it to the subscription's channel plugin on its next pass and audits the outcome (`notify.sent` on accept)
+
+#### Scenario: Plugin off is terminal, transport failure is not
+- **WHEN** the plugin subsystem is off, or the channel is not a running subscriber
+- **THEN** the delivery is audited as refused, the cursor advances, and a `notify.channel_unavailable` ops alarm is raised on the event stream (a dropped notification must be operator-visible)
+- **WHEN** a running channel fails at the wire
+- **THEN** the router holds its cursor short of the event and re-delivers on a later pass (at-least-once; a channel that succeeded on a partial pass may see the event again)
+
+#### Scenario: Concurrent routing passes serialize without double delivery or audit
+- **WHEN** two callers invoke a routing pass concurrently on the same router instance while an unrouted event sits in the outbox (for example, the background `notify.route` job overlapping a direct pass call)
+- **THEN** the passes serialize so the event is routed, delivered (or visibility-skipped), and audited exactly once, and the second pass observes the advanced cursor
+
+#### Scenario: Concurrent digest flushes and routing passes serialize without deadlock
+- **WHEN** `Pass` runs with due per-run or held batches, or runs concurrently with `FlushDaily`, `FlushPerRun`, or `FlushHeld` (or two `FlushDaily`, `FlushPerRun`, or `FlushHeld` calls overlap)
+- **THEN** the router never self-deadlocks on its internal per-run and held flushes, and overlapping flush or pass entrypoints serialize so each due digest batch is delivered and audited once and no two entrypoints overlap inside the deliverer
