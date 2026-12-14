@@ -232,7 +232,26 @@ production `IPRatePerMin > MCPSessionRatePerMin` asymmetry
 cliff vs the old `310.0 req/s` cliff) with `TrustedProxies` +
 `X-Forwarded-For` isolation so both pre-auth 429 replay AND gate order
 (`mcpAuthorize` before the session bucket) stay pinned under one-core
-contention.
+contention. The same configurable-size law binds mid-stream remote-import failure
+integration testing (`fix-remoteimport-failure-batch-size`:
+`internal/server/middleware_auth.go`,
+`internal/server/routes_remoteimport.go`,
+`internal/server/routes_remoteimport_test.go`,
+`internal/server/it_remoteimport_failure_test.go`):
+`server.Options.RemoteImportBatchFiles` (zero or negative defaulting
+fail-safely to `importfmt.DefaultStreamBatchFiles = 256` so a negative
+value never activates `importfmt.StreamConfig`'s unbounded collector
+mode, pinned by a unit test and a production-caller AST guard verifying
+zero production callers set the option) SHALL allow
+`TestRemoteImportMidStreamFailureFinalizesRun` to configure a small
+streaming batch size (`RemoteImportBatchFiles: 20`, `58` result files,
+`failAfter: 56` — mathematically guaranteeing batch 1 lands and batch 2
+stays held across every legal `importfmt` concurrency `1..16` while
+preserving the 3-batch partial-tail shape and the unchanged `60s`
+ceiling) instead of serving `600` files twice at the `256`-file
+production default, while a separate end-to-end integration test
+(`TestRemoteImportStreamingBatches`) stays untouched on the default
+`256`-file batch size.
 
 #### Scenario: A budget is read where a kind was expected
 - **WHEN** a test observes a breach kind and leaves a job budget at its
@@ -308,6 +327,22 @@ contention.
   `handleMCP` reds on the session limiter) with cross-IP isolation, and a
   frozen-clock unit pin verifies `MCPSessionRatePerMin <= 0` installs the
   production `240/min` cap
+
+#### Scenario: Mid-stream remote-import failure test configures a small batch size while default 256-file batching stays pinned
+- **WHEN** `TestRemoteImportMidStreamFailureFinalizesRun` runs under
+  parallel `-race` shards where serving `600` result files across two
+  jobs at the `256`-file production batch default exceeds its `60s`
+  ceiling
+- **THEN** the test configures `server.Options.RemoteImportBatchFiles: 20`
+  over a `58`-file fixture with `failAfter: 56` (keeping the `60s`
+  ceiling unchanged and preserving batch 1 landed, batch 2 held,
+  failure assembling batch 3, immediate run finalization, and healed
+  same-run retry convergence across every legal concurrency `1..16`),
+  while unit tests verify `RemoteImportBatchFiles <= 0` (`0` and `-1`)
+  resolves fail-safely to `importfmt.DefaultStreamBatchFiles` (`256`,
+  never unbounded) and zero production callers set the option, and
+  `TestRemoteImportStreamingBatches` continues pinning default
+  `256`-file streaming end to end
 
 ### Requirement: A gate or a security-critical oracle is proven red under a named mutant
 

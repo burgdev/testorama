@@ -14,9 +14,7 @@ reorganization); requirement wording is unchanged.
 - `notifications` — 5 requirements — the notification router, subscriptions, quiet hours, channels
 - `issue-tracking` — 4 requirements — tracker definitions, per-defect issue creation, adapter sync
 - `tracker-security` — 1 requirement — tracker tokens resolve only on the declared host
-
 ## Requirements
-
 ### Requirement: CI feedback is a report-only plugin on the event hook
 
 Check-run / commit-status posting SHALL be delivered as a
@@ -37,6 +35,7 @@ post SHALL NEVER mutate the run.
 
 - **WHEN** the named credential carries an unknown key, a malformed value, or no CI token at all
 - **THEN** the whole credential is rejected: health reports degraded with the reason, and event deliveries are refused (terminal) with that reason — a typo never reads as "poster off"
+
 ### Requirement: The verdict mapping is the proposal's table
 
 The presented verdict SHALL map: passed → GitHub `success` / GitLab
@@ -57,6 +56,7 @@ at.
 
 - **WHEN** a testrun.finished delivery carries no verdict the mapping knows
 - **THEN** the delivery is refused terminally with the unsupported verdict named — no post, no guess
+
 ### Requirement: Violated gates become check-run annotations
 
 Every violated quality-gate rule SHALL map to one check-run
@@ -77,6 +77,7 @@ cap). The check run SHALL carry `external_id = testorama:<runId>`.
 
 - **WHEN** a violated gate's detail list exceeds the Checks API annotation cap or the event's detail cap
 - **THEN** the first 50 rules annotate and the summary states how many rules were dropped by which cap
+
 ### Requirement: The commit association is conventional and pinned
 
 The commit SHALL be resolved from the run's properties
@@ -98,6 +99,7 @@ a run mutation.
 
 - **WHEN** a finished run carries no sha property
 - **THEN** the delivery settles with a "no commit sha" detail the audit shows, no CI call is made, and later runs are unaffected
+
 ### Requirement: Delivery is idempotent and honestly bounded
 
 Deliveries are at-least-once; the plugin SHALL be idempotent by
@@ -126,6 +128,7 @@ at once without retries.
 
 - **WHEN** the CI API answers 401
 - **THEN** the delivery refuses terminally (audited once), no transport retries are attempted, and no post exists
+
 ### Requirement: Only the proposal's named CI systems ride
 
 The posters SHALL be exactly GitHub Checks API and GitLab commit
@@ -143,6 +146,7 @@ Tokens SHALL travel only in request headers, never in URLs or logs.
 
 - **WHEN** any request, probe, error or log line is produced
 - **THEN** the CI tokens appear in none of them (headers only; error bodies never echo Authorization)
+
 ### Requirement: Defect automation is a plugin on the event hook
 Defect auto-resolution SHALL be delivered as a first-party plugin
 (testorama.defect-automation) riding the notification router's event
@@ -162,6 +166,7 @@ evidence.
 
 - **WHEN** the named credential carries an unknown key or a malformed value
 - **THEN** the whole credential is rejected: health reports degraded with the reason, and event deliveries are refused (terminal) with that reason — a typo never reads as "rule off"
+
 ### Requirement: N consecutive green runs resolve a defect
 The plugin SHALL resolve a defect to `fixed` when its linked cases
 (explicit links ∪ attached occurrence cases) are green in N consecutive
@@ -189,6 +194,7 @@ the acknowledging hop (new→known→fixed).
 
 - **WHEN** N green runs finish in a different project than the one holding the defect (same stable test key or not)
 - **THEN** the defect is untouched — the plugin only ever consults the event's own project, and per-project settings (N, flags, enabled) resolve per the event's project
+
 ### Requirement: Human re-open exempts from auto-resolve
 A defect re-opened (fixed/verified → known) by a human-in-origin actor (any actor other than `system` and `plugin:*`) SHALL be
 exempt from auto-resolve for its current lifetime: greens keep being evaluated but never
@@ -204,6 +210,7 @@ fire. The exemption SHALL end when the defect next reaches any closed state
 
 - **WHEN** a defect re-opens via the system's recurrence rule (or another plugin) and then passes N consecutive green runs
 - **THEN** the plugin resolves it again
+
 ### Requirement: Issue-closed resolution rides the tracker plane
 With `resolve_on_issue_closed` enabled for the project, the plugin SHALL
 resolve an open, non-exempt defect when a linked tracker issue's last known state is in the
@@ -223,6 +230,7 @@ defect and do nothing.
 
 - **WHEN** the tracker's state_map maps the closed state to a defect transition
 - **THEN** core applies it and the plugin takes no action
+
 ### Requirement: Delivery idempotency and failure posture
 The plugin SHALL be idempotent under at-least-once delivery: by event
 id AND by per-defect run evidence (a replayed run never counts twice,
@@ -242,13 +250,21 @@ file whose loss only forgets in-flight streaks, never correctness.
 
 - **WHEN** the plugin's key loses its scopes
 - **THEN** deliveries are refused terminally with the API error in the detail, the router audits the refusals, and no event is silently dropped
+
 ### Requirement: Notification router over the canonical outbox
 The platform SHALL route subscribable events (`testrun.finished`,
 `defect.created`, `defect.updated`, `defect.state_changed`) from the
 canonical event outbox to CHANNEL PLUGINS per stored subscriptions, with
 the core carrying no channel logic; delivery SHALL push the event plus
 routing context to the plugin's `event.deliver` hook and treat its ack
-as load-bearing.
+as load-bearing. Within a process, one router instance SHALL serialize its routing
+pass and digest-flush entrypoints (`Pass`, `FlushPerRun`, `FlushHeld`,
+and `FlushDaily`) so concurrent callers — including the background
+`notify.route` and `notify.digest.daily` jobs and direct pass or flush
+callers — execute one at a time without double-routing,
+double-delivering, or double-auditing the same outbox event or digest
+batch, and without self-deadlocking when a routing pass performs its
+internal per-run and held flushes (`fix-notify-router-pass-serialize`).
 
 #### Scenario: Immediate delivery
 - **WHEN** a `testrun.finished` event matches a subscription with digest `immediate`
@@ -259,6 +275,15 @@ as load-bearing.
 - **THEN** the delivery is audited as refused, the cursor advances, and a `notify.channel_unavailable` ops alarm is raised on the event stream (a dropped notification must be operator-visible)
 - **WHEN** a running channel fails at the wire
 - **THEN** the router holds its cursor short of the event and re-delivers on a later pass (at-least-once; a channel that succeeded on a partial pass may see the event again)
+
+#### Scenario: Concurrent routing passes serialize without double delivery or audit
+- **WHEN** two callers invoke a routing pass concurrently on the same router instance while an unrouted event sits in the outbox (for example, the background `notify.route` job overlapping a direct pass call)
+- **THEN** the passes serialize so the event is routed, delivered (or visibility-skipped), and audited exactly once, and the second pass observes the advanced cursor
+
+#### Scenario: Concurrent digest flushes and routing passes serialize without deadlock
+- **WHEN** `Pass` runs with due per-run or held batches, or runs concurrently with `FlushDaily`, `FlushPerRun`, or `FlushHeld` (or two `FlushDaily`, `FlushPerRun`, or `FlushHeld` calls overlap)
+- **THEN** the router never self-deadlocks on its internal per-run and held flushes, and overlapping flush or pass entrypoints serialize so each due digest batch is delivered and audited once and no two entrypoints overlap inside the deliverer
+
 ### Requirement: Subscriptions with predicates and digest modes
 A subscription SHALL name an audience (`user:<id>` | `group:<name>` |
 `project:<id>`), an optional project scope, an event type (or `*`), a
@@ -287,6 +312,7 @@ malformed audiences).
 #### Scenario: Recipients refuse injection carriers
 - **WHEN** a subscription write carries a recipient with control characters (CRLF among them), Unicode line separators, or whitespace
 - **THEN** the write is refused — no channel grammar has room for header/command smugglers — and the channel plugin re-validates the address shape at send (a terminal, audited refusal)
+
 ### Requirement: Quiet hours, mute, and audit
 Subscriptions SHALL support quiet hours (minutes since local midnight, a
 window may wrap midnight) and a mute flag; every routing decision SHALL
@@ -300,6 +326,7 @@ by quiet hours, and muted skips.
 #### Scenario: Mute drops buffers
 - **WHEN** a muted subscription has buffered digest rows at flush time
 - **THEN** the rows are dropped (audited as skipped) — unmuting never replays stale digests
+
 ### Requirement: Self-service and admin-managed subscription API
 Any authenticated principal SHALL manage subscriptions for itself
 (audience forced to `user:<me>`, foreign rows 404) through
@@ -312,6 +339,7 @@ subscriptions.
 #### Scenario: Viewer wildcard cannot read other people's subscriptions
 - **WHEN** a key carrying `read:*` calls the admin list
 - **THEN** it is refused with 403 naming `notify:read`
+
 ### Requirement: Channels are plugins with named credentials
 Channel adapters SHALL be plugin processes declaring the `events`
 capability and their event subscriptions in the manifest; channel
@@ -323,6 +351,7 @@ through the subprocess environment.
 #### Scenario: Email channel end-to-end
 - **WHEN** a subscription names the first-party email channel and a run finishes with a non-passed verdict
 - **THEN** the plugin renders the notification (verdict, reason, counters) and sends it over SMTP to the subscription's recipient, and the send is audited
+
 ### Requirement: Defect triage workflow
 Failures SHALL fingerprint-match existing defects (attach, stop re-triage) or create triage
 suggestions; scope-based defects suggest links by label/RSQL-query match and never
@@ -331,6 +360,7 @@ silently mute.
 #### Scenario: Recurring failure auto-attached
 - **WHEN** the same failure signature arrives in a later test run
 - **THEN** the result attaches to the existing defect and appears as a known failure
+
 ### Requirement: Tracker definition layering
 
 Tracker definitions layer a SHALL deployment-owned file layer over per-org
@@ -349,6 +379,7 @@ the operator's instance scope ("") sees all rows.
   name-normalized byte-identity with a nonexistent name) while a
   same-org def that exists but does not serve the project keeps the
   honest 409
+
 ### Requirement: Per-defect issue creation
 Confirmed defects SHALL file issues on configured trackers with title/body rendered
 through the shared template engine ({defect.*}/{testrun.*}/{var.*}) and the defect marker
@@ -373,6 +404,7 @@ visible job status and never fail or slow a triage action.
 #### Scenario: Queue history is bounded
 - **WHEN** done jobs age past 7 days or webhook dedupe rows past 30 days
 - **THEN** the periodic sweep removes them while pending/failed jobs and recent rows stay
+
 ### Requirement: Tracker adapter sync
 
 The tracker plane reacts SHALL to defect events and inbound webhooks through
@@ -409,6 +441,7 @@ with the foreign def's credentials.
   name is re-created by another org before the job runs
 - **THEN** the job fails closed with the removal refusal and the
   foreign tracker endpoint is never called
+
 ### Requirement: Tracker tokens resolve only on the declared host
 
 The system SHALL resolve a provisioned tracker token only when the
@@ -434,3 +467,4 @@ else, across process restarts.
 
 - **WHEN** a token-bearing request is refused
 - **THEN** the refusal message names no host
+
