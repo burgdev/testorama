@@ -38459,3 +38459,29 @@ starting final committed-tree train `precut11` (port 8991, all three
 visual cell suites, journeys, 324 web unit specs, static gates, lint,
 and full `TZ=UTC` Tier 1/2/web battery) on this exact HEAD. Demo on
 `:8670` held until `precut11` finishes green (A17).
+
+## Beat (11:11, Dec 14): PRECUT11 100% GREEN ON 2417c4be (ALL BUILDS, 3 VISUAL CELL SUITES, JOURNEYS, 324/324 WEB UNITS TWICE, STATIC GATES, LINT, TZ=UTC TIER 1 + 62/62 RACE BATTERY 0 FAILS); DEMO :8670 REBUILT & MATCHED; PR #1 BODY REFRESHED -> MERGE READY
+
+PRECUT11 (`2417c4be`, port 8991, completed 09:53): EVERY SINGLE LEG
+GREEN (`rc=0`, 0 failures): `web-build`, `vue-tsc`, `go-build`,
+`plugin-build`, visual cells (`a11y.vis.ts`, `keyViews.vis.ts`,
+`styleguide.vis.ts` on clean seed, `identity MATCH`), full journeys on
+fresh seed (`identity MATCH`), whole web unit suite (`324/324` files,
+`5,378 passed | 1 skipped`), `token-lint`, `vocab`, `zones`,
+`openspec validate --all --strict` (`29/29` main specs, `0` open
+changes), `./devtool lint`, `tz-utc-tier1` (`0 fails`),
+`tz-utc-battery` (`62/62 ok`, `0 fails` across all 4 server shards, all
+5 heavy packages, and the full `-race` sweep), and `tz-utc-web-unit`
+(`324/324` files, `5,378 passed | 1 skipped`).
+
+GITHUB ACTIONS ON `2417c4be`: `ci` (`49239927250`, `14m04s`, all 18
+jobs), `docker` (`49239927261`, `8m44s`), `security` (`49239927197`,
+`4m10s`), and `dogfood` (`49239927202`, `44s`) ALL `pass`; CodeQL at
+strictly the 6 named `go/request-forgery` false positives in
+`internal/importfmt/`.
+
+LIVE DEMO (`:8670`): rebuilt cleanly via `just _demo-rebuild` (A17
+satisfied); `/healthz` OK, bundle identity matched
+(`assets/index-CGaLrMm_.js`). PR #1 body refreshed (zero open
+PR-blocking follow-ups remaining). Pushing this ledger-only closing beat
+behind green `ci` `49239927250` (triggers the fast path).
