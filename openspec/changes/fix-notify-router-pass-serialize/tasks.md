@@ -44,14 +44,14 @@ retries, skips, or widened deadlines.
 
 ## 1. Product fix (`internal/notify/router.go`)
 
-- [ ] 1.1 Add unexported `passMu sync.Mutex` to `notify.Router` in
+- [x] 1.1 Add unexported `passMu sync.Mutex` to `notify.Router` in
       `internal/notify/router.go` with a doc comment explaining
       in-process pass/flush serialization and the non-reentrant callback
       contract.
-- [ ] 1.2 Guard exported `(*Router).Pass`, `(*Router).FlushPerRun`,
+- [x] 1.2 Guard exported `(*Router).Pass`, `(*Router).FlushPerRun`,
       `(*Router).FlushHeld`, and `(*Router).FlushDaily` with
       `r.passMu.Lock(); defer r.passMu.Unlock()`.
-- [ ] 1.3 Inside `(*Router).Pass`, replace `r.FlushPerRun(ctx)` and
+- [x] 1.3 Inside `(*Router).Pass`, replace `r.FlushPerRun(ctx)` and
       `r.FlushHeld(ctx)` with unlocked `r.flushBatches(ctx,
       DigestPerRun)` and `r.flushBatches(ctx, bucketHeld)` so `Pass`
       never self-deadlocks; verify `(*Router).Run` still calls
@@ -59,7 +59,7 @@ retries, skips, or widened deadlines.
 
 ## 2. Concurrency & deadlock-freedom pins (`internal/notify/router_serialize_test.go`)
 
-- [ ] 2.1 Add `internal/notify/router_serialize_test.go` implementing
+- [x] 2.1 Add `internal/notify/router_serialize_test.go` implementing
       parallel-safe pins (P1, P3, and P4 use the non-deadlocking
       holder-gate handshake: Goroutine 1 pauses inside `Deliver` holding
       `passMu`, starts Goroutine 2, and releases only once Goroutine 2
@@ -93,10 +93,10 @@ retries, skips, or widened deadlines.
 
 ## 3. Mutation verification & lane gates
 
-- [ ] 3.1 Verify every named mutant (`M1`, `M2`, `M3`, `M4a`, `M4b`,
+- [x] 3.1 Verify every named mutant (`M1`, `M2`, `M3`, `M4a`, `M4b`,
       `M5`) deterministically (`100%`) reds its pin in scratch edits
       under `-race` and restore clean source.
-- [ ] 3.2 Run focused tests through `./devtool test` (compile-slot +
+- [x] 3.2 Run focused tests through `./devtool test` (compile-slot +
       `GOFLAGS=-p=4 GOMAXPROCS=4` + `-race`):
       - `./devtool test '.' './internal/notify'`
       - `./devtool test '^TestJSDetectorContractIT$/^lifecycle$' './internal/server -count=10'`

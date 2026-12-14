@@ -36,6 +36,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 )
 
@@ -55,6 +56,15 @@ const (
 // subscriptions table. Construct with NewRouter; drive with Pass (the
 // jobs registry calls it) or Run (a plain ticker loop, for embedders).
 type Router struct {
+	// passMu serializes in-process pass and digest-flush entrypoints
+	// (Pass, FlushPerRun, FlushHeld, FlushDaily) so concurrent callers —
+	// background jobs (notify.route, notify.digest.daily) and direct
+	// pass/flush calls — never overlap on cursor/digest reads and writes.
+	// Plain sync.Mutex: zero-value safe, and every locked entrypoint
+	// hands ctx to r.store.* immediately so cancelled contexts exit
+	// cleanly. Injected callbacks (Deliverer, AuditFunc, VisibilityFunc,
+	// Now) must not re-enter Router's pass/flush methods.
+	passMu    sync.Mutex
 	store     *Store
 	deliverer Deliverer
 	audit     AuditFunc
@@ -134,6 +144,9 @@ func (r *Router) Run(ctx context.Context) {
 // an error when a transport failure held the cursor - the caller retries
 // the pass; buffered rows are never lost by a held cursor.
 func (r *Router) Pass(ctx context.Context) error {
+	r.passMu.Lock()
+	defer r.passMu.Unlock()
+
 	cursor, err := r.store.Cursor(ctx)
 	if err != nil {
 		return fmt.Errorf("notify: cursor: %w", err)
@@ -158,10 +171,11 @@ func (r *Router) Pass(ctx context.Context) error {
 	}
 	// Flushes run even on a held cursor: buffered rows from earlier
 	// passes may be deliverable, and flush retries do not touch the tail.
-	if err := r.FlushPerRun(ctx); err != nil {
+	// Call the unlocked internal helper directly — r.passMu is already held.
+	if err := r.flushBatches(ctx, DigestPerRun); err != nil {
 		r.log.Warn("notify: per-run flush", "err", err.Error())
 	}
-	if err := r.FlushHeld(ctx); err != nil {
+	if err := r.flushBatches(ctx, bucketHeld); err != nil {
 		r.log.Warn("notify: held flush", "err", err.Error())
 	}
 	if hold {
@@ -310,12 +324,16 @@ func (r *Router) deliver(ctx context.Context, sub Subscription, e Event, batchCo
 // no run whose finish could ever release them. Quiet hours keep the
 // batch buffered.
 func (r *Router) FlushPerRun(ctx context.Context) error {
+	r.passMu.Lock()
+	defer r.passMu.Unlock()
 	return r.flushBatches(ctx, DigestPerRun)
 }
 
 // FlushHeld delivers immediate-digest deliveries that quiet hours parked
 // in the held bucket, once the subscription's quiet window has ended.
 func (r *Router) FlushHeld(ctx context.Context) error {
+	r.passMu.Lock()
+	defer r.passMu.Unlock()
 	return r.flushBatches(ctx, bucketHeld)
 }
 
@@ -328,6 +346,9 @@ func (r *Router) FlushHeld(ctx context.Context) error {
 // flush to the next attempt, never skips it (rows keep until delivered
 // or muted).
 func (r *Router) FlushDaily(ctx context.Context) error {
+	r.passMu.Lock()
+	defer r.passMu.Unlock()
+
 	batches, err := r.store.DailyDueBatches(ctx, r.dayStart())
 	if err != nil {
 		return fmt.Errorf("notify: daily batches: %w", err)
