@@ -603,7 +603,14 @@ active Pinia so bare `useToastStore()` reads another cell's live
 toast (or empty store) instead of the mount's own
 (`fix-defects-inert-keys-toast`, `web/tests/defectsWorkflows.spec.ts`
 and `web/tests/helpers/stableFact.ts`'s `toastsOf` / `piniaOf` /
-`drainToasts`). Every converted spec SHALL be
+`drainToasts`). `fix-test-mechanics-batch-5` retires that nineteen-spec grandfathering
+whole: EVERY mounted-view spec under `web/tests/` SHALL bind its mount's
+own Pinia (`global.plugins`) and resolve toast reads, absence assertions,
+and store actions through `toastsOf` / `piniaOf` (zero bare
+`useToastStore()` calls), enforced by a static TypeScript AST guard
+(`web/tests/toastStoreLaw.spec.ts`) with an EMPTY ratchet list (only the
+hijack pin itself, `web/tests/helpers/stableFact.spec.ts`, allowlisted
+and floored). Every converted spec SHALL be
 proven by a mutant: the product's publication removed in a scratch
 copy turns the spec red naming the fact it awaited, and by a second
 mutant that proves the WAIT: in a scratch copy the publication is held
@@ -676,4 +683,14 @@ conversion is evidence, never the oracle.
   mutant that alters the mounted view's toast publication (such as
   making an inert key push a toast or dropping a positive toast)
   reds immediately
+
+#### Scenario: A bare useToastStore call in any mounted-view spec fails the static guard
+- **WHEN** any mounted-view spec under `web/tests/` (any spec importing
+  `mount`, `shallowMount`, or `createTrackedMount`, other than the
+  allowlisted hijack pin `web/tests/helpers/stableFact.spec.ts`) invokes
+  `useToastStore()` with zero arguments (directly or via a static or
+  dynamic import alias)
+- **THEN** `web/tests/toastStoreLaw.spec.ts` fails naming the file and
+  offending call with zero grandfathered ratchet entries, and passes only
+  once every mounted-view spec uses the mount's own Pinia
 

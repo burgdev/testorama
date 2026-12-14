@@ -217,7 +217,22 @@ default installs `auth.DefaultIPPerMin` (`600`)
 (`fix-test-mechanics-batch-4`: `TestIPRateLimitHammerIntegration` in
 `internal/server/it_auth_fixes_test.go`,
 `TestIPRateLimitDefaultZeroUsesDefaultIPPerMin` in
-`internal/auth/auth_fixes_test.go`).
+`internal/auth/auth_fixes_test.go`). The same configurable-cap law binds the hosted `/mcp` plane's two
+rate-limit integration tests (`fix-test-mechanics-batch-5`:
+`internal/server/it_mcp_test.go`, `internal/server/routes_mcp.go`,
+`internal/server/middleware_auth.go`): `server.Options.MCPSessionRatePerMin`
+(zero or negative defaulting fail-safely to `mcpPerMin = 240`, pinned by a
+frozen-clock unit test) pairs with `server.Options.IPRatePerMin` so
+`TestMCPHostedSessionRateLimit` configures a tiny per-session cap
+(`MCPSessionRatePerMin: 6`, `N = 12`, `0.20 req/s` cliff vs the old
+`20.0 req/s` cliff) while verifying per-session isolation, and
+`TestMCPHostedPreAuthRateLimitReplay` configures tiny caps preserving the
+production `IPRatePerMin > MCPSessionRatePerMin` asymmetry
+(`IPRatePerMin: 8`, `MCPSessionRatePerMin: 4`, `N = 16`, `0.267 req/s`
+cliff vs the old `310.0 req/s` cliff) with `TrustedProxies` +
+`X-Forwarded-For` isolation so both pre-auth 429 replay AND gate order
+(`mcpAuthorize` before the session bucket) stay pinned under one-core
+contention.
 
 #### Scenario: A budget is read where a kind was expected
 - **WHEN** a test observes a breach kind and leaves a job budget at its
@@ -277,6 +292,22 @@ default installs `auth.DefaultIPPerMin` (`600`)
   second client IP behind the trusted proxy, while a frozen-clock
   unit pin proves the zero default enforces the production `600/min`
   cap, keeping the integration test parallel-safe
+
+#### Scenario: Hosted MCP rate-limit integration tests configure tiny caps preserving gate-order asymmetry
+- **WHEN** `TestMCPHostedSessionRateLimit` and
+  `TestMCPHostedPreAuthRateLimitReplay` run under one-core contention
+  where sequential request rates fall below the production `20.0 req/s`
+  or `310.0 req/s` refill cliffs
+- **THEN** `TestMCPHostedSessionRateLimit` configures
+  `server.Options.MCPSessionRatePerMin: 6` (`N = 12`, `0.20 req/s` cliff)
+  and verifies pre-cap reach, `429` + `Retry-After` + `rate-limited`
+  shape, and an unthrottled second session, while
+  `TestMCPHostedPreAuthRateLimitReplay` configures `IPRatePerMin: 8` and
+  `MCPSessionRatePerMin: 4` (`N = 16`, `0.267 req/s` cliff, preserving
+  `IPRatePerMin > MCPSessionRatePerMin` so inverting gate order in
+  `handleMCP` reds on the session limiter) with cross-IP isolation, and a
+  frozen-clock unit pin verifies `MCPSessionRatePerMin <= 0` installs the
+  production `240/min` cap
 
 ### Requirement: A gate or a security-critical oracle is proven red under a named mutant
 
@@ -593,7 +624,11 @@ pre-existing sibling mounted-view specs carrying bare
 `useToastStore()` calls are ledgered as returned candidates, not
 swept here (`fix-defects-inert-keys-toast`,
 `web/tests/defectsWorkflows.spec.ts` and
-`web/tests/helpers/stableFact.ts`).
+`web/tests/helpers/stableFact.ts`). `fix-test-mechanics-batch-5` sweeps all nineteen returned mounted-view
+specs so that every one installs a tracked Pinia on its mounts and drains
+each cell's toast timers through `drainToasts` in `afterEach` (after
+wrapper unmount and before `vi.useRealTimers()`), closing the active-Pinia
+hijack class across the web unit suite.
  Where a cell's body cannot be trusted to restore (a red
 path, a timeout whose `finally` waits for the body to settle), the
 hook that owns the stub's scope SHALL assert the stub is gone, so a
@@ -629,4 +664,17 @@ leaked stub reds at its own cell in every cell order.
   never suffer an active-Pinia hijack, while the mutant that omits
   draining (or clears `toasts` without cancelling timers) reds
   deterministically
+
+#### Scenario: All nineteen returned mounted-view specs drain their own Pinia toast timers
+- **WHEN** any of the nineteen converted mounted-view specs (such as
+  `web/tests/jsDetectorsEditor.spec.ts`,
+  `web/tests/defectsUnifiedRegistry.spec.ts`,
+  `web/tests/filterGroupsEditor.spec.ts`, or
+  `web/tests/ui/modalContainment.spec.ts`) runs under high load or with
+  inter-cell latency spanning the 3500 ms, 6000 ms, or 8000 ms toast TTLs
+- **THEN** each cell's `afterEach` unmounts its wrappers and drains its
+  own Pinia via `drainToasts` before restoring real timers, zero orphaned
+  dismissal timers survive into later cells, and every toast read, write,
+  or absence assertion reads the mount's own Pinia via `toastsOf` /
+  `piniaOf`
 

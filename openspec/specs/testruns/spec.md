@@ -14,9 +14,7 @@ reorganization); requirement wording is unchanged.
 - `run-verdict` — 4 requirements — defect-aware verdict derivation and its surfacing
 - `case-collaboration` — 4 requirements — case comments, membership and the per-case change log
 - `case-layer` — 2 requirements — case aggregates and the reconcile drift guard
-
 ## Requirements
-
 ### Requirement: Hide is the reversible flag on three granularities
 The system SHALL provide a reversible hide flag on test runs, test
 results and test cases: `hidden`, `hidden_by`, `hidden_at`,
@@ -35,6 +33,7 @@ anchored at `hidden_at`. Unhiding SHALL clear all five columns
 
 - **WHEN** a caller issues `DELETE /testruns/{id}` (or passes purge=true)
 - **THEN** the entity is hidden immediately (202 answered) and its raw artifacts and rows are removed only by the retention GC pass once the grace window has passed; an unhide before then cancels the deletion entirely
+
 ### Requirement: Hidden entities vanish from every statistic
 Hidden runs, results and cases SHALL be excluded from lists, RSQL
 queries, facets, suggestions, properties, metrics history, dashboards,
@@ -53,6 +52,7 @@ surfaces.
 
 - **WHEN** a result is hidden after its failure minted a suggestion
 - **THEN** the triage queue no longer surfaces that suggestion, and the consumer skips hidden results permanently
+
 ### Requirement: The ?show=hidden maintainer view
 Principals carrying `project-settings:write` in a project (the maintainer/admin role bundles) MAY pass `?show=hidden` to list and read hidden entities, each row carrying its flag block (`hidden`, `hiddenBy`, `hiddenAt`, `hiddenReason`, `purge`). For every other principal the parameter SHALL be
 ignored (the ordinary view). Internal consumers (metrics history, dashboards, snapshot
@@ -62,6 +62,7 @@ export, report synthesis) SHALL NOT have a show-hidden mode.
 
 - **WHEN** a viewer-role principal requests `?show=hidden`
 - **THEN** hidden entities remain absent and their detail endpoints answer 404
+
 ### Requirement: Hiding a result re-derives the parent run's counters
 Hiding or unhiding a RESULT SHALL re-derive the parent run's stored
 counters through the existing verdict seam: live runs recompute
@@ -82,6 +83,7 @@ and emit an SSE event.
 
 - **WHEN** a result is hidden in run A
 - **THEN** run B's stored counters, verdict and snapshots remain byte-identical
+
 ### Requirement: Hidden cases resurrect on new ingest
 A hidden case that appears in a NEW ingest result SHALL auto-unhide
 (resurrect) inside the ingest transaction, audited with actor=system.
@@ -93,6 +95,7 @@ per the existing supersede rules.
 
 - **WHEN** a case hidden as obsolete appears in a new run's results
 - **THEN** the case is visible again immediately and the audit log records actor=system, action testcase.resurrect
+
 ### Requirement: The removed-tests facet
 The case list SHALL surface "not seen in N days" as a computed facet:
 each case whose maintained (hidden-aware) last_seen predates the
@@ -104,6 +107,7 @@ days; `0` disables the facet. It is never a state change.
 
 - **WHEN** a case's last visible result is older than the project's stale window
 - **THEN** the case list row carries the stale facet and the envelope states the window in days
+
 ### Requirement: Hidden flags survive rebuilds
 Hidden flags are DECISION state: the state snapshot SHALL carry them
 (runs, results, cases) with their purge markers, bounded by a cap; the
@@ -118,6 +122,7 @@ construction (their raw is gone).
 
 - **WHEN** a snapshot with one hidden result imports into a fresh, re-ingested database with identical deterministic ids
 - **THEN** the flag columns are restored byte-for-byte and the run's counters equal their pre-snapshot post-hide values
+
 ### Requirement: Purge rides the retention ladder
 The GC pass SHALL treat purge-marked entities as expired for every tier
 they occupy — attachments, raw objects, result rows, run rows, and
@@ -130,6 +135,7 @@ report cases deleted.
 
 - **WHEN** a run is hidden with purge intent and the grace window passes
 - **THEN** the next GC pass tombstones its attachments, deletes its raw objects, then its result and run rows — and within the grace window nothing is removed
+
 ### Requirement: Scope bundles carry the hiding scopes
 The project-role bundles SHALL include `testcases:hide` at editor and
 above (a case is a triage object) and `testruns:hide` at maintainer and
@@ -141,6 +147,7 @@ carry them only by explicit grant.
 #### Scenario: Hide endpoints enforce the bundled scopes
 - **WHEN** a principal calls the hide, unhide or DELETE endpoints
 - **THEN** testcases:hide is enforced at editor and above and testruns:hide at maintainer and above, and an API key carries them only by explicit grant
+
 ### Requirement: Per-project gate policies of ordered rules
 
 A project SHALL carry at most one gate policy: an ordered list of
@@ -165,6 +172,7 @@ lists; the whole list SHALL be replaced atomically by one PUT.
 
 - **WHEN** a DELETE removes the policy
 - **THEN** subsequent runs finish without a gate outcome, and runs that already carry one keep it
+
 ### Requirement: Gates evaluate inside the finish transaction
 
 Gate evaluation SHALL run inside the same transaction as the verdict
@@ -201,6 +209,7 @@ evaluation.
 
 - **WHEN** a policy at an operator-raised `max_rules` produces more than 100 violated or skipped rules at finish
 - **THEN** the stored result carries the first 100 detail entries of each list and notes the dropped counts, and the `gate.outcome` event's `violatedCount`/`skippedCount` are the true totals
+
 ### Requirement: Metric rules read the run-anchored aggregates
 
 Metric rules SHALL be evaluated against the run's per-key mean over
@@ -236,6 +245,7 @@ it is `higher`.
   no live carrier remains
 - **THEN** the rule is skipped with a reason naming the purge (the run-purged state),
   not the first-run reason
+
 ### Requirement: Outcomes surface on every read plane
 
 The run payload (finish response, detail, list rows) SHALL carry the
@@ -261,6 +271,7 @@ upsert-by-key like every other section.
 
 - **WHEN** the project plane is exported and re-imported
 - **THEN** the gate policy travels in the `gates` section and applies identically
+
 ### Requirement: The rule cap is a deployment knob
 
 The server configuration SHALL expose `gates.max_rules`
@@ -272,6 +283,7 @@ environment, and the published JSON Schema.
 
 - **WHEN** a PUT carries more rules than the configured cap
 - **THEN** the write refuses with a 400 naming the cap
+
 ### Requirement: Defect-aware verdict derivation (single source of truth)
 The testRun verdict SHALL be derived from the run's failing results and
 their defect knowledge by one normative function: `passed` = zero
@@ -292,6 +304,7 @@ the result (occurrence) or linked to its case.
 
 - **WHEN** one failing result links only to a fixed defect (or nothing)
 - **THEN** the verdict is `failed` regardless of the other known fails
+
 ### Requirement: Snapshot at finish (history never rewrites)
 At the lifecycle=finished transition — explicit finish, implicit batch finish, and heartbeat-timeout finish alike — the verdict AND the `knownFails` / `newFails` counters SHALL be
 computed from the defect state at that exact moment, in the transition's transaction, and
@@ -316,6 +329,7 @@ values.
 
 - **WHEN** an explicit finish is called on an already-finished run
 - **THEN** no recompute happens and the stored snapshot is returned
+
 ### Requirement: Live knownFailsResolvedSince badge
 Current reads (run list, run detail, report status) SHALL expose
 `knownFailsResolvedSince`: the count of the run's fails that now link
@@ -328,6 +342,7 @@ closed before the finish never counts.
 - **WHEN** a run finished unstable and one of its defects later fixes
 - **THEN** reads report the stored `unstable` snapshot plus
   `knownFailsResolvedSince: 1`
+
 ### Requirement: Surfacing (rows, RSQL, SSE, report status)
 Run list/detail rows SHALL carry the per-status counters plus
 `knownFails` and `newFails`; the RSQL `verdict` field SHALL filter on
@@ -348,6 +363,7 @@ knownFailsResolvedSince).
 - **THEN** rows sort by severity — passed, then unstable, then failed
   (descending: failed first) — never by the accidental alphabetical
   order of the presented strings
+
 ### Requirement: Comments on test cases
 
 The platform SHALL provide comments on test CASES as relational rows
@@ -369,7 +385,16 @@ and the byte stream SHALL answer 404 — never fabricated bytes.
 Deleting a comment SHALL drop its attachment refs and decrement the
 ledger in the same transaction. Every comment mutation SHALL emit a
 `case.comment.*` outbox event in the mutation's transaction and write
-an append-only audit row targeting the case.
+an append-only audit row targeting the case. Comments created sequentially on one test case within the same unix
+millisecond, across a backward wall-clock step, sequentially across
+service instances, or after pre-existing comments SHALL preserve
+deterministic creation order — roots in creation order and each root's
+replies in creation order under the default oldest-first list, and
+roots reversed with each root's replies reversed under `order=desc` —
+never inverting on an identifier tie-break, while single-service
+same-millisecond bursts preserve their truthful wall-clock
+`created_at` without artificial forward timestamp drift
+(`fix-comments-lifecycle-id-tie`).
 
 #### Scenario: Editor comments, viewer reads
 
@@ -396,6 +421,15 @@ an append-only audit row targeting the case.
 - **THEN** the listing marks the attachment missing and the byte stream answers 404
 
 - **AND** when the comment itself is deleted, its refs drop and the ledger refcounts decrement in the same transaction
+
+#### Scenario: Same-millisecond comments keep creation order
+
+- **WHEN** two or more comments (roots or replies) are created sequentially on one test case within the same unix millisecond, across a backward wall-clock step, or sequentially across two service instances
+
+- **THEN** the chronological list returns roots in creation order and each root's replies in creation order (oldest first), and `order=desc` returns roots in reverse creation order with each root's replies in reverse creation order, never inverting on an identifier tie-break
+
+- **AND** single-service same-millisecond bursts preserve their wall-clock `created_at` without artificial forward timestamp drift
+
 ### Requirement: Case membership and responsibility
 
 The platform SHALL provide per-case membership rows referencing the
@@ -434,6 +468,7 @@ by a set filter SHALL refuse with a clear 400.
 - **WHEN** the cases list is filtered `owner==<userId>` or `member=in=(a,b)`
 
 - **THEN** only cases carrying those members answer, and `owner!=<userId>` returns every case NOT owned by that user including owner-less ones
+
 ### Requirement: Per-case change log over the audit plane
 
 The platform SHALL render one chronological change log per case,
@@ -473,6 +508,7 @@ deleted comment bodies never match).
 - **WHEN** the changelog (or comments, members, attachment bytes) is requested for a case that does not exist or lies outside the caller's standing visibility boundary
 
 - **THEN** every surface answers the same 404 as a missing case — reads and writes alike, never an existence oracle
+
 ### Requirement: Collaboration respects the visibility boundary
 All case-collaboration surfaces — comment reads and writes, attachment byte streams, membership reads and writes, and the changelog — SHALL apply
 the case-visibility boundary the cases surface applies: a case visible only in runs outside
@@ -486,6 +522,7 @@ unfiltered surfaces.
 - **THEN** each request answers 404, identical to an unknown case
 
 - **AND** the same requests for an im910-run case succeed, while a bounded editor's write against the hidden case also answers 404
+
 ### Requirement: Case aggregates
 The system SHALL maintain per-case aggregates (flaky%, duration p50/p95, last_seen,
 status-change history) updated incrementally on ingest and test run finish, per the spec-01
@@ -494,6 +531,7 @@ flaky definition.
 #### Scenario: Flaky percentage
 - **WHEN** a case shows differing retry statuses in 3 of its last 30 test runs
 - **THEN** its flaky% reflects 10% under the trailing-window definition
+
 ### Requirement: Reconcile drift guard
 A nightly reconcile SHALL recompute aggregates and report drift; unexplained drift raises
 a warning rather than silently rewriting history.
@@ -501,3 +539,4 @@ a warning rather than silently rewriting history.
 #### Scenario: Incremental drift
 - **WHEN** incremental maintenance diverges from recompute beyond epsilon
 - **THEN** the reconcile job reports the drift and emits a warning metric
+
