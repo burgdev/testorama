@@ -77,7 +77,32 @@ routes while recording the request's `User-Agent`
 (`fix-test-mechanics-batch-4`: `cmd/testorama/*_test.go`,
 `cmd/devtool/seed_scratch_test.go`). A journey
 and a visual test SHALL run against the recipe's scratch server with
-one worker and no retries.
+one worker and no retries. A server integration test that asserts read-only handler behaviour by
+bracketing unfiltered whole-table row counts (`audit_log`,
+`event_outbox`, and mutation tables) plus row checksums (`d0Snapshot`
+and `d0Settle` in `internal/server/it_defectview_d0_test.go`, booted
+through `newTriageEnvRaw` in `internal/server/it_triage_test.go`) SHALL
+boot its server with `config.RoleAPI` (so `ops.Registry` background
+maintenance jobs such as `analytics-rollup`, `audit-prune`,
+`state-snapshot`, `usage-refresh`, `milestone-pull`, `quota`, and `gc`
+never start and cannot write `job.run` audit rows or `job.finished`
+outbox events across the bracket) while keeping `triage.Consumer` live
+and `d0Snapshot` completely unfiltered, with `d0Settle` asserting
+`RunsJobs() == false` up front (`fix-test-mechanics-batch-6`).
+Route-table tenancy, isolation, and RBAC matrices (`foreignMatrixRows`
+in `internal/server/it_foreign_id_matrix_test.go`, shared by
+`TestForeignIDMatrixIT` and `TestSecurityTenancyMatrixPostgres`, plus
+`sweepBodies` in `internal/server/it_security_sweep_internal_test.go`,
+shared by `TestSecuritySweepForeignProjectIsolation`,
+`TestOrgsCrossOrgRouteSweep`, and `TestRBACRouteTableRoleColumns`)
+SHALL NOT depend on live public DNS hostnames such as `example.com` in
+remote-import or schedule probe URLs: every such probe body SHALL carry
+a literal IP host (zero DNS), using non-private RFC 5737 documentation
+IP literals (such as `198.51.100.1`) for parameterized ownership probes
+and private loopback literals (such as `127.0.0.1:1`, synchronously
+SSRF-refused before enqueue) for non-parameterized project-enqueue
+probes (`POST /remote-import`, `POST /schedules`), pinned by in-test
+literal-IP guards (`fix-test-mechanics-batch-6`).
 
 #### Scenario: An integration test boots its own world
 - **WHEN** an integration test needs a server, a database or storage
@@ -139,6 +164,32 @@ one worker and no retries.
   un-allowlisted bind-and-close server boots, and test stubs return
   `404` recording `User-Agent` on unknown routes so no stray probe can
   false-green a neighbour or poison another package's stub
+
+#### Scenario: Read-only snapshot brackets run on an API-role server without filtering audit or outbox rows
+- **WHEN** `TestDefectD0CaseRuns` or `TestDefectD0PatternPreview` runs
+  under saturated parallel `-race` shards past the 5 s and 15 s
+  `ops.Registry` boot and poll windows
+- **THEN** `newTriageEnvRaw` boots `config.RoleAPI` (`RunsJobs() == false`),
+  `d0Settle` fails fast if `RunsJobs()` is true and drains
+  `triage.Consumer` before bracketing, zero background `job.run` or
+  `job.finished` rows can race the read-only bracket, and `d0Snapshot`
+  remains completely unfiltered so any rogue `audit_log`,
+  `event_outbox`, or `defects` write inside `handleDefectCaseRuns` or
+  `handleDefectPatternPreview` reds deterministically
+
+#### Scenario: Tenancy, isolation, and RBAC matrix probes carry DNS-free IP literals without enqueueing outbound fetches
+- **WHEN** `TestForeignIDMatrixIT`, `TestSecurityTenancyMatrixPostgres`,
+  `TestSecuritySweepForeignProjectIsolation`, `TestOrgsCrossOrgRouteSweep`,
+  or `TestRBACRouteTableRoleColumns` runs offline or during a host DNS
+  outage
+- **THEN** every remote-import and schedule probe URL in
+  `foreignMatrixRows` and `sweepBodies` carries a literal IP host (zero
+  DNS): parameterized ownership probes use a non-private RFC 5737 IP
+  literal (`198.51.100.1`, admitted by `netguard.Guard`), project-level
+  enqueue probes (`POST /remote-import`, `POST /schedules`) use a
+  private loopback literal (`127.0.0.1:1`, synchronously SSRF-refused
+  before job enqueue so authorized RBAC legs never open outbound
+  sockets), and in-test guards pin both classes
 
 ### Requirement: No oracle waits on a transient state
 
