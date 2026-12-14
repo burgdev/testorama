@@ -1,0 +1,17 @@
+bin/
+docs/
+openspec/
+.git/
+.github/
+**/*_test.go
+node_modules/
+web/node_modules/
+web/dist/
+_work/
+.demo/
+.parity/
+.journey/
+_site/
+.tmp-ci/
+*.db
+*.log

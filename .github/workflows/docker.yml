@@ -1,0 +1,256 @@
+# Docker builds (openspec: add-ci-release, add-ci-build-labels):
+#   - PRs carrying BUILD:docker get a build-only check (no registry push,
+#     no auth) — reviewers see the image build without registry pollution.
+#   - main pushes refresh ghcr.io/<repo>:edge (multi-arch amd64+arm64)
+#     only when the merged PR carried BUILD:docker (resolved via the
+#     GitHub API, wodore pattern) — workflow_dispatch with add_edge is
+#     the manual fallback.
+#   - Release tags (vX.Y.Z / vX.Y.Z-rc.N) come from release.yml, not here.
+# The serverless flavor (ghcr.io/<repo>-srv, Dockerfile.srv — openspec
+# add-serverless-deploy task 7) rides the same three paths: the PR
+# build-only check, the :edge push here, and the vX.Y.Z/X.Y/latest
+# tags from release.yml's docker job.
+name: docker
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review # a draft PR labeled BUILD:docker builds on publish
+      - labeled
+  workflow_dispatch:
+    inputs:
+      add_edge:
+        description: >-
+          Build and push the :edge image even though this run is manual
+        required: true
+        type: boolean
+        default: false
+
+# One build per ref at a time: a superseded PR build cancels, pushes to
+# main queue up (they are rare and order-independent).
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  # Build-only check on labeled PRs — no login, push: false, same
+  # multi-arch matrix as edge so the check reflects what would ship.
+  pr:
+    if: >-
+      github.event_name == 'pull_request' &&
+      !github.event.pull_request.draft &&
+      contains(github.event.pull_request.labels.*.name, 'BUILD:docker')
+    runs-on: ubuntu-latest
+    # Cold native multi-arch (linux/amd64+arm64) build of all 3 images
+    # measured 8.56m locally (server 4.57m + ui 2.04m + srv 1.95m); x2.0
+    # 2-vCPU ceiling = ~17.1m (4-vCPU public ~13m); x2.6 margin -> 45m.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # v4.4.1 — no QEMU needed: every build stage across Dockerfile,
+      # Dockerfile.srv, and docker/Dockerfile.ui pins --platform=$BUILDPLATFORM
+      # (Go cross-compiles via GOARCH=${TARGETARCH:-amd64}; Node and the
+      # nginx -t ship-check run once natively), and the final distroless/nginx
+      # stages only pull their target-arch base and COPY outputs.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      # v6.2.0 — type=edge would tag; a raw sha tag is enough for a check
+      - id: meta
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}
+          tags: |
+            type=sha
+      - name: Short SHA for the VERSION build-arg
+        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0 (push: false is the whole point of this job)
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=pr-${{ env.SHORT_SHA }}
+
+      # UI image build-only check (ghcr.io/<repo>-ui) — same gate, same
+      # platforms; the web build is arch-independent but nginx base is
+      # multi-arch so the matrix reflects what ships.
+      - id: meta-ui
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-ui
+          tags: |
+            type=sha
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: docker/Dockerfile.ui
+          platforms: linux/amd64,linux/arm64
+          push: false
+          tags: ${{ steps.meta-ui.outputs.tags }}
+          labels: ${{ steps.meta-ui.outputs.labels }}
+
+      # Serverless flavor build-only check (ghcr.io/<repo>-srv,
+      # Dockerfile.srv at the repo root — openspec add-serverless-deploy
+      # task 7): same gate, same platforms; the Dockerfile's build
+      # overlay strips the SPA embed, so the check reflects the flavor
+      # that ships.
+      - id: meta-srv
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-srv
+          tags: |
+            type=sha
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.srv
+          platforms: linux/amd64,linux/arm64
+          push: false
+          tags: ${{ steps.meta-srv.outputs.tags }}
+          labels: ${{ steps.meta-srv.outputs.labels }}
+          build-args: |
+            VERSION=pr-${{ env.SHORT_SHA }}
+
+  # Resolve whether this main push (or manual dispatch) should build the
+  # edge image — a tiny job so the whole build can be skipped cleanly.
+  edge-gate:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # listPullRequestsAssociatedWithCommit
+    outputs:
+      build: ${{ steps.gate.outputs.build }}
+    steps:
+      - name: Resolve BUILD:docker on the merged PR (or add_edge input)
+        id: gate
+        # v9.0.0
+        uses: >-
+          actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          script: |
+            // Manual runs take the add_edge input — the fallback path
+            // for direct pushes to main (no PR to resolve labels from).
+            if (context.eventName === 'workflow_dispatch') {
+              const add = context.payload.inputs.add_edge;
+              const build = add === true || add === 'true';
+              console.log(`add_edge=${add} -> build=${build}`);
+              core.setOutput('build', String(build));
+              return;
+            }
+            // Push to main: find the PR merged as this commit (the
+            // squash-merge title carries "(#N)"), then its labels.
+            const { data: prs } = await github.rest.repos
+              .listPullRequestsAssociatedWithCommit({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                commit_sha: context.sha
+              });
+            const has = prs.some(pr =>
+              pr.labels.some(label => label.name === 'BUILD:docker')
+            );
+            console.log(`Found ${prs.length} PR(s) for commit ${context.sha}`);
+            console.log(`Has BUILD:docker label: ${has}`);
+            core.setOutput('build', String(has));
+
+  edge:
+    needs: edge-gate
+    if: needs.edge-gate.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    # Same 3 native multi-arch builds (~17m 2-vCPU / ~13m 4-vCPU) + ~2-3m
+    # ghcr push (~20m worst-case) x2.5 margin -> 50m.
+    timeout-minutes: 50
+    permissions:
+      contents: read # checkout
+      packages: write # push edge images to ghcr
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # v4.4.1 — no QEMU needed: all build stages pin --platform=$BUILDPLATFORM
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # v6.2.0 — single :edge tag, wodore add_edge_tag style
+      - id: meta
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}
+          tags: |
+            type=edge,branch=main
+      # Edge images report a real version too: edge-<short sha> (release
+      # images get the strict tag via release.yml's VERSION build-arg).
+      - name: Short SHA for the edge VERSION build-arg
+        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=edge-${{ env.SHORT_SHA }}
+
+      # UI image edge (ghcr.io/<repo>-ui:edge) — no VERSION arg; the
+      # image is nginx+dist, version comes from the server it talks to.
+      - id: meta-ui
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-ui
+          tags: |
+            type=edge,branch=main
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: docker/Dockerfile.ui
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-ui.outputs.tags }}
+          labels: ${{ steps.meta-ui.outputs.labels }}
+
+      # Serverless flavor edge (ghcr.io/<repo>-srv:edge) — same tag
+      # policy as the main and UI images; VERSION is edge-<short sha>
+      # like the main image (the binary reports a real version).
+      - id: meta-srv
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-srv
+          tags: |
+            type=edge,branch=main
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.srv
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-srv.outputs.tags }}
+          labels: ${{ steps.meta-srv.outputs.labels }}
+          build-args: |
+            VERSION=edge-${{ env.SHORT_SHA }}

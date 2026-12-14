@@ -1,0 +1,14 @@
+# engine/build/.clangd — the cross-compile boundary.
+#
+# engine_shim.c compiles ONLY under the vendored wasi-sdk clang
+# (target wasm32-wasip1) with -I$QUICKJS_SRC — see build.sh, the
+# reproducible recipe, and ../README.md. quickjs.h and the wasm-only
+# clang attributes (import_module/import_name/export_name) do not
+# exist for the host toolchain, so host-clangd findings for this
+# file are false positives by construction; the real compile gate
+# is build.sh (its output is checksum-pinned and asserted by
+# internal/script/imports_test.go).
+CompileFlags:
+  Add: [-I..]
+Diagnostics:
+  Suppress: ["*"]

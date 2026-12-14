@@ -1,0 +1,641 @@
+# web-ui-settings Specification
+
+## Purpose
+
+The settings system: the deployment, project and user planes with stated-source resolution, the traceability sources, and the settings-backed template engine for links.
+
+## Source capabilities
+
+Merged from the named capability specs (the 2026-11 topic
+reorganization); requirement wording is unchanged.
+
+- `requirements-sources` — 7 requirements — traceability sources, named, multi-entry, two-plane
+- `settings-planes` — 6 requirements — the settings planes, label registry, template variables, export/import
+- `link-templates` — 2 requirements — the settings-backed link template engine — secondary: the scheme allowlist is a security law
+## Requirements
+### Requirement: Traceability sources are named, multi-entry, two-plane
+The single per-project extraction config row is REPLACED by a named sources list (`requirement_sources`): each source carries a name, `labelName`, `linkType` (independent toggles — empty disables that seam), `keyPattern`, `urlTemplate`, `enabled` and `position`. Source names SHALL be
+unique within their plane (global or project) and duplicated names SHALL be refused with
+409. Positions SHALL order the list within a plane; equal positions are legal and resolve
+deterministically by (position, name). All CRUD rides the API with the full-replace patch
+semantics (`name` + the four extraction fields; `enabled`/`position` optional — nil keeps
+the current value).
+
+#### Scenario: Duplicate name in one plane refuses
+
+- **WHEN** a source named `prs` exists in the global plane and another `prs` is created there
+- **THEN** the create answers 409 with rename guidance, and the second project-plane `prs` (a different namespace) still succeeds
+
+#### Scenario: Position collisions stay deterministic
+
+- **WHEN** two project sources both sit at position 7 (a drag-and-drop mid-flight)
+- **THEN** the list orders them by (position, name) — `alpha` before `beta` — never arbitrarily
+
+### Requirement: The global plane is the base list projects inherit
+
+A global-plane source list SHALL exist (`/api/v1/config/requirements-sources`,
+admin config scopes). The project view
+(`GET /projects/{p}/requirements/sources`) SHALL list every global
+source with `origin: global` (provenance) plus the project's own
+sources (`origin: project`), ordered global-first then project, each
+plane by (position, name) — the same order the extraction engine walks.
+
+#### Scenario: Inheritance is visible with provenance
+
+- **WHEN** a project with one own source reads its sources list while two global sources exist
+- **THEN** the list carries three entries: the two globals first (origin `global`), then the project's own (origin `project`)
+
+### Requirement: Projects hide or add — never modify a global
+
+A project SHALL add its own sources freely, and its ONLY power over a
+global source SHALL be hiding it for this project (and un-hiding).
+PATCH or DELETE of a global source id on the project plane SHALL be
+refused 409 with guidance pointing at the hide and the global plane.
+Hiding SHALL be idempotent and only valid for global ids (a project
+source refuses 400 — disable or delete it instead); un-hiding a
+missing hide SHALL answer the honest 404. Hiding a nonexistent or
+project-plane source SHALL NOT create hide rows.
+
+#### Scenario: The never-modify rule is enforced
+
+- **WHEN** a project-scoped caller PATCHes or DELETEs a global source id through the project routes
+- **THEN** the write answers 409 with hide guidance, and the global source is byte-identical
+
+#### Scenario: A hide of a nonexistent source 404s
+
+- **WHEN** a hide is posted for an id that is no source at all, or for a project-plane source
+- **THEN** the nonexistent id answers 404 and the project-plane id answers 400; no hide row exists
+
+### Requirement: Default-empty — extraction never runs silently
+
+A fresh installation SHALL seed no sources: a new project extracts
+nothing until a source exists (global inherited or project-owned). The
+00025 upgrade migration SHALL migrate every legacy config row to ONE
+project source named `requirement` carrying the row's fields verbatim,
+seed the implicit default (label + link `requirement`) as an explicit
+global source ONCE — only when projects exist (fresh installs seed
+nothing) — and hide that global for every project that had a config
+row. The extraction seams (labels + links, reconciliation, scan notes)
+SHALL behave identically across the upgrade for every project.
+
+#### Scenario: Fresh install is default-empty
+
+- **WHEN** the migrations apply to an empty database and a new project ingests results carrying `requirement` labels
+- **THEN** no requirement is provisioned and no code link is created — the effective source list is empty
+
+#### Scenario: Upgrade preserves single-source semantics per project
+
+- **WHEN** a project had an explicit config row (label `story`, pattern `S(\d+)`) and ingests a result carrying both a `story=S007` and a `requirement=REQ-42` label
+- **THEN** only `S007`'s key extracts (g1 rule) — the seeded global default stays dark for that project via its migration hide, exactly the pre-upgrade behavior
+
+#### Scenario: Row-less projects inherit exactly the default
+
+- **WHEN** a project had no config row on the legacy deployment
+- **THEN** after the upgrade its effective list is exactly the seeded global `requirement` source — the same single-source world as before
+
+### Requirement: The engine walks the effective source list
+
+Requirement extraction at ingest SHALL read the project's EFFECTIVE
+source list: enabled global sources not hidden by the project, then
+the project's own enabled sources, each plane ordered by (position,
+name, id). Claims from all sources union — the FIRST effective source
+to claim a key owns its capture groups and URL template. A disabled
+(`enabled = 0`) source SHALL be skipped entirely; a source with both
+seams empty is inert. Reconciliation (present → upsert code link +
+provision stub; absent → delete the code link) and scan notes keep
+their existing semantics per source.
+
+#### Scenario: Hiding a global reconciles its claims away
+
+- **WHEN** a global source extracted a claim and the project then hides it
+- **THEN** the next ingest touching that case deletes the source='code' link (the stub survives, enrichable) while manual/import links stay untouched
+
+### Requirement: The single-config surface is a compat layer
+
+`GET/PUT /projects/{p}/requirements/config` SHALL stay mounted for the
+shipped UI: GET answers the FIRST effective source's fields — zero
+config when the effective list is empty — and PUT upserts the
+project-plane source named `requirement` AND hides the global
+`requirement` default when present, preserving the old contract that
+an explicit row IS the extraction (never row-plus-default). The
+named-sources surface supersedes it.
+
+#### Scenario: The compat PUT replaces, never adds
+
+- **WHEN** the seeded global `requirement` default is visible for a project and the compat PUT stores a custom config
+- **THEN** the project's effective extraction is exactly the PUT body — the global default is hidden in the same transaction
+
+### Requirement: Settings export/import carries the sources world
+
+The project-plane settings export SHALL carry the project's own
+sources (`requirement_sources`, portable by name) and the hidden
+global NAMES (`requirement_hidden`) — never instance ids; globals
+themselves are not project data. Import SHALL upsert sources by name,
+resolve hidden names against the target deployment's global plane
+(unknown names warn and skip), and still accept the legacy
+`requirements_config` section by mapping it to the project
+`requirement` source + the default hide. A document carrying both
+sections SHALL warn that sources win.
+
+#### Scenario: The hide round-trips by name
+
+- **WHEN** a project export with one hidden global named `base` imports into a fresh project on a deployment whose global plane has a `base`
+- **THEN** the import preview counts one `requirement_hidden.add` and the applied project hides exactly that global
+
+#### Scenario: Legacy docs still import
+
+- **WHEN** a pre-sources export document (`requirements_config` only) imports
+- **THEN** the project's `requirement` source carries the legacy fields and the global default is hidden — the 00025 mapping, re-applied
+
+### Requirement: Three settings planes with stated-source resolution
+The platform SHALL store settings on three planes — global (admin runtime
+settings + template vars), project (a per-project KV plus the surfaces the
+requirements change started: extraction config, metrics settings, label
+registry, filter groups, project vars) and user (per-principal preferences
+server-side) — and every effective-settings read SHALL resolve overlapping
+keys in the order user > project > global > built-in default, stating each
+value's source.
+
+#### Scenario: Resolution order
+- **WHEN** a principal carries a theme pref, the project sets density, and a global `ui.theme` settings row exists
+- **THEN** the effective read answers theme from `user`, density from `project`, and a theme-less principal answers `global` — never silently merged
+
+#### Scenario: User prefs are self-service
+- **WHEN** any authenticated principal reads or writes /api/v1/me/prefs
+- **THEN** only its own row is reachable (no scope widens or narrows it) and unauthenticated calls refuse with 401
+
+### Requirement: Label-kind registry with ingest discovery
+The platform SHALL keep a per-project label-kind registry — display name,
+order, and independent usage toggles (tree grouping / metadata / filter
+facet) plus a hidden kill switch — preseeded with the Allure vocabulary,
+and ingest SHALL auto-register unknown label kinds as draft entries that
+stay hidden from facets and group_by options until an operator confirms
+them; discovery never rewrites existing rows.
+
+#### Scenario: Draft noise control
+- **WHEN** an upload carries a never-seen label kind
+- **THEN** it appears in the registry as `draft` (below the fold) and is absent from group_by options and facets until confirmed
+
+#### Scenario: Defaults never materialize
+- **WHEN** an upload carries standard kinds (suite, epic, package…)
+- **THEN** no registry rows are written — the code-level defaults answer until an operator edits one (the edited kind materializes as status `default`)
+
+### Requirement: Grouped saved filters
+SavedFilter SHALL carry a group and an order within the group; filter
+groups SHALL be persisted and editable through the project settings
+surface (rename follows the filters carrying the name, delete ungroups
+them), and saved-filter suggestions SHALL report the filter's group.
+
+THE MEMBERSHIP IS THE GROUP's NAME (openspec
+fix-filter-group-membership-persist: the Settings' Filters section wrote
+it as a scope group and it never persisted). The Settings' Filters
+section SHALL assign a saved filter to a filter group by writing the
+group's name (`group`) and read the membership off the same field,
+never off the scope group (`groupId`, auth-tenancy "Saved-filter scoping
+and per-viewer favorites"); the member chip SHALL be the server's stored
+row, never a local guess, and a success note SHALL be spoken only when
+the write's answer carries the membership asked for: the group's name
+after an assign, a row carrying no group after an unassign (an answer
+carrying no row speaks the error). A filter whose group names
+no filter group SHALL stay reachable in the ungrouped list. The chip's
+remove is an icon-only square trigger: its hit area SHALL stand at least
+24 by 24 on a fine pointer and 44 by 44 under a coarse pointer by the
+house's floor (STYLEGUIDE "A11y floors"), and the group row and its chip
+lines SHALL stand far enough apart that no later row or line eats that
+extension.
+THE ROW's OWN THREE VERBS ARE ONE UNIT (openspec fix-narrow-tier-overflow:
+at 390 the row split them across two lines and they hit 24 by 24). The
+group row SHALL hold its three icon verbs (Move up, Move down, Delete
+group) in one container that carries the row's right alignment by its
+own auto margin, so the three wrap onto a line together or stand
+together, never split; under a coarse pointer each SHALL stand 44 by 44
+by its own box (design-system, "The coarse-pointer floor reaches the
+named sites"); on a fine pointer each keeps its 24 by 24 box.
+
+EDIT RIGHTS GATE GROUP ASSIGNMENT IN THE EDITOR (openspec
+fix-product-follow-ups-batch-3, item 5: the Ungrouped assign select was
+rendered for shared filters a non-maintainer could not edit, leading to
+a doomed 403 on pick, and the web `SavedFilter` type lacked `groupId`
+and `owner`). The web `SavedFilter` type (`web/src/api/types.ts`) SHALL
+declare optional `groupId` and `owner` fields matching the Go and
+OpenAPI schemas. `FilterGroupsEditor` SHALL determine per-filter edit
+rights mirroring `auth-tenancy`'s `FilterViewer.edits` (admin and
+none-mode anonymous edit all; `scope === 'personal'` is editable by its
+owner matching `myActor`; `group`, `project`, or omitted scope requires
+`canMaintainProject`; an absent/unloaded auth profile fails closed). The
+editor SHALL render the Ungrouped assign select (`NSelect`) and the
+member chip's remove trigger (`member-x`) ONLY for filters the viewer
+can edit; non-editable ungrouped filters SHALL render a quiet read-only
+caption ("Maintainer role required") with no select, and non-editable
+member chips SHALL render without a remove trigger.
+
+#### Scenario: Rename follows
+- **WHEN** a group is renamed on the settings surface
+- **THEN** every saved filter carrying the old name moves with it
+
+#### Scenario: The membership persists through the Settings surface
+- **WHEN** a viewer who may edit a saved filter picks a filter group for it in the Settings' Filters section, then reloads the page
+- **THEN** the filter lists among that group's filters on a member chip and has left the ungrouped list, with its scope as it was; removing the chip clears the name and returns the filter to the ungrouped list after a reload; on the tip the write answers 200 and the filter returns to the ungrouped list after the reload
+
+#### Scenario: A write that stored no membership speaks no success
+- **WHEN** an assignment's write is answered without the membership, an unassign's write is answered with the group still on the row, or either is refused
+- **THEN** no chip is painted or removed, the filter stays where it was and the note is an error; on the tip the assign paints the chip and both notes speak success whatever the answer
+
+#### Scenario: The chip's remove at the phone tier
+- **WHEN** the Settings' Filters section holds member chips at 390 with touch, one group's chips wrapping onto a second line among them
+- **THEN** each chip's remove hits at least 44 by 44 (walked from its centre while the hit stays inside it), on the wrapped lines too, each group row stands at least 44 tall, and a real tap just inside the remove's edge removes the membership; at 1440 with a mouse each remove hits at least 24 by 24 and the chip's painted box is as written; on the tip the remove hits 12 by 15
+
+#### Scenario: The group row's verbs at the phone tier
+
+- **WHEN** the Settings' Filters section holds groups of one, two, three and five members at 390 with touch on
+- **THEN** every row shows its three verbs on one line, right-aligned, each hit at least 44 by 44, and the row's height grows only by the verbs' line (measured: 148 to 168 for five and three members, 72 to 124 for two, 73 to 92 for one); on the tip the one-member row with a wide chip put Delete alone on a second line and every verb hit 24 by 24
+
+#### Scenario: Non-editable filters offer no Ungrouped select or chip remove
+
+- **WHEN** a developer without `project-settings:write` opens the Settings' Filters section holding their own `personal` filter alongside a `project` filter and a `group` filter (both ungrouped and assigned to a display group), or when the auth profile is absent
+- **THEN** the developer sees the Ungrouped assign select and chip remove ONLY on their own `personal` filter, sees the read-only caption ("Maintainer role required") with no select on the ungrouped `project` and `group` filters, and sees no remove button on shared member chips; a maintainer or admin sees selects and remove buttons on all editable filters (a foreign `personal` filter stays read-only to a non-admin maintainer), and an absent auth profile fails closed; dropping the `canEditFilter` gate exposes the doomed select on shared filters and reds the pin
+
+### Requirement: Project-scoped template variables
+Template variables SHALL resolve project > global at render time (the
+deployment-locked layer still wins over both); the global scope stays the
+existing table with unchanged behavior, and per-project CRUD refuses
+locked names.
+
+#### Scenario: Project override with global fallback
+- **WHEN** a project defines `gitlab_host` and the global scope also carries one
+- **THEN** that project's run links render the project value; other projects and a deleted project var fall back to the global value
+
+### Requirement: Versioned per-plane export and import
+Each plane SHALL export as one schema-versioned JSON document; import
+SHALL validate the document strictly (unknown keys, wrong plane or
+unsupported schema_version refused), preview a diff of what changes and
+what stays, and apply as an upsert-by-key (never deleting rows absent
+from the document); the global plane is admin-only and its import skips
+secret-shaped and deployment-locked names with warnings.
+
+#### Scenario: Honest refusal
+- **WHEN** an import document carries a top-level key this build does not know
+- **THEN** the import refuses with 400 naming the key — no partial apply
+
+#### Scenario: Preview never writes
+- **WHEN** an import runs with apply=false
+- **THEN** the response states every add/update and per-section keep counts, and nothing is written
+
+### Requirement: Four settings planes with stated-source resolution
+The platform SHALL store settings on four planes — global (admin
+runtime settings + template vars), space (a per-space KV covering the
+space's member projects; single-level project containers, `add-spaces`),
+project (a per-project KV plus the surfaces the requirements change
+started: extraction config, metrics settings, label registry, filter
+groups, project vars) and user (per-principal preferences server-side)
+— and every effective-settings read SHALL resolve overlapping keys in
+the order user > project > space > global > built-in default, stating
+each value's source. The seam SHALL treat the planes as a LIST
+(extensible by design). The space plane SHALL fill only member
+projects; an ungrouped project resolves user > project > global >
+built-in. The space KV surface SHALL be admin-bundled (`spaces:read` /
+`spaces:write`).
+
+#### Scenario: Resolution order
+- **WHEN** a principal carries a theme pref, the project sets density, the project's space sets `default_project`, and a global `ui.theme` settings row exists
+- **THEN** the effective read answers theme from `user`, density from `project`, `default_project` from `space`, and a theme-less principal answers `global` — never silently merged
+
+#### Scenario: Ungrouped skips the space plane
+- **WHEN** a project belongs to no space and the same key exists on the global plane
+- **THEN** the effective read answers `global` for that key (the space plane contributes nothing)
+
+#### Scenario: User prefs are self-service
+- **WHEN** any authenticated principal reads or writes /api/v1/me/prefs
+- **THEN** only its own row is reachable (no scope widens or narrows it) and unauthenticated calls refuse with 401
+
+### Requirement: Template engine with settings-backed variables
+The platform SHALL render `{ns.key}` templates over test run context with locked-vs-editable
+variable origins and an allowlisted env namespace, reporting unresolvable placeholders at
+save time, and SHALL expose configurable link templates whose rendered URLs surface on
+test runs and reports.
+
+#### Scenario: Commit link from properties
+- **WHEN** a test run carries props.git_hash and a template https://git/{var.gitlab_host}/{props.project}/-/commit/{props.git_hash} is configured
+- **THEN** test run detail and the report links block show the rendered URL; a test run without git_hash shows no broken link (optional placeholder)
+
+#### Scenario: Locked variable wins
+- **WHEN** gitlab_host is set both in TESTORAMA_VARS_FILE and via the API
+- **THEN** templates render the locked value and the API reports the entry locked: true, refusing API overwrite
+
+#### Scenario: Secrets never template
+- **WHEN** TESTORAMA_TEMPLATE_ENV includes a secret-shaped name
+- **THEN** it is refused from the {env.*} context regardless of the allowlist
+
+#### Scenario: One links.yaml, two surfaces
+- **WHEN** links.yaml carries run links (scope run) alongside triage prefill templates (scope test or defect)
+- **THEN** each surface skips the other's entries and both keep working from the same file
+
+#### Scenario: Issue templates share the engine
+- **WHEN** the tracker-integrations change ports prefill/issue templates onto the shared engine
+- **THEN** the engine is the single substitution surface (namespaces, filters, save-time validation); until then the triage prefill surface keeps its minimal substitution and is unaffected by run-link configuration
+
+### Requirement: Link scheme allowlist
+When a link template is saved, the server SHALL accept it only if its
+literal prefix (before the first variable) is a URL with an `http`,
+`https` or `mailto` scheme. When a template is rendered, the server
+SHALL drop any resulting link whose scheme is outside that allowlist,
+after variable substitution. A variable value therefore cannot turn a
+link into `javascript:`/`data:`. Links that are already stored and
+fail the rule SHALL be reported by `testorama doctor` (or an
+equivalent admin check) and rendered as text.
+
+#### Scenario: Script scheme on save
+- **WHEN** an admin saves the template `javascript:alert(1)`
+- **THEN** the API responds 400 naming the disallowed scheme
+
+#### Scenario: Scheme injected through a variable
+- **WHEN** the template `{props.link}` renders with
+  `props.link = "javascript:alert(1)"`
+- **THEN** the rendered link is omitted, and the value is available
+  only as text
+
+### Requirement: The fifth window in the policy vocabulary
+
+The fingerprint policy vocabulary SHALL accept `assertion_strict`
+as a primary-role builtin window on every validation surface — the
+enabled[] active set, the primary/match_type selectors, and the
+same-layer coherence law — identically on the triage parse and the
+settings KV write plane (the mirrored-vocabulary law: the two
+planes move in one change).
+
+#### Scenario: enabled[] carries the fifth window
+
+- **WHEN** a policy layer spells enabled: ["top", "bottom",
+  "assertion_strict"]
+- **THEN** the write validates (the accepted-list error text names
+  all five windows and the async families) and the resolver lands
+  the entry in the active windows, seeding its facts per the
+  active-set ruling
+
+#### Scenario: The coherence law covers it
+
+- **WHEN** a layer spells primary: "assertion_strict" beside an
+  enabled[] list that omits it
+- **THEN** the write is the honest 400 (the primary needs itself
+  active — the same-layer coherence law's mirror on both planes);
+  across layers the resolver extends storage so matching's needs
+  never fall out of the active set
+
+#### Scenario: suggest and fallback refuse it
+
+- **WHEN** a layer spells assertion_strict in suggest[] or as the
+  fallback
+- **THEN** the write is refused — suggest entries are routing hints
+  (message or async names only) and the fallback must be a
+  hole-free stored fact family (the four windows)
+
+#### Scenario: The legacy dialect spells it too
+
+- **WHEN** a layer spells match_type: "assertion_strict"
+- **THEN** it validates and parses into the detection structure's
+  primary 1:1 (the dialect law unchanged — one layer, one spelling)
+
+### Requirement: The policy editor lists registered plugin types with their state
+
+The detection policy editor SHALL offer every registered plugin type (whatever its state) from the candidates read in the per-role chains (matching type: primary-role types; suggestions: suggest-role types with their declared confidence; active types: all), SHALL render each row's state (`running`, `starting`, `down`, `disabled`, `conflict`, `unavailable`) and its `warning` text as untrusted escaped text, SHALL never offer a plugin type as the fallback, and SHALL keep the typed "Add a plugin type" entry for names no loaded plugin owns, labelled unregistered.
+
+#### Scenario: A running plugin type is selectable
+
+- **WHEN** the candidates list `plugin:failing-file` running with role primary
+- **THEN** the matching type select offers it and the active types list shows it with a running state
+
+#### Scenario: A disabled plugin type is honest
+
+- **WHEN** a stored policy enables a plugin type whose plugin is disabled
+- **THEN** the row shows the disabled state and the note that matching uses the built-in fallback
+
+#### Scenario: A suggest-role plugin type joins the ordered list
+
+- **WHEN** a plugin type has role suggest and confidence medium
+- **THEN** it can be added to the suggestions list, moved up and down, and shows its confidence
+
+#### Scenario: A warning is text
+
+- **WHEN** a plugin's warning contains angle brackets
+- **THEN** it renders literally as text, never as markup
+
+#### Scenario: A type nobody owns
+
+- **WHEN** the policy names `plugin:gone` and no loaded plugin owns it
+- **THEN** the row reads unregistered, remains removable, and the form still saves
+
+### Requirement: The editor states that custom patterns run first
+
+The detection policy editor SHALL show a read-only tier-0 note from the candidates read's `tier0` object, stating that the project's active custom patterns run before this chain and outrank it, with the active count, and SHALL NOT offer a custom pattern as a policy type.
+
+#### Scenario: The note with patterns
+
+- **WHEN** the project has three active custom patterns
+- **THEN** the note says custom patterns run first and names the count three
+
+#### Scenario: The note with none
+
+- **WHEN** the project has no active custom patterns
+- **THEN** the note is hidden or reads zero, and no layout shift occurs on load
+
+### Requirement: An inherited value states its plugin types' state
+
+The detection policy editor SHALL render, for every plugin type in a field's inherited (effective) value while that field is on Inherit, the same state chip as the Manual rows, the state's note in that field's context when the state is not running, and the plugin's warning for an enabled type, all read-only with no tick, reorder or remove controls, and SHALL resolve them from the same candidates read (unresolved while it is pending or failed, unregistered once it is in without the type).
+
+#### Scenario: A space policy names a disabled plugin
+
+- **WHEN** the project inherits a matching type `plugin:failing-file` from its space and that plugin is disabled
+- **THEN** the inherited value shows the Disabled chip and the note that matching uses the built-in fallback, with no control to change it
+
+#### Scenario: An inherited running type stays quiet
+
+- **WHEN** the project inherits an active types list naming a running plugin type with no warning
+- **THEN** the inherited value shows the Running chip and no note
+
+#### Scenario: Inherited before the read answers
+
+- **WHEN** the candidates read is pending or failed and the inherited value names a plugin type
+- **THEN** the type reads unresolved, never unregistered
+
+### Requirement: The JS-off note speaks only of JS types
+
+When JS detectors are switched off on the server, the detection policy editor SHALL word its note so that it claims only that ticked JS detector types are idle, and SHALL NOT claim that every ticked type is idle while a plugin type is ticked.
+
+#### Scenario: A plugin type is ticked while JS detectors are off
+
+- **WHEN** JS detectors are off on the server and the policy ticks a running plugin type
+- **THEN** the note says that ticked JS detector types are saved but do not run until an operator turns them on, and says nothing that denies the plugin type runs
+
+### Requirement: Settings and Preferences name the page in the h1
+
+Settings and Preferences SHALL render the PAGE name as the h1 through
+`TorPageHeader` ("Settings", "Preferences"), full width, above the
+scope switch (Settings only) and the sub-nav (openspec
+add-ui-page-anatomy, D11's header half). Each topic's heading SHALL be a
+level-2 header (`TorPaneHeader` `level="2"`: an h2 at
+`--tor-text-md`/600, its sentence under it), visibly above the
+sub-sections, which SHALL be `TorSection` (a sentence-case h3):
+Settings' h3s as they are, and Preferences' row-group headings (today
+`h2` at md/600) by a heading swap only, the rows keeping their grammar,
+rendered in the topic column. The row grammar SHALL stay Preferences' (label
+and hint on the left, control on the right, a rule between rows) and
+Settings' rows SHALL NOT be re-skinned onto it in this change; THE SAVE
+MODEL of Settings SHALL be autosave (the owner's ruling of 2026-12-02,
+verbatim "Autosave"): every change persisting at once as Preferences
+does, no pending state and no Save button over a section's standing
+settings (the law governs those; a form opened by an explicit act,
+Add, Edit, Rename or an upload, that commits one entity whole keeps
+its labelled commit, as Preferences' API key entry does); a text
+field commits on change (blur or Enter), never per keystroke, and a
+value that fails the client's check is never written (the error
+shows at the field and the last saved value stands), as a write the
+server refuses shows its error at the field and keeps the user's
+text; the section drafts task 4.F names are converted red-first:
+every spec asserts the write on commit and that the Save, dirty and
+Discard testids are gone, and fails on today's tree before the edit.
+
+#### Scenario: Preferences names the page
+
+- **WHEN** Preferences renders the Appearance topic after its lane
+- **THEN** the h1 reads "Preferences" at the page-title rule, the
+  sub-nav and "Appearance" sit below it, "Appearance" as a level-2
+  header above its `TorSection` row groups, and the rows keep their
+  grammar and autosave
+
+#### Scenario: Settings keeps its placement
+
+- **WHEN** Settings renders a scope after its lane
+- **THEN** the h1 reads "Settings" above the scope switch and the
+  sub-nav as today, the topics are level-2 headers over `TorSection`
+  sub-sections, and each section saves on every change (autosave)
+
+#### Scenario: The two read alike at the top
+
+- **WHEN** settings-1 and settings-2 render side by side after lane F
+- **THEN** both pages' titles sit at the same y and read the page
+  name, and the topic headings sit at the same y in both, visibly
+  above the row-group labels
+
+### Requirement: The tokens section says it needs sign-in
+
+The preferences' tokens section (`/preferences/tokens`) SHALL render a
+one-line note under auth mode none saying that changing the appearance
+needs a signed-in session, in the page's own voice, and SHALL NOT change
+the section's controls.
+
+#### Scenario: The tokens section under auth none
+
+- **WHEN** an anonymous reader opens `/preferences/tokens` on a server whose auth mode is none
+- **THEN** the section renders its controls with a one-line note that changing the appearance needs sign-in, and the note is absent under any other auth mode
+
+### Requirement: The import file input is named and leaves the Tab order
+
+The settings export/import card (`ExportImportCard.vue`) SHALL, at
+every mount (the global plane's General tab, the project plane's General
+tab, Preferences › Connection & data), give its hidden file input the
+accessible name "Import <plane> settings file" and SHALL take it out of
+the Tab order. The visible "Import…" button SHALL stay the one keyboard
+and pointer path to the file picker.
+
+#### Scenario: One stop for the keyboard
+
+- **WHEN** a keyboard user tabs through Settings › General to the
+  import control and presses it
+- **THEN** the Tab order holds the "Import…" button and not the file
+  input, pressing the button opens the file picker, and the import
+  preview flow runs as before
+
+#### Scenario: The input is named for assistive technology
+
+- **WHEN** the card renders
+- **THEN** the file input's accessible name is "Import <plane> settings
+  file", and an axe scan of the General tab reports no `label`
+  violation in the project scope and in the global scope
+
+### Requirement: The auto-create setting's chosen row reads its hint at the secondary tier
+
+The auto-create setting's hint SHALL read `--color-text-secondary` on
+the chosen row (`.auto-row.on` in the milestone sources card's
+auto-create setting, `MilestoneSourcesCard.vue`: the accent fill, at
+rest while the setting holds that value), on a row under the pointer
+(`.auto-row:hover`: the control-hover fill, a hover part of the
+step-up rule, the master's ruling beside the law) and
+`--color-text-muted` on a
+plain row: the muted-on-fill law (design-system's L21) applied where
+its landed scanner cannot see (the row's fill arrives through a
+`:class` binding). The plain rule SHALL keep the muted token, and the
+step-up SHALL name the token and never a literal.
+
+#### Scenario: The chosen option's hint
+
+- **WHEN** the card renders the auto-create setting with a value set,
+  in either theme
+- **THEN** the chosen option's hint reads `--color-text-secondary`
+  (`rgb(184, 194, 193)` dark, `rgb(70, 81, 79)` light) and the other
+  options' hints keep the muted token (`rgb(162, 175, 174)` dark,
+  `rgb(89, 100, 99)` light); the hint measures at least 4.5:1 in both
+  themes on the accent fill over the card's primary surface (7.75:1
+  dark and 6.69:1 light by the gate's unrounded math), where the muted
+  tier read 6.24:1 and 4.98:1 before this change
+
+#### Scenario: The gate measures the hint and reads the source law
+
+- **WHEN** the contrast gate's walk runs with the chosen row's hint
+  among its sites
+- **THEN** it measures at least 4.5:1 in both themes and is not
+  skipped; the source law finds `.auto-row.on .auto-hint` and
+  `.auto-row:hover .auto-hint` naming
+  `--color-text-secondary` and never a literal, and `.auto-hint` still
+  naming the muted token; with the step-up dropped its source-law pin
+  fails while its number reads the muted tier at 4.98:1 and up (on the
+  accent fill the source law is the gate, not the number)
+
+### Requirement: The detection policy row's id prefix steps under the pointer
+
+The detection policy row's id prefix SHALL step to
+`--color-text-secondary` under the pointer: in
+`DetectionPolicyActiveTypes.vue` the id mounted on a type's row
+(`.dp-id`) steps through the step-up `.dp-row:hover .tor-eid`
+(design-system: "An entity id's prefix steps on every fill that reaches
+it"), at least 4.5:1 in each theme: 6.69:1 light and 7.75:1 dark on the
+accent fill over the card (the muted tier read 4.98 and 6.24: over AA,
+muted on a fill against the law's letter). At rest the prefix stays
+muted. The row renders only for a type that carries an id, which the
+clean seed has none of (only a JS detector type's row carries one):
+this site's pin is the contrast gate's, by the rules' own tokens, and
+its page cell comes with the first journey world that builds one.
+
+#### Scenario: A type with an id under the pointer
+
+- **WHEN** a detection policy type that carries an id renders its row on
+  a fine pointer and the pointer rests on the row, in either theme
+- **THEN** the row's id prefix reads `--color-text-secondary` on the
+  accent fill over the card (about 6.69:1 light and 7.75:1 dark), and
+  with the pointer away it reads `--color-text-muted`
+
+#### Scenario: The gate measures the site
+
+- **WHEN** `statusContrast.spec.ts` runs its sites list for the id's
+  prefix
+- **THEN** the site is measured on the accent fill over `.card`'s
+  surface at least 4.5:1 in both themes, and with the step-up dropped
+  its cells fail and the walk counts the pair as skipped (counted,
+  never the muted ink measured as a pass)
+
+### Requirement: The Detectors registry's id column keeps the chip room
+
+The row grid of the Settings page's JS detectors section (`DetectorsSection.vue`: the Detectors registry of this requirement's title) SHALL keep a fixed id track
+(`--det-id-col`, 8rem: 128 px) so every name starts at the same edge,
+and the copy chip in it SHALL render in the id grammar's face (the mono
+family at 12 px: 107 px wide whatever the id's characters), which
+leaves the track at least 12 px of room at the wide tier (measured on
+the tip: 121 and 120 px in the row's proportional face, 7 and 8 px of
+room, the width following the id's characters). The registry lists no
+row on an anonymous server: the cell reads the section's own rows over
+a mocked listing.
+
+#### Scenario: The registry's chip in its column
+
+- **WHEN** the Detectors registry lists two project-tier detectors at 1440 and at 390, in either theme, the listing answered by the journey's own mock
+- **THEN** each row's chip computes the mono family at 12 px, stands 107 px wide, and its right edge leaves at least 12 px before the id track's end at the wide tier, the name starting at the track's end plus the row's gap; on the tip the chip read the row's 14 px sans face and stood 120 to 125 px wide
+

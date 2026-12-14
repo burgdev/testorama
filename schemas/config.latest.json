@@ -1,0 +1,514 @@
+{
+  "$id": "https://burgdev.github.io/testorama/schemas/config.v1.json",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "testorama.toml is Testorama's global config file. Layering: defaults < this file < config dir < env < DB overrides (env ALWAYS wins; restart to apply, the file is boot-time only). Every key is optional; secrets never live in the file: secret-shaped keys fail startup with a pointer at the env var, and the env-only keys below are documented as readOnly for exactly that reason.",
+  "properties": {
+    "analytics": {
+      "additionalProperties": false,
+      "description": "Web/TUI analytics: the GLOBAL deployment analytics provider. Zero telemetry by default: the default provider \"none\" makes the binary phone home exactly zero times. Native providers: umami | plausible; others via plugin builds. Boot-time only; restart to apply.",
+      "properties": {
+        "provider": {
+          "description": "Analytics provider: \"none\" (default, zero telemetry), \"umami\" or \"plausible\" (native; compiled in). Env: TESTORAMA_ANALYTICS_PROVIDER.",
+          "type": "string"
+        },
+        "script_url": {
+          "description": "The provider's script URL, injected into the SPA shell <head> when a native provider is set (https:// URL; for plausible use the manual variant, e.g. script.manual.js; the auto-tracking script is refused at boot). Env: TESTORAMA_ANALYTICS_SCRIPT_URL.",
+          "type": "string"
+        },
+        "site_id": {
+          "description": "The tool's site/website id (umami website id; plausible domain). Env: TESTORAMA_ANALYTICS_SITE_ID.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "auth": {
+      "additionalProperties": false,
+      "description": "Deployment-time authentication mode and opt-ins.",
+      "properties": {
+        "admin_token": {
+          "description": "Secret: REFUSED in testorama.toml (secrets never live in a committed file). Set the env var TESTORAMA_ADMIN_TOKEN instead (or the settings DB); empty mints a bootstrap token printed once at first boot.",
+          "readOnly": true,
+          "title": "admin_token (env-only)",
+          "type": "string"
+        },
+        "anonymous_read": {
+          "default": false,
+          "description": "single-admin mode's optional anonymous viewer (config-dir parity; no env var, it is path-keyed).",
+          "type": "boolean"
+        },
+        "insecure_bind": {
+          "default": false,
+          "description": "Explicit opt-in for auth=none on a non-loopback bind (trusted intranet / reverse-proxy-fronted only; a WARN is logged at boot, and /metrics keeps its scrape token). Env: TESTORAMA_AUTH_INSECURE_BIND.",
+          "type": "boolean"
+        },
+        "key_pepper": {
+          "description": "Secret: REFUSED in testorama.toml. Set TESTORAMA_KEY_PEPPER instead (or auth.key_pepper in the config dir); empty in keys mode means an ephemeral random pepper that does not survive restarts.",
+          "readOnly": true,
+          "title": "key_pepper (env-only)",
+          "type": "string"
+        },
+        "mcp_oidc_audience": {
+          "description": "The audience this server answers to: tokens whose aud does not contain it refuse. Pick the server's own identity at the issuer (e.g. \"testorama\"). Must be set together with mcp_oidc_issuer_url. Env: TESTORAMA_MCP_OIDC_AUDIENCE.",
+          "examples": [
+            "testorama"
+          ],
+          "type": "string"
+        },
+        "mcp_oidc_client_id": {
+          "description": "Optional client id at the issuer; turns on the RFC 7662 introspection fallback for OPAQUE tokens (public client: no secret exists anywhere by law). Empty = opaque tokens refuse. Env: TESTORAMA_MCP_OIDC_CLIENT_ID.",
+          "examples": [
+            "testorama-mcp"
+          ],
+          "type": "string"
+        },
+        "mcp_oidc_issuer_url": {
+          "description": "OIDC resource server: the issuer whose ACCESS TOKENS the server accepts as Bearer credentials on /mcp (and the API; one resolution path). https:// issuer (http allowed for loopback dev/test issuers). OFF unless set together with mcp_oidc_audience; requires auth.mode keys or single-admin. While on, any bearer without the tor_ prefix is offered to this issuer: every Testorama-issued credential (admin, PAT, session, key) carries tor_; keep those whole (a mistyped admin token crosses to the issuer and is refused there, so it never authenticates). Env: TESTORAMA_MCP_OIDC_ISSUER_URL.",
+          "examples": [
+            "https://sso.example.com",
+            "https://keycloak.example.com/realms/acme"
+          ],
+          "type": "string"
+        },
+        "mode": {
+          "default": "none",
+          "description": "Deployment-time auth mode: none (default, loopback-safe), single-admin or keys. Env: TESTORAMA_AUTH.",
+          "enum": [
+            "none",
+            "single-admin",
+            "keys"
+          ],
+          "type": "string"
+        },
+        "oidc_allow_missing_email_verified": {
+          "default": false,
+          "description": "Opt-in for issuers whose userinfo OMITS the email_verified claim: accept the missing claim as verified. Default false; a missing claim refuses the login (an explicit false refuses always). Only for issuers known never to send the claim. Env: TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED.",
+          "type": "boolean"
+        },
+        "oidc_client_id": {
+          "description": "OIDC client id (public client, PKCE; no client secret exists by design; secrets never live in this file). Must be set together with oidc_issuer_url. Env: TESTORAMA_OIDC_CLIENT_ID.",
+          "examples": [
+            "testorama"
+          ],
+          "type": "string"
+        },
+        "oidc_issuer_url": {
+          "description": "OIDC login: the issuer URL for single sign-on on the login plane (https:// issuer; http allowed for loopback dev/test issuers). OFF unless set together with oidc_client_id. Env: TESTORAMA_OIDC_ISSUER_URL.",
+          "examples": [
+            "https://sso.example.com",
+            "https://keycloak.example.com/realms/acme"
+          ],
+          "type": "string"
+        },
+        "oidc_scopes": {
+          "default": [
+            "openid",
+            "profile",
+            "email"
+          ],
+          "description": "OIDCScopes: comma-separated scope tokens; must include \"openid\" (validated); default [\"openid\", \"profile\", \"email\"]. Env: TESTORAMA_OIDC_SCOPES (comma-separated).",
+          "examples": [
+            [
+              "openid",
+              "profile",
+              "email"
+            ]
+          ],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "cli": {
+      "additionalProperties": false,
+      "description": "Client-side defaults for the CLI family (run/watch/upload). Server-ignored: these knobs steer the CLIENT commands a repo runs (project, api_url, discovery_root, env_file): the team-shared baseline a repository can commit next to its tests. Read via LoadClientSettings (client.go); flags always win over it.",
+      "properties": {
+        "api_url": {
+          "description": "Server base URL for run/watch/upload when -a / TESTORAMA_API_URL are absent. Must be an http(s) URL.",
+          "type": "string"
+        },
+        "discovery_root": {
+          "description": "Root of the results-dir autodiscovery walk (`testo run` without -d): the results directory may sit at any depth below it. Relative paths resolve against the working directory. Default: the working directory itself.",
+          "type": "string"
+        },
+        "env_file": {
+          "description": "KEY=VALUE properties file (one per line, # comments) whose entries ride the testrun as properties and expand {KEY} placeholders in --testrun-ref / --title templates (volume-watcher parity).",
+          "type": "string"
+        },
+        "project": {
+          "description": "Project id the CLI family uploads to when -p / TESTORAMA_PROJECT are absent. Must be a project id slug (lowercase letters, digits, dashes). Flag and env always win over this value.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "db": {
+      "additionalProperties": false,
+      "description": "The database backing the API.",
+      "properties": {
+        "url": {
+          "default": "sqlite://data/testorama.db",
+          "description": "Database: sqlite://path or postgres://dsn. Must not be empty when present. Env: TESTORAMA_DB.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "errors": {
+      "additionalProperties": false,
+      "description": "Error tracking: a Sentry-compatible DSN (Sentry SaaS or self-hosted GlitchTip). Empty = off: both SDKs (Go backend + SPA) stay compiled-in no-ops and make zero outbound requests. Boot-time only; restart to apply.",
+      "properties": {
+        "dsn": {
+          "description": "Sentry-compatible DSN like \"https://<key>@glitchtip.example.com/1\". Empty (default) = no error tracking. Env: TESTORAMA_ERRORS_DSN.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "gates": {
+      "additionalProperties": false,
+      "description": "Quality-gate deployment bound: the per-policy rule cap. Policy definitions are per-project data (the gates API), never here.",
+      "properties": {
+        "max_rules": {
+          "description": "Cap on one project's gate-policy rule count. Positive integer, 1..10000. Default 100. Env: TESTORAMA_GATE_MAX_RULES.",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "imports": {
+      "additionalProperties": false,
+      "description": "Remote-import server-side knobs: SSRF posture and per-import caps. Credentials never live here: the [imports] section has no credential fields and imports.yaml in the config dir owns the secret store.",
+      "properties": {
+        "allow_private_hosts": {
+          "default": false,
+          "description": "Allow private destinations (loopback, RFC1918, link-local, ULA …) for server-side import fetches. Default false: the SSRF guard refuses them. Intranet artifact hosts opt in explicitly. Hot override: allow_private_hosts in imports.yaml (config dir).",
+          "type": "boolean"
+        },
+        "credentials": {
+          "description": "Secret: REFUSED in testorama.toml (import credentials never live in a committed file). Define named credentials in imports.yaml inside the config dir (TESTORAMA_CONFIG_DIR) and reference them BY NAME in remote-import requests.",
+          "readOnly": true,
+          "title": "credentials (env-only)",
+          "type": "string"
+        },
+        "max_attachment_mb": {
+          "default": 0,
+          "description": "Attachment gate in whole MB: attachments larger than this are skipped and recorded during import (never fatal). Default 0 = no gate (only the hard file cap applies). A request may lower it via max_attachment_bytes, never raise it above this ceiling.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_file_mb": {
+          "default": 64,
+          "description": "Cap on any single fetched file, in whole MB. Default 64.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_files": {
+          "default": 10000,
+          "description": "Cap on how many files one import may emit. Default 10000.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_total_mb": {
+          "default": 512,
+          "description": "Cap on the summed import size, in whole MB. Default 512.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "ref_salt_url": {
+          "default": false,
+          "description": "Salt executor-derived import refs with the source URL: a tier-2 ref becomes '<job>#<order>@<8hex>' (the sha256 prefix of the normalized URL, the same hash the UP- assignment mints). Opt-in collision split for fleets where bare buildNames repeat across branch jobs. Default false. Explicit refs and UP- assignments are never salted. Boot-time only; restart to apply.",
+          "type": "boolean"
+        },
+        "request_timeout": {
+          "default": "30s",
+          "description": "Per-HTTP-request timeout, a Go duration string. Default \"30s\".",
+          "examples": [
+            "15m",
+            "300ms"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ingest": {
+      "additionalProperties": false,
+      "description": "Upload and live test-run behavior.",
+      "properties": {
+        "auto_create_projects": {
+          "default": true,
+          "description": "Create a project on first ingest. Default true. Env: TESTORAMA_AUTO_CREATE_PROJECTS.",
+          "type": "boolean"
+        },
+        "heartbeat_timeout": {
+          "default": "15m",
+          "description": "Auto-finish live test runs after this inactivity (spec 05 finish detection). Go duration string; default 15m. Env: TESTORAMA_HEARTBEAT_TIMEOUT.",
+          "examples": [
+            "15m",
+            "300ms"
+          ],
+          "type": "string"
+        },
+        "rate_per_min": {
+          "default": 100,
+          "description": "Per-key ingest rate cap per minute; 0 disables. Default 100. Env: TESTORAMA_RATE_INGEST.",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "jobs": {
+      "additionalProperties": false,
+      "description": "Background-job cadence and export limits.",
+      "properties": {
+        "export_cap_rows": {
+          "default": 100000,
+          "description": "Row cap for synchronous CSV export (beyond it exports go async). Default 100000. Env: TESTORAMA_EXPORT_CAP.",
+          "type": "integer"
+        },
+        "export_job_ttl": {
+          "default": "15m",
+          "description": "Lifetime of an async export job, creation to eviction. Go duration string; default 15m. Env: TESTORAMA_EXPORT_TTL.",
+          "examples": [
+            "15m",
+            "300ms"
+          ],
+          "type": "string"
+        },
+        "max_export_jobs": {
+          "default": 2,
+          "description": "Bound on live (created, not yet downloaded/expired) export jobs; beyond it export requests get 429 guidance. Default 2. Env: TESTORAMA_MAX_EXPORT_JOBS.",
+          "type": "integer"
+        },
+        "sweep_interval": {
+          "default": "30s",
+          "description": "Finisher + outbox-prune interval. Go duration string; default 30s. Env: TESTORAMA_SWEEP_INTERVAL.",
+          "examples": [
+            "15m",
+            "300ms"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "limits": {
+      "additionalProperties": false,
+      "description": "Upload body/file/part/zip hardening caps.",
+      "properties": {
+        "max_batch_files": {
+          "default": 20000,
+          "description": "Cap on the number of files one ingest batch may carry. Default 20000. Env: TESTORAMA_MAX_BATCH_FILES. 0 = uncapped.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_body_mb": {
+          "default": 100,
+          "description": "Cap on a single upload request body, in MB. Default 100. Env: TESTORAMA_MAX_BODY. Must be a positive integer.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_file_mb": {
+          "default": 50,
+          "description": "Cap on one file inside an upload, in MB. Default 50. Env: TESTORAMA_MAX_FILE. Must be a positive integer.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_multipart_parts": {
+          "default": 20000,
+          "description": "Cap on multipart part count. Default 20000. Env: TESTORAMA_MAX_PARTS. Must be a positive integer.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "zip_bomb_factor": {
+          "default": 10,
+          "description": "Cap on total uncompressed zip content as a multiple of max_body_mb. Default 10. Env: TESTORAMA_ZIP_FACTOR. Must be a positive integer.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "observability": {
+      "additionalProperties": false,
+      "description": "Metrics and tracing self-plane.",
+      "properties": {
+        "metrics_max_series": {
+          "default": 20000,
+          "description": "Cap on active metric series; <= 0 = default. Default 20000. Env: TESTORAMA_METRICS_MAX_SERIES.",
+          "type": "integer"
+        },
+        "metrics_token": {
+          "description": "Secret: REFUSED in testorama.toml. Set TESTORAMA_METRICS_TOKEN instead; empty = admin-token-only /metrics scrape.",
+          "readOnly": true,
+          "title": "metrics_token (env-only)",
+          "type": "string"
+        },
+        "otel_endpoint": {
+          "anyOf": [
+            {
+              "enum": [
+                "off",
+                ""
+              ]
+            },
+            {
+              "pattern": "^otel://.*:.*$",
+              "type": "string"
+            }
+          ],
+          "default": "off",
+          "description": "OpenTelemetry self plane: \"off\"/empty (the default) or \"otel://host:4317\" (OTLP gRPC traces + metrics). Env: TESTORAMA_OTEL.",
+          "examples": [
+            "off",
+            "otel://localhost:4317"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "server": {
+      "additionalProperties": false,
+      "description": "HTTP listener, API surface, TLS and proxy trust.",
+      "properties": {
+        "addr": {
+          "default": "127.0.0.1:0",
+          "description": "HTTP listen address. Default \"127.0.0.1:0\": loopback with a kernel-picked free port (the bound URL is logged at boot); set an explicit address (\":8080\", \"0.0.0.0:9000\") when CI or other machines need a predictable port. Must not be empty; remove the line to keep the default. Env: TESTORAMA_ADDR.",
+          "type": "string"
+        },
+        "api_version": {
+          "default": "latest",
+          "description": "Project-default API version: \"latest\" (the default) or a dated code. Env: TESTORAMA_API_VERSION.",
+          "enum": [
+            "2026-11-09",
+            "latest"
+          ],
+          "type": "string"
+        },
+        "base_url": {
+          "description": "Externally visible service URL (links, webhooks). Env: TESTORAMA_BASE_URL.",
+          "type": "string"
+        },
+        "config_dir": {
+          "description": "Config-as-code directory (spec 09 layout); empty = env-only configuration. Env: TESTORAMA_CONFIG_DIR.",
+          "type": "string"
+        },
+        "event_window": {
+          "default": 4096,
+          "description": "Event-outbox retention size (live resume window). Default 4096. Env: TESTORAMA_EVENT_WINDOW.",
+          "type": "integer"
+        },
+        "migrate_on_boot": {
+          "default": true,
+          "description": "Run the embedded DB migrations at boot. Default true: the zero-ops single-binary contract. Opting out (false) is the controlled-migration posture for cloud/rolling deploys: a migrate Job or InitContainer runs `testorama migrate`, and the replicas boot without migrating (no N-replica migration race, no version-skew window). A behind database is not guarded; queries on missing columns fail at runtime with the migrator's own errors; the skip is logged loudly at boot with the applied schema version. Env: TESTORAMA_MIGRATE_ON_BOOT (0/false opts out); `serve --no-migrate` is the CLI spelling.",
+          "type": "boolean"
+        },
+        "public_attachments": {
+          "default": false,
+          "description": "Marks ONLY the attachment serving class CDN-public: attachment responses (report viewer + comment attachments; content-addressed, immutable) answer `Cache-Control: public, immutable, max-age=31536000` instead of private, so an operator-fronted PRIVATE CDN may retain and serve the bytes. Attachments can be sensitive, so default false keeps every response private; synthesized report JSON is never publicized by this flag, and access control is unaffected either way. Boot-time only. Env: TESTORAMA_PUBLIC_ATTACHMENTS.",
+          "type": "boolean"
+        },
+        "rate_read_per_min": {
+          "default": 600,
+          "description": "Per-key read rate cap per minute; 0 disables. Default 600. Env: TESTORAMA_RATE_READ.",
+          "type": "integer"
+        },
+        "roles": {
+          "default": "all",
+          "description": "This process's role set: \"api\" (HTTP only), \"worker\" (job registry only) or \"all\" (the default, the single-box setup). Env: TESTORAMA_ROLES.",
+          "enum": [
+            "api",
+            "worker",
+            "all"
+          ],
+          "type": "string"
+        },
+        "sse_poll_interval": {
+          "default": "200ms",
+          "description": "Outbox tail / progress poll interval (SSE). Go duration string; default 200ms. Env: TESTORAMA_SSE_POLL.",
+          "examples": [
+            "15m",
+            "300ms"
+          ],
+          "type": "string"
+        },
+        "tls": {
+          "additionalProperties": false,
+          "description": "Built-in TLS listener: static cert/key files (see TLS).",
+          "properties": {
+            "cert_file": {
+              "description": "PEM certificate file. Both cert_file and key_file must be set together; must not be empty when the section is present. Env: TESTORAMA_TLS_CERT_FILE.",
+              "type": "string"
+            },
+            "key_file": {
+              "description": "PEM private-key file (a PATH, not a secret; the pointed-at file holds the key material and is never the config file). Env: TESTORAMA_TLS_KEY_FILE.",
+              "type": "string"
+            },
+            "redirect_http": {
+              "default": false,
+              "description": "Extra plain :80 listener that 308-redirects every request to the https URL. Default false; proxied deployments do NOT want it (the proxy owns port 80). Env: TESTORAMA_TLS_REDIRECT_HTTP.",
+              "type": "boolean"
+            }
+          },
+          "title": "server.tls",
+          "type": "object"
+        },
+        "trusted_proxies": {
+          "description": "Reverse-proxy CIDRs whose X-Forwarded-For is honored when resolving client IPs (rate limits + audit). Default empty = the header is never trusted. Env: TESTORAMA_TRUSTED_PROXIES (comma-separated).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "user_content_domain": {
+          "description": "User-content domain: a separate REGISTRABLE host (like usercontent.example.com: lowercase DNS host, no scheme/port/path, at least one dot) that serves the user-content document bytes (HTML/SVG attachments, raw report files) via short-lived signed URLs, the githubusercontent.com model. Empty (default) = OFF, everything serves same-origin. The host must not share a registrable domain with the app (base_url host / org-host suffix); validated at boot. Env: TESTORAMA_USER_CONTENT_DOMAIN.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "storage": {
+      "additionalProperties": false,
+      "description": "Where report files and objects live.",
+      "properties": {
+        "disk_cap": {
+          "default": 0.9,
+          "description": "Disk-alarm ratio, in (0,1]. Default 0.9. Env: TESTORAMA_DISK_CAP.",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
+        },
+        "url": {
+          "default": "fs://data",
+          "description": "Storage backend: fs://dir or s3://bucket/prefix. Must not be empty when present. Env: TESTORAMA_STORAGE.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "trackers": {
+      "additionalProperties": false,
+      "description": "Issue-tracker outbound egress: the SSRF guard is always on for tracker dials (scheme gate enforced at both def layers in the tracker package); this section carries the OPERATOR allowlist admitting on-prem private targets. Definitions live in trackers.yaml (config dir) or the API, never here.",
+      "properties": {
+        "allow_private_hosts": {
+          "default": null,
+          "description": "AllowPrivateHosts is the OPERATOR allowlist admitting on-prem tracker targets at private addresses through the SSRF netguard (hosts like \"jira.corp.local\", IP literals, or CIDRs). The guard is ALWAYS ON for tracker egress: a tenant-writable base_url must never reach the operator's internal network, so this list, not a toggle, is the on-prem posture. Config-plane only; never writable through the API. Boot-time only; restart to apply.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "schema_version": "1.7.0",
+  "title": "Testorama configuration",
+  "type": "object"
+}

@@ -1,0 +1,23 @@
+{
+  "_comment": "The \u00a78.1 a11y ratchet: PRE-EXISTING serious/critical axe findings in PHASE-E zone files (zones.md), seeded by S2 on the 2026-11-23 tree. The gate fails on NEW findings and on stale entries (shrink-only) \u2014 the owning zone lane deletes its entry when it fixes the finding. Never an out-of-zone edit from S2.",
+  "key-runs-light": [],
+  "key-defects-dark": [],
+  "key-cases-dark": [],
+  "key-board-light": [],
+  "audit-report-compare-light": [
+    {
+      "id": "button-name",
+      "selector": "button[data-testid=\"toggle-layout-button\"]",
+      "owner": "add-frontend-audit fix-change (report-compare)",
+      "reason": "the vendored viewer's layout-toggle button carries no accessible name (surfaced by the standing axe cell, pre-existing in the vendored bundle) \u2014 routed through the pipeline (L7/L12-adjacent)"
+    },
+    {
+      "id": "button-name",
+      "selector": "styles_buttonIcon__jkuyM",
+      "owner": "add-frontend-audit fix-change (report-compare)",
+      "reason": "the vendored viewer's SECOND unnamed icon button (the styles_buttonIcon__ node next to the layout toggle \u2014 same vendored-bundle class family) \u2014 routed through the pipeline (L7/L12-adjacent)"
+    }
+  ],
+  "audit-compare-matrix-light": [],
+  "audit-settings-links-light": []
+}

@@ -1,0 +1,328 @@
+/**
+ * Journey helpers (openspec add-test-strategy, layer 1).
+ *
+ * THE assertion of the battery: zero failed fetches on every page. A
+ * page can render from cache/optimistic state while its API calls die
+ * (auth, 500s, wrong paths) — the user sees a lying page. Every journey
+ * therefore walks with a fetch guard attached from page creation and
+ * asserts `clean` at each step that matters.
+ *
+ * Failed = HTTP >= 400 on any fetch the page made (XHR/fetch/document),
+ * EXCEPT the designed probes below. Redirects and long-lived SSE
+ * streams are fine (200 + streaming).
+ */
+import { test as base, expect, type Locator, type Page } from '@playwright/test'
+
+export type FetchAssert = (where: string) => void
+
+/**
+ * Designed non-2xx answers — the product's own contract, not failures:
+ * - GET /api/v1/auth/sessions → 503 login-unavailable: the login door
+ *   probes whether login is active; on an auth=none server this IS the
+ *   answer (openapi: "login is not active in auth mode none" with
+ *   guidance). The LoginView renders its honest notice off it.
+ */
+const DESIGNED_PROBES: Array<{ method: string; url: RegExp; status: number }> = [
+  { method: 'GET', url: /\/api\/v1\/auth\/sessions$/, status: 503 },
+]
+
+function isDesignedProbe(method: string, url: string, status: number): boolean {
+  return DESIGNED_PROBES.some(
+    (p) => p.method === method && p.url.test(url) && p.status === status,
+  )
+}
+
+/** Designed ABORTS — likewise not failures (fix-attachment-back's gate
+ *  round, found live): navigating away closes the page's live
+ *  EventSource mid-handshake and Chromium reports that close as
+ *  `net::ERR_ABORTED` on requestfailed. A client-closed event stream is
+ *  the designed teardown (a FAILING events endpoint answers 5xx, which
+ *  still counts) — under load the pending window widens and the guard
+ *  tripped on perfectly healthy pages. */
+function isDesignedAbort(method: string, url: string, errorText: string): boolean {
+  return method === 'GET' && /\/api\/v1\/events/.test(url) && errorText.includes('ERR_ABORTED')
+}
+
+/** the journey test: a Playwright test with the fetch guard wired in */
+export const test = base.extend<{ clean: FetchAssert }>({
+  clean: [
+    async ({ page }, use) => {
+      const failures: string[] = []
+      page.on('response', (r) => {
+        if (r.status() >= 400 && !isDesignedProbe(r.request().method(), r.url(), r.status())) {
+          failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
+        }
+      })
+      // network-failed/aborted fetches and page errors count too — a
+      // zero-failed-fetches guard that ignores them is half a guard
+      // (the events stream's designed client-close is exempt: above)
+      page.on('requestfailed', (r) => {
+        if (isDesignedAbort(r.method(), r.url(), r.failure()?.errorText ?? '')) return
+        failures.push(`NETWORK ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`)
+      })
+      page.on('pageerror', (e) => {
+        failures.push(`PAGEERROR ${String(e).slice(0, 200)}`)
+      })
+      await use((where) => {
+        expect(failures, `${where}: zero failed fetches (no >=400, no network failures, no page errors)`).toEqual([])
+      })
+    },
+    { auto: true },
+  ],
+})
+
+export { expect }
+
+/** wait for the SPA to be alive: the nav rendered (app boot done) —
+ *  the sidenav at narrow/wide, the bottom tab bar at compact (Block 0
+ *  R2, owner decision D1: at ≤640 the rail unmounts from view and the
+ *  bar IS the primary nav; appReady must not assert the wide posture
+ *  on a phone viewport) */
+export async function appReady(page: Page): Promise<void> {
+  await expect(page.locator('nav.sidenav:visible, [data-testid="bottom-bar"]:visible').first()).toBeVisible()
+}
+
+/**
+ * Enter a project by URL and land on its landing section: THE WAY A
+ * JOURNEY STATES ITS WORLD when it assumes a project (openspec
+ * add-test-strategy design 7.2, the shared-state class; settled by
+ * task 5.1's isolated run).
+ *
+ * Why the global overview cannot be that world: on `/projects` the
+ * rail's section links open the FIRST KNOWN project (`App.vue`,
+ * `settingsProject`: the route's :project, else the device's last
+ * project, else `projects.items[0]`), and the server lists ungrouped
+ * projects by id (`internal/query/service.go`, `Projects`: `ORDER BY
+ * ... p.id`). A dedicated fixture project whose id sorts before `demo`
+ * (`audit-cells`' audit-pills) therefore takes every rail link of every
+ * later journey, with NO preference involved: the auth=none server keeps
+ * no server prefs (`GET /api/v1/me/prefs` answers `200 {"data":[]}`)
+ * and each journey runs in a fresh context (an empty device bucket).
+ *
+ * So a journey that means `demo` enters it by URL first; from inside the
+ * project the rail's links open the CURRENT project. Lands on the
+ * landing section (Dashboards), never Test runs, so a journey's click on
+ * the Test runs item is a real navigation.
+ */
+export async function enterProject(page: Page, id: string): Promise<void> {
+  await page.goto(`/projects/${id}/dashboards`)
+  await appReady(page)
+  await expect(page, `entered project ${id}`).toHaveURL((u) => u.pathname.includes(`/projects/${id}/`))
+}
+
+/**
+ * Open a result in the report tree: expand until the leaf name is
+ * clickable, then click it. Tree rows are [data-testid^="tree-node-"] —
+ * the leaf testid is the node NAME, so behavior-based lookup by text is
+ * the stable contract (names are seeded data; testid attribute values
+ * change with grouping).
+ */
+export async function selectResultByName(page: Page, name: string): Promise<void> {
+  const leaf = page.locator(`[data-testid="tree-node-${name}"]`).first()
+  await expect(leaf).toBeVisible()
+  await leaf.click()
+  await expect(page.getByTestId('composed-result-detail')).toBeVisible()
+}
+
+/**
+ * Expand a tree group WITHOUT collapsing it: the tree may already be
+ * expanded (initial expansion opens the first failure / level 1), so a
+ * blind click toggles it shut. Branch rows carry aria-expanded — trust
+ * it, then click only when collapsed.
+ */
+export async function expandGroup(page: Page, name: string): Promise<void> {
+  const row = page.locator(`[data-testid="tree-node-${name}"]`).first()
+  await expect(row).toBeVisible()
+  const state = await row.getAttribute('aria-expanded')
+  if (state !== 'true') await row.click()
+}
+
+/** A popover card's own box, frame by frame (improve-dashboards-2 fix
+ *  round 3, the final review's F3): TorPopover's `shiftIntoView` must
+ *  bind BEFORE the card's first paint and hold through its exit fade, so
+ *  a settled read (300ms in) proves nothing about either. The sampler
+ *  records `.tor-pop`'s rect, inline `translate`, opacity and closing
+ *  class once per frame — read in a task AFTER the frame's animation
+ *  callbacks (the primitive's own measure rides one), so each entry is
+ *  what that frame PAINTED. `gone` marks a frame without the card. */
+export type PopoverFrame = {
+  t: number
+  gone?: boolean
+  end?: boolean
+  left?: number
+  right?: number
+  width?: number
+  /** the WRAPPER's inline translate (`.tor-pop`'s `.v-binder-follower-content`
+   *  ancestor, where the shift lives: fix-popover-wrapper-overhang) */
+  translate?: string
+  /** the card's own inline translate (the card rides the wrapper: '') */
+  cardTranslate?: string
+  /** the wrapper's box */
+  wLeft?: number
+  wRight?: number
+  /** `document.documentElement.scrollWidth` / `clientWidth`, read in the
+   *  same callback as the box (a frame that widens the page cannot hide) */
+  docWidth?: number
+  vw?: number
+  opacity?: number
+  closing?: boolean
+}
+
+export async function samplePopoverFrames(page: Page, ms = 1500): Promise<() => Promise<PopoverFrame[]>> {
+  await page.evaluate((duration) => {
+    const w = window as unknown as { __torPopFrames: PopoverFrame[]; __torPopT0: number }
+    w.__torPopFrames = []
+    w.__torPopT0 = performance.now()
+    const tick = () => {
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          const now = Math.round(performance.now() - w.__torPopT0)
+          const el = document.querySelector<HTMLElement>('.tor-pop')
+          if (el) {
+            const r = el.getBoundingClientRect()
+            const wrap = el.closest<HTMLElement>('.v-binder-follower-content')
+            const wr = wrap?.getBoundingClientRect()
+            w.__torPopFrames.push({
+              t: now, left: r.left, right: r.right, width: r.width,
+              translate: wrap?.style.translate ?? '', cardTranslate: el.style.translate,
+              wLeft: wr?.left, wRight: wr?.right,
+              docWidth: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth,
+              opacity: Number(getComputedStyle(el).opacity), closing: el.classList.contains('tor-pop-closing'),
+            })
+          } else {
+            w.__torPopFrames.push({ t: now, gone: true, docWidth: document.documentElement.scrollWidth })
+          }
+          if (performance.now() - w.__torPopT0 < duration) tick()
+          else w.__torPopFrames.push({ t: now, end: true })
+        }, 0)
+      })
+    }
+    tick()
+  }, ms)
+  return () => page.evaluate(() => (window as unknown as { __torPopFrames: PopoverFrame[] }).__torPopFrames)
+}
+
+/** THE PAGE STAYS INSIDE ITS VIEWPORT WITH A GROUP-BY PICKER OPEN
+ *  (fix-popover-wrapper-overhang, design 6's P4): open the picker at
+ *  `trigger` (by testid), sample every frame from before the open to the
+ *  end of its exit fade, and assert in each one that the document is no
+ *  wider than the CONTEXT's viewport (`page.viewportSize().width`, never
+ *  `innerWidth`: that grows with the page on a phone), the wrapper's box
+ *  and the card's inside it lie inside the viewport, the wrapper carries
+ *  the shift and the card none, and the tab bar's box equals its rest box. */
+export async function assertPickerKeepsPageInside(page: Page, trigger: string, label: string): Promise<void> {
+  const vw = page.viewportSize()!.width
+  const barBox = () => page.evaluate(() => {
+    const b = document.querySelector('.shell-bottombar')?.getBoundingClientRect()
+    return b ? { left: b.left, top: b.top, width: b.width, height: b.height } : null
+  })
+  const rest = await barBox()
+  expect(rest, `${label}: the tab bar is on the page`).toBeTruthy()
+  const frames = await samplePopoverFrames(page, 2600)
+  await page.getByTestId(trigger).click()
+  await expect(page.locator('.tor-pop').first()).toBeVisible()
+  await page.waitForTimeout(700)
+  const during = await barBox()
+  for (const k of ['left', 'top', 'width', 'height'] as const) {
+    expect(Math.abs(during![k] - rest![k]), `${label}: the tab bar's ${k} equals its rest box (${rest![k]} vs ${during![k]})`).toBeLessThanOrEqual(0.5)
+  }
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(500)
+  await expect(page.locator('.tor-pop')).toHaveCount(0)
+  const all = (await frames()).filter((f) => !f.end)
+  const placed = all.filter((f) => !f.gone && (f.width ?? 0) > 0)
+  expect(placed.length, `${label}: the card rendered`).toBeGreaterThan(0)
+  const sawClosing = all.some((f) => f.closing)
+  expect(sawClosing, `${label}: the exit fade was sampled`).toBe(true)
+  for (const f of all) {
+    expect(f.docWidth, `${label}: t=${f.t}ms the document is ${f.docWidth} wide in a ${vw} viewport`).toBeLessThanOrEqual(vw)
+  }
+  for (const f of placed) {
+    const at = `${label}: t=${f.t}ms${f.closing ? ' (closing)' : ''}`
+    expect(f.translate, `${at}: the wrapper carries the shift`).not.toBe('')
+    expect(f.cardTranslate, `${at}: the card carries none`).toBe('')
+    expect(f.wLeft!, `${at}: the wrapper's left inside`).toBeGreaterThanOrEqual(-0.5)
+    expect(f.wRight!, `${at}: the wrapper's right (${f.wRight}) inside ${vw}`).toBeLessThanOrEqual(vw + 0.5)
+    expect(f.left!, `${at}: the card's left inside the wrapper`).toBeGreaterThanOrEqual(f.wLeft! - 0.5)
+    expect(f.right!, `${at}: the card's right inside the wrapper`).toBeLessThanOrEqual(f.wRight! + 0.5)
+  }
+  console.log(`${label}: ${placed.length} placed frames; max docWidth ${Math.max(...all.map((f) => f.docWidth ?? 0))} in ${vw}; bar ${JSON.stringify(rest)} -> ${JSON.stringify(during)}`)
+}
+
+/** THE PANEL LIES INSIDE THE VIEWPORT AT THE GUTTER (fix-run-switcher-
+ *  popover-390): the sibling of `assertPickerKeepsPageInside` that reads
+ *  the 8px gutter (less half a pixel each side) instead of the edges,
+ *  and does not demand a non-empty translate (a panel the follower
+ *  already placed inside carries none). Opens `trigger` (a locator), samples
+ *  every frame from before the open to the end of the exit fade, and
+ *  asserts in each: the document no wider than the CONTEXT's viewport,
+ *  the wrapper's and the card's boxes inside the gutter, the card's own
+ *  translate empty; with `scroll`, a page scroll with the panel open
+ *  keeps the box inside (Law L38's carrier scenario). The tab bar's rest
+ *  box is read when the page has one. Logs the trigger's rect and the
+ *  wrapper's placement (evidence, never an assertion). */
+export async function assertPanelInsideGutter(
+  page: Page,
+  trigger: Locator,
+  label: string,
+  opts: { scroll?: boolean } = {},
+): Promise<PopoverFrame[]> {
+  const vw = page.viewportSize()!.width
+  const GUTTER = 8 - 0.5
+  const barBox = () => page.evaluate(() => {
+    const b = document.querySelector('.shell-bottombar')?.getBoundingClientRect()
+    return b ? { left: b.left, top: b.top, width: b.width, height: b.height } : null
+  })
+  const rest = await barBox()
+  const frames = await samplePopoverFrames(page, 2600)
+  const trig = await trigger.boundingBox()
+  await trigger.click()
+  await expect(page.locator('.tor-pop').first()).toBeVisible()
+  await page.waitForTimeout(700)
+  const placement = await page.evaluate(() => document.querySelector('.v-binder-follower-content')?.getAttribute('v-placement') ?? null)
+  const during = await barBox()
+  if (rest && during) {
+    for (const k of ['left', 'top', 'width', 'height'] as const) {
+      expect(Math.abs(during[k] - rest[k]), `${label}: the tab bar's ${k} equals its rest box (${rest[k]} vs ${during[k]})`).toBeLessThanOrEqual(0.5)
+    }
+  }
+  if (opts.scroll) {
+    await page.mouse.move(vw / 2, 700)
+    await page.mouse.wheel(0, 200)
+    await page.waitForTimeout(400)
+    const afterScroll = await page.evaluate(() => {
+      const r = document.querySelector('.tor-pop')?.getBoundingClientRect()
+      return r ? { left: r.left, right: r.right, docWidth: document.documentElement.scrollWidth } : null
+    })
+    if (afterScroll) {
+      expect(afterScroll.left, `${label}: after a page scroll the panel's left (${afterScroll.left}) holds the gutter`).toBeGreaterThanOrEqual(GUTTER)
+      expect(afterScroll.right, `${label}: after a page scroll the panel's right (${afterScroll.right}) holds the gutter`).toBeLessThanOrEqual(vw - GUTTER)
+      expect(afterScroll.docWidth).toBeLessThanOrEqual(vw)
+    }
+    const barScrolled = await barBox()
+    if (rest && barScrolled) {
+      expect(Math.abs(barScrolled.top - rest.top), `${label}: the tab bar keeps its rest box through the scroll`).toBeLessThanOrEqual(0.5)
+    }
+  }
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(500)
+  await expect(page.locator('.tor-pop')).toHaveCount(0)
+  const all = (await frames()).filter((f) => !f.end)
+  const placed = all.filter((f) => !f.gone && (f.width ?? 0) > 0)
+  expect(placed.length, `${label}: the card rendered`).toBeGreaterThan(0)
+  expect(all.some((f) => f.closing), `${label}: the exit fade was sampled`).toBe(true)
+  for (const f of all) {
+    expect(f.docWidth, `${label}: t=${f.t}ms the document is ${f.docWidth} wide in a ${vw} viewport`).toBe(vw)
+  }
+  for (const f of placed) {
+    const at = `${label}: t=${f.t}ms${f.closing ? ' (closing)' : ''}`
+    expect(f.cardTranslate, `${at}: the card carries no translate of its own`).toBe('')
+    expect(f.wLeft!, `${at}: the wrapper's left (${f.wLeft}) at the gutter`).toBeGreaterThanOrEqual(GUTTER)
+    expect(f.wRight!, `${at}: the wrapper's right (${f.wRight}) at the gutter of ${vw}`).toBeLessThanOrEqual(vw - GUTTER)
+    expect(f.left!, `${at}: the card's left (${f.left}) at the gutter`).toBeGreaterThanOrEqual(GUTTER)
+    expect(f.right!, `${at}: the card's right (${f.right}) at the gutter of ${vw}`).toBeLessThanOrEqual(vw - GUTTER)
+  }
+  const first = placed[0]!
+  console.log(`${label}: trigger ${JSON.stringify(trig)} placement ${placement}; first placed frame [${first.left}, ${first.right}] wrapper translate '${first.translate}'; ${placed.length} placed frames; max docWidth ${Math.max(...all.map((f) => f.docWidth ?? 0))} in ${vw}`)
+  return placed
+}

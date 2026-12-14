@@ -1,0 +1,454 @@
+/**
+ * BRAND LAYER (DESIGN.md, token set v2): the Testorama binding at the
+ * semantic seam of the Allure web-components variable system. Layer 1
+ * (--palette-*) stays untouched; statuses stay Allure-true 1:1 except
+ * **broken** (decided override: reddish salmon, lightness-distinct from
+ * failed — never hue-only). Only the brand slots rebound here: surfaces,
+ * borders, text, intent/link/focus/nav, accent, and broken.
+ *
+ * v2 direction (openspec add-web-brand / design.md): teal-tinted neutrals
+ * (hue ~195, never #000/#fff), a 4-step elevation ramp
+ * (canvas → primary → raised → overlay), a 3-step border scale, and the
+ * teal ramp carrying identity at the interaction points. The same
+ * rebinding is injected into the embedded report shell (add-reports lane).
+ */
+
+/* brand ramp (teal from the logo gradient) + spring (live/brand moments
+ * only — never a status hue) */
+:root {
+  /* THEME SWITCH (ux-overhaul P3, audit S10): the package's color
+   * transitions ride --color-change-transition-duration (150ms) — on a
+   * scheme flip hundreds of components fade at once and mid-frame every
+   * surface sits between schemes (the wash). One override at the seam:
+   * 120ms, matching our fast token — effectively instant, still smooth
+   * for a hover tint. */
+  --color-change-transition-duration: var(--tor-motion-fast);
+
+  --tor-teal-50: #e9f6f6;
+  --tor-teal-100: #cdeaea;
+  --tor-teal-200: #a3d6d7;
+  --tor-teal-300: #6cbcbe;
+  --tor-teal-400: #2f989c;
+  --tor-teal-500: #0a7f86;
+  --tor-teal-600: #046c73;
+  --tor-teal-700: #03565c;
+  --tor-teal-800: #063a3e;
+  --tor-spring-400: #43d99d;
+  --tor-spring-500: #27ca85;
+  --tor-spring-600: #1fa96c;
+
+  /* compat aliases for --color-* names the package never defined but
+   * landed views reference (ux-overhaul lane E, audit major #9: "four
+   * undefined CSS vars"). Every alias resolves DYNAMICALLY to the
+   * package/brand slot it should have been, so it tracks the theme
+   * switch. Editable use-sites were migrated to the canonical names;
+   * these aliases remain for the read-only report view's reference
+   * (TestRunReportView .rp-extchip:focus-visible) and any vendored
+   * shell code that reaches for the shorter name. */
+  --color-border-focus: var(--color-focus-ring);
+  --color-border: var(--color-border-default);
+  --color-danger: var(--color-intent-danger-text);
+
+  /* THE ON-STATUS INKS (fix-status-styles, owner round 2026-11-11;
+   * the passed rebind fix-b2-tokens B2-01, FABLE-DECIDED): the inks
+   * every filled status capsule prints. Both tinted (never raw #fff or
+   * #000 — the neutral law), one pair both schemes; they sit ON the
+   * opaque status fills, never on the page. The capsule grammar law:
+   * an opaque status fill; the numeral takes whichever ink (near-white
+   * or dark) clears 4.5 on that fill. failed/broken/skipped/unknown
+   * take the near-white on their AA-darkened fills; PASSED keeps
+   * Allure's original green fill (the owner's a47085c/cdc1cdf parity
+   * call) and takes the DARK ink — the near-white measured 2.08:1
+   * light / 2.01:1 dark on that green, the dark ink 7.71:1 / 7.97:1.
+   * Allure's own awesome report prints dark ink (gray-950) on the
+   * same green — the oracle itself carries this grammar. Gated by
+   * web/tests/statusContrast.spec.ts (every pair, both themes). */
+  --tor-status-on-fill: #f8fbfa;
+  --tor-status-on-fill-dark: #15201f;
+
+  /* the selected tree row's LEFT accent (fix-status-styles): the
+   * row's own status colors it (TreeNodeRow sets it inline per row —
+   * leaf status / worst subtree status); NEUTRAL default when a row
+   * carries no status at all. */
+  --tor-row-accent: var(--color-accent-border);
+}
+
+/* brand slots — LIGHT.
+ * Selector mirrors @allurereport/web-components' light block
+ * (`:root:not([data-theme=dark])`) on purpose: their layer-2 slots carry
+ * (0,2,0) specificity, so a plain `:root` override here LOSES in light
+ * mode no matter the import order — the QA catch that shipped violet
+ * active-nav pills in light while dark (whose block below matches their
+ * dark selector and comes later) looked correct. Same specificity +
+ * later import = our binding wins in both schemes. */
+:root:not([data-theme='dark']) {
+  /* elevation: recessed gutter → pane → raised card → overlay.
+   * The overlay is the TINTED near-white (§5.1.1, the no-#fff law):
+   * oklch(0.995 0.003 190) — the same cool teal tint as the rest of
+   * the ramp instead of raw #fff. Written as its exact sRGB hex so
+   * the fail-closed contrast gate (statusContrast.spec.ts refuses
+   * oklch() shapes) still measures every ink on it. */
+  --color-bg-canvas: #e8edee;
+  --color-bg-primary: #f6f8f8;
+  --color-bg-raised: #fcfdfd;
+  --color-bg-overlay: #fbfefe;
+  --color-border-subtle: #e3e8e8;
+  --color-border-default: #cdd5d5;
+  --color-border-strong: #aab5b5;
+  --color-text-primary: #15201f;
+  --color-text-secondary: #46514f;
+  /* muted over AA 4.5 on every surface it touches (web-brand review 4.5:
+   * #6b7675 measured 4.40 on primary / 3.97 on canvas); still teal-tinted.
+   * R0-c (audit cluster 2, the ruled nudge): #5f6b6a → #596463 — the
+   * same hue, one small step; clears the embedded viewer's tree-row
+   * pair to 4.88 (was 4.39) on primary+control, and every muted-on-
+   * surface pair gets stronger (canvas 4.68 → 5.19) with the hierarchy
+   * intact (muted/secondary stays 1.34). On FILLS muted was never
+   * licensed — L21 (the muted-on-fill law) owns that. */
+  --color-text-muted: #596463;
+
+  /* I1 (audit cluster 2): the CONTROL-FILL HUE REBINDING — Allure's
+   * control alphas were BLUE (day-150 #1a4c75 @10.2%, hue ~215) laid
+   * over our teal-tinted ramp (~195): every filled control read cold
+   * blue-grey against warm teal-grey panes. Rebound as a luminance-
+   * matched NEUTRAL alpha of our own text-primary (the same seam, the
+   * brand's neutral territory; status hues stay Allure-true):
+   * canvas composite #d3dde2 → #d6dcdd, relative luminance 0.708 →
+   * 0.708 — every contrast number in the audit's tables holds. The
+   * Naive hex feeds (App.vue's seemly seam) mirror these composites. */
+  --color-control-bg: color-mix(in oklab, var(--color-text-primary) 8.3%, transparent);
+  --color-control-bg-hover: color-mix(in oklab, var(--color-text-primary) 12.1%, transparent);
+
+  /* teal accent roles */
+  --color-intent-primary-bg: var(--tor-teal-600);
+  --color-intent-primary-bg-hover: #035b62;
+  --color-intent-primary-bg-active: var(--tor-teal-700);
+  --color-intent-primary-on-bg: #f4fbfa;
+  --color-intent-primary-text: var(--tor-teal-700);
+  --color-accent-bg-subtle: color-mix(in oklab, var(--tor-teal-600) 10%, transparent);
+  --color-accent-border: color-mix(in oklab, var(--tor-teal-600) 32%, transparent);
+  --color-link-text: var(--tor-teal-600);
+  --color-link-text-hover: var(--tor-teal-700);
+  --color-link-text-active: var(--tor-teal-700);
+  --color-focus-ring: var(--tor-teal-600);
+  --color-nav-item-bg-active: color-mix(in oklab, var(--tor-teal-500) 16%, transparent);
+  --color-nav-item-bg-active-hover: color-mix(in oklab, var(--tor-teal-600) 18%, transparent);
+  --color-nav-item-text-active: var(--tor-teal-700);
+  --color-nav-item-icon-active: var(--tor-teal-700);
+
+  /* broken → reddish salmon, lightness-distinct from failed (NOT amber).
+   * The only status override: every other status role stays Allure-true.
+   * The package's own -chart pair is amber (its pre-override broken) —
+   * BOTH chart slots rebind, else history dots that read -chart go
+   * amber while badges read salmon (ux-overhaul P1-4). */
+  --color-status-broken-text: #a23b38;
+  --color-status-broken-bg: #a23b38;
+  --color-status-broken-bg-subtle: #fbeceb;
+  --color-status-broken-border: #e8c4c0;
+  --color-status-broken-on-bg: var(--tor-status-on-fill);
+  --color-status-broken-chart: #c25450;
+  --color-status-broken-chart-fill: #c25450;
+
+  /* failed/passed text AA nudges (fix-status-contrast M1, the audit's
+   * lane B): one step DOWN Allure's own ramp, lightness-only (hue never
+   * moves — the exact pattern of the muted/skipped nudges above). The
+   * tinted chip grammar put the words on -bg-subtle, and the measured
+   * pairs sat under 4.5: failed #dc2626 = 4.18 on the composited tint
+   * (4.09 on canvas), passed #15803d = 4.25 on canvas (the case label
+   * finding, minor 3). darken-5 #b50f21 and darken-6 #006f2d measure
+   * >= 4.9 on every surface AND on the tint. Dark needs no nudge
+   * (every dark tinted pair measures 6.0+). */
+  --color-status-failed-text: var(--palette-red-day-darken-5);
+  --color-status-passed-text: var(--palette-green-day-darken-6);
+
+  /* THE FILLED STATUS GRAMMAR (fix-status-styles, owner round 2026-11-11:
+   * "use the pass color as bg" — the awesome oracle prints every count
+   * chip as an opaque capsule in the status color; ours printed dark
+   * digits and read muted). Bound HERE at the layer-2 seam so every
+   * package component (Counter, StatusLabel, the tree status bar items,
+   * TreeItemIcon discs, metadata badges) and our own capsules wear ONE
+   * grammar. The raw awesome light fills measure UNDER 4.5 with white
+   * (failed #f43f3b = 3.59, passed #3bc95d = 2.08, skipped #a5b7d1 ≈ 2.3,
+   * unknown #9473f1 = 3.37) — so each fill takes whichever step/ink of
+   * Allure's own ramps clears AA (measured, in brackets): failed
+   * red-day-darken-4 [4.64], broken = the decided salmon #a23b38 [6.27],
+   * skipped slate-day-darken-4 [5.30], unknown violet-day-darken-4
+   * [5.03] — all with the near-white --tor-status-on-fill. PASSED is the
+   * exception the owner's Allure-parity call made (a47085c + cdc1fdf
+   * moved it back to the RAW awesome green): the fill KEEPS
+   * green-day-darken-2 [the oracle's own value] and the numeral flips
+   * to the DARK ink --tor-status-on-fill-dark [7.71] — Allure's own
+   * report prints dark ink on this exact green, so parity AND AA hold
+   * (fix-b2-tokens B2-01, FABLE-DECIDED). Hue never moves; total/neutral
+   * surfaces never take a status fill. */
+  --color-status-failed-bg: var(--palette-red-day-darken-4);
+  --color-status-failed-on-bg: var(--tor-status-on-fill);
+  --color-status-passed-bg: var(--palette-green-day-darken-2);
+  --color-status-passed-on-bg: var(--tor-status-on-fill-dark);
+  --color-status-skipped-bg: var(--palette-slate-day-darken-4);
+  --color-status-skipped-on-bg: var(--tor-status-on-fill);
+  --color-status-unknown-bg: var(--palette-violet-day-darken-4);
+  --color-status-unknown-on-bg: var(--tor-status-on-fill);
+
+  /* THE EDGE HIGHLIGHT (§5.1.1): light keeps NO edge (hairline borders
+   * carry structure on the bright canvas — `none` so consumers can
+   * read the token in both schemes without a fallback); dark adds the
+   * 1px top highlight to raised surfaces below, the panel-edge look
+   * that makes dark read as layered without glow. */
+  --tor-edge-highlight: none;
+
+  /* unstable / flaky (Testorama verdict + every flaky chip): amber —
+   * the warning family, never a broken-red. One token set, every
+   * flaky surface reads from here (ux-overhaul P1-4). RE-STEPPED one
+   * lightness step darker (add-design-system S1b, the §8.1 gate): the
+   * old #b45309 measured 4.25:1 on the light canvas — below AA; #a04a06
+   * is the same hue (~33°) one step down and measures 5.11:1 on
+   * canvas / 5.67:1 on primary / 5.93:1+ on raised and overlay — every
+   * pair clears 4.5:1 and the BELOW_AA_TEXT_PINS tripwire in
+   * statusContrast.spec.ts is DELETED (its exact-ratio pin broke on
+   * purpose — that was its job). The subtle/border mixes follow the
+   * same hex so the family never splits two ambers. */
+  --tor-status-unstable-text: #a04a06;
+  --tor-status-unstable-bg-subtle: color-mix(in oklab, #a04a06 10%, transparent);
+  --tor-status-unstable-border: color-mix(in oklab, #a04a06 32%, transparent);
+
+  /* diff/changed marks (add-compare-structure, DESIGN.md first): a
+   * DATA MARK, not a status — golden amber, one step yellower than
+   * the unstable/flaky amber above so a changed chip never reads as
+   * a flaky verdict, and never the salmon broken hue the compare
+   * chips used to borrow ("3 changed" beside real broken tests
+   * must not read as broken). */
+  --tor-diff-text: #8a5a06;
+  --tor-diff-bg-subtle: color-mix(in oklab, #8a5a06 10%, transparent);
+  --tor-diff-border: color-mix(in oklab, #8a5a06 32%, transparent);
+
+  /* skipped text lightness nudge over AA (web-brand review 4.5): the
+   * package's slate #64748b measures 4.46/4.03 on primary/canvas — same
+   * hue, one step darker; every other skipped role stays Allure-true */
+  --color-status-skipped-text: #55647a;
+
+  /* info text one step deeper over AA (fix-b2-tokens B2-04): the
+   * package's sky-day-darken-5 #0d71b2 measures 4.18 on the composited
+   * info-bg-subtle over canvas (the nav badge's sticky chip, a hair
+   * under 4.5 live) — same hue, one step down the package's own ramp
+   * (darken-6 #00629e = 5.19 on the same composite, 5.71 on primary);
+   * dark needs no nudge (night-base measures 9.2). Gated by
+   * web/tests/statusContrast.spec.ts. */
+  --color-intent-info-text: var(--palette-sky-day-darken-6);
+}
+
+/* brand slots — DARK (selector matches Allure's dark block exactly). */
+:root[data-theme='dark'] {
+  --color-bg-canvas: #0e1414;
+  --color-bg-primary: #141b1b;
+  --color-bg-raised: #1b2424;
+  --color-bg-overlay: #212c2c;
+  /* hairlines that vanish on dark (opus round 5 A3): subtle/default sat
+   * below visibility on bg-primary — lifted a step so tab underlines,
+   * meta separators and grid dividers read faint-but-present like the
+   * reference (strong keeps its own step above) */
+  --color-border-subtle: #2b3a3a;
+  --color-border-default: #3a4c4c;
+  --color-border-strong: #475858;
+  --color-text-primary: #e8eeed;
+  /* dark text lifted over AA on every surface (add-dashboard-refactoring
+   * §6.1): secondary #aab4b3 → #b8c2c1 and muted #7c8887 → #94a09f — the
+   * old muted measured 3.9:1 on overlay / 4.3:1 on raised (menus and
+   * cards FAILED AA); new muted = 5.3 / 5.9, secondary = 7.9 / 8.7.
+   * Lightness-only, hue stays teal-tinted (~190°), step order kept.
+   * R0-c (audit cluster 2, the ruled nudge): #94a09f → #a2afae — the
+   * same hue RGB-scaled; clears the embedded viewer's tree-row pair
+   * to 5.23 (was 4.39) on primary+control, every dark muted-on-surface
+   * pair gets stronger (overlay 5.33 → 6.35), hierarchy intact
+   * (muted/secondary 1.24). */
+  --color-text-secondary: #b8c2c1;
+  --color-text-muted: #a2afae;
+
+  /* I1 (audit cluster 2): the control-fill rebind on dark — Allure's
+   * blue night alphas (#aecaf4 @16.9%) become the neutral text-primary
+   * mix; raised composite #344047 → #384040 (luminance 0.048 → 0.049,
+   * every measured pair holds within a hundredth). */
+  --color-control-bg: color-mix(in oklab, var(--color-text-primary) 14%, transparent);
+  --color-control-bg-hover: color-mix(in oklab, var(--color-text-primary) 18.6%, transparent);
+
+  /* spring carries the interaction accent on dark */
+  --color-intent-primary-bg: var(--tor-spring-600);
+  --color-intent-primary-bg-hover: #23b679;
+  --color-intent-primary-bg-active: #1a9665;
+  --color-intent-primary-on-bg: #06251a;
+  --color-intent-primary-text: var(--tor-spring-500);
+  --color-accent-bg-subtle: color-mix(in oklab, var(--tor-spring-500) 12%, transparent);
+  --color-accent-border: color-mix(in oklab, var(--tor-spring-500) 34%, transparent);
+  --color-link-text: var(--tor-spring-500);
+  --color-link-text-hover: var(--tor-spring-400);
+  --color-link-text-active: var(--tor-spring-400);
+  --color-focus-ring: var(--tor-spring-500);
+  --color-nav-item-bg-active: color-mix(in oklab, var(--tor-spring-500) 14%, transparent);
+  --color-nav-item-bg-active-hover: color-mix(in oklab, var(--tor-spring-500) 20%, transparent);
+  /* R0-d (audit cluster 2, the ruled step): spring-500 → spring-400 —
+   * the active-segmented pair (control + nav-active composite) measured
+   * 4.35 dark, under AA; spring-400 gives 5.14 there and ≥ 6.12 on every
+   * nav-active composite (the sidebar's active item reads slightly
+   * brighter). LIGHT stays teal-700 (6.21, unchanged); link-text and
+   * focus-ring KEEP spring-500 (links/rings are not this token). The
+   * icon token stays spring-500: icons carry the 3:1 non-text law and
+   * the deeper spring keeps the active nav pair from going flat. */
+  --color-nav-item-text-active: var(--tor-spring-400);
+  --color-nav-item-icon-active: var(--tor-spring-500);
+
+  /* broken → lightness-lifted salmon, distinct from dark-theme failed.
+   * Both chart slots rebind (the package's own pair is amber). */
+  --color-status-broken-text: #e68a80;
+  --color-status-broken-bg: #8f4a44;
+  --color-status-broken-bg-subtle: #33211f;
+  --color-status-broken-border: #5c332f;
+  --color-status-broken-on-bg: var(--tor-status-on-fill);
+  --color-status-broken-chart: #8f4a44;
+  --color-status-broken-chart-fill: #8f4a44;
+
+  /* the 1px top highlight raised dark surfaces carry (§5.1.1) — flat
+   * panes lift by lightness PLUS this edge; see the light block for
+   * the light `none` */
+  --tor-edge-highlight: inset 0 1px 0 oklch(1 0 0 / 0.04);
+
+  /* unstable / flaky: amber on dark — same warning family, one token
+   * set (measures 8.0:1+ on every dark surface — no re-step needed) */
+  --tor-status-unstable-text: #f59e0b;
+  --tor-status-unstable-bg-subtle: color-mix(in oklab, #f59e0b 12%, transparent);
+  --tor-status-unstable-border: color-mix(in oklab, #f59e0b 34%, transparent);
+
+  /* diff/changed marks on dark (add-compare-structure): golden
+   * amber — yellower than the flaky amber directly above, never a
+   * status hue; a changed chip must never read flaky or broken. */
+  --tor-diff-text: #facc15;
+  --tor-diff-bg-subtle: color-mix(in oklab, #facc15 12%, transparent);
+  --tor-diff-border: color-mix(in oklab, #facc15 34%, transparent);
+
+  /* dark selection stays NEUTRAL (web-brand review 4.2): the spring
+   * accent on a failed row read "passed-ish" — selection is a UI state,
+   * not a verdict; light keeps the teal band via tokens.css. Bumped to
+   * a 15% text-primary mix (critic P1-1): 12% was indistinguishable
+   * from the ambient hover tone. */
+  --tor-row-selected: color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) 15%);
+
+  /* red chroma wall (review 4.6): dark failing rows stack big failed/
+   * broken segments — the chart-fills damp to ~75% alpha so the red
+   * recedes to data, not alarm */
+  --tor-seg-failed: color-mix(in oklab, var(--color-status-failed-chart-fill) 75%, transparent);
+  --tor-seg-broken: color-mix(in oklab, var(--color-status-broken-chart-fill) 75%, transparent);
+  --tor-seg-passed: var(--color-status-passed-chart-fill);
+
+  /* rail separation: canvas and pane sit one step apart on dark — the
+   * default border vanished; the rail earns the strong step (review 4.6) */
+  --tor-rail-border: var(--color-border-strong);
+
+  /* the filled status grammar on dark (fix-status-styles, owner round
+   * 2026-11-11): the raw awesome dark fills measure UNDER 4.5 with the
+   * on-fill near-white (failed #ff574f = 3.00, passed #49cb68 = 2.01) —
+   * same law as light, whichever step/ink of Allure's own ramp clears
+   * AA (measured, in brackets): failed red-night-darken-6 [5.30],
+   * broken stays the decided salmon #8f4a44 [6.24 — the raw dark
+   * broken fill already passes], skipped stays the package's own
+   * gray-neutral-550 [5.44 — passes as-is], unknown stays
+   * purple-night-darken-7 [6.32 — passes as-is] — all with the
+   * near-white --tor-status-on-fill. PASSED keeps the RAW awesome dark
+   * green green-night-darken-3 [the owner's a47085c/cdc1fdf parity
+   * call] and flips the numeral to the DARK ink
+   * --tor-status-on-fill-dark [7.97 — the dark theme never inherits
+   * the light near-white here; Allure's own dark report prints dark
+   * ink on this green] (fix-b2-tokens B2-01, FABLE-DECIDED). */
+  --color-status-failed-bg: var(--palette-red-night-darken-6);
+  --color-status-failed-on-bg: var(--tor-status-on-fill);
+  --color-status-passed-bg: var(--palette-green-night-darken-3);
+  --color-status-passed-on-bg: var(--tor-status-on-fill-dark);
+  --color-status-skipped-bg: var(--palette-gray-neutral-550);
+  --color-status-skipped-on-bg: var(--tor-status-on-fill);
+  --color-status-unknown-bg: var(--palette-purple-night-darken-7);
+  --color-status-unknown-on-bg: var(--tor-status-on-fill);
+}
+
+/* ── SPLIT SEPARATOR TOKENS (add-report-ux-refinements item 1) ───────
+ *
+ * ONE separator treatment for EVERY resizable split view (the
+ * report list|detail split, the compare list|pair split). Direction:
+ * the user picked the COMPARE hover treatment ("move obvious" — the
+ * accent line) and asked for a thinner resting line plus a small
+ * centered drag handle visible on hover (grip dots). These tokens are
+ * the single source; the shared SplitDivider component
+ * (components/report/SplitDivider.vue) consumes them and the views
+ * never hand-roll separator CSS again.
+ *
+ * DESIGN.md ADDITIONS (pending merge — the fonts lane owns DESIGN.md
+ * this cycle; the orchestrator folds this block in after):
+ *   --tor-split-track         hit-area track (grid track width)
+ *   --tor-split-line-w        resting line (thinner than compare's old
+ *                             6px block; one step up from report's
+ *                             1px hairline so it stays findable)
+ *   --tor-split-line-hover-w  hovered/dragged line
+ *   --tor-split-line          resting line color
+ *   --tor-split-line-hover    hovered/dragged/focused color (accent —
+ *                             selection is a UI state, not a verdict)
+ *   --tor-split-handle-w/h    the centered grip chip's box
+ * Width bounds live with each split's own model (report pane px,
+ * compare ratio): min 240px both panes, left pane max 560px
+ * (500–600px band, user-set).
+ */
+:root {
+  --tor-split-track: 6px;
+  --tor-split-line-w: 2px;
+  --tor-split-line-hover-w: 3px;
+  --tor-split-line: var(--color-border-strong);
+  --tor-split-line-hover: var(--color-focus-ring);
+  --tor-split-handle-w: 12px;
+  --tor-split-handle-h: 30px;
+}
+
+/* ── STATUS COUNT CHIPS AT THE SEAM (fix-status-contrast M1 →
+ * SUPERSEDED by fix-status-styles, owner round 2026-11-11) ──────────
+ *
+ * M1 rebound the package's solid chips to the TINTED pair (-bg-subtle
+ * + -text) because the raw fills failed AA with the package's on-bg
+ * inks. The owner then compared ours with the vendored awesome report
+ * and ruled the OPPOSITE direction: the filled capsule with WHITE
+ * numerals is the grammar ("use the pass color as bg"); the answer to
+ * the contrast failure is not a quieter chip but an AA-passing FILL —
+ * which is what the -bg/-on-bg rebinds in the theme blocks above now
+ * carry (every package component reads those vars natively; no
+ * hashed-class selectors needed anymore, so the whole M1 rebind block
+ * is gone). The tinted pair (-bg-subtle + -text) stays alive for OUR
+ * quiet surfaces: table/tree dot+label presentations and the verdict
+ * pills that deliberately read soft. The tree counter's numeral floor
+ * stays: a count is content, not auxiliary metadata.
+ */
+[class*='styles_tree-status-bar__'] {
+  font-size: var(--tor-text-min, 12px);
+}
+
+/* --- design-system seam fixes (never modify the package — override) ---
+ *
+ * The package's prism theme (3.22.1) hardcodes a LIGHT slab on
+ * `pre[class*=language-]` with no dark variant, so code blocks (error
+ * traces, text attachments rendered through CodeViewer) stay white in
+ * dark mode while their token colors flip — near-white on near-white.
+ * Route them through the same themed vars its sibling rule uses; our
+ * stylesheet imports after the package CSS, so the cascade wins. */
+:root[data-theme='dark'] pre[class*='language-'],
+:root[data-theme='dark'] pre[class*='language-'] code,
+:root[data-theme='dark'] :not(pre) > code[class*='language-'] {
+  /* OUR surface ramp, not the package's blue-slate bg-secondary — the
+   * slate read off-hue inside the teal-dark theme, especially on the
+   * red error tint (opus round 6 nit #1); raised = one step up from the
+   * canvas slab so the inset still reads. The `pre > code` case is the
+   * round-8 BLACK-TEXT bug: prism's own default pins code{color:#000}
+   * and only elements the earlier override covered escaped it */
+  background: var(--color-bg-raised);
+  color: var(--color-text-primary);
+}
+
+/* prism's auto toolbar injects a language label ("Plain text" / "JSON")
+ * on every code block — stacked under our own section headers it reads
+ * as redundant noise (opus round 3, fix 2); WE display the mime type on
+ * the attachment row itself, so the toolbar label goes everywhere */
+.code-toolbar > .toolbar {
+  display: none;
+}

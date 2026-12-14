@@ -1,0 +1,21 @@
+[project]
+name = "testorama-demo-suite"
+version = "0.1.0"
+description = "Testorama demo: pytest + allure-pytest suite exercising every result status, retries, and attachment types"
+requires-python = ">=3.10"
+dependencies = [
+  "pytest>=8.0",
+  "allure-pytest>=2.13.5",
+  "pytest-rerunfailures>=14.0",
+]
+
+[tool.pytest.ini_options]
+# Results land in examples/demo/tests/python/.allure-results (gitignored) — the dir
+# `testorama agent --results-dir` watches in the demo (DEVELOPMENT.md, Run the demo suite).
+# Deliberately NO --clean-alluredir: the dir accumulates across sessions on
+# purpose — the uncleaned re-upload path is exactly what the server-side
+# cross-run content-hash dedup must make harmless (test it for real).
+# --8<-- [start:quickstart]
+addopts = "--alluredir=.allure-results"
+testpaths = ["."]
+# --8<-- [end:quickstart]

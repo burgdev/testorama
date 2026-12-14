@@ -1,0 +1,77 @@
+# Dependabot (openspec: add-security-gates SG-1, task 1.3).
+#
+# - Weekly, grouped: related bumps land as reviewable batches instead of
+#   one PR per transitive patch.
+# - cooldown.default-days: 2 - a version must be at least 2 days old
+#   before Dependabot proposes it (mirrors pnpm's 48h
+#   minimumReleaseAge; most malicious versions are yanked within
+#   hours). Security updates are exempt from cooldowns by design.
+# - The security updates from these entries surface as PRs the
+#   dependency-review gate (security.yml) then vets on the diff.
+
+version: 2
+updates:
+  # Go - root module
+  - package-ecosystem: gomod
+    directory: "/"
+    schedule:
+      interval: weekly
+    # 2 days is a deliberate USER RULING ("48h is good" - add-security-gates
+    # proposal), in parity with pnpm minimumReleaseAge: 2880 minutes.
+    # zizmor wants >= 7 days; security updates skip cooldowns by design.
+    cooldown:
+      default-days: 2 # zizmor: ignore[dependabot-cooldown]
+    groups:
+      gomod-production:
+        applies-to: version-updates
+        patterns: ['*']
+    commit-message:
+      prefix: go
+
+  # npm - the SPA workspace (pnpm lockfile)
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    # same deliberate 2-day cooldown (user ruling, see above)
+    cooldown:
+      default-days: 2 # zizmor: ignore[dependabot-cooldown]
+    groups:
+      npm-web:
+        applies-to: version-updates
+        patterns: ['*']
+    commit-message:
+      prefix: web
+    # pnpm settings (minimumReleaseAge, onlyBuiltDependencies) live in
+    # web/pnpm-workspace.yaml + web/package.json - Dependabot bumps the
+    # manifest; the cooldowns there apply to LOCAL resolution.
+
+  # GitHub Actions - keep the SHA pins fresh (they go stale silently)
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    # same deliberate 2-day cooldown (user ruling, see above)
+    cooldown:
+      default-days: 2 # zizmor: ignore[dependabot-cooldown]
+    groups:
+      actions:
+        applies-to: version-updates
+        patterns: ['*']
+    commit-message:
+      prefix: ci
+
+  # Docker - the shipped image base layers
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+    # same deliberate 2-day cooldown (user ruling, see above)
+    cooldown:
+      default-days: 2 # zizmor: ignore[dependabot-cooldown]
+    groups:
+      docker:
+        applies-to: version-updates
+        patterns: ['*']
+    commit-message:
+      prefix: docker

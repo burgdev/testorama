@@ -1,0 +1,492 @@
+/**
+ * Layer 3 — component aliases + geometry/motion tokens (our additions on
+ * top of the Allure semantic vars; see DESIGN.md "Token architecture").
+ * Consumes --color-* (layer 2); never hard-codes palette values.
+ *
+ * v2 (openspec add-web-brand): ONE radius scale (control 6 / card 10 /
+ * pane 12 / popover 8 / pill-for-dots-and-toggles-only), a 3-step shadow
+ * scale per theme, and the full 4/8 spacing grid. The radius and shadow
+ * scales are the law — components never hard-code radii or shadows.
+ */
+:root {
+  /* type scale (add-dashboard-refactoring §6.3): 13→15→19→24 keeps
+   * ≥1.25 between major steps (DESIGN.md law); 2xs is the new 12px
+   * FLOOR — nothing renders smaller (dense meta only: badges,
+   * axis-like captions). lg/xl/kpi step above the old scale because
+   * page titles (24), section titles (19) and KPI tiles (30→34) were
+   * hard-coded px before. UI body 15, table cells 14, code/ids
+   * JetBrains Mono at sm. */
+  --tor-font-ui: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --tor-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* --tor-text-min (ux-overhaul lane E, RECORDED USER RULING 2, verbatim:
+   * "For some text 11px might be okay, e.g. small subtitle with id or
+   * so. All relevant text should be min 12"): the CONTENT floor —
+   * reading text, values and labels that matter never render below
+   * 12px on ANY surface. Identical to --tor-text-2xs app-wide; the
+   * report parity scale (.tor-type-v1 below) dips 2xs to 11px for
+   * AUXILIARY metadata only (id chips, small subtitles, tertiary
+   * labels) — those stay on 2xs, everything else in the report
+   * subtree reads --tor-text-min. */
+  --tor-text-min: 12px;
+  --tor-text-2xs: 12px;
+  --tor-text-xs: 13px;
+  --tor-text-sm: 14px;
+  --tor-text-base: 15px;
+  --tor-text-md: 16px;
+  --tor-text-lg: 19px;
+  --tor-text-xl: 24px;
+  --tor-text-kpi: 34px;
+  /* line heights: body text breathes at 1.45, dense tables at 1.35 */
+  --tor-lh-body: 1.45;
+  --tor-lh-table: 1.35;
+
+  /* spacing: 4px base (4/8 grid). 20px completes the card rhythm
+     (16 vertical / 20 horizontal): 12 shipped references used
+     --tor-space-5 while the token never existed, silently collapsing
+     to 0 (the glued overview stats — critic P2-6). */
+  --tor-space-1: 4px;
+  /* the 6px half-step (fix-b2-tokens B2-11, FABLE-DECIDED): 302 raw
+     uses made it a real step the scale was missing, not drift — named
+     1-5 (1.5 grid units). No lint for spacing (on-grid raw values are
+     the majority; new code reads tokens, reviewer-enforced). */
+  --tor-space-1-5: 6px;
+  --tor-space-2: 8px;
+  --tor-space-3: 12px;
+  --tor-space-4: 16px;
+  --tor-space-5: 20px;
+  --tor-space-6: 24px;
+  --tor-space-8: 32px;
+  /* the 10 step (fix-report-steps fix round): the scale's missing rung
+     — PreferencesView's page padding (24/32/40) already referenced
+     --tor-space-10 while only steps ≤8 and 12 existed, so the bottom
+     padding silently collapsed to 0 (the token-lint catch). 40 = the
+     scale's n×4 law. */
+  --tor-space-10: 40px;
+  --tor-space-12: 48px;
+
+  /* ONE radius scale (fixes the chip=999 / card=8 / control=4 drift):
+   * control for inputs, buttons, chips, badges; card for cards and
+   * metadata blocks; pane for the big list/report surfaces; popover for
+   * menus, dropdowns, dialogs; pill for DOTS AND TOGGLES ONLY, never
+   * chips. */
+  --tor-radius-control: 6px;
+  --tor-radius-card: 10px;
+  --tor-radius-pane: 12px;
+  --tor-radius-popover: 8px;
+  --tor-radius-pill: 999px;
+
+  /* TYPOGRAPHY RHYTHM (§5.1.4): tracking tokens replace the five ad-hoc
+   * letter-spacings — caps for the ONE uppercase eyebrow (12px, 500,
+   * text-muted — .tor-eyebrow in base.css), tight for sizes -xl and
+   * -kpi only, and 0 everywhere else (no token needed for zero). */
+  --tor-tracking-caps: 0.06em;
+  --tor-tracking-tight: -0.015em;
+
+  /* THE FOCUS RING (§5.1.7, candidate D — the owner's redesign, 2026-11-22:
+   * "Focus ring is not good. Too thick. Redesign this, veryfy visually."):
+   * ONE treatment for every interactive element — a 1px ring at a 2px
+   * offset, following the element's own radius, instant (never
+   * animated). --tor-focus-width is the ring's thickness, --tor-focus-
+   * offset the gap between the element's edge and the ring (the gap
+   * shows whatever the element sits on — no per-surface wiring).
+   * Rows and tabs (scroller-clipped elements) read --tor-focus-width
+   * for their INSET ring instead — the .tor-ring-inset declarations
+   * at the bottom of this file. */
+  --tor-focus-width: 1px;
+  --tor-focus-offset: 2px;
+
+  /* THE ENTITY CARD FRAME (§3.5): one popover width for every entity
+   * kind's card — min(340px, 100vw - 16px); the 340 DefectTooltip
+   * hard-coded becomes the token. */
+  --tor-card-w: 340px;
+
+  /* control geometry: EVERY toolbar control shares one height + radius
+   * (DESIGN.md control tokens — the toolbar reads as one cluster, not a
+   * mix of pills and squares; padding 0 12px, gap 8px at the cluster). */
+  --tor-control-h: 32px;
+  --tor-control-pad-x: 12px;
+  --tor-control-gap: 8px;
+
+  /* THE ICON LADDER (fix-icon-consistency F4): the five rungs every
+   * TorIcon may draw at — xs 12 (inline beside 12px text, chips,
+   * tab strips, tree markers), s 14 (table rows, sort headers,
+   * toolbar buttons), m 16 (controls, section headers — the default),
+   * l 20 (the rail, prominent actions), xl 24 (empty states only).
+   * TorIcon's `size` prop is this union, typed — a 13 or an 18 does not
+   * compile — and it sizes the glyph THROUGH these tokens, so one rung
+   * moves every glyph on it. Nine sizes were in use before (10–20). */
+  --tor-icon-xs: 12px;
+  --tor-icon-s: 14px;
+  --tor-icon-m: 16px;
+  --tor-icon-l: 20px;
+  --tor-icon-xl: 24px;
+
+  /* density: 14px cells need the air — 32 → 34 (§6.3); controls stay 32 */
+  --tor-row-height: 34px;
+
+  /* THE MOTION SYSTEM (add-design-system §6.1 — the token table):
+   * tiers instant/fast/base/slow + draw (chart first draw, the counter
+   * flash) + ambient (the ONLY looping tier: live pulse, shimmer,
+   * spinner). Entrances ease out (quart), exits ease IN on the
+   * next-faster duration, spatial moves take the expo curve — fast
+   * start, long settle, NO overshoot (the impeccable ban: no springs,
+   * no bounce). --tor-shift is the entrance translate, -pane the
+   * detail-pane entrance, -scale-pop the popover entrance scale.
+   * Every duration and curve comes from a token — that is what makes
+   * the reduced-motion block below able to re-step the whole system
+   * from one place (§6.4). */
+  --tor-motion-instant: 80ms;
+  --tor-motion-fast: 120ms;
+  --tor-motion-base: 200ms;
+  --tor-motion-slow: 320ms;
+  --tor-motion-draw: 600ms;
+  --tor-motion-ambient: 1600ms;
+  --tor-ease-out: cubic-bezier(0.25, 1, 0.5, 1);
+  --tor-ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+  --tor-ease-move: cubic-bezier(0.16, 1, 0.3, 1);
+  --tor-shift: 4px;
+  --tor-shift-pane: 8px;
+  /* the tree-reveal PARITY variant (S7's review round): the original
+   * keyframes dropped children in from ABOVE by 2px; the reveal rides
+   * tor-rise-in, whose default shift rises from below — the tree's
+   * rows ask for the negative. Lives HERE (the token law: no --tor-*
+   * outside this file), consumed by the report tree's children. */
+  --tor-shift-tree: -2px;
+}
+/* the scoped re-bind (the token law's shape: the DEFINITION and the
+ * per-surface override both live here): the report tree's children
+ * reveal applies this class so tor-rise-in reads the tree's shift —
+ * no --tor-* declaration may appear in the component. */
+.tor-tree-reveal {
+  --tor-shift: var(--tor-shift-tree);
+  --tor-scale-pop: 0.98;
+}
+/* THE ROOT TOKENS CONTINUE (fix-mobile-report-regressions — the
+ * unclosed-block repair): 22769b05 opened .tor-tree-reveal in place of
+ * this block's closing brace, and every token below — the edit-grid
+ * lattice, the dashboard scale, the chip aliases, the WHOLE filter
+ * geometry, the live dot's pulse, the chart segments, the selection
+ * band, the nav rail's slot geometry — stayed inside the class: unset
+ * on <html>, defined only under the report tree's reveal nodes.
+ * Measured live: the live dot painted transparent in light (dark
+ * re-binds --tor-live-pulse in brand.css — the wave's W7-1), TorFilter's
+ * one-height law collapsed its + and action buttons to content height,
+ * .tok.raw lost its chip colors. The class keeps exactly its two
+ * overrides; the rest is :root again, as before that landing. */
+:root {
+
+  /* the EDIT GRID lattice (add-dashboard-refactoring §3.2): the snap
+   * lanes the builder paints behind widgets in edit mode. Neutral or
+   * accent, never status hue. Dark lifts the lane tint one step
+   * (below brand.css's dark block) so it reads on the darker canvas. */
+  --tor-grid-lane: color-mix(in oklab, var(--color-text-primary) 4%, transparent);
+  --tor-grid-line: var(--color-border-subtle);
+  --tor-grid-target-bg: var(--color-accent-bg-subtle);
+  --tor-grid-target-border: var(--color-accent-border);
+
+  /* DASHBOARD BOARD GEOMETRY (add-dashboard-refactoring §5.1–5.2):
+   * --tor-dash-scale is the TV/kiosk text multiplier — 1 everywhere by
+   * inheritance; a bare board under ?nav=0&tv=1 overrides it to 1.25
+   * on its root at RUNTIME (DashboardBoardView's :style binding — the
+   * one sanctioned override lane) and every descendant multiplies its
+   * type tokens through calc() on it. Definitions live HERE only: no
+   * component re-declares the 1 default (token-lint law).
+   * --tor-focus-h is the in-place focus surface's viewport height: the
+   * normal shell scrolls (the offset below), and a surface that owns
+   * its viewport (the bare board) overrides it through a runtime :style
+   * binding so the focused widget clears its fixed TV header. */
+  --tor-dash-scale: 1;
+  --tor-focus-h: calc(100dvh - 260px);
+
+  /* component aliases */
+  --tor-chip-bg: var(--color-control-bg);
+  --tor-chip-border: var(--color-border-subtle);
+  --tor-chip-text: var(--color-text-primary);
+
+  /* FILTER GEOMETRY (fix-filter-unification design §1.1): the
+   * one-height law — every inline item in a filter bar is exactly
+   * --tor-filter-token-h tall (24), the bar exactly --tor-control-h
+   * (32; token + 3+3 padding + 1+1 border), so connectors can never
+   * drift off the chip baseline again. Heights are DECLARED on every
+   * bar child (box-sizing border-box), never inherited from the line
+   * box — the root cause of the and/or bug. */
+  --tor-filter-token-h: 24px;
+  --tor-filter-gap: var(--tor-space-1);
+  --tor-filter-pad-y: 3px;
+  --tor-filter-pad-x: 6px;
+  --tor-filter-line: calc(var(--tor-filter-token-h) + var(--tor-filter-gap));
+  --tor-filter-lines-max: 3;
+  --tor-filter-max-h: calc(var(--tor-control-h) + (var(--tor-filter-lines-max) - 1) * var(--tor-filter-line));
+  --tor-filter-max-w: 560px;
+  --tor-filter-chip-max-w: 240px;
+  --tor-filter-quick-h: 28px;
+  --tor-filter-picker-w: 480px;
+  --tor-filter-picker-nav-w: 152px;
+  --tor-filter-picker-row-h: var(--tor-control-h);
+  /* the picker's STICKY SECTION HEAD, its height: the head's two paddings and its one 2xs line
+   * at the body's line-height (base.css: 1.5), 30 px at the default scale. The option rows keep
+   * it as their scroll-margin-top, so scrollIntoView (the settle's and the arrows' road) rests a
+   * row BELOW the head, never under it (the UI review's UI-F3: 14 px of a 44 px row visible) */
+  --tor-filter-picker-sec-h: calc(var(--tor-space-2) + var(--tor-space-1) + 1.5 * var(--tor-text-2xs));
+  --tor-filter-picker-max-h: 420px;
+  --tor-filter-dialog-w: 640px;
+
+  /* MILESTONE GEOMETRY (fix-web-followups, design 2; the ui/ owner's
+   * ruling: a token in the design system, never a value measured in the
+   * component). --tor-milestone-badge-w is the source badge's fixed
+   * inline size (border-box): the wider of the words "manual" and
+   * "source" measured in both themes AND on both type scales the
+   * control renders at — the report's parity scale (.tor-type-v1, 2xs
+   * at 11px) and the app scale (12px, the unassigned lane's host) —
+   * plus the badge's former 5px side paddings kept as centring slack
+   * (the badge is border-box and centred now). --tor-milestone-compact-frame is the
+   * compact form's FRAME: the control's own boxes around the name,
+   * composed from the ladders alone — two 1px borders, two --tor-space-2
+   * paddings, two --tor-icon-xs glyphs (the tag and the caret), three
+   * --tor-space-1-5 gaps and the badge. The name's floor stays the
+   * component's own (the report head row's remainder, not a box of the
+   * control); the reportHeadSubRow pin holds chip + gaps + id + frame +
+   * floor at or under the sub row's 342, so a wider badge token takes
+   * its excess off that floor. */
+  --tor-milestone-badge-w: 52px;
+  --tor-milestone-compact-frame: calc(
+    2 * 1px + 2 * var(--tor-space-2) + 2 * var(--tor-icon-xs) +
+    3 * var(--tor-space-1-5) + var(--tor-milestone-badge-w)
+  );
+  --tor-surface-card: var(--color-bg-primary);
+  --tor-live-pulse: var(--tor-spring-500);
+
+  /* selection + chart segments + rail border: neutral-by-theme aliases
+   * (web-brand review 4.2/4.6 — dark overrides live in brand.css next to
+   * the other dark slots). Row selection is STRONGER than accent-subtle
+   * (critic P1-1): 20% teal reads as a distinct band against hover and
+   * ambient tints; the 1.5px inset ring + 600 label weight in the row
+   * components complete the treatment. */
+  --tor-row-selected: color-mix(in oklab, var(--tor-teal-600) 20%, transparent);
+  --tor-seg-failed: var(--color-status-failed-chart-fill);
+  --tor-seg-broken: var(--color-status-broken-chart-fill);
+  --tor-seg-passed: var(--color-status-passed-chart-fill);
+  --tor-rail-border: var(--color-border-default);
+
+  /* NAV RAIL GEOMETRY (fix-nav-selectors, the owner round 2026-11-16:
+   * "Left menu is not centered correct" / "the icons are not the same
+   * size and the 'move'"): ONE glyph grid, ONE centerline, ONE gap.
+   * The slot is the square every rail glyph centers in — nav icons,
+   * the space mark (letter or uploaded icon), the build-stamp glyph —
+   * and its left edge sits --tor-nav-slot-inset from the rail's border
+   * in BOTH states, so opening/closing the rail changes neither a
+   * glyph's size (one --tor-nav-glyph) nor its position (the 56px
+   * mini rail's true center IS the expanded rail's icon column).
+   * The gap token is the rail's ONLY vertical rhythm: rows inside a
+   * group, groups, and the tail's separator margins all read it. The
+   * glyph size is the icon ladder's `l` rung (20px — the JS twin is
+   * App.vue's NAV_GLYPH; fix-icon-consistency 2.6 moved 18 → 20). */
+  --tor-nav-rail-w: 56px;
+  --tor-nav-glyph: 20px;
+  --tor-nav-slot: 24px;
+  --tor-nav-slot-inset: 16px;
+  --tor-nav-gap: 4px;
+}
+
+/* shadows: 3 steps, tinted per theme (brand.css owns the surfaces they
+ * lift off; these ride the same theme switch, same-matching selectors).
+ *
+ * --tor-shadow-sm IS RETIRED (§5.1.1, owner call 11.6 — default
+ * "retired", a one-token revert if the owner prefers the lift after
+ * the S1b pairs): depth comes from the surface ramp + a 1px border,
+ * NOT from shadow — panes read flat; shadow is reserved for things
+ * that FLOAT above the page (popovers, menus, toasts, sheets: -md and
+ * -overlay). The token resolves to `none` so every pane still
+ * referencing it (the zone lanes drop those references in phase E)
+ * loses its lift TODAY without an unresolved-var lint break — a
+ * one-token revert restores the old value in both schemes. */
+:root:not([data-theme='dark']) {
+  --tor-shadow-sm: none;
+  --tor-shadow-md: 0 4px 12px rgba(16, 32, 31, 0.1);
+  --tor-shadow-overlay: 0 12px 32px rgba(16, 32, 31, 0.18);
+}
+:root[data-theme='dark'] {
+  --tor-shadow-sm: none;
+  --tor-shadow-md: 0 6px 16px rgba(0, 0, 0, 0.5);
+  --tor-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.6);
+  --tor-live-pulse: var(--tor-spring-500);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* THE REDUCED-MOTION LAW (§6.4): tokens re-step the whole system —
+   * no per-component media queries. Every entrance becomes an 80ms
+   * OPACITY-ONLY fade (a short fade is not vestibular motion and
+   * still marks the change), the translate/scale distances collapse
+   * to zero/the identity, and the data-draw duration zeroes (nothing
+   * the user waits on). Ambient loops are keyed to the shared classes
+   * in base.css (.tor-live-dot, .tor-shimmer, .tor-spin → animation:
+   * none there); the ambient token collapsing to 0s is the backstop
+   * for any loop that reads the token without a shared carrier. */
+  :root {
+    --tor-motion-fast: var(--tor-motion-instant);
+    --tor-motion-base: var(--tor-motion-instant);
+    --tor-motion-slow: var(--tor-motion-instant);
+    --tor-motion-draw: 0ms;
+    --tor-motion-ambient: 0s;
+    --tor-shift: 0px;
+    --tor-shift-pane: 0px;
+    --tor-scale-pop: 1;
+  }
+}
+
+:root[data-theme='dark'] {
+  /* the edit-grid lane reads one step stronger on the darker canvas */
+  --tor-grid-lane: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
+  /* the destructive button's PRESSED tint (fix-esc-sheet-guard round 3):
+   * Allure's dark -subtle-hover and -subtle-active resolve to the same
+   * value, so a press showed no step. One stronger mix of the danger ink,
+   * theme-scoped — light keeps the Allure pair, which already steps. */
+  --tor-danger-pressed: color-mix(in oklab, var(--color-intent-danger-text) 28%, transparent);
+}
+
+/* THE TREE INDENT LADDER (fix-case-view-parity, hoisted here per the
+ * token registry law): the default rung every tree host reads — 24px
+ * at the wide tiers, 14px at the compact tier (the report's own
+ * density ruling, 2026-11-21, now the app-wide default; the report's
+ * .rp-scoped assignment stays as a host-local pin of these same
+ * values). */
+:root {
+  --tor-tree-indent: 24px;
+  /* the registry row's tree depth (RegistryRow sets it inline per row;
+   * NEUTRAL 0 for a flat row, so a row that sets nothing indents nothing) */
+  --tor-reg-depth: 0;
+  /* StepRows' guide line x: the measured caret column (summary pad 8 +
+   * the xs arrow glyph ≈ 18px to its center); hoisted from the
+   * component per the registry law */
+  --tor-step-guide-x: 18px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --tor-tree-indent: 14px;
+  }
+  /* the step rows' guide line x (StepRows' measured caret column —
+   * hoisted per the registry law; both tiers read the same 18px) */
+  :root {
+    --tor-step-guide-x: 18px;
+  }
+}
+
+/* ── THE RING COMPOSITION (§5.1.7, add-design-system S1b) ───────────────
+ *
+ * These declarations live HERE (not base.css) by the token-registry
+ * law: only tokens.css/brand.css may DEFINE --tor-* custom properties
+ * — base.css PAINTS them. THE RING IS AN OUTLINE (candidate D): the
+ * free-standing halo is the global `outline` on :focus-visible
+ * (base.css) — a separate paint layer ABOVE box-shadow, so nothing
+ * can erase or cover it (the shipped 2px-transparent-gap box-shadow
+ * halo never rendered a gap: a transparent shadow layer cannot mask
+ * the layer beneath, so a solid 4px band shipped — the owner's "too
+ * thick" verdict). --tor-ring survives for the INSET variant only,
+ * painted by the one composed box-shadow rule in base.css as layers,
+ * so nothing ever erases the .tor-row-on selection bar by writing its
+ * own focus shadow:
+ *
+ *   --tor-ring      the INSET ring (rows/trees/tabs inside a scroller
+ *                   — an outer ring is clipped by `overflow: auto`);
+ *                   .tor-ring-inset carriers and .tor-row-on declare
+ *                   it (a selected row always lives in a scroller)
+ *   --tor-row-mark  .tor-row-on's 2px left status accent (the
+ *                   selection bar, previously its own box-shadow)
+ *   --tor-elev      a floating surface's own shadow (--tor-shadow-md
+ *                   / -overlay), composed instead of overwritten so
+ *                   the ring survives on top of it
+ *
+ * NO component writes a focus box-shadow or a row-mark box-shadow
+ * itself, and no component declares a focus outline — the legacy
+ * sweep (2026-11-22) retired every scoped 2px ring; the global
+ * outline + these layers are the only focus paint (the L14 scan
+ * lands in S2).
+ *
+ * THE INHERITANCE SEAL (S1b fix round, review finding 1): custom
+ * properties INHERIT — without the @property registrations below,
+ * a row's --tor-row-mark reaches its OWN CHILDREN (a focused .dopen
+ * button inside a selected row painted the status bar on itself,
+ * next to its outline — three marks), a focused container's
+ * --tor-ring leaks inset rings onto every row inside it, and a
+ * popover's --tor-elev would shadow every focused control in it.
+ * Registered as non-inherited, each variable resolves ONLY on the
+ * element that declares it; on every other element it is unset, so
+ * the var() FALLBACKS in base.css's composed rule apply (0 0 #0000
+ * = no layer). syntax '*' + NO initial-value is the required pair
+ * (a universal syntax must not carry one); the unset value is the
+ * guaranteed-invalid value, which is exactly what a var() fallback
+ * consumes.
+ *
+ * BROWSER SUPPORT: @property is Baseline newly available 2024
+ * (Chromium 85+, Safari 16.4+, Firefox 128+) — every supported
+ * browser of our floor. Where a browser does NOT support @property,
+ * the rules are simply ignored and the variables inherit as plain
+ * custom properties: the pre-seal leak returns, which is the OLD
+ * behavior — a harmless stray 2px mark on a focused child, never a
+ * broken render. */
+@property --tor-ring {
+  syntax: '*';
+  inherits: false;
+}
+@property --tor-row-mark {
+  syntax: '*';
+  inherits: false;
+}
+@property --tor-elev {
+  syntax: '*';
+  inherits: false;
+}
+
+/* the elevation layer's EMPTY default, DECLARED for the registry
+ * (the token lint requires every referenced --tor-* to be defined
+ * here) and for the root element's own value. With the seal above
+ * it does NOT reach descendants — a floating surface (popover, menu,
+ * toast, sheet) sets --tor-elev to its own shadow (e.g.
+ * var(--tor-shadow-md)) so the ring composes WITH it instead of
+ * being overwritten; every other element reads the var() FALLBACK
+ * in the composed box-shadow rule (base.css). */
+:root {
+  --tor-elev: 0 0 #0000;
+}
+
+/* the free-standing halo is the global :focus-visible OUTLINE in
+ * base.css (candidate D) — no --tor-ring declaration here. Elements
+ * inside a scroller (list rows, tree nodes, tab strips): the ring
+ * draws INSIDE the border box — clipped edges still read */
+.tor-ring-inset:focus-visible,
+.tor-row-on:focus-visible {
+  --tor-ring: inset 0 0 0 var(--tor-focus-width) var(--color-focus-ring);
+}
+.tor-row-on {
+  --tor-row-mark: inset 2px 0 0 var(--tor-row-accent, var(--color-accent-border));
+}
+/* the elevation layer's default is the :root declaration above the
+ * focus rules (the registry + the seal explain why it is there) */
+
+/* ALLURE PARITY PIN (add-dashboard-refactoring §6.3): the composed
+ * report surfaces (components/report/*) are matched to the AWESOME
+ * oracle's type sizes — the app-wide bump must not move them. The
+ * report roots (TestRunReportView, ReportExternalView,
+ * TestRunCompareView, CompareResultsView) carry this class; it pins
+ * THEIR subtree to the pre-bump scale.
+ *
+ * THE 11px EXCEPTION (ux-overhaul lane E, RECORDED USER RULING 2,
+ * 2026-11-09): inside this scale --tor-text-2xs is 11px and is
+ * licensed for AUXILIARY metadata ONLY — small subtitles, id chips,
+ * tertiary labels (the ruling's own examples). All content-relevant
+ * text (reading text, values, labels that matter) reads
+ * --tor-text-min, which this block deliberately KEEPS at 12px — the
+ * floor holds inside the parity scale too. The per-use
+ * classification of the report-root uses ships with lane E's task
+ * tick (openspec add-ux-overhaul tasks.md E5). */
+.tor-type-v1 {
+  --tor-text-2xs: 11px;
+  --tor-text-min: 12px;
+  --tor-text-xs: 12px;
+  --tor-text-sm: 13px;
+  --tor-text-base: 14px;
+  --tor-text-md: 15px;
+  --tor-lh-table: 1.35;
+  --tor-row-height: 32px;
+}

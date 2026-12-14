@@ -1,0 +1,35 @@
+# dependencies / build
+/node_modules/
+/build/
+/.docusaurus/
+/.docusaurus-cache/
+
+# generated API reference (just docs api / pnpm gen:api, from
+# static/openapi-specs/{current,<dated>}.json) — the whole tree regenerates
+/api/
+
+# generated handbook pages: changelog wrappers (just docs changelogs)
+/docs/changelog/
+
+# the rolling-edge spec copy (just docs api; source of truth:
+# ../../api/openapi-v1.json). The dated artifacts next to it are COMMITTED
+# version snapshots — never delete those.
+/static/openapi-specs/current.json
+
+# the Scalar standalone's spec copy (just docs api; gitignored upstream copy)
+/static/assets/explorer/openapi-v1.json
+
+# generated schema copies (just docs schemas, from ../../schemas/)
+/static/schemas/
+
+# generated CLI + config reference staging (just docs cli, from
+# cmd/gendocs-cli): embedded by the hand-written docs/reference wrappers
+# through remark/snippets.mjs — one docs home (openspec fix-repo-layout,
+# R-RL3)
+/.generated/
+
+# the generated capture registry + freshness meta (docs-screenshots
+# --ensure) and the machine-local captures themselves
+/src/generated/
+# the screenshot pairs are COMMITTED (4MB; the deployed docs need the real captures, not placeholders)
+# /static/screenshots/

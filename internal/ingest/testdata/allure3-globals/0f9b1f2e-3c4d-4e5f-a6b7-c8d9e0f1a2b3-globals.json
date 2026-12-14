@@ -1,0 +1,32 @@
+{
+  "attachments": [
+    {
+      "name": "ci-stdout.log",
+      "type": "text/plain",
+      "source": "b7d4b0b5-attachment.log",
+      "environment": "default"
+    },
+    {
+      "name": "crash-dump.txt",
+      "type": "text/plain",
+      "source": "missing-attachment.txt",
+      "environment": "worker-2"
+    }
+  ],
+  "errors": [
+    {
+      "message": "environment bootstrap failed",
+      "trace": "Traceback (most recent call last):\n  File \"conftest.py\", line 12, in bootstrap\n    load_env()\nRuntimeError: DB unreachable",
+      "expected": "",
+      "actual": "",
+      "environment": "default"
+    },
+    {
+      "message": "diff assertion at run level",
+      "trace": "",
+      "expected": "3 nodes",
+      "actual": "2 nodes",
+      "environment": "worker-2"
+    }
+  ]
+}

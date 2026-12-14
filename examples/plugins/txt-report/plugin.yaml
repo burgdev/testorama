@@ -1,0 +1,13 @@
+id: example.txt-report
+name: Plain-text report example
+description: >
+  The NON-Go reference plugin (openspec: add-plugin-platform): a
+  complete provider:results.format plugin in pure Python stdlib,
+  proving the wire contract is language-independent. Converts
+  directories of trivial .txt reports (pass|fail|skip <name> lines)
+  into the native allure-results layout. Entry point needs python3.
+version: 1.0.0
+api: ">=1.0.0 <2.0.0"
+entrypoint: ./txt-report
+capabilities: [provider:results.format]
+formats: [txt-report]

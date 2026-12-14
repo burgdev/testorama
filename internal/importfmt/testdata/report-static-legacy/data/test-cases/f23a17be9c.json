@@ -1,0 +1,73 @@
+{
+  "uid": "f23a17be9c",
+  "name": "user can log in",
+  "fullName": "org.demo.LoginTest.userCanLogIn",
+  "historyId": "hist-login-1",
+  "testCaseId": "tc-login",
+  "time": {
+    "start": 1719000000000,
+    "stop": 1719000009000,
+    "duration": 9000
+  },
+  "status": "failed",
+  "statusDetails": {
+    "message": "expected welcome banner, found error toast",
+    "trace": "java.lang.AssertionError: expected welcome banner\n\tat org.demo.LoginTest.userCanLogIn(LoginTest.java:31)",
+    "known": false,
+    "muted": false,
+    "flaky": false
+  },
+  "stage": "finished",
+  "steps": [
+    {
+      "name": "open login page",
+      "status": "passed",
+      "stage": "finished",
+      "time": { "start": 1719000000000, "stop": 1719000004000, "duration": 4000 },
+      "attachments": []
+    },
+    {
+      "name": "submit credentials",
+      "status": "failed",
+      "statusDetails": { "message": "error toast displayed" },
+      "stage": "finished",
+      "time": { "start": 1719000004000, "stop": 1719000009000, "duration": 5000 },
+      "attachments": [
+        { "name": "failure screenshot", "source": "0f1e2d3c-4b5a-6789-8000-1234567890ab-attachment.png", "type": "image/png" }
+      ]
+    }
+  ],
+  "attachments": [
+    { "name": "failure screenshot", "source": "0f1e2d3c-4b5a-6789-8000-1234567890ab-attachment.png", "type": "image/png" }
+  ],
+  "parameters": [
+    { "name": "browser", "value": "chrome" }
+  ],
+  "labels": [
+    { "name": "suite", "value": "Login" },
+    { "name": "story", "value": "valid credentials" },
+    { "name": "host", "value": "ci-runner-7" },
+    { "name": "thread", "value": "main" }
+  ],
+  "links": [
+    { "name": "LOGIN-101", "url": "https://issues.example/LOGIN-101", "type": "issue" }
+  ],
+  "retry": false,
+  "hidden": false,
+  "retriesCount": 1,
+  "retriesStatusChange": true,
+  "retries": [
+    {
+      "uid": "0bb443ca2d",
+      "status": "passed",
+      "statusDetails": "passed on manual rerun",
+      "time": { "start": 1719000020000, "stop": 1719000026000, "duration": 6000 }
+    },
+    {
+      "uid": "9ee55fd1c3",
+      "status": "broken",
+      "statusDetails": "gateway error on first attempt (no standalone file — orphaned retry)",
+      "time": { "start": 1718999990000, "stop": 1718999995000, "duration": 5000 }
+    }
+  ]
+}

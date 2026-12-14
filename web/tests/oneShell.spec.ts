@@ -1,0 +1,368 @@
+/**
+ * oneShell spec (fix-one-shell): the four laws of the one-shell
+ * change, unit-pinned here (the full-route sweep against the scratch
+ * server is the lane's acceptance evidence, not this file):
+ *
+ *   1. TRAIL VISIBILITY (M4): the breadcrumb lives in the top bar on
+ *      EVERY app route. On the report route the trail ends in the
+ *      RunSwitcher (fed by the id-keyed runContext store — a stale
+ *      detail never renders under another run's URL; a failed fetch
+ *      honestly leaves the raw id). On the compare route it ends in
+ *      the run link (into the report) + the Compare leaf.
+ *   2. THE H1 LAW (M4): exactly one h1 per page. The split views'
+ *      RIGHT pane titles are h2 (the run overview), TorResourceState's
+ *      title is the h1 of a page it replaces, and the router 404
+ *      adopts it.
+ *   3. THE GLOBAL SELECT RULE (M10): the project select exists only
+ *      where a project is in scope; global pages read
+ *      Projects › <section leaf> with no fake placeholder.
+ *   4. RESOURCE STATE (C2): TorResourceState derives its mode from
+ *      errorStatus — 404 renders "<Kind> not found" + the way back
+ *      and NO retry; other errors keep Retry beside the back link.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { NSelect } from 'naive-ui'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+  storedKey: () => '',
+  storeKey: () => {},
+  ApiError: class extends Error {
+    status: number
+    code: string
+    guidance?: string
+    constructor(status: number, code: string, message: string, guidance?: string) {
+      super(message)
+      this.status = status
+      this.code = code
+      this.guidance = guidance
+    }
+  },
+}))
+
+/** the mutable route the App reads (one shape, swapped per case) */
+const routeState: {
+  name: string
+  params: Record<string, string>
+  query: Record<string, unknown>
+  fullPath: string
+  meta: Record<string, unknown>
+} = {
+  name: 'testruns',
+  params: { project: 'demo' },
+  query: {},
+  fullPath: '/projects/demo/testruns',
+  meta: {},
+}
+const pushMock = vi.fn()
+vi.mock('vue-router', () => ({
+  useRoute: () => routeState,
+  useRouter: () => ({
+    push: pushMock,
+    replace: vi.fn(),
+    resolve: (r: { name?: string; params?: Record<string, string>; query?: Record<string, string> }) => ({
+      href: `/${r.name ?? ''}${r.params?.project ? `/p/${r.params.project}` : ''}${r.query ? `?${new URLSearchParams(r.query).toString()}` : ''}`,
+    }),
+  }),
+  RouterLink: { props: ['to'], template: '<a><slot /></a>' },
+}))
+
+vi.mock('@/composables/useTheme', async () => {
+  const { ref } = await import('vue')
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+})
+
+// jsdom has no canvas — the overview pane's VChart stubs out
+vi.mock('@/lib/echartsCore', async () => {
+  const { defineComponent, h, ref } = await import('vue')
+  const VChartStub = defineComponent({
+    props: { option: { type: Object, required: false, default: undefined } },
+    setup: () => () => h('div', { class: 'chart-stub' }),
+  })
+  return { VChart: VChartStub, REGISTERED: [], CHART_TEXT_STYLE: { fontFamily: 'test-font' }, useChartTheme: () => ({ chartTheme: ref('tor-light') }), CHART_LANGUAGE: { lineWidth: 1.5, areaFillOpacity: 0.12, barTopRadius: 2, stackGapWidth: 1, axisNumberSize: 12 }, MOTION: { draw: 600, update: 200, easing: 'quarticOut' }, chartAnim: () => ({ animationDuration: 600, animationDurationUpdate: 200, animationEasing: 'quarticOut', animationEasingUpdate: 'quarticOut' }), SERIES_EMPHASIS: {} }
+})
+vi.mock('@/lib/dashboardCharts', () => ({ verdictTrendOption: () => ({}) }))
+
+const App = (await import('@/App.vue')).default
+const TorResourceState = (await import('@/components/ui/TorResourceState.vue')).default
+const NotFoundView = (await import('@/views/NotFoundView.vue')).default
+const RunOverviewView = (await import('@/components/report/RunOverviewView.vue')).default
+const { useRunContextStore } = await import('@/stores/runContext')
+const { ApiError } = await import('@/api/client')
+
+const RUN: { id: string; title: string; externalRef: string; [k: string]: unknown } = {
+  id: 'r1',
+  projectId: 'demo',
+  lifecycle: 'finished',
+  verdict: 'failed',
+  title: 'Nightly #141',
+  externalRef: 'demo-1',
+  createdAt: 1,
+  counters: { passed: 1, failed: 1, broken: 0, skipped: 0, unknown: 0, total: 2, flaky: 0, newFails: 0 },
+}
+
+function setRoute(name: string, params: Record<string, string> = { project: 'demo' }) {
+  routeState.name = name
+  routeState.params = params
+  routeState.fullPath = `/projects/${params.project ?? ''}/${name}`
+}
+
+async function mountApp() {
+  const w = mount(App, { attachTo: document.body })
+  await flushPromises()
+  await flushPromises()
+  return w
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  pushMock.mockReset()
+  apiMock.mockImplementation(async (path: string) => {
+    if (path.startsWith('/api/v1/projects') && !path.includes('/test')) return { data: [{ id: 'demo', name: 'Project demo', createdAt: 1, testruns: 1 }] }
+    if (path === '/api/v1/me') return { data: { kind: 'anonymous', id: 'a', name: 'anonymous', scopes: ['*'], projects: [] } }
+    if (path === '/api/v1/me/nav-badges') return { data: { new_testruns: 0, new_testcases: 0, open_defects: 0, storage: null } }
+    if (path === '/api/v1/me/prefs') return { data: [] }
+    if (path.includes('label-kinds')) return { data: [] }
+    return { data: [] }
+  })
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.unstubAllGlobals()
+})
+
+// ── 1. the trail-visibility law (M4) ─────────────────────────────────────────
+
+describe('ONE SHELL (M4) — the top-bar trail on run-scoped routes', () => {
+  it('the report trail ends in the RunSwitcher, labeled with the runContext detail', async () => {
+    useRunContextStore().setRun(RUN as never)
+    setRoute('testrun-report', { project: 'demo', testrunId: 'r1' })
+    const w = await mountApp()
+    const trail = w.find('.crumbs')
+    expect(trail.exists()).toBe(true)
+    const trigger = trail.find('[data-testid="run-switcher"]')
+    expect(trigger.exists()).toBe(true)
+    expect(trigger.text()).toContain('Nightly #141')
+    w.unmount()
+  })
+
+  it('the badrun case: with no loaded detail the switcher honestly shows the raw id (a stale detail never renders under another URL)', async () => {
+    useRunContextStore().setRun(RUN as never) // a DIFFERENT run's detail
+    setRoute('testrun-report', { project: 'demo', testrunId: 'run_bogus' })
+    const w = await mountApp()
+    const trigger = w.find('.crumbs [data-testid="run-switcher"]')
+    expect(trigger.text()).toContain('run_bogus')
+    expect(trigger.text()).not.toContain('Nightly #141')
+    w.unmount()
+  })
+
+  it('the compare trail: the run as a link into its report, then the Compare leaf', async () => {
+    useRunContextStore().setRun(RUN as never)
+    setRoute('testrun-compare', { project: 'demo', testrunId: 'r1' })
+    const w = await mountApp()
+    const trail = w.find('.crumbs')
+    const runLink = trail.find('[data-testid="crumb-compare-run"]')
+    expect(runLink.exists()).toBe(true)
+    expect(runLink.text()).toBe('Nightly #141')
+    // the section leaf stays aria-current (Test runs), then the Compare
+    // leaf closes the trail aria-current too — assert the LAST one
+    const leaves = trail.findAll('[aria-current="page"]')
+    expect(leaves.at(-1)!.text()).toBe('Compare')
+    w.unmount()
+  })
+
+  it('the compare trail degrades to the raw id before the detail lands', async () => {
+    setRoute('testrun-compare', { project: 'demo', testrunId: 'run_bogus' })
+    const w = await mountApp()
+    expect(w.find('.crumbs [data-testid="crumb-compare-run"]').text()).toBe('run_bogus')
+    w.unmount()
+  })
+})
+
+// ── the compact tier (Block 0 R2): the compressed trail ────────────────────
+
+describe('ONE SHELL at compact (Block 0 R2) — the crumb compression', () => {
+  /** jsdom computes no media queries — the compact query answers true,
+   *  the narrow one false (a real 390px viewport); the tier law is
+   *  lib/viewport.ts's */
+  function stubCompact() {
+    const mk = (matches: boolean) => ({ matches, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    vi.stubGlobal('matchMedia', vi.fn((q: string) => (q.includes('max-width: 640px)') ? mk(true) : mk(false))))
+  }
+
+  it('a section route keeps root + project + leaf — nothing folds, the root is icon-only', async () => {
+    stubCompact()
+    setRoute('testruns')
+    const w = await mountApp()
+    const trail = w.find('.crumbs')
+    expect(trail.exists()).toBe(true)
+    expect(trail.find('.crumb-ellipsis').exists()).toBe(false)
+    // the section leaf IS the last segment on a list route — it stays
+    expect(trail.find('.crumb-section').text()).toBe('Test runs')
+    // the root folds to its icon; the title AND the aria-label keep it
+    // named (an icon-only link never goes anonymous)
+    const root = trail.find('.crumb.root')
+    expect(root.text()).not.toContain('Projects')
+    expect(root.attributes('aria-label')).toBe('All projects')
+    expect(root.attributes('title')).toBe('All projects')
+    // the project select STAYS (§2.5 must-stay-visible: the selectors)
+    expect(w.findAllComponents(NSelect).some((c) => c.attributes('data-testid') === 'project-switcher')).toBe(true)
+    w.unmount()
+  })
+
+  it('the report trail compresses to [icon] [project] … [run switcher]; the ellipsis titles the fold', async () => {
+    stubCompact()
+    useRunContextStore().setRun(RUN as never)
+    setRoute('testrun-report', { project: 'demo', testrunId: 'r1' })
+    const w = await mountApp()
+    const trail = w.find('.crumbs')
+    // the folded middle: the section leaf is gone behind the ellipsis
+    const ell = trail.find('.crumb-ellipsis')
+    expect(ell.exists()).toBe(true)
+    expect(ell.attributes('title')).toBe('Test runs')
+    expect(trail.find('.crumb-section').exists()).toBe(false)
+    // the LAST segment stays: the run switcher carries the run's title
+    expect(trail.find('[data-testid="run-switcher"]').exists()).toBe(true)
+    expect(trail.find('[data-testid="run-switcher"]').text()).toContain('Nightly #141')
+    // and the project select rides beside the root as always
+    expect(w.findAllComponents(NSelect).some((c) => c.attributes('data-testid') === 'project-switcher')).toBe(true)
+    w.unmount()
+  })
+
+  it('the compare trail folds the run link; the Compare leaf stays the last segment', async () => {
+    stubCompact()
+    useRunContextStore().setRun(RUN as never)
+    setRoute('testrun-compare', { project: 'demo', testrunId: 'r1' })
+    const w = await mountApp()
+    const trail = w.find('.crumbs')
+    expect(trail.find('[data-testid="crumb-compare-run"]').exists()).toBe(false)
+    const ell = trail.find('.crumb-ellipsis')
+    expect(ell.attributes('title')).toBe('Test runs / Nightly #141')
+    const leaves = trail.findAll('[aria-current="page"]')
+    expect(leaves.at(-1)!.text()).toBe('Compare')
+    w.unmount()
+  })
+})
+
+// ── 3. the global select rule (M10) ─────────────────────────────────────────
+
+describe('ONE SHELL (M10) — the project select exists only in project scope', () => {
+  it('a project-scoped route carries the select', async () => {
+    setRoute('testruns')
+    const w = await mountApp()
+    expect(w.findAllComponents(NSelect).some((c) => c.attributes('data-testid') === 'project-switcher')).toBe(true)
+    w.unmount()
+  })
+
+  it.each([
+    ['settings', 'Settings'],
+    ['storage', 'Storage'],
+  ] as const)('the %s route carries NO select and reads Projects › %s (no fake placeholder)', async (name, leaf) => {
+    setRoute(name, {})
+    const w = await mountApp()
+    expect(w.findAllComponents(NSelect).some((c) => c.attributes('data-testid') === 'project-switcher')).toBe(false)
+    const crumbs = w.find('.crumbs')
+    expect(crumbs.text()).not.toContain('Select project')
+    expect(crumbs.find('[aria-current="page"]').text()).toBe(leaf)
+    w.unmount()
+  })
+})
+
+// ── 2. the h1 law (M4) ───────────────────────────────────────────────────────
+
+describe('ONE SHELL (M4) — the h1 law', () => {
+  it('the run overview (a split RIGHT pane) titles at h2, never h1', async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/testruns/r1')) return { data: RUN }
+      if (path.includes('/dashboards/data')) return { data: { results: [] } }
+      return { data: {} }
+    })
+    const w = mount(RunOverviewView, { props: { project: 'demo', testrunId: 'r1', embedded: true }, attachTo: document.body })
+    await flushPromises()
+    const title = w.find('.ov-title')
+    expect(title.exists()).toBe(true)
+    expect(title.element.tagName).toBe('H2')
+    expect(title.text()).toBe('Nightly #141')
+    expect(w.find('h1').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('the router 404 adopts TorResourceState and carries an h1', async () => {
+    const w = mount(NotFoundView, { attachTo: document.body })
+    await flushPromises()
+    expect(w.findComponent(TorResourceState).exists()).toBe(true)
+    const h1 = w.find('h1')
+    expect(h1.exists()).toBe(true)
+    expect(h1.text()).toBe('Nothing at this address')
+    expect(w.text()).toContain('Go to projects')
+    w.unmount()
+  })
+})
+
+// ── 4. TorResourceState, one grammar two modes (C2) ────────────────────────────
+
+describe('TorResourceState (C2) — the ONE missing-resource / failed-load state', () => {
+  const back = { label: 'Back to test runs', to: { name: 'testruns', params: { project: 'demo' } } }
+
+  it('a 404 renders the not-found mode: kind words, honest hint, the way back, NO retry', async () => {
+    const w = mount(TorResourceState, {
+      props: {
+        kind: 'Test run',
+        error: new ApiError(404, 'not-found', 'no such test run: run_bogus'),
+        backLabel: back.label,
+        backTo: back.to,
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(w.attributes('data-not-found')).toBe('true')
+    expect(w.find('h1').text()).toBe('Test run not found')
+    expect(w.find('.rstate-hint').text()).toContain('deleted or hidden')
+    expect(w.find('[data-testid="rstate-retry"]').exists()).toBe(false) // retrying a 404 is pointless
+    expect(w.text()).toContain(back.label)
+    w.unmount()
+  })
+
+  it('any other error keeps the error mode: h1 + message/guidance + Retry AND the way back', async () => {
+    const w = mount(TorResourceState, {
+      props: {
+        kind: 'Test run',
+        error: new ApiError(0, 'network', 'Testorama is unreachable', 'Check the server is running and reload.'),
+        backLabel: back.label,
+        backTo: back.to,
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(w.attributes('data-not-found')).toBeUndefined()
+    expect(w.find('h1').text()).toBe('Test run did not load')
+    expect(w.find('.rstate-hint').text()).toContain('Testorama is unreachable')
+    expect(w.find('.rstate-hint').text()).toContain('Check the server is running and reload.')
+    expect(w.text()).toContain(back.label)
+    await w.find('[data-testid="rstate-retry"]').trigger('click')
+    expect(w.emitted('retry')).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('an explicit title/hint overrides the derived copy (the router 404 case)', async () => {
+    const w = mount(TorResourceState, {
+      props: {
+        title: 'Nothing at this address',
+        hint: 'The link may be stale.',
+        backLabel: 'Go to projects',
+        backTo: { name: 'dashboard' },
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    // no error object: the not-found posture (an address that matches
+    // nothing), still no retry button
+    expect(w.attributes('data-not-found')).toBe('true')
+    expect(w.find('h1').text()).toBe('Nothing at this address')
+    expect(w.find('.rstate-hint').text()).toBe('The link may be stale.')
+    w.unmount()
+  })
+})

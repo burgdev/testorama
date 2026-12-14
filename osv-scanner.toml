@@ -1,0 +1,10 @@
+# osv-scanner baseline file (openspec: add-security-gates SG-1 fix round).
+#
+# Every [[IgnoredVulns]] entry MUST carry a non-empty reason and an
+# ignoreUntil review date - `just _sec-deps` fails the gate once a date
+# expires, so baselines can never go stale silently
+# (DEVELOPMENT.md (the security gates) > suppressions and baselines).
+#
+# Currently empty: GO-2026-6865 (klauspost/compress v1.20.2) and
+# GHSA-cg2g-xh64-v4q7 / GHSA-mrv2-3pqr-j5jr (dompurify >=3.5.0) were
+# retired by fix-ci-gates-alpha.

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest run">
+  <testsuite name="unit" timestamp="2026-01-02T10:00:00Z">
+    <properties>
+      <property name="node" value="v22"/>
+    </properties>
+    <testsuite name="auth">
+      <testcase classname="auth token" name="refreshes before expiry" time="0.02"/>
+      <testcase classname="auth token" name="rejects tampered signature" time="0.01">
+        <failure message="expected reject" type="Error">token accepted</failure>
+      </testcase>
+    </testsuite>
+    <testsuite name="billing">
+      <testcase classname="billing invoice" name="totals include tax" time="0.03"/>
+    </testsuite>
+  </testsuite>
+</testsuites>

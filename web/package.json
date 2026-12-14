@@ -1,0 +1,70 @@
+{
+  "name": "testorama-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@10.28.2",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "check": "vue-tsc -b",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint .",
+    "postinstall": "node -e \"const fs=require('fs');fs.rmSync('node_modules/flatted/golang',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@allurereport/web-components": "3.22.1",
+    "@codemirror/commands": "^6.11.1",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.15",
+    "@lezer/javascript": "^1.5.6",
+    "@lezer/highlight": "^1.2.5",
+    "@sentry/vue": "11.10.0",
+    "diff": "^9.0.0",
+    "d3-shape": "3.2.0",
+    "echarts": "^6.0.0",
+    "grid-layout-plus": "^1.1.1",
+    "lucide-vue-next": "^0.552.0",
+    "naive-ui": "^2.44.0",
+    "pinia": "^3.0.4",
+    "preact": "^10.29.8",
+    "vue": "^3.5.26",
+    "vue-echarts": "^8.0.1",
+    "vue-router": "^4.6.4"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@eslint/js": "^10.0.1",
+    "@types/d3-shape": "^3.1.7",
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^26.6.6",
+    "@vitejs/plugin-vue": "^6.0.4",
+    "@vue/test-utils": "^2.5.1",
+    "eslint": "^10.14.0",
+    "eslint-plugin-vue": "^10.12.0",
+    "globals": "^17.14.0",
+    "jsdom": "^27.0.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.72.1",
+    "vite": "^7.2.7",
+    "vitest": "^4.0.16",
+    "vue-tsc": "^3.2.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ],
+    "overrides": {
+      "cross-spawn": "^7.1.1",
+      "dompurify": "^3.5.0",
+      "glob": "^14.0.6",
+      "katex": ">=0.18.2",
+      "minimatch": "^11.0.8",
+      "ws": "^8.23.0"
+    }
+  }
+}

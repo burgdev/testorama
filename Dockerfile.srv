@@ -1,0 +1,42 @@
+# syntax=docker/dockerfile:1
+# The SERVERLESS flavor image: testo-server (openspec add-serverless-deploy)
+# → ghcr.io/burgdev/testorama-srv (the -ui suffixed-repo precedent; the
+# IMAGE carries the product name, the BINARY the thin-family prefix —
+# the naming ruling). Same tag policy as the main image
+# (vX.Y.Z / X.Y / latest / edge), built by the same release workflow.
+#
+# Multi-stage, CGO-free static binary → distroless static (the main
+# Dockerfile's discipline). The flavor specifics:
+#   - build tags "srv nostyle": PG-only driver split, no charm stack
+#   - the overlay replaces the generated SPA embed bridge with an empty
+#     package — no web UI in the closure even when CI built web/dist
+#     earlier in the pipeline (the distembed file is gitignored and
+#     untagged; overlaying beats editing the web lane's generator)
+#   - PORT is honored by the binary (0.0.0.0:$PORT when no address is
+#     configured) — the ENTRYPOINT is arg-less `serve` (no-arg = serve,
+#     the container contract; `jobs` runs the one-shot pass instead)
+# Deployment guide: docs/self-hosting/serverless/ (Scaleway Serverless
+# Containers canonical, Cloud Run parity).
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+WORKDIR /src
+COPY go.* ./
+RUN go mod download
+COPY . .
+ARG VERSION=""
+ARG TARGETARCH
+RUN mkdir -p /src/cmd/testorama-srv/_overlay \
+    && printf 'package web\n' > /src/cmd/testorama-srv/_overlay/dist_none.go \
+    && printf '{"Replace":{"web/distembed_gen.go":"/src/cmd/testorama-srv/_overlay/dist_none.go"}}' > /tmp/srv-overlay.json \
+    && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH:-amd64} go build \
+    -overlay /tmp/srv-overlay.json -trimpath -tags "srv nostyle" \
+    -ldflags="-s -w -X github.com/burgdev/testorama/internal/version.Version=${VERSION}" \
+    -o /out/testo-server ./cmd/testorama-srv
+
+# pinned digest, same as the main image; probes (healthz/readyz) are the
+# platform's job — no HEALTHCHECK in a shell-less image.
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+COPY --from=build /out/testo-server /usr/local/bin/testo-server
+USER nonroot
+# No-arg invocation IS serve (the container-friendly default); platform
+# schedulers override the args to ["jobs"] for the maintenance pass.
+ENTRYPOINT ["/usr/local/bin/testo-server"]

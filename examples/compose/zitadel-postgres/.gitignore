@@ -1,0 +1,3 @@
+# the local OIDC wiring from the README (issuer + client id); never
+# commit a real one
+.env

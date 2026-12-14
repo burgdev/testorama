@@ -1,0 +1,918 @@
+{
+  "version": "latest",
+  "steps": {
+    "batch-upload": {
+      "status": 200,
+      "body": {
+        "batchId": "<scrubbed:batchId>",
+        "counters": {
+          "broken": 0,
+          "failed": 0,
+          "flaky": 1,
+          "knownFails": 0,
+          "newFails": 0,
+          "passed": 2,
+          "skipped": 0,
+          "total": 2,
+          "unknown": 0
+        },
+        "created": false,
+        "externalRef": "gate-1",
+        "files": [
+          {
+            "filename": "00-login-passed-result.json",
+            "hash": "1a3f2f1c925bd0cedd767bfb4f247c487c8cdb583da313ba96003f4fa73653e1",
+            "status": "stored",
+            "version": 1
+          },
+          {
+            "filename": "01-checkout-failed-result.json",
+            "hash": "a34e9471e60d1ca4a4e78f6c67d8294931a9dc3b53ab14d156fea4db6708ea6f",
+            "status": "stored",
+            "version": 1
+          },
+          {
+            "filename": "02-checkout-passed-retry-result.json",
+            "hash": "1af83167a7c2da9bb730da72363ad64854c9a5fe3c69c2104889f17863e0417e",
+            "status": "stored",
+            "version": 1
+          },
+          {
+            "filename": "categories.json",
+            "hash": "bfbaf334260a59981caf02afcaa4440a86f1d61054bfc129e51654550bf4b2cf",
+            "status": "stored",
+            "version": 1
+          },
+          {
+            "filename": "environment.properties",
+            "hash": "8e3b2f292e71bcffc85b3569646a9c0409ca273d3a7585e1b1e085d229e8f44d",
+            "status": "stored",
+            "version": 1
+          },
+          {
+            "filename": "executor.json",
+            "hash": "8d8ec6259445a5efd29ee0cff4a0c881fd8810355e8aba649af0c463c75c622c",
+            "status": "stored",
+            "version": 1
+          },
+          {
+            "filename": "screenshot-1-attachment.png",
+            "hash": "ebf4f635a17d10d6eb46ba680b70142419aa3220f228001a036d311a22ee9d2a",
+            "status": "stored",
+            "version": 1
+          }
+        ],
+        "lifecycle": "live",
+        "projectId": "gateproj",
+        "testrunId": "<scrubbed:testrunId>",
+        "testrunTitle": "Fixture gate",
+        "verdict": "passed"
+      }
+    },
+    "case-history": {
+      "status": 200,
+      "body": {
+        "data": [
+          {
+            "caseId": "<scrubbed:caseId>",
+            "createdAt": "<scrubbed:createdAt>",
+            "defects": [],
+            "duration": 1500,
+            "filename": "00-login-passed-result.json",
+            "flaky": false,
+            "flakyHint": false,
+            "fullName": "AuthTests.user can log in",
+            "hidden": false,
+            "id": "<scrubbed:id>",
+            "isLatest": true,
+            "labels": [
+              {
+                "name": "epic",
+                "value": "auth"
+              },
+              {
+                "name": "severity",
+                "value": "critical"
+              },
+              {
+                "name": "suite",
+                "value": "Auth tests"
+              }
+            ],
+            "name": "user can log in",
+            "seq": 1,
+            "stableKey": "tc:tc-login-1",
+            "stage": "finished",
+            "startMs": 1767139200000,
+            "status": "passed",
+            "stopMs": 1767139201500,
+            "testrun": {
+              "createdAt": "<scrubbed:createdAt>",
+              "externalRef": "gate-1",
+              "id": "<scrubbed:id>",
+              "lifecycle": "finished",
+              "properties": {
+                "branch": "main",
+                "build.name": "ci-tests",
+                "build.order": "42",
+                "build.url": "https://ci.example.com/job/ci-tests/42/",
+                "device": "thinkpad-x1",
+                "env": "staging",
+                "executor.name": "github",
+                "executor.type": "github",
+                "platform": "linux",
+                "report.url": "https://ci.example.com/job/ci-tests/42/allure/"
+              },
+              "title": "Fixture gate",
+              "verdict": "passed"
+            }
+          }
+        ],
+        "links": {
+          "next": "<scrubbed:next>"
+        },
+        "page": {
+          "limit": 50,
+          "offset": 0,
+          "total": 1
+        }
+      }
+    },
+    "cases": {
+      "status": 200,
+      "body": {
+        "data": [
+          {
+            "currentStatus": "passed",
+            "durationP50": 1200,
+            "durationP95": 1200,
+            "firstSeen": "<scrubbed:firstSeen>",
+            "firstSeenTestRunId": "<scrubbed:firstSeenTestRunId>",
+            "flaky": true,
+            "flakyPct": 1,
+            "fullName": "ShopTests.guest can check out",
+            "hidden": false,
+            "id": "<scrubbed:id>",
+            "keyKind": "testcase-id",
+            "lastSeen": "<scrubbed:lastSeen>",
+            "muted": false,
+            "name": "guest can check out",
+            "runs": 1,
+            "stableKey": "tc:77"
+          },
+          {
+            "currentStatus": "passed",
+            "durationP50": 1500,
+            "durationP95": 1500,
+            "firstSeen": "<scrubbed:firstSeen>",
+            "firstSeenTestRunId": "<scrubbed:firstSeenTestRunId>",
+            "flaky": false,
+            "fullName": "AuthTests.user can log in",
+            "hidden": false,
+            "id": "<scrubbed:id>",
+            "keyKind": "testcase-id",
+            "lastSeen": "<scrubbed:lastSeen>",
+            "muted": false,
+            "name": "user can log in",
+            "runs": 1,
+            "stableKey": "tc:tc-login-1"
+          }
+        ],
+        "links": {
+          "next": "<scrubbed:next>"
+        },
+        "page": {
+          "limit": 50,
+          "offset": 0,
+          "stale_after_days": 30,
+          "total": 2
+        }
+      }
+    },
+    "close": {
+      "status": 200,
+      "body": {
+        "counters": {
+          "broken": 0,
+          "failed": 0,
+          "flaky": 1,
+          "knownFails": 0,
+          "newFails": 0,
+          "passed": 2,
+          "skipped": 0,
+          "total": 2,
+          "unknown": 0
+        },
+        "createdAt": "<scrubbed:createdAt>",
+        "endedAt": 1767139205200,
+        "externalRef": "gate-1",
+        "finishReason": "explicit",
+        "finishedAt": "<scrubbed:finishedAt>",
+        "id": "<scrubbed:id>",
+        "lifecycle": "closed",
+        "projectId": "gateproj",
+        "startedAt": 1767139200000,
+        "title": "Fixture gate",
+        "verdict": "passed"
+      }
+    },
+    "create-testRun": {
+      "status": 201,
+      "body": {
+        "counters": {
+          "broken": 0,
+          "failed": 0,
+          "flaky": 0,
+          "knownFails": 0,
+          "newFails": 0,
+          "passed": 0,
+          "skipped": 0,
+          "total": 0,
+          "unknown": 0
+        },
+        "createdAt": "<scrubbed:createdAt>",
+        "externalRef": "gate-1",
+        "id": "<scrubbed:id>",
+        "lifecycle": "live",
+        "projectId": "gateproj",
+        "title": "Fixture gate",
+        "verdict": ""
+      }
+    },
+    "export-download": {
+      "status": 200,
+      "body": {
+        "csvHeader": [
+          "id",
+          "case_id",
+          "stable_key",
+          "status",
+          "name",
+          "full_name",
+          "duration_ms",
+          "start_ms",
+          "stop_ms",
+          "retry_of",
+          "is_latest",
+          "flaky",
+          "seq",
+          "filename",
+          "created_at"
+        ],
+        "dataRows": 1
+      }
+    },
+    "export-status": {
+      "status": 200,
+      "body": {
+        "data": {
+          "downloadUrl": "<scrubbed:downloadUrl>",
+          "error": "",
+          "id": "<scrubbed:id>",
+          "rows": 1,
+          "status": "done"
+        }
+      }
+    },
+    "facets": {
+      "status": 200,
+      "body": {
+        "data": {
+          "facet": "status",
+          "missing": 1,
+          "total": 1,
+          "values": []
+        }
+      }
+    },
+    "filter-create": {
+      "status": 201,
+      "body": {
+        "data": {
+          "createdAt": "<scrubbed:createdAt>",
+          "favorite": false,
+          "filter": "status==failed",
+          "id": "<scrubbed:id>",
+          "name": "Gate fails",
+          "owner": "anonymous",
+          "projectId": "gateproj",
+          "scope": "personal",
+          "updatedAt": "<scrubbed:updatedAt>"
+        }
+      }
+    },
+    "filter-list": {
+      "status": 200,
+      "body": {
+        "data": [
+          {
+            "createdAt": "<scrubbed:createdAt>",
+            "favorite": false,
+            "filter": "status==failed",
+            "id": "<scrubbed:id>",
+            "name": "Gate fails",
+            "owner": "anonymous",
+            "projectId": "gateproj",
+            "scope": "personal",
+            "updatedAt": "<scrubbed:updatedAt>"
+          }
+        ]
+      }
+    },
+    "finish": {
+      "status": 200,
+      "body": {
+        "counters": {
+          "broken": 0,
+          "failed": 0,
+          "flaky": 1,
+          "knownFails": 0,
+          "newFails": 0,
+          "passed": 2,
+          "skipped": 0,
+          "total": 2,
+          "unknown": 0
+        },
+        "createdAt": "<scrubbed:createdAt>",
+        "endedAt": 1767139205200,
+        "externalRef": "gate-1",
+        "finishReason": "explicit",
+        "finishedAt": "<scrubbed:finishedAt>",
+        "id": "<scrubbed:id>",
+        "lifecycle": "finished",
+        "projectId": "gateproj",
+        "startedAt": 1767139200000,
+        "title": "Fixture gate",
+        "verdict": "passed"
+      }
+    },
+    "health": {
+      "status": 200,
+      "body": {
+        "db": "ok",
+        "status": "ok"
+      }
+    },
+    "heartbeat": {
+      "status": 200,
+      "body": {
+        "data": {
+          "heartbeatAt": "<scrubbed:heartbeatAt>",
+          "testrunId": "<scrubbed:testrunId>"
+        }
+      }
+    },
+    "milestone-assign": {
+      "status": 204,
+      "body": null
+    },
+    "milestone-create": {
+      "status": 201,
+      "body": {
+        "data": {
+          "aliasCount": 0,
+          "caseBroken": 0,
+          "caseFailed": 0,
+          "caseKnown": 0,
+          "casePassed": 0,
+          "caseTotal": 0,
+          "caseUnknown": 0,
+          "createdAt": "<scrubbed:createdAt>",
+          "id": "<scrubbed:id>",
+          "kind": "milestone",
+          "name": "gate-ms",
+          "openDefects": 0,
+          "origin": "manual",
+          "projectId": "gateproj",
+          "runCount": 0,
+          "status": "open",
+          "updatedAt": "<scrubbed:updatedAt>",
+          "updatedBy": "anonymous",
+          "verdict": "",
+          "verdictAt": 0
+        }
+      }
+    },
+    "projects-list": {
+      "status": 200,
+      "body": {
+        "data": [
+          {
+            "createdAt": "<scrubbed:createdAt>",
+            "id": "<scrubbed:id>",
+            "lastTestRunAt": "<scrubbed:lastTestRunAt>",
+            "name": "gateproj",
+            "testruns": 1
+          }
+        ]
+      }
+    },
+    "properties": {
+      "status": 200,
+      "body": {
+        "data": [
+          {
+            "distinct": 1,
+            "key": "branch",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "main"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "build.name",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "ci-tests"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "build.order",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "42"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "build.url",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "https://ci.example.com/job/ci-tests/42/"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "device",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "thinkpad-x1"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "env",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "staging"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "executor.name",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "github"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "executor.type",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "github"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "platform",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "linux"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "report.url",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "https://ci.example.com/job/ci-tests/42/allure/"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "suggest": {
+      "status": 200,
+      "body": {
+        "data": {
+          "q": "status==passed",
+          "suggestions": null
+        }
+      }
+    },
+    "testRun-detail": {
+      "status": 200,
+      "body": {
+        "data": {
+          "counters": {
+            "broken": 0,
+            "failed": 0,
+            "flaky": 1,
+            "knownFails": 0,
+            "newFails": 0,
+            "passed": 2,
+            "skipped": 0,
+            "total": 2,
+            "unknown": 0
+          },
+          "createdAt": "<scrubbed:createdAt>",
+          "endedAt": 1767139205200,
+          "externalRef": "gate-1",
+          "finishReason": "explicit",
+          "finishedAt": "<scrubbed:finishedAt>",
+          "hidden": false,
+          "id": "<scrubbed:id>",
+          "lifecycle": "finished",
+          "milestone": null,
+          "projectId": "gateproj",
+          "properties": {
+            "branch": "main",
+            "build.name": "ci-tests",
+            "build.order": "42",
+            "build.url": "https://ci.example.com/job/ci-tests/42/",
+            "device": "thinkpad-x1",
+            "env": "staging",
+            "executor.name": "github",
+            "executor.type": "github",
+            "platform": "linux",
+            "report.url": "https://ci.example.com/job/ci-tests/42/allure/"
+          },
+          "reportRef": {
+            "name": "ci-tests",
+            "url": "https://ci.example.com/job/ci-tests/42/allure/"
+          },
+          "resultSeq": 3,
+          "startedAt": 1767139200000,
+          "title": "Fixture gate",
+          "verdict": "passed"
+        }
+      }
+    },
+    "testRun-detail-assigned": {
+      "status": 200,
+      "body": {
+        "data": {
+          "counters": {
+            "broken": 0,
+            "failed": 0,
+            "flaky": 1,
+            "knownFails": 0,
+            "newFails": 0,
+            "passed": 2,
+            "skipped": 0,
+            "total": 2,
+            "unknown": 0
+          },
+          "createdAt": "<scrubbed:createdAt>",
+          "endedAt": 1767139205200,
+          "externalRef": "gate-1",
+          "finishReason": "explicit",
+          "finishedAt": "<scrubbed:finishedAt>",
+          "hidden": false,
+          "id": "<scrubbed:id>",
+          "lifecycle": "finished",
+          "milestone": {
+            "id": "<scrubbed:id>",
+            "name": "gate-ms",
+            "source": "manual"
+          },
+          "projectId": "gateproj",
+          "properties": {
+            "branch": "main",
+            "build.name": "ci-tests",
+            "build.order": "42",
+            "build.url": "https://ci.example.com/job/ci-tests/42/",
+            "device": "thinkpad-x1",
+            "env": "staging",
+            "executor.name": "github",
+            "executor.type": "github",
+            "platform": "linux",
+            "report.url": "https://ci.example.com/job/ci-tests/42/allure/"
+          },
+          "reportRef": {
+            "name": "ci-tests",
+            "url": "https://ci.example.com/job/ci-tests/42/allure/"
+          },
+          "resultSeq": 3,
+          "startedAt": 1767139200000,
+          "title": "Fixture gate",
+          "verdict": "passed"
+        }
+      }
+    },
+    "testRun-results": {
+      "status": 200,
+      "body": {
+        "data": [
+          {
+            "caseId": "<scrubbed:caseId>",
+            "createdAt": "<scrubbed:createdAt>",
+            "duration": 1500,
+            "filename": "00-login-passed-result.json",
+            "flaky": false,
+            "flakyHint": false,
+            "fullName": "AuthTests.user can log in",
+            "hidden": false,
+            "id": "<scrubbed:id>",
+            "isLatest": true,
+            "name": "user can log in",
+            "seq": 1,
+            "stableKey": "tc:tc-login-1",
+            "stage": "finished",
+            "startMs": 1767139200000,
+            "status": "passed",
+            "stopMs": 1767139201500
+          },
+          {
+            "caseId": "<scrubbed:caseId>",
+            "createdAt": "<scrubbed:createdAt>",
+            "duration": 1400,
+            "filename": "01-checkout-failed-result.json",
+            "flaky": false,
+            "flakyHint": false,
+            "fullName": "ShopTests.guest can check out",
+            "hidden": false,
+            "id": "<scrubbed:id>",
+            "isLatest": false,
+            "message": "expected 'OK' got 'CARD_DECLINED'",
+            "name": "guest can check out",
+            "seq": 2,
+            "stableKey": "tc:77",
+            "stage": "finished",
+            "startMs": 1767139202000,
+            "status": "failed",
+            "stopMs": 1767139203400
+          },
+          {
+            "caseId": "<scrubbed:caseId>",
+            "createdAt": "<scrubbed:createdAt>",
+            "duration": 1200,
+            "filename": "02-checkout-passed-retry-result.json",
+            "flaky": true,
+            "flakyHint": false,
+            "fullName": "ShopTests.guest can check out",
+            "hidden": false,
+            "id": "<scrubbed:id>",
+            "isLatest": true,
+            "name": "guest can check out",
+            "retryOf": "<scrubbed:retryOf>",
+            "seq": 3,
+            "stableKey": "tc:77",
+            "stage": "finished",
+            "startMs": 1767139204000,
+            "status": "passed",
+            "stopMs": 1767139205200
+          }
+        ],
+        "links": {
+          "next": "<scrubbed:next>"
+        },
+        "page": {
+          "limit": 50,
+          "offset": 0,
+          "total": 3
+        }
+      }
+    },
+    "testRun-results-csv-202": {
+      "status": 202,
+      "body": {
+        "data": {
+          "downloadUrl": "<scrubbed:downloadUrl>",
+          "guidance": "result set exceeds the streaming cap; poll the job then download",
+          "job": "<scrubbed:job>",
+          "status": "<job-state-at-202-is-racy>",
+          "statusUrl": "<scrubbed:statusUrl>"
+        }
+      }
+    },
+    "testRun-upload-noop": {
+      "status": 200,
+      "body": {
+        "batchId": "<scrubbed:batchId>",
+        "counters": {
+          "broken": 0,
+          "failed": 0,
+          "flaky": 1,
+          "knownFails": 0,
+          "newFails": 0,
+          "passed": 2,
+          "skipped": 0,
+          "total": 2,
+          "unknown": 0
+        },
+        "created": false,
+        "externalRef": "gate-1",
+        "files": [
+          {
+            "filename": "00-login-passed-result.json",
+            "hash": "1a3f2f1c925bd0cedd767bfb4f247c487c8cdb583da313ba96003f4fa73653e1",
+            "status": "noop",
+            "version": 1
+          },
+          {
+            "filename": "01-checkout-failed-result.json",
+            "hash": "a34e9471e60d1ca4a4e78f6c67d8294931a9dc3b53ab14d156fea4db6708ea6f",
+            "status": "noop",
+            "version": 1
+          },
+          {
+            "filename": "02-checkout-passed-retry-result.json",
+            "hash": "1af83167a7c2da9bb730da72363ad64854c9a5fe3c69c2104889f17863e0417e",
+            "status": "noop",
+            "version": 1
+          },
+          {
+            "filename": "categories.json",
+            "hash": "bfbaf334260a59981caf02afcaa4440a86f1d61054bfc129e51654550bf4b2cf",
+            "status": "noop",
+            "version": 1
+          },
+          {
+            "filename": "environment.properties",
+            "hash": "8e3b2f292e71bcffc85b3569646a9c0409ca273d3a7585e1b1e085d229e8f44d",
+            "status": "noop",
+            "version": 1
+          },
+          {
+            "filename": "executor.json",
+            "hash": "8d8ec6259445a5efd29ee0cff4a0c881fd8810355e8aba649af0c463c75c622c",
+            "status": "noop",
+            "version": 1
+          },
+          {
+            "filename": "screenshot-1-attachment.png",
+            "hash": "ebf4f635a17d10d6eb46ba680b70142419aa3220f228001a036d311a22ee9d2a",
+            "status": "noop",
+            "version": 1
+          }
+        ],
+        "lifecycle": "live",
+        "projectId": "gateproj",
+        "testrunId": "<scrubbed:testrunId>",
+        "testrunTitle": "Fixture gate",
+        "verdict": "passed"
+      }
+    },
+    "testRuns-list": {
+      "status": 200,
+      "body": {
+        "data": [
+          {
+            "counters": {
+              "broken": 0,
+              "failed": 0,
+              "flaky": 1,
+              "knownFails": 0,
+              "newFails": 0,
+              "passed": 2,
+              "skipped": 0,
+              "total": 2,
+              "unknown": 0
+            },
+            "createdAt": "<scrubbed:createdAt>",
+            "endedAt": 1767139205200,
+            "externalRef": "gate-1",
+            "finishReason": "explicit",
+            "finishedAt": "<scrubbed:finishedAt>",
+            "hidden": false,
+            "id": "<scrubbed:id>",
+            "lifecycle": "finished",
+            "projectId": "gateproj",
+            "resultSeq": 3,
+            "startedAt": 1767139200000,
+            "title": "Fixture gate",
+            "verdict": "passed"
+          }
+        ],
+        "links": {
+          "next": "<scrubbed:next>"
+        },
+        "page": {
+          "limit": 50,
+          "offset": 0,
+          "total": 1
+        }
+      }
+    },
+    "testRuns-list-csv": {
+      "status": 200,
+      "body": {
+        "csvHeader": [
+          "id",
+          "external_ref",
+          "title",
+          "lifecycle",
+          "verdict",
+          "finish_reason",
+          "created_at",
+          "started_at",
+          "ended_at",
+          "finished_at",
+          "passed",
+          "failed",
+          "broken",
+          "skipped",
+          "unknown",
+          "total",
+          "flaky",
+          "known_fails",
+          "new_fails",
+          "result_seq",
+          "gate"
+        ],
+        "dataRows": 1
+      }
+    },
+    "upload-after-close-409": {
+      "status": 409,
+      "body": {
+        "batchId": "<scrubbed:batchId>",
+        "error": "testrun-closed",
+        "guidance": "files were quarantined under the testRun prefix; create a new testRun",
+        "message": "testRun <scrubbed:id> is closed; results are rejected",
+        "status": 409
+      }
+    },
+    "upload-status": {
+      "status": 200,
+      "body": {
+        "createdAt": "<scrubbed:createdAt>",
+        "files": [
+          {
+            "filename": "00-login-passed-result.json",
+            "hash": "1a3f2f1c925bd0cedd767bfb4f247c487c8cdb583da313ba96003f4fa73653e1",
+            "status": "stored",
+            "version": 1
+          },
+          {
+            "filename": "01-checkout-failed-result.json",
+            "hash": "a34e9471e60d1ca4a4e78f6c67d8294931a9dc3b53ab14d156fea4db6708ea6f",
+            "status": "stored",
+            "version": 1
+          },
+          {
+            "filename": "02-checkout-passed-retry-result.json",
+            "hash": "1af83167a7c2da9bb730da72363ad64854c9a5fe3c69c2104889f17863e0417e",
+            "status": "stored",
+            "version": 1
+          },
+          {
+            "filename": "categories.json",
+            "hash": "bfbaf334260a59981caf02afcaa4440a86f1d61054bfc129e51654550bf4b2cf",
+            "status": "stored",
+            "version": 1
+          },
+          {
+            "filename": "environment.properties",
+            "hash": "8e3b2f292e71bcffc85b3569646a9c0409ca273d3a7585e1b1e085d229e8f44d",
+            "status": "stored",
+            "version": 1
+          },
+          {
+            "filename": "executor.json",
+            "hash": "8d8ec6259445a5efd29ee0cff4a0c881fd8810355e8aba649af0c463c75c622c",
+            "status": "stored",
+            "version": 1
+          }
+        ],
+        "id": "<scrubbed:id>",
+        "projectId": "gateproj",
+        "testrunId": "<scrubbed:testrunId>"
+      }
+    }
+  }
+}

@@ -1,0 +1,719 @@
+#!/usr/bin/env bash
+# seed-journey.sh — journey-suite seed EXTRA data (openspec
+# add-test-strategy, layer 1).
+#
+# web/scripts/demo-seed.sh seeds the product surface (runs, projects,
+# screenshot attachment, error panel); the journeys additionally need
+# three things it deliberately does not ship:
+#   journey-charts#1  a run whose PASSED result carries an ECharts
+#                     attachment (application/vnd.echarts+json) + suite/
+#                     story/package labels — the ECharts-renders journey
+#                     AND the grouping-tabs-rebind journey need real
+#                     label metadata (suite vs behaviors trees must
+#                     differ, not coincidentally match)
+#   journey-hide#1    a dedicated hide/unhide target — hiding a demo-
+#                     seed run would change what every OTHER journey
+#                     sees (shared server, serial journeys, honest state)
+#   journey-v3#1      the report-v3 detail-anatomy evidence: a FAILED
+#                     result with a 40-line trace (the item-3 clip),
+#                     labels+tag, parameters and links (the item-1
+#                     collapsible meta sections) — the parity pair
+#                     (ours vs awesome) selects it
+#
+# Idempotent the demo-seed way: each testrun is created only if its ref
+# does not exist yet (create answers 200 instead of 201) — re-running
+# the journey recipe never duplicates.
+#
+# Usage: bash web/tests/journey/seed-journey.sh [BASE] [--scale]
+#   BASE defaults to http://127.0.0.1:8891 (the journey scratch server)
+#   --scale seeds ONLY the scale family's fixtures (the recipe `just
+#   scale` calls it so; the block below says what and how) and nothing
+#   else.
+#   SCALE_SERIES=<n>  test-only, with --scale: the series fixture is n
+#                     runs instead of 2,000 (the failed-upload oracle
+#                     drives the loop on three). Never for a family
+#                     run: the probe measures the 2,000-run list.
+#   SETTLE_GAP=<s>    test-only: seconds between the settled tail's
+#                     triage-queue reads instead of 2 (the moving-total
+#                     pin drives all eight rounds without a 32 s spin).
+#                     Non-negative number (0 skips the sleep). Never for
+#                     a journey run: the default 2 s gap holds the ruled
+#                     ~32 s margin across two full gaps.
+set -euo pipefail
+
+BASE=""
+scale=0
+for arg in "$@"; do
+  case "$arg" in
+    --scale) scale=1 ;;
+    *) BASE="$arg" ;;
+  esac
+done
+BASE="${BASE:-${TOR_JOURNEY_BASE:-http://127.0.0.1:8891}}"
+PROJECT=demo
+
+say() { echo "journey-seed: $*"; }
+
+# SCRATCH IS PRIVATE TO THE RUN (openspec fix-seed-scripts-private-tmp).
+# Every file this seed writes — the response capture an id is read from,
+# the scale list, each fixture's upload files — lives under ONE directory
+# made here and removed by its EXIT trap on every exit path: a normal end,
+# a failed command, an explicit exit and an interrupt. THE FINDING
+# (2026-12-08): the capture had a fixed machine-wide name; two lanes
+# seeding two servers at once read each other's ids, and a lane addressed
+# its own server with the other lane's testrun — the likely cause of the
+# visual cells' seed drift. THE LAW: one directory per run, made with
+# mktemp under ${TMPDIR:-$HOME/.tmp-ci}, removed on exit. Made before the
+# health check and before --scale dispatches: every exit meets the trap.
+SEED_PARENT="${TMPDIR:-$HOME/.tmp-ci}"
+mkdir -p "$SEED_PARENT"
+SEED_TMP=$(mktemp -d "$SEED_PARENT/journey-seed.XXXXXX")
+trap 'rm -rf "$SEED_TMP"' EXIT
+
+curl -sf "$BASE/healthz" >/dev/null || { echo "journey-seed: server not reachable at $BASE" >&2; exit 1; }
+
+# ── the scale fixtures (just scale; openspec add-test-strategy task 5.6, RULING R7) ─
+# The fixtures of web/tests/journey/scale.e2e.ts, seeded HERE by the
+# recipe before any timed test runs (a test that seeds waits on a
+# compiler inside its own clock: design 7.1, row 18):
+#   huge-10000-journey  examples-huge: ONE run of 10,000 cases
+#   scale-series-1..N   examples-huge-runs: 2,000 small series runs over
+#                       one stable test universe (40 results each)
+# Idempotent and gap-aware: the refs that exist are collected through
+# the list's own keyset plane and exactly the missing ones are made, so
+# an interrupted seed resumes below the high-water mark and a second
+# run has nothing to do (and says so). Progress: a line per hundred
+# runs. Throughput (measured on the journey server, 2026-11-28, a
+# quiet box): the first hundred uploads land at about one a second, and
+# the cost GROWS with the project's run count (the last hundred of the
+# two thousand took 292 s), so the one-time seed is about 45 min, not
+# the 6 to 8 the old in-test seed promised; uploads run SEQUENTIAL (eight
+# in flight collapse to ~2.2 s each: the sqlite writer serializes the
+# batch transactions) and only the local generation runs four at a
+# time. The scratch lives under .journey/ (the recipe's own,
+# wiped by `just journey-clean`); each run's directory is removed as its
+# upload lands, and ONLY then: a FAILED upload keeps its directory (the
+# leftover sweep never touches it), the seed exits 1 naming the count
+# and the directories kept, and the next run retries exactly those
+# refs. A short fixture must stop the recipe there: the family would
+# otherwise measure a list that is not the 2,000-run one and report it
+# as that. The uploads go through the scratch binary _journey-serve
+# built (.journey/testorama), so nothing here compiles the product.
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+SCALE_PROJECT=examples-huge
+SCALE_TARGET=10000
+SCALE_REF=huge-10000-journey
+SCALE_BUDGET=$((20 * 1024 * 1024))
+SCALE_RUNS_PROJECT=examples-huge-runs
+SCALE_RUNS_TARGET="${SCALE_SERIES:-2000}"
+SCALE_SERIES_RESULTS=40
+
+scale_seed() {
+  local bin="$ROOT/.journey/testorama" gen="$ROOT/.journey/scale-gen" t0=$SECONDS
+  local total n i=0 failed=()
+  [ -x "$bin" ] || { say "scale: $bin is missing (the recipe builds it: just _journey-serve)" >&2; exit 1; }
+  case "$SCALE_RUNS_TARGET" in ''|*[!0-9]*|0)
+    say "scale: SCALE_SERIES must be a positive number of series runs (got '$SCALE_RUNS_TARGET')" >&2; exit 1 ;;
+  esac
+  # 1. the case oracle: 10,000 cases in examples-huge (one run)
+  total=$({ curl -sf "$BASE/api/v1/projects/$SCALE_PROJECT/testcases?limit=1" \
+      | python3 -c 'import json,sys; print((json.load(sys.stdin).get("page") or {}).get("total") or 0)'; } 2>/dev/null) || total=0
+  case "$total" in ''|*[!0-9]*) total=0 ;; esac
+  if [ "$total" -ge "$SCALE_TARGET" ]; then
+    say "$SCALE_PROJECT: $total cases present (the $SCALE_TARGET-case run $SCALE_REF): nothing to do"
+  else
+    say "$SCALE_PROJECT: seeding the $SCALE_TARGET cases ($SCALE_REF): generating under .journey/scale-results"
+    go -C "$ROOT" build -o "$gen" ./examples/synthetic/gen
+    "$gen" -results "$SCALE_TARGET" -seed 7 -budget "$SCALE_BUDGET" -quiet -force -out "$ROOT/.journey/scale-results"
+    say "$SCALE_PROJECT: uploading the $SCALE_TARGET cases"
+    "$bin" upload --api-url "$BASE" --project "$SCALE_PROJECT" --testrun-ref "$SCALE_REF" \
+      --results-dir "$ROOT/.journey/scale-results" >/dev/null
+    say "$SCALE_PROJECT: $SCALE_TARGET cases seeded ($SCALE_REF) in $((SECONDS - t0))s"
+  fi
+  # 2. the runs fixture: exactly the missing series runs
+  local list; list=$(mktemp "$SEED_TMP/missing.XXXXXX")
+  python3 - "$BASE" "$SCALE_RUNS_PROJECT" "$SCALE_RUNS_TARGET" >"$list" <<'PY'
+import json, sys, urllib.request
+from urllib.parse import urlparse, parse_qs
+base, project, target = sys.argv[1], sys.argv[2], int(sys.argv[3])
+existing, after = set(), None
+while True:
+    url = f"{base}/api/v1/projects/{project}/testruns?limit=1000&order=created:desc"
+    if after:
+        url += "&after=" + after
+    try:
+        with urllib.request.urlopen(url, timeout=30) as r:
+            body = json.load(r)
+    except Exception:
+        break  # the project does not exist yet, or the list refused: nothing exists
+    for run in body.get("data") or []:
+        if run.get("externalRef"):
+            existing.add(run["externalRef"])
+    nxt = (body.get("links") or {}).get("next")
+    after = parse_qs(urlparse(nxt).query).get("after", [None])[0] if nxt else None
+    if not after or len(existing) >= target * 2:
+        break
+for n in range(1, target + 1):
+    if f"scale-series-{n}" not in existing:
+        print(n)
+PY
+  local missing=()
+  mapfile -t missing <"$list"
+  rm -f "$list"
+  if [ "${#missing[@]}" -eq 0 ]; then
+    say "$SCALE_RUNS_PROJECT: $SCALE_RUNS_TARGET runs present: nothing to do"
+    return
+  fi
+  say "$SCALE_RUNS_PROJECT: ${#missing[@]} of $SCALE_RUNS_TARGET runs to seed: generating four at a time under .journey/scale-series-<n>"
+  go -C "$ROOT" build -o "$gen" ./examples/synthetic/gen
+  printf '%s\n' "${missing[@]}" | xargs -P 4 -I{} "$gen" -series scale-series -run {} \
+    -results "$SCALE_SERIES_RESULTS" -seed 7 -image-every 0 -video-every 0 -budget 1048576 -quiet -force \
+    -out "$ROOT/.journey/scale-series-{}"
+  say "$SCALE_RUNS_PROJECT: uploading one by one (about 250 ms each)"
+  for n in "${missing[@]}"; do
+    if "$bin" upload --api-url "$BASE" --project "$SCALE_RUNS_PROJECT" --testrun-ref "scale-series-$n" \
+        --results-dir "$ROOT/.journey/scale-series-$n" >/dev/null; then
+      # the sweep of a directory whose upload landed: at once
+      rm -rf "$ROOT/.journey/scale-series-$n"
+    else
+      failed+=("$n")
+      say "scale-series-$n: upload FAILED (its directory is kept under .journey; the next run retries exactly this ref)"
+    fi
+    i=$((i + 1))
+    [ $((i % 100)) -eq 0 ] && say "$SCALE_RUNS_PROJECT: $i/${#missing[@]} uploads attempted, ${#failed[@]} failed ($((SECONDS - t0))s)"
+  done
+  if [ "${#failed[@]}" -gt 0 ]; then
+    # The recipe must stop HERE: the fixture is short, and the family
+    # would measure a list that is not the 2,000-run one. The leftover
+    # sweep below does not run: it matches every scale-series-*
+    # directory, a failed one's included, and the line above just
+    # promised the directory is kept.
+    local shown=("${failed[@]:0:20}") more=""
+    [ "${#failed[@]}" -gt 20 ] && more=" and $(( ${#failed[@]} - 20 )) more (each has its line above)"
+    say "$SCALE_RUNS_PROJECT: ${#failed[@]} of $i uploads FAILED in $((SECONDS - t0))s: the fixture is SHORT by ${#failed[@]} run(s); the directories are kept under .journey: ${shown[*]/#/scale-series-}$more. A re-run (just scale) seeds exactly these and nothing else." >&2
+    exit 1
+  fi
+  # the sweep: scratch dirs an interrupted seed left behind (an upload
+  # that landed, its removal not). Reached only with every upload landed.
+  find "$ROOT/.journey" -maxdepth 1 -type d -name 'scale-series-*' -exec rm -rf {} +
+  say "$SCALE_RUNS_PROJECT: seeded ${#missing[@]} runs in $((SECONDS - t0))s"
+}
+
+if [ "$scale" = 1 ]; then
+  scale_seed
+  exit 0
+fi
+
+# create_testrun <ref> <title> → echoes id; rc 0 if newly created
+create_testrun() {
+  local code
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' -X POST \
+    -H 'Content-Type: application/json' \
+    -d "{\"external_ref\":\"$1\",\"title\":\"$2\"}" \
+    "$BASE/api/v1/projects/$PROJECT/testruns")
+  [ "$code" = 201 ] || { say "$1 already exists — skipping"; return 1; }
+  python3 -c "
+import json
+d = json.load(open('$SEED_TMP/resp.json'))
+print((d.get('data') or d)['id'])"
+}
+
+post_results() { # <testrun-id> <json-array-file>
+  curl -sf -X POST -H 'Content-Type: application/json' \
+    --data-binary "@$2" \
+    "$BASE/api/v1/projects/$PROJECT/testruns/$1/results" >/dev/null
+}
+
+finish_run() {
+  curl -sf -X POST -H 'Content-Type: application/json' -d '{"finish_reason":"explicit"}' \
+    "$BASE/api/v1/projects/$PROJECT/testruns/$1/finish" >/dev/null
+}
+
+NOW=$(date +%s000)
+
+# ── journey-charts#1: ECharts attachment + grouping labels ─────────────────
+if id=$(create_testrun "journey-charts#1" "Journey charts"); then
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
+  # the ECharts option attachment — a real option the chip's VChart
+  # renders (bar series; MIME application/vnd.echarts+json classifies
+  # server- and client-side as kind=echarts)
+  cat > "$tmp/chart.echarts.json" <<'EOF'
+{"title":{"text":"Journey verdicts","left":"center"},
+ "tooltip":{},
+ "xAxis":{"type":"category","data":["checkout","build","api","ui","perf"]},
+ "yAxis":{"type":"value"},
+ "series":[{"type":"bar","name":"results","data":[1,1,2,2,1]}]}
+EOF
+  # the result: PASSED (all-pass run → honest non-failure expansion) with
+  # suite/story/package labels so the grouping tabs produce DIFFERENT
+  # trees (suite → "Journey / Charts", behaviors → "Rendering").
+  # NOTE: a multipart *-result.json part carries ONE result OBJECT —
+  # arrays are quarantined as unparsable on this lane (spec 02 filename
+  # contract; arrays are for the bare-JSON batch body, like post_results).
+  cat > "$tmp/results.json" <<EOF
+{"uuid":"journey-charts-echarts-$NOW","name":"charts/echarts-renders",
+  "fullName":"com.journey.charts.RenderTest.rendersECharts",
+  "status":"passed","stage":"finished","start":$NOW,"stop":$((NOW + 900)),
+  "labels":[
+    {"name":"suite","value":"Journey / Charts"},
+    {"name":"story","value":"Rendering"},
+    {"name":"package","value":"com.journey.charts"},
+    {"name":"severity","value":"critical"}],
+  "attachments":[{"name":"chart.echarts.json","source":"chart.echarts.json",
+    "type":"application/vnd.echarts+json"}]}
+EOF
+  # FILENAME CONTRACT (spec 02): the result part must carry a
+  # *-result.json filename; the attachment's filename must match
+  # attachments[].source
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' \
+    -F "result=@$tmp/results.json;filename=journey-charts-result.json;type=application/json" \
+    -F "chart=@$tmp/chart.echarts.json;filename=chart.echarts.json;type=application/vnd.echarts+json" \
+    "$BASE/api/v1/projects/$PROJECT/testruns/$id/results")
+  if [ "$code" = 200 ]; then
+    finish_run "$id"
+    say "journey-charts#1 seeded ($id): echarts attachment + grouping labels"
+  else
+    say "journey-charts#1 results upload FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")"
+  fi
+  rm -rf "$tmp"
+fi
+
+# ── journey-html#2: the ADVERSARIAL html attachment (owner round ──────────
+# 2026-11-10: "HTML attachment preview does not show the page, it shows
+# the html code") — a script-carrying, same-origin-probing ansi2html-
+# shaped log: the html journey asserts the PAGE renders in the sandbox
+# and that NOTHING executes (AGENTS.md rule 4: adversarial, not happy
+# path).
+if id=$(create_testrun "journey-html#2" "Journey html sandbox"); then
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
+  # the hostile body: visible content (the page proof) + every probe
+  # (script tag, inline event handler, parent-storage write, top-window
+  # handle grab) that must NEVER fire inside the sandboxed iframe
+  cat > "$tmp/log.html" <<'EOF'
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>journey console</title></head>
+<body>
+<h1 id="tor-marker">pytest session log</h1>
+<pre>PASSED test_login_succeeds
+FAILED  test_cart_export_csv</pre>
+<script>window.top.__torPwned = 'xss'; try { parent.localStorage.setItem('torPwned', '1') } catch (e) {}</script>
+<img src="x" onerror="window.__imgPwned = 1">
+</body>
+</html>
+EOF
+  cat > "$tmp/results.json" <<EOF
+{"uuid":"journey-html-ansi-$NOW","name":"html/ansi-log",
+  "fullName":"com.journey.html.SandboxTest.rendersHostileLog",
+  "status":"failed","stage":"finished","start":$NOW,"stop":$((NOW + 700)),
+  "labels":[{"name":"suite","value":"Journey / Html"}],
+  "statusDetails":{"message":"assertion failed (expected: the page, not the source)"},
+  "attachments":[{"name":"log.html","source":"log.html","type":"text/html"}]}
+EOF
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' \
+    -F "result=@$tmp/results.json;filename=journey-html-result.json;type=application/json" \
+    -F "log=@$tmp/log.html;filename=log.html;type=text/html" \
+    "$BASE/api/v1/projects/$PROJECT/testruns/$id/results")
+  if [ "$code" = 200 ]; then
+    finish_run "$id"
+    say "journey-html#2 seeded ($id): the adversarial html attachment"
+  else
+    say "journey-html#2 results upload FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")"
+  fi
+  rm -rf "$tmp"
+fi
+
+# ── journey-hide#1: the dedicated hide/unhide target ───────────────────────
+if id=$(create_testrun "journey-hide#1" "Journey hide target"); then
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
+  cat > "$tmp/results.json" <<EOF
+[{"uuid":"journey-hide-one-$NOW","name":"hide/one","status":"passed",
+  "stage":"finished","start":$NOW,"stop":$((NOW + 400))},
+ {"uuid":"journey-hide-two-$NOW","name":"hide/two","status":"failed",
+  "stage":"finished","start":$((NOW + 1200)),"stop":$((NOW + 1900)),
+  "statusDetails":{"message":"journey hide target failure (expected)"}}]
+EOF
+  post_results "$id" "$tmp/results.json"
+  finish_run "$id"
+  say "journey-hide#1 seeded ($id): dedicated hide/unhide target"
+  rm -rf "$tmp"
+fi
+
+# ── journey-v3#1: the report-v3 detail-anatomy pair target ────────────────
+if id=$(create_testrun "journey-v3#1" "Journey v3 anatomy"); then
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
+  # a 40-line python trace: the item-3 line clip (~15) must engage on
+  # OUR viewer while the awesome pair side shows its own full-trace
+  # treatment; labels+parameters+links exercise every item-1 section
+  python3 - > "$tmp/trace.txt" <<'PY'
+frames = [f"  File \"mod_{i}.py\", line {i + 1}, in step_{i}" for i in range(38)]
+print("Traceback (most recent call last):")
+print("\n".join(frames))
+print("AssertionError: expected 4 items in the cart, got 3")
+PY
+  TRACE=$(python3 -c "import json;print(json.dumps(open('$tmp/trace.txt').read().strip()))")
+  cat > "$tmp/results.json" <<EOF
+[{"uuid":"journey-v3-anatomy-$NOW","name":"v3/detail-anatomy",
+  "fullName":"com.journey.v3.AnatomyTest.detailAnatomy",
+  "status":"failed","stage":"finished","start":$NOW,"stop":$((NOW + 2100)),
+  "labels":[
+    {"name":"suite","value":"Journey / V3"},
+    {"name":"story","value":"Anatomy"},
+    {"name":"epic","value":"Reporting"},
+    {"name":"severity","value":"critical"},
+    {"name":"tag","value":"nightly"},
+    {"name":"tag","value":"regression"}],
+  "parameters":[{"name":"browser","value":"chromium"},{"name":"viewport","value":"1440x900"}],
+  "links":[{"name":"V3-1: cart drops the last item","url":"https://issues.example.org/V3-1","type":"issue"}],
+  "statusDetails":{"message":"AssertionError: expected 4 items in the cart, got 3",
+    "trace":$TRACE},
+  "steps":[{"name":"open cart","status":"passed","start":$NOW,"stop":$((NOW + 700)),"parameters":[],"attachments":[],"steps":[]},
+   {"name":"count items","status":"failed","start":$((NOW + 700)),"stop":$((NOW + 2100)),"parameters":[],"attachments":[],"steps":[]}]}]
+EOF
+  post_results "$id" "$tmp/results.json"
+  finish_run "$id"
+  say "journey-v3#1 seeded ($id): long trace + full meta (the v3 pair target)"
+  rm -rf "$tmp"
+fi
+
+# ── journey-v3l3#1: the report-v3 L3 list evidence (items 2+7+8) ────────
+# A retried case (3 attempts, one historyId: fail → fail → pass — the
+# retry-collapse + icon/count pair target) beside plain cases with full
+# names (the flat subtitle evidence). The flat pair: OURS collapses to
+# the last attempt with the retry badge; AWESOME's own tree carries its
+# per-case retries badge — the same-run anatomy comparison.
+if id=$(create_testrun "journey-v3l3#1" "Journey v3 list"); then
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
+  cat > "$tmp/results.json" <<EOF
+[{"uuid":"v3l3-retry-a-$NOW","historyId":"v3l3-retry-$NOW",
+  "name":"v3/retried-case","fullName":"com.journey.v3.ListTest.retriedCase",
+  "status":"failed","stage":"finished","start":$NOW,"stop":$((NOW + 900)),
+  "labels":[{"name":"suite","value":"Journey / V3 list"}],
+  "statusDetails":{"message":"AssertionError: attempt one fails"}},
+ {"uuid":"v3l3-retry-b-$NOW","historyId":"v3l3-retry-$NOW",
+  "name":"v3/retried-case","fullName":"com.journey.v3.ListTest.retriedCase",
+  "status":"failed","stage":"finished","start":$((NOW + 1000)),"stop":$((NOW + 1900)),
+  "labels":[{"name":"suite","value":"Journey / V3 list"}],
+  "statusDetails":{"message":"AssertionError: attempt two fails"}},
+ {"uuid":"v3l3-retry-c-$NOW","historyId":"v3l3-retry-$NOW",
+  "name":"v3/retried-case","fullName":"com.journey.v3.ListTest.retriedCase",
+  "status":"passed","stage":"finished","start":$((NOW + 2000)),"stop":$((NOW + 2600)),
+  "labels":[{"name":"suite","value":"Journey / V3 list"}]},
+ {"uuid":"v3l3-plain-fail-$NOW","historyId":"v3l3-plain-fail-$NOW",
+  "name":"v3/plain-failure","fullName":"com.journey.v3.ListTest.plainFailure",
+  "status":"failed","stage":"finished","start":$((NOW + 3000)),"stop":$((NOW + 3400)),
+  "labels":[{"name":"suite","value":"Journey / V3 list"}],
+  "statusDetails":{"message":"TimeoutError: the page did not settle"}},
+ {"uuid":"v3l3-plain-pass-$NOW","historyId":"v3l3-plain-pass-$NOW",
+  "name":"v3/plain-pass","fullName":"com.journey.v3.ListTest.plainPass",
+  "status":"passed","stage":"finished","start":$((NOW + 3500)),"stop":$((NOW + 3700)),
+  "labels":[{"name":"suite","value":"Journey / V3 list"}]}]
+EOF
+  post_results "$id" "$tmp/results.json"
+  finish_run "$id"
+  say "journey-v3l3#1 seeded ($id): retry chain (3 attempts) + plain cases (the L3 pair target)"
+  rm -rf "$tmp"
+fi
+
+# ── journey-v3h#1/#2: the report-v3 HISTORY evidence (item 5) ──────────
+# TWO runs carrying the SAME case (one historyId) with different
+# platform labels and different run properties — the history tab's
+# union picker (labels + properties across runs) and the parity pair
+# target (ours vs awesome's TrHistory on the same case). The pair is
+# atomic: resolved by ref, seeded only when BOTH are absent.
+find_run_id() { # <external_ref> → echoes id (empty when absent)
+  curl -sf "$BASE/api/v1/projects/$PROJECT/testruns?limit=100&show=hidden" \
+    | python3 -c "
+import json,sys
+ref='$1'
+data=json.load(sys.stdin).get('data') or []
+run=next((r for r in data if r.get('externalRef')==ref), None)
+print(run['id'] if run else '')"
+}
+if [ -z "$(find_run_id "journey-v3h#1")" ] && [ -z "$(find_run_id "journey-v3h#2")" ]; then
+  id1=$(create_testrun "journey-v3h#1" "Journey v3 history (Elara)")
+  id2=$(create_testrun "journey-v3h#2" "Journey v3 history (im910)")
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
+  seed_hist_run() { # <run-id> <platform> <build-name> <extra-prop-line>
+    cat > "$tmp/env.properties" <<EOF
+build.name=$3
+env=staging
+$4
+EOF
+    cat > "$tmp/result.json" <<EOF
+{"uuid":"journey-v3h-$1-$NOW","historyId":"journey-v3h-history-$NOW",
+ "name":"v3/history-mode","fullName":"com.journey.v3.HistoryTest.historyMode",
+ "status":"passed","stage":"finished","start":$((NOW + 5000)),"stop":$((NOW + 6500)),
+ "labels":[{"name":"suite","value":"Journey / V3 history"},
+           {"name":"platform","value":"$2"}]}
+EOF
+    code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' \
+      -F "result=@$tmp/result.json;filename=journey-v3h-result.json;type=application/json" \
+      -F "env=@$tmp/env.properties;filename=environment.properties;type=text/plain" \
+      "$BASE/api/v1/projects/$PROJECT/testruns/$1/results")
+    if [ "$code" = 200 ]; then
+      finish_run "$1"
+      say "journey-v3h: run $1 seeded (platform $2, build $3)"
+    else
+      say "journey-v3h run $1 upload FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")"
+    fi
+  }
+  seed_hist_run "$id1" "Elara"   "nightly #41" "deploy.region=us"
+  seed_hist_run "$id2" "im910" "nightly #42" "deploy.region=eu"
+  rm -rf "$tmp"
+fi
+
+# ── grouping tabs: Behaviors enabled for the demo project ─────────────
+# The settings-driven grouping dropdown (add-grouping-settings) ships
+# Suites-only by default; the grouping-tabs and echarts journeys switch
+# to / walk the Behaviors tree, so the seed enables that tab once
+# (idempotent PUT — re-running never duplicates).
+code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' -X PUT \
+  -H "Content-Type: application/json" \
+  -d '{"values":{"grouping_options":["suites","behaviors"]}}' \
+  "$BASE/api/v1/projects/$PROJECT/settings")
+if [ "$code" = 200 ]; then
+  say "grouping_options seeded: suites + behaviors"
+else
+  say "grouping_options seed FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")"
+fi
+
+# ── journey-xss#1/#2: the XSS-payload battery (openspec ────────────
+# add-security-gates task 8.6, web-hardening spec "Ingested content is
+# untrusted"): one fixture run whose EVERY text field carries a live
+# payload (script tag, img-onerror dialog, svg-onload, javascript:
+# link, HTML/markdown injection in description/message/parameters/
+# labels/steps) plus script-carrying HTML and SVG attachments; a second
+# run sharing the stable_key for the COMPARE view. The journey spec
+# (web/tests/journey/xss.e2e.ts) walks every named surface asserting no
+# dialog and no console marker ever fires.
+if id=$(create_testrun "journey-xss#1" "Journey XSS battery"); then
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
+  # SVG with EVERY execution vector: <script>, onload, external href
+  cat > "$tmp/xss.svg" <<'EOF'
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40">
+  <rect width="120" height="40" fill="#e05252"/>
+  <text x="8" y="26" font-size="13" fill="#fff">svg attachment</text>
+  <script>console.warn('tor-xss-svgdoc')</script>
+  <a href="javascript:console.warn('tor-xss-svglink')"><rect x="0" y="0" width="10" height="10"/></a>
+</svg>
+EOF
+  # HTML attachment: the run-6 payload family
+  cat > "$tmp/xss.html" <<'EOF'
+<!DOCTYPE html><html><body>
+<h1 id="tor-xss-marker">xss fixture page</h1>
+<script>console.warn('tor-xss-htmldoc'); window.top.__torXssPwned = 1</script>
+<img src=x onerror="console.warn('tor-xss-htmlimg')">
+</body></html>
+EOF
+  # The payload result: every ingestible text field carries a marker
+  cat > "$tmp/results.json" <<'EOF'
+{"uuid":"journey-xss-payload","name":"<img src=x onerror=console.warn('tor-xss-name')>",
+ "fullName":"com.journey.xss.<script>console.warn('tor-xss-fullname')</script>.PayloadTest",
+ "description":"<b>bold</b> <script>console.warn('tor-xss-desc')</script> [link](javascript:console.warn('tor-xss-md'))",
+ "status":"failed","stage":"finished","start":1700000000000,"stop":1700000001000,
+ "statusDetails":{"message":"AssertionError: <script>console.warn('tor-xss-message')</script>",
+               "trace":"at com.journey.xss.PayloadTest (<img src=x onerror=console.warn('tor-xss-trace')>:42)"},
+ "labels":[
+   {"name":"suite","value":"<svg onload=console.warn('tor-xss-suite')>"},
+   {"name":"story","value":"Payloads"},
+   {"name":"tag","value":"<a href=javascript:console.warn('tor-xss-tag')>tag</a>"}],
+ "parameters":[{"name":"<script>console.warn('tor-xss-param')</script>","value":"<img src=x onerror=console.warn('tor-xss-paramval')>"}],
+ "steps":[
+   {"name":"open <svg onload=console.warn('tor-xss-step')>","status":"passed","start":1700000000000,"stop":1700000000500,"parameters":[],"attachments":[],"steps":[]},
+   {"name":"payload attachment step","status":"failed","start":1700000000500,"stop":1700000001000,"parameters":[],"attachments":[],"steps":[]}],
+ "attachments":[
+   {"name":"<script>console.warn('tor-xss-attname')</script>.svg","source":"xss.svg","type":"image/svg+xml"},
+   {"name":"xss.html","source":"xss.html","type":"text/html"}]}
+EOF
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' \
+    -F "result=@$tmp/results.json;filename=journey-xss-result.json;type=application/json" \
+    -F "svg=@$tmp/xss.svg;filename=xss.svg;type=image/svg+xml" \
+    -F "html=@$tmp/xss.html;filename=xss.html;type=text/html" \
+    "$BASE/api/v1/projects/$PROJECT/testruns/$id/results")
+  if [ "$code" = 200 ]; then
+    finish_run "$id"
+    say "journey-xss#1 seeded ($id): payload fields + svg/html attachments"
+  else
+    say "journey-xss#1 results upload FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")"
+  fi
+  rm -rf "$tmp"
+fi
+if id=$(create_testrun "journey-xss#2" "Journey XSS compare counterpart"); then
+  # Same stable_key shape (the compare view pairs the runs by case); a
+  # passed twin so the compare panes have differing verdicts.
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
+  cat > "$tmp/results.json" <<'EOF'
+{"uuid":"journey-xss-payload","name":"<img src=x onerror=console.warn('tor-xss-name')>",
+ "fullName":"com.journey.xss.<script>console.warn('tor-xss-fullname')</script>.PayloadTest",
+ "status":"passed","stage":"finished","start":1700000100000,"stop":1700000100500,
+ "labels":[{"name":"suite","value":"<svg onload=console.warn('tor-xss-suite')>"}],
+ "parameters":[],"attachments":[]}
+EOF
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' \
+    -F "result=@$tmp/results.json;filename=journey-xss-result2.json;type=application/json" \
+    "$BASE/api/v1/projects/$PROJECT/testruns/$id/results")
+  if [ "$code" = 200 ]; then
+    finish_run "$id"
+    say "journey-xss#2 seeded ($id): the compare counterpart"
+  else
+    say "journey-xss#2 results upload FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")"
+  fi
+  rm -rf "$tmp"
+fi
+
+# journey-new-defect (unify-defects-runs-look, the fix round's follow-up):
+# ONE defect in state new, so the registry's status grouping renders a
+# SECOND group (#reg-g-new, "New 1 defect") beside Suggested — the state
+# the UI review's axe probe probed (#reg-g-suggested, #reg-g-new) and the
+# accessible-name pin asserts. Idempotent the script's own way: present is
+# asked through the list's q search before the POST.
+if curl -sf "$BASE/api/v1/projects/$PROJECT/defects?limit=25&q=journey-new-defect" \
+    | grep -q 'journey-new-defect'; then
+  say "journey-new-defect already exists — skipping"
+else
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' -X POST \
+    -H 'Content-Type: application/json' \
+    -d '{"title":"journey-new-defect: the second group for the treeitem-name pin","category":"test","note":"journey-seeded; state new by construction"}' \
+    "$BASE/api/v1/projects/$PROJECT/defects")
+  if [ "$code" = 201 ] || [ "$code" = 200 ]; then
+    say "journey-new-defect seeded: the registry's second group (#reg-g-new)"
+  else
+    say "journey-new-defect seed FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")" >&2
+    exit 1
+  fi
+fi
+
+# THE SETTLED TAIL (fix-test-mechanics-batch item 4b; hardened in
+# fix-test-mechanics-batch-2 item 8): the pattern matcher settles the
+# triage queue ASYNCHRONOUSLY and IN WAVES — the seeds' API writes
+# return before the suggestions land (the ledger: the registry still
+# settling after the seeds return, the total climbing 6 to 10; measured
+# 2026-12-10 on a fresh seed: 3 → 9 → 10, the waves under a second
+# apart, the last within ~2 s of the seeds' last write). The tail polls
+# the queue's total until it holds the SAME non-negative integer across
+# THREE reads two gaps apart (default gap: 2 s) — stability held across
+# two full gaps, so a between-waves lull cannot pass for settled — then
+# lets `done` through.
+#
+# TWO DISTINCT REDS:
+#   1. UNREADABLE REPLY (fail fast on read 1): a read must return HTTP
+#      2xx with valid JSON carrying a non-negative integer page.total
+#      (rejecting non-2xx, transport errors, bad JSON, missing/null/
+#      boolean/float/negative/string values — null would otherwise print
+#      as None and false-green). By the tail the server has answered
+#      dozens of the seed's writes, so an unreadable queue endpoint is
+#      never a settle lull; the tail reds AT ONCE on the first unreadable
+#      read naming the route and what it read, never "never settled".
+#   2. MOVING TOTAL (ruled margin): valid totals that keep moving exhaust
+#      eight rounds of two gaps (~32 s at the default 2 s gap, ~10x the
+#      ~3 s quiet settle, carrying a loaded box at ~10 wave periods) and
+#      red naming the totals read — THAT red means the matcher did not
+#      settle. SETTLE_GAP paces the gap for tests only; the default is 2.
+SETTLE_GAP_SECS="${SETTLE_GAP:-2}"
+settled=$(python3 - "$BASE" "$PROJECT" "$SETTLE_GAP_SECS" <<'PY'
+import json
+import math
+import sys
+import time
+import urllib.error
+import urllib.request
+
+base, project, gap_raw = sys.argv[1], sys.argv[2], sys.argv[3]
+route = f"/api/v1/projects/{project}/triage/queue?limit=1"
+url = base.rstrip("/") + route
+rounds = 8
+
+
+def fail(msg: str) -> None:
+    print(f"journey-seed: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+try:
+    gap = float(gap_raw)
+except ValueError:
+    fail(f"SETTLE_GAP must be a non-negative number of seconds (got {gap_raw!r})")
+if not math.isfinite(gap) or gap < 0:
+    fail(f"SETTLE_GAP must be a non-negative number of seconds (got {gap_raw!r})")
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+opener = urllib.request.build_opener(NoRedirect())
+
+
+def snippet(raw: bytes) -> str:
+    text = raw[:200].decode("utf-8", errors="replace").strip()
+    return " ".join(text.split()) if text else "<empty>"
+
+
+def read_total() -> int:
+    try:
+        with opener.open(url, timeout=15) as resp:
+            status = resp.status
+            raw = resp.read()
+    except urllib.error.HTTPError as err:
+        try:
+            raw = err.read() if err.fp is not None else b""
+        finally:
+            err.close()
+        fail(f"triage queue route {route} unreadable: HTTP {err.code} (body: {snippet(raw)})")
+    except urllib.error.URLError as err:
+        fail(f"triage queue route {route} unreadable: request failed ({err.reason})")
+    except OSError as err:
+        fail(f"triage queue route {route} unreadable: request failed ({err})")
+
+    if status < 200 or status >= 300:
+        fail(f"triage queue route {route} unreadable: HTTP {status} (body: {snippet(raw)})")
+
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as err:
+        fail(f"triage queue route {route} unreadable: HTTP {status} bad JSON ({err}; body: {snippet(raw)})")
+
+    if not isinstance(payload, dict):
+        fail(f"triage queue route {route} unreadable: HTTP {status} expected JSON object (body: {snippet(raw)})")
+    page = payload.get("page")
+    if not isinstance(page, dict) or "total" not in page:
+        fail(f"triage queue route {route} unreadable: HTTP {status} missing page.total (body: {snippet(raw)})")
+    total = page["total"]
+    if type(total) is not int or total < 0:
+        fail(
+            f"triage queue route {route} unreadable: HTTP {status} invalid page.total={total!r} "
+            f"(want non-negative integer; body: {snippet(raw)})"
+        )
+    return total
+
+
+seen = []
+for _ in range(rounds):
+    a = read_total()
+    seen.append(a)
+    if gap > 0:
+        time.sleep(gap)
+    b = read_total()
+    seen.append(b)
+    if gap > 0:
+        time.sleep(gap)
+    c = read_total()
+    seen.append(c)
+    if a == b == c:
+        print(a)
+        sys.exit(0)
+
+totals = ", ".join(str(v) for v in seen)
+window = int(round(rounds * 2 * gap))
+fail(
+    f"the triage queue never settled on {route} "
+    f"(no total stable across two {gap:g} s gaps in {rounds} rounds / ~{window} s; "
+    f"totals read: {totals}): the journeys would walk an unsettled registry"
+)
+PY
+)
+say "the triage queue settled: $settled open suggestions (stable across two ${SETTLE_GAP_SECS} s gaps)"
+
+say "done"

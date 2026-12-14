@@ -1,0 +1,113 @@
+name: 'Testorama upload'
+description: >-
+  Upload Allure2 / JUnit test results to a self-hosted Testorama
+  server. Batch mode (default) posts one zip and finishes the test run;
+  live mode watches the results directory for the whole step and
+  finishes on exit. Requires bash, zip and curl or wget - the stock
+  toolset of GitHub-hosted Ubuntu runners.
+inputs:
+  api-url:
+    description: >-
+      Server base URL, e.g. https://testorama.example.com
+      (env TESTORAMA_API_URL)
+    required: true
+  project:
+    description: 'Project id (env TESTORAMA_PROJECT)'
+    required: true
+  testrun-ref:
+    description: >-
+      Test run external ref, e.g. ci-tests#42
+      (env TESTORAMA_TESTRUN_REF); defaults to
+      <github.job>#<github.run_number> when empty
+    required: false
+    default: ''
+  results-dir:
+    description: 'Directory with result files (positional DIR argument)'
+    required: false
+    default: 'allure-results'
+  report-dir:
+    description: >-
+      Deprecated no-op, kept for interface stability: testo.sh has no
+      pre-built report upload - the server generates reports from the
+      uploaded results. Setting it now only prints a deprecation
+      warning.
+    required: false
+    default: ''
+  live:
+    description: >-
+      Watch the results dir until the step ends, then finish
+      (default: false = single batch upload)
+    required: false
+    default: 'false'
+  title:
+    description: 'Test run title (env TITLE)'
+    required: false
+    default: ''
+  api-key:
+    description: >-
+      Ingest API key (env TESTORAMA_API_KEY; when the input is empty
+      the action falls back to the TESTORAMA_API_KEY environment
+      variable)
+    required: false
+    default: ''
+  poll-ms:
+    description: >-
+      Poll interval in ms, live mode only - converted to whole seconds
+      for testo.sh (env POLL, minimum 1s)
+    required: false
+    default: '1000'
+# Wraps scripts/testo.sh (which replaced scripts/ci-upload.sh in
+# 9844e5b): inputs translate to the script's env contract
+# (TESTORAMA_API_URL / PROJECT / TESTRUN_REF / API_KEY, TITLE, POLL)
+# and its two positional modes - live:true -> `watch DIR`, otherwise
+# `upload DIR`. Input names are frozen; report-dir is a documented
+# no-op. TestActionInputsMapToScriptFlags in cmd/testorama/e2e_test.go
+# guards this mapping.
+runs:
+  using: 'composite'
+  steps:
+    # zizmor template-injection hardening: inputs NEVER expand inside
+    # run: - every input is bound to an env var first (the e2e guard
+    # TestActionInputsMapToScriptFlags still sees the full inputs->env
+    # mapping, and the ${VAR:?} contract below is unchanged).
+    - name: upload results
+      shell: bash
+      env:
+        TESTORAMA_API_URL: ${{ inputs.api-url }}
+        TESTORAMA_PROJECT: ${{ inputs.project }}
+        TITLE: ${{ inputs.title }}
+        INPUT_LIVE: ${{ inputs.live }}
+        INPUT_TESTRUN_REF: ${{ inputs.testrun-ref }}
+        INPUT_API_KEY: ${{ inputs.api-key }}
+        INPUT_POLL_MS: ${{ inputs.poll-ms }}
+        INPUT_REPORT_DIR: ${{ inputs.report-dir }}
+        INPUT_RESULTS_DIR: ${{ inputs.results-dir }}
+      run: |
+        mode='upload'
+        if [ "$INPUT_LIVE" = 'true' ]; then
+          mode='watch'
+        fi
+        ref="$INPUT_TESTRUN_REF"
+        if [ -z "$ref" ]; then
+          ref="${GITHUB_JOB}#${GITHUB_RUN_NUMBER}"
+        fi
+        export TESTORAMA_TESTRUN_REF="$ref"
+        # Input wins; otherwise fall through to a TESTORAMA_API_KEY
+        # the calling workflow exported at job/workflow level.
+        if [ -n "$INPUT_API_KEY" ]; then
+          export TESTORAMA_API_KEY="$INPUT_API_KEY"
+        fi
+        # testo.sh polls in whole seconds; keep the ms-based input.
+        poll_ms="$INPUT_POLL_MS"
+        case "$poll_ms" in ''|*[!0-9]*) poll_ms=1000 ;; esac
+        POLL="$((poll_ms / 1000))"
+        [ "$POLL" -ge 1 ] || POLL=1
+        export POLL
+        if [ -n "$INPUT_REPORT_DIR" ]; then
+          warn="report-dir is a no-op - testo.sh has no pre-built"
+          warn="$warn report upload; the server generates reports"
+          warn="$warn from the uploaded results"
+          echo "::warning title=report-dir is deprecated::$warn"
+        fi
+        script="$GITHUB_ACTION_PATH/../../../scripts/testo.sh"
+        bash "$script" "$mode" "$INPUT_RESULTS_DIR"

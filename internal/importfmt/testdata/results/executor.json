@@ -1,0 +1,9 @@
+{
+  "name": "jenkins",
+  "type": "jenkins",
+  "buildName": "demo-job",
+  "buildOrder": 7,
+  "reportName": "Demo CI #7",
+  "reportUrl": "https://ci.example/job/demo/7/",
+  "buildUrl": "https://ci.example/job/demo/7/"
+}

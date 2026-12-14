@@ -1,0 +1,2048 @@
+# web-ui-reports Specification
+
+## Purpose
+
+The embedded Allure report viewer: tree, tabs, meta, history and attachments — the run-scoped results surface and its URL and selection laws.
+
+## Source capabilities
+
+Merged from the named capability specs (the 2026-11 topic
+reorganization); requirement wording is unchanged.
+
+- `report-surface` — 28 requirements — the report page anatomy, tabs, selection and URL laws
+- `reports` — 10 requirements — the embedded Allure viewer and its contracts
+- `report-grouping` — 3 requirements — grouping tabs from settings and remembered choices
+## Requirements
+### Requirement: The report's selection back law
+
+Opening a test result SHALL push, from every open path (tree row,
+search hit, a defect's test row in the Defects tab), a browser history
+entry that carries the `#<resultId>` hash; browser Back from an open
+test detail SHALL deselect and return to the report's overview inside
+the report (never navigate away from it), and browser Forward SHALL
+re-open the detail. Rapid stepping between results (prev/next buttons
+and the arrow keys) SHALL replace the current selection entry instead
+of adding entries, so a walk of any length leaves Back landing on the
+unselected report. Dismissing the selection (the `(< back)` button,
+Overview, the close affordance) SHALL replace — a dismissal is not a
+navigation.
+
+Below the wide tier, a test result opened while the run-summary sheet
+is open (`#summary`, the Overview button's destination) SHALL keep its
+selection and SHALL add exactly one history entry: the selection's own
+push, whose canonical hash drops the summary segment. No further
+navigation SHALL be issued on the selection's behalf from the
+selection's state (a write decided before the route has moved reads
+the previous hash and supersedes the push). Browser Back from that
+detail SHALL return to the run-summary sheet on its own `#summary`
+entry, a second Back SHALL land on the bare report, and no two
+adjacent history entries SHALL carry the same report URL. A route
+hash that carries both a result id and the summary segment (a
+hand-made link; no write of the report produces it) SHALL settle, by
+a replace, on the selection's canonical hash.
+
+A tab's pick (the hash's `pick` segment, of either kind: the Defects
+tab's row or the Attachments tab's) SHALL be its own history entry at
+every tier: a pick PUSHES, from every open path; stepping it (the
+Defects tab's pager, the arrow keys in its sheet and in its wide pane)
+SHALL REPLACE the entry, so a walk of rows leaves Back on the list (the
+Attachments tab has no step); dismissing it (the sheet's Back, Escape
+and backdrop, the pane's close verb, the picked Attachments row's own
+toggle, the Overview verb from 1024, the header back's pop) SHALL
+REPLACE the segment away. Below 1024, over a pick kept under another
+tab, the Overview verb is no dismissal: it PUSHES the run-summary
+sheet's own entry and the pick is dropped with it (the summary segment
+never shares a hash with a pick); browser Back from the run-summary
+sheet returns to that tab with the pick standing unshown. A test opened
+from the picked row's tests list SHALL push its selection with the pick
+kept beside it, and browser Back from that test SHALL return to the
+picked row's detail, inside the report. A pick
+made while a test is open SHALL replace (the open test keeps the detail
+location until it closes; no entry that Back would pop to an identical
+view). A pick that changes because the picked row itself changed (a
+suggestion confirmed into its fresh defect, a merge's survivor) SHALL
+replace.
+
+THE WIDE PANE's TITLED KEYS ACT FROM THE PANE: while the Defects tab's
+detail owns the wide plane (a pick stands and no test is open), the pane's
+keydown SHALL answer the keys its bar's titles promise from inside the pane
+(the registry's own posture): ← and → SHALL step the pick, replacing, never
+in a field or a tab strip (those own their arrows); Escape SHALL run the
+close ladder the close verb runs (the full-width state first, then the
+pick's dismissal), and an Escape a layer above consumed SHALL never reach
+it; Shift+F SHALL toggle the detail's full width. THE SHEET's STEP NEVER
+CLOSES THE SHEET: below 1024 a step (the arrows from the sheet's frame,
+the pager's verbs) SHALL keep the sheet's layer (one layer across the step,
+no leave and enter motion) and the focus where the step found it.
+
+#### Scenario: Back from a test detail returns to the overview
+
+- **WHEN** a test is opened from the tree and browser Back is pressed
+- **THEN** the report stays on screen with the selection cleared (the
+  overview pane) and the URL hash empty
+
+#### Scenario: Forward re-opens the detail
+
+- **WHEN** Back has returned to the overview from an opened detail and
+  browser Forward is pressed
+- **THEN** the same result is selected again (the hash watcher's
+  deep-link law)
+
+#### Scenario: Stepping never piles entries
+
+- **WHEN** a test is opened and the next/next stepping is used twice
+  before browser Back is pressed
+- **THEN** Back lands on the unselected report overview, not on an
+  intermediate stepped selection
+
+#### Scenario: A defect's test row is its own entry
+
+- **WHEN** a test is opened from the Defects tab's test list and
+  browser Back is pressed
+- **THEN** Back returns to the defect's test list inside the report,
+  never out of the report
+
+#### Scenario: A selection under the run-summary sheet keeps the selection
+
+- **WHEN** below the wide tier the run-summary sheet is open on
+  `#summary` and a leaf of the tree is picked
+- **THEN** the route settles on `#<resultId>`, the sheet shows that
+  test's detail, and the selection stands (no replace follows the
+  push)
+
+#### Scenario: Back from a detail under the sheet reopens the overview sheet
+
+- **WHEN** a test was picked under the run-summary sheet and browser
+  Back is pressed once, then once more
+- **THEN** the first Back shows `#summary` with the sheet labelled
+  "Run overview", and the second shows the empty hash with the sheet
+  closed; each Back moves
+
+#### Scenario: A hand-made link carrying both settles on the selection
+
+- **WHEN** the report is opened on a hand-made `#<resultId>&summary`
+  link
+- **THEN** the route settles on `#<resultId>` by a replace (the
+  history's length unchanged by the fold) and the sheet shows that
+  test's detail
+
+#### Scenario: Back from a picked row returns to the list
+
+- **WHEN** a row of the Defects tab is picked, at any tier, and browser
+  Back is pressed
+- **THEN** the pick's detail closes and the tab's list shows where it
+  was, the hash back to `#tab=defects`; browser Forward re-opens the
+  pick
+
+#### Scenario: Stepping the pick never piles entries
+
+- **WHEN** a row is picked and the pick's pager steps twice before
+  browser Back is pressed
+- **THEN** Back lands on the list, not on an intermediate row
+
+#### Scenario: The pick's dismissal is not a navigation
+
+- **WHEN** the pick's detail is dismissed by its close affordance (the
+  sheet's Back row or Escape below 1024, the pane's close verb, the
+  Overview verb or the report header's `(< back)` from 1024)
+- **THEN** the history's length is unchanged and browser Back never
+  re-opens the dismissed pick
+
+#### Scenario: A pick under an open test adds no entry
+
+- **WHEN** a test is open and the viewer picks another row
+- **THEN** the history's length is unchanged, the open test keeps the
+  detail location, and the picked row's detail shows once the test
+  closes
+
+#### Scenario: Back from a test under the sheet returns to the pick
+
+- **WHEN** below the wide tier a test was opened from the picked row's
+  tests list and browser Back is pressed once, then once more
+- **THEN** the first Back shows the picked row's sheet with its tests
+  list on `#tab=defects&pick=<id>`, and the second shows `#tab=defects`
+  with the sheet closed; each Back moves
+
+#### Scenario: The pane's titled keys act from the pane
+
+- **WHEN** a Defects tab row is picked at the wide tier, focus rests on
+  the pane's bar and →, then ←, Escape and Shift+F are pressed in turn
+- **THEN** → steps to the next row and ← back (the hash replaced each
+  time), Shift+F toggles the detail's full width, and Escape closes the
+  full-width state first and the pick by its second press; an arrow
+  inside the detail's own field or tab strip moves no pick; the
+  test-selected pane keeps its own pager law
+
+#### Scenario: A step keeps the sheet open
+
+- **WHEN** a Defects tab row is picked below the wide tier, focus rests
+  inside the sheet and the pager steps three times (the arrows, then the
+  Next verb)
+- **THEN** each step replaces the pick, the sheet's layer is one across
+  the three steps (no leave and enter motion) and focus stays where the
+  step found it
+
+#### Scenario: Back from an attachments pick returns to the list
+
+- **WHEN** an Attachments tab row is picked, at any tier, and browser Back
+  is pressed
+- **THEN** the preview closes and the tab's list shows where it was, the
+  hash back to `#tab=attachments`; browser Forward re-opens it
+
+### Requirement: Selection hash writes preserve the URL query
+Every navigation that writes or clears the report's selection hash SHALL
+preserve the current URL query. The write paths cover select, step,
+dismiss, the detail's history-dot deep link, and the history-tab run
+links. A
+`?nav=0` bare embed SHALL stay bare across selecting and dismissing a
+test, and a `?show=hidden` deep link SHALL keep its flag for the
+session (subsequent list refetches and fetch-by-id resolutions keep
+querying with it).
+
+#### Scenario: Bare embed stays bare
+
+- **WHEN** the report is opened as `/report?nav=0` and a test is
+  selected, then dismissed with the `(< back)` button
+- **THEN** the URL keeps `?nav=0` throughout and the app shell never
+  renders
+
+#### Scenario: The maintainer deep link keeps its flag
+
+- **WHEN** the report is opened as `/report?show=hidden#<rid>` and the
+  selection changes
+- **THEN** `?show=hidden` remains in the URL and later result fetches
+  still carry it
+
+### Requirement: The report tree's styles stay live
+
+Every style rule the report tree ships SHALL render: an SFC's style
+block ends at its first closing tag (a literal end tag inside a CSS
+comment still closes it), so no rule SHALL sit past the block. The
+children reveal animation (opacity + 2px rise, instant under
+prefers-reduced-motion), the load-more row and its link-styled button,
+the reduced-motion chevron, and the leaf markers (flaky in the amber
+unstable family) SHALL live inside the scoped block of
+`TreeNodeRow.vue` — verified by a source-scan spec plus DOM presence
+of the consuming elements.
+
+#### Scenario: The revived styles stay inside the block
+
+- **WHEN** the tree row SFC is parsed
+- **THEN** exactly one style block exists and nothing but whitespace
+  follows its close
+- **AND** the children reveal keyframes, the load-more rules, both
+  reduced-motion rules, and the leaf-marker rules are inside it
+
+#### Scenario: The features render
+
+- **WHEN** an expanded branch with a capped level and a flaky leaf is
+  rendered
+- **THEN** the children container, the load-more row with its
+  "showing N of M: load more" button, and the flaky leaf marker all
+  exist in the DOM
+
+### Requirement: Per-run history collapse
+
+The History tab SHALL show at most one entry per testrun (the latest
+attempt of the case in that run), with the retry count as a marker
+and the current run's entry identified; per-attempt detail remains in
+the Retries tab. The collapsed set is the default view, and each
+run's earlier attempts SHALL be expandable in place (the attempt-count
+marker toggles them).
+
+#### Scenario: A retried case across two runs
+
+- **WHEN** a case has 8 attempts in the current run and 3 in the
+  prior run
+- **THEN** the History tab lists 2 entries (one per run), each
+  carrying its attempt count, and the tab badge reads the same count
+  as the list
+
+#### Scenario: The retries are sometimes of interest
+
+- **WHEN** the viewer clicks a run entry's attempt-count marker
+- **THEN** that run's earlier attempts expand inline under the entry
+  (collapsed again by re-clicking the marker)
+
+### Requirement: Per-variant matrix collapse with base highlight
+
+The Matrix tab SHALL show one row per parameter combination (the
+latest attempt), never a duplicate of the base combination, and the
+base/current combination's row SHALL be visually highlighted as the
+current version. The tab badge SHALL count the rendered rows.
+
+#### Scenario: A two-value parameter with retries
+
+- **WHEN** a case runs with fixation_light On and Off and the On
+  combination has retries
+- **THEN** the matrix shows exactly 2 rows, On highlighted as the
+  current version (a visible marker + row emphasis, never color
+  alone)
+
+### Requirement: The columns menu anchored in view
+
+The matrix columns picker SHALL anchor to its trigger and clamp
+within the content area, never rendering under the navigation sidebar
+or off-screen.
+
+#### Scenario: Opening the columns menu near the left edge
+
+- **WHEN** the viewer opens the columns menu at the table's left edge
+- **THEN** the picker renders fully visible, anchored below its
+  trigger, clear of the sidebar
+
+### Requirement: The report's tab sections own the full height
+
+The report's left pane SHALL carry the strip **Tests** / **Meta** /
+**Defects** / **Attachments**; the ACTIVE tab's content SHALL take the
+full height below the strip (its own scroll), and the filter cluster
+and the results tree SHALL render ONLY under Tests (the oracle's own
+section anatomy: Results, Metadata, Global Attachments, Global Errors
+each own the pane).
+
+#### Scenario: The tree only under Tests
+
+- **WHEN** the viewer picks Meta, Defects or Attachments
+- **THEN** the results tree and the filter cluster are not rendered;
+  the tab's content fills the pane's height below the strip
+
+#### Scenario: The Tests rename
+
+- **WHEN** the report renders
+- **THEN** the first tab reads Tests (not Summary)
+
+### Requirement: The Failures tab is retired for the filter equivalent
+
+The failures-by-reason tab SHALL NOT appear; the Tests tab's quick
+row SHALL carry a **Failures** toggle that sets the failed+broken
+status set (one gesture — the owner: "failures we can just filter
+(and use flat view) which gives the same result") and switches the
+flat per-case view on; untoggling returns to Total. The tags menu's
+message-suggestion lane keeps its lazy failure-groups feed (fetch on
+menu open; the not-mounted state stays honest on route-less servers).
+
+#### Scenario: The one-gesture failures filter
+
+- **WHEN** the viewer clicks Failures on the Tests tab
+- **THEN** the status set is exactly {failed, broken}, the flat
+  per-case list shows, and the Failed/Broken status buttons render
+  their own on-states; clicking Failures again returns to Total
+
+### Requirement: The Meta tab is the two-plane metadata surface
+
+The Meta tab's left plane SHALL render the run's properties full
+height in the MetadataSection anatomy, sectioned **Environments**
+(env.*/environment.*, prefix-stripped), **Executor**
+(executor.*/build.*), **Other** (the rest), plus the run's rendered
+report links; the right plane shows the run overview (a #rid deep
+link still wins — the URL's selection law).
+
+#### Scenario: Environments and Executor, full height
+
+- **WHEN** the Meta tab renders for a run carrying env.*, executor.*
+  and other properties
+- **THEN** the left plane lists the sections in order with their
+  counters, scrolling its own height, and the right plane shows the
+  overview
+
+### Requirement: The Defects tab is the run-scoped triage master-detail
+
+The Defects tab SHALL be a run-scoped master-detail with no picker: its
+left plane carries the defects-context structured filter
+(status/category/testcase/testrun) scoped `testrun==<this run>`, this
+run's defect rows and its pending suggestions as one flat list, and its
+detail is the report's one detail location (the right plane from 1024,
+the sheet below: `web-ui-defects`, "The run page carries a Defects
+tab"). Clicking a test of the picked row's tests in THIS run SHALL open
+the report's own detail under the #rid push law with the pick kept
+beside it; the master-detail SHALL never demand a close-first gesture
+to change rows (the picked row's detail returns when the open test
+closes). An open test SHALL keep the detail location until it closes.
+With no row picked and no open test the wide plane shows the run overview.
+
+THE AUTO-PICK IS THE WIDE PANE'S OWN: when the tab's rows land with no
+pick in the URL and the report is at the wide tier, the first row of
+the unified list SHALL be the pane's content (view state: nothing is
+written to the URL and no history entry is added); below the wide tier
+nothing SHALL be picked by default, and a flip away from the wide tier
+SHALL drop the auto-pick (a URL pick stays).
+
+THE HAND-OFF: a pick whose row left the tab's feeds when they land (the
+defect feed after its filter, the queue feed after a confirm or a
+dismiss) SHALL hand itself, by a replace, to the first row of the
+unified list, or clear honestly by a replace when none remain. A pick
+SHALL be handed on only when its row left the feeds: a picked
+suggestion that the queue feed still lists SHALL stay picked when the
+defect feed re-lands.
+
+#### Scenario: A test opens right, the list stays
+
+- **WHEN** a test of the picked row's tests is clicked
+- **THEN** its detail opens in the right plane (the URL gains its #rid
+  hash and keeps the pick) while the left plane still lists the row's
+  tests, the open test's row marked selected
+
+#### Scenario: A pick under an open test waits for the test
+
+- **WHEN** a test is open and the viewer picks another row
+- **THEN** the pick is written by a replace, the open test keeps the
+  detail location, and the picked row's detail shows when the test
+  closes
+
+#### Scenario: The wide pane opens alive
+
+- **WHEN** the tab's rows land at the wide tier and the URL carries no
+  pick
+- **THEN** the first row of the unified list is the pane's content,
+  banded, and the URL is not written
+
+#### Scenario: The hand-off
+
+- **WHEN** the picked row leaves the tab's feeds
+- **THEN** the pick hands itself by a replace to the first row of the
+  unified list; with no row left it clears by a replace
+
+#### Scenario: A picked suggestion survives a refetch
+
+- **WHEN** a suggestion row is picked and the defect feed re-lands with
+  the queue feed still listing that suggestion
+- **THEN** the pick stays on it
+
+#### Scenario: The suggestions ride the tab
+
+- **WHEN** the registry queue carries a merge candidate whose
+  defectId is one of this run's defects
+- **THEN** the Defects tab lists it below the test list, marked as a
+  suggestion with its occurrence count
+
+### Requirement: The Attachments tab is the globals master-detail
+
+The Attachments tab's left plane SHALL list ONLY the run's global
+attachments (the detail envelope's globals section: blob attachments
+plus stdout/stderr captures) and the Global errors fold, full height;
+clicking an attachment SHALL show it in the report's ONE detail
+location (the shared AttachmentChip in the expanded pane posture): the
+right plane preview from 1024, the detail sheet below (the primitive the
+test details and the Defects tab's pick use: a dialog labelled "Attachment
+preview" whose Back row reads "Attachments", no title, the list mounted
+under the overlay). Per-result attachment fan-outs SHALL NOT run for this
+tab. The tab SHALL open with no row picked at any tier (no auto-pick). THE
+PICK IS URL STATE AT EVERY TIER, of one kind: the hash's `pick` segment
+carrying the artifact's wire id (a bare id: the kind is the id's own
+grammar, "The report's tab rides the URL hash"). Every reader of the pick
+SHALL judge its kind, and a tab SHALL read its own kind's pick alone: the
+Defects tab's hand-off, auto-pick and close never act on an attachments
+pick, and the Attachments tab never bands or shows a `dfc_`/`sug_` id. A
+pick of this kind whose row the landed globals do not name (a re-land with
+the section
+absent, a retention tombstone) SHALL clear by a replace, the hash's other
+segments kept, judged only once the run's detail envelope has landed for
+this run.
+
+#### Scenario: Clicking a global attachment previews it right
+
+- **WHEN** a global attachment is clicked on the Attachments tab
+- **THEN** the right plane renders that attachment's preview (the
+  same classification and viewers the detail's chips use), the
+  left row carries its selected state and the hash reads
+  `#tab=attachments&pick=<id>`
+
+#### Scenario: A picked row opens the sheet below the wide tier
+
+- **WHEN** a global attachment row is tapped at 390 with touch, or
+  opened by Enter, below 1024
+- **THEN** the detail sheet opens over the mounted list, labelled
+  "Attachment preview" with no title, its Back row reading
+  "Attachments", carrying the expanded preview; Back, Escape and the
+  backdrop close it through the URL and focus returns to the row
+
+#### Scenario: The tab opens unbanded
+
+- **WHEN** the report opens on `#tab=attachments` at any tier
+- **THEN** no row is banded, no sheet opens and the plane shows the
+  tab's own unpicked payload at wide
+
+#### Scenario: A shareable attachments pick
+
+- **WHEN** the report is opened at `#tab=attachments&pick=<id>` naming
+  a listed row, at any tier
+- **THEN** the row is banded and its preview is open (the plane from
+  1024, the sheet below); an attachments pick naming no row of the landed
+  globals clears by a replace and the report renders beneath it
+
+#### Scenario: The pick composes and is kept
+
+- **WHEN** an attachments pick stands and another tab is clicked, or
+  the picked row is clicked again, or the Overview verb fires below
+  the wide tier from another tab
+- **THEN** the tab click keeps the pick unshown (its preview returns
+  with the tab), the second click drops it by a replace, and the
+  Overview push drops it with the summary segment; the Defects tab's
+  entry under such a pick still auto-picks its first row at wide and
+  closing that auto-pick leaves the hash untouched
+
+#### Scenario: The chip's island verbs are named and take the floor by the pointer
+
+- **WHEN** a global attachment's preview is open in the detail sheet at 390 or 820 with touch on, or on the wide plane at 1024 with touch on, in either theme
+- **THEN** every island verb of the chip (the rendered or source switch, the syntax toggle, fullscreen, download) carries an accessible name (its `aria-label` and `title` through the island's props, the text its wrapper used to carry) and hits at least 44 by 44, and axe over the sheet or the chip reports no `button-name` failure; at 1440 with a mouse the verbs stay 24 by 24; on the tip no verb carried a name (axe `button-name` critical: two for a text attachment, three for a CSV or HTML one) and at 820 and 1024 with touch on they hit 24 by 24
+
+### Requirement: The overview's trend bars are run links
+
+The run overview's Trend chart SHALL bind the dashboard's run-link
+interaction: each x position's bar carries the pointer cursor, a
+click navigates to that run's report (named route, session flags
+kept), and a visually-hidden anchor strip carries the same links for
+keyboard/screen-reader users.
+
+#### Scenario: Clicking a trend bar opens that run
+
+- **WHEN** a trend bar of an older run is clicked in the overview's
+  Trend card
+- **THEN** the app navigates to that run's report URL (its
+  testrunId), keeping ?nav=0/?show=hidden
+
+### Requirement: The report's tab rides the URL hash
+
+The active run-summary tab SHALL live in the URL hash, never in
+session storage; the per-project `tor.report.paneTab` pick SHALL NOT
+be read or written. The hash grammar SHALL extend the existing
+`#<resultId>` selection law with `&`-joined segments (result ids are
+`encodeURIComponent`-escaped, so `&` and `=` never collide):
+
+- `#<rid>` — that result selected, Tests active (the legacy deep
+  link, unchanged: every existing share link keeps its meaning)
+- `#tab=<key>` — that tab active, nothing selected
+- `#<rid>&tab=<key>` — both facts (a test opened from a non-Tests
+  tab keeps the tab beside the selection)
+- `pick=<id>` — a tab-local picked row, its KIND the id's own grammar
+  (a defect's `dfc_…` or a suggestion's `sug_…` is the Defects tab's
+  pick; a run artifact's bare id is the Attachments tab's): so
+  `#tab=defects&pick=<id>` and `#tab=attachments&pick=<id>` are
+  shareable picks, and a pick segment with no tab segment reads on its
+  kind's tab
+
+An unknown `tab` value SHALL fall back to the no-param default. A tab
+interaction (click or the strip's arrow keys) SHALL push a history
+entry carrying the explicit `tab=` segment (even for Tests — an
+explicit pick must outrank the fresh-run default); with a result open
+the rid SHALL ride beside the tab segment. Dismissing a selection
+SHALL keep the hash's own tab segment (or none) — a dismissal never
+pins the fresh-run default into the URL.
+
+The canonical order of the segments SHALL be the result id, `tab`,
+`pick`, then `summary`. A pick write SHALL carry its own tab
+(`tab=defects` or `tab=attachments`) and SHALL drop the summary segment
+(a pick takes the run-summary sheet over, as a selection does). Selection and tab writes SHALL keep the
+pick the hash carries: neither is a dismissal of the pick, and the
+selection's canonical hash keeps it. A malformed or unknown `pick`
+value SHALL read as absent, and the report SHALL render beneath it. A
+route hash that carries a pick without the tab segment, or a pick of
+either kind beside the summary segment (a hand-made link; no write of
+the report produces it) SHALL settle, by a replace, on the same facts
+in the canonical order: the pick's own `tab=<key>` and `pick=<id>`, the
+summary segment dropped.
+
+#### Scenario: Opening a run with no tab hash
+
+- **WHEN** the report opens on a run with results and the URL carries
+  no `tab=` segment
+- **THEN** Tests is the active tab, regardless of any tab an earlier
+  visit may have left in the session store
+
+#### Scenario: A shareable tab link
+
+- **WHEN** the report is opened at `#tab=defects`
+- **THEN** the Defects tab is active and the hash stays in the URL
+
+#### Scenario: The tab back law
+
+- **WHEN** the viewer clicks a second tab and presses browser Back
+- **THEN** the previous tab is active again inside the report — the
+  tab click pushed a history entry, Back popped it
+
+#### Scenario: Both facts in one hash
+
+- **WHEN** a test is opened from the Defects tab's test list and the
+  URL is shared and re-opened
+- **THEN** the report restores the Defects tab AND the selected test
+
+#### Scenario: The fresh-run Meta law under the hash
+
+- **WHEN** a run with zero results opens and the URL carries no
+  `tab=` segment
+- **THEN** Meta is the active tab and the hash is NOT written (the
+  auto-pick is the no-param default, never a navigation); when
+  results land, the default returns to Tests exactly once — unless
+  the viewer picked a tab (the `tab=` segment outranks the law, so
+  an explicit Tests pick stays Tests)
+
+#### Scenario: A shareable pick link
+
+- **WHEN** the report is opened at `#tab=defects&pick=<id>` naming a
+  row of the tab
+- **THEN** the Defects tab is active and that row's detail is open (the
+  right pane from 1024, the sheet below), the row banded; a bare
+  artifact id in the segment reads on the Attachments tab alike
+
+#### Scenario: A pick without its tab segment reads on its kind's tab
+
+- **WHEN** the report is opened at `#pick=<id>` with no `tab=` segment
+- **THEN** the route settles, by a replace, on `#tab=attachments&pick=<id>`
+  for a run artifact's bare id (the Attachments tab active, its preview
+  open) and on `#tab=defects&pick=<id>` for a `dfc_` or `sug_` id
+
+#### Scenario: The pick composes with a selection and a tab switch
+
+- **WHEN** a pick stands and a test is opened, or another tab is
+  clicked
+- **THEN** the hash keeps the pick beside the new fact
+  (`#<rid>&tab=defects&pick=<id>`, `#tab=<key>&pick=<id>`); under the
+  other tab the pick stands unshown (no sheet below 1024, the plane back
+  to its own payload at wide: a test, the overview or the Attachments
+  tab's preview) and its detail returns with the pick's tab
+
+#### Scenario: A hand-edited pick never breaks the report
+
+- **WHEN** the hash carries an undecodable `pick` value, or an id no
+  row of the tab has
+- **THEN** the report renders: the first reads as no pick, the second
+  is handed on or cleared when the pick's tab's rows land ("The Defects
+  tab is the run-scoped triage master-detail", "The Attachments tab is
+  the globals master-detail")
+
+### Requirement: The report surfaces show shape-matched loading skeletons
+
+Every report fetch that can blank-pause SHALL render a shape-matched
+skeleton (quiet rows on the pane surface, opacity shimmer, static
+under reduced motion, never a spinner-only pause): the Defects tab's
+defects feed and occurrence walk, the tests tree's and flat list's
+first load, the Meta tab while the run detail is in flight, the
+Attachments tab while the globals envelope is in flight, and the test
+detail's document fetch. A skeleton shows only while its surface is
+empty (a refresh or live settle never blanks loaded rows).
+
+#### Scenario: The defects feed skeleton
+
+- **WHEN** the Defects tab opens and the defects feed has not landed
+- **THEN** the picker and the test list area render skeleton rows,
+  and the feed's landing replaces them with the picker's options
+
+#### Scenario: The occurrence walk skeleton
+
+- **WHEN** a defect is picked and its occurrence walk is in flight
+- **THEN** the test list area renders test-row-shaped skeletons until
+  the walk lands
+
+#### Scenario: The document fetch skeleton
+
+- **WHEN** a test is opened and its document is in flight
+- **THEN** the right pane renders a detail-shaped skeleton (heading,
+  status chips, section blocks) until the document lands
+
+### Requirement: Selecting a testrun opens the report directly
+The app SHALL route every testrun-open action (runs lists, dashboards,
+defect provenance, case history) to the two-panel report at
+`/projects/{p}/testruns/{id}/report/`. The `#<result-hash>` SHALL be
+the report's selection semantic: selecting a test updates the hash
+without history spam, and hash changes (SPA pushes, back/forward,
+typed URLs) update the selection. The bare `/testruns/{id}/report/`
+SPA route SHALL NOT exist; SPA visits there (and at
+`/testruns/{id}/report/testorama/`) SHALL redirect onto the
+project-scoped report URL preserving the hash, with the old
+`?layout=single#rid` mapping onto the chrome-free external page. The
+server's `/testruns/{id}/report/awesome/` viewer and its data files
+stay untouched.
+
+#### Scenario: Run open
+- **WHEN** a user opens a testrun from any list
+- **THEN** the two-panel report renders immediately (no overview
+  interstitial); the URL is `/projects/{p}/testruns/{id}/report/` with
+  `#<result-hash>` when a result is selected
+
+#### Scenario: Same-run hash push
+- **WHEN** an in-report link pushes a new hash on the same run (a
+  history dot, a same-run history row)
+- **THEN** the selection follows the new hash
+
+#### Scenario: Legacy deep link
+- **WHEN** `/testruns/{id}/report/` (or `/report/testorama/`) is opened
+  in the app shell
+- **THEN** it redirects to `/projects/{p}/testruns/{id}/report/`,
+  preserving the `#<result-hash>`; `?layout=single#rid` redirects to
+  the external page
+
+### Requirement: Two-panel layout with left-only header
+The report SHALL render exactly two panels. Only the left panel SHALL
+carry a header (navigation collapsed into it, Allure nav style: a
+back-to-overview button, the theme toggle, and a 3-dot menu); no
+header shall span both panels. The right panel SHALL be full-height
+test details with prev/next and an `n / total` counter at the top
+right, or the big "Select a test" empty state when nothing is
+selected.
+
+#### Scenario: Header scope
+- **WHEN** the report renders
+- **THEN** the app shell's topbar never spans the report's panels (the
+  route is bare; the report owns its viewport)
+
+### Requirement: Left panel stack
+The left panel SHALL render, top to bottom: collapsible run-summary
+sections (test summary, global infos, result, defects, attachments) —
+Testorama's beyond-Allure addition; a full-width search/filter bar
+with tag chips inside the bar (never loose chips outside it); quick
+filters Retry, Flaky, and a Transition dropdown; the status-count row
+(Total, Failed, Broken, Passed, Skipped) as toggles; order-by
+defaulting to test run order; and the tree with a hierarchy-selection
+dropdown (reading grouping_options when that capability lands, else
+the API's fixed groupers plus any label key).
+
+#### Scenario: Filter composition
+- **WHEN** a status toggle, Retry, or Flaky is active
+- **THEN** the tree refetches with the composed server-side filter and
+  the flat browse set filters identically
+
+#### Scenario: Search and tags
+- **WHEN** the search bar carries words or `key:value` tokens
+- **THEN** the left panel switches to the flat match list; tag tokens
+  render as removable chips inside the bar
+
+### Requirement: Tree initial expansion
+The tree SHALL open level 1 on load, and when the run has a failed or
+broken result it SHALL auto-open down to the first failure.
+User-opened branches SHALL survive filter changes.
+
+#### Scenario: First failure
+- **WHEN** a run with failures opens
+- **THEN** the tree shows the failing path expanded down to the first
+  failed/broken leaf, with nothing selected
+
+### Requirement: Hide via 3-dot menu with confirmation
+The report's 3-dot menu SHALL hold Hide (never delete), hiding SHALL
+always require an explicit confirmation dialog, and on success the app
+SHALL navigate to the Test runs list (never the hidden run's own
+detail page) via history replacement so Back cannot return to the
+hidden report.
+
+#### Scenario: Hide flow
+- **WHEN** Hide is confirmed from the report
+- **THEN** the run is hidden, and the app lands on the project's Test
+  runs list with Back not returning to the hidden report
+
+### Requirement: History opens the same test
+History entries (the History tab's rows and the status dots) SHALL
+open the exact same test (its result id) in the target run's report —
+never just the run's page. Same-run entries update the current
+selection's hash.
+
+#### Scenario: History deep-link
+- **WHEN** a history entry for another run is clicked
+- **THEN** the target run's report opens with that exact test selected
+
+### Requirement: Full-size dialog, external view, open in Allure
+Full-size SHALL open a centered, max-width dialog rendering only the
+selected test's details. Open-external SHALL render one test's details
+on a chrome-free standalone route (`…/report/external/{resultId}`).
+Open-in-Allure SHALL target the vendored awesome viewer, and the
+viewer SHALL be served with the brand tokens kept in sync with the
+app's brand layer.
+
+#### Scenario: External page
+- **WHEN** an external link is opened
+- **THEN** the page renders only that test's details — no app chrome,
+  no report panels — with a link back to the full report
+
+### Requirement: Report styles namespace
+The SPA SHALL no longer resolve a style view at `/testruns/{id}/report/`; the server namespace SHALL stay and SPA visits SHALL redirect per the URL law. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
+Modified from openspec/specs/ui-refactor/spec.md: the SPA no longer
+resolves a style view at `/testruns/{id}/report/` — the server
+namespace (testorama default, awesome, artifact negotiation) stays,
+and SPA visits redirect per the URL law above. The `#rid` hash
+semantics move to the project-scoped report route;
+`?layout=single#rid` is superseded by the external page.
+
+#### Scenario: Style routing
+- **WHEN** `/report/awesome/` is opened
+- **THEN** the vendored app renders as before; the testorama style and
+  base path boot the SPA shell and redirect onto the project-scoped
+  report
+
+### Requirement: Error body renders inside the test body
+A result's error SHALL render inside the Test body section as its final numbered row. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
+- **WHEN** a failed/broken result's detail renders and the result
+  carries an error (message or trace)
+- **THEN** the error renders INSIDE the Test body section as the FINAL
+  numbered step row — after any steps — counted in the section counter
+  (matching awesome's `__test-error__` body item), with the message's
+  first line as the row title and the traceback standing open beneath
+- **AND** the body section and its root rows (including the error item)
+  are OPEN by default, exactly as the vendored awesome report renders
+  the same data
+
+#### Scenario: Failed test with steps
+
+- **WHEN** a failed result has steps (incl. attachment steps)
+- **THEN** the Test body counter counts steps + 1 and the error row
+  carries the continuing index
+
+#### Scenario: Stepless failure
+
+- **WHEN** a failed result has no steps
+- **THEN** the error row is the only body item, numbered 1, and the
+  counter reads 1
+
+### Requirement: Detail tabs honesty and meta tabs
+The test detail tab set SHALL render honestly, with every contentless tab dimmed, native-disabled and aria-disabled. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
+- **WHEN** the test detail renders
+- **THEN** the tab set is Summary (default) / Parameters / Links /
+  Labels / Environment / History / Matrix / Retries / Metrics /
+  Attachments, every tab carrying an icon (allureIcons, Lucide fallback
+  where upstream lacks the concept)
+- **AND** a tab without content is dimmed, native-disabled (skipped by
+  keyboard focus) and aria-disabled, with per-tab emptiness: Parameters
+  0 rows, Links 0, Labels 0 rows, Environment absent, History 0,
+  Matrix 0 entries once its load lands, Retries 0, Metrics no data,
+  Attachments 0; a tab that empties while active falls back to Summary
+
+#### Scenario: Empty tabs dim and never take focus
+
+- **WHEN** a result carries no retries, metrics, or attachments
+- **THEN** those tabs render disabled + aria-disabled and receive no
+  keyboard focus
+
+#### Scenario: Default tab
+
+- **WHEN** a result is selected
+- **THEN** the detail opens on Summary with the error block first
+
+### Requirement: Severity and tags treatment
+Severity SHALL render as a plain icon + bold-text row (icon-only color, per severity, through intent tokens) with tag chips given breathing room. <!-- synthesized in sync-openspec-specs: normative lead + scenario — the archived body carries no SHALL/MUST -->
+- **WHEN** the detail header renders a severity
+- **THEN** severity renders as a plain icon + bold-text row (no chip
+  box), mirroring awesome's measured treatment: ONLY the icon carries a
+  color, per severity, through intent tokens (blocker=danger,
+  critical=warning, normal=icon-secondary, minor=primary,
+  trivial=success) — never a status hue and never a dedicated severity
+  ramp
+- **AND** tag chips render with breathing room (8px gaps)
+
+#### Scenario: Severity row mirrors awesome
+- **WHEN** the detail header renders a severity
+- **THEN** severity renders as a plain icon + bold text with only the icon colored per severity through intent tokens, never a status hue or a dedicated severity ramp
+- **AND** tag chips render with 8px gaps
+
+### Requirement: Report height fits its pane box under the shell
+The report's height SHALL be its content box under the shell, owning the whole viewport only when bare. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
+- **WHEN** the two-panel report renders inside the app shell (nav on,
+  the default)
+- **THEN** the report's height is its CONTENT box (`.content.uncapped`:
+  zero padding, no scrolling of its own) — `.rp` height ≤ the content
+  pane's client height at 1920px AND 2560px viewports, asserted by
+  journey measurement, and the content pane never grows a scrollbar;
+  the report's own columns are the scroll surfaces (per-pane law)
+- **WHEN** the report renders bare (`?nav=0`)
+- **THEN** the report owns the whole viewport (`100dvh`)
+
+#### Scenario: Shell on — the report fits the content box
+
+- **WHEN** `/projects/{p}/testruns/{id}/report` opens at 1920 or 2560px
+- **THEN** `.rp`'s rendered height ≤ `main.content`'s clientHeight and
+  `main.content` shows no overflow (scrollHeight ≤ clientHeight)
+
+#### Scenario: Bare keeps the viewport
+
+- **WHEN** the report URL carries `?nav=0`
+- **THEN** `.rp` renders at `100dvh` — no shell, no content box
+
+### Requirement: Draggable split bounds are pane-relative
+The tree-pane split bounds SHALL be computed against the report pane box, never `window.innerWidth`. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
+- **WHEN** the divider drag or keyboard resize moves the tree pane
+- **THEN** the bounds are computed against the report PANE (the `.rp`
+  box, live-measured via ResizeObserver — never `window.innerWidth`):
+  minimum 300px, maximum min(60% of the pane, pane − 360px detail
+  floor)
+- **AND** double-click reset FORGETS the stored width (the
+  localStorage key is removed) so the default stays live and follows
+  the pane across viewports
+
+#### Scenario: Detail floor on a narrow pane
+
+- **WHEN** the pane is 800px wide and the drag targets beyond the max
+- **THEN** the tree clamps at 440px (60% would allow 480, the 360px
+  detail floor binds)
+
+#### Scenario: Reset forgets
+
+- **WHEN** a stored width exists and the divider is double-clicked
+- **THEN** the default split applies and the stored key is gone — a
+  later pane resize moves the default with it
+
+### Requirement: Tag/label popup toggle semantics
+An open tag or label popup SHALL close when its anchor chip is clicked again, on outside pointerdown, or on Escape. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
+- **WHEN** a tag or label popup is open and its ANCHOR chip is clicked
+  again
+- **THEN** the popup CLOSES (toggle) — the anchor's pointerdown is
+  exempt from the outside-close path, so the close-then-reopen flicker
+  is impossible by mouse
+- **AND** a pointerdown outside the popup and its anchor closes the
+  popup; Escape closes it and returns focus to the chip
+
+#### Scenario: Click the same chip twice
+
+- **WHEN** a chip opens its popup and the same chip is clicked again
+- **THEN** the popup is closed and stays closed (no reopen)
+
+### Requirement: Embedded Allure viewer
+The system SHALL serve a vendored, pinned Allure 3 Awesome shell at a per-test run route and
+synthesize every data file it fetches from storage/DB, with no report build step anywhere.
+
+#### Scenario: Open embedded report
+- **WHEN** a user opens the Report tab of a test run that has results
+- **THEN** the vendored Awesome viewer renders inside the app with correct widgets, test
+  cases, attachments, and synthesized history per the project's policy
+
+### Requirement: Golden fetch contract
+Each vendored Awesome build SHALL be covered by a recorded fetch-contract fixture; the
+synthesizer SHALL satisfy every recorded path/shape, CI-enforced on every re-vendor.
+
+#### Scenario: Re-vendor with a synthesizer gap
+- **WHEN** a new Awesome build fetches a data file the synthesizer does not produce
+- **THEN** the golden contract test fails before release
+
+### Requirement: Link-only mode
+The system SHALL support link-only mode pointing at externally hosted reports (incl.
+allure2 CLI builds); embedded and link modes coexist per project.
+
+#### Scenario: Allure 2 report via link
+- **WHEN** a project sets report.mode=link with a report_url to an allure2 build
+- **THEN** the test run links out and nothing is synthesized
+
+### Requirement: Custom label hierarchies
+
+Users SHALL create custom grouping hierarchies from label KEYS (the
+user's wording: 'label.platform > label.subplatform'), multi-level
+(2-5 levels), each with a name and optionally an icon. The level
+picker SHALL offer autocomplete from the project's EXISTING label keys
+(the label registry). Nested unknown-level skipping applies per level
+(a result missing a mid-level key attaches to its nearest known
+ancestor, per the existing law). Custom hierarchies appear in the
+grouping dropdown alongside the built-ins and persist per project.
+
+#### Scenario: building a custom hierarchy
+- **WHEN** a user opens the custom-grouping editor and types 'plat'
+- **THEN** the level-1 picker autocompletes from the project's label registry (e.g. platform); adding level 2 offers the remaining keys (e.g. subplatform); the hierarchy gets a name, an optional icon, and appears in the grouping dropdown
+
+#### Scenario: mixed-level results
+- **WHEN** a custom hierarchy label.platform > label.subplatform renders a result with only platform
+- **THEN** the result attaches under its platform node at the level it has (no unknown-subplatform node)
+
+### Requirement: Detail meta anatomy (supersedes v2's meta tabs)
+The detail view SHALL render Summary/Parameters/Links/Labels/Environment
+as collapsible sections in the main body (open by default, show-more
+over 8 rows, rendered only when non-empty); the tab strip SHALL carry
+only the data tabs (History/Matrix/Retries/Metrics/Attachments) with
+icons + disable states.
+
+#### Scenario: meta sections return inline
+- **WHEN** a result with labels, parameters, links and environment renders
+- **THEN** each renders as an open collapsible section in the Summary body, hidden when empty, show-more over 8 rows
+
+### Requirement: List-view tabs
+The report's left pane SHALL offer Summary/Infos/Defects/Attachments
+tabs (icons + counts; no result tab), replacing v2's run-summary
+collapsibles.
+
+#### Scenario: tabs with counts
+- **WHEN** the report left pane renders with a run carrying 2 defects and 4 attachments
+- **THEN** the tabs show Defects (2) and Attachments (4); Summary is default
+
+### Requirement: Traceback clipping and title actions
+Tracebacks over the clip length SHALL render clipped with an expanding
+"..." row; download + fullscreen SHALL sit on the error-block title
+(inline variant keeps the in-body controls); a wrap toggle SHALL
+indicate its pressed state.
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Long traceback clips with actions on the title
+- **WHEN** a traceback renders over the clip length
+- **THEN** it renders clipped with an expanding "..." row, download + fullscreen sit on the error-block title (inline variant keeps the in-body controls), and the wrap toggle indicates its pressed state
+
+### Requirement: History mode power
+History SHALL show dates (absolute, relative tooltip); a filter input
+SHALL evaluate CLIENT-SIDE over the loaded attempts using the shared
+token parser (extracted to lib/), composing AND with the status RSQL;
+labels+properties per attempt SHALL come from the history API (backend
+delta, hidden-scoped); a picker over the UNION of keys across runs
+SHALL choose the rendered subset; chosen LABELS also render as quick
+filter chips; the picker choice persists (pinia + the user-pref plane).
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: History filter evaluates client-side
+- **WHEN** history mode renders with attempts loaded and the user types in the filter input
+- **THEN** the filter evaluates client-side over the loaded attempts through the shared token parser, composing AND with the status RSQL
+- **AND** dates show absolute with a relative tooltip; labels+properties come from the history API (hidden-scoped); the picker chooses the rendered subset over the union of keys
+
+### Requirement: Run context in nav
+The breadcrumb SHALL reflect the report; a RunSwitcher dropdown
+(standalone component, role/exclude props) SHALL list runs with status
++ labels + a quick filter (keyboard-complete).
+
+THE SWITCHER'S PANEL STAYS IN THE VIEWPORT. The switcher's popover
+SHALL carry the popover engine's `shiftIntoView` (design-system's Law
+L38: the shift `measureShift` reads lands on the follower's wrapper):
+its panel is a fixed-width card (the viewport's width less the two
+gutters at the phone tiers), and the follower's own `flip` mirrors
+`bottom-start` to `bottom-end` for a trigger right of the viewport's
+centre, laying the panel's right edge on the trigger's and its left
+edge past the viewport (measured before this change at 390: the panel
+from -92 to 282, the live word at -24), or centres the panel on the
+trigger short of the gutter, or keeps the start for a trigger left of
+centre and runs the right edge past it. With the switcher open at a
+phone viewport the panel's box SHALL lie wholly inside the viewport at
+the house's 8px gutter, every row reading whole, on every mount of the
+component (the shell's trail, the bare mount's trail, the compare
+page's selectors), whichever placement the follower picked, and the
+page SHALL NOT grow wider than its viewport. The host passes the prop
+and reaches for neither the card nor the wrapper.
+
+THE ACTIVE ROW's QUIET WORDS READ THE SECONDARY TEXT TIER. On the
+switcher's option row under the pointer or the keyboard cursor
+(`.rs-opt.active`: the same control-hover fill composited over the panel
+as the live word's) the time text (`.rs-when`, the relative time, on
+every row, a live testrun's or a finished one's), the compare base mark
+(`.rs-mark-base`) and the hidden mark (`.rs-mark-hidden`) SHALL read
+`--color-text-secondary`, never `--color-text-muted`: the muted-on-fill
+law (design-system's L21) at sites its scanner cannot see, the row's
+fill arriving through a `:class` binding. Measured with the contrast
+gate's math on the row's composite, each of the three on the active row
+SHALL measure at least 4.5:1 in BOTH themes (measured after this change:
+4.57:1 dark and 6.37:1 light on the page's 8-bit composite, 4.56 and
+6.37 by the gate's unrounded one; on the muted token the dark pair read
+3.67:1 before this change and the light one 4.74:1). The plain rows'
+time text and marks keep the muted token (6.04:1 light and 6.35:1 dark
+on the panel's overlay), the rule SHALL name the token and never a
+literal, and the row's fill, the title, the chips and the "this run"
+mark are unchanged.
+
+THE PANEL IS A DIALOG, THE LIST IS THE LISTBOX, AN OPTION IS NAMED BY
+ITS ROW. The switcher's popover SHALL mount the popover engine's
+`dialog` kind: its panel (the engine's `role="dialog"`, named by the
+engine's `label`) holds the quick filter, the list and the footer and
+SHALL NOT carry the `listbox` role (a listbox owns options and their
+groups alone: with the role on the panel the filter, the inner list and
+the scope button were its unallowed children); the `listbox` role SHALL
+sit on the inner list alone, under its own accessible name, the list
+the filter's `aria-controls` names, and the trigger's `aria-haspopup`
+SHALL read `dialog`. By the popover keyboard contract (design-system's
+"The popover keyboard contract") a Tab from the trigger while the panel
+is open SHALL enter the panel, its first tabbable control: the `dialog`
+kind's arm, where the `listbox` kind left the trigger's Tab to the
+browser (every open moves focus into the panel, so a reader reaches
+that state only by a focus put back on the trigger). Every option SHALL
+be named by its content alone, the words its row shows in the row's
+order (the status word, the live word when the testrun is live, the
+title, the relative time, the counts' summary, the label chips and the
+marks), space-joined by the engine, and SHALL carry neither `aria-label`
+nor `aria-labelledby`: the name the rows carried (the title and the
+status) left out the time, the counts, the chips and the marks the row
+shows (WCAG 2.5.3, Label in Name). The dots stay hidden from the name
+and the tooltips (the whole title, the absolute time) stay outside it.
+
+THE CURSOR BELONGS TO A TESTRUN, NEVER TO A POSITION. The switcher's
+keyboard cursor (the option `aria-activedescendant` names, the one row
+under the active class) SHALL be held by a testrun: the open SHALL hand
+it the current testrun (the component's `current` prop: the report's
+run, the compare page's base or current run), and whenever the listed
+rows change (a quick filter typed or cleared, at once or a letter at a
+time; the scope toggled; a page landing; the rows re-queried) the
+cursor SHALL rest on the testrun it rested on while that testrun is
+still listed, at that testrun's place in the new list, and on the FIRST
+listed testrun (the first match) once it has left the list; Enter SHALL
+open the testrun under the cursor and SHALL stay quiet on the current
+testrun. With no rows the cursor SHALL rest nowhere (no
+`aria-activedescendant`, no selected option) and the testrun it rested
+on SHALL be remembered, so that one filter text rests the cursor on one
+testrun by every road (typed straight, or through a state that matched
+nothing). Before this change the cursor was an index: after a filter it
+rested on another testrun and Enter opened it (measured on the tip in
+Chromium over every current testrun of the demo seed by five filters in
+the report's trail switcher and the compare page's Base and Current
+selectors, 105 cells: the current testrun still listed and the cursor
+on an older one in 3, the current testrun gone and the cursor on a
+later match in 14; and in 4 of the 7 cells of a dedicated world); the
+scope toggle parked it on the newest testrun (95 of the 105 cells;
+Enter opened the newest testrun in 19 of 21); and one filter text
+rested it on two testruns by two roads.
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Breadcrumb and RunSwitcher carry the run context
+- **WHEN** the report renders under the shell
+- **THEN** the breadcrumb reflects the report and the RunSwitcher dropdown lists runs with status + labels + a quick filter, keyboard-complete
+
+#### Scenario: The switcher's panel lies inside the phone's viewport at the gutter
+
+- **WHEN** a report opens under the shell at a 390px viewport and at a
+  360px viewport, in the light and in the dark theme, and the trail's run
+  switcher opens by its trigger on a short-titled testrun (the follower
+  flips to `bottom-end`) and once on a long-titled one (the placement the
+  follower picks follows the trigger's width), a frame sampler reading the
+  wrapper, the panel and the document from before each open through the
+  panel's own Esc; and once each at 390 the compare page's Base and
+  Current selectors and the bare mount's (`?nav=0`) trail's switcher open
+  alike
+- **THEN** in every frame with a width the wrapper's box and the panel's
+  box inside it lie wholly inside the viewport at the 8px gutter (the
+  left edge at or right of 8, the right edge at or left of the viewport's
+  width less 8, within half a pixel; the width read from the context,
+  never `window.innerWidth`), the first placed frame included and every
+  closing frame alike, every row reads whole, and
+  `document.documentElement.scrollWidth` equals that width; with the
+  prop dropped from the switcher's popover the panel reads from -92 at
+  390 and the journey fails
+
+#### Scenario: The switcher's measure in the unit tier
+
+- **WHEN** the switcher mounts with the popover engine and opens, the
+  panel's box stubbed to the finding's (from -92 to 282 on a 390 room)
+  and once to a right edge past the viewport (the engine's standing box,
+  from 100 to 474), where nothing lays out
+- **THEN** the follower's wrapper carries `100px 0` for the finding's
+  box and `-92px 0` for the other, the panel carries no translate of its
+  own, and the popover the switcher renders reads `shiftIntoView` true;
+  with the prop dropped the wrapper carries no shift and the popover
+  reads the prop false
+
+#### Scenario: The time text on the active row in the dark theme
+
+- **WHEN** the run switcher's list opens, in the dark theme (the cursor
+  parks on the current testrun's row: with the panel open it is the
+  first row the reader sees, never a transient hover)
+- **THEN** the active row's time text's computed colour is the dark
+  theme's `--color-text-secondary` (`rgb(184, 194, 193)`), and that
+  colour on the row's hover composite over the panel measures 4.57:1
+  (4.56:1 by the gate's unrounded math); in the light theme the same
+  rule reads `rgb(70, 81, 79)` and measures 6.37:1, where the muted
+  token read 4.74:1 before this change; on a plain row the time text
+  keeps the muted token (6.04:1 light and 6.35:1 dark on the panel's
+  overlay)
+
+#### Scenario: The gate measures the active row's quiet words
+
+- **WHEN** the contrast gate's walk runs with the active row's time
+  text, compare base mark and hidden mark among its sites (the rule that
+  reaches each word on the active row, its ink on the hover fill
+  composited over the panel's overlay, per theme)
+- **THEN** each measures at least 4.5:1 in both themes (dark 4.56 and
+  light 6.37 on the gate's unrounded composite; 4.57 and 6.37 on the
+  page's), the source law finds each active-row selector naming
+  `--color-text-secondary` and never a literal, and each plain rule
+  still naming the muted token; before this change that walk measured
+  the muted token on the same composite at 3.67:1 in the dark theme;
+  with the active row's declaration dropped all three measure 3.67:1
+  again, and with one selector dropped its own word does
+
+#### Scenario: The open panel's roles in the unit tier
+
+- **WHEN** the switcher mounts with the popover engine and opens, where
+  nothing lays out
+- **THEN** the panel carries `role="dialog"` and its name, the trigger's
+  `aria-haspopup` reads `dialog`, exactly one `listbox` sits under the
+  panel (the inner list, carrying its name, its id the filter's
+  `aria-controls`), and no option carries `aria-label` or
+  `aria-labelledby`; with focus put on the trigger while the panel is
+  open, a Tab on it is intercepted and focus lands on the quick filter;
+  with the `listbox` kind mounted again the panel carries that role,
+  the trigger reads `listbox`, two listboxes sit under the panel and the
+  Tab is left alone
+
+#### Scenario: An option is named by its row
+
+- **WHEN** the list renders its rows in a real browser (a live
+  testrun's among them, a row carrying a label chip, the cursor on the
+  current testrun's row) and the engine's accessible name is read for
+  every option, the active one's included
+- **THEN** each name is its row's words in the row's order,
+  space-joined (the status word, the live word, the title, the relative
+  time, the counts' summary, the chips and the marks the row shows);
+  with the old name (the title and the status) put back on the options
+  an option is no longer found by its row's words
+
+#### Scenario: The open panel under axe
+
+- **WHEN** the switcher's list opens in a 390px viewport with touch, in
+  the light and in the dark theme, and axe scans the panel at every
+  impact level: at open, with a quick filter that matches nothing, and
+  with the scope toggled to every run of the project
+- **THEN** `aria-required-children`, `label-content-name-mismatch` and
+  `color-contrast` read zero over the panel (the dark active row's time
+  text was the review's one contrast finding); with the `listbox` kind
+  mounted again the scan reports the critical `aria-required-children`
+  on the panel, and with the old name put back on the options it
+  reports the serious `label-content-name-mismatch`
+
+#### Scenario: A quick filter keeps the cursor on its testrun
+
+- **WHEN** the switcher is open over every testrun of the project with
+  the cursor on the current testrun (not the first row) and a quick
+  filter that keeps the current testrun and removes a row above it is
+  typed, at once and a letter at a time, in the unit tier and in a real
+  browser on the report's trail switcher
+- **THEN** the cursor rests on the current testrun at its place in the
+  narrowed list (`aria-activedescendant` names its option, alone under
+  `aria-selected`), and Enter emits nothing and leaves the page where it
+  is; with the index kept (the law before this change) the cursor rests
+  on the older testrun at the old index and Enter opens it (measured on
+  the tip: the report of the demo seed's `live-run-44`, "live" typed,
+  the cursor on `live-run-43` at index 2 while the current testrun sits
+  at index 1, Enter opening `live-run-43`)
+
+#### Scenario: The compare page's two selectors keep the cursor on their testrun
+
+- **WHEN** on the compare page the Base selector (its testrun the base,
+  the current testrun's row left out) and the Current selector (its
+  testrun the current one, the base's row left out) open over every
+  testrun with the cursor on their own testrun, not the first row, and a
+  quick filter removes a row above it
+- **THEN** the cursor rests on the base's row and on the current
+  testrun's row at their new places, and Enter leaves the `base` query
+  parameter and the page's testrun as they were; with the index kept the
+  Base selector's Enter moves the base to the older testrun at the old
+  index and the Current selector's Enter opens the compare page of the
+  older testrun (measured on the tip: the base `Kept six` was moved to
+  `Kept five`; the Current selector opened `Kept two`'s compare page)
+
+#### Scenario: A quick filter that leaves the cursor's testrun out rests it on the first match
+
+- **WHEN** a quick filter removes the testrun under the cursor while
+  three or more testruns stay listed
+- **THEN** the cursor rests on the first listed testrun and Enter opens
+  it; with the index kept it rests on the testrun at the old index (the
+  last match where the list shrank to that length) and Enter opens that
+  one (measured on the tip: the report of `live-run-44`, "nightly" typed,
+  the cursor on `Nightly regression #1`, the third match)
+
+#### Scenario: The cursor's testrun, not the page's
+
+- **WHEN** the reader walks the cursor off the current testrun onto a
+  listed testrun and types a quick filter that keeps that testrun; and
+  once the walk is onto the FIRST row and the filter removes that row
+- **THEN** the cursor rests on the walked testrun at its new place and
+  Enter opens it (the current testrun's place is not preferred); with
+  the index kept past the narrowed list's end and the current testrun
+  re-found (the law before this change) the cursor jumps back onto the
+  current testrun (measured on the tip: the walk onto `Cursor kept one`,
+  "kept" typed, the cursor on `Cursor kept three`); and after the walk
+  onto the first row the cursor rests on the first match, never back on
+  the current testrun wherever it sits (a fallback that re-finds the
+  page's testrun first rests it there: red)
+
+#### Scenario: One filter text, one road
+
+- **WHEN** the same filter text reaches the list by two roads (typed
+  straight; typed through a state that matched nothing, a typo corrected
+  a letter at a time) and is then cleared
+- **THEN** the cursor rests on the same testrun by both roads, the one
+  it rested on before the filter, and clearing the filter rests it where
+  it rested before the filter was typed, at that testrun's place in the
+  whole list; on the tip the straight road rested it on `Cursor kept two`
+  and the road through nothing on `Cursor kept three` (measured); a
+  cursor forgotten when the list empties takes the second road to
+  another testrun than the first (red)
+
+#### Scenario: The scope toggle parks the cursor on the current testrun
+
+- **WHEN** the switcher opens on the current testrun's own lineage (one
+  row: one testrun per project and external ref) and the scope is
+  toggled to every testrun of the project, the current testrun's detail
+  known to the component or not
+- **THEN** the cursor rests on the current testrun at its place among
+  every testrun and Enter emits nothing; with the index kept it rests on
+  the newest testrun (index 0) and Enter opens it (measured on the tip:
+  Enter opened the newest testrun's report in 19 of 21 cells over the
+  three panels, the two others the current testrun itself being the
+  newest)
+
+#### Scenario: The open parks the cursor on the current testrun
+
+- **WHEN** the switcher opens cold onto a list of several testruns with
+  the current testrun not the first row: the scope remembered off and
+  the rows dropped under it, the current testrun's detail known; or no
+  ref scope and no detail with a current testrun named (the compare
+  page's guidance-row Base selector)
+- **THEN** the cursor rests on the current testrun at its place; with
+  the index set against the one-row list the detail merge shows while
+  the rows load (the law before this change) it rests on the newest
+  testrun; with the open's hand of the current testrun dropped and the
+  detail unknown it rests on the first row (red)
+
+#### Scenario: The cursor's law in the unit tier
+
+- **WHEN** the switcher mounts alone over a list of five testruns (every
+  row its own ref: one testrun per project and external ref) with the
+  current testrun third, the road to every testrun walked as the journey
+  walks it (the scope toggle, a close through the engine's exit fade, a
+  reopen)
+- **THEN** a `mousemove` on a row hands that testrun the cursor and
+  ArrowDown, End and Home read from it (a cursor left written as an
+  index in the template moves for nothing: the pointer's cell reds),
+  and after every filter, clear, empty state and toggle exactly one
+  option is selected and `aria-activedescendant` names a listed option,
+  or none with no rows; with every list change resting the cursor on
+  the first row (a candidate not taken) the kept-testrun, the
+  walked-testrun, the empty-road, the toggle and the cold-open cells
+  red
+
+### Requirement: Live ordering and flat view
+Order changes SHALL re-sort the tree live (no parent close/open); flat
+rows SHALL show the full-ID subtitle; retries SHALL collapse to the
+last attempt (start-time rule) with a retry icon+count (Allure-verified
+anatomy).
+
+<!-- synthesized in sync-openspec-specs: scenario — no archived delta carries one -->
+#### Scenario: Order change re-sorts without collapsing
+- **WHEN** the user changes the ordering while the tree is open
+- **THEN** the tree re-sorts live with no parent close/open, flat rows show the full-ID subtitle, and retries collapse to the last attempt (start-time rule) with a retry icon+count
+
+### Requirement: Grouping tabs come from settings
+The hierarchy dropdown's grouping tabs SHALL come from the project's
+`grouping_options` setting — an ordered subset of
+`suites | behaviors | packages` (Files is no longer part of the
+vocabulary; the custom-label entry SHALL always remain) — rendered
+exactly as configured, in order. The Flat list mode SHALL always be
+offered and pinned first (a display mode, never a setting entry,
+never hide-able). An EMPTY `grouping_options` SHALL be the stored
+hide-all: only Flat (and the custom-label entry) renders. Only an
+ABSENT setting SHALL answer the default — Suites plus the always-on
+Flat.
+
+*(Evolved by add-report-refinements item 9 — the user's law, verbatim:
+"Flat must be selectable; drop Files from the dropdown; the hierarchy
+grouping is CONFIGURED IN SETTINGS (grouping by level):
+flat/package/behaviour/suites are the default set, every entry
+hide-able (and hide-all), only Flat + Suites visible by default; keep
+the custom-label option; REMEMBER the user's last choice (e.g. always
+show Flat after they enabled it)." Available-vs-visible are two
+concepts: the setting governs what EXISTS; Flat and the default
+visibility govern what RENDERS.)*
+
+#### Scenario: Settings-driven tab list
+
+- **WHEN** a project sets `grouping_options` to `["behaviors","suites"]`
+- **THEN** the report tree and run-detail tree offer exactly Behaviors
+  and Suites tabs, in that order, and no other grouping tabs render
+
+#### Scenario: Default is Flat + Suites visible
+
+- **WHEN** the setting is absent
+- **THEN** the hierarchy dropdown offers exactly the Flat entry and one
+  grouping tab: Suites
+
+#### Scenario: Hide-all
+
+- **WHEN** the setting is present but empty (`[]`)
+- **THEN** the dropdown offers only the Flat entry (plus custom label);
+  no grouping tab renders
+
+#### Scenario: Files is not a tab
+
+- **WHEN** the setting names `files`
+- **THEN** the settings write is refused — `files` is no longer in the
+  accepted list (`suites | behaviors | packages`)
+
+#### Scenario: Invalid values refused honestly
+
+- **WHEN** the setting names an unknown grouper or contains duplicates
+- **THEN** the settings write is refused with the accepted-grouper list
+
+### Requirement: Remembered grouping choice
+The user's last explicit grouping choice SHALL be remembered durably
+per user AND per project (the user-pref plane, `grouping_last`) — a
+tab, Flat, or a custom label — and SHALL restore as the opening
+choice. A remembered choice the settings no longer offer SHALL fall
+back to the first visible grouping; the project's default group_by
+SHALL apply only when no remembered choice exists. The session mirror
+SHALL win over the stored preference when the two disagree (a failed
+preference write must not strand a stale choice).
+
+#### Scenario: Durable remember-last
+
+- **WHEN** a user picks Flat (or any offered grouping) and later opens
+  the report in a fresh session
+- **THEN** the report opens with the remembered choice for that project
+
+#### Scenario: Hidden-remembered fallback
+
+- **WHEN** the remembered tab was hidden from the project's settings
+- **THEN** the report opens with the first visible grouping (never the
+  project default) for that project
+
+### Requirement: Unknown levels never render
+Tree building SHALL drop parent levels whose label is unknown or absent
+— matching the vendored Allure report's tree builder — instead of
+synthesizing "unknown" nodes.
+
+#### Scenario: Missing intermediate label
+
+- **WHEN** a result carries labels for a deeper level but not an
+  intermediate one of the active grouping (e.g. Behaviors with a story
+  but no feature)
+- **THEN** no node named "unknown" (any casing) is produced and the
+  result attaches to its nearest known ancestor
+
+#### Scenario: Pinned across groupers
+
+- **WHEN** the conformance fixture with missing intermediate labels runs
+- **THEN** zero unknown-named nodes exist in every grouping kind
+
+#### Scenario: Mixed same-level trees
+
+- **WHEN** one run mixes results that carry suite labels with results
+  that carry none
+- **THEN** the suite folder and the bare results render at the SAME
+  level (the Allure builder's root holds groups and leaves side by
+  side) — no wrapper is synthesized around either
+
+### Requirement: The run-summary sheet's trend carries no legend at the compact tier
+
+The run overview's Trend chart SHALL render no legend at the compact
+tier (640px and below, `lib/viewport`): inside the sheet's trend body
+the five verdict words wrap and the second row paints over the plot's
+top y-axis label (390, both themes). Above the compact tier the legend
+SHALL render as before. The x-axis labels SHALL be unchanged at every
+tier. The chart SHALL be re-mounted when the viewport tier changes, so
+a legend already drawn cannot outlive the option that dropped it.
+
+#### Scenario: At 390
+
+- **WHEN** the run-summary sheet opens at 390 in either theme
+- **THEN** no legend renders above the plot and the top y-axis label
+  is unobstructed
+
+#### Scenario: At 820 and 1440
+
+- **WHEN** the overview renders at 820 (the sheet) and at 1440 (the
+  pane), in either theme
+- **THEN** the five-word legend renders on one row as before this
+  change, and the x-axis label reads as before
+
+#### Scenario: A window narrowed across 640 with the sheet open
+
+- **WHEN** the viewport moves from the narrow tier to the compact tier
+  while the sheet is open
+- **THEN** the trend re-mounts without its legend
+
+### Requirement: The Defects tab's empty state speaks of this test run
+
+The report's Defects tab SHALL carry, when it is empty with no chip,
+search, structured filter, category or override active, a copy that
+is true of THIS test run, given by the report (the registry lane's
+host): "No defects in this test run" as the title, with the hint
+"No failures in this test run." when nothing in the run failed or
+broke (the run's counters decide; no defects request is made), and
+"None of its failures is linked to a defect." when the run has
+failures and the tab's rows (that run's defect rows and its open
+suggestions) are empty. Under a
+chip, a search, a filter, a category or the override toggle the tab
+SHALL keep the registry's own filtered-miss copy. The tab's footer
+link to Defects SHALL stay the act the empty state points to.
+
+#### Scenario: A clean test run
+
+- **WHEN** a finished test run with no failed and no broken result
+  renders its Defects tab
+- **THEN** the empty state reads "No defects in this test run" and
+  "No failures in this test run.", and no defects request was made
+
+#### Scenario: Failures, none linked to a defect
+
+- **WHEN** a test run with failures renders its Defects tab and the
+  run's defect rows and open suggestions are both empty
+- **THEN** the empty state reads "No defects in this test run" and
+  "None of its failures is linked to a defect."
+
+#### Scenario: A filter or a search keeps the registry's miss copy
+
+- **WHEN** the Defects tab carries a search or a filter that matches
+  no row
+- **THEN** the empty state is the registry's own filtered miss ("No
+  matching rows"), never the run's copy
+
+#### Scenario: The Defects page keeps the registry's copy
+
+- **WHEN** the Defects page renders an empty registry with nothing
+  active
+- **THEN** its empty state reads "No defects yet", unchanged
+
+### Requirement: Stage headers toggle their section, and the subtree tri-state rides its own control
+
+The composed test detail's stage headers (Set up, Test body, Tear down) SHALL
+be boolean toggles: one activation closes the section and one opens it,
+for every stage and every stage shape (leaf-only, expandable roots only,
+nested). A header SHALL NOT drive its stage's subtree tri-state. A stage
+with at least one expandable node (a root row or a branch) SHALL render
+beside its header exactly one separate ghost icon button that cycles the
+stage's subtree (all, the first level and none, on through the cycle; on
+a stage whose expandable nodes are all roots, all and none) and SHALL
+never close the section (activated on a closed section, it opens it and applies its act, so the act is seen); a leaf-only stage, one with none, SHALL
+render none. With the shared fixtures hidden, the guard SHALL read the
+visible rows: a stage whose every expandable node is hidden SHALL render
+none, and the ghost's act SHALL still reach every node. Opening
+or closing a section SHALL write nothing to the per-result step store: the
+store (each step's open state and the tri-state's memory) SHALL survive a
+close and reopen and a switch to another result and back, and SHALL NOT be
+written to local storage. The ghost SHALL be a sibling of the header,
+never inside it; a native button with an accessible name that states its
+act and the stage; its glyph SHALL name the act it performs next; its hit
+area SHALL meet the 24 px floor on fine pointers and the 44 px floor on coarse ones. The stage defaults SHALL
+stay as ruled (Set up and Tear down collapsed, the Test body open, the
+first failure opening its stage), and a selection change SHALL still reset
+the three section flags.
+
+#### Scenario: A leaf-only Set up closes and reopens
+
+- **WHEN** a result's Set up holds two leaf steps (no step with content)
+  and the reader activates the Set up header three times
+- **THEN** the section is closed at the start, open with its two leaf
+  rows after the first activation, closed with no body after the second,
+  and open again after the third
+
+#### Scenario: Tear down is symmetric
+
+- **WHEN** the reader activates a leaf-only Tear down header three times
+- **THEN** the section alternates open, closed, open, exactly as Set up
+
+#### Scenario: A leaf-only Test body closes and reopens
+
+- **WHEN** the Test body's only step with a child carries an attachment
+  and nothing else (a leaf: an attachment is not content), and the
+  reader activates the Test body header twice
+- **THEN** the section, open at the start, is closed after the first
+  activation and open again after the second
+
+#### Scenario: A nested stage closes on the first activation
+
+- **WHEN** a stage open at the start holds a root with an expandable
+  child and the reader activates its header once, then once more
+- **THEN** the section is closed after the first activation (the body is
+  gone) and open again after the second; no shape needs a third or
+  fourth activation to close
+
+#### Scenario: The ghost renders only for a stage with an expandable node
+
+- **WHEN** one stage has no expandable node, another's are all roots,
+  and a third holds a root with an expandable child
+- **THEN** the leaf-only stage renders no subtree control, the other two
+  render exactly one each, beside their headers, while the section is
+  open and while it is closed; on the stage of roots only the ghost's
+  first activation closes every root row and its second opens them
+
+#### Scenario: The ghost on a closed section shows its act
+
+- **WHEN** a nested stage's section is closed and the reader activates its ghost
+- **THEN** the section opens with the ghost's named act applied, and a further
+  activation cycles the subtree with the section still open
+
+#### Scenario: The ghost cycles the subtree without closing the section
+
+- **WHEN** the section of a nested stage is open and the reader
+  activates the ghost twice
+- **THEN** the whole subtree is open after the first activation and the
+  first level only after the second, while the header's expanded state
+  stays true; further activations continue the cycle with the section
+  still open
+
+#### Scenario: The close keeps the reader's place
+
+- **WHEN** the reader opens a nested row by its own caret, closes the
+  stage by its header and opens it again
+- **THEN** the nested row is open again: the close wrote nothing to the
+  store
+
+#### Scenario: The store survives a result switch
+
+- **WHEN** the reader toggles steps and the ghost on one result, selects
+  another result and returns
+- **THEN** the stage's section is back at its default, its steps are at
+  the reader's place once opened, the ghost's cycle continues where it
+  stood, and nothing was written to local storage
+
+#### Scenario: The ghost is a sibling of the header
+
+- **WHEN** a nested stage renders
+- **THEN** the ghost is a child of the header row, never of the header
+  button, and the header button holds no interactive descendant
+
+#### Scenario: An untouched stage opens on the store's default
+
+- **WHEN** a result's Test body fails first and its Tear down holds a
+  nested step that fails too (the Tear down starts collapsed), and the
+  reader opens Tear down by its header
+- **THEN** the failed nested path is open: roots open and the failure
+  revealed, the state a stage opened by the first-failure rule shows
+
+#### Scenario: The ghost's glyph names the next act
+
+- **WHEN** the ghost's next act is to open the whole subtree, or to
+  close it, or to show the first level only
+- **THEN** its glyph is the double chevron down, the double chevron up,
+  or the single chevron in the act's direction (down when it opens the
+  roots, up when it closes the nested rows) respectively, and it changes
+  after each activation (on a stage whose expandable nodes are all roots, the single chevron down opens them and the single chevron up closes them); its name reads the act and the stage ("Collapse
+  all steps in Test body")
+
+#### Scenario: The stage defaults are unchanged
+
+- **WHEN** a result opens with no failure in its setup or teardown, or
+  with its first failed or broken step in Set up
+- **THEN** Set up and Tear down start collapsed and the Test body open
+  in the first case, and Set up starts expanded in the second, as
+  before this change
+
+### Requirement: The summary ring paints every verdict about the centre
+
+The shared summary ring (`StatusDonut`) SHALL draw each of its slices
+about the centre of its own box, where the centre figure stands: the
+run overview's Run totals card and the case overview's Case health card
+wear it. Each
+slice's path SHALL be translated to the svg's centre, the same point the
+reveal sweep's circle and the empty ring are drawn about. The element
+that references the reveal mask SHALL carry no transform of its own. For
+any verdict mix the painted slices SHALL tile the full circle once,
+clockwise from 12 o'clock, smallest count first and, among equal
+counts, in the oracle's status order (failed, broken, passed, skipped,
+unknown), separated by the oracle's pad alone. A status with a zero count SHALL paint no slice and
+SHALL leave neither a sliver nor an extra separation between its
+neighbours. A mix with exactly one non-zero status SHALL paint one
+seam-less full ring. A mix with no results SHALL paint the neutral empty
+ring and no slice. The reveal mask SHALL be complete at rest (its sweep
+dash no shorter than the sweep circle's circumference, its rest offset
+zero) and its region SHALL be the whole svg box in user units wherever
+the ring is drawn; and under `prefers-reduced-motion: reduce` the ring
+SHALL land complete on the first frame after mount.
+
+#### Scenario: The 6 / 2 / 1 / 1 run paints four slices about the centre
+
+- **WHEN** the ring is mounted with passed 6, failed 2, broken 1 and
+  skipped 1, at rest
+- **THEN** four slices paint, in order from 12 o'clock clockwise:
+  broken, skipped, failed, passed; every slice's path lies about the
+  svg's centre; the four spans plus the three pads and the seam across
+  12 o'clock tile the full circle; no part of the ring falls outside the
+  svg's box
+
+#### Scenario: A tie across passed follows the oracle's order
+
+- **WHEN** the ring is mounted with passed 3, failed 3, broken 1 and
+  skipped 0, at rest
+- **THEN** three slices paint, in order from 12 o'clock clockwise:
+  broken, failed, passed: failed takes the middle span and passed the
+  last, as the vendored Awesome report's own ring lays the same counts;
+  each slice's path string equals the oracle's for its status
+#### Scenario: A zero segment leaves no sliver
+
+- **WHEN** the ring is mounted with passed 3, failed 1, broken 0 and
+  skipped 0
+- **THEN** exactly two slices paint (failed, then passed), their one
+  separation is the pad, and the two spans plus the two separations tile
+  the full circle; no third path exists
+
+#### Scenario: One status is one full ring
+
+- **WHEN** the ring is mounted with passed 5 and every other count 0
+- **THEN** one path paints a complete ring with no seam and no pad
+
+#### Scenario: No results paint the empty ring
+
+- **WHEN** the ring is mounted with every count 0
+- **THEN** the neutral ring paints about the centre, no slice path
+  exists, and the centre reads the empty value
+
+#### Scenario: The mask is complete at rest
+
+- **WHEN** the mounted ring has finished its draw
+- **THEN** the sweep's dash array is at least the sweep circle's
+  circumference and its dash offset is zero, so the mask hides no part
+  of the ring; removing the mask changes no painted pixel
+- **AND** the mask's units are `userSpaceOnUse` and its region spans the
+  whole svg box: x and y at the box's origin, its width and height the
+  box's side, so a region cut in any direction would hide that part of
+  the ring
+
+#### Scenario: Reduced motion lands complete on the first frame
+
+- **WHEN** the ring mounts under `prefers-reduced-motion: reduce`
+- **THEN** the first painted frame after mount shows the complete ring,
+  with no draw sweep; with no preference the sweep draws once over the
+  draw token and completes
+
+### Requirement: The ring's accessible sentence names every painted count
+
+A caller's sentence for the summary ring's accessible name SHALL name,
+with its count, every status the ring paints, so that the counts it
+names sum to the population the ring summarizes. The case overview's
+Case health ring SHALL name the unknown count whenever the loaded
+window carries cases of unknown status; a window with no such cases
+SHALL carry no unknown clause (its sentence names passed, failed,
+broken and skipped, as today). The run overview's Run totals sentence
+SHALL name every status its ring is passed.
+
+#### Scenario: A window with cases of unknown status
+
+- **WHEN** the case overview is mounted over a loaded window of N cases
+  of which k carry no known status (unknown), k greater than zero
+- **THEN** the ring's accessible name carries `k unknown` beside the
+  passed, failed, broken and skipped counts, each with its count, and
+  the counts it names sum to N, the window's size
+
+#### Scenario: A window with no unknown cases
+
+- **WHEN** every case in the loaded window carries a known status
+- **THEN** the ring's accessible name is the sentence the case overview
+  carries today: the four counts and no unknown clause
+
+### Requirement: The report tree's selection clears with its detail
+
+The report tree SHALL hold no selection once the report is left with
+no selected test result by any close path (the "Close selection"
+button, the Overview verb, the sheet's Back, Escape or backdrop, the
+honest Back's first level, or a route hash that carries no result id):
+no row SHALL carry `aria-selected="true"` or the selected fill, and no
+group row the ancestor tint. The tree's roving tab stop SHALL then follow its
+own rule (the last-focused row, else the first root). Selecting a result
+after that SHALL select it as before.
+
+The tree's selection state (the selected result id, the selected path
+and the ancestor set in `ResultsTreeSidebar.vue`) SHALL have one writer
+(`select`) and SHALL follow the view's selected result id through one
+prop: an id naming a leaf in a loaded level is selected (without
+emitting `select` back to the view), an empty, unresolved or unloaded
+id clears the three, the sidebar's plain `load()` clears through the
+same seam and every level landing re-projects. Unbound (the compare
+view), the sidebar keeps its click-only selection.
+
+#### Scenario: Close selection clears the row
+
+- **WHEN** a test is selected in the tree and "Close selection" is
+  pressed
+- **THEN** no tree row is `aria-selected="true"`, none wears the
+  selected fill, no group row wears the ancestor tint, and the hash is
+  empty
+
+#### Scenario: Back clears the row
+
+- **WHEN** a test is selected and browser Back returns to the empty
+  hash
+- **THEN** the tree holds no selection; browser Forward selects that
+  row again
+
+#### Scenario: A selection from outside the tree moves the row
+
+- **WHEN** a test's row is selected and prev/next, a search hit or a
+  defect's test row opens another result the loaded tree holds
+- **THEN** that row alone is `aria-selected="true"`; a result no loaded
+  leaf carries leaves the tree unselected
+
+#### Scenario: The Overview verb and the sheet's Back clear the row
+
+- **WHEN** a test is selected and the Overview verb is pressed, or on a
+  phone the detail sheet is dismissed by its Back, Escape or the
+  backdrop
+- **THEN** the tree holds no selection
+
+#### Scenario: A hand-made link with no result id selects nothing
+
+- **WHEN** the report is opened on a hash that carries no result id
+- **THEN** no tree row is selected
+
+#### Scenario: Selecting again works
+
+- **WHEN** the selection was cleared and a leaf is selected again
+- **THEN** that leaf alone is `aria-selected="true"`, its ancestors wear
+  the ancestor tint, and the detail opens
+
+### Requirement: The traceback viewer's controls meet the coarse floor
+
+On a coarse pointer the traceback viewer's own controls SHALL have a
+hit area of at least 44 px in each direction, drawn by the button
+element itself: the vendored viewer's copy, download, fullscreen and
+syntax buttons (`TracebackView.vue`; the block variant's copy, download
+and fullscreen sit on the error-block title, `ResultErrorBlock.vue`),
+and the Wrap toggle. Their visual size SHALL be unchanged, and on a fine
+pointer nothing SHALL change.
+
+#### Scenario: A tap beside a vendored button reaches it
+
+- **WHEN** the traceback viewer renders at 390 with touch on and the
+  reader taps the extended area beside its download button
+- **THEN** the download runs; the button still paints at its 24 px size
+
+#### Scenario: Desktop is untouched
+
+- **WHEN** the traceback viewer renders at 1440 with a fine pointer
+- **THEN** the controls keep their boxes and their visual baseline
+  passes
+
+### Requirement: A live word reads the accent text pair
+
+A live word SHALL paint with `--color-intent-primary-text`: the report head's
+"live now" label (`TestRunReportView.vue`, `.rp-live`, the sub row's lifecycle item,
+rendered while the testrun's `lifecycle` is `live`), the run switcher's word
+(`RunSwitcher.vue`, `.rs-live`, in the popover's option rows for a live testrun) and
+the test run card's pill (`TestRunCard.vue`, `.livetag`, "live" or "uploading"). The
+token is the accent text pair (teal in the light theme, spring in the dark theme)
+that the runs table's live word and the toolbar's live toggle already read; no live
+word SHALL paint with the live dot's pulse colour (`--tor-live-pulse`) nor with a
+literal, and no style block under `web/src` SHALL name the pulse token as its
+`color` property (the backgrounds and shadows of the dots and the pulse ring keep
+it). Measured with the contrast gate's math on each word's own surface token (the
+`.rp-head` rule's background, the popover panel's, the card's), every word-on-surface
+pair SHALL measure at least 4.5:1 in BOTH themes (measured after this change by the gate's
+math on the bound hexes: the head 8.28:1 light and 7.45:1 dark, the switcher 8.32 and 6.76, the card
+7.91 and 8.21). The dots SHALL keep the pulse colour, their size and their
+reduced-motion law; each word's size, weight and copy, the head's height, the card's
+box and the popover's row SHALL NOT change.
+THE ACTIVE ROW's WORD READS THE ACTIVE TEXT TOKEN. On the switcher's option row under the
+pointer or the keyboard cursor (`.rs-opt.active`: the row the cursor parks on at the open, the
+current testrun's, a control-hover fill composited over the panel) the live word SHALL read
+`--color-nav-item-text-active` instead, the token the grouping picker's picked row already
+reads on its hover pair (fix-group-by-picker-a11y). Measured with the contrast gate's math on
+the row's composite (the hover fill over the panel's overlay), the word on the active row
+SHALL measure at least 4.5:1 in BOTH themes (measured after this change: 4.62:1 dark and
+6.52:1 light on the page's composite, 4.61 and 6.53 by the gate's unrounded one; the light
+hex the accent token's own; on the accent token the dark pair read 3.91:1 before this
+change). The plain rows' three pairs, the row's fill, the
+dots and every token sheet are unchanged. The sub row's anatomy stays the design
+system's ("The report head carries the run id on its sub row at an unchanged
+height"): this requirement adds the words' ink, not their place.
+
+#### Scenario: The report head's word in the light theme
+
+- **WHEN** the report of a testrun whose `lifecycle` is `live` renders in the light
+  theme
+- **THEN** the sub row reads "live now" with its dot, the word's computed colour is
+  the light theme's `--color-intent-primary-text`, and that colour on the head's
+  surface measures 8.28:1
+
+#### Scenario: The run switcher's word in the light theme
+
+- **WHEN** the run switcher's list opens on a project with a live testrun, in the
+  light theme
+- **THEN** the live testrun's option row reads "live" with its dot after its status
+  label, the word's computed colour is the light theme's
+  `--color-intent-primary-text`, and that colour on the popover panel's surface
+  measures 8.32:1
+
+#### Scenario: The test run card's word in the light theme
+
+- **WHEN** the runs page renders in its card view with a live testrun, in the light
+  theme
+- **THEN** the live card's head reads "live" (or "uploading" while it uploads) with
+  its dot, the word's computed colour is the light theme's
+  `--color-intent-primary-text`, and that colour on the card's surface measures
+  7.91:1
+
+#### Scenario: The dark theme keeps its spring words
+
+- **WHEN** the same three surfaces render in the dark theme (the switcher's
+  list read on a plain option row: its active row is read by the two scenarios
+  below)
+- **THEN** each word's computed colour is the dark theme's
+  `--color-intent-primary-text` (the spring hex the pulse colour resolves to), and
+  the pairs on the three surfaces measure 7.45:1, 6.76:1 and 8.21:1
+
+#### Scenario: The gate reads the rules, not a list
+
+- **WHEN** any one of the three rules takes the pulse token again, or a literal, or
+  the surface under a word moves, or a new rule anywhere under `web/src` paints a
+  word with the pulse token
+- **THEN** the contrast gate's live-word walk fails: that site's light pair by
+  measurement under 4.5:1, a literal by finding no token to resolve, a moved
+  surface measured on its new pair (red when that pair is under 4.5:1 or unmeasurable:
+  the pin follows the surface, never a hard-coded one); and its source law fails on the
+  pulse token wherever it paints a word
+
+#### Scenario: The switcher's active row in the dark theme
+
+- **WHEN** the run switcher's list opens on a project with a live
+  testrun, in the dark theme (the cursor parks on the current testrun's
+  row: on a live report's scoped list it is the first pair the reader
+  sees, the resting state of an open list, never a transient hover)
+- **THEN** the active row's word reads "live" with its dot, its computed
+  colour is the dark theme's `--color-nav-item-text-active`
+  (`rgb(67, 217, 157)`), and that colour on the row's hover composite over
+  the panel measures 4.62:1 (4.61:1 by the gate's unrounded math); in the
+  light theme the same rule leaves the word's computed colour and its
+  6.52:1 unchanged
+
+#### Scenario: The gate measures the active row's pair
+
+- **WHEN** the contrast gate's live-word walk runs with the active
+  row's pair among its sites (the rule that reaches the word on the
+  active row, its ink on the hover fill composited over the panel's
+  overlay, per theme)
+- **THEN** both themes measure at least 4.5:1 (dark 4.61 and light 6.53 on
+  the gate's unrounded composite; 4.62 and 6.52 on the page's), the source
+  law finds the active row's rule naming
+  `--color-nav-item-text-active` and never the pulse token nor a
+  literal, and the plain row's rule still naming the accent text token;
+  before this change that walk measured the accent token on the same
+  composite at 3.91:1 in the dark theme, and with the active row's rule
+  dropped it measures 3.91:1 again
+
+#### Scenario: The cell on a live testrun
+
+- **WHEN** the visual suite runs on the demo seed, which carries live testruns
+- **THEN** a key view shoots the report of a live testrun at 1440 in both themes with
+  the dot masked and the word in the frame, and the report's finished cell is unchanged
+
+### Requirement: A quiet word on the report's filled rows reads the secondary text tier
+
+A quiet word of the report SHALL read `--color-text-secondary` on a
+row whose fill arrives at rest through a state class bound in `:class`,
+and, for the fact line and the report view's `.rp-dim` words, on the
+same rows under the pointer or focused by the
+keyboard (`:hover`, `:focus-visible`: parts of each step-up
+rule, the master's ruling beside the law, whose grammar reads at-rest
+fills alone), and `--color-text-muted` on a plain row: the
+muted-on-fill law (design-system's L21) applied where its landed
+scanner cannot see. The plain rule SHALL keep the muted token (licensed
+on the surface), the step-up SHALL name the token and never a literal,
+and the words SHALL be these:
+
+- the report view's `.rp-dim` words (`TestRunReportView.vue`): a tag's
+  or a failure message's count on the active item of the Tags menu
+  beside the Tests tab's filter bar (`.rp-pop-item.active`: the item
+  paints the accent text, the count steps), a global attachment's or
+  capture's size on the selected row of the Attachments tab
+  (`.rp-global-row.sel`), and a test's time in the Defects tab's "Tests
+  in this test run" list on the open test's row (`.rp-dt-row.sel`);
+- the Defects tab's per-test defect surface (`ResultDefectsTab.vue`):
+  the fact line (`.rdt-line2`: the state, the occurrences, the category
+  and the updated time) on the expanded defect's row (`.rdt-row.sel`),
+  its words (`.rdt-fact`) keeping the secondary tier they already read
+  there;
+- the milestone picker's option meta (`MilestoneCombobox.vue`,
+  `.mst-opt-meta`: the source or the occurrences) on the cursor's row
+  (`.mst-opt.hi`: the row the pointer last entered or the keyboard's
+  cursor, lit at rest until the cursor moves).
+
+Measured with the contrast gate's math on each site's own composite
+(the fill over the surface the row paints on), each word's secondary
+tier SHALL measure at least 4.5:1 in BOTH themes. On the tip before
+this change the milestone picker's meta read 3.67:1 in the dark theme
+under the muted tier (the one pair under AA) and 4.56:1 under the
+secondary one, the light theme 4.74:1 and 6.37:1; the accent fills read
+4.98:1 and up under the muted tier and 6.29:1 and up under the
+secondary one (there the step is the law's licence, as the audit's
+thirteen and the grouping picker's picked row were).
+
+#### Scenario: The milestone picker's cursor row in the dark theme
+
+- **WHEN** the milestone picker opens on the report head, in the dark
+  theme, and the pointer enters an option and leaves it (or the
+  keyboard's cursor parks on one)
+- **THEN** that option's meta reads the dark theme's
+  `--color-text-secondary` (`rgb(184, 194, 193)`) and measures at least
+  4.5:1 on the row's hover fill over the panel's overlay (4.56:1 by the
+  gate's unrounded math), where the muted token read 3.67:1 before
+  this change; the other options' meta keeps the muted token
+  (`rgb(162, 175, 174)`); in the light theme the same rule reads
+  `rgb(70, 81, 79)` and measures 6.37:1
+
+#### Scenario: The report's quiet words step on their filled rows
+
+- **WHEN** the Tags menu stands open with a tag added (its item active),
+  the Attachments tab has a selected row, the Defects tab's tests list
+  has an open test, and the per-test defect surface an expanded defect
+- **THEN** on each the quiet word (the count, the size, the time, the
+  fact line) reads `--color-text-secondary` in the theme's value, and
+  its plain rows keep the muted token; the fact line's words read the
+  secondary tier they read before this change (no pixel of theirs
+  moves), and every word keeps its place, size and weight
+
+#### Scenario: The gate measures the stepped words and reads the source law
+
+- **WHEN** the contrast gate's walk runs with these sites among its
+  list (the rule that reaches each word on its filled row, its ink on
+  the fill composited over the row's surface, per theme)
+- **THEN** each measures at least 4.5:1 in both themes and none is
+  skipped; the source law finds each step-up selector (the hover and
+  keyboard-focus parts included) naming
+  `--color-text-secondary` and never a literal, and each plain rule
+  still naming the muted token; with the milestone picker's step-up
+  dropped its dark pair measures 3.67:1 again, and with any other
+  step-up dropped its source-law pin fails while its number reads the
+  muted tier at 4.98:1 and up (on the accent fills the source law is
+  the gate, not the number)
+
+### Requirement: The Defects tab's id prefix steps on the row's fills
+
+The Defects tab's id prefix SHALL step to `--color-text-secondary` on
+the row's three fills: in `ResultDefectsTab.vue` the id mounted on a
+defect's row and on the suggestion's row (`.rdt-idc`) steps through ONE
+rule whose parts stand in this order, `.rdt-row:hover .tor-eid`,
+`.rdt-row:focus-visible .tor-eid`, `.rdt-row.sel .tor-eid`
+(design-system: "An entity id's prefix steps on every fill that reaches
+it"), at least 4.5:1 in each theme: 6.07:1 light and 5.62:1 dark on the
+hover and the keyboard-focus fill over `.rp-right`, 6.69 and 7.75 on the
+selected fill (the muted tier read 4.52, 4.52, 4.98 and 6.24: over AA
+by a hair, muted on a fill against the law's letter). `.rdt-idc` SHALL
+keep its `font-size` (the report scale's recorded exception for ids)
+and declare no `color` (the root's tier is the primitive's). At rest
+the prefix stays muted: 5.75:1 light and 7.72:1 dark.
+
+#### Scenario: Hovered, keyboard-focused and selected
+
+- **WHEN** a defect's row of the Defects tab is hovered on a fine
+  pointer, focused by the keyboard, or selected (expanded), in either
+  theme
+- **THEN** the row's id prefix reads `--color-text-secondary` on that
+  fill (about 6.07:1 light and 5.62:1 dark on the first two, 6.69 and
+  7.75 on the third), and with the pointer away and nothing selected it
+  reads `--color-text-muted` as before
+
+#### Scenario: The gate measures the three fills
+
+- **WHEN** `statusContrast.spec.ts` runs its sites list for the id's
+  prefix
+- **THEN** the three parts are each measured over `.rp-right`'s surface
+  (the hover and the focus on the control hover fill, the selected row
+  on the accent fill) at least 4.5:1 in both themes, the shape cell
+  reads the three parts in their order, and with a part dropped its
+  cell and the shape cell fail
+
+### Requirement: ECharts attachment error alerts name the reader's available roads
+
+`AttachmentChip.vue` SHALL append the house's precedent sentence
+`Source code and download remain available.` (sentence case, no em
+dash) to both pre-existing ECharts error alert messages (`Invalid JSON
+in echarts attachment: …` in `loadText` and `Invalid chart option` on
+both inline and fullscreen `<VChart>` `@error` handlers) whenever
+`effectiveKind` resolves to `'echarts'`, `hasRenderedView` is true,
+and both the `Source code` toggle and `Download` action remain
+available in that state. Both alerts SHALL wrap cleanly with no
+horizontal clipping or viewport overflow at 390 and 1440 in light and
+dark themes across inline and fullscreen surfaces.
+
+#### Scenario: Malformed JSON in a declared ECharts attachment names both roads
+
+- **WHEN** a reader expands or opens fullscreen a declared
+  `application/vnd.echarts+json` (`*.echarts.json`) attachment whose
+  body fails `JSON.parse` with a non-`RangeError` error
+- **THEN** `AttachmentChip` renders the `role="alert"` message
+  `Invalid JSON in echarts attachment: <parse message>. Source code and download remain available.`
+  with clean wrapping and no clipping at 390 and 1440 in light and dark
+  themes, while both `Source code` (rendering raw bytes in
+  `CodeViewer`) and `Download` remain available in the row and
+  fullscreen header
+
+#### Scenario: Chart render error names both roads for declared and shape-probed charts
+
+- **WHEN** an inline or fullscreen `<VChart>` inside `AttachmentChip`
+  emits `error` for either a declared ECharts attachment or a
+  shape-probed `application/json` attachment
+- **THEN** `AttachmentChip` renders the `role="alert"` message
+  `Invalid chart option. Source code and download remain available.`
+  (sentence case, no em dash) while `effectiveKind` remains `'echarts'`,
+  `hasRenderedView` remains true, and both `Source code` and `Download`
+  remain available in the row and fullscreen header
+

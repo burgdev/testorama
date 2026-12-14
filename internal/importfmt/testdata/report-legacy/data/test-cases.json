@@ -1,0 +1,5 @@
+[
+  { "uid": "f23a17be9c", "name": "user can log in", "status": "failed", "time": { "start": 1719000000000, "stop": 1719000009000, "duration": 9000 } },
+  { "uid": "0bb443ca2d", "name": "user can log in", "status": "passed", "time": { "start": 1719000020000, "stop": 1719000026000, "duration": 6000 } },
+  { "uid": "7cd99e31ab", "name": "user can check out", "status": "passed", "time": { "start": 1719000010000, "stop": 1719000012500, "duration": 2500 } }
+]

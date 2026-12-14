@@ -1,0 +1,303 @@
+# web-ui-query-builder Specification (delta)
+
+## MODIFIED Requirements
+
+### Requirement: One filter component, every surface
+
+The web SPA SHALL provide one filter component (TorFilter) used by
+every filterable surface, with a context prop selecting which field
+groups apply per surface, and SHALL NOT infer context from the route.
+The component's field picker (`TorFilterPicker`) SHALL wear the grouping
+picker's own laws (openspec fix-group-by-picker-body-inset): on a row's
+fill (hovered, the keyboard's active row) its quiet text SHALL read the
+secondary text tier, never the muted one (the muted-on-fill law, L21),
+at least 4.5:1 in each theme: a field row's registry key prefix, draft
+tag and kind, a saved row's filter text, the nav row's count (the
+active nav row keeping its active text colour) and the dimmed nav row's
+label and count under the pointer; its dimmed nav row's count SHALL NOT
+be faded by opacity (L22: it reads the muted tier, as its label does).
+Its list, while it holds a row, SHALL be one listbox whose options ARE the row buttons (each
+focusable, named by its content, carrying its `aria-selected`, its row
+id and the inset ring, and holding no focusable child), its list items and section heads presentational (no role of their own), and Enter on the search with the
+keyboard's cursor on a row SHALL open that row's value step. THE LISTBOX SHALL
+EXIST WHILE IT OWNS AN OPTION (openspec fix-filter-picker-empty-listbox): the
+list SHALL wear `role="listbox"` exactly while it holds a row, and a search
+that matches nothing SHALL leave it a plain list holding its "No matching
+field." note in a bare list item (never a presentational one: a plain list's
+item may take no such role); the search SHALL read `aria-expanded="true"`
+exactly while the listbox exists and keep `aria-controls` on the list's id (the
+house combobox law, the run switcher's: the reference stays while the list is
+not shown); every nav row SHALL carry `aria-controls` naming the listbox
+exactly while the listbox exists and none while it does not; and the Saved pane
+SHALL own no row of the walk (the search reads collapsed there, and Enter and
+the arrows act on nothing). Under a coarse pointer every row of the picker
+SHALL stand at least 44 px tall by its own box: the
+options through the role's floor, the nav's and the saved rows through
+the picker's own coarse rule (the box floor, never a hit inset between
+stacked rows); on a fine pointer they keep the row height law.
+
+THE CARD RIDES THE POPOVER ENGINE. On a page surface (every mount but
+the inline variant) the component's four panels (the field picker, the
+value step, the save form and the named card) SHALL render through
+`ui/TorPopover` (design-system's Law L38 and "The popover keyboard
+contract"), in `manual` mode under the component's own open state, each
+as the engine's `dialog` kind named by the words it already shows or is
+opened by (the picker by the add action's name, the value step by its
+token's, the save form by its title, the named card by the filter's
+name), anchored `bottom-start` on the filter's root and teleported into
+the popover's OWN layer container: the card SHALL NOT be a child of the
+surface it sits on, so no scroll container of that surface clips it
+(measured before this change on the run view's Tests tab at 1440: the
+card's box from 207 to 713 clipped by its tab pane's from 220 to 586,
+its left 13 px and right 127 px hidden, and a tap at a row's right end
+landing on the page behind). With a panel open, the card's box SHALL lie
+wholly inside the viewport at 1440 and at 820 in both themes, every
+point 1 px inside its edges SHALL resolve to the card (its hit area
+whole), and a real tap 1 px inside a row's right edge SHALL land on that
+row; the card keeps its own narrow law (its width capped at the viewport
+less the two gutters) and passes no `shiftIntoView`. THE OPEN, CLOSE AND
+FOCUS LAWS under the engine: opening a panel SHALL keep its own focus
+landing (the picker's search, the named card, the save form's name
+field); a pointerdown outside the card and the bar, Escape, a focus move
+to an element outside the card, the bar and every layer (the bar's own
+controls are no leave: a focus move from the card into the bar keeps the
+card open, and a Tab on a bar control goes to the next bar control,
+never into the card, save the last control's, which enters it, as
+today), Back and every confirmed route change SHALL close the card
+through the engine, and the component SHALL add no outside listener of
+its own (design-system's S6b L4 waiver retires with this routing); the
+card's exit SHALL be the engine's opacity fade with the panel's content
+in place through it, never an emptied box; a panel opened while
+another is open, or while the previous one's exit fade
+runs, SHALL take its place in the same card (the engine's retake) and
+SHALL NOT close when that fade ends, focus holding the new panel's
+landing (the picker's search, the save form's name field); a close that
+leaves focus nowhere SHALL return it
+to the bar's input with the editing overlay open, as before; the
+keyboard contract's clauses SHALL land as the engine states them, with
+focus returning to the bar's input wherever the contract names the
+trigger (the root is a container, no control); the bar's expand
+shortcut SHALL work from inside the card, as before; and the inline
+variant (the bar nested in the expand dialog) SHALL keep its panels in
+flow under the dialog's body, each with its surface (the save form and
+the named card join the picker's in-flow law), riding the dialog's own
+layer, the engine unmounted (the save form and the named card, absolute over the dialog's body before this change, now in flow).
+
+#### Scenario: Inside a testrun
+
+- **WHEN** the filter renders in a single-testrun results context
+- **THEN** only the context-appropriate groups (result fields, text,
+  labels) are offered; constant-per-run groups (properties, run
+  fields, status) are hidden
+
+#### Scenario: Settings-defined fields only
+
+- **WHEN** the field picker lists env, label, build, or executor keys
+- **THEN** only keys registered in project settings (property_keys,
+  label_kinds) are offered; unregistered keys typed raw render with a
+  warning glyph and are never offered
+
+#### Scenario: A filled row's quiet text reads the secondary tier
+
+- **WHEN** the filter picker is open on Test runs in the dark theme
+  with the keyboard's cursor on a registry row (its mono key, dotted
+  prefix and draft tag printed: `label.platform`), with a search that
+  dims nav rows and the pointer on a dimmed one, and with the Saved
+  pane showing and the pointer on a saved row (a saved filter made for
+  the cell); alike in the light theme at rest
+
+- **THEN** every quiet text on the filled row (the prefix, the draft
+  tag, the kind, the saved row's filter text, the nav count, the dimmed
+  nav row's label and count) reads the secondary text tier on that
+  fill, the active nav row's count its active text colour, and the
+  dimmed count's opacity reads 1; axe's `color-contrast` over the
+  picker's panel reads zero violations at every impact level (the dark
+  active fill measured 3.68:1 under the muted tier and 4.57:1 under the
+  secondary one; the faded count, by the formula, about 3.3:1 at rest
+  in dark and 2.5:1 in light); where the fill rules stay away, the dark
+  cells red, and where the opacity returns, the dimmed-row cells red
+  in each theme
+
+#### Scenario: The listbox's options are the row buttons
+
+- **WHEN** the filter picker is open and axe scans its panel at every
+  impact level (serious to minor): at rest, with a search that matches
+  nothing ("No matching field."), and with a section head in the list;
+  its DOM read by testid and role; and Enter pressed on the search with
+  the keyboard's cursor on a row
+
+- **THEN** `aria-allowed-role`, `nested-interactive` and
+  `aria-required-children` read zero: each option is its row's own
+  button (focusable, named by its content, `aria-selected` on it, its
+  row id serving the keyboard walk's scroll and its inset ring), the
+  list items and section heads carry no role of their own (presentational), the
+  "No matching field." note reads as no option, and the value step opens for
+  the cursor's row; where an option wraps a button again or a list item takes
+  `group`, the scan reds
+
+#### Scenario: An empty search is no listbox
+
+- **WHEN** the filter picker is open on Test runs and a search matches
+  nothing ("No matching field."), at 1440 with a fine pointer and at 390
+  with touch, in the light and in the dark theme; axe scans the panel at
+  every impact level (serious to minor) and its incomplete channel is
+  read; the DOM is read by testid and role; and Enter, ArrowDown and
+  ArrowUp are pressed on the search
+
+- **THEN** `#tfp-list` is a plain list (no `role` attribute) still named
+  "Fields", its note inside a bare list item, nothing under the picker carries
+  `option`, `aria-selected` or a `tfp-row-N` id, the search reads
+  `aria-expanded="false"` with its `aria-controls` resolving to that list, and
+  no nav row carries `aria-controls`; `aria-required-children`,
+  `aria-valid-attr-value` and `list` read zero violations and zero incomplete
+  nodes (an `aria-hidden` note or a childless listbox lands on the engine's
+  needs-review channel: measured both); the card stays open, the search stays
+  mounted and holds focus, and no value step opens; the note reads
+  `--color-text-muted` at 13 px (`--tor-text-xs`, at or above the 12 px floor),
+  inset 8 px (`--tor-space-2`), one line whole at both widths, with no fill and
+  no glyph, at least 4.5:1 on the card's overlay fill in each theme (measured
+  6.35:1 dark and 6.04:1 light); where the role stays `listbox` with no option
+  the scan reds `aria-required-children`, where the note's item is
+  presentational it reds `list`, and where the search stays expanded or a nav
+  row keeps its reference the read reds
+
+#### Scenario: The Saved pane owns no rows and claims no list
+
+- **WHEN** the filter picker opens with a saved filter (the Saved pane
+  showing) on Test runs and on the run view's results filter, in each
+  theme; axe scans the panel at every impact level (serious to minor);
+  the DOM is read by testid and role; Enter, ArrowDown and ArrowUp are
+  pressed on the search, then PageDown; and a group's field list is
+  showing
+
+- **THEN** in the Saved pane `#tfp-list` is absent, the search reads
+  `aria-expanded="false"` and keeps `aria-controls="tfp-list"` (the
+  combobox's required attribute: the engine passes a closed combobox's
+  reference), no nav row carries `aria-controls`, `aria-valid-attr-value`
+  reads zero (measured on the tip: critical, the search and every nav
+  row: 7 nodes on Test runs, 5 on the run view), and Enter and the
+  arrows open no value step, the search keeping focus (on the tip Enter
+  opened an invisible row's value step and dropped focus to the body);
+  PageDown shows a group's list with the search `aria-expanded="true"`
+  and exactly one `aria-selected="true"`, the cursor on the first row;
+  with a group's list showing every nav row's `aria-controls` resolves
+  to the listbox and the scan reads zero; where the Saved pane answers
+  the walk's rows again, where `aria-expanded` stays true with no
+  listbox, or where a nav row keeps its reference, the read or the scan
+  reds
+
+#### Scenario: Every row of the picker is its own target at touch
+
+- **WHEN** the filter picker is open at 390 with touch, the Saved pane
+  showing, and a measure reads every option row, nav row and saved
+  row's painted box, sweeps the hit over each and taps 1 px inside the
+  bottom edge of a nav row; the boxes read at 1440
+
+- **THEN** each option paints at least 44 px tall through the role's
+  floor and each nav row and saved row through the picker's own coarse
+  rule, every swept point lands on THAT row, the tap on the nav row's
+  bottom edge selects that group, and at 1440 the rows paint 32 px;
+  where the role leaves a button or the coarse rule is dropped, the row
+  it names reads 32 at touch
+
+#### Scenario: The card lies whole on the run view's Tests tab
+
+- **WHEN** the filter picker is open on the run view's Tests tab at
+  1440 by 900 with a fine pointer and at 820 by 1100 with touch, in the
+  light and in the dark theme, with the field list holding at least one
+  option (its count read: a stable fact); a measure reads the card's box
+  (the engine's panel, found from the picker), the viewport, the tab
+  pane, and the hit at each point 1 px inside the card's four corners
+  and the midpoints of its four edges; and a real tap lands 1 px inside
+  the right edge of the field list's first option row
+
+- **THEN** the card's box lies inside the viewport on every side, the
+  card is no descendant of the tab pane and sits inside a layer
+  container (a child of the body), every swept point resolves inside the
+  card, the tap opens that row's value step in the card, and the tab
+  pane's scroll position is unmoved; on the tip the 1440 cells red (the
+  card from 207 to 713 under the pane, the points right of 586 on the page
+  behind, the tap off the row), and with the routing dropped they red
+  alike (the wrapper in flow under the pane, the tap off the row); at 820
+  the routing alone reds, the geometry green (the pane spans the viewport)
+
+#### Scenario: The unit tier reads the card in its layer
+
+- **WHEN** the component mounts in the bar layout on a page surface and
+  opens each panel in turn (the add action, a field token, the save
+  action, a named token), and presses the bar's expand shortcut with
+  focus in the card, where nothing lays out
+
+- **THEN** each panel is the engine's `role="dialog"` with its own name,
+  sits inside a `[data-tor-layer]` container that is a child of the
+  body, is no descendant of the filter's root, exactly one such layer is
+  in the stack while a panel is open, the component's root is the
+  engine's trigger element and carries none of the engine's state
+  attributes, and the popover the component renders passes no
+  `shiftIntoView`; the shortcut opens the expand dialog; with the inline
+  variant the panels render under the root in flow and no layer is
+  pushed; with the routing dropped the panel is the root's absolute
+  child and no layer is open; with the content wrapper's binding of the
+  bar's keydown handler dropped the shortcut opens nothing
+
+#### Scenario: The close paths under the engine
+
+- **WHEN** a panel is open with focus inside it and the card closes by
+  each path in turn: a pointerdown outside the card and the bar, Escape,
+  a focus move to an element outside the card, the bar and every layer,
+  a confirmed route change, and the component's own request (a value
+  applied, a filter saved, the value step's back); and, kept open, a
+  focus move from the card to the bar's input and a Tab on a bar
+  control, the last one included, with the card open; the document is
+  read at once and after the exit fade
+
+- **THEN** in every case the layer leaves the stack when the fade ends
+  and not before, the card's content is in place through the fade (the
+  engine's closing panel read in the document with its content inside
+  it), after the fade the card is gone, and wherever the close left
+  focus nowhere the bar's input holds it and the editing overlay stays
+  open; a focus move to the bar's input keeps the card open (from a
+  content control and from the engine's panel itself), and a Tab on a
+  bar control never enters the card (the browser's walk to the next
+  bar control), save the last control's, which enters it, as today;
+  with the content dropped at the close's start the card reads
+  emptied through the fade; with the component's own outside listener
+  put back a pointerdown inside the card closes it; with the bar's
+  guard dropped the focus move to the input closes the card and every
+  bar control's Tab enters it; with the guard stretched to the last
+  control its Tab no longer enters the card; the card's guard bound on
+  the content wrapper alone: the move from the engine's panel to the
+  input closes the card
+
+#### Scenario: A panel takes another's place
+
+- **WHEN** the picker is open with focus in its search and a field token
+  is clicked (the pointer's focus move to the bar is no leave; the
+  switch's own re-assertion starts the exit the retake cancels), alike
+  when the card is closing on an Escape and a field token is clicked
+  inside the exit fade's span (an exit already started), and alike when
+  the add action or the save action is clicked while the value step is
+  open; the card is read at once, after the exit fade's span and after
+  the enter motion
+
+- **THEN** the card stays open with the new panel's content in it (the
+  value step, the picker, the save form), one layer is in the stack
+  throughout, the editing overlay stays open, the engine's exit never
+  completes, and focus holds the new panel's landing (the picker's
+  search, the save form's name field); with the reopening dropped the
+  new panel closes when the fade ends; with the landing left to the
+  content's mount focus reads on the engine's panel after the switch
+
+#### Scenario: The card under the keyboard contract
+
+- **WHEN** the picker is open in a real browser with focus in its search
+  and the reader Tabs from its last control, Shift+Tabs from its first,
+  and presses Escape with focus in the picker
+
+- **THEN** Tab out of the end closes the card and lands on the first
+  tabbable element after the filter's root in document order (the run
+  view's tags menu among them), Shift+Tab out of the start and Escape
+  close it and return focus to the bar's input, and the editing overlay
+  stays open; with the engine's focus return left to the root (a
+  container that takes no focus) the input reads unfocused after the
+  close and the overlay collapses

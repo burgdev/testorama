@@ -1,0 +1,286 @@
+# Security gates (openspec: add-security-gates SG-1).
+#
+# Three tiers:
+#   PR/push (BLOCKING) - `just security` (the same aggregate lanes run:
+#     govulncheck-reachable, osv npm HIGH+, gitleaks, semgrep ERROR tier,
+#     zizmor, pnpm audit HIGH+, license gates) + dependency-review.
+#     SG-3 appends the tenancy/role matrices to the gates job.
+#   nightly (REPORT-ONLY) - Trivy image + config scans (SARIF uploads).
+#     SG-4 adds the fuzz job, SG-5 the ZAP API scan - both shipped
+#     disabled (`if: false`) so the tier structure exists from day one.
+#   weekly (REPORT-ONLY)  - CodeQL (go + javascript-typescript,
+#     security-extended; also runs on PRs) and OpenSSF Scorecard.
+#
+# Conventions (mirrors ci.yaml): actions pinned to commit SHAs with
+# version comments, minimal permissions, persist-credentials: false.
+# `just security` must stay the single entry point - CI never re-shells
+# the scanners (design D1).
+name: security
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # nightly tier (trivy) - 03:23 UTC, off the top of the hour
+    - cron: '23 3 * * *'
+    # weekly tier (codeql + scorecard) - Sundays 04:31 UTC
+    - cron: '31 4 * * 0'
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── PR/push tier (blocking) ────────────────────────────────────────
+  gates:
+    name: just security (all gates)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.27.5'
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3 - - caching intentionally NOT enabled (zizmor cache-poisoning)
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '24'
+      - name: Install just (dispatcher entry)
+        run: >-
+          curl -fsSL
+          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          | sudo tar xz -C /usr/local/bin just
+      - name: Install pinned scanners (justfile security section, D2)
+        run: just security-setup
+      - name: Web deps (pnpm licenses gate reads node_modules)
+        run: just web install
+      # One command, every gate, summary per gate (same as lanes run).
+      # First-run triage (gosec/semgrep/zizmor/govulncheck-reachable
+      # findings) is tracked in openspec/changes/add-security-gates -
+      # HIGH/CRITICAL are fixed before merge, the rest get justified
+      # inline suppressions.
+      - name: Run all security gates
+        run: just security
+
+  dependency-review:
+    name: dependency review (HIGH+ advisories, license denylist)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # Probe whether the repository has Dependency graph + GHAS enabled
+      # (private repos require the owner's repository setting). Report-only
+      # skip on 403/404 with a named notice; any other status proceeds so
+      # enabled repos still gate and transient errors fail closed.
+      - name: Probe dependency-graph availability
+        id: probe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${REPO}/dependency-graph/compare/${BASE}...${HEAD}")
+          echo "dependency-graph compare probe HTTP status: $code"
+          if [ "$code" = "403" ] || [ "$code" = "404" ]; then
+            echo "::notice::Skipping dependency review (HTTP $code): Dependency graph with GitHub Advanced Security is not enabled on this repository (report-only until enabled by the owner)."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+      # v5.0.0 - fails the PR on HIGH+ advisories in the diff and on
+      # new copyleft dependencies; comments the added-dependency list
+      # (task 7.3). The judgment criteria live in
+      # DEVELOPMENT.md; this is the mechanical tier.
+      - name: Dependency review
+        if: steps.probe.outputs.available == 'true'
+        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high
+          deny-licenses: >-
+            AGPL-3.0, AGPL-3.0-only, GPL-2.0, GPL-2.0-only, GPL-3.0,
+            GPL-3.0-only, LGPL-2.1, LGPL-3.0, SSPL-1.0
+          comment-summary-in-pr: always
+
+  # ── nightly tier (report-only) ────────────────────────────────────
+  trivy:
+    name: trivy (image + config, SARIF)
+    if: github.event_name == 'schedule' && github.event.schedule == '23 3 * * *'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # checkout
+      security-events: write # upload trivy SARIF to code scanning
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Build the image (as shipped)
+        run: docker build -t testorama:scan .
+      # report tier: findings land in code scanning, the job itself
+      # does not fail (design: Trivy never blocks)
+      - name: Trivy image scan (HIGH+, SARIF)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: testorama:scan
+          severity: HIGH,CRITICAL
+          format: sarif
+          output: trivy-image.sarif
+          exit-code: '0'
+          ignore-unfixed: true
+      - name: Trivy config scan (Dockerfiles + compose examples, SARIF)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          format: sarif
+          output: trivy-config.sarif
+          exit-code: '0'
+      - name: Upload image SARIF
+        uses: github/codeql-action/upload-sarif@52cf1852265d99e9bea071b03366fc777a602909 # codeql-bundle-v2.27.4 (action v3.29.x)
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image
+      - name: Upload config SARIF
+        uses: github/codeql-action/upload-sarif@52cf1852265d99e9bea071b03366fc777a602909 # codeql-bundle-v2.27.4 (action v3.29.x)
+        with:
+          sarif_file: trivy-config.sarif
+          category: trivy-config
+
+  # SG-4 (fuzz targets) enables this job: set the repo variable
+  # NIGHTLY_FUZZ=true (or wire the schedule gate directly).
+  # `just _sec-fuzz` lands with the targets.
+  fuzz:
+    name: nightly fuzz (SG-4 - disabled until targets land)
+    if: vars.NIGHTLY_FUZZ == 'true' && github.event_name == 'schedule' && github.event.schedule == '23 3 * * *' 
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: echo "enabled by add-security-gates SG-4 together with just _sec-fuzz"
+
+  # SG-5 (DAST) enables this job: `just _sec-dast` starts the demo
+  # server, mints a PAT and runs the ZAP API scan from
+  # api/openapi-v1.json. The image must be pinned BY DIGEST (design D2)
+  # - resolve `ghcr.io/zaproxy/zaproxy:stable` when the slice lands.
+  zap:
+    name: nightly ZAP API scan (SG-5 - disabled until _sec-dast lands)
+    if: vars.NIGHTLY_ZAP == 'true' && github.event_name == 'schedule' && github.event.schedule == '23 3 * * *' 
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: echo "enabled by add-security-gates SG-5 together with just _sec-dast"
+
+  # ── weekly tier (report-only) ─────────────────────────────────────
+  codeql:
+    name: codeql (${{ matrix.language }}, security-extended)
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'push' ||
+      (github.event_name == 'schedule' && github.event.schedule == '31 4 * * 0')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # required by github/codeql-action/analyze (get-a-workflow-run)
+      contents: read # checkout
+      security-events: write # REQUIRED for this job only (CodeQL SARIF)
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [go, javascript-typescript]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # Probe whether code scanning (GitHub Advanced Security) is enabled
+      # on this repository (private repos require the owner's repository
+      # setting). Report-only skip on HTTP 403 or 404 (except 404 "no
+      # analysis found", which means code scanning IS enabled with zero
+      # analyses uploaded yet); proceed on 200 and on unexpected errors
+      # so enabled repos scan normally and transient errors fail closed.
+      - name: Probe code-scanning availability
+        id: probe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          resp=$(curl -sS -w '\n%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${REPO}/code-scanning/alerts?per_page=1")
+          code=${resp##*$'\n'}
+          body=${resp%$'\n'*}
+          echo "code-scanning alerts probe HTTP status: $code"
+          if [ "$code" = "403" ]; then
+            echo "::notice::Skipping CodeQL (HTTP $code): GitHub Advanced Security / code scanning is not enabled on this repository (report-only until enabled by the owner)."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          elif [ "$code" = "404" ] && ! printf '%s' "$body" | grep -qi "no analysis found"; then
+            echo "::notice::Skipping CodeQL (HTTP $code): GitHub Advanced Security / code scanning is not enabled on this repository (report-only until enabled by the owner)."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        if: steps.probe.outputs.available == 'true'
+        with:
+          go-version: '1.27.5'
+      # security-extended queries; data-flow (taint) analysis on top
+      # of the semgrep PR tier. Report-only: findings go to code
+      # scanning, PRs are not blocked by CodeQL.
+      - name: Initialize CodeQL
+        if: steps.probe.outputs.available == 'true'
+        uses: github/codeql-action/init@52cf1852265d99e9bea071b03366fc777a602909 # codeql-bundle-v2.27.4 (action v3.29.x)
+        with:
+          languages: ${{ matrix.language }}
+          queries: security-extended
+          config-file: ./.github/codeql/codeql-config.yml
+      - name: Perform CodeQL Analysis
+        if: steps.probe.outputs.available == 'true'
+        uses: github/codeql-action/analyze@52cf1852265d99e9bea071b03366fc777a602909 # codeql-bundle-v2.27.4 (action v3.29.x)
+        with:
+          category: '/language:${{ matrix.language }}'
+
+  scorecard:
+    name: opensf scorecard (SARIF)
+    if: github.event_name == 'schedule' && github.event.schedule == '31 4 * * 0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # checkout (full history for provenance checks)
+      security-events: write # scorecard SARIF to code scanning
+      id-token: write # scorecard publishes results (public repo)
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 - - full history for scorecard provenance checks
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # report-only
+      - name: Run analysis
+        uses: ossf/scorecard-action@fa7117db83c52d787ae5a89f350999701505d78e # v2.5.0
+        with:
+          results_file: scorecard.sarif
+          results_format: sarif
+          publish_results: true
+      - name: Upload SARIF
+        uses: github/codeql-action/upload-sarif@52cf1852265d99e9bea071b03366fc777a602909 # codeql-bundle-v2.27.4 (action v3.29.x)
+        with:
+          sarif_file: scorecard.sarif
+          category: ossf-scorecard

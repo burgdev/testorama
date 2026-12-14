@@ -1,0 +1,1001 @@
+# design-system Specification (delta)
+
+## ADDED Requirements
+
+### Requirement: The page anatomy has four archetypes and the Settings family
+
+The page anatomy SHALL define four archetypes (List, Workspace,
+Detail, Board) plus the Settings family. Test runs, Milestones,
+Projects, Dashboards-manage, the dashboards landing when a project has
+no board (`DashboardsLanding.vue`), Storage and Space SHALL be Lists.
+The report, Cases, Defects and every compare mode SHALL be Workspaces.
+Case detail, defect detail and case metrics SHALL be Details. The
+dashboard board and its edit route SHALL be the Board. Settings and
+Preferences SHALL be the Settings family. The anatomy SHALL be written
+in DESIGN.md as its "Page anatomy" section (one paragraph per
+archetype, the primitives named in their order, the member table).
+
+#### Scenario: A List renders in the List order
+
+- **WHEN** Test runs renders after its lane
+- **THEN** the page shows `TorPageHeader`, then `TorFilterBar`, then
+  the body (a table at 1024 and up, `TorListRow` rows below 1024),
+  and the states (`TorSkeleton`, `TorEmptyState`, `TorErrorState`)
+  come from the page state ladder
+
+#### Scenario: The Board keeps its tabs above the title
+
+- **WHEN** the dashboard board renders after its lane
+- **THEN** the tab strip sits above the `TorPageHeader`, which sits
+  above the `TorFilterBar`, which sits above the widget grid; the
+  title is never rendered by the shell above a persistent strip
+
+#### Scenario: DESIGN.md carries the anatomy
+
+- **WHEN** the change lands its first lane
+- **THEN** `DESIGN.md` has a "Page anatomy" section naming the four
+  archetypes, the Settings family, the primitives in order and the
+  member table, with no token value retyped
+
+### Requirement: The Workspace right pane never outranks the page h1
+
+A Workspace's page h1 SHALL be a `TorPaneHeader` level 1 (the left
+pane's title in the report, Cases and Defects; the header leading the
+split in the compare modes). In the list-selection Workspaces (Cases,
+Defects) the right pane's title SHALL be a `TorPaneHeader` level 2
+that is never larger than the h1 and never repeats the h1's title or
+count. The kept parity sites are named and SHALL NOT be swapped: the
+report's overview title (`RunOverviewView.vue`'s `.ov-title`) and the
+compare modes' pair header (`report/compare/PairHeader.vue`, the pair's
+own anatomy).
+
+#### Scenario: The Cases overview after its lane
+
+- **WHEN** Cases renders with nothing selected
+- **THEN** the left pane's "Test cases" is the page h1 at the level-1
+  rule, the right pane's heading is a level-2 header at the same or a
+  smaller size, and no "Test cases" title or "42 test cases" count
+  renders in the right pane
+
+#### Scenario: The Defects overview after its lane
+
+- **WHEN** Defects renders with a defect selected after its lane
+- **THEN** the overview's title is a level-2 header at the same or a
+  smaller size than the page h1 "Defects", and no "Defects" title or
+  count repeats in the right pane
+
+#### Scenario: The report's panes
+
+- **WHEN** the report renders (bare or under the shell)
+- **THEN** the left pane's run title is the page h1, and the overview's
+  own title is a kept parity site: not swapped by lane E and never a
+  law finding; its parity is lane E's to check against the awesome
+  pair and to write up (design 9's ruling, task 4.E)
+
+### Requirement: The Workspace right pane is a sheet below 1024, never a stack
+
+A Workspace's right pane SHALL open as a `TorSheet` over the list
+below 1024 (the compact and narrow tiers: L8's 640 and 1023 lines)
+and SHALL NOT stack under the list in the same scroll. A fresh selection
+SHALL open the sheet; closing it SHALL return to the list with its
+scroll position. From 1024 the split stands as today.
+
+#### Scenario: Defects at 390 after its lane
+
+- **WHEN** the registry renders at 390 and a row is selected
+- **THEN** the detail opens as the sheet over the list; the list and
+  the overview never render stacked in one scroll, and closing the
+  sheet shows the list where it was
+
+#### Scenario: Cases at 820
+
+- **WHEN** Cases renders at 820 and a case is selected
+- **THEN** the detail is the sheet, as it is today
+
+### Requirement: Members of one archetype share the slot primitives and keep their row orders
+
+Members of one archetype SHALL use the same header, filter-bar,
+row-slot and count primitives. Each surface's row order SHALL stay its
+recorded ruling: `TorListRow` is a slot container with no fixed order,
+and the defect row keeps its id-first, title-second order
+(`RegistryRow.vue`, "OWNER RULING 2").
+
+#### Scenario: Two Workspaces side by side
+
+- **WHEN** Cases and Defects render side by side in one sheet after
+  their lanes
+- **THEN** both pane heads are `TorPaneHeader`, both filter bars are
+  `TorFilterBar` with one `TorFilter`, both row lists are
+  `TorListRow`, and the defect rows still read id first and title on
+  the second line while the case rows read status, index, title
+
+### Requirement: TorPageHeader
+
+`ui/TorPageHeader.vue` SHALL render a page header with exactly one h1
+at `--tor-text-xl`/600/`--tor-tracking-tight`. It SHALL take props
+`title`, `count` (`{ n, noun }`, rendered "n noun" through one
+pluralize helper), `meta` (a `TorMetaLine` pass-through) and `level`
+(1 by default), and slots `nav` (above the title), `actions` (the
+primary action first, then `TorToolbarMore`; right-aligned; wrapping
+under the title below 1024) and `description` (one line). It SHALL own
+the page-title rule and the spacing below the header; no other file
+SHALL copy the rule. The count SHALL read `--tor-text-sm` on the
+secondary text color with `.tor-nums`.
+
+#### Scenario: The count pluralizes
+
+- **WHEN** a List renders `count="{ n: 7, noun: 'test run' }"` and
+  another `count="{ n: 0, noun: 'test run' }"`
+- **THEN** the headers read "7 test runs" and "0 test runs" in the
+  count line under the title
+
+#### Scenario: The actions wrap on a phone
+
+- **WHEN** the header renders at 390 with a primary action and a
+  `TorToolbarMore`
+- **THEN** the actions sit under the title, right-aligned, and the
+  title stays on one line or ellipsizes, never beside them
+
+#### Scenario: The styleguide shows it
+
+- **WHEN** `/_styleguide?s=TorPageHeader` opens in either theme
+- **THEN** the section renders the header with a count, a primary
+  action, a description and a more menu, and L9 finds its chapter
+
+### Requirement: TorPaneHeader
+
+`ui/TorPaneHeader.vue` SHALL render a pane's title as a `TorPaneHeader`
+at `--tor-text-md`/600 on both levels: level 1 renders the page h1,
+level 2 an h2 of the same size, never larger. It SHALL take props
+`title`, `level`, `count`, `back` (`{ label, to }`, a `RouterLink`
+reading "‹ label") and `live` (the one `TorLiveDot`), a slot `nav` and
+a slot `actions` holding at most one `TorToolbarMore`. At level 1 it
+SHALL render TWO rows, the master's form: the top row (`back` and `nav`
+at the left, a spacer, the `TorLiveDot` and `actions` at the right)
+and the title row beneath (the h1 with its count); an empty `nav`
+SHALL render nothing, so a pane with no back link and no verb leads
+with nothing. At level 2 it SHALL render the one title row. Cases'
+"Flat" control is the Group by control, so it SHALL leave the pane
+head for the `TorFilterBar`'s `quick` slot at every tier (reading
+"Group by: Flat" or "Group by: By package"), and its "Show hidden"
+toggle SHALL stay on the top row in `actions` (at the wide tiers
+beside the live dot; the one item of the top row's `TorToolbarMore` at
+the compact tier). Defects SHALL adopt the two rows (task 2.B): its
+live dot, expand and more controls on the top row, which leads with
+nothing, and the h1 with its count on the title row. The Settings
+family's topic headings SHALL use level 2 (an h2 above the `TorSection`
+sub-sections).
+The header SHALL take `meta` (the rows' text and task 2.B read count and meta) and its `level` SHALL be required (a pane header has no natural level); at level 2 a set live dot SHALL sit in the title row, one row staying one (ruled at the first landing).
+
+#### Scenario: The two rows across the Workspaces
+
+- **WHEN** the report, Cases and Defects render their level-1 headers
+  side by side after their lanes
+- **THEN** each h1 sits at the same y under a top row holding the live
+  dot and the controls; Cases' Group by control reads in its
+  `TorFilterBar`'s `quick` slot and its "Show hidden" toggle on the
+  top row; Defects' top row leads with nothing and its count sits with
+  the h1
+
+#### Scenario: The back slot
+
+- **WHEN** a compare mode renders its header with `back="{ label: 'Run
+  report', to: … }"`
+- **THEN** a link reading "‹ Run report" leads the header, and
+  activating it lands on the run's report
+
+#### Scenario: Level 2 is never larger
+
+- **WHEN** a split renders a level-1 and a level-2 `TorPaneHeader`
+- **THEN** both titles compute the same font size and weight, the
+  level-2 element is an `h2`, and the level-2 header holds no
+  `TorLiveDot` unless `live` is set
+
+#### Scenario: A Settings topic
+
+- **WHEN** Preferences renders its Appearance topic after lane F
+- **THEN** the topic's heading is a level-2 `TorPaneHeader` (an h2 at
+  md/600) above its `TorSection` row groups
+
+### Requirement: TorDetailHeader
+
+`ui/TorDetailHeader.vue` SHALL render a detail's header: the back link
+("‹ `<Parent page name>`", the plural for an entity list: "‹ Test cases",
+"‹ Defects"), the title (h1 at the level-1 rule, h2 at
+`--tor-text-md`/600 when `level` is 2), the entity id through
+`TorEntityId` (`variant="chip"`, the full id in `title`) when `id`
+and `kind` are given, a compact `TorStatusChip` inline after the title
+when `status` is given (the lowercase palette word), and slots `meta`
+(a `TorMetaLine`), `actions` (one primary, then `TorToolbarMore`) and
+`tabs`.
+
+#### Scenario: Case detail shows its id
+
+- **WHEN** case detail renders with `kind="case"` and the case's id
+- **THEN** the header shows `CASE-` plus the last 7 characters of the
+  id in a chip whose `title` carries the full id, and no raw `fn:`
+  hash or full name renders as the id line
+
+#### Scenario: The chip is inline and lowercase
+
+- **WHEN** a detail header renders `status="{ key: 'failed' }"`
+- **THEN** a compact chip reading "failed" sits inline after the title
+
+### Requirement: TorFilterBar
+
+`ui/TorFilterBar.vue` SHALL render the filter rows in the order
+search, quick, status: the `search` slot (exactly one `TorFilter`) on
+a 32px row (`--tor-control-h`) with `--tor-filter-gap`, then the
+`quick` slot, then the `status` slot (`TorStatusCounts`). An empty slot
+SHALL render no row. Below 1024 the rows SHALL wrap per the filter
+geometry.
+The bar SHALL take `label`, the `role="search"` landmark's name, and in development SHALL echo L29 by counting the filter roots in its search slot and warning naming the law (ruled at the first landing).
+
+#### Scenario: The report's order
+
+- **WHEN** a Workspace renders its `TorFilterBar` with all three slots
+- **THEN** the search field is the first row under the pane head, the
+  quick chips the second, the counts the third
+
+#### Scenario: An empty status slot
+
+- **WHEN** a List renders a `TorFilterBar` with no `status` slot
+- **THEN** no counts row renders and the body follows the search row
+
+### Requirement: TorListRow
+
+`ui/TorListRow.vue` SHALL be a slot container (`status`, `id`,
+`title`, `meta`, `counts`, `actions`) with no fixed order and no fixed
+line form: the host decides the order AND assigns each slot to a line
+(one line or two, at every tier; the chapter names the binding). It
+SHALL take props `selected` (the shared `.tor-row-on` band and the 2px
+inset accent in `--tor-row-accent`), `href` (the row is the link; ids
+inside are `action="none"`), `dense`, and `as` (`li` by default; `tr`
+renders the slots as `td` cells). A List table's `as="tr"` row SHALL
+read `--tor-row-height` on one line at 1024 and up, and below 1024 the
+List table's body SHALL render as the two-line form (status, title and
+meta on the first line; counts and chips on the second; hairline
+separators; no horizontal scroll): this tier switch is the List
+tables' only. A Workspace row (`as="li"`, the default) SHALL keep its
+host's line form at every tier and SHALL NOT switch. No host file
+SHALL set its rows' height by a rule of its own: L30's CSS arm
+forbids redeclaring `--tor-row-height` and declaring `.tor-row-on`
+outside `ui/`, anywhere in the reach (the arm is reach-wide; only the
+structural arm reads the row files), and the two-line height is the primitive's, carried
+as the chapter names (a floor of 36px, the Cases row's; a taller
+two-line row through a primitive-owned variant named in the chapter,
+the defect row's 52px and its 44px at 640 and below, the owner's ask
+9, `RegistryRow.vue:577`, `:880`, never a `min-height` in the host
+file, task 2.B's grep its gate). Its `meta` and `id` slots SHALL read
+`--tor-text-min`. It SHALL state BOTH heights in its chapter so a
+virtualized host passes the tier's value as `useVirtualList`'s
+`estimate`: the one-line height (`--tor-row-height`: 34px at the root,
+32px inside `.tor-type-v1`) and the two-line heights read from the
+Workspace rows today (the Cases row, `min-height` 36px with a measured
+pitch of 38px; the defect row, 52px above 640 and 44px at 640
+and below).
+The line mark SHALL be the `lines` recipe, one or two arrays of slot names in visual order, a slot left out following on line 1; the row SHALL carry `variant="tall"` (the defect row's 52px and its 44px at 640 and below, the chapter's variant), `separated` (the narrow List hairline), and under `as="tr"` a default slot for a table whose columns exceed the six names (ruled at the first landing).
+
+#### Scenario: A defect row keeps its order
+
+- **WHEN** `RegistryRow.vue` renders on `TorListRow` at 1440 and again
+  at 390
+- **THEN** the row reads the id chip first, then the state word, count
+  and age, with the title on the second line, as its recorded ruling,
+  on two lines at both widths (its line form is its host's)
+
+#### Scenario: The narrow form
+
+- **WHEN** a List body renders at 820 after its lane
+- **THEN** the table has become two-line rows: each reads status, title
+  and meta on the first line and the counts on the next, with a
+  hairline between rows and no horizontal scrollbar on the table's
+  container; the same table at 1440 reads one line at `--tor-row-height`
+
+#### Scenario: A Workspace row never switches
+
+- **WHEN** the Cases list and the registry render at 1440, 820 and 390
+  after their lanes
+- **THEN** their rows read two lines at every width (the name over the
+  `fn:` line; the id line over the title), and no tier changes their
+  line form
+
+#### Scenario: A table keeps its rows
+
+- **WHEN** a List renders its table at 1440 with `TorListRow as="tr"`
+- **THEN** the table keeps its `<tr>` semantics (arrow-key
+  navigation, the sortable headers) and its cells are the slot
+  components
+
+#### Scenario: A virtualized table keeps its window
+
+- **WHEN** Test runs' virtualized table renders below 1024 after its
+  lane
+- **THEN** the same `useVirtualList` window drives a `<ul>` of
+  two-line `TorListRow` rows at the narrow tier's `estimate`, the tier's
+  body mounted alone, and the mounted row count stays near the
+  viewport's (the list is never un-virtualized)
+
+### Requirement: TorSection
+
+`ui/TorSection.vue` SHALL render a section with one heading case: an
+h3 at `--tor-text-sm`/600, sentence case, never uppercased in the
+source. It SHALL take props `title`, `count` (a muted `.tor-nums`
+badge after the label; `0` renders nothing) and `card` (false by
+default: a card frame only where the section is a unit), and slots
+`aside` (the action) and the body.
+
+#### Scenario: The stray count retires
+
+- **WHEN** `ResultDefectLinks.vue` renders its section through
+  `TorSection` with no linked defects
+- **THEN** the heading reads "Latest failure in ci-nightly#1" with no
+  "0" after it
+
+#### Scenario: No uppercase section heading
+
+- **WHEN** case detail renders its sections after its lane
+- **THEN** "Description", "Last 3 runs" and "History" render as
+  sentence-case `TorSection` headings, and no section heading carries
+  `text-transform: uppercase`
+
+### Requirement: Every filter renders inside its surface's TorFilterBar
+
+Every filter SHALL render inside its surface's `TorFilterBar`. The app
+top bar SHALL render no `TorFilter`, and the route meta key
+`filterable` SHALL be retired. The removal and the Test runs
+`TorFilterBar` SHALL land in one commit, so no commit shows two
+filters or none.
+
+#### Scenario: Test runs at 390
+
+- **WHEN** Test runs renders at 390 after lane P
+- **THEN** the top bar is one row on every page, and the filter is the
+  first row under the Test runs header, bound to `?filter=` and
+  `?saved=` as before
+
+#### Scenario: No commit in between
+
+- **WHEN** the history of lane P is read
+- **THEN** one commit removes `App.vue`'s `TorFilter` and
+  `meta.filterable` and mounts the `TorFilterBar` in
+  `TestRunsView.vue`; its parent shows the top bar's filter and its
+  child the page's, never both and never neither
+
+### Requirement: List tables below 1024 render as TorListRow rows
+
+Below 1024 the body of a List SHALL render as `TorListRow` rows
+(status, title and meta on the first line; counts and chips on the
+second; hairline separators; no horizontal scroll). A table with a
+pinned identity column SHALL NOT render below 1024; `useStickyColumns`
+and the edge fade SHALL be removed if no table keeps them. From 1024
+the `testruns_view` preference SHALL choose table or cards as today. A
+virtualized table SHALL keep its window below 1024 (the tier's row
+height as `useVirtualList`'s `estimate`, never un-virtualized).
+
+#### Scenario: Test runs at 390 after its lane
+
+- **WHEN** Test runs renders at 390
+- **THEN** the runs read as two-line rows with the verdict, the run
+  name, the started time, the totals and the triage chips all visible
+  without a sideways scroll, and no column is clipped at the edge
+
+#### Scenario: The preference keeps applying from 1024
+
+- **WHEN** the owner picked Cards and renders Test runs at 1440
+- **THEN** the runs render as `TestRunCard` tiles as today, and at
+  820 they render as `TorListRow` rows whatever the preference
+
+#### Scenario: The sticky columns retire
+
+- **WHEN** no List table keeps a pinned identity column
+- **THEN** `web/src/composables/useStickyColumns.ts` and its edge fade
+  are deleted, and `grep -r useStickyColumns web/src` finds nothing
+
+### Requirement: The anatomy laws are scoped to migrated views
+
+The laws L26 to L36 SHALL be registered in `web/tests/designLaw/laws.ts`
+as `ANATOMY_LAW_IDS`, exported beside `LAW_IDS`; `LAW_IDS` SHALL stay
+L1 to L25, so the shrink-only ratchet loop never iterates the anatomy
+laws and the gate's SEED mode writes nothing for them. A separate
+block SHALL scan them over the files listed in
+`web/tests/designLaw/migratedViews.ts`: `MIGRATED_VIEWS` (the routed
+view files on the anatomy, each entry with its `rows`, the files that
+render its list rows, read by L30's structural arm only), `ANATOMY_EXEMPT` (the deliberate non-pages,
+each with its reason) and `KEPT_FILES` (the files inside a zone that no
+anatomy law reads, each with its reason: the Allure parity internals of
+`report/**` by name, `report/ResultDefectsTab.vue`,
+`report/RunOverviewView.vue`, and
+`defects/compare/CompareFilterBar.vue`). `MIGRATED_VIEWS` SHALL only
+grow: a lane SHALL add its views in the same commit that puts them on
+the anatomy, and the gate SHALL fail when a path leaves the list. The
+base SHALL be the branch the lanes land on (`@{u}` when set, else the
+constant `origin/design-testorama-allure-architecture`, its reason
+recorded beside it: `origin/main` sits at the Initial commit, where
+the list does not exist), read by one `git show <base>:<path>` and
+compared by a pure exported function, `missingSince(baseText,
+workingText)`, unit-tested with injected lists. Where the base cannot
+be read or the list is absent at it, the check SHALL print that it was
+skipped, never green, and the closeout equality SHALL still hold. The
+violator lists (`known/<slice>.json`) SHALL
+carry no entry for L26 to L36, and the anatomy block SHALL assert zero
+waivers (`waivedCountOf(law, reach) === 0`): a `design-law-ok L2x`
+comment SHALL fail by construction. The reach of a law SHALL be the
+migrated view's own file plus every `web/src/components/**` file its
+zone's block in `zones.md` names, `ui/` excepted, minus `KEPT_FILES`.
+Every law SHALL have a two-sided fixture test that pins its licensed
+set. At closeout the gate SHALL assert that the `MIGRATED_VIEWS` paths
+plus the `ANATOMY_EXEMPT` paths equal the set of page views (every
+`web/src/views/*.vue` file plus every routed component outside
+`views/`, derived from `web/src/router/routes.ts`'s imports rather
+than named: today `components/dashboards/BoardWidgetView.vue`), each in
+exactly one list; until then it SHALL print the missing views as the
+change's open tasks.
+
+#### Scenario: A view joins the list
+
+- **WHEN** lane A1 lands Test runs on the anatomy and lane A1b lands
+  Milestones
+- **THEN** the same commits add `web/src/views/TestRunsView.vue` and
+  `web/src/views/MilestonesView.vue` to `MIGRATED_VIEWS`, and the gate
+  scans their zones' files under L26 to L36
+
+#### Scenario: The list never shrinks
+
+- **WHEN** a commit removes a path from `MIGRATED_VIEWS` without
+  adding it back
+- **THEN** the growth check, reading the base's list (`@{u}` where it
+  holds the list: the first lane where it does is A1, whose gate runs
+  this oracle first), fails naming the path (a rename is a removal and
+  an addition in one commit, its reason in the message); where the
+  list is absent at the base the check prints skipped, never green
+
+#### Scenario: The comparison is pure
+
+- **WHEN** P's unit test passes `missingSince` a base list and, in
+  turn, a working list lacking one of its paths, one grown by a path,
+  one equal to it and one renamed (a path gone, a path added)
+- **THEN** the first names the path and the other three return
+  nothing, with no git read involved
+
+#### Scenario: The violator lists stay empty
+
+- **WHEN** a migrated view violates L28
+- **THEN** the gate fails naming the file and the law, no
+  `known/<slice>.json` may list it, and a `design-law-ok L28` comment
+  turns the zero-waiver assertion red
+
+#### Scenario: The ratchet loop skips them
+
+- **WHEN** the gate runs with every view still unmigrated and SEED
+  mode is on
+- **THEN** the L1 to L25 ratchet run is unaffected, the anatomy block
+  scans only the listed views' reach, and no `known/<slice>.json`
+  gains an L26 to L36 entry
+
+#### Scenario: A kept file is never scanned
+
+- **WHEN** DefectsView is listed and `components/defects/compare/CompareFilterBar.vue`
+  renders a `TorFilter` outside a `TorFilterBar`
+- **THEN** L28 does not flag it (the file is in `KEPT_FILES` with its
+  reason), while `RegistryLane.vue` in the same zone is scanned
+
+#### Scenario: The closeout
+
+- **WHEN** task 5 asserts the list
+- **THEN** `MIGRATED_VIEWS` plus `ANATOMY_EXEMPT` equals every file
+  under `web/src/views/` plus every routed component `routes.ts`
+  imports from outside `views/` (`BoardWidgetView.vue` today), each in
+  exactly one list, the growth check is green against the base (`@{u}`
+  when set, else the constant), and the gate's missing list is empty
+
+### Requirement: Law L26, one header per migrated routed view
+
+Every migrated routed view SHALL render exactly one of `TorPageHeader`,
+`TorPaneHeader` level 1, `TorDetailHeader` level 1 or
+`TorResourceState` as its page header. The scan SHALL count the header
+tags at level 1 over the view's whole reach (the view file and its
+zone's components), never the view file alone: the page h1 of a
+Workspace may live in a zone component (`RegistryLane.vue`,
+`CompareShell.vue`), and a level-2 header (`level="2"`) SHALL NOT
+count.
+
+#### Scenario: A planted violation fails red
+
+- **WHEN** a scratch copy of a migrated view's reach renders a
+  `TorPageHeader` and a second `TorDetailHeader` at level 1 (in the
+  view or in a zone component)
+- **THEN** `designSystemLaw.spec.ts` fails under L26 naming the file,
+  and the unmodified tree passes
+
+#### Scenario: A resource-state page passes
+
+- **WHEN** `NotFoundView.vue` renders `TorResourceState` alone and is
+  listed in `MIGRATED_VIEWS`
+- **THEN** L26 passes
+
+#### Scenario: A zone component's h1 counts
+
+- **WHEN** `DefectsView.vue` is listed and its `RegistryLane.vue`
+  renders the one `TorPaneHeader` level 1 while the overview renders a
+  level-2 header
+- **THEN** L26 counts exactly one and passes
+
+### Requirement: Law L27, no hand page-title rule outside ui/
+
+A page-title rule SHALL NOT be declared outside `web/src/components/ui/`
+in the reach of a migrated view on an `h1` selector or a title-named
+class (`.title*`, and any class ending in `-title`: `.ov-title`,
+`.rl-title`, `.csh-title`, `.cv-title`): `font-size:
+var(--tor-text-(xl|md))` together with `font-weight: 600` is the rule.
+The bare `h2` SHALL NOT be in the grammar: Preferences' row-group
+headings are `h2` at md/600 and are not page titles. The `.*-title`
+arm matches three non-page titles, each named: `PreferencesView.vue`'s
+`.rail-title` (the rail's copy of the page name, retired by lane F:
+the h1 names the page), `MetricHistoryPanel.vue`'s `.plot-title` (an
+h3, moved onto `TorSection` by lane C) and
+`components/dashboards/DashboardRuntime.vue`'s `.focus-title` (the
+single-widget focus mode's own title, a widget's name: licensed by
+file in the fixture, since the rule is right for it and it is no
+page's title). Five more rules the arm catches at `--tor-text-md`/600
+SHALL each be retired by a named header swap, named in the design's
+inventory (design 3, row L27): `RegistryLane.vue`'s `.rl-title` (lane
+B), `CasesView.vue`'s `.title` and `CaseMetricsView.vue`'s `.cm-title`
+(lane A2), `CompareShell.vue`'s `.csh-title` and
+`TestRunCompareView.vue`'s `.cv-title` (lane D). Every lane with an
+L27 finding SHALL carry a red-first oracle for it in its task (B, C,
+D and E each gained one).
+
+#### Scenario: A planted violation fails red
+
+- **WHEN** a scratch copy of a migrated view keeps a `.title` rule at
+  `--tor-text-xl`/600, or `CaseOverview.vue` keeps its `.ov-title` at
+  `--tor-text-xl`/600
+- **THEN** the gate fails under L27 naming the selector, and the
+  primitive's own rule is never flagged
+
+#### Scenario: A look-alike passes
+
+- **WHEN** a migrated view declares `.title-note { font-size:
+  var(--tor-text-sm); font-weight: 600 }`, and a Preferences section
+  declares `h2 { font-size: var(--tor-text-md); font-weight: 600 }`
+- **THEN** L27 passes
+
+#### Scenario: A named non-page title passes
+
+- **WHEN** `DashboardBoardView.vue` is listed and
+  `DashboardRuntime.vue` keeps its `.focus-title` at md/600
+- **THEN** L27 passes for that file by name, while
+  `MetricHistoryPanel.vue`'s `.plot-title` fails until lane C moves it
+
+### Requirement: Law L28, a TorFilter sits inside TorFilterBar
+
+A `TorFilter` in the reach of a migrated view SHALL sit inside a
+`TorFilterBar`. The licensed sites, by file, are the dashboards edit
+surface's own pickers (`components/dashboards/DashboardSettingsPanel.vue`
+and `WidgetConfigPanel.vue`: a panel's search and a widget picker on
+`board-edit`, not a page's filter); the board's own filter
+(`DashboardFilterBar.vue`) SHALL sit inside a `TorFilterBar` in both
+view and edit mode. Kept files (`KEPT_FILES`) are outside the reach.
+
+#### Scenario: A planted violation fails red
+
+- **WHEN** a scratch copy of a migrated view mounts a `TorFilter`
+  directly in its header row
+- **THEN** the gate fails under L28 naming the file and line
+
+#### Scenario: The edit surface's pickers pass
+
+- **WHEN** `DashboardBoardView.vue` is listed and
+  `DashboardSettingsPanel.vue` renders its `TorFilter` with no
+  `TorFilterBar` ancestor
+- **THEN** L28 passes for that file by name, and fails for
+  `DashboardFilterBar.vue` the day its wrapper is removed
+
+#### Scenario: The top bar is no exception
+
+- **WHEN** `App.vue` is read after lane P
+- **THEN** it renders no `TorFilter` and reads no `filterable` meta (a
+  grep over the file finds neither), and L28's grammar carries no
+  top-bar exception (the reach rule covers views and their zones'
+  components; the shell's own removal is proven by the grep and by
+  the Test runs cells)
+
+### Requirement: Law L29, at most one TorFilter per TorFilterBar
+
+A `TorFilterBar` in the reach of a migrated view SHALL hold at most one
+`TorFilter`.
+
+#### Scenario: A planted violation fails red
+
+- **WHEN** a scratch copy of a migrated view fills a `TorFilterBar`'s
+  `search` slot with two `TorFilter` elements
+- **THEN** the gate fails under L29 naming the bar
+
+#### Scenario: The one bar passes
+
+- **WHEN** Defects renders one `TorFilter` with words and tokens in
+  its `TorFilterBar`
+- **THEN** L29 passes
+
+### Requirement: Law L30, list rows are TorListRow
+
+List rows in the reach of a migrated view SHALL be `TorListRow` (any
+`as`). A hand row root is the violation, structurally: a native `<tr>`,
+`<li>`, `<a>` or `<RouterLink>` carrying `v-for`, in one of the row
+files the view's `MIGRATED_VIEWS` entry names (`rows`), whose nearest
+list container is a `tbody`, `ul`, `ol` or an element with `role=list`,
+`tree`, `treegrid` or `table`, not inside a `TorListRow` (today's hand
+rows share no class: `crow`, `member`, `pcard`, bare `row`, a classless
+`<tr v-for>`). The structural arm SHALL read only those files, never
+the whole reach: the same element in the reach is also a combobox
+option, a tab, a palette tile, a chip, a form row or a sub-nav item
+(about seventy non-row sites in the zones to migrate). The nine row
+files SHALL be the ones the entries name: `TestRunTable.vue` and
+`runs/TestRunGroupedList.vue` (Test runs), `MilestonesTable.vue`
+(Milestones), `RegistryLane.vue` (Defects), and the view files
+`CasesView.vue`, `DashboardView.vue`, `DashboardsManage.vue`,
+`StorageView.vue` and `SpaceView.vue`; the thirteen native row tags in
+them today (the group rows and the nested case rows among them) are
+the design's inventory, each under a named task (design 3, row L30). A `<thead>`'s `<tr>` and the
+virtual window's spacer `<tbody>`s are not rows. No file outside
+`ui/` in the reach SHALL redeclare `--tor-row-height` or
+declare `.tor-row-on` (the CSS arm stays reach-wide).
+`report/TreeNodeRow.vue` is the exempt parity oracle (a kept file).
+
+#### Scenario: A planted violation fails red
+
+- **WHEN** a scratch copy of a migrated zone keeps a hand `<li v-for
+  class="member">` in a `<ul>`, or a classless `<tr v-for>` in a
+  `<tbody>`, with its own `border-bottom`
+- **THEN** the gate fails under L30 naming the file
+
+#### Scenario: A non-row list passes
+
+- **WHEN** a listed zone's combobox renders `<li v-for>` options, the
+  tab strip its own `<li>`s and a settings section its member list,
+  none in the entry's `rows`
+- **THEN** L30 passes for them, while the same element in a named row
+  file fails
+
+#### Scenario: A table passes
+
+- **WHEN** a migrated List table renders `<TorListRow as="tr">` per
+  row over a virtual window with spacer `<tbody>`s
+- **THEN** L30 passes, and neither the `<thead>` nor the spacers are a
+  violation
+
+#### Scenario: The parity row passes
+
+- **WHEN** the report is listed and `report/TreeNodeRow.vue` renders its
+  tree rows
+- **THEN** L30 does not flag it (the file is kept, with its reason)
+
+### Requirement: Law L31, a TorDetailHeader passes its entity id
+
+A `TorDetailHeader` whose subject has an entity id SHALL pass `id`
+(and `kind`), in the reach of a migrated view, so `TorEntityId`
+renders the short form with the full id in `title`.
+
+#### Scenario: A planted violation fails red
+
+- **WHEN** a scratch copy of case detail renders a `TorDetailHeader`
+  with a title but no `id`
+- **THEN** the gate fails under L31 naming the file
+
+#### Scenario: The id renders
+
+- **WHEN** case detail passes `id` and `kind="case"`
+- **THEN** the header shows `CASE-887F608` with the full id in
+  `title`, and L31 passes
+
+### Requirement: Law L32, section headings are TorSection
+
+Section headings in a migrated detail body SHALL be `TorSection`. No
+`text-transform: uppercase` SHALL be declared outside
+`web/src/components/ui/` in the reach, except on the licensed set the
+fixture pins, by form or by file. By form: a `.tor-eyebrow` selector
+(the one licensed uppercase style in `base.css`, not a section
+heading), a `th` or `[role=columnheader]` selector (the tables' column
+heads), the strip's More menu's group headings (`DashboardTabs.vue`),
+and a label at `--tor-text-2xs` or `--tor-text-xs` with
+`--tor-tracking-caps` (the `settings/GlobalSettingsSection.vue` form;
+the fixture SHALL key the form on size and tracking, never on the text
+colour: a secondary label and a rule declaring no colour both pass).
+By file: the four compare label files (`report/compare/AttachmentPairView.vue`,
+`AttachmentsSection.vue`, `ChangeList.vue`, `TextCompare.vue`: five
+uppercase rules at `--tor-text-min`, the pair anatomy's own), the two
+`.origin-chip` files (`analytics/MilestoneSourcesCard.vue` and
+`settings/RequirementsSourcesSection.vue`: an origin badge, not a
+section heading, 2xs and uppercase with no caps tracking, so the form
+does not pass it) and the report's view file (`views/TestRunReportView.vue`:
+its own two rules at `--tor-text-min`, `.rp-rtests-h` and the
+element-less `.rp-defect-state`, the report's internals, which lane E's
+four swaps leave alone). The four hand copies of the muted form pass
+the scan by their form; their move onto `.tor-eyebrow` SHALL be their
+lanes' task for the four the re-reviews named: `cases/CaseMembersPanel.vue` (A2),
+`analytics/LastRunsStrip.vue` (C), `CompareModeView.vue` (D) and
+`PreferencesView.vue`'s rail (F). The form's other copies (chips,
+control and column labels, Settings' `.nav-group` sub-nav groups)
+SHALL pass the scan by their form and stay; the licensed style is not
+made the form's one source in this change.
+
+#### Scenario: A planted violation fails red
+
+- **WHEN** a scratch copy of a migrated detail view declares
+  `text-transform: uppercase` on a section title class
+- **THEN** the gate fails under L32 naming the selector
+
+#### Scenario: The licensed set passes
+
+- **WHEN** a migrated List table uppercases its `th` labels and its
+  sub-nav renders its group labels through `.tor-eyebrow`
+- **THEN** L32 passes
+
+#### Scenario: The origin badges pass
+
+- **WHEN** `MilestoneSourcesCard.vue` or `RequirementsSourcesSection.vue`
+  keeps its `.origin-chip` uppercase without caps tracking
+- **THEN** L32 passes for those files by name, and fails for the same
+  rule in any other file of the zone until its lane moves it
+
+#### Scenario: The hand copies pass by their form
+
+- **WHEN** `CaseMembersPanel.vue` keeps its `.owner-label` at
+  `--tor-text-xs` with `--tor-tracking-caps`
+- **THEN** L32 passes it by its form (the move onto `.tor-eyebrow` is
+  lane A2's task, not the law's finding)
+
+### Requirement: Law L33, at most one TorToolbarMore per header
+
+A header SHALL hold at most one `TorToolbarMore`: `TorPageHeader`,
+`TorPaneHeader` and `TorDetailHeader` in the reach of a migrated
+view. No `TorToolbarMore` SHALL render as a sibling of a header in the
+same title row (a second page menu).
+
+#### Scenario: A planted violation fails red
+
+- **WHEN** a scratch copy of a migrated view renders a
+  `TorToolbarMore` beside its `TorPageHeader` in the header row
+- **THEN** the gate fails under L33 naming the file
+
+#### Scenario: The board after its lane
+
+- **WHEN** the board renders its `TorPageHeader` with the title, the
+  meta and the count, no `actions` slot (the one Edit is the strip's)
+  and no `TorToolbarMore`
+- **THEN** L33 passes, and the active tab's own menu (inside the
+  strip) is not flagged
+
+### Requirement: Law L34, the count line comes from the header's count prop
+
+The count line of a migrated view SHALL come from its header's `count`
+prop. A hand count line in the VIEW file's style blocks (a `.subtitle`,
+`.page-subtitle` or `.page-count` class) SHALL be the violation. A
+badge count (any `-count` class: `.tab-count`, `.rl-count`,
+`.retry-count`) and a row's meta line are not count lines and SHALL
+pass.
+
+#### Scenario: A planted violation fails red
+
+- **WHEN** a scratch copy of a migrated List's VIEW file keeps a
+  `.subtitle` rule in its style block (the hand count line's rule,
+  planted as a rule because the grammar reads style blocks)
+- **THEN** the gate fails under L34 naming the selector
+
+#### Scenario: A badge count passes
+
+- **WHEN** a migrated view's zone declares `.tab-count { ... }` for its
+  tabs' badges
+- **THEN** L34 passes
+
+#### Scenario: The count renders through the prop
+
+- **WHEN** Milestones renders `count="{ n: 2, noun: 'milestone' }"`
+  on its `TorPageHeader`
+- **THEN** "2 milestones" renders under the title and L34 passes
+
+### Requirement: Law L35, one TorEmptyState per pane root and no prose empty paragraph
+
+At most one `TorEmptyState` SHALL RENDER per PANE ROOT in the reach of
+a migrated view (the nearest ancestor carrying the pane's
+`role="region"` or `role="group"`, or its `data-testid`, else the
+file's root template; never counted per file: a split's two panes may
+each hold one). The count SHALL be of rendered states: `TorEmptyState`
+tags in mutually exclusive `v-if`, `v-else-if` or `v-else` branches
+SHALL count once, so a pane whose states alternate on one root holds
+one (`MetricHistoryPanel.vue`'s empty and no-points states under one
+`data-testid` root pass, as `DualReport.vue`'s two panes do under four).
+No prose empty paragraph SHALL stand as a pane's empty state: a `<p>`
+that carries a `class` attribute naming empty, none or nothing (read
+by its tag and its `class` attribute, wherever the attribute sits; a
+`<p>` with no `class` attribute at all is not read) SHALL be the
+violation in two readings and no others. By file: in the row files the
+view's `MIGRATED_VIEWS` entry names (`rows`; the five Lists name their
+own view file). By sole content: anywhere in the reach, when the `<p>`
+is the pane root's only child element in the template source (a
+sibling `<template v-if>` or `<section v-for>` that renders nothing
+counts as a child element: `ChangeList.vue`'s empty paragraph beside
+its list is no sole content). A view file that is not a row file is
+read by the second reading only. The scan SHALL NOT read a `<p>` that
+carries `aria-busy` (a loading line) or that sits inside a popover, a
+sheet or a dialog. The sites each lane retires, and the sites that
+stay out of the arm (thirty-one in the reach today, eight of them the
+report's own `.rp-none` notes), are named in the design (design 3,
+row L35).
+
+#### Scenario: A planted violation fails red
+
+- **WHEN** a scratch copy of a migrated registry keeps its "Nothing
+  here yet" paragraph in `RegistryLane.vue` (a named row file), or
+  `defects/tabs/LinksTab.vue` keeps its "No links yet" paragraph as
+  the `links-empty` root's only child
+- **THEN** the gate fails under L35 naming the file
+
+#### Scenario: A look-alike passes
+
+- **WHEN** a listed zone keeps `UnassignedRunsLane.vue`'s "No
+  unassigned runs" paragraph beside the lane's hint, skeleton and
+  error state, `DefectComparePicker.vue`'s loading paragraph carrying
+  `aria-busy`, `DashboardTabs.vue`'s paragraph inside the More popover,
+  `ChangeList.vue`'s empty paragraph beside the `<section v-for>` that
+  renders nothing when the list is empty, and the report's eight
+  `.rp-none` section notes beside their siblings
+- **THEN** L35 passes for all of them (no named row file, never a pane
+  root's only child element in the source, `aria-busy`, or inside a
+  popover), while the same paragraph in a named row file fails
+  
+#### Scenario: The registry's empty state after its lane
+
+- **WHEN** the registry list renders empty with nothing selected
+- **THEN** the list pane shows one `TorEmptyState` ("No defects yet")
+  and the overview pane its own, and L35 passes
+
+#### Scenario: Two panes pass
+
+- **WHEN** `report/compare/DualReport.vue` in a listed zone renders one
+  `TorEmptyState` per side
+- **THEN** L35 counts one per pane root and passes
+
+#### Scenario: A pane's alternating states pass
+
+- **WHEN** `MetricHistoryPanel.vue` in a listed zone renders a
+  `TorEmptyState` on its root's own `v-if` chain (`:336`) and another
+  inside the root's `v-else` branch (`:435`), the two states never
+  rendered together
+- **THEN** L35 counts the exclusive branches once, reads one state per
+  pane root and passes, and a planted second `TorEmptyState` in the
+  same branch (both rendered at once) fails naming the file
+
+### Requirement: Law L36, the status word's case
+
+A status word SHALL follow its anatomy. Allure's capitalized word
+SHALL be used in a counts row or stats label (`TorStatusCounts`,
+`TorStatusCount`) and in the report's result-status line. The
+lowercase word from the one status palette SHALL be used in any other
+chip, label or row, including the report overview's verdict pill and
+the compare views' status chips; `TorStatusChip` owns it (it maps
+whatever it receives to the palette's word, pinned by one component
+test). A quick filter is a button label, sentence case, and is not a
+status word. A status SHALL be capitalized only at the two named
+parity sites (`web/src/components/ui/TorStatusCount.vue` and the
+TrStatus label of `web/src/components/report/ComposedResultDetail.vue`),
+enforced as a law: any `text-transform: capitalize` in the reach of a
+migrated view, outside the two named files and outside
+`web/src/components/ui/`, SHALL be the violation (the scan cannot tell
+a status selector, so its grammar is the property alone), except the
+one licensed non-status site by file:
+`settings/ImportPreviewDialog.vue`'s `.plane-chip` (a plane's name).
+The scan SHALL have no JavaScript arm (a capitalizing call cannot tell
+a status from a category label, a sentence-case title or an id).
+
+#### Scenario: A planted violation fails red
+
+- **WHEN** a scratch copy of a migrated view declares
+  `.ov-verdict { text-transform: capitalize }`
+- **THEN** the gate fails under L36 naming the file and selector
+
+#### Scenario: The capsules keep Allure's word
+
+- **WHEN** a migrated List renders its `TorStatusCounts`
+- **THEN** the capsules read "Failed 4", "Passed 16" and L36 passes
+
+#### Scenario: The chips read lowercase
+
+- **WHEN** the report overview's verdict pill and the compare views'
+  status chips render after their lanes, and `TorStatusChip` receives
+  `status="Failed"`
+- **THEN** they read "failed", "passed" and "broken" in the palette's
+  lowercase word, and the chip's one component test passes
+
+### Requirement: The UI copy of the anatomy
+
+UI copy SHALL write "test run(s)" and "test case(s)" in two words in
+sentence case; `testrun` and `testcase` SHALL stay the code and URL
+vocabulary. The count line SHALL read the total first, then the
+breakdown ("4 defects · 2 open · 2 suggested"). "Show hidden" and
+"Show archived" SHALL be sentence case and one toggle shape
+(`aria-pressed`). The grouping control SHALL read "Group by: None".
+Quick filters SHALL be button labels in sentence case ("Flaky",
+"Muted"; the report's words where the concept is shared: "Failures"),
+never lowercase status words. The back link SHALL read "‹ `<Parent page
+name>`" (the plural for an entity list: "‹ Test runs", "‹ Test cases";
+the page's own name otherwise). The more menu SHALL be the one "⋮"
+through `TorToolbarMore`. The compare page's title SHALL be "Compare"
+with the mode as a tab. The five em dashes (the audit's three:
+`CaseDetailView`'s "Unhide" note, the Storage subtitle, the Preferences
+topic sentence; and the two StorageView sites the spec review found,
+the refresh error template at `:129` and the as-of stamp's `:title` at
+`:157`) SHALL become a colon or a full stop.
+
+#### Scenario: The empty titles
+
+- **WHEN** Test runs, Cases and Defects render their empty states after
+  their lanes
+- **THEN** the titles read "No test runs yet", "No test cases yet" and
+  "No defects yet"
+
+#### Scenario: The hidden toggle
+
+- **WHEN** Test runs and Milestones render their hidden toggles after
+  their lanes
+- **THEN** both read "Show hidden" and "Show archived" in sentence
+  case as `aria-pressed` toggles
+
+#### Scenario: No em dash in the touched copy
+
+- **WHEN** the three files are read after their lanes
+- **THEN** a grep for the em dash (U+2014) over the `<template>` blocks
+  and the string literals of `CaseDetailView.vue`, `StorageView.vue`
+  and `PreferencesView.vue`, with the comment lines removed, finds
+  nothing (the whole-file counts are about 35, 10 and 6 today, all but
+  the five in comments)
+
+### Requirement: The route name dashboard stays, with its comment
+
+The route name `dashboard` and the file `DashboardView.vue` SHALL stay
+unchanged in this change. A comment at `web/src/router/routes.ts:92`
+SHALL state that the route is the Projects overview (an internal name
+kept for history's sake, invisible to users).
+
+#### Scenario: The comment
+
+- **WHEN** `routes.ts` is read after lane P
+- **THEN** the record at line 92 carries a comment naming the Projects
+  overview, and no other file changed for the name
+
+### Requirement: The deliberately not unified surfaces
+
+The report's internals SHALL NOT be brought onto the anatomy in this
+change (the tree rows, the status letters, the `.tor-type-v1` sizes,
+`ComposedResultDetail`); neither SHALL the `CompareFilterBar`,
+`report-compare`, `login`, `not-found`'s `TorResourceState` grammar,
+the styleguide, the bare mounts, the resolvers (`landing`,
+`project-home`, `project-space-redirect`, `report-legacy`: a redirect
+and nothing else), the dashboards shell,
+`board-widget`, the compare modes' `PairHeader` nor the dashboards edit
+surface's two pickers (`DashboardSettingsPanel.vue`, `WidgetConfigPanel.vue`,
+L28's licensed sites). Each SHALL be listed in `ANATOMY_EXEMPT`, in
+`KEPT_FILES`, or among a law's named licensed sites, each with its
+reason, never silently. The dashboards shell's `''` child
+(`DashboardsLanding.vue`, route `dashboards`) is NOT a resolver and
+SHALL be on the anatomy: it replaces onto the board only when the
+project has one, and with none it is the zero-row List, which lane C
+SHALL migrate (`TorPageHeader` with the title and the count "0
+dashboards", the template picker as the body: design 9).
+
+#### Scenario: The exemption list names every non-page
+
+- **WHEN** the closeout reads `ANATOMY_EXEMPT`
+- **THEN** every entry carries a reason, and no product page is in it
+  (if lane E dropped out, `TestRunReportView.vue` is there with the
+  pixel-gate reason, recorded in the archive notes)
+
+#### Scenario: The zero-board landing is a page
+
+- **WHEN** a project has no board and route `dashboards` renders
+  after lane C
+- **THEN** the page shows `TorPageHeader` ("Dashboards", "0
+dashboards"), the template picker as the body under one
+  `TorEmptyState`, and no hand page-title rule; `DashboardsLanding.vue`
+  is in `MIGRATED_VIEWS` and in no exemption list

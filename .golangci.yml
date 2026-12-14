@@ -1,0 +1,87 @@
+version: "2"
+linters:
+  default: standard
+  # add-security-gates SG-1 (openspec: add-security-gates, design D4):
+  # security-relevant linters on top of the standard set. A suppression
+  # is inline, on the offending line, in the parsed form
+  # `//nolint:<linter> // <reason>`: the linter list ends at the first
+  # `//`, so a reason written after a dash or a space is read as linter
+  # names and suppresses nothing (nolintlint enforces explanation and
+  # specificity; scripts/lint-directives.sh refuses the void form before
+  # the linter runs). No path-wide exclude is added except the five
+  # rulings: the four of openspec fix-lint-gate, design 7 (R-L3 and
+  # R-L4 are the two rules under `exclusions` below, R-L5 and R-L6 the
+  # two refusals recorded there as comments) and R-C4 of
+  # fix-lint-gate-fresh-cache, the third rule, under `rules` below.
+  enable:
+    - gosec # CWE-classified security issues (G101…G602)
+    - bodyclose # response bodies must be closed
+    - noctx # http requests without context
+    - sqlclosecheck # sql.Rows/stmt must be closed
+    - rowserrcheck # sql.Rows.Err must be checked
+    - errorlint # error wrapping/Is-As instead of type asserts
+    - contextcheck # functions should accept/pass through ctx
+    - nolintlint # //nolint directives must carry a reason
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    # fix-lint-gate, design 3: a rule of this config's own that excludes
+    # nothing is named by the linter (a `Skipped 0 issues by rules`
+    # warning) instead of dying in silence, and the `lint` recipe turns
+    # that warning red (FAIL_ON_WARNINGS=1 in the run's environment; the
+    # baseline script that did so went with the debt list,
+    # fix-lint-gosec, design 9). The preset's rules are the linter's own
+    # and are not subject to it.
+    warn-unused: true
+    # R-L4 (fix-lint-gate, design 7): errcheck runs with golangci v2's
+    # `std-error-handling` exclusion preset (golangci's v1 default,
+    # EXC0001): an unchecked Close, Flush, the print family, os.Remove,
+    # os.Setenv and their like are not reported, in product code too.
+    # The known cost: an unchecked Close on a written file is a real
+    # defect class the preset does not see; fix-lint-resources judges
+    # each site it meets.
+    presets:
+      - std-error-handling
+    rules:
+      # R-L3 (fix-lint-gate, design 7): noctx and contextcheck are out
+      # of the gate in test files. They are hygiene linters, not
+      # security linters: a test's request without a context ends with
+      # the binary. A product file's finding stays red, and
+      # fix-lint-context pays those.
+      - path: _test\.go$
+        linters: [noctx, contextcheck]
+      # R-L5 (fix-lint-gate, design 7, a recorded refusal): gosec,
+      # bodyclose, sqlclosecheck and rowserrcheck stay on test files: a
+      # leak in a test hides a real leak signal.
+      # R-L6 (fix-lint-gate, design 7) is resolved as R-LG-9
+      # (fix-lint-gosec, design 3.11): no gosec exclusion for test
+      # files. The count by rule was read at the birth: G101, fixture
+      # credentials, 7 and G304, test paths, 106 of the test files' 744
+      # gosec findings, neither dominant (G104 269 and G306 127 were
+      # ahead of them, and no exclusion was proposed for those). A test
+      # file's gosec finding is paid under the same rulings as a product
+      # file's, its fixture suppressed inline with the fixture named.
+      # R-C4 (fix-lint-gate-fresh-cache, design R-C4): gosec's G701
+      # (taint) is out of the gate in internal/ingest only. Its count
+      # there varies run to run on one tree (68 or 105 for the key in
+      # fourteen fresh readings, 2 or 39 G701), and a reading that
+      # changes between runs cannot be compared to a file. The 39 are
+      # read by hand under fix-lint-gosec. The known cost: a new G701
+      # in internal/ingest is not seen while this rule stands. G701
+      # stays in the gate everywhere else (internal/db's 27 were
+      # stable in every reading).
+      - path: ^internal/ingest/
+        linters: [gosec]
+        text: G701
+
+issues:
+  # fix-lint-gate, design 3: the caps are off, so every finding prints
+  # and any one of them is red (no baseline since fix-lint-gosec,
+  # design 9). `uniq-by-line` is off: two findings on
+  # one line are both reported (a lane that adds a noctx on a line that
+  # already carries an errcheck does not read green).
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false

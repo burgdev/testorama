@@ -1,0 +1,1010 @@
+/**
+ * Base document styles: reset-level polish, font wiring, focus discipline,
+ * status-chip classes (status colors only ever mean status — DESIGN.md).
+ * All colors flow through layer-2 vars from @allurereport/web-components.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* tokens decide the scheme via [data-theme]; the UA hint keeps scrollbars sane */
+  color-scheme: light dark;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--tor-font-ui);
+  font-size: var(--tor-text-base);
+  line-height: 1.5;
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  -webkit-font-smoothing: antialiased;
+  /* per-pane scroll law (DESIGN.md v2): the page never scrolls — the
+   * shell is a fixed grid of panes and each pane scrolls itself. */
+  overflow: hidden;
+}
+
+/* print escape (web-brand review 4.4): the no-scroll shell would clip a
+ * printed stack trace to one viewport height — printing flows the
+ * document instead: chrome hides, panes open, the page scrolls on paper. */
+@media print {
+  body,
+  #app,
+  .shell {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+  .sidenav,
+  .topbar,
+  .skip-link {
+    display: none !important;
+  }
+  .content {
+    overflow: visible;
+    height: auto;
+    max-width: none;
+    padding: 0;
+  }
+  /* every inner pane (results table, trace pre, step trees) opens too */
+  * {
+    overflow: visible !important;
+    text-overflow: clip;
+  }
+}
+
+#app {
+  height: 100%;
+}
+
+/* thin scrollbars: 8px, transparent track, quiet thumb — inside panes
+ * only (the body itself never scrolls). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-default) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-default);
+  border-radius: var(--tor-radius-pill);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-border-strong);
+}
+
+/* tabular figures on every numeric table/context (DESIGN.md typography) */
+table,
+.tor-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.tor-mono {
+  font-family: var(--tor-font-mono);
+  font-size: var(--tor-text-sm);
+}
+
+/* THE EYEBROW (§5.1.4): the one uppercase label anatomy — 12px (the
+ * content floor; an eyebrow is content, readers scan for it), weight
+ * 500, caps tracking, muted ink. Replaces the per-surface
+ * 0.04/0.05/0.08em variants; the zone lanes migrate their local
+ * eyebrows onto this class in phase E. */
+.tor-eyebrow {
+  font-size: var(--tor-text-min);
+  font-weight: 500;
+  letter-spacing: var(--tor-tracking-caps);
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+}
+
+/* code/error surfaces NEVER ligate (ux-overhaul): assertion text must
+ * read byte-for-byte — `!=` stays `!=`, `==` stays `==`, `=>` stays
+ * `=>`. JetBrains Mono renders those as single glyphs via calt; kill
+ * liga + calt on every code-ish element (error traces, steps,
+ * attachment code, ids/hashes). */
+pre,
+code,
+kbd,
+samp,
+.tor-mono {
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'calt' 0;
+}
+
+/* native-button reset (ux-overhaul P1-2): buttons that borrow a
+ * container's look — nav items rendered as <button>, table cells that
+ * toggle — must not paint their UA chrome. One shared reset; the
+ * surface's own classes carry everything else. */
+button.nav-item {
+  appearance: none;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* dashed ghost-chip (ux-overhaul P1-2): the unset-value affordance —
+ * KvEditors' set-button, preference cells, any "not set (click to
+ * set)" slot. One vocabulary, never per-surface re-styles. */
+.tor-ghost-chip {
+  appearance: none;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: none;
+  padding: 3px 10px;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.tor-ghost-chip:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-strong);
+}
+/* focus: the global ring (§5.1.7) — no per-class outline */
+
+a {
+  color: var(--color-link-text);
+}
+a:hover {
+  color: var(--color-link-text-hover);
+}
+
+/* THE FOCUS RING (§5.1.7, candidate D — the owner's redesign, 2026-11-22:
+ * "Focus ring is not good. Too thick. Redesign this, veryfy visually."):
+ * ONE treatment for every interactive element — a 1px ring at a 2px
+ * offset (the tokens --tor-focus-width / --tor-focus-offset in
+ * tokens.css), following the element's own radius, instant (never
+ * animated). The halo is an OUTLINE, not a box-shadow: outline paints
+ * on a separate layer ABOVE every shadow, so no selection bar, no
+ * elevation, no scoped rule can cover or erase it — and a transparent
+ * gap can no longer fail (the shipped 2px-transparent-gap box-shadow
+ * halo never rendered a gap: a transparent shadow layer cannot mask
+ * the layer beneath, so a solid 4px band shipped — the "too thick"
+ * verdict). It replaces the legacy sweep's 323 scoped 2px focus-ring
+ * outline rules (2026-11-22).
+ *
+ * Rows and tabs (elements inside a scroller, where `overflow: auto`
+ * would clip an outer ring) carry .tor-ring-inset / .tor-row-on: the
+ * global outline is OFF on them and the ring draws INSIDE the border
+ * box as the --tor-ring layer of the ONE composed box-shadow rule
+ * below (the value lives in tokens.css — the token-registry law).
+ *
+ * THE COMPOSITION LAW: ONE box-shadow declaration paints inset ring +
+ * row-mark + elevation as LAYERS — .tor-row-on's selection bar
+ * survives focus (a naive ring rule either lost to its
+ * triple-specificity mark or erased it), and a floating surface
+ * carries .tor-elev + --tor-elev so its own shadow composes with the
+ * ring instead of being overwritten by it. No component writes a
+ * focus box-shadow or a row-mark box-shadow itself.
+ *
+ * THE LAYER ORDER (S1b fix round, review finding 2): in box-shadow
+ * the FIRST layer paints ON TOP. The order is row-mark, ring, elev:
+ * the selection bar tops the inset ring — on .tor-row-on:focus-visible
+ * the inset ring covers the left edge where the bar sits, and the bar
+ * must survive ON SCREEN, not just in the cascade — and the ring
+ * tops the elevation so a focused control on a floating surface
+ * still reads its ring above the surface's own shadow. */
+:focus-visible {
+  outline: var(--tor-focus-width) solid var(--color-focus-ring);
+  outline-offset: var(--tor-focus-offset);
+}
+.tor-ring-inset:focus-visible,
+.tor-row-on:focus-visible {
+  outline: none;
+}
+:focus-visible,
+.tor-elev,
+.tor-row-on.tor-row-on.tor-row-on {
+  box-shadow: var(--tor-row-mark, 0 0 #0000), var(--tor-ring, 0 0 #0000), var(--tor-elev, 0 0 #0000);
+}
+/* forced-colors (§5.1.7): shadows do not survive the forced palette —
+ * focus falls back to the system-color outline there. Rows and inset
+ * carriers need the INSET fallback too (the 2026-11-22 fix for the
+ * high-contrast rows bug: the plain :focus-visible fallback lost to
+ * the scoped/0,2,0 `outline: none` carriers, so selected rows showed
+ * NO focus indicator under forced colors); the doubled classes lift
+ * it to 0,3,0 — above every carrier rule — and the -2px offset keeps
+ * the ring inside the border box like the layer it replaces */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .tor-ring-inset.tor-ring-inset:focus-visible,
+  .tor-row-on.tor-row-on.tor-row-on:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  :focus-visible,
+  .tor-elev,
+  .tor-row-on.tor-row-on.tor-row-on {
+    box-shadow: none;
+  }
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-focus-ring) 25%, transparent);
+}
+
+/* --- status vocabulary (chips, dots, bars) ------------------------------ */
+/* Status colors ONLY mean status; every chip/dot also carries a text label
+   or an aria-label — color is never the only signal (DESIGN.md a11y). */
+
+/* status label: 8px dot + plain status-colored text — the table/tree
+   presentation (the quiet one; solid pills are gone). */
+.tor-status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--tor-text-sm);
+  line-height: 1;
+  white-space: nowrap;
+}
+.tor-status-label.failed {
+  color: var(--color-status-failed-text);
+}
+.tor-status-label.broken {
+  color: var(--color-status-broken-text);
+}
+.tor-status-label.passed {
+  color: var(--color-status-passed-text);
+}
+.tor-status-label.skipped {
+  color: var(--color-status-skipped-text);
+}
+.tor-status-label.unknown {
+  color: var(--color-status-unknown-text);
+}
+/* unstable (Testorama verdict): amber — distinct from failed (red) and
+ * broken (salmon); the warning family per the design system */
+.tor-status-label.unstable {
+  /* L7 (add-design-system): no dead hex fallback — the token is always
+   * defined in brand.css (both themes; the S1b drift this removes) */
+  color: var(--tor-status-unstable-text);
+}
+:root[data-theme='dark'] .tor-status-label.unstable {
+  color: var(--tor-status-unstable-text);
+}
+/* no-results (fix-honest-verdicts, audit C1): NEUTRAL by law — a run
+ * that uploaded nothing is an observation, not a status hue (the wire
+ * value 'no-results' never maps onto passed/failed/unknown colors).
+ * Muted word + a HOLLOW dot: empty, the same grammar the project
+ * card's empty ring uses — visibly unlike every solid status dot. */
+.tor-status-label.no-results {
+  color: var(--color-text-muted);
+}
+
+.tor-status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.tor-status-dot.failed {
+  background: var(--color-status-failed-text);
+}
+.tor-status-dot.broken {
+  background: var(--color-status-broken-text);
+}
+.tor-status-dot.passed {
+  background: var(--color-status-passed-text);
+}
+.tor-status-dot.skipped {
+  background: var(--color-status-skipped-text);
+}
+.tor-status-dot.unstable {
+  background: var(--tor-status-unstable-text);
+}
+.tor-status-dot.unknown {
+  background: var(--color-status-unknown-text);
+}
+.tor-status-dot.no-results {
+  background: transparent;
+  border: 1.5px solid var(--color-text-muted);
+}
+
+.tor-status-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 9px;
+  border-radius: var(--tor-radius-pill);
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  line-height: 18px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+/* the BADGE grammar (fix-status-styles, owner round 2026-11-11; the
+ * ink law fix-b2-tokens B2-01): an opaque capsule in the status fill —
+ * the awesome report's anatomy ("use the pass color as bg"), one
+ * grammar both themes. Every rule reads its OWN status's -bg + -on-bg
+ * pair from brand.css (>= 4.5:1 measured, gated by
+ * web/tests/statusContrast.spec.ts): the numeral takes whichever ink
+ * (near-white or dark) clears 4.5 on that fill — passed's Allure-true
+ * green carries the DARK ink, the AA-darkened fills carry the
+ * near-white. The LABEL is the never-color-alone redundancy. The quiet
+ * presentations stay quiet: StatusLabel (dot + text) for tables/trees,
+ * CounterBar pills for counts. */
+.tor-status-chip.failed {
+  color: var(--color-status-failed-on-bg);
+  background: var(--color-status-failed-bg);
+}
+.tor-status-chip.broken {
+  color: var(--color-status-broken-on-bg);
+  background: var(--color-status-broken-bg);
+}
+.tor-status-chip.passed {
+  color: var(--color-status-passed-on-bg);
+  background: var(--color-status-passed-bg);
+}
+.tor-status-chip.skipped {
+  color: var(--color-status-skipped-on-bg);
+  background: var(--color-status-skipped-bg);
+}
+.tor-status-chip.unknown {
+  color: var(--color-status-unknown-on-bg);
+  background: var(--color-status-unknown-bg);
+}
+/* unstable (fix-mobile-report-regressions W5-8): the Testorama verdict had
+ * NO capsule rule — it rendered as bare bold text beside its filled
+ * siblings (three treatments in one row). The amber family has no solid
+ * -bg role (the flaky mark's grammar, TorCounterBar): the tinted capsule
+ * — subtle fill + the family's border + its text token — is the same
+ * shape the sibling flaky mark wears; the label stays the redundancy. */
+.tor-status-chip.unstable {
+  color: var(--tor-status-unstable-text);
+  background: var(--tor-status-unstable-bg-subtle);
+  border-color: var(--tor-status-unstable-border);
+}
+.tor-status-chip.no-results {
+  color: var(--color-text-muted);
+  background: none;
+  border-color: var(--color-border-default);
+}
+
+/* ── THE MOTION SYSTEM (§6, add-design-system S1b) ────────────────────
+ *
+ * Motion tells the user that something changed, appeared, or moved,
+ * and where it went — never decoration, never a wait, never layout
+ * (§6.1 principle). One shared keyframe set (the 23 local keyframes
+ * across the views — 4 separate shimmers, 2 pulses, 2 fades —
+ * collapse onto THESE as the zone lanes migrate); every duration and
+ * curve reads a token, which is what lets the reduced-motion block in
+ * tokens.css re-step the whole system from one place. */
+
+/* entrances (one-shot): fade, rise 4px, pop (scale 0.98 + 4px) */
+@keyframes tor-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tor-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--tor-shift));
+  }
+}
+@keyframes tor-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--tor-scale-pop)) translateY(var(--tor-shift));
+  }
+}
+/* a changed count flashes its background once (§6.2 data tier —
+ * once per change, never on first paint; consumers animate with
+ * var(--tor-motion-draw), which zeroes under reduced motion) */
+@keyframes tor-flash {
+  from {
+    background-color: var(--color-accent-bg-subtle);
+  }
+}
+/* ambient (the ONLY looping tier, §6.2): the live dot's ring scales
+ * 1→2.2 while fading to nothing over the ambient cycle */
+@keyframes tor-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--tor-live-pulse) 50%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 5px color-mix(in oklab, var(--tor-live-pulse) 0%, transparent);
+  }
+}
+/* the skeleton shimmer: an opacity oscillation over the ambient cycle
+ * (LoadingSkeleton rides this carrier class — no private keyframes) */
+@keyframes tor-shimmer {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+/* the spinner (0.9s/rev is the mechanical period, deliberately NOT a
+ * motion-ladder duration — the ladder governs entrances; the loop is
+ * off entirely under reduced motion, its surface carries the state in
+ * text) */
+@keyframes tor-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* the AMBIENT CARRIERS: an element wearing one of these classes runs
+ * its loop off the ambient cycle — and the ONE reduce block at the
+ * end of this section turns every carrier off (no per-component
+ * media queries, §6.4). */
+.tor-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tor-live-pulse);
+  animation: tor-pulse var(--tor-motion-ambient) var(--tor-ease-out) infinite;
+}
+.tor-shimmer {
+  animation: tor-shimmer var(--tor-motion-ambient) ease-in-out infinite;
+}
+.tor-spin {
+  animation: tor-spin 0.9s linear infinite;
+}
+
+/* THE INVALID FIELD (add-ui-page-anatomy task 5, the anatomy's closeout;
+ * the opus UI review of lane F, items 2 and 5): ONE house rule for a
+ * field its host marks invalid. The mark is aria-invalid (what assistive
+ * tech reads, and what the forms already set), the paint is the danger
+ * border: a text input or a native select marked invalid wears
+ * --color-intent-danger-text on its border, over its idle colour and over
+ * a focus colour of its host's (the error is the stronger fact; the focus
+ * RING above is an outline and shows as ever). Five Settings forms carried
+ * five hand copies of this rule, each on its own input class; they read
+ * this one now, pixel for pixel (invalidFieldLaw.spec.ts pins the rule
+ * here and no copy back).
+ *
+ * A textarea is NOT in the selector: the one textarea marked invalid
+ * today (RegexField's) paints no border of its own (transparent: its box
+ * paints for it), and this rule must not turn a frame red inside that
+ * box. */
+:is(input:not([type='checkbox']):not([type='radio']), select)[aria-invalid='true'] {
+  border-color: var(--color-intent-danger-text);
+}
+/* the Naive fields: a select carries the mark on its root, an input or
+ * an autocomplete on its inner input (input-props). Both of Naive's
+ * layers wear it, the idle border and the state border (hover, focus),
+ * so the error stays the stronger fact over Naive's state colour; the
+ * focus glow (the state border's box-shadow) shows as ever. Naive's
+ * inner input carries no border of its own: a mark passed through
+ * input-props paints the wrapper's layers (the third selector), once. */
+.n-select[aria-invalid='true'] .n-base-selection__border,
+.n-select[aria-invalid='true'] .n-base-selection:not(.n-base-selection--disabled) .n-base-selection__state-border,
+.n-input:not(.n-input--disabled):has(.n-input__input-el[aria-invalid='true']) :is(.n-input__border, .n-input__state-border) {
+  border-color: var(--color-intent-danger-text);
+}
+
+/* Vue <Transition> presets (§6.2 reveal tier), shipped as classes so
+ * every surface says `name="tor-fade|tor-rise|tor-pop"` and
+ * `<TransitionGroup name="tor-move">`: enter 200ms opacity + the
+ * preset's scale/shift, exit 120ms opacity ONLY (the next-faster
+ * duration, ease-in — exits never introduce new transforms). The
+ * move preset is the FLIP reorder: transform only, 320ms, the move
+ * curve (fast start, long settle, no overshoot). Under reduced motion
+ * the token block in tokens.css collapses the distances and drops
+ * every duration to the 80ms opacity fade — these presets carry no
+ * media query of their own. */
+.tor-fade-enter-active {
+  transition: opacity var(--tor-motion-base) var(--tor-ease-out);
+}
+.tor-fade-leave-active {
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-in);
+}
+.tor-fade-enter-from,
+.tor-fade-leave-to {
+  opacity: 0;
+}
+
+.tor-rise-enter-active {
+  transition:
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    transform var(--tor-motion-base) var(--tor-ease-out);
+}
+.tor-rise-leave-active {
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-in);
+}
+.tor-rise-enter-from {
+  opacity: 0;
+  transform: translateY(var(--tor-shift));
+}
+.tor-rise-leave-to {
+  opacity: 0;
+}
+
+.tor-pop-enter-active {
+  transition:
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    transform var(--tor-motion-base) var(--tor-ease-out);
+}
+.tor-pop-leave-active {
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-in);
+}
+.tor-pop-enter-from {
+  opacity: 0;
+  transform: scale(var(--tor-scale-pop)) translateY(var(--tor-shift));
+}
+.tor-pop-leave-to {
+  opacity: 0;
+}
+
+.tor-move-move {
+  transition: transform var(--tor-motion-slow) var(--tor-ease-move);
+}
+
+/* THE NO-MOTION FRAME (§6.3): useTheme adds .tor-no-motion to <html>
+ * for ONE FRAME around a scheme flip — a theme change re-steps
+ * hundreds of custom properties at once and every color transition
+ * on the page would fire simultaneously (the mid-frame wash).
+ * Transitions only: ambient loops are not property flips and resume
+ * their cycle cleanly after the frame. */
+.tor-no-motion,
+.tor-no-motion * {
+  transition: none !important;
+}
+
+/* THE REDUCED-MOTION AMBIENT BLOCK (§6.4): the ONE place ambient
+ * loops turn off — the pulse becomes a solid dot (its surface adds
+ * the word "running"), the shimmer a static quiet block, the spinner
+ * nothing (text carries the state). Durations and distances are
+ * already re-stepped by the token block in tokens.css. */
+@media (prefers-reduced-motion: reduce) {
+  .tor-live-dot,
+  .tor-shimmer,
+  .tor-spin {
+    animation: none;
+  }
+}
+
+/* screen-reader only */
+.tor-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* teal verb link: the one accent action of empty states (DESIGN.md
+ * teal-emphasis pass — muted copy over the watermark, one teal verb) */
+.tor-verb {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  color: var(--color-link-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.tor-verb:hover {
+  color: var(--color-link-text-hover);
+}
+/* focus: the global halo ring (§5.1.7) — no per-class outline */
+
+/* --- the button law (fix-b1b-musts B1B-01) --------------------------------
+ * primary / ghost / small are the app's action-verb vocabulary (~30
+ * components speak it). Four surfaces used the classes with NO
+ * definition anywhere — global or scoped — so the Milestones tab's
+ * main verbs rendered as browser defaults (the Block-1b judgment's
+ * must). ONE shared floor here, the .tor-ghost-chip precedent: a
+ * shared vocabulary gets one house rule at the consensus tokens (the
+ * settings family's 28px control / 0 12 padding / sm body / control
+ * radius; the small modifier 24px / xs). The floor is OPT-IN: it
+ * applies only to .tor-btn carriers (the review fix — a bare floor
+ * leaked its box into scoped sheets that define only SOME properties:
+ * the comments panel's link-style .ghost gained a 28px height, the
+ * dashboard's padding-sized buttons were forced to 28px). A surface
+ * with its own sheet keeps it entirely; the floor never reaches a
+ * class it did not opt in. States are token law: hover, active, disabled,
+ * and FOCUS-VISIBLE ring in both themes (the ring var flips with
+ * [data-theme]). */
+.tor-btn.primary,
+.tor-btn.ghost,
+.tor-btn.danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--tor-radius-control);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  line-height: 1;
+  cursor: pointer;
+}
+.tor-btn.primary {
+  border: 1px solid var(--color-intent-primary-bg);
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg);
+  font-weight: 500;
+}
+.tor-btn.primary:hover:not(:disabled) {
+  background: var(--color-intent-primary-bg-hover);
+  border-color: var(--color-intent-primary-bg-hover);
+}
+.tor-btn.primary:active:not(:disabled) {
+  background: var(--color-intent-primary-bg-active);
+  border-color: var(--color-intent-primary-bg-active);
+}
+.tor-btn.primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.tor-btn.ghost {
+  border: 1px solid var(--color-border-default);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+}
+.tor-btn.ghost:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.tor-btn.ghost:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* A GHOST VERB's HOVER KEEPS THE FAMILY'S MARGIN ON ANY GROUND
+ * (fix-narrow-tier-overflow, item 7). THE FINDING: a ghost's washes are
+ * translucent by design (8.3 and 12.1 per cent of the ink in light, 14 and
+ * 18.6 in dark), so with the pointer on a ghost verb that sits on a
+ * hovered row the two hover washes STACK and the label read 4.5028:1 dark
+ * on the picker's cursor row — a hair over the gate's floor, under the
+ * family's thinnest legitimate pair (the overlay's hovered pair in dark,
+ * 7.0801). THE MARGIN, RULED: a ghost verb's label under the pointer reads
+ * at least 7:1 on every ground the house paints, a hovered row's wash
+ * included. THE SHAPE: in the dark theme alone the hover paints its wash
+ * over `--color-bg-overlay` — an opaque `background-color` UNDER a flat
+ * `background-image` layer (the entity-id chip's shape; the danger
+ * family's dark-only rule below is the precedent): the hovered verb's
+ * ground is its own, the doubled wash hidden under it, the cursor row
+ * reads the family's own hovered pair on the overlay (7.0801). The planes
+ * that paint the overlay (popovers, dialogs, menus: where verbs cluster)
+ * keep the tip's box pixel for pixel; off them in dark the box is that
+ * ground instead of the surface's wash — a canvas #373d3c, a card
+ * #3b4242, a raised card #414a49, a sheet's and a fullscreen's frame too
+ * (both paint --color-bg-primary: #3b4242 to #465050) — all to #465050.
+ * THE LIGHT THEME IS UNTOUCHED: its doubled pair (10.2345) has no
+ * finding, and an under-layer there would fade the canvas hover box.
+ * THE SPECIFICITY (0,6,0) outranks every scoped hover rule on a
+ * `.tor-btn.ghost` in dark (eleven sheets repaint the family's hover, all
+ * on the family's token: they read the same under-layer); a host that
+ * paints ANOTHER wash in dark loses it to the family's ground — a wash of
+ * its own belongs on `.tor-btn.ghost:hover` in that host under the light
+ * scope, or on a class of its own. */
+:root[data-theme='dark'] .tor-btn.ghost:hover:not(:disabled) {
+  background-color: var(--color-bg-overlay);
+  background-image: linear-gradient(var(--color-control-bg-hover), var(--color-control-bg-hover));
+}
+/* the DESTRUCTIVE verb (the opus UI review of 2026-11-26, P1-1): the
+ * one action on a surface that cannot be taken back. Both asks ("Discard"
+ * — TorDialog's and TorSheet's) carried `tor-btn danger` with NO
+ * definition anywhere global: `.danger` lived only in a few scoped
+ * sheets, so the verb rendered as a browser-default button — Arial on
+ * UA grey, black ink, no danger intent — and the dialog had always
+ * carried it. The ghost anatomy in the danger ink: a danger border, the
+ * danger text token, and the subtle danger tint on hover/active. A
+ * scoped sheet that paints the same ink keeps working (same value). */
+.tor-btn.danger {
+  border: 1px solid var(--color-intent-danger-border);
+  background: transparent;
+  color: var(--color-intent-danger-text);
+  font-weight: 500;
+}
+.tor-btn.danger:hover:not(:disabled) {
+  background: var(--color-intent-danger-bg-subtle-hover);
+  border-color: var(--color-intent-danger-text);
+}
+.tor-btn.danger:active:not(:disabled) {
+  background: var(--color-intent-danger-bg-subtle-active);
+}
+/* dark: Allure's hover and active tints are the same value — a press
+ * must still step (the token is defined in the dark scope only) */
+:root[data-theme='dark'] .tor-btn.danger:active:not(:disabled) {
+  background: var(--tor-danger-pressed);
+}
+.tor-btn.danger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* the button family's focus contract (§5.1.7): the ONE indicator is
+ * the global :focus-visible outline above. A HIGHER-specificity
+ * `outline: none` here would also beat the forced-colors fallback
+ * (`:focus-visible { outline: 2px solid Highlight }`, same origin,
+ * later but (0,1,0)) and primary/ghost buttons would lose focus
+ * indication ENTIRELY under forced colors, where shadows do not
+ * render (S1b fix round, review finding 3) — so no local rule. */
+/* the compact modifier: the table-row / panel actions (24px, xs text —
+ * xs is 13px, above the 12px content floor) */
+.tor-btn.small {
+  height: 24px;
+  padding: 0 10px;
+  font-size: var(--tor-text-xs);
+}
+
+/* ── THE INLINE ASK — ONE look for TorDialog and TorSheet (§7.3's dirty
+ * guard; the opus UI review of 2026-11-26, P1-2 and P1-3) ──────────────
+ * The ask interrupts a close, so it must be noticed where the eye is.
+ * At the landing it read as a status footer: a 41px strip of secondary
+ * ink on a surface one step off the sheet, at the bottom edge, with no
+ * entrance — which invited a second Esc. So the DANGER family owns the
+ * strip (a tinted surface over the danger border: something is about to
+ * be lost), the label is primary ink at 600, and it rises in on the fast
+ * token — the Reveal tier's exit duration, and the owner's cap for a
+ * stop the user never waits on (at most 130ms; --tor-motion-fast is
+ * 120ms). Reduced motion is the fade alone (§6.4: the tokens re-step the
+ * duration and drop the shift; the keyframe is swapped too so the law
+ * reads here, not only in a token table). Both actions wear the house hit
+ * extension (.tor-hit — the 44px coarse-pointer floor), and a coarse
+ * pointer hosts that floor inside the bar and parts the two verbs by a
+ * wider gap: the safe one must not sit a thumb's width from the
+ * destructive one (measured at 390: 95×24 and 68×24, 8px apart). */
+.tor-ask {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-3);
+  padding: var(--tor-space-2) var(--tor-space-3);
+  border-top: 1px solid var(--color-intent-danger-border);
+  background: var(--color-intent-danger-bg-subtle);
+  color: var(--color-text-primary);
+  animation: tor-rise-in var(--tor-motion-fast) var(--tor-ease-out);
+}
+.tor-ask-text {
+  flex: 1 1 auto;
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+}
+.tor-ask-actions {
+  display: flex;
+  flex: none; /* the verbs keep their width; the LABEL wraps, never "Discar/d" */
+  gap: var(--tor-space-2);
+}
+.tor-ask-actions .tor-btn {
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  /* the bar grows to host .tor-hit's 44px inset (24px button + 12px
+   * padding either side + the border) */
+  .tor-ask {
+    padding-top: var(--tor-space-3);
+    padding-bottom: var(--tor-space-3);
+  }
+  .tor-ask-actions {
+    gap: var(--tor-space-3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tor-ask {
+    animation: tor-fade-in var(--tor-motion-fast) var(--tor-ease-out);
+  }
+}
+/* the styled check (the RegistryRow house grammar): a native checkbox
+ * reading the intent accent — never the UA grey, with the ring on
+ * focus (the global :focus-visible rule below covers it) */
+.tor-check {
+  accent-color: var(--color-intent-primary-bg);
+  cursor: pointer;
+}
+
+/* ── LIST ACTIVATION, ONE STYLE (fix-defect-list-ux, the owner's ask
+ * 2: "use the same css styles for activating something from a list,
+ * use same style as when a Test is selected"; DESIGN.md records the
+ * law) ────────────────────────────────────────────────────────────
+ * The TEST selection IS the law (the report tree's selected row,
+ * TreeNodeRow — the awesome anatomy): the package's
+ * --color-row-bg-selected band + a 2px inset LEFT accent in the row's
+ * own status (--tor-row-accent, set inline per row; the neutral
+ * accent-border default when the row carries no status), text
+ * unchanged, and hover stays alive on the selected row through the
+ * family's selected-hover sibling. Every list that ACTIVATES a row
+ * wears THIS class — never a local band/ring variant; --tor-row-selected
+ * is retired for activations (it survives only where a surface marks
+ * a non-activation emphasis, e.g. a compare table's base row).
+ *
+ * THE CASCADE LAW (review fix round): consumer rules live in
+ * <style scoped>, and Vue's [data-v-…] attribute adds +1 to EVERY
+ * one of them regardless of source order — a scoped single class
+ * resets background at 0,2,0 and a scoped :hover reads 0,3,0, so the
+ * plain 0,1,0/0,2,0 forms here LOST (the band vanished on
+ * background-resetting button rows; a hovered selected row fell back
+ * to the plain hover tint — the selected-row-vanishes-under-cursor
+ * bug the tree's old 0,4,0 rule once fixed). The repeated class lifts
+ * the band to 0,3,0 (above any scoped single class; a 0,2,0 tie
+ * LOSES — component styles inject after this sheet) and the hover to
+ * 0,4,0 (the tree's own historical specificity for exactly this
+ * win). Unselected rows never match these selectors, so their
+ * scoped hovers are untouched. */
+.tor-row-on.tor-row-on.tor-row-on {
+  background: var(--color-row-bg-selected);
+  /* the 2px left status accent is --tor-row-mark (tokens.css), painted
+   * by the composed box-shadow rule at the focus section — no own
+   * box-shadow here, so focus composes WITH the bar instead of
+   * erasing it (§5.1.7, the composition law) */
+}
+@media (hover: hover) {
+  .tor-row-on.tor-row-on.tor-row-on:hover {
+    background: var(--color-row-bg-selected-hover);
+  }
+}
+
+/* ── THE INLINE EMPTY/LOADING NOTE (add-design-system S2, §2.3/§1.7) ──
+ *
+ * The muted one-line "nothing here" / "still loading" INSIDE a panel —
+ * one anatomy for the ~68 ad-hoc *-empty/*-none classes and the 17
+ * "loading…" texts (§1.7; the zone lanes migrate them in phase E).
+ * Page-level empties stay on TorEmptyState (the ladder: ResourceState
+ * > ErrorState > Skeleton > EmptyState > .tor-empty-note — the NOTE is
+ * the rung BELOW a page state: it never carries an action and never
+ * centers itself in a pane; it reads as a quiet fact inside a list,
+ * a tab body or a card). Copy law: "Loading…" with the ellipsis
+ * character; an empty note says what is absent ("No links yet"). */
+.tor-empty-note {
+  padding: var(--tor-space-2) var(--tor-space-3);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+  line-height: var(--tor-lh-body);
+}
+
+/* ── THE COARSE-POINTER FLOOR (DESIGN.md §4.2/§5.1, audit S-C5) ──────
+ *
+ * Under (pointer: coarse) every interactive target reaches the 44px
+ * floor — the affordance bundle's mobile rung. Fine-pointer desktops
+ * never match the media, so their density is untouched (the audit's
+ * 390 cells run with hasTouch+isMobile: this is the CSS a phone gets).
+ *
+ * RE-SCOPED (fix-mobile-report-regressions task 0 — the owner's "worse
+ * than before", the wave's 44PX SLAB LEAK): the floor is a HIT-TARGET
+ * law, never a box law. It sizes the element's OWN box only where that
+ * box IS both the hit target and the visual at once:
+ *
+ * - FIELDS (text entry, select, textarea, Naive wrappers): a 44px field
+ *   is the platform's own mobile pattern; the input fills the field so
+ *   a tap anywhere in it focuses. (Naive's inner input elements grow
+ *   WITH their wrappers — the trigger stays one coherent box.)
+ * - LIST ROWS (menu items, options, tabs, summaries): a row IS the
+ *   target; 44px rows are the mobile menu rhythm.
+ * - Native checkboxes/radios: replaced elements take no pseudo-element,
+ *   so the control itself scales (a thumb-friendly native check).
+ *
+ * THE BUTTON FAMILY takes NO own-box floor (button, links, [role=button
+ * /switch/checkbox]): the blanket min-height/min-width DOUBLED every
+ * inline control at 390 — chips, icon buttons, row actions, the + inside
+ * the filter field — and the forced min-width replaced flex items'
+ * `min-width: auto`, so nowrap labels overflowed their shrunken boxes
+ * and overprinted their neighbours (the tab strips). A button keeps its
+ * compact visual (24–36px) and extends its HIT AREA instead:
+ *
+ * - the interactive-wrapper pattern: a transparent control box grows
+ *   around a smaller visual child (the status filter's .rp-sbtn around
+ *   its 20px capsule) — min-height on the WRAPPER, the visual untouched;
+ * - the ::before inset (TorEntityId's per-mode insets, the §4.2 ruling):
+ *   the shared opt-in .tor-hit below draws a transparent 44px-tall
+ *   pseudo-box over a compact button. It needs no room: the inset
+ *   reaches into the row's own gaps and clamps at a clipping ancestor
+ *   (overflow: hidden) or a later sibling (DOM order wins the overlap).
+ *
+ * A surface with roomy standalone buttons opts into min-height: 44px
+ * under its OWN coarse rule (never from here). Sweeps that measure
+ * "small interactive" boxes must read the HIT area (the wrapper or the
+ * .tor-hit inset), not the visual rect — measuring rects is what grew
+ * the slabs in the first place.
+ *
+ * Inline (flowing-text) links: min-height is a no-op on inline boxes; the
+ * measured link families stay inline-block (harmless without the floor).
+ * The :is() group computes at its max argument's specificity — above
+ * every single-class pin; at coarse pointer the FLOOR is the law for the
+ * families it names. */
+@media (pointer: coarse) {
+  :is(input:not([type='checkbox']):not([type='radio']), select, textarea, [role='combobox'],
+      summary, [role='tab'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'],
+      [role='option']) {
+    min-height: 44px;
+  }
+  /* checkboxes/radios and the Naive SELECT keep their COMPACT visual box
+   * (fix-mobile-report-regressions fix round, P1-1): the 44px floor is
+   * the HIT area, never the painted box — a bare checkbox sits in a
+   * .tor-hit label, the select wears the ::before extension below.
+   * Real text inputs stay 44px. */
+  .n-input {
+    min-height: 44px;
+  }
+  .n-base-selection {
+    position: relative;
+  }
+  .n-base-selection::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px) 0;
+  }
+}
+
+/* THE BUTTON FAMILY'S HALF OF THE FLOOR — the hit-area extension a
+ * compact button wears at coarse pointer (fix-mobile-report-regressions
+ * task 0; TorEntityId's ::before technique, shared). Opt-in by class:
+ * the control must be free to become position: relative and must not
+ * paint its own ::before (a component rule that does wins the cascade
+ * and simply opts the control out). The pseudo is transparent, exactly
+ * 44px tall, centred on the control, and as wide as the control — it
+ * reaches into the row's gaps above and below, never sideways into a
+ * neighbour. Fine pointers get nothing (the 24px fine-pointer floor is
+ * each control's own ::before inset: a primitive that owns its coarse
+ * rule too writes it bare (TorEntityId's outset), a tor-hit wearer's
+ * stands under (pointer: fine), never bare: STYLEGUIDE "A11y floors"). */
+/* the bare-control wrapper: a label around a lone checkbox/radio
+ * (the box stays compact; the label owns the 44px coarse hit) */
+.tor-hit-box {
+  display: inline-flex;
+  align-items: center;
+}
+@media (pointer: coarse) {
+  .tor-hit {
+    position: relative;
+  }
+  .tor-hit::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px) 0;
+  }
+}
+
+/* THE MILESTONES TABLE's TWO TRIGGERS — THE WIDE TIER's TABLE ALONE
+ * (fix-narrow-tier-overflow, item 4b): at 1024 with touch the table is the
+ * wide tier's and its expand verb and its row menu's ⋮ trigger hit 24 by 24.
+ * Under a coarse pointer both stand 44 WIDE with their height kept (the
+ * STYLEGUIDE's icon-only square trigger rule, the floor the filter bar's
+ * actions take under their own coarse rules) and wear the house's band
+ * above for the 44 height: 44 by 44, the row unchanged at 53.9 (measured).
+ * THE RULE LIVES HERE, not in the table's scoped sheet: the geometry law
+ * keeps every table source's media on the two tier lines or reduced motion
+ * (listsScrollTables.spec.ts), and a global selector reaches the row menu's
+ * trigger with no :deep (the menu is its own component, mounted at both
+ * tiers). THE KEY IS THE MARKER CLASS the wide table alone wears
+ * (`milestones-wide-table`, MilestonesTable.vue's `<table v-if="wide">`):
+ * `.tbl` and `.iconbtn` are common names (ten other tables wear `.tbl`), so
+ * a bare `.tbl .iconbtn` would floor icon buttons that never asked. Below
+ * 1024 the narrow rows carry no marker, no band and no floor: their two
+ * triggers keep the tip's 24 by 24 (the phone tier's rows are returned,
+ * design 8). `min-width` outranks the scoped sheets' `width: 24px` by
+ * property, not by order; neither sheet declares a min-width on these
+ * triggers (the unit pin reads both sheets and this rule) */
+@media (pointer: coarse) {
+  .milestones-wide-table .iconbtn,
+  .milestones-wide-table .menu-trigger {
+    min-width: 44px;
+  }
+}

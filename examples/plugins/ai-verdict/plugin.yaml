@@ -1,0 +1,17 @@
+id: testorama.ai-verdict
+name: AI verdict ingest
+description: >
+  Format-doc plugin: demonstrates the AI-verdict ingest contract — an optional free-text
+  verdict + suggested next action on a result, supplied by EXTERNAL AI
+  tooling. This plugin promotes an `aiVerdict` parameter (written by a
+  CI wrapper that cannot fork the test adapter) into the result's
+  aiVerdict field. It never runs anything — Testorama never runs tests;
+  a runner-side AI (or any plugin) produces the verdict, we only store it.
+  See README.md for the contract.
+version: 1.0.0
+api: ">=1.0.0 <2.0.0"
+entrypoint: ./ai-verdict
+capabilities: [hook:results.transform]
+transforms:
+  - hook: transform_results
+    fail: fail-open

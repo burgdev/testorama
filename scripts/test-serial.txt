@@ -1,0 +1,57 @@
+# scripts/test-serial.txt: the Tier 1 serial manifest (openspec
+# add-test-strategy, design 4.3, RULING R2).
+#
+# One Go package a line: its path from the repo root, exactly as
+# `go list ./...` prints it without the module prefix (internal/query,
+# never a substring of it). Each named package runs ALONE, after the
+# parallel sweep, as `go test -count=1 -timeout 10m`, in this order.
+# The sweep drops every package named here by an exact match on the
+# whole path, so a row runs once and a subpackage stays in the sweep.
+#
+# THE CONTRACT OF A ROW:
+# - a comment DIRECTLY ABOVE the entry (no blank line between) states
+#   the load sensitivity the package cannot shed (its oracle is a time,
+#   or a cost the package cannot shed, each row saying which) and cites
+#   the saturated run that showed it: `just test-saturated`,
+#   its log under $TMPDIR;
+# - the path names a directory of the module that the parallel sweep
+#   runs (an entry naming no directory, or no sweep package, fails the
+#   tier: the manifest must stay honest);
+# - the ADMISSION TEST: the package is green in the serial leg under
+#   the rig (`just test-saturated`). A package red under the rig even
+#   alone is not a row, it is a budget defect to fix: a row that cannot
+#   be proven green hides a red.
+#
+# TWO DEFINITIONS, for the guard `just test` runs on this file:
+# - the HEADER is the comment block at the top of this file. It ends at
+#   the file's first blank line, and it is never a reason;
+# - the REASON of an entry is the block of comment lines directly above
+#   it, with no blank line between. The guard checks that a reason is
+#   there; its content (the load sensitivity and the cited run) is
+#   enforced in review. An entry named twice fails the tier as well: a
+#   row would run twice.
+#
+# No test is skipped by the manifest: a named package runs in full.
+# The manifest STARTED EMPTY; its rows name which of the two each is. A
+# row is added only by the change that shows the test red under the rig
+# after the shapes of design section 5 were applied, and removed by the
+# change that makes it hold.
+
+
+# internal/auth: COST, not a time oracle. Every test migrates a fresh SQLite
+# database (about 130 tests); under one hog per core each migration reads
+# seconds, and the parallel sweep cut the package at its 10 m timeout in both
+# saturated runs of 2026-11-28 ($TMPDIR/ats-saturated-before.log,
+# ats-saturated-after.log). Green ALONE under the rig, two runs: 412 s and
+# 362 s ($TMPDIR/ats-38-alone-internal_auth.log, cpu-busy=99% rc=0), 1.46x
+# and 1.66x inside the cut. Added by add-test-strategy task 3.8 (2026-11-29).
+# The real fix, a once-migrated template database copied per test, is
+# ledgered in openspec/FOLLOWUPS.md.
+internal/auth
+# internal/ingest: COST, not a time oracle. The same fixture (newBareService
+# migrates a fresh database per test); cut at 10 m in both saturated runs of
+# 2026-11-28. Green ALONE under the rig: 284 s
+# ($TMPDIR/ats-38-alone-internal_ingest.log, cpu-busy=99% rc=0), 2.1x inside
+# the cut. Added by add-test-strategy task 3.8 (2026-11-29). The same
+# ledgered fix applies.
+internal/ingest

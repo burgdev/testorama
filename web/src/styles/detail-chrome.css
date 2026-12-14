@@ -1,0 +1,298 @@
+/**
+ * detail-chrome.css (add-defect-view-refactoring V3-0): the report's
+ * DETAIL-CHROME grammar, extracted from ComposedResultDetail's scoped
+ * styles so the defect view (V3-A/B/C) and the report wear EXACTLY the
+ * same tabs strip, tabpanel rhythm and info-data line — the advisor
+ * round's correction: these ship as SHARED CHROME CSS, not as ~8-props
+ * components (the report's tab bar and info line are state-coupled;
+ * extracting components would redo coupled work. DESIGN-DETAIL-V3 §8,
+ * the V3-0 row, and proposal.md "V3 advisor round" correction 1).
+ *
+ * CONSUMPTION LAW: this file is imported by each consumer as a SCOPED
+ * style block (Vue SFC `<style scoped src=...>`), so every rule compiles
+ * with the consumer's own scope id — no global class leakage (plain
+ * `tabs`/`tab` class names exist in other views with their OWN scoped
+ * skins: DefectView, MilestonesView, ReportDefaultsForm; a global sheet
+ * would restyle them). Consumers MUST keep the class contract:
+ *
+ *   .tabs          the detail tab strip (role=tablist; buttons .tab)
+ *   .tab           one tab button: .tab-icon + .tab-label + counter
+ *   .tabpanel      the tab body column (gap 12px, padding 12/24/24)
+ *   .info-data     the one-line fact row under the title (12px gaps,
+ *                  1px left-border separators between items)
+ *
+ * The LIST-PANE families (the V3-0 follow-up micro-lane — the note
+ * below said "NOT here (yet)"; they are here now): same law, same
+ * scoped-src consumption, moved VERBATIM from TestRunReportView.vue
+ * with the rp-* class names KEPT VERBATIM (the report specs pin
+ * them):
+ *
+ *   .rp-rightbar   the detail pane's top action bar (the 40px row)
+ *   .rp-iconbtn    the quiet 30×30 icon button (head + rightbar)
+ *   .rp-sbtn       one status filter chip (multi-select; .on = the
+ *                  accent band ON the chip)
+ *   .rp-badge      the filled count badge — the badge IS the color
+ *                  (.total/.failed/.broken/.passed/.skipped)
+ *
+ * RegistryLane (defects) does NOT consume these (follow-up lane
+ * report): its chipbtn/chipbadge copy is the registry's OWN state
+ * vocabulary (open/closed/queue/muted — different variant names and
+ * color pairs than the test statuses), and the .chipbadge class name
+ * is pinned by the defects specs, so the re-point is not clean. *
+ * Rules are MOVED, not rewritten (report-v3 / measured-against-awesome
+ * comments travel with them); the gate is the report spec set passing
+ * unchanged plus the before/after parity pair (.parity/pairs/).
+ */
+
+/* Awesome's .test-result-info-data: flex row, 12px gaps, left-border
+ * separators between items */
+/* measured against the Awesome pane (per-section sweep S2): row gap 12px,
+ * separators = border-left 1px + 12px LEFT pad on non-first items, no
+ * right padding — their exact rhythm */
+.info-data {
+  /* round 14 (dual-verifier): ONE compact line — their row never wraps.
+   * bug-4a: tags-row shrinks FIRST (flex: 0 1 auto + overflow hidden);
+   * the duration and stage times NEVER clip (flex-shrink: 0). */
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+  min-width: 0;
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+.info-data > .info-duration,
+.info-data > .info-stage {
+  flex-shrink: 0;
+}
+/* the STATUS is the row's identity (fable Block 0 R3, found live at
+ * 390 in the detail sheet): the generic `> * { min-width: 0 }` let the
+ * pill squeeze below its word and wrap mid-word ("Pass/ed") — a
+ * status that wraps is never readable at any width; the pill refuses
+ * to shrink, the row's overflow-hidden clips the tail honestly */
+.info-data > .info-status {
+  flex-shrink: 0;
+}
+.info-data > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  min-width: 0;
+}
+.info-data > *:not(:first-child) {
+  border-left: 1px solid var(--color-border-default);
+  padding-left: 12px;
+}
+
+/* tab bar */
+/* tab bar — the overflow affordance must never grow a visible scrollbar
+   (user round 7: a small scrollbar appeared on the right) */
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--color-border-default);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+  margin: 0 -24px;
+  padding: 0 24px;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  padding: 8px 12px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  margin-bottom: -1px;
+}
+.tab:hover {
+  color: var(--color-text-primary);
+}
+.tab[aria-selected='true'] {
+  color: var(--color-intent-primary-text);
+  border-bottom-color: var(--color-intent-primary-bg);
+}/* ITEM 7 (empty-tab honesty): dimmed + no pointer; native disabled makes
+ * the tab keyboard-skip by construction (no extra tabindex games) */
+.tab:disabled,
+.tab[aria-disabled='true'] {
+  color: var(--color-text-muted);
+  opacity: 0.55;
+  cursor: default;
+  border-bottom-color: transparent;
+}
+.tab:disabled:hover {
+  color: var(--color-text-muted);
+}
+/* ITEM 14: the tab icon — quiet, aligned with the label (xs like their
+ * inline icons; never the selected accent — the label carries state) */
+.tab-icon :deep(.preact-island),
+.tab-icon :deep(svg),
+.tab-icon {
+  display: inline-flex;
+  color: var(--color-text-secondary);
+}
+.tab:disabled .tab-icon {
+  color: var(--color-text-muted);
+}
+.tab-label {
+  min-width: 0;
+}
+.tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 24px 24px;
+}
+
+/* ══ THE COMPACT TIER (fix-mobile-report, ≤640 — the one literal):
+ * the test detail's padding diet (the owner: "too much padding for the
+ * test detail view on mobile") — the 24px side rhythm halves and the
+ * tabs' bleed follows. THE WORD/ICON SWAP IS RETIRED
+ * (fix-report-overview §5.3): the status rows host TorStatusCount
+ * chips now — the icon ALWAYS rides in the capsule and the name
+ * ladder is MEASURED (useNameFit), so the tier no longer swaps words
+ * for shapes; Total carries its Σ glyph at every tier ══ */
+@media (max-width: 640px) {
+  .tabs {
+    margin: 0 -12px;
+    padding: 0 12px;
+  }
+  .tabpanel {
+    padding: 8px 12px 16px;
+    gap: 8px;
+  }
+}
+
+/* ══ the LIST-PANE chrome (V3-0 follow-up micro-lane) ══════════════
+ * Below: the rightbar/iconbtn and sbtn/badge families, moved
+ * VERBATIM from TestRunReportView.vue's scoped styles (see the
+ * consumption law in the header). */
+
+/* the head's quiet icon button: 30×30, transparent until hovered
+ * (the headrow and the rightbar share it) */
+.rp-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: var(--tor-radius-control);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.rp-iconbtn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.rp-iconbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* the detail pane's top bar: the 40px action row over the pane */
+.rp-rightbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: var(--tor-space-1) var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-primary);
+}
+
+/* one status filter chip of the status counts row.
+ * THE HIT WRAPPER (fix-mobile-report-regressions task 2 — the owner's
+ * "the Σ chip renders ~1.8× its siblings' height"): the button is a
+ * TRANSPARENT interactive wrapper around the 20px TorStatusCount
+ * capsule (the interactive-wrapper half of the coarse-pointer floor,
+ * base.css). It paints no box in ANY state: before, the .on tint painted
+ * the wrapper (24px wide-tier, 36px compact) while the unpicked chips
+ * showed only their 20px capsule — the selection read as a taller chip.
+ * The selection state lives ON the capsule now (TorStatusCount's
+ * `selected` ring — fill/border, never size); the wrapper only gives
+ * the finger its room (.tor-hit reaches the 44px floor at coarse
+ * pointer) and carries the pressed semantic (aria-pressed). */
+.rp-sbtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: var(--tor-radius-pill);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+/* hover is a hairline ring on the CAPSULE (never a box around it) */
+.rp-sbtn:hover:not(:disabled) :deep(.pill) {
+  box-shadow: 0 0 0 1px var(--color-border-strong);
+}
+.rp-sbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* the count badge (fix-status-styles, owner round 2026-11-11): the
+ * FILLED capsule grammar — opaque status fill + the ON-BG ink,
+ * both themes (the awesome oracle; "use the pass color as bg").
+ * fix-status-contrast M1 had tinted these (-bg-subtle + -text)
+ * because the raw awesome fills missed AA with their on-bg inks; the
+ * ink law (fix-b2-tokens B2-01): each status reads its OWN -bg/-on-bg
+ * pair, the numeral taking whichever ink clears 4.5 on that fill
+ * (passed's Allure-true green carries the DARK ink; gated by
+ * web/tests/statusContrast.spec.ts). The stadium shape + bold numeral
+ * stay; Total stays NEUTRAL (owner law). */
+.rp-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--tor-radius-pill);
+  font-size: var(--tor-text-min);
+  font-weight: 600;
+  line-height: 1;
+}
+/* TOTAL stays NEUTRAL (owner law; critic round 1 P1): the package's
+ * dark --color-control-bg is a pale blue-slate wash that read
+ * green-teal beside the status capsules — the neutral recipe is now
+ * OUR surface ramp (10% text-primary over bg-primary), dark text in
+ * light / light text in dark, a charcoal capsule like the oracle's. */
+.rp-badge.total {
+  background: color-mix(in oklab, var(--color-text-primary) 10%, var(--color-bg-primary));
+  color: var(--color-text-primary);
+}
+.rp-badge.failed {
+  background: var(--color-status-failed-bg);
+  color: var(--color-status-failed-on-bg);
+}
+.rp-badge.broken {
+  background: var(--color-status-broken-bg);
+  color: var(--color-status-broken-on-bg);
+}
+.rp-badge.passed {
+  background: var(--color-status-passed-bg);
+  color: var(--color-status-passed-on-bg);
+}
+.rp-badge.skipped {
+  background: var(--color-status-skipped-bg);
+  color: var(--color-status-skipped-on-bg);
+}

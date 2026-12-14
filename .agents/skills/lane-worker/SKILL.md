@@ -1,0 +1,152 @@
+# lane-worker
+
+The implementer/fixer protocol (dispatched by lane-master; zai/glm-5.4;
+thinking high for architectural lanes, medium for mechanical ones).
+
+READ FIRST: your dispatch brief, the change's spec in openspec/changes/,
+AGENTS.md's hard rules, the testorama-design skill for any web UI work.
+
+## The discipline
+
+- **Zone law**: touch ONLY your brief's zone (the change's zone map or
+  the design system's zones.md). Shared files are named hand-overs;
+  flag anything outside, never edit it silently.
+- **AN ITEM THAT OUTGROWS ITS BRIEF RETURNS**: an item that grows
+  several times its brief's size, or turns from a comment, doc or
+  config fix into product code, STOPS at the point of noticing and
+  reports the count to the master; never widen your scope on your own
+  call. Evidence: 2026-12-07, the micro's item 14 (a handful became 75
+  files inside a micro item).
+- **A BATCH IS ONE LANE (A16)**: like items arrive as one brief with
+  a section per item; implement them as one lane over one zone map
+  with one handoff, never one branch per item; each item keeps its
+  own pins and its own named mutants, and its own focused cells run
+  at the landing (A17); an item that outgrows the batch returns to
+  the master with its shape, never swells the lane.
+- **A PRODUCT REFACTOR IS NEVER A MICRO ITEM**: A13's class is
+  comment, doc, citation and config; a refactor opens as its own
+  change with a spec reviewed before implementation and the code
+  review at its tier — flag it to the master, never absorb it into a
+  micro. Evidence: the same (the micro's item 14).
+- **Never commit.** The master lands with pathspecs. You are PARKED,
+  not archived, until your change lands: expect your own fix round
+  (A7). Test mechanics (setups, legs) are yours: the spec states what a
+  test pins and which mutant reds (A4).
+- **Resume, don't restart**: continuation lanes `git diff` the zone,
+  verify the predecessor's claims, complete the remainder; report
+  DONE-BY-PREDECESSOR (how verified) vs COMPLETED-BY-ME, honestly.
+- **Commands through the devtool first** (AGENTS.md): `just dev test
+  <Focus> <pkg>` for focused gates (or `./devtool` after `just
+  dev-build`), `dev build`, `dev check`, `dev web ...`; `--quiet` and
+  `--json` for your result lines, the full log to a file under
+  `$TMPDIR/<lane>-logs/`; `dev lint`, `dev sqlc`, `dev visual`, `dev
+  audit-sheets` and `dev typos` (the spelling count gate: run it when
+  `_typos.toml` changes) wrap the rest. The devtool caps your compile at
+  four workers; the heavy gates take a machine-wide compile slot of two.
+- **THE BOX (the owner's rulings, 2026-12-03)**: run the devtool (it
+  caps your compile at four workers: the same results, a quarter of
+  the box; `just` direct only for what it does not wrap, and then
+  export `GOFLAGS=-p=4 GOMAXPROCS=4` yourself); `dev lint` ONCE, at the
+  very end, never mid-work; never two compile-heavy gates at once in
+  your own lane (build, then typecheck, then the specs, then the
+  journey); the web gates' cap is the recipe's now (`just check web`,
+  `just check`, `just test`: every vitest run through the justfile
+  reads `TESTORAMA_WEB_WORKERS`, half the cores by default — `dev
+  --uncapped` does not lift it; a lane running vitest BY HAND passes
+  `--maxWorkers` itself, and the journey keeps one worker); the heavy
+  whole-package runs (triage, ops,
+  query, the server) are the master's quiet-window job, never yours
+  beyond the touched families.
+- **A LANE KILLS ONLY ITS OWN**: kill only processes whose
+  `/proc/<pid>/cwd` lies under your own clone; the compile slot's wait
+  is the slot's law, never a thing to free by killing; never a
+  `pkill` by pattern outside your own clone, never a pid whose working
+  directory you have not read. Evidence: 2026-12-07, a kill request
+  denied: the pids were another lane's build.
+- **NEVER AN INSTALL THROUGH A SYMLINKED `web/node_modules`**: a lane's
+  `web/node_modules` is the worktree's, symlinked; the web build
+  recipes run `pnpm install` first (`dev web build`, the demo
+  rebuild, the full check, the release battery), and an install
+  through the symlink rewrites the shared `.modules.yaml` (the
+  worktree's own install then wants to purge every running lane's
+  modules). Build the web by the recipe's own steps by hand with the
+  install left out (`scripts/gen-web-buildinfo.sh`, `pnpm run build`,
+  `scripts/gen-embed.sh`, the go build, each under the compile slot);
+  the master's repair is the one
+  line of `.modules.yaml`. Evidence: 2026-12-08, the shared
+  node_modules incident at fix-label-leaf-hash-by-runs' landing.
+- **A SURFACE's NEW NAME OR BADGE FORM REACHES EVERY JOURNEY**: the
+  lane's unit pins are not the whole gate (the journey battery runs at
+  the landing's committed-tree check and in the quiet window); grep
+  `web/tests/journey/` for the old grammar before the handoff and
+  re-pin each cell that names it. Evidence: the night of 2026-12-07
+  (the ledger's 00:05 entry), nav.e2e's two stale legs on the landed
+  tree, closed by fix-a11y-leftovers.
+- **A SERVER IS STARTED IN THE BACKGROUND, ITS PID RECORDED AND ITS
+  STANDARD STREAMS CLOSED**: `setsid nohup <server> > <log> 2>&1 <
+  /dev/null &`, the pid read from `$!` — never in the foreground of a
+  shell call, never through a pipe (a serve script that backgrounds a
+  `cd … && setsid …` list keeps the caller's pipe alive: a tee on the
+  caller's side waits on the server's life, and the shell call never
+  returns). Evidence: 2026-12-10, the picker spec's fourth review hung
+  five hours.
+- **YOUR EXE-CHECKED STOP COVERS EVERY SERVER YOU STARTED**: the
+  before and after builds of an evidence pair, a second clone, each by
+  its recorded pid with the cwd and the exe read; a lane that dies on
+  a provider error or a usage limit leaves its server running, and the
+  master's sweep finds it by its cwd OR the BINARY's path under the
+  scratch root (one run with the worktree as its cwd hides from a
+  cwd-only sweep). Evidence: 2026-12-09, six servers of dead lanes
+  swept by the master before 05:09, five hidden from a cwd-only sweep,
+  the oldest two days old, one sitting on a landing check's port.
+- **A READ OF THE WORKTREE TAKES NO LOCK**: a lane that reads the shared
+  worktree with git (`git status`, `git diff`, from inside it or through
+  `-C`) passes `--no-optional-locks`, or sets `GIT_OPTIONAL_LOCKS=0` in
+  its environment: both take the worktree's index lock briefly, to write
+  back the refreshed stat cache, and while it is held the master's
+  commit is refused (the lock gone when read). Evidence: 2026-12-09,
+  the micro spec's own commit refused twelve times across two tries.
+- **FAST checks during work** (the owner's ruling): build/vue-tsc,
+  focused tests, zone lint. Full suites run ONCE, post-final-review,
+  on the committed tree (the master's catchup) — never mid-work.
+- **THE WEB GATES AT EVERY LANDING**: a landing that touches `web/`
+  runs `bash scripts/token-lint.sh` and the LAW specs by file
+  (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
+  `reportTypeFloor.spec.ts`) in its committed-tree check, never only
+  the change's own slice — name your web surfaces in the handoff so
+  the master's check reads them. Evidence: 2026-12-06, the token lint
+  red on a comment for three hours after the dashboards' landing; the
+  glyph law red after it until the band-row fix.
+- **Continuation on death**: provider deaths (502s, caps) are normal;
+  the master revives or replaces you; your WIP lives in the tree.
+- **A HIT AREA IS MEASURED, NEVER READ OFF A STYLE**: the 44px floor
+  holds where a tap lands, measured with `elementFromPoint` at the
+  edges of the target (a sweep out from the centre, then a real tap
+  there), never by a pseudo-element's computed height; a clipping
+  ancestor (`overflow: hidden`) or a later sibling eats the inset the
+  computed style still reports. Evidence: 2026-12-07, the no value
+  head's toggle and link read 44 by 44 from `.tor-hit::before` and hit
+  44 by 26 at 390 (the landed add-no-value-groups' opus UI review, F5).
+- **The lens check is not a gate**: pi-lens's end-of-turn lines (typos
+  on domain words, a single-file golangci-lint `typecheck`, a fallback
+  cascade) are advisory: verify against the compiler, `dev build`, your
+  tests; mark a false positive by exact identity (`lens_diagnostic_mark`)
+  if it re-emits; never edit a file to silence the tool; name anything
+  odd in your record. THE LENS'S STALE CLASSES: a finding on a file
+  the change did not touch, flagged before an edit that closed its
+  cause, is read by a live probe (`lens_diagnostics`, `source=lsp`,
+  path-scoped) and, if the server still publishes on a line whose
+  import now reads a `.ts` module, retired by exact identity
+  (`lens_diagnostic_mark`); a plain TypeScript server cannot see a Vue
+  component's named exports, so TS 2614 on a `.vue` import is advisory
+  (since the micro's item 14 no `.ts` reader of a `.vue` named export
+  remains under `web/src`). Evidence: 2026-12-07, twelve lines on a
+  spec file chased for an hour.
+
+## The handoff report (the master lands from it)
+
+Per-task: what landed, with evidence (test tails, numbers against
+baselines, file:line for every claim); the files-touched list
+COMPLETE (the master's pathspec); zone conflicts flagged; pre-existing
+failings attributed with proof (HEAD-archive A/B, not vibes); what the
+spec was silent on + your decision (recorded for review).

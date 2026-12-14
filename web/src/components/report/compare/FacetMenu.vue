@@ -1,0 +1,189 @@
+<script setup lang="ts">
+/**
+ * FacetMenu (openspec fix-compare-unified, opus S1): the per-mode
+ * facet dropdown — a `[label ▾ n]` trigger chip after the filter
+ * text, its values a checkbox list with per-value counts (value
+ * multi-select). A pressed facet shows its selection count in the
+ * trigger. Zero-count values disable (the CompareFilterBar chip law).
+ *
+ * Used by: history's branch/env run-property facets, matrix's
+ * per-varying-param facets.
+ */
+import { computed, nextTick, ref, watch } from 'vue'
+import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPopover from '@/components/ui/TorPopover.vue'
+
+const props = defineProps<{
+  label: string
+  values: { value: string; count: number }[]
+  chosen: Set<string>
+}>()
+
+const emit = defineEmits<{
+  toggle: [value: string]
+  clear: []
+}>()
+
+const open = ref(false)
+const menuEl = ref<HTMLElement | null>(null)
+
+const chosenCount = computed(() => props.chosen.size)
+
+// S6: TorPopover owns open/close/outside/Esc/focus (L4/L15); the
+// checkbox list keeps its own focus target (the first option)
+watch(open, (on) => {
+  if (on) void nextTick(() => menuEl.value?.querySelector<HTMLInputElement>('input')?.focus())
+})
+</script>
+
+<template>
+  <div class="fm">
+    <TorPopover
+      v-model:open="open"
+      kind="dialog"
+      :label="`Filter by ${label}`"
+      placement="bottom-start"
+      :width="240"
+    >
+      <template #trigger="{ props: tp }">
+        <button
+          v-bind="tp"
+          type="button"
+          class="fm-trigger"
+          :class="{ on: chosenCount > 0 }"
+          :title="`Filter by ${label}`"
+          :data-testid="`cmp-facet-${label}`"
+        >
+          <span class="fm-label">{{ label }}</span>
+          <span
+            v-if="chosenCount"
+            class="fm-count tor-nums"
+          >{{ chosenCount }}</span>
+          <span class="fm-caret"><TorIcon
+            name="chevron-down"
+            :size="12"
+          /></span>
+        </button>
+      </template>
+      <div
+        ref="menuEl"
+        class="fm-menu"
+        role="group"
+        :aria-label="`Filter by ${label}`"
+      >
+        <label
+          v-for="v in values"
+          :key="v.value"
+          class="fm-opt tor-hit"
+          :data-testid="`cmp-facet-${label}-${v.value}`"
+        >
+          <input
+            type="checkbox"
+            class="fm-check"
+            :checked="chosen.has(v.value)"
+            :disabled="v.count === 0 && !chosen.has(v.value)"
+            @change="emit('toggle', v.value)"
+          >
+          <span class="fm-val tor-mono">{{ v.value || '∅' }}</span>
+          <span class="fm-n tor-nums">{{ v.count }}</span>
+        </label>
+        <button
+          v-if="chosenCount"
+          type="button"
+          class="fm-clear"
+          data-testid="cmp-facet-clear"
+          @click="emit('clear')"
+        >
+          Clear
+        </button>
+      </div>
+    </TorPopover>
+  </div>
+</template>
+
+<style scoped>
+.fm {
+  position: relative;
+  flex: none;
+}
+.fm-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 1px 8px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  line-height: 18px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fm-trigger:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.fm-trigger.on {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+}
+.fm-caret {
+  display: inline-flex;
+  color: var(--color-text-muted);
+}
+/* the menu CONTENT (S6: TorPopover owns the surface/positioning) */
+.fm-menu {
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: calc(var(--tor-space-2) * -1); /* eat the panel's padding */
+}
+.fm-opt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: var(--tor-radius-control);
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+.fm-opt:hover {
+  background: var(--color-control-bg-hover);
+}
+.fm-check:disabled {
+  cursor: default;
+}
+.fm-opt:has(.fm-check:disabled) {
+  color: var(--color-text-muted);
+}
+.fm-val {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fm-n {
+  margin-left: auto;
+  color: var(--color-text-muted);
+}
+.fm-clear {
+  border: 0;
+  background: none;
+  margin-top: 2px;
+  padding: 2px 6px;
+  align-self: flex-start;
+  color: var(--color-link-text);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.fm-clear:hover {
+  text-decoration: underline;
+}
+</style>

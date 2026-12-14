@@ -1,0 +1,31 @@
+{
+  "uuid": "9a0f6c3e-1111-4aaa-9001-000000000001",
+  "historyId": "hist-login-1",
+  "testCaseId": "tc-login-1",
+  "name": "user can log in",
+  "fullName": "AuthTests.user can log in",
+  "status": "passed",
+  "stage": "finished",
+  "statusDetails": {},
+  "start": 1767139200000,
+  "stop": 1767139201500,
+  "labels": [
+    { "name": "suite", "value": "Auth tests" },
+    { "name": "severity", "value": "critical" },
+    { "name": "epic", "value": "auth" },
+    { "name": "story" }
+  ],
+  "parameters": [
+    { "name": "env", "value": "staging" }
+  ],
+  "links": [
+    { "name": "ISS-1", "url": "https://example.com/ISS-1", "type": "issue" }
+  ],
+  "steps": [
+    { "name": "open login page", "status": "passed" },
+    { "name": "submit credentials", "status": "passed" }
+  ],
+  "attachments": [
+    { "name": "screenshot", "source": "screenshot-1-attachment.png", "type": "image/png" }
+  ]
+}

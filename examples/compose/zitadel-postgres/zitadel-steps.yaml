@@ -1,0 +1,28 @@
+# zitadel-steps.yaml — the first-instance additions that make Zitadel's
+# setup automatable (mounted into the zitadel service; deep-merged with
+# Zitadel's built-in defaults by `start-from-init --steps`).
+#
+# At FIRST start Zitadel provisions the service user `testorama-setup`
+# (IAM_OWNER, alongside the usual zitadel-admin human) and writes its
+# personal access token to /setup/pat — the shared zitadel-setup volume.
+# The one-shot sso-setup service (README §2) reads that token and
+# registers org/project/OIDC app + the first human through the API: no
+# Console clicking, no admin password on the wire.
+#
+# Notes:
+#   - Username AND Name are both required, or first-instance setup
+#     fails with Errors.User.Invalid (zitadel #7725).
+#   - The PAT is minted ONLY when the Pat section exists — env vars
+#     cannot set it at all (the time field rejects the env-mangled
+#     format), which is why this file exists.
+#   - 2030 demo horizon: revoke the token after setup (README
+#     "before anything real"), or tighten it here.
+FirstInstance:
+  PatPath: /setup/pat
+  Org:
+    Machine:
+      Machine:
+        Username: testorama-setup
+        Name: testorama-setup
+      Pat:
+        ExpirationDate: 2030-01-01T00:00:00Z

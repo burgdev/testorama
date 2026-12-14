@@ -1,0 +1,11 @@
+{
+  "target": "secondLoadDataMs < 300 — the owner's 'almost instant the second time' is about the frozen-data reads behind the reload (the SWR store answers from sessionStorage, the HTTP cache from max-age), not the full SPA boot",
+  "secondLoadDataMs": 8.5,
+  "secondLoadUnder300": true,
+  "tDetailMs": 4.8,
+  "tResultsMs": 3.7,
+  "resultsCount": 21,
+  "swrEntries": 6,
+  "reloadFullPaintMs": 334,
+  "reloadFullPaintNote": "context only, NOT the target: the wall clock of a full page reload (module eval + SPA boot + paint) against the embedded prod UI; it includes everything the data-plane measure deliberately excludes"
+}

@@ -1,0 +1,165 @@
+import Shot from '@site/src/components/Shot'
+
+# Test runs
+
+What this is for: opening a test run and understanding it fast. The
+runs list answers "which run, how bad"; the report answers "what
+failed, why, and since when".
+
+<Shot name="testruns-list" alt="The test runs list: verdict chips, live badges, group by">
+  The test runs list: verdict chips, live badges, group by.
+</Shot>
+
+## The runs list
+
+- **Group by** opens the dimension picker (typed autocomplete): the
+  built-in `verdict`, `lifecycle`, and run ref, or any env/build/
+  executor property and label kind your project declares (type
+  `env.`, `build.`, `label.` to scope the search). The choice lands
+  in the URL (`?group_by=`), so a grouped view is a shareable link.
+- The grouped view is one aligned grid: the group summary uses the
+  same columns as its runs, and badges sit in their own column so
+  they never shift the numbers. Expand a group to fetch its runs;
+  **Latest per group** collapses every group to its newest run.
+- **Table or cards**: the toolbar toggle switches between the grid
+  and the run summary tiles. The choice is saved per user and follows
+  you across sessions.
+
+## The report
+
+Selecting a run opens **the report** at
+`/projects/{project}/testruns/{id}/report/`: the results tree on the
+left, the selected test on the right. Selecting a test writes its id
+into the URL hash, so every view of a run is shareable and survives
+reloads.
+
+<Shot name="report-summary" alt="The report: results tree on the left, the run overview on the right">
+  The report: results tree on the left, the selected test on the right.
+</Shot>
+
+**The Tests tab** carries the browsing surface:
+
+- The search bar (plain words match test names, `key:value` tokens
+  match the run's labels) and the quick filters: *Failures* (failed
+  + broken in one click), *Retry*, *Flaky*, and a transition filter
+  (New / Fixed / Regressed / Malfunctioned, from each case's prior
+  run).
+- The status counts row (Total / Failed / Broken / Passed / Skipped:
+  click a count to filter).
+- The tree with its hierarchy dropdown: Suites, Behaviors, Packages,
+  or any label key (the project's report defaults decide which tabs
+  exist; see [Projects and settings](projects-settings.md)). Changing
+  the order re-sorts open branches live. Search, a transition filter,
+  the *Failures* quick filter, or **Flat** switch to a flat list, one
+  row per test; a retried test collapses to its last attempt with a
+  retry badge.
+
+**The other left tabs**: *Meta* (executor, environments, other
+metadata, rendered links), *Defects* (this run's defects and pending
+suggestions, each picking a defect lists its failing tests below),
+and *Attachments* (the run's global attachments and captures).
+Each tab owns the full height of the left pane, and the active tab
+lives in the URL hash (`#tab=meta` composes with a selected test:
+`#<test-id>&tab=meta`).
+
+**The right pane** is the selected test at full height, with
+prev/next buttons (`←`/`→` work too). Tabs: *Overview* (properties,
+links, error, and the three stage groups: Set up, Test body, Tear
+down), *History* (attempts across runs, filterable, columns picker),
+*Retries* (the same-run chain), *Metrics* (the case's series, when
+collected), and *Attachments*.
+
+With nothing selected, the right pane is the **run overview**: the
+totals card (donut, pass rate, status chips, flaky / untriaged /
+known figures), the trend (every bar is a run link), and the
+environment and executor cards. The **Overview** button returns here
+from any selection.
+
+While a run is **live**, everything updates as results stream in:
+counters tick, rows slide into open branches, and your selection is
+never yanked away.
+
+<Shot name="report-large" alt="A real-world report at scale: a 758-test integration run">
+  A real-world integration run at scale: 758 tests, the tree stays navigable.
+</Shot>
+
+## Beyond the two panels
+
+- **Full size** opens the details alone in a dialog.
+- **Open external** renders one test's details on a chrome-free page
+  made to be sent to someone.
+- **Open in Allure** opens the vendored Allure Awesome report for the
+  same run: the same data, the upstream rendering. It is always
+  available at `/testruns/{id}/report/awesome/`.
+- Runs imported from a published report can carry a **report
+  snapshot**: the run's report URL then serves the original report
+  as-is (a zip download), never re-hosted HTML.
+- **History deep-links** (the History tab, the dots beside a status)
+  open the exact same test in the target run.
+
+Keyboard: `↑`/`↓` walk tree rows, `→`/`←` expand and collapse,
+`Enter` selects. Dialogs close with `Esc`.
+
+## Milestones
+
+Runs group into named checkpoints: sprints, releases (the demo ships
+"Sprint 43" open and "Release 1.3" frozen). The milestones page
+carries each one's status, verdict, dates and the **readiness
+census** (how many of its cases pass right now), an **Unassigned**
+group for runs no milestone claims, and the create / rename / merge
+and release / archive transitions. Reach it from the runs list.
+
+<Shot name="milestones" alt="Milestones: the open sprint and the frozen release with their runs">
+  Milestones: the open sprint and the frozen release, each with its readiness census.
+</Shot>
+
+## Hide and delete
+
+Bad data happens. Every level has a reversible **hide**: the run
+(3-dot menu), a single result (the run overview's results table), and
+the test case. A hidden entity disappears from every list, statistic
+and export; maintainers can still see it under `?show=hidden`.
+Hiding a result re-derives the run's counters; hiding a run leaves
+its stored snapshots untouched.
+
+**Delete** is hide plus purge: the entity disappears now, and the
+retention pass removes its raw data after a grace window (default
+7 days). Unhide before the pass and nothing is lost; after it, the
+data is gone for good. Hidden cases even resurrect themselves: when
+a hidden case appears again in a new ingest, it auto-unhides.
+
+The case list also flags **stale** cases ("not seen in 30d"), over
+the project's `stale_after_days` window.
+
+## Read runs from scripts
+
+Everything above is available through the public API: run lists,
+results, and the server-side results tree (one lazy level per
+request, group by suites, behaviors, packages, files, or any label
+key). See the [API reference](/api/testorama-api); the query grammar
+is [RSQL](../reference/query-language.md).
+
+## Advanced
+
+- **A run with no results yet** (an upload just started) opens on
+  *Meta* first, because metadata is what an upload carries before
+  results; it falls back to *Tests* once the first results land.
+- **Uploading** in the runs list: a run an uploader is actively
+  filling reads *uploading* (the pulsing dot and the word): the
+  uploader opened an upload lease on it and keeps it warm (see
+  [How it works: the upload lease](../self-hosting/how-it-works.md#the-upload-lease-uploader-handshake)).
+  The duration keeps ticking while uploading. A run that is live
+  *without* a lease and whose last recorded end time went stale
+  carries the quiet `ended?` flag instead: a genuine inconsistency,
+  never a guess about an in-flight upload.
+- **The Defects tab picker**: picking a defect lists every test with
+  that defect in this run below the picker (the newest defect is
+  pre-picked when the feed lands); clicking a test opens its detail
+  on the right pane, and the test list is never covered, so switching
+  defects always switches the list. An open test survives a defect
+  switch only when it belongs to the new defect; otherwise it closes
+  and the overview returns. Each picker option keeps its ↗ link to
+  the defect's own page, and merge suggestions ride below the test
+  list.
+- **The browser Back button** walks your tab history inside the
+  report; a run opened without a tab hash always starts on *Tests*.

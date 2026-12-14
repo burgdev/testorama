@@ -1,0 +1,873 @@
+/**
+ * The product landing's scoped styles (improve-docs-landing, design
+ * sections 4-5). Everything lives under .landing / its section classes;
+ * nothing targets Infima classes, so docs pages are untouched.
+ *
+ * TOKEN SOURCE: web/src/styles/brand.css (DESIGN.md's authoritative
+ * binding). The docs site defines only part of the ramp today, so the
+ * landing declares what it consumes here — the values are COPIES from
+ * brand.css (and the pinned @allurereport/web-components palette it
+ * references); keep them in sync, this header is the visible seam.
+ */
+
+/* ── the landing tokens: brand ramp + elevation + text + status fills ── */
+.landing {
+  --tor-teal-50: #e9f6f6;
+  --tor-teal-100: #cdeaea;
+  --tor-teal-200: #a3d6d7;
+  --tor-teal-300: #6cbcbe;
+  --tor-teal-400: #2f989c;
+  --tor-teal-500: #0a7f86;
+  --tor-teal-600: #046c73;
+  --tor-teal-700: #03565c;
+  --tor-teal-800: #063a3e;
+  --tor-spring-400: #43d99d;
+  --tor-spring-500: #27ca85;
+  --tor-spring-600: #1fa96c;
+
+  /* elevation + text + borders (brand.css light block) */
+  --color-bg-canvas: #e8edee;
+  --color-bg-primary: #f6f8f8;
+  --color-bg-raised: #fcfdfd;
+  --color-border-subtle: #e3e8e8;
+  --color-border-default: #cdd5d5;
+  --color-border-strong: #aab5b5;
+  --color-text-primary: #15201f;
+  --color-text-secondary: #46514f;
+  --color-text-muted: #5f6b6a;
+  --color-intent-primary-bg: var(--tor-teal-600);
+  --color-intent-primary-bg-hover: var(--tor-teal-700);
+  --color-intent-on-bg: #f8fbfa;
+  --color-accent-bg-subtle: color-mix(in oklab, var(--tor-teal-600) 10%, transparent);
+  --color-link-text: var(--tor-teal-600);
+  --color-link-text-hover: var(--tor-teal-700);
+  --color-focus-ring: var(--tor-teal-600);
+  --color-control-bg-hover: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
+
+  /* the capsule grammar (brand.css): the on-fill inks + the resolved
+     status fills (the --palette-* hexes of the pinned web-components) */
+  --tor-status-on-fill: #f8fbfa;
+  --tor-status-on-fill-dark: #15201f;
+  --tor-status-failed-bg: #dc2626; /* palette-red-day-darken-4 */
+  --tor-status-broken-bg: #a23b38; /* the decided salmon override */
+  --tor-status-passed-bg: #3bc95d; /* palette-green-day-darken-2 */
+  --tor-status-skipped-bg: #596a81; /* palette-slate-day-darken-4 */
+
+  /* shadows: the docs site's established brand port (custom.css shots) */
+  --tor-shadow-sm: 0 1px 2px rgb(9 30 30 / 0.06);
+  --tor-shadow-md: 0 1px 2px rgb(9 30 30 / 0.06), 0 6px 20px rgb(9 30 30 / 0.05);
+
+  /* motion (DESIGN.md) */
+  --tor-motion-fast: 120ms;
+  --tor-motion-base: 200ms;
+  --tor-motion-slow: 320ms;
+  --tor-ease-out: cubic-bezier(0.25, 1, 0.5, 1);
+
+  /* the display tier (landing-only, design 4.2) */
+  --tor-display-xl: clamp(2.5rem, 1.6rem + 3.6vw, 4.25rem);
+  --tor-display-lg: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem);
+  --tor-display-md: clamp(1.1875rem, 1rem + 0.6vw, 1.5rem);
+
+  /* body line-height (light-on-dark rule: +0.05 on dark) */
+  --tor-body-lh: 1.55;
+
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+}
+
+/* the same binding's dark block (brand.css :root[data-theme='dark']) */
+:global([data-theme='dark']) .landing {
+  --color-bg-canvas: #0e1414;
+  --color-bg-primary: #141b1b;
+  --color-bg-raised: #1b2424;
+  --color-border-subtle: #2b3a3a;
+  --color-border-default: #3a4c4c;
+  --color-border-strong: #475858;
+  --color-text-primary: #e8eeed;
+  --color-text-secondary: #b8c2c1;
+  --color-text-muted: #94a09f;
+  --color-intent-primary-bg: var(--tor-spring-600);
+  --color-intent-primary-bg-hover: #23b679;
+  --color-intent-on-bg: #15201f; /* the dark-ink law: white on spring-600 fails AA */
+  --color-accent-bg-subtle: color-mix(in oklab, var(--tor-spring-500) 12%, transparent);
+  --color-link-text: var(--tor-spring-500);
+  --color-link-text-hover: var(--tor-spring-400);
+  --color-focus-ring: var(--tor-spring-500);
+  --color-control-bg-hover: color-mix(in oklab, var(--color-text-primary) 8%, transparent);
+  --tor-status-failed-bg: #cc2028; /* palette-red-night-darken-6 */
+  --tor-status-broken-bg: #8f4a44;
+  --tor-status-passed-bg: #49cb68; /* palette-green-night-darken-3 */
+  --tor-status-skipped-bg: #5d6876; /* palette-gray-neutral-550 */
+  --tor-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --tor-shadow-md: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.35);
+  --tor-body-lh: 1.6;
+}
+
+/* ── shared frame ── */
+.container {
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 32px);
+}
+
+.sectionTitle {
+  font-size: var(--tor-display-lg);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.12;
+  margin: 0 0 1.25rem;
+  color: var(--color-text-primary);
+}
+
+/* the landing's own links: focus ring everywhere (2px, offset 2) */
+.cta:focus-visible,
+.tourTab:focus-visible,
+.tourLink:focus-visible,
+.pillarLink:focus-visible,
+.doorPrimary:focus-visible,
+.doorList a:focus-visible,
+.doorMoreLink:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.proofCopy:focus-visible {
+  outline: 2px solid var(--tor-teal-100);
+  outline-offset: 2px;
+}
+
+/* ── 1. hero (bg-canvas; the capture straddles into the tour) ── */
+.hero {
+  padding-top: clamp(48px, 8vw, 112px);
+  background: var(--color-bg-canvas);
+}
+
+.heroGrid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  column-gap: 24px;
+}
+
+.heroCopy {
+  grid-column: 1 / 8;
+}
+
+.heroTitle {
+  font-size: var(--tor-display-xl);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.04;
+  max-width: 20ch; /* two balanced lines at every tier */
+  text-wrap: balance;
+  margin: 0 0 1.25rem;
+  color: var(--color-text-primary);
+}
+
+.heroSub {
+  font-size: var(--tor-display-md);
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+  max-width: 60ch;
+  margin: 0 0 2rem;
+}
+
+.ctaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 1.25rem;
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px; /* the touch-target law */
+  padding: 0 20px;
+  border-radius: 6px;
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--tor-motion-fast) var(--tor-ease-out),
+    border-color var(--tor-motion-fast) var(--tor-ease-out),
+    color var(--tor-motion-fast) var(--tor-ease-out);
+}
+
+.ctaPrimary {
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-on-bg);
+}
+.ctaPrimary:hover {
+  background: var(--color-intent-primary-bg-hover);
+  color: var(--color-intent-on-bg);
+  text-decoration: none;
+}
+
+.ctaSecondary {
+  background: var(--color-bg-raised);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-default);
+  box-shadow: var(--tor-shadow-sm);
+}
+.ctaSecondary:hover {
+  border-color: var(--color-border-strong);
+  text-decoration: none;
+}
+
+.ctaGhost {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-link-text);
+  text-decoration: none;
+}
+.ctaGhost:hover {
+  color: var(--color-link-text-hover);
+  text-decoration: none;
+}
+.githubMark {
+  flex: none;
+}
+
+.facts {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  margin: 0 0 clamp(2.5rem, 5vw, 4rem);
+}
+
+.heroCapture {
+  grid-column: 2 / 13; /* offset right one column: the asymmetry */
+  margin-top: 1.5rem;
+  /* the capture sits ON the next section the way a pane sits on the
+     app's gutter: the canvas-to-pane step of the elevation ramp */
+  margin-bottom: calc(-1 * clamp(64px, 9vw, 128px));
+  position: relative;
+  z-index: 1;
+}
+
+/* ── 2. tour (bg-primary; vertical tabs >=1024) ── */
+.tourSection {
+  background: var(--color-bg-primary);
+  /* 96px of rhythm PLUS the hero capture's overlap hanging into it */
+  padding-top: calc(96px + clamp(64px, 9vw, 128px));
+  padding-bottom: 96px;
+}
+
+.tourGrid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  column-gap: 32px;
+  row-gap: 24px;
+}
+
+.tourTabs {
+  grid-column: 1 / 5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tourTab {
+  display: block;
+  text-align: left;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  padding: 12px 14px;
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  transition: background-color var(--tor-motion-fast) var(--tor-ease-out);
+}
+.tourTab::before {
+  /* the active dot (no side stripe: the ban) */
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: transparent;
+  margin-right: 10px;
+  vertical-align: baseline;
+}
+.tourTab:hover {
+  background: var(--color-control-bg-hover);
+}
+.tourTab[data-active='true'] {
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-text-primary);
+}
+.tourTab[data-active='true']::before {
+  background: var(--color-intent-primary-bg);
+}
+.tourTab:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.tourTabLabel {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+.tourTabClaim {
+  display: block;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 2px;
+}
+
+.tourPanels {
+  grid-column: 5 / 13;
+  display: grid; /* the panels share one cell: switching never moves layout */
+}
+.tourPanel {
+  grid-area: 1 / 1;
+}
+.tourPanel:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 4px;
+}
+.tourBody {
+  font-size: 16px;
+  line-height: var(--tor-body-lh);
+  color: var(--color-text-secondary);
+  max-width: 60ch;
+  margin: 0 0 1.25rem;
+}
+.tourLinkLine {
+  margin: 0.75rem 0 0;
+  font-size: 15px;
+}
+.tourLink {
+  color: var(--color-link-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.tourLink:hover {
+  color: var(--color-link-text-hover);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tourPanel[data-state='in'] {
+    animation: tour-panel-in var(--tor-motion-base) var(--tor-ease-out);
+  }
+  .tourPanel[data-state='out'] {
+    animation: tour-panel-out var(--tor-motion-fast) var(--tor-ease-out) forwards;
+  }
+}
+@keyframes tour-panel-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tour-panel-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ── 3. proof (the committed band: teal-800 in BOTH themes) ── */
+.proof {
+  background: var(--tor-teal-800);
+  color: var(--tor-teal-100);
+  padding-block: 80px;
+}
+
+.proofGrid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  column-gap: 32px;
+  row-gap: 32px;
+}
+
+.proofLead {
+  grid-column: 1 / 6;
+}
+
+.proofTitle {
+  color: #f8fbfa;
+}
+
+.proofLeadText {
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--tor-teal-100);
+  max-width: 44ch;
+  margin: 0 0 1.5rem;
+}
+
+.ctaOnBand {
+  border: 1px solid var(--tor-teal-300);
+  color: #f8fbfa;
+  background: transparent;
+}
+.ctaOnBand:hover {
+  background: var(--tor-teal-700);
+  border-color: var(--tor-teal-300);
+  color: #f8fbfa;
+  text-decoration: none;
+}
+.ctaOnBand:focus-visible {
+  outline: 2px solid var(--tor-teal-100); /* the band's ring law */
+}
+
+.proofRight {
+  grid-column: 6 / 13;
+  min-width: 0;
+}
+
+.proofCodeBlock {
+  background: #031f22; /* the recessed strip: capsules and code sit on it, never on teal */
+  border-radius: 10px;
+  padding: 20px 24px;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 14px;
+  line-height: 1.7;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.proofCmd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.proofComment {
+  color: var(--tor-teal-300);
+  white-space: pre;
+  display: block;
+}
+
+.proofCmdRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.proofCode {
+  flex: 1;
+  min-width: 0;
+  color: #f8fbfa;
+  background: none; /* kill Infima's inline-code pill: the text sits directly on the recessed strip */
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  white-space: pre;
+  overflow-x: auto; /* long commands scroll, never wrap mid-flag */
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.proofPrompt {
+  color: var(--tor-teal-300);
+}
+
+.proofCopy {
+  flex: none;
+  font-family: var(--ifm-font-family-base);
+  font-size: 12px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 6px;
+  border: 1px solid rgb(205 234 234 / 0.35);
+  background: transparent;
+  color: var(--tor-teal-100);
+  cursor: pointer;
+  transition:
+    background-color var(--tor-motion-fast) var(--tor-ease-out),
+    border-color var(--tor-motion-fast) var(--tor-ease-out);
+}
+.proofCopy:hover {
+  background: rgb(205 234 234 / 0.12);
+  border-color: rgb(205 234 234 / 0.6);
+}
+
+.proofResult {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+  background: #031f22;
+  border-radius: 10px;
+  padding: 16px 20px;
+  margin-top: 16px;
+}
+
+.capsuleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.capsuleTotal {
+  color: var(--tor-teal-100);
+  font-weight: 500;
+  margin-right: 6px;
+}
+
+.capsule {
+  display: inline-flex;
+  border-radius: 999px;
+  padding: 3px 11px;
+}
+.capsule[data-kind='failed'] {
+  background: var(--tor-status-failed-bg);
+  color: var(--tor-status-on-fill);
+}
+.capsule[data-kind='broken'] {
+  background: var(--tor-status-broken-bg);
+  color: var(--tor-status-on-fill);
+}
+.capsule[data-kind='passed'] {
+  background: var(--tor-status-passed-bg);
+  color: var(--tor-status-on-fill-dark); /* the ink law: passed takes the dark ink */
+}
+.capsule[data-kind='skipped'] {
+  background: var(--tor-status-skipped-bg);
+  color: var(--tor-status-on-fill);
+}
+
+/* the capsule fill: armed only once JS attached the observer
+   (data-armed), fired once the band is 40% in view (data-fired),
+   worst-first 40ms stagger; no-JS and reduced motion see it static */
+@media (prefers-reduced-motion: no-preference) {
+  .capsuleRow[data-armed] .capsule {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  .capsuleRow[data-armed][data-fired] .capsule {
+    animation: capsule-in var(--tor-motion-base) var(--tor-ease-out) forwards;
+    animation-delay: calc(var(--i) * 40ms);
+  }
+}
+@keyframes capsule-in {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.proofNote {
+  color: var(--tor-teal-100);
+  font-size: 14px;
+  line-height: 1.5;
+  max-width: 40ch;
+  margin: 0;
+}
+
+/* ── 4. ops pillars (bg-primary; the grid IS the structure, no cards) ── */
+.pillars {
+  background: var(--color-bg-primary);
+  padding-block: 96px;
+}
+
+.pillarsGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 64px;
+  row-gap: 48px;
+}
+
+.pillarClaim {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0 0 0.5rem;
+  color: var(--color-text-primary);
+}
+
+.pillarBody {
+  font-size: 16px;
+  line-height: var(--tor-body-lh);
+  color: var(--color-text-secondary);
+  max-width: 48ch;
+  margin: 0 0 0.75rem;
+}
+
+.pillarLink {
+  color: var(--color-link-text);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+}
+.pillarLink:hover {
+  color: var(--color-link-text-hover);
+}
+
+/* ── 5. doors (bg-canvas; the rule sits ABOVE each column) ── */
+.doors {
+  background: var(--color-bg-canvas);
+  padding-block: 64px;
+}
+
+.doorsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  column-gap: 40px;
+  row-gap: 40px;
+  align-items: start;
+}
+
+.door {
+  border-top: 1px solid var(--color-border-default);
+  padding-top: 20px;
+}
+
+.doorName {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  margin: 0 0 0.5rem;
+  color: var(--color-text-primary);
+}
+
+.doorLine {
+  font-size: 16px;
+  line-height: var(--tor-body-lh);
+  color: var(--color-text-secondary);
+  margin: 0 0 1rem;
+}
+
+.doorPrimary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-link-text);
+  text-decoration: none;
+}
+.doorPrimary:hover {
+  color: var(--color-link-text-hover);
+  text-decoration: none;
+}
+
+.doorArrow {
+  display: inline-block;
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.doorPrimary:hover .doorArrow {
+  transform: translateX(2px);
+}
+
+.doorList {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.doorList a {
+  display: inline-block;
+  padding-block: 8px;
+  font-size: 15px;
+  color: var(--color-link-text);
+  text-decoration: none;
+}
+.doorList a:hover {
+  color: var(--color-link-text-hover);
+}
+
+.doorMore {
+  text-align: center;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  margin: 3rem 0 0;
+}
+.doorMoreLink {
+  color: var(--color-link-text);
+  text-decoration: none;
+}
+.doorMoreLink:hover {
+  color: var(--color-link-text-hover);
+}
+
+/* ── the hero entrance (CSS only, SSR safe; none under reduced motion) ── */
+@media (prefers-reduced-motion: no-preference) {
+  .heroTitle,
+  .heroSub,
+  .ctaRow,
+  .facts {
+    opacity: 0;
+    transform: translateY(8px);
+    animation: hero-in var(--tor-motion-slow) var(--tor-ease-out) both;
+  }
+  .heroSub {
+    animation-delay: 60ms;
+  }
+  .ctaRow {
+    animation-delay: 120ms;
+  }
+  .facts {
+    animation-delay: 180ms;
+  }
+  .heroCapture {
+    opacity: 0;
+    transform: translateY(16px);
+    animation: hero-in var(--tor-motion-slow) var(--tor-ease-out) 200ms both;
+  }
+}
+@keyframes hero-in {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── the tiers (the repo's 640 / 1023 / 1024 law, design 5.6) ── */
+
+/* tablet: 641-1023 */
+@media (max-width: 1023px) {
+  .heroGrid {
+    display: block;
+  }
+  .heroCapture {
+    margin-top: 2rem;
+    margin-bottom: -64px;
+  }
+  .tourSection {
+    padding-top: calc(72px + 64px);
+    padding-bottom: 72px;
+  }
+  .tourGrid {
+    display: block;
+  }
+  /* the tab row goes horizontal: labels only, the 2px full underline */
+  .tourTabs {
+    display: flex;
+    flex-direction: row;
+    gap: 4px;
+    margin-bottom: 1.5rem;
+    overflow-x: auto;
+  }
+  .tourTab {
+    padding: 10px 14px 12px;
+    border-radius: 6px 6px 0 0;
+    flex: none;
+  }
+  .tourTab::before {
+    display: none;
+  }
+  .tourTab[data-active='true'] {
+    background: none;
+    box-shadow: inset 0 -2px 0 var(--color-intent-primary-bg);
+  }
+  .tourTabClaim {
+    display: none;
+  }
+  .tourTabLabel {
+    font-size: 15px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .proofGrid {
+    display: block;
+  }
+  .proofLead {
+    margin-bottom: 2rem;
+  }
+  .proofRight {
+    display: block;
+  }
+  /* the doors become rows: the name left, the links right */
+  .doorsGrid {
+    grid-template-columns: 1fr;
+    row-gap: 24px;
+  }
+  .door {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    column-gap: 32px;
+  }
+}
+
+/* mobile: <=640 */
+@media (max-width: 640px) {
+  .hero {
+    padding-top: clamp(32px, 10vw, 48px);
+  }
+  .heroTitle {
+    font-size: 2.5rem;
+  }
+  .heroSub {
+    font-size: 1.1875rem;
+  }
+  .ctaRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cta,
+  .ctaGhost {
+    width: 100%;
+    min-height: 48px;
+  }
+  .heroCapture {
+    margin-bottom: -48px;
+  }
+  .tourSection {
+    padding-top: calc(48px + 48px);
+    padding-bottom: 48px;
+  }
+  .tourTabs {
+    scroll-snap-type: x proximity;
+    padding-bottom: 4px;
+  }
+  .tourTab {
+    scroll-snap-align: start;
+  }
+  .proof {
+    padding-block: 48px;
+  }
+  .pillars {
+    padding-block: 48px;
+  }
+  .pillarsGrid {
+    grid-template-columns: 1fr;
+    row-gap: 32px;
+  }
+  .doors {
+    padding-block: 40px;
+  }
+  .door {
+    display: block;
+  }
+  .doorList a {
+    padding-block: 10px; /* the 44px touch tier */
+    display: block;
+  }
+}

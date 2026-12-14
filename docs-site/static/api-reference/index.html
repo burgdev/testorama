@@ -1,0 +1,435 @@
+<!doctype html>
+<!--
+  api-reference/index.html — the standalone, full-screen HTTP API explorer
+  (fix-api-ref). A RAW static file: zensical copies it verbatim into
+  _site/api-reference/, OUTSIDE the docs shell — no docs header, no nav,
+  no footer; the Scalar explorer owns the whole viewport under one slim
+  Testorama brand bar. The docs nav's "HTTP API" entry links here as a
+  URL nav item (zensical resolves per-page relative hrefs for nav strings
+  that are not markdown pages — verified: "./api-reference/" at the root,
+  "../../api-reference/" from /guides/…/).
+
+  Everything renders self-hosted (air-gap friendly): the Scalar bundle,
+  the OpenAPI spec copy, and the woff2 fonts all ride docs-site/static/assets/.
+  No CDN, no telemetry, no external fetches.
+
+  Branding (DESIGN.md, Restrained strategy): Scalar's --scalar-* custom
+  properties are re-bound to our semantic palette on body.light-mode /
+  body.dark-mode. Scalar 1.78's preset palettes live in @layer
+  (scalar-theme + tailwind layers), and UNLAYERED page CSS wins the
+  cascade over any layer, so these overrides hold without !important or
+  specificity games. Method/status hues (green/red/blue/…) keep Scalar's
+  own dialect — identity rides on teal (light) / spring (dark), never on
+  status hue. Type is IBM Plex Sans + JetBrains Mono (withDefaultFonts:
+  false; --scalar-font / --scalar-font-code re-bound).
+
+  The brand bar is Scalar's official "custom header" hook
+  (--scalar-custom-header-height): the layout math below it already
+  accounts for content above the app, on desktop and mobile.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HTTP API — Testorama</title>
+  <meta name="description" content="Interactive OpenAPI explorer for the Testorama HTTP API (self-hosted, no CDN)">
+  <link rel="icon" href="../assets/favicon.svg">
+
+  <!-- Pre-boot theme resolution (runs before first paint): the page
+       follows the OS preference by default, or the visitor's stored
+       choice (system → light → dark, the docs palette cycle). Sets
+       body.light-mode / body.dark-mode — the classes Scalar itself
+       uses — plus <meta color-scheme>, so first paint is already
+       correct and Scalar's boot just re-affirms the same class. -->
+  <script>
+    (function () {
+      var mode = "system";
+      try { mode = localStorage.getItem("tor-api-theme") || "system"; } catch (e) {}
+      var dark = mode === "dark" ||
+        (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      document.addEventListener("DOMContentLoaded", function () {
+        document.body.classList.toggle("dark-mode", dark);
+        document.body.classList.toggle("light-mode", !dark);
+      });
+    })();
+  </script>
+
+  <!-- The docs site's self-hosted woff2 faces (IBM Plex Sans +
+       JetBrains Mono; same files, same @font-face). -->
+  <link rel="stylesheet" href="../assets/fonts.css">
+
+  <style>
+    /* ------------------------------------------------------------------
+       Testorama palette for the Scalar explorer (DESIGN.md semantic vars)
+       Unlayered CSS: beats Scalar's @layer'd presets by cascade order.
+       Light: tinted neutrals + teal accent. Dark: the same ramp's dark
+       variant with spring accents. Values verbatim from DESIGN.md /
+       brand.css; no #000/#fff anywhere.
+    ------------------------------------------------------------------ */
+    :root {
+      /* brand ramp v2 */
+      --tor-teal-600: #046c73;
+      --tor-teal-700: #03565c;
+      --tor-spring-400: #43d99d;
+      --tor-spring-500: #27ca85;
+      --tor-spring-600: #1fa96c;
+      --tor-spring-700: #1b9260;
+      /* fonts (docs/assets/fonts.css faces) */
+      --tor-font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --tor-font-code: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: var(--tor-font-ui);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-direction: column;
+      background: var(--scalar-background-1, #f6f8f8);
+      /* Scalar re-themes everything through these; the vars below carry
+         per-mode values so the transition is a pure color crossfade. */
+      transition: background-color 120ms ease-out-quart;
+    }
+
+    /* --- light (teal identity) ------------------------------------ */
+    body.light-mode {
+      --tor-bg-raised: #fcfdfd;
+      --tor-text-primary: #15201f;
+      --tor-text-secondary: #46514f;
+      --tor-border: #cdd5d5;
+      --tor-accent: var(--tor-teal-600);
+      --tor-accent-hover: var(--tor-teal-700);
+      --tor-accent-subtle: rgba(4, 108, 115, 0.10);
+
+      /* Scalar surface/text/border rebind */
+      --scalar-background-1: #f6f8f8;                 /* primary surface: page canvas */
+      --scalar-background-2: #e8edee;                 /* recessed: hover wells, wells */
+      --scalar-background-3: #e3e8e8;                 /* emphasis steps */
+      --scalar-background-4: rgba(21, 32, 31, 0.06);
+      --scalar-background-card: #fcfdfd;              /* raised: endpoint cards */
+      --scalar-background-accent: rgba(4, 108, 115, 0.10);
+      --scalar-color-1: #15201f;
+      --scalar-color-2: #46514f;
+      --scalar-color-3: #5f6b6a;
+      --scalar-color-accent: var(--tor-teal-600);
+      --scalar-color-ghost: #74807f;
+      --scalar-color-disabled: #94a09f;
+      --scalar-border-color: #cdd5d5;
+      --scalar-button-1: var(--tor-teal-600);
+      --scalar-button-1-hover: var(--tor-teal-700);
+      --scalar-button-1-color: #f6f8f8;
+      --scalar-link-color: var(--tor-teal-600);
+      --scalar-link-color-hover: var(--tor-teal-700);
+      --scalar-link-color-visited: var(--tor-teal-700);
+    }
+
+    /* --- dark (spring identity, same tinted ramp's dark variant) -- */
+    body.dark-mode {
+      --tor-bg-raised: #1b2424;
+      --tor-text-primary: #e8eeed;
+      --tor-text-secondary: #b8c2c1;
+      --tor-border: #3a4c4c;
+      --tor-accent: var(--tor-spring-500);
+      --tor-accent-hover: var(--tor-spring-400);
+      --tor-accent-subtle: rgba(39, 202, 133, 0.12);
+
+      --scalar-background-1: #141b1b;
+      --scalar-background-2: #1b2424;
+      --scalar-background-3: #212c2c;
+      --scalar-background-4: rgba(232, 238, 237, 0.06);
+      --scalar-background-card: #1b2424;
+      --scalar-background-accent: rgba(39, 202, 133, 0.12);
+      --scalar-color-1: #e8eeed;
+      --scalar-color-2: #b8c2c1;
+      --scalar-color-3: #94a09f;
+      --scalar-color-accent: var(--tor-spring-500);
+      --scalar-color-ghost: #7c8887;
+      --scalar-color-disabled: #6b7776;
+      --scalar-border-color: #3a4c4c;
+      /* dark ink on spring-600 clears 4.5:1 (the ink law's mechanical
+         rule); near-white does not (≈3:1) */
+      --scalar-button-1: var(--tor-spring-600);
+      --scalar-button-1-hover: var(--tor-spring-700);
+      --scalar-button-1-color: #0b1512;
+      --scalar-link-color: var(--tor-spring-500);
+      --scalar-link-color-hover: var(--tor-spring-400);
+      --scalar-link-color-visited: var(--tor-spring-400);
+    }
+
+    /* Method/status hues (green/red/blue/orange/purple/yellow/query)
+       intentionally keep Scalar's per-mode dialect, like Allure status
+       colors: data vocabulary, not brand territory. */
+
+    /* Type: one pairing everywhere (DESIGN.md Fonts). --scalar-font-bold
+       etc. are WEIGHTS and keep Scalar's 700/500/400. */
+    .scalar-app, .scalar-app button, .scalar-app input {
+      --scalar-font: var(--tor-font-ui);
+      --scalar-font-code: var(--tor-font-code);
+    }
+    /* The vars are consumed app-wide; define on body so the whole tree
+       (including portaled dialogs) inherits. */
+    body {
+      --scalar-font: var(--tor-font-ui);
+      --scalar-font-code: var(--tor-font-code);
+    }
+
+    /* --- the brand bar (Scalar's custom-header hook consumer) ----- */
+    .tor-bar {
+      flex: 0 0 auto;
+      height: 52px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 16px;
+      background: var(--tor-bg-raised);
+      border-bottom: 1px solid var(--tor-border);
+      color: var(--tor-text-primary);
+    }
+    .tor-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    /* Mono mark, 1.5rem, currentColor (logo system: adaptive chrome) */
+    .tor-logo { width: 24px; height: 24px; display: block; flex: 0 0 auto; }
+    .tor-wordmark {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+    .tor-divider {
+      width: 1px;
+      height: 16px;
+      background: var(--tor-border);
+      flex: 0 0 auto;
+    }
+    .tor-scope {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--tor-text-secondary);
+      white-space: nowrap;
+    }
+    .tor-actions {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    /* Three-way theme toggle (the docs palette cycle), 32px target */
+    .tor-toggle {
+      width: 32px;
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--tor-text-secondary);
+      cursor: pointer;
+    }
+    .tor-toggle:hover { color: var(--tor-text-primary); background: var(--tor-accent-subtle); }
+    .tor-toggle:focus-visible,
+    .tor-docs:focus-visible {
+      outline: 2px solid var(--tor-accent);
+      outline-offset: 2px;
+    }
+    .tor-toggle svg { width: 20px; height: 20px; }
+    .tor-docs {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      text-decoration: none;
+      color: var(--tor-text-secondary);
+      white-space: nowrap;
+    }
+    .tor-docs:hover { color: var(--tor-accent); background: var(--tor-accent-subtle); }
+    .tor-docs svg { width: 14px; height: 14px; }
+    @media (max-width: 640px) {
+      .tor-divider, .tor-scope { display: none; }
+    }
+
+    /* --- the explorer mount ----------------------------------------
+       --scalar-custom-header-height: Scalar's official hook for content
+       above the app; its sticky offsets, sidebar height and mobile
+       drawer math all subtract it. Flex column sizes the host to
+       exactly the remaining viewport: no double scrollbars. */
+    .tor-explorer {
+      --scalar-custom-header-height: 52px;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .tor-explorer .scalar-app.references-layout { flex: 1 1 auto; }
+
+    @media print {
+      /* Print falls back to Scalar's own print rules (full height). */
+      .tor-bar { display: none; }
+      .tor-explorer { --scalar-custom-header-height: 0px; }
+      body { display: block; height: auto; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      body { transition: none; }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="tor-bar">
+    <span class="tor-brand">
+      <!-- assets/logo_mono.svg inlined: currentColor must inherit the
+           page text color (an <img> cannot) -->
+      <svg class="tor-logo" viewBox="0 0 1024 1024" fill="currentColor" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="m503.28 46.945c-25.409 1.1161-50.03 8.6643-72.125 21.236-15.48 8.8089-30.646 18.196-46.135 26.998-26.968 15.327-53.404 31.571-80.498 46.672-0.45696 0.2548-0.91504 0.53213-1.2246 0.95117-1.6531 0.74758-3.2325 1.6457-4.793 2.5723-16.379 9.7186-32.973 19.053-49.389 28.719-12.507 7.3663-24.978 14.792-37.482 22.162-0.00211 0.00211-1.082 0.65034-1.084 0.65234-0.43169 0.26323-0.83399 0.57322-1.2109 0.91016-1.472 0.71178-2.8756 1.5529-4.2676 2.4121-10.369 6.3913-20.727 12.801-30.932 19.451-53.586 34.924-83.61 89.808-88.803 153.04-0.78128 9.4996-1.3106 18.943-1.418 28.477-0.35168 31.238 0.019594 62.504-0.035156 93.744-0.075809 42.301-0.18633 84.621 0.09375 126.92 0.090553 13.947 0.13004 27.916 1.3262 41.812 5.2731 61.274 37.14 114.56 90.701 144.83 16.824 9.5059 34.046 18.281 50.99 27.57 0.00421 0.00211 1.1952 0.66206 1.1992 0.66406 17.344 9.6842 34.558 19.595 51.77 29.512 0.00211 0.00211 1.1589 0.67964 1.1621 0.68164 22.162 13.09 44.261 26.311 66.32 39.578 10.232 6.1555 20.315 12.512 30.645 18.516 12.593 7.32 25.067 15.021 37.662 22.406 4.6034 2.6993 9.2097 5.3953 13.84 8.0508 31.209 17.891 59.372 25.104 95.463 22.695 23.318-1.5562 46.373-9.4726 66.572-21.025 12.463-7.126 24.6-14.852 36.98-22.139 12.378-7.2842 24.769-14.463 36.971-22.049 12.17-7.5664 24.578-14.799 36.838-22.227 20.303-12.298 41.033-23.908 61.355-36.164 8.6741-5.231 17.555-10.126 26.217-15.359 0.60226-0.36432 1.1733-0.76755 1.7461-1.1719 1.7641-0.6739 4.6545-2.5234 6.2676-3.4668 6.4608-3.7695 12.965-7.4019 19.557-10.936 17.34-9.2953 34.836-18.547 50.404-30.576 19.123-14.775 32.438-29.721 45.625-49.939 10.167-15.59 16.886-32.635 21.064-50.756 1.7713-7.6822 4.1944-20.431 4.0723-28.299 0.798-5.53 0.6847-11.144 0.75-16.729 0-0.00421 0.02344-2.4706 0.02344-2.4744 0.23797-36.448-0.07622-72.905-0.07422-109.35 0.0021-49.553-0.55186-99.141 0.48633-148.68-4.5002 3.5968-8.6562 7.6068-12.83 11.58-9.2848 8.832-18.528 17.754-27.729 26.672-19.896 19.281-39.954 38.445-59.521 58.055-8.0468 8.0655-16.058 16.183-23.443 24.867-3.1714 3.7295-9.3995 11.796-11.189 16.041-8.3038 12.821-10.853 30.952-11.453 44.865-1.9121 44.124 4.7846 71.246-23.293 105.88-9.409 11.601-20.997 19.634-33.881 26.965-11.42 6.4945-23.231 12.251-34.641 18.76-0.00421 0.0021-1.9355 1.1191-1.9375 1.1211-1.1182 0.63808-2.2114 1.3239-3.2324 2.1094-0.47171 0.13056-0.92221 0.31868-1.3496 0.55664-5.7551 3.198-11.457 6.4953-17.164 9.7832-0.00421 0.00211-1.2855 0.75191-1.2891 0.75391-35.153 20.543-69.947 41.687-104.61 63.041-0.00421 0.00211-2.2558 1.3906-2.2598 1.3926-7.7414 4.8438-15.222 10.09-22.98 14.91-8.6005 5.3427-18.446 12.03-28.486 14.195-12.566 2.7039-30.735-8.245-41.068-14.318-18.894-11.104-43.83-26.78-62.789-38.189-0.00211-0.0021-2.4862-1.4843-2.4902-1.4863-24.643-14.495-49.143-29.083-74.059-43.258-20.659-11.779-42.056-22.246-62.746-33.982-8.5372-4.8393-16.039-10.134-22.264-17.816-16.611-20.503-17.482-40.248-17.381-65.883 0.13052-33.235-0.17051-66.47-0.05469-99.705 0.12846-37.27-1.0238-74.565-0.56055-111.83 0.12846-10.386 1.1152-20.633 4.6973-30.455 11.098-30.438 31.68-42.557 58.221-58.254 1.9622-1.1603 4.9305-2.6536 6.6211-4.0371 0.789-0.40015 1.5895-0.79126 2.3613-1.2188 11.068-6.1007 21.9-12.652 33.018-18.666 16.243-8.7857 31.78-18.694 47.939-27.625 0.47878-0.26323 0.93134-0.57166 1.3164-0.95703 1.2004-0.58333 2.384-1.1998 3.5254-1.8926 0.00211-0.00211 1.1582-0.69136 1.1602-0.69336 22.116-13.204 43.73-27.186 65.922-40.266 39.432-23.24 65.225-21.213 104.65 2.5606 0.0021 0.00211 2.4251 1.5 2.4297 1.502 21.779 13.419 43.149 27.514 65.035 40.766 7.1915 4.3549 14.52 8.5043 22.131 12.08l108.66-108.29c-4.7235-3.3168-9.8878-6.1644-14.908-9.0137-17.152-9.7291-34.497-19.155-51.697-28.789-0.00421 0-2.2812-1.2792-2.2852-1.2812-13.526-7.7917-26.998-15.662-40.469-23.547-20.397-11.942-40.445-24.555-60.99-36.23-30.089-17.095-54.993-22.158-89.266-20.65zm-167.38 127.4c0.16634 0.2099 0.33134 0.42275 0.49609 0.63672-0.03584-0.04658-0.07337-0.08832-0.10937-0.13477-0.12918-0.16709-0.25626-0.33755-0.38672-0.50195zm528.35 18.904c-40.235-0.22954-73.012 32.252-73.148 72.486-0.13688 40.235 32.418 72.938 72.652 72.984 40.106 0.04423 72.68-32.382 72.816-72.488 0.13688-40.104-32.216-72.753-72.32-72.982zm-467.59 52.324c0.0845 0.13894 0.17188 0.28347 0.25782 0.42969-0.04044-0.06888-0.07637-0.1214-0.11719-0.18945-0.05694-0.09605-0.08468-0.14824-0.14063-0.24024zm330.46 51.906c-0.8902 0.90973-1.7716 1.83-2.6582 2.7461-10.167 10.508-20.782 20.677-30.732 31.377-9.002 9.6807-18.478 18.895-27.531 28.523-13.081 13.913-26.641 27.352-39.852 41.148-0.38748 0.40643-0.73039 0.85211-1.0312 1.3242-0.5434 0.48006-1.0832 0.96618-1.5879 1.4863-2.1501 2.2112-4.2441 4.4783-6.3984 6.6836-13.151 13.419-26.634 27.016-39.861 40.363-14.233 14.366-28.156 29.114-42.137 43.729-7.0023 7.3447-13.947 14.819-20.889 22.238-0.50375 0.54963-1.0232 1.0952-1.5645 1.6133-30.402-29.139-60.762-58.339-91.188-87.457-12.195-11.671-23.972-23.813-36.676-34.928-12.947 12.09-25.753 24.35-38.861 36.27-17.203 15.649-34.295 31.421-51.061 47.541-5.1234 4.9272-13.559 14.038-19.447 18.355 1.8804 2.3775 3.9258 4.6227 6.041 6.7812 15.929 16.179 32.177 32.086 48.316 48.055 19.814 19.604 39.917 38.913 59.689 58.562 10.336 10.27 21.044 20.12 31.236 30.551 11.643 11.934 23.788 23.4 35.578 35.189 12.46 12.437 25.327 24.455 37.607 37.078 5.1172 5.2586 11.045 11.356 16.693 15.895 10.504-9.8154 20.474-20.266 30.547-30.535 24.801-25.264 49.133-50.98 74.006-76.17 0-0.0021 0.75229-0.75229 0.75586-0.75781 1.5646-1.4103 2.9888-2.9712 4.4668-4.4746 18.085-18.401 36.483-36.559 54.986-54.543 10.7-10.399 21.068-21.207 31.977-31.385 8.6046-8.0276 16.889-16.417 25.26-24.709 0.44644-0.44223 0.86597-0.91369 1.2871-1.3809 2.2449-1.3831 8.0862-7.7924 8.9785-8.6367 10.441-9.7114 20.106-20.087 30.604-29.941 10.929-10.056 21.21-20.735 31.891-31.041 10.618-10.247 21.114-20.532 31.494-31.025-1.173-0.6107-2.2701-1.1007-3.5-1.5977-19.717-7.9897-32.017-15.353-47.062-30.404-14.204-14.204-22.686-25.058-35.281-40.174-4.3802-5.2544-9.7865-12.478-13.619-18.053-3.4978-5.0899-7.1883-10.039-10.707-15.1z" stroke-width="2.1059"/></svg>
+      <span class="tor-wordmark">Testorama</span>
+      <span class="tor-divider" aria-hidden="true"></span>
+      <span class="tor-scope">HTTP API</span>
+    </span>
+    <span class="tor-actions">
+      <button type="button" class="tor-toggle" id="tor-theme-toggle" aria-label="Switch to light mode">
+        <!-- lucide sun-moon / sun / moon (the docs palette icons); JS swaps -->
+        <svg id="tor-icon-system" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2"/></svg>
+        <svg id="tor-icon-light" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg id="tor-icon-dark" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </button>
+      <a class="tor-docs" href="../">Docs
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>
+      </a>
+    </span>
+  </header>
+
+  <main class="tor-explorer">
+    <!-- The noscript note must NOT live inside #explorer: a non-empty
+         mount element makes Scalar boot in hydration mode (children
+         present => createSSRApp), which logs hydration mismatches. -->
+    <noscript>
+      <p style="padding:24px;font:15px/1.5 -apple-system,system-ui,sans-serif">
+        The interactive API explorer needs JavaScript. The machine-readable
+        spec itself is plain JSON:
+        <a href="../assets/explorer/openapi-v1.json">openapi-v1.json</a>.
+      </p>
+    </noscript>
+    <div id="explorer"></div>
+  </main>
+
+  <!-- The self-hosted Scalar standalone bundle (vendored, no CDN). -->
+  <script data-tor-explorer src="../assets/explorer/scalar-standalone.js" defer></script>
+
+  <script>
+    // Theme state + boot. The inline script runs before the deferred
+    // bundle; DOMContentLoaded fires after it, so window.Scalar exists
+    // in the handler. Manual boot (not the #api-reference script-tag
+    // auto-boot) keeps the instance handle for the toggle: Scalar's
+    // updateConfiguration is reactive, so darkMode flips the whole app.
+    (function () {
+      var STORAGE_KEY = "tor-api-theme";
+      var mq = window.matchMedia("(prefers-color-scheme: dark)");
+
+      function readMode() {
+        try { return localStorage.getItem(STORAGE_KEY) || "system"; } catch (e) { return "system"; }
+      }
+      function writeMode(mode) {
+        try { localStorage.setItem(STORAGE_KEY, mode); } catch (e) {}
+      }
+      function isDark(mode) { return mode === "dark" || (mode === "system" && mq.matches); }
+
+      var instance = null;
+
+      // The mode model mirrors the docs palette cycle. Scalar's own
+      // color-mode store ALSO writes body.light-mode/.dark-mode (its
+      // own OS listener + watcher), so explicit light/dark choices are
+      // PINNED through Scalar's forceDarkModeState (its store's
+      // overrideColorMode): the store then never re-asserts the OS
+      // value over the visitor's choice. In system mode no pin is set
+      // and both OS followers agree on every flip.
+      function pinFor(mode) {
+        return mode === "light" || mode === "dark" ? mode : undefined;
+      }
+
+      function apply(mode) {
+        var dark = isDark(mode);
+        document.body.classList.toggle("dark-mode", dark);
+        document.body.classList.toggle("light-mode", !dark);
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        if (instance) {
+          instance.updateConfiguration(Object.assign({}, instance.getConfiguration(), {
+            darkMode: dark,
+            forceDarkModeState: pinFor(mode)
+          }));
+        }
+        // The toggle shows the mode it will switch TO (docs parity).
+        var order = ["system", "light", "dark"];
+        var labels = {
+          system: "Switch to system preference",
+          light: "Switch to light mode",
+          dark: "Switch to dark mode"
+        };
+        var next = order[(order.indexOf(mode) + 1) % order.length];
+        var btn = document.getElementById("tor-theme-toggle");
+        btn.setAttribute("aria-label", labels[next]);
+        btn.title = labels[next];
+        ["system", "light", "dark"].forEach(function (m) {
+          var el = document.getElementById("tor-icon-" + m);
+          if (el) el.hidden = m !== mode;
+        });
+      }
+
+      document.addEventListener("DOMContentLoaded", function () {
+        // Spec URL derived from the bundle's own (absolute) src: the
+        // spec always sits next to the bundle, under any base path.
+        var boot = document.querySelector("script[data-tor-explorer]");
+        var specUrl = new URL("openapi-v1.json", boot.src).href;
+
+        instance = window.Scalar.createApiReference("#explorer", {
+          _integration: "html",
+          url: specUrl,
+          layout: "modern",
+          theme: "default",           // base preset; our vars override on top
+          withDefaultFonts: false,    // IBM Plex Sans + JetBrains Mono are ours
+          telemetry: false,
+          proxyUrl: "",               // try-it talks to the server directly
+          hideClientButton: true,
+          hideDarkModeToggle: true,   // the brand-bar toggle owns theming
+          showDeveloperTools: "never",
+          agent: { disabled: true },
+          darkMode: isDark(readMode()),
+          forceDarkModeState: pinFor(readMode())
+        });
+
+        var btn = document.getElementById("tor-theme-toggle");
+        btn.addEventListener("click", function () {
+          var order = ["system", "light", "dark"];
+          var mode = readMode();
+          // The label promised the next mode; the visible icon shows the
+          // current one, so advance from whichever the icon indicates.
+          var shown = ["system", "light", "dark"].filter(function (m) {
+            var el = document.getElementById("tor-icon-" + m);
+            return el && !el.hidden;
+          })[0] || mode;
+          var next = order[(order.indexOf(shown) + 1) % order.length];
+          writeMode(next);
+          apply(next);
+        });
+        // System mode tracks the OS live (the docs three-way behavior).
+        var onOS = function () { if (readMode() === "system") apply("system"); };
+        if (mq.addEventListener) mq.addEventListener("change", onOS);
+        else if (mq.addListener) mq.addListener(onOS);
+
+        apply(readMode());
+      });
+    })();
+  </script>
+</body>
+</html>

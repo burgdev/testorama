@@ -1,0 +1,65 @@
+import Shot from '@site/src/components/Shot'
+
+# Projects and settings
+
+Settings live on four levels, and overlapping keys resolve
+**user > project > space > global > built-in default**. The effective
+read states the source of every value, so "why is my table compact"
+always has an answer.
+
+| Level | Scope | Who edits |
+| --- | --- | --- |
+| **project** | one project | editors via project settings |
+| **space** | a space's member projects | admins |
+| **user** | you (`/api/v1/me/prefs`) | any authenticated key, own row only |
+| **global** | the server | admins |
+
+The web Settings page edits the same keys with a scope picker
+(project or global); the sections below name what lives where.
+
+<Shot name="settings-general" alt="Project settings: the scope picker and the topic list">
+  Settings: the scope picker and the section list.
+</Shot>
+
+## Project settings
+
+- **Report defaults**: the grouping tabs (`grouping_options`, an
+  ordered subset of suites/behaviors/packages; empty hides all tree
+  tabs, Flat is always offered) and the tab a report opens with.
+- **The label-kind registry**: the Allure vocabulary (suite, epic,
+  story, severity, ...) plus anything ingested. Each kind carries a
+  display name, order, and independent toggles (tree grouping,
+  metadata, facets). Kinds an upload introduces land as **drafts**,
+  hidden from facets and grouping until confirmed.
+- **Defects**: the [resolution policy](defects.md), fingerprint
+  overrides, stale window (`stale_after_days`).
+- **Filters**: saved filters group by name; groups are created,
+  ordered and renamed here.
+- **Variables**: project `{var.*}` entries for
+  [link templates](issue-trackers.md), resolving project over global.
+
+```sh
+curl -X PUT "$API/api/v1/projects/acme/settings" \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"values": {"default_group_by": "behaviors", "theme": "dark"}}'
+curl "$API/api/v1/projects/acme/settings/effective"   # per-key sources
+```
+
+## Spaces and virtual projects
+
+Spaces group projects for navigation and shared defaults; virtual
+projects read several projects as one. Both moved to their own page:
+[Spaces and virtual projects](spaces.md).
+
+## Your own preferences
+
+Theme, density, default project, table columns: self-service under
+`/api/v1/me/prefs`, one row per principal.
+
+## Export and import
+
+Every settings level exports as one schema-versioned document; import
+previews a diff before applying and upserts by key without deleting.
+The project document carries the settings KV, the label registry
+(drafts included), filter groups, project vars and the requirements
+and metrics configs. Use it to clone a project's setup to staging.

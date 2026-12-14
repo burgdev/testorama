@@ -1,0 +1,37 @@
+# Context for `docker/Dockerfile.ui` ONLY (BuildKit rule: a
+# <dockerfile-name>.dockerignore takes precedence over the root
+# .dockerignore for that dockerfile). The SPA build needs the web/
+# sources and the docker/ configs — everything large or irrelevant to a
+# node build stays out of the context.
+.git
+.github
+.agents
+.claude
+.cliff
+.demo
+.ruff_cache
+.taplo.toml
+.venv
+api
+assets
+bin
+cmd
+data
+dist
+docs
+examples
+internal
+justfile
+licenses
+openspec
+plugins
+pyproject.toml
+schemas
+scripts
+sqlc.yaml
+testorama
+uv.lock
+go.mod
+go.sum
+web/node_modules
+web/dist

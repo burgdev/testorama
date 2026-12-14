@@ -1,0 +1,770 @@
+/**
+ * The D4 grouped compare (openspec add-defect-view-refactoring,
+ * redesign B1–B3, task R5): the defect compare view + CaseRunGroups —
+ * the owner's sketch as a component spec.
+ *
+ *   the sketch     one case, four runs (pass / fail-match / broken /
+ *                  fail-match-base): group row (tri-state checkbox,
+ *                  chevron, worst-status icon, ellipsized name, the
+ *                  (n) = matches pill), run rows (RUN- short id + #N
+ *                  tail + status word + the [match] tag as text+glyph,
+ *                  the amber changed tag, the base mark, rel time)
+ *   B1 chips       Only matches default-on, statuses OR together AND
+ *                  with it, zero counts disable, Passed/Skipped appear
+ *                  only when present, counts over the WHOLE set
+ *   B1 filter      case name + run title / short id, `/` focuses
+ *   selection      a run row click → #rid replace + PairDiffPane of
+ *                  base vs selected; non-matching rows compare too
+ *   base selector  ?base= pushes; the resolved base comes from the
+ *                  envelope (the endpoint stays authoritative)
+ *   paging         keyset load-more; chip counts never change per page
+ *   bulk bar       Compare selected · Split selected off… (the rids
+ *                  land in the shared handoff D3 consumes) · Mute
+ *                  selected cases… · Link cases (T1)
+ *   a11y           role=tree, arrows expand/move, x checks, Enter
+ *                  selects
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { createTrackedMount } from './helpers/trackedMount'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
+import { drainToasts, toastsOf } from './helpers/stableFact'
+import { reactive } from 'vue'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+
+vi.mock('@/composables/useTheme', async () => {
+  const { ref } = await import('vue')
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+})
+
+const routerPush = vi.fn()
+const routerReplace = vi.fn()
+// fix-compare-unified: the defect compare surface is the unified
+// shell's defect mode (/projects/:p/compare/defect?defect=d1) — the
+// legacy /defects/d1/compare URL redirects there
+const route = reactive({
+  name: 'compare-mode',
+  params: { project: 'p1', mode: 'defect' },
+  query: { defect: 'd1' } as Record<string, string>,
+  hash: '',
+  meta: {},
+  fullPath: '/projects/p1/compare/defect?defect=d1',
+})
+vi.mock('vue-router', async (importOriginal) => {
+  const real = await importOriginal<typeof import('vue-router')>()
+  return {
+    ...real,
+    useRoute: () => route,
+    useRouter: () => ({ push: routerPush, replace: routerReplace, beforeEach: undefined }),
+    // RouterLink: TorPaneHeader's back link imports it DIRECTLY from
+    // vue-router (add-ui-page-anatomy task 4.D), so the mounts' global
+    // stub below never reaches it; the mock hands the same stub to the
+    // direct import
+    RouterLink: { props: ['to'], template: '<a><slot /></a>' },
+  }
+})
+
+import CompareModeView from '@/views/CompareModeView.vue'
+import CaseRunGroups from '@/components/defects/compare/CaseRunGroups.vue'
+import CompareFilterBar from '@/components/defects/compare/CompareFilterBar.vue'
+import { takeSplitHandoff, peekSplitHandoff, pinSplitOccurrences } from '@/components/defects/compare/splitHandoff'
+import type { CaseRunGroup, CaseRunRow, CaseRunsEnvelope, ResultDetail } from '@/api/types'
+import type { ViewGroup } from '@/components/defects/compare/caseRunsView'
+
+const now = Date.now()
+const H = 3_600_000
+
+// --- the sketch's own fixture: one case, four runs ------------------------------
+
+const runId = (tail: string) => `run_01M6VZA2NM02VB4BP69STV7${tail}`
+
+function sketchRuns(): CaseRunRow[] {
+  return [
+    {
+      rid: 'cr-pass', testrunId: runId('AAAAAAA'), runTitle: 'Python demo suite #21', at: now - 48 * H,
+      status: 'passed', match: false, body: null,
+    },
+    {
+      rid: 'cr-fail2', testrunId: runId('BBBBBBB'), runTitle: 'Python demo suite #22', at: now - 47 * H,
+      status: 'failed', match: true, body: 'message',
+    },
+    {
+      rid: 'cr-broken', testrunId: runId('CCCCCCC'), runTitle: 'Python demo suite #23', at: now - 26 * H,
+      status: 'broken', match: false, body: null,
+    },
+    {
+      rid: 'cr-base', testrunId: runId('DDDDDDD'), runTitle: 'Python demo suite #24', at: now - 3 * H,
+      status: 'failed', match: true, body: 'same',
+    },
+  ]
+}
+
+function sketchGroup(): CaseRunGroup {
+  return { caseId: 'case-1', caseName: 'test_issue_1', matches: 2, runs: sketchRuns() }
+}
+
+function envelope(groups: CaseRunGroup[], over: Partial<CaseRunsEnvelope> = {}): CaseRunsEnvelope {
+  const delta = { matches: 0, failed: 0, broken: 0, passed: 0, skipped: 0, unknown: 0, cases: groups.length, runs: 0 }
+  const runSet = new Set<string>()
+  for (const g of groups)
+    for (const r of g.runs) {
+      if (r.match) delta.matches++
+      delta[r.status as 'failed']++
+      runSet.add(r.testrunId)
+    }
+  delta.runs = runSet.size
+  return {
+    data: groups,
+    delta,
+    base: { rid: 'cr-base', resolved: 'explicit' },
+    page: { limit: 50, total: groups.length },
+    links: {},
+    ...over,
+  }
+}
+
+const detailBody = {
+  data: {
+    defect: { id: 'd1', title: 'login 500s', state: 'known' },
+    links: [{ caseId: 'case-1', fullName: 'test_issue_1', createdAt: now }],
+    occurrences: [
+      { resultId: 'cr-base', caseId: 'case-1', testrunId: runId('DDDDDDD'), status: 'failed', createdAt: now - 3 * H },
+    ],
+    mutes: [],
+  },
+}
+
+function doc(rid: string, status: string): ResultDetail {
+  return {
+    id: rid,
+    name: 'test_issue_1',
+    status: status as ResultDetail['status'],
+    start: 0,
+    stop: 100,
+    duration: 100,
+    labels: [],
+    groupedLabels: {},
+    steps: [],
+    error: status === 'failed' ? { message: `boom ${rid}` } : {},
+    history: [],
+    retries: [],
+    breadcrumbs: [],
+    attachments: [],
+  }
+}
+
+function mockApi(pages: CaseRunsEnvelope[], opts?: { detail?: unknown }) {
+  let page = 0
+  apiMock.mockImplementation((path: string, o?: { method?: string; params?: Record<string, string> }) => {
+    const method = o?.method ?? 'GET'
+    if (/\/defects\/d1\/case-runs$/.test(path) && method === 'GET') {
+      if (o?.params?.cursor) page++
+      else page = 0
+      return Promise.resolve(pages[Math.min(page, pages.length - 1)])
+    }
+    if (/\/defects\/d1$/.test(path) && method === 'GET') return Promise.resolve(opts?.detail ?? detailBody)
+    if (/\/defects\/d1\/occurrences/.test(path) && method === 'GET')
+      return Promise.resolve({ data: detailBody.data.occurrences })
+    if (/\/results\/[^/]+\/document$/.test(path) && method === 'GET') {
+      const rid = path.split('/').at(-2) ?? ''
+      return Promise.resolve(doc(rid, rid.includes('base') ? 'failed' : 'failed'))
+    }
+    if (/\/defects\/d1\/links$/.test(path) && method === 'POST') return Promise.resolve({ data: { ok: true } })
+    if (/\/me\/prefs$/.test(path)) return Promise.resolve({ data: [] })
+    return Promise.reject(new Error(`unmocked ${method} ${path} ${JSON.stringify(o?.params ?? {})}`))
+  })
+}
+
+function viewGroup(rows: CaseRunRow[]): ViewGroup {
+  return { group: { caseId: 'case-1', caseName: 'test_issue_1', matches: 2, runs: rows }, rows }
+}
+
+let pinia: Pinia
+
+beforeEach(() => {
+  pinia = createPinia()
+  setActivePinia(pinia)
+  route.query = { defect: 'd1' }
+  route.hash = ''
+  routerPush.mockClear()
+  routerReplace.mockClear()
+})
+afterEach(() => {
+  drainToasts(pinia)
+  document.body.innerHTML = ''
+  takeSplitHandoff('d1')
+})
+const trackedMount = createTrackedMount()
+const mount = ((comp: Parameters<typeof trackedMount>[0], opts?: Parameters<typeof trackedMount>[1]) => {
+  const existing = opts?.global?.plugins ?? []
+  const plugins = existing.includes(pinia) ? existing : [...existing, pinia]
+  return trackedMount(comp, { ...opts, global: { ...opts?.global, plugins } } as Parameters<typeof trackedMount>[1])
+}) as typeof trackedMount
+
+async function mountView(pages: CaseRunsEnvelope[]) {
+  mockApi(pages)
+  const w = mount(CompareModeView, {
+    attachTo: document.body,
+    global: {
+      components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } },
+    },
+  })
+  await flushPromises()
+  await flushPromises()
+  return w
+}
+
+/** the toast gate's copy assertion (typed by the store's own Toast) */
+function expectInfoToast(w: VueWrapper, text: string) {
+  expect(toastsOf(w).some((t) => t.kind === 'info' && t.text === text)).toBe(true)
+}
+
+// ── the sketch renders as specced ───────────────────────────────────────────────
+
+describe('B2 — the sketch scenario (1 case, 4 runs)', () => {
+  it('renders the group row: checkbox, chevron, worst status, name, the (n) pill', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    const g = w.find('[data-testid="crg-group-case-1"]')
+    expect(g.exists()).toBe(true)
+    expect(g.attributes('role')).toBe('treeitem')
+    expect(g.attributes('aria-expanded')).toBe('true') // matched groups expand by default
+    expect(g.find('input[type="checkbox"]').exists()).toBe(true)
+    expect(g.text()).toContain('test_issue_1')
+    const pill = w.find('[data-testid="crg-matches-case-1"]')
+    expect(pill.text()).toBe('(2)')
+    // the worst status icon island mounts (TreeItemIcon over the group's failed runs)
+    expect(g.find('.crg-sicon .preact-island').exists()).toBe(true)
+  })
+
+  it('renders the run rows: RUN- short id + #N tail + status word + tags + time', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    // Only matches is ON by default: the two match rows, not the pass/broken
+    expect(w.find('[data-testid="crg-run-cr-pass"]').exists()).toBe(false)
+    expect(w.find('[data-testid="crg-run-cr-broken"]').exists()).toBe(false)
+
+    const row = w.find('[data-testid="crg-run-cr-fail2"]')
+    expect(row.text()).toContain('RUN-BBBBBBB')
+    expect(row.text()).toContain('#22')
+    expect(row.text()).toContain('failed')
+    expect(row.text()).toContain('match')
+    expect(row.text()).toContain('changed') // body=message → the amber diff mark
+
+    const base = w.find('[data-testid="crg-run-cr-base"]')
+    expect(base.find('[data-testid="crg-base-mark"]').exists()).toBe(true)
+    expect(base.text()).toContain('base')
+    expect(base.text()).toContain('3h ago')
+    // the run id's title carries the FULL run id (the short-id law)
+    expect(base.find('.crg-runid').attributes('title')).toBe(runId('DDDDDDD'))
+  })
+
+  it('shows the empty-group honesty note when a linked case never ran', async () => {
+    const empty: CaseRunGroup = { caseId: 'case-9', caseName: 'never_ran', matches: 0, runs: [] }
+    const w = await mountView([envelope([sketchGroup(), empty])])
+    // Only matches OFF → no filter active → the empty group renders honestly
+    await w.find('[data-testid="crg-chip-matches"]').trigger('click')
+    const g = w.find('[data-testid="crg-group-case-9"]')
+    expect(g.exists()).toBe(true)
+    expect(g.attributes('aria-expanded')).toBeUndefined() // nothing to expand
+    expect(w.text()).toContain('No runs in the current filter')
+  })
+})
+
+// ── B1: the chips ───────────────────────────────────────────────────────────────
+
+describe('B1 — the toggle chips', () => {
+  it('counts over the WHOLE set, Passed only when present, zero counts disable', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    const bar = w.findComponent(CompareFilterBar)
+    expect(bar.exists()).toBe(true)
+    const byTid = (tid: string) => w.find(`[data-testid="${tid}"]`)
+    expect(byTid('crg-chip-matches').text()).toContain('2')
+    expect(byTid('crg-chip-failed').text()).toContain('2')
+    expect(byTid('crg-chip-broken').text()).toContain('1')
+    expect(byTid('crg-chip-passed').text()).toContain('1') // present → shown
+    expect(byTid('crg-chip-skipped').exists()).toBe(false) // absent
+    // a zero-count status chip (broken=0) renders DISABLED
+    const noBroken = envelope([sketchGroup()])
+    noBroken.delta.broken = 0
+    mockApi([noBroken])
+    const w2 = mount(CompareModeView, {
+      global: { components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } } },
+    })
+    await flushPromises()
+    expect(w2.find('[data-testid="crg-chip-broken"]').attributes('disabled')).toBeDefined()
+    w2.unmount()
+  })
+
+  it('statuses OR together and AND with Only matches', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    // Only matches on + Failed → the two failed matches
+    await w.find('[data-testid="crg-chip-failed"]').trigger('click')
+    expect(w.find('[data-testid="crg-run-cr-fail2"]').exists()).toBe(true)
+    expect(w.find('[data-testid="crg-run-cr-base"]').exists()).toBe(true)
+    expect(w.find('[data-testid="crg-run-cr-pass"]').exists()).toBe(false)
+    expect(w.find('[data-testid="crg-run-cr-broken"]').exists()).toBe(false)
+
+    // + Broken ORs in — but the broken row is NOT a match: AND with Only
+    // matches keeps it hidden while Only matches is on
+    await w.find('[data-testid="crg-chip-broken"]').trigger('click')
+    expect(w.find('[data-testid="crg-run-cr-broken"]').exists()).toBe(false)
+
+    // Only matches OFF: the same OR now shows the failed matches AND the
+    // broken non-match
+    await w.find('[data-testid="crg-chip-matches"]').trigger('click')
+    expect(w.find('[data-testid="crg-run-cr-broken"]').exists()).toBe(true)
+    expect(w.find('[data-testid="crg-run-cr-fail2"]').exists()).toBe(true)
+
+    // statuses still narrow: Passed alone (matches off) → the passed row
+    await w.find('[data-testid="crg-chip-failed"]').trigger('click')
+    await w.find('[data-testid="crg-chip-broken"]').trigger('click')
+    await w.find('[data-testid="crg-chip-passed"]').trigger('click')
+    expect(w.find('[data-testid="crg-run-cr-pass"]').exists()).toBe(true)
+    expect(w.find('[data-testid="crg-run-cr-fail2"]').exists()).toBe(false)
+  })
+
+  it('the text filter hits case name (whole group) and run title / short id (rows)', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    const input = w.find('[data-testid="compare-filter-input"]')
+    // case name: the whole group's (chip-passing) rows stay
+    await input.setValue('issue')
+    expect(w.find('[data-testid="crg-run-cr-fail2"]').exists()).toBe(true)
+    // run title: only rows whose title hits
+    await input.setValue('#22')
+    expect(w.find('[data-testid="crg-run-cr-fail2"]').exists()).toBe(true)
+    expect(w.find('[data-testid="crg-run-cr-base"]').exists()).toBe(false)
+    // short id (lowercase input, uppercase form)
+    await input.setValue('run-ddddddd')
+    expect(w.find('[data-testid="crg-run-cr-base"]').exists()).toBe(true)
+    expect(w.find('[data-testid="crg-run-cr-fail2"]').exists()).toBe(false)
+    // `/` focuses the field from anywhere
+    ;(input.element as HTMLElement).blur()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }))
+    expect(document.activeElement).toBe(input.element)
+  })
+})
+
+// ── selection + the right pane ─────────────────────────────────────────────────
+
+describe('selection + the right pane', () => {
+  it('clicking a run row selects it: #rid replace + PairDiffPane of base vs selected', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    await w.find('[data-testid="crg-run-cr-fail2"]').trigger('click')
+    expect(routerReplace).toHaveBeenCalledWith(expect.objectContaining({ hash: '#cr-fail2' }))
+    await flushPromises()
+    await flushPromises()
+    expect(w.find('[data-testid="pair-diff-pane"]').exists()).toBe(true)
+    // both docs fetched: the base's and the target's
+    const docCalls = apiMock.mock.calls.filter((c) => /\/document$/.test(String(c[0])))
+    expect(docCalls.map((c) => String(c[0]))).toEqual(
+      expect.arrayContaining([expect.stringContaining('cr-base'), expect.stringContaining('cr-fail2')]),
+    )
+  })
+
+  it('non-matching rows compare too (the passed-run answer)', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    await w.find('[data-testid="crg-chip-matches"]').trigger('click') // Only matches off
+    await w.find('[data-testid="crg-chip-passed"]').trigger('click')
+    await w.find('[data-testid="crg-run-cr-pass"]').trigger('click')
+    expect(routerReplace).toHaveBeenCalledWith(expect.objectContaining({ hash: '#cr-pass' }))
+  })
+
+  it('the base row is marked and not a compare target', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    await w.find('[data-testid="crg-run-cr-base"]').trigger('click')
+    await flushPromises()
+    // the base never becomes the TARGET: CaseRunGroups refuses the
+    // select, and the URL's hash never pins the base rid (the unified
+    // shell may auto-pin the default target — never a base-vs-base pair)
+    expect(route.hash).not.toBe('#cr-base')
+    expect(w.find('[data-testid="crg-run-cr-base"]').attributes('aria-disabled')).toBe('true')
+  })
+
+  it('a landing with no hash auto-picks the sensible default target (the oldest match) — never an empty pane', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    await flushPromises()
+    await flushPromises()
+    // the oldest MATCH occurrence (cr-fail2, 47h old — the defect's own
+    // signal) becomes the pinned target: the hash is written through
+    // the router's replace channel and the pair pane renders
+    expect(routerReplace).toHaveBeenCalledWith(expect.objectContaining({ hash: '#cr-fail2' }))
+    expect(w.find('[data-testid="pair-header"]').exists()).toBe(true)
+  })
+
+  it('a defect with ONLY its base occurrence keeps the honest empty pane', async () => {
+    const solo: CaseRunGroup = { caseId: 'case-1', caseName: 'test_issue_1', matches: 1, runs: [sketchRuns()[3]] }
+    const w = await mountView([envelope([solo])])
+    await flushPromises()
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-selection-empty"]').exists()).toBe(true)
+  })
+})
+
+// ── the base selector ──────────────────────────────────────────────────────────
+
+describe('the base selector (B3/S3: the endpoint stays authoritative, the trigger is the ONE anatomy)', () => {
+  it('lists the loaded matches, marks the resolved base, pushes ?base=', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    const btn = w.find('[data-testid="cmp-base-trigger"]')
+    expect(btn.exists()).toBe(true)
+    expect(btn.text()).toContain('RUN-DDDDDDD') // the resolved base, short-id form
+    await btn.trigger('click') // open the unified popover
+    // the panel is TorPopover's: teleported into the layer's own
+    // container under body, OUTSIDE the wrapper (fix-web-red-set rows 92
+    // and 93's cause: the spec read the options inside the wrapper).
+    // The document is the document, as defectsFrameV3 reads its menus
+    const opt = document.querySelector<HTMLElement>('[data-testid="cmp-base-cr-fail2"]')
+    expect(opt).not.toBeNull()
+    opt!.click()
+    await flushPromises()
+    expect(routerPush).toHaveBeenCalledWith(
+      expect.objectContaining({ query: expect.objectContaining({ base: 'cr-fail2' }) }),
+    )
+  })
+
+  it('the Oldest default entry clears ?base', async () => {
+    route.query = { defect: 'd1', base: 'cr-base' }
+    const w = await mountView([envelope([sketchGroup()])])
+    await w.find('[data-testid="cmp-base-trigger"]').trigger('click')
+    await flushPromises()
+    // the panel teleports into the layer's container under body (see
+    // the row above): the document reads it
+    const oldest = document.querySelector<HTMLElement>('[data-testid="cmp-base-oldest"]')
+    expect(oldest).not.toBeNull()
+    oldest!.click()
+    await flushPromises()
+    const call = routerPush.mock.calls.at(-1)?.[0] as { query: Record<string, string> }
+    expect(call.query.base).toBeUndefined()
+  })
+})
+
+// ── cursor paging ──────────────────────────────────────────────────────────────
+
+describe('cursor paging', () => {
+  const g2match: CaseRunGroup = {
+    caseId: 'case-2',
+    caseName: 'test_issue_2',
+    matches: 1,
+    runs: [
+      { rid: 'cr-x2', testrunId: runId('EEEEEEE'), runTitle: 'Python demo suite #25', at: now - H, status: 'failed', match: true, body: 'same' },
+    ],
+  }
+  const g2pass: CaseRunGroup = {
+    caseId: 'case-2',
+    caseName: 'test_issue_2',
+    matches: 0,
+    runs: [
+      { rid: 'cr-x2', testrunId: runId('EEEEEEE'), runTitle: 'Python demo suite #25', at: now - H, status: 'passed', match: false, body: null },
+    ],
+  }
+
+  it('the filter auto-walk loads page 2 when Only matches is incomplete', async () => {
+    const page1 = envelope([sketchGroup()], {
+      links: { next: `/api/v1/projects/p1/defects/d1/case-runs?cursor=CUR&base=cr-base` },
+      page: { limit: 50, total: 2 },
+    })
+    // the whole-set truth rides EVERY page's delta (the server's law)
+    page1.delta = { matches: 3, failed: 3, broken: 1, passed: 1, skipped: 0, unknown: 0, cases: 2, runs: 5 }
+    const page2 = envelope([g2match])
+    page2.delta = { ...page1.delta }
+    const w = await mountView([page1, page2])
+    // page 2 landed WITHOUT a click (the bounded auto-walk)
+    expect(w.find('[data-testid="crg-group-case-2"]').exists()).toBe(true)
+    // whole-set counts, never the page's
+    expect(w.find('[data-testid="crg-chip-failed"]').text()).toContain('3')
+    // the walk pinned the base (the compare law)
+    const moreCall = apiMock.mock.calls.find((c) => String(c[0]).includes('case-runs') && (c[1] as { params?: { cursor?: string } })?.params?.cursor)
+    expect(moreCall).toBeTruthy()
+  })
+
+  it('a complete filter leaves paging manual; load-more appends page 2', async () => {
+    const page1 = envelope([sketchGroup()], {
+      links: { next: `/api/v1/projects/p1/defects/d1/case-runs?cursor=CUR&base=cr-base` },
+      page: { limit: 50, total: 2 },
+    })
+    page1.delta = { matches: 2, failed: 2, broken: 1, passed: 1, skipped: 0, unknown: 0, cases: 2, runs: 5 }
+    const page2 = envelope([g2pass])
+    page2.delta = { ...page1.delta }
+    const w = await mountView([page1, page2])
+    // matches complete on page 1 → no auto-walk
+    expect(w.find('[data-testid="crg-group-case-2"]').exists()).toBe(false)
+    // the honest pager with a total (the S4 fix round): TorLoadMore —
+    // §5.2's one copy, the shared bare "x of y" counter (the 'cases'
+    // noun stays on the completion line; a no-total walk gets the
+    // ghost form, covered in the describe below)
+    expect(w.find('[data-testid="crg-more-row"]').exists()).toBe(true)
+    expect(w.find('[data-testid="crg-more-row"]').text()).toContain('1 of 2')
+    // Only matches off so the passed page-2 group renders once loaded
+    await w.find('[data-testid="crg-chip-matches"]').trigger('click')
+    await w.find('[data-testid="tor-more"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="crg-group-case-2"]').exists()).toBe(true)
+  })
+})
+
+// ── the pager without an honest total (the S4 fix round's ghost form) ─────────
+
+describe("the pager with no honest total (RunsSurface's ghost ruling)", () => {
+  function mountPager(
+    props: { hasMore?: boolean; loadingMore?: boolean; moreError?: string; total?: number } = {},
+  ) {
+    return mount(CaseRunGroups, {
+      props: {
+        viewGroups: [viewGroup(sketchRuns())],
+        selectedRid: '',
+        baseRid: 'cr-base',
+        selectedRids: [],
+        resetKey: 'd1:cr-base',
+        hasMore: props.hasMore ?? true,
+        loadingMore: props.loadingMore ?? false,
+        moreError: props.moreError ?? '',
+        ...(props.total !== undefined ? { total: props.total } : {}),
+      },
+      attachTo: document.body,
+    })
+  }
+
+  it('no total: the ghost Load more keeps the row alive (the vanishing-pager regression)', async () => {
+    const w = mountPager({ hasMore: true })
+    // THE REGRESSION: `total ?? viewGroups.length` made shown equal
+    // total, so the pager silently vanished while pages remained —
+    // the ghost-button form (§5.2 minus the impossible count) can
+    // never hide
+    expect(w.find('[data-testid="crg-more-row"]').exists()).toBe(true)
+    expect(w.find('[data-testid="crg-more"]').exists()).toBe(true)
+    expect(w.find('[data-testid="crg-more"]').text()).toContain('Load more')
+    // no honest count exists to show — no counter anywhere in the row
+    expect(w.find('[data-testid="crg-more-row"]').text()).not.toContain(' of ')
+    await w.find('[data-testid="crg-more"]').trigger('click')
+    expect(w.emitted('more')).toBeTruthy()
+    w.unmount()
+  })
+
+  it('no total: a failed walk surfaces inline with the lane retry testid', async () => {
+    const w = mountPager({ hasMore: true, moreError: 'cursor expired' })
+    expect(w.find('[data-testid="crg-more-error"]').exists()).toBe(true)
+    expect(w.find('[data-testid="crg-more-error"]').text()).toContain('cursor expired')
+    await w.find('[data-testid="crg-more"]').trigger('click')
+    expect(w.emitted('more')).toBeTruthy()
+    w.unmount()
+  })
+
+  it('loading state: the label stays and the button disables (§5.2, no text swap)', async () => {
+    const w = mountPager({ hasMore: true, loadingMore: true })
+    expect(w.find('[data-testid="crg-more"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-testid="crg-more"]').text()).toContain('Load more')
+    w.unmount()
+  })
+
+  it('a total present: the shared TorLoadMore answers instead (the honest counter)', async () => {
+    const w = mountPager({ hasMore: true, total: 4 })
+    expect(w.find('[data-testid="crg-more"]').exists()).toBe(false)
+    expect(w.find('[data-testid="tor-more"]').exists()).toBe(true)
+    expect(w.find('[data-testid="tor-more-count"]').text()).toContain('1 of 4')
+    w.unmount()
+  })
+
+  it('no more pages: the completion line keeps the cases noun', async () => {
+    const w = mountPager({ hasMore: false })
+    expect(w.find('[data-testid="crg-more-row"]').exists()).toBe(false)
+    expect(w.text()).toContain('1 of 1 cases shown')
+    w.unmount()
+  })
+})
+
+// ── the bulk bar + the split handoff ───────────────────────────────────────────
+
+describe('the bulk bar (B2: the existing tiers)', () => {
+  it('checking a group opens the bar with all four verbs', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    expect(w.find('[data-testid="dcv-bulk-bar"]').exists()).toBe(false)
+    await w.find('[data-testid="crg-check-case-1"]').trigger('click')
+    expect(w.find('[data-testid="dcv-bulk-bar"]').exists()).toBe(true)
+    expect(w.find('[data-testid="dcv-bulk-compare"]').exists()).toBe(true)
+    expect(w.find('[data-testid="dcv-bulk-split"]').exists()).toBe(true)
+    expect(w.find('[data-testid="dcv-bulk-mute"]').exists()).toBe(true)
+    expect(w.find('[data-testid="dcv-bulk-link"]').exists()).toBe(true)
+  })
+
+  it('Split selected off… pins the MATCH occurrences (oldest first, full rows) and opens the Signature tab', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    await w.find('[data-testid="crg-chip-matches"]').trigger('click') // all four rows visible
+    await w.find('[data-testid="crg-check-case-1"]').trigger('click')
+    // all four rows are selected, but only the two MATCHES may split off
+    await w.find('[data-testid="dcv-bulk-split"]').trigger('click')
+    const h = peekSplitHandoff('d1')
+    expect(h?.occurrences.map((o) => o.resultId)).toEqual(['cr-fail2', 'cr-base']) // oldest first
+    // full occurrence rows ride the pin: the editor fetches each doc by
+    // (testrunId, resultId) and a pinned rid can sit outside the
+    // detail's recent-50 window
+    expect(h?.occurrences[0]).toMatchObject({
+      testrunId: runId('BBBBBBB'),
+      caseId: 'case-1',
+      status: 'failed',
+    })
+    expect(routerPush).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'defect-detail',
+        query: expect.objectContaining({ tab: 'signature' }),
+      }),
+    )
+    // the toast no longer lies: it says WHERE the rids went
+    expectInfoToast(w, '2 occurrences pinned for the pattern editor: opening the Signature tab.')
+    // D3's one-shot take: present for d1, null afterwards
+    expect(takeSplitHandoff('d1')?.defectId).toBe('d1')
+    expect(takeSplitHandoff('d1')).toBeNull()
+  })
+
+  it('a take by ANOTHER defect drops the pin (the stale-pin rule: its addressee lost the route)', () => {
+    pinSplitOccurrences('d2', [
+      { resultId: 'cr-fail2', caseId: 'case-1', testrunId: runId('BBBBBBB'), status: 'failed', createdAt: now - 47 * H },
+    ])
+    // a different defect's pattern tab mounts: the pin is cleared, not returned
+    expect(takeSplitHandoff('d1')).toBeNull()
+    expect(peekSplitHandoff()).toBeNull()
+  })
+
+  it('Mute selected cases… opens the shared dialog', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    await w.find('[data-testid="crg-check-case-1"]').trigger('click')
+    await w.find('[data-testid="dcv-bulk-mute"]').trigger('click')
+    expect(w.find('[data-testid="mute-reason"]').exists()).toBe(true)
+  })
+
+  it('Link cases is disabled when every selected case is already linked', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    await w.find('[data-testid="crg-check-case-1"]').trigger('click')
+    expect(w.find('[data-testid="dcv-bulk-link"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('Link cases posts after the T1 hold (a true Undo window)', async () => {
+    vi.useFakeTimers()
+    try {
+      const unlinked = {
+        data: {
+          ...detailBody.data,
+          links: [], // nothing linked yet
+        },
+      }
+      mockApi([envelope([sketchGroup()])], { detail: unlinked })
+      const w = mount(CompareModeView, {
+        global: { components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } } },
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      await flushPromises()
+      await w.find('[data-testid="crg-check-case-1"]').trigger('click')
+      await w.find('[data-testid="dcv-bulk-link"]').trigger('click')
+      const posted = () => apiMock.mock.calls.some((c) => String(c[0]).endsWith('/links') && (c[1] as { method?: string })?.method === 'POST')
+      expect(posted()).toBe(false) // held
+      await vi.advanceTimersByTimeAsync(6100)
+      expect(posted()).toBe(true)
+      w.unmount()
+      drainToasts(pinia)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('Compare selected: oldest match becomes the base, newest other row the target', async () => {
+    const w = await mountView([envelope([sketchGroup()])])
+    await w.find('[data-testid="crg-chip-matches"]').trigger('click')
+    await w.find('[data-testid="crg-check-case-1"]').trigger('click')
+    await w.find('[data-testid="dcv-bulk-compare"]').trigger('click')
+    // selected matches: cr-fail2 (47h) + cr-base (3h) → base = cr-fail2;
+    // the newest OTHER selected row is cr-base (3h)
+    expect(routerPush).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: expect.objectContaining({ base: 'cr-fail2' }),
+        hash: '#cr-base',
+      }),
+    )
+  })
+})
+
+// ── a11y: the tree walk ────────────────────────────────────────────────────────
+
+describe('a11y — role=tree + the keyboard walk', () => {
+  function mountTree(vgroups: ViewGroup[], props: { selectedRids?: string[]; selectedRid?: string } = {}) {
+    return mount(CaseRunGroups, {
+      props: {
+        viewGroups: vgroups,
+        selectedRid: props.selectedRid ?? '',
+        baseRid: 'cr-base',
+        selectedRids: props.selectedRids ?? [],
+        resetKey: 'd1:cr-base',
+      },
+      attachTo: document.body,
+    })
+  }
+
+  it('role=tree with treeitems at two levels', async () => {
+    const w = mountTree([viewGroup(sketchRuns())])
+    const tree = w.find('[data-testid="case-run-groups"]')
+    expect(tree.attributes('role')).toBe('tree')
+    expect(tree.findAll('[role="treeitem"]').length).toBe(5) // 1 group + 4 rows
+    w.unmount()
+  })
+
+  it('arrows move and expand, x toggles the checkbox, Enter selects', async () => {
+    const w = mountTree([viewGroup(sketchRuns())])
+    const group = w.find('[data-testid="crg-group-case-1"]')
+    group.trigger('keydown', { key: 'ArrowDown' })
+    await flushPromises()
+    const firstRow = w.find('[data-testid="crg-run-cr-pass"]')
+    expect(document.activeElement).toBe(firstRow.element)
+
+    // x toggles the parent group's checkbox
+    firstRow.trigger('keydown', { key: 'x' })
+    await flushPromises()
+    expect(w.emitted('update:selectedRids')?.[0]?.[0]).toHaveLength(4)
+
+    // Enter selects the focused row
+    firstRow.trigger('keydown', { key: 'Enter' })
+    const sel = w.emitted('select')?.[0]?.[0] as { rid: string }
+    expect(sel.rid).toBe('cr-pass')
+
+    // ArrowLeft from a row returns to the group; ArrowLeft collapses it
+    // (the 200 ms height-free fade, then the rows leave the layout)
+    firstRow.trigger('keydown', { key: 'ArrowLeft' })
+    await flushPromises()
+    expect(document.activeElement).toBe(group.element)
+    group.trigger('keydown', { key: 'ArrowLeft' })
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 240))
+    expect(w.find('[data-testid="crg-run-cr-pass"]').isVisible()).toBe(false)
+    // ArrowRight expands again (immediate rows + the fade-in)
+    group.trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(w.find('[data-testid="crg-run-cr-pass"]').isVisible()).toBe(true)
+    w.unmount()
+  })
+
+  it('the tri-state checkbox: mixed when some rows are selected', async () => {
+    const w = mountTree([viewGroup(sketchRuns())], { selectedRids: ['cr-pass'] })
+    const group = w.find('[data-testid="crg-group-case-1"]')
+    expect(group.attributes('aria-checked')).toBe('mixed')
+    // clicking a mixed group selects ALL visible rows
+    await w.find('[data-testid="crg-check-case-1"]').trigger('click')
+    expect(w.emitted('update:selectedRids')?.at(-1)?.[0]).toHaveLength(4)
+    w.unmount()
+  })
+
+  it('groups with matches expand by default, up to the first 5', async () => {
+    const many: ViewGroup[] = Array.from({ length: 7 }, (_, i) => ({
+      group: {
+        caseId: `case-${i}`,
+        caseName: `case_${i}`,
+        matches: 1,
+        runs: [{ rid: `r-${i}`, testrunId: runId(String(i).padStart(7, '0')), runTitle: `t #${i}`, at: now, status: 'failed', match: true, body: 'same' }],
+      },
+      rows: [{ rid: `r-${i}`, testrunId: runId(String(i).padStart(7, '0')), runTitle: `t #${i}`, at: now, status: 'failed', match: true, body: 'same' }],
+    }))
+    const w = mountTree(many)
+    for (let i = 0; i < 7; i++) {
+      const expanded = w.find(`[data-testid="crg-group-case-${i}"]`).attributes('aria-expanded')
+      expect(expanded).toBe(i < 5 ? 'true' : 'false')
+    }
+    w.unmount()
+  })
+})

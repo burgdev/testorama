@@ -1,0 +1,1722 @@
+# ci-release Specification
+
+## Purpose
+
+Building and releasing the repo: the three-tier verify ladder, integration hardening, bootstrap scaffolding, dogfooding, label-gated builds, and changelog and release automation.
+
+## Source capabilities
+
+Merged from the named capability specs (the 2026-11 topic
+reorganization); requirement wording is unchanged.
+
+- `ci-test-tiers` — 9 requirements — the three-tier verify ladder and parity capture
+- `integration-hardening` — 5 requirements — regression baselines and conservation invariants
+- `project-scaffolding` — 4 requirements — single entry point, container image, CI pipeline, docs skeleton
+- `dogfood-tests` — 3 requirements — the allure-go adapter and the dogfood CI lane
+- `ci-build-labels` — 2 requirements — label-gated PR builds and the prerelease flow
+- `ci-release` — 2 requirements — label-driven changelogs and tag-triggered releases
+## Requirements
+### Requirement: Three-tier verify ladder
+
+The repository SHALL expose exactly three verify tiers through `just`:
+
+- `just test` (Tier 1, target <5 minutes on a quiet box): all pure unit
+  tests + web vitest + the curated smoke IT manifest, with NO race
+  detector, the serial manifest's packages running one at a time after
+  the parallel sweep and not in it;
+- `just check` (Tier 2, target ~15-20 minutes on a quiet box): Tier 1's
+  coverage at -race across every package, the full
+  ingest/query/db/auth packages, the security sweeps, with the slowest
+  wall-clock server IT families carved out through the slow-family
+  manifest, plus a merged coverage profile and its printed total, plus
+  the strict docs build;
+- `just release` (Tier 3): everything: the full IT battery with no
+  carve-outs, e2e, journeys, dogfood, the full web gates, and the docs
+  build.
+
+The version-cut flow SHALL be `just release cut [major|minor|patch]
+[--pre rc|beta|alpha]` (it tags a release and never runs tests).
+
+Every `justfile` recipe that runs `pnpm install` in the working tree
+(`_web-install`, `_web-build`, `_web-build-steps`, `journey`, `scale`,
+`visual` and `security-browser` over `web/node_modules`, and
+`_docs-install` over `docs-site/node_modules`) SHALL refuse with exit
+2 before starting a scratch server, taking a compile slot or invoking
+`pnpm` whenever its `node_modules` path is a symlink (live or
+dangling), naming the law that a clone running an installing gate
+carries a real, private install (`fix-micro-2026-12-12`).
+
+On standard two-vCPU GitHub Actions runners (`ubuntu-latest`, 7 GiB
+RAM), `.github/workflows/ci.yaml` and `.github/workflows/release.yml`
+SHALL execute Tier 2 (and Tier 3 on pushes to `main`) through a
+parallel matrix of `just` recipes rather than serializing the whole
+race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
+- Every Go race runner SHALL enforce the race-slot guard with
+  `RACE_P=1` and `RACE_SLOTS=1` (`1 x 1 <= 2/2`);
+- Non-server, non-heavy packages SHALL partition deterministically
+  across 6 parallel LPT sweep shards weighted by `*_test.go` line count
+  (`scripts/go-sweep-shard.sh`, invoked by `just _test-tier2-sweep`)
+  so the union of shards equals the full sweep with zero dropped or
+  duplicated packages;
+- Each row of `scripts/test-heavy.txt` SHALL run on its own dedicated
+  runner under its validated ceiling (`just _test-tier2-heavy`, matrix
+  derived dynamically from `scripts/go-sweep-shard.sh --heavy-json`);
+- `internal/server` SHALL split across 4 parallel runners via
+  `SERVER_SHARDS=4`, `SERVER_SHARD_INDEX=1..4`, and
+  `SERVER_SHARD_PARALLEL=2` (`just _test-tier2-server`, honoring
+  `TESTORAMA_SKIP_SLOW=1` and `SERVER_SHARD_TIMEOUT=35m` on PRs and
+  `TESTORAMA_SKIP_SLOW=0` and `SERVER_SHARD_TIMEOUT=45m` on pushes to
+  `main`); each server runner SHALL first build the embedded web bundle
+  via `just web build` (`gen-web-buildinfo`, `pnpm run build`,
+  `gen-embed`, carrying `TESTORAMA_WEB_WORKERS=2` and
+  `NODE_OPTIONS=--max-old-space-size=4096`) so `web/distembed_gen.go`
+  is present for the zero-telemetry and shell-CSP tests under `CI=true`;
+- Static checks, fat and thin builds, and the strict docs build SHALL
+  run via `just _ci-checks`, while `web` runs `just web test` in
+  parallel (`TESTORAMA_WEB_WORKERS=2`,
+  `NODE_OPTIONS=--max-old-space-size=4096`) and pushes to `main` run
+  the Tier-3 tail (`just _ci-release-tail`, embedding `web/dist` via
+  `_web-build` before `journey`);
+- The `ci` aggregator job SHALL fail closed whenever any required leg
+  does not succeed, SHALL merge all shard coverage profiles on PRs via
+  `just _ci-merge-cover` (asserting the exact expected profile count),
+  print the total coverage percentage, and upload the single
+  `go-coverage-profile` artifact;
+- `.github/workflows/release.yml` SHALL mirror the same sharded Tier-2
+  gate behind `tag-guard` with action/package caches disabled
+  (`cache: false`, `package-manager-cache: false`, `skip-cache: true`),
+  preserving `needs.ci.outputs.shape` for downstream publishing jobs;
+- Minutes economy (`openspec fix-ci-gates-alpha` item E):
+  `.github/workflows/ci.yaml` SHALL define a top-level `concurrency`
+  group keyed by workflow, event, and ref (`github.head_ref ||
+  github.ref`) with `cancel-in-progress: ${{ github.event_name !=
+  'push' }}` (cancelling superseded PR runs immediately, never
+  cancelling pushes to `main`), and `.github/workflows/release.yml`
+  SHALL define a top-level `concurrency` group keyed by workflow,
+  event, and ref with `cancel-in-progress: false` (never cancelling a
+  release tag); on `pull_request` `synchronize` events, `plan` (carrying
+  job-scoped `actions: read` alongside `contents: read`) SHALL run
+  `scripts/ci-fast-path.sh` over `git diff --no-renames --name-only before after`
+  (requiring `fetch-depth: 0` with `persist-credentials: false`,
+  failing closed to `run=true` on any non-PR event, non-`synchronize`
+  action, unreachable SHA, or diff outside `openspec/FOLLOWUPS.md`,
+  `_work/*`, `docs/*`, and root `*.md`) AND SHALL prove the superseded
+  `before` head by querying
+  `GET /repos/{owner}/{repo}/actions/workflows/ci.yaml/runs?head_sha=<before>`:
+  `plan` SHALL emit `run=false` ONLY when every changed path matches
+  AND the latest `ci.yaml` run for `<before>` has `status == completed`
+  and `conclusion == success` (failing closed to `run=true` on
+  `cancelled`, `failure`, `timed_out`, `startup_failure`,
+  `in_progress`, absent run, missing token, or API error), so a ledger
+  push that cancelled an in-flight code run runs the full matrix
+  (`~185–190` billed minutes in `ci.yaml`) while a ledger push after a
+  green run skips Go and web test matrices while `ci-checks` (including
+  the strict docs build) still runs and the `ci` aggregator accepts the
+  skipped test legs as satisfied (`~8–9` billed minutes);
+- Local single-box `just check` (`_ci`), `just release` (`_ci-release`),
+  and `just test-server` (with `SERVER_SHARD_INDEX` unset) SHALL stay
+  unchanged.
+
+#### Scenario: PR and merge gates
+- **WHEN** CI runs on a pull request
+- **THEN** it runs Tier 2 (`just check`), the strict docs build
+  included (the PR job installs pnpm, node and the docs-site
+  dependencies, as the push job does), and uploads the merged coverage
+  profile as an artifact
+- **WHEN** CI runs on a push to main
+- **THEN** it runs Tier 3 (`just release`)
+
+#### Scenario: No test is deleted by the ladder
+- **WHEN** any test exists in the server package
+- **THEN** it runs in Tier 3; Tier 2 excludes at most the manifest-listed
+  slow families; Tier 1 includes at least the smoke manifest
+
+#### Scenario: The docs cannot build
+- **WHEN** a docs page does not compile as MDX, a link is broken, or a
+  dated API spec is out of step with the committed OpenAPI document
+- **THEN** `just check` fails naming the page or the check, before the
+  change can land
+
+#### Scenario: A package is in the serial manifest
+- **WHEN** Tier 1 runs with a package named in `scripts/test-serial.txt`
+- **THEN** that package's tests run in full, once, alone (no other
+  package at the same time), after the parallel sweep, which does not
+  include it; Tier 2 does not read the manifest
+
+#### Scenario: The journey recipe refuses a symlinked node_modules before installing
+- **WHEN** `web/node_modules` is a symlink (live or dangling) and
+  `just journey` — or any other working-tree installing recipe
+  (`_web-install`, `_web-build`, `_web-build-steps`, `scale`, `visual`,
+  `security-browser`) — runs
+- **THEN** the recipe refuses with exit 2 before starting
+  `_journey-serve`, before taking a compile slot and before invoking
+  `pnpm`, naming `web/node_modules` as a symlink and stating the law
+  that a clone running the gate carries a real, private install;
+  `_docs-install` refuses a symlinked `docs-site/node_modules` the same
+  way before invoking `pnpm`
+
+#### Scenario: CI shards Tier 2 across parallel two-vCPU runners without skipping coverage
+- **WHEN** `.github/workflows/ci.yaml` runs on a pull request against a
+  two-vCPU `ubuntu-latest` runner pool
+- **THEN** `ci-checks`, 6 `go-sweep` shards (`scripts/go-sweep-shard.sh`),
+  1 `go-heavy` leg per `scripts/test-heavy.txt` row, 4 `go-server`
+  shards (building the embedded web bundle via `just web build` before
+  `SERVER_SHARD_INDEX=1..4`, `SERVER_SHARD_PARALLEL=2`,
+  `TESTORAMA_SKIP_SLOW=1`), and `web` run in parallel with `RACE_P=1`
+  and `RACE_SLOTS=1` satisfying the race-slot guard on every Go runner,
+  every non-server and non-carved server test runs with `-race` and
+  atomic coverage, and the `ci` gate job fails closed on any non-success
+  leg and merges all expected shard profiles into one
+  `go-coverage-profile` artifact
+
+#### Scenario: Ledger-only PR push fast-paths only after a proven previous head
+- **WHEN** a pull-request `synchronize` push changes only paths under
+  `openspec/FOLLOWUPS.md`, `_work/`, `docs/`, or root `*.md` (the diff read with
+  rename detection off, so a rename counts its source path as well as its
+  destination)
+- **THEN** `ci.yaml`'s `concurrency` group cancels any superseded
+  in-flight PR run, `plan` (`scripts/ci-fast-path.sh`, with
+  `actions: read`) queries `ci.yaml`'s latest run for the `before` SHA
+  and emits `run=false` ONLY when that run completed with conclusion
+  `success` (answering `run=true` fail-closed on `cancelled`,
+  `failure`, `timed_out`, `startup_failure`, `in_progress`, absent, or
+  unreadable API); when `run=false`, Go and web test matrices skip
+  while `ci-checks` (including `just _docs-build`) still runs and `ci`
+  succeeds if and only if `plan` and `ci-checks` succeed (a broken docs
+  build still fails `ci`, a ledger push that cancelled an in-flight
+  code run executes the full matrix, and pushes to `main` or release
+  tags never cancel or fast-path)
+
+### Requirement: Smoke IT manifest
+
+Tier 1's server-package IT set SHALL be the committed manifest
+`scripts/server-smoke-it.txt` (one exact test name per line, covering
+login/auth, upload, report, tree, defects CRUD, and API/lifecycle
+sanity). A manifest entry that no longer matches a test in the package
+SHALL fail the tier with an actionable message (replace the entry in
+the same change that removed the test).
+
+#### Scenario: A manifest entry goes stale
+
+- **WHEN** a change removes or renames a test named in
+  `scripts/server-smoke-it.txt`
+- **THEN** Tier 1 fails with a message naming the stale entry, and the
+  change replaces the entry with the removed test's merged target
+  before landing
+
+### Requirement: Slow-family valve
+
+Tier 2's carve-out SHALL be the committed manifest
+`scripts/server-slow-it.txt` (exact Test-name prefixes). A prefix that
+matches no test SHALL fail the battery (the manifest stays honest).
+The carve applies ONLY where TESTORAMA_SKIP_SLOW=1 is set; `just
+test-server` and Tier 3 always run the full list. The security sweep
+families SHALL NOT be carved from Tier 2.
+
+#### Scenario: The carve-out applies
+
+- **WHEN** Tier 2 runs with TESTORAMA_SKIP_SLOW=1
+- **THEN** tests matching `scripts/server-slow-it.txt` prefixes are
+  skipped while every other test — security sweep families included —
+  runs
+
+### Requirement: Coverage in Tier 2
+
+Tier 2 SHALL run the Go tests with `-cover` and merge every battery
+shard profile with the rest-packages profile into a single profile
+file, printing the total coverage percentage. CI SHALL upload the
+profile as an artifact.
+
+#### Scenario: The merged profile reports the total
+
+- **WHEN** Tier 2 completes its battery shards
+- **THEN** the shard profiles and the rest-packages profile merge into
+  one file and the run prints the total coverage percentage
+
+### Requirement: Per-process baseline DB
+
+The server IT harness SHALL build ONE migrated SQLite schema per test
+binary (lazily, on first use) through the test-only package
+`internal/testutil/dbtemplate` (the harness law: a migrated test
+database is a copy of a template migrated once per binary), and EVERY
+env root of the server package's tests (every function that opens a
+fresh SQLite file for a test environment) SHALL take a copy through
+the harness's one wrapper instead of running the migration chain. The
+from-scratch chain SHALL run in the template's builder alone, outside
+the Postgres roots and the wrapper's opt-out branch; any other root the
+static oracle's allowlist names carries its reason (none today). The
+template SHALL be migrated but EMPTY (no seeded rows — tests keep
+from-scratch semantics), and the copy SHALL land only on a path that
+does not exist yet: a boot over an existing database opens it as it is
+and never overwrites it. `TESTORAMA_NO_BASELINE_DB=1` SHALL restore
+per-test migration at every root (the bisection valve), read by the
+wrapper alone; the valve is this package's named exception to the
+test-harness rule that a package routed to the template opens no fresh
+migration in its tests, and unset it opens none.
+
+#### Scenario: A new env copies the template
+
+- **WHEN** a test binary's first env root runs
+- **THEN** the template is built once through `db.Open` and `Migrate`
+  and the env receives a copy, keeping from-scratch test semantics
+  without per-test migration
+
+#### Scenario: Every env root boots from the copy
+
+- **WHEN** any env root of the server package's tests opens its SQLite
+  database on a path that does not exist
+- **THEN** the database is a copy of the template, and a source scan of
+  the package's test files finds no from-scratch migration outside the
+  wrapper's opt-out branch and the Postgres roots
+
+#### Scenario: A boot over an existing database keeps it
+
+- **WHEN** an env root boots over a path that already holds a database
+- **THEN** no copy is asked for, the file is opened as it is, and the
+  rows of the earlier boot are still there
+
+#### Scenario: The fresh-boot count reads zero
+
+- **WHEN** an env-booting test runs with the template in force
+- **THEN** the wrapper's count of boots that found no schema reads
+  zero, and a test binary whose wrapper counted such a boot outside the
+  opt-out exits non-zero, naming the count, even when every test passed
+
+### Requirement: Parallel where isolated
+ITs that own their state (isolated temp SQLite + fs storage, dynamic ports) SHALL carry
+`t.Parallel()`. ITs that mutate process environment variables or share process-global state
+(the upload-lease live plane, the login rate limiter) SHALL stay serial. The shard battery
+SHALL bound in-shard concurrency (`SERVER_SHARD_PARALLEL`, default 6).
+
+#### Scenario: A new isolated IT
+- **WHEN** a new IT boots its own env via newEnv and does not mutate
+  process-global state
+- **THEN** it calls `t.Parallel()` as its first statement and runs
+  concurrently inside its battery shard
+
+#### Scenario: Proven-unsafe families stay serial
+- **WHEN** an IT family fails in parallel and passes serial (bisection)
+- **THEN** its file is reverted to serial with a comment naming the
+  shared state, not deleted from any tier
+
+### Requirement: SPA initial payload budget
+The web SPA's initial JavaScript payload (the entry chunk plus its static vendor chunks, gzipped) SHALL stay
+under 300KB. The vendor split SHALL assign chunks from the entry's static node_modules
+closure (package identity from the last node_modules path segment, never substrings); a
+vendor module that statically imports app code SHALL disable the split (automatic chunking
+fallback) rather than risk a cross-chunk cycle.
+
+#### Scenario: The budget holds on a web build
+
+- **WHEN** the SPA production build completes
+- **THEN** the gzipped entry chunk plus its static vendor chunks stay
+  under 300KB and the check fails the build when exceeded
+
+### Requirement: Parity capture proves selection
+
+The parity screenshot chore SHALL prove, before capturing any
+*-selected pair, that the intended test node is actually selected (the
+detail pane rendered for it), and SHALL fail loudly when the selection
+cannot be made — never capture a silently unselected pair.
+
+Rationale: the recorded awesome-selected capture gap — the
+best-effort text-click fallback can miss, weakening the pair evidence
+without any signal.
+
+#### Scenario: The awesome tree selection lands
+
+- **WHEN** the chore selects a node in the vendored awesome report
+- **THEN** the capture waits for the node's detail surface to render
+  and only then screenshots
+
+#### Scenario: The selection cannot be made
+
+- **WHEN** the node row cannot be located or the detail pane does not
+  render within the timeout
+- **THEN** the chore fails with an error naming the view and node — no
+  screenshot is written for that pair
+
+### Requirement: Unit-test subsumption trim
+
+The server suite SHALL drop non-server unit tests whose every
+assertion an integration test already exercises end-to-end, and SHALL
+keep unit tests that pin assertions no integration test pins or that
+test pure functions without integration reachability.
+
+Rationale (owner ruling, verbatim): "1a, do unit drops" — option 1a
+accepts 578 server ITs as the floor; the unit-trim pass is the
+remaining half of the original "integration tests should cover most"
+ruling.
+
+#### Scenario: A unit test fully covered by an IT
+
+- **WHEN** a non-server unit test's assertions all appear in an
+  integration test exercising the same code path end-to-end
+- **THEN** the unit test is dropped and the drop table records the
+  subsuming IT
+
+#### Scenario: A unit test pinning an un-covered assertion
+
+- **WHEN** a unit test asserts an edge case no integration test
+  exercises
+- **THEN** the unit test is kept
+
+#### Scenario: Coverage floor
+
+- **WHEN** the trim completes
+- **THEN** Tier 2 coverage remains at or above the 79.9% bar
+
+### Requirement: The regression baseline map
+Every user-found integration bug SHALL be pinned by a regression test in
+the cheapest tier that reproduces it, and the map (bug → pinning test,
+name and file) SHALL live in one auditable place
+(`internal/server/it_regression_baseline_test.go`). A map entry naming a
+test that does not exist at the tree is a defect of the map; the map is
+audited against the tree whenever the baseline changes.
+
+#### Scenario: A new user-found integration bug lands
+
+- **WHEN** an integration-level bug is found by a user
+- **THEN** the fix's lane adds a regression pin in the cheapest tier that reproduces it and updates the map entry; the pin fails before the fix and passes after
+
+#### Scenario: The map goes stale
+
+- **WHEN** a pinned test is renamed or removed
+- **THEN** the map is updated in the same change; a map entry naming a nonexistent test is treated as a broken pin
+
+### Requirement: UI paths are a subset of the API golden
+Every `/api/v1/...` request the web SPA can emit SHALL exist in the
+committed OpenAPI golden (`api/openapi-v1.json`) as the same
+(method, path-shape) pair. Extraction is lexer-based (comments skipped,
+template interpolations normalized to path segments with ternary
+alternatives expanded), covering string and template literals in scripts
+and path-carrying attributes in templates. A literal SHALL be read as a
+path only where a path can start: the literal's first non-empty static
+text begins with `/api/v1` (a leading interpolation, a base URL, is
+skipped); a literal whose `/api/v1` sits later in its text quotes a URL
+and is not a call site. A path literal at the top level of its module or
+script block, outside every bracket (a path constant an expression-bodied
+helper returns), SHALL be read with the client's default verb, GET, since
+no call of its own carries a verb; a literal inside brackets resolves its
+verb within its own enclosing bracket. Inside an interpolation the lexer
+SHALL skip a regex literal as it skips a string, so a quote, a brace or
+a backtick inside one never ends the interpolation early. In-flight routes
+riding an open openspec change MAY sit in a self-cleaning allowlist
+whose entries name their owning change; an entry whose route has landed
+in the golden fails the test until removed.
+
+The verb walk's end markers SHALL use that same path predicate: the
+forward walk SHALL stop for the next call site, and the sibling scan
+SHALL stop for an earlier one, only at a literal the path predicate
+accepts; a literal that merely quotes a URL (a hint, a note) inside a
+call's argument span SHALL NOT end either walk, so a `method:` after
+it still resolves the verb.
+
+#### Scenario: The API renames a route the UI still calls
+
+- **WHEN** a route the UI emits is renamed or removed from the golden
+- **THEN** the contract test reds with the exact file:line of the UI call site
+
+#### Scenario: The UI calls an undocumented surface
+
+- **WHEN** a view or store emits a request against a path absent from the golden
+- **THEN** the contract test reds — no silent undocumented-contract growth
+
+#### Scenario: A consumer surface loses its wiring
+
+- **WHEN** a core consumer surface (testruns list/detail, results, tree, cases, dashboards data, suggest, metrics) has no live UI call site
+- **THEN** the reverse smoke reds — the hand-written-path failure mode cannot hide behind an empty view
+
+#### Scenario: A string quotes a URL
+
+- **WHEN** a string or template literal under `web/src` carries `/api/v1` anywhere but at its start (a failing test's title specimen, a hint text)
+- **THEN** the extraction emits no use for it, and the contract test neither reds on it nor counts it
+
+#### Scenario: A path constant sits outside every call
+
+- **WHEN** a path literal stands at the top level of its module or script block, outside every bracket (an expression-bodied helper that returns the path prefix), whatever verbs the calls below it declare
+- **THEN** the extraction reads it with the client's default verb, GET, and a call site inside a call keeps the verb that call declares
+
+#### Scenario: A regex inside an interpolation
+
+- **WHEN** a template literal's interpolation carries a regex literal (the rsql escaper's `/'/g`)
+- **THEN** the lexer reads the interpolation whole and the template as one literal; the quote inside the regex opens no string, and a path literal after it in the same script is still read
+
+#### Scenario: A prose string quotes a URL inside a call's argument span
+
+- **WHEN** a positional call's options carry a prose string quoting
+  `/api/v1/...` before its `method: 'POST'`
+- **THEN** the extraction reads the call's path with POST, and the
+  contract pin reads zero drift
+
+#### Scenario: A prose string sits between the method and the path of a request object
+
+- **WHEN** a request object declares `method: 'POST'`, then a prose
+  field quoting a URL, then `path:`
+- **THEN** the extraction reads the path with POST, and a marker
+  reverted to a plain containment test reds the pin
+
+### Requirement: Foreign-id ownership matrix
+For every parameterized `/projects/{project}/...` API route — derived from the golden route table, so the matrix cannot silently shrink when routes are added — a request carrying a resource id that EXISTS under a different project SHALL answer
+404 (or the route's documented non-404 contract: idempotent purge, upsert into the caller's
+own namespace, honest empty list), and the response body SHALL NEVER carry the foreign
+resource's data (leak markers assert the negative). Params the seed bundle cannot resolve
+fail the matrix run — a new parameterized route MUST grow a seed.
+
+#### Scenario: The lying 200 class
+
+- **WHEN** a handler serves another project's row for a foreign id
+- **THEN** the matrix reds twice: the status is neither 404 nor a documented accept, and the foreign marker appears in the body
+
+#### Scenario: Hidden and deleted ids
+
+- **WHEN** a resource is hidden or deleted under its owning project
+- **THEN** its id answers 404 from the foreign project AND (for reads) from its own project without `?show=hidden`; a deleted id is dead everywhere
+
+#### Scenario: Known gap discipline
+
+- **WHEN** a route temporarily accepts a non-404 answer that leaks classification (existence/kind oracle)
+- **THEN** the acceptance carries a KNOWN GAP note naming the defect and the removal condition; the gap is reported to the orchestrator as a fix-first candidate
+
+### Requirement: Conservation invariants at the ingest→synthesis seam
+After EVERY mutation path (batch upload, changed-content re-upload, explicit create+post+finish, result hide/unhide/delete, run hide/unhide/delete, snapshot export→corrupt→import replay), the stored run counters SHALL equal
+an independent recomputation from the raw result rows (per-case latest visible attempt wins;
+hidden attempts never happened; a case whose attempts disagreed is flaky) and the API SHALL
+serve exactly the stored numbers. Every ingested attachment ref SHALL surface in the
+synthesized result doc — top-level, step-nested at any depth, staged before/test/after, and
+deduplicated same-content aliases — with step-scoped refs folded inline into their step's
+children; every attachment link the doc surfaces SHALL resolve to the exact ingested bytes
+(content-addressed), never a placeholder. Every history entry SHALL satisfy the viewer's
+date predicate (stop > 0, or start > 0 and duration > 0).
+
+#### Scenario: A mutation path forgets to re-derive
+
+- **WHEN** any handler writes result rows without re-deriving the run's counters
+- **THEN** the seam assertion reds: stored ≠ recomputed, regardless of which handler wrote the rows
+
+#### Scenario: A step-nested attachment is dropped
+
+- **WHEN** an allure2 result attaches files inside nested steps or staged before/after groups
+- **THEN** every ref appears in the synthesized doc (inline in its step, and in the attachments array) with byte-exact blob content
+
+#### Scenario: Snapshot import restores corrupted counters
+
+- **WHEN** a project's stored counters are corrupted and the snapshot is re-imported
+- **THEN** runs holding hidden results re-derive their counters to the recomputed truth
+
+### Requirement: Migration completeness for statically referenced tables
+Every table name statically referenced in the Go sources' SQL (FROM/JOIN/INTO/UPDATE/TABLE, case-sensitive keywords, comments stripped) SHALL have
+a CREATE TABLE in `internal/db/migrations/` or be an explicitly recorded exception (goose
+bookkeeping tables, composed CTE scaffolds). A referenced-but-never-created table fails the
+test before the query can 500 in production; created-but-unreferenced tables are fine
+(dynamic/janitor use).
+
+#### Scenario: The requirements-missing-table class
+
+- **WHEN** a runtime query references a table no migration creates
+- **THEN** the completeness test reds at commit time with the first reference site (file:line)
+
+### Requirement: Single entry point
+The repository SHALL provide a `justfile` exposing build, test, lint, run, docker, and docs
+tasks as the canonical developer entry point.
+
+#### Scenario: Fresh clone builds
+- **WHEN** a fresh clone runs `just build`
+- **THEN** `bin/testorama` exists and `just test` passes
+
+### Requirement: Container image
+The project SHALL ship a multi-stage Dockerfile producing a CGO-free static binary in a
+minimal base (scratch or distroless), built by `just docker`.
+
+Across all three multi-arch Dockerfiles (`Dockerfile`, `Dockerfile.srv`,
+and `docker/Dockerfile.ui`), every build stage — Node SPA builds
+(`webdist` / `build`), Go compilation stages (`build`), and
+`docker/Dockerfile.ui`'s `nginx -t` ship-check stage (`nginx-check`) —
+SHALL pin `FROM --platform=$BUILDPLATFORM` so `linux/amd64,linux/arm64`
+builds execute natively on the builder without QEMU emulation
+(`openspec fix-ci-gates-alpha` item F). Go build stages SHALL
+cross-compile natively via `GOARCH=${TARGETARCH:-amd64}` (with
+`ARG TARGETARCH` and `ARG VERSION` declared after shared download/copy
+layers so `go mod download` runs once per build), the built web SPA
+bundle (`web/dist`) SHALL remain arch-independent with zero native
+binaries, and every final stage (`distroless/static-debian12:nonroot`
+and official multi-arch `nginx:1.28-alpine`) SHALL remain on the target
+platform with zero `RUN` instructions (base pull and `COPY` only,
+including `COPY --chmod=0755` for `docker/ui-init.sh` and copying the
+validated configs from `nginx-check` so BuildKit always executes the
+`nginx -t` ship-check). Every CI multi-arch docker build job SHALL carry
+an explicit `timeout-minutes` derived from measured native multi-arch
+build time times a named safety margin rather than the 360-minute
+GitHub Actions default: `timeout-minutes: 45` on `.github/workflows/docker.yml`'s
+`pr` build-only job and `timeout-minutes: 50` on `.github/workflows/docker.yml`'s
+`edge` and `.github/workflows/release.yml`'s `docker` push jobs.
+
+#### Scenario: Image builds and runs
+- **WHEN** `just docker` completes
+- **THEN** `docker run <image> testorama --version` prints the version without a shell
+
+#### Scenario: Multi-arch container builds run natively without target emulation and stay bounded
+- **WHEN** `docker buildx build --platform linux/amd64,linux/arm64`
+  builds `Dockerfile`, `Dockerfile.srv`, and `docker/Dockerfile.ui` on
+  an `amd64` host or CI runner (`.github/workflows/docker.yml` `pr` /
+  `edge` and `.github/workflows/release.yml` `docker`)
+- **THEN** every build stage runs natively on `$BUILDPLATFORM` with
+  zero `linux/arm64` `RUN` steps (Node builds the arch-independent SPA
+  once, `nginx -t` validates both UI configs natively in `nginx-check`
+  and fails the build on invalid config, and Go cross-compiles natively
+  via `GOARCH=${TARGETARCH:-amd64}`), the `linux/arm64` OCI manifests
+  record `architecture: arm64` carrying genuine `ARM aarch64` static Go
+  binaries (and the official `linux/arm64/v8` `nginx:1.28-alpine` base
+  for the UI image), and each CI docker job enforces its explicit
+  `timeout-minutes` bound (`45m` PR build-only, `50m` edge and release
+  push) so any emulation regression or registry hang fails red well
+  below the 360-minute default
+
+### Requirement: CI pipeline
+GitHub Actions SHALL run build, lint, and tests on every PR (integration tests included),
+per docs/specs/09 tiers (single job is enough at this size).
+
+Every CI test leg SHALL reach the same pass/fail verdict regardless of
+the runner's ambient CI provider environment variables and host
+timezone (`openspec fix-runner-exposed-tests`):
+- **CI environment isolation**: upload, watch, and e2e tests SHALL
+  isolate their process and child-process environments through the
+  single stdlib-only test helper `internal/testutil/cienv` (`Scrub` for
+  in-process tests, `CleanEnviron` for child processes) before setting
+  any test-specific overrides; the helper's canonical variable list
+  SHALL be pinned by a bidirectional exact-set guard over the product
+  CI detectors' source (with a non-zero floor per detector symbol so
+  neither an unregistered read, a stale list entry, nor an emptied
+  detector symbol can pass silently), leaving every product CI detector
+  untouched by construction. Every child spawn of the binary under test
+  and `scripts/testo.sh` in `cmd/testorama` SHALL route through the
+  scrubbed base environment (except caller-supplied explicit
+  environments), enforced by a package-wide static guard over
+  `exec.Command` and `os.Environ`.
+- **Timezone independence**: neither `justfile` nor CI workflows fix
+  `TZ`; every test's verdict SHALL be independent of the host's local
+  timezone and DST transitions (explicit `time.Location` for wall-clock
+  arithmetic and timezone-independent fixture IDs; never local
+  wall-clock formatting as a database primary key). Before a release
+  cut, the master SHALL run one quiet-window full-battery sweep under
+  `TZ=UTC` (Go battery with embedded web bundle plus the web unit
+  suite) at the train's committed-tree check and return any exposed
+  UTC-only failure under the same per-test law.
+- **Zero silent weakenings**: a runner-exposed failure SHALL NOT be
+  skipped, muted, or masked with a blindly widened deadline; a
+  runner-exposed load-class failure or a missing runner prerequisite
+  (such as an absent embedded web bundle under `CI=true` for
+  `requireWebBundle`) SHALL be returned by name to its owning lane
+  rather than weakening the assertion.
+
+#### Scenario: PR triggers CI
+- **WHEN** a PR is opened
+- **THEN** CI runs `just check` and blocks merge on failure
+
+#### Scenario: Upload and e2e tests isolate ambient CI provider variables
+- **WHEN** `cmd/testorama` e2e tests or `internal/commands` upload and
+  watch tests run under ambient GitHub Actions, GitLab CI, Jenkins,
+  CircleCI, Buildkite, Azure Pipelines, Bitbucket Pipelines,
+  Woodpecker, Drone, TeamCity, Cirrus CI, or AWS CodeBuild variables
+- **THEN** `internal/testutil/cienv` scrubs every CI-detector variable
+  from the test and child environments (with every `cmd/testorama`
+  child spawn routed through the scrubbed base environment, guarded
+  statically against un-routed `exec.Command` or raw `os.Environ`
+  uses) so tests pass identically with or without runner CI variables,
+  while dropping the scrub turns the affected upload and e2e tests red
+  under those variables and product CI detectors stay untouched
+
+#### Scenario: Bidirectional scrubber guard catches drift, stale entries, or emptied detectors
+- **WHEN** a product CI detector (`internal/vcs`, `internal/commands`,
+  `internal/cli`, or `internal/dogfood`) reads a CI environment
+  variable absent from `internal/testutil/cienv.Vars`, or `Vars`
+  carries a stale variable no detector reads, or a guarded detector
+  symbol disappears or yields zero variables
+- **THEN** `internal/testutil/cienv`'s exact-set guard fails naming
+  the missing variable, stale entry, or missing symbol
+
+#### Scenario: Test verdicts hold identically in UTC and DST timezones
+- **WHEN** `internal/ops` (`TestPruneAudit`) and any other test fixed
+  under this law run with `TZ=UTC` and with a DST-observing timezone
+- **THEN** every fixture primary key and wall-clock assertion uses
+  timezone-independent IDs and an explicit `time.Location`,
+  `TestPruneAudit` verifies which row survived (fresh ID and
+  timestamp, not merely row count), passing in every timezone while
+  reverting to local `150405.000` wall-clock IDs or inverting the
+  prune predicate fails in `TZ=UTC`
+
+#### Scenario: Missing runner prerequisites and load-class failures are returned, never muted
+- **WHEN** a CI runner exposes a test failing on a missing gate
+  prerequisite (such as `requireWebBundle` under `CI=true` without an
+  embedded web bundle) or on runner CPU saturation
+- **THEN** the assertion is neither skipped nor weakened and no
+  deadline is blindly widened; the gate-config or load-class defect is
+  returned by name to its owning lane
+
+### Requirement: Docs skeleton
+A Zensical site SHALL exist under `docs/` with Diátaxis top-level nav (tutorials, how-to,
+reference, explanation) and a working local preview task (`just docs`).
+
+#### Scenario: Docs preview
+- **WHEN** `just docs` runs
+- **THEN** the site builds and serves locally with the four Diátaxis sections reachable
+
+### Requirement: Opt-in allure-go adapter for the Go suites
+The Go test suites SHALL be able to emit genuine allure2 results through the
+allure-go adapter behind an opt-in environment switch, such that with the
+switch off test runs are indistinguishable from plain `go test` (no allure
+objects, no result files), and with it on every wrapped top-level test
+produces exactly one allure result whose counts therefore equal `go test`
+counts.
+
+#### Scenario: Inert by default
+- **WHEN** the suite runs without `TESTORAMA_DOGFOOD=1`
+- **THEN** no allure results are written, subtests are plain Go subtests,
+  and assertion hooks behave like plain testify
+
+#### Scenario: One result per test, subtests as steps
+- **WHEN** a wrapped test runs with dogfooding on
+- **THEN** the result's labels land as the adapter emits them for a bare
+  runner call (suite empty, parentSuite = the enclosing test function's
+  name, package = the import path; ingest drops the empty value and
+  persists the rest), each `t.Run` subtest appears as a step with real
+  start/stop timings, a subtest that failed through raw testing.T calls
+  — Fatal/Goexit included — is reconciled, and a body that fails the
+  outer raw *testing.T is caught by a post-run result rewrite, so the
+  result never reports a false green
+
+#### Scenario: Failures carry detail
+- **WHEN** a wrapped test fails, breaks or skips through the adapter
+- **THEN** the result's statusDetails carry an abridged message and an
+  accumulated trace, broken stays broken (never downgraded to failed),
+  and a failure recorded before a Skip is never downgraded to skipped
+
+#### Scenario: CI context files
+- **WHEN** a dogfood run finishes
+- **THEN** executor.json and environment.properties are written next to the
+  results, with CI context (build name/order/URL) in CI runs and a
+  monotonic local fallback so external_ref derivation still resolves
+
+### Requirement: Real-adapter drift guard
+The dogfood suite SHALL validate the ingest parser against output produced
+by the real allure-go library, not handcrafted fixtures: a spawned palette
+of wrapped tests covering every result status must parse clean and preserve
+statuses, statusDetails, uuid-to-filename pairing, timings, labels, step
+nesting, attachments, containers and context-file semantics.
+
+#### Scenario: Adapter output drifts
+- **WHEN** a future allure-go release changes any consumed field shape
+- **THEN** the drift guard fails in `just check` before any user upload
+  hits the changed format
+
+#### Scenario: Full status palette
+- **WHEN** the palette child runs
+- **THEN** at least one passed, broken and skipped result is produced,
+  four failed (adapter Errorf, raw subtest Fatal/Goexit, top-level
+  raw-t.Fatal, fail-then-skip precedence), and each failed result's
+  trace carries its error text
+
+### Requirement: Dogfood CI lane
+A CI lane SHALL run the dogfood suite with allure output on, then exercise
+the product end-to-end on itself: ephemeral loopback server with auth
+disabled, batch upload of the produced results through the CLI, REST
+verification that the stored testrun is finished, has the derived verdict,
+and counts exactly the result files uploaded, plus a report-viewer
+sanity check.
+
+#### Scenario: Counters disagree with disk
+- **WHEN** the stored testrun counters do not match the number of
+  uploaded result files
+- **THEN** the lane fails with a message naming all three disagreeing
+  sources (upload response, REST view, disk)
+
+#### Scenario: Local mirror
+- **WHEN** a contributor runs `just dogfood-loop`
+- **THEN** the identical pipeline runs locally (suite, ephemeral serve,
+  upload, REST verify) and prints the report viewer URL
+
+### Requirement: Label-gated PR builds
+PRs labeled BUILD:cli SHALL produce CLI binary artifacts attached to the run and
+a marker-based PR comment with download instructions, and PRs labeled
+BUILD:docker SHALL produce a docker build check; edge images on main SHALL be
+built only when the merged PR carried BUILD:docker.
+
+#### Scenario: BUILD:cli on a PR
+- **WHEN** a reviewer adds BUILD:cli to an open PR
+- **THEN** the build workflow produces the 5-target snapshot + checksums as a
+  14-day artifact and upserts a single PR comment listing the latest of the last
+  5 builds with the artifact link and commit
+
+#### Scenario: Main merge without the label
+- **WHEN** a PR without BUILD:docker merges to main
+- **THEN** no edge image is built or pushed
+
+### Requirement: Prerelease flow
+`just release --pre <channel>` SHALL create the next semver prerelease tag whose
+changelog section carries an auto pre-release note, CI SHALL publish prerelease
+artifacts on the workflow run and a ghcr image WITHOUT creating a GitHub Release
+or promotion tags, and the final stable cut SHALL fold all same-version
+prerelease sections into one stable section.
+
+#### Scenario: RC cut
+- **WHEN** `just release --pre rc minor` runs with no existing vX.Y.Z-rc tags
+- **THEN** v0.3.0-rc.1 is tagged, its changelog section exists with the
+  pre-release note under the header, and pushing it publishes run-artifact
+  binaries + ghcr v0.3.0-rc.1 with NO GitHub Release and no X.Y/latest tags
+
+#### Scenario: rc2 then stable fold
+- **WHEN** rc.2 is cut (new section, rc.1 untouched) and later v0.3.0 stable lands
+- **THEN** all v0.3.0-rc.* sections are folded into the single `## [0.3.0]`
+  section (entries unioned, deduped by PR number) and the auto notes are gone
+
+### Requirement: Label-driven changelogs
+Merged-PR titles SHALL populate CHANGELOG.md grouped by type:* labels
+with `BREAKING` entries first (domains rendered per entry); PRs labeled
+`domain:api`/`domain:cli`/`domain:plugin`/`domain:web` SHALL additionally
+populate their per-domain changelog under changelogs/, and `INTERNAL` PRs
+SHALL be excluded. A PR with multiple type labels SHALL land in exactly
+one group, resolved by parser priority (breaking > feature > bug >
+deprecation > refactor > docs > deps > tooling > others). A per-domain
+changelog with no matching PRs SHALL NOT be written, and an existing one
+that renders empty SHALL be removed.
+
+#### Scenario: Release prep
+- **WHEN** a maintainer runs `just release minor` with merged PRs labeled
+  type:feature and one BREAKING + domain:api
+- **THEN** CHANGELOG.md gains a versioned section (breaking entry first,
+  domain shown), changelogs/API.md gains the same entry, a
+  "Release vX.Y.Z" commit and annotated tag exist, and nothing was pushed
+
+#### Scenario: Untouched domain stays absent
+- **WHEN** a release contains no domain:plugin PRs
+- **THEN** changelogs/PLUGIN.md is not written (and a previously written
+  file that now renders empty is removed)
+
+#### Scenario: Breaking below level warns
+- **WHEN** `just release patch` runs while a BREAKING-labeled PR is
+  unreleased
+- **THEN** the command warns and requires confirmation (0.x: suggests
+  minor)
+
+### Requirement: Tag-triggered release automation
+A pushed tag matching a strict `vX.Y.Z` shape SHALL produce a GitHub Release with git-cliff notes, goreleaser binaries
+for linux/darwin/windows (amd64+arm64 where applicable) with checksums, a
+multi-arch ghcr image tagged vX.Y.Z/X.Y/latest reporting its version, and
+a docs deploy; pushes to main SHALL update the edge image reporting
+`edge-<short sha>` as its version. Non-strict tag shapes (e.g.
+`v1.2.3-rc1`) SHALL be rejected early with a clear error.
+
+#### Scenario: Full release
+- **WHEN** v1.2.3 is tagged and pushed
+- **THEN** CI runs the full test gate, publishes all artifacts, and the
+  GitHub Release body is the changelog section for 1.2.3
+
+#### Scenario: Pre-release tag rejected
+- **WHEN** v1.2.3-rc1 is pushed (matches the trigger glob)
+- **THEN** the workflow fails its tag-shape guard immediately with a
+  clear error and publishes nothing
+
+#### Scenario: Changelog pages on the docs site
+- **WHEN** the docs are built
+- **THEN** the Changelog section renders one page per domain changelog
+  (placeholder pages for domains that have not shipped changes) and links
+  the main CHANGELOG.md to GitHub instead of embedding it
+
+### Requirement: The docs build is serialized across lanes
+
+The `_docs-build` recipe SHALL take an exclusive, descriptor-held lock
+on `$TMPDIR/testorama-docs-build.lock` before its first step, whichever
+recipe or lane invoked it, and SHALL release it on every exit path, so
+that a second build started while the first runs waits for it, and
+prints that it waits, instead of writing the same files at the same
+time. The build regenerates tracked
+reference files and writes `docs-site/.docusaurus` and
+`docs-site/build`, and the lanes share the working tree.
+
+#### Scenario: A build started by hand
+
+- **WHEN** a lane runs `just docs build` by hand while another build holds the lock
+- **THEN** the by-hand build waits for the lock and runs after it, and writes nothing while it waits
+
+#### Scenario: Two lanes run the gate at once
+- **WHEN** a second `just check` reaches the docs build while the
+  first holds it
+- **THEN** the second waits, prints that it waits, and builds after the
+  first finishes; neither run fails from the other's writes
+
+#### Scenario: The lock is released
+- **WHEN** the holder of the lock and its children have ended by any
+  exit path
+- **THEN** the lock is released and a waiting run proceeds
+
+#### Scenario: A config key deprecated by the docs framework
+- **WHEN** the docs framework deprecates a site config key the site uses
+- **THEN** the config moves it to the successor key the framework names,
+  before the major version that removes it
+
+### Requirement: The load contract of a tier
+
+Tier 1 SHALL be green (every test passes, the vitest slice included) on
+a saturated box: one busy loop per core for the whole run, on the
+shared box only (a CI runner's few cores make one busy loop per core a
+different load). Tier 2 and Tier 3 SHALL promise green on the shared
+box with a slot held, at the batteries' parallelism `RACE_P`,
+alongside at most `race_slots` batteries plus any Tier-1 lanes; they
+SHALL make no promise under the rig until a rig run of their own
+exists. The time targets of both tiers SHALL hold on a quiet box only,
+and Tier 2's target SHALL NOT be read as covering a package named in
+the heavy-package manifest, whose ceiling is that package's honest
+number until its owner change empties the row. A tier SHALL assume of
+the host the 600 s per-package timeout and nothing else. A test that fails
+only under saturation SHALL be treated as a load-class defect of the
+test (its budget or its oracle) and dispositioned in the change that
+finds it. A per-package timeout that fires under saturation SHALL be
+filed the same way, and so SHALL a package cut at the sweep's ceiling
+in a battery that held a slot under the promise's conditions.
+
+#### Scenario: The saturated run
+- **WHEN** `just test` runs under the rig with one busy loop per core
+- **THEN** every test of Tier 1 passes, and the report line names the
+  load the run produced
+
+#### Scenario: A test fails only under saturation
+- **WHEN** a test passes alone and fails under the rig
+- **THEN** the change that finds it fixes its budget or its oracle, or
+  names it in the serial manifest with the reason once it is green in
+  the serial leg under the rig, before it lands
+
+#### Scenario: The box is slow and the tests are right
+- **WHEN** a green suite takes longer than its target on a saturated
+  box
+- **THEN** no per-package timeout fires, and the run is reported green
+  with its load line; the target is a quiet-box number (the 600 s
+  timeout is the only bound a saturated run is promised)
+
+#### Scenario: A sweep package is cut with the slot held
+- **WHEN** a package not named in the heavy-package manifest is cut at
+  the sweep's 20 m in a battery that held a slot, at `RACE_P`, on the
+  shared box with no load other than the slotted batteries and Tier-1
+  lanes
+- **THEN** the cut is a budget defect to disposition in the change
+  that finds it: never "the box was busy", never a row in the manifest
+  and never a wider sweep
+
+#### Scenario: The box carries load outside the promise
+- **WHEN** a battery runs beside a load the promise does not name (a
+  lane's private soak, a rig, a build)
+- **THEN** its reds and cuts are not evidence of anything: the run is
+  repeated under the promise's conditions and the load is named in the
+  note
+
+#### Scenario: A heavy row runs past its ceiling
+- **WHEN** a package named in the heavy-package manifest is cut at its
+  ceiling in a battery that held a slot
+- **THEN** it fails like any timeout and is a budget defect to
+  disposition in the change that finds it, never a higher ceiling
+
+### Requirement: The serial manifest
+
+Tier 1 SHALL run the Go packages named in `scripts/test-serial.txt` one
+at a time after its parallel sweep, each in full. Every entry SHALL be
+the package's directory path from the repository root, exactly as
+`go list ./...` prints it without the module prefix, SHALL name a
+package the parallel sweep runs, and SHALL carry, directly above it
+with no blank line between, a comment naming the load sensitivity the
+package cannot shed and the saturated run that showed it (the file's
+header, everything before its first blank line, is never a reason, and
+a bare `#` is not one; the tier checks the reason's presence and its
+content is enforced in review). An entry SHALL appear once. An entry
+naming no directory SHALL fail the tier. The manifest SHALL start empty, gain a row only from a
+change that showed the test red under the rig after the harness shapes
+were applied and green in the serial leg under the rig (the rig's busy
+loops run through the serial leg too, so the leg only removes the
+gate's own parallel sweep), and lose the row in the change that makes
+the test hold. A package SHALL run once: the parallel sweep SHALL NOT
+include a package the manifest names.
+
+#### Scenario: The manifest is empty
+- **WHEN** Tier 1 runs with an empty manifest
+- **THEN** the recipe prints that no serial package is named, so an
+  empty manifest is told from a broken one
+
+#### Scenario: An entry goes stale
+- **WHEN** a manifest entry names a directory that does not exist
+- **THEN** Tier 1 fails with a message naming the entry
+
+#### Scenario: An entry has no reason
+- **WHEN** a manifest entry has no comment naming the load sensitivity
+  and the run that showed it
+- **THEN** Tier 1 fails naming the entry
+
+#### Scenario: An entry the sweep does not run
+- **WHEN** a manifest entry names a package the parallel sweep leaves
+  out (`internal/server`, which has its own slice)
+- **THEN** Tier 1 fails naming the entry, since the sweep could not drop
+  it and the row would run beside another leg
+
+#### Scenario: A duplicate entry
+- **WHEN** a package is named twice in the manifest
+- **THEN** Tier 1 fails naming the entry
+
+#### Scenario: An entry is not green in the serial leg under the rig
+- **WHEN** a package is red under the rig even when it runs alone in
+  the serial leg
+- **THEN** it is not admitted to the manifest and its budget or oracle
+  is fixed instead
+
+#### Scenario: An entry runs once
+- **WHEN** Tier 1 runs with a package named in the manifest
+- **THEN** the parallel sweep's package list omits it and the serial
+  leg runs it exactly once
+
+### Requirement: The saturated run
+
+The repository SHALL expose `just test-saturated`, which runs Tier 1
+under `scripts/stress-run.sh` with one busy loop per core. The rig
+SHALL record every hog's pid, end the hogs on every exit path (a hog
+also ends itself when the rig is no longer alive, so even a KILL of
+the rig leaves none), verify by the recorded pids only (never by
+command line: other lanes' hogs share it) that none survives (alive
+means the pid exists and is not a zombie), refuse a run whose recorded
+hogs are not alive (on the count of live hogs, never on system-wide
+CPU), refuse a hog count above the core count, never end a recorded
+pid whose parent is no longer the rig (a reused pid is a stranger;
+it is named in a line and counted neither as a leak nor as ended),
+keep the peak runnable count as a running maximum, make its scratch
+file with `mktemp` under `TMPDIR`, and print one line with the CPU busy
+percent, the peak runnable count, the load average at both ends and
+the exit code. The command SHALL run in the background, in its own
+process group, the rig blocking in a wait that a trapped signal
+interrupts; a signal sent to the rig's own pid (INT, TERM or HUP)
+SHALL be forwarded to that group at once by its recorded leader pid,
+the rig SHALL exit 130, 143 or 129 within a stated bound, and a command
+that outlives the bound SHALL be killed by that pid, in a line. A
+change that lands a load-class fix SHALL run the tests it names under
+the rig before the fix (red) and after it (green) and record both runs.
+A run without the report line SHALL NOT be cited as a saturated run.
+No scheduled run of the recipe SHALL exist until the owner lifts the
+deferral of 2026-11-28 ("no nightly run (yet)"): the recipe runs when
+a change lands a load-class fix, and by hand.
+
+#### Scenario: The recipe runs
+- **WHEN** `just test-saturated` finishes
+- **THEN** the rig's last line reports the CPU busy percent, the peak
+  runnable count, both load averages and the exit code (on a red run
+  `just`'s own one-line trailer follows it)
+
+#### Scenario: An interrupted run
+- **WHEN** the rig's pid alone receives INT, TERM or HUP while its
+  command runs, or the recipe is interrupted as a group
+- **THEN** the command's process group receives the signal at once, the
+  rig exits 130, 143 or 129 within its stated bound (a command that
+  outlives the bound is killed by its recorded leader pid, in a line),
+  and none of the rig's recorded hogs survives; a surviving one fails
+  the script, whatever other busy loops share the box
+
+#### Scenario: The rig itself is killed
+- **WHEN** the rig's pid is killed with KILL, the one signal no trap
+  covers
+- **THEN** every hog it recorded ends itself within two seconds, because
+  each hog checks once a second that the rig is alive
+
+#### Scenario: A hog count above the core count
+- **WHEN** the rig is asked for more hogs than the box has cores
+- **THEN** it refuses as a usage error and runs nothing
+
+#### Scenario: A reused pid
+- **WHEN** a recorded pid's parent is no longer the rig when the stop
+  runs
+- **THEN** the rig does not end it, names it in a line, and counts it
+  neither as a leak nor as ended
+
+#### Scenario: Another lane's load, and no hog of its own
+- **WHEN** a run starts no hog while other lanes load the box
+- **THEN** the rig refuses it on its count of live hogs and does not
+  call it saturated
+
+#### Scenario: The before and after of a fix
+- **WHEN** a change lands a load-class fix
+- **THEN** its tasks record the red run before the fix and the green run
+  after it, each with its report line
+
+#### Scenario: No schedule
+- **WHEN** no change lands a load-class fix
+- **THEN** no workflow trigger and no committed timer names
+  `test-saturated` or `scale` (a grep over `.github/workflows` and the
+  repository's timer files, by recipe name), and a red found by a
+  by-hand run is dispositioned like any other load-class red
+
+### Requirement: The heavy race batteries take a machine-wide slot
+
+The two heavy race batteries, `_test-tier2` and `_test-full`, SHALL
+each take a machine-wide slot before any of their work runs, a just
+dependency included, and SHALL take whichever slot is released first
+when every slot is taken, printing that they wait and the pid of a
+holder. A slot SHALL be an exclusive lock held on an open descriptor
+for the work's life and inherited by the work's children, so that it
+is released when the holder's whole process tree has ended, by any
+exit path. The number of slots SHALL come from one variable. Each
+battery SHALL take its parallelism from one variable, `RACE_P`, passed
+to `go test` as `-p` for the sweep and the sdk module's run, and
+SHALL refuse, before it takes a slot and before any work runs, a
+`RACE_P` whose product with the slot count exceeds half the box's core
+count, and an empty, non-numeric, zero or negative `RACE_P` the same
+way; the recipe SHALL print the rule's numbers at the slot take. Tier
+1 and the focused run `just testf` SHALL take no slot, and a recipe
+holding a slot SHALL NOT invoke the other slotted battery.
+
+#### Scenario: Every slot is taken
+- **WHEN** a heavy battery starts while every slot is held
+- **THEN** it prints that it waits and the pid of a holder, writes
+  nothing, and takes the slot that is released first, whichever it is
+
+#### Scenario: The other slot frees first
+- **WHEN** a waiter has found every slot held and the second slot's
+  holder ends
+- **THEN** the waiter takes the second slot at once, not waiting for
+  the first
+
+#### Scenario: A holder's shell is killed
+- **WHEN** a holder's shell ends by `SIGKILL` while its children still
+  run
+- **THEN** the slot stays taken until those children end and is
+  released then, and a waiter is told that the holder's pid has ended
+  while its process tree holds the slot
+
+#### Scenario: A dependency of the battery
+- **WHEN** `_test-full` runs its server battery
+- **THEN** the slot is taken before the server battery starts
+
+#### Scenario: A focused run
+- **WHEN** a lane runs `just testf` while every slot is taken
+- **THEN** the focused run starts at once
+
+#### Scenario: The product is above the bound
+- **WHEN** `RACE_P=6` meets two slots on a box of 20 cores
+- **THEN** the recipe refuses with exit 2, printing that 6 times 2 is
+  12 against `ncpu/2` equal to 10, opens no slot file and runs no test
+
+#### Scenario: The rule's line
+- **WHEN** a battery takes a slot with `RACE_P=4` at two slots on a
+  box of 20 cores
+- **THEN** the line after the take prints `RACE_P 4 x 2 slot(s) = 8
+  <= ncpu/2 = 10 (ncpu 20)`
+
+#### Scenario: An invalid RACE_P
+- **WHEN** `RACE_P` is empty, a letter, zero or negative
+- **THEN** the recipe refuses with exit 2 as a usage error and runs
+  nothing, like an invalid slot count
+
+### Requirement: The committed tree is the last gate
+
+After every landing the committed tree at the landed sha SHALL be
+checked on a pristine copy of the commit (`just check committed-full`,
+the master's battery), and that battery SHALL include a docs leg,
+`just battery-docs`: a local clone with its history checked out at
+that sha, the web and docs-site dependencies installed from the
+machine's shared store without the network, the whole docs build with
+its generators, and then a failure on any tracked file the build
+changed.
+That battery SHALL build the web bundle in its copy BEFORE any Go step
+compiles (the Go binaries embed `web/dist` at compile time through the
+bridge file `just web build` generates, so the committed-tree server
+battery tests the built product), and the server battery's recipe
+(`just test-server`) SHALL print, before its first shard compiles,
+whether the bundle is embedded in the tree it runs from — read from
+that bridge file, never from `web/dist` alone — naming, when it is
+not, the skip's reason and the recipe that builds it. The recipe SHALL
+NOT build the bundle itself (`_test-tier2` calls it nested inside its
+held race slot, and the bundle is the caller's to build).
+
+#### Scenario: A landing leaves a page that does not build
+- **WHEN** a committed page carries a broken link
+- **THEN** the battery's docs leg fails naming the page
+
+#### Scenario: A landing omits a regenerated file
+- **WHEN** a commit changes a generator's input and does not include
+  the regenerated reference page
+- **THEN** the docs leg's build rewrites the page in its clone, and
+  the leg fails naming the file
+
+#### Scenario: The install cannot be done offline
+- **WHEN** the shared store lacks a package of the lockfile
+- **THEN** the leg fails naming the install and does not use the
+  network
+
+#### Scenario: The leg leaves nothing behind
+- **WHEN** the docs leg ends by any exit path
+- **THEN** its clone is removed, or the directory it left is named
+
+#### Scenario: The committed-tree battery tests the built product
+- **WHEN** `just check committed-full` runs on a landing whose server
+  tests read the built SPA or viewer shell
+- **THEN** the bundle is built in the copy before the first Go step,
+  the server battery's output says the bundle is embedded, and no test
+  skips for want of the bundle
+
+#### Scenario: A tree without the bundle says so
+- **WHEN** `just test-server` runs from a tree whose web bridge
+  (`web/distembed_gen.go`) is absent
+- **THEN** the recipe prints the absent notice, naming the skip and
+  `just web build`, before its first shard compiles, and builds nothing
+
+### Requirement: The lint gate is honest
+
+The `lint` recipe SHALL run golangci-lint when the linter is installed
+and SHALL run `go vet ./...` only when it is not, printing that the
+reduced leg ran; a lint failure SHALL fail the recipe and SHALL never
+reach the fallback. `.golangci.yml` SHALL set `max-issues-per-linter`
+and `max-same-issues` to 0 and `uniq-by-line` to false, so that every
+finding is counted, two on one line included. The lint
+SHALL refuse, before the linter runs, a `//nolint` directive whose
+linter list carries anything but linter names, commas and the blanks
+around them (a reason
+written without the `//` separator is read as linter names, so the
+suppression is void), naming the file and the line; a comment or a
+string that quotes the bad form is resolved by rewording, never by
+weakening the refusal. The comment in
+`.golangci.yml` SHALL teach the parsed form only. The lint SHALL run
+under the default build tags, so a finding that is false under a build
+flavor the `justfile` builds (the thin client's `nostyle`, the server
+flavor's `srv nostyle`) because a file behind that tag reaches the
+symbol SHALL be moved into the file behind that tag where its whole
+use is there, so the finding never arises under either tag set, and
+ELSE suppressed inline, on the reported line, naming the flavor and the
+file that reaches the symbol; either way proven by building that
+flavor; such a symbol SHALL NOT be deleted and no path-wide exclude
+SHALL be added for it. The reading SHALL come from a fresh, private
+linter cache: the `lint` recipe SHALL point `GOLANGCI_LINT_CACHE` at a
+directory it creates empty for that one run and removes afterwards, so
+that the reading never depends on what an earlier run left in a cache,
+the caller's own cache included. A reading from a reused cache is not
+evidence. A warning of the linter (a dead exclusion rule, an unknown
+linter name in a directive) SHALL fail the recipe as a finding does.
+
+#### Scenario: A caller's cache is never read
+
+- **WHEN** `just lint` runs with `GOLANGCI_LINT_CACHE` set by the
+  caller to a directory, warm or empty
+- **THEN** the reading equals a run of the linter on a fresh,
+  private cache of the same tree, the caller's directory is left as
+  it was, and the recipe's own cache directory is gone after the run
+
+#### Scenario: A finding is planted
+
+- **WHEN** a scratch file carries a finding in any package and linter
+- **THEN** `just lint` fails naming the package, the linter and the
+  finding
+
+#### Scenario: A dead exclusion rule
+
+- **WHEN** a rule of `.golangci.yml` excludes nothing on the tree (a
+  rule whose path or text no finding matches)
+- **THEN** the linter names it in a warning and `just lint` fails,
+  where without the warning failing the recipe would read green
+
+#### Scenario: The linter is not installed
+
+- **WHEN** `just lint` runs on a machine without `golangci-lint`
+- **THEN** the recipe runs `go vet ./...` and prints that the reduced
+  leg ran
+
+#### Scenario: A void directive
+
+- **WHEN** a Go file carries `//nolint:noctx` followed by a reason
+  with no `//` separator
+- **THEN** `just lint` fails naming the file and the line, before the
+  linter runs
+
+#### Scenario: A product file drops its context
+
+- **WHEN** a file that is not a `_test.go` file makes an HTTP request
+  without a context
+- **THEN** `just lint` reports the `noctx` finding and fails, even
+  though test files are excluded from that linter
+
+#### Scenario: A symbol reached only under a build flavor
+
+- **WHEN** the `unused` linter reports a symbol that a file behind the
+  `nostyle` build tag constructs, and the thin client links it
+- **THEN** the family moves into the file behind the tag and no
+  directive is written, `just build`, `just build thin` and `just build
+  srv` build, and a scratch deletion of the symbol fails `just build
+  thin`
+
+### Requirement: Generated SQL code is regenerable
+
+The sqlc-generated Go files under `internal/db/queries` SHALL be
+generated by sqlc through one recipe, `just sqlc`, from the committed
+`sqlc.yaml` and the query files, and SHALL never be edited by hand
+(these are the files headed `// Code generated by sqlc. DO NOT EDIT.`;
+`rebind.go` is hand-written and not one of them); the recipe SHALL
+succeed on a clean checkout with the pinned sqlc installed, and SHALL
+fail, naming the install line, when the binary is absent.
+
+#### Scenario: The recipe reproduces the committed code
+- **WHEN** `just sqlc` runs on the committed tree with the pinned sqlc
+- **THEN** the generated files are byte-identical to the committed ones
+  and the recipe exits 0
+
+#### Scenario: A generated file edited by hand
+- **WHEN** a generated file differs from what `just sqlc` writes
+- **THEN** the committed-tree pin fails naming the file, and the fix is
+  the query or the schema, never the generated file
+
+#### Scenario: The binary is absent
+- **WHEN** `just sqlc` runs on a machine without sqlc
+- **THEN** the recipe fails naming the pinned version and its install
+  line, and the committed-tree pin skips with the reason; and in CI
+  (`CI` set) the absent binary fails the gate
+
+#### Scenario: A migration missing from the schema list
+- **WHEN** a migration is added and `sqlc.yaml`'s schema list lacks it
+- **THEN** `TestSqlcSchemaListIsTheSQLiteView` fails naming the file
+
+### Requirement: The compile budget
+
+The devtool SHALL cap each command's compile at four workers by
+default: `GOMAXPROCS=4` unless GOMAXPROCS is set, and `-p=4` appended
+to the caller's GOFLAGS unless it already holds a `-p` entry (the
+caller's other flags are kept), on every delegate, `dev check` and
+`dev release` included; `--uncapped` SHALL remove GOMAXPROCS from the
+child's environment and strip every `-p` entry from GOFLAGS, the
+caller's own exports included; the dry run and the `dev: →` line SHALL
+print the environment the plan sets, before the argv. The recipes
+`testf`, `lint`, `build` and `_web-build` SHALL take a machine-wide
+compile slot of two before they compile, holding it for the wrapped
+command's whole life, taking whichever slot is released first when both
+are taken, and printing one line that says it waits and names the
+holders' pids; a command already inside the slot SHALL give its
+children no slot. `TESTORAMA_COMPILE_SLOTS=0` SHALL turn the slot off
+(the master's quiet window); CI keeps the slot on, since an ephemeral
+runner's slots are always free.
+
+#### Scenario: Three lanes compile at once
+- **WHEN** a third compile-heavy gate starts while both compile slots
+  are held
+- **THEN** it prints one line that it waits, naming the holders' pids,
+  and takes whichever slot is released first
+
+#### Scenario: The second slot frees first
+- **WHEN** a waiter waits and slot 2's holder ends
+- **THEN** it takes slot 2 at once
+
+#### Scenario: A gate inside the slot
+- **WHEN** a slotted command starts a just recipe that is itself slotted
+- **THEN** the child takes no slot (`TESTORAMA_COMPILE_SLOTS=0` is
+  exported)
+
+#### Scenario: The cap is visible
+- **WHEN** `dev test . ./internal/db --dry-run` runs
+- **THEN** it prints `GOFLAGS=-p=4 GOMAXPROCS=4 just testf . ./internal/db`;
+  with `--uncapped` it prints no GOMAXPROCS and no `-p`
+
+#### Scenario: The quiet window
+- **WHEN** the master runs the battery with `TESTORAMA_COMPILE_SLOTS=0`
+- **THEN** no gate waits for a compile slot; a run through the devtool
+  stays capped unless `--uncapped` is given
+
+### Requirement: The spelling advisory reads the repo's dictionary
+
+The repository SHALL carry its typos dictionary at the root,
+`_typos.toml`, as the config of the coding agent's spelling advisory
+(crate-ci `typos`, which pi-lens runs as `typos-lsp` over the repo
+root); with the file present the runner SHALL inject no default of its
+own, so the file is read alone. The dictionary's word tables SHALL
+carry only a term that names a product concept of Testorama, an
+identifier the repository declares or a third party spells as written
+(a fragment included), or a valid English formation the tokenizer
+misreads; a real misspelling SHALL be fixed in its file, never listed.
+A shape rule
+SHALL name a construct (a numeral, an inflected acronym, a quoted
+span), never a word. An exclusion SHALL name a tree that is not the
+repository's prose. A word that is a test's input or a third-party
+oracle's text SHALL be accepted in the file that tests or reproduces
+it alone. Every entry SHALL carry its reason in the file and SHALL be
+removed when its reason goes (the word retires, the identifier is
+renamed).
+
+The dictionary SHALL be verified by the engine's own count whenever it
+changes, because the runner reports a broken file in silence (one
+unknown key or table name makes it discard the whole file and serve
+its defaults) and a file that parses is no proof that it is live. The
+count SHALL be a gate, `just typos` (`dev typos` through the devtool):
+the recipe SHALL run the engine the advisory runs, the way the advisory
+runs it (the server spawned bare, the repository root its one
+workspace folder, no config injected), over every tracked and every
+untracked, unignored text file; it SHALL print the count; and it SHALL
+fail when the count is over the dictionary's recorded count, which
+SHALL be pinned in the recipe and move only with the dictionary, in
+the same commit. A file the server does not answer for SHALL fail the
+gate by name, never lower the count. Where the server's binary is
+absent the gate SHALL say it skipped and pass, except under CI, where
+it SHALL fail.
+
+#### Scenario: A domain word the engine misreads
+- **WHEN** a lane opens a file that declares the plugin rule opt-in
+  (the `plugin_rule_optins` table, the `GetPluginRuleOptin` query)
+- **THEN** the advisory reports nothing for those words, where before
+  this change it reported each one
+
+#### Scenario: A real misspelling stays visible
+- **WHEN** a tracked file outside an excluded tree carries a real
+  misspelling whose spelling the dictionary does not name, in prose or
+  inside an identifier
+- **THEN** the advisory reports it
+
+#### Scenario: A misspelling that is a test's input
+- **WHEN** the engine reads a file whose input is a misspelling by
+  design (the devtool's did-you-mean table)
+- **THEN** the advisory reports nothing in that file, and reports the
+  same word in any other file
+
+#### Scenario: A broken dictionary
+- **WHEN** the dictionary carries an unknown key or an unknown table name
+- **THEN** the runner discards the whole file and serves its defaults
+  without an error, and
+  the before-and-after count shows that the file is not live
+
+#### Scenario: The gate on a broken dictionary
+- **WHEN** `just typos` runs on a tree whose dictionary carries one
+  stray key
+- **THEN** the gate prints the engine's count over the defaults (in the
+  thousands: 3,453 on 2026-12-05, where the dictionary reads 2), fails, and
+  lists the findings
+
+#### Scenario: The gate on a new misspelling
+- **WHEN** a file under the tree carries a real misspelling the
+  dictionary does not name
+- **THEN** `just typos` fails naming its file, line and column, and
+  passes again once the misspelling is fixed in its file
+
+#### Scenario: The gate without the engine
+- **WHEN** `just typos` runs on a machine without the `typos-lsp`
+  binary
+- **THEN** it prints that it skipped and passes outside CI, and fails
+  under CI
+
+### Requirement: The lint gate is plain and guarded
+
+`just lint` SHALL run `golangci-lint run ./...` plainly when the linter
+is installed and SHALL fail on any finding, with no baseline, ratchet or
+path-wide exclude in between. The dated debt list this requirement WAS
+named for (`scripts/lint-baseline.txt`)
+WAS born 2026-11-29 at `91c6928c` with 2487 findings in 193 keys (a
+header naming the day of its birth, the sha and the owner changes,
+then one sorted line per key, `<package directory> <linter> <count>`),
+owned by the debt changes `fix-lint-mechanical`, `fix-lint-resources`,
+`fix-lint-context` and `fix-lint-gosec`, each driving its zones' keys
+to zero under a gate that compared every count with the file, failed
+on any new key or any higher count, failed when a count fell but the
+file was not lowered, and was regenerated by the master alone,
+downward, at landing; the last debt change emptied it and deleted it
+with its script `scripts/lint-baseline.sh`. A finding SHALL be paid or
+suppressed inline with its reason. The directive-form guard SHALL
+survive the script's deletion: `scripts/lint-directives.sh` SHALL run
+before the linter in the `lint` recipe and in the committed-tree
+battery, and SHALL refuse a `//nolint` directive whose linter list
+carries anything but linter names, commas and the blanks around them,
+naming the file and the line, before the linter runs. A baseline or
+ratchet for the Go linters SHALL NOT be reintroduced.
+
+#### Scenario: The last key is paid
+
+- **WHEN** the last debt change leaves the file with no key
+- **THEN** that change deletes the script and the file, `just lint`
+  runs the plain `golangci-lint run ./...`, and any finding is red
+  again with no baseline in between
+
+#### Scenario: A finding after the deletion
+
+- **WHEN** a change adds a finding in any package and linter
+- **THEN** `just lint` fails naming the package, the linter and the
+  line, with no count to hide in
+
+#### Scenario: The guard outlives the script
+
+- **WHEN** a Go file carries a `//nolint` directive followed by a
+  reason with no `//` separator
+- **THEN** `just lint` fails naming the file and the line through
+  `scripts/lint-directives.sh`, before the linter runs
+
+#### Scenario: The committed tree after the deletion
+
+- **WHEN** the master's battery runs on the commit that deleted the
+  file and the script
+- **THEN** its lint leg is the guard and the plain run, and the run
+  reports no finding
+
+#### Scenario: The linter itself fails
+
+- **WHEN** golangci-lint exits with a code other than 0 or 1 (a
+  timeout, a typecheck failure, a refused configuration)
+- **THEN** `just lint` fails with that code and prints the linter's
+  own diagnosis
+
+#### Scenario: A baseline is proposed again
+
+- **WHEN** a change proposes a committed count file, a ratchet or a
+  path-wide exclude for a Go linter
+- **THEN** the review refuses it: the finding is paid or suppressed
+  inline with its reason, or the change is BLOCKED with the finding
+
+### Requirement: The heavy-package manifest
+
+Tier 2 and Tier 3 SHALL run the packages named in
+`scripts/test-heavy.txt` alone, each in its own `go test` with its own
+`-timeout`, after the parallel sweep and inside the slot the battery
+holds, and the sweep's package list SHALL omit them by an exact match
+on the whole path (the module-prefixed import path, as the serial
+manifest's match), so a row runs once. Every entry SHALL be `<package
+path> <ceiling>`: the package's directory from the repository root
+exactly as `go list ./...` prints it without the module prefix, and a
+ceiling of the shape `<integer><unit>`, the unit one of `s`, `m` or
+`h` (a shape `go test -timeout` takes unchanged; a compound Go
+duration such as `1h30m` or `20m0s` is refused), above the sweep's
+ceiling. Directly above each entry, with
+no blank line between, SHALL be a comment naming the measured reading
+(alone, at `-race`, on a quiet box), the log that showed it, the
+margin the ceiling adds, the slot-held reading that proves the ceiling
+and the owner change; the file's header,
+everything before its first blank line, is never a reason, and a bare
+`#` is not one. An entry naming no directory, an entry without its
+reason, an entry the sweep does not run, a duplicate entry, a ceiling
+not of that shape and a ceiling at or under the sweep's SHALL
+each fail the battery before any test runs, naming the entry. Tier 2
+SHALL merge each heavy package's coverage profile into the total. The
+batteries SHALL print how many heavy packages are held and SHALL print
+that none is named when the manifest is empty. The list SHALL only
+shrink: a row is removed by the change that makes the package finish
+under the sweep's ceiling at `RACE_P` on a quiet box with the slot
+held, a ceiling is never raised, and a row is never added after the
+founding (a new cut is a budget defect under the load contract). The
+list's owner SHALL be `add-db-template-fixture`, which empties it.
+
+#### Scenario: A row runs once
+- **WHEN** a battery runs with a package named in the manifest
+- **THEN** the sweep's package list omits it, the heavy step prints
+  the row's line before it and its own result line after, and no
+  other package runs beside it
+
+#### Scenario: The manifest is empty
+- **WHEN** a battery runs with a manifest that names no package
+- **THEN** the batteries run as before the step existed and print
+  that no heavy package is named
+
+#### Scenario: An entry goes stale
+- **WHEN** an entry names a directory that does not exist
+- **THEN** the battery fails naming the entry, before any test runs
+
+#### Scenario: An entry has no reason
+- **WHEN** an entry has no comment directly above it naming the
+  reading, the log, the margin and the owner
+- **THEN** the battery fails naming the entry, before any test runs
+
+#### Scenario: An entry the sweep does not run
+- **WHEN** an entry names `internal/server`, which has its own slice,
+  or a package of another module
+- **THEN** the battery fails naming the entry, since the sweep could
+  not drop it and the row would run beside another leg
+
+#### Scenario: A duplicate entry
+- **WHEN** a package is named twice in the manifest
+- **THEN** the battery fails naming the entry, before any test runs
+
+#### Scenario: A ceiling that is not a ceiling
+- **WHEN** an entry's ceiling is not a single `<integer><unit>` with
+  the unit `s`, `m` or `h` (a compound Go duration such as `1h30m` or
+  `20m0s` included), or is at or under the sweep's 20 m
+- **THEN** the battery fails naming the entry and the ceiling, before
+  any test runs
+
+#### Scenario: The coverage stays the total
+- **WHEN** Tier 2 completes with heavy packages named
+- **THEN** the merged profile includes each heavy package's own
+  profile, and the printed total is the total of every package
+
+#### Scenario: A row is removed
+- **WHEN** a change makes a heavy package finish under 20 m at `RACE_P`
+  on a quiet box with the slot held
+- **THEN** that change removes the row, and the package returns to the
+  sweep
+
+#### Scenario: A ceiling is raised
+- **WHEN** a change raises a ceiling or adds a row after the founding
+- **THEN** the review returns a fix verdict, and the cut is
+  dispositioned under the load contract
+
+### Requirement: The web gates cap the vitest pool
+
+Every recipe that runs the web unit suite SHALL pass the vitest pool's width
+to the engine (`--maxWorkers`) — `just test`'s web slice, `_web-vitest`,
+`_web-test` and `_check-committed-full`'s web leg alike — read from one
+script: the `TESTORAMA_WEB_WORKERS` value when it is set (a positive
+integer, read base ten; any other value refused before any test runs, naming
+the variable), else half the machine's cores, never fewer than one; under CI
+with the variable unset, the width SHALL be the engine's own run-mode
+default (the cores less one, never fewer than one), since an ephemeral
+runner shares nothing. The devtool's `--uncapped` SHALL not lift this cap:
+the variable is its only door.
+
+#### Scenario: Two lanes run the web gate at once
+- **WHEN** two lanes run `just check web` on a twenty-core box with
+  the variable unset
+- **THEN** each vitest pool counts ten workers, and the line the lane's
+  timing reading rests on is not voided by the other's
+
+#### Scenario: A lane widens the pool by hand
+- **WHEN** `TESTORAMA_WEB_WORKERS=3 just check web` runs
+- **THEN** the pool counts three workers
+
+#### Scenario: A refused width
+- **WHEN** `TESTORAMA_WEB_WORKERS=abc just check web` runs
+- **THEN** the recipe exits before any test runs, naming the variable
+  and the value
+
+#### Scenario: CI keeps its time
+- **WHEN** CI runs `just check` on a four-core runner with the
+  variable unset
+- **THEN** the pool counts three workers, the engine's own default
+
+### Requirement: The server ITs hash at the floor cost
+
+The server package's test binary SHALL hash and compare login
+passwords at `bcrypt.MinCost`, set once before its tests run, and the
+timing dummy SHALL be derived at that same cost. Production binaries
+and every other package's tests SHALL keep `auth.PasswordBcryptCost`
+(12) for the hasher and the timing dummy alike. The setting SHALL be
+lowerable only by a test-only setter that refuses outside a test
+binary, refuses a value outside `[bcrypt.MinCost,
+PasswordBcryptCost]`, and the timing dummy SHALL always carry the cost
+in force; no non-test file SHALL call it. The server battery's bound
+(`SERVER_SHARD_TIMEOUT`, 20 m), its shape and the slow-family manifest
+SHALL be unchanged by this requirement.
+
+#### Scenario: A server IT mints a floor-cost digest
+
+- **WHEN** a server IT creates a user through the API and reads the
+  user's stored digest
+- **THEN** the digest's cost is `bcrypt.MinCost`
+
+#### Scenario: Production keeps the law
+
+- **WHEN** `internal/auth`'s tests mint a digest and derive the timing
+  dummy with the setting at its default
+- **THEN** the digest's cost is at least 12 and the dummy's cost is
+  exactly 12
+
+#### Scenario: The dummy moves with the hasher
+
+- **WHEN** a test lowers the setting, mints a digest and derives the
+  timing dummy, then restores the default
+- **THEN** both carry the lowered cost while it is in force, and the
+  dummy carries 12 again after the restore
+
+#### Scenario: The setter refuses what it must not do
+
+- **WHEN** the setter is given a value below `bcrypt.MinCost` or above
+  12
+- **THEN** it refuses, naming itself, and the setting is unchanged
+
+#### Scenario: No production caller
+
+- **WHEN** any non-test Go file of the module other than the setter's
+  definition names the setter
+- **THEN** the source-scan pin in `internal/auth` fails naming the file
+
+#### Scenario: The committed-tree battery fits its bound
+
+- **WHEN** the committed-tree battery runs the server battery's full
+  list at its default shape on a quiet box with the slot held
+- **THEN** every shard passes within 20 m, and each shard's time and
+  margin are recorded
+
+### Requirement: The lane throughput budget
+
+Findings of one class (one surface, one law, one tier) SHALL batch
+into one change: one proposal and one spec with a section per item,
+one implementation lane, one code review, and one UI review where the
+change moves a pixel or an interaction. A batch SHALL name every item
+it absorbs and every item it returns, and an item that outgrows its
+batch SHALL return to the queue, never swell it. The full
+committed-tree check SHALL run once per landing train, on the train's
+final commit; each landing SHALL read its own focused cells at its
+landing, and a fix round's re-check SHALL be the focused cells of the
+files it touched and their mutants, then the train's check. Nothing
+SHALL reach the demo before its train's check is green. A change that
+provably moves no pixel (a test, a comment, a doc, a gate, a spec)
+SHALL owe the code review alone, its proof a pixel-identical pair or
+an empty diff under `web/src`, verified by the reviewer and never
+taken from the lane's word alone. A UI review SHALL read an evidence
+rig's manifest (before and after pairs, axe, computed ratios) instead
+of building its own servers wherever a rig exists. Claude (opus,
+sonnet) SHALL be reserved for one batched confirmation per landed
+train (one fresh context reading several approved changes: their
+specs, their review records, their diffs), a contested ruling, a
+disagreement between fallback rounds, and nothing else; the fallbacks
+SHALL run first (GLM-5.4 for code, implementations and spec round 1;
+GLM-5.3 for re-check rounds and UI reviews; GLM-5.3-flash for
+mechanical folds and probes only), every fallback verdict marked
+PRE-REVIEW and re-confirmed at the standing tiers. A spent model pool
+SHALL be probed in its neighbouring pools with one request each
+before any lane waits, and a per-minute request limit SHALL be met
+with fewer lanes at once, a pause, and a reopen.
+
+#### Scenario: Like items open as one change
+
+- **WHEN** the queue holds findings of one class (one surface, one
+  law, one tier)
+- **THEN** they open as one change: one proposal, one spec with a
+  section per item, one implementation lane, one code review, and one
+  UI review where pixels move
+
+#### Scenario: An item outgrows its batch
+
+- **WHEN** an item grows past its batch's shape
+- **THEN** it returns to the queue named, and the batch never swells
+
+#### Scenario: One check per train
+
+- **WHEN** a train's landings are ready in one quiet window
+- **THEN** the full check runs once, on the train's final commit, and
+  each landing has already read its own focused cells at its landing
+
+#### Scenario: A fix round's re-check
+
+- **WHEN** a fix round lands mid-train
+- **THEN** its re-check is the focused cells of the files it touched
+  and their mutants, then the train's check on the final commit
+
+#### Scenario: Nothing ships before the train's check
+
+- **WHEN** a train's check is not green
+- **THEN** nothing in the train reaches the demo
+
+#### Scenario: A no-pixel change owes the code review alone
+
+- **WHEN** a change proves it moves no pixel: an empty diff under
+  `web/src` or a pixel-identical pair
+- **THEN** it owes the code review alone, the proof verified by the
+  reviewer, never taken from the lane's word alone
+
+#### Scenario: The UI review reads the rig
+
+- **WHEN** an evidence rig exists for the surface under review
+- **THEN** the UI review reads the rig's manifest (before and after
+  pairs, axe, computed ratios) instead of building its own servers
+
+#### Scenario: Claude's one confirmation
+
+- **WHEN** a train lands
+- **THEN** one fresh Claude context reads the approved changes' specs,
+  review records and diffs as the train's batched confirmation of the
+  fallback verdicts; Claude serves a contested ruling or a
+  disagreement between fallback rounds otherwise, and nothing else
+
+#### Scenario: A spent pool is probed before anyone waits
+
+- **WHEN** a pool's five-hour quota is spent
+- **THEN** its neighbouring pools are probed with one request each
+  before any lane waits, and a per-minute request limit is met with
+  fewer lanes at once, a pause, and a reopen
+

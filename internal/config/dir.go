@@ -1,0 +1,740 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/burgdev/testorama/internal/auth"
+	"go.yaml.in/yaml/v3"
+)
+
+// Config dir layout (spec 09, all YAML, hot-reloaded, validated on load):
+//
+//	config/
+//	  testorama.yaml     base_url, storage, db, auth mode, limits, telemetry
+//	  projects/*.yaml    per-project: report.mode, history, retention, baselines
+//	  properties.yaml    property_config
+//	  filters.yaml       saved filters
+//	  links.yaml         link templates (PoC format carried over)
+//	  trackers.yaml      tracker definitions (add-tracker-integrations;
+//	                      the locked layer — may carry secrets)
+//	  retention.yaml     global retention defaults
+//	  volumes.yaml       shared-volume watcher mappings (specs 05/02: dir →
+//	                      {project, testrun_ref template}) — server-side ingest
+//	                      of mounted results dirs, no CI-side tooling
+//	  actions/*.js, watchers/*.yaml  ← owned by specs 07/02/05; validated
+//	                              as opaque YAML placeholders for now.
+//	  plugins.yaml  plugin host settings (add-plugin-system, spec 07):
+//	                enabled, dir, per-plugin overrides — typed load, see
+//	                plugins.go in this package
+//
+// Boot-critical keys (db, storage, auth, base_url, listeners) are marked
+// `# boot` in testorama.yaml: validated on load, applied only after restart.
+
+// BaseFile is testorama.yaml.
+type BaseFile struct {
+	BaseURL string     `yaml:"base_url"`
+	DB      string     `yaml:"db"`
+	Storage string     `yaml:"storage"`
+	Auth    AuthFile   `yaml:"auth"`
+	Limits  LimitsFile `yaml:"limits"`
+	// TrustedProxies overlays server.trusted_proxies (add-tls). HOT —
+	// not boot-critical: the server swaps its live ProxyTrust on
+	// reload, so limiter buckets follow the dir without a restart.
+	TrustedProxies []string `yaml:"trusted_proxies"`
+}
+
+// AuthFile carries the deployment-time auth settings (boot-critical).
+type AuthFile struct {
+	Mode string `yaml:"mode"`
+	// AdminToken / KeyPepper are secrets: never exported, and refused in
+	// the global testorama.toml (file.go). Kept here because the config
+	// DIR is a git surface that may carry boot secrets per spec 09.
+	AdminToken string `yaml:"admin_token"` // secret: never exported
+	KeyPepper  string `yaml:"key_pepper"`  // secret: never exported
+	// AnonymousRead is *bool so "absent in the dir" is distinguishable
+	// from false — absent keeps the lower layer (file/default) instead
+	// of clobbering it (add-config-file layering).
+	AnonymousRead *bool `yaml:"anonymous_read"`
+	// InsecureBind mirrors auth.insecure_bind from the TOML file: the
+	// explicit opt-in for auth=none on a non-loopback bind (spec 08).
+	InsecureBind *bool `yaml:"insecure_bind"`
+}
+
+// LimitsFile uses pointers so "key present" is distinguishable from zero.
+type LimitsFile struct {
+	MaxBodyMB     *int `yaml:"max_body_mb"`
+	MaxFileMB     *int `yaml:"max_file_mb"`
+	MaxParts      *int `yaml:"max_multipart_parts"`
+	ZipBombFactor *int `yaml:"zip_bomb_factor"`
+	// MaxBatchFiles caps files per ingest batch (add-chunked-uploads
+	// B5-01b); 0 = uncapped. HOT on the server routes.
+	MaxBatchFiles *int `yaml:"max_batch_files"`
+}
+
+// TelemetryFile is the telemetry toggle (off in M0).
+type TelemetryFile struct {
+	Enabled bool `yaml:"enabled"`
+}
+
+// StorageFile is storage.yaml (add-storage-quotas): the storage-policy
+// knobs that are not the backend URL (that one is testorama.yaml's
+// `storage:` string). quota.global_bytes: 0/absent = off (usage is still
+// reported; nothing is enforced).
+type StorageFile struct {
+	Quota StorageQuotaFile `yaml:"quota"`
+}
+
+// ImportsFile is imports.yaml (add-remote-import D3): the remote-import
+// hot knobs AND the server-held credential store. This file is the one
+// dir surface that exists primarily FOR its secrets (like trackers.yaml):
+// 0600 config dir, never exported, values never cross the API — requests
+// reference credentials by NAME.
+type ImportsFile struct {
+	// AllowPrivateHosts opts server-side import fetches into private
+	// destinations (hot-reload lane; overlays the TOML [imports] value
+	// when the file sets it).
+	AllowPrivateHosts *bool `yaml:"allow_private_hosts"`
+	// Credentials maps NAME → auth material applied to every fetch of an
+	// import that references the name. Bearer XOR headers (never both).
+	Credentials map[string]ImportCredential `yaml:"credentials"`
+}
+
+// ImportCredential is one named server-held credential.
+type ImportCredential struct {
+	// Bearer is sent as `Authorization: Bearer <value>`.
+	Bearer string `yaml:"bearer"`
+	// Headers are sent verbatim on every request.
+	Headers map[string]string `yaml:"headers"`
+}
+
+// StorageQuotaFile carries the byte-quota knobs (spec 03 quota ceiling).
+type StorageQuotaFile struct {
+	GlobalBytes *int64 `yaml:"global_bytes"` // fleet-wide ceiling; env TESTORAMA_QUOTA_GLOBAL_BYTES wins
+}
+
+// ProjectFile is one projects/*.yaml (file name = project id).
+type ProjectFile struct {
+	Report struct {
+		Mode string `yaml:"mode"`
+	} `yaml:"report"`
+	History struct {
+		Policy string `yaml:"policy"`
+	} `yaml:"history"`
+	Retention ProjectRetentionFile `yaml:"retention"`
+	// Attachments carries the per-project first-match pattern rules
+	// (spec 03): keep exempts from attachment-layer pruning until the
+	// result row itself expires; purge_after prunes earlier than the
+	// ladder default. Patterns are name globs ("*.log"), declared-type
+	// globs ("type:video/*") or case full-name globs ("case:login.*").
+	Attachments ProjectAttachmentsFile `yaml:"attachments"`
+	// Storage carries the per-project storage knobs (add-storage-quotas):
+	// quota_bytes is an EXPLICIT per-project byte ceiling keyed by this
+	// file (projects/<id>.yaml) — no pattern matching; 0/absent = none. The
+	// global ceiling is a fleet total, not a per-project default: a project
+	// without its own ceiling is only bounded by the global quota.
+	Storage          ProjectStorageFile `yaml:"storage"`
+	BaselineBranches []string           `yaml:"baseline_branches"`
+}
+
+// ProjectStorageFile is the per-project storage section.
+type ProjectStorageFile struct {
+	QuotaBytes *int64 `yaml:"quota_bytes"`
+}
+
+// ProjectAttachmentsFile is the per-project attachments section.
+type ProjectAttachmentsFile struct {
+	Rules []AttachmentRuleFile `yaml:"rules"`
+}
+
+// AttachmentRuleFile is one pattern rule. Exactly one action: keep
+// (boolean) or purge_after (days).
+type AttachmentRuleFile struct {
+	Pattern        string `yaml:"pattern"`
+	Keep           bool   `yaml:"keep"`
+	PurgeAfterDays *int   `yaml:"purge_after_days"`
+}
+
+// RetentionFile is retention.yaml (global defaults). The ladder keys are
+// the spec-03 retention ladder (add-storage-ops); days/audit_days predate
+// it and stay as the coarse testRun-row / audit knobs.
+type RetentionFile struct {
+	Days      *int `yaml:"days"`
+	AuditDays *int `yaml:"audit_days"`
+	// Ladder (spec 03): zero values = unset (defaults apply).
+	AttachmentsLargeDays *int `yaml:"attachments_large_days"`
+	AttachmentsDays      *int `yaml:"attachments_days"`
+	RawPassedDays        *int `yaml:"raw_passed_days"`
+	RawFailedDays        *int `yaml:"raw_failed_days"`
+	ResultGraceDays      *int `yaml:"result_grace_days"`
+	TestRunDays          *int `yaml:"testrun_days"`
+	LargeSizeMB          *int `yaml:"large_size_mb"`
+}
+
+// ProjectRetentionFile is the per-project retention override
+// (projects/*.yaml): the coarse legacy days knob plus ladder keys and
+// attachment rules (spec 03).
+type ProjectRetentionFile struct {
+	Days                 *int `yaml:"days"`
+	AttachmentsLargeDays *int `yaml:"attachments_large_days"`
+	AttachmentsDays      *int `yaml:"attachments_days"`
+	RawPassedDays        *int `yaml:"raw_passed_days"`
+	RawFailedDays        *int `yaml:"raw_failed_days"`
+	ResultGraceDays      *int `yaml:"result_grace_days"`
+	TestRunDays          *int `yaml:"testrun_days"`
+	LargeSizeMB          *int `yaml:"large_size_mb"`
+}
+
+// DirConfig is the parsed, validated config dir.
+type DirConfig struct {
+	Base       *BaseFile
+	Telemetry  *TelemetryFile
+	Storage    *StorageFile
+	Projects   map[string]ProjectFile
+	Properties []map[string]any // property_config entries (opaque in M0)
+	Filters    []map[string]any // saved-filter seeds (opaque in M0)
+	Links      []map[string]any // link templates (opaque in M0)
+	// Trackers is trackers.yaml (add-tracker-integrations): deployment-
+	// owned tracker definitions — the LOCKED layer of the tracker config
+	// surface; entries stay opaque maps here (the tracker package owns the
+	// vocabulary, including its secret fields: tokens never leave it).
+	Trackers  []map[string]any
+	Retention *RetentionFile
+	// Imports is imports.yaml (add-remote-import D3): hot remote-import
+	// knobs + the named credential store. Nil when the dir carries no
+	// imports.yaml. Values are never exported and never cross the API.
+	Imports *ImportsFile
+	// Volumes is volumes.yaml (add-volume-watcher, specs 05/02): resolved
+	// shared-volume watcher mappings — validated, defaults applied, entries
+	// in file order. Empty when the dir carries no volumes.yaml.
+	Volumes []VolumeMapping
+	// Placeholders holds not-yet-realized surfaces as raw bytes.
+	Placeholders map[string][]byte // actions/*.js, watchers/*.yaml — specs 07/02/05
+	// Plugins is plugins.yaml, resolved and validated (add-plugin-system;
+	// consumed by internal/plugin.Host via OptionsFromSettings). Nil when
+	// the dir carries no plugins.yaml.
+	Plugins *PluginsSettings
+}
+
+// LoadDir reads and validates the whole config dir. Missing files are fine
+// (a dir may only carry some); a present-but-INVALID or present-but-UNREADABLE
+// file is a loud error naming the file and key — the caller keeps the
+// last-good snapshot (an unreadable file never degrades silently: EACCES
+// etc. fails the load so last-good retention + the drift alarm kick in,
+// spec 09 failure modes).
+func LoadDir(dir string) (*DirConfig, error) {
+	dc := &DirConfig{Projects: map[string]ProjectFile{}, Placeholders: map[string][]byte{}}
+	st, err := os.Stat(dir)
+	if err != nil {
+		return nil, fmt.Errorf("config: dir: %w", err)
+	}
+	if !st.IsDir() {
+		return nil, fmt.Errorf("config: %s is not a directory", dir)
+	}
+
+	if raw, ok, err := readIfExists(filepath.Join(dir, "testorama.yaml")); err != nil {
+		return nil, err
+	} else if ok {
+		base := &BaseFile{}
+		if err := strictUnmarshal(raw, base, "testorama.yaml"); err != nil {
+			return nil, err
+		}
+		if err := validateBase(base); err != nil {
+			return nil, err
+		}
+		dc.Base = base
+	}
+	if raw, ok, err := readIfExists(filepath.Join(dir, "telemetry.yaml")); err != nil {
+		return nil, err
+	} else if ok {
+		tel := &TelemetryFile{}
+		if err := strictUnmarshal(raw, tel, "telemetry.yaml"); err != nil {
+			return nil, err
+		}
+		dc.Telemetry = tel
+	}
+	if raw, ok, err := readIfExists(filepath.Join(dir, "storage.yaml")); err != nil {
+		return nil, err
+	} else if ok {
+		stf := &StorageFile{}
+		if err := strictUnmarshal(raw, stf, "storage.yaml"); err != nil {
+			return nil, err
+		}
+		if stf.Quota.GlobalBytes != nil && *stf.Quota.GlobalBytes < 0 {
+			return nil, fmt.Errorf("config: storage.yaml: quota.global_bytes must be a non-negative integer (bytes), got %d", *stf.Quota.GlobalBytes)
+		}
+		dc.Storage = stf
+	}
+	if raw, ok, err := readIfExists(filepath.Join(dir, "retention.yaml")); err != nil {
+		return nil, err
+	} else if ok {
+		ret := &RetentionFile{}
+		if err := strictUnmarshal(raw, ret, "retention.yaml"); err != nil {
+			return nil, err
+		}
+		if err := validatePositive("retention.yaml", map[string]*int{
+			"days": ret.Days, "audit_days": ret.AuditDays,
+			"attachments_large_days": ret.AttachmentsLargeDays,
+			"attachments_days":       ret.AttachmentsDays,
+			"raw_passed_days":        ret.RawPassedDays,
+			"raw_failed_days":        ret.RawFailedDays,
+			"result_grace_days":      ret.ResultGraceDays,
+			"testrun_days":           ret.TestRunDays,
+			"large_size_mb":          ret.LargeSizeMB}); err != nil {
+			return nil, err
+		}
+		dc.Retention = ret
+	}
+	if raw, ok, err := readIfExists(filepath.Join(dir, "volumes.yaml")); err != nil {
+		return nil, err
+	} else if ok {
+		var vf volumesFile
+		if err := strictUnmarshal(raw, &vf, "volumes.yaml"); err != nil {
+			return nil, err
+		}
+		vols, err := resolveVolumes(vf.Volumes)
+		if err != nil {
+			return nil, err
+		}
+		dc.Volumes = vols
+	}
+	if raw, ok, err := readIfExists(filepath.Join(dir, "imports.yaml")); err != nil {
+		return nil, err
+	} else if ok {
+		imf := &ImportsFile{}
+		if err := strictUnmarshal(raw, imf, "imports.yaml"); err != nil {
+			return nil, err
+		}
+		if err := validateImportsFile(imf); err != nil {
+			return nil, err
+		}
+		dc.Imports = imf
+	}
+	for name, field := range map[string]*[]map[string]any{
+		"properties.yaml": &dc.Properties,
+		"filters.yaml":    &dc.Filters,
+		"links.yaml":      &dc.Links,
+		"trackers.yaml":   &dc.Trackers,
+	} {
+		if raw, ok, err := readIfExists(filepath.Join(dir, name)); err != nil {
+			return nil, err
+		} else if ok {
+			var list []map[string]any
+			if err := strictUnmarshal(raw, &list, name); err != nil {
+				return nil, err
+			}
+			*field = list
+		}
+	}
+
+	projDir := filepath.Join(dir, "projects")
+	if ents, err := os.ReadDir(projDir); err == nil {
+		names := make([]string, 0, len(ents))
+		for _, e := range ents {
+			if !e.IsDir() && (strings.HasSuffix(e.Name(), ".yaml") || strings.HasSuffix(e.Name(), ".yml")) {
+				names = append(names, e.Name())
+			}
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			raw, err := os.ReadFile(filepath.Join(projDir, n)) //nolint:gosec // G304: the operator's configuration: n a .yaml or .yml entry ReadDir listed under projects/ of the config dir the loader was handed (TESTORAMA_CONFIG_DIR), read through strictUnmarshal and validateProject (fix-lint-gosec, R-LG-4)
+			if err != nil {
+				return nil, fmt.Errorf("config: projects/%s: %w", n, err)
+			}
+			pf := ProjectFile{}
+			if err := strictUnmarshal(raw, &pf, "projects/"+n); err != nil {
+				return nil, err
+			}
+			id := strings.TrimSuffix(strings.TrimSuffix(n, ".yaml"), ".yml")
+			if err := validateProject(id, pf); err != nil {
+				return nil, err
+			}
+			dc.Projects[id] = pf
+		}
+	}
+
+	// Placeholder surfaces (validated as YAML-shaped bytes only).
+	for _, sub := range []string{"actions", "watchers"} {
+		p := filepath.Join(dir, sub)
+		if ents, err := os.ReadDir(p); err == nil {
+			for _, e := range ents {
+				if e.IsDir() {
+					continue
+				}
+				raw, err := os.ReadFile(filepath.Join(p, e.Name())) //nolint:gosec // G304: the operator's configuration: a file entry ReadDir listed under actions/ or watchers/ of the config dir the loader was handed (TESTORAMA_CONFIG_DIR) (fix-lint-gosec, R-LG-4)
+				if err != nil {
+					return nil, fmt.Errorf("config: %s/%s: %w", sub, e.Name(), err)
+				}
+				dc.Placeholders[sub+"/"+e.Name()] = raw
+			}
+		}
+	}
+	if raw, ok, err := readIfExists(filepath.Join(dir, "plugins.yaml")); err != nil {
+		return nil, err
+	} else if ok {
+		var pf pluginsFile
+		if err := strictUnmarshal(raw, &pf, "plugins.yaml"); err != nil {
+			return nil, err
+		}
+		ps, err := resolvePlugins(pf)
+		if err != nil {
+			return nil, err
+		}
+		dc.Plugins = ps
+	}
+	return dc, nil
+}
+
+// Shared-volume watcher mappings (volumes.yaml, specs 05/02 —
+// add-volume-watcher). Timings reuse the client watcher's proven values
+// (spec 05 watcher mechanics): per-file settle, debounce quiet window,
+// bounded batch age/size, polling fallback for network mounts.
+const (
+	DefaultVolumePoll       = 2 * time.Second
+	DefaultVolumeSettle     = 300 * time.Millisecond
+	DefaultVolumeDebounce   = 500 * time.Millisecond
+	DefaultVolumeBatchWait  = 2 * time.Second
+	DefaultVolumeBatchFiles = 50
+	// DefaultVolumeEnvFile is the allure env file a testrun_ref template
+	// reads its {KEY} placeholders from (spec 05: "ref from env file in dir").
+	DefaultVolumeEnvFile = "environment.properties"
+)
+
+// volumesFile is the raw volumes.yaml document (durations arrive as
+// strings — "2s", "300ms" — parsed during validation).
+type volumesFile struct {
+	Volumes []volumeEntryFile `yaml:"volumes"`
+}
+
+// volumeEntryFile is one raw mapping entry.
+type volumeEntryFile struct {
+	Name              string `yaml:"name"`
+	Dir               string `yaml:"dir"`
+	Project           string `yaml:"project"`
+	TestrunRef        string `yaml:"testrun_ref"`
+	EnvFile           string `yaml:"env_file"`
+	AutoCreateProject *bool  `yaml:"auto_create_project"`
+	Poll              string `yaml:"poll"`
+	Settle            string `yaml:"settle"`
+	Debounce          string `yaml:"debounce"`
+	BatchWait         string `yaml:"batch_wait"`
+	BatchFiles        int    `yaml:"batch_files"`
+}
+
+// VolumeMapping is one resolved volumes.yaml entry: validated, defaults
+// applied. Name (the dir by default) keys the jobs-registry lease, the
+// metrics labels and the quarantine source naming.
+type VolumeMapping struct {
+	Name       string
+	Dir        string
+	Project    string
+	TestrunRef string
+	EnvFile    string
+	// AutoCreateProject lets this mapping create its project on first
+	// sight even when the service-wide flag is off (spec 02 failure
+	// table: the dir mapping decides). Default true — a mapping names its
+	// project, so a missing row is provisioning, not an error.
+	AutoCreateProject bool
+	Poll              time.Duration // polling fallback (network mounts)
+	Settle            time.Duration // per-file (size, mtime) stability window
+	Debounce          time.Duration // quiet window before a batch flushes
+	BatchWait         time.Duration // max age of the oldest pending file
+	BatchFiles        int           // max files per ingest batch
+}
+
+// resolveVolumes validates raw entries and applies defaults. Errors name
+// volumes.yaml and the entry (by name or index) — a rejected reload keeps
+// the last-good mapping set.
+func resolveVolumes(entries []volumeEntryFile) ([]VolumeMapping, error) {
+	out := make([]VolumeMapping, 0, len(entries))
+	names := map[string]bool{}
+	dirs := map[string]bool{}
+	for i, e := range entries {
+		where := fmt.Sprintf("volumes.yaml: entry %d", i)
+		if e.Name != "" {
+			where = "volumes.yaml: " + e.Name
+		}
+		if e.Dir == "" {
+			return nil, fmt.Errorf("config: %s: dir is required", where)
+		}
+		if !filepath.IsAbs(e.Dir) {
+			return nil, fmt.Errorf("config: %s: dir %q must be an absolute path (the mount point inside the server container)", where, e.Dir)
+		}
+		if e.Project == "" {
+			return nil, fmt.Errorf("config: %s: project is required", where)
+		}
+		if e.TestrunRef == "" {
+			return nil, fmt.Errorf("config: %s: testrun_ref is required (a static ref or a template like %q with keys from the env file in the dir)", where, "nightly#{BUILD}")
+		}
+		if err := validateRefTemplate(e.TestrunRef); err != nil {
+			return nil, fmt.Errorf("config: %s: %w", where, err)
+		}
+		m := VolumeMapping{
+			Name:       e.Name,
+			Dir:        e.Dir,
+			Project:    e.Project,
+			TestrunRef: e.TestrunRef,
+			EnvFile:    e.EnvFile,
+			Poll:       DefaultVolumePoll,
+			Settle:     DefaultVolumeSettle,
+			Debounce:   DefaultVolumeDebounce,
+			BatchWait:  DefaultVolumeBatchWait,
+			BatchFiles: DefaultVolumeBatchFiles,
+		}
+		if m.Name == "" {
+			m.Name = e.Dir
+		}
+		if m.EnvFile == "" {
+			m.EnvFile = DefaultVolumeEnvFile
+		}
+		if path.Base(m.EnvFile) != m.EnvFile || strings.Contains(m.EnvFile, "..") {
+			return nil, fmt.Errorf("config: %s: env_file %q must be a plain file name inside the watched dir", where, m.EnvFile)
+		}
+		m.AutoCreateProject = true
+		if e.AutoCreateProject != nil {
+			m.AutoCreateProject = *e.AutoCreateProject
+		}
+		dur := func(field, raw string, dst *time.Duration) error {
+			if raw == "" {
+				return nil
+			}
+			d, err := time.ParseDuration(raw)
+			if err != nil || d <= 0 {
+				return fmt.Errorf("config: %s: %s must be a positive duration like \"2s\"/\"300ms\", got %q", where, field, raw)
+			}
+			*dst = d
+			return nil
+		}
+		if err := dur("poll", e.Poll, &m.Poll); err != nil {
+			return nil, err
+		}
+		if err := dur("settle", e.Settle, &m.Settle); err != nil {
+			return nil, err
+		}
+		if err := dur("debounce", e.Debounce, &m.Debounce); err != nil {
+			return nil, err
+		}
+		if err := dur("batch_wait", e.BatchWait, &m.BatchWait); err != nil {
+			return nil, err
+		}
+		if e.BatchFiles != 0 && e.BatchFiles < 1 {
+			return nil, fmt.Errorf("config: %s: batch_files must be ≥ 1, got %d", where, e.BatchFiles)
+		}
+		if e.BatchFiles >= 1 {
+			m.BatchFiles = e.BatchFiles
+		}
+		if names[m.Name] {
+			return nil, fmt.Errorf("config: volumes.yaml: duplicate mapping name %q", m.Name)
+		}
+		if dirs[m.Dir] {
+			return nil, fmt.Errorf("config: volumes.yaml: dir %q is mapped twice (one watcher per dir)", m.Dir)
+		}
+		names[m.Name] = true
+		dirs[m.Dir] = true
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// refTemplateKey matches one {KEY} placeholder in a testrun_ref template.
+var refTemplateKey = regexp.MustCompile(`\{[A-Za-z_][A-Za-z0-9_]*\}`)
+
+// importCredNameRe is the credential-name shape (the same slug grammar as
+// tracker names): the name is the API-facing reference — it must be
+// unguessable-by-convention only in the sense of being a clean identifier,
+// never a secret itself.
+var importCredNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+
+// headerNameRe accepts valid HTTP header names (RFC 9110 token).
+var headerNameRe = regexp.MustCompile(`^[!#$%&'*+.^_|~0-9A-Za-z-]+$`)
+
+// validateImportsFile enforces the imports.yaml contract: slug-shaped
+// credential names, bearer XOR headers (not both, not neither — an empty
+// credential is a config typo), valid non-empty header names and values,
+// no duplicate header names by case-insensitive comparison. Errors name
+// the file and the offending entry (a rejected reload keeps last-good).
+func validateImportsFile(f *ImportsFile) error {
+	for name, cred := range f.Credentials {
+		where := "imports.yaml: credentials." + name
+		if !importCredNameRe.MatchString(name) {
+			return fmt.Errorf("config: %s: credential names are lowercase slugs (letters, digits, dashes), got %q", where, name)
+		}
+		hasBearer := cred.Bearer != ""
+		hasHeaders := len(cred.Headers) > 0
+		switch {
+		case hasBearer && hasHeaders:
+			return fmt.Errorf("config: %s: carries both bearer and headers — exactly one auth shape per credential", where)
+		case !hasBearer && !hasHeaders:
+			return fmt.Errorf("config: %s: empty credential — set bearer or headers, or remove the entry", where)
+		}
+		seen := map[string]bool{}
+		for h, v := range cred.Headers {
+			if !headerNameRe.MatchString(h) {
+				return fmt.Errorf("config: %s: header name %q is not a valid HTTP header name", where, h)
+			}
+			lower := strings.ToLower(h)
+			if seen[lower] {
+				return fmt.Errorf("config: %s: duplicate header %q (names are unique case-insensitively)", where, h)
+			}
+			seen[lower] = true
+			if v == "" {
+				return fmt.Errorf("config: %s: header %q has an empty value — remove it or provide the value", where, h)
+			}
+		}
+	}
+	return nil
+}
+
+// validateRefTemplate rejects malformed placeholder syntax up front
+// (fail-loud on load): every braced token must be an identifier-shaped key.
+func validateRefTemplate(ref string) error {
+	stripped := refTemplateKey.ReplaceAllString(ref, "")
+	if strings.ContainsAny(stripped, "{}") {
+		return fmt.Errorf("testrun_ref %q has malformed {{placeholders}} — keys are identifier-shaped, e.g. nightly#{{BUILD}}", ref)
+	}
+	return nil
+}
+
+func validateBase(b *BaseFile) error {
+	if b.Auth.Mode != "" && !ValidAuthMode(b.Auth.Mode) {
+		return fmt.Errorf("config: testorama.yaml: auth.mode must be one of none|single-admin|keys, got %q", b.Auth.Mode)
+	}
+	// Same parse the server runs (add-tls): a malformed trusted-proxy
+	// entry must fail the LOAD — a rejected reload keeps the last-good
+	// list instead of silently narrowing trust.
+	if len(b.TrustedProxies) > 0 {
+		if _, err := auth.NewProxyTrust(b.TrustedProxies); err != nil {
+			return fmt.Errorf("config: testorama.yaml: trusted_proxies: %w", err)
+		}
+	}
+	return validatePositive("testorama.yaml", map[string]*int{
+		"limits.max_body_mb":         b.Limits.MaxBodyMB,
+		"limits.max_file_mb":         b.Limits.MaxFileMB,
+		"limits.max_multipart_parts": b.Limits.MaxParts,
+		"limits.zip_bomb_factor":     b.Limits.ZipBombFactor,
+	})
+}
+
+func validateProject(id string, pf ProjectFile) error {
+	switch pf.Report.Mode {
+	case "", "tree", "flat", "list":
+	default:
+		return fmt.Errorf("config: projects/%s.yaml: report.mode must be tree|flat|list, got %q", id, pf.Report.Mode)
+	}
+	switch pf.History.Policy {
+	case "", "last", "all", "fixed":
+	default:
+		// last-<N> window policies (per-project history knobs)
+		if !strings.HasPrefix(pf.History.Policy, "last-") {
+			return fmt.Errorf("config: projects/%s.yaml: history.policy %q is not a known policy", id, pf.History.Policy)
+		}
+	}
+	if pf.Retention.Days != nil && *pf.Retention.Days <= 0 {
+		return fmt.Errorf("config: projects/%s.yaml: retention.days must be positive", id)
+	}
+	for key, v := range map[string]*int{
+		"attachments_large_days": pf.Retention.AttachmentsLargeDays,
+		"attachments_days":       pf.Retention.AttachmentsDays,
+		"raw_passed_days":        pf.Retention.RawPassedDays,
+		"raw_failed_days":        pf.Retention.RawFailedDays,
+		"result_grace_days":      pf.Retention.ResultGraceDays,
+		"testrun_days":           pf.Retention.TestRunDays,
+		"large_size_mb":          pf.Retention.LargeSizeMB,
+	} {
+		if v != nil && *v <= 0 {
+			return fmt.Errorf("config: projects/%s.yaml: retention.%s must be positive, got %d", id, key, *v)
+		}
+	}
+	for i, r := range pf.Attachments.Rules {
+		if r.Pattern == "" {
+			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d].pattern is empty", id, i)
+		}
+		glob := r.Pattern
+		for _, p := range []string{"attachment:", "type:", "case:"} {
+			glob = strings.TrimPrefix(glob, p)
+		}
+		if _, err := path.Match(glob, ""); err != nil {
+			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d].pattern %q is not a valid glob: %w", id, i, r.Pattern, err)
+		}
+		if r.Keep && r.PurgeAfterDays != nil {
+			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d] sets both keep and purge_after_days", id, i)
+		}
+		if !r.Keep && r.PurgeAfterDays == nil {
+			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d] needs keep: true or purge_after_days", id, i)
+		}
+		if r.PurgeAfterDays != nil && *r.PurgeAfterDays <= 0 {
+			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d].purge_after_days must be positive", id, i)
+		}
+	}
+	if pf.Storage.QuotaBytes != nil && *pf.Storage.QuotaBytes < 0 {
+		return fmt.Errorf("config: projects/%s.yaml: storage.quota_bytes must be a non-negative integer (bytes), got %d", id, *pf.Storage.QuotaBytes)
+	}
+	return nil
+}
+
+func validatePositive(file string, fields map[string]*int) error {
+	for name, v := range fields {
+		if v != nil && *v <= 0 {
+			return fmt.Errorf("config: %s: %s must be a positive integer, got %d", file, name, *v)
+		}
+	}
+	return nil
+}
+
+// strictUnmarshal decodes with KnownFields(true) — unknown keys are loud
+// failures naming the file (spec 09 validation-on-load), not silent drops.
+func strictUnmarshal(raw []byte, v any, file string) error {
+	dec := yaml.NewDecoder(strings.NewReader(string(raw)))
+	dec.KnownFields(true)
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("config: %s: %w", file, err)
+	}
+	return nil
+}
+
+// readIfExists reads an optional config file. A genuinely absent file
+// (fs.ErrNotExist) reports ok=false and is skipped; any other failure
+// (EACCES, EIO, dir vanished mid-walk) is returned as an error so the
+// caller fails the load — a present-but-unreadable file must never be
+// silently skipped as if it did not exist (silent degradation hole).
+func readIfExists(path string) ([]byte, bool, error) {
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the operator's configuration: a constant file name joined under the config dir the loader was handed (TESTORAMA_CONFIG_DIR) (fix-lint-gosec, R-LG-4)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("config: %s unreadable: %w", filepath.Base(path), err)
+	}
+	return raw, true, nil
+}
+
+// DirFingerprint hashes file names, sizes AND contents for the polling
+// fallback (spec 05 hazards: fsnotify events can be lost on network
+// filesystems, and coarse-mtime filesystems would miss same-size rewrites).
+func DirFingerprint(dir string) string {
+	var b strings.Builder
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		raw, rerr := os.ReadFile(path) //nolint:gosec // G122: the walk is the operator's own config dir (the directory the config manager was handed, TESTORAMA_CONFIG_DIR), which no network client writes; G304: path is the walk's own path under that root (fix-lint-gosec, R-LG-4, R-LG-5)
+		if rerr != nil {
+			return nil
+		}
+		rel, _ := filepath.Rel(dir, path)
+		h := fnv.New64a()
+		_, _ = h.Write(raw)
+		fmt.Fprintf(&b, "%s:%d:%d;", rel, len(raw), h.Sum64())
+		return nil
+	})
+	return b.String()
+}

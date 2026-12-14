@@ -1,0 +1,244 @@
+/* The markdown foundation's prose styles (openspec fix-case-view): the
+ * .tor-md-* namespace styles the renderer's v-html output — global by
+ * design (v-html content carries no scope attrs), namespaced so no
+ * other surface's prose is touched. The report surfaces keep the
+ * Allure MarkdownPreview island (rule 8 parity); these classes serve
+ * every Testorama-authored surface. All values read the design tokens;
+ * no raw font sizes (the lint law). */
+
+.tor-md {
+  color: var(--color-text-primary);
+  font-size: var(--tor-text-sm);
+  line-height: var(--tor-lh-body);
+  overflow-wrap: anywhere;
+}
+
+.tor-md > :first-child {
+  margin-top: 0;
+}
+.tor-md > :last-child {
+  margin-bottom: 0;
+}
+
+.tor-md p {
+  margin: 0 0 0.5em;
+}
+
+.tor-md h1,
+.tor-md h2,
+.tor-md h3,
+.tor-md h4,
+.tor-md h5,
+.tor-md h6 {
+  margin: 1em 0 0.4em;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-text-primary);
+}
+.tor-md h1 { font-size: var(--tor-text-lg); }
+.tor-md h2 { font-size: var(--tor-text-md); }
+.tor-md h3,
+.tor-md h4,
+.tor-md h5,
+.tor-md h6 { font-size: var(--tor-text-base); }
+
+.tor-md a {
+  color: var(--color-link-text);
+  text-decoration: none;
+}
+.tor-md a:hover {
+  text-decoration: underline;
+}
+.tor-md a:focus-visible {
+  
+  
+  border-radius: var(--tor-radius-control);
+}
+
+/* code: inline + fenced, the JetBrains Mono pairing; ids and hashes
+ * already read tor-mono where the surface chooses */
+.tor-md code {
+  font-family: var(--tor-font-mono, ui-monospace, monospace);
+  font-size: var(--tor-text-xs);
+  background: var(--color-control-bg);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  padding: 0 4px;
+}
+.tor-md pre {
+  margin: 0 0 0.6em;
+  padding: var(--tor-space-2) var(--tor-space-3);
+  background: var(--color-bg-canvas);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  overflow-x: auto;
+}
+.tor-md pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: var(--tor-text-xs);
+  white-space: pre;
+}
+
+.tor-md blockquote {
+  margin: 0 0 0.6em;
+  padding: 2px 0 2px var(--tor-space-3);
+  border-left: 2px solid var(--color-border-default);
+  color: var(--color-text-secondary);
+}
+
+.tor-md ul,
+.tor-md ol {
+  margin: 0 0 0.6em;
+  padding-left: 1.4em;
+}
+.tor-md li {
+  margin: 2px 0;
+}
+.tor-md li.tor-md-task {
+  list-style: none;
+  margin-left: -1.2em;
+}
+.tor-md li.tor-md-task input {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.tor-md hr {
+  border: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  margin: 0.8em 0;
+}
+
+.tor-md table {
+  border-collapse: collapse;
+  margin: 0 0 0.6em;
+  font-size: var(--tor-text-xs);
+  max-width: 100%;
+  display: block;
+  overflow-x: auto;
+}
+.tor-md th,
+.tor-md td {
+  border: 1px solid var(--color-border-subtle);
+  padding: 4px 10px;
+  text-align: left;
+}
+.tor-md th {
+  background: var(--color-bg-canvas);
+  font-weight: 500;
+}
+
+/* the entity chips: short badges the ULID display law renders (RUN-…,
+ * DFC-…); mono, control-height pills with the full id in the title */
+.tor-md-ref {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  margin: 0 1px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  font-family: var(--tor-font-mono, ui-monospace, monospace);
+  font-size: var(--tor-text-2xs);
+  color: var(--color-link-text);
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+.tor-md-ref:hover {
+  background: var(--color-control-bg-hover);
+  text-decoration: none;
+}
+a.tor-md-ref {
+  cursor: pointer;
+}
+/* unresolved: a plain chip (no fabricated destination, no hover cue) */
+span.tor-md-ref,
+.tor-md-ref[data-state='unresolved'] {
+  color: var(--color-text-secondary);
+  cursor: default;
+}
+/* ambiguous: the quiet warning tint, tooltip explains */
+.tor-md-ref[data-state='ambiguous'] {
+  color: var(--tor-status-unstable-text);
+  border-color: var(--tor-status-unstable-border);
+  cursor: help;
+}
+
+/* images through the blob plane: contained, rounded, never a layout
+ * surprise; the missing state degrades to the quiet chip */
+.tor-md img.tor-md-image {
+  max-width: 100%;
+  max-height: 420px;
+  border-radius: var(--tor-radius-card);
+  border: 1px solid var(--color-border-subtle);
+  display: block;
+  margin: 4px 0;
+}
+.tor-md-att-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-muted);
+}
+
+/* external images render as links (the CSP law): the icon + alt + the
+ * compact host/path, quiet and honest about what it is */
+.tor-md-imagelink {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.tor-md-imagelink::before {
+  content: '🖼';
+  font-size: var(--tor-text-xs);
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+.tor-md-imagelink-url {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+}
+
+/* the quiet attachment-name meta a plain [text](attachment:…) link renders */
+.tor-md-attref {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-2xs);
+}
+
+/* reduced motion: nothing animates here, but the focus/hover
+ * transitions stay instant for preference parity */
+@media (prefers-reduced-motion: reduce) {
+  .tor-md-ref,
+  .tor-md a {
+    transition: none;
+  }
+}
+
+/* the non-image attachment's download chip (the AttachmentChip law:
+   bytes through apiBlob, anchor download, never window.open) */
+.tor-md-att-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  margin: 2px 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-2xs);
+  cursor: pointer;
+}
+.tor-md-att-download:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}

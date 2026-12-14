@@ -1,0 +1,22 @@
+# CodeQL configuration (openspec: fix-codeql-first-sweep).
+# Wired from .github/workflows/security.yml (Initialize CodeQL) alongside
+# `queries: security-extended` — do not duplicate `queries:` here.
+name: "Testorama CodeQL config"
+
+# Non-shipped paths only (zero shipped Go or web/src files excluded).
+# Entries carrying `*` are single-quoted per GitHub CodeQL YAML rules.
+paths-ignore:
+  # Archived OpenSpec change records and one-off dev evidence scripts (not shipped).
+  - 'openspec/**'
+  # Goja benchmark reference fixtures read only by benches/tests (not shipped).
+  - 'internal/script/bench/**'
+  # SPA test suite: deliberate XSS/sanitizer attack fixtures and the local-only
+  # serve-src.mjs test harness (never bundled into web/dist or shipped).
+  - 'web/tests/**'
+
+query-filters:
+  # Structured log/slog handlers (NewJSONHandler, NewTextHandler, prettyHandler)
+  # quote/escape both messages and attribute values, so a forged log line is
+  # impossible; re-enable if an unstructured raw-line logger is ever introduced.
+  - exclude:
+      id: go/log-injection

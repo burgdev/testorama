@@ -1,0 +1,4 @@
+#!/bin/sh
+# Wrapper entrypoint for the Python example plugin (plugin.yaml points
+# here; the interpreter must be on PATH).
+exec python3 "$(dirname "$0")/txt-report.py" "$@"

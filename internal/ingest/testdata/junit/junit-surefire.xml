@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <testsuite name="com.example.CalculatorIT" time="1.234" tests="2" errors="0" failures="0">
+    <testcase name="addsNumbers" classname="com.example.CalculatorIT" time="0.5">
+      <flakyFailure message="flaky: first attempt failed" type="java.lang.AssertionError">
+        <system-out>first attempt failed, rerun passed</system-out>
+      </flakyFailure>
+    </testcase>
+    <testcase name="dividesNumbers" classname="com.example.CalculatorIT" time="0.7"/>
+  </testsuite>
+</testsuites>

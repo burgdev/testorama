@@ -1,0 +1,18 @@
+# config/volumes.yaml — one entry per watched directory.
+# The dir is the path INSIDE the server (the container path, not the
+# host path). Hot-reloaded: edits apply without a restart.
+# --8<-- [start:mapping]
+volumes:
+  - name: acme-nightly          # optional; defaults to dir basename
+    dir: /watch/acme-nightly    # required, absolute (inside the server)
+    project: acme               # required
+    testrun_ref: "nightly#{BUILD}"   # static ("ci#42") or a template
+    auto_create_project: true   # default true: create on first sight
+    # options (defaults shown: the watch client's proven timings)
+    poll: 2s                    # polling fallback for network mounts
+    settle: 300ms               # per-file stability window
+    debounce: 500ms             # quiet window before a batch flushes
+    batch_wait: 2s              # max age of the oldest pending file
+    batch_files: 50             # max files per ingest batch
+    env_file: environment.properties  # where template keys come from
+# --8<-- [end:mapping]

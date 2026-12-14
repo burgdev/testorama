@@ -1,0 +1,45 @@
+# The Tier-1 smoke IT manifest (openspec add-ci-speed; owner ruling:
+# "all tests together take max a few minutes" — Tier 1 `just test` runs
+# the pure unit suite + web vitest + THESE ~20 server ITs, no race).
+#
+# The contract: one test name per line, '#' comments. A name that no
+# longer exists FAILS the tier (the recipe's drift guard checks every
+# entry against `go test -list`) — a deleted/renamed smoke IT must be
+# replaced here in the same change, never silently dropped.
+#
+# Coverage shape (the owner's list): login/auth, upload, report, tree,
+# defects CRUD — the end-to-end product path a broken build breaks
+# first. Curated for breadth-per-second, not family completeness
+# (that is Tier 2/3's job).
+
+# login / auth door
+TestAuthModesIntegration
+TestLoginRateLimitPerIPBucket
+
+# upload lanes (batch, executor header, limits, idempotency)
+TestBatchUploadIdempotencyAndImplicitFinish
+TestUploadBatchStatusPerFile
+TestUploadBodyCap413
+TestUploadExecutorHeaderImplicitFinish
+
+# report viewer (shell, data files, snapshot, CSP)
+TestReportViewerShell
+TestReportViewerDataFiles
+TestReportSnapshotNegotiation
+TestReportStyleSPAShellCSP
+
+# results tree
+TestResultsTreeSuiteGrouping
+TestResultsTreeFilterInterplay
+
+# defects CRUD surface (occurrences read, patch, merge, mute, issue create)
+TestDefectS0Occurrences
+TestDefectS0Patch
+TestDefectS0MergeAtomic
+TestDefectS0MuteUntilFixed
+TestDefectIssueCreateNoTrackerE2E
+
+# API surface + server lifecycle sanity
+TestAPIVersionEchoOnEveryAPIResponse
+TestServerCloseLifecycle
+TestHealth

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites name="conformance-junit" tests="3" errors="0" failures="1" skipped="1" time="0.034" timestamp="2026-11-04T00:00:00">
+  <testsuite name="unit.auth" errors="0" failures="1" skipped="0" tests="2" time="0.024" hostname="confhost" timestamp="2026-11-04T00:00:00">
+    <testcase classname="unit.auth.LoginTests" name="test_token_roundtrip" time="0.012"/>
+    <testcase classname="unit.auth.LoginTests" name="test_expired_token_rejected" time="0.012">
+      <failure message="AssertionError: expired token was accepted" type="AssertionError">assert 200 == 401</failure>
+      <system-out>token exp=0</system-out>
+    </testcase>
+  </testsuite>
+  <testsuite name="unit.io" errors="0" failures="0" skipped="1" tests="1" time="0.010" hostname="confhost" timestamp="2026-11-04T00:00:00">
+    <testcase classname="unit.io.FileTests" name="test_large_read" time="0.000">
+      <skipped type="pytest.skip" message="needs tmpfs">tmpfs not mounted</skipped>
+    </testcase>
+  </testsuite>
+</testsuites>

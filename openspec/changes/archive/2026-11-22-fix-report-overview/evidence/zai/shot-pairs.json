@@ -1,0 +1,12 @@
+{
+  "overview-1440": {
+    "lightBytes": 128216,
+    "darkBytes": 128434,
+    "differ": true
+  },
+  "report-1440": {
+    "lightBytes": 145440,
+    "darkBytes": 145553,
+    "differ": true
+  }
+}

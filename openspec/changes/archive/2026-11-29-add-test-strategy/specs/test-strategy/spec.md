@@ -1,0 +1,201 @@
+# test-strategy Specification (delta)
+
+## ADDED Requirements
+
+### Requirement: The strategy document
+
+The repository SHALL publish the test strategy as a developer page at
+`docs-site/docs/developers/test-strategy.md`, listed in the Developers
+sidebar and linked from `DEVELOPMENT.md`'s verification battery. The
+page SHALL state the tiers, what each may depend on, and the laws of
+this capability, each with its rationale and a precedent in the tree.
+A law SHALL NOT be added to the page without a ledgered item, a failing
+test or a recipe's behaviour behind it.
+
+#### Scenario: A reader finds the strategy
+- **WHEN** a reader opens the Developers section of the docs site
+- **THEN** the page is listed there, builds under the strict docs
+  build, and names only recipes that exist
+
+#### Scenario: A law arrives without evidence
+- **WHEN** a change proposes a new law for the page
+- **THEN** the change cites the ledger item, the failing test or the
+  recipe's behaviour behind it, or lists the law as an open question
+  for the owner instead
+
+### Requirement: The tiers and what each may depend on
+
+The strategy SHALL name the test tiers (unit, integration, web unit,
+journey, visual, on demand) and, for each, what a test in it may depend
+on, what it SHALL NOT depend on, and its shape. The kinds SHALL be
+defined by what a test does, not by the tier that runs it: a test that
+starts a child process, opens a socket, reads a database file or a
+container, or reads the wall clock as an input is an integration test
+whichever recipe runs it (Tier 1's Go sweep runs both kinds). A unit
+test SHALL NOT depend on the network, a child process, the wall clock
+or another test's order. An integration test SHALL use only resources it owns (a
+temp directory, an ephemeral port, a baseline-copy database, a process
+or container it started) and SHALL NOT depend on a shared server, a
+fixed port, the demo's state directory or a sibling's state. A journey
+and a visual test SHALL run against the recipe's scratch server with
+one worker and no retries.
+
+#### Scenario: An integration test boots its own world
+- **WHEN** an integration test needs a server, a database or storage
+- **THEN** it starts them itself on an ephemeral port under
+  `t.TempDir()`, and calls `t.Parallel()` only when it owns all of
+  that state
+
+#### Scenario: A test reaches outside its kind
+- **WHEN** a test that is meant as a unit test opens a network
+  connection or starts a process (so it is an integration test), or an
+  integration test reads a fixed port
+- **THEN** the review returns a fix verdict naming the dependency and
+  the kind it breaks or the one it should be declared as
+
+#### Scenario: The journeys share the scratch server
+- **WHEN** the journey suite runs
+- **THEN** every journey walks the recipe's seeded scratch server with
+  one worker and zero retries, and none depends on a port other than
+  the recipe's
+
+### Requirement: No oracle waits on a transient state
+
+A test SHALL wait for a stable fact (a row's value, a pass's state, a
+child's greeting, a spawn epoch, an element's attribute) and SHALL NOT
+read a state that a fixed delay was meant to reach. The clock SHALL
+bound only how long the fact is awaited. For journeys the law binds
+new code and the rows the change names; existing fixed waits are
+ledgered, not swept.
+
+#### Scenario: A test starts a detached pass
+- **WHEN** a test's own action starts an asynchronous pass whose writes
+  can collide with the test's
+- **THEN** the test waits until the pass's state leaves `running`
+  before its next write
+
+#### Scenario: A journey needs the page scrolled
+- **WHEN** a journey asserts something that needs a scroll position
+- **THEN** it polls the position until it holds, and never sleeps for a
+  fixed time and then reads
+
+#### Scenario: The wait is removed, or anchored too early
+- **WHEN** the wait on the stable fact is deleted from a test that
+  needs it, or anchored on a fact that precedes the one the next write
+  needs
+- **THEN** a deterministic oracle fails naming it (a static pin on the
+  wait's anchor, or a hold point that holds the window open); a red
+  under repetition is evidence, never the oracle
+
+### Requirement: Every timing bound states its margin and what it proves
+
+Every timing bound that a change adds or widens in a test SHALL state
+its margin and what it proves (existing bounds are grandfathered: the
+Go tests hold about 544 literal bounds without the comment, ledgered,
+not swept):
+at its definition, a comment names the quiet-host measurement it is a
+multiple of and the fact it proves (a timeout, a budget, a deadline, a
+retry limit). A clock that is not the oracle under test SHALL be set
+wide enough that it cannot be the thing that ends the scenario on a
+saturated box. A bound declared through the one wait helper (the
+test-only package `internal/testutil/wait`) SHALL carry its quiet time
+and its multiple in its declaration; the helper SHALL record the
+measured time and SHALL NOT fail a passing wait on it.
+
+#### Scenario: A budget is read where a kind was expected
+- **WHEN** a test observes a breach kind and leaves a job budget at its
+  default
+- **THEN** the saturated run reads a clock breach instead of the kind,
+  and the test is a load-class defect to fix
+
+#### Scenario: A bound is added or widened
+- **WHEN** a change adds or widens a timing bound
+- **THEN** the bound's comment states the measured quiet time, the
+  multiple and what it proves, and the review checks the three
+
+#### Scenario: A bound declared through the helper
+- **WHEN** a change adds or widens a timing bound through the one wait
+  helper
+- **THEN** the declaration names what the bound proves, its quiet time
+  and its multiple, a declaration without them is refused, and the
+  measured time is logged without failing a passing wait
+
+### Requirement: A gate or a security-critical oracle is proven red under a named mutant
+
+A gate or a security-critical oracle SHALL be proven red under a named
+mutant before it is trusted: an oracle that guards a gate (a guard, a
+sweep, an allowlist, a manifest's drift check, a quarantine check) or a
+security-critical property. The mutant is the defect the oracle exists
+for, planted in the test or in a scratch copy; the oracle fails naming
+it; the red run is recorded in the change that adds the oracle. An
+oracle that can skip, or walk nothing, SHALL refuse to pass silently
+when it does.
+
+#### Scenario: The mutant is planted
+- **WHEN** the named mutant is applied and the oracle runs
+- **THEN** the oracle fails with a message naming the mutant, and
+  passes again once the mutant is removed
+
+#### Scenario: The oracle has nothing to check
+- **WHEN** a sweep finds no site, a walk reads an empty list, or a
+  toolchain the oracle needs is absent
+- **THEN** the oracle fails, or reports the absence in its result, and
+  never passes as a proof of the thing it could not check
+
+#### Scenario: The red run is missing
+- **WHEN** a change adds such an oracle and names neither a mutant nor
+  a red run
+- **THEN** the review returns a fix verdict
+
+### Requirement: No red stays without a disposition
+
+Every test red at HEAD (Go, web unit, journey, visual) SHALL carry one
+of three dispositions in a committed place before its suite is called
+green: fix (the change that owns it, with its task), quarantine (an
+in-file expected-failure annotation that runs the test, `test.fail()` or
+`it.fails`, with a reason and an owner, lifted when the test passes), or delete (only with the ruling that retired the
+assertion). A test SHALL NOT be deleted for being red.
+
+#### Scenario: A red is found at HEAD
+- **WHEN** a lane finds a test red at a pristine HEAD
+- **THEN** the change that picks it up records its file, line and
+  error, and gives it one of the three dispositions
+
+#### Scenario: The disposition is quarantine
+- **WHEN** a red is quarantined
+- **THEN** its annotation (`test.fail()` or `it.fails`, never a skip)
+  names the reason and the owner, the gate no longer counts it, and a
+  run in which it passes fails by name so the quarantine is lifted
+
+#### Scenario: A red test is deleted
+- **WHEN** a change proposes deleting a red test
+- **THEN** it cites the ruling that retired the assertion; a test
+  deleted only for being red is a review finding
+
+### Requirement: A focused run may widen its own timeout; a gate may not
+
+`just testf`, the lane's focused run, SHALL accept a third,
+positional parameter, the timeout, that reaches `go test` unchanged
+and defaults to its previous value, and the gate recipes (`_test-tier2`, `_test-full`)
+SHALL keep their fixed per-run timeout, and `just testf` SHALL refuse
+a `GOFLAGS` that carries a flag it sets itself (`-count`, `-run`,
+`-timeout`), running nothing.
+
+#### Scenario: A lane widens a focused run
+- **WHEN** a lane runs `just testf '^TestX' ./internal/x 30m`
+- **THEN** the printed command carries `-timeout 30m` and nothing else
+  changes
+
+#### Scenario: A gate is not widened
+- **WHEN** `just check` runs
+- **THEN** `_test-tier2` runs with its fixed `-timeout 20m`, and a
+  timeout that fires there is a budget defect to disposition, never a
+  wider gate
+
+#### Scenario: A flag the recipe sets arrives in GOFLAGS
+- **WHEN** `GOFLAGS` carries `-count`, `-run` or `-timeout`, a flag
+  `just testf` sets itself (its own flag wins, so the setting is
+  silently void)
+- **THEN** the recipe refuses, naming the package argument as the route
+  for a repeat count, and runs nothing; `just _fast` keeps honouring
+  `GOFLAGS`

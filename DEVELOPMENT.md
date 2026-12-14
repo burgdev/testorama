@@ -1,0 +1,468 @@
+
+# Developing Testorama
+
+## The CLI surface
+
+The CLI is verb-grouped (`test` / `defect` / `triage` / `set` / `admin`,
+CI family flat) with two-level help and pflag-style flags. When adding
+or changing a command: register its flags through a constructor shared
+with the group help (see `internal/commands/full/groups.go`), keep the
+curated short-form table collision-free, and update
+`docs/send-results/cli.md` — the short-flag table and the rendered
+group helps live there. Old flat
+spellings must keep dispatching as hidden aliases (alias matrix pinned
+in `cmd/testorama/testo_e2e_test.go`).
+
+## Maintainer workflows
+
+These five workflows lived as user-doc pages until the docs redo; they
+are maintainer-only, so they live here now as the short form (commands
+and pointers). The long-form pages are preserved in git history:
+`git log -p -- the docs tree (docs/guides/, docs/self-hosting/, docs/developers/)`.
+
+### Run the demo suite
+
+`just demo all` takes a clean clone to a finished, queryable test run:
+`demo serve` starts an auth-free loopback server (port 8670, `DEMO_PORT`
+overrides; SQLite + fs under `.demo/`), `demo live` runs the bundled
+pytest suite (`examples/demo/tests/python`) through the live upload
+lane, `demo all` adds a counter check, an SSE sample and the report
+viewer URL. `demo tests` is local only (exits non-zero on purpose: the
+suite ships a failure palette), `demo clean` wipes `.demo/`. Determinism:
+`DEMO_SEED` (default 3) pins the flaky draw. The server migrates the DB
+automatically at boot; `just demo rebuild` swaps in a fresh binary.
+Migrations run explicitly with `testorama migrate`.
+
+### Dogfooding (Testorama on its own tests)
+
+`internal/dogfood` wraps [allure-go](https://github.com/ozontech/allure-go)
+so Testorama's own Go tests emit real adapter output, ingested by the
+production parser and upload lanes:
+
+```sh
+just dogfood-test    # suite only (writes internal/dogfood/allure-results/)
+just dogfood-loop    # suite -> ephemeral server -> testo upload -> REST verify
+just dogfood-clean
+```
+
+Opt in per package with `dogfood.Main(m)` in `TestMain` (inert without
+`TESTORAMA_DOGFOOD=1`). CI runs the loop on every PR
+(`dogfood.yml`). The round-trip test asserts parser parity with real
+adapter output: all four statuses, retry chains, hook steps,
+`executor.json`/`environment.properties`. If an adapter drifts, this
+fails before a user notices. `DOGFOOD_PORT` moves the ephemeral server
+off 18086.
+
+### The verification battery
+
+Layered gates, each seeing what the others cannot:
+
+| Layer | Command | What it catches |
+| --- | --- | --- |
+| Journey suite | `just journey` | Playwright reachability of every section on a seeded scratch server (port 8891, `.journey/`), zero failed fetches on every page |
+| Catchup battery | `just check committed-full` | build + vet + lint (`scripts/lint-directives.sh`, the void-directive guard, then the plain `golangci-lint run ./...` on a fresh, private cache; any finding is red) + race suite (its sweep at `go test -p RACE_P`, bounded by the slot rule `RACE_P x RACE_SLOTS <= ncpu/2`; the packages of `scripts/test-heavy.txt` alone under their ceilings, a list that only shrinks: the once-migrated database template copied per test, `internal/testutil/dbtemplate`, runs inside each routed package's own binary, so the sweep gains nothing new to run, and a row leaves when its leaving reading shows the package under 20 m at `RACE_P` with the slot held) + web gates + token lint on a clean `git archive` of HEAD, then the docs leg (`just battery-docs`: the whole docs build in a local clone at the sha, offline installs, a drift check) |
+| Token lint | `just check web` | every `var(--tor-*)` used in `web/` is defined in `tokens.css`/`brand.css` |
+| Build badge | `just web build` stamp | stale embedded dist served as fresh (sidenav footer + Settings → About) |
+| Parity pairs | `just parity-capture` | OUR report vs the vendored AWESOME report, same seeded run (review evidence, not a gate) |
+| Saturated run | `just test-saturated` | Tier 1 under one busy loop per core for the whole run; a test red only there is a load-class defect of the test (the rig runs on the shared box only). Tier 2 and Tier 3 instead promise green on a quiet box with a race slot held at `RACE_P`, and make no promise under the rig |
+| CI PR/release matrix | `.github/workflows/ci.yaml` & `release.yml` (`_ci-checks`, `_test-tier2-sweep`, `_test-tier2-heavy`, `_test-tier2-server`, `_ci-merge-cover`) | On 2-vCPU GitHub runners, the race-slot rule fixes `RACE_P=1` and `RACE_SLOTS=1` per runner. Rather than serializing ~140–240 min of Tier 2 onto one runner, CI shards Tier 2 across parallel 2-vCPU legs (6 LPT sweep shards via `scripts/go-sweep-shard.sh`, 1 runner per `scripts/test-heavy.txt` row, 4 `internal/server` shards via `SERVER_SHARD_INDEX` at `SERVER_SHARD_PARALLEL=2` after `just web build`, `ci-checks`, and `web`) and merges all shard profiles into `go-coverage-profile` in the `ci` gate job; pushes to `main` keep full `internal/server` (`TESTORAMA_SKIP_SLOW=0`) plus `release-e2e` (`just _ci-release-tail`). `ci.yaml` cancels superseded PR runs (`cancel-in-progress` off on `main` and `release.yml` tags), and `scripts/ci-fast-path.sh` skips Go/web matrices on ledger/brief/docs-only PR `synchronize` pushes ONLY when the previous head's latest `ci.yaml` run concluded `success` (failing closed otherwise) while keeping `ci-checks` (strict docs build) active. Local single-box `just check` and `just release` stay unchanged |
+
+The [test strategy](https://burgdev.github.io/testorama/developers/test-strategy/)
+is the law these gates are written by: the tiers and what each may
+depend on, the eight laws of a test, the load contract and the rig's
+report line, the serial manifest, the one wait helper, the two race
+slots and their `-p` rule, the heavy-package manifest and the database
+template fixture, the focused run's timeout, and the last gate. Read it before
+adding a timing bound, a wait, a kill or a product time bar: the bar
+asserts in the non-race build and is only recorded under the race
+detector (L3).
+
+First journey run on a machine: `cd web && pnpm exec playwright install
+chromium` once. `just journey-clean` stops the scratch server and wipes
+state.
+
+### Database dialect floor
+
+SQLite is the default and zero-config backend. The optional Postgres
+backend has a documented floor of **PostgreSQL 16+** (owner ruling,
+2026-11-19: "We can have PG 16+ as requirement, not problem") — older
+releases are not a compatibility target, and SQL shapes may rely on
+PG16 behavior (e.g. alias-less derived tables in `FROM`, which PG ≤15
+reject). The test lanes' Postgres containers pin `postgres:17-alpine`,
+the floor's representative.
+
+### Security gates
+
+One aggregate command, run by lanes, the orchestrator and CI alike:
+
+```sh
+just security           # every gate, exit codes collected
+just security semgrep   # one gate, fail-fast (go|deps|secrets|semgrep|actions|web|licenses)
+just security-setup     # one-time: install the pinned scanners
+```
+
+Gates: govulncheck (reachable Go CVEs), osv-scanner (npm HIGH+),
+gitleaks (full history), semgrep (ERROR rules; repo rules cover SQL
+building, timeouts, cookie flags, `InsecureSkipVerify`, `v-html`),
+zizmor (workflow hardening), `pnpm audit`, license checks. Scanner
+versions are pinned in the justfile security section on purpose: an
+upgrade changes gate results, so it must be a deliberate commit. No
+blanket excludes: suppressions are inline and specific, baselines carry
+a review date, gitleaks allowlists name one fixture file each. CI adds
+blocking `dependency-review` on PRs, nightly Trivy, weekly CodeQL +
+Scorecard; SARIF lands in the Code scanning view. Private reporting:
+SECURITY.md.
+
+CodeQL (`openspec/changes/fix-codeql-first-sweep/`, updated by
+`openspec/changes/fix-guards-complete-legible/`): `.github/codeql/codeql-config.yml`
+(wired from `.github/workflows/security.yml` alongside `queries: security-extended`)
+ignores only non-shipped paths (`'openspec/**'`, `'internal/script/bench/**'`,
+`'web/tests/**'`) and excludes `go/log-injection` because Go's structured
+`log/slog` handlers (`NewJSONHandler`, `NewTextHandler`, `prettyHandler`)
+quote/escape both messages and attribute values (re-enable if an unstructured
+raw-line logger is ever introduced). Six false-positive `go/request-forgery`
+CodeQL alerts in `internal/importfmt/` (`Location.openArchive`,
+`Location.headSize`, `Location.rangeGet`, `Location.rangeGetSuffix`,
+`Location.httpOpenOnce`, `Location.fetchPrefixCap` — guarded by `netguard.Guard`,
+`guardedImportClient`, `acceptRemoteImport`, `importfmt.safeRel`, and
+`importfmt.underRoot`, where CodeQL's `RequestForgeryCustomizations.qll`
+models no transport-level SSRF barrier; pinned by `internal/netguard` and
+`TestRemoteImportSSRFDefaultDeny`) are recorded for owner UI dismissal as
+**False positive** after merge to `main`. `go/request-forgery` stays enabled
+in `.github/codeql/codeql-config.yml` so every other outbound HTTP fetch in
+the codebase remains covered. (The two `go/bad-redirect-check` `*Server`
+taint smears in `storage.ValidateKey` and `importfmt.safeRel` originally
+listed by `fix-codeql-first-sweep` were retired by completing their `//` and
+`/\` prefix checks in `fix-guards-complete-legible`.)
+
+### Dependency policy
+
+Every new dependency (Go module, npm package, GitHub Action) answers
+five questions before it ships, recorded in the lane's report:
+
+1. **Need**: what does it do that ~100 lines of our own cannot? Runtime
+   or build-time only?
+2. **License**: inside the allowlist (MIT/BSD/ISC/Apache-2.0/MPL-2.0
+   class; no strong copyleft as a dependency; `licenses/` + `NOTICE`
+   updated when the set changes)?
+3. **Maintenance health**: recent releases, triaged issues, reputable
+   org for Actions.
+4. **Footprint**: what lands transitively (`go-licenses report`, pnpm
+   licenses) before/after.
+5. **Reach and install behavior**: lifecycle scripts (pnpm
+   `onlyBuiltDependencies` is the curated allowlist), phone-home,
+   surfaces it can touch.
+
+Mechanical enforcement rides in `just security` (license gates,
+dependency-review on PRs) plus supply-chain hardening: pnpm
+`minimumReleaseAge` 48h cooldown, no fork `replace` directives in
+`go.mod` (`GOFLAGS=-mod=readonly` in every gate), SHA-pinned Actions.
+Dependabot keeps everything fresh (weekly, grouped, 2-day cooldown).
+
+## Cutting a release
+
+One command prepares a release locally, one push publishes it. Changelog
+entries are PR titles — already changelog-ready by PR convention — grouped
+by the labels of the merged PR, wodore-style git-cliff with a GitHub
+remote, adapted to Testorama's three-axis label scheme.
+
+## Labels — the three axes
+
+Every merged PR becomes a changelog entry based on its labels (seed list:
+`.github/labels.yml`):
+
+| Axis | Labels | Rule | Effect |
+| --- | --- | --- | --- |
+| Type | `type:feature` `type:bug` `type:deprecation` `type:refactor` `type:docs` `type:deps` `type:tooling` `type:others` | **required, exactly one** | CHANGELOG.md group (🚀 Features, 🐛 Fixes, ⏳ Deprecations, 🏭 Refactor, …) |
+| Breaking | `BREAKING` | optional | Entry moves to the 💥 Breaking changes group (first) and forces a higher bump level (see below) |
+| Domain | `domain:api` `domain:cli` `domain:web` `domain:plugin` `domain:core` `domain:db` `domain:infra` | optional, multiple | Rendered as chips (`api` `db`) on the entry; `domain:api`/`cli`/`web`/`plugin` also list the PR in the matching `changelogs/*.md` |
+
+Two more: `INTERNAL` skips a PR from every changelog entirely, and PRs
+with no type label fall back to 🌀 Others — nothing is silently dropped.
+
+`BREAKING` and `INTERNAL` are uppercase on purpose: they are modifiers,
+not axis values — `BREAKING` never changes *which* type group an entry
+would land in (it overrides it) and `INTERNAL` is a pure skip flag.
+The `BUILD:*` labels (below) are uppercase for the same reason: they
+are CI triggers, orthogonal to every axis.
+
+### Multiple type labels — priority, not duplication
+
+A PR with several type labels lands in **exactly one** group. The
+commit-parser order in `.cliff/*.toml` *is* the priority:
+
+> `BREAKING` > feature > bug > deprecation > refactor > docs > deps >
+> tooling > others
+
+Rule of thumb: **label exactly one type**. If two feel right, the
+higher-priority one was correct. (Same for a `BREAKING` + `type:*` pair:
+`BREAKING` wins — the entry lands in Breaking changes.)
+
+### What about "improvements"?
+
+- improvement a **user** can feel → `type:feature`
+- internal rework with no behavior change → `type:refactor`
+- not changelog-worthy at all → `INTERNAL`
+
+### The operator callout
+
+A PR labeled both `BREAKING` and `domain:db` additionally renders the
+operator callout under its entry:
+
+> ⚠️ **Operator action required** — DB-affecting breaking change: back up
+> your database before upgrading; rolling back is not supported.
+
+## The changelog layout
+
+| File | Contents |
+| --- | --- |
+| `CHANGELOG.md` (repo root) | Everything — all types, all domains, breaking first. Linked from the docs nav to GitHub, not embedded. |
+| `changelogs/API.md` | Only `domain:api` PRs, same grouping |
+| `changelogs/CLI.md` | Only `domain:cli` PRs |
+| `changelogs/PLUGIN.md` | Only `domain:plugin` PRs |
+| `changelogs/WEB.md` | Only `domain:web` PRs |
+
+A per-domain changelog is written **only when it has content**: a domain
+with no matching PRs yet has no file, and a file that renders empty is
+removed by the next `just release` — `plugin`/`web` stay out of the repo
+until their first PR. On the docs site, the *Changelog* section renders
+these files as pages (`just docs changelogs` materializes
+`docs/changelog/*.md`; domains without a changelog get a placeholder
+page).
+
+## PR build labels
+
+Two opt-in labels put build artifacts in the reviewer's hands (wodore
+pattern). They never affect changelog content — a `BUILD:*` PR still
+carries its normal `type:*`/`domain:*` labels. Removing a label does
+not retract a check that already ran — it stays on the PR until it
+closes, and pushes while unlabeled build nothing; re-add the label to
+rebuild (its `labeled` event fires the workflow again).
+
+### `BUILD:docker` — image builds
+
+- **Native multi-arch builds:** every build stage across `Dockerfile`,
+  `Dockerfile.srv`, and `docker/Dockerfile.ui` pins
+  `--platform=$BUILDPLATFORM` (Go cross-compiles natively via
+  `GOARCH=${TARGETARCH:-amd64}`, Node builds the arch-independent SPA
+  once, and `nginx -t` validates both configs natively), while the final
+  distroless/nginx stages only pull their target-platform base and
+  `COPY` outputs (zero QEMU emulation). Job timeouts are bounded to
+  `45m` on `docker.yml`'s `pr` check and `50m` on `docker.yml`'s `edge`
+  and `release.yml`'s `docker` push jobs.
+- **On the PR:** a build-only docker check (multi-arch, no registry
+  push, no auth) — reviewers see the image build without registry
+  pollution.
+- **On merge to `main`:** the rolling `edge` image is refreshed **only
+  if the merged PR carried the label** — the workflow resolves the PR
+  behind a main push via the GitHub API and skips unlabeled merges.
+  Merges without the label build nothing (that is the CI saving).
+  Caveat: that lookup matches the PR's commits, so a **rebase merge**
+  (rewritten SHAs) can resolve no PR at all — the edge build is then
+  skipped; refresh it with the manual fallback below.
+- **Fallback:** *Actions → docker → Run workflow* with **add_edge**
+  builds/pushes `edge` manually (also the path for direct pushes to
+  main, which have no PR to resolve labels from).
+
+### `BUILD:cli` — binary snapshot builds
+
+A PR labeled `BUILD:cli` builds the full release target matrix
+(linux/darwin × amd64/arm64 + windows/amd64 — 5 targets) with
+`goreleaser build --snapshot` plus `checksums.txt`:
+
+- the binaries are uploaded as a run artifact `cli-<sha8>`
+  (14-day retention),
+- a **single PR comment** (marker-based upsert, newest on top) lists
+  the latest of the last 5 builds: commit, target table, run link and
+  the `gh run download <run> -n cli-<sha8> -D testorama-cli` command
+  (GitHub login required to download),
+- when the PR closes or merges, its `cli-*` artifacts are deleted
+  (snapshots are disposable — released binaries come from the release
+  flow),
+- pushes while labeled rebuild automatically; the label can be added
+  any time — the `labeled` event triggers the build.
+
+Draft PRs build nothing; publish the draft first.
+
+## `just release` — the local half
+
+```console
+$ export GITHUB_TOKEN="$(gh auth token)"   # labels come from the GitHub API
+$ just release minor
+release: v0.0.0 → v0.1.0 — regenerating CHANGELOG.md + changelogs/
+release: v0.1.0 committed and tagged (NOT pushed). Next steps:
+  1. review:    git show v0.1.0
+  2. publish:   git push origin main v0.1.0
+  3. CI:        release.yml builds binaries + ghcr image + GitHub Release + docs
+```
+
+What it does:
+
+1. Computes the next version from the latest **strict** `vX.Y.Z` tag
+   (`v0.0.0` before the first release) — `major`, `minor` or `patch`.
+   Prerelease tags never feed the version math: the bump base is the
+   latest stable tag, always. With `--pre <channel>` the target becomes
+   that version's next prerelease instead (below).
+2. `git-cliff --tag vX.Y.Z -o` regenerates **CHANGELOG.md** and every
+   non-empty **changelogs/\*.md** for the new tag (the level is explicit;
+   git-cliff's auto-bump is not used). Empty domain renders leave no
+   file.
+3. **Breaking gate:** lists PRs labeled `BREAKING` merged since the last
+   tag (`gh pr list`). If the chosen level is below what breaking changes
+   require, it prints the list and asks for confirmation. Without a
+   usable `gh` (missing or not authenticated) the check is skipped with a
+   notice — verify manually before shipping. No `GITHUB_TOKEN` at all →
+   the recipe stops before touching anything.
+4. Commits `Release vX.Y.Z` and creates the **annotated** tag.
+5. **Never pushes.** The push is the human review step — inspect the
+   release commit, then `git push origin <branch> vX.Y.Z`.
+
+### Bump rules
+
+| Line | Breaking means | Everything else |
+| --- | --- | --- |
+| `0.x` (pre-1.0) | **minor** — `just release minor` (warned if you pick `patch`) | patch; minor for features is fine |
+| `1.0+` | **major** — `just release major` (warned if you pick minor/patch) | minor for features, patch for fixes |
+
+The warning lists the offending PRs and requires an explicit `y` to
+proceed.
+
+## Prereleases — `--pre rc|beta|alpha`
+
+Ship an RC before the stable cut. The level stays explicit — the target
+version is the same bump a stable cut would make, then the next
+prerelease number **of that target version**:
+
+```console
+$ export GITHUB_TOKEN="$(gh auth token)"
+$ just release minor --pre rc      # v0.1.0 → target v0.2.0 → tag v0.2.0-rc.1
+…
+$ just release minor --pre rc      # again: v0.2.0-rc.1 exists → v0.2.0-rc.2
+…
+$ just release minor               # the stable cut: v0.2.0 (folds the RCs)
+```
+
+### What a prerelease publishes — and deliberately does not
+
+| | stable `vX.Y.Z` | prerelease `vX.Y.Z-<pre>.N` |
+| --- | --- | --- |
+| Binaries | GitHub Release assets | run artifacts only (`gh run download <run> -n testorama-<tag>`) |
+| ghcr image | `vX.Y.Z`, `X.Y`, `latest` | `vX.Y.Z-<pre>.N` only — **no promotion**: `latest` never points at an RC |
+| GitHub Release | yes (notes = the folded changelog section) | **none** — no release object for prereleases |
+| Docs deploy | yes | no (prereleases don't churn the public site) |
+
+Why no GitHub Release object: an RC's release *notes* would duplicate
+the changelog section (transient by design — it disappears in the fold
+below), and a Release object would immediately invite `latest`-style
+pointers at a disposable build. Instead the binaries live on the CI run
+(14-day retention, like the `BUILD:cli` PR builds) and the ghcr image
+is the durable install path — `docker run ghcr.io/burgdev/testorama:vX.Y.Z-rc.N`.
+Everything about an RC is findable from the tag and the run; nothing
+needs cleanup at the stable cut.
+
+### Changelog lifecycle: transient sections, fold on stable
+
+Each prerelease gets **its own changelog section** — `## [X.Y.Z-rc.N] -
+date`, diffing against the previous prerelease of the same version —
+with an auto-note directly under the header:
+
+> Pre-release (rc) — not the stable cut; artifacts on the CI run,
+> image tagged vX.Y.Z-rc.N
+
+So RC reviewers see exactly what changed between RCs; nothing is
+overwritten. Because `just release` re-renders the changelog from tags
+every time, git-cliff would keep re-rendering prerelease sections of
+older releases forever — `scripts/changelog-prerelease.py` (run by the
+recipe) applies the lifecycle rules instead:
+
+- **prerelease cut:** keep the target version's prerelease sections
+  (with the note); fold away prerelease sections of every other
+  version (their entries already live in the released stable sections),
+- **stable cut:** fold **all** same-version prerelease sections into the
+  single `## [X.Y.Z]` section — union of entries, deduplicated by PR
+  number — and drop the prerelease sections and their notes. The
+  long-run changelog shows stable sections only; RC sections exist
+  transiently while the RCs iterate.
+
+The stable GitHub Release notes are extracted from that folded
+`CHANGELOG.md` section (release.yml), so they match the changelog
+byte-for-byte and include every RC-era PR.
+
+## What CI publishes — the remote half
+
+Pushing a `vX.Y.Z` (or `vX.Y.Z-<pre>.N`) tag triggers
+`.github/workflows/release.yml`; the `ci` guard classifies the shape
+and the jobs split accordingly:
+
+| Job | stable `vX.Y.Z` | prerelease `vX.Y.Z-<pre>.N` |
+| --- | --- | --- |
+| `tag-guard` → `ci` | `tag-guard` enforces strict `vX.Y.Z` or `vX.Y.Z-(rc\|beta\|alpha).N` (rejecting `v1.2.3-weird` immediately) and reads `scripts/test-heavy.txt`; parallel sharded Tier-2 legs (`ci-checks` + `_web-vitest`, 6 `go-sweep` shards, `go-heavy`, 4 `go-server` shards at `RACE_P=1 RACE_SLOTS=1`, caching off) converge in `ci`, which exports `shape` as the gate for everything below | same |
+| `goreleaser` | Binaries for linux/darwin × amd64/arm64 + windows/amd64 (`tar.gz`, `zip` on windows), `checksums.txt`, and the GitHub Release whose notes are the folded changelog section of `CHANGELOG.md` | — (the `prerelease` job runs instead) |
+| `prerelease` | — | `goreleaser build` of the same 5 targets + `checksums.txt` uploaded to the run as `testorama-<tag>` (14-day retention) — **no GitHub Release object** |
+| `docker` | Multi-arch ghcr.io image tagged `vX.Y.Z`, `X.Y`, `latest` (version injected via `--build-arg`, `testo` symlink included) | ghcr.io image tagged `vX.Y.Z-<pre>.N` only — no `X.Y`/`latest` promotion |
+| `docs` | Docusaurus site → GitHub Pages (own job, pages-scoped permissions) | — (no docs churn on prereleases) |
+
+Every push to `main` **whose merged PR carried `BUILD:docker`**
+additionally refreshes the rolling `edge` image
+(`.github/workflows/docker.yml`; manual fallback: workflow_dispatch
+with the `add_edge` input). Binaries and images report their
+version: `testorama --version` prints the tag on release images and
+`edge-<short sha>` on edge images (ldflags-injected); local builds fall
+back to `dev-<sha>` or `dev`.
+
+## One-time setup
+
+- **Labels** — seed from `.github/labels.yml` (e.g. with
+  `gh label create`, or [crazy-max/ghaction-github-labeler]). `BREAKING`,
+  `INTERNAL` and most `type:*` labels already exist on GitHub; the
+  `domain:*` set, `type:deprecation` and the `BUILD:*` pair still need
+  seeding.
+- **GitHub Pages** — enable *Source: GitHub Actions* in repo Settings →
+  Pages (the docs job uses the actions deployment).
+- **Registry** — nothing: `GITHUB_TOKEN` with `packages: write` pushes to
+  ghcr.io automatically.
+
+Tooling for local releases: [git-cliff] (labels need the GitHub API) and
+optionally `gh` for the breaking-change gate.
+
+### Before the first release
+
+The label→group pipeline has been verified against real labeled merged
+PRs, but this repository itself has no merged PRs yet. After the **first
+labeled PR** merges, sanity-check the grouping before cutting v0.1.0:
+
+```console
+$ export GITHUB_TOKEN="$(gh auth token)"
+$ git-cliff --config .cliff/cliff.toml --unreleased        # type groups + chips
+$ git-cliff --config .cliff/cliff-api.toml --unreleased    # domain filter
+```
+
+[crazy-max/ghaction-github-labeler]: https://github.com/crazy-max/ghaction-github-labeler
+[git-cliff]: https://git-cliff.org
+
+## Alpha policy (until first stable)
+
+- **No schema versioning ceremony**: the published surface is exactly
+  `schemas/config.v1.json` + `config.latest.json`; breaking changes
+  regenerate them in place. No minor snapshots accumulate, no version
+  bumps, no compat promises. (`just release`-time exact snapshots may
+  return post-1.0.)
+- Demo port is 8670 (`DEMO_PORT` overrides); tailscale-style binds need
+  `DEMO_ADDR=0.0.0.0:…` + `TESTORAMA_AUTH_INSECURE_BIND=1`.
+- **Squash-at-quiescence list** (non-bisectable pairs — atomic, fix by
+  squashing when no lane writes): `505b2b8`+`1174160` (event constants),
+  `d5060f0`+`c73dbad` (user WIP pair; ReportSnapshotProp definition
+  split), and the window `7d2e253..c377c21` (streaming swept the verdict
+  junit_test pin two commits before model.Counts.NewFails existed; the
+  verdict commit missed routes_templates + its ~14-file consumer layer,
+  which the mislabeled docs catch-all `c377c21` then absorbed along with
+  a stray streaming IT — every interior tree is red; catch-up #5). Do it
+  at first-release prep at the latest.
+- **Shared-file rule** (catch-up #5 root cause — three entanglement
+  incidents: cfgfile, junit_test, routes_templates/model): lane briefs
+  MUST declare shared-file touchpoints (files another lane's zone owns
+  or that carry another lane's content). Before any pathspec commit,
+  diff every file outside the lane's declared zone and ask whose content
+  it carries; if it's foreign, either stage it with the owner's commit
+  or restore it — never guess. When a lane finishes, its final message
+  must enumerate every touched file including files outside its zone.

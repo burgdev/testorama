@@ -1,0 +1,241 @@
+// export_test.go — the static awesome export's contract (openspec
+// add-offline-report task 4c): the full synthesized file set lands on
+// disk, and the bytes are the SAME bytes the report mount serves — the
+// export IS the mount's data, allure-generate parity with our
+// synthesizer as the single source.
+package offline
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestExportWritesStaticReport: boot → export → every golden data file,
+// per-result documents, attachments, the shell + brand assets; a
+// non-empty destination refuses (generate parity is a fresh dir).
+func TestExportWritesStaticReport(t *testing.T) {
+	s := bootFixture(t)
+	dst := filepath.Join(t.TempDir(), "site")
+	if err := s.Export(context.Background(), dst); err != nil {
+		t.Fatalf("export: %v", err)
+	}
+
+	// the synthesized file set (the golden fetch contract's paths)
+	for _, p := range dataFiles {
+		if _, err := os.Stat(filepath.Join(dst, filepath.FromSlash(p))); err != nil {
+			t.Errorf("export missing %s: %v", p, err)
+		}
+	}
+	// the shell
+	idx, err := os.ReadFile(filepath.Join(dst, "index.html")) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with a constant file name of the report (fix-lint-gosec, R-LG-4)
+	if err != nil {
+		t.Fatalf("index.html: %v", err)
+	}
+	if !strings.Contains(string(idx), "window.allureReportOptions") {
+		t.Fatal("index.html lacks the shell's options boot script")
+	}
+	if strings.Contains(string(idx), "googletagmanager") {
+		t.Fatal("the shell must not carry the CLI template's analytics tags")
+	}
+	// the vendored shell's entrypoints resolve through the manifest
+	js, css := shellEntryPoints(t)
+	for _, a := range []string{js, css, "brand.css"} {
+		if _, err := os.Stat(filepath.Join(dst, a)); err != nil {
+			t.Errorf("export missing shell asset %s: %v", a, err)
+		}
+	}
+	// per-result documents: one per ATTEMPT (the index ids)
+	ids := exportResultIDs(t, dst)
+	n := countFiles(t, filepath.Join(dst, "data", "test-results"))
+	if n != len(ids) {
+		t.Fatalf("test-results files = %d, index ids = %d", n, len(ids))
+	}
+	// attachments (the fixture's png lands under data/attachments)
+	atts := countFiles(t, filepath.Join(dst, "data", "attachments"))
+	if atts < 1 {
+		t.Fatal("no attachment blobs exported")
+	}
+	// summary.json is the CLI-parity root file and carries the counters
+	sum, err := os.ReadFile(filepath.Join(dst, "summary.json")) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with a constant file name of the report (fix-lint-gosec, R-LG-4)
+	if err != nil {
+		t.Fatalf("summary.json: %v", err)
+	}
+	if !strings.Contains(string(sum), "\"total\"") {
+		t.Fatalf("summary.json missing totals: %s", sum)
+	}
+
+	// re-export into the non-empty dir refuses (a polluted folder would
+	// serve stale files next to the new report)
+	if err := s.Export(context.Background(), dst); err == nil {
+		t.Fatal("export into a non-empty dir must refuse")
+	}
+}
+
+// TestExportMatchesReportMount: the export's bytes are the report
+// mount's bytes — one synthesizer, one truth (drift here means the
+// static export silently diverged from the served viewer).
+func TestExportMatchesReportMount(t *testing.T) {
+	s := bootFixture(t)
+	dst := filepath.Join(t.TempDir(), "site")
+	if err := s.Export(context.Background(), dst); err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	ln, err := s.Listen(t.Context())
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+
+	// paths the mount serves relative to its awesome root
+	mount := "/testruns/" + s.TestRun + "/report/awesome/"
+	for _, p := range []string{
+		"summary.json",
+		"widgets/nav.json",
+		"widgets/default/tree.json",
+		"data/history-trend.json",
+	} {
+		resp, err := http.Get(ln.Base + mount + p)
+		if err != nil {
+			t.Fatalf("GET %s: %v", p, err)
+		}
+		served, rerr := io.ReadAll(resp.Body)
+		_ = resp.Body.Close() // a read-side close of a test response: the body was read to its end; the close only releases the connection (fix-lint-gosec, R-LG-2)
+		if rerr != nil || resp.StatusCode != 200 {
+			t.Fatalf("GET %s: status %d err %v", p, resp.StatusCode, rerr)
+		}
+		written, err := os.ReadFile(filepath.Join(dst, filepath.FromSlash(p))) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with p, a name of the report's constant dataFiles list the test itself iterates (fix-lint-gosec, R-LG-4)
+		if err != nil {
+			t.Fatalf("exported %s: %v", p, err)
+		}
+		if string(served) != string(written) {
+			t.Errorf("%s: export bytes differ from the mount's synthesis", p)
+		}
+	}
+
+	// one per-result document: same law, ids from the exported index
+	ids := exportResultIDs(t, dst)
+	if len(ids) == 0 {
+		t.Fatal("no result ids in the exported index")
+	}
+	resp, err := http.Get(ln.Base + mount + "data/test-results/" + ids[0] + ".json")
+	if err != nil {
+		t.Fatalf("GET result doc: %v", err)
+	}
+	served, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close() // a read-side close of a test response: the body was read to its end; the close only releases the connection (fix-lint-gosec, R-LG-2)
+	if resp.StatusCode != 200 {
+		t.Fatalf("result doc status %d", resp.StatusCode)
+	}
+	written, err := os.ReadFile(filepath.Join(dst, "data", "test-results", ids[0]+".json")) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with a result id the export itself wrote (read back from the test's own export) (fix-lint-gosec, R-LG-4)
+	if err != nil || string(served) != string(written) {
+		t.Errorf("result document %s: export differs from the mount", ids[0])
+	}
+
+	// one attachment: the export writes {hash}{ext}; the mount serves
+	// the SAME bytes at both the bare hash and the extended name
+	entries, _ := os.ReadDir(filepath.Join(dst, "data", "attachments"))
+	if len(entries) == 0 {
+		t.Fatal("no exported attachments")
+	}
+	name := entries[0].Name()
+	hash := name
+	if dot := strings.LastIndexByte(name, '.'); dot > 0 {
+		hash = name[:dot]
+	}
+	written, err = os.ReadFile(filepath.Join(dst, "data", "attachments", name)) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with an attachment file name ReadDir listed from that export (fix-lint-gosec, R-LG-4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, variant := range []string{hash, name} {
+		resp, err := http.Get(ln.Base + mount + "data/attachments/" + variant)
+		if err != nil {
+			t.Fatalf("GET attachment %s: %v", variant, err)
+		}
+		served, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close() // a read-side close of a test response: the body was read to its end; the close only releases the connection (fix-lint-gosec, R-LG-2)
+		if resp.StatusCode == 200 && string(served) != string(written) {
+			t.Errorf("attachment %s: export bytes differ from the mount", variant)
+		}
+	}
+}
+
+// --- helpers ----------------------------------------------------------------
+
+// exportResultIDs reads the exported test-results index's ids.
+func exportResultIDs(t *testing.T, dst string) []string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dst, "test-results.json")) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with the constant test-results.json (fix-lint-gosec, R-LG-4)
+	if err != nil {
+		t.Fatalf("test-results.json: %v", err)
+	}
+	var doc struct {
+		TestResults []struct {
+			Uid  string `json:"uid"`
+			Name string `json:"name"`
+		} `json:"testResults"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("decode test-results.json: %v", err)
+	}
+	// the A2 index keys rows by uid/name pair; the FILE names are the
+	// result ids the synthesizer addresses them by (nav.json carries
+	// exactly those).
+	nav, err := os.ReadFile(filepath.Join(dst, "widgets", "nav.json")) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with the constant widgets/nav.json (fix-lint-gosec, R-LG-4)
+	if err != nil {
+		t.Fatalf("nav.json: %v", err)
+	}
+	var ids []string
+	if err := json.Unmarshal(nav, &ids); err != nil {
+		t.Fatalf("decode nav.json: %v", err)
+	}
+	return ids
+}
+
+func countFiles(t *testing.T, dir string) int {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read %s: %v", dir, err)
+	}
+	n := 0
+	for _, e := range entries {
+		if !e.IsDir() {
+			n++
+		}
+	}
+	return n
+}
+
+// shellEntryPoints resolves the vendored manifest's hashed entrypoints.
+func shellEntryPoints(t *testing.T) (js, css string) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "reports", "vendor", "awesome", "manifest.json"))
+	if err != nil {
+		t.Fatalf("vendored manifest: %v", err)
+	}
+	var m struct {
+		MainJS  string `json:"main.js"`
+		MainCSS string `json:"main.css"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m.MainJS, m.MainCSS
+}
+
+// TestParseI64GarbageIsZero pins parseI64's contract (R-LR-5, the
+// explicit discard): "" and garbage answer 0, like the mount's own parse
+// (routes_reports.go), so the Sscanf error carries nothing on this path.
+func TestParseI64GarbageIsZero(t *testing.T) {
+	for in, want := range map[string]int64{"": 0, " 7 ": 7, "v3": 0, "12x": 12, "-4": -4} {
+		if got := parseI64(in); got != want {
+			t.Errorf("parseI64(%q) = %d, want %d", in, got, want)
+		}
+	}
+}

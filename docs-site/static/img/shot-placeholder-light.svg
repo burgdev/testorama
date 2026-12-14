@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-label="Screenshot placeholder: not generated yet">
+  <!-- Committed docs placeholder (openspec add-doc-screenshots): rides a
+       figure while docs/assets/screenshots/<name>-light.png is absent.
+       Regenerate with: just docs screenshots. Light theme. -->
+  <rect width="1440" height="900" fill="#f6f8f8"/>
+  <rect x="1" y="1" width="1438" height="898" fill="none" stroke="#e3e8e8" stroke-width="2"/>
+  <g fill="none" stroke="#cdd5d5" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.9">
+    <!-- camera, lens closed for the not-yet shot -->
+    <rect x="648" y="384" width="144" height="100" rx="14"/>
+    <path d="M684 384l14-22h44l14 22"/>
+    <circle cx="720" cy="434" r="26"/>
+    <path d="M694 404l52 60"/>
+  </g>
+  <text x="720" y="560" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="30" font-weight="600" fill="#46514f">Screenshot not generated yet</text>
+  <text x="720" y="602" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="21" fill="#5f6b6a">just docs screenshots</text>
+  <text x="720" y="640" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="19" fill="#5f6b6a">captures the running demo in both themes</text>
+</svg>
