@@ -10,7 +10,7 @@
 # The SPA is built in-image (webdist stage): web/dist is gitignored, so a
 # fresh checkout cannot satisfy the go:embed all:dist pattern — compose
 # examples, edge images, and release images all build from this one file.
-FROM --platform=$BUILDPLATFORM node:24-alpine AS webdist
+FROM --platform=$BUILDPLATFORM node:26-alpine AS webdist
 WORKDIR /web
 RUN corepack enable
 # layer-cacheable install, then sources + the fresh build + the embed bridge
