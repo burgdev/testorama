@@ -57,6 +57,12 @@ type Options struct {
 	// can accidentally disable the protocol backstop; > 0 = custom cap for
 	// deterministic rate-limit integration tests).
 	MCPSessionRatePerMin int
+	// RemoteImportBatchFiles overrides the streaming batch file cap for
+	// remote imports (<= 0 = default importfmt.DefaultStreamBatchFiles,
+	// 256, fail-safe so a negative value can never activate
+	// importfmt.StreamConfig.unbounded; > 0 = custom batch file count for
+	// deterministic multi-batch failure integration tests).
+	RemoteImportBatchFiles int
 }
 
 // initAuth resolves the auth mode, bootstraps the admin token, builds the

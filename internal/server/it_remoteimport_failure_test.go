@@ -19,6 +19,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/burgdev/testorama/internal/server"
 )
 
 // jsonUnmarshalPayload is one strict decode for the frame helpers.
@@ -33,8 +35,9 @@ func jsonUnmarshalPayload(raw string, v any) error { return json.Unmarshal([]byt
 // (serves everything again), so a re-import of the SAME URL exercises
 // the retry-convergence contract.
 // With the emitter's held-back discipline (a full batch flushes only at
-// the next boundary), 600 files failing after 520 fetches lands exactly
-// batch 1 (256), holds batch 2, and dies assembling batch 3.
+// the next boundary), 58 files with 20-file batches failing after 56
+// fetches lands exactly batch 1 (20), holds batch 2 (20), and dies
+// assembling batch 3 across every legal importfmt concurrency W in [1, 16].
 func failingAfterSource(t *testing.T, dir string, failAfter int64) (*httptest.Server, *int64) {
 	t.Helper()
 	var bodyFetches int64
@@ -81,21 +84,40 @@ func failingAfterSource(t *testing.T, dir string, failAfter int64) (*httptest.Se
 	return srv, &bodyFetches
 }
 
-// TestRemoteImportMidStreamFailureFinalizesRun: batch 1 lands (256
+// TestRemoteImportMidStreamFailureFinalizesRun: batch 1 lands (20
 // files), the source then fails mid-stream — the job reports error, the
 // status carries the run id, and the run is FINISHED (not left live for
 // the 15-minute heartbeat timeout) with the counts of what actually
 // landed. The emitter's held-back discipline (a full batch flushes only
-// at the NEXT boundary) means the failure must strike two batch-widths
-// in: 600 files with fetches failing after 520 lands exactly batch 1
-// (256), holds batch 2, and dies assembling batch 3.
+// at the NEXT boundary, file 2*B+1 = 41) plus orderedPool concurrency
+// W in [1, 16] means failAfter = 56 over 58 files guarantees failing
+// walk-order file k >= 56 - W + 2 >= 42 (batch 1 always lands), while
+// 58 < 3*20 + 1 = 61 makes batch-2 flush impossible during the walk and
+// 58 = 20 + 20 + 18 preserves the 3-batch partial-tail topology.
+// Measured warm (-race, quiet box): 1.40s-1.83s total across both jobs
+// (~0.8s-0.9s per job -> ~65x-75x headroom on the unchanged 60s ceilings).
+// Production 256-file default batching stays pinned by
+// TestRemoteImportStreamingBatches and routes_remoteimport_test.go.
 func TestRemoteImportMidStreamFailureFinalizesRun(t *testing.T) {
 	t.Parallel()
-	e, c := streamingEnv(t, allowPrivateCfg)
+	const (
+		batchFiles = 20
+		totalFiles = 58
+		failAfter  = 56
+	)
+	e := newEnv(t, nil)
+	cfg := importEnvConfig()
+	allowPrivateCfg(cfg)
+	srv := server.NewWithOptions(cfg, e.dbh, e.store, e.svc, nil, server.Options{
+		IPRatePerMin:           -1,
+		RemoteImportBatchFiles: batchFiles,
+	})
+	ts := serveEnv(t, srv)
+	c := importClient{t: t, base: ts.URL, client: e.client}
 	createIdentityProject(t, e, "imp")
 	dir := t.TempDir()
-	genImportResultsDir(t, dir, 600)
-	src, _ := failingAfterSource(t, dir, 520)
+	genImportResultsDir(t, dir, totalFiles)
+	src, _ := failingAfterSource(t, dir, failAfter)
 
 	jobID, _ := enqueueProjectImport(t, c, "imp", `{"url":"`+src.URL+`/"}`)
 	final := projectImportStatus(t, c, "imp", jobID, "error", 60*time.Second)
@@ -112,20 +134,20 @@ func TestRemoteImportMidStreamFailureFinalizesRun(t *testing.T) {
 	// heartbeat timeout.
 	assertRunLifecycle(t, e, "imp", runID, "finished", "implicit-batch")
 
-	// Honest counts: exactly batch 1's 256 results landed (batch 2 was
+	// Honest counts: exactly batch 1's 20 results landed (batch 2 was
 	// still held back, batch 3 never assembled — nothing partial).
 	status, _, body := getJSON(t, e, "/api/v1/projects/imp/testruns/"+runID)
 	if status != 200 {
 		t.Fatalf("run detail: %d %v", status, body)
 	}
 	counters, _ := listData(t, body)["counters"].(map[string]any)
-	if total, _ := counters["total"].(float64); total != 256 {
-		t.Errorf("run counters.total = %v, want 256 (batch 1 landed whole, the rest never committed): %v", counters["total"], counters)
+	if total, _ := counters["total"].(float64); total != batchFiles {
+		t.Errorf("run counters.total = %v, want %d (batch 1 landed whole, the rest never committed): %v", counters["total"], batchFiles, counters)
 	}
 	// The last batch progress frame agrees with the landed state.
 	if last := lastBatchFrameCounts(t, e); last != nil {
-		if imported, _ := last["imported"].(float64); imported != 256 {
-			t.Errorf("last batch frame imported = %v, want 256: %v", imported, last)
+		if imported, _ := last["imported"].(float64); imported != batchFiles {
+			t.Errorf("last batch frame imported = %v, want %d: %v", imported, batchFiles, last)
 		}
 	}
 	// The retry converges on the SAME run once the source heals: a
@@ -142,8 +164,8 @@ func TestRemoteImportMidStreamFailureFinalizesRun(t *testing.T) {
 		t.Fatalf("run detail after re-import: %d %v", status2, body2)
 	}
 	counters2, _ := listData(t, body2)["counters"].(map[string]any)
-	if total, _ := counters2["total"].(float64); total != 600 {
-		t.Errorf("run counters.total after the healed re-import = %v, want 600: %v", counters2["total"], counters2)
+	if total, _ := counters2["total"].(float64); total != totalFiles {
+		t.Errorf("run counters.total after the healed re-import = %v, want %d: %v", counters2["total"], totalFiles, counters2)
 	}
 }
 

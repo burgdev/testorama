@@ -41,13 +41,13 @@ unchanged.
 
 ## 1. Server option & fail-closed batch-size resolver
 
-- [ ] 1.1 Add `RemoteImportBatchFiles int` to `server.Options` in
+- [x] 1.1 Add `RemoteImportBatchFiles int` to `server.Options` in
       `internal/server/middleware_auth.go` with doc comment noting `<= 0`
       defaults fail-safely to `importfmt.DefaultStreamBatchFiles` (`256`,
       never activating `StreamConfig.unbounded`) and `> 0` overrides the
       streaming batch file count for deterministic multi-batch failure
       integration tests.
-- [ ] 1.2 Add `resolveRemoteImportBatchFiles(opt int) int` in
+- [x] 1.2 Add `resolveRemoteImportBatchFiles(opt int) int` in
       `internal/server/routes_remoteimport.go` (`if opt > 0 { return opt };
       return importfmt.DefaultStreamBatchFiles`) and pass
       `importfmt.StreamConfig{BatchFiles: resolveRemoteImportBatchFiles(s.opt.RemoteImportBatchFiles)}`
@@ -55,7 +55,7 @@ unchanged.
 
 ## 2. Unit pins, AST production-caller guard & failure-test fixture
 
-- [ ] 2.1 Add `internal/server/routes_remoteimport_test.go` (`package server`)
+- [x] 2.1 Add `internal/server/routes_remoteimport_test.go` (`package server`)
       implementing parallel-safe `P1`
       (`TestRemoteImportBatchFilesDefaultZeroAndNegativeUse256`: asserts
       `DefaultStreamBatchFiles == 256`, `resolveRemoteImportBatchFiles`
@@ -68,7 +68,7 @@ unchanged.
       `go.mod`, `>= 100` files, and both production `NewWithOptions`
       call sites `cmd/testorama-srv/serve.go` and
       `internal/commands/full/serve.go` were scanned).
-- [ ] 2.2 Update `TestRemoteImportMidStreamFailureFinalizesRun` in
+- [x] 2.2 Update `TestRemoteImportMidStreamFailureFinalizesRun` in
       `internal/server/it_remoteimport_failure_test.go` to construct its
       server with `server.Options{IPRatePerMin: -1, RemoteImportBatchFiles: 20}`,
       generate `58` result files, set `failAfter = 56`, update expected
@@ -81,10 +81,10 @@ unchanged.
 
 ## 3. Mutation verification & lane gates
 
-- [ ] 3.1 Verify every named mutant (`M1a`, `M1b`, `M2a`, `M2b`, `M3a`,
+- [x] 3.1 Verify every named mutant (`M1a`, `M1b`, `M2a`, `M2b`, `M3a`,
       `M3b`, `M3c`, `M3d`, `M4`) deterministically reds its pin in scratch
       edits and restore cleanly.
-- [ ] 3.2 Run focused tests via the devtool (no raw `go test`, no nested
+- [x] 3.2 Run focused tests via the devtool (no raw `go test`, no nested
       `compile-slot.sh`; `TMPDIR="$HOME/.tmp-ci"`):
       - `just dev test '^(TestRemoteImportBatchFiles|TestRemoteImportMidStreamFailureFinalizesRun|TestRemoteImportFailureZeroBatchesStaysAbsent|TestRemoteImportStreamingBatches)$' ./internal/server`
       - Scratch concurrency legs setting `cfg.Imports.Concurrency = 16` and

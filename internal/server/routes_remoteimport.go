@@ -751,6 +751,17 @@ func (s *Server) ssrfEnvelope(err error) *ingest.APIError {
 	return &ingest.APIError{Status: 400, Code: "ssrf-refused", Message: err.Error()}
 }
 
+// resolveRemoteImportBatchFiles returns the effective streaming batch
+// file cap for remote imports: any non-positive option fails safely to
+// importfmt.DefaultStreamBatchFiles (256), preventing a negative value
+// from activating importfmt.StreamConfig's unbounded collector mode.
+func resolveRemoteImportBatchFiles(opt int) int {
+	if opt > 0 {
+		return opt
+	}
+	return importfmt.DefaultStreamBatchFiles
+}
+
 // runRemoteImport is the job Run: guarded fetch → classify → import →
 // the EXISTING idempotent ingest (same path as every other transport,
 // D6) → optional report snapshot → terminal state + events. The returned
@@ -1009,7 +1020,10 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 				"results": resultsSoFar})
 			return nil
 		}
-		out, ierr := importfmt.StreamFormat(ctx, format, loc, opts, importfmt.StreamConfig{}, nil, sink)
+		streamCfg := importfmt.StreamConfig{
+			BatchFiles: resolveRemoteImportBatchFiles(s.opt.RemoteImportBatchFiles),
+		}
+		out, ierr := importfmt.StreamFormat(ctx, format, loc, opts, streamCfg, nil, sink)
 		if ierr != nil {
 			// Mid-stream failure with ≥1 landed batch (locked-517 incident's
 			// orphaned live run): finalize the run NOW with what landed — the
