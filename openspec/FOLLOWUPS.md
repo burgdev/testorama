@@ -38084,3 +38084,247 @@ HEAD now and starting the single final committed-tree train `precut9`
 (port 8989, all three visual cell files quoted cleanly + journeys +
 whole web unit suite + lint + `TZ=UTC` Tier 1/2/web battery) on this
 exact HEAD. Demo on `:8670` held until `precut9` is green (A17).
+
+## Beat (HELD, Dec 14, ~03:15): PRECUT9 FINISHED WITH 2 SERVER-SHARD FAILURES ON dce577be -> BOTH DIAGNOSED (1 PRODUCT CONCURRENCY BUG, 1 TEST MECHANICS DEFECT) -> TWO MEASURE+SPEC LANES OPENED IN PARALLEL
+
+PRECUT9 (`dce577be`, port 8989, completed 01:53): ALL builds, all 3
+visual cell suites (`a11y`, `keyViews`, `styleguide`), ALL journeys,
+324/324 web unit files (`5,378 passed | 1 skipped`), `token-lint`,
+`vocab`, `zones`, `validate` (29/29 specs), `lint`, `tz-utc-tier1`
+(`0 fails`), and `tz-utc-web-unit` (`324/324`) ALL GREEN (`rc=0`).
+`tz-utc-battery` returned `rc=1` (62 ok, 2 FAIL in `internal/server`
+shards 3/4 and 4/4). Both proved PASS alone under `-race` (`15.48s`
+total), and root-caused by reading:
+1. **PRODUCT CONCURRENCY BUG (`fix-notify-router-pass-serialize`):**
+   `TestJSDetectorContractIT/lifecycle` saw 2 owner routing rows (want 1)
+   and 2 developer skips (want 1). `routes_notify.go` starts background
+   job `notify.route` (`RunOnStart: true`) calling `n.router.Pass(ctx)`
+   while 3 ITs (`it_detectors_test.go`, `it_notify_isolation_test.go`,
+   `it_visibility_test.go`) call `e.srv.NotifyRouter().Pass(...)`
+   directly; `(*notify.Router).Pass` (`internal/notify/router.go`) has
+   no mutex, so overlapping passes read the same cursor, tail the same
+   events, and double-deliver/double-audit every event.
+2. **TEST MECHANICS DEFECT (`fix-remoteimport-failure-batch-size`):**
+   `TestRemoteImportMidStreamFailureFinalizesRun` timed out at 65.42s
+   (523/600 files fetched under 4-shard `-race` load; 14.38s alone =
+   4.17x headroom under 60s) because `routes_remoteimport.go` hardcodes
+   `importfmt.StreamConfig{}` (`DefaultStreamBatchFiles = 256`), forcing
+   the test to fetch 600 HTTP files to cross two batch boundaries.
+   Pattern matches Batch 5's `server.Options.MCPSessionRatePerMin`
+   (optional test-only batch-size knob, `<= 0` -> 256 unchanged, 60s
+   ceiling never widened).
+
+Per owner's standing order ("Fix the open issues first ..") and A16/A17,
+holding demo rebuild and merge-ready call; opened two disjoint-zone
+measure+spec lanes on GLM-5.4 (`fix-notify-router-pass-serialize` and
+`fix-remoteimport-failure-batch-size`). Holding ledger push over green
+PR #1 `dce577be`.
+
+## Beat (HELD, Dec 14, ~03:22): NOTIFY ROUTER SPEC COMPLETE (`2b15fab6`) WITH 5/5 BARRIER PROOF ACROSS PASS + ALL THREE FLUSHES -> ROUND 1 SPEC REVIEW OPENED
+
+MEASURE & SPEC (`f76dc83a`, clone `~/.tmp-ci/notify-pass-spec` @
+`2b15fab6`, 4 spec files, `design.md` 70 lines, 0 `web/src`, 0
+migrations): deterministic barrier probe proved 5/5 (100%)
+`Pass` vs `Pass` double-delivery/double-skip (`deliverCalls=2
+auditSent=2 auditSkipped=2`) AND double-delivery on `FlushDaily` vs
+`FlushDaily`, `Pass` vs `FlushDaily`, `FlushPerRun` vs `FlushPerRun`,
+and `FlushHeld` vs `FlushHeld`. Caught self-deadlock trap (`Pass` must
+call unlocked `flushBatches` while holding `passMu`); confirmed lock-order
+and re-entrancy safety across `store`, `deliverer`, `audit`, `Visible`.
+Delta on `integrations :: Notification router over the canonical outbox`
+checked (`rc=0`, 0 `CHECK FAILED`, 0 lost words); strict validate,
+vocab, org-scope, layout, typos all `rc=0`. Round 1 spec review opened
+on GLM-5.4 (`f76dc83a` parked).
+
+## Beat (HELD, Dec 14, ~03:25): REMOTE-IMPORT FAILURE BATCH-SIZE SPEC COMPLETE (`f00ba134`) WITH 40-TEST SWEEP & CONCURRENCY PROOF -> ROUND 1 SPEC REVIEW OPENED
+
+MEASURE & SPEC (`13454aec`, clone `~/.tmp-ci/ri-batch-spec` @
+`f00ba134`, 4 spec files, `design.md` 74 lines, 0 `web/src`, 0
+migrations): swept all 40 `TestRemoteImport*` tests under `-race`
+(`TestRemoteImportMidStreamFailureFinalizesRun` was the lone tight
+headroom test at 3.7x–4.2x; `TestRemoteImportStreamingBatches` 28.2x
+and `TestRemoteImportIdentityExecutorDerived` 45.2x keep default 256
+batching). Caught `StreamConfig.unbounded()` `< 0` nuance (normalizing
+`<= 0` -> `256` fails closed to streaming) and `orderedPool`
+concurrency bound (`(B=20, N=58, failAfter=56)` proved deterministic
+across all `W` in `[1, 16]`; 13/13 live `-race` probe in ~1.58s total
+= ~75x per-job headroom under unchanged 60s ceilings). Delta on
+`test-strategy` checked (`rc=0`, 0 `CHECK FAILED`, 0 lost words);
+strict validate, vocab, org-scope, typos all `rc=0`. Round 1 spec
+review opened on GLM-5.4 (`13454aec` parked).
+
+## Beat (HELD, Dec 14, ~03:32): NOTIFY ROUTER SPEC R1 FIX-FIRST (root cause, zero-deadlock & delta purity confirmed; 4 defects D1–D4 -> fix pass sent to f76dc83a)
+
+NOTIFY ROUTER SPEC R1 (`e785db3a`, GLM-5.4, `_work/briefs/spec-review-fix-notify-router-pass-serialize.round1-prereview-glm54.md`):
+FIX-FIRST (4 defects). Root cause, acyclic lock graph, plain `sync.Mutex`
+vs `ctx`-cancellation ruling, and purely behavioural `integrations` delta
+(`rc=0`, 0 lost words) all CONFIRMED. Four defects dispatched to parked
+`f76dc83a`: D1 specify non-deadlocking holder-gate barrier handshake across
+P1/P3/P4 (with plain `sync.Mutex` ruling in `design.md`); D2 fix nonexistent
+`TestNotifyVisibility` -> `TestVisibilityNotifyDeliveryIT`; D3 use
+`./devtool test` in `tasks.md` §3.2 and restore `-race` on `lifecycle -count=10`;
+D4 drop ghost `flushDailyLocked` + text alignment. Reviewer `e785db3a`
+archived.
+
+## Beat (HELD, Dec 14, ~03:56): REMOTE-IMPORT SPEC R1 FIX-FIRST (math, fail-safe & delta confirmed; 3 defects D1–D3 -> fix pass to 13454aec); NOTIFY ROUTER SPEC FIX PASS DONE (`a1aaa045`) -> ROUND 2 OPENED
+
+REMOTE-IMPORT SPEC R1 (`59afe266`, GLM-5.4, `_work/briefs/spec-review-fix-remoteimport-failure-batch-size.round1-prereview-glm54.md`):
+FIX-FIRST (3 defects). `(B=20, N=58, failAfter=56)` math across all `W`
+in `[1, 16]`, `<= 0 -> 256` fail-safe, 40-test sibling audit, and
+`test-strategy` delta (`rc=0`, 0 lost words — zero delta edits needed)
+all CONFIRMED. Three defects sent to parked `13454aec`: D1
+`TESTORAMA_IMPORT_CONCURRENCY` is a no-op when `importEnvConfig` sets
+`Concurrency = 6` -> verify `W=16`/`W=1` via `cfg.Imports.Concurrency`;
+D2 make `M3c` deterministic (`failAfter = 20`) and add retry-convergence
+mutant `M3d` (`assignedImportRef`); D3 use `just dev test` in `tasks.md`
+§3.2 instead of raw `go test`. Reviewer `59afe266` archived.
+
+NOTIFY ROUTER SPEC FIX PASS (`f76dc83a`, `notify-pass-spec` @ `a1aaa045`):
+all four R1 defects (D1–D4) closed; `design.md` 73 lines; `build-deltas.py
+--check` `rc=0` (0 lost words), `openspec validate --strict`, vocab,
+org-scope, layout, typos all `rc=0`. Round 2 re-check opened (GLM-5.4
+fallback, A5 reads only fixed spots).
+
+## Beat (HELD, Dec 14, ~04:01): NOTIFY ROUTER SPEC R2 APPROVED AND LANDED (3840950d) -> IMPLEMENTATION DISPATCHED TO f76dc83a
+
+NOTIFY ROUTER SPEC R2 (`7badb8af`, GLM-5.4, `_work/briefs/spec-review-fix-notify-router-pass-serialize.round2-prereview-glm54.md`):
+APPROVED (0 defects, 0 folds). D1–D4 verified closed; rooted
+`build-deltas.py --check` `rc=0` (0 lost words); strict validate,
+vocab, org-scope, typos all `rc=0`; A4 (`design.md` 73 lines, 0 `:line`),
+A18 (0 `web/src`). Reviewer `7badb8af` archived. Spec landed locally
+at `3840950d` (holding push until both implementations land).
+Implementation dispatched to `f76dc83a` on branch `notify-pass-impl`.
+
+## Beat (HELD, Dec 14, ~04:05): REMOTE-IMPORT SPEC FIX PASS DONE (`ca694740`, live W∈{6,16,1} probe 9/9 PASS) -> ROUND 2 SPEC RE-CHECK OPENED
+
+REMOTE-IMPORT SPEC FIX PASS (`13454aec`, `ri-batch-spec` @ `ca694740`):
+closed all three R1 defects (D1–D3), including live `-race` re-probe
+with `cfg.Imports.Concurrency ∈ {6, 16, 1}` (9/9 PASS, 1.56s–1.83s
+warm), deterministic `M3c` (`failAfter = 20`) + `M3d` (`assignedImportRef`),
+and `just dev test`/`just dev lint` in `tasks.md`; `design.md` 77 lines;
+`build-deltas.py --check` `rc=0` (0 lost words), strict validate, vocab,
+org-scope, typos all `rc=0`. Round 2 re-check opened (GLM-5.4 fallback,
+A5 reads only fixed spots; `13454aec` parked).
+
+## Beat (HELD, Dec 14, ~04:08): REMOTE-IMPORT SPEC R2 APPROVED AND LANDED (3e6b9784) -> IMPLEMENTATION DISPATCHED TO 13454aec
+
+REMOTE-IMPORT SPEC R2 (`7ad5dcea`, GLM-5.4, `_work/briefs/spec-review-fix-remoteimport-failure-batch-size.round2-prereview-glm54.md`):
+APPROVED (0 defects, 0 folds). D1–D3 verified closed; rooted
+`build-deltas.py --check` `rc=0` (0 lost words); strict validate,
+vocab, org-scope, typos all `rc=0`; A4 (`design.md` 77 lines, 0 `:line`),
+A18 (0 `web/src`). Reviewer `7ad5dcea` archived. Spec landed locally
+at `3e6b9784` (holding push until both implementations land).
+Implementation dispatched to `13454aec` on branch `ri-batch-impl`.
+
+## Beat (HELD, Dec 14, ~04:22): REMOTE-IMPORT FAILURE BATCH-SIZE IMPLEMENTATION LANDED LOCALLY (`754f43bf`, 9/9 mutants killed, stress rig 99% CPU PASS) -> FRESH-CONTEXT CODE REVIEW OPENED
+
+IMPLEMENTATION (`13454aec`, `ri-batch-impl` @ `0141c7f4`, landed locally
+at `754f43bf`, 5 files, 0 `web/src`, 0 migrations, 0 new `//nolint`):
+`server.Options.RemoteImportBatchFiles` + `resolveRemoteImportBatchFiles`
+(`<= 0 -> 256`, never `StreamConfig.unbounded()`); `P1`/`P2` in
+`routes_remoteimport_test.go`; `TestRemoteImportMidStreamFailureFinalizesRun`
+at `(B=20, N=58, failAfter=56)` keeping both 60s ceilings unchanged and
+default-256 tests untouched. 9/9 mutants RED and restored; `W=16` and
+`W=1` 3/3 PASS each (`1.80s–2.13s` warm); 20-hog CPU stress rig (`99%`
+CPU, load `18.28`) PASS (`~12s` both jobs); lane `./devtool lint` 0
+issues. Master landing gates (`gofmt`, `go vet`, focused `-race`,
+rooted `build-deltas.py --check` `rc=0` with 0 lost words, strict
+validate, vocab, org-scope, typos) ALL GREEN. Fresh-context code review
+opened (GLM-5.4; `13454aec` parked per A7).
+
+## Beat (HELD, Dec 14, ~04:28): NOTIFY ROUTER IMPLEMENTATION LANDED LOCALLY (`8a46f61b`, 8/8 mutants killed, 10/10 lifecycle -race PASS) -> FRESH-CONTEXT CODE REVIEW OPENED
+
+IMPLEMENTATION (`f76dc83a`, `notify-pass-impl` @ `e5d0e27a`, landed
+locally at `8a46f61b`, 3 files, 0 `routes_notify.go`, 0 `web/src`, 0
+migrations, 0 `//nolint`): unexported `passMu sync.Mutex` on
+`notify.Router` locking `Pass`, `FlushPerRun`, `FlushHeld`, `FlushDaily`
+(`Pass` calling unlocked `flushBatches`); P1–P5 non-deadlocking
+holder-gate barrier pins in `router_serialize_test.go`. All 8/8 mutants
+(`M1`, `M2a`, `M2b`, `M3`, `M4a`, `M4b`, `M5a`, `M5b`) RED and restored;
+full `internal/notify` `-race` PASS (`183.5s`);
+`TestJSDetectorContractIT/lifecycle -count=10` `-race` 10/10 PASS;
+`TestVisibilityNotifyDeliveryIT` + notify isolation ITs `-race` PASS;
+lane `./devtool lint` 0 issues. Master landing gates (`gofmt`, `go vet`,
+notify serialize `-race`, `lifecycle` x3 `-race`, rooted
+`build-deltas.py --check` `rc=0` with 0 lost words, strict validate,
+vocab, org-scope, typos) ALL GREEN. Fresh-context code review opened
+(GLM-5.4; `f76dc83a` parked per A7).
+
+## Beat (HELD, Dec 14, ~04:36): REMOTE-IMPORT FAILURE BATCH-SIZE CODE REVIEW APPROVED (9/9 mutants killed, 0 defects, 0 folds; lanes archived)
+
+REMOTE-IMPORT CODE REVIEW (`fbd2c39d`, GLM-5.4, `_work/briefs/code-review-fix-remoteimport-failure-batch-size.prereview-glm54.md`):
+APPROVED (0 defects, 0 folds). 9/9 mutants independently replayed RED
+on landed `754f43bf` (`M1a`–`M4`, plus bonus `M2b-empty-tree`); focused
+`-race` baseline PASS (`13.3s`); `<= 0 -> 256` fail-safe, zero prod
+callers, `(B=20, N=58, failAfter=56)` math for all `W ∈ [1, 16]`,
+default-256 tests & 60s ceilings untouched, and rooted `build-deltas.py
+--check` (`rc=0`, 0 lost words) all verified. Reviewer `fbd2c39d` and
+implementer `13454aec` archived. Awaiting `30102ed8` (notify router
+code review).
+
+## Beat (HELD, Dec 14, ~04:41): NOTIFY ROUTER CODE REVIEW FIX-FIRST (0 product defects; 1 harness defect D1 in `goroutineParkedOnMutex` -> fix round sent to parked f76dc83a)
+
+NOTIFY ROUTER CODE REVIEW (`30102ed8`, GLM-5.4, `_work/briefs/code-review-fix-notify-router-pass-serialize.prereview-glm54.md`):
+FIX-FIRST (0 product defects in `internal/notify/router.go`; 1 test-harness
+defect D1). Because `passMu` is at offset 0 of `notify.Router` (`&r.passMu == r`),
+`goroutineParkedOnMutex` (`router_serialize_test.go`) scanned the whole
+stack block with `strings.Contains(block, addr)` and falsely matched
+`modernc.org/sqlite.(*conn).malloc` waiting on another mutex while
+`(*Router).FlushDaily(addr, ...)` sat lower on the stack — letting
+`Pass_then_FlushDaily` pass under `M3 -count=3`. Fix: match `addr` only
+on a `(*Mutex).lockSlow(` or `(*Mutex).Lock(` line (verified by reviewer:
+`M3 -count=5` -> 15/15 RED, 0 passes). Reviewer `30102ed8` archived;
+fix round sent to parked `f76dc83a` (A7).
+
+## Beat (HELD, Dec 14, ~04:49): NOTIFY ROUTER D1 FIX LANDED LOCALLY (6aa8bb4a, M3 -count=5 15/15 RED) -> ROUND 2 CODE RE-CHECK OPENED
+
+FIX ROUND (`f76dc83a`, `notify-pass-impl` @ `ba4ce8b4`, landed locally
+at `6aa8bb4a`, 1 file `internal/notify/router_serialize_test.go`):
+extracted `stackDumpParkedOnMutex(dump, addr string) bool` matching
+`addr` strictly on `(*Mutex).lockSlow(` / `(*Mutex).Lock(` frames +
+unit pin `TestStackDumpParkedOnMutexRejectsLowerFramePointer`. Lane
+`M3 -count=5`: 15/15 subtests RED, 0 passes (`Pass_then_FlushDaily`
+5/5 RED); baseline `-race` PASS (`6.4s`); `./devtool lint` 0 issues;
+master landing gates ALL GREEN. Round 2 code re-check opened (GLM-5.4
+fallback; `f76dc83a` parked).
+
+## Beat (HELD, Dec 14, ~04:55): NOTIFY ROUTER CODE REVIEW R2 APPROVED (M3 -count=5 15/15 RED, 0 folds; lanes archived) -> A19 CLAUDE BATCHED CONFIRMATION OPENED FOR THE TWO PRECUT9 FIXES
+
+NOTIFY ROUTER CODE REVIEW R2 (`cc8194c3`, GLM-5.4, `_work/briefs/code-review-fix-notify-router-pass-serialize.round2-prereview-glm54.md`):
+APPROVED (0 defects, 0 folds). Verified `stackDumpParkedOnMutex` frame
+isolation and `TestStackDumpParkedOnMutexRejectsLowerFramePointer`;
+`M3 -count=5` independently replayed **15/15 subtests RED, 0 passes**
+(`Pass_then_FlushDaily` 5/5 RED); baseline `-race` PASS (`6.44s`),
+rooted `build-deltas.py --check` `rc=0` (0 lost words), strict validate,
+vocab, typos, gofmt, go vet ALL GREEN. Reviewer `cc8194c3` and
+implementer `f76dc83a` archived (0 GLM lanes remaining).
+
+Opened ONE batched Claude confirmation (A19: Opus 5.5 on specs/deltas/
+rulings + Sonnet 5.5 on code/mutants; A18 zero `web/src`) on `6aa8bb4a`
+for `fix-notify-router-pass-serialize` and
+`fix-remoteimport-failure-batch-size` before archiving and running the
+final committed-tree train `precut10`.
+
+## Beat (05:00, Dec 14): CLAUDE OAUTH EXPIRED (confirmation of the 2 precut9 fixes queued for owner re-auth); BOTH PRECUT9 FIXES ARCHIVED (6af0fa91; 0 open changes, 39 archived since Dec 10); PUSHED TO PR #1 AND FINAL TRAIN precut10 STARTED ON FINAL HEAD
+
+CLAUDE AUTH EXPIRY: Both A19 confirmers (`7a4f0b65` Opus 5.5,
+`ff765dad` Sonnet 5.5) errored immediately with `Failed to authenticate:
+this login reached its time limit and cannot be renewed. Run claude auth
+login`. Both errored lanes archived (0 subagents remaining). Per owner's
+standing GLM fallback ruling, both changes already passed full
+independent GLM-5.4 spec R1+R2 and fresh-context code review (8/8 + 9/9
+mutants killed, R2 re-check 15/15 `M3 -count=5`, 99% CPU stress rig,
+0 defects, 0 folds); their Claude batched confirmation is queued
+alongside the remaining wave once the owner runs `claude auth login`.
+
+ARCHIVES & FINAL TRAIN: Verified both rooted assemblers (`rc=0`, 0
+`CHECK FAILED`, 0 lost words), `openspec validate --all --strict`,
+vocab, layout, typos, and `./devtool lint` (ALL GREEN); archived
+`fix-notify-router-pass-serialize` and
+`fix-remoteimport-failure-batch-size` (`6af0fa91`: 0 open changes
+left in `openspec/changes/`; 29/29 main specs strictly valid; 39
+archived since Dec 10). Pushing final archived HEAD to PR #1 and
+starting final committed-tree train `precut10` (port 8990, all three
+visual cell suites, journeys, 324 web unit specs, static gates, lint,
+and full `TZ=UTC` Tier 1/2/web battery) on this exact HEAD. Demo on
+`:8670` held until `precut10` finishes green (A17).
