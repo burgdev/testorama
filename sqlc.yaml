@@ -73,6 +73,7 @@ sql:
       - "internal/db/migrations/00058_async_detector_substrate.sqlite.sql"
       - "internal/db/migrations/00059_js_detectors.sqlite.sql"
       - "internal/db/migrations/00060_plugin_rules.sql"
+      - "internal/db/migrations/00061_outbox_random_id_repair.sqlite.sql"
     queries: "internal/db/queries"
     gen:
       go:

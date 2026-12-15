@@ -13,9 +13,11 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +34,7 @@ type notifyIsoEnv struct {
 	uid            string // login user with viewer role in proj-a only
 	userToken      string
 	mintViewerKey  func(t *testing.T, projects []string) (id, token string)
+	evSeq          *ids.EventSequencer // ONE for the env: outbox ids monotonic in mint order
 	insertOutboxEv func(t *testing.T, eventType, project, run string) string
 	passRouter     func(t *testing.T, goal func() bool)
 }
@@ -79,9 +82,16 @@ func bootNotifyIsoEnv(t *testing.T) *notifyIsoEnv {
 		waitFor(t, 5*time.Second, "router audit rows flushed", goal)
 	}
 	n.passRouter = passRouterFn
+	// The outbox id law (fix-outbox-random-id-strand): the notify tail is
+	// id-ordered and its cursor is the last routed id, so a later insert
+	// must never sort below an earlier one. The fixture mints in mint order
+	// as production does — ONE sequencer for the whole env (a sequencer per
+	// call is the same-millisecond coin again), so a registry pass landing
+	// between two inserts routes the first and still tails the second.
+	n.evSeq = ids.NewEventSequencer()
 	n.insertOutboxEv = func(t *testing.T, eventType, project, run string) string {
 		t.Helper()
-		id := ids.New()
+		id := n.evSeq.Next()
 		if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
 			`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
 			 VALUES (?, ?, ?, ?, 'system', '{"verdict":"failed"}', ?)`),
@@ -382,7 +392,14 @@ func TestNotifyRunLessUserBoundary(t *testing.T) {
 	sub, _ := out["data"].(map[string]any)
 	subID, _ := sub["id"].(string)
 
-	own := n.insertOutboxEv(t, "defect.created", "proj-a", "")     // own project: passes
+	own := n.insertOutboxEv(t, "defect.created", "proj-a", "") // own project: passes
+	// The interleaving that flaked (fix-outbox-random-id-strand), as a leg:
+	// a registry pass landing between the two inserts routes `own` first;
+	// the fixture's mint-ordered ids guarantee the later `foreign` still
+	// sorts after the cursor, whichever pass routes first.
+	n.passRouter(t, func() bool {
+		return n.auditCountQuiet(t, subID, own, "notify.refused", "notify.sent", "notify.failed") > 0
+	})
 	foreign := n.insertOutboxEv(t, "defect.created", "proj-b", "") // in-org: passes too
 	// add-rbac-model: the audience user is an org MEMBER (the viewer
 	// floor) — the pre-RBAC project boundary (proj-a viewer never sees
@@ -401,5 +418,45 @@ func TestNotifyRunLessUserBoundary(t *testing.T) {
 	}
 	if c := n.auditCount(t, subID, foreign, "notify.refused", "notify.sent", "notify.failed"); c == 0 {
 		t.Error("in-org foreign run-less event never reached the channel layer (org members see every org project)")
+	}
+}
+
+// TestNotifyIsoOutboxIdsMintOrdered (fix-outbox-random-id-strand, P1): the
+// fixture's outbox ids are minted in mint order by ONE sequencer per env —
+// the notify tail is id-ordered behind the last routed id, so a later insert
+// must never sort below an earlier one. The nonce (hex 12 to 24) shared by
+// all 64 ids and the counter (hex 24 to 32) running 1 to 64 are the
+// sequencer's contract itself: they kill "ids.NewEvent() per insert" and "a
+// fresh sequencer per call" by construction, not by the same-millisecond coin.
+func TestNotifyIsoOutboxIdsMintOrdered(t *testing.T) {
+	t.Parallel()
+	n := bootNotifyIsoEnv(t)
+	before := time.Now().Add(-24 * time.Hour).UnixMilli()
+	ids64 := make([]string, 64)
+	for i := range ids64 {
+		ids64[i] = n.insertOutboxEv(t, "defect.created", "proj-a", "")
+	}
+	after := time.Now().Add(24 * time.Hour).UnixMilli()
+	var prev, nonce string
+	for i, id := range ids64 {
+		if len(id) != 32 || strings.ToLower(id) != id {
+			t.Fatalf("id %d: %q is not 32 lower-case hex chars", i, id)
+		}
+		ms, err := strconv.ParseInt(id[:12], 16, 64)
+		if err != nil || ms < before || ms > after {
+			t.Fatalf("id %d: %q prefix is not a mint-time millisecond (ms=%d, want [%d, %d], err=%v)", i, id, ms, before, after, err)
+		}
+		if i > 0 && prev >= id {
+			t.Fatalf("ids not increasing in mint order at %d: %q >= %q", i, prev, id)
+		}
+		if i == 0 {
+			nonce = id[12:24]
+		} else if id[12:24] != nonce {
+			t.Fatalf("id %d: nonce %s differs from the first id's %s — the ids are not minted by ONE sequencer", i, id[12:24], nonce)
+		}
+		if got, want := id[24:], fmt.Sprintf("%08x", i+1); got != want {
+			t.Fatalf("id %d: counter %s, want %s — not one sequencer's %d-th id", i, got, want, i+1)
+		}
+		prev = id
 	}
 }
