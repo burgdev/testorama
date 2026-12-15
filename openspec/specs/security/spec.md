@@ -1143,7 +1143,10 @@ and gate normally (`openspec fix-ci-gates-alpha`).
 - **WHEN** a dependency publishes a new version one hour before
   `just web install`
 - **THEN** pnpm resolves the previous version, and Dependabot proposes
-  the new one once it is older than the minimum release age
+  the new one once it is older than the minimum release age (a minor
+  or a patch: `dependabot.yml` ignores `version-update:semver-major`
+  for npm, so a major is a deliberate change; a security update is
+  never held back)
 
 #### Scenario: Fork replace
 - **WHEN** a change adds `replace example.com/x => github.com/someone/x-fork`
