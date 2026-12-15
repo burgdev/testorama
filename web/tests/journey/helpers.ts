@@ -117,15 +117,30 @@ export interface AnchorRun {
   title?: string
 }
 
-/** THE NAMED ERROR of `firstRunWithResults`: the listing it was given
- *  holds no testrun with results. `tried` carries the walk's order. */
+/** THE NAMED ERROR of `firstRunWithResults`: no listed run served the
+ *  need it was given (and no stated precondition was offered). `tried`
+ *  carries the walk's order. */
 export class NoRunWithResultsError extends Error {
   constructor(readonly tried: readonly string[]) {
     super(
-      `none of the ${tried.length} listed testruns has results (tried, the preferred first and each group in listing order: ${tried.join('; ') || 'none listed'})`,
+      `none of the ${tried.length} listed testruns has a usable result (tried, the preferred first and each group in listing order: ${tried.join('; ') || 'none listed'})`,
     )
     this.name = 'NoRunWithResultsError'
   }
+}
+
+/** What a result must BE for the cells that read it, and the road taken
+ *  when no listed run offers one. */
+export interface AnchorNeed<T extends AnchorRun, R> {
+  /** whether `result` of `run` serves the cells' need; absent, any result
+   *  does. Read once per result, in listing order, until the first that
+   *  serves. */
+  serves?: (run: T, result: R) => boolean | Promise<boolean>
+  /** THE STATED PRECONDITION (the journey-battery law: "state the world
+   *  it needs in its own setup … and set it"): called when NO listed run
+   *  serves the need — the setup makes the world it needs itself and
+   *  answers the anchor. Absent, the walk throws instead. */
+  state?: () => Promise<{ run: T; results: readonly R[]; result: R }>
 }
 
 /** THE ANCHOR CHOICE of a setup that needs a testrun WITH results
@@ -141,19 +156,25 @@ export class NoRunWithResultsError extends Error {
  *
  *  The choice: the runs `prefer` names first, then the rest, each group
  *  in listing order (the preference never reorders inside a group and
- *  never reaches past the window it is given); the first run whose
- *  results are non-empty wins, returned with the results it was read
- *  by (`listResults` runs once per run whatever the walk asks). Every
- *  run empty: `NoRunWithResultsError` — never a silent empty pick.
+ *  never reaches past the window it is given); within a run its results
+ *  in listing order; the first result that serves `need.serves` wins
+ *  ("has results" when the need names nothing more), returned with its
+ *  run, that result and the results it was read by (`listResults` runs
+ *  once per run whatever the walk asks). No run serving: `need.state`
+ *  when the setup states its own precondition, else
+ *  `NoRunWithResultsError` — never a silent empty pick.
  *
- *  Mutant (the change's M2): a return of the first run regardless of
- *  its results reds `tests/journeyAnchorRun.spec.ts` and, with the
- *  newest run empty, the journey's setup. */
+ *  Mutant (the change's M2): a return of the first run regardless of its
+ *  results reds `tests/journeyAnchorRun.spec.ts` and, with the newest
+ *  run empty, the journey's setup. Mutant (M4): the acceptance back to
+ *  "has results" reds the spec's need cells and the journey's compare
+ *  cell where the newest runs hold first attempts only. */
 export async function firstRunWithResults<T extends AnchorRun, R>(
   runs: readonly T[],
   listResults: (run: T) => Promise<readonly R[]>,
   prefer: (run: T) => boolean = (run) => /nightly/i.test(run.title ?? ''),
-): Promise<{ run: T; results: readonly R[] }> {
+  need: AnchorNeed<T, R> = {},
+): Promise<{ run: T; results: readonly R[]; result: R }> {
   const cache = new Map<string, readonly R[]>()
   const resultsOf = async (run: T): Promise<readonly R[]> => {
     let results = cache.get(run.id)
@@ -166,9 +187,12 @@ export async function firstRunWithResults<T extends AnchorRun, R>(
   const tried: string[] = []
   for (const run of [...runs.filter(prefer), ...runs.filter((r) => !prefer(r))]) {
     const results = await resultsOf(run)
-    if (results.length > 0) return { run, results }
+    for (const result of results) {
+      if (!need.serves || (await need.serves(run, result))) return { run, results, result }
+    }
     tried.push(run.title ?? run.id)
   }
+  if (need.state) return need.state()
   throw new NoRunWithResultsError(tried)
 }
 

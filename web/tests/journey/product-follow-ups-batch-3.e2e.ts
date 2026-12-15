@@ -53,6 +53,8 @@ interface World {
   spaceName: string
   runId: string
   resultId: string
+  /** the stated precondition's runs (removed in afterAll) */
+  ownRunIds: string[]
 }
 
 const world: World = {
@@ -70,12 +72,32 @@ const world: World = {
   spaceName: `${PREFIX} space`,
   runId: '',
   resultId: '',
+  ownRunIds: [],
 }
 
 const idOf = (body: unknown): string =>
   ((body as { data?: { id?: string } | null; id?: string }).data?.id ?? (body as { id?: string }).id)!
 
+/** A result of a run's results listing — the fields the anchor choice reads. */
+interface AnchorResult {
+  id: string
+  caseId?: string
+}
+
 async function sweep(request: APIRequestContext): Promise<void> {
+  // this file's own runs first (the stated precondition's, and a kept
+  // scratch server's leftovers from a battery run before their removal
+  // existed): removed through the public API's delete, the one the W2
+  // cell uses (hide with purge intent, 202; the run leaves the listing)
+  const runRes = await request.get(`/api/v1/projects/${PROJECT}/testruns?limit=50`)
+  if (runRes.ok()) {
+    const rows = ((await runRes.json()) as { data?: Array<{ id: string; title?: string }> }).data ?? []
+    for (const r of rows) {
+      if ((r.title ?? '').startsWith(CLEAN_PREFIX)) {
+        await request.delete(`/api/v1/projects/${PROJECT}/testruns/${encodeURIComponent(r.id)}`)
+      }
+    }
+  }
   const msRes = await request.get(`/api/v1/projects/${PROJECT}/milestones?includeArchived=1`)
   if (msRes.ok()) {
     const rows = ((await msRes.json()) as { data?: Array<{ id: string; name: string }> }).data ?? []
@@ -145,6 +167,42 @@ async function imeKey(
   const visibleAfter = await loc.isVisible().catch(() => false)
   const after = visibleAfter ? await loc.inputValue().catch(() => '') : ''
   return { before, after, visibleAfter }
+}
+
+/** THE STATED PRECONDITION (the journey-battery law: "state the world it
+ *  needs in its own setup … and set it"): when no listed run holds a result
+ *  whose case has a second result across runs, the setup makes two finished
+ *  runs of ONE case through the public API — the case's name scoped to this
+ *  file's stamp, as the shared `demo` project's grown-seed law asks — and J7
+ *  anchors on the newer. Each id reaches `world.ownRunIds` the moment its
+ *  run exists, so afterAll removes both on every path (the W2 cell's
+ *  delete). Mutant (the change's M5): this road removed, the setup fails
+ *  under a window that holds no usable run. */
+async function makeOwnAnchor(
+  request: APIRequestContext,
+  listResults: (run: { id: string; title?: string }) => Promise<AnchorResult[]>,
+): Promise<{ run: { id: string; title: string }; results: AnchorResult[]; result: AnchorResult }> {
+  const caseName = `${PREFIX} anchor case`
+  const start = Date.now() - 60_000
+  let newest: { id: string; title: string } | null = null
+  for (const k of [1, 2]) {
+    const ref = `pfu3-anchor-${STAMP}-${k}`
+    const title = `${PREFIX} anchor #${k}`
+    const created = await request.post(`/api/v1/projects/${PROJECT}/testruns`, { data: { external_ref: ref, title } })
+    expect(created.status(), `the anchor run #${k} is created through the public API`).toBe(201)
+    const id = idOf(await created.json())
+    world.ownRunIds.push(id)
+    const posted = await request.post(`/api/v1/projects/${PROJECT}/testruns/${encodeURIComponent(id)}/results`, {
+      data: [{ uuid: `${ref}-ok`, name: caseName, status: 'passed', stage: 'finished', start: start + k * 1000, stop: start + k * 1000 + 800 }],
+    })
+    expect(posted.status(), `the anchor run #${k} receives its result`).toBe(200)
+    const finished = await request.post(`/api/v1/projects/${PROJECT}/testruns/${encodeURIComponent(id)}/finish`, { data: { finish_reason: 'explicit' } })
+    expect(finished.status(), `the anchor run #${k} finishes`).toBe(200)
+    newest = { id, title }
+  }
+  const results = await listResults(newest!)
+  expect(results.length, 'the anchor run holds its result (its case now has two across the two runs)').toBeGreaterThan(0)
+  return { run: newest!, results, result: results[0]! }
 }
 
 test.describe('product-follow-ups-batch-3 (J1-J7)', () => {
@@ -226,36 +284,46 @@ test.describe('product-follow-ups-batch-3 (J1-J7)', () => {
     expect(spRes.ok()).toBe(true)
     world.spaceId = idOf(await spRes.json())
 
-    // Find a run + result with >= 2 history attempts for J7 CompareModeView —
-    // by what the cells NEED (a testrun WITH results, the "nightly" ones
-    // preferred), never by position: the listing's window is the shared
-    // server's and a long battery fills it with the runs earlier journeys
-    // left (firstRunWithResults, helpers.ts; fix-micro-2026-12-15-c)
+    // Find a run + result for J7 CompareModeView: its history mode lists a
+    // result's case ACROSS RUNS (the view reads GET …/testcases/{case}/results
+    // and renders one row per answer), so the cell needs a result whose case
+    // has a second result in the project — the first "nightly" run holding
+    // one, else the newest run holding one, read through that same route
+    // (the /history route the old loop called was never registered: 404 on
+    // every result, so J7 always got results[0]); and when the window holds
+    // none, the setup STATES THE PRECONDITION ITSELF (firstRunWithResults
+    // with `serves` and `state`, helpers.ts; fix-micro-2026-12-15-c)
     const runsRes = await request.get(`/api/v1/projects/${PROJECT}/testruns?limit=20`)
     expect(runsRes.ok()).toBe(true)
     const runs = ((await runsRes.json()) as { data?: Array<{ id: string; title?: string }> }).data ?? []
     expect(runs.length).toBeGreaterThan(0)
-    const listResults = async (run: { id: string; title?: string }) => {
+    const listResults = async (run: { id: string; title?: string }): Promise<AnchorResult[]> => {
       const resListRes = await request.get(`/api/v1/projects/${PROJECT}/testruns/${encodeURIComponent(run.id)}/results?limit=50`)
       expect(resListRes.ok(), `the results of "${run.title ?? run.id}" list`).toBe(true)
-      return ((await resListRes.json()) as { data?: Array<{ id: string; caseId?: string }> }).data ?? []
+      return ((await resListRes.json()) as { data?: AnchorResult[] }).data ?? []
     }
-    const anchor = await firstRunWithResults(runs, listResults)
-    world.runId = anchor.run.id
-    const results = anchor.results
-    world.resultId = results[0]!.id
-    // Prefer a result whose test case has >= 2 historical attempts
-    for (const r of results.slice(0, 15)) {
-      if (!r.caseId) continue
-      const hRes = await request.get(`/api/v1/projects/${PROJECT}/testcases/${encodeURIComponent(r.caseId)}/history?limit=10`)
-      if (hRes.ok()) {
-        const hRows = ((await hRes.json()) as { data?: unknown[] }).data ?? []
-        if (hRows.length >= 2) {
-          world.resultId = r.id
-          break
-        }
+    // the case's timeline through the route the view reads (same query),
+    // once per case however many runs list it
+    const timelines = new Map<string, Promise<number>>()
+    const timelineRows = (caseId: string): Promise<number> => {
+      let rows = timelines.get(caseId)
+      if (rows === undefined) {
+        rows = request
+          .get(`/api/v1/projects/${PROJECT}/testcases/${encodeURIComponent(caseId)}/results?limit=100&order=created:desc`)
+          .then(async (tl) => {
+            expect(tl.ok(), `the timeline of case ${caseId} answers`).toBe(true)
+            return (((await tl.json()) as { data?: unknown[] }).data ?? []).length
+          })
+        timelines.set(caseId, rows)
       }
+      return rows
     }
+    const anchor = await firstRunWithResults(runs, listResults, undefined, {
+      serves: async (_run, r) => !!r.caseId && (await timelineRows(r.caseId)) >= 2,
+      state: () => makeOwnAnchor(request, listResults),
+    })
+    world.runId = anchor.run.id
+    world.resultId = anchor.result.id
   })
 
   test.afterAll(async ({ request }) => {
@@ -267,7 +335,20 @@ test.describe('product-follow-ups-batch-3 (J1-J7)', () => {
     if (world.linkedCaseOwned && world.defectId && world.linkedCaseId) {
       await request.delete(`/api/v1/projects/${PROJECT}/defects/${encodeURIComponent(world.defectId)}/links/${encodeURIComponent(world.linkedCaseId)}`).catch(() => {})
     }
+    // the stated precondition's runs go the way the W2 cell's go, then the
+    // sweep (a second net over everything titled with this file's prefix)
+    for (const id of world.ownRunIds) {
+      await request.delete(`/api/v1/projects/${PROJECT}/testruns/${encodeURIComponent(id)}`)
+    }
     await sweep(request)
+    // THE FILE'S LAST STEP: none of its runs remains in the fifty newest
+    const leftRes = await request.get(`/api/v1/projects/${PROJECT}/testruns?limit=50`)
+    expect(leftRes.ok(), 'the runs listing answers after the file').toBe(true)
+    const left = ((await leftRes.json()) as { data?: Array<{ id: string; title?: string }> }).data ?? []
+    expect(
+      left.filter((r) => (r.title ?? '').startsWith(CLEAN_PREFIX)),
+      `no run titled "${CLEAN_PREFIX}…" (this file's own) remains in the fifty newest`,
+    ).toEqual([])
   })
 
   test('J1: DefectHeader rename cancel at 1440 & 390 sends 0 PATCH on unmount blur and keeps original title on reload', async ({ browser, request }) => {

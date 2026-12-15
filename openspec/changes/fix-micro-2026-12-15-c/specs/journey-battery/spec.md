@@ -51,9 +51,11 @@ accumulate no leaked child plugin processes
   earlier journeys, none is titled "nightly", and the newest carries no
   results (the state a long serial run leaves: the seed's "nightly"
   lanes have left the window)
-- **THEN** a journey whose setup needs a testrun with results
-  (`product-follow-ups-batch-3.e2e.ts`) chooses by what it needs and
-  never by position — the first "nightly" testrun with results, else
-  the newest testrun with results — and its cells pass; a listing in
-  which no testrun has results fails the setup with the named
-  `NoRunWithResultsError`, never with an empty pick
+- **THEN** a journey whose setup needs a testrun holding a result whose
+  case shows a second result across runs (`product-follow-ups-batch-3.e2e.ts`,
+  its compare cell) chooses by that need and never by position — the
+  first "nightly" testrun holding one, else the newest testrun holding
+  one — and its cells pass; a listing in which no testrun holds one is
+  no failure: the setup states the precondition itself (two finished
+  testruns of one stamp-scoped case through the public API, removed
+  before the file ends) and its cells pass all the same

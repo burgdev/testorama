@@ -109,32 +109,54 @@ THE LIST. Two items, one zone (`web/tests/`), one lane.
 
 ### Item 1: the fixture's anchor choice — by need, never by position
 
-1. `web/tests/journey/helpers.ts`: the pure helper `firstRunWithResults`
-   and its named error `NoRunWithResultsError` (beside `enterProject`).
-   Given the listed runs and a `listResults(run)` callback, it walks the
-   runs `prefer` names first, then the rest, each group in listing order
-   (the default preference keeps the setup's own: a title matching
-   `nightly`, any case); the first run whose results are non-empty wins
-   and is returned with the results it was read by (`listResults` runs
-   once per run whatever the walk asks); every run empty throws
-   `NoRunWithResultsError`, whose `tried` carries the walk's order. It
+1. `web/tests/journey/helpers.ts`: the pure helper `firstRunWithResults`,
+   its `AnchorNeed` and its named error `NoRunWithResultsError` (beside
+   `enterProject`). Given the listed runs, a `listResults(run)` callback
+   and a `need`, it walks the runs `prefer` names first, then the rest,
+   each group in listing order (the default preference keeps the setup's
+   own: a title matching `nightly`, any case); within a run its results
+   in listing order; the first result that serves `need.serves` wins
+   (absent: any result — "has results"), returned with its run, that
+   result and the results it was read by (`listResults` runs once per
+   run whatever the walk asks). No run serving: `need.state` — the
+   setup's stated precondition — answers, or absent,
+   `NoRunWithResultsError` whose `tried` carries the walk's order. It
    never reaches past the window it is given and never reorders inside a
    group.
 2. `web/tests/journey/product-follow-ups-batch-3.e2e.ts`: the setup
-   lists the same twenty runs and chooses through the helper
-   (`listResults` carries the results listing with its `ok` assertion
-   and the `?limit=50` the setup read before); `world.runId` and
-   `world.resultId` come from the chosen run; J7's "prefer a result
-   whose case has ≥ 2 historical attempts" loop is untouched. The
-   `expect(results.length).toBeGreaterThan(0)` line is gone: the helper
-   guarantees a non-empty results array or throws.
+   lists the same twenty runs and chooses through the helper with J7's
+   need: `serves` reads the result's case timeline through the route
+   the compare view itself reads — `GET …/testcases/{caseId}/results`
+   (`limit=100`, `order=created:desc`), registered at
+   `internal/server/routes_query.go` (`handleCaseHistory`, the list
+   envelope: one item per result across runs) — once per case however
+   many runs list it; a result serves when the timeline holds at least
+   two rows. `state` is `makeOwnAnchor`: when no listed run serves, the
+   setup STATES THE PRECONDITION ITSELF — two finished testruns of ONE
+   case through the public API (the case's name scoped to the file's
+   stamp, the grown-seed law), J7 anchoring on the newer's result; each
+   id reaches `world.ownRunIds` as its run exists. `afterAll` removes
+   both through the delete the W2 cell uses, sweeps, and the file's LAST
+   step asserts no run titled with the file's prefix remains in the
+   fifty newest; the `sweep` (start and end) removes such runs too, so
+   a kept scratch server's pre-fix leftovers go first. The old loop
+   over `/testcases/{caseId}/history` — a route the server never
+   registered (404 on every result, so J7 always got `results[0]`) —
+   is gone. The `expect(results.length).toBeGreaterThan(0)` line is
+   gone: the helper answers a serving result, a stated one, or throws.
 3. `web/tests/journeyAnchorRun.spec.ts` (vitest owns `*.spec.ts` under
-   `web/tests`; the journey directory carries none by its own law): the
-   table — an empty newest run is skipped; a "nightly" run with results
-   wins over an earlier run with results; "nightly" matches in any case;
-   the listing order is kept inside each group; a run is listed once;
-   a caller's preference is honoured; all empty throws the named error
-   naming the walk order; an empty listing throws it; the error's name.
+   `web/tests`; the journey directory carries none by its own law): two
+   tables. The first — an empty newest run is skipped; a "nightly" run
+   with results wins over an earlier run with results; "nightly" matches
+   in any case; the listing order is kept inside each group; a run is
+   listed once; a caller's preference is honoured; all empty throws the
+   named error naming the walk order; an empty listing throws it; the
+   error's name. The second (the need) — a run whose results are all
+   first attempts is passed over and the serving RESULT is the answer;
+   a "nightly" run with a serving result wins, one without is passed
+   over; no run serving throws the named error unless the setup states
+   its precondition; the stated precondition is taken once, after every
+   run was read, and untaken when a listed run serves.
 
 ### Item 2: `live-resume-reset.e2e.ts` removes the runs it creates (hygiene)
 
@@ -168,27 +190,123 @@ THE LIST. Two items, one zone (`web/tests/`), one lane.
   `1 failed, 6 did not run`, line 239, received 0
   (`journey-M1-old-setup-under-condition.log`); restored.
 - **M2 — the helper returns the first run regardless of its results**:
-  the vitest spec reds (`7 failed | 2 passed`; the two greens are the
-  rows where position 0 is the answer and the error-class row) AND the
-  journey reds under the condition (`1 failed, 6 did not run`: the
-  empty pick reaches `results[0].id`, `mutant-M2-vitest.log`,
-  `journey-M2-helper-first-regardless.log`); restored.
+   the vitest spec reds (on the fourteen cells, `11 failed | 3 passed`:
+   the greens are the case-matching row, whose position 0 is the
+   nightly answer, the error-class row, and the untaken-precondition
+   row, whose position 0 is the serving answer) AND the journey reds
+   under the condition (`1 failed, 6 did not run`: the empty pick
+   reaches `results[0].id`, `mutant-M2-vitest.log`,
+   `journey-M2-helper-first-regardless.log`); restored.
 - **M3 — W2's cleanup dropped**: each cell's last step reds on its own
-  leftover (`2 failed`: "no run titled "W2 reset journey" remains in the
-  fifty newest", `journey-M3-w2-cleanup-dropped.log`); restored, then
-  green (`2 passed`), the mutant's leftover swept by the `beforeAll`,
-  none left after.
+   leftover (`2 failed`: "no run titled "W2 reset journey" remains in the
+   fifty newest", `journey-M3-w2-cleanup-dropped.log`); restored, then
+   green (`2 passed`), the mutant's leftover swept by the `beforeAll`,
+   none left after.
+
+### Review fix round (GLM-5.4, FIX-FIRST: defect 1) — the need, the stated precondition, the fold
+
+The review (`_work/briefs/review-fix-micro-2026-12-15-c.prereview-glm54.md`)
+confirmed the condition reproduction, the helper and the W2 cleanup
+(sound; M2 and M3 replayed) and found ONE defect: item 1's acceptance
+served "has results", not J7's need — a result whose case shows a
+second result across runs. The setup's own "≥ 2 attempts" loop called
+`GET …/testcases/{caseId}/history`, a route the server does not register
+(404 on every result; pre-existing on `main`, carried untouched by the
+first commit), so J7 always received `results[0]`; the first commit's
+condition gave every run the SAME case, a one-way proof. Measured by
+the reviewer on the first tip: the condition with DISTINCT case names
+per run reds J7 (`1 failed`, Received 1), and so does a real leftover
+of `ds-runs-live`'s shape (per-run `fullName`). The delta scenario's
+"and its cells pass" was false under its own WHEN.
+
+The fix (this round, test mechanics only, the same zone):
+
+5. The acceptance is J7's need through the route that EXISTS:
+   `GET /api/v1/projects/{p}/testcases/{case}/results`, registered at
+   `internal/server/routes_query.go` (`m.HandleFunc("GET
+   /api/v1/projects/{project}/testcases/{case}/results",
+   s.handleCaseHistory)`; `query.Service.CaseHistory`, "the full
+   cross-testRun history", the list envelope), the very request
+   `CompareModeView.loadHistory` makes (`limit=100`, `order=created:desc`;
+   the view renders one `.cmv-hist-row` per answer, its filter empty by
+   default) — so "the timeline holds at least two rows" is exactly what
+   J7 counts. The anchor is the first run in preference order holding
+   such a result, and J7 anchors on THAT result.
+6. When the window cannot serve the need, the setup STATES THE
+   PRECONDITION ITSELF (the requirement's own law: "state the world it
+   needs in its own setup … and set it"): `makeOwnAnchor` creates two
+   finished testruns of one stamp-scoped case through the public API,
+   anchors J7 on the newer's result, and `afterAll` removes both through
+   the delete the W2 cell uses; the file's last step asserts none
+   remains in the fifty newest.
+7. The helper keeps its name and gains `AnchorNeed` (`serves`, `state`)
+   and a third field on its answer (`result`); the spec grows from nine
+   cells to fourteen (the need's table above). The fold applied: the
+   header's M2 sentence now states the true count.
+8. The delta scenario's THEN is amended through the assembler (its WHEN
+   unchanged, to the letter the reviewer tested): the need, the
+   preference under it, and the stated precondition when no listed
+   testrun holds one. `--check --root` exit 0, zero `CHECK FAILED`,
+   `TOTAL lost words: 0` (369 words in, 505 out); independently, main's
+   block stands byte for byte above the one added scenario.
+
+The measures of the round (one seed, one worker, file order; the
+round's logs under `~/.tmp-ci/micro-1215c-logs/round2/`), before on the
+first tip's files and after on the fix's, both swapped by `swap.sh`:
+
+- **(i) the condition with DISTINCT case names per run, the newest
+  empty** (the delta's WHEN to the letter: twenty API-made runs, none
+  nightly, #1–#19 one passed result each of its own case, finished;
+  #20 empty; every non-empty run's timeline one row): before — `1 failed
+  (J7, "history has >= 2 rows", Received 1), 6 passed`; after — `7 passed
+  (29.5s)`, the stated-precondition road taken, both own runs gone (0 of
+  the fifty newest; two under `show=hidden`).
+- **(ii) a real leftover of a distinct case** (`ds-runs-live.e2e.ts` then
+  the file, in file order; its two runs each carry one result of a
+  per-run `fullName`): before — `ds-runs-live` 3 passed, then `1 failed
+  (J7, Received 1), 6 passed`, the anchor the newest `S5 live journey`;
+  after — `10 passed (37.6s)`.
+- **(ii′) the same leftover passed over to a serving run** (the round's
+  own condition runs removed through the API's delete, the S5 leftovers
+  kept, a temporary diagnostic naming the anchor, removed before the
+  commit): the anchor `Nightly regression #3`, 0 own runs made, J7 and
+  every cell green — the preference under the need, on a real leftover.
+  (`ds-runs-live`'s own third cell reds on its THIRD run on this one seed
+  and reds identically alone with the first tip's `helpers.ts`: its
+  first_seen cases pill depends on a fresh seed; 0 diff lines in this
+  change — attributed, not this change's.)
+- **(iii) the window empty of any usable run** (twenty bare runs on top):
+  before — the setup throws `NoRunWithResultsError`, `1 failed, 6 did not
+  run`; after — `7 passed (28.9s)`, the stated-precondition road taken,
+  both own runs listed and asserted gone (0 of the 44 newest).
+- **M4 — the acceptance back to "has results"**: the vitest spec `4 failed
+  | 10 passed` (the four need cells) AND the journey under (i) `1 failed
+  (J7, Received 1), 6 passed` (`mutant-M4-vitest.log`,
+  `journey-M4-has-results-distinct-window.log`); restored.
+- **M5 — the stated precondition removed**: the vitest spec `1 failed |
+  13 passed` (the stated-precondition cell) AND the file under (iii)
+  reds in its setup (`NoRunWithResultsError`, `1 failed, 6 did not run`;
+  `mutant-M5-vitest.log`, `journey-M5-no-stated-precondition-bare-window.log`);
+  restored, `14 passed` again.
 
 ## Returned to the queue (named, never dropped)
 
 - **The spec's silence on runs a journey leaves in the shared project.**
   Whether "a journey that creates testruns in the shared `demo` project
   SHALL remove them before it ends" becomes a letter is the owner's
-  ruling: it binds every journey, and `nav.e2e.ts` (two bare runs),
-  `listbox-hosts-kind.e2e.ts` (one) and others do not meet it today.
+  ruling: it binds every journey, and it is false on `main` today — by
+  the review's reading seven journeys post results and carry no hide or
+  delete line (`audit-cells`, `compare-matrix-contrast`, `ds-runs-live`,
+  `entityIdPrefixOnFill`, `listbox-hosts-kind`,
+  `run-switcher-cursor-after-filter`, `run-switcher-row-semantics`), and
+  by running `nav` leaves two bare runs and `ds-runs-live` its two.
 - **The cleanup of those journeys' runs** follows that ruling; until then
-  item 1 holds on its own (a listing with no run that has results names
-  the error instead of failing on an empty pick).
+  item 1 holds on its own (a window with no run that serves the need
+  gets the setup's own stated precondition, never a silent pick).
+- **`ds-runs-live`'s cases cell on a grown seed**: its first_seen pill
+  reds on a third run over one seed (attributed above); the file's
+  contract is a fresh seed ("Each journey file runs alone"), noted for
+  its owner.
 - **The seed's newest run has no results** (`journey-xss#2`, the compare
   counterpart): harmless since the fixture no longer reads position 0,
   noted for whoever seeds next.

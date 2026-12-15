@@ -15,8 +15,19 @@
  * results wins over an earlier run with results; all empty throws the
  * named error; the listing's order is preserved inside each group (the
  * preferred first, then the rest) and the results listing runs once per
+ * run; with a need (the compare cell's: a result whose case shows a
+ * second result across runs) a run whose results are all first attempts
+ * is passed over and the serving RESULT is the answer, a "nightly" run
+ * with a serving result wins, no run serving throws the named error
+ * unless the setup states its precondition — taken once, after every
+ * run was read, and untaken when a listed run serves.
  * run. Mutant (the change's M2): the helper returning the first run
- * regardless of its results reds the first three.
+ * regardless of its results reds eleven of the fourteen cells (the three
+ * greens are the case-matching row, whose position 0 is the nightly
+ * answer; the error-class row; and the untaken-precondition row, whose
+ * position 0 is the serving answer). Mutant M4 (the acceptance back to
+ * "has results") reds the four need cells below; mutant M5 (the stated
+ * precondition removed) reds the stated-precondition cell.
  */
 import { describe, expect, it, vi } from 'vitest'
 import { firstRunWithResults, NoRunWithResultsError, type AnchorRun } from './journey/helpers'
@@ -105,7 +116,7 @@ describe('firstRunWithResults (the anchor choice by need, never by position)', (
     const err = thrown as NoRunWithResultsError
     expect(err.name).toBe('NoRunWithResultsError')
     expect(err.tried, 'the preferred first, then the rest').toEqual(['nightly empty', 'plain one', 'plain two'])
-    expect(err.message).toContain('none of the 3 listed testruns has results')
+    expect(err.message).toContain('none of the 3 listed testruns has a usable result')
     expect(err.message).toContain('nightly empty; plain one; plain two')
   })
 
@@ -121,5 +132,88 @@ describe('firstRunWithResults (the anchor choice by need, never by position)', (
     const err = new NoRunWithResultsError(['x'])
     expect(err).toBeInstanceOf(Error)
     expect(err.name).toBe('NoRunWithResultsError')
+  })
+
+  // ── the need: a result must BE something (J7's: its case shows a second
+  //    result across runs), and the setup states its precondition when no
+  //    listed run serves it (the review's defect 1; mutants M4, M5) ──
+
+  /** a result carrying its own verdict: `second` — its case shows a second
+   *  result across runs; the async `serves` stands for the route read */
+  type Attempt = { id: string; caseId: string; second: boolean }
+  const attempt = (id: string, second: boolean): Attempt => ({ id, caseId: `case-of-${id}`, second })
+  function attempts(resultsOf: Record<string, Attempt[]>) {
+    const calls: string[] = []
+    const listResults = vi.fn(async (r: AnchorRun) => {
+      calls.push(r.id)
+      return resultsOf[r.id] ?? []
+    })
+    const verdicts: string[] = []
+    const serves = vi.fn(async (_run: AnchorRun, res: Attempt) => {
+      verdicts.push(res.id)
+      return res.second
+    })
+    return { listResults, calls, serves, verdicts }
+  }
+
+  it('with a need: passes over a run whose results are all first attempts, taking the first run that holds a serving result — and returns THAT result', async () => {
+    const { listResults, calls, serves, verdicts } = attempts({
+      a: [attempt('r1', false), attempt('r2', false)],
+      b: [attempt('r3', false)],
+      c: [attempt('r4', false), attempt('r5', true)],
+    })
+    const runs = [run('a', 'plain one'), run('b', 'plain two'), run('c', 'plain three')]
+    const chosen = await firstRunWithResults(runs, listResults, undefined, { serves })
+    expect(chosen.run.id).toBe('c')
+    expect(chosen.result.id, 'the serving result, not results[0]').toBe('r5')
+    expect(chosen.results.map((r) => r.id)).toEqual(['r4', 'r5'])
+    expect(verdicts, 'each result asked in listing order, the walk stopping at the first that serves').toEqual(['r1', 'r2', 'r3', 'r4', 'r5'])
+    expect(calls, 'each run listed once').toEqual(['a', 'b', 'c'])
+  })
+
+  it('with a need: a "nightly" run with a serving result wins over an earlier run with one; a "nightly" run without one is passed over', async () => {
+    const first = attempts({ p: [attempt('ps', true)], n1: [attempt('nx', false)], n2: [attempt('ny', true)] })
+    const runs = [run('p', 'plain'), run('n1', 'nightly one'), run('n2', 'Nightly two')]
+    const chosen = await firstRunWithResults(runs, first.listResults, undefined, { serves: first.serves })
+    expect(chosen.run.id, 'the first PREFERRED run holding a serving result').toBe('n2')
+    expect(chosen.result.id).toBe('ny')
+    expect(first.verdicts, 'the plain run is never asked: the preferred group served the need').toEqual(['nx', 'ny'])
+
+    const second = attempts({ n1: [attempt('nx', false)], p: [attempt('ps', true)] })
+    const rest = [run('n1', 'nightly one'), run('p', 'plain')]
+    const fallback = await firstRunWithResults(rest, second.listResults, undefined, { serves: second.serves })
+    expect(fallback.run.id, 'no preferred run serves: the rest, from the top').toBe('p')
+    expect(fallback.result.id).toBe('ps')
+    expect(second.verdicts).toEqual(['nx', 'ps'])
+  })
+
+  it('with a need and no stated precondition: throws the named error when every run has results but none serves, naming the walk order', async () => {
+    const { listResults } = attempts({ a: [attempt('r1', false)], b: [attempt('r2', false)] })
+    const runs = [run('a', 'plain one'), run('b', 'nightly')]
+    const thrown = await firstRunWithResults(runs, listResults, undefined, { serves: async (_r, res) => res.second }).catch((e: unknown) => e)
+    expect(thrown, 'results that serve nothing are no anchor').toBeInstanceOf(NoRunWithResultsError)
+    expect((thrown as NoRunWithResultsError).tried).toEqual(['nightly', 'plain one'])
+  })
+
+  it('with a need: when no listed run serves it, the setup\u2019s stated precondition is taken — once, after every run was read — and its anchor is the answer', async () => {
+    const { listResults, calls } = attempts({ a: [attempt('r1', false)], b: [] })
+    const own = run('own', 'pfu3 journey stamp anchor #2')
+    const ownResult = attempt('own-r', true)
+    const state = vi.fn(async () => ({ run: own, results: [ownResult], result: ownResult }))
+    const runs = [run('a', 'plain one'), run('b', 'nightly')]
+    const chosen = await firstRunWithResults(runs, listResults, undefined, { serves: async (_r, res) => res.second, state })
+    expect(chosen.run.id).toBe('own')
+    expect(chosen.result.id).toBe('own-r')
+    expect(state).toHaveBeenCalledTimes(1)
+    expect(calls, 'every listed run read before the precondition is stated').toEqual(['b', 'a'])
+  })
+
+  it('with a need: a listed run that serves keeps the stated precondition untaken', async () => {
+    const { listResults } = attempts({ a: [attempt('r1', true)] })
+    const state = vi.fn(async () => ({ run: run('own', 'own'), results: [attempt('own-r', true)], result: attempt('own-r', true) }))
+    const chosen = await firstRunWithResults([run('a', 'plain one')], listResults, undefined, { serves: async (_r, res) => res.second, state })
+    expect(chosen.run.id).toBe('a')
+    expect(chosen.result.id).toBe('r1')
+    expect(state).not.toHaveBeenCalled()
   })
 })
