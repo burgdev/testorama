@@ -96,7 +96,8 @@ assembler's zero-lost-words law forbids rewriting that line).
 ## What changes
 
 - **(a) `CheckResumeWindow` also resets above the newest retained id.**
-  One statement reads `MIN(id)` and `MAX(id)`; reset on three arms —
+  It reads the oldest and newest retained ids (one statement or two
+  seeks — the implementer's choice); reset on three arms —
   nothing retained, below the oldest, above the newest. The third arm is
   safe because retention removes from the bottom: the server never issued
   an id above its newest retained row; only a removed row or a restored
@@ -107,11 +108,14 @@ assembler's zero-lost-words law forbids rewriting that line).
   high-water mark: nothing was replayed to this client (no frame can
   repeat), while a mark read after the reset could sit at or above a frame
   queued between the subscribe and the reset and silently drop it.
+  Race-free by construction: `since` is read only on the handler
+  goroutine, in the live loop after the clear; `broadcast` only enqueues.
 - **(c) One wire name.** The server writes `resume:reset` (data keeps
-  `action` and a reason naming the side; no id line). The web store and the
-  TUI reader already act on it — their code changes only if a named
-  constant is lifted for the cross-surface pin; their tests change to
-  serve the server's exact bytes.
+  `action` and a reason naming the side; no id line) — one line plus its
+  pin; the mismatch is original (the server has written `resume` since its
+  first commit, both clients have listened for `resume:reset` since
+  theirs), so no shipped client breaks. The web store and the TUI reader
+  already act on that name: their code does not change: S3 reads their literals from the sources (the shell-drift law's road), so no constant is lifted; their tests change to serve the server's exact bytes.
 
 ## Pins and mutants (design 3)
 
@@ -119,9 +123,9 @@ assembler's zero-lost-words law forbids rewriting that line).
 |---|---|---|
 | S1 | server IT | resume above the newest retained id → the reset frame (`resume:reset`), nothing replayed, then a later event carried live |
 | S2 | server IT | the below-window reset pins the name and a later event on the same connection |
-| S3 | server, cross-surface | the handler's frame name = the web store's constant = the TUI reader's constant |
+| S3 | server, cross-surface | the name `ResumeResetFrame` writes = the web store's literal = the TUI reader's literal, both read from their sources (no constant lifted) |
 | W1 | web unit | the store, fed the server's exact frame bytes, fires the refetch advisory beyond the connect one |
-| W2 | web journey | an open tab served the reset frame refetches its list (a list request beyond the connect one) |
+| W2 | web journey | an open tab refetches BECAUSE of the frame: the connect advisory's request finished first, then the frame alone; a list request after it and an unannounced run's row rendered; control: a comment alone — no request, the row absent (design 3) |
 | T1 | TUI unit | the reader, served the server's exact frame bytes, signals refetch and clears its cursor |
 
 Mutants, single-site: M-a drop (a) → S1; M-b drop (b) → S1 at the live
@@ -129,16 +133,17 @@ frame; M-c1 revert (c) on the server → S1, S2, S3; M-c2 revert (c) on the
 web store → W1, W2, S3; M-c3 revert (c) on the TUI → T1, S3. Each red by
 its pin. No skip, sleep, retry or widened deadline.
 
-## A18
+## A18 (the review's ruling)
 
-The change touches `web/src/stores/live.ts` at most by a named constant:
-no template, style or token moves. The proof is a pixel-identical
-before/after pair on the same seeded data through the journey harness
-(`web/tests/visual/capture-pairs.mjs before|after`, the two trees
-diffed), or the empty diff under `web/src` itself when the implementer
-leaves the inline literal. Any `.vue` hunk owes the UI review. The
-interaction that changes is not visual: after a reset the tab refetches
-full state — the refetch every view already performs on each (re)connect.
+No UI review is owed, and no `web/src` file is in the zone: S3 reads the
+three event names from the sources (the shell-drift law's own road), so
+`web/src/stores/live.ts` and `internal/tui/sse.go` stay untouched and no
+constant is lifted. The proof is the EMPTY diff under `web/src`
+(`git diff --stat -- web/src` in the handoff). The interaction that
+changes — a refetch after a reset — is the connect's existing true-up: no
+pixel or interaction moves. If the implementation ever needs to change
+`web/src`, it stops and reports; then a before/after pair is owed (a
+`.vue` hunk, the UI review).
 
 ## Zones and the landing order
 
@@ -146,11 +151,12 @@ full state — the refetch every view already performs on each (re)connect.
 |---|---|
 | `internal/live` | `replay.go` (`CheckResumeWindow`, `ResumeResetFrame`) + its tests |
 | `internal/server` | `routes_live.go` (`handleEvents`), `it_live_test.go`, S3's file; `openapi.go`'s stream description if touched |
-| web | `web/src/stores/live.ts` (a constant at most), `web/tests/sse.spec.ts` (W1), one journey or e2e cell (W2) |
-| TUI | `internal/tui/sse.go` (the constant's export at most), `sse_test.go` (T1) |
+| web — no `web/src` file | `web/tests/sse.spec.ts` (W1), one journey or e2e cell (W2), `docs-site/docs/developers/api.md` (the doc line, hard rule 5) |
+| TUI | `sse_test.go` (T1); `internal/tui/sse.go` untouched |
 
-Flagged, outside the brief's list: one line in `docs-site/docs/developers/api.md`
-naming the reset event — the master's call. `fix-outbox-random-id-strand`
+In zone and required (hard rule 5, the review's F4): one line in
+`docs-site/docs/developers/api.md` naming the reset event.
+`fix-outbox-random-id-strand`
 archives first and adds to the same requirement: **the delta is
 re-derived against the main spec at the archive** (tasks 10).
 
@@ -160,8 +166,8 @@ re-derived against the main spec at the archive** (tasks 10).
 |---|---|---|
 | 1 | Measure (i), (ii), (iii) on `main`, probes logged, never committed | The measure table above; logs `01`–`04b` |
 | 2 | Read the law; rule which side changes for the wire name | The ruling above, the spec's sentence quoted, Allure parity shown not to apply |
-| 3 | Author proposal, a design of 120 lines or fewer with zero `file:line`, devtool-only tasks, the MODIFIED delta through the rooted assembler | These three files; `build-deltas.py` under the logs dir: `--check` exit 0, 0 `CHECK FAILED`, `TOTAL lost words: 0` (105 → 323) |
-| 4 | A18: name the visual evidence or the interaction that moves | Above |
+| 3 | Author proposal, a design of 120 lines or fewer with zero `file:line`, devtool-only tasks, the MODIFIED delta through the rooted assembler | These three files; `build-deltas.py` under the logs dir: `--check` exit 0, 0 `CHECK FAILED`, `TOTAL lost words: 0` (105 → 350 after the round-1 folds) |
+| 4 | A18: name the visual evidence or the interaction that moves | Above: no UI review is owed; the proof is the empty diff under `web/src` |
 | 5 | Zones; the re-derivation named in the tasks | Above; tasks 10 |
 
 ## Not this change (for the queue)
@@ -174,3 +180,4 @@ re-derived against the main spec at the archive** (tasks 10).
 - An id INSIDE the window that names no row resumes from it (the rows
   above are replayed; the gap below is the client's): no writer removes a
   middle row today.
+- A dashboard board under live SSE ignores the refetch advisory (`boardRefresh.ts` refreshes on `onResume` only in run mode while polling): a `resume:reset`, like any reconnect, never true-ups a board; a `testrun.finished` missed in a gap leaves the widget stale until the next finish or a mode flip.

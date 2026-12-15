@@ -14,7 +14,7 @@ event outbox.
 #### Scenario: Outbox overflow
 - **WHEN** the reconnect point is older than the outbox window
 - **THEN** the server emits `resume: reset` and the client refetches full state
-- **AND** the reset is one event frame whose event name is `resume:reset` (one word: the name above as the wire writes it, never two), whose data
+- **AND** the reset is one event frame whose event name is `resume:reset` (one word on the wire; the spaced token above names it), whose data
   carries the action `reset` and a reason and which carries no event id; the server emits it
   under that one name and every client — the web live store and the TUI's
   stream reader — acts on exactly that name
@@ -25,7 +25,7 @@ event outbox.
 
 #### Scenario: The reset frame reaches every client
 - **WHEN** the server writes the reset frame and a web live store or a TUI stream reader receives its bytes
-- **THEN** that client treats the frame's event name as its signal to refetch full state and keeps streaming, and the server's frame name, the web store's name and the TUI reader's name are one constant
+- **THEN** the web live store fires every consumer's refetch advisory — the same advisory each (re)connect fires, which each view answers with its own true-up — and the TUI's stream reader signals its refetch and drops its resume cursor, and both keep streaming; and the server's frame name, the web store's name and the TUI reader's name are one and the same name
 
 **Non-goal (this change):** multi-replica T2 fanout — single-node stream; the shared
 outbox/Redis constraint lands with T2 (spec 05).

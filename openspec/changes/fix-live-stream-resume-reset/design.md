@@ -32,39 +32,41 @@ replayed=0, 0 frames in 2 s against a control's 3 (proposal, the table).
 
 ## 2. The change
 
-**(a) Three arms.** `CheckResumeWindow` reads `MIN(id)` and `MAX(id)` in
-one statement and resets on: nothing retained, id below the oldest, id
-above the newest. The third is safe because retention removes from the
-bottom (the prune keeps the newest rows by id — measured: MAX unchanged),
-so only a removed row (the outbox repair) or a restored database puts a
+**(a) Three arms.** `CheckResumeWindow` reads the oldest and newest
+retained ids (one statement or two seeks — the implementer's choice;
+measured: both aggregates in one statement scan the index, each alone is
+a seek) and resets on: nothing retained, id below the oldest, id above
+the newest. The third is safe because retention removes from the bottom
+(the prune keeps the newest rows by id — measured: MAX unchanged), so
+only a removed row (the outbox repair) or a restored database puts a
 client there. An id equal to the newest resumes normally (nothing to
 replay, every live frame passes). An id inside the window that names no
 row is out of scope: no writer removes a middle row today.
 
 **(b) The position cleared.** On the reset path the handler calls
-`sub.SetSince("")` right after writing the frame. Empty, not the tail's
-high-water mark: nothing was replayed to this client, so no frame can
-repeat; a mark read after the reset could sit at or above a frame queued
-between `Subscribe` and the reset write and silently drop it (the tail
-broadcasts a batch before it advances its cursor). View-only frames (no
-id) were never gated and stay ungated.
+`sub.SetSince("")` right after writing the frame. Race-free by
+construction: `since` is read only on the handler goroutine, only in the
+live loop after the clear, and `broadcast` only enqueues. Empty, not the
+tail's high-water mark: nothing was replayed to this client, so no frame
+can repeat; a mark read after the reset could sit at or above a frame
+queued between `Subscribe` and the reset write and silently drop it (the
+tail broadcasts a batch before it advances its cursor). View-only frames
+(no id) were never gated and stay ungated.
 
 **(c) One name.** `ResumeResetFrame` emits `Event: "resume:reset"`; the
 data keeps `action` and `reason` (the reason names the side: below the
 oldest, above the newest, nothing retained); no id line. The web store and
-the TUI reader already act on that name: their code changes only if the
-implementer lifts the literal to a named constant for S3 (or exports the
-TUI's); their tests change to serve the server's exact bytes.
+the TUI reader already act on that name: their code does not change: S3 reads their literals from the sources (the shell-drift law's road), so no constant is lifted; their tests change to serve the server's exact bytes.
 
 ## 3. Pins and the single-site mutants that red them
 
 | Pin | Surface | What it pins | Red by |
 |---|---|---|---|
-| S1 | server IT | resume above the newest retained id: the reset frame first (`event: resume:reset`, data `action: reset`, no id line), nothing replayed, then a later event carried live on the same connection | M-a, M-b, M-c1 |
+| S1 | server IT | resume above the newest retained id (the outbox non-empty first): the reset frame first (`event: resume:reset`, data `action: reset`, no id line), nothing replayed, then a later event carried live on the same connection | M-a, M-b, M-c1 |
 | S2 | server IT | the below-window reset (the existing test, re-pinned): the name `resume:reset`, and a later event riding the same connection | M-c1 |
-| S3 | server, cross-surface | the frame name the handler writes equals the web store's name and the TUI reader's name (the shell-drift law's shape: a Go test reads the two client sources under the repo; or the vitest cell reads the server's source — one direction suffices) | M-c1, M-c2, M-c3 |
+| S3 | server, cross-surface | the name `ResumeResetFrame` writes equals the web store's literal and the TUI reader's literal, both read from their sources (the shell-drift law's own road, a Go test under `internal/server`; one direction, no vitest ↔ Go coupling, no constant lifted) | M-c1, M-c2, M-c3 |
 | W1 | web unit | the store, fed the server's exact frame bytes, fires the refetch advisory beyond the connect one and applies the live frame after it | M-c2 |
-| W2 | web journey | an open tab served the reset frame alone refetches its list — a list request counted after the frame, beyond the connect one; a control served a comment only fetches nothing more | M-c2 |
+| W2 | web journey | an open tab refetches BECAUSE of the frame: its stream is served by a stub the cell drives — the connect comment first; the connect advisory's list request observed and finished; THEN one run created through the public API (never announced on the stubbed stream); THEN the reset frame alone. A list request made after the frame, and that run's row rendered. Control: a comment in place of the frame — no list request beyond the connect one within an observation floor, the row absent. The stream never ends | M-c2 |
 | T1 | TUI unit | the reader, served the server's exact frame bytes, signals refetch, clears its cursor and carries an empty Last-Event-ID on reconnect | M-c3 |
 
 Mutants, each single-site, applied, run, logged red, reverted:
@@ -83,11 +85,10 @@ Mutants, each single-site, applied, run, logged red, reverted:
 - THE CONNECT TRUE-UP: the web store fires every consumer's `onResume`
   at EVERY successful (re)connect (the probe's baseline of 1). W1 and W2
   count beyond that one; a pin counting from zero is green on `main`.
-- The views debounce their refetch (about 400 ms): W2 waits for the
-  request, never a fixed sleep.
-- The journey's zero-failed-fetch guard: a routed `/api/v1/events` is
-  fulfilled with a complete body every time (EOF → the store's reconnect
-  ladder), never left hanging or aborted.
+- THE COALESCING TRUE-UP: the runs and cases lists drop an advisory that lands inside a pending 1.5 s timer (a frame delivered with the connect comment produces NO second request); the defects list re-arms one 400 ms timer; only the defect detail refetches at once. W2 therefore delivers the frame only after the connect advisory's request is observed and finished (a stub the cell drives — never one body carrying connect comment and frame together), or rides a consumer whose true-up is immediate; it waits for the request, never a fixed sleep.
+- The journey's zero-failed-fetch guard: the stub holds its ONE stream
+  open for the whole cell (the connect comment, then the frame on the
+  cell's signal) — nothing is left hanging or aborted mid-cell.
 - The wall-clock law (`it_live_test.go`'s header): bounded polls until a
   state, an observation floor of polls — never a window a test must beat.
   No skip, sleep, retry or widened deadline.
@@ -99,17 +100,12 @@ Mutants, each single-site, applied, run, logged red, reverted:
 
 Zones: `internal/live` (`replay.go` and its tests); `internal/server`
 (`routes_live.go`, `it_live_test.go`, S3's file, `openapi.go`'s stream
-description if touched); `web/src/stores/live.ts` (a constant at most),
-`web/tests/sse.spec.ts` (W1) and one journey or e2e cell (W2);
-`internal/tui/sse.go` (the constant's export at most) and `sse_test.go`
-(T1). FLAGGED, outside the brief's list: one line in the developers' API
-doc naming the reset event — the master's call. `fix-outbox-random-id-strand`
+description if touched); web — NO `web/src` file: `web/tests/sse.spec.ts`
+(W1), one journey or e2e cell (W2) and `docs-site/docs/developers/api.md`
+(the doc line, hard rule 5); `internal/tui/sse_test.go` (T1), while
+`internal/tui/sse.go` stays untouched. `fix-outbox-random-id-strand`
 archives first and adds to this requirement; the delta is RE-DERIVED
 against the main spec at the archive (the anchor is the overflow THEN
-line, which that change leaves verbatim). A18: the store's diff is a
-constant at most — no template, style or token; the proof is a
-pixel-identical before/after pair through the journey harness
-(`capture-pairs.mjs before|after` on the same seed, the trees diffed) or
-the empty diff under `web/src`; any `.vue` hunk owes the UI review.
+line, which that change leaves verbatim). A18: `web/src` stays untouched — S3 reads the literals — so the proof is the empty diff; any `web/src` hunk stops the lane for the master's ruling (a `.vue` hunk owes the UI review).
 Order: the pins written first and red on the tip, then (c), then
 (a) with (b), then the mutants, then the gates.
