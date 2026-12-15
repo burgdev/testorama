@@ -144,8 +144,12 @@ the race is removed.
    still retained and the outbox holds no more than `window + window/4`
    rows; a first upload that outgrows the threshold reds HERE by name
    (`precondition of the first wait: …`), never as a race again.
-3. The two later uploads keep `allureFixture` (14 rows each): they push
-   the outbox past the threshold (10 + 14 = 24) so the sweep prunes to
+3. The two later uploads keep `allureFixture` (11 rows each on this
+   project, measured with the sweep off — no `project.created`, the cases
+   already seen: `testrun.started`, three `result.ingested`,
+   `batch.ingested`, `testrun.finished`, `testcase.status_changed`,
+   `attachment.stored ×4`): they push the outbox past the threshold
+   (10 + 11 = 21) so the sweep prunes to
    the newest 8 and the first id falls out of the window.
 4. The test STATES ITS PRECONDITION before the reconnect: a bounded
    poll on the fact that no row with `id <= first.id` remains in
@@ -210,7 +214,7 @@ count travels in the package argument), logs under
 - **The test's window of one row over the threshold**: the first upload
   sits AT the prune threshold (10 of 10). A larger margin would need a
   window change (`EventWindow = 12`: threshold 15, `minimalFixture` 10
-  under it by five, `allureFixture` 14 still under it alone and 24 over
+  under it by five, `allureFixture` 14 still under it alone and 21 over
   it after the second upload — the scenario's shape unchanged, "the
   newest 8" in the ruling's words changed to 12); left as the master
   ruled, with item 2 as the guard.

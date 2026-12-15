@@ -21,7 +21,7 @@ proposal.
 
 - [x] 2.1 The FIRST upload uses `minimalFixture` (10 rows = the threshold; the sweep prunes only above it), so nothing it wrote can be deleted before the tail has read it; the marker is still its live `project.created` frame.
 - [x] 2.2 The sizing observed, not trusted: after `tenSweeps` (an observation floor, never a deadline), one query reads `COUNT(*) WHERE id <= first.id` (1) and `COUNT(*)` (≤ `window + window/4`); a first upload that outgrows the threshold reds by name — `precondition of the first wait: the first upload left N row(s) (its oldest "…" retained: R); it must write at most window + window/4 = 10 rows, or the wait races the sweep's DELETE against the tail's poll`.
-- [x] 2.3 The two later uploads keep `allureFixture` (10 + 14 + 14 rows: the sweep prunes to the newest 8, the first id falls out of the window).
+- [x] 2.3 The two later uploads keep `allureFixture` (10 + 11 + 11 = 32 rows — 11 each on this project, no `project.created`, the cases already seen: the sweep prunes to the newest 8, the first id falls out of the window).
 - [x] 2.4 The precondition stated before the reconnect, as built: `SELECT (SELECT COUNT(*) FROM event_outbox WHERE id <= ?), (SELECT COUNT(*) FROM event_outbox)` with `first.id`, polled every 50 ms inside the existing 3 s bound; `older == 0` breaks, and a fact that never holds fails naming itself — `precondition: N row(s) with id <= "…" remain in event_outbox (M rows total, err …): the sweep has not pruned the first upload out of the window` (the old poll waited for `COUNT(*) <= 8` and fell through silently after its deadline). No bare sleep; no bound added or widened.
 - [x] 2.5 `c.EventWindow = window` with `const window = 8`; the reconnect and pin S2's wire assertions untouched.
 
