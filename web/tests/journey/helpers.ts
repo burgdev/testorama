@@ -110,6 +110,68 @@ export async function enterProject(page: Page, id: string): Promise<void> {
   await expect(page, `entered project ${id}`).toHaveURL((u) => u.pathname.includes(`/projects/${id}/`))
 }
 
+/** A testrun as the runs listing carries it — the fields the anchor
+ *  choice reads. */
+export interface AnchorRun {
+  id: string
+  title?: string
+}
+
+/** THE NAMED ERROR of `firstRunWithResults`: the listing it was given
+ *  holds no testrun with results. `tried` carries the walk's order. */
+export class NoRunWithResultsError extends Error {
+  constructor(readonly tried: readonly string[]) {
+    super(
+      `none of the ${tried.length} listed testruns has results (tried, the preferred first and each group in listing order: ${tried.join('; ') || 'none listed'})`,
+    )
+    this.name = 'NoRunWithResultsError'
+  }
+}
+
+/** THE ANCHOR CHOICE of a setup that needs a testrun WITH results
+ *  (openspec fix-micro-2026-12-15-c): choose by what the cells NEED,
+ *  never by position. The runs listing is newest-first over the SHARED
+ *  scratch server, and a long serial battery fills its window with the
+ *  runs earlier journeys made — the seeded "nightly" lanes leave it,
+ *  and the newest run is whatever the last journey left, often one that
+ *  never received a result. The setup of `product-follow-ups-batch-3.e2e.ts`
+ *  read position 0 whenever no "nightly" title was in its window and
+ *  failed on 0 results (the push CI of main `8d772194`: 1 failed, 6 did
+ *  not run; alone and in a short run the "nightly" preference hid it).
+ *
+ *  The choice: the runs `prefer` names first, then the rest, each group
+ *  in listing order (the preference never reorders inside a group and
+ *  never reaches past the window it is given); the first run whose
+ *  results are non-empty wins, returned with the results it was read
+ *  by (`listResults` runs once per run whatever the walk asks). Every
+ *  run empty: `NoRunWithResultsError` — never a silent empty pick.
+ *
+ *  Mutant (the change's M2): a return of the first run regardless of
+ *  its results reds `tests/journeyAnchorRun.spec.ts` and, with the
+ *  newest run empty, the journey's setup. */
+export async function firstRunWithResults<T extends AnchorRun, R>(
+  runs: readonly T[],
+  listResults: (run: T) => Promise<readonly R[]>,
+  prefer: (run: T) => boolean = (run) => /nightly/i.test(run.title ?? ''),
+): Promise<{ run: T; results: readonly R[] }> {
+  const cache = new Map<string, readonly R[]>()
+  const resultsOf = async (run: T): Promise<readonly R[]> => {
+    let results = cache.get(run.id)
+    if (results === undefined) {
+      results = await listResults(run)
+      cache.set(run.id, results)
+    }
+    return results
+  }
+  const tried: string[] = []
+  for (const run of [...runs.filter(prefer), ...runs.filter((r) => !prefer(r))]) {
+    const results = await resultsOf(run)
+    if (results.length > 0) return { run, results }
+    tried.push(run.title ?? run.id)
+  }
+  throw new NoRunWithResultsError(tried)
+}
+
 /**
  * Open a result in the report tree: expand until the leaf name is
  * clickable, then click it. Tree rows are [data-testid^="tree-node-"] —

@@ -27,7 +27,7 @@
  *       .cmv-hist-run width > 0, meta aligns flush under main, page <= 390,
  *       and axe color-contrast reports 0 violations.
  */
-import { test, expect, appReady } from './helpers'
+import { test, expect, appReady, firstRunWithResults } from './helpers'
 import type { APIRequestContext, CDPSession, Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
@@ -226,17 +226,23 @@ test.describe('product-follow-ups-batch-3 (J1-J7)', () => {
     expect(spRes.ok()).toBe(true)
     world.spaceId = idOf(await spRes.json())
 
-    // Find a run + result with >= 2 history attempts for J7 CompareModeView
+    // Find a run + result with >= 2 history attempts for J7 CompareModeView —
+    // by what the cells NEED (a testrun WITH results, the "nightly" ones
+    // preferred), never by position: the listing's window is the shared
+    // server's and a long battery fills it with the runs earlier journeys
+    // left (firstRunWithResults, helpers.ts; fix-micro-2026-12-15-c)
     const runsRes = await request.get(`/api/v1/projects/${PROJECT}/testruns?limit=20`)
     expect(runsRes.ok()).toBe(true)
     const runs = ((await runsRes.json()) as { data?: Array<{ id: string; title?: string }> }).data ?? []
     expect(runs.length).toBeGreaterThan(0)
-    const anchorRun = runs.find((r) => (r.title ?? '').toLowerCase().includes('nightly')) ?? runs[0]!
-    world.runId = anchorRun.id
-    const resListRes = await request.get(`/api/v1/projects/${PROJECT}/testruns/${encodeURIComponent(world.runId)}/results?limit=50`)
-    expect(resListRes.ok()).toBe(true)
-    const results = ((await resListRes.json()) as { data?: Array<{ id: string; caseId?: string }> }).data ?? []
-    expect(results.length).toBeGreaterThan(0)
+    const listResults = async (run: { id: string; title?: string }) => {
+      const resListRes = await request.get(`/api/v1/projects/${PROJECT}/testruns/${encodeURIComponent(run.id)}/results?limit=50`)
+      expect(resListRes.ok(), `the results of "${run.title ?? run.id}" list`).toBe(true)
+      return ((await resListRes.json()) as { data?: Array<{ id: string; caseId?: string }> }).data ?? []
+    }
+    const anchor = await firstRunWithResults(runs, listResults)
+    world.runId = anchor.run.id
+    const results = anchor.results
     world.resultId = results[0]!.id
     // Prefer a result whose test case has >= 2 historical attempts
     for (const r of results.slice(0, 15)) {
