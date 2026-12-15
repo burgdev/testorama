@@ -21,7 +21,7 @@
  * with a serving result wins, no run serving throws the named error
  * unless the setup states its precondition — taken once, after every
  * run was read, and untaken when a listed run serves.
- * run. Mutant (the change's M2): the helper returning the first run
+ * Mutant (the change's M2): the helper returning the first run
  * regardless of its results reds eleven of the fourteen cells (the three
  * greens are the case-matching row, whose position 0 is the nightly
  * answer; the error-class row; and the untaken-precondition row, whose

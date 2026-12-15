@@ -272,9 +272,12 @@ first tip's files and after on the fix's, both swapped by `swap.sh`:
   commit): the anchor `Nightly regression #3`, 0 own runs made, J7 and
   every cell green — the preference under the need, on a real leftover.
   (`ds-runs-live`'s own third cell reds on its THIRD run on this one seed
-  and reds identically alone with the first tip's `helpers.ts`: its
-  first_seen cases pill depends on a fresh seed; 0 diff lines in this
-  change — attributed, not this change's.)
+  and reds identically alone with the first tip's `helpers.ts`; the
+  re-check measured the cause: the condition's runs, once hidden, leave
+  their cases "no status yet", which the cases list's health sort puts
+  ahead of every passed case, so the arrival's row leaves the virtual
+  window — its 2nd and 3rd runs on a fresh seed pass; 0 diff lines in
+  this change — attributed, not this change's.)
 - **(iii) the window empty of any usable run** (twenty bare runs on top):
   before — the setup throws `NoRunWithResultsError`, `1 failed, 6 did not
   run`; after — `7 passed (28.9s)`, the stated-precondition road taken,
