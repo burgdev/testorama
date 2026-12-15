@@ -554,10 +554,6 @@ func (p *pkgFile) localBoundToRandomID(body *ast.BlockStmt, name string) bool {
 	return found
 }
 
-// eventCarriers: the names the function binds to an events.Event by import
-// path — a parameter or result typed events.Event / *events.Event (the
-// function's own signature and every function literal's inside it), a `:=`
-// or `var` initialized from a call on the events package, or a copy of one.
 // fromEvents: an initializer that makes its binding an events.Event carrier —
 // a call on the events package or a composite literal of events.Event.
 func (p *pkgFile) fromEvents(x ast.Expr) bool {
@@ -571,6 +567,11 @@ func (p *pkgFile) fromEvents(x ast.Expr) bool {
 	return false
 }
 
+// eventCarriers: the names the function binds to an events.Event by import
+// path — a parameter or result typed events.Event / *events.Event (the
+// function's own signature and every function literal's inside it), a `:=`
+// or `var` whose initializer is from the events package (fromEvents), a
+// `var` of the type, or a copy of one.
 func (p *pkgFile) eventCarriers(fd *ast.FuncDecl) map[string]bool {
 	out := map[string]bool{}
 	typed := func(e ast.Expr) bool {
