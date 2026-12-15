@@ -1,0 +1,148 @@
+# Tasks
+
+THE PIPELINE LAW (AGENTS.md rule 2): "Spec, review, apply, check, commit,
+review, check, commit". This spec is reviewed by opus (round 1; re-check
+rounds on sonnet, A5 and A6) BEFORE any implementation; the code review
+(sonnet: product code and pins; by mutation, A9) runs on one commit with
+the UI review the master rules (design 5: a constant at most under
+`web/src`, a pixel-identical pair or the empty diff, A10 and A18); a
+fix-first verdict gets one fix round to the same implementer (A7);
+implementers never commit: the master lands by strict pathspec, then the
+committed tree is re-checked. Commands go through the devtool (`./devtool`
+after `just dev-build`), never raw `go test`, `npm` or `pnpm`; Go tests
+only through `./devtool test <Focus> <pkg>`, never a nested compile-slot;
+the web unit cell runs in the lane-worker law's by-hand form (vitest, a
+file filter, `--maxWorkers`) and its gate is `./devtool web vitest`; a
+clone that runs a web recipe carries a real, private install
+(`_web-guard-modules`'s law) — under the worktree's symlink the lane builds
+by the recipe's own steps with the install left out; `dev lint` ONCE, at
+the end. Symbols, not line numbers (A4); the test mechanics are the
+implementer's (design 4). Logs under `$TMPDIR/live-resume-logs/`.
+THE CUT: the one MODIFIED block is the main spec's block at `47286b8e`
+plus its insertion (diffed: pure additions, 0 lines lost).
+
+## 1. The before: every pin written first and run RED on the tip
+
+- [ ] 1.1 S1 in `internal/server`'s live IT: a stream opened with a
+      Last-Event-ID above `MAX(id)` (a random-id row's shape: `ffffffffffff`
+      + a genuine id's suffix), an ingest after it subscribes.
+      `./devtool test TestSSE ./internal/server`.
+      ORACLE: RED — no `resume:reset` frame arrives within the observation
+      floor (40 polls at the env's 30 ms), and the later event never rides.
+- [ ] 1.2 S2: `TestSSEResumeReset` re-pinned to the wire name
+      (`resume:reset`) and to a later event on the same connection.
+      ORACLE: RED — the frame arrives as `event: resume`.
+- [ ] 1.3 W1 in `web/tests/sse.spec.ts`: the store fed the server's exact
+      frame bytes (captured in the lane, design 3 S1's shape).
+      ORACLE: RED — refetch advisories beyond the connect one: 0.
+- [ ] 1.4 W2, one journey or e2e cell (`web/tests/journey/*.e2e.ts`): the
+      tab's `/api/v1/events` routed to the reset frame alone; a list request
+      counted beyond the connect one; a control leg served a comment only.
+      The cell alone through the journey harness (Playwright's file filter,
+      one worker) against the lane's scratch server.
+      ORACLE: RED — no list request after the frame.
+- [ ] 1.5 T1: `TestSSEResumeResetClearsCursorAndSignalsRefetch` serves the
+      server's exact frame bytes. `./devtool test TestSSEResumeReset ./internal/tui`.
+      ORACLE: RED — no refetch signal; the reconnect carries the old cursor.
+
+## 2. Part (c): one wire name on the server (`internal/live`, `internal/server`)
+
+- [ ] 2.1 `ResumeResetFrame` emits `Event: "resume:reset"`; the data keeps
+      `action` and `reason`; no id line. The package and handler comments
+      already say so — no doc hunk.
+- [ ] 2.2 S3, the cross-surface pin, in the shell-drift law's shape: the
+      frame name the handler writes equals the web store's name and the
+      TUI reader's name (lift the literals to named constants if the pin
+      reads them; no other code change). `./devtool test <S3> ./internal/server`.
+- [ ] 2.3 `./devtool test TestSSE ./internal/server` and
+      `./devtool test ResumeReset ./internal/live` — ORACLE: S2 and S3
+      GREEN; S1 still RED at the live frame (a), then at the reset (b).
+
+## 3. Parts (a) and (b): the third arm and the position cleared
+
+- [ ] 3.1 `CheckResumeWindow` reads `MIN(id)` and `MAX(id)` in one
+      statement; three arms (nothing retained, below the oldest, above the
+      newest); the reason names the side. A unit pin per arm in
+      `internal/live` (`./devtool test ResumeWindow ./internal/live`):
+      equal-to-newest resumes, inside resumes, each arm resets.
+- [ ] 3.2 `handleEvents`: `sub.SetSince("")` right after the reset frame is
+      written.
+- [ ] 3.3 `./devtool test TestSSE ./internal/server` — ORACLE: S1 GREEN
+      (reset frame, nothing replayed, the later event live), S2 GREEN.
+- [ ] 3.4 `./devtool build`.
+
+## 4. The clients' pins (code unchanged except a lifted constant)
+
+- [ ] 4.1 Web: W1 GREEN (the lane-worker law's by-hand form, then
+      `./devtool web vitest` as the gate at the landing's committed-tree
+      check, the master's); W2 GREEN alone, then in
+      `./devtool web journey` at the landing.
+- [ ] 4.2 TUI: T1 GREEN.
+      `./devtool test TestSSEResumeReset ./internal/tui`.
+- [ ] 4.3 The store's and the reader's diff under `web/src` and
+      `internal/tui/sse.go`: a named or exported constant at most. Record
+      `git diff --stat -- web/src` in the handoff.
+
+## 5. The mutants (design 3), each applied, run, logged red, reverted
+
+- [ ] 5.1 M-a drop (a): `./devtool test TestSSE ./internal/server` — S1 red.
+- [ ] 5.2 M-b drop (b): the same — S1 red at the live frame.
+- [ ] 5.3 M-c1 the server back to `resume`: S1, S2, S3 red.
+- [ ] 5.4 M-c2 the store's branch removed or renamed: W1, W2, S3 red.
+- [ ] 5.5 M-c3 the reader's name back to `resume`: T1, S3 red.
+- [ ] 5.6 Every mutant reverted: `git diff` shows the fix only.
+
+## 6. A18: the evidence that no pixel moves
+
+- [ ] 6.1 If `web/src` is untouched: the empty diff is the proof
+      (`git diff --stat -- web/src` in the handoff).
+- [ ] 6.2 If a constant was lifted: a pixel-identical pair on the same
+      seeded data through the journey harness — `capture-pairs.mjs before`
+      against the tip's build, `after` against the fixed build, the two
+      trees diffed to zero (`node web/tests/visual/capture-pairs.mjs
+      before|after` against the lane's scratch server, the recipe's steps
+      by hand where the lane's modules are the worktree's symlink).
+      Any `.vue` hunk: stop and report — the UI review is owed.
+
+## 7. Docs that ship with the change
+
+- [ ] 7.1 FLAGGED for the master's call (outside the brief's zone list): one
+      line in `docs-site/docs/developers/api.md` naming the reset event
+      (`resume:reset`: refetch full state). `./devtool docs build` if taken.
+- [ ] 7.2 Optional, in zone: the events endpoint's description in
+      `internal/server/openapi.go` gains the reset event;
+      `./devtool openapi` regenerates `api/openapi-v1.json`;
+      `./devtool test OpenAPI ./internal/server`.
+
+## 8. The gates, once, at the end
+
+- [ ] 8.1 `./devtool lint` (ONCE).
+- [ ] 8.2 `bash scripts/check-vocabulary.sh`, `bash scripts/check-org-scope.sh`,
+      `./devtool typos`.
+- [ ] 8.3 `./devtool check` (the lane gate).
+- [ ] 8.4 The handoff: files touched (complete), the pins' tails with
+      numbers against 1.1–1.5's reds, the mutants' logs, the A18 proof,
+      the spec's silences and the decisions taken.
+
+## 9. Spec gates (this lane, before the review)
+
+- [x] 9.1 The rooted assembler under
+      `/home/tobias/.tmp-ci/live-resume-spec-logs/`:
+      `python3 build-deltas.py --root <clone>` then
+      `python3 build-deltas.py --check --root <clone>` — exit 0, zero
+      `CHECK FAILED`, `TOTAL lost words: 0` (105 → 323 words).
+- [x] 9.2 `openspec validate fix-live-stream-resume-reset --strict`,
+      `bash scripts/check-vocabulary.sh`, `bash scripts/check-org-scope.sh`,
+      `./devtool typos` — all exit 0 (the `20-`–`23-` logs).
+
+## 10. THE RE-DERIVATION AT THE ARCHIVE
+
+- [ ] 10.1 `fix-outbox-random-id-strand` archives first and its delta adds
+      to this same requirement (after "event outbox." and after the
+      overflow THEN line). At THIS change's archive, on a clone of the
+      then-`main`: `python3 build-deltas.py --root <clone>` re-derives the
+      block from the main spec as it stands THEN (the anchor is the
+      overflow THEN line, which that change leaves verbatim); re-run
+      `--check` (exit 0, zero lost); fold the regenerated delta file;
+      `openspec validate fix-live-stream-resume-reset --strict` again.
+      Never hand-edit the delta.
