@@ -19,7 +19,7 @@ every time-ordered id otherwise:
   never routed** — no delivery, no audit row; retention keeps the largest
   id forever, so it never recovers (probe: the next time-ordered event
   stranded 992 / 1 000; a poisoned cursor decodes to the year 3017). The
-  live demo is NOT affected: measured on `.demo/testorama.db`, about 5 000 outbox rows (a live count: 5 035 at the lane's measure, 4 290 at the round-3 review), none with an id at or above the clock bound (the newest row's prefix decodes to 2026-12-15 12:10 UTC), the notify cursor empty — the repair of
+  live demo is NOT affected: measured on `.demo/testorama.db`, about 5 000 outbox rows (a live count: 5 035 at the lane's measure, 4 290 at the round-3 review), none with an id more than a day above the moment it was written (measured at the review against the repairing clock's next day — 0 rows, every id time-ordered, so the two bounds coincide; the newest row's prefix decodes to 2026-12-15 12:10 UTC), the notify cursor empty — the repair of
   section 5 is for any install that accumulated such rows (an `:edge`
   install, a long-lived development database).
 - the alarms and the pin events are not subscribable, so the router never
@@ -92,6 +92,28 @@ cursor = the last processed id) and the tracker plane tails
 sequencer-minted, so neither has a random-id exposure. They share only the
 residual windows below (the probe strands a same-ms smaller-suffix
 `result.ingested` behind the triage query, 2 → 0). Unchanged; report only.
+The usage-refresh listener (`ops.UsageRefresher`) seeds an in-memory
+cursor from `MAX(id)` too: random ids silenced it the same way; the
+forward fix and the repair (with the restart) heal it.
+
+**RETURNED to `fix-live-stream-resume-reset` — D3, the clients open across
+the repair.** A browser tab or a TUI session that was open during the
+upgrade, its last event id a removed random one, receives nothing until it
+reloads — behind pings, every live frame dropped. The cause, in three
+lines: no reset, because `CheckResumeWindow` resets only an id below the
+oldest retained one and a random-high id is not below it; nothing to
+replay, because `Replay` finds no id above it; and the live loop drops
+every frame at or below the subscriber's position, which stays the random
+id. The change that cures it is `fix-live-stream-resume-reset`, opened in
+parallel (reset a resume from an id above the newest retained one, clear
+the subscriber's position on that path); it rests on an older defect it
+carries: the server sends the reset as the event `resume` with a `reset`
+action (`ResumeResetFrame`, pinned so by the server's own live test) while
+both clients listen for `resume:reset` — so the window-overflow reset is
+not received today either, and the `api-query :: Multiplexed SSE stream`
+requirement's own letter ("the server emits `resume: reset`") names a wire
+form the server does not send. This change does not touch the resume path;
+its stream delta is narrowed to a stream opened after the repair.
 
 **RETURNED to the queue — the residual windows of an id-ordered tail (an
 owner ruling: they need a tail order that is monotonic by construction).**
@@ -120,9 +142,9 @@ hold random-id rows with ONE migration in two dialect files (design
 section 5). It changes
 behaviour, plainly: the tracker note's, the alarms' and the pin events'
 ids become time-ordered and sort in mint order (ids are opaque to every
-reader); on an upgraded install the random-id rows at or above the clock
-bound (now plus a day) are removed and the routing cursor set to the newest
-remaining event, with no replay. The
+reader); on an upgraded install the random-id rows more than a day above
+the moment they were written are removed and the routing cursor set to the
+newest remaining event, with no replay. The
 routers' and tails' queries are unchanged.
 
 ## Owner Requirements Table
@@ -137,6 +159,7 @@ routers' and tails' queries are unchanged.
 | 6 | The master's ruling: rename to `fix-outbox-random-id-strand`; absorb `EmitAlarm` and `handleRunPin` with a live-tail pin and a single-site mutant per writer; add the durable law as a static guard (the `cienv` precedent) with zero false positives after the fix and an anti-vacuous floor; keep the measured sections; record the residual windows as RETURNED; the delta in behavioural words with no Go symbol names; 120 lines or fewer | Done: this proposal; design sections 3 and 4 (P4 / M4, P5 / M5, the guard P6 / MG1–MG9); section 4 of the design returns the windows; the deltas carry the round-1 text in behavioural words |
 | 7 | Round 1 (GLM-5.4, FIX-FIRST): D1 the deltas over-claim (alarms and pins are not subscribable; the absolute is disproved by the returned windows) — the record's exact text for the four `*_ADD` constants; D2 the guard's coverage — clause C (`events.Event` whose `.ID` is fed by `ids.New()`), a local SQL carrier, `NewWithPrefix`, the `ids` import by path, the whole module, the per-file census, the honest limit, the proposal's promise narrowed to DIRECT writers; D3 P1 asserts the sequencer's contract (one nonce, the counter 1…64) | D1: both deltas re-derived, `--check --root` exit 0, zero lost (`40`–`42-*.log`). D2: design section 4 carries every clause and limit; measured on a scratch copy (`50`–`53-guard2-*.log`): MG7 red through C once function literals count as carriers, MG8 red through the local carrier, MG9 red through the aliased import, MG5 red by the census naming six files. D3: the strengthened P1 green ×5; M1b 20 / 20 by the counter clause, M2 20 / 20 by the nonce clause (`60`–`62-*.log`) |
 | 8 | The Opus confirmation (FIX-FIRST): D1 — databases that already hold random-id rows are never repaired (retention keeps them, the live boot cursor and the notify cursor stay at the random value, a pinned run's marker freezes); add section 5 (a migration deleting the rows at or above the bound and clamping the notify cursor, no replay, the triage and tracker cursors untouched), its pin modelled on the backfill gate, mutants, both deltas extended in behavioural words; folds F1 (the census message names the remedy) and F2 (the severity bullet); fix the demo sentence with the measured numbers | Section 5 of the design and of "What Changes"; P7 / M-R1 to M-R4 in the table; the deltas re-derived (`--check --root` exit 0); F1 applied in the guard; F2 after the live-tail bullet; the demo sentence replaced (5 035 rows, none `>= '02'`, the cursor empty). Measured and reported: a constant `'02'` bound would leave the 0.14 % band of random ids between today's prefix and `'02'` (1.4 % of installs holding ten such rows); the master ruled the clock bound in the dialect-split twins (now plus a day, in hex), which covers the band — M-R4 pins it; the two edges are stated with their numbers (3 in 10 million per random row inside the slack; a genuine row from a clock more than a day ahead is lost with its event) |
+| 9 | The Opus re-confirmation (FIX-FIRST): R1 — D2 the boot-clock bound adopted as stated (per-row `created_at` bound, the cursor clamp "above the newest remaining", edge (2) gone, the two clock paragraphs gone, a non-ms guard, the +2-day genuine row in P7 and M-R5); R2 — D3 returned to `fix-live-stream-resume-reset` with the cause and the older defect named, the stream delta narrowed; R3 — folds F1 (the repair runs once), F2 (no "by default"), F3 (the usage-refresh listener) | Section 5 and the P7 row rewritten; the deltas re-derived through the assembler; F1 at the end of the Section 5 bullet, F3 after the sibling-consumers paragraph, the D3 paragraph before the returned windows; `created_at` checked at all 20 insert sites and on the column (BIGINT NOT NULL, ms, no legacy unit) |
 
 ## What Changes
 
@@ -168,14 +191,23 @@ routers' and tails' queries are unchanged.
 - **Section 5 — the repair (`internal/db/migrations/00061_outbox_random_id_repair.sqlite.sql`
   and `.postgres.sql`, the house's dialect-split twins, both new; the pin
   `internal/db/migrations/outbox_random_id_repair_test.go` new)**: on the
-  next start, `event_outbox` rows whose id is at or above the 48-bit
-  hexadecimal of now plus a day (the clock bound: always below `'02'` until
-  2039, covering the whole band above today's prefix) are deleted, and the
-  notify cursor, where it is at or above that bound, is set to the newest
-  remaining row's id (empty when none remains); events left behind are not
-  re-sent; the triage and tracker cursors are untouched; `dev sqlc`
-  regenerates nothing once `sqlc.yaml`'s schema list gains the twin's line (the chain's rule); the two 00060 pins' full `Up` becomes `UpTo(60)` (the 00059 pins' convention). P7 `TestMigrationOutboxRandomIdRepairSQLite` /
-  `…Postgres`; mutants M-R1 to M-R4 (design section 3).
+  next start, each `event_outbox` row is compared with its OWN
+  `created_at` — the bound is per row and clock-free, never the repairing
+  instance's boot clock: the rows whose id is at or above the 48-bit
+  hexadecimal of `created_at` plus a day are deleted (guarded by
+  `created_at >= 1000000000000`, so a non-millisecond stamp can never
+  delete a genuine row), and the notify cursor, where it is above the
+  newest remaining id, is set to that id (empty when none remains); events
+  left behind are not re-sent; the triage and tracker cursors are
+  untouched; `dev sqlc` regenerates nothing once `sqlc.yaml`'s schema list
+  gains the twin's line (the chain's rule); the two 00060 pins' full `Up`
+  becomes `UpTo(60)` (the 00059 pins' convention) and the five vintage
+  upgrade pins stop at their own top (a hand-built old-shape database never
+  had `event_outbox`). P7 `TestMigrationOutboxRandomIdRepairSQLite` /
+  `…Postgres`; mutants M-R1 to M-R6 (design section 3). The repair runs
+  once: a pre-fix build that writes to the same database after it (a
+  rollback, a second instance on a shared Postgres) re-poisons it, and
+  nothing repairs it again.
 - **Spec deltas (`openspec/changes/fix-outbox-random-id-strand/specs/`)**:
   MODIFIES `integrations :: Notification router over the canonical outbox`
   and `api-query :: Multiplexed SSE stream` with the round-1 text in

@@ -12,11 +12,16 @@ the prefix (time-ordered, never random) and an ops alarm or a run pin or
 unpin event never silences an event written in a later millisecond
 (`fix-outbox-random-id-strand`). An installation that already holds events
 written with a random identifier SHALL be repaired when it next starts:
-every such event whose identifier sorts at or above the repairing clock's
-next day is removed and the stream's reading position becomes the newest
-remaining event, so the next event written is carried; by default — the
-owner's call, no flood of stale notifications — the events left behind
-before the repair are not sent later.
+every such event whose identifier sorts more than a day above the moment
+it was written is removed and the stream's reading position becomes the
+newest remaining event, so the next event whose identifier sorts above it
+is carried to a stream opened after the repair (a genuine event a clock
+wrote ahead stays the newest and holds the stream until the clock passes
+it — it is never removed; a stream whose last event is a removed one
+receives nothing after it reconnects either — both clients re-send that
+last event id — until a reload opens a fresh stream; a separate change
+resets it); the owner's call, so that no flood of stale notifications
+follows: the events left behind before the repair are not sent later.
 
 #### Scenario: Resume after reconnect
 - **WHEN** a client reconnects with Last-Event-ID within the outbox window
@@ -32,7 +37,7 @@ before the repair are not sent later.
 
 #### Scenario: An installation that already holds randomly identified events streams again after its next start
 - **WHEN** an installation holding events written with a random identifier starts after the repair
-- **THEN** every such event whose identifier sorts at or above the repairing clock's next day is removed, the stream's reading position is the newest remaining event, and the next event written is carried
+- **THEN** every such event whose identifier sorts more than a day above the moment it was written is removed, the stream's reading position is the newest remaining event, and the next event whose identifier sorts above it is carried to a stream opened after the repair (one whose last event was a removed one is not carried, reconnects included, until a separate change resets it)
 
 **Non-goal (this change):** multi-replica T2 fanout — single-node stream; the shared
 outbox/Redis constraint lands with T2 (spec 05).

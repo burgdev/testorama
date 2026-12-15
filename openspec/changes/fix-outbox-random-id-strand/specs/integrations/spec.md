@@ -29,12 +29,14 @@ each other, or across a backward clock step, may still invert, and an event
 made visible after a reader's cursor has passed its millisecond may still be
 left behind; closing those windows is a separate ruling. An installation
 that already holds events written with a random identifier SHALL be
-repaired when it next starts: every such event whose identifier sorts at
-or above the repairing clock's next day is removed (one that sorts below
-it cannot hold a reader's position and may stay), and the routing pass's
-reading position is set to the newest remaining event; by default — the
-owner's call, no flood of stale notifications — the events left behind
-before the repair are not sent later.
+repaired when it next starts: every such event whose identifier sorts more
+than a day above the moment it was written is removed (one that sorts below
+that may stay and cannot hold a reader's position for more than a day), and
+the routing pass's reading position is set to the newest remaining event (a
+genuine event a clock wrote ahead stays the newest and holds the pass until
+the clock passes it — it is never removed); the owner's call, so
+that no flood of stale notifications follows: the events left behind before
+the repair are not sent later.
 
 #### Scenario: Immediate delivery
 - **WHEN** a `testrun.finished` event matches a subscription with digest `immediate`
@@ -60,4 +62,4 @@ before the repair are not sent later.
 
 #### Scenario: An installation that already holds randomly identified events is repaired at its next start
 - **WHEN** an installation holding events written with a random identifier starts after the repair
-- **THEN** every such event whose identifier sorts at or above the repairing clock's next day is removed, the routing pass's reading position is the newest remaining event, the next subscribable event written is routed, and, by default, the events left behind before the repair are not sent
+- **THEN** every such event whose identifier sorts more than a day above the moment it was written is removed, the routing pass's reading position is the newest remaining event, the next subscribable event whose identifier sorts above it is routed, and the events left behind before the repair are not sent
