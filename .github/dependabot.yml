@@ -25,7 +25,7 @@ updates:
       gomod-production:
         applies-to: version-updates
         patterns: ['*']
-    # regexp2 is held (the owner's ruling of 2026-12-15): the JS detector
+    # regexp2 is held (the master's ruling of 2026-12-15): the JS detector
     # runtime names regexp2's resolved version in script.EngineVersion, so
     # a new regexp2 is a new fingerprint generation for every stored
     # detector fact; TestEngineVersionMatchesModuleGraph reds on a plain

@@ -38525,7 +38525,7 @@ once) and #4 (seven majors in one npm update) closed, the reason on each.
 
 The push CI run `49476730541` on `main` `47286b8e` is red on two tests: `TestNotifyRunLessUserBoundary`
 (1 of 30 alone under the race detector) and the journey `report-tags-row` (one 8-second timeout in the
-Tier-3 tail; 10 of 10 alone, a load timeout on the two-vCPU runner; queued). The first led to a product
+Tier-3 tail; 10 of 10 alone, a load timeout; queued). The first led to a product
 defect: three outbox writers minted random ids and poisoned the notification router's cursor and the live
 stream's watermark (a routed tracker note left every later event behind for good: 992 of 1 000; an alarm
 or pin silenced the live stream: 990 of 1 000). Records under `_work/briefs/`:
