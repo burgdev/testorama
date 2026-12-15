@@ -2,9 +2,11 @@
 // fix-outbox-random-id-strand, section 5, P7; the 00039 backfill gate's
 // shape): the pre-repair world is seeded directly at schema 60 — a
 // far-above random id, a band id inside the band the constant '02' would
-// miss, two genuine time-ordered rows, a 00-prefixed and an 01-prefixed
-// low random row, the notify cursor at the far-random id, the triage and
-// tracker cursors at sequencer-minted values — then 00061 ALONE is applied
+// miss, two genuine time-ordered rows, a genuine-shaped row an hour old
+// whose created_at is that instant in SECONDS (the guard keeps it), a
+// 00-prefixed and an 01-prefixed low random row, the notify cursor at the
+// far-random id, the triage and tracker cursors at sequencer-minted
+// values — then 00061 ALONE is applied; no clock is read anywhere
 // and the repair is asserted on the stored rows: both high random rows are
 // gone, the genuine and the low rows stay, the notify cursor is the newest
 // genuine id with its updated_at untouched, the triage and tracker cursors
@@ -13,10 +15,13 @@
 // seed of the high rows alone leaves the cursor empty, and with the low
 // rows present it is the newest of them.
 //
-// Stated, not repaired: a client whose Last-Event-ID was a removed random
-// id resumes to nothing until it reloads — CheckResumeWindow compares with
-// MIN(id), the removed id is not below it, and Replay finds nothing above
-// it.
+// Stated, not repaired (D3, returned to fix-live-stream-resume-reset): a
+// stream open across the repair, its last event id a removed random one,
+// receives nothing after it reconnects either — both clients re-send that
+// id on every reconnect — until a reload opens a fresh stream without it:
+// CheckResumeWindow compares with MIN(id), the removed id is not below it,
+// Replay finds nothing above it, and the live loop drops every frame at or
+// below the subscriber's position.
 //
 // SQLite always runs; the same gate runs against a disposable Postgres
 // when docker is usable (the orgs_stamp parity pattern: the repair is one
@@ -60,6 +65,8 @@ type repairSeed struct {
 	band          string
 	genuineNow    string
 	olderGenuine  string
+	secondsRow    string // genuine-shaped, an hour old — its created_at is that instant in SECONDS
+	secondsStamp  int64
 	low00         string
 	low01         string
 	triageCursor  string
@@ -74,6 +81,8 @@ func newRepairSeed() repairSeed {
 		band:          "01ff" + "0000000000000000000000000001",
 		genuineNow:    ids.NewEvent(),
 		olderGenuine:  hex48(now-3_600_000) + strings.Repeat("ab", 10),
+		secondsRow:    hex48(now-3_600_000) + strings.Repeat("cd", 10),
+		secondsStamp:  (now - 3_600_000) / 1000,
 		low00:         "00fabcfedcba9876543210fedcba9876",
 		low01:         "010a" + "0000000000000000000000000001",
 		triageCursor:  seq.Next(),
@@ -86,6 +95,15 @@ func insertOutboxRow(t *testing.T, d *db.DB, id, eventType, project string) {
 	if _, err := d.Write.ExecContext(context.Background(), d.Rebind(
 		`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
 		 VALUES (?, ?, ?, '', 'system', '{}', ?)`), id, eventType, project, time.Now().UnixMilli()); err != nil {
+		t.Fatalf("insert outbox row %s: %v", id, err)
+	}
+}
+
+func insertOutboxRowAt(t *testing.T, d *db.DB, id, eventType, project string, createdAt int64) {
+	t.Helper()
+	if _, err := d.Write.ExecContext(context.Background(), d.Rebind(
+		`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
+		 VALUES (?, ?, ?, '', 'system', '{}', ?)`), id, eventType, project, createdAt); err != nil {
 		t.Fatalf("insert outbox row %s: %v", id, err)
 	}
 }
@@ -179,6 +197,7 @@ func runOutboxRandomIdRepair(t *testing.T, d *db.DB, dialect goose.Dialect) {
 	insertOutboxRow(t, d, s.band, "testrun.pinned", "p1")
 	insertOutboxRow(t, d, s.genuineNow, "defect.created", "p1")
 	insertOutboxRow(t, d, s.olderGenuine, "defect.created", "p1")
+	insertOutboxRowAt(t, d, s.secondsRow, "defect.created", "p1", s.secondsStamp)
 	insertOutboxRow(t, d, s.low00, "testrun.pinned", "p1")
 	insertOutboxRow(t, d, s.low01, "testrun.pinned", "p1")
 	setConsumerCursor(t, d, "notify_consumer", s.farRandom)
@@ -193,12 +212,12 @@ func runOutboxRandomIdRepair(t *testing.T, d *db.DB, dialect goose.Dialect) {
 	// The rows: both high random rows gone; the genuine and low rows kept.
 	for _, gone := range []string{s.farRandom, s.band} {
 		if outboxHas(t, d, gone) {
-			t.Errorf("00061 repair: the random row %s survived (it sorts at or above the clock bound)", gone)
+			t.Errorf("00061 repair: the random row %s survived (its id sorts at or above a day above its own created_at)", gone)
 		}
 	}
-	for _, kept := range []string{s.genuineNow, s.olderGenuine, s.low00, s.low01} {
+	for _, kept := range []string{s.genuineNow, s.olderGenuine, s.secondsRow, s.low00, s.low01} {
 		if !outboxHas(t, d, kept) {
-			t.Errorf("00061 repair: the row %s was removed (it sorts below the bound)", kept)
+			t.Errorf("00061 repair: the row %s was removed (it sorts below its own bound, or the guard let a seconds stamp through)", kept)
 		}
 	}
 	// The cursors: notify = the newest remaining row, updated_at untouched;
@@ -315,6 +334,53 @@ streamed:
 			t.Fatalf("%s: down to %d: %v", tc.name, outboxRepairVersion-1, err)
 		}
 	}
+
+	// The SECOND seed — the same cast plus a genuine row whose id prefix
+	// and created_at are BOTH now + 2 days (a clock wrote it ahead): no
+	// clock is read, so it survives; kept, it is the newest remaining id,
+	// and the cursor and a manager booted after the repair come to rest at
+	// it. A later event minted at the true time sorts below that position
+	// and is not carried until the clock passes it — the price of never
+	// removing a genuine row (stated here; no assertion).
+	if _, err := d.Write.ExecContext(ctx, `DELETE FROM event_outbox`); err != nil {
+		t.Fatalf("second seed: clear the outbox: %v", err)
+	}
+	aheadMs := time.Now().UnixMilli() + 2*86_400_000
+	ahead := hex48(aheadMs) + strings.Repeat("ef", 10)
+	insertOutboxRow(t, d, s.farRandom, "testrun.pinned", "p1")
+	insertOutboxRow(t, d, s.band, "testrun.pinned", "p1")
+	insertOutboxRow(t, d, s.genuineNow, "defect.created", "p1")
+	insertOutboxRow(t, d, s.olderGenuine, "defect.created", "p1")
+	insertOutboxRowAt(t, d, s.secondsRow, "defect.created", "p1", s.secondsStamp)
+	insertOutboxRow(t, d, s.low00, "testrun.pinned", "p1")
+	insertOutboxRow(t, d, s.low01, "testrun.pinned", "p1")
+	insertOutboxRowAt(t, d, ahead, "defect.created", "p1", aheadMs)
+	setConsumerCursor(t, d, "notify_consumer", s.farRandom)
+	if _, err := provider.UpTo(ctx, outboxRepairVersion); err != nil {
+		t.Fatalf("second seed: up to %d: %v", outboxRepairVersion, err)
+	}
+	for _, gone := range []string{s.farRandom, s.band} {
+		if outboxHas(t, d, gone) {
+			t.Errorf("00061 repair, second seed: the random row %s survived", gone)
+		}
+	}
+	for _, kept := range []string{ahead, s.genuineNow, s.olderGenuine, s.secondsRow, s.low00, s.low01} {
+		if !outboxHas(t, d, kept) {
+			t.Errorf("00061 repair, second seed: the row %s was removed (a genuine row is never removed, whatever any clock says)", kept)
+		}
+	}
+	if last, updated := consumerCursor(t, d, "notify_consumer"); last != ahead || updated != repairStamp {
+		t.Errorf("00061 repair, second seed: notify cursor = (%q, %d), want (%q, %d)", last, updated, ahead, repairStamp)
+	}
+	m2 := live.New(d, live.Options{PollInterval: time.Millisecond})
+	sub2 := m2.Subscribe([]string{"*"}, "")
+	m2ctx, cancel2 := context.WithCancel(ctx)
+	m2.Start(m2ctx)
+	if hw := m2.MaxID(); hw != ahead {
+		t.Errorf("00061 repair, second seed: a live manager booted after the repair rests at %q, want the row two days ahead %q", hw, ahead)
+	}
+	cancel2()
+	m2.Unsubscribe(sub2)
 }
 
 // TestMigrationOutboxRandomIdRepairSQLite runs the 00061 repair gate on
