@@ -64,7 +64,7 @@ the TUI reader already act on that name: their code does not change: S3 reads th
 |---|---|---|---|
 | S1 | server IT | resume above the newest retained id (the outbox non-empty first): the reset frame first (`event: resume:reset`, data `action: reset`, no id line), nothing replayed, then a later event carried live on the same connection | M-a, M-b, M-c1 |
 | S2 | server IT | the below-window reset (the existing test, re-pinned): the name `resume:reset`, and a later event riding the same connection | M-c1 |
-| S3 | server, cross-surface | the name `ResumeResetFrame` writes equals the web store's literal and the TUI reader's literal, both read from their sources (the shell-drift law's own road, a Go test under `internal/server`; one direction, no vitest ↔ Go coupling, no constant lifted) | M-c1, M-c2, M-c3 |
+| S3 | server, cross-surface | the name `ResumeResetFrame` writes is AMONG the literals the web store's frame dispatch compares `frame.event` against and among the TUI reader's `resumeReset` constants, both read from their sources with comments stripped first (the shell-drift law's own road and its lexer: `//` and `/* */` go, strings stay whole — a comment is recognised only outside a string), EVERY compared literal collected so an earlier comparison or a comment can neither fake a pass nor fake a red, and nothing left to read a loud red; the reader proves its own reading on inline fixtures (a comment carrying the right name above a renamed branch: red; a comment with a wrong name above the right branch: green; no compared literal left: loud red); a Go test under `internal/server`, one direction, no vitest ↔ Go coupling, no constant lifted | M-c1, M-c2, M-c3, M-c4 |
 | W1 | web unit | the store, fed the server's exact frame bytes, fires the refetch advisory beyond the connect one and applies the live frame after it | M-c2 |
 | W2 | web journey | an open tab refetches BECAUSE of the frame: its stream is served by a stub the cell drives — the connect comment first; the connect advisory's list request observed and finished; THEN one run created through the public API (never announced on the stubbed stream); THEN the reset frame alone. A list request made after the frame, and that run's row rendered. Control: a comment in place of the frame — no list request beyond the connect one within an observation floor, the row absent. The stream never ends | M-c2 |
 | T1 | TUI unit | the reader, served the server's exact frame bytes, signals refetch, clears its cursor and carries an empty Last-Event-ID on reconnect | M-c3 |
@@ -79,6 +79,10 @@ Mutants, each single-site, applied, run, logged red, reverted:
 - **M-c2 — revert (c) on the web store:** the `resume:reset` branch
   removed or renamed. W1, W2, S3 red.
 - **M-c3 — revert (c) on the TUI:** `resumeReset = "resume"`. T1, S3 red.
+- **M-c4 — a comment carrying the right name above a renamed branch** (the
+  web store's or the TUI reader's): S3 red — a comment is not a comparison.
+  Its false-red twin, a comment with a WRONG name above the right branch:
+  S3 green.
 
 ## 4. Hazards and limits
 

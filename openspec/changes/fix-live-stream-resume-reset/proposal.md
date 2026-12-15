@@ -130,8 +130,11 @@ assembler's zero-lost-words law forbids rewriting that line).
 
 Mutants, single-site: M-a drop (a) → S1; M-b drop (b) → S1 at the live
 frame; M-c1 revert (c) on the server → S1, S2, S3; M-c2 revert (c) on the
-web store → W1, W2, S3; M-c3 revert (c) on the TUI → T1, S3. Each red by
-its pin. No skip, sleep, retry or widened deadline.
+web store → W1, W2, S3; M-c3 revert (c) on the TUI → T1, S3; M-c4 a
+comment carrying the right name above a renamed branch → S3 (its
+false-red twin, a wrong-name comment over the right branch, stays green;
+S3 reads comment-stripped sources and collects every compared literal).
+Each red by its pin. No skip, sleep, retry or widened deadline.
 
 ## A18 (the review's ruling)
 

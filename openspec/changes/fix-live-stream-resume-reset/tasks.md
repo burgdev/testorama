@@ -62,9 +62,16 @@ plus its insertion (diffed: pure additions, 0 lines lost).
       test under `internal/server` takes the name from
       `live.ResumeResetFrame` and reads the web store's and the TUI
       reader's literals from their sources (the shell-drift test's own
-      road: `../../web/src/stores/live.ts`, `../tui/sse.go`); no constant
-      is lifted — `web/src` and `internal/tui/sse.go` stay untouched.
-      `./devtool test <S3> ./internal/server`.
+      road: `../../web/src/stores/live.ts`, `../tui/sse.go`) with comments
+      stripped first (`//` and `/* */` go, strings stay whole — its lexer),
+      EVERY compared literal collected and the server's name required
+      AMONG them, nothing left to read a loud red; the reader proves its
+      own reading on small inline fixtures as named self-checks (a comment
+      carrying the right name above a renamed branch: RED; a comment with
+      a wrong name above the right branch: GREEN; no compared literal
+      left: loud RED). No constant is lifted — `web/src` and
+      `internal/tui/sse.go` stay untouched.
+      `./devtool test TestSSEResetFrameName ./internal/server`.
 - [x] 2.3 `./devtool test TestSSE ./internal/server` and
       `./devtool test ResumeReset ./internal/live` — ORACLE: S2 and S3
       GREEN; S1 still RED at the reset frame (part (a) not yet); after 3.1
@@ -104,6 +111,11 @@ plus its insertion (diffed: pure additions, 0 lines lost).
 - [x] 5.3 M-c1 the server back to `resume`: S1, S2, S3 red.
 - [x] 5.4 M-c2 the store's branch removed or renamed: W1, W2, S3 red.
 - [x] 5.5 M-c3 the reader's name back to `resume`: T1, S3 red.
+- [x] 5.5b M-c4 a comment carrying the right name above the renamed branch
+      (the web store's or the TUI reader's): S3 red; its false-red twin, a
+      comment with a wrong name above the right branch: S3 green; the
+      renamed comparison: the loud red. Each applied to the real source,
+      run, restored byte-exact (sha256 before == after).
 - [x] 5.6 Every mutant reverted: `git diff` shows the fix only.
 
 ## 6. A18: the evidence that no pixel moves
