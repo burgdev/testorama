@@ -233,7 +233,8 @@ func TestUpgrade00055TypedFpColumns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("provider: %v", err)
 	}
-	if _, err := provider.Up(ctx); err != nil {
+	// Own top: a later migration may need a table this hand-built fixture never had.
+	if _, err := provider.UpTo(ctx, 55); err != nil {
 		t.Fatalf("migrate up (the demo's break): %v", err)
 	}
 
@@ -496,7 +497,8 @@ func TestUpgrade00055MidFileCrashResumes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("provider: %v", err)
 	}
-	if _, err := provider.Up(ctx); err != nil {
+	// Own top: a later migration may need a table this hand-built fixture never had.
+	if _, err := provider.UpTo(ctx, 55); err != nil {
 		t.Fatalf("re-run after crash (resumability): %v", err)
 	}
 	for _, c := range []struct {

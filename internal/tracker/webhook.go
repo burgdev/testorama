@@ -372,8 +372,12 @@ func actorTracker(name string) string { return "tracker:" + name }
 
 // defectNote appends a triage action row + a defect.updated outbox event
 // (the note surface webhooks write; direct SQL — the triage action log is
-// a shared table by design, and outbox writes have precedent in
-// live.EmitAlarm).
+// a shared table by design). The outbox id is TIME-ORDERED (ids.NewEvent,
+// the id source of every subscribable writer): the notify router tails the
+// outbox by id behind the last routed id, so a random id would either
+// strand the note or move the cursor past every later event, and the live
+// tail waters at the greatest id (fix-outbox-random-id-strand). The triage
+// row's id is an entity id and stays random.
 func (p *Plane) defectNote(ctx context.Context, trackerName string, link *IssueLink, note string) error {
 	now := nowMillis()
 	if _, err := p.db.Write.ExecContext(ctx, p.db.Rebind(
@@ -391,7 +395,7 @@ func (p *Plane) defectNote(ctx context.Context, trackerName string, link *IssueL
 	_, err = p.db.Write.ExecContext(ctx, p.db.Rebind(
 		`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
 		 VALUES (?, ?, ?, '', ?, ?, ?)`),
-		ids.New(), triage.EventDefectUpdated, link.ProjectID, actorTracker(trackerName), raw, now)
+		ids.NewEvent(), triage.EventDefectUpdated, link.ProjectID, actorTracker(trackerName), raw, now)
 	return err
 }
 
