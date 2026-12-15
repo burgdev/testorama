@@ -17115,7 +17115,7 @@
     },
     "/api/v1/events": {
       "get": {
-        "description": "Multiplexed SSE stream (topics, Last-Event-ID resume, proxy-hostile headers); version resolves at connection time",
+        "description": "Multiplexed SSE stream (topics, Last-Event-ID resume, proxy-hostile headers); a Last-Event-ID outside the retained window (older than the oldest retained event, newer than the newest, or nothing retained) gets one `resume:reset` event (data {\"action\":\"reset\",\"reason\":…}, no id): refetch state and keep streaming; version resolves at connection time",
         "parameters": [
           {
             "description": "comma list: project.\u003cid\u003e, testrun.\u003cid\u003e, * (all)",

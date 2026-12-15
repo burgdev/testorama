@@ -99,6 +99,10 @@ the known/new-fail split is frozen at finish. Details:
   it with `testo admin openapi`); the golden test in CI keeps it
   current.
 - **SSE**: `GET /api/v1/events?topics=project.demo,testrun.ld29…`
-  streams lifecycle and counter events (`Last-Event-ID` resumes).
+  streams lifecycle and counter events (`Last-Event-ID` resumes). A
+  `Last-Event-ID` outside the retained window (older than the oldest
+  retained event, newer than the newest, or nothing retained) gets
+  `event: resume:reset` (data `{"action":"reset","reason":"…"}`, no id):
+  refetch full state and keep streaming.
 - **CLI instead of curl**: the `testo` command family is the same API;
   see the [CLI reference](../reference/cli.md).

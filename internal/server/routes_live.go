@@ -185,12 +185,22 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 	// Resume path: replay from the outbox filtered by this session's topics.
 	if lastID != "" {
-		reset, err := s.lv.CheckResumeWindow(r.Context(), lastID)
+		reset, reason, err := s.lv.CheckResumeWindow(r.Context(), lastID)
 		if err != nil {
 			writeSSEComment(w, "resume-check-failed")
 		} else if reset {
-			writeSSEFrame(w, flusher, live.ResumeResetFrame(
-				"Last-Event-ID predates the retained event window; refetch state"))
+			writeSSEFrame(w, flusher, live.ResumeResetFrame(reason))
+				// Nothing was replayed to this client: clear its reading position
+				// so the live loop's already-seen check no longer drops every
+				// frame — an id above the newest retained event sat above every
+				// live frame, and the tab got comments until it reloaded
+				// (fix-live-stream-resume-reset, part (b)). Empty, not the tail's
+				// high-water mark: no frame can repeat (nothing was replayed),
+				// while a mark read now could sit at or above a frame queued since
+				// Subscribe and silently drop it. Race-free by construction:
+				// `since` is read only on this goroutine, only in the live loop
+				// below; broadcast only enqueues.
+				sub.SetSince("")
 		} else {
 			frames, err := s.lv.Replay(r.Context(), sub, lastID)
 			if err != nil {
