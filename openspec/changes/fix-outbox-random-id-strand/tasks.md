@@ -60,19 +60,19 @@ and never propose a skip, a sleep, a retry or a widened deadline.
 
 ## 1. Test mechanics (`internal/server/it_notify_isolation_test.go`)
 
-- [ ] 1.1 Add `evSeq *ids.EventSequencer` to `notifyIsoEnv`, minted ONCE in
+- [x] 1.1 Add `evSeq *ids.EventSequencer` to `notifyIsoEnv`, minted ONCE in
       `bootNotifyIsoEnv` (`ids.NewEventSequencer()`); `insertOutboxEv` mints
       `evSeq.Next()` in place of `ids.New()` (one sequencer for the env,
       never one per call); update the helper's comment to state the law (the
       tail is id-ordered; the fixture mints in mint order as production does).
-- [ ] 1.2 Add P1 `TestNotifyIsoOutboxIdsMintOrdered` (parallel-safe, on its
+- [x] 1.2 Add P1 `TestNotifyIsoOutboxIdsMintOrdered` (parallel-safe, on its
       own env): 64 `insertOutboxEv` calls; assert every id is 32 lower-case
       hex, its first 12 hex chars decode to a unix ms within one day of
       `time.Now()`, `ids[i] < ids[i+1]` for every adjacent pair, all 64 carry
       ONE nonce (hex chars 12 to 24) and the counter (hex chars 24 to 32)
       runs `00000001` to `00000040` — the sequencer's contract, which kills
       `M1b` and `M2` by construction rather than by the same-ms coin.
-- [ ] 1.3 Make the interleaving a leg of P2 `TestNotifyRunLessUserBoundary`:
+- [x] 1.3 Make the interleaving a leg of P2 `TestNotifyRunLessUserBoundary`:
       insert `own`, run `n.passRouter` waiting for `own`'s routing row (the
       registry's pass stand-in), insert `foreign`, run the test's pass;
       keep both per-event assertions and the 5 s wait. Leave
@@ -81,12 +81,12 @@ and never propose a skip, a sleep, a retry or a widened deadline.
 
 ## 2. The tracker note (`internal/tracker/webhook.go`, `internal/tracker/plane_test.go`)
 
-- [ ] 2.1 In `(*Plane).defectNote`, mint the `defect.updated` id with
+- [x] 2.1 In `(*Plane).defectNote`, mint the `defect.updated` id with
       `ids.NewEvent()` instead of `ids.New()`; keep `now` for `created_at`
       and the `triage` row; update the doc comment (the id is time-ordered
       because the notify router tails by id and the cursor is the last
       routed id).
-- [ ] 2.2 Add P3 `TestPlaneWebhookNoteEventIdTimeOrdered` on
+- [x] 2.2 Add P3 `TestPlaneWebhookNoteEventIdTimeOrdered` on
       `newPlaneHarness(t, newGHStub())`: transition the defect to known,
       `step`, deliver the comment webhook (`"d-note-id"`, `"whsec_test"`),
       read the `defect.updated` row's id; assert 32 lower-case hex, the
@@ -96,13 +96,13 @@ and never propose a skip, a sleep, a retry or a widened deadline.
 
 ## 3. The alarms and the pin events (`internal/live/alarm.go`, `internal/live/alarm_id_test.go`, `internal/server/routes_storage.go`, `internal/server/it_storage_analytics_test.go`)
 
-- [ ] 3.1 In `live.EmitAlarm`, mint the id with `ids.NewEvent()` instead of
+- [x] 3.1 In `live.EmitAlarm`, mint the id with `ids.NewEvent()` instead of
       `ids.New()`; update the doc comment (the live tail waters at the
       greatest id: a random id silences every later event).
-- [ ] 3.2 In `(*Server).handleRunPin`, mint the `testrun.pinned` /
+- [x] 3.2 In `(*Server).handleRunPin`, mint the `testrun.pinned` /
       `testrun.unpinned` id with `ids.NewEvent()` instead of `ids.New()`;
       update the comment beside the insert.
-- [ ] 3.3 Add P4 `TestEmitAlarmIdTimeOrderedAndTailable`
+- [x] 3.3 Add P4 `TestEmitAlarmIdTimeOrderedAndTailable`
       (`internal/live/alarm_id_test.go`, new, package `live`): on
       `bootTailDB`, `New(d, Options{PollInterval: time.Hour})`,
       `Subscribe([]string{"*"}, "")`, `initCursor`; `EmitAlarm` an alarm;
@@ -112,7 +112,7 @@ and never propose a skip, a sleep, a retry or a widened deadline.
       `pollOnce` → the alarm streams exactly once; insert a visible row
       with an id whose prefix is `time.Now().UnixMilli()+2` (suffix `1`);
       `pollOnce` → it streams exactly once.
-- [ ] 3.4 Add P5 `TestRunPinEventIdTimeOrdered`
+- [x] 3.4 Add P5 `TestRunPinEventIdTimeOrdered`
       (`internal/server/it_storage_analytics_test.go`): `newObsEnv(t, nil)`,
       `seedUsageWorld`, a `testruns:write` key on project `pa`; POST
       `/api/v1/projects/pa/testruns/L-pa/pin`; read the `testrun.pinned`
@@ -122,7 +122,7 @@ and never propose a skip, a sleep, a retry or a widened deadline.
 
 ## 4. The law as a static guard (`internal/ids/outbox_id_law_test.go`, new)
 
-- [ ] 4.1 Add P6 `TestOutboxInsertSitesMintTimeOrderedIds` (package
+- [x] 4.1 Add P6 `TestOutboxInsertSitesMintTimeOrderedIds` (package
       `ids_test`; the `internal/testutil/cienv` walk): `repoRoot` up to
       `go.mod`; every non-test `.go` file of the module — every top-level
       directory, `_`-prefixed, `testdata`, `node_modules` and `web/`
@@ -147,17 +147,17 @@ and never propose a skip, a sleep, a retry or a widened deadline.
       a copy; function literals included). `minOutboxInsertSites = 18` AND
       `outboxCensus` naming today's 18 files, a site seen in each; every
       failure and the log line name file and line.
-- [ ] 4.2 Run it on the fixed tree: 20 sites in 18 files, 0 violations.
+- [x] 4.2 Run it on the fixed tree: 20 sites in 18 files, 0 violations.
 
 ## 5. Mutation verification & lane gates
 
-- [ ] 5.1 Verify each named mutant as a scratch edit, restoring the source
+- [x] 5.1 Verify each named mutant as a scratch edit, restoring the source
       after each: `M1`, `M1b`, `M2` (`insertOutboxEv`), `M3` (`defectNote`),
       `M4` (`EmitAlarm`), `M5` (`handleRunPin`), `MG1`–`MG9` (the guard:
       the three writers, the const-SQL site, a walker blind to
       `internal/server`, the named-local shape, `e.ID = ids.New()` before an
       `emit` call, a local `q :=` carrier, an aliased `ids` import).
-- [ ] 5.2 Run the focused cells through the devtool:
+- [x] 5.2 Run the focused cells through the devtool:
       - `./devtool test '^(TestNotifyIsoOutboxIdsMintOrdered|TestNotifyRunLessUserBoundary|TestNotifyMachineAudienceDeliveryBoundary|TestNotifySelfSubProjectAuthorization)$' './internal/server -count=20'`
       - `./devtool test '^TestPlaneWebhook' './internal/tracker -count=5'`
       - `./devtool test '^TestEmitAlarmIdTimeOrderedAndTailable$' './internal/live -count=5'`
@@ -165,7 +165,7 @@ and never propose a skip, a sleep, a retry or a widened deadline.
       - `./devtool test 'TestOutboxInsertSitesMintTimeOrderedIds' './internal/ids -count=1'`
       - `./devtool test '.' './internal/notify -count=1'` (the untouched
         router package stays green)
-- [ ] 5.3 Gates, once at the end: `./devtool lint`; `openspec validate
+- [x] 5.3 Gates, once at the end: `./devtool lint`; `openspec validate
       fix-outbox-random-id-strand --strict`;
       `python3 ~/.tmp-ci/notify-strand-spec-logs/build-deltas.py --check --root .`;
       `bash scripts/check-vocabulary.sh`; `bash scripts/check-org-scope.sh`;

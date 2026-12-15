@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -867,5 +868,56 @@ func TestLoopStatesArePerLoop(t *testing.T) {
 	// And the streak count feeds its own backoff, not the sibling's.
 	if healthy.count() != 0 || failing.count() != errStreakStop {
 		t.Fatalf("streaks: healthy=%d failing=%d, want 0/%d", healthy.count(), failing.count(), errStreakStop)
+	}
+}
+
+// msPrefixOf decodes the 48-bit millisecond prefix of a 32-hex time-ordered
+// id (the ids package's event-id format); -1 when the prefix is not hex.
+func msPrefixOf(id string) int64 {
+	ms, err := strconv.ParseInt(id[:12], 16, 64)
+	if err != nil {
+		return -1
+	}
+	return ms
+}
+
+// TestPlaneWebhookNoteEventIdTimeOrdered (fix-outbox-random-id-strand, P3):
+// the inbound webhook's defect.updated note carries a TIME-ORDERED outbox
+// id — the notify router tails the outbox by id behind the last routed id,
+// so a random id would strand the note or poison the cursor; the note must
+// also sort above every outbox row written before it.
+func TestPlaneWebhookNoteEventIdTimeOrdered(t *testing.T) {
+	h := newPlaneHarness(t, newGHStub())
+	if _, err := h.tri.Transition(context.Background(), "tester", "p1", h.defect.ID, triage.StateKnown, ""); err != nil {
+		t.Fatal(err)
+	}
+	h.step(t) // create + map the issue
+	var maxBefore string
+	if err := h.d.Read.QueryRowContext(context.Background(),
+		`SELECT COALESCE(MAX(id), '') FROM event_outbox`).Scan(&maxBefore); err != nil {
+		t.Fatal(err)
+	}
+	before := time.Now().Add(-time.Minute).UnixMilli()
+	applied, dup, err := h.webhook(t, "d-note-id", map[string]any{
+		"action": "created", "issue": map[string]any{"number": 42, "state": "open"},
+		"comment": map[string]any{"body": "a note on the cache"},
+	}, "whsec_test")
+	if err != nil || !applied || dup {
+		t.Fatalf("comment webhook: applied=%v dup=%v err=%v", applied, dup, err)
+	}
+	after := time.Now().Add(time.Minute).UnixMilli()
+	var id string
+	if err := h.d.Read.QueryRowContext(context.Background(),
+		`SELECT id FROM event_outbox WHERE event_type = 'defect.updated'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if len(id) != 32 || strings.ToLower(id) != id {
+		t.Fatalf("note id %q is not 32 lower-case hex chars", id)
+	}
+	if ms := msPrefixOf(id); ms < before || ms > after {
+		t.Fatalf("note id %q: prefix is not the delivery's millisecond (ms=%d, want [%d, %d])", id, ms, before, after)
+	}
+	if maxBefore != "" && id <= maxBefore {
+		t.Fatalf("note id %q sorts at or below an outbox row minted before it (%q)", id, maxBefore)
 	}
 }
