@@ -8,6 +8,8 @@ package server_test
 
 import (
 	"encoding/json"
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -409,5 +411,40 @@ func TestRunPinUnpinAPI(t *testing.T) {
 	code, raw = e.get("/api/v1/admin/audit?limit=50", adminToken)
 	if code != 200 || !strings.Contains(raw, "testrun.pin") || !strings.Contains(raw, "testrun.unpin") {
 		t.Fatalf("pin/unpin must be audited (code=%d): %s", code, truncate(raw, 300))
+	}
+}
+
+// TestRunPinEventIdTimeOrdered (fix-outbox-random-id-strand, P5): the pin
+// route's testrun.pinned event carries a TIME-ORDERED outbox id — the live
+// tail waters at the greatest id and never returns below it, so the random
+// id the route used to mint silenced every later event on the SSE stream.
+func TestRunPinEventIdTimeOrdered(t *testing.T) {
+	t.Parallel()
+	e := newObsEnv(t, nil)
+	seedUsageWorld(t, e)
+	maint := e.mintKey(t, `{"name":"m","scopes":["testruns:write"],"projects":["pa"]}`)
+
+	before := time.Now().Add(-time.Minute).UnixMilli()
+	if code, raw := e.post("/api/v1/projects/pa/testruns/L-pa/pin", maint, `{"reason":"release evidence"}`); code != 200 {
+		t.Fatalf("pin = %d: %s", code, truncate(raw, 300))
+	}
+	after := time.Now().Add(time.Minute).UnixMilli()
+	var id string
+	if err := e.dbh.Read.QueryRowContext(t.Context(),
+		`SELECT id FROM event_outbox WHERE event_type = 'testrun.pinned' AND testrun_id = 'L-pa'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if len(id) != 32 || strings.ToLower(id) != id {
+		t.Fatalf("pin event id %q is not 32 lower-case hex chars", id)
+	}
+	ms, err := strconv.ParseInt(id[:12], 16, 64)
+	if err != nil {
+		t.Fatalf("pin event id %q: prefix is not hex: %v", id, err)
+	}
+	if ms < before || ms > after {
+		t.Fatalf("pin event id %q: prefix is not the request's millisecond (ms=%d, want [%d, %d])", id, ms, before, after)
+	}
+	if later := fmt.Sprintf("%012x%020x", uint64(time.Now().UnixMilli())+1, 1); later <= id {
+		t.Fatalf("an id minted one millisecond after the pin sorts at or below it: %q vs %q — the pin would silence the live tail", later, id)
 	}
 }

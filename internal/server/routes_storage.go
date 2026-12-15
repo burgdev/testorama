@@ -728,12 +728,14 @@ func (s *Server) handleRunPin(pin bool) http.HandlerFunc {
 			After: map[string]any{"pinned": pin, "reason": body.Reason}, SourceIP: s.clientIP(r),
 		})
 		// Best-effort event row (the live tail carries no pin semantics;
-		// the audit row is the durable record).
+		// the audit row is the durable record). The id is TIME-ORDERED: the
+		// live tail waters at the greatest id, so a random id would silence
+		// every later event (fix-outbox-random-id-strand).
 		payload, _ := json.Marshal(map[string]any{"pinned": pin, "reason": body.Reason})
 		_, _ = s.db.Write.ExecContext(r.Context(), s.db.Rebind(
 			`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?)`),
-			ids.New(), eventType, project, run, p.Actor(), payload, now)
+			ids.NewEvent(), eventType, project, run, p.Actor(), payload, now)
 		s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
 			"id": run, "projectId": project, "pinned": pin,
 		}})

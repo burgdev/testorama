@@ -227,7 +227,8 @@ func TestUpgrade00058MidFileCrashResumes(t *testing.T) {
 	}
 
 	// --- the re-run converges — no manual repair, no UNIQUE trip
-	if _, err := provider.Up(ctx); err != nil {
+	// Own top: a later migration may need a table this hand-built fixture never had.
+	if _, err := provider.UpTo(ctx, 58); err != nil {
 		t.Fatalf("re-run after crash (resumability): %v", err)
 	}
 	if err := d.Read.QueryRowContext(ctx,

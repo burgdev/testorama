@@ -660,7 +660,7 @@ func TestUpgrade00060PluginRules(t *testing.T) {
 
 	// THE UP: the partial index admits both rows; every row reads
 	// authored with '' provenance; no data is rewritten
-	if _, err := provider.Up(ctx); err != nil {
+	if _, err := provider.UpTo(ctx, 60); err != nil {
 		t.Fatalf("the Up over two same-identity rows in one project (the partial index): %v", err)
 	}
 	if v, err := provider.GetDBVersion(ctx); err != nil || v != 60 {
@@ -810,7 +810,7 @@ func TestUpgrade00060PluginRulesPostgres(t *testing.T) {
 
 	// THE UP: the cross-column CHECK on ADD COLUMN, the partial index, the
 	// table — over the two same-identity rows
-	if _, err := provider.Up(ctx); err != nil {
+	if _, err := provider.UpTo(ctx, 60); err != nil {
 		t.Fatalf("pg the Up: %v", err)
 	}
 	if v, err := provider.GetDBVersion(ctx); err != nil || v != 60 {

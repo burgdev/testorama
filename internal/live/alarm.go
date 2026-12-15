@@ -17,7 +17,10 @@ import (
 
 // EmitAlarm writes one ops alarm event into the event_outbox. Best-effort:
 // a failure logs loudly but does not fail the caller (the audit row is the
-// durable record; the alarm is the surfacing).
+// durable record; the alarm is the surfacing). The outbox id is TIME-ORDERED
+// (ids.NewEvent): the live tail waters at the greatest id and never returns
+// below it, so a random id would silence every later event on the SSE
+// stream (fix-outbox-random-id-strand).
 func EmitAlarm(ctx context.Context, d *db.DB, log *slog.Logger, eventType string, payload map[string]any) {
 	if d == nil {
 		return
@@ -33,7 +36,7 @@ func EmitAlarm(ctx context.Context, d *db.DB, log *slog.Logger, eventType string
 	if _, err := d.Write.ExecContext(ctx, d.Rebind(`
 		INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
 		VALUES (?, ?, '', '', 'system', ?, ?)`),
-		ids.New(), eventType, body, time.Now().UTC().UnixMilli()); err != nil {
+		ids.NewEvent(), eventType, body, time.Now().UTC().UnixMilli()); err != nil {
 		log.Error("live: alarm outbox write failed", "event", eventType, "err", err.Error())
 	}
 }

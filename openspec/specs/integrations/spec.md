@@ -14,7 +14,9 @@ reorganization); requirement wording is unchanged.
 - `notifications` — 5 requirements — the notification router, subscriptions, quiet hours, channels
 - `issue-tracking` — 4 requirements — tracker definitions, per-defect issue creation, adapter sync
 - `tracker-security` — 1 requirement — tracker tokens resolve only on the declared host
+
 ## Requirements
+
 ### Requirement: CI feedback is a report-only plugin on the event hook
 
 Check-run / commit-status posting SHALL be delivered as a
@@ -264,7 +266,31 @@ and `FlushDaily`) so concurrent callers — including the background
 callers — execute one at a time without double-routing,
 double-delivering, or double-auditing the same outbox event or digest
 batch, and without self-deadlocking when a routing pass performs its
-internal per-run and held flushes (`fix-notify-router-pass-serialize`).
+internal per-run and held flushes (`fix-notify-router-pass-serialize`). Every event a subscription can receive, and every event the live event
+stream carries, SHALL be reached however or whenever it was written: every
+event written to the canonical outbox SHALL carry a time-ordered identifier
+(its writing millisecond as the prefix), never a random one, so that an
+identifier-ordered reading never leaves behind an event written in a later
+millisecond — neither the routing pass, whose cursor is the last routed
+identifier, nor the live event stream, whose cursor is the greatest
+identifier it has seen. A tracker note (`defect.updated`), an ops alarm and
+a run pin or unpin event are written with such identifiers
+(`fix-outbox-random-id-strand`). Events written within one millisecond of
+each other, or across a backward clock step, may still invert, and an event
+made visible after a reader's cursor has passed its millisecond may still be
+left behind; closing those windows is a separate ruling. An installation
+that already holds events written with a random identifier SHALL be
+repaired when its schema is next migrated (at start by default; where
+start-up migration is off, by the out-of-band migration, after which the
+live event stream resumes at the server's next start): every such event
+whose identifier sorts more
+than a day above the moment it was written is removed (one that sorts below
+that may stay and cannot hold a reader's position for more than a day), and
+the routing pass's reading position is set to the newest remaining event (a
+genuine event a clock wrote ahead stays the newest and holds the pass until
+the clock passes it — it is never removed); the owner's call, so
+that no flood of stale notifications follows: the events left behind before
+the repair are not sent later.
 
 #### Scenario: Immediate delivery
 - **WHEN** a `testrun.finished` event matches a subscription with digest `immediate`
@@ -283,6 +309,14 @@ internal per-run and held flushes (`fix-notify-router-pass-serialize`).
 #### Scenario: Concurrent digest flushes and routing passes serialize without deadlock
 - **WHEN** `Pass` runs with due per-run or held batches, or runs concurrently with `FlushDaily`, `FlushPerRun`, or `FlushHeld` (or two `FlushDaily`, `FlushPerRun`, or `FlushHeld` calls overlap)
 - **THEN** the router never self-deadlocks on its internal per-run and held flushes, and overlapping flush or pass entrypoints serialize so each due digest batch is delivered and audited once and no two entrypoints overlap inside the deliverer
+
+#### Scenario: Every written event is reached however or whenever it was written
+- **WHEN** an inbound tracker webhook writes a `defect.updated` note, an ops alarm is raised, or a run is pinned or unpinned, and an event is written to the outbox in a later millisecond
+- **THEN** the earlier event's identifier orders before the later one's, the routing pass routes every subscribable one of the two on its next passes, the live event stream carries both, and neither cursor comes to rest on an identifier that no later-written event can exceed
+
+#### Scenario: An installation that already holds randomly identified events is repaired at its next start
+- **WHEN** an installation holding events written with a random identifier starts after the repair
+- **THEN** every such event whose identifier sorts more than a day above the moment it was written is removed, the routing pass's reading position is the newest remaining event, the next subscribable event whose identifier sorts above it is routed, and the events left behind before the repair are not sent
 
 ### Requirement: Subscriptions with predicates and digest modes
 A subscription SHALL name an audience (`user:<id>` | `group:<name>` |
