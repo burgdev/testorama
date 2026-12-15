@@ -24,17 +24,29 @@
  * never ends: no reconnect, no second connect advisory); the page's
  * client-close at teardown is the fetch guard's designed abort.
  *
+ * The run each cell makes is REMOVED before the cell ends, on a green
+ * or a red (openspec fix-micro-2026-12-15-c, hygiene: the listing's
+ * window is every later journey's — this file's two empty runs at the
+ * top of it are one more way a journey that reads position 0 goes
+ * wrong), and the cell's LAST step finds none of its runs left in the
+ * fifty newest. Mutant (the change's M3): the cleanup dropped reds that
+ * last step.
+ *
  * Mutant: the store's `resume:reset` branch removed or renamed (M-c2)
  * reds both legs' oracles — the frame stops being a signal.
  */
 import { test, expect, appReady } from './helpers'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { Page, Request } from '@playwright/test'
+import type { APIRequestContext, Page, Request } from '@playwright/test'
 
 const PROJECT = 'demo'
 const BASE = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
 const LIST_PATH = `/api/v1/projects/${PROJECT}/testruns`
+/** What the cell's own runs are titled (and the marker the last step
+ *  finds them by). */
+const OWN_RUN_TITLE = 'W2 reset journey (unannounced run)'
+const OWN_RUN_MARKER = 'W2 reset journey'
 
 /** The server's reset frame EXACTLY as it rides the wire — the lane's
  *  probe captured it and the server IT pins the same bytes (S1/S2 in
@@ -166,21 +178,51 @@ async function finished(req: Request): Promise<void> {
 }
 
 /** The one run created through the public API AFTER the tab's connect
- *  true-up — never announced on the stubbed stream. */
-async function createUnannouncedRun(page: Page): Promise<string> {
+ *  true-up — never announced on the stubbed stream. Answers the ref the
+ *  cell finds the row by and the id the cleanup removes it by. */
+async function createUnannouncedRun(page: Page): Promise<{ ref: string; id: string }> {
   const ref = `w2-reset-${Date.now()}-${Math.floor(performance.now() % 1000)}`
   const create = await page.request.post(`${BASE}/api/v1/projects/${PROJECT}/testruns`, {
-    data: { external_ref: ref, title: 'W2 reset journey (unannounced run)' },
+    data: { external_ref: ref, title: OWN_RUN_TITLE },
   })
   expect(create.status(), 'the run is created through the public API').toBe(201)
-  return ref
+  // create answers the testrun view, bare or under `data` (the seed's reading)
+  const body = (await create.json()) as { data?: { id?: string }; id?: string }
+  const id = (body.data ?? body)?.id
+  expect(id, 'the created testrun carries its id').toBeTruthy()
+  return { ref, id: id! }
+}
+
+/** The newest testruns through the public listing (`created:desc`). */
+async function newestRuns(request: APIRequestContext, limit = 50): Promise<Array<{ id: string; title?: string }>> {
+  const res = await request.get(`${LIST_PATH}?limit=${limit}`)
+  expect(res.ok(), 'the runs listing answers').toBe(true)
+  return ((await res.json()) as { data?: Array<{ id: string; title?: string }> }).data ?? []
+}
+
+/** Remove a testrun through the public API: `DELETE
+ *  /projects/{p}/testruns/{id}` — the delete the sibling journeys use
+ *  for their own runs (`live-merge`, `milestone-picker-keyboard-model`;
+ *  `internal/server/routes_hiding.go`: hide with purge intent, 202 — the
+ *  run leaves the default listing at once, the retention GC frees it
+ *  later). Answers the status and never throws: a cleanup must not
+ *  cover the cell's own verdict — the cell's last step is the oracle. */
+async function removeRun(request: APIRequestContext, id: string): Promise<number> {
+  const del = await request.delete(`${LIST_PATH}/${encodeURIComponent(id)}`)
+  return del.status()
 }
 
 /** Opens the runs list with its live stream served by the stub, waits for
  *  the connect advisory's list request to be observed and finished and
- *  the list to go quiet, then creates the unannounced run and proves the
- *  tab does not know it yet. */
-async function tabConnectedAndQuiet(page: Page, stub: Stub, list: ReturnType<typeof trackListRequests>) {
+ *  the list to go quiet, then creates the unannounced run, hands its id
+ *  to `onRunCreated` (the cleanup owns it from here, whatever happens
+ *  next) and proves the tab does not know it yet. */
+async function tabConnectedAndQuiet(
+  page: Page,
+  stub: Stub,
+  list: ReturnType<typeof trackListRequests>,
+  onRunCreated: (runId: string) => void,
+) {
   // the tab's events requests are answered by the stub (the URL override is
   // not observable by the page: no CORS, the store sees its own origin)
   await page.route('**/api/v1/events*', (route) =>
@@ -197,10 +239,27 @@ async function tabConnectedAndQuiet(page: Page, stub: Stub, list: ReturnType<typ
   const advisory = await list.nextStart(connectAt + COALESCE_MS)
   await finished(advisory.req)
   await list.quiet(QUIET_MS)
-  const ref = await createUnannouncedRun(page)
+  const { ref, id } = await createUnannouncedRun(page)
+  onRunCreated(id)
   const refLink = page.getByRole('link', { name: ref, exact: true })
   await expect(refLink, 'the unannounced run is not on the page yet').toHaveCount(0)
   return { ref, refLink, requestsSoFar: list.starts.length }
+}
+
+test.beforeAll(async ({ request }) => {
+  // a kept scratch server (the recipe reuses a live one by design) may
+  // still carry this cell's runs from a battery run before the cleanup
+  // existed; they go first, so each cell's last step reads ITS OWN cleanup
+  for (const r of await newestRuns(request)) {
+    if ((r.title ?? '').includes(OWN_RUN_MARKER)) await removeRun(request, r.id)
+  }
+})
+
+/** THE LAST STEP of each cell: none of its runs remains in the fifty
+ *  newest. */
+async function expectNoOwnRunLeft(request: APIRequestContext, where: string): Promise<void> {
+  const left = (await newestRuns(request)).filter((r) => (r.title ?? '').includes(OWN_RUN_MARKER))
+  expect(left, `${where}: no run titled "${OWN_RUN_MARKER}" remains in the fifty newest`).toEqual([])
 }
 
 test.afterEach(async ({ page }) => {
@@ -209,11 +268,14 @@ test.afterEach(async ({ page }) => {
   await page.close()
 })
 
-test('W2: the reset frame alone makes an open tab refetch — a list request after it, and the unannounced run rendered', async ({ page, clean }) => {
+test('W2: the reset frame alone makes an open tab refetch — a list request after it, and the unannounced run rendered', async ({ page, request, clean }) => {
   const stub = await startStub()
+  let runId: string | null = null
   try {
     const list = trackListRequests(page)
-    const { refLink, requestsSoFar } = await tabConnectedAndQuiet(page, stub, list)
+    const { refLink, requestsSoFar } = await tabConnectedAndQuiet(page, stub, list, (id) => {
+      runId = id
+    })
     expect(list.starts.length, 'no list request between the quiet and the frame').toBe(requestsSoFar)
 
     // THEN the reset frame alone
@@ -229,15 +291,23 @@ test('W2: the reset frame alone makes an open tab refetch — a list request aft
     expect(stub.ended(), 'the stub stream never ends inside the cell').toBe(false)
     await clean('after the reset frame')
   } finally {
+    // the run goes on every path (its status is logged, never asserted
+    // here: a cleanup must not cover the cell's own verdict); then the
+    // stub lets its connection go
+    if (runId) console.log(`W2: removed ${runId}: DELETE answered ${await removeRun(request, runId)}`)
     await stub.close()
   }
+  await expectNoOwnRunLeft(request, 'W2 after the reset frame')
 })
 
-test('W2 control: a comment in place of the frame — no list request beyond the connect one, the run stays absent', async ({ page, clean }) => {
+test('W2 control: a comment in place of the frame — no list request beyond the connect one, the run stays absent', async ({ page, request, clean }) => {
   const stub = await startStub()
+  let runId: string | null = null
   try {
     const list = trackListRequests(page)
-    const { refLink } = await tabConnectedAndQuiet(page, stub, list)
+    const { refLink } = await tabConnectedAndQuiet(page, stub, list, (id) => {
+      runId = id
+    })
 
     // a comment in place of the frame, then the observation floor
     const commentAt = Date.now()
@@ -252,6 +322,8 @@ test('W2 control: a comment in place of the frame — no list request beyond the
     expect(stub.ended(), 'the stub stream never ends inside the cell').toBe(false)
     await clean('after the comment')
   } finally {
+    if (runId) console.log(`W2: removed ${runId}: DELETE answered ${await removeRun(request, runId)}`)
     await stub.close()
   }
+  await expectNoOwnRunLeft(request, 'W2 control after the comment')
 })
