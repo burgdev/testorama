@@ -388,10 +388,11 @@ streamed:
 	// it — the normal state at every boot. The repair must leave that cursor
 	// alone (statement (b) fires only above the newest remaining id) and the
 	// pending row must still be routed: with that condition dropped, every
-	// healthy cursor would be reset at every boot and the pending event
-	// skipped (M-R7). The stream's own resume carries the pending row to a
-	// client resuming from the trailing position; a manager booted after the
-	// repair waters at the newest retained row and carries the next row.
+	// healthy trailing cursor is reset where the repair runs (once per
+	// database) and the pending event skipped (M-R7). The stream's own
+	// resume carries the pending row to a client resuming from the trailing
+	// position; a manager booted after the repair waters at the newest
+	// retained row and carries the next row.
 	if _, err := provider.DownTo(ctx, outboxRepairVersion-1); err != nil {
 		t.Fatalf("third seed: down to %d: %v", outboxRepairVersion-1, err)
 	}
