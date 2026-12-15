@@ -47,7 +47,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.5'
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.3.3 - - caching intentionally NOT enabled (zizmor cache-poisoning)
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2 - - caching intentionally NOT enabled (zizmor cache-poisoning)
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.28.2
@@ -268,7 +268,7 @@ jobs:
       security-events: write # scorecard SARIF to code scanning
       id-token: write # scorecard publishes results (public repo)
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4.4.0 - - full history for scorecard provenance checks
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 - - full history for scorecard provenance checks
         with:
           persist-credentials: false
           fetch-depth: 0

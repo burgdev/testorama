@@ -25,6 +25,20 @@ updates:
       gomod-production:
         applies-to: version-updates
         patterns: ['*']
+    # regexp2 is held (the master's ruling of 2026-12-15): the JS detector
+    # runtime names regexp2's resolved version in script.EngineVersion, so
+    # a new regexp2 is a new fingerprint generation for every stored
+    # detector fact; TestEngineVersionMatchesModuleGraph reds on a plain
+    # bump (PR #5 carried v2.14.0; it was held back by hand in d07c90e9).
+    # A bump is a deliberate change. The three semver levels are listed
+    # and not the bare name on purpose: a bare ignore silences security
+    # updates too, update-types never does.
+    ignore:
+      - dependency-name: github.com/dlclark/regexp2/v2
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
     commit-message:
       prefix: go
 
@@ -40,6 +54,15 @@ updates:
       npm-web:
         applies-to: version-updates
         patterns: ['*']
+    # Minor and patch only (the owner's ruling of 2026-12-15): the grouped
+    # update of Dec 15 (PR #4, closed) pulled seven majors at once
+    # (TypeScript 7, Vite 8, Vitest 5, Pinia 4, Vue Router 5, lucide 1.0,
+    # preact 11) plus a newer Allure component library; a major is a real
+    # change, taken one at a time. update-types never holds back a
+    # security update.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: web
     # pnpm settings (minimumReleaseAge, onlyBuiltDependencies) live in
@@ -73,5 +96,12 @@ updates:
       docker:
         applies-to: version-updates
         patterns: ['*']
+    # No major of the node image (the owner's ruling of 2026-12-15): Node
+    # 26 ships no Corepack and the Dockerfile gets pnpm through
+    # `corepack enable` (PR #2, closed: the image build failed at once);
+    # held until the Dockerfile installs pnpm without Corepack.
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: docker

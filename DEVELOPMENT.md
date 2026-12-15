@@ -157,7 +157,10 @@ Mechanical enforcement rides in `just security` (license gates,
 dependency-review on PRs) plus supply-chain hardening: pnpm
 `minimumReleaseAge` 48h cooldown, no fork `replace` directives in
 `go.mod` (`GOFLAGS=-mod=readonly` in every gate), SHA-pinned Actions.
-Dependabot keeps everything fresh (weekly, grouped, 2-day cooldown).
+Dependabot keeps everything fresh (weekly, grouped, 2-day cooldown);
+npm majors, the `node` image's majors and any `regexp2` bump are
+deliberate changes, ignored with their reasons in `.github/dependabot.yml`
+(a security update is never held back).
 
 ## Cutting a release
 
