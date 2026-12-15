@@ -1,0 +1,173 @@
+# Tasks — fix-outbox-random-id-strand
+
+Section 0 records the spec lane's measures on base `47286b8e` (clone
+`~/.tmp-ci/notify-strand-spec`, logs `~/.tmp-ci/notify-strand-spec-logs/`).
+Sections 1 to 5 open ONLY after spec approval. Always export
+`TMPDIR="$HOME/.tmp-ci"`, run every Go test through `./devtool test <Focus>
+'<pkg> -count=N>'` (it wraps `scripts/compile-slot.sh`,
+`GOFLAGS=-p=4 GOMAXPROCS=4` and `-race`; never a nested compile slot, never
+a raw `go test`), keep edits inside the 9-file zone map (two new files;
+zero edits under `web/src/`, `internal/notify/`, `internal/db/migrations/`),
+and never propose a skip, a sleep, a retry or a widened deadline.
+
+## 0. Measure & Spec (done on base `47286b8e`)
+
+- [x] 0.1 Run the scratch probe `TestZZStrandProbe` (untracked, removed
+      before the commit; `06-probe-run5.log`):
+      `./devtool test 'TestZZStrandProbe' './internal/notify -count=1 -v'` —
+      the mechanism, the forced interleaving (random 983 / 2 000, sequencer
+      0 / 2 000), the tracker note (992 / 1 000 poisoned; `ids.NewEvent()`
+      0 / 1 000), the same-ms coin, the batch limit (783 vs 999 / 1 000),
+      the 50 ms clock step (5 / 5), the triage sibling (2 → 0), the live
+      `MAX(id)` watermark (990 / 1 000).
+- [x] 0.2 Enumerate every production `event_outbox` writer and its id
+      source (20 INSERT sites; three random: `(*tracker.Plane).defectNote`,
+      `live.EmitAlarm`, `(*Server).handleRunPin`) — the proposal's table.
+- [x] 0.3 Validate the fix candidates and the pins as scratch edits
+      (reverted): the 4 server cells with the env sequencer and the P2 leg
+      — `./devtool test '^(TestNotifyIsoOutboxIdsMintOrdered|TestNotifyRunLessUserBoundary|TestNotifyMachineAudienceDeliveryBoundary|TestNotifySelfSubProjectAuthorization)$' './internal/server -count=10'`
+      green (`11-scratch-server-fix-count10.log`); P3 —
+      `./devtool test '^TestPlaneWebhook' './internal/tracker -count=3'`
+      green (`10-scratch-tracker-fix.log`); P4 —
+      `./devtool test '^TestEmitAlarmIdTimeOrderedAndTailable$' './internal/live -count=5'`
+      green (`24-scratch-live-fix.log`); P5 with `TestRunPinUnpinAPI` —
+      `./devtool test '^(TestRunPinEventIdTimeOrdered|TestRunPinUnpinAPI)$' './internal/server -count=3'`
+      green (`25-scratch-server-pin-fix.log`).
+- [x] 0.4 Measure the static guard as a scratch test (reverted): today's
+      tree, whole-module walk, 20 sites in 18 files all under `internal/`
+      (0 under `cmd/`, `plugins/`, `examples/`), exactly the 3 offenders
+      (`21`/`50-guard-baseline-today.log`); after the three fixes 20 sites,
+      0 violations (`22`/`51-guard-after-fix.log`); a blind-spot-shape fixture: 16
+      caught, 3 silent (the honest limits), 1 entity-id shape correctly
+      silent (`52-guard2-fixture.log`); the mutants — `MG1`, `MG2`, `MG3`
+      red naming their site, `MG4` red at the const-SQL site, `MG5` red
+      (14 < 18 and six census files unseen by name), `MG6` red through
+      clause B, `MG7` red through clause C (once function literals count
+      as carriers), `MG8` red through the local carrier, `MG9` red through
+      the aliased import (`23`, `53-guard*-mutant-*.log`); the writer
+      mutants — `M1` reds P1 5 / 5 and the P2 leg 4 / 5, `M1b` P1 20 / 20 by
+      the counter clause, `M2` P1 20 / 20 by the nonce clause, `M3` P3
+      5 / 5, `M4` shape 5 / 5 + wall-clock clause 20 / 20 + tail leg alone
+      20 / 20, `M5` 5 / 5 (`12`–`15`, `26`–`29`, `60`–`62-*.log`).
+- [x] 0.5 Assemble both deltas through the rooted
+      `~/.tmp-ci/notify-strand-spec-logs/build-deltas.py` — the round-1 D1
+      text for the four `*_ADD` constants (`--check --root` exit 0, zero
+      `CHECK FAILED`, zero lost words; `40`–`42`, `33-gate-deltas.log`);
+      `openspec validate fix-outbox-random-id-strand --strict`,
+      `bash scripts/check-vocabulary.sh`, `bash scripts/check-org-scope.sh`,
+      `./devtool typos`; A4 (`design.md` 120 lines or fewer, zero `file:line`
+      citations).
+
+## 1. Test mechanics (`internal/server/it_notify_isolation_test.go`)
+
+- [ ] 1.1 Add `evSeq *ids.EventSequencer` to `notifyIsoEnv`, minted ONCE in
+      `bootNotifyIsoEnv` (`ids.NewEventSequencer()`); `insertOutboxEv` mints
+      `evSeq.Next()` in place of `ids.New()` (one sequencer for the env,
+      never one per call); update the helper's comment to state the law (the
+      tail is id-ordered; the fixture mints in mint order as production does).
+- [ ] 1.2 Add P1 `TestNotifyIsoOutboxIdsMintOrdered` (parallel-safe, on its
+      own env): 64 `insertOutboxEv` calls; assert every id is 32 lower-case
+      hex, its first 12 hex chars decode to a unix ms within one day of
+      `time.Now()`, `ids[i] < ids[i+1]` for every adjacent pair, all 64 carry
+      ONE nonce (hex chars 12 to 24) and the counter (hex chars 24 to 32)
+      runs `00000001` to `00000040` — the sequencer's contract, which kills
+      `M1b` and `M2` by construction rather than by the same-ms coin.
+- [ ] 1.3 Make the interleaving a leg of P2 `TestNotifyRunLessUserBoundary`:
+      insert `own`, run `n.passRouter` waiting for `own`'s routing row (the
+      registry's pass stand-in), insert `foreign`, run the test's pass;
+      keep both per-event assertions and the 5 s wait. Leave
+      `TestNotifyMachineAudienceDeliveryBoundary` and
+      `TestNotifySelfSubProjectAuthorization` on the same sequencer.
+
+## 2. The tracker note (`internal/tracker/webhook.go`, `internal/tracker/plane_test.go`)
+
+- [ ] 2.1 In `(*Plane).defectNote`, mint the `defect.updated` id with
+      `ids.NewEvent()` instead of `ids.New()`; keep `now` for `created_at`
+      and the `triage` row; update the doc comment (the id is time-ordered
+      because the notify router tails by id and the cursor is the last
+      routed id).
+- [ ] 2.2 Add P3 `TestPlaneWebhookNoteEventIdTimeOrdered` on
+      `newPlaneHarness(t, newGHStub())`: transition the defect to known,
+      `step`, deliver the comment webhook (`"d-note-id"`, `"whsec_test"`),
+      read the `defect.updated` row's id; assert 32 lower-case hex, the
+      12-hex prefix decodes to a unix ms within one minute of `time.Now()`,
+      and the id sorts above `MAX(id)` of every outbox row the harness
+      wrote before the note.
+
+## 3. The alarms and the pin events (`internal/live/alarm.go`, `internal/live/alarm_id_test.go`, `internal/server/routes_storage.go`, `internal/server/it_storage_analytics_test.go`)
+
+- [ ] 3.1 In `live.EmitAlarm`, mint the id with `ids.NewEvent()` instead of
+      `ids.New()`; update the doc comment (the live tail waters at the
+      greatest id: a random id silences every later event).
+- [ ] 3.2 In `(*Server).handleRunPin`, mint the `testrun.pinned` /
+      `testrun.unpinned` id with `ids.NewEvent()` instead of `ids.New()`;
+      update the comment beside the insert.
+- [ ] 3.3 Add P4 `TestEmitAlarmIdTimeOrderedAndTailable`
+      (`internal/live/alarm_id_test.go`, new, package `live`): on
+      `bootTailDB`, `New(d, Options{PollInterval: time.Hour})`,
+      `Subscribe([]string{"*"}, "")`, `initCursor`; `EmitAlarm` an alarm;
+      assert its row id is 32 lower-case hex whose 12-hex prefix is a unix
+      ms within one minute of the write, and that an id whose prefix is
+      `time.Now().UnixMilli()+1` and whose suffix is `1` sorts above it;
+      `pollOnce` → the alarm streams exactly once; insert a visible row
+      with an id whose prefix is `time.Now().UnixMilli()+2` (suffix `1`);
+      `pollOnce` → it streams exactly once.
+- [ ] 3.4 Add P5 `TestRunPinEventIdTimeOrdered`
+      (`internal/server/it_storage_analytics_test.go`): `newObsEnv(t, nil)`,
+      `seedUsageWorld`, a `testruns:write` key on project `pa`; POST
+      `/api/v1/projects/pa/testruns/L-pa/pin`; read the `testrun.pinned`
+      row's id; assert 32 lower-case hex, the 12-hex prefix is a unix ms
+      within one minute of the request, and an id whose prefix is
+      `time.Now().UnixMilli()+1` (suffix `1`) sorts above it.
+
+## 4. The law as a static guard (`internal/ids/outbox_id_law_test.go`, new)
+
+- [ ] 4.1 Add P6 `TestOutboxInsertSitesMintTimeOrderedIds` (package
+      `ids_test`; the `internal/testutil/cienv` walk): `repoRoot` up to
+      `go.mod`; every non-test `.go` file of the module — every top-level
+      directory, `_`-prefixed, `testdata`, `node_modules` and `web/`
+      skipped; one parse per package directory; package-level string consts
+      resolved across the directory (chains included). A SITE is a call with
+      two or more arguments of which one carries the static text `INSERT
+      INTO event_outbox` — a literal, a `+` concatenation, parentheses, a
+      package const, a one-argument wrapper around such text (a rebinder; a
+      one-argument call around the SQL alone is a wrapper, never a site),
+      or a LOCAL string binding of the enclosing function (`:=`, `var`, a
+      function-local `const`). A VIOLATION is (A) `ids.New()` or
+      `ids.NewWithPrefix(…)` — resolved by the `internal/ids` import path,
+      an aliased import included — anywhere in the site's value arguments
+      (after the SQL argument; an inline slice literal included); (B) the
+      argument at the `id` column's placeholder — counted in `?` of the
+      VALUES list, literals skipped, the context argument no value — naming
+      a local the enclosing function binds to `ids.New()` anywhere (a later
+      rebinding included: conservative by design); (C) an `events.Event` (by
+      import path) whose `ID` is fed by `ids.New()` — a composite-literal
+      key or an assignment to `.ID` of a carrier (a parameter or result
+      typed `events.Event`, a binding initialized from the `events` package,
+      a copy; function literals included). `minOutboxInsertSites = 18` AND
+      `outboxCensus` naming today's 18 files, a site seen in each; every
+      failure and the log line name file and line.
+- [ ] 4.2 Run it on the fixed tree: 20 sites in 18 files, 0 violations.
+
+## 5. Mutation verification & lane gates
+
+- [ ] 5.1 Verify each named mutant as a scratch edit, restoring the source
+      after each: `M1`, `M1b`, `M2` (`insertOutboxEv`), `M3` (`defectNote`),
+      `M4` (`EmitAlarm`), `M5` (`handleRunPin`), `MG1`–`MG9` (the guard:
+      the three writers, the const-SQL site, a walker blind to
+      `internal/server`, the named-local shape, `e.ID = ids.New()` before an
+      `emit` call, a local `q :=` carrier, an aliased `ids` import).
+- [ ] 5.2 Run the focused cells through the devtool:
+      - `./devtool test '^(TestNotifyIsoOutboxIdsMintOrdered|TestNotifyRunLessUserBoundary|TestNotifyMachineAudienceDeliveryBoundary|TestNotifySelfSubProjectAuthorization)$' './internal/server -count=20'`
+      - `./devtool test '^TestPlaneWebhook' './internal/tracker -count=5'`
+      - `./devtool test '^TestEmitAlarmIdTimeOrderedAndTailable$' './internal/live -count=5'`
+      - `./devtool test '^(TestRunPinEventIdTimeOrdered|TestRunPinUnpinAPI)$' './internal/server -count=5'`
+      - `./devtool test 'TestOutboxInsertSitesMintTimeOrderedIds' './internal/ids -count=1'`
+      - `./devtool test '.' './internal/notify -count=1'` (the untouched
+        router package stays green)
+- [ ] 5.3 Gates, once at the end: `./devtool lint`; `openspec validate
+      fix-outbox-random-id-strand --strict`;
+      `python3 ~/.tmp-ci/notify-strand-spec-logs/build-deltas.py --check --root .`;
+      `bash scripts/check-vocabulary.sh`; `bash scripts/check-org-scope.sh`;
+      `./devtool typos`; confirm an empty diff under `web/src/`,
+      `internal/notify/` and `internal/db/migrations/`.
