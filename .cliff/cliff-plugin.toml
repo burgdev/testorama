@@ -9,11 +9,13 @@
 # "BREAKING AND domain:plugin" cannot be expressed as one parser pattern.
 # Parsers here are therefore the SAME set as cliff.toml (grouping only,
 # multi-type priority included — see there); the body template drops
-# commits without domain:plugin and renders NOTHING (not even the version
-# header or link definition) when a release has no matching commits —
-# `just release` then leaves changelogs/PLUGIN.md unwritten (and removes a
-# previously-written file that renders empty). Keep the five parser
-# blocks in cliff*.toml identical when labels change.
+# commits without domain:plugin, renders only commits matched to a pull
+# request (the loop line's remote.pr_number filter — identical in all
+# five templates, see cliff.toml), and renders NOTHING (not even the
+# version header or link definition) when a release has no matching
+# commits — `just release` then leaves changelogs/PLUGIN.md unwritten (and
+# removes a previously-written file that renders empty). Keep the five
+# parser blocks in cliff*.toml identical when labels change.
 #
 # Regenerate with:
 #   GITHUB_TOKEN=… git-cliff --config cliff-plugin.toml -o changelogs/PLUGIN.md
@@ -76,7 +78,7 @@ body = """
 {% else -%}
     ## [Unreleased]
 {% endif -%}
-{% for group, commits in dom_commits | group_by(attribute="group") %}
+{% for group, commits in dom_commits | filter(attribute="remote.pr_number") | group_by(attribute="group") %}
     #### {{ group | striptags | trim | upper_first }}
     {%- for commit in commits %}
         - {{ commit.remote.pr_title | default(value=commit.message) | split(pat="\n") | first | upper_first | trim }}\

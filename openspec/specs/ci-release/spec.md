@@ -798,6 +798,17 @@ that renders empty SHALL be removed.
 - **THEN** the command warns and requires confirmation (0.x: suggests
   minor)
 
+#### Scenario: Merge-commit pull requests render once, direct commits never
+- **WHEN** a pull request is merged to `main` with a merge commit (its
+  inner commits carry no pull-request data) and the release range also
+  holds a commit without a pull request (the release commit, the
+  initial commit)
+- **THEN** CHANGELOG.md renders that pull request once, as its title
+  under its group, renders none of its inner commits and no commit
+  without a pull request in any group, and prints no heading for a
+  group left empty (`cmd/devtool/cliff_template_test.go`,
+  fix-micro-2026-12-15-b)
+
 ### Requirement: Tag-triggered release automation
 A pushed tag matching a strict `vX.Y.Z` shape SHALL produce a GitHub Release with git-cliff notes, goreleaser binaries
 for linux/darwin/windows (amd64+arm64 where applicable) with checksums, a
