@@ -140,7 +140,7 @@ func TestOutboxInsertSitesMintTimeOrderedIds(t *testing.T) {
 	}
 	for _, f := range outboxCensus {
 		if byFile[f] == 0 {
-			t.Errorf("outbox id law: no insert site seen in %s (a census file) — the walker is blind to it", f)
+			t.Errorf("outbox id law: no insert site seen in %s (a census file) — the walker is blind to it, or the site moved: update outboxCensus with the file that now holds it", f)
 		}
 	}
 	for _, v := range violations {

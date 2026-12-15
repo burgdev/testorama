@@ -6,9 +6,10 @@ Sections 1 to 5 open ONLY after spec approval. Always export
 `TMPDIR="$HOME/.tmp-ci"`, run every Go test through `./devtool test <Focus>
 '<pkg> -count=N>'` (it wraps `scripts/compile-slot.sh`,
 `GOFLAGS=-p=4 GOMAXPROCS=4` and `-race`; never a nested compile slot, never
-a raw `go test`), keep edits inside the 9-file zone map (two new files;
-zero edits under `web/src/`, `internal/notify/`, `internal/db/migrations/`),
-and never propose a skip, a sleep, a retry or a widened deadline.
+a raw `go test`), keep edits inside the 15-file zone map (five new files; `sqlc.yaml` gains one schema-list line and `internal/db/plugin_rules_test.go` two `UpTo(ctx, 60)` per 6.1;
+zero edits under `web/src/` and `internal/notify/`; under
+`internal/db/migrations/` only the three new files of section 6), and never
+propose a skip, a sleep, a retry or a widened deadline.
 
 ## 0. Measure & Spec (done on base `47286b8e`)
 
@@ -174,5 +175,61 @@ and never propose a skip, a sleep, a retry or a widened deadline.
       fix-outbox-random-id-strand --strict`;
       `python3 ~/.tmp-ci/notify-strand-spec-logs/build-deltas.py --check --root .`;
       `bash scripts/check-vocabulary.sh`; `bash scripts/check-org-scope.sh`;
-      `./devtool typos`; confirm an empty diff under `web/src/`,
-      `internal/notify/` and `internal/db/migrations/`.
+      `./devtool typos`; confirm an empty diff under `web/src/` and
+      `internal/notify/`, and that the diff under `internal/db/migrations/`
+      is the three new files of section 6 (`./devtool sqlc` regenerates
+      nothing: its diff is empty).
+
+## 6. The repair (`internal/db/migrations/00061_outbox_random_id_repair.sqlite.sql`, `internal/db/migrations/00061_outbox_random_id_repair.postgres.sql`, `internal/db/migrations/outbox_random_id_repair_test.go`)
+
+- [ ] 6.1 Add the dialect-split twins `00061_outbox_random_id_repair.sqlite.sql`
+      and `00061_outbox_random_id_repair.postgres.sql` (the house form:
+      `(*db).migrations` hides the other dialect's twin from goose;
+      precedents 00043 to 00055; goose's default transaction; the header
+      comment carries the change's name, the ruling, the two edges and the
+      no-replay default). The bound B is the 48-bit hexadecimal of
+      now_ms + 86400000, twelve lower-case digits: SQLite
+      `printf('%012llx', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) + 86400000)`;
+      Postgres `lpad(to_hex((extract(epoch FROM now()) * 1000)::bigint + 86400000), 12, '0')`.
+      Statement (a) in both: `DELETE FROM event_outbox WHERE id >= B;`.
+      Statement (b), after it, in both: `UPDATE notify_consumer SET
+      last_event_id = COALESCE((SELECT MAX(id) FROM event_outbox), '')
+      WHERE id = 1 AND last_event_id >= B;` — `updated_at` untouched.
+      `-- +goose Down` in each twin is the no-op `SELECT 1;` (a data repair
+      has nothing to undo; the chain's up/down/up cycle runs every Down). Append `"internal/db/migrations/00061_outbox_random_id_repair.sqlite.sql"` to `sqlc.yaml`'s schema list after the 00060 line (`TestSqlcSchemaListIsTheSQLiteView` is red until it does), and change the two `provider.Up(ctx)` of the 00060 pins (`internal/db/plugin_rules_test.go`) to `provider.UpTo(ctx, 60)` — with 00061 in the chain both read 61 and red.
+- [ ] 6.2 Add P7 `TestMigrationOutboxRandomIdRepairSQLite` and
+      `TestMigrationOutboxRandomIdRepairPostgres`
+      (`outbox_random_id_repair_test.go`, package `migrations_test`; the
+      `virtual_project_space_backfill_test.go` shape): through
+      `db.MigrationsFS(d.Dialect)` and `goose.NewProvider`, `UpTo(ctx, 60)`;
+      seed at schema 60 — a far-above random id (`fe…`), a band id inside the band the constant `'02'` would miss (`01ff` then any digits: above every id mintable before 2039-07, below `'02'`), a genuine row minted now with
+      `ids.NewEvent()`, an older genuine row, a `00…` and an `01 0a…` low
+      random row, `notify_consumer.last_event_id` at the far-random id, the
+      triage and tracker cursors at sequencer-minted values; `UpTo(ctx, 61)`
+      — 00061 ALONE; then assert: both high random rows are gone; the
+      genuine rows and the two low rows stay; the notify cursor is the
+      newest genuine id with its `updated_at` unchanged; the triage and
+      tracker cursors unchanged; insert a later `ids.NewEvent()` subscribable
+      row and assert a fresh `(*notify.Router).Pass` routes it (an audit row
+      for it) and a `(*live.Manager)` booted after the repair
+      (`initCursor`, one `pollOnce`) streams it; a second run seeded with the high random rows alone leaves the cursor empty (with the low rows too, the cursor is the newest low row); the note that a client whose
+      Last-Event-ID was a removed id resumes to nothing until it reloads
+      rides as a comment. The Postgres twin runs the same gate on a
+      disposable container and skips when docker is unusable (the
+      precedent's own skip).
+- [ ] 6.3 Verify the mutants as scratch edits of the twins, restoring them
+      after each: `M-R1` the DELETE removed; `M-R2` the cursor reset
+      removed; `M-R3` the bound loosened to `'0'` and tightened to `'ff'`;
+      `M-R4` the clock bound replaced by the constant `'02'` (the band row
+      survives; the manager's boot cursor or the routing leg shows it).
+- [ ] 6.4 Run the cells through the devtool:
+      - `./devtool test '^TestMigrationOutboxRandomIdRepair' './internal/db/migrations -count=1'`
+      - `./devtool test '^TestMigrationUpDownUpCycle$' './internal/db -count=1'`
+        (the chain round trip with the new files' Down)
+      - `./devtool test '^TestSqlcSchemaListIsTheSQLiteView$' './internal/db -count=1'`
+      - `./devtool test '^TestUpgrade00060PluginRules' './internal/db -count=1'`
+        (both engines: SQLite always, Postgres when docker is usable)
+      - `./devtool sqlc` (regenerates nothing: the diff is empty)
+      - `./devtool test '.' './internal/notify -count=1'` and
+        `./devtool test '.' './internal/live -count=1'` (the untouched
+        router and live packages stay green)

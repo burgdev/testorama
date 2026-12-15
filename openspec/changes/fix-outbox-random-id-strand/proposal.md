@@ -18,11 +18,19 @@ every time-ordered id otherwise:
   to a random point of the id space and **every later subscribable event is
   never routed** — no delivery, no audit row; retention keeps the largest
   id forever, so it never recovers (probe: the next time-ordered event
-  stranded 992 / 1 000; the demo cursor decodes to 3017-04-09).
+  stranded 992 / 1 000; a poisoned cursor decodes to the year 3017). The
+  live demo is NOT affected: measured on `.demo/testorama.db`, about 5 000 outbox rows (a live count: 5 035 at the lane's measure, 4 290 at the round-3 review), none with an id at or above the clock bound (the newest row's prefix decodes to 2026-12-15 12:10 UTC), the notify cursor empty — the repair of
+  section 5 is for any install that accumulated such rows (an `:edge`
+  install, a long-lived development database).
 - the alarms and the pin events are not subscribable, so the router never
   saw them — but the live tail's `MAX(id)` watermark did: one such event
   becomes the watermark in 990 / 1 000 trials and **no later event is ever
   streamed past it** (`rows past MAX = 0`).
+- the same random ids also froze readers keyed on `MAX(id)`: a run pinned
+  or unpinned carries its run's ETag and tree-cache marker (`TestRunETag`)
+  at the random id, so later events on that run no longer invalidate them;
+  and retention (`pruneOutbox`, newest by id) keeps every random-high row
+  forever while pruning genuine ones.
 
 **The symptom.** `TestNotifyRunLessUserBoundary`
 (`internal/server/it_notify_isolation_test.go`) went red on `main` after
@@ -99,17 +107,22 @@ instances are the same window for the lagging one; (c) mint before
 commit — an event minted early in a transaction and made visible after a
 pass over a later-minted event is left behind (20 / 20 on the store's own
 tail; the round-2 review's probe). Closing them is a design ruling (a commit-ordered sequence column, or a cursor grace
-period); this change records them with their numbers and takes neither.
+period); this change records them with their numbers and takes neither. Not this change, for the queue: `warnNonCCollation` probes `SHOW lc_collate`, which Postgres 15+ rejects (SQLSTATE 42704, measured) — the C-collation warning is silently dead there; the comparison in this repair holds under `en_US.utf8` regardless.
 
 **Ruling — scope (the master's A16 ruling: one class, one law, ONE
 change).** The class is "a random id feeds an id-ordered tail"; the law is
 "every production writer of `event_outbox` mints a time-ordered id". The
-change fixes the three writers, pins the live tail, and adds the law as a
-static guard so a fourth DIRECT writer cannot land silently; the
-helper-parameter shapes are a code-review item (design section 4). It
-changes behaviour, plainly:
-the tracker note's, the alarms' and the pin events' ids become
-time-ordered and sort in mint order (ids are opaque to every reader). The
+change fixes the three writers, pins the live tail, adds the law as a
+static guard so a fourth DIRECT writer cannot land silently (the
+helper-parameter shapes are a code-review item, design section 4), and —
+the Opus confirmation's ruling — repairs the installations that already
+hold random-id rows with ONE migration in two dialect files (design
+section 5). It changes
+behaviour, plainly: the tracker note's, the alarms' and the pin events'
+ids become time-ordered and sort in mint order (ids are opaque to every
+reader); on an upgraded install the random-id rows at or above the clock
+bound (now plus a day) are removed and the routing cursor set to the newest
+remaining event, with no replay. The
 routers' and tails' queries are unchanged.
 
 ## Owner Requirements Table
@@ -123,6 +136,7 @@ routers' and tails' queries are unchanged.
 | 5 | Gates; commit the spec files only as the bot | Section 0 of `tasks.md`; the commit carries the spec files alone |
 | 6 | The master's ruling: rename to `fix-outbox-random-id-strand`; absorb `EmitAlarm` and `handleRunPin` with a live-tail pin and a single-site mutant per writer; add the durable law as a static guard (the `cienv` precedent) with zero false positives after the fix and an anti-vacuous floor; keep the measured sections; record the residual windows as RETURNED; the delta in behavioural words with no Go symbol names; 120 lines or fewer | Done: this proposal; design sections 3 and 4 (P4 / M4, P5 / M5, the guard P6 / MG1–MG9); section 4 of the design returns the windows; the deltas carry the round-1 text in behavioural words |
 | 7 | Round 1 (GLM-5.4, FIX-FIRST): D1 the deltas over-claim (alarms and pins are not subscribable; the absolute is disproved by the returned windows) — the record's exact text for the four `*_ADD` constants; D2 the guard's coverage — clause C (`events.Event` whose `.ID` is fed by `ids.New()`), a local SQL carrier, `NewWithPrefix`, the `ids` import by path, the whole module, the per-file census, the honest limit, the proposal's promise narrowed to DIRECT writers; D3 P1 asserts the sequencer's contract (one nonce, the counter 1…64) | D1: both deltas re-derived, `--check --root` exit 0, zero lost (`40`–`42-*.log`). D2: design section 4 carries every clause and limit; measured on a scratch copy (`50`–`53-guard2-*.log`): MG7 red through C once function literals count as carriers, MG8 red through the local carrier, MG9 red through the aliased import, MG5 red by the census naming six files. D3: the strengthened P1 green ×5; M1b 20 / 20 by the counter clause, M2 20 / 20 by the nonce clause (`60`–`62-*.log`) |
+| 8 | The Opus confirmation (FIX-FIRST): D1 — databases that already hold random-id rows are never repaired (retention keeps them, the live boot cursor and the notify cursor stay at the random value, a pinned run's marker freezes); add section 5 (a migration deleting the rows at or above the bound and clamping the notify cursor, no replay, the triage and tracker cursors untouched), its pin modelled on the backfill gate, mutants, both deltas extended in behavioural words; folds F1 (the census message names the remedy) and F2 (the severity bullet); fix the demo sentence with the measured numbers | Section 5 of the design and of "What Changes"; P7 / M-R1 to M-R4 in the table; the deltas re-derived (`--check --root` exit 0); F1 applied in the guard; F2 after the live-tail bullet; the demo sentence replaced (5 035 rows, none `>= '02'`, the cursor empty). Measured and reported: a constant `'02'` bound would leave the 0.14 % band of random ids between today's prefix and `'02'` (1.4 % of installs holding ten such rows); the master ruled the clock bound in the dialect-split twins (now plus a day, in hex), which covers the band — M-R4 pins it; the two edges are stated with their numbers (3 in 10 million per random row inside the slack; a genuine row from a clock more than a day ahead is lost with its event) |
 
 ## What Changes
 
@@ -151,6 +165,17 @@ routers' and tails' queries are unchanged.
   a census of today's 18 files, each of which the walker must still see —
   so a fourth DIRECT writer cannot land silently; the helper-parameter
   shapes are a code-review item (design section 4).
+- **Section 5 — the repair (`internal/db/migrations/00061_outbox_random_id_repair.sqlite.sql`
+  and `.postgres.sql`, the house's dialect-split twins, both new; the pin
+  `internal/db/migrations/outbox_random_id_repair_test.go` new)**: on the
+  next start, `event_outbox` rows whose id is at or above the 48-bit
+  hexadecimal of now plus a day (the clock bound: always below `'02'` until
+  2039, covering the whole band above today's prefix) are deleted, and the
+  notify cursor, where it is at or above that bound, is set to the newest
+  remaining row's id (empty when none remains); events left behind are not
+  re-sent; the triage and tracker cursors are untouched; `dev sqlc`
+  regenerates nothing once `sqlc.yaml`'s schema list gains the twin's line (the chain's rule); the two 00060 pins' full `Up` becomes `UpTo(60)` (the 00059 pins' convention). P7 `TestMigrationOutboxRandomIdRepairSQLite` /
+  `…Postgres`; mutants M-R1 to M-R4 (design section 3).
 - **Spec deltas (`openspec/changes/fix-outbox-random-id-strand/specs/`)**:
   MODIFIES `integrations :: Notification router over the canonical outbox`
   and `api-query :: Multiplexed SSE stream` with the round-1 text in
@@ -160,13 +185,18 @@ routers' and tails' queries are unchanged.
 
 ## Impact
 
-- **Zone (9 files, 2 new; zero `web/src` diff — A18: code review alone;
-  zero migrations)**: `internal/server/it_notify_isolation_test.go`,
+- **Zone (15 files, 5 new; zero `web/src` diff — A18: code review alone;
+  ONE migration in two dialect files — the data repair of section 5, no
+  schema change)**:
+  `internal/server/it_notify_isolation_test.go`,
   `internal/tracker/webhook.go`, `internal/tracker/plane_test.go`,
   `internal/live/alarm.go`, `internal/live/alarm_id_test.go`,
   `internal/server/routes_storage.go`,
   `internal/server/it_storage_analytics_test.go`,
-  `internal/ids/outbox_id_law_test.go`, plus the two deltas.
+  `internal/ids/outbox_id_law_test.go`,
+  `internal/db/migrations/00061_outbox_random_id_repair.sqlite.sql`,
+  `internal/db/migrations/00061_outbox_random_id_repair.postgres.sql`,
+  `internal/db/migrations/outbox_random_id_repair_test.go`, `sqlc.yaml` (one schema-list line), `internal/db/plugin_rules_test.go` (two `UpTo(ctx, 60)`), plus the two deltas.
 - **Compatibility**: the notify router, the live tail, their queries and
   cursors, the at-least-once contract, the HTTP and plugin contracts and
   the schema are unchanged. Three outbox event ids change shape (random →

@@ -27,7 +27,14 @@ a run pin or unpin event are written with such identifiers
 (`fix-outbox-random-id-strand`). Events written within one millisecond of
 each other, or across a backward clock step, may still invert, and an event
 made visible after a reader's cursor has passed its millisecond may still be
-left behind; closing those windows is a separate ruling.
+left behind; closing those windows is a separate ruling. An installation
+that already holds events written with a random identifier SHALL be
+repaired when it next starts: every such event whose identifier sorts at
+or above the repairing clock's next day is removed (one that sorts below
+it cannot hold a reader's position and may stay), and the routing pass's
+reading position is set to the newest remaining event; by default — the
+owner's call, no flood of stale notifications — the events left behind
+before the repair are not sent later.
 
 #### Scenario: Immediate delivery
 - **WHEN** a `testrun.finished` event matches a subscription with digest `immediate`
@@ -50,3 +57,7 @@ left behind; closing those windows is a separate ruling.
 #### Scenario: Every written event is reached however or whenever it was written
 - **WHEN** an inbound tracker webhook writes a `defect.updated` note, an ops alarm is raised, or a run is pinned or unpinned, and an event is written to the outbox in a later millisecond
 - **THEN** the earlier event's identifier orders before the later one's, the routing pass routes every subscribable one of the two on its next passes, the live event stream carries both, and neither cursor comes to rest on an identifier that no later-written event can exceed
+
+#### Scenario: An installation that already holds randomly identified events is repaired at its next start
+- **WHEN** an installation holding events written with a random identifier starts after the repair
+- **THEN** every such event whose identifier sorts at or above the repairing clock's next day is removed, the routing pass's reading position is the newest remaining event, the next subscribable event written is routed, and, by default, the events left behind before the repair are not sent

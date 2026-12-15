@@ -10,7 +10,13 @@ it was written: the stream's cursor is the greatest identifier it has
 seen, so every outbox identifier SHALL carry its writing millisecond as
 the prefix (time-ordered, never random) and an ops alarm or a run pin or
 unpin event never silences an event written in a later millisecond
-(`fix-outbox-random-id-strand`).
+(`fix-outbox-random-id-strand`). An installation that already holds events
+written with a random identifier SHALL be repaired when it next starts:
+every such event whose identifier sorts at or above the repairing clock's
+next day is removed and the stream's reading position becomes the newest
+remaining event, so the next event written is carried; by default — the
+owner's call, no flood of stale notifications — the events left behind
+before the repair are not sent later.
 
 #### Scenario: Resume after reconnect
 - **WHEN** a client reconnects with Last-Event-ID within the outbox window
@@ -23,6 +29,10 @@ unpin event never silences an event written in a later millisecond
 #### Scenario: An alarm or pin event never silences the stream
 - **WHEN** an ops alarm is raised or a run is pinned or unpinned and a later event lands in the outbox
 - **THEN** the stream carries the alarm or pin event and the later event, in writing order across milliseconds, and the cursor stays inside the time-ordered identifier range
+
+#### Scenario: An installation that already holds randomly identified events streams again after its next start
+- **WHEN** an installation holding events written with a random identifier starts after the repair
+- **THEN** every such event whose identifier sorts at or above the repairing clock's next day is removed, the stream's reading position is the newest remaining event, and the next event written is carried
 
 **Non-goal (this change):** multi-replica T2 fanout — single-node stream; the shared
 outbox/Redis constraint lands with T2 (spec 05).
