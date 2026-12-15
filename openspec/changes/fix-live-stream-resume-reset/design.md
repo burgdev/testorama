@@ -99,6 +99,10 @@ Mutants, each single-site, applied, run, logged red, reverted:
 - The web's `lastEventId` is not cleared on reset (the TUI's is): the
   reset is idempotent, so a reconnect before the first live frame costs
   one refetch and nothing else. Not changed.
+  - S3's reader is a regex over the comment-stripped source, not a parser.
+    Limits (measured, neither shape in either source): a string carrying
+    the comparison's text reads as a comparison and can fake a pass beside
+    a renamed branch; a `//` in a regex literal ends its line as a comment (a red, never a pass).
 
 ## 5. Zones, A18, the landing order
 
