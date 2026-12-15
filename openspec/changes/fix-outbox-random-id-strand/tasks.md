@@ -6,7 +6,7 @@ Sections 1 to 5 open ONLY after spec approval. Always export
 `TMPDIR="$HOME/.tmp-ci"`, run every Go test through `./devtool test <Focus>
 '<pkg> -count=N>'` (it wraps `scripts/compile-slot.sh`,
 `GOFLAGS=-p=4 GOMAXPROCS=4` and `-race`; never a nested compile slot, never
-a raw `go test`), keep edits inside the 15-file zone map (five new files; `sqlc.yaml` gains one schema-list line and `internal/db/plugin_rules_test.go` two `UpTo(ctx, 60)` per 6.1;
+a raw `go test`), keep edits inside the 18-file zone map (five new files; `sqlc.yaml` gains one schema-list line, `internal/db/plugin_rules_test.go` two `UpTo(ctx, 60)` and the five vintage upgrade pins of `upgrade_00055_test.go`, `upgrade_00057_test.go`, `upgrade_00058_test.go` their own top per 6.1;
 zero edits under `web/src/` and `internal/notify/`; under
 `internal/db/migrations/` only the three new files of section 6), and never
 propose a skip, a sleep, a retry or a widened deadline.
@@ -182,7 +182,7 @@ propose a skip, a sleep, a retry or a widened deadline.
 
 ## 6. The repair (`internal/db/migrations/00061_outbox_random_id_repair.sqlite.sql`, `internal/db/migrations/00061_outbox_random_id_repair.postgres.sql`, `internal/db/migrations/outbox_random_id_repair_test.go`)
 
-- [ ] 6.1 Add the dialect-split twins `00061_outbox_random_id_repair.sqlite.sql`
+- [x] 6.1 Add the dialect-split twins `00061_outbox_random_id_repair.sqlite.sql`
       and `00061_outbox_random_id_repair.postgres.sql` (the house form:
       `(*db).migrations` hides the other dialect's twin from goose;
       precedents 00043 to 00055; goose's default transaction; the header
@@ -196,8 +196,8 @@ propose a skip, a sleep, a retry or a widened deadline.
       last_event_id = COALESCE((SELECT MAX(id) FROM event_outbox), '')
       WHERE id = 1 AND last_event_id >= B;` — `updated_at` untouched.
       `-- +goose Down` in each twin is the no-op `SELECT 1;` (a data repair
-      has nothing to undo; the chain's up/down/up cycle runs every Down). Append `"internal/db/migrations/00061_outbox_random_id_repair.sqlite.sql"` to `sqlc.yaml`'s schema list after the 00060 line (`TestSqlcSchemaListIsTheSQLiteView` is red until it does), and change the two `provider.Up(ctx)` of the 00060 pins (`internal/db/plugin_rules_test.go`) to `provider.UpTo(ctx, 60)` — with 00061 in the chain both read 61 and red.
-- [ ] 6.2 Add P7 `TestMigrationOutboxRandomIdRepairSQLite` and
+      has nothing to undo; the chain's up/down/up cycle runs every Down). Append `"internal/db/migrations/00061_outbox_random_id_repair.sqlite.sql"` to `sqlc.yaml`'s schema list after the 00060 line (`TestSqlcSchemaListIsTheSQLiteView` is red until it does), and change the two `provider.Up(ctx)` of the 00060 pins (`internal/db/plugin_rules_test.go`) to `provider.UpTo(ctx, 60)` — with 00061 in the chain both read 61 and red. The same convention, a second time over, for the five vintage upgrade pins, whose hand-built old-shape databases never had `event_outbox` (00061 cannot apply to them): `internal/db/upgrade_00055_test.go` — `provider.Up(ctx)` → `provider.UpTo(ctx, 55)` in `TestUpgrade00055TypedFpColumns` and in `TestUpgrade00055MidFileCrashResumes`; `internal/db/upgrade_00057_test.go` — `UpTo(ctx, 57)` in `TestUpgrade00056OverrideData` (its own top: "00055→00056→00057 over real override data") and in `TestUpgrade00057MidFileCrashResumes`; `internal/db/upgrade_00058_test.go` — `UpTo(ctx, 58)` in `TestUpgrade00058MidFileCrashResumes`; one comment line above each site: the pin reads up to its own top.
+- [x] 6.2 Add P7 `TestMigrationOutboxRandomIdRepairSQLite` and
       `TestMigrationOutboxRandomIdRepairPostgres`
       (`outbox_random_id_repair_test.go`, package `migrations_test`; the
       `virtual_project_space_backfill_test.go` shape): through
@@ -217,18 +217,23 @@ propose a skip, a sleep, a retry or a widened deadline.
       rides as a comment. The Postgres twin runs the same gate on a
       disposable container and skips when docker is unusable (the
       precedent's own skip).
-- [ ] 6.3 Verify the mutants as scratch edits of the twins, restoring them
+- [x] 6.3 Verify the mutants as scratch edits of the twins, restoring them
       after each: `M-R1` the DELETE removed; `M-R2` the cursor reset
       removed; `M-R3` the bound loosened to `'0'` and tightened to `'ff'`;
       `M-R4` the clock bound replaced by the constant `'02'` (the band row
       survives; the manager's boot cursor or the routing leg shows it).
-- [ ] 6.4 Run the cells through the devtool:
+- [x] 6.4 Run the cells through the devtool:
       - `./devtool test '^TestMigrationOutboxRandomIdRepair' './internal/db/migrations -count=1'`
       - `./devtool test '^TestMigrationUpDownUpCycle$' './internal/db -count=1'`
         (the chain round trip with the new files' Down)
       - `./devtool test '^TestSqlcSchemaListIsTheSQLiteView$' './internal/db -count=1'`
       - `./devtool test '^TestUpgrade00060PluginRules' './internal/db -count=1'`
         (both engines: SQLite always, Postgres when docker is usable)
+      - `./devtool test '^(TestUpgrade00055TypedFpColumns|TestUpgrade00055MidFileCrashResumes|TestUpgrade00056OverrideData|TestUpgrade00057MidFileCrashResumes|TestUpgrade00058MidFileCrashResumes)$' './internal/db -count=1'`
+        (the five vintage pins, at their own top)
+      - `./devtool test '.' './internal/db -count=1'` and
+        `./devtool test '.' './internal/db/migrations -count=1'` (the whole
+        packages under `-race`: the chain's up/down/up cycle included)
       - `./devtool sqlc` (regenerates nothing: the diff is empty)
       - `./devtool test '.' './internal/notify -count=1'` and
         `./devtool test '.' './internal/live -count=1'` (the untouched

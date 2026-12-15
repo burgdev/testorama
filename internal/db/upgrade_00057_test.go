@@ -84,7 +84,8 @@ func TestUpgrade00056OverrideData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("provider: %v", err)
 	}
-	if _, err := provider.Up(ctx); err != nil {
+	// Own top: a later migration may need a table this hand-built fixture never had.
+	if _, err := provider.UpTo(ctx, 57); err != nil {
 		t.Fatalf("migrate up (00055→00056→00057 over real override data): %v", err)
 	}
 
@@ -255,7 +256,8 @@ func TestUpgrade00057MidFileCrashResumes(t *testing.T) {
 
 	// --- the re-run: goose applies 00057 on the crashed database and
 	// it converges — no manual repair, no UNIQUE trip.
-	if _, err := provider.Up(ctx); err != nil {
+	// Own top: a later migration may need a table this hand-built fixture never had.
+	if _, err := provider.UpTo(ctx, 57); err != nil {
 		t.Fatalf("re-run after crash (resumability): %v", err)
 	}
 	if err := d.Read.QueryRowContext(ctx,

@@ -185,7 +185,7 @@ routers' and tails' queries are unchanged.
 
 ## Impact
 
-- **Zone (15 files, 5 new; zero `web/src` diff — A18: code review alone;
+- **Zone (18 files, 5 new; zero `web/src` diff — A18: code review alone;
   ONE migration in two dialect files — the data repair of section 5, no
   schema change)**:
   `internal/server/it_notify_isolation_test.go`,
@@ -196,7 +196,7 @@ routers' and tails' queries are unchanged.
   `internal/ids/outbox_id_law_test.go`,
   `internal/db/migrations/00061_outbox_random_id_repair.sqlite.sql`,
   `internal/db/migrations/00061_outbox_random_id_repair.postgres.sql`,
-  `internal/db/migrations/outbox_random_id_repair_test.go`, `sqlc.yaml` (one schema-list line), `internal/db/plugin_rules_test.go` (two `UpTo(ctx, 60)`), plus the two deltas.
+  `internal/db/migrations/outbox_random_id_repair_test.go`, `sqlc.yaml` (one schema-list line), `internal/db/plugin_rules_test.go` (two `UpTo(ctx, 60)`), the five vintage upgrade pins of `internal/db/upgrade_00055_test.go`, `upgrade_00057_test.go` and `upgrade_00058_test.go` (`Up(ctx)` → `UpTo` at their own top: a hand-built old-shape database never had `event_outbox`, so 00061 cannot apply to it), plus the two deltas.
 - **Compatibility**: the notify router, the live tail, their queries and
   cursors, the at-least-once contract, the HTTP and plugin contracts and
   the schema are unchanged. Three outbox event ids change shape (random →
