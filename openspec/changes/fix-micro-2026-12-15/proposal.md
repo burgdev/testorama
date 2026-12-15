@@ -1,6 +1,6 @@
 # Proposal: fix-micro-2026-12-15
 
-<change type="fix-micro" scope="ci, security, docs, ledger">The daily micro of 2026-12-15: three `ignore` rules with their reasons in `.github/dependabot.yml`, the one spec delta they owe, one doc line, and the day's three ledger beats</change>
+<change type="fix-micro" scope="ci, security, docs, ledger">The daily micro of 2026-12-15: three `ignore` rules with their reasons in `.github/dependabot.yml`, the one spec delta they owe, four stale action-pin comments, one doc line, and the day's three ledger beats</change>
 
 ## Why
 
@@ -111,7 +111,8 @@ comment above it; 30 lines added, none removed.
    in `d07c90e9`); a bump is a deliberate change.
 
 **The decision on (c)'s form (the brief named a bare ignore; recorded
-for the review):** the brief's words were "ignore
+for the review; ACCEPTED by the master's ruling of Dec 15):** the brief's
+words were "ignore
 `github.com/dlclark/regexp2/v2`". A bare `dependency-name` ignore also
 silences the dependency's SECURITY updates (the how-to: "you can
 configure Dependabot to ignore those dependencies when it opens pull
@@ -134,9 +135,10 @@ bare form back in two lines if the ruling was the bare form.
 
 ### Item 3: the day's ledger
 
-5. `openspec/FOLLOWUPS.md`: three beats appended, each ten lines or
-   fewer, each stamped with the hour written, each linking its records by
-   name under `_work/briefs/`:
+5. `openspec/FOLLOWUPS.md`: three beats appended, each stamped with the
+   hour written, each linking its records by name under `_work/briefs/`,
+   reflowed by the master's ruling to about ten body lines (8, 10 and 12)
+   with no fact dropped:
    - THE MERGE AND THE DEPENDABOT PRS (PR #1 as `983e03c2`; #3 and #5 as
      `35f7b7a7` and `47286b8e`; #2 and #4 closed with the reason);
    - TWO FLAKES AND A PRODUCT DEFECT (run `49476730541` on `47286b8e`;
@@ -144,16 +146,75 @@ bare form back in two lines if the ruling was the bare form.
      outbox writers' random ids; `fix-outbox-random-id-strand` in flight
      on `integrate-2026-12-15`);
    - THE OWNER'S RULINGS AND THE QUEUE (the two verbatim sentences; the
-     three endorsed recommendations; the five queued changes; Opus's
-     whitespace fold).
+     three endorsed recommendations; the five queued changes plus the two
+     the master returned to this micro's list, the pin-comment guard and
+     F2; Opus's whitespace fold).
 
-### The doc line the change makes stale (outside the brief's file list; flagged)
+### The doc line the change makes stale (D2; accepted by the master's ruling: the same class as this micro)
 
 6. `DEVELOPMENT.md`, Dependency policy: "Dependabot keeps everything
    fresh (weekly, grouped, 2-day cooldown)." became untrue for the three
    cases; the line now names them and points at the reasons in
-   `.github/dependabot.yml`. Hard rule 5 (docs ship with the change);
-   the master may split it out if they prefer.
+   `.github/dependabot.yml`. A doc line made untrue by the config change,
+   in A13's class; hard rule 5 (docs ship with the change).
+
+### Item 4: four stale action-pin comments (F1; rides this micro by the master's ruling, A13)
+
+PR #3 moved four SHA pins and left their trailing version comment behind:
+Dependabot leaves a comment alone when text follows the version. The
+spec's scenario `Actions bump keeps pins` ("THEN the PR updates both the
+SHA and the trailing version comment") was false on four lines of `main`.
+For each, the tag of the pinned commit was RESOLVED from the GitHub API
+before the edit: `gh api repos/<owner>/<repo>/commits/<sha>` for the
+commit, then `git ls-remote --tags` over the repository and the tags that
+point at that commit (annotated tags read through their peeled `^{}`
+line), cross-checked the other way with `gh api .../git/ref/tags/<tag>`.
+Only the version in the comment changed; every other word of each line
+stands. Log: `~/.tmp-ci/micro-1215-logs/f1-tag-resolution.log`,
+`f1-comment-edits.log`.
+
+7. `.github/workflows/release.yml:305`:
+   `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4.4.0 (full history + tags: goreleaser needs them)`
+   -> `# v7.0.1 (...)`. Resolved: the tags at `3d3c42e5` are `v7` and
+   `v7.0.1` (the commit is "prep v7.0.1 release (#2531)", 2026-07-17);
+   the full tag, as the 26 sibling lines of the same pin already read.
+8. `.github/workflows/release.yml:348`: the same pin,
+   `# v4.4.0 (full history + tags: goreleaser versions from the tag)`
+   -> `# v7.0.1 (...)`. Resolved as item 7.
+9. `.github/workflows/security.yml:271`: the same pin,
+   `# v4.4.0 - - full history for scorecard provenance checks`
+   -> `# v7.0.1 - - ...`. Resolved as item 7.
+10. `.github/workflows/security.yml:50`:
+    `astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.3.3 - - caching intentionally NOT enabled (zizmor cache-poisoning)`
+    -> `# v10.4.2 - - ...`. Resolved: the one tag at `36300bab` is
+    `v10.4.2` (PR #3's own table says 10.3.3 -> 10.4.2); the reverse
+    check, `v10.3.3` -> `68559e99cc807c1eb7e9238fd43a15bba460eec2`, the
+    pin PR #3 replaced.
+
+Proof: `git diff --word-diff` shows four tokens and nothing else; the two
+workflow files parse (duplicate-key-refusing loader) and their parsed
+documents equal the base commit's (a comment carries no data;
+`parse-workflows.py`); a one-off sweep of every `uses:` pin under
+`.github/workflows/` against the tags at its commit (`check-pin-comments.py`,
+in the logs folder, not committed) reads 82 true, 0 stale after the edit
+(78 true, 4 stale before), 15 pins with no version comment at all.
+
+### The returned list (queued, each its own change or ruling)
+
+- **A guard that keeps pin comments true**: every `uses:` pin's trailing
+  `# vX.Y.Z` resolved against the tags at its commit, red on a stale one,
+  so a Dependabot bump that skips a comment cannot land. Its first
+  ruling: 15 pins carry no version comment (`docker/build-push-action` x7,
+  `docker/setup-buildx-action` x1, `actions/upload-artifact` x2 bare;
+  `github/codeql-action` x5 with a bundle-style comment) - is the
+  comment mandatory on every pin?
+- **F2, the spec-versus-config disagreement on the cooldown**: the
+  security spec's `Supply-chain hardening for installs` says pnpm
+  `minimumReleaseAge` "of at least 3 days"; `.github/dependabot.yml`
+  (and `DEVELOPMENT.md`) say 48 hours / a 2-day cooldown, and the
+  config's comment calls the 2 days a USER RULING ("48h is good",
+  add-security-gates). Which one moves needs the owner's ruling; not
+  touched here.
 
 ## How each rule is verified
 
@@ -187,7 +248,24 @@ bare form back in two lines if the ruling was the bare form.
 ## The Gates
 
 - `validate-dependabot.py --root <clone> --base 47286b8e`: `RESULT: PASS`.
+- `build-deltas.py --check --root`: exit 0, zero `CHECK FAILED`, zero
+  lost words.
+- `parse-workflows.py --base HEAD release.yml security.yml`: every file
+  parses; parsed documents identical to the base (item 4).
+- `check-pin-comments.py`: 0 stale after the edit.
 - `openspec validate fix-micro-2026-12-15 --strict` valid.
-- `bash scripts/check-vocabulary.sh` OK.
+- `bash scripts/check-vocabulary.sh` OK (after `git add`: the gate walks
+  `git ls-files`).
+- `bash scripts/check-org-scope.sh`: run although the change reads none
+  of its inputs (migrations, sqlc queries).
 - `./devtool typos` at the recorded count.
 - A18: the empty diff under `web/src`; no code, no test, no migration.
+
+## The files (eight)
+
+`.github/dependabot.yml`; `.github/workflows/release.yml` and
+`.github/workflows/security.yml` (four comment versions, item 4);
+`DEVELOPMENT.md` (one doc line made untrue by the config change, the
+same class as this micro); `openspec/FOLLOWUPS.md` (three beats); and
+under `openspec/changes/fix-micro-2026-12-15/`: `proposal.md`, `tasks.md`,
+`specs/security/spec.md`.

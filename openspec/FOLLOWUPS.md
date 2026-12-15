@@ -38523,38 +38523,28 @@ once) and #4 (seven majors in one npm update) closed, the reason on each.
 
 ## Beat (13:31, Dec 15): TWO FLAKES AND A PRODUCT DEFECT ON `main` `47286b8e` (run `49476730541`): `TestNotifyRunLessUserBoundary`, THE JOURNEY `report-tags-row`, THE OUTBOX's RANDOM IDS; `fix-outbox-random-id-strand` IN FLIGHT
 
-The push CI run `49476730541` on `main` `47286b8e` is red on two tests:
-`TestNotifyRunLessUserBoundary` (1 of 30 alone under the race detector)
-and the journey `report-tags-row` (one 8-second timeout in the Tier-3
-tail; 10 of 10 alone, a load timeout on the two-vCPU runner; queued).
-The first led to a product defect: three outbox writers minted random ids
-and poisoned the notification router's cursor and the live stream's
-watermark (a routed tracker note left every later event behind for good:
-992 of 1 000; an alarm or pin silenced the live stream: 990 of 1 000).
-Records under `_work/briefs/`: `train-confirmation-strand-opus-1215.md`,
-`train-confirmation-strand-sonnet-1215.md`,
-`spec-review-fix-outbox-random-id-strand.round1` to `.round3`,
-`code-review-fix-outbox-random-id-strand` and `.round2` (each
-`-prereview-glm54.md`).
-The change `fix-outbox-random-id-strand` (the three writers, the test, a
-static guard, a repair migration with a clock bound) is in flight on
-`integrate-2026-12-15`.
+The push CI run `49476730541` on `main` `47286b8e` is red on two tests: `TestNotifyRunLessUserBoundary`
+(1 of 30 alone under the race detector) and the journey `report-tags-row` (one 8-second timeout in the
+Tier-3 tail; 10 of 10 alone, a load timeout on the two-vCPU runner; queued). The first led to a product
+defect: three outbox writers minted random ids and poisoned the notification router's cursor and the live
+stream's watermark (a routed tracker note left every later event behind for good: 992 of 1 000; an alarm
+or pin silenced the live stream: 990 of 1 000). Records under `_work/briefs/`:
+`train-confirmation-strand-opus-1215.md`, `train-confirmation-strand-sonnet-1215.md`,
+`spec-review-fix-outbox-random-id-strand.round1` to `.round3`, `code-review-fix-outbox-random-id-strand`
+and `.round2` (each `-prereview-glm54.md`). The change `fix-outbox-random-id-strand` (the three writers,
+the test, a static guard, a repair migration with a clock bound) is in flight on `integrate-2026-12-15`.
 
-## Beat (13:32, Dec 15): THE OWNER'S RULINGS ("Hold tag, merge the prs"; "Do what you recommend ..") AND THE QUEUE: FIVE CHANGES, EACH ITS OWN
+## Beat (13:32, Dec 15): THE OWNER'S RULINGS ("Hold tag, merge the prs"; "Do what you recommend ..") AND THE QUEUE: SEVEN ITEMS, EACH ITS OWN
 
-THE OWNER'S WORDS (Dec 15, verbatim), asked to merge the open Dependabot
-PRs before the alpha, then shown two that could not merge: "Hold tag,
-merge the prs", then "Do what you recommend ..". Thereby endorsed:
-(1) events skipped before the outbox repair are not re-sent (no flood of
-stale notifications); (2) the same-millisecond ordering window of every
-id-ordered tail is accepted for the alpha and its cure is queued; (3)
-close Dependabot PRs #2 and #4 (done; the three `ignore` rules with
-their reasons ride `fix-micro-2026-12-15`). Queued, each as its own
-future change: a tail order that is monotonic by construction (the
-residual windows: same-millisecond suffix inversion, a backward clock
-step, mint before commit); an automatic version tag when the version
-changes (the cartoload and wodore pattern: a version file, a workflow
-that tags after CI is green); a Dockerfile that installs pnpm without
-Corepack, then Node 26; the web majors one at a time; the journey load
-timeout. Opus's whitespace fold on `openspec/specs/integrations/spec.md`
-rides the archive of the outbox change.
+THE OWNER'S WORDS (Dec 15, verbatim), asked to merge the open Dependabot PRs before the alpha, then shown two that could
+not merge: "Hold tag, merge the prs", then "Do what you recommend ..". Thereby endorsed: (1) events skipped before the
+outbox repair are not re-sent (no flood of stale notifications); (2) the same-millisecond ordering window of every
+id-ordered tail is accepted for the alpha and its cure is queued; (3) close Dependabot PRs #2 and #4 (done; the three
+`ignore` rules with their reasons and the four stale action-pin comments ride `fix-micro-2026-12-15`). Queued, each as its
+own future change: a tail order that is monotonic by construction (the residual windows: same-millisecond suffix
+inversion, a backward clock step, mint before commit); an automatic version tag when the version changes (the cartoload
+and wodore pattern: a version file, a workflow that tags after CI is green); a Dockerfile that installs pnpm without
+Corepack, then Node 26; the web majors one at a time; the journey load timeout; a guard that keeps action-pin comments
+true (15 pins carry no version comment); the cooldown disagreement (the security spec's 3 days against the config's and
+`DEVELOPMENT.md`'s 48h, which the config's comment calls the owner's ruling; the owner's ruling needed). Opus's whitespace
+fold on `openspec/specs/integrations/spec.md` rides the archive of the outbox change.

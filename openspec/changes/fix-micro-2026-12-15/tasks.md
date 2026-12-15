@@ -25,9 +25,16 @@ words are spec content, carried verbatim in the proposal.
 - [x] 3.2 Beat TWO FLAKES AND A PRODUCT DEFECT: run `49476730541` on `47286b8e`; `TestNotifyRunLessUserBoundary` (1 of 30 under the race detector); the journey `report-tags-row` (one 8-second timeout in the Tier-3 tail; 10 of 10 alone; queued); the three outbox writers' random ids (992 of 1 000; 990 of 1 000); the five records by name; `fix-outbox-random-id-strand` in flight on `integrate-2026-12-15`.
 - [x] 3.3 Beat THE OWNER'S RULINGS AND THE QUEUE: the two verbatim sentences; the three endorsed recommendations; the five queued changes; Opus's whitespace fold on `openspec/specs/integrations/spec.md`.
 
-## 4. The doc line (flagged: outside the brief's file list)
+## 4. The doc line (D2; accepted by the master's ruling: the same class as this micro)
 
 - [x] 4.1 `DEVELOPMENT.md`, Dependency policy: "keeps everything fresh" now names the three deliberate changes and points at their reasons in `.github/dependabot.yml`.
+
+## 4b. Item 4: four stale action-pin comments (F1; rides this micro by the master's ruling, A13)
+
+- [x] 4b.1 Resolve each pinned commit's tag BEFORE the edit: `gh api repos/<owner>/<repo>/commits/<sha>`, then `git ls-remote --tags` over the repository and the tags at that commit (annotated tags read through the peeled `^{}` line), cross-checked the other way with `gh api .../git/ref/tags/<tag>` (`f1-tag-resolution.log`): `actions/checkout@3d3c42e5` = `v7` and `v7.0.1` (the commit "prep v7.0.1 release (#2531)"); `astral-sh/setup-uv@36300bab` = `v10.4.2` (and `v10.3.3` = `68559e99`, the pin PR #3 replaced).
+- [x] 4b.2 Correct only the version in the four comments, every other word kept: `release.yml:305` and `:348` and `security.yml:271` (`# v4.4.0` to `# v7.0.1`, as the 26 sibling lines of the same pin already read); `security.yml:50` (`# v10.3.3` to `# v10.4.2`). `git diff --word-diff` shows four tokens and nothing else; `parse-workflows.py --base HEAD`: both files parse (duplicate-key-refusing loader) and their parsed documents equal the base's (10 and 7 jobs).
+- [x] 4b.3 The sweep `check-pin-comments.py` (in the logs folder, not committed) over every `uses:` pin under `.github/workflows/`: 78 true and 4 stale before, 82 true and 0 stale after; 15 pins carry no version comment at all (the queued guard's first ruling).
+- [x] 4b.4 Returned to the queue, named in the proposal's returned list and in the ledger's queue beat: the guard that keeps action-pin comments true (not built here); F2, the cooldown's spec-versus-config disagreement (the spec's 3 days against the config's 48h, which the config's comment calls the owner's ruling; the owner's ruling needed).
 
 ## 5. The gates
 
@@ -36,9 +43,13 @@ words are spec content, carried verbatim in the proposal.
 - [x] 5.3 `openspec validate fix-micro-2026-12-15 --strict`: "Change 'fix-micro-2026-12-15' is valid" (`--all --strict`: 30 passed, 0 failed).
 - [x] 5.4 `bash scripts/check-vocabulary.sh`: OK, 3159 files walked with the change staged, no stray L-word (the gate walks `git ls-files`, so it was re-run after `git add`).
 - [x] 5.5 `./devtool typos`: OK, 2 findings over 4587 files at the dictionary's recorded count 2 (both pre-existing in `web/`, untouched here); `./devtool` built by `just dev-build` under `scripts/compile-slot.sh`.
-- [x] 5.6 A18: `git diff --stat -- web/src` empty; zero code, zero test, zero migration (six files: the config, one doc line, the ledger, the proposal, the tasks, the delta).
+- [x] 5.6 A18: `git diff --stat -- web/src` empty; zero code, zero test, zero migration (eight files: the config, two workflow comment lines' files, one doc line, the ledger, the proposal, the tasks, the delta).
+- [x] 5.7 `parse-workflows.py --root <clone> --base HEAD .github/workflows/release.yml .github/workflows/security.yml`: `RESULT: PASS` (every file parses; parsed documents identical to the base; `f1-comment-edits.log`).
+- [x] 5.8 `check-pin-comments.py --root <clone>`: `82 ok, 0 stale, 15 without a version comment` after the edit (4 stale before).
+- [x] 5.9 `bash scripts/check-org-scope.sh`: run although the change reads none of its inputs (migrations, sqlc queries).
 
 ## 6. The clone commits and review
 
 - [x] 6.1 Two commits by strict pathspec on `fix-micro-2026-12-15` as `tbxy-agent[bot] <336722940+tbxy-agent[bot]@users.noreply.github.com>` (the config, the doc line and the change folder; then the ledger), parent `47286b8e`; no other branch touched.
 - [x] 6.2 Park for the one GLM review (A13) and the master's landing.
+- [x] 6.3 The master's ruling round: a NEW commit on `62ddaf38` by strict pathspec as `tbxy-agent[bot]` (the four pin comments, the proposal, the tasks, the ledger's queue beat), never an amend; no other branch touched.
