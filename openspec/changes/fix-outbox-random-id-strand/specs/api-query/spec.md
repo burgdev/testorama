@@ -11,7 +11,10 @@ seen, so every outbox identifier SHALL carry its writing millisecond as
 the prefix (time-ordered, never random) and an ops alarm or a run pin or
 unpin event never silences an event written in a later millisecond
 (`fix-outbox-random-id-strand`). An installation that already holds events
-written with a random identifier SHALL be repaired when it next starts:
+written with a random identifier SHALL be repaired when its schema is
+next migrated (at start by default; where start-up migration is off, by
+the out-of-band migration, after which the live event stream resumes at
+the server's next start):
 every such event whose identifier sorts more than a day above the moment
 it was written is removed and the stream's reading position becomes the
 newest remaining event, so the next event whose identifier sorts above it

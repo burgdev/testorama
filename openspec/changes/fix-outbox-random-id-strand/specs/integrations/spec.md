@@ -29,7 +29,10 @@ each other, or across a backward clock step, may still invert, and an event
 made visible after a reader's cursor has passed its millisecond may still be
 left behind; closing those windows is a separate ruling. An installation
 that already holds events written with a random identifier SHALL be
-repaired when it next starts: every such event whose identifier sorts more
+repaired when its schema is next migrated (at start by default; where
+start-up migration is off, by the out-of-band migration, after which the
+live event stream resumes at the server's next start): every such event
+whose identifier sorts more
 than a day above the moment it was written is removed (one that sorts below
 that may stay and cannot hold a reader's position for more than a day), and
 the routing pass's reading position is set to the newest remaining event (a
