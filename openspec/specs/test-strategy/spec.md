@@ -219,6 +219,19 @@ ledgered, not swept.
   wait's anchor, or a hold point that holds the window open); a red
   under repetition is evidence, never the oracle
 
+#### Scenario: A resume test's stale id is pruned by the window before the reconnect
+- **WHEN** a server integration test shrinks the outbox retention window
+  so its own sweep prunes, and resumes the stream with a Last-Event-ID
+  older than every retained row
+- **THEN** the upload whose id becomes that stale marker writes no more
+  outbox rows than the prune threshold (`window + window/4`), so the
+  sweep's DELETE never races the tail's poll for the marker's own
+  frame, and before the reconnect the test reads the fact through the
+  database — no row with an id at or below the marker remains — in a
+  bounded poll that fails naming the precondition when the fact never
+  holds; the reset frame is thereby caused by the window, never by
+  timing luck
+
 ### Requirement: Every timing bound states its margin and what it proves
 
 Every timing bound that a change adds or widens in a test SHALL state
