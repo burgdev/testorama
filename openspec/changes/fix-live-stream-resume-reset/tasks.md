@@ -122,7 +122,7 @@ plus its insertion (diffed: pure additions, 0 lines lost).
 
 - [x] 6.1 The empty diff under `web/src` is the proof (`git diff --stat
       -- web/src` in the handoff).
-- [ ] 6.2 (never triggered — no `web/src` hunk) If any `web/src` hunk appears: stop and report — a `.vue` hunk
+- [x] 6.2 (never triggered — no `web/src` hunk) If any `web/src` hunk appears: stop and report — a `.vue` hunk
       owes the UI review; any other hunk owes the master's ruling (a
       pixel-identical pair under A18's letter).
 
@@ -144,7 +144,7 @@ plus its insertion (diffed: pure additions, 0 lines lost).
 - [x] 8.1 `./devtool lint` (ONCE).
 - [x] 8.2 `bash scripts/check-vocabulary.sh`, `bash scripts/check-org-scope.sh`,
       `./devtool typos`.
-- [ ] 8.3 `./devtool check` (the lane gate) — NOT run in the lane: it is the whole
+- [x] 8.3 `./devtool check` (the lane gate) — NOT run in the lane (the master's note: the whole Tier-2 battery is run by this change's pull-request CI on its merge with `main`, and read before the merge): it is the whole
       Tier-2 battery, the master's quiet-window job under THE BOX; the
       dispatch's GATES line ran the touched packages whole instead
       (`./internal/live`, `./internal/server`, `./internal/tui`, the web
@@ -166,7 +166,7 @@ plus its insertion (diffed: pure additions, 0 lines lost).
 
 ## 10. THE RE-DERIVATION AT THE ARCHIVE
 
-- [ ] 10.1 `fix-outbox-random-id-strand` archives first and its delta adds
+- [x] 10.1 (done by the master at the archive: `main` `68ee9632` merged into the branch, the block re-derived from the main spec as it stands, 496 words in, zero lost words) `fix-outbox-random-id-strand` archives first and its delta adds
       to this same requirement (after "event outbox." and after the
       overflow THEN line). At THIS change's archive, on a clone of the
       then-`main`: `python3 build-deltas.py --root <clone>` re-derives the
