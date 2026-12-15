@@ -70,6 +70,20 @@ accumulate no leaked child plugin processes
   `plugins.yaml` and waits on `GET /api/v1/plugins` until the plugin
   unloads, so every cell passes on both a clean seed and a grown one
 
+#### Scenario: The newest testruns are journey-made
+- **WHEN** the twenty newest testruns of `demo` were all made by
+  earlier journeys, none is titled "nightly", and the newest carries no
+  results (the state a long serial run leaves: the seed's "nightly"
+  lanes have left the window)
+- **THEN** a journey whose setup needs a testrun holding a result whose
+  case shows a second result across runs (`product-follow-ups-batch-3.e2e.ts`,
+  its compare cell) chooses by that need and never by position — the
+  first "nightly" testrun holding one, else the newest testrun holding
+  one — and its cells pass; a listing in which no testrun holds one is
+  no failure: the setup states the precondition itself (two finished
+  testruns of one stamp-scoped case through the public API, removed
+  before the file ends) and its cells pass all the same
+
 ### Requirement: A journey waits on a stable fact
 
 A journey SHALL wait for a fact (an attribute, a URL, a scroll
