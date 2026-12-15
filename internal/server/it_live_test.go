@@ -1,5 +1,6 @@
 // Integration tests for the live API (spec 05): multiplexed SSE stream,
-// Last-Event-ID resume across reconnect, resume:reset on window overflow,
+// Last-Event-ID resume across reconnect, resume:reset on window overflow
+// and above the newest retained event (fix-live-stream-resume-reset),
 // testrun.progress coalescing, topic filtering, and heartbeat-timeout finish
 // detection — against the real server + SQLite.
 package server_test
@@ -323,13 +324,123 @@ func TestSSEResumeReset(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	// Reconnecting with an id older than the window → resume: reset.
+	// Reconnecting with an id older than the window → the reset frame under
+	// its ONE wire name, `resume:reset` (fix-live-stream-resume-reset, pin
+	// S2): no id line, the action in the data, the reason in it; and the
+	// stream stays usable — a later event rides the SAME connection (the
+	// stale id sits below MIN, so the live loop never gated it; part (b)
+	// clears the position regardless, pin S1 covers that arm).
 	conn2 := openSSE(t, e, "", first.id)
-	reset := conn2.wait(t, 5*time.Second, "resume", "reset")
-	if !strings.Contains(reset.data, "refetch") && !strings.Contains(reset.data, "window") {
+	reset := conn2.wait(t, 5*time.Second, "resume:reset", `"action":"reset"`)
+	if reset.id != "" {
+		t.Fatalf("the reset frame carries no id line, got %q", reset.id)
+	}
+	if !strings.Contains(reset.data, "refetch") {
 		t.Fatalf("reset reason: %s", reset.data)
 	}
+	uploadFiles(t, e, "/api/v1/projects/acme/uploads",
+		minimalFixture(t), map[string]string{"X-Testrun-Ref": "reset-live"})
+	conn2.wait(t, 5*time.Second, "testrun.started", "reset-live")
 	conn2.close()
+}
+
+// TestSSEResumeResetAboveNewest (fix-live-stream-resume-reset, pin S1):
+// a client that resumes with a Last-Event-ID ABOVE the newest retained
+// event — an id the server never issued; only a removed row or a restored
+// database puts a client there — gets the reset frame first (the wire name
+// `resume:reset`, the action in the data, no id line), nothing replayed,
+// and the next event written carried LIVE on the same connection: part
+// (a) adds the arm, part (b) clears the client's reading position so the
+// live loop's already-seen check no longer drops every frame. The outbox
+// is non-empty first — with nothing retained, the nothing-retained arm
+// answers instead.
+func TestSSEResumeResetAboveNewest(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, liveOpts)
+	// A witness stream drains the first ingest BEFORE the victim connects:
+	// once it has read the ingest's newest VISIBLE row (per-result rows
+	// never ride the wire), the tail's cursor is past every row that
+	// ingest, and nothing id'd can reach the victim's stream but its reset
+	// and the later ingest — "nothing replayed" reads cleanly. (A frame
+	// the tail broadcasts after the subscribe is LIVE for this client, new
+	// to it by construction; part (b) delivers those on purpose.)
+	witness := openSSE(t, e, "", "")
+	uploadFiles(t, e, "/api/v1/projects/acme/uploads",
+		allureFixture(t), map[string]string{"X-Testrun-Ref": "above-0"})
+	witness.wait(t, 5*time.Second, "testrun.started", "above-0")
+	var newest string
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if err := e.dbh.Read.QueryRowContext(context.Background(),
+			`SELECT COALESCE(MAX(id), '') FROM event_outbox WHERE event_type <> 'result.ingested'`).Scan(&newest); err == nil && newest != "" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if newest == "" {
+		t.Fatal("the outbox holds no visible row after the first ingest")
+	}
+	newestDeadline := time.After(5 * time.Second)
+	for drained := false; !drained; {
+		select {
+		case f := <-witness.frames:
+			drained = f.id == newest
+		case <-newestDeadline:
+			t.Fatalf("the witness never read the first ingest's newest visible row %q", newest)
+		}
+	}
+	witness.close()
+	above := "ffffffffffff" + newest[12:] // a random-id row's shape: above every genuine id
+
+	conn := openSSE(t, e, "", above)
+	// The reset comes first and alone: every frame read before it must be
+	// id-less, and nothing id'd follows it before the later ingest (nothing
+	// sits above MAX to replay, and the tail has nothing queued).
+	var before []sseFrame
+	var reset sseFrame
+	resetDeadline := time.After(5 * time.Second)
+waitReset:
+	for {
+		select {
+		case f, ok := <-conn.frames:
+			if !ok {
+				t.Fatalf("sse stream closed while waiting for the reset (frames before it: %d)", len(before))
+			}
+			if f.event == "resume:reset" {
+				reset = f
+				break waitReset
+			}
+			before = append(before, f)
+		case <-resetDeadline:
+			t.Fatalf("timed out waiting for the reset frame with Last-Event-ID above the newest retained id (frames before it: %d)", len(before))
+		}
+	}
+	if reset.id != "" {
+		t.Fatalf("the reset frame carries no id line, got %q", reset.id)
+	}
+	if !strings.Contains(reset.data, `"action":"reset"`) {
+		t.Fatalf("reset data: %s", reset.data)
+	}
+	for _, f := range before {
+		if f.id != "" {
+			t.Fatalf("nothing is replayed above MAX: frame %q id %q arrived before the reset", f.event, f.id)
+		}
+	}
+	// An observation floor of ten polls after the reset: still nothing id'd.
+	for _, f := range conn.drain(300 * time.Millisecond) {
+		if f.id != "" {
+			t.Fatalf("nothing is replayed above MAX: frame %q id %q arrived after the reset", f.event, f.id)
+		}
+	}
+
+	// The next event written is carried live on the SAME connection.
+	uploadFiles(t, e, "/api/v1/projects/acme/uploads",
+		minimalFixture(t), map[string]string{"X-Testrun-Ref": "above-1"})
+	live := conn.wait(t, 5*time.Second, "testrun.started", "above-1")
+	if live.id == "" || live.id <= newest {
+		t.Fatalf("the later event rides live with a new id, got %q (newest retained before: %q)", live.id, newest)
+	}
+	conn.close()
 }
 
 func TestSSETopicFiltering(t *testing.T) {

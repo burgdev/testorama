@@ -112,6 +112,39 @@ describe('live store over a mock stream', () => {
     store.stop()
   })
 
+  it("acts on the server's reset frame — the refetch advisory fires beyond the connect one, and the live frame after it applies (fix-live-stream-resume-reset, W1)", async () => {
+    const store = useLiveStore()
+    const onResume = vi.fn()
+    const onEvent = vi.fn()
+    // The server's reset frame EXACTLY as it rides the wire (captured on
+    // the lane's probe; the server IT pins the same bytes — S1/S2 in
+    // internal/server/it_live_test.go, and S3 pins that the store's name
+    // is the server's). The store fires every consumer's onResume at
+    // EVERY (re)connect — that one is the baseline; the FRAME's advisory
+    // is the one beyond it.
+    const serverResetFrame =
+      'event: resume:reset\ndata: {"action":"reset","reason":"Last-Event-ID predates the retained event window; refetch state"}\n\n'
+    store.lastEventId = 'stale-1' // a reconnecting tab carries its cursor
+    store.subscribe({ topics: ['project.acme'], onResume, onEvent }, {
+      fetcher: async () =>
+        sseResponse([
+          ': connected\n\n',
+          serverResetFrame,
+          // the live frame AFTER the reset still applies (an id'd batch
+          // summary: no lifecycle advisory of its own)
+          'id: 20\nevent: batch.ingested\ndata: {"testrun":"L9","project":"acme","batch":"b1","files":1,"results":2,"counters":{"passed":2,"failed":0,"broken":0,"skipped":0,"unknown":0,"total":2,"flaky":0}}\n\n',
+        ]),
+    })
+    await vi.advanceTimersByTimeAsync(50)
+    expect(onResume.mock.calls.length).toBe(2) // the connect one + the frame's
+    expect(onEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'batch.ingested', id: '20' }),
+    )
+    expect(store.lastEventId).toBe('20')
+    expect(store.arrivals.map((a) => a.event)).toEqual(['batch.ingested'])
+    store.stop()
+  })
+
   it('a batch.ingested frame updates the arrivals feed with the batch summary (the coalesced wire)', async () => {
     const store = useLiveStore()
     store.subscribe({ topics: ['project.acme'] }, {

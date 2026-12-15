@@ -147,6 +147,14 @@ func TestSSEReaderResumesWithLastEventID(t *testing.T) {
 	}
 }
 
+// serverResetFrame is the server's reset frame EXACTLY as it rides the
+// wire — captured on the lane's probe and pinned by the server IT (S1/S2
+// in internal/server/it_live_test.go; fix-live-stream-resume-reset, T1):
+// the event NAME the reader acts on, the action and the reason in the
+// data, no id line. The reader is fed the bytes, never a hand-written
+// imitation of them.
+const serverResetFrame = "event: resume:reset\ndata: {\"action\":\"reset\",\"reason\":\"Last-Event-ID predates the retained event window; refetch state\"}\n\n"
+
 func TestSSEResumeResetClearsCursorAndSignalsRefetch(t *testing.T) {
 	var mu sync.Mutex
 	reqs := []string{}
@@ -156,7 +164,7 @@ func TestSSEResumeResetClearsCursorAndSignalsRefetch(t *testing.T) {
 		mu.Unlock()
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "id: out-2\nevent: testrun.started\ndata: {\"testrun\":\"l1\"}\n\n")
-		fmt.Fprint(w, "event: resume:reset\ndata: {\"reason\":\"window\"}\n\n")
+		fmt.Fprint(w, serverResetFrame)
 	}))
 	defer srv.Close()
 

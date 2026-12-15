@@ -1,6 +1,7 @@
 // Last-Event-ID resume (spec 05): replay id > Last-Event-ID from the
-// outbox filtered by the session's topics; beyond the retained window the
-// client gets a `resume: reset` signal and refetches state.
+// outbox filtered by the session's topics; where the outbox cannot resume
+// the id the client gets ONE frame — event name `resume:reset`, the one
+// name every client acts on — and refetches state.
 package live
 
 import (
@@ -13,30 +14,72 @@ import (
 )
 
 // ResumeReset is the SSE frame signalling an unrecoverable resume position.
-// Data: {"action":"reset","reason":"..."} - clients must refetch state.
+// The EVENT NAME is the signal — `resume:reset`, the one name the web live
+// store and the TUI's stream reader act on (the server wrote `resume` with
+// an `action` discriminator from its first commit and no client ever
+// handled it: fix-live-stream-resume-reset, part (c); the server IT pins
+// the wire bytes and the cross-surface pin S3 reads all three sources).
+// Data: {"action":"reset","reason":"..."}; no id line (it is never
+// resumable, like the view-only frames).
 func ResumeResetFrame(reason string) Frame {
-	return Frame{Event: "resume", Data: mustJSON(map[string]any{
+	return Frame{Event: "resume:reset", Data: mustJSON(map[string]any{
 		"action": "reset", "reason": reason,
 	})}
 }
 
-// CheckResumeWindow reports whether lastEventID is older than the retained
-// outbox window (reset required). An empty outbox with any client id also
-// resets: everything that id referred to has been pruned.
-func (m *Manager) CheckResumeWindow(ctx context.Context, lastEventID string) (bool, error) {
+// The sides a client's Last-Event-ID can fall on when the outbox cannot
+// resume it — the reset frame's reason names the side.
+const (
+	// ResetNothingRetained: the outbox is empty; everything that id
+	// referred to has been pruned.
+	ResetNothingRetained = "no event is retained; refetch state"
+	// ResetBelowOldest: the window overflowed past the id.
+	ResetBelowOldest = "Last-Event-ID predates the retained event window; refetch state"
+	// ResetAboveNewest: the server never issued an id above its newest
+	// retained row — only a removed row (the outbox repair) or a restored
+	// database puts a client there (fix-live-stream-resume-reset, part (a)).
+	ResetAboveNewest = "Last-Event-ID is above the newest retained event; refetch state"
+)
+
+// CheckResumeWindow reports whether lastEventID can be resumed from the
+// retained outbox window, and names the side when it cannot: the id is
+// below the OLDEST retained event (the window overflowed past it), above
+// the NEWEST retained event (an id the server never issued — retention
+// removes from the bottom, the prune keeps the newest rows, so only a
+// removed row or a restored database puts a client there), or nothing is
+// retained. The reason is empty when no reset is due. An id equal to the
+// newest resumes normally: nothing to replay, every live frame passes.
+//
+// Two seeks, not one statement: measured with EXPLAIN QUERY PLAN, MIN and
+// MAX together scan the index while each alone is a one-seek SEARCH —
+// sub-millisecond either way, so this takes the two seeks.
+func (m *Manager) CheckResumeWindow(ctx context.Context, lastEventID string) (reset bool, reason string, err error) {
 	if lastEventID == "" {
-		return false, nil
+		return false, "", nil
 	}
-	var minID sql.NullString
-	err := m.db.Read.QueryRowContext(ctx, m.db.Rebind(
-		`SELECT MIN(id) FROM event_outbox`)).Scan(&minID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, err
+	var oldest sql.NullString
+	if err := m.db.Read.QueryRowContext(ctx, m.db.Rebind(
+		`SELECT MIN(id) FROM event_outbox`)).Scan(&oldest); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, "", err
 	}
-	if !minID.Valid {
-		return true, nil // empty outbox: id predates everything we have
+	if !oldest.Valid {
+		return true, ResetNothingRetained, nil // empty outbox: id predates everything we have
 	}
-	return lastEventID < minID.String, nil
+	if lastEventID < oldest.String {
+		return true, ResetBelowOldest, nil
+	}
+	var newest sql.NullString
+	if err := m.db.Read.QueryRowContext(ctx, m.db.Rebind(
+		`SELECT MAX(id) FROM event_outbox`)).Scan(&newest); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, "", err
+	}
+	if !newest.Valid {
+		return true, ResetNothingRetained, nil // the outbox emptied between the two reads
+	}
+	if lastEventID > newest.String {
+		return true, ResetAboveNewest, nil
+	}
+	return false, "", nil
 }
 
 // ReplayRow is one replayable outbox row.
