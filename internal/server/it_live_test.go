@@ -297,16 +297,46 @@ func TestSSEHeaders(t *testing.T) {
 
 func TestSSEResumeReset(t *testing.T) {
 	t.Parallel()
+	const window = 8 // tiny window: the sweep prunes to it past window + window/4 (10) rows
 	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
 		liveOpts(c, o)
-		c.EventWindow = 8 // tiny window: prune kicks in past 10 rows
+		c.EventWindow = window
 	})
 	conn := openSSE(t, e, "", "")
 	// First ingest after subscribing; its project.created id is our stale
-	// resume marker.
+	// resume marker. THE FIRST UPLOAD IS SIZED TO THE PRUNE THRESHOLD
+	// (fix-micro-2026-12-15-d): minimalFixture writes exactly window +
+	// window/4 = 10 outbox rows (project.created, testrun.started, two
+	// testcase.first_seen, three result.ingested, batch.ingested,
+	// testrun.finished, testcase.status_changed — measured with the sweep
+	// off) and pruneOutbox deletes only ABOVE that count, so no row of this
+	// upload can be deleted before the tail has read it. With allureFixture
+	// here (14 rows) the sweep's DELETE, on its own 50 ms ticker, could land
+	// before the tail's 30 ms poll read the oldest rows, and the wait below
+	// timed out on project.created: 6 of 30 runs alone under -race and 3 of
+	// 30 under scripts/stress-run.sh on main 365cb980 — a race between the
+	// test's own tiny window and its own large first upload, never the
+	// product's (in production the window is 4096 and the sweep 30 s).
 	uploadFiles(t, e, "/api/v1/projects/acme/uploads",
-		allureFixture(t), map[string]string{"X-Testrun-Ref": "reset-0"})
+		minimalFixture(t), map[string]string{"X-Testrun-Ref": "reset-0"})
 	first := conn.wait(t, 5*time.Second, "project.created", "")
+	// The sizing is OBSERVED, not trusted: after an observation floor of ten
+	// sweeps (tenSweeps — a floor on what the sweep had time to do, never a
+	// deadline to beat) the upload's oldest row is still retained and the
+	// outbox holds no more than the threshold. A first upload that outgrows
+	// the threshold reds HERE, by name, instead of racing the sweep again.
+	conn.drain(tenSweeps)
+	var retained, rows int
+	if err := e.dbh.Read.QueryRowContext(context.Background(),
+		`SELECT (SELECT COUNT(*) FROM event_outbox WHERE id <= ?), (SELECT COUNT(*) FROM event_outbox)`,
+		first.id).Scan(&retained, &rows); err != nil {
+		t.Fatal(err)
+	}
+	if retained != 1 || rows > window+window/4 {
+		t.Fatalf("precondition of the first wait: the first upload left %d row(s) (its oldest %q retained: %d); "+
+			"it must write at most window + window/4 = %d rows, or the wait races the sweep's DELETE against the tail's poll",
+			rows, first.id, retained, window+window/4)
+	}
 	conn.close()
 
 	// Generate well past the window; the sweep prunes to the newest 8.
@@ -314,12 +344,24 @@ func TestSSEResumeReset(t *testing.T) {
 		uploadFiles(t, e, "/api/v1/projects/acme/uploads",
 			allureFixture(t), map[string]string{"X-Testrun-Ref": fmt.Sprintf("reset-%d", i)})
 	}
+	// STATE THE PRECONDITION (fix-micro-2026-12-15-d): the sweep has pruned
+	// the window, so no row with id <= first.id remains — the reset below is
+	// caused by the window, never by timing luck. A bounded poll on that
+	// fact (the sweep runs on its own ticker): the clock only bounds the
+	// wait, and a fact that never holds fails naming itself — the old poll
+	// fell through after its deadline and left the reset to chance.
 	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		var n int
-		if err := e.dbh.Read.QueryRowContext(context.Background(),
-			`SELECT COUNT(*) FROM event_outbox`).Scan(&n); err == nil && n <= 8 {
+	for {
+		var older, total int
+		err := e.dbh.Read.QueryRowContext(context.Background(),
+			`SELECT (SELECT COUNT(*) FROM event_outbox WHERE id <= ?), (SELECT COUNT(*) FROM event_outbox)`,
+			first.id).Scan(&older, &total)
+		if err == nil && older == 0 {
 			break
+		}
+		if !time.Now().Before(deadline) {
+			t.Fatalf("precondition: %d row(s) with id <= %q remain in event_outbox (%d rows total, err %v): "+
+				"the sweep has not pruned the first upload out of the window", older, first.id, total, err)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
