@@ -7,8 +7,9 @@
 # ONLY commits git-cliff matched to a pull request are rendered (the body
 # template filters on remote.pr_number BEFORE it groups; keep the loop line
 # identical in all five templates): a merge-commit PR renders once, as its
-# PR title — its inner commits never; a direct commit without a PR is not
-# rendered at all (the pipeline law forbids them on main; the release
+# PR title — its inner commits never; a squash-merged PR renders once the
+# same way (its one commit is the PR's); a direct commit without a PR is
+# not rendered at all (the pipeline law forbids them on main; the release
 # commit and the initial commit are the only ones, and a section lists
 # neither).
 #
