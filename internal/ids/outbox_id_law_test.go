@@ -22,17 +22,22 @@ package ids_test
 // to ids.New anywhere (a later rebinding included: conservative by design);
 // (C) an events.Event (by import path) whose ID is fed by ids.New — a
 // composite-literal key or an assignment to .ID of a carrier (a parameter
-// or result typed events.Event, a binding initialized from the events
-// package, a copy; function literals included).
+// or result typed events.Event, a binding whose initializer calls the
+// `events` package or is a composite literal of it, a `var` of the type
+// (declared or inferred), a copy; function literals included).
 //
 // Outside the walk — a code-review item, said plainly: an id that reaches a
 // site's owning helper through a plain string parameter (the helper's
 // callers are invisible to the walker), a same-package function that
 // returns ids.New (none exists today), and values that ride a named slice
 // bound outside the enclosing function (a slice bound inside it is flagged
-// conservatively by B).
+// conservatively by B). Also outside it: SQL kept in a package-level `var`
+// or assembled by `fmt.Sprintf` (not a site — the latter's own call counts
+// as a phantom one), the minter held as a function value (`newID :=
+// ids.New`), and an id written into a named slice by index.
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -43,6 +48,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -95,9 +101,34 @@ type outboxViolation struct {
 	how  string
 }
 
+// walkTerminationBound: the walk takes under two seconds on this tree; a
+// walk still running after this is a non-terminating fixed point (a carrier
+// arm that reports growth without adding a name) — fail fast instead of
+// hanging the package.
+const walkTerminationBound = 60 * time.Second
+
 func TestOutboxInsertSitesMintTimeOrderedIds(t *testing.T) {
 	root := repoRoot(t)
-	sites, violations := walkOutboxWriters(t, root)
+	type walkResult struct {
+		sites      []outboxSite
+		violations []outboxViolation
+		err        error
+	}
+	done := make(chan walkResult, 1)
+	go func() {
+		sites, violations, err := walkOutboxWriters(root)
+		done <- walkResult{sites, violations, err}
+	}()
+	var res walkResult
+	select {
+	case res = <-done:
+	case <-time.After(walkTerminationBound):
+		t.Fatalf("outbox id law: the walk did not finish within %s — a non-terminating fixed point or walk; failing fast instead of hanging the package", walkTerminationBound)
+	}
+	if res.err != nil {
+		t.Fatalf("outbox id law: %v", res.err)
+	}
+	sites, violations := res.sites, res.violations
 
 	byFile := map[string]int{}
 	for _, s := range sites {
@@ -146,8 +177,7 @@ func repoRoot(t *testing.T) string {
 // walkOutboxWriters: every top-level directory of the module; _-prefixed
 // (the worktree's _work build trees), hidden, testdata, node_modules and
 // web/ directories skipped; each package directory scanned once.
-func walkOutboxWriters(t *testing.T, root string) ([]outboxSite, []outboxViolation) {
-	t.Helper()
+func walkOutboxWriters(root string) ([]outboxSite, []outboxViolation, error) {
 	var sites []outboxSite
 	var violations []outboxViolation
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
@@ -166,15 +196,18 @@ func walkOutboxWriters(t *testing.T, root string) ([]outboxSite, []outboxViolati
 				return filepath.SkipDir
 			}
 		}
-		fs, vs := scanPackage(t, root, path)
+		fs, vs, err := scanPackage(root, path)
+		if err != nil {
+			return err
+		}
 		sites = append(sites, fs...)
 		violations = append(violations, vs...)
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("walk %s: %v", root, err)
+		return nil, nil, fmt.Errorf("walk %s: %w", root, err)
 	}
-	return sites, violations
+	return sites, violations, nil
 }
 
 // pkgFile is one parsed non-test file with its import table (local name →
@@ -226,11 +259,10 @@ func (p *pkgFile) eventType(e ast.Expr) bool {
 	return false
 }
 
-func scanPackage(t *testing.T, root, dir string) ([]outboxSite, []outboxViolation) {
-	t.Helper()
+func scanPackage(root, dir string) ([]outboxSite, []outboxViolation, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		t.Fatalf("read %s: %v", dir, err)
+		return nil, nil, fmt.Errorf("read %s: %w", dir, err)
 	}
 	fset := token.NewFileSet()
 	var files []*pkgFile
@@ -242,7 +274,7 @@ func scanPackage(t *testing.T, root, dir string) ([]outboxSite, []outboxViolatio
 		path := filepath.Join(dir, n)
 		f, perr := parser.ParseFile(fset, path, nil, 0)
 		if perr != nil {
-			t.Fatalf("parse %s: %v", path, perr)
+			return nil, nil, fmt.Errorf("parse %s: %w", path, perr)
 		}
 		rel, _ := filepath.Rel(root, path)
 		pf := &pkgFile{rel: rel, fset: fset, file: f, imports: map[string]string{}}
@@ -266,7 +298,7 @@ func scanPackage(t *testing.T, root, dir string) ([]outboxSite, []outboxViolatio
 		sites = append(sites, fs...)
 		violations = append(violations, vs...)
 	}
-	return sites, violations
+	return sites, violations, nil
 }
 
 // packageConsts maps every package-level string const to its static text
@@ -526,6 +558,19 @@ func (p *pkgFile) localBoundToRandomID(body *ast.BlockStmt, name string) bool {
 // path — a parameter or result typed events.Event / *events.Event (the
 // function's own signature and every function literal's inside it), a `:=`
 // or `var` initialized from a call on the events package, or a copy of one.
+// fromEvents: an initializer that makes its binding an events.Event carrier —
+// a call on the events package or a composite literal of events.Event.
+func (p *pkgFile) fromEvents(x ast.Expr) bool {
+	switch e := x.(type) {
+	case *ast.CallExpr:
+		sel, ok := e.Fun.(*ast.SelectorExpr)
+		return ok && p.onImport(sel, eventsImportPath)
+	case *ast.CompositeLit:
+		return p.eventType(e.Type)
+	}
+	return false
+}
+
 func (p *pkgFile) eventCarriers(fd *ast.FuncDecl) map[string]bool {
 	out := map[string]bool{}
 	typed := func(e ast.Expr) bool {
@@ -576,8 +621,8 @@ func (p *pkgFile) eventCarriers(fd *ast.FuncDecl) map[string]bool {
 						continue
 					}
 					switch x := st.Rhs[i].(type) {
-					case *ast.CallExpr:
-						if sel, ok := x.Fun.(*ast.SelectorExpr); ok && p.onImport(sel, eventsImportPath) {
+					case *ast.CallExpr, *ast.CompositeLit:
+						if p.fromEvents(x) {
 							out[id.Name] = true
 							grew = true
 						}
@@ -604,7 +649,13 @@ func (p *pkgFile) eventCarriers(fd *ast.FuncDecl) map[string]bool {
 						continue
 					}
 					for i, n := range vs.Names {
-						if i < len(vs.Values) && typed(vs.Values[i]) {
+						if out[n.Name] {
+							continue // a known carrier: no growth, so the fixed point still converges
+						}
+						// the DECLARED type (`var ev events.Event`), or — with no
+						// type — an initializer that is a call on the events package
+						// or a composite literal of it (`var e = events.New(…)`)
+						if typed(vs.Type) || (vs.Type == nil && i < len(vs.Values) && p.fromEvents(vs.Values[i])) {
 							out[n.Name] = true
 							grew = true
 						}
@@ -657,9 +708,16 @@ func (p *pkgFile) scan(consts map[string]string) ([]outboxSite, []outboxViolatio
 			if cl, ok := n.(*ast.CompositeLit); ok && isFunc && p.eventType(cl.Type) {
 				for _, elt := range cl.Elts {
 					if kv, ok := elt.(*ast.KeyValueExpr); ok {
-						if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "ID" && p.hasRandomIDCall(kv.Value) {
+						k, ok := kv.Key.(*ast.Ident)
+						if !ok || k.Name != "ID" {
+							continue
+						}
+						if p.hasRandomIDCall(kv.Value) {
 							violations = append(violations, outboxViolation{p.rel, p.fset.Position(kv.Pos()).Line,
 								"clause C: events.Event{ID: …} is fed a random id"})
+						} else if rid, ok := kv.Value.(*ast.Ident); ok && p.localBoundToRandomID(fd.Body, rid.Name) {
+							violations = append(violations, outboxViolation{p.rel, p.fset.Position(kv.Pos()).Line,
+								"clause C: events.Event{ID: …} names a local bound to a random id"})
 						}
 					}
 				}

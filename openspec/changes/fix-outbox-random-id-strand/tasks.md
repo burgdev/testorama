@@ -143,10 +143,11 @@ and never propose a skip, a sleep, a retry or a widened deadline.
       rebinding included: conservative by design); (C) an `events.Event` (by
       import path) whose `ID` is fed by `ids.New()` — a composite-literal
       key or an assignment to `.ID` of a carrier (a parameter or result
-      typed `events.Event`, a binding initialized from the `events` package,
-      a copy; function literals included). `minOutboxInsertSites = 18` AND
+      typed `events.Event`, a binding whose initializer calls the `events` package or is a composite literal of it, a `var` of the type (declared or inferred), a copy; function literals included). `minOutboxInsertSites = 18` AND
       `outboxCensus` naming today's 18 files, a site seen in each; every
-      failure and the log line name file and line.
+      failure and the log line name file and line. The walk runs behind a
+      termination bound (60 s) in the test: a non-converging carrier fixed
+      point fails fast instead of hanging the package.
 - [x] 4.2 Run it on the fixed tree: 20 sites in 18 files, 0 violations.
 
 ## 5. Mutation verification & lane gates
@@ -156,7 +157,11 @@ and never propose a skip, a sleep, a retry or a widened deadline.
       `M4` (`EmitAlarm`), `M5` (`handleRunPin`), `MG1`–`MG9` (the guard:
       the three writers, the const-SQL site, a walker blind to
       `internal/server`, the named-local shape, `e.ID = ids.New()` before an
-      `emit` call, a local `q :=` carrier, an aliased `ids` import).
+      `emit` call, a local `q :=` carrier, an aliased `ids` import; the
+      fix round's `MG10` a `var`-declared carrier, `MG11` a composite
+      literal fed by a local random id, `MG12` a carrier initialized from
+      a composite literal — each red by clause C — and `MG13` a
+      non-converging carrier fixed point, which the bound fails fast).
 - [x] 5.2 Run the focused cells through the devtool:
       - `./devtool test '^(TestNotifyIsoOutboxIdsMintOrdered|TestNotifyRunLessUserBoundary|TestNotifyMachineAudienceDeliveryBoundary|TestNotifySelfSubProjectAuthorization)$' './internal/server -count=20'`
       - `./devtool test '^TestPlaneWebhook' './internal/tracker -count=5'`
