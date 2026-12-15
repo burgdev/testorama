@@ -381,6 +381,98 @@ streamed:
 	}
 	cancel2()
 	m2.Unsubscribe(sub2)
+
+	// The THIRD seed — a HEALTHY TRAILING position: the first seed's cast
+	// with the notify cursor at the older genuine row (strictly between the
+	// oldest and the newest retained row), the row minted now pending above
+	// it — the normal state at every boot. The repair must leave that cursor
+	// alone (statement (b) fires only above the newest remaining id) and the
+	// pending row must still be routed: with that condition dropped, every
+	// healthy cursor would be reset at every boot and the pending event
+	// skipped (M-R7). The stream's own resume carries the pending row to a
+	// client resuming from the trailing position; a manager booted after the
+	// repair waters at the newest retained row and carries the next row.
+	if _, err := provider.DownTo(ctx, outboxRepairVersion-1); err != nil {
+		t.Fatalf("third seed: down to %d: %v", outboxRepairVersion-1, err)
+	}
+	if _, err := d.Write.ExecContext(ctx, `DELETE FROM event_outbox`); err != nil {
+		t.Fatalf("third seed: clear the outbox: %v", err)
+	}
+	insertOutboxRow(t, d, s.farRandom, "testrun.pinned", "p1")
+	insertOutboxRow(t, d, s.band, "testrun.pinned", "p1")
+	insertOutboxRow(t, d, s.olderGenuine, "defect.created", "p1")
+	insertOutboxRow(t, d, s.genuineNow, "defect.created", "p1")
+	insertOutboxRowAt(t, d, s.secondsRow, "defect.created", "p1", s.secondsStamp)
+	insertOutboxRow(t, d, s.low00, "testrun.pinned", "p1")
+	insertOutboxRow(t, d, s.low01, "testrun.pinned", "p1")
+	setConsumerCursor(t, d, "notify_consumer", s.olderGenuine) // the trailing position
+	if _, err := provider.UpTo(ctx, outboxRepairVersion); err != nil {
+		t.Fatalf("third seed: up to %d: %v", outboxRepairVersion, err)
+	}
+	for _, gone := range []string{s.farRandom, s.band} {
+		if outboxHas(t, d, gone) {
+			t.Errorf("00061 repair, third seed: the random row %s survived", gone)
+		}
+	}
+	if last, updated := consumerCursor(t, d, "notify_consumer"); last != s.olderGenuine || updated != repairStamp {
+		t.Errorf("00061 repair, third seed: a healthy trailing cursor = (%q, %d), want it UNCHANGED (%q, %d) — the repair is not a cursor reset", last, updated, s.olderGenuine, repairStamp)
+	}
+	// The stream's resume from the trailing position carries the pending row.
+	m3 := live.New(d, live.Options{PollInterval: time.Millisecond})
+	sub3 := m3.Subscribe([]string{"*"}, s.olderGenuine)
+	defer m3.Unsubscribe(sub3)
+	replayed, err := m3.Replay(ctx, sub3, s.olderGenuine)
+	if err != nil {
+		t.Fatalf("third seed: the replay from the trailing position: %v", err)
+	}
+	pendingReplayed := 0
+	for _, f := range replayed {
+		if f.ID == s.genuineNow {
+			pendingReplayed++
+		}
+	}
+	if pendingReplayed != 1 {
+		t.Errorf("00061 repair, third seed: the pending row %s replayed %d times from the trailing position, want exactly once", s.genuineNow, pendingReplayed)
+	}
+	m3ctx, cancel3 := context.WithCancel(ctx)
+	defer cancel3()
+	m3.Start(m3ctx)
+	if hw := m3.MaxID(); hw != s.genuineNow {
+		t.Fatalf("00061 repair, third seed: a live manager booted after the repair rests at %q, want the newest retained row %q", hw, s.genuineNow)
+	}
+	// A fresh pass routes the pending row above the trailing position exactly
+	// once — it is not skipped — and the next row exactly once, streamed.
+	audits3 := &auditLog{}
+	router3 := notify.NewRouter(notify.NewStore(d), acceptAll{}, audits3.record, notify.RouterOptions{})
+	if err := router3.Pass(ctx); err != nil {
+		t.Fatalf("third seed: the routing pass after the repair: %v", err)
+	}
+	if n := audits3.count(notify.AuditSent, s.genuineNow); n != 1 {
+		t.Errorf("00061 repair, third seed: the pending row %s routed %d times, want exactly once (a trailing cursor must not skip it)", s.genuineNow, n)
+	}
+	later3 := ids.NewEvent()
+	insertOutboxRow(t, d, later3, "defect.created", "p1")
+	if err := router3.Pass(ctx); err != nil {
+		t.Fatalf("third seed: the routing pass over the next row: %v", err)
+	}
+	if n := audits3.count(notify.AuditSent, later3); n != 1 {
+		t.Errorf("00061 repair, third seed: the next row %s routed %d times, want exactly once", later3, n)
+	}
+	deadline3 := time.NewTimer(5 * time.Second)
+	defer deadline3.Stop()
+streamed3:
+	for {
+		select {
+		case f := <-sub3.Frames():
+			if f.ID == later3 {
+				break streamed3
+			}
+		case <-deadline3.C:
+			t.Fatalf("00061 repair, third seed: the next row %s was never streamed (the manager's cursor %q)", later3, m3.MaxID())
+		}
+	}
+	cancel3()
+	m3.Unsubscribe(sub3)
 }
 
 // TestMigrationOutboxRandomIdRepairSQLite runs the 00061 repair gate on

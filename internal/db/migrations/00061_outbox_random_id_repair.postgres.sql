@@ -8,8 +8,10 @@
 -- the same two statements the Postgres way.
 --
 -- NO CLOCK IS READ. The bound is PER ROW: each row is compared with its
--- OWN created_at, which every writer stamps in milliseconds from the same
--- wall-clock read as its id prefix (all 20 insert sites; the column is
+-- OWN created_at, which every writer stamps in milliseconds beside its id
+-- prefix — in one literal, in a read beside the mint, or in a now captured
+-- earlier in the same request or transaction (all 20 insert sites;
+-- milliseconds apart at most, far under the day of slack; the column is
 -- BIGINT NOT NULL, unix ms). The repairing instance's boot clock must
 -- never decide what is deleted: a board without a clock chip, a restored
 -- VM or a container before time sync boots far behind real time, and a

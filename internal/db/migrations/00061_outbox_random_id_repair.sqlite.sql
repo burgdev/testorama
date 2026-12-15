@@ -14,8 +14,10 @@
 -- the Postgres way.
 --
 -- NO CLOCK IS READ. The bound is PER ROW: each row is compared with its
--- OWN created_at, which every writer stamps in milliseconds from the same
--- wall-clock read as its id prefix (all 20 insert sites; the column is
+-- OWN created_at, which every writer stamps in milliseconds beside its id
+-- prefix — in one literal, in a read beside the mint, or in a now captured
+-- earlier in the same request or transaction (all 20 insert sites;
+-- milliseconds apart at most, far under the day of slack; the column is
 -- BIGINT NOT NULL, unix ms). The repairing instance's boot clock must
 -- never decide what is deleted: a board without a clock chip, a restored
 -- VM or a container before time sync boots far behind real time, and a
@@ -25,9 +27,12 @@
 -- (a) A row goes when its id is at or above the 48-bit hex of its own
 -- created_at + 86400000 (a day of slack), guarded by created_at >=
 -- 1000000000000 — a millisecond count is since 2001-09-09, so a stamp
--- that is not a millisecond count (from no known writer; a NULL is
--- impossible by the schema) can never delete a genuine row, at the price
--- of leaving a random row carrying such a stamp alone. The bound is
+-- that is not a millisecond count (from no known writer: every insert
+-- site binds an int64; a NULL is impossible by the schema) can never
+-- delete a genuine row, at the price of leaving a random row carrying
+-- such a stamp alone. (A non-numeric TEXT or BLOB value, which only a
+-- hand edit could store in this non-strict column, sorts above every
+-- number and so passes the guard.) The bound is
 -- always below '02' (2039-09-07) until then, so the whole band above
 -- today's prefix is covered. ONE edge, with its number: a random id less
 -- than a day above its own row's created_at survives — 86 400 000 / 2^48,
