@@ -4,6 +4,13 @@
 # labels from .github/labels.yml: `BREAKING` first, then type:* groups;
 # domain labels render as chips on entries; `INTERNAL` is skipped;
 # unlabeled PRs fall back to 🌀 Others (never silently dropped).
+# ONLY commits git-cliff matched to a pull request are rendered (the body
+# template filters on remote.pr_number BEFORE it groups; keep the loop line
+# identical in all five templates): a merge-commit PR renders once, as its
+# PR title — its inner commits never; a direct commit without a PR is not
+# rendered at all (the pipeline law forbids them on main; the release
+# commit and the initial commit are the only ones, and a section lists
+# neither).
 #
 # Labels come from the GitHub API — set GITHUB_TOKEN (or pass
 # --github-token). Regenerate with:
@@ -42,14 +49,17 @@ commit_preprocessors = [{ pattern = '\.?\s*\(#[0-9]+\)$', replace = "" }]
 #   INTERNAL  → skipped entirely
 #   BREAKING  → Breaking changes group (regardless of type)
 #   type:*    → type groups (breaking PRs already claimed above)
-#   .*        → 🌀 Others (unlabeled PRs and direct commits)
+#   .*        → 🌀 Others (unlabeled PRs; direct commits too — grouped, never rendered)
 # Parser order IS the multi-type priority (breaking > feature > bug >
 # deprecation > refactor > docs > deps > tooling > others): a PR with
 # several type labels lands in exactly one group — the first matched.
 # The final message catch-all exists because parsers with field=
 # github.pr_labels are not evaluated when a commit has no matched PR
-# (labels are null) — without it, direct commits would land in git-cliff's
-# built-in default group instead of 🌀 Others.
+# (labels are null) — without it, direct commits (and the inner commits
+# of a merge-commit PR) would land in git-cliff's built-in default group
+# instead of 🌀 Others. Grouping is not rendering: the body template
+# filters to PR-matched commits (remote.pr_number) before it groups, so
+# those commits never print and no empty group heading remains.
 commit_parsers = [
   { field = "github.pr_labels", pattern = "INTERNAL", skip = true },
   { field = "github.pr_labels", pattern = "BREAKING", group = "<!-- 00 -->💥 Breaking changes" },
@@ -83,7 +93,7 @@ body = """
 {% else -%}
     ## [Unreleased]
 {% endif -%}
-{% for group, commits in commits | group_by(attribute="group") %}
+{% for group, commits in commits | filter(attribute="remote.pr_number") | group_by(attribute="group") %}
     #### {{ group | striptags | trim | upper_first }}
     {%- for commit in commits %}
         - {{ commit.remote.pr_title | default(value=commit.message) | split(pat="\n") | first | upper_first | trim }}\
