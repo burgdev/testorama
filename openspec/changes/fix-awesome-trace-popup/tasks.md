@@ -10,99 +10,108 @@ started in the background with its pid recorded and stopped at the end. A4:
 the specs state what a test pins and which mutants red; the mechanics are
 the implementer's. The owner's standing word is in the proposal, verbatim,
 with its reading. THE ORDER: this change lands on `main` as it is, BEFORE
-`update-vendored-allure-report`; that change references it.
+`update-vendored-allure-report`; that change references it. The design is
+`design.md` (eight sections).
 
-## 1. The header (the one enforcement point)
+## 1. The guard (the one enforcement point)
 
-- [ ] 1.1 `internal/server/routes_reports.go` (`serveShell`): the
-  Content-Security-Policy gains, after the existing header,
-  `; sandbox allow-scripts allow-same-origin allow-forms allow-downloads
-  allow-modals allow-top-navigation-by-user-activation` — never
-  `allow-popups`; every prior directive byte-identical (the `cspExtra` of
-  the user-content plane included). The comment above the header states the
-  law (the embedded report SHALL NOT open a popup: the Playwright trace
-  opener's handoff of an attachment to a third-party page never starts) and
-  the two measured facts behind the flags (the result's fragment navigation
-  needs the user-activation flag; the footer's credit link is the one
-  refusal).
-- [ ] 1.2 P1: `internal/server/it_reports_test.go` reads the Awesome shell's
-  CSP on the report mount AND the per-result mount and asserts the exact
-  directive, the absence of `allow-popups`, and every prior directive as
-  before (the nonce contract unchanged).
-- [ ] 1.3 The app shell's policy is NOT touched: `uiBaseCSP`/`uiCSPWith`
-  (`internal/server/routes_ui.go`) and both nginx confs' policies stay as
-  they are — the SPA's own new-tab links keep working (a cell of the
-  battery that opens one stays green).
+- [ ] 1.1 `internal/reports/shell.go` (`ShellHTML`): one more nonce'd
+  inline script in the boot slot, BEFORE the bundle's `<script src>`, that
+  replaces `window.open` — an open whose destination is empty (`""`,
+  absent, or `about:blank`) or names the host `trace.playwright.dev`
+  returns null; any other open calls the browser's own; every `<a
+  target="_blank">` is untouched (design §2). The comment states the law
+  (the embedded report SHALL NOT open a popup: the Playwright trace
+  opener's handoff of an attachment to a third-party page never starts)
+  and why the order is the document's (design §5).
+- [ ] 1.2 P1: a Go test reads the served shell (the report mount and the
+  per-result mount) and the export's `index.html` and asserts the guard's
+  script is present, nonce'd where the shell carries a nonce (the export
+  carries none), and placed before the bundle's `<script src>`; the same
+  test asserts `serveShell`'s Content-Security-Policy is byte-identical to
+  the base's.
+- [ ] 1.3 Nothing else moves: `internal/server/routes_reports.go`'s header,
+  `uiBaseCSP`/`uiCSPWith` (`routes_ui.go`) and both nginx confs' policies
+  stay as they are — the SPA's own new-tab links keep working.
 
 ## 2. The two in step (the nginx confs)
 
 - [ ] 2.1 `docker/nginx-proxy.conf`: one sentence in the server-owned-planes
   block (`location ~ ^/(api|testruns|files)/`) — the report mounts carry
   the Go server's own Content-Security-Policy (`routes_reports.go`,
-  `serveShell`); never add one here.
+  `serveShell`) and the shell's own `window.open` guard (`shell.go`);
+  neither is added here.
 - [ ] 2.2 P3: a Go test reads `docker/nginx-proxy.conf` and asserts that
-  location adds no `Content-Security-Policy` (the Go header is the mount's
-  single policy). `docker/nginx-default.conf` and
-  `examples/config/ui-split/api-edge.conf` are read by the same test and
-  asserted to emit a policy on the SPA's locations only.
+  location adds no `Content-Security-Policy` and injects no script (no
+  `sub_filter`, no inline script): the Go header and the shell's guard are
+  the mount's one policy and one guard. The same test reads
+  `docker/nginx-default.conf` and `examples/config/ui-split/api-edge.conf`
+  and asserts they emit a policy on the SPA's locations only.
 
-## 3. The pin and its witness (P10)
+## 3. The pin and its witness (P10, P11)
 
 - [ ] 3.1 THE SEED: `web/tests/journey/seed-journey.sh` gains a testrun whose
   result carries an attachment typed
   `application/vnd.allure.playwright-trace` (a small zip; the attachment's
-  type is what renders the trace action).
-- [ ] 3.2 THE COUNTER: context-wide (`context.on('request')`), counting at
-  initiation every request whose origin is not the mount's, whatever its
-  fate — in the journey helpers or the cell's own file.
+  type is what renders the trace action) and, for task 4.1, a result with
+  links.
+- [ ] 3.2 THE COUNTER: context-wide, counting every request to another
+  origin at its initiation, whatever its fate (a popup is a new page: a
+  page-scoped counter is the blind one — M4).
 - [ ] 3.3 THE STANDING WITNESS (every run, first): a control document with
-  no sandbox (`page.setContent`), a link to `http://127.0.0.1:1/` with
-  `target="_blank"`, clicked: a popup opens and the counter must count it;
-  the counter is then reset. A counter that read zero there reds the cell
-  before it reads the mount.
-- [ ] 3.4 THE CELL `trace-opener-never-leaves`
-  (`web/tests/journey/traceOpener.e2e.ts` or the battery's own file for it):
-  the seeded result opened in the Awesome mount, the trace action clicked;
-  `window.open` returned null (no `popup` event, the context's page count
-  unchanged), the counter reads zero, the viewer's own blocked dialog shows
-  (`[data-testid=pw-trace-popup-blocked]`).
-- [ ] 3.5 THE TIP'S RED, once, in the handoff: the same cell on the base
+  no guard opens a popup to a loopback port that refuses; the counter
+  must count it, and is reset before the cell reads the mount.
+- [ ] 3.4 THE CELL `trace-opener-never-leaves`: the seeded result opened in
+  the Awesome mount; the trace action — located by its name, "Open
+  Playwright Trace", never by its position in the row — clicked; no
+  `popup` event, the context's page count unchanged, the counter still
+  zero after the opener's own delays (750 ms + 1750 ms), the viewer's
+  blocked dialog (`[data-testid=pw-trace-popup-blocked]`) visible.
+- [ ] 3.5 THE EXPLICIT-HOST CASE, in the same cell: an open naming
+  `trace.playwright.dev`, evaluated in the mount's own document, returns
+  null and opens no popup (M6).
+- [ ] 3.6 THE DOWNLOAD (P11), in the same cell: the attachment row's
+  download starts (a `download` event).
+- [ ] 3.7 THE TIP'S RED, once, in the handoff: the same cell on the base
   `8f77fbee` (before 1.1) reads a popup and the host's requests — the
   counter's proof that a request CAN leave (this spec's own run:
-  fifteen, `pin-probe.out`, T1).
+  fifteen, `fixpass/guard-probe.out` G3).
 
-## 4. The viewer under the sandbox (P2)
+## 4. The viewer under the guard (P2)
 
-- [ ] 4.1 The whole journey battery and the Awesome click-through under the
-  sandboxed mount BEFORE the handoff: every surface of the shipped 3.16.0
-  viewer (the tree, the tabs, search, graphs, timeline, categories, quality
-  gates, globals, attachments of every kind, the per-result mount, the
-  wrapped viewer in the report dialog and the compare page); the footer's
-  credit link is the one recorded refusal; any other refused surface is a
-  finding against the flags, returned to the master.
+- [ ] 4.1 THE LINKS CELL `awesome-links-still-open`: a seeded result's
+  issue link (a loopback URL that refuses) clicked in the Awesome mount —
+  a popup OPENS to it and the counter counts its request (the positive
+  leg of P10's counter; M3, M4 red here).
+- [ ] 4.2 The click-through of every surface, both themes, under the guard,
+  recorded in the handoff; the refusals are design §3's list and no other.
 
 ## 5. The docs and the changelog line
 
-- [ ] 5.1 `docs-site/docs/guides/testruns.md` gains one line: the hosted
-  Playwright trace viewer is unavailable in Testorama (the Awesome report
-  never opens a popup, so a trace attachment never leaves the instance);
+- [ ] 5.1 `docs-site/docs/guides/testruns.md` gains one line: in
+  Testorama's report view the Awesome report's trace action never opens the
+  hosted trace viewer, so a trace attachment never leaves the instance;
   open a trace locally with `npx playwright show-trace trace.zip`.
 - [ ] 5.2 The landing's title is the changelog line (no tag, imperative,
-  pasteable verbatim): **Keep the Awesome report from opening popups**.
+  pasteable verbatim): **Keep the Awesome report's trace attachments inside
+  the instance**.
 
-## 6. The mutants (each reds its named pin)
+## 6. The mutants (each reds its named pin; the red lines recorded in the handoff — A9)
 
-- [ ] 6.1 M1 the directive removed → P1, P10; M2 `allow-popups` added → P1,
-  P10; M3 the user-activation flag dropped → P2 (the result does not open);
-  M4 the counter moved to page scope → P10's witness; M5 a policy added on
-  the proxy conf's mount location → P3. The red lines recorded in the
-  handoff (A9: the reviewer re-runs them).
+- [ ] 6.1 M1 the guard removed → P1, P10; M2 the guard allowing
+  empty-destination opens → P1, P10; M3 the guard refusing every open →
+  P2; M4 the counter moved to page scope → the witnesses of P10 and P2;
+  M5 the guard placed after the bundle → P1 (the document's order; P10
+  does not see it on 3.16.0 — design §5); M6 the host check dropped →
+  P10's explicit-host case.
 
 ## 7. The gates (this spec's own, evidence under the spec lane's logs)
 
 - [x] 7.1 `python3 build-deltas.py --check --root <clone>` rc 0,
   `TOTAL lost words: 0` (`gate-deltas-build.log`, `gate-deltas-check.log`).
 - [x] 7.2 `openspec validate fix-awesome-trace-popup --strict`
-  (`gate-validate.log`).
+  (`gate-validate.log`) and `--all --strict` (`gate-validate-all.log`).
 - [x] 7.3 `bash scripts/check-vocabulary.sh` (`gate-vocab.log`).
 - [x] 7.4 `./devtool typos` (`gate-typos.log`).
+- [x] 7.5 The design at 400 lines or fewer; no line-number citation in the
+  change's files.

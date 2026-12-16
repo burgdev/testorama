@@ -1,113 +1,180 @@
 # Design: fix-awesome-trace-popup
 
-## 1. Where the mount's policy is built — two readings, one enforcement point
+## 1. Where the guard lives — one enforcement point, two outputs
 
-- THE GO SERVER builds the Awesome shell's Content-Security-Policy in ONE
-  place: `serveShell` (`internal/server/routes_reports.go`), as one inline
-  header — `default-src 'self'; img-src 'self' data: blob:` + `cspExtra` +
-  `; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'
-  'nonce-` + nonce + `'; connect-src 'self'` + `cspExtra` (`cspExtra` is
-  the user-content plane's origin, empty when that plane is off). Every
-  Awesome document IS this response: the standalone mount
-  (`/testruns/{id}/report/awesome/`), the per-result mount
-  (`/testruns/{id}/results/{result}/report/`), and the iframe document
-  inside the SPA's `ReportViewer.vue` and the compare page. A
-  cross-document iframe keeps its own policy: the SPA's never reaches the
-  viewer's popups, and the viewer's never reaches the SPA's links.
-- THE NGINX CONFS emit no policy on the mount. `docker/nginx-proxy.conf`
-  (the proxy-mode image) sets a Content-Security-Policy on `= /index.html`
-  and on `/` — the SPA's documents — and NONE on `location ~
-  ^/(api|testruns|files)/`, which proxies the mount to the Go server: the
-  Go header reaches the browser as the mount's single policy (nginx's
-  `add_header` adds; it does not replace, and there is none to add there).
-  `docker/nginx-default.conf` (the static/split image) sets the SPA's
-  policy on the same two locations — its own comment: "Mirrors the
-  embedded server's shell CSP (routes_ui.go) except the API origin is
-  unknown at image build time" — and the mount lives on the API origin's
-  Go server there. `examples/config/ui-split/api-edge.conf` is a plain
-  proxy and adds no header.
-- THE SPA'S POLICY is `uiBaseCSP` / `uiCSPWith`
-  (`internal/server/routes_ui.go`), pinned byte-equal to its own base
-  rendering (`it_security_usercontent_test.go`); the confs mirror it by
-  hand. THE TWO IN STEP, as `main` keeps them, are the confs and
-  `uiBaseCSP` — the SPA's policy — and this change touches NEITHER: the
-  SPA's own `target="_blank"` links must keep opening. What it adds to "in
-  step": one sentence in `nginx-proxy.conf`'s server-owned-planes block
-  naming the mount's policy owner, and a Go pin that reads that block and
-  asserts it adds no policy (P3) — so the Go header stays the mount's one
-  policy and a later conf edit can neither duplicate nor mask it.
+`ShellHTML` (`internal/reports/shell.go`) is the ONE renderer of the
+Awesome shell, and it already writes nonce'd inline scripts BEFORE the
+bundle: the options, the base-href pinner, the data-ready flag. The guard
+takes the pinner's slot — one more nonce'd inline `<script>`, emitted before
+the bundle's `<script src>` — so it replaces `window.open` before any of the
+viewer's code runs. Two documents come out of that one function: the shell
+`serveShell` serves (`internal/server/routes_reports.go` — the standalone
+mount, the per-result mount, and the compare page's iframe, the SPA's one
+iframe of the mount) and the export's `index.html`
+(`internal/offline/export.go` calls the same `ShellHTML`, without a nonce;
+the guard needs none). The guard rides into the export for free, where no
+header could: a static folder carries no response header, and `<meta>`
+cannot carry `sandbox`.
 
-## 2. The directive's exact value
+The mount's Content-Security-Policy stays byte-identical — the cure is not
+a directive. The app shell's policy (`uiBaseCSP`/`uiCSPWith`,
+`internal/server/routes_ui.go`) and the nginx confs are untouched: they
+govern the SPA's document, none of them emits a policy or a script on the
+mount (`docker/nginx-proxy.conf`'s `location ~ ^/(api|testruns|files)/` adds
+nothing; `nginx-default.conf` mirrors `uiBaseCSP` on the SPA's locations;
+`api-edge.conf` is a plain proxy). P3 keeps it so: the mount block stays
+policy-free AND carries no second guard (no injected script) — the Go
+header and the shell's guard are the mount's one policy and one guard. One
+sentence in the proxy conf's server-owned-planes block names the owner.
 
-`serveShell` appends, after the existing header, `; sandbox allow-scripts
-allow-same-origin allow-forms allow-downloads allow-modals
-allow-top-navigation-by-user-activation`.
+## 2. The guard's rule
 
-| flag | why |
-|---|---|
-| `allow-scripts` | the viewer is scripts — the nonce'd boot and the bundle |
-| `allow-same-origin` | the viewer's same-origin fetches and its stored state |
-| `allow-forms` | the viewer's inputs (search, filters) |
-| `allow-downloads` | an attachment's download starts (measured) |
-| `allow-modals` | `alert`/`confirm`, should a surface call one |
-| `allow-top-navigation-by-user-activation` | the viewer's in-app fragment navigation: a result opens on a click (measured); without any top-navigation flag it is refused and the result does not open |
-| — not `allow-popups` | the point: `window.open` returns null, the viewer shows its own popup-blocked dialog, zero requests leave (measured) |
-| — not `allow-top-navigation` | wider than the viewer needs (script-initiated top-level navigation) |
-| — not the rest | `allow-popups-to-escape-sandbox`, `allow-pointer-lock`, `allow-orientation-lock`: unused by the viewer |
+An open whose destination is empty — `""`, absent, or `about:blank` — or
+whose destination names the host `trace.playwright.dev` returns null, so
+the viewer shows its own popup-blocked dialog ("Browser blocked opening
+Playwright Trace Viewer. Allow popups and retry."). Any other open — a
+same-origin, hash or `blob:` destination, a prior report's URL on another
+origin — calls the browser's own `window.open`; every `<a target="_blank">`
+is untouched, for the guard wraps `window.open` alone.
 
-Every existing directive is kept byte for byte, the `cspExtra` included.
-The `font-src 'self' data:` widening is NOT this change's (it belongs to
-the 3.34.1 move, whose fonts are data URIs); the 3.16.0 build ships font
-files.
+Why the empty destination: the shipped opener's first step is
+`window.open("", "_blank")` — the window is written into, then navigated to
+the host, then handed the blob. Why the host by name: a later build may
+pass the URL directly. Why `about:blank` counts as empty: a later build may
+write into a blank window the same way. Why nothing else: the bundle's
+other three opens are a reader's legitimate actions (design §3).
 
-## 3. The pin and its witness
+## 3. What the guard touches — the shipped bundle's opens, measured
 
-P10, the journey cell `trace-opener-never-leaves` (the fetch guard's
-controls are the precedent):
+| site in the shipped 3.16.0 bundle | the guard | measured |
+|---|---|---|
+| the trace opener — `window.open("", "_blank")` | REFUSED → null | the viewer's own dialog, zero popups, zero requests (`fixpass/guard-probe.out` G1) |
+| the Environments tab's new-tab button — `window.open("#id", "_blank")` | the browser's own | a window (`probe-f.out`) |
+| the history-trend bar — `window.open(url, "_blank", "noopener,noreferrer")`, a prior report's URL | the browser's own, whatever its origin | a popup to a loopback URL, its request counted (G1) — the reviewer's broader rule refused this; the master's keeps it |
+| the image attachment modal's new tab — `globalThis.open(blob:…, "_blank")` | the browser's own | a popup (`probe-f.out`) |
+| the eight `<a target="_blank">` sites — the result's issue, TMS and plain links (`test-result-meta-link`), a linkified URL, the footer's credit, the "goto filter" link | untouched (anchors are not `window.open`) | the issue link and the footer open (`probe-f.out`) |
+| a later `window.open("https://trace.playwright.dev/")`; `window.open("about:blank")` | REFUSED → null | G1 |
+| downloads | untouched | a download starts (`probe-f.out`) |
+
+THE COST, then: the hosted trace viewer's opener is unavailable; nothing
+else. A changed opener that obtained a window by another road (an anchor
+with a blank `href` written into, a form target, an `iframe`'s `contentWindow`)
+is CAUGHT by P10, which reads behaviour, not prevented — none of the
+shipped bundle's opens takes another road today.
+
+## 4. THE REJECTED OPTION — the CSP `sandbox` directive
+
+Measured by the review on this base (`probe-b*.out`, `probe-cd.out`,
+`probe-h.out`, `probe-e.out`): appended to the mount's header, `; sandbox
+allow-scripts allow-same-origin allow-forms allow-downloads allow-modals
+allow-top-navigation-by-user-activation` refuses the trace opener exactly as
+the guard does — `window.open` null, the viewer's own dialog, zero
+requests, the result opens, a download starts. It also refuses, by the
+directive's nature, EVERY other popup in the document:
+
+| surface in the shipped 3.16.0 bundle | under the directive | the reader sees |
+|---|---|---|
+| the trace opener | refused | the viewer's own dialog, "Allow popups and retry" |
+| the result's links — `test-result-meta-link`, `<a target="_blank" rel="noopener noreferrer">`: the issue, TMS and plain links | refused | a click does nothing: no tab, no dialog, one console line |
+| a linkified URL in a message, a description, a text (the same anchor component) | refused | nothing happens |
+| the image attachment modal's "Open in new tab" — `globalThis.open(blob:…, "_blank")` | refused | nothing happens |
+| the footer's credit link | refused | nothing happens |
+| the History tab's retry link, the Environments tab's new-tab button, the history-trend bar, the CI/PR badge, the owner, "goto filter" and metadata links | would be refused; not rendered on synthesized data today | unchanged |
+| the router's result navigation (`history.pushState`), the Retries tab's "open" | untouched — with AND without the top-navigation flag | works |
+| `<a download>` and the download button | allowed only with `allow-downloads` | the download starts; without the flag none starts |
+| the search box, native modals | no `<form>`, no `alert`/`confirm`/`prompt`/`print` in the bundle | `allow-forms`, `allow-modals` are inert |
+| the text/markdown preview's `srcdoc` iframe (`sandbox="allow-same-origin"` by attribute) | inherits the flags; its own attribute already restricts more | unchanged |
+
+The MINIMAL directive — `; sandbox allow-scripts allow-same-origin
+allow-downloads` — runs every probed surface (`probe-h.out`: boot, the
+tree, a result, the attachments tab, the download, the refused trace
+action); `allow-same-origin` dropped kills the viewer (the stylesheet
+fails CORS from origin `null`, `localStorage` throws). The top-navigation
+flag is unneeded (the viewer routes by `history.pushState`, which no
+sandbox flag governs; measured with and without it, on the standalone
+mount and in the compare page's iframe) and grants the viewer-in-iframe a
+power 3.16.0 never uses — navigating the app's tab on a click, which the
+compare page's own law forbids. A header cannot reach the export, and
+`<meta>` cannot carry `sandbox` (Chromium: "The Content Security Policy
+directive 'sandbox' is ignored when delivered via a <meta> element";
+measured: `window.open` still returns a window). With `allow-scripts` and
+`allow-same-origin` the document keeps its origin, so the sandbox is a
+behaviour guard on the viewer's own code paths, not a security boundary
+(Chromium warns as much on every load).
+
+NOT TAKEN because it cannot refuse one popup and allow another — the
+result's issue link, the one link a test report exists to carry, goes with
+the trace opener — and because it cannot follow the export. The guard does
+both at one enforcement point, at the cost of being a script: the owner is
+shown both, and the master's default is the guard.
+
+## 5. The pin and its witness (P10)
+
+The journey cell `trace-opener-never-leaves` (the fetch guard's controls
+are the precedent):
 
 - THE COUNTER is context-wide and counts at initiation: `context.on
   ('request')`, every request whose origin is not the mount's, whatever its
-  fate (a refused DNS or connection still counts). A popup is a new page:
-  a page-scoped listener does not see its requests (measured,
-  `pin-probe.out`, W2).
+  fate. A popup is a new page: a page-scoped listener reads 0 of its 15
+  (measured, W2).
 - THE STANDING WITNESS runs first, every run: a control document with no
-  sandbox (`page.setContent`), a link to `http://127.0.0.1:1/` with
-  `target="_blank"` (a loopback port that refuses: nothing leaves the
-  box); its click opens a popup and the counter must count it. Then the
-  counter is reset.
-- THE CELL: the seeded testrun's result carrying an attachment typed
-  `application/vnd.allure.playwright-trace` is opened in the Awesome
-  mount; the trace action is clicked; `window.open` returned null (no
-  `popup` event, the context's page count unchanged), the counter reads
-  zero, and the viewer's own blocked dialog shows
-  (`[data-testid=pw-trace-popup-blocked]`).
+  guard opens a popup to a loopback port that refuses (nothing leaves the
+  box); the counter must count it, and is reset before the cell reads the
+  mount.
+- THE CELL: the seeded result's attachment typed
+  `application/vnd.allure.playwright-trace` is opened in the Awesome mount;
+  the trace action is located BY ITS NAME ("Open Playwright Trace" — it
+  carries no test id), never by its position in the row; clicked; no
+  `popup` event, the context's page count unchanged, the counter still zero
+  AFTER the opener's own delays (750 + 1750 ms), and the viewer's blocked
+  dialog visible (`[data-testid=pw-trace-popup-blocked]`). THE EXPLICIT-HOST
+  CASE: an open naming `trace.playwright.dev`, evaluated in the mount's own
+  document, returns null with no popup (M6). THE DOWNLOAD (P11): the
+  attachment row's download starts.
 - THE TIP'S RED, once, in the handoff: the same click on the base counted
-  the host's requests (fifteen, `pin-probe.out`, T1).
+  the host's requests (fifteen, G3).
+- THE ORDER (M5): the guard must precede the bundle in the document — P1
+  pins that, structurally, in the served shell and in the export. P10 does
+  NOT see a late guard on 3.16.0: measured (G2), a guard installed after
+  the bundle still refuses the trace action, because every one of the
+  bundle's four open sites reads `window.open` at the call. The order is law
+  for a build that captures the reference at load (none today), so it is
+  the document's to pin, not the behaviour's.
 
-The mutants M1–M5 are the proposal's table; M4 (a page-scoped counter) is
-the witness's own: the control's popup goes uncounted and the cell reds
-before it reads the mount.
+## 6. The links cell and its witness (P2)
 
-## 4. Risks and their bounds
+`awesome-links-still-open`: a seeded result carries links (an issue link
+whose URL is a loopback port that refuses — nothing leaves the box); the
+result is opened in the Awesome mount and its issue link clicked; a popup
+OPENS to it, and the context-wide counter counts its request (≥ 1) — the
+positive leg of P10's counter, so a guard that refuses every open (M3)
+reds this cell, and a blind counter (M4) reds it too. The two compare-page
+cells keep the mount's iframe alive. The click-through of every surface,
+both themes, under the guard, is recorded once in the handoff — landing
+evidence, not a pin; the refusals are design §3's list and no other.
 
-- THE SANDBOX'S REACH is every popup in the viewer: measured on this base,
-  the trace opener and the footer's credit link are the two; any other
-  refused surface is a finding of the battery (P2), which runs under the
-  sandboxed mount before the handoff.
+## 7. Risks and their bounds
+
+- A SCRIPT, NOT A POLICY: an opener that takes another road is caught by
+  P10 (behaviour), not prevented. Bounded: the shipped bundle's four opens
+  are known (design §3), and the re-vendor re-reads them.
+- THE HOST BY NAME: a later hosted viewer on another host would pass — P10
+  reads the shipped opener's behaviour, and a re-vendor's P10 reds on a
+  changed opener before anything ships.
 - THE TIP'S COUNT (fourteen or fifteen) is the host's asset count, not a
-  law: the pin counts ZERO after the change and proves the counter live
-  first; it never pins the host's number.
-- A FUTURE VENDORED BUILD that needs a popup: the spec cell reds on the
-  battery (P2), and the law is the requirement's — a re-vendor re-reads it.
+  law: the pin counts ZERO and proves the counter live first.
+- THE EXPORT: no attachment is ingested there today, so its trace action
+  never renders; the guard is in its shell regardless, and P1 reads it.
 
-## 5. The zone
+## 8. The zone
 
-`internal/server/routes_reports.go` (`serveShell`'s header, its comment);
-`internal/server/it_reports_test.go` (P1, the per-result response too);
-`docker/nginx-proxy.conf` (the one sentence in the server-owned-planes
-block) and a Go test reading it (P3); `web/tests/journey/` (the cell
-`trace-opener-never-leaves`, the control document, the seed's new result
-in `seed-journey.sh`); `docs-site/docs/guides/testruns.md` (one line); the
-journey helpers only if the counter takes its place there. OUT OF THE
-ZONE: `uiBaseCSP`/`uiCSPWith` and `routes_ui.go`; `docker/nginx-default.conf`
-and `api-edge.conf`; the vendored bytes; `internal/reports/*`.
+`internal/reports/shell.go` (the guard in `ShellHTML`'s boot slot, its
+comment); `internal/server/it_reports_test.go` and
+`internal/offline/export_test.go` (P1: the served shell, the export's
+`index.html`, the header byte-identical); `docker/nginx-proxy.conf` (the
+one sentence) and a Go test reading it (P3); `web/tests/journey/` (the two
+cells, the control document, the seed's new result and its links in
+`seed-journey.sh`); `docs-site/docs/guides/testruns.md` (one line). OUT OF
+THE ZONE: `internal/server/routes_reports.go` (the header is untouched),
+`uiBaseCSP`/`uiCSPWith` and `routes_ui.go`, `docker/nginx-default.conf`
+and `api-edge.conf`, the vendored bytes, `internal/reports/synthesize.go`.
