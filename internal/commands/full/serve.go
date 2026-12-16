@@ -255,7 +255,7 @@ func Serve(args []string) error {
 	// certs, stdlib listener, no ACME — the proxy-less / airgapped
 	// option. A reverse proxy stays the recommended TLS story (see
 	// docs/self-hosting/reverse-proxy/).
-	useTLS := eff.TLSCertFile != "" && eff.TLSKeyFile != ""
+	useTLS := tlsListenerOn(eff)
 	var ln net.Listener
 	var lerr error
 	// The listen calls route through server.ListenTCP on the serve's context:
@@ -417,6 +417,16 @@ func migrateAtBoot(ctx context.Context, d *db.DB, on bool) error {
 // (like migrateDB/closeServer) so unit tests can point it at an occupied
 // loopback port without depending on non-root EACCES on port 80.
 var httpRedirectAddr = ":80"
+
+// tlsListenerOn is the ONE resolution of the built-in TLS posture:
+// server.tls.cert_file and key_file both set (config.ValidateTLSCertPair
+// refused one alone). serve binds the TLS listener on it, and the container
+// health check (healthcheck.go) verifies that listener against the same
+// certificate file — the two can never disagree about whether the
+// listener speaks TLS.
+func tlsListenerOn(c *config.Config) bool {
+	return c.TLSCertFile != "" && c.TLSKeyFile != ""
+}
 
 // newTLSListener binds addr through server.ListenTCP and wraps it in a stdlib
 // TLS listener with the static cert/key pair (load failures are boot errors —

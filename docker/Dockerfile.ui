@@ -16,6 +16,16 @@
 # This is the OPT-IN path. The default deployment remains the single Go
 # binary with the SPA embedded (go:embed); an untouched /env.js carries
 # empty values, which IS the embedded same-origin behavior.
+#
+# UNPRIVILEGED FROM START TO FINISH (openspec: fix-image-hardening-2026-12-16):
+# nginx's own unprivileged build — uid 101 from the first entrypoint
+# script to the last worker, no root phase and no capability — so the
+# listen port is 8080 (publish it: -p 8090:8080). Writable paths, all
+# arranged for uid 101: nginx's own (/tmp for the pid and the temp dirs,
+# /etc/nginx), /etc/nginx/conf.d/default.conf (the variant the entrypoint
+# installs) and /tmp/testorama/env.js (the runtime config, served by the
+# exact `location = /env.js` blocks). The bundle under /usr/share/nginx/html
+# stays root-owned and read-only; its env.js is the pristine template.
 
 FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 WORKDIR /src/web
@@ -33,29 +43,52 @@ RUN pnpm run build
 # build. Runs natively on $BUILDPLATFORM (nginx conf syntax is
 # arch-independent); the final stage copies the validated configs from
 # here so BuildKit always executes this check and runs zero commands
-# under target emulation (openspec: fix-ci-gates-alpha). The proxy conf
-# ships its @@TESTORAMA_UI_UPSTREAM@@ placeholder (substituted at
-# container start), so it is checked with a stand-in address. Each
-# variant takes the default-server slot in turn; the static conf stays
-# installed (it is the default mode — and the entrypoint reinstalls the
-# chosen variant at every start anyway).
-FROM --platform=$BUILDPLATFORM nginx:1.28-alpine AS nginx-check
+# under target emulation (openspec: fix-ci-gates-alpha). Same base as the
+# final stage, so the check parses with the nginx the image ships — and
+# as the runtime user. The proxy conf ships its @@TESTORAMA_UI_UPSTREAM@@
+# placeholder (substituted at container start), so it is checked with a
+# stand-in address. Each variant takes the default-server slot in turn;
+# the static conf stays installed (it is the default mode — and the
+# entrypoint reinstalls the chosen variant at every start anyway).
+FROM --platform=$BUILDPLATFORM nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 AS nginx-check
 COPY docker/nginx-default.conf docker/nginx-proxy.conf /etc/testorama/
 RUN sed 's|@@TESTORAMA_UI_UPSTREAM@@|http://127.0.0.1:9|' /etc/testorama/nginx-proxy.conf > /etc/nginx/conf.d/default.conf \
  && nginx -t \
  && cp /etc/testorama/nginx-default.conf /etc/nginx/conf.d/default.conf \
  && nginx -t
 
-# nginx:alpine runs /docker-entrypoint.d/*.sh before starting nginx —
-# the init script hooks that mechanism, so CMD/ENTRYPOINT stay stock.
-# Pin to a digest for reproducible pulls once you standardize on a build.
-FROM nginx:1.28-alpine
+# nginx's unprivileged image runs /docker-entrypoint.d/*.sh before starting
+# nginx — the init script hooks that mechanism, so CMD/ENTRYPOINT stay
+# stock. The NUMBERED tag of nginx's stable line (1.30), pinned by its
+# multi-arch index digest — never a floating `stable-alpine` or `latest`
+# (openspec: fix-image-hardening-2026-12-16; the re-pin procedure and the
+# digest rule are DEVELOPMENT.md's BUILD:docker).
+FROM nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
 ARG VERSION=""
 LABEL org.opencontainers.image.title="testorama-ui" \
       org.opencontainers.image.description="Testorama web UI — nginx-served SPA with runtime env.js configuration" \
       org.opencontainers.image.source="https://github.com/burgdev/testorama" \
       org.opencontainers.image.version="${VERSION}"
+# The bundle: root-owned, read-only to the runtime user (its env.js is the
+# pristine template the entrypoint reads at every start).
 COPY --from=build /src/web/dist/ /usr/share/nginx/html/
+# The two shipped variants: read-only templates.
 COPY --from=nginx-check /etc/testorama/ /etc/testorama/
-COPY --from=nginx-check /etc/nginx/conf.d/default.conf /etc/nginx/conf.d/default.conf
+# The installed default variant, owned by the runtime user: the entrypoint
+# overwrites it at every start (COPY resets ownership, hence --chown).
+COPY --from=nginx-check --chown=101:101 /etc/nginx/conf.d/default.conf /etc/nginx/conf.d/default.conf
 COPY --chmod=0755 docker/ui-init.sh /docker-entrypoint.d/10-testorama-ui.sh
+# The base sets both; stated here so the Dockerfile says what the image
+# does. uid 101 is nginx — the user the --chown above names; 8080 is the
+# unprivileged listen port of both shipped variants.
+USER 101
+EXPOSE 8080
+# The in-image health check (openspec: fix-image-hardening-2026-12-16):
+# busybox wget against this nginx's own `location = /healthz` (both
+# variants) — liveness of the UI container, never of the API (the proxy
+# variant's upstream is the server's own readiness probe, /readyz). The
+# body must read exactly `ok`: with the location gone, the SPA fallback
+# would answer 200 for /healthz and hide a broken image. Cadence as the
+# server images': a 10s start period probed every second inside it, then
+# every 30s; three failures after the start period mark it unhealthy.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --start-interval=1s --retries=3 CMD ["sh", "-c", "wget -q -O - http://127.0.0.1:8080/healthz | grep -qx ok"]

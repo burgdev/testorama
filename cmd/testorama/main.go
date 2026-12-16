@@ -104,6 +104,23 @@ func main() {
 		err = full.Whoami(args[1:])
 	case "serve":
 		err = full.Serve(args[1:])
+	case "healthcheck":
+		// The container HEALTHCHECK's client half (openspec
+		// fix-image-hardening-2026-12-16): one GET to the configured
+		// listener's /healthz, exit 0 on 200, 1 otherwise, 2 on a usage
+		// error. This arm exits by its own line: a probe's verdict is never
+		// a capture — an outage must not become an event flood on the
+		// error plane (every failed probe would otherwise report).
+		if herr := full.Healthcheck(args[1:]); herr != nil {
+			var ue commands.UsageError
+			if errors.As(herr, &ue) {
+				fmt.Fprintf(os.Stderr, "testorama: %v\n", herr)
+				exitCode(nil, 2)
+			}
+			commands.RenderError(os.Stderr, "testorama", herr)
+			exitCode(nil, 1)
+		}
+		exitCode(nil, 0)
 	// sandbox-worker is INTERNAL (add-js-detector-runtime): the JS
 	// detector runtime re-execs THIS binary (os.Executable()) with this
 	// subcommand as its sandboxed child (internal/script/child.go
@@ -316,6 +333,11 @@ section set & admin
 section server & misc
   serve [--addr ADDR] [--insecure]       run the HTTP server (default loopback, random port;
                                            the bound URL is logged at boot)
+  healthcheck [--addr ADDR] [--timeout DURATION]
+                                           the container HEALTHCHECK's client: one GET to the
+                                           listener serve binds (TESTORAMA_ADDR, else the config
+                                           default) at /healthz; exit 0 on 200, 1 otherwise —
+                                           liveness only (/readyz is a platform readiness probe)
   report PATH [--export DIR] [--open]   offline report: ingest a local results/report dir and
                                            serve the viewer on loopback (--export writes a
                                            static awesome report; scratch data removed on exit)

@@ -21,9 +21,13 @@
 //   - the TUI and the ENTIRE client command surface (run, watch, upload,
 //     login, the query families, admin, config init/set): exactly TWO
 //     operator modes exist — serve (the no-arg default: the container
-//     ENTRYPOINT) and jobs (the one-shot maintenance pass). The only
-//     other subcommand is INTERNAL: sandbox-worker, the JS detector
-//     runtime's re-exec'd child (sandbox_worker.go), never run by hand.
+//     ENTRYPOINT) and jobs (the one-shot maintenance pass). One more arm
+//     exists for the container runtime alone: healthcheck, the image's
+//     HEALTHCHECK client (the binary dials its own /healthz listener;
+//     the shell-less image has no curl — openspec
+//     fix-image-hardening-2026-12-16). The only other subcommand is
+//     INTERNAL: sandbox-worker, the JS detector runtime's re-exec'd child
+//     (sandbox_worker.go), never run by hand.
 //
 // Everything server-side STAYS: the API, report synthesis + data routes,
 // SSE (with the LISTEN/NOTIFY outbox bridge), tus, MCP, notifications.
@@ -83,6 +87,10 @@ func main() {
 		err = serve(args[1:])
 	case "jobs":
 		err = runJobs(args[1:])
+	case "healthcheck":
+		// the container HEALTHCHECK's client half (serve.go): exit 0 on
+		// 200, 1 otherwise — exit() renders the failure, nothing is captured
+		err = healthcheckCommand(args[1:])
 	case script.WorkerSubcommand:
 		// internal: the detector pool's child (sandbox_worker.go)
 		err = runSandboxWorker(args[1:])
@@ -149,6 +157,12 @@ section server
                                       default (--migrate opts in); the
                                       in-process scheduler is DISABLED —
                                       schedule ` + "`testo-server jobs`" + ` instead
+  healthcheck [--addr ADDR] [--timeout DURATION]
+                                      the container HEALTHCHECK's client: one GET to the
+                                      listener serve binds (TESTORAMA_ADDR, else PORT,
+                                      else the config default) at /healthz; exit 0 on
+                                      200, 1 otherwise — liveness only (/readyz is the
+                                      readiness probe)
 
 section ops
   jobs                               advisory-locked one-shot: migrate,
