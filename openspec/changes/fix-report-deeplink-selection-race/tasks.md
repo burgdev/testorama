@@ -72,11 +72,11 @@ standing word is in the proposal, verbatim, with its reading. The design is
   chromium` (1259 = Chrome for Testing 160.0.8195.19); the shared
   cache's 1248 still present afterwards (the protective `.links` entry;
   the deps lane's first-round garbage-collection finding) — recorded.
-- [ ] 3.3 The whole journey battery TWICE in full under the new browser
+- [x] 3.3 The whole journey battery TWICE in full under the new browser
   (`dev web journey`, the private port, clean before and after, pid
   recorded): 0 failed in both; the two cells green in both; the cell
   counts and the durations recorded.
-- [ ] 3.4 The two guard controls (`fetchGuard.e2e.ts`: the events URL
+- [x] 3.4 The two guard controls (`fetchGuard.e2e.ts`: the events URL
   refused at the route level reds by name `net::ERR_CONNECTION_REFUSED`;
   the staged `route.abort('failed')` reds by name `net::ERR_FAILED`) green
   in the sense "the guard reds" — on the tree the move lands on: the deps
@@ -85,12 +85,16 @@ standing word is in the proposal, verbatim, with its reading. The design is
   cell that stages its own failure, asserts the guard's live list names it,
   then retires the staged entry (the deps change's `fetchGuard.e2e.ts`:
   no `test.fail()`), so both count toward 0 failed as passed tests.
-- [ ] 3.5 The two cells alone five times each under the new browser: 0
+- [x] 3.5 The two cells alone five times each under the new browser: 0
   failed (part of N in 2.4).
-- [ ] 3.6 The visual suites under Chromium 160 before any re-baseline;
+- [x] 3.6 The visual suites under Chromium 160 before any re-baseline;
   every differing baseline a recorded before/after pair; the rendering-only
   re-baseline its own named commit; a UI review owed where pixels differ
   (design §6).
+  DONE WITHOUT A RE-BASELINE COMMIT: under 160 no baseline is over the 0.001
+  ratio against the committed (1248) baselines, so the suite's own update run
+  rewrote nothing; the browser's whole effect on one seed and one build is
+  corner anti-aliasing on two cells (the lane's handoff names the pairs).
 
 ## 4. The docs
 
@@ -102,12 +106,13 @@ standing word is in the proposal, verbatim, with its reading. The design is
 
 ## 5. The gates (the lane's; the spec's own are below, done)
 
-- [ ] 5.1 `dev test <Focus> <pkg>` for the unit pin and its describe;
-  `dev build`; `dev check`; the web gates every web landing runs
+- [x] 5.1 `dev test <Focus> <pkg>` for the unit pin and its describe;
+  `dev build`; `dev check` (NOT run in the lane: the whole-package battery is
+  the master's quiet-window gate, THE BOX); the web gates every web landing runs
   (`bash scripts/token-lint.sh`, `designSystemLaw.spec.ts`,
   `glyphLaw.spec.ts`, `reportTypeFloor.spec.ts`); `dev lint` once, at the
   end.
-- [ ] 5.2 The handoff: the files-touched list COMPLETE (the master's
+- [x] 5.2 The handoff: the files-touched list COMPLETE (the master's
   pathspec); the tip's red lines and the cure's green lines; the four
   mutants' red lines; the two batteries' tails; the installed versions;
   every server stopped by its recorded pid (the exe-checked stop).
