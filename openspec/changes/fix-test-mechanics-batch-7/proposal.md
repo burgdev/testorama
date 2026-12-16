@@ -156,7 +156,7 @@ No bound is added or widened: the wait rides the helper's own
 | the copy | what it proves | the reading |
 |---|---|---|
 | the fixed cell, this box, quiet (load average 3 to 8) | the cure holds where the red lives | **0 of 100 red** (1097 s; `60-fixed-quiet.summary`) |
-| the fixed cell under the rig (one hog per core, cpu-busy 99 %, peak-runnable 124) | the cure holds under load | **95 of 100 green**; the 5 reds are the suite's own `Test timed out in 20000ms` (bodies of 20.4 to 22.0 s where the passing runs read 14.3 to 17.7 s), none at the wait (0 `waitForFact` messages in 100 logs; `64-fixed-rig.summary`, 5099 s) |
+| the fixed cell under the rig (one hog per core, cpu-busy 99 %, peak-runnable 124) | the cure holds under load | **95 of 100 green**; the 5 reds are the suite's own `Test timed out in 20000ms` (bodies of 20.4 to 22.0 s where the passing runs read 13.0 to 19.8 s), none at the wait (0 `waitForFact` messages in 100 logs; `64-fixed-rig.summary`, 5099 s) |
 | the fixed cell under HALF the rig (10 hogs of 20; cpu-busy 67 %, peak-runnable 34; the cell's body 5.2 to 9.6 s) | the cure holds under load within the suite's own clock | **0 of 40 red** (785 s; `68-fixed-halfrig.summary`) |
 | THE HOLD: the product's poll at 250 ms (`setTimeout(attempt, 25)` → 250) × the cell WITHOUT its wait | the race, held open: the early read reds on every run | **20 of 20 red** (189 s; `61-hold-nowait.summary`), each at the second press's own read: "the focus stays on the bar (a suggestion → defect step RE-CREATES it …): expected null to be 'defect-close'" |
 | THE HOLD × the fixed cell | the same copy, the wait aboard, stays green | **0 of 20 red** (152 s; `62-hold-fixed.summary`) |
