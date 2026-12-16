@@ -8,8 +8,10 @@
  * asserts `clean` at each step that matters.
  *
  * Failed = HTTP >= 400 on any fetch the page made (XHR/fetch/document),
- * EXCEPT the designed probes below. Redirects and long-lived SSE
- * streams are fine (200 + streaming).
+ * EXCEPT the designed probes below, OR a request that failed for a
+ * network reason. A CANCELLED request (`net::ERR_ABORTED`) is not a
+ * failure — the law by failure kind, `isDesignedAbort` below. Redirects
+ * and long-lived SSE streams are fine (200 + streaming).
  */
 import { test as base, expect, type Locator, type Page } from '@playwright/test'
 
@@ -32,39 +34,62 @@ function isDesignedProbe(method: string, url: string, status: number): boolean {
   )
 }
 
-/** Designed ABORTS — likewise not failures (fix-attachment-back's gate
- *  round, found live): navigating away closes the page's live
- *  EventSource mid-handshake and Chromium reports that close as
- *  `net::ERR_ABORTED` on requestfailed. A client-closed event stream is
- *  the designed teardown (a FAILING events endpoint answers 5xx, which
- *  still counts) — under load the pending window widens and the guard
- *  tripped on perfectly healthy pages. */
-function isDesignedAbort(method: string, url: string, errorText: string): boolean {
-  return method === 'GET' && /\/api\/v1\/events/.test(url) && errorText.includes('ERR_ABORTED')
+/** A CANCELLED request is not a failed fetch — the law by failure KIND.
+ *  `net::ERR_ABORTED` is, by Chromium's construction, a client-side
+ *  cancellation: the navigation's cancel of what was still in flight, an
+ *  `AbortController`, a teardown — any method, any URL. It is not a server
+ *  or network failure: those arrive as a status through `response` (a 5xx)
+ *  or under their own text (`net::ERR_CONNECTION_REFUSED`, `net::ERR_FAILED`,
+ *  …) and count. The harness fact (fix-deps-npm-web-2026-12-16, the probes
+ *  `nav-abort-probe-*.txt` under the lane's logs): under Chromium 1248
+ *  (Playwright 1.64) a navigation's cancels never reached requestfailed — 0
+ *  on the probe's goto — so the guard's effective law was always this one,
+ *  kept then by exempting the one URL the old harness did report (the live
+ *  events stream's own close); Chromium 160 (Playwright 1.66) reports them —
+ *  5 on the same goto — so the law is stated by kind instead of by URL.
+ *  `fetchGuard.e2e.ts` pins the teeth: a refused and a failed request red. */
+export function isDesignedAbort(errorText: string): boolean {
+  return errorText === 'net::ERR_ABORTED'
 }
 
-/** the journey test: a Playwright test with the fetch guard wired in */
-export const test = base.extend<{ clean: FetchAssert }>({
-  clean: [
+/** The fetch guard's collector: the three listeners and the two
+ *  exemptions, ONE law for every cell — the shared `clean` fixture and
+ *  the cells that open their own context (a mobile viewport) alike.
+ *  Returns the live list the listeners push to. */
+export function collectFetchFailures(page: Page): string[] {
+  const failures: string[] = []
+  page.on('response', (r) => {
+    if (r.status() >= 400 && !isDesignedProbe(r.request().method(), r.url(), r.status())) {
+      failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
+    }
+  })
+  // network-failed fetches and page errors count too — a zero-failed-
+  // fetches guard that ignores them is half a guard (a cancellation does
+  // not count: isDesignedAbort above)
+  page.on('requestfailed', (r) => {
+    if (isDesignedAbort(r.failure()?.errorText ?? '')) return
+    failures.push(`NETWORK ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`)
+  })
+  page.on('pageerror', (e) => {
+    failures.push(`PAGEERROR ${String(e).slice(0, 200)}`)
+  })
+  return failures
+}
+
+/** the journey test: a Playwright test with the fetch guard wired in —
+ *  `fetchFailures` is the guard's live list (a negative-control cell
+ *  stages a real failure and reads it by name), `clean` asserts it empty */
+export const test = base.extend<{ fetchFailures: string[]; clean: FetchAssert }>({
+  fetchFailures: [
     async ({ page }, use) => {
-      const failures: string[] = []
-      page.on('response', (r) => {
-        if (r.status() >= 400 && !isDesignedProbe(r.request().method(), r.url(), r.status())) {
-          failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
-        }
-      })
-      // network-failed/aborted fetches and page errors count too — a
-      // zero-failed-fetches guard that ignores them is half a guard
-      // (the events stream's designed client-close is exempt: above)
-      page.on('requestfailed', (r) => {
-        if (isDesignedAbort(r.method(), r.url(), r.failure()?.errorText ?? '')) return
-        failures.push(`NETWORK ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`)
-      })
-      page.on('pageerror', (e) => {
-        failures.push(`PAGEERROR ${String(e).slice(0, 200)}`)
-      })
+      await use(collectFetchFailures(page))
+    },
+    { auto: true },
+  ],
+  clean: [
+    async ({ fetchFailures }, use) => {
       await use((where) => {
-        expect(failures, `${where}: zero failed fetches (no >=400, no network failures, no page errors)`).toEqual([])
+        expect(fetchFailures, `${where}: zero failed fetches (no >=400, no network failures, no page errors)`).toEqual([])
       })
     },
     { auto: true },

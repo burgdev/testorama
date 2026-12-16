@@ -23,7 +23,7 @@
  * FAILED result with an html attachment — the fullscreen preview is
  * the exact surface the owner could not Back out of.
  */
-import { test, expect } from './helpers'
+import { test, expect, isDesignedAbort } from './helpers'
 import type { Page } from '@playwright/test'
 
 const VW = 390
@@ -46,7 +46,7 @@ function watchFetches(page: Page): string[] {
     }
   })
   page.on('requestfailed', (r) => {
-    if (r.method() === 'GET' && /\/api\/v1\/events/.test(r.url()) && (r.failure()?.errorText ?? '').includes('ERR_ABORTED')) return
+    if (isDesignedAbort(r.failure()?.errorText ?? '')) return
     failures.push(`NETWORK ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`)
   })
   page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))

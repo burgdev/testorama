@@ -162,6 +162,24 @@ npm majors, the `node` image's majors and any `regexp2` bump are
 deliberate changes, ignored with their reasons in `.github/dependabot.yml`
 (a security update is never held back).
 
+**Web third-party notices.** `just web build` never hand-writes them:
+after `vite build`, the `testorama-third-party-notices` plugin
+(`web/vite.config.ts`) runs `web/scripts/third-party-notices.ts`, which
+reads the installed production tree (`pnpm licenses list --prod`) and
+writes `web/dist/third-party-notices.txt` — every package with its
+version, licence id, copyright line, source and full licence text (the
+Allure packages ship no licence file, so their Apache-2.0 text comes from
+this repository's `licenses/apache-2.0.txt`, named as such) — and
+prepends a one-line banner to every built JS/CSS asset pointing at it.
+The Eclipse Public License (elkjs, under `@allurereport/web-components`
+through mermaid, admitted by the owner under the EPL-2.0 arm on
+2026-12-16 as a NAME-level exception in `just _sec-licenses`) asks for
+such a prominent notice. The Go binary embeds `web/dist`, so the running
+app serves the file at `/third-party-notices.txt` (text/plain, an exact
+bundle file the SPA fallback never swallows — pinned by
+`TestUIThirdPartyNotices` in `internal/server`). Regenerate by hand with
+`node scripts/third-party-notices.ts` from `web/` (Node 24).
+
 ## Cutting a release
 
 One command prepares a release locally, one push publishes it. Changelog
