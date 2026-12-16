@@ -38983,3 +38983,21 @@ green quiet and under the rig; the wait removed 1 of 20 under the rig; RETURNED 
 kick the lane without `awaitRetriage`: batch 8). The code review (`8efe6c6f`) running. THE ALLURE MOVE's implementation (`6b2316a8`) opened
 from the spec's tip `5d5b9ef6` with `main` `19c4803e` merged (the landed guard read as D6), in three phases with a park after each.
 LANES: `6b2316a8`, `8efe6c6f` running; `85d9be34` idle until batch 7 lands.
+
+## Beat (00:19, Dec 16): BATCH 7 LANDED (PR #20, `main` `824e0a1c`): THE FOCUS FLAKE AND THE CLOCK RACE CURED IN THE TESTS; ONE LANE LEFT (THE ALLURE MOVE)
+
+THE CODE REVIEW of `fix-test-mechanics-batch-7` (`8efe6c6f`, record `code-review-fix-test-mechanics-batch-7.prereview-glm54.md`):
+APPROVED-WITH-FOLDS: ITEM 1 the wait is the suite's own (`waitForFact` for the focus inside the pane, the bound `FACT_BOUND_MS` 2000, the poll
+20: none added, none widened); the tip 0 of 100 quiet, the fix 0 of 100; THE HOLD (the product's poll at 250 ms in a scratch copy, restored
+byte for byte, never committed) with the wait removed 20 of 20 red, with the fix 0 of 20; the publication removed 3 of 3 red at the wait's
+message; the returned timing finding stated with its numbers (under the full rig 95 of 100, the five reds `Test timed out in 20000ms`, the
+suite's bound untouched). ITEM 2: `awaitRetriage` registered per confirm after the env's `d.Close()` so it runs before it, proven with a
+failing scratch cell; the breaker cell's two quiet writes and the atomic clock; the pair `-race -count=20` green; the whole package under
+`-race` green; THE REVIEWER's OWN HOLD (`runReTriage` sleeping 120 ms) reproduced CI's exact shape without the wait (3 of 3 red: \"Read by
+nowMillis / Previous write by TestBreakerTripResetAudit\") and clean with it (20 of 20). THE CLASS confirmed by an AST count (61 functions
+in 23 files): ONE item for `fix-test-mechanics-batch-8` with the design ruling (one drain in `newConsumerEnv` before `d.Close`, against 61
+cleanups). Three verbatim-trivial folds applied (`ffa4f601`: two ticked gates, the rig's measured range 13.0 to 19.8 s); archived
+`e817dc30`; `main` merged (`195ba2e0`); the master's landing cells: the pane-keys file 8 of 8, the triage pair `-race` five times green;
+PR #20 (`type:tests`): ci, dogfood, security green, the image check skipped for a test-only change; MERGED as `824e0a1c`; the lane
+`85d9be34` archived at its landing. `main`'s two intermittent reds are thereby cured in the tests. THE BOX: the package at 69 C at load
+1.9 (the owner's cooling). LANES: `6b2316a8` (the Allure move's implementation, phase 1) running; none parked.
