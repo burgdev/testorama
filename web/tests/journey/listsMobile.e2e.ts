@@ -35,7 +35,7 @@
  * on the List anatomy its body below 1024 is the two-line rows, no
  * scroller, no fade, no pinned column; its block asserts that form.
  */
-import { test, expect } from './helpers'
+import { test, expect, collectFetchFailures } from './helpers'
 import type { Page } from '@playwright/test'
 
 const VW = 390
@@ -68,13 +68,10 @@ test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbar
     hasTouch: true,
     isMobile: true,
   })
-  const failures: string[] = []
   const page = await context.newPage()
-  page.on('response', (r) => {
-    if (r.status() >= 400) failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
-  })
-  page.on('requestfailed', (r) => failures.push(`NETWORK ${r.method()} ${r.url()}`))
-  page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
+  // the battery's own guard (helpers.ts): the designed probes and the
+  // events stream's designed client-close exempt, everything else counted
+  const failures = collectFetchFailures(page)
 
   // ── TEST RUNS (the 850px offender this lane closed; add-ui-page-
  //    anatomy A1: below 1024 the two-line rows, never a sideways table:

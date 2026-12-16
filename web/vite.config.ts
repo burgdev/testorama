@@ -1,8 +1,9 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { generate as generateThirdPartyNotices, NOTICES_FILE } from './scripts/third-party-notices'
 
 // Build provenance (the badge): the gitignored .buildstamp.json is
 // written by scripts/gen-web-buildinfo.sh (just web build); the define
@@ -111,6 +112,31 @@ function fontDiet(): Plugin {
         deleted += 1
       }
       if (deleted > 0) this.info(`font-diet: deleted ${deleted} unreferenced .woff file(s) from dist`)
+    },
+  }
+}
+
+/** Third-party notices (openspec fix-deps-npm-web-2026-12-16).
+ *
+ *  elkjs — under @allurereport/web-components through mermaid — is used
+ *  under the EPL-2.0 arm of its dual licence (the owner's ruling), and the
+ *  Eclipse Public License asks for a prominent notice. After the bundle
+ *  is written, scripts/third-party-notices.ts reads the installed
+ *  production tree (pnpm licenses list --prod) and writes
+ *  dist/third-party-notices.txt (every package: version, licence id,
+ *  copyright line, source, full licence text; never hand-written), then
+ *  banners every built JS/CSS asset under dist/assets with its URL. No
+ *  source maps are emitted (build.sourcemap: false), so the prepended
+ *  line shifts nothing. The Go binary embeds dist; GET
+ *  /third-party-notices.txt is pinned by internal/server/it_ui_test.go. */
+function thirdPartyNotices(): Plugin {
+  return {
+    name: 'testorama-third-party-notices',
+    closeBundle() {
+      const distDir = fileURLToPath(new URL('./dist', import.meta.url))
+      if (!existsSync(join(distDir, 'index.html'))) return // no dist (dev server) — nothing to notice
+      const r = generateThirdPartyNotices(distDir)
+      this.info(`third-party-notices: wrote ${NOTICES_FILE} (${r.packages} package versions, ${r.bytes} bytes); bannered ${r.bannered} asset(s)`)
     },
   }
 }
@@ -243,7 +269,7 @@ export default defineConfig({
     __BUILD_SHA__: JSON.stringify(buildStamp.sha ?? 'dev'),
     __BUILD_TS__: JSON.stringify(buildStamp.ts ?? ''),
   },
-  plugins: [vue(), fontDiet()],
+  plugins: [vue(), fontDiet(), thirdPartyNotices()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

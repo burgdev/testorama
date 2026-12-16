@@ -32,7 +32,7 @@
  * passed, triage chips on four); no API writes except the URL's own
  * ?show=hidden toggle, which the step leaves as found.
  */
-import { test, expect, appReady } from './helpers'
+import { test, expect, appReady, isDesignedAbort } from './helpers'
 import type { Browser, Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
@@ -624,8 +624,8 @@ async function pickerCell(browser: Browser, width: number, touch: boolean, theme
     failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
   })
   page.on('requestfailed', (r) => {
-    // the helpers' own exemption: the live stream's designed client-close
-    if (r.method() === 'GET' && /\/api\/v1\/events/.test(r.url()) && (r.failure()?.errorText ?? '').includes('ERR_ABORTED')) return
+    // a cancellation is not a failure (the helpers' own law, by failure kind)
+    if (isDesignedAbort(r.failure()?.errorText ?? '')) return
     failures.push(`NETWORK ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`)
   })
   page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
