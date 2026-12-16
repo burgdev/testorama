@@ -25,13 +25,22 @@ seeded testrun carrying one such attachment, driven headless): the click
 opened ONE popup and FIFTEEN requests left the browser for
 `trace.playwright.dev` — its document, the JS and CSS bundles, a font, the
 logo (the oracle lane's run of the same probe counted fourteen; the number
-is the host's asset count, not a law). The blob step did not complete under
-the headless probe: by the viewer's 1750 ms step its popup handle read
-`closed`, so `t.closed || t.postMessage(…)` short-circuited. The handoff is
-the viewer's design, read in its code; whether a person's browser completes
-it was not measured, and this spec claims neither way. What is proven is
-enough: a click in a self-hosted results platform opens a third-party page
-and starts the handoff, and nothing in the policy says no. `VENDORED.md`'s
+is the host's asset count, not a law). WHAT LEAVES TODAY is that
+popup's PAGE LOAD of the host, and NOT the attachment's bytes: the shell
+carries `Cross-Origin-Opener-Policy: same-origin` (`securityHeaders`, on
+every response), which severs the opener's handle the moment the popup
+navigates to the host — by the 1750 ms step `t.closed` reads true and
+`t.postMessage(…)` short-circuits. MEASURED with the host stubbed (the
+review's `probe-a.out`, on this base): the page loaded and the stub
+received nothing; with that ONE header stripped from the shell's response
+the same click delivered the trace's bytes. That header was set for another
+reason (`middleware_headers.go`: an ingested link's window keeps no handle
+to the app's tab), is no choice of this product's, and cannot follow the
+export. What is proven is enough: a click in a self-hosted results platform
+loads a third-party page in the reader's browser and starts the handoff,
+and nothing in the policy says no. THE GUARD's CHANGE: no popup opens at
+all — no page load, and no hand-off left to stop — on every document that
+carries the shell. `VENDORED.md`'s
 first recorded deviation exists because "a self-hosted viewer must not
 phone home".
 
@@ -51,12 +60,19 @@ this change instead of ordering it).
   and later); every other open is the browser's own. One enforcement point;
   no CSP directive is added.
 - WHAT THE READER SEES: the trace action is refused and the viewer shows
-  its OWN dialog — "Browser blocked opening Playwright Trace Viewer. Allow
-  popups and retry." with a Retry (its built-in degraded path). Every
-  result link (the issue, TMS and plain links), every linkified URL, the
-  image tab and a download keep working (measured: `fixpass/guard-probe.out`
-  G1 on this base; the review's `probe-f.out` on the links, the footer and
-  the image tab).
+  its OWN dialog — a modal with one button, "Browser blocked opening
+  Playwright Trace Viewer. Allow popups and retry." (measured: the review's
+  `probe-e.out`). Its advice cannot succeed: the guard, not a popup blocker,
+  returned null, and Retry shows the same modal again; a reader who allows
+  popups for the instance has weakened the browser for nothing. The modal
+  is the vendored viewer's own text; this change ships no pixel of its own
+  (an empty diff under `web/src` — A18), the docs line carries the way out
+  (task 5.1), and a notice of our own in its place is a queued change
+  (`add-trace-blocked-notice`). Every result link (the issue, TMS and plain
+  links), every linkified URL, the image tab and a download keep working
+  (measured: `fixpass/guard-probe.out` G1 on this base; the review's
+  `probe-f.out` and `probe-e.out` on the links, the footer, the image tab
+  and the download).
 - THE COST: the hosted trace viewer's opener is unavailable in the Awesome
   report; nothing else (design §3 lists the shipped bundle's four
   programmatic opens and eight anchors, and what the guard does to each).
@@ -95,14 +111,19 @@ DEFAULT: the guard. The hosted trace viewer is unavailable in Testorama's
 report view — a deliberate difference with its reason: a self-hosted
 results platform, where test attachments may carry secrets. Its trade,
 stated: a script guard, not a browser policy — an opener that obtained a
-window by another road would be CAUGHT by the pin (P10 reads behaviour, not
-mechanism), not prevented by it; none of the shipped bundle's four
-programmatic opens takes another road today (design §3).
+window by another road is not prevented, and is caught by the pin where the
+pin reads (P10: the standalone mount, by behaviour; the roads and the bound
+are design §3's); none of the shipped bundle's four programmatic opens
+takes another road today.
 
 OPTION B (the owner's): a configuration that disables the guard for a
-deployment — the hosted viewer allowed by the operator's choice: the trace
-opener opens `trace.playwright.dev` and hands it the attachment's blob when
-a reader clicks. Off by default; the docs state what it reopens.
+deployment — the hosted viewer allowed by the operator's choice. What it
+re-enables: the trace opener's popup and the host's PAGE LOAD — the
+reader's browser fetches `trace.playwright.dev` on a click. What it does
+NOT re-enable by itself: the attachment's bytes — the shell's
+`Cross-Origin-Opener-Policy: same-origin` severs the hand-off; the bytes
+would reach the host only if that header were relaxed too, which this
+spec does not propose. Off by default; the docs state both.
 
 THE REJECTED OPTION: the CSP `sandbox` directive (design §4) — it refuses
 the result's issue links with the trace opener, and it cannot follow the
@@ -115,7 +136,7 @@ export.
 | P1 | the shell document carries the guard script, nonce'd, BEFORE the bundle's `<script src>` — on the served mount AND in the export's `index.html`; `serveShell`'s Content-Security-Policy is byte-identical to the base's | Go (the served shell; the export's file) | the guard is missing, after the bundle, unnonce'd, or the header moved |
 | P2 | the viewer under the guard is the viewer: the cell `awesome-links-still-open` opens a result's issue link in the Awesome mount and a popup OPENS to it; the two compare-page cells (the overflow cell of `audit-cells.e2e.ts`, the nav-column cell of `ds-report-zen.e2e.ts`) keep the iframe alive; the click-through of every surface, both themes, is recorded once in the handoff — landing evidence, not a pin | the journey battery; the handoff | the issue link's popup does not open; a boot that stays on the loader; a refused surface outside design §3's list |
 | P3 | the nginx proxy conf's mount block stays policy-free AND carries no second guard: no `add_header Content-Security-Policy`, no injected script (the Go header and the shell's guard are the mount's one policy and one guard) | Go, reading `docker/nginx-proxy.conf` | a policy or an injected script appears on that location |
-| P10 | `trace-opener-never-leaves`: the trace action clicked, no popup opens, no request leaves the instance's origin (counted over the browser context as they are initiated, whatever their fate), the viewer's own blocked dialog shows; AND the explicit-host case: an open naming `trace.playwright.dev` from the mount returns null with no popup; AND the counter is proven live first | the journey battery | a popup, a request off the origin, the dialog absent, the host open allowed, a blind counter |
+| P10 | `trace-opener-never-leaves`: the trace action clicked, no popup opens, no request leaves the instance's origin (counted over the browser context as they are initiated, whatever their fate), the viewer's own blocked dialog shows; AND the explicit-host case: an open naming `trace.playwright.dev` from the mount returns null with no popup; AND the positive leg: a same-origin open from the mount's own document (`window.open("#…", "_blank")`) returns a window and a popup opens; AND the counter is proven live first | the journey battery | a popup, a request off the origin, the dialog absent, the host open allowed, a same-origin open refused, a blind counter |
 | P11 | an attachment's download starts from the Awesome mount's attachment row | the cell `trace-opener-never-leaves` | no `download` event |
 
 P10's WITNESS, the non-vacuous leg (the fetch guard's controls are the
@@ -133,8 +154,8 @@ URL the seed gives it) is counted.
 | # | the mutant | reds | how it reads |
 |---|---|---|---|
 | M1 | the guard removed | P1, P10 | a popup opens and the counter counts the host's requests |
-| M2 | the guard allowing empty-destination opens | P1, P10 | the opener's `window.open("", "_blank")` returns a window; a popup opens |
-| M3 | the guard refusing EVERY open | P2 | the issue link's popup does not open (the links cell reds) |
+| M2 | the guard allowing empty-destination opens | P10 | the opener's `window.open("", "_blank")` returns a window; a popup opens |
+| M3 | the guard refusing EVERY open | P10's positive leg | `window.open("#…", "_blank")` from the mount returns null and no popup opens — the links cell cannot see it: its issue link is an anchor, which the guard never touches |
 | M4 | the counter moved to page scope | P10's and P2's witnesses | the controls' popups go uncounted — the cells red on the witness before they read the mount |
 | M5 | the guard placed after the viewer's bundle | P1 | the document's order: the guard's `<script>` follows the bundle's `<script src>` — P10 would NOT see it on 3.16.0 (measured: every open site reads `window.open` at the call; design §5), so the order is P1's, structural, in the served shell and the export |
 | M6 | the host check dropped from the guard | P10's explicit-host case | `window.open("https://trace.playwright.dev/")` returns a window; a popup opens |
@@ -151,6 +172,11 @@ A mutant that survives its pin is a finding against the pin (A9).
 - The image attachment modal frames a `blob:` URL that today's policy
   refuses (the review's q2; the same class as the video `media-src` gap).
 - The offline export ingests no attachment (the review's q3).
+- The viewer's blocked modal advises "Allow popups and retry", which
+  cannot succeed under the guard: a notice of our own when the guard
+  refuses (non-modal; the attachment stays inside the instance; open it
+  locally) in its place — a pixel-moving change with its own design pass
+  and UI review (`add-trace-blocked-notice`).
 
 ## The gates this spec owes (evidence under `/home/tobias/.tmp-ci/trace-popup-spec-logs/`)
 

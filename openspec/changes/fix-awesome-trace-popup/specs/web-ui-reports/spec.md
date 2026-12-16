@@ -6,15 +6,17 @@
 The system SHALL serve a vendored, pinned Allure 3 Awesome shell at a per-test run route and
 synthesize every data file it fetches from storage/DB, with no report build step anywhere.
 
-THE EMBEDDED REPORT SHALL NOT OPEN A POPUP: no attachment's bytes leave the
-instance's origin through an action of the embedded viewer. The shell's own
-`window.open` returns null for a popup whose destination is empty or names
-`trace.playwright.dev`; the viewer's links, its other popups and its
-downloads are untouched. A viewer action that would open such a popup — the
-Playwright trace opener, which on a click opens `trace.playwright.dev`
-in a new window and hands it a trace attachment's blob — is refused, and
-the viewer shows its own popup-blocked dialog. The app shell keeps its own
-policy.
+THE EMBEDDED REPORT SHALL NOT, BY AN ACTION OF ITS OWN, HAND AN
+ATTACHMENT'S BYTES TO A PAGE OUTSIDE THE INSTANCE'S ORIGIN. To that end
+every shell that boots the viewer — the served mount's and the offline
+export's `index.html` alike — carries a guard on the shell's own
+`window.open`, written before the viewer's bundle. An open whose
+destination is empty or names the host `trace.playwright.dev` returns null.
+Every other open, every link and every download of the viewer is untouched.
+The Playwright trace opener, which on a click would open
+`trace.playwright.dev` in a new window and hand it a trace attachment's
+blob, is refused by it. The viewer then shows its own popup-blocked dialog.
+The app shell keeps its own policy.
 
 #### Scenario: Open embedded report
 - **WHEN** a user opens the Report tab of a test run that has results

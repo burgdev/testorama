@@ -18,11 +18,13 @@ with its reading. THE ORDER: this change lands on `main` as it is, BEFORE
 - [ ] 1.1 `internal/reports/shell.go` (`ShellHTML`): one more nonce'd
   inline script in the boot slot, BEFORE the bundle's `<script src>`, that
   replaces `window.open` — an open whose destination is empty (`""`,
-  absent, or `about:blank`) or names the host `trace.playwright.dev`
-  returns null; any other open calls the browser's own; every `<a
+  absent, or an `about:` URL) or whose hostname is `trace.playwright.dev`
+  (design §2's exact match) returns null; any other open calls the
+  browser's own; every `<a
   target="_blank">` is untouched (design §2). The comment states the law
-  (the embedded report SHALL NOT open a popup: the Playwright trace
-  opener's handoff of an attachment to a third-party page never starts)
+  (the embedded report SHALL NOT, by an action of its own, hand an
+  attachment's bytes to a page outside the instance's origin: the Playwright
+  trace opener's handoff never starts)
   and why the order is the document's (design §5).
 - [ ] 1.2 P1: a Go test reads the served shell (the report mount and the
   per-result mount) and the export's `index.html` and asserts the guard's
@@ -62,14 +64,18 @@ with its reading. THE ORDER: this change lands on `main` as it is, BEFORE
   no guard opens a popup to a loopback port that refuses; the counter
   must count it, and is reset before the cell reads the mount.
 - [ ] 3.4 THE CELL `trace-opener-never-leaves`: the seeded result opened in
-  the Awesome mount; the trace action — located by its name, "Open
-  Playwright Trace", never by its position in the row — clicked; no
+  the Awesome mount; the trace action — located by its tooltip text, "Open
+  Playwright Trace", read on hover, never by its position in the row —
+  clicked; no
   `popup` event, the context's page count unchanged, the counter still
   zero after the opener's own delays (750 ms + 1750 ms), the viewer's
   blocked dialog (`[data-testid=pw-trace-popup-blocked]`) visible.
 - [ ] 3.5 THE EXPLICIT-HOST CASE, in the same cell: an open naming
   `trace.playwright.dev`, evaluated in the mount's own document, returns
-  null and opens no popup (M6).
+  null and opens no popup (M6). THE POSITIVE LEG, in the same cell: a
+  same-origin open (`window.open("#…", "_blank")`), evaluated in the
+  mount's own document, returns a window and opens a popup (M3 — the
+  links cell cannot see it: its issue link is an anchor).
 - [ ] 3.6 THE DOWNLOAD (P11), in the same cell: the attachment row's
   download starts (a `download` event).
 - [ ] 3.7 THE TIP'S RED, once, in the handoff: the same cell on the base
@@ -83,15 +89,18 @@ with its reading. THE ORDER: this change lands on `main` as it is, BEFORE
   issue link (a loopback URL that refuses) clicked in the Awesome mount —
   a popup OPENS to it and the counter counts its request (the positive
   leg of P10's counter; M3, M4 red here).
-- [ ] 4.2 The click-through of every surface, both themes, under the guard,
+- [ ] 4.2 The click-through of every surface, both themes, on the
+  standalone mount and in the compare page's iframe, under the guard,
   recorded in the handoff; the refusals are design §3's list and no other.
 
 ## 5. The docs and the changelog line
 
 - [ ] 5.1 `docs-site/docs/guides/testruns.md` gains one line: in
   Testorama's report view the Awesome report's trace action never opens the
-  hosted trace viewer, so a trace attachment never leaves the instance;
-  open a trace locally with `npx playwright show-trace trace.zip`.
+  hosted trace viewer — the report's "Allow popups and retry" dialog is the
+  viewer's own text, and allowing popups changes nothing — so a trace
+  attachment never leaves the instance; download it and open it locally
+  with `npx playwright show-trace trace.zip`.
 - [ ] 5.2 The landing's title is the changelog line (no tag, imperative,
   pasteable verbatim): **Keep the Awesome report's trace attachments inside
   the instance**.
@@ -99,8 +108,9 @@ with its reading. THE ORDER: this change lands on `main` as it is, BEFORE
 ## 6. The mutants (each reds its named pin; the red lines recorded in the handoff — A9)
 
 - [ ] 6.1 M1 the guard removed → P1, P10; M2 the guard allowing
-  empty-destination opens → P1, P10; M3 the guard refusing every open →
-  P2; M4 the counter moved to page scope → the witnesses of P10 and P2;
+  empty-destination opens → P10; M3 the guard refusing every open →
+  P10's positive leg; M4 the counter moved to page scope → the witnesses of
+  P10 and P2;
   M5 the guard placed after the bundle → P1 (the document's order; P10
   does not see it on 3.16.0 — design §5); M6 the host check dropped →
   P10's explicit-host case.

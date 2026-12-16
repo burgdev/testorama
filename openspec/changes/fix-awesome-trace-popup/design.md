@@ -29,10 +29,21 @@ sentence in the proxy conf's server-owned-planes block names the owner.
 
 ## 2. The guard's rule
 
-An open whose destination is empty — `""`, absent, or `about:blank` — or
-whose destination names the host `trace.playwright.dev` returns null, so
-the viewer shows its own popup-blocked dialog ("Browser blocked opening
-Playwright Trace Viewer. Allow popups and retry."). Any other open — a
+An open whose destination is empty — `""`, absent, or an `about:` URL
+(`about:blank`, `about:blank?…`, `about:srcdoc`: each an empty document the
+opener can write into) — or whose destination names the host
+`trace.playwright.dev` returns null, so the viewer shows its own
+popup-blocked dialog — a modal with one button, "Browser blocked opening
+Playwright Trace Viewer. Allow popups and retry.": advice that cannot
+succeed here (the guard, not a popup blocker, returned null; Retry shows
+the modal again). THE MATCH IS BY HOSTNAME, exactly: the destination is
+parsed against the document's URL and refused when its hostname is
+`trace.playwright.dev`, whatever the scheme, the port or the credentials
+in front of it (`https://user:pw@trace.playwright.dev/` is the host;
+`https://trace.playwright.dev@evil.example/`, a subdomain and a look-alike
+are not); a destination that does not parse is refused; a destination
+that redirects to the host is outside the rule — the rule reads what the
+call names, and no shipped open names a redirecting URL. Any other open — a
 same-origin, hash or `blob:` destination, a prior report's URL on another
 origin — calls the browser's own `window.open`; every `<a target="_blank">`
 is untouched, for the guard wraps `window.open` alone.
@@ -57,10 +68,17 @@ other three opens are a reader's legitimate actions (design §3).
 | downloads | untouched | a download starts (`probe-f.out`) |
 
 THE COST, then: the hosted trace viewer's opener is unavailable; nothing
-else. A changed opener that obtained a window by another road (an anchor
-with a blank `href` written into, a form target, an `iframe`'s `contentWindow`)
-is CAUGHT by P10, which reads behaviour, not prevented — none of the
-shipped bundle's opens takes another road today.
+else. A changed opener that obtained a window by another road — a fresh
+`iframe`'s `contentWindow.open`, the app shell's `window.parent.open` from
+inside the compare page's iframe, a same-origin window the guard allows and
+the opener then navigates, an anchor or a form with a blank target (no
+handle) — is not prevented; P10 catches it by behaviour where P10 reads,
+the standalone mount, and the compare page's iframe is read by its two
+cells and the landing click-through (all measured on this base by the
+review: `probe-c3.out`, `probe-c.out`). None of the shipped bundle's four
+opens takes another road today (measured: each reads `window.open` or
+`globalThis.open` at the call — no alias, no capture at load, no
+`contentWindow.open`, no `parent.open`).
 
 ## 4. THE REJECTED OPTION — the CSP `sandbox` directive
 
@@ -123,13 +141,18 @@ are the precedent):
   mount.
 - THE CELL: the seeded result's attachment typed
   `application/vnd.allure.playwright-trace` is opened in the Awesome mount;
-  the trace action is located BY ITS NAME ("Open Playwright Trace" — it
-  carries no test id), never by its position in the row; clicked; no
+  the trace action is located by its tooltip text ("Open Playwright
+  Trace", read on hover — the button carries no test id and no accessible
+  name), never by its position in the row; clicked; no
   `popup` event, the context's page count unchanged, the counter still zero
   AFTER the opener's own delays (750 + 1750 ms), and the viewer's blocked
   dialog visible (`[data-testid=pw-trace-popup-blocked]`). THE EXPLICIT-HOST
   CASE: an open naming `trace.playwright.dev`, evaluated in the mount's own
-  document, returns null with no popup (M6). THE DOWNLOAD (P11): the
+  document, returns null with no popup (M6). THE POSITIVE LEG (M3): a
+  same-origin open (`window.open("#…", "_blank")`), evaluated in the
+  mount's own document, returns a window and a popup opens — the links
+  cell cannot see M3, for its issue link is an anchor, which the guard
+  never touches. THE DOWNLOAD (P11): the
   attachment row's download starts.
 - THE TIP'S RED, once, in the handoff: the same click on the base counted
   the host's requests (fifteen, G3).
@@ -147,17 +170,19 @@ are the precedent):
 whose URL is a loopback port that refuses — nothing leaves the box); the
 result is opened in the Awesome mount and its issue link clicked; a popup
 OPENS to it, and the context-wide counter counts its request (≥ 1) — the
-positive leg of P10's counter, so a guard that refuses every open (M3)
-reds this cell, and a blind counter (M4) reds it too. The two compare-page
+positive leg of P10's counter, so a blind counter (M4) reds it too; M3 is
+P10's positive leg's, for an anchor is not `window.open`. The two compare-page
 cells keep the mount's iframe alive. The click-through of every surface,
 both themes, under the guard, is recorded once in the handoff — landing
 evidence, not a pin; the refusals are design §3's list and no other.
 
 ## 7. Risks and their bounds
 
-- A SCRIPT, NOT A POLICY: an opener that takes another road is caught by
-  P10 (behaviour), not prevented. Bounded: the shipped bundle's four opens
-  are known (design §3), and the re-vendor re-reads them.
+- A SCRIPT, NOT A POLICY: an opener that takes another road is not
+  prevented — on the standalone mount P10 catches it by behaviour; inside
+  the compare page's iframe the app shell's own window is outside the guard
+  (design §3). Bounded: the shipped bundle's four opens are known (design
+  §3), and the re-vendor re-reads them.
 - THE HOST BY NAME: a later hosted viewer on another host would pass — P10
   reads the shipped opener's behaviour, and a re-vendor's P10 reds on a
   changed opener before anything ships.
