@@ -38588,3 +38588,17 @@ proposal of d); the observation-ahead-of-the-wait reorder in the SSE test (a nic
 version tag when the version changes; the rest of the queue of the beat of 13:32. THE OWNER's: the six CodeQL `go/request-forgery` alerts (false positives
 behind the guard; reasons in `DEVELOPMENT.md`); a GitHub pre-release object for the binaries, if wanted before the artifact expires. LANES: zero running
 besides the orchestrator; `feaf12b4` archived at its landing, `fd6c4fbe` at its verdict.
+
+## Beat (02:11, Dec 16): THE TWO DEPENDABOT PRs READ: #9's RED IS THE CURED FLAKE (recreate asked); #10 HAS TWO REAL FINDINGS (a test type, and `elkjs` under EPL-2.0 OR GPL-3.0: THE OWNER's LICENSE RULING NEEDED); THE 19 OTHER UPDATES IN A LANE
+
+#9 (`modernc.org/sqlite` 1.62 to 1.64, head `ae34b98b`, run `49603309457`): its only failing test is `TestSSEResumeReset`,
+the race cured by PR #13; the merge ref predates the fix. `@dependabot recreate` asked on the PR for a fresh run on current `main`.
+#10 (the npm-web group, 20 updates, head `14aa0b7a`, runs `49604919245` and `49604919119`): (1) `@vue/test-utils` 2.5.1 to 2.6.0
+changes the mount options type and reds `web/tests/defectCompareGroups.spec.ts(203,29)` (TS2345), and with the web build step every job
+that builds it (the web job and all four server shards); (2) `@allurereport/web-components` 3.22.1 to 3.34.1 brings `elkjs`
+(`EPL-2.0 OR GPL-3.0-or-later`) into the web tree and the pnpm license gate reds: "packages outside the allowlist". THE MASTER's SPLIT:
+the 19 updates without web-components go to the lane `799f31b1` (`fix-deps-npm-web-2026-12-16`, base `main` `3546e20b`; the allowlist is
+never widened); the web-components bump WAITS on the owner's ruling (allow EPL-2.0 in the web bundle, hold at 3.22.1, or exclude the
+layout engine). #10 closes with the reason once the change's PR is open. MAIN's CI: the release commit `d5e7f7d2` green on all four
+workflows (21 of 21 jobs); the ledger commit `3546e20b` green on `docker`, `dogfood`, `security`, `ci` running. A docs-only push
+still runs the whole battery on `main` (21 jobs): ledger beats are batched where the laws allow.
