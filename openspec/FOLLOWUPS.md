@@ -38903,3 +38903,48 @@ fold sets applied by the master, gates green; the reviewers archived at their ve
 (`019da3ce`, from the spec's tip, `main` merged): the guard, its pins P1, P2, P3, P10, P11, the mutants M1 to M6 plus the blank-window
 variant, the export's evidence, the archive; it lands FIRST; the oracle move's implementation opens after it (its task 1.1 reads the landed
 guard). LANES: `019da3ce` running; `3c88cc43` (both specs' author) idle until they land.
+
+## Beat (19:08, Dec 16): THE SECOND TRAIN's CONFIRMATION, OPUS HALF (#16 CONFIRMED; #17 CONFIRMED WITH ONE LOGIC DEFECT IN THE HEALTH CHECK: the wildcard name; `fix-healthcheck-names-and-roles` SPECCED); PR #17's BODY AND LABEL CORRECTED; `main`'s CI ON `05b01fc1` RED ON A RUNNER-SIDE WEB CRASH, RERUN ASKED
+
+THE A19 OPUS CONFIRMATION of the second batch (record `train-confirmation-1216b-opus.md`): #16 CONFIRMED (the notice's wording true to the
+build; `dompurify` is admitted by the gate's string, not an owner ruling, so \"the one package the owner admitted\" holds); #17 CONFIRMED as
+landed, with L1 a LOGIC DEFECT: `certificateName` skips wildcard names, and Go accepts an exact match on a wildcard, so the skip is what
+makes a wildcard-ONLY certificate fail: a built-in-TLS server with one stays `(unhealthy)` for ever (the ui-proxy Compose example's UI never
+starts; Swarm restarts the server in a loop); the CN fallback is useless whenever the certificate has other names; THE CURE: a normal DNS
+name, an IP address, a wildcard name, then the CN only when the certificate has no other names. R3 batched with it: the full image in the
+worker-only role (`TESTORAMA_ROLES=worker`: no listener) reads `(unhealthy)` for ever. THE MASTER's ACTIONS: PR #17's body corrected (four
+review rounds; the TLS verification and its mutants named) and the `BREAKING` label applied (the approved proposal says the change carries
+it for the UI image's port 80 to 8080); the change `fix-healthcheck-names-and-roles` specced by the lane `466a0b1b` (from `main`
+`f1059352`). THE TLS PROBE, ruled by Opus: for trust nearly circular (the server against its own certificate), for liveness real (the
+listener up, speaking TLS with the server's key, answering 200); two side effects UNDOCUMENTED, to the next micro: an expired certificate
+reads unhealthy, and so does a certificate replaced on disk without a restart (the server loads it at boot). THE RESIDUAL RISKS, ranked:
+(1) the wildcard name (the new change); (2) the certificate side effects (the next micro, `monitoring.md`'s health-checks paragraph, with
+the Kubernetes `scheme: HTTPS` note); (3) the worker role (batched with 1); (4) the UI port at the next tag: `upgrade.md` has no line (the
+next micro); (5) the nightly scan builds `Dockerfile` alone (the UI base's 120 advisories and the srv image never reach code scanning; the
+eight alerts close only when the nightly reads the edge image: NOT yet measured: still open at 19:07); (6) the published alpha images
+unchanged (known, the owner's \"no pre-release\" stands); (7) Dependabot does not watch `docker/` (a one-line entry: the next micro); (8)
+nits (the kernel-picked-port message; the DOMPurify arm in the preamble). `main`'s own CI on `05b01fc1` (PR #17's merge commit) RED on
+its `web` job: a string of vitest worker crashes with exit code 139 (a segmentation fault in Node) and timeouts, on a tree whose same job
+passed on the pull request and that touches no web code: a RUNNER-SIDE failure, rerun asked (attempt 2); the same job on the current head
+`f1059352` in progress with no failure. LANES: `019da3ce` (the popup guard's implementation), `a221a6d9` (Sonnet's half), `466a0b1b`
+(the spec) running; `3c88cc43` idle until its two changes land; the Opus lane archived at its ledgered verdict.
+
+## Beat (19:11, Dec 16): THE SECOND TRAIN CONFIRMED BY SONNET TOO (eight mutants red, four images healthy, the notice and the controls as stated); TWO FINDINGS FOLDED INTO THE NEW SPEC; `main`'s WEB JOB RED ON ONE FLAKY UNIT TEST (not a crash: the master's first reading was wrong)
+
+THE A19 SONNET CONFIRMATION of the second batch (record `train-confirmation-1216b-sonnet.md`): CONFIRMED: `./internal/healthcheck`,
+`./cmd/testorama-srv` and `./cmd/testorama` whole, green; eight mutants red at their lines with md5 equal before and after (the
+`CheckRedirect` line removed; an empty root pool; `ServerName` emptied; the wildcard skip dropped; a read failure that dials anyway; the
+wiring dropped in `full.Healthcheck`; `--addr` ignored; the exit codes on both binaries); the images rebuilt from the tip, server, TLS
+server, srv and UI `(healthy)` within 20 s, the UI as uid 101, the TLS log `verified against /tls/c.pem`, a moved probe port
+`(unhealthy)`, the digests equal to the pins; the notice byte-identical but its date, 202 assets bannered, 282 entries, the four preamble
+mutants red, the Go pin green, the guard controls 3 of 3 five times, the widened exemption red at the exact-match line; the code-reading:
+TCP only, a client-cert listener refused by name, a hanging listener within budget. TWO NON-BLOCKING FINDINGS, folded into the spec of
+`fix-healthcheck-names-and-roles` (the lane `466a0b1b` steered): D1 a `::` wildcard with IPv6 disabled in the container (Go falls back to
+an IPv4 bind, the probe dials `[::1]` and fails: the container reads unhealthy while serving): the probe tries `::1` then `127.0.0.1`;
+D2 Go no longer grants a common-name fallback (a CN-only certificate fails \"legacy Common Name field\"): the planned CN step is dead and
+the law is stated truly among the SANs; the nit of the `unix://` address meeting the kernel-picked-port message. THE MAIN CI RED, READ
+TRUE: the `web` job on `05b01fc1` and `f1059352` fails on ONE unit test, `tests/reportPaneKeys.spec.ts` \"the pane's titled keys act FROM THE
+PANE: steps to the next row\" (a focus expectation: `expected true, got false`), 325 of 326 files passing; the \"exit code 139\" lines the
+master first took for crashes are a test fixture's environment entry. A timing-sensitive test that passed on three pull-request runs and on
+`main` at `ad64bf40` today: QUEUED as `fix-report-pane-keys-flake` (a flake proven alone is the test's defect); the failed job to be rerun
+when the run completes. LANES: `019da3ce`, `466a0b1b` running; `3c88cc43` idle; the Sonnet lane archived at its ledgered verdict.
