@@ -108,7 +108,9 @@ func main() {
 		// The container HEALTHCHECK's client half (openspec
 		// fix-image-hardening-2026-12-16): one GET to the configured
 		// listener's /healthz, exit 0 on 200, 1 otherwise, 2 on a usage
-		// error. This arm exits by its own line: a probe's verdict is never
+		// error — and 0 without a dial in a role that binds no HTTP
+		// listener (openspec fix-healthcheck-names-and-roles). This arm
+		// exits by its own line: a probe's verdict is never
 		// a capture — an outage must not become an event flood on the
 		// error plane (every failed probe would otherwise report).
 		if herr := full.Healthcheck(args[1:]); herr != nil {
@@ -336,7 +338,10 @@ section server & misc
   healthcheck [--addr ADDR] [--timeout DURATION]
                                            the container HEALTHCHECK's client: one GET to the
                                            listener serve binds (TESTORAMA_ADDR, else the config
-                                           default) at /healthz; exit 0 on 200, 1 otherwise —
+                                           default) at /healthz; exit 0 on 200, 1 otherwise, and 0
+                                           without a dial in a role that binds no HTTP listener
+                                           (TESTORAMA_ROLES=worker); a wildcard address asks the
+                                           loopback of its own family, then the other's —
                                            liveness only (/readyz is a platform readiness probe)
   report PATH [--export DIR] [--open]   offline report: ingest a local results/report dir and
                                            serve the viewer on loopback (--export writes a

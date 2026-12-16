@@ -10,7 +10,8 @@ package main
 // loopback dial. Ports: a live stub binds 127.0.0.1:0 itself and the
 // test reads the bound address; a dead port is the package's shared
 // deadPort (e2e_test.go) — the port law (TestE2ENoFreePortServerBoot)
-// forbids an inline twin.
+// forbids an inline twin. The wildcard-only pair (openspec
+// fix-healthcheck-names-and-roles, P3) rides the same arm.
 
 import (
 	"crypto/ecdsa"
@@ -31,10 +32,23 @@ import (
 	"time"
 )
 
-// selfSignedPEM writes a self-signed server pair naming only name (a DNS
-// SAN, no loopback IP SAN) into dir as cert.pem and key.pem, and returns
-// the pair for a stub to present — the shape server.tls ships.
+// selfSignedPEM writes a self-signed server pair whose common name and
+// one DNS SAN are both name (no loopback IP SAN) into dir as cert.pem
+// and key.pem, and returns the pair for a stub to present — the shape
+// server.tls ships.
 func selfSignedPEM(t *testing.T, dir, name string) (tls.Certificate, string, string) {
+	t.Helper()
+	return namedPairPEM(t, filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem"), name, []string{name})
+}
+
+// namedPairPEM writes a self-signed server pair carrying the common
+// name and the DNS SANs given (no IP SANs) into the two files named, and
+// returns the pair for a stub to present. The
+// wildcard-only pair of the healthcheck's pins names a wildcard alone
+// under a common name that is NOT it ("wild-only"): a pair whose common
+// name equals its wildcard passes a verifier that skips the wildcard
+// and falls to the common name, and would pin nothing.
+func namedPairPEM(t *testing.T, certFile, keyFile, cn string, dns []string) (tls.Certificate, string, string) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -42,8 +56,8 @@ func selfSignedPEM(t *testing.T, dir, name string) (tls.Certificate, string, str
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: name},
-		DNSNames:     []string{name},
+		Subject:      pkix.Name{CommonName: cn},
+		DNSNames:     dns,
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(time.Hour),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
@@ -59,7 +73,6 @@ func selfSignedPEM(t *testing.T, dir, name string) (tls.Certificate, string, str
 	}
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
-	certFile, keyFile := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
 	if err := os.WriteFile(certFile, certPEM, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -133,5 +146,33 @@ func TestE2EHealthcheckArmTLS(t *testing.T) {
 	out, errb, code = runHealth(t, bin, dir, []string{"TESTORAMA_ADDR=127.0.0.1:" + deadPort(t), "TESTORAMA_TLS_CERT_FILE=" + absent, "TESTORAMA_TLS_KEY_FILE=" + keyFile}, "healthcheck")
 	if code != 1 || !strings.Contains(errb, "read the configured certificate "+absent) || out != "" {
 		t.Fatalf("an unreadable certificate file: exit %d, stdout %q, stderr %q (want exit 1 naming the file, before the dial)", code, out, errb)
+	}
+}
+
+// TestE2EHealthcheckArmTLSWildcardOnlyPair (design §6.1, P3): the
+// common shape from an internal CA — a pair whose only DNS name is a
+// wildcard, under a common name that is not it — through the real
+// binary's arm, the pair and the address on the env serve reads. The
+// listener is verified under the wildcard and the container's check
+// passes; a verifier that skipped the wildcard and asked for the common
+// name read, here, `certificate is valid for *.internal, not wild-only`
+// and exit 1 — the container (unhealthy) for ever.
+func TestE2EHealthcheckArmTLSWildcardOnlyPair(t *testing.T) {
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	wildcard, certFile, keyFile := namedPairPEM(t, filepath.Join(dir, "wildcard-cert.pem"), filepath.Join(dir, "wildcard-key.pem"), "wild-only", []string{"*.internal"})
+	port := tlsHealthStub(t, wildcard)
+
+	out, errb, code := runHealth(t, bin, t.TempDir(), []string{"TESTORAMA_ADDR=0.0.0.0:" + port, "TESTORAMA_TLS_CERT_FILE=" + certFile, "TESTORAMA_TLS_KEY_FILE=" + keyFile}, "healthcheck")
+	if code != 0 {
+		t.Fatalf("a TLS listener presenting the wildcard-only pair: exit %d, want 0 (stdout %q, stderr %q)", code, out, errb)
+	}
+	for _, want := range []string{"testorama: healthcheck ok", "https://127.0.0.1:" + port + "/healthz", "TLS, verified against " + certFile} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("the pass line lacks %q: %q", want, out)
+		}
+	}
+	if errb != "" {
+		t.Fatalf("a pass wrote to stderr: %q", errb)
 	}
 }

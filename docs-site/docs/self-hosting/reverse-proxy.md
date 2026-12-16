@@ -77,9 +77,16 @@ Both must be set together; the listener serves HTTP/1.1 only (fine
 for the UI and SSE). A self-signed pair for a lab:
 
 ```console
-$ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P256 \
-    -keyout key.pem -out cert.pem -days 365 -nodes -subj "/CN=testorama.local"
+$ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+    -keyout key.pem -out cert.pem -days 365 -nodes -subj "/CN=testorama.local" \
+    -addext "subjectAltName=DNS:testorama.local"
 ```
+
+The `subjectAltName` is not optional: the image's health check and every
+current browser read the certificate's DNS names and IP addresses alone,
+and refuse one that carries only its common name (the check names the
+cause and exits 1 — the container reads `(unhealthy)`). `prime256v1` is
+a curve name OpenSSL knows; it rejects `P256`.
 
 ## Serving the web UI separately
 
