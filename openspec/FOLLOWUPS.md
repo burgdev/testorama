@@ -38628,3 +38628,31 @@ ALSO SINCE THE LAST BEAT: `main`'s CI on the ledger commit `50234c9b` lost a run
 (internal/ingest)`, a three-line log): rerun, green on all four workflows. #9: Dependabot did not answer `@dependabot recreate` in an hour;
 `main` was merged into its branch (`af39db3c`, differing from `main` in `go.mod` and `go.sum` only) for a fresh merge ref; one misfired
 push attempt was rejected by GitHub and changed nothing. LANES: `799f31b1` (the web dependencies, widened), `4ebd15ac` (the images); none parked.
+
+## Beat (06:08, Dec 16): #9 MERGED (`09ed2cf2`) AND `main` GREEN ON IT; THE IMAGE CHANGE APPROVED WITH FOLDS AND HELD FOR THE OWNER (the UI base's advisory counts); THE WEB DEPENDENCIES IN A FIX ROUND; THE IMAGE AUTHOR FOUND CLOSED
+
+#9 (`modernc.org/sqlite` 1.64) merged as `09ed2cf2`: `main` merged into its branch after Dependabot stayed silent (`af39db3c`), the
+`BUILD:docker` label made the image check run, all green; `main`'s CI on `09ed2cf2` green on all four workflows. THE IMAGE CHANGE
+(`fix-image-hardening-2026-12-16`): the lane's tip `646960d2` (the UI image unprivileged: uid 101 from start to finish, container port 8080,
+`env.js` regenerated at every start; the server base NOT moved: BLOCKED with the evidence that the debian12 line was removed upstream on
+2026-09-10 and the four advisories post-date it; the debian13 candidate `sha256:8ce6dd87...` resolved and scanned, 0 OS advisories on both
+arches; no HEALTHCHECK: the owner's). The review (`618aeba8`, GLM-5.4, record `code-review-fix-image-hardening-2026-12-16.prereview-glm54.md`):
+APPROVED-WITH-FOLDS after replaying every proof on rebuilt images (uid 101 for pid 1, the port, the modes, the proxy path, both server images
+to `/healthz`; `/readyz` 503 before the first `jobs` pass is the documented behaviour) and four mutants red; seven verbatim-trivial folds applied
+by the master and gate-verified (`c4a291e4`); zero stale lines in the docs. THE FINDING THE PROPOSAL UNDER-STATED (F7): the unprivileged
+`1.28-alpine` base runs nginx 1.28.2-r1, a patch behind the stock 1.28.3-r1 and last built in February; by the lane's own scans the built UI
+image carries 346 open OS advisories against the stock base's 331 (nginx 33 against 22: 6 CRITICAL against 5, among the 11 more
+CVE-2026-42945), while `nginxinc/nginx-unprivileged:stable-alpine` (nginx 1.30.6-r1) passes every proof identically with 120 (nginx 16).
+THE MASTER's RULING: the change is HELD, not landed: the trade (not root, on an older nginx) is the owner's; one answer and one fix round
+cover the Debian 13 move, the nginx line and HEALTHCHECK. QUEUED from this review: the nightly Trivy scan reads `Dockerfile` alone (neither
+`docker/Dockerfile.ui` nor `Dockerfile.srv` reaches code scanning); CI builds the UI image and never starts it (its behaviour is proven in
+lanes' logs only); Dependabot's one docker entry watches `/` only. THE IMAGE AUTHOR `4ebd15ac` was found `closed` at 04:25, about twenty
+minutes after its final report, with no archive record and nothing from the master: a finished agent closes once idle; a fix round may need a
+fresh lane with the clone (`c4a291e4`, clean) and the records as the handoff. THE WEB DEPENDENCIES (`799f31b1`): tip `df296590` (all 20 updates
+of #10, the type fix through the library's own signature, the generated notice at `/third-party-notices.txt` with its Go pin
+`TestUIThirdPartyNotices`, the name-level gate exception for `elkjs`, a `security` delta; visual baselines byte-identical twice; `web/src`
+byte-identical). The lane returned a red it causes (the `listsMobile` journey cell under Playwright 1.66: the fixture's abort exemption misses
+an empty errorText) as outside its zone; THE MASTER ruled it in scope (a change is not landable with a red journey cell) and ordered the fix
+round with an A/B on mermaid and elkjs reachability at base and tip; the master's own A/B at the bundle level: zero `mermaid`/`elkjs` bytes in
+the built assets on BOTH sides (212 assets each; the dist grows by about 630 KB with the newer component library). LANES: `799f31b1` running;
+none parked.
