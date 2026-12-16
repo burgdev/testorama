@@ -38847,3 +38847,32 @@ directive appended, the `web-ui-reports` law (the embedded report SHALL NOT open
 every run (the counter context-scoped: the same click read 0 page-scoped and 15 context-scoped), five mutants; its round-1 review (`0d05d250`)
 running. LANES: `31ff1f7e`, `2c669101`, `0d05d250` running; none parked. AWAITING THE OWNER: the trace default (block, or opt-in); Pages
 enabled in Settings and the docs deploy from `main`.
+
+## Beat (18:28, Dec 16): THE IMAGE CHANGE LANDED (PR #17, `main` `05b01fc1`) AFTER FOUR REVIEW ROUNDS; THE ORACLE SPEC APPROVED WITH FOLDS IN ROUND 2 AND ONE NEW LOGIC DEFECT; THE POPUP SPEC's CURE RULED NARROWER; A CORRECTION ON TODAY's EXPOSURE (the bytes never leave; the page load does)
+
+THE IMAGE CHANGE: fix round 3 (`f5a5304a`): `InsecureSkipVerify` gone: the probe verifies the listener against the server's OWN configured
+certificate (`Target.TLSCertFile`, the leaf as its own root, `ServerName` by `certificateName`: the first non-wildcard DNS SAN, else the first
+IP SAN, else the CN; a file that cannot be read, carries no certificate or names nothing fails BEFORE the dial, exit 1); the posture resolved
+in ONE place (`tlsListenerOn`); `deadPort` through the shared `freePort`; `just _sec-semgrep` rc 0. THE RE-CHECK ROUND 4 (`d1e01bdc`):
+FIX-FIRST, test-only: two mutants survived every committed test (B2 an emptied `ServerName`, because the fixture's certificate carried the
+loopback IP SAN; W the TLS wiring dropped in `full.Healthcheck`); fix round 4 (`d4d816b4`): the fixture without the loopback SAN,
+`TestCheckTLSChainNamingOnlyTheHost` (a public-shape chain naming only the host), `TestE2EHealthcheckArmTLS` through the real binary (the
+reviewer's verified text byte for byte); B2, W, A, C and D each red at named lines; four verbatim-trivial folds. THE MASTER's LANDING on
+`4d432273` (main merged: the ledger alone since the base): the three Go packages whole, green (the fat binary 104 s); gofmt 0; semgrep 0
+findings; lint 0 issues; validate 29 / 29; typos; vocab; PR #17 green on all four workflows; MERGED as `05b01fc1` (tree equal to the PR
+tip's); the lane `31ff1f7e` archived at its landing; the demo rebuilt (`testorama healthcheck` present). THE NIGHTLY SCAN should retire the
+eight alerts when it next reads the edge images. THE ORACLE SPEC, ROUND 2 (`2c669101`): APPROVED-WITH-FOLDS on real builds (the 3.34.1 tree
+with the three fixes): D1 to D9 and F1 to F10 applied and ruled; THE LICENCE PLAN MET (EPL-2.0 3.1a, 3.2b, 3.3; MIT, BSD); N1 a NEW logic
+defect (`dagre` and `langium` have no row in the tag's lockfile: they ride inside `dagre-d3-es` and `@mermaid-js/parser`: a third source for
+their texts); N3 two false facts in the trace narrative (TODAY the attachment's bytes never reach `trace.playwright.dev`: the shell's own
+`Cross-Origin-Opener-Policy: same-origin` severs the hand-off, measured with a stub; what leaves is the popup's PAGE LOAD; the
+top-navigation flag was never required); the viewer's blocked dialog is a MODAL reading \"Allow popups and retry\" (advice that cannot work);
+six one-law-per-sentence splits; THE CARVE-OUT: this spec references `fix-awesome-trace-popup` and orders none of it. THE MASTER's
+CORRECTION to the owner: the exposure reported at 16:58 was overstated (\"requests leave the browser\" is true of the popup's page load; the
+attachment's bytes do not leave today). THE POPUP SPEC: ROUND 1 (`0d05d250`) FIX-FIRST with a measured table of what a CSP `sandbox` refuses
+(every new-tab action, the result's issue link among them); THE MASTER RULED the smaller measured cure: THE SHELL's OWN `window.open` GUARD
+in `ShellHTML`'s nonce'd boot slot (an empty or `about:blank` destination, or the host `trace.playwright.dev`, returns null: the viewer's own
+dialog; every link, image tab and download untouched; it rides into the export); the sandbox documented as the rejected option. The fix pass
+(`5466cf27`): D1 to D7 and F1 to F5 applied; the mutants re-stated for the guard (M5 departs on a measurement: a guard placed after the bundle
+still refuses the trace action on 3.16.0: it reds P1, the order pin); its round 2 (`d50f0e26`) running; the oracle spec's fold and fix pass
+(N1, N3, the carve-out mechanism-neutral, the six splits) running (`3c88cc43`). LANES: `d50f0e26`, `3c88cc43` running; none parked.
