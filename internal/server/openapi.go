@@ -914,7 +914,7 @@ func apiRoutes() []apiRoute {
 			Tags: []string{"uploads"}, NoBody: true, Status: 200},
 
 		{Method: "GET", Path: "/api/v1/events", Summary: "Stream events (SSE)",
-			Desc: "Multiplexed SSE stream (topics, Last-Event-ID resume, proxy-hostile headers); version resolves at connection time",
+			Desc: "Multiplexed SSE stream (topics, Last-Event-ID resume, proxy-hostile headers); a Last-Event-ID outside the retained window (older than the oldest retained event, newer than the newest, or nothing retained) gets one `resume:reset` event (data {\"action\":\"reset\",\"reason\":…}, no id): refetch state and keep streaming; version resolves at connection time",
 			Tags: live, SSE: true,
 			Query:   []apiParam{{"topics", "comma list: project.<id>, testrun.<id>, * (all)"}},
 			Headers: []apiParam{{"Last-Event-ID", "resume marker from a prior stream"}}},

@@ -38548,3 +38548,57 @@ Corepack, then Node 26; the web majors one at a time; the journey load timeout; 
 true (15 pins carry no version comment); the cooldown disagreement (the security spec's 3 days against the config's and
 `DEVELOPMENT.md`'s 48h, which the config's comment calls the owner's ruling; the owner's ruling needed). Opus's whitespace
 fold on `openspec/specs/integrations/spec.md` rides the archive of the outbox change.
+
+## Beat (01:27, Dec 16): THE FIRST PRE-RELEASE `v0.1.0-alpha.1` IS PUBLISHED; FIVE CHANGES MERGED BEFORE IT (#7, #8, #11, #12, #13); ALL LANES ARCHIVED
+
+MERGED, each as a merge commit whose tree equals its reviewed tip, each with Claude's batched confirmation or the micro's one review: PR #7
+`fix-outbox-random-id-strand` as `68ee9632` (Opus and Sonnet confirmed on their third pass; records `train-confirmation-strand-{opus,sonnet}-1215{,-r2,-r3}.md`,
+the four spec rounds and five code rounds under `_work/briefs/`); PR #8 `fix-live-stream-resume-reset` as `8d772194` (the reset frame under one wire
+name, `resume:reset`; records `train-confirmation-liveresume-{opus,sonnet}-1215.md`); PR #11 `fix-micro-2026-12-15-b` as `79a83a7b` (git-cliff renders
+merged pull requests only; 3 471 entries would have rendered); PR #12 `fix-micro-2026-12-15-c` as `365cb980` (a journey's setup serves its cells' real
+need and states its own precondition; record `code-review-fix-micro-2026-12-15-c.round2-prereview-glm54.md`); PR #13 `fix-micro-2026-12-15-d` as `1b033dd4`.
+
+THE LAST RED BEFORE THE CUT (a test's defect, not the product's): `main`'s push CI on `365cb980` (run `49651070631`) failed `TestSSEResumeReset` at its
+FIRST wait; alone under the race detector 6 to 12 of 30 runs (lane, master, reviewer), 3 of 30 under CPU load. A probe of the outbox and the stream showed
+the mechanism: the test sets the event window to 8 so pruning kicks in early for its reconnect part, but its first upload wrote 14 outbox rows, and when the
+sweep's DELETE landed before the tail had read the oldest rows they were gone before they were broadcast. The first-upload lines predate the live-stream
+change (a latent race in the test's own design). The fix is the test alone: the small fixture first (10 rows, at the threshold the prune deletes only
+strictly above: a proof from the code, the reviewer's ruling to keep window 8), the precondition asserted through the database before the reconnect (the
+old poll fell through silently), a sizing guard; 50 of 50 alone, 20 of 20 under load, both mutants red (30 of 30 and 3 of 3). Record:
+`review-fix-micro-2026-12-15-d.prereview-glm54.md` (APPROVED-WITH-FOLDS: three row-count corrections in the docs, folded `4dab6118`).
+
+THE CUT: the head `1b033dd4` checked whole (all four workflows green on it; `ci` 21 of 21 jobs, the Tier-3 tail included); the release commit `d5e7f7d2`
+(CHANGELOG.md only: 0 bytes elsewhere against the checked head) and the annotated tag carry the bot identity, as every commit on `main` does (the release
+clone's own config names the owner; a commit nobody typed is not attributed to a person). Published Dec 15, 23:54 UTC. The release run `49678293718` is
+green end to end (the guard, the whole race battery, the release checks, the image). Verified from GitHub's own side: `ghcr.io/burgdev/testorama`,
+`-ui` and `-srv` at `v0.1.0-alpha.1` for linux/amd64 and linux/arm64; no `latest` promotion; no GitHub Release object (the owner's ruling: images only);
+the run artifact `testorama-v0.1.0-alpha.1` (123 MB) expires Dec 30.
+
+THE CHANGELOG as rendered: six merged pull requests, each linked (#1, #3, #5, #6, #7, #8). The `INTERNAL` label hides #11, #12 and #13 (test mechanics
+and tooling); #3 and #5 were retitled and labelled `type:deps`.
+
+THE MASTER's OWNED MISSES: (1) the lane clones are cloned from the local worktree, so their `origin` is the owner's local repository: a push of the d
+branch landed there, not on GitHub; the stray ref was removed and the branch pushed by URL (push lane branches to the URL, always); (2) the brief to the
+lane stated a 1 ms tail poll; the code reads 30 ms in tests and 200 ms in production (the reviewer's correction); (3) an earlier wrong hunch that leftover
+runs triggered the journey red (the trigger is the fixture's fallback after about 494 journeys).
+
+QUEUED (each its own change, none open): the production stream-gap window (a burst above the window's events in one commit can skip the oldest frames for
+a live subscriber: a gap, never data loss; about 0.33 percent per such burst on SQLite polling by derivation, not measurement; remedy named in the
+proposal of d); the observation-ahead-of-the-wait reorder in the SSE test (a nicety); Dependabot PRs #9 and #10 (now due, after the alpha); the automatic
+version tag when the version changes; the rest of the queue of the beat of 13:32. THE OWNER's: the six CodeQL `go/request-forgery` alerts (false positives
+behind the guard; reasons in `DEVELOPMENT.md`); a GitHub pre-release object for the binaries, if wanted before the artifact expires. LANES: zero running
+besides the orchestrator; `feaf12b4` archived at its landing, `fd6c4fbe` at its verdict.
+
+## Beat (02:11, Dec 16): THE TWO DEPENDABOT PRs READ: #9's RED IS THE CURED FLAKE (recreate asked); #10 HAS TWO REAL FINDINGS (a test type, and `elkjs` under EPL-2.0 OR GPL-3.0: THE OWNER's LICENSE RULING NEEDED); THE 19 OTHER UPDATES IN A LANE
+
+#9 (`modernc.org/sqlite` 1.62 to 1.64, head `ae34b98b`, run `49603309457`): its only failing test is `TestSSEResumeReset`,
+the race cured by PR #13; the merge ref predates the fix. `@dependabot recreate` asked on the PR for a fresh run on current `main`.
+#10 (the npm-web group, 20 updates, head `14aa0b7a`, runs `49604919245` and `49604919119`): (1) `@vue/test-utils` 2.5.1 to 2.6.0
+changes the mount options type and reds `web/tests/defectCompareGroups.spec.ts(203,29)` (TS2345), and with the web build step every job
+that builds it (the web job and all four server shards); (2) `@allurereport/web-components` 3.22.1 to 3.34.1 brings `elkjs`
+(`EPL-2.0 OR GPL-3.0-or-later`) into the web tree and the pnpm license gate reds: "packages outside the allowlist". THE MASTER's SPLIT:
+the 19 updates without web-components go to the lane `799f31b1` (`fix-deps-npm-web-2026-12-16`, base `main` `3546e20b`; the allowlist is
+never widened); the web-components bump WAITS on the owner's ruling (allow EPL-2.0 in the web bundle, hold at 3.22.1, or exclude the
+layout engine). #10 closes with the reason once the change's PR is open. MAIN's CI: the release commit `d5e7f7d2` green on all four
+workflows (21 of 21 jobs); the ledger commit `3546e20b` green on `docker`, `dogfood`, `security`, `ci` running. A docs-only push
+still runs the whole battery on `main` (21 jobs): ledger beats are batched where the laws allow.
