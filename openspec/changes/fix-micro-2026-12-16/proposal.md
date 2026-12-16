@@ -45,13 +45,14 @@ lane's). Three spans, each on an anchor asserted to occur exactly once in the
 main spec's own bytes:
 
 1. **REPLACE** the history sentence (62 words, printed verbatim by the
-   assembler's gate line). The letter keeps the law — a cancelled request
-   (`net::ERR_ABORTED`) does not count, any method, any URL — and the history
-   states only what the probes measured: navigation cancels (0 on the probe's
-   `goto` under Chromium 1248, 5 under Chromium 160) and the events stream's
-   designed close (the one cancel the old harness reported, exempted by its
-   URL). An `AbortController`'s cancellation is named as Chromium's
-   construction, "never an `AbortController`'s" having been measured.
+   assembler's gate line) with the law alone: a cancelled request
+   (`net::ERR_ABORTED`) does not count, any method, any URL, by Chromium's
+   construction (a navigation's cancel, an `AbortController`, a teardown). The
+   history stands where A4 keeps it (the review's fold): the archived change
+   `2026-12-16-fix-deps-npm-web-2026-12-16` (its proposal and tasks: 0 on the
+   probe's `goto` under Chromium 1248, 5 under Chromium 160; the events
+   stream's designed close, the old harness's one reported cancel), the
+   ledger's Dec 16 beats, and `isDesignedAbort`'s own comment.
 2. **ADD** after the controls sentence: the positive control and its
    exactness line (item 6).
 3. **ADD** one scenario: `A cancelled API request is exempt, and only by its

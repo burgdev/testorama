@@ -59,7 +59,7 @@ spec content, carried verbatim in the proposal.
   (`isDesignedAbort`, by failure kind)"; `settings-filter-group-membership` →
   "network failures except a cancellation (`isDesignedAbort`, by failure
   kind)". `grep -rn "designed client-close" web/tests/`: 0 after.
-- [x] 2.4 Item 4 — the delta, through the rooted assembler (section 5).
+- [x] 2.4 Item 4 — the delta, through the rooted assembler (task 6.3).
 - [x] 2.5 Item 5 — the CodeQL paragraph: "were dismissed by the owner in the
   Code scanning UI as **False positive** on 2026-12-16 (alerts 48–53)".
 - [x] 2.6 Item 6 — the positive control (`fetchGuard.e2e.ts`, third cell): a
@@ -154,7 +154,8 @@ spec content, carried verbatim in the proposal.
   the allowlist`, exit 0, with the new reason (`14-sec-licenses.log`).
 - [x] 6.3 The rooted assembler (`micro-1216-logs/build-deltas.py`, not
   committed; adapted from the deps lane's): `--check --root` rc 0 —
-  `main 263 words -> delta 444 words; declared replaced 1 span(s), 62 words;
+  `main 263 words -> delta 444 words as the lane built it, 355 after the
+  review's fold; declared replaced 1 span(s), 62 words;
   lost runs 0, lost words 0`, the replaced sentence printed verbatim
   (`08-deltas-check.log`). A word diff of the two blocks: every `replace`
   inside the declared sentence; two `insert`s, the pure additions.

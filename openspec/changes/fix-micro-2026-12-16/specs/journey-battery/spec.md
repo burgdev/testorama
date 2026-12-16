@@ -12,15 +12,7 @@ request, an unresolved name), or a page error. A CANCELLED request —
 `net::ERR_ABORTED`, the text Chromium gives a client-side cancellation (by
 its construction: a navigation's cancel of what was still in flight, an
 `AbortController`, a teardown — any method, any URL) — SHALL NOT count: it
-is not a server or network failure. The law is stated by kind on what the
-probes measured (fix-deps-npm-web-2026-12-16): under Chromium 1248
-(Playwright 1.64) a navigation's cancels never reached `requestfailed` (0 on
-the probe's `goto`), and the one cancel the old harness did report — the
-events stream's designed close — was exempted by its URL; under Chromium 160
-(Playwright 1.66) the navigation's cancels are reported (5 on the same
-`goto`). An `AbortController`'s cancellation rests on the text's meaning,
-Chromium's construction: this battery's probes measured navigation cancels
-and the events stream's designed close, never an `AbortController`'s. The
+is not a server or network failure. The
 exemption SHALL match that full text and nothing else, and SHALL be
 pinned by negative controls that stage a refused and a failed request and
 read the guard's list by name (`fetchGuard.e2e.ts`).
