@@ -276,3 +276,45 @@ no product code — `web/src` is byte-identical to the parent).
 - [x] 9.9 Gates on the final tree: `dev web test` exit 0 (326 / 5404,
   eslint 0 errors, `50-`); `dev lint` once at the end; `./devtool
   typos`; the vocabulary gate; `openspec validate --strict`.
+
+## 10. Fix round 3 (the master's ruling: hold Playwright, land the rest)
+
+- [x] 10.1 `web/package.json`: `@playwright/test` back to the base's
+  exact `^1.64.1`; the lock regenerated from the BASE lock with the
+  current `package.json` (a plain install would have kept 1.66.0 — the
+  range is satisfied) so the family sits as `main` has it:
+  `@playwright/test@1.64.1`, `playwright@1.64.1`, `playwright-core@1.64.1`,
+  `@axe-core/playwright@4.14.1(playwright-core@1.64.1)`; frozen install
+  passes (`72-`, `73-`, `final3-pnpm-lock.yaml`). Two dev-side
+  consequences named in the proposal (`eslint-scope@9.1.2` kept for
+  `vue-eslint-parser`'s edge; `d3-path@3.1.0` reused beside the newer
+  one — the notice counts 282).
+- [x] 10.2 Nineteen of #10's twenty updates land; the held one and the
+  matrix as its reason are in the proposal, the lane's lines quoted.
+- [x] 10.3 The proof on the final tip: `dev web test` 326 / 5404, eslint
+  0 errors (`80-`); `dev web build` — 282 package versions, 597346
+  bytes, 202 assets bannered, 218 embedded (`81-`); the Go pin `--- PASS:
+  TestUIThirdPartyNotices (5.51s)` (`82-`); `just _sec-licenses` exit 0
+  (`83-`).
+- [x] 10.4 THE WHOLE BATTERY, TWICE, the old harness, clean before and
+  after, port 8961, pids recorded: RUN 1 **506 — 502 passed, 0 failed, 4
+  skipped** (`90-`); RUN 2 **506 — 502 passed, 0 failed, 4 skipped**
+  (`91-`); both controls green in both; every formerly flaky cell green
+  in both.
+- [x] 10.5 Five times each alone, the old harness: `ds-runs-live` 15 / 0
+  (`93-focus-oldharness-ds-runs-live-x5.log`);
+  `attach-picker-popover-390` 10 / 0
+  (`93-focus-oldharness-attach-picker-popover-390-x5.log`).
+- [x] 10.6 The spec: the guard's law as an ADDED `journey-battery`
+  requirement, `The fetch guard judges a failure by its kind` (263
+  words, two scenarios), through the rooted assembler, verified absent
+  from the main spec; `--check --root` rc 0, 0 lost words; `openspec
+  validate --strict`. Round 2's "no delta owed" corrected in the
+  proposal.
+- [x] 10.7 The queued change `fix-report-deeplink-selection-race`
+  written as the ledger will carry it (eight lines: what, diagnosis,
+  the matrix, the reproducer, the user-facing fact that it predates this
+  change, the options, the Playwright move riding on the product fix,
+  the records) — in the proposal, for the master's ledger.
+- [x] 10.8 Gates on the final tree: `dev lint` once at the end;
+  `./devtool typos`; the vocabulary gate.
