@@ -286,28 +286,62 @@ rebuild (its `labeled` event fires the workflow again).
   main, which have no PR to resolve labels from).
 - **Unprivileged UI image** (`openspec fix-image-hardening-2026-12-16`):
   `docker/Dockerfile.ui`'s final stage is nginx's own unprivileged build
-  (`nginxinc/nginx-unprivileged:1.28-alpine`, `USER 101`): the entrypoint
-  script, `nginx -t`, the master and the workers never run as root, the
-  listen port is 8080 (the compose examples map `8090:8080`), and the
-  image's only writes are the installed variant
-  (`/etc/nginx/conf.d/default.conf`) and `/tmp/testorama/env.js`. The
-  proof, on a running container: `docker exec <ui> ps -o pid,user,comm`
-  lists every nginx process as `nginx`.
-- **Server base digest:** `Dockerfile` and `Dockerfile.srv` pin
-  `gcr.io/distroless/static-debian12:nonroot` by digest, the same line
-  in both. distroless removed its debian12 builds on 2026-09-10
+  (the numbered `nginxinc/nginx-unprivileged:1.30-alpine`, pinned by
+  digest — below; `USER 101`): the entrypoint script, `nginx -t`, the
+  master and the workers never run as root, the listen port is 8080
+  (the compose examples map `8090:8080`), and the image's only writes
+  are the installed variant (`/etc/nginx/conf.d/default.conf`) and
+  `/tmp/testorama/env.js`. The proof, on a running container:
+  `docker exec <ui> ps -o pid,user,comm` lists every nginx process as
+  `nginx`.
+- **Base digests, and the re-pin procedure:** every final-stage base is
+  pinned by its multi-arch index digest — `gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87…`
+  in `Dockerfile` and `Dockerfile.srv` (the same line in both), and
+  `nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4…` in
+  `docker/Dockerfile.ui` (the `nginx-check` stage and the final stage
+  take the same line). History, so the rule is not re-learned: the two
+  server images sat on `static-debian12:nonroot@sha256:afa5c872…` until
+  2026-12-16, and distroless removed its debian12 builds on 2026-09-10
   (`GoogleContainerTools/distroless` commit `3833bee1`, PR #2156), so
-  the tag is frozen at `sha256:afa5c872…` and the Dec 15 Trivy
-  advisories on it (ca-certificates `DLA-4845-1`; tzdata `DLA-4792-1`,
-  `DLA-4854-1`, `DLA-4867-1`) have no fix on that line: the move to
-  `static-debian13:nonroot` is queued for the owner's ruling
-  (`openspec/changes/fix-image-hardening-2026-12-16`). The re-pin
-  procedure, for that move and every later bump:
-  `docker buildx imagetools inspect gcr.io/distroless/static-debian13:nonroot`
-  prints the multi-arch index digest — paste the same
-  `image:tag@sha256:…` into both Dockerfiles, then
-  `trivy image --scanners vuln --pkg-types os --platform linux/amd64 <image>`
-  (and `linux/arm64`) on the built images reads zero OS advisories.
+  that tag is frozen with four unfixable advisories (ca-certificates
+  `DLA-4845-1`; tzdata `DLA-4792-1`, `DLA-4854-1`, `DLA-4867-1`) — the
+  move to the supported line was the owner's ruling of that day
+  (`openspec/changes/fix-image-hardening-2026-12-16`). The UI base is a
+  NUMBERED tag, never the floating `stable-alpine` and never `latest`
+  (the same digest under three names on 2026-12-16: `1.30.6-alpine`,
+  `1.30-alpine`, `stable-alpine`). The re-pin procedure, for every bump:
+  1. `docker buildx imagetools inspect <image:tag>` prints the index
+     digest (`Digest:` at the top, the per-arch children below it);
+  2. paste the same `image:tag@sha256:…` into every Dockerfile that
+     names the base (both server files; both UI stages);
+  3. rebuild the images and read the count:
+     `trivy image --scanners vuln --pkg-types os --platform linux/amd64 <image>`
+     (and `linux/arm64`, and the base by its digest) — zero OS
+     advisories on the two server images; the UI base's count is the
+     Alpine repo's (120 on 2026-12-16: nginx 16, curl/libcurl 48), which
+     the zero-`RUN` final stage cannot `apk upgrade` away, so the pin
+     is re-resolved instead.
+  Dependabot's docker ecosystem watches `/` alone (the two server
+  Dockerfiles); the UI base is re-pinned by hand, by this procedure.
+- **The in-image health checks** (`HEALTHCHECK` in all three
+  Dockerfiles; `docker run`, Compose and Swarm run it — Kubernetes
+  ignores it and uses its own probes):
+  `--interval=30s --timeout=5s --start-period=10s --start-interval=1s --retries=3`.
+  The start period covers a server that binds in under two seconds
+  five times over; the 1s start interval makes `docker ps` read
+  `(healthy)` within a second or two (and a compose
+  `depends_on: condition: service_healthy` unblocks as fast); the 5s
+  timeout sits above the check's own 3s budget so the check exits with
+  its own line; three failures past the start period mark a container
+  `(unhealthy)`. The two server images run the binary itself —
+  `testorama healthcheck` / `testo-server healthcheck`
+  (`internal/healthcheck`: one GET to the configured listener's
+  `/healthz`, exit 0 on 200, 1 otherwise; distroless has no curl); the
+  UI image runs busybox `wget` against its own `location = /healthz`
+  (both nginx variants; the body must read `ok`, so a missing location
+  cannot hide behind the SPA fallback). Liveness only: `/readyz` is the
+  platform's readiness probe. Change the cadence in the three
+  Dockerfiles together.
 
 ### `BUILD:cli` — binary snapshot builds
 

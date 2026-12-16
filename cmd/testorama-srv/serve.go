@@ -37,6 +37,7 @@ import (
 	"github.com/burgdev/testorama/internal/commands"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/healthcheck"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/ops"
@@ -109,19 +110,10 @@ func serve(args []string) error {
 	// Address resolution: --addr > TESTORAMA_ADDR > the platform's PORT
 	// (Scaleway/Cloud Run inject it; the container contract is
 	// 0.0.0.0:$PORT) > the config default (loopback, kernel-picked port —
-	// safe local dev). PORT applies only when the operator configured no
-	// address at all.
-	listen := *addr
-	if listen == "" {
-		listen = cfg.Addr
-	}
-	if listen == config.Defaults().Addr {
-		if port := strings.TrimSpace(os.Getenv("PORT")); port != "" {
-			if n, perr := strconv.Atoi(port); perr != nil || n < 1 || n > 65535 {
-				return fmt.Errorf("PORT must be a TCP port number, got %q", port)
-			}
-			listen = net.JoinHostPort("0.0.0.0", port)
-		}
+	// safe local dev). One law for serve and the healthcheck arm.
+	listen, err := resolveListen(cfg, *addr)
+	if err != nil {
+		return err
 	}
 	cfg.Addr = listen
 	if *insecure {
@@ -262,6 +254,48 @@ func serve(args []string) error {
 		srv.Close()
 	}
 	return nil
+}
+
+// resolveListen is the flavor's one address law, shared by serve and its
+// healthcheck arm: --addr (flagAddr) > TESTORAMA_ADDR (cfg.Addr) > the
+// platform's PORT (Scaleway/Cloud Run inject it; the container contract
+// is 0.0.0.0:$PORT) > the config default (loopback, kernel-picked
+// port). PORT applies only when the operator configured no address at
+// all — the same precedence serve has always bound by.
+func resolveListen(cfg *config.Config, flagAddr string) (string, error) {
+	listen := flagAddr
+	if listen == "" {
+		listen = cfg.Addr
+	}
+	if listen == config.Defaults().Addr {
+		if port := strings.TrimSpace(os.Getenv("PORT")); port != "" {
+			if n, perr := strconv.Atoi(port); perr != nil || n < 1 || n > 65535 {
+				return "", fmt.Errorf("PORT must be a TCP port number, got %q", port)
+			}
+			listen = net.JoinHostPort("0.0.0.0", port)
+		}
+	}
+	return listen, nil
+}
+
+// healthcheckCommand is the container HEALTHCHECK's client half (openspec
+// fix-image-hardening-2026-12-16): the shell-less image has no curl, so
+// the binary dials its own /healthz listener on the address serve binds
+// by the same law (env-only config; TESTORAMA_ADDR, else PORT, else the
+// config default — `serve --addr` is invisible here, so its value is
+// repeated as `healthcheck --addr`). Liveness only; this flavor binds
+// before the pool exists, so the listener answers /healthz from its
+// first microsecond. Exit 0 on 200, 1 otherwise, 2 on a usage error.
+func healthcheckCommand(args []string) error {
+	cfg, err := config.FromEnvOnly()
+	if err != nil {
+		return err
+	}
+	listen, err := resolveListen(cfg, "")
+	if err != nil {
+		return err
+	}
+	return healthcheck.Command(context.Background(), "testo-server", args, healthcheck.Target{Addr: listen}, os.Stdout, os.Stderr)
 }
 
 // bootHandler is the pre-init answer: healthz is live from the first

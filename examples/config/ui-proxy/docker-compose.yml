@@ -44,7 +44,10 @@ services:
       context: ../../..
       dockerfile: docker/Dockerfile.ui
     depends_on:
-      - testorama
+      testorama:
+        # the server image's own HEALTHCHECK (testorama healthcheck →
+        # /healthz): the proxy's upstream answers before nginx starts
+        condition: service_healthy
     environment:
       TESTORAMA_UI_MODE: proxy
       TESTORAMA_UI_UPSTREAM: http://testorama:8080

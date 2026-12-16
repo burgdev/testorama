@@ -1,15 +1,17 @@
 # Tasks: fix-image-hardening-2026-12-16
 
 THE LAWS: private clone at `~/.tmp-ci/image-hardening-1216` on branch
-`fix-image-hardening-2026-12-16` from `50234c9b` (that commit is `main`;
-the change contains only its own files on top of it); the worktree
-READ-ONLY; logs under `~/.tmp-ci/image-hardening-1216-logs/`;
-`TMPDIR=~/.tmp-ci`; another lane owns `web/package.json`,
-`web/pnpm-lock.yaml` and `web/tests/defectCompareGroups.spec.ts` —
-untouched (the diff under `web/` is empty). The brief's words are spec
-content, carried verbatim in the proposal. Zero Go, zero `web/src`; the
-zone is `docker/`, the two UI compose examples, `DEVELOPMENT.md`,
-`docs-site/docs/self-hosting/reverse-proxy.md` and the change folder.
+`fix-image-hardening-2026-12-16` from `50234c9b` (the change contains
+only its own files on top of it; the fix round merged `main` `0c43f65d`
+first — PRs #14 and #15 — a clean merge); the worktree READ-ONLY; logs
+under `~/.tmp-ci/image-hardening-1216-logs/` (the fix round's files are
+numbered from `26-`); `TMPDIR=~/.tmp-ci`. The brief's words are spec
+content, carried verbatim in the proposal. The zone: `docker/`, the two
+UI compose examples, `DEVELOPMENT.md`, the self-hosting docs, the change
+folder, and — since the fix round — the `healthcheck` subcommand's Go
+files (`internal/healthcheck/`, `internal/commands/full/healthcheck.go`,
+`cmd/testorama/main.go`, `cmd/testorama-srv/{main,serve}.go` and their
+tests). Zero `web/src`, zero migration.
 
 ## 1. The findings, reproduced before any edit (`50234c9b`)
 
@@ -18,19 +20,19 @@ zone is `docker/`, the two UI compose examples, `DEVELOPMENT.md`,
 
 ## 2. The UI image: unprivileged from start to finish
 
-- [x] 2.1 `docker/Dockerfile.ui`: the final stage is `nginxinc/nginx-unprivileged:1.28-alpine` (multi-arch: amd64, arm64, arm/v7, 386, ppc64le, riscv64, s390x), with `USER 101` and `EXPOSE 8080` stated; the `nginx-check` ship-check stage moves to the same base; the installed default variant is `COPY --chown=101:101`; zero `RUN` in the final stage; the header documents the arrangement.
+- [x] 2.1 `docker/Dockerfile.ui`: the final stage is nginx's own unprivileged build (the first round: `nginxinc/nginx-unprivileged:1.28-alpine`; the fix round: the numbered `1.30-alpine`, pinned by digest — 8.2), with `USER 101` and `EXPOSE 8080` stated; the `nginx-check` ship-check stage takes the same base; the installed default variant is `COPY --chown=101:101`; zero `RUN` in the final stage; the header documents the arrangement.
 - [x] 2.2 `docker/nginx-default.conf`, `docker/nginx-proxy.conf`: `listen 80; listen [::]:80;` → `listen 8080; listen [::]:8080;`; the exact `location = /env.js` blocks serve `root /tmp/testorama;`. The CSP strings are byte-identical (the `web/tests/security` readers and the justfile's CSP lint read them).
 - [x] 2.3 `docker/ui-init.sh`: the proxy variant is substituted straight into `/etc/nginx/conf.d/default.conf` (the template keeps its placeholder); the runtime `env.js` is generated from the bundle's pristine template into `/tmp/testorama/env.js` at every start; the fail-fast checks and `nginx -t` unchanged.
 - [x] 2.4 `examples/config/ui-proxy/docker-compose.yml`, `examples/config/ui-split/docker-compose.yml`: `"8090:80"` → `"8090:8080"` (host port unchanged).
 - [x] 2.5 Docs: `docs-site/docs/self-hosting/reverse-proxy.md` gains the image's user and port (the compose `ui` block it embeds carries the new mapping); `DEVELOPMENT.md` `BUILD:docker` records the unprivileged image and the server-base facts with the re-pin procedure. Read and left true: `README.md`, the demo recipes, `examples/config/*/README.md` ("UI on :8090" is the host port).
 
-## 3. The server base: BLOCKED (ruling 3) — no digest moves
+## 3. The server base: the evidence, then the move (ruling 1)
 
-- [x] 3.1 `docker buildx imagetools inspect gcr.io/distroless/static-debian12:nonroot` → `sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab`, the digest both Dockerfiles already pin (since `497a4f23`, 2026-10-31); the registry's `Docker-Content-Digest` header for the tag agrees (`digests/imagetools-nonroot.txt`). Old digest = new digest.
-- [x] 3.2 The cause, read at the source: distroless commit `3833bee1` "Remove debian12 builds" (PR #2156, merged 2026-09-10) deleted the bookworm locks and every debian12 target; `SUPPORT_POLICY.md` lists Debian 13 alone; the newest commit with a `static-debian12` tag is `b105d385` (2026-09-10). The four DLAs were announced 2026-09-23 to 2026-10-29 — after the freeze. `Dockerfile` and `Dockerfile.srv` are not touched by this change.
-- [x] 3.3 The debian13 candidate resolved and scanned for the ruling: `gcr.io/distroless/static-debian13:nonroot` → `sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5`; `ca-certificates 20250419+deb13u1`, `tzdata 2026f`, 0 OS advisories on amd64 and arm64 (`digests/imagetools-debian13-nonroot.txt`, `scans/debian13-*.json`).
+- [x] 3.1 `docker buildx imagetools inspect gcr.io/distroless/static-debian12:nonroot` → `sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab`, the digest both Dockerfiles already pinned (since `497a4f23`, 2026-10-31); the registry's `Docker-Content-Digest` header for the tag agrees (`digests/imagetools-nonroot.txt`). Old digest = new digest.
+- [x] 3.2 The cause, read at the source: distroless commit `3833bee1` "Remove debian12 builds" (PR #2156, merged 2026-09-10) deleted the bookworm locks and every debian12 target; `SUPPORT_POLICY.md` lists Debian 13 alone; the newest commit with a `static-debian12` tag is `b105d385` (2026-09-10). The four DLAs were announced 2026-09-23 to 2026-10-29 — after the freeze.
+- [x] 3.3 The debian13 candidate resolved and scanned: `gcr.io/distroless/static-debian13:nonroot` → `sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5`; `ca-certificates 20250419+deb13u1`, `tzdata 2026f`, 0 OS advisories on amd64 and arm64 (`digests/imagetools-debian13-nonroot.txt`, `scans/debian13-*.json`).
 
-## 4. The proofs — the three images built and run (`proof.sh`, `proof-iter-SUMMARY.txt`)
+## 4. The first round's proofs — the three images built and run (`proof.sh`, `proof-iter-SUMMARY.txt`)
 
 - [x] 4.1 Builds under `scripts/compile-slot.sh`, the master's helper's commands: `build server rc=0 350s size=73142874`, `build srv rc=0 85s size=55976538`, the UI image `rc=0 181s size=60081500` on its first build (`iter-build-ui.log`); `version server: v0.1.0-alpha.1-iter`, `version srv: v0.1.0-alpha.1-iter`.
 - [x] 4.2 The UI container's processes: `docker exec ih-iter-ui ps -o pid,user,comm` — `1 nginx nginx`, `49 nginx nginx`, `50 nginx nginx` …; the host's view `docker top -o pid,uid,gid,comm`: `21 uid/gid 101:101 nginx`; `processes NOT running as nginx inside the container: 0`; `root-owned nginx processes in the container (expect 0): 0`; `docker exec id`: `uid=101(nginx) gid=101(nginx)`.
@@ -39,23 +41,75 @@ zone is `docker/`, the two UI compose examples, `DEVELOPMENT.md`,
 - [x] 4.5 The proxy variant with the server image as its upstream: `GET / -> 200 ; GET /env.js -> 200 ; GET /api/v1/health through the proxy to the server -> 200`; `proxy_pass http://ih-iter-server:8080;`; `template placeholders kept: 2`; `processes not nginx (expect 0): 0`.
 - [x] 4.6 Fail-fast kept: `TESTORAMA_API_URL=not-a-url` → `testorama-ui: TESTORAMA_API_URL must be an absolute http(s) URL (or empty = same-origin), got 'not-a-url'`, `rc=1`.
 - [x] 4.7 Both server images to an OK `/healthz`: the server (sqlite on `--tmpfs /data:uid=65532,gid=65532`) — `{"status":"ok"}` `[200]`, `/readyz` `[200]`, the process `65532:65532 testorama`; the serverless flavor (Postgres 17 on a docker network, `PORT=8080`) — `{"status":"ok"}` `[200]`, the process `65532:65532 testo-server`, `/readyz` `[503] migrations-behind-binary` (the flavor's documented posture: migrations run in `jobs`).
-- [x] 4.8 The config scan after: `trivy config .` — `docker/Dockerfile.ui: Tests: 27 (SUCCESSES: 26, FAILURES: 1)`, `DS-0026 (LOW)` alone; `DS-0002` gone; no new finding (`after/config-after.txt`).
+- [x] 4.8 The config scan after the first round: `trivy config .` — `docker/Dockerfile.ui: Tests: 27 (SUCCESSES: 26, FAILURES: 1)`, `DS-0026 (LOW)` alone; `DS-0002` gone (`after/config-after.txt`).
 
-## 5. The gates
+## 5. The first round's gates
 
 - [x] 5.1 The rooted assembler `~/.tmp-ci/image-hardening-1216-logs/build-deltas.py` (not committed): `--check --root` exit 0, zero `CHECK FAILED`, `TOTAL replaced words (declared): 6`, `TOTAL lost words: 0` (370 words in, 474 out; `deltas-check.log`).
 - [x] 5.2 `openspec validate fix-image-hardening-2026-12-16 --strict`: "Change 'fix-image-hardening-2026-12-16' is valid"; `--all --strict`: "Totals: 30 passed, 0 failed (30 items)" (`gate-validate.log`, `gate-validate-all.log`).
 - [x] 5.3 `bash scripts/check-vocabulary.sh`: "vocab: OK — 3169 files walked, no stray L-word outside the 41 allowlisted legitimate uses" (`gate-vocab.log`).
 - [x] 5.4 `./devtool typos`: "typos: OK — 2 at or under the dictionary's recorded count 2" (the two pre-existing: `web/src/views/TestRunReportView.vue:7079`, `web/tests/navRailRound3.spec.ts:6`) (`gate-typos.log`).
-- [x] 5.5 A18: `git diff --cached --stat -- web/src` empty; zero Go, zero migration; `./devtool lint` not run — no Go file changes, so its verdict cannot move.
+- [x] 5.5 A18: `git diff --cached --stat -- web/src` empty; zero Go, zero migration; `./devtool lint` not run — no Go file changes in the first round.
 
-## 6. The rulings
+## 6. The first round's rulings — resolved by the owner on Dec 16
 
-- [x] 6.1 Ruling 1, HEALTHCHECK (`DS-0026` × 3): the owner's decision, queued with both options and their costs (proposal, Ruling 1); none added.
-- [x] 6.2 Ruling 2, the delta: `ci-release :: Container image` changes its letter in three declared places (the UI image's final base, twice; the metadata clause) and gains ONE scenario, `The UI image runs unprivileged from start to finish`; the sentences read are quoted in the proposal. `security`'s `Nightly finding` was read and does not bind the images.
-- [x] 6.3 Ruling 3, the server base: BLOCKED with the evidence — the `static-debian12` tag is frozen upstream at the digest already pinned; the debian13 move (digest `sha256:8ce6dd87…`, 0 OS advisories) is the owner's decision; `DEVELOPMENT.md` carries the facts and the procedure.
+- [x] 6.1 Ruling 3 (HEALTHCHECK, `DS-0026` × 3): queued by the first round; the owner's "3. what is better? Both?" → both, split by tool (section 8).
+- [x] 6.2 Ruling 2 (the delta): `ci-release :: Container image` changed its letter in three declared places and gained ONE scenario, `The UI image runs unprivileged from start to finish`; the fix round re-cuts it in two declared places and adds a second scenario (8.4).
+- [x] 6.3 Ruling 1 (the server base): BLOCKED by the first round with the evidence; the owner's "1. yes" → the debian13 move (8.1).
 
-## 7. The clone's commit
+## 7. The first round's commit
 
-- [x] 7.1 One commit by strict pathspec on `fix-image-hardening-2026-12-16` as `tbxy-agent[bot] <336722940+tbxy-agent[bot]@users.noreply.github.com>`, parent `50234c9b`; no other branch touched; the worktree untouched.
-- [ ] 7.2 Park for the reviews (A10: code review; no UI review — no pixel moves) and the master's landing.
+- [x] 7.1 One commit by strict pathspec on `fix-image-hardening-2026-12-16` as `tbxy-agent[bot] <336722940+tbxy-agent[bot]@users.noreply.github.com>`, parent `50234c9b` (`646960d2`), then the reviewer's seven verbatim-trivial folds (`c4a291e4`); no other branch touched; the worktree untouched.
+- [x] 7.2 Parked for the reviews (A10: code review; no UI review — no pixel moves).
+
+## 8. The fix round — the owner's rulings applied (Dec 16)
+
+- [x] 8.0 `main` `0c43f65d` (PR #14 the web dependencies and the licence notice in the web build; PR #15) merged into the branch first: a clean merge (`a7f7f7eb`, parents `c4a291e4` and `0c43f65d`; `DEVELOPMENT.md` auto-merged with both sides intact). The owner's words carried verbatim in the proposal, inside the dictionary's owner-quote window.
+- [x] 8.1 Ruling 1 — `Dockerfile` and `Dockerfile.srv`: `FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5` — the digest re-resolved live with `docker buildx imagetools inspect` and confirmed unchanged from the first round's (`digests-r2/debian13-nonroot.txt`).
+- [x] 8.2 Ruling 2 — `docker/Dockerfile.ui`: both stages on `nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03` (the numbered tag resolved live; `1.30.6-alpine`, `1.30-alpine` and `stable-alpine` are one digest today; the NUMBERED name is pinned, never `stable-alpine`, never `latest`; `digests-r2/nginx-unpriv-1.30-alpine.txt`).
+- [x] 8.3 Ruling 3 — `HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --start-interval=1s --retries=3` in all three Dockerfiles: the servers `CMD ["/usr/local/bin/testorama", "healthcheck"]` / `["/usr/local/bin/testo-server", "healthcheck"]`, the UI `CMD ["sh", "-c", "wget -q -O - http://127.0.0.1:8080/healthz | grep -qx ok"]`; the numbers and their reasons in the design (D3).
+- [x] 8.4 The delta re-cut by the rooted assembler: two declared spans (the final-stage clause with all three bases, the digest rule, `HEALTHCHECK` in the metadata clause and the HEALTHCHECK law; the arm64 base) and two appended scenarios; `--check --root` exit 0, `TOTAL replaced words (declared): 8`, `TOTAL lost words: 0` (370 in, 705 out; `35-deltas-check.log`).
+- [x] 8.5 Ruling 4 — not this change (the vendored Allure Report moves in its own change): recorded in the proposal's queue notes.
+
+## 9. The `healthcheck` subcommand
+
+- [x] 9.1 `internal/healthcheck/healthcheck.go`: `Target{Addr, TLS}` + `URL()` (a wildcard bind dialed through its loopback; the config default's port 0 refused with `TESTORAMA_ADDR` named), `Check(ctx, target, timeout)` (one GET, no proxy from the environment, no kept connection; nil on 200), `Command(ctx, prog, args, target, stdout, stderr)` (`--addr`, `--timeout` default 3 s; help 0; usage 2; pass 0 with one stdout line; failure 1).
+- [x] 9.2 `cmd/testorama`: `case "healthcheck"` → `full.Healthcheck` (`internal/commands/full/healthcheck.go`: `config.FromEnv()`, the TLS posture from `server.tls`); the arm exits without capturing (a probe's verdict is not a crash); the root help gains the block.
+- [x] 9.3 `cmd/testorama-srv`: `resolveListen` extracted from `serve` (the flavor's one address law: `--addr` > `TESTORAMA_ADDR` > `PORT` > the config default); `healthcheckCommand` shares it; `case "healthcheck"`; the root help gains the block; the package doc names the arm.
+- [x] 9.4 The unit test (`internal/healthcheck/healthcheck_test.go`): the address law (9 cases), 200-and-only-200 (204, 301, 503 fail; the request is `GET /healthz`), the failure causes (refused, budget, plain HTTP against a TLS listener), TLS without judging the certificate, and the command's contract (one stdout line on a pass, nothing on stdout on a failure, `--addr` override, the config default refused with the knob named, usage errors, help on stderr).
+- [x] 9.5 The wiring tests: `cmd/testorama/healthcheck_e2e_test.go` (`TestE2EHealthcheckArm`: the wildcard `TESTORAMA_ADDR` reaches the check, exit 0 / 1 / 2, the config default names the knob; `TestE2EHealthcheckFailureIsNeverCaptured`: a failing probe with the error plane wired reaches the DSN stub zero times); `cmd/testorama-srv/healthcheck_test.go` (`TestSrvHealthcheckArm`: `PORT` alone, `TESTORAMA_ADDR` over `PORT`, the default, a malformed `PORT`, usage, help).
+- [x] 9.6 The docs line: `docs-site/docs/self-hosting/monitoring.md` "Health checks" names the subcommand and its exit contract (10.1).
+
+## 10. The docs and the compose examples
+
+- [x] 10.1 `docs-site/docs/self-hosting/monitoring.md`: a "Health checks" section — the images' built-in checks (what each dials, interval, start period, timeout, retries), liveness-only, the platform probes (liveness `/healthz`, readiness `/readyz`, restart-on vs route-on), the fresh-database `/readyz` 503 until the first `jobs` pass, and the two probe forms (Kubernetes; Compose override).
+- [x] 10.2 `docs-site/docs/self-hosting/serverless.md`: one sentence on the image's own `HEALTHCHECK` (`PORT`) and the fresh-database `/readyz`, linking to the section.
+- [x] 10.3 `examples/config/ui-proxy/docker-compose.yml`: `ui` → `depends_on: testorama: condition: service_healthy` (the embedded block in `reverse-proxy.md` follows). `examples/config/ui-split/docker-compose.yml`: `api-edge` gains the condition; the static `ui` keeps start order only (commented why).
+- [x] 10.4 `DEVELOPMENT.md` `BUILD:docker`: the UI base named with its digest; "Base digests, and the re-pin procedure" (debian13; the numbered nginx tag; the digest rule for each: zero OS advisories on the server images, the UI base's count recorded and re-resolved; Dependabot's `/`-only watch); "The in-image health checks" (the numbers, the reasons, the two probes, change the three together).
+
+## 11. The proofs (the brief's d)
+
+Run on the working tree's images before the commit (`build3.sh`, `proof-r2.sh`, `mutants-r2.sh`; `32-iter-*`, `36-proof-r2iter.out`, `proof-r2iter-SUMMARY.txt`, `mutants-r2iter.txt`), then re-run on the committed tree — the committed-tree run is the handoff's record.
+
+- [x] 11.1 The three images built from the tree under `scripts/compile-slot.sh`: `build server rc=0 195s size=74001494`, `build ui rc=0 101s size=66903921`, `build srv rc=0 49s size=56245334` (`32-iter-build-*.log`); the committed tree's three are rebuilt cold (`--no-cache`).
+- [x] 11.2 `docker image inspect` shows each HEALTHCHECK config (`Interval 30s, Timeout 5s, StartPeriod 10s, StartInterval 1s, Retries 3`); `docker ps` reports `(healthy)` within the start period: the server 1.3 s, the serverless flavor 2.4 s, the UI 1.3 s, the UI proxy 1.3 s after the first start (`Up 2 seconds (healthy)`, `Up 1 second (healthy)`; every `FailingStreak` 0).
+- [x] 11.3 The UI image as uid 101 on 8080 (`docker exec id` → `uid=101(nginx)`; 21 nginx processes at `101:101`, 0 root-owned) with `/healthz` `[200] body='ok' cache-control='no-store' content-type='text/plain'`; both server images to `/healthz` `[200]`; the serverless flavor's `/readyz` `[503] migrations-behind-binary (version table unreadable)` → `docker exec … testo-server jobs` `rc=0 … "migrated": true` → `/readyz [200]`; the fat server's `/readyz [200]` from boot (its migrations run at boot).
+- [x] 11.4 The first review's four mutants still red (`mutants-r2iter.txt`): USER root — `docker exec id` → `uid=0(root)`, 1 root-owned nginx process; listen 80 — the build fails, `bind() to 0.0.0.0:80 failed (13: Permission denied)`; the env.js location removed — `/env.js` `cache-control='no-cache'` serving `apiUrl: '@@TESTORAMA_API_URL@@'`; one compose file at `8090:80` — `GET http://localhost:8090/` → curl `000 rc=56` (the unmutated compose from the same tree: `/`, `/healthz`, `/api/v1/health` all 200, and `up` logs `testorama-1 Healthy` before `ui-1 Started`).
+- [x] 11.5 Two new mutants red (`mutants-r2iter.txt`): the server's HEALTHCHECK pointing at a dead port (`--addr 127.0.0.1:9`) — `(unhealthy)` 68 s after start, `FailingStreak=3`, the probe line naming the refusal; the UI's `/healthz` location removed from both variants — `(unhealthy)` 68 s after start, while `curl /healthz` answers `200 text/html` (the SPA fallback).
+
+## 12. The scans (the brief's e)
+
+- [x] 12.1 `trivy image` on the debian13 base, amd64 and arm64: 0 OS advisories (`scans-r2/base-debian13-*.json`; `33-scan-bases.out`); on the built server images: 0 and 0 (`scans-r2/r2iter-server.json`, `r2iter-srv.json`).
+- [x] 12.2 `trivy image` on the UI base, both arches: 120 (5 CRITICAL, 28 HIGH, 30 MEDIUM, 57 LOW; nginx 16 — 4 CRITICAL, 2 HIGH, 10 MEDIUM) against the first round's 346 on `1.28-alpine` (`scans-r2/base-nginx-unpriv-1.30-*.json`); the built UI image carries the same 120 (`r2iter-ui.json`; it adds no package).
+- [x] 12.3 `trivy config .`: `DS-0002` and `DS-0026` gone from all three Dockerfiles — 0 misconfigurations (`after-r2/config-after-r2.txt`).
+
+## 13. The fix round's gates
+
+- [x] 13.1 `./devtool test` for the new subcommand (`just testf` under `scripts/compile-slot.sh`): the package (`27-test-healthcheck-pkg-v.log`: `TestTargetURL` 9 cases, `TestCheckPassesOnlyOn200` 4, `TestCheckFailures` 3, `TestCheckTLS`, `TestCommand`), the fat binary's wiring (`28-test-healthcheck-fat.log`), the serverless flavor's (`29-test-healthcheck-srv.log`) — all `ok`.
+- [x] 13.2 `./devtool typos` — 2, the dictionary's recorded count (`38-gate-typos.log`); `bash scripts/check-vocabulary.sh` — 3172 files walked, OK (`39-gate-vocab.log`); `openspec validate fix-image-hardening-2026-12-16 --strict` — valid (`40-gate-validate.log`), `--all --strict` — 30 passed (`41-gate-validate-all.log`); `dev lint` once, at the very end (the handoff's gate line).
+- [x] 13.3 A18: no pixel moves — `git diff --cached --stat -- web/src` empty (the `web/` changes on the branch are main's own, from PR #14).
+
+## 14. The fix round's commit
+
+- [x] 14.1 One commit by strict pathspec on `fix-image-hardening-2026-12-16` as `tbxy-agent[bot] <336722940+tbxy-agent[bot]@users.noreply.github.com>`, parent the merge `a7f7f7eb`; no other branch touched; the worktree untouched.
+- [ ] 14.2 Park (not archived): the change lands after the focused re-check.

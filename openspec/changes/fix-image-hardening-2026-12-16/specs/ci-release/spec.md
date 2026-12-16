@@ -17,13 +17,24 @@ cross-compile natively via `GOARCH=${TARGETARCH:-amd64}` (with
 `ARG TARGETARCH` and `ARG VERSION` declared after shared download/copy
 layers so `go mod download` runs once per build), the built web SPA
 bundle (`web/dist`) SHALL remain arch-independent with zero native
-binaries, and every final stage (`distroless/static-debian12:nonroot`
-and the multi-arch `nginxinc/nginx-unprivileged:1.28-alpine`) SHALL
-remain on the target platform with zero `RUN` instructions (base pull, `COPY` and
-image metadata — `LABEL`, `USER`, `EXPOSE` — only, including
-`COPY --chmod=0755` for `docker/ui-init.sh` and copying the
-validated configs from `nginx-check` so BuildKit always executes the
-`nginx -t` ship-check). Every CI multi-arch docker build job SHALL carry
+binaries, and every final stage — the two server images on
+`distroless/static-debian13:nonroot`, the UI image on the multi-arch
+`nginxinc/nginx-unprivileged:1.30-alpine`, each pinned by its
+multi-arch index digest — SHALL remain on the target platform with zero
+`RUN` instructions (base pull, `COPY` and image metadata — `LABEL`,
+`USER`, `EXPOSE`, `HEALTHCHECK` — only, including `COPY --chmod=0755`
+for `docker/ui-init.sh` and copying the validated configs from
+`nginx-check` so BuildKit always executes the `nginx -t` ship-check).
+Each of the three images SHALL carry a `HEALTHCHECK`: the two server
+images run the binary's own `healthcheck` subcommand (one GET to the
+listener `serve` binds, at `/healthz`; exit 0 on 200, 1 otherwise — the
+shell-less image has no curl), the UI image runs busybox `wget` against
+its own `location = /healthz` (200, a short body, `no-store`, in both
+nginx variants); the start period SHALL cover a server that binds in
+under two seconds, probed every second inside it; the check is a
+liveness check only (`/readyz` is the platform's readiness probe);
+`docker run`, Compose and Swarm run it, Kubernetes ignores it and points
+its own probes at the same endpoints. Every CI multi-arch docker build job SHALL carry
 an explicit `timeout-minutes` derived from measured native multi-arch
 build time times a named safety margin rather than the 360-minute
 GitHub Actions default: `timeout-minutes: 45` on `.github/workflows/docker.yml`'s
@@ -46,10 +57,10 @@ GitHub Actions default: `timeout-minutes: 45` on `.github/workflows/docker.yml`'
   via `GOARCH=${TARGETARCH:-amd64}`), the `linux/arm64` OCI manifests
   record `architecture: arm64` carrying genuine `ARM aarch64` static Go
   binaries (and the `linux/arm64/v8`
-  `nginxinc/nginx-unprivileged:1.28-alpine` base for the UI image), and
-  each CI docker job enforces its explicit `timeout-minutes` bound (`45m`
-  PR build-only, `50m` edge and release push) so any emulation regression
-  or registry hang fails red well below the 360-minute default
+  `nginxinc/nginx-unprivileged:1.30-alpine` base for the UI image), and each CI docker job enforces its explicit
+  `timeout-minutes` bound (`45m` PR build-only, `50m` edge and release
+  push) so any emulation regression or registry hang fails red well
+  below the 360-minute default
 
 #### Scenario: The UI image runs unprivileged from start to finish
 - **WHEN** the UI image (`docker/Dockerfile.ui`) starts in either
@@ -61,3 +72,15 @@ GitHub Actions default: `timeout-minutes: 45` on `.github/workflows/docker.yml`'
   stay read-only, so a restart re-derives the installed variant and
   `env.js` from them; and a URL value the SPA would silently ignore
   still stops the container
+
+#### Scenario: Every image reports its health
+- **WHEN** a container of any of the three images starts with its
+  listener configured (`TESTORAMA_ADDR`, or the platform's `PORT` for
+  `testorama-srv`)
+- **THEN** `docker ps` reports `(healthy)` within the start period (the
+  server binds in under two seconds) and `docker inspect` shows each
+  image's `HEALTHCHECK` configuration; `testorama healthcheck` and
+  `testo-server healthcheck` exit 0 on a 200 from `/healthz` and 1
+  otherwise; a check that cannot reach its listener — a dead port, a
+  UI image whose `/healthz` location is gone (the SPA fallback must not
+  answer for it) — turns its container `(unhealthy)`

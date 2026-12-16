@@ -32,11 +32,24 @@ RUN mkdir -p /src/cmd/testorama-srv/_overlay \
     -ldflags="-s -w -X github.com/burgdev/testorama/internal/version.Version=${VERSION}" \
     -o /out/testo-server ./cmd/testorama-srv
 
-# pinned digest, same as the main image; probes (healthz/readyz) are the
-# platform's job — no HEALTHCHECK in a shell-less image.
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+# The supported distroless line, pinned by digest — the same line as the
+# main image (openspec fix-image-hardening-2026-12-16; the re-pin
+# procedure is DEVELOPMENT.md's BUILD:docker).
+#
+# The in-image health check: the shell-less image has no curl, so the
+# binary is its own HTTP client — `testo-server healthcheck` dials the
+# listener serve binds (TESTORAMA_ADDR, else the platform's PORT) at
+# /healthz and exits 0 on 200, 1 otherwise. This flavor binds before
+# its pool exists (the fast-startup law), so the listener answers from
+# its first microsecond. Cadence as the main image's: a 10s start period
+# probed every second inside it, then every 30s; three failures after
+# the start period mark it unhealthy; the 5s timeout sits above the
+# check's own 3s budget. Kubernetes ignores HEALTHCHECK — platform probes
+# dial /healthz (liveness) and /readyz (readiness); docs/self-hosting/serverless/.
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=build /out/testo-server /usr/local/bin/testo-server
 USER nonroot
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --start-interval=1s --retries=3 CMD ["/usr/local/bin/testo-server", "healthcheck"]
 # No-arg invocation IS serve (the container-friendly default); platform
 # schedulers override the args to ["jobs"] for the maintenance pass.
 ENTRYPOINT ["/usr/local/bin/testo-server"]
