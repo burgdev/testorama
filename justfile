@@ -3002,9 +3002,17 @@ _sec-licenses:
         "BSD", "0BSD", "Unlicense", "CC0-1.0", "BlueOak-1.0.0", "PSF-2.0",
         "OFL-1.1", "MPL-2.0", "(MPL-2.0 OR Apache-2.0)",
     }
-    # name-level exceptions for licenses pnpm cannot classify from metadata
+    # NAME-level exceptions, each with its written reason. Two classes,
+    # both owner-approved, never a blanket pass on a licence string:
+    #  (a) a licence pnpm cannot classify from metadata (khroma: MIT per
+    #      its repository LICENSE);
+    #  (b) a package the OWNER admitted under one arm of a dual licence,
+    #      used unmodified from npm, its notice shipped by the web build
+    #      (elkjs: EPL-2.0, fix-deps-npm-web-2026-12-16). The licence
+    #      string stays out of ALLOWED: any OTHER package under it reds.
     PKG_EXCEPTIONS = {
         "khroma": "MIT per its repository LICENSE; pnpm metadata declares none (echarts dep)",
+        "elkjs": "EPL-2.0 arm (EPL-2.0 OR GPL-3.0-or-later), used unmodified from npm via @allurereport/web-components; the owner's ruling of 2026-12-16 (fix-deps-npm-web-2026-12-16); the notice shipped by the web build at /third-party-notices.txt",
     }
     data = json.load(open(sys.argv[1]))
     bad = []
