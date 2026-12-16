@@ -25,6 +25,86 @@ filling its disk. Use `/healthz` + `/readyz` for container health
 checks; `readyz` also reports `migrations-behind-binary` drift (see
 [Upgrade](upgrade.md)).
 
+## Health checks
+
+The three container images carry a built-in `HEALTHCHECK`. It is what
+`docker run`, Compose and Swarm run; Kubernetes ignores `HEALTHCHECK`
+and uses its own probes against the same endpoints (below).
+
+| Image | The built-in check dials | Interval | Start period |
+| --- | --- | --- | --- |
+| `testorama` (server) | `testorama healthcheck`: one GET to the listener the server binds (`TESTORAMA_ADDR`) at `/healthz`; exit 0 on 200, 1 otherwise | 30s (every 1s inside the start period) | 10s |
+| `testorama-srv` | `testo-server healthcheck`: the same GET, on `TESTORAMA_ADDR` or the platform's `PORT` | 30s (every 1s inside the start period) | 10s |
+| `testorama-ui` | `wget http://127.0.0.1:8080/healthz` inside the container: the UI nginx's own liveness, never the API's | 30s (every 1s inside the start period) | 10s |
+
+Each check has a 5s timeout and marks the container `(unhealthy)` after
+three consecutive failures past the start period. The servers bind in
+under two seconds, so `docker ps` reads `(healthy)` within a second or
+two — and a Compose `depends_on: condition: service_healthy` unblocks
+its dependents as fast (the compose examples use it).
+
+The server image's check reads the server's own role and address the
+way `serve` does — the discovered `testorama.toml`, then the
+environment. A role that binds no HTTP listener (`TESTORAMA_ROLES=worker`)
+reads `(healthy)` without a dial: the check dials nothing, exits 0 and
+prints `no listener to probe in this role`. A wildcard address
+(`0.0.0.0`, `[::]`, an empty host) is probed on the loopback of its own
+family first and, when that probe gets no HTTP answer, on the other
+family's — a `[::]` bind stays `(healthy)` in a container without IPv6,
+and the pass line names the loopback that answered. Over TLS the
+listener is verified under a name taken from the certificate's DNS
+names and IP addresses alone — its first DNS name that is not a
+wildcard, else its first IP address, else its first wildcard DNS name —
+and a certificate naming none of these (a common name alone) fails the
+check before any dial, with the cause named: a common name is no
+verification name. Two spellings are invisible to the check, because the
+image's `HEALTHCHECK` runs the bare `testorama healthcheck`: a value
+given to `serve` as a flag (`serve --addr ADDR`) and a file pinned by
+`--config FILE` are the server's alone — repeat the flag on your own
+`HEALTHCHECK` (`testorama healthcheck --addr ADDR`, `testorama --config
+FILE healthcheck`) — and a `server.roles` edited in the file, discovered
+or pinned, is read by the server once at boot and by the check at every
+probe, so change the role with a restart.
+
+The built-in checks are **liveness only**. Readiness is the platform's
+probe, never the image's:
+
+- **Liveness** — `GET /healthz`: 200 from the first microsecond the
+  listener exists; no dependency is consulted. Restart on this one.
+- **Readiness** — `GET /readyz`: 200 only when the database answers,
+  storage is reachable and the schema is current; 503 with the failing
+  check named otherwise. Route traffic on this one; never restart on it.
+
+One consequence for the serverless image: it does not migrate at boot,
+so on a **fresh database `/readyz` answers 503** (`migrations-behind-binary`)
+until the first `testo-server jobs` pass has run the migrations —
+`/healthz` is 200 all along.
+
+```yaml
+# Kubernetes: the two probes the built-in HEALTHCHECK does not replace
+livenessProbe:
+  httpGet: { path: /healthz, port: 8080 }
+  periodSeconds: 10
+readinessProbe:
+  httpGet: { path: /readyz, port: 8080 }
+  periodSeconds: 10
+  failureThreshold: 3
+```
+
+```yaml
+# Compose: the image already carries this check; spell it out only to
+# change the cadence (the server image's own form; the UI image's runs
+# wget against /healthz)
+services:
+  testorama:
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/testorama", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+```
+
 ## Inspect uploads
 
 Every upload (zip, multipart, JSON) gets a batch id; the receipt

@@ -36,8 +36,25 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH:-amd64} go build -trimpath \
     -o /out/testorama ./cmd/testorama \
     && ln -s /usr/local/bin/testorama /out/testo
 
-# pinned digest; HEALTHCHECK deferred — K8s probes preferred (no shell in distroless)
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+# The supported distroless line, pinned by digest — the same line in
+# Dockerfile.srv (openspec fix-image-hardening-2026-12-16: the debian12
+# line is frozen upstream and its last advisories unfixable; the re-pin
+# procedure is DEVELOPMENT.md's BUILD:docker).
+#
+# The in-image health check: the shell-less image has no curl, so the
+# binary is its own HTTP client — `testorama healthcheck` dials the
+# listener serve binds (TESTORAMA_ADDR, the same config layers) at
+# /healthz and exits 0 on 200, 1 otherwise. The cadence suits a server
+# that binds in under two seconds: a 10s start period probed every
+# second inside it (docker ps reads (healthy) within seconds, and a
+# compose depends_on: service_healthy unblocks as fast), then every
+# 30s; three consecutive failures after the start period mark the
+# container unhealthy; the 5s timeout sits above the check's own 3s
+# budget, so it exits with its own line before the runtime kills it.
+# Kubernetes ignores HEALTHCHECK — its probes dial the same /healthz
+# (liveness) and /readyz (readiness); docs/self-hosting/monitoring/.
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=build /out/ /usr/local/bin/
 USER nonroot
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --start-interval=1s --retries=3 CMD ["/usr/local/bin/testorama", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/testorama"]

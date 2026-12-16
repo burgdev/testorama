@@ -38785,3 +38785,166 @@ too; (2) the banner is added after the asset names are hashed (`closeBundle`): a
 phantom report page view (analytics only); (4) the projects store does not dedupe `load()` in flight; (5) five MIT packages ship no licence
 file and the notice gives the identifier alone (the owner's call); with `semver` 7.8.5 (dev-only, MODERATE), the frame-rate probe, mermaid
 diagrams not rendering, and the image change HELD for the owner, all owned already.
+
+## Beat (15:16, Dec 16): THE OWNER's FOUR RULINGS ON THE IMAGES AND THE ORACLE; THE IMAGE FIX ROUND AND THE ORACLE SPEC OPENED; THE MICRO LANDED (PR #16, `main` `ad64bf40`); THE DOCS ARE NOT PUBLISHED (Pages never enabled; the README's link is dead)
+
+THE OWNER's WORDS (Dec 16, verbatim), asked four questions on the image change and the parity oracle; the owner answered \"1. yes\";
+the owner answered \"2. yes\"; the owner asked \"3. what is better? Both?\"; the owner answered \"4. yes\". Thereby: (1) the two server
+images MOVE to the Debian 13 base (pinned by digest); (2) the UI image moves to the nginx unprivileged 1.30 line; (3) health checks: the
+master's answer given (an in-image check is what `docker run`, Compose and Swarm use; Kubernetes ignores it and uses its own probes; BOTH,
+split by tool), applied as a HEALTHCHECK in all three images (the UI through busybox `wget` against a new `/healthz` location; the two
+server images, which have no shell, through a new `healthcheck` subcommand of the server binary) plus documented platform probes
+(liveness `/healthz`, readiness `/readyz`); (4) the vendored Allure Report MOVES with the components (its own change). THE LANES: the image
+fix round (`31ff1f7e`, in the author's clone at `c4a291e4`: the three bases, the health checks, the compose and docs, the change's spec
+updated, the proofs with `docker ps` healthy and six mutants; a focused re-check follows before the landing) and the oracle spec
+(`3c88cc43`, `spec-update-vendored-allure-report`: the target with the mapping evidence, the generators and the viewer's data contract,
+whose pixels re-baseline). THE MICRO `fix-micro-2026-12-16`: the lane's tip `94824d25` (the notice's preamble true and naming `elkjs`
+alone; seven comments; the delta's letter; the CodeQL paragraph; the third control); the review (`2f8c2ea1`, GLM-5.4, record
+`review-fix-micro-2026-12-16.prereview-glm54.md`): APPROVED-WITH-FOLDS (the letter is the law alone; its history stays in the archive,
+the ledger and the helper's comment: four verbatim-trivial folds applied `ad55b7bb`); the master's gates on the final tree green (5406
+passed; the build; the Go pin; the licence gate; lint 0 issues); archived `bfcba7e6`; PR #16: all four workflows green, MERGED as
+`ad64bf40` (tree equal to the PR tip's); the lane `824e30cb` archived at its landing, the reviewer at its verdict; the demo rebuilt and
+serving the corrected notice. `main`'s own full check on `372103c4` (the deep-link head) GREEN on all 21 jobs: the whole battery under
+Chromium 160 on a GitHub runner. THE DOCS: asked by the owner \"Is docu published to github?\": NO. The docs site (`docs-site/`, Docusaurus)
+is built as a CI gate and deployed to GitHub Pages by `release.yml`'s `docs` job for STABLE releases only (\"prerelease cuts do not churn
+the public site\"); GitHub Pages was never enabled on the repository (`has_pages: false`; the Pages API answers not found), and the README's
+Documentation link (`https://burgdev.github.io/testorama/`) returns GitHub's \"Site not found\". THE MASTER's RECOMMENDATION, awaiting the
+owner's word: (1) the owner enables Pages once (Settings, Pages, Source: GitHub Actions; the App cannot change repository settings);
+(2) a small change deploys the docs from `main` on every landing (the site tracks the edge images; stable releases keep deploying), which
+reverses the recorded stable-only ruling. QUEUED from this hour: a docs deploy change if the owner rules for it.
+
+## Beat (17:29, Dec 16): THE IMAGE CHANGE THROUGH THREE ROUNDS AND A RED PR (#17: two defects in the new code, fix round 3); THE ORACLE SPEC FIX-FIRST IN ROUND 1 AND IN ROUND 2; A PRIVACY FINDING TRUE TODAY (the embedded report opens a popup to trace.playwright.dev): `fix-awesome-trace-popup` SPECCED AND IN REVIEW
+
+THE IMAGE CHANGE (`fix-image-hardening-2026-12-16`): the fix round by the master's fresh lane `31ff1f7e` on the author's clone (the author
+`4ebd15ac` had closed on its own): Debian 13 by digest (`sha256:8ce6dd87...`, 0 OS advisories on both arches), `nginxinc/nginx-unprivileged:1.30-alpine`
+by digest (`sha256:f5116ed4...`, 120 advisories against 346 on the 1.28 build), the `healthcheck` subcommand (`internal/healthcheck`, wired in
+both binaries), `HEALTHCHECK` in the three images, the compose conditions, the docs, the spec. THE RE-CHECK (`1aa54b52`): FIX-FIRST: D1 the probe
+followed redirects (a 302 with a `Location` read healthy after two requests); D2 `--addr` unpinned on srv; S1 and S2 the letters; F1 to F3.
+Fix round 2 (`67ad8828`): `CheckRedirect` returning `ErrUseLastResponse`, the pin with a real `Location` (one request counted), the srv `--addr`
+pin. THE RE-CHECK ROUND 3 (`2449ce4c`): APPROVED (a second redirect mutant of its own proved the one-request pin live; the letters byte-identical
+to the record; `main` merged with one disjoint docs file). THE MASTER's LANDING: gates green on the merged tree (the Go packages, gofmt, lint,
+the assembler, validate, typos, vocab); the three images rebuilt from it; the UI and the server `(healthy)` in `docker ps` (the server 4 s after
+start, `healthcheck ok: GET /healthz 200`); archived `5d003768`; PR #17 (labels `type:feature`, `BUILD:docker`). ITS CI RED TWICE, both in the
+new code: `TestE2ENoFreePortServerBoot` (the standing port-law guard: the test helper `deadPort` did an inline listen-and-close outside the
+shared `freePort`), and `just _sec-semgrep` BLOCKING on `internal/healthcheck`: `InsecureSkipVerify: true` (the rule: test fixtures only, never
+production). THE MASTER's RULING: no exemption in production code: the probe verifies the listener against the server's OWN configured
+certificate (the leaf as its own root, `ServerName` from its SANs; a probe that cannot verify fails, never skips); `deadPort` uses the shared
+helper. Fix round 3 running (`31ff1f7e`). THE ORACLE SPEC (`update-vendored-allure-report`): ROUND 1 (`1436e7e2`): FIX-FIRST, nine logic
+defects and ten folds; sound: the target (Allure Report 3.34.1 from `@allurereport/plugin-awesome@3.34.1`'s `report.tar`: the rule \"the release
+that ships the app's components version\"), `main.css` optional, the brand binding by specificity (proven on the real build), the generators'
+additions; D1 THE LICENCE WORK IS IN THE CHANGE (the viewer embeds `elkjs` 0.9.3 by the tag's `yarn.lock`, not the web app's 0.12.2, with
+cytoscape, dagre and KaTeX and no notice file; a generated served notice, the gate's third leg over the embedded tree, pins); D2 nine hosts in
+the bytes, one of them `trace.playwright.dev`; `metrics.json` fetched on every load; the loader's reduced-motion guard; the re-baseline rule
+(anatomy re-pins, a moved fact is a ruling). THE FIX PASS (`3c88cc43`, `6943f0a2`): all applied; THREE RULINGS written for the owner's
+confirmation: the trace opener (TODAY's CSP does not block it: on the vendored 3.16.0 a click opens a popup to `trace.playwright.dev`, fourteen
+requests leave the browser; the blob step unproven either way; the cure is the CSP `sandbox` directive without `allow-popups`: `window.open`
+null, the viewer's own blocked dialog, zero requests; the cost: the footer's credit link no longer opens a tab; option B an opt-in allowance),
+the HTML attachment preview (already an empty 150 px band TODAY: our policy refuses the `blob:` frame; at 3.34.1 the document renders, its
+script inert: a deliberate difference, two options queued), the donut's success rate (ours stays). ROUND 2 (`2c669101`) running. THE PRIVACY
+FINDING closed ahead of the move: `fix-awesome-trace-popup` specced by the same lane (`2df02ecf`, from `main` `8f77fbee`): one enforcement
+point (`serveShell` in `internal/server/routes_reports.go`: every Awesome document; the nginx confs emit no policy on the mount), the
+directive appended, the `web-ui-reports` law (the embedded report SHALL NOT open a popup), the pin P10 with a control popup as its witness on
+every run (the counter context-scoped: the same click read 0 page-scoped and 15 context-scoped), five mutants; its round-1 review (`0d05d250`)
+running. LANES: `31ff1f7e`, `2c669101`, `0d05d250` running; none parked. AWAITING THE OWNER: the trace default (block, or opt-in); Pages
+enabled in Settings and the docs deploy from `main`.
+
+## Beat (18:28, Dec 16): THE IMAGE CHANGE LANDED (PR #17, `main` `05b01fc1`) AFTER FOUR REVIEW ROUNDS; THE ORACLE SPEC APPROVED WITH FOLDS IN ROUND 2 AND ONE NEW LOGIC DEFECT; THE POPUP SPEC's CURE RULED NARROWER; A CORRECTION ON TODAY's EXPOSURE (the bytes never leave; the page load does)
+
+THE IMAGE CHANGE: fix round 3 (`f5a5304a`): `InsecureSkipVerify` gone: the probe verifies the listener against the server's OWN configured
+certificate (`Target.TLSCertFile`, the leaf as its own root, `ServerName` by `certificateName`: the first non-wildcard DNS SAN, else the first
+IP SAN, else the CN; a file that cannot be read, carries no certificate or names nothing fails BEFORE the dial, exit 1); the posture resolved
+in ONE place (`tlsListenerOn`); `deadPort` through the shared `freePort`; `just _sec-semgrep` rc 0. THE RE-CHECK ROUND 4 (`d1e01bdc`):
+FIX-FIRST, test-only: two mutants survived every committed test (B2 an emptied `ServerName`, because the fixture's certificate carried the
+loopback IP SAN; W the TLS wiring dropped in `full.Healthcheck`); fix round 4 (`d4d816b4`): the fixture without the loopback SAN,
+`TestCheckTLSChainNamingOnlyTheHost` (a public-shape chain naming only the host), `TestE2EHealthcheckArmTLS` through the real binary (the
+reviewer's verified text byte for byte); B2, W, A, C and D each red at named lines; four verbatim-trivial folds. THE MASTER's LANDING on
+`4d432273` (main merged: the ledger alone since the base): the three Go packages whole, green (the fat binary 104 s); gofmt 0; semgrep 0
+findings; lint 0 issues; validate 29 / 29; typos; vocab; PR #17 green on all four workflows; MERGED as `05b01fc1` (tree equal to the PR
+tip's); the lane `31ff1f7e` archived at its landing; the demo rebuilt (`testorama healthcheck` present). THE NIGHTLY SCAN should retire the
+eight alerts when it next reads the edge images. THE ORACLE SPEC, ROUND 2 (`2c669101`): APPROVED-WITH-FOLDS on real builds (the 3.34.1 tree
+with the three fixes): D1 to D9 and F1 to F10 applied and ruled; THE LICENCE PLAN MET (EPL-2.0 3.1a, 3.2b, 3.3; MIT, BSD); N1 a NEW logic
+defect (`dagre` and `langium` have no row in the tag's lockfile: they ride inside `dagre-d3-es` and `@mermaid-js/parser`: a third source for
+their texts); N3 two false facts in the trace narrative (TODAY the attachment's bytes never reach `trace.playwright.dev`: the shell's own
+`Cross-Origin-Opener-Policy: same-origin` severs the hand-off, measured with a stub; what leaves is the popup's PAGE LOAD; the
+top-navigation flag was never required); the viewer's blocked dialog is a MODAL reading \"Allow popups and retry\" (advice that cannot work);
+six one-law-per-sentence splits; THE CARVE-OUT: this spec references `fix-awesome-trace-popup` and orders none of it. THE MASTER's
+CORRECTION to the owner: the exposure reported at 16:58 was overstated (\"requests leave the browser\" is true of the popup's page load; the
+attachment's bytes do not leave today). THE POPUP SPEC: ROUND 1 (`0d05d250`) FIX-FIRST with a measured table of what a CSP `sandbox` refuses
+(every new-tab action, the result's issue link among them); THE MASTER RULED the smaller measured cure: THE SHELL's OWN `window.open` GUARD
+in `ShellHTML`'s nonce'd boot slot (an empty or `about:blank` destination, or the host `trace.playwright.dev`, returns null: the viewer's own
+dialog; every link, image tab and download untouched; it rides into the export); the sandbox documented as the rejected option. The fix pass
+(`5466cf27`): D1 to D7 and F1 to F5 applied; the mutants re-stated for the guard (M5 departs on a measurement: a guard placed after the bundle
+still refuses the trace action on 3.16.0: it reds P1, the order pin); its round 2 (`d50f0e26`) running; the oracle spec's fold and fix pass
+(N1, N3, the carve-out mechanism-neutral, the six splits) running (`3c88cc43`). LANES: `d50f0e26`, `3c88cc43` running; none parked.
+
+## Beat (18:53, Dec 16): BOTH SPECS APPROVED: `update-vendored-allure-report` IN THREE ROUNDS (`5d5b9ef6`), `fix-awesome-trace-popup` IN TWO (`522bd3d5`); THE POPUP CHANGE IN IMPLEMENTATION
+
+THE ORACLE SPEC, ROUND 3 (`31255996`, scoped to round 2's new defects): APPROVED-WITH-FOLDS: N1 ruled (one law, operational from the tar: the
+carrier's version from the tag's lockfile; the library's own version by a literal search of the carrier's chunks, measured: both rows take
+the \"state none\" branch); N2 ruled (P3 \"REQUIRED PRESENT, then stripped\": M12, M14, M15 named); THE CARVE-OUT mechanism-neutral and clean,
+with N4, a NEW logic defect named as such: the carve-out was written for a header directive, but the popup cure is a nonce'd inline script
+IN `ShellHTML`'s boot slot, the shell this change mirrors, so P3 would red on the landed guard while the sibling's P1 forbids removing it;
+the cure: the landed guard is D6, READ AS FOUND (fourteen exact folds N4-a to N4-k, T-F10b, applied by the master and gate-verified; the
+delta regenerated from the assembler after its two literals moved; design 383 lines). The reviewer's note: a fourth round lawful but not
+needed (each fold a letter of an already-ruled law). THE POPUP SPEC, ROUND 2 (`d50f0e26`): APPROVED-WITH-FOLDS, twenty-two exact folds
+pre-verified, no third round: the cure sound on the tip's own build with the host stubbed (the guard refuses the trace action before the
+attachment is even fetched; every other open, link and download passes; it rides into the export); ORDER always before the viewer's code on
+both outputs; the 3.16.0 bundle has exactly four opens, all read at the call (zero aliases, captures, `contentWindow.open`, `parent.open`):
+the untaken roads named (a fresh iframe's `contentWindow.open`; the compare page's `window.parent.open`: the app shell's window; an allowed
+window navigated on: the page load leaves, the bytes stopped by COOP); ONE measured hole closed (by PROTOCOL: `about:blank?x` and
+`about:srcdoc` passed the `href === 'about:blank'` test and returned a writable blank window); the host rule exact by the URL parser's
+`hostname`; M5's departure TRUE (a guard after the bundle still refuses the action on 3.16.0: P1, the order pin, is the real one); THE
+LETTER as seven one-law sentences (the export inside it); N1 a NEW logic defect named (M3 survived P2: the links cell drives an anchor,
+untouched by a `window.open`-only mutant: P10 gains a positive leg); the finding now states what leaves today (the popup's page load; the
+bytes stopped by COOP, N3 reproduced: a stub got nothing as shipped, the 553-byte blob with the header stripped); the modal's \"Allow popups
+and retry\" advice cannot succeed and is said (a notice of our own is QUEUED as `add-trace-blocked-notice`: pixel-moving, it must overlay the
+vendored modal); option B stated fairly (it re-enables the page load; the bytes only if COOP were also relaxed, which nothing proposes). Both
+fold sets applied by the master, gates green; the reviewers archived at their verdicts. THE IMPLEMENTATION of `fix-awesome-trace-popup`
+(`019da3ce`, from the spec's tip, `main` merged): the guard, its pins P1, P2, P3, P10, P11, the mutants M1 to M6 plus the blank-window
+variant, the export's evidence, the archive; it lands FIRST; the oracle move's implementation opens after it (its task 1.1 reads the landed
+guard). LANES: `019da3ce` running; `3c88cc43` (both specs' author) idle until they land.
+
+## Beat (19:08, Dec 16): THE SECOND TRAIN's CONFIRMATION, OPUS HALF (#16 CONFIRMED; #17 CONFIRMED WITH ONE LOGIC DEFECT IN THE HEALTH CHECK: the wildcard name; `fix-healthcheck-names-and-roles` SPECCED); PR #17's BODY AND LABEL CORRECTED; `main`'s CI ON `05b01fc1` RED ON A RUNNER-SIDE WEB CRASH, RERUN ASKED
+
+THE A19 OPUS CONFIRMATION of the second batch (record `train-confirmation-1216b-opus.md`): #16 CONFIRMED (the notice's wording true to the
+build; `dompurify` is admitted by the gate's string, not an owner ruling, so \"the one package the owner admitted\" holds); #17 CONFIRMED as
+landed, with L1 a LOGIC DEFECT: `certificateName` skips wildcard names, and Go accepts an exact match on a wildcard, so the skip is what
+makes a wildcard-ONLY certificate fail: a built-in-TLS server with one stays `(unhealthy)` for ever (the ui-proxy Compose example's UI never
+starts; Swarm restarts the server in a loop); the CN fallback is useless whenever the certificate has other names; THE CURE: a normal DNS
+name, an IP address, a wildcard name, then the CN only when the certificate has no other names. R3 batched with it: the full image in the
+worker-only role (`TESTORAMA_ROLES=worker`: no listener) reads `(unhealthy)` for ever. THE MASTER's ACTIONS: PR #17's body corrected (four
+review rounds; the TLS verification and its mutants named) and the `BREAKING` label applied (the approved proposal says the change carries
+it for the UI image's port 80 to 8080); the change `fix-healthcheck-names-and-roles` specced by the lane `466a0b1b` (from `main`
+`f1059352`). THE TLS PROBE, ruled by Opus: for trust nearly circular (the server against its own certificate), for liveness real (the
+listener up, speaking TLS with the server's key, answering 200); two side effects UNDOCUMENTED, to the next micro: an expired certificate
+reads unhealthy, and so does a certificate replaced on disk without a restart (the server loads it at boot). THE RESIDUAL RISKS, ranked:
+(1) the wildcard name (the new change); (2) the certificate side effects (the next micro, `monitoring.md`'s health-checks paragraph, with
+the Kubernetes `scheme: HTTPS` note); (3) the worker role (batched with 1); (4) the UI port at the next tag: `upgrade.md` has no line (the
+next micro); (5) the nightly scan builds `Dockerfile` alone (the UI base's 120 advisories and the srv image never reach code scanning; the
+eight alerts close only when the nightly reads the edge image: NOT yet measured: still open at 19:07); (6) the published alpha images
+unchanged (known, the owner's \"no pre-release\" stands); (7) Dependabot does not watch `docker/` (a one-line entry: the next micro); (8)
+nits (the kernel-picked-port message; the DOMPurify arm in the preamble). `main`'s own CI on `05b01fc1` (PR #17's merge commit) RED on
+its `web` job: a string of vitest worker crashes with exit code 139 (a segmentation fault in Node) and timeouts, on a tree whose same job
+passed on the pull request and that touches no web code: a RUNNER-SIDE failure, rerun asked (attempt 2); the same job on the current head
+`f1059352` in progress with no failure. LANES: `019da3ce` (the popup guard's implementation), `a221a6d9` (Sonnet's half), `466a0b1b`
+(the spec) running; `3c88cc43` idle until its two changes land; the Opus lane archived at its ledgered verdict.
+
+## Beat (19:11, Dec 16): THE SECOND TRAIN CONFIRMED BY SONNET TOO (eight mutants red, four images healthy, the notice and the controls as stated); TWO FINDINGS FOLDED INTO THE NEW SPEC; `main`'s WEB JOB RED ON ONE FLAKY UNIT TEST (not a crash: the master's first reading was wrong)
+
+THE A19 SONNET CONFIRMATION of the second batch (record `train-confirmation-1216b-sonnet.md`): CONFIRMED: `./internal/healthcheck`,
+`./cmd/testorama-srv` and `./cmd/testorama` whole, green; eight mutants red at their lines with md5 equal before and after (the
+`CheckRedirect` line removed; an empty root pool; `ServerName` emptied; the wildcard skip dropped; a read failure that dials anyway; the
+wiring dropped in `full.Healthcheck`; `--addr` ignored; the exit codes on both binaries); the images rebuilt from the tip, server, TLS
+server, srv and UI `(healthy)` within 20 s, the UI as uid 101, the TLS log `verified against /tls/c.pem`, a moved probe port
+`(unhealthy)`, the digests equal to the pins; the notice byte-identical but its date, 202 assets bannered, 282 entries, the four preamble
+mutants red, the Go pin green, the guard controls 3 of 3 five times, the widened exemption red at the exact-match line; the code-reading:
+TCP only, a client-cert listener refused by name, a hanging listener within budget. TWO NON-BLOCKING FINDINGS, folded into the spec of
+`fix-healthcheck-names-and-roles` (the lane `466a0b1b` steered): D1 a `::` wildcard with IPv6 disabled in the container (Go falls back to
+an IPv4 bind, the probe dials `[::1]` and fails: the container reads unhealthy while serving): the probe tries `::1` then `127.0.0.1`;
+D2 Go no longer grants a common-name fallback (a CN-only certificate fails \"legacy Common Name field\"): the planned CN step is dead and
+the law is stated truly among the SANs; the nit of the `unix://` address meeting the kernel-picked-port message. THE MAIN CI RED, READ
+TRUE: the `web` job on `05b01fc1` and `f1059352` fails on ONE unit test, `tests/reportPaneKeys.spec.ts` \"the pane's titled keys act FROM THE
+PANE: steps to the next row\" (a focus expectation: `expected true, got false`), 325 of 326 files passing; the \"exit code 139\" lines the
+master first took for crashes are a test fixture's environment entry. A timing-sensitive test that passed on three pull-request runs and on
+`main` at `ad64bf40` today: QUEUED as `fix-report-pane-keys-flake` (a flake proven alone is the test's defect); the failed job to be rerun
+when the run completes. LANES: `019da3ce`, `466a0b1b` running; `3c88cc43` idle; the Sonnet lane archived at its ledgered verdict.

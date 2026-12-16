@@ -77,9 +77,16 @@ Both must be set together; the listener serves HTTP/1.1 only (fine
 for the UI and SSE). A self-signed pair for a lab:
 
 ```console
-$ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P256 \
-    -keyout key.pem -out cert.pem -days 365 -nodes -subj "/CN=testorama.local"
+$ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+    -keyout key.pem -out cert.pem -days 365 -nodes -subj "/CN=testorama.local" \
+    -addext "subjectAltName=DNS:testorama.local"
 ```
+
+The `subjectAltName` is not optional: the image's health check and every
+current browser read the certificate's DNS names and IP addresses alone,
+and refuse one that carries only its common name (the check names the
+cause and exits 1 — the container reads `(unhealthy)`). `prime256v1` is
+a curve name OpenSSL knows; it rejects `P256`.
 
 ## Serving the web UI separately
 
@@ -98,6 +105,12 @@ The proxy variant's UI service (working setups for both variants in
 ```yaml
 --8<-- "examples/config/ui-proxy/docker-compose.yml:ui"
 ```
+
+The image runs unprivileged — nginx's own unprivileged build, uid 101
+from the entrypoint script to the workers — and listens on container
+port **8080**; the examples publish it on host port 8090
+(`8090:8080`). Map any host port you like: nothing in the image needs
+root or a privileged port.
 
 Browser auth follows from where the SPA is served:
 

@@ -127,8 +127,8 @@ CodeQL alerts in `internal/importfmt/` (`Location.openArchive`,
 `guardedImportClient`, `acceptRemoteImport`, `importfmt.safeRel`, and
 `importfmt.underRoot`, where CodeQL's `RequestForgeryCustomizations.qll`
 models no transport-level SSRF barrier; pinned by `internal/netguard` and
-`TestRemoteImportSSRFDefaultDeny`) are recorded for owner UI dismissal as
-**False positive** after merge to `main`. `go/request-forgery` stays enabled
+`TestRemoteImportSSRFDefaultDeny`) were dismissed by the owner in the Code
+scanning UI as **False positive** on 2026-12-16 (alerts 48–53). `go/request-forgery` stays enabled
 in `.github/codeql/codeql-config.yml` so every other outbound HTTP fetch in
 the codebase remains covered. (The two `go/bad-redirect-check` `*Server`
 taint smears in `storage.ValidateKey` and `importfmt.safeRel` originally
@@ -171,14 +171,24 @@ version, licence id, copyright line, source and full licence text (the
 Allure packages ship no licence file, so their Apache-2.0 text comes from
 this repository's `licenses/apache-2.0.txt`, named as such) — and
 prepends a one-line banner to every built JS/CSS asset pointing at it.
-The Eclipse Public License (elkjs, under `@allurereport/web-components`
-through mermaid, admitted by the owner under the EPL-2.0 arm on
-2026-12-16 as a NAME-level exception in `just _sec-licenses`) asks for
-such a prominent notice. The Go binary embeds `web/dist`, so the running
-app serves the file at `/third-party-notices.txt` (text/plain, an exact
-bundle file the SPA fallback never swallows — pinned by
-`TestUIThirdPartyNotices` in `internal/server`). Regenerate by hand with
-`node scripts/third-party-notices.ts` from `web/` (Node 24).
+The list is the install tree, not the artifact, and its preamble says so:
+a listed package may reach no built asset. `elkjs` (installed under
+`@allurereport/web-components` through mermaid; admitted by the owner under
+the EPL-2.0 arm on 2026-12-16 as a NAME-level exception in
+`just _sec-licenses`) is one — as measured, no built asset carries its code
+(`grep -r elkjs web/dist/assets` finds nothing; the one `mermaid` token is
+the library's CSS class name) while 8 MB of it sit in `node_modules`. The
+Eclipse Public License asks for a prominent notice when the Program is
+distributed; the notice names the package regardless, so the day a library
+build does emit the mermaid chunk the obligation is already met. The
+converse gap is stated too: Vite's own runtime helpers (the modulepreload
+polyfill and `__vite__mapDeps`; a devDependency, MIT) are bundled without
+being listed. Re-measure both facts at a dependency change. The Go binary
+embeds `web/dist`, so the running app serves the file at
+`/third-party-notices.txt` (text/plain, an exact bundle file the SPA
+fallback never swallows — pinned by `TestUIThirdPartyNotices` in
+`internal/server`). Regenerate by hand with `node
+scripts/third-party-notices.ts` from `web/` (Node 24).
 
 ## Cutting a release
 
@@ -267,7 +277,7 @@ rebuild (its `labeled` event fires the workflow again).
   `--platform=$BUILDPLATFORM` (Go cross-compiles natively via
   `GOARCH=${TARGETARCH:-amd64}`, Node builds the arch-independent SPA
   once, and `nginx -t` validates both configs natively), while the final
-  distroless/nginx stages only pull their target-platform base and
+  distroless/nginx-unprivileged stages only pull their target-platform base and
   `COPY` outputs (zero QEMU emulation). Job timeouts are bounded to
   `45m` on `docker.yml`'s `pr` check and `50m` on `docker.yml`'s `edge`
   and `release.yml`'s `docker` push jobs.
@@ -284,6 +294,67 @@ rebuild (its `labeled` event fires the workflow again).
 - **Fallback:** *Actions → docker → Run workflow* with **add_edge**
   builds/pushes `edge` manually (also the path for direct pushes to
   main, which have no PR to resolve labels from).
+- **Unprivileged UI image** (`openspec fix-image-hardening-2026-12-16`):
+  `docker/Dockerfile.ui`'s final stage is nginx's own unprivileged build
+  (the numbered `nginxinc/nginx-unprivileged:1.30-alpine`, pinned by
+  digest — below; `USER 101`): the entrypoint script, `nginx -t`, the
+  master and the workers never run as root, the listen port is 8080
+  (the compose examples map `8090:8080`), and the image's only writes
+  are the installed variant (`/etc/nginx/conf.d/default.conf`) and
+  `/tmp/testorama/env.js`. The proof, on a running container:
+  `docker exec <ui> ps -o pid,user,comm` lists every nginx process as
+  `nginx`.
+- **Base digests, and the re-pin procedure:** every final-stage base is
+  pinned by its multi-arch index digest — `gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87…`
+  in `Dockerfile` and `Dockerfile.srv` (the same line in both), and
+  `nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4…` in
+  `docker/Dockerfile.ui` (the `nginx-check` stage and the final stage
+  take the same line). History, so the rule is not re-learned: the two
+  server images sat on `static-debian12:nonroot@sha256:afa5c872…` until
+  2026-12-16, and distroless removed its debian12 builds on 2026-09-10
+  (`GoogleContainerTools/distroless` commit `3833bee1`, PR #2156), so
+  that tag is frozen with four unfixable advisories (ca-certificates
+  `DLA-4845-1`; tzdata `DLA-4792-1`, `DLA-4854-1`, `DLA-4867-1`) — the
+  move to the supported line was the owner's ruling of that day
+  (`openspec/changes/fix-image-hardening-2026-12-16`). The UI base is a
+  NUMBERED tag, never the floating `stable-alpine` and never `latest`
+  (the same digest under three names on 2026-12-16: `1.30.6-alpine`,
+  `1.30-alpine`, `stable-alpine`). The re-pin procedure, for every bump:
+  1. `docker buildx imagetools inspect <image:tag>` prints the index
+     digest (`Digest:` at the top, the per-arch children below it);
+  2. paste the same `image:tag@sha256:…` into every Dockerfile that
+     names the base (both server files; both UI stages);
+  3. rebuild the images and read the count:
+     `trivy image --scanners vuln --pkg-types os --platform linux/amd64 <image>`
+     (and `linux/arm64`, and the base by its digest) — zero OS
+     advisories on the two server images; the UI base's count is the
+     Alpine repo's (120 on 2026-12-16: nginx 16, curl/libcurl 48), which
+     the zero-`RUN` final stage cannot `apk upgrade` away, so the pin
+     is re-resolved instead.
+  Dependabot's docker ecosystem watches `/` alone (the two server
+  Dockerfiles); the UI base is re-pinned by hand, by this procedure.
+- **The in-image health checks** (`HEALTHCHECK` in all three
+  Dockerfiles; `docker run`, Compose and Swarm run it — Kubernetes
+  ignores it and uses its own probes):
+  `--interval=30s --timeout=5s --start-period=10s --start-interval=1s --retries=3`.
+  The start period covers a server that binds in under two seconds
+  five times over; the 1s start interval makes `docker ps` read
+  `(healthy)` within a second or two (and a compose
+  `depends_on: condition: service_healthy` unblocks as fast); the 5s
+  timeout sits above the check's own 3s budget so the check exits with
+  its own line; three failures past the start period mark a container
+  `(unhealthy)`. The two server images run the binary itself —
+  `testorama healthcheck` / `testo-server healthcheck`
+  (`internal/healthcheck`: one GET to the configured listener's
+  `/healthz`, exit 0 on 200, 1 otherwise; a role that binds no HTTP
+  listener (`TESTORAMA_ROLES=worker`) exits 0 without a dial; a
+  wildcard address asks the loopback of its own family, then the
+  other's; distroless has no curl); the
+  UI image runs busybox `wget` against its own `location = /healthz`
+  (both nginx variants; the body must read `ok`, so a missing location
+  cannot hide behind the SPA fallback). Liveness only: `/readyz` is the
+  platform's readiness probe. Change the cadence in the three
+  Dockerfiles together.
 
 ### `BUILD:cli` — binary snapshot builds
 

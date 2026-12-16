@@ -765,7 +765,7 @@ func hasDotDotSegment(p string) bool {
 func (s *Server) serveShell(w http.ResponseWriter, r *http.Request, snap *reports.Snapshot) {
 	// CSP nonce (review F2): the shell boots from inline scripts the
 	// vendored bundle depends on (window.allureReportOptions, the base-href
-	// pinner, the window.allure shim, the data-ready flag) — script-src
+	// pinner, the window.open guard, the data-ready flag) — script-src
 	// 'self' alone blocked every one of them in real browsers, breaking
 	// the viewer. A fresh per-request nonce admits exactly this response's
 	// inline scripts and nothing else; 'unsafe-inline' is not an option

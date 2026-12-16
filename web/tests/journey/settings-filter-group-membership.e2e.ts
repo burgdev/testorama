@@ -154,7 +154,7 @@ const ungroupedNames = async (page: Page) => (await page.locator(UNGROUPED).allT
 
 /** the zero-failed-fetches guard on the page this cell walks (it makes its own context, so the helpers'
  *  fixture page is not the one walked): HTTP >= 400 except the login door's designed 503 on auth=none, network
- *  failures except the events stream's designed client-close, and page errors */
+ *  failures except a cancellation (`isDesignedAbort`, by failure kind), and page errors */
 function fetchGuard(page: Page): () => string[] {
   const failures: string[] = []
   page.on('response', (r) => {
