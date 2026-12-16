@@ -38656,3 +38656,25 @@ an empty errorText) as outside its zone; THE MASTER ruled it in scope (a change 
 round with an A/B on mermaid and elkjs reachability at base and tip; the master's own A/B at the bundle level: zero `mermaid`/`elkjs` bytes in
 the built assets on BOTH sides (212 assets each; the dist grows by about 630 KB with the newer component library). LANES: `799f31b1` running;
 none parked.
+
+## Beat (07:07, Dec 16): THE WEB DEPENDENCIES' FIX ROUND 1 (`acffa899`): THE PREMISE CORRECTED, THE JOURNEY GUARD RULED BY FAILURE KIND (the master's ruling, on the lane's probe), MERMAID AND elkjs: NO REGRESSION ON EITHER SIDE
+
+FIX ROUND 1 (`799f31b1`, tip `acffa899`, parent `df296590`): the lane corrected its own premise: there was no "empty errorText" path;
+`listsMobile`, `mobileDefectsComments` (2), `nav` and `audit-cells` carried an INLINE copy of the guard's three listeners with no exemption
+at all, so under Playwright 1.66 the events stream's designed close failed them. They now share the ONE collector (`collectFetchFailures`,
+the fixture's `fetchFailures`); a negative control is committed (`fetchGuard.e2e.ts`: the events URL refused at the route level reds by name,
+`net::ERR_CONNECTION_REFUSED`). The battery on that tip: 505 cells, 496 passed, 5 failed, 4 skipped; the five reds shared one cause, and it is
+EVERY URL: under Chromium 160 `requestfailed` reports every request a navigation cancels (the lane's probe, same build, a `goto` fired right
+after the first page commits: 1248 reports 0 aborted requests, 160 reports 5 `net::ERR_ABORTED`: `/env.js`, the index and vendor JS, the CSS).
+THE MASTER's RULING (fix round 2, running): a cancelled request is not a failed fetch; under the old harness the guard never saw cancels, so
+that was its effective law already; the helper now exempts exactly `net::ERR_ABORTED` for any URL and nothing else (the events-URL special case
+retired), the comment states the law and the harness fact, a second staged text (`ERR_FAILED`) joins the refused connection as a committed
+control, the whole battery runs TWICE on the final tip for 0 failed, the journey-battery spec's letter is read and changed where it names the
+old exemption. The master's earlier "narrow by URL" instruction is superseded by the probe. MERMAID AND elkjs, BASE AGAINST TIP (the lane's
+`ab-mermaid/`): neither built dist carries mermaid code, the string `MermaidPreview`, `elkjs`, or the library's lazy chunks (loaded by relative
+URL from the library's own build, which Vite does not emit); a mermaid fence in a markdown attachment renders as a highlighted code block on
+base, on tip and on tip under the old harness (`svg 0`, no request for the chunks): no regression; diagrams are not rendered on either side
+(QUEUED for the owner's file: emitting the library's chunk and a `worker-src` in the CSP would be its own change). The CSP: `script-src 'self'`
+everywhere, no `worker-src` or `child-src` (a `blob:` worker is blocked); the tip requests nothing the base did not. THE LANE's OWN DISCLOSURE:
+a cd-less heredoc wrote a scratch probe into the shared worktree's root (`nav-abort-probe.mjs`, untracked); removed at once, the worktree clean;
+re-filed under the logs. `main` green on all four workflows on `013fa7de`. LANES: `799f31b1` running (its second battery); none parked.
