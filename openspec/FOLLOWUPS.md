@@ -38812,3 +38812,38 @@ Documentation link (`https://burgdev.github.io/testorama/`) returns GitHub's \"S
 owner's word: (1) the owner enables Pages once (Settings, Pages, Source: GitHub Actions; the App cannot change repository settings);
 (2) a small change deploys the docs from `main` on every landing (the site tracks the edge images; stable releases keep deploying), which
 reverses the recorded stable-only ruling. QUEUED from this hour: a docs deploy change if the owner rules for it.
+
+## Beat (17:29, Dec 16): THE IMAGE CHANGE THROUGH THREE ROUNDS AND A RED PR (#17: two defects in the new code, fix round 3); THE ORACLE SPEC FIX-FIRST IN ROUND 1 AND IN ROUND 2; A PRIVACY FINDING TRUE TODAY (the embedded report opens a popup to trace.playwright.dev): `fix-awesome-trace-popup` SPECCED AND IN REVIEW
+
+THE IMAGE CHANGE (`fix-image-hardening-2026-12-16`): the fix round by the master's fresh lane `31ff1f7e` on the author's clone (the author
+`4ebd15ac` had closed on its own): Debian 13 by digest (`sha256:8ce6dd87...`, 0 OS advisories on both arches), `nginxinc/nginx-unprivileged:1.30-alpine`
+by digest (`sha256:f5116ed4...`, 120 advisories against 346 on the 1.28 build), the `healthcheck` subcommand (`internal/healthcheck`, wired in
+both binaries), `HEALTHCHECK` in the three images, the compose conditions, the docs, the spec. THE RE-CHECK (`1aa54b52`): FIX-FIRST: D1 the probe
+followed redirects (a 302 with a `Location` read healthy after two requests); D2 `--addr` unpinned on srv; S1 and S2 the letters; F1 to F3.
+Fix round 2 (`67ad8828`): `CheckRedirect` returning `ErrUseLastResponse`, the pin with a real `Location` (one request counted), the srv `--addr`
+pin. THE RE-CHECK ROUND 3 (`2449ce4c`): APPROVED (a second redirect mutant of its own proved the one-request pin live; the letters byte-identical
+to the record; `main` merged with one disjoint docs file). THE MASTER's LANDING: gates green on the merged tree (the Go packages, gofmt, lint,
+the assembler, validate, typos, vocab); the three images rebuilt from it; the UI and the server `(healthy)` in `docker ps` (the server 4 s after
+start, `healthcheck ok: GET /healthz 200`); archived `5d003768`; PR #17 (labels `type:feature`, `BUILD:docker`). ITS CI RED TWICE, both in the
+new code: `TestE2ENoFreePortServerBoot` (the standing port-law guard: the test helper `deadPort` did an inline listen-and-close outside the
+shared `freePort`), and `just _sec-semgrep` BLOCKING on `internal/healthcheck`: `InsecureSkipVerify: true` (the rule: test fixtures only, never
+production). THE MASTER's RULING: no exemption in production code: the probe verifies the listener against the server's OWN configured
+certificate (the leaf as its own root, `ServerName` from its SANs; a probe that cannot verify fails, never skips); `deadPort` uses the shared
+helper. Fix round 3 running (`31ff1f7e`). THE ORACLE SPEC (`update-vendored-allure-report`): ROUND 1 (`1436e7e2`): FIX-FIRST, nine logic
+defects and ten folds; sound: the target (Allure Report 3.34.1 from `@allurereport/plugin-awesome@3.34.1`'s `report.tar`: the rule \"the release
+that ships the app's components version\"), `main.css` optional, the brand binding by specificity (proven on the real build), the generators'
+additions; D1 THE LICENCE WORK IS IN THE CHANGE (the viewer embeds `elkjs` 0.9.3 by the tag's `yarn.lock`, not the web app's 0.12.2, with
+cytoscape, dagre and KaTeX and no notice file; a generated served notice, the gate's third leg over the embedded tree, pins); D2 nine hosts in
+the bytes, one of them `trace.playwright.dev`; `metrics.json` fetched on every load; the loader's reduced-motion guard; the re-baseline rule
+(anatomy re-pins, a moved fact is a ruling). THE FIX PASS (`3c88cc43`, `6943f0a2`): all applied; THREE RULINGS written for the owner's
+confirmation: the trace opener (TODAY's CSP does not block it: on the vendored 3.16.0 a click opens a popup to `trace.playwright.dev`, fourteen
+requests leave the browser; the blob step unproven either way; the cure is the CSP `sandbox` directive without `allow-popups`: `window.open`
+null, the viewer's own blocked dialog, zero requests; the cost: the footer's credit link no longer opens a tab; option B an opt-in allowance),
+the HTML attachment preview (already an empty 150 px band TODAY: our policy refuses the `blob:` frame; at 3.34.1 the document renders, its
+script inert: a deliberate difference, two options queued), the donut's success rate (ours stays). ROUND 2 (`2c669101`) running. THE PRIVACY
+FINDING closed ahead of the move: `fix-awesome-trace-popup` specced by the same lane (`2df02ecf`, from `main` `8f77fbee`): one enforcement
+point (`serveShell` in `internal/server/routes_reports.go`: every Awesome document; the nginx confs emit no policy on the mount), the
+directive appended, the `web-ui-reports` law (the embedded report SHALL NOT open a popup), the pin P10 with a control popup as its witness on
+every run (the counter context-scoped: the same click read 0 page-scoped and 15 context-scoped), five mutants; its round-1 review (`0d05d250`)
+running. LANES: `31ff1f7e`, `2c669101`, `0d05d250` running; none parked. AWAITING THE OWNER: the trace default (block, or opt-in); Pages
+enabled in Settings and the docs deploy from `main`.
