@@ -249,7 +249,7 @@ rebuild (its `labeled` event fires the workflow again).
   `--platform=$BUILDPLATFORM` (Go cross-compiles natively via
   `GOARCH=${TARGETARCH:-amd64}`, Node builds the arch-independent SPA
   once, and `nginx -t` validates both configs natively), while the final
-  distroless/nginx stages only pull their target-platform base and
+  distroless/nginx-unprivileged stages only pull their target-platform base and
   `COPY` outputs (zero QEMU emulation). Job timeouts are bounded to
   `45m` on `docker.yml`'s `pr` check and `50m` on `docker.yml`'s `edge`
   and `release.yml`'s `docker` push jobs.
@@ -266,6 +266,30 @@ rebuild (its `labeled` event fires the workflow again).
 - **Fallback:** *Actions → docker → Run workflow* with **add_edge**
   builds/pushes `edge` manually (also the path for direct pushes to
   main, which have no PR to resolve labels from).
+- **Unprivileged UI image** (`openspec fix-image-hardening-2026-12-16`):
+  `docker/Dockerfile.ui`'s final stage is nginx's own unprivileged build
+  (`nginxinc/nginx-unprivileged:1.28-alpine`, `USER 101`): the entrypoint
+  script, `nginx -t`, the master and the workers never run as root, the
+  listen port is 8080 (the compose examples map `8090:8080`), and the
+  image's only writes are the installed variant
+  (`/etc/nginx/conf.d/default.conf`) and `/tmp/testorama/env.js`. The
+  proof, on a running container: `docker exec <ui> ps -o pid,user,comm`
+  lists every nginx process as `nginx`.
+- **Server base digest:** `Dockerfile` and `Dockerfile.srv` pin
+  `gcr.io/distroless/static-debian12:nonroot` by digest, the same line
+  in both. distroless removed its debian12 builds on 2026-09-10
+  (`GoogleContainerTools/distroless` commit `3833bee1`, PR #2156), so
+  the tag is frozen at `sha256:afa5c872…` and the Dec 15 Trivy
+  advisories on it (ca-certificates `DLA-4845-1`; tzdata `DLA-4792-1`,
+  `DLA-4854-1`, `DLA-4867-1`) have no fix on that line: the move to
+  `static-debian13:nonroot` is queued for the owner's ruling
+  (`openspec/changes/fix-image-hardening-2026-12-16`). The re-pin
+  procedure, for that move and every later bump:
+  `docker buildx imagetools inspect gcr.io/distroless/static-debian13:nonroot`
+  prints the multi-arch index digest — paste the same
+  `image:tag@sha256:…` into both Dockerfiles, then
+  `trivy image --scanners vuln --pkg-types os --platform linux/amd64 <image>`
+  (and `linux/arm64`) on the built images reads zero OS advisories.
 
 ### `BUILD:cli` — binary snapshot builds
 

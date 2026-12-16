@@ -99,6 +99,12 @@ The proxy variant's UI service (working setups for both variants in
 --8<-- "examples/config/ui-proxy/docker-compose.yml:ui"
 ```
 
+The image runs unprivileged — nginx's own unprivileged build, uid 101
+from the entrypoint script to the workers — and listens on container
+port **8080**; the examples publish it on host port 8090
+(`8090:8080`). Map any host port you like: nothing in the image needs
+root or a privileged port.
+
 Browser auth follows from where the SPA is served:
 
 | Mode | Setup | What happens |

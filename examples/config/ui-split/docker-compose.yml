@@ -70,7 +70,8 @@ services:
       # mounts live on the API server) — set it only for a dedicated
       # report origin.
     ports:
-      - "8090:80"
+      # the image listens on 8080 (it runs unprivileged, uid 101)
+      - "8090:8080"
   # --8<-- [end:ui]
 
 volumes:
