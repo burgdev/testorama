@@ -24,7 +24,7 @@ carries both lines, red then green).
 
 ## 2. R3 — the role with no listener (`internal/commands/full/healthcheck.go`, the shared helper)
 
-- [ ] 2.1 `full.Healthcheck` reads the role through the layers `serve` reads (`config.FromEnv()`); when `config.ServesHTTP(cfg.Roles)` is false the arm prints the role's line on stdout and exits 0 without a dial — after the flags, before any address is resolved and before the certificate file is read (`design.md` §3). The serverless flavor's arm is untouched.
+- [ ] 2.1 `full.Healthcheck` reads the role through the layers `serve` reads (`config.FromEnv()`); when `config.ServesHTTP(cfg.Roles)` is false the arm prints the role's line on stdout and exits 0 without a dial — after the flags, before any address is resolved and before the certificate file is read (`design.md` §3). The serverless flavor's arm gets no role verdict: its closure stays as it is, the shared helper under it changes as §8 says, and its cell stays green (task 7.1).
 - [ ] 2.2 The line carries the three parts of §3: the pass line's prefix, "no listener to probe in this role", the role's knob and value as `serve`'s log line names it.
 - [ ] 2.3 The pins P5–P9 through the real binary (`design.md` §6.2): the live listener never dialled (the stub sees no request), the same verdict for a dead port, an unset address and an unreadable pair, the flags first (`--bogus` 2, `--help` the page), the role through `testorama.toml` and the env's override; the pinned file through `--config` repeated on the arm (P9); the controls (`TestE2EHealthcheckArm`, and `TESTORAMA_ROLES=api` in the new test).
 - [ ] 2.4 The mutants R-M1–R-M5 (`design.md` §6.2), each red at its pin, restored with the md5 equal.
