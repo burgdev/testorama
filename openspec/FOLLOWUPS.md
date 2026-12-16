@@ -38948,3 +38948,38 @@ PANE: steps to the next row\" (a focus expectation: `expected true, got false`),
 master first took for crashes are a test fixture's environment entry. A timing-sensitive test that passed on three pull-request runs and on
 `main` at `ad64bf40` today: QUEUED as `fix-report-pane-keys-flake` (a flake proven alone is the test's defect); the failed job to be rerun
 when the run completes. LANES: `019da3ce`, `466a0b1b` running; `3c88cc43` idle; the Sonnet lane archived at its ledgered verdict.
+
+## Beat (23:09, Dec 16): TWO LANDINGS (PR #18 `de6eff43` THE HEALTH CHECK's NAMES AND ROLES; PR #19 `19c4803e` THE POPUP GUARD); THE BOX FOUND THERMALLY THROTTLING (A3 read); BATCH 7 BUILT AND IN REVIEW; THE ALLURE MOVE's IMPLEMENTATION OPENED
+
+THE BOX (A3 read true): a lane's stress-rig run reported busy cores at 0.8 to 0.9 GHz against a 4.7 GHz maximum and the governor
+`powersave`. THE MASTER's READING: the energy-performance preference IS `performance` on all 20 cores (the `cpu-epp.service`, set on
+Dec 5, AC-aware); the governor name `powersave` is intel_pstate's normal companion; the limiter is THERMAL: the package's throttle count
+2 762 774 (cores 4 to 7 over a million each), the package at 79 C under the day's load and at 71 C AT REST (load 0.7) with the fans at 5
+000 to 7 000 rpm: the cooling struggles (dust, a fan, or dried paste): THE OWNER's. THE MASTER's MEASURES until it is seen to: at most
+TWO lanes at once, heavy gates one at a time; the day's slow runs, the typos engine's 30 s timeouts and the \"under load\" reds are
+attributed to it. The box kept: the dangling images and 17 GB of build cache pruned; 76 clone directories of landed changes removed
+under `.tmp-ci` (24 GB; every `-logs` directory kept: the ledger cites them; the running lanes' and the release clone untouched):
+`/home` 232 GB to 254 GB free. PR #18 (`fix-healthcheck-names-and-roles`): the code review (`41681dec`): APPROVED-WITH-FOLDS (three
+verbatim-trivial: the timeout help and comment, the docs phrase, the archived design's failure line as built); every mutant red at its
+pin; the images: a worker-role container healthy in 2 s with its line, `[::]:8080` and `0.0.0.0:8080` with IPv6 disabled healthy, a
+wildcard-only TLS certificate healthy; folded `91d0370d`; PR #18's image check read CANCELLED by the master's poll (three runs at
+creation, one success and two cancelled within the same second: the poll's tie-break fixed to the run id) and re-triggered by a label
+toggle; green on all four; MERGED as `de6eff43`; QUEUED from the review: the address-to-certificate refusal order stated but unpinned
+(cosmetic); an environment spelling for a pinned config file. PR #19 (`fix-awesome-trace-popup`): the implementation (`019da3ce`,
+`0c84c7f3`): the guard after the pinner and before the bundle: empty, `about:` by protocol, the host exactly, or unparseable: null; the
+pins P1, P2, P3, P10, P11; the mutants M1 to M6 and M2b red on their lines; the tip's red unstubbed once (one popup, fifteen requests);
+the export carries the guard; the code review (`04117703`): APPROVED-WITH-FOLDS (one comment in `serveShell`): the native capture sound
+on the shipped bytes (four opens read at the call, no aliases, no prototype road); reassignment by the bundle possible and out of scope
+(P10 catches any road); THE TRAILING DOT slips past `hostname` (unreachable today: the host is a constant): a micro item; `new String("")`
+passes: a micro item; no UI review owed; folded `7afef844`, `main` merged (`ffb7ae6c`); PR #19: its security job failed RUNNER-SIDE (a
+403 downloading `just`, before any gate), rerun green; MERGED as `19c4803e`. The lanes `b47ae7b3`, `466a0b1b`, `019da3ce` archived at
+their landings. BATCH 7 (`fix-test-mechanics-batch-7`, `85d9be34`, tip `d210c4f9`): ITEM 1 the pane-keys cell: the cause the TEST's (a
+fixed two-turn `settle()` against the product's 25 ms focus-restore poll; the product never dropped focus on any probed run): the test
+now waits for the fact; the hold-mutant (the product poll at 250 ms in a scratch copy, the wait removed) 20 of 20 red; \"100 of 100 under
+load\" NOT met in its shape (the suite's 20 s `testTimeout` ends the cell under the full rig on this throttled box): returned with its
+numbers; ITEM 2 the clock race: the leaking cell now registers `awaitRetriage` in a cleanup per confirm (no stop API exists: `Service.Close`
+closes the JS runtime alone); the breaker cell writes the clock at two quiet points through an `atomic.Int64`; the pair `-race -count=20`
+green quiet and under the rig; the wait removed 1 of 20 under the rig; RETURNED under A16: the leak is a class (61 functions in 23 files
+kick the lane without `awaitRetriage`: batch 8). The code review (`8efe6c6f`) running. THE ALLURE MOVE's implementation (`6b2316a8`) opened
+from the spec's tip `5d5b9ef6` with `main` `19c4803e` merged (the landed guard read as D6), in three phases with a park after each.
+LANES: `6b2316a8`, `8efe6c6f` running; `85d9be34` idle until batch 7 lands.
