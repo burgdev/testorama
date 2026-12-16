@@ -15,14 +15,11 @@ project-scoped report URL preserving the hash, with the old
 `?layout=single#rid` mapping onto the chrome-free external page. The
 server's `/testruns/{id}/report/awesome/` viewer and its data files
 stay untouched. A `#<result-hash>` that reaches the page by a
-same-document navigation right after the page's first load — a fragment
-link issued as soon as the app shell shows, on either URL form of the
-report — SHALL select exactly as a typed URL does: the selection applies
-once the report is the mounted view and its loaded set has answered (the
-local hit, else the one-row fetch), a later hash change reapplies it, and
-nothing between the page's first load and the report's mount SHALL lose
-the hash (the flat URL's redirect carries it, however many navigations
-land while that redirect is still resolving).
+same-document navigation right after the page's first load — on either
+URL form of the report — SHALL select exactly as a typed URL does: that
+result is the selection once the report has opened, a later hash change
+reapplies it, and no navigation that lands before the report has opened
+SHALL lose the hash.
 
 #### Scenario: Run open
 - **WHEN** a user opens a testrun from any list
@@ -48,6 +45,5 @@ land while that redirect is still resolving).
   `#<result-hash>` lands before the page's own redirect onto the
   space-scoped report has settled
 - **THEN** the report opens at its space-scoped URL with the hash
-  preserved and that result selected (its detail and tabs visible) within
-  the journey fixture's bound, on every run under the current journey
-  browser; no pending redirect is left standing
+  preserved and that result selected (its detail and tabs visible), with
+  no further navigation or reload

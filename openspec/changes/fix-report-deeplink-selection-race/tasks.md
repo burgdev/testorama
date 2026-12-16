@@ -36,8 +36,10 @@ standing word is in the proposal, verbatim, with its reading. The design is
   mounted at a flat report URL, its first redirect held pending by an
   async guard, a hash navigation onto the same flat URL, the hold
   released: the router sits on `testrun-report` with the hash and the
-  resolver is gone; and the second half — a navigation AWAY during the
-  hold lands on its own record, no replace issued for it (design §4 P1).
+  resolver is gone; and the second half — a navigation AWAY lands
+  DURING the fire's listing await (the listing held by the probe), the
+  listing answers: its own record is the route, no replace issued for it
+  (design §4 P1).
 - [ ] 2.2 The mutants by mutation (design §5), each reds its pin and the
   pin alone: M1 once-per-mount; M2 the mount's hash; M3 no record guard;
   M4 the guard only before the await. Recorded in the handoff with the
@@ -53,8 +55,12 @@ standing word is in the proposal, verbatim, with its reading. The design is
   alone five times each (`--repeat-each 5`): 0 unselected, no "Opening…"
   left standing.
 - [ ] 2.5 The reproducer A/B (the proposal's `repro.mjs`, under this
-  spec's logs dir, the same commands): on the tip 15 of 20 unselected
-  (new harness) / 9 of 20 (old); on the cure 0 of 20 under each.
+  spec's logs dir, the same commands): on the tip every unselected run is
+  a same-document navigation and every same-document navigation is
+  unselected, the hash kept in the URL and the route (the counts recorded,
+  never pinned — they are the box's lottery); on the cure 0 of 20
+  unselected under each harness, and the space-scoped control (`SCOPED=1`)
+  20 of 20 selected.
 
 ## 3. The Playwright 1.66 move (behind the cure)
 
@@ -75,9 +81,16 @@ standing word is in the proposal, verbatim, with its reading. The design is
   the staged `route.abort('failed')` reds by name `net::ERR_FAILED`) green
   in the sense "the guard reds" — on the tree the move lands on: the deps
   change's fold landed first (run as they stand) or THIS change carries it
-  (the master's named hand-over, design §6).
+  (the master's named hand-over, design §6) — each is an ordinary passing
+  cell that stages its own failure, asserts the guard's live list names it,
+  then retires the staged entry (the deps change's `fetchGuard.e2e.ts`:
+  no `test.fail()`), so both count toward 0 failed as passed tests.
 - [ ] 3.5 The two cells alone five times each under the new browser: 0
   failed (part of N in 2.4).
+- [ ] 3.6 The visual suites under Chromium 160 before any re-baseline;
+  every differing baseline a recorded before/after pair; the rendering-only
+  re-baseline its own named commit; a UI review owed where pixels differ
+  (design §6).
 
 ## 4. The docs
 

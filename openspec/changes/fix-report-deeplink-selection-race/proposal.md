@@ -14,6 +14,8 @@ Chromium 1248) 10/10; tip + old harness 10/10; base + new harness 8/10; tip
 race predates the dependencies change and users on a current Chromium may
 meet it today. That change HELD the Playwright update back (its option (c));
 THIS change cures the race and carries the Playwright 1.66 move with it.
+The exposure is read honestly under "What does NOT change": the harness's
+shape first, a person's second.
 
 The owner's standing word, carried verbatim: **"Fix the open issues first .."**
 Its reading here: the open issue is this queued residual, and it is cured
@@ -121,13 +123,14 @@ runs both chunks were instant and the second `goto` was cross-document.
 ## What changes
 
 - THE CURE, in the resolver alone (`ProjectSpaceRedirect.vue`): the
-  reversed redirect answers every change of the route while the resolver is
-  still the matched view — the params, query and hash read at that moment —
-  instead of once per mount. A navigation that supersedes a pending redirect
-  and lands on the flat URL again is followed by its own redirect, carrying
-  its hash. A route change that leaves the flat URL is not the resolver's to
-  answer (the record guard: the watcher reads `route.name` first). One edit
-  in one file; the report view is byte-identical.
+  reversed redirect answers every navigation that lands on the flat URL
+  while an earlier redirect from it is still resolving — the params, query
+  and hash read at that moment — instead of once per mount. A navigation
+  that supersedes a pending redirect and lands on the flat URL again is
+  followed by its own redirect, carrying its hash. A navigation that leaves
+  the flat URL is not redirected (the record guard on `route.name`: before
+  the listing await, and — the one the sequences exercise — after it). One
+  edit in one file; the report view is byte-identical.
 - THE PINS: a unit pin in `spaceRouting.spec.ts`'s "the reversed redirect"
   describe (the resolver's redirect held pending, a hash navigation onto the
   flat URL, the hold released: the router sits on the space-scoped record
@@ -151,10 +154,26 @@ runs both chunks were instant and the second `goto` was cross-document.
   master's first shape (apply-when-ready inside the view) is honoured by the
   view as it stands — the defect was that the view never mounted.
 - The journey cells' recipe: the flat URL + a fragment deep link right after
-  the shell shows is a REAL user shape (an old bookmark, a fragment link
-  clicked as the page opens) and stays the cells' pin. The lane's option (b)
-  — the cells click the tree leaf instead — is not taken: it would hide the
-  race, not cure it.
+  the shell shows stays the cells' pin. THE EXPOSURE, HONESTLY — the
+  harness's shape first: the battery is a legitimate consumer and this
+  shape is what reds. A person's second: NO in-app path navigates onto the
+  flat URL with a hash — every report link is by name, space-scoped; the
+  copy-link actions copy the scoped URL the page sits on; the flat in-app
+  links (`UnassignedRunsLane`, `MilestonesTable`) carry their hash from the
+  start, read at mount (healthy); the one flat href with a fragment
+  (`ReportExternalView`) is a cross-document load (healthy) — and during
+  the window the page shows the shell and "Opening…" and no fragment link.
+  A person meets the shape only by re-entering the SAME flat URL with a
+  fragment — pasted, typed, or a bookmark clicked while the tab already
+  sits on that URL — inside a window a slow first load leaves open (the
+  listing fetch and the report chunk: roughly 100 ms here, longer cold or
+  on a slow link). The cure is still owed: one edit, the battery consumes
+  it, the slow-load reader exists. The lane's option (b) — the cells click
+  the tree leaf instead — is not taken: it would hide the race, not cure
+  it. THE SIBLING, named and not owed: `ReportRedirectView` (the legacy
+  `/testruns/{id}/report`) has the same one-shot shape, but its URL is
+  answered by the server with a 301 onto the awesome viewer's mount on
+  every fresh load (`handleReportViewerRoot`) — the shape cannot reach it.
 
 ## Queued (returned to the master, not absorbed — A16)
 

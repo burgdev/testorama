@@ -37,19 +37,25 @@ while the window is open.
 
 ## 3. The cure — one edit, in the resolver
 
-The reversed redirect answers every change of the route while the resolver
-is still the matched view. `ProjectSpaceRedirect.vue` replaces its
+The reversed redirect answers every navigation that lands on the flat URL
+while an earlier redirect from it is still resolving.
+`ProjectSpaceRedirect.vue` replaces its
 `onMounted` with a `watch` on `route.fullPath` (`immediate: true` — the
 mount's run is the first fire), whose body is the former `onMounted` body
 with two guards:
 
 - THE RECORD GUARD, first and after the await: `route.name` must still be
-  the resolver's own record (`project-space-redirect`). A route change that
-  leaves the flat URL — including the resolver's own successful replace —
-  is not the resolver's to answer (the watcher fires pre-flush, before
-  `<router-view>` unmounts the resolver; without the guard a navigation
-  away during the pending window would be hijacked onto the dashboard or
-  the old project's space URL).
+  the resolver's own record (`project-space-redirect`). The guard the
+  sequences exercise is the one AFTER the await: a fire still awaiting the
+  projects listing when a navigation away lands resumes after
+  `<router-view>` has unmounted the resolver and would answer a route that
+  is not its own (the bare branch — the dashboard; a stale capture — the
+  old project's space URL). The guard before the await is belt-and-braces:
+  under the watcher's default pre flush a navigation to another record
+  never reaches it (RouterView's own update, the lower job id, unmounts the
+  resolver first and the stopped watcher does not fire); it is kept because
+  it costs nothing and would matter under a `sync` flush or a
+  transition-wrapped view.
 - READ AT FIRE TIME: `route.params`, `route.query` and `route.hash` are read
   inside the body, after the await, never captured at setup — a re-fire
   carries the hash and query of the route that caused it.
@@ -61,8 +67,10 @@ navigation that cancelled the replace IS a route change, so the watcher
 answers it with the CURRENT route. Two overlapping fires are safe by
 vue-router's own law (the later navigation supersedes the earlier; the
 later carries the newer route). "Once" is kept by unmounting: when a
-replace lands, the route leaves the record, the guard refuses the leaving
-fire, and Vue stops the watcher at the resolver's unmount.
+replace lands, the route leaves the record, `<router-view>` unmounts the
+resolver and the stopped watcher never fires for the leaving route (under
+the default pre flush; a `sync` flush would fire, and the guard would
+refuse).
 
 The bare shape (`/projects` with no project segment → the overview record)
 keeps its branch inside the same body.
@@ -79,10 +87,13 @@ redirect" describe, on the real route table with a memory history)
 - **THEN** the router sits on the space-scoped report record
   (`testrun-report`) with that hash in `currentRoute`, and the resolver is
   no longer the matched component
-- **AND WHEN** the hold is never released before a navigation AWAY from the
-  flat URL (another record) lands
+- **AND WHEN** a navigation AWAY from the flat URL (another record) lands
+  while a fire is still awaiting the projects listing (the listing held by
+  the probe), and the listing then answers
 - **THEN** that record is the route and no replace was issued for it (the
-  record guard)
+  record guard after the await; a navigation away once the fire's await is
+  complete needs no guard — the resolver unmounts and its watcher never
+  fires)
 
 ### P2 — the journey pin (the cells that carry the shape, unchanged)
 
@@ -99,7 +110,9 @@ deep link lands right after, and the result is selected — the Defects tab
   across the proof set: the two batteries' own runs of the cells and the
   cells alone five times each — 0 unselected, 0 "Opening…" left standing
 - The reproducer of the proposal (`repro.mjs`, the logs dir) stays the
-  lane's A/B: on the tip it reads 15 of 20 unselected; on the cure 0 of 20
+  lane's A/B: on the tip the split, not the counts (every same-document
+  run unselected, every unselected run same-document); on the cure 0 of 20
+  under each harness, the space-scoped control 20 of 20.
 
 ### P3 — the view's own law, pinned as it stands
 
@@ -117,8 +130,8 @@ the spec records them as NOT OWED here, with the evidence.
 |---|---|---|---|
 | M1 | the redirect fired ONCE per mount (the tip's own shape) | P1, P2 | the router stays on the flat record with the hash; the resolver still mounted ("Opening…"); the Defects tab never shows |
 | M2 | the re-fired redirect carries the query and hash captured at setup | P1, P2 | the space-scoped URL opens WITHOUT the hash; P1 reads `currentRoute.hash === ''`; P2 reads "report opens, nothing selected" |
-| M3 | the record guard removed | P1's second half | the navigation away is answered by a replace: the router lands on the dashboard (or the old project's space URL), not the other record |
-| M4 | the guard only before the await (not after) | P1's second half, when the navigation away lands DURING the await | as M3 |
+| M3 | the record guard removed | P1's second half (the listing held) | the navigation away is answered by a replace: the router lands on the dashboard (or the old project's space URL), not the other record |
+| M4 | the guard only before the await (not after) | P1's second half (the listing held) | as M3 |
 
 A mutant that survives its pin is a finding against the pin, not the
 mutant: the code review runs the four by mutation (A9).
@@ -144,9 +157,22 @@ mutant: the code review runs the four by mutation (A9).
   they stand. If THIS change lands first, the master carries that fold with
   this change's battery — a named zone hand-over, never a silent widening;
   the two batteries prove whichever tree the move lands on.
-- The visual cells and the web unit gates run as every web landing's do
-  (`token-lint.sh`, the LAW specs, `reportTypeFloor.spec.ts`): the move
-  touches no pixel (an empty diff under `web/src` is the A18 proof).
+- The visual suites and the web unit gates run as every web landing's do
+  (`token-lint.sh`, the LAW specs, `reportTypeFloor.spec.ts`). The move
+  touches no source pixel — the empty diff under `web/src` apart from the
+  resolver is the A18 proof of the CURE — but the browser build changes the
+  renderer: the 70 visual baselines were captured under Chromium 1248 (the
+  0.001 pixel threshold) and may differ under 160 by rendering alone. The
+  implementer runs the visual suites under 160 BEFORE re-baselining anything
+  and records every differing baseline as a before (1248) / after (160) pair
+  with its diff ratio. A pair that differs by rendering alone
+  (anti-aliasing, text metrics, scrollbars — no layout, glyph or token
+  change) is re-baselined in a NAMED commit of its own (`test(web):
+  re-baseline the visual cells under Chromium 160`, the pairs linked in the
+  handoff), never silently; a pair where a pixel moves beyond rendering is a
+  finding against the move, returned to the master, never re-baselined. A UI
+  review is owed on that commit wherever pixels differ (A18: it reads the
+  pairs).
 
 ## 7. Alternatives considered and rejected
 
@@ -155,8 +181,9 @@ mutant: the code review runs the four by mutation (A9).
   mounts in the sick case; an edit there cures nothing. Rejected on the
   evidence (the 20 of 20 on the scoped URL; "Opening…" on the flat one).
 - **The cells click the tree leaf instead of a fragment navigation** (the
-  lane's option (b)): hides the race from the battery; the user shape — an
-  old bookmark's flat URL, a fragment link clicked as the page opens —
+  lane's option (b)): hides the race from the battery; the shape — the
+  battery's, and a person's only by re-entering the same flat URL with a
+  fragment inside the window (the proposal, "What does NOT change") —
   stays broken. Rejected.
 - **Hold `@playwright/test` at 1.64.1** (option (c)): the race predates the
   browser (9 of 20 red under 1248 in this spec's own matrix); the hold
