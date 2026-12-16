@@ -13,6 +13,11 @@
  *  - a package that ships no licence file under an id the repository keeps
  *    gets that full text, named (removing the fallback reds the Apache entry);
  *  - the banner is prepended to .js and .css only, once, and never doubled;
+ *  - the preamble states what the list IS — the production install tree, not
+ *    the artifact (a package may reach no built asset; the bundler's own
+ *    helpers are bundled unlisted) — and names the ONE package the owner
+ *    admitted under a dual licence, never every dual-licensed package
+ *    (fix-micro-2026-12-16: restoring "bundles" or the blanket election reds);
  *  - the installed tree really carries elkjs under EPL-2.0 (removing the
  *    package from the tree, or the owner's ruling's subject, reds the read).
  */
@@ -128,11 +133,22 @@ describe('renderNotices — the whole file', () => {
     noticeText: null,
   })
 
-  it('names the banner URL, the non-GPL arm policy, the count, and sorts by name', () => {
+  it('names the banner URL, the install tree (not the artifact), the one admitted package, the count, and sorts by name', () => {
     const text = renderNotices([one('zebra', 'MIT'), one('alpha', 'MIT'), one('elkjs', 'EPL-2.0 OR GPL-3.0-or-later')], new Date('2026-12-16T00:00:00Z'))
     expect(text).toContain(`on 2026-12-16T00:00:00.000Z; never hand-written.`)
     expect(text).toContain(`Every built JavaScript and CSS asset carries the banner "${bannerFor()}".`)
-    expect(text).toContain('uses it under its non-GPL arm: elkjs under the Eclipse Public License 2.0')
+    // the list is the install tree, never a claim that every package ships
+    expect(text).toContain('are the production install tree this web')
+    expect(text).toContain('reaches a built asset (elkjs, installed through mermaid, reaches none,')
+    expect(text).toContain('as measured on 2026-12-16), and the bundler\'s own runtime helpers (Vite,')
+    expect(text).toContain('MIT) are bundled without being listed.')
+    // the election is the owner's for ONE named package
+    expect(text).toContain('elkjs, the one package the owner admitted under a')
+    expect(text).toContain('dual licence, is used unmodified under the Eclipse Public License 2.0')
+    expect(text).toContain("(the owner's ruling of 2026-12-16).")
+    expect(text).not.toContain('bundles the third-party packages')
+    expect(text).not.toContain('Where a package offers a choice of licences')
+    expect(text).not.toContain('non-GPL arm')
     expect(text).toContain('3 package versions follow.')
     expect(text.indexOf('alpha 1.0.0')).toBeLessThan(text.indexOf('elkjs 1.0.0'))
     expect(text.indexOf('elkjs 1.0.0')).toBeLessThan(text.indexOf('zebra 1.0.0'))

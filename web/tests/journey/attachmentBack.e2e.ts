@@ -30,8 +30,8 @@ const VW = 390
 
 /** the rung's own fetch guard (mirrors helpers.ts' clean fixture —
  *  the custom 390 context bypasses the fixture page, so the designed
- *  exemptions are carried here too: the login-unavailable probe, the
- *  events stream's designed client-close abort, and the anonymous
+ *  exemptions are carried here too: the login-unavailable probe, every
+ *  cancellation (`isDesignedAbort`, by failure kind), and the anonymous
  *  me/prefs 403 — auth=none has no "me", so the grouping pick's
  *  durable write is DESIGNED to answer 403 and simply not persist;
  *  the UI stays honest, nothing lies) */

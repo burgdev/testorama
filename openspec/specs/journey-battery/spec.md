@@ -266,14 +266,18 @@ count as a failed fetch: an HTTP status of 400 or more (except the
 designed probes the helper names), a request that failed for a server or
 network reason (its own error text — a refused connection, a failed
 request, an unresolved name), or a page error. A CANCELLED request —
-`net::ERR_ABORTED`, Chromium's text for a client-side cancellation: a
-navigation's cancel of what was still in flight, an `AbortController`, a
-teardown, any method and any URL — SHALL NOT count: it is not a server or
-network failure, and under the harness the battery ran on until 2026-12
-(Playwright 1.64 / Chromium 1248) it was never reported at all. The
+`net::ERR_ABORTED`, the text Chromium gives a client-side cancellation (by
+its construction: a navigation's cancel of what was still in flight, an
+`AbortController`, a teardown — any method, any URL) — SHALL NOT count: it
+is not a server or network failure. The
 exemption SHALL match that full text and nothing else, and SHALL be
 pinned by negative controls that stage a refused and a failed request and
 read the guard's list by name (`fetchGuard.e2e.ts`).
+A positive control SHALL stage a cancelled request on an API URL
+(`route.abort('aborted')`, witnessed on `requestfailed` as exactly that
+text) and read the guard's live list free of it; the same cell SHALL read
+the exemption exact: the text with a suffix, or behind one, given to the
+collector, is counted.
 
 #### Scenario: A navigation-cancelled request does not fail a cell
 - **WHEN** a journey leaves a page by `goto` while that page's requests
@@ -287,4 +291,10 @@ read the guard's list by name (`fetchGuard.e2e.ts`).
   (`net::ERR_FAILED`)
 - **THEN** the guard records it by name with its text, and a cell
   asserting `clean` reds
+
+#### Scenario: A cancelled API request is exempt, and only by its exact text
+- **WHEN** an API request is aborted at the route level and the harness
+  reports it on `requestfailed` as `net::ERR_ABORTED`
+- **THEN** the guard's list does not name it, while the collector, given
+  the same text with a suffix or behind one, records it
 

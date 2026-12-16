@@ -348,8 +348,8 @@ test('nav at 390px: the bottom bar is the primary nav (D1), the mini DOT badge o
     isMobile: true,
   })
   const page = await context.newPage()
-  // the battery's own guard (helpers.ts): the designed probes and the
-  // events stream's designed client-close exempt, everything else counted
+  // the battery's own guard (helpers.ts): the designed probes and every
+  // cancellation (`isDesignedAbort`, by failure kind) exempt, the rest counted
   const failures = collectFetchFailures(page)
 
   // baseline stamps on mobile's dashboards (NOT a visit surface)

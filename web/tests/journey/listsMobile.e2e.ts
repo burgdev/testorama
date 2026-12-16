@@ -69,8 +69,8 @@ test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbar
     isMobile: true,
   })
   const page = await context.newPage()
-  // the battery's own guard (helpers.ts): the designed probes and the
-  // events stream's designed client-close exempt, everything else counted
+  // the battery's own guard (helpers.ts): the designed probes and every
+  // cancellation (`isDesignedAbort`, by failure kind) exempt, the rest counted
   const failures = collectFetchFailures(page)
 
   // ── TEST RUNS (the 850px offender this lane closed; add-ui-page-
