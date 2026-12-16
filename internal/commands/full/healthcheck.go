@@ -15,15 +15,19 @@ import (
 // (testorama.toml, TESTORAMA_ADDR, the config default), so the check and
 // the server cannot disagree about the port; `serve --addr` is the one
 // spelling invisible here — its value is repeated as `healthcheck
-// --addr`. The listener's TLS posture follows the config the same way.
-// Exit 0 on 200, 1 otherwise, 2 on a usage error (the shared command).
+// --addr`. The listener's TLS posture and the certificate to verify it
+// against follow the config through the same resolution serve uses
+// (tlsListenerOn); over TLS the check verifies, never skips (the shared
+// helper). Exit 0 on 200, 1 otherwise, 2 on a usage error (the shared
+// command).
 func Healthcheck(args []string) error {
 	cfg, err := config.FromEnv()
 	if err != nil {
 		return err
 	}
-	return healthcheck.Command(context.Background(), "testorama", args, healthcheck.Target{
-		Addr: cfg.Addr,
-		TLS:  cfg.TLSCertFile != "" && cfg.TLSKeyFile != "",
-	}, os.Stdout, os.Stderr)
+	target := healthcheck.Target{Addr: cfg.Addr}
+	if tlsListenerOn(cfg) {
+		target.TLSCertFile = cfg.TLSCertFile
+	}
+	return healthcheck.Command(context.Background(), "testorama", args, target, os.Stdout, os.Stderr)
 }

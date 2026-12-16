@@ -8,6 +8,9 @@ package main
 // a probe's failure is never captured to the error plane — the mirror of
 // TestE2EFailingCommandReachesErrorDSN (errors_e2e_test.go): every failed
 // probe would otherwise report, and an outage would flood the DSN.
+// Ports: a live stub binds 127.0.0.1:0 itself and the test reads the bound
+// address; a dead port is the package's shared deadPort (e2e_test.go) —
+// the port law (TestE2ENoFreePortServerBoot) forbids an inline twin.
 
 import (
 	"bytes"
@@ -54,23 +57,6 @@ func runHealth(t *testing.T, bin, dir string, env []string, args ...string) (str
 		t.Fatalf("healthcheck %v: %v", args, err)
 	}
 	return out.String(), errb.String(), code
-}
-
-// deadPort is the number of a loopback port nothing listens on.
-func deadPort(t *testing.T) string {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	_, port, err := net.SplitHostPort(ln.Addr().String())
-	if err != nil {
-		t.Fatalf("split: %v", err)
-	}
-	if err := ln.Close(); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-	return port
 }
 
 func TestE2EHealthcheckArm(t *testing.T) {

@@ -285,10 +285,16 @@ repository's and is re-resolved, not upgraded in place.
   `serve --addr` value, `--timeout` bounds the dial (default 3 s), help
   exits 0, a flag problem is a usage error (exit 2), a pass prints one
   line on stdout, a failure returns the error (exit 1). A listener that
-  speaks TLS (`server.tls.cert_file`/`key_file`) is dialed over https
-  without judging the certificate: liveness of our own listener is what
-  is probed, and a self-signed or rotated pair must not read as "the
-  process is dead".
+  speaks TLS (`server.tls.cert_file`/`key_file`, resolved by the same
+  function `serve` uses, `tlsListenerOn`) is dialed over https and
+  VERIFIED against the server's own configured certificate — the leaf
+  as its own root, the name taken from the certificate — never by
+  skipping verification: another certificate fails the handshake
+  (`x509: certificate signed by unknown authority`), and a certificate
+  file that cannot be read or names nothing usable fails the check with
+  the cause named (the fix round 3: the first round's skip was red under
+  the semgrep law `go-insecure-skip-verify`, and the owner's ruling is
+  no exemption in production code).
 - `cmd/testorama` dispatches `healthcheck` to `full.Healthcheck`: the
   address is resolved through the same layers `serve` uses
   (`config.FromEnv()`: `testorama.toml`, `TESTORAMA_ADDR`, the config

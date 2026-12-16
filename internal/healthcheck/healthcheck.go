@@ -12,6 +12,12 @@
 //
 // Liveness only. /readyz is the platform's readiness probe and never
 // this check: a server that is up but not ready yet must stay running.
+// Over TLS the check verifies the listener against the server's OWN
+// configured certificate (server.tls.cert_file — the leaf as its own
+// root, the name taken from the certificate itself) and never skips
+// verification: a listener presenting another certificate, or a
+// certificate file that cannot be read or names nothing usable, fails
+// the check with the cause named.
 // One binary, one helper: cmd/testorama and cmd/testorama-srv both
 // dispatch their `healthcheck` arm here and differ only in how they
 // resolve the listen address (the file-aware resolver against the
@@ -21,11 +27,15 @@ package healthcheck
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -57,9 +67,10 @@ type Target struct {
 	// config default). A wildcard bind is dialed through its loopback:
 	// the check runs in the server's own network namespace.
 	Addr string
-	// TLS is set when the listener speaks TLS (server.tls.cert_file and
-	// key_file): the check then speaks https to it.
-	TLS bool
+	// TLSCertFile is the server's own configured certificate file
+	// (server.tls.cert_file): non-empty when the listener speaks TLS, and
+	// the certificate the listener is verified against. Empty = plain HTTP.
+	TLSCertFile string
 }
 
 // usage is the subcommand's one-line synopsis; the examples follow the
@@ -113,7 +124,11 @@ func Command(ctx context.Context, prog string, args []string, target Target, std
 	if time.Since(start) < time.Millisecond {
 		took = "<1ms"
 	}
-	_, _ = fmt.Fprintf(stdout, "%s: healthcheck ok — GET %s 200 in %s\n", prog, u, took)
+	via := ""
+	if target.TLSCertFile != "" {
+		via = " — TLS, verified against " + target.TLSCertFile
+	}
+	_, _ = fmt.Fprintf(stdout, "%s: healthcheck ok — GET %s 200%s in %s\n", prog, u, via, took)
 	return nil
 }
 
@@ -135,16 +150,12 @@ func Check(ctx context.Context, target Target, timeout time.Duration) error {
 		DisableCompression:  true,
 		DisableKeepAlives:   true,
 	}
-	if target.TLS {
-		// Liveness of our own listener is what is probed, not its
-		// certificate: a self-signed or since-rotated pair must not read
-		// as "the process is dead" (an unhealthy verdict kills and
-		// restarts it). The handshake still runs — a listener that is not
-		// speaking TLS fails it.
-		tr.TLSClientConfig = &tls.Config{
-			MinVersion:         tls.VersionTLS12,
-			InsecureSkipVerify: true, //nolint:gosec // G402: the probe's own liveness dial; certificate validity is not what /healthz asserts (the comment above)
+	if target.TLSCertFile != "" {
+		tc, terr := tlsClientConfig(target.TLSCertFile)
+		if terr != nil {
+			return terr
 		}
+		tr.TLSClientConfig = tc
 	}
 	defer tr.CloseIdleConnections()
 	// One GET is the law: the first answer is the verdict, and a redirect
@@ -190,8 +201,87 @@ func (t Target) URL() (*url.URL, error) {
 		host = "::1"
 	}
 	scheme := "http"
-	if t.TLS {
+	if t.TLSCertFile != "" {
 		scheme = "https"
 	}
 	return &url.URL{Scheme: scheme, Host: net.JoinHostPort(host, port), Path: Path}, nil
+}
+
+// tlsClientConfig is the probe's trust for a TLS listener. The server's
+// OWN configured certificate is the root — the leaf as its own root, the
+// shape server.tls ships (a self-signed or privately signed pair) — and
+// the name the listener is verified under comes from that certificate
+// (certificateName). Nothing is skipped: a listener presenting any other
+// certificate fails the handshake (x509: certificate signed by unknown
+// authority), and a certificate file that cannot be read, carries no
+// certificate, or names nothing usable fails the check BEFORE the dial —
+// each with its cause in the line, so the container reads (unhealthy)
+// for the true reason instead of trusting a stranger.
+func tlsClientConfig(certFile string) (*tls.Config, error) {
+	pemBytes, err := os.ReadFile(certFile) //nolint:gosec // G304: the path is the server's own configured certificate file (server.tls.cert_file, TESTORAMA_TLS_CERT_FILE — config.ValidateTLSCertPair), the same file serve loads its listener pair from: the operator's configuration, never request input
+	if err != nil {
+		return nil, fmt.Errorf("healthcheck: TLS listener: read the configured certificate %s: %w", certFile, err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pemBytes) {
+		return nil, fmt.Errorf("healthcheck: TLS listener: the configured certificate %s carries no PEM certificate", certFile)
+	}
+	leaf, err := firstPEMCertificate(pemBytes)
+	if err != nil {
+		return nil, fmt.Errorf("healthcheck: TLS listener: the configured certificate %s: %w", certFile, err)
+	}
+	name, err := certificateName(leaf)
+	if err != nil {
+		return nil, fmt.Errorf("healthcheck: TLS listener: the configured certificate %s names nothing to verify the listener under: %w", certFile, err)
+	}
+	return &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		RootCAs:    pool,
+		ServerName: name,
+	}, nil
+}
+
+// firstPEMCertificate parses the first CERTIFICATE block of a PEM file —
+// the leaf, by the convention every certificate file follows (a chain
+// lists its leaf first).
+func firstPEMCertificate(pemBytes []byte) (*x509.Certificate, error) {
+	rest := pemBytes
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			return nil, errors.New("no PEM certificate block")
+		}
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("parse the first certificate: %w", err)
+		}
+		return cert, nil
+	}
+}
+
+// certificateName is the name a listener presenting cert is verified
+// under: the first DNS SAN a client may verify by (a wildcard names many
+// hosts, none of them a verification name — skipped), else its first IP
+// SAN, else its common name (the fallback Go's verifier grants only to a
+// certificate without SANs). A certificate with none of these names
+// nothing the listener can be verified under.
+func certificateName(cert *x509.Certificate) (string, error) {
+	for _, name := range cert.DNSNames {
+		if name != "" && !strings.Contains(name, "*") {
+			return name, nil
+		}
+	}
+	for _, ip := range cert.IPAddresses {
+		if ip != nil {
+			return ip.String(), nil
+		}
+	}
+	if cn := cert.Subject.CommonName; cn != "" {
+		return cn, nil
+	}
+	return "", errors.New("no DNS SAN, no IP SAN and no common name")
 }

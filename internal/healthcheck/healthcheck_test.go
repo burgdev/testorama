@@ -3,11 +3,21 @@ package healthcheck
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"errors"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -36,25 +46,25 @@ func deadAddr(t *testing.T) string {
 // config default (a kernel-picked port) is refused with the knob named.
 func TestTargetURL(t *testing.T) {
 	cases := []struct {
-		name    string
-		addr    string
-		tls     bool
-		want    string
-		wantErr string
+		name     string
+		addr     string
+		certFile string
+		want     string
+		wantErr  string
 	}{
 		{name: "wildcard v4 dials loopback v4", addr: "0.0.0.0:8080", want: "http://127.0.0.1:8080/healthz"},
 		{name: "wildcard v6 dials loopback v6", addr: "[::]:8080", want: "http://[::1]:8080/healthz"},
 		{name: "empty host dials loopback v4", addr: ":8080", want: "http://127.0.0.1:8080/healthz"},
 		{name: "an explicit loopback is kept", addr: "127.0.0.1:9000", want: "http://127.0.0.1:9000/healthz"},
 		{name: "a name is kept", addr: "localhost:8080", want: "http://localhost:8080/healthz"},
-		{name: "a TLS listener is dialed over https", addr: "0.0.0.0:8443", tls: true, want: "https://127.0.0.1:8443/healthz"},
+		{name: "a TLS listener is dialed over https", addr: "0.0.0.0:8443", certFile: "/etc/testorama/tls/cert.pem", want: "https://127.0.0.1:8443/healthz"},
 		{name: "the config default cannot be probed", addr: "127.0.0.1:0", wantErr: "TESTORAMA_ADDR"},
 		{name: "a port without a host is not an address", addr: "8080", wantErr: "invalid listen address"},
 		{name: "a port out of range is refused", addr: "0.0.0.0:70000", wantErr: "TESTORAMA_ADDR"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			u, err := Target{Addr: tc.addr, TLS: tc.tls}.URL()
+			u, err := Target{Addr: tc.addr, TLSCertFile: tc.certFile}.URL()
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("URL(%q): err = %v, want one naming %q", tc.addr, err, tc.wantErr)
@@ -169,19 +179,162 @@ func TestCheckFailures(t *testing.T) {
 	})
 }
 
-// TestCheckTLS: a TLS target is probed over https and its certificate is
-// not what is judged — httptest's self-signed pair must pass.
-func TestCheckTLS(t *testing.T) {
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// selfSigned makes a self-signed server certificate for the names given
+// (the common name, the DNS SANs, the IP SANs) and returns it as a
+// tls.Certificate with its PEM bytes — the shape server.tls ships.
+func selfSigned(t *testing.T, cn string, dns []string, ips []net.IP) (tls.Certificate, []byte) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: cn},
+		DNSNames:     dns,
+		IPAddresses:  ips,
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatalf("create certificate: %v", err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatalf("marshal key: %v", err)
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	pair, err := tls.X509KeyPair(certPEM, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}))
+	if err != nil {
+		t.Fatalf("key pair: %v", err)
+	}
+	return pair, certPEM
+}
+
+// tlsStub starts an httptest server that presents the given certificate
+// and answers 200 at /healthz; it is closed with the test.
+func tlsStub(t *testing.T, cert tls.Certificate) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != Path {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
 	}))
-	defer srv.Close()
-	if err := Check(context.Background(), Target{Addr: "0.0.0.0:" + portOf(t, srv), TLS: true}, 2*time.Second); err != nil {
-		t.Fatalf("Check over TLS: %v", err)
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// TestCheckTLSVerifiesTheConfiguredCertificate: over TLS the probe
+// verifies the listener against the server's OWN configured certificate —
+// the leaf as its own root, the name taken from the certificate. Two
+// stubs: the one presenting the configured certificate passes; the one
+// presenting another certificate fails naming the verification error.
+// Nothing is skipped (semgrep go-insecure-skip-verify: never in
+// production code), and a certificate file that cannot be trusted for
+// the dial fails BEFORE it, with the cause named.
+func TestCheckTLSVerifiesTheConfiguredCertificate(t *testing.T) {
+	configured, configuredPEM := selfSigned(t, "testorama", []string{"testorama.internal", "localhost"}, []net.IP{net.ParseIP("127.0.0.1")})
+	other, _ := selfSigned(t, "someone-else", []string{"elsewhere.example"}, nil)
+	certFile := filepath.Join(t.TempDir(), "cert.pem")
+	if err := os.WriteFile(certFile, configuredPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	target := func(srv *httptest.Server) Target {
+		return Target{Addr: "0.0.0.0:" + portOf(t, srv), TLSCertFile: certFile}
+	}
+
+	t.Run("the configured certificate passes", func(t *testing.T) {
+		if err := Check(context.Background(), target(tlsStub(t, configured)), 2*time.Second); err != nil {
+			t.Fatalf("a listener presenting the configured certificate: %v", err)
+		}
+	})
+	t.Run("another certificate fails naming the verification error", func(t *testing.T) {
+		err := Check(context.Background(), target(tlsStub(t, other)), 2*time.Second)
+		if err == nil || !strings.Contains(err.Error(), "x509:") {
+			t.Fatalf("a listener presenting another certificate: err = %v, want the verification failure (x509: certificate signed by unknown authority)", err)
+		}
+		if !strings.Contains(err.Error(), "https://") {
+			t.Fatalf("the failure does not name the TLS dial: %v", err)
+		}
+	})
+	t.Run("an unreadable certificate file fails naming the file", func(t *testing.T) {
+		err := Check(context.Background(), Target{Addr: "0.0.0.0:9", TLSCertFile: filepath.Join(t.TempDir(), "absent.pem")}, 2*time.Second)
+		if err == nil || !strings.Contains(err.Error(), "absent.pem") || !strings.Contains(err.Error(), "read the configured certificate") {
+			t.Fatalf("an unreadable certificate file: err = %v, want the read failure naming the file", err)
+		}
+	})
+	t.Run("a file without a certificate fails", func(t *testing.T) {
+		notes := filepath.Join(t.TempDir(), "notes.pem")
+		if err := os.WriteFile(notes, []byte("not a certificate\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := Check(context.Background(), Target{Addr: "0.0.0.0:9", TLSCertFile: notes}, 2*time.Second)
+		if err == nil || !strings.Contains(err.Error(), "carries no PEM certificate") {
+			t.Fatalf("a file without a certificate: err = %v, want the no-certificate refusal", err)
+		}
+	})
+	t.Run("a certificate naming nothing fails naming the lack", func(t *testing.T) {
+		_, namelessPEM := selfSigned(t, "", nil, nil)
+		file := filepath.Join(t.TempDir(), "nameless.pem")
+		if err := os.WriteFile(file, namelessPEM, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := Check(context.Background(), Target{Addr: "0.0.0.0:9", TLSCertFile: file}, 2*time.Second)
+		if err == nil || !strings.Contains(err.Error(), "names nothing to verify the listener under") {
+			t.Fatalf("a certificate naming nothing: err = %v, want the refusal naming the lack", err)
+		}
+	})
+}
+
+// TestCertificateName pins the name law: the first DNS SAN a client may
+// verify by (a wildcard names many hosts, none of them a verification
+// name — skipped), else the first IP SAN, else the common name, else
+// nothing.
+func TestCertificateName(t *testing.T) {
+	parse := func(pemBytes []byte) *x509.Certificate {
+		t.Helper()
+		block, _ := pem.Decode(pemBytes)
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		return cert
+	}
+	cases := []struct {
+		name    string
+		cn      string
+		dns     []string
+		ips     []net.IP
+		want    string
+		wantErr bool
+	}{
+		{name: "the first DNS SAN", cn: "a-cn", dns: []string{"first.internal", "second.internal"}, want: "first.internal"},
+		{name: "a wildcard is skipped for the next DNS SAN", cn: "a-cn", dns: []string{"*.internal", "host.internal"}, want: "host.internal"},
+		{name: "only IP SANs: the first IP", cn: "a-cn", ips: []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")}, want: "127.0.0.1"},
+		{name: "no SANs: the common name", cn: "the-cn", want: "the-cn"},
+		{name: "nothing to verify under", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, pemBytes := selfSigned(t, tc.cn, tc.dns, tc.ips)
+			got, err := certificateName(parse(pemBytes))
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("certificateName = %q, want the refusal", got)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Fatalf("certificateName = %q, %v; want %q", got, err, tc.want)
+			}
+		})
 	}
 }
 

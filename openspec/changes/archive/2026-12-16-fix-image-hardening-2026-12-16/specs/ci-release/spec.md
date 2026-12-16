@@ -30,7 +30,11 @@ images' check SHALL run the binary's own `healthcheck` subcommand — one
 GET to the listener `serve` binds, at `/healthz`, the first answer being
 the verdict (a redirect is not followed); exit 0 on a 200, exit 1 on any
 other outcome of the probe, exit 2 on a usage error; the shell-less
-image has no curl. The UI image's check SHALL run busybox `wget` against
+image has no curl.
+Over TLS, the check SHALL verify the listener against the server's own
+configured certificate (`server.tls.cert_file`, the leaf as its own
+root) and fail when it cannot.
+The UI image's check SHALL run busybox `wget` against
 its own `location = /healthz` — `200` with the body `ok` and
 `Cache-Control: no-store`, in both nginx variants. The start period
 SHALL cover a server that binds in under two seconds, probed every

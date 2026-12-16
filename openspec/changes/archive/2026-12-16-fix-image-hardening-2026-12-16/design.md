@@ -75,9 +75,17 @@ they resolve the listen address, because their `serve`s already do:
 
 - the fat binary: `config.FromEnv()` — `testorama.toml`, then
   `TESTORAMA_ADDR`, then the config default; the listener's TLS posture
-  (`server.tls.*`) rides along, so a TLS listener is dialed over https
-  without judging the certificate (liveness of our own listener, not
-  its validity; an unhealthy verdict restarts it);
+  rides along through the ONE resolution `serve` uses (`tlsListenerOn`:
+  `server.tls.cert_file` and `key_file` both set), and over TLS the check
+  VERIFIES the listener against the server's own configured certificate —
+  the leaf as its own root, the verification name taken from the
+  certificate (its first DNS SAN a client may verify by, else its first
+  IP SAN, else its common name) — and never skips verification (the
+  semgrep law `go-insecure-skip-verify`: no exemption in production
+  code). A listener presenting another certificate fails the handshake
+  (`x509: certificate signed by unknown authority`); a certificate file
+  that cannot be read, carries no certificate or names nothing usable
+  fails the check before the dial, with the cause named;
 - the serverless flavor: env-only, and the platform's `PORT` — serve's
   address law, now in one function (`resolveListen`) both arms call.
 

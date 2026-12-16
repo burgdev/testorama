@@ -252,6 +252,18 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
+// deadPort is the number of a loopback port nothing listens on: the
+// shared bind-and-close of freePort, once, through the one door the port
+// law leaves open for it (TestE2ENoFreePortServerBoot below: a freePort
+// reference sits only in freePort, here and the dead-retry test; a
+// net.Listen* only in freePort and throttleTUSProxy). A test that dials an
+// address nobody serves takes its port from here — never from a second
+// inline listen-and-close twin.
+func deadPort(t *testing.T) string {
+	t.Helper()
+	return strconv.Itoa(freePort(t))
+}
+
 // startE2EServer boots the real server on a scratch DB and waits for health.
 // Returns the base URL.
 // stripForwardedTransport deletes the forwarding headers from every
@@ -2262,12 +2274,14 @@ func TestServeBannerURLParsing(t *testing.T) {
 // cmd/testorama/*_test.go file (fix-test-mechanics-batch-4 Item 2) that:
 //
 //  1. Every *ast.Ident reference to freePort (both direct calls and value
-//     aliases) sits ONLY in func freePort itself (its declaration) and
-//     TestE2ECIUploadWatchRetriesDeadServer (exact floor = 1 reference outside
-//     func freePort);
+//     aliases) sits ONLY in func freePort itself (its declaration), in
+//     func deadPort (the shared dead-port helper — one reference) and
+//     TestE2ECIUploadWatchRetriesDeadServer (exact floor = 1 reference
+//     outside func freePort);
 //  2. Every import-resolved net.Listen / net.ListenConfig / net.ListenTCP /
 //     net.ListenPacket use sits ONLY in freePort (floor = 1) and
-//     throttleTUSProxy (floor = 1).
+//     throttleTUSProxy (floor = 1) — deadPort adds none: it goes through
+//     freePort.
 //
 // Static reach (honest boundary): scans cmd/testorama/*_test.go only; it does
 // not trace helper functions imported from external packages.
@@ -2290,8 +2304,10 @@ func TestE2ENoFreePortServerBoot(t *testing.T) {
 	const freePortName = "freePort"
 	const allowedDeadRetry = "TestE2ECIUploadWatchRetriesDeadServer"
 	const allowedProxy = "throttleTUSProxy"
+	const allowedDeadPort = "deadPort"
 
 	freePortRefsInDeadRetry := 0
+	freePortRefsInDeadPort := 0
 	netListenInFreePort := 0
 	netListenInProxy := 0
 
@@ -2334,6 +2350,8 @@ func TestE2ENoFreePortServerBoot(t *testing.T) {
 					if x.Name == freePortName {
 						if enclosing == allowedDeadRetry {
 							freePortRefsInDeadRetry++
+						} else if enclosing == allowedDeadPort {
+							freePortRefsInDeadPort++
 						} else if enclosing != freePortName {
 							t.Errorf("%s:%d (%s): forbidden %s reference (server boots must bind 127.0.0.1:0 + waitForServeBanner, never bind-and-close)",
 								name, fset.Position(x.Pos()).Line, enclosing, freePortName)
@@ -2364,6 +2382,9 @@ func TestE2ENoFreePortServerBoot(t *testing.T) {
 
 	if freePortRefsInDeadRetry != 1 {
 		t.Errorf("%s references in %s = %d, want exact floor 1", freePortName, allowedDeadRetry, freePortRefsInDeadRetry)
+	}
+	if freePortRefsInDeadPort != 1 {
+		t.Errorf("%s references in %s = %d, want exact floor 1 (the shared dead-port helper goes through freePort, never its own net.Listen)", freePortName, allowedDeadPort, freePortRefsInDeadPort)
 	}
 	if netListenInFreePort != 1 {
 		t.Errorf("net.Listen* uses in %s = %d, want exact floor 1", freePortName, netListenInFreePort)
