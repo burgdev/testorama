@@ -51,22 +51,22 @@ carries both lines, red then green).
 
 ## 6. The proofs in the images (the server image rebuilt from the tip, under the compile slot)
 
-- [ ] 6.1 The worker-role container: `TESTORAMA_ROLES=worker` on the image's env; `docker ps` reads `(healthy)`; the health log carries the role's line.
-- [ ] 6.2 The `[::]` container without IPv6 (the run of `23-d1-image-ipv6-disabled.log` on the cured image): `(healthy)`; the health log names `http://127.0.0.1:8080/healthz`.
-- [ ] 6.3 The wildcard-only pair over TLS (its common name `wild-only`, mounted read-only): `(healthy)`; the line names the TLS dial and the file.
-- [ ] 6.4 Every container of the proofs removed by its own name; nothing left running.
+- [x] 6.1 The worker-role container: `TESTORAMA_ROLES=worker` on the image's env; `docker ps` reads `(healthy)`; the health log carries the role's line.
+- [x] 6.2 The `[::]` container without IPv6 (the run of `23-d1-image-ipv6-disabled.log` on the cured image): `(healthy)`; the health log names `http://127.0.0.1:8080/healthz`.
+- [x] 6.3 The wildcard-only pair over TLS (its common name `wild-only`, mounted read-only): `(healthy)`; the line names the TLS dial and the file.
+- [x] 6.4 Every container of the proofs removed by its own name; nothing left running.
 
 ## 7. The lane's gates
 
-- [ ] 7.1 `./devtool test` focused: the healthcheck cells of `./internal/healthcheck`, of `./cmd/testorama` (`TestE2EHealthcheck*`), of `./cmd/testorama-srv` (`TestSrvHealthcheckArm`: the shared helper is that flavor's arm too), of `./internal/commands/full` (if 2.1 adds its unit pin there); then `dev build`; `just _sec-semgrep` (TLS code touched): 0 findings.
-- [ ] 7.2 The focused mutants of 1.6, 2.4, 3.3, 4.2 on the committed tests; `dev lint` once, at the very end; `./devtool typos`; `bash scripts/check-vocabulary.sh`.
-- [ ] 7.3 A18: `git diff --stat -- web/src` empty — the code review alone (no pixel moves).
-- [ ] 7.4 The handoff: the files-touched list COMPLETE (the master's pathspec); every pin's red-on-the-tip and green-on-the-cure line; every mutant's red line; the three image proofs' `docker ps` lines; every container and server stopped by its recorded pid or name.
+- [x] 7.1 `./devtool test` focused: the healthcheck cells of `./internal/healthcheck`, of `./cmd/testorama` (`TestE2EHealthcheck*`), of `./cmd/testorama-srv` (`TestSrvHealthcheckArm`: the shared helper is that flavor's arm too), of `./internal/commands/full` (if 2.1 adds its unit pin there); then `dev build`; `just _sec-semgrep` (TLS code touched): 0 findings.
+- [x] 7.2 The focused mutants of 1.6, 2.4, 3.3, 4.2 on the committed tests; `dev lint` once, at the very end; `./devtool typos`; `bash scripts/check-vocabulary.sh`.
+- [x] 7.3 A18: `git diff --stat -- web/src` empty — the code review alone (no pixel moves).
+- [x] 7.4 The handoff: the files-touched list COMPLETE (the master's pathspec); every pin's red-on-the-tip and green-on-the-cure line; every mutant's red line; the three image proofs' `docker ps` lines; every container and server stopped by its recorded pid or name.
 
 ## 8. The commit and the park
 
-- [ ] 8.1 One commit by strict pathspec on the lane branch as `tbxy-agent[bot] <336722940+tbxy-agent[bot]@users.noreply.github.com>`; no other branch touched; the worktree untouched.
-- [ ] 8.2 Park (A7): the fix round returns to this lane.
+- [x] 8.1 One commit by strict pathspec on the lane branch as `tbxy-agent[bot] <336722940+tbxy-agent[bot]@users.noreply.github.com>`; no other branch touched; the worktree untouched.
+- [x] 8.2 Park (A7): the fix round returns to this lane.
 
 ## 9. The spec's own gates (this file's author; evidence under `/home/tobias/.tmp-ci/hc-names-spec-logs/`)
 
