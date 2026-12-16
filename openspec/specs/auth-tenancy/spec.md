@@ -795,7 +795,12 @@ segment grammar SHALL mirror the server's URL law: space id or slug
 interchangeably, `general` reserved; the SPA treats the segment as
 opaque and reuses the current URL's segment for same-project
 navigation. API calls SHALL NOT change (the space is URL routing
-only); the server's 301 project-URL redirect stays.
+only); the server's 301 project-URL redirect stays. The reversed redirect SHALL answer every navigation
+that lands on a flat project path while an earlier redirect from that
+path is still resolving — with the path, the query and the hash of THAT
+navigation — so the latest navigation is the one redirected, never an
+earlier one left spent; a navigation that leaves the flat path is not
+redirected.
 
 #### Scenario: A grouped project's URL
 - **WHEN** a project belongs to space `sp1` and any project page opens
@@ -812,6 +817,15 @@ only); the server's 301 project-URL redirect stays.
   an old bookmark or history entry)
 - **THEN** the SPA redirects to `/spaces/{space}/projects/{p}/testruns`
   with `{space}` the project's own space, the query and hash preserved
+
+#### Scenario: A navigation supersedes the reversed redirect
+- **WHEN** a flat project URL has begun its redirect, the redirect is
+  still resolving, and a navigation lands on that same flat URL carrying
+  a hash or query change
+- **THEN** the resolver issues its redirect again for the new route: the
+  space-scoped URL carries that hash and query, and the destination view
+  mounts with them; a navigation that leaves the flat URL instead lands
+  on its own record, unanswered by the resolver
 
 #### Scenario: Space-scoped URLs resolve directly
 - **WHEN** a space-scoped URL is visited or reloaded
