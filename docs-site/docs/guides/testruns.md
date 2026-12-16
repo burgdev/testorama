@@ -90,7 +90,12 @@ never yanked away.
   made to be sent to someone.
 - **Open in Allure** opens the vendored Allure Awesome report for the
   same run: the same data, the upstream rendering. It is always
-  available at `/testruns/{id}/report/awesome/`.
+  available at `/testruns/{id}/report/awesome/`. In Testorama's report
+  view the Awesome report's trace action never opens the hosted trace
+  viewer — the report's "Allow popups and retry" dialog is the viewer's
+  own text, and allowing popups changes nothing — so a trace attachment
+  never leaves the instance; download it and open it locally with
+  `npx playwright show-trace trace.zip`.
 - Runs imported from a published report can carry a **report
   snapshot**: the run's report URL then serves the original report
   as-is (a zip download), never re-hosted HTML.

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -43,8 +44,14 @@ func TestExportWritesStaticReport(t *testing.T) {
 	if strings.Contains(string(idx), "googletagmanager") {
 		t.Fatal("the shell must not carry the CLI template's analytics tags")
 	}
-	// the vendored shell's entrypoints resolve through the manifest
+	// P1's export leg (openspec fix-awesome-trace-popup): the window.open
+	// guard rides into the export with the shell — a static folder
+	// carries no response header, which is why a header could never be
+	// the cure — before the bundle's <script src>, without a nonce (the
+	// export is served without our CSP header).
 	js, css := shellEntryPoints(t)
+	assertExportOpenGuard(t, string(idx), js)
+	// the vendored shell's entrypoints resolve through the manifest
 	for _, a := range []string{js, css, "brand.css"} {
 		if _, err := os.Stat(filepath.Join(dst, a)); err != nil {
 			t.Errorf("export missing shell asset %s: %v", a, err)
@@ -74,6 +81,52 @@ func TestExportWritesStaticReport(t *testing.T) {
 	// serve stale files next to the new report)
 	if err := s.Export(context.Background(), dst); err == nil {
 		t.Fatal("export into a non-empty dir must refuse")
+	}
+}
+
+// assertExportOpenGuard is P1's export leg: the export's index.html
+// carries the shell's window.open guard — the inline script whose body
+// wraps window.open and names the host it refuses — exactly once, without
+// a nonce attribute, BEFORE the bundle's <script src> (the design's §5:
+// document order is execution order). Mutants M1 (the guard removed) and
+// M5 (the guard placed after the bundle) red here.
+func assertExportOpenGuard(t *testing.T, page, js string) {
+	t.Helper()
+	re := regexp.MustCompile(`(?s)<script([^>]*)>(.*?)</script>`)
+	ms := re.FindAllStringSubmatchIndex(page, -1)
+	if len(ms) != strings.Count(page, "<script") {
+		t.Fatalf("index.html: script elements read = %d, <script tags = %d", len(ms), strings.Count(page, "<script"))
+	}
+	guard, bundle := -1, -1
+	for i, m := range ms {
+		attrs := strings.TrimSpace(page[m[2]:m[3]])
+		body := page[m[4]:m[5]]
+		if strings.Contains(body, "window.open") && strings.Contains(body, `"trace.playwright.dev"`) {
+			if guard >= 0 {
+				t.Fatalf("index.html: the window.open guard's script appears twice")
+			}
+			guard = i
+			for _, law := range []string{`window.open`, `"about:"`, `parsed.hostname === "trace.playwright.dev"`} {
+				if !strings.Contains(body, law) {
+					t.Errorf("index.html: the guard's body lacks %s", law)
+				}
+			}
+			if strings.Contains(attrs, "nonce=") {
+				t.Errorf("index.html: the export is served without our CSP header, yet the guard carries a nonce: <script %s>", attrs)
+			}
+		}
+		if strings.Contains(attrs, `src="`+js+`"`) {
+			bundle = i
+		}
+	}
+	if guard < 0 {
+		t.Fatal("index.html: the export carries no window.open guard")
+	}
+	if bundle < 0 {
+		t.Fatalf("index.html: the vendored bundle %s is not referenced", js)
+	}
+	if guard > bundle {
+		t.Errorf("index.html: the guard (script #%d) follows the bundle (script #%d)", guard, bundle)
 	}
 }
 

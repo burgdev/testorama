@@ -76,7 +76,7 @@ type ShellOptions struct {
 	BuildOrder  int64  // build.order (0 = absent)
 
 	// Nonce is the per-request CSP nonce for the shell's inline boot
-	// scripts (options, base-href, allure shim, data-ready flag). The
+	// scripts (options, base-href, the window.open guard, data-ready flag). The
 	// caller mints one per response and echoes it in the CSP header
 	// (script-src 'self' 'nonce-…'): 'self' alone blocked the inline boot
 	// in real browsers (review F2), and 'unsafe-inline' would re-open the
@@ -157,6 +157,7 @@ func ShellHTML(o ShellOptions) []byte {
 	b.WriteString(loaderHTML)
 	b.WriteString("  <div id=\"app\"></div>\n")
 	b.WriteString(baseHrefScript(nonce))
+	b.WriteString(openGuardScript(nonce))
 	fmt.Fprintf(&b, "  <script src=\"%s\"></script>\n", js)
 	b.WriteString("  <script async" + nonce + ">window.allureReportDataReady = true;</script>\n")
 	b.WriteString("</body>\n</html>\n")
@@ -176,6 +177,61 @@ func baseHrefScript(nonce string) string {
   </script>
 `
 }
+
+// openGuardScript is the shell's own window.open guard (openspec
+// fix-awesome-trace-popup, design §2 and §5), in the boot slot after the
+// base-href pinner and BEFORE the bundle's <script src>.
+//
+// THE LAW: the embedded report SHALL NOT, by an action of its own, hand
+// an attachment's bytes to a page outside the instance's origin — the
+// Playwright trace opener's handoff never starts. The vendored viewer's
+// trace action (any attachment typed application/vnd.allure.playwright-trace)
+// calls window.open("", "_blank"), writes a loader into the blank window,
+// navigates it to trace.playwright.dev and, 1750 ms later, posts the
+// attachment's blob to it. The mount's Content-Security-Policy governs
+// fetches, frames and scripts — never a popup navigation or a postMessage —
+// so the cure is this script and not a directive; the header stays as it is.
+//
+// THE RULE, exactly two classes of open, each read from what the call names:
+// an EMPTY destination ("", absent — undefined or null — or an about: URL:
+// about:blank, about:blank?…, about:srcdoc, each a blank document the opener
+// can write into) and the host trace.playwright.dev by the URL parser's
+// hostname, parsed against the document's URL (whatever the scheme, the
+// port or the credentials in front of it; a subdomain, a look-alike and the
+// host in a path or a fragment are not it; a destination that does not
+// parse is refused). Each returns null, and the viewer shows its own
+// popup-blocked dialog. Every other open — a hash, a blob:, a prior
+// report's URL on another origin — calls the browser's own window.open;
+// every <a target="_blank"> is untouched, for the guard wraps window.open
+// alone.
+//
+// THE ORDER IS THE DOCUMENT'S (design §5): the bundle's open sites read
+// window.open at the call, so a guard placed after the bundle would refuse
+// them too on 3.16.0 — but a build that captured the reference at load would
+// hold the native open and pass a late guard by. Written here, the guard is
+// in place before any of the viewer's code runs, on every document that
+// boots the viewer: ShellHTML renders both the served mount and the offline
+// export's index.html (a static folder carries no response header — which is
+// why a header could never be the cure), and the pins read the order in both.
+func openGuardScript(nonce string) string {
+	return "  <script" + nonce + ">\n" + openGuardBody + "  </script>\n"
+}
+
+const openGuardBody = `    (() => {
+      const nativeOpen = window.open;
+      const refused = (url) => {
+        if (url === undefined || url === null || url === "") return true;
+        let parsed;
+        try {
+          parsed = new URL(String(url), window.location.href);
+        } catch {
+          return true;
+        }
+        return parsed.protocol === "about:" || parsed.hostname === "trace.playwright.dev";
+      };
+      window.open = (...args) => (refused(args[0]) ? null : nativeOpen.apply(window, args));
+    })();
+`
 
 const loaderCSS = `    .allure-app-loader {
       position: fixed;

@@ -144,16 +144,16 @@ func TestReportViewerShell(t *testing.T) {
 	}
 	// Nonce contract (review F2): script-src 'self' alone blocked the
 	// shell's inline boot scripts in real browsers. Every inline script
-	// must carry the nonce echoed in the CSP header — 3 of them (options,
-	// base-href, data-ready; the metric-augment shim was retired) plus
-	// the src'd bundle.
+	// must carry the nonce echoed in the CSP header — 4 of them (options,
+	// base-href, the window.open guard, data-ready; the metric-augment shim
+	// was retired) plus the src'd bundle.
 	nonce := cspShellNonce(t, hdr.Get("Content-Security-Policy"))
 	assertScriptsNonceTagged(t, page, nonce)
-	if got := strings.Count(page, `nonce="`+nonce+`"`); got != 3 {
-		t.Errorf("scripts carrying the nonce = %d, want 3", got)
+	if got := strings.Count(page, `nonce="`+nonce+`"`); got != 4 {
+		t.Errorf("scripts carrying the nonce = %d, want 4", got)
 	}
-	if strings.Count(page, "<script") != 4 {
-		t.Errorf("script tags = %d, want 4 (3 inline + the vendored bundle)", strings.Count(page, "<script"))
+	if strings.Count(page, "<script") != 5 {
+		t.Errorf("script tags = %d, want 5 (4 inline + the vendored bundle)", strings.Count(page, "<script"))
 	}
 	// Fresh nonce per response: a reused nonce would be a cache bug, not a
 	// nonce (and would keep working after the response it was minted for).
@@ -188,6 +188,93 @@ func TestReportViewerShell(t *testing.T) {
 	}
 	if status, _, _ = getRaw(t, e, "/testruns/"+id+"/report/../../etc/passwd"); status == 200 {
 		t.Error("traversal path served")
+	}
+}
+
+// TestReportViewerOpenGuard pins P1 of openspec fix-awesome-trace-popup
+// on the SERVED shell — the report mount's and the per-result mount's,
+// the two documents serveShell writes for the browser: the shell's own
+// window.open guard is present, carries the response's nonce, and
+// precedes the bundle's <script src>; and serveShell's
+// Content-Security-Policy is byte-identical to the base's (the cure is
+// the script, never a directive). Mutants: M1 the guard removed, M5 the
+// guard placed after the bundle, and an unnonce'd guard red here (the
+// export's leg is internal/offline's).
+func TestReportViewerOpenGuard(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, nil)
+	id := seedEmbedded(t, e, "rep", "run-1", false)
+	var rid string
+	if err := e.dbh.Read.QueryRowContext(context.Background(),
+		`SELECT id FROM test_results WHERE testrun_id = ? AND is_latest = 1 ORDER BY seq LIMIT 1`, id).Scan(&rid); err != nil {
+		t.Fatalf("fixture result id: %v", err)
+	}
+	for _, mount := range []struct{ name, path string }{
+		{"the report mount", "/testruns/" + id + "/report/awesome/"},
+		{"the per-result mount", "/testruns/" + id + "/results/" + rid + "/report/"},
+	} {
+		status, hdr, body := getRaw(t, e, mount.path)
+		if status != 200 {
+			t.Fatalf("%s: shell status = %d: %s", mount.name, status, body)
+		}
+		page := string(body)
+		nonce := cspShellNonce(t, hdr.Get("Content-Security-Policy"))
+		// THE HEADER DOES NOT MOVE: the base's policy, the nonce aside,
+		// byte for byte (no sandbox directive, no widening).
+		wantCSP := "default-src 'self'; img-src 'self' data: blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-" + nonce + "'; connect-src 'self'"
+		if got := hdr.Get("Content-Security-Policy"); got != wantCSP {
+			t.Errorf("%s: shell CSP moved:\n got %q\nwant %q", mount.name, got, wantCSP)
+		}
+		assertServedOpenGuard(t, mount.name, page, nonce)
+	}
+}
+
+// one <script> element of a shell document, as the pins read it: the
+// regular expression's attrs group (between "<script" and ">") and body.
+var shellScriptRe = regexp.MustCompile(`(?s)<script([^>]*)>(.*?)</script>`)
+
+// assertServedOpenGuard reads one served shell's script elements in
+// document order and asserts the window.open guard — the inline script
+// whose body wraps window.open and names the host it refuses — is present
+// exactly once, carries the response's nonce, and precedes the bundle's
+// <script src> (a classic, parser-blocking script: document order is
+// execution order — the design's §5).
+func assertServedOpenGuard(t *testing.T, where, page, nonce string) {
+	t.Helper()
+	ms := shellScriptRe.FindAllStringSubmatchIndex(page, -1)
+	if len(ms) != strings.Count(page, "<script") {
+		t.Fatalf("%s: script elements read = %d, <script tags = %d", where, len(ms), strings.Count(page, "<script"))
+	}
+	guard, bundle := -1, -1
+	for i, m := range ms {
+		attrs := strings.TrimSpace(page[m[2]:m[3]])
+		body := page[m[4]:m[5]]
+		if strings.Contains(body, "window.open") && strings.Contains(body, `"trace.playwright.dev"`) {
+			if guard >= 0 {
+				t.Fatalf("%s: the window.open guard's script appears twice", where)
+			}
+			guard = i
+			for _, law := range []string{`window.open`, `"about:"`, `parsed.hostname === "trace.playwright.dev"`} {
+				if !strings.Contains(body, law) {
+					t.Errorf("%s: the guard's body lacks %s", where, law)
+				}
+			}
+			if !strings.Contains(attrs, `nonce="`+nonce+`"`) {
+				t.Errorf("%s: the guard's script carries no nonce: <script %s>", where, attrs)
+			}
+		}
+		if strings.Contains(attrs, "src=") {
+			bundle = i
+		}
+	}
+	if guard < 0 {
+		t.Fatalf("%s: the served shell carries no window.open guard", where)
+	}
+	if bundle < 0 {
+		t.Fatalf("%s: the served shell carries no bundle <script src>", where)
+	}
+	if guard > bundle {
+		t.Errorf("%s: the guard (script #%d) follows the bundle (script #%d)", where, guard, bundle)
 	}
 }
 
