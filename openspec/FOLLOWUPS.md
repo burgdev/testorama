@@ -38602,3 +38602,186 @@ never widened); the web-components bump WAITS on the owner's ruling (allow EPL-2
 layout engine). #10 closes with the reason once the change's PR is open. MAIN's CI: the release commit `d5e7f7d2` green on all four
 workflows (21 of 21 jobs); the ledger commit `3546e20b` green on `docker`, `dogfood`, `security`, `ci` running. A docs-only push
 still runs the whole battery on `main` (21 jobs): ledger beats are batched where the laws allow.
+
+## Beat (03:38, Dec 16): THE OWNER's RULINGS OF THE NIGHT (the Allure components update allowed with a licence notice; no pre-release; the six alerts dismissed); THE SIX CODEQL ALERTS DISMISSED BY THE OWNER; EIGHT IMAGE-SCAN ALERTS READ; TWO LANES
+
+THE OWNER's WORDS (Dec 16, verbatim): the owner asked "Explain license?" and, shown the three options, the owner ruled
+"Updare allure componets, add lic Notice .."; the owner answered "2. Yes"; the owner answered "3. No pre release".
+Thereby ruled: (1) `@allurereport/web-components` moves 3.22.1 to 3.34.1 with `elkjs` (0.12.2, `EPL-2.0 OR GPL-3.0-or-later`)
+ALLOWED under the EPL-2.0 arm, used unmodified from npm, and the web build ADDS a generated third-party licence notice (the master's
+reading, carried to the lane `799f31b1` as a steer that widens `fix-deps-npm-web-2026-12-16`: a name-level exception for `elkjs` in the
+licence gate with the reason; the notice generated from the installed tree, reachable at a stable URL, pinned by a Go integration test;
+the visual and journey pairs redone on the widened tip; the vendored Awesome report, the parity oracle at 3.16.0, is NOT moved: its own
+decision, queued). (2) No GitHub pre-release for the alpha: the binaries stay on the release run until Dec 30; the images are the deliverable.
+(3) The six `go/request-forgery` alerts in `internal/importfmt/` (48 to 53) are dismissed as FALSE POSITIVE by the owner under the owner's
+login (the App cannot change alert states: "Resource not accessible by integration"); `DEVELOPMENT.md` still says "are recorded for owner
+UI dismissal": a doc line for the next micro.
+
+EIGHT OTHER ALERTS, read and checked against the files (Trivy's nightly image scan of Dec 15): #99 `DS-0002` HIGH, `docker/Dockerfile.ui`'s
+final stage `nginx:1.28-alpine` has no `USER` (the image starts as root); #93 to #96 `DLA-4792-1`, `DLA-4845-1`, `DLA-4854-1`, `DLA-4867-1`,
+the distroless `static-debian12:nonroot` base pinned by digest in `Dockerfile` and `Dockerfile.srv` is behind on `ca-certificates` and
+`tzdata` (the published `v0.1.0-alpha.1` images carry them; no tag moves); #97, #98, #100 `DS-0026` LOW, no HEALTHCHECK: THE OWNER's
+decision (an in-image check against a platform probe), not taken by the lane. The lane `4ebd15ac` (`fix-image-hardening-2026-12-16`, base
+`main` `50234c9b`) makes the UI image unprivileged and re-pins the digest.
+
+ALSO SINCE THE LAST BEAT: `main`'s CI on the ledger commit `50234c9b` lost a runner before any step ran (`go race heavy
+(internal/ingest)`, a three-line log): rerun, green on all four workflows. #9: Dependabot did not answer `@dependabot recreate` in an hour;
+`main` was merged into its branch (`af39db3c`, differing from `main` in `go.mod` and `go.sum` only) for a fresh merge ref; one misfired
+push attempt was rejected by GitHub and changed nothing. LANES: `799f31b1` (the web dependencies, widened), `4ebd15ac` (the images); none parked.
+
+## Beat (06:08, Dec 16): #9 MERGED (`09ed2cf2`) AND `main` GREEN ON IT; THE IMAGE CHANGE APPROVED WITH FOLDS AND HELD FOR THE OWNER (the UI base's advisory counts); THE WEB DEPENDENCIES IN A FIX ROUND; THE IMAGE AUTHOR FOUND CLOSED
+
+#9 (`modernc.org/sqlite` 1.64) merged as `09ed2cf2`: `main` merged into its branch after Dependabot stayed silent (`af39db3c`), the
+`BUILD:docker` label made the image check run, all green; `main`'s CI on `09ed2cf2` green on all four workflows. THE IMAGE CHANGE
+(`fix-image-hardening-2026-12-16`): the lane's tip `646960d2` (the UI image unprivileged: uid 101 from start to finish, container port 8080,
+`env.js` regenerated at every start; the server base NOT moved: BLOCKED with the evidence that the debian12 line was removed upstream on
+2026-09-10 and the four advisories post-date it; the debian13 candidate `sha256:8ce6dd87...` resolved and scanned, 0 OS advisories on both
+arches; no HEALTHCHECK: the owner's). The review (`618aeba8`, GLM-5.4, record `code-review-fix-image-hardening-2026-12-16.prereview-glm54.md`):
+APPROVED-WITH-FOLDS after replaying every proof on rebuilt images (uid 101 for pid 1, the port, the modes, the proxy path, both server images
+to `/healthz`; `/readyz` 503 before the first `jobs` pass is the documented behaviour) and four mutants red; seven verbatim-trivial folds applied
+by the master and gate-verified (`c4a291e4`); zero stale lines in the docs. THE FINDING THE PROPOSAL UNDER-STATED (F7): the unprivileged
+`1.28-alpine` base runs nginx 1.28.2-r1, a patch behind the stock 1.28.3-r1 and last built in February; by the lane's own scans the built UI
+image carries 346 open OS advisories against the stock base's 331 (nginx 33 against 22: 6 CRITICAL against 5, among the 11 more
+CVE-2026-42945), while `nginxinc/nginx-unprivileged:stable-alpine` (nginx 1.30.6-r1) passes every proof identically with 120 (nginx 16).
+THE MASTER's RULING: the change is HELD, not landed: the trade (not root, on an older nginx) is the owner's; one answer and one fix round
+cover the Debian 13 move, the nginx line and HEALTHCHECK. QUEUED from this review: the nightly Trivy scan reads `Dockerfile` alone (neither
+`docker/Dockerfile.ui` nor `Dockerfile.srv` reaches code scanning); CI builds the UI image and never starts it (its behaviour is proven in
+lanes' logs only); Dependabot's one docker entry watches `/` only. THE IMAGE AUTHOR `4ebd15ac` was found `closed` at 04:25, about twenty
+minutes after its final report, with no archive record and nothing from the master: a finished agent closes once idle; a fix round may need a
+fresh lane with the clone (`c4a291e4`, clean) and the records as the handoff. THE WEB DEPENDENCIES (`799f31b1`): tip `df296590` (all 20 updates
+of #10, the type fix through the library's own signature, the generated notice at `/third-party-notices.txt` with its Go pin
+`TestUIThirdPartyNotices`, the name-level gate exception for `elkjs`, a `security` delta; visual baselines byte-identical twice; `web/src`
+byte-identical). The lane returned a red it causes (the `listsMobile` journey cell under Playwright 1.66: the fixture's abort exemption misses
+an empty errorText) as outside its zone; THE MASTER ruled it in scope (a change is not landable with a red journey cell) and ordered the fix
+round with an A/B on mermaid and elkjs reachability at base and tip; the master's own A/B at the bundle level: zero `mermaid`/`elkjs` bytes in
+the built assets on BOTH sides (212 assets each; the dist grows by about 630 KB with the newer component library). LANES: `799f31b1` running;
+none parked.
+
+## Beat (07:07, Dec 16): THE WEB DEPENDENCIES' FIX ROUND 1 (`acffa899`): THE PREMISE CORRECTED, THE JOURNEY GUARD RULED BY FAILURE KIND (the master's ruling, on the lane's probe), MERMAID AND elkjs: NO REGRESSION ON EITHER SIDE
+
+FIX ROUND 1 (`799f31b1`, tip `acffa899`, parent `df296590`): the lane corrected its own premise: there was no "empty errorText" path;
+`listsMobile`, `mobileDefectsComments` (2), `nav` and `audit-cells` carried an INLINE copy of the guard's three listeners with no exemption
+at all, so under Playwright 1.66 the events stream's designed close failed them. They now share the ONE collector (`collectFetchFailures`,
+the fixture's `fetchFailures`); a negative control is committed (`fetchGuard.e2e.ts`: the events URL refused at the route level reds by name,
+`net::ERR_CONNECTION_REFUSED`). The battery on that tip: 505 cells, 496 passed, 5 failed, 4 skipped; the five reds shared one cause, and it is
+EVERY URL: under Chromium 160 `requestfailed` reports every request a navigation cancels (the lane's probe, same build, a `goto` fired right
+after the first page commits: 1248 reports 0 aborted requests, 160 reports 5 `net::ERR_ABORTED`: `/env.js`, the index and vendor JS, the CSS).
+THE MASTER's RULING (fix round 2, running): a cancelled request is not a failed fetch; under the old harness the guard never saw cancels, so
+that was its effective law already; the helper now exempts exactly `net::ERR_ABORTED` for any URL and nothing else (the events-URL special case
+retired), the comment states the law and the harness fact, a second staged text (`ERR_FAILED`) joins the refused connection as a committed
+control, the whole battery runs TWICE on the final tip for 0 failed, the journey-battery spec's letter is read and changed where it names the
+old exemption. The master's earlier "narrow by URL" instruction is superseded by the probe. MERMAID AND elkjs, BASE AGAINST TIP (the lane's
+`ab-mermaid/`): neither built dist carries mermaid code, the string `MermaidPreview`, `elkjs`, or the library's lazy chunks (loaded by relative
+URL from the library's own build, which Vite does not emit); a mermaid fence in a markdown attachment renders as a highlighted code block on
+base, on tip and on tip under the old harness (`svg 0`, no request for the chunks): no regression; diagrams are not rendered on either side
+(QUEUED for the owner's file: emitting the library's chunk and a `worker-src` in the CSP would be its own change). The CSP: `script-src 'self'`
+everywhere, no `worker-src` or `child-src` (a `blob:` worker is blocked); the tip requests nothing the base did not. THE LANE's OWN DISCLOSURE:
+a cd-less heredoc wrote a scratch probe into the shared worktree's root (`nav-abort-probe.mjs`, untracked); removed at once, the worktree clean;
+re-filed under the logs. `main` green on all four workflows on `013fa7de`. LANES: `799f31b1` running (its second battery); none parked.
+
+## Beat (08:07, Dec 16): THE GUARD LAW BUILT AND PROVEN (`30a5d3f7`: 0 guard reds in two batteries); A PRODUCT RACE FOUND UNDER THE NEW BROWSER (the report's deep-link selection); THE PLAYWRIGHT UPDATE HELD BACK; `fix-report-deeplink-selection-race` SPEC OPENED
+
+FIX ROUND 2 of the web dependencies (tip `30a5d3f7`): the helper is now `errorText === 'net::ERR_ABORTED'`, any method and URL, nothing
+else; the events-URL special case is retired; three more cells that held a hand-copy of the old rule call the shared function. Two committed
+controls in `fetchGuard.e2e.ts`: the events URL refused at the route level (`ERR_CONNECTION_REFUSED`) and an API URL staged `ERR_FAILED`,
+each red by name. The batteries on that tip: 506 cells, run 1: 502 passed, 0 failed, 4 skipped; run 2: 501 passed, 1 failed: ZERO guard reds.
+THE ONE RED, ATTRIBUTED BY THE MATRIX (five times each): base build + old harness 10/10; tip build + old harness 10/10; base build + new
+harness 8/10; tip build + new harness 9/10. The variable is the BROWSER: under Chromium 160 a same-document fragment deep link issued right
+after the page's first load (`setTheme`'s `goto`, then `goto('.../report#<rid>')`) intermittently leaves the result unselected within 15 s
+(no detail, no tabs); `attach-picker-popover-390` (9 of 15 alone) and `report-attachments-sheet` pin 4 carry the shape. A PRODUCT-SIDE
+SELECTION RACE that predates the dependencies change: users on a current Chromium may meet it today. THE MASTER's RULINGS: (1) the guard law
+stands (true under both harnesses); (2) the dependencies change HOLDS `@playwright/test` at the base version and lands the other nineteen
+updates, the Allure components and the licence notice (a change is not landable with an intermittent journey cell); fix round 3 re-proves the
+final tree under the old harness (two batteries, the five-times runs); (3) the race is its OWN change, `fix-report-deeplink-selection-race`,
+with the Playwright 1.66 move riding on its cure; its spec is being written by the lane `607a18b8` (the race read in the code by symbol, a
+standalone reproduction under the new browser, the behaviour and the acceptance: what a test pins and which mutants red). `main` green on
+all four workflows on `7415864c`. LANES: `799f31b1` (fix round 3) and `607a18b8` (the spec) running; none parked.
+
+## Beat (10:37, Dec 16): THE WEB DEPENDENCIES LANDED (PR #14, `main` `0c798ce0`), #10 CLOSED; THE DEEP-LINK SPEC APPROVED IN TWO ROUNDS AND ITS CURE IN IMPLEMENTATION; THE DEMO SERVES THE LICENCE NOTICE
+
+THE DEPENDENCIES (`fix-deps-npm-web-2026-12-16`): fix round 3 (`326f6a92`): `@playwright/test` held byte for byte at the base's line, the
+lock regenerated from the base lock (two consequences named: `eslint-scope@9.1.2` kept, dev-side; `d3-path@3.1.0` beside `3.1.1`, a
+production-tree duplicate that reaches no built asset); the journey battery TWICE under the old harness: 506 cells, 502 passed, 0 failed,
+4 skipped, both runs; `ds-runs-live` and `attach-picker-popover-390` five times each green; a `journey-battery` requirement ADDED (\"The fetch
+guard judges a failure by its kind\"). THE CODE REVIEW (`e952159e`, GLM-5.4, record `code-review-fix-deps-npm-web-2026-12-16.prereview-glm54.md`):
+APPROVED-WITH-FOLDS, no logic defect; six mutants red by name (the plugin off: the Go pin 404; the route dropped: `application/octet-stream`;
+`elkjs` removed: the pin and the unit cell; the banner off; unsorted; the exception renamed: the gate reds on `elkjs`); the battery once more
+502 / 0 / 4; `osv-scanner` and `pnpm audit`: one MODERATE dev-only advisory on a held float (`semver` 7.8.5, GHSA-rfgr-cjwv-66j6, fixed in
+7.8.6, pre-existing at the base: QUEUED for the next dependency review); THE CI-SKIP RULING: `TestUIThirdPartyNotices` is not skipped in CI
+(`go-server` builds the web before the server tiers; `shellSkipCheck` fails the package on a skip with the bundle embedded). THE MASTER's
+LANDING: the six folds applied (the sixth taken: the notice says plainly when a package ships no licence file; the security letter aligned,
+the assembler's literals kept in step), gates re-measured on the folded tree (`dev web test` 326 / 5404 passed; the build 282 package
+versions, 597434 bytes; the Go pin PASS; the licence gate green; the assembler rc 0, 0 lost; validate, typos, vocab green); the visual suites
+on the FINAL tree: 38 of 38 pixel cells green, 0 baselines changed (the frame-rate probe `perf.vis.ts` red on this box, as at the base under
+the same load: QUEUED as box-sensitive); `main` merged in with 0 overlap; archived (`d775b7c8`); PR #14 (labels `type:deps`, `BUILD:docker`):
+all four workflows green on `d775b7c8`, MERGED as `0c798ce0` (tree equal to the PR tip's); #10 closed with the reason; the lane `799f31b1`
+archived at its landing, the reviewer at its verdict. The demo rebuilt from `0c798ce0` and serves `/third-party-notices.txt` (200, text/plain,
+597434 bytes, `elkjs` under EPL-2.0).
+
+THE DEEP-LINK RACE (`fix-report-deeplink-selection-race`): the spec's fix pass (`6276954e`): D1 re-verified on a real router (five traced
+cases; the hijack without the after-guard, refused with it); D2 to D6 applied (one flagged deviation, true: the controls are plain cells).
+SPEC REVIEW ROUND 2 (`c891118d`, record `.round2-prereview-glm54.md`): APPROVED-WITH-FOLDS, no new logic defect; the author's flush probe
+replayed to a byte-identical trace; the walk on the app's route table with M1 to M4 red as the spec reads; three verbatim-trivial folds applied
+by the master (`0cc9d9a8`: the zone names the visual baselines; the A18 proof is the two-file diff under `web/src`). THE IMPLEMENTATION
+(`aa3c5740`) was dispatched in two stages: the cure, its unit pins and the journey pins under a private Chromium 160 first (the lockfile
+untouched); STAGE B opened at the landing of the dependencies: merge `main`, the Playwright move, the battery twice under 160, the controls,
+the visual policy (a rendering-only re-baseline as its own named commit, a UI review owed where pixels differ), the archive. LANES: `aa3c5740`
+running; `607a18b8` (the spec's author) idle until the change lands. THE IMAGE CHANGE stays HELD for the owner (the Debian 13 base, the nginx
+line, HEALTHCHECK), at `c4a291e4` with its seven folds.
+
+## Beat (13:35, Dec 16): THE DEEP-LINK CURE LANDED (PR #15, `main` `372103c4`); THE TRAIN OF DEC 16 COMPLETE (PR #14 AND #15); THE A19 BATCHED CLAUDE CONFIRMATION DISPATCHED
+
+THE IMPLEMENTATION (`aa3c5740`, two stages): the cure (`9c7e4d35`: `ProjectSpaceRedirect.vue`'s `onMounted` is a `watch` on `route.fullPath`,
+immediate, the record guard before and again after the listing await, params, query and hash read at fire time; one sentence in `routes.ts`;
+the resolver's template and style byte-identical), the unit pin `spaceRouting.spec.ts` (the cure 21 of 21; M1 the tip's own component, M2
+the fragment captured at setup, M3 no guard, M4 the guard before the await only: each red where the spec's table says), the two journey
+cells made deterministic with a held report chunk (tip build 0 of 15; cure build 30 of 30; 3 of 3 under the old runner), the Playwright
+move (`5454656f`: `@playwright/test ^1.66.0`; the lock's 16 lines are the family alone; `eslint-scope` left as `main` has it; the frozen
+install certifies), the battery twice under Chromium 160 (506 cells: 502 passed, 0 failed, 4 skipped, both runs), the controls green, the
+visual suites under 160 against the committed baselines (every screenshot cell passes at 0.001; `dev visual update` rewrote nothing: NO
+re-baseline), the browser isolated on one seed and one build (68 of 70 byte-identical; two views by corner anti-aliasing only). THE CODE
+REVIEW (`ab489c69`, GLM-5.4, record `code-review-fix-report-deeplink-selection-race.prereview-glm54.md`): APPROVED, no defect, no fold; its
+own mutations of the real component red on the pin's lines; a sequence neither the lane nor the spec reviewer had probed (away then back
+before the listing answers) lands correctly; no redirect where the tip issued none (the guard removes the tip's hijack); the hold is
+deterministic and not a widened deadline; the battery once more 502 / 0 / 4; A18: no UI review owed (the cure changes when a redirect is
+issued, not what renders); the archive byte-identical to the approved spec. QUEUED from the review: `pageViewRoute` ignores its failure
+argument (the cured sequence counts the report page view twice: pre-existing); the projects store does not dedupe `load()` in flight (one
+idempotent extra GET); a shared home for the hold helper. THE MASTER's LANDING: `main` (`ef2ef0e5`) merged in with 0 overlap; gates on the
+final tree (`31ec53ff`): `dev web test` 326 / 5406 passed, the build, the Go pin, `dev lint` 0 issues, validate 29 / 29, typos, vocab; PR #15
+(labels `type:bug`, `BUILD:docker`): all four workflows green; MERGED as `372103c4` (tree equal to the PR tip's); the lanes `aa3c5740` and
+`607a18b8` archived at the landing, the reviewer at its verdict; the demo rebuilt from `372103c4`. `main`'s own full check on `372103c4`
+(the whole battery under Chromium 160 on a GitHub runner) is running. THE A19 BATCHED CONFIRMATION of the train (PR #14 and PR #15) is
+dispatched in two fresh contexts: Opus (`065721d2`: logic, the master's rulings against the owner's standing words, honesty of the records,
+the residual risks) and Sonnet (`ec36326a`: the cure's four mutants on the real component, the notice's mutants, the gate's, the guard's
+controls and cells under 1.66, the code-reading of the watcher's edge cases). LANES: the two confirmations running; none parked; the image
+change stays HELD for the owner (the Debian 13 base, the nginx line, HEALTHCHECK) at `c4a291e4`.
+
+## Beat (13:52, Dec 16): THE TRAIN OF DEC 16 CONFIRMED BY CLAUDE (Opus CONFIRMED with three text corrections; Sonnet CONFIRMED, no defect); TWO PR BODIES CORRECTED; THE MICRO `fix-micro-2026-12-16` OPENED; RISKS QUEUED
+
+THE A19 BATCHED CONFIRMATION of PR #14 and PR #15 (records `train-confirmation-1216-opus.md`, `train-confirmation-1216-sonnet.md`).
+OPUS: CONFIRMED. The guard exempts exactly `net::ERR_ABORTED`: an HTTP status of 400 or more still counts, every other network error
+counts, and the app cancels on purpose (`LastRunsStrip.vue`, `live.ts`), so the law by failure kind is right; the cure issues no redirect the
+old code did not, except the late one after the user had left the short URL (the old bug, pinned), a second navigation onto the short URL
+while the first redirect pends (intended), two overlapping attempts to the same target (one extra projects request and one phantom page
+view), and a bare `/projects/` now waiting for the listing (same target, later); the notice OVER-COMPLIES (no `elkjs` code ships; the duty
+would be met if it ever did). EVERY MASTER RULING within the owner's words (\"No pre release\" governs GitHub pre-releases, not the stable
+npm release Playwright 1.66.0). THREE TEXT CORRECTIONS, none in code: PR #14's body stated the race as \"10 of 20 under the new browser,
+0 under the old\" (the standalone probe measured 9 of 20 and 15 of 20) and \"eight hand-copied guards\" (five swapped, three kept their
+collectors); PR #15's body stated \"10 of 20 under Chromium 160\" (15 by the lane, 11 by the reviewer's replay): BOTH BODIES CORRECTED by the
+master; the notice's preamble says the product \"bundles\" all 282 listed packages (the list is the production install tree; `elkjs` is
+installed, never bundled; Vite's own helpers are bundled and not listed). ONE POINT FOR THE OWNER (low): the preamble says every
+dual-licensed package is used under its non-GPL licence; the owner chose that for `elkjs` alone (the only such package today). SONNET:
+CONFIRMED: the cure's four mutants red on the real component at the pin's lines (`spaceRouting.spec.ts` 283 and 306 for M1, 285 for M2, 306
+for M3 and M4), none reddening a standing spec; the plugin off reds the Go pin (404), `elkjs` removed reds the pin and the unit cell, the
+gate's exception renamed reds the gate, unsorted and the banner off red the unit spec; both controls green under Playwright 1.66; the
+cured cells 5 of 5 each (80 passed, 0 failed); the code-reading's two nits (the un-awaited `router.replace` as before; the bare `!project`
+shape, unreachable: the exact record outranks the catch-all) need no fold; `dev lint` rc 0. THE MICRO `fix-micro-2026-12-16` (lane
+`824e30cb`, base `main` `5b706c7d`): the notice's preamble true and naming `elkjs` alone; `DEVELOPMENT.md` and the gate's reason (installed,
+reaches no built asset); five call-site comments; the `journey-battery` history clause limited to what the probe measured; the CodeQL
+paragraph (dismissed Dec 16); ONE positive control for the guard with its exact-match line. QUEUED, each its own change unless named:
+(1) the licence-gate exception is keyed on the NAME only: a future `elkjs` without the EPL arm would pass silently: check the licence string
+too; (2) the banner is added after the asset names are hashed (`closeBundle`): an edit to its text would ship new bytes under old
+`immutable` names: move it into the rollup (`renderChunk`); (3) `pageViewRoute` ignores its failure argument: the cured sequence counts one
+phantom report page view (analytics only); (4) the projects store does not dedupe `load()` in flight; (5) five MIT packages ship no licence
+file and the notice gives the identifier alone (the owner's call); with `semver` 7.8.5 (dev-only, MODERATE), the frame-rate probe, mermaid
+diagrams not rendering, and the image change HELD for the owner, all owned already.

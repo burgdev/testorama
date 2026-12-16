@@ -31,7 +31,7 @@
  * fixture page). The comment thread is CREATED ONCE via the API and
  * reused (soft-delete cannot unmake it on the shared .journey state).
  */
-import { test, expect } from './helpers'
+import { test, expect, collectFetchFailures } from './helpers'
 import type { Page } from '@playwright/test'
 
 const VW = 390
@@ -84,13 +84,10 @@ test('the defects page at 390: the Overview is a verb that opens a sheet, never 
     hasTouch: true,
     isMobile: true,
   })
-  const failures: string[] = []
   const page = await context.newPage()
-  page.on('response', (r) => {
-    if (r.status() >= 400) failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
-  })
-  page.on('requestfailed', (r) => failures.push(`NETWORK ${r.method()} ${r.url()}`))
-  page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
+  // the battery's own guard (helpers.ts): the designed probes and the
+  // events stream's designed client-close exempt, everything else counted
+  const failures = collectFetchFailures(page)
 
   // the plot needs a DEFECT WITH OCCURRENCES — the seed ships queue
   // suggestions AND one open defect with zero occurrences
@@ -272,13 +269,10 @@ test('the case comments at 390: the reply nests full-width below its parent; the
     hasTouch: true,
     isMobile: true,
   })
-  const failures: string[] = []
   const page = await context.newPage()
-  page.on('response', (r) => {
-    if (r.status() >= 400) failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
-  })
-  page.on('requestfailed', (r) => failures.push(`NETWORK ${r.method()} ${r.url()}`))
-  page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
+  // the battery's own guard (helpers.ts): the designed probes and the
+  // events stream's designed client-close exempt, everything else counted
+  const failures = collectFetchFailures(page)
 
   // the marker thread: created once, reused (a soft delete cannot
   // unmake comments on the shared .journey state — the dashboards

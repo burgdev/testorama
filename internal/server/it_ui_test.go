@@ -147,6 +147,41 @@ func TestUIStorageDeepLink(t *testing.T) {
 	}
 }
 
+// TestUIThirdPartyNotices (fix-deps-npm-web-2026-12-16): the generated
+// third-party notices file — every production dependency with its licence
+// text, elkjs under the EPL-2.0 arm the owner admitted on 2026-12-16 —
+// reaches a browser at its stable URL from the RUNNING binary: an exact
+// bundle file (the Vite plugin writes it into web/dist; the embed carries
+// it), answered as text/plain, never swallowed by the SPA history-mode
+// fallback (which would answer the shell as text/html). The counted skip
+// by the named reason when the binary was compiled without the bundle.
+func TestUIThirdPartyNotices(t *testing.T) {
+	t.Parallel()
+	server.SkipWithoutBundle(t)
+	e := newEnv(t, nil)
+	resp, body := e.get(t, "/third-party-notices.txt")
+	if resp.StatusCode != 200 {
+		t.Fatalf("GET /third-party-notices.txt: want 200, got %d", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+		t.Errorf("notices content-type %q, want text/plain (the SPA fallback answers text/html)", ct)
+	}
+	if strings.Contains(body, `id="app"`) {
+		t.Error("the notices URL answered the SPA shell — the history-mode fallback swallowed the file")
+	}
+	for _, want := range []string{"elkjs", "EPL-2.0 OR GPL-3.0-or-later", "Eclipse Public License", "never hand-written"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("notices lack %q", want)
+		}
+	}
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-cache" {
+		t.Errorf("notices cache-control %q, want no-cache (an unhashed bundle file revalidates)", cc)
+	}
+	if resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("notices lack nosniff")
+	}
+}
+
 // TestUIShell404Page (fix-followup-misc task 1): the shell plane's
 // unknown-path 404 is an HTML page whose JSON payload rides a WRAPPING
 // pre. The raw-JSON body shipped no viewport meta, so phones laid it out

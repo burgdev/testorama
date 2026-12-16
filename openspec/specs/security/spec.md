@@ -1072,6 +1072,14 @@ design.md or lane report:
   (permissive licenses compatible with Apache-2.0: MIT, BSD-2/3,
   Apache-2.0, ISC, MPL-2.0 for unmodified use; OFL for fonts). GPL,
   AGPL, SSPL and licenses that are missing or unclear are rejected.
+  The owner may admit ONE named package under the weak-copyleft arm of a
+  dual licence (EPL-2.0) by a dated ruling, used unmodified from npm,
+  recorded as a NAME-level exception in the license gate
+  (`PKG_EXCEPTIONS` in `just _sec-licenses`, its reason carrying the
+  ruling, the arm, the unmodified use and the shipped notice) — never by
+  widening the licence string; `elkjs` (under
+  `@allurereport/web-components` through `mermaid`) is the first (the
+  owner's ruling of 2026-12-16).
 - **Health**: maintained (a release or meaningful commit in the last
   12 months, issues being answered), more than one maintainer or
   backed by an organization, no unpatched known vulnerabilities, and
@@ -1094,6 +1102,17 @@ design.md or lane report:
 - **THEN** the review rejects it in favor of own code, citing this
   requirement
 
+#### Scenario: Owner-admitted package under a dual licence's weak-copyleft arm
+- **WHEN** a dependency update pulls a transitive package under
+  `EPL-2.0 OR GPL-3.0-or-later` and the owner rules it admissible under
+  the EPL-2.0 arm
+- **THEN** the license gate carries a NAME-level exception for that
+  package whose reason names the ruling, the arm, the unmodified use and
+  the notice, the licence string stays closed for every other package, the
+  web build ships the third-party notices naming the package under its arm
+  with its copyright line and source, and a rejected-licence package
+  without a ruling still reds the gate
+
 ### Requirement: Mechanical dependency gates
 `just security` SHALL include a license gate: `go-licenses` over the
 Go modules, and `pnpm licenses list` checked against the allowlist.
@@ -1101,7 +1120,19 @@ PRs SHALL run GitHub's dependency-review action, which fails when a PR
 adds a dependency with a HIGH+ advisory or a disallowed license, and
 comments with the list of added dependencies. The `licenses/` +
 `NOTICE` attribution SHALL be regenerated or checked whenever the
-dependency set changes.
+dependency set changes. The web build SHALL also generate its own
+third-party notices from the installed production tree (`pnpm licenses
+list --prod`), never hand-written: a file in `web/dist` carrying every
+production dependency with its version, licence identifier, copyright
+line (or the statement that none is stated), source and full licence
+text (the package's own file; where it ships none, the repository's text
+for that identifier, named as such, or else the identifier alone with a
+statement saying so) — an owner-admitted dual-licensed package under
+its arm, with its copyright line or that statement and where its source
+lives — plus a one-line banner on every built JavaScript and CSS asset
+pointing at it. The Go binary SHALL serve that file at its stable URL as
+an exact bundle file (text/plain, never the SPA history fallback),
+pinned by an integration test that reads the served text.
 Before invoking `actions/dependency-review-action`, the
 `dependency-review` job SHALL probe
 `GET /repos/{owner}/{repo}/dependency-graph/compare/{base}...{head}`
@@ -1124,6 +1155,13 @@ and gate normally (`openspec fix-ci-gates-alpha`).
 - **THEN** the probe emits a named notice explaining the disabled
   repository setting and skips `actions/dependency-review-action`
   without failing the PR check
+
+#### Scenario: The notices reach a browser from the running binary
+- **WHEN** the built binary serves `GET /third-party-notices.txt`
+- **THEN** it answers 200 as text/plain with the admitted package's
+  entry (`elkjs`, `EPL-2.0 OR GPL-3.0-or-later`, the Eclipse Public
+  License text) and not the SPA shell, and a binary built without the
+  bundle takes the counted skip for that pin
 
 ### Requirement: Supply-chain hardening for installs
 - **npm**: installs SHALL use the frozen lockfile (already the case).

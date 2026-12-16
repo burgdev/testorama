@@ -197,11 +197,16 @@ afterEach(() => {
   takeSplitHandoff('d1')
 })
 const trackedMount = createTrackedMount()
-const mount = ((comp: Parameters<typeof trackedMount>[0], opts?: Parameters<typeof trackedMount>[1]) => {
+// @vue/test-utils 2.6.0 derives mount's options from the component itself
+// (`ComponentMountingOptions<C, P> & { props?: P | null }`), so an erased
+// `Parameters<typeof trackedMount>[1]` (props?: {} | null) no longer
+// assigns. The wrapper carries the library's own signature: no cast, and
+// every call's options are checked against the component it mounts.
+const mount: typeof trackedMount = (comp, opts) => {
   const existing = opts?.global?.plugins ?? []
   const plugins = existing.includes(pinia) ? existing : [...existing, pinia]
-  return trackedMount(comp, { ...opts, global: { ...opts?.global, plugins } } as Parameters<typeof trackedMount>[1])
-}) as typeof trackedMount
+  return trackedMount(comp, { ...opts, global: { ...opts?.global, plugins } })
+}
 
 async function mountView(pages: CaseRunsEnvelope[]) {
   mockApi(pages)

@@ -651,7 +651,12 @@ SPA route SHALL NOT exist; SPA visits there (and at
 project-scoped report URL preserving the hash, with the old
 `?layout=single#rid` mapping onto the chrome-free external page. The
 server's `/testruns/{id}/report/awesome/` viewer and its data files
-stay untouched.
+stay untouched. A `#<result-hash>` that reaches the page by a
+same-document navigation right after the page's first load — on either
+URL form of the report — SHALL select exactly as a typed URL does: that
+result is the selection once the report has opened, a later hash change
+reapplies it, and no navigation that lands before the report has opened
+SHALL lose the hash.
 
 #### Scenario: Run open
 - **WHEN** a user opens a testrun from any list
@@ -670,6 +675,15 @@ stay untouched.
 - **THEN** it redirects to `/projects/{p}/testruns/{id}/report/`,
   preserving the `#<result-hash>`; `?layout=single#rid` redirects to
   the external page
+
+#### Scenario: A fragment deep link right after the page's first load
+- **WHEN** the report's flat URL has just loaded, the app shell is
+  visible, and a same-document fragment navigation onto the same URL with
+  `#<result-hash>` lands before the page's own redirect onto the
+  space-scoped report has settled
+- **THEN** the report opens at its space-scoped URL with the hash
+  preserved and that result selected (its detail and tabs visible), with
+  no further navigation or reload
 
 ### Requirement: Two-panel layout with left-only header
 The report SHALL render exactly two panels. Only the left panel SHALL
