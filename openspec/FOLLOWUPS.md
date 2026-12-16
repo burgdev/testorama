@@ -38696,3 +38696,35 @@ final tree under the old harness (two batteries, the five-times runs); (3) the r
 with the Playwright 1.66 move riding on its cure; its spec is being written by the lane `607a18b8` (the race read in the code by symbol, a
 standalone reproduction under the new browser, the behaviour and the acceptance: what a test pins and which mutants red). `main` green on
 all four workflows on `7415864c`. LANES: `799f31b1` (fix round 3) and `607a18b8` (the spec) running; none parked.
+
+## Beat (10:37, Dec 16): THE WEB DEPENDENCIES LANDED (PR #14, `main` `0c798ce0`), #10 CLOSED; THE DEEP-LINK SPEC APPROVED IN TWO ROUNDS AND ITS CURE IN IMPLEMENTATION; THE DEMO SERVES THE LICENCE NOTICE
+
+THE DEPENDENCIES (`fix-deps-npm-web-2026-12-16`): fix round 3 (`326f6a92`): `@playwright/test` held byte for byte at the base's line, the
+lock regenerated from the base lock (two consequences named: `eslint-scope@9.1.2` kept, dev-side; `d3-path@3.1.0` beside `3.1.1`, a
+production-tree duplicate that reaches no built asset); the journey battery TWICE under the old harness: 506 cells, 502 passed, 0 failed,
+4 skipped, both runs; `ds-runs-live` and `attach-picker-popover-390` five times each green; a `journey-battery` requirement ADDED (\"The fetch
+guard judges a failure by its kind\"). THE CODE REVIEW (`e952159e`, GLM-5.4, record `code-review-fix-deps-npm-web-2026-12-16.prereview-glm54.md`):
+APPROVED-WITH-FOLDS, no logic defect; six mutants red by name (the plugin off: the Go pin 404; the route dropped: `application/octet-stream`;
+`elkjs` removed: the pin and the unit cell; the banner off; unsorted; the exception renamed: the gate reds on `elkjs`); the battery once more
+502 / 0 / 4; `osv-scanner` and `pnpm audit`: one MODERATE dev-only advisory on a held float (`semver` 7.8.5, GHSA-rfgr-cjwv-66j6, fixed in
+7.8.6, pre-existing at the base: QUEUED for the next dependency review); THE CI-SKIP RULING: `TestUIThirdPartyNotices` is not skipped in CI
+(`go-server` builds the web before the server tiers; `shellSkipCheck` fails the package on a skip with the bundle embedded). THE MASTER's
+LANDING: the six folds applied (the sixth taken: the notice says plainly when a package ships no licence file; the security letter aligned,
+the assembler's literals kept in step), gates re-measured on the folded tree (`dev web test` 326 / 5404 passed; the build 282 package
+versions, 597434 bytes; the Go pin PASS; the licence gate green; the assembler rc 0, 0 lost; validate, typos, vocab green); the visual suites
+on the FINAL tree: 38 of 38 pixel cells green, 0 baselines changed (the frame-rate probe `perf.vis.ts` red on this box, as at the base under
+the same load: QUEUED as box-sensitive); `main` merged in with 0 overlap; archived (`d775b7c8`); PR #14 (labels `type:deps`, `BUILD:docker`):
+all four workflows green on `d775b7c8`, MERGED as `0c798ce0` (tree equal to the PR tip's); #10 closed with the reason; the lane `799f31b1`
+archived at its landing, the reviewer at its verdict. The demo rebuilt from `0c798ce0` and serves `/third-party-notices.txt` (200, text/plain,
+597434 bytes, `elkjs` under EPL-2.0).
+
+THE DEEP-LINK RACE (`fix-report-deeplink-selection-race`): the spec's fix pass (`6276954e`): D1 re-verified on a real router (five traced
+cases; the hijack without the after-guard, refused with it); D2 to D6 applied (one flagged deviation, true: the controls are plain cells).
+SPEC REVIEW ROUND 2 (`c891118d`, record `.round2-prereview-glm54.md`): APPROVED-WITH-FOLDS, no new logic defect; the author's flush probe
+replayed to a byte-identical trace; the walk on the app's route table with M1 to M4 red as the spec reads; three verbatim-trivial folds applied
+by the master (`0cc9d9a8`: the zone names the visual baselines; the A18 proof is the two-file diff under `web/src`). THE IMPLEMENTATION
+(`aa3c5740`) was dispatched in two stages: the cure, its unit pins and the journey pins under a private Chromium 160 first (the lockfile
+untouched); STAGE B opened at the landing of the dependencies: merge `main`, the Playwright move, the battery twice under 160, the controls,
+the visual policy (a rendering-only re-baseline as its own named commit, a UI review owed where pixels differ), the archive. LANES: `aa3c5740`
+running; `607a18b8` (the spec's author) idle until the change lands. THE IMAGE CHANGE stays HELD for the owner (the Debian 13 base, the nginx
+line, HEALTHCHECK), at `c4a291e4` with its seven folds.
