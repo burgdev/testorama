@@ -21,7 +21,15 @@
  *   pin 3  the entry state: the tab opens UNBANDED at 390, no sheet, the
  *          header back reads the runs list
  *   pin 4  the share link at every tier: `#tab=attachments&pick=<id>` opens
- *          the sheet at 390 and 820; a reload at 1440 opens the plane
+ *          the sheet at 390 and 820; a reload at 1440 opens the plane — and
+ *          it is fix-report-deeplink-selection-race's journey pin (design §4
+ *          P2): the share link lands as a same-document fragment navigation
+ *          right after the bare report's first load, with the report view's
+ *          chunk HELD (`holdReportChunk`) so the flat URL's resolver answers
+ *          it while its first redirect is still pending — every run, not by
+ *          the box's lottery; on that change's tip RED on every run (the
+ *          report never opened), on its cure this pin's assertions unchanged
+ *          and green
  *   pin 5  the kept pick: at wide a tab click keeps it unshown and its
  *          preview returns with the tab; on a phone, over the unshown pick,
  *          the Overview verb pushes the run-summary sheet and drops the pick,
@@ -189,6 +197,41 @@ async function setTheme(page: Page, theme: 'light' | 'dark', url: string): Promi
   await page.goto(url)
   await appReady(page)
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+}
+
+/** THE WINDOW, MADE DETERMINISTIC (fix-report-deeplink-selection-race, design
+ *  §4 P2): the flat report URL's resolver (ProjectSpaceRedirect) redirects
+ *  through a router.replace that awaits the report view's lazy chunk. Fired
+ *  once per mount (that change's tip), a same-document fragment navigation
+ *  landing while that chunk loads superseded it, and the page stayed on
+ *  "Opening…" with the hash in the URL and nothing selected; the resolver
+ *  answers that navigation too now. The hold keeps the report view's chunk
+ *  requests pending from the page's first load: `reached` resolves once the
+ *  resolver's redirect has ASKED for the chunk (its first replace is in
+ *  flight), `release` lets the chunk land. Install before the bare report's
+ *  goto; the fragment navigation goes between `reached` and `release`, so
+ *  every run walks the race's own sequence. */
+async function holdReportChunk(page: Page): Promise<{ reached: Promise<void>; release: () => Promise<void> }> {
+  const CHUNK = /\/TestRunReportView-[^/]+\.(?:js|css)(?:\?.*)?$/
+  let asked!: () => void
+  const askedP = new Promise<void>((r) => { asked = r })
+  let release!: () => void
+  const held = new Promise<void>((r) => { release = r })
+  await page.route(CHUNK, async (route) => {
+    asked()
+    await held
+    await route.continue()
+  })
+  return {
+    reached: Promise.race([
+      askedP,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('the resolver\'s redirect never asked for the report view\'s chunk: the window is not this cell\'s')), 15_000)),
+    ]),
+    release: async () => {
+      release()
+      await page.unrouteAll({ behavior: 'wait' })
+    },
+  }
 }
 
 const reportUrl = (id: string) => `/projects/${PROJECT}/testruns/${id}/report`
@@ -420,10 +463,15 @@ test('pin 4: the share link at every tier — #tab=attachments&pick=<id> opens t
   await withOwnRun(page, async (own) => {
     const link = `${reportUrl(own.id)}#tab=attachments&pick=${own.file}`
     // the theme is set from a page that opens no sheet (appReady reads the
-    // nav, which the open sheet's inert set hides); the link then loads cold
+    // nav, which the open sheet's inert set hides); the link then lands as a
+    // same-document fragment navigation, the report view's chunk held so the
+    // flat URL's redirect is still pending (fix-report-deeplink-selection-race)
+    const chunk = await holdReportChunk(page)
     await setTheme(page, 'light', reportUrl(own.id))
+    await chunk.reached
     // 390 (this file's viewport): the sheet
     await page.goto(link)
+    await chunk.release()
     await expectAttachmentSheet(page, own, own.file, 'ci-log.txt')
     clean('390: the share link opens the sheet')
     // 820: the sheet below wide

@@ -77,7 +77,11 @@ export { expect }
  *  the sidenav at narrow/wide, the bottom tab bar at compact (Block 0
  *  R2, owner decision D1: at ≤640 the rail unmounts from view and the
  *  bar IS the primary nav; appReady must not assert the wide posture
- *  on a phone viewport) */
+ *  on a phone viewport). It waits for the app SHELL — App.vue's own nav,
+ *  outside <router-view> — and NOT for the routed view: the shell shows
+ *  while a resolver's redirect is still pending (the flat project URLs'
+ *  page reads "Opening…"), so a navigation issued right after appReady
+ *  can land inside that window (fix-report-deeplink-selection-race). */
 export async function appReady(page: Page): Promise<void> {
   await expect(page.locator('nav.sidenav:visible, [data-testid="bottom-bar"]:visible').first()).toBeVisible()
 }

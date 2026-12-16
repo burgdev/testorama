@@ -14,7 +14,7 @@ standing word is in the proposal, verbatim, with its reading. The design is
 
 ## 1. The cure (the resolver alone)
 
-- [ ] 1.1 `web/src/views/ProjectSpaceRedirect.vue`: the one-shot `onMounted`
+- [x] 1.1 `web/src/views/ProjectSpaceRedirect.vue`: the one-shot `onMounted`
   becomes a `watch` on `route.fullPath` (`immediate: true`), the body being
   the former `onMounted` body with (a) THE RECORD GUARD — `route.name`
   must be the resolver's record, checked FIRST and again after the await;
@@ -23,15 +23,15 @@ standing word is in the proposal, verbatim, with its reading. The design is
   `/projects` branch (the overview record) stays. The header comment states
   the law: the reversed redirect answers every route change that lands on
   the flat URL while the resolver is the matched view (design §3).
-- [ ] 1.2 `web/src/router/routes.ts`: the `project-space-redirect` record's
+- [x] 1.2 `web/src/router/routes.ts`: the `project-space-redirect` record's
   comment gains one sentence naming that law (a doc line; no code change).
-- [ ] 1.3 `git diff --stat` under `web/src` names exactly those two files,
+- [x] 1.3 `git diff --stat` under `web/src` names exactly those two files,
   and the resolver's `<template>` and `<style>` blocks are byte-identical
   (the A18 proof: no pixel moves).
 
 ## 2. The pins and the mutants
 
-- [ ] 2.1 P1, the unit pin: `web/tests/spaceRouting.spec.ts`, the "the
+- [x] 2.1 P1, the unit pin: `web/tests/spaceRouting.spec.ts`, the "the
   reversed redirect" describe, on the real route table — the resolver
   mounted at a flat report URL, its first redirect held pending by an
   async guard, a hash navigation onto the same flat URL, the hold
@@ -40,11 +40,11 @@ standing word is in the proposal, verbatim, with its reading. The design is
   DURING the fire's listing await (the listing held by the probe), the
   listing answers: its own record is the route, no replace issued for it
   (design §4 P1).
-- [ ] 2.2 The mutants by mutation (design §5), each reds its pin and the
+- [x] 2.2 The mutants by mutation (design §5), each reds its pin and the
   pin alone: M1 once-per-mount; M2 the mount's hash; M3 no record guard;
   M4 the guard only before the await. Recorded in the handoff with the
   four red lines (A9: the reviewer re-runs them).
-- [ ] 2.3 P2, the journey pin, on the TIP first: the two cells
+- [x] 2.3 P2, the journey pin, on the TIP first: the two cells
   (`attach-picker-popover-390` both themes, `report-attachments-sheet`
   pin 4) red on EVERY run of the proof set — the implementer's mechanics
   make the window deterministic (one way: hold the report view's chunk
@@ -94,10 +94,10 @@ standing word is in the proposal, verbatim, with its reading. The design is
 
 ## 4. The docs
 
-- [ ] 4.1 `web/tests/journey/helpers.ts`: `appReady`'s doc comment says
+- [x] 4.1 `web/tests/journey/helpers.ts`: `appReady`'s doc comment says
   what it waits for (the app shell — `App.vue`'s own, outside
   `<router-view>`) and what it does not (the routed view); a doc line.
-- [ ] 4.2 1.1's header and 1.2's record comment (above) — the law where the
+- [x] 4.2 1.1's header and 1.2's record comment (above) — the law where the
   code keeps it.
 
 ## 5. The gates (the lane's; the spec's own are below, done)
