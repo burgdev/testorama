@@ -20,6 +20,15 @@
  * BOTH mounts: the panel's box wholly inside the viewport at the gutter and
  * the page no wider, at open and with a search answered. ON THE TIP: RED
  * ([-25, 349] and [-9, 365]).
+ *
+ * THE DEEP LINK's WINDOW, HELD OPEN (fix-report-deeplink-selection-race, design
+ * §4 P2 — this cell is that change's journey pin): MOUNT 1's steps are the
+ * battery's own (the bare report loads, the shell shows, the fragment
+ * navigation lands right after) with `holdReportChunk` between them, so the
+ * flat URL's resolver answers the fragment navigation while its first
+ * redirect is still pending — EVERY run, not by the box's lottery. On that
+ * change's tip: RED on every run (the report never opened); on its cure the
+ * cell's assertions are unchanged and green.
  */
 import { expect, type Page } from '@playwright/test'
 import { test, appReady, assertPanelInsideGutter } from './helpers'
@@ -72,6 +81,41 @@ async function setTheme(page: Page, theme: 'light' | 'dark', url: string): Promi
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
 }
 
+/** THE WINDOW, MADE DETERMINISTIC (fix-report-deeplink-selection-race, design
+ *  §4 P2): the flat report URL's resolver (ProjectSpaceRedirect) redirects
+ *  through a router.replace that awaits the report view's lazy chunk. Fired
+ *  once per mount (that change's tip), a same-document fragment navigation
+ *  landing while that chunk loads superseded it, and the page stayed on
+ *  "Opening…" with the hash in the URL and nothing selected; the resolver
+ *  answers that navigation too now. The hold keeps the report view's chunk
+ *  requests pending from the page's first load: `reached` resolves once the
+ *  resolver's redirect has ASKED for the chunk (its first replace is in
+ *  flight), `release` lets the chunk land. Install before the bare report's
+ *  goto; the fragment navigation goes between `reached` and `release`, so
+ *  every run walks the race's own sequence. */
+async function holdReportChunk(page: Page): Promise<{ reached: Promise<void>; release: () => Promise<void> }> {
+  const CHUNK = /\/TestRunReportView-[^/]+\.(?:js|css)(?:\?.*)?$/
+  let asked!: () => void
+  const askedP = new Promise<void>((r) => { asked = r })
+  let release!: () => void
+  const held = new Promise<void>((r) => { release = r })
+  await page.route(CHUNK, async (route) => {
+    asked()
+    await held
+    await route.continue()
+  })
+  return {
+    reached: Promise.race([
+      askedP,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('the resolver\'s redirect never asked for the report view\'s chunk: the window is not this cell\'s')), 15_000)),
+    ]),
+    release: async () => {
+      release()
+      await page.unrouteAll({ behavior: 'wait' })
+    },
+  }
+}
+
 async function nightlyRun(page: Page): Promise<{ id: string; failed: { id: string; caseId: string } }> {
   const runs = ((await (await page.request.get(`/api/v1/projects/${PROJECT}/testruns?limit=50`)).json()) as { data: { id: string; externalRef?: string }[] }).data
   const nightly = runs.find((r) => r.externalRef === 'ci-nightly#1')
@@ -120,9 +164,13 @@ for (const theme of ['light', 'dark'] as const) {
     const nightly = await nightlyRun(page)
     // ── MOUNT 1: the report detail's Defects tab (the theme is set from the
     // bare report: the detail link opens the test's sheet at load, and the nav
-    // appReady reads is hidden under it)
+    // appReady reads is hidden under it). The report view's chunk is held so
+    // the fragment navigation lands while the flat URL's redirect is pending
+    const chunk = await holdReportChunk(page)
     await setTheme(page, theme, `/projects/${PROJECT}/testruns/${nightly.id}/report`)
+    await chunk.reached
     await page.goto(`/projects/${PROJECT}/testruns/${nightly.id}/report#${nightly.failed.id}`)
+    await chunk.release()
     const tab = page.locator('[data-testid="detail-tab-defects"]')
     await tab.first().waitFor({ state: 'visible', timeout: 15000 })
     await tab.first().click()

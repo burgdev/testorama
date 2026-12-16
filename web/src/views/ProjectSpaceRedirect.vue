@@ -17,8 +17,27 @@
  * to the general segment: the server's URL grammar answers deep links
  * id-stable and heals a wrong space segment to the live canonical, so
  * the honest miss or the healed URL — never a dead end — is the result.
+ *
+ * THE REVERSED REDIRECT ANSWERS EVERY ROUTE CHANGE THAT LANDS ON THE
+ * FLAT URL while this resolver is the matched view (openspec
+ * fix-report-deeplink-selection-race, design §3) — never once per mount.
+ * The redirect is asynchronous: vue-router awaits the entering record's
+ * lazy component (the report view's chunk), and a same-document fragment
+ * navigation that lands on the flat URL meanwhile supersedes it
+ * (NAVIGATION_CANCELLED). Fired once per mount, the resolver stayed spent
+ * on "Opening…" with the hash in the URL and the report never mounted.
+ * Hence a watcher on route.fullPath (its immediate run is the mount's):
+ * every fire reads the params, the query and the hash of the route THAT
+ * fire answers — after its await, never a capture from setup — and the
+ * record guard (route.name still this record, first and again after the
+ * projects listing) refuses a fire whose navigation has already left the
+ * flat URL. The guard after the await is the one the sequences exercise:
+ * a navigation away that lands while the listing is awaited resumes after
+ * <router-view> has unmounted the resolver. "Once" is kept by the
+ * unmount: a replace that lands leaves the record, <router-view>
+ * unmounts the resolver and the stopped watcher never fires again.
  */
-import { onMounted } from 'vue'
+import { watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { projectsStoreOrNull, spaceSegmentOf } from '@/lib/spaceNav'
 
@@ -28,7 +47,15 @@ const router = useRouter()
 // general segment — the server's URL grammar heals any wrong segment
 const projects = projectsStoreOrNull()
 
-onMounted(async () => {
+watch(() => route.fullPath, async () => {
+  // THE RECORD GUARD, first: only a route still on this record is answered
+  if (route.name !== 'project-space-redirect') return
+  await projects?.load().catch(() => {})
+  // THE RECORD GUARD, again: a navigation away may have landed while the
+  // listing was awaited (the resolver is unmounted by then); its late fire
+  // is not owed to a route that is not its own
+  if (route.name !== 'project-space-redirect') return
+  // READ AT FIRE TIME — the route this fire answers, never a capture
   const raw = route.params.pathMatch
   const segs = Array.isArray(raw) ? raw : raw ? [raw] : []
   const project = segs[0] ?? ''
@@ -39,7 +66,6 @@ onMounted(async () => {
     router.replace({ name: 'dashboard' })
     return
   }
-  await projects?.load().catch(() => {})
   const space = spaceSegmentOf(project, projects?.items ?? [])
   const rest = segs.slice(1).map((s) => encodeURIComponent(s))
   router.replace({
@@ -47,7 +73,7 @@ onMounted(async () => {
     query: route.query,
     hash: route.hash,
   })
-})
+}, { immediate: true })
 </script>
 
 <template>

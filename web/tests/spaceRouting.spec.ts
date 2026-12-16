@@ -14,7 +14,11 @@
  *      resolves the project's OWN space from the visibility-scoped
  *      listing; unknown projects degrade to general — the server's URL
  *      grammar heals a wrong segment). The rest, query and hash ride
- *      along verbatim (the tab and selection survive).
+ *      along verbatim (the tab and selection survive). The redirect
+ *      answers EVERY navigation that lands on the flat URL while an
+ *      earlier one is still resolving — a same-document hash navigation
+ *      right after the first load included (fix-report-deeplink-
+ *      selection-race, design §4 P1): the race's pin, two halves.
  *   C. spaceSegmentOf: the URL segment law (space id, general for
  *      ungrouped/unknown).
  *   D. THE SELECTOR (App shell): above Dashboards, only when the
@@ -25,6 +29,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent } from 'vue'
+import type { Router } from 'vue-router'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -35,6 +40,7 @@ vi.mock('@/api/client', () => ({
 
 const { routes } = await import('@/router/routes')
 const { GENERAL_SPACE, resolveSpaceScope, spaceSegmentOf, spaceSlugOf } = await import('@/lib/spaceNav')
+const ProjectSpaceRedirect = (await import('@/views/ProjectSpaceRedirect.vue')).default
 
 /** a projects listing row (spaceId '' = ungrouped; spaceSlug = the
  *  server's own slug when the row carries it) */
@@ -118,6 +124,9 @@ describe('the route table: spaces in every project URL', () => {
 // ── B. the REVERSED redirect (flat → space-scoped) ────────────────────────────
 
 describe('the reversed redirect: /projects/{p}/… redirects TO the space-scoped URL', () => {
+  /** the mount's shell: the router-view alone (the resolver chain's views render into it) */
+  const shell = defineComponent({ template: '<router-view />' })
+
   async function boot(at: string, rows: Record<string, string | number>[]) {
     const { createRouter, createMemoryHistory } = await import('vue-router')
     apiMock.mockImplementation(async (p: string) => {
@@ -146,8 +155,7 @@ describe('the reversed redirect: /projects/{p}/… redirects TO the space-scoped
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(at)
     await router.isReady()
-    const harness = defineComponent({ template: '<router-view />' })
-    const w = mount(harness, { global: { plugins: [pinia, router] }, attachTo: document.body })
+    const w = mount(shell, { global: { plugins: [pinia, router] }, attachTo: document.body })
     // settle the resolver's async chain: mount → load() → replace →
     // the target view (the 40ms window reaches the macrotask hops
     // flushPromises cannot — the dashboardShellRoutes settle)
@@ -191,6 +199,112 @@ describe('the reversed redirect: /projects/{p}/… redirects TO the space-scoped
     // the path's move onto /dashboards is the letter's, design.md)
     expect(router.currentRoute.value.path).toBe('/spaces/sp1/projects/demo/dashboards')
     expect(router.currentRoute.value.name).toBe('dashboards')
+    w.unmount()
+  })
+
+  // THE RACE's PIN (openspec fix-report-deeplink-selection-race, design §4
+  // P1): the redirect is ASYNCHRONOUS (vue-router awaits the entering
+  // record's lazy component), and a navigation that lands on the flat URL
+  // while it is still resolving supersedes it (NAVIGATION_CANCELLED). Fired
+  // once per mount, the resolver stayed spent on "Opening…" with the hash in
+  // the route and the report never mounted (M1, that change's own tip).
+  // The mechanics: the real route table, a memory history, the listing
+  // answered by the probe (a promise the test resolves late where the
+  // listing is held) and the router's own beforeEach as the hold on the
+  // report record's navigation (the lazy chunk); router.replace is spied
+  // from before the mount, so the count is the redirects issued. Each half
+  // names its mutants (design §5): M2 — the re-fired redirect carrying a
+  // capture from setup — reds the first alone; M3 (no record guard) and M4
+  // (the guard before the await only) red the second.
+  type Row = Record<string, string | number>
+  const FLAT_REPORT = '/projects/demo/testruns/r1/report'
+  function deferred<T = void>() {
+    let resolve!: (v: T) => void
+    const promise = new Promise<T>((r) => { resolve = r })
+    return { promise, resolve }
+  }
+  const settle = async () => {
+    await flushPromises()
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    await flushPromises()
+  }
+  async function bootPending(opts: { listing: () => Promise<Row[]>; beforeEach?: (router: Router) => void }) {
+    const { createRouter, createMemoryHistory } = await import('vue-router')
+    apiMock.mockImplementation(async (p: string) => {
+      if (p === '/api/v1/projects') return { data: await opts.listing() }
+      return { data: [] }
+    })
+    // the lazy views warmed up front (boot's law): the resolver chain
+    // lands on REAL views whose dynamic imports are real module loads
+    await Promise.all([
+      import('@/views/ProjectSpaceRedirect.vue'),
+      import('@/views/ProjectHomeRedirect.vue'),
+      import('@/views/DashboardsShell.vue'),
+      import('@/views/DashboardsLanding.vue'),
+      import('@/views/TestRunsView.vue'),
+      import('@/views/TestRunReportView.vue'),
+    ])
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    opts.beforeEach?.(router)
+    const replaceSpy = vi.spyOn(router, 'replace')
+    await router.push(FLAT_REPORT)
+    await router.isReady()
+    const w = mount(shell, { global: { plugins: [pinia, router] }, attachTo: document.body })
+    return { router, w, replaceSpy }
+  }
+
+  it('answers a hash navigation that lands on the flat URL while its redirect is still pending: the report opens at its space-scoped URL WITH the hash', async () => {
+    // the hold: the report record's navigation (the lazy chunk) awaits a deferred promise
+    const chunk = deferred()
+    const { router, w, replaceSpy } = await bootPending({
+      listing: async () => [proj('demo', 'sp1', 'Platform')],
+      beforeEach: (r) => {
+        r.beforeEach(async (to) => {
+          if (to.name === 'testrun-report') await chunk.promise
+          return true
+        })
+      },
+    })
+    await settle()
+    // the resolver is mounted at the flat report URL, its first redirect issued and pending
+    expect(router.currentRoute.value.name).toBe('project-space-redirect')
+    expect(w.findComponent(ProjectSpaceRedirect).exists()).toBe(true)
+    expect(replaceSpy).toHaveBeenCalledTimes(1)
+    // a same-document fragment navigation onto the SAME flat URL lands (the
+    // pipeline vue-router's popstate listener runs)
+    await router.push(`${FLAT_REPORT}#rid`)
+    await settle()
+    // the hold is released: the chunk lands
+    chunk.resolve()
+    await settle()
+    expect(router.currentRoute.value.name, 'the report record is the route — not the flat record, spent on "Opening…"').toBe('testrun-report')
+    expect(router.currentRoute.value.path).toBe('/spaces/sp1/projects/demo/testruns/r1/report')
+    expect(router.currentRoute.value.hash, 'the hash of THAT navigation rode the redirect').toBe('#rid')
+    expect(w.findComponent(ProjectSpaceRedirect).exists(), 'the resolver is no longer the matched component').toBe(false)
+    w.unmount()
+  })
+
+  it('a navigation AWAY from the flat URL that lands while a fire still awaits the projects listing is not answered: its own record stays the route', async () => {
+    // the hold: the listing awaits a deferred promise
+    const listing = deferred<Row[]>()
+    const { router, w, replaceSpy } = await bootPending({ listing: () => listing.promise })
+    await settle()
+    expect(router.currentRoute.value.name).toBe('project-space-redirect')
+    expect(w.findComponent(ProjectSpaceRedirect).exists(), 'the resolver is mounted, its fire awaiting the listing').toBe(true)
+    expect(replaceSpy).toHaveBeenCalledTimes(0)
+    // a navigation AWAY (another record) lands during the await
+    await router.push('/spaces/sp1/projects/demo/testruns')
+    await settle()
+    expect(router.currentRoute.value.name).toBe('testruns')
+    expect(w.findComponent(ProjectSpaceRedirect).exists(), 'the resolver unmounts with the leaving route').toBe(false)
+    // the listing then answers
+    listing.resolve([proj('demo', 'sp1', 'Platform')])
+    await settle()
+    expect(router.currentRoute.value.name, 'the away record is still the route: the late fire answered nothing (the record guard after the await)').toBe('testruns')
+    expect(replaceSpy, 'no redirect was issued for the away navigation').toHaveBeenCalledTimes(0)
     w.unmount()
   })
 })

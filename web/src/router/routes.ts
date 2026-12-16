@@ -112,7 +112,10 @@ export const routes: RouteRecordRaw[] = [
     // a sync redirect: the target space is the project's OWN, resolved
     // from the visibility-scoped listing (the server 301s the same
     // paths on fresh loads; this record carries stale client-side
-    // histories, old links and the journey suite's flat URLs).
+    // histories, old links and the journey suite's flat URLs). The
+    // resolver answers every route change that lands on the flat URL while
+    // it is the matched view — never once per mount
+    // (fix-report-deeplink-selection-race).
     path: '/projects/:pathMatch(.*)*',
     name: 'project-space-redirect',
     component: () => import('@/views/ProjectSpaceRedirect.vue'),
