@@ -50,7 +50,11 @@ Probes: `/healthz` is liveness (answers from the first microsecond;
 the listener binds before the database pool exists); `/readyz` is
 readiness (db ping, storage probe, migration currency). Cold start to
 readyz is budgeted under 500 ms; image pull and sandbox setup dominate
-real cold starts.
+real cold starts. The image's own `HEALTHCHECK` (`testo-server
+healthcheck`) dials `/healthz` on `$PORT` for `docker run` and Compose;
+this flavor does not migrate at boot, so on a fresh database `/readyz`
+stays 503 until the first `jobs` pass — see
+[Health checks](monitoring.md#health-checks).
 
 **Minimum instances:** `min=0` is fine for dev and internal tools.
 For latency-sensitive production set `min=1`; SSE reconnects and
