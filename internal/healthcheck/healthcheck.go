@@ -212,8 +212,10 @@ func (t Target) URL() (*url.URL, error) {
 // shape server.tls ships (a self-signed or privately signed pair) — and
 // the name the listener is verified under comes from that certificate
 // (certificateName). Nothing is skipped: a listener presenting any other
-// certificate fails the handshake (x509: certificate signed by unknown
-// authority), and a certificate file that cannot be read, carries no
+// certificate fails the handshake at the x509 check (the name first:
+// "certificate is valid for", its names against the configured one; then
+// the trust: "certificate signed by unknown authority"), and a
+// certificate file that cannot be read, carries no
 // certificate, or names nothing usable fails the check BEFORE the dial —
 // each with its cause in the line, so the container reads (unhealthy)
 // for the true reason instead of trusting a stranger.

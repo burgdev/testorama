@@ -289,8 +289,11 @@ repository's and is re-resolved, not upgraded in place.
   function `serve` uses, `tlsListenerOn`) is dialed over https and
   VERIFIED against the server's own configured certificate — the leaf
   as its own root, the name taken from the certificate — never by
-  skipping verification: another certificate fails the handshake
-  (`x509: certificate signed by unknown authority`), and a certificate
+  skipping verification: another certificate fails the handshake at
+  the x509 check, the name before the trust (a certificate under
+  another name: "certificate is valid for"; a stranger under the
+  configured name: `x509: certificate signed by unknown authority`),
+  and a certificate
   file that cannot be read or names nothing usable fails the check with
   the cause named (the fix round 3: the first round's skip was red under
   the semgrep law `go-insecure-skip-verify`, and the owner's ruling is

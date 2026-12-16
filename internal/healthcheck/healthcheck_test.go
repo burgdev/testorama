@@ -240,7 +240,9 @@ func tlsStub(t *testing.T, cert tls.Certificate) *httptest.Server {
 // production code), and a certificate file that cannot be trusted for
 // the dial fails BEFORE it, with the cause named.
 func TestCheckTLSVerifiesTheConfiguredCertificate(t *testing.T) {
-	configured, configuredPEM := selfSigned(t, "testorama", []string{"testorama.internal", "localhost"}, []net.IP{net.ParseIP("127.0.0.1")})
+	// No loopback IP SAN: only the name the certificate carries
+	// (certificateName → ServerName) can verify the loopback dial.
+	configured, configuredPEM := selfSigned(t, "testorama", []string{"testorama.internal", "localhost"}, nil)
 	other, _ := selfSigned(t, "someone-else", []string{"elsewhere.example"}, nil)
 	certFile := filepath.Join(t.TempDir(), "cert.pem")
 	if err := os.WriteFile(certFile, configuredPEM, 0o600); err != nil {
@@ -258,7 +260,7 @@ func TestCheckTLSVerifiesTheConfiguredCertificate(t *testing.T) {
 	t.Run("another certificate fails naming the verification error", func(t *testing.T) {
 		err := Check(context.Background(), target(tlsStub(t, other)), 2*time.Second)
 		if err == nil || !strings.Contains(err.Error(), "x509:") {
-			t.Fatalf("a listener presenting another certificate: err = %v, want the verification failure (x509: certificate signed by unknown authority)", err)
+			t.Fatalf("a listener presenting another certificate: err = %v, want the x509 verification failure (the name check: certificate is valid for elsewhere.example, not testorama.internal)", err)
 		}
 		if !strings.Contains(err.Error(), "https://") {
 			t.Fatalf("the failure does not name the TLS dial: %v", err)
@@ -291,6 +293,85 @@ func TestCheckTLSVerifiesTheConfiguredCertificate(t *testing.T) {
 			t.Fatalf("a certificate naming nothing: err = %v, want the refusal naming the lack", err)
 		}
 	})
+}
+
+// publicShapeChain builds the shape a public certificate has — a leaf
+// under an intermediate under a root — naming ONLY host (a DNS SAN, no
+// IP SAN), and returns the leaf as a tls.Certificate carrying its
+// intermediate, plus the PEM file a server.tls operator holds: the leaf
+// first, then the intermediate, then the root. Three certificates, made
+// here; no network, no fixture on disk.
+func publicShapeChain(t *testing.T, host string) (tls.Certificate, []byte) {
+	t.Helper()
+	newKey := func() *ecdsa.PrivateKey {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatalf("generate key: %v", err)
+		}
+		return key
+	}
+	now := time.Now()
+	ca := func(cn string, serial int64) *x509.Certificate {
+		return &x509.Certificate{
+			SerialNumber:          big.NewInt(serial),
+			Subject:               pkix.Name{CommonName: cn},
+			NotBefore:             now.Add(-time.Hour),
+			NotAfter:              now.Add(time.Hour),
+			IsCA:                  true,
+			BasicConstraintsValid: true,
+			KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		}
+	}
+	create := func(tmpl, parent *x509.Certificate, pub any, parentKey *ecdsa.PrivateKey) (*x509.Certificate, []byte) {
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, pub, parentKey)
+		if err != nil {
+			t.Fatalf("create %s: %v", tmpl.Subject.CommonName, err)
+		}
+		cert, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatalf("parse %s: %v", tmpl.Subject.CommonName, err)
+		}
+		return cert, der
+	}
+	rootKey := newKey()
+	rootTmpl := ca("Testorama Proof Root", 1)
+	root, rootDER := create(rootTmpl, rootTmpl, &rootKey.PublicKey, rootKey) // the root signs itself
+	interKey := newKey()
+	inter, interDER := create(ca("Testorama Proof Intermediate", 2), root, &interKey.PublicKey, rootKey)
+	leafKey := newKey()
+	leafTmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(3),
+		Subject:      pkix.Name{CommonName: host},
+		DNSNames:     []string{host},
+		NotBefore:    now.Add(-time.Hour),
+		NotAfter:     now.Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	_, leafDER := create(leafTmpl, inter, &leafKey.PublicKey, interKey)
+	block := func(der []byte) []byte { return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}) }
+	file := append(append(block(leafDER), block(interDER)...), block(rootDER)...)
+	return tls.Certificate{Certificate: [][]byte{leafDER, interDER}, PrivateKey: leafKey}, file
+}
+
+// TestCheckTLSChainNamingOnlyTheHost: the shape a public certificate has
+// — a leaf under an intermediate under a root, the file listing all three
+// with the leaf first — whose SANs name ONLY the public host. The probe
+// dials the loopback; only the name taken from the certificate
+// (certificateName → ServerName) can verify that dial. A ServerName
+// dropped lets the transport fill in the dialled 127.0.0.1 and fails
+// naming the missing IP SANs (x509: cannot validate certificate for
+// 127.0.0.1 because it doesn't contain any IP SANs) — the mutant this
+// case exists to kill.
+func TestCheckTLSChainNamingOnlyTheHost(t *testing.T) {
+	leaf, chainPEM := publicShapeChain(t, "testorama.example.com")
+	certFile := filepath.Join(t.TempDir(), "cert-chain.pem")
+	if err := os.WriteFile(certFile, chainPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Check(context.Background(), Target{Addr: "0.0.0.0:" + portOf(t, tlsStub(t, leaf)), TLSCertFile: certFile}, 2*time.Second); err != nil {
+		t.Fatalf("a public-shape chain naming only the host, on the loopback dial: %v", err)
+	}
 }
 
 // TestCertificateName pins the name law: the first DNS SAN a client may

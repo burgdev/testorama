@@ -83,7 +83,10 @@ they resolve the listen address, because their `serve`s already do:
   IP SAN, else its common name) — and never skips verification (the
   semgrep law `go-insecure-skip-verify`: no exemption in production
   code). A listener presenting another certificate fails the handshake
-  (`x509: certificate signed by unknown authority`); a certificate file
+  at the x509 check, the name before the trust (a certificate under
+  another name: "certificate is valid for"; a stranger under the
+  configured name: `x509: certificate signed by unknown authority`);
+  a certificate file
   that cannot be read, carries no certificate or names nothing usable
   fails the check before the dial, with the cause named;
 - the serverless flavor: env-only, and the platform's `PORT` — serve's
