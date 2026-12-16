@@ -54,8 +54,8 @@ async function auditContext(browser: Browser, viewport: { width: number; height:
     isMobile: touch,
   })
   const page = await context.newPage()
-  // the battery's own guard (helpers.ts): the designed probes and the
-  // events stream's designed client-close exempt, everything else counted
+  // the battery's own guard (helpers.ts): the designed probes and every
+  // cancellation (`isDesignedAbort`, by failure kind) exempt, the rest counted
   const failures = collectFetchFailures(page)
   return { context, page, failures }
 }

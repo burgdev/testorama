@@ -127,8 +127,8 @@ CodeQL alerts in `internal/importfmt/` (`Location.openArchive`,
 `guardedImportClient`, `acceptRemoteImport`, `importfmt.safeRel`, and
 `importfmt.underRoot`, where CodeQL's `RequestForgeryCustomizations.qll`
 models no transport-level SSRF barrier; pinned by `internal/netguard` and
-`TestRemoteImportSSRFDefaultDeny`) are recorded for owner UI dismissal as
-**False positive** after merge to `main`. `go/request-forgery` stays enabled
+`TestRemoteImportSSRFDefaultDeny`) were dismissed by the owner in the Code
+scanning UI as **False positive** on 2026-12-16 (alerts 48–53). `go/request-forgery` stays enabled
 in `.github/codeql/codeql-config.yml` so every other outbound HTTP fetch in
 the codebase remains covered. (The two `go/bad-redirect-check` `*Server`
 taint smears in `storage.ValidateKey` and `importfmt.safeRel` originally
@@ -171,14 +171,24 @@ version, licence id, copyright line, source and full licence text (the
 Allure packages ship no licence file, so their Apache-2.0 text comes from
 this repository's `licenses/apache-2.0.txt`, named as such) — and
 prepends a one-line banner to every built JS/CSS asset pointing at it.
-The Eclipse Public License (elkjs, under `@allurereport/web-components`
-through mermaid, admitted by the owner under the EPL-2.0 arm on
-2026-12-16 as a NAME-level exception in `just _sec-licenses`) asks for
-such a prominent notice. The Go binary embeds `web/dist`, so the running
-app serves the file at `/third-party-notices.txt` (text/plain, an exact
-bundle file the SPA fallback never swallows — pinned by
-`TestUIThirdPartyNotices` in `internal/server`). Regenerate by hand with
-`node scripts/third-party-notices.ts` from `web/` (Node 24).
+The list is the install tree, not the artifact, and its preamble says so:
+a listed package may reach no built asset. `elkjs` (installed under
+`@allurereport/web-components` through mermaid; admitted by the owner under
+the EPL-2.0 arm on 2026-12-16 as a NAME-level exception in
+`just _sec-licenses`) is one — as measured, no built asset carries its code
+(`grep -r elkjs web/dist/assets` finds nothing; the one `mermaid` token is
+the library's CSS class name) while 8 MB of it sit in `node_modules`. The
+Eclipse Public License asks for a prominent notice when the Program is
+distributed; the notice names the package regardless, so the day a library
+build does emit the mermaid chunk the obligation is already met. The
+converse gap is stated too: Vite's own runtime helpers (the modulepreload
+polyfill and `__vite__mapDeps`; a devDependency, MIT) are bundled without
+being listed. Re-measure both facts at a dependency change. The Go binary
+embeds `web/dist`, so the running app serves the file at
+`/third-party-notices.txt` (text/plain, an exact bundle file the SPA
+fallback never swallows — pinned by `TestUIThirdPartyNotices` in
+`internal/server`). Regenerate by hand with `node
+scripts/third-party-notices.ts` from `web/` (Node 24).
 
 ## Cutting a release
 

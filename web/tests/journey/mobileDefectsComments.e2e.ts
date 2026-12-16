@@ -85,8 +85,8 @@ test('the defects page at 390: the Overview is a verb that opens a sheet, never 
     isMobile: true,
   })
   const page = await context.newPage()
-  // the battery's own guard (helpers.ts): the designed probes and the
-  // events stream's designed client-close exempt, everything else counted
+  // the battery's own guard (helpers.ts): the designed probes and every
+  // cancellation (`isDesignedAbort`, by failure kind) exempt, the rest counted
   const failures = collectFetchFailures(page)
 
   // the plot needs a DEFECT WITH OCCURRENCES — the seed ships queue
@@ -270,8 +270,8 @@ test('the case comments at 390: the reply nests full-width below its parent; the
     isMobile: true,
   })
   const page = await context.newPage()
-  // the battery's own guard (helpers.ts): the designed probes and the
-  // events stream's designed client-close exempt, everything else counted
+  // the battery's own guard (helpers.ts): the designed probes and every
+  // cancellation (`isDesignedAbort`, by failure kind) exempt, the rest counted
   const failures = collectFetchFailures(page)
 
   // the marker thread: created once, reused (a soft delete cannot
