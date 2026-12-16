@@ -100,7 +100,7 @@ CSP) are recorded in their own queued section below, as the master asked.
   `closeBundle`, after the bundle is written and before
   `scripts/gen-embed.sh` embeds `dist`.
 - Data: `pnpm licenses list --prod --json` — the license gate's own
-  source — flattened to one entry per installed version: 281 package
+  source — flattened to one entry per installed version: 282 package
   versions. Each entry: name, version, licence identifier, copyright
   line (the licence file's own line when it carries one; otherwise the
   entry SAYS so and gives the package metadata's author), source
@@ -116,7 +116,7 @@ CSP) are recorded in their own queued section below, as the master asked.
   https://github.com/kieler/elkjs#readme`. The preamble states the
   standing policy in one sentence: a dual licence is used under its
   non-GPL arm (elkjs under EPL-2.0, the owner's ruling of 2026-12-16).
-- File: `web/dist/third-party-notices.txt` (596 KB), served by the Go
+- File: `web/dist/third-party-notices.txt` (597 KB), served by the Go
   binary — which embeds `web/dist` through `web/distembed_gen.go` — at
   the stable URL `/third-party-notices.txt` as an exact bundle file:
   text/plain, `no-cache`, `nosniff`, never the SPA history fallback
@@ -172,7 +172,13 @@ siblings, `acorn` 8.19.0 (8.19.2), `postcss` 8.5.32 (8.5.35),
 1.0.10 (1.0.11), `semver` 7.8.5 (7.8.6), `vue-component-type-helpers`
 3.3.14 (3.4.1), `@lezer/common` 1.5.6 (1.5.7), `@lezer/lr` 1.4.12
 (1.4.13; the PR carries both), the `vscode-*` trio, and four
-`eslint`-family packages (`lock-transitive-floats.txt`). Those floats
+`eslint`-family packages (`lock-transitive-floats.txt`).
+  One of those floats now carries an advisory: `semver` 7.8.5 —
+  GHSA-rfgr-cjwv-66j6 / CVE-2026-137201 (MODERATE, a ReDoS in range
+  parsing, published 2026-12-15, fixed in 7.8.6 — the version PR #10
+  carried); dev-only in this tree (eslint's family), below the HIGH+
+  gate (`osv-scanner` and `pnpm audit` both green), pre-existing at the
+  base — the next dependency review takes it first. Those floats
 are not "updates" in PR #10's own sense (its title counts the 20 DIRECT
 bumps) and are not taken here (A16: an item that outgrows the batch
 returns); they belong to the next dependency review. Every fresh
@@ -413,13 +419,15 @@ race becomes ITS OWN change, with the Playwright move riding on it
   nineteen as before. The family sits as `main` has it:
   `@playwright/test@1.64.1`, `playwright@1.64.1`, `playwright-core@1.64.1`,
   `@axe-core/playwright@4.14.1(playwright-core@1.64.1)`; the frozen
-  install passes (`72-`, `73-`, `final3-pnpm-lock.yaml`). Two dev-side
-  consequences of regenerating from the base lock, neither shipped
-  differently: `vue-eslint-parser`'s `eslint-scope` edge keeps the base's
+  install passes (`72-`, `73-`, `final3-pnpm-lock.yaml`). Two
+  consequences of regenerating from the base lock, neither changing the
+  bundle: `vue-eslint-parser`'s `eslint-scope` edge keeps the base's
   `9.1.2` beside eslint 10.17's `9.1.3` (pnpm's preferred versions; with
   it `esrecurse` and `@types/esrecurse`, exactly as the base lock carries
-  them), and a mermaid-12 edge reuses the base's `d3-path@3.1.0` beside
-  the newer one — one more ISC entry in the notice (282 package versions).
+  them — dev-side), and `d3@7.9.0` (which Dependabot floated to 7.9.2)
+  keeps its exact pin `d3-path@3.1.0` beside the `3.1.1` `d3-shape@3.2.1`
+  now resolves — a production-tree duplicate (`d3` itself reaches no
+  built asset) that adds one ISC entry to the notice (282 package versions).
 
 ### Fix round 3's proof on the final tip (the old harness, Chromium 1248)
 
@@ -451,10 +459,17 @@ race becomes ITS OWN change, with the Playwright move riding on it
    `goto('…/report#<rid>')`) intermittently leaves the result unselected
    — no detail, no tabs — inside 15 s; the lane's A/B probe met it on a
    fresh seed (`ab-diag2`: `selected: false` after 6 s).
-2. **Diagnosis:** the report's hash selection is applied before the tree
-   and the first document are ready; the new browser's timing widens the
-   window in which the selection is dropped (the base build shows it
-   under Chromium 160; neither build shows it under Chromium 1248).
+2. **Diagnosis — SUPERSEDED** by `fix-report-deeplink-selection-race`'s
+   own spec (its `proposal.md`, "The race as the code reads it"; branch
+   `spec-fix-report-deeplink-selection-race`): the report's hash
+   selection is never reached. The flat report URL mounts the redirect
+   resolver (`ProjectSpaceRedirect.vue`), whose one-shot `router.replace`
+   (once per mount, `hash: ''`) is cancelled (`NAVIGATION_CANCELLED`) when
+   the second `goto` lands as a same-document fragment navigation inside
+   its pending window; `TestRunReportView` never mounts and nothing ever
+   selects. The browser moves only the odds (the base build shows it
+   under Chromium 160; neither build under Chromium 1248); the cure is
+   the resolver's, not the report view's.
 3. **The matrix** (`61-matrix-*.log`, `attach-picker-popover-390` ×5
    each): base build + old harness 10/10; tip build + old harness 10/10;
    base build + new harness 8/10; tip build + new harness 9/10.
@@ -466,12 +481,14 @@ race becomes ITS OWN change, with the Playwright move riding on it
 5. **Users on a current Chromium may meet the race today:** it predates
    this change — the base build reds under Chromium 160 with this change
    nowhere in the tree.
-6. **Options seen:** (a) the product fix — apply the parsed selection
-   once the tree and the first document are ready (report hash grammar in
-   `web/src/lib/reportHash.ts`, the selection in
-   `web/src/views/TestRunReportView.vue`); (b) the cells that only USE a
-   deep link to reach a surface select by a tree click instead, the
-   deep-link cells staying deep; (a) and (b) compose.
+6. **Options seen — (a) SUPERSEDED:** this lane read (a) as a fix in the
+   report view; that change's spec rules the report's selection machinery
+   sound and untouched and places the cure in the resolver alone
+   (`ProjectSpaceRedirect.vue`: a navigation that supersedes a pending
+   redirect and lands on the flat URL again is followed by its own
+   redirect, carrying its hash); (b) the cells that only USE a deep link
+   to reach a surface select by a tree click instead — not taken there;
+   the deep-link cells stay deep.
 7. **The Playwright 1.66 move rides on (a):** `@playwright/test` ^1.64.1
    → ^1.66.0 (Chromium 1248 → 160) re-lands with the fix, with the
    battery run twice under the new harness as the proof; the guard law

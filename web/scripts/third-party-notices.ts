@@ -150,7 +150,9 @@ export function renderPackage(p: RenderedPackage): string {
   out.push(
     p.copyright
       ? `Copyright: ${p.copyright}`
-      : `Copyright: the licence file${p.licenceFile ? ` (${p.licenceFile})` : ''} carries no separate copyright line`,
+      : p.licenceFile
+        ? `Copyright: the licence file (${p.licenceFile}) carries no separate copyright line`
+        : 'Copyright: none stated — the published package ships no licence file',
   )
   if (p.author) out.push(`Author (package metadata): ${p.author}`)
   if (p.source) out.push(`Source: ${p.source}`)

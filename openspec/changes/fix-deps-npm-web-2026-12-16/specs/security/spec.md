@@ -67,8 +67,11 @@ dependency set changes. The web build SHALL also generate its own
 third-party notices from the installed production tree (`pnpm licenses
 list --prod`), never hand-written: a file in `web/dist` carrying every
 production dependency with its version, licence identifier, copyright
-line, source and full licence text — an owner-admitted dual-licensed
-package under its arm, with its copyright line and where its source
+line (or the statement that none is stated), source and full licence
+text (the package's own file; where it ships none, the repository's text
+for that identifier, named as such, or else the identifier alone with a
+statement saying so) — an owner-admitted dual-licensed package under
+its arm, with its copyright line or that statement and where its source
 lives — plus a one-line banner on every built JavaScript and CSS asset
 pointing at it. The Go binary SHALL serve that file at its stable URL as
 an exact bundle file (text/plain, never the SPA history fallback),
