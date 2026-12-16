@@ -47,7 +47,7 @@
  * splits); m1-d a band on a verb.
  */
 import { expect, type Locator, type Page } from '@playwright/test'
-import { test, appReady } from './helpers'
+import { test, appReady, isDesignedAbort } from './helpers'
 
 const PROJECT = 'demo'
 const STAMP = Date.now().toString(36)
@@ -163,7 +163,7 @@ function fetchGuard(page: Page): () => string[] {
     }
   })
   page.on('requestfailed', (r) => {
-    if (r.method() === 'GET' && /\/api\/v1\/events/.test(r.url()) && (r.failure()?.errorText ?? '').includes('ERR_ABORTED')) return
+    if (isDesignedAbort(r.failure()?.errorText ?? '')) return
     failures.push(`NETWORK ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`)
   })
   page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))

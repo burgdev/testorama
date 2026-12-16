@@ -1,6 +1,6 @@
 # Proposal: fix-deps-npm-web-2026-12-16
 
-<change type="fix" scope="web, security, server, docs, tests">Take over Dependabot PR #10 (`web: bump the npm-web group in /web with 20 updates`) whole: all 20 bumps land exactly as #10 writes them, `@allurereport/web-components` 3.22.1 → 3.34.1 included by the owner's ruling under the EPL-2.0 arm (`elkjs`); the license gate carries a NAME-level exception with the ruling as its reason; the web build generates a third-party notices file (every production dependency, full licence text) with a banner on every built JS/CSS asset, served at `/third-party-notices.txt` and pinned by a Go integration test; the one test the new `@vue/test-utils` types red is typed as the library now expects; the journey fixture's designed-close exemption reaches the cells that open their own context, with a negative-control cell (the Playwright 1.66 bump reports the stream's close where 1.64 did not).</change>
+<change type="fix" scope="web, security, server, docs, tests">Take over Dependabot PR #10 (`web: bump the npm-web group in /web with 20 updates`) whole: all 20 bumps land exactly as #10 writes them, `@allurereport/web-components` 3.22.1 → 3.34.1 included by the owner's ruling under the EPL-2.0 arm (`elkjs`); the license gate carries a NAME-level exception with the ruling as its reason; the web build generates a third-party notices file (every production dependency, full licence text) with a banner on every built JS/CSS asset, served at `/third-party-notices.txt` and pinned by a Go integration test; the one test the new `@vue/test-utils` types red is typed as the library now expects; the journey fetch guard's law restated by failure kind — a cancellation (`net::ERR_ABORTED`) is not a failed fetch, any URL — with two committed negative-control cells (a refused and a failed request red by name).</change>
 
 ## Why
 
@@ -86,43 +86,8 @@ with `elkjs` and `khroma` exempt, no other production package sits
 outside the allowlist, so opening the licence string would have been
 both unnecessary and against the brief.
 
-For the record, measured base against tip (`ab-mermaid/` under the
-logs dir; the base at `3546e20b` = web-components 3.22.1 / mermaid
-11.17.2, the tip = 3.34.1 / 12.4.1):
-
-- (a) The built dist: neither side carries mermaid code, the string
-  `MermaidPreview`, `elkjs`, or any of the library's lazy chunk files
-  (the library lazy-loads its own prebuilt chunks by relative URL —
-  `./MermaidPreview-*.js` is named only in the library's `Attachment`
-  kind map — which Vite does not bundle). The one `mermaid` token in
-  each dist is the library's CSS class `.styles_mermaid-attachment-preview__…`
-  (base 217 files, tip 218; the +1 is the notice). 7.9 MB of elkjs stay
-  in `node_modules`.
-- (b) At runtime, on both builds and (as a cross-check) the tip under
-  the old harness: a result whose description carries a ```mermaid
-  fence is NOT rendered as a description at all on either side — the
-  server's document carries no `description` field (`DescriptionSection`
-  is dark by its own comment until the doc carries one), independent of
-  the library. A `text/markdown` attachment carrying the same fence,
-  opened the way `attachments.e2e.ts` opens one, renders through the
-  library's `MarkdownPreview` in an `about:srcdoc` iframe on both sides
-  as a highlighted CODE BLOCK — `pre 2, code 2` (`language-mermaid`,
-  `language-js`), `svg 0`, no `.mermaid` node — with no request for
-  `MermaidPreview-*.js` or any mermaid/elkjs resource, no HTTP failure
-  and no console line (`frame-base.json`, `frame-tip.json`,
-  `frame-tip-oldharness.json`; screenshots `attachment-base.png`,
-  `attachment-tip.png`, `attachment-tip-oldharness.png`). **The tip
-  renders what the base rendered: never a diagram.** Not a regression;
-  recorded for the owner's file.
-- The CSP (`routes_ui.go` `uiCSPWith`, `docker/nginx-proxy.conf`,
-  `docker/nginx-default.conf`): `script-src 'self'` everywhere, so a
-  same-origin lazy chunk load is allowed; no `worker-src`/`child-src`
-  anywhere, so a `blob:` worker is blocked under all three, a
-  same-origin-URL worker is allowed by the server and nginx-proxy
-  (`default-src 'self'` fallback) and blocked by nginx-default
-  (`default-src 'none'`). The tip's bundle requests nothing the base's
-  did not, so nothing it needs is blocked; had the mermaid path been
-  bundled, a `blob:` layout worker would have been.
+For the owner's file: the reachability measurements (mermaid, elkjs, the
+CSP) are recorded in their own queued section below, as the master asked.
 
 ## The notice (generated, never hand-written)
 
@@ -290,6 +255,20 @@ additions after unique anchors, 0 lost words.
   The gate sentence itself ("`pnpm licenses list` checked against the
   allowlist") is untouched: the NAME-level exception is the gate's own
   mechanism, now with the ruling as a reason.
+- **`journey-battery/spec.md`: no letter to change.** Read for the
+  guard's law (fix round 2): the spec's eight requirements
+  (`Every journey red at HEAD carries a disposition` … `The seed scripts
+  keep their scratch private to the run`) state nothing about failed
+  fetches — a grep over every main spec for `failed fetch`, `fetch
+  guard`, `zero failed`, `requestfailed`, `network failure`, `ERR_ABORTED`
+  finds only `web-ui-shell`'s UI failed-fetch STATE and
+  `integrations`' live-stream DELIVERY semantics, neither the guard. The
+  law's one home is the fixture's own header (`helpers.ts`), which now
+  states it by failure kind. No delta owed; the rooted assembler's
+  existing security delta is unchanged (`--check --root` rc 0, 0 lost
+  words). An ADDED requirement stating the guard's law would be a spec
+  decision beyond this round's two branches (change the letter, or quote
+  it holding) — offered to the master's queue, not written here.
 
 ## The journey fixture under the new harness (the fix round)
 
@@ -327,64 +306,169 @@ to the change):
   and the guard's live list must name it — a blanket exemption on the
   URL would leave the list empty and red the cell.
 
-Proof on the tip: the whole journey battery from a clean scratch server
-(`45-`): 505 cells — 496 passed, 5 failed, 4 skipped. The fold's own
-targets are green (`listsMobile`, `mobileDefectsComments` 2/2, `nav`
-13/13, `audit-cells` 6/6); the negative-control cell's logic is proven
-by a scratch replica under both harnesses (`fetchGuard-cell-replica-*.txt`:
-the list renders, the refused stream is recorded by name with
-`net::ERR_CONNECTION_REFUSED`). The battery is NOT yet at the base's
-500 / 0 / 4, and the five reds name the reason — the finding below,
-which is the master's to rule on.
+Proof of the first fold (round 1): the whole journey battery from a clean
+scratch server (`45-`): 505 cells — 496 passed, 5 failed, 4 skipped; the
+fold's own targets green. The five reds named the next finding — which
+the next section records as the master's ruling.
 
-## RETURNED TO THE MASTER: the new harness reports every request a navigation cancels
+## The guard's law by failure kind (fix round 2 — the master's ruling)
 
-The ruling's premise — the events stream's designed close, exempt on the
-events URL — is true but not the whole of it. Measured on the same tip
-build under both harnesses, a navigation fired while the first page's
-requests are still in flight (`nav-abort-probe-*.txt`): Playwright 1.64.1
-/ Chromium 1248 reports NOTHING on `requestfailed`; 1.66.0 / Chromium 160
-reports FIVE `net::ERR_ABORTED` for ordinary requests — `/env.js`, the
-index and vendor JS, the CSS. The battery's remaining reds are all this
-class, timing-dependent on which requests a cell's next `goto` catches:
-`attach-picker-popover-390` dark (`/report` and the Allure font, aborted
-by the cell's second `goto` of the same page), `ds-runs-live` (nine API
-GETs aborted by its next navigation), `report-tags-row` (eleven to
-  twenty-two, likewise), `report-attachments-sheet` pin 4 in two of four
-runs. None is a dying API call — the guard's own purpose — and none can
-be exempted by an events-URL rule. The options, for the master's ruling:
+THE MASTER'S RULING (Dec 16, fix round 2), on the lane's returned item:
+option (B). The lane's probe had settled it — under Chromium 1248 the
+guard never saw navigation cancels, so its effective law was already "a
+cancelled request is not a failed fetch"; (B) restates that law by
+failure KIND instead of by URL, and supersedes the earlier
+"narrow-by-URL" ruling. Applied:
 
-- (A) NARROW, causal: the guard exempts an abort only when a main-frame
-  navigation just committed (`page.on('framenavigated')`; a short window
-  after it) — the navigation's own cancel, any URL; in-app aborts outside
-  a navigation stay counted (the events-URL rule stays for the store's
-  own abort). More mechanics; a timing window.
-- (B) THE LAW TRANSLATED: `net::ERR_ABORTED` is, by Chromium's
-  construction, a CANCELLATION (a navigation, an `AbortController`, an
-  element gone) — never a server or network failure, which carries its
-  own status (the `response` listener) or its own text
-  (`ERR_CONNECTION_REFUSED`, `ERR_NAME_NOT_RESOLVED`, `ERR_FAILED`…).
-  The guard exempts `ERR_ABORTED` for every URL and nothing else; the
-  negative-control cell (and a second staged `net::ERR_FAILED`) prove
-  real failures still red. This is what the guard effectively enforced
-  under 1248, which reported none of these cancels: not a widening of
-  the law, its faithful reading under the new harness.
-- (D) Hold `@playwright/test` at 1.64.1 (drop that one of the 20 bumps):
-  the battery stays as it was; the Playwright update waits for a change
-  that carries (A) or (B).
+- `helpers.ts` `isDesignedAbort(errorText)`: `errorText ===
+  'net::ERR_ABORTED'` — the full string, any method, any URL, nothing
+  else. The events-URL special case is gone (it was the one cancellation
+  the old harness reported). The comment states the law in true
+  sentences: `net::ERR_ABORTED` is, by Chromium's construction, a
+  client-side cancellation (a navigation's cancel of what was still in
+  flight, an `AbortController`, a teardown); it is not a server or
+  network failure — those arrive as a status through `response` (a 5xx)
+  or under their own text (`net::ERR_CONNECTION_REFUSED`,
+  `net::ERR_FAILED`, …) and count; and the harness fact with the probe's
+  numbers — Chromium 1248 (Playwright 1.64): 0 aborted on the probe's
+  goto; Chromium 160 (Playwright 1.66): 5 (`nav-abort-probe-*.txt`). The
+  header's "Failed = …" sentence carries the same law.
+- The three cells that still held a hand-copy of the URL rule
+  (`attachmentBack`, `ds-runs-narrow`,
+  `settings-filter-group-membership`) now call the shared function on
+  their `requestfailed` line — their own bespoke status exemptions (a
+  designed `PUT …/prefs` 403, the login 503) untouched.
+- THE TWO CONTROLS, committed (`fetchGuard.e2e.ts`): the events URL
+  refused at the route level must red by name
+  (`net::ERR_CONNECTION_REFUSED`); a second cell stages
+  `route.abort('failed')` on an API URL the list page makes
+  (`/api/v1/me/nav-badges`) and must red by name (`net::ERR_FAILED`).
+  Both green in the sense "the guard reds": each asserts the guard's
+  live list names its staged failure with its text.
 
-Not applied here: the master ruled the exemption narrow, and widening a
-guard is the master's call, not the lane's.
+THE HARNESS FACT (the ruling's evidence, re-measured): on one build, a
+`goto` fired right after the first page commits — Playwright 1.64.1 /
+Chromium 1248 reports 0 cancelled requests on `requestfailed`;
+1.66.0 / Chromium 160 reports 5 `net::ERR_ABORTED` for ordinary requests
+(`/env.js`, the index and vendor JS, the CSS).
+
+### The batteries on the tip (clean before and after, port 8961, pid recorded)
+
+- RUN 1 (`51-`): **506 cells — 502 passed, 0 failed, 4 skipped** (25.3
+  min); both controls green.
+- RUN 2 (`52-`): **506 cells — 501 passed, 1 failed, 4 skipped** (25.5
+  min); both controls green. The one red is NOT the guard:
+  `attach-picker-popover-390` (light) timed out on the cell's own 15 s
+  wait for `[data-testid="detail-tab-defects"]` after its deep link — the
+  residual below. Zero guard reds across both runs: the ruling's fix
+  holds.
+- The base pair: 500 passed, 4 skipped, 0 failed (`12-`); the cell count
+  is 506 for the two controls (504 + 2).
+
+### The five-times runs, each file alone (the recipe's own Playwright command with a file filter and `--repeat-each 5`; the devtool has no focused journey)
+
+- `ds-runs-live` ×5: **15 passed, 0 failed** (`54-focus-ds-runs-live-x5.log`).
+- `attach-picker-popover-390` ×5: 9 passed, 1 failed — the dark variant,
+  first repetition, the same 15 s wait for the Defects tab
+  (`54-focus-attach-picker-popover-390-x5.log`).
+
+### THE RESIDUAL, attributed by the matrix (`61-matrix-*.log`, five times each)
+
+| build | harness | `attach-picker-popover-390` |
+|---|---|---|
+| base `3546e20b` (3.22.1) | 1.64.1 / Chromium 1248 | **10 / 10 green** |
+| tip (3.34.1 + the 19) | 1.64.1 / Chromium 1248 | **10 / 10 green** |
+| base `3546e20b` (3.22.1) | 1.66.0 / Chromium 160 | 8 / 10 (2 timeouts) |
+| tip (3.34.1 + the 19) | 1.66.0 / Chromium 160 | 9 / 10 (1 timeout) |
+
+The web build is not the variable: the BASE build reds under the new
+harness and the TIP build is fully green under the old one. The browser
+is: under Chromium 160 a same-document fragment deep link issued right
+after the page's first load (`setTheme`'s `goto` of the report, then
+`goto('…/report#<rid>')`) intermittently leaves the result unselected —
+no detail, no tabs — inside the cell's 15 s. The lane's A/B probe met
+the same on the tip (`ab-diag2`: `selected: false` after 6 s on a fresh
+seed), and the earlier intermittent `report-attachments-sheet` pin 4
+(`#tab=attachments&pick=`, a deep link of the same family) carries the
+same shape. A product-side selection race the new browser's timing
+exposes — pre-existing at base under the new browser, outside this
+change's zone (`web/src`), and not a regression of the web bumps.
+RETURNED for the master's queue, with the options seen: (a) a product
+fix in the report's hash selection (apply the parsed selection once the
+tree and the first document are ready; its own change, product code);
+(b) these cells select by clicking the tree leaf, as `attachments.e2e.ts`
+does, instead of a same-document fragment navigation (test mechanics that
+sidestep the race, not fix it); (c) hold `@playwright/test` at 1.64.1
+until (a) lands. Totals for the cell on the tip under the new harness
+today: 21 green of 24; both builds under the old harness: 20 of 20.
+
+## For the owner's file — QUEUED, not this change's: mermaid and elkjs reachability, base against tip
+
+The record stands as measured (`ab-mermaid/` under the logs dir):
+
+- **(a) The built dist:** neither side carries mermaid code, the string
+  `MermaidPreview`, `elkjs`, or any of the library's lazy chunk files
+  (the library lazy-loads its own prebuilt chunks by relative URL —
+  `./MermaidPreview-*.js` is named only in the library's `Attachment`
+  kind map — which Vite does not bundle). The one `mermaid` token in each
+  dist is the library's CSS class `.styles_mermaid-attachment-preview__…`
+  (base 217 files, tip 218; the +1 is the notice). 7.9 MB of elkjs stay
+  in `node_modules`: the exposure the ruling admits is tree-level (what
+  the build installs and the notice names), not artifact-level.
+- **(b) At runtime,** on both builds and (as a cross-check) the tip under
+  the old harness: a ```mermaid fence in a result's description is NOT
+  rendered as a description on either side — the served document carries
+  no `description` field (`DescriptionSection` is dark by its own
+  comment), independent of the library. A `text/markdown` attachment
+  carrying the fence, opened the way `attachments.e2e.ts` opens one,
+  renders through the library's `MarkdownPreview` in an `about:srcdoc`
+  iframe on both sides as a highlighted CODE BLOCK — `pre 2, code 2`
+  (`language-mermaid`, `language-js`), `svg 0`, no `.mermaid` node — with
+  no request for `MermaidPreview-*.js` or any mermaid/elkjs resource, no
+  HTTP failure and no console line (`frame-base.json`, `frame-tip.json`,
+  `frame-tip-oldharness.json`; screenshots `attachment-base.png`,
+  `attachment-tip.png`, `attachment-tip-oldharness.png`). **Diagrams are
+  not rendered on either side; the tip renders what the base rendered.**
+  Not a regression.
+- **The CSP** (`routes_ui.go` `uiCSPWith`, `docker/nginx-proxy.conf`,
+  `docker/nginx-default.conf`): `script-src 'self'` everywhere, so a
+  same-origin lazy chunk load would be allowed; no `worker-src` /
+  `child-src` anywhere, so a `blob:` worker would be blocked under all
+  three (a same-origin-URL worker: allowed by the server and nginx-proxy
+  through the `default-src 'self'` fallback, blocked by nginx-default's
+  `default-src 'none'`). The tip's bundle requests nothing the base's did
+  not, so nothing it needs is blocked; had the mermaid path been bundled,
+  a `blob:` layout worker would have been.
+
+## Conduct note
+
+- In fix round 1 a cd-less heredoc wrote a scratch probe
+  (`nav-abort-probe.mjs`, untracked) into the SHARED worktree's root —
+  the one place a lane never writes. Noticed through the lens's advisory
+  on it, removed the moment it was seen; the worktree's status was clean
+  before and after, nothing else of mine was there; the probe was
+  re-filed under the lane's logs dir. Recorded here because the master
+  asked that the conduct record stay honest, not because it changed
+  anything in the tree.
+- In the first round `pnpm exec playwright install chromium` (the
+  browser step of the install) garbage-collected the shared browser
+  builds that had no live `.links` entry (`chromium-1248` and its headless
+  shell — what every lane at `main` ran; `chromium-1255` and
+  `ffmpeg-1011`, which nothing on the box mapped to). Restored 1248 from
+  the base clone with the GC skipped and wrote a protective `.links`
+  entry naming the shared worktree's `playwright-core@1.64.1` so no
+  lane's future install deletes it again; 1255 was not restored. Reported
+  to the master in that round's handoff.
 
 ## Queued (returned to the master, not absorbed — the zone law, A16)
 
 1. The vendored Awesome report 3.16.0's update (above): its own change.
-2. `perf.vis.ts`'s 60fps probe reds on this box at base and on this
+2. The residual above: the report's hash-selection race under Chromium
+   160 (options a–c); the master's queue.
+3. `perf.vis.ts`'s 60fps probe reds on this box at base and on this
    change alike (one rAF delta of 33.3 ms under 4x throttle; A/B
    identical): pre-existing, not this change's.
-3. `report-tags-row`'s earlier reds carry the same ledger flake the Dec 15
-   micro recorded (an 8-second visibility timeout); on the fix round's
-   battery its red is the navigation-cancel class above.
+4. Mermaid and elkjs reachability (the section above): the owner's file.
 
 ## The gates (evidence under `/home/tobias/.tmp-ci/deps-web-1216-logs/`)
 
@@ -415,12 +499,17 @@ guard is the master's call, not the lane's.
   pinned surface: no baseline is updated, no UI review is owed under
   A18. The one red is `perf.vis.ts`'s 60fps probe — pre-existing (the
   queued list, item 3).
-- The journey gate (`dev web journey`, port 8961): the fix round's
-  battery on the folded tip — 505 cells, 496 passed, 5 failed, 4
-  skipped (`45-`), clean before and after; the earlier runs 504 / 498 /
-  2 (`32-`) and 504 / 496 / 4 (`11-`); the base pair at `3546e20b` on the
-  old lock: 500 passed, 4 skipped, 0 failed (`12-`). The five reds are
-  the returned finding above.
+- The journey gate (`dev web journey`, port 8961, clean before and
+  after, pid recorded), fix round 2 on the tip: RUN 1 — **506 cells, 502
+  passed, 0 failed, 4 skipped** (`51-`); RUN 2 — 506 cells, 501 passed,
+  1 failed, 4 skipped (`52-`), the one red the residual selection race
+  (not the guard); both controls green in both. Five times each alone:
+  `ds-runs-live` 15 / 0; `attach-picker-popover-390` 9 / 1 — and the
+  matrix (`61-matrix-*`): both builds 10 / 10 under the old harness, the
+  base build 8 / 10 and the tip 9 / 10 under the new one. The earlier
+  runs: 504 / 496 / 4 (`11-`), 504 / 498 / 2 (`32-`), 505 / 496 / 5
+  (`45-`); the base pair at `3546e20b` on the old lock: 500 passed, 4
+  skipped, 0 failed (`12-`).
 - `dev lint` once at the end; `./devtool typos`; `openspec validate
   --strict`; the rooted assembler `--check --root` exit 0, 0 lost words
   (`gate-deltas-check.log`): recorded in `tasks.md`.

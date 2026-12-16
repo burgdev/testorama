@@ -221,11 +221,58 @@ no product code — `web/src` is byte-identical to the parent).
 - [x] 8.6 `./devtool typos`, the vocabulary gate, `openspec validate
   --strict`, the rooted delta check (the delta did not move: 0 lost
   words), `dev lint` once at the end.
-- [ ] 8.7 RETURNED, the master's ruling: under Playwright 1.66 / Chromium
-  160 `requestfailed` reports every request a navigation cancels
-  (`net::ERR_ABORTED`, any URL) where 1.64 / 1248 reported none
-  (`nav-abort-probe-*.txt`: 5 against 0 on the same build) — the cause
-  of the five reds, not exemptable by an events-URL rule. The options
-  (A causal navigation window, B ERR_ABORTED-is-a-cancellation, D hold
-  Playwright at 1.64.1) are in the proposal; none applied here. The
-  battery's base-parity proof follows the ruling.
+- [x] 8.7 RETURNED in round 1, RULED in round 2 (option B — section 9):
+  under Playwright 1.66 / Chromium 160 `requestfailed` reports every
+  request a navigation cancels (`net::ERR_ABORTED`, any URL) where
+  1.64 / 1248 reported none (`nav-abort-probe-*.txt`: 5 against 0 on
+  the same build) — the cause of the five reds, not exemptable by an
+  events-URL rule.
+
+## 9. Fix round 2 (the master's ruling: option B)
+
+- [x] 9.1 `helpers.ts` `isDesignedAbort(errorText)`: `errorText ===
+  'net::ERR_ABORTED'` — the full string, any method and URL, nothing
+  else; the events-URL special case gone; the comment states the law
+  (what ERR_ABORTED is by Chromium's construction, what it is not, the
+  harness fact with the probe's numbers: 1248 → 0, 160 → 5); the
+  header's "Failed = …" sentence carries it too.
+- [x] 9.2 The three remaining hand-copies of the URL rule
+  (`attachmentBack`, `ds-runs-narrow`,
+  `settings-filter-group-membership`) call the shared function on their
+  `requestfailed` line; their bespoke status exemptions untouched.
+- [x] 9.3 The two committed controls (`fetchGuard.e2e.ts`): the events
+  URL refused at the route level reds by name
+  (`net::ERR_CONNECTION_REFUSED`); `route.abort('failed')` on
+  `/api/v1/me/nav-badges` reds by name (`net::ERR_FAILED`). Green in
+  both batteries.
+- [x] 9.4 The whole battery on the tip, twice, clean before and after,
+  port 8961, pids recorded: RUN 1 **506 — 502 passed, 0 failed, 4
+  skipped** (`51-`); RUN 2 506 — 501 passed, 1 failed, 4 skipped
+  (`52-`), the one red the residual selection race, not the guard.
+- [x] 9.5 Five times each alone (the recipe's own Playwright command with
+  a file filter and `--repeat-each 5`; the devtool has no focused
+  journey): `ds-runs-live` 15 / 0 (`54-focus-ds-runs-live-x5.log`);
+  `attach-picker-popover-390` 9 / 1
+  (`54-focus-attach-picker-popover-390-x5.log`), the same 15 s wait for
+  the Defects tab.
+- [x] 9.6 The residual attributed by the matrix, five times each
+  (`61-matrix-*.log`): both builds 10 / 10 under the old harness; the
+  base build 8 / 10 and the tip 9 / 10 under the new one — the browser,
+  not the web build; pre-existing at base under Chromium 160; a
+  same-document fragment deep link right after the page's first load
+  intermittently leaves the result unselected (the lane's `ab-diag2`
+  probe met it too). RETURNED: options (a) a product fix in the
+  report's hash selection, (b) the cells select by the tree leaf, (c)
+  hold Playwright at 1.64.1 until (a).
+- [x] 9.7 The spec: `journey-battery/spec.md` states no failed-fetches
+  law (the grep over every main spec in the proposal); the law's home is
+  the fixture's header; no delta owed; the rooted delta unchanged
+  (`--check --root` rc 0, 0 lost words); an ADDED requirement offered to
+  the queue, not written.
+- [x] 9.8 The proposal records the ruling, the harness fact, the two
+  controls, the battery lines, the five-times runs and the matrix; the
+  mermaid/elkjs A/B is the owner's-file QUEUED item; the conduct note
+  carries the stray-probe disclosure (and the round-1 browser-GC repair).
+- [x] 9.9 Gates on the final tree: `dev web test` exit 0 (326 / 5404,
+  eslint 0 errors, `50-`); `dev lint` once at the end; `./devtool
+  typos`; the vocabulary gate; `openspec validate --strict`.
