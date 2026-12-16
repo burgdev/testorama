@@ -3012,7 +3012,7 @@ _sec-licenses:
     #      string stays out of ALLOWED: any OTHER package under it reds.
     PKG_EXCEPTIONS = {
         "khroma": "MIT per its repository LICENSE; pnpm metadata declares none (echarts dep)",
-        "elkjs": "EPL-2.0 arm (EPL-2.0 OR GPL-3.0-or-later), used unmodified from npm via @allurereport/web-components; the owner's ruling of 2026-12-16 (fix-deps-npm-web-2026-12-16); the notice shipped by the web build at /third-party-notices.txt",
+        "elkjs": "EPL-2.0 arm (EPL-2.0 OR GPL-3.0-or-later), used unmodified from npm via @allurereport/web-components through mermaid - installed into the production tree, reaching no built asset as measured on 2026-12-16; the owner's ruling of 2026-12-16 (fix-deps-npm-web-2026-12-16); the notice shipped by the web build at /third-party-notices.txt names it regardless",
     }
     data = json.load(open(sys.argv[1]))
     bad = []
