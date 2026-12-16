@@ -132,12 +132,16 @@ Measured through the real binary (`14-scratch-tip-e2e.log`):
 | the role, an unreadable TLS pair | exit 1, the file named (the certificate is read) |
 | `server.roles = "worker"` in `testorama.toml`, a dead port | exit 1, `connection refused` (the file's role is read) |
 | the file's `worker`, `TESTORAMA_ROLES=api` in the env | dials (the env wins, as for `serve`) |
+| `serve --config <pinned>` with `server.roles = "worker"` outside discovery; the bare arm | the server resolves `roles: worker`, the arm `roles: all` — the pin is process-local, the image's `HEALTHCHECK` repeats nothing (the round-1 review's `30-config-pin-role.log`) |
 
 Who is hit: a full-image container with `TESTORAMA_ROLES=worker` — a
 knob documented only in the demo's `testorama.toml` — reads `(unhealthy)`
 for ever; Swarm replaces the worker in a loop; a Compose dependent on
 `service_healthy` never starts. The ruling is the cure, not the docs
-line: the arm can know the role exactly (`design.md` §3).
+line: the arm reads the role through the layers the server reads, for
+every documented spelling; the one it cannot see — a file pinned by
+`--config` — is the operator's to repeat, and the docs say so
+(`design.md` §3).
 
 ## D1 — a `::` bind in a container without IPv6
 
@@ -184,7 +188,8 @@ a message that misdescribes the value sends them to the wrong knob.
   through the layers `serve` reads; when `config.ServesHTTP(cfg.Roles)`
   is false the arm prints one line on stdout and exits 0 without a dial,
   after the flags and before any address or certificate refusal. The
-  serverless flavor is untouched.
+  serverless flavor gets no role verdict; its arm changes through the
+  shared helper like the fat binary's.
 - **The wildcard probe (D1)** — `Target.URL()`'s one loopback becomes an
   ordered pair for the two wildcard shapes (own family first); `Check`
   asks the second only when the first reaches no listener; the pass line
@@ -206,8 +211,9 @@ a message that misdescribes the value sends them to the wrong knob.
 - The TLS law: the check verifies, never skips; the leaf as its own
   root; a listener under another certificate fails; a file that cannot be
   read fails before the dial.
-- The cadence and the three `HEALTHCHECK` lines, the UI image's check,
-  the serverless image's arm.
+- The cadence and the three `HEALTHCHECK` lines, the UI image's check;
+  the serverless flavor's own code (`cmd/testorama-srv`, its env-only
+  resolver).
 - `openspec/specs/ci-release/spec.md`: untouched here (the delta is the
   change's; the archive applies it).
 - No pixel: zero edits under `web/src` (A18: the code review alone).
@@ -224,6 +230,12 @@ a message that misdescribes the value sends them to the wrong knob.
 - **The worker's own liveness** (a pulse from the job registry the arm
   could read): a new surface; the worker's liveness stays the runtime's
   restart on a dead process, as before PR #17.
+- **An env spelling for the pinned config file** (`TESTORAMA_CONFIG_FILE`):
+  today the file is pinned by the `--config FILE` flag alone, which the
+  image's `HEALTHCHECK` cannot repeat; an env spelling would carry the
+  server's file to the check by itself. A knob of the config package
+  (schema, export, docs), not of the probe: its own change; until then
+  the docs line is the duty (`design.md` §3).
 
 ## The gates this spec owes (evidence under `/home/tobias/.tmp-ci/hc-names-spec-logs/`)
 

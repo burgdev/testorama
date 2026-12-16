@@ -1,8 +1,7 @@
 # Design: fix-healthcheck-names-and-roles
 
-Four defects of one probe, four rulings. The findings and their
-measurements are the proposal's; this file is the shape of the cure and
-the reasons it has this shape. Code is cited by symbol.
+The findings and their measurements are the proposal's; this file is
+the shape of the cure and the reasons for it. Code is cited by symbol.
 
 ## 1. The laws, as the letter now reads them
 
@@ -14,35 +13,34 @@ the reasons it has this shape. Code is cited by symbol.
    listener to probe (a usage error still exits 2)."
 2. **The wildcard probe (D1):** "A wildcard listen address (`0.0.0.0`,
    `::`, an empty host) SHALL be probed on the loopback of its own
-   family first and, when that dial reaches no listener, on the loopback
-   of the other family."
+   family first and, when that probe yields no HTTP answer, on the
+   loopback of the other family."
 3. **The refusals (the nit):** "An address the check cannot dial — not a
-   TCP host and port, a port that is not a number from 1 to 65535, or
-   the config default's kernel-picked port — SHALL be refused before any
-   dial, the refusal naming which it is."
+   TCP host and port, the config default's kernel-picked port (`0`), or
+   any other port that is not a number from 1 to 65535 — SHALL be
+   refused before any dial, the refusal naming which it is."
 4. **The name order (L1, D2):** "The name the listener is verified under
    SHALL be taken from that certificate's DNS names and IP addresses
    alone, in this order: its first DNS name that is not a wildcard, its
-   first IP address, its first wildcard DNS name."
+   first IP address, its first wildcard DNS name; a certificate naming
+   none of these SHALL be refused before the dial, the refusal naming
+   the file, the lack and — when a common name is there — that a common
+   name is no verification name."
 
-The first three follow the server images' check sentence (they qualify
-the dial it defines); the fourth follows the TLS sentence (it names what
-that sentence verifies under).
+The first three follow the server images' check sentence; the fourth
+follows the TLS sentence, naming what it verifies under.
 
 ## 2. The name order — and why each step (L1, D2)
 
 `certificateName(cert)` returns the first name found of:
 
-1. **A DNS name that is not a wildcard.** Why first: it is the name every
-   TLS stack verifies by plain equality — the certificate lists it, by
-   its issuer's choice, as the name to serve under — and the name a
-   client dials. A listener presenting the configured certificate always
+1. **A DNS name that is not a wildcard.** Why first: the name every TLS
+   stack verifies by plain equality, the issuer's chosen name to serve
+   under, the name a client dials; the configured certificate always
    carries it.
-2. **An IP address.** Why second: when no DNS name is there, an IP
-   address is the one exact name left. Go verifies an IP `ServerName`
-   against the certificate's IP addresses alone (`VerifyHostname`: a
-   parsed address is matched with `IPAddresses`, never with `DNSNames`),
-   as every stack does.
+2. **An IP address.** Why second: when no DNS name is there, the one
+   exact name left; Go matches an IP `ServerName` against the
+   certificate's IP addresses alone (`VerifyHostname`), as every stack does.
 3. **A wildcard DNS name.** Why it verifies: Go's `VerifyHostname`
    grants every DNS name in the certificate an exact match when the name
    asked for is not a valid hostname input ("always allow perfect
@@ -50,14 +48,12 @@ that sentence verifies under).
    So `ServerName = *.internal` verifies a certificate carrying the DNS
    name `*.internal` and refuses a certificate carrying only a name the
    wildcard covers (measured: `x509: certificate is valid for
-   host.internal, not *.internal`). The handshake stays bound to the
-   configured certificate: the wildcard is a verification name exactly as
-   the normal one is, not a relaxation. Why last among the names: the
-   exact names are the ones every stack verifies without Go's
-   perfect-match leniency, and a certificate that carries an exact name
-   is one the operator meant to be served under it. "A wildcard" keeps
-   `main`'s predicate — a DNS name containing `*` — so the change is a
-   reordering, not a redefinition.
+   host.internal, not *.internal`). The wildcard is a verification name
+   exactly as the normal one is, not a relaxation. Why last: the exact
+   names are verified by every stack without Go's leniency, and a
+   certificate carrying one is meant to be served under it. "A wildcard"
+   keeps `main`'s predicate — a DNS name containing `*` — a reordering,
+   not a redefinition.
 4. **No common-name step.** Why none exists: Go's verifier reads the DNS
    names and the IP addresses alone; the common name survives in it only
    as the text of an error. Go 1.15 stopped falling back to the common
@@ -77,16 +73,13 @@ under`, the file named) — and the line names the cause: the lack (no DNS
 name, no IP address) and, when the certificate carries a common name,
 that a common name is not a verification name in this Go, with the remedy
 (a `subjectAltName`). The reading of the brief's "(the x509 error)": the
-cause named is the x509 rule. The alternative — dialling with the common
-name so Go's own line surfaces — is `main`'s behaviour and is not taken:
-it keeps a dead name in the law for a message's sake, names no file, and
-spends a handshake to say what the refusal says without one.
+cause named is the x509 rule; the alternative — dialling with the common
+name so Go's own line surfaces — is `main`'s behaviour and is not taken
+(a dead name kept for a message's sake, no file named, a handshake spent).
 
-**The fold.** `certificateName`'s comment ("the fallback Go's verifier
-grants only to a certificate without SANs") and the error text ("no DNS
-SAN, no IP SAN and no common name") are corrected in this change's
-implementation; the package doc's "the name taken from the certificate
-itself" stays true.
+**The fold.** `certificateName`'s comment and error text are corrected
+in this change's implementation (tasks 1.2, 1.3); the package doc's "the
+name taken from the certificate itself" stays true.
 
 ## 3. The role with no listener (R3)
 
@@ -96,23 +89,46 @@ logs "worker-only role: HTTP listener disabled" and blocks on its
 context. One role model, two readers.
 
 **The layers.** `full.Healthcheck` already resolves the configuration
-with `config.FromEnv()`: `server.roles` from `testorama.toml`, then
-`TESTORAMA_ROLES`. `serve` takes no `--roles` flag, so no spelling of
-the role exists that the arm cannot see — unlike the address, where
-`serve --addr` is the documented exception. The arm and the server cannot
-disagree about the role (measured: the file's role is read; the env's
-wins over it, as for `serve`).
+with `config.FromEnv()`: `server.roles` from the discovered
+`testorama.toml`, then `TESTORAMA_ROLES`; no other layer carries the
+role (`applyDir` and `dbOverrideRegistry` touch none of it), and the
+env is the container's for the server and the HEALTHCHECK exec alike.
+`serve` takes no `--roles` flag. Two spellings still part the two
+views, and neither is a role flag: a file pinned by the persistent
+`--config FILE`, which the image's `HEALTHCHECK` does not repeat
+(measured through the real binary: the server's `--config <pinned>`
+resolves `roles: worker`, the bare arm `roles: all`; the arm repeating
+the flag reads the pinned file); and the discovered file itself,
+boot-time for the server and re-read by every probe — a `server.roles`
+edited after boot moves the arm's view alone. The cure holds for the
+documented layers; a deployment that pins its file repeats the flag on
+its own `HEALTHCHECK`, as it repeats `serve --addr`, and the role is
+changed with a restart (tasks 5.1; P9).
 
-**The ruling: the cure, not the docs line.** (1) The arm can know the
-role exactly, so the brief's condition for a docs line — "an image check
-cannot know the server's role" — does not hold. (2) Before PR #17 a
-worker container carried no check and was never marked unhealthy; exit 0
-restores that state for the role and tells the truth in the probe's line,
-which `docker inspect` keeps. A docs line alone leaves every worker
-deployment `(unhealthy)` until each operator finds it and overrides the
-check, and a Swarm worker task is replaced in a loop meanwhile. (3) A
-stronger probe of the worker — a pulse from the job registry — would be a
-new surface, not this change's (queued).
+**Two decisions on that paragraph.** (1) The image's own line cannot
+carry the flag: `HEALTHCHECK … CMD ["/usr/local/bin/testorama",
+"healthcheck"]` is baked at build, `--config FILE` is the operator's at
+run, no env spelling of the file exists (`cfgfile`'s one pin is the
+flag, process-local), and the shell-less exec form expands nothing — an
+image cannot know a file it was never told. (2) The docs line is the
+whole duty here: the documented shapes — env-only, the discovered file
+(the working directory, the XDG dir, `/etc`), the env — are the
+container's for PID 1 and the check alike; the pin is the one exception,
+documented with `serve --addr`. The stronger rule — an env spelling for
+the pinned file, which the container's env would carry to the check by
+itself — is a knob of the config package, not of the probe: queued.
+
+**The ruling: the cure, not the docs line.** (1) The arm reads the role
+through the server's own layers for every documented spelling (above),
+so the brief's condition for a docs line — "an image check cannot know
+the server's role" — holds for the pin alone, which the docs cover.
+(2) Before PR #17 a worker container carried no check and was never
+marked unhealthy; exit 0 restores that state and tells the truth in the
+probe's line, which `docker inspect` keeps — a docs line alone leaves
+every worker deployment `(unhealthy)` until each operator finds it, and
+Swarm replaces the worker in a loop meanwhile. (3) A stronger probe of
+the worker — a pulse from the job registry — would be a new surface, not
+this change's (queued).
 
 **The order of the verdicts** (one law): the flags first — a usage error
 still exits 2, help still prints its page — then the role — the line,
@@ -132,26 +148,25 @@ it. One spelling that satisfies them:
 testorama: healthcheck ok — no listener to probe in this role (TESTORAMA_ROLES=worker)
 ```
 
-**The shape** is the implementer's. One way: a `Target` field the fat arm
-sets from `!config.ServesHTTP(cfg.Roles)` (a fact about the listener,
-not the config package — the serverless closure stays as it is) that
-`healthcheck.Command` answers after its flag parse, before any address is
-resolved.
+**The shape** is the implementer's — one way: a `Target` field the fat arm
+sets from `!config.ServesHTTP(cfg.Roles)` (a fact about the listener, not
+the config package; the serverless closure stays as it is), answered by
+`healthcheck.Command` after its flag parse.
 
-**The serverless flavor** is untouched: `serve` refuses
+**The serverless flavor** gets no role verdict: `serve` refuses
 `TESTORAMA_ROLES=worker` at boot (the flavor has no worker lane), so its
-container never runs a check in that role. Kubernetes ignores
+container never runs a check in that role; its arm changes through the
+shared helper in every other respect (§8). Kubernetes ignores
 `HEALTHCHECK`; a worker pod has no HTTP liveness probe to set.
 
 ## 4. The wildcard probe (D1)
 
-**The mechanism** (measured in fresh network namespaces with a
-stdlib-only probe; `21-`, `22-`): a wildcard listen — `[::]:0`, `:0` and
-`0.0.0.0:0` alike — is one dual-stack socket bound to `[::]`; with IPv6
-disabled in the namespace it still accepts `127.0.0.1` through the
-IPv4-mapped path, while a dial to `::1` cannot be sourced (`cannot assign
-requested address`). The server is never the problem; the probe's single
-candidate is.
+**The mechanism** (measured in fresh network namespaces; `21-`, `22-`):
+a wildcard listen — `[::]:0`, `:0` and `0.0.0.0:0` alike — is one
+dual-stack socket bound to `[::]`; without IPv6 it still accepts
+`127.0.0.1` (the mapped path) while a dial to `::1` cannot be sourced
+(`cannot assign requested address`). The listener is never the problem;
+the probe's single candidate is.
 
 **The candidates.** `Target.URL()`'s one loopback becomes an ordered pair
 for the two wildcard shapes; every other address is one candidate, as
@@ -178,14 +193,13 @@ own URL, so the request's `Host` is the loopback actually dialled.
 **The lines.** The pass line names the loopback that answered — `GET
 http://127.0.0.1:8080/healthz 200` under a `[::]` bind: the operator
 reads that the IPv6 loopback did not answer. When no loopback answers,
-the failure names the LAST one asked: in the one real case the
-same-family failure is "cannot assign requested address", a fact of the
-container, and the other family's refusal names the listener's state.
+the failure names the LAST one asked: the same-family failure in the one
+real case is "cannot assign requested address", a fact of the container;
+the other family's refusal names the listener's state.
 
-**The budget.** One `--timeout` covers both attempts; a loopback dial
-answers or fails at once. The second loopback is asked only while budget
-remains: when the first attempt spent it all, the line is the first
-attempt's failure — the last candidate actually asked.
+**The budget.** One `--timeout` covers both attempts (a loopback dial
+answers or fails at once); the second loopback is asked only while
+budget remains, so the line names the last candidate actually asked.
 
 ## 5. The refusals name their cause (the nit)
 
@@ -200,13 +214,10 @@ or `--addr`):
 
 Why: the refusal is the operator's only clue when a serving container
 reads `(unhealthy)`; a message that misdescribes the value sends them to
-the wrong knob. The wording is the implementer's; the pins read the
-cause words of the middle column.
+the wrong knob. The wording is the implementer's; the pins read the cause
+words of the middle column.
 
 ## 6. What a test pins and which mutant reds (A4)
-
-Setups and helpers are the implementer's; a fixture's shape that the
-pins depend on is named where it matters.
 
 ### 6.1 The name order — `TestCertificateName` (`internal/healthcheck`)
 
@@ -273,13 +284,20 @@ pin: the wildcard is verified, not trusted.
 - **P8 — the role read through the layers `serve` reads.** With
   `server.roles = "worker"` in a `testorama.toml` in the arm's working
   directory: the same line; with `TESTORAMA_ROLES=api` over it: the dial.
+- **P9 — a file pinned by `--config` is the arm's when the arm repeats
+  the flag.** `server.roles = "worker"` in a toml OUTSIDE discovery (not
+  the cwd, not the XDG dir, not `/etc`), a live listener at the env's
+  address: the arm as the image runs it prints the GET line (the role is
+  `all` to it — the pinned file is the server's alone); the same toml
+  through `--config FILE` on the arm prints the role's line. ON THE TIP:
+  both dial.
 - **The controls**: the existing `TestE2EHealthcheckArm` (the role unset
   — `all` — dials) and, in the new test, `TESTORAMA_ROLES=api` with a
   live listener: the GET line.
 
 | mutant | reds |
 | --- | --- |
-| R-M1 the role verdict dropped (the arm dials as on `main`) | P5 (the GET line; the stub sees a request), P6, P8 |
+| R-M1 the role verdict dropped (the arm dials as on `main`) | P5 (the GET line; the stub sees a request), P6, P8, P9 |
 | R-M2 the verdict before the flags | P7 (`--bogus` exits 0) |
 | R-M3 the verdict after the address or the certificate | P6 |
 | R-M4 the wrong predicate (`config.RunsJobs`, or the call inverted) | the controls (the `all` role prints the line instead of dialling); P5, P8 |
@@ -347,37 +365,34 @@ pin: the wildcard is verified, not trusted.
 ## 7. The spec letter's change
 
 Four sentences, quoted in §1, inserted by the rooted assembler
-(`build-deltas.py`, a copy of the image change's, re-rooted at `f1059352`
-— the letter after PR #17's archive, 801 words): the first three after
-the server images' check sentence, the fourth after the TLS sentence.
-Pure additions (956 words; 0 replaced, 0 lost). The root spec
-`openspec/specs/ci-release/spec.md` is untouched; the archive applies the
-delta at the landing.
-
-**No scenario is added.** The four sentences qualify the one check that
-the scenario "Every image reports its health" already drives (exit 0 on a
-200, 1 on any other outcome, 2 on a usage error); their acceptance is
-the pins of §6, which the code review re-runs. The scenario's WHEN — "a
-container … starts with its listener configured" — does not cover a
+(`build-deltas.py`, re-rooted at `f1059352` — the letter after PR #17's
+archive, 801 words): the first three after the server images' check
+sentence, the fourth after the TLS sentence; pure additions (995 words;
+0 replaced, 0 lost). The root spec is untouched; the archive applies
+the delta at the landing. **No scenario is added**: the four qualify the
+one check the scenario "Every image reports its health" already drives,
+their acceptance is the pins of §6, and that scenario's WHEN ("a
+container … starts with its listener configured") does not cover a
 worker-role container, so its "a dead port … turns its container
-`(unhealthy)`" does not contradict the exception; the exception's
-sentence names itself as the one.
+`(unhealthy)`" does not contradict the exception, which names itself as
+the one.
 
 ## 8. The zone, A18, what stays
 
 The zone: `internal/healthcheck/{healthcheck.go,healthcheck_test.go}`,
-`internal/commands/full/healthcheck.go` (and a test there, if the
-implementer puts the predicate's unit pin beside it), the healthcheck
-test files of `cmd/testorama` (and a new one for the role and the
-wildcard pair), the root help's `healthcheck` line in
+`internal/commands/full/healthcheck.go` (and its unit pin, if placed
+there), the healthcheck test files of `cmd/testorama` (and a new one for
+the role and the wildcard pair), the root help's `healthcheck` line in
 `cmd/testorama/main.go`, `docs-site/docs/self-hosting/{monitoring,reverse-proxy}.md`,
 `DEVELOPMENT.md`'s in-image-check bullet, and the change folder. Zero
 `web/src` (A18: the code review alone — an empty `git diff --stat --
-web/src` is the proof). Zero migration. The serverless flavor's code is
-untouched. No file of another open change is touched.
+web/src` is the proof). Zero migration. The serverless flavor's own
+code is untouched (`cmd/testorama-srv`, its env-only resolver); its arm
+changes through the shared helper like the fat binary's, and its e2e
+cell stays green (task 7.1). No file of another open change is touched.
 
-## 9. Not in this change (queued)
+## 9. Not in this change — the proposal's "Queued"
 
 The Opus confirmation's residual 2 (the expired or rotated certificate;
-`scheme: HTTPS`), a self-hosting page for the roles knob, the worker's
-own liveness — the proposal's "Queued".
+`scheme: HTTPS`), a self-hosting page for the roles knob, the worker's own
+liveness, an env spelling for the pinned config file.

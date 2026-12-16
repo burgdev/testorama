@@ -26,7 +26,7 @@ carries both lines, red then green).
 
 - [ ] 2.1 `full.Healthcheck` reads the role through the layers `serve` reads (`config.FromEnv()`); when `config.ServesHTTP(cfg.Roles)` is false the arm prints the role's line on stdout and exits 0 without a dial — after the flags, before any address is resolved and before the certificate file is read (`design.md` §3). The serverless flavor's arm is untouched.
 - [ ] 2.2 The line carries the three parts of §3: the pass line's prefix, "no listener to probe in this role", the role's knob and value as `serve`'s log line names it.
-- [ ] 2.3 The pins P5–P8 through the real binary (`design.md` §6.2): the live listener never dialled (the stub sees no request), the same verdict for a dead port, an unset address and an unreadable pair, the flags first (`--bogus` 2, `--help` the page), the role through `testorama.toml` and the env's override; the controls (`TestE2EHealthcheckArm`, and `TESTORAMA_ROLES=api` in the new test).
+- [ ] 2.3 The pins P5–P9 through the real binary (`design.md` §6.2): the live listener never dialled (the stub sees no request), the same verdict for a dead port, an unset address and an unreadable pair, the flags first (`--bogus` 2, `--help` the page), the role through `testorama.toml` and the env's override; the pinned file through `--config` repeated on the arm (P9); the controls (`TestE2EHealthcheckArm`, and `TESTORAMA_ROLES=api` in the new test).
 - [ ] 2.4 The mutants R-M1–R-M5 (`design.md` §6.2), each red at its pin, restored with the md5 equal.
 
 ## 3. D1 — the wildcard probe (`internal/healthcheck/healthcheck.go`)
@@ -42,7 +42,7 @@ carries both lines, red then green).
 
 ## 5. The docs
 
-- [ ] 5.1 `docs-site/docs/self-hosting/monitoring.md`, "Health checks": one paragraph in the requirement's vocabulary — the role with no HTTP listener (`TESTORAMA_ROLES=worker`) reads healthy without a dial and its line says so; a wildcard address is probed on the loopback of its own family first, then the other's (a `[::]` bind stays healthy in a container without IPv6); over TLS the name is taken from the certificate's DNS names and IP addresses in the order of the letter, and a certificate naming none — a common name alone — fails the check with the cause named.
+- [ ] 5.1 `docs-site/docs/self-hosting/monitoring.md`, "Health checks": one paragraph in the requirement's vocabulary — the role with no HTTP listener (`TESTORAMA_ROLES=worker`) reads healthy without a dial and its line says so; a wildcard address is probed on the loopback of its own family first, then the other's (a `[::]` bind stays healthy in a container without IPv6); over TLS the name is taken from the certificate's DNS names and IP addresses in the order of the letter, and a certificate naming none — a common name alone — fails the check with the cause named. The same paragraph says where the check reads the role and the address — the discovered file and the env only: a file pinned by `--config FILE` is invisible to the image's `HEALTHCHECK`, as `serve --addr` is (repeat the flag on your own check: `testorama --config FILE healthcheck`), and `server.roles` is changed with a restart, for the server reads the file once at boot and the check at every probe.
 - [ ] 5.2 `docs-site/docs/self-hosting/reverse-proxy.md`, the lab recipe: the curve name `prime256v1` (OpenSSL rejects `P256`), `-addext "subjectAltName=DNS:testorama.local"`, and one sentence saying why (the check and every current browser read the DNS names alone; a common name alone is refused).
 - [ ] 5.3 `DEVELOPMENT.md`'s "The in-image health checks" bullet and the root help's `healthcheck` line (`cmd/testorama/main.go`): one clause each naming the two new facts (a role with no listener exits 0 without a dial; a wildcard address asks both loopbacks).
 
@@ -55,7 +55,7 @@ carries both lines, red then green).
 
 ## 7. The lane's gates
 
-- [ ] 7.1 `./devtool test` focused: the healthcheck cells of `./internal/healthcheck`, of `./cmd/testorama` (`TestE2EHealthcheck*`), of `./internal/commands/full` (if 2.1 adds its unit pin there); then `dev build`; `just _sec-semgrep` (TLS code touched): 0 findings.
+- [ ] 7.1 `./devtool test` focused: the healthcheck cells of `./internal/healthcheck`, of `./cmd/testorama` (`TestE2EHealthcheck*`), of `./cmd/testorama-srv` (`TestSrvHealthcheckArm`: the shared helper is that flavor's arm too), of `./internal/commands/full` (if 2.1 adds its unit pin there); then `dev build`; `just _sec-semgrep` (TLS code touched): 0 findings.
 - [ ] 7.2 The focused mutants of 1.6, 2.4, 3.3, 4.2 on the committed tests; `dev lint` once, at the very end; `./devtool typos`; `bash scripts/check-vocabulary.sh`.
 - [ ] 7.3 A18: `git diff --stat -- web/src` empty — the code review alone (no pixel moves).
 - [ ] 7.4 The handoff: the files-touched list COMPLETE (the master's pathspec); every pin's red-on-the-tip and green-on-the-cure line; every mutant's red line; the three image proofs' `docker ps` lines; every container and server stopped by its recorded pid or name.
@@ -67,7 +67,7 @@ carries both lines, red then green).
 
 ## 9. The spec's own gates (this file's author; evidence under `/home/tobias/.tmp-ci/hc-names-spec-logs/`)
 
-- [x] 9.1 The rooted assembler `build-deltas.py` (a copy of the image change's, re-rooted at `f1059352`): `--check --root` rc 0, `TOTAL replaced words (declared): 0`, `TOTAL lost words: 0` (801 → 956 words; `gate-deltas-check.log`).
+- [x] 9.1 The rooted assembler `build-deltas.py` (a copy of the image change's, re-rooted at `f1059352`): `--check --root` rc 0, `TOTAL replaced words (declared): 0`, `TOTAL lost words: 0` (801 → 995 words; `gate-deltas-check.log`).
 - [x] 9.2 `openspec validate fix-healthcheck-names-and-roles --strict` (`gate-validate.log`); `--all --strict` (`gate-validate-all.log`).
 - [x] 9.3 `bash scripts/check-vocabulary.sh` (`gate-vocab.log`).
 - [x] 9.4 `./devtool typos` (`gate-typos.log`), the count at or under the dictionary's recorded one.

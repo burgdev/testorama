@@ -36,18 +36,21 @@ The one exception is a role that binds no HTTP listener
 print one line naming that the role has no listener to probe (a usage
 error still exits 2).
 A wildcard listen address (`0.0.0.0`, `::`, an empty host) SHALL be
-probed on the loopback of its own family first and, when that dial
-reaches no listener, on the loopback of the other family.
-An address the check cannot dial — not a TCP host and port, a port that
-is not a number from 1 to 65535, or the config default's kernel-picked
-port — SHALL be refused before any dial, the refusal naming which it is.
+probed on the loopback of its own family first and, when that probe
+yields no HTTP answer, on the loopback of the other family.
+An address the check cannot dial — not a TCP host and port, the config
+default's kernel-picked port (`0`), or any other port that is not a
+number from 1 to 65535 — SHALL be refused before any dial, the refusal
+naming which it is.
 Over TLS, the check SHALL verify the listener against the server's own
 configured certificate (`server.tls.cert_file`, the leaf as its own
 root) and fail when it cannot.
 The name the listener is verified under SHALL be taken from that
 certificate's DNS names and IP addresses alone, in this order: its first
 DNS name that is not a wildcard, its first IP address, its first
-wildcard DNS name.
+wildcard DNS name; a certificate naming none of these SHALL be refused
+before the dial, the refusal naming the file, the lack and — when a
+common name is there — that a common name is no verification name.
 The UI image's check SHALL run busybox `wget` against
 its own `location = /healthz` — `200` with the body `ok` and
 `Cache-Control: no-store`, in both nginx variants. The start period
