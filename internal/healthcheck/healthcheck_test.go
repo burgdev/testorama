@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -42,15 +43,22 @@ func deadAddr(t *testing.T) string {
 }
 
 // TestTargetURL pins the address law: a wildcard bind is dialed through
-// the loopback of its own family, everything else is kept, and the
-// config default (a kernel-picked port) is refused with the knob named.
+// the loopback of its own family (the first of its two candidates —
+// TestCheckWildcardBindAsksBothLoopbacks pins the second), everything
+// else is kept, and an address the check cannot dial is refused before
+// any dial naming which of three causes it is (design §5): F1 not a TCP
+// host and port (the parser's reason — and a URL's scheme, a unix
+// socket path, with it); F2 and F3 a port that is no TCP port number;
+// F4 the config default's kernel-picked port. Each refusal names the
+// knob and never another cause's words.
 func TestTargetURL(t *testing.T) {
 	cases := []struct {
 		name     string
 		addr     string
 		certFile string
-		want     string
-		wantErr  string
+		want     string   // the URL asked first
+		wantErrs []string // the refusal's cause words
+		never    []string // another cause's words
 	}{
 		{name: "wildcard v4 dials loopback v4", addr: "0.0.0.0:8080", want: "http://127.0.0.1:8080/healthz"},
 		{name: "wildcard v6 dials loopback v6", addr: "[::]:8080", want: "http://[::1]:8080/healthz"},
@@ -58,24 +66,47 @@ func TestTargetURL(t *testing.T) {
 		{name: "an explicit loopback is kept", addr: "127.0.0.1:9000", want: "http://127.0.0.1:9000/healthz"},
 		{name: "a name is kept", addr: "localhost:8080", want: "http://localhost:8080/healthz"},
 		{name: "a TLS listener is dialed over https", addr: "0.0.0.0:8443", certFile: "/etc/testorama/tls/cert.pem", want: "https://127.0.0.1:8443/healthz"},
-		{name: "the config default cannot be probed", addr: "127.0.0.1:0", wantErr: "TESTORAMA_ADDR"},
-		{name: "a port without a host is not an address", addr: "8080", wantErr: "invalid listen address"},
-		{name: "a port out of range is refused", addr: "0.0.0.0:70000", wantErr: "TESTORAMA_ADDR"},
+		// F1: not a TCP host and port.
+		{name: "F1 a port without a host", addr: "8080", wantErrs: []string{"invalid listen address", "not a TCP host and port", "missing port"}, never: []string{"kernel-picked"}},
+		{name: "F1 an IPv6 host without a port", addr: "::8080", wantErrs: []string{"invalid listen address", "not a TCP host and port"}, never: []string{"kernel-picked"}},
+		{name: "F1 a URL with a scheme", addr: "tcp://0.0.0.0:8080", wantErrs: []string{"invalid listen address", "not a TCP host and port", `scheme "tcp"`}, never: []string{"kernel-picked"}},
+		{name: "F1 a unix socket path is no TCP address", addr: "unix:///run/testorama.sock", wantErrs: []string{"invalid listen address", "not a TCP host and port", `scheme "unix"`}, never: []string{"kernel-picked", "is not a TCP port number"}},
+		// F2 and F3: a port that is no TCP port number — the port quoted.
+		{name: "F2 a service name is no port number", addr: ":http", wantErrs: []string{`the port "http" is not a TCP port number`, "TESTORAMA_ADDR"}, never: []string{"kernel-picked", "invalid listen address"}},
+		{name: "F2 a word is no port number", addr: "0.0.0.0:abc", wantErrs: []string{`the port "abc" is not a TCP port number`, "TESTORAMA_ADDR"}, never: []string{"kernel-picked", "invalid listen address"}},
+		{name: "F3 a negative port", addr: "0.0.0.0:-1", wantErrs: []string{`the port "-1" is not a TCP port number`}, never: []string{"kernel-picked"}},
+		{name: "F3 a port past 65535", addr: "0.0.0.0:65536", wantErrs: []string{`the port "65536" is not a TCP port number`}, never: []string{"kernel-picked"}},
+		{name: "F3 a port far out of range", addr: "0.0.0.0:70000", wantErrs: []string{`the port "70000" is not a TCP port number`}, never: []string{"kernel-picked"}},
+		// F4: the port 0 — the config default's shape.
+		{name: "F4 the config default cannot be probed", addr: "127.0.0.1:0", wantErrs: []string{"a kernel-picked port cannot be probed", "TESTORAMA_ADDR"}, never: []string{"invalid listen address", "not a TCP port number"}},
+		{name: "F4 the empty host on the kernel-picked port", addr: ":0", wantErrs: []string{"a kernel-picked port cannot be probed", "TESTORAMA_ADDR"}, never: []string{"not a TCP port number"}},
+		{name: "F4 the IPv6 loopback on the kernel-picked port", addr: "[::1]:0", wantErrs: []string{"a kernel-picked port cannot be probed", "TESTORAMA_ADDR"}, never: []string{"not a TCP port number"}},
+		{name: "F4 a name on the kernel-picked port", addr: "localhost:0", wantErrs: []string{"a kernel-picked port cannot be probed", "TESTORAMA_ADDR"}, never: []string{"not a TCP port number"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			u, err := Target{Addr: tc.addr, TLSCertFile: tc.certFile}.URL()
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("URL(%q): err = %v, want one naming %q", tc.addr, err, tc.wantErr)
+			if len(tc.wantErrs) == 0 {
+				if err != nil {
+					t.Fatalf("URL(%q): %v", tc.addr, err)
+				}
+				if got := u.String(); got != tc.want {
+					t.Fatalf("URL(%q) = %q, want %q", tc.addr, got, tc.want)
 				}
 				return
 			}
-			if err != nil {
-				t.Fatalf("URL(%q): %v", tc.addr, err)
+			if err == nil {
+				t.Fatalf("URL(%q) = %s, want the refusal naming %q", tc.addr, u, tc.wantErrs)
 			}
-			if got := u.String(); got != tc.want {
-				t.Fatalf("URL(%q) = %q, want %q", tc.addr, got, tc.want)
+			for _, want := range tc.wantErrs {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("URL(%q): err = %v, want it to name %q", tc.addr, err, want)
+				}
+			}
+			for _, ban := range tc.never {
+				if strings.Contains(err.Error(), ban) {
+					t.Fatalf("URL(%q): err = %v, names %q — another cause's words", tc.addr, err, ban)
+				}
 			}
 		})
 	}
@@ -100,7 +131,7 @@ func TestCheckPassesOnlyOn200(t *testing.T) {
 			if err != nil {
 				t.Fatalf("split: %v", err)
 			}
-			err = Check(context.Background(), Target{Addr: net.JoinHostPort("0.0.0.0", port)}, 2*time.Second)
+			_, err = Check(context.Background(), Target{Addr: net.JoinHostPort("0.0.0.0", port)}, 2*time.Second)
 			if gotMethod != http.MethodGet || gotPath != Path {
 				t.Fatalf("the check sent %s %s, want GET %s", gotMethod, gotPath, Path)
 			}
@@ -122,7 +153,7 @@ func TestCheckPassesOnlyOn200(t *testing.T) {
 func TestCheckFailures(t *testing.T) {
 	t.Run("refused", func(t *testing.T) {
 		addr := deadAddr(t)
-		err := Check(context.Background(), Target{Addr: addr}, 2*time.Second)
+		_, err := Check(context.Background(), Target{Addr: addr}, 2*time.Second)
 		if err == nil || !strings.Contains(err.Error(), "refused") {
 			t.Fatalf("dead port %s: err = %v, want the refusal", addr, err)
 		}
@@ -135,7 +166,7 @@ func TestCheckFailures(t *testing.T) {
 		}))
 		defer srv.Close()
 		defer close(release)
-		err := Check(context.Background(), Target{Addr: "0.0.0.0:" + portOf(t, srv)}, 50*time.Millisecond)
+		_, err := Check(context.Background(), Target{Addr: "0.0.0.0:" + portOf(t, srv)}, 50*time.Millisecond)
 		if err == nil || !strings.Contains(err.Error(), "deadline") {
 			t.Fatalf("a server past the budget: err = %v, want the deadline", err)
 		}
@@ -145,7 +176,7 @@ func TestCheckFailures(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 		}))
 		defer srv.Close()
-		err := Check(context.Background(), Target{Addr: "0.0.0.0:" + portOf(t, srv)}, 2*time.Second)
+		_, err := Check(context.Background(), Target{Addr: "0.0.0.0:" + portOf(t, srv)}, 2*time.Second)
 		if err == nil {
 			t.Fatal("plain HTTP against a TLS listener passed, want the handshake failure")
 		}
@@ -167,7 +198,7 @@ func TestCheckFailures(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 		}))
 		defer srv.Close()
-		err := Check(context.Background(), Target{Addr: "0.0.0.0:" + portOf(t, srv)}, 2*time.Second)
+		_, err := Check(context.Background(), Target{Addr: "0.0.0.0:" + portOf(t, srv)}, 2*time.Second)
 		if err == nil || !strings.Contains(err.Error(), "302") {
 			t.Fatalf("a 302 with a Location to a healthy path: err = %v, want the failure naming 302", err)
 		}
@@ -175,6 +206,239 @@ func TestCheckFailures(t *testing.T) {
 		defer mu.Unlock()
 		if len(paths) != 1 || paths[0] != Path {
 			t.Fatalf("the listener saw %d request(s) %v, want exactly one GET to %s", len(paths), paths, Path)
+		}
+	})
+}
+
+// familyListener listens on ONE loopback family — tcp4 on 127.0.0.1 or
+// tcp6 on [::1] — at the port given ("0": the kernel's pick). A pin
+// needing the IPv6 loopback skips, naming the lack, on a host without
+// one (dualStackListener skips the same way).
+func familyListener(t *testing.T, v6 bool, port string) net.Listener {
+	t.Helper()
+	network, ip := "tcp4", "127.0.0.1"
+	if v6 {
+		network, ip = "tcp6", "::1"
+	}
+	ln, err := net.Listen(network, net.JoinHostPort(ip, port))
+	if err != nil {
+		if v6 && port == "0" {
+			t.Skipf("no IPv6 loopback on this host (%v): the pin needs one", err)
+		}
+		t.Fatalf("listen on %s %s:%s: %v", network, ip, port, err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	return ln
+}
+
+// dualStackListener listens on [::]:0 — one socket bound to the IPv6
+// wildcard that accepts both loopbacks (the IPv4-mapped path): the shape
+// a wildcard bind has with or without IPv6. It skips, naming the lack,
+// on a host without the IPv6 listener.
+func dualStackListener(t *testing.T) net.Listener {
+	t.Helper()
+	ln, err := net.Listen("tcp", "[::]:0")
+	if err != nil {
+		t.Skipf("no IPv6 listener on this host (%v): the pin needs the IPv6 loopback", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	return ln
+}
+
+// firstConnListener records the remote address of the first connection
+// it accepts — before any request is read, so a dial that reaches the
+// listener and says nothing counts as asked.
+type firstConnListener struct {
+	net.Listener
+	mu    sync.Mutex
+	first string
+}
+
+func (l *firstConnListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	l.mu.Lock()
+	if l.first == "" {
+		l.first = c.RemoteAddr().String()
+	}
+	l.mu.Unlock()
+	return c, nil
+}
+
+func (l *firstConnListener) firstRemote() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.first
+}
+
+// oneFamilyStub serves status at /healthz on the listener given and
+// records what the check did to it: its requests, and the remote address
+// of its first connection (the loopback the check asked first). It is
+// closed with the test.
+type oneFamilyStub struct {
+	port     string
+	first    *firstConnListener
+	mu       sync.Mutex
+	requests int
+}
+
+func serveOneFamily(t *testing.T, ln net.Listener, status int) *oneFamilyStub {
+	t.Helper()
+	first := &firstConnListener{Listener: ln}
+	stub := &oneFamilyStub{
+		port:  strconv.Itoa(ln.Addr().(*net.TCPAddr).Port),
+		first: first,
+	}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		stub.mu.Lock()
+		stub.requests++
+		stub.mu.Unlock()
+		if r.URL.Path != Path {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(status)
+	}))
+	srv.Listener = first
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return stub
+}
+
+func (s *oneFamilyStub) requestCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.requests
+}
+
+// samePortOnBothLoopbacks returns two listeners at ONE port number,
+// [::1] (the kernel's pick) and 127.0.0.1 — V4's fixture. The port is
+// picked again when IPv4 happens to hold it.
+func samePortOnBothLoopbacks(t *testing.T) (v6, v4 net.Listener) {
+	t.Helper()
+	for try := 0; ; try++ {
+		v6 = familyListener(t, true, "0") // skips without the IPv6 loopback
+		port := strconv.Itoa(v6.Addr().(*net.TCPAddr).Port)
+		var err error
+		if v4, err = net.Listen("tcp4", net.JoinHostPort("127.0.0.1", port)); err == nil {
+			t.Cleanup(func() { _ = v4.Close() })
+			return v6, v4
+		}
+		_ = v6.Close()
+		if try >= 4 {
+			t.Fatalf("no port number free on both loopbacks: %v", err)
+		}
+	}
+}
+
+// closedOnBothLoopbacks returns a port number nothing listens on, on
+// either loopback: a dual-stack wildcard listener is opened for its port
+// and closed at once (a plain IPv4 one on a host without IPv6).
+func closedOnBothLoopbacks(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "[::]:0")
+	if err != nil {
+		if ln, err = net.Listen("tcp4", "127.0.0.1:0"); err != nil {
+			t.Fatalf("listen: %v", err)
+		}
+	}
+	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+	if err := ln.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	return port
+}
+
+// passLine runs Command for the target and returns its stdout: a pass
+// (nil) with nothing on stderr is the precondition.
+func passLine(t *testing.T, target Target) string {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	if err := Command(context.Background(), "testorama", nil, target, &out, &errOut); err != nil {
+		t.Fatalf("Command(%s): %v, want the pass", target.Addr, err)
+	}
+	if errOut.Len() != 0 {
+		t.Fatalf("Command(%s) wrote to stderr on a pass: %q", target.Addr, errOut.String())
+	}
+	return out.String()
+}
+
+// TestCheckWildcardBindAsksBothLoopbacks (design §4 and §6.3, V1–V6): a
+// wildcard bind is one dual-stack socket, and in a container without
+// IPv6 a dial to ::1 cannot be sourced while 127.0.0.1 still answers.
+// The check asks the loopback of the bind's own family first and the
+// other family's only when that probe yields NO HTTP answer; the first
+// HTTP answer, whatever its status, is the verdict; a failure names the
+// last candidate actually asked. V7, the arm through the real binary,
+// lives in cmd/testorama.
+func TestCheckWildcardBindAsksBothLoopbacks(t *testing.T) {
+	t.Run("V1 an IPv6 wildcard reached only on IPv4", func(t *testing.T) {
+		stub := serveOneFamily(t, familyListener(t, false, "0"), http.StatusOK)
+		line := passLine(t, Target{Addr: "[::]:" + stub.port})
+		if want := "GET http://127.0.0.1:" + stub.port + "/healthz 200"; !strings.Contains(line, want) {
+			t.Fatalf("the pass line = %q, want it to name the loopback that answered: %q", line, want)
+		}
+	})
+	t.Run("V2 an IPv4 wildcard reached only on IPv6", func(t *testing.T) {
+		stub := serveOneFamily(t, familyListener(t, true, "0"), http.StatusOK) // skips without the IPv6 loopback
+		line := passLine(t, Target{Addr: "0.0.0.0:" + stub.port})
+		if want := "GET http://[::1]:" + stub.port + "/healthz 200"; !strings.Contains(line, want) {
+			t.Fatalf("the pass line = %q, want it to name the IPv6 loopback that answered: %q", line, want)
+		}
+	})
+	t.Run("V3 the family of the bind is asked first", func(t *testing.T) {
+		// A dual-stack stub (one socket, both loopbacks) records the first
+		// connection: [::1] for a [::] bind, 127.0.0.1 for 0.0.0.0.
+		for _, bind := range []string{"[::]", "0.0.0.0"} {
+			t.Run("bind "+bind, func(t *testing.T) {
+				stub := serveOneFamily(t, dualStackListener(t), http.StatusOK)
+				passLine(t, Target{Addr: bind + ":" + stub.port})
+				want := "127.0.0.1:"
+				if bind == "[::]" {
+					want = "[::1]:"
+				}
+				if got := stub.first.firstRemote(); !strings.HasPrefix(got, want) {
+					t.Fatalf("a %s bind: the first connection came from %q, want the bind's own loopback %q", bind, got, want)
+				}
+			})
+		}
+	})
+	t.Run("V4 the first answer is the verdict", func(t *testing.T) {
+		// One port number, two loopbacks: [::1] says 503, 127.0.0.1 says 200.
+		v6, v4 := samePortOnBothLoopbacks(t)
+		serveOneFamily(t, v6, http.StatusServiceUnavailable)
+		well := serveOneFamily(t, v4, http.StatusOK)
+		_, err := Check(context.Background(), Target{Addr: "[::]:" + well.port}, 2*time.Second)
+		if err == nil || !strings.Contains(err.Error(), "503") || !strings.Contains(err.Error(), "[::1]:") {
+			t.Fatalf("a 503 on the bind's own loopback: err = %v, want the 503 naming the [::1] dial — not bypassed by the 200 on the other family", err)
+		}
+		if n := well.requestCount(); n != 0 {
+			t.Fatalf("the IPv4 stub saw %d request(s), want none: the first answer was the verdict", n)
+		}
+	})
+	t.Run("V5 no loopback answers: the line names the last one asked", func(t *testing.T) {
+		port := closedOnBothLoopbacks(t)
+		_, err := Check(context.Background(), Target{Addr: "[::]:" + port}, 2*time.Second)
+		if err == nil || !strings.Contains(err.Error(), "http://127.0.0.1:"+port+"/healthz") || !strings.Contains(err.Error(), "refused") {
+			t.Fatalf("a [::] bind closed on both families: err = %v, want the LAST candidate asked in the line (http://127.0.0.1:%s/healthz: connection refused)", err, port)
+		}
+		// Each candidate asked is named, the last asked last: the bind's own
+		// loopback first, the other family's after it.
+		own, other := strings.Index(err.Error(), "[::1]:"+port), strings.Index(err.Error(), "127.0.0.1:"+port)
+		if own < 0 || other < 0 || own > other {
+			t.Fatalf("a [::] bind closed on both families: err = %v, want both loopbacks named, [::1]:%s before 127.0.0.1:%s", err, port, port)
+		}
+	})
+	t.Run("V6 an explicit address is asked once", func(t *testing.T) {
+		addr := deadAddr(t) // 127.0.0.1:<a closed port>
+		_, err := Check(context.Background(), Target{Addr: addr}, 2*time.Second)
+		if err == nil || !strings.Contains(err.Error(), "http://"+addr+"/healthz") || !strings.Contains(err.Error(), "refused") {
+			t.Fatalf("an explicit address, closed: err = %v, want its refusal naming http://%s/healthz", err, addr)
+		}
+		if strings.Contains(err.Error(), "[::1]") {
+			t.Fatalf("an explicit address was asked twice: %v (it has one candidate, no [::1])", err)
 		}
 	})
 }
@@ -253,21 +517,29 @@ func TestCheckTLSVerifiesTheConfiguredCertificate(t *testing.T) {
 	}
 
 	t.Run("the configured certificate passes", func(t *testing.T) {
-		if err := Check(context.Background(), target(tlsStub(t, configured)), 2*time.Second); err != nil {
+		if _, err := Check(context.Background(), target(tlsStub(t, configured)), 2*time.Second); err != nil {
 			t.Fatalf("a listener presenting the configured certificate: %v", err)
 		}
 	})
 	t.Run("another certificate fails naming the verification error", func(t *testing.T) {
-		err := Check(context.Background(), target(tlsStub(t, other)), 2*time.Second)
+		_, err := Check(context.Background(), target(tlsStub(t, other)), 2*time.Second)
 		if err == nil || !strings.Contains(err.Error(), "x509:") {
 			t.Fatalf("a listener presenting another certificate: err = %v, want the x509 verification failure (the name check: certificate is valid for elsewhere.example, not testorama.internal)", err)
 		}
 		if !strings.Contains(err.Error(), "https://") {
 			t.Fatalf("the failure does not name the TLS dial: %v", err)
 		}
+		// The listener was REACHED on the first loopback and refused the
+		// handshake: that line survives the other family's turn (the stub is
+		// IPv4-only, so [::1] is asked next and refused) — a line naming the
+		// refusal alone would send the operator to the listener, not the
+		// certificate.
+		if !strings.Contains(err.Error(), "https://127.0.0.1:") || !strings.Contains(err.Error(), "x509:") {
+			t.Fatalf("the reached listener's own failure is not in the line: %v", err)
+		}
 	})
 	t.Run("an unreadable certificate file fails naming the file", func(t *testing.T) {
-		err := Check(context.Background(), Target{Addr: "0.0.0.0:9", TLSCertFile: filepath.Join(t.TempDir(), "absent.pem")}, 2*time.Second)
+		_, err := Check(context.Background(), Target{Addr: "0.0.0.0:9", TLSCertFile: filepath.Join(t.TempDir(), "absent.pem")}, 2*time.Second)
 		if err == nil || !strings.Contains(err.Error(), "absent.pem") || !strings.Contains(err.Error(), "read the configured certificate") {
 			t.Fatalf("an unreadable certificate file: err = %v, want the read failure naming the file", err)
 		}
@@ -277,20 +549,28 @@ func TestCheckTLSVerifiesTheConfiguredCertificate(t *testing.T) {
 		if err := os.WriteFile(notes, []byte("not a certificate\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		err := Check(context.Background(), Target{Addr: "0.0.0.0:9", TLSCertFile: notes}, 2*time.Second)
+		_, err := Check(context.Background(), Target{Addr: "0.0.0.0:9", TLSCertFile: notes}, 2*time.Second)
 		if err == nil || !strings.Contains(err.Error(), "carries no PEM certificate") {
 			t.Fatalf("a file without a certificate: err = %v, want the no-certificate refusal", err)
 		}
 	})
-	t.Run("a certificate naming nothing fails naming the lack", func(t *testing.T) {
+	t.Run("a certificate naming nothing fails naming the lack and the remedy", func(t *testing.T) {
 		_, namelessPEM := selfSigned(t, "", nil, nil)
 		file := filepath.Join(t.TempDir(), "nameless.pem")
 		if err := os.WriteFile(file, namelessPEM, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		err := Check(context.Background(), Target{Addr: "0.0.0.0:9", TLSCertFile: file}, 2*time.Second)
-		if err == nil || !strings.Contains(err.Error(), "names nothing to verify the listener under") {
-			t.Fatalf("a certificate naming nothing: err = %v, want the refusal naming the lack", err)
+		_, err := Check(context.Background(), Target{Addr: "0.0.0.0:9", TLSCertFile: file}, 2*time.Second)
+		if err == nil {
+			t.Fatal("a certificate naming nothing: Check passed, want the refusal naming the lack")
+		}
+		for _, want := range []string{"names nothing to verify the listener under", "no DNS name", "no IP address", "subjectAltName"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("a certificate naming nothing: err = %v, want the refusal naming %q", err, want)
+			}
+		}
+		if strings.Contains(err.Error(), "common name") {
+			t.Fatalf("a certificate without a common name: err = %v, speaks of a common name it does not carry", err)
 		}
 	})
 }
@@ -369,15 +649,95 @@ func TestCheckTLSChainNamingOnlyTheHost(t *testing.T) {
 	if err := os.WriteFile(certFile, chainPEM, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Check(context.Background(), Target{Addr: "0.0.0.0:" + portOf(t, tlsStub(t, leaf)), TLSCertFile: certFile}, 2*time.Second); err != nil {
+	if _, err := Check(context.Background(), Target{Addr: "0.0.0.0:" + portOf(t, tlsStub(t, leaf)), TLSCertFile: certFile}, 2*time.Second); err != nil {
 		t.Fatalf("a public-shape chain naming only the host, on the loopback dial: %v", err)
 	}
 }
 
-// TestCertificateName pins the name law: the first DNS SAN a client may
-// verify by (a wildcard names many hosts, none of them a verification
-// name — skipped), else the first IP SAN, else the common name, else
-// nothing.
+// wildcardOnlyPair writes the configured file of the wildcard pins: a
+// certificate whose one DNS name is the wildcard and whose common name
+// is NOT it ("wild-only"). The difference is the pin's teeth: a pair
+// whose common name equals its wildcard passes a verifier that skips
+// the wildcard and falls to the common name, and would pin nothing.
+func wildcardOnlyPair(t *testing.T) (wildcard tls.Certificate, certFile string) {
+	t.Helper()
+	wildcard, pemBytes := selfSigned(t, "wild-only", []string{"*.internal"}, nil)
+	certFile = filepath.Join(t.TempDir(), "wildcard-only.pem")
+	if err := os.WriteFile(certFile, pemBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return wildcard, certFile
+}
+
+// TestCheckTLSWildcardOnlyCertificate (design §6.1, P1 and P2): the
+// common shape from an internal CA — a certificate whose only DNS name
+// is a wildcard. P1: the listener is verified under the wildcard itself
+// and passes (a verifier that skips the wildcard and asks for the
+// common name reads "certificate is valid for *.internal, not
+// wild-only"). P2, the control: the wildcard still binds the handshake
+// to the configured certificate — a listener under a name the wildcard
+// COVERS is refused (Go's verifier grants a DNS name an exact match
+// when the name asked for is not a valid hostname input, and a `*`
+// makes it one; host.internal is not *.internal).
+func TestCheckTLSWildcardOnlyCertificate(t *testing.T) {
+	wildcard, certFile := wildcardOnlyPair(t)
+	target := func(srv *httptest.Server) Target {
+		return Target{Addr: "0.0.0.0:" + portOf(t, srv), TLSCertFile: certFile}
+	}
+
+	t.Run("P1 a wildcard-only certificate verifies", func(t *testing.T) {
+		u, err := Check(context.Background(), target(tlsStub(t, wildcard)), 2*time.Second)
+		if err != nil {
+			t.Fatalf("a listener presenting the configured wildcard-only certificate: %v (a verifier asking for the common name reads: certificate is valid for *.internal, not wild-only)", err)
+		}
+		if u == nil || u.Scheme != "https" {
+			t.Fatalf("the answering URL = %v, want the https dial the check made", u)
+		}
+	})
+	t.Run("P2 a name the wildcard covers is still refused", func(t *testing.T) {
+		covered, _ := selfSigned(t, "a-cn", []string{"host.internal"}, nil)
+		_, err := Check(context.Background(), target(tlsStub(t, covered)), 2*time.Second)
+		if err == nil || !strings.Contains(err.Error(), "x509:") {
+			t.Fatalf("a listener under a name the wildcard covers: err = %v, want the x509 refusal (certificate is valid for host.internal, not *.internal)", err)
+		}
+	})
+}
+
+// TestCheckTLSCommonNameOnlyCertificateIsRefusedBeforeTheDial (design
+// §6.1, P4): a certificate naming only its common name — the shape
+// `openssl req -subj /CN=...` makes without -addext — is refused BEFORE
+// the dial, the line naming the file, the lack, the common-name rule
+// and the remedy. The address is a dead one: a dial would read
+// "connection refused" here, and "legacy Common Name field" before a
+// live listener — neither naming the file nor the lack.
+func TestCheckTLSCommonNameOnlyCertificateIsRefusedBeforeTheDial(t *testing.T) {
+	_, cnOnlyPEM := selfSigned(t, "testorama.local", nil, nil)
+	file := filepath.Join(t.TempDir(), "cn-only.pem")
+	if err := os.WriteFile(file, cnOnlyPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Check(context.Background(), Target{Addr: "0.0.0.0:9", TLSCertFile: file}, 2*time.Second)
+	if err == nil {
+		t.Fatal("a certificate naming only its common name: Check passed, want the refusal before the dial")
+	}
+	for _, want := range []string{file, "names nothing to verify the listener under", "no DNS name", "no IP address", `common name "testorama.local"`, "subjectAltName"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("a certificate naming only its common name: err = %v, want the refusal naming %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "refused") || strings.Contains(err.Error(), "legacy Common Name") {
+		t.Fatalf("the dial happened: %v (want the refusal before it)", err)
+	}
+}
+
+// TestCertificateName pins the name law (design §2 and §6.1, N1–N8):
+// the name is taken from the certificate's DNS names and IP addresses
+// alone — its first DNS name that is not a wildcard, else its first IP
+// address, else its first wildcard DNS name (a DNS name containing
+// `*`); never the common name. A certificate naming none of the three
+// is refused: Go's verifier reads the DNS names and the IP addresses
+// alone (Go 1.15 stopped falling back to the common name, 1.17 removed
+// the switch), so a common name would be a name that never verifies.
 func TestCertificateName(t *testing.T) {
 	parse := func(pemBytes []byte) *x509.Certificate {
 		t.Helper()
@@ -394,21 +754,27 @@ func TestCertificateName(t *testing.T) {
 		dns     []string
 		ips     []net.IP
 		want    string
-		wantErr bool
+		wantErr string
 	}{
-		{name: "the first DNS SAN", cn: "a-cn", dns: []string{"first.internal", "second.internal"}, want: "first.internal"},
-		{name: "a wildcard is skipped for the next DNS SAN", cn: "a-cn", dns: []string{"*.internal", "host.internal"}, want: "host.internal"},
-		{name: "only IP SANs: the first IP", cn: "a-cn", ips: []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")}, want: "127.0.0.1"},
-		{name: "no SANs: the common name", cn: "the-cn", want: "the-cn"},
-		{name: "nothing to verify under", wantErr: true},
+		{name: "N1 the first DNS name", cn: "a-cn", dns: []string{"first.internal", "second.internal"}, want: "first.internal"},
+		{name: "N2 a wildcard never outranks a DNS name", cn: "a-cn", dns: []string{"*.internal", "host.internal"}, want: "host.internal"},
+		{name: "N3 an IP address outranks the wildcard and the common name", cn: "a-cn", dns: []string{"*.internal"}, ips: []net.IP{net.ParseIP("127.0.0.1")}, want: "127.0.0.1"},
+		{name: "N4 only IP addresses: the first IP, never the common name", cn: "a-cn", ips: []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")}, want: "127.0.0.1"},
+		{name: "N5 a wildcard-only certificate verifies under its wildcard", cn: "wild-only", dns: []string{"*.internal"}, want: "*.internal"},
+		{name: "N6 two wildcards: the first", cn: "a-cn", dns: []string{"*.corp", "*.internal"}, want: "*.corp"},
+		{name: "N7 a common name alone is refused", cn: "testorama.local", wantErr: "no DNS name"},
+		{name: "N8 nothing at all is refused", wantErr: "no DNS name"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			_, pemBytes := selfSigned(t, tc.cn, tc.dns, tc.ips)
 			got, err := certificateName(parse(pemBytes))
-			if tc.wantErr {
+			if tc.wantErr != "" {
 				if err == nil {
-					t.Fatalf("certificateName = %q, want the refusal", got)
+					t.Fatalf("certificateName = %q, want the refusal: a common name is no verification name in this Go", got)
+				}
+				if !strings.Contains(err.Error(), tc.wantErr) || strings.Contains(err.Error(), "common name") {
+					t.Fatalf("certificateName's refusal = %v, want it to name %q and no common name", err, tc.wantErr)
 				}
 				return
 			}
@@ -483,6 +849,34 @@ func TestCommand(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "testo-server: healthcheck ok") {
 		t.Fatalf("the line carries the binary's name: %q", out.String())
+	}
+
+	// A role that binds no HTTP listener (the fat binary's worker-only
+	// role): the role's line, nil (exit 0), no dial. The address here is
+	// dead and the certificate file absent, and neither is consulted —
+	// the verdict follows the flags and precedes the address, the
+	// certificate and the dial.
+	role := Target{Addr: deadAddr(t), TLSCertFile: filepath.Join(t.TempDir(), "absent.pem"), NoListenerRole: "worker"}
+	out.Reset()
+	errOut.Reset()
+	if err := Command(ctx, "testorama", nil, role, &out, &errOut); err != nil {
+		t.Fatalf("the role with no listener: %v", err)
+	}
+	if got, want := out.String(), "testorama: healthcheck ok — no listener to probe in this role (TESTORAMA_ROLES=worker)\n"; got != want {
+		t.Fatalf("the role's line = %q, want exactly %q", got, want)
+	}
+	if errOut.Len() != 0 {
+		t.Fatalf("the role's verdict wrote to stderr: %q", errOut.String())
+	}
+	// The flags still come first in that role: a usage error is 2, and
+	// nothing of the role's line reaches stdout.
+	for _, args := range [][]string{{"--bogus"}, {"extra"}} {
+		out.Reset()
+		err := Command(ctx, "testorama", args, role, &out, &errOut)
+		var ue commands.UsageError
+		if !errors.As(err, &ue) || out.Len() != 0 {
+			t.Fatalf("%v in the role: err = %v, stdout %q (want a commands.UsageError, exit 2, nothing on stdout)", args, err, out.String())
+		}
 	}
 
 	for _, args := range [][]string{{"--bogus"}, {"extra"}, {"--timeout", "0s"}} {

@@ -181,13 +181,15 @@ func TestShellMetricsAugmentationRetired(t *testing.T) {
 		t.Error("the retired panel marker must not appear in the shell")
 	}
 
-	// Script-tag contract after retirement: 3 inline (nonce'd) + the
-	// vendored bundle.
-	if got := strings.Count(page, "<script"); got != 4 {
-		t.Errorf("script tags = %d, want 4 (3 inline + the vendored bundle)", got)
+	// Script-tag contract: 4 inline (nonce'd: options, base-href, the
+	// window.open guard, data-ready) + the vendored bundle
+	// (fix-awesome-trace-popup moved the count from 3 inline: the shell's
+	// own window.open guard rides the boot slot).
+	if got := strings.Count(page, "<script"); got != 5 {
+		t.Errorf("script tags = %d, want 5 (4 inline + the vendored bundle)", got)
 	}
-	if got := strings.Count(page, `nonce="n0nce0123"`); got != 3 {
-		t.Errorf("inline scripts carrying the nonce = %d, want 3", got)
+	if got := strings.Count(page, `nonce="n0nce0123"`); got != 4 {
+		t.Errorf("inline scripts carrying the nonce = %d, want 4", got)
 	}
 
 	bare := string(reports.ShellHTML(reports.ShellOptions{ReportName: "aug", ReportUUID: "run-1"}))
