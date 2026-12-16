@@ -50,11 +50,11 @@ standing word is in the proposal, verbatim, with its reading. The design is
   make the window deterministic (one way: hold the report view's chunk
   request until the fragment navigation has landed, then release); the
   tip's red lines recorded (design §4 P2).
-- [ ] 2.4 P2, on the CURE: N of N under the new browser, N ≥ 20 across the
+- [x] 2.4 P2, on the CURE: N of N under the new browser, N ≥ 20 across the
   proof set — the two batteries' own runs of the cells (§3) and the cells
   alone five times each (`--repeat-each 5`): 0 unselected, no "Opening…"
   left standing.
-- [ ] 2.5 The reproducer A/B (the proposal's `repro.mjs`, under this
+- [x] 2.5 The reproducer A/B (the proposal's `repro.mjs`, under this
   spec's logs dir, the same commands): on the tip every unselected run is
   a same-document navigation and every same-document navigation is
   unselected, the hash kept in the URL and the route (the counts recorded,
