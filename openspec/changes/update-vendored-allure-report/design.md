@@ -4,7 +4,8 @@
 
 **The vendored report is the Allure Report release that ships the `@allurereport/web-components`
 version the web app depends on — today 3.34.1 — vendored whole and verbatim.** The shell Testorama
-synthesizes is that release's own CLI shell with five recorded deviations and no others. The viewer
+synthesizes is that release's own CLI shell with six recorded deviations and no others — the sixth the start-up guard
+`fix-awesome-trace-popup` landed, read as found (§8). The viewer
 wears the app's palette and type stack whatever order the viewer's own styles arrive in. Every data
 file the viewer fetches is synthesized or answered empty, and the recording that proves it is
 re-made against the matching CLI. No attachment leaves the instance by the viewer's own actions —
@@ -123,15 +124,13 @@ THE RULE: the shell is the vendored release's CLI shell with exactly these devia
 analytics tags; (D2) the `brand.css` link in the head; (D3) the per-request CSP nonce on every
 inline script; (D4) the `window.allure` shim omitted; (D5) a reduced-motion guard on the loader's
 spinner (the release's styles carry none; hard rule 8 binds the shell we serve): a three-line
-`prefers-reduced-motion` block in OUR shell constant, the vendored bytes untouched. THE DEVIATION
-IDS ARE THIS SECTION'S; a parenthesised "(D9)" below is the review's numbering, not a deviation.
+`prefers-reduced-motion` block in OUR shell constant, the vendored bytes untouched; (D6) the start-up guard `fix-awesome-trace-popup` landed in `ShellHTML`'s boot slot before the bundle (§8) — a `window.open` wrapper, the landed change's bytes, read as found and moved not one byte. THE DEVIATION IDS ARE THIS SECTION'S; a parenthesised "(D9)" below is the review's numbering, not a deviation.
 Everything else — the loader's markup and styles, the favicon, the base-URL script's text, the
 options object's keys and their order, the `allureReportDataReady` line — is the release's, copied
 at the re-vendor from `@allurereport/core-api@<v>`'s `static.js`.
 
 THE PIN (P3): the reference report's `index.html` (§5) IS the CLI's shell for the frozen corpus. The
-test renders `ShellHTML` for the same run, REQUIRES PRESENT, then strips, the nonce attributes, the
-brand.css link and the D5 block (D9) from ours and the analytics block (D1) and the window.allure
+test renders `ShellHTML` for the same run, REQUIRES PRESENT, then strips, the nonce attributes, the brand.css link, the D5 block (D9) and the D6 guard's script block from ours and the analytics block (D1) and the window.allure
 shim block (D4) from the CLI's, treats the title text and the options values as per-run values
 (compared as derived from the run), and compares byte for byte elsewhere — whitespace, case and
 indentation mirrored, never normalized; the options objects are parsed and compared on keys and
@@ -371,9 +370,7 @@ the proposal's ("The re-baseline rule"), with the pixel table.
 ## 14. The zone
 
 `internal/reports/vendor/awesome/**` and its `VENDORED.md`; `internal/reports/vendor.go`
-(`VendoredVersion`, `ShellAssets`); `internal/reports/shell.go` (the mirror, the loader's guard);
-`internal/server/routes_reports.go` (`serveShell`: `font-src`, the stale shim comment; whatever
-`fix-awesome-trace-popup` landed there stays byte for byte); `internal/reports/assets/brand.css`
+(`VendoredVersion`, `ShellAssets`); `internal/reports/shell.go` (the mirror, the loader's guard; the landed start-up guard stays byte for byte); `internal/server/routes_reports.go` (`serveShell`: `font-src`, the stale shim comment — the header `fix-awesome-trace-popup` left untouched); `internal/reports/assets/brand.css`
 (its selectors) and `internal/reports/assets/` (the generated notice);
 `internal/reports/synthesize.go` (`widgetFile`, `tabWidgetFile`: the two widgets);
 `internal/offline/export.go` (`dataFiles`); `internal/reports/testdata/**` (the golden fixture, the

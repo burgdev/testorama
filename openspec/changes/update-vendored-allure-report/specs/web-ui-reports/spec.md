@@ -79,7 +79,9 @@ these recorded deviations and no others: no analytics tags; the
 `brand.css` stylesheet link in the head; the per-request CSP nonce on
 every inline script; the `window.allure` shim omitted (no viewer bundle
 reads it); and a reduced-motion guard on the loader's spinner (the
-release's styles carry none; hard rule 8 binds the shell we serve).
+release's styles carry none; hard rule 8 binds the shell we serve); and a
+start-up guard before the bundle, the shell's own `window.open` wrapper by
+which the embedded report opens no popup.
 The shell's content-security policy admits what the release's own bytes need
 and nothing from the network. font-src admits data: fonts (the house
 baseline — the 3.34.1 build carries its fonts as data URIs, and a font is
@@ -120,7 +122,8 @@ sync law); its selectors are the mount's own.
 - **WHEN** the synthesized shell of the fixture testrun is compared with
   the shell the matching `allure` CLI writes for the same results (the
   reference report's `index.html`), the nonce attributes, the `brand.css`
-  link and the reduced-motion block REQUIRED PRESENT in ours, then
+  link, the reduced-motion block and the start-up guard's script REQUIRED
+  PRESENT in ours, then
   removed, and the analytics block and the `window.allure` shim REQUIRED
   PRESENT in the CLI's, then removed, the title text and the options
   values treated as per-run values

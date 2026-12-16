@@ -268,7 +268,7 @@ it is another change.
 |---|---|---|---|
 | P1 | `VendoredVersion` equals `web/package.json`'s web-components version; `VENDORED.md`, `golden-fetch-paths.json` and the shell's `allureVersion` name the same string | Go, reading both files | one moves alone |
 | P2 | `ShellAssets`: `main.js` required and served; `main.css` served when present, its absence no error | Go | the 3.34.1 manifest is rejected, or a `main.js` goes missing |
-| P3 | the shell equals the reference `index.html` byte for byte outside D1–D5 and the per-run values (the nonce attributes, the `brand.css` link and the reduced-motion block REQUIRED PRESENT in ours, then stripped; the analytics block and the `window.allure` shim REQUIRED PRESENT in the CLI's, then stripped; the title text and the options values per-run; whitespace mirrored, never normalized); options keys and order equal | Go + the reference | a fragment or a key is stale, or a recorded deviation missing |
+| P3 | the shell equals the reference `index.html` byte for byte outside D1–D6 and the per-run values (the nonce attributes, the `brand.css` link, the reduced-motion block and the start-up guard's script REQUIRED PRESENT in ours, then stripped; the analytics block and the `window.allure` shim REQUIRED PRESENT in the CLI's, then stripped; the title text and the options values per-run; whitespace mirrored, never normalized); options keys and order equal | Go + the reference | a fragment or a key is stale, or a recorded deviation missing |
 | P4 | the shell's CSP carries `font-src 'self' data:`; what `fix-awesome-trace-popup` landed in the shell (its start-up guard) is still there, byte for byte; scripts stay `'self' 'nonce-…'` with no `unsafe-inline` | Go (`it_reports_test.go`) | the old `font-src`, the landed guard lost or altered, or a widened script-src |
 | P5 | the brand binding survives the injected styles (design §7), the tree status bar's computed font-size 12px | a browser cell, both themes | the package's values win |
 | P6 | every recorded path is synthesized and valid JSON, same-origin only; `resolution-categories.json` answers `{"groups":[]}` and `metrics.json` `{"current":[],"history":[]}`; the vendored bytes name no host outside the fixture's recorded list (no fetch host at all) | Go (the golden contract) | a gap, a cross-origin path, an unrecorded host in the bytes |
@@ -285,7 +285,7 @@ P3's reference and P7's reference are the same regenerated report.
 | M1 | `VendoredVersion` bumped, the golden fixture left at 3.16.0 | P1, P6 | two strings; the golden fixture's version guard fires |
 | M2 | `ShellAssets` demands `main.css` (the tip's own shape) | P2, P3 | the 3.34.1 tree fails to boot |
 | M3 | the loader or base-URL script left at the 3.16.0 text | P3 | the byte comparison fails on that fragment |
-| M4 | an analytics tag, or the `window.allure` shim, emitted | P3 | a byte outside D1–D5 |
+| M4 | an analytics tag, or the `window.allure` shim, emitted | P3 | a byte outside D1–D6 |
 | M5 | `font-src 'self'` restored | P4 | the policy line differs (the browser shows a refused face only under M6 as well) |
 | M6 | `brand.css`'s selectors at the package's specificity | P5 | the package's indigo and font win |
 | M7 | the `resolution-categories.json` or the `metrics.json` case dropped | P6 | the recorded path answers `ErrUnavailable` (a 404 on every load for the metrics widget) |

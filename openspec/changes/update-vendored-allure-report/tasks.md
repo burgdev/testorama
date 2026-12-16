@@ -9,7 +9,7 @@ lint` ONCE at the end; private ports, never 8670 or 8694; every server
 started in the background with its pid recorded and stopped at the end. A4:
 the specs state what a test pins and which mutants red; the mechanics are
 the implementer's. The owner's ruling is in the proposal, verbatim, with its
-reading. The design is `design.md` (fourteen sections, 386 lines); the
+reading. The design is `design.md` (fourteen sections, 383 lines); the
 acceptance, the mutants and the pixel table are the proposal's.
 
 THE ORDER: task 1.1 waits for the master's answer to the proposal's two rulings (elkjs 0.9.3 under the owner's 2026-12-16 admission or the Mermaid
@@ -41,8 +41,7 @@ so.
   reproducible from source by us; its licence table is GENERATED from the
   inventory (task 7.1), never typed; its upgrade checklist re-stated per
   this design (the matching CLI, the reference, the recording against the
-  host list, the shell fragments with the reduced-motion guard, the brand
-  check, the inventory's three pins). The typos exclusion's glob already
+  host list, the shell fragments with the reduced-motion guard and the landed start-up guard, the brand check, the inventory's three pins). The typos exclusion's glob already
   covers `.js`, `.json`, `.txt`: `_typos.toml` is not touched.
 - [ ] 1.4 P1: a Go pin reads `web/package.json`'s
   `@allurereport/web-components` version and `VendoredVersion` and asserts
@@ -64,27 +63,18 @@ so.
   `defaultSortBy`, `overviewHref` in their places; absent values omitted as
   the CLI omits them), and the loader's spinner carries D5, a
   `prefers-reduced-motion` block of ours in the shell constant (the
-  vendored bytes untouched). The deviations are exactly D1–D5 (design §4)
-  and the function's comment enumerates them.
+  vendored bytes untouched). The deviations are exactly D1–D6 (design §4; D6 is the landed start-up guard, read as found) and the function's comment enumerates them.
 - [ ] 2.2 `internal/server/routes_reports.go` (`serveShell`): the CSP's
-  `font-src` becomes `'self' data:`; what `fix-awesome-trace-popup` landed in `serveShell` is
-  kept byte for byte and never altered (design §8); nothing else widens (P4). The stale comment naming "the window.allure shim" among
-  the inline scripts says what the shell emits (three inline scripts:
-  options, base-URL, data-ready) and why the shim is omitted (D4).
+  `font-src` becomes `'self' data:` and nothing else in the header moves — the guard `fix-awesome-trace-popup` landed is a script in `ShellHTML`, not a byte of this header (design §8); nothing else widens (P4). The stale comment naming "the window.allure shim" among the inline scripts says what the shell emits (four inline scripts: options, the landed start-up guard, base-URL, data-ready) and why the shim is omitted (D4).
 - [ ] 2.3 P3: a Go test renders `ShellHTML` for the conformance run and
-  compares it with the reference report's `index.html` (task 4.1) — the
-  nonce attributes, the `brand.css` link and the reduced-motion block
-  REQUIRED PRESENT in ours, then stripped, and the analytics block and the
+  compares it with the reference report's `index.html` (task 4.1) — the nonce attributes, the `brand.css` link, the reduced-motion block and the start-up guard's script REQUIRED PRESENT in ours, then stripped, and the analytics block and the
   `window.allure` shim REQUIRED PRESENT in the CLI's, then stripped (a missing one
   is the red), the title text and the options values treated as per-run
   values — byte for byte elsewhere (whitespace, case and indentation
   mirrored, never normalized); the options compared on keys and order.
 - [ ] 2.4 `it_reports_test.go` and `it_result_viewer_test.go`: the
   asset lists no longer require a stylesheet from `ShellAssets` (they
-  require `main.js`, `brand.css` and a font); the nonce and script-tag
-  counts follow the template (unchanged at three inline scripts plus the
-  bundle); the CSP assertion reads `font-src 'self' data:`; the shell assertions
-  `fix-awesome-trace-popup` landed pass untouched. `internal/offline/export_test.go`
+  require `main.js`, `brand.css` and a font); the nonce and script-tag counts follow the template (four inline scripts plus the bundle — the landed guard's is the fourth); the CSP assertion reads `font-src 'self' data:` — and the header byte-identity assertion `fix-awesome-trace-popup` landed re-pins its expected header to the widened one, while its guard assertions pass untouched. `internal/offline/export_test.go`
   likewise.
 - [ ] 2.5 The journey battery and the click-through run on the shell `fix-awesome-trace-popup`
   landed, BEFORE the handoff: the result opens, a download starts, the trace action shows
