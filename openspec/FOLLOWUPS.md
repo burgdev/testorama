@@ -38876,3 +38876,30 @@ dialog; every link, image tab and download untouched; it rides into the export);
 (`5466cf27`): D1 to D7 and F1 to F5 applied; the mutants re-stated for the guard (M5 departs on a measurement: a guard placed after the bundle
 still refuses the trace action on 3.16.0: it reds P1, the order pin); its round 2 (`d50f0e26`) running; the oracle spec's fold and fix pass
 (N1, N3, the carve-out mechanism-neutral, the six splits) running (`3c88cc43`). LANES: `d50f0e26`, `3c88cc43` running; none parked.
+
+## Beat (18:53, Dec 16): BOTH SPECS APPROVED: `update-vendored-allure-report` IN THREE ROUNDS (`5d5b9ef6`), `fix-awesome-trace-popup` IN TWO (`522bd3d5`); THE POPUP CHANGE IN IMPLEMENTATION
+
+THE ORACLE SPEC, ROUND 3 (`31255996`, scoped to round 2's new defects): APPROVED-WITH-FOLDS: N1 ruled (one law, operational from the tar: the
+carrier's version from the tag's lockfile; the library's own version by a literal search of the carrier's chunks, measured: both rows take
+the \"state none\" branch); N2 ruled (P3 \"REQUIRED PRESENT, then stripped\": M12, M14, M15 named); THE CARVE-OUT mechanism-neutral and clean,
+with N4, a NEW logic defect named as such: the carve-out was written for a header directive, but the popup cure is a nonce'd inline script
+IN `ShellHTML`'s boot slot, the shell this change mirrors, so P3 would red on the landed guard while the sibling's P1 forbids removing it;
+the cure: the landed guard is D6, READ AS FOUND (fourteen exact folds N4-a to N4-k, T-F10b, applied by the master and gate-verified; the
+delta regenerated from the assembler after its two literals moved; design 383 lines). The reviewer's note: a fourth round lawful but not
+needed (each fold a letter of an already-ruled law). THE POPUP SPEC, ROUND 2 (`d50f0e26`): APPROVED-WITH-FOLDS, twenty-two exact folds
+pre-verified, no third round: the cure sound on the tip's own build with the host stubbed (the guard refuses the trace action before the
+attachment is even fetched; every other open, link and download passes; it rides into the export); ORDER always before the viewer's code on
+both outputs; the 3.16.0 bundle has exactly four opens, all read at the call (zero aliases, captures, `contentWindow.open`, `parent.open`):
+the untaken roads named (a fresh iframe's `contentWindow.open`; the compare page's `window.parent.open`: the app shell's window; an allowed
+window navigated on: the page load leaves, the bytes stopped by COOP); ONE measured hole closed (by PROTOCOL: `about:blank?x` and
+`about:srcdoc` passed the `href === 'about:blank'` test and returned a writable blank window); the host rule exact by the URL parser's
+`hostname`; M5's departure TRUE (a guard after the bundle still refuses the action on 3.16.0: P1, the order pin, is the real one); THE
+LETTER as seven one-law sentences (the export inside it); N1 a NEW logic defect named (M3 survived P2: the links cell drives an anchor,
+untouched by a `window.open`-only mutant: P10 gains a positive leg); the finding now states what leaves today (the popup's page load; the
+bytes stopped by COOP, N3 reproduced: a stub got nothing as shipped, the 553-byte blob with the header stripped); the modal's \"Allow popups
+and retry\" advice cannot succeed and is said (a notice of our own is QUEUED as `add-trace-blocked-notice`: pixel-moving, it must overlay the
+vendored modal); option B stated fairly (it re-enables the page load; the bytes only if COOP were also relaxed, which nothing proposes). Both
+fold sets applied by the master, gates green; the reviewers archived at their verdicts. THE IMPLEMENTATION of `fix-awesome-trace-popup`
+(`019da3ce`, from the spec's tip, `main` merged): the guard, its pins P1, P2, P3, P10, P11, the mutants M1 to M6 plus the blank-window
+variant, the export's evidence, the archive; it lands FIRST; the oracle move's implementation opens after it (its task 1.1 reads the landed
+guard). LANES: `019da3ce` running; `3c88cc43` (both specs' author) idle until they land.
