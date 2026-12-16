@@ -38785,3 +38785,30 @@ too; (2) the banner is added after the asset names are hashed (`closeBundle`): a
 phantom report page view (analytics only); (4) the projects store does not dedupe `load()` in flight; (5) five MIT packages ship no licence
 file and the notice gives the identifier alone (the owner's call); with `semver` 7.8.5 (dev-only, MODERATE), the frame-rate probe, mermaid
 diagrams not rendering, and the image change HELD for the owner, all owned already.
+
+## Beat (15:16, Dec 16): THE OWNER's FOUR RULINGS ON THE IMAGES AND THE ORACLE; THE IMAGE FIX ROUND AND THE ORACLE SPEC OPENED; THE MICRO LANDED (PR #16, `main` `ad64bf40`); THE DOCS ARE NOT PUBLISHED (Pages never enabled; the README's link is dead)
+
+THE OWNER's WORDS (Dec 16, verbatim), asked four questions on the image change and the parity oracle; the owner answered \"1. yes\";
+the owner answered \"2. yes\"; the owner asked \"3. what is better? Both?\"; the owner answered \"4. yes\". Thereby: (1) the two server
+images MOVE to the Debian 13 base (pinned by digest); (2) the UI image moves to the nginx unprivileged 1.30 line; (3) health checks: the
+master's answer given (an in-image check is what `docker run`, Compose and Swarm use; Kubernetes ignores it and uses its own probes; BOTH,
+split by tool), applied as a HEALTHCHECK in all three images (the UI through busybox `wget` against a new `/healthz` location; the two
+server images, which have no shell, through a new `healthcheck` subcommand of the server binary) plus documented platform probes
+(liveness `/healthz`, readiness `/readyz`); (4) the vendored Allure Report MOVES with the components (its own change). THE LANES: the image
+fix round (`31ff1f7e`, in the author's clone at `c4a291e4`: the three bases, the health checks, the compose and docs, the change's spec
+updated, the proofs with `docker ps` healthy and six mutants; a focused re-check follows before the landing) and the oracle spec
+(`3c88cc43`, `spec-update-vendored-allure-report`: the target with the mapping evidence, the generators and the viewer's data contract,
+whose pixels re-baseline). THE MICRO `fix-micro-2026-12-16`: the lane's tip `94824d25` (the notice's preamble true and naming `elkjs`
+alone; seven comments; the delta's letter; the CodeQL paragraph; the third control); the review (`2f8c2ea1`, GLM-5.4, record
+`review-fix-micro-2026-12-16.prereview-glm54.md`): APPROVED-WITH-FOLDS (the letter is the law alone; its history stays in the archive,
+the ledger and the helper's comment: four verbatim-trivial folds applied `ad55b7bb`); the master's gates on the final tree green (5406
+passed; the build; the Go pin; the licence gate; lint 0 issues); archived `bfcba7e6`; PR #16: all four workflows green, MERGED as
+`ad64bf40` (tree equal to the PR tip's); the lane `824e30cb` archived at its landing, the reviewer at its verdict; the demo rebuilt and
+serving the corrected notice. `main`'s own full check on `372103c4` (the deep-link head) GREEN on all 21 jobs: the whole battery under
+Chromium 160 on a GitHub runner. THE DOCS: asked by the owner \"Is docu published to github?\": NO. The docs site (`docs-site/`, Docusaurus)
+is built as a CI gate and deployed to GitHub Pages by `release.yml`'s `docs` job for STABLE releases only (\"prerelease cuts do not churn
+the public site\"); GitHub Pages was never enabled on the repository (`has_pages: false`; the Pages API answers not found), and the README's
+Documentation link (`https://burgdev.github.io/testorama/`) returns GitHub's \"Site not found\". THE MASTER's RECOMMENDATION, awaiting the
+owner's word: (1) the owner enables Pages once (Settings, Pages, Source: GitHub Actions; the App cannot change repository settings);
+(2) a small change deploys the docs from `main` on every landing (the site tracks the edge images; stable releases keep deploying), which
+reverses the recorded stable-only ruling. QUEUED from this hour: a docs deploy change if the owner rules for it.
