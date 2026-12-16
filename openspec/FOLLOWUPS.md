@@ -38728,3 +38728,30 @@ untouched); STAGE B opened at the landing of the dependencies: merge `main`, the
 the visual policy (a rendering-only re-baseline as its own named commit, a UI review owed where pixels differ), the archive. LANES: `aa3c5740`
 running; `607a18b8` (the spec's author) idle until the change lands. THE IMAGE CHANGE stays HELD for the owner (the Debian 13 base, the nginx
 line, HEALTHCHECK), at `c4a291e4` with its seven folds.
+
+## Beat (13:35, Dec 16): THE DEEP-LINK CURE LANDED (PR #15, `main` `372103c4`); THE TRAIN OF DEC 16 COMPLETE (PR #14 AND #15); THE A19 BATCHED CLAUDE CONFIRMATION DISPATCHED
+
+THE IMPLEMENTATION (`aa3c5740`, two stages): the cure (`9c7e4d35`: `ProjectSpaceRedirect.vue`'s `onMounted` is a `watch` on `route.fullPath`,
+immediate, the record guard before and again after the listing await, params, query and hash read at fire time; one sentence in `routes.ts`;
+the resolver's template and style byte-identical), the unit pin `spaceRouting.spec.ts` (the cure 21 of 21; M1 the tip's own component, M2
+the fragment captured at setup, M3 no guard, M4 the guard before the await only: each red where the spec's table says), the two journey
+cells made deterministic with a held report chunk (tip build 0 of 15; cure build 30 of 30; 3 of 3 under the old runner), the Playwright
+move (`5454656f`: `@playwright/test ^1.66.0`; the lock's 16 lines are the family alone; `eslint-scope` left as `main` has it; the frozen
+install certifies), the battery twice under Chromium 160 (506 cells: 502 passed, 0 failed, 4 skipped, both runs), the controls green, the
+visual suites under 160 against the committed baselines (every screenshot cell passes at 0.001; `dev visual update` rewrote nothing: NO
+re-baseline), the browser isolated on one seed and one build (68 of 70 byte-identical; two views by corner anti-aliasing only). THE CODE
+REVIEW (`ab489c69`, GLM-5.4, record `code-review-fix-report-deeplink-selection-race.prereview-glm54.md`): APPROVED, no defect, no fold; its
+own mutations of the real component red on the pin's lines; a sequence neither the lane nor the spec reviewer had probed (away then back
+before the listing answers) lands correctly; no redirect where the tip issued none (the guard removes the tip's hijack); the hold is
+deterministic and not a widened deadline; the battery once more 502 / 0 / 4; A18: no UI review owed (the cure changes when a redirect is
+issued, not what renders); the archive byte-identical to the approved spec. QUEUED from the review: `pageViewRoute` ignores its failure
+argument (the cured sequence counts the report page view twice: pre-existing); the projects store does not dedupe `load()` in flight (one
+idempotent extra GET); a shared home for the hold helper. THE MASTER's LANDING: `main` (`ef2ef0e5`) merged in with 0 overlap; gates on the
+final tree (`31ec53ff`): `dev web test` 326 / 5406 passed, the build, the Go pin, `dev lint` 0 issues, validate 29 / 29, typos, vocab; PR #15
+(labels `type:bug`, `BUILD:docker`): all four workflows green; MERGED as `372103c4` (tree equal to the PR tip's); the lanes `aa3c5740` and
+`607a18b8` archived at the landing, the reviewer at its verdict; the demo rebuilt from `372103c4`. `main`'s own full check on `372103c4`
+(the whole battery under Chromium 160 on a GitHub runner) is running. THE A19 BATCHED CONFIRMATION of the train (PR #14 and PR #15) is
+dispatched in two fresh contexts: Opus (`065721d2`: logic, the master's rulings against the owner's standing words, honesty of the records,
+the residual risks) and Sonnet (`ec36326a`: the cure's four mutants on the real component, the notice's mutants, the gate's, the guard's
+controls and cells under 1.66, the code-reading of the watcher's edge cases). LANES: the two confirmations running; none parked; the image
+change stays HELD for the owner (the Debian 13 base, the nginx line, HEALTHCHECK) at `c4a291e4`.
