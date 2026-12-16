@@ -38755,3 +38755,33 @@ dispatched in two fresh contexts: Opus (`065721d2`: logic, the master's rulings 
 the residual risks) and Sonnet (`ec36326a`: the cure's four mutants on the real component, the notice's mutants, the gate's, the guard's
 controls and cells under 1.66, the code-reading of the watcher's edge cases). LANES: the two confirmations running; none parked; the image
 change stays HELD for the owner (the Debian 13 base, the nginx line, HEALTHCHECK) at `c4a291e4`.
+
+## Beat (13:52, Dec 16): THE TRAIN OF DEC 16 CONFIRMED BY CLAUDE (Opus CONFIRMED with three text corrections; Sonnet CONFIRMED, no defect); TWO PR BODIES CORRECTED; THE MICRO `fix-micro-2026-12-16` OPENED; RISKS QUEUED
+
+THE A19 BATCHED CONFIRMATION of PR #14 and PR #15 (records `train-confirmation-1216-opus.md`, `train-confirmation-1216-sonnet.md`).
+OPUS: CONFIRMED. The guard exempts exactly `net::ERR_ABORTED`: an HTTP status of 400 or more still counts, every other network error
+counts, and the app cancels on purpose (`LastRunsStrip.vue`, `live.ts`), so the law by failure kind is right; the cure issues no redirect the
+old code did not, except the late one after the user had left the short URL (the old bug, pinned), a second navigation onto the short URL
+while the first redirect pends (intended), two overlapping attempts to the same target (one extra projects request and one phantom page
+view), and a bare `/projects/` now waiting for the listing (same target, later); the notice OVER-COMPLIES (no `elkjs` code ships; the duty
+would be met if it ever did). EVERY MASTER RULING within the owner's words (\"No pre release\" governs GitHub pre-releases, not the stable
+npm release Playwright 1.66.0). THREE TEXT CORRECTIONS, none in code: PR #14's body stated the race as \"10 of 20 under the new browser,
+0 under the old\" (the standalone probe measured 9 of 20 and 15 of 20) and \"eight hand-copied guards\" (five swapped, three kept their
+collectors); PR #15's body stated \"10 of 20 under Chromium 160\" (15 by the lane, 11 by the reviewer's replay): BOTH BODIES CORRECTED by the
+master; the notice's preamble says the product \"bundles\" all 282 listed packages (the list is the production install tree; `elkjs` is
+installed, never bundled; Vite's own helpers are bundled and not listed). ONE POINT FOR THE OWNER (low): the preamble says every
+dual-licensed package is used under its non-GPL licence; the owner chose that for `elkjs` alone (the only such package today). SONNET:
+CONFIRMED: the cure's four mutants red on the real component at the pin's lines (`spaceRouting.spec.ts` 283 and 306 for M1, 285 for M2, 306
+for M3 and M4), none reddening a standing spec; the plugin off reds the Go pin (404), `elkjs` removed reds the pin and the unit cell, the
+gate's exception renamed reds the gate, unsorted and the banner off red the unit spec; both controls green under Playwright 1.66; the
+cured cells 5 of 5 each (80 passed, 0 failed); the code-reading's two nits (the un-awaited `router.replace` as before; the bare `!project`
+shape, unreachable: the exact record outranks the catch-all) need no fold; `dev lint` rc 0. THE MICRO `fix-micro-2026-12-16` (lane
+`824e30cb`, base `main` `5b706c7d`): the notice's preamble true and naming `elkjs` alone; `DEVELOPMENT.md` and the gate's reason (installed,
+reaches no built asset); five call-site comments; the `journey-battery` history clause limited to what the probe measured; the CodeQL
+paragraph (dismissed Dec 16); ONE positive control for the guard with its exact-match line. QUEUED, each its own change unless named:
+(1) the licence-gate exception is keyed on the NAME only: a future `elkjs` without the EPL arm would pass silently: check the licence string
+too; (2) the banner is added after the asset names are hashed (`closeBundle`): an edit to its text would ship new bytes under old
+`immutable` names: move it into the rollup (`renderChunk`); (3) `pageViewRoute` ignores its failure argument: the cured sequence counts one
+phantom report page view (analytics only); (4) the projects store does not dedupe `load()` in flight; (5) five MIT packages ship no licence
+file and the notice gives the identifier alone (the owner's call); with `semver` 7.8.5 (dev-only, MODERATE), the frame-rate probe, mermaid
+diagrams not rendering, and the image change HELD for the owner, all owned already.
