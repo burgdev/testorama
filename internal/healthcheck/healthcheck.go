@@ -68,7 +68,7 @@ const (
 	// line that dials nothing.
 	RoleEnv = "TESTORAMA_ROLES"
 
-	// DefaultTimeout bounds the one dial + GET. It sits under the images'
+	// DefaultTimeout bounds the GETs (one, or a wildcard bind's two). It sits under the images'
 	// HEALTHCHECK --timeout (5s), so the check exits with its own line
 	// before the runtime would kill it and log a bare "unhealthy".
 	DefaultTimeout = 3 * time.Second
@@ -119,7 +119,7 @@ func Command(ctx context.Context, prog string, args []string, target Target, std
 	fs := pflag.NewFlagSet("healthcheck", pflag.ContinueOnError)
 	fs.SetOutput(stderr)
 	addr := fs.String("addr", "", "listen address to probe (overrides "+ListenEnv+" and the config)")
-	timeout := fs.Duration("timeout", DefaultTimeout, "budget for the one dial + GET")
+	timeout := fs.Duration("timeout", DefaultTimeout, "budget for the GET (one, or both loopbacks of a wildcard bind)")
 	fs.Usage = commands.SubUsage(fs, prog+" healthcheck "+usage,
 		prog+" healthcheck",
 		prog+" healthcheck --addr 127.0.0.1:9000 --timeout 2s")

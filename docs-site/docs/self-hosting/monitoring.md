@@ -62,9 +62,9 @@ image's `HEALTHCHECK` runs the bare `testorama healthcheck`: a value
 given to `serve` as a flag (`serve --addr ADDR`) and a file pinned by
 `--config FILE` are the server's alone — repeat the flag on your own
 `HEALTHCHECK` (`testorama healthcheck --addr ADDR`, `testorama --config
-FILE healthcheck`) — and a `server.roles` edited in a discovered file is
-read by the server once at boot and by the check at every probe, so
-change the role with a restart.
+FILE healthcheck`) — and a `server.roles` edited in the file, discovered
+or pinned, is read by the server once at boot and by the check at every
+probe, so change the role with a restart.
 
 The built-in checks are **liveness only**. Readiness is the platform's
 probe, never the image's:

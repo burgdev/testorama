@@ -193,9 +193,11 @@ own URL, so the request's `Host` is the loopback actually dialled.
 **The lines.** The pass line names the loopback that answered — `GET
 http://127.0.0.1:8080/healthz 200` under a `[::]` bind: the operator
 reads that the IPv6 loopback did not answer. When no loopback answers,
-the failure names the LAST one asked: the same-family failure in the one
+the failure names every candidate actually asked, the LAST one asked last
+(the lane's decision, code-reviewed): the same-family failure in the one
 real case is "cannot assign requested address", a fact of the container;
-the other family's refusal names the listener's state.
+the other family's refusal names the listener's state; a listener reached
+and refusing the handshake (TLS, another certificate) keeps its own line.
 
 **The budget.** One `--timeout` covers both attempts (a loopback dial
 answers or fails at once); the second loopback is asked only while
