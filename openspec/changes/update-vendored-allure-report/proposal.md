@@ -111,23 +111,28 @@ oracle:
   the recorded fetch contract and the shell's `allureVersion` move together.
 - THE SHELL'S DEPENDENCIES ON THE BUILD: `ShellAssets` requires `main.js` and
   treats `main.css` as optional; the shell's CSP admits the viewer's embedded
-  fonts (`font-src 'self' data:`); the shell's fixed fragments are the
-  release's own (loader, base-URL script, options keys).
+  fonts (`font-src 'self' data:`) and gains the `sandbox` directive without
+  `allow-popups` (design §8); the shell's fixed fragments are the release's
+  own (loader, base-URL script, options keys), with a reduced-motion guard
+  of ours on the loader.
 - THE BRAND BINDING'S SELECTORS: the viewer's `brand.css` wins by
-  specificity, not by order (design §5) — its values do not change.
+  specificity, not by order (design §7) — its values do not change.
 - THE FETCH CONTRACT AND THE DATA CONTRACT: re-recorded and regenerated
-  against `allure@3.34.1`; the new `resolution-categories` widget answered
-  with no groups.
+  against `allure@3.34.1`; the new `resolution-categories` and `metrics`
+  widgets answered in the release's shape with no entries.
 - THE ORACLE-SIDE PINS: the minified-anatomy regexes of
   `runGlobalsParity.spec.ts` and `donutParity.spec.ts` re-pinned to the
   3.34.1 bundle with their FACTS unchanged; the sync-law pin reads the viewer
-  mirror's new selectors.
+  mirror's new selectors; an enumeration cell lists the mirror's unraised
+  rules.
 - THE ORACLE'S SCREENSHOTS: every `awesome*` capture is Allure's and is
-  re-captured, never compared as ours (design §9).
-- THE LICENCE INVENTORY: the mermaid feature embeds elkjs
-  (`EPL-2.0 OR GPL-3.0-or-later`), mermaid, cytoscape, dagre and KaTeX with
-  no notice file of their own in the release; `VENDORED.md` names them
-  (design §6).
+  re-captured, never compared as ours ("Whose pixels", below).
+- THE LICENCE INVENTORY AND ITS NOTICE: the mermaid feature embeds elkjs
+  0.9.3 (`EPL-2.0 OR GPL-3.0-or-later`), mermaid, cytoscape, dagre and
+  KaTeX with no notice file of their own in the release; a checked-in
+  inventory generates `VENDORED.md`'s licence table and a notice the binary
+  serves on every viewer mount; `licenses/epl-2.0.txt`, `NOTICE` item 1 and
+  the licence gate's third leg land with it (design §6).
 
 ## What does NOT change
 
@@ -139,8 +144,11 @@ oracle:
   report FORMAT as a 3.16.0 CLI wrote it for the IMPORT lane; they are not
   the viewer and do not move here.
 - THE COMPOSED TREE'S ONE ROW PER LEVEL: the oracle now compacts single-child
-  chains; ours does not — recorded as a difference (design §10), never
-  silently, and adopted only by a change of its own (pixels move).
+  chains; ours does not — recorded as a difference ("The re-baseline rule",
+  below), never silently, and adopted only by a change of its own (pixels
+  move).
+- THE DONUT'S SUCCESS RATE: ours keeps passed/total, floored — a RULING
+  (design §10), never a silent move.
 - THE DASHBOARDS' TWO RULINGS: their SHALLs stand; only the version they
   name becomes explicitly the version MEASURED, bound to the rule above.
 - THE MOUNT: `handleReportViewerRoot` still 301s the bare path onto the
@@ -149,40 +157,238 @@ oracle:
   the same-origin mount in `ReportViewer.vue`. No route, status code or
   auth order changes.
 
-## THE ONE RULING THIS SPEC ASKS THE OWNER TO CONFIRM
+## THE RULINGS THIS SPEC ASKS THE OWNER TO CONFIRM
 
 The owner admitted `elkjs` BY NAME under the EPL-2.0 arm on 2026-12-16 for
 the web app (the security spec's name-level exception). The vendored 3.34.1
-viewer embeds the same package, unmodified, in its Mermaid feature — 66 of
-the 116 files, 4.95 MiB of the 7.82 MiB tar — and that tree is scanned by
+viewer embeds the same package under ANOTHER RELEASE — elkjs 0.9.3, Allure's
+build of the npm package inside `plugin-awesome`'s tar (allure3 `v3.34.1`'s
+lockfile: `elkjs ^0.9.3`, mermaid 12.2.0), where the web app ships elkjs
+0.12.2 (mermaid 12.4.1; `web/pnpm-lock.yaml`) — in its Mermaid feature (66
+of the 116 files, 4.95 MiB of the 7.82 MiB tar), and that tree is scanned by
 NEITHER licence gate (`go-licenses` walks Go modules; the pnpm gate walks
 `web/`). DEFAULT TAKEN HERE: the whole build is vendored and the inventory
 rides the same ruling (design §6). If the owner scopes that ruling to the
 web app alone, the alternative is to PRUNE the `attachment-mermaid` feature
-from the vendored tree: no elkjs, 5.2 MiB less in the binary, and a Mermaid
+from the vendored tree: no elkjs, 4.95 MiB less in the binary, and a Mermaid
 attachment opened in the Awesome viewer 404s its chunks (our composed report
 renders it; the oracle then cannot). The master carries the answer to the
 implementer before task 1.1.
 
+Two more ride the same confirmation, each with its measurements below and
+its text in the design marked the owner's to confirm: THE TRACE OPENER
+(design §8) — the shell's policy gains the CSP `sandbox` directive without
+`allow-popups` (the master's default; OPTION B, the owner's: the host
+allowed by an opt-in configuration, off by default); THE HTML ATTACHMENT
+PREVIEW (design §9) — recorded as a deliberate difference, since it is
+already so today. THE DONUT'S SUCCESS RATE (design §10) is a ruling, not an
+ask: ours stays, and the queue entry "revisit the success-rate rule" holds
+the adoption.
+
+## The trace opener, measured (`fixpass/probes*.out`, `fixpass/probes/`)
+
+The 3.16.0 TIP build (`8102356a`, `./devtool build`), served on a private
+port with its pid recorded and stopped at the end; seeded through the
+public API with the review's rich fixture plus one attachment typed
+`application/vnd.allure.playwright-trace` (a 372-byte zip carrying a marked
+secret); driven headless (Playwright 1.66 from the worktree's
+`web/node_modules`, read-only). The same probes then on a 3.34.1 PROBE
+build — the 3.34.1 tree plus the spec's three fixes, built under the
+compile slot in a scratch clone (`fixpass/probe-fixes.diff`,
+`fixpass/probes5.out`, `probes6.out`).
+
+- TODAY'S POLICY DOES NOT BLOCK THE OPENER (T1, `probes.out`; M-C,
+  `probes5.out` at 3.34.1). On the click the popup opened
+  (`window.open("", "_blank")` → a window), navigated to
+  `https://trace.playwright.dev/` and the hosted viewer loaded: FOURTEEN
+  requests left the browser for that host at 3.16.0 — the document, its JS
+  and CSS bundles, a font, the logo, every one answered 200 — and FIFTEEN at
+  3.34.1. The expectation "it should be blocked" is not what the box does:
+  `connect-src 'self'` and `frame-src` govern fetches and frames, not a
+  popup navigation or a `postMessage`.
+- THE BLOB STEP DID NOT COMPLETE UNDER THE PROBE (T1c, T1d, T1e). A stub
+  document served AT the host's URL (no traffic to the host), carrying its
+  own `message` listener, received nothing in 8 s; the opener's own timers
+  fired on time (+1750 ms, +5000 ms); by the viewer's 1750 ms step its
+  popup handle read `closed`, so `t.closed || t.postMessage(…)`
+  short-circuited — a manual `postMessage` on that handle did not arrive
+  either, and Chromium's new headless behaved the same. The probes PROVE the
+  policy does not block the opener and PROVE nothing about the blob: the
+  handoff is the viewer's design, read in its code; whether a person's
+  browser completes it was not measured, and the design claims neither way.
+- THE POLICY THAT REACHES IT (T2, T3a, T3b, T3c at 3.16.0; M-C, M-C2 at
+  3.34.1 — the shell's CSP rewritten by response interception, no server
+  change): `sandbox allow-scripts allow-same-origin allow-forms
+  allow-downloads allow-modals allow-top-navigation-by-user-activation`,
+  no `allow-popups`. `window.open` returned null ("Blocked opening '' in a
+  new window because the request was made in a sandboxed frame whose
+  'allow-popups' permission is not set"), the viewer showed its OWN
+  popup-blocked dialog (`[data-testid=pw-trace-popup-blocked]`, a Retry and
+  a hint), ZERO requests reached the host, one page stayed; the result
+  opened (a click's fragment navigation), and a download started. Without
+  any top-navigation flag the result did NOT open (S2): the flag is
+  required. THE ONE VISIBLE COST: the footer's `target="_blank"` credit
+  link no longer opens a tab (T3c, M-C2: "Blocked opening
+  'https://allurereport.org/' in a new window…"; pages 1 → 2 on the tip,
+  1 → 1 under the sandbox).
+
+## The HTML attachment preview, measured
+
+The same run, the same attachment (`page.html`, 428 B: a heading, a
+paragraph, an inline script that would append "script ran: 2", an image),
+the same steps (the result, its Attachments tab, the row clicked); the pair
+`fixpass/probes/H1-baseline-page.png` (3.16.0) and
+`fixpass/probes/MB-3341-page.png` (3.34.1), beside the review's own
+`p10-pays_by_paypal-2.png`.
+
+| | 3.16.0 today (H1, `probes.out`) | 3.34.1 (M-B, `probes5.out`) |
+|---|---|---|
+| the frame | `sandbox="allow-same-origin"`, `src` a `blob:` URL | `sandbox="allow-scripts"`, `srcdoc` |
+| under our policy | the frame is REFUSED ("Framing 'blob:…' violates the following Content Security Policy directive: default-src 'self'… frame-src was not explicitly set, so default-src is used"): an EMPTY 150 px band | the document RENDERS ("Checkout page", "captured DOM", the image) in an 813×150 px frame |
+| the attachment's script | nothing runs — nothing renders | inert: no "script ran" line; "Executing inline script violates … script-src 'self' 'nonce-…'" logged |
+| the height | — | the document 166 px tall in a 150 px frame: it scrolls |
+| the bytes | `200 text/plain; charset=utf-8` (the XSS guard's downgrade) | fetched by the viewer, wrapped into the srcdoc |
+
+WHAT THIS SETTLES: the clipping is NOT new — today's preview shows nothing
+at all; the target's shows the content unsized (the release's inline resize
+helper refused). 3.34.1 is the better of the two, and neither runs the
+attachment's script.
+
+## The re-baseline rule (the parity specs, the dashboards, the tree)
+
+THE SOURCE-READING SPECS (vitest, read the vendored tree at test time):
+
+- `runGlobalsParity.spec.ts` reads every `.js` and pins minified anatomy.
+  Probed against the 3.34.1 bundle: five of nine regexes LOST — the tab
+  enum is an object literal now (`GlobalErrors:"globalErrors"`, plus a
+  `ResolutionCategories` tab), the error tab's badge and the attachment row
+  (`{link:{…},used:!0}, type:"attachment"`) are written differently. The
+  FACTS stand (the two tabs exist, errors badge FAILED, both group by
+  environment, honest empty states, rows through the attachment item): the
+  regexes re-pin, the facts do not move.
+- `donutParity.spec.ts` names the bundle by its hashed file (must read
+  `manifest.json`'s `main.js` instead) and pins literals: the ring geometry
+  survives verbatim (RE-PINNED); the ascending sort lost one parenthesis
+  (`.padAngle(.03).sortValues((e,t)=>e-t)`, RE-PINNED); the success-rate
+  floor and the ring-data construction are GONE. THE RULE: a pin whose FACT
+  the 3.34.1 bundle still carries re-pins to the new anatomy, no ruling
+  needed; a pin whose FACT the oracle moved becomes a RULING in the design
+  (§10) and a queue entry — never only a test header. THE RULING: the
+  3.34.1 oracle's success rate is passed over passed + failed + broken, no
+  floor ("Calculated from passed, failed, and broken tests. Skipped and
+  unknown tests are excluded."); ours keeps the 3.16.0 facts (passed over
+  total, floored to two decimals — `formatPassShare`) as a RECORDED
+  DIFFERENCE; adopting the oracle's formula is a change of its own (queued).
+  The ring's data construction is read once more at 3.34.1 and recorded the
+  same way.
+- `reportBackNavigation.spec.ts` cites the oracle's navigation law in its
+  header; the lane re-verifies the 3.34.1 navigation (push on open,
+  replace in-detail) and re-records the citation.
+- `auditFixCluster2.spec.ts`'s SYNC LAW pin re-baselines its selector match
+  to the viewer mirror's (design §7); its value comparisons stay.
+- THE ENUMERATION CELL (design §7): a vitest cell lists the mirror's
+  unraised rules and reds on an unlisted selector at the package's
+  specificity (M13).
+
+THE DASHBOARDS' TWO RULINGS (`web-ui-dashboards`): the lane re-measures
+the 3.34.1 oracle for a 100% stacked trend and for the History block's
+horizontal stacked bars. Unchanged: the handoff records it. Changed: the
+finding returns to the master (a change of the dashboards' own) — the
+deltas here already bind the version named to the rule.
+
+THE TREE: the oracle renders single-child chains as one row (`a > b`,
+allure3#1366, a render-side transform — `compactTreeGroups` in
+`web-awesome/src/utils/tree.ts`; the `tree.json` shape is unchanged); the
+composed tree keeps one row per level. RECORDED as a difference; adopting
+it is another change.
+
+## The acceptance: what a test pins (A4: behaviour, never mechanics)
+
+| # | the pin | where | reds when |
+|---|---|---|---|
+| P1 | `VendoredVersion` equals `web/package.json`'s web-components version; `VENDORED.md`, `golden-fetch-paths.json` and the shell's `allureVersion` name the same string | Go, reading both files | one moves alone |
+| P2 | `ShellAssets`: `main.js` required and served; `main.css` served when present, its absence no error | Go | the 3.34.1 manifest is rejected, or a `main.js` goes missing |
+| P3 | the shell equals the reference `index.html` byte for byte outside D1–D5 and the per-run values (the nonce attributes, the `brand.css` link and the reduced-motion block stripped from ours; the analytics block and the `window.allure` shim from the CLI's; the title text and the options values per-run; whitespace mirrored, never normalized); options keys and order equal | Go + the reference | a fragment or a key is stale |
+| P4 | the shell's CSP carries `font-src 'self' data:` and the `sandbox` directive without `allow-popups`; scripts stay `'self' 'nonce-…'` with no `unsafe-inline` | Go (`it_reports_test.go`) | the old `font-src`, a missing sandbox, `allow-popups`, or a widened script-src |
+| P5 | the brand binding survives the injected styles (design §7), the tree status bar's computed font-size 12px | a browser cell, both themes | the package's values win |
+| P6 | every recorded path is synthesized and valid JSON, same-origin only; `resolution-categories.json` answers `{"groups":[]}` and `metrics.json` `{"current":[],"history":[]}`; the vendored bytes name no host outside the fixture's recorded list (no fetch host at all) | Go (the golden contract) | a gap, a cross-origin path, an unrecorded host in the bytes |
+| P7 | ours match the regenerated reference under the deviation list | Go (conformance) | a counter or key drifts |
+| P8 | the inventory names every embedded library; the three pins (tree identity, presence markers, copyleft strings); the served notice names elkjs under its arm | Go; `just security licenses` | an unnamed marker, a changed tree, a notice without the entry |
+| P9 | the oracle-side web specs read the 3.34.1 bundle and hold their facts, or carry this change's ruling where the oracle's fact moved; the enumeration cell lists every unraised mirror rule | vitest | a fact moved without a ruling, the two brand.css files drift, an unraised selector outside the list |
+| P10 | the trace opener never leaves: the journey cell `trace-opener-never-leaves` clicks the trace action and reads no popup, no request off the origin, and the blocked dialog | a journey cell | a popup, a request to the host |
+
+P3's reference and P7's reference are the same regenerated report.
+
+## The mutants (each reds its named pin)
+
+| # | the mutant | reds | how it reads |
+|---|---|---|---|
+| M1 | `VendoredVersion` bumped, the golden fixture left at 3.16.0 | P1, P6 | two strings; the golden fixture's version guard fires |
+| M2 | `ShellAssets` demands `main.css` (the tip's own shape) | P2, P3 | the 3.34.1 tree fails to boot |
+| M3 | the loader or base-URL script left at the 3.16.0 text | P3 | the byte comparison fails on that fragment |
+| M4 | an analytics tag, or the `window.allure` shim, emitted | P3 | a byte outside D1–D5 |
+| M5 | `font-src 'self'` restored | P4 | the policy line differs (the browser shows a refused face only under M6 as well) |
+| M6 | `brand.css`'s selectors at the package's specificity | P5 | the package's indigo and font win |
+| M7 | the `resolution-categories.json` or the `metrics.json` case dropped | P6 | the recorded path answers `ErrUnavailable` (a 404 on every load for the metrics widget) |
+| M8 | a cross-origin path written into the recording | P6 | the same-origin assertion fires |
+| M9 | elkjs's row removed from the inventory | P8 | the presence marker org.eclipse.elk has no row; the served notice lacks the entry |
+| M10 | a value changed in the viewer mirror alone | P9 | the sync-law pin reds |
+| M11 | a new https:// host in the vendored bytes, the fixture's list unchanged | P6 | the host assertion fires |
+| M12 | a vendored file's bytes changed with the inventory untouched | P8 | the entry-bundle sha256 (or the byte total) differs |
+| M13 | a mirror rule left at the package's own specificity and absent from the recorded list | P9 | the unraised-selector cell reds |
+| M14 | `allow-popups` added to the sandbox, or the directive dropped | P10 | a popup opens; the host is requested |
+| M15 | the reduced-motion guard dropped from the shell's loader | P3 | the byte comparison fails on that block |
+
+A mutant that survives its pin is a finding against the pin (A9).
+
+## Whose pixels
+
+| rig | cell | whose pixels | this change |
+|---|---|---|---|
+| `capture-pairs.mjs` | `report-awesome-*` | Allure's | re-captured; the pair says "the oracle moved" |
+| `parity-capture.mjs` | `awesome`, `awesome-selected`, `awesome-v3*` | Allure's | same |
+| `meta-tab-capture.mjs` | `awesome-meta-*` | Allure's | same |
+| every rig's OUR partner (`report-ours`, the key views, the styleguide) | ours | **byte-identical**; a differing baseline is a defect, never re-baselined |
+| `a11y.vis.ts` `audit-report-compare-light` | our page, Allure's iframe | a finding inside the iframe is Allure's and is recorded; ours stays clean |
+| the shell's loading state | the release's loader, served by our shell | Allure's; moves with the release; shot as a before/after pair, the spinner at rest under `prefers-reduced-motion: reduce` in the after |
+| the HTML attachment preview | the attachment's document inside Allure's frame | Allure's frame, uploaded content within; the pair is above |
+
+`.parity/` is gitignored: the pairs are review evidence, never committed.
+
 ## Queued (returned to the master, not absorbed — A16)
 
+- REVISIT THE SUCCESS-RATE RULE (allure3#937): the 3.34.1 oracle counts
+  passed over passed + failed + broken with no floor; ours stays
+  passed/total, floored (design §10). Adopting the oracle's formula moves
+  our pixels — its own change, with its spec and UI review.
+- THE PREVIEW'S HEIGHT: (a) a sized wrapper of ours, or a nonce'd injection
+  for the release's resize helper alone; (b) the preview from its own origin
+  with its own CSP, as Allure does (design §9) — its own change.
 - PROJECTING VERDICTS INTO RESOLUTIONS: Testorama's verdicts and resolution
   policies are not yet written into Allure's resolution groups; the widget
-  answers with no groups (design §4). A product change of its own.
+  answers with no groups (design §5). A product change of its own.
 - THE COMPOSED TREE'S COMPACTION (allure3#1366): adopting the oracle's
   single-child compaction moves our pixels — its own change, with its spec
   and UI review.
-- THE DASHBOARDS' TWO RULINGS RE-MEASURED: this change re-measures the 3.34.1
-  oracle's trend forms and History block (design §9); a changed anatomy
-  returns as a finding, never as a fold here.
+- THE DASHBOARDS' TWO RULINGS RE-MEASURED ("The re-baseline rule", above):
+  a changed anatomy returns as a finding, never as a fold here.
 - THE IMPORT LANE'S 3.34.1 FIXTURES: a report the 3.34.1 CLI writes, as
   `importfmt` testdata, is the import reader's to add.
 - `SECURITY.md`'s scope line (the vendored viewer bundles out of scope for
   advisories) is a policy statement; it is not this change's to move.
+- PRE-EXISTING, NOTED BY THE REVIEW AND THE FIX PASS (outside this spec):
+  `AssetNames` lists `VENDORED.md`, so the offline export copies it into
+  every exported report (true at 3.16.0 too); a video attachment's `blob:`
+  `<video src>` is refused by `media-src`'s fallback to `default-src
+  'self'` (same code at 3.16.0; no fixture carries a video); a download's
+  filename is the bare blob hash, not the attachment's name (measured at
+  both versions, `probes.out` T3c, `probes5.out` M-C); the keyboard-
+  shortcuts dialog's React duplicate-key console error is Allure's own.
 
 ## The gates this spec owes (evidence under `/home/tobias/.tmp-ci/oracle-spec-logs/`)
 
 The rooted assembler `build-deltas.py --check --root` rc 0, 0 lost words;
 `openspec validate update-vendored-allure-report --strict`;
 `bash scripts/check-vocabulary.sh`; `./devtool typos` — recorded in
-`tasks.md` and the lane's `HANDOFF-spec.txt`.
+`tasks.md` and the lane's `HANDOFF-spec.txt`. The fix pass re-ran every one
+(`fixpass/gate-*.log`).
