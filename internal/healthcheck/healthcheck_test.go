@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -71,8 +72,9 @@ func TestTargetURL(t *testing.T) {
 }
 
 // TestCheckPassesOnlyOn200: the verdict is 200 and nothing else — a
-// redirect, a 204 and a 503 all read as "not healthy"; the one request
-// is a GET to /healthz.
+// 204, a 301 without a Location and a 503 all read as "not healthy" (a
+// redirect that CAN be followed is TestCheckFailures/redirect_with_a_Location);
+// the one request is a GET to /healthz.
 func TestCheckPassesOnlyOn200(t *testing.T) {
 	for _, status := range []int{http.StatusOK, http.StatusNoContent, http.StatusMovedPermanently, http.StatusServiceUnavailable} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
@@ -136,6 +138,33 @@ func TestCheckFailures(t *testing.T) {
 		err := Check(context.Background(), Target{Addr: "0.0.0.0:" + portOf(t, srv)}, 2*time.Second)
 		if err == nil {
 			t.Fatal("plain HTTP against a TLS listener passed, want the handshake failure")
+		}
+	})
+	t.Run("redirect with a Location", func(t *testing.T) {
+		// The listener's FIRST answer is the verdict: a 302 that points at
+		// a healthy path must read as "302", never be chased. The client's
+		// default policy would follow it and read 200 after TWO requests.
+		var mu sync.Mutex
+		var paths []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			paths = append(paths, r.URL.Path)
+			mu.Unlock()
+			if r.URL.Path == Path {
+				http.Redirect(w, r, "/somewhere-else", http.StatusFound)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer srv.Close()
+		err := Check(context.Background(), Target{Addr: "0.0.0.0:" + portOf(t, srv)}, 2*time.Second)
+		if err == nil || !strings.Contains(err.Error(), "302") {
+			t.Fatalf("a 302 with a Location to a healthy path: err = %v, want the failure naming 302", err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if len(paths) != 1 || paths[0] != Path {
+			t.Fatalf("the listener saw %d request(s) %v, want exactly one GET to %s", len(paths), paths, Path)
 		}
 	})
 }

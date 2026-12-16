@@ -25,16 +25,21 @@ multi-arch index digest — SHALL remain on the target platform with zero
 `USER`, `EXPOSE`, `HEALTHCHECK` — only, including `COPY --chmod=0755`
 for `docker/ui-init.sh` and copying the validated configs from
 `nginx-check` so BuildKit always executes the `nginx -t` ship-check).
-Each of the three images SHALL carry a `HEALTHCHECK`: the two server
-images run the binary's own `healthcheck` subcommand (one GET to the
-listener `serve` binds, at `/healthz`; exit 0 on 200, 1 otherwise — the
-shell-less image has no curl), the UI image runs busybox `wget` against
-its own `location = /healthz` (200, a short body, `no-store`, in both
-nginx variants); the start period SHALL cover a server that binds in
-under two seconds, probed every second inside it; the check is a
-liveness check only (`/readyz` is the platform's readiness probe);
-`docker run`, Compose and Swarm run it, Kubernetes ignores it and points
-its own probes at the same endpoints. Every CI multi-arch docker build job SHALL carry
+Each of the three images SHALL carry a `HEALTHCHECK`. The two server
+images' check SHALL run the binary's own `healthcheck` subcommand — one
+GET to the listener `serve` binds, at `/healthz`, the first answer being
+the verdict (a redirect is not followed); exit 0 on a 200, exit 1 on any
+other outcome of the probe, exit 2 on a usage error; the shell-less
+image has no curl. The UI image's check SHALL run busybox `wget` against
+its own `location = /healthz` — `200` with the body `ok` and
+`Cache-Control: no-store`, in both nginx variants. The start period
+SHALL cover a server that binds in under two seconds, probed every
+second inside it. The check SHALL be a liveness check only: `/readyz`
+is the platform's readiness probe, never the image's check. `docker
+run`, Compose and Swarm run the image's `HEALTHCHECK`; Kubernetes
+ignores it and dials its own liveness probe at `/healthz` and its own
+readiness probe at `/readyz` — the self-hosting documentation states
+both. Every CI multi-arch docker build job SHALL carry
 an explicit `timeout-minutes` derived from measured native multi-arch
 build time times a named safety margin rather than the 360-minute
 GitHub Actions default: `timeout-minutes: 45` on `.github/workflows/docker.yml`'s
@@ -80,7 +85,8 @@ GitHub Actions default: `timeout-minutes: 45` on `.github/workflows/docker.yml`'
 - **THEN** `docker ps` reports `(healthy)` within the start period (the
   server binds in under two seconds) and `docker inspect` shows each
   image's `HEALTHCHECK` configuration; `testorama healthcheck` and
-  `testo-server healthcheck` exit 0 on a 200 from `/healthz` and 1
-  otherwise; a check that cannot reach its listener — a dead port, a
-  UI image whose `/healthz` location is gone (the SPA fallback must not
-  answer for it) — turns its container `(unhealthy)`
+  `testo-server healthcheck` exit 0 on a 200 from `/healthz`, 1 on any
+  other answer of the listener (a 503, a redirect, a refused dial) and
+  2 on a usage error; a check that cannot reach its listener — a dead
+  port, a UI image whose `/healthz` location is gone (the SPA fallback
+  must not answer for it) — turns its container `(unhealthy)`

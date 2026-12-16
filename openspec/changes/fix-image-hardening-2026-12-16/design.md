@@ -66,9 +66,12 @@ letter forbids. The binary is already there and already speaks HTTP.
 **One helper, two binaries** (`internal/healthcheck`, stdlib plus
 `internal/commands`' flag usage, so the serverless closure guard stays
 green): `Command(ctx, prog, args, Target, stdout, stderr)` returns nil on
-a 200 (exit 0), an error otherwise (exit 1), a `commands.UsageError` on
-a flag problem (exit 2). The two mains differ only in how they resolve
-the listen address, because their `serve`s already do:
+a 200 (exit 0), an error on any other outcome of the probe (exit 1), a
+`commands.UsageError` on a flag problem (exit 2). The dial is one GET and
+the first answer is its verdict — a redirect is not followed (the client
+refuses with `http.ErrUseLastResponse`; a 3xx carrying a `Location` reads
+as that 3xx, after exactly one request). The two mains differ only in how
+they resolve the listen address, because their `serve`s already do:
 
 - the fat binary: `config.FromEnv()` — `testorama.toml`, then
   `TESTORAMA_ADDR`, then the config default; the listener's TLS posture

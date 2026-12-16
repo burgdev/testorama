@@ -27,8 +27,8 @@ pinned digest, amd64 and arm64 — exactly the four DLAs, installed
 
 The first round queued three rulings and recorded its options; the
 master put them to the owner on Dec 16 and relayed the answers. The
-owner's rulings, carried verbatim: "1. yes", "2. yes", "3. what is better?
-Both?", "4. yes". Applied as:
+owner's rulings, carried verbatim: "1. yes", "2. yes",
+"3. what is better? Both?", "4. yes". Applied as:
 
 1. **Ruling 1 — the server base: the debian13 move.** Both server images
    move to `gcr.io/distroless/static-debian13:nonroot`, pinned by digest
@@ -278,8 +278,9 @@ repository's and is re-resolved, not upgraded in place.
   bind is dialed through the loopback of its own family — `0.0.0.0` →
   `127.0.0.1`, `::` → `::1`; the config default `127.0.0.1:0` is refused
   with the knob named: a kernel-picked port cannot be probed),
-  `Check(ctx, target, timeout)` (one GET; no proxy from the environment;
-  no kept connection; nil on 200) and `Command(ctx, prog, args, target,
+  `Check(ctx, target, timeout)` (one GET — the first answer is the verdict,
+  a redirect is not followed; no proxy from the environment; no kept
+  connection; nil on 200) and `Command(ctx, prog, args, target,
   stdout, stderr)` — the whole subcommand: `--addr` repeats a
   `serve --addr` value, `--timeout` bounds the dial (default 3 s), help
   exits 0, a flag problem is a usage error (exit 2), a pass prints one
@@ -382,7 +383,7 @@ Retries 3` on each):
 
 The committed-tree re-run (the images rebuilt from the commit), the six
 mutants, the scans and the gates are the handoff's record
-(`proof-commit2-*`, `mutants-*`, `scans-r2/` under the logs folder).
+(`proof-r2commit-*`, `mutants-r2commit.txt`, `scans-r2/` under the logs folder).
 
 ## Queue notes (named, never dropped)
 

@@ -43,6 +43,15 @@ func TestSrvHealthcheckArm(t *testing.T) {
 		t.Fatalf("TESTORAMA_ADDR over PORT: exit %d, want 0", code)
 	}
 
+	// --addr (the `serve --addr` spelling, repeated on the check) reaches
+	// the shared command THROUGH THIS FLAVOR'S ARM: with PORT and
+	// TESTORAMA_ADDR both empty it alone names the listener, dialed
+	// through loopback.
+	out, _, code = runSrv(t, []string{"PORT=", "TESTORAMA_ADDR="}, "healthcheck", "--addr", "0.0.0.0:"+port)
+	if code != 0 || !strings.Contains(out, "http://127.0.0.1:"+port+"/healthz") {
+		t.Fatalf("--addr: exit %d, stdout %q (want exit 0, the pass line naming the dialed address)", code, out)
+	}
+
 	// Neither set: the config default is a kernel-picked port — exit 1
 	// naming the knob, never a silent 0.
 	_, errb, code = runSrv(t, []string{"PORT=", "TESTORAMA_ADDR="}, "healthcheck")

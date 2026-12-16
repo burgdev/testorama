@@ -147,7 +147,15 @@ func Check(ctx context.Context, target Target, timeout time.Duration) error {
 		}
 	}
 	defer tr.CloseIdleConnections()
-	client := &http.Client{Transport: tr, Timeout: timeout}
+	// One GET is the law: the first answer is the verdict, and a redirect
+	// is not followed. Without CheckRedirect the client's default policy
+	// chases a 3xx that carries a Location with a second GET, and that
+	// other path's status would decide the container's health.
+	client := &http.Client{
+		Transport:     tr,
+		Timeout:       timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return fmt.Errorf("healthcheck: %s: %w", u, err)
