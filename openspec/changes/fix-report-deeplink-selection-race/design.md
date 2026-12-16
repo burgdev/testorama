@@ -159,9 +159,11 @@ mutant: the code review runs the four by mutation (A9).
   the two batteries prove whichever tree the move lands on.
 - The visual suites and the web unit gates run as every web landing's do
   (`token-lint.sh`, the LAW specs, `reportTypeFloor.spec.ts`). The move
-  touches no source pixel — the empty diff under `web/src` apart from the
-  resolver is the A18 proof of the CURE — but the browser build changes the
-  renderer: the 70 visual baselines were captured under Chromium 1248 (the
+  touches no source pixel — the CURE's A18 proof is the diff under
+  `web/src` of tasks 1.3: the resolver, its `<template>` and `<style>`
+  blocks byte-identical, and one comment line in `routes.ts`, nothing
+  else — but the browser build changes the renderer: the 70 visual
+  baselines were captured under Chromium 1248 (the
   0.001 pixel threshold) and may differ under 160 by rendering alone. The
   implementer runs the visual suites under 160 BEFORE re-baselining anything
   and records every differing baseline as a before (1248) / after (160) pair
@@ -215,8 +217,9 @@ as that other window, not this one.
 - Overlapping fires: bounded by vue-router's supersession; the last route
   wins; each fire issues at most one replace.
 - No pixel moves: the resolver's template is untouched; A18's proof is the
-  empty diff under `web/src` apart from the one file, and that file's
-  template block byte-identical.
+  diff under `web/src` naming exactly two files (tasks 1.3) — the resolver,
+  its `<template>` and `<style>` blocks byte-identical, and the record's
+  one comment line in `routes.ts`.
 
 ## 10. The zone
 
@@ -224,7 +227,10 @@ as that other window, not this one.
 comment); `web/src/router/routes.ts` (the record's comment, a doc line);
 `web/tests/journey/helpers.ts` (`appReady`'s doc comment, a doc line);
 `web/tests/spaceRouting.spec.ts` (P1); `web/package.json`,
-`web/pnpm-lock.yaml` (the move); the journey cells only if the
-implementer adds the deterministic mechanics the pin requires — the two
-cells' assertions do not change. Out of the zone: `TestRunReportView.vue`
-and every other `web/src` file.
+`web/pnpm-lock.yaml` (the move); the visual baselines
+(`web/tests/visual/__screenshots__/*-snapshots/*.png`) only where a
+before/after pair differs by rendering alone — the re-baseline's own named
+commit, its UI review owed where pixels differ (§6); the journey cells
+only if the implementer adds the deterministic mechanics the pin requires
+— the two cells' assertions do not change. Out of the zone:
+`TestRunReportView.vue` and every other `web/src` file.
