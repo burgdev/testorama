@@ -346,7 +346,10 @@ rebuild (its `labeled` event fires the workflow again).
   `(unhealthy)`. The two server images run the binary itself —
   `testorama healthcheck` / `testo-server healthcheck`
   (`internal/healthcheck`: one GET to the configured listener's
-  `/healthz`, exit 0 on 200, 1 otherwise; distroless has no curl); the
+  `/healthz`, exit 0 on 200, 1 otherwise; a role that binds no HTTP
+  listener (`TESTORAMA_ROLES=worker`) exits 0 without a dial; a
+  wildcard address asks the loopback of its own family, then the
+  other's; distroless has no curl); the
   UI image runs busybox `wget` against its own `location = /healthz`
   (both nginx variants; the body must read `ok`, so a missing location
   cannot hide behind the SPA fallback). Liveness only: `/readyz` is the
