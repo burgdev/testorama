@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/burgdev/testorama/internal/reports"
 )
 
 // TestExportWritesStaticReport: boot → export → every golden data file,
@@ -51,8 +53,14 @@ func TestExportWritesStaticReport(t *testing.T) {
 	// export is served without our CSP header).
 	js, css := shellEntryPoints(t)
 	assertExportOpenGuard(t, string(idx), js)
-	// the vendored shell's entrypoints resolve through the manifest
-	for _, a := range []string{js, css, "brand.css"} {
+	// the vendored shell's entrypoints resolve through the manifest: main.js
+	// is required, main.css optional (the 3.34.1 manifest carries none — its
+	// CSS is injected at run time), brand.css is ours.
+	shellAssets := []string{js, "brand.css"}
+	if css != "" {
+		shellAssets = append(shellAssets, css)
+	}
+	for _, a := range shellAssets {
 		if _, err := os.Stat(filepath.Join(dst, a)); err != nil {
 			t.Errorf("export missing shell asset %s: %v", a, err)
 		}
@@ -289,6 +297,51 @@ func TestParseI64GarbageIsZero(t *testing.T) {
 	for in, want := range map[string]int64{"": 0, " 7 ": 7, "v3": 0, "12x": 12, "-4": -4} {
 		if got := parseI64(in); got != want {
 			t.Errorf("parseI64(%q) = %d, want %d", in, got, want)
+		}
+	}
+}
+
+// TestExportDataFilesMatchGoldenContract pins the export's dataFiles list
+// against the golden fetch contract (openspec update-vendored-allure-report,
+// design §5 — THE EXPORT LIST): every concrete path the recording names is
+// written by the offline export and nothing else — the two cannot drift
+// again (the 3.16.0 list duplicated the synthesizer's set by hand). The
+// parametrized paths ({id}) are enumerated from the snapshot by the export
+// itself and are not the list's.
+func TestExportDataFilesMatchGoldenContract(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(filepath.Join("..", "reports", "testdata", "golden-fetch-paths.json")) //nolint:gosec // G304: the test's own repository: the golden fetch contract read by its constant path
+	if err != nil {
+		t.Fatalf("golden fixture: %v", err)
+	}
+	var golden struct {
+		VendoredVersion string `json:"vendored_version"`
+		DataPaths       []struct {
+			Path string `json:"path"`
+		} `json:"data_paths"`
+	}
+	if err := json.Unmarshal(raw, &golden); err != nil {
+		t.Fatal(err)
+	}
+	if golden.VendoredVersion != reports.VendoredVersion {
+		t.Fatalf("the golden fixture records %q, the vendored build is %q", golden.VendoredVersion, reports.VendoredVersion)
+	}
+	listed := map[string]bool{}
+	for _, p := range dataFiles {
+		listed[p] = true
+	}
+	for _, dp := range golden.DataPaths {
+		if strings.Contains(dp.Path, "{id}") {
+			continue
+		}
+		if !listed[dp.Path] {
+			t.Errorf("the recording names %s; the export's dataFiles does not — the offline export would not write it", dp.Path)
+		}
+		listed[dp.Path] = false
+	}
+	for p, still := range listed {
+		if still {
+			t.Errorf("the export's dataFiles writes %s, which the recording does not name", p)
 		}
 	}
 }

@@ -1,11 +1,24 @@
 // History-view synthesis tests (user-reported fix "Unknown date" +
 // data/history-trend.json): per-test history entries must carry the time
-// fields the vendored viewer's History tab derives dates from (verified
-// against @allurereport/web-awesome 3.16.0 TrHistoryItem.getDate: stop
-// first, then start+duration, else "Unknown date"), and the mount must
-// serve data/history-trend.json in the Allure-2 trend-point shape
-// (buildOrder / reportName / statistic{...} / time{start,stop,duration})
-// from the same policy-filtered prior runs the dynamics chart reads.
+// fields the vendored viewer's History tab derives dates from, and the
+// mount must serve data/history-trend.json in the Allure-2 trend-point
+// shape (buildOrder / reportName / statistic{...} / time{start,stop,
+// duration}) from the same policy-filtered prior runs the dynamics chart
+// reads.
+//
+// THE CITATION, re-read at the 3.34.1 re-vendor (openspec
+// update-vendored-allure-report task 4.5): the history item is the
+// component behind `data-testid="test-result-history-item"` in the vendored
+// app bundle (the 3.16.0 build named it TrHistoryItem); its date rule is
+// unchanged — `{stop, duration, start} => stop ? date(stop) : start &&
+// duration ? date(start + duration) : undefined`, and `undefined` renders
+// the `trHistory/unknown-date` string. The release changed history's KEY
+// and ORDER around it (allure3#903: the retry hash, which our history
+// synthesis keys on the raw adapter id instead — conformanceDeviations
+// ["history-id"]; allure3#1034: the history array OLDEST FIRST, which the
+// 3.34.1 viewer renders as given — our synthesized history walks the
+// store's newest-first rows backwards since the re-vendor). The pinned
+// fields stand: a change is a finding.
 package reports_test
 
 import (
@@ -157,6 +170,49 @@ func TestHistoryEntriesRenderDates(t *testing.T) {
 	}
 	if got, _ := entry["stop"].(float64); int64(got) != created {
 		t.Errorf("fallback history entry stop = %v, want the fallback start itself %d (no duration on a timestamp-less result)", entry["stop"], created)
+	}
+}
+
+// TestHistoryEntriesOldestFirst pins the history array's ORDER at the
+// 3.34.1 re-vendor: the release writes the history oldest first (allure3
+// #1034) and its viewer renders the array as given — the store loads a
+// case's prior runs newest first, so the synthesizer walks them backwards.
+// Mutant: the forward walk (the 3.16.0 shape) reds here.
+func TestHistoryEntriesOldestFirst(t *testing.T) {
+	t.Parallel()
+	e := newReportEnv(t)
+	older := e.seed("historder", "older", "main", false)
+	e.touchCreated(older, time.Now().Add(-2*time.Hour).UnixMilli())
+	newer := e.seed("historder", "newer", "main", false)
+	e.touchCreated(newer, time.Now().Add(-1*time.Hour).UnixMilli())
+	cur := e.seed("historder", "cur", "main", false)
+	e.touchCreated(cur, time.Now().UnixMilli())
+	snap := e.build(cur)
+	var loginID string
+	for i := range snap.Latest {
+		if snap.Latest[i].Name == "user can log in" {
+			loginID = snap.Latest[i].ID
+		}
+	}
+	if loginID == "" {
+		t.Fatal("login case not found in the current run")
+	}
+	data, err := snap.Data("data/test-results/" + loginID + ".json")
+	if err != nil {
+		t.Fatalf("result detail: %v", err)
+	}
+	var detail struct {
+		History []map[string]any `json:"history"`
+	}
+	if err := json.Unmarshal(data, &detail); err != nil {
+		t.Fatalf("parse detail: %v", err)
+	}
+	var ids []string
+	for _, h := range detail.History {
+		ids = append(ids, fmt.Sprint(h["id"]))
+	}
+	if len(ids) != 2 || ids[0] != older || ids[1] != newer {
+		t.Errorf("history order = %v, want oldest first [%s %s]", ids, older, newer)
 	}
 }
 

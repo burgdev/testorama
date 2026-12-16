@@ -60,11 +60,12 @@ func TestExportShellBreakoutFree(t *testing.T) {
 	if strings.Contains(page, "</script><script>alert(") {
 		t.Fatalf("script breakout present in the exported index.html")
 	}
-	// The uploader values ride ESCAPED (the \u003c form) — visible as
+	// The uploader values ride ESCAPED (the \u003C form — the release's own
+	// stringifyForInlineScript, the shell mirror's escaping) — visible as
 	// data to the viewer, inert as markup. build.name wins the executor
 	// slot (firstNonEmpty in Export), so the buildName payload is the one
 	// that must appear escaped.
-	if !strings.Contains(page, `\u003c/script\u003e\u003cscript\u003ealert(2)\u003c/script\u003e`) {
+	if !strings.Contains(page, `\u003C/script\u003E\u003Cscript\u003Ealert(2)\u003C/script\u003E`) {
 		t.Fatalf("executor value must appear in its JSON-escaped form:\n%s", page)
 	}
 	// And the exported shell carries no nonce (the offline shape) — the

@@ -43,6 +43,10 @@ var dataFiles = []string{
 	"widgets/variables.json",
 	"widgets/timeline.json",
 	"widgets/pie_chart.json",
+	"widgets/resolution-categories.json",
+	"widgets/metrics.json",
+	"widgets/search-index.json",
+	"widgets/tree.json",
 	"widgets/default/tree.json",
 	"widgets/default/statistic.json",
 	"widgets/default/search-index.json",
@@ -50,6 +54,7 @@ var dataFiles = []string{
 	"widgets/default/categories.json",
 	"widgets/default/variables.json",
 	"widgets/default/pie_chart.json",
+	"widgets/default/resolution-categories.json",
 	"data/history-trend.json",
 }
 
@@ -137,8 +142,12 @@ func (s *Scratch) Export(ctx context.Context, dst string) error {
 		}
 	}
 	// 5. per-result documents (every attempt, retries included) and the
-	// env-group documents the result details reference.
-	cases := map[string]bool{}
+	// env-group documents the result details reference — under the 3.34.1
+	// address (the result's retryHash, `<testCaseHash>.<parametersHash>`:
+	// what the viewer asks data/test-env-groups/ for) and under the bare
+	// case id (the 3.16.0 viewer's `testCase.id` form; the mount answers
+	// both).
+	envGroups := map[string]bool{}
 	for i := range snap.Results {
 		r := &snap.Results[i]
 		if data, derr := snap.Data("data/test-results/" + r.ID + ".json"); derr == nil {
@@ -146,10 +155,16 @@ func (s *Scratch) Export(ctx context.Context, dst string) error {
 				return err
 			}
 		}
-		if r.CaseID != "" && !cases[r.CaseID] {
-			cases[r.CaseID] = true
-			if data, derr := snap.Data("data/test-env-groups/" + r.CaseID + ".json"); derr == nil {
-				if err := w.write("data/test-env-groups/"+r.CaseID+".json", data); err != nil {
+		if r.CaseID == "" {
+			continue
+		}
+		for _, name := range []string{reports.RetryHash(r), r.CaseID} {
+			if envGroups[name] {
+				continue
+			}
+			envGroups[name] = true
+			if data, derr := snap.Data("data/test-env-groups/" + name + ".json"); derr == nil {
+				if err := w.write("data/test-env-groups/"+name+".json", data); err != nil {
 					return err
 				}
 			}

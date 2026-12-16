@@ -103,6 +103,18 @@ being later. The rules left at the package's specificity are a recorded
 list. Its VALUES stay the synced copy of `web/src/styles/brand.css` (the
 sync law); its selectors are the mount's own.
 
+THE EMBEDDED REPORT SHALL NOT, BY AN ACTION OF ITS OWN, HAND AN
+ATTACHMENT'S BYTES TO A PAGE OUTSIDE THE INSTANCE'S ORIGIN. To that end
+every shell that boots the viewer — the served mount's and the offline
+export's `index.html` alike — carries a guard on the shell's own
+`window.open`, written before the viewer's bundle. An open whose
+destination is empty or names the host `trace.playwright.dev` returns null.
+Every other open, every link and every download of the viewer is untouched.
+The Playwright trace opener, which on a click would open
+`trace.playwright.dev` in a new window and hand it a trace attachment's
+blob, is refused by it. The viewer then shows its own popup-blocked dialog.
+The app shell keeps its own policy.
+
 #### Scenario: Open embedded report
 - **WHEN** a user opens the Report tab of a test run that has results
 - **THEN** the vendored Awesome viewer renders inside the app with correct widgets, test
@@ -146,6 +158,12 @@ sync law); its selectors are the mount's own.
   and the tree status bar's computed font-size is 12px; with the brand
   stylesheet restored to the package's own specificity the package's
   values win and the read fails
+
+#### Scenario: The trace action opens no popup
+- **WHEN** a reader clicks the Playwright trace action of an attachment
+  typed `application/vnd.allure.playwright-trace` in the Awesome mount
+- **THEN** no popup opens, no request leaves the instance's origin, and the
+  viewer shows its own popup-blocked dialog
 
 ### Requirement: Golden fetch contract
 Each vendored Awesome build SHALL be covered by a recorded fetch-contract fixture; the

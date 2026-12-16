@@ -1,34 +1,226 @@
 {
-  "vendored_version": "3.16.0",
-  "recorded_at": "2026-10-31",
-  "method": "Headless chromium (chrome-devtools CDP) click-through of the vendored build against a real `allure@3.16.0 generate` report built from internal/ingest/testdata/allure2: initial load, tree expand, test-result detail (latest + retry), history/attachments tabs, attachment preview, search, graphs, timeline, categories, quality-gate / global-attachments / global-errors nav tabs. Every fetched path recorded, testrun-specific ids normalized to {id}. Re-record on every re-vendor (vendor/awesome/VENDORED.md checklist, step 2). The 3.16.0 click-through set does NOT include data/history-trend.json (verified again at fix time: bundle grep + live click-through of graphs/history) — that path is pinned from a user-reported 404 (an Allure-2-style consumer against the mount) and is served as a defensive synthesized contract file.",
-  "shell_assets": "Not listed: the shell's JS/CSS/font assets are content-hashed webpack outputs enumerated from the vendored manifest.json at test time (the contract test walks the vendored directory instead). index.html itself is synthesized per test run (internal/reports/shell.go) — deliberately WITHOUT the CLI template's Google Analytics tags.",
+  "vendored_version": "3.34.1",
+  "recorded_at": "2026-12-16",
+  "method": "Headless chromium (Playwright 1.66) click-through of the 3.34.1 build, served over a real `allure@3.34.1 generate` report of internal/ingest/testdata/allure2 with the WHOLE vendored build beside it (the CLI prunes the static files to the 34 its report needs — byte-identical to the vendored ones; the vendored 116 are served). Every fetched path recorded with its step: the Results root and its sections (charts, timeline, metrics), the root tabs (categories, qualityGate, globalAttachments, globalErrors, resolutionCategories), search, the four filters (Categories, Resolution, Transition, Severity), every tree leaf and every result tab (overview, history, retries with each retry's own tabs, attachments, environments), the layout toggle, the keyboard shortcuts. Testrun-specific ids normalized to {id}. The viewer's lazy chunks (the chart families, the timeline, the attachment viewers) are content-hashed static assets of the vendored tree, not data paths. Re-record on every re-vendor (vendor/awesome/VENDORED.md, step 6). Same-origin only: the recording holds same-origin paths, and the contract test searches the vendored bytes for hosts against recorded_hosts.",
+  "expected_console": [
+    "On the CLI's own report: `404 widgets/metrics.json` + \"Failed to load resource\" — the CLI writes no metrics file when it found none; the viewer fetches the widget on every load. Testorama ANSWERS metrics.json ({\"current\":[],\"history\":[]}) and the line is gone on our mount (the master's ruling, design §5).",
+    "\"Following component has two or more children with the same key attribute: testResult-items.nextTest\" (and babel's source-plugin warning) — the keyboard-shortcuts dialog's React duplicate-key error, Allure's own in the production bundle; recorded, never fixed in a fork.",
+    "On OUR mount, by design (design §9, a recorded difference — measured on the journey seed's journey-xss#1 at the 3.34.1 re-vendor): the HTML attachment preview's three lines per preview — two \"Executing inline script violates the following Content Security Policy directive 'script-src 'self' 'nonce-…'\" and one \"Executing inline event handler violates …\" — the srcdoc document inherits the shell's nonce policy: the attachment's own script and the release's resize helper are refused, the attachment stays inert, the preview keeps its 150 px band and scrolls.",
+    "On OUR mount, upstream: \"Loading the image '<mount>/x' violates the following Content Security Policy directive: img-src data: blob: https:\" — the release's OWN meta CSP inside the preview's srcdoc (not the shell's policy, which admits 'self') refusing the preview's relative image URL; Allure's, recorded, never fixed in a fork.",
+    "The analytics requests (`/gtag/js`, `/g/collect`) appear on the CLI's own shell only: D1 omits every analytics tag from ours."
+  ],
+  "recorded_hosts": [
+    {
+      "host": "trace.playwright.dev",
+      "class": "handoff-target",
+      "reason": "the Playwright trace opener: on a user's click the viewer opens this third-party page in a new window and posts a .zip attachment's blob to it — the shell's own start-up guard (fix-awesome-trace-popup, D6) keeps the popup from opening; the build fetches nothing from it"
+    },
+    {
+      "host": "allurereport.org",
+      "class": "footer-link",
+      "reason": "the footer's \"Powered by Allure Report\" anchor (target=_blank — a link, not a fetch)"
+    },
+    {
+      "host": "chevrotain.io",
+      "class": "link-target",
+      "reason": "the chevrotain parser's documentation URL, thrown inside its error messages (the Mermaid feature's chunks)"
+    },
+    {
+      "host": "en.wikipedia.org",
+      "class": "link-target",
+      "reason": "a KaTeX documentation link in an error message"
+    },
+    {
+      "host": "engelschall.com",
+      "class": "author-link",
+      "reason": "the Promise/A+ thenable's copyright line in its notice header (8936-*.js.LICENSE.txt) — a link in a comment, never fetched"
+    },
+    {
+      "host": "github.com",
+      "class": "link-target",
+      "reason": "repository URLs in library error messages and source comments (KaTeX, cytoscape, dagre-d3-es, mermaid)"
+    },
+    {
+      "host": "langium.org",
+      "class": "link-target",
+      "reason": "the langium parser's documentation URL in an error message (inside @mermaid-js/parser's bundle)"
+    },
+    {
+      "host": "lea.verou.me",
+      "class": "author-link",
+      "reason": "Prism's author link in its notice header (*.LICENSE.txt) — a link in a comment, never fetched"
+    },
+    {
+      "host": "localhost",
+      "class": "fallback",
+      "reason": "webpack's dev-server public path, a fallback the production <base> resolution never takes"
+    },
+    {
+      "host": "opensource.org",
+      "class": "licence-link",
+      "reason": "the MIT licence URL in the release's own notice headers (Prism's and the Promise/A+ thenable's *.LICENSE.txt) — a link in a comment, never fetched"
+    },
+    {
+      "host": "www.eclipse.org",
+      "class": "namespace",
+      "reason": "elkjs's namespace (`org.eclipse.elk` graph labels) — the one copyleft string the 3.34.1 bundles carry"
+    },
+    {
+      "host": "www.w3.org",
+      "class": "namespace",
+      "reason": "XML namespace URIs (SVG, xlink) in the chart and diagram libraries and the loader's own SVG — strings, never fetched"
+    }
+  ],
+  "recorded_hosts_note": "No host of class `fetch`: the bundles fetch from none — every fetch resolves against the <base>. trace.playwright.dev is first: the handoff target. The nine after it are the JS bundles' (the design's §3 list); the last three are the release's notice files' (the *.LICENSE.txt headers — links in comments). The contract test extracts every host the vendored bytes name and reds on one outside this list (M11).",
   "data_paths": [
-    { "path": "widgets/globals.json", "source": "runtime" },
-    { "path": "widgets/statistic.json", "source": "runtime" },
-    { "path": "widgets/environments.json", "source": "runtime" },
-    { "path": "widgets/allure_environment.json", "source": "runtime" },
-    { "path": "widgets/tree-filters.json", "source": "runtime" },
-    { "path": "widgets/quality-gate.json", "source": "runtime" },
-    { "path": "widgets/categories.json", "source": "runtime" },
-    { "path": "widgets/nav.json", "source": "runtime" },
-    { "path": "widgets/charts.json", "source": "runtime" },
-    { "path": "widgets/variables.json", "source": "runtime" },
-    { "path": "widgets/default/tree.json", "source": "runtime" },
-    { "path": "widgets/default/statistic.json", "source": "runtime" },
-    { "path": "widgets/default/search-index.json", "source": "runtime" },
-    { "path": "data/test-results/{id}.json", "source": "runtime", "param": "result id (every attempt, retries included)" },
-    { "path": "data/history-trend.json", "source": "user-reported-defensive", "param": "not fetched by the 3.16.0 awesome build; served for Allure-2-style consumers (user-observed 404)" },
-    { "path": "data/test-env-groups/{id}.json", "source": "runtime", "param": "case id (testCases.id in result details)" },
-    { "path": "data/attachments/{id}", "source": "runtime", "param": "attachment blob hash" },
-
-    { "path": "summary.json", "source": "cli-parity" },
-    { "path": "test-results.json", "source": "cli-parity" },
-    { "path": "widgets/timeline.json", "source": "cli-parity" },
-    { "path": "widgets/pie_chart.json", "source": "cli-parity" },
-    { "path": "widgets/default/nav.json", "source": "cli-parity" },
-    { "path": "widgets/default/pie_chart.json", "source": "cli-parity" },
-    { "path": "widgets/default/categories.json", "source": "cli-parity" },
-    { "path": "widgets/default/variables.json", "source": "cli-parity" }
+    {
+      "path": "data/test-env-groups/{id}.json",
+      "source": "runtime",
+      "first_fetched_at": "results: leaf 0",
+      "param": "the result's retryHash — `<testCaseHash>.<parametersHash>` at 3.34.1 (our case id, a dot, the parameters hash); the bare case id (the 3.16.0 form) is answered too"
+    },
+    {
+      "path": "data/test-results/{id}.json",
+      "source": "runtime",
+      "first_fetched_at": "results: leaf 0",
+      "param": "result id (every attempt, retries included)"
+    },
+    {
+      "path": "widgets/allure_environment.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/categories.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/charts.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the charts section"
+    },
+    {
+      "path": "widgets/default/search-index.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/default/statistic.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/default/tree.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/environments.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/globals.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/metrics.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/nav.json",
+      "source": "runtime",
+      "first_fetched_at": "results: leaf 0"
+    },
+    {
+      "path": "widgets/pie_chart.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/quality-gate.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/resolution-categories.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/statistic.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/timeline.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the timeline section"
+    },
+    {
+      "path": "widgets/tree-filters.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/variables.json",
+      "source": "runtime",
+      "first_fetched_at": "overview: the Results root"
+    },
+    {
+      "path": "widgets/default/nav.json",
+      "source": "cli-parity",
+      "note": "the per-environment widget the CLI writes (widgets/${env}/nav.json on a multi-tree-tab report)"
+    },
+    {
+      "path": "widgets/default/categories.json",
+      "source": "cli-parity"
+    },
+    {
+      "path": "widgets/default/variables.json",
+      "source": "cli-parity"
+    },
+    {
+      "path": "widgets/default/pie_chart.json",
+      "source": "cli-parity"
+    },
+    {
+      "path": "widgets/default/resolution-categories.json",
+      "source": "cli-parity",
+      "note": "widgets/${env}/resolution-categories.json, fetched when the tree tab mounts a resolutions filter"
+    },
+    {
+      "path": "widgets/search-index.json",
+      "source": "cli-parity",
+      "note": "written by the CLI beside the per-tab one; answered with the same document"
+    },
+    {
+      "path": "widgets/tree.json",
+      "source": "cli-parity",
+      "note": "written by the CLI beside the per-tab one; answered with the same document"
+    },
+    {
+      "path": "data/attachments/{id}",
+      "source": "runtime",
+      "param": "attachment blob hash (the mime-derived extension and ?attachment are the viewer's) — this fixture's one attachment is missed (no fetch in the click-through); the path is the bundle's own literal, confirmed by the journey battery's attachments cells on our mount"
+    },
+    {
+      "path": "data/history-trend.json",
+      "source": "user-reported-defensive",
+      "param": "not fetched by the 3.34.1 awesome build either (bundle grep + the click-through's charts section); served for Allure-2-style consumers (user-observed 404)"
+    },
+    {
+      "path": "summary.json",
+      "source": "cli-parity",
+      "note": "a root index the CLI writes (the viewer fetches none of it in the multi-file build — zero references in the 3.34.1 bundles); synthesized and written by the offline export"
+    },
+    {
+      "path": "test-results.json",
+      "source": "cli-parity",
+      "note": "the other root index the CLI writes (single-file data names in the viewer enum); synthesized and written by the offline export"
+    }
   ]
 }

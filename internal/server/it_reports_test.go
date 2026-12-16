@@ -142,11 +142,23 @@ func TestReportViewerShell(t *testing.T) {
 	if csp := hdr.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") {
 		t.Errorf("shell CSP = %q", csp)
 	}
+	// P4 (openspec update-vendored-allure-report): font-src admits the
+	// build's data: fonts; scripts stay 'self' plus the nonce — never
+	// 'unsafe-inline' (the whole header's byte identity is
+	// TestReportViewerOpenGuard's).
+	csp := hdr.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "; font-src 'self' data:; ") {
+		t.Errorf("shell CSP font-src = %q, want 'self' data:", csp)
+	}
+	if strings.Contains(csp, "unsafe-inline'") && strings.Contains(strings.SplitN(csp, "script-src", 2)[1], "unsafe-inline") {
+		t.Errorf("shell CSP widens script-src: %q", csp)
+	}
 	// Nonce contract (review F2): script-src 'self' alone blocked the
 	// shell's inline boot scripts in real browsers. Every inline script
 	// must carry the nonce echoed in the CSP header — 4 of them (options,
-	// base-href, the window.open guard, data-ready; the metric-augment shim
-	// was retired) plus the src'd bundle.
+	// base-href, the window.open guard, data-ready — the template's count
+	// with D3, D4 and D6: the metric-augment shim was retired, the CLI's
+	// window.allure shim is omitted) plus the src'd bundle.
 	nonce := cspShellNonce(t, hdr.Get("Content-Security-Policy"))
 	assertScriptsNonceTagged(t, page, nonce)
 	if got := strings.Count(page, `nonce="`+nonce+`"`); got != 4 {
@@ -168,12 +180,21 @@ func TestReportViewerShell(t *testing.T) {
 		t.Errorf("shell cache-control = %q, want no-cache (cacheKey is per-testRun)", cc)
 	}
 
-	// The vendored entrypoints the shell references must serve, immutable.
+	// The vendored entrypoints the shell references must serve, immutable:
+	// main.js (required), brand.css and a font; main.css serves only when
+	// the manifest carries one (P2: the 3.34.1 manifest does not — its CSS
+	// is injected at run time — and the shell links none).
 	js, css, err := reports.ShellAssets()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, asset := range []string{js, css, "brand.css", "fonts/ibm-plex-sans-400.woff2"} {
+	assets := []string{js, "brand.css", "fonts/ibm-plex-sans-400.woff2"}
+	if css != "" {
+		assets = append(assets, css)
+	} else if strings.Contains(page, `rel="stylesheet" type="text/css" href="`+css+`"`) {
+		t.Error("shell links an absent stylesheet")
+	}
+	for _, asset := range assets {
 		status, hdr, _ = getRaw(t, e, "/testruns/"+id+"/report/awesome/"+asset)
 		if status != 200 {
 			t.Errorf("asset %s: status %d", asset, status)
@@ -220,8 +241,11 @@ func TestReportViewerOpenGuard(t *testing.T) {
 		page := string(body)
 		nonce := cspShellNonce(t, hdr.Get("Content-Security-Policy"))
 		// THE HEADER DOES NOT MOVE: the base's policy, the nonce aside,
-		// byte for byte (no sandbox directive, no widening).
-		wantCSP := "default-src 'self'; img-src 'self' data: blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-" + nonce + "'; connect-src 'self'"
+		// byte for byte (no sandbox directive, no widening) — re-pinned by
+		// update-vendored-allure-report to the widened font-src (the one
+		// move of that change: the 3.34.1 build's data: fonts); the guard's
+		// assertions below pass untouched.
+		wantCSP := "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-" + nonce + "'; connect-src 'self'"
 		if got := hdr.Get("Content-Security-Policy"); got != wantCSP {
 			t.Errorf("%s: shell CSP moved:\n got %q\nwant %q", mount.name, got, wantCSP)
 		}

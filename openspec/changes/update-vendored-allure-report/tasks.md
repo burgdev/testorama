@@ -19,14 +19,14 @@ so.
 
 ## 1. The vendoring (the update)
 
-- [ ] 1.1 Fetch `@allurereport/plugin-awesome@3.34.1` and verify the
+- [x] 1.1 Fetch `@allurereport/plugin-awesome@3.34.1` and verify the
   tarball's integrity against the registry document (the sha512 and the
   sha1 in the proposal); extract `dist/static/report.tar` FLAT into
   `internal/reports/vendor/awesome/`, replacing every build file — 116
   files, 7.82 MiB, whole and unpruned (or, on the owner's NO, the Mermaid
   feature's 66 chunks left out and the absence recorded in `VENDORED.md`).
   Nothing of the build is edited, reformatted or renamed.
-- [ ] 1.2 `internal/reports/vendor.go`: `VendoredVersion` becomes `3.34.1`;
+- [x] 1.2 `internal/reports/vendor.go`: `VendoredVersion` becomes `3.34.1`;
   its comment names the source package (`@allurereport/plugin-awesome`,
   `dist/static/report.tar`); `ShellAssets` requires `main.js` and treats
   `main.css` as optional — served when the manifest carries one, never an
@@ -43,18 +43,18 @@ so.
   this design (the matching CLI, the reference, the recording against the
   host list, the shell fragments with the reduced-motion guard and the landed start-up guard, the brand check, the inventory's three pins). The typos exclusion's glob already
   covers `.js`, `.json`, `.txt`: `_typos.toml` is not touched.
-- [ ] 1.4 P1: a Go pin reads `web/package.json`'s
+- [x] 1.4 P1: a Go pin reads `web/package.json`'s
   `@allurereport/web-components` version and `VendoredVersion` and asserts
   the two strings equal; the same test reads `VENDORED.md`,
   `testdata/golden-fetch-paths.json` and a rendered shell's
   `allureVersion` and asserts they name that string.
-- [ ] 1.5 P8's tree pin: the contract test recomputes the vendored tree's
+- [x] 1.5 P8's tree pin: the contract test recomputes the vendored tree's
   file count and total bytes and the sha256 of `manifest.json`'s `main.js`,
   and asserts them against the inventory's record (design §6).
 
 ## 2. The shell and the policy
 
-- [ ] 2.1 `internal/reports/shell.go`: the fixed fragments become the
+- [x] 2.1 `internal/reports/shell.go`: the fixed fragments become the
   release's own — the loader markup, the loader styles, the favicon and
   the base-URL script copied from `@allurereport/core-api@3.34.1`'s
   `static.js`, the nonce attribute added to every inline script — the
@@ -64,15 +64,15 @@ so.
   the CLI omits them), and the loader's spinner carries D5, a
   `prefers-reduced-motion` block of ours in the shell constant (the
   vendored bytes untouched). The deviations are exactly D1–D6 (design §4; D6 is the landed start-up guard, read as found) and the function's comment enumerates them.
-- [ ] 2.2 `internal/server/routes_reports.go` (`serveShell`): the CSP's
+- [x] 2.2 `internal/server/routes_reports.go` (`serveShell`): the CSP's
   `font-src` becomes `'self' data:` and nothing else in the header moves — the guard `fix-awesome-trace-popup` landed is a script in `ShellHTML`, not a byte of this header (design §8); nothing else widens (P4). The stale comment naming "the window.allure shim" among the inline scripts says what the shell emits (four inline scripts: options, the landed start-up guard, base-URL, data-ready) and why the shim is omitted (D4).
-- [ ] 2.3 P3: a Go test renders `ShellHTML` for the conformance run and
+- [x] 2.3 P3: a Go test renders `ShellHTML` for the conformance run and
   compares it with the reference report's `index.html` (task 4.1) — the nonce attributes, the `brand.css` link, the reduced-motion block and the start-up guard's script REQUIRED PRESENT in ours, then stripped, and the analytics block and the
   `window.allure` shim REQUIRED PRESENT in the CLI's, then stripped (a missing one
   is the red), the title text and the options values treated as per-run
   values — byte for byte elsewhere (whitespace, case and indentation
   mirrored, never normalized); the options compared on keys and order.
-- [ ] 2.4 `it_reports_test.go` and `it_result_viewer_test.go`: the
+- [x] 2.4 `it_reports_test.go` and `it_result_viewer_test.go`: the
   asset lists no longer require a stylesheet from `ShellAssets` (they
   require `main.js`, `brand.css` and a font); the nonce and script-tag counts follow the template (four inline scripts plus the bundle — the landed guard's is the fourth); the CSP assertion reads `font-src 'self' data:` — and the header byte-identity assertion `fix-awesome-trace-popup` landed re-pins its expected header to the widened one, while its guard assertions pass untouched. `internal/offline/export_test.go`
   likewise.
@@ -84,7 +84,7 @@ so.
 
 ## 3. The brand binding
 
-- [ ] 3.1 `internal/reports/assets/brand.css`: every rule whose selector
+- [x] 3.1 `internal/reports/assets/brand.css`: every rule whose selector
   is the package's own at equal specificity — the plain `:root` blocks, the
   theme blocks, the chip seam rules, the single-attribute tree status bar
   rule, and any other the enumeration of task 3.3 finds — selects one
@@ -92,33 +92,33 @@ so.
   `web/src/styles/brand.css`'s (the sync law); the header comment states
   the order-independent law and why (the viewer injects its styles at run
   time, appended after this file).
-- [ ] 3.2 P5: a browser cell (the journey battery's, on the seeded run)
+- [x] 3.2 P5: a browser cell (the journey battery's, on the seeded run)
   opens the STANDALONE `/testruns/{id}/report/awesome/` mount in both
   themes and reads computed values: `--font-family` begins with the app's
   type stack, `--color-bg-canvas` and `--color-intent-primary-bg` equal the
   app's for the theme, a failed status chip's background and colour equal
   the tinted pair, the tree status bar's font-size is 12px (design §7).
-- [ ] 3.3 THE ENUMERATION CELL (a vitest spec): it lists every rule of the
+- [x] 3.3 THE ENUMERATION CELL (a vitest spec): it lists every rule of the
   viewer mirror that is NOT raised, each with its reason (today the two
   prism dark blocks, `.code-toolbar > .toolbar` and the `@font-face`
   heads), and reds on any mirror selector outside the raised forms and that
   list (M13 → P9).
-- [ ] 3.4 `web/tests/auditFixCluster2.spec.ts`'s SYNC LAW pin matches the
+- [x] 3.4 `web/tests/auditFixCluster2.spec.ts`'s SYNC LAW pin matches the
   viewer mirror's selectors with their type-selector prefix allowed; every
   value comparison stays (P9).
 
 ## 4. The data contract and the fetch contract
 
-- [ ] 4.1 Regenerate `internal/reports/testdata/conformance/reference` with
+- [x] 4.1 Regenerate `internal/reports/testdata/conformance/reference` with
   the matching CLI (`allure@3.34.1`) over the frozen corpus, exactly as the
   3.16.0 reference was produced (a scratch directory; the results, the
   widgets, the data files and `index.html` committed in place of the old
   ones); the provenance note names the command and the version.
-- [ ] 4.2 `conformance_test.go` and its siblings run green against the new
+- [x] 4.2 `conformance_test.go` and its siblings run green against the new
   reference: every gap closed in the synthesizer, every deliberate
   difference added to `conformanceDeviations` with its reason (P7). The
   header's "allure@3.16.0 awesome" citation names the rule, not a number.
-- [ ] 4.3 Re-record the fetch set (VENDORED.md's checklist, design §5): a
+- [x] 4.3 Re-record the fetch set (VENDORED.md's checklist, design §5): a
   real `allure@3.34.1 generate` report of `internal/ingest/testdata/allure2`,
   served beside the NEW vendored build; a headless click-through — overview,
   tree expand, result detail (latest and retry), history and attachments
@@ -132,16 +132,16 @@ so.
   host named with its class; `trace.playwright.dev` first among the handoff
   targets). The recording notes the expected console lines and triages every
   other one (ours → a finding; upstream → recorded).
-- [ ] 4.4 `internal/reports/synthesize.go`: `widgetFile` and `tabWidgetFile`
+- [x] 4.4 `internal/reports/synthesize.go`: `widgetFile` and `tabWidgetFile`
   answer `resolution-categories.json` with `{"groups":[]}` and
   `metrics.json` with `{"current":[],"history":[]}` — the release's keys
   with no entries, both fetched on every load (design §5; the master's
   ruling on metrics); the offline export's `dataFiles` gains both; every
   other path the recording names is synthesized (P6).
-- [ ] 4.5 `synthesize_history_test.go`'s header: the 3.34.1 citation
+- [x] 4.5 `synthesize_history_test.go`'s header: the 3.34.1 citation
   re-read and recorded (design §5, the history item); the pinned fields
   stand or the finding returns.
-- [ ] 4.6 `internal/server/openapi.go`: the `vendored_version` description
+- [x] 4.6 `internal/server/openapi.go`: the `vendored_version` description
   names the release ("the vendored Allure Report release — the one that
   ships the app's web-components version"), and `api/openapi-v1.json` is
   regenerated by the recipe.

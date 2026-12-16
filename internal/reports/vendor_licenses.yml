@@ -1,0 +1,58 @@
+# The vendored Allure Awesome viewer's licence inventory
+# (openspec update-vendored-allure-report, design §6).
+#
+# THE INVENTORY IS THE SOURCE, NOT THE NOTICE. This file — checked in
+# OUTSIDE the vendored directory, which stays the release's bytes plus
+# VENDORED.md alone — records the vendored build's identity and, further
+# down, one row per library embedded in its bytes. It is the single source
+# of two generated files: VENDORED.md's licence table and the notice the
+# binary serves on every viewer mount (internal/reports/assets/). The
+# licence gate's third leg (`just security licenses`) checks the embedded
+# tree against it: the tree's identity below, every row's presence marker,
+# and the copyleft family strings. A re-vendor that changes the tree reds
+# on the identity until this file is re-made and the notice regenerated.
+#
+# The release tag's lockfile is where each row's version is read from (the
+# tar carries no dependency metadata): packages/web-awesome/package.json and
+# the root yarn.lock at https://github.com/allure-framework/allure3/tree/v3.34.1.
+
+tree:
+  # What was vendored: the npm package and version, and the registry
+  # tarball's integrity (the re-fetch is checked against it).
+  package: "@allurereport/plugin-awesome"
+  version: "3.34.1"
+  tarball: https://registry.npmjs.org/@allurereport/plugin-awesome/-/plugin-awesome-3.34.1.tgz
+  dist_integrity: sha512-PjLKyZkLdQDzkZikATcnFRfdUoUCeTXlilMHSqwWnNkvGBleiGPyz1z7EcFlbdNu2uxmgxpzf/xpz89urFZEMw==
+  dist_shasum: 623ebda41ff3ff200c151c7fef0ae042738ef4b6
+  report_tar_sha256: 7b5fc02c5cd6057a63d82e2febc227710e84c52b5a86caf2074f55f88dadaa9a
+  upstream_tag: v3.34.1
+  upstream_commit: 9e28273
+
+  # THE TREE'S IDENTITY (the gate's first pin): recomputed from the
+  # embedded tree by reports.VendoredTreeIdentity and compared with these.
+  files: 116
+  bytes: 8198023
+  entry_bundle: app-6b18034d27687d2999a4.js
+  entry_sha256: 0c8e136516a4231bb4eb3e50ad7441dc85da8108080dac1297e6629921730623
+
+  # The release's own notice files (webpack's bundler-attributed headers —
+  # not licence texts), by name with each one's sha256; vendored byte-equal
+  # and set beside their rows in the notice.
+  notice_files:
+    - name: app-6b18034d27687d2999a4.js.LICENSE.txt
+      sha256: f9381848edd4142f69f3026e0c652fd34e8fdf76f73b39f88a94a6f1fd28fbf3
+    - name: 3667-d4a4f9993926a473e018.js.LICENSE.txt
+      sha256: 0de1fa0fb451f45b00d428618372f96a085f2d58de018da68e127d918c10c325
+    - name: 5851-0af3137b389a6c88dd8e.js.LICENSE.txt
+      sha256: 038ff4874e618fd0b442678a65ec3eb65d447b3d53196d75233d5a7e2ca91a8e
+    - name: 8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt
+      sha256: 417e4d9cd1c713dd76240fbcae19324fafce38cf4a98a6fa78ce59c19fe6d1f9
+    - name: attachment-markdown-db5aadd587f451fc3f42.js.LICENSE.txt
+      sha256: a7dcdaabaaba825d1c95a2ba8806174efbe4ab0fb309e6ccbfdca5a7c83a7c5b
+
+# One row per library embedded in the vendored build's bytes — name,
+# version, licence identifier, copyright line (or the statement that none
+# is stated), source (the npm package@version and its repository), the
+# release's notice file when it ships one, and a presence marker the bundle
+# carries. (Task 7.1 of update-vendored-allure-report fills this list.)
+libraries: []

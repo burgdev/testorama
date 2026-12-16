@@ -86,12 +86,17 @@ func TestResultViewerShell(t *testing.T) {
 	}
 
 	// Vendored entrypoints serve from the per-result mount too (the
-	// base-href pin makes every fetch relative to it).
+	// base-URL script makes every fetch relative to it): main.js is
+	// required, main.css optional (the 3.34.1 manifest carries none).
 	js, css, err := reports.ShellAssets()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, asset := range []string{js, css, "brand.css"} {
+	assets := []string{js, "brand.css"}
+	if css != "" {
+		assets = append(assets, css)
+	}
+	for _, asset := range assets {
 		status, _, _ = getRaw(t, e, mount+asset)
 		if status != 200 {
 			t.Errorf("asset %s from the result mount: status %d", asset, status)

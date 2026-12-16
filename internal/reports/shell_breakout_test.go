@@ -40,9 +40,11 @@ func TestShellInlineOptionsNoScriptBreakout(t *testing.T) {
 		t.Fatalf("script breakout present in the shell: hostile values must be escaped, not verbatim")
 	}
 	// No raw angle-bracket payload of any hostile value survives in the
-	// script context: every <,>,& in marshaled strings is \u003c etc.
-	if !strings.Contains(page, `\u003c/script\u003e\u003cscript\u003ealert(3)\u003c/script\u003e`) {
-		t.Fatalf("executor value must round-trip JSON-escaped (\\u003c form), got:\n%s", page)
+	// script context: every <,>,& in marshaled strings is written as the
+	// \u escape the release's own stringifyForInlineScript writes (upper-case
+	// hex — the CLI's bytes; Go's encoder would write \u003c).
+	if !strings.Contains(page, `\u003C/script\u003E\u003Cscript\u003Ealert(3)\u003C/script\u003E`) {
+		t.Fatalf("executor value must round-trip JSON-escaped (\\u003C form), got:\n%s", page)
 	}
 }
 
@@ -54,7 +56,8 @@ func TestShellOptionsParseBack(t *testing.T) {
 	o := hostileOptions()
 	page := string(reports.ShellHTML(o))
 	start := strings.Index(page, "window.allureReportOptions = ")
-	end := strings.Index(page[start:], ";\n")
+	// The CLI's template closes the line with a bare newline (no semicolon).
+	end := strings.Index(page[start:], "\n")
 	blob := page[start+len("window.allureReportOptions = ") : start+end]
 	var decoded struct {
 		ReportName string `json:"reportName"`
