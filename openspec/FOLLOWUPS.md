@@ -38678,3 +38678,21 @@ base, on tip and on tip under the old harness (`svg 0`, no request for the chunk
 everywhere, no `worker-src` or `child-src` (a `blob:` worker is blocked); the tip requests nothing the base did not. THE LANE's OWN DISCLOSURE:
 a cd-less heredoc wrote a scratch probe into the shared worktree's root (`nav-abort-probe.mjs`, untracked); removed at once, the worktree clean;
 re-filed under the logs. `main` green on all four workflows on `013fa7de`. LANES: `799f31b1` running (its second battery); none parked.
+
+## Beat (08:07, Dec 16): THE GUARD LAW BUILT AND PROVEN (`30a5d3f7`: 0 guard reds in two batteries); A PRODUCT RACE FOUND UNDER THE NEW BROWSER (the report's deep-link selection); THE PLAYWRIGHT UPDATE HELD BACK; `fix-report-deeplink-selection-race` SPEC OPENED
+
+FIX ROUND 2 of the web dependencies (tip `30a5d3f7`): the helper is now `errorText === 'net::ERR_ABORTED'`, any method and URL, nothing
+else; the events-URL special case is retired; three more cells that held a hand-copy of the old rule call the shared function. Two committed
+controls in `fetchGuard.e2e.ts`: the events URL refused at the route level (`ERR_CONNECTION_REFUSED`) and an API URL staged `ERR_FAILED`,
+each red by name. The batteries on that tip: 506 cells, run 1: 502 passed, 0 failed, 4 skipped; run 2: 501 passed, 1 failed: ZERO guard reds.
+THE ONE RED, ATTRIBUTED BY THE MATRIX (five times each): base build + old harness 10/10; tip build + old harness 10/10; base build + new
+harness 8/10; tip build + new harness 9/10. The variable is the BROWSER: under Chromium 160 a same-document fragment deep link issued right
+after the page's first load (`setTheme`'s `goto`, then `goto('.../report#<rid>')`) intermittently leaves the result unselected within 15 s
+(no detail, no tabs); `attach-picker-popover-390` (9 of 15 alone) and `report-attachments-sheet` pin 4 carry the shape. A PRODUCT-SIDE
+SELECTION RACE that predates the dependencies change: users on a current Chromium may meet it today. THE MASTER's RULINGS: (1) the guard law
+stands (true under both harnesses); (2) the dependencies change HOLDS `@playwright/test` at the base version and lands the other nineteen
+updates, the Allure components and the licence notice (a change is not landable with an intermittent journey cell); fix round 3 re-proves the
+final tree under the old harness (two batteries, the five-times runs); (3) the race is its OWN change, `fix-report-deeplink-selection-race`,
+with the Playwright 1.66 move riding on its cure; its spec is being written by the lane `607a18b8` (the race read in the code by symbol, a
+standalone reproduction under the new browser, the behaviour and the acceptance: what a test pins and which mutants red). `main` green on
+all four workflows on `7415864c`. LANES: `799f31b1` (fix round 3) and `607a18b8` (the spec) running; none parked.
