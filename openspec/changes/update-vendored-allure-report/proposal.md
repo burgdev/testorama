@@ -111,8 +111,9 @@ oracle:
   the recorded fetch contract and the shell's `allureVersion` move together.
 - THE SHELL'S DEPENDENCIES ON THE BUILD: `ShellAssets` requires `main.js` and
   treats `main.css` as optional; the shell's CSP admits the viewer's embedded
-  fonts (`font-src 'self' data:`) and gains the `sandbox` directive without
-  `allow-popups` (design §8); the shell's fixed fragments are the release's
+  fonts (`font-src 'self' data:`); the guard that keeps the report from opening a popup is
+  `fix-awesome-trace-popup`'s, landed before this one and kept byte for byte (design §8); the
+  shell's fixed fragments are the release's
   own (loader, base-URL script, options keys), with a reduced-motion guard
   of ours on the loader.
 - THE BRAND BINDING'S SELECTORS: the viewer's `brand.css` wins by
@@ -175,62 +176,21 @@ attachment opened in the Awesome viewer 404s its chunks (our composed report
 renders it; the oracle then cannot). The master carries the answer to the
 implementer before task 1.1.
 
-Two more ride the same confirmation, each with its measurements below and
-its text in the design marked the owner's to confirm: THE TRACE OPENER
-(design §8) — the shell's policy gains the CSP `sandbox` directive without
-`allow-popups` (the master's default; OPTION B, the owner's: the host
-allowed by an opt-in configuration, off by default); THE HTML ATTACHMENT
-PREVIEW (design §9) — recorded as a deliberate difference, since it is
-already so today. THE DONUT'S SUCCESS RATE (design §10) is a ruling, not an
-ask: ours stays, and the queue entry "revisit the success-rate rule" holds
-the adoption.
+THE TRACE OPENER is `fix-awesome-trace-popup`'s to confirm and to land first (design §8); this
+spec references it and orders none of it. Two rulings ride the elkjs one, each with its
+measurements and its text in the design marked the owner's to confirm: THE HTML ATTACHMENT
+PREVIEW (design §9) — recorded as a deliberate difference, since it is already so today; THE
+DONUT'S SUCCESS RATE (design §10) — a ruling, not an ask: ours stays, and the queue entry
+"revisit the success-rate rule" holds the adoption.
 
-## The trace opener, measured (`fixpass/probes*.out`, `fixpass/probes/`)
+## The trace opener — `fix-awesome-trace-popup`'s
 
-The 3.16.0 TIP build (`8102356a`, `./devtool build`), served on a private
-port with its pid recorded and stopped at the end; seeded through the
-public API with the review's rich fixture plus one attachment typed
-`application/vnd.allure.playwright-trace` (a 372-byte zip carrying a marked
-secret); driven headless (Playwright 1.66 from the worktree's
-`web/node_modules`, read-only). The same probes then on a 3.34.1 PROBE
-build — the 3.34.1 tree plus the spec's three fixes, built under the
-compile slot in a scratch clone (`fixpass/probe-fixes.diff`,
-`fixpass/probes5.out`, `probes6.out`).
-
-- TODAY'S POLICY DOES NOT BLOCK THE OPENER (T1, `probes.out`; M-C,
-  `probes5.out` at 3.34.1). On the click the popup opened
-  (`window.open("", "_blank")` → a window), navigated to
-  `https://trace.playwright.dev/` and the hosted viewer loaded: FOURTEEN
-  requests left the browser for that host at 3.16.0 — the document, its JS
-  and CSS bundles, a font, the logo, every one answered 200 — and FIFTEEN at
-  3.34.1. The expectation "it should be blocked" is not what the box does:
-  `connect-src 'self'` and `frame-src` govern fetches and frames, not a
-  popup navigation or a `postMessage`.
-- THE BLOB STEP DID NOT COMPLETE UNDER THE PROBE (T1c, T1d, T1e). A stub
-  document served AT the host's URL (no traffic to the host), carrying its
-  own `message` listener, received nothing in 8 s; the opener's own timers
-  fired on time (+1750 ms, +5000 ms); by the viewer's 1750 ms step its
-  popup handle read `closed`, so `t.closed || t.postMessage(…)`
-  short-circuited — a manual `postMessage` on that handle did not arrive
-  either, and Chromium's new headless behaved the same. The probes PROVE the
-  policy does not block the opener and PROVE nothing about the blob: the
-  handoff is the viewer's design, read in its code; whether a person's
-  browser completes it was not measured, and the design claims neither way.
-- THE POLICY THAT REACHES IT (T2, T3a, T3b, T3c at 3.16.0; M-C, M-C2 at
-  3.34.1 — the shell's CSP rewritten by response interception, no server
-  change): `sandbox allow-scripts allow-same-origin allow-forms
-  allow-downloads allow-modals allow-top-navigation-by-user-activation`,
-  no `allow-popups`. `window.open` returned null ("Blocked opening '' in a
-  new window because the request was made in a sandboxed frame whose
-  'allow-popups' permission is not set"), the viewer showed its OWN
-  popup-blocked dialog (`[data-testid=pw-trace-popup-blocked]`, a Retry and
-  a hint), ZERO requests reached the host, one page stayed; the result
-  opened (a click's fragment navigation), and a download started. Without
-  any top-navigation flag the result did NOT open (S2): the flag is
-  required. THE ONE VISIBLE COST: the footer's `target="_blank"` credit
-  link no longer opens a tab (T3c, M-C2: "Blocked opening
-  'https://allurereport.org/' in a new window…"; pages 1 → 2 on the tip,
-  1 → 1 under the sandbox).
+The cure, its pin and its docs line are that change's (design §8): it lands
+before this one, and this spec orders none of it. Its measurements — this
+review's on the real 3.34.1 and 3.16.0 builds, and this lane's — are carried
+to that change's record by this lane's handoff note for it
+(`fixpass2/NOTE-for-fix-awesome-trace-popup.md` under the logs dir), not
+restated here.
 
 ## The HTML attachment preview, measured
 
@@ -308,14 +268,13 @@ it is another change.
 |---|---|---|---|
 | P1 | `VendoredVersion` equals `web/package.json`'s web-components version; `VENDORED.md`, `golden-fetch-paths.json` and the shell's `allureVersion` name the same string | Go, reading both files | one moves alone |
 | P2 | `ShellAssets`: `main.js` required and served; `main.css` served when present, its absence no error | Go | the 3.34.1 manifest is rejected, or a `main.js` goes missing |
-| P3 | the shell equals the reference `index.html` byte for byte outside D1–D5 and the per-run values (the nonce attributes, the `brand.css` link and the reduced-motion block stripped from ours; the analytics block and the `window.allure` shim from the CLI's; the title text and the options values per-run; whitespace mirrored, never normalized); options keys and order equal | Go + the reference | a fragment or a key is stale |
-| P4 | the shell's CSP carries `font-src 'self' data:` and the `sandbox` directive without `allow-popups`; scripts stay `'self' 'nonce-…'` with no `unsafe-inline` | Go (`it_reports_test.go`) | the old `font-src`, a missing sandbox, `allow-popups`, or a widened script-src |
+| P3 | the shell equals the reference `index.html` byte for byte outside D1–D5 and the per-run values (the nonce attributes, the `brand.css` link and the reduced-motion block REQUIRED PRESENT in ours, then stripped; the analytics block and the `window.allure` shim REQUIRED PRESENT in the CLI's, then stripped; the title text and the options values per-run; whitespace mirrored, never normalized); options keys and order equal | Go + the reference | a fragment or a key is stale, or a recorded deviation missing |
+| P4 | the shell's CSP carries `font-src 'self' data:`; what `fix-awesome-trace-popup` landed in the shell (its start-up guard) is still there, byte for byte; scripts stay `'self' 'nonce-…'` with no `unsafe-inline` | Go (`it_reports_test.go`) | the old `font-src`, the landed guard lost or altered, or a widened script-src |
 | P5 | the brand binding survives the injected styles (design §7), the tree status bar's computed font-size 12px | a browser cell, both themes | the package's values win |
 | P6 | every recorded path is synthesized and valid JSON, same-origin only; `resolution-categories.json` answers `{"groups":[]}` and `metrics.json` `{"current":[],"history":[]}`; the vendored bytes name no host outside the fixture's recorded list (no fetch host at all) | Go (the golden contract) | a gap, a cross-origin path, an unrecorded host in the bytes |
 | P7 | ours match the regenerated reference under the deviation list | Go (conformance) | a counter or key drifts |
 | P8 | the inventory names every embedded library; the three pins (tree identity, presence markers, copyleft strings); the served notice names elkjs under its arm | Go; `just security licenses` | an unnamed marker, a changed tree, a notice without the entry |
 | P9 | the oracle-side web specs read the 3.34.1 bundle and hold their facts, or carry this change's ruling where the oracle's fact moved; the enumeration cell lists every unraised mirror rule | vitest | a fact moved without a ruling, the two brand.css files drift, an unraised selector outside the list |
-| P10 | the trace opener never leaves: the journey cell `trace-opener-never-leaves` clicks the trace action and reads no popup, no request off the origin, and the blocked dialog | a journey cell | a popup, a request to the host |
 
 P3's reference and P7's reference are the same regenerated report.
 
@@ -334,10 +293,10 @@ P3's reference and P7's reference are the same regenerated report.
 | M9 | elkjs's row removed from the inventory | P8 | the presence marker org.eclipse.elk has no row; the served notice lacks the entry |
 | M10 | a value changed in the viewer mirror alone | P9 | the sync-law pin reds |
 | M11 | a new https:// host in the vendored bytes, the fixture's list unchanged | P6 | the host assertion fires |
-| M12 | a vendored file's bytes changed with the inventory untouched | P8 | the entry-bundle sha256 (or the byte total) differs |
+| M12 | the entry bundle's bytes changed, or a file added to or removed from the tree, the inventory untouched | P8 | the entry-bundle sha256 (or the file count, the byte total) differs |
 | M13 | a mirror rule left at the package's own specificity and absent from the recorded list | P9 | the unraised-selector cell reds |
-| M14 | `allow-popups` added to the sandbox, or the directive dropped | P10 | a popup opens; the host is requested |
-| M15 | the reduced-motion guard dropped from the shell's loader | P3 | the byte comparison fails on that block |
+| M14 | the reduced-motion guard dropped from the shell's loader | P3 | the strip finds no reduced-motion block and reds |
+| M15 | a synthesized counter or key changed against the regenerated reference (a status count dropped from `statistic`) | P7 | the conformance test fails naming the file and the key |
 
 A mutant that survives its pin is a finding against the pin (A9).
 

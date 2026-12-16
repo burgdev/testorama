@@ -9,13 +9,12 @@ lint` ONCE at the end; private ports, never 8670 or 8694; every server
 started in the background with its pid recorded and stopped at the end. A4:
 the specs state what a test pins and which mutants red; the mechanics are
 the implementer's. The owner's ruling is in the proposal, verbatim, with its
-reading. The design is `design.md` (fourteen sections, 400 lines); the
+reading. The design is `design.md` (fourteen sections, 386 lines); the
 acceptance, the mutants and the pixel table are the proposal's.
 
-THE ORDER: task 1.1 waits for the master's answer to the proposal's three
-rulings (elkjs 0.9.3 under the owner's 2026-12-16 admission or the Mermaid
-feature pruned; the trace opener's sandbox; the preview recorded).
-Everything else is independent of those answers except where a task says
+THE ORDER: task 1.1 waits for the master's answer to the proposal's two rulings (elkjs 0.9.3 under the owner's 2026-12-16 admission or the Mermaid
+feature pruned; the preview recorded) and for the landing of `fix-awesome-trace-popup`
+(design §8). Everything else is independent of those answers except where a task says
 so.
 
 ## 1. The vendoring (the update)
@@ -68,31 +67,30 @@ so.
   vendored bytes untouched). The deviations are exactly D1–D5 (design §4)
   and the function's comment enumerates them.
 - [ ] 2.2 `internal/server/routes_reports.go` (`serveShell`): the CSP's
-  `font-src` becomes `'self' data:`; the policy gains
-  `sandbox allow-scripts allow-same-origin allow-forms allow-downloads
-  allow-modals allow-top-navigation-by-user-activation` and never
-  `allow-popups` (design §8; the owner's confirmation); nothing else
-  widens (P4). The stale comment naming "the window.allure shim" among
+  `font-src` becomes `'self' data:`; what `fix-awesome-trace-popup` landed in `serveShell` is
+  kept byte for byte and never altered (design §8); nothing else widens (P4). The stale comment naming "the window.allure shim" among
   the inline scripts says what the shell emits (three inline scripts:
   options, base-URL, data-ready) and why the shim is omitted (D4).
 - [ ] 2.3 P3: a Go test renders `ShellHTML` for the conformance run and
   compares it with the reference report's `index.html` (task 4.1) — the
   nonce attributes, the `brand.css` link and the reduced-motion block
-  stripped from ours and the analytics block and the `window.allure` shim
-  from the CLI's, the title text and the options values treated as per-run
+  REQUIRED PRESENT in ours, then stripped, and the analytics block and the
+  `window.allure` shim REQUIRED PRESENT in the CLI's, then stripped (a missing one
+  is the red), the title text and the options values treated as per-run
   values — byte for byte elsewhere (whitespace, case and indentation
   mirrored, never normalized); the options compared on keys and order.
 - [ ] 2.4 `it_reports_test.go` and `it_result_viewer_test.go`: the
   asset lists no longer require a stylesheet from `ShellAssets` (they
   require `main.js`, `brand.css` and a font); the nonce and script-tag
   counts follow the template (unchanged at three inline scripts plus the
-  bundle); the CSP assertion reads `font-src 'self' data:` and the
-  `sandbox` directive without `allow-popups`. `internal/offline/export_test.go`
+  bundle); the CSP assertion reads `font-src 'self' data:`; the shell assertions
+  `fix-awesome-trace-popup` landed pass untouched. `internal/offline/export_test.go`
   likewise.
-- [ ] 2.5 The journey battery and the click-through run under the sandboxed
-  shell BEFORE the handoff: the result opens, a download starts, the
-  footer's `target="_blank"` credit link is the one recorded refusal
-  (design §13); any other refused surface is a finding against the policy.
+- [ ] 2.5 The journey battery and the click-through run on the shell `fix-awesome-trace-popup`
+  landed, BEFORE the handoff: the result opens, a download starts, the trace action shows
+  the viewer's blocked dialog (`fix-awesome-trace-popup`'s cell, run unchanged on the 3.34.1
+  tree); a refused surface beyond that change's record (design §13) returns to the master
+  against it — nothing is widened here.
 
 ## 3. The brand binding
 
@@ -134,7 +132,7 @@ so.
   real `allure@3.34.1 generate` report of `internal/ingest/testdata/allure2`,
   served beside the NEW vendored build; a headless click-through — overview,
   tree expand, result detail (latest and retry), history and attachments
-  tabs, attachment preview, the HTML attachment preview (its expected CSP
+  tabs, attachment preview (the trace action's blocked dialog among it), the HTML attachment preview (its expected CSP
   lines), search, graphs, timeline, categories, the quality-gate,
   global-attachments, global-errors and RESOLUTIONS tabs, two testruns'
   mounts side by side — every fetched path recorded and normalized;
@@ -160,7 +158,7 @@ so.
 
 ## 5. The pins and the mutants
 
-- [ ] 5.1 P1–P10 as the proposal's table states them, each green on the
+- [ ] 5.1 P1–P9 as the proposal's table states them, each green on the
   change.
 - [ ] 5.2 The mutants M1–M15 by mutation (the proposal's table), each reds
   its pin and the pin alone; the red lines recorded in the handoff (A9:
@@ -202,7 +200,10 @@ so.
   release's notice file when it ships one, and a presence marker the bundle
   carries; the versions read from `packages/web-awesome/package.json` and
   the root `yarn.lock` at tag `v3.34.1`, cross-checked against the version
-  strings the bundles carry; elkjs 0.9.3 under the EPL-2.0 arm of the
+  strings the bundles carry; a library the lockfile lists only through another
+  package's bundle (`dagre` inside `dagre-d3-es` 7.0.14, `langium` inside
+  `@mermaid-js/parser` 2.0.1) is a row through its carrier (design §6, rule 2b); elkjs 0.9.3
+  under the EPL-2.0 arm of the
   owner's ruling of 2026-12-16 with "distributed unmodified" and its
   source; the embedded fonts (OFL-1.1) as rows.
 - [ ] 7.2 THE GENERATOR: inventory + `licenses/` (+ the release's own
@@ -224,16 +225,11 @@ so.
   runs the inventory check beside `go-licenses` and the pnpm allowlist; the
   security delta of this change says so (`specs/security/spec.md`).
 
-## 8. The trace opener's pin and the docs line
+## 8. The trace opener's law — read as found
 
-- [ ] 8.1 The journey cell `trace-opener-never-leaves`: the fixture gains a
-  result carrying an attachment typed
-  `application/vnd.allure.playwright-trace`; the cell clicks the trace
-  action and asserts no popup opens, no request leaves the origin, and the
-  viewer's own popup-blocked dialog shows (P10).
-- [ ] 8.2 `docs-site/docs/guides/testruns.md` gains one line: the hosted
-  Playwright trace viewer is unavailable in Testorama (attachments never
-  leave the instance; open the trace locally with `npx playwright show-trace`).
+- [ ] 8.1 The journey cell `trace-opener-never-leaves` and the docs line are
+  `fix-awesome-trace-popup`'s and are landed before task 1.1; this lane runs the cell
+  unchanged on the 3.34.1 tree and records its green in the handoff (design §8).
 
 ## 9. The docs and the changelog line
 

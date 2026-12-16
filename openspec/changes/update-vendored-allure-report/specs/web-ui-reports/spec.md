@@ -4,25 +4,29 @@
 
 ### Requirement: The vendored viewer's licence inventory
 Every third-party library embedded in the vendored viewer's bytes SHALL be a
-row of a checked-in inventory — name, version, licence identifier, copyright
+row of a checked-in inventory: name, version, licence identifier, copyright
 line or the statement that none is stated, source, and a presence marker the
-bundle carries — and that inventory SHALL be the single source of the
-vendored tree's notice: `VENDORED.md`'s licence table and a notice the
-binary serves on every viewer mount as text/plain and the offline export
-writes beside the shell, carrying for every row its full licence text (the
+bundle carries. That inventory SHALL be the single source of two generated
+files: `VENDORED.md`'s licence table, and a notice the binary serves on
+every viewer mount as text/plain and the offline export writes beside the
+shell. The notice SHALL carry for every row its full licence text (the
 package's own licence file at the recorded version; else the repository's
 text for that identifier, named as such) and, where the release ships one,
 its `*.LICENSE.txt` beside it, vendored byte-equal. The rows' versions SHALL
 be read from the release tag's lockfile, the tar carrying no dependency
-metadata. An owner-admitted dual-licensed library SHALL be written under its
-arm with the ruling's date, its version, the statement that it is
-distributed unmodified and where its source lives. The contract check SHALL
-red on three facts: a changed tree (file count, byte total or entry-bundle
-sha256 against the inventory's record), a listed library whose presence
-marker the bytes no longer carry, and a copyleft family string (the Eclipse
-Public License and elkjs's `org.eclipse.elk`, the GNU General Public, Affero
-and Lesser Public Licenses) the inventory does not name. The same check
-SHALL run under `just security licenses` as the licence gate's third leg.
+metadata; a library the lockfile lists only through another package's
+published bundle (`dagre` inside `dagre-d3-es`, `langium` inside
+`@mermaid-js/parser`) SHALL name its carrier and version, and its own version
+as the carrier's bytes state it or the statement that they state none. An
+owner-admitted dual-licensed library SHALL be written under its arm with the
+ruling's date, its version, the statement that it is distributed unmodified
+and where its source lives. The contract check SHALL red on three facts: a
+changed tree (file count, byte total or entry-bundle sha256 against the
+inventory's record), a listed library whose presence marker the bytes no
+longer carry, and a copyleft family string (the Eclipse Public License and
+elkjs's `org.eclipse.elk`, the GNU General Public, Affero and Lesser Public
+Licenses) the inventory does not name. The same check SHALL run under `just
+security licenses` as the license gate's third leg.
 
 #### Scenario: The mermaid feature's libraries are inventoried
 - **WHEN** the vendored tree carries the `attachment-mermaid` feature chunks
@@ -56,8 +60,8 @@ synthesize every data file it fetches from storage/DB, with no report build step
 PINNED SHALL MEAN THE MATCHING RELEASE: the vendored report is the Allure
 Report release that ships the `@allurereport/web-components` version the
 web app depends on (`web/package.json`, which the pin reads) — today
-3.34.1 — taken as the WHOLE, unpruned static build that release publishes
-for the Awesome viewer, verbatim. The release's packaging is the
+3.34.1. It is taken as the WHOLE, unpruned static build that release
+publishes for the Awesome viewer, verbatim. The release's packaging is the
 release's to change and the vendoring follows it, recorded in
 `VENDORED.md`: since 3.16.1 the viewer is no longer published as
 `@allurereport/web-awesome`; it ships inside `@allurereport/plugin-awesome`
@@ -75,17 +79,14 @@ these recorded deviations and no others: no analytics tags; the
 `brand.css` stylesheet link in the head; the per-request CSP nonce on
 every inline script; the `window.allure` shim omitted (no viewer bundle
 reads it); and a reduced-motion guard on the loader's spinner (the
-release's styles carry none; hard rule 8 binds the shell we serve). The
-shell's content-security policy admits what the release's own bytes need
-and nothing from the network: font-src admits data: fonts (the house
+release's styles carry none; hard rule 8 binds the shell we serve).
+The shell's content-security policy admits what the release's own bytes need
+and nothing from the network. font-src admits data: fonts (the house
 baseline — the 3.34.1 build carries its fonts as data URIs, and a font is
 bytes already inside the bundle: it cannot run script, fetch or read the
-page); it refuses on purpose the inline scripts of the HTML attachment
-preview (a sandboxed srcdoc document inherits this policy), a recorded
-difference; and it refuses on purpose every popup (a sandbox directive
-without allow-popups), so the Playwright trace opener never hands an
-attachment to a third-party page — a recorded difference: the hosted
-trace viewer is unavailable in Testorama.
+page). The policy refuses on purpose the inline scripts of the HTML
+attachment preview (a sandboxed srcdoc document inherits this policy), a
+recorded difference.
 
 THE BRAND BINDING IS ORDER-INDEPENDENT. The viewer's brand stylesheet
 (`internal/reports/assets/brand.css`) binds the app's palette and type
@@ -96,7 +97,7 @@ appended to the head AFTER `brand.css` since — in the standalone mount
 wrapped one alike: every rule of it that meets a package rule at equal
 specificity — its theme blocks, its chip seam rules and its tree status
 bar rule — selects with a specificity above the package's own, never by
-being later; the rules left at the package's specificity are a recorded
+being later. The rules left at the package's specificity are a recorded
 list. Its VALUES stay the synced copy of `web/src/styles/brand.css` (the
 sync law); its selectors are the mount's own.
 
@@ -119,13 +120,16 @@ sync law); its selectors are the mount's own.
 - **WHEN** the synthesized shell of the fixture testrun is compared with
   the shell the matching `allure` CLI writes for the same results (the
   reference report's `index.html`), the nonce attributes, the `brand.css`
-  link and the reduced-motion block removed from ours and the analytics
-  block and the `window.allure` shim from the CLI's, the title text and
-  the options values treated as per-run values
+  link and the reduced-motion block REQUIRED PRESENT in ours, then
+  removed, and the analytics block and the `window.allure` shim REQUIRED
+  PRESENT in the CLI's, then removed, the title text and the options
+  values treated as per-run values
 - **THEN** the two are byte-equal elsewhere — whitespace, case and
   indentation mirrored, never normalized — and the options object carries
   the release's keys in the release's order; with the loader, the
-  base-URL script or a key changed and not re-copied the comparison fails
+  base-URL script or a key changed and not re-copied, or a recorded
+  deviation missing from the shell that should carry it, the comparison
+  fails
 
 #### Scenario: The brand binding survives the viewer's injected styles
 - **WHEN** the standalone Awesome mount of the fixture testrun loads in
@@ -140,36 +144,31 @@ sync law); its selectors are the mount's own.
   stylesheet restored to the package's own specificity the package's
   values win and the read fails
 
-#### Scenario: The trace opener never leaves the instance
-- **WHEN** a reader clicks the Playwright trace action of an attachment
-  typed `application/vnd.allure.playwright-trace` in the Awesome mount
-- **THEN** no popup opens, no request leaves the origin, and the viewer
-  shows its own popup-blocked dialog; with a popup allowed the cell reds
-
 ### Requirement: Golden fetch contract
 Each vendored Awesome build SHALL be covered by a recorded fetch-contract fixture; the
 synthesizer SHALL satisfy every recorded path/shape, CI-enforced on every re-vendor.
 
 THE RECORDING IS RE-MADE PER VENDORED RELEASE, against the matching
-`allure` CLI, never an older one: (1) the fetch set — a headless
-click-through of the newly vendored build over a real report the
-matching CLI generated from the fixture results, every fetched path
-recorded with its testrun-specific segments normalized, containing
-same-origin paths only (the release's bytes are searched for third-party
-hosts too: a fetch host reds; a link or handoff target is recorded by
-name with its reason — `trace.playwright.dev`, the Playwright trace
-opener, is the first — and any host outside the recorded list reds); (2)
-the data contract — the reference report the matching CLI writes over
+`allure` CLI, never an older one. (1) THE FETCH SET IS RECORDED: a
+headless click-through of the newly vendored build over a real report
+the matching CLI generated from the fixture results, every fetched path
+recorded with its testrun-specific segments normalized. (2) THE
+RECORDING IS SAME-ORIGIN AND NAMES ITS HOSTS: it contains same-origin
+paths only, and the release's bytes are searched for third-party hosts
+too — a fetch host reds, a link or handoff target is recorded by name
+with its reason (`trace.playwright.dev`, the Playwright trace opener, is
+the first), and any host outside the recorded list reds. (3) THE DATA
+CONTRACT IS CHECKED: the reference report the matching CLI writes over
 the frozen conformance corpus, our synthesized files compared with it
-shape by shape under the documented deviation list; (3) the build's
-shell dependencies — the manifest's `main.js` resolves and serves (a
-`main.css` serves when the manifest carries one; its absence is not an
-error), and the loader element's id and the `<base>` the bundle resolves
-against are those the bundle reads; (4) the shell's options carry the
-release's keys. A data path the viewer fetches that Testorama has no
-data for is answered in the release's own shape with no entries — the
-resolution-categories widget from 3.16.1 (`{"groups":[]}`, and the
-reader sees what the CLI's own no-resolutions report shows: no
+shape by shape under the documented deviation list. (4) THE BUILD'S
+SHELL DEPENDENCIES ARE READ: the manifest's `main.js` resolves and
+serves (a `main.css` serves when the manifest carries one; its absence
+is not an error), and the loader element's id and the `<base>` the
+bundle resolves against are those the bundle reads. (5) THE SHELL'S
+OPTIONS CARRY THE RELEASE'S KEYS. A data path the viewer fetches that
+Testorama has no data for is answered in the release's own shape with no
+entries — the resolution-categories widget from 3.16.1 (`{"groups":[]}`,
+and the reader sees what the CLI's own no-resolutions report shows: no
 Resolutions surface, no error) and the metrics widget, which the viewer
 fetches on every load (the release's keys with no entries: no Metrics
 surface mounts and no 404 is logged) — or, where the release has no

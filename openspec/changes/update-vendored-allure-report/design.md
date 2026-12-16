@@ -7,10 +7,11 @@ version the web app depends on — today 3.34.1 — vendored whole and verbatim.
 synthesizes is that release's own CLI shell with five recorded deviations and no others. The viewer
 wears the app's palette and type stack whatever order the viewer's own styles arrive in. Every data
 file the viewer fetches is synthesized or answered empty, and the recording that proves it is
-re-made against the matching CLI. No attachment leaves the instance by the viewer's own actions. The
-viewer's pages are Allure's pixels and move with the release; ours do not move at all. The
-acceptance (the P table), the mutants (the M table) and the pixel table are in the proposal; this
-design holds the laws and the mechanisms.
+re-made against the matching CLI. No attachment leaves the instance by the viewer's own actions —
+the law `fix-awesome-trace-popup` lands before this one, read here as found (§8). The viewer's pages
+are Allure's pixels and move with the release; ours do not move at all. The acceptance (the P
+table), the mutants (the M table) and the pixel table are in the proposal; this design holds the
+laws and the mechanisms.
 
 ## 2. How the files are produced
 
@@ -95,14 +96,17 @@ Read from the 3.34.1 bundles (the probes under the logs dir), each a dependency
   `allurereport.org` (the footer link) and `trace.playwright.dev` — the Playwright trace opener
   (`Nl`/`kl` in `app-*.js`): on a user's click it opens that third-party page in a new window and
   hands it a `.zip` attachment's blob by `postMessage`; in the 3.16.0 bundle too, unrecorded until
-  now. The page load DOES leave the origin (measured, §8) and the handoff is the viewer's design;
-  the policy that reaches both is §8's, a RULING the owner confirms with the elkjs one. The fixture
-  records every named host with its class; P6 reds on any `https?://` host outside it.
+  now. Today the page load leaves the origin (measured); the handoff is the viewer's design, and the
+  shell's own
+`Cross-Origin-Opener-Policy: same-origin` already severs it (measured; the record is
+`fix-awesome-trace-popup`'s, §8); what stops the page load is that change's, landed before this one
+(§8). The fixture records every named host with its class; P6 reds on any `https?://` host outside
+it.
 
 The shell's inline scripts stay nonce-tagged; the count is the template's (§4). Nothing in the
 viewer's own document needs `unsafe-inline` for scripts, a wider connect-src or a third-party
 origin; the one thing the policy refuses on purpose is the HTML attachment preview's inline scripts
-(above). The popups it refuses on purpose are §8's.
+(above). The popups refused on purpose are `fix-awesome-trace-popup`'s (§8), not this policy's.
 
 ## 4. The shell mirrors the release's shell
 
@@ -126,12 +130,13 @@ options object's keys and their order, the `allureReportDataReady` line — is t
 at the re-vendor from `@allurereport/core-api@<v>`'s `static.js`.
 
 THE PIN (P3): the reference report's `index.html` (§5) IS the CLI's shell for the frozen corpus. The
-test renders `ShellHTML` for the same run, strips the nonce attributes, the brand.css link and the
-D5 block (D9) from ours and the analytics block (D1) and the window.allure shim block (D4) from the
-CLI's, treats the title text and the options values as per-run values (compared as derived from the
-run), and compares byte for byte elsewhere — whitespace, case and indentation mirrored, never
-normalized; the options objects are parsed and compared on keys and order. A re-vendor that changes
-a fragment without re-copying it reds here, not in a browser.
+test renders `ShellHTML` for the same run, REQUIRES PRESENT, then strips, the nonce attributes, the
+brand.css link and the D5 block (D9) from ours and the analytics block (D1) and the window.allure
+shim block (D4) from the CLI's, treats the title text and the options values as per-run values
+(compared as derived from the run), and compares byte for byte elsewhere — whitespace, case and
+indentation mirrored, never normalized; the options objects are parsed and compared on keys and
+order. A re-vendor that changes a fragment without re-copying it reds here, not in a browser; so
+does a recorded deviation missing (M14).
 
 The loader's pixels are the release's (shown until the app mounts): they move with the re-vendor and
 are shot as a before/after pair, the spinner at rest under `prefers-reduced-motion: reduce` in the
@@ -188,10 +193,11 @@ The 3.16.0 tree carried one notice file (DOMPurify, Prism, Sortable). The 3.34.1
 `3667-*.js.LICENSE.txt` (Sortable), `5851-*.js.LICENSE.txt` (Prism), `8936-*.js.LICENSE.txt` (the
 Promise/A+ thenable, a Bezier and a spring helper) and `attachment-markdown-*.js.LICENSE.txt`
 (markdown-it 15.0.3) — notice headers, not licence texts. But the Mermaid feature's chunks embed
-libraries the release ships NO notice file for: elkjs (`org.eclipse.elk`, 23 markers in `5183-*.js`;
-`EPL-2.0 ORGPL-3.0-or-later`; version 0.9.3 by the tag's `yarn.lock`, where the web app ships 0.12.2
-— another release of the same package), mermaid 12.2.0, cytoscape 3.34.3, dagre, KaTeX 0.18.10,
-langium, chevrotain 13.2.0 (MIT). Neither licence gate sees this tree.
+libraries the release ships NO notice file for: elkjs (`org.eclipse.elk`, 341 identifiers in
+`5183-*.js`; `EPL-2.0 OR GPL-3.0-or-later`; version 0.9.3 by the tag's `yarn.lock`, where the web
+app ships 0.12.2 — another release of the same package), mermaid 12.2.0, cytoscape 3.34.3, dagre
+(inside `dagre-d3-es` 7.0.14), KaTeX 0.18.10, langium (inside `@mermaid-js/parser` 2.0.1),
+chevrotain 13.2.0 (MIT). Neither licence gate sees this tree.
 
 RULES: (1) THE INVENTORY IS THE SOURCE, NOT THE NOTICE. A checked-in inventory outside the vendored
 directory (VENDORED.md stays the one file of ours in it) carries one row per embedded library —
@@ -199,19 +205,23 @@ name, version, licence identifier, copyright line or "none stated", source (the 
 and its repository), the release's notice file when it ships one, and a PRESENCE MARKER: a string
 the bundle carries for that library — and is the single source of two generated files:
 `VENDORED.md`'s licence table, and the vendored tree's NOTICE (every row with its full licence text:
-the release's own `*.LICENSE.txt` where it ships one, else the package's own licence file at the
-recorded version, else the repository's text for that identifier, named as such). The notice is
-generated at the re-vendor, lives under `internal/reports/assets/` (served on every viewer mount
-beside `brand.css` through `BrandFile`, written by the offline export through `BrandAssetNames` —
-the smallest in-zone shape; a root-level route is the implementer's alternative and takes
-`internal/server/routes_ui.go` into the zone), and `NOTICE`'s attribution points at it. The embedded
-fonts (PT Root UI, JetBrains Mono; OFL-1.1) are rows too. (2) THE VERSIONS COME FROM THE RELEASE
-TAG: the tar carries no dependency metadata; each row's version is read from
+the package's own licence file at the recorded version, else the repository's text for that
+identifier, named as such; the release's own `*.LICENSE.txt` set beside it, byte-equal, where it
+ships one). The notice is generated at the re-vendor, lives under `internal/reports/assets/` (served
+on every viewer mount beside `brand.css` through `BrandFile`, written by the offline export through
+`BrandAssetNames` — the smallest in-zone shape; a root-level route is the implementer's alternative
+and takes `internal/server/routes_ui.go` into the zone), and `NOTICE`'s attribution points at it.
+The embedded fonts (PT Root UI, JetBrains Mono; OFL-1.1) are rows too. (2) THE VERSIONS COME FROM
+THE RELEASE TAG: the tar carries no dependency metadata; each row's version is read from
 `packages/web-awesome/package.json` and the root `yarn.lock` at the tag, cross-checked against the
 version string the bundle carries where it carries one (mermaid "12.2.0", DOMPurify "3.5.0"; elkjs
-carries none). (3) THE EPL-2.0 DUTY, DONE: elkjs's row carries the EPL-2.0 arm of the owner's ruling
-with its date, the version (0.9.3 at 3.34.1 — another release than the web app's 0.12.2), the words
-"distributed unmodified", where its source lives, its copyright line and the EPL-2.0 text
+carries none). (2b) A LIBRARY THE LOCKFILE LISTS ONLY THROUGH ANOTHER PACKAGE'S PUBLISHED BUNDLE is
+a row through its carrier: `dagre` has no entry of its own (it rides inside `dagre-d3-es` 7.0.14)
+and `langium` none at all (inside `@mermaid-js/parser` 2.0.1's dist) — the row names the carrier and
+its version, and the library's own version as the carrier's bytes state it, or the statement that
+they state none. (3) THE EPL-2.0 DUTY, DONE: elkjs's row carries the EPL-2.0 arm of the owner's
+ruling with its date, the version (0.9.3 at 3.34.1 — another release than the web app's 0.12.2), the
+words "distributed unmodified", where its source lives, its copyright line and the EPL-2.0 text
 (`licenses/epl-2.0.txt`, the text the web build's notice already carries); every MIT and BSD library
 the release ships no notice for (mermaid, cytoscape, dagre, KaTeX, langium, chevrotain and the rest
 of the tag's closure) carries its copyright line and licence text the same way — the release's five
@@ -268,37 +278,16 @@ values for the theme, a failed status chip's computed background and colour equa
 and the tree status bar's computed font-size is 12px. With the selectors restored to the package's
 specificity the package's values win and the pin reds.
 
-## 8. THE TRACE OPENER — a RULING (the owner's to confirm)
+## 8. THE TRACE OPENER — `fix-awesome-trace-popup`'s, landed first
 
-WHAT THE VIEWER DOES (read in the 3.16.0 bundle; the same code at 3.34.1): an attachment typed
-`application/vnd.allure.playwright-trace` carries a trace action; on a click it calls
-`window.open("", "_blank")`, writes a loader page into that popup, fetches the attachment, navigates
-the POPUP to `https://trace.playwright.dev/`, and 1750 ms later calls `postMessage({method:"load",
-params:{trace: <blob>}}, "https://trace.playwright.dev")`.
-
-MEASURED (the probes under `fixpass/probes*.out`; the narrative is the proposal's, "The trace
-opener, measured"): today's policy does NOT block the opener — the popup opened and the hosted
-viewer loaded, fourteen requests leaving the browser for the host at 3.16.0, fifteen at 3.34.1,
-`connect-src 'self'` and `frame-src` never seeing a popup navigation or a `postMessage`; the blob
-step did not complete under the probe (the viewer's popup handle read `closed` by its 1750 ms step),
-so nothing is claimed about it; and the CSP `sandbox` directive WITHOUT `allow-popups` reaches it —
-`window.open` returns null, the viewer shows its OWN popup-blocked dialog, ZERO requests reach the
-host, and with `allow-top-navigation-by-user-activation` the result opens and a download starts; the
-one visible cost: the footer's `target="_blank"` credit link no longer opens a tab.
-
-THE DEFAULT (the master's; the owner's to confirm): no attachment ever leaves the instance by the
-viewer's own actions. The shell's policy keeps `connect-src 'self'` and `frame-src` as today and
-gains `sandbox allow-scripts allow-same-origin allow-forms allow-downloads allow-modals
-allow-top-navigation-by-user-activation` — no `allow-popups`; the design records "the hosted trace
-viewer is unavailable in Testorama" as a deliberate difference with its reason (a self-hosted
-results platform: test attachments may carry secrets); the docs say so in one line
-(`docs-site/docs/guides/testruns.md`); and the pin P10 proves it: the journey cell
-`trace-opener-never-leaves` clicks the trace action and asserts no popup opens, no request leaves
-the origin, and the blocked dialog shows. The whole journey battery and the click-through run under
-the sandboxed shell before the handoff (a refused surface is a finding).
-
-OPTION B (the owner's): allow the host by an opt-in configuration, off by default — the flag adds
-`allow-popups` to the sandbox for that deployment.
+THE LAW ("no attachment leaves the instance by the viewer's own actions") and its mechanism are NOT
+this change's: `fix-awesome-trace-popup` lands, before task 1.1 opens, the guard that keeps the
+embedded report from opening a popup (the shell's own start-up guard), its journey cell, its docs
+line and its `web-ui-reports` law; THIS SPEC REFERENCES THAT CHANGE AND ORDERS NONE OF IT: it moves
+no byte of the guard, the cell, the line or that law; its shell mirror (section 4) keeps the guard
+as landed, byte for byte; P4 reads it FOUND (a shell this change synthesizes without it reds); its
+click-through runs on the landed guard (task 2.5); and its delta for "Embedded Allure viewer" is
+re-derived on the main that carries the landed law.
 
 ## 9. THE HTML ATTACHMENT PREVIEW — a RULING (the owner's to confirm)
 
@@ -306,9 +295,9 @@ MEASURED, today against the target, the same run and method (the pair and the ta
 proposal's, "The HTML attachment preview, measured"): today the 3.16.0 viewer frames a `blob:` URL
 that our policy REFUSES (`frame-src` falls back to `default-src 'self'`) — an EMPTY 150 px band, the
 attachment's bytes served `text/plain`; at 3.34.1 the srcdoc document RENDERS in 150 px (its
-document 166 px tall: it scrolls), the attachment's script inert, a CSP line logged. So the clipping
-is NOT new: today's preview shows nothing at all, and the target's shows the content unsized — an
-improvement, with the release's resize helper refused (§3).
+document 166 px tall: it scrolls), the attachment's script inert, three CSP lines logged (§3). So
+the clipping is NOT new: today's preview shows nothing at all, and the target's shows the content
+unsized — an improvement, with the release's resize helper refused (§3).
 
 THE DEFAULT (the master's; the owner's to confirm): RECORD AS A DELIBERATE DIFFERENCE — attachments
 stay inert and unscripted under our policy (attachments are uploaded content), the preview renders
@@ -353,9 +342,9 @@ the proposal's ("The re-baseline rule"), with the pixel table.
   still; a MutationObserver re-append flickers. Specificity is the one order-independent answer.
 - `!important` ON EVERY DECLARATION in the mirror: breaks the byte-level sync law for a problem one
   type selector solves.
-- THE TRACE OPENER, KEPT AS IT STANDS (on par with Allure, user-initiated): leaves the "no
-  attachment leaves" law untrue to its letter; the sandbox reaches it at the measured cost of one
-  credit link; a FORK of the bundle to drop the action is forbidden.
+- THE TRACE OPENER ORDERED HERE: not this change's — `fix-awesome-trace-popup` lands the guard that
+  keeps the embedded report from opening a popup, its pin and its docs line first; this change reads
+  them as found and moves no byte of them (§8).
 - THE PREVIEW CURED NOW (a wrapper's nonce, or its own origin): a real gain, but not a regression of
   this change (today's preview is blank); queued.
 
@@ -363,10 +352,9 @@ the proposal's ("The re-baseline rule"), with the pixel table.
 
 - BINARY SIZE: +5.5 MiB uncompressed in the embed (the Mermaid closure). Bounded by the owner's
   confirmation; a NO prunes.
-- THE SANDBOX'S REACH: every `window.open` and `target="_blank"` in the viewer is refused —
-  measured: the trace opener, the footer's credit link. A surface that needs a popup and appears
-  after a re-vendor is a finding of the click-through (P10's cell and the battery run under the
-  sandbox).
+- THE LANDED CURE'S REACH is `fix-awesome-trace-popup`'s record's to state; this change's
+  click-through runs on it (task 2.5), and a refused surface beyond that change's record returns to
+  the master against it — nothing is widened here.
 - ETAG AND CACHE: the snapshot ETag includes `VendoredVersion` (`etagFor`): every testrun's data and
   the shell's `cacheKey` change at the deploy — by design; the vendored assets are content-hashed
   and immutable.
@@ -384,17 +372,15 @@ the proposal's ("The re-baseline rule"), with the pixel table.
 
 `internal/reports/vendor/awesome/**` and its `VENDORED.md`; `internal/reports/vendor.go`
 (`VendoredVersion`, `ShellAssets`); `internal/reports/shell.go` (the mirror, the loader's guard);
-`internal/server/routes_reports.go` (the shell's CSP: `font-src`, the `sandbox` directive; the stale
-shim comment at `serveShell`); `internal/reports/assets/brand.css` (its selectors) and
-`internal/reports/assets/` (the generated notice); `internal/reports/synthesize.go` (`widgetFile`,
-`tabWidgetFile`: the two widgets); `internal/offline/export.go` (`dataFiles`);
-`internal/reports/testdata/**` (the golden fixture, the regenerated reference); the reports, server
-and offline tests; the inventory file and its generator; `licenses/epl-2.0.txt`; `NOTICE` (item 1);
-`justfile` (`_sec-licenses` only); the journey cell `trace-opener-never-leaves` and its fixture
-attachment; the oracle-side web specs (`runGlobalsParity`, `donutParity`, `reportBackNavigation`'s
-header, `auditFixCluster2`'s sync-law pin, the enumeration cell); `internal/server/openapi.go`'s
-`vendored_version` description with its generated `api/openapi-v1.json`; one line in
-`docs-site/docs/guides/testruns.md` (the hosted trace viewer); this change's
-`specs/security/spec.md`. OUT OF THE ZONE: `web/src/**` (the empty diff is the A18 proof),
-`web/package.json` (read only), `internal/importfmt/**`, `_typos.toml` (its vendor glob already
-covers `.js`, `.json`, `.txt`).
+`internal/server/routes_reports.go` (`serveShell`: `font-src`, the stale shim comment; whatever
+`fix-awesome-trace-popup` landed there stays byte for byte); `internal/reports/assets/brand.css`
+(its selectors) and `internal/reports/assets/` (the generated notice);
+`internal/reports/synthesize.go` (`widgetFile`, `tabWidgetFile`: the two widgets);
+`internal/offline/export.go` (`dataFiles`); `internal/reports/testdata/**` (the golden fixture, the
+regenerated reference); the reports, server and offline tests; the inventory file and its generator;
+`licenses/epl-2.0.txt`; `NOTICE` (item 1); `justfile` (`_sec-licenses` only);  the oracle-side web
+specs (`runGlobalsParity`, `donutParity`, `reportBackNavigation`'s header, `auditFixCluster2`'s
+sync-law pin, the enumeration cell); `internal/server/openapi.go`'s `vendored_version` description
+with its generated `api/openapi-v1.json`;  this change's `specs/security/spec.md`. OUT OF THE ZONE:
+`web/src/**` (the empty diff is the A18 proof), `web/package.json` (read only),
+`internal/importfmt/**`, `_typos.toml` (its vendor glob already covers `.js`, `.json`, `.txt`).

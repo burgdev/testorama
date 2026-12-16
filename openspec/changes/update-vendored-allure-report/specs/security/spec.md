@@ -31,11 +31,11 @@ repository), the job SHALL emit a named `::notice::` and skip
 gracefully (report-only until the repository owner enables the
 setting); on HTTP 200 or any unexpected status, the action SHALL run
 and gate normally (`openspec fix-ci-gates-alpha`).
- The Go-embedded static trees are the licence gate's third leg: `just
-security licenses` SHALL run the vendored viewer's inventory check
+ The Go-embedded static trees are the license gate's third leg.
+`just security licenses` SHALL run the vendored viewer's inventory check
 (`internal/reports/vendor/**`: the tree's identity, every row's presence
 marker and the copyleft family strings against the checked-in inventory)
-beside `go-licenses` and the pnpm allowlist, and the vendored tree's notice
+beside `go-licenses` and the pnpm allowlist. The vendored tree's notice
 SHALL be generated from that inventory and served by the binary as this
 requirement's web-build notice is.
 
