@@ -38602,3 +38602,29 @@ never widened); the web-components bump WAITS on the owner's ruling (allow EPL-2
 layout engine). #10 closes with the reason once the change's PR is open. MAIN's CI: the release commit `d5e7f7d2` green on all four
 workflows (21 of 21 jobs); the ledger commit `3546e20b` green on `docker`, `dogfood`, `security`, `ci` running. A docs-only push
 still runs the whole battery on `main` (21 jobs): ledger beats are batched where the laws allow.
+
+## Beat (03:38, Dec 16): THE OWNER's RULINGS OF THE NIGHT (the Allure components update allowed with a licence notice; no pre-release; the six alerts dismissed); THE SIX CODEQL ALERTS DISMISSED BY THE OWNER; EIGHT IMAGE-SCAN ALERTS READ; TWO LANES
+
+THE OWNER's WORDS (Dec 16, verbatim): the owner asked "Explain license?" and, shown the three options, the owner ruled
+"Updare allure componets, add lic Notice .."; the owner answered "2. Yes"; the owner answered "3. No pre release".
+Thereby ruled: (1) `@allurereport/web-components` moves 3.22.1 to 3.34.1 with `elkjs` (0.12.2, `EPL-2.0 OR GPL-3.0-or-later`)
+ALLOWED under the EPL-2.0 arm, used unmodified from npm, and the web build ADDS a generated third-party licence notice (the master's
+reading, carried to the lane `799f31b1` as a steer that widens `fix-deps-npm-web-2026-12-16`: a name-level exception for `elkjs` in the
+licence gate with the reason; the notice generated from the installed tree, reachable at a stable URL, pinned by a Go integration test;
+the visual and journey pairs redone on the widened tip; the vendored Awesome report, the parity oracle at 3.16.0, is NOT moved: its own
+decision, queued). (2) No GitHub pre-release for the alpha: the binaries stay on the release run until Dec 30; the images are the deliverable.
+(3) The six `go/request-forgery` alerts in `internal/importfmt/` (48 to 53) are dismissed as FALSE POSITIVE by the owner under the owner's
+login (the App cannot change alert states: "Resource not accessible by integration"); `DEVELOPMENT.md` still says "are recorded for owner
+UI dismissal": a doc line for the next micro.
+
+EIGHT OTHER ALERTS, read and checked against the files (Trivy's nightly image scan of Dec 15): #99 `DS-0002` HIGH, `docker/Dockerfile.ui`'s
+final stage `nginx:1.28-alpine` has no `USER` (the image starts as root); #93 to #96 `DLA-4792-1`, `DLA-4845-1`, `DLA-4854-1`, `DLA-4867-1`,
+the distroless `static-debian12:nonroot` base pinned by digest in `Dockerfile` and `Dockerfile.srv` is behind on `ca-certificates` and
+`tzdata` (the published `v0.1.0-alpha.1` images carry them; no tag moves); #97, #98, #100 `DS-0026` LOW, no HEALTHCHECK: THE OWNER's
+decision (an in-image check against a platform probe), not taken by the lane. The lane `4ebd15ac` (`fix-image-hardening-2026-12-16`, base
+`main` `50234c9b`) makes the UI image unprivileged and re-pins the digest.
+
+ALSO SINCE THE LAST BEAT: `main`'s CI on the ledger commit `50234c9b` lost a runner before any step ran (`go race heavy
+(internal/ingest)`, a three-line log): rerun, green on all four workflows. #9: Dependabot did not answer `@dependabot recreate` in an hour;
+`main` was merged into its branch (`af39db3c`, differing from `main` in `go.mod` and `go.sum` only) for a fresh merge ref; one misfired
+push attempt was rejected by GitHub and changed nothing. LANES: `799f31b1` (the web dependencies, widened), `4ebd15ac` (the images); none parked.
