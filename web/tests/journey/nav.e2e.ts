@@ -13,7 +13,7 @@
  * /projects/demo/dashboards resolves the landing board, or the
  * template-picker empty state on a project without boards).
  */
-import { test, expect, appReady, enterProject } from './helpers'
+import { test, expect, appReady, enterProject, collectFetchFailures } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   // THE WORLD (design 7.2): these journeys assume `demo`. On the global
@@ -347,13 +347,10 @@ test('nav at 390px: the bottom bar is the primary nav (D1), the mini DOT badge o
     hasTouch: true,
     isMobile: true,
   })
-  const failures: string[] = []
   const page = await context.newPage()
-  page.on('response', (r) => {
-    if (r.status() >= 400) failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
-  })
-  page.on('requestfailed', (r) => failures.push(`NETWORK ${r.method()} ${r.url()}`))
-  page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
+  // the battery's own guard (helpers.ts): the designed probes and the
+  // events stream's designed client-close exempt, everything else counted
+  const failures = collectFetchFailures(page)
 
   // baseline stamps on mobile's dashboards (NOT a visit surface)
   await page.goto('/projects/mobile/dashboards')

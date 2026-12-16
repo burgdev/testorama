@@ -33,38 +33,60 @@ function isDesignedProbe(method: string, url: string, status: number): boolean {
 }
 
 /** Designed ABORTS — likewise not failures (fix-attachment-back's gate
- *  round, found live): navigating away closes the page's live
- *  EventSource mid-handshake and Chromium reports that close as
- *  `net::ERR_ABORTED` on requestfailed. A client-closed event stream is
- *  the designed teardown (a FAILING events endpoint answers 5xx, which
- *  still counts) — under load the pending window widens and the guard
- *  tripped on perfectly healthy pages. */
-function isDesignedAbort(method: string, url: string, errorText: string): boolean {
+ *  round, found live): a client-closed event stream is the designed
+ *  teardown, and Chromium reports that close on requestfailed. Two close
+ *  paths, both designed: the live store's own abort (`live.ts`
+ *  `_haltTransport`) and the document unload with the stream open.
+ *  Under Playwright 1.66 / Chromium 160 BOTH arrive as `net::ERR_ABORTED`
+ *  (fix-deps-npm-web-2026-12-16: Chromium 1248 reported only the first,
+ *  so cells that leave a streaming page by `goto` went red on healthy
+ *  pages the day the harness moved — probes `events-abort-probe2-*.txt`).
+ *  The exemption stays NARROW: a GET of the events URL whose text says
+ *  ABORTED, nothing else — a FAILING events endpoint (5xx, a refused
+ *  connection, a blocked route) carries its own status or text and
+ *  counts (the negative-control cell `fetchGuard.e2e.ts` pins that). */
+export function isDesignedAbort(method: string, url: string, errorText: string): boolean {
   return method === 'GET' && /\/api\/v1\/events/.test(url) && errorText.includes('ERR_ABORTED')
 }
 
-/** the journey test: a Playwright test with the fetch guard wired in */
-export const test = base.extend<{ clean: FetchAssert }>({
-  clean: [
+/** The fetch guard's collector: the three listeners and the two
+ *  exemptions, ONE law for every cell — the shared `clean` fixture and
+ *  the cells that open their own context (a mobile viewport) alike.
+ *  Returns the live list the listeners push to. */
+export function collectFetchFailures(page: Page): string[] {
+  const failures: string[] = []
+  page.on('response', (r) => {
+    if (r.status() >= 400 && !isDesignedProbe(r.request().method(), r.url(), r.status())) {
+      failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
+    }
+  })
+  // network-failed/aborted fetches and page errors count too — a
+  // zero-failed-fetches guard that ignores them is half a guard
+  // (the events stream's designed client-close is exempt: above)
+  page.on('requestfailed', (r) => {
+    if (isDesignedAbort(r.method(), r.url(), r.failure()?.errorText ?? '')) return
+    failures.push(`NETWORK ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`)
+  })
+  page.on('pageerror', (e) => {
+    failures.push(`PAGEERROR ${String(e).slice(0, 200)}`)
+  })
+  return failures
+}
+
+/** the journey test: a Playwright test with the fetch guard wired in —
+ *  `fetchFailures` is the guard's live list (a negative-control cell
+ *  stages a real failure and reads it by name), `clean` asserts it empty */
+export const test = base.extend<{ fetchFailures: string[]; clean: FetchAssert }>({
+  fetchFailures: [
     async ({ page }, use) => {
-      const failures: string[] = []
-      page.on('response', (r) => {
-        if (r.status() >= 400 && !isDesignedProbe(r.request().method(), r.url(), r.status())) {
-          failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
-        }
-      })
-      // network-failed/aborted fetches and page errors count too — a
-      // zero-failed-fetches guard that ignores them is half a guard
-      // (the events stream's designed client-close is exempt: above)
-      page.on('requestfailed', (r) => {
-        if (isDesignedAbort(r.method(), r.url(), r.failure()?.errorText ?? '')) return
-        failures.push(`NETWORK ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`)
-      })
-      page.on('pageerror', (e) => {
-        failures.push(`PAGEERROR ${String(e).slice(0, 200)}`)
-      })
+      await use(collectFetchFailures(page))
+    },
+    { auto: true },
+  ],
+  clean: [
+    async ({ fetchFailures }, use) => {
       await use((where) => {
-        expect(failures, `${where}: zero failed fetches (no >=400, no network failures, no page errors)`).toEqual([])
+        expect(fetchFailures, `${where}: zero failed fetches (no >=400, no network failures, no page errors)`).toEqual([])
       })
     },
     { auto: true },

@@ -37,7 +37,7 @@
  * zero-failed-fetches guard mirrored inline (the `clean` fixture
  * binds to the fixture page — the nav.e2e precedent).
  */
-import { test, expect, appReady } from './helpers'
+import { test, expect, appReady, collectFetchFailures } from './helpers'
 import type { Browser, Page } from '@playwright/test'
 
 const VW = 390
@@ -54,14 +54,9 @@ async function auditContext(browser: Browser, viewport: { width: number; height:
     isMobile: touch,
   })
   const page = await context.newPage()
-  const failures: string[] = []
-  page.on('response', (r) => {
-    if (r.status() >= 400) failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
-  })
-  page.on('requestfailed', (r) =>
-    failures.push(`NETWORK ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`),
-  )
-  page.on('pageerror', (e) => failures.push(`PAGEERROR ${String(e).slice(0, 200)}`))
+  // the battery's own guard (helpers.ts): the designed probes and the
+  // events stream's designed client-close exempt, everything else counted
+  const failures = collectFetchFailures(page)
   return { context, page, failures }
 }
 

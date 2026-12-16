@@ -156,9 +156,10 @@ no product code — `web/src` is byte-identical to the parent).
   `product-follow-ups-batch-3` 7/7, `xss` 4/4) green both sides. The two
   reds: `listsMobile` — the events stream's designed client-close
   surfaced by the new harness (the same build probed under both
-  harnesses: 1.64.1/1248 reports nothing, 1.66/160 reports
-  `requestfailed`; `events-abort-probe-*.txt`), the fixture fold
-  proposed to the master (the proposal's queued list, item 2);
+  harnesses: 1.64.1/1248 reports nothing on unload, 1.66/160 reports
+  `net::ERR_ABORTED`; `events-abort-probe2-*.txt`); its cause — the
+  cell's own inline collector with no exemption — and the fold are
+  section 8 (the fix round);
   `report-tags-row` — the Dec 15 ledger's known flake (an 8-second
   visibility timeout; red here with a different symptom than on the
   first run, green at base today). Two reds of the first run
@@ -177,3 +178,54 @@ no product code — `web/src` is byte-identical to the parent).
   handoff.
 - [x] 7.4 Committed by strict pathspec as `tbxy-agent[bot]`; the lane
   parks.
+
+## 8. The fix round (the master's ruling, 2026-12-16)
+
+- [x] 8.1 The journey fixture is IN scope: the cells that open their
+  own context (`listsMobile`, `mobileDefectsComments` twice, `nav`,
+  `audit-cells`) carried an inline copy of the guard's three listeners
+  with no exemption and no errorText in the message — the cause of the
+  `listsMobile` red (the first round's "empty errorText" was that
+  template, not the harness). `helpers.ts` exports `isDesignedAbort`
+  (logic unchanged, comment true to what Playwright 1.66 / Chromium 160
+  reports: `net::ERR_ABORTED` on both close paths, where 1.64 reported
+  only the store's own abort — `events-abort-probe2-*.txt`) and
+  `collectFetchFailures(page)`, the ONE collector; the fixture exposes
+  `fetchFailures` beside `clean`; the five cells swap their trio for the
+  collector (one line each).
+- [x] 8.2 The negative control, a committed cell that stages the failure
+  itself: `fetchGuard.e2e.ts` refuses the events URL at the route level
+  (`net::ERR_CONNECTION_REFUSED`) and reads the guard's live list by
+  name — a blanket exemption would leave it empty and red the cell.
+  Green in the battery (`45-`).
+- [x] 8.3 `dev web test` on the folded tip: exit 0 — 326 files / 5404
+  passed / 1 skipped, eslint 0 errors (`43-`).
+- [x] 8.4 The whole journey battery from a clean scratch server, clean
+  after (`44a-`, `45-`, `44b-`): 505 cells — 496 passed, 5 failed, 4
+  skipped; the fold's targets green (`listsMobile`,
+  `mobileDefectsComments` 2/2, `nav` 13/13, `audit-cells` 6/6); the
+  negative-control cell's logic proven by a scratch replica under both
+  harnesses (`fetchGuard-cell-replica-*.txt`). NOT yet at the base's
+  500 / 0 / 4: the five reds are the navigation-cancel class (8.7).
+- [x] 8.5 Mermaid and elkjs reachability, base against tip
+  (`ab-mermaid/`): (a) neither dist carries mermaid code,
+  `MermaidPreview`, `elkjs` or a library chunk file; (b) at runtime a
+  ```mermaid fence in a description is not rendered on either side (the
+  document carries no `description`), and in a `text/markdown`
+  attachment renders as a highlighted code block on both sides and on
+  the tip under the old harness (`pre 2, code 2, svg 0`; no chunk
+  request, no 404, no console line) — the tip renders what the base
+  rendered. The CSP (`uiCSPWith`, both nginx confs): `script-src 'self'`
+  admits a same-origin chunk; no `worker-src`, so a `blob:` worker would
+  be blocked everywhere — nothing the tip needs.
+- [x] 8.6 `./devtool typos`, the vocabulary gate, `openspec validate
+  --strict`, the rooted delta check (the delta did not move: 0 lost
+  words), `dev lint` once at the end.
+- [ ] 8.7 RETURNED, the master's ruling: under Playwright 1.66 / Chromium
+  160 `requestfailed` reports every request a navigation cancels
+  (`net::ERR_ABORTED`, any URL) where 1.64 / 1248 reported none
+  (`nav-abort-probe-*.txt`: 5 against 0 on the same build) — the cause
+  of the five reds, not exemptable by an events-URL rule. The options
+  (A causal navigation window, B ERR_ABORTED-is-a-cancellation, D hold
+  Playwright at 1.64.1) are in the proposal; none applied here. The
+  battery's base-parity proof follows the ruling.
