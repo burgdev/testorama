@@ -1,0 +1,205 @@
+# Tasks: update-vendored-allure-report
+
+THE LAWS: a private self-contained clone on a lane branch from `main` (this
+spec was written at `0c43f65d`); the worktree READ-ONLY; logs under
+`~/.tmp-ci/<lane>-logs/`; `TMPDIR=~/.tmp-ci`; a PRIVATE `web/node_modules`
+(a real directory, never a symlink); every test through the devtool (`dev
+test <Focus> <pkg>` focused, `dev build`, `dev check`, `dev web …`), `dev
+lint` ONCE at the end; private ports, never 8670 or 8694; every server
+started in the background with its pid recorded and stopped at the end. A4:
+the specs state what a test pins and which mutants red; the mechanics are
+the implementer's. The owner's ruling is in the proposal, verbatim, with its
+reading. The design is `design.md` (thirteen sections, under 400 lines).
+
+THE ORDER: task 1.1 waits for the master's answer to the proposal's one
+ruling (the vendored tree embeds elkjs: the whole build under the owner's
+2026-12-16 admission, or the Mermaid feature pruned). Everything else is
+independent of that answer.
+
+## 1. The vendoring (the update)
+
+- [ ] 1.1 Fetch `@allurereport/plugin-awesome@3.34.1` and verify the
+  tarball's integrity against the registry document (the sha512 in the
+  proposal); extract `dist/static/report.tar` FLAT into
+  `internal/reports/vendor/awesome/`, replacing every build file — 116
+  files, 7.82 MiB, whole and unpruned (or, on the owner's NO, the Mermaid
+  feature's 66 chunks left out and the absence recorded in `VENDORED.md`).
+  Nothing of the build is edited, reformatted or renamed.
+- [ ] 1.2 `internal/reports/vendor.go`: `VendoredVersion` becomes `3.34.1`;
+  its comment names the source package (`@allurereport/plugin-awesome`,
+  `dist/static/report.tar`); `ShellAssets` requires `main.js` and treats
+  `main.css` as optional — served when the manifest carries one, never an
+  error when it does not (design §3; P2).
+- [ ] 1.3 `VENDORED.md` is rewritten for the new source: package, version,
+  build flavor (the tar inside the plugin, its file count and total
+  bytes), the plugin tarball's registry integrity, the sha256 of
+  `report.tar` and of the entry bundle, the notice files by name, the
+  licence inventory (task 7), and the upgrade checklist re-stated per this
+  design (the matching CLI, the reference, the recording, the shell
+  fragments, the brand check, the marker check). The typos exclusion's
+  glob already covers `.js`, `.json`, `.txt`: `_typos.toml` is not touched.
+- [ ] 1.4 P1 (design §8): a Go pin reads `web/package.json`'s
+  `@allurereport/web-components` version and `VendoredVersion` and asserts
+  the two strings equal; the same test reads `VENDORED.md`,
+  `testdata/golden-fetch-paths.json` and a rendered shell's
+  `allureVersion` and asserts they name that string.
+- [ ] 1.5 P8's tree half: the contract test recomputes the vendored tree's
+  file count and total bytes and the sha256 of `manifest.json`'s `main.js`,
+  and asserts them against the values `VENDORED.md` records.
+
+## 2. The shell and the policy
+
+- [ ] 2.1 `internal/reports/shell.go`: the fixed fragments become the
+  release's own — the loader markup, the loader styles, the favicon and
+  the base-URL script copied from `@allurereport/core-api@3.34.1`'s
+  `static.js`, the nonce attribute added to every inline script — and the
+  options object carries the release's keys in the release's order
+  (`shellOptions`: the new `git`, `runSummaryByEnv`, `stepTreeExpansion`,
+  `defaultSortBy`, `overviewHref` in their places; absent values omitted as
+  the CLI omits them). The deviations are exactly D1–D4 (design §4) and
+  the function's comment enumerates them.
+- [ ] 2.2 `internal/server/routes_reports.go` (`serveShell`): the CSP's
+  `font-src` becomes `'self' data:`; nothing else widens (P4). The stale
+  comment naming "the window.allure shim" among the inline scripts says
+  what the shell emits (three inline scripts: options, base-URL,
+  data-ready) and why the shim is omitted (D4).
+- [ ] 2.3 P3: a Go test renders `ShellHTML` for the conformance run and
+  compares it with the reference report's `index.html` (task 4.1) — the
+  nonce attributes and the `brand.css` link stripped from ours, the
+  analytics block from the CLI's — byte for byte outside the options
+  object; the options compared on keys and order.
+- [ ] 2.4 `it_reports_test.go` and `it_result_viewer_test.go`: the
+  asset lists no longer require a stylesheet from `ShellAssets` (they
+  require `main.js`, `brand.css` and a font); the nonce and script-tag
+  counts follow the template (unchanged at three inline scripts plus the
+  bundle); the CSP assertion reads `font-src 'self' data:`.
+  `internal/offline/export_test.go` likewise.
+
+## 3. The brand binding
+
+- [ ] 3.1 `internal/reports/assets/brand.css`: every rule whose selector
+  is the package's own at equal specificity — the plain `:root` blocks, the
+  theme blocks and the chip seam rules, and any other the implementer
+  finds by reading the package's injected CSS — selects one specificity
+  step above it (design §7); every VALUE is byte-identical to
+  `web/src/styles/brand.css`'s (the sync law); the header comment states
+  the order-independent law and why (the viewer injects its styles at run
+  time, appended after this file).
+- [ ] 3.2 P5: a browser cell (the journey battery's, on the seeded run)
+  opens the STANDALONE `/testruns/{id}/report/awesome/` mount in both
+  themes and reads computed values: `--font-family` begins with the app's
+  type stack, `--color-bg-canvas` and `--color-intent-primary-bg` equal the
+  app's for the theme, a failed status chip's background and colour equal
+  the tinted pair (design §7).
+- [ ] 3.3 `web/tests/auditFixCluster2.spec.ts`'s SYNC LAW pin matches the
+  viewer mirror's selectors with their type-selector prefix allowed; every
+  value comparison stays (P9).
+
+## 4. The data contract and the fetch contract
+
+- [ ] 4.1 Regenerate `internal/reports/testdata/conformance/reference` with
+  the matching CLI (`allure@3.34.1`) over the frozen corpus, exactly as the
+  3.16.0 reference was produced (a scratch directory; the results, the
+  widgets, the data files and `index.html` committed in place of the old
+  ones); the provenance note names the command and the version.
+- [ ] 4.2 `conformance_test.go` and its siblings run green against the new
+  reference: every gap closed in the synthesizer, every deliberate
+  difference added to `conformanceDeviations` with its reason (P7). The
+  header's "allure@3.16.0 awesome" citation names the rule, not a number.
+- [ ] 4.3 Re-record the fetch set (VENDORED.md step 2, design §5): a real
+  `allure@3.34.1 generate` report of `internal/ingest/testdata/allure2`,
+  served beside the NEW vendored build; a headless click-through — overview,
+  tree expand, result detail (latest and retry), history and attachments
+  tabs, attachment preview, search, graphs, timeline, categories, the
+  quality-gate, global-attachments, global-errors and RESOLUTIONS tabs, two
+  testruns' mounts side by side — every fetched path recorded and
+  normalized; `testdata/golden-fetch-paths.json` rewritten
+  (`vendored_version` 3.34.1, the `method` refreshed). Same-origin only;
+  the recording and the vendored bytes are searched for third-party hosts.
+- [ ] 4.4 `internal/reports/synthesize.go`: `widgetFile` and
+  `tabWidgetFile` answer `resolution-categories.json` with
+  `{"groups":[]}`; the offline export's `dataFiles` gains it; every other
+  path the recording names is synthesized (P6). `metrics.json` is left to
+  the viewer's tolerated 404 and is written into the golden fixture as
+  deliberately absent with its reason.
+- [ ] 4.5 `synthesize_history_test.go`'s header: the 3.34.1 citation
+  re-read and recorded (design §5, the history item); the pinned fields
+  stand or the finding returns.
+- [ ] 4.6 `internal/server/openapi.go`: the `vendored_version` description
+  names the release ("the vendored Allure Report release — the one that
+  ships the app's web-components version"), and `api/openapi-v1.json` is
+  regenerated by the recipe.
+
+## 5. The pins and the mutants
+
+- [ ] 5.1 P1–P9 as design §8 states them, each green on the change.
+- [ ] 5.2 The mutants M1–M10 by mutation (design §9), each reds its pin
+  and the pin alone; the red lines recorded in the handoff (A9: the
+  reviewer re-runs them).
+
+## 6. The parity specs and the screenshots
+
+- [ ] 6.1 `web/tests/runGlobalsParity.spec.ts`: the six lost regexes
+  re-pinned to the 3.34.1 anatomy with the facts unchanged; the new
+  `ResolutionCategories` tab noted in the header.
+- [ ] 6.2 `web/tests/donutParity.spec.ts`: the bundle read through
+  `manifest.json`'s `main.js` (no hashed name in the source); the sort
+  literal re-pinned; for each lost pin (the success-rate floor, the ring's
+  data construction) the 3.34.1 StatusChart source read and the outcome
+  recorded in the spec's header — RE-PINNED, or a RULING that ours keeps
+  the 3.16.0 fact as a recorded difference.
+- [ ] 6.3 `web/tests/reportBackNavigation.spec.ts`: the oracle citation
+  re-verified against the 3.34.1 navigation and re-recorded.
+- [ ] 6.4 The rigs re-captured on the seeded run, both themes:
+  `capture-pairs.mjs` (`report-awesome`), `parity-capture.mjs` (the five
+  `awesome*` views), `meta-tab-capture.mjs` — Allure's pixels, recorded as
+  "the oracle moved"; every OUR partner and every committed baseline
+  (`keyViews`, `styleguide`) byte-identical to the tip's (an empty diff
+  under `web/src` and zero differing baselines; a differing one is a
+  finding, never re-baselined).
+- [ ] 6.5 The a11y scan's compare route: findings inside the viewer's
+  iframe recorded as Allure's; ours clean.
+- [ ] 6.6 The dashboards' two rulings re-measured against the 3.34.1
+  oracle (a 100% stacked trend; the History block's bars): unchanged —
+  recorded in the handoff; changed — returned to the master.
+
+## 7. The licence inventory
+
+- [ ] 7.1 `VENDORED.md`'s licence section is the inventory (design §6):
+  one row per embedded library — the five notice files' libraries by
+  their notice file; elkjs, mermaid, cytoscape, dagre and KaTeX with no
+  notice file of their own; the embedded fonts under OFL-1.1 — each with
+  its licence identifier and source package; elkjs under the EPL-2.0 arm
+  of the owner's ruling of 2026-12-16 (or absent with the pruning recorded).
+- [ ] 7.2 P8's marker half: the contract test reads every vendored `.js`
+  for the copyleft families' strings and reds on one the inventory does
+  not name.
+
+## 8. The docs and the changelog line
+
+- [ ] 8.1 `docs-site/docs/guides/testruns.md` names no version (verified);
+  `DEVELOPMENT.md`'s parity row stands. `SECURITY.md`'s scope line is
+  not this change's.
+- [ ] 8.2 The landing's title is the changelog line (no tag, imperative,
+  pasteable verbatim): **Update the vendored Allure Awesome viewer to
+  3.34.1**.
+
+## 9. The UI review owed
+
+- [ ] 9.1 Pixels the reader sees move on the Awesome mount (the release's
+  own pages, the loader, the brand binding restored): a UI review is owed.
+  Its evidence: the before (`0c43f65d`) and after pairs of the standalone
+  mount and of the wrapped viewer in the report dialog, both themes, from
+  the rigs of task 6.4, with the loader's first paint as its own pair. The
+  review's finding classes: the brand binding lost (ours), our chrome
+  moved (ours), Allure's anatomy changed (the oracle's — recorded, never
+  fixed in a fork).
+
+## 10. The gates (this spec's own, evidence under the spec lane's logs)
+
+- [x] 10.1 `python3 build-deltas.py --check --root <clone>` rc 0,
+  `TOTAL lost words: 0` (`gate-deltas-build.log`, `gate-deltas-check.log`).
+- [x] 10.2 `openspec validate update-vendored-allure-report --strict`
+  (`gate-validate.log`).
+- [x] 10.3 `bash scripts/check-vocabulary.sh` (`gate-vocab.log`).
+- [x] 10.4 `./devtool typos` (`gate-typos.log`).
