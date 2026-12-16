@@ -38928,3 +38928,23 @@ its `web` job: a string of vitest worker crashes with exit code 139 (a segmentat
 passed on the pull request and that touches no web code: a RUNNER-SIDE failure, rerun asked (attempt 2); the same job on the current head
 `f1059352` in progress with no failure. LANES: `019da3ce` (the popup guard's implementation), `a221a6d9` (Sonnet's half), `466a0b1b`
 (the spec) running; `3c88cc43` idle until its two changes land; the Opus lane archived at its ledgered verdict.
+
+## Beat (19:11, Dec 16): THE SECOND TRAIN CONFIRMED BY SONNET TOO (eight mutants red, four images healthy, the notice and the controls as stated); TWO FINDINGS FOLDED INTO THE NEW SPEC; `main`'s WEB JOB RED ON ONE FLAKY UNIT TEST (not a crash: the master's first reading was wrong)
+
+THE A19 SONNET CONFIRMATION of the second batch (record `train-confirmation-1216b-sonnet.md`): CONFIRMED: `./internal/healthcheck`,
+`./cmd/testorama-srv` and `./cmd/testorama` whole, green; eight mutants red at their lines with md5 equal before and after (the
+`CheckRedirect` line removed; an empty root pool; `ServerName` emptied; the wildcard skip dropped; a read failure that dials anyway; the
+wiring dropped in `full.Healthcheck`; `--addr` ignored; the exit codes on both binaries); the images rebuilt from the tip, server, TLS
+server, srv and UI `(healthy)` within 20 s, the UI as uid 101, the TLS log `verified against /tls/c.pem`, a moved probe port
+`(unhealthy)`, the digests equal to the pins; the notice byte-identical but its date, 202 assets bannered, 282 entries, the four preamble
+mutants red, the Go pin green, the guard controls 3 of 3 five times, the widened exemption red at the exact-match line; the code-reading:
+TCP only, a client-cert listener refused by name, a hanging listener within budget. TWO NON-BLOCKING FINDINGS, folded into the spec of
+`fix-healthcheck-names-and-roles` (the lane `466a0b1b` steered): D1 a `::` wildcard with IPv6 disabled in the container (Go falls back to
+an IPv4 bind, the probe dials `[::1]` and fails: the container reads unhealthy while serving): the probe tries `::1` then `127.0.0.1`;
+D2 Go no longer grants a common-name fallback (a CN-only certificate fails \"legacy Common Name field\"): the planned CN step is dead and
+the law is stated truly among the SANs; the nit of the `unix://` address meeting the kernel-picked-port message. THE MAIN CI RED, READ
+TRUE: the `web` job on `05b01fc1` and `f1059352` fails on ONE unit test, `tests/reportPaneKeys.spec.ts` \"the pane's titled keys act FROM THE
+PANE: steps to the next row\" (a focus expectation: `expected true, got false`), 325 of 326 files passing; the \"exit code 139\" lines the
+master first took for crashes are a test fixture's environment entry. A timing-sensitive test that passed on three pull-request runs and on
+`main` at `ad64bf40` today: QUEUED as `fix-report-pane-keys-flake` (a flake proven alone is the test's defect); the failed job to be rerun
+when the run completes. LANES: `019da3ce`, `466a0b1b` running; `3c88cc43` idle; the Sonnet lane archived at its ledgered verdict.
