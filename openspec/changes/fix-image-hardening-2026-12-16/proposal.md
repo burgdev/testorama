@@ -169,7 +169,12 @@ After: **uid 101** (`nginx`), container port **8080**, compose `8090:8080`.
    root-owned and read-only.
 2. The listen port of both variants (`docker/nginx-default.conf`,
    `docker/nginx-proxy.conf`): `listen 80; listen [::]:80;` → `listen
-   8080; listen [::]:8080;` — uid 101 cannot bind a privileged port.
+   8080; listen [::]:8080;` — uid 101 holds no capability (`CapEff` 0,
+   measured), so the image must not need a privileged port: the build's
+   `nginx -t` as uid 101 refuses `listen 80` (`bind() to 0.0.0.0:80 failed
+   (13: Permission denied)`), and so does a pod on the kernel's default
+   `net.ipv4.ip_unprivileged_port_start`; a Docker daemon, which sets that
+   sysctl to 0 in its network namespaces, lets uid 101 bind 80 (measured).
 3. `docker/ui-init.sh` writes only where the image arranged it: the
    proxy variant is substituted straight into the installed slot
    (`sed … "$conf_dir/nginx-proxy.conf" > /etc/nginx/conf.d/default.conf`;
@@ -177,10 +182,13 @@ After: **uid 101** (`nginx`), container port **8080**, compose `8090:8080`.
    generated from the bundle's pristine template into
    `/tmp/testorama/env.js` at EVERY start, served by the exact
    `location = /env.js` blocks (`root /tmp/testorama;`). The
-   read-only bundle is never written. Consequence, recorded: a
-   restart re-derives both files — before, the placeholders were
-   consumed at the first start, so new values on a `docker restart`
-   never took effect (the log line claimed them).
+   read-only bundle is never written. Consequence, recorded: every
+   start re-derives both files from the pristine templates — before, the
+   first start consumed the placeholders in the container's own copies,
+   so a template kept across starts (a volume or bind mount over
+   `/usr/share/nginx/html` or `/etc/testorama`) kept the first values for
+   good while the log line claimed the new ones; a plain `docker restart`
+   never carried new values (the env is fixed at creation), before or after.
 4. The two compose examples publish `8090:8080` (host port unchanged);
    `docs-site/docs/self-hosting/reverse-proxy.md` (which embeds the
    compose `ui` block) gains the image's user and port; `DEVELOPMENT.md`'s
@@ -189,6 +197,18 @@ After: **uid 101** (`nginx`), container port **8080**, compose `8090:8080`.
    image's `chown` note; no statement about the UI image), the demo
    recipes (they run the Go binary, not the UI image), the examples'
    READMEs ("UI on :8090" is the host port).
+
+**Reader-facing, carried as `BREAKING`**: the published UI image's container
+port moves 80 → 8080 with the next tag (`v0.1.0-alpha.1` listens on 80).
+Anyone running it with a mapping of their own — `-p 8090:80`, a compose
+`8090:80`, a Service `targetPort: 80` — changes the container side to
+8080 (the examples and `reverse-proxy.md` already say so); a host-owned
+bind mount over `/etc/nginx/conf.d/` now fails at start, since uid 101
+cannot overwrite it (the image installs its variant itself — never mount
+it). The PR carries the `BREAKING` label, so the changelog groups the
+entry first and the bump level follows (`ci-release`'s changelog law),
+and its body carries this line; an owner's ruling that the alpha line is
+exempt from the label leaves the body's line in place.
 
 ## The proofs (the images built and run; `proof.sh` under the logs folder)
 
@@ -251,7 +271,24 @@ both):
   today on either nginx base (the lane's scan of both:
   `scans/base-*.json`) — a queue item: scan the three images nightly.
 - **The UI base's patch level**: `nginxinc/nginx-unprivileged:1.28-alpine`
-  is NGINX Inc.'s last 1.28 build (nginx 1.28.2, 2026-02-23), one patch
-  behind the stock image's 1.28.3 (2026-03-25); `stable-alpine` (1.30,
-  2026-10-19) is the current stable line. Dependabot's docker ecosystem
-  bumps the tag; the 1.28 → 1.30 move is the owner's call.
+  is NGINX Inc.'s last 1.28 build (nginx 1.28.2-r1, 2026-02-23; its tag
+  digest `sha256:7377697a…` has not moved since), one patch behind the
+  stock image's 1.28.3-r1 that the UI image left. The cost, counted
+  (Trivy 0.77.0, the Dec 16 DB; `scans/base-*.json`): the unprivileged
+  base carries 346 open OS advisories against the stock base's 331 — on
+  the nginx package 33 (6 CRITICAL, 13 HIGH, 13 MEDIUM, 1 LOW) against
+  22 (5, 9, 8); the fifteen more are the fixes in Alpine's 1.28.3-r0/r1
+  builds (eleven on nginx, among them CVE-2026-42945 (CRITICAL) and
+  CVE-2026-27651/-27654/-32647/-42946 (HIGH)) and the newer libexpat
+  (CVE-2026-32776/-32777/-32778, MEDIUM) and libpng (CVE-2026-25646,
+  HIGH) builds. Both bases
+  sit behind the Alpine 3.23 repo, which the zero-`RUN` letter keeps the
+  image from `apk upgrade`-ing, and the nightly scans `Dockerfile` alone,
+  so none of these appear in code scanning. Dependabot does not watch
+  this base (`.github/dependabot.yml` has one docker entry,
+  `directory: "/"`), and could not bump a frozen tag anyway.
+  `nginxinc/nginx-unprivileged:stable-alpine` (nginx 1.30.6-r1, alpine
+  3.24.2, built 2026-10-19, `USER 101`, `EXPOSE 8080`) builds the same
+  image (every proof of this change green on it) with 120 advisories —
+  nginx 16 (4 CRITICAL, 2 HIGH, 10 MEDIUM); the 1.28 → stable move is
+  the owner's ruling, queued with these numbers.

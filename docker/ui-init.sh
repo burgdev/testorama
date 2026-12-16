@@ -79,9 +79,10 @@ fi
 nginx -t
 
 # Rewrite the runtime env from the bundle's pristine template into the
-# served copy (regenerated at every start, so new values take effect on a
-# restart). Escaping: sed replacement metacharacters (& and the '|'
-# delimiter) must not appear literally.
+# served copy (regenerated at every start from the pristine template, so
+# no mount of the bundle can freeze the first values). Escaping: sed
+# replacement metacharacters (& and the '|' delimiter) must not appear
+# literally.
 template="$html_dir/env.js"
 if [ ! -f "$template" ]; then
     echo "testorama-ui: $template missing — mount a dist that ships the template" >&2
