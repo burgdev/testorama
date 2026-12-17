@@ -39118,3 +39118,30 @@ R5 the export's single layer (the queued export-attachments item must carry it);
 owner-confirmed (O1). THE OWNER's QUESTIONS: O1 keep the trace opener blocked, or add an operator opt-in? O2 confirm the HTML preview as a
 recorded difference and our success rate staying? O3 accept two success rates until the rule is revisited? LANES: the Opus lane archived
 at its ledgered verdict; Sonnet's half running.
+
+## Beat (07:49, Dec 17): THE THIRD TRAIN CONFIRMED BY SONNET TOO (every mutant red at its pin; three gaps in pins, none a product defect); THE TRAIN CLOSED; PAGES ENABLED BY THE OWNER AND ITS TEST OPENED (`add-docs-deploy`); TODAY's MICRO OPENED
+
+THE A19 SONNET CONFIRMATION of the third train (record `train-confirmation-1217-sonnet.md`): CONFIRMED. THE HEALTH CHECK: the three
+packages whole green; eight mutants red at their pins with md5 restored. THE POPUP GUARD: `internal/reports` whole green; both cells
+five times each; M1 to M6 and M2b red on their lines (M5 by design on the Go pins); THE TRAILING DOT measured in Node
+(`new URL('https://trace.playwright.dev./').hostname` keeps the dot; the guard does not refuse it) and RULED UNREACHABLE for the
+hand-off: the vendored trace action opens `("", "_blank")` FIRST (refused) and needs that returned window to write the loader and post
+the blob; the host is a constant in the entry bundle; the only data-driven open is the chart bar's, with `noopener`, which cannot be
+written or posted to. BATCH 7: the pane-keys file 8 of 8; the triage family `-race -count=10` green; the hold with the wait 8 of 8 and
+without it two red. THE VIEWER MOVE: the reference regenerated with `allure@3.34.1` in a non-git dir; its `index.html` equal to the
+committed one modulo the per-run values; the CLI's 39 static files byte-equal to the vendored tree's; the notice served at both mounts
+(200, text/plain, the EPL-2.0 text, `elkjs` 0.9.3) with both source URLs fetched and resolving; the golden exactly the five keys and the
+omitted `allureId`; the dated snapshot exactly one line. THREE GAPS IN PINS, none blocking: (1) the licence gate's third leg runs only
+the inventory and tree-identity pins, so a removed row or an altered licence text keeps the GATE green while the suite's
+`TestVendoredNoticeIsGenerated` reds in CI (a pin against its own prose); (2) a dropped nested option key survives every pin (the code
+review's N1 confirmed); (3) the probe's budget break unpinned. `dev lint` 0 issues. THE TRAIN thereby CLOSED (PR #18 to #21 confirmed
+by both halves); the lanes `115a7176` and `3cafec8f` archived at their ledgered verdicts. THE OWNER (Dec 17, verbatim): the owner wrote
+"I changed pages settings to workflow, test it ..". READ: Pages enabled on the repository (build_type `workflow`, HTTPS enforced, the
+`github-pages` environment created by GitHub); the address answers "Site not found" because no deployment ever ran (the only deploy job
+is the release workflow's, stable-only). THE MASTER's TEST: the micro `add-docs-deploy` (lane `4ea8e0f7`): a `docs.yml` workflow
+deploying the docs from every push to `main` and on dispatch, its steps REUSED from the release job through one recipe; the ruling
+recorded as the owner's by their words (the site tracks `main`; stable releases keep deploying from their tag; pre-releases never); the
+landing dispatches it and the first green deployment is the test. TODAY's MICRO `fix-micro-2026-12-17` (lane `cc254959`): Sonnet's
+three pins and Opus's four docs items (the health-check TLS facts; the result document's five keys in the OpenAPI schema with the dated
+snapshot recut; `upgrade.md`'s port line; the guard's header comment on the exact host and `document.open`). LANES: `4ea8e0f7`,
+`cc254959` running; none parked. `main` `56cd3024` (its own CI running); no pull requests open; the nightly still not fired.
