@@ -42,12 +42,17 @@ The design is `design.md` (eight sections).
   `web/tests/journey/awesome-trace-opener.e2e.ts`, beside the two standing
   cells whose bodies do not change (the file's fixture and helpers are the
   cell's): the witness first, as the standing cells run it, and the host
-  stubbed by the context's route; then, from the mount's own document, P7,
-  P8 and P9 — each open read as `=== null` with the context's page count
-  unchanged and the counter at zero, the throwing conversion read as a
-  throw.
+  stubbed by the context's route; then, from the mount's own document, THE
+  LIVE OPEN FIRST — a same-origin `window.open` and a three-argument
+  `document.open` to a same-origin URL each return a window and open a
+  popup (the nulls after them are the guard's, never a blocked popup's) —
+  then P7, P8 and P9 — each open read as `=== null` with the context's page
+  count unchanged and the counter at zero, the throwing conversion read as
+  a throw.
 - [ ] 2.2 P12 in the same cell: a same-origin window the cell opens FROM the
-  mount (never the mount itself — the classic form replaces the document);
+  mount TO THE MOUNT'S OWN DOCUMENT (never the mount itself — the classic
+  form replaces the document), the guard witnessed there first (a
+  three-argument `document.open` to the host returns null in that window);
   in it `document.open()` hands the document back and a write lands.
 - [ ] 2.3 The two standing cells `trace-opener-never-leaves` and
   `awesome-links-still-open` unchanged and green; the two compare-page
@@ -61,11 +66,13 @@ The design is `design.md` (eight sections).
 
 ## 4. The mutants (each reds its named pin; the red lines recorded in the handoff — A9)
 
-- [ ] 4.1 M7 the normalization removed → P7; M8 the empty test back on the
-  raw value → P8; M8b the conversion inside the try (the throw swallowed)
-  → P8's throw leg; M9 the `document.open` wrap removed → P9; M9b the wrap
-  keyed on every call → P12; M9c the wrap keyed on three exactly → P9's
-  four-argument leg. The standing M1 to M6 and M2b red where they red
+- [ ] 4.1 M7 the normalization removed → P7; M7b the lower-casing removed →
+  P7's opaque-host leg; M8 the empty test back on the raw value → P8; M8b
+  the conversion inside the try (the throw swallowed) → P8's throw leg; M8c
+  the absent test dropped (`undefined` and `null` converted like any value)
+  → P8's absent legs; M9 the `document.open` wrap removed → P9; M9b the
+  wrap keyed on every call → P12; M9c the wrap keyed on three exactly →
+  P9's four-argument leg. The standing M1 to M6 and M2b red where they red
   today.
 
 ## 5. The landing line

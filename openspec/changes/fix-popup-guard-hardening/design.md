@@ -100,11 +100,17 @@ WHERE THE WRAP LIVES: an own property of the document that boots the viewer
 — in Chromium `document.open` lives on `Document.prototype` — the native
 kept in the closure. It survives the classic form, which keeps the same
 document object (measured: after `document.open()` a three-argument call to
-the host is still refused); a same-origin window the mount opens carries
-it, the shell being one renderer (measured). A realm the viewer's code
-makes LATER — a fresh same-origin iframe's document, with its own
-`Document.prototype` — carries neither wrap: the class the first design's
-§3 and §7 name, bounded by P10 and the re-vendor's re-read.
+the host is still refused). It is carried by every document that BOOTS
+THE SHELL — a same-origin window the mount opens to the mount's own
+document (the `#x` shape of `31-own-prop-probe.out`) — because the guard
+boots there, never because of a shared renderer: a same-origin window
+opened to any other document carries neither wrap (measured in the spec
+review, `popup-hardening-review1-logs/20-chromium-replay.out`, F: the wrap
+absent, the host's three-argument call not refused), and so does a realm
+the viewer's code makes LATER — a fresh same-origin iframe's document, with
+its own `Document.prototype` — the class the first design's §3 and §7
+name, bounded by P10 and the re-vendor's re-read. Hence P12 opens its
+window TO the mount's own document and witnesses the wrap there first.
 
 THE SHIPPED VIEWER never calls `document.open`: zero sites in the vendored
 tree's 117 files (8.19 MB of JavaScript). The classic form is therefore a
@@ -139,17 +145,23 @@ blob tab, mermaid's `_self` — dead under `securityLevel: "strict"`).
 ## 7. The pins and their mutants, measured
 
 Each cure reverted ALONE in the candidate, on the vendored mount
-(`40-mutants-probe.out`; PASS = the pin holds):
+(`40-mutants-probe.out`; PASS = the pin holds); the M7b and M8c columns,
+the live open and P12's witness in the spec review, on a control document
+carrying the candidate (`popup-hardening-review1-logs/20-chromium-replay.out`,
+`21-chromium-mutants-odds.out`):
 
-| pin | candidate | M7 no normalization | M8 raw empty test | M8b throw swallowed | M9 no wrap | M9b every call | M9c exactly three |
-|---|---|---|---|---|---|---|---|
-| P7 the dotted host, the percent dot | pass | RED | pass | pass | pass | pass | pass |
-| P8 the boxed string, the empty array | pass | pass | RED | pass | pass | pass | pass |
-| P8 the throwing conversion | pass | pass | RED | RED | pass | pass | pass |
-| P9 three arguments, the host and the empty string | pass | pass | pass | pass | RED | pass | pass |
-| P9 four arguments | pass | pass | pass | pass | RED | pass | RED |
-| P12 the classic form | pass | pass | pass | pass | pass | RED | pass |
-| the standing legs (the exact host, `about:blank?x`, the same-origin open) | pass | pass | pass | pass | pass | pass | pass |
+| pin | candidate | M7 no normalization | M7b no lower-case | M8 raw empty test | M8b throw swallowed | M8c no absent test | M9 no wrap | M9b every call | M9c exactly three |
+|---|---|---|---|---|---|---|---|---|---|
+| the live open: a same-origin `window.open`, a three-argument `document.open` to a same-origin URL | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| P7 the dotted host, the percent dot | pass | RED | pass | pass | pass | pass | pass | pass | pass |
+| P7 the upper-case opaque host (the case folded) | pass | RED | RED | pass | pass | pass | pass | pass | pass |
+| P8 the boxed string, the empty array | pass | pass | pass | RED | pass | pass | pass | pass | pass |
+| P8 an absent destination, `undefined` and `null` | pass | pass | pass | pass | pass | RED | pass | pass | pass |
+| P8 the throwing conversion | pass | pass | pass | RED | RED | pass | pass | pass | pass |
+| P9 three arguments, the host and the empty string | pass | pass | pass | pass | pass | pass | RED | pass | pass |
+| P9 four arguments | pass | pass | pass | pass | pass | pass | RED | pass | RED |
+| P12 the classic form, in a window to the mount's own document, the wrap witnessed first | pass | pass | pass | pass | pass | pass | pass | RED | pass |
+| the standing legs (the exact host, `about:blank?x`, the same-origin open) | pass | pass | pass | pass | pass | pass | pass | pass | pass |
 
 M8 puts the conversion back inside the try as well as the raw test, so it
 reds P8's throw leg with M8b. A pin reads the RETURN of the classic form,
@@ -166,6 +178,8 @@ comment); `internal/reports/shell_open_guard_test.go`,
 new cell beside the two standing ones, their bodies unchanged; the header
 comment's mutant list); `internal/reports/vendor/awesome/VENDORED.md` (D6's
 two sentences). OUT OF THE ZONE: `internal/server/routes_reports.go` (the
-header is untouched), `uiBaseCSP`/`uiCSPWith` and the nginx confs, the
-vendored bytes, `web/src` (no pixel moves), `docs-site/` (the reader's
-surface is unchanged), the two standing cells' bodies.
+header is untouched), `internal/reports/shell_mirror_test.go` (its D6
+strip finds the guard by `window.open` and `"trace.playwright.dev"`, both
+still in the body — it needs no move), `uiBaseCSP`/`uiCSPWith` and the
+nginx confs, the vendored bytes, `web/src` (no pixel moves), `docs-site/`
+(the reader's surface is unchanged), the two standing cells' bodies.

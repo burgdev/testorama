@@ -125,18 +125,26 @@ The app shell keeps its own policy.
   viewer shows its own popup-blocked dialog
 
 #### Scenario: The guard reads what the call names
-- **WHEN** a script in the Awesome mount's own document opens
-  `https://trace.playwright.dev./` and `https://trace.playwright.dev%2e/`
-  by `window.open`; opens a boxed empty string (`new String("")`) and an
-  empty array the same way, and a destination whose conversion throws;
-  calls `document.open` with three arguments — the host, then an empty
-  string, each with a window name and the features — and with four; and,
-  in a same-origin window it opened from the mount, calls `document.open()`
-  with no argument
-- **THEN** each of the first calls returns null, opens no window and leaves
-  no request off the instance's origin, the throwing one throwing to the
-  caller, and the last hands the document back and lands a write; with the
-  normalization removed the dotted host opens, with the empty test back on
-  the raw value the boxed string opens, with the `document.open` wrap
-  removed or keyed on three exactly the window-open form opens, and with
-  the wrap keyed on every call the last returns null (each red)
+- **WHEN** a script in the Awesome mount's own document first reads the
+  open live — a same-origin `window.open` and a three-argument
+  `document.open` to a same-origin URL each return a window and open a
+  popup; then opens `https://trace.playwright.dev./` and
+  `https://trace.playwright.dev%2e/` by `window.open`, and
+  `foo://TRACE.PLAYWRIGHT.DEV./`, an opaque host the URL parser leaves in
+  its case; opens a boxed empty string (`new String("")`), an empty array
+  and an absent destination — `undefined`, then `null` — the same way, and
+  a destination whose conversion throws; calls `document.open` with three
+  arguments — the host, then an empty string, each with a window name and
+  the features — and with four; and, in a same-origin window it opened from
+  the mount to the mount's own document, in which a three-argument
+  `document.open` to the host returns null, calls `document.open()` with no
+  argument
+- **THEN** each of the refused calls returns null, opens no window and
+  leaves no request off the instance's origin, the throwing one throwing to
+  the caller, and the last hands the document back and lands a write; with
+  the normalization removed the dotted host opens, with the lower-casing
+  removed the upper-case opaque host opens, with the empty test back on the
+  raw value the boxed string opens, with the absent destination converted
+  like any value a blank window opens, with the `document.open` wrap removed
+  or keyed on three exactly the window-open form opens, and with the wrap
+  keyed on every call the last returns null (each red)
