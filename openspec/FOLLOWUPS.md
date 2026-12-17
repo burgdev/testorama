@@ -39001,3 +39001,39 @@ cleanups). Three verbatim-trivial folds applied (`ffa4f601`: two ticked gates, t
 PR #20 (`type:tests`): ci, dogfood, security green, the image check skipped for a test-only change; MERGED as `824e0a1c`; the lane
 `85d9be34` archived at its landing. `main`'s two intermittent reds are thereby cured in the tests. THE BOX: the package at 69 C at load
 1.9 (the owner's cooling). LANES: `6b2316a8` (the Allure move's implementation, phase 1) running; none parked.
+
+## Beat (04:57, Dec 17): THE ALLURE MOVE THROUGH PHASES 1 AND 2 (`0ef0deac`, `5521a3be`); THE MASTER's RULINGS ON THE LANE's NINE DECISIONS; A RUNAWAY SCRIPT ENDED AFTER TWO AND A HALF HOURS
+
+THE IMPLEMENTATION (`6b2316a8`, from the spec's tip `5d5b9ef6` with `main` `19c4803e` merged): PHASE 1 (`0ef0deac`, 209 files): the landed
+popup guard found as D6 before task 1.1 (byte-identical to `main`, 2 984 bytes); the tarball refetched byte-identical (sha512 = the
+registry's integrity, sha1 = its shasum; `report.tar` sha256 recorded; 116 files, each equal to its tar member; the entry bundle's and the
+five notice files' sha256s; upstream tag `v3.34.1` by the GitHub API); `VendoredVersion` 3.34.1 and `ShellAssets` with `main.css` optional
+(P2); the shell as the MIRROR of the release's own CLI shell with exactly D1 to D6 (P3: byte-equal to the regenerated reference once the six
+deviations are required present and stripped); `font-src 'self' data:` and nothing else moved; the generators' two additions with their
+exact bytes pinned (M7); the contract check against a reference regenerated with `allure@3.34.1`: green under three recorded lists plus a new
+mechanical key-coverage check; the fetch set re-recorded by a headless click-through (45 requests: same-origin, P6; twelve hosts in the
+vendored files, none a fetch host, M11). THE LANE's NINE DECISIONS where the spec was silent, RULED by the master (all stand as recorded,
+each reversible): D-a the viewer's identity keys carry our ids (the standing \"ids\" deviation extended; byte-equal hashes QUEUED as a store
+change); D-b the tree grouping by titlePath recorded (QUEUED: an ingest schema change); D-c the history oldest first as the release writes
+it (closed in the oracle's surface with a test); D-d the Awesome mount's pie carries the release's number (our composed ring keeps its
+ruling); D-e FIVE pre-existing brand divergences in the mirror's status colours pinned as a ratchet, not moved (QUEUED as their own change:
+they move the Awesome mount's solid fills, a UI review); D-f two undocumented differences recorded (the default category matching QUEUED
+as a feature); D-g the design's one-space fold; D-h and D-i recorded. THE HANG: the lane's `closure.py` spun in state R from 00:32 to
+02:08 (CPU-bound): its lock walk re-expanded a package's children once per incoming range descriptor and the d3 packages' dense cyclic
+graph grew the queue without bound; the master ended the process; the once-per-package guard made the walk finish under a second; every
+scratch script now runs under `timeout`. (Tonight's \"at rest\" temperatures between 00:32 and 02:08 were inflated by it; the 71 C at a
+true rest on Dec 16 at 23:07 stands.) PHASE 2 (`5521a3be`, 33 files): the inventory from the tag's root `yarn.lock` (Berry) walked from the
+six first-party packages (190 packages), the registry's licence, repository and tarball per package with the integrity verified, each
+package's OWN licence file at the recorded version (13 variant files committed under `internal/reports/vendor_licenses/`), a presence
+probe of each package's code against the vendored bytes (91 by a verified marker, 33 through a carrier with import evidence, 4 through the
+release's notice headers, 72 not embedded and measured so), the carrier's own bytes for the carried libraries; THE TWO CARRIED ROWS:
+`dagre` (its version not stated by the carrier's bytes: the rule's branch; the carrier's LICENSE.md with its copyrights; dagre-d3 and
+graphlib two more rows through the same carrier) and `langium` 4.4.0 (the carrier's bytes state the version in rollup comments); THE
+NOTICE: `third-party-notices.txt` served at `/testruns/{id}/report/awesome/third-party-notices.txt` and the per-result mount (text/plain,
+immutable, 143 663 bytes, written by the offline export too): the viewer's own licence; `elkjs` 0.9.3 under the EPL-2.0 arm of the owner's
+ruling, distributed unmodified, source `kieler/elkjs` v0.9.3, with the full Eclipse Public License 2.0 text; mermaid, cytoscape (its own
+licence file verbatim), dagre, KaTeX, langium, chevrotain, DOMPurify, the fonts (OFL-1.1), the release's five notice headers and the seven
+licence texts; THE THIRD LEG: `just security licenses` runs the inventory pins over the Go-embedded tree after the pnpm allowlist (rc 0:
+\"the Go-embedded trees' inventory check passed\"); the pins P1 to P9 green; the mutants M1 to M15 red on their pins. PHASE 3 (the
+re-baselines with before and after pairs, the rulings, the docs, the fold, `dev lint` once, the archive) running. `main` `b387dbf4` green
+on all four workflows; no pull requests open; the nightly due at 04:23 local.
