@@ -113,6 +113,17 @@ blocking `dependency-review` on PRs, nightly Trivy, weekly CodeQL +
 Scorecard; SARIF lands in the Code scanning view. Private reporting:
 SECURITY.md.
 
+The nightly (`security.yml`, 03:23 UTC) builds the three shipped images
+from their Dockerfiles — `Dockerfile`, `Dockerfile.srv` and
+`docker/Dockerfile.ui` — and scans each one (HIGH and CRITICAL that have
+a fix; report-only: the findings land in the Code scanning view, one
+category per image, and the job itself stays green), plus the one config
+scan of the Dockerfiles and compose examples. GitHub drops or delays
+schedule runs; to force a tier on a ref after a landing, run
+`gh workflow run security.yml` (the nightly; `-f tier=weekly` for the
+weekly tier). A dispatch queues behind a run still in flight on that
+ref instead of cancelling it.
+
 CodeQL (`openspec/changes/fix-codeql-first-sweep/`, updated by
 `openspec/changes/fix-guards-complete-legible/`): `.github/codeql/codeql-config.yml`
 (wired from `.github/workflows/security.yml` alongside `queries: security-extended`)
@@ -366,8 +377,9 @@ rebuild (its `labeled` event fires the workflow again).
      Alpine repo's (120 on 2026-12-16: nginx 16, curl/libcurl 48), which
      the zero-`RUN` final stage cannot `apk upgrade` away, so the pin
      is re-resolved instead.
-  Dependabot's docker ecosystem watches `/` alone (the two server
-  Dockerfiles); the UI base is re-pinned by hand, by this procedure.
+  Dependabot's docker ecosystem watches `/` (the two server Dockerfiles)
+  and `/docker` (`docker/Dockerfile.ui`); a bump — Dependabot's PR or a
+  re-pin by hand — takes this procedure, its step 3 read before merge.
 - **The in-image health checks** (`HEALTHCHECK` in all three
   Dockerfiles; `docker run`, Compose and Swarm run it — Kubernetes
   ignores it and uses its own probes):

@@ -5,11 +5,17 @@
 #     govulncheck-reachable, osv npm HIGH+, gitleaks, semgrep ERROR tier,
 #     zizmor, pnpm audit HIGH+, license gates) + dependency-review.
 #     SG-3 appends the tenancy/role matrices to the gates job.
-#   nightly (REPORT-ONLY) - Trivy image + config scans (SARIF uploads).
-#     SG-4 adds the fuzz job, SG-5 the ZAP API scan - both shipped
-#     disabled (`if: false`) so the tier structure exists from day one.
+#   nightly (REPORT-ONLY) - Trivy image scans, one per shipped image
+#     (Dockerfile, Dockerfile.srv, docker/Dockerfile.ui), + the config
+#     scan (SARIF uploads). SG-4 adds the fuzz job, SG-5 the ZAP API scan
+#     - both shipped disabled (`if: false`) so the tier structure exists
+#     from day one.
 #   weekly (REPORT-ONLY)  - CodeQL (go + javascript-typescript,
 #     security-extended; also runs on PRs) and OpenSSF Scorecard.
+#   workflow_dispatch - a forced scheduled tier, for when GitHub drops or
+#     delays a schedule run: `gh workflow run security.yml` (the nightly)
+#     or `-f tier=weekly`. The PR/push gates ride every push and PR and
+#     are not dispatchable.
 #
 # Conventions (mirrors ci.yaml): actions pinned to commit SHAs with
 # version comments, minimal permissions, persist-credentials: false.
@@ -29,16 +35,29 @@ on:
     - cron: '23 3 * * *'
     # weekly tier (codeql + scorecard) - Sundays 04:31 UTC
     - cron: '31 4 * * 0'
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: >-
+          The scheduled tier to run on the ref (nightly: trivy;
+          weekly: codeql + scorecard)
+        type: choice
+        options: [nightly, weekly]
+        default: nightly
+        required: true
 
+# One run per ref at a time. A dispatch is run right after a landing,
+# while the landing's push run may still be in flight on the same ref:
+# it queues behind that run instead of cancelling it.
 concurrency:
   group: security-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   # ── PR/push tier (blocking) ────────────────────────────────────────
   gates:
     name: just security (all gates)
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -119,32 +138,64 @@ jobs:
           comment-summary-in-pr: always
 
   # ── nightly tier (report-only) ────────────────────────────────────
+  # One leg per shipped image (the matrix): each builds its image the
+  # way docker.yml and release.yml do - the file, the root context, the
+  # runner's own platform - and scans it. The three Dockerfiles build
+  # the SPA and the binary in-image, so `docker build` is the whole
+  # path. The build, the scan and the upload are written once. The
+  # config scan reads no image and rides the server leg. The server
+  # image keeps the category `trivy-image` its alerts were first filed
+  # under: code scanning closes a fixed alert only when the next
+  # analysis of ITS category no longer carries it (openspec
+  # fix-micro-2026-12-17-b).
   trivy:
-    name: trivy (image + config, SARIF)
-    if: github.event_name == 'schedule' && github.event.schedule == '23 3 * * *'
+    name: trivy (${{ matrix.name }}, SARIF)
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '23 3 * * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.tier == 'nightly')
     runs-on: ubuntu-latest
     permissions:
       contents: read # checkout
       security-events: write # upload trivy SARIF to code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: server
+            file: Dockerfile
+            image: testorama:scan
+            category: trivy-image
+          - name: srv
+            file: Dockerfile.srv
+            image: testorama-srv:scan
+            category: trivy-image-srv
+          - name: ui
+            file: docker/Dockerfile.ui
+            image: testorama-ui:scan
+            category: trivy-image-ui
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build the image (as shipped)
-        run: docker build -t testorama:scan .
+        env:
+          DOCKERFILE: ${{ matrix.file }}
+          IMAGE: ${{ matrix.image }}
+        run: docker build -f "$DOCKERFILE" -t "$IMAGE" .
       # report tier: findings land in code scanning, the job itself
       # does not fail (design: Trivy never blocks)
       - name: Trivy image scan (HIGH+, SARIF)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
-          image-ref: testorama:scan
+          image-ref: ${{ matrix.image }}
           severity: HIGH,CRITICAL
           format: sarif
           output: trivy-image.sarif
           exit-code: '0'
           ignore-unfixed: true
       - name: Trivy config scan (Dockerfiles + compose examples, SARIF)
+        if: matrix.name == 'server'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: config
@@ -156,8 +207,9 @@ jobs:
         uses: github/codeql-action/upload-sarif@52cf1852265d99e9bea071b03366fc777a602909 # codeql-bundle-v2.27.4 (action v3.29.x)
         with:
           sarif_file: trivy-image.sarif
-          category: trivy-image
+          category: ${{ matrix.category }}
       - name: Upload config SARIF
+        if: matrix.name == 'server'
         uses: github/codeql-action/upload-sarif@52cf1852265d99e9bea071b03366fc777a602909 # codeql-bundle-v2.27.4 (action v3.29.x)
         with:
           sarif_file: trivy-config.sarif
@@ -168,7 +220,10 @@ jobs:
   # `just _sec-fuzz` lands with the targets.
   fuzz:
     name: nightly fuzz (SG-4 - disabled until targets land)
-    if: vars.NIGHTLY_FUZZ == 'true' && github.event_name == 'schedule' && github.event.schedule == '23 3 * * *' 
+    if: >-
+      vars.NIGHTLY_FUZZ == 'true' &&
+      ((github.event_name == 'schedule' && github.event.schedule == '23 3 * * *') ||
+       (github.event_name == 'workflow_dispatch' && inputs.tier == 'nightly'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -182,7 +237,10 @@ jobs:
   # - resolve `ghcr.io/zaproxy/zaproxy:stable` when the slice lands.
   zap:
     name: nightly ZAP API scan (SG-5 - disabled until _sec-dast lands)
-    if: vars.NIGHTLY_ZAP == 'true' && github.event_name == 'schedule' && github.event.schedule == '23 3 * * *' 
+    if: >-
+      vars.NIGHTLY_ZAP == 'true' &&
+      ((github.event_name == 'schedule' && github.event.schedule == '23 3 * * *') ||
+       (github.event_name == 'workflow_dispatch' && inputs.tier == 'nightly'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -196,7 +254,8 @@ jobs:
     if: >-
       github.event_name == 'pull_request' ||
       github.event_name == 'push' ||
-      (github.event_name == 'schedule' && github.event.schedule == '31 4 * * 0')
+      (github.event_name == 'schedule' && github.event.schedule == '31 4 * * 0') ||
+      (github.event_name == 'workflow_dispatch' && inputs.tier == 'weekly')
     runs-on: ubuntu-latest
     permissions:
       actions: read # required by github/codeql-action/analyze (get-a-workflow-run)
@@ -261,7 +320,9 @@ jobs:
 
   scorecard:
     name: opensf scorecard (SARIF)
-    if: github.event_name == 'schedule' && github.event.schedule == '31 4 * * 0'
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '31 4 * * 0') ||
+      (github.event_name == 'workflow_dispatch' && inputs.tier == 'weekly')
     runs-on: ubuntu-latest
     permissions:
       contents: read # checkout (full history for provenance checks)
