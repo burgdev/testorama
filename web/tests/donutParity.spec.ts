@@ -7,6 +7,28 @@
  * center figure's floor rule (formatPassShare) and the compact
  * numerals' truncate law (compactCount).
  *
+ * RE-PINNED AT 3.34.1 (openspec update-vendored-allure-report, task
+ * 6.2): the bundle is read through manifest.json's main.js (no hashed
+ * name in this source); the ring geometry literal survives verbatim; the
+ * ascending sort lost one parenthesis (re-pinned). TWO FACTS MOVED, and
+ * each is a RULING in the change's design (§10) with a queue entry —
+ * never only a header here: (1) THE SUCCESS RATE: the 3.34.1 oracle's is
+ * passed over passed + failed + broken with no floor (allure3#937),
+ * computed by the release's GENERATOR (web-commons@3.34.1's
+ * getPieChartValues: Math.floor(rate*10000+1e-7)/100) and carried in
+ * widgets/pie_chart.json's `percentage`, which the viewer's ring reads
+ * and prints; OURS STAYS passed over total, floored to two decimals
+ * (formatPassShare) — a recorded difference, the queue entry "revisit
+ * the success-rate rule" holding the adoption. (2) THE RING'S DATA
+ * CONSTRUCTION moved into that generator too: `statusesList.filter(status
+ * => !!stats[status]).map(status => ({status,count:stats[status]}))` over
+ * d3Pie (value count, padAngle .03, ascending sortValues — d3's stable
+ * sort keeps the statusesList order among equal counts), the arcs
+ * rendered to `d` paths the viewer reads as `slices`; at 3.16.0 the
+ * viewer built the data itself (`bA.filter(...).map(...)`). The raw-order
+ * law (fix-donut-tie-order design 3) is the generator's now; the
+ * statusesList it reads is still this bundle's (the bA getter).
+ *
  * fix-donut-tie-order design 3, P6: the ring's RAW order is read here
  * too — the oracle's `statusesList` out of the bundle (`bA`, the
  * core-api constants export, and the ring's `bA.filter(...).map(...)`),
@@ -22,7 +44,8 @@ import { join } from 'node:path'
 import { formatPassShare, compactCount } from '../src/lib/format'
 
 const ORACLE = join(import.meta.dirname, '..', '..', 'internal', 'reports', 'vendor', 'awesome')
-const bundleFile = 'app-4b6bc06b227d316516c2.js'
+// the entry bundle as the build's manifest names it — never a hashed name here
+const bundleFile = JSON.parse(readFileSync(join(ORACLE, 'manifest.json'), 'utf8'))['main.js'] as string
 const bundle = readFileSync(join(ORACLE, bundleFile), 'utf8')
 const donutSrc = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'report', 'StatusDonut.vue'), 'utf8')
 
@@ -31,10 +54,16 @@ describe('the oracle bundle carries Allure\'s exact ring geometry', () => {
     expect(bundle).toContain('innerRadius(40).outerRadius(50).cornerRadius(2).padAngle(.03)')
   })
   it('pie(): padAngle(.03) + ASCENDING sortValues (smallest slice first)', () => {
-    expect(bundle).toContain('.padAngle(.03).sortValues(((e,t)=>e-t))')
+    // 3.34.1's spelling lost one parenthesis (3.16.0: sortValues(((e,t)=>e-t)))
+    expect(bundle).toContain('.padAngle(.03).sortValues((e,t)=>e-t)')
   })
-  it('the center figure floors to two decimals (the 3.16 success rate)', () => {
-    expect(bundle).toContain('((e,t)=>Math.floor(e/t*1e4)/100)(e.passed??0,e.total)')
+  it('the center figure is the GENERATOR\'s at 3.34.1 (a RULING — ours stays): the ring reads `percentage`; the 3.16 floor literal is gone', () => {
+    // the viewer's ring component takes the generator's precomputed slices
+    // and percentage (design §10: the oracle's success rate moved to passed
+    // over passed + failed + broken, no floor — a recorded difference)
+    expect(bundle).toContain('{slices:e,percentage:t')
+    expect(bundle).not.toContain('((e,t)=>Math.floor(e/t*1e4)/100)(e.passed??0,e.total)')
+    expect(donutSrc).toContain('formatPassShare')
   })
 })
 
@@ -60,17 +89,26 @@ describe('our port uses the same four numbers (the conformance law)', () => {
  *  never by the literal alone: the bundle spells the five statuses three
  *  times, and only this one is the export the ring reads. */
 function oracleStatusesList(): string[] {
-  const local = /bA:function\(\)\{return (\w+)\}/.exec(bundle)?.[1]
+  const getter = /bA:function\(\)\{return (\w+)\}/.exec(bundle)
+  const local = getter?.[1]
   expect(local, 'the bundle binds its statusesList export (bA) to a local').toBeDefined()
-  const literal = new RegExp(`const ${local}=\\[([^\\]]+)\\]`).exec(bundle)?.[1]
-  expect(literal, `the bundle declares the statusesList local (const ${local}=[...])`).toBeDefined()
+  // the local's declaration is read INSIDE the getter's own webpack module:
+  // a one-letter minified name recurs across the bundle (3.34.1 spells
+  // `const n=[…]` in many modules), and only the module's own is the export's
+  const at = getter?.index ?? 0
+  const moduleStart = bundle.lastIndexOf(':function(e,t,r){"use strict";', at)
+  const moduleEnd = bundle.indexOf(':function(e,t,r){"use strict";', at)
+  const literal = new RegExp(`const ${local}=\\[([^\\]]+)\\]`).exec(bundle.slice(moduleStart, moduleEnd < 0 ? undefined : moduleEnd))?.[1]
+  expect(literal, `the getter's own module declares the statusesList local (const ${local}=[...])`).toBeDefined()
   return (literal ?? '').split(',').map((s) => s.replaceAll('"', ''))
 }
 
-/** the ring's data construction in the bundle: over `bA`, by `filter`
- *  (the truthy count) then `map` (status + count) — the minifier's
- *  parameter names are read, not assumed */
-const ORACLE_RING_DATA = /\.bA\.filter\(\((\w+)=>!!(\w+)\?\.\[\1\]\)\)\.map\(\((\w+)=>\(\{status:\3,count:\2\[\3\]\}\)\)\)/
+/** the ring's anatomy at 3.34.1: the component takes the generator's
+ *  precomputed `slices` and `percentage` (its destructured props, the
+ *  minifier's names read) — the data construction (`statusesList.filter
+ *  (...).map(...)`, then d3Pie) lives in web-commons@3.34.1's generator
+ *  now; at 3.16.0 the bundle carried it over `bA` */
+const ORACLE_RING_READS_SLICES = /\{slices:\w+,percentage:\w+,className:\w+,i18n:\w+=\w+\.d\}/
 
 /** the `status:` entries of our `parts` raw list, in source order (the
  *  list d3's stable sort keeps among equal counts) */
@@ -81,9 +119,9 @@ function ourRawOrder(): string[] {
 }
 
 describe('the raw order is the oracle\'s statusesList (fix-donut-tie-order design 3, P6)', () => {
-  it('the bundle: bA is the five statuses in statusesList order, and the ring builds its data over bA by filter, then map', () => {
+  it('the bundle: bA is the five statuses in statusesList order, and the ring reads the generator\'s precomputed slices', () => {
     expect(oracleStatusesList(), 'statusesList, the oracle\'s order').toEqual(['failed', 'broken', 'passed', 'skipped', 'unknown'])
-    expect(bundle, 'the ring\'s data over bA: filter, then map').toMatch(ORACLE_RING_DATA)
+    expect(bundle, 'the ring\'s precomputed anatomy: {slices, percentage, …}').toMatch(ORACLE_RING_READS_SLICES)
   })
   it('ours: the parts raw list\'s status entries read in that order (the stable sort keeps it among equal counts)', () => {
     const ours = ourRawOrder()

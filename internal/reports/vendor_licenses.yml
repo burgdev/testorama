@@ -3,56 +3,2260 @@
 #
 # THE INVENTORY IS THE SOURCE, NOT THE NOTICE. This file — checked in
 # OUTSIDE the vendored directory, which stays the release's bytes plus
-# VENDORED.md alone — records the vendored build's identity and, further
-# down, one row per library embedded in its bytes. It is the single source
-# of two generated files: VENDORED.md's licence table and the notice the
-# binary serves on every viewer mount (internal/reports/assets/). The
-# licence gate's third leg (`just security licenses`) checks the embedded
-# tree against it: the tree's identity below, every row's presence marker,
-# and the copyleft family strings. A re-vendor that changes the tree reds
-# on the identity until this file is re-made and the notice regenerated.
+# VENDORED.md alone — records the vendored build's identity and one row per
+# library embedded in its bytes. It is the single source of two generated
+# files: VENDORED.md's licence table and the notice the binary serves on
+# every viewer mount (internal/reports/assets/third-party-notices.txt, written
+# by `go generate ./internal/reports`). The licence gate's third leg (`just
+# security licenses`) checks the embedded tree against it: the tree's
+# identity, every row's presence, the licence identifiers against the
+# allowlist below (an owner-admitted arm aside), and the copyleft family
+# strings. A re-vendor that changes the tree reds on the identity until this
+# file is re-made and the notice regenerated.
 #
-# The release tag's lockfile is where each row's version is read from (the
-# tar carries no dependency metadata): packages/web-awesome/package.json and
-# the root yarn.lock at https://github.com/allure-framework/allure3/tree/v3.34.1.
-
+# HOW THE ROWS WERE MADE (2026-12-17, at the 3.34.1 re-vendor; the probes and
+# their outputs under ~/.tmp-ci/oracle-impl-logs/upstream/):
+#   1. THE CLOSURE: the root yarn.lock at tag v3.34.1 (Yarn Berry, commit
+#      9e28273c) walked from the six first-party packages' `dependencies`
+#      (web-awesome's are its runtime devDependencies: it is private in the
+#      monorepo) — 190 packages; one descriptor, mermaid's dompurify@^3.4.12,
+#      has no key of its own (the lock's one dompurify entry is ^3.5.0 →
+#      3.5.0, the version the release's notice file names).
+#   2. THE FACTS: per package the registry's licence and repository
+#      (https://registry.npmjs.org/<name>/<version>), its tarball (integrity
+#      verified), and its OWN licence file at the recorded version — the
+#      holder line, and whether its text equals the identifier's canonical
+#      text (license_texts below) or is a variant the notice prints verbatim.
+#   3. THE PRESENCE: a probe of each package's published code against the
+#      vendored bytes — its long property names and string literals. A row
+#      is EMBEDDED when a string of its own is in the bytes (presence:
+#      marker), or when a carrier that is itself a row imports it and no
+#      string of its own survives minification (presence: carrier). The
+#      packages of the closure whose code does not reach the bundle are
+#      recorded under closure_not_embedded with their measurement. A marker
+#      witnesses presence, never attribution: a library's code may reach the
+#      bundle through another package's own bundle (mermaid's chunks bundle
+#      marked, dayjs and the d3 modules; d3@7.9.0's index re-exports them).
+#
+# THE VERSIONS come from the release tag's lockfile (the tar carries no
+# dependency metadata); a library the lockfile lists only through another
+# package's published bundle is a row through its carrier (design §6, rule
+# 2b): the row names the carrier and its version, and the library's own
+# version as the carrier's bytes state it, or the statement that they state
+# none.
 tree:
-  # What was vendored: the npm package and version, and the registry
-  # tarball's integrity (the re-fetch is checked against it).
-  package: "@allurereport/plugin-awesome"
-  version: "3.34.1"
-  tarball: https://registry.npmjs.org/@allurereport/plugin-awesome/-/plugin-awesome-3.34.1.tgz
-  dist_integrity: sha512-PjLKyZkLdQDzkZikATcnFRfdUoUCeTXlilMHSqwWnNkvGBleiGPyz1z7EcFlbdNu2uxmgxpzf/xpz89urFZEMw==
-  dist_shasum: 623ebda41ff3ff200c151c7fef0ae042738ef4b6
-  report_tar_sha256: 7b5fc02c5cd6057a63d82e2febc227710e84c52b5a86caf2074f55f88dadaa9a
-  upstream_tag: v3.34.1
-  upstream_commit: 9e28273
+    package: "@allurereport/plugin-awesome"
+    version: "3.34.1"
+    tarball: "https://registry.npmjs.org/@allurereport/plugin-awesome/-/plugin-awesome-3.34.1.tgz"
+    dist_integrity: "sha512-PjLKyZkLdQDzkZikATcnFRfdUoUCeTXlilMHSqwWnNkvGBleiGPyz1z7EcFlbdNu2uxmgxpzf/xpz89urFZEMw=="
+    dist_shasum: "623ebda41ff3ff200c151c7fef0ae042738ef4b6"
+    report_tar_sha256: "7b5fc02c5cd6057a63d82e2febc227710e84c52b5a86caf2074f55f88dadaa9a"
+    upstream_tag: "v3.34.1"
+    upstream_commit: "9e28273"
+    files: 116
+    bytes: 8198023
+    entry_bundle: "app-6b18034d27687d2999a4.js"
+    entry_sha256: "0c8e136516a4231bb4eb3e50ad7441dc85da8108080dac1297e6629921730623"
+    # The release's own notice files (webpack's bundler-attributed headers —
+    # not licence texts), by name with each one's sha256; vendored byte-equal
+    # and set beside their rows in the notice.
+    notice_files:
+      - { name: "app-6b18034d27687d2999a4.js.LICENSE.txt", sha256: "f9381848edd4142f69f3026e0c652fd34e8fdf76f73b39f88a94a6f1fd28fbf3" }
+      - { name: "3667-d4a4f9993926a473e018.js.LICENSE.txt", sha256: "0de1fa0fb451f45b00d428618372f96a085f2d58de018da68e127d918c10c325" }
+      - { name: "5851-0af3137b389a6c88dd8e.js.LICENSE.txt", sha256: "038ff4874e618fd0b442678a65ec3eb65d447b3d53196d75233d5a7e2ca91a8e" }
+      - { name: "8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt", sha256: "417e4d9cd1c713dd76240fbcae19324fafce38cf4a98a6fa78ce59c19fe6d1f9" }
+      - { name: "attachment-markdown-db5aadd587f451fc3f42.js.LICENSE.txt", sha256: "a7dcdaabaaba825d1c95a2ba8806174efbe4ab0fb309e6ccbfdca5a7c83a7c5b" }
 
-  # THE TREE'S IDENTITY (the gate's first pin): recomputed from the
-  # embedded tree by reports.VendoredTreeIdentity and compared with these.
-  files: 116
-  bytes: 8198023
-  entry_bundle: app-6b18034d27687d2999a4.js
-  entry_sha256: 0c8e136516a4231bb4eb3e50ad7441dc85da8108080dac1297e6629921730623
+# THE ALLOWLIST: the licence identifiers a row may carry — permissive only
+# — beside ONE owner-admitted arm (elkjs, EPL-2.0: the ruling of 2026-12-16,
+# read under its name in the security spec). A row with another identifier,
+# or an admitted arm without its ruling's date, reds the gate.
+allowed_licenses: ["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "OFL-1.1"]
+admitted_arms:
+    - { package: elkjs, arm: "EPL-2.0", ruled_on: "2026-12-16", note: "the owner's name-level admission (the security spec): elkjs under the EPL-2.0 arm of its dual licence; elkjs 0.9.3 at 3.34.1 is another release than the web app's 0.12.2" }
+# THE COPILEFT FAMILIES: a string of one of these that the vendored bytes
+# carry must be named by a row (its licence or admitted arm) — the third pin.
+copyleft_families:
+    - { family: "Eclipse Public License (EPL)", string: "org.eclipse.elk", named_by: "EPL" }
+    - { family: "Eclipse Public License (EPL)", string: "Eclipse Public License", named_by: "EPL" }
+    - { family: "GNU General Public License (GPL)", string: "GNU General Public License", named_by: "GPL" }
+    - { family: "GNU General Public License (GPL)", string: "GNU GENERAL PUBLIC LICENSE", named_by: "GPL" }
+    - { family: "GNU Affero General Public License (AGPL)", string: "GNU Affero General Public License", named_by: "AGPL" }
+    - { family: "GNU Lesser General Public License (LGPL)", string: "GNU Lesser General Public License", named_by: "LGPL" }
+    - { family: "Mozilla Public License (MPL)", string: "Mozilla Public License", named_by: "MPL" }
 
-  # The release's own notice files (webpack's bundler-attributed headers —
-  # not licence texts), by name with each one's sha256; vendored byte-equal
-  # and set beside their rows in the notice.
-  notice_files:
-    - name: app-6b18034d27687d2999a4.js.LICENSE.txt
-      sha256: f9381848edd4142f69f3026e0c652fd34e8fdf76f73b39f88a94a6f1fd28fbf3
-    - name: 3667-d4a4f9993926a473e018.js.LICENSE.txt
-      sha256: 0de1fa0fb451f45b00d428618372f96a085f2d58de018da68e127d918c10c325
-    - name: 5851-0af3137b389a6c88dd8e.js.LICENSE.txt
-      sha256: 038ff4874e618fd0b442678a65ec3eb65d447b3d53196d75233d5a7e2ca91a8e
-    - name: 8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt
-      sha256: 417e4d9cd1c713dd76240fbcae19324fafce38cf4a98a6fa78ce59c19fe6d1f9
-    - name: attachment-markdown-db5aadd587f451fc3f42.js.LICENSE.txt
-      sha256: a7dcdaabaaba825d1c95a2ba8806174efbe4ab0fb309e6ccbfdca5a7c83a7c5b
+# ONE TEXT PER IDENTIFIER under licenses/ (the fallback, "the repository's
+# text for that identifier, named as such" in the notice; a row whose own
+# licence file at the recorded version equals the text is marked source:
+# package; one that differs is printed from its own committed file).
+license_texts:
+    - { id: "MIT", file: "licenses/mit.txt", source: "the licence text proper — the MIT text of @braintree/sanitize-url@7.1.2's own LICENSE after its holder's line, holder-free (each row prints its own copyright line above it); every MIT row's own file was compared with it after the holder's line" }
+    - { id: "ISC", file: "licenses/isc.txt", source: "the licence text proper — the ISC text of d3@7.9.0's own LICENSE after its holder's line, holder-free; every ISC row's own file was compared with it after the holder's line" }
+    - { id: "BSD-3-Clause", file: "licenses/bsd-3-clause.txt", source: "the licence text proper — the three-clause BSD text of d3-array@2.12.1's own LICENSE after its holder's line, holder-free" }
+    - { id: "BSD-2-Clause", file: "licenses/bsd-2-clause.txt", source: "the licence text proper — the two-clause BSD text of entities@2.2.0's own LICENSE after its holder's line, holder-free" }
+    - { id: "Apache-2.0", file: "licenses/apache-2.0.txt", source: "this repository's own Apache-2.0 text (the project's licence file); identical to the file chevrotain@13.2.0 and the @chevrotain/* packages ship" }
+    - { id: "EPL-2.0", file: "licenses/epl-2.0.txt", source: "elkjs@0.9.3's own LICENSE.md — the Eclipse Public License 2.0 text; the text the web build's notice carries for elkjs@0.12.2, which differs only in that package's own Secondary Licenses declaration line" }
+    - { id: "OFL-1.1", file: "licenses/ofl-1.1.txt", source: "this repository's SIL Open Font License 1.1 text: the fonts ship no licence file inside @allurereport/web-components@3.34.1; their name tables name the licence and its URL" }
 
-# One row per library embedded in the vendored build's bytes — name,
-# version, licence identifier, copyright line (or the statement that none
-# is stated), source (the npm package@version and its repository), the
-# release's notice file when it ships one, and a presence marker the bundle
-# carries. (Task 7.1 of update-vendored-allure-report fills this list.)
-libraries: []
+# THE ROWS: one per library embedded in the vendored bytes.
+libraries:
+  - name: "@braintree/sanitize-url"
+    version: "7.1.2"
+    license: "MIT"
+    copyright: "Copyright (c) 2017 Braintree"
+    source: "npm @braintree/sanitize-url@7.1.2 (https://registry.npmjs.org/@braintree/sanitize-url/-/sanitize-url-7.1.2.tgz); https://github.com/braintree/sanitize-url.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "0984740e0c3d725c8044dec7edcefe1dbce180ef5a7bc710c251e19607000158"
+    notice_file: ~
+    presence: "marker"
+    marker: "whitespaceEscapeCharsRegex"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "11/11 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "@chevrotain/cst-dts-gen"
+    version: "13.2.0"
+    license: "Apache-2.0"
+    copyright: "none stated (the package's licence file is the Apache-2.0 text and carries no copyright line)"
+    source: "npm @chevrotain/cst-dts-gen@13.2.0 (https://registry.npmjs.org/@chevrotain/cst-dts-gen/-/cst-dts-gen-13.2.0.tgz); https://github.com/Chevrotain/chevrotain.git"
+    license_text: "Apache-2.0"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.txt"
+    own_license_file_sha256: "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    notice_file: ~
+    presence: "marker"
+    marker: "referencedRule"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["chevrotain"]
+    evidence: "6/10 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "@chevrotain/gast"
+    version: "13.2.0"
+    license: "Apache-2.0"
+    copyright: "none stated (the package's licence file is the Apache-2.0 text and carries no copyright line)"
+    source: "npm @chevrotain/gast@13.2.0 (https://registry.npmjs.org/@chevrotain/gast/-/gast-13.2.0.tgz); https://github.com/Chevrotain/chevrotain.git"
+    license_text: "Apache-2.0"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.txt"
+    own_license_file_sha256: "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    notice_file: ~
+    presence: "marker"
+    marker: "visitRepetitionMandatoryWithSeparator"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@chevrotain/cst-dts-gen", "chevrotain"]
+    evidence: "19/19 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "@chevrotain/regexp-to-ast"
+    version: "13.2.0"
+    license: "Apache-2.0"
+    copyright: "none stated (the package's licence file is the Apache-2.0 text and carries no copyright line)"
+    source: "npm @chevrotain/regexp-to-ast@13.2.0 (https://registry.npmjs.org/@chevrotain/regexp-to-ast/-/regexp-to-ast-13.2.0.tgz); https://github.com/Chevrotain/chevrotain.git"
+    license_text: "Apache-2.0"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.txt"
+    own_license_file_sha256: "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    notice_file: ~
+    presence: "marker"
+    marker: "regExpUnicodeEscapeSequenceAtom"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["chevrotain"]
+    evidence: "47/47 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "@chevrotain/utils"
+    version: "13.2.0"
+    license: "Apache-2.0"
+    copyright: "none stated (the package's licence file is the Apache-2.0 text and carries no copyright line; author per the package metadata: Shahar Soel)"
+    source: "npm @chevrotain/utils@13.2.0 (https://registry.npmjs.org/@chevrotain/utils/-/utils-13.2.0.tgz); https://github.com/Chevrotain/chevrotain.git"
+    license_text: "Apache-2.0"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.txt"
+    own_license_file_sha256: "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "chevrotain@13.2.0"
+    carrier_evidence: "lib/src/scan/lexer_public.js imports from \"@chevrotain/utils\""
+    via: ["chevrotain"]
+    evidence: "0/0 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "@floating-ui/core"
+    version: "1.8.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2021-present Floating UI contributors"
+    source: "npm @floating-ui/core@1.8.0 (https://registry.npmjs.org/@floating-ui/core/-/core-1.8.0.tgz); https://github.com/floating-ui/floating-ui.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce"
+    notice_file: ~
+    presence: "marker"
+    marker: "clippingAncestors"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@floating-ui/dom"]
+    evidence: "12/24 long property names found in the bytes, 3 distinctive literal(s)"
+  - name: "@floating-ui/dom"
+    version: "1.8.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2021-present Floating UI contributors"
+    source: "npm @floating-ui/dom@1.8.0 (https://registry.npmjs.org/@floating-ui/dom/-/dom-1.8.0.tgz); https://github.com/floating-ui/floating-ui.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce"
+    notice_file: ~
+    presence: "marker"
+    marker: "stable both-edges"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "41/51 long property names found in the bytes, 3 distinctive literal(s)"
+  - name: "@floating-ui/utils"
+    version: "0.2.12"
+    license: "MIT"
+    copyright: "Copyright (c) 2021-present Floating UI contributors"
+    source: "npm @floating-ui/utils@0.2.12 (https://registry.npmjs.org/@floating-ui/utils/-/utils-0.2.12.tgz); https://github.com/floating-ui/floating-ui.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce"
+    notice_file: ~
+    presence: "marker"
+    marker: ":popover-open"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@floating-ui/core", "@floating-ui/dom"]
+    evidence: "18/49 long property names found in the bytes, 1 distinctive literal(s)"
+  - name: "@iconify/utils"
+    version: "3.1.7"
+    license: "MIT"
+    copyright: "Copyright (c) 2021-PRESENT Vjacheslav Trushkin"
+    source: "npm @iconify/utils@3.1.7 (https://registry.npmjs.org/@iconify/utils/-/utils-3.1.7.tgz); https://github.com/iconify/iconify.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/license.txt"
+    own_license_file_sha256: "a86793ac023162ce98b91899601c15f6712f44943163c4f92a0a4bf89152b3bf"
+    notice_file: ~
+    presence: "marker"
+    marker: "Invalid icon name: "
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "16/47 long property names found in the bytes, 3 distinctive literal(s)"
+  - name: "@marcbachmann/cel-js"
+    version: "8.0.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2025 Marc Bachmann"
+    source: "npm @marcbachmann/cel-js@8.0.0 (https://registry.npmjs.org/@marcbachmann/cel-js/-/cel-js-8.0.0.tgz); https://github.com/marcbachmann/cel-js.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "4b70ef5f828132a9ac1c550d40e2144b93fe361f92f4c2c1ed29985fb0611694"
+    notice_file: ~
+    presence: "marker"
+    marker: " already registered"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "32/145 long property names found in the bytes, 4 distinctive literal(s)"
+  - name: "@mermaid-js/parser"
+    version: "2.0.1"
+    license: "MIT"
+    copyright: "Copyright (c) 2023 Yokozuna59"
+    source: "npm @mermaid-js/parser@2.0.1 (https://registry.npmjs.org/@mermaid-js/parser/-/parser-2.0.1.tgz); https://github.com/mermaid-js/mermaid.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "d374061c40bfb6f99c5033290caefda97a9b3e7e477e5ee02f487143ef2177e8"
+    notice_file: ~
+    presence: "marker"
+    marker: "LangiumDocumentFactory"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "1285/1301 long property names found in the bytes, 227 distinctive literal(s)"
+  - name: "@nivo/annotations"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/annotations@0.99.0 (https://registry.npmjs.org/@nivo/annotations/-/annotations-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "note is invalid for canvas implementation"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@nivo/bar", "@nivo/funnel", "@nivo/heatmap", "@nivo/line"]
+    evidence: "18/36 long property names found in the bytes, 1 distinctive literal(s)"
+  - name: "@nivo/arcs"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/arcs@0.99.0 (https://registry.npmjs.org/@nivo/arcs/-/arcs-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "interpolateTextPosition"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@nivo/pie"]
+    evidence: "31/69 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "@nivo/axes"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/axes@0.99.0 (https://registry.npmjs.org/@nivo/axes/-/axes-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "truncateTickAt"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@nivo/bar", "@nivo/heatmap", "@nivo/line"]
+    evidence: "19/36 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "@nivo/bar"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/bar@0.99.0 (https://registry.npmjs.org/@nivo/bar/-/bar-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "barAriaDescribedBy"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "83/115 long property names found in the bytes, 3 distinctive literal(s)"
+  - name: "@nivo/canvas"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/canvas@0.99.0 (https://registry.npmjs.org/@nivo/canvas/-/canvas-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "@nivo/bar@0.99.0"
+    carrier_evidence: "@nivo/bar depends on it (its canvas renderer); no long name of its own"
+    via: ["@nivo/bar"]
+    evidence: "2/2 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "@nivo/colors"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/colors@0.99.0 (https://registry.npmjs.org/@nivo/colors/-/colors-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: ", must be between 3~11"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@nivo/annotations", "@nivo/arcs", "@nivo/bar", "@nivo/funnel", "@nivo/heatmap", "@nivo/legends", "@nivo/line", "@nivo/pie", "@nivo/treemap"]
+    evidence: "4/122 long property names found in the bytes, 4 distinctive literal(s)"
+  - name: "@nivo/core"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/core@0.99.0 (https://registry.npmjs.org/@nivo/core/-/core-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "ResponsiveWrapper"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "@nivo/annotations", "@nivo/arcs", "@nivo/axes", "@nivo/bar", "@nivo/colors", "@nivo/funnel", "@nivo/heatmap", "@nivo/legends", "@nivo/line", "@nivo/pie", "@nivo/text", "@nivo/tooltip", "@nivo/treemap", "@nivo/voronoi"]
+    evidence: "56/222 long property names found in the bytes, 8 distinctive literal(s)"
+  - name: "@nivo/funnel"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/funnel@0.99.0 (https://registry.npmjs.org/@nivo/funnel/-/funnel-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "enableBeforeSeparators"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "53/74 long property names found in the bytes, 1 distinctive literal(s)"
+  - name: "@nivo/heatmap"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/heatmap@0.99.0 (https://registry.npmjs.org/@nivo/heatmap/-/heatmap-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: ",legends:[],annotations:[],isInteractive:!0,hoverT"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "61/99 long property names found in the bytes, 2 distinctive literal(s)"
+  - name: "@nivo/legends"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/legends@0.99.0 (https://registry.npmjs.org/@nivo/legends/-/legends-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "ContinuousColorsLegendSvgGradient"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@nivo/bar", "@nivo/heatmap", "@nivo/line", "@nivo/pie"]
+    evidence: "51/75 long property names found in the bytes, 8 distinctive literal(s)"
+  - name: "@nivo/line"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/line@0.99.0 (https://registry.npmjs.org/@nivo/line/-/line-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "data.yFormatted"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "90/124 long property names found in the bytes, 2 distinctive literal(s)"
+  - name: "@nivo/pie"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/pie@0.99.0 (https://registry.npmjs.org/@nivo/pie/-/pie-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "arcLinkLabelsStraightLength"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "65/94 long property names found in the bytes, 4 distinctive literal(s)"
+  - name: "@nivo/scales"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/scales@0.99.0 (https://registry.npmjs.org/@nivo/scales/-/scales-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "Invalid tickValues: "
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@nivo/axes", "@nivo/bar", "@nivo/heatmap", "@nivo/line"]
+    evidence: "11/61 long property names found in the bytes, 1 distinctive literal(s)"
+  - name: "@nivo/text"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/text@0.99.0 (https://registry.npmjs.org/@nivo/text/-/text-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "outlineOpacity"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "@nivo/arcs", "@nivo/axes", "@nivo/bar", "@nivo/funnel", "@nivo/heatmap", "@nivo/legends", "@nivo/treemap"]
+    evidence: "8/12 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "@nivo/theming"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/theming@0.99.0 (https://registry.npmjs.org/@nivo/theming/-/theming-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "Unable to find the theme, did you forget to wrap y"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "@nivo/annotations", "@nivo/arcs", "@nivo/axes", "@nivo/bar", "@nivo/colors", "@nivo/core", "@nivo/funnel", "@nivo/heatmap", "@nivo/legends", "@nivo/line", "@nivo/pie", "@nivo/text", "@nivo/tooltip", "@nivo/treemap", "@nivo/voronoi"]
+    evidence: "7/26 long property names found in the bytes, 24 distinctive literal(s)"
+  - name: "@nivo/tooltip"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/tooltip@0.99.0 (https://registry.npmjs.org/@nivo/tooltip/-/tooltip-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "useTooltipState must be used within a TooltipProvider"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "@nivo/bar", "@nivo/core", "@nivo/funnel", "@nivo/heatmap", "@nivo/line", "@nivo/pie", "@nivo/treemap", "@nivo/voronoi"]
+    evidence: "12/24 long property names found in the bytes, 5 distinctive literal(s)"
+  - name: "@nivo/treemap"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/treemap@0.99.0 (https://registry.npmjs.org/@nivo/treemap/-/treemap-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "parentLabelTextColor"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "59/95 long property names found in the bytes, 5 distinctive literal(s)"
+  - name: "@nivo/voronoi"
+    version: "0.99.0"
+    license: "MIT"
+    copyright: "Copyright (c) Raphaël Benitte"
+    source: "npm @nivo/voronoi@0.99.0 (https://registry.npmjs.org/@nivo/voronoi/-/voronoi-0.99.0.tgz); https://github.com/plouc/nivo.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "a2a2442ac2f3c1e7377942c51caa0b63be81e0c5227ad0f1d9b9e16be1b99b31"
+    notice_file: ~
+    presence: "marker"
+    marker: "enableTouchCrosshair"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@nivo/line"]
+    evidence: "54/74 long property names found in the bytes, 3 distinctive literal(s)"
+  - name: "@preact/compat"
+    version: "18.3.1"
+    license: "MIT"
+    copyright: "Copyright (c) 2019-present Preact Team"
+    source: "npm @preact/compat@18.3.1 (https://registry.npmjs.org/@preact/compat/-/compat-18.3.1.tgz); https://github.com/preactjs/compat-alias-package.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "451643e6f2b3f105d895cb41093d151b6c1cd107c871fb5a6457349322af9646"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "@allurereport/web-components@3.34.1"
+    carrier_evidence: "its dist imports from \"react\" in one module and from \"preact/compat\" in fourteen; the tag's build aliases react to @preact/compat, whose modules re-export preact's"
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "0/0 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "@preact/signals-core"
+    version: "1.12.2"
+    license: "MIT"
+    copyright: "Copyright (c) 2022-present Preact Team"
+    source: "npm @preact/signals-core@1.12.2 (https://registry.npmjs.org/@preact/signals-core/-/signals-core-1.12.2.tgz); https://github.com/preactjs/signals.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "a11fc89e4c6b118854c7a667734a0b2e6bf2af5e45c6686de31adbccc8f3ae8d"
+    notice_file: ~
+    presence: "marker"
+    marker: "Out-of-order effect"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "@preact/signals"]
+    evidence: "1/2 long property names found in the bytes, 2 distinctive literal(s)"
+  - name: "@preact/signals"
+    version: "2.6.1"
+    license: "MIT"
+    copyright: "Copyright (c) 2022-present Preact Team"
+    source: "npm @preact/signals@2.6.1 (https://registry.npmjs.org/@preact/signals/-/signals-2.6.1.tgz); https://github.com/preactjs/signals.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "a11fc89e4c6b118854c7a667734a0b2e6bf2af5e45c6686de31adbccc8f3ae8d"
+    notice_file: ~
+    presence: "marker"
+    marker: "ReactiveTextNode"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "10/19 long property names found in the bytes, 1 distinctive literal(s)"
+  - name: "@react-spring/animated"
+    version: "10.0.3"
+    license: "MIT"
+    copyright: "Copyright (c) 2018-present Paul Henschel, react-spring, all contributors"
+    source: "npm @react-spring/animated@10.0.3 (https://registry.npmjs.org/@react-spring/animated/-/animated-10.0.3.tgz); https://github.com/pmndrs/react-spring.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "51863a051d919d260e725327cb58df68d04289919d90fa64283beb9c646a2b02"
+    notice_file: ~
+    presence: "marker"
+    marker: "AnimatedComponent"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@react-spring/core", "@react-spring/web"]
+    evidence: "23/35 long property names found in the bytes, 2 distinctive literal(s)"
+  - name: "@react-spring/core"
+    version: "10.0.3"
+    license: "MIT"
+    copyright: "Copyright (c) 2018-present Paul Henschel, react-spring, all contributors"
+    source: "npm @react-spring/core@10.0.3 (https://registry.npmjs.org/@react-spring/core/-/core-10.0.3.tgz); https://github.com/pmndrs/react-spring.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "51863a051d919d260e725327cb58df68d04289919d90fa64283beb9c646a2b02"
+    notice_file: ~
+    presence: "marker"
+    marker: " object that is frozen. Did you forget to pass"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@nivo/arcs", "@nivo/heatmap", "@nivo/treemap", "@react-spring/web"]
+    evidence: "33/59 long property names found in the bytes, 6 distinctive literal(s)"
+  - name: "@react-spring/rafz"
+    version: "10.0.3"
+    license: "MIT"
+    copyright: "Copyright (c) 2018-present Paul Henschel, react-spring, all contributors"
+    source: "npm @react-spring/rafz@10.0.3 (https://registry.npmjs.org/@react-spring/rafz/-/rafz-10.0.3.tgz); https://github.com/pmndrs/react-spring.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "51863a051d919d260e725327cb58df68d04289919d90fa64283beb9c646a2b02"
+    notice_file: ~
+    presence: "marker"
+    marker: "rafz"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@react-spring/shared"]
+    evidence: "9/10 long property names found in the bytes, 2 distinctive literal(s)"
+  - name: "@react-spring/shared"
+    version: "10.0.3"
+    license: "MIT"
+    copyright: "Copyright (c) 2018-present Paul Henschel, react-spring, all contributors"
+    source: "npm @react-spring/shared@10.0.3 (https://registry.npmjs.org/@react-spring/shared/-/shared-10.0.3.tgz); https://github.com/pmndrs/react-spring.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "51863a051d919d260e725327cb58df68d04289919d90fa64283beb9c646a2b02"
+    notice_file: ~
+    presence: "marker"
+    marker: "FluidValue.observers"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@react-spring/animated", "@react-spring/core", "@react-spring/web"]
+    evidence: "30/34 long property names found in the bytes, 4 distinctive literal(s)"
+  - name: "@react-spring/web"
+    version: "10.0.3"
+    license: "MIT"
+    copyright: "Copyright (c) 2018-present Paul Henschel, react-spring, all contributors"
+    source: "npm @react-spring/web@10.0.3 (https://registry.npmjs.org/@react-spring/web/-/web-10.0.3.tgz); https://github.com/pmndrs/react-spring.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "51863a051d919d260e725327cb58df68d04289919d90fa64283beb9c646a2b02"
+    notice_file: ~
+    presence: "marker"
+    marker: "createStringInterpolator"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "@nivo/annotations", "@nivo/arcs", "@nivo/axes", "@nivo/bar", "@nivo/core", "@nivo/funnel", "@nivo/heatmap", "@nivo/line", "@nivo/text", "@nivo/tooltip", "@nivo/treemap"]
+    evidence: "19/28 long property names found in the bytes, 1 distinctive literal(s)"
+  - name: "@upsetjs/venn.js"
+    version: "2.0.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2013 Ben Frederickson"
+    source: "npm @upsetjs/venn.js@2.0.0 (https://registry.npmjs.org/@upsetjs/venn.js/-/venn.js-2.0.0.tgz); https://github.com/upsetjs/venn.js.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "6a3508febf2cfccfee96597394543a6154a4bb0b1f91f28404be42c09e9fcb54"
+    notice_file: ~
+    presence: "marker"
+    marker: "Initial bisect points must have opposite signs"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "29/53 long property names found in the bytes, 5 distinctive literal(s)"
+  - name: "ansi-to-html"
+    version: "0.7.2"
+    license: "MIT"
+    copyright: "Copyright (c) 2012 Rob Burns"
+    source: "npm ansi-to-html@0.7.2 (https://registry.npmjs.org/ansi-to-html/-/ansi-to-html-0.7.2.tgz); https://github.com/rburns/ansi-to-html.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE-MIT.txt"
+    own_license_file_sha256: "fae97f83563e603346b48bc57f9dc78e6af1155a3c0640276b87658acf66fa83"
+    notice_file: ~
+    presence: "marker"
+    marker: "xterm256Background"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "5/7 long property names found in the bytes, 7 distinctive literal(s)"
+  - name: "chevrotain"
+    version: "13.2.0"
+    license: "Apache-2.0"
+    copyright: "none stated (the package's licence file is the Apache-2.0 text and carries no copyright line; author per the package metadata: Shahar Soel)"
+    source: "npm chevrotain@13.2.0 (https://registry.npmjs.org/chevrotain/-/chevrotain-13.2.0.tgz); https://github.com/Chevrotain/chevrotain.git"
+    license_text: "Apache-2.0"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.txt"
+    own_license_file_sha256: "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    notice_file: ~
+    presence: "marker"
+    marker: "Make sure that all grammar rule definitions are done before "
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "392/426 long property names found in the bytes, 12 distinctive literal(s)"
+  - name: "clsx"
+    version: "2.1.1"
+    license: "MIT"
+    copyright: "Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)"
+    source: "npm clsx@2.1.1 (https://registry.npmjs.org/clsx/-/clsx-2.1.1.tgz); https://github.com/lukeed/clsx.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/license"
+    own_license_file_sha256: "9a9edad7baae52622bddf3c15b2ef8a33d2c89f2d25408ad13e8a7481c6b0c97"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "@allurereport/web-components@3.34.1"
+    carrier_evidence: "its dist ships clsx as its own chunk (clsx-C12rgfe5.js) that its components import"
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "0/0 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "cose-base"
+    version: "1.0.3"
+    license: "MIT"
+    copyright: "Copyright (c) 2019 - present, iVis@Bilkent."
+    source: "npm cose-base@1.0.3 (https://registry.npmjs.org/cose-base/-/cose-base-1.0.3.tgz); https://github.com/iVis-at-Bilkent/cose-base.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "5fb3cf4a14c3c5af6e473a192df8bca10c77754e3a0c6492c79fb92a76a5478a"
+    notice_file: ~
+    presence: "marker"
+    marker: "calculateNodesToApplyGravitationTo"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["cytoscape-cose-bilkent"]
+    evidence: "155/156 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "cose-base"
+    version: "2.2.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2019 - present, iVis@Bilkent."
+    source: "npm cose-base@2.2.0 (https://registry.npmjs.org/cose-base/-/cose-base-2.2.0.tgz); https://github.com/iVis-at-Bilkent/cose-base.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "5fb3cf4a14c3c5af6e473a192df8bca10c77754e3a0c6492c79fb92a76a5478a"
+    notice_file: ~
+    presence: "marker"
+    marker: "nodeToRelativeConstraintMapHorizontal"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["cytoscape-fcose"]
+    evidence: "199/200 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "cytoscape-cose-bilkent"
+    version: "4.1.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2016-2018, The Cytoscape Consortium."
+    source: "npm cytoscape-cose-bilkent@4.1.0 (https://registry.npmjs.org/cytoscape-cose-bilkent/-/cytoscape-cose-bilkent-4.1.0.tgz); https://github.com/cytoscape/cytoscape.js-cose-bilkent.git"
+    license_text: "MIT"
+    license_text_source: "variant"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "440fc58a56a12814e417d2b341da89b050da052dc75bdb235607d37ec5fe74ef"
+    variant_file: "internal/reports/vendor_licenses/cytoscape-cose-bilkent@4.1.0.LICENSE"
+    notice_file: ~
+    presence: "marker"
+    marker: "PER_LEVEL_IDEAL_EDGE_LENGTH_FACTOR"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "60/61 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "cytoscape-fcose"
+    version: "2.2.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2018 - present, iVis-at-Bilkent."
+    source: "npm cytoscape-fcose@2.2.0 (https://registry.npmjs.org/cytoscape-fcose/-/cytoscape-fcose-2.2.0.tgz); https://github.com/iVis-at-Bilkent/cytoscape.js-fcose.git"
+    license_text: "MIT"
+    license_text_source: "variant"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "2837634f403949215760fcdd2fa1ed0c64875d02099ecc8318c704b852f1421d"
+    variant_file: "internal/reports/vendor_licenses/cytoscape-fcose@2.2.0.LICENSE"
+    notice_file: ~
+    presence: "marker"
+    marker: "gravityRangeCompound"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "104/113 long property names found in the bytes, 1 distinctive literal(s)"
+  - name: "cytoscape"
+    version: "3.34.3"
+    license: "MIT"
+    copyright: "Copyright (c) 2016-2026, The Cytoscape Consortium."
+    source: "npm cytoscape@3.34.3 (https://registry.npmjs.org/cytoscape/-/cytoscape-3.34.3.tgz); https://github.com/cytoscape/cytoscape.js.git"
+    license_text: "MIT"
+    license_text_source: "variant"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "eb319c6e6f233607f71e8e2f450391751883cfc0eeb3ca7ef574c13d1d9c2203"
+    variant_file: "internal/reports/vendor_licenses/cytoscape@3.34.3.LICENSE"
+    notice_file: ~
+    presence: "marker"
+    marker: "A Cytoscape container has style position:static"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "988/1099 long property names found in the bytes, 143 distinctive literal(s)"
+  - name: "d3-array"
+    version: "2.12.1"
+    license: "BSD-3-Clause"
+    copyright: "Copyright 2010-2020 Mike Bostock"
+    source: "npm d3-array@2.12.1 (https://registry.npmjs.org/d3-array/-/d3-array-2.12.1.tgz); https://github.com/d3/d3-array.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "0747bebeb06b10954913149be9b9a8bdf6fad3e6fdcbd9f9524e7a94c13d2cea"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-sankey@0.12.3"
+    carrier_evidence: "a dependency of the d3-sankey line"
+    via: ["d3-sankey", "d3-time"]
+    evidence: "6/17 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-array"
+    version: "3.2.4"
+    license: "ISC"
+    copyright: "Copyright 2010-2023 Mike Bostock"
+    source: "npm d3-array@3.2.4 (https://registry.npmjs.org/d3-array/-/d3-array-3.2.4.tgz); https://github.com/d3/d3-array.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "3e6849627f74ff73c257a3ae1efb574015d94fc1035c05ec3c15805165efcbc4"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-scale@4.0.2"
+    carrier_evidence: "the d3 modules import its functions by name (the names do not survive minification); d3-scale, d3-shape and d3-axis depend on it"
+    via: ["the release's own packages (a direct dependency)", "d3", "d3-contour", "d3-geo", "d3-scale", "d3-time"]
+    evidence: "5/19 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-axis"
+    version: "3.0.0"
+    license: "ISC"
+    copyright: "Copyright 2010-2021 Mike Bostock"
+    source: "npm d3-axis@3.0.0 (https://registry.npmjs.org/d3-axis/-/d3-axis-3.0.0.tgz); https://github.com/d3/d3-axis.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee"
+    notice_file: ~
+    presence: "marker"
+    marker: "tickSizeInner"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "d3"]
+    evidence: "12/12 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-brush"
+    version: "3.0.0"
+    license: "ISC"
+    copyright: "Copyright 2010-2021 Mike Bostock"
+    source: "npm d3-brush@3.0.0 (https://registry.npmjs.org/d3-brush/-/d3-brush-3.0.0.tgz); https://github.com/d3/d3-brush.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee"
+    notice_file: ~
+    presence: "marker"
+    marker: "handleSize"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "d3"]
+    evidence: "14/17 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-collection"
+    version: "1.0.7"
+    license: "BSD-3-Clause"
+    copyright: "Copyright 2010-2016, Mike Bostock"
+    source: "npm d3-collection@1.0.7 (https://registry.npmjs.org/d3-collection/-/d3-collection-1.0.7.tgz); https://github.com/d3/d3-collection.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "c88423cbec18e11f2673dee760013af559a28c42704fb5471db146e5f954a476"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-tip@0.9.1"
+    carrier_evidence: "d3-tip depends on the d3-collection 1.x line"
+    via: ["d3-tip"]
+    evidence: "3/3 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-color"
+    version: "3.1.0"
+    license: "ISC"
+    copyright: "Copyright 2010-2022 Mike Bostock"
+    source: "npm d3-color@3.1.0 (https://registry.npmjs.org/d3-color/-/d3-color-3.1.0.tgz); https://github.com/d3/d3-color.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "faa682e3e430941f958d26180458f5934a62f58dac4d70ccdd15608c15d0f884"
+    notice_file: ~
+    presence: "marker"
+    marker: "cubehelix"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@nivo/colors", "@nivo/core", "d3", "d3-interpolate", "d3-scale-chromatic", "d3-transition"]
+    evidence: "6/6 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-delaunay"
+    version: "6.0.4"
+    license: "ISC"
+    copyright: "Copyright 2018-2021 Observable, Inc."
+    source: "npm d3-delaunay@6.0.4 (https://registry.npmjs.org/d3-delaunay/-/d3-delaunay-6.0.4.tgz); https://github.com/d3/d3-delaunay.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "582c3022bd01942336095f92b58a90b1be624dc547d987555c6c956512dd24c1"
+    notice_file: ~
+    presence: "marker"
+    marker: "voronoi"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@nivo/voronoi", "d3"]
+    evidence: "20/20 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-dispatch"
+    version: "3.0.1"
+    license: "ISC"
+    copyright: "Copyright 2010-2021 Mike Bostock"
+    source: "npm d3-dispatch@3.0.1 (https://registry.npmjs.org/d3-dispatch/-/d3-dispatch-3.0.1.tgz); https://github.com/d3/d3-dispatch.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-zoom@3.0.0"
+    carrier_evidence: "imported by name by d3-zoom and d3-drag"
+    via: ["d3", "d3-brush", "d3-drag", "d3-force", "d3-transition", "d3-zoom"]
+    evidence: "2/2 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-drag"
+    version: "3.0.0"
+    license: "ISC"
+    copyright: "Copyright 2010-2021 Mike Bostock"
+    source: "npm d3-drag@3.0.0 (https://registry.npmjs.org/d3-drag/-/d3-drag-3.0.0.tgz); https://github.com/d3/d3-drag.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-zoom@3.0.0"
+    carrier_evidence: "d3-zoom imports its drag behaviour by name"
+    via: ["d3", "d3-brush", "d3-zoom"]
+    evidence: "12/14 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-ease"
+    version: "3.0.1"
+    license: "BSD-3-Clause"
+    copyright: "Copyright 2010-2021 Mike Bostock"
+    source: "npm d3-ease@3.0.1 (https://registry.npmjs.org/d3-ease/-/d3-ease-3.0.1.tgz); https://github.com/d3/d3-ease.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "b989d9085148d21ff64a75e14462aefa06b2589a55553b07b1460c70081c7d08"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-transition@3.0.1"
+    carrier_evidence: "imported by name by d3-transition (easeCubicInOut) and by d3"
+    via: ["d3", "d3-transition"]
+    evidence: "1/30 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-format"
+    version: "1.4.5"
+    license: "BSD-3-Clause"
+    copyright: "Copyright 2010-2015 Mike Bostock"
+    source: "npm d3-format@1.4.5 (https://registry.npmjs.org/d3-format/-/d3-format-1.4.5.tgz); https://github.com/d3/d3-format.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "7eea8533ea92bd8c32a901e89ecb0305890905bb12711449565ddff96891146d"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-sankey@0.12.3"
+    carrier_evidence: "a dependency of the d3-sankey line"
+    via: ["@nivo/axes", "@nivo/core"]
+    evidence: "8/15 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-format"
+    version: "3.1.2"
+    license: "ISC"
+    copyright: "Copyright 2010-2026 Mike Bostock"
+    source: "npm d3-format@3.1.2 (https://registry.npmjs.org/d3-format/-/d3-format-3.1.2.tgz); https://github.com/d3/d3-format.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3"
+    notice_file: ~
+    presence: "marker"
+    marker: "formatPrefix"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "d3", "d3-scale"]
+    evidence: "7/14 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-hierarchy"
+    version: "3.1.2"
+    license: "ISC"
+    copyright: "Copyright 2010-2021 Mike Bostock"
+    source: "npm d3-hierarchy@3.1.2 (https://registry.npmjs.org/d3-hierarchy/-/d3-hierarchy-3.1.2.tgz); https://github.com/d3/d3-hierarchy.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "@nivo/treemap@0.99.0"
+    carrier_evidence: "imported by name by @nivo/treemap (treemap, treemapSquarify) and by d3"
+    via: ["@nivo/treemap", "d3"]
+    evidence: "8/17 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-interpolate"
+    version: "3.0.1"
+    license: "ISC"
+    copyright: "Copyright 2010-2021 Mike Bostock"
+    source: "npm d3-interpolate@3.0.1 (https://registry.npmjs.org/d3-interpolate/-/d3-interpolate-3.0.1.tgz); https://github.com/d3/d3-interpolate.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-scale@4.0.2"
+    carrier_evidence: "imported by name by d3-scale, d3-zoom and d3-transition"
+    via: ["the release's own packages (a direct dependency)", "@nivo/core", "@nivo/scales", "d3", "d3-brush", "d3-scale", "d3-scale-chromatic", "d3-transition", "d3-zoom"]
+    evidence: "8/32 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-path"
+    version: "1.0.9"
+    license: "BSD-3-Clause"
+    copyright: "Copyright 2015-2016 Mike Bostock"
+    source: "npm d3-path@1.0.9 (https://registry.npmjs.org/d3-path/-/d3-path-1.0.9.tgz); https://github.com/d3/d3-path.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "b8265327ab678f554800e71188b1cc6b1ff57522e292d2b1c0be66f27cf328b6"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-shape@1.3.7"
+    carrier_evidence: "the d3-shape 1.x line requires d3-path 1.x"
+    via: ["d3-shape"]
+    evidence: "1/1 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-path"
+    version: "3.1.0"
+    license: "ISC"
+    copyright: "Copyright 2015-2022 Mike Bostock"
+    source: "npm d3-path@3.1.0 (https://registry.npmjs.org/d3-path/-/d3-path-3.1.0.tgz); https://github.com/d3/d3-path.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "a09b0d6d76e768fca2085fad05743ee81ddd11946bcda160a3cf5e1081a479aa"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-shape@3.2.0"
+    carrier_evidence: "dist/d3-shape.js requires('d3-path')"
+    via: ["d3", "d3-chord", "d3-shape"]
+    evidence: "0/0 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-sankey"
+    version: "0.12.3"
+    license: "BSD-3-Clause"
+    copyright: "Copyright 2015, Mike Bostock"
+    source: "npm d3-sankey@0.12.3 (https://registry.npmjs.org/d3-sankey/-/d3-sankey-0.12.3.tgz); https://github.com/d3/d3-sankey.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "2bf785e778d67a4f5266cffcd4f2cc5bb98cde73791666e7efeb8002ba32dfa5"
+    notice_file: ~
+    presence: "marker"
+    marker: "circular link"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "6/12 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-scale"
+    version: "4.0.2"
+    license: "ISC"
+    copyright: "Copyright 2010-2021 Mike Bostock"
+    source: "npm d3-scale@4.0.2 (https://registry.npmjs.org/d3-scale/-/d3-scale-4.0.2.tgz); https://github.com/d3/d3-scale.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee"
+    notice_file: ~
+    presence: "marker"
+    marker: "paddingInner"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "@nivo/bar", "@nivo/colors", "@nivo/core", "@nivo/funnel", "@nivo/heatmap", "@nivo/legends", "@nivo/scales", "@nivo/voronoi", "d3"]
+    evidence: "10/44 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-selection"
+    version: "1.4.2"
+    license: "BSD-3-Clause"
+    copyright: "Copyright (c) 2010-2018, Michael Bostock"
+    source: "npm d3-selection@1.4.2 (https://registry.npmjs.org/d3-selection/-/d3-selection-1.4.2.tgz); https://github.com/d3/d3-selection.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "variant"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "445132cb6ec3ee5595cc57b758f7446d539d4d125e3996a7c33b7ec648865f67"
+    variant_file: "internal/reports/vendor_licenses/d3-selection@1.4.2.LICENSE"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-tip@0.9.1"
+    carrier_evidence: "d3-tip depends on the d3-selection 1.x line"
+    via: ["d3-tip"]
+    evidence: "45/49 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-selection"
+    version: "3.0.0"
+    license: "ISC"
+    copyright: "Copyright 2010-2021 Mike Bostock"
+    source: "npm d3-selection@3.0.0 (https://registry.npmjs.org/d3-selection/-/d3-selection-3.0.0.tgz); https://github.com/d3/d3-selection.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee"
+    notice_file: ~
+    presence: "marker"
+    marker: "compareDocumentPosition"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "@upsetjs/venn.js", "d3", "d3-brush", "d3-drag", "d3-zoom"]
+    evidence: "45/46 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-shape"
+    version: "1.3.7"
+    license: "BSD-3-Clause"
+    copyright: "Copyright 2010-2015 Mike Bostock"
+    source: "npm d3-shape@1.3.7 (https://registry.npmjs.org/d3-shape/-/d3-shape-1.3.7.tgz); https://github.com/d3/d3-shape.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "7eea8533ea92bd8c32a901e89ecb0305890905bb12711449565ddff96891146d"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-sankey@0.12.3"
+    carrier_evidence: "a dependency of the d3-sankey line"
+    via: ["d3-sankey"]
+    evidence: "24/54 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-shape"
+    version: "3.2.0"
+    license: "ISC"
+    copyright: "Copyright 2010-2022 Mike Bostock"
+    source: "npm d3-shape@3.2.0 (https://registry.npmjs.org/d3-shape/-/d3-shape-3.2.0.tgz); https://github.com/d3/d3-shape.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "faa682e3e430941f958d26180458f5934a62f58dac4d70ccdd15608c15d0f884"
+    notice_file: ~
+    presence: "marker"
+    marker: "curveCatmullRomClosed"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "@nivo/arcs", "@nivo/bar", "@nivo/core", "@nivo/funnel", "@nivo/line", "@nivo/pie", "d3"]
+    evidence: "25/63 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-time-format"
+    version: "3.0.0"
+    license: "BSD-3-Clause"
+    copyright: "Copyright 2010-2017 Mike Bostock"
+    source: "npm d3-time-format@3.0.0 (https://registry.npmjs.org/d3-time-format/-/d3-time-format-3.0.0.tgz); https://github.com/d3/d3-time-format.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "7a3cb0e5055874e67db9aa2d5fe26de23204fa994ffbad198901ffe9c812a717"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-sankey@0.12.3"
+    carrier_evidence: "a dependency of the d3-sankey line (mermaid's sankey diagram)"
+    via: ["@nivo/axes", "@nivo/core", "@nivo/scales"]
+    evidence: "19/26 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-time-format"
+    version: "4.1.0"
+    license: "ISC"
+    copyright: "Copyright 2010-2021 Mike Bostock"
+    source: "npm d3-time-format@4.1.0 (https://registry.npmjs.org/d3-time-format/-/d3-time-format-4.1.0.tgz); https://github.com/d3/d3-time-format.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee"
+    notice_file: ~
+    presence: "marker"
+    marker: "utcFormat"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["d3", "d3-scale"]
+    evidence: "19/26 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-time"
+    version: "1.1.0"
+    license: "BSD-3-Clause"
+    copyright: "Copyright 2010-2016 Mike Bostock"
+    source: "npm d3-time@1.1.0 (https://registry.npmjs.org/d3-time/-/d3-time-1.1.0.tgz); https://github.com/d3/d3-time.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e1211892da0b0e0585b7aebe8f98c1274fba15bafe47fa1f4ee8a7a502c06304"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-time-format@3.0.0"
+    carrier_evidence: "imported by name by d3-time-format 3.x (the d3-sankey line)"
+    via: ["@nivo/scales"]
+    evidence: "19/56 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-time"
+    version: "2.1.1"
+    license: "BSD-3-Clause"
+    copyright: "Copyright 2010-2016 Mike Bostock"
+    source: "npm d3-time@2.1.1 (https://registry.npmjs.org/d3-time/-/d3-time-2.1.1.tgz); https://github.com/d3/d3-time.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e1211892da0b0e0585b7aebe8f98c1274fba15bafe47fa1f4ee8a7a502c06304"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-time-format@3.0.0"
+    carrier_evidence: "imported by name by d3-time-format 3.x"
+    via: ["d3-time-format"]
+    evidence: "19/58 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-time"
+    version: "3.1.0"
+    license: "ISC"
+    copyright: "Copyright 2010-2022 Mike Bostock"
+    source: "npm d3-time@3.1.0 (https://registry.npmjs.org/d3-time/-/d3-time-3.1.0.tgz); https://github.com/d3/d3-time.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "faa682e3e430941f958d26180458f5934a62f58dac4d70ccdd15608c15d0f884"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-time-format@4.1.0"
+    carrier_evidence: "imported by name by d3-time-format and d3-scale"
+    via: ["d3", "d3-scale", "d3-time-format"]
+    evidence: "18/57 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-timer"
+    version: "3.0.1"
+    license: "ISC"
+    copyright: "Copyright 2010-2021 Mike Bostock"
+    source: "npm d3-timer@3.0.1 (https://registry.npmjs.org/d3-timer/-/d3-timer-3.0.1.tgz); https://github.com/d3/d3-timer.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-transition@3.0.1"
+    carrier_evidence: "imported by name by d3-transition (timer, timeout)"
+    via: ["d3", "d3-force", "d3-transition"]
+    evidence: "2/3 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-tip"
+    version: "0.9.1"
+    license: "MIT"
+    copyright: "Copyright (c) 2013 Justin Palmer"
+    source: "npm d3-tip@0.9.1 (https://registry.npmjs.org/d3-tip/-/d3-tip-0.9.1.tgz); https://github.com/Caged/d3-tip.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "5552fe9596a19949ac551e1a4602a113f0b67c17d0f64c2bea53d910fcd81a0f"
+    notice_file: ~
+    presence: "marker"
+    marker: "matrixTransform"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "12/13 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-transition"
+    version: "3.0.1"
+    license: "ISC"
+    copyright: "Copyright 2010-2021 Mike Bostock"
+    source: "npm d3-transition@3.0.1 (https://registry.npmjs.org/d3-transition/-/d3-transition-3.0.1.tgz); https://github.com/d3/d3-transition.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-zoom@3.0.0"
+    carrier_evidence: "d3-zoom imports its transition by name"
+    via: ["the release's own packages (a direct dependency)", "@upsetjs/venn.js", "d3", "d3-brush", "d3-zoom"]
+    evidence: "18/25 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3-zoom"
+    version: "3.0.0"
+    license: "ISC"
+    copyright: "Copyright 2010-2021 Mike Bostock"
+    source: "npm d3-zoom@3.0.0 (https://registry.npmjs.org/d3-zoom/-/d3-zoom-3.0.0.tgz); https://github.com/d3/d3-zoom.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee"
+    notice_file: ~
+    presence: "marker"
+    marker: "touchend.zoom touchcancel.zoom"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["d3"]
+    evidence: "23/29 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "d3"
+    version: "7.9.0"
+    license: "ISC"
+    copyright: "Copyright 2010-2023 Mike Bostock"
+    source: "npm d3@7.9.0 (https://registry.npmjs.org/d3/-/d3-7.9.0.tgz); https://github.com/d3/d3.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "3e6849627f74ff73c257a3ae1efb574015d94fc1035c05ec3c15805165efcbc4"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-selection@3.0.0"
+    carrier_evidence: "the umbrella: its index re-exports the d3 modules and contributes no code of its own; the d3-* rows are the code it names (mermaid and dagre-d3-es import it)"
+    via: ["dagre-d3-es", "mermaid"]
+    evidence: "183/551 long property names found in the bytes, 4 distinctive literal(s)"
+  - name: "dagre-d3-es"
+    version: "7.0.14"
+    license: "MIT"
+    copyright: "copyright: Copyright (c) 2013 Chris Pettitt"
+    source: "npm dagre-d3-es@7.0.14 (https://registry.npmjs.org/dagre-d3-es/-/dagre-d3-es-7.0.14.tgz); https://github.com/tbo47/dagre-es.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "d01eb84ccce437dbf5fd40853bceea0f287930920acea066597a4a25ead63858"
+    notice_file: ~
+    presence: "marker"
+    marker: "removeEdgeLabelProxies"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "63/83 long property names found in the bytes, 29 distinctive literal(s)"
+  - name: "dayjs"
+    version: "1.11.23"
+    license: "MIT"
+    copyright: "Copyright (c) 2018-present, iamkun"
+    source: "npm dayjs@1.11.23 (https://registry.npmjs.org/dayjs/-/dayjs-1.11.23.tgz); https://github.com/iamkun/dayjs.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "5faab7526d055651be3aab769d58897be6bd91f3d39d137f25f12dba1b31d5dc"
+    notice_file: ~
+    presence: "marker"
+    marker: "isDayjs"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "23/70 long property names found in the bytes, 6 distinctive literal(s)"
+  - name: "delaunator"
+    version: "5.0.1"
+    license: "ISC"
+    copyright: "Copyright (c) 2021, Mapbox"
+    source: "npm delaunator@5.0.1 (https://registry.npmjs.org/delaunator/-/delaunator-5.0.1.tgz); https://github.com/mapbox/delaunator.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "b8878372a0d7d1c303f48659ddbd6881807cd2196e4af2f548d8da0c0f7c4d71"
+    notice_file: ~
+    presence: "marker"
+    marker: "trianglesLen"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["d3-delaunay"]
+    evidence: "5/6 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "diff"
+    version: "8.0.3"
+    license: "BSD-3-Clause"
+    copyright: "Copyright (c) 2009-2015, Kevin Decker <kpdecker@gmail.com>"
+    source: "npm diff@8.0.3 (https://registry.npmjs.org/diff/-/diff-8.0.3.tgz); https://github.com/kpdecker/jsdiff.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "variant"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "eda81a415869e67809f6a9f3fd6056062cb83a462118e07eec5e92b2e0c40ce9"
+    variant_file: "internal/reports/vendor_licenses/diff@8.0.3.LICENSE"
+    notice_file: ~
+    presence: "marker"
+    marker: "The segmenter passed must have a granularity of "
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "25/74 long property names found in the bytes, 3 distinctive literal(s)"
+  - name: "dompurify"
+    version: "3.5.0"
+    license: "Apache-2.0"
+    license_note: "dual-licensed (MPL-2.0 OR Apache-2.0) by its metadata; used under the Apache-2.0 arm — the permissive arm, this lane's reading, not an owner ruling"
+    copyright: "(c) Cure53 and other contributors (the release's notice header; the package's LICENSE is the Apache-2.0 text without a copyright line)"
+    source: "npm dompurify@3.5.0 (https://registry.npmjs.org/dompurify/-/dompurify-3.5.0.tgz); https://github.com/cure53/DOMPurify.git"
+    license_text: "Apache-2.0"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    notice_file: "app-6b18034d27687d2999a4.js.LICENSE.txt"
+    presence: "marker"
+    marker: "refusing to return it"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "194/199 long property names found in the bytes, 16 distinctive literal(s)"
+  - name: "elkjs"
+    version: "0.9.3"
+    license: "EPL-2.0"
+    copyright: "none stated (the package's licence file is the EPL-2.0 text and carries no copyright line; author per the package metadata: Ulf Rüegg)"
+    source: "npm elkjs@0.9.3 (https://registry.npmjs.org/elkjs/-/elkjs-0.9.3.tgz); https://github.com/kieler/elkjs.git"
+    license_text: "EPL-2.0"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "89591d4578fb1ebd91501312a3d25f021bd865a2e436641c1cf7b1bc7e3c1617"
+    notice_file: ~
+    presence: "marker"
+    marker: "org.eclipse.elk"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "353/1589 long property names found in the bytes, 2191 distinctive literal(s)"
+    admitted_arm: "EPL-2.0 (the security spec's name-level admission)"
+    admitted_on: "2026-12-16"
+    distributed: "unmodified: the vendored bytes are Allure's 3.34.1 build of the published npm package elkjs@0.9.3 — no source change of ours or of the release's"
+    admitted_source: "https://github.com/kieler/elkjs at v0.9.3 — the Eclipse Layout Kernel's JavaScript build (the Eclipse Foundation's licence; the package's declared licence is EPL-2.0)"
+  - name: "entities"
+    version: "2.2.0"
+    license: "BSD-2-Clause"
+    copyright: "Copyright (c) Felix Böhm"
+    source: "npm entities@2.2.0 (https://registry.npmjs.org/entities/-/entities-2.2.0.tgz); https://github.com/fb55/entities.git"
+    license_text: "BSD-2-Clause"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+    notice_file: ~
+    presence: "marker"
+    marker: "decodeHTML4Strict"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["ansi-to-html"]
+    evidence: "21/21 long property names found in the bytes, 4 distinctive literal(s)"
+  - name: "entities"
+    version: "8.1.0"
+    license: "BSD-2-Clause"
+    copyright: "Copyright (c) Felix Böhm"
+    source: "npm entities@8.1.0 (https://registry.npmjs.org/entities/-/entities-8.1.0.tgz); https://github.com/fb55/entities.git"
+    license_text: "BSD-2-Clause"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+    notice_file: ~
+    presence: "marker"
+    marker: "String.prototype.codePointAt"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["markdown-it"]
+    evidence: "20/34 long property names found in the bytes, 1 distinctive literal(s)"
+  - name: "filesize"
+    version: "10.1.6"
+    license: "BSD-3-Clause"
+    copyright: "Copyright (c) 2024, Jason Mulligan"
+    source: "npm filesize@10.1.6 (https://registry.npmjs.org/filesize/-/filesize-10.1.6.tgz); https://github.com/avoidwork/filesize.js.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "variant"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "a1ac0a1c975fdadf4a1b13fb4be3dff5083eb19ce4c396721e71676be401916f"
+    variant_file: "internal/reports/vendor_licenses/filesize@10.1.6.LICENSE"
+    notice_file: "app-6b18034d27687d2999a4.js.LICENSE.txt"
+    presence: "marker"
+    marker: "Invalid rounding method"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "2/2 long property names found in the bytes, 2 distinctive literal(s)"
+  - name: "hachure-fill"
+    version: "0.5.2"
+    license: "MIT"
+    copyright: "Copyright (c) 2023 Preet Shihn"
+    source: "npm hachure-fill@0.5.2 (https://registry.npmjs.org/hachure-fill/-/hachure-fill-0.5.2.tgz); https://github.com/pshihn/hachure-fill.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "5e807b516a9be9229ed459880bf353a336e2d947867247290680d437017be391"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "roughjs@4.6.6"
+    carrier_evidence: "bin/fillers/scan-line-hachure.js imports { hachureLines } from 'hachure-fill'"
+    via: ["roughjs"]
+    evidence: "0/0 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "i18next"
+    version: "26.7.2"
+    license: "MIT"
+    copyright: "Copyright (c) 2011-present i18next"
+    source: "npm i18next@26.7.2 (https://registry.npmjs.org/i18next/-/i18next-26.7.2.tgz); https://github.com/i18next/i18next.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "1cd0a2b02a6cc40ef8ee16310d13eeffdd7b5de4a562fd3ee7c921d8eb54f60a"
+    notice_file: ~
+    presence: "marker"
+    marker: "i18next"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "149/157 long property names found in the bytes, 64 distinctive literal(s)"
+  - name: "internmap"
+    version: "1.0.1"
+    license: "ISC"
+    copyright: "Copyright 2021 Mike Bostock"
+    source: "npm internmap@1.0.1 (https://registry.npmjs.org/internmap/-/internmap-1.0.1.tgz); https://github.com/mbostock/internmap.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "9ea8903938dab5f12c4572d60725069bec2d1b0dc3bcc210b09bae946a5ebb1f"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-array@2.12.1"
+    carrier_evidence: "d3-array 2.x depends on it (InternMap for group/rollup)"
+    via: ["d3-array"]
+    evidence: "2/2 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "internmap"
+    version: "2.0.3"
+    license: "ISC"
+    copyright: "Copyright 2021 Mike Bostock"
+    source: "npm internmap@2.0.3 (https://registry.npmjs.org/internmap/-/internmap-2.0.3.tgz); https://github.com/mbostock/internmap.git"
+    license_text: "ISC"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "9ea8903938dab5f12c4572d60725069bec2d1b0dc3bcc210b09bae946a5ebb1f"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "d3-array@3.2.4"
+    carrier_evidence: "d3-array 3.x depends on it (InternMap for group/rollup)"
+    via: ["d3-array"]
+    evidence: "2/2 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "katex"
+    version: "0.18.10"
+    license: "MIT"
+    copyright: "Copyright (c) 2013-2020 Khan Academy and other contributors"
+    source: "npm katex@0.18.10 (https://registry.npmjs.org/katex/-/katex-0.18.10.tgz); https://github.com/KaTeX/KaTeX.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "766ccc1f306c885aa45542a9846bbd0a505b27a0374f146778171c2254ce18e3"
+    notice_file: ~
+    presence: "marker"
+    marker: "ParseError exception when encountering"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "170/200 long property names found in the bytes, 146 distinctive literal(s)"
+  - name: "khroma"
+    version: "2.1.0"
+    license: "MIT"
+    license_note: "the package's metadata declares no licence; its own `license` file is the MIT text"
+    copyright: "Copyright (c) 2019-present Fabio Spampinato, Andrew Maney"
+    source: "npm khroma@2.1.0 (https://registry.npmjs.org/khroma/-/khroma-2.1.0.tgz); https://github.com/fabiospampinato/khroma.git"
+    license_text: "MIT"
+    license_text_source: "variant"
+    own_license_file: "package/license"
+    own_license_file_sha256: "66b333b0f66759a0b710459e03f7029abe17f4358114a128d2c972e642961b49"
+    variant_file: "internal/reports/vendor_licenses/khroma@2.1.0.LICENSE"
+    notice_file: ~
+    presence: "marker"
+    marker: "Unsupported color format: "
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "4/4 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "layout-base"
+    version: "1.0.2"
+    license: "MIT"
+    copyright: "Copyright (c) 2019 iVis@Bilkent"
+    source: "npm layout-base@1.0.2 (https://registry.npmjs.org/layout-base/-/layout-base-1.0.2.tgz); https://github.com/iVis-at-Bilkent/layout-base.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "eabb762d8a95109a39c9be3247325529a5239a7aca327d909c3ccdc41f3a06bf"
+    notice_file: ~
+    presence: "marker"
+    marker: "decideDirectionsForOverlappingNodes"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["cose-base"]
+    evidence: "234/235 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "layout-base"
+    version: "2.0.1"
+    license: "MIT"
+    copyright: "Copyright (c) 2019 iVis@Bilkent"
+    source: "npm layout-base@2.0.1 (https://registry.npmjs.org/layout-base/-/layout-base-2.0.1.tgz); https://github.com/iVis-at-Bilkent/layout-base.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "eabb762d8a95109a39c9be3247325529a5239a7aca327d909c3ccdc41f3a06bf"
+    notice_file: ~
+    presence: "marker"
+    marker: "decideDirectionsForOverlappingNodes"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["cose-base"]
+    evidence: "237/238 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "linkify-it"
+    version: "6.1.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2015 Vitaly Puzrin."
+    source: "npm linkify-it@6.1.0 (https://registry.npmjs.org/linkify-it/-/linkify-it-6.1.0.tgz); https://github.com/markdown-it/linkify-it.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "95e3f7f0e81e9b4940cdfaa1956aaff5e4dfd2fb1565041e7c78eb9a606f23e3"
+    notice_file: ~
+    presence: "marker"
+    marker: "get_relative_proto_validator"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["markdown-it"]
+    evidence: "68/70 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "lodash-es"
+    version: "4.18.1"
+    license: "MIT"
+    copyright: "Copyright OpenJS Foundation and other contributors <https://openjsf.org/>"
+    source: "npm lodash-es@4.18.1 (https://registry.npmjs.org/lodash-es/-/lodash-es-4.18.1.tgz); https://github.com/lodash/lodash.git"
+    license_text: "MIT"
+    license_text_source: "variant"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "f71e8ed126b46346494aad5486874cd8f0aafe95092ed67d2e3cb6110f939abc"
+    variant_file: "internal/reports/vendor_licenses/lodash-es@4.18.1.LICENSE"
+    notice_file: ~
+    presence: "marker"
+    marker: "[object Uint8ClampedArray]"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["dagre-d3-es"]
+    evidence: "7/14 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "lodash"
+    version: "4.18.1"
+    license: "MIT"
+    copyright: "Copyright OpenJS Foundation and other contributors <https://openjsf.org/>"
+    source: "npm lodash@4.18.1 (https://registry.npmjs.org/lodash/-/lodash-4.18.1.tgz); https://github.com/lodash/lodash.git"
+    license_text: "MIT"
+    license_text_source: "variant"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "f71e8ed126b46346494aad5486874cd8f0aafe95092ed67d2e3cb6110f939abc"
+    variant_file: "internal/reports/vendor_licenses/lodash@4.18.1.LICENSE"
+    notice_file: ~
+    presence: "marker"
+    marker: "[object Float64Array]"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "@nivo/annotations", "@nivo/bar", "@nivo/colors", "@nivo/core", "@nivo/scales", "@nivo/theming", "@nivo/treemap"]
+    evidence: "9/24 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "markdown-it"
+    version: "15.0.3"
+    license: "MIT"
+    copyright: "Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin."
+    source: "npm markdown-it@15.0.3 (https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.3.tgz); https://github.com/markdown-it/markdown-it.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "792c48c5a849a15fdf9e37e8bcf9e6d1dd13b32b46c642a748a0a46a9919d473"
+    notice_file: "attachment-markdown-db5aadd587f451fc3f42.js.LICENSE.txt"
+    presence: "marker"
+    marker: "MarkdownIt. Failed to disable unknown rule(s): "
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "142/147 long property names found in the bytes, 32 distinctive literal(s)"
+  - name: "marked"
+    version: "16.4.2"
+    license: "MIT"
+    copyright: "Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/)"
+    source: "npm marked@16.4.2 (https://registry.npmjs.org/marked/-/marked-16.4.2.tgz); https://github.com/markedjs/marked.git"
+    license_text: "MIT"
+    license_text_source: "variant"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "8e3a3f82f59a60958f56ca08f445647c32a4733dc7ca6c2c46f6eb898471ab9c"
+    variant_file: "internal/reports/vendor_licenses/marked@16.4.2.LICENSE"
+    notice_file: ~
+    presence: "marker"
+    marker: "passThroughHooksRespectAsync"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "86/87 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "md5"
+    version: "2.3.0"
+    license: "BSD-3-Clause"
+    copyright: "Copyright © 2011-2012, Paul Vorbach."
+    source: "npm md5@2.3.0 (https://registry.npmjs.org/md5/-/md5-2.3.0.tgz); https://github.com/pvorb/node-md5.git"
+    license_text: "BSD-3-Clause"
+    license_text_source: "variant"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "b08b42c21289534dc6dab871be541faec551ea584349370c5081e00e5d58f0b4"
+    variant_file: "internal/reports/vendor_licenses/md5@2.3.0.LICENSE"
+    notice_file: ~
+    presence: "marker"
+    marker: "md5"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "6/14 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "mdurl"
+    version: "2.1.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2015 Vitaly Puzrin, Alex Kocharin."
+    source: "npm mdurl@2.1.0 (https://registry.npmjs.org/mdurl/-/mdurl-2.1.0.tgz); https://github.com/markdown-it/mdurl.git"
+    license_text: "MIT"
+    license_text_source: "variant"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "6b6a356c4337e2446841f30f3cdf7e7023af8c5260b5e347c0f987b9f6aa2644"
+    variant_file: "internal/reports/vendor_licenses/mdurl@2.1.0.LICENSE"
+    notice_file: ~
+    presence: "marker"
+    marker: "componentChars"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["markdown-it"]
+    evidence: "7/7 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "mermaid"
+    version: "12.2.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2014 - 2022 Knut Sveidqvist"
+    source: "npm mermaid@12.2.0 (https://registry.npmjs.org/mermaid/-/mermaid-12.2.0.tgz); https://github.com/mermaid-js/mermaid.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "ec9fb67dcb25eccc416ed56e1aab819222c805a2a4bfe4cb19e7556bf2ffde80"
+    notice_file: ~
+    presence: "marker"
+    marker: "mermaid"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "4669/4737 long property names found in the bytes, 2456 distinctive literal(s)"
+  - name: "nanoid"
+    version: "6.0.2"
+    license: "MIT"
+    copyright: "Copyright 2017 Andrey Sitnik <andrey@sitnik.es>"
+    source: "npm nanoid@6.0.2 (https://registry.npmjs.org/nanoid/-/nanoid-6.0.2.tgz); https://github.com/ai/nanoid.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "4383cb2c3608397ce7a4159502614ed66890f8999c2a9c056dd3b1024d6721f0"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "@allurereport/web-commons@3.34.1"
+    carrier_evidence: "its direct dependency; a few lines without a literal"
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "3/3 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "path-data-parser"
+    version: "0.1.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2020 Preet Shihn"
+    source: "npm path-data-parser@0.1.0 (https://registry.npmjs.org/path-data-parser/-/path-data-parser-0.1.0.tgz); https://github.com/pshihn/path-data-parser.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e9754a00aebde654e80f40bcf41dab667d6a41dfbbd2912bcf14fb07d468bf71"
+    notice_file: ~
+    presence: "marker"
+    marker: "Bad segment: "
+    carrier: ~
+    carrier_evidence: ~
+    via: ["points-on-path", "roughjs"]
+    evidence: "0/0 long property names found in the bytes, 1 distinctive literal(s)"
+  - name: "points-on-curve"
+    version: "0.2.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2020 Preet Shihn"
+    source: "npm points-on-curve@0.2.0 (https://registry.npmjs.org/points-on-curve/-/points-on-curve-0.2.0.tgz); https://github.com/pshihn/bezier-points.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e9754a00aebde654e80f40bcf41dab667d6a41dfbbd2912bcf14fb07d468bf71"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "roughjs@4.6.6"
+    carrier_evidence: "bin/generator.js imports from 'points-on-curve'"
+    via: ["points-on-path", "roughjs"]
+    evidence: "0/0 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "points-on-path"
+    version: "0.2.1"
+    license: "MIT"
+    copyright: "Copyright (c) 2020 Preet"
+    source: "npm points-on-path@0.2.1 (https://registry.npmjs.org/points-on-path/-/points-on-path-0.2.1.tgz); https://github.com/pshihn/points-on-path.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "b6fc1f7f1d96a48bc97176f3dcef959e364c5c17ba44167511de421500a86c6c"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "roughjs@4.6.6"
+    carrier_evidence: "bin/generator.js imports { pointsOnPath } from 'points-on-path'"
+    via: ["roughjs"]
+    evidence: "0/1 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "prismjs"
+    version: "1.30.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2012 Lea Verou"
+    source: "npm prismjs@1.30.0 (https://registry.npmjs.org/prismjs/-/prismjs-1.30.0.tgz); https://github.com/PrismJS/prism.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "2b947f0901a7ffcf08a89957da9783c0e9c6e72cb6ce8e959f501ab5409e4d2b"
+    notice_file: "5851-0af3137b389a6c88dd8e.js.LICENSE.txt"
+    presence: "marker"
+    marker: "Prism"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "18/28 long property names found in the bytes, 68 distinctive literal(s)"
+  - name: "punycode.js"
+    version: "2.3.1"
+    license: "MIT"
+    copyright: "Copyright Mathias Bynens <https://mathiasbynens.be/>"
+    source: "npm punycode.js@2.3.1 (https://registry.npmjs.org/punycode.js/-/punycode.js-2.3.1.tgz); https://github.com/mathiasbynens/punycode.js.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE-MIT.txt"
+    own_license_file_sha256: "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+    notice_file: ~
+    presence: "marker"
+    marker: "Overflow: input needs wider integers to process"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["markdown-it"]
+    evidence: "5/6 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "react-virtualized-auto-sizer"
+    version: "1.0.26"
+    license: "MIT"
+    copyright: "Copyright (c) 2023 Brian Vaughn"
+    source: "npm react-virtualized-auto-sizer@1.0.26 (https://registry.npmjs.org/react-virtualized-auto-sizer/-/react-virtualized-auto-sizer-1.0.26.tgz); https://github.com/bvaughn/react-virtualized-auto-sizer.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "8b21167f99f3c016b39473b2984ceb03b54bf796dd9a7c74fcb80cfd513fe8a8"
+    notice_file: ~
+    presence: "marker"
+    marker: "webkitAnimationStart animationstart oAnimationStart"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@nivo/core"]
+    evidence: "61/65 long property names found in the bytes, 9 distinctive literal(s)"
+  - name: "roughjs"
+    version: "4.6.6"
+    license: "MIT"
+    copyright: "Copyright (c) 2019 Preet Shihn"
+    source: "npm roughjs@4.6.6 (https://registry.npmjs.org/roughjs/-/roughjs-4.6.6.tgz); https://github.com/pshihn/rough.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "dca9a392272606ac748ac0976a2a1133f14eef841c27beaa51a844d53c56a09d"
+    notice_file: ~
+    presence: "marker"
+    marker: "roughness"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "48/50 long property names found in the bytes, 5 distinctive literal(s)"
+  - name: "sortablejs"
+    version: "1.15.7"
+    license: "MIT"
+    copyright: "Copyright (c) 2019 All contributors to Sortable"
+    source: "npm sortablejs@1.15.7 (https://registry.npmjs.org/sortablejs/-/sortablejs-1.15.7.tgz); https://github.com/SortableJS/Sortable.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "e94dfc31e800d169257569db270457c9f028440c9ccae41e7eb78b2db18f1298"
+    notice_file: "3667-d4a4f9993926a473e018.js.LICENSE.txt"
+    presence: "marker"
+    marker: "Sortable: Mounted plugin must be a constructor function, not "
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "164/176 long property names found in the bytes, 27 distinctive literal(s)"
+  - name: "split.js"
+    version: "1.6.5"
+    license: "MIT"
+    copyright: "Copyright (c) 2020 Nathan Cahill"
+    source: "npm split.js@1.6.5 (https://registry.npmjs.org/split.js/-/split.js-1.6.5.tgz); https://github.com/nathancahill/split.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.txt"
+    own_license_file_sha256: "88c6d1571864b8c6b47f223cadd1351f0a33f0281de9855ff7f7031b76114372"
+    notice_file: ~
+    presence: "marker"
+    marker: " did not match a DOM element"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)"]
+    evidence: "20/20 long property names found in the bytes, 6 distinctive literal(s)"
+  - name: "stylis"
+    version: "4.4.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2016-present Sultan Tarimo"
+    source: "npm stylis@4.4.0 (https://registry.npmjs.org/stylis/-/stylis-4.4.0.tgz); https://github.com/thysultan/stylis.js.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "88c579c6ee44b41137a21321190d177982e5b17d4fa1b83a4a2e3ea325a8fc9a"
+    notice_file: ~
+    presence: "marker"
+    marker: "middleware"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["mermaid"]
+    evidence: "8/11 long property names found in the bytes, 1 distinctive literal(s)"
+  - name: "ts-dedent"
+    version: "2.3.0"
+    license: "MIT"
+    copyright: "Copyright (c) 2018 Tamino Martinius"
+    source: "npm ts-dedent@2.3.0 (https://registry.npmjs.org/ts-dedent/-/ts-dedent-2.3.0.tgz); https://github.com/tamino-martinius/node-ts-dedent.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "eff13095d9d762c3bd9dda74370c81e2130c28f2691bc455603abf973bac25b9"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "mermaid@12.2.0"
+    carrier_evidence: "its chunks import { dedent } from \"ts-dedent\""
+    via: ["mermaid"]
+    evidence: "1/1 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "uc.micro"
+    version: "3.0.0"
+    license: "MIT"
+    copyright: "Copyright Mathias Bynens <https://mathiasbynens.be/>"
+    source: "npm uc.micro@3.0.0 (https://registry.npmjs.org/uc.micro/-/uc.micro-3.0.0.tgz); https://github.com/markdown-it/uc.micro.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.txt"
+    own_license_file_sha256: "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "markdown-it@15.0.3"
+    carrier_evidence: "dist/markdown-it.cjs.js requires(\"uc.micro\")"
+    via: ["linkify-it", "markdown-it"]
+    evidence: "0/0 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "use-debounce"
+    version: "10.0.6"
+    license: "MIT"
+    copyright: "Copyright (c) 2018 Nikita Mostovoy"
+    source: "npm use-debounce@10.0.6 (https://registry.npmjs.org/use-debounce/-/use-debounce-10.0.6.tgz); https://github.com/xnimorz/use-debounce.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE"
+    own_license_file_sha256: "477f36f4a6a0371bfa6b15b6402757966e1b40ada5c1f365a4be8e219d1ff190"
+    notice_file: ~
+    presence: "marker"
+    marker: "debounceOnServer"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["the release's own packages (a direct dependency)", "@nivo/core"]
+    evidence: "2/6 long property names found in the bytes, 1 distinctive literal(s)"
+  - name: "uuid"
+    version: "14.0.3"
+    license: "MIT"
+    copyright: "Copyright (c) 2010-2020 Robert Kieffer and other contributors"
+    source: "npm uuid@14.0.3 (https://registry.npmjs.org/uuid/-/uuid-14.0.3.tgz); https://github.com/uuidjs/uuid.git"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "package/LICENSE.md"
+    own_license_file_sha256: "beaa6b04fb82e41dd2ad679e19e27953afb5999b1abbb455b6564e78ebfeb332"
+    notice_file: ~
+    presence: "carrier"
+    marker: ~
+    carrier: "mermaid@12.2.0"
+    carrier_evidence: "its direct dependency; its code carries no literal that survives"
+    via: ["mermaid"]
+    evidence: "4/4 long property names found in the bytes, 0 distinctive literal(s)"
+  - name: "dagre"
+    version: "not stated by the carrier's bytes"
+    license: "MIT"
+    copyright: "Original dagre copyright: Copyright (c) 2012-2014 Chris Pettitt (the carrier's LICENSE.md)"
+    source: "dagre inside dagre-d3-es@7.0.14 (npm https://registry.npmjs.org/dagre-d3-es/-/dagre-d3-es-7.0.14.tgz; https://github.com/tbo47/dagre-es): its src/dagre is the dagre library's source; the dagre project: https://github.com/dagrejs/dagre"
+    license_text: "MIT"
+    license_text_source: "carrier"
+    own_license_file: ~
+    variant_file: "internal/reports/vendor_licenses/dagre-d3-es@7.0.14.LICENSE"
+    notice_file: ~
+    presence: "marker"
+    marker: "dagre"
+    carrier: "dagre-d3-es@7.0.14"
+    carrier_evidence: "dagre-d3-es@7.0.14's published package carries dagre's sources under src/dagre and its own LICENSE.md names dagre's copyright; no version of dagre is stated anywhere in its bytes"
+    via: ["dagre-d3-es@7.0.14"]
+    evidence: "the string \"dagre\" in three chunks (6699-*, 7101-*, 8259-*.js), x5"
+    version_note: "the carrier's bytes state none (no version literal, no dagre@<v> form in dagre-d3-es@7.0.14 or in the vendored chunks)"
+    embedded_sha256: ~
+  - name: "dagre-d3"
+    version: "not stated by the carrier's bytes"
+    license: "MIT"
+    copyright: "Original dagre-d3 copyright: Copyright (c) 2013 Chris Pettitt (the carrier's LICENSE.md)"
+    source: "dagre-d3 inside dagre-d3-es@7.0.14 (the ES port of dagre-d3's renderer): https://github.com/dagrejs/dagre-d3"
+    license_text: "MIT"
+    license_text_source: "carrier"
+    own_license_file: ~
+    variant_file: "internal/reports/vendor_licenses/dagre-d3-es@7.0.14.LICENSE"
+    notice_file: ~
+    presence: "marker"
+    marker: "removeEdgeLabelProxies"
+    carrier: "dagre-d3-es@7.0.14"
+    carrier_evidence: "dagre-d3-es is the ES port of dagre-d3: its src/dagre-js is dagre-d3's renderer; its LICENSE.md names dagre-d3's copyright"
+    via: ["dagre-d3-es@7.0.14"]
+    evidence: "removeEdgeLabelProxies (dagre-d3's renderer) in 7906-64c85ea0335781330e9e.js, x1"
+    version_note: "the carrier's bytes state none"
+    embedded_sha256: ~
+  - name: "graphlib"
+    version: "not stated by the carrier's bytes"
+    license: "MIT"
+    copyright: "Original graphlib copyright: Copyright (c) 2012-2014 Chris Pettitt (the carrier's LICENSE.md)"
+    source: "graphlib inside dagre-d3-es@7.0.14 (src/graphlib): https://github.com/dagrejs/graphlib"
+    license_text: "MIT"
+    license_text_source: "carrier"
+    own_license_file: ~
+    variant_file: "internal/reports/vendor_licenses/dagre-d3-es@7.0.14.LICENSE"
+    notice_file: ~
+    presence: "marker"
+    marker: "setDefaultEdgeLabel"
+    carrier: "dagre-d3-es@7.0.14"
+    carrier_evidence: "dagre-d3-es@7.0.14's published package carries graphlib's sources under src/graphlib and its LICENSE.md names graphlib's copyright"
+    via: ["dagre-d3-es@7.0.14"]
+    evidence: "setDefaultEdgeLabel (graphlib's Graph API) in three chunks (7425-*, 7906-*, 8558-*.js), x3"
+    version_note: "the carrier's bytes state none"
+    embedded_sha256: ~
+  - name: "langium"
+    version: "4.4.0"
+    license: "MIT"
+    copyright: "Copyright 2021 TypeFox GmbH (langium@4.4.0's own LICENSE)"
+    source: "langium inside @mermaid-js/parser@2.0.1 (npm https://registry.npmjs.org/@mermaid-js/parser/-/parser-2.0.1.tgz): the parser's published chunks bundle langium; the langium project: https://github.com/langium/langium"
+    license_text: "MIT"
+    license_text_source: "package"
+    own_license_file: "LICENSE (langium@4.4.0, fetched from the registry)"
+    notice_file: ~
+    presence: "marker"
+    marker: "LangiumDocumentFactory"
+    carrier: "@mermaid-js/parser@2.0.1"
+    carrier_evidence: "the carrier's bytes state the version: rollup comments in its dist chunks read node_modules/.pnpm/langium@4.4.0/ (257 occurrences); the vendored minified chunks keep LangiumDocumentFactory"
+    via: ["@mermaid-js/parser@2.0.1"]
+    evidence: "LangiumDocumentFactory in 3744-5e342527618eab91be74.js, x6"
+    version_note: "as the carrier's bytes state it (design §6, rule 2b)"
+    embedded_sha256: ~
+  - name: "regenerator-runtime"
+    version: "not stated by the bundle"
+    license: "MIT"
+    copyright: "Copyright (c) 2014-present, Facebook, Inc. (the release's notice header)"
+    source: "the regenerator runtime helpers the release's babel transform inlines (not a lock entry of the runtime closure): https://github.com/facebook/regenerator"
+    license_text: "MIT"
+    license_text_source: "repository"
+    own_license_file: ~
+    notice_file: "app-6b18034d27687d2999a4.js.LICENSE.txt"
+    presence: "notice-file"
+    marker: ~
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@allurereport/web-components@3.34.1 (build time)"]
+    evidence: "named by the release's own notice header; no string of it survives in the minified bundle"
+    version_note: ~
+    notice_line: "regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT)"
+    embedded_sha256: ~
+  - name: "Promises/A+ 1.1.1 thenable (a snippet)"
+    version: "a snippet inside @allurereport/web-components@3.34.1's own source"
+    license: "MIT"
+    copyright: "Copyright (c) 2013-2014 Ralf S. Engelschall (the release's notice header)"
+    source: "a snippet copied into allure3's web-components (https://github.com/allure-framework/allure3 at v3.34.1); the promise polyfill: https://github.com/then/promise"
+    license_text: "MIT"
+    license_text_source: "repository"
+    own_license_file: ~
+    notice_file: "8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt"
+    presence: "notice-file"
+    marker: ~
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@allurereport/web-components@3.34.1"]
+    evidence: "named by the release's own notice header in 8936-*.js"
+    version_note: ~
+    notice_line: "Embeddable Minimum Strictly-Compliant Promises/A+ 1.1.1 Thenable"
+    embedded_sha256: ~
+  - name: "Bezier curve function generator (a snippet)"
+    version: "a snippet inside @allurereport/web-components@3.34.1's own source"
+    license: "MIT"
+    copyright: "Copyright Gaetan Renaudeau (the release's notice header)"
+    source: "a snippet copied into allure3's web-components (https://github.com/allure-framework/allure3 at v3.34.1)"
+    license_text: "MIT"
+    license_text_source: "repository"
+    own_license_file: ~
+    notice_file: "8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt"
+    presence: "notice-file"
+    marker: ~
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@allurereport/web-components@3.34.1"]
+    evidence: "named by the release's own notice header in 8936-*.js"
+    version_note: ~
+    notice_line: "Bezier curve function generator. Copyright Gaetan Renaudeau"
+    embedded_sha256: ~
+  - name: "Runge-Kutta spring physics function generator (a snippet)"
+    version: "a snippet inside @allurereport/web-components@3.34.1's own source"
+    license: "MIT"
+    copyright: "Copyright Koen Bok, Framer.js (the release's notice header)"
+    source: "a snippet adapted from Framer.js (https://github.com/framer/framer) into allure3's web-components (https://github.com/allure-framework/allure3 at v3.34.1)"
+    license_text: "MIT"
+    license_text_source: "repository"
+    own_license_file: ~
+    notice_file: "8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt"
+    presence: "notice-file"
+    marker: ~
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@allurereport/web-components@3.34.1"]
+    evidence: "named by the release's own notice header in 8936-*.js"
+    version_note: ~
+    notice_line: "Runge-Kutta spring physics function generator"
+    embedded_sha256: ~
+  - name: "PT Root UI VF (PTRootUIWebVF)"
+    version: "2.001G"
+    license: "OFL-1.1"
+    copyright: "Copyright © 2018 ParaType Inc., ParaType Ltd. All rights reserved. (the font's own name table)"
+    source: "the font files @allurereport/web-components@3.34.1 ships (dist/fonts/pt-root-ui_vf.woff2 and .woff; ParaType Ltd: https://www.paratype.ru), embedded in app-6b18034d27687d2999a4.js as data: URIs, byte-equal to those files"
+    license_text: "OFL-1.1"
+    license_text_source: "repository"
+    own_license_file: ~
+    notice_file: ~
+    presence: "marker"
+    marker: "PTRootUIWebVF"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@allurereport/web-components@3.34.1"]
+    evidence: "@font-face family \"PTRootUIWebVF\" in the entry bundle; the two data:font URIs decode to woff2 97200 B sha256 30c9090071e516c9cce4979b2b94c30bce04f9462e1cbb89a5a5f3f545bb13ad and woff 129124 B sha256 300a623d430938b4cc3abd05f4a889f56b262f8926c5c2bc95fa6611c98f6d18"
+    version_note: "the font's own name table (name ID 5)"
+    embedded_sha256: ~
+  - name: "JetBrains Mono VF (JetBrainsMonoVF)"
+    version: "2.304"
+    license: "OFL-1.1"
+    copyright: "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) (the font's own name table)"
+    source: "the font files @allurereport/web-components@3.34.1 ships (dist/fonts/JetBrainsMono_vf.woff2 and .woff), embedded in app-6b18034d27687d2999a4.js as data: URIs, byte-equal to those files"
+    license_text: "OFL-1.1"
+    license_text_source: "repository"
+    own_license_file: ~
+    notice_file: ~
+    presence: "marker"
+    marker: "JetBrainsMonoVF"
+    carrier: ~
+    carrier_evidence: ~
+    via: ["@allurereport/web-components@3.34.1"]
+    evidence: "@font-face family JetBrainsMonoVF in the entry bundle; the two data:font URIs decode to woff2 114020 B sha256 d83ad59c4993be97522e002df1e2881459472310e216ad0500e32f22b0044b63 and woff 90132 B sha256 66fd882858f01206c73516724d23cc1946c8e60235bd24ca45255acb2ea6a2ec"
+    version_note: "the font's own name table (name ID 5)"
+    embedded_sha256: ~
+
+# THE REST OF THE CLOSURE: packages the lock reaches whose code does not
+# reach the viewer bundle (declarations, build and command-line tooling, Node
+# libraries, tree-shaken modules) — recorded with the measurement, not rows.
+closure_not_embedded:
+    - { name: "@antfu/install-pkg", version: "2.1.0", license: "MIT", reason: "mermaid's CLI tooling: no code of it reaches the viewer bundle" }
+    - { name: "@chevrotain/types", version: "13.2.0", license: "Apache-2.0", reason: "TypeScript declarations only" }
+    - { name: "@iconify/types", version: "2.0.0", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@react-spring/types", version: "10.0.3", license: "MIT", reason: "type declarations with no identifiable runtime" }
+    - { name: "@types/d3-array", version: "3.2.2", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-axis", version: "3.0.6", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-brush", version: "3.0.6", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-chord", version: "3.0.6", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-color", version: "3.1.3", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-contour", version: "3.0.6", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-delaunay", version: "6.0.4", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-dispatch", version: "3.0.7", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-drag", version: "3.0.7", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-dsv", version: "3.0.7", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-ease", version: "3.0.2", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-fetch", version: "3.0.7", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-force", version: "3.0.10", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-format", version: "1.4.5", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-format", version: "3.0.4", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-geo", version: "3.1.0", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-hierarchy", version: "3.1.7", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-interpolate", version: "3.0.4", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-path", version: "3.1.0", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-polygon", version: "3.0.2", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-quadtree", version: "3.0.6", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-random", version: "3.0.3", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-scale-chromatic", version: "3.1.0", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-scale", version: "4.0.9", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-selection", version: "3.0.11", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-shape", version: "3.1.8", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-time-format", version: "2.3.4", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-time-format", version: "3.0.4", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-time-format", version: "4.0.3", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-time", version: "1.1.4", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-time", version: "3.0.4", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-timer", version: "3.0.2", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-transition", version: "3.0.9", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3-zoom", version: "3.0.8", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/d3", version: "7.4.3", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/geojson", version: "7946.0.16", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "@types/trusted-types", version: "2.0.7", license: "MIT", reason: "TypeScript declarations only" }
+    - { name: "argparse", version: "3.0.3", license: "PSF-2.0", reason: "markdown-it's command-line parser (its bin): no code of it reaches the viewer bundle" }
+    - { name: "b4a", version: "1.6.7", license: "Apache-2.0", reason: "a Buffer polyfill of tar-stream/streamx: server-side" }
+    - { name: "bare-events", version: "2.5.4", license: "Apache-2.0", reason: "a dependency of streamx only (tar-stream's Node streams): server-side" }
+    - { name: "charenc", version: "0.0.2", license: "BSD-3-Clause", reason: "md5's Node crypto helper: 2 of its 4 names in the bytes, no string of its own" }
+    - { name: "commander", version: "15.0.0", license: "MIT", reason: "katex's command-line parser: no code of it reaches the viewer bundle" }
+    - { name: "commander", version: "7.2.0", license: "MIT", reason: "markdown-it's command-line parser: no code of it reaches the viewer bundle" }
+    - { name: "crypt", version: "0.0.2", license: "BSD-3-Clause", reason: "md5's Node crypto helper: 1 name, no string of its own" }
+    - { name: "d3-chord", version: "3.0.1", license: "ISC", reason: "tree-shaken: none of its names (chordDirected, ribbonContext) is in the bytes" }
+    - { name: "d3-contour", version: "4.0.2", license: "ISC", reason: "tree-shaken: none of its names (contourDensity, contours) is in the bytes" }
+    - { name: "d3-dsv", version: "3.0.1", license: "ISC", reason: "tree-shaken: none of its names (csvParseRows, dsvFormat, autoType) is in the bytes" }
+    - { name: "d3-fetch", version: "3.0.1", license: "ISC", reason: "tree-shaken: none of its names is in the bytes" }
+    - { name: "d3-force", version: "3.0.0", license: "ISC", reason: "tree-shaken: none of its names (forceSimulation, forceManyBody) is in the bytes" }
+    - { name: "d3-geo", version: "3.1.1", license: "ISC", reason: "tree-shaken: 3 of its 52 long names in the bytes" }
+    - { name: "d3-polygon", version: "3.0.1", license: "ISC", reason: "only through d3-geo and d3-force, both tree-shaken: 2 of its 6 names in the bytes" }
+    - { name: "d3-quadtree", version: "3.0.1", license: "ISC", reason: "only through d3-force, tree-shaken: 1 of its 2 names in the bytes" }
+    - { name: "d3-random", version: "3.0.1", license: "ISC", reason: "tree-shaken: 1 of its 17 long names in the bytes" }
+    - { name: "d3-regression", version: "2.2.0", license: "BSD-3-Clause", reason: "declared by web-components but none of its names is in the bytes (tree-shaken)" }
+    - { name: "d3-scale-chromatic", version: "3.1.0", license: "ISC", reason: "8dd3c7ffffb3bebadafb807280b1d3fdb462b3de69fccde5d9" }
+    - { name: "es-toolkit", version: "1.52.0", license: "MIT", reason: "1 of its 7 names in the bytes: tree-shaken to nothing identifiable" }
+    - { name: "fast-fifo", version: "1.3.2", license: "MIT", reason: "a Node-stream helper of tar-stream: server-side" }
+    - { name: "iconv-lite", version: "0.6.3", license: "MIT", reason: "a Node text codec of tar-stream: server-side" }
+    - { name: "import-meta-resolve", version: "4.2.0", license: "MIT", reason: "a build-tool helper (esbuild's): no code of it reaches the viewer bundle" }
+    - { name: "is-buffer", version: "1.1.6", license: "MIT", reason: "1 of its 3 names in the bytes, no string of its own" }
+    - { name: "package-manager-detector", version: "1.9.0", license: "MIT", reason: "mermaid's CLI tooling: no code of it reaches the viewer bundle" }
+    - { name: "robust-predicates", version: "3.0.2", license: "Unlicense", reason: "1 of its 5 long names in the bytes" }
+    - { name: "rw", version: "1.3.3", license: "BSD-3-Clause", reason: "iconv-lite's helper: 1 of its 4 names in the bytes" }
+    - { name: "safer-buffer", version: "2.1.2", license: "MIT", reason: "a Node Buffer helper of iconv-lite/tar-stream: server-side" }
+    - { name: "streamx", version: "2.22.0", license: "MIT", reason: "tar-stream's Node stream library: server-side" }
+    - { name: "tar-stream", version: "3.1.7", license: "MIT", reason: "plugin-api's Node tar reader: server-side (generation time)" }
+    - { name: "text-decoder", version: "1.2.3", license: "Apache-2.0", reason: "a TextDecoder polyfill of iconv-lite: server-side" }
+    - { name: "tinyexec", version: "1.3.1", license: "MIT", reason: "a shell runner of mermaid's tooling: no code of it reaches the viewer bundle" }

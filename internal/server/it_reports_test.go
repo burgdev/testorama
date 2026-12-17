@@ -6,6 +6,7 @@
 package server_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -946,5 +947,66 @@ func TestReportViewerHeadlessBoot(t *testing.T) {
 	}
 	if strings.Contains(dom, "allure-app-loader") && !strings.Contains(dom, "Auth tests") {
 		t.Error("loader still mounted and no tree rendered — shell boot blocked (CSP)")
+	}
+}
+
+// TestReportViewerThirdPartyNotices is the served-notice pin (openspec
+// update-vendored-allure-report, task 7.4): the vendored tree's notice —
+// generated from the licence inventory — reaches a reader on every viewer
+// mount as text/plain (never the SPA history fallback): elkjs 0.9.3 under
+// the EPL-2.0 arm of the owner's ruling with the Eclipse Public License
+// text, and the Mermaid feature's MIT libraries with their copyright
+// lines. The offline export's leg is internal/offline's.
+func TestReportViewerThirdPartyNotices(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, nil)
+	id := seedEmbedded(t, e, "notices", "run-1", false)
+	var rid string
+	if err := e.dbh.Read.QueryRowContext(context.Background(),
+		`SELECT id FROM test_results WHERE testrun_id = ? AND is_latest = 1 ORDER BY seq LIMIT 1`, id).Scan(&rid); err != nil {
+		t.Fatalf("fixture result id: %v", err)
+	}
+	want, _, ok := reports.BrandFile(reports.VendoredNoticeName)
+	if !ok {
+		t.Fatal("the vendored tree's notice is not among the embedded assets")
+	}
+	for _, mount := range []struct{ name, path string }{
+		{"the report mount", "/testruns/" + id + "/report/awesome/"},
+		{"the per-result mount", "/testruns/" + id + "/results/" + rid + "/report/"},
+	} {
+		status, hdr, body := getRaw(t, e, mount.path+reports.VendoredNoticeURL)
+		if status != 200 {
+			t.Fatalf("%s: the notice answers %d", mount.name, status)
+		}
+		if ct := hdr.Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+			t.Errorf("%s: the notice's content type = %q, want text/plain", mount.name, ct)
+		}
+		if cc := hdr.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+			t.Errorf("%s: the notice's cache-control = %q, want the brand assets' immutable", mount.name, cc)
+		}
+		if !bytes.Equal(body, want) {
+			t.Errorf("%s: the served notice differs from the embedded %s (%d vs %d bytes)", mount.name, reports.VendoredNoticeName, len(body), len(want))
+		}
+		text := string(body)
+		for _, s := range []string{
+			"elkjs 0.9.3", "Licence: EPL-2.0", "unmodified", "https://github.com/kieler/elkjs",
+			"# Eclipse Public License - v 2.0",
+			"mermaid 12.2.0", "Copyright (c) 2014 - 2022 Knut Sveidqvist",
+			"cytoscape 3.34.3", "The Cytoscape Consortium",
+			"dagre not stated by the carrier's bytes", "Original dagre copyright",
+			"katex 0.18.10", "Khan Academy",
+			"GENERATED from internal/reports/vendor_licenses.yml",
+		} {
+			if !strings.Contains(text, s) {
+				t.Errorf("%s: the notice does not name %q", mount.name, s)
+			}
+		}
+		if strings.Contains(text, "<div id=\"app\"></div>") {
+			t.Errorf("%s: the SPA shell answered where the notice should", mount.name)
+		}
+	}
+	// The first-party viewer's own licence is stated beside the libraries.
+	if !strings.Contains(string(want), "Allure Report 3.34.1 — Apache-2.0") {
+		t.Error("the notice does not state the viewer's own licence")
 	}
 }

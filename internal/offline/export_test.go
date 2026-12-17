@@ -6,6 +6,7 @@
 package offline
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -64,6 +65,23 @@ func TestExportWritesStaticReport(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dst, a)); err != nil {
 			t.Errorf("export missing shell asset %s: %v", a, err)
 		}
+	}
+	// the vendored tree's notice (openspec update-vendored-allure-report
+	// task 7.4, the export's leg): the SAME file the binary serves beside
+	// brand.css — generated from the licence inventory, never hand-written.
+	notice, _, ok := reports.BrandFile(reports.VendoredNoticeName)
+	if !ok {
+		t.Fatalf("the vendored tree's notice %s is not among the embedded assets", reports.VendoredNoticeName)
+	}
+	written, err := os.ReadFile(filepath.Join(dst, filepath.FromSlash(reports.VendoredNoticeName))) //nolint:gosec // G304: the test's own export destination (a t.TempDir()) joined with a constant name of the report's embedded brand assets (fix-lint-gosec, R-LG-4)
+	if err != nil {
+		t.Fatalf("the export does not write %s: %v", reports.VendoredNoticeName, err)
+	}
+	if !bytes.Equal(written, notice) {
+		t.Errorf("the exported %s differs from the embedded one (%d vs %d bytes)", reports.VendoredNoticeName, len(written), len(notice))
+	}
+	if !strings.Contains(string(written), "elkjs 0.9.3") || !strings.Contains(string(written), "# Eclipse Public License - v 2.0") {
+		t.Errorf("the exported notice lacks elkjs's entry or the Eclipse Public License text")
 	}
 	// per-result documents: one per ATTEMPT (the index ids)
 	ids := exportResultIDs(t, dst)

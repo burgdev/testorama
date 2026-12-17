@@ -31,7 +31,7 @@ so.
   `dist/static/report.tar`); `ShellAssets` requires `main.js` and treats
   `main.css` as optional — served when the manifest carries one, never an
   error when it does not (design §3; P2).
-- [ ] 1.3 `VENDORED.md` is the re-record (design §2): package, version, the
+- [x] 1.3 `VENDORED.md` is the re-record (design §2): package, version, the
   registry tarball URL, `dist.integrity` (sha512) and `dist.shasum` (sha1),
   the sha256 of `report.tar`, the file count and byte total, the sha256 of
   the entry bundle the manifest's `main.js` names, the five notice files by
@@ -148,42 +148,42 @@ so.
 
 ## 5. The pins and the mutants
 
-- [ ] 5.1 P1–P9 as the proposal's table states them, each green on the
+- [x] 5.1 P1–P9 as the proposal's table states them, each green on the
   change.
-- [ ] 5.2 The mutants M1–M15 by mutation (the proposal's table), each reds
+- [x] 5.2 The mutants M1–M15 by mutation (the proposal's table), each reds
   its pin and the pin alone; the red lines recorded in the handoff (A9:
   the reviewer re-runs them).
 
 ## 6. The parity specs and the screenshots
 
-- [ ] 6.1 `web/tests/runGlobalsParity.spec.ts`: the five lost regexes
+- [x] 6.1 `web/tests/runGlobalsParity.spec.ts`: the five lost regexes
   re-pinned to the 3.34.1 anatomy with the facts unchanged; the new
   `ResolutionCategories` tab noted in the header.
-- [ ] 6.2 `web/tests/donutParity.spec.ts`: the bundle read through
+- [x] 6.2 `web/tests/donutParity.spec.ts`: the bundle read through
   `manifest.json`'s `main.js` (no hashed name in the source); the sort
   literal re-pinned; for each lost pin (the success-rate floor, the ring's
   data construction) the 3.34.1 StatusChart source read and the outcome
   recorded in the spec's header — RE-PINNED, or, where the oracle's fact
   moved, a RULING that already stands in the design (§10) and a queue
   entry; never only a test header.
-- [ ] 6.3 `web/tests/reportBackNavigation.spec.ts`: the oracle citation
+- [x] 6.3 `web/tests/reportBackNavigation.spec.ts`: the oracle citation
   re-verified against the 3.34.1 navigation and re-recorded.
-- [ ] 6.4 The rigs re-captured on the seeded run, both themes:
+- [x] 6.4 The rigs re-captured on the seeded run, both themes:
   `capture-pairs.mjs` (`report-awesome`), `parity-capture.mjs` (the five
   `awesome*` views), `meta-tab-capture.mjs` — Allure's pixels, recorded as
   "the oracle moved"; every OUR partner and every committed baseline
   (`keyViews`, `styleguide`) byte-identical to the tip's (an empty diff
   under `web/src` and zero differing baselines; a differing one is a
   finding, never re-baselined).
-- [ ] 6.5 The a11y scan's compare route: findings inside the viewer's
+- [x] 6.5 The a11y scan's compare route: findings inside the viewer's
   iframe recorded as Allure's; ours clean.
-- [ ] 6.6 The dashboards' two rulings re-measured against the 3.34.1
+- [x] 6.6 The dashboards' two rulings re-measured against the 3.34.1
   oracle (a 100% stacked trend; the History block's bars): unchanged —
   recorded in the handoff; changed — returned to the master.
 
 ## 7. The licence inventory, its notice and the gate's third leg
 
-- [ ] 7.1 THE INVENTORY (a checked-in file outside the vendored directory,
+- [x] 7.1 THE INVENTORY (a checked-in file outside the vendored directory,
   e.g. `internal/reports/vendor_licenses.yml`): one row per embedded
   library — name, version, licence identifier, copyright line or "none
   stated", source (the npm package@version and its repository), the
@@ -196,7 +196,7 @@ so.
   under the EPL-2.0 arm of the
   owner's ruling of 2026-12-16 with "distributed unmodified" and its
   source; the embedded fonts (OFL-1.1) as rows.
-- [ ] 7.2 THE GENERATOR: inventory + `licenses/` (+ the release's own
+- [x] 7.2 THE GENERATOR: inventory + `licenses/` (+ the release's own
   `*.LICENSE.txt`, set beside their rows) → `VENDORED.md`'s licence table
   and the vendored tree's NOTICE under `internal/reports/assets/`, served
   on every viewer mount beside `brand.css` through `BrandFile` and written
@@ -204,14 +204,14 @@ so.
   added (the text the web build's notice already carries); `NOTICE` item 1
   rewritten to point at the notice (the embedded libraries are no longer
   "the same attribution" as Allure's own assets).
-- [ ] 7.3 P8's three pins (design §6): the tree identity (task 1.5), a
+- [x] 7.3 P8's three pins (design §6): the tree identity (task 1.5), a
   listed library whose presence marker the bytes no longer carry, and a
   copyleft family string for a library the inventory does not name.
-- [ ] 7.4 THE SERVED-NOTICE PIN: a Go integration test reads the served
+- [x] 7.4 THE SERVED-NOTICE PIN: a Go integration test reads the served
   text — elkjs under its arm with the EPL-2.0 text, the mermaid feature's
   MIT libraries with their copyright lines — and the export writes the same
   file.
-- [ ] 7.5 THE THIRD LEG: `just security licenses` (`_sec-licenses` only)
+- [x] 7.5 THE THIRD LEG: `just security licenses` (`_sec-licenses` only)
   runs the inventory check beside `go-licenses` and the pnpm allowlist; the
   security delta of this change says so (`specs/security/spec.md`).
 
