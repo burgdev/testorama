@@ -8518,7 +8518,7 @@
             "type": "string"
           },
           "vendored_version": {
-            "description": "pinned @allurereport/web-awesome build",
+            "description": "the vendored Allure Report release — the one that ships the app's web-components version",
             "type": "string"
           },
           "verdict": {

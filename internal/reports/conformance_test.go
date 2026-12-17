@@ -9,16 +9,22 @@
 //     pinned allure-pytest, committed verbatim) plus a JUnit-XML sample
 //     (the format allure's junit lane consumes).
 //  2. A reference report generated from that exact corpus by the OFFICIAL
-//     generator, `allure@3.16.0 awesome` (the same version we vendor) —
-//     committed under testdata/conformance/reference. Deterministic given
-//     the frozen corpus (uuids/times live in the result bytes).
+//     generator — the MATCHING CLI: the Allure Report release that ships the
+//     app's @allurereport/web-components version, the release we vendor
+//     (openspec update-vendored-allure-report, design §1; today the
+//     reference is allure@3.34.1's — testdata/conformance/reference, its
+//     PROVENANCE.md names the command). Deterministic given the frozen
+//     corpus (uuids/times live in the result bytes).
 //
 // The tests ingest the corpus and assert our synthesized files match the
 // reference structurally, with every difference confined to the DOCUMENTED
-// DEVIATION LIST below (the orchestrator-reviewed "what we deliberately
-// change"). A key present in ours but absent from the reference fails the
-// test unless it is listed — new intentional deviations must be added to
-// the list consciously.
+// DEVIATION LISTS below (the orchestrator-reviewed "what we deliberately
+// change"): conformanceDeviations (shapes), conformanceLacking (a reference
+// key ours does not carry) and conformanceDiffers (a shared scalar whose
+// value ours writes otherwise). A key present in ours but absent from the
+// reference fails the test unless it is listed; so does a reference key
+// ours lacks, or a shared counter, flag or string that drifts (P7) — new
+// intentional deviations are added to the lists consciously, never silently.
 package reports_test
 
 import (
@@ -26,7 +32,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/ingest"
@@ -34,29 +42,95 @@ import (
 	"github.com/burgdev/testorama/internal/reports"
 )
 
-// conformanceDeviations is the exhaustive list of fields/shapes Testorama
-// synthesizes DIFFERENTLY from the official allure@3 CLI build, each with
-// its reason. Anything else must match.
+// conformanceDeviations is the exhaustive list of SHAPES Testorama
+// synthesizes differently from the official CLI build, each with its reason.
+// Anything else must match.
 var conformanceDeviations = map[string]string{
 	// Result/case/env-group/leaf IDS are our DB row ids, not the CLI's
 	// derived uids — the viewer treats them as opaque keys it echoes into
-	// fetch paths.
-	"ids":               "row ids (test results, tree leaves, env-group files, node ids) are Testorama's DB ids, not CLI-derived uids",
-	"history-id":        "result historyId is the adapter's raw value passed through; the CLI rewrites it to md5(historyId).md5(parameters) — our history synthesis keys on the raw id internally",
+	// fetch paths. At 3.34.1 the release's identity keys ride the same
+	// deviation: the result's testCaseHash and retryHash (the env-group
+	// file's address and the hash the result header copies) carry our case
+	// id in the release's key names, where the CLI writes md5 of the
+	// adapter's testCaseId (a value our read model does not carry); the
+	// parameters hash is the release's own derivation (content, not an id).
+	"ids": "row ids (test results, tree leaves, env-group files, node ids) are Testorama's DB ids, not CLI-derived uids; so are the 3.34.1 identity keys testCaseHash and retryHash (our case id under the release's key names — the CLI's is md5 of the adapter's testCaseId, which our read model does not carry)",
+	// historyId is OUR key: the adapter's raw value passes through. The
+	// 3.16.0 CLI rewrote it (md5(historyId).md5(parameters)); the 3.34.1
+	// release writes testCaseHash/parametersHash/retryHash instead and its
+	// viewer reads no historyId (zero references in the bundles) — the key
+	// stays for our own readers and is listed here.
+	"history-id":        "result historyId is the adapter's raw value passed through, a key of ours (our history synthesis keys on the raw id internally); the 3.34.1 release writes testCaseHash/parametersHash/retryHash instead and its viewer reads no historyId",
 	"attachment-source": "attachment link originalFileName/ext derive from the attachment NAME (the adapter's source filename is not persisted server-side); the CLI carries the source filename — requires an ingest schema change to close",
 	// Attachment identity: content-addressed by OUR storage hash (sha256),
 	// serving data/attachments/{id} from our blob store; the CLI uses its
 	// own attachment uid. `missed` is our honest pruned-blob flag.
-	"attachment-id":     "attachment link id is our storage blob hash (sha256), not the CLI uid; missed flags pruned blobs",
-	"testorama-block":   "extra `testorama` key on summary/result docs (project/caseId/metric refs) for the composed UI — viewers ignore unknown keys",
-	"history":           "per-test history is synthesized from DB aggregates: id = prior testRun id, no url unless the run carries report.url, bounded per case",
-	"history-trend":     "data/history-trend.json is served at all (Allure-2 trend shape) — the awesome CLI does not emit it; user-observed fetch",
-	"timeline":          "widgets/timeline.json is [] — the vendored build's timeline section reads the tree",
+	"attachment-id":   "attachment link id is our storage blob hash (sha256), not the CLI uid; missed flags pruned blobs",
+	"testorama-block": "extra `testorama` key on summary/result docs (project/caseId/metric refs) for the composed UI — viewers ignore unknown keys",
+	"history":         "per-test history is synthesized from DB aggregates: id = prior testRun id, no url unless the run carries report.url, bounded per case",
+	"history-trend":   "data/history-trend.json is served at all (Allure-2 trend shape) — the awesome CLI does not emit it; user-observed fetch",
+	// Pre-existing at 3.16.0 and undocumented until the 3.34.1 re-vendor.
+	"environment-widget": "widgets/allure_environment.json lists the testRun's properties (the ingest run's metadata, as the composed UI shows them); the CLI lists the results directory's environment.properties — the corpus carries none",
+	// The 3.34.1 CLI groups a result that carries a titlePath by it, before
+	// its suite labels (the corpus's `test_conf.py` against our
+	// `test_conf`): the adapter's titlePath is not persisted at ingest —
+	// requires an ingest schema change to close. Found at the 3.34.1
+	// re-vendor; returned to the master as a queued item.
+	"tree-grouping": "the 3.34.1 CLI groups a result carrying a titlePath by it, before its suite labels; the adapter's titlePath is not persisted at ingest — requires an ingest schema change to close; ours groups by parentSuite/suite/subSuite as the 3.16.0 CLI did",
+	// Pre-existing at 3.16.0 and undocumented until the 3.34.1 re-vendor:
+	// the CLI matches its default category set (Product errors / Test
+	// errors by status and message) into widgets/categories.json, the
+	// per-tab categories, the leaves' categories and tree-filters'
+	// categories; ours projects no categories.
+	"categories": "widgets/categories.json, the per-tab categories, the leaves' categories and tree-filters' categories answer none: the CLI's default category matching (Product errors / Test errors by status and message) is not projected — pre-existing at 3.16.0, recorded at the 3.34.1 re-vendor",
+	// The ring's arcs: plain arcs of ours (no corner radius, no pad angle);
+	// the counts, their order and the percentage are the release's.
+	"pie-geometry":      "pie_chart.json's slice paths are plain arcs (no 2 px corner radius, no 0.03 pad angle) — the status counts, their order and the percentage are the release's",
 	"charts-deltas":     "transitions/growth series carry zero deltas and stability/problems distributions are empty — the sanctioned-aggregates policy (nothing fabricated)",
-	"stage-node-shape":  "setup/teardown stage nodes carry the STEP node shape (stepId/type:\"step\"/parameters) instead of the CLI fixture shape ({id,type:\"before\",duration}) — the vendored TrSetup maps id→stepId and renders both",
+	"stage-node-shape":  "setup/teardown stage nodes carry the STEP node shape (stepId/type:\"step\"/parameters) instead of the CLI fixture shape ({id, type:\"before\"|\"after\", name, status, error, steps, duration}) — the vendored TrSetup maps id→stepId and renders both",
 	"summary-runtime":   "summary createdAt/duration reflect the ingest run window, not the CLI's generation moment; meta.reportId is the testRun id",
 	"order-field":       "result `order` is our ingest seq (stable execution order), not the CLI's ordinal",
 	"breadcrumbs-shape": "breadcrumbs entries mirror our suite paths (string arrays), equal in content where the suites match",
+}
+
+// conformanceLacking lists the reference's keys ours does not carry, per
+// document (document.key), each with its reason.
+var conformanceLacking = map[string]string{
+	"result.testCase.externalId": "the adapter's testCaseId is not in the reports read model (ids)",
+	"summary.href":               "the CLI's own report directory relative to an overview report; ours has no overview, and the multi-file viewer fetches no summary.json",
+	"leaf.categories":            "conformanceDeviations[\"categories\"]",
+	"ours.group.groups":          "an empty groups array where the CLI omits the key",
+	"ours.summary.testorama":     "conformanceDeviations[\"testorama-block\"]",
+	"search.categories":          "conformanceDeviations[\"categories\"]",
+	"search.titlePath":           "conformanceDeviations[\"tree-grouping\"] (the adapter's titlePath is not persisted at ingest)",
+}
+
+// conformanceDiffers lists the shared scalar keys whose VALUE ours writes
+// otherwise, per document (document.key), each with its reason; every other
+// shared scalar (counters, flags, hashes, names) must be equal.
+var conformanceDiffers = map[string]string{
+	"result.id":                 "ids",
+	"result.retryHash":          "ids",
+	"result.testCaseHash":       "ids",
+	"result.testCase.id":        "ids",
+	"result.titlePath":          "conformanceDeviations[\"tree-grouping\"] (not persisted at ingest)",
+	"result.order":              "conformanceDeviations[\"order-field\"]",
+	"summary.createdAt":         "conformanceDeviations[\"summary-runtime\"]",
+	"leaf.nodeId":               "ids",
+	"leaf.id":                   "ids",
+	"leaf.groupOrder":           "ours orders leaves by start then seq within their group; the CLI's ordinal follows its tree walk",
+	"search.id":                 "ids",
+	"search.nodeId":             "ids",
+	"search.retryHash":          "ids",
+	"timeline.id":               "ids",
+	"timeline.retryHash":        "ids",
+	"envgroup.id":               "ids",
+	"envgroup.testResultsByEnv": "ids (the values are our result ids)",
+	"group.name":                "conformanceDeviations[\"tree-grouping\"]",
+	"group.nodeId":              "ids",
+	"index.id":                  "ids",
+	"summary.name":              "the testRun's name (the CLI's is its --name option's default, \"Allure Report\")",
+	"search.labels":             "the adapter's label order is not persisted (labels are stored by kind and value); the CLI indexes the result's labels in their own order — a bag of values either way",
 }
 
 // loadCorpusFiles reads every file of a conformance corpus dir as batch
@@ -129,23 +203,28 @@ func TestConformanceAgainstReferenceReport(t *testing.T) {
 		}
 	})
 
+	// The tree: groups matched by the SET of leaves they hold — the group's
+	// NAME is the tree-grouping deviation (the 3.34.1 CLI groups a result
+	// with a titlePath by it; ours by the suite labels).
 	t.Run("tree", func(t *testing.T) {
 		ours := jsonMap(t, snap, "widgets/default/tree.json")
 		ref := refJSON(t, "widgets/default/tree.json")
-		ourGroups := groupsByName(t, ours)
-		refGroups := groupsByName(t, ref)
-		for name, rg := range refGroups {
-			og, ok := ourGroups[name]
+		ourGroups := groupsByLeafSet(t, ours)
+		for _, rg := range groupList(t, ref) {
+			key := leafSetKey(t, ref, rg)
+			og, ok := ourGroups[key]
 			if !ok {
-				t.Errorf("tree group %q missing in ours (have %v)", name, sortedKeysAny(ourGroups))
+				t.Errorf("tree group %q (holding %s) missing in ours (ours hold %v)", rg["name"], key, sortedKeysAny(ourGroups))
 				continue
 			}
 			// Group statistic must match (same corpus ⇒ same counters).
 			if !statEqual(og["statistic"], rg["statistic"]) {
-				t.Errorf("tree group %q statistic = %v, want %v", name, og["statistic"], rg["statistic"])
+				t.Errorf("tree group %q statistic = %v, want %v", rg["name"], og["statistic"], rg["statistic"])
 			}
+			assertKeyCoverage(t, "group", og, rg)
 		}
-		// Leaves by test name: the viewer-rendered fields must agree.
+		// Leaves by test name: the viewer-rendered fields must agree, and
+		// every reference key is carried or listed.
 		ourLeaves := leavesByName(t, ours)
 		refLeaves := leavesByName(t, ref)
 		for name, rl := range refLeaves {
@@ -157,6 +236,98 @@ func TestConformanceAgainstReferenceReport(t *testing.T) {
 			for _, f := range []string{"status", "flaky", "retry", "retriesCount"} {
 				if ol[f] != rl[f] {
 					t.Errorf("leaf %q %s = %v, want %v", name, f, ol[f], rl[f])
+				}
+			}
+			assertKeyCoverage(t, "leaf", ol, rl)
+		}
+	})
+
+	// The whole-document widgets: equal in meaning unless listed (the
+	// 3.34.1 release's shapes, read against the matching CLI's files).
+	t.Run("widgets", func(t *testing.T) {
+		for _, w := range []string{
+			"widgets/environments.json", "widgets/globals.json", "widgets/variables.json",
+			"widgets/quality-gate.json",
+			"widgets/resolution-categories.json", "widgets/default/resolution-categories.json",
+			"widgets/default/statistic.json", "widgets/default/variables.json",
+		} {
+			ours := jsonAny(t, snap, w)
+			ref := refJSONAny(t, w)
+			if !reflect.DeepEqual(ours, ref) {
+				t.Errorf("%s = %s, the reference's %s", w, compact(t, ours), compact(t, ref))
+			}
+		}
+		// allure_environment: conformanceDeviations["environment-widget"] —
+		// ours lists the testRun's properties, the CLI the corpus's
+		// environment.properties. The corpus carries none: the day the
+		// reference stops being empty, the deviation's premise moved.
+		if env := refJSONAny(t, "widgets/allure_environment.json"); !reflect.DeepEqual(env, []any{}) {
+			t.Errorf("the reference's allure_environment.json is no longer empty (%s): close or re-record conformanceDeviations[environment-widget]", compact(t, env))
+		}
+		// tree-filters: the tags equal; the categories are the listed deviation.
+		ours := jsonMap(t, snap, "widgets/tree-filters.json")
+		ref := refJSON(t, "widgets/tree-filters.json")
+		if !reflect.DeepEqual(ours["tags"], ref["tags"]) {
+			t.Errorf("tree-filters tags = %v, want %v", ours["tags"], ref["tags"])
+		}
+		if !reflect.DeepEqual(ours["categories"], []any{}) {
+			t.Errorf("tree-filters categories = %v, want none (conformanceDeviations[categories])", ours["categories"])
+		}
+		// pie_chart (both mounts): the slices' statuses and counts in order
+		// and the percentage — the release's success rate — are the
+		// release's; the path geometry is the listed deviation.
+		for _, w := range []string{"widgets/pie_chart.json", "widgets/default/pie_chart.json"} {
+			ourSlices, refSlices := refSlices(t, snap, w), refSlices(t, nil, w)
+			if !reflect.DeepEqual(ourSlices, refSlices) {
+				t.Errorf("%s slices (status, count) = %v, the reference's %v", w, ourSlices, refSlices)
+			}
+			ourPct := jsonMap(t, snap, w)["percentage"]
+			refPct := refJSON(t, w)["percentage"]
+			if fmt.Sprint(ourPct) != fmt.Sprint(refPct) {
+				t.Errorf("%s percentage = %v, the release's %v", w, ourPct, refPct)
+			}
+		}
+		// nav: the same results in the same order (ids are ours — by name).
+		ourNav := resultNames(t, snap, jsonAny(t, snap, "widgets/nav.json"))
+		refNav := resultNames(t, nil, refJSONAny(t, "widgets/nav.json"))
+		if !reflect.DeepEqual(ourNav, refNav) {
+			t.Errorf("nav order = %v, the reference's %v", ourNav, refNav)
+		}
+		// summary.json and test-results.json: the root indexes.
+		assertKeyCoverage(t, "summary", jsonMap(t, snap, "summary.json"), refJSON(t, "summary.json"))
+		oursIdx := jsonMap(t, snap, "test-results.json")
+		refIdx := refJSON(t, "test-results.json")
+		ourByID, _ := oursIdx["byId"].(map[string]any)
+		refByID, _ := refIdx["byId"].(map[string]any)
+		ourByName := byName(t, ourByID)
+		for _, rb := range refByID {
+			rm, _ := rb.(map[string]any)
+			om := ourByName[fmt.Sprint(rm["name"])]
+			if om == nil {
+				t.Errorf("test-results.json: the reference's %v missing in ours", rm["name"])
+				continue
+			}
+			assertKeyCoverage(t, "index", om, rm)
+		}
+		// The per-item documents: search-index and timeline, by result name.
+		for _, w := range []string{"widgets/search-index.json", "widgets/default/search-index.json", "widgets/timeline.json"} {
+			ourItems := itemsByName(t, jsonAny(t, snap, w))
+			refItems := itemsByName(t, refJSONAny(t, w))
+			doc := "search"
+			if w == "widgets/timeline.json" {
+				doc = "timeline"
+			}
+			for name, rm := range refItems {
+				om, ok := ourItems[name]
+				if !ok {
+					t.Errorf("%s: the reference's item for %q missing in ours (ours: %v)", w, name, sortedKeysAny(ourItems))
+					continue
+				}
+				assertKeyCoverage(t, doc, om, rm)
+			}
+			for name := range ourItems {
+				if _, ok := refItems[name]; !ok {
+					t.Errorf("%s: ours carries an item for %q the reference lacks", w, name)
 				}
 			}
 		}
@@ -194,6 +365,7 @@ func TestConformanceAgainstReferenceReport(t *testing.T) {
 					t.Errorf("env group %v %s = %v, want %v", refG["fullName"], f, ours[f], refG[f])
 				}
 			}
+			assertKeyCoverage(t, "envgroup", ours, refG)
 			byEnvO, _ := ours["testResultsByEnv"].(map[string]any)
 			byEnvR, _ := refG["testResultsByEnv"].(map[string]any)
 			// Both address the same environments; the values are result ids
@@ -220,6 +392,10 @@ func TestConformanceAgainstReferenceReport(t *testing.T) {
 				continue
 			}
 			assertResultDetailConformance(t, name, ours, ref)
+			assertKeyCoverage(t, "result", ours, ref)
+			ourTestCase, _ := ours["testCase"].(map[string]any)
+			refTestCase, _ := ref["testCase"].(map[string]any)
+			assertKeyCoverage(t, "result.testCase", ourTestCase, refTestCase)
 		}
 	})
 }
@@ -236,9 +412,8 @@ func assertResultDetailConformance(t *testing.T, name string, ours, ref map[stri
 			extra[k] = true
 		}
 	}
-	if len(extra) > 0 && !mapSubsetKeys(extra, conformanceDeviations) {
-		t.Errorf("result %q carries undocumented extra keys %v (documented: %v)",
-			name, sortedKeysAny(extra), "testorama-block only, at doc level")
+	if doc := undocumentedExtras(extra); doc != "" {
+		t.Errorf("result %q carries undocumented extra keys %s", name, doc)
 	}
 	// 2. Field-by-field on the shared contract.
 	strEq := func(f string) {
@@ -249,9 +424,10 @@ func assertResultDetailConformance(t *testing.T, name string, ours, ref map[stri
 	for _, f := range []string{"status", "fullName", "isRetry", "flaky", "muted", "known", "environment"} {
 		strEq(f)
 	}
-	// historyId: field-level deviation (conformanceDeviations["history-id"])
-	// — the adapter's raw value passes through; the CLI rewrites it to
-	// md5(historyId).md5(parameters).
+	// historyId: a key of OURS the 3.34.1 release does not write (its result
+	// docs carry testCaseHash/parametersHash/retryHash instead; the 3.16.0
+	// CLI's md5(historyId).md5(parameters) rewrite is gone) — listed through
+	// resultExtraKeys as conformanceLacking["ours.result.historyId"].
 	numEq := func(f string) {
 		if asInt(ours[f]) != asInt(ref[f]) {
 			t.Errorf("result %q %s = %v, want %v", name, f, ours[f], ref[f])
@@ -506,19 +682,6 @@ func statEqual(a, b any) bool {
 	return true
 }
 
-func groupsByName(t *testing.T, tree map[string]any) map[string]map[string]any {
-	t.Helper()
-	out := map[string]map[string]any{}
-	byID, _ := tree["groupsById"].(map[string]any)
-	for _, g := range byID {
-		m, _ := g.(map[string]any)
-		if m != nil {
-			out[fmt.Sprint(m["name"])] = m
-		}
-	}
-	return out
-}
-
 func leavesByName(t *testing.T, tree map[string]any) map[string]map[string]any {
 	t.Helper()
 	out := map[string]map[string]any{}
@@ -541,17 +704,217 @@ func sortedKeysAny[V any](m map[string]V) []string {
 	return out
 }
 
-// mapSubsetKeys reports whether every key of extra is a documented
-// deviation key (doc-level extras today: only the testorama block).
-func mapSubsetKeys(extra map[string]bool, deviations map[string]string) bool {
-	allowed := map[string]bool{"testorama": true}
+// resultExtraKeys maps a result detail's extra keys (present in ours,
+// absent from the reference) to their deviation entries.
+var resultExtraKeys = map[string]string{
+	"testorama": "testorama-block",
+	"historyId": "history-id",
+}
+
+// undocumentedExtras lists the extra keys no deviation entry names.
+func undocumentedExtras(extra map[string]bool) string {
+	var out []string
 	for k := range extra {
-		if !allowed[k] {
-			return false
+		if _, ok := resultExtraKeys[k]; !ok {
+			out = append(out, k)
 		}
 	}
-	_ = deviations // the full deviation map ships in the handoff + file docs
-	return true
+	sort.Strings(out)
+	return strings.Join(out, ", ")
+}
+
+// The keys of ours the reference does not carry, per document, with their
+// deviation entries (the other direction of conformanceLacking).
+func init() {
+	for k, v := range resultExtraKeys {
+		conformanceLacking["ours.result."+k] = conformanceDeviations[v]
+	}
+}
+
+// assertKeyCoverage is P7's mechanical half: every key of the reference
+// document that ours lacks must be listed (conformanceLacking), and every
+// key both carry whose value is a scalar (a counter, flag, hash or name)
+// must be equal unless listed (conformanceDiffers). Composite values are
+// compared by the structural comparators above.
+func assertKeyCoverage(t *testing.T, doc string, ours, ref map[string]any) {
+	t.Helper()
+	for k, rv := range ref {
+		ov, ok := ours[k]
+		if !ok {
+			if _, listed := conformanceLacking[doc+"."+k]; !listed {
+				t.Errorf("%s: the reference's key %q (= %v) is lacking in ours and not listed in conformanceLacking", doc, k, rv)
+			}
+			continue
+		}
+		if !isJSONScalar(rv) || !isJSONScalar(ov) {
+			continue
+		}
+		if fmt.Sprint(rv) != fmt.Sprint(ov) {
+			if _, listed := conformanceDiffers[doc+"."+k]; !listed {
+				t.Errorf("%s.%s = %v, the reference's %v — the values differ and the key is not listed in conformanceDiffers", doc, k, ov, rv)
+			}
+		}
+	}
+	// The other direction: a key of ours the reference lacks must be a
+	// listed deviation too.
+	for k := range ours {
+		if _, ok := ref[k]; !ok {
+			if _, listed := conformanceLacking["ours."+doc+"."+k]; !listed {
+				t.Errorf("%s: ours carries the key %q the reference lacks, unlisted", doc, k)
+			}
+		}
+	}
+}
+
+func isJSONScalar(v any) bool {
+	switch v.(type) {
+	case nil, bool, string, float64:
+		return true
+	}
+	return false
+}
+
+// groupList returns a tree's group nodes.
+func groupList(t *testing.T, tree map[string]any) []map[string]any {
+	t.Helper()
+	byID, _ := tree["groupsById"].(map[string]any)
+	var out []map[string]any
+	for _, g := range byID {
+		m, _ := g.(map[string]any)
+		if m != nil {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// leafSetKey names a group by the sorted leaf NAMES it holds.
+func leafSetKey(t *testing.T, tree map[string]any, g map[string]any) string {
+	t.Helper()
+	leavesByName := leavesByName(t, tree)
+	var names []string
+	ids, _ := g["leaves"].([]any)
+	for _, id := range ids {
+		if l := leavesByName[fmt.Sprint(id)]; l != nil {
+			names = append(names, fmt.Sprint(l["name"]))
+		}
+	}
+	sort.Strings(names)
+	return strings.Join(names, "\x00")
+}
+
+// groupsByLeafSet indexes a tree's groups by the set of leaf names they hold.
+func groupsByLeafSet(t *testing.T, tree map[string]any) map[string]map[string]any {
+	t.Helper()
+	out := map[string]map[string]any{}
+	for _, g := range groupList(t, tree) {
+		out[leafSetKey(t, tree, g)] = g
+	}
+	return out
+}
+
+func jsonAny(t *testing.T, snap *reports.Snapshot, p string) any {
+	t.Helper()
+	data, err := snap.Data(p)
+	if err != nil {
+		t.Fatalf("%s: %v", p, err)
+	}
+	return decodeAny(t, p, data)
+}
+
+func refJSONAny(t *testing.T, rel string) any {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "conformance", "reference", rel)) //nolint:gosec // G304: the test's own committed reference joined with a constant relative name (fix-lint-gosec, R-LG-4)
+	if err != nil {
+		t.Fatalf("read reference %s: %v (regenerate: the matching allure CLI over the frozen corpus)", rel, err)
+	}
+	return decodeAny(t, rel, raw)
+}
+
+func decodeAny(t *testing.T, where string, raw []byte) any {
+	t.Helper()
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatalf("parse %s: %v", where, err)
+	}
+	return v
+}
+
+func compact(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// refSlices reads a pie chart's slices as (status, count) pairs; snap nil
+// reads the reference's file.
+func refSlices(t *testing.T, snap *reports.Snapshot, w string) [][2]any {
+	t.Helper()
+	var doc any
+	if snap == nil {
+		doc = refJSONAny(t, w)
+	} else {
+		doc = jsonAny(t, snap, w)
+	}
+	m, _ := doc.(map[string]any)
+	var out [][2]any
+	for _, s := range toList(m["slices"]) {
+		sm, _ := s.(map[string]any)
+		out = append(out, [2]any{sm["status"], sm["count"]})
+	}
+	return out
+}
+
+func toList(v any) []any {
+	l, _ := v.([]any)
+	return l
+}
+
+// resultNames maps a nav list of result ids to the results' names through
+// the snapshot (snap) or the reference's test-results index (snap nil).
+func resultNames(t *testing.T, snap *reports.Snapshot, nav any) []string {
+	t.Helper()
+	var byID map[string]any
+	if snap != nil {
+		byID, _ = jsonMap(t, snap, "test-results.json")["byId"].(map[string]any)
+	} else {
+		byID, _ = refJSON(t, "test-results.json")["byId"].(map[string]any)
+	}
+	var out []string
+	for _, id := range toList(nav) {
+		m, _ := byID[fmt.Sprint(id)].(map[string]any)
+		out = append(out, fmt.Sprint(m["name"]))
+	}
+	return out
+}
+
+func byName(t *testing.T, byID map[string]any) map[string]map[string]any {
+	t.Helper()
+	out := map[string]map[string]any{}
+	for _, v := range byID {
+		m, _ := v.(map[string]any)
+		if m != nil {
+			out[fmt.Sprint(m["name"])] = m
+		}
+	}
+	return out
+}
+
+// itemsByName indexes an array of documents by their result name (search
+// documents and timeline items carry `name`).
+func itemsByName(t *testing.T, doc any) map[string]map[string]any {
+	t.Helper()
+	out := map[string]map[string]any{}
+	for _, v := range toList(doc) {
+		m, _ := v.(map[string]any)
+		if m != nil {
+			out[fmt.Sprint(m["name"])] = m
+		}
+	}
+	return out
 }
 
 func labelSetsEqual(a, b any) bool {

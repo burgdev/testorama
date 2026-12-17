@@ -1,0 +1,1 @@
+"use strict";(Array.isArray(self.webpackChunk_allurereport_web_awesome)?self.webpackChunk_allurereport_web_awesome:self.webpackChunk_allurereport_web_awesome=[]).push([[5625],{5625:function(e,r,a){a.d(r,{createArchitectureServices:function(){return u.S}});var u=a(9498);a(3852)}}]);

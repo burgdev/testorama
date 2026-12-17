@@ -11,6 +11,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -141,14 +142,24 @@ type goldenFile struct {
 		Path  string `json:"path"`
 		Param string `json:"param"`
 	} `json:"data_paths"`
+	RecordedHosts []struct {
+		Host  string `json:"host"`
+		Class string `json:"class"`
+	} `json:"recorded_hosts"`
 }
 
-// TestGoldenFetchContract is the spec-06 release gate: every data path the
-// recorded vendored Awesome build fetches (headless recording,
-// testdata/golden-fetch-paths.json) must be produced by the synthesizer
-// against the fixture testRun — concrete paths verbatim, parametrized ones
-// for every id the snapshot exposes. On a re-vendor with a synthesizer gap
-// this fails before release.
+// TestGoldenFetchContract is the spec-06 release gate — P6 of openspec
+// update-vendored-allure-report: every data path the recorded vendored
+// Awesome build fetches (the headless click-through recorded in
+// testdata/golden-fetch-paths.json against the matching allure CLI) is
+// produced by the synthesizer against the fixture testRun — concrete paths
+// verbatim, parametrized ones for every id the snapshot exposes; the
+// recording is same-origin only (a cross-origin path reds — M8); the two
+// widgets Testorama has no data for answer in the release's shape with no
+// entries; and the vendored bytes name no host the fixture does not record
+// (a new host reds — M11), no recorded host being a fetch host. On a
+// re-vendor with a synthesizer gap (M7: a widget's case dropped) this fails
+// before release.
 func TestGoldenFetchContract(t *testing.T) {
 	t.Parallel()
 	e := newReportEnv(t)
@@ -194,8 +205,83 @@ func TestGoldenFetchContract(t *testing.T) {
 		if _, _, ok := reports.VendoredFile(js); !ok {
 			t.Errorf("manifest main.js %q does not serve", js)
 		}
-		if _, _, ok := reports.VendoredFile(css); !ok {
-			t.Errorf("manifest main.css %q does not serve", css)
+		// main.css is optional (P2): served when the manifest carries one.
+		if css != "" {
+			if _, _, ok := reports.VendoredFile(css); !ok {
+				t.Errorf("manifest main.css %q does not serve", css)
+			}
+		}
+	}
+
+	// THE RECORDING IS SAME-ORIGIN (M8): a recorded path is a relative
+	// path below the mount — never a scheme, never a protocol-relative
+	// host, never a path out of the mount.
+	for _, dp := range golden.DataPaths {
+		p := dp.Path
+		switch {
+		case strings.Contains(p, "://"), strings.HasPrefix(p, "//"):
+			t.Errorf("golden path %s is not same-origin", p)
+		case strings.HasPrefix(p, "/"), strings.HasPrefix(p, "../"), strings.Contains(p, "/../"):
+			t.Errorf("golden path %s leaves the mount", p)
+		}
+	}
+
+	// THE TWO WIDGETS TESTORAMA HAS NO DATA FOR answer in the release's
+	// shape with no entries (design §5): the resolution widget —
+	// generateResolutionCategories writes `{groups}` — and the metrics
+	// widget the viewer fetches on every load (the release's keys).
+	for _, w := range []string{"widgets/resolution-categories.json", "widgets/default/resolution-categories.json"} {
+		data, err := snap.Data(w)
+		if err != nil {
+			t.Errorf("%s: %v (M7 — the resolution widget's case)", w, err)
+			continue
+		}
+		if string(data) != `{"groups":[]}` {
+			t.Errorf("%s = %s, want the release's shape with no groups", w, data)
+		}
+	}
+	if data, err := snap.Data("widgets/metrics.json"); err != nil {
+		t.Errorf("widgets/metrics.json: %v (M7 — the metrics widget's case; the viewer fetches it on every load)", err)
+	} else if string(data) != `{"current":[],"history":[]}` {
+		t.Errorf("widgets/metrics.json = %s, want the release's keys with no entries", data)
+	}
+
+	// THE VENDORED BYTES NAME NO HOST THE FIXTURE DOES NOT RECORD (M11):
+	// every http(s) host and every `localhost` the bundles carry is read
+	// and must be in recorded_hosts; no recorded host is a fetch host (the
+	// bundles fetch from none — every fetch resolves against the <base>);
+	// trace.playwright.dev is recorded, the handoff target the shell's
+	// start-up guard answers.
+	recorded := map[string]string{}
+	for _, h := range golden.RecordedHosts {
+		recorded[h.Host] = h.Class
+		if h.Class == "fetch" {
+			t.Errorf("recorded host %s is a fetch host: the build must fetch from none", h.Host)
+		}
+	}
+	if _, ok := recorded["trace.playwright.dev"]; !ok {
+		t.Errorf("trace.playwright.dev (the Playwright trace opener's handoff target) is not among the recorded hosts")
+	}
+	hostRe := regexp.MustCompile(`https?://([A-Za-z0-9.-]+)(?::\d+)?`)
+	for _, n := range names {
+		if strings.HasSuffix(n, ".md") {
+			continue
+		}
+		raw, _, ok := reports.VendoredFile(n)
+		if !ok {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, m := range hostRe.FindAllStringSubmatch(string(raw), -1) {
+			seen[m[1]] = true
+		}
+		if strings.Contains(string(raw), "localhost") {
+			seen["localhost"] = true
+		}
+		for h := range seen {
+			if _, ok := recorded[h]; !ok {
+				t.Errorf("the vendored %s names the host %s, which the fixture does not record — name it with its class or remove it (M11)", n, h)
+			}
 		}
 	}
 

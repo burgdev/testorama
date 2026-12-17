@@ -24,8 +24,19 @@ Third-party attributions
    --color-* CSS custom properties), the allureIcons icon set, fonts
    (PTRootUI, JetBrainsMono) and the Preact web components imported
    per DESIGN.md; status, chart and syntax hues stay Allure-true.
-   Vendored Allure Report 3 ("allure3") report assets, where bundled,
-   carry the same attribution. The first-party format plugins also
+   The vendored Allure Report 3 viewer ("allure3", Allure Report 3.34.1 —
+   `@allurereport/plugin-awesome`'s static build under
+   internal/reports/vendor/awesome/) carries the same Apache-2.0
+   attribution for its OWN bytes; the third-party libraries its bytes
+   embed (elkjs under the EPL-2.0 arm of the owner's ruling of
+   2026-12-16, mermaid, cytoscape, katex, DOMPurify, Prism, the fonts
+   and the rest) are NOT the same attribution: each is listed with its
+   copyright line and full licence text in the vendored tree's own
+   notice, generated from internal/reports/vendor_licenses.yml and
+   served by the binary on every viewer mount beside brand.css
+   (…/report/awesome/third-party-notices.txt — the offline export writes
+   the same file), and in VENDORED.md's licence table beside the vendored
+   files. The first-party format plugins also
    vendor allure3 READER TEST FIXTURES as parity oracles — Cucumber
    JSON reports (plugins/cucumberjson/testdata/oracle/) and Xcode
    result bundles, compacted row-identical (plugins/xcresult/

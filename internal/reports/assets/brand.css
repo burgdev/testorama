@@ -1,13 +1,32 @@
-/* Testorama brand override for the embedded Allure Awesome viewer (spec 06,
-   DESIGN.md "brand tokens" + "Fonts"). Injected into the synthesized shell
-   head; the vendored stylesheet loads FIRST, this file rebinds only the
-   semantic seam — palette primitives, status hues, charts and syntax stay
-   Allure-true so report colors remain 1:1 comparable with upstream Allure.
+/* Testorama brand binding for the embedded Allure Awesome viewer (spec 06,
+   DESIGN.md "brand tokens" + "Fonts"). Linked in the synthesized shell's
+   head (D2 of the shell mirror, internal/reports/shell.go); palette
+   primitives, status hues, charts and syntax stay Allure-true so report
+   colors remain 1:1 comparable with upstream Allure.
+
+   THE ORDER-INDEPENDENT LAW (openspec update-vendored-allure-report, design
+   §7): this file WINS BY SPECIFICITY, never by being later. Since 3.34.1 the
+   viewer injects its own styles at run time (webpack's style-loader appends
+   them to <head> AFTER this link), with the same selectors this file used to
+   meet at equal specificity — so every rule below whose selector is the
+   package's own at equal specificity selects ONE STEP ABOVE it:
+     • the plain :root blocks            → html:root            (0,1,1)
+     • the theme blocks                  → html:root:not([data-theme='dark']),
+                                           html:root[data-theme='dark']  (0,2,1)
+     • the two-attribute chip seam rules → :root [class*=…][class*=…] (0,3,0)
+     • the tree status bar rule          → :root [class*=…]          (0,2,0)
+   The rules left at the package's specificity are a RECORDED LIST — the
+   enumeration cell under web/tests (brandMirrorEnumeration.spec.ts) lists
+   each with its reason and reds on any other. The standalone mount
+   (/testruns/{id}/report/awesome/) has no wrapper and depends on this
+   binding alone; the wrapped viewer carries only the accent family inline.
+
    SYNC LAW (openspec add-report-redesign task 5.3): the variable binding
    below is the SAME binding as web/src/styles/brand.css (the app's brand
-   layer) — re-copy those blocks on every brand change; the @font-face /
-   font-family head is viewer-mount-specific (self-hosted fonts under this
-   mount) and stays here only. */
+   layer) — re-copy those blocks on every brand change; the selectors are
+   the mount's own (raised, above), the values byte-identical. The
+   @font-face heads and the type-stack block are viewer-mount-specific
+   (self-hosted fonts under this mount) and stay here only. */
 
 @font-face {
   font-family: "IBM Plex Sans";
@@ -54,8 +73,9 @@
 
 /* unified type stack (DESIGN.md): IBM Plex Sans + JetBrains Mono
    everywhere; the vendored PTRootUI/JetBrainsMono VF fonts stay in the
-   bundle unused as fallbacks */
-:root {
+   bundle unused as fallbacks. Raised: the package's own :root block
+   rebinds --font-family to its PTRootUIWebVF face. */
+html:root {
   --font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif,
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
   --font-family-mono: "JetBrains Mono", ui-monospace, monospace;
@@ -63,11 +83,12 @@
 
 /* ── EVERYTHING BELOW IS THE SYNCED COPY of web/src/styles/brand.css ──────
  * (brand ramp + light/dark semantic binding + seam fixes; edit there,
- * re-copy here — the viewer and the app must never drift) */
+ * re-copy here — the viewer and the app must never drift), its selectors
+ * one specificity step above the package's own (the law, above) */
 
 /* brand ramp (teal from the logo gradient) + spring (live/brand moments
  * only — never a status hue) */
-:root {
+html:root {
   --tor-teal-50: #e9f6f6;
   --tor-teal-100: #cdeaea;
   --tor-teal-200: #a3d6d7;
@@ -90,12 +111,11 @@
 }
 
 /* brand slots — LIGHT.
- * Selector mirrors @allurereport/web-components' light block
- * (`:root:not([data-theme=dark])`) on purpose: their layer-2 slots carry
- * (0,2,0) specificity, so a plain `:root` override here LOSES in light
- * mode no matter the import order. Same specificity + later import =
- * our binding wins in both schemes. */
-:root:not([data-theme='dark']) {
+ * One step above @allurereport/web-components' light block
+ * (`:root:not([data-theme=dark])`, (0,2,0), injected at run time AFTER
+ * this file): html:root:not([data-theme='dark']) is (0,2,1) — our binding
+ * wins in this scheme whatever order the styles arrive in. */
+html:root:not([data-theme='dark']) {
   /* elevation: recessed gutter → pane → raised card → overlay; the
    * overlay is the TINTED near-white (§5.1.1 sync, S1b — oklch(0.995
    * 0.003 190) as its exact sRGB hex), never raw #fff */
@@ -172,8 +192,8 @@
   --color-status-skipped-text: #55647a;
 }
 
-/* brand slots — DARK (selector matches Allure's dark block exactly). */
-:root[data-theme='dark'] {
+/* brand slots — DARK (one step above Allure's dark block, as the light). */
+html:root[data-theme='dark'] {
   --color-bg-canvas: #0e1414;
   --color-bg-primary: #141b1b;
   --color-bg-raised: #1b2424;
@@ -267,74 +287,88 @@
  *     prefix selector survives them at the version pin. The compound
  *     form (counter AND status) can never over-match a plain status
  *     class on another element.
+ * RAISED (the law, above): the package's own rules are
+ * `.styles_counter__x.styles_status-failed__y{…}` at (0,2,0); every
+ * compound rule here selects :root [class*=…][class*=…] at (0,3,0) — the
+ * DESCENDANT form (a space after :root); `:root[class*=…]` would ask for
+ * the root element itself to carry the classes and could never match (the
+ * P5 browser cell measured the failed counter painting the solid pair
+ * under it).
  * The tree counter's 11px (the package's --font-size-xs) lifts to
  * --tor-text-min: a count is content, not auxiliary metadata.
  */
-[class*='styles_status-label__'][class*='styles_status-failed__'] {
+:root [class*='styles_status-label__'][class*='styles_status-failed__'] {
   --status-label-bg: var(--color-status-failed-bg-subtle);
   --status-label-fg: var(--color-status-failed-text);
 }
-[class*='styles_status-label__'][class*='styles_status-broken__'] {
+:root [class*='styles_status-label__'][class*='styles_status-broken__'] {
   --status-label-bg: var(--color-status-broken-bg-subtle);
   --status-label-fg: var(--color-status-broken-text);
 }
-[class*='styles_status-label__'][class*='styles_status-passed__'] {
+:root [class*='styles_status-label__'][class*='styles_status-passed__'] {
   --status-label-bg: var(--color-status-passed-bg);
   --status-label-fg: var(--color-status-passed-on-bg, var(--tor-status-on-fill));
 }
-[class*='styles_status-label__'][class*='styles_status-skipped__'] {
+:root [class*='styles_status-label__'][class*='styles_status-skipped__'] {
   --status-label-bg: var(--color-status-skipped-bg-subtle);
   --status-label-fg: var(--color-status-skipped-text);
 }
-[class*='styles_status-label__'][class*='styles_status-unknown__'] {
+:root [class*='styles_status-label__'][class*='styles_status-unknown__'] {
   --status-label-bg: var(--color-status-unknown-bg-subtle);
   --status-label-fg: var(--color-status-unknown-text);
 }
-[class*='styles_counter__'][class*='styles_status-failed__'],
-[class*='styles_metadata-color-badge__'][class*='styles_status-failed__'],
-[class*='styles_tree-status-bar-item__'][class*='styles_failed__'] {
+:root [class*='styles_counter__'][class*='styles_status-failed__'],
+:root [class*='styles_metadata-color-badge__'][class*='styles_status-failed__'],
+:root [class*='styles_tree-status-bar-item__'][class*='styles_failed__'] {
   background-color: var(--color-status-failed-bg-subtle);
   color: var(--color-status-failed-text);
 }
-[class*='styles_counter__'][class*='styles_status-broken__'],
-[class*='styles_metadata-color-badge__'][class*='styles_status-broken__'],
-[class*='styles_tree-status-bar-item__'][class*='styles_broken__'] {
+:root [class*='styles_counter__'][class*='styles_status-broken__'],
+:root [class*='styles_metadata-color-badge__'][class*='styles_status-broken__'],
+:root [class*='styles_tree-status-bar-item__'][class*='styles_broken__'] {
   background-color: var(--color-status-broken-bg-subtle);
   color: var(--color-status-broken-text);
 }
-[class*='styles_counter__'][class*='styles_status-passed__'],
-[class*='styles_metadata-color-badge__'][class*='styles_status-passed__'],
-[class*='styles_tree-status-bar-item__'][class*='styles_passed__'] {
+:root [class*='styles_counter__'][class*='styles_status-passed__'],
+:root [class*='styles_metadata-color-badge__'][class*='styles_status-passed__'],
+:root [class*='styles_tree-status-bar-item__'][class*='styles_passed__'] {
   background-color: var(--color-status-passed-bg);
   color: var(--color-status-passed-on-bg, var(--tor-status-on-fill));
 }
-[class*='styles_counter__'][class*='styles_status-skipped__'],
-[class*='styles_metadata-color-badge__'][class*='styles_status-skipped__'],
-[class*='styles_tree-status-bar-item__'][class*='styles_skipped__'] {
+:root [class*='styles_counter__'][class*='styles_status-skipped__'],
+:root [class*='styles_metadata-color-badge__'][class*='styles_status-skipped__'],
+:root [class*='styles_tree-status-bar-item__'][class*='styles_skipped__'] {
   background-color: var(--color-status-skipped-bg-subtle);
   color: var(--color-status-skipped-text);
 }
-[class*='styles_counter__'][class*='styles_status-unknown__'],
-[class*='styles_metadata-color-badge__'][class*='styles_status-unknown__'],
-[class*='styles_tree-status-bar-item__'][class*='styles_unknown__'] {
+:root [class*='styles_counter__'][class*='styles_status-unknown__'],
+:root [class*='styles_metadata-color-badge__'][class*='styles_status-unknown__'],
+:root [class*='styles_tree-status-bar-item__'][class*='styles_unknown__'] {
   background-color: var(--color-status-unknown-bg-subtle);
   color: var(--color-status-unknown-text);
 }
 /* a count is content: the tree status bar's numerals lift off the
  * package's 11px --font-size-xs to the content floor (the audit's
- * size finding rides M1) */
-[class*='styles_tree-status-bar__'] {
+ * size finding rides M1). RAISED: the package's own block
+ * `.styles_tree-status-bar__x{font-size:var(--font-size-xs)}` is (0,1,0)
+ * and lands later; :root [class*=…] is (0,2,0). */
+:root [class*='styles_tree-status-bar__'] {
   font-size: var(--tor-text-min, 12px);
 }
 
 /* --- design-system seam fixes (never modify the package — override) ---
+ * NOT RAISED (the enumeration cell lists them): each already selects
+ * above every package rule on its elements — the prism block at (0,3,1)
+ * over the package's `:root pre[class*='language-']` at (0,2,1) — and the
+ * toolbar rule meets the package's own `.code-toolbar .toolbar{display:
+ * none}` (3.34.1) at equal specificity with the same value, so order
+ * cannot matter.
  *
- * The package's prism theme (3.22.1) hardcodes a LIGHT slab on
- * `pre[class*=language-]` with no dark variant, so code blocks (error
- * traces, text attachments rendered through CodeViewer) stay white in
- * dark mode while their token colors flip — near-white on near-white.
- * Route them through the same themed vars its sibling rule uses; this
- * stylesheet loads after the vendored CSS, so the cascade wins. */
+ * The package's prism theme hardcodes a LIGHT slab on
+ * `pre[class*='language-']`, so code blocks (error traces, text
+ * attachments rendered through CodeViewer) would stay white in dark mode
+ * while their token colors flip — near-white on near-white. Route them
+ * through the same themed vars its sibling rule uses. */
 :root[data-theme='dark'] pre[class*='language-'],
 :root[data-theme='dark'] pre[class*='language-'] code,
 :root[data-theme='dark'] :not(pre) > code[class*='language-'] {
@@ -348,7 +382,8 @@
   display: none;
 }
 
-/* tabular figures on data-bearing text (DESIGN.md typography) */
-:root {
+/* tabular figures on data-bearing text (DESIGN.md typography); raised with
+ * the other plain :root blocks (the package's own :root block lands later) */
+html:root {
   font-variant-numeric: tabular-nums;
 }

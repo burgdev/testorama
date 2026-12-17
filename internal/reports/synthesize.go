@@ -2,6 +2,7 @@ package reports
 
 import (
 	"context"
+	"crypto/md5" //nolint:gosec // G501: not a trust decision: the release's own identity hash (core-api's calculateParametersHash, an md5 of the canonical parameter string) that the viewer addresses env-group files by; it must equal the CLI's and protects nothing (update-vendored-allure-report, design §6)
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -537,6 +538,15 @@ func (s *Snapshot) rootFile(name string) (json.RawMessage, error) {
 	}
 }
 
+// widgetFile serves the global widget files. Two of them are answered in the
+// release's shape with no entries — data Testorama does not model (design
+// §5, the fetch contract re-made at 3.34.1): `resolution-categories.json`
+// (the CLI's generateResolutionCategories writes `{groups}`; ours carries no
+// resolution groups, so the reader sees what the CLI's own no-resolutions
+// report shows — no Resolutions surface, no error) and `metrics.json` (the
+// viewer fetches it on every load whatever `sections` says; the CLI writes no
+// file when it found no metrics — the keys are the release's, the emptiness
+// ours; a 404 on every load was the alternative).
 func (s *Snapshot) widgetFile(name string) (json.RawMessage, error) {
 	switch name {
 	case "globals.json":
@@ -560,9 +570,19 @@ func (s *Snapshot) widgetFile(name string) (json.RawMessage, error) {
 	case "variables.json":
 		return marshal(map[string]any{})
 	case "timeline.json":
-		return marshal([]any{}) // the timeline section reads the tree (start times)
+		return marshal(s.timeline())
+	case "search-index.json", "tree.json":
+		// The CLI writes these two per environment only; the global files
+		// are answered with the same documents so the whole recorded file
+		// set of a report is synthesized (the viewer fetches the per-tab
+		// ones; the offline export writes the set).
+		return s.tabWidgetFile(name)
 	case "pie_chart.json":
 		return marshal(s.pieChart())
+	case "resolution-categories.json":
+		return marshal(map[string]any{"groups": []any{}})
+	case "metrics.json":
+		return marshal(map[string]any{"current": []any{}, "history": []any{}})
 	default:
 		return nil, ErrUnavailable
 	}
@@ -570,7 +590,8 @@ func (s *Snapshot) widgetFile(name string) (json.RawMessage, error) {
 
 // tabWidgetFile serves the per-tree-tab files. The vendored build addresses
 // the tree tab as "default" (the CLI's single-tree layout); anything else is
-// a contract gap, surfaced as ErrUnavailable.
+// a contract gap, surfaced as ErrUnavailable. The per-environment resolution
+// widget is answered like the global one (design §5).
 func (s *Snapshot) tabWidgetFile(name string) (json.RawMessage, error) {
 	switch name {
 	case "tree.json":
@@ -587,6 +608,8 @@ func (s *Snapshot) tabWidgetFile(name string) (json.RawMessage, error) {
 		return marshal(map[string]any{})
 	case "pie_chart.json":
 		return marshal(s.pieChart())
+	case "resolution-categories.json":
+		return marshal(map[string]any{"groups": []any{}})
 	default:
 		return nil, ErrUnavailable
 	}
@@ -685,13 +708,20 @@ func (s *Snapshot) summary() map[string]any {
 		"newTests":   s.LatestIDs(),
 		"flakyTests": flaky,
 		"retryTests": retry,
-		"checks":     []any{},
-		"name":       s.ReportName(),
-		"duration":   s.Duration(),
-		"createdAt":  s.FinishedOrCreated(),
-		"plugin":     "Awesome",
-		"pluginId":   "awesome",
-		"meta":       map[string]any{"reportId": s.Meta.ID, "singleFile": false, "withTestResultsLinks": true},
+		// The release's key set (allure@3.34.1): `checks` is gone (the 3.16.0
+		// CLI wrote it), `hasComparisonHistory` arrived; the two CI hrefs stay
+		// empty as the CLI leaves them without a CI. The multi-file viewer
+		// fetches none of this file (zero references in the 3.34.1 bundles) —
+		// it remains the root index the 3.16.0 contract recorded.
+		"hasComparisonHistory": false,
+		"name":                 s.ReportName(),
+		"duration":             s.Duration(),
+		"createdAt":            s.FinishedOrCreated(),
+		"plugin":               "Awesome",
+		"pluginId":             "awesome",
+		"pullRequestHref":      "",
+		"jobHref":              "",
+		"meta":                 map[string]any{"reportId": s.Meta.ID, "singleFile": false, "withTestResultsLinks": true},
 		// testorama block (same convention as the per-result doc — NOT
 		// viewer data; the vendored build ignores unknown keys): the style
 		// view's BOOT RESOLUTION — the deep-route mount carries no project
@@ -764,6 +794,7 @@ func (s *Snapshot) testResultsIndex() map[string]any {
 		r := &s.Latest[i]
 		byID[r.ID] = map[string]any{
 			"id": r.ID, "name": r.Name, "duration": r.DurationMs, "status": r.Status,
+			"environment": defaultEnvironment, // the release's key (3.34.1): one environment per report
 		}
 	}
 	return map[string]any{"byId": byID}
@@ -827,23 +858,40 @@ func suitePath(r *ResultRow) []string {
 }
 
 func (s *Snapshot) tree() map[string]any {
+	// leafNode is the 3.34.1 leaf (plugin-awesome's leafFactory): the keys
+	// the release writes always, and the ones it writes only when there is
+	// a value (parameters, severity, tags, categories; resolutionStatus
+	// only on an unresolved failure — ours never resolves, so "none").
 	type leafNode struct {
-		NodeID       string `json:"nodeId"`
-		ID           string `json:"id"`
-		Name         string `json:"name"`
-		Status       string `json:"status"`
-		Duration     int64  `json:"duration"`
-		Flaky        bool   `json:"flaky"`
-		Start        int64  `json:"start"`
-		Retry        bool   `json:"retry"`
-		RetriesCount int    `json:"retriesCount"`
-		GroupOrder   int    `json:"groupOrder"`
+		NodeID              string   `json:"nodeId"`
+		ID                  string   `json:"id"`
+		Name                string   `json:"name"`
+		Status              string   `json:"status"`
+		Duration            int64    `json:"duration"`
+		Flaky               bool     `json:"flaky"`
+		Start               int64    `json:"start"`
+		Retry               bool     `json:"retry"`
+		RetriesCount        int      `json:"retriesCount"`
+		RetriesStatusChange bool     `json:"retriesStatusChange"`
+		ResolutionStatus    string   `json:"resolutionStatus,omitempty"`
+		Parameters          []string `json:"parameters,omitempty"`
+		Severity            string   `json:"severity,omitempty"`
+		Tags                []string `json:"tags,omitempty"`
+		GroupOrder          int      `json:"groupOrder"`
 	}
 
 	groups := map[string]*groupNode{}
 	leaves := map[string]*leafNode{}
 	rootLeaves := []string{}
 	rootGroups := []string{}
+	// The earlier attempts of every case, by case: hasRetriesStatusChange
+	// reads them per leaf (one pass over the attempts, not one per leaf).
+	attemptStatuses := map[string][]string{}
+	for i := range s.Results {
+		if a := &s.Results[i]; !a.IsLatest {
+			attemptStatuses[a.CaseID] = append(attemptStatuses[a.CaseID], a.Status)
+		}
+	}
 
 	stat := func() *statistic { st := statistic{"total": 0}; return &st }
 	bump := func(st *statistic, status string) {
@@ -878,16 +926,31 @@ func (s *Snapshot) tree() map[string]any {
 
 	for _, r := range s.orderedLatest() {
 		leaf := &leafNode{
-			NodeID:       r.ID,
-			ID:           firstNonEmpty(r.HistoryID, r.CaseID),
-			Name:         firstNonEmpty(r.Name, r.CaseName),
-			Status:       r.Status,
-			Duration:     r.DurationMs,
-			Flaky:        r.Flaky,
-			Start:        r.StartMs,
-			RetriesCount: s.retries[r.CaseID],
+			NodeID:              r.ID,
+			ID:                  firstNonEmpty(r.HistoryID, r.CaseID),
+			Name:                firstNonEmpty(r.Name, r.CaseName),
+			Status:              r.Status,
+			Duration:            r.DurationMs,
+			Flaky:               r.Flaky,
+			Start:               r.StartMs,
+			RetriesCount:        s.retries[r.CaseID],
+			RetriesStatusChange: hasRetriesStatusChange(r.Status, attemptStatuses[r.CaseID]),
 		}
 		leaf.Retry = leaf.RetriesCount > 0
+		// The release's optional leaf keys (3.20.1 parameters in the tree,
+		// 3.18.0 the severity filter, 3.16.1 the resolution status).
+		leaf.Parameters = append(leaf.Parameters, leafParameterValues(parseParams(r.Parameters))...)
+		if sev := r.Label(severityLabelName); sev != "" {
+			leaf.Severity = sev
+		}
+		for _, l := range r.Labels {
+			if l.Name == "tag" && l.Value != "" {
+				leaf.Tags = append(leaf.Tags, l.Value)
+			}
+		}
+		if r.Status == "failed" || r.Status == "broken" {
+			leaf.ResolutionStatus = "none" // unresolved failure: Testorama projects no resolutions (design §5)
+		}
 		leaves[r.ID] = leaf
 
 		segs := suitePath(&r)
@@ -934,31 +997,88 @@ func firstNonEmpty(vals ...string) string {
 
 // --- search index ----------------------------------------------------------------
 
+// searchableLabels is plugin-awesome@3.34.1's SEARCHABLE_LABELS: the only
+// label kinds the search document indexes.
+var searchableLabels = map[string]bool{
+	"owner": true, "parentSuite": true, "suite": true, "subSuite": true,
+	"package": true, "testClass": true, "testMethod": true,
+	"epic": true, "feature": true, "story": true, "tag": true,
+	"host": true, "thread": true,
+}
+
+// joinSearchValues is plugin-awesome@3.34.1's joinSearchValues: the unique
+// trimmed non-empty values joined by one space; "" when there is none (the
+// CLI omits the key — so does the caller).
+func joinSearchValues(values []string) string {
+	seen := map[string]bool{}
+	var uniq []string
+	for _, v := range values {
+		v = strings.TrimSpace(v)
+		if v != "" && !seen[v] {
+			seen[v] = true
+			uniq = append(uniq, v)
+		}
+	}
+	return strings.Join(uniq, " ")
+}
+
+// searchIndex is plugin-awesome@3.34.1's searchDocumentFactory, one document
+// per latest result: the fields the viewer's search reads (3.21.0 aligned
+// them with the indexed fields — the retry hash is searchable, the history
+// id is gone).
 func (s *Snapshot) searchIndex() []map[string]any {
 	out := []map[string]any{}
-	for i := range s.Latest {
-		r := &s.Latest[i]
-		var labels []string
+	for _, r := range s.orderedLatest() {
+		var labels, owner, tags []string
 		for _, l := range r.Labels {
-			labels = append(labels, l.Name+":"+l.Value, l.Value)
+			switch {
+			case l.Name == "tag" && l.Value != "":
+				tags = append(tags, l.Value)
+				if searchableLabels[l.Name] && l.Value != "" {
+					labels = append(labels, l.Name+":"+l.Value, l.Value)
+				}
+			case l.Name == "owner" && l.Value != "":
+				owner = append(owner, l.Value)
+				labels = append(labels, l.Name+":"+l.Value, l.Value)
+			case searchableLabels[l.Name] && l.Value != "":
+				labels = append(labels, l.Name+":"+l.Value, l.Value)
+			}
 		}
 		var params []string
 		for _, p := range parseParams(r.Parameters) {
-			params = append(params, p.Name+":"+p.pvalue(), p.pvalue())
+			if p.Hidden {
+				continue
+			}
+			if p.Masked {
+				params = append(params, p.Name)
+				continue
+			}
+			v := jsString(p.Value)
+			params = append(params, p.Name+":"+v, p.Name, v)
 		}
 		var links []string
 		for _, l := range parseLinks(r.Links) {
 			links = append(links, l.Name, l.URL, l.Type)
 		}
-		out = append(out, map[string]any{
+		doc := map[string]any{
 			"id": r.ID, "nodeId": r.ID,
-			"name":       firstNonEmpty(r.Name, r.CaseName),
-			"fullName":   firstNonEmpty(r.FullName, r.CaseFullName),
-			"historyId":  firstNonEmpty(r.HistoryID, r.CaseID),
-			"labels":     strings.Join(labels, " "),
-			"parameters": strings.Join(params, " "),
-			"links":      strings.Join(links, " "),
-		})
+			"name":      firstNonEmpty(r.Name, r.CaseName),
+			"fullName":  firstNonEmpty(r.FullName, r.CaseFullName),
+			"retryHash": identityOf(&r).retryHash,
+		}
+		// The joined fields: the CLI's joinSearchValues yields undefined for
+		// an empty set and JSON.stringify omits the key — so does this.
+		for field, values := range map[string][]string{
+			"labels": labels, "owner": owner, "tags": tags, "parameters": params, "links": links,
+		} {
+			if v := joinSearchValues(values); v != "" {
+				doc[field] = v
+			}
+		}
+		if v := strings.TrimSpace(r.Message); v != "" {
+			doc["statusMessage"] = v
+		}
+		out = append(out, doc)
 	}
 	return out
 }
@@ -972,6 +1092,180 @@ type paramView struct {
 }
 
 func (p paramView) pvalue() string { return fmt.Sprint(p.Value) }
+
+// The release's identity of one result (core-api@3.34.1's identity.js), in
+// the keys the 3.34.1 viewer reads off the result detail and the search
+// index: the env-group file's address (`testCaseHash.parametersHash`), the
+// retry hash the result header shows a copy button for, and the search
+// corpus. THE IDS DEVIATION STANDS: the CLI's testCaseHash is md5 of the
+// adapter's testCaseId (else of the fullName) — a value our read model does
+// not carry — so ours is our case id; the viewer treats it as an opaque key
+// it echoes into fetch paths (conformanceDeviations["ids"]). The parameters
+// hash IS the release's own derivation — content, not a row id.
+type resultIdentity struct {
+	testCaseHash   string
+	parametersHash string
+	retryHash      string
+}
+
+// defaultEnvironment is the one environment a Testorama report names — the
+// CLI's DEFAULT_ENVIRONMENT; environmentHash is null for it, as the CLI's
+// calculateEnvironmentHash leaves it.
+const defaultEnvironment = "default"
+
+// unknownParameterValue is core-api's UNKNOWN_PARAMETER_VALUE.
+const unknownParameterValue = "#___unknown_value___#"
+
+// maskedParameterValue is core-api's maskedParameterPlaceholder.
+const maskedParameterValue = "<masked>"
+
+// severityLabelName is core-api's severityLabelName.
+const severityLabelName = "severity"
+
+// testCaseOf is the result's testCase object as the release writes it
+// (core@3.34.1's processTestCase): id, name and fullName always; allureId
+// only when the result carries an ALLURE_ID label (the CLI omits the key
+// when there is none). The id is our case id (the ids deviation); the
+// CLI's externalId (the adapter's testCaseId) is not in our read model.
+func testCaseOf(r *ResultRow) map[string]any {
+	tc := map[string]any{
+		"id": r.CaseID,
+		// name falls back to the fullName's last segment, as the CLI's
+		// UNKNOWN test case name does not apply to a named case.
+		"name":     firstNonEmpty(r.CaseName, r.Name),
+		"fullName": firstNonEmpty(r.CaseFullName, r.FullName),
+	}
+	if id := r.Label("ALLURE_ID"); id != "" {
+		tc["allureId"] = id
+	}
+	return tc
+}
+
+// RetryHash is the release's retry hash of one result as Testorama writes it
+// (resultIdentity): the address of its env-group file,
+// data/test-env-groups/<retryHash>.json, for the 3.34.1 viewer and the
+// offline export alike.
+func RetryHash(r *ResultRow) string { return identityOf(r).retryHash }
+
+func identityOf(r *ResultRow) resultIdentity {
+	tc := r.CaseID
+	ph := md5Hex(stringifyIdentityParameters(parseParams(r.Parameters)))
+	return resultIdentity{testCaseHash: tc, parametersHash: ph, retryHash: tc + "." + ph}
+}
+
+// stringifyIdentityParameters is core-api@3.34.1's stringifyIdentityParameters:
+// the parameters with a name that are not excluded, their value defaulted
+// when absent, ordered by (name, value) in UTF-8 byte order, consecutive
+// duplicates dropped, `name:value` joined by commas.
+func stringifyIdentityParameters(params []paramView) string {
+	type pair struct{ name, value string }
+	var norm []pair
+	for _, p := range params {
+		if p.Name == "" || p.Excluded {
+			continue
+		}
+		v := ""
+		if p.Value != nil {
+			v = jsString(p.Value)
+		} else {
+			v = unknownParameterValue
+		}
+		norm = append(norm, pair{p.Name, v})
+	}
+	sort.SliceStable(norm, func(i, j int) bool {
+		if norm[i].name != norm[j].name {
+			return norm[i].name < norm[j].name
+		}
+		return norm[i].value < norm[j].value
+	})
+	var parts []string
+	for i, p := range norm {
+		if i > 0 && p == norm[i-1] {
+			continue
+		}
+		parts = append(parts, p.name+":"+p.value)
+	}
+	return strings.Join(parts, ",")
+}
+
+// leafParameterValues is the leaf's `parameters` (leafFactory): the values
+// of the parameters that are not hidden — masked ones as the placeholder —
+// keeping the truthy ones, as JS coerces them.
+func leafParameterValues(params []paramView) []string {
+	var out []string
+	for _, p := range params {
+		if p.Hidden {
+			continue
+		}
+		if p.Masked {
+			out = append(out, maskedParameterValue)
+			continue
+		}
+		switch v := p.Value.(type) {
+		case nil:
+		case string:
+			if v != "" {
+				out = append(out, v)
+			}
+		case bool:
+			if v {
+				out = append(out, "true")
+			}
+		case float64:
+			if v != 0 {
+				out = append(out, jsString(v))
+			}
+		default:
+			out = append(out, jsString(v))
+		}
+	}
+	return out
+}
+
+// jsString renders a decoded JSON value the way a JS template literal would
+// (`${value}`): strings as themselves, booleans, integers without a point,
+// null as "null".
+func jsString(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "null"
+	case string:
+		return x
+	case bool:
+		if x {
+			return "true"
+		}
+		return "false"
+	case float64:
+		if x == math.Trunc(x) && math.Abs(x) < 1e21 {
+			return strconv.FormatFloat(x, 'f', 0, 64)
+		}
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	default:
+		return fmt.Sprint(x)
+	}
+}
+
+// hasRetriesStatusChange is core-api@3.34.1's hasRetriesStatusChange: the
+// current status and some earlier attempt's status are both among failed,
+// broken and passed — and differ.
+func hasRetriesStatusChange(current string, attemptStatuses []string) bool {
+	in := func(st string) bool { return st == "failed" || st == "broken" || st == "passed" }
+	if !in(current) {
+		return false
+	}
+	for _, st := range attemptStatuses {
+		if in(st) && st != current {
+			return true
+		}
+	}
+	return false
+}
+
+func md5Hex(s string) string {
+	sum := md5.Sum([]byte(s)) //nolint:gosec // G401: the same identity hash, never a credential or a signature: the release's parametersHash, mirrored so the viewer's env-group address resolves (update-vendored-allure-report, design §6)
+	return hex.EncodeToString(sum[:])
+}
 
 func parseParams(raw string) []paramView {
 	if raw == "" {
@@ -1284,6 +1578,48 @@ type pieSlice struct {
 	Count  int64  `json:"count"`
 }
 
+// timeline is plugin-api@3.34.1's createTimelineData over every attempt:
+// one item per result that started and stopped (a duration of 1 ms or
+// more) and carries both a host and a thread label — the bars the Timeline
+// tab draws. (The 3.16.0 timeline read the tree and this file stayed empty;
+// the 3.34.1 timeline reads this file and shows its empty state without
+// items — the gap the 3.34.1 conformance run closed.)
+func (s *Snapshot) timeline() []map[string]any {
+	out := []map[string]any{}
+	for i := range s.Results {
+		r := &s.Results[i]
+		if r.StartMs <= 0 || r.StopMs <= 0 {
+			continue
+		}
+		dur := r.DurationMs
+		if dur == 0 {
+			dur = r.StopMs - r.StartMs
+		}
+		if dur < 1 {
+			continue
+		}
+		host, thread := r.Label("host"), r.Label("thread")
+		if host == "" || thread == "" {
+			continue
+		}
+		out = append(out, map[string]any{
+			"id":              r.ID,
+			"retryHash":       identityOf(r).retryHash,
+			"name":            firstNonEmpty(r.Name, r.CaseName),
+			"status":          r.Status,
+			"flaky":           r.Flaky,
+			"isRetry":         !r.IsLatest,
+			"environment":     defaultEnvironment,
+			"host":            host,
+			"thread":          thread,
+			"start":           r.StartMs,
+			"duration":        dur,
+			"environmentName": defaultEnvironment,
+		})
+	}
+	return out
+}
+
 // pieChart renders the status ring with real arc paths (the CLI precomputes
 // SVG path data; the shape is part of the file's contract).
 func (s *Snapshot) pieChart() map[string]any {
@@ -1316,10 +1652,18 @@ func (s *Snapshot) pieChart() map[string]any {
 			start = end
 		}
 	}
-	pct := int64(0)
-	if total > 0 {
-		pct = counts["passed"] * 100 / total
+	// percentage is the release's success rate (web-commons@3.34.1's
+	// getPieChartValues: floor(rate * 10000 + 1e-7) / 100) over the statuses
+	// core-api's success rate counts — passed, failed and broken (3.18.0
+	// #937). The Awesome mount is the oracle's surface and shows the
+	// oracle's number; OUR composed ring keeps passed over total, floored
+	// (design §10's ruling — the two are recorded apart).
+	included := failed + broken + passed
+	rate := 0.0
+	if included > 0 {
+		rate = float64(passed) / float64(included)
 	}
+	pct := math.Floor(rate*10000+1e-7) / 100
 	return map[string]any{"slices": slices, "percentage": pct}
 }
 
@@ -1364,6 +1708,13 @@ func (s *Snapshot) testResult(id string) (json.RawMessage, error) {
 	}
 	attachments := s.attachmentLinks(r, false)
 	bodySteps, setup, teardown := bodyStages(s, r, r.StepsJSON())
+	identity := identityOf(r)
+	var attemptStatuses []string
+	for i := range s.Results {
+		if a := &s.Results[i]; a.CaseID == r.CaseID && !a.IsLatest {
+			attemptStatuses = append(attemptStatuses, a.Status)
+		}
+	}
 	// CLI parity (pinned by the conformance corpus): the official build
 	// folds the result-level attachments into the Test body AFTER the last
 	// top-level step, so they render inline — the attachments array keeps
@@ -1380,16 +1731,21 @@ func (s *Snapshot) testResult(id string) (json.RawMessage, error) {
 			})
 		}
 	}
+	// OLDEST FIRST, as the 3.34.1 release writes the history (allure3
+	// #1034) and as its viewer renders the array — unsorted (the store
+	// loads a case's prior runs newest first; walk them backwards).
 	history := []map[string]any{}
-	for _, h := range s.CaseHist[r.CaseID] {
+	for i := len(s.CaseHist[r.CaseID]) - 1; i >= 0; i-- {
+		h := s.CaseHist[r.CaseID][i]
 		if h.TestRunID == s.Meta.ID {
 			continue
 		}
 		// Time fields the vendored viewer's History tab derives its date
-		// from (TrHistoryItem.getDate): stop first, then start+duration —
-		// without either the entry renders "Unknown date". Results that
-		// carry no start at all fall back to the owning run's created_at
-		// (run-level timestamp: always present, monotonic per run).
+		// from (the history item's rule — synthesize_history_test.go's
+		// citation): stop first, then start+duration — without either the
+		// entry renders "Unknown date". Results that carry no start at all
+		// fall back to the owning run's created_at (run-level timestamp:
+		// always present, monotonic per run).
 		start := h.StartMs
 		if start == 0 {
 			start = h.RunCreatedAt
@@ -1405,40 +1761,46 @@ func (s *Snapshot) testResult(id string) (json.RawMessage, error) {
 		})
 	}
 	detail := map[string]any{
-		"id":            r.ID,
-		"name":          firstNonEmpty(r.Name, r.CaseName),
-		"start":         r.StartMs,
-		"stop":          r.StopMs,
-		"duration":      r.DurationMs,
-		"status":        r.Status,
-		"fullName":      firstNonEmpty(r.FullName, r.CaseFullName),
-		"historyId":     firstNonEmpty(r.HistoryID, r.CaseID),
-		"flaky":         r.Flaky,
-		"muted":         false,
-		"known":         false,
-		"isRetry":       !r.IsLatest,
-		"labels":        labels,
-		"groupedLabels": grouped,
-		"parameters":    parseParams(r.Parameters),
-		"links":         parseLinks(r.Links),
-		"steps":         bodySteps,
-		"error":         errorOf(r),
-		"testCase": map[string]any{
-			"id": r.CaseID, "allureId": r.Label("ALLURE_ID"),
-			"name": r.CaseName, "fullName": r.CaseFullName,
-		},
-		"environment":  "default",
-		"setup":        setup,
-		"teardown":     teardown,
-		"history":      history,
-		"retries":      retries,
-		"breadcrumbs":  breadcrumbs,
-		"retry":        !r.IsLatest,
-		"titlePath":    []string{},
-		"retriesCount": s.retries[r.CaseID],
-		"attachments":  attachments,
-		"order":        r.Seq,
-		"categories":   []any{},
+		"id":       r.ID,
+		"name":     firstNonEmpty(r.Name, r.CaseName),
+		"start":    r.StartMs,
+		"stop":     r.StopMs,
+		"duration": r.DurationMs,
+		"status":   r.Status,
+		"fullName": firstNonEmpty(r.FullName, r.CaseFullName),
+		// historyId is OURS (the adapter's raw value, the key the 3.16.0
+		// viewer read): the 3.34.1 release writes the identity below
+		// instead and its viewer reads no historyId (zero references) —
+		// conformanceDeviations["history-id"].
+		"historyId":           firstNonEmpty(r.HistoryID, r.CaseID),
+		"testCaseHash":        identity.testCaseHash,
+		"parametersHash":      identity.parametersHash,
+		"environmentHash":     nil,
+		"retryHash":           identity.retryHash,
+		"retriesStatusChange": hasRetriesStatusChange(r.Status, attemptStatuses),
+		"flaky":               r.Flaky,
+		"muted":               false,
+		"known":               false,
+		"isRetry":             !r.IsLatest,
+		"labels":              labels,
+		"groupedLabels":       grouped,
+		"parameters":          parseParams(r.Parameters),
+		"links":               parseLinks(r.Links),
+		"steps":               bodySteps,
+		"error":               errorOf(r),
+		"testCase":            testCaseOf(r),
+		"environment":         "default",
+		"setup":               setup,
+		"teardown":            teardown,
+		"history":             history,
+		"retries":             retries,
+		"breadcrumbs":         breadcrumbs,
+		"retry":               !r.IsLatest,
+		"titlePath":           []string{},
+		"retriesCount":        s.retries[r.CaseID],
+		"attachments":         attachments,
+		"order":               r.Seq,
+		"categories":          []any{},
 		// testorama block (add-metric-history slice 2): NOT viewer data —
 		// the vendored build ignores unknown keys. Carries what the UI pane
 		// and the tier-2 shell augmentation need to offer metric series for
@@ -1930,11 +2292,22 @@ func (s *Snapshot) stepAttachmentLink(r *ResultRow, name string) map[string]any 
 // synthesis rule) — both must resolve to the same case (the review's
 // uid-mapping gap: data/test-env-groups/{historyId}.json 404ed while the
 // case file existed; any uid the tree names must address the case).
+// envGroup answers data/test-env-groups/<id>.json. The 3.16.0 viewer asked
+// for `testCase.id`; the 3.34.1 viewer asks for the result's
+// `testCaseHash.parametersHash` (the retry hash — core-api's identity of a
+// case under one parameter set) and asks for nothing when the result
+// carries no testCaseHash, which is why the result detail carries the
+// release's identity keys (resultIdentity). The first segment is our case
+// id (the ids deviation); the parameters segment is accepted and dropped.
 func (s *Snapshot) envGroup(id string) (json.RawMessage, error) {
+	caseID := id
+	if i := strings.IndexByte(id, '.'); i >= 0 {
+		caseID = id[:i]
+	}
 	var latest *ResultRow
 	for i := range s.Latest {
 		r := &s.Latest[i]
-		if (r.CaseID == id || firstNonEmpty(r.HistoryID, r.CaseID) == id) &&
+		if (r.CaseID == caseID || firstNonEmpty(r.HistoryID, r.CaseID) == caseID || firstNonEmpty(r.HistoryID, r.CaseID) == id) &&
 			(latest == nil || r.StartMs > latest.StartMs) {
 			latest = r
 		}
@@ -1943,7 +2316,7 @@ func (s *Snapshot) envGroup(id string) (json.RawMessage, error) {
 		return nil, ErrUnavailable
 	}
 	return marshal(map[string]any{
-		"id":               id,
+		"id":               caseID,
 		"fullName":         firstNonEmpty(latest.FullName, latest.CaseFullName),
 		"name":             firstNonEmpty(latest.Name, latest.CaseName),
 		"status":           latest.Status,

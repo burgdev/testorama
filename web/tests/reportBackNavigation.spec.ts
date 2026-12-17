@@ -11,6 +11,16 @@
  * `replace:!0`). Browser Back from an open test therefore deselects
  * and returns to the overview INSIDE the report.
  *
+ * RE-VERIFIED AT 3.34.1 (openspec update-vendored-allure-report, task
+ * 6.3), by measurement on the real 3.34.1 report (the matching CLI's
+ * output over the fixture corpus, served whole): opening a result
+ * pushes (history.length 2 → 3, the hash #<resultId>); the in-detail tab
+ * switches replace (3 → 3 for History and Attachments, the hash
+ * #<resultId>/history and #<resultId>/attachments at the same length);
+ * browser Back returns to #results with the tree on screen. The bundle's
+ * result-open helper takes `replace` with a false default and the
+ * in-detail switches pass true — the 3.16.0 law, unchanged.
+ *
  * Testorama's #<resultId> selection wrote the hash with REPLACE-only,
  * hash-only locations — two broken affordances:
  *   1. Back from a test detail EXITS the report (no entry to return

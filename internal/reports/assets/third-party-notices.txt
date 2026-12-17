@@ -1,0 +1,2298 @@
+Testorama — third-party notices (the vendored Allure Awesome viewer, @allurereport/plugin-awesome@3.34.1)
+
+GENERATED from internal/reports/vendor_licenses.yml by `go generate ./internal/reports`
+(internal/reports/genvendor); never hand-written. The binary serves this file on
+every viewer mount beside brand.css (third-party-notices.txt) and the offline export writes it
+beside the shell.
+
+The viewer is Allure Report 3.34.1 — Apache-2.0, Qameta Software and the allure3
+contributors — vendored whole and unmodified from npm (@allurereport/plugin-awesome@3.34.1's
+dist/static/report.tar, sha512-PjLKyZkLdQDz…, sha256 7b5fc02c5cd6057a63d82e2febc227710e84c52b5a86caf2074f55f88dadaa9a).
+
+The libraries listed below are embedded in its bytes, each under its own
+licence, as the inventory records them: name, version, licence identifier,
+copyright line (or the statement that none is stated), source, presence,
+and the full licence text — the package's own licence file at the recorded
+version, else this repository's text for that identifier, named as such; the
+release's own *.LICENSE.txt headers beside their rows where it ships one.
+The versions are read from the release tag's lockfile; a library the
+lockfile lists only through another package's published bundle is a row
+through its carrier, its own version as the carrier's bytes state it.
+
+elkjs 0.9.3 is the one package admitted under a copyleft arm: EPL-2.0 (the security spec's name-level admission),
+by the owner's ruling of 2026-12-16 — another release than the web application's own —
+distributed unmodified; its source: https://github.com/kieler/elkjs/tree/0.9.3 — the tag 0.9.3 of the Eclipse Layout Kernel's JavaScript build, the commit a8304cf7 the npm package's gitHead names (the Eclipse Foundation's licence; the package's declared licence is EPL-2.0).
+The Eclipse Public License asks for a prominent notice: this file is it.
+
+128 libraries follow; 72 packages of the release tag's dependency closure reach
+no viewer bundle (the inventory lists them with their measurement).
+
+================================================================================
+LIBRARIES
+================================================================================
+
+@braintree/sanitize-url 7.1.2
+Licence: MIT
+Copyright: Copyright (c) 2017 Braintree
+Source: npm @braintree/sanitize-url@7.1.2 (https://registry.npmjs.org/@braintree/sanitize-url/-/sanitize-url-7.1.2.tgz); https://github.com/braintree/sanitize-url.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "whitespaceEscapeCharsRegex" (11/11 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: mermaid
+
+@chevrotain/cst-dts-gen 13.2.0
+Licence: Apache-2.0
+Copyright: none stated (the package's licence file is the Apache-2.0 text and carries no copyright line)
+Source: npm @chevrotain/cst-dts-gen@13.2.0 (https://registry.npmjs.org/@chevrotain/cst-dts-gen/-/cst-dts-gen-13.2.0.tgz); https://github.com/Chevrotain/chevrotain.git
+Licence text: the package's own licence file at this version (package/LICENSE.txt) carries the Apache-2.0 text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "referencedRule" (6/10 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: chevrotain
+
+@chevrotain/gast 13.2.0
+Licence: Apache-2.0
+Copyright: none stated (the package's licence file is the Apache-2.0 text and carries no copyright line)
+Source: npm @chevrotain/gast@13.2.0 (https://registry.npmjs.org/@chevrotain/gast/-/gast-13.2.0.tgz); https://github.com/Chevrotain/chevrotain.git
+Licence text: the package's own licence file at this version (package/LICENSE.txt) carries the Apache-2.0 text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "visitRepetitionMandatoryWithSeparator" (19/19 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: @chevrotain/cst-dts-gen, chevrotain
+
+@chevrotain/regexp-to-ast 13.2.0
+Licence: Apache-2.0
+Copyright: none stated (the package's licence file is the Apache-2.0 text and carries no copyright line)
+Source: npm @chevrotain/regexp-to-ast@13.2.0 (https://registry.npmjs.org/@chevrotain/regexp-to-ast/-/regexp-to-ast-13.2.0.tgz); https://github.com/Chevrotain/chevrotain.git
+Licence text: the package's own licence file at this version (package/LICENSE.txt) carries the Apache-2.0 text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "regExpUnicodeEscapeSequenceAtom" (47/47 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: chevrotain
+
+@chevrotain/utils 13.2.0
+Licence: Apache-2.0
+Copyright: none stated (the package's licence file is the Apache-2.0 text and carries no copyright line; author per the package metadata: Shahar Soel)
+Source: npm @chevrotain/utils@13.2.0 (https://registry.npmjs.org/@chevrotain/utils/-/utils-13.2.0.tgz); https://github.com/Chevrotain/chevrotain.git
+Licence text: the package's own licence file at this version (package/LICENSE.txt) carries the Apache-2.0 text, printed once under "Licence texts" below
+Presence: through chevrotain@13.2.0 — lib/src/scan/lexer_public.js imports from "@chevrotain/utils" (0/0 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: chevrotain
+
+@floating-ui/core 1.8.0
+Licence: MIT
+Copyright: Copyright (c) 2021-present Floating UI contributors
+Source: npm @floating-ui/core@1.8.0 (https://registry.npmjs.org/@floating-ui/core/-/core-1.8.0.tgz); https://github.com/floating-ui/floating-ui.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "clippingAncestors" (12/24 long property names found in the bytes, 3 distinctive literal(s))
+Reached through: @floating-ui/dom
+
+@floating-ui/dom 1.8.0
+Licence: MIT
+Copyright: Copyright (c) 2021-present Floating UI contributors
+Source: npm @floating-ui/dom@1.8.0 (https://registry.npmjs.org/@floating-ui/dom/-/dom-1.8.0.tgz); https://github.com/floating-ui/floating-ui.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "stable both-edges" (41/51 long property names found in the bytes, 3 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+@floating-ui/utils 0.2.12
+Licence: MIT
+Copyright: Copyright (c) 2021-present Floating UI contributors
+Source: npm @floating-ui/utils@0.2.12 (https://registry.npmjs.org/@floating-ui/utils/-/utils-0.2.12.tgz); https://github.com/floating-ui/floating-ui.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry ":popover-open" (18/49 long property names found in the bytes, 1 distinctive literal(s))
+Reached through: @floating-ui/core, @floating-ui/dom
+
+@iconify/utils 3.1.7
+Licence: MIT
+Copyright: Copyright (c) 2021-PRESENT Vjacheslav Trushkin
+Source: npm @iconify/utils@3.1.7 (https://registry.npmjs.org/@iconify/utils/-/utils-3.1.7.tgz); https://github.com/iconify/iconify.git
+Licence text: the package's own licence file at this version (package/license.txt) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "Invalid icon name: " (16/47 long property names found in the bytes, 3 distinctive literal(s))
+Reached through: mermaid
+
+@marcbachmann/cel-js 8.0.0
+Licence: MIT
+Copyright: Copyright (c) 2025 Marc Bachmann
+Source: npm @marcbachmann/cel-js@8.0.0 (https://registry.npmjs.org/@marcbachmann/cel-js/-/cel-js-8.0.0.tgz); https://github.com/marcbachmann/cel-js.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry " already registered" (32/145 long property names found in the bytes, 4 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+@mermaid-js/parser 2.0.1
+Licence: MIT
+Copyright: Copyright (c) 2023 Yokozuna59
+Source: npm @mermaid-js/parser@2.0.1 (https://registry.npmjs.org/@mermaid-js/parser/-/parser-2.0.1.tgz); https://github.com/mermaid-js/mermaid.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "LangiumDocumentFactory" (1285/1301 long property names found in the bytes, 227 distinctive literal(s))
+Reached through: mermaid
+
+@nivo/annotations 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/annotations@0.99.0 (https://registry.npmjs.org/@nivo/annotations/-/annotations-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "note is invalid for canvas implementation" (18/36 long property names found in the bytes, 1 distinctive literal(s))
+Reached through: @nivo/bar, @nivo/funnel, @nivo/heatmap, @nivo/line
+
+@nivo/arcs 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/arcs@0.99.0 (https://registry.npmjs.org/@nivo/arcs/-/arcs-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "interpolateTextPosition" (31/69 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: @nivo/pie
+
+@nivo/axes 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/axes@0.99.0 (https://registry.npmjs.org/@nivo/axes/-/axes-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "truncateTickAt" (19/36 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: @nivo/bar, @nivo/heatmap, @nivo/line
+
+@nivo/bar 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/bar@0.99.0 (https://registry.npmjs.org/@nivo/bar/-/bar-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "barAriaDescribedBy" (83/115 long property names found in the bytes, 3 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+@nivo/canvas 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/canvas@0.99.0 (https://registry.npmjs.org/@nivo/canvas/-/canvas-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: through @nivo/bar@0.99.0 — @nivo/bar depends on it (its canvas renderer); no long name of its own (2/2 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: @nivo/bar
+
+@nivo/colors 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/colors@0.99.0 (https://registry.npmjs.org/@nivo/colors/-/colors-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry ", must be between 3~11" (4/122 long property names found in the bytes, 4 distinctive literal(s))
+Reached through: @nivo/annotations, @nivo/arcs, @nivo/bar, @nivo/funnel, @nivo/heatmap, @nivo/legends, @nivo/line, @nivo/pie, @nivo/treemap
+
+@nivo/core 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/core@0.99.0 (https://registry.npmjs.org/@nivo/core/-/core-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "ResponsiveWrapper" (56/222 long property names found in the bytes, 8 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), @nivo/annotations, @nivo/arcs, @nivo/axes, @nivo/bar, @nivo/colors, @nivo/funnel, @nivo/heatmap, @nivo/legends, @nivo/line, @nivo/pie, @nivo/text, @nivo/tooltip, @nivo/treemap, @nivo/voronoi
+
+@nivo/funnel 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/funnel@0.99.0 (https://registry.npmjs.org/@nivo/funnel/-/funnel-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "enableBeforeSeparators" (53/74 long property names found in the bytes, 1 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+@nivo/heatmap 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/heatmap@0.99.0 (https://registry.npmjs.org/@nivo/heatmap/-/heatmap-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry ",legends:[],annotations:[],isInteractive:!0,hoverT" (61/99 long property names found in the bytes, 2 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+@nivo/legends 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/legends@0.99.0 (https://registry.npmjs.org/@nivo/legends/-/legends-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "ContinuousColorsLegendSvgGradient" (51/75 long property names found in the bytes, 8 distinctive literal(s))
+Reached through: @nivo/bar, @nivo/heatmap, @nivo/line, @nivo/pie
+
+@nivo/line 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/line@0.99.0 (https://registry.npmjs.org/@nivo/line/-/line-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "data.yFormatted" (90/124 long property names found in the bytes, 2 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+@nivo/pie 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/pie@0.99.0 (https://registry.npmjs.org/@nivo/pie/-/pie-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "arcLinkLabelsStraightLength" (65/94 long property names found in the bytes, 4 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+@nivo/scales 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/scales@0.99.0 (https://registry.npmjs.org/@nivo/scales/-/scales-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "Invalid tickValues: " (11/61 long property names found in the bytes, 1 distinctive literal(s))
+Reached through: @nivo/axes, @nivo/bar, @nivo/heatmap, @nivo/line
+
+@nivo/text 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/text@0.99.0 (https://registry.npmjs.org/@nivo/text/-/text-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "outlineOpacity" (8/12 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), @nivo/arcs, @nivo/axes, @nivo/bar, @nivo/funnel, @nivo/heatmap, @nivo/legends, @nivo/treemap
+
+@nivo/theming 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/theming@0.99.0 (https://registry.npmjs.org/@nivo/theming/-/theming-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "Unable to find the theme, did you forget to wrap y" (7/26 long property names found in the bytes, 24 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), @nivo/annotations, @nivo/arcs, @nivo/axes, @nivo/bar, @nivo/colors, @nivo/core, @nivo/funnel, @nivo/heatmap, @nivo/legends, @nivo/line, @nivo/pie, @nivo/text, @nivo/tooltip, @nivo/treemap, @nivo/voronoi
+
+@nivo/tooltip 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/tooltip@0.99.0 (https://registry.npmjs.org/@nivo/tooltip/-/tooltip-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "useTooltipState must be used within a TooltipProvider" (12/24 long property names found in the bytes, 5 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), @nivo/bar, @nivo/core, @nivo/funnel, @nivo/heatmap, @nivo/line, @nivo/pie, @nivo/treemap, @nivo/voronoi
+
+@nivo/treemap 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/treemap@0.99.0 (https://registry.npmjs.org/@nivo/treemap/-/treemap-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "parentLabelTextColor" (59/95 long property names found in the bytes, 5 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+@nivo/voronoi 0.99.0
+Licence: MIT
+Copyright: Copyright (c) Raphaël Benitte
+Source: npm @nivo/voronoi@0.99.0 (https://registry.npmjs.org/@nivo/voronoi/-/voronoi-0.99.0.tgz); https://github.com/plouc/nivo.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "enableTouchCrosshair" (54/74 long property names found in the bytes, 3 distinctive literal(s))
+Reached through: @nivo/line
+
+@preact/compat 18.3.1
+Licence: MIT
+Copyright: Copyright (c) 2019-present Preact Team
+Source: npm @preact/compat@18.3.1 (https://registry.npmjs.org/@preact/compat/-/compat-18.3.1.tgz); https://github.com/preactjs/compat-alias-package.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: through @allurereport/web-components@3.34.1 — its dist imports from "react" in one module and from "preact/compat" in fourteen; the tag's build aliases react to @preact/compat, whose modules re-export preact's (0/0 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+@preact/signals 2.6.1
+Licence: MIT
+Copyright: Copyright (c) 2022-present Preact Team
+Source: npm @preact/signals@2.6.1 (https://registry.npmjs.org/@preact/signals/-/signals-2.6.1.tgz); https://github.com/preactjs/signals.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "ReactiveTextNode" (10/19 long property names found in the bytes, 1 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+@preact/signals-core 1.12.2
+Licence: MIT
+Copyright: Copyright (c) 2022-present Preact Team
+Source: npm @preact/signals-core@1.12.2 (https://registry.npmjs.org/@preact/signals-core/-/signals-core-1.12.2.tgz); https://github.com/preactjs/signals.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "Out-of-order effect" (1/2 long property names found in the bytes, 2 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), @preact/signals
+
+@react-spring/animated 10.0.3
+Licence: MIT
+Copyright: Copyright (c) 2018-present Paul Henschel, react-spring, all contributors
+Source: npm @react-spring/animated@10.0.3 (https://registry.npmjs.org/@react-spring/animated/-/animated-10.0.3.tgz); https://github.com/pmndrs/react-spring.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "AnimatedComponent" (23/35 long property names found in the bytes, 2 distinctive literal(s))
+Reached through: @react-spring/core, @react-spring/web
+
+@react-spring/core 10.0.3
+Licence: MIT
+Copyright: Copyright (c) 2018-present Paul Henschel, react-spring, all contributors
+Source: npm @react-spring/core@10.0.3 (https://registry.npmjs.org/@react-spring/core/-/core-10.0.3.tgz); https://github.com/pmndrs/react-spring.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry " object that is frozen. Did you forget to pass" (33/59 long property names found in the bytes, 6 distinctive literal(s))
+Reached through: @nivo/arcs, @nivo/heatmap, @nivo/treemap, @react-spring/web
+
+@react-spring/rafz 10.0.3
+Licence: MIT
+Copyright: Copyright (c) 2018-present Paul Henschel, react-spring, all contributors
+Source: npm @react-spring/rafz@10.0.3 (https://registry.npmjs.org/@react-spring/rafz/-/rafz-10.0.3.tgz); https://github.com/pmndrs/react-spring.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "rafz" (9/10 long property names found in the bytes, 2 distinctive literal(s))
+Reached through: @react-spring/shared
+
+@react-spring/shared 10.0.3
+Licence: MIT
+Copyright: Copyright (c) 2018-present Paul Henschel, react-spring, all contributors
+Source: npm @react-spring/shared@10.0.3 (https://registry.npmjs.org/@react-spring/shared/-/shared-10.0.3.tgz); https://github.com/pmndrs/react-spring.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "FluidValue.observers" (30/34 long property names found in the bytes, 4 distinctive literal(s))
+Reached through: @react-spring/animated, @react-spring/core, @react-spring/web
+
+@react-spring/web 10.0.3
+Licence: MIT
+Copyright: Copyright (c) 2018-present Paul Henschel, react-spring, all contributors
+Source: npm @react-spring/web@10.0.3 (https://registry.npmjs.org/@react-spring/web/-/web-10.0.3.tgz); https://github.com/pmndrs/react-spring.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "createStringInterpolator" (19/28 long property names found in the bytes, 1 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), @nivo/annotations, @nivo/arcs, @nivo/axes, @nivo/bar, @nivo/core, @nivo/funnel, @nivo/heatmap, @nivo/line, @nivo/text, @nivo/tooltip, @nivo/treemap
+
+@upsetjs/venn.js 2.0.0
+Licence: MIT
+Copyright: Copyright (c) 2013 Ben Frederickson
+Source: npm @upsetjs/venn.js@2.0.0 (https://registry.npmjs.org/@upsetjs/venn.js/-/venn.js-2.0.0.tgz); https://github.com/upsetjs/venn.js.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "Initial bisect points must have opposite signs" (29/53 long property names found in the bytes, 5 distinctive literal(s))
+Reached through: mermaid
+
+Bezier curve function generator (a snippet) a snippet inside @allurereport/web-components@3.34.1's own source
+Licence: MIT
+Copyright: Copyright Gaetan Renaudeau (the release's notice header)
+Source: a snippet copied into allure3's web-components (https://github.com/allure-framework/allure3 at v3.34.1)
+Licence text: this repository's text for MIT (the package ships no licence file; its identifier is the one the release's metadata or notice names), printed under "Licence texts" below
+Presence: the release's own notice header names it (8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt) — named by the release's own notice header in 8936-*.js
+Reached through: @allurereport/web-components@3.34.1
+The release's own notice file 8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt, verbatim:
+----- 8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt -----
+/*!
+Embeddable Minimum Strictly-Compliant Promises/A+ 1.1.1 Thenable
+Copyright (c) 2013-2014 Ralf S. Engelschall (http://engelschall.com)
+Licensed under The MIT License (http://opensource.org/licenses/MIT)
+*/
+
+/*! Bezier curve function generator. Copyright Gaetan Renaudeau. MIT License: http://en.wikipedia.org/wiki/MIT_License */
+
+/*! Runge-Kutta spring physics function generator. Adapted from Framer.js, copyright Koen Bok. MIT License: http://en.wikipedia.org/wiki/MIT_License */
+
+
+JetBrains Mono VF (JetBrainsMonoVF) 2.304
+Version: the font's own name table (name ID 5)
+Licence: OFL-1.1
+Copyright: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) (the font's own name table)
+Source: the font files @allurereport/web-components@3.34.1 ships (dist/fonts/JetBrainsMono_vf.woff2 and .woff), embedded in app-6b18034d27687d2999a4.js as data: URIs, byte-equal to those files
+Licence text: this repository's text for OFL-1.1 (the package ships no licence file; its identifier is the one the release's metadata or notice names), printed under "Licence texts" below
+Presence: the vendored bytes carry "JetBrainsMonoVF" (@font-face family JetBrainsMonoVF in the entry bundle; the two data:font URIs decode to woff2 114020 B sha256 d83ad59c4993be97522e002df1e2881459472310e216ad0500e32f22b0044b63 and woff 90132 B sha256 66fd882858f01206c73516724d23cc1946c8e60235bd24ca45255acb2ea6a2ec)
+Reached through: @allurereport/web-components@3.34.1
+
+PT Root UI VF (PTRootUIWebVF) 2.001G
+Version: the font's own name table (name ID 5)
+Licence: OFL-1.1
+Copyright: Copyright © 2018 ParaType Inc., ParaType Ltd. All rights reserved. (the font's own name table)
+Source: the font files @allurereport/web-components@3.34.1 ships (dist/fonts/pt-root-ui_vf.woff2 and .woff; ParaType Ltd: https://www.paratype.ru), embedded in app-6b18034d27687d2999a4.js as data: URIs, byte-equal to those files
+Licence text: this repository's text for OFL-1.1 (the package ships no licence file; its identifier is the one the release's metadata or notice names), printed under "Licence texts" below
+Presence: the vendored bytes carry "PTRootUIWebVF" (@font-face family "PTRootUIWebVF" in the entry bundle; the two data:font URIs decode to woff2 97200 B sha256 30c9090071e516c9cce4979b2b94c30bce04f9462e1cbb89a5a5f3f545bb13ad and woff 129124 B sha256 300a623d430938b4cc3abd05f4a889f56b262f8926c5c2bc95fa6611c98f6d18)
+Reached through: @allurereport/web-components@3.34.1
+
+Promises/A+ 1.1.1 thenable (a snippet) a snippet inside @allurereport/web-components@3.34.1's own source
+Licence: MIT
+Copyright: Copyright (c) 2013-2014 Ralf S. Engelschall (the release's notice header)
+Source: a snippet copied into allure3's web-components (https://github.com/allure-framework/allure3 at v3.34.1); the promise polyfill: https://github.com/then/promise
+Licence text: this repository's text for MIT (the package ships no licence file; its identifier is the one the release's metadata or notice names), printed under "Licence texts" below
+Presence: the release's own notice header names it (8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt) — named by the release's own notice header in 8936-*.js
+Reached through: @allurereport/web-components@3.34.1
+The release's own notice file 8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt, verbatim:
+----- 8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt -----
+/*!
+Embeddable Minimum Strictly-Compliant Promises/A+ 1.1.1 Thenable
+Copyright (c) 2013-2014 Ralf S. Engelschall (http://engelschall.com)
+Licensed under The MIT License (http://opensource.org/licenses/MIT)
+*/
+
+/*! Bezier curve function generator. Copyright Gaetan Renaudeau. MIT License: http://en.wikipedia.org/wiki/MIT_License */
+
+/*! Runge-Kutta spring physics function generator. Adapted from Framer.js, copyright Koen Bok. MIT License: http://en.wikipedia.org/wiki/MIT_License */
+
+
+Runge-Kutta spring physics function generator (a snippet) a snippet inside @allurereport/web-components@3.34.1's own source
+Licence: MIT
+Copyright: Copyright Koen Bok, Framer.js (the release's notice header)
+Source: a snippet adapted from Framer.js (https://github.com/framer/framer) into allure3's web-components (https://github.com/allure-framework/allure3 at v3.34.1)
+Licence text: this repository's text for MIT (the package ships no licence file; its identifier is the one the release's metadata or notice names), printed under "Licence texts" below
+Presence: the release's own notice header names it (8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt) — named by the release's own notice header in 8936-*.js
+Reached through: @allurereport/web-components@3.34.1
+The release's own notice file 8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt, verbatim:
+----- 8936-ba55b44c94cdcb9ed55e.js.LICENSE.txt -----
+/*!
+Embeddable Minimum Strictly-Compliant Promises/A+ 1.1.1 Thenable
+Copyright (c) 2013-2014 Ralf S. Engelschall (http://engelschall.com)
+Licensed under The MIT License (http://opensource.org/licenses/MIT)
+*/
+
+/*! Bezier curve function generator. Copyright Gaetan Renaudeau. MIT License: http://en.wikipedia.org/wiki/MIT_License */
+
+/*! Runge-Kutta spring physics function generator. Adapted from Framer.js, copyright Koen Bok. MIT License: http://en.wikipedia.org/wiki/MIT_License */
+
+
+ansi-to-html 0.7.2
+Licence: MIT
+Copyright: Copyright (c) 2012 Rob Burns
+Source: npm ansi-to-html@0.7.2 (https://registry.npmjs.org/ansi-to-html/-/ansi-to-html-0.7.2.tgz); https://github.com/rburns/ansi-to-html.git
+Licence text: the package's own licence file at this version (package/LICENSE-MIT.txt) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "xterm256Background" (5/7 long property names found in the bytes, 7 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+chevrotain 13.2.0
+Licence: Apache-2.0
+Copyright: none stated (the package's licence file is the Apache-2.0 text and carries no copyright line; author per the package metadata: Shahar Soel)
+Source: npm chevrotain@13.2.0 (https://registry.npmjs.org/chevrotain/-/chevrotain-13.2.0.tgz); https://github.com/Chevrotain/chevrotain.git
+Licence text: the package's own licence file at this version (package/LICENSE.txt) carries the Apache-2.0 text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "Make sure that all grammar rule definitions are done before " (392/426 long property names found in the bytes, 12 distinctive literal(s))
+Reached through: mermaid
+
+clsx 2.1.1
+Licence: MIT
+Copyright: Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
+Source: npm clsx@2.1.1 (https://registry.npmjs.org/clsx/-/clsx-2.1.1.tgz); https://github.com/lukeed/clsx.git
+Licence text: the package's own licence file at this version (package/license) carries the MIT text, printed once under "Licence texts" below
+Presence: through @allurereport/web-components@3.34.1 — its dist ships clsx as its own chunk (clsx-C12rgfe5.js) that its components import (0/0 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+cose-base 1.0.3
+Licence: MIT
+Copyright: Copyright (c) 2019 - present, iVis@Bilkent.
+Source: npm cose-base@1.0.3 (https://registry.npmjs.org/cose-base/-/cose-base-1.0.3.tgz); https://github.com/iVis-at-Bilkent/cose-base.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "calculateNodesToApplyGravitationTo" (155/156 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: cytoscape-cose-bilkent
+
+cose-base 2.2.0
+Licence: MIT
+Copyright: Copyright (c) 2019 - present, iVis@Bilkent.
+Source: npm cose-base@2.2.0 (https://registry.npmjs.org/cose-base/-/cose-base-2.2.0.tgz); https://github.com/iVis-at-Bilkent/cose-base.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "nodeToRelativeConstraintMapHorizontal" (199/200 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: cytoscape-fcose
+
+cytoscape 3.34.3
+Licence: MIT
+Copyright: Copyright (c) 2016-2026, The Cytoscape Consortium.
+Source: npm cytoscape@3.34.3 (https://registry.npmjs.org/cytoscape/-/cytoscape-3.34.3.tgz); https://github.com/cytoscape/cytoscape.js.git
+Licence text: the package's own licence file at this version, which differs from the repository's text for its identifier — cytoscape@3.34.3.LICENSE, verbatim:
+----- cytoscape@3.34.3.LICENSE -----
+Copyright (c) 2016-2026, The Cytoscape Consortium.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the “Software”), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Presence: the vendored bytes carry "A Cytoscape container has style position:static" (988/1099 long property names found in the bytes, 143 distinctive literal(s))
+Reached through: mermaid
+
+cytoscape-cose-bilkent 4.1.0
+Licence: MIT
+Copyright: Copyright (c) 2016-2018, The Cytoscape Consortium.
+Source: npm cytoscape-cose-bilkent@4.1.0 (https://registry.npmjs.org/cytoscape-cose-bilkent/-/cytoscape-cose-bilkent-4.1.0.tgz); https://github.com/cytoscape/cytoscape.js-cose-bilkent.git
+Licence text: the package's own licence file at this version, which differs from the repository's text for its identifier — cytoscape-cose-bilkent@4.1.0.LICENSE, verbatim:
+----- cytoscape-cose-bilkent@4.1.0.LICENSE -----
+
+
+Copyright (c) 2016-2018, The Cytoscape Consortium.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the “Software”), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Presence: the vendored bytes carry "PER_LEVEL_IDEAL_EDGE_LENGTH_FACTOR" (60/61 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: mermaid
+
+cytoscape-fcose 2.2.0
+Licence: MIT
+Copyright: Copyright (c) 2018 - present, iVis-at-Bilkent.
+Source: npm cytoscape-fcose@2.2.0 (https://registry.npmjs.org/cytoscape-fcose/-/cytoscape-fcose-2.2.0.tgz); https://github.com/iVis-at-Bilkent/cytoscape.js-fcose.git
+Licence text: the package's own licence file at this version, which differs from the repository's text for its identifier — cytoscape-fcose@2.2.0.LICENSE, verbatim:
+----- cytoscape-fcose@2.2.0.LICENSE -----
+Copyright (c) 2018 - present, iVis-at-Bilkent.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the “Software”), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Presence: the vendored bytes carry "gravityRangeCompound" (104/113 long property names found in the bytes, 1 distinctive literal(s))
+Reached through: mermaid
+
+d3 7.9.0
+Licence: ISC
+Copyright: Copyright 2010-2023 Mike Bostock
+Source: npm d3@7.9.0 (https://registry.npmjs.org/d3/-/d3-7.9.0.tgz); https://github.com/d3/d3.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: through d3-selection@3.0.0 — the umbrella: its index re-exports the d3 modules and contributes no code of its own; the d3-* rows are the code it names (mermaid and dagre-d3-es import it) (183/551 long property names found in the bytes, 4 distinctive literal(s))
+Reached through: dagre-d3-es, mermaid
+
+d3-array 2.12.1
+Licence: BSD-3-Clause
+Copyright: Copyright 2010-2020 Mike Bostock
+Source: npm d3-array@2.12.1 (https://registry.npmjs.org/d3-array/-/d3-array-2.12.1.tgz); https://github.com/d3/d3-array.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the BSD-3-Clause text, printed once under "Licence texts" below
+Presence: through d3-sankey@0.12.3 — a dependency of the d3-sankey line (6/17 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3-sankey, d3-time
+
+d3-array 3.2.4
+Licence: ISC
+Copyright: Copyright 2010-2023 Mike Bostock
+Source: npm d3-array@3.2.4 (https://registry.npmjs.org/d3-array/-/d3-array-3.2.4.tgz); https://github.com/d3/d3-array.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: through d3-scale@4.0.2 — the d3 modules import its functions by name (the names do not survive minification); d3-scale, d3-shape and d3-axis depend on it (5/19 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), d3, d3-contour, d3-geo, d3-scale, d3-time
+
+d3-axis 3.0.0
+Licence: ISC
+Copyright: Copyright 2010-2021 Mike Bostock
+Source: npm d3-axis@3.0.0 (https://registry.npmjs.org/d3-axis/-/d3-axis-3.0.0.tgz); https://github.com/d3/d3-axis.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "tickSizeInner" (12/12 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), d3
+
+d3-brush 3.0.0
+Licence: ISC
+Copyright: Copyright 2010-2021 Mike Bostock
+Source: npm d3-brush@3.0.0 (https://registry.npmjs.org/d3-brush/-/d3-brush-3.0.0.tgz); https://github.com/d3/d3-brush.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "handleSize" (14/17 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), d3
+
+d3-collection 1.0.7
+Licence: BSD-3-Clause
+Copyright: Copyright 2010-2016, Mike Bostock
+Source: npm d3-collection@1.0.7 (https://registry.npmjs.org/d3-collection/-/d3-collection-1.0.7.tgz); https://github.com/d3/d3-collection.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the BSD-3-Clause text, printed once under "Licence texts" below
+Presence: through d3-tip@0.9.1 — d3-tip depends on the d3-collection 1.x line (3/3 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3-tip
+
+d3-color 3.1.0
+Licence: ISC
+Copyright: Copyright 2010-2022 Mike Bostock
+Source: npm d3-color@3.1.0 (https://registry.npmjs.org/d3-color/-/d3-color-3.1.0.tgz); https://github.com/d3/d3-color.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "cubehelix" (6/6 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: @nivo/colors, @nivo/core, d3, d3-interpolate, d3-scale-chromatic, d3-transition
+
+d3-delaunay 6.0.4
+Licence: ISC
+Copyright: Copyright 2018-2021 Observable, Inc.
+Source: npm d3-delaunay@6.0.4 (https://registry.npmjs.org/d3-delaunay/-/d3-delaunay-6.0.4.tgz); https://github.com/d3/d3-delaunay.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "voronoi" (20/20 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: @nivo/voronoi, d3
+
+d3-dispatch 3.0.1
+Licence: ISC
+Copyright: Copyright 2010-2021 Mike Bostock
+Source: npm d3-dispatch@3.0.1 (https://registry.npmjs.org/d3-dispatch/-/d3-dispatch-3.0.1.tgz); https://github.com/d3/d3-dispatch.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: through d3-zoom@3.0.0 — imported by name by d3-zoom and d3-drag (2/2 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3, d3-brush, d3-drag, d3-force, d3-transition, d3-zoom
+
+d3-drag 3.0.0
+Licence: ISC
+Copyright: Copyright 2010-2021 Mike Bostock
+Source: npm d3-drag@3.0.0 (https://registry.npmjs.org/d3-drag/-/d3-drag-3.0.0.tgz); https://github.com/d3/d3-drag.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: through d3-zoom@3.0.0 — d3-zoom imports its drag behaviour by name (12/14 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3, d3-brush, d3-zoom
+
+d3-ease 3.0.1
+Licence: BSD-3-Clause
+Copyright: Copyright 2010-2021 Mike Bostock
+Source: npm d3-ease@3.0.1 (https://registry.npmjs.org/d3-ease/-/d3-ease-3.0.1.tgz); https://github.com/d3/d3-ease.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the BSD-3-Clause text, printed once under "Licence texts" below
+Presence: through d3-transition@3.0.1 — imported by name by d3-transition (easeCubicInOut) and by d3 (1/30 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3, d3-transition
+
+d3-format 1.4.5
+Licence: BSD-3-Clause
+Copyright: Copyright 2010-2015 Mike Bostock
+Source: npm d3-format@1.4.5 (https://registry.npmjs.org/d3-format/-/d3-format-1.4.5.tgz); https://github.com/d3/d3-format.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the BSD-3-Clause text, printed once under "Licence texts" below
+Presence: through d3-sankey@0.12.3 — a dependency of the d3-sankey line (8/15 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: @nivo/axes, @nivo/core
+
+d3-format 3.1.2
+Licence: ISC
+Copyright: Copyright 2010-2026 Mike Bostock
+Source: npm d3-format@3.1.2 (https://registry.npmjs.org/d3-format/-/d3-format-3.1.2.tgz); https://github.com/d3/d3-format.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "formatPrefix" (7/14 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), d3, d3-scale
+
+d3-hierarchy 3.1.2
+Licence: ISC
+Copyright: Copyright 2010-2021 Mike Bostock
+Source: npm d3-hierarchy@3.1.2 (https://registry.npmjs.org/d3-hierarchy/-/d3-hierarchy-3.1.2.tgz); https://github.com/d3/d3-hierarchy.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: through @nivo/treemap@0.99.0 — imported by name by @nivo/treemap (treemap, treemapSquarify) and by d3 (8/17 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: @nivo/treemap, d3
+
+d3-interpolate 3.0.1
+Licence: ISC
+Copyright: Copyright 2010-2021 Mike Bostock
+Source: npm d3-interpolate@3.0.1 (https://registry.npmjs.org/d3-interpolate/-/d3-interpolate-3.0.1.tgz); https://github.com/d3/d3-interpolate.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: through d3-scale@4.0.2 — imported by name by d3-scale, d3-zoom and d3-transition (8/32 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), @nivo/core, @nivo/scales, d3, d3-brush, d3-scale, d3-scale-chromatic, d3-transition, d3-zoom
+
+d3-path 1.0.9
+Licence: BSD-3-Clause
+Copyright: Copyright 2015-2016 Mike Bostock
+Source: npm d3-path@1.0.9 (https://registry.npmjs.org/d3-path/-/d3-path-1.0.9.tgz); https://github.com/d3/d3-path.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the BSD-3-Clause text, printed once under "Licence texts" below
+Presence: through d3-shape@1.3.7 — the d3-shape 1.x line requires d3-path 1.x (1/1 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3-shape
+
+d3-path 3.1.0
+Licence: ISC
+Copyright: Copyright 2015-2022 Mike Bostock
+Source: npm d3-path@3.1.0 (https://registry.npmjs.org/d3-path/-/d3-path-3.1.0.tgz); https://github.com/d3/d3-path.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: through d3-shape@3.2.0 — dist/d3-shape.js requires('d3-path') (0/0 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3, d3-chord, d3-shape
+
+d3-sankey 0.12.3
+Licence: BSD-3-Clause
+Copyright: Copyright 2015, Mike Bostock
+Source: npm d3-sankey@0.12.3 (https://registry.npmjs.org/d3-sankey/-/d3-sankey-0.12.3.tgz); https://github.com/d3/d3-sankey.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the BSD-3-Clause text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "circular link" (6/12 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: mermaid
+
+d3-scale 4.0.2
+Licence: ISC
+Copyright: Copyright 2010-2021 Mike Bostock
+Source: npm d3-scale@4.0.2 (https://registry.npmjs.org/d3-scale/-/d3-scale-4.0.2.tgz); https://github.com/d3/d3-scale.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "paddingInner" (10/44 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), @nivo/bar, @nivo/colors, @nivo/core, @nivo/funnel, @nivo/heatmap, @nivo/legends, @nivo/scales, @nivo/voronoi, d3
+
+d3-selection 1.4.2
+Licence: BSD-3-Clause
+Copyright: Copyright (c) 2010-2018, Michael Bostock
+Source: npm d3-selection@1.4.2 (https://registry.npmjs.org/d3-selection/-/d3-selection-1.4.2.tgz); https://github.com/d3/d3-selection.git
+Licence text: the package's own licence file at this version, which differs from the repository's text for its identifier — d3-selection@1.4.2.LICENSE, verbatim:
+----- d3-selection@1.4.2.LICENSE -----
+Copyright (c) 2010-2018, Michael Bostock
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* The name Michael Bostock may not be used to endorse or promote products
+  derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL MICHAEL BOSTOCK BE LIABLE FOR ANY DIRECT,
+INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Presence: through d3-tip@0.9.1 — d3-tip depends on the d3-selection 1.x line (45/49 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3-tip
+
+d3-selection 3.0.0
+Licence: ISC
+Copyright: Copyright 2010-2021 Mike Bostock
+Source: npm d3-selection@3.0.0 (https://registry.npmjs.org/d3-selection/-/d3-selection-3.0.0.tgz); https://github.com/d3/d3-selection.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "compareDocumentPosition" (45/46 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), @upsetjs/venn.js, d3, d3-brush, d3-drag, d3-zoom
+
+d3-shape 1.3.7
+Licence: BSD-3-Clause
+Copyright: Copyright 2010-2015 Mike Bostock
+Source: npm d3-shape@1.3.7 (https://registry.npmjs.org/d3-shape/-/d3-shape-1.3.7.tgz); https://github.com/d3/d3-shape.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the BSD-3-Clause text, printed once under "Licence texts" below
+Presence: through d3-sankey@0.12.3 — a dependency of the d3-sankey line (24/54 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3-sankey
+
+d3-shape 3.2.0
+Licence: ISC
+Copyright: Copyright 2010-2022 Mike Bostock
+Source: npm d3-shape@3.2.0 (https://registry.npmjs.org/d3-shape/-/d3-shape-3.2.0.tgz); https://github.com/d3/d3-shape.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "curveCatmullRomClosed" (25/63 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), @nivo/arcs, @nivo/bar, @nivo/core, @nivo/funnel, @nivo/line, @nivo/pie, d3
+
+d3-time 1.1.0
+Licence: BSD-3-Clause
+Copyright: Copyright 2010-2016 Mike Bostock
+Source: npm d3-time@1.1.0 (https://registry.npmjs.org/d3-time/-/d3-time-1.1.0.tgz); https://github.com/d3/d3-time.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the BSD-3-Clause text, printed once under "Licence texts" below
+Presence: through d3-time-format@3.0.0 — imported by name by d3-time-format 3.x (the d3-sankey line) (19/56 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: @nivo/scales
+
+d3-time 2.1.1
+Licence: BSD-3-Clause
+Copyright: Copyright 2010-2016 Mike Bostock
+Source: npm d3-time@2.1.1 (https://registry.npmjs.org/d3-time/-/d3-time-2.1.1.tgz); https://github.com/d3/d3-time.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the BSD-3-Clause text, printed once under "Licence texts" below
+Presence: through d3-time-format@3.0.0 — imported by name by d3-time-format 3.x (19/58 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3-time-format
+
+d3-time 3.1.0
+Licence: ISC
+Copyright: Copyright 2010-2022 Mike Bostock
+Source: npm d3-time@3.1.0 (https://registry.npmjs.org/d3-time/-/d3-time-3.1.0.tgz); https://github.com/d3/d3-time.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: through d3-time-format@4.1.0 — imported by name by d3-time-format and d3-scale (18/57 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3, d3-scale, d3-time-format
+
+d3-time-format 3.0.0
+Licence: BSD-3-Clause
+Copyright: Copyright 2010-2017 Mike Bostock
+Source: npm d3-time-format@3.0.0 (https://registry.npmjs.org/d3-time-format/-/d3-time-format-3.0.0.tgz); https://github.com/d3/d3-time-format.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the BSD-3-Clause text, printed once under "Licence texts" below
+Presence: through d3-sankey@0.12.3 — a dependency of the d3-sankey line (mermaid's sankey diagram) (19/26 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: @nivo/axes, @nivo/core, @nivo/scales
+
+d3-time-format 4.1.0
+Licence: ISC
+Copyright: Copyright 2010-2021 Mike Bostock
+Source: npm d3-time-format@4.1.0 (https://registry.npmjs.org/d3-time-format/-/d3-time-format-4.1.0.tgz); https://github.com/d3/d3-time-format.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "utcFormat" (19/26 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3, d3-scale
+
+d3-timer 3.0.1
+Licence: ISC
+Copyright: Copyright 2010-2021 Mike Bostock
+Source: npm d3-timer@3.0.1 (https://registry.npmjs.org/d3-timer/-/d3-timer-3.0.1.tgz); https://github.com/d3/d3-timer.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: through d3-transition@3.0.1 — imported by name by d3-transition (timer, timeout) (2/3 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3, d3-force, d3-transition
+
+d3-tip 0.9.1
+Licence: MIT
+Copyright: Copyright (c) 2013 Justin Palmer
+Source: npm d3-tip@0.9.1 (https://registry.npmjs.org/d3-tip/-/d3-tip-0.9.1.tgz); https://github.com/Caged/d3-tip.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "matrixTransform" (12/13 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+d3-transition 3.0.1
+Licence: ISC
+Copyright: Copyright 2010-2021 Mike Bostock
+Source: npm d3-transition@3.0.1 (https://registry.npmjs.org/d3-transition/-/d3-transition-3.0.1.tgz); https://github.com/d3/d3-transition.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: through d3-zoom@3.0.0 — d3-zoom imports its transition by name (18/25 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), @upsetjs/venn.js, d3, d3-brush, d3-zoom
+
+d3-zoom 3.0.0
+Licence: ISC
+Copyright: Copyright 2010-2021 Mike Bostock
+Source: npm d3-zoom@3.0.0 (https://registry.npmjs.org/d3-zoom/-/d3-zoom-3.0.0.tgz); https://github.com/d3/d3-zoom.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "touchend.zoom touchcancel.zoom" (23/29 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3
+
+dagre not stated by the carrier's bytes
+Version: the carrier's bytes state none (no version literal, no dagre@<v> form in dagre-d3-es@7.0.14 or in the vendored chunks)
+Licence: MIT
+Copyright: Original dagre copyright: Copyright (c) 2012-2014 Chris Pettitt (the carrier's LICENSE.md)
+Source: dagre inside dagre-d3-es@7.0.14 (npm https://registry.npmjs.org/dagre-d3-es/-/dagre-d3-es-7.0.14.tgz; https://github.com/tbo47/dagre-es): its src/dagre is the dagre library's source; the dagre project: https://github.com/dagrejs/dagre
+Licence text: the carrier's own licence file, which names this library's copyright — dagre-d3-es@7.0.14.LICENSE, verbatim:
+----- dagre-d3-es@7.0.14.LICENSE -----
+Original dagre-d3 copyright: Copyright (c) 2013 Chris Pettitt
+Original dagre copyright: Copyright (c) 2012-2014 Chris Pettitt
+Original graphlib copyright: Copyright (c) 2012-2014 Chris Pettitt
+
+Copyright (c) 2022-2024 Thibaut Lassalle, David Newell, Alois Klink, Sidharth Vinod and dagre-es contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+Presence: the vendored bytes carry "dagre" (the string "dagre" in three chunks (6699-*, 7101-*, 8259-*.js), x5)
+Reached through: dagre-d3-es@7.0.14
+
+dagre-d3 not stated by the carrier's bytes
+Version: the carrier's bytes state none
+Licence: MIT
+Copyright: Original dagre-d3 copyright: Copyright (c) 2013 Chris Pettitt (the carrier's LICENSE.md)
+Source: dagre-d3 inside dagre-d3-es@7.0.14 (the ES port of dagre-d3's renderer): https://github.com/dagrejs/dagre-d3
+Licence text: the carrier's own licence file, which names this library's copyright — dagre-d3-es@7.0.14.LICENSE, verbatim:
+----- dagre-d3-es@7.0.14.LICENSE -----
+Original dagre-d3 copyright: Copyright (c) 2013 Chris Pettitt
+Original dagre copyright: Copyright (c) 2012-2014 Chris Pettitt
+Original graphlib copyright: Copyright (c) 2012-2014 Chris Pettitt
+
+Copyright (c) 2022-2024 Thibaut Lassalle, David Newell, Alois Klink, Sidharth Vinod and dagre-es contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+Presence: the vendored bytes carry "removeEdgeLabelProxies" (removeEdgeLabelProxies (dagre-d3's renderer) in 7906-64c85ea0335781330e9e.js, x1)
+Reached through: dagre-d3-es@7.0.14
+
+dagre-d3-es 7.0.14
+Licence: MIT
+Copyright: copyright: Copyright (c) 2013 Chris Pettitt
+Source: npm dagre-d3-es@7.0.14 (https://registry.npmjs.org/dagre-d3-es/-/dagre-d3-es-7.0.14.tgz); https://github.com/tbo47/dagre-es.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "removeEdgeLabelProxies" (63/83 long property names found in the bytes, 29 distinctive literal(s))
+Reached through: mermaid
+
+dayjs 1.11.23
+Licence: MIT
+Copyright: Copyright (c) 2018-present, iamkun
+Source: npm dayjs@1.11.23 (https://registry.npmjs.org/dayjs/-/dayjs-1.11.23.tgz); https://github.com/iamkun/dayjs.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "isDayjs" (23/70 long property names found in the bytes, 6 distinctive literal(s))
+Reached through: mermaid
+
+delaunator 5.0.1
+Licence: ISC
+Copyright: Copyright (c) 2021, Mapbox
+Source: npm delaunator@5.0.1 (https://registry.npmjs.org/delaunator/-/delaunator-5.0.1.tgz); https://github.com/mapbox/delaunator.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "trianglesLen" (5/6 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3-delaunay
+
+diff 8.0.3
+Licence: BSD-3-Clause
+Copyright: Copyright (c) 2009-2015, Kevin Decker <kpdecker@gmail.com>
+Source: npm diff@8.0.3 (https://registry.npmjs.org/diff/-/diff-8.0.3.tgz); https://github.com/kpdecker/jsdiff.git
+Licence text: the package's own licence file at this version, which differs from the repository's text for its identifier — diff@8.0.3.LICENSE, verbatim:
+----- diff@8.0.3.LICENSE -----
+BSD 3-Clause License
+
+Copyright (c) 2009-2015, Kevin Decker <kpdecker@gmail.com>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Presence: the vendored bytes carry "The segmenter passed must have a granularity of " (25/74 long property names found in the bytes, 3 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+dompurify 3.5.0
+Licence: Apache-2.0
+Licence note: dual-licensed (MPL-2.0 OR Apache-2.0) by its metadata; used under the Apache-2.0 arm — the permissive arm, this lane's reading, not an owner ruling
+Copyright: (c) Cure53 and other contributors (the release's notice header; the package's LICENSE is the Apache-2.0 text without a copyright line)
+Source: npm dompurify@3.5.0 (https://registry.npmjs.org/dompurify/-/dompurify-3.5.0.tgz); https://github.com/cure53/DOMPurify.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the Apache-2.0 text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "refusing to return it" (194/199 long property names found in the bytes, 16 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+The release's own notice file app-6b18034d27687d2999a4.js.LICENSE.txt, verbatim:
+----- app-6b18034d27687d2999a4.js.LICENSE.txt -----
+/*! @license DOMPurify 3.5.0 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.5.0/LICENSE */
+
+/*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE */
+
+/**
+ * filesize
+ *
+ * @copyright 2024 Jason Mulligan <jason.mulligan@avoidwork.com>
+ * @license BSD-3-Clause
+ * @version 10.1.6
+ */
+
+
+elkjs 0.9.3
+Licence: EPL-2.0
+Copyright: none stated (the package's licence file is the EPL-2.0 text and carries no copyright line; author per the package metadata: Ulf Rüegg)
+Source: npm elkjs@0.9.3 (https://registry.npmjs.org/elkjs/-/elkjs-0.9.3.tgz); https://github.com/kieler/elkjs.git
+Admitted arm: EPL-2.0 (the security spec's name-level admission) (the ruling of 2026-12-16)
+Distributed: unmodified: the vendored bytes are Allure's 3.34.1 build of the published npm package elkjs@0.9.3 — no source change of ours or of the release's
+Admitted source: https://github.com/kieler/elkjs/tree/0.9.3 — the tag 0.9.3 of the Eclipse Layout Kernel's JavaScript build, the commit a8304cf7 the npm package's gitHead names (the Eclipse Foundation's licence; the package's declared licence is EPL-2.0)
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the EPL-2.0 text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "org.eclipse.elk" (353/1589 long property names found in the bytes, 2191 distinctive literal(s))
+Reached through: mermaid
+
+entities 2.2.0
+Licence: BSD-2-Clause
+Copyright: Copyright (c) Felix Böhm
+Source: npm entities@2.2.0 (https://registry.npmjs.org/entities/-/entities-2.2.0.tgz); https://github.com/fb55/entities.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the BSD-2-Clause text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "decodeHTML4Strict" (21/21 long property names found in the bytes, 4 distinctive literal(s))
+Reached through: ansi-to-html
+
+entities 8.1.0
+Licence: BSD-2-Clause
+Copyright: Copyright (c) Felix Böhm
+Source: npm entities@8.1.0 (https://registry.npmjs.org/entities/-/entities-8.1.0.tgz); https://github.com/fb55/entities.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the BSD-2-Clause text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "String.prototype.codePointAt" (20/34 long property names found in the bytes, 1 distinctive literal(s))
+Reached through: markdown-it
+
+filesize 10.1.6
+Licence: BSD-3-Clause
+Copyright: Copyright (c) 2024, Jason Mulligan
+Source: npm filesize@10.1.6 (https://registry.npmjs.org/filesize/-/filesize-10.1.6.tgz); https://github.com/avoidwork/filesize.js.git
+Licence text: the package's own licence file at this version, which differs from the repository's text for its identifier — filesize@10.1.6.LICENSE, verbatim:
+----- filesize@10.1.6.LICENSE -----
+Copyright (c) 2024, Jason Mulligan
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of filesize nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+Presence: the vendored bytes carry "Invalid rounding method" (2/2 long property names found in the bytes, 2 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+The release's own notice file app-6b18034d27687d2999a4.js.LICENSE.txt, verbatim:
+----- app-6b18034d27687d2999a4.js.LICENSE.txt -----
+/*! @license DOMPurify 3.5.0 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.5.0/LICENSE */
+
+/*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE */
+
+/**
+ * filesize
+ *
+ * @copyright 2024 Jason Mulligan <jason.mulligan@avoidwork.com>
+ * @license BSD-3-Clause
+ * @version 10.1.6
+ */
+
+
+graphlib not stated by the carrier's bytes
+Version: the carrier's bytes state none
+Licence: MIT
+Copyright: Original graphlib copyright: Copyright (c) 2012-2014 Chris Pettitt (the carrier's LICENSE.md)
+Source: graphlib inside dagre-d3-es@7.0.14 (src/graphlib): https://github.com/dagrejs/graphlib
+Licence text: the carrier's own licence file, which names this library's copyright — dagre-d3-es@7.0.14.LICENSE, verbatim:
+----- dagre-d3-es@7.0.14.LICENSE -----
+Original dagre-d3 copyright: Copyright (c) 2013 Chris Pettitt
+Original dagre copyright: Copyright (c) 2012-2014 Chris Pettitt
+Original graphlib copyright: Copyright (c) 2012-2014 Chris Pettitt
+
+Copyright (c) 2022-2024 Thibaut Lassalle, David Newell, Alois Klink, Sidharth Vinod and dagre-es contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+Presence: the vendored bytes carry "setDefaultEdgeLabel" (setDefaultEdgeLabel (graphlib's Graph API) in three chunks (7425-*, 7906-*, 8558-*.js), x3)
+Reached through: dagre-d3-es@7.0.14
+
+hachure-fill 0.5.2
+Licence: MIT
+Copyright: Copyright (c) 2023 Preet Shihn
+Source: npm hachure-fill@0.5.2 (https://registry.npmjs.org/hachure-fill/-/hachure-fill-0.5.2.tgz); https://github.com/pshihn/hachure-fill.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: through roughjs@4.6.6 — bin/fillers/scan-line-hachure.js imports { hachureLines } from 'hachure-fill' (0/0 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: roughjs
+
+i18next 26.7.2
+Licence: MIT
+Copyright: Copyright (c) 2011-present i18next
+Source: npm i18next@26.7.2 (https://registry.npmjs.org/i18next/-/i18next-26.7.2.tgz); https://github.com/i18next/i18next.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "i18next" (149/157 long property names found in the bytes, 64 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+internmap 1.0.1
+Licence: ISC
+Copyright: Copyright 2021 Mike Bostock
+Source: npm internmap@1.0.1 (https://registry.npmjs.org/internmap/-/internmap-1.0.1.tgz); https://github.com/mbostock/internmap.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: through d3-array@2.12.1 — d3-array 2.x depends on it (InternMap for group/rollup) (2/2 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3-array
+
+internmap 2.0.3
+Licence: ISC
+Copyright: Copyright 2021 Mike Bostock
+Source: npm internmap@2.0.3 (https://registry.npmjs.org/internmap/-/internmap-2.0.3.tgz); https://github.com/mbostock/internmap.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the ISC text, printed once under "Licence texts" below
+Presence: through d3-array@3.2.4 — d3-array 3.x depends on it (InternMap for group/rollup) (2/2 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: d3-array
+
+katex 0.18.10
+Licence: MIT
+Copyright: Copyright (c) 2013-2020 Khan Academy and other contributors
+Source: npm katex@0.18.10 (https://registry.npmjs.org/katex/-/katex-0.18.10.tgz); https://github.com/KaTeX/KaTeX.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "ParseError exception when encountering" (170/200 long property names found in the bytes, 146 distinctive literal(s))
+Reached through: mermaid
+
+khroma 2.1.0
+Licence: MIT
+Licence note: the package's metadata declares no licence; its own `license` file is the MIT text
+Copyright: Copyright (c) 2019-present Fabio Spampinato, Andrew Maney
+Source: npm khroma@2.1.0 (https://registry.npmjs.org/khroma/-/khroma-2.1.0.tgz); https://github.com/fabiospampinato/khroma.git
+Licence text: the package's own licence file at this version, which differs from the repository's text for its identifier — khroma@2.1.0.LICENSE, verbatim:
+----- khroma@2.1.0.LICENSE -----
+The MIT License (MIT)
+
+Copyright (c) 2019-present Fabio Spampinato, Andrew Maney
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+Presence: the vendored bytes carry "Unsupported color format: " (4/4 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: mermaid
+
+langium 4.4.0
+Version: as the carrier's bytes state it (design §6, rule 2b)
+Licence: MIT
+Copyright: Copyright 2021 TypeFox GmbH (langium@4.4.0's own LICENSE)
+Source: langium inside @mermaid-js/parser@2.0.1 (npm https://registry.npmjs.org/@mermaid-js/parser/-/parser-2.0.1.tgz): the parser's published chunks bundle langium; the langium project: https://github.com/langium/langium
+Licence text: the package's own licence file at this version (LICENSE (langium@4.4.0, fetched from the registry)) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "LangiumDocumentFactory" (LangiumDocumentFactory in 3744-5e342527618eab91be74.js, x6)
+Reached through: @mermaid-js/parser@2.0.1
+
+layout-base 1.0.2
+Licence: MIT
+Copyright: Copyright (c) 2019 iVis@Bilkent
+Source: npm layout-base@1.0.2 (https://registry.npmjs.org/layout-base/-/layout-base-1.0.2.tgz); https://github.com/iVis-at-Bilkent/layout-base.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "decideDirectionsForOverlappingNodes" (234/235 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: cose-base
+
+layout-base 2.0.1
+Licence: MIT
+Copyright: Copyright (c) 2019 iVis@Bilkent
+Source: npm layout-base@2.0.1 (https://registry.npmjs.org/layout-base/-/layout-base-2.0.1.tgz); https://github.com/iVis-at-Bilkent/layout-base.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "decideDirectionsForOverlappingNodes" (237/238 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: cose-base
+
+linkify-it 6.1.0
+Licence: MIT
+Copyright: Copyright (c) 2015 Vitaly Puzrin.
+Source: npm linkify-it@6.1.0 (https://registry.npmjs.org/linkify-it/-/linkify-it-6.1.0.tgz); https://github.com/markdown-it/linkify-it.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "get_relative_proto_validator" (68/70 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: markdown-it
+
+lodash 4.18.1
+Licence: MIT
+Copyright: Copyright OpenJS Foundation and other contributors <https://openjsf.org/>
+Source: npm lodash@4.18.1 (https://registry.npmjs.org/lodash/-/lodash-4.18.1.tgz); https://github.com/lodash/lodash.git
+Licence text: the package's own licence file at this version, which differs from the repository's text for its identifier — lodash@4.18.1.LICENSE, verbatim:
+----- lodash@4.18.1.LICENSE -----
+Copyright OpenJS Foundation and other contributors <https://openjsf.org/>
+
+Based on Underscore.js, copyright Jeremy Ashkenas,
+DocumentCloud and Investigative Reporters & Editors <http://underscorejs.org/>
+
+This software consists of voluntary contributions made by many
+individuals. For exact contribution history, see the revision history
+available at https://github.com/lodash/lodash
+
+The following license applies to all parts of this software except as
+documented below:
+
+====
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+====
+
+Copyright and related rights for sample code are waived via CC0. Sample
+code is defined as all source code displayed within the prose of the
+documentation.
+
+CC0: http://creativecommons.org/publicdomain/zero/1.0/
+
+====
+
+Files located in the node_modules and vendor directories are externally
+maintained libraries used by this software which have their own
+licenses; we recommend you read them, as their terms may differ from the
+terms above.
+
+Presence: the vendored bytes carry "[object Float64Array]" (9/24 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), @nivo/annotations, @nivo/bar, @nivo/colors, @nivo/core, @nivo/scales, @nivo/theming, @nivo/treemap
+
+lodash-es 4.18.1
+Licence: MIT
+Copyright: Copyright OpenJS Foundation and other contributors <https://openjsf.org/>
+Source: npm lodash-es@4.18.1 (https://registry.npmjs.org/lodash-es/-/lodash-es-4.18.1.tgz); https://github.com/lodash/lodash.git
+Licence text: the package's own licence file at this version, which differs from the repository's text for its identifier — lodash-es@4.18.1.LICENSE, verbatim:
+----- lodash-es@4.18.1.LICENSE -----
+Copyright OpenJS Foundation and other contributors <https://openjsf.org/>
+
+Based on Underscore.js, copyright Jeremy Ashkenas,
+DocumentCloud and Investigative Reporters & Editors <http://underscorejs.org/>
+
+This software consists of voluntary contributions made by many
+individuals. For exact contribution history, see the revision history
+available at https://github.com/lodash/lodash
+
+The following license applies to all parts of this software except as
+documented below:
+
+====
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+====
+
+Copyright and related rights for sample code are waived via CC0. Sample
+code is defined as all source code displayed within the prose of the
+documentation.
+
+CC0: http://creativecommons.org/publicdomain/zero/1.0/
+
+====
+
+Files located in the node_modules and vendor directories are externally
+maintained libraries used by this software which have their own
+licenses; we recommend you read them, as their terms may differ from the
+terms above.
+
+Presence: the vendored bytes carry "[object Uint8ClampedArray]" (7/14 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: dagre-d3-es
+
+markdown-it 15.0.3
+Licence: MIT
+Copyright: Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.
+Source: npm markdown-it@15.0.3 (https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.3.tgz); https://github.com/markdown-it/markdown-it.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "MarkdownIt. Failed to disable unknown rule(s): " (142/147 long property names found in the bytes, 32 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+The release's own notice file attachment-markdown-db5aadd587f451fc3f42.js.LICENSE.txt, verbatim:
+----- attachment-markdown-db5aadd587f451fc3f42.js.LICENSE.txt -----
+/*! markdown-it 15.0.3 https://github.com/markdown-it/markdown-it @license MIT */
+
+
+marked 16.4.2
+Licence: MIT
+Copyright: Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/)
+Source: npm marked@16.4.2 (https://registry.npmjs.org/marked/-/marked-16.4.2.tgz); https://github.com/markedjs/marked.git
+Licence text: the package's own licence file at this version, which differs from the repository's text for its identifier — marked@16.4.2.LICENSE, verbatim:
+----- marked@16.4.2.LICENSE -----
+# License information
+
+## Contribution License Agreement
+
+If you contribute code to this project, you are implicitly allowing your code
+to be distributed under the MIT license. You are also implicitly verifying that
+all code is your original work. `</legalese>`
+
+## Marked
+
+Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/)
+Copyright (c) 2011-2018, Christopher Jeffrey (https://github.com/chjj/)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+## Markdown
+
+Copyright © 2004, John Gruber
+http://daringfireball.net/
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+* Neither the name “Markdown” nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+This software is provided by the copyright holders and contributors “as is” and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall the copyright owner or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.
+
+Presence: the vendored bytes carry "passThroughHooksRespectAsync" (86/87 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: mermaid
+
+md5 2.3.0
+Licence: BSD-3-Clause
+Copyright: Copyright © 2011-2012, Paul Vorbach.
+Source: npm md5@2.3.0 (https://registry.npmjs.org/md5/-/md5-2.3.0.tgz); https://github.com/pvorb/node-md5.git
+Licence text: the package's own licence file at this version, which differs from the repository's text for its identifier — md5@2.3.0.LICENSE, verbatim:
+----- md5@2.3.0.LICENSE -----
+Copyright © 2011-2012, Paul Vorbach.
+Copyright © 2009, Jeff Mott.
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+* Neither the name Crypto-JS nor the names of its contributors may be used to
+  endorse or promote products derived from this software without specific prior
+  written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Presence: the vendored bytes carry "md5" (6/14 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+mdurl 2.1.0
+Licence: MIT
+Copyright: Copyright (c) 2015 Vitaly Puzrin, Alex Kocharin.
+Source: npm mdurl@2.1.0 (https://registry.npmjs.org/mdurl/-/mdurl-2.1.0.tgz); https://github.com/markdown-it/mdurl.git
+Licence text: the package's own licence file at this version, which differs from the repository's text for its identifier — mdurl@2.1.0.LICENSE, verbatim:
+----- mdurl@2.1.0.LICENSE -----
+Copyright (c) 2015 Vitaly Puzrin, Alex Kocharin.
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+.parse() is based on Joyent's node.js `url` code:
+
+Copyright Joyent, Inc. and other Node contributors. All rights reserved.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to
+deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+IN THE SOFTWARE.
+
+Presence: the vendored bytes carry "componentChars" (7/7 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: markdown-it
+
+mermaid 12.2.0
+Licence: MIT
+Copyright: Copyright (c) 2014 - 2022 Knut Sveidqvist
+Source: npm mermaid@12.2.0 (https://registry.npmjs.org/mermaid/-/mermaid-12.2.0.tgz); https://github.com/mermaid-js/mermaid.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "mermaid" (4669/4737 long property names found in the bytes, 2456 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+nanoid 6.0.2
+Licence: MIT
+Copyright: Copyright 2017 Andrey Sitnik <andrey@sitnik.es>
+Source: npm nanoid@6.0.2 (https://registry.npmjs.org/nanoid/-/nanoid-6.0.2.tgz); https://github.com/ai/nanoid.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: through @allurereport/web-commons@3.34.1 — its direct dependency; a few lines without a literal (3/3 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+path-data-parser 0.1.0
+Licence: MIT
+Copyright: Copyright (c) 2020 Preet Shihn
+Source: npm path-data-parser@0.1.0 (https://registry.npmjs.org/path-data-parser/-/path-data-parser-0.1.0.tgz); https://github.com/pshihn/path-data-parser.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "Bad segment: " (0/0 long property names found in the bytes, 1 distinctive literal(s))
+Reached through: points-on-path, roughjs
+
+points-on-curve 0.2.0
+Licence: MIT
+Copyright: Copyright (c) 2020 Preet Shihn
+Source: npm points-on-curve@0.2.0 (https://registry.npmjs.org/points-on-curve/-/points-on-curve-0.2.0.tgz); https://github.com/pshihn/bezier-points.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: through roughjs@4.6.6 — bin/generator.js imports from 'points-on-curve' (0/0 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: points-on-path, roughjs
+
+points-on-path 0.2.1
+Licence: MIT
+Copyright: Copyright (c) 2020 Preet
+Source: npm points-on-path@0.2.1 (https://registry.npmjs.org/points-on-path/-/points-on-path-0.2.1.tgz); https://github.com/pshihn/points-on-path.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: through roughjs@4.6.6 — bin/generator.js imports { pointsOnPath } from 'points-on-path' (0/1 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: roughjs
+
+prismjs 1.30.0
+Licence: MIT
+Copyright: Copyright (c) 2012 Lea Verou
+Source: npm prismjs@1.30.0 (https://registry.npmjs.org/prismjs/-/prismjs-1.30.0.tgz); https://github.com/PrismJS/prism.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "Prism" (18/28 long property names found in the bytes, 68 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+The release's own notice file 5851-0af3137b389a6c88dd8e.js.LICENSE.txt, verbatim:
+----- 5851-0af3137b389a6c88dd8e.js.LICENSE.txt -----
+/**
+     * Prism: Lightweight, robust, elegant syntax highlighting
+     *
+     * @license MIT <https://opensource.org/licenses/MIT>
+     * @author Lea Verou <https://lea.verou.me>
+     * @namespace
+     * @public
+     */
+
+
+punycode.js 2.3.1
+Licence: MIT
+Copyright: Copyright Mathias Bynens <https://mathiasbynens.be/>
+Source: npm punycode.js@2.3.1 (https://registry.npmjs.org/punycode.js/-/punycode.js-2.3.1.tgz); https://github.com/mathiasbynens/punycode.js.git
+Licence text: the package's own licence file at this version (package/LICENSE-MIT.txt) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "Overflow: input needs wider integers to process" (5/6 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: markdown-it
+
+react-virtualized-auto-sizer 1.0.26
+Licence: MIT
+Copyright: Copyright (c) 2023 Brian Vaughn
+Source: npm react-virtualized-auto-sizer@1.0.26 (https://registry.npmjs.org/react-virtualized-auto-sizer/-/react-virtualized-auto-sizer-1.0.26.tgz); https://github.com/bvaughn/react-virtualized-auto-sizer.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "webkitAnimationStart animationstart oAnimationStart" (61/65 long property names found in the bytes, 9 distinctive literal(s))
+Reached through: @nivo/core
+
+regenerator-runtime not stated by the bundle
+Licence: MIT
+Copyright: Copyright (c) 2014-present, Facebook, Inc. (the release's notice header)
+Source: the regenerator runtime helpers the release's babel transform inlines (not a lock entry of the runtime closure): https://github.com/facebook/regenerator
+Licence text: this repository's text for MIT (the package ships no licence file; its identifier is the one the release's metadata or notice names), printed under "Licence texts" below
+Presence: the release's own notice header names it (app-6b18034d27687d2999a4.js.LICENSE.txt) — named by the release's own notice header; no string of it survives in the minified bundle
+Reached through: @allurereport/web-components@3.34.1 (build time)
+The release's own notice file app-6b18034d27687d2999a4.js.LICENSE.txt, verbatim:
+----- app-6b18034d27687d2999a4.js.LICENSE.txt -----
+/*! @license DOMPurify 3.5.0 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.5.0/LICENSE */
+
+/*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE */
+
+/**
+ * filesize
+ *
+ * @copyright 2024 Jason Mulligan <jason.mulligan@avoidwork.com>
+ * @license BSD-3-Clause
+ * @version 10.1.6
+ */
+
+
+roughjs 4.6.6
+Licence: MIT
+Copyright: Copyright (c) 2019 Preet Shihn
+Source: npm roughjs@4.6.6 (https://registry.npmjs.org/roughjs/-/roughjs-4.6.6.tgz); https://github.com/pshihn/rough.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "roughness" (48/50 long property names found in the bytes, 5 distinctive literal(s))
+Reached through: mermaid
+
+sortablejs 1.15.7
+Licence: MIT
+Copyright: Copyright (c) 2019 All contributors to Sortable
+Source: npm sortablejs@1.15.7 (https://registry.npmjs.org/sortablejs/-/sortablejs-1.15.7.tgz); https://github.com/SortableJS/Sortable.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "Sortable: Mounted plugin must be a constructor function, not " (164/176 long property names found in the bytes, 27 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+The release's own notice file 3667-d4a4f9993926a473e018.js.LICENSE.txt, verbatim:
+----- 3667-d4a4f9993926a473e018.js.LICENSE.txt -----
+/**!
+ * Sortable 1.15.7
+ * @author	RubaXa   <trash@rubaxa.org>
+ * @author	owenm    <owen23355@gmail.com>
+ * @license MIT
+ */
+
+
+split.js 1.6.5
+Licence: MIT
+Copyright: Copyright (c) 2020 Nathan Cahill
+Source: npm split.js@1.6.5 (https://registry.npmjs.org/split.js/-/split.js-1.6.5.tgz); https://github.com/nathancahill/split.git
+Licence text: the package's own licence file at this version (package/LICENSE.txt) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry " did not match a DOM element" (20/20 long property names found in the bytes, 6 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency)
+
+stylis 4.4.0
+Licence: MIT
+Copyright: Copyright (c) 2016-present Sultan Tarimo
+Source: npm stylis@4.4.0 (https://registry.npmjs.org/stylis/-/stylis-4.4.0.tgz); https://github.com/thysultan/stylis.js.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "middleware" (8/11 long property names found in the bytes, 1 distinctive literal(s))
+Reached through: mermaid
+
+ts-dedent 2.3.0
+Licence: MIT
+Copyright: Copyright (c) 2018 Tamino Martinius
+Source: npm ts-dedent@2.3.0 (https://registry.npmjs.org/ts-dedent/-/ts-dedent-2.3.0.tgz); https://github.com/tamino-martinius/node-ts-dedent.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: through mermaid@12.2.0 — its chunks import { dedent } from "ts-dedent" (1/1 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: mermaid
+
+uc.micro 3.0.0
+Licence: MIT
+Copyright: Copyright Mathias Bynens <https://mathiasbynens.be/>
+Source: npm uc.micro@3.0.0 (https://registry.npmjs.org/uc.micro/-/uc.micro-3.0.0.tgz); https://github.com/markdown-it/uc.micro.git
+Licence text: the package's own licence file at this version (package/LICENSE.txt) carries the MIT text, printed once under "Licence texts" below
+Presence: through markdown-it@15.0.3 — dist/markdown-it.cjs.js requires("uc.micro") (0/0 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: linkify-it, markdown-it
+
+use-debounce 10.0.6
+Licence: MIT
+Copyright: Copyright (c) 2018 Nikita Mostovoy
+Source: npm use-debounce@10.0.6 (https://registry.npmjs.org/use-debounce/-/use-debounce-10.0.6.tgz); https://github.com/xnimorz/use-debounce.git
+Licence text: the package's own licence file at this version (package/LICENSE) carries the MIT text, printed once under "Licence texts" below
+Presence: the vendored bytes carry "debounceOnServer" (2/6 long property names found in the bytes, 1 distinctive literal(s))
+Reached through: the release's own packages (a direct dependency), @nivo/core
+
+uuid 14.0.3
+Licence: MIT
+Copyright: Copyright (c) 2010-2020 Robert Kieffer and other contributors
+Source: npm uuid@14.0.3 (https://registry.npmjs.org/uuid/-/uuid-14.0.3.tgz); https://github.com/uuidjs/uuid.git
+Licence text: the package's own licence file at this version (package/LICENSE.md) carries the MIT text, printed once under "Licence texts" below
+Presence: through mermaid@12.2.0 — its direct dependency; its code carries no literal that survives (4/4 long property names found in the bytes, 0 distinctive literal(s))
+Reached through: mermaid
+
+================================================================================
+LICENCE TEXTS
+================================================================================
+
+----- Apache-2.0 — licenses/apache-2.0.txt: this repository's own Apache-2.0 text (the project's licence file); identical to the file chevrotain@13.2.0 and the @chevrotain/* packages ship -----
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+----- BSD-2-Clause — licenses/bsd-2-clause.txt: the licence text proper — the two-clause BSD text of entities@2.2.0's own LICENSE after its holder's line, holder-free -----
+BSD 2-Clause License
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+----- BSD-3-Clause — licenses/bsd-3-clause.txt: the licence text proper — the three-clause BSD text of d3-array@2.12.1's own LICENSE after its holder's line, holder-free -----
+BSD 3-Clause License
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the author nor the names of contributors may be used to
+  endorse or promote products derived from this software without specific prior
+  written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+----- EPL-2.0 — licenses/epl-2.0.txt: elkjs@0.9.3's own LICENSE.md — the Eclipse Public License 2.0 text; the text the web build's notice carries for elkjs@0.12.2, which differs only in that package's own Secondary Licenses declaration line -----
+# Eclipse Public License - v 2.0
+
+THE ACCOMPANYING PROGRAM IS PROVIDED UNDER THE TERMS OF THIS ECLIPSE
+PUBLIC LICENSE (“AGREEMENT”). ANY USE, REPRODUCTION OR DISTRIBUTION OF
+THE PROGRAM CONSTITUTES RECIPIENT'S ACCEPTANCE OF THIS AGREEMENT.
+
+## 1. DEFINITIONS
+
+“Contribution” means:
+
+-   a\) in the case of the initial Contributor, the initial content
+    Distributed under this Agreement, and
+-   b\) in the case of each subsequent Contributor:
+    -   i\) changes to the Program, and
+    -   ii\) additions to the Program;
+
+    where such changes and/or additions to the Program originate from
+    and are Distributed by that particular Contributor. A Contribution
+    “originates” from a Contributor if it was added to the Program by
+    such Contributor itself or anyone acting on such Contributor's
+    behalf. Contributions do not include changes or additions to the
+    Program that are not Modified Works.
+
+“Contributor” means any person or entity that Distributes the Program.
+
+“Licensed Patents” mean patent claims licensable by a Contributor which
+are necessarily infringed by the use or sale of its Contribution alone
+or when combined with the Program.
+
+“Program” means the Contributions Distributed in accordance with this
+Agreement.
+
+“Recipient” means anyone who receives the Program under this Agreement
+or any Secondary License (as applicable), including Contributors.
+
+“Derivative Works” shall mean any work, whether in Source Code or other
+form, that is based on (or derived from) the Program and for which the
+editorial revisions, annotations, elaborations, or other modifications
+represent, as a whole, an original work of authorship.
+
+“Modified Works” shall mean any work in Source Code or other form that
+results from an addition to, deletion from, or modification of the
+contents of the Program, including, for purposes of clarity any new file
+in Source Code form that contains any contents of the Program. Modified
+Works shall not include works that contain only declarations,
+interfaces, types, classes, structures, or files of the Program solely
+in each case in order to link to, bind by name, or subclass the Program
+or Modified Works thereof.
+
+“Distribute” means the acts of a) distributing or b) making available in
+any manner that enables the transfer of a copy.
+
+“Source Code” means the form of a Program preferred for making
+modifications, including but not limited to software source code,
+documentation source, and configuration files.
+
+“Secondary License” means either the GNU General Public License, Version
+2.0, or any later versions of that license, including any exceptions or
+additional permissions as identified by the initial Contributor.
+
+## 2. GRANT OF RIGHTS
+
+-   a\) Subject to the terms of this Agreement, each Contributor hereby
+    grants Recipient a non-exclusive, worldwide, royalty-free copyright
+    license to reproduce, prepare Derivative Works of, publicly display,
+    publicly perform, Distribute and sublicense the Contribution of such
+    Contributor, if any, and such Derivative Works.
+-   b\) Subject to the terms of this Agreement, each Contributor hereby
+    grants Recipient a non-exclusive, worldwide, royalty-free patent license
+    under Licensed Patents to make, use, sell, offer to sell, import and
+    otherwise transfer the Contribution of such Contributor, if any, in
+    Source Code or other form. This patent license shall apply to the
+    combination of the Contribution and the Program if, at the time the
+    Contribution is added by the Contributor, such addition of the
+    Contribution causes such combination to be covered by the
+    Licensed Patents. The patent license shall not apply to any other
+    combinations which include the Contribution. No hardware per se is
+    licensed hereunder.
+-   c\) Recipient understands that although each Contributor grants the
+    licenses to its Contributions set forth herein, no assurances are
+    provided by any Contributor that the Program does not infringe the
+    patent or other intellectual property rights of any other entity. Each
+    Contributor disclaims any liability to Recipient for claims brought by
+    any other entity based on infringement of intellectual property rights
+    or otherwise. As a condition to exercising the rights and licenses
+    granted hereunder, each Recipient hereby assumes sole responsibility to
+    secure any other intellectual property rights needed, if any. For
+    example, if a third party patent license is required to allow Recipient
+    to Distribute the Program, it is Recipient's responsibility to acquire
+    that license before distributing the Program.
+-   d\) Each Contributor represents that to its knowledge it has sufficient
+    copyright rights in its Contribution, if any, to grant the copyright
+    license set forth in this Agreement.
+-   e\) Notwithstanding the terms of any Secondary License, no Contributor
+    makes additional grants to any Recipient (other than those set forth in
+    this Agreement) as a result of such Recipient's receipt of the Program
+    under the terms of a Secondary License (if permitted under the terms of
+    Section 3).
+
+## 3. REQUIREMENTS
+
+3.1 If a Contributor Distributes the Program in any form, then:
+
+-   a\) the Program must also be made available as Source Code, in accordance
+    with section 3.2, and the Contributor must accompany the Program with a
+    statement that the Source Code for the Program is available under this
+    Agreement, and informs Recipients how to obtain it in a reasonable
+    manner on or through a medium customarily used for software exchange;
+    and
+-   b\) the Contributor may Distribute the Program under a license different
+    than this Agreement, provided that such license:
+    -   i\) effectively disclaims on behalf of all other Contributors all
+        warranties and conditions, express and implied, including warranties or
+        conditions of title and non-infringement, and implied warranties or
+        conditions of merchantability and fitness for a particular purpose;
+    -   ii\) effectively excludes on behalf of all other Contributors all
+        liability for damages, including direct, indirect, special, incidental
+        and consequential damages, such as lost profits;
+    -   iii\) does not attempt to limit or alter the recipients' rights in the
+        Source Code under section 3.2; and
+    -   iv\) requires any subsequent distribution of the Program by any party to
+        be under a license that satisfies the requirements of this section 3.
+
+3.2 When the Program is Distributed as Source Code:
+
+-   a\) it must be made available under this Agreement, or if the Program (i)
+    is combined with other material in a separate file or files made
+    available under a Secondary License, and (ii) the initial Contributor
+    attached to the Source Code the notice described in Exhibit A of this
+    Agreement, then the Program may be made available under the terms of
+    such Secondary Licenses, and
+-   b\) a copy of this Agreement must be included with each copy of
+    the Program.
+
+3.3 Contributors may not remove or alter any copyright, patent,
+trademark, attribution notices, disclaimers of warranty, or limitations
+of liability (‘notices’) contained within the Program from any copy of
+the Program which they Distribute, provided that Contributors may add
+their own appropriate notices.
+
+## 4. COMMERCIAL DISTRIBUTION
+
+Commercial distributors of software may accept certain responsibilities
+with respect to end users, business partners and the like. While this
+license is intended to facilitate the commercial use of the Program, the
+Contributor who includes the Program in a commercial product offering
+should do so in a manner which does not create potential liability for
+other Contributors. Therefore, if a Contributor includes the Program in
+a commercial product offering, such Contributor (“Commercial
+Contributor”) hereby agrees to defend and indemnify every other
+Contributor (“Indemnified Contributor”) against any losses, damages and
+costs (collectively “Losses”) arising from claims, lawsuits and other
+legal actions brought by a third party against the Indemnified
+Contributor to the extent caused by the acts or omissions of such
+Commercial Contributor in connection with its distribution of the
+Program in a commercial product offering. The obligations in this
+section do not apply to any claims or Losses relating to any actual or
+alleged intellectual property infringement. In order to qualify, an
+Indemnified Contributor must: a) promptly notify the Commercial
+Contributor in writing of such claim, and b) allow the Commercial
+Contributor to control, and cooperate with the Commercial Contributor
+in, the defense and any related settlement negotiations. The Indemnified
+Contributor may participate in any such claim at its own expense.
+
+For example, a Contributor might include the Program in a commercial
+product offering, Product X. That Contributor is then a Commercial
+Contributor. If that Commercial Contributor then makes performance
+claims, or offers warranties related to Product X, those performance
+claims and warranties are such Commercial Contributor's responsibility
+alone. Under this section, the Commercial Contributor would have to
+defend claims against the other Contributors related to those
+performance claims and warranties, and if a court requires any other
+Contributor to pay any damages as a result, the Commercial Contributor
+must pay those damages.
+
+## 5. NO WARRANTY {#warranty}
+
+EXCEPT AS EXPRESSLY SET FORTH IN THIS AGREEMENT, AND TO THE EXTENT
+PERMITTED BY APPLICABLE LAW, THE PROGRAM IS PROVIDED ON AN “AS IS”
+BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+IMPLIED INCLUDING, WITHOUT LIMITATION, ANY WARRANTIES OR CONDITIONS OF
+TITLE, NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR
+PURPOSE. Each Recipient is solely responsible for determining the
+appropriateness of using and distributing the Program and assumes all
+risks associated with its exercise of rights under this Agreement,
+including but not limited to the risks and costs of program errors,
+compliance with applicable laws, damage to or loss of data, programs or
+equipment, and unavailability or interruption of operations.
+
+## 6. DISCLAIMER OF LIABILITY {#disclaimer}
+
+EXCEPT AS EXPRESSLY SET FORTH IN THIS AGREEMENT, AND TO THE EXTENT
+PERMITTED BY APPLICABLE LAW, NEITHER RECIPIENT NOR ANY CONTRIBUTORS
+SHALL HAVE ANY LIABILITY FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING WITHOUT LIMITATION LOST
+PROFITS), HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OR DISTRIBUTION OF THE PROGRAM OR THE
+EXERCISE OF ANY RIGHTS GRANTED HEREUNDER, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGES.
+
+## 7. GENERAL
+
+If any provision of this Agreement is invalid or unenforceable under
+applicable law, it shall not affect the validity or enforceability of
+the remainder of the terms of this Agreement, and without further action
+by the parties hereto, such provision shall be reformed to the minimum
+extent necessary to make such provision valid and enforceable.
+
+If Recipient institutes patent litigation against any entity (including
+a cross-claim or counterclaim in a lawsuit) alleging that the Program
+itself (excluding combinations of the Program with other software or
+hardware) infringes such Recipient's patent(s), then such Recipient's
+rights granted under Section 2(b) shall terminate as of the date such
+litigation is filed.
+
+All Recipient's rights under this Agreement shall terminate if it fails
+to comply with any of the material terms or conditions of this Agreement
+and does not cure such failure in a reasonable period of time after
+becoming aware of such noncompliance. If all Recipient's rights under
+this Agreement terminate, Recipient agrees to cease use and distribution
+of the Program as soon as reasonably practicable. However, Recipient's
+obligations under this Agreement and any licenses granted by Recipient
+relating to the Program shall continue and survive.
+
+Everyone is permitted to copy and distribute copies of this Agreement,
+but in order to avoid inconsistency the Agreement is copyrighted and may
+only be modified in the following manner. The Agreement Steward reserves
+the right to publish new versions (including revisions) of this
+Agreement from time to time. No one other than the Agreement Steward has
+the right to modify this Agreement. The Eclipse Foundation is the
+initial Agreement Steward. The Eclipse Foundation may assign the
+responsibility to serve as the Agreement Steward to a suitable separate
+entity. Each new version of the Agreement will be given a distinguishing
+version number. The Program (including Contributions) may always be
+Distributed subject to the version of the Agreement under which it was
+received. In addition, after a new version of the Agreement is
+published, Contributor may elect to Distribute the Program (including
+its Contributions) under the new version.
+
+Except as expressly stated in Sections 2(a) and 2(b) above, Recipient
+receives no rights or licenses to the intellectual property of any
+Contributor under this Agreement, whether expressly, by implication,
+estoppel or otherwise. All rights in the Program not expressly granted
+under this Agreement are reserved. Nothing in this Agreement is intended
+to be enforceable by any entity that is not a Contributor or Recipient.
+No third-party beneficiary rights are created under this Agreement.
+
+## Exhibit A – Form of Secondary Licenses Notice {#exhibit-a}
+
+“This Source Code may also be made available under the following
+Secondary Licenses when the conditions for such availability set forth
+in the Eclipse Public License, v. 2.0 are satisfied: {name license(s),
+version(s), and exceptions or additional permissions here}.”
+
+> Simply including a copy of this Agreement, including this Exhibit A is
+> not sufficient to license the Source Code under Secondary Licenses.
+>
+> If it is not possible or desirable to put the notice in a particular
+> file, then You may include the notice in a location (such as a LICENSE
+> file in a relevant directory) where a recipient would be likely to
+> look for such a notice.
+>
+> You may add additional accurate notices of copyright ownership.
+
+----- ISC — licenses/isc.txt: the licence text proper — the ISC text of d3@7.9.0's own LICENSE after its holder's line, holder-free; every ISC row's own file was compared with it after the holder's line -----
+ISC License
+
+Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
+
+----- MIT — licenses/mit.txt: the licence text proper — the MIT text of @braintree/sanitize-url@7.1.2's own LICENSE after its holder's line, holder-free (each row prints its own copyright line above it); every MIT row's own file was compared with it after the holder's line -----
+The MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- OFL-1.1 — licenses/ofl-1.1.txt: this repository's SIL Open Font License 1.1 text: the fonts ship no licence file inside @allurereport/web-components@3.34.1; their name tables name the licence and its URL -----
+SIL Open Font License, Version 1.1 — fonts bundled with Testorama
+=================================================================
+
+This file applies the SIL Open Font License, Version 1.1 (full text below)
+to the self-hosted webfont (woff2) builds shipped under docs/assets/fonts/
+(and mirrored into the built docs site):
+
+  IBM Plex Sans — weights 400, 500, 600, 700
+    Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+    https://github.com/IBM/plex
+
+  JetBrains Mono — weights 400, 600
+    Copyright 2020 The JetBrains Mono Project Authors
+    (https://github.com/JetBrains/JetBrainsMono), © JetBrains s.r.o.
+    https://www.jetbrains.com/lp/mono/
+
+The full license text follows.
+
+----------------------------------------------------------------------------
+
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.

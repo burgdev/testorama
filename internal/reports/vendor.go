@@ -6,7 +6,10 @@
 package reports
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -16,10 +19,17 @@ import (
 	"strings"
 )
 
-// VendoredVersion is the pinned @allurereport/web-awesome build vendored
-// under vendor/awesome (see vendor/awesome/VENDORED.md for the upgrade
-// checklist — the fetch contract is recorded per build).
-const VendoredVersion = "3.16.0"
+// VendoredVersion is the Allure Report release vendored under vendor/awesome
+// — by the rule (openspec update-vendored-allure-report, design §1): the
+// release that ships the @allurereport/web-components version the web app
+// depends on (web/package.json; a pin reads both). The bytes are
+// @allurereport/plugin-awesome@<version>'s dist/static/report.tar — the
+// web-awesome package's dist/multi contents, packed by the plugin's own
+// build (since 3.16.1 the viewer is no longer published as
+// @allurereport/web-awesome) — extracted flat, whole and unpruned. See
+// vendor/awesome/VENDORED.md for the record and the upgrade checklist — the
+// fetch contract is re-recorded per release.
+const VendoredVersion = "3.34.1"
 
 //go:embed vendor/awesome
 var vendorFS embed.FS
@@ -30,26 +40,126 @@ var assetsFS embed.FS
 // vendorDir is the embed root inside vendorFS.
 const vendorDir = "vendor/awesome"
 
-// manifest mirrors the vendored webpack manifest (asset name → hashed file).
-type manifest struct {
-	MainJS  string `json:"main.js"`
-	MainCSS string `json:"main.css"`
+// manifestEntry is one key → file pair of the vendored webpack manifest, in
+// the manifest's own order (the order the CLI's generateStaticFiles walks it
+// in: a ".woff" key is a font preload, "main.css" a stylesheet link,
+// "main.js" the bundle's script tag).
+type manifestEntry struct {
+	Key  string
+	File string
 }
 
-// ShellAssets resolves the vendored shell's hashed entrypoints (main JS/CSS).
+// ShellAssets resolves the vendored shell's entrypoints from the build's
+// manifest. main.js is REQUIRED (a manifest without it cannot boot — the
+// error is the re-vendor's first red); main.css is OPTIONAL: the release's
+// packaging decides whether a stylesheet file exists at all (3.34.1's
+// manifest carries none — its CSS is injected at run time by webpack's
+// style-loader), so an absent one is served as no link and is never an
+// error (design §3).
 func ShellAssets() (js, css string, err error) {
+	entries, err := readManifest()
+	if err != nil {
+		return "", "", err
+	}
+	return shellAssets(entries)
+}
+
+var errInvalidManifest = fmt.Errorf("reports: vendored manifest invalid")
+
+// readManifest reads the vendored manifest in its own key order.
+func readManifest() ([]manifestEntry, error) {
 	raw, err := vendorFS.ReadFile(path.Join(vendorDir, "manifest.json"))
 	if err != nil {
-		return "", "", fmt.Errorf("reports: vendored manifest missing: %w", err)
+		return nil, fmt.Errorf("reports: vendored manifest missing: %w", err)
 	}
-	var m manifest
-	if err := json.Unmarshal(raw, &m); err != nil {
-		return "", "", fmt.Errorf("reports: vendored manifest invalid: %w", err)
+	entries, err := parseManifest(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errInvalidManifest, err)
 	}
-	if m.MainJS == "" || m.MainCSS == "" {
-		return "", "", fmt.Errorf("reports: vendored manifest lacks main.js/main.css")
+	return entries, nil
+}
+
+// parseManifest decodes a webpack manifest document — an object of
+// key → file name — into its entries in the document's own order.
+func parseManifest(raw []byte) ([]manifestEntry, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	tok, err := dec.Token()
+	if err != nil || tok != json.Delim('{') {
+		return nil, errInvalidManifest
 	}
-	return m.MainJS, m.MainCSS, nil
+	var out []manifestEntry
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		var file string
+		if err := dec.Decode(&file); err != nil {
+			return nil, err
+		}
+		out = append(out, manifestEntry{Key: keyTok.(string), File: file})
+	}
+	return out, nil
+}
+
+// shellAssets resolves the entrypoints from the manifest's entries.
+func shellAssets(entries []manifestEntry) (js, css string, err error) {
+	for _, e := range entries {
+		switch e.Key {
+		case "main.js":
+			js = e.File
+		case "main.css":
+			css = e.File
+		}
+	}
+	if js == "" {
+		return "", "", fmt.Errorf("reports: vendored manifest lacks main.js")
+	}
+	return js, css, nil
+}
+
+// TreeIdentity is the vendored build's identity — what VENDORED.md and the
+// licence inventory record and what the licence gate's first pin recomputes
+// from the embedded tree (design §6): a tree of another file count, byte
+// total or entry bundle reds until the inventory is re-made. VENDORED.md, the
+// one file of ours in the directory, is not counted.
+type TreeIdentity struct {
+	Files       int    // build files under vendor/awesome
+	Bytes       int64  // their byte total
+	EntryBundle string // the manifest's main.js
+	EntrySHA256 string // its sha256, hex
+}
+
+// VendoredTreeIdentity recomputes the vendored tree's identity from the
+// embedded bytes.
+func VendoredTreeIdentity() (TreeIdentity, error) {
+	entries, err := fs.ReadDir(vendorFS, vendorDir)
+	if err != nil {
+		return TreeIdentity{}, err
+	}
+	var id TreeIdentity
+	for _, e := range entries {
+		if e.IsDir() || e.Name() == "VENDORED.md" {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			return TreeIdentity{}, err
+		}
+		id.Files++
+		id.Bytes += info.Size()
+	}
+	js, _, err := ShellAssets()
+	if err != nil {
+		return TreeIdentity{}, err
+	}
+	raw, err := vendorFS.ReadFile(path.Join(vendorDir, js))
+	if err != nil {
+		return TreeIdentity{}, fmt.Errorf("reports: vendored entry bundle %s missing: %w", js, err)
+	}
+	sum := sha256.Sum256(raw)
+	id.EntryBundle, id.EntrySHA256 = js, hex.EncodeToString(sum[:])
+	return id, nil
 }
 
 // VendoredFile serves one file from the vendored build by its name relative

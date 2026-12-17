@@ -3028,6 +3028,17 @@ _sec-licenses:
     print("security: web dependency licenses within the allowlist")
     PY
 
+    # THE THIRD LEG (openspec update-vendored-allure-report, the security
+    # spec's gate requirement): the Go-embedded static trees — the vendored
+    # Allure viewer's inventory check over internal/reports/vendor_licenses.yml:
+    # the tree's identity, every row's presence, the copyleft family strings
+    # and the licence identifiers against the allowlist with its one
+    # owner-admitted arm (TestVendoredInventoryPins,
+    # TestVendoredTreeIdentityMatchesInventory).
+    # (from the repository root: the pnpm line above left this shell under web/)
+    cd "{{ justfile_directory() }}" && GOFLAGS={{ sec_go_flags }} bash scripts/compile-slot.sh go test -count=1 -run 'TestVendoredInventoryPins|TestVendoredTreeIdentityMatchesInventory' ./internal/reports
+    echo "security: the Go-embedded trees' inventory check passed"
+
 # The org-scope SQL lint (openspec add-security-gates task 4.7/4.9,
 # design D7, tenancy-isolation spec): tenant-owned tables are derived
 # from the schema (org_id wired in with add-orgs-tenancy); every sqlc

@@ -1783,7 +1783,7 @@ func buildSchemas() map[string]any {
 			"mode":                    str("link | embedded | artifact"),
 			"available":               boo("anything to view?"),
 			"synthesis_ok":            str("ok | partial | n/a"),
-			"vendored_version":        str("pinned @allurereport/web-awesome build"),
+			"vendored_version":        str("the vendored Allure Report release — the one that ships the app's web-components version"),
 			"history_policy":          str("branch | baseline | all"),
 			"verdict":                 str("failed | unstable | passed | no-results — same derivation as run rows"),
 			"knownFails":              num("fails linked to open defects at the finish snapshot"),

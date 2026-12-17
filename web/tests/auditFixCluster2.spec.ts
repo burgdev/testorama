@@ -262,8 +262,12 @@ describe('R0-d — dark nav-item-text-active steps to spring-400 (S-C3 #9)', () 
   it('the viewer mirror carries the same binding (the SYNC LAW)', () => {
     const file = '../internal/reports/assets/brand.css'
     // the viewer mirror allows [data-theme=dark] quote-optional (the SYNC
-    // LAW's own note) — match the parsed base block by exact selector member
-    const isDarkRoot = (m: string) => /^:root\[data-theme=["']?dark["']?\]$/.test(m)
+    // LAW's own note) and, since the 3.34.1 re-vendor, the type-selector
+    // prefix of its raised selector (html:root[data-theme='dark'] — the
+    // order-independent brand binding, openspec update-vendored-allure-report
+    // design §7) — match the parsed base block by exact selector member;
+    // the VALUES are still what is compared.
+    const isDarkRoot = (m: string) => /^(?:html)?:root\[data-theme=["']?dark["']?\]$/.test(m)
     expectBaseRule(
       cssRules(file),
       file,

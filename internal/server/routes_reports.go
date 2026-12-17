@@ -765,7 +765,9 @@ func hasDotDotSegment(p string) bool {
 func (s *Server) serveShell(w http.ResponseWriter, r *http.Request, snap *reports.Snapshot) {
 	// CSP nonce (review F2): the shell boots from inline scripts the
 	// vendored bundle depends on (window.allureReportOptions, the base-href
-	// pinner, the window.open guard, the data-ready flag) — script-src
+	// pinner, the window.open guard, the data-ready flag — four of them; the
+	// CLI template's window.allure shim is deliberately not emitted, D4 in
+	// ShellHTML's enumeration: no viewer bundle reads it) — script-src
 	// 'self' alone blocked every one of them in real browsers, breaking
 	// the viewer. A fresh per-request nonce admits exactly this response's
 	// inline scripts and nothing else; 'unsafe-inline' is not an option
@@ -793,15 +795,21 @@ func (s *Server) serveShell(w http.ResponseWriter, r *http.Request, snap *report
 	// document-capable attachment bytes redirect there (SVG <img>, the
 	// fetch-following flows), and the CSP must not turn that redirect
 	// into a broken preview. OFF (default): the policy is byte-identical
-	// to the pre-8.14 shell.
+	// to the pre-8.14 shell, font-src aside (below).
 	cspExtra := s.contentCSPExtra()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// The shell is tiny and carries per-testRun options (cacheKey drives
 	// bustCache): always revalidate, never a stale shell.
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// font-src admits data: fonts (openspec update-vendored-allure-report,
+	// design §3): the 3.34.1 build carries its faces as data: URIs inside
+	// the bundle (bytes already on the page — a font cannot run script, fetch
+	// or read the page), the house baseline admits them (uiBaseCSP), and the
+	// HTML attachment previews carry their own. Nothing else widens: the
+	// scripts stay 'self' plus this nonce, never 'unsafe-inline'.
 	w.Header().Set("Content-Security-Policy",
-		"default-src 'self'; img-src 'self' data: blob:"+cspExtra+"; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-"+nonce+"'; connect-src 'self'"+cspExtra)
+		"default-src 'self'; img-src 'self' data: blob:"+cspExtra+"; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-"+nonce+"'; connect-src 'self'"+cspExtra)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(sh)
 }

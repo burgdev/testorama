@@ -107,7 +107,11 @@ func TestShellOpenGuardBeforeBundle(t *testing.T) {
 		{"the offline export's index.html", ""},
 	} {
 		page := string(reports.ShellHTML(reports.ShellOptions{ReportName: "guard", ReportUUID: "run-1", Nonce: shape.nonce}))
-		if !strings.Contains(page, `<script src="`+js+`">`) {
+		// The bundle's tag is the release's own createScriptTag (three spaces
+		// between the tag name and src at 3.34.1 — the shell mirror, openspec
+		// update-vendored-allure-report); the guard's assertions below are
+		// fix-awesome-trace-popup's, untouched.
+		if !strings.Contains(page, `src="`+js+`"></script>`) {
 			t.Fatalf("%s: the vendored bundle %s is not referenced", shape.name, js)
 		}
 		assertOpenGuardBeforeBundle(t, shape.name, page, shape.nonce)

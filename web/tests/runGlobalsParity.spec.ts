@@ -16,6 +16,19 @@
  *      attachmentsByEnv) and render each row through their error /
  *      attachment components with honest empty states.
  *
+ * RE-PINNED AT 3.34.1 (openspec update-vendored-allure-report, task
+ * 6.1): five of the nine oracle regexes were lost to the new minified
+ * anatomy and are re-pinned below with the FACTS unchanged — the tab ids
+ * are an object literal now (`{Results:"results",…,GlobalAttachments:
+ * "globalAttachments",GlobalErrors:"globalErrors",ResolutionCategories:
+ * "resolutionCategories"}`; at 3.16.0 an enum `e.GlobalErrors="…"`), the
+ * tab strip counts through a counters map keyed by tab id (the errors tab
+ * carries `total` and `failed` = the errors' length), and the attachments
+ * surface builds its rows as `{link:{...e,used:!0},type:"attachment"}`.
+ * The release added a ResolutionCategories tab (3.16.1#886); our fold
+ * mirrors the two global surfaces only (Testorama projects no Allure
+ * resolutions — the change's design §5).
+ *
  * Our mirror (RunGlobalsFold):
  *   errors lead with their count; attachments follow with name + size
  *   rows through the EXISTING AttachmentChip; environment tags ride
@@ -86,15 +99,19 @@ describe('the oracle: the vendored AWESOME report HAS the globals surfaces', () 
   const src = awesomeAppSource()
 
   it('globals are first-class root surfaces (the GlobalErrors / GlobalAttachments tabs exist)', () => {
-    expect(src).toMatch(/GlobalErrors="globalErrors"/)
-    expect(src).toMatch(/GlobalAttachments="globalAttachments"/)
+    // the 3.34.1 anatomy: the tab-id map, both globals tabs beside the
+    // Results root and the resolution tab (at 3.16.0: an enum)
+    expect(src).toMatch(/GlobalAttachments:"globalAttachments",GlobalErrors:"globalErrors"/)
+    expect(src).toMatch(/GlobalErrors:"globalErrors",ResolutionCategories:"resolutionCategories"/)
   })
 
   it('the errors tab counts its errors and badges them FAILED when any exist; the attachments tab counts its rows', () => {
-    // the exact minified anatomy: e("globalErrors"), Counter({status:
-    // errors.length>0?"failed":void 0, count: errors.length})
-    expect(src).toMatch(/globalErrors"\)[\s\S]{0,80}status:\w+\.length>0\?"failed":void 0,count:\w+\.length/)
-    expect(src).toMatch(/globalAttachments"\)[\s\S]{0,80}count:\w+\.length/)
+    // the 3.34.1 anatomy: the tab counters map keyed by tab id —
+    // [X.I9.GlobalAttachments]:{total:n?.length??0},[X.I9.GlobalErrors]:
+    // {total:r?.length??0,failed:r?.length} — the errors tab's FAILED count
+    // is its errors' length (at 3.16.0: Counter({status:errors.length>0?
+    // "failed":void 0,count:errors.length}))
+    expect(src).toMatch(/\[\w+\.\w+\.GlobalAttachments\]:\{total:\w+\?\.length\?\?0\},\[\w+\.\w+\.GlobalErrors\]:\{total:\w+\?\.length\?\?0,failed:\w+\?\.length\}/)
   })
 
   it('both surfaces group by environment and render their rows with honest empty states', () => {
@@ -103,8 +120,9 @@ describe('the oracle: the vendored AWESOME report HAS the globals surfaces', () 
     expect(src).toMatch(/no-global-errors-results/)
     expect(src).toMatch(/no-attachments-results/)
     // the attachments surface renders rows through the ATTACHMENT item
-    // component (type:"attachment" links), never a bespoke row
-    expect(src).toMatch(/link:e,type:"attachment"/)
+    // component (type:"attachment" links), never a bespoke row (3.34.1:
+    // {link:{...e,used:!0},type:"attachment"}; at 3.16.0 {link:e,…})
+    expect(src).toMatch(/link:\{\.\.\.\w+,used:!0\},type:"attachment"/)
   })
 })
 
