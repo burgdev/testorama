@@ -39174,3 +39174,30 @@ results | Testorama"); `/docs`, `/guides/`, `/concepts`, `/developers/api`, `/ap
 title; the stylesheet and the two scripts 200; HTTPS enforced; the README's Documentation link resolves. THE SITE THEREFORE LIVE from
 `main` `4272da5c`, the edge docs as the edge images. `main`'s own CI on `4272da5c` running; no pull requests open; the micro
 `fix-micro-2026-12-17` in review (`3a05e609`).
+
+## Beat (09:22, Dec 17): TODAY's MICRO LANDED (PR #23, `main` `5ee87ac3`): THREE PINS CLOSED, FOUR DOCS ITEMS; ALL LANES ARCHIVED; NO PULL REQUESTS OPEN
+
+THE MICRO `fix-micro-2026-12-17` (lane `cc254959`, tip `3a96066e`): THE PINS: (1) `just _sec-licenses`'s third leg gains
+`TestVendoredNoticeIsGenerated`: three mutants red in the GATE itself (a row removed: `vendor_inventory_test.go:137` and `:164`; a variant
+licence text altered: `:137`; the canonical `licenses/mit.txt` altered: `:137`) where the old leg stayed green on the same bytes; (2)
+`TestShellMirrorsReference`: `orderedKeys` became `orderedKeyPaths` (every key path in document order, recursive; `executor`'s keys
+against a constant, its values free): N1 `ci.jobRunName` dropped reds at `shell_mirror_test.go:82`, N1b `executor.buildOrder` at `:85`,
+N1c `runSummary.duration` at `:82`; (3) `TestCheckSpentBudgetStopsAtTheFirstLoopback`: a stalling listener on `127.0.0.1:<port>`, an
+HTTP-200 stub on `[::1]:<port>`: no connection or request on the second, the failure naming the first and the deadline, the return within
+twice the budget (500 ms budget: 500.5 ms; `-race -count=3` green); the break dropped reds at `healthcheck_test.go:424`. THE DOCS: the
+health-check section's TLS facts; `openapi.go`'s result-document schema with the five keys and the omitted empty `allureId`, the spec
+regenerated and the dated snapshot recut (one md5 across the three; the structural diff exactly eight leaves); `upgrade.md`'s port line;
+the guard's header comment (the exact host; `document.open` a native road uncovered, unused by the shipped bundle). THE REVIEW (`3a05e609`,
+GLM-5.4): APPROVED-WITH-FOLDS, three verbatim-trivial: the monitoring line MADE TRUE (a leaf re-issued under the same CA chain reads
+HEALTHY without a restart: the reviewer's probe; "rotated without a restart reads unhealthy" was false for that shape); a citation
+corrected (a ci-release clause that does not exist: the budget sentence lives in the hc-names design and `Check`'s comment) and the missing
+letter RETURNED TO THE QUEUE with its sentence; the delta's THEN split into two laws; the pins ruled sound (the key-path walk token-streams
+the document order; a null-valued key is a path, an absent one is not; the 2x budget a bound that can fail, not a widened deadline; the
+gate list covers all four of Sonnet's mutants); the delta's placement `tui :: The result-document API` right; the reviewer's own extra
+mutants (a renamed key, a reordered key, an env key: each red at `:82`). THE MASTER's LANDING: the folds applied (`8550f2b4`, the
+reviewer's assembler kept); `main` merged (no overlap); the master's cells green (reports and healthcheck focused; the two OpenAPI tests;
+`just _sec-licenses`: "the Go-embedded trees' inventory check passed"); archived `ca3c5921`; PR #23 (labels `type:tests`, `type:docs`):
+`ci`, `dogfood`, `security` green; MERGED as `5ee87ac3`; the lanes `cc254959` and `3a05e609` archived; the demo rebuilt. LANES: none of
+the orchestrator's; the box at 81 C at load 2.4 after the rebuild (the owner checks the laptop later); no pull requests open; `main`'s own
+CI on `5ee87ac3` running; the nightly still not fired by GitHub today (the eight image alerts open until it does; the security workflow's
+manual trigger queued as a micro).
