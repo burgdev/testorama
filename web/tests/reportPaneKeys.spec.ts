@@ -33,10 +33,24 @@
  * reportDetailSheet.spec.ts pattern); RETURNED, the engine's: on a POINTER
  * open the sheet's focus rests on the layer root (layers.ts: "on open the
  * layer's container receives focus") — the journey taps into the body first.
+ *
+ * THE FOCUS AFTER A KIND-CROSSING STEP IS A FACT THE PANE PUBLISHES BEHIND ITS
+ * OWN POLL (fix-test-mechanics-batch-7): on a suggestion → defect step the
+ * bar is re-created behind the detail's fetch and the pane puts the focus
+ * back on its close verb from `restorePaneFocus`'s poll (TestRunReportView.vue:
+ * a failed first attempt, then a 25 ms tick; measured on 2026-12-16: the bar
+ * mounts 54 to 57 ms after the key on a loaded box, the tick lands 10 to
+ * 11 ms after it, and that was 4 to 11 ms before `settle()` returned).
+ * `settle()` (one macrotask hop and two flushes) is a fixed delay, not a
+ * wait on that fact: which of the two ends first is decided by how fast the
+ * step renders, and on main's push CI the delay ended first (the fifth
+ * press read the body). So the cells WAIT for the focus (the shared helper)
+ * after each step and never read it behind a fixed number of hops.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { waitForFact } from './helpers/stableFact'
 
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')
@@ -307,6 +321,18 @@ const press = async (el: Element | null, key: string, opts: KeyboardEventInit = 
 const paneClose = (w: VueWrapper) => w.find('.rp-right [data-testid="defect-close"]').element as HTMLElement | null
 const leftAside = (w: VueWrapper) => w.find('.rp-left').element as HTMLElement | null
 
+/** the fact a step leaves: the focus sits inside the wide pane (never fallen
+ *  to the body, never on a verb an unmount detached) */
+const focusInPane = (w: VueWrapper) => {
+  const t = document.activeElement
+  return !!t && t !== document.body && w.find('.rp-right').element.contains(t)
+}
+/** the focus after a step, WAITED (fix-test-mechanics-batch-7; the stable-fact
+ *  law): the pane publishes it from its own 25 ms poll once the re-created bar
+ *  mounts, so the cell awaits the fact through the shared helper and reads it
+ *  after; the clock bounds the wait and is never the oracle */
+const awaitPaneFocus = (w: VueWrapper, what: string) => waitForFact(what, () => expect(focusInPane(w)).toBe(true))
+
 beforeEach(() => {
   setActivePinia(createPinia())
   mockApi()
@@ -337,6 +363,7 @@ describe('the pane\'s titled keys act FROM THE PANE (wide: the Defects detail ow
       const target = document.activeElement as HTMLElement | null
       expect(target && w.find('.rp-right').element.contains(target), `the focus is inside the pane before ${k}`).toBe(true)
       await press(target, k)
+      await awaitPaneFocus(w, `the focus is back inside the pane after ${k} (a kind-crossing step re-creates the bar behind its detail's fetch; the pane's restore lands on its next poll)`)
     }
     await key('ArrowRight')
     expect(router.currentRoute.value.hash, '→ steps the pick (the displayed list: dfc_1, sug_1, dfc_2)').toBe('#tab=defects&pick=sug_1')
@@ -368,6 +395,7 @@ describe('the pane\'s titled keys act FROM THE PANE (wide: the Defects detail ow
     const before = document.activeElement
     await press(before, 'ArrowLeft')
     expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=dfc_1')
+    await awaitPaneFocus(w, 'the focus back on the bar after the kind-crossing step (the pane\'s restore, landed)')
     // the bar was re-created (another element) and the pane's restore put the focus on the new close verb
     expect(document.activeElement).not.toBe(before)
     expect(document.activeElement?.getAttribute('data-testid')).toBe('defect-close')

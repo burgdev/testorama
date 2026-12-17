@@ -778,10 +778,27 @@ func TestAssertionStrictRelatedAnchorProbesBottom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A CONFIRM KICKS THE PROJECT'S RE-TRIAGE LANE (confirmSuggestion ->
+	// StartFingerprintReTriage -> kickReTriageLane: a goroutine on a
+	// background context that outlives the request), and this test used to
+	// end with both passes still running. The env's cleanup then closed the
+	// database under them, a pass failed and stamped its FinishedAt through
+	// nowMillis (a read of the package's nowFunc), and the next test in file
+	// order, TestBreakerTripResetAudit, wrote that same variable for its
+	// frozen clock: the data race main's race battery read (run 49864859666,
+	// fix-test-mechanics-batch-7). The service has no stop or wait for the
+	// lane (Service.Close closes the JS runtime alone; the lane is unreached
+	// by shutdown, retriage.go), so the wait is the package's one,
+	// awaitRetriage, registered as a cleanup per confirm: it runs before the
+	// env's own cleanups (testing runs them last-registered first) and on a
+	// red path alike, and the pass's last clock read is thereby ordered
+	// before this test's end.
+	t.Cleanup(func() { awaitRetriage(t, e.svc, dA.DefectID) })
 	dB, err := e.svc.ConfirmSuggestion(ctx, "user:t", "p1", items[1].ID, "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { awaitRetriage(t, e.svc, dB.DefectID) })
 	if dA.Defect.FpType != FPTypeAssertionStrict || dB.Defect.FpType != FPTypeAssertionStrict {
 		t.Fatalf("the defects must be born assertion_strict-typed, got %q / %q",
 			dA.Defect.FpType, dB.Defect.FpType)

@@ -25,6 +25,23 @@ import (
 
 // TestBreakerTripResetAudit — the circuit's whole lifecycle.
 func TestBreakerTripResetAudit(t *testing.T) {
+	// THE CLOCK FREEZES BEFORE THE WORLD STARTS, AND MOVES BY THE ATOMIC
+	// (fix-test-mechanics-batch-7): nowFunc is a package variable that
+	// every detached pass reads through nowMillis (events.go), so a write
+	// to it is race-free only while no goroutine reads it. The override is
+	// written HERE, before this test's env exists, and restored in the
+	// cleanup registered first, which testing runs LAST: after the env's
+	// own cleanups. In between the clock moves through `at`, never through
+	// the package variable (the brdEnv idiom, breaker_tx_audit_test.go).
+	// What this cannot order away is a lane an EARLIER test left running:
+	// that leak is closed at its own test (TestAssertionStrictRelatedAnchorProbesBottom
+	// awaits its passes in a cleanup).
+	base := time.UnixMilli(1700000000000)
+	var at atomic.Int64 // ms since base
+	advance := func(d time.Duration) { at.Store(d.Milliseconds()) }
+	old := nowFunc
+	nowFunc = func() time.Time { return base.Add(time.Duration(at.Load()) * time.Millisecond) }
+	t.Cleanup(func() { nowFunc = old })
 	e := newParkEnv(t)
 	ctx := context.Background()
 	e.ensureProject(t)
@@ -34,12 +51,8 @@ func TestBreakerTripResetAudit(t *testing.T) {
 		audits = append(audits, action+" "+target)
 	}
 
-	// a failing producer with a tight threshold (the clock freezes
-	// BEFORE the trips so the cooldown math is deterministic)
-	base := time.UnixMilli(1700000000000)
-	old := nowFunc
-	nowFunc = func() time.Time { return base }
-	t.Cleanup(func() { nowFunc = old })
+	// a failing producer with a tight threshold (the clock froze BEFORE
+	// the trips, so the cooldown math is deterministic)
 	e.svc.cfg.DetectorBreakerThreshold = 3
 	e.svc.cfg.DetectorBreakerCooldownMs = 60_000
 	calls := atomic.Int64{}
@@ -79,7 +92,7 @@ func TestBreakerTripResetAudit(t *testing.T) {
 	if !e.svc.breakerBlocks(ctx, e.d.Read, org, "test:counter") {
 		t.Fatal("inside the cooldown the breaker stays blocking")
 	}
-	nowFunc = func() time.Time { return base.Add(2 * time.Minute) }
+	advance(2 * time.Minute)
 	if e.svc.breakerBlocks(ctx, e.d.Read, org, "test:counter") {
 		t.Fatal("after the cooldown the probe batch re-enters")
 	}
@@ -92,7 +105,7 @@ func TestBreakerTripResetAudit(t *testing.T) {
 	}
 
 	// THE AUTO RESET: after the fresh cooldown, a SUCCESSFUL probe closes
-	nowFunc = func() time.Time { return base.Add(5 * time.Minute) }
+	advance(5 * time.Minute)
 	flaky.fail = false
 	_ = e.svc.runFingerprintHooks(ctx, []FingerprintRequest{{ProjectID: "p1", ResultID: "r"}})
 	if e.svc.breakerBlocks(ctx, e.d.Read, org, "test:counter") {
@@ -104,7 +117,7 @@ func TestBreakerTripResetAudit(t *testing.T) {
 
 	// THE MANUAL RESET: a tripped circuit closes through the settings row
 	flaky.fail = true
-	nowFunc = func() time.Time { return base.Add(10 * time.Minute) }
+	advance(10 * time.Minute)
 	for range 3 {
 		_ = e.svc.runFingerprintHooks(ctx, []FingerprintRequest{{ProjectID: "p1", ResultID: "r"}})
 	}
@@ -114,7 +127,7 @@ func TestBreakerTripResetAudit(t *testing.T) {
 	// the reset row's resetAt must postdate the re-trip: move the
 	// clock, then write (with the cooldown long past the horizon, only
 	// the manual row can close the circuit here)
-	nowFunc = func() time.Time { return base.Add(12 * time.Minute) }
+	advance(12 * time.Minute)
 	e.svc.cfg.DetectorBreakerCooldownMs = 60 * 60 * 1000
 	if err := e.svc.WriteBreakerManualReset(ctx, "admin", org, "test:counter"); err != nil {
 		t.Fatal(err)

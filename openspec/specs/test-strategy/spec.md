@@ -232,6 +232,35 @@ ledgered, not swept.
   holds; the reset frame is thereby caused by the window, never by
   timing luck
 
+#### Scenario: A fact the product publishes behind its own poll is waited for, never read behind a fixed delay
+- **WHEN** a web unit cell acts on the mounted view (a step that
+  re-creates a pane's bar behind its detail's fetch) and the product
+  publishes the fact the cell reads next (the focus, put back from
+  the pane's own 25 ms poll) only on a later tick
+- **THEN** the cell awaits the fact through the shared helper
+  (`waitForFact`) after the action and reads it once it holds, never
+  behind a fixed number of flushes and macrotask hops; the publication
+  removed reds at the wait's message naming the fact, the publication
+  held back leaves the cell green, and the same copy with the wait
+  removed reds under the hold on every run (its rate without one is
+  recorded in the change: a red under repetition is evidence, never
+  the oracle) (`fix-test-mechanics-batch-7`,
+  `web/tests/reportPaneKeys.spec.ts`)
+
+#### Scenario: A detached pass outlives its test into the next test's clock override
+- **WHEN** a test's own action kicks a detached pass (a re-triage lane
+  on a background context, reading the package clock through
+  `nowMillis`) and the test ends, or a later test overrides that clock
+- **THEN** the kicking test awaits the pass in a cleanup registered
+  after the kick, so it runs before the environment's own cleanups on
+  a green or a red, and the overriding test writes the package clock
+  only at its two quiet points (before its environment exists, and
+  restored after the environment's cleanups), moving it through an
+  atomic in between; the wait removed reds under `-race` with the two
+  tests in file order once the box is loaded (a probabilistic mutant:
+  its count is recorded in the change) (`fix-test-mechanics-batch-7`,
+  `internal/triage`)
+
 ### Requirement: Every timing bound states its margin and what it proves
 
 Every timing bound that a change adds or widens in a test SHALL state
