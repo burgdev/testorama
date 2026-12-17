@@ -190,6 +190,41 @@ fallback never swallows — pinned by `TestUIThirdPartyNotices` in
 `internal/server`). Regenerate by hand with `node
 scripts/third-party-notices.ts` from `web/` (Node 24).
 
+**The vendored viewer's notice.** The embedded Allure Awesome viewer
+(`internal/reports/vendor/awesome/` — Allure Report 3.34.1, vendored whole
+from `@allurereport/plugin-awesome@3.34.1`'s static build by the rule "the
+release that ships the app's `@allurereport/web-components` version") is a
+second embedded tree with a notice of its own. Unlike the web app's bundle,
+the viewer's Mermaid feature chunks DO carry `elkjs` 0.9.3
+(`org.eclipse.elk` — another release than the web app's), beside mermaid,
+cytoscape, katex, DOMPurify, Prism, the fonts and the rest of the release
+tag's closure. `internal/reports/vendor_licenses.yml` is the inventory —
+the tree's identity, one row per embedded library with its version from the
+release tag's lockfile, its own licence file's copyright line and a presence
+marker the bytes carry — and `go generate ./internal/reports` renders it
+into the notice the binary serves on every viewer mount beside `brand.css`
+(`…/report/awesome/third-party-notices.txt`, text/plain; the offline export
+writes the same file) and into `VENDORED.md`'s licence table: never
+hand-written. elkjs is named there under the EPL-2.0 arm of the same
+2026-12-16 ruling, distributed unmodified, its source stated. `just security
+licenses` checks the embedded tree against the inventory as the license
+gate's third leg — the tree's identity, every row's presence marker, the
+copyleft family strings and the licence identifiers against the allowlist —
+where the two gates above walk Go modules and `web/` only.
+
+**Re-vendoring the viewer** is `internal/reports/vendor/awesome/VENDORED.md`'s
+ten-step checklist, in order: the release by the rule (a components update
+without the re-vendor reds the version pin); the tarball's integrity against
+the registry; the reference report regenerated with the MATCHING `allure`
+CLI (never an older one); the shell fragments copied from
+`@allurereport/core-api`'s `static.js` (the shell mirror is compared byte
+for byte with that reference's `index.html`); the fetch contract
+re-recorded by a headless click-through; every gap the release opened in
+the data contract closed or listed; the brand binding's specificity check;
+the inventory re-made, the licence texts added and `go generate` re-run;
+the parity specs re-pinned. `dev test . ./internal/reports` pins each step,
+and `just security licenses` the last.
+
 ## Cutting a release
 
 One command prepares a release locally, one push publishes it. Changelog

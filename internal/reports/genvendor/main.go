@@ -40,7 +40,7 @@ func run(root string) error {
 	// The release's notice files, read from the vendored directory beside
 	// this package (the working directory of `go generate`).
 	src, err := reports.LoadNoticeSources(root, inv, func(name string) ([]byte, error) {
-		return os.ReadFile(filepath.Join("vendor", "awesome", filepath.FromSlash(name))) //nolint:gosec // G304: a notice file the checked-in inventory names, read by the generator the developer runs (fix-lint-gosec, R-LG-4)
+		return os.ReadFile(filepath.Join("vendor", "awesome", filepath.FromSlash(name)))
 	})
 	if err != nil {
 		return err
@@ -86,5 +86,5 @@ func writeFileIfChanged(name string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil { //nolint:gosec // G301: the package's own assets directory inside the repository (fix-lint-gosec, R-LG-3)
 		return err
 	}
-	return os.WriteFile(name, data, 0o644) //nolint:gosec // G306: a generated text file in the repository, read by the embed and by readers (fix-lint-gosec, R-LG-5)
+	return os.WriteFile(name, data, 0o644) //nolint:gosec // G306: a generated text file in the repository, read by the embed and by readers (fix-lint-gosec, R-LG-3)
 }

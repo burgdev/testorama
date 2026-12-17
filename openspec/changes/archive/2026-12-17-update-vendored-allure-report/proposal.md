@@ -329,8 +329,52 @@ A mutant that survives its pin is a finding against the pin (A9).
 - THE COMPOSED TREE'S COMPACTION (allure3#1366): adopting the oracle's
   single-child compaction moves our pixels — its own change, with its spec
   and UI review.
-- THE DASHBOARDS' TWO RULINGS RE-MEASURED ("The re-baseline rule", above):
-  a changed anatomy returns as a finding, never as a fold here.
+- THE DASHBOARDS' TWO RULINGS, RE-MEASURED AT THE RE-VENDOR ("The
+  re-baseline rule", above): the first's premise STANDS — the 3.34.1
+  Graphs' "Status dynamics" is a count stack and no bundle carries a share
+  axis; the second's anatomy CHANGED — the 3.16.0 bundle carried the
+  History block's horizontal stacked bar (`groupMode:"stacked",
+  layout:"horizontal"`, the current/timestamp labels) and the 3.34.1 bundle
+  carries none (the History tab is a list of dated items). RE-OPENED for the
+  dashboards' own change, never folded here.
+- THE BYTE-EQUAL IDENTITY HASHES (the master's ruling on D-a): the result
+  detail's `testCaseHash` and `retryHash` carry our case id under the
+  release's key names (the standing "ids" deviation); the CLI's testCaseHash
+  is md5 of the adapter's `testCaseId`, a value the reports read model does
+  not select (`test_results.test_case_id`). A store change — one column into
+  `ResultRow` — makes the hashes byte-equal to the CLI's on the corpus.
+- TITLEPATH AT INGEST (D-b): the 3.34.1 CLI groups a result that carries a
+  `titlePath` by it, before its suite labels, and its search document carries
+  it; the adapter's titlePath is not persisted at ingest (the corpus's
+  `test_conf.py` against our `test_conf` —
+  `conformanceDeviations["tree-grouping"]`). An ingest schema change.
+- THE FIVE BRAND VALUES' ALIGNMENT (D-e): the viewer mirror's theme blocks
+  differ from `web/src/styles/brand.css` in five values (light and dark
+  `--color-status-failed-bg`, light `--color-status-broken-bg`, light and
+  dark `--color-status-broken-on-bg`), all pre-existing; aligning them moves
+  the Awesome mount's solid fills — its own change, with a UI review; the
+  enumeration cell carries them as a ratchet until then.
+- THE DEFAULT CATEGORY MATCHING (D-f): the CLI's default categories (Product
+  errors / Test errors by status and message) are not projected — the
+  categories widget, the per-tab categories, the leaves' categories and
+  tree-filters' categories answer none (pre-existing at 3.16.0;
+  `conformanceDeviations["categories"]`). A feature of its own.
+- THE RIGS (pre-existing, outside this zone): `meta-tab-capture.mjs` expects
+  the demo seed's executor metadata and fails on the journey seed's
+  ci-nightly#1 (`run-meta-executor did not render`, on main's own server
+  alike), never reaching its `awesome-meta-*` cells;
+  `parity-capture.mjs`'s unknown-scan print fires on Allure's 3.34.1
+  surfaces (the ring's success-rate sentence contains "unknown tests").
+- `_typos.toml`: the CoSE layout library's name (`cose-base`,
+  `cytoscape-cose-bilkent`, `cytoscape-fcose`) in the inventory, the served
+  notice and VENDORED.md reads as fifteen findings; the fold is one
+  identifier line under `[default.extend-identifiers]` (`cose = "cose"`,
+  verified against a temporary copy of the dictionary) — outside this zone.
+- THE IMPORT LANE'S PROVENANCE LINE: `internal/importfmt/testdata/
+  allure3-report/PROVENANCE.md` says its fixtures match "the vendored
+  `@allurereport/web-awesome@3.16.0` viewer" — true when written; the
+  vendored viewer is 3.34.1 now (the import reader's file, outside this
+  zone).
 - THE IMPORT LANE'S 3.34.1 FIXTURES: a report the 3.34.1 CLI writes, as
   `importfmt` testdata, is the import reader's to add.
 - `SECURITY.md`'s scope line (the vendored viewer bundles out of scope for

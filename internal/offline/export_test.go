@@ -328,7 +328,7 @@ func TestParseI64GarbageIsZero(t *testing.T) {
 // itself and are not the list's.
 func TestExportDataFilesMatchGoldenContract(t *testing.T) {
 	t.Parallel()
-	raw, err := os.ReadFile(filepath.Join("..", "reports", "testdata", "golden-fetch-paths.json")) //nolint:gosec // G304: the test's own repository: the golden fetch contract read by its constant path
+	raw, err := os.ReadFile(filepath.Join("..", "reports", "testdata", "golden-fetch-paths.json"))
 	if err != nil {
 		t.Fatalf("golden fixture: %v", err)
 	}

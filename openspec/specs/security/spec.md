@@ -1142,6 +1142,13 @@ repository), the job SHALL emit a named `::notice::` and skip
 gracefully (report-only until the repository owner enables the
 setting); on HTTP 200 or any unexpected status, the action SHALL run
 and gate normally (`openspec fix-ci-gates-alpha`).
+ The Go-embedded static trees are the license gate's third leg.
+`just security licenses` SHALL run the vendored viewer's inventory check
+(`internal/reports/vendor/**`: the tree's identity, every row's presence
+marker and the copyleft family strings against the checked-in inventory)
+beside `go-licenses` and the pnpm allowlist. The vendored tree's notice
+SHALL be generated from that inventory and served by the binary as this
+requirement's web-build notice is.
 
 #### Scenario: New dependency in a PR
 - **WHEN** a PR adds a Go module
@@ -1162,6 +1169,12 @@ and gate normally (`openspec fix-ci-gates-alpha`).
   entry (`elkjs`, `EPL-2.0 OR GPL-3.0-or-later`, the Eclipse Public
   License text) and not the SPA shell, and a binary built without the
   bundle takes the counted skip for that pin
+
+#### Scenario: A new embedded library without a row
+- **WHEN** a re-vendor changes the vendored tree and no inventory row is
+  added for a library it embeds
+- **THEN** `just security licenses` fails on the changed tree identity, and
+  stays red until the inventory is re-made and the notice regenerated
 
 ### Requirement: Supply-chain hardening for installs
 - **npm**: installs SHALL use the frozen lockfile (already the case).

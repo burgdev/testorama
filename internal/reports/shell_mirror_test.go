@@ -30,7 +30,7 @@ const mirrorNonce = "n0nce0123" // the dictionary-admitted nonce of the other sh
 
 func TestShellMirrorsReference(t *testing.T) {
 	t.Parallel()
-	ref, err := os.ReadFile(filepath.Join("testdata", "conformance", "reference", "index.html")) //nolint:gosec // G304: the test's own committed reference: testdata/conformance/reference joined with a constant file name
+	ref, err := os.ReadFile(filepath.Join("testdata", "conformance", "reference", "index.html"))
 	if err != nil {
 		t.Fatalf("reference index.html (regenerate it with the matching allure CLI — PROVENANCE.md): %v", err)
 	}

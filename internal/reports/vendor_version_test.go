@@ -19,7 +19,7 @@ import (
 // bumped, the golden fixture left behind — two strings disagree.
 func TestVendoredVersionIsTheAppsComponentsVersion(t *testing.T) {
 	t.Parallel()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "web", "package.json")) //nolint:gosec // G304: the test's own repository: web/package.json read by its constant path (the pin's subject)
+	raw, err := os.ReadFile(filepath.Join("..", "..", "web", "package.json"))
 	if err != nil {
 		t.Fatalf("web/package.json: %v", err)
 	}
@@ -38,14 +38,14 @@ func TestVendoredVersionIsTheAppsComponentsVersion(t *testing.T) {
 	}
 
 	// The three echoes.
-	md, err := os.ReadFile(filepath.Join("..", "reports", "vendor", "awesome", "VENDORED.md")) //nolint:gosec // G304: the test's own repository: VENDORED.md read by its constant path
+	md, err := os.ReadFile(filepath.Join("..", "reports", "vendor", "awesome", "VENDORED.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(md), reports.VendoredVersion) {
 		t.Errorf("VENDORED.md does not name the vendored version %s", reports.VendoredVersion)
 	}
-	golden, err := os.ReadFile(filepath.Join("..", "reports", "testdata", "golden-fetch-paths.json")) //nolint:gosec // G304: the test's own repository: the golden fetch contract read by its constant path
+	golden, err := os.ReadFile(filepath.Join("..", "reports", "testdata", "golden-fetch-paths.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

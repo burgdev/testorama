@@ -1215,6 +1215,11 @@ the vendored oracle (`@allurereport/web-awesome` 3.16.0) carries no 100% stacked
 the house tooltips
 print the share alone, in the pie's grammar (the richText ruling: canvas text is no HTML
 sink and the names are data).
+ The version named in the ruling is the one MEASURED (the vendored version
+of the day). The vendored version follows the rule in web-ui-reports'
+Embedded Allure viewer requirement. Every re-vendor re-measures the ruling
+against the new oracle; an oracle that then carries the form re-opens the
+ruling, never silently.
 
 #### Scenario: A leveled counts bar at 11 of 120
 
@@ -1240,6 +1245,11 @@ sink and the names are data).
 ### Requirement: The horizontal bars tooltip is the vertical bars' tooltip
 
 A chart in the Horizontal bars form SHALL carry the tooltip its vertical bar form carries for the same data, from the same builder line: a counts plot's built tooltip (rich text, confined, the category's name over each series with a segment on the row: its marker dot and its count in the surface's unit, the series name where the legend pages), and a trend's axis tooltip. A pointer resting on a horizontal bar SHALL paint that tooltip. RULING (hard rule 6): the vendored Allure report (@allurereport/web-awesome 3.16.0) draws one horizontal stacked status bar per report state in its History block (layout "horizontal", stacked, no legend, the index named current or the history timestamp); the board's Horizontal bars form is another surface — every family's vertical form transposed — and its tooltip is the vertical form's by construction: a recorded difference from the oracle's history bar, never silent drift.
+ The version named in the ruling is the one MEASURED (the vendored version
+of the day). The vendored version follows the rule in web-ui-reports'
+Embedded Allure viewer requirement. Every re-vendor re-measures the ruling's
+anatomy against the new oracle; a changed anatomy re-opens the ruling,
+never silently.
 
 #### Scenario: A counts bar read flat and sideways
 

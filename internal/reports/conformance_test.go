@@ -682,19 +682,6 @@ func statEqual(a, b any) bool {
 	return true
 }
 
-func groupsByName(t *testing.T, tree map[string]any) map[string]map[string]any {
-	t.Helper()
-	out := map[string]map[string]any{}
-	byID, _ := tree["groupsById"].(map[string]any)
-	for _, g := range byID {
-		m, _ := g.(map[string]any)
-		if m != nil {
-			out[fmt.Sprint(m["name"])] = m
-		}
-	}
-	return out
-}
-
 func leavesByName(t *testing.T, tree map[string]any) map[string]map[string]any {
 	t.Helper()
 	out := map[string]map[string]any{}

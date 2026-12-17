@@ -151,7 +151,7 @@ func TestVendoredNoticeIsGenerated(t *testing.T) {
 	}
 
 	// VENDORED.md's delimited block.
-	md, err := os.ReadFile(filepath.Join("vendor", "awesome", "VENDORED.md")) //nolint:gosec // G304: the test's own repository file read by its constant path (fix-lint-gosec, R-LG-4)
+	md, err := os.ReadFile(filepath.Join("vendor", "awesome", "VENDORED.md"))
 	if err != nil {
 		t.Fatal(err)
 	}

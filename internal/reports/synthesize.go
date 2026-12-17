@@ -2,7 +2,7 @@ package reports
 
 import (
 	"context"
-	"crypto/md5"
+	"crypto/md5" //nolint:gosec // G501: not a trust decision: the release's own identity hash (core-api's calculateParametersHash, an md5 of the canonical parameter string) that the viewer addresses env-group files by; it must equal the CLI's and protects nothing (update-vendored-allure-report, design §6)
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -939,9 +939,7 @@ func (s *Snapshot) tree() map[string]any {
 		leaf.Retry = leaf.RetriesCount > 0
 		// The release's optional leaf keys (3.20.1 parameters in the tree,
 		// 3.18.0 the severity filter, 3.16.1 the resolution status).
-		for _, v := range leafParameterValues(parseParams(r.Parameters)) {
-			leaf.Parameters = append(leaf.Parameters, v)
-		}
+		leaf.Parameters = append(leaf.Parameters, leafParameterValues(parseParams(r.Parameters))...)
 		if sev := r.Label(severityLabelName); sev != "" {
 			leaf.Severity = sev
 		}
@@ -1265,7 +1263,7 @@ func hasRetriesStatusChange(current string, attemptStatuses []string) bool {
 }
 
 func md5Hex(s string) string {
-	sum := md5.Sum([]byte(s))
+	sum := md5.Sum([]byte(s)) //nolint:gosec // G401: the same identity hash, never a credential or a signature: the release's parametersHash, mirrored so the viewer's env-group address resolves (update-vendored-allure-report, design §6)
 	return hex.EncodeToString(sum[:])
 }
 

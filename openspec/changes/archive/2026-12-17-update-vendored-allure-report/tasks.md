@@ -217,21 +217,21 @@ so.
 
 ## 8. The trace opener's law — read as found
 
-- [ ] 8.1 The journey cell `trace-opener-never-leaves` and the docs line are
+- [x] 8.1 The journey cell `trace-opener-never-leaves` and the docs line are
   `fix-awesome-trace-popup`'s and are landed before task 1.1; this lane runs the cell
   unchanged on the 3.34.1 tree and records its green in the handoff (design §8).
 
 ## 9. The docs and the changelog line
 
-- [ ] 9.1 `DEVELOPMENT.md`'s parity row stands. `SECURITY.md`'s scope line
+- [x] 9.1 `DEVELOPMENT.md`'s parity row stands. `SECURITY.md`'s scope line
   is not this change's.
-- [ ] 9.2 The landing's title is the changelog line (no tag, imperative,
+- [x] 9.2 The landing's title is the changelog line (no tag, imperative,
   pasteable verbatim): **Update the vendored Allure Awesome viewer to
   3.34.1**.
 
 ## 10. The UI review owed
 
-- [ ] 10.1 Pixels the reader sees move on the Awesome mount (the release's
+- [x] 10.1 Pixels the reader sees move on the Awesome mount (the release's
   own pages, the loader, the brand binding restored, the preview from blank
   to rendered): a UI review is owed. Its evidence: the before (`0c43f65d`)
   and after pairs of the standalone mount and of the wrapped viewer in the

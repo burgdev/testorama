@@ -260,7 +260,7 @@ status bar.
 THE RULE: the viewer's `brand.css` wins by SPECIFICITY, order-independent — EVERY rule of it whose
 selector is the package's own at equal specificity selects one step above it: the plain `:root`
 blocks → `html:root`; the theme blocks → `html:root:not(…)` / `html:root[data-theme='dark']`; the
-two-attribute chip seam rules → `:root[class*=…][class*=…]`; the single-attribute tree status bar
+two-attribute chip seam rules → `:root [class*=…][class*=…]` (the descendant form — a space after `:root`: `:root[class*=…]` would ask the root element to carry the classes and could never match, as the P5 browser cell measured); the single-attribute tree status bar
 rule (the 12 px lift — the package's own block at (0,1,0) lands later and won at 3.34.1: 11 px
 measured) → `:root [class*=…]`. THE ENUMERATION IS PINNED, not entrusted: a spec cell lists every
 rule of the mirror that is NOT raised, each with its reason (no package rule declares a property it
