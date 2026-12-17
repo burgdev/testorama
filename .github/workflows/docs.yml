@@ -1,0 +1,99 @@
+# Docs deploy (openspec: add-docs-deploy) — the docs site tracks `main`,
+# as the edge images do: a push to `main` deploys the docs built from that
+# commit. No path filter: the docs embed the CLI help and the API spec
+# generated from the code, so any commit can move them.
+# `workflow_dispatch` re-deploys the ref it is given.
+#
+# The build is release.yml's docs chain, not a copy of it: ONE recipe,
+# `just docs build`, called by both workflows (the docs site's private
+# install, the generated pages, the versions check, the strict build, the
+# explorer assets); a red build never reaches the upload. A stable
+# release's own deploy stays in release.yml as it is — the same site,
+# built from its tag, run after its CI, so after the `main` push that
+# carried the release commit has deployed: it wins by ordering. A
+# pre-release never deploys (release.yml's gate is unchanged).
+name: docs
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# One deploy at a time, and a deploy in flight is never cancelled: a new
+# run waits for it (a publishing run is never cancelled — release.yml's
+# rule; `pages` is the group of GitHub's own starter Pages workflow).
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  docs:
+    name: docs
+    runs-on: ubuntu-latest
+    # ci.yaml's ci-checks runs a superset of this chain (fmt, lint, sqlc,
+    # two Go builds, the docs build) in ~2m20s warm on the same runner
+    # class; 30m bounds the cold install, the build, the upload and the
+    # deploy (never the 360m default).
+    timeout-minutes: 30
+    permissions:
+      contents: read # checkout
+      pages: write # official-pages deployment (docs site)
+      id-token: write # official-pages deployment token
+    env:
+      # The strict build peaks at ~3.0 GiB RSS (`docusaurus build` over
+      # the 778-page API reference, measured); ci.yaml's ci-checks, where
+      # this chain runs on CI, gives Node the same head room — the 7 GiB
+      # runner's default cap is below that peak.
+      NODE_OPTIONS: '--max-old-space-size=4096'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # `just docs build` runs `go build` too: the CLI reference pages are
+      # captured from a freshly built binary (_docs-cli) — the pinned
+      # toolchain, as every job that runs Go has it.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          # zizmor cache-poisoning: this workflow publishes (GitHub Pages
+          # docs) — no cache a PR run could poison
+          cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          # zizmor cache-poisoning: this workflow publishes (GitHub Pages
+          # docs) — disable the package-manager cache rather than trust a
+          # shared store
+          package-manager-cache: false
+      - name: Install just
+        run: >-
+          curl -fsSL
+          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          | sudo tar xz -C /usr/local/bin just
+      # The chain release.yml's docs job runs: `just docs build` installs
+      # the docs site's own node_modules when missing (_docs-install),
+      # materializes the generated trees (changelog pages, schema copies,
+      # the OpenAPI reference from the spec, the capture registry), then
+      # the strict build fails on missing includes/snippets, broken links,
+      # registry drift (docs-versions-check) and the explorer assets — a
+      # red build never reaches the upload below.
+      - name: Build docs (strict Docusaurus build)
+        run: just docs build
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: docs-site/build
+      - id: deployment
+        # v5.0.1
+        uses: >-
+          actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
