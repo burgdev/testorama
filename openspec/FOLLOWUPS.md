@@ -39118,3 +39118,59 @@ R5 the export's single layer (the queued export-attachments item must carry it);
 owner-confirmed (O1). THE OWNER's QUESTIONS: O1 keep the trace opener blocked, or add an operator opt-in? O2 confirm the HTML preview as a
 recorded difference and our success rate staying? O3 accept two success rates until the rule is revisited? LANES: the Opus lane archived
 at its ledgered verdict; Sonnet's half running.
+
+## Beat (07:49, Dec 17): THE THIRD TRAIN CONFIRMED BY SONNET TOO (every mutant red at its pin; three gaps in pins, none a product defect); THE TRAIN CLOSED; PAGES ENABLED BY THE OWNER AND ITS TEST OPENED (`add-docs-deploy`); TODAY's MICRO OPENED
+
+THE A19 SONNET CONFIRMATION of the third train (record `train-confirmation-1217-sonnet.md`): CONFIRMED. THE HEALTH CHECK: the three
+packages whole green; eight mutants red at their pins with md5 restored. THE POPUP GUARD: `internal/reports` whole green; both cells
+five times each; M1 to M6 and M2b red on their lines (M5 by design on the Go pins); THE TRAILING DOT measured in Node
+(`new URL('https://trace.playwright.dev./').hostname` keeps the dot; the guard does not refuse it) and RULED UNREACHABLE for the
+hand-off: the vendored trace action opens `("", "_blank")` FIRST (refused) and needs that returned window to write the loader and post
+the blob; the host is a constant in the entry bundle; the only data-driven open is the chart bar's, with `noopener`, which cannot be
+written or posted to. BATCH 7: the pane-keys file 8 of 8; the triage family `-race -count=10` green; the hold with the wait 8 of 8 and
+without it two red. THE VIEWER MOVE: the reference regenerated with `allure@3.34.1` in a non-git dir; its `index.html` equal to the
+committed one modulo the per-run values; the CLI's 39 static files byte-equal to the vendored tree's; the notice served at both mounts
+(200, text/plain, the EPL-2.0 text, `elkjs` 0.9.3) with both source URLs fetched and resolving; the golden exactly the five keys and the
+omitted `allureId`; the dated snapshot exactly one line. THREE GAPS IN PINS, none blocking: (1) the licence gate's third leg runs only
+the inventory and tree-identity pins, so a removed row or an altered licence text keeps the GATE green while the suite's
+`TestVendoredNoticeIsGenerated` reds in CI (a pin against its own prose); (2) a dropped nested option key survives every pin (the code
+review's N1 confirmed); (3) the probe's budget break unpinned. `dev lint` 0 issues. THE TRAIN thereby CLOSED (PR #18 to #21 confirmed
+by both halves); the lanes `115a7176` and `3cafec8f` archived at their ledgered verdicts. THE OWNER (Dec 17, verbatim): the owner wrote
+"I changed pages settings to workflow, test it ..". READ: Pages enabled on the repository (build_type `workflow`, HTTPS enforced, the
+`github-pages` environment created by GitHub); the address answers "Site not found" because no deployment ever ran (the only deploy job
+is the release workflow's, stable-only). THE MASTER's TEST: the micro `add-docs-deploy` (lane `4ea8e0f7`): a `docs.yml` workflow
+deploying the docs from every push to `main` and on dispatch, its steps REUSED from the release job through one recipe; the ruling
+recorded as the owner's by their words (the site tracks `main`; stable releases keep deploying from their tag; pre-releases never); the
+landing dispatches it and the first green deployment is the test. TODAY's MICRO `fix-micro-2026-12-17` (lane `cc254959`): Sonnet's
+three pins and Opus's four docs items (the health-check TLS facts; the result document's five keys in the OpenAPI schema with the dated
+snapshot recut; `upgrade.md`'s port line; the guard's header comment on the exact host and `document.open`). LANES: `4ea8e0f7`,
+`cc254959` running; none parked. `main` `56cd3024` (its own CI running); no pull requests open; the nightly still not fired.
+
+## Beat (08:58, Dec 17): THE DOCS SITE IS LIVE (PR #22, `main` `4272da5c`; the first deployment green; six pages and the assets answering): THE OWNER's PAGES TEST PASSES
+
+THE MICRO `add-docs-deploy` (lane `4ea8e0f7`, tip `f6d46e23`): `.github/workflows/docs.yml`: `on: push` to `main` (no path filter) and
+`workflow_dispatch`; `concurrency: group: pages, cancel-in-progress: false`; the job `docs` with the release job's permissions
+(`contents: read`, `pages: write`, `id-token: write`), the `github-pages` environment, `timeout-minutes: 30`; the steps: checkout
+(`persist-credentials: false`), setup-go, pnpm, setup-node, `Install just`, `just docs build` (the SAME recipe `release.yml`'s docs job
+calls: `_docs-build`: the private install, the generated pages, the versions check, the strict build, the explorer assets check: no step
+duplicated), `upload-pages-artifact`, `deploy-pages`; every action pin the hash the other workflows use (the review checked each by the
+GitHub API); the delta `ci-release :: Tag-triggered release automation`: a pure insertion (the docs site tracks `main` as the edge image
+does; a push to `main` deploys the docs built from that commit; a pre-release deploys no docs; a stable release's own deploy stays and
+wins by ordering); `DEVELOPMENT.md`: the main-push deploy beside the edge images, the Pages setup item done. THE REVIEW (`51372277`,
+GLM-5.4): APPROVED-WITH-FOLDS: F1 the inserted law as single-law sentences (every sentence exactly one SHALL), F2 one wording; the pins
+table (checkout v7.0.1 at thirty uses one hash; the two Pages actions at the release job's hashes); `persist-credentials: false` right by
+the deploy action's contract (the OIDC token and the `pages: write` token, never the checkout's credentials); THE CONCURRENCY, precisely:
+one running deploy never cancelled and one pending in the group (a third arrival replaces the pending one); a release's deploy is in its
+own group (`release-<event>-<tag>`), kept apart by time: "wins by ordering" is honest, "neither cancels the other" holds: QUEUED (N1: a
+shared group if the owner wants a strict order); `just docs build` takes no compile slot in CI as on the box (its own flock); the reuse
+diff: four deliberate differences, all right (the Go setup the chain's CLI docs need; the install inside the chain, proved on a cold
+clone; the 30-minute timeout; the Node memory the other workflows set); M1 (a stray dated artifact) red in the versions check with the
+built `index.html` untouched; `zizmor --pedantic`: no findings. THE MASTER's LANDING: the folds applied (`ad9542d3`, the reviewer's
+assembler kept), gates green; `main` merged; archived `e62059cb`; PR #22 (labels `type:docs`, `type:tooling`): `ci`, `dogfood`,
+`security` green, `docker` and `build` skipped; MERGED as `4272da5c`; the lanes `4ea8e0f7` and `51372277` archived. THE TEST (the
+owner's "I changed pages settings to workflow, test it .."): the push to `main` ran the `docs` workflow for the first time (run
+`50004853369`, 07:54 UTC): the job green in under five minutes; `https://burgdev.github.io/testorama/` HTTP 200 ("Self-hosted test
+results | Testorama"); `/docs`, `/guides/`, `/concepts`, `/developers/api`, `/api/testorama-api`, `/api-reference/` each 200 with its
+title; the stylesheet and the two scripts 200; HTTPS enforced; the README's Documentation link resolves. THE SITE THEREFORE LIVE from
+`main` `4272da5c`, the edge docs as the edge images. `main`'s own CI on `4272da5c` running; no pull requests open; the micro
+`fix-micro-2026-12-17` in review (`3a05e609`).
