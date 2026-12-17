@@ -94,9 +94,11 @@ script name, every stylesheet name and the page's stylesheet link; every
 asset the built page or a chunk names exists. THE PIN: a unit spec builds
 a small project through the real plugin — the same assertions, plus the
 guard below. THE CONSEQUENCES, measured and stated in `design.md` §4:
-the banner is the SECOND line of an entry chunk (Vite's module-preload
-helper is prepended there after the hash — standing Vite behaviour, now
-ahead of the banner) and the first line of every other asset; under
+the banner is the SECOND line of every chunk that dynamically imports
+chunks — five on the build of 2026-12-18, the entry among them: Vite's
+module-preload helper is prepended there after the hash, standing Vite
+behaviour, now ahead of the banner — and the first line of every other
+asset; under
 source maps a `null` map from the hook shifts every mapping by one line
 SILENTLY (0 warnings), so the plugin refuses a build with
 `build.sourcemap` on by name — the setting stays off, now guarded.
@@ -131,8 +133,9 @@ SILENTLY (0 warnings), so the plugin refuses a build with
 - **No pixel moves**: `web/src` is untouched (an empty diff under it is
   the A18 proof; no UI review is owed). The built bytes change in two
   ways, neither visible: EVERY asset's hashed name changes once at this
-  landing (the hash input grew by the banner line), and an entry chunk
-  begins with Vite's helper line where it began with the banner.
+  landing (the hash input grew by the banner line), and the five chunks
+  that dynamically import chunks begin with Vite's helper line where
+  they began with the banner.
 
 ## Queued (returned to the master, not absorbed — A16)
 

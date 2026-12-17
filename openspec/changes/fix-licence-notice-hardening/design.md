@@ -138,12 +138,17 @@ c. **Source maps.** Rollup does not push a `null` map to a chunk's
    `magic-string`, not a direct dependency — the "Need" criterion says
    no; the day source maps are wanted, that change gives the hook a map
    and drops the guard.
-d. **The entry chunk.** `vite:build-import-analysis` prepends the
-   module-preload helper (`const __vite__mapDeps=…;`) to an entry chunk
-   in `generateBundle` — after every hook of ours and after the hash.
-   Probe: the entry chunk begins with the helper line and the banner is
-   its second line; every other script and every stylesheet begins with
-   the banner. The letter says "a one-line banner on every built
+d. **The helper's chunks.** `vite:build-import-analysis` prepends the
+   module-preload helper (`const __vite__mapDeps=…;`) in
+   `generateBundle` — after every hook of ours and after the hash — to
+   EVERY chunk whose dynamic imports carry file deps (`if
+   (fileDeps.length > 0) s.prepend(…)`): five on the build of 2026-12-18
+   (the entry, 195 deps in a 7,097-byte line; `SettingsView`, 1,522;
+   `TestRunReportView`, 562; `LoginView`, `ComposedResultDetail`, 192
+   each). There the banner is the second line; every other script (112
+   of 117) and every stylesheet begins with it. Probe: the entry chunk
+   begins with the helper line and the banner is its second line. The
+   letter says "a one-line banner on every built
    JavaScript and CSS asset"; it never said first. P1 pins "exactly once,
    ahead of the application's own code". The helper's own bytes were
    never in the entry chunk's hash (standing Vite behaviour, not this
@@ -153,7 +158,8 @@ e. **CSS assets.** `vite:css-post` (a normal-order plugin) emits each
    and minification, and Rollup fixes an asset's hashed name from its
    source at that moment (`FileEmitter.setAssetSource` →
    `generateAssetFileName`); a second source for an emitted asset is
-   refused ("Asset source already set"). No hook can add the banner to
+   refused (Rollup 4.67.4: "Unable to set the source for asset …,
+   source already set."). No hook can add the banner to
    a stylesheet before its hash by touching the asset; the re-emission
    in `generateBundle` is the cure, and it must come before Vite's
    name-consuming hooks (it does: §3, the plugin stays a normal one).
@@ -178,8 +184,10 @@ h. **The build log.** The plugin's line keeps its counts and gains the
 **G1 — the gate's pin (a Go test; recommended home `cmd/devtool`, whose
 tests already read the justfile as text and run repository scripts
 directly).** It reads the pnpm leg AS SHIPPED — the recipe's Python
-block cut from the justfile between its two anchor lines (a moved or
-re-indented block reds the pin by name: fail-closed) — and runs it on
+block cut from the justfile between its two anchor lines (the anchors
+not found reds the pin by name: fail-closed; the block is dedented as
+`just` hands it to Python, so a uniform re-indentation changes nothing)
+— and runs it on
 inventories in pnpm's own JSON shape:
 
 - the real shape greens: `elkjs` under `EPL-2.0 OR GPL-3.0-or-later`,
@@ -209,8 +217,9 @@ entry left in the bundle (a second, bannerless stylesheet).
 **P2 — the hash covers it.** Built twice with the same banner: every
 script and stylesheet name identical. Built with an edited banner (the
 plugin's `url` option): every script name AND every stylesheet name
-different, the page's stylesheet link included. Mutants: M2 (stylesheet
-names do not move); M6 the hook moved back to a post-write rewrite — P1
+different, the page's stylesheet link included. Mutants: M1 (the banner
+stripped: script names do not move); M2 (stylesheet names do not move);
+M6 the hook moved back to a post-write rewrite — P1
 stays green and P2 reds, which is why P2 is the pin that matters.
 
 **P3 — references resolve.** Every `assets/<name>` the built
@@ -218,16 +227,21 @@ stays green and P2 reds, which is why P2 is the pin that matters.
 stylesheets re-emitted but the chunk metadata not re-pointed (the page
 names a deleted file).
 
-**P4 — the guard.** A build with `sourcemap: true` is refused by name
-and writes nothing. Mutant: M5 the guard removed.
+**P4 — the guard.** A build with `sourcemap: true` and one with
+`sourcemap: 'inline'` are each refused by name and write nothing (Rollup
+collapses a map for every truthy setting — `true`, `'inline'`,
+`'hidden'`; the inline map shifted silently too: measured). Mutant: M5
+the guard removed (the `'inline'` build is the leg a guard written
+`=== true` lets through).
 
 **P5 — the Go pin, unchanged.** `TestUIThirdPartyNotices` green on the
 built binary: the file at its URL, `no-cache`, `nosniff`, text/plain.
 
 The cells of `thirdPartyNotices.spec.ts` that state facts still true
-(the per-package rendering, the preamble, the installed tree, the file's
-writing) stay as they are; the two whose subject was the post-build
-rewrite are replaced by P1–P4 above — stated in the proposal, for the
+(the per-package rendering, the preamble, the installed tree) stay as
+they are; the three that carry the post-build rewrite — the two
+`bannerAssets` cells and the `generate` cell's banner half — are
+replaced or re-pointed by P1–P4 above — stated in the proposal, for the
 reviewer.
 
 ## 6. The notice file's serving law (restated truly)
@@ -239,8 +253,10 @@ suffix allowlist (`text/plain; charset=utf-8` for `.txt`),
 `public, max-age=31536000, immutable` under `assets/`, `no-cache`
 everywhere else. No `ETag` and no `Last-Modified` are set on this plane.
 So the notice file — an unhashed name — is stored but revalidated on
-every use, and each revalidation is a full request: a reader always
-receives the current text. That is the contract for every unhashed
+every use, and each revalidation is a full request (597,639 bytes on
+the build of 2026-12-18; nothing in the application requests the URL —
+it is fetched when a reader opens it): a reader always receives the
+current text. That is the contract for every unhashed
 bundle file (the shell too), and it is the law here. A hashed name is
 not owed: the URL is a published contract (the banner names it, the
 notice's preamble quotes the banner, `NOTICES_URL` and the Go pin hold
@@ -280,12 +296,19 @@ true for the bannered assets.
   order of Vite's hooks (declared types; measured in 7.3.8), and on the
   plugin staying a normal one (§3's trap). A Vite upgrade that moves
   either reds P3 (a dangling reference) and the landing's web gates and
-  journey battery read the built app.
+  journey battery read the built app. The stylesheet half covers
+  `build.cssCodeSplit`'s default (a stylesheet per chunk, emitted as an
+  asset before this hook): a single-bundle stylesheet (`false`) or
+  `build.lib`'s inlined CSS is emitted by `vite:css-post`'s own
+  `generateBundle`, after this hook, and would carry no banner — no
+  configuration this repository builds.
 - R3 — every asset's name changes once at this landing, by construction;
   the demo is rebuilt after it (the master's step). No pixel moves.
-- R4 — the banner is the second line of an entry chunk: within the
-  first two hundred bytes, a whole line, ahead of the application's
-  code. The letter's word is "banner", not "first".
+- R4 — the banner is the second line of the five helper-carrying chunks
+  (7,098 bytes into the entry chunk; 193 to 1,523 into the other four):
+  a whole line, ahead of the application's code, and the first line of
+  every other script and stylesheet. The letter's word is "banner", not
+  "first".
 - R5 — the gate's pin needs python3 where Go tests run; counted skip by
   name where it is absent; the gate itself needs python3 already.
 

@@ -47,8 +47,10 @@ stays byte-identical (the A18 proof in 5.2).
 - [ ] 2.3 `dev web build` green; the plugin's line read back (117 chunks
   and 85 stylesheets at the last build — any difference named with its
   file); a grep over the built `dist/assets`: every `.js`/`.css` carries
-  the banner exactly once (202 files), the entry chunk's first two lines
-  are Vite's helper then the banner, the fonts and `index.html` carry
+  the banner exactly once (202 files), the five chunks that dynamically
+  import chunks (the entry among them) begin with Vite's helper and carry
+  the banner second, every other script and stylesheet begins with it,
+  the fonts and `index.html` carry
   none, no `.map` written.
 - [ ] 2.4 The landing's own consequence, recorded: every asset's hashed
   name differs from the previous build's (three before/after names in
@@ -69,11 +71,15 @@ stays byte-identical (the A18 proof in 5.2).
   ahead of the application's code (P1); names stable across two builds
   with one text and moved by an edited one, scripts and stylesheets and
   the page's link (P2); every named asset exists (P3); source maps on
-  refused by name, nothing written (P4). The two cells whose subject was
-  the post-build rewrite are replaced by these; every other cell stands.
-- [ ] 3.3 The mutants by mutation (M1–M6, design §5), each reds its pin
-  and the pin alone; the six red lines recorded in the handoff (A9: the
-  reviewer re-runs them).
+  (`true` and `'inline'`) refused by name, nothing written (P4). The
+  three cells that carry the post-build rewrite — the two `bannerAssets`
+  cells and the `generate` cell's banner half (`bannered`, `skipped`, the
+  bannered `x.js`) — are replaced by these or re-pointed to `file`,
+  `packages` and `bytes`; every other cell stands.
+- [ ] 3.3 The mutants by mutation (M1–M6, design §5), each reds the pins
+  design §5 names for it and no other — M1 and M2 red P1 AND P2, M3 P3,
+  M4 P1, M5 P4, M6 P2 alone; the six mutants' red lines recorded in the
+  handoff (A9: the reviewer re-runs them).
 
 ## 4. The docs (they ship with the change)
 
