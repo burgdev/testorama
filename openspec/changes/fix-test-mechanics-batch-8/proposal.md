@@ -125,10 +125,10 @@ in file order after it a clock writer, `TestParkSweepRecoversAndBounds`
 
 | the run | the reading | the log |
 |---|---|---|
-| the whole package once, `-race -v`, the drain aboard | `ok … 375.846s`, exit 0, no report, no `--- FAIL`; 428 top-level tests (581 with their subtests) | `60-item1-whole-package-race-once-v.log` |
+| the whole package once, `-race -v`, the drain aboard | `ok … 375.846s`, exit 0, no report, no `--- FAIL`; 429 top-level tests (581 with their subtests) | `60-item1-whole-package-race-once-v.log` |
 | the batch-7 pair, `-count=20` | `ok … 18.520s`, no report | `62-item1-batch7-pair-race-count20.log` |
 | the planted-lane cells, the merge cell and four of the 26, `-v` | `ok … 22.530s`; the two planted-lane cells end at once (no 12.5 s wait: their release runs first) | `63-item1-focused-final-bound.log` |
-| THE HOLD (400 ms at the pass's top) × the drain PRESENT, the pair, `-count=10 -v` | **green, 10 of 10** (`ok … 16.766s`); the drain's record 258.3 to 269.6 ms, 6 to 7 checks, each iteration | `45-item1-pair-hold400-top-drain-PRESENT-count10.log` |
+| THE HOLD (400 ms at the pass's top) × the drain PRESENT, the pair, `-count=10 -v` | **green, 10 of 10** (`ok … 16.766s`); the drain's record 258.3 to 269.6 ms, 26 to 27 checks, each iteration | `45-item1-pair-hold400-top-drain-PRESENT-count10.log` |
 | THE HOLD × the drain REMOVED (the three registrations deleted), TEN PROCESSES of the pair | **7 of 10 red**, each `WARNING: DATA RACE`, `--- FAIL: TestParkSweepRecoversAndBounds` | `43-`, `49-1-` to `49-10-` (`.x10.summary`) |
 
 The mutant's report is CI's race whole: `Read at … nowMillis()` ←
@@ -326,11 +326,12 @@ absent certificate pair: the error carries `invalid listen address
 
 ## Impact
 
-- **Zone (8 test files + the change's own files)**:
+- **Zone (10 test files + the change's own files)**:
   `internal/triage/matcher_test.go`, `internal/triage/consumer_test.go`,
   `internal/triage/defects_test.go`, `internal/triage/ingest_stamp_test.go`,
   `internal/triage/retriage_start_race_test.go`,
   `internal/triage/park_test.go`, `internal/triage/fingerprint_hook_test.go`,
+  `internal/triage/retriage_wait_pin_test.go` (a doc comment's four lines),
   `cmd/testorama/tus_e2e_test.go`, `internal/healthcheck/healthcheck_test.go`,
   `openspec/changes/fix-test-mechanics-batch-8/{proposal.md,tasks.md,specs/test-strategy/spec.md,specs/ci-release/spec.md}`.
 - **Production behaviour**: none changes.

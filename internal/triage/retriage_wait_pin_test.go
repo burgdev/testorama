@@ -15,8 +15,8 @@ package triage
 // omits the wait has no oracle here; open question 12's whole case).
 // Since fix-test-mechanics-batch-8 that gap is closed one level up: the
 // environment's drain (drainRetriageLanes, registered by the env
-// constructors before their database close) covers every kicker at its
-// test's end, and the caller's own wait is the mid-body form.
+// constructors to run before their database closes) covers every kicker
+// at its test's end, and the caller's own wait is the mid-body form.
 //
 // THE RULES (the review's ruling), each failure naming its file and
 // line. The first pin looked for a CONTAINED comparison

@@ -198,8 +198,9 @@ var retriageDrainBound = wait.Bound{
 // drainRetriageLanes waits for every re-triage lane of the service to go
 // idle (fix-test-mechanics-batch-8, item 1: the class behind batch 7's
 // clock race). THE ENVIRONMENT'S DRAIN, the package's one definition of
-// the lane-idle fact: a confirm's members pass and a pattern save's
-// convergence pass run on a goroutine detached from the request
+// the lane-idle fact: a confirm's pass — the members pass a fingerprint
+// confirm starts, or the full pass a category confirm starts — runs on
+// a goroutine detached from the request
 // (kickReTriageLane's `go`, on a context nothing cancels; Service.Close
 // closes the JS runtime alone — the lane's directive names the shutdown
 // gap), so a test that kicks one and ends leaks it past its own end into
