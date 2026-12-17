@@ -540,8 +540,9 @@ cross-compile natively via `GOARCH=${TARGETARCH:-amd64}` (with
 layers so `go mod download` runs once per build), the built web SPA
 bundle (`web/dist`) SHALL remain arch-independent with zero native
 binaries, and every final stage — the two server images on
-`distroless/static-debian13:nonroot`, the UI image on the multi-arch
-`nginxinc/nginx-unprivileged:1.30-alpine`, each pinned by its
+`distroless/static-debian13:nonroot`, the UI image on the newest numbered
+minor line of `nginxinc/nginx-unprivileged` (today `1.31-alpine`, nginx's
+mainline), each pinned by its
 multi-arch index digest — SHALL remain on the target platform with zero
 `RUN` instructions (base pull, `COPY` and image metadata — `LABEL`,
 `USER`, `EXPOSE`, `HEALTHCHECK` — only, including `COPY --chmod=0755`
@@ -605,7 +606,7 @@ GitHub Actions default: `timeout-minutes: 45` on `.github/workflows/docker.yml`'
   via `GOARCH=${TARGETARCH:-amd64}`), the `linux/arm64` OCI manifests
   record `architecture: arm64` carrying genuine `ARM aarch64` static Go
   binaries (and the `linux/arm64/v8`
-  `nginxinc/nginx-unprivileged:1.30-alpine` base for the UI image), and each CI docker job enforces its explicit
+  `nginxinc/nginx-unprivileged:1.31-alpine` base for the UI image), and each CI docker job enforces its explicit
   `timeout-minutes` bound (`45m` PR build-only, `50m` edge and release
   push) so any emulation regression or registry hang fails red well
   below the 360-minute default
