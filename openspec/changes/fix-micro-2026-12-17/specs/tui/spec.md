@@ -22,5 +22,5 @@ viewer consumes them).
   `environmentHash` and `retriesStatusChange` with their types and their
   meaning — Testorama's own ids and hashes under the release's names,
   `testCaseHash` being the case id and not Allure's md5 — and states that an
-  empty `testCase.allureId` is omitted; the dated snapshot equals the
-  canonical document
+  empty `testCase.allureId` is omitted
+- **AND** the dated docs snapshot equals the canonical document

@@ -106,9 +106,13 @@ under a 500 ms budget, three times under `-race`).
 **The mutant**: the break dropped (`i > 0 &&` → `i < 0 &&`) — red: "the second
 loopback was asked after the budget was spent: 1 request(s)".
 
-**The letter**: unchanged — the ci-release "Container image" requirement's
-wildcard clause ("the second candidate is asked only while budget remains")
-gains the pin it lacked.
+**The letter**: no delta. The main spec's wildcard paragraph (ci-release,
+"Container image") carries the candidates' order and not the budget; the
+sentence the pin enforces — "the second loopback is asked only while budget
+remains" — lives in the archived design of `fix-healthcheck-names-and-roles`
+(§4, The budget) and in `Check`'s doc comment. That missing letter is
+returned to the queue below (the review's correction: the first text cited
+that clause as the main spec's).
 
 ### 4. The health-check section gains the TLS facts (`docs-site/docs/self-hosting/monitoring.md`)
 
@@ -121,14 +125,16 @@ absent."
 
 **What changes**: one paragraph after the wildcard/TLS sentence: the probe
 trusts the server's OWN certificate file (`server.tls.cert_file`), read afresh
-at every probe — a pass proves the listener is up and speaks TLS with the
-server's key, not that clients will trust the certificate or its hostname; an
-expired certificate, or one rotated on disk without a restart, reads
-`(unhealthy)` (the server loads its certificate at boot — `newTLSListener`'s
-static pair, `internal/commands/full/serve.go`: no reload); restart the server
-with the rotation; Kubernetes' own probe reads no certificate file and, over
-TLS, its `httpGet` needs `scheme: HTTPS`. One comment line in the Kubernetes
-block says the same.
+at every probe — a pass proves the listener is up and speaks TLS under a
+certificate the file trusts, not that clients will trust the certificate or
+its hostname; an expired certificate, or a self-signed pair rotated on disk
+without a restart, reads `(unhealthy)` (the server loads its certificate at
+boot — `newTLSListener`'s static pair, `internal/commands/full/serve.go`: no
+reload), while a leaf re-issued under the same CA chain stays `(healthy)`,
+the new file still trusting the old leaf (the review's fold); restart the
+server with every rotation; Kubernetes' own probe reads no certificate file
+and, over TLS, its `httpGet` needs `scheme: HTTPS`. One comment line in the
+Kubernetes block says the same.
 
 ### 5. The result document's API change is documented (`internal/server/openapi.go`, `api/openapi-v1.json`, the dated snapshot)
 
@@ -214,8 +220,9 @@ keys"): the previous letter is cut from the root's own history
 (`56cd3024:openspec/specs/tui/spec.md`, 83 words), the span is a pure
 insertion after the block's last line, asserted to occur exactly once, and the
 gate line reads `declared spans 1, replaced words 0 (declared), lost words 0`
-(165 words after). The root spec is not this change's to edit; the delta is
-re-derived into it at the archive.
+(165 words as the lane built it, 168 after the review's fold, which splits the
+scenario's THEN into two bullets). The root spec is not this change's to edit;
+the delta is re-derived into it at the archive.
 
 No other letter changes: items 1, 2, 3 and 5's second half are pins and
 artifacts that bring the tree to letters already written (the security
@@ -279,5 +286,11 @@ and a comment.
   String object falls to the URL parser, which reads it as the document's own
   URL — not refused; the shipped bundle never passes one. A comment line with
   item 7's, or a `String(url)` before the empty check — the master's call.
+- **The wildcard budget sentence in ci-release**:
+  `openspec/specs/ci-release/spec.md` ("Container image") states the two
+  candidates' order and not the budget (so since the hc-names archive); one
+  sentence after it — "One timeout SHALL cover every attempt: a later
+  candidate SHALL be asked only while budget remains" — through its own
+  delta; the law stands in the archived design (§4) and in `Check`.
 - Opus's O1–O3 and R1, R5–R8: the owner's questions and the other residual
   risks, untouched here.

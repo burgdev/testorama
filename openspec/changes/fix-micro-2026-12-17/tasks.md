@@ -56,8 +56,9 @@ owner's words are spec content, carried verbatim in the proposal.
   the second, the failure names the first and the deadline and never
   `[::1]`, the return within `2×budget`; one log line with the measures).
 - [x] 2.4 Item 4 — `docs-site/docs/self-hosting/monitoring.md`: the TLS
-  paragraph (nine lines) after the wildcard/TLS sentence; one comment line in
-  the Kubernetes block. +12 lines, nothing else.
+  paragraph (ten lines as the lane built it, thirteen after the review's
+  fold) after the wildcard/TLS sentence; one comment line in the Kubernetes
+  block. +12 lines as the lane built it (+15 after the fold), nothing else.
 - [x] 2.5 Item 5 — `internal/server/openapi.go`: `ResultDocument` gains
   `testCaseHash`, `parametersHash`, `retryHash`, `environmentHash`
   (`map[string]any{"type": "string", "nullable": true, …}`),
@@ -131,8 +132,9 @@ owner's words are spec content, carried verbatim in the proposal.
 - [x] 4.3 The rooted assembler (`micro-1217-logs/build-deltas.py`, not
   committed; a copy of the hc-names lane's, re-rooted):
   `--check --root` rc 0 — `== tui :: The result-document API: previous letter
-  @56cd3024 83 words -> delta 165 words; declared spans 1, replaced words 0
-  (declared), lost words 0`; "check ok: openspec/specs/tui/spec.md untouched
+  @56cd3024 83 words -> delta 165 words as the lane built it, 168 after the
+  review's fold; declared spans 1, replaced words 0 (declared), lost words 0`;
+  "check ok: openspec/specs/tui/spec.md untouched
   (equals the letter @56cd3024)"; "check ok: …/specs/tui/spec.md matches
   derivation" (`11-deltas-build.log`, `11-deltas-check.log`).
 - [x] 4.4 `openspec validate fix-micro-2026-12-17 --strict`: "Change
