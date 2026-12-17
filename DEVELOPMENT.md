@@ -558,6 +558,18 @@ from the code — under the `pages` concurrency group, which never cancels
 a deploy in flight. The stable cut's own docs deploy lands after its CI
 and wins by ordering; a prerelease deploys nothing.
 
+The deploy is hardened against the artifact service's listing (openspec
+harden-docs-deploy-retries): `actions/deploy-pages` lists the run's
+artifacts once and retries nothing — its `error_count` and
+`reporting_interval` inputs govern the status poll after a deployment
+exists, not that fetch — and the listing at times lags the upload (five
+of the workflow's first fifteen runs failed that way). The workflow
+therefore waits, at most five minutes, until the run lists the artifact
+it just uploaded and no other `github-pages` artifact, and deletes the
+run's stale `github-pages` artifact before the upload. A failed deploy is
+therefore fixed by re-running the failed job: the re-run finds one
+artifact, and a fresh dispatch is no longer needed.
+
 ## One-time setup
 
 - **Labels** — seed from `.github/labels.yml` (e.g. with

@@ -900,6 +900,15 @@ no docs. A stable release's own docs deploy SHALL stay as it is — the
 same site, built from its tag. It SHALL win by ordering: it runs after
 the release's CI, later than the `main` push that carried the release
 commit.
+The `docs` workflow SHALL wait for the run's artifact listing before
+it deploys: `actions/deploy-pages` lists the run's artifacts once and
+retries nothing, and the listing can lag the upload, so the workflow
+SHALL wait until the run lists the artifact the attempt uploaded and no
+other `github-pages` artifact — at most five minutes — and SHALL fail
+with a clear message when it never does. A re-run of a failed deploy
+SHALL find one artifact: the workflow SHALL delete the run's stale
+`github-pages` artifacts before the attempt's upload, so re-running the
+failed job is the remedy for a failed deploy.
 
 #### Scenario: Full release
 - **WHEN** v1.2.3 is tagged and pushed
@@ -947,6 +956,14 @@ commit.
 - **THEN** the `main` push deploys through the `docs` workflow at once,
   release.yml's `docs` job deploys the tag's build after the release's CI
   (later than that push), and neither cancels the other
+
+#### Scenario: A failed deploy is fixed by re-running the job
+- **WHEN** a `docs` deploy fails — the run's artifact listing lagged the
+  upload, or the artifact never listed — and the failed job is re-run
+- **THEN** the re-run deletes the run's stale `github-pages` artifact
+  before uploading its own, waits until the run lists the new artifact
+  and no other `github-pages` artifact (at most five minutes), and
+  deploys it
 
 ### Requirement: The docs build is serialized across lanes
 
