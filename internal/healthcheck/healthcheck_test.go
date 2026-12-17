@@ -351,6 +351,95 @@ func closedOnBothLoopbacks(t *testing.T) string {
 	return port
 }
 
+// stallingListener is a listener that accepts every connection and never
+// answers — a listener that is up and wedged: a dial that reaches it
+// yields no HTTP answer until the client's budget is spent. Its
+// connections are counted and held open, never read, never written, until
+// the test ends.
+type stallingListener struct {
+	net.Listener
+	mu    sync.Mutex
+	conns []net.Conn
+}
+
+// serveStalling wraps ln in a stallingListener with its accept loop
+// running; the listener and every connection it took are closed with the
+// test.
+func serveStalling(t *testing.T, ln net.Listener) *stallingListener {
+	t.Helper()
+	s := &stallingListener{Listener: ln}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			s.mu.Lock()
+			s.conns = append(s.conns, c)
+			s.mu.Unlock()
+		}
+	}()
+	t.Cleanup(func() {
+		_ = ln.Close()
+		s.mu.Lock()
+		for _, c := range s.conns {
+			_ = c.Close()
+		}
+		s.mu.Unlock()
+	})
+	return s
+}
+
+func (s *stallingListener) connCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.conns)
+}
+
+// TestCheckSpentBudgetStopsAtTheFirstLoopback: one timeout covers every
+// attempt, and the second candidate of a wildcard bind is asked only while
+// budget remains — Check's budget break. The first loopback accepts and
+// never answers, so the whole budget is spent awaiting its headers: the
+// second is not asked (no connection, no request), the failure names the
+// first candidate alone, and Check returns within the budget — it never
+// reaches a second dial that, past the break, would carry no client
+// timeout at all (an http.Client.Timeout of zero or less is no timeout:
+// an image's HEALTHCHECK --timeout would kill the check with a bare
+// "unhealthy"). The mutant: the break dropped (`i > 0 && remaining <= 0`
+// never taken) — the second loopback answers 200 and Check passes naming
+// it.
+func TestCheckSpentBudgetStopsAtTheFirstLoopback(t *testing.T) {
+	v6, v4 := samePortOnBothLoopbacks(t)           // skips, naming the lack, without the IPv6 loopback
+	second := serveOneFamily(t, v6, http.StatusOK) // would answer 200 at once, were it asked
+	first := serveStalling(t, v4)
+	port := second.port
+	const budget = 500 * time.Millisecond
+	start := time.Now()
+	u, err := Check(context.Background(), Target{Addr: "0.0.0.0:" + port}, budget)
+	took := time.Since(start)
+	if n := first.connCount(); n == 0 {
+		t.Fatalf("the first loopback (127.0.0.1:%s) took no connection: the fixture is wrong and the pin proves nothing", port)
+	}
+	if n := second.requestCount(); n != 0 || second.first.firstRemote() != "" {
+		t.Fatalf("the second loopback ([::1]:%s) was asked after the budget was spent: %d request(s), its first connection from %q — want none", port, n, second.first.firstRemote())
+	}
+	if err == nil || u != nil {
+		t.Fatalf("Check = %v, %v: want the failure naming the first loopback's spent budget (the second was asked and its 200 took the verdict)", u, err)
+	}
+	for _, want := range []string{"http://127.0.0.1:" + port + "/healthz", "deadline"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("the failure = %v, want it to name %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "[::1]") {
+		t.Fatalf("the failure names the second loopback, which was not asked: %v", err)
+	}
+	if took > 2*budget {
+		t.Fatalf("Check returned after %s under a budget of %s: the budget was spent on the first loopback and the second was not asked", took, budget)
+	}
+	t.Logf("the budget %s spent on http://127.0.0.1:%s/healthz (%d connection(s) held, never answered); [::1]:%s not asked; Check returned after %s", budget, port, first.connCount(), port, took)
+}
+
 // passLine runs Command for the target and returns its stdout: a pass
 // (nil) with nothing on stderr is the precondition.
 func passLine(t *testing.T, target Target) string {

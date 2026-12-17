@@ -341,7 +341,10 @@ func baseURLScript(nonce string) string {
 // popup-blocked dialog. Every other open — a hash, a blob:, a prior
 // report's URL on another origin — calls the browser's own window.open;
 // every <a target="_blank"> is untouched, for the guard wraps window.open
-// alone.
+// alone. The host is compared exactly: a trailing dot, or a per-cent dot,
+// is not refused (unreachable for the hand-off, which needs the refused
+// empty-destination window); and document.open(url, name, features) is a
+// native road the guard does not cover (the shipped bundle never uses it).
 //
 // THE ORDER IS THE DOCUMENT'S (design §5): the bundle's open sites read
 // window.open at the call, so a guard placed after the bundle would refuse

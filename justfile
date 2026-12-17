@@ -3034,9 +3034,14 @@ _sec-licenses:
     # the tree's identity, every row's presence, the copyleft family strings
     # and the licence identifiers against the allowlist with its one
     # owner-admitted arm (TestVendoredInventoryPins,
-    # TestVendoredTreeIdentityMatchesInventory).
+    # TestVendoredTreeIdentityMatchesInventory), and the notice the binary
+    # serves is what the generator renders from the inventory, the licence
+    # texts and the variant files (TestVendoredNoticeIsGenerated: a row
+    # removed from the inventory, or an altered licence text — a variant's
+    # or the canonical licenses/*.txt — reds the GATE, not the suite alone;
+    # fix-micro-2026-12-17).
     # (from the repository root: the pnpm line above left this shell under web/)
-    cd "{{ justfile_directory() }}" && GOFLAGS={{ sec_go_flags }} bash scripts/compile-slot.sh go test -count=1 -run 'TestVendoredInventoryPins|TestVendoredTreeIdentityMatchesInventory' ./internal/reports
+    cd "{{ justfile_directory() }}" && GOFLAGS={{ sec_go_flags }} bash scripts/compile-slot.sh go test -count=1 -run 'TestVendoredInventoryPins|TestVendoredTreeIdentityMatchesInventory|TestVendoredNoticeIsGenerated' ./internal/reports
     echo "security: the Go-embedded trees' inventory check passed"
 
 # The org-scope SQL lint (openspec add-security-gates task 4.7/4.9,

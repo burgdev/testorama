@@ -9130,6 +9130,11 @@
             "description": "default",
             "type": "string"
           },
+          "environmentHash": {
+            "description": "always null: a Testorama report names one environment (default, the release's DEFAULT_ENVIRONMENT), whose hash the release's calculateEnvironmentHash leaves unset",
+            "nullable": true,
+            "type": "string"
+          },
           "error": {
             "description": "statusDetails — every status that carries them (CLI parity)",
             "properties": {
@@ -9272,6 +9277,10 @@
             },
             "type": "array"
           },
+          "parametersHash": {
+            "description": "the release's own derivation: the md5 of the canonical parameter string (the named, non-excluded parameters ordered by name and value, name:value joined by commas)",
+            "type": "string"
+          },
           "retries": {
             "items": {
               "description": "non-latest attempts of this case",
@@ -9322,9 +9331,17 @@
             "format": "int64",
             "type": "integer"
           },
+          "retriesStatusChange": {
+            "description": "true when the current status and an earlier attempt's status are both among failed, broken and passed, and differ (the release's hasRetriesStatusChange)",
+            "type": "boolean"
+          },
           "retry": {
             "description": "",
             "type": "boolean"
+          },
+          "retryHash": {
+            "description": "testCaseHash.parametersHash — the address of the result's env-group file, data/test-env-groups/\u003cretryHash\u003e.json",
+            "type": "string"
           },
           "setup": {
             "items": {
@@ -9397,10 +9414,10 @@
             "type": "array"
           },
           "testCase": {
-            "description": "",
+            "description": "id, name and fullName always; allureId only when the result carries an ALLURE_ID label — an empty one is omitted, as the CLI omits the key",
             "properties": {
               "allureId": {
-                "description": "",
+                "description": "the ALLURE_ID label's value; the key is omitted when the result carries none",
                 "type": "string"
               },
               "fullName": {
@@ -9408,7 +9425,7 @@
                 "type": "string"
               },
               "id": {
-                "description": "",
+                "description": "the case id — the same value as testCaseHash",
                 "type": "string"
               },
               "name": {
@@ -9417,6 +9434,10 @@
               }
             },
             "type": "object"
+          },
+          "testCaseHash": {
+            "description": "Testorama's case id under the release's key name — NOT Allure's md5 of the adapter's testCaseId: it equals testCase.id, an opaque key the viewer echoes into fetch paths (data/test-env-groups/\u003ctestCaseHash.parametersHash\u003e.json)",
+            "type": "string"
           },
           "testorama": {
             "description": "NOT viewer data — Testorama extras (project/caseId/metric refs) for the composed UI; viewers ignore unknown keys",
