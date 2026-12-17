@@ -22,6 +22,7 @@
   "categories": [],
   "duration": 1500,
   "environment": "default",
+  "environmentHash": null,
   "error": {},
   "flaky": false,
   "fullName": "AuthTests.user can log in",
@@ -74,9 +75,12 @@
       "value": "staging"
     }
   ],
+  "parametersHash": "2bbc4f75d697b64e61d3f88dc3ac80f5",
   "retries": [],
   "retriesCount": 0,
+  "retriesStatusChange": false,
   "retry": false,
+  "retryHash": "c10fe2adb04b0bee9e0a081f2.2bbc4f75d697b64e61d3f88dc3ac80f5",
   "setup": [],
   "start": 1767139200000,
   "status": "passed",
@@ -116,11 +120,11 @@
   "stop": 1767139201500,
   "teardown": [],
   "testCase": {
-    "allureId": "",
     "fullName": "AuthTests.user can log in",
     "id": "c10fe2adb04b0bee9e0a081f2",
     "name": "user can log in"
   },
+  "testCaseHash": "c10fe2adb04b0bee9e0a081f2",
   "testorama": {
     "caseId": "c10fe2adb04b0bee9e0a081f2",
     "metrics": [],
