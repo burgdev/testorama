@@ -39275,3 +39275,16 @@ limitation of the Pages action: reruns need the stale artefact deleted first). T
 (`harden-docs-deploy-retries`): before the upload, delete this run's stale `github-pages` artefacts (so a rerun works); and a longer or
 re-armed listing window against the index lag, or the retry that `deploy-pages` documents (a fresh run rather than a rerun: say so in
 `DEVELOPMENT.md`'s paragraph). The site never went down: it served the last good deployment throughout.
+
+## Beat (18:08, Dec 17): A CORRECTION OF THE MASTER's READING OF THE BOX (the beats of Dec 16 22:00 to Dec 17 11:00): THE COOLING HOLDS A FULL LOAD; THE \"IDLE\" TEMPERATURES ARE THE PERFORMANCE PROFILE's TURBO SPIKES
+
+THE MEASURE (Dec 17 18:07, under batch 8's stress rig): load 26, every core busy, both fans at their maximum (7 159 and 6 578 rpm):
+the package at 66 C and ZERO package throttle events in 30 s. THE EARLIER READINGS, re-read: the 71 to 81 C \"at rest\" (load 0.1 to
+2) are the package sensor's hottest core during the performance profile's single-core turbo spikes (`platform_profile performance`,
+the EPP `performance`: the fans run an aggressive curve on it); the 2 762 774 throttle events are a counter since boot (twelve days of
+heavy runs, among them the 2.5-hour runaway script of Dec 17 00:32), not a reading of the present; the core sensors at that moment
+read 31 C. THE MASTER's EARLIER STATEMENTS thereby corrected: \"the cooling has lost most of its capacity\" and \"dust, a fan, or dried
+paste\" were NOT established by the measures; what stands: the laptop is loud and hot to the touch at idle on the performance profile
+(a balanced profile would quiet it: the owner's), and a sustained all-core load at 66 C is within its design. The owner was told to
+check the cooling (Dec 17 08:00): no repair is indicated by these measures; a cleaning remains ordinary maintenance if the machine is
+a year or more old. The lanes' load cap stays at two as a courtesy to the owner's desk, not as a thermal necessity.
