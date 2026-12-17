@@ -9,16 +9,16 @@ multi-arch ghcr image tagged vX.Y.Z/X.Y/latest reporting its version, and
 a docs deploy; pushes to main SHALL update the edge image reporting
 `edge-<short sha>` as its version. Non-strict tag shapes (e.g.
 `v1.2.3-rc1`) SHALL be rejected early with a clear error.
-The docs site SHALL track `main`, as the edge image does: a push to
+The docs site SHALL track `main`, as the edge image does. A push to
 `main` SHALL deploy the docs built from that commit through the `docs`
 workflow — no path filter, since the docs embed the CLI help and the API
-spec generated from the code — and a manual dispatch SHALL re-deploy the
-ref it is given. The deploy SHALL run the same `just docs build` chain
-as the release workflow's `docs` job, so a red build never deploys, and
-SHALL never cancel a deploy in flight. A pre-release tag SHALL deploy no
-docs. A stable release's own docs deploy SHALL stay as it is — the same
-site, built from its tag — and SHALL win by ordering: it runs after the
-release's CI, later than the `main` push that carried the release
+spec generated from the code. A manual dispatch SHALL re-deploy the ref
+it is given. The deploy SHALL run the same `just docs build` chain
+as the release workflow's `docs` job, so a red build never deploys. A
+deploy in flight SHALL never be cancelled. A pre-release tag SHALL deploy
+no docs. A stable release's own docs deploy SHALL stay as it is — the
+same site, built from its tag. It SHALL win by ordering: it runs after
+the release's CI, later than the `main` push that carried the release
 commit.
 
 #### Scenario: Full release

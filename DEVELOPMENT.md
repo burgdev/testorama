@@ -540,11 +540,11 @@ back to `dev-<sha>` or `dev`.
 Every push to `main` also deploys the docs site built from that commit
 (`.github/workflows/docs.yml`, openspec add-docs-deploy; a manual
 re-deploy is a workflow_dispatch on a ref). It runs the same `just docs
-build` chain as the `docs` job — no path filter, since the docs embed
-the CLI help and the API spec generated from the code — under the `pages`
-concurrency group, which never cancels a deploy in flight. The stable
-cut's own docs deploy lands after its CI and wins by ordering; a
-prerelease deploys nothing.
+build` chain as the release workflow's `docs` job above — no path
+filter, since the docs embed the CLI help and the API spec generated
+from the code — under the `pages` concurrency group, which never cancels
+a deploy in flight. The stable cut's own docs deploy lands after its CI
+and wins by ordering; a prerelease deploys nothing.
 
 ## One-time setup
 
