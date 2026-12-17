@@ -39334,3 +39334,16 @@ THE TEST: the merge's own push (run `50146756136`): the cleanup, the upload, the
 green in six minutes; this run met no lag, so the wait's worth shows the day a listing is slow (the residual the review recorded: a
 wait that passes at once followed by "Found 0" would mean the two listings diverge: a new micro). The lanes `d6684299` and
 `f0beb01b` archived.
+
+## Beat (00:05, Dec 17): THE OWNER RULED (verbatim: the owner wrote "Merge 25" and "Do next what Opus recommends .."): THE UI BASE TO THE MAINLINE THROUGH THE PARKED CHANGE; OPUS's STANDING ITEMS OPENED
+
+THE OWNER's WORDS (Dec 17, verbatim): the owner wrote "Merge 25" and "Do next what Opus recommends ..". THE UI BASE: PR #25's diff is the
+parked change `update-ui-base-nginx-131`'s (the lane `927f21e1`, tip `1df96066`: the two FROM lines to `1.31-alpine@sha256:b5047b9b...`,
+nginx's MAINLINE, the letter moved in two spans, the proofs on the built image); the spec's letter names the base, which a Dependabot pull
+request cannot move, so the master lands the ruling lawfully THROUGH the parked change: its one review (`ccf9958f`) and then the merge,
+PR #25 closing in its favour with the identical diff. OPUS's STANDING ITEMS, not yet done, taken in its order: the popup guard's
+hardening (the trailing-dot and percent-encoded host, the string object, the `document.open` road: the spec `fix-popup-guard-hardening`
+by the lane `40ba5521`); the licence notice's hardening (the gate's exception keyed on the licence string too; the banner hashed into the
+asset names: the spec `fix-licence-notice-hardening` by the lane `fc20abdb`); to follow: the trace-blocked notice (a pixel-moving change:
+the design skill and a UI review), the phantom page view on the cured deep-link sequence, `TESTORAMA_CONFIG_FILE`. LANES: `ccf9958f`,
+`40ba5521`, `fc20abdb` running; `927f21e1` parked until its landing; four changes in flight (A14's cap).
