@@ -39067,3 +39067,23 @@ implementer (`6b2316a8`): the recut by the documented procedure with its diff sh
 regenerated with its diff shown to be exactly the intended keys; the docs gate locally; then the master's landing gates on the two cells
 and the docs gate (A17: a fix round's re-check is the focused cells). The lanes `b64269e4` and `15b13185` archived at their ledgered
 verdicts. `main` `76d7f5a4` green on all four workflows; the nightly still not fired by GitHub (two hours and more past its schedule).
+
+## Beat (07:26, Dec 17): THE ALLURE MOVE LANDED (PR #21, `main` `1aa6f31a`): THE VENDORED VIEWER AT 3.34.1 WITH ITS LICENCE NOTICE AND THE GATE's THIRD LEG; THE THIRD TRAIN COMPLETE (PR #18, #19, #20, #21); ITS BATCHED CLAUDE CONFIRMATION DISPATCHED
+
+THE FIX ROUND (`13a53bad`, two files): the dated OpenAPI snapshot recut by the documented law (`scripts/docs-versions-check.mjs`: every
+dated artifact is the canonical spec as of its cut date; the recuts `beb3fa88`, `cf7f01ed`, `3a9a1c17` before it): the canonical
+`api/openapi-v1.json` copied over `docs-site/static/openapi-specs/2026-11-09.json`; its diff exactly ONE line, the `vendored_version`
+description (\"pinned @allurereport/web-awesome build\" to \"the vendored Allure Report release, the one that ships the app's
+web-components version\"); the result document's golden regenerated with the test's own `-update-golden` after review: ADDED
+`environmentHash` (null), `parametersHash`, `retriesStatusChange`, `retryHash`, `testCaseHash` (the release's key names under D-a),
+CHANGED `testCase` with its empty `allureId` omitted (the release's `processTestCase` omits it without an `ALLURE_ID` label: the phase-1
+conformance change, intended), nothing removed, every other key byte-identical; both tests green; the docs gate whole (`devtool docs
+build`: the versions check in lockstep, five explorer assets resolving) rc 0. THE MASTER's LANDING: the two cells green in the clone;
+validate 29 / 29; gofmt 0; PR #21 on `13a53bad`: all four workflows green; MERGED as `1aa6f31a` (the tree the PR tip's plus the ledger
+commits since the branch's merge); the lane `6b2316a8` archived at its landing; the demo rebuilt on the new viewer (the entry bundle
+`app-6b18034d27687d2999a4.js`). THE THIRD TRAIN thereby complete: PR #18 (the health check's names and roles), PR #19 (the popup
+guard), PR #20 (batch 7), PR #21 (the viewer move); ITS A19 BATCHED CONFIRMATION dispatched in two fresh contexts: Opus
+(`115a7176`: logic and rulings, among them the popup default built without the owner's explicit word, and the nine lane decisions) and
+Sonnet (`3cafec8f`: the mutants of all four changes, the viewer's hashes and reference, the notice's source URL fetched, the golden's and
+the snapshot's diffs against the pre-change main). LANES: the two confirmations running; none parked. `main`'s own CI on `1aa6f31a`
+running; no pull requests open.
