@@ -11,9 +11,7 @@ reorganization); requirement wording is unchanged.
 
 - `tui-dashboard` — 4 requirements — the terminal dashboard client and its platform laws
 - `offline-report` — 2 requirements — testo tui offline mode — secondary: the result-document API serves the API plane
-
 ## Requirements
-
 ### Requirement: Terminal dashboard client
 A TUI client SHALL render test runs, results, case history, and the triage queue from the
 public API, stream live test run updates over SSE, and honor NO_COLOR and terminal
@@ -23,6 +21,7 @@ capabilities.
 - **WHEN** a user runs the dashboard and opens a live test run
 - **THEN** results stream into the view as they arrive, with the shared status colors,
   and the view recovers cleanly after a reconnect
+
 ### Requirement: Uploading state word
 
 The TUI SHALL render the uploading state word for a warm-leased live
@@ -34,6 +33,7 @@ column, run detail chips): `uploading` (the live accent), not `live`.
 - **WHEN** a live run carries a warm upload lease
 - **THEN** the runs table life column and the detail chips read
   uploading with the pulsing dot grammar
+
 ### Requirement: The graphics probe cross-compiles for every release target
 The TUI's terminal-graphics capability probe SHALL compile for all five
 release targets (linux/darwin × amd64/arm64, windows/amd64) using
@@ -59,6 +59,7 @@ the BSD pair `TIOCGETA`/`TIOCSETA` with the darwin `Termios` shape
 - **THEN** raw mode is entered via `TIOCGETA`/`TIOCSETA` with the
   equivalent flag flips, and a tty that refuses (ENOTTY) yields zero
   caps (browser fallback), same as linux
+
 ### Requirement: Windows degrades honestly, never breaks
 On windows, where no termios ioctl pair exists, the probe SHALL report
 graphics support as unsupported — `rawMode` returns failure without
@@ -72,6 +73,7 @@ explicit and honest (a named refusal), never a silent pretend-success.
 - **THEN** the graphics probe reports no sixel/kitty support, inline
   images degrade to the browser fallback, and nothing panics or emits
   garbage escape sequences
+
 ### Requirement: The result-document API
 
 GET /api/v1/projects/{p}/testruns/{run}/results/{rid}/document SHALL
@@ -84,6 +86,17 @@ viewer consumes them).
 #### Scenario: the TUI reads the API, not the awesome path
 - **WHEN** the TUI opens a result detail
 - **THEN** it fetches /api/v1/.../results/{rid}/document and .../attachments/{hash}; zero reads under /report/awesome/
+
+#### Scenario: The OpenAPI schema names the release's identity keys
+- **WHEN** the OpenAPI document's schema for the per-result document
+  (`ResultDocument`) is read, and the dated docs snapshot beside it
+- **THEN** the schema names `testCaseHash`, `parametersHash`, `retryHash`,
+  `environmentHash` and `retriesStatusChange` with their types and their
+  meaning — Testorama's own ids and hashes under the release's names,
+  `testCaseHash` being the case id and not Allure's md5 — and states that an
+  empty `testCase.allureId` is omitted
+- **AND** the dated docs snapshot equals the canonical document
+
 ### Requirement: Offline mode
 
 testo tui PATH SHALL ingest a local allure-results dir in-process
@@ -96,3 +109,4 @@ SIGTERM) and stale dirs swept on boot. RSS target: 16k results
 #### Scenario: run → browse, zero setup
 - **WHEN** testo tui ./allure-results runs
 - **THEN** results appear in the same views as the server mode; exiting (q or Ctrl-C) removes the scratch dir entirely
+
