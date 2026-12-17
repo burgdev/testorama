@@ -261,6 +261,40 @@ ledgered, not swept.
   its count is recorded in the change) (`fix-test-mechanics-batch-7`,
   `internal/triage`)
 
+#### Scenario: A detached pass outlives its test: the environment drains the lane
+- **WHEN** a test's own action kicks a detached pass (a re-triage lane
+  on a background context) through an environment whose constructor
+  opens the database and builds the lane's service, and the test ends
+  on a green or a red
+- **THEN** the constructor registers ONE drain — a package function
+  over the service, never a method, and never a copy per environment —
+  in a cleanup registered after its database close, so it runs before
+  the close and every lane is idle (no lane running, no kick waiting)
+  before the database closes and the next test's first write; a test
+  that never kicked skips the wait; a cell that needs the pass's fact
+  before its own next write keeps its own await (the previous
+  scenario's form), and no other cell owes one; a cell that plants a
+  running lane releases it in a cleanup of its own, run before the
+  drain; the drain removed reds under `-race` under the hold (the pass
+  held open past its test's end, the next test in file order writing
+  the package clock), and the same hold with the drain is green (the
+  report's count is recorded in the change: a red under repetition is
+  evidence, never the oracle) (`fix-test-mechanics-batch-8`,
+  `internal/triage`)
+
+#### Scenario: A kill's gate is the server's published fact, never the client's event
+- **WHEN** an end-to-end test kills a client mid-transfer to prove a
+  resume from what the server holds, and the client's progress event
+  reports the client's own position (bytes read, sent afterwards)
+- **THEN** the kill waits, through the shared helper, for the server's
+  published fact (the bytes staged, which only grow) to reach the
+  floor the test asserts, and never kills on the client's event; the
+  client's event may stay as the cue that the transfer is under way;
+  no deadline is widened and the product is unchanged; with the cue
+  held a chunk before the floor, the gate removed reds naming the
+  staged offset and the gate kept is green
+  (`fix-test-mechanics-batch-8`, `cmd/testorama/tus_e2e_test.go`)
+
 ### Requirement: Every timing bound states its margin and what it proves
 
 Every timing bound that a change adds or widens in a test SHALL state

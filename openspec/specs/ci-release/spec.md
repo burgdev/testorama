@@ -634,6 +634,17 @@ GitHub Actions default: `timeout-minutes: 45` on `.github/workflows/docker.yml`'
   port, a UI image whose `/healthz` location is gone (the SPA fallback
   must not answer for it) — turns its container `(unhealthy)`
 
+#### Scenario: The address's refusal prints before the certificate file's
+- **WHEN** the check is asked with an address it cannot dial (a port
+  without a host) AND a certificate file it cannot read
+- **THEN** the one line it prints is the address's refusal (`invalid
+  listen address`, naming the address), never the certificate file's
+  (`read the configured certificate`): the order of the verdicts is the
+  flags, the role, the address, the certificate file, the dial; the pin
+  holds both causes present, and the mutant that reads the certificate
+  file first reds naming the certificate's words
+  (`fix-test-mechanics-batch-8`, `internal/healthcheck`)
+
 ### Requirement: CI pipeline
 GitHub Actions SHALL run build, lint, and tests on every PR (integration tests included),
 per docs/specs/09 tiers (single job is enough at this size).
