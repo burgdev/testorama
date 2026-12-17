@@ -39251,3 +39251,14 @@ follows is the owner's (the image change named stable); THE QUESTION put to the 
 for the unprivileged image's stable rebuild, which Dependabot's digest bumps will propose; an ignore rule for the mainline; PR #25 and the
 lane's branch closed unlanded) or move to the mainline (land the change: fewer advisories today, a shorter support window). The lane parked
 with the change ready either way. LANES: `927f21e1` parked; no other pull requests open than #25.
+
+## Beat (14:17, Dec 17): TWO ROUTINE DEPENDENCY UPDATES MERGED (PR #26 `726c01d5`, PR #27 `db3d7c31`); A FIRST-TIME FLAKE IN A RESUMABLE-UPLOAD TEST QUEUED FOR BATCH 8; THE UI BASE's RULING STILL WAITING
+
+PR #26 (typescript-eslint 8.75.0 to 8.76.0, a web development dependency: no image content): green on `ci`, `dogfood`, `security`
+(the image check not owed); MERGED as `726c01d5`. PR #27 (the Go production group: the AWS SDK v2 modules, `klauspost/compress` 1.21.0
+and their indirects: six updates): its first `ci` failed on `TestE2ETusResumeAfterKill` (`tus_e2e_test.go:476`: the staged offset at the
+kill 3 706 549 bytes against the test's 4 MiB floor: a speed-dependent bound, a first-time flake, unrelated to the modules); the failed
+jobs rerun green; the `BUILD:docker` label made the image check run (green); MERGED as `db3d7c31`; the demo rebuilt. QUEUED for batch 8
+(test mechanics): the resumable-upload test's floor against the runner's speed (a flake proven alone is the test's defect: the lane
+reproduces under load and cures the bound or the kill's trigger). The UI base's line (stable or mainline: PR #25 and the parked change
+`update-ui-base-nginx-131`) still awaits the owner. The box at 79 C at idle (load 0.4): the owner's cooling. No other pull requests open.
