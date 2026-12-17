@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/burgdev/testorama/internal/commands"
+	"github.com/burgdev/testorama/internal/testutil/wait"
 	"io"
 	"math/rand"
 	"net"
@@ -439,7 +440,25 @@ func TestE2ETusResumeAfterKill(t *testing.T) {
 	p.cmd.Stdout, p.cmd.Stderr = out1, out1
 	p.cmd.Env = append(e2eBaseEnv(), "TMPDIR="+tmp)
 	p.start(t)
+	// Run 1's cue: the client has read 4 MiB. Its progress event is its
+	// READ position (countingReader emits as the bytes leave the file, before
+	// the chunk's PATCH is even sent), so it says the transfer is under way
+	// and nothing about what the server holds.
 	waitOutput(t, out1, `"offset":4194304`, 30*time.Second)
+	// THE KILL'S GATE IS THE SERVER'S FACT (fix-test-mechanics-batch-8, item
+	// 2): the staged bytes have reached the floor. The event's offset and
+	// the server's staged bytes are two facts that the throttling proxy
+	// keeps apart — at the event the server held 2.2 MiB (the probe's
+	// reading: the chunk read into the client's buffer is sent only after
+	// the event); what the server settles at after the kill is whatever the
+	// client had WRITTEN into the socket by then, which the socket's buffers
+	// decide (this box drains the whole chunk after the kill and settles at
+	// exactly 4 MiB; CI's runner settled at 3,706,549 bytes on PR #27's
+	// run). A kill gated on the event asserts the runner's socket
+	// buffers, not the resume. Gated on the staged fact, the floor holds by
+	// construction (the staging file only grows), on any runner.
+	staging := filepath.Join(storage, "tus-staging")
+	wait.For(t, tusStagedFloorBound, func() bool { return stagedTotal(t, staging) >= 4<<20 })
 	_ = p.cmd.Process.Kill() // SIGKILL: no cleanup, no journal flush beyond what persisted
 	// The body observes the helper's one Wait under a bound (task 4.1b). Law
 	// L3: 30 s proves the killed upload's one Wait returned, so the process
@@ -468,9 +487,10 @@ func TestE2ETusResumeAfterKill(t *testing.T) {
 		t.Fatalf("journal has no located entry for %s: %s", video, jdata)
 	}
 
-	// The server staged exactly the confirmed bytes; let the aborted
-	// in-flight chunk settle first (the dead connection needs a moment).
-	staging := filepath.Join(storage, "tus-staging")
+	// The server staged the confirmed bytes; let the aborted in-flight chunk
+	// settle first (the dead connection needs a moment). The kill landed
+	// at or after the floor, so the settle can only add bytes: the floor
+	// below holds by construction and stays as the record of it.
 	offset := stagedStable(t, staging)
 	if offset < 4<<20 || offset >= total {
 		t.Fatalf("staged offset = %d; want ≥4MiB and < total (%d)", offset, total)
@@ -527,6 +547,39 @@ func TestE2ETusResumeAfterKill(t *testing.T) {
 		10*time.Second)
 }
 
+// tusStagedFloorBound bounds the resume test's wait for the server to have
+// staged the kill's floor (law L3, through the helper of add-test-strategy
+// task 3.0). What it proves: the server holds 4 MiB of the 24 MiB upload
+// when the client is killed, so the resumed run starts from that floor.
+//
+// quiet box: 2026-12-17, this box at a one-minute load of 1.2, the test
+// under -race (the proxy throttles in the test process; the server and the
+// client are separate binaries). From the client's `offset: 4194304`
+// event (its 4 MiB read) to the server's staging file reaching 4 MiB:
+// 356 ms (`20-item2-probe-timeline-1.log`: the event at 420.7 ms, the
+// 4 MiB mark at 776.8 ms, the proxy's 256 KiB per 50 ms step; the fixed
+// run read 273.5 ms). Under the rig (20 hogs, cpu-busy 99 %): 284 to
+// 420 ms over 100 runs, mean 339 ms. Declared at 400 ms, above the
+// quiet reading, times the e2e package's multiple (e2eCleanupBound's
+// 50): 20 s. The wait is a new one's bound, declared from its own
+// measurement; no deadline of the test moves.
+var tusStagedFloorBound = wait.Bound{
+	What:     "the server has staged the kill's floor",
+	Quiet:    400 * time.Millisecond,
+	Multiple: 50,
+}
+
+// stagedTotal sums the bytes currently staged in the server's tus staging
+// dir (stagedSizes, summed): the raw partial upload = the server offset.
+func stagedTotal(t *testing.T, staging string) int64 {
+	t.Helper()
+	var sum int64
+	for _, s := range stagedSizes(t, staging) {
+		sum += s
+	}
+	return sum
+}
+
 // stagedStable waits until the staged byte count stops moving (the dead
 // client's in-flight chunk aborts asynchronously) and returns it.
 func stagedStable(t *testing.T, staging string) int64 {
@@ -534,10 +587,7 @@ func stagedStable(t *testing.T, staging string) int64 {
 	var last int64 = -1
 	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
-		var sum int64
-		for _, s := range stagedSizes(t, staging) {
-			sum += s
-		}
+		sum := stagedTotal(t, staging)
 		if sum == last {
 			return sum
 		}

@@ -169,6 +169,95 @@ func awaitRetriage(t *testing.T, s *Service, defectID string) *ReTriageStatus {
 	return st
 }
 
+// retriageDrainBound bounds drainRetriageLanes (law L3, the same helper
+// as awaitRetriage's). What it proves: every lane of the service is idle —
+// no pass runs and no kick waits — so every write the lanes made, the
+// clock reads in runReTriage's done and fail closures included, is
+// ordered before the environment's database closes and before the next
+// test's first write.
+//
+// quiet box: 2026-12-17, this box at a one-minute load of 1.2 to 3.5,
+// UNDER -race (the package's focused runner's only mode; a quieter box
+// reads less, so the reading is the conservative one). The drain's own
+// record lines over the package's whole -race run (the `What` below
+// greps them; `60-item1-whole-package-race-once-v.log`): 108 waits —
+// 82 found the lane already idle (under 0.1 ms), 26 waited, every one
+// between 10 and 100 ms (the pass still running at its test's end: the
+// leak this drain closes, 26 times in one run), the longest 91.2 ms
+// (10 checks; read under the provisional 5 s bound, before this
+// declaration), none at 100 ms or above, no margin<10x marker. Declared
+// at 100 ms, above the worst reading, times the package's multiple for
+// this fact (retriageWaitBound's 125): 12.5 s. The record is evidence,
+// never a verdict.
+var retriageDrainBound = wait.Bound{
+	What:     "every re-triage lane is idle",
+	Quiet:    100 * time.Millisecond,
+	Multiple: 125,
+}
+
+// drainRetriageLanes waits for every re-triage lane of the service to go
+// idle (fix-test-mechanics-batch-8, item 1: the class behind batch 7's
+// clock race). THE ENVIRONMENT'S DRAIN, the package's one definition of
+// the lane-idle fact: a confirm's members pass and a pattern save's
+// convergence pass run on a goroutine detached from the request
+// (kickReTriageLane's `go`, on a context nothing cancels; Service.Close
+// closes the JS runtime alone — the lane's directive names the shutdown
+// gap), so a test that kicks one and ends leaks it past its own end into
+// the next test's writes (CI's race: nowMillis read by a leaked pass
+// against TestBreakerTripResetAudit's clock override). The environment
+// constructors register this drain in a cleanup AFTER their database
+// close, so it runs BEFORE it (cleanups run last-registered first), on a
+// green or a red (testing runs the remaining cleanups after a FailNow):
+// the pass finishes against an open database, and its last read is
+// ordered before the close.
+//
+// THE FACT (law L1, a stable one): a lane publishes `running` under the
+// re-triage lock — kickReTriageLane raises it before the goroutine
+// starts, runReTriageLane lowers it under the lock when its queue is
+// empty, as its last act — and every pass's status write, the done and
+// fail closures' clock reads included, is made under that lock before the
+// lowering. A lane read idle under the lock has made every write it will
+// make. A test whose own action still kicks (a goroutine it did not
+// join) is that test's own defect: no kick can arrive once the body has
+// returned. The queue is read with `running`: a kick merged into a
+// pending pass waits there until the lane takes it.
+//
+// A service that never kicked has no lane to drain: the map is read once
+// under the lock, and the wait (and its record line) is skipped — the
+// package's tests that never touch the lane log nothing. The two waits
+// differ in scope, not in kind: awaitRetriage waits for ONE defect's pass
+// (a test's own mid-body fact); the drain waits for the WHOLE service
+// (the environment's end). The mid-test callers that once polled the
+// lane by hand (parkEnv.awaitNoRetriageLane and the fingerprint hook
+// cell's inline loop) call this one definition.
+//
+// THE ORACLE for a removed or misplaced drain is a hold, not repetition
+// (test-strategy, "The wait is removed, or anchored too early"): a pass
+// held open (runReTriage sleeping in a scratch copy) with the drain
+// gone reds the next test's clock override under -race — 7 of 10
+// processes on this box, CI's race whole; the change's record names the
+// detector's own edges in the other three — and the same hold with the
+// drain aboard is green on every run.
+func drainRetriageLanes(t *testing.T, s *Service) {
+	t.Helper()
+	s.retriMu.Lock()
+	kicked := len(s.retriLanes) > 0
+	s.retriMu.Unlock()
+	if !kicked {
+		return
+	}
+	wait.For(t, retriageDrainBound, func() bool {
+		s.retriMu.Lock()
+		defer s.retriMu.Unlock()
+		for _, lane := range s.retriLanes {
+			if lane.running || len(lane.queue) > 0 {
+				return false
+			}
+		}
+		return true
+	})
+}
+
 // TestMatchTiers: full tier attaches; message-only tier (same normalized
 // message, different surviving trace) suggests medium-confidence with
 // the candidate defect linked — NEVER attaches; empty-trace results land

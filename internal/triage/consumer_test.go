@@ -36,6 +36,12 @@ func newConsumerEnv(t *testing.T) *consumerEnv {
 	settings := DefaultSettings()
 	settings.PollInterval = 10 * time.Millisecond
 	svc := NewService(d, settings)
+	// THE DRAIN (fix-test-mechanics-batch-8): registered AFTER the close,
+	// so it runs BEFORE it (cleanups run last-registered first). Every
+	// test that kicks a re-triage lane through this environment — and
+	// through the constructors built on it — drains it before the database
+	// closes, on a green or a red; a test that never kicked skips the wait.
+	t.Cleanup(func() { drainRetriageLanes(t, svc) })
 	return &consumerEnv{d: d, svc: svc, settings: settings}
 }
 
