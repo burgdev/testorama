@@ -93,7 +93,7 @@ image").
   newest numbered minor line of `nginxinc/nginx-unprivileged` (today
   `1.31-alpine`, nginx's mainline), each pinned by its multi-arch index
   digest" — "pinned by digest" is the sentence's own clause, kept whole. The
-  next bump is a one-word delta ("today `1.32-alpine`"), never a re-wording;
+  next bump is a one-word delta ("today `1.33-alpine`"), never a re-wording;
 - the scenario keeps a number, the letter's own: `1.31-alpine`.
 
 **The correction**: the brief's rule text read "the numbered minor line of
