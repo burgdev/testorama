@@ -843,11 +843,16 @@ write` granted only to the jobs that upload SARIF, and
   tenancy-isolation tests.
 - **Nightly** (reporting): Go fuzz targets (time-boxed), OWASP ZAP API
   scan against a demo server driven by `api/openapi-v1.json` and
-  authenticated with a PAT, Trivy image scan of the Dockerfile build,
-  and Trivy config scan of the Dockerfiles and compose examples.
+  authenticated with a PAT, Trivy image scans of the three shipped image
+  builds (`Dockerfile`, `Dockerfile.srv`, `docker/Dockerfile.ui`), and
+  Trivy config scan of the Dockerfiles and compose examples.
 - **Weekly + PR** (reporting to code scanning): CodeQL for `go` and
   `javascript-typescript` with the `security-extended` suite, and
   OpenSSF Scorecard (weekly only).
+Each scheduled tier SHALL also run on a manual dispatch of the workflow
+that names it, on the ref it is given. A dispatch SHALL queue behind a
+run in flight on that ref instead of cancelling it. The PR/push tier
+SHALL NOT be dispatchable.
 Results from Trivy, CodeQL, ZAP and Scorecard SHALL be uploaded as
 SARIF to GitHub code scanning wherever the tool produces SARIF.
 The `codeql` job SHALL additionally grant `actions: read` alongside
