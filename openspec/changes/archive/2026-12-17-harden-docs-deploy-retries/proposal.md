@@ -20,21 +20,24 @@ have changed nothing:
   none of the failed runs ever reached. `action.yml` confirms the names and
   units (`error_count`, default `10`, "Maximum number of status report
   errors before cancelling a deployment"; `reporting_interval`, default
-  `5000`, milliseconds). Every one of the thirteen attempt logs shows ONE
+  `5000`, milliseconds). Every one of the sixteen attempt logs shows ONE
   "Fetching artifact metadata" line, 0.25–0.53 s after the upload's
   "successfully finalized". `error_count: 60` would have been a no-op with
   a false comment beside it; the brief's own alternative — "or the cleanest
   equivalent" — is what this change builds: the workflow itself holds the
   window.
-- The count: **twelve runs, five failed (six failed attempts), seven
+- The count: **fifteen runs, five failed (six failed attempts), ten
   deployed** — not seven, four, three. `50060191911` (`726c01d5`, 13:08) is
-  a fifth failure the brief does not list.
+  a fifth failure the brief does not list. (The lane's `05-run-list.log` is
+  one page of twelve: the three earliest runs — `50004853369`,
+  `50005534695`, `50009075603` — deployed through the same steps
+  at gaps of 0.41 s, 0.33 s and 0.33 s; the review's count.)
 - "The three runs that succeeded were lone pushes with no heavy `ci`
-  uploading in parallel": every push-triggered `docs` run — the seven
+  uploading in parallel": every push-triggered `docs` run — the ten
   successes included — has its own same-sha `ci` run started the same
   second (`docs 50110188531` 17:09:58 ↔ `ci 50110188596` 17:09:58), and
-  four of the seven successes had another run's shard upload within ±60 s
-  of their fetch (the successes' nearest at −15…+8 s, the failures' at
+  five of the ten successes had another run's shard upload within ±60 s
+  of their fetch (the successes' nearest at −15…+9 s, the failures' at
   −34…+17 s — no separation). PR #28's own `ci` (`50128236843`) had
   finished at 18:57:55,
   before the 18:58:52 and 18:59:12 pushes. So "a heavy `ci` uploading in
@@ -47,6 +50,9 @@ attempt's upload finalized with an id, then the deploy fetched once.
 
 | run | attempt (push) | upload finalized → fetch (UTC) | gap | found | outcome |
 | --- | --- | --- | --- | --- | --- |
+| 50004853369 | 1 (`4272da5c`) | 07:56:59.889 → 07:57:00.299 | 0.41 s | 1 | deployed |
+| 50005534695 | 1 (`63c72042`) | 08:02:53.766 → 08:02:54.101 | 0.33 s | 1 | deployed |
+| 50009075603 | 1 (`5ee87ac3`) | 08:23:51.284 → 08:23:51.614 | 0.33 s | 1 | deployed |
 | 50009459407 | 1 (`bbea1446`) | 08:28:21.131 → 08:28:21.658 | 0.53 s | 1 | deployed |
 | 50018506792 | 1 (`55943102`) | 09:20:01.590 → 09:20:01.989 | 0.40 s | 1 | deployed |
 | 50021337673 | 1 (`5361ce90`) | 09:36:37.372 → 09:36:37.833 | 0.46 s | 1 | deployed |
@@ -114,8 +120,8 @@ back), no `${{ }}` inside a `run:` body:
   "at least one") also waits out a stale artifact whose deletion has not
   propagated, and never lets the deploy take the stale one.
 - The comment above it states the measured record (one fetch, no retry;
-  the five runs; the same gap in the seven successes; the bursts; the ±60 s
-  uploads beside four successes) and names load as the suspected cause.
+  the five runs; the same gap in the ten successes; the bursts; the ±60 s
+  uploads beside five successes) and names load as the suspected cause.
 
 ### 2. `.github/workflows/docs.yml` — the re-run (item 2) and the permission
 
@@ -136,7 +142,7 @@ back), no `${{ }}` inside a `run:` body:
 
 One paragraph after the `main`-push docs deploy paragraph: the reason for
 the wait (the action fetches once; the listing lags; five of the first
-twelve runs), and the re-run note — a failed deploy is fixed by re-running
+fifteen runs), and the re-run note — a failed deploy is fixed by re-running
 the failed job; a fresh dispatch is no longer needed.
 
 ### 4. The spec (item 4)
@@ -168,7 +174,7 @@ bytes and, here, the two `run:` bodies executed as the runner would:
 ## What the brief was silent on, and this lane's decision (for the review)
 
 - **Item 1's mechanism**: the brief's example (`error_count: 60`) does not
-  reach the fetch (the code and all thirteen logs say so); the item's
+  reach the fetch (the code and all sixteen logs say so); the item's
   stated goal — a fetch window of at least five minutes — is built as the
   pre-deploy wait instead. Same class (workflow config), same size as the
   item-2 step it sits beside; flagged here first so the master can rule.

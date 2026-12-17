@@ -563,7 +563,7 @@ harden-docs-deploy-retries): `actions/deploy-pages` lists the run's
 artifacts once and retries nothing — its `error_count` and
 `reporting_interval` inputs govern the status poll after a deployment
 exists, not that fetch — and the listing at times lags the upload (five
-of the workflow's first twelve runs failed that way). The workflow
+of the workflow's first fifteen runs failed that way). The workflow
 therefore waits, at most five minutes, until the run lists the artifact
 it just uploaded and no other `github-pages` artifact, and deletes the
 run's stale `github-pages` artifact before the upload. A failed deploy is

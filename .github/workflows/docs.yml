@@ -122,13 +122,13 @@ jobs:
       # created, not this fetch (its dist/index.js at the pinned sha calls
       # `getArtifactMetadata` once, in `Deployment.create`). The artifact
       # service's listing lags the upload's "successfully finalized" at
-      # times: five of this workflow's first twelve runs failed with "Found
+      # times: five of this workflow's first fifteen runs failed with "Found
       # 0 artifact(s)" 0.30–0.47 s after upload-pages-artifact had finalized
       # the artifact (an id assigned) — runs 50060191911, 50061424730,
-      # 50061966821, 50132478537, 50132544212 — while the seven that
+      # 50061966821, 50132478537, 50132544212 — while the ten that
       # succeeded fetched at the same 0.3–0.5 s and found one. All five fell
       # in bursts of `main` pushes (three in ten minutes; two twenty seconds
-      # apart), each with a heavy `ci` run alive; four of the seven successes
+      # apart), each with a heavy `ci` run alive; five of the ten successes
       # had another run's shard upload within a minute of their fetch too, so
       # load is the suspected cause, not a measured one. So the workflow
       # waits here until the run lists THIS attempt's artifact and no other

@@ -18,14 +18,14 @@ bodies under `bash -e`, the delta, validate, vocab, typos, lint.
   or double count throws at once); `error_count`/`reporting_interval` are
   read in `Deployment.check`, the status poll after a deployment exists.
 - [x] 1.2 Every run of the `docs` workflow read through its logs and the
-  jobs API (`05`–`14` logs): twelve runs, thirteen attempts, five runs
-  failed (six attempts), seven deployed; one fetch per attempt, 0.25–0.53 s
+  jobs API (`05`–`14` logs): fifteen runs, sixteen attempts, five runs
+  failed (six attempts), ten deployed; one fetch per attempt, 0.25–0.53 s
   after the upload's finalize; the re-run's run lists both attempts'
   artifacts.
 - [x] 1.3 The brief's correlation measured, not carried: the jobs API's
   upload-step times against each fetch moment (`10-upload-contention.py`,
   `12-contention.log`) — another run's shard upload within ±60 s beside all
-  five listing failures AND four of the seven successes; every
+  five listing failures AND five of the ten successes; every
   push-triggered run has its own same-sha `ci` run from the same second.
 - [x] 1.4 The permissions read from GitHub's reference (the REST page's
   per-endpoint permission set: List workflow run artifacts → Actions read;
