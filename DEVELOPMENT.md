@@ -342,7 +342,7 @@ rebuild (its `labeled` event fires the workflow again).
   main, which have no PR to resolve labels from).
 - **Unprivileged UI image** (`openspec fix-image-hardening-2026-12-16`):
   `docker/Dockerfile.ui`'s final stage is nginx's own unprivileged build
-  (the numbered `nginxinc/nginx-unprivileged:1.30-alpine`, pinned by
+  (the numbered `nginxinc/nginx-unprivileged:1.31-alpine`, pinned by
   digest — below; `USER 101`): the entrypoint script, `nginx -t`, the
   master and the workers never run as root, the listen port is 8080
   (the compose examples map `8090:8080`), and the image's only writes
@@ -353,7 +353,7 @@ rebuild (its `labeled` event fires the workflow again).
 - **Base digests, and the re-pin procedure:** every final-stage base is
   pinned by its multi-arch index digest — `gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87…`
   in `Dockerfile` and `Dockerfile.srv` (the same line in both), and
-  `nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4…` in
+  `nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b…` in
   `docker/Dockerfile.ui` (the `nginx-check` stage and the final stage
   take the same line). History, so the rule is not re-learned: the two
   server images sat on `static-debian12:nonroot@sha256:afa5c872…` until
@@ -365,7 +365,13 @@ rebuild (its `labeled` event fires the workflow again).
   (`openspec/changes/fix-image-hardening-2026-12-16`). The UI base is a
   NUMBERED tag, never the floating `stable-alpine` and never `latest`
   (the same digest under three names on 2026-12-16: `1.30.6-alpine`,
-  `1.30-alpine`, `stable-alpine`). The re-pin procedure, for every bump:
+  `1.30-alpine`, `stable-alpine`). The UI base sat on
+  `1.30-alpine@sha256:f5116ed4…` (nginx's stable line, 1.30.6) until
+  2026-12-17, when Dependabot's first `/docker` bump (PR #25) moved it to
+  the mainline `1.31-alpine` (1.31.7;
+  `openspec/changes/update-ui-base-nginx-131`): the stable tag still shipped
+  1.30.6 with nginx's six HIGH/CRITICAL advisories open on it, and the 1.31
+  image closes them. The re-pin procedure, for every bump:
   1. `docker buildx imagetools inspect <image:tag>` prints the index
      digest (`Digest:` at the top, the per-arch children below it);
   2. paste the same `image:tag@sha256:…` into every Dockerfile that
@@ -374,9 +380,12 @@ rebuild (its `labeled` event fires the workflow again).
      `trivy image --scanners vuln --pkg-types os --platform linux/amd64 <image>`
      (and `linux/arm64`, and the base by its digest) — zero OS
      advisories on the two server images; the UI base's count is the
-     Alpine repo's (120 on 2026-12-16: nginx 16, curl/libcurl 48), which
-     the zero-`RUN` final stage cannot `apk upgrade` away, so the pin
-     is re-resolved instead.
+     Alpine repo's (120 on 2026-12-16: nginx 16, curl/libcurl 48; by the
+     nightly's threshold — HIGH and CRITICAL with a fix — 36 on the 1.30
+     base and 30 on the 1.31 base on 2026-12-17, the six nginx ones closed
+     by the bump, the rest Alpine's own packages awaiting a newer build of
+     the base), which the zero-`RUN` final stage cannot `apk upgrade`
+     away, so the pin is re-resolved instead.
   Dependabot's docker ecosystem watches `/` (the two server Dockerfiles)
   and `/docker` (`docker/Dockerfile.ui`); a bump — Dependabot's PR or a
   re-pin by hand — takes this procedure, its step 3 read before merge.
