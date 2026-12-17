@@ -39201,3 +39201,32 @@ reviewer's assembler kept); `main` merged (no overlap); the master's cells green
 the orchestrator's; the box at 81 C at load 2.4 after the rebuild (the owner checks the laptop later); no pull requests open; `main`'s own
 CI on `5ee87ac3` running; the nightly still not fired by GitHub today (the eight image alerts open until it does; the security workflow's
 manual trigger queued as a micro).
+
+## Beat (10:31, Dec 17): THE NIGHTLY SCANS ALL THREE IMAGES (PR #24, `main` `55943102`); THE FIRST FORCED NIGHTLY FIXED THE EIGHT OLD ALERTS AND OPENED THE UI IMAGE's OWN (100+, Alpine's packages); DEPENDABOT's NEW ENTRY OPENED PR #25 AT ONCE; THE 1.31 LINE SPECCED
+
+THE MICRO `fix-micro-2026-12-17-b` (lane `d5eceab5`, tip `6513770c`): `security.yml`'s nightly tier a matrix `fail-fast: false` over
+three legs (server: `Dockerfile` / `testorama:scan` / `trivy-image`; srv: `Dockerfile.srv` / `testorama-srv:scan` / `trivy-image-srv`;
+ui: `docker/Dockerfile.ui` / `testorama-ui:scan` / `trivy-image-ui`), the build, the scan and the SARIF upload written once and
+parametrised through `env` (shell values never interpolated into `run:`); every stage in-image, no host web build, no host Go; the server
+image keeps `trivy-image` because code scanning closes a fixed alert only when the next analysis of its own category no longer carries
+it; `workflow_dispatch` with a `choice` input `tier` (`nightly` default, `weekly`), every job gated, the `gates` job not dispatchable,
+`cancel-in-progress` the ci.yaml idiom so a dispatch never cancels the landing's push run; `.github/dependabot.yml` gains
+`directory: "/docker"` (weekly, the root entry's rules, the group `docker-ui`, the `node` major hold: the UI build stage's `corepack
+enable`), its reach verified in Dependabot's own source (the docker fetcher lists files named like a Dockerfile, non-recursive);
+`DEVELOPMENT.md`'s nightly paragraph. THE REVIEW (`a5af6713`, GLM-5.4): APPROVED-WITH-FOLDS: one comment made true ("every stage
+in-image, the SPA where the image ships one": `Dockerfile.srv` has no node stage); report-only RIGHT (the design's ruling; a nightly red
+has no commit to blame); all seven jobs gated; 21 pins byte-identical; zizmor 1.32.0 clean; 15 of 16 mutants red (the survivor on an
+uncommitted scratch pin); a LEDGER CORRECTION: the eight alerts were 4 x `trivy-image` (the Debian advisories) and 4 x `trivy-config`
+(the image-file findings), not "image-file findings" alone. Folded `de64b998`; archived `c2dff09a`; PR #24 (labels `type:tooling`,
+`type:deps`): green; MERGED as `55943102`; the lanes archived. THE FIRST FORCED NIGHTLY (`gh workflow run security.yml -f tier=nightly`,
+run `50018625620` on `55943102`): the three legs green in 8 minutes (srv, ui, server); the eight old alerts FIXED (4 DLA, DS-0002,
+DS-0026 x3); OPENED the UI image's own: 100 and more (4 critical, 26 high, 30 medium, 40 low), every one with a fix in newer Alpine
+packages than `nginxinc/nginx-unprivileged:1.30-alpine` carries (Alpine 3.24.2); the server images clean. THE MASTER's MEASURES (Trivy
+0.77.0 from the image lane's tools, `--ignore-unfixed --severity HIGH,CRITICAL`): 1.30-alpine 36 (5 critical; nginx 6); 1.31-alpine 30
+(1 critical; the nginx advisories gone; the rest libxml2, libexpat, libxslt, busybox, libcrypto3: Alpine's own packages, whose cure is a
+newer Alpine build of the base or an `apk upgrade` layer the image change's zero-`RUN` letter forbids: QUEUED, the owner's ruling).
+DEPENDABOT's new entry opened PR #25 at once (`da44fcc3`: the two FROM lines in `docker/Dockerfile.ui` to `1.31-alpine@sha256:b5047b9b...`):
+the spec letter names the 1.30 base twice (`ci-release/spec.md` 544 and 608), so THE MASTER opened the micro `update-ui-base-nginx-131`
+(lane `927f21e1`): PR #25's exact diff, the `ci-release` delta (the base by rule where the letter allows, the number where it is the
+letter's own), `DEVELOPMENT.md`'s re-pin line, the proofs on the built image (uid 101, port 8080, `/healthz`, `nginx -t`) and the scan
+counts; #25 closes in its favour at the landing. LANES: `927f21e1` running; none parked; no other pull requests open.
