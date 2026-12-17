@@ -42,8 +42,19 @@ import (
 func publishLane(t *testing.T, s *Service, project, defectID string) (published *atomic.Int64, stop func()) {
 	t.Helper()
 	s.retriMu.Lock()
+	old := s.retriLanes
 	s.retriLanes = map[string]*retriageLane{project: {running: true}}
 	s.retriMu.Unlock()
+	// THE PLANTED LANE IS RELEASED (fix-test-mechanics-batch-8): it never
+	// lowers `running` by itself (no goroutine runs it), so the environment's
+	// drain — registered before this, run after it — would wait out its
+	// bound on a lane that cannot go idle. The release is the plant's
+	// inverse: the map as it stood, with the queued kick that never ran.
+	t.Cleanup(func() {
+		s.retriMu.Lock()
+		s.retriLanes = old
+		s.retriMu.Unlock()
+	})
 
 	published = new(atomic.Int64)
 	var halt atomic.Bool

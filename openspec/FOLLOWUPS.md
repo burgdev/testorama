@@ -39201,3 +39201,149 @@ reviewer's assembler kept); `main` merged (no overlap); the master's cells green
 the orchestrator's; the box at 81 C at load 2.4 after the rebuild (the owner checks the laptop later); no pull requests open; `main`'s own
 CI on `5ee87ac3` running; the nightly still not fired by GitHub today (the eight image alerts open until it does; the security workflow's
 manual trigger queued as a micro).
+
+## Beat (10:31, Dec 17): THE NIGHTLY SCANS ALL THREE IMAGES (PR #24, `main` `55943102`); THE FIRST FORCED NIGHTLY FIXED THE EIGHT OLD ALERTS AND OPENED THE UI IMAGE's OWN (100+, Alpine's packages); DEPENDABOT's NEW ENTRY OPENED PR #25 AT ONCE; THE 1.31 LINE SPECCED
+
+THE MICRO `fix-micro-2026-12-17-b` (lane `d5eceab5`, tip `6513770c`): `security.yml`'s nightly tier a matrix `fail-fast: false` over
+three legs (server: `Dockerfile` / `testorama:scan` / `trivy-image`; srv: `Dockerfile.srv` / `testorama-srv:scan` / `trivy-image-srv`;
+ui: `docker/Dockerfile.ui` / `testorama-ui:scan` / `trivy-image-ui`), the build, the scan and the SARIF upload written once and
+parametrised through `env` (shell values never interpolated into `run:`); every stage in-image, no host web build, no host Go; the server
+image keeps `trivy-image` because code scanning closes a fixed alert only when the next analysis of its own category no longer carries
+it; `workflow_dispatch` with a `choice` input `tier` (`nightly` default, `weekly`), every job gated, the `gates` job not dispatchable,
+`cancel-in-progress` the ci.yaml idiom so a dispatch never cancels the landing's push run; `.github/dependabot.yml` gains
+`directory: "/docker"` (weekly, the root entry's rules, the group `docker-ui`, the `node` major hold: the UI build stage's `corepack
+enable`), its reach verified in Dependabot's own source (the docker fetcher lists files named like a Dockerfile, non-recursive);
+`DEVELOPMENT.md`'s nightly paragraph. THE REVIEW (`a5af6713`, GLM-5.4): APPROVED-WITH-FOLDS: one comment made true ("every stage
+in-image, the SPA where the image ships one": `Dockerfile.srv` has no node stage); report-only RIGHT (the design's ruling; a nightly red
+has no commit to blame); all seven jobs gated; 21 pins byte-identical; zizmor 1.32.0 clean; 15 of 16 mutants red (the survivor on an
+uncommitted scratch pin); a LEDGER CORRECTION: the eight alerts were 4 x `trivy-image` (the Debian advisories) and 4 x `trivy-config`
+(the image-file findings), not "image-file findings" alone. Folded `de64b998`; archived `c2dff09a`; PR #24 (labels `type:tooling`,
+`type:deps`): green; MERGED as `55943102`; the lanes archived. THE FIRST FORCED NIGHTLY (`gh workflow run security.yml -f tier=nightly`,
+run `50018625620` on `55943102`): the three legs green in 8 minutes (srv, ui, server); the eight old alerts FIXED (4 DLA, DS-0002,
+DS-0026 x3); OPENED the UI image's own: 100 and more (4 critical, 26 high, 30 medium, 40 low), every one with a fix in newer Alpine
+packages than `nginxinc/nginx-unprivileged:1.30-alpine` carries (Alpine 3.24.2); the server images clean. THE MASTER's MEASURES (Trivy
+0.77.0 from the image lane's tools, `--ignore-unfixed --severity HIGH,CRITICAL`): 1.30-alpine 36 (5 critical; nginx 6); 1.31-alpine 30
+(1 critical; the nginx advisories gone; the rest libxml2, libexpat, libxslt, busybox, libcrypto3: Alpine's own packages, whose cure is a
+newer Alpine build of the base or an `apk upgrade` layer the image change's zero-`RUN` letter forbids: QUEUED, the owner's ruling).
+DEPENDABOT's new entry opened PR #25 at once (`da44fcc3`: the two FROM lines in `docker/Dockerfile.ui` to `1.31-alpine@sha256:b5047b9b...`):
+the spec letter names the 1.30 base twice (`ci-release/spec.md` 544 and 608), so THE MASTER opened the micro `update-ui-base-nginx-131`
+(lane `927f21e1`): PR #25's exact diff, the `ci-release` delta (the base by rule where the letter allows, the number where it is the
+letter's own), `DEVELOPMENT.md`'s re-pin line, the proofs on the built image (uid 101, port 8080, `/healthz`, `nginx -t`) and the scan
+counts; #25 closes in its favour at the landing. LANES: `927f21e1` running; none parked; no other pull requests open.
+
+## Beat (10:57, Dec 17): THE UI BASE's 1.31 LINE IS NGINX's MAINLINE, NOT ITS STABLE LINE (the lane's correction of the master's brief): `update-ui-base-nginx-131` BUILT AND PROVEN, NOT LANDED; THE OWNER's RULING ASKED
+
+THE MICRO `update-ui-base-nginx-131` (lane `927f21e1`, tip `1df96066`, parent `55943102`): PR #25's exact two-line diff (both FROM
+lines in `docker/Dockerfile.ui` to `nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b...`, the live eight-platform index), one
+comment in the file made true, `DEVELOPMENT.md`'s re-pin lines, the `ci-release` delta (two declared spans, 3 replaced, 0 lost: the prose
+"the UI image on the newest numbered minor line of `nginxinc/nginx-unprivileged` (today `1.31-alpine`, nginx's mainline)"; the scenario's
+base). THE LANE's CORRECTION OF THE BRIEF: the master's rule text read "nginx's current stable release ... today 1.31": FALSE: read live,
+`stable-alpine` = `1.30-alpine` = `1.30.6-alpine` = `f5116ed4...`; `mainline-alpine` = `1.31-alpine` = `1.31.7-alpine` = `b5047b9b...`;
+PR #25 therefore moves the base from the STABLE line to the MAINLINE, which the image change's letter, the Dockerfile comment and
+`DEVELOPMENT.md` all named "stable"; no `1.30.7-alpine` tag exists, so the stable tag still ships nginx 1.30.6 with its six open
+advisories. THE LANE did not write the false wording: the letter states the mainline truly, and the proposal carries the ruling for the
+owner. THE PROOFS on the built 1.31 image: every process uid 101 (pid 1 `/usr/sbin/nginx`, `Uid: 101 101 101 101`), `listen 8080`,
+`GET /healthz` 200 `ok`, `GET /` 200, an asset 200 immutable, `Health.Status=healthy`, `nginx -t` as uid 101 in the build (both variants
+"test is successful", `nginx/1.31.7`), `env.js` regenerated on restart; THE SCANS (Trivy 0.77.0, `--ignore-unfixed
+--severity HIGH,CRITICAL`, both images built): the 1.31 image 30 (1 critical, 29 high, nginx 0) against the 1.30 image's 36 (5 critical,
+31 high, nginx 6); the remaining 30 are Alpine 3.24.2's own packages. THE MASTER's RULING: the change is NOT landed: the line the UI image
+follows is the owner's (the image change named stable); THE QUESTION put to the owner: stay on the stable line (my recommendation: wait
+for the unprivileged image's stable rebuild, which Dependabot's digest bumps will propose; an ignore rule for the mainline; PR #25 and the
+lane's branch closed unlanded) or move to the mainline (land the change: fewer advisories today, a shorter support window). The lane parked
+with the change ready either way. LANES: `927f21e1` parked; no other pull requests open than #25.
+
+## Beat (14:17, Dec 17): TWO ROUTINE DEPENDENCY UPDATES MERGED (PR #26 `726c01d5`, PR #27 `db3d7c31`); A FIRST-TIME FLAKE IN A RESUMABLE-UPLOAD TEST QUEUED FOR BATCH 8; THE UI BASE's RULING STILL WAITING
+
+PR #26 (typescript-eslint 8.75.0 to 8.76.0, a web development dependency: no image content): green on `ci`, `dogfood`, `security`
+(the image check not owed); MERGED as `726c01d5`. PR #27 (the Go production group: the AWS SDK v2 modules, `klauspost/compress` 1.21.0
+and their indirects: six updates): its first `ci` failed on `TestE2ETusResumeAfterKill` (`tus_e2e_test.go:476`: the staged offset at the
+kill 3 706 549 bytes against the test's 4 MiB floor: a speed-dependent bound, a first-time flake, unrelated to the modules); the failed
+jobs rerun green; the `BUILD:docker` label made the image check run (green); MERGED as `db3d7c31`; the demo rebuilt. QUEUED for batch 8
+(test mechanics): the resumable-upload test's floor against the runner's speed (a flake proven alone is the test's defect: the lane
+reproduces under load and cures the bound or the kill's trigger). The UI base's line (stable or mainline: PR #25 and the parked change
+`update-ui-base-nginx-131`) still awaits the owner. The box at 79 C at idle (load 0.4): the owner's cooling. No other pull requests open.
+
+## Beat (15:18, Dec 17): THE DOCS DEPLOY FAILED TWICE ON `main` AFTER THE MERGES (GitHub's artifact index lag), THE RERUN TRIPPED ON ITS OWN DUPLICATE ARTEFACT, A FRESH DISPATCH DEPLOYED; A HARDENING QUEUED
+
+THE FACTS: the `docs` workflow failed on `db3d7c31` (PR #27's merge) and `94677e3b` (the ledger): the build green, the upload green
+(artefact `github-pages` 16 431 049 bytes, an id assigned), then `actions/deploy-pages` listing the run's artefacts found 0 after its
+ten retries (5 s apart) and asking \"Is githubstatus.com reporting issues?\"; GitHub's status: Actions, Pages and API Requests
+operational, no unresolved incidents. THE MASTER's RERUN (attempt 2) failed differently: \"Multiple artifacts named github-pages were
+unexpectedly found ... count is 2\": a rerun uploads a second artefact beside the first attempt's, which the deploy step refuses (a known
+limitation of the Pages action: reruns need the stale artefact deleted first). THE CURE: a fresh `workflow_dispatch` run (the trigger PR
+#22 added): run `50072748400` on `94677e3b`, green in six minutes; the site on the latest `main` (HTTP 200). QUEUED as a CI micro
+(`harden-docs-deploy-retries`): before the upload, delete this run's stale `github-pages` artefacts (so a rerun works); and a longer or
+re-armed listing window against the index lag, or the retry that `deploy-pages` documents (a fresh run rather than a rerun: say so in
+`DEVELOPMENT.md`'s paragraph). The site never went down: it served the last good deployment throughout.
+
+## Beat (18:08, Dec 17): A CORRECTION OF THE MASTER's READING OF THE BOX (the beats of Dec 16 22:00 to Dec 17 11:00): THE COOLING HOLDS A FULL LOAD; THE \"IDLE\" TEMPERATURES ARE THE PERFORMANCE PROFILE's TURBO SPIKES
+
+THE MEASURE (Dec 17 18:07, under batch 8's stress rig): load 26, every core busy, both fans at their maximum (7 159 and 6 578 rpm):
+the package at 66 C and ZERO package throttle events in 30 s. THE EARLIER READINGS, re-read: the 71 to 81 C \"at rest\" (load 0.1 to
+2) are the package sensor's hottest core during the performance profile's single-core turbo spikes (`platform_profile performance`,
+the EPP `performance`: the fans run an aggressive curve on it); the 2 762 774 throttle events are a counter since boot (twelve days of
+heavy runs, among them the 2.5-hour runaway script of Dec 17 00:32), not a reading of the present; the core sensors at that moment
+read 31 C. THE MASTER's EARLIER STATEMENTS thereby corrected: \"the cooling has lost most of its capacity\" and \"dust, a fan, or dried
+paste\" were NOT established by the measures; what stands: the laptop is loud and hot to the touch at idle on the performance profile
+(a balanced profile would quiet it: the owner's), and a sustained all-core load at 66 C is within its design. The owner was told to
+check the cooling (Dec 17 08:00): no repair is indicated by these measures; a cleaning remains ordinary maintenance if the machine is
+a year or more old. The lanes' load cap stays at two as a courtesy to the owner's desk, not as a thermal necessity.
+
+## Beat (19:59, Dec 17): BATCH 8 LANDED (PR #28, `main` `9aa605f660c0`): THE RE-TRIAGE LEAK CLASS CURED ONCE IN THE TEST ENVIRONMENTS; THE UPLOAD TEST's KILL GATED ON STAGED BYTES; ONE PIN
+
+THE LANE `849bde2d` (tip `7a946e97`): ITEM 1 `drainRetriageLanes(t, s)` waits for every lane idle under `retriMu` (`!running &&
+queue empty`) through `wait.For`, registered in a `t.Cleanup` AFTER `d.Close()` so it runs BEFORE it (Go's cleanups last-registered-first),
+in the THREE constructors that open a database and build the service (`newConsumerEnv`, `newStampEnv`, `newDefectsEnv`): 58 of the 61
+kicking functions through `newConsumerEnv`, 2 through `newStampEnv`, 1 through `newDefectsEnv`; the whole-package run read 26 tests ending
+with a lane still running before the drain; a new wait (Quiet 100 ms x 125), nothing widened; the two ad-hoc mid-test polls now call the one
+definition. THE HOLD (the batch-7 reviewer's placement, `runReTriage` sleeping 400 ms in a scratch copy): the drain removed 7 of 10
+processes red with CI's race whole; present, `-count=10` green. ITEM 2: the tus flake's MECHANISM: `countingReader.Read` emits the
+offset at the client's READ; tusgo reads the 2 MiB chunk, then PATCHes it through the trickling proxy; at the event the server held 2.2
+MiB and the staged bytes kept growing after the kill (4 MiB here): the gap between the client's write and the proxy's drain, not a slower
+runner; the rate on the tip 2 to 4 of 40 under the rig (CI's own line); the cure: the kill gated on `stagedTotal >= 4<<20` through
+`wait.For` (Quiet 400 ms x 50; nothing widened); the fixed cell 100 of 100 under the rig; the gate removed red 3 of 3 under the reviewer's
+hold. ITEM 3: the address-to-certificate refusal order pinned (the mutant red naming the certificate's refusal). THE REVIEW (`050c36f0`,
+GLM-5.4): APPROVED-WITH-FOLDS: five verbatim-trivial (the drain's doc; the zone's count and tenth file; two counts; one phrase); the
+cleanup order PROVEN on the real constructor (the database open during the drain's wait and closed at the end; a failing drain still lets
+the close run); the idle predicate sound by the code; an AST walk: 97 tests reach a kick, none without one of the three drainers; the whole
+package under `-race` green (385 s); two deltas ruled right (`test-strategy` for the gate's stable fact, `ci-release` for the order its
+letter did not state). Folded `aaf0893d`; archived `53860176`; `main` merged (`aac9cb9d`); the master's cells green (the race pairs x10,
+the upload cell, the health-check package); PR #28 (`type:tests`): green; MERGED; the lanes `849bde2d` and `050c36f0` archived.
+RETURNED to the queue: a static pin on the three registration sites (the hold's report 6 to 7 of 10 by the detector's own edges).
+
+## Beat (21:14, Dec 17): THE DOCS DEPLOY HARDENED (PR #29, `main` `ab2d960f`): A WAIT STEP OF OUR OWN AND A RERUN CLEANUP; THE MASTER's READING CORRECTED TWICE BY THE LANES
+
+THE FACTS, corrected: the `docs` workflow's first FIFTEEN runs: ten deployed, five failed (six attempts); every failure at
+`actions/deploy-pages`, which fetches its artifact ONCE (`getArtifactMetadata` in `Deployment.create`: a zero or double count throws at
+once) and found 0, 0.3 to 0.5 s after the same job's upload had succeeded; `error_count` and `reporting_interval` are read only in
+`check()`, the status poll after a deployment exists, a stage no failed run reached. THE MASTER's BRIEF was wrong twice (the lanes
+caught both before the code): raising the retry count would have been a no-op; "the successes were lone pushes" does not hold (every
+push-triggered run has its same-sha heavy `ci` from the same second; five of the ten successes had another run's shard upload within
+60 s of the fetch): load is the SUSPECTED cause, stated as such. THE SECOND DEFECT: a rerun uploads a second artifact and the deploy
+refuses two. THE FIX (`d6684299`, tip `273e65a7`): after the upload (`id: upload`) a step waits until the run's listing of
+`github-pages` ids EQUALS `steps.upload.outputs.artifact_id` (exactly this attempt's, alone), polling `gh api` every 5 s up to 61 checks
+(five minutes), then one grace interval (the deploy lists via the artifact service, the wait via REST), failing closed with the listed
+ids named; before the upload a step deletes this run's stale `github-pages` artifacts (a failed listing or DELETE fails the job at once);
+`actions: write` added to the job (the least scope: `pages: write` does not include it; `build.yml` the precedent); `DEVELOPMENT.md`'s
+paragraph. THE REVIEW (`f0beb01b`, GLM-5.4): APPROVED-WITH-FOLDS: the reading confirmed from the action's source at the pinned sha; the
+run count corrected to fifteen (the lane's page of twelve had cut the three earliest); the two steps' bodies run from the parsed workflow
+under `bash -e -o pipefail` in a harness: 15 of 15; a dry run against real runs: a fresh run one id, the rerun two (the defect); the
+empty string on a failed poll ACCEPTED (the cleanup's unguarded GET fails a persistent auth failure first); the delete FAIL CLOSED
+right; the count and one message string folded (`11d4434f`, `5df4e210`); archived `6dae533c`; PR #29: green; MERGED as `ab2d960f`.
+THE TEST: the merge's own push (run `50146756136`): the cleanup, the upload, the WAIT (the artifact listed alone at poll 1), the deploy:
+green in six minutes; this run met no lag, so the wait's worth shows the day a listing is slow (the residual the review recorded: a
+wait that passes at once followed by "Found 0" would mean the two listings diverge: a new micro). The lanes `d6684299` and
+`f0beb01b` archived.
+
+## Beat (00:05, Dec 17): THE OWNER RULED (verbatim: the owner wrote "Merge 25" and "Do next what Opus recommends .."): THE UI BASE TO THE MAINLINE THROUGH THE PARKED CHANGE; OPUS's STANDING ITEMS OPENED
+
+THE OWNER's WORDS (Dec 17, verbatim): the owner wrote "Merge 25" and "Do next what Opus recommends ..". THE UI BASE: PR #25's diff is the
+parked change `update-ui-base-nginx-131`'s (the lane `927f21e1`, tip `1df96066`: the two FROM lines to `1.31-alpine@sha256:b5047b9b...`,
+nginx's MAINLINE, the letter moved in two spans, the proofs on the built image); the spec's letter names the base, which a Dependabot pull
+request cannot move, so the master lands the ruling lawfully THROUGH the parked change: its one review (`ccf9958f`) and then the merge,
+PR #25 closing in its favour with the identical diff. OPUS's STANDING ITEMS, not yet done, taken in its order: the popup guard's
+hardening (the trailing-dot and percent-encoded host, the string object, the `document.open` road: the spec `fix-popup-guard-hardening`
+by the lane `40ba5521`); the licence notice's hardening (the gate's exception keyed on the licence string too; the banner hashed into the
+asset names: the spec `fix-licence-notice-hardening` by the lane `fc20abdb`); to follow: the trace-blocked notice (a pixel-moving change:
+the design skill and a UI review), the phantom page view on the cured deep-link sequence, `TESTORAMA_CONFIG_FILE`. LANES: `ccf9958f`,
+`40ba5521`, `fc20abdb` running; `927f21e1` parked until its landing; four changes in flight (A14's cap).

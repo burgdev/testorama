@@ -43,6 +43,10 @@ jobs:
       contents: read # checkout
       pages: write # official-pages deployment (docs site)
       id-token: write # official-pages deployment token
+      # A separate token scope — `pages: write` does not include it: list
+      # this run's `github-pages` artifacts (read) and delete a re-run's
+      # stale one (write) around the upload (harden-docs-deploy-retries)
+      actions: write # artifact listing; a re-run's stale-artifact deletion
     env:
       # The strict build peaks at ~3.0 GiB RSS (`docusaurus build` over
       # the 778-page API reference, measured); ci.yaml's ci-checks, where
@@ -90,9 +94,75 @@ jobs:
       # red build never reaches the upload below.
       - name: Build docs (strict Docusaurus build)
         run: just docs build
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      # A re-run of this job is a new attempt of the SAME run, and the
+      # earlier attempt's `github-pages` artifact stays listed under the
+      # run: the re-run's deploy then refuses two ("Multiple artifacts named
+      # github-pages were unexpectedly found ... Artifact count is 2" — run
+      # 50061966821, attempt 2). Delete this run's stale `github-pages`
+      # artifacts before this attempt uploads its own, so a re-run has one.
+      # A first attempt lists none and deletes nothing; a failed call fails
+      # the step (never a silent skip).
+      - name: Delete this run's stale github-pages artifact (a re-run's)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ids=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+            --jq '.artifacts[] | select(.name == "github-pages") | .id')
+          for id in $ids; do
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}"
+            echo "deleted stale github-pages artifact ${id}"
+          done
+      - id: upload
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: docs-site/build
+      # actions/deploy-pages lists this run's artifacts ONCE, right here,
+      # and retries nothing: its `error_count` and `reporting_interval`
+      # inputs govern the deployment-status poll AFTER a deployment was
+      # created, not this fetch (its dist/index.js at the pinned sha calls
+      # `getArtifactMetadata` once, in `Deployment.create`). The artifact
+      # service's listing lags the upload's "successfully finalized" at
+      # times: five of this workflow's first fifteen runs failed with "Found
+      # 0 artifact(s)" 0.30–0.47 s after upload-pages-artifact had finalized
+      # the artifact (an id assigned) — runs 50060191911, 50061424730,
+      # 50061966821, 50132478537, 50132544212 — while the ten that
+      # succeeded fetched at the same 0.3–0.5 s and found one. All five fell
+      # in bursts of `main` pushes (three in ten minutes; two twenty seconds
+      # apart), each with a heavy `ci` run alive; five of the ten successes
+      # had another run's shard upload within a minute of their fetch too, so
+      # load is the suspected cause, not a measured one. So the workflow
+      # waits here until the run lists THIS attempt's artifact and no other
+      # `github-pages` artifact — at most five minutes (61 polls, five
+      # seconds apart) — then one interval more: the deploy lists through the
+      # artifact service's own API, this wait through the REST API — two read
+      # paths over one store. A listing that never comes fails the step with
+      # a clear message; a re-run is then the remedy (the step above cleans
+      # up).
+      - name: Wait until this attempt's github-pages artifact is listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        run: |
+          [ -n "${ARTIFACT_ID}" ] || { echo "::error::the upload step returned no artifact id"; exit 1; }
+          # This run's `github-pages` ids as listed (a failed poll is a miss,
+          # never an abort: the wait exists because this service misbehaves
+          # under load).
+          listed() {
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+              --jq '[.artifacts[] | select(.name == "github-pages") | .id | tostring] | join(" ")' \
+              || true
+          }
+          poll=0
+          until [ "$(listed)" = "${ARTIFACT_ID}" ]; do
+            poll=$((poll + 1))
+            if [ "${poll}" -gt 60 ]; then
+              echo "::error::the run does not list artifact ${ARTIFACT_ID} alone after 61 polls (five minutes) — listed: [$(listed)] — re-run the job"
+              exit 1
+            fi
+            sleep 5
+          done
+          sleep 5
+          echo "artifact ${ARTIFACT_ID} is listed alone (poll $((poll + 1)), plus one interval)"
       - id: deployment
         # v5.0.1
         uses: >-

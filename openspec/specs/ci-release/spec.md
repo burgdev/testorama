@@ -635,6 +635,17 @@ GitHub Actions default: `timeout-minutes: 45` on `.github/workflows/docker.yml`'
   port, a UI image whose `/healthz` location is gone (the SPA fallback
   must not answer for it) — turns its container `(unhealthy)`
 
+#### Scenario: The address's refusal prints before the certificate file's
+- **WHEN** the check is asked with an address it cannot dial (a port
+  without a host) AND a certificate file it cannot read
+- **THEN** the one line it prints is the address's refusal (`invalid
+  listen address`, naming the address), never the certificate file's
+  (`read the configured certificate`): the order of the verdicts is the
+  flags, the role, the address, the certificate file, the dial; the pin
+  holds both causes present, and the mutant that reads the certificate
+  file first reds naming the certificate's words
+  (`fix-test-mechanics-batch-8`, `internal/healthcheck`)
+
 ### Requirement: CI pipeline
 GitHub Actions SHALL run build, lint, and tests on every PR (integration tests included),
 per docs/specs/09 tiers (single job is enough at this size).
@@ -890,6 +901,15 @@ no docs. A stable release's own docs deploy SHALL stay as it is — the
 same site, built from its tag. It SHALL win by ordering: it runs after
 the release's CI, later than the `main` push that carried the release
 commit.
+The `docs` workflow SHALL wait for the run's artifact listing before
+it deploys: `actions/deploy-pages` lists the run's artifacts once and
+retries nothing, and the listing can lag the upload, so the workflow
+SHALL wait until the run lists the artifact the attempt uploaded and no
+other `github-pages` artifact — at most five minutes — and SHALL fail
+with a clear message when it never does. A re-run of a failed deploy
+SHALL find one artifact: the workflow SHALL delete the run's stale
+`github-pages` artifacts before the attempt's upload, so re-running the
+failed job is the remedy for a failed deploy.
 
 #### Scenario: Full release
 - **WHEN** v1.2.3 is tagged and pushed
@@ -937,6 +957,14 @@ commit.
 - **THEN** the `main` push deploys through the `docs` workflow at once,
   release.yml's `docs` job deploys the tag's build after the release's CI
   (later than that push), and neither cancels the other
+
+#### Scenario: A failed deploy is fixed by re-running the job
+- **WHEN** a `docs` deploy fails — the run's artifact listing lagged the
+  upload, or the artifact never listed — and the failed job is re-run
+- **THEN** the re-run deletes the run's stale `github-pages` artifact
+  before uploading its own, waits until the run lists the new artifact
+  and no other `github-pages` artifact (at most five minutes), and
+  deploys it
 
 ### Requirement: The docs build is serialized across lanes
 

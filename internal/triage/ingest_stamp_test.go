@@ -61,6 +61,10 @@ func newStampEnv(t *testing.T) *stampEnv {
 	}
 	settings := DefaultSettings()
 	tri := NewService(d, settings)
+	// THE DRAIN (fix-test-mechanics-batch-8): after the close, so before
+	// it; this constructor builds its own triage service, so it registers
+	// the drain itself (newConsumerEnv's own comment).
+	t.Cleanup(func() { drainRetriageLanes(t, tri) })
 	ing := ingest.NewService(d, st, ingest.Options{AutoCreateProjects: true})
 	ing.AttachDefectMatcher(tri)
 	return &stampEnv{d: d, tri: tri, consumer: NewConsumer(d, tri, settings), ing: ing}
