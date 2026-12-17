@@ -105,3 +105,27 @@ updates:
         update-types: ["version-update:semver-major"]
     commit-message:
       prefix: docker
+
+  # Docker - the UI image's base layers (docker/Dockerfile.ui; the
+  # same rules as the entry above, one directory per entry)
+  - package-ecosystem: docker
+    directory: "/docker"
+    schedule:
+      interval: weekly
+    # same deliberate 2-day cooldown (user ruling, see above)
+    cooldown:
+      default-days: 2 # zizmor: ignore[dependabot-cooldown]
+    groups:
+      docker-ui:
+        applies-to: version-updates
+        patterns: ['*']
+    # The same node rule as the server image's entry: the UI build stage
+    # gets pnpm through `corepack enable` as well. The nginx base (a
+    # numbered tag pinned by digest): Dependabot proposes the tag bumps;
+    # every re-pin, Dependabot's or by hand, takes DEVELOPMENT.md's
+    # BUILD:docker procedure.
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: docker
