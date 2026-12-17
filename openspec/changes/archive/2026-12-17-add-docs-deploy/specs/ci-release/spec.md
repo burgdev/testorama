@@ -1,0 +1,69 @@
+# ci-release Specification (delta)
+
+## MODIFIED Requirements
+
+### Requirement: Tag-triggered release automation
+A pushed tag matching a strict `vX.Y.Z` shape SHALL produce a GitHub Release with git-cliff notes, goreleaser binaries
+for linux/darwin/windows (amd64+arm64 where applicable) with checksums, a
+multi-arch ghcr image tagged vX.Y.Z/X.Y/latest reporting its version, and
+a docs deploy; pushes to main SHALL update the edge image reporting
+`edge-<short sha>` as its version. Non-strict tag shapes (e.g.
+`v1.2.3-rc1`) SHALL be rejected early with a clear error.
+The docs site SHALL track `main`, as the edge image does. A push to
+`main` SHALL deploy the docs built from that commit through the `docs`
+workflow — no path filter, since the docs embed the CLI help and the API
+spec generated from the code. A manual dispatch SHALL re-deploy the ref
+it is given. The deploy SHALL run the same `just docs build` chain
+as the release workflow's `docs` job, so a red build never deploys. A
+deploy in flight SHALL never be cancelled. A pre-release tag SHALL deploy
+no docs. A stable release's own docs deploy SHALL stay as it is — the
+same site, built from its tag. It SHALL win by ordering: it runs after
+the release's CI, later than the `main` push that carried the release
+commit.
+
+#### Scenario: Full release
+- **WHEN** v1.2.3 is tagged and pushed
+- **THEN** CI runs the full test gate, publishes all artifacts, and the
+  GitHub Release body is the changelog section for 1.2.3
+
+#### Scenario: Pre-release tag rejected
+- **WHEN** v1.2.3-rc1 is pushed (matches the trigger glob)
+- **THEN** the workflow fails its tag-shape guard immediately with a
+  clear error and publishes nothing
+
+#### Scenario: Changelog pages on the docs site
+- **WHEN** the docs are built
+- **THEN** the Changelog section renders one page per domain changelog
+  (placeholder pages for domains that have not shipped changes) and links
+  the main CHANGELOG.md to GitHub instead of embedding it
+
+#### Scenario: A push to `main` deploys the docs
+- **WHEN** a commit lands on `main` that touches nothing under `docs-site/`
+- **THEN** the `docs` workflow builds the docs from that commit through
+  `just docs build` (no path filter: the CLI help and the API spec are
+  generated from the code) and deploys `docs-site/build` to the
+  `github-pages` environment
+
+#### Scenario: A red build never deploys
+- **WHEN** the strict build fails — a broken link, a missing include, a
+  versions drift the versions check refuses, a missing explorer asset
+- **THEN** the `docs` workflow fails before its upload and the site keeps
+  its previous deployment
+
+#### Scenario: A deploy in flight is never cancelled
+- **WHEN** a second push to `main` arrives while a docs deploy runs
+- **THEN** the second waits (the `pages` concurrency group) and the first
+  completes
+
+#### Scenario: A pre-release deploys no docs
+- **WHEN** `vX.Y.Z-rc.N` is pushed
+- **THEN** no docs deploy runs: release.yml's `docs` job stays gated on
+  the stable shape, and the `docs` workflow triggers on `main` pushes and
+  manual dispatches only
+
+#### Scenario: A stable release's deploy wins by ordering
+- **WHEN** `vX.Y.Z` is cut — its release commit lands on `main` and the
+  tag is pushed with it (`git push origin main vX.Y.Z`)
+- **THEN** the `main` push deploys through the `docs` workflow at once,
+  release.yml's `docs` job deploys the tag's build after the release's CI
+  (later than that push), and neither cancels the other

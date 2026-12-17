@@ -537,6 +537,15 @@ version: `testorama --version` prints the tag on release images and
 `edge-<short sha>` on edge images (ldflags-injected); local builds fall
 back to `dev-<sha>` or `dev`.
 
+Every push to `main` also deploys the docs site built from that commit
+(`.github/workflows/docs.yml`, openspec add-docs-deploy; a manual
+re-deploy is a workflow_dispatch on a ref). It runs the same `just docs
+build` chain as the release workflow's `docs` job above — no path
+filter, since the docs embed the CLI help and the API spec generated
+from the code — under the `pages` concurrency group, which never cancels
+a deploy in flight. The stable cut's own docs deploy lands after its CI
+and wins by ordering; a prerelease deploys nothing.
+
 ## One-time setup
 
 - **Labels** — seed from `.github/labels.yml` (e.g. with
@@ -545,7 +554,9 @@ back to `dev-<sha>` or `dev`.
   `domain:*` set, `type:deprecation` and the `BUILD:*` pair still need
   seeding.
 - **GitHub Pages** — enable *Source: GitHub Actions* in repo Settings →
-  Pages (the docs job uses the actions deployment).
+  Pages (the docs workflows use the actions deployment). Done
+  2026-12-17: build type `workflow`, HTTPS enforced, the `github-pages`
+  environment (openspec add-docs-deploy).
 - **Registry** — nothing: `GITHUB_TOKEN` with `packages: write` pushes to
   ghcr.io automatically.
 
