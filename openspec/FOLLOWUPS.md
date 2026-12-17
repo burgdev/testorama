@@ -39310,3 +39310,27 @@ package under `-race` green (385 s); two deltas ruled right (`test-strategy` for
 letter did not state). Folded `aaf0893d`; archived `53860176`; `main` merged (`aac9cb9d`); the master's cells green (the race pairs x10,
 the upload cell, the health-check package); PR #28 (`type:tests`): green; MERGED; the lanes `849bde2d` and `050c36f0` archived.
 RETURNED to the queue: a static pin on the three registration sites (the hold's report 6 to 7 of 10 by the detector's own edges).
+
+## Beat (21:14, Dec 17): THE DOCS DEPLOY HARDENED (PR #29, `main` `ab2d960f`): A WAIT STEP OF OUR OWN AND A RERUN CLEANUP; THE MASTER's READING CORRECTED TWICE BY THE LANES
+
+THE FACTS, corrected: the `docs` workflow's first FIFTEEN runs: ten deployed, five failed (six attempts); every failure at
+`actions/deploy-pages`, which fetches its artifact ONCE (`getArtifactMetadata` in `Deployment.create`: a zero or double count throws at
+once) and found 0, 0.3 to 0.5 s after the same job's upload had succeeded; `error_count` and `reporting_interval` are read only in
+`check()`, the status poll after a deployment exists, a stage no failed run reached. THE MASTER's BRIEF was wrong twice (the lanes
+caught both before the code): raising the retry count would have been a no-op; "the successes were lone pushes" does not hold (every
+push-triggered run has its same-sha heavy `ci` from the same second; five of the ten successes had another run's shard upload within
+60 s of the fetch): load is the SUSPECTED cause, stated as such. THE SECOND DEFECT: a rerun uploads a second artifact and the deploy
+refuses two. THE FIX (`d6684299`, tip `273e65a7`): after the upload (`id: upload`) a step waits until the run's listing of
+`github-pages` ids EQUALS `steps.upload.outputs.artifact_id` (exactly this attempt's, alone), polling `gh api` every 5 s up to 61 checks
+(five minutes), then one grace interval (the deploy lists via the artifact service, the wait via REST), failing closed with the listed
+ids named; before the upload a step deletes this run's stale `github-pages` artifacts (a failed listing or DELETE fails the job at once);
+`actions: write` added to the job (the least scope: `pages: write` does not include it; `build.yml` the precedent); `DEVELOPMENT.md`'s
+paragraph. THE REVIEW (`f0beb01b`, GLM-5.4): APPROVED-WITH-FOLDS: the reading confirmed from the action's source at the pinned sha; the
+run count corrected to fifteen (the lane's page of twelve had cut the three earliest); the two steps' bodies run from the parsed workflow
+under `bash -e -o pipefail` in a harness: 15 of 15; a dry run against real runs: a fresh run one id, the rerun two (the defect); the
+empty string on a failed poll ACCEPTED (the cleanup's unguarded GET fails a persistent auth failure first); the delete FAIL CLOSED
+right; the count and one message string folded (`11d4434f`, `5df4e210`); archived `6dae533c`; PR #29: green; MERGED as `ab2d960f`.
+THE TEST: the merge's own push (run `50146756136`): the cleanup, the upload, the WAIT (the artifact listed alone at poll 1), the deploy:
+green in six minutes; this run met no lag, so the wait's worth shows the day a listing is slow (the residual the review recorded: a
+wait that passes at once followed by "Found 0" would mean the two listings diverge: a new micro). The lanes `d6684299` and
+`f0beb01b` archived.
