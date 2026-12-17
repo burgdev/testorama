@@ -39037,3 +39037,33 @@ licence texts; THE THIRD LEG: `just security licenses` runs the inventory pins o
 \"the Go-embedded trees' inventory check passed\"); the pins P1 to P9 green; the mutants M1 to M15 red on their pins. PHASE 3 (the
 re-baselines with before and after pairs, the rulings, the docs, the fold, `dev lint` once, the archive) running. `main` `b387dbf4` green
 on all four workflows; no pull requests open; the nightly due at 04:23 local.
+
+## Beat (06:48, Dec 17): THE ALLURE MOVE's PHASE 3, BOTH REVIEWS APPROVED WITH FOLDS, PR #21 OPEN AND RED ON THREE GENERATED ARTEFACTS (a fix round running)
+
+PHASE 3 (`ae11cf29`): the re-baselines by the rule, with pairs under the lane's logs: OURS pixel-identical (12 capture pairs and 22 parity
+pairs at 0 px outside the build stamp on the same seed; the committed baselines unchanged; the visual suite 38 / 39, the frame-rate probe
+the box finding); the viewer's own pages differ (the oracle moved: the Awesome report light and dark, 18 parity captures); the loader's
+first paint and its reduced-motion triplet (before: two shots 324 px apart, the spinner still turning; after: 0 px); the wrapped viewer
+in the compare page; the HTML preview (a blank band before, a rendered `srcdoc` after). THE RULINGS recorded: the donut's success rate
+(ours stays; the oracle's number on the Awesome mount), the preview (a recorded difference), the dashboards' first ruling standing and the
+second RE-OPENED. THE QUEUE as written: the success-rate rule, the preview's height, verdicts into resolutions, the composed tree's
+compaction, the dashboards' rulings, the byte-equal identity hashes, titlePath at ingest, the five brand values, the default category
+matching, the rigs, the import lane's provenance line and fixtures, `SECURITY.md`'s scope line. The D-g fold applied; archived
+`2026-12-17-update-vendored-allure-report`. THE CODE REVIEW (`b64269e4`, GLM-5.4): APPROVED-WITH-FOLDS: the tarball refetched
+byte-identical; P3 byte-equal to a regenerated reference (8 445 bytes); fifteen mutants red on their pins; THE LICENCE PLAN MET (EPL-2.0
+3.1a, 3.2b, 3.3) save F1: the notice's `elkjs` source pointer named a tag that does not exist (`v0.9.3`; the tag is `0.9.3`); F2 a
+duplicated doc line, F3 a dead conformance entry, F4 the reference's determinism sentence, F5 the dictionary's entry for the layout library's package name; notes N1 to
+N5 queued (P3's nested keys, a dead test branch, the tree identity pin's lazy-chunk bound). THE UI REVIEW (`15b13185`, GLM-5.3):
+APPROVED-WITH-FOLDS: 36 pairs read with its own differ; the brand binding held in both themes by computed style (IBM Plex Sans, the
+canvas and primary colours, the tree status bar at 12 px); full keyboard reach, focus visible, contrast 6.45 to 19.14 (AA+); the loader
+at rest under reduced motion; PR #19's guard holding on 3.34.1; one doc fold (the dashboards queue item's citation: the bar's config
+moved to a lazy chunk, not gone). Both folded by the master (`ac2b000c`, six items, the dictionary item marked applied); `main` merged
+(`4a659dcf`); lint 0 issues. PR #21 (labels `type:deps`, `BUILD:docker`): `docker`, `dogfood`, `security` green; `ci` RED on three
+GENERATED ARTEFACTS the change moved without refreshing, reproduced in the clone: the dated OpenAPI snapshot
+`docs-site/static/openapi-specs/2026-11-09.json` drifted from the regenerated `api/openapi-v1.json` (the docs gate's versions check and
+`TestDeleteGroupOpenAPIDeclaresFilterCascadeAndDocsMatch`), and `TestResultDocumentWireGolden` (the per-result document's wire shape: the
+identity keys under the release's names by D-a; the golden to regenerate after review). THE MASTER's RULING: a mechanical fix round to the
+implementer (`6b2316a8`): the recut by the documented procedure with its diff shown to be the version description alone; the golden
+regenerated with its diff shown to be exactly the intended keys; the docs gate locally; then the master's landing gates on the two cells
+and the docs gate (A17: a fix round's re-check is the focused cells). The lanes `b64269e4` and `15b13185` archived at their ledgered
+verdicts. `main` `76d7f5a4` green on all four workflows; the nightly still not fired by GitHub (two hours and more past its schedule).
