@@ -50,7 +50,7 @@ RUN pnpm run build
 # stand-in address. Each variant takes the default-server slot in turn;
 # the static conf stays installed (it is the default mode — and the
 # entrypoint reinstalls the chosen variant at every start anyway).
-FROM --platform=$BUILDPLATFORM nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 AS nginx-check
+FROM --platform=$BUILDPLATFORM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS nginx-check
 COPY docker/nginx-default.conf docker/nginx-proxy.conf /etc/testorama/
 RUN sed 's|@@TESTORAMA_UI_UPSTREAM@@|http://127.0.0.1:9|' /etc/testorama/nginx-proxy.conf > /etc/nginx/conf.d/default.conf \
  && nginx -t \
@@ -59,11 +59,13 @@ RUN sed 's|@@TESTORAMA_UI_UPSTREAM@@|http://127.0.0.1:9|' /etc/testorama/nginx-p
 
 # nginx's unprivileged image runs /docker-entrypoint.d/*.sh before starting
 # nginx — the init script hooks that mechanism, so CMD/ENTRYPOINT stay
-# stock. The NUMBERED tag of nginx's stable line (1.30), pinned by its
+# stock. The NUMBERED tag of nginx's newest minor line (1.31 today —
+# the mainline; Dependabot's /docker entry bumps it), pinned by its
 # multi-arch index digest — never a floating `stable-alpine` or `latest`
 # (openspec: fix-image-hardening-2026-12-16; the re-pin procedure and the
-# digest rule are DEVELOPMENT.md's BUILD:docker).
-FROM nginxinc/nginx-unprivileged:1.30-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+# digest rule are DEVELOPMENT.md's BUILD:docker; the move off the stable
+# line: openspec update-ui-base-nginx-131).
+FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
 ARG VERSION=""
 LABEL org.opencontainers.image.title="testorama-ui" \
       org.opencontainers.image.description="Testorama web UI — nginx-served SPA with runtime env.js configuration" \
