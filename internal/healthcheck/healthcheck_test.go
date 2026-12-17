@@ -181,6 +181,22 @@ func TestCheckFailures(t *testing.T) {
 			t.Fatal("plain HTTP against a TLS listener passed, want the handshake failure")
 		}
 	})
+	t.Run("the address is refused before the certificate file is read", func(t *testing.T) {
+		// The order of the verdicts (fix-healthcheck-names-and-roles, design
+		// §3): the flags, the role, then the address, then the certificate
+		// file, then the dial. Both are wrong here — a port without a host
+		// AND an absent certificate pair — and the line carries the
+		// address's words, never the certificate's. The design stated the
+		// order; nothing pinned it (the review's mutant M10, the read moved
+		// ahead of the address, survived: fix-test-mechanics-batch-8, item 3).
+		_, err := Check(context.Background(), Target{Addr: "8080", TLSCertFile: filepath.Join(t.TempDir(), "absent.pem")}, 2*time.Second)
+		if err == nil || !strings.Contains(err.Error(), `invalid listen address "8080"`) {
+			t.Fatalf("a port without a host and an absent certificate file: err = %v, want the address's refusal", err)
+		}
+		if strings.Contains(err.Error(), "read the configured certificate") {
+			t.Fatalf("the certificate file is read before the address is refused: %v", err)
+		}
+	})
 	t.Run("redirect with a Location", func(t *testing.T) {
 		// The listener's FIRST answer is the verdict: a 302 that points at
 		// a healthy path must read as "302", never be chased. The client's

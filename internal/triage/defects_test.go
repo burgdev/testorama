@@ -44,7 +44,12 @@ func newDefectsEnv(t *testing.T) *consumerEnv {
 			t.Fatal(err)
 		}
 	}
-	return &consumerEnv{d: d, svc: NewService(d, DefaultSettings())}
+	svc := NewService(d, DefaultSettings())
+	// THE DRAIN (fix-test-mechanics-batch-8): after the close, so before it;
+	// this constructor builds its own service, so it registers the drain
+	// itself (newConsumerEnv's own comment).
+	t.Cleanup(func() { drainRetriageLanes(t, svc) })
+	return &consumerEnv{d: d, svc: svc}
 }
 
 // TestGetDefectLinksNameFallback (fix-defect-list-ux, the owner's

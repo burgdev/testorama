@@ -177,17 +177,10 @@ func TestHungPluginFallsBackToBuiltin(t *testing.T) {
 	// the confirm kicks a BACKGROUND re-triage members pass (the X7
 	// enrichment) that races the very next ingest if left running —
 	// wait it out before the park phase so the parked result's fate is
-	// the live matcher's alone.
-	for i := 0; i < 1000; i++ {
-		e.svc.retriMu.Lock()
-		lane := e.svc.retriLanes["p1"]
-		busy := lane != nil && lane.running
-		e.svc.retriMu.Unlock()
-		if !busy {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	// the live matcher's alone (the package's one lane-idle wait,
+	// fix-test-mechanics-batch-8; this was a hand-rolled poll that gave
+	// up silently after ten seconds).
+	drainRetriageLanes(t, e.svc)
 
 	// NOW select the hung plugin's type and ingest the same shape: the
 	// hook hangs; the batch completes within the budget (the timeout

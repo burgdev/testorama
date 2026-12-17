@@ -647,20 +647,13 @@ func (e *parkEnv) pollAgain(t *testing.T, resultID, caseID, status string) {
 
 func nowMillisStr() string { return time.Now().Format("150405.000000000") }
 
-// awaitNoRetriageLane waits out the confirm-kicked background passes.
+// awaitNoRetriageLane waits out the confirm-kicked background passes,
+// through the package's one definition of the lane-idle fact (the
+// environment's drain, fix-test-mechanics-batch-8; the hand-rolled poll
+// this carried was a second copy of it).
 func (e *parkEnv) awaitNoRetriageLane(t *testing.T) {
 	t.Helper()
-	for i := 0; i < 1000; i++ {
-		e.svc.retriMu.Lock()
-		lane := e.svc.retriLanes["p1"]
-		busy := lane != nil && lane.running
-		e.svc.retriMu.Unlock()
-		if !busy {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatal("the re-triage lane never went idle")
+	drainRetriageLanes(t, e.svc)
 }
 
 // TestParkSweepZeroWindowDrains (the review's fix-1 oracle): setting
