@@ -39145,3 +39145,32 @@ landing dispatches it and the first green deployment is the test. TODAY's MICRO 
 three pins and Opus's four docs items (the health-check TLS facts; the result document's five keys in the OpenAPI schema with the dated
 snapshot recut; `upgrade.md`'s port line; the guard's header comment on the exact host and `document.open`). LANES: `4ea8e0f7`,
 `cc254959` running; none parked. `main` `56cd3024` (its own CI running); no pull requests open; the nightly still not fired.
+
+## Beat (08:58, Dec 17): THE DOCS SITE IS LIVE (PR #22, `main` `4272da5c`; the first deployment green; six pages and the assets answering): THE OWNER's PAGES TEST PASSES
+
+THE MICRO `add-docs-deploy` (lane `4ea8e0f7`, tip `f6d46e23`): `.github/workflows/docs.yml`: `on: push` to `main` (no path filter) and
+`workflow_dispatch`; `concurrency: group: pages, cancel-in-progress: false`; the job `docs` with the release job's permissions
+(`contents: read`, `pages: write`, `id-token: write`), the `github-pages` environment, `timeout-minutes: 30`; the steps: checkout
+(`persist-credentials: false`), setup-go, pnpm, setup-node, `Install just`, `just docs build` (the SAME recipe `release.yml`'s docs job
+calls: `_docs-build`: the private install, the generated pages, the versions check, the strict build, the explorer assets check: no step
+duplicated), `upload-pages-artifact`, `deploy-pages`; every action pin the hash the other workflows use (the review checked each by the
+GitHub API); the delta `ci-release :: Tag-triggered release automation`: a pure insertion (the docs site tracks `main` as the edge image
+does; a push to `main` deploys the docs built from that commit; a pre-release deploys no docs; a stable release's own deploy stays and
+wins by ordering); `DEVELOPMENT.md`: the main-push deploy beside the edge images, the Pages setup item done. THE REVIEW (`51372277`,
+GLM-5.4): APPROVED-WITH-FOLDS: F1 the inserted law as single-law sentences (every sentence exactly one SHALL), F2 one wording; the pins
+table (checkout v7.0.1 at thirty uses one hash; the two Pages actions at the release job's hashes); `persist-credentials: false` right by
+the deploy action's contract (the OIDC token and the `pages: write` token, never the checkout's credentials); THE CONCURRENCY, precisely:
+one running deploy never cancelled and one pending in the group (a third arrival replaces the pending one); a release's deploy is in its
+own group (`release-<event>-<tag>`), kept apart by time: "wins by ordering" is honest, "neither cancels the other" holds: QUEUED (N1: a
+shared group if the owner wants a strict order); `just docs build` takes no compile slot in CI as on the box (its own flock); the reuse
+diff: four deliberate differences, all right (the Go setup the chain's CLI docs need; the install inside the chain, proved on a cold
+clone; the 30-minute timeout; the Node memory the other workflows set); M1 (a stray dated artifact) red in the versions check with the
+built `index.html` untouched; `zizmor --pedantic`: no findings. THE MASTER's LANDING: the folds applied (`ad9542d3`, the reviewer's
+assembler kept), gates green; `main` merged; archived `e62059cb`; PR #22 (labels `type:docs`, `type:tooling`): `ci`, `dogfood`,
+`security` green, `docker` and `build` skipped; MERGED as `4272da5c`; the lanes `4ea8e0f7` and `51372277` archived. THE TEST (the
+owner's "I changed pages settings to workflow, test it .."): the push to `main` ran the `docs` workflow for the first time (run
+`50004853369`, 07:54 UTC): the job green in under five minutes; `https://burgdev.github.io/testorama/` HTTP 200 ("Self-hosted test
+results | Testorama"); `/docs`, `/guides/`, `/concepts`, `/developers/api`, `/api/testorama-api`, `/api-reference/` each 200 with its
+title; the stylesheet and the two scripts 200; HTTPS enforced; the README's Documentation link resolves. THE SITE THEREFORE LIVE from
+`main` `4272da5c`, the edge docs as the edge images. `main`'s own CI on `4272da5c` running; no pull requests open; the micro
+`fix-micro-2026-12-17` in review (`3a05e609`).
