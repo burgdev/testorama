@@ -39262,3 +39262,16 @@ jobs rerun green; the `BUILD:docker` label made the image check run (green); MER
 (test mechanics): the resumable-upload test's floor against the runner's speed (a flake proven alone is the test's defect: the lane
 reproduces under load and cures the bound or the kill's trigger). The UI base's line (stable or mainline: PR #25 and the parked change
 `update-ui-base-nginx-131`) still awaits the owner. The box at 79 C at idle (load 0.4): the owner's cooling. No other pull requests open.
+
+## Beat (15:18, Dec 17): THE DOCS DEPLOY FAILED TWICE ON `main` AFTER THE MERGES (GitHub's artifact index lag), THE RERUN TRIPPED ON ITS OWN DUPLICATE ARTEFACT, A FRESH DISPATCH DEPLOYED; A HARDENING QUEUED
+
+THE FACTS: the `docs` workflow failed on `db3d7c31` (PR #27's merge) and `94677e3b` (the ledger): the build green, the upload green
+(artefact `github-pages` 16 431 049 bytes, an id assigned), then `actions/deploy-pages` listing the run's artefacts found 0 after its
+ten retries (5 s apart) and asking \"Is githubstatus.com reporting issues?\"; GitHub's status: Actions, Pages and API Requests
+operational, no unresolved incidents. THE MASTER's RERUN (attempt 2) failed differently: \"Multiple artifacts named github-pages were
+unexpectedly found ... count is 2\": a rerun uploads a second artefact beside the first attempt's, which the deploy step refuses (a known
+limitation of the Pages action: reruns need the stale artefact deleted first). THE CURE: a fresh `workflow_dispatch` run (the trigger PR
+#22 added): run `50072748400` on `94677e3b`, green in six minutes; the site on the latest `main` (HTTP 200). QUEUED as a CI micro
+(`harden-docs-deploy-retries`): before the upload, delete this run's stale `github-pages` artefacts (so a rerun works); and a longer or
+re-armed listing window against the index lag, or the retry that `deploy-pages` documents (a fresh run rather than a rerun: say so in
+`DEVELOPMENT.md`'s paragraph). The site never went down: it served the last good deployment throughout.
