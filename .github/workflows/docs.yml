@@ -162,7 +162,7 @@ jobs:
             sleep 5
           done
           sleep 5
-          echo "artifact ${ARTIFACT_ID} is listed alone (poll ${poll}, plus one interval)"
+          echo "artifact ${ARTIFACT_ID} is listed alone (poll $((poll + 1)), plus one interval)"
       - id: deployment
         # v5.0.1
         uses: >-
