@@ -39288,3 +39288,25 @@ paste\" were NOT established by the measures; what stands: the laptop is loud an
 (a balanced profile would quiet it: the owner's), and a sustained all-core load at 66 C is within its design. The owner was told to
 check the cooling (Dec 17 08:00): no repair is indicated by these measures; a cleaning remains ordinary maintenance if the machine is
 a year or more old. The lanes' load cap stays at two as a courtesy to the owner's desk, not as a thermal necessity.
+
+## Beat (19:59, Dec 17): BATCH 8 LANDED (PR #28, `main` `9aa605f660c0`): THE RE-TRIAGE LEAK CLASS CURED ONCE IN THE TEST ENVIRONMENTS; THE UPLOAD TEST's KILL GATED ON STAGED BYTES; ONE PIN
+
+THE LANE `849bde2d` (tip `7a946e97`): ITEM 1 `drainRetriageLanes(t, s)` waits for every lane idle under `retriMu` (`!running &&
+queue empty`) through `wait.For`, registered in a `t.Cleanup` AFTER `d.Close()` so it runs BEFORE it (Go's cleanups last-registered-first),
+in the THREE constructors that open a database and build the service (`newConsumerEnv`, `newStampEnv`, `newDefectsEnv`): 58 of the 61
+kicking functions through `newConsumerEnv`, 2 through `newStampEnv`, 1 through `newDefectsEnv`; the whole-package run read 26 tests ending
+with a lane still running before the drain; a new wait (Quiet 100 ms x 125), nothing widened; the two ad-hoc mid-test polls now call the one
+definition. THE HOLD (the batch-7 reviewer's placement, `runReTriage` sleeping 400 ms in a scratch copy): the drain removed 7 of 10
+processes red with CI's race whole; present, `-count=10` green. ITEM 2: the tus flake's MECHANISM: `countingReader.Read` emits the
+offset at the client's READ; tusgo reads the 2 MiB chunk, then PATCHes it through the trickling proxy; at the event the server held 2.2
+MiB and the staged bytes kept growing after the kill (4 MiB here): the gap between the client's write and the proxy's drain, not a slower
+runner; the rate on the tip 2 to 4 of 40 under the rig (CI's own line); the cure: the kill gated on `stagedTotal >= 4<<20` through
+`wait.For` (Quiet 400 ms x 50; nothing widened); the fixed cell 100 of 100 under the rig; the gate removed red 3 of 3 under the reviewer's
+hold. ITEM 3: the address-to-certificate refusal order pinned (the mutant red naming the certificate's refusal). THE REVIEW (`050c36f0`,
+GLM-5.4): APPROVED-WITH-FOLDS: five verbatim-trivial (the drain's doc; the zone's count and tenth file; two counts; one phrase); the
+cleanup order PROVEN on the real constructor (the database open during the drain's wait and closed at the end; a failing drain still lets
+the close run); the idle predicate sound by the code; an AST walk: 97 tests reach a kick, none without one of the three drainers; the whole
+package under `-race` green (385 s); two deltas ruled right (`test-strategy` for the gate's stable fact, `ci-release` for the order its
+letter did not state). Folded `aaf0893d`; archived `53860176`; `main` merged (`aac9cb9d`); the master's cells green (the race pairs x10,
+the upload cell, the health-check package); PR #28 (`type:tests`): green; MERGED; the lanes `849bde2d` and `050c36f0` archived.
+RETURNED to the queue: a static pin on the three registration sites (the hold's report 6 to 7 of 10 by the detector's own edges).
