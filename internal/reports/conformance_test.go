@@ -115,7 +115,6 @@ var conformanceDiffers = map[string]string{
 	"result.testCase.id":        "ids",
 	"result.titlePath":          "conformanceDeviations[\"tree-grouping\"] (not persisted at ingest)",
 	"result.order":              "conformanceDeviations[\"order-field\"]",
-	"result.historyId":          "conformanceDeviations[\"history-id\"] — a key of ours",
 	"summary.createdAt":         "conformanceDeviations[\"summary-runtime\"]",
 	"leaf.nodeId":               "ids",
 	"leaf.id":                   "ids",
@@ -425,9 +424,10 @@ func assertResultDetailConformance(t *testing.T, name string, ours, ref map[stri
 	for _, f := range []string{"status", "fullName", "isRetry", "flaky", "muted", "known", "environment"} {
 		strEq(f)
 	}
-	// historyId: field-level deviation (conformanceDeviations["history-id"])
-	// — the adapter's raw value passes through; the CLI rewrites it to
-	// md5(historyId).md5(parameters).
+	// historyId: a key of OURS the 3.34.1 release does not write (its result
+	// docs carry testCaseHash/parametersHash/retryHash instead; the 3.16.0
+	// CLI's md5(historyId).md5(parameters) rewrite is gone) — listed through
+	// resultExtraKeys as conformanceLacking["ours.result.historyId"].
 	numEq := func(f string) {
 		if asInt(ours[f]) != asInt(ref[f]) {
 			t.Errorf("result %q %s = %v, want %v", name, f, ours[f], ref[f])

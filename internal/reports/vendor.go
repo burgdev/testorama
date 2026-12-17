@@ -49,7 +49,6 @@ type manifestEntry struct {
 	File string
 }
 
-// ShellAssets resolves the vendored shell's hashed entrypoints (main JS/CSS).
 // ShellAssets resolves the vendored shell's entrypoints from the build's
 // manifest. main.js is REQUIRED (a manifest without it cannot boot — the
 // error is the re-vendor's first red); main.css is OPTIONAL: the release's

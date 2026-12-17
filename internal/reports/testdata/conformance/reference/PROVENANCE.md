@@ -30,7 +30,7 @@ version (`web/package.json`), recorded in `internal/reports/vendor/awesome/VENDO
 Deterministic given the frozen corpus, except the per-generation values:
 the result `id`s are the CLI's (derived from the corpus's uuids — stable),
 while `index.html`'s `createdAt`, `cacheKey`, `reportUuid` and `ci.jobRunUid`
-and `widgets/charts.json`'s chart ids are minted per run.
+and `widgets/charts.json`'s chart ids are minted per run., and so are the step `id`s inside the result details; the ORDER of some arrays (the per-tab nav, the search indexes, the summary's id lists, the charts map) varies from one generation to the next — the conformance test compares them by name or set, so a regenerated reference passes unchanged (measured at the code review: a second generation, green under P3 and P7).
 
 The previous reference was `allure@3.16.0`'s (vendored 2026-10-31); the
 differences between the two are the release notes' — recorded in the

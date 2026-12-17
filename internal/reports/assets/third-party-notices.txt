@@ -21,7 +21,7 @@ through its carrier, its own version as the carrier's bytes state it.
 
 elkjs 0.9.3 is the one package admitted under a copyleft arm: EPL-2.0 (the security spec's name-level admission),
 by the owner's ruling of 2026-12-16 — another release than the web application's own —
-distributed unmodified; its source: https://github.com/kieler/elkjs at v0.9.3 — the Eclipse Layout Kernel's JavaScript build (the Eclipse Foundation's licence; the package's declared licence is EPL-2.0).
+distributed unmodified; its source: https://github.com/kieler/elkjs/tree/0.9.3 — the tag 0.9.3 of the Eclipse Layout Kernel's JavaScript build, the commit a8304cf7 the npm package's gitHead names (the Eclipse Foundation's licence; the package's declared licence is EPL-2.0).
 The Eclipse Public License asks for a prominent notice: this file is it.
 
 128 libraries follow; 72 packages of the release tag's dependency closure reach
@@ -986,7 +986,7 @@ Copyright: none stated (the package's licence file is the EPL-2.0 text and carri
 Source: npm elkjs@0.9.3 (https://registry.npmjs.org/elkjs/-/elkjs-0.9.3.tgz); https://github.com/kieler/elkjs.git
 Admitted arm: EPL-2.0 (the security spec's name-level admission) (the ruling of 2026-12-16)
 Distributed: unmodified: the vendored bytes are Allure's 3.34.1 build of the published npm package elkjs@0.9.3 — no source change of ours or of the release's
-Admitted source: https://github.com/kieler/elkjs at v0.9.3 — the Eclipse Layout Kernel's JavaScript build (the Eclipse Foundation's licence; the package's declared licence is EPL-2.0)
+Admitted source: https://github.com/kieler/elkjs/tree/0.9.3 — the tag 0.9.3 of the Eclipse Layout Kernel's JavaScript build, the commit a8304cf7 the npm package's gitHead names (the Eclipse Foundation's licence; the package's declared licence is EPL-2.0)
 Licence text: the package's own licence file at this version (package/LICENSE.md) carries the EPL-2.0 text, printed once under "Licence texts" below
 Presence: the vendored bytes carry "org.eclipse.elk" (353/1589 long property names found in the bytes, 2191 distinctive literal(s))
 Reached through: mermaid

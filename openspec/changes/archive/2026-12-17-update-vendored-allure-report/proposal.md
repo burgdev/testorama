@@ -332,11 +332,14 @@ A mutant that survives its pin is a finding against the pin (A9).
 - THE DASHBOARDS' TWO RULINGS, RE-MEASURED AT THE RE-VENDOR ("The
   re-baseline rule", above): the first's premise STANDS — the 3.34.1
   Graphs' "Status dynamics" is a count stack and no bundle carries a share
-  axis; the second's anatomy CHANGED — the 3.16.0 bundle carried the
-  History block's horizontal stacked bar (`groupMode:"stacked",
-  layout:"horizontal"`, the current/timestamp labels) and the 3.34.1 bundle
-  carries none (the History tab is a list of dated items). RE-OPENED for the
-  dashboards' own change, never folded here.
+  axis; the second's anatomy is RE-MEASURED READER-FACING before it
+  rules: the 3.16.0 entry bundle carried the History block's horizontal
+  stacked bar config (`groupMode:"stacked", layout:"horizontal"`, the
+  current/timestamp labels); at 3.34.1 the same config lives in the lazy
+  `chart-bar-*.js` chunk (the entry bundle greps 0) and the History TAB
+  renders a list of dated items at both versions for the measured data:
+  where the bar renders, if anywhere, is the dashboards' change to measure;
+  RE-OPENED for the dashboards' own change, never folded here.
 - THE BYTE-EQUAL IDENTITY HASHES (the master's ruling on D-a): the result
   detail's `testCaseHash` and `retryHash` carry our case id under the
   release's key names (the standing "ids" deviation); the CLI's testCaseHash
@@ -369,7 +372,8 @@ A mutant that survives its pin is a finding against the pin (A9).
   `cytoscape-cose-bilkent`, `cytoscape-fcose`) in the inventory, the served
   notice and VENDORED.md reads as fifteen findings; the fold is one
   identifier line under `[default.extend-identifiers]` (`cose = "cose"`,
-  verified against a temporary copy of the dictionary) — outside this zone.
+  verified against a temporary copy of the dictionary) — applied at the
+  landing (the code review's F5).
 - THE IMPORT LANE'S PROVENANCE LINE: `internal/importfmt/testdata/
   allure3-report/PROVENANCE.md` says its fixtures match "the vendored
   `@allurereport/web-awesome@3.16.0` viewer" — true when written; the
