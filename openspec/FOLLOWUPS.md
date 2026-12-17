@@ -39087,3 +39087,34 @@ guard), PR #20 (batch 7), PR #21 (the viewer move); ITS A19 BATCHED CONFIRMATION
 Sonnet (`3cafec8f`: the mutants of all four changes, the viewer's hashes and reference, the notice's source URL fetched, the golden's and
 the snapshot's diffs against the pre-change main). LANES: the two confirmations running; none parked. `main`'s own CI on `1aa6f31a`
 running; no pull requests open.
+
+## Beat (07:32, Dec 17): THE THIRD TRAIN CONFIRMED BY OPUS (#18 TO #21: NO FIX ROUND, NO LOGIC DEFECT; THREE HONESTY CORRECTIONS, TWO IN PR BODIES, MADE); THE POPUP DEFAULT's GROUND CORRECTED; THREE QUESTIONS FOR THE OWNER; THE RISKS RANKED
+
+THE A19 OPUS CONFIRMATION of the third train (record `train-confirmation-1217c-opus.md`): CONFIRMED. LOGIC: the popup guard is real
+protection against what it was built for (the vendored viewer's own call to `trace.playwright.dev` on the trace action: still
+`window.open("","_blank")` at 3.34.1), not a security boundary against hostile script (the design says so); 3.34.1 adds mermaid's
+`window.open(n,"_self")`, unreachable under `securityLevel: "strict"`; uploaded attachments cannot run script in the report (served as
+text/plain; the preview's script blocked by the inherited CSP); the fresh-iframe and `window.parent.open` roads stated honestly; ONE ROAD
+NOBODY NAMED: `document.open(url, name, features)` opens a window natively past the guard (the bundle never uses it today: the popup
+micro's); in the export the guard is the only layer (a static folder carries no headers: latent until the export ingests attachments);
+D-a: nothing in the repo misreads our ids under Allure's key names and the CLI never re-reads an exported report, BUT the public
+`/results/{rid}/document` response changed (five keys gained; `testCase.allureId` omitted when empty; the OpenAPI schema documents none
+of the five; `testCaseHash` means something other than Allure's under the same name) and no review read it as an API change because the
+golden was regenerated after both reviews; the EPL-2.0 duty MET (the notice on both mounts and in the export, a test for each, the gate's
+third leg); the health check's TLS: a pass proves the listener is up, not that clients will trust the certificate (the probe trusts the
+server's own file): the docs never say so. RULINGS: THE POPUP DEFAULT (block) within the master's power but NOT on the ground the master
+gave: the owner's "Do what you recommand .." answered the Dec 15 alpha and Dependabot exchange and is no standing blanket; the ground is the standing
+rule in `VENDORED.md` (a self-hosted viewer must not phone home), "Fix the open issues first ..", and reversibility (the opt-in is
+simply not built); the nine lane decisions, the re-opened dashboards ruling and the five brand colours pinned: within the master's power;
+D-d: the Awesome mount and our ring now show two success rates for one testrun (33.33 against 25 on the corpus): the owner hears it
+plainly. HONESTY: H1 PR #18's body claimed TLS notes the docs do not carry (queued, not written); H2 PR #21's body omitted the API
+document change; H3 it called sections 9 and 10 rulings where the spec marks them the owner's to confirm: ALL THREE CORRECTED by the
+master on GitHub. THE RISKS, ranked: R1 two success rates for one testrun (reader-visible today: the queue's success-rate rule and O3);
+R2 the result document's wire change undocumented (a NEW micro item: the OpenAPI schema and a changelog line for the five keys) and
+`testCaseHash`'s meaning (the queue's byte-equal hashes); R3 the health-check docs' trust anchor, expiry and rotation, the Kubernetes
+`scheme: HTTPS` (the next micro); R4 the guard as a script: the trailing dot, `new String("")`, `document.open` (the popup micro);
+R5 the export's single layer (the queued export-attachments item must carry it); R6 the preview's inertness resting on CSP inheritance
+(the preview's queue item); R7 the misleading "Allow popups and retry" modal (`add-trace-blocked-notice`); R8 the default not
+owner-confirmed (O1). THE OWNER's QUESTIONS: O1 keep the trace opener blocked, or add an operator opt-in? O2 confirm the HTML preview as a
+recorded difference and our success rate staying? O3 accept two success rates until the rule is revisited? LANES: the Opus lane archived
+at its ledgered verdict; Sonnet's half running.
