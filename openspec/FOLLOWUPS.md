@@ -39230,3 +39230,24 @@ the spec letter names the 1.30 base twice (`ci-release/spec.md` 544 and 608), so
 (lane `927f21e1`): PR #25's exact diff, the `ci-release` delta (the base by rule where the letter allows, the number where it is the
 letter's own), `DEVELOPMENT.md`'s re-pin line, the proofs on the built image (uid 101, port 8080, `/healthz`, `nginx -t`) and the scan
 counts; #25 closes in its favour at the landing. LANES: `927f21e1` running; none parked; no other pull requests open.
+
+## Beat (10:57, Dec 17): THE UI BASE's 1.31 LINE IS NGINX's MAINLINE, NOT ITS STABLE LINE (the lane's correction of the master's brief): `update-ui-base-nginx-131` BUILT AND PROVEN, NOT LANDED; THE OWNER's RULING ASKED
+
+THE MICRO `update-ui-base-nginx-131` (lane `927f21e1`, tip `1df96066`, parent `55943102`): PR #25's exact two-line diff (both FROM
+lines in `docker/Dockerfile.ui` to `nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b...`, the live eight-platform index), one
+comment in the file made true, `DEVELOPMENT.md`'s re-pin lines, the `ci-release` delta (two declared spans, 3 replaced, 0 lost: the prose
+"the UI image on the newest numbered minor line of `nginxinc/nginx-unprivileged` (today `1.31-alpine`, nginx's mainline)"; the scenario's
+base). THE LANE's CORRECTION OF THE BRIEF: the master's rule text read "nginx's current stable release ... today 1.31": FALSE: read live,
+`stable-alpine` = `1.30-alpine` = `1.30.6-alpine` = `f5116ed4...`; `mainline-alpine` = `1.31-alpine` = `1.31.7-alpine` = `b5047b9b...`;
+PR #25 therefore moves the base from the STABLE line to the MAINLINE, which the image change's letter, the Dockerfile comment and
+`DEVELOPMENT.md` all named "stable"; no `1.30.7-alpine` tag exists, so the stable tag still ships nginx 1.30.6 with its six open
+advisories. THE LANE did not write the false wording: the letter states the mainline truly, and the proposal carries the ruling for the
+owner. THE PROOFS on the built 1.31 image: every process uid 101 (pid 1 `/usr/sbin/nginx`, `Uid: 101 101 101 101`), `listen 8080`,
+`GET /healthz` 200 `ok`, `GET /` 200, an asset 200 immutable, `Health.Status=healthy`, `nginx -t` as uid 101 in the build (both variants
+"test is successful", `nginx/1.31.7`), `env.js` regenerated on restart; THE SCANS (Trivy 0.77.0, `--ignore-unfixed
+--severity HIGH,CRITICAL`, both images built): the 1.31 image 30 (1 critical, 29 high, nginx 0) against the 1.30 image's 36 (5 critical,
+31 high, nginx 6); the remaining 30 are Alpine 3.24.2's own packages. THE MASTER's RULING: the change is NOT landed: the line the UI image
+follows is the owner's (the image change named stable); THE QUESTION put to the owner: stay on the stable line (my recommendation: wait
+for the unprivileged image's stable rebuild, which Dependabot's digest bumps will propose; an ignore rule for the mainline; PR #25 and the
+lane's branch closed unlanded) or move to the mainline (land the change: fewer advisories today, a shorter support window). The lane parked
+with the change ready either way. LANES: `927f21e1` parked; no other pull requests open than #25.
