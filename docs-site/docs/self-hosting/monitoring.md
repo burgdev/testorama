@@ -66,6 +66,19 @@ FILE healthcheck`) — and a `server.roles` edited in the file, discovered
 or pinned, is read by the server once at boot and by the check at every
 probe, so change the role with a restart.
 
+Over TLS the probe trusts one thing: the server's OWN certificate file
+(`server.tls.cert_file`), read afresh at every probe. A pass proves the
+listener is up and speaks TLS under a certificate that file trusts —
+not that clients will trust the certificate or its hostname (each
+client decides by its own roots). Two cases therefore read
+`(unhealthy)`: a certificate that has expired, and a self-signed pair
+rotated on disk without a restart — the server loads its certificate at
+boot, so the listener keeps presenting the old one while the probe
+trusts the new file. A leaf re-issued under the same CA chain stays
+`(healthy)`, the new file still trusting the old leaf the listener
+serves: restart the server with every rotation. Kubernetes' own probe
+reads no certificate file: over TLS its `httpGet` needs `scheme: HTTPS`.
+
 The built-in checks are **liveness only**. Readiness is the platform's
 probe, never the image's:
 
@@ -82,6 +95,7 @@ until the first `testo-server jobs` pass has run the migrations —
 
 ```yaml
 # Kubernetes: the two probes the built-in HEALTHCHECK does not replace
+# (over TLS both httpGet probes also carry scheme: HTTPS)
 livenessProbe:
   httpGet: { path: /healthz, port: 8080 }
   periodSeconds: 10

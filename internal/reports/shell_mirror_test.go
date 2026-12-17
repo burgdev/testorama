@@ -3,6 +3,7 @@ package reports_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,7 +18,10 @@ import (
 // CLI's shell for the frozen corpus (testdata/conformance/reference, see its
 // PROVENANCE.md) — byte for byte outside the recorded deviations D1–D6 and
 // the per-run values; whitespace, case and indentation are mirrored, never
-// normalized; the options objects are compared on keys and order.
+// normalized; the options objects are compared on keys and order — the
+// nested objects' too, recursively (ci.*, executor.*, runSummary.*,
+// runSummaryByEnv.<env>.*: a key dropped inside one survived the top-level
+// comparison alone — the 1217 confirmation's N1).
 //
 // Each deviation is REQUIRED PRESENT in the shell that carries it, then
 // stripped: a missing one is the red (the reduced-motion guard dropped is
@@ -65,9 +69,20 @@ func TestShellMirrorsReference(t *testing.T) {
 	}
 	optionsLine := regexp.MustCompile(`(?m)^      window\.allureReportOptions = (.*)$`)
 	ourOpts := parseInlineOptions(t, oursStripped)
-	ourKeys, cliKeys := orderedKeys(t, oursStripped), orderedKeys(t, reference)
-	if !sameKeyOrder(ourKeys, cliKeys) {
-		t.Errorf("the options keys drift from the release's:\n ours %v\n  CLI %v", ourKeys, cliKeys)
+	ourPaths, cliPaths := orderedKeyPaths(t, oursStripped), orderedKeyPaths(t, reference)
+	// executor: ours is our own shape under the release's key. ShellOptions
+	// carries neither the release's `type` nor its `reportUrl` (executor.json's
+	// fields) — a difference no deviation list records yet, named here for the
+	// queue — so its keys are pinned as landed, in order, against the constant
+	// below (a dropped or reordered executor key reds); every other path is
+	// compared with the release's.
+	ourExec, ourRest := underPrefix(ourPaths, "executor.")
+	_, cliRest := underPrefix(cliPaths, "executor.")
+	if !sameKeyOrder(cliRest, ourRest) {
+		t.Errorf("the options key paths drift from the release's (document order, the nested objects' keys included):\n first difference: %s\n ours %v\n  CLI %v", firstDifference(ourRest, cliRest), ourRest, cliRest)
+	}
+	if !sameKeyOrder(ourExec, executorKeyPaths) {
+		t.Errorf("our executor keys drift from our shape as landed:\n first difference: %s\n ours %v\n want %v", firstDifference(ourExec, executorKeyPaths), ourExec, executorKeyPaths)
 	}
 	// allureVersion is the one value P3 compares: the shell's own pin (P1).
 	if str(ourOpts["allureVersion"]) != reports.VendoredVersion {
@@ -226,38 +241,114 @@ func parseInlineOptions(t *testing.T, page string) map[string]any {
 	return opts
 }
 
-// orderedKeys reads an options line's keys in document order.
-func orderedKeys(t *testing.T, page string) []string {
-	t.Helper()
-	// page is a JSON object here when called on the parsed object, or the
-	// shell when called on the document: accept both.
-	var doc string
-	if strings.HasPrefix(strings.TrimSpace(page), "{") {
-		doc = page
-	} else {
-		m := regexp.MustCompile(`(?m)^      window\.allureReportOptions = (.*)$`).FindStringSubmatch(page)
-		if m == nil {
-			t.Fatalf("the shell carries no window.allureReportOptions line")
+// executorKeyPaths is our executor object's shape as landed (shellExecutor's
+// tags, in order): the pin the release's executor cannot give — it carries
+// `type` and `reportUrl` too, which ShellOptions has never had.
+var executorKeyPaths = []string{
+	"executor.name", "executor.buildOrder", "executor.buildName", "executor.buildUrl", "executor.reportName",
+}
+
+// underPrefix splits a path list into the paths under prefix (the prefix
+// kept) and the rest.
+func underPrefix(paths []string, prefix string) (under, rest []string) {
+	for _, p := range paths {
+		if strings.HasPrefix(p, prefix) {
+			under = append(under, p)
+			continue
 		}
-		doc = m[1]
+		rest = append(rest, p)
 	}
-	dec := json.NewDecoder(strings.NewReader(doc))
+	return under, rest
+}
+
+// firstDifference names where two key-path lists part: the first index
+// whose paths differ (got, want), or which list runs out first.
+func firstDifference(got, want []string) string {
+	for i := 0; i < len(got) && i < len(want); i++ {
+		if got[i] != want[i] {
+			return fmt.Sprintf("at %d: got %q, want %q", i, got[i], want[i])
+		}
+	}
+	switch {
+	case len(got) < len(want):
+		return fmt.Sprintf("got lacks %q (and %d more)", want[len(got)], len(want)-len(got)-1)
+	case len(want) < len(got):
+		return fmt.Sprintf("want lacks %q (and %d more)", got[len(want)], len(got)-len(want)-1)
+	}
+	return "none"
+}
+
+// optionsDocument is the JSON text of the shell's window.allureReportOptions
+// object: page is the shell, or that text itself.
+func optionsDocument(t *testing.T, page string) string {
+	t.Helper()
+	if strings.HasPrefix(strings.TrimSpace(page), "{") {
+		return page
+	}
+	m := regexp.MustCompile(`(?m)^      window\.allureReportOptions = (.*)$`).FindStringSubmatch(page)
+	if m == nil {
+		t.Fatalf("the shell carries no window.allureReportOptions line")
+	}
+	return m[1]
+}
+
+// orderedKeyPaths reads an options document's every key path in document
+// order — the top level's keys and, under every object value (and every
+// object inside an array value), its own, recursively, as dotted paths:
+// id, reportName, …, ci.type, …, ci.pullRequestName, executor.name, …,
+// runSummary.duration, runSummaryByEnv.default.duration, …. A key dropped
+// or added at any depth moves the list; orderedKeys, the pin before
+// fix-micro-2026-12-17, read the top level alone.
+func orderedKeyPaths(t *testing.T, page string) []string {
+	t.Helper()
+	dec := json.NewDecoder(strings.NewReader(optionsDocument(t, page)))
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
 		t.Fatalf("the options object does not open: %v", err)
 	}
-	var keys []string
+	var paths []string
+	walkObject(t, dec, "", &paths)
+	return paths
+}
+
+// walkObject reads the rest of an object the decoder has opened, recording
+// each key as prefix.key and walking each value; walkValue reads one value
+// and, for an object or an array, its members.
+func walkObject(t *testing.T, dec *json.Decoder, prefix string, paths *[]string) {
+	t.Helper()
 	for dec.More() {
 		tok, err := dec.Token()
 		if err != nil {
 			t.Fatal(err)
 		}
-		keys = append(keys, tok.(string))
-		var v json.RawMessage
-		if err := dec.Decode(&v); err != nil {
+		p := tok.(string)
+		if prefix != "" {
+			p = prefix + "." + p
+		}
+		*paths = append(*paths, p)
+		walkValue(t, dec, p, paths)
+	}
+	if _, err := dec.Token(); err != nil { // the closing brace
+		t.Fatal(err)
+	}
+}
+
+func walkValue(t *testing.T, dec *json.Decoder, prefix string, paths *[]string) {
+	t.Helper()
+	tok, err := dec.Token()
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch tok {
+	case json.Delim('{'):
+		walkObject(t, dec, prefix, paths)
+	case json.Delim('['):
+		for i := 0; dec.More(); i++ {
+			walkValue(t, dec, fmt.Sprintf("%s[%d]", prefix, i), paths)
+		}
+		if _, err := dec.Token(); err != nil { // the closing bracket
 			t.Fatal(err)
 		}
 	}
-	return keys
 }
 
 func sameKeyOrder(a, b []string) bool {

@@ -15,6 +15,13 @@ $ docker run -d --name testorama … ghcr.io/burgdev/testorama:v1.9.0 serve   # 
 (The bare-binary path is the same shape: replace the binary, restart
 the server.)
 
+Upgrading the UI image (`testorama-ui`) from `v0.1.0-alpha.1` or
+earlier: its container port moves from 80 to **8080** — the image runs
+unprivileged now. The Compose examples keep the host port
+(`8090:8080`); a port mapped by hand (`-p HOST:CONTAINER`, a
+Deployment's `targetPort` or `containerPort`) must name 8080 on the
+container side.
+
 Two things to know:
 
 - **If a migration fails, the server aborts boot and keeps the old
