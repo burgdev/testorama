@@ -140,9 +140,10 @@ jobs:
   # ── nightly tier (report-only) ────────────────────────────────────
   # One leg per shipped image (the matrix): each builds its image the
   # way docker.yml and release.yml do - the file, the root context, the
-  # runner's own platform - and scans it. The three Dockerfiles build
-  # the SPA and the binary in-image, so `docker build` is the whole
-  # path. The build, the scan and the upload are written once. The
+  # runner's own platform - and scans it. Every stage runs in-image
+  # (the SPA too, where the image ships one), so `docker build` is the
+  # whole path: no host web build, no host Go. The build, the scan and
+  # the upload are written once. The
   # config scan reads no image and rides the server leg. The server
   # image keeps the category `trivy-image` its alerts were first filed
   # under: code scanning closes a fixed alert only when the next
