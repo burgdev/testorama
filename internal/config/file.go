@@ -202,6 +202,22 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 			c.OIDCAllowMissingEmailVerified = *a.AllowMissingEmailVerified
 			fs["TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED"] = true
 		}
+		// Just-in-time provisioning (add-oidc-jit-provisioning): the six
+		// knobs overlay with env-keyed FileSet marks; the shapes ran in
+		// cfgfile at load; the cross-key laws and the map's parse run on
+		// the merged view in applyEnv (validateOIDCProvisioning).
+		setStr(a.OIDCRolesClaim, "TESTORAMA_OIDC_ROLES_CLAIM", &c.OIDCRolesClaim)
+		setStr(a.OIDCOrgRoleMap, "TESTORAMA_OIDC_ORG_ROLE_MAP", &c.OIDCOrgRoleMap)
+		setStr(a.OIDCDefaultRole, "TESTORAMA_OIDC_DEFAULT_ROLE", &c.OIDCDefaultRole)
+		setStr(a.OIDCRequireClaim, "TESTORAMA_OIDC_REQUIRE_CLAIM", &c.OIDCRequireClaim)
+		if a.OIDCAutoCreateUsers != nil {
+			c.OIDCAutoCreateUsers = *a.OIDCAutoCreateUsers
+			fs["TESTORAMA_OIDC_AUTO_CREATE_USERS"] = true
+		}
+		if a.OIDCTakeoverExisting != nil {
+			c.OIDCTakeoverExisting = *a.OIDCTakeoverExisting
+			fs["TESTORAMA_OIDC_TAKEOVER_EXISTING"] = true
+		}
 		if a.AnonymousRead != nil {
 			c.AnonymousRead = *a.AnonymousRead
 			// Path-keyed (no env var exists for this knob): markDefaults

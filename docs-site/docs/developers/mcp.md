@@ -129,6 +129,8 @@ yes, the agent has the tool for it.
   configured) and never issues tokens itself. Off by default; the
   three `mcp_oidc_*` knobs ([configuration](../self-hosting/configuration.md))
   turn it on. Identity maps onto existing users through the same
-  permanent (issuer, subject) binding the SSO flow maintains, with
-  no auto-provisioning. Queued follow-up: a full MCP-client OAuth
+  permanent (issuer, subject) binding the SSO flow maintains; this
+  lane never creates or re-roles an account itself (accounts are
+  created at the login plane, under `TESTORAMA_OIDC_AUTO_CREATE_USERS`).
+  Queued follow-up: a full MCP-client OAuth
   flow; Bearer tokens work alongside it, never replacing it.

@@ -63,7 +63,9 @@ docker compose up -d testorama
 ## 3. Create the matching Testorama user
 
 SSO maps onto an **existing** account, pinned by verified email —
-there is no auto-provisioning. On the empty install the first user
+there is no auto-provisioning (unless `TESTORAMA_OIDC_AUTO_CREATE_USERS=true`
+is set; an empty install still never gets its first account that way).
+On the empty install the first user
 you create becomes `instance_admin` and owner of the default org, so
 one account is all the setup needs (no password: this principal only
 ever acts through the identity provider). The helper prints this
