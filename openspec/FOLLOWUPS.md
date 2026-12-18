@@ -39961,3 +39961,23 @@ map and owned by no sibling: THE MASTER RULED it into the zone (a zone-map corre
 growth), with a mutant for the overlay; the lane resumed. EVERYTHING ELSE of that change is complete: 42 of 42 mutants red, the
 migration and its sqlc, the transaction under the governance lock, the callback in the specified order, the docs and the strict docs
 build, no pixel.
+
+## Beat (21:23, Dec 18): THE SINGLE SIGN-ON CHANGE IMPLEMENTED AND PINNED AT `c21be6cd5911c82c6b3d699fdc53631a4b67c21d` (the lane's commit with `main` merged in); 43 of 43 mutants red; THE CODE REVIEW open; TWO NEW SPEC LANES (the docs micro with nine items; the release assets)
+
+THE HANDOFF (`oidc-jit-logs/record.impl-pass.md`): six keys on the config mirror, the key set and the file shapes, validated before the
+merged validation's early return; `SchemaMinor` 8 with the snapshots regenerated; the export law per surface; the migration `00062`
+(two columns) with `sqlc`; `CreateUserFromOIDC` (never bootstraps, no password, no admin flag, no empty e-mail, the 128-rune cut);
+`ApplyOIDCOrgRole` (the design's rows in order, ONE transaction under the governance lock, the hook); the seam `SetOrgMembership` now
+shares; the callback in the specified order with the policy on the OIDC config and `server.go` untouched; the reason slug on the
+refusal's row; the docs with the Zitadel walkthrough and the strict docs build green; the login page's sentence deferred by the
+master's ruling: NO pixel. THE ZONE CORRECTION (`internal/config/file.go`, ruled in by the master): the overlay applied; its pin
+`TestOIDCProvisioningTOMLFileSpelling` green on all three legs; its mutant M18c red on the file leg and green on the env leg in one
+run; the whole configuration package green; `dev lint` ran FOUR times in all (the lane says so; the last two scoped runs at 0 issues).
+THE MASTER's COMMIT (33 files), `main` `2095ffa2` merged in cleanly (both landings of the train on the tree), the build green, the
+auth, config and server OIDC pins green on the merged tip; pushed; THE CODE REVIEW open on GLM-5.4 with a security reviewer's brief.
+TWO SPEC LANES opened (the train's third wave, A14's four in flight): `fix-micro-2026-12-18-docs` with NINE items (the recipe by tag,
+the quick-start pin, the README's ports, real upgrade tags, the Prometheus scrape with a ServiceMonitor and alerts on real metric
+names, the "tracks main" line, a Kubernetes page whose replica statement must be true to the code with citations, the dual-stack
+banner example, the key-and-error docs line) and `add-prerelease-client-assets` (the GitHub prerelease marked as such with the client
+archives per alpha tag, REVERSING the owner's Dec 15 word as the master reads the Dec 18 word; a client image as a fourth image
+scanned by the nightly; the docs recipes; landing AFTER the docs micro on the shared pages). The demo rebuilt from `2095ffa2`.
