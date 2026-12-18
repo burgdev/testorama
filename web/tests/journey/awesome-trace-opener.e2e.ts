@@ -1,8 +1,10 @@
 /**
  * The Awesome mount's trace opener (openspec fix-awesome-trace-popup — the
- * pins P10, P11 and P2): the shell's own window.open guard, read by
- * BEHAVIOUR on the standalone mount against the cell's own journey-trace#1
- * fixture (made here, idempotent by ref, in a dedicated project).
+ * pins P10, P11 and P2; and, since its hardening fix-popup-guard-hardening,
+ * P7, P8, P9 and P12 in the cell `guard-reads-what-the-call-names`): the
+ * shell's own open guard, read by BEHAVIOUR on the standalone mount against
+ * the cell's own journey-trace#1 fixture (made here, idempotent by ref, in a
+ * dedicated project).
  *
  * THE LAW: the embedded report SHALL NOT, by an action of its own, hand an
  * attachment's bytes to a page outside the instance's origin. The vendored
@@ -25,7 +27,10 @@
  * fulfilled by a stub through the context's route — the counter still
  * counts it at its initiation, so a removed or holed guard reds here
  * exactly as it would live, while no run of this battery (and no mutant run
- * of it) fetches the real host.
+ * of it) fetches the real host. The stub answers the host AS THE GUARD NAMES
+ * IT (after normalization: the case folded, the trailing dots and
+ * percent-encoded dots stripped), so a mutant run's request to
+ * `trace.playwright.dev.` is stubbed too.
  *
  * THE MUTANTS (the change's §6), each red by its named leg:
  *   M1 the guard removed, M2 empty-destination opens allowed → the trace
@@ -38,6 +43,33 @@
  *   M2b the about: refusal narrowed to the bare about:blank → the
  *      blank-window case (about:blank?x) returns a window.
  * P11 (the download) is a regression guard: no mutant of the change reds it.
+ *
+ * THE HARDENING (openspec fix-popup-guard-hardening), the cell
+ * `guard-reads-what-the-call-names`: the guard reads what the CALL names.
+ * The host after normalization — the URL parser KEEPS a trailing dot
+ * (`trace.playwright.dev.`), decodes a percent-encoded dot under https and
+ * leaves an opaque host's case alone; the destination's string value, once
+ * — a boxed empty string and an empty array are empty, `undefined` and
+ * `null` are absent, a conversion that throws THROWS to the caller (the
+ * native's own); and document.open BY ARGUMENT COUNT — three or more
+ * arguments are the window-open form, read by the same rule, fewer the
+ * browser's own classic form (in a window to the mount's own document,
+ * where the shell boots again and the guard with it, witnessed first). A
+ * same-origin window.open and a three-argument document.open are read LIVE
+ * before the nulls: a context that blocked popups would make every
+ * `=== null` the browser's, not the guard's. Its mutants, each red by its
+ * named leg:
+ *   M7 the normalization removed → the dotted and the percent-dotted host
+ *      open; M7b the lower-casing removed → the upper-case opaque host
+ *      returns a window;
+ *   M8 the empty test back on the raw value → the boxed string and the
+ *      empty array open, the throw comes back as null; M8b the conversion
+ *      inside the try → the throw comes back as null; M8c the absent test
+ *      dropped → a blank window and a same-origin page open;
+ *   M9 the document.open wrap removed → the window-open form opens; M9b
+ *      the wrap keyed on every call → document.open() returns null in the
+ *      window to the mount's own document; M9c the wrap keyed on three
+ *      exactly → the four-argument call opens.
  */
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { test, expect } from './helpers'
@@ -71,18 +103,25 @@ const TOOLTIP_DOWNLOAD = 'Download attachment'
  *  handoff (1750 ms) — the zero-read waits past both, with a margin */
 const OPENER_DELAYS_MS = 750 + 1750 + 500
 
+/** the trace opener's hand-off target, as the guard names it: the URL
+ *  parser's hostname, lower-cased, its trailing dots and percent-encoded
+ *  dots stripped — the stub answers every spelling of the host */
+const HOST = 'trace.playwright.dev'
+
+function namesHost(u: string | URL): boolean {
+  try {
+    return new URL(String(u)).hostname.toLowerCase().replace(/(?:\.|%2e)+$/, '') === HOST
+  } catch {
+    return false
+  }
+}
+
 /** the stub every request to the host is answered with (nothing leaves the box) */
 const HOST_STUB = '<!doctype html><html><head><meta charset="utf-8"><title>stub host</title></head><body>stub</body></html>'
 
 async function stubHost(context: BrowserContext): Promise<void> {
   await context.route(
-    (u) => {
-      try {
-        return new URL(u).hostname === 'trace.playwright.dev'
-      } catch {
-        return false
-      }
-    },
+    (u) => namesHost(u),
     (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: HOST_STUB }),
   )
 }
@@ -357,4 +396,162 @@ test("awesome-links-still-open: the result's issue link opens a popup from the A
   await popup.close().catch(() => undefined)
   await closeOtherPages(page, context)
   clean("the Awesome mount under the guard: the result's issue link opens")
+})
+
+/** THE HARDENING's cell (openspec fix-popup-guard-hardening — P7, P8, P9,
+ *  P12 and the live open): the guard reads what the CALL names. Every
+ *  refused call is read by its RETURN (`=== null`), each on its own line so
+ *  a mutant reds on ITS leg; the throwing conversion by its throw. After
+ *  each pin the three observables are read together: the context's page
+ *  count unchanged, no page event, the counter at zero. */
+test("guard-reads-what-the-call-names: a same-origin window.open and a three-argument document.open are live first; then the guard reads what the call names — the host after normalization (a trailing dot, a percent-encoded dot, the case folded), the string value once (a boxed empty string, an empty array, an absent destination; a throwing conversion throws), document.open by argument count (three or more refused, fewer the browser's own in a window to the mount's own document, the guard witnessed there first)", async ({ page, context, baseURL, clean }) => {
+  await stubHost(context)
+  const counter = offOriginCounter(context)
+  // THE WITNESS FIRST (M4): the counter is proven live, then reset
+  await witnessCounterLive(context, counter)
+  expect(counter.left, 'the counter is reset before the cell reads the mount').toEqual([])
+
+  const run = await ensureTraceFixture(page)
+  const mountOrigin = await openAwesomeMount(page, run, baseURL, counter)
+  const mountPath = new URL(page.url()).pathname
+  const pagesBefore = context.pages().length
+  /** every page the context gains once the live opens are done: none until P12 opens its own */
+  const openedWhileRefusing: Page[] = []
+  /** the three observables of a refused pin, read together after a settle */
+  const readNothingOpened = async (where: string): Promise<void> => {
+    await page.waitForTimeout(400)
+    expect(context.pages().length, `${where}: the context's page count is unchanged`).toBe(pagesBefore)
+    expect(openedWhileRefusing, `${where}: no window opened`).toEqual([])
+    expect(counter.left, `${where}: no request left the instance's origin`).toEqual([])
+  }
+
+  // THE LIVE OPEN, FIRST (the nulls' proof): from the mount's own document,
+  // BEFORE any refusal — a same-origin window.open (the standing cell's M3
+  // leg) and a three-argument document.open to a same-origin URL each
+  // return a window and OPEN A POPUP. A context that blocked popups would
+  // make every `=== null` below the browser's, not the guard's.
+  const liveWindowOpened = context.waitForEvent('page', { timeout: 5_000 }).catch(() => null)
+  const liveWindow = await page.evaluate(() => window.open('#', '_blank') !== null)
+  const liveWindowPage = await liveWindowOpened
+  expect(liveWindow, 'THE LIVE OPEN: a same-origin window.open returns a window in the mount').toBe(true)
+  expect(liveWindowPage, 'THE LIVE OPEN: the same-origin window.open opened a popup').toBeTruthy()
+  await expect(liveWindowPage!, 'the live window.open popup is the mount\'s own document').toHaveURL((u) => u.origin === mountOrigin)
+  await liveWindowPage!.close()
+  const liveDocumentOpened = context.waitForEvent('page', { timeout: 5_000 }).catch(() => null)
+  const liveDocument = await page.evaluate(() => document.open('#', '_blank', '') !== null)
+  const liveDocumentPage = await liveDocumentOpened
+  expect(liveDocument, 'THE LIVE OPEN: a three-argument document.open to a same-origin URL returns a window in the mount').toBe(true)
+  expect(liveDocumentPage, 'THE LIVE OPEN: the three-argument document.open opened a popup').toBeTruthy()
+  await expect(liveDocumentPage!, 'the live document.open popup is the mount\'s own document').toHaveURL((u) => u.origin === mountOrigin)
+  await liveDocumentPage!.close()
+  expect(counter.left, 'the live popups, same-origin, left no request off the origin').toEqual([])
+  context.on('page', (p) => openedWhileRefusing.push(p))
+
+  // P7 — THE HOST AFTER NORMALIZATION (M7 the normalization removed; M7b
+  // the lower-casing removed): the URL parser keeps a trailing dot, decodes
+  // a percent-encoded dot under https, and leaves an opaque host's case
+  // alone — each names the host
+  const dotted = await page.evaluate(() => window.open('https://trace.playwright.dev./', '_blank') === null)
+  expect(dotted, 'P7: window.open naming trace.playwright.dev. (a trailing dot) returns null').toBe(true)
+  const percentDotted = await page.evaluate(() => window.open('https://trace.playwright.dev%2e/', '_blank') === null)
+  expect(percentDotted, 'P7: window.open naming trace.playwright.dev%2e (a percent-encoded dot) returns null').toBe(true)
+  const upperCase = await page.evaluate(() => window.open('foo://TRACE.PLAYWRIGHT.DEV./', '_blank') === null)
+  expect(upperCase, 'P7: window.open naming foo://TRACE.PLAYWRIGHT.DEV. (an opaque host, its case kept) returns null').toBe(true)
+  await readNothingOpened('P7')
+
+  // P8 — THE STRING VALUE, ONCE (M8 the empty test back on the raw value;
+  // M8b the conversion inside the try; M8c the absent test dropped): a
+  // boxed empty string and an empty array are the EMPTY destination;
+  // undefined and null are the ABSENT destination; a conversion that
+  // throws THROWS to the caller, as the browser's own open does. The DOM's
+  // types forbid each of these arguments on purpose; the page's own open
+  // is read with its arguments widened to `unknown`, so what is passed is
+  // the runtime value the guard must read — never a value the types let by.
+  const boxed = await page.evaluate(() => {
+    const open = window.open as (url?: unknown, target?: string) => Window | null
+    return open(new String(''), '_blank') === null
+  })
+  expect(boxed, 'P8: window.open(new String("")) returns null (a boxed empty string is empty)').toBe(true)
+  const emptyArray = await page.evaluate(() => {
+    const open = window.open as (url?: unknown, target?: string) => Window | null
+    return open([], '_blank') === null
+  })
+  expect(emptyArray, 'P8: window.open([]) returns null (an empty array is empty)').toBe(true)
+  const absentUndefined = await page.evaluate(() => window.open(undefined, '_blank') === null)
+  expect(absentUndefined, 'P8: window.open(undefined) returns null (the absent destination)').toBe(true)
+  const absentNull = await page.evaluate(() => {
+    const open = window.open as (url?: unknown, target?: string) => Window | null
+    return open(null, '_blank') === null
+  })
+  expect(absentNull, 'P8: window.open(null) returns null (the absent destination)').toBe(true)
+  const thrown = await page.evaluate(() => {
+    const open = window.open as (url?: unknown, target?: string) => Window | null
+    try {
+      const w = open(
+        {
+          toString() {
+            throw new RangeError('tor-p8')
+          },
+        },
+        '_blank',
+      )
+      return w === null ? 'null' : 'window'
+    } catch (e) {
+      return `throws ${(e as Error).name}`
+    }
+  })
+  expect(thrown, 'P8: a destination whose toString throws THROWS to the caller (never null)').toBe('throws RangeError')
+  await readNothingOpened('P8')
+
+  // P9 — document.open BY ARGUMENT COUNT (M9 the wrap removed; M9c the wrap
+  // keyed on three exactly): three arguments are the window-open form — the
+  // host, then an empty string, each with a window name and the features —
+  // and a fourth argument changes nothing
+  const documentHost = await page.evaluate(() => document.open('https://trace.playwright.dev/', '_blank', '') === null)
+  expect(documentHost, 'P9: document.open naming trace.playwright.dev with three arguments returns null').toBe(true)
+  const documentEmpty = await page.evaluate(() => document.open('', '_blank', '') === null)
+  expect(documentEmpty, 'P9: document.open("", "_blank", "") with three arguments returns null').toBe(true)
+  const documentFour = await page.evaluate(() => {
+    // a fourth argument: the DOM's type stops at three, the browser does not
+    const open = document.open as (...args: unknown[]) => Document | Window | null
+    return open('', '_blank', '', 'x') === null
+  })
+  expect(documentFour, 'P9: document.open("", "_blank", "", "x") with four arguments returns null').toBe(true)
+  await readNothingOpened('P9')
+
+  // P12 — THE CLASSIC FORM, UNTOUCHED (M9b the wrap keyed on every call):
+  // a same-origin window the cell opens FROM the mount TO THE MOUNT'S OWN
+  // DOCUMENT — `#`, the mount's URL with an empty fragment: the viewer
+  // reads a named fragment as a result id and fetches it (never the mount
+  // itself: the classic form replaces the document) — where the shell
+  // boots again and the guard with it. THE WITNESS FIRST — a three-argument
+  // document.open to the host returns null THERE (a window without the wrap
+  // would pass the classic form vacuously under M9b); then, in it,
+  // document.open() hands the document back and a write lands. The RETURN
+  // is read: a write alone proves nothing — document.write after load opens
+  // the document natively by itself.
+  const mountOpened = context.waitForEvent('page', { timeout: 5_000 }).catch(() => null)
+  const mountWindow = await page.evaluate(() => window.open('#', '_blank') !== null)
+  const mountPage = await mountOpened
+  expect(mountWindow, 'P12: the cell opens a window from the mount').toBe(true)
+  expect(mountPage, 'P12: the window opened').toBeTruthy()
+  await expect(mountPage!, 'P12: the window is the mount\'s own document').toHaveURL((u) => u.origin === mountOrigin && u.pathname === mountPath)
+  // the shell boots in the window as it boots in the mount: its tree renders
+  await expect(
+    mountPage!.locator('[data-testid="tree-leaf"], [data-testid="tree-arrow"]').first(),
+    'P12: the shell boots in the window (its tree renders)',
+  ).toBeVisible({ timeout: 15_000 })
+  const witnessed = await mountPage!.evaluate(() => document.open('https://trace.playwright.dev/', '_blank', '') === null)
+  expect(witnessed, 'P12: THE WITNESS — a three-argument document.open to the host returns null in the window (the guard boots there)').toBe(true)
+  const classic = await mountPage!.evaluate(() => {
+    const handed = document.open()
+    const isDocument = handed !== null && typeof handed === 'object' && handed === document
+    document.write('<i id="tor-p12-written">written</i>')
+    document.close()
+    return { isDocument, wrote: document.getElementById('tor-p12-written') !== null }
+  })
+  expect(classic, "P12: document.open() with no argument hands the document back and a write lands (the browser's own classic form)").toEqual({ isDocument: true, wrote: true })
+  await mountPage!.close()
+  expect(counter.left, "P12: no request left the instance's origin").toEqual([])
+  clean('the Awesome mount under the hardened guard: the guard reads what the call names')
 })

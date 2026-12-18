@@ -2,13 +2,17 @@
 // fix-awesome-trace-popup, design §1 and §5): ShellHTML is the ONE
 // renderer of every document that boots the viewer — the served mount's
 // shell (nonce'd) and the offline export's index.html (no nonce) — and
-// the shell's own window.open guard rides its boot slot BEFORE the
-// bundle's <script src>. Read as a browser reads the document: the
-// script elements in order, each its attributes and its body.
+// the shell's own open guard (window.open, document.open) rides its boot
+// slot BEFORE the bundle's <script src>. Read as a browser reads the
+// document: the script elements in order, each its attributes and its body.
 //
 // Mutants (the change's §6): M1 the guard removed and M5 the guard placed
 // after the bundle red here, on the served shape and the exported shape
-// alike; a guard without the nonce reds the nonce'd shape.
+// alike; a guard without the nonce reds the nonce'd shape. The hardening's
+// (fix-popup-guard-hardening): its law strings REQUIRED PRESENT in the
+// body — the host compared after normalization (M7, M7b red here), the
+// document.open wrap by argument count (M9, M9b, M9c) — with no pin reading
+// the guard's size.
 package reports_test
 
 import (
@@ -44,10 +48,12 @@ func shellScripts(t *testing.T, page string) []shellScript {
 
 // assertOpenGuardBeforeBundle is P1's structural read of ONE shell
 // document: the guard — the inline script whose body wraps window.open
-// and names both of its refusals (an about: destination, the host
-// trace.playwright.dev) — is present exactly once, carries the document's
-// nonce when it has one (and no nonce attribute when it has none), and
-// precedes the bundle's <script src>.
+// and names its refusals (an about: destination, the host
+// trace.playwright.dev after normalization) — is present exactly once,
+// carries the document's nonce when it has one (and no nonce attribute
+// when it has none), precedes the bundle's <script src>, and carries the
+// hardening's law strings: the normalized host compare and the
+// document.open wrap by argument count.
 func assertOpenGuardBeforeBundle(t *testing.T, where, page, nonce string) {
 	t.Helper()
 	scripts := shellScripts(t, page)
@@ -71,9 +77,12 @@ func assertOpenGuardBeforeBundle(t *testing.T, where, page, nonce string) {
 	}
 	g := scripts[guard]
 	for _, law := range []string{
-		`window.open`, // it wraps the browser's open
-		`"about:"`,    // a blank document, by protocol
-		`parsed.hostname === "trace.playwright.dev"`, // the host, by the URL parser's hostname
+		`window.open`,                     // it wraps the browser's open
+		`"about:"`,                        // a blank document, by protocol
+		`parsed.hostname.toLowerCase()`,   // the host's case folded first (an opaque host keeps it)
+		`host === "trace.playwright.dev"`, // …then its trailing dots stripped: the normalized compare
+		`document.open`,                   // the same rule on document.open
+		`args.length >= 3`,                // …with three or more arguments: the window-open form
 	} {
 		if !strings.Contains(g.body, law) {
 			t.Errorf("%s: the guard's body lacks %s", where, law)

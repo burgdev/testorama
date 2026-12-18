@@ -932,8 +932,8 @@ these recorded deviations and no others: no analytics tags; the
 every inline script; the `window.allure` shim omitted (no viewer bundle
 reads it); and a reduced-motion guard on the loader's spinner (the
 release's styles carry none; hard rule 8 binds the shell we serve); and a
-start-up guard before the bundle, the shell's own `window.open` wrapper by
-which the embedded report opens no popup.
+start-up guard before the bundle, the shell's own `window.open` and
+`document.open` wrapper by which the embedded report opens no popup.
 The shell's content-security policy admits what the release's own bytes need
 and nothing from the network. font-src admits data: fonts (the house
 baseline — the 3.34.1 build carries its fonts as data URIs, and a font is
@@ -959,8 +959,18 @@ THE EMBEDDED REPORT SHALL NOT, BY AN ACTION OF ITS OWN, HAND AN
 ATTACHMENT'S BYTES TO A PAGE OUTSIDE THE INSTANCE'S ORIGIN. To that end
 every shell that boots the viewer — the served mount's and the offline
 export's `index.html` alike — carries a guard on the shell's own
-`window.open`, written before the viewer's bundle. An open whose
-destination is empty or names the host `trace.playwright.dev` returns null.
+`window.open`, and on `document.open`, written before the viewer's bundle.
+An open whose destination is empty or names the host
+`trace.playwright.dev` returns null. THE GUARD READS WHAT THE CALL NAMES.
+The destination is converted to a string once: an absent destination and an
+empty string value are refused alike — a boxed empty string is empty — and
+a conversion that throws throws to the caller as the browser's own open
+would, and nothing opens either way. The host is compared after
+normalization, the case folded and the trailing dots stripped — a
+percent-encoded dot among them — so that `trace.playwright.dev.` spells
+the host `trace.playwright.dev`. `document.open` is read by the same rule
+when it is called with three or more arguments — a URL, a window name and
+the window features open a window — and is the browser's own with fewer.
 Every other open, every link and every download of the viewer is untouched.
 The Playwright trace opener, which on a click would open
 `trace.playwright.dev` in a new window and hand it a trace attachment's
@@ -1016,6 +1026,31 @@ The app shell keeps its own policy.
   typed `application/vnd.allure.playwright-trace` in the Awesome mount
 - **THEN** no popup opens, no request leaves the instance's origin, and the
   viewer shows its own popup-blocked dialog
+
+#### Scenario: The guard reads what the call names
+- **WHEN** a script in the Awesome mount's own document first reads the
+  open live — a same-origin `window.open` and a three-argument
+  `document.open` to a same-origin URL each return a window and open a
+  popup; then opens `https://trace.playwright.dev./` and
+  `https://trace.playwright.dev%2e/` by `window.open`, and
+  `foo://TRACE.PLAYWRIGHT.DEV./`, an opaque host the URL parser leaves in
+  its case; opens a boxed empty string (`new String("")`), an empty array
+  and an absent destination — `undefined`, then `null` — the same way, and
+  a destination whose conversion throws; calls `document.open` with three
+  arguments — the host, then an empty string, each with a window name and
+  the features — and with four; and, in a same-origin window it opened from
+  the mount to the mount's own document, in which a three-argument
+  `document.open` to the host returns null, calls `document.open()` with no
+  argument
+- **THEN** each of the refused calls returns null, opens no window and
+  leaves no request off the instance's origin, the throwing one throwing to
+  the caller, and the last hands the document back and lands a write; with
+  the normalization removed the dotted host opens, with the lower-casing
+  removed the upper-case opaque host opens, with the empty test back on the
+  raw value the boxed string opens, with the absent destination converted
+  like any value a blank window opens, with the `document.open` wrap removed
+  or keyed on three exactly the window-open form opens, and with the wrap
+  keyed on every call the last returns null (each red)
 
 ### Requirement: Golden fetch contract
 Each vendored Awesome build SHALL be covered by a recorded fetch-contract fixture; the

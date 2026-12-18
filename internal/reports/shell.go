@@ -127,7 +127,10 @@ type ShellOptions struct {
 //	D5  a reduced-motion guard on the loader's spinner (reducedMotionGuard — the
 //	    release's styles carry none; hard rule 8 binds the shell we serve);
 //	D6  the start-up guard fix-awesome-trace-popup landed in the boot slot before
-//	    the bundle (openGuardScript), read as found and moved not one byte.
+//	    the bundle (openGuardScript), its body fix-popup-guard-hardening's — the
+//	    host after normalization, the string value once, document.open by
+//	    argument count — ours and never the release's: read as found by the
+//	    mirror and stripped whole.
 //
 // Everything else — the document's doctype, indentation and whitespace, the
 // loader's markup and styles, the favicon, the base-URL script's text, the
@@ -316,9 +319,10 @@ func baseURLScript(nonce string) string {
   `
 }
 
-// openGuardScript is the shell's own window.open guard (openspec
-// fix-awesome-trace-popup, design §2 and §5), in the boot slot after the
-// base-href pinner and BEFORE the bundle's <script src>.
+// openGuardScript is the shell's own open guard, on window.open and on
+// document.open (openspec fix-awesome-trace-popup, design §2 and §5;
+// hardened by fix-popup-guard-hardening, design §2 to §4), in the boot slot
+// after the base-href pinner and BEFORE the bundle's <script src>.
 //
 // THE LAW: the embedded report SHALL NOT, by an action of its own, hand
 // an attachment's bytes to a page outside the instance's origin — the
@@ -330,21 +334,44 @@ func baseURLScript(nonce string) string {
 // fetches, frames and scripts — never a popup navigation or a postMessage —
 // so the cure is this script and not a directive; the header stays as it is.
 //
-// THE RULE, exactly two classes of open, each read from what the call names:
-// an EMPTY destination ("", absent — undefined or null — or an about: URL:
-// about:blank, about:blank?…, about:srcdoc, each a blank document the opener
-// can write into) and the host trace.playwright.dev by the URL parser's
-// hostname, parsed against the document's URL (whatever the scheme, the
-// port or the credentials in front of it; a subdomain, a look-alike and the
-// host in a path or a fragment are not it; a destination that does not
-// parse is refused). Each returns null, and the viewer shows its own
-// popup-blocked dialog. Every other open — a hash, a blob:, a prior
-// report's URL on another origin — calls the browser's own window.open;
-// every <a target="_blank"> is untouched, for the guard wraps window.open
-// alone. The host is compared exactly: a trailing dot, or a per-cent dot,
-// is not refused (unreachable for the hand-off, which needs the refused
-// empty-destination window); and document.open(url, name, features) is a
-// native road the guard does not cover (the shipped bundle never uses it).
+// THE RULE, exactly two classes of destination, each read from what the
+// call names: an EMPTY destination (absent — undefined or null — or an
+// empty string VALUE: "", a boxed empty string, an empty array, an empty
+// toString's result; or an about: URL: about:blank, about:blank?…,
+// about:srcdoc, each a blank document the opener can write into) and the
+// host trace.playwright.dev AFTER NORMALIZATION — the URL parser's
+// hostname lower-cased, then stripped of its trailing dots and
+// percent-encoded dots — parsed against the document's URL (whatever the
+// scheme, the port or the credentials in front of it; a subdomain, a
+// look-alike and the host in a path or a fragment are not it; a
+// destination that does not parse is refused). The lower-case first: a
+// special scheme's host is folded by the parser, an opaque host's is not.
+// Both dot shapes: the parser decodes a percent-encoded dot under every
+// scheme that reaches a host and keeps it under an opaque one, so the rule
+// does not depend on the scheme. Each returns null, and the viewer shows
+// its own popup-blocked dialog. Every other open — a hash, a blob:, a
+// prior report's URL on another origin — is the browser's own; every
+// <a target="_blank"> is untouched, for the guard wraps window.open and
+// document.open alone.
+//
+// THE STRING VALUE, ONCE: the destination is converted to a string
+// outside the try that guards the parse, and the empty test reads the
+// value — so a conversion that throws throws to the caller as the
+// browser's own open does, and nothing opens either way.
+//
+// document.open, BY ARGUMENT COUNT: with three or more arguments it is the
+// window-open form (a URL, a window name, the window features) and the
+// same rule reads it; with fewer — the classic form, which opens the
+// document for writing — the call is the browser's own, never read (the
+// shipped viewer never calls it: zero document.open sites in the vendored
+// tree). The wrap is an own property of the document that boots the
+// viewer (in Chromium document.open lives on Document.prototype), the
+// native kept in the closure; it survives the classic form, which keeps
+// the same document object, and rides every document that boots the shell
+// — a same-origin window the mount opens to the mount's own document —
+// because the guard boots there, never because of a shared renderer. A
+// same-origin window opened to any other document carries neither wrap:
+// the queued class, a realm beyond a document that boots the shell.
 //
 // THE ORDER IS THE DOCUMENT'S (design §5): the bundle's open sites read
 // window.open at the call, so a guard placed after the bundle would refuse
@@ -360,17 +387,22 @@ func openGuardScript(nonce string) string {
 
 const openGuardBody = `    (() => {
       const nativeOpen = window.open;
+      const nativeDocumentOpen = document.open;
       const refused = (url) => {
-        if (url === undefined || url === null || url === "") return true;
+        if (url === undefined || url === null) return true;
+        const target = String(url);
+        if (target === "") return true;
         let parsed;
         try {
-          parsed = new URL(String(url), window.location.href);
+          parsed = new URL(target, window.location.href);
         } catch {
           return true;
         }
-        return parsed.protocol === "about:" || parsed.hostname === "trace.playwright.dev";
+        const host = parsed.hostname.toLowerCase().replace(/(?:\.|%2e)+$/, "");
+        return parsed.protocol === "about:" || host === "trace.playwright.dev";
       };
       window.open = (...args) => (refused(args[0]) ? null : nativeOpen.apply(window, args));
+      document.open = (...args) => (args.length >= 3 && refused(args[0]) ? null : nativeDocumentOpen.apply(document, args));
     })();
 `
 
