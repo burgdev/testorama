@@ -39423,3 +39423,25 @@ batch 9 (test mechanics): the `seedSeq` race (an atomic or a per-test value); a 
 hook; D2 the focus-return rule reversed; D3 the delta lagging; D4 the no-download state; D5 the law's letter; folds F1 to F7), the fix
 pass applied (`d63d1baf`), round 2 running (`cdd49a40`). THE BOX: one 96 C single-core spike at idle (the performance profile), 72 C
 half a minute later with zero throttle events. No pull requests open.
+
+## Beat (08:13, Dec 18): THE OWNER's FIVE ANSWERS (the success rates explained; the attachment scripts as a global and project policy; the trace viewer as a feature on the instance; wait for the Alpine rebuild; a second alpha when the master judges it good): TWO SPECS OPENED
+
+THE OWNER's WORDS (Dec 18, verbatim): asked the six open questions, the owner wrote "1. Explain more. Your recommendation?" and
+"2. I dont understand the new change. Keep not running js, or even better make it a global and project setting to allow it. A global
+config/setting would also be if projects are allowed to even decide it. Eg it is alliwd, but globally dusabled, each project can enable
+it. If not alliwed to change it dont show the option" and "3. Why blocked? Would be a good feature?" and "4. Wait, then fix if still
+exist .." and "5. As soon you think it is goid make a 2nd alpha release ..". THEREBY: (1) the two success rates: explained to the owner
+(ours passed over total, floored to two decimals, the 3.16 oracle's own rule; Allure 3.34.1's passed over passed plus failed plus broken,
+skipped excluded) with the master's recommendation: ONE number, our ring adopting Allure's denominator and keeping the floor: a small
+change with a UI review, QUEUED for the owner's word; (2) THE ATTACHMENT SCRIPT POLICY: scripts stay off by default; a global setting
+decides whether projects may decide and the default; a project setting turns them on or off; under a forbidding global the project
+option is not shown: the spec `add-attachment-script-policy` opened (lane `6c4c0264`: the keys, the effective rule, the opaque-origin
+sandbox with its own CSP as the vehicle to rule, the security law, the project screen's option with a UI review); (3) THE TRACE VIEWER:
+why the hosted one is blocked (the attachment bytes leave the instance for a third party on a click, unannounced); the feature done
+right is Testorama's own trace viewer on the instance (Playwright's open-source viewer vendored as the Awesome viewer is): the spec
+`add-trace-viewer-inline` opened (lane `1bc5e5b1`: the source and version, the vehicle, the route and CSP, the export, the notice's law
+MODIFIED); (4) THE ALPINE PACKAGES: wait for the base's rebuild, re-check after each, fix only if they persist: the nightly tracks them;
+(5) THE SECOND ALPHA: the owner delegates the timing ("as soon you think it is good"): the master's criteria: the trace-blocked notice
+landed with its code and UI reviews, `main` green whole on the cut head, the batched Claude confirmation of the trains since the third
+green; then `just release cut minor --pre alpha` -> `v0.1.0-alpha.2` and the three images; the two new features land AFTER the alpha
+(new features, not fixes). LANES: `f784c398` (the notice's implementation), `6c4c0264`, `1bc5e5b1` running (three changes in flight).
