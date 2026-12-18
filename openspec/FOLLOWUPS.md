@@ -40020,3 +40020,23 @@ five server tests (push shards 1, 3 and 4, the second none; 838 tests), two line
 and the assembler green. THE TIP `2c6c86c06d0c43f7f9d56f9855c3cc5610ad9207`; PR #39 \"Run Postgres with S3 end to end on every
 change and fail on a skipped suite\" opened with `type:tests`, mergeable; its own run is the proof of the guard on a real pull
 request. THE DOCS MICRO's round 1 open (every citation of the replica statement to be verified in the tree).
+
+## Beat (21:53, Dec 18): THE SINGLE SIGN-ON CODE REVIEW: FIX-FIRST on ONE finding (the admin route's last-owner guard loosened by the new seam); everything else verified; the fix round with the author
+
+THE RECORD `code-review-add-oidc-jit-provisioning.prereview-glm54.md` (tip `c21be6cd`): the pathspec exactly the zone plus the
+master's correction; no pixel; green on the tip: the auth package whole, the server's OIDC pins, the config package whole, the db
+pins with the up-and-down cycle and the sqlc view, the escalation ladder and the first-user bootstrap; `dev build`, `dev sqlc` (no
+hand edit), the strict docs build, the gates. TWENTY-ONE mutants re-run by the reviewer with the lane's anchors, each red on its pin,
+every file reverted: the verified-e-mail, duplicate, disabled, one-shape, limiter-first, instance-admin (two), sticky hand (the trap
+moment and the dip), the transaction, the overlay, the absent claim, the take-over. THE SECURITY WALK on the code: the callback's
+order; the creation's fences (never bootstraps; unreachable with the key off); the state machine row by row; the SAME governance
+lock statement taken before the compare, the seam the tree's only writer of an existing membership row; no claim reaching the
+instance-admin flag; the audit rows bounded and token-free; the disabled account's zero paths to a session; the login fallback's
+collision and shadow fences; no hostname of the report in the docs. THE FINDING D1: the seam's last-owner guard gained a clause
+(`!u.Disabled`) that LOOSENS the admin route's guard against the design: a user-disabled sole owner could be demoted where `main`
+answers `ErrLastOwner` (proven both ways in the reviewer's clone). THE MASTER's RULING: the design's law stands; the clause is
+deleted (one token), with the admin-route pin the proof used. F1 a doc fold (the Zitadel walkthrough sends no claim for a user with
+zero roles: the last role is not dropped by the next sign-in unless the action sets `groups` unconditionally). N1 RULED as a pin, no
+logic change: a config that bypassed validation turns provisioning AND the required-claim gate off, restoring today's law (embedders
+constructing the config in code; pinned so it is a decision). N2 queued (the bearer plane is not gated by the claim); N3 recorded.
+THE ZONE: with the docs micro only `auth.md`, merging in either order; this change lands first. THE FIX ROUND with the author (A7).
