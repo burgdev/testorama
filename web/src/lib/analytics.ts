@@ -11,7 +11,13 @@
  * tags disable auto-pageview (umami: data-auto-pageview="false";
  * plausible: the manual script variant), so our sanitized name is the
  * only pageview that ever fires.
+ *
+ * THE COMPLETED-NAVIGATION LAW (openspec fix-page-view-on-cancelled-
+ * navigation): a page view is counted for a navigation that COMPLETED,
+ * and for no other — pageViewRoute below is the subscription itself, and
+ * the law is its doc comment's.
  */
+import type { NavigationFailure, RouteLocationNormalizedLoaded } from 'vue-router'
 
 /** The native provider globals the injected scripts define. */
 interface UmamiGlobal {
@@ -58,8 +64,29 @@ function native(): Analytics {
 /** Exported for tests: swap the resolved adapter. */
 export const analytics: Analytics = native()
 
-/** Route tracking: the ROUTE NAME (+ the settings section when present). */
-export function pageViewRoute(to: { name?: unknown; query?: Record<string, unknown>; fullPath?: string }): void {
+/**
+ * Route tracking: the ROUTE NAME (+ the settings section when present) —
+ * and the page-view subscription itself: main.ts hands this function to
+ * `router.afterEach`, so vue-router calls it for EVERY settled navigation
+ * with (to, from, failure) — its NavigationHookAfter. A page view is
+ * counted for a navigation that COMPLETED, and for no other: when the
+ * router reports a failure, nothing is sent. The failed kinds count none:
+ * a navigation a later one supersedes (cancelled — its target is a page the
+ * reader never reached), a navigation a guard refuses (aborted) and a
+ * navigation to the page already shown (duplicated — no history entry is
+ * written). A redirect issued by a guard is no failure that reaches
+ * afterEach: the router recurses into the target, and this runs once, for
+ * the route it landed on, and counts once. The router hands a
+ * NavigationFailure or undefined — never null, 0 or '' — so the one read is
+ * `failure !== undefined` (installLayers' own afterEach reads it the same
+ * way). `from` is never read: the law is the landing's alone.
+ */
+export function pageViewRoute(
+  to: { name?: unknown; query?: Record<string, unknown>; fullPath?: string },
+  _from?: RouteLocationNormalizedLoaded,
+  failure?: NavigationFailure | void,
+): void {
+  if (failure !== undefined) return
   const name = typeof to.name === 'string' && to.name ? to.name : 'unknown'
   if (name === 'settings') {
     const section = typeof to.query?.section === 'string' && to.query.section ? to.query.section : ''

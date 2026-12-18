@@ -39401,3 +39401,25 @@ folds applied by the master (`86540da8`); QUEUED: a pin for the gate's exact-str
 a superstring, a case fold, stripped parentheses, a defaulting `get`); a validator for unhashed bundle files (an A13 micro). PR #32 (labels
 `type:tooling`, `BUILD:docker`): green; MERGED as `8a4e77ef`; the demo rebuilt. LANES: all archived; no pull requests open. NEXT in Opus's
 order: the trace-blocked notice (a pixel-moving change) and the phantom page view on the cured deep-link sequence.
+
+## Beat (05:43, Dec 18): OPUS's THIRD ITEM LANDED (PR #35, `main` `9c994d6e`: A PAGE VIEW ONLY FOR A NAVIGATION THAT COMPLETED); TWO ROUTINE UPDATES MERGED (#33 `1f23b93a`, #34 `8ebe4491`); A FIRST-TIME RACE IN THE INGEST TESTS QUEUED FOR BATCH 9; THE NOTICE SPEC IN ROUND 2
+
+THE PAGE-VIEW FIX (`fix-page-view-on-cancelled-navigation`): the spec in one round (APPROVED-WITH-FOLDS: the scenario's THEN names the
+superseding navigation's own view; the author corrected the master's citation: Opus's finding sits in the FIRST Dec 16 record); the
+master's ruling on the cure's home: inside `pageViewRoute` (`web/src/lib/analytics.ts`: `(to, _from?, failure?)` with
+`if (failure !== undefined) return` first; vue-router 4.6.5's own `NavigationHookAfter` types by a type-only import), the call site in
+`main.ts` byte-identical so it cannot regress by construction; the implementation (`39add22a`, `7e03cdd0`, archived `7d74e637`): P1
+the cured sequence's ordered views (the tip `[psr, psr, trr, trr]`, the cure `[psr, psr, trr]`), P2 the five shapes on a minimal real
+router, P3 the standing cells; M1, M2 and four partial mutants each red on a named pin. THE CODE REVIEW (`e5820fcb`, GLM-5.4):
+APPROVED: the real app measured (the deep-link sequence with the shim stubbed: before the report twice, after once); every mutant red on
+its line, restored; `dev web test` whole green; the archive byte-equal to the approved spec; A18: `analytics.ts` alone under `web/src`,
+the report page byte-identical in both themes. PR #35 (`type:bug`, `BUILD:docker`): green on all four workflows; MERGED as `9c994d6e`;
+the lanes `39add22a`, `df8b6204`, `e5820fcb` archived; the demo rebuilt. THE ROUTINE UPDATES: #33 (vue-tsc 3.4.1 to 3.4.2): its first
+`ci` hit a FIRST-TIME RACE in `internal/ingest` (`TestResolvedSinceFailsBatchParity` against `...Boundaries`: `seedDefect`'s package
+counter `seedSeq++` written by two parallel tests under the race detector: test mechanics), rerun green, MERGED as `1f23b93a`; #34 (the
+Go production group, seven updates): `ci` green, the image check green on the `BUILD:docker` label, MERGED as `8ebe4491`. QUEUED for
+batch 9 (test mechanics): the `seedSeq` race (an atomic or a per-test value); a sixth P2 cell for a `beforeResolve` guard (the pins tell
+`afterEach` from `beforeEach` alone: latent, no such guard exists under `web/src`). THE NOTICE SPEC: round 1 FIX-FIRST (D1 the fourth
+hook; D2 the focus-return rule reversed; D3 the delta lagging; D4 the no-download state; D5 the law's letter; folds F1 to F7), the fix
+pass applied (`d63d1baf`), round 2 running (`cdd49a40`). THE BOX: one 96 C single-core spike at idle (the performance profile), 72 C
+half a minute later with zero throttle events. No pull requests open.

@@ -13,9 +13,7 @@ reorganization); requirement wording is unchanged.
 - `milestones` — 7 requirements — the milestone entity, aliases and membership derivation
 - `metric-history` — 5 requirements — metric extraction, series identity, viewer integration
 - `analytics-rollup` — 5 requirements — usage rollups with watermarks and retention interplay
-
 ## Requirements
-
 ### Requirement: Zero telemetry by default
 A deployment with no analytics and no error DSN configured SHALL make
 exactly zero outbound requests the operator did not configure: no
@@ -29,6 +27,7 @@ load the SPA surface and assert zero unexpected connections.
 #### Scenario: Fresh boot phones home never
 - **WHEN** a server boots with default configuration and a client loads the SPA and the read endpoints
 - **THEN** no outbound connection is attempted anywhere, the served shell equals the embedded bundle document, and the CSP is the locked-down baseline
+
 ### Requirement: Global analytics config, native providers only
 Analytics SHALL be deployment-global configuration (`[analytics]` in
 testorama.toml or `TESTORAMA_ANALYTICS_*` env; boot-time only), with
@@ -47,6 +46,7 @@ errors.
 #### Scenario: Unknown provider is not a config token
 - **WHEN** the config sets provider = "matomo"
 - **THEN** boot fails listing the native set and pointing at the plugin system
+
 ### Requirement: The provider seam mirrors the plugin protocol
 The provider seam SHALL match the plugin-platform protocol methods
 1:1 (openspec add-plugin-platform: plugins speak public JSON-RPC,
@@ -61,6 +61,7 @@ with zero reshaping.
 #### Scenario: The seam is liftable
 - **WHEN** the add-plugin-platform lane moves a provider behind stdio JSON-RPC
 - **THEN** the describe/forwardEvent method shapes and payload types are unchanged: only the transport moves
+
 ### Requirement: Auto-pageview disabled, route names only (data-content ban)
 Provider script tags injected into the SPA shell SHALL disable
 auto-pageview tracking: Umami's tag SHALL carry
@@ -71,7 +72,14 @@ track the ROUTE NAME (`to.name`; settings carries the section), never
 the resolved path, and events SHALL carry feature variants only
 (compare_mode, filter_applied, export_used, grouping_used with their
 whitelisted property keys). No user identifiers, no test data
-content, no project/run/test names.
+content, no project/run/test names. A PAGE VIEW IS COUNTED FOR A
+NAVIGATION THAT COMPLETED, AND FOR NO OTHER: the SPA hands the shim a
+route only when the router reports its navigation as not failed. A
+navigation a later one supersedes (cancelled), a navigation a guard
+refuses (aborted) and a navigation to the page already shown
+(duplicated) count none — the target of a cancelled navigation is a
+page the reader never reached. A navigation a guard redirects counts
+once, for the route it landed on.
 
 #### Scenario: Plausible auto-tracking script refused
 - **WHEN** a deployment configures plausible with the default auto-tracking script URL
@@ -80,6 +88,29 @@ content, no project/run/test names.
 #### Scenario: Route names, never paths
 - **WHEN** the SPA navigates to /projects/acme/testruns/42/report
 - **THEN** the tracked pageview is the route name "testrun-report", and nothing containing the project or run id is transmitted
+
+#### Scenario: A failed navigation counts no page view
+- **WHEN** the SPA's page-view subscription runs on a real router: first
+  the report's deep-link sequence — the flat report URL lands, the
+  resolver's first redirect is still pending when a fragment navigation
+  onto the same flat URL supersedes it, and the resolver's second
+  redirect lands on the space-scoped report URL with the fragment; then,
+  each on its own, a plain navigation, a navigation a later one
+  supersedes, a navigation a guard refuses, a navigation to the page
+  already shown, and a navigation a guard redirects to another route
+- **THEN** the sequence counts exactly ONE page view for
+  `testrun-report` — the cancelled redirect's target is never counted,
+  its landing is — and every navigation of it that completed counts
+  once; the plain navigation counts one, for its route; the superseded
+  navigation counts none and the later one counts one, for its route;
+  the refused and duplicated navigations count none; the redirected one
+  counts one, for the route it landed on; with the failure check removed
+  the sequence counts `testrun-report` twice and each failed navigation
+  counts one for its target; with the check
+  inverted only failed navigations are counted — the sequence's one
+  `testrun-report` view is the cancelled redirect's, its landing
+  uncounted, and the plain navigation counts none (each red)
+
 ### Requirement: Shell injection point + CSP extension in core
 The server SHALL own the generic `<head>` injection point: when a
 native provider is configured, its script tag is injected before
@@ -93,6 +124,7 @@ provider's beacon origin and the error-DSN ingest origin join
 #### Scenario: Unconfigured shell is untouched
 - **WHEN** no analytics and no error DSN are configured
 - **THEN** the shell document and CSP serve exactly as built
+
 ### Requirement: The TUI proxy lane (server forwards, closed grammar)
 The TUI SHALL NOT integrate an analytics SDK. The server SHALL expose
 `GET /api/v1/analytics/active` (the TUI's once-on-connect check;
@@ -115,6 +147,7 @@ when analytics is configured.
 #### Scenario: Smuggled payloads never forward
 - **WHEN** a client posts a valid-grammar event with a non-whitelisted property key or an unknown event name
 - **THEN** the endpoint answers 204 and forwards only the whitelisted grammar (nothing else)
+
 ### Requirement: Sentry-compatible error tracking hard-wired in core
 Error tracking SHALL be core wiring (never part of the analytics
 plugin): a `[errors]` DSN (Sentry SaaS or the API-compatible
@@ -135,6 +168,7 @@ no sessions, no replays.
 #### Scenario: Empty DSN is a true no-op
 - **WHEN** a deployment leaves errors.dsn empty
 - **THEN** no SDK initializes, no outbound request is made, and the shell carries no error-DSN meta tag
+
 ### Requirement: The milestone entity with aliases and merge
 A milestone SHALL be a project-scoped entity (kind release|iteration,
 status planned|open|released|archived, dates, origin
@@ -156,6 +190,7 @@ shadow an existing name or alias SHALL be refused in both directions.
   or an existing alias of another milestone in the project
 - **THEN** the write is refused with a conflict error, never silently
   re-pointed
+
 ### Requirement: Source rules over run properties
 Milestone source rules SHALL mirror the requirement_sources pattern:
 global (`project_id=''`) and project planes with per-project hides, an
@@ -175,6 +210,7 @@ key SHALL be api > ci > executor > transform:* > file.
 - **WHEN** a source rule names a label kind as its property key
 - **THEN** the rule is refused at write time (labels are result-level and
   multi-valued per run)
+
 ### Requirement: Membership derivation with manual precedence
 `testruns.milestone_id` + `milestone_source` SHALL be derived on every
 run-property write (idempotently; late properties re-derive), with
@@ -196,6 +232,7 @@ runs SHALL be first-class: `milestone=isnull=true` in RSQL and an
 - **WHEN** the re-derive job runs after source rules change
 - **THEN** only `milestone_source='source'` rows move, manual assignments
   are untouched, and the dry-run preview counts match the applied result
+
 ### Requirement: Auto-materialize with guard rails
 An unknown name yielded by a rule SHALL materialize a milestone with
 origin=ingest and status=open (no draft state). Guard rails SHALL apply:
@@ -208,6 +245,7 @@ and the project setting `milestones.auto_create` = auto|tracker_only|off.
   open ingest-origin milestone in a project
 - **THEN** the run stays unassigned, no milestone is created, and the
   ingest batch response carries the cap warning
+
 ### Requirement: milestone_cases census and the frozen verdict
 `milestone_cases` SHALL hold the per-milestone per-case final status
 (latest finished assigned run, latest seq within the run), the known flag
@@ -234,6 +272,7 @@ re-enables the live fill.
   defect_id snapshot whose defect has since closed
 - **THEN** the case stamps known=0 (resolved is not known), matching the
   run verdict's cnt_known_fails semantics
+
 ### Requirement: Defect milestone stamps
 `defects.introduced_milestone_id` + `fixed_milestone_id` SHALL be stamped
 at first occurrence and at the fixed transition respectively, so
@@ -244,6 +283,7 @@ repoints the stamps before the source row dies.
 - **WHEN** a defect's first occurrence lands in milestone 1.3 and it
   transitions to fixed while 1.4 is assigned
 - **THEN** the defect reads introduced_in 1.3 / fixed_in 1.4
+
 ### Requirement: RSQL milestone fields
 The query API SHALL accept `milestone==<name|alias>` (resolution through
 aliases), `milestone.status==<status>`, `milestone=isnull=true`, and the
@@ -256,6 +296,7 @@ fields through the testrun join.
   open milestone with an earlier due_at appears
 - **THEN** the filter resolves to that new milestone on the next read
   without editing the dashboard
+
 ### Requirement: Metric extraction from attachments
 Metric attachments in the three supported carrier formats SHALL be extracted at ingest
 into typed metric rows at result grain, behind a per-project toggle that is off by
@@ -283,6 +324,7 @@ default, with detection that never relies on ambiguous content sniffing.
 - **WHEN** a metric that has always been reported in `ms` arrives reported in `s`
 - **THEN** the rows are stored but flagged (quarantine), never silently merged into the
   existing series, and the metric registry surfaces the conflict
+
 ### Requirement: Series identity with dimension model
 A metric series SHALL be identified by case x metric name x identity-dims sourced from
 an explicit per-project dim allowlist that defaults to empty, where each allowlisted
@@ -298,6 +340,7 @@ test parameters already folded into case identity SHALL NOT be double-counted as
 - **WHEN** app_version is allowlisted as breakdown and a new release runs
 - **THEN** the series continues with version annotating points (color-by/filter), not a
   new one-point series per release
+
 ### Requirement: Forever retention with rebuild safety
 Scalar metrics and per-run series summaries (min/max/mean/p95/count) SHALL be retained
 forever as a case_aggregates sibling, raw dense points SHALL prune with their attachment
@@ -309,6 +352,7 @@ state-snapshot sets so a rebuild preserves metric history beyond attachment rete
   rebuilt from raw + snapshot
 - **THEN** every scalar and per-run summary remains queryable and the case trend is
   unchanged
+
 ### Requirement: Query API and chart preferences
 The API SHALL expose a metric registry (names, types, units, quarantine flags) and
 filtered series queries (time window, dims, breakdown), and each metric SHALL carry an
@@ -326,6 +370,7 @@ user-overridable with defaults when unset, restricted to the JSON-safe subset.
 - **THEN** the series query returns one bucket per serial via joins over the result's
   test run properties, and the rendered chart (e.g. histogram) groups per serial without
   any denormalized storage
+
 ### Requirement: Viewer integration without forking
 The embedded Allure viewer SHALL remain byte-identical (golden fetch-contract guarded)
 while metric attachments in the viewer surface a same-origin mini-plot iframe and an
@@ -338,6 +383,7 @@ pruning.
   opened
 - **THEN** the attachment shows the standard missed placeholder while the injected
   series link and iframe still render the full history from the metrics table
+
 ### Requirement: analytics_daily slice replace
 `analytics_daily` SHALL aggregate project x UTC day x [optional promoted
 property] x milestone_id with status/verdict counts, duration sums,
@@ -362,6 +408,7 @@ transform:* > file with first-seen winning ties inside a tier.
 - **WHEN** the same (project, day, key) slice rolls twice with no world
   change between
 - **THEN** the second pass writes the same rows (replace, not append)
+
 ### Requirement: Late signals name their days
 The incremental walks (run finishes, result writes) SHALL return the
 affected (project, run-created-day) slices and the rollup SHALL recompute
@@ -374,6 +421,7 @@ SHALL stay the reconcile job's territory.
   (finished_at never moves)
 - **THEN** the results walk names the run's created day and the rollup
   recomputes that day outside the trailing window
+
 ### Requirement: Watermarks only advance
 Analytics watermark cursors SHALL advance only in keyset order — an
 overlapping job pass and a manual CLI pass can never drag a cursor back;
@@ -385,6 +433,7 @@ deadlock; the loser errors and the next idempotent pass heals.
   its watermark after a newer pass already advanced past it
 - **THEN** the cursor keeps the newer position (the guarded upsert
   refuses the rewind)
+
 ### Requirement: Promoted-key switch re-rolls bounded history
 Changing a project's promoted key SHALL kick a bounded backfill — every
 day from the project's first run to today, oldest first, capped (~10
@@ -394,6 +443,7 @@ years); history past the cap waits for `job run analytics-reconcile`.
 - **WHEN** the promoted key changes from '' to 'env'
 - **THEN** existing day slices re-roll with the env value dimension and
   the ''-key slices are gone
+
 ### Requirement: The retention-tombstone interplay (delivered law)
 Retention purges and the analytics surfaces SHALL interact one way: a
 purged run's `milestone_cases` stamps are the milestone's surviving
@@ -424,3 +474,4 @@ SHALL clear on the next fill.
 - **WHEN** a case with a tombstoned stamp receives a newer live result in
   an assigned run
 - **THEN** the upsert replaces the stamp with the live final status
+
