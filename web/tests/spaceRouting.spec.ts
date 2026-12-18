@@ -18,7 +18,13 @@
  *      answers EVERY navigation that lands on the flat URL while an
  *      earlier one is still resolving — a same-document hash navigation
  *      right after the first load included (fix-report-deeplink-
- *      selection-race, design §4 P1): the race's pin, two halves.
+ *      selection-race, design §4 P1): the race's pin, two halves. On the
+ *      same sequence, the page-view pin (fix-page-view-on-cancelled-
+ *      navigation, P1): the cured deep-link sent `testrun-report` TWICE —
+ *      the cancelled redirect's target and its landing — and the sequence's
+ *      views, in order, are compared whole (one for the report); its two
+ *      mutants: the failure check removed reads it twice, inverted reads the
+ *      cancelled redirect's alone.
  *   C. spaceSegmentOf: the URL segment law (space id, general for
  *      ungrouped/unknown).
  *   D. THE SELECTOR (App shell): above Dashboards, only when the
@@ -229,7 +235,12 @@ describe('the reversed redirect: /projects/{p}/… redirects TO the space-scoped
     await new Promise((resolve) => setTimeout(resolve, 40))
     await flushPromises()
   }
-  async function bootPending(opts: { listing: () => Promise<Row[]>; beforeEach?: (router: Router) => void }) {
+  async function bootPending(opts: {
+    listing: () => Promise<Row[]>
+    beforeEach?: (router: Router) => void
+    /** installed on the router BEFORE the first landing (the page-view pin's order: the first landing's view counts) */
+    subscribe?: (router: Router) => void
+  }) {
     const { createRouter, createMemoryHistory } = await import('vue-router')
     apiMock.mockImplementation(async (p: string) => {
       if (p === '/api/v1/projects') return { data: await opts.listing() }
@@ -249,6 +260,7 @@ describe('the reversed redirect: /projects/{p}/… redirects TO the space-scoped
     setActivePinia(pinia)
     const router = createRouter({ history: createMemoryHistory(), routes })
     opts.beforeEach?.(router)
+    opts.subscribe?.(router)
     const replaceSpy = vi.spyOn(router, 'replace')
     await router.push(FLAT_REPORT)
     await router.isReady()
@@ -306,6 +318,58 @@ describe('the reversed redirect: /projects/{p}/… redirects TO the space-scoped
     expect(router.currentRoute.value.name, 'the away record is still the route: the late fire answered nothing (the record guard after the await)').toBe('testruns')
     expect(replaceSpy, 'no redirect was issued for the away navigation').toHaveBeenCalledTimes(0)
     w.unmount()
+  })
+
+  // THE PAGE-VIEW PIN (openspec fix-page-view-on-cancelled-navigation, design
+  // §4, the spec's P1): the cured sequence read through the PRODUCTION
+  // subscription — `router.afterEach(pageViewRoute)`, the shim loaded fresh
+  // with `window.umami` recording — installed BEFORE the first landing, the
+  // order that puts the flat landing's view in the list (main.ts's own slot
+  // is not this change's: the ruling kept its line). The resolver's first
+  // replace settles as CANCELLED when the #rid navigation lands, and its
+  // afterEach used to hand the shim a page the reader never reached:
+  // `testrun-report` twice. The views sent, IN ORDER, are compared whole — the
+  // cancelled redirect's target and its landing share the route name, so a
+  // bare count of one passes the inverted mutant. The mutants: the failure
+  // check removed → the list is four long, `testrun-report` twice; inverted →
+  // the cancelled redirect's `testrun-report` alone, the landing uncounted;
+  // duplicated-only excluded → four long. LAST in the describe:
+  // `vi.resetModules()` makes the later import()s fresh copies, so the race
+  // cells' ProjectSpaceRedirect must be found before this cell runs.
+  it('counts ONE page view for the report on that sequence — the cancelled redirect\'s target never (the views, in order: the flat landing, the fragment navigation, the report)', async () => {
+    const sent: string[] = []
+    ;(window as { umami?: unknown }).umami = {
+      track: (x: unknown) => {
+        sent.push(typeof x === 'object' && x && 'url' in x ? String(x.url) : String(x))
+      },
+    }
+    vi.resetModules()
+    const { pageViewRoute } = await import('@/lib/analytics')
+    // the hold: the race cell's own — the report record's navigation awaits a deferred promise
+    const chunk = deferred()
+    const { router, w } = await bootPending({
+      listing: async () => [proj('demo', 'sp1', 'Platform')],
+      beforeEach: (r) => {
+        r.beforeEach(async (to) => {
+          if (to.name === 'testrun-report') await chunk.promise
+          return true
+        })
+      },
+      subscribe: (r) => {
+        r.afterEach(pageViewRoute) // main.ts's line, verbatim
+      },
+    })
+    await settle()
+    await router.push(`${FLAT_REPORT}#rid`)
+    await settle()
+    chunk.resolve()
+    await settle()
+    // the sequence is the race's own: the report landed with the hash (its first redirect was cancelled)
+    expect(router.currentRoute.value.name, 'the report record is the route').toBe('testrun-report')
+    expect(router.currentRoute.value.hash, 'the hash of THAT navigation rode the redirect').toBe('#rid')
+    expect(sent).toEqual(['project-space-redirect', 'project-space-redirect', 'testrun-report'])
+    w.unmount()
+    delete (window as { umami?: unknown }).umami
   })
 })
 
