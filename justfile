@@ -2992,8 +2992,10 @@ _sec-licenses:
         exit 1
     fi
 
-    # pnpm license allowlist (web deps). Unknown-but-allowed packages
-    # are listed by NAME with their reason - no blanket Unknown pass.
+    # pnpm license allowlist (web deps). Excepted packages are listed by
+    # NAME with the ONE licence string each admits and its reason - no
+    # blanket pass on a licence string, and none on a package name either
+    # (openspec fix-licence-notice-hardening).
     cd web && pnpm licenses list --json 2>/dev/null > "$TMPDIR/pnpm-licenses.json"
     python3 - "$TMPDIR/pnpm-licenses.json" <<'PY'
     import json, sys
@@ -3002,25 +3004,38 @@ _sec-licenses:
         "BSD", "0BSD", "Unlicense", "CC0-1.0", "BlueOak-1.0.0", "PSF-2.0",
         "OFL-1.1", "MPL-2.0", "(MPL-2.0 OR Apache-2.0)",
     }
-    # NAME-level exceptions, each with its written reason. Two classes,
-    # both owner-approved, never a blanket pass on a licence string:
+    # NAME-level exceptions, each naming the ONE licence string it admits
+    # (the exact key `pnpm licenses list` groups the package under; pnpm's
+    # own word "Unknown" for a package whose metadata declares none)
+    # beside its written reason. Two classes, both owner-approved, never a
+    # blanket pass on a licence string:
     #  (a) a licence pnpm cannot classify from metadata (khroma: MIT per
-    #      its repository LICENSE);
+    #      its repository LICENSE, listed by pnpm under "Unknown");
     #  (b) a package the OWNER admitted under one arm of a dual licence,
     #      used unmodified from npm, its notice shipped by the web build
     #      (elkjs: EPL-2.0, fix-deps-npm-web-2026-12-16). The licence
-    #      string stays out of ALLOWED: any OTHER package under it reds.
+    #      string stays out of ALLOWED: any OTHER package under it reds -
+    #      and the excepted package reds under any OTHER string.
+    # The gate reds on an excepted package under another string exactly as
+    # on a package without a ruling; only a new dated ruling re-admits it.
     PKG_EXCEPTIONS = {
-        "khroma": "MIT per its repository LICENSE; pnpm metadata declares none (echarts dep)",
-        "elkjs": "EPL-2.0 arm (EPL-2.0 OR GPL-3.0-or-later), used unmodified from npm via @allurereport/web-components through mermaid - installed into the production tree, reaching no built asset as measured on 2026-12-16; the owner's ruling of 2026-12-16 (fix-deps-npm-web-2026-12-16); the notice shipped by the web build at /third-party-notices.txt names it regardless",
+        "khroma": {
+            "licence": "Unknown",
+            "reason": "MIT per its repository LICENSE; pnpm metadata declares none (echarts dep)",
+        },
+        "elkjs": {
+            "licence": "EPL-2.0 OR GPL-3.0-or-later",
+            "reason": "EPL-2.0 arm (EPL-2.0 OR GPL-3.0-or-later), used unmodified from npm via @allurereport/web-components through mermaid - installed into the production tree, reaching no built asset as measured on 2026-12-16; the owner's ruling of 2026-12-16 (fix-deps-npm-web-2026-12-16); the notice shipped by the web build at /third-party-notices.txt names it regardless",
+        },
     }
     data = json.load(open(sys.argv[1]))
     bad = []
     for lic, pkgs in data.items():
         for p in pkgs:
             name = p.get("name", "?")
-            if lic not in ALLOWED and PKG_EXCEPTIONS.get(name) is None:
-                bad.append("%s@%s: %s" % (name, p.get("version", "?"), lic or "(none)"))
+            admitted = PKG_EXCEPTIONS.get(name)
+            if lic not in ALLOWED and (admitted is None or admitted["licence"] != lic):
+                bad.append("%s@%s: %s" % (name, ",".join(p.get("versions", [])) or "?", lic or "(none)"))
     if bad:
         print("security: pnpm license gate - packages outside the allowlist:", file=sys.stderr)
         print("\n".join("  - " + b for b in sorted(set(bad))), file=sys.stderr)

@@ -1,4 +1,5 @@
-// Third-party notices for the web bundle (openspec fix-deps-npm-web-2026-12-16).
+// Third-party notices for the web bundle (openspec fix-deps-npm-web-2026-12-16;
+// hardened by fix-licence-notice-hardening).
 //
 // GENERATED from the installed tree, never hand-written: every production
 // dependency (pnpm licenses list --prod: the `dependencies` closure of
@@ -6,17 +7,31 @@
 // source location and the FULL licence text. `elkjs` — pulled in by
 // @allurereport/web-components through mermaid — is used under the EPL-2.0
 // arm of its dual licence (the owner's ruling of 2026-12-16), and the
-// Eclipse Public License asks for a prominent notice: the Vite plugin in
-// vite.config.ts writes this file into dist/ and banners every built JS
-// and CSS asset with its URL; the Go binary embeds dist and serves the
-// file at NOTICES_URL (internal/server/it_ui_test.go pins the GET).
+// Eclipse Public License asks for a prominent notice: the Vite plugin
+// below (thirdPartyNotices, installed by vite.config.ts) emits this file
+// into the bundle as dist/third-party-notices.txt and banners every built
+// JS and CSS asset with its URL INSIDE the rollup, before the asset names
+// are hashed (a post-ordered renderChunk hook for the scripts, a
+// re-emission for the stylesheets): the banner's bytes are covered by
+// every bannered asset's hashed name, so an edited banner ships under new
+// names and the same banner builds the same names. In the chunks that
+// dynamically import chunks, Vite prepends its module-preload helper after
+// the hash, so the banner is the second line there and the first line
+// everywhere else. The Go binary embeds dist and serves the file at
+// NOTICES_URL as an unhashed bundle file (no-cache: revalidated on every
+// use; internal/server/it_ui_test.go pins the GET).
 //
 // By hand (Node 24 strips the types; the build does this itself):
 //   node scripts/third-party-notices.ts [distDir]
+// writes the notice file ONLY — never a built asset (a banner written
+// after the names are hashed would ship new bytes under old immutable
+// names; the build adds the banner before the hash, and the pins in
+// web/tests/thirdPartyNotices.spec.ts keep it so).
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { Plugin } from 'vite'
 
 /** The file's name in dist/ and its stable URL once the Go binary serves it. */
 export const NOTICES_FILE = 'third-party-notices.txt'
@@ -192,6 +207,14 @@ export function renderNotices(packages: RenderedPackage[], generatedAt: Date = n
 
 // ── the build step ─────────────────────────────────────────────────────────
 
+/** The readers the build step and the plugin read the installed tree through
+ *  (the tests inject fixed ones; every default reads the real tree). */
+export interface NoticeReaders {
+  read?: () => Licences
+  readPkg?: PackageReader
+  now?: () => Date
+}
+
 /** pnpm's by-licence map flattened to one (entry, version, dir) per installed version. */
 export function flattenLicences(licences: Licences): Array<{ entry: LicencesEntry; version: string; pkgDir: string }> {
   const out: Array<{ entry: LicencesEntry; version: string; pkgDir: string }> = []
@@ -204,48 +227,127 @@ export function flattenLicences(licences: Licences): Array<{ entry: LicencesEntr
   return out
 }
 
-/** Prepends the banner to every built .js/.css under dist/assets (idempotent). */
-export function bannerAssets(distDir: string, url: string = NOTICES_URL): { bannered: number; skipped: number } {
-  const assetsDir = join(distDir, 'assets')
-  const banner = bannerFor(url) + '\n'
-  let bannered = 0
-  let skipped = 0
-  if (!existsSync(assetsDir)) return { bannered, skipped }
-  for (const name of readdirSync(assetsDir)) {
-    if (!/\.(js|css)$/.test(name)) continue
-    const file = join(assetsDir, name)
-    const src = readFileSync(file, 'utf8')
-    if (src.startsWith(bannerFor(url))) {
-      skipped += 1
-      continue
-    }
-    writeFileSync(file, banner + src)
-    bannered += 1
-  }
-  return { bannered, skipped }
+/** The file's text and its package count from the installed tree (or the
+ *  injected readers): what the build emits and the by-hand command writes. */
+export function noticesText(deps: NoticeReaders = {}): { text: string; packages: number } {
+  const packages = flattenLicences((deps.read ?? readLicences)()).map(({ entry, version, pkgDir }) =>
+    (deps.readPkg ?? readPackage)(entry, version, pkgDir),
+  )
+  return { text: renderNotices(packages, (deps.now ?? (() => new Date()))()), packages: packages.length }
 }
 
 export interface GenerateResult {
   file: string
   packages: number
   bytes: number
-  bannered: number
-  skipped: number
 }
 
-/** The build step: write dist/<NOTICES_FILE> from the installed tree and banner the assets. */
-export function generate(
-  distDir: string,
-  deps: { read?: () => Licences; readPkg?: PackageReader; now?: () => Date } = {},
-): GenerateResult {
-  const packages = flattenLicences((deps.read ?? readLicences)()).map(({ entry, version, pkgDir }) =>
-    (deps.readPkg ?? readPackage)(entry, version, pkgDir),
-  )
-  const text = renderNotices(packages, (deps.now ?? (() => new Date()))())
+/** The by-hand step: write dist/<NOTICES_FILE> from the installed tree — the
+ *  file ONLY. It never touches a built asset: the banner is the build's,
+ *  added inside the rollup before the asset names are hashed (the plugin
+ *  below), and a banner written after the hash would ship new bytes under
+ *  old `immutable` names. */
+export function generate(distDir: string, deps: NoticeReaders = {}): GenerateResult {
+  const { text, packages } = noticesText(deps)
   const file = join(distDir, NOTICES_FILE)
   writeFileSync(file, text)
-  const { bannered, skipped } = bannerAssets(distDir)
-  return { file, packages: packages.length, bytes: Buffer.byteLength(text), bannered, skipped }
+  return { file, packages, bytes: Buffer.byteLength(text) }
+}
+
+// ── the Vite plugin ─────────────────────────────────────────────────────────
+
+export interface NoticesPluginOptions extends NoticeReaders {
+  /** The banner's URL; the default is the served notice's (NOTICES_URL). */
+  url?: string
+}
+
+const PLUGIN_NAME = 'testorama-third-party-notices'
+
+/** The plugin: the banner inside the rollup, ahead of the hashes (openspec
+ *  fix-licence-notice-hardening, design §3–§4; Vite 7.3.8 / Rollup 4.67.4
+ *  measured). Three hooks, no on-disk rewrite:
+ *
+ *  - renderChunk, post-ordered: prepends the banner to every JavaScript
+ *    chunk AFTER Vite's chunk minifier (vite:esbuild-transpile, whose resolved
+ *    legalComments is "none" and strips a normal-order banner) and BEFORE
+ *    Rollup hashes the chunk — the hash covers the banner's bytes. Only the
+ *    hook carries the order: the plugin itself stays a normal one (never
+ *    enforce: 'post'), so its generateBundle runs ahead of vite:build-html.
+ *  - generateBundle: (i) each stylesheet — an asset whose hashed name Vite
+ *    fixed at emit (vite:css-post) — is re-emitted with the banner under the
+ *    same [name] (Rollup hashes it from the bannered source), the old entry
+ *    deleted, and every chunk's viteMetadata.importedCss re-pointed (the set
+ *    vite:build-html, vite:build-import-analysis and vite:manifest read);
+ *    (ii) the notice file, emitted under its fixed, unhashed name (its URL is
+ *    a published contract and it is served no-cache, so it is never hashed).
+ *  - configResolved: the guard — a BUILD with build.sourcemap on is refused
+ *    by name before anything is written: the hook prepends a line and
+ *    returns a null map, which Rollup does not push to the chain and warns
+ *    nothing about, so under source maps every mapping would sit one line
+ *    off, silently. build.sourcemap stays false (vite.config.ts); the day
+ *    source maps are wanted, the hook gets a real map and this guard goes. */
+export function thirdPartyNotices(opts: NoticesPluginOptions = {}): Plugin {
+  const url = opts.url ?? NOTICES_URL
+  const banner = bannerFor(url) + '\n'
+  let chunksBannered = 0
+  let stylesheetsReemitted = 0
+  return {
+    name: PLUGIN_NAME,
+    configResolved(config) {
+      if (config.command === 'build' && config.build.sourcemap) {
+        throw new Error(
+          `[${PLUGIN_NAME}] build.sourcemap is ${JSON.stringify(config.build.sourcemap)} — refused. ` +
+            'The renderChunk hook prepends the banner line and returns no map, so under source maps every mapping would sit one line off, silently. ' +
+            'Keep build.sourcemap off (vite.config.ts does); give the hook a real map before turning it on.',
+        )
+      }
+    },
+    renderChunk: {
+      order: 'post',
+      handler(code) {
+        chunksBannered += 1
+        return { code: banner + code, map: null }
+      },
+    },
+    generateBundle(_options, bundle) {
+      // (i) the stylesheets: re-emitted bannered, the old entry deleted, the
+      // chunk metadata re-pointed from the old name to the new. Every `.css`
+      // asset is one a chunk imports as a stylesheet here (`web/src` has no
+      // `?url` stylesheet, whose URL the chunk's code would keep — design §8
+      // R2).
+      const renames = new Map<string, string>()
+      for (const [fileName, file] of Object.entries(bundle)) {
+        if (file.type !== 'asset' || !fileName.endsWith('.css')) continue
+        const source = typeof file.source === 'string' ? file.source : Buffer.from(file.source).toString('utf8')
+        const refId = this.emitFile({
+          type: 'asset',
+          name: file.names?.[0] ?? file.name,
+          originalFileName: file.originalFileNames[0],
+          source: banner + source,
+        })
+        renames.set(fileName, this.getFileName(refId))
+        delete bundle[fileName]
+        stylesheetsReemitted += 1
+      }
+      for (const file of Object.values(bundle)) {
+        if (file.type !== 'chunk' || !file.viteMetadata?.importedCss) continue
+        for (const [oldName, newName] of renames) {
+          if (file.viteMetadata.importedCss.has(oldName)) {
+            file.viteMetadata.importedCss.delete(oldName)
+            file.viteMetadata.importedCss.add(newName)
+          }
+        }
+      }
+      // (ii) the notice file, under its fixed name: never hashed (an unhashed
+      // bundle file, served no-cache, revalidated on every use).
+      const { text, packages } = noticesText(opts)
+      this.emitFile({ type: 'asset', fileName: NOTICES_FILE, source: text })
+      this.info(
+        `third-party-notices: wrote ${NOTICES_FILE} (${packages} package versions, ${Buffer.byteLength(text)} bytes); ` +
+          `bannered ${chunksBannered} chunk(s); re-emitted ${stylesheetsReemitted} stylesheet(s) with the banner`,
+      )
+    },
+  }
 }
 
 // ── the by-hand entry ──────────────────────────────────────────────────────
@@ -253,7 +355,5 @@ export function generate(
 if (process.argv[1] && basename(process.argv[1]) === basename(fileURLToPath(import.meta.url))) {
   const distDir = process.argv[2] ?? fileURLToPath(new URL('../dist', import.meta.url))
   const r = generate(distDir)
-  console.log(
-    `third-party-notices: wrote ${relative(process.cwd(), r.file)} (${r.packages} package versions, ${r.bytes} bytes); bannered ${r.bannered} asset(s), ${r.skipped} already carried it`,
-  )
+  console.log(`third-party-notices: wrote ${relative(process.cwd(), r.file)} (${r.packages} package versions, ${r.bytes} bytes) — the file only; the build banners the assets before their names are hashed`)
 }

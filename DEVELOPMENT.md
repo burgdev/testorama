@@ -174,15 +174,23 @@ deliberate changes, ignored with their reasons in `.github/dependabot.yml`
 (a security update is never held back).
 
 **Web third-party notices.** `just web build` never hand-writes them:
-after `vite build`, the `testorama-third-party-notices` plugin
-(`web/vite.config.ts`) runs `web/scripts/third-party-notices.ts`, which
-reads the installed production tree (`pnpm licenses list --prod`) and
-writes `web/dist/third-party-notices.txt` — every package with its
+inside `vite build`, the `testorama-third-party-notices` plugin
+(`web/scripts/third-party-notices.ts`, installed by `web/vite.config.ts`)
+reads the installed production tree (`pnpm licenses list --prod`) and emits
+`web/dist/third-party-notices.txt` with the bundle — every package with its
 version, licence id, copyright line, source and full licence text (the
 Allure packages ship no licence file, so their Apache-2.0 text comes from
-this repository's `licenses/apache-2.0.txt`, named as such) — and
-prepends a one-line banner to every built JS/CSS asset pointing at it.
-The list is the install tree, not the artifact, and its preamble says so:
+this repository's `licenses/apache-2.0.txt`, named as such) — and adds a
+one-line banner pointing at it to every built JS/CSS asset BEFORE the asset
+names are hashed (openspec fix-licence-notice-hardening): a post-ordered
+`renderChunk` hook for the scripts and a re-emission for the stylesheets, so
+the banner's bytes are in every bannered asset's hash — an edited banner
+ships under new names, the same banner builds the same names, and the
+`immutable` promise of `/assets/` holds for the banner too. (Vite prepends
+its module-preload helper — `const __vite__mapDeps=…` — to each chunk that
+dynamically imports chunks after the hash, so there the banner is the second
+line; everywhere else the first.) The list is the install tree, not the
+artifact, and its preamble says so:
 a listed package may reach no built asset. `elkjs` (installed under
 `@allurereport/web-components` through mermaid; admitted by the owner under
 the EPL-2.0 arm on 2026-12-16 as a NAME-level exception in
@@ -197,9 +205,16 @@ polyfill and `__vite__mapDeps`; a devDependency, MIT) are bundled without
 being listed. Re-measure both facts at a dependency change. The Go binary
 embeds `web/dist`, so the running app serves the file at
 `/third-party-notices.txt` (text/plain, an exact bundle file the SPA
-fallback never swallows — pinned by `TestUIThirdPartyNotices` in
-`internal/server`). Regenerate by hand with `node
-scripts/third-party-notices.ts` from `web/` (Node 24).
+fallback never swallows, under its stable unhashed name and served
+`no-cache` like every unhashed bundle file — pinned by
+`TestUIThirdPartyNotices` in `internal/server`; the build-level pins, a small
+project through the real plugin, are `web/tests/thirdPartyNotices.spec.ts`).
+Regenerate the file by hand with `node scripts/third-party-notices.ts` from
+`web/` (Node 24): it writes the notice file ONLY, never a built asset — a
+banner written after the names are hashed would ship new bytes under old
+`immutable` names; the build adds the banner before the hash, and source
+maps stay off (`build.sourcemap: false`, which the plugin refuses to turn on
+until its hook returns a map).
 
 **The vendored viewer's notice.** The embedded Allure Awesome viewer
 (`internal/reports/vendor/awesome/` — Allure Report 3.34.1, vendored whole

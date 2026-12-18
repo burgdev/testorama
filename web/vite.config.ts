@@ -1,9 +1,9 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { generate as generateThirdPartyNotices, NOTICES_FILE } from './scripts/third-party-notices'
+import { thirdPartyNotices } from './scripts/third-party-notices'
 
 // Build provenance (the badge): the gitignored .buildstamp.json is
 // written by scripts/gen-web-buildinfo.sh (just web build); the define
@@ -116,31 +116,29 @@ function fontDiet(): Plugin {
   }
 }
 
-/** Third-party notices (openspec fix-deps-npm-web-2026-12-16).
+/** Third-party notices (openspec fix-deps-npm-web-2026-12-16; hardened by
+ *  fix-licence-notice-hardening).
  *
  *  elkjs — under @allurereport/web-components through mermaid — is used
  *  under the EPL-2.0 arm of its dual licence (the owner's ruling), and the
- *  Eclipse Public License asks for a prominent notice. After the bundle
- *  is written, scripts/third-party-notices.ts reads the installed
- *  production tree (pnpm licenses list --prod) and writes
- *  dist/third-party-notices.txt (every package: version, licence id,
- *  copyright line, source, full licence text; never hand-written), then
- *  banners every built JS/CSS asset under dist/assets with its URL. No
- *  source maps are emitted (build.sourcemap: false), so the prepended
- *  line shifts nothing. The Go binary embeds dist; GET
- *  /third-party-notices.txt is pinned by internal/server/it_ui_test.go. */
-function thirdPartyNotices(): Plugin {
-  return {
-    name: 'testorama-third-party-notices',
-    closeBundle() {
-      const distDir = fileURLToPath(new URL('./dist', import.meta.url))
-      if (!existsSync(join(distDir, 'index.html'))) return // no dist (dev server) — nothing to notice
-      const r = generateThirdPartyNotices(distDir)
-      this.info(`third-party-notices: wrote ${NOTICES_FILE} (${r.packages} package versions, ${r.bytes} bytes); bannered ${r.bannered} asset(s)`)
-    },
-  }
-}
-
+ *  Eclipse Public License asks for a prominent notice. The plugin lives in
+ *  scripts/third-party-notices.ts (thirdPartyNotices): it reads the installed
+ *  production tree (pnpm licenses list --prod), emits
+ *  dist/third-party-notices.txt into the bundle (every package: version,
+ *  licence id, copyright line, source, full licence text; never hand-written)
+ *  and adds the banner to every built JS/CSS asset INSIDE the rollup, before
+ *  the asset names are hashed — a post-ordered renderChunk hook for the
+ *  scripts, a re-emission for the stylesheets — so an edited banner ships
+ *  under new names (the banner's bytes are in the hash). Vite prepends its
+ *  module-preload helper to the chunks that dynamically import chunks after
+ *  the hash: there the banner is the second line, everywhere else the first.
+ *  No source maps are emitted (build.sourcemap: false — the plugin refuses
+ *  a build with it on: its hook returns no map). The plugin stays a NORMAL
+ *  plugin (never enforce: 'post'): its generateBundle must run ahead of
+ *  vite:build-html, which writes the stylesheet links it re-points. The Go
+ *  binary embeds dist; GET /third-party-notices.txt is pinned by
+ *  internal/server/it_ui_test.go; the build-level pins are in
+ *  web/tests/thirdPartyNotices.spec.ts. */
 
 /** SPA code splitting (openspec add-ci-speed): vendor chunks separate
  *  from app code.
@@ -304,6 +302,9 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
+    // Off, and GUARDED: the notices plugin's renderChunk hook prepends the
+    // banner line and returns no map, so a source map would sit one line off
+    // silently — the plugin refuses a build with this on (its configResolved).
     sourcemap: false,
     // Fonts are ALWAYS emitted as files (never base64-inlined into css —
     // a small future subset must not silently grow the css by +33%).
