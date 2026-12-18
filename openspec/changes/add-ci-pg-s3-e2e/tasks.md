@@ -63,7 +63,13 @@ The evidence of every tick is under `/home/tobias/.tmp-ci/ci-e2e-logs/`
       `SQLSTATE 42803`; FAIL 1-6 and 12: the three upload legs die on
       curl 52 / EOF and the log carries 6 `panic serving` lines).
       `proof-cured-green.log` — against `afef8f98`'s binary (a scratch
-      clone of the sibling's): rc 0, `green end to end`.
+      clone of the sibling's): rc 0, `green end to end`. The fix round
+      (the code review's D3): the tus run's 64 KiB attachment read back
+      like the batch leg's — every result, every attachment: status,
+      size and sha256 (the expected hash from the generated file), and
+      the server's `tus: upload stored … size:65536 hash:…` line; its
+      mutants M-S8 (the attachment dropped from the upload) and M-S9
+      (the expected hash mutated) red at S8 (`fix1/mutants.log`).
 - [x] 9. The mutants of the script (`mutants-script.log`, each a scratch
       copy under `mutants/`, the committed script's sha256 unchanged):
       M-S1 a listener already on 8953 → `port 8953 already has a
@@ -105,6 +111,19 @@ The evidence of every tick is under `/home/tobias/.tmp-ci/ci-e2e-logs/`
        the missing-file check dropped → MissingLogAndListRed red, the
        zero-container check dropped → ExpectedLegRed and ServerSlice red;
        M-GUARD-5 the closure without its fixed point → ClosureReach red.
+       THE FIX ROUND (the code review's D1, D2): the fixtures moved under
+       `cmd/devtool/testdata/pg-skip-guard/` and copied into the temp
+       repo — never Go text in a `_test.go`, which the line-based reader
+       took for code (`cmd/devtool` reported its own pin's tests gated);
+       the self-case `TestPGSkipGuardSelfCheckOnTheRealCheckout`
+       (`cmd/devtool: no gated test`); the package list read across every
+       line (the sweep step hands one package a line; five of six legs
+       evaluated their first package alone) with
+       `TestPGSkipGuardSweepShapeNewlineSeparated`; `fix1/pin-run-v.log`:
+       ten PASS, `ok … 1.281s`. Mutants (`fix1/mutants.log`): M-GUARD-6 a
+       fixture re-inlined at column 0 in the pin → the self-case red
+       (`gated tests (1): TestLeakGated`); M-GUARD-7 the one-line read
+       back → the newline case red (`exit 0, want 1 (every line read)`).
 
 ## 4. The S3 conformance suite's move (absorbed, R11 — DONE)
 

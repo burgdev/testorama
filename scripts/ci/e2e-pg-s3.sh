@@ -243,16 +243,48 @@ read JRUN JLC JTOT < <(run_of 'e2e#junit') || true; [ "$JLC" = finished ] && [ "
 read ARUN ALC ATOT < <(run_of 'e2e#allure') || true; [ "$ALC" = finished ] && [ "$ATOT" = 2 ] || fail "allure run: '$ARUN' lifecycle '$ALC' total '$ATOT', want finished 2 (three results, one retry folded)"
 read TUSRUN TLC TTOT < <(run_of 'e2e#tus') || true; [ "$TLC" = finished ] && [ "$TTOT" = 1 ] || fail "tus run: '$TUSRUN' lifecycle '$TLC' total '$TTOT', want finished 1"
 step S8 "runs read back: junit '$JRUN' $JLC/$JTOT, allure '$ARUN' $ALC/$ATOT (3 rows), tus '$TUSRUN' $TLC/$TTOT"
-RESULT=''; HASH=''
-if [ -n "$ARUN" ]; then
-	api "$TOKEN_UI" "$BASE/api/v1/projects/$PROJ/testruns/$ARUN/results?limit=50" >/dev/null
-	ROWS=$(jq -r '(.data // .) | length' "$WORK/resp"); [ "$ROWS" = 3 ] || fail "allure run: $ROWS result rows, want 3"
+# readback RUN LABEL WANT_SHA MIN_BYTES — every result of the run, every
+# attachment it lists: 200 with bytes whose sha256 is the hash in its URL
+# (the spec: "its results and attachments SHALL be read back"); when
+# WANT_SHA is set, that attachment must be among them, at least MIN_BYTES.
+# Sets RB_ROWS (the run's result rows), RB_N (attachments read), RB_SEEN.
+readback() {
+	local run=$1 label=$2 want=$3 minb=$4
+	RB_N=0; RB_SEEN=0
+	api "$TOKEN_UI" "$BASE/api/v1/projects/$PROJ/testruns/$run/results?limit=50" >/dev/null
+	RB_ROWS=$(jq -r '(.data // .) | length' "$WORK/resp")
+	local r c h got size
 	for r in $(jq -r '(.data // .)[] | (.id // .uuid // empty)' "$WORK/resp"); do
-		api "$TOKEN_UI" "$BASE/api/v1/projects/$PROJ/testruns/$ARUN/results/$r/attachments" >/dev/null
-		h=$(jq -r '(.data // .)[] | .hash // empty' "$WORK/resp" | head -1)
-		if [ -n "$h" ]; then RESULT=$r; HASH=$h; break; fi
+		c=$(api "$TOKEN_UI" "$BASE/api/v1/projects/$PROJ/testruns/$run/results/$r/attachments")
+		[ "$c" = 200 ] || { fail "$label: result $r, attachments list: http $c"; continue; }
+		while read -r h; do
+			[ -n "$h" ] || continue; RB_N=$((RB_N + 1))
+			c=$(http -H "Authorization: Bearer $TOKEN_UI" "$BASE/api/v1/projects/$PROJ/testruns/$run/results/$r/attachments/$h")
+			case "$c" in 2*) ;; *) fail "$label: attachment $h: http $c"; continue;; esac
+			got=$(sha256sum "$WORK/resp" | cut -d' ' -f1); [ "$got" = "$h" ] || fail "$label: attachment $h: the bytes answer sha256 $got"
+			if [ -n "$want" ] && [ "$h" = "$want" ]; then
+				RB_SEEN=1; size=$(wc -c <"$WORK/resp"); [ "$size" -ge "$minb" ] || fail "$label: attachment $h is $size bytes, want at least $minb"
+			fi
+		done < <(jq -r '(.data // .)[] | .hash // empty' "$WORK/resp")
 	done
-	[ -n "$HASH" ] || fail "no result of the allure run lists an attachment hash"
+	[ -z "$want" ] || [ "$RB_SEEN" = 1 ] || fail "$label: the attachment $want is not among the run's"
+}
+RESULT=''; HASH=''
+PNG_SHA=$(sha256sum "$REPO/internal/ingest/testdata/allure2/screenshot-1-attachment.png" | cut -d' ' -f1)
+TUS_SHA=$(sha256sum "$WORK/in/allure-tus/big-attachment.txt" | cut -d' ' -f1)
+if [ -n "$ARUN" ]; then
+	readback "$ARUN" "allure run" "$PNG_SHA" 67
+	[ "$RB_ROWS" = 3 ] || fail "allure run: $RB_ROWS result rows, want 3"
+	api "$TOKEN_UI" "$BASE/api/v1/projects/$PROJ/testruns/$ARUN/results?limit=50" >/dev/null
+	for r in $(jq -r '(.data // .)[] | (.id // .uuid // empty)' "$WORK/resp"); do
+		c=$(api "$TOKEN_UI" "$BASE/api/v1/projects/$PROJ/testruns/$ARUN/results/$r/attachments")
+		if [ "$c" = 200 ] && jq -e --arg h "$PNG_SHA" '(.data // .)[] | select(.hash==$h) | true' "$WORK/resp" >/dev/null; then RESULT=$r; HASH=$PNG_SHA; break; fi
+	done
+fi
+if [ -n "$TUSRUN" ]; then
+	readback "$TUSRUN" "tus run" "$TUS_SHA" 65536
+	[ "$RB_ROWS" = 1 ] || fail "tus run: $RB_ROWS result rows, want 1"
+	grep -q "\"msg\":\"tus: upload stored\".*\"size\":65536,\"hash\":\"$TUS_SHA\"" "$WORK/server.log" || fail "tus run: the server's 'tus: upload stored' line for $TUS_SHA (65536 bytes) is missing"
 fi
 READS=("/api/v1/projects" "/api/v1/projects/$PROJ" "/api/v1/projects/$PROJ/testruns" "/api/v1/projects/$PROJ/testcases" "/api/v1/projects/$PROJ/results/groupings")
 if [ -n "$ARUN" ]; then
@@ -263,12 +295,7 @@ for path in "${READS[@]}"; do
 	c=$(api "$TOKEN_UI" "$BASE$path"); case "$c" in 2*) ;; *) fail "read $path with the UI's key: http $c $(head -c 200 "$WORK/resp")";; esac
 	c=$(api "$TOKEN_W" "$BASE$path"); [ "$c" = 403 ] || fail "read $path with the write-only key: http $c $(head -c 120 "$WORK/resp"), want exactly 403 (401 names a broken key leg)"
 done
-if [ -n "$HASH" ]; then
-	c=$(http -H "Authorization: Bearer $TOKEN_UI" "$BASE/api/v1/projects/$PROJ/testruns/$ARUN/results/$RESULT/attachments/$HASH"); cp "$WORK/resp" "$WORK/attachment.bin"
-	case "$c" in 2*) ;; *) fail "attachment $HASH download: http $c";; esac
-	got=$(sha256sum "$WORK/attachment.bin" | cut -d' ' -f1); [ "$got" = "$HASH" ] || fail "attachment $HASH: the bytes answer sha256 $got"
-fi
-step S8 "${#READS[@]} reads with the UI's key and with the write-only key; attachment ${HASH:-none}"
+step S8 "${#READS[@]} reads with the UI's key and with the write-only key; attachments read back: the allure png ($PNG_SHA) and the tus attachment ($TUS_SHA, 65536 bytes, the server's stored line)"
 
 # ── S9 the log ──────────────────────────────────────────────────────────────────
 panics=$(grep -c 'panic serving' "$WORK/server.log" || true)

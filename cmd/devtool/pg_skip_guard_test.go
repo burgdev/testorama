@@ -7,7 +7,10 @@ package main
 // temp repos without touching the justfile or live repo history. Putting
 // this pin here runs it automatically in Tier 1 (just test), Tier 2 (just
 // check) and CI (go-sweep): no Docker, no network — the logs, the package
-// sources and the server battery's test list are synthetic.
+// sources and the server battery's test list are synthetic. The synthetic
+// package sources live as FILES under testdata/pg-skip-guard/ and are
+// copied into the temp repo (newPGGuardRepo): never Go text inside a
+// _test.go file, which the guard's line-based reader would take for code.
 //
 // NAMED MUTANTS (each turns its case red; the script's header carries the
 // same list):
@@ -21,7 +24,15 @@ package main
 //     TestPGSkipGuardMissingLogAndListRed red; dropping the zero-container
 //     check turns TestPGSkipGuardExpectedLegRed and the slice case red;
 //   M-GUARD-5: a closure that stops at the importing file (no fixed point
-//     over helpers and methods) turns TestPGSkipGuardClosureReach red.
+//     over helpers and methods) turns TestPGSkipGuardClosureReach red;
+//   M-GUARD-6: a fixture leaking back into a _test.go file of this package
+//     (Go text with a container root inside a raw string) turns
+//     TestPGSkipGuardSelfCheckOnTheRealCheckout red — the guard's reader is
+//     line-based; by construction the fixtures live under testdata/, and
+//     the self-case reads the real checkout every time the pin runs;
+//   M-GUARD-7: the package list read one line at a time (the workflow hands
+//     one package a LINE) turns TestPGSkipGuardSweepShapeNewlineSeparated
+//     red.
 
 import (
 	"bytes"
@@ -53,83 +64,47 @@ func pgGuardTools(t *testing.T) (script string, repo string) {
 	return scriptAbs, newPGGuardRepo(t)
 }
 
-// newPGGuardRepo writes a synthetic module: one package with a container
-// root, a helper, a method and three tests (two gated, one not), a package
-// with no root, and the slow-family manifest the server battery reads.
+// pgGuardFixtureModule is the synthetic module the pin runs the guard over,
+// as files under testdata/ (which the go tool ignores and the guard never
+// reads: it reads the _test.go files of a package directory alone). The
+// sources are NOT raw strings in this file: the guard's reader is line-based
+// and would take Go text inside a function's body for real code — the code
+// review's D1, where this package reported its own fixtures as gated tests
+// and the sweep leg holding it was expected to start a container.
+const pgGuardFixtureModule = "testdata/pg-skip-guard"
+
+// newPGGuardRepo copies the fixture module into a temp directory: one
+// package with a container root, a helper, a method and three tests (two
+// gated, one not), a package with no root, the server package with a
+// two-hop root, and the slow-family manifest the battery reads.
 func newPGGuardRepo(t *testing.T) string {
 	t.Helper()
+	src, err := filepath.Abs(pgGuardFixtureModule)
+	if err != nil {
+		t.Fatalf("abs: %v", err)
+	}
 	repo := t.TempDir()
-	write := func(rel, content string) {
+	err = filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path) //nolint:gosec // G304: a file under this package's own testdata/pg-skip-guard, walked from its absolute path
+		if err != nil {
+			return err
+		}
 		full := filepath.Join(repo, rel)
 		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
-			t.Fatalf("mkdir %s: %v", rel, err)
+			return err
 		}
-		if err := os.WriteFile(full, []byte(content), 0o600); err != nil {
-			t.Fatalf("write %s: %v", rel, err)
-		}
-	}
-	write("go.mod", "module github.com/burgdev/testorama\n\ngo 1.27\n")
-	write("scripts/server-slow-it.txt", "# the slow-family manifest (synthetic)\n\nTestSlow\n")
-	write("internal/db/pg_test.go", `package db
-
-import (
-	"context"
-	"testing"
-
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
-)
-
-func startPG(t *testing.T) *postgres.PostgresContainer {
-	c, err := postgres.Run(context.Background(), "postgres:17-alpine")
+		return os.WriteFile(full, data, 0o600) //nolint:gosec // G703: full is the temp repo joined with the relative path of a file walked from this package's own testdata/pg-skip-guard (filepath.Rel of the walked path: no dot-dot, no untrusted input)
+	})
 	if err != nil {
-		t.Skipf("docker/Postgres unavailable — skipped: %v", err)
+		t.Fatalf("copy the fixture module: %v", err)
 	}
-	return c
-}
-
-type env struct{}
-
-func (e *env) boot(t *testing.T) { startPG(t) }
-
-func TestPGParity(t *testing.T)  { startPG(t) }
-func TestViaMethod(t *testing.T) { (&env{}).boot(t) }
-func TestPlain(t *testing.T)     {}
-`)
-	write("internal/plain/plain_test.go", "package plain\n\nimport \"testing\"\n\nfunc TestNothing(t *testing.T) {}\n")
-	write("internal/server/server_test.go", `package server
-
-import "testing"
-
-// The battery's package: its gated tests come from the db package's root
-// only through this file in the synthetic module; the real one holds its own.
-func TestServerGated(t *testing.T) { dbStart(t) }
-
-func dbStart(t *testing.T) { pgRoot(t) }
-func pgRoot(t *testing.T) {
-	c, err := postgresRunForTest()
-	if err != nil {
-		t.Skipf("docker/Postgres unavailable — server leg skipped: %v", err)
-	}
-	_ = c
-}
-
-func TestServerPlain(t *testing.T) {}
-`)
-	// pgRoot's root: the synthetic server file names postgres.Run through a
-	// tiny indirection so the closure has two hops to make (test → dbStart →
-	// pgRoot → postgres.Run).
-	write("internal/server/root_test.go", `package server
-
-import (
-	"context"
-
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
-)
-
-func postgresRunForTest() (*postgres.PostgresContainer, error) {
-	return postgres.Run(context.Background(), "postgres:17-alpine")
-}
-`)
 	return repo
 }
 
@@ -193,8 +168,10 @@ func writeLog(t *testing.T, name, content string) string {
 // point) names TestPGParity alone and turns this red.
 func TestPGSkipGuardClosureReach(t *testing.T) {
 	scriptAbs, repo := pgGuardTools(t)
+	// The workflow's shape: one package a line (scripts/go-sweep-shard.sh prints
+	// one a line), the module-prefixed form first.
 	stdout, _, code := runPGSkipGuard(t, scriptAbs, repo, pgUnflagged,
-		"--packages", "github.com/burgdev/testorama/internal/db internal/server internal/plain", "--log", writeLog(t, "plain.log", "--- PASS: TestNothing (0.00s)\n"))
+		"--packages", "github.com/burgdev/testorama/internal/db\ninternal/server\ninternal/plain", "--log", writeLog(t, "plain.log", "--- PASS: TestNothing (0.00s)\n"))
 	if code != 0 {
 		t.Fatalf("exit %d\nstdout:\n%s", code, stdout)
 	}
@@ -346,5 +323,55 @@ func TestPGSkipGuardStorageSuiteLineIsNamed(t *testing.T) {
 		if !strings.Contains(stdout+stderr, want) {
 			t.Errorf("output missing %q\nstdout:\n%s\nstderr:\n%s", want, stdout, stderr)
 		}
+	}
+}
+
+// TestPGSkipGuardSelfCheckOnTheRealCheckout runs the guard on THIS
+// checkout: cmd/devtool — the package that carries the pin's synthetic
+// sources — must report no gated test. The guard's reader is line-based,
+// so a fixture written at column 0 inside this file's raw strings would
+// read as a real function here, the sweep leg holding cmd/devtool would be
+// expected to start a container, and the change's own run would be red
+// (the code review's D1). M-GUARD-6 turns this red.
+func TestPGSkipGuardSelfCheckOnTheRealCheckout(t *testing.T) {
+	scriptAbs, _ := pgGuardTools(t)
+	real, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatalf("abs: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(real, "scripts", "ci", "pg-skip-guard.sh")); err != nil {
+		t.Fatalf("the real checkout is not where this test expects it: %v", err)
+	}
+	stdout, stderr, code := runPGSkipGuard(t, scriptAbs, real, pgFlagged, "--packages", "cmd/devtool", "--leg", "self", "--log", writeLog(t, "self.log", "--- PASS: TestPGSkipGuardSelfCheckOnTheRealCheckout (0.00s)\nok  \tgithub.com/burgdev/testorama/cmd/devtool\t0.100s\n"))
+	if code != 0 {
+		t.Fatalf("exit %d, want 0\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	if want := "pg-suites: cmd/devtool: no gated test"; !strings.Contains(stdout, want) {
+		t.Errorf("the guard sees a gated test in the package that carries the pin's fixtures:\nstdout:\n%s", stdout)
+	}
+}
+
+// TestPGSkipGuardSweepShapeNewlineSeparated pins the workflow's package
+// list: one package a LINE (the sweep step hands "$(bash
+// scripts/go-sweep-shard.sh "$SHARD" 6)" to --packages). Every line is
+// read — the gated package may sit anywhere but first. M-GUARD-7 (a read
+// that takes the first line alone) leaves the leg not expected and turns
+// this red.
+func TestPGSkipGuardSweepShapeNewlineSeparated(t *testing.T) {
+	scriptAbs, repo := pgGuardTools(t)
+	list := "internal/plain\ninternal/plain\ninternal/db\ninternal/plain"
+	zero := writeLog(t, "sweep.log", "--- PASS: TestPlain (0.00s)\nok  \tgithub.com/burgdev/testorama/internal/plain\t1.000s\n")
+	stdout, stderr, code := runPGSkipGuard(t, scriptAbs, repo, pgFlagged, "--packages", list, "--leg", "sweep", "--log", zero)
+	if code != 1 || !strings.Contains(stderr, "expected a service container and started none") {
+		t.Fatalf("newline list, gated third, zero containers: exit %d, want 1 (every line read)\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	for _, want := range []string{"pg-suites: internal/plain: no gated test", "pg-suites: internal/db: gated tests (2): TestPGParity TestViaMethod"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout missing %q\nstdout:\n%s", want, stdout)
+		}
+	}
+	started := writeLog(t, "sweep-started.log", "2026/12/18 04:36:17 🐳 Creating container for image postgres:17-alpine\n--- PASS: TestPGParity (5.00s)\n")
+	if _, _, code = runPGSkipGuard(t, scriptAbs, repo, pgFlagged, "--packages", list, "--leg", "sweep", "--log", started); code != 0 {
+		t.Fatalf("newline list, container started: exit %d, want 0", code)
 	}
 }

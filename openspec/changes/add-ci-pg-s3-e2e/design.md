@@ -133,8 +133,7 @@ SDK sends it; the cURL 7.81 here cannot): the product itself is the proof.
   (`routes_query.go`), and `results/{result}/attachments/{hash}`
   (`routes_documents.go`).
 - The runner: `TMPDIR` is unset on `ubuntu-latest` (runner-images #3064);
-  the justfile pins ITS recipes' to `$HOME/.tmp-ci`
-  (`env_var_or_default("HOME", "/tmp") / ".tmp-ci"`), where the server
+  the justfile pins ITS recipes' to `$HOME/.tmp-ci`, where the server
   battery writes `server-shard-*.log`; the unspecified step shell is
   `bash -e {0}` — no `pipefail`; `shell: bash` gives `-eo pipefail`.
 
@@ -145,8 +144,8 @@ is already a group leader, so `$!` names a process that exits at once —
 `scripts/stress-run.sh` documents the same and uses job control (`set
 -m`, `"$@" &`, `cmd=$!`): probe 4 so held its listener and `exited on
 TERM`; an exe check (`scripts/stop-recorded-pid.sh`'s) refused the wrong
-pid twice. A port a stray server still held misled a later probe: the
-free-port assertion is a step.
+pid twice; a stray server on the port misled a later probe: the free-port
+assertion is a step.
 
 ## 2. The rulings (the master's, settled)
 
@@ -218,9 +217,8 @@ deletes the work directory's credentials; every step prints one line
 `e2e-pg-s3: <step>: <fact>`, a failed one the fact and a non-zero exit.
 `E2E_BIN` names the binary; the work directory is `${TMPDIR:-${RUNNER_TEMP:-/tmp}}/e2e-pg-s3`.
 
-- S0 PREFLIGHT: `docker info` succeeds; the three ports are free (R8);
-  `curl`, `jq`, `zip`, `sha256sum` and a randomness source present; the
-  admin token and the pepper drawn (R9).
+- S0 PREFLIGHT: `docker info` succeeds; the three ports are free (R8); the
+  tools present; the admin token and the pepper drawn (R9).
 - S1 POSTGRES: `docker run -d` the pinned image with the initdb args,
   `testorama`/`testorama`/`testorama`, port 8951; `pg_isready` polled
   under a deadline; then `pg_database` asserted `C`, `C`, `UTF8` — else
@@ -277,10 +275,7 @@ deletes the work directory's credentials; every step prints one line
         run: go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/testorama" ./cmd/testorama
       - name: Postgres + S3 end to end
         run: E2E_BIN="$RUNNER_TEMP/testorama" bash scripts/ci/e2e-pg-s3.sh
-      - name: The logs of the run (on failure)
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: {name: e2e-pg-s3-logs, path: ${{ runner.temp }}/e2e-pg-s3/}
+      - {name: The logs of the run (on failure), if: failure(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2', with: {name: e2e-pg-s3-logs, path: '${{ runner.temp }}/e2e-pg-s3/'}}
 ```
 
 `ci.needs` gains `e2e-pg-s3`; its env gains `RES_E2E_PG_S3: ${{
@@ -306,10 +301,12 @@ flag the counts print and the exit is 0 (a local run learns).
   one, to a fixed point; its gated tests are its `^func Test` names so
   reached (seven in `internal/server` today). A sweep or heavy leg is
   expected when a package of its own list (`scripts/go-sweep-shard.sh
-  <shard> <total>`, the heavy row) holds one — today shards 1, 3, 5 and
-  the rows `ingest`, `ops`, `query`, `db`. A server leg is expected when
+  <shard> <total>`, the heavy row) holds one — today shards 1, 2, 3, 4 and
+  the rows `ingest`, `ops`, `query`, `db` (the pin's fixtures live under
+  `cmd/devtool/testdata/`, never in a `_test.go`: the reader is line-based,
+  and a self-case reads the real checkout). A server leg is expected when
   its SLICE of the battery's partition holds one — the recipe's own list
-  (`go test -list`, cached from the battery's run, handed to the guard
+  (`go test -list`, the recipe's own command re-run and handed to the guard
   as a file), the event's slow filter (`TESTORAMA_SKIP_SLOW` over
   `scripts/server-slow-it.txt`) and the round-robin (`SERVER_SHARDS=4`,
   the shard index), reproduced by the guard: on the push today shards
@@ -357,9 +354,11 @@ storage site to `docker/Garage unavailable`.
 `e2e-pg-s3`: checkout ~5 s; setup-go ~12 s; the build under a minute
 warm and 1-2 min cold (the runner's whole `_ci-checks` step takes 2m18s
 in run `50311680203`); the pulls (Postgres 310 MB uncompressed, 14 s
-here; Garage 71 MB, 4 s here); the script ~1 min. ABOUT 5 BILLED MINUTES
-per run; `timeout-minutes: 15`. The guard: `GOFLAGS=-v` costs no time, the
-guard step about a second on each of 15 legs — a billed minute, rounding.
+here; Garage 71 MB, 4 s here); the script ~1 min (9 s measured locally,
+warm). ABOUT 5 BILLED MINUTES per run; `timeout-minutes: 15`. The guard:
+`GOFLAGS=-v` costs no time; its step is about a second on the sweep and
+heavy legs, and a non-race compile of the server test binary on each of the
+four server legs (its `go test -list` is not the battery's -race build).
 
 ## 7. The zone, the absorbed move, and what returns
 
@@ -383,7 +382,7 @@ apply --version 1`, `bucket create testorama`,
 suite (`t.Fatalf`), never a skip; the only skip is a container that
 could not start, worded `docker/Garage unavailable`; the pin's first
 case names this suite's line. With it the sweep shard holding
-`internal/storage` (shard 3 today) stays green the day the guard lands.
+`internal/storage` (shard 4 today) stays green the day the guard lands.
 
 RETURNS: the Postgres suites' own containers use the image's default
 collation, not `C`; moving them is 26 sites across ten packages (not

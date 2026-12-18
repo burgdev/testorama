@@ -1,0 +1,3 @@
+# The slow-family manifest (synthetic): the battery drops TestSlow on the PR event.
+
+TestSlow

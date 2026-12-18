@@ -349,8 +349,8 @@ jobs:
         run: just _test-tier2-server "$SHARD" 4
       # The server battery writes its own verbose shard logs under the
       # justfile's TMPDIR ($HOME/.tmp-ci/server-shard-<N-1>.log). The guard
-      # reproduces the recipe's own partition — its `go test -list` (cached
-      # from the battery's run), this event's slow filter, the round-robin —
+      # reproduces the recipe's own partition — its own `go test -list` (the
+      # recipe's command, re-run here), this event's slow filter, the round-robin —
       # to know whether THIS shard's slice holds a docker-gated test
       # (add-ci-pg-s3-e2e, R10): a shard whose slice holds none is green at
       # zero containers; one that should hold one and started none is red.

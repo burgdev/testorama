@@ -307,7 +307,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: just _test-tier2-server "$SHARD" 4
       # The guard reproduces the battery's own partition — its `go test
-      # -list` (cached from the battery's run), the slow filter, the
+      # -list` (the recipe's command, re-run here), the slow filter, the
       # round-robin — to know whether THIS shard's slice holds a
       # docker-gated test (add-ci-pg-s3-e2e, R10).
       - name: Docker-gated suites never skip silently (the guard)

@@ -34,7 +34,9 @@
 #            [--test-list <file> --server-shard N --server-shards M --skip-slow 0|1] \
 #            [--slow-manifest <file>] [--leg <name>]
 #   --packages   ONE argument: the leg's packages, whitespace-separated
-#                (module-prefixed or bare), read at run time —
+#                across every line (the sweep step hands the shard script's
+#                one-package-a-line output), module-prefixed or bare, read at
+#                run time —
 #                "$(bash scripts/go-sweep-shard.sh <shard> <total>)" for a sweep
 #                leg (one package a line), the heavy row, `internal/server` for
 #                a server leg
@@ -50,7 +52,11 @@ usage() { sed -n '/^Usage:/,/^Exit:/p' "$0" | sed '$d' >&2; exit 2; }
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--repo) REPO=${2:?}; shift 2 ;;
-		--packages) read -r -a PKGS <<<"${2:?}"; shift 2 ;;
+		# Every whitespace-separated word of the argument, across its lines: the
+		# sweep step hands "$(bash scripts/go-sweep-shard.sh …)" — one package
+		# a LINE — and a read of the first line alone would evaluate one
+		# package and pass on nothing (the code review's D2).
+		--packages) mapfile -t _pkg_lines <<<"${2:?}"; read -r -a PKGS <<<"${_pkg_lines[*]}"; unset _pkg_lines; shift 2 ;;
 		--log) LOGS+=("${2:?}"); shift 2 ;;
 		--test-list) LIST=${2:?}; shift 2 ;;
 		--server-shard) SHARD=${2:?}; shift 2 ;;
