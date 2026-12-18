@@ -39847,3 +39847,19 @@ the exact pathspec (31 files: eighteen modified, six new, the change dir; nothin
 two error states and the styleguide section): THE CODE REVIEW (GLM-5.4) and THE UI REVIEW (GLM-5.3) open in parallel on the one commit,
 one fix round to answer both (A10). THE CI SPEC's fix round landed (the guard's expectation computed at run time; the two folds); its
 round 3 open as a re-check on the named defect. Five lanes running: one implementation, one code review, one UI review, one re-check.
+
+## Beat (20:04, Dec 18): THE CI SPEC APPROVED IN ROUND 3: `add-ci-pg-s3-e2e` (a re-check on the named defect; APPROVED; the implementation pass open; it lands AFTER the blockers' cure)
+
+THE RECORD `spec-review-add-ci-pg-s3-e2e.round3-prereview-glm53.md`: D10 CURED. The reviewer reproduced the partition with the
+recipe's own commands (833 tests listed; 775 under the slow filter; the round-robin; the seven docker-gated tests derived per the
+algorithm from the test sources): on a push the gated tests sit on shards 2, 3 and 4 and none on the first; on a pull request on
+shards 1 to 4: round 2's measurement exactly. THE DERIVATION judged SOUND, not merely nicer: none of the four indirect-gating shapes
+exists in the tree today (no container start outside a `_test.go`; no container-starting `TestMain`; no cross-package helper;
+table-driven subtests caught by construction); every miss direction is an under-count, backstopped by the vocabulary skip rule; the
+alternatives are weaker (counting printed skips cannot see the silent zero, which is the positive rule's whole purpose; a helper
+registration is the committed-list drift the defect rejects). The sweep and heavy expectations re-verified by running the shard
+script (shards 1, 3, 5; the rows ingest, ops, query, db). THE PIN's mutants sufficient; the list file within one job, deterministic,
+the round-robin's own ordering. F6 and F7 folded and verified (one ADDED heading; `deltaCount` 3; `defaults: run: shell: bash` valid on
+every touched job in both workflows). THE GATES green; the design at exactly 400 lines, funded by trims with no padding found; the zone
+unchanged, no sibling collision. No new logic defect; no fold. THE IMPLEMENTATION PASS is open with the author (A7) under the nine
+rulings; the landing order stands: the blockers' cure first, this job second, green on `main` by construction.
