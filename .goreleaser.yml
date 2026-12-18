@@ -108,4 +108,18 @@ snapshot:
 
 release:
   draft: false
+  # auto: a vX.Y.Z-<pre>.N tag is marked prerelease (never
+  # releases/latest — GitHub's latest answers non-prerelease, non-draft
+  # releases alone); vX.Y.Z is not. The prerelease shape publishes the
+  # same archives, checksums and notes as a stable cut (openspec
+  # add-prerelease-client-assets, the reversal of the Dec 15 ruling).
   prerelease: auto
+  # The same tag twice (a re-run, or the tag deleted and pushed again):
+  # a PUBLISHED release is found by its tag and its notes are replaced by
+  # this run's (the same bytes from the same tag); an asset already
+  # present is deleted and uploaded again — without the second key the
+  # re-run stops on GitHub's 422. A DRAFT left by a failed publish is
+  # invisible to the by-tag lookup and is deleted beforehand by
+  # scripts/verify-release.sh before-publish (release.yml).
+  mode: replace
+  replace_existing_artifacts: true

@@ -1,0 +1,10 @@
+ddc8b162457a13edb2caa566ec7fcfbd05ac14f379f6003cde45adcfd87777cd  testo-client_0.1.0-alpha.3_Linux_x86_64.tar.gz
+2965467d8478662881e8972fd0fed9f3f9761522b7b40756934525420b197518  testorama_0.1.0-alpha.3_Linux_x86_64.tar.gz
+29aa456dcfc27103871c5bf1c7a33a50ee8ffdb130d1719d1d956d267be16b38  testo-client_0.1.0-alpha.3_Linux_arm64.tar.gz
+3ac74205a6cdd1fd4e975b87e737ae81a881198c5ac9f3d80f96bdb62781137a  testorama_0.1.0-alpha.3_Linux_arm64.tar.gz
+6e72f7c789db59b3f86688a21531d8749c50bd8877b895dd44df831c1eca4310  testo-client_0.1.0-alpha.3_Darwin_x86_64.tar.gz
+30bc15535aaf2ea3535a13e71a553fef9c6d254f9dc57c1cf6e4bd4645c69f95  testorama_0.1.0-alpha.3_Darwin_x86_64.tar.gz
+171688afc973e9babcfa4cd3646a89a8245159b4fe1a8c4eec6bf7eb0c796ff6  testo-client_0.1.0-alpha.3_Darwin_arm64.tar.gz
+c6febebb9bb090fb1687b3f387d5aa0149aa3e3f26d664056d740418e4d62563  testorama_0.1.0-alpha.3_Darwin_arm64.tar.gz
+1ac8e2288260262926538ad4eac61ba2bb5be6b800c7d15f392a37a4828af8a8  testo-client_0.1.0-alpha.3_Windows_x86_64.zip
+d63b22444a45103fa9da40f62c54115ffe592c45770826884320e3677bccffef  testorama_0.1.0-alpha.3_Windows_x86_64.zip

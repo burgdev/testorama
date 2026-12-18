@@ -10,6 +10,13 @@
 # add-serverless-deploy task 7) rides the same three paths: the PR
 # build-only check, the :edge push here, and the vX.Y.Z/X.Y/latest
 # tags from release.yml's docker job.
+# The CLIENT image (ghcr.io/<repo>-client, docker/Dockerfile.client —
+# openspec add-prerelease-client-assets) rides them too. It is the one
+# image whose final stage carries a RUN (the tools' apt-get install, on
+# the owner's ruling): the linux/arm64 leg's install executes under
+# emulation, so each job that builds it registers the emulator first
+# (docker/setup-qemu-action) — the repository's one emulated step; the
+# three listener images keep their native builds.
 name: docker
 
 permissions:
@@ -56,6 +63,9 @@ jobs:
     # Cold native multi-arch (linux/amd64+arm64) build of all 3 images
     # measured 8.56m locally (server 4.57m + ui 2.04m + srv 1.95m); x2.0
     # 2-vCPU ceiling = ~17.1m (4-vCPU public ~13m); x2.6 margin -> 45m.
+    # The client image adds ~3m (its arm64 install under emulation measured
+    # 174s on 2026-12-18, the Go cross-compile 29s): ~20m against 45m, the
+    # margin above 2x.
     timeout-minutes: 45
     permissions:
       contents: read
@@ -63,11 +73,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # v4.4.1 — no QEMU needed: every build stage across Dockerfile,
-      # Dockerfile.srv, and docker/Dockerfile.ui pins --platform=$BUILDPLATFORM
-      # (Go cross-compiles via GOARCH=${TARGETARCH:-amd64}; Node and the
-      # nginx -t ship-check run once natively), and the final distroless/nginx
-      # stages only pull their target-arch base and COPY outputs.
+      # v4.4.0 — the emulator, for the client image's ONE emulated step:
+      # docker/Dockerfile.client installs its tools in the final stage, so
+      # the linux/arm64 leg's apt-get runs under QEMU (openspec
+      # add-prerelease-client-assets; the owner's ruling allows the RUN).
+      # The three listener images need none: every build stage across
+      # Dockerfile, Dockerfile.srv, and docker/Dockerfile.ui pins
+      # --platform=$BUILDPLATFORM (Go cross-compiles via
+      # GOARCH=${TARGETARCH:-amd64}; Node and the nginx -t ship-check run once
+      # natively), and their final distroless/nginx stages only pull their
+      # target-arch base and COPY outputs.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
       # v6.2.0 — type=edge would tag; a raw sha tag is enough for a check
       - id: meta
@@ -131,6 +147,28 @@ jobs:
           build-args: |
             VERSION=pr-${{ env.SHORT_SHA }}
 
+      # Client image build-only check (ghcr.io/<repo>-client,
+      # docker/Dockerfile.client — openspec add-prerelease-client-assets):
+      # same gate, same platforms; its final stage's apt-get is the one
+      # step that runs under emulation (the emulator registered above).
+      - id: meta-client
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-client
+          tags: |
+            type=sha
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: docker/Dockerfile.client
+          platforms: linux/amd64,linux/arm64
+          push: false
+          tags: ${{ steps.meta-client.outputs.tags }}
+          labels: ${{ steps.meta-client.outputs.labels }}
+          build-args: |
+            VERSION=pr-${{ env.SHORT_SHA }}
+
   # Resolve whether this main push (or manual dispatch) should build the
   # edge image — a tiny job so the whole build can be skipped cleanly.
   edge-gate:
@@ -178,7 +216,8 @@ jobs:
     if: needs.edge-gate.outputs.build == 'true'
     runs-on: ubuntu-latest
     # Same 3 native multi-arch builds (~17m 2-vCPU / ~13m 4-vCPU) + ~2-3m
-    # ghcr push (~20m worst-case) x2.5 margin -> 50m.
+    # ghcr push (~20m worst-case) x2.5 margin -> 50m; the client image adds
+    # ~3m (its emulated arm64 install) + its push: ~24m against 50m.
     timeout-minutes: 50
     permissions:
       contents: read # checkout
@@ -187,7 +226,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # v4.4.1 — no QEMU needed: all build stages pin --platform=$BUILDPLATFORM
+      # v4.4.0 — the emulator for the client image's one emulated step
+      # (its final-stage apt-get on the linux/arm64 leg); the three
+      # listener images pin every build stage to --platform=$BUILDPLATFORM
+      # and need none.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -252,5 +295,26 @@ jobs:
           push: true
           tags: ${{ steps.meta-srv.outputs.tags }}
           labels: ${{ steps.meta-srv.outputs.labels }}
+          build-args: |
+            VERSION=edge-${{ env.SHORT_SHA }}
+
+      # Client image edge (ghcr.io/<repo>-client:edge) — the same tag policy
+      # as its siblings; VERSION is edge-<short sha> like the server images
+      # (the binary reports a real version).
+      - id: meta-client
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-client
+          tags: |
+            type=edge,branch=main
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: docker/Dockerfile.client
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-client.outputs.tags }}
+          labels: ${{ steps.meta-client.outputs.labels }}
           build-args: |
             VERSION=edge-${{ env.SHORT_SHA }}

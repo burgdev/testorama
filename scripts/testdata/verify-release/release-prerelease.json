@@ -1,0 +1,98 @@
+{
+  "id": 9001,
+  "tag_name": "v0.1.0-alpha.3",
+  "name": "v0.1.0-alpha.3",
+  "draft": false,
+  "prerelease": true,
+  "body": "## [0.1.0-alpha.3] - 2026-12-19\n\n#### Features\n\n- Publish the client assets ([#42](https://github.com/burgdev/testorama/pull/42))\n",
+  "assets": [
+    {
+      "id": 101,
+      "name": "testo-client_0.1.0-alpha.3_Linux_x86_64.tar.gz",
+      "size": 4107,
+      "content_type": "application/gzip",
+      "url": "https://api.github.com/repos/burgdev/testorama/releases/assets/101",
+      "browser_download_url": "https://github.com/burgdev/testorama/releases/download/v0.1.0-alpha.3/testo-client_0.1.0-alpha.3_Linux_x86_64.tar.gz"
+    },
+    {
+      "id": 102,
+      "name": "testorama_0.1.0-alpha.3_Linux_x86_64.tar.gz",
+      "size": 67022,
+      "content_type": "application/gzip",
+      "url": "https://api.github.com/repos/burgdev/testorama/releases/assets/102",
+      "browser_download_url": "https://github.com/burgdev/testorama/releases/download/v0.1.0-alpha.3/testorama_0.1.0-alpha.3_Linux_x86_64.tar.gz"
+    },
+    {
+      "id": 103,
+      "name": "testo-client_0.1.0-alpha.3_Linux_arm64.tar.gz",
+      "size": 4121,
+      "content_type": "application/gzip",
+      "url": "https://api.github.com/repos/burgdev/testorama/releases/assets/103",
+      "browser_download_url": "https://github.com/burgdev/testorama/releases/download/v0.1.0-alpha.3/testo-client_0.1.0-alpha.3_Linux_arm64.tar.gz"
+    },
+    {
+      "id": 104,
+      "name": "testorama_0.1.0-alpha.3_Linux_arm64.tar.gz",
+      "size": 67044,
+      "content_type": "application/gzip",
+      "url": "https://api.github.com/repos/burgdev/testorama/releases/assets/104",
+      "browser_download_url": "https://github.com/burgdev/testorama/releases/download/v0.1.0-alpha.3/testorama_0.1.0-alpha.3_Linux_arm64.tar.gz"
+    },
+    {
+      "id": 105,
+      "name": "testo-client_0.1.0-alpha.3_Darwin_x86_64.tar.gz",
+      "size": 4135,
+      "content_type": "application/gzip",
+      "url": "https://api.github.com/repos/burgdev/testorama/releases/assets/105",
+      "browser_download_url": "https://github.com/burgdev/testorama/releases/download/v0.1.0-alpha.3/testo-client_0.1.0-alpha.3_Darwin_x86_64.tar.gz"
+    },
+    {
+      "id": 106,
+      "name": "testorama_0.1.0-alpha.3_Darwin_x86_64.tar.gz",
+      "size": 67066,
+      "content_type": "application/gzip",
+      "url": "https://api.github.com/repos/burgdev/testorama/releases/assets/106",
+      "browser_download_url": "https://github.com/burgdev/testorama/releases/download/v0.1.0-alpha.3/testorama_0.1.0-alpha.3_Darwin_x86_64.tar.gz"
+    },
+    {
+      "id": 107,
+      "name": "testo-client_0.1.0-alpha.3_Darwin_arm64.tar.gz",
+      "size": 4149,
+      "content_type": "application/gzip",
+      "url": "https://api.github.com/repos/burgdev/testorama/releases/assets/107",
+      "browser_download_url": "https://github.com/burgdev/testorama/releases/download/v0.1.0-alpha.3/testo-client_0.1.0-alpha.3_Darwin_arm64.tar.gz"
+    },
+    {
+      "id": 108,
+      "name": "testorama_0.1.0-alpha.3_Darwin_arm64.tar.gz",
+      "size": 67088,
+      "content_type": "application/gzip",
+      "url": "https://api.github.com/repos/burgdev/testorama/releases/assets/108",
+      "browser_download_url": "https://github.com/burgdev/testorama/releases/download/v0.1.0-alpha.3/testorama_0.1.0-alpha.3_Darwin_arm64.tar.gz"
+    },
+    {
+      "id": 109,
+      "name": "testo-client_0.1.0-alpha.3_Windows_x86_64.zip",
+      "size": 4163,
+      "content_type": "application/octet-stream",
+      "url": "https://api.github.com/repos/burgdev/testorama/releases/assets/109",
+      "browser_download_url": "https://github.com/burgdev/testorama/releases/download/v0.1.0-alpha.3/testo-client_0.1.0-alpha.3_Windows_x86_64.zip"
+    },
+    {
+      "id": 110,
+      "name": "testorama_0.1.0-alpha.3_Windows_x86_64.zip",
+      "size": 67110,
+      "content_type": "application/octet-stream",
+      "url": "https://api.github.com/repos/burgdev/testorama/releases/assets/110",
+      "browser_download_url": "https://github.com/burgdev/testorama/releases/download/v0.1.0-alpha.3/testorama_0.1.0-alpha.3_Windows_x86_64.zip"
+    },
+    {
+      "id": 111,
+      "name": "checksums.txt",
+      "size": 1234,
+      "content_type": "application/gzip",
+      "url": "https://api.github.com/repos/burgdev/testorama/releases/assets/111",
+      "browser_download_url": "https://github.com/burgdev/testorama/releases/download/v0.1.0-alpha.3/checksums.txt"
+    }
+  ]
+}

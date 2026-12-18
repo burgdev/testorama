@@ -9,10 +9,10 @@ Postgres and single sign-on for a team.
 ## Release binary
 
 Download the archive for your platform from the
-[releases page](https://github.com/burgdev/testorama/releases) (stable
-`vX.Y.Z` releases publish archives there; prereleases such as
-`v0.1.0-alpha.1` ship as tagged container images and workflow-run
-artifacts instead), unpack, and start the server:
+[releases page](https://github.com/burgdev/testorama/releases) (every
+release publishes its archives there — a prerelease as a GitHub
+prerelease, marked pre-release and never `latest` — beside its container
+images under the same tag), unpack, and start the server:
 
 ```console
 $ ./testorama serve --addr 127.0.0.1:8080

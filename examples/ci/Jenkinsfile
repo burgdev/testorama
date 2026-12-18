@@ -1,8 +1,11 @@
-// Jenkinsfile — the recipe: fetch the bash uploader by a pinned tag,
-// run the suite, upload the finished results directory in one batch (the
-// post block runs after the suite, pass or fail, so a failing suite still
-// uploads; a failing suite fails the build, and so does a failed upload).
-// The agent needs curl, zip and bash; the API key is a secret-text credential.
+// Jenkinsfile — two recipes (docs/send-results/ci.md): `upload` fetches the
+// bash uploader by a pinned tag, runs the suite, uploads the finished
+// results directory in one batch (the post block runs after the suite, pass
+// or fail, so a failing suite still uploads; a failing suite fails the
+// build, and so does a failed upload); `run` downloads the thin client from
+// the tag's GitHub prerelease and wraps the suite with `testo run`.
+// One tag, pinned once in TESTORAMA_TAG. The agent needs curl, zip and bash
+// for the uploader; the API key is a secret-text credential.
 // --8<-- [start:upload]
 pipeline {
   agent any
@@ -11,7 +14,7 @@ pipeline {
     TESTORAMA_API_KEY = credentials('testorama-api-key')
     TESTORAMA_PROJECT = 'acme'
     TESTORAMA_TESTRUN_REF = "${JOB_NAME}#${BUILD_NUMBER}"
-    TESTORAMA_TAG = 'v0.1.0-alpha.2'   // the tag the uploader is fetched from: pin it
+    TESTORAMA_TAG = 'v0.1.0-alpha.3'   // the tag the client is downloaded from: pin it
   }
   stages {
     stage('Setup') {
@@ -34,3 +37,23 @@ pipeline {
   }
 }
 // --8<-- [end:upload]
+
+// The client by tag: every prerelease is a GitHub prerelease carrying the
+// client archives. In the pipeline above, replace the Setup and Tests
+// stages with these two (and drop the post block: `testo run` finishes the
+// test run with the suite's exit code).
+// --8<-- [start:run]
+    stage('Setup') {
+      steps {
+        sh '''
+          curl -fsSL "https://github.com/burgdev/testorama/releases/download/${TESTORAMA_TAG}/testo-client_${TESTORAMA_TAG#v}_Linux_x86_64.tar.gz" | tar xz testo-client
+          chmod +x testo-client
+        '''
+      }
+    }
+    stage('Tests') {
+      steps {
+        sh './testo-client run -d allure-results -- ./gradlew test'
+      }
+    }
+// --8<-- [end:run]

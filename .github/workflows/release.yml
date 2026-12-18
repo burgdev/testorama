@@ -5,9 +5,12 @@
 #     ci (just check) → goreleaser (GitHub Release, folded-changelog notes)
 #     → docker (ghcr vX.Y.Z/X.Y/latest) → docs (Docusaurus → Pages)
 #   prerelease vX.Y.Z-rc.N / -beta.N / -alpha.N:
-#     ci (just check) → binaries on the workflow run (no GitHub Release,
-#     no X.Y/latest promotion, no docs deploy) → docker (ghcr <tag> only)
-# Edge images on main pushes come from docker.yml, not here.
+#     ci (just check) → goreleaser (a GitHub Release marked prerelease:
+#     the same archives, checksums and notes; never releases/latest; no
+#     X.Y/latest promotion, no docs deploy) → docker (ghcr <tag> only)
+# Edge images on main pushes come from docker.yml, not here. Since openspec
+# add-prerelease-client-assets (the owner's ruling of Dec 18, reversing
+# the Dec 15 "no pre release") ONE publish job serves both shapes.
 name: release
 
 permissions:
@@ -323,7 +326,7 @@ jobs:
             --leg "release-go-server-$SHARD" --log "$HOME/.tmp-ci/server-shard-$((SHARD - 1)).log"
 
   # Aggregator gate preserving `needs.ci.outputs.shape` for every
-  # downstream publishing job (goreleaser, prerelease, docker, docs).
+  # downstream publishing job (goreleaser, docker, docs).
   ci:
     name: ci
     if: always()
@@ -353,16 +356,28 @@ jobs:
             exit 1
           fi
 
-  # STABLE ONLY — binaries, archives, checksums and the GitHub Release.
+  # BOTH SHAPES — binaries, archives, checksums and the GitHub Release.
   goreleaser:
     # Binaries for linux/darwin × amd64/arm64 (+ windows/amd64), archives,
-    # checksums, GitHub Release. Prerelease tags take the `prerelease`
-    # job below instead — no GitHub Release object for rc/beta/alpha.
+    # checksums, the GitHub Release. `.goreleaser.yml`'s `prerelease: auto`
+    # marks a vX.Y.Z-<pre>.N release prerelease by the tag (never
+    # releases/latest); a stable cut's release is the full one. The publish
+    # is idempotent (openspec add-prerelease-client-assets, design §2):
+    # `scripts/verify-release.sh before-publish` deletes every DRAFT
+    # carrying the tag first — goreleaser creates the release as a draft
+    # and undrafts it only after every upload, and its by-tag lookup never
+    # answers a draft, so a failed first publish would otherwise leave a
+    # stale draft beside a second release — and leaves a published release
+    # to the replace mode (mode: replace, replace_existing_artifacts);
+    # `after-publish` then counts every release carrying the tag (drafts
+    # included: exactly one), reads the eleven assets, the checksums, the
+    # prerelease flag, the notes' header and releases/latest, and proves
+    # the documented download with no token. The old `prerelease` job and
+    # its 14-day run artifact are gone: the release is the durable copy.
     needs: ci
-    if: needs.ci.outputs.shape == 'stable'
     runs-on: ubuntu-latest
     permissions:
-      contents: write # create the GitHub Release
+      contents: write # create or update the GitHub Release, delete a stale draft
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (full history + tags: goreleaser needs them)
         with:
@@ -387,79 +402,40 @@ jobs:
           python3 scripts/changelog-prerelease.py extract
           --file CHANGELOG.md --version "${GITHUB_REF_NAME#v}"
           > release-notes.md
+      # The draft law, before any publish (round 1, D1): every draft
+      # carrying the tag is deleted and named; a published release is left
+      # to the publish's replace mode. GH_TOKEN is the job's own token on
+      # BOTH check steps (round 2, note 1): a missing one reds here, before
+      # any publish.
+      - name: Remove every draft release carrying the tag (before-publish)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/verify-release.sh before-publish
       - name: goreleaser release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >-
           goreleaser release --clean
           --release-notes release-notes.md
-
-  # PRERELEASE ONLY — build the same 5-target matrix and attach the
-  # binaries + checksums to THIS workflow run (gh run download, like the
-  # BUILD:cli PR builds). Deliberately NO GitHub Release object: the rc
-  # changelog section is the only place rc notes live, and the ghcr image
-  # vX.Y.Z-<pre>.N is the install path. No X.Y/latest promotion, no docs
-  # deploy — those belong to the stable cut.
-  prerelease:
-    needs: ci
-    if: needs.ci.outputs.shape == 'prerelease'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (full history + tags: goreleaser versions from the tag)
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: '1.27.5'
-          # zizmor cache-poisoning: this workflow publishes release
-          # artifacts — no cache a PR run could poison
-          cache: false
-      - name: Install goreleaser
-        run: >-
-          curl -fsSL
-          https://github.com/goreleaser/goreleaser/releases/download/v${GORELEASER_VERSION}/goreleaser_Linux_x86_64.tar.gz
-          | sudo tar xz -C /usr/local/bin goreleaser
-      # build (not release): binaries only, versioned from the pushed
-      # tag — `testorama --version` prints vX.Y.Z-<pre>.N
-      - name: goreleaser build (5 targets)
-        run: goreleaser build --clean
-      - name: Stage binaries + checksums
-        # Both binaries per target (fat testorama + thin testo-client).
+      # The published state, read back through the API: exactly one release
+      # for the tag (not a draft), the eleven assets by name and size, the
+      # checksums, the prerelease flag as the tag's shape says, the notes'
+      # header, never releases/latest, and the documented download.
+      - name: Verify the release (after-publish)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/verify-release.sh after-publish
+      - name: The release
         run: |
-          mkdir -p dist-cli
-          for name in testorama testo-client; do
-            find dist -type f \( -name "$name" -o -name "$name.exe" \) \
-              | while read -r bin; do
-                  dir=$(dirname "$bin")
-                  os=$(basename "$dir" | cut -d_ -f2)
-                  arch=$(basename "$dir" | cut -d_ -f3 | sed 's/_v1//')
-                  out="${name}_${os}_${arch}"
-                  case "$os" in windows) out="$out.exe" ;; esac
-                  cp "$bin" "dist-cli/$out"
-                done
-          done
-          cd dist-cli && sha256sum -- * > checksums.txt && cd ..
-          ls -l dist-cli
-      # v7.0.2 — 14 days like the BUILD:cli PR builds; the ghcr image is
-      # the durable install path if an RC outlives that
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: testorama-${{ github.ref_name }}
-          path: dist-cli/
-          retention-days: 14
-          if-no-files-found: error
-      - name: Download instructions
-        run: |
-          echo "Prerelease binaries are attached to this run:"
-          echo "  gh run download ${GITHUB_RUN_ID} \
-          -n testorama-${GITHUB_REF_NAME} -D testorama-pre"
-          echo "Image: ${REGISTRY}/${GITHUB_REPOSITORY}:${GITHUB_REF_NAME}"
+          echo "Release: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}"
+          echo "Client: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/testo-client_${GITHUB_REF_NAME#v}_Linux_x86_64.tar.gz"
+          echo "Images: ${REGISTRY}/${GITHUB_REPOSITORY}:${GITHUB_REF_NAME} (-ui, -srv, -client beside it)"
 
   docker:
-    # Multi-arch (linux/amd64+arm64) ghcr image. Stable cuts get
+    # Multi-arch (linux/amd64+arm64) ghcr images — the server, -ui, -srv
+    # and, since openspec add-prerelease-client-assets, -client (the CI job
+    # image; the emulator registered first for its one emulated step).
+    # Stable cuts get
     # vX.Y.Z + X.Y + latest; prereleases get only their vX.Y.Z-<pre>.N
     # tag (no promotion — `latest` never points at an RC).
     needs: ci
@@ -478,7 +454,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # v4.4.1 — no QEMU needed: all build stages pin --platform=$BUILDPLATFORM
+      # v4.4.0 — the emulator for the client image's ONE emulated step
+      # (its final-stage apt-get on the linux/arm64 leg); the three
+      # listener images pin every build stage to --platform=$BUILDPLATFORM
+      # and need none.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -547,6 +527,30 @@ jobs:
           push: true
           tags: ${{ steps.meta-srv.outputs.tags }}
           labels: ${{ steps.meta-srv.outputs.labels }}
+          build-args: |
+            VERSION=${{ github.ref_name }}
+
+      # Client image (ghcr.io/<repo>-client, docker/Dockerfile.client —
+      # openspec add-prerelease-client-assets): the CI job image, same tag
+      # policy as the other images — raw tag always; X.Y + latest only on
+      # stable cuts. VERSION is the tag (the binary reports it).
+      - id: meta-client
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-client
+          tags: |
+            type=raw,value=${{ github.ref_name }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ env.PROMOTE }}
+            type=raw,value=latest,enable=${{ env.PROMOTE }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: docker/Dockerfile.client
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-client.outputs.tags }}
+          labels: ${{ steps.meta-client.outputs.labels }}
           build-args: |
             VERSION=${{ github.ref_name }}
 

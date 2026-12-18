@@ -339,9 +339,27 @@ rebuild (its `labeled` event fires the workflow again).
   `GOARCH=${TARGETARCH:-amd64}`, Node builds the arch-independent SPA
   once, and `nginx -t` validates both configs natively), while the final
   distroless/nginx-unprivileged stages only pull their target-platform base and
-  `COPY` outputs (zero QEMU emulation). Job timeouts are bounded to
+  `COPY` outputs (zero QEMU emulation). The CLIENT image
+  (`docker/Dockerfile.client`, `openspec add-prerelease-client-assets`) is
+  the one exception by the owner's ruling: its Go build stage is pinned the
+  same way, but its final stage sits on Debian 13 slim and carries ONE
+  `RUN` (the tools' `apt-get install`), so the `linux/arm64` leg's install
+  executes under emulation — the repository's one emulated step (measured
+  174s on 2026-12-18; the same step native on amd64: 27s). Each job that
+  builds it registers the emulator first (`docker/setup-qemu-action`).
+  Job timeouts are bounded to
   `45m` on `docker.yml`'s `pr` check and `50m` on `docker.yml`'s `edge`
-  and `release.yml`'s `docker` push jobs.
+  and `release.yml`'s `docker` push jobs; the client image adds about
+  three minutes to each, inside their margins.
+- **The client image** (`ghcr.io/burgdev/testorama-client`, the siblings'
+  template `-ui`/`-srv`; the user's wording was `testo-client`, departed
+  from in the image's name alone — the binary inside is `testo-client`):
+  a CI JOB image with the thin client, `scripts/testo.sh` and what the
+  script needs (bash, curl, zip, the CA bundle), on Debian 13 slim by
+  digest; uid 65532, `HOME=/tmp`, `ENTRYPOINT` the binary, `CMD
+  --version`, and NO `HEALTHCHECK` (it binds no listener; GitLab's runner
+  overrides the entrypoint with `entrypoint: [""]`). Same three paths as
+  its siblings: the PR build-only check, `:edge`, the release tag.
 - **On the PR:** a build-only docker check (multi-arch, no registry
   push, no auth) — reviewers see the image build without registry
   pollution.
@@ -367,7 +385,7 @@ rebuild (its `labeled` event fires the workflow again).
   `nginx`.
 - **Base digests, and the re-pin procedure:** every final-stage base is
   pinned by its multi-arch index digest — `gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87…`
-  in `Dockerfile` and `Dockerfile.srv` (the same line in both), and
+  in `Dockerfile` and `Dockerfile.srv` (the same line in both),
   `nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b…` in
   `docker/Dockerfile.ui` (the `nginx-check` stage and the final stage
   take the same line). History, so the rule is not re-learned: the two
@@ -390,7 +408,10 @@ rebuild (its `labeled` event fires the workflow again).
   1. `docker buildx imagetools inspect <image:tag>` prints the index
      digest (`Digest:` at the top, the per-arch children below it);
   2. paste the same `image:tag@sha256:…` into every Dockerfile that
-     names the base (both server files; both UI stages);
+     names the base (both server files; both UI stages; the client's final
+     stage — `debian:13-slim@sha256:8aa5a7bf…` since
+     `openspec add-prerelease-client-assets`, the owner's standing base
+     for the repository's server images);
   3. rebuild the images and read the count:
      `trivy image --scanners vuln --pkg-types os --platform linux/amd64 <image>`
      (and `linux/arm64`, and the base by its digest) — zero OS
@@ -402,9 +423,11 @@ rebuild (its `labeled` event fires the workflow again).
      the base), which the zero-`RUN` final stage cannot `apk upgrade`
      away, so the pin is re-resolved instead.
   Dependabot's docker ecosystem watches `/` (the two server Dockerfiles)
-  and `/docker` (`docker/Dockerfile.ui`); a bump — Dependabot's PR or a
+  and `/docker` (`docker/Dockerfile.ui`, `docker/Dockerfile.client`); a
+  bump — Dependabot's PR or a
   re-pin by hand — takes this procedure, its step 3 read before merge.
-- **The in-image health checks** (`HEALTHCHECK` in all three
+- **The in-image health checks** (`HEALTHCHECK` in the three listener
+  Dockerfiles; the client image carries none — it binds no listener:
   Dockerfiles; `docker run`, Compose and Swarm run it — Kubernetes
   ignores it and uses its own probes):
   `--interval=30s --timeout=5s --start-period=10s --start-interval=1s --retries=3`.
@@ -425,7 +448,7 @@ rebuild (its `labeled` event fires the workflow again).
   (both nginx variants; the body must read `ok`, so a missing location
   cannot hide behind the SPA fallback). Liveness only: `/readyz` is the
   platform's readiness probe. Change the cadence in the three
-  Dockerfiles together.
+  listener Dockerfiles together.
 
 ### `BUILD:cli` — binary snapshot builds
 
@@ -456,7 +479,7 @@ release: v0.0.0 → v0.1.0 — regenerating CHANGELOG.md + changelogs/
 release: v0.1.0 committed and tagged (NOT pushed). Next steps:
   1. review:    git show v0.1.0
   2. publish:   git push origin main v0.1.0
-  3. CI:        release.yml builds binaries + ghcr image + GitHub Release + docs
+  3. CI:        release.yml builds binaries + ghcr images (server, UI, client) + GitHub Release + docs
 ```
 
 What it does:
@@ -507,21 +530,32 @@ $ just release minor               # the stable cut: v0.2.0 (folds the RCs)
 
 ### What a prerelease publishes — and deliberately does not
 
+Since `openspec add-prerelease-client-assets` (the owner's ruling of Dec
+18, reversing the Dec 15 "no pre release"): a prerelease IS a GitHub
+Release, marked prerelease.
+
 | | stable `vX.Y.Z` | prerelease `vX.Y.Z-<pre>.N` |
 | --- | --- | --- |
-| Binaries | GitHub Release assets | run artifacts only (`gh run download <run> -n testorama-<tag>`) |
+| Binaries | GitHub Release assets | GitHub prerelease assets — the same archives, `checksums.txt` and notes as a stable cut |
 | ghcr image | `vX.Y.Z`, `X.Y`, `latest` | `vX.Y.Z-<pre>.N` only — **no promotion**: `latest` never points at an RC |
-| GitHub Release | yes (notes = the folded changelog section) | **none** — no release object for prereleases |
+| GitHub Release | yes (notes = the folded changelog section) | yes, marked `prerelease` (notes = the prerelease's folded section); never `releases/latest` |
 | Docs deploy | yes | no (prereleases don't churn the public site) |
 
-Why no GitHub Release object: an RC's release *notes* would duplicate
-the changelog section (transient by design — it disappears in the fold
-below), and a Release object would immediately invite `latest`-style
-pointers at a disposable build. Instead the binaries live on the CI run
-(14-day retention, like the `BUILD:cli` PR builds) and the ghcr image
-is the durable install path — `docker run ghcr.io/burgdev/testorama:vX.Y.Z-rc.N`.
-Everything about an RC is findable from the tag and the run; nothing
-needs cleanup at the stable cut.
+Why a release object now: the alpha.3 report asked for it — a CI recipe
+needs a URL a plain curl can fetch a client from, and a 14-day run
+artifact is no install path. The object is marked prerelease, so GitHub
+never answers it as `releases/latest` (that redirect resolves to the
+latest full release only) and the docs' recipes pin the tag. The
+publish is idempotent: before `goreleaser release`,
+`scripts/verify-release.sh before-publish` deletes every draft carrying
+the tag (a first publish that failed midway leaves one — the release is
+created as a draft and undrafted only after every upload — and so does a
+tag deleted and pushed again), a published release is left to
+goreleaser's replace mode (`mode: replace`, `replace_existing_artifacts`),
+and after it `after-publish` counts every release carrying the tag,
+drafts included (exactly one, not a draft; the eleven assets by name;
+the checksums; the prerelease flag; never `latest`; the documented
+download works). Everything about an RC is findable from the tag.
 
 ### Changelog lifecycle: transient sections, fold on stable
 
@@ -529,8 +563,8 @@ Each prerelease gets **its own changelog section** — `## [X.Y.Z-rc.N] -
 date`, diffing against the previous prerelease of the same version —
 with an auto-note directly under the header:
 
-> Pre-release (rc) — not the stable cut; artifacts on the CI run,
-> image tagged vX.Y.Z-rc.N
+> Pre-release (rc) — not the stable cut; the client's archives on the
+> GitHub prerelease vX.Y.Z-rc.N, images tagged vX.Y.Z-rc.N
 
 So RC reviewers see exactly what changed between RCs; nothing is
 overwritten. Because `just release` re-renders the changelog from tags
@@ -560,9 +594,8 @@ and the jobs split accordingly:
 | Job | stable `vX.Y.Z` | prerelease `vX.Y.Z-<pre>.N` |
 | --- | --- | --- |
 | `tag-guard` → `ci` | `tag-guard` enforces strict `vX.Y.Z` or `vX.Y.Z-(rc\|beta\|alpha).N` (rejecting `v1.2.3-weird` immediately) and reads `scripts/test-heavy.txt`; parallel sharded Tier-2 legs (`ci-checks` + `_web-vitest`, 6 `go-sweep` shards, `go-heavy`, 4 `go-server` shards at `RACE_P=1 RACE_SLOTS=1`, caching off) converge in `ci`, which exports `shape` as the gate for everything below | same |
-| `goreleaser` | Binaries for linux/darwin × amd64/arm64 + windows/amd64 (`tar.gz`, `zip` on windows), `checksums.txt`, and the GitHub Release whose notes are the folded changelog section of `CHANGELOG.md` | — (the `prerelease` job runs instead) |
-| `prerelease` | — | `goreleaser build` of the same 5 targets + `checksums.txt` uploaded to the run as `testorama-<tag>` (14-day retention) — **no GitHub Release object** |
-| `docker` | Multi-arch ghcr.io image tagged `vX.Y.Z`, `X.Y`, `latest` (version injected via `--build-arg`, `testo` symlink included) | ghcr.io image tagged `vX.Y.Z-<pre>.N` only — no `X.Y`/`latest` promotion |
+| `goreleaser` | In order: the notes (`changelog-prerelease.py extract`), `scripts/verify-release.sh before-publish`, `goreleaser release` (binaries for linux/darwin × amd64/arm64 + windows/amd64 as `tar.gz`/`zip`, `checksums.txt`, the GitHub Release whose notes are the folded section of `CHANGELOG.md`), `scripts/verify-release.sh after-publish`; `contents: write` on the job alone | the same four steps; goreleaser's `prerelease: auto` marks the release by the tag (the old `prerelease` job and its 14-day run artifact are gone) |
+| `docker` | Multi-arch ghcr.io images tagged `vX.Y.Z`, `X.Y`, `latest` (the server, `-ui`, `-srv`, `-client`; the version injected via `--build-arg`; the emulator registered for the client image's install) | the same images tagged `vX.Y.Z-<pre>.N` only — no `X.Y`/`latest` promotion |
 | `docs` | Docusaurus site → GitHub Pages (own job, pages-scoped permissions) | — (no docs churn on prereleases) |
 
 Every push to `main` **whose merged PR carried `BUILD:docker`**
