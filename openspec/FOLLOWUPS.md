@@ -39665,3 +39665,20 @@ the job and the local proof); (4) the job runs on every pull request and every p
 filter (the class was admitted through a path nobody expected). The landing order: the blockers' cure first, the job second (green on
 `main` by construction). THE FOUR ROUND-1 REVIEWS open on GLM-5.4, each verifying by its own runs (the P0 reviewer re-runs the red and
 the cure on a Postgres of its own).
+
+## Beat (18:57, Dec 18): SPEC REVIEW round 1 of `fix-alpha3-key-and-error-contract`: FIX-FIRST (five defects, six folds); the fix round to the author (A7); round 2 to follow on GLM-5.3 (A6)
+
+THE RECORD `spec-review-fix-alpha3-key-and-error-contract.round1-prereview-glm54.md`: the gates re-run green (validate, the assembler with
+0 lost words, the design at 246 lines, the vocabulary, the typos at the recorded count, no line-number citations); both probes
+reproduced from the reviewer's own scratch; the journey battery names no cell of the old grammar. THE DEFECTS: D1 the `web-ui-shell`
+delta states a law for EVERY list-level failure while the change moves only the two projects-list states (twelve other `TorErrorState`
+hosts would violate it on landing): narrow the sentence or queue the followers; D2 three cells of the copy table unpinned (the
+proxy-502 fallback hint, the `unknown` kind's no-hint, the id-over-guidance precedence); D3 the api-platform delta binds three writers
+of the sentence and the pins cover two (the ingest writer unpinned); D4 the evidence pair covers one of three surfaces (no rig exists
+this train: a lane manifest is owed); D5 the sunset date lawful under the alpha amendment (the owner's ruling of Dec 2) with its WHY
+unrecorded. THE FOLDS F1 to F6 with exact text (the P0-lane justification overclaims; a `DESIGN.md` mis-citation; the queued removal
+forgets the CLI's reader; two task lines; "nothing else puts a field beside data" is false: metadata does, only the SECRET is unique).
+THE FIVE RULINGS judged: the PAT lockstep right; the dated removal lawful; the sentence read now with the wire field queued, right
+with the reason corrected; the copy by kind complete in its sentences; the id shown whole as sent is no ULID-law violation (a log key,
+not an entity). THE ZONE: no collision with the three sibling lanes. THE FIX ROUND goes to the author (A7): D1 to D5 cured and F1 to
+F6 applied as written; round 2 on GLM-5.3 is APPROVED or APPROVED-WITH-FOLDS (A5).
