@@ -929,7 +929,7 @@ func apiRoutes() []apiRoute {
 		// settings:read/write, audit:read, config:read/write); the middleware
 		// resolves (principal, project, action) for these like every route.
 		{Method: "POST", Path: "/api/v1/admin/keys", Summary: "Create an API key",
-			Desc: "Create an API key (scopes, projects, pinned API version; the plaintext token returns exactly once)",
+			Desc: "Create an API key (scopes, projects, pinned API version; the plaintext token returns exactly once, as data.token — the top-level token is the same value, deprecated)",
 			Tags: admin, BodyRef: "KeyCreate", RespRef: "KeyCreated", Status: 201},
 		{Method: "GET", Path: "/api/v1/admin/keys", Summary: "List API keys",
 			Desc: "List API keys (no hashes, no tokens)", Tags: admin, RespRef: "KeyList"},
@@ -1076,7 +1076,7 @@ func apiRoutes() []apiRoute {
 			Desc: "Change own password (current password required; every OTHER session is revoked)",
 			Tags: []string{"users"}, BodyRef: "PasswordChange", NoBody: true, Status: 204},
 		{Method: "POST", Path: "/api/v1/me/tokens", Summary: "Create a personal token",
-			Desc: "Mint a personal access token (an API key capped at YOUR effective scopes at mint — excess scopes refuse 400 naming the scope; omitted scopes = exactly-as-capable-as-me across the token's projects; the token returns exactly once)",
+			Desc: "Mint a personal access token (an API key capped at YOUR effective scopes at mint — excess scopes refuse 400 naming the scope; omitted scopes = exactly-as-capable-as-me across the token's projects; the token returns exactly once, as data.token — the top-level token is the same value, deprecated)",
 			Tags: []string{"users"}, BodyRef: "PATCreate", RespRef: "KeyCreated", Status: 201},
 		{Method: "GET", Path: "/api/v1/me/tokens", Summary: "List my personal tokens",
 			Desc: "Own personal tokens (name, scopes, created, last-used — never the key material)",
@@ -1568,6 +1568,18 @@ func obj(desc string, props map[string]any, required ...string) map[string]any {
 }
 
 func str(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
+
+// deprecatedStr is str() with the Schema Object's own `deprecated` flag.
+// The emitter already writes that flag at the OPERATION level (apiRoute's
+// Deprecated); a response FIELD carries it the same way — the mint
+// answer's top-level `token` (fix-alpha3-key-and-error-contract), kept
+// for older clients until its dated removal and marked so a reader's
+// tooling sees it.
+func deprecatedStr(desc string) map[string]any {
+	m := str(desc)
+	m["deprecated"] = true
+	return m
+}
 
 func boolean(desc string) map[string]any {
 	return map[string]any{"type": "boolean", "description": desc}
@@ -2631,8 +2643,17 @@ func buildSchemas() map[string]any {
 			"pinned_api_version": str("pin this key to an API version (resolution: header > key pin > default > latest)"),
 			"expires_at":         str("RFC3339 expiry; empty = no expiry"),
 		}, "name"),
-		"KeyCreated": obj("Created key — token exists exactly once, in this response", map[string]any{
-			"data": ref("KeyView"), "token": str("tor_… plaintext, shown once; store it now"),
+		"KeyCreated": obj("Created key — the token exists exactly once, in this response: under data as data.token (read it), and at the top level for older clients (deprecated, the same value)", map[string]any{
+			// `data` is the KeyView record with the one-time token beside it
+			// (allOf: the precedent is HistoryList's ResultItem + HistoryItem):
+			// the wire answers the record's fields and `token` in one object.
+			"data": map[string]any{"allOf": []any{
+				ref("KeyView"),
+				obj("The created key plus its one-time token", map[string]any{
+					"token": str("tor_… plaintext, shown once; store it now — the same value as the top-level token; read data.token"),
+				}, "token"),
+			}},
+			"token": deprecatedStr("DEPRECATED since v0.1.0-alpha.3 — the same value as data.token, kept for older clients and removed in the first release cut on or after 2027-02-15; read data.token"),
 		}),
 		"KeyView": obj("API key (never the hash, never the token)", map[string]any{
 			"id": str(""), "name": str(""), "prefix": str("display hint tor_xxxx"),

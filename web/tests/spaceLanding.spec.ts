@@ -179,3 +179,53 @@ describe('SpaceView (space landing page)', () => {
     expect(pushMock).toHaveBeenCalledWith({ name: 'dashboard' })
   })
 })
+
+// --- the error state's copy by failure kind (fix-alpha3-key-and-error-contract, P9) ---
+// The space landing wore the same literal hint as the projects list; the
+// copy is derived from the thrown value now (`useProjectsStore.errorCopy`
+// through `loadFailureCopy`). The api module is this spec's stub, so the
+// thrown values are duck-typed ({ status, code, message, guidance }).
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+
+const REACHABILITY_HINT = 'Check the server is reachable and your API key is valid (Settings).'
+const SENTENCE = 'internal error; quote correlation id 4895250ed57b when reporting this'
+
+function apiError(status: number, code: string, message: string, guidance?: string): Error {
+  return Object.assign(new Error(message), { status, code, guidance })
+}
+
+describe('SpaceView: the error state\'s copy by failure kind', () => {
+  it('P9: a 500 on the listing reads "server error (500)" with the correlation id whole and the quote hint, and no API key hint', async () => {
+    apiMock.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/projects') throw apiError(500, 'internal', SENTENCE)
+      throw new Error(`unexpected api call ${url}`)
+    })
+    const w = mount(SpaceView)
+    await flushPromises()
+    const state = w.findComponent(TorErrorState)
+    expect(state.exists(), 'the error state').toBe(true)
+    expect(state.props('message')).toBe('Projects unavailable: server error (500)')
+    expect(state.props('correlationId')).toBe('4895250ed57b')
+    expect(state.props('guidance')).toBe('Quote the correlation id when reporting this.')
+    const alert = w.get('[role="alert"]')
+    expect(alert.text()).not.toContain('API key')
+    expect(alert.get('code.state-id').text()).toBe('4895250ed57b')
+  })
+
+  it('P9: a 403 and a network failure keep the reachability hint; no id line', async () => {
+    for (const err of [apiError(403, 'forbidden', 'missing scope read:*'), apiError(0, 'network', 'Testorama is unreachable')]) {
+      apiMock.mockImplementation(async (url: string) => {
+        if (url === '/api/v1/projects') throw err
+        throw new Error(`unexpected api call ${url}`)
+      })
+      const w = mount(SpaceView)
+      await flushPromises()
+      const state = w.findComponent(TorErrorState)
+      expect(state.exists(), `${err.message}: the error state`).toBe(true)
+      expect(state.props('guidance'), err.message).toBe(REACHABILITY_HINT)
+      expect(state.props('correlationId'), err.message).toBeUndefined()
+      expect(w.find('code.state-id').exists()).toBe(false)
+      w.unmount()
+    }
+  })
+})

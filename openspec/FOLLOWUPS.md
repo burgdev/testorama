@@ -39919,3 +39919,65 @@ by the master by exact replacement (`folds-key-error-cr.py`), every proof grep h
 clean; the envelope pin green after the comment fold. THE TIP `f1bf06f64f2cece719777f2df9f817e244605142`; PR #38 \"Answer a minted
 key under data and show server errors with their correlation id\" opened with `type:bug` and `BUILD:docker`, mergeable. QUEUED: the
 micro that `Create` returns its record with the prefix; N1 of the P0 review (the team setup page's loopback example).
+
+## Beat (20:42, Dec 18): `add-ci-pg-s3-e2e` IMPLEMENTED AND PINNED AT `fe65887ee9779b960a42f285aa2e23e392533a57` (the lane's commit with `main` merged in); THE PROOF BOTH WAYS; the code review open
+
+THE HANDOFF (`ci-e2e-logs/`): the script `scripts/ci/e2e-pg-s3.sh` with its fixture (own containers on 8951 to 8953 asserted free;
+Postgres `17-alpine` at a digest with `--locale=C --encoding=UTF8`, its collation asserted `C|C|UTF8`; Garage `v2.6.0` at a digest with
+a per-run 64-hex RPC secret; the server by job control, its exe and listener checked, stopped by its recorded pid; three keys; two
+`testo.sh` uploads; tus through the product client; ten reads: 2xx with the UI's `read:*` key, exactly 403 with the write-only key;
+the attachment's sha256; `panic serving` zero; the cleanup by name): nine seconds with warm images. THE PROOF: against `main` as it
+was (`a65e02b2`) rc 1 with TWELVE assertions, both P0 defects in one log (the project list and detail answering 500 with SQLSTATE
+42803 in the server log; the three upload legs dying with six `panic serving` lines); against the cured tip rc 0 end to end, the
+banner's `base_url=` admitted. THE SCRIPT MUTANTS M-S1 to M-S7 each red (a stray listener refused; the locale dropped; a wider-scope
+key; an empty token; the tus threshold; a stray panic line; a committed secret found by gitleaks where the real files are clean).
+THE GUARD `scripts/ci/pg-skip-guard.sh` with its committed pin `cmd/devtool/pg_skip_guard_test.go` (ok at `-race`): the gated tests
+by closure to a fixed point (seven in `internal/server`); the expectations computed as the spec rules; five guard mutants each red on
+its named case. THE STORAGE MOVE: the conformance suite on Garage (`TestS3ConformanceGarage`, 13 s; a key failure `t.Fatalf`, never a
+skip), the MinIO file removed. THE WORKFLOWS: the job with `defaults: run: shell: bash`, `TMPDIR: ${{ runner.temp }}`,
+`timeout-minutes: 15`, wired into the fast path's outputs; the three Go legs with `GOFLAGS=-v`, the default shell and the guard, in
+BOTH workflows; R14's mutant (the default shell: a red leg exits 0; `shell: bash`: 1). `dev lint` twice (the first refused by another
+lane's lock; the second with one finding in its own test, cured and re-linted); no pixel. THE MASTER's COMMIT on the lane's branch
+(twelve files: nine added, one deleted, two modified; no literal secret; gofmt clean), `main` `93b8155a` merged in (the cure on the
+tree; the job and script unchanged by the merge), pushed. THE CODE REVIEW open on GLM-5.4 (it runs the script and the guard itself).
+
+## Beat (21:13, Dec 18): LANDED: `fix-alpha3-key-and-error-contract` AS PR #38, merge commit `73a7312d` (the train's second landing; its focused cells green on the merge commit); THE CI JOB's CODE REVIEW IS FIX-FIRST (three defects, one blocking, proven by removal); THE SINGLE SIGN-ON LANE's ZONE corrected by one file
+
+THE MERGE of PR #38: every workflow's latest run green on the head `f1bf06f6`; merged with the head pinned. THE COMMITTED-TREE CHECK on a
+clone at `73a7312d`: the four envelope pins, the three contract pins (one leg per writer of the correlation sentence), the OpenAPI
+golden and docs-match pins all PASS; the web specs by file green (`errorText` 31, the primitive 5, the anatomy 11, the landing 10,
+the design-system law 105 with its one recorded skip, the glyph law 19); the token lint OK. `main` NOW ANSWERS a minted key under
+`data` with its token, and reads a failure by its kind with the correlation id and no key hint on a 5xx. THE CI JOB's CODE REVIEW
+(`code-review-add-ci-pg-s3-e2e.prereview-glm54.md`): the guard's pin, the Garage suite and the script green in the reviewer's scratch,
+nine mutants red as named; then FIX-FIRST: D1 BLOCKING, proven by removal: the guard's reader takes the pin's SYNTHETIC Go sources
+(column-zero lines inside raw strings) for real functions, so on a real checkout `cmd/devtool` reports gated tests, sweep shard 5 is
+expected to start a container and the change's OWN run would be red (the reviewer's cheap cure desynchronised on three packages:
+not to be shipped); D2 the guard reads ONE line of a newline-separated package list, so five of six sweep legs evaluate their first
+package only and pass on nothing; D3 the tus attachment is never read back; F1 three comment lines; a red lint artifact with no
+re-lint log. THE FIX ROUND is with the author (the fixtures into a temporary directory and a self-case on the real checkout; the
+whole list read; the attachment read back; new mutants for each). THE SINGLE SIGN-ON LANE stopped at the one out-of-zone step as the
+law asks: the six keys' file spelling reaches the running configuration only through `internal/config/file.go`, omitted from the zone
+map and owned by no sibling: THE MASTER RULED it into the zone (a zone-map correction for the feature's own plumbing, never a scope
+growth), with a mutant for the overlay; the lane resumed. EVERYTHING ELSE of that change is complete: 42 of 42 mutants red, the
+migration and its sqlc, the transaction under the governance lock, the callback in the specified order, the docs and the strict docs
+build, no pixel.
+
+## Beat (21:23, Dec 18): THE SINGLE SIGN-ON CHANGE IMPLEMENTED AND PINNED AT `c21be6cd5911c82c6b3d699fdc53631a4b67c21d` (the lane's commit with `main` merged in); 43 of 43 mutants red; THE CODE REVIEW open; TWO NEW SPEC LANES (the docs micro with nine items; the release assets)
+
+THE HANDOFF (`oidc-jit-logs/record.impl-pass.md`): six keys on the config mirror, the key set and the file shapes, validated before the
+merged validation's early return; `SchemaMinor` 8 with the snapshots regenerated; the export law per surface; the migration `00062`
+(two columns) with `sqlc`; `CreateUserFromOIDC` (never bootstraps, no password, no admin flag, no empty e-mail, the 128-rune cut);
+`ApplyOIDCOrgRole` (the design's rows in order, ONE transaction under the governance lock, the hook); the seam `SetOrgMembership` now
+shares; the callback in the specified order with the policy on the OIDC config and `server.go` untouched; the reason slug on the
+refusal's row; the docs with the Zitadel walkthrough and the strict docs build green; the login page's sentence deferred by the
+master's ruling: NO pixel. THE ZONE CORRECTION (`internal/config/file.go`, ruled in by the master): the overlay applied; its pin
+`TestOIDCProvisioningTOMLFileSpelling` green on all three legs; its mutant M18c red on the file leg and green on the env leg in one
+run; the whole configuration package green; `dev lint` ran FOUR times in all (the lane says so; the last two scoped runs at 0 issues).
+THE MASTER's COMMIT (33 files), `main` `2095ffa2` merged in cleanly (both landings of the train on the tree), the build green, the
+auth, config and server OIDC pins green on the merged tip; pushed; THE CODE REVIEW open on GLM-5.4 with a security reviewer's brief.
+TWO SPEC LANES opened (the train's third wave, A14's four in flight): `fix-micro-2026-12-18-docs` with NINE items (the recipe by tag,
+the quick-start pin, the README's ports, real upgrade tags, the Prometheus scrape with a ServiceMonitor and alerts on real metric
+names, the "tracks main" line, a Kubernetes page whose replica statement must be true to the code with citations, the dual-stack
+banner example, the key-and-error docs line) and `add-prerelease-client-assets` (the GitHub prerelease marked as such with the client
+archives per alpha tag, REVERSING the owner's Dec 15 word as the master reads the Dec 18 word; a client image as a fourth image
+scanned by the nightly; the docs recipes; landing AFTER the docs micro on the shared pages). The demo rebuilt from `2095ffa2`.
