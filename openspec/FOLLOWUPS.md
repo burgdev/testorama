@@ -39705,3 +39705,18 @@ account's role until an admin clears the mark; every transition audited); (2) th
 was turned on is LOG-ONLY by default (an audit row names what would change; a key applies it), while accounts the JIT created follow
 the map at once; (3) the required-claim gate does not revoke live sessions (as specified; queued); (4) an ABSENT claim never changes
 a role (an audit row names it); only an explicitly EMPTY list maps to the default role.
+
+## Beat (19:03, Dec 18): SPEC REVIEW round 1 of `fix-pg-s3-blockers`: FIX-FIRST (four defects, three folds); THE RED AND BOTH CURES REPRODUCED BY THE REVIEWER, the second defect proven on its own run; the fix round to the author
+
+THE RECORD `spec-review-fix-pg-s3-blockers.round1-prereview-glm54.md`: the seven gates re-run green in the reviewer's own scratch
+(both negative controls of the assembler red as owed; the design at 303 lines). THE RED PROOF REPRODUCED: the unmodified query RED
+with the report's SQLSTATE 42803 after the leg's own C-collation assertion; the listing cured and the single-project read left loose
+RED at that read (the run the author's logs lacked: the second defect is real and the pin covers it); both cured GREEN with the
+Postgres leg shown PASSING, not skipped, beside both SQLite pins. THE AUDIT HOLDS: the reviewer's own enumeration found the same 16
+files, 36 statements and 2 defects, and every OK row read against the code. THE DEFECTS: D1 the disk-checker law covers both serves
+alike but the pin covers the wiring function alone: nothing reds if the cure is half-applied at either CALL SITE (nothing in the tree
+boots the server under `s3://` before the CI job lands): a scenario and a mutant at the call sites owed (a logic change); D2 a task's
+test focus matches ZERO tests (a vacuous green): the pin's real name given; D3 a task says the devtool build proves both binaries: it
+builds one, the serverless flavor is a separate recipe; D4 the landing-order answer: the committed-tree cell must be a PASS (a skip is
+no proof); F1 to F3 with exact text. THE ZONE: no collision with the three sibling lanes. THE FIX ROUND to the author (A7); round 2 on
+GLM-5.3 (A19 reserves Claude; A6's opus for a logic change yields to it: the train's batched confirmation covers the logic).
