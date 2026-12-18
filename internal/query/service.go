@@ -2092,7 +2092,7 @@ func (s *Service) Projects(ctx context.Context, org, q string) ([]ProjectItem, *
 	default:
 		sqlStr += " WHERE p.kind = 'real'"
 	}
-	sqlStr += ` GROUP BY p.id
+	sqlStr += ` GROUP BY p.id, sp.id
 		ORDER BY CASE WHEN p.space_id IS NULL THEN 1 ELSE 0 END,
 		COALESCE(sp.position, 0), COALESCE(sp.name, ''), p.id`
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(sqlStr), args...)
@@ -2136,7 +2136,7 @@ func (s *Service) GetProject(ctx context.Context, org, project string) (*Project
 		LEFT JOIN testruns l ON l.project_id = p.id
 		LEFT JOIN spaces sp ON sp.id = p.space_id
 		WHERE p.kind = 'real' AND p.org_id = ? AND p.id = ?
-		GROUP BY p.id`), org, project).
+		GROUP BY p.id, sp.id`), org, project).
 		Scan(&it.ID, &it.Name, &it.Description, &it.CreatedAt, &it.TestRuns, &last, &it.SpaceID, &it.SpaceName)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, notFound("project", project)

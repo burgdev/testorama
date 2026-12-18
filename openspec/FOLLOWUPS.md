@@ -39602,3 +39602,320 @@ repository under `deploy/helm/` or a chart repository; versioned with the images
 line Opus asked for), the two spec lanes (JIT provisioning; the repository link), and the re-triage shutdown gap's spec: all on GLM-5.4
 when the pool resets at 18:20:27 CET (four lanes, four changes in flight: A14's cap). THE OWNER decides: the Helm chart's home; the
 default role and the group-to-role map for new SSO accounts (at the spec review).
+
+## Beat (17:54, Dec 18): THE USER's DETAILED alpha.3 REPORT (P0 blockers on Postgres plus S3, the missing CI combination, four P1 items, six P2 items) AND THE FOUR LANES IT OPENS AT THE POOL's RESET; THE OWNER: "Make sure to implement all this. Run multiple lanes if possible .."
+
+THE OWNER FORWARDED a second, detailed report on `v0.1.0-alpha.2` (kept verbatim for the lanes in the git-ignored
+`_work/briefs/user-report-alpha3-1218.md`; the deployment's hostnames stay out of this public ledger): a Kubernetes deployment on
+Postgres (C collation) with S3 (path style), OIDC and `TESTORAMA_AUTH=keys`, "can't be used: the project list fails and every upload
+crashes". THE OWNER's WORDS: "Make sure to implement all this. Run multiple lanes if possible .."; earlier the same day: "User oidc
+create issue is highers prio. If it is landed create a new alpha release build ..". TRIAGED AGAINST THE TREE, every claim TRUE: P0-1
+`(*Service).Projects` selects and orders by `spaces` columns with `GROUP BY p.id` only (`internal/query/service.go`): SQLite accepts,
+Postgres refuses (SQLSTATE 42803); three suspects in `internal/query/virtual.go`. P0-2 `internal/commands/full/serve.go` passes a nil
+`*ops.Checker` POINTER in the `Disk` INTERFACE: not nil, so the upload dereferences it (a panic with S3 storage). P0-3 CI has NO
+Postgres service: the twelve Postgres suites run on testcontainers and skip loudly without Docker, so no merge request is guarded by
+them, and no job runs Postgres with S3. P1-4 the single sign-on design the user proposes (opt-in auto-create from a verified e-mail,
+login from `preferred_username`, display name from `name`; a roles claim of strings; an org-role map with globs, first match wins, a
+default role; roles re-applied at every login; an optional required claim). P1-5 the GitLab recipe resolves `releases/latest` (no
+release objects exist: the owner's ruling of Dec 15); the user asks for a GitHub prerelease with the client assets per alpha tag, the
+docs pinned by tag, and a client image. P1-6 `handleKeyCreate` answers `token` at the top level beside `data`
+(`internal/server/routes_admin.go`). P1-7 the views' failure copy (`DashboardView`, `SpaceView`) names the API key on a 5xx. P2-8 a
+project's repository setting; P2-9 projects as config; P2-10 the startup log prints a loopback regardless of the bind; P2-11 the docs
+(README port, upgrade tags, a Kubernetes page, the replica statement); P2-12 the scrape and alerts; P2-13 a chart or a Kustomize base.
+THE FOUR CHANGES OPENED (A14's four in flight; four lanes on GLM-5.4 at the reset, each writing its SPEC first and parking for its
+review; the implementation pass follows in the same clone under A7): `fix-pg-s3-blockers` (P0-1, P0-2 and P2-10, the same file's
+startup line: one spec, a section per item); `add-ci-pg-s3-e2e` (P0-3: the job with Postgres in C collation and a path-style S3, the
+script that fails on any 5xx and on `panic serving`, the Postgres suites per merge request with a skip guard; it owns `ci.yaml` until
+it lands; it lands AFTER the blockers' cure); `add-oidc-jit-provisioning` (P1-4 with the user's keys; the owner's top priority; the
+security design to opus); `fix-alpha3-key-and-error-contract` (P1-6 and P1-7, one spec with two sections; a pixel moves, so the UI
+review is owed). QUEUED BEHIND THEM (A14): the docs micro `fix-micro-2026-12-18-docs` (the recipe by tag, the quick-start pin, the
+README's ports, real upgrade tags, the scrape, the "tracks main" line, and now the Kubernetes page, the replica statement and the
+alerts); `add-prerelease-client-assets` (P1-5's release parts); then P2-8, P2-9, P2-13 and the earlier queue. A RULING NAMED: the
+report's "GitHub prerelease with the client assets" for every alpha tag REVERSES the owner's Dec 15 word ("3. No pre release"):
+the master reads the owner's "implement all this" as the newer ruling, prepares that change, and lands it before the cut unless the
+owner stops it; the docs pin the tag either way (`releases/latest` never resolves to a prerelease). THE alpha.3 DEFINITION OF DONE as
+the report states it: P0-1 to P0-3 fixed and the new job green; P1-4 to P1-7 done or postponed in the changelog; the changelog entry,
+the tag, the three images, the client assets.
+
+## Beat (18:56, Dec 18): FOUR SPECS WRITTEN IN ONE POOL WINDOW (the alpha.3 train's first half): each with its audit; THE CI SPEC CORRECTS THE REPORT's PREMISE; THE MASTER's FOUR RULINGS on it; the four round-1 reviews open
+
+THE FOUR SPEC PASSES (each parked, uncommitted in its clone, the author awaiting the verdict under A7): `fix-pg-s3-blockers` (the
+design's audit of 36 GROUP BY statements in 16 files finds TWO defects: the report's `(*query.Service).Projects` AND
+`(*query.Service).GetProject`, the single-project read with the same join; the three `virtual.go` suspects are plain LEFT JOINs, not
+the class; the option-field audit finds the typed-nil shape at BOTH wiring sites, `internal/commands/full/serve.go` and
+`cmd/testorama-srv/serve.go`, the `Dockerfile.srv` build; the red PROVEN: a Postgres leg on a cluster whose `datcollate` the test
+asserts to be C fails with SQLSTATE 42803 on the unmodified query and passes with the cure; the probe's edit reverted byte for byte).
+`add-ci-pg-s3-e2e`: THE PREMISE CORRECTED: the Postgres suites DO run on every pull request and push (27 container-start sites across
+10 packages, testcontainers on the runner's Docker: a green run's log shows `postgres:17-alpine` started); the real defects: every
+site turns ANY container error into `t.Skipf`, the recipes run without `-v` or `-json`, and NO gate counts a skip, so a dead image
+passes as green; `minio/minio:latest` is gone from Docker Hub (404): the repository's only S3 test can only skip today; nothing ever
+runs `serve` with S3. The image by evidence: Garage `dxflrs/garage:v2.6.0` (pulled in 4 s, up in 5 s from a twelve-line config);
+Postgres `17-alpine` with `POSTGRES_INITDB_ARGS=--locale=C --encoding=UTF8` measured `datcollate=C`. BOTH P0s REPRODUCED on `main`
+against that pair (the project list's 500 with SQLSTATE 42803; the upload's `http: panic serving`). `add-oidc-jit-provisioning`
+(843 lines; deltas under `auth-tenancy`, `config` and `mcp`; twelve rulings where the report was silent, two for the owner: a per-account
+record of what the map last applied (`users.oidc_applied_role`, a migration, `SchemaMinor` 7 to 8) against a stateless rule that would
+undo an admin's demotion; the take-over of hand-made accounts at their first sign-in after the map is on; and a finding while reading:
+a DISABLED bound account appears to get a session at the callback today, under verification). `fix-alpha3-key-and-error-contract`
+(deltas under five capabilities; the correlation id read from the shared sentence and pinned at both ends; the top-level `token`
+deprecated with a dated removal; the journey battery names none of the old grammar). THE MASTER's FOUR RULINGS on the CI spec's
+questions: (1) the S3 test's move from the dead MinIO image to Garage is ABSORBED into the change (the zone gains that one test file;
+the guard lands in the same change, so no day is red); (2) `release.yml`'s copies of the three Go legs get the same three-line guard (a
+release may not pass on skips either; no other change owns that file today); (3) the script owns its containers (one code path for
+the job and the local proof); (4) the job runs on every pull request and every push to `main`, behind the fast path, with NO path
+filter (the class was admitted through a path nobody expected). The landing order: the blockers' cure first, the job second (green on
+`main` by construction). THE FOUR ROUND-1 REVIEWS open on GLM-5.4, each verifying by its own runs (the P0 reviewer re-runs the red and
+the cure on a Postgres of its own).
+
+## Beat (18:57, Dec 18): SPEC REVIEW round 1 of `fix-alpha3-key-and-error-contract`: FIX-FIRST (five defects, six folds); the fix round to the author (A7); round 2 to follow on GLM-5.3 (A6)
+
+THE RECORD `spec-review-fix-alpha3-key-and-error-contract.round1-prereview-glm54.md`: the gates re-run green (validate, the assembler with
+0 lost words, the design at 246 lines, the vocabulary, the typos at the recorded count, no line-number citations); both probes
+reproduced from the reviewer's own scratch; the journey battery names no cell of the old grammar. THE DEFECTS: D1 the `web-ui-shell`
+delta states a law for EVERY list-level failure while the change moves only the two projects-list states (twelve other `TorErrorState`
+hosts would violate it on landing): narrow the sentence or queue the followers; D2 three cells of the copy table unpinned (the
+proxy-502 fallback hint, the `unknown` kind's no-hint, the id-over-guidance precedence); D3 the api-platform delta binds three writers
+of the sentence and the pins cover two (the ingest writer unpinned); D4 the evidence pair covers one of three surfaces (no rig exists
+this train: a lane manifest is owed); D5 the sunset date lawful under the alpha amendment (the owner's ruling of Dec 2) with its WHY
+unrecorded. THE FOLDS F1 to F6 with exact text (the P0-lane justification overclaims; a `DESIGN.md` mis-citation; the queued removal
+forgets the CLI's reader; two task lines; "nothing else puts a field beside data" is false: metadata does, only the SECRET is unique).
+THE FIVE RULINGS judged: the PAT lockstep right; the dated removal lawful; the sentence read now with the wire field queued, right
+with the reason corrected; the copy by kind complete in its sentences; the id shown whole as sent is no ULID-law violation (a log key,
+not an entity). THE ZONE: no collision with the three sibling lanes. THE FIX ROUND goes to the author (A7): D1 to D5 cured and F1 to
+F6 applied as written; round 2 on GLM-5.3 is APPROVED or APPROVED-WITH-FOLDS (A5).
+
+## Beat (18:59, Dec 18): SPEC REVIEW round 1 of `add-oidc-jit-provisioning`: FIX-FIRST (seven defects, six folds; the security invariants verified true; four questions to the owner); THE MASTER's SAFE DEFAULTS sent to the author so the fix round waits on nobody; the owner may overrule any
+
+THE RECORD `spec-review-add-oidc-jit-provisioning.round1-prereview-glm54.md`: the gates re-run green (validate; the assembler with 12
+replaced words and 0 lost, each replaced span read against the root requirement: the law survives; the design at 317 lines; the
+vocabulary; the typos; no line-number citations). VERIFIED TRUE: the claim is read from USERINFO only, the right channel (the one that
+carries the e-mail trust); a DISABLED bound account is NOT an open hole today (every session consumer runs `PrincipalFor`, which
+answers nil): the tightening is audit honesty and belongs in this change; the `CreateUser` TOCTOU exists (a count on the read pool
+before the transaction) and the spec's cure closes the JIT path (the password path stays benign); the instance-admin flag is
+unreachable from a claim, even transitively; the migration number is free; NO zone collision with the three sibling lanes. THE
+DEFECTS: D1 the worst: RE-ADOPT by coincidence silently ends a hand grant's protection (an admin's hand-demotion to `viewer` is
+re-armed with no audit row the moment the IdP dips onto `viewer`, since an ABSENT claim reads as the empty list and so the default,
+and undone at the next sign-in: the state cannot tell a hand-back from IdP drift): the cure makes the hand STICKY; D2 the compare and
+its two writes not stated as one org-locked transaction (a concurrent admin edit can be overwritten); D3 the steady state sits in two
+rows and audits every sign-in; D4 `config export`'s law stated three ways (the TOML, JSON and env blocks and `DiffSummary` each need a
+rule); D5 the zone misses `sqlc.yaml` (a pin reds without it) and one task invites a `server.go` edit outside the zone; D6 two stated
+security laws (the one refusal shape; the limiter before all new work) have no pin or mutant; D7 the self-written display name
+unbounded; F1 to F6 with exact text. THE FOUR OWNER QUESTIONS and THE MASTER's DEFAULTS (sent to the author as the ruling unless the
+owner says otherwise): (1) the hand grant STICKY (once an admin edits an account's role by hand, the map no longer touches that
+account's role until an admin clears the mark; every transition audited); (2) the take-over of accounts that EXISTED before the map
+was turned on is LOG-ONLY by default (an audit row names what would change; a key applies it), while accounts the JIT created follow
+the map at once; (3) the required-claim gate does not revoke live sessions (as specified; queued); (4) an ABSENT claim never changes
+a role (an audit row names it); only an explicitly EMPTY list maps to the default role.
+
+## Beat (19:03, Dec 18): SPEC REVIEW round 1 of `fix-pg-s3-blockers`: FIX-FIRST (four defects, three folds); THE RED AND BOTH CURES REPRODUCED BY THE REVIEWER, the second defect proven on its own run; the fix round to the author
+
+THE RECORD `spec-review-fix-pg-s3-blockers.round1-prereview-glm54.md`: the seven gates re-run green in the reviewer's own scratch
+(both negative controls of the assembler red as owed; the design at 303 lines). THE RED PROOF REPRODUCED: the unmodified query RED
+with the report's SQLSTATE 42803 after the leg's own C-collation assertion; the listing cured and the single-project read left loose
+RED at that read (the run the author's logs lacked: the second defect is real and the pin covers it); both cured GREEN with the
+Postgres leg shown PASSING, not skipped, beside both SQLite pins. THE AUDIT HOLDS: the reviewer's own enumeration found the same 16
+files, 36 statements and 2 defects, and every OK row read against the code. THE DEFECTS: D1 the disk-checker law covers both serves
+alike but the pin covers the wiring function alone: nothing reds if the cure is half-applied at either CALL SITE (nothing in the tree
+boots the server under `s3://` before the CI job lands): a scenario and a mutant at the call sites owed (a logic change); D2 a task's
+test focus matches ZERO tests (a vacuous green): the pin's real name given; D3 a task says the devtool build proves both binaries: it
+builds one, the serverless flavor is a separate recipe; D4 the landing-order answer: the committed-tree cell must be a PASS (a skip is
+no proof); F1 to F3 with exact text. THE ZONE: no collision with the three sibling lanes. THE FIX ROUND to the author (A7); round 2 on
+GLM-5.3 (A19 reserves Claude; A6's opus for a logic change yields to it: the train's batched confirmation covers the logic).
+
+## Beat (19:11, Dec 18): SPEC REVIEW round 1 of `add-ci-pg-s3-e2e`: FIX-FIRST (nine defects, five folds; one SEVERE caught before any implementation); THE MASTER's rulings restated and five added; the fix round to the author
+
+THE RECORD `spec-review-add-ci-pg-s3-e2e.round1-prereview-glm54.md`: the gates re-run green (validate; the assembler rc 0; the design at
+371 lines; the vocabulary and the typos, the change's own files read by hand; no line citations). VERIFIED TRUE: the 27 container sites
+across exactly ten packages with the skip on every error path; the recipes' shapes and four green logs with 0 skip and 0 container
+lines; MinIO denied, Garage at the named digest a four-architecture list; the probe's two P0s and its faithfulness to the report's
+deployment; the banner format, the tus messages, all ten read routes, the admin key routes, the client's flags; sweep shard 3 hosts
+`internal/storage`; the zones disjoint from the three sibling lanes; the landing order stated. THE SEVERE DEFECT D4: the design pipes a
+test leg through `tee` relying on "the default shell's pipefail": neither workflow sets `shell:`, and GitHub's unspecified shell is
+`bash -e` WITHOUT pipefail, so a red sweep or heavy leg would turn GREEN (reproduced in a one-line simulation). THE RULINGS
+CONTRADICTED: D1 the design still offers "(a) or (b), the master's word" on the S3 test's move and its zone touches nothing under
+`internal/`, while the delta pins the very skip site the move deletes; D2 `release.yml` is "NOT touched" (verified: its three legs
+are identical copies without `-v` or a skip count); rulings 3 and 4 are met. THE MECHANISM DEFECTS: D5 `$TMPDIR` is unset on runners,
+so `set -u` kills the script at its first step; D6 the committed Garage config carries a FIXED `rpc_secret` that the repository's own
+gitleaks flags (entropy 3.79) under a BLOCKING security workflow; D7 the skip guard is negative-only (zero containers and zero skips
+passes), silent on a missing log, its red control a manual task where the precedent is a committed pin; D8 the write-only sweep passes
+on a null token (every read 401, "below 500"); D9 the additions-only delta lags the requirement whose scenarios enumerate the legs
+this change edits; F1 to F5 with exact on-disk text. THE MASTER's RULINGS for the fix round: the four of the last beat stand, and
+(5) credentials are GENERATED PER RUN, never committed; (6) the guard is POSITIVE (a leg expected to start containers that started none
+is red; a missing log is red) with a committed pin in the devtool's own style; (7) every read endpoint the sweep calls must answer 2xx
+with the UI's own credentials (a null token is red by construction); (8) the delta that edits the verify ladder is a MODIFIED
+requirement with its spans declared; (9) `shell: bash` set explicitly on the job, or no pipe between a leg and its log.
+
+## Beat (19:16, Dec 18): THE FIRST SPEC OF THE alpha.3 TRAIN APPROVED: `fix-alpha3-key-and-error-contract` (round 2, GLM-5.3: APPROVED-WITH-FOLDS; the two folds applied and grep-verified by the master; the implementation pass open)
+
+THE RECORD `spec-review-fix-alpha3-key-and-error-contract.round2-prereview-glm53.md`: every round-1 item CURED (D1 and D5 with a
+note); the gates re-run green; no new logic defect. THE FOLDS, applied by the master in the lane's clone by exact replacement
+(`folds-key-error-r2.py`): A one character in the design's dated-removal paragraph (a broken code span); B the "through `errorText`"
+uniformity claim, false for three of the eleven other hosts (two of them pass the raw message), tightened at five spots: the
+assembler's source first, the delta regenerated, then three proposal spots and one design spot; every proof grep of the record holds;
+the assembler's `--check --root` rc 0 with 0 lost words; `openspec validate --strict` valid; the design at 283 lines. THE
+IMPLEMENTATION PASS is open with the author (A7): item 6 the key-create answer (`data.token` beside the top-level `token`, both
+routes, the OpenAPI snapshot recut, the dated removal recorded) and item 7 the copy by failure kind (a 5xx says the server error
+with the correlation id read from the shared sentence and no API key hint; the network and 401/403 kinds keep the hint), with the
+eleven other `TorErrorState` hosts queued as a follower change; the evidence pair for the UI review (A18) in the lane's manifest.
+
+## Beat (19:19, Dec 18): THE P0 SPEC APPROVED: `fix-pg-s3-blockers` (round 2, GLM-5.3: APPROVED-WITH-FOLDS; the one fold applied and grep-verified by the master; the implementation pass open: the alpha.3 train's first product lane)
+
+THE RECORD `spec-review-fix-pg-s3-blockers.round2-prereview-glm53.md`: every round-1 item CURED; the gates re-run green (the
+assembler at 0 lost words; the design at 331 lines; the four citation hits all inside the verbatim carry of the user's report); no
+new logic defect. THE CALL-SITE PIN judged as an implementer's brief: enough freedom (an options assembler the leg calls, or a
+`go/ast` read of the serve's source) and enough constraint (`Disk` equal to nil AS AN INTERFACE under an S3-opened backend; the
+checker handed to the server nil; the fields of one `WireDisk` result; no typed local; a missing site fails closed); the mutant reds
+one site's leg and leaves the other green BY CONSTRUCTION; both cited idioms are `go/parser` reads of their own package's serve file
+and can carry their legs. THE FOLD R2-F1, applied by the master by exact replacement: the design's zone grants the assembler-mechanic
+factoring allowance to the full serve too, as its pins section already did (a doc line: `assembler mechanic` twice, the old wording
+gone; the assembler's `--check --root` rc 0; `openspec validate --strict` valid). THE IMPLEMENTATION PASS is open with the author
+(A7): the two Postgres reads (`Projects` and `GetProject`), the typed nil cured both ways at both serves, the nil-safe checker, the
+banner's real bind address; every named mutant red on its pin, the Postgres leg PASSING on this box's Docker.
+
+## Beat (19:22, Dec 18): THE SINGLE SIGN-ON SPEC APPROVED: `add-oidc-jit-provisioning` (round 2, GLM-5.3: APPROVED-WITH-FOLDS; the fold applied and grep-verified by the master; the implementation pass open; the login page's one sentence deferred)
+
+THE RECORD `spec-review-add-oidc-jit-provisioning.round2-prereview-glm53.md`: every round-1 item CURED, each verified as a security
+reviewer. THE STICKY HAND walked on paper through every sequence: an admin's edit followed by the IdP dipping onto the hand value, the
+hand-back, the mark cleared without the role touched (impossible by construction: the sync never writes the applied record while the
+mark is set), two steady-state sign-ins, an account the feature created and an admin then edited: no silent undo of an admin's act,
+and the IdP cannot forge a hand-back (re-arming needs the RECORD's value, never the derived one). THE TRANSACTION under the org's
+governance lock is the one the admin routes take (an admin edit and a sign-in serialize); the shared transactional seam is
+implementable without a wrapper. The policy rides the existing OIDC config: NO `server.go` change. The export law matches the tree's
+three standing laws. THE GATES green (the assembler at 0 lost words; the design at 393 of 400 lines and still one design). No new
+logic defect; the zone disjoint from the three sibling lanes. THE SECURITY INVENTIONS pinned, with one the owner should know: under
+`TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED` an issuer that omits the claim may CREATE accounts (a stated creation-time trust in
+three places of the spec; Zitadel sends the claim). THE FOLD F7 applied by the master by exact replacement: the absent-claim
+paragraph reconciled with the shapes law (an empty READING gives the default role; a missing claim never does). THE MASTER's RULING
+on the author's ruling 5: the login page's one sentence is DEFERRED (queued with the other error-copy followers), so this change moves
+no pixel and owes the code review alone (A18). THE IMPLEMENTATION PASS is open with the author (A7), under the master's four defaults
+of the last beats (the sticky hand; the take-over of existing accounts log-only by default; no session revocation by the gate; an
+absent claim changes nothing), each still the owner's to overrule.
+
+## Beat (19:45, Dec 18): THE P0 CHANGE IMPLEMENTED AND PINNED AT A TIP: `fix-pg-s3-blockers` at `fa182490bdca12cfd9ffa1e2e6e494c928f8bde9`; the code review open; no pixel moved
+
+THE HANDOFF (`fix-pg-s3-logs/impl-report.md`): four files modified (`internal/query/service.go`, `internal/ops/diskcap.go`,
+`internal/commands/full/serve.go`, `cmd/testorama-srv/serve.go`) and eleven new (`ops.WireDisk` in `diskwire.go` with its pin; the
+call-site leg and the banner pin in each serve's package; the Postgres leg; the change's files). THE POSTGRES READS: both grouped by
+the two primary keys; `TestProjectsListingPostgres` PASSING on this box's Docker after its own C-collation assertion; both SQLite
+listing pins green. THE TYPED NIL: `WireDisk` assigns the `Disk` field only on the filesystem branch; `(*Checker).CheckDisk` answers a
+nil receiver with the zero usage and no error; both serves take the pair (`Disk: disk.Disk`, the checker handed to the server); no
+typed local; `dev build` and `just build srv` green (725 packages, no fat imports: the closure guard holds). THE BANNER: one field
+list, two renderings; the built binary, booted and stopped by its pid, prints
+`serving on http://[::]:45087 (db=sqlite storage=fs auth=none base_url=https://testo.example)`. THE MUTANTS: M1a, M1b (42803 at each
+read), M2, M2b (the nil-pointer panic), M2c at EACH site (that site's leg red, the other green), M3, M3b: every one red on its pin,
+every revert verified by sha256 against the pre-mutant file. `dev lint` ran twice: four findings in the lane's own tests, cured; the
+confirming run 0 issues. THE MASTER's COMMIT on the lane's branch by the exact pathspec (fifteen files; gofmt clean; nothing under
+`web/`: no pixel, the code review alone is owed under A18). ONE QUESTION to the code review: on a dual-stack host Go reports a
+wildcard listen as `[::]:<port>`, so the banner prints that where the operator configured `0.0.0.0`: the listener's truth or the
+configured address, the reviewer rules. THE CODE REVIEW open on GLM-5.4 (fresh context; A9: the focused tests and the risky mutants
+re-run on shared caches).
+
+## Beat (19:48, Dec 18): SPEC REVIEW round 2 of `add-ci-pg-s3-e2e`: FIX-FIRST on ONE new logic defect, named as such (A5's third round earned); the fix round to the author
+
+THE RECORD `spec-review-add-ci-pg-s3-e2e.round2-prereview-glm53.md`: D1 to D6, D8 and D9 CURED (the absorbed Garage move with its
+`t.Fatalf` acceptance and its exact-file zone; `release.yml`'s three legs; the `TMPDIR` chain; no committed secret; the UI's own read
+key answering 2xx and the write-only key 403, never 401, both tokens with lengths; the MODIFIED delta re-assembled green: three unique
+spans, 1326 to 1376 words, 0 lost); D4 CURED WITH A NOTE (the pipe guarded by the declared shell, pinned by the delta and a mutant);
+F1 to F5 folded. THE NEW LOGIC DEFECT D10, named: the guard's server-leg expectation is FALSE on the push event. The reviewer computed
+the battery's real partition (`go test -list`: 833 tests; the slow filter; the round-robin; the seven docker-gated tests by exact
+index): on a pull request (775 tests) the gated tests sit on shards 1 to 4, so the lane's own pull request would be green and the
+defect hidden; on a push (833 tests) their indices land on shards 2, 3 and 4 and SHARD 1 HOLDS NONE: with the delta's SHALL as
+written the guard would red a healthy `go-server (1/4)` on EVERY push to `main` at the first push after landing, and drift with every
+server-test change (two sibling lanes add server tests). THE CURE keeps the guard positive but COMPUTES the server expectation from
+the battery's own partition at run time, never asserting it: a logic change to the design and the delta. TWO NEW FOLDS: F6 the delta
+carries a doubled `## ADDED Requirements` heading (the assembler template prepends one to a source that already has one), which makes
+`openspec show --deltas-only` drop BOTH added requirements: one line in the delta and one in the assembler; F7 `shell: bash` at JOB
+level is invalid GitHub Actions syntax (`shell` exists only as a step's or under `defaults.run`): a faithful implementation would make
+GitHub reject both workflow files: the mechanism right, the placement wrong: fold to `defaults: run: shell: bash` (no line growth at
+the 398-line cap). THE FIX ROUND to the author (D10, F6, F7); round 3 on GLM-5.3 (a re-check: A19).
+
+## Beat (20:03, Dec 18): `fix-alpha3-key-and-error-contract` IMPLEMENTED AND PINNED AT `26b18e3e6d06f34cdec072b932f1ba5c0a4470c0`; THE CODE REVIEW AND THE UI REVIEW OPEN IN PARALLEL ON THAT COMMIT (A10); THE CI SPEC IN ROUND 3
+
+THE HANDOFF (`key-error-logs/HANDOFF-impl.txt`): ITEM 6 `mintedKey` in `handleKeyCreate` and `handlePATMint`: `data` carries the record
+with its plaintext token, the top-level `token` the same value; the OpenAPI artifact (`KeyCreated.data` as an `allOf` of the key view
+and the required token; the top-level `token` deprecated with the 2027-02-15 date), the snapshot and the docs snapshot recut; four
+pins in a new test file; the standing readers of both planes still green. ITEM 7 `errorText.ts` classifies by failure kind and reads
+the correlation id from the shared sentence; `TorErrorState.vue` takes an optional `correlationId`; the projects store keeps the
+thrown value behind an `errorCopy` getter; the two views bind it; the API-key hint now lives ONCE, in `errorText.ts`. THE PINS: the
+unit specs, a new primitive spec, the anatomy and landing specs, a NEW journey cell (eight cells, green in a real browser), two new
+Go contract files (each writer of the sentence its own leg). THE MUTANTS: every named one red on its pin, each revert byte for byte;
+M8 (the hint restored on a 5xx) red IN A REAL BROWSER (all eight cells), the clean rebuild 8 of 8. THE EVIDENCE (A18): twelve
+before-and-after pairs (both routes at 390 and 1440 in light and dark; the styleguide section in both themes and tiers), before from
+a `main` build, axe at 0 violations on every cell before and after; the id line JetBrains Mono 14 px from `--tor-text-sm`, weight 400,
+tabular, no wrap. THE GATES: the law specs by file 128 passed; the token lint; the strict docs build; `dev lint` twice (two unused
+directives in the lane's own test, removed; the confirming run 0 issues); eslint clean. THE MASTER's COMMIT on the lane's branch by
+the exact pathspec (31 files: eighteen modified, six new, the change dir; nothing outside the zone; gofmt clean). Pixels moved (the
+two error states and the styleguide section): THE CODE REVIEW (GLM-5.4) and THE UI REVIEW (GLM-5.3) open in parallel on the one commit,
+one fix round to answer both (A10). THE CI SPEC's fix round landed (the guard's expectation computed at run time; the two folds); its
+round 3 open as a re-check on the named defect. Five lanes running: one implementation, one code review, one UI review, one re-check.
+
+## Beat (20:04, Dec 18): THE CI SPEC APPROVED IN ROUND 3: `add-ci-pg-s3-e2e` (a re-check on the named defect; APPROVED; the implementation pass open; it lands AFTER the blockers' cure)
+
+THE RECORD `spec-review-add-ci-pg-s3-e2e.round3-prereview-glm53.md`: D10 CURED. The reviewer reproduced the partition with the
+recipe's own commands (833 tests listed; 775 under the slow filter; the round-robin; the seven docker-gated tests derived per the
+algorithm from the test sources): on a push the gated tests sit on shards 2, 3 and 4 and none on the first; on a pull request on
+shards 1 to 4: round 2's measurement exactly. THE DERIVATION judged SOUND, not merely nicer: none of the four indirect-gating shapes
+exists in the tree today (no container start outside a `_test.go`; no container-starting `TestMain`; no cross-package helper;
+table-driven subtests caught by construction); every miss direction is an under-count, backstopped by the vocabulary skip rule; the
+alternatives are weaker (counting printed skips cannot see the silent zero, which is the positive rule's whole purpose; a helper
+registration is the committed-list drift the defect rejects). The sweep and heavy expectations re-verified by running the shard
+script (shards 1, 3, 5; the rows ingest, ops, query, db). THE PIN's mutants sufficient; the list file within one job, deterministic,
+the round-robin's own ordering. F6 and F7 folded and verified (one ADDED heading; `deltaCount` 3; `defaults: run: shell: bash` valid on
+every touched job in both workflows). THE GATES green; the design at exactly 400 lines, funded by trims with no padding found; the zone
+unchanged, no sibling collision. No new logic defect; no fold. THE IMPLEMENTATION PASS is open with the author (A7) under the nine
+rulings; the landing order stands: the blockers' cure first, this job second, green on `main` by construction.
+
+## Beat (20:16, Dec 18): THE P0 CODE REVIEW APPROVED WITH FIVE WORDING FOLDS (applied, verified); THE BANNER RULED (the listener's report is the truth); `fix-pg-s3-blockers` OPENED AS PR #37
+
+THE RECORD `code-review-fix-pg-s3-blockers.prereview-glm54.md` (tip `fa182490`): verified by mutation in the reviewer's own scratch:
+the Postgres leg PASSING on PostgreSQL 17.12 with `datcollate=C datctype=C` read over the leg's own helper; the brief's eight mutants
+each red on its pin (both `GROUP BY` cures alone, the typed pointer, the removed nil guard, each call site alone with the other green,
+the hardcoded loopback, the dropped base URL) and three of the reviewer's own red; the gates green (`dev build`; `just build srv` at
+725 packages with no fat imports; the vocabulary; the typos; the assembler at 0 lost words; validate; gofmt); the pathspec exactly the
+zone; no pixel; no file in a sibling's zone. THE BANNER RULED: the listener's report is the right truth, MEASURED: for a `0.0.0.0:0`
+bind the socket reports `[::]` and accepts `[::1]` connections, so printing `0.0.0.0:8080` would under-report the exposure (the
+user's own class of lie in item 10): the cure is wording only. THE FOLDS F1 to F5 (the delta's WHEN names the dual-stack host, with the
+assembler's identical block; the design's sections 6 and 9; the proposal twice and the design's zone; a count) applied by the master
+in the lane's clone, each proof grep holding, the assembler's `--check --root` rc 0 with the banner block at 281 words as the record
+expects; the tasks' count line set to the truth after the design folds (337 lines). THE TIP `afef8f980c0429f1059bcef13110e3d4756aa3a7`
+(the reviewed code plus the folds), pushed; PR #37 \"Fix the project reads on Postgres and the upload panic without a filesystem\"
+opened with `type:bug` and `BUILD:docker` (the serverless binary changed: the image builds verify it). THE NOTES: N4 a hand-off to the
+CI lane (its S3 SERVE step's banner assertion must admit the `base_url=` field: sent as a steer at once); N1 queued (the team setup
+page shows `http://0.0.0.0:8080`, a dual-stack host prints `[::]:8080`: the key-error lane's file this train); N2 queued (the call-site
+legs cannot see an assignment after the wiring function: bounded by the nil-safe receiver). TWO SERVERS OF A DEAD LANE SWEPT by the
+master at the hourly beat (the trace-viewer review that died on the usage limit at 09:50: its decoy viewer on 8972 and a serve on
+8971, both the dead lane's by cwd and exe).
+
+## Beat (20:35, Dec 18): LANDED: `fix-pg-s3-blockers` AS PR #37, merge commit `65cb8c31` (the alpha.3 train's first landing; its focused cells green ON THE MERGE COMMIT)
+
+THE MERGE: every workflow's latest run green on the head `afef8f98` (ci success; docker success in its latest run, a label-event
+duplicate cancelled beside it; dogfood and security success; build skipped by design), merged with the head pinned. THE COMMITTED-TREE
+CHECK (A17: each landing reads its own focused cells): on a fresh clone at `65cb8c31`: `TestProjectsListingPostgres` `--- PASS
+(2.92s)` (run, never skipped, its own C-collation assertion first); the SQLite projects pins ok; the disk-checker and wiring pins in
+`internal/ops` ok; the call-site, banner and TLS-listener pins in `internal/commands/full` ok; the srv package ok (28 s); no container
+left behind. THE MASTER's OWN SLIP, owned: the first pass of that check read five reds that were no reds: the package was passed
+without its `./` prefix, which the go tool reads as an absolute import path ("not in std"); re-run in the right form, all green. THE
+P0 AUTHOR archived (A7: its change landed). WHAT `main` NOW CARRIES: the two Postgres reads grouped by both keys; the disk checker as
+a true nil without a filesystem at both serves, and nil-safe; the banner's real address and base URL. OWED NEXT: the demo rebuild (at
+the train's end), the CI job (lands second, green on this tree by construction: its lane told), the one-line micro that a key's
+`Create` returns its record without the prefix (queued from the key-and-error review).
+
+## Beat (20:38, Dec 18): BOTH REVIEWS OF `fix-alpha3-key-and-error-contract` APPROVED (the code review with folds and one ruling, taken as (a); the UI review with zero findings); the folds applied; PR #38 OPENED
+
+THE CODE REVIEW (`code-review-fix-alpha3-key-and-error-contract.prereview-glm54.md`): the pins green in the reviewer's scratch (nine Go
+cells; the web pins by hand; the journey cell 8 of 8 in the reviewer's OWN browser); NINETEEN mutants each red on its pin (the
+reviewer's own first Go pass was a harness error, discarded and re-run with red defined on a real FAIL line: owned in the record);
+read beyond the pins: one mint and one value in both fields; the token never logged and `KeyRecord` carrying no token field; the
+`allOf` composition valid with one `deprecated` flag on the right property; the three writers' sentence matched by the client regex by
+construction; the same fourteen error-state hosts at base and tip with only the two views and the styleguide section changed. THE
+RULING R1, owed to the master: the mint answer's record equals the read's on every field but the PREFIX, because the key store's
+`Create` returns its record without it (pre-existing, outside the zone, invisible to every reader): the master took the reviewer's
+(a): the code stands, the four sentences fold to the truth as landed, and the one-line cure is QUEUED as a micro. THE UI REVIEW
+(`ui-review-fix-alpha3-key-and-error-contract.prereview-glm53.md`): APPROVED, zero defects, zero folds: all twelve pairs opened and
+diffed; the manifest's claims re-measured LIVE (the id line JetBrains Mono 14 px from `--tor-text-sm`, weight 400, tabular, no wrap,
+NOT interactive: the 44 px floor does not attach; contrast 14.13 to 1 light and 15.84 to 1 dark; no new motion; axe re-run on all
+twenty after-cells at 0 violations); the three kinds each with exactly its copy (a 401 never renders the state: routed to Settings,
+as the design rules); `title` the lawful carrier of the whole id. THE FOLDS (F1, F2 and F3 a to d, with the assembler's twin) applied
+by the master by exact replacement (`folds-key-error-cr.py`), every proof grep holding; the assembler's `--check --root` rc 0; gofmt
+clean; the envelope pin green after the comment fold. THE TIP `f1bf06f64f2cece719777f2df9f817e244605142`; PR #38 \"Answer a minted
+key under data and show server errors with their correlation id\" opened with `type:bug` and `BUILD:docker`, mergeable. QUEUED: the
+micro that `Create` returns its record with the prefix; N1 of the P0 review (the team setup page's loopback example).

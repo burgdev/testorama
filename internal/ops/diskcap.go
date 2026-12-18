@@ -30,8 +30,14 @@ type Checker struct {
 // NewChecker builds a checker watching path (the fs storage root).
 func NewChecker(path string) *Checker { return &Checker{watched: path} }
 
-// CheckDisk implements ingest.DiskChecker.
+// CheckDisk implements ingest.DiskChecker. A nil receiver answers NO CAP —
+// the zero DiskUsage and no error (fix-pg-s3-blockers): a typed nil
+// *Checker carried in the interface is inert, never fatal. The nil check
+// comes first — a nil checker has no context to honour.
 func (c *Checker) CheckDisk(ctx context.Context) (ingest.DiskUsage, error) {
+	if c == nil {
+		return ingest.DiskUsage{}, nil
+	}
 	if err := ctx.Err(); err != nil {
 		return ingest.DiskUsage{}, err
 	}

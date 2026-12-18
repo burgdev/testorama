@@ -131,15 +131,17 @@ func Serve(args []string) error {
 		return err
 	}
 
-	var checker *ops.Checker
-	if fsys := storage.AsFS(st); fsys != nil {
-		checker = ops.NewChecker(fsys.Root())
-	} // s3 backend: no local volume to cap-check; alarm stays off
+	// The disk-cap pair from ONE function (fix-pg-s3-blockers): the server's
+	// checker is a pointer it nil-compares; the ingest service's is an
+	// INTERFACE and must be a true nil under S3 — a nil *ops.Checker stored
+	// in it does not compare equal to nil, and the next batch dereferenced
+	// it (the alpha.2 upload panic). Never declare the checker here.
+	disk := ops.WireDisk(st)
 
 	svc := ingest.NewService(d, st, ingest.Options{
 		AutoCreateProjects: eff.AutoCreateProjects,
 		Transforms:         nil, // M0: empty chain — the hook interface ships, no transforms yet
-		Disk:               checker,
+		Disk:               disk.Disk,
 		DiskCapRatio:       eff.DiskCapRatio,
 		// Batch cap (add-chunked-uploads B5-01b): the LIVE view — the
 		// manager's Effective() is the same source the HTTP routes read
@@ -163,7 +165,7 @@ func Serve(args []string) error {
 		slog.Warn("pre-auth per-IP limiter DISABLED (TESTORAMA_IP_RATE_PER_MIN < 0) — not for production",
 			"ip_rate_per_min", ipRate)
 	}
-	srv := server.NewWithOptions(eff, d, st, svc, checker, server.Options{
+	srv := server.NewWithOptions(eff, d, st, svc, disk.Checker, server.Options{
 		Manager:      mgr,
 		IPRatePerMin: ipRate,
 	})
@@ -313,17 +315,15 @@ func Serve(args []string) error {
 		// Boot banner (task 1.x polish): the FULL bound URL on one line —
 		// UI, API and docs hints all live under it. Styled on a terminal,
 		// the exact same greppable line when piped (collectors keep
-		// parsing it). TLS boots show the https:// scheme.
-		ui := cli.New(os.Stderr)
-		url := listenerURL(ln, scheme)
-		if ui.Styled() {
-			fmt.Fprintf(os.Stderr, "testorama: %s %s %s\n",
-				ui.Bold("serving on"), ui.Accent(url),
-				ui.Dim(fmt.Sprintf("(db=%s storage=%s auth=%s)",
-					dbScheme(eff.DBURL), dbScheme(eff.StorageURL), eff.AuthMode)))
+		// parsing it). TLS boots show the https:// scheme. One record is the
+		// source of both renderings: the REAL bind address (never a loopback
+		// substituted for a wildcard) and base_url when one is configured
+		// (fix-pg-s3-blockers).
+		rec := newServingRecord(ln, scheme, eff.DBURL, eff.StorageURL, eff.AuthMode, eff.BaseURL)
+		if ui := cli.New(os.Stderr); ui.Styled() {
+			fmt.Fprintln(os.Stderr, rec.styled(ui))
 		} else {
-			fmt.Fprintf(os.Stderr, "testorama: serving on %s (db=%s storage=%s auth=%s)\n",
-				url, dbScheme(eff.DBURL), dbScheme(eff.StorageURL), eff.AuthMode)
+			fmt.Fprintln(os.Stderr, rec.piped())
 		}
 		errCh <- httpSrv.Serve(ln)
 	}()
@@ -507,17 +507,66 @@ func ipRatePerMinFromEnv() (int, error) {
 	return n, nil
 }
 
-// listenerURL renders the bound listener address as the URL to open.
-// Unspecified hosts (":8080", "0.0.0.0:x", "[::]:x") display as
-// 127.0.0.1 — the loopback address the same machine can always reach.
-// scheme is "http" or "https" (server.tls boots show https://).
+// listenerURL renders the address the listener BOUND as the listener reports
+// it — the REAL bind address (fix-pg-s3-blockers): a wildcard bind reads
+// "0.0.0.0:8080" or "[::]:8080", never a loopback substituted for it. It is
+// the boot banner's URL token, the first token after "serving on" (the
+// end-to-end reader cuts there and wants an http(s):// prefix). scheme is
+// "http" or "https" (server.tls boots show https://).
 func listenerURL(ln net.Listener, scheme string) string {
-	host, port := "127.0.0.1", ""
-	if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
-		port = strconv.Itoa(tcp.Port)
-		if !tcp.IP.IsUnspecified() && tcp.IP.String() != "" {
-			host = tcp.IP.String()
-		}
+	return scheme + "://" + ln.Addr().String()
+}
+
+// servingRecord is the boot banner's one source (fix-pg-s3-blockers): the
+// fields the piped line and the styled line both render, in one order. The
+// address is the listener's own — the REAL bind — and base_url rides the
+// line only when TESTORAMA_BASE_URL is set.
+type servingRecord struct {
+	URL     string // scheme://<the address the listener bound>
+	DB      string // the db URL's scheme, verbatim
+	Storage string // the storage URL's scheme, verbatim
+	Auth    string
+	BaseURL string // TESTORAMA_BASE_URL; "" = the field is absent
+}
+
+// newServingRecord reads the banner's fields off the bound listener and the
+// effective config.
+func newServingRecord(ln net.Listener, scheme, dbURL, storageURL, authMode, baseURL string) servingRecord {
+	return servingRecord{
+		URL:     listenerURL(ln, scheme),
+		DB:      dbScheme(dbURL),
+		Storage: dbScheme(storageURL),
+		Auth:    authMode,
+		BaseURL: strings.TrimSpace(baseURL),
 	}
-	return scheme + "://" + net.JoinHostPort(host, port)
+}
+
+// fields are the parenthesised key=value tokens of the line, in order;
+// base_url rides last and only when a base URL is configured.
+func (r servingRecord) fields() []string {
+	out := []string{"db=" + r.DB, "storage=" + r.Storage, "auth=" + r.Auth}
+	if r.BaseURL != "" {
+		out = append(out, "base_url="+r.BaseURL)
+	}
+	return out
+}
+
+// piped is the greppable line, the same on every pipe and collector.
+func (r servingRecord) piped() string {
+	return fmt.Sprintf("testorama: serving on %s (%s)", r.URL, strings.Join(r.fields(), " "))
+}
+
+// bannerStyle is the three style calls the styled line makes (*cli.UI
+// satisfies it); a recording stand-in lets the pin read the fragments.
+type bannerStyle interface {
+	Bold(string) string
+	Accent(string) string
+	Dim(string) string
+}
+
+// styled renders the SAME fields as piped, through the terminal's styles:
+// the words bold, the URL accented, the field list dimmed.
+func (r servingRecord) styled(s bannerStyle) string {
+	return fmt.Sprintf("testorama: %s %s %s",
+		s.Bold("serving on"), s.Accent(r.URL), s.Dim("("+strings.Join(r.fields(), " ")+")"))
 }
