@@ -39572,3 +39572,33 @@ test-mechanics batches; the docs site live from `main`; the nightly over all thr
 owner never stated; a "tracks `main`" line owed in the docs, the next micro); the trace viewer on the instance waits for the owner's
 yes before its implementation; the UI image still carries 30 Alpine advisories with fixes (the base rebuild awaited); the success-rate
 word. LANES: none running; no pull requests open.
+
+## Beat (16:48, Dec 18): A USER's BUG AND FEATURE REPORT FORWARDED BY THE OWNER: FIVE ITEMS TRIAGED AGAINST THE CODE; THE QUEUE THEY OPEN (two product features, one packaging decision, one docs micro); THE LANES OPEN WHEN THE GLM POOL RESETS (18:20:27 CET)
+
+THE OWNER FORWARDED a report (Dec 18, verbatim: "Bu/feature report from a user to me:" then the user's five items, summarized here
+with the user's words where they matter): (1) "Single sign-on never creates accounts": "A login only works if an admin has already
+created an account with the same email, and Zitadel groups don't map to roles. This is the biggest friction. Could you add creating
+the account on first login, with roles from the groups claim?"; (2) "The GitLab CI example in the docs is broken right now": it looks
+up `releases/latest` on GitHub, but there are no GitHub releases, only alpha tags, so the client download fails; "My recipe uses
+scripts/testo.sh pinned to v0.1.0-alpha.2 instead"; (3) "You can't link a project to its Git repo": the repo URL can only go in the
+description; commit links depend on values each upload sends; (4) docs inconsistencies: the README uses port 8670 and the docs use 8080;
+the upgrade page shows tags like `v1.9.0` that don't exist; (5) `/metrics` needs a token, so there is no Prometheus scraping yet ("the
+start page checks /healthz"); no Helm chart ("so I wrote plain manifests"). TRIAGED AGAINST THE CODE: (1) TRUE and BY DESIGN:
+`handleOIDCCallback` maps through the binding FOREVER, "no auto-provisioning", duplicate or ambiguous emails fail closed
+(`routes_oidc.go`); a group-to-role mapping does not exist: a PRODUCT FEATURE with a security design (the binding by subject, a verified
+email, the default role, the group-to-role map, the instance-admin question): `add-oidc-jit-provisioning` (HIGH: the user's biggest
+friction): spec first (GLM-5.4), opus on the security design (rule 2), the owner rules the role policy at the spec review; (2) TRUE:
+`docs-site/docs/send-results/ci.md` fetches the client through `releases/latest`; pre-releases publish images and tags only (the
+owner's ruling: no pre-release objects), so the example must fetch by tag or use the image: a docs micro item; also the quick-start
+page pins `v0.1.0-alpha.1` (alpha.2 is out); (3) TRUE: the project model has no repository field (`internal/db/migrations`: none):
+`add-project-repository-link` (a feature: the project's repository URL as a first-class field, commit links derived from it):
+`add-project-repository-link`, spec first; (4) TRUE: the README's quick start publishes 8670 (the demo recipe's port) while the docs
+and the images use 8080; the upgrade page's example tags are placeholders: docs micro items; (5a) BY DESIGN: `/metrics` accepts the
+global scrape token or the admin token, "empty = admin-only scrape" (spec 11): the docs owe a Prometheus scrape example with the bearer
+header: a docs micro item; (5b) TRUE: no chart in the repository: `add-helm-chart` (a packaging decision: the chart's home, in this
+repository under `deploy/helm/` or a chart repository; versioned with the images): the owner's ruling asked. THE PLAN: the docs micro
+`fix-micro-2026-12-18-docs` (A13: the CI example by tag, the quick-start pin, the README's two ports explained, real upgrade tags
+(`v0.1.0-alpha.2` today; the next stable `v0.2.0` by the breaking law), the Prometheus scrape example, the "these docs track main"
+line Opus asked for), the two spec lanes (JIT provisioning; the repository link), and the re-triage shutdown gap's spec: all on GLM-5.4
+when the pool resets at 18:20:27 CET (four lanes, four changes in flight: A14's cap). THE OWNER decides: the Helm chart's home; the
+default role and the group-to-role map for new SSO accounts (at the spec review).
