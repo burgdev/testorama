@@ -40237,3 +40237,22 @@ M11 red, reverted byte for byte; two weak pins they exposed corrected. THE MASTE
 first staging missed `scripts/changelog-prerelease.py`, which the zone map names: committed on top), nothing under `web/`; pushed.
 THE CODE REVIEW open on GLM-5.4 (the six re-run cases against the stub; the image built once for amd64; actionlint both ways).
 ONE LANE running; ONE CHANGE in flight: the train's last.
+
+## Beat (00:07, Dec 18): THE TRAIN's LAST CODE REVIEW APPROVED WITH TWO MESSAGE FOLDS (applied); PR #42 OPENED: the train is complete but for this landing, its committed-tree check and the batched confirmation
+
+THE RECORD `code-review-add-prerelease-client-assets.prereview-glm54.md` (tip `e5858874`): the harness's 22 legs and 7 static pins
+green; goreleaser 2.19.0's source read at its tag (draft then undraft; the published-only lookup; `mode: replace` against the
+`keep-existing` default; the 422 path); actionlint rc 0 with only pre-existing shell findings under shellcheck (the fifth left with
+the `prerelease` job); zizmor clean; THE SIX SPEC CASES and four more on the reviewer's own stub with real archives of the tip, 35
+of 35, the token never echoed, a draft on the third page found, the 500, no-token and refused-tag paths red; the image built once
+for amd64 and run (the version printed, uid 65532, one `RUN`, bash, curl and zip present, unzip absent, an https GET from inside); the
+digest an OCI index carrying arm64; the docs with ONE tag value, the micro's why-sentence verbatim and sole, every example one
+document, the strict docs build green; TWENTY mutants red. THE FOLDS applied by the master: F1 a failure message naming a variable
+that does not exist (under the script's strict mode that path exited without its message), F2 the two diff-based messages freed of
+the job's temporary paths; the harness green after (the master's own run, after building the devtool in that clone). TWO NOTES: the
+lane's Jenkins deviation is RIGHT (the landed micro's Jenkinsfile already used `TESTORAMA_TAG`: the spec's parenthetical was wrong
+about the micro: a one-word correction at the archive); the GitLab image recipe is untested on a real runner and leaves
+`GIT_STRATEGY` at its default: the owner's eye at the first use. THE TIP `4cef3bfba9bb28c1437d573e4b8f907d851b0ae0`; PR #42
+\"Publish a prerelease with the client archives and a client image for every prerelease tag\" with `type:tooling` and
+`BUILD:docker`, mergeable. WHAT FOLLOWS ITS MERGE: the train's committed-tree check on the final commit (the whole battery once,
+A17), the batched Claude confirmation on both halves (A19), the cut of `v0.1.0-alpha.3`.
