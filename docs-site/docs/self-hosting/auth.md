@@ -38,6 +38,13 @@ Personal access tokens (`POST /api/v1/me/tokens`) are capped at
 mint to your own scopes (a viewer's PAT is read-only, always) and
 are the natural agent credential ([MCP](../developers/mcp.md)).
 
+Every mint (`POST /api/v1/admin/keys`, `POST /api/v1/me/tokens`)
+answers the new key under `data` with its plaintext token beside it, as
+`data.token`; the top-level `token` carries the same value for older
+clients and is removed in the first release cut on or after 2027-02-15.
+The token is shown exactly once: store it now ([Set up for your
+team](set-up-for-your-team.md#3-mint-a-key-for-ci)).
+
 ## The three permission layers
 
 | Layer | Carried by | Decides |

@@ -68,14 +68,18 @@ the bare binary, so `serve` is required):
 docker volume create testorama-data
 docker run --rm -v testorama-data:/data alpine:3 chown -R 65532:65532 /data
 docker run -d --name testorama \
-    -p 127.0.0.1:8670:8670 \
+    -p 127.0.0.1:8080:8080 \
     -v testorama-data:/data \
     -e TESTORAMA_DB=sqlite:///data/testorama.db \
     -e TESTORAMA_STORAGE=fs:///data \
-    -e TESTORAMA_ADDR=0.0.0.0:8670 \
+    -e TESTORAMA_ADDR=0.0.0.0:8080 \
     -e TESTORAMA_AUTH_INSECURE_BIND=1 \
-    ghcr.io/burgdev/testorama:v0.1.0-alpha.1 serve
+    ghcr.io/burgdev/testorama:v0.1.0-alpha.2 serve
 ```
+
+The server listens on the port `TESTORAMA_ADDR` names — `8080` in every
+command here and in the docs; `8670` is only the developer demo recipe's
+port (`just demo`, `DEMO_PORT`).
 
 **Tag policy:** prereleases (`vX.Y.Z-alpha.N`, `-beta.N`, `-rc.N`) publish
 their exact tag only; `:edge` updates from `main` after a

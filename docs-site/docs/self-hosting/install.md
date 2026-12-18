@@ -49,7 +49,7 @@ $ docker run -d --name testorama \
     -e TESTORAMA_STORAGE=fs:///data \
     -e TESTORAMA_ADDR=0.0.0.0:8080 \
     -e TESTORAMA_AUTH_INSECURE_BIND=1 \
-    ghcr.io/burgdev/testorama:v0.1.0-alpha.1 serve
+    ghcr.io/burgdev/testorama:v0.1.0-alpha.2 serve
 ```
 
 **Tag policy:** prereleases (`vX.Y.Z-alpha.N`, `-beta.N`, `-rc.N`) publish
@@ -128,3 +128,4 @@ index.
 - Postgres, S3, backups, retention: [Database and storage](database-storage.md)
 - Users, roles, single sign-on: [Authentication](auth.md)
 - TLS and reverse proxies: [Reverse proxies](reverse-proxy.md)
+- The same server as Kubernetes manifests: [Kubernetes](kubernetes.md)
