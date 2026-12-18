@@ -39423,3 +39423,49 @@ batch 9 (test mechanics): the `seedSeq` race (an atomic or a per-test value); a 
 hook; D2 the focus-return rule reversed; D3 the delta lagging; D4 the no-download state; D5 the law's letter; folds F1 to F7), the fix
 pass applied (`d63d1baf`), round 2 running (`cdd49a40`). THE BOX: one 96 C single-core spike at idle (the performance profile), 72 C
 half a minute later with zero throttle events. No pull requests open.
+
+## Beat (08:13, Dec 18): THE OWNER's FIVE ANSWERS (the success rates explained; the attachment scripts as a global and project policy; the trace viewer as a feature on the instance; wait for the Alpine rebuild; a second alpha when the master judges it good): TWO SPECS OPENED
+
+THE OWNER's WORDS (Dec 18, verbatim): asked the six open questions, the owner wrote "1. Explain more. Your recommendation?" and
+"2. I dont understand the new change. Keep not running js, or even better make it a global and project setting to allow it. A global
+config/setting would also be if projects are allowed to even decide it. Eg it is alliwd, but globally dusabled, each project can enable
+it. If not alliwed to change it dont show the option" and "3. Why blocked? Would be a good feature?" and "4. Wait, then fix if still
+exist .." and "5. As soon you think it is goid make a 2nd alpha release ..". THEREBY: (1) the two success rates: explained to the owner
+(ours passed over total, floored to two decimals, the 3.16 oracle's own rule; Allure 3.34.1's passed over passed plus failed plus broken,
+skipped excluded) with the master's recommendation: ONE number, our ring adopting Allure's denominator and keeping the floor: a small
+change with a UI review, QUEUED for the owner's word; (2) THE ATTACHMENT SCRIPT POLICY: scripts stay off by default; a global setting
+decides whether projects may decide and the default; a project setting turns them on or off; under a forbidding global the project
+option is not shown: the spec `add-attachment-script-policy` opened (lane `6c4c0264`: the keys, the effective rule, the opaque-origin
+sandbox with its own CSP as the vehicle to rule, the security law, the project screen's option with a UI review); (3) THE TRACE VIEWER:
+why the hosted one is blocked (the attachment bytes leave the instance for a third party on a click, unannounced); the feature done
+right is Testorama's own trace viewer on the instance (Playwright's open-source viewer vendored as the Awesome viewer is): the spec
+`add-trace-viewer-inline` opened (lane `1bc5e5b1`: the source and version, the vehicle, the route and CSP, the export, the notice's law
+MODIFIED); (4) THE ALPINE PACKAGES: wait for the base's rebuild, re-check after each, fix only if they persist: the nightly tracks them;
+(5) THE SECOND ALPHA: the owner delegates the timing ("as soon you think it is good"): the master's criteria: the trace-blocked notice
+landed with its code and UI reviews, `main` green whole on the cut head, the batched Claude confirmation of the trains since the third
+green; then `just release cut minor --pre alpha` -> `v0.1.0-alpha.2` and the three images; the two new features land AFTER the alpha
+(new features, not fixes). LANES: `f784c398` (the notice's implementation), `6c4c0264`, `1bc5e5b1` running (three changes in flight).
+
+## Beat (12:09, Dec 18): A USAGE LIMIT ON THE GLM POOL (both models, five hours, reset 18:20:27 CET): FOUR LANES STOPPED, THEIR WORK PASSED TO THE FALLBACK PROFILE (Claude); THE NOTICE BUILT AND IN REVIEW ON SONNET AND OPUS
+
+THE FACTS: at about 09:50 CET four lanes stopped with the provider's "Usage limit reached for 5 hour. Your limit will reset
+at 2026-12-18 18:20:27" (code 1308; both `pi/zai/glm-5.4` and `pi/zai/glm-5.3` share the pool): the trace-blocked notice's code
+review (`e92beef0`: its partial record and 64 evidence files kept) and UI review (`fad75d42`: 21 files kept); the trace viewer's
+spec review (`25c72d59`: 19 files); the attachment-script policy's spec fix pass (`6c4c0264`: stopped mid-edit, three files
+uncommitted in the spec clone). The four lanes archived; their clones and evidence untouched. THE LAW (the beat's own words: "A usage
+limit: ledger it in openspec/FOLLOWUPS.md, pass the work to the fallback profile, name the reset time"): THE FALLBACK PROFILE is Claude
+(A19's "lanes run the fallbacks first" reversed when the fallback pool is spent): the notice's CODE REVIEW passed to Sonnet 5.5
+(`868a033a`) and its UI REVIEW to Opus 5.5 (`6ae79e79`), both `bypassPermissions`, both reading the GLM partial evidence as pointers
+only: the alpha's critical path first; the trace viewer's spec review and the policy's fix pass follow when those finish or when the
+GLM pool resets at 18:20:27 CET (whichever comes first), on GLM if the pool is back, else on Claude with fewer lanes at a time (A19: "a
+per-minute limit is met with fewer lanes, a pause, a reopen"). The notice's implementation itself is COMPLETE and archived on its
+branch (`c4e72156`: the implementation `8cb6dee8`, a lint correction `0d3dafeb`; the lane's garbled sign-off was a provider glitch;
+its handoff 25 KB with the evidence rig's manifest). The notice's spec was APPROVED in three rounds (round 3 on the named new defect
+N1, fixed and re-measured; two folds applied: `a3b5f31b`). The trace viewer's spec (round 1 written, `f20b9805...`: the source
+Playwright 1.66.0's trace viewer, 25 files, 1.7 MB, Apache-2.0; the decoy-window vehicle measured on the real mount; the route
+`/testruns/{id}/report/trace/` with its CSP additions measured; the export degrading) and the attachment-script policy's spec (round 1
+FIX-FIRST with three logic defects: the frame's self-navigation sealed by the policy itself; the title guard; one law's sentence;
+the vehicle sound: the preview frame is an opaque origin, the instance's cookies, storage, parent and API unreachable) both wait for
+their reviewers. `main` `1a3fd45a` green except its `ci` rerunning on a plugin-package timing test (a first in CI: queued for batch 9
+if it recurs). LANES: two Claude lanes running; `1bc5e5b1` (the trace viewer's spec author) and `f784c398` (the notice's
+implementer) parked.
