@@ -39961,3 +39961,212 @@ map and owned by no sibling: THE MASTER RULED it into the zone (a zone-map corre
 growth), with a mutant for the overlay; the lane resumed. EVERYTHING ELSE of that change is complete: 42 of 42 mutants red, the
 migration and its sqlc, the transaction under the governance lock, the callback in the specified order, the docs and the strict docs
 build, no pixel.
+
+## Beat (21:23, Dec 18): THE SINGLE SIGN-ON CHANGE IMPLEMENTED AND PINNED AT `c21be6cd5911c82c6b3d699fdc53631a4b67c21d` (the lane's commit with `main` merged in); 43 of 43 mutants red; THE CODE REVIEW open; TWO NEW SPEC LANES (the docs micro with nine items; the release assets)
+
+THE HANDOFF (`oidc-jit-logs/record.impl-pass.md`): six keys on the config mirror, the key set and the file shapes, validated before the
+merged validation's early return; `SchemaMinor` 8 with the snapshots regenerated; the export law per surface; the migration `00062`
+(two columns) with `sqlc`; `CreateUserFromOIDC` (never bootstraps, no password, no admin flag, no empty e-mail, the 128-rune cut);
+`ApplyOIDCOrgRole` (the design's rows in order, ONE transaction under the governance lock, the hook); the seam `SetOrgMembership` now
+shares; the callback in the specified order with the policy on the OIDC config and `server.go` untouched; the reason slug on the
+refusal's row; the docs with the Zitadel walkthrough and the strict docs build green; the login page's sentence deferred by the
+master's ruling: NO pixel. THE ZONE CORRECTION (`internal/config/file.go`, ruled in by the master): the overlay applied; its pin
+`TestOIDCProvisioningTOMLFileSpelling` green on all three legs; its mutant M18c red on the file leg and green on the env leg in one
+run; the whole configuration package green; `dev lint` ran FOUR times in all (the lane says so; the last two scoped runs at 0 issues).
+THE MASTER's COMMIT (33 files), `main` `2095ffa2` merged in cleanly (both landings of the train on the tree), the build green, the
+auth, config and server OIDC pins green on the merged tip; pushed; THE CODE REVIEW open on GLM-5.4 with a security reviewer's brief.
+TWO SPEC LANES opened (the train's third wave, A14's four in flight): `fix-micro-2026-12-18-docs` with NINE items (the recipe by tag,
+the quick-start pin, the README's ports, real upgrade tags, the Prometheus scrape with a ServiceMonitor and alerts on real metric
+names, the "tracks main" line, a Kubernetes page whose replica statement must be true to the code with citations, the dual-stack
+banner example, the key-and-error docs line) and `add-prerelease-client-assets` (the GitHub prerelease marked as such with the client
+archives per alpha tag, REVERSING the owner's Dec 15 word as the master reads the Dec 18 word; a client image as a fourth image
+scanned by the nightly; the docs recipes; landing AFTER the docs micro on the shared pages). The demo rebuilt from `2095ffa2`.
+
+## Beat (21:43, Dec 18): THE CI JOB's FIX ROUND PINNED AT `d2dcf3f8bd73f3241805c847acbb64250f8d49ce` (its round 2 open); THE RELEASE-ASSETS SPEC written on Debian by the master's ruling (THE MASTER's SLIP owned); the docs micro steered to a durable sentence
+
+THE CI FIX ROUND (`ci-e2e-logs/fix1/`): D1 was one layer deeper than round 1 described: the pin's fixture text sat inside the BODY of
+its helper, so the closure took the helper for a root and every test reaching the guard's tools was gated; indentation could not
+cure it. BY CONSTRUCTION now: the synthetic module lives as real files under `cmd/devtool/testdata/pg-skip-guard/` (the go tool
+ignores `testdata`, the guard reads a package directory's test files alone); the pin copies that tree into a temporary directory; no
+test file holds Go fixture text; a SELF-CHECK runs the guard on the real checkout and asserts no gated test in the devtool package;
+the mutant M-GUARD-6 (a fixture re-inlined) reds the self-check. D2: the whole package list read across every line (a `mapfile`),
+verified on shard 2's real eleven-package list; a new pin in the workflow's own shape with M-GUARD-7. D3: a read-back of every result
+and every attachment by status, size and two hashes, the tus one of at least 65536 bytes, plus the server's own stored line; M-S9 red
+at the read-back and the CONTROL M-S10 (the same mutation with the read-back removed) green: the read-back is what reds it. F1
+applied; the design at 399 lines; the whole-tree lint `ok: true`, 0 issues. The master's commit, `main` `ece95bf3` merged in again,
+pushed; THE ROUND 2 open on GLM-5.3. THE RELEASE-ASSETS SPEC: one publish job for both shapes (goreleaser marking prereleases by the
+tag; `mode: replace` with `replace_existing_artifacts` so a re-run updates and never duplicates; `contents: write` on that job
+alone), the expiring run artifact retired, a verification step asserting the release with its eleven assets and its prerelease mark,
+the nightly's fourth leg, the docs recipes after the docs micro. THE MASTER's RULING on the image's base: DEBIAN 13 slim by digest
+(the servers' family). THE MASTER's SLIP, owned: the ruling's parenthetical said the UI image stood on nginx's Debian line; the tree
+holds it on `nginxinc/nginx-unprivileged:1.31-alpine`, the repository's ONE Alpine base (and the source of its open advisories): the
+lane corrected it; the ruling's substance stands (the client image joins the servers' Debian family; no image moves); the stated
+consequence is one emulated `apt` step on the arm64 leg, its cost to be measured with a single-arch client image as the owner's
+fallback. THE ROUND 1 of that spec open on GLM-5.4. THE DOCS MICRO steered while writing: its why-sentence beside the by-tag fetch
+says a prerelease is never `releases/latest` (true after the assets change lands), never that pre-releases publish images and tags
+only. LANES: four running (two code reviews, two spec lanes), two authors parked; four changes in flight.
+
+## Beat (21:45, Dec 18): THE CI JOB's CODE REVIEW round 2 APPROVED WITH ONE FOLD (applied); PR #39 OPENED; THE DOCS MICRO's SPEC in round 1
+
+THE RECORD `code-review-add-ci-pg-s3-e2e.round2-prereview-glm53.md` (tip `d2dcf3f8`): every round-1 item CURED, each verified by
+running it: the pin green with zero Go fixture text in any test file (fifteen own functions; the self-check on the real checkout
+green); the guard run through the workflow's own shape: sweep shards 1, 2, 3 and 4 expected, the devtool package NOT expected, the
+expectation confirmed by the reviewer's independent re-derivation of the recipe's partition; the re-inlined fixture reds the
+self-check; the whole package list read across lines with no empty package possible by experiment; the script green end to end on
+the tip with the tus attachment read back by two hashes and its size; M-S9 red at the read-back and the control M-S10 green; the
+re-lint's one directive true; both workflows parsed with the default shell on every piped job; no pixel; the zone free of collisions
+on the new `testdata` ground. THE ONE FOLD, applied by the master: the design's descriptive shard numbers after the merge brought
+five server tests (push shards 1, 3 and 4, the second none; 838 tests), two lines for two; the design stays at 399 lines; validate
+and the assembler green. THE TIP `2c6c86c06d0c43f7f9d56f9855c3cc5610ad9207`; PR #39 \"Run Postgres with S3 end to end on every
+change and fail on a skipped suite\" opened with `type:tests`, mergeable; its own run is the proof of the guard on a real pull
+request. THE DOCS MICRO's round 1 open (every citation of the replica statement to be verified in the tree).
+
+## Beat (21:53, Dec 18): THE SINGLE SIGN-ON CODE REVIEW: FIX-FIRST on ONE finding (the admin route's last-owner guard loosened by the new seam); everything else verified; the fix round with the author
+
+THE RECORD `code-review-add-oidc-jit-provisioning.prereview-glm54.md` (tip `c21be6cd`): the pathspec exactly the zone plus the
+master's correction; no pixel; green on the tip: the auth package whole, the server's OIDC pins, the config package whole, the db
+pins with the up-and-down cycle and the sqlc view, the escalation ladder and the first-user bootstrap; `dev build`, `dev sqlc` (no
+hand edit), the strict docs build, the gates. TWENTY-ONE mutants re-run by the reviewer with the lane's anchors, each red on its pin,
+every file reverted: the verified-e-mail, duplicate, disabled, one-shape, limiter-first, instance-admin (two), sticky hand (the trap
+moment and the dip), the transaction, the overlay, the absent claim, the take-over. THE SECURITY WALK on the code: the callback's
+order; the creation's fences (never bootstraps; unreachable with the key off); the state machine row by row; the SAME governance
+lock statement taken before the compare, the seam the tree's only writer of an existing membership row; no claim reaching the
+instance-admin flag; the audit rows bounded and token-free; the disabled account's zero paths to a session; the login fallback's
+collision and shadow fences; no hostname of the report in the docs. THE FINDING D1: the seam's last-owner guard gained a clause
+(`!u.Disabled`) that LOOSENS the admin route's guard against the design: a user-disabled sole owner could be demoted where `main`
+answers `ErrLastOwner` (proven both ways in the reviewer's clone). THE MASTER's RULING: the design's law stands; the clause is
+deleted (one token), with the admin-route pin the proof used. F1 a doc fold (the Zitadel walkthrough sends no claim for a user with
+zero roles: the last role is not dropped by the next sign-in unless the action sets `groups` unconditionally). N1 RULED as a pin, no
+logic change: a config that bypassed validation turns provisioning AND the required-claim gate off, restoring today's law (embedders
+constructing the config in code; pinned so it is a decision). N2 queued (the bearer plane is not gated by the claim); N3 recorded.
+THE ZONE: with the docs micro only `auth.md`, merging in either order; this change lands first. THE FIX ROUND with the author (A7).
+
+## Beat (21:57, Dec 18): THE DOCS MICRO's SPEC REVIEW round 1: FIX-FIRST (two defects, eight folds); every citation verified in the tree; the fix round to the author; two rulings on the owner questions
+
+THE RECORD `spec-review-fix-micro-2026-12-18-docs.round1-prereview-glm54.md`: the gates re-run green (no design, as a micro should be);
+THE REPLICA STATEMENT's ten citations each verified in the tree (goose without a session locker; the job lease; the finisher's claim
+update; the notify channel; the peppered sessions and keys; the tus staging with its filelocker and the client's recreate on a 404; the
+in-memory sign-in state; the stateful hosted MCP; the S3 spool through the OS temp dir); the five alerts on real names (the M0 set is
+nineteen names in `internal/obs`); both health routes as described; every env name and `pathstyle=1` as the config spells them; the
+author's correction of the master's brief holds against the release recipe (the first stable is `v0.1.0`). THE DEFECTS: D1 the count
+named `Recreate` as the way to run migrations once at two or more replicas, FALSE to the code (two new pods boot together and both run
+the UNLOCKED migration; goose's version table is a list, not a guard): the truth is the migrate Job with the server on `--no-migrate`;
+D2 the framing around the removed client-download snippets still pointed at a default recipe the page no longer carries. THE FOLDS F1
+to F8, two recommended (the shared staging volume must be ReadWriteMany; a remote import's live status is read in full only on the
+replica that runs it) and one against the hard rules (two quoted "words" were the dispatch's paraphrase, not the report's). THE ZONE:
+this micro lands BEFORE `add-prerelease-client-assets` (its pin would red on the sibling's restored snippet); no path shared with the
+CI job (`examples/ci/` against `scripts/ci/`); `auth.md` shared with the single sign-on change with no overlapping hunks. THE MASTER's
+RULINGS on the owner questions: the page states the code's truth with its conditions, never a product promise; session affinity for
+single sign-on is a deployment requirement of two or more replicas today, and its cure as a code fix is queued as its own change
+(the sign-in state in the database). THE FIX ROUND with the author (A7).
+
+## Beat (22:00, Dec 18): PR #39 CANNOT START: GitHub rejects the workflow file (the `runner` context in a job-level `env`); FOUR REVIEWS MISSED IT and actionlint was absent: THE FIX ROUND with the author, actionlint made a gate; THE RELEASE-ASSETS SPEC's round 1 FIX-FIRST (six defects, six folds), its fix round open
+
+THE FACT: the `ci` run of PR #39's push failed with ZERO jobs (run `50384710080`), and no pull-request run exists: GitHub's
+message, read from the run page: "Invalid workflow file: .github/workflows/ci.yaml (Line: 443, Col: 15): Unrecognized named-value:
+'runner' ... within expression: runner.temp": the `e2e-pg-s3` job set `TMPDIR: ${{ runner.temp }}` in its JOB-LEVEL `env`, where the
+`runner` context does not exist. THE MASTER's OWNED MISS: two spec reviews and two code reviews read that line and passed it (the
+lane had recorded that actionlint, which flags exactly this class, was absent); the master's first reading of the diff blamed a
+misread indentation (the `GOFLAGS` lines sit under `env` where they belong) before the run page gave the truth. THE FIX ROUND with
+the author (A7): the variable at step level or the script's documented default (one code path), both workflows read for every
+`runner.` use, ACTIONLINT brought in as a gate (a pinned step in the `ci-checks` job with a mutant: the job-level line restored
+reds it), the spec's text aligned; round 3 of its code review follows on the new tip. THE RELEASE-ASSETS SPEC's round 1
+(`spec-review-add-prerelease-client-assets.round1-prereview-glm54.md`): the gates green; verified true: `ca-certificates` is needed
+by BOTH the static binary (Go reads the bundle; `debian:13-slim` ships none) and curl; a prerelease is never made `latest`; no docker
+job needs QEMU today; the nightly builds locally and never pulls `:edge`; nothing outside the zone reads the run artifact; with the
+landings ordered the alpha.3 cut makes "a GitHub prerelease with the client assets" true, as the first live publish either shape has
+ever run. THE DEFECTS: D1 the re-run law overreaches (goreleaser finds an existing release among PUBLISHED ones only: a first publish
+that fails midway leaves a DRAFT the re-run cannot see, and a second release would follow); D2 the docs plan edits snippets the docs
+micro deletes and leaves two tag variables; D3 one pin reds on the micro's why-sentence; D4 the zone map omits the CI lane's
+`release.yml` hunks; D5 the image named two ways; D6 `unzip` with no need; F1 to F6 with exact text. THE MASTER's RULINGS for its fix
+round: the draft handled explicitly (a draft with the tag is deleted before a fresh publish; a published release replaced; a script
+asserts exactly one release per tag and its mark); the image named by the repository's law `testorama-client` (the siblings'
+template), the departure from the user's `testo-client` recorded; `unzip` dropped; the docs re-rooted on the micro's end state; the
+landing order named. THE FIX ROUND with the author (A7).
+
+## Beat (22:07, Dec 18): THE STARTUP FIX PINNED AND ACCEPTED BY GITHUB (PR #39's runs exist on the new head); THE SINGLE SIGN-ON FIX ROUND PINNED; both in a re-check round; THE DOCS MICRO in round 2
+
+THE CI JOB (`ec981a2c2a5f5a5c361aceed141e352b0943212a`): the job-level `env` block removed (the script's ONE resolution rule
+`${TMPDIR:-${RUNNER_TEMP:-/tmp}}`, proven in the runner's shape: the work directory under `RUNNER_TEMP`, the script green); the
+inventory of every `runner.` use in both workflows: all step level. ACTIONLINT v1.7.12: zero findings on `main`, exactly the one on
+the branch's previous tip (`ci.yaml:443:19 context "runner" is not allowed here`), zero after the fix; a new pinned step in the
+`ci-checks` job lints every workflow file as GitHub reads them, its mutant (the line restored) rc 1 and its control rc 0; the design
+at exactly 400 lines; the pin and the Garage suite green; the script rc 0 in 9 s. THE MASTER's COMMIT, pushed: the pull-request runs
+EXIST on the new head (the refusal cured); THE ROUND 3 open on GLM-5.3 (actionlint on three trees; the script in the runner's shape;
+the PR's own runs read). THE SINGLE SIGN-ON (`e0646d9c99f77c881c31a71a80cc4a52a5e41b87`): the seam is the admin route's guard lifted
+out UNCHANGED (a mechanical comparison of fifty-three lines against `main`; two re-indented SQL continuation lines restored); the
+new pin `TestSetOrgMembershipGuardsUserDisabledSoleOwner` RED on the tip with the clause ("a user-disabled sole owner was DEMOTED
+through the admin route") and GREEN after the cure; the walkthrough's two sentences as the record worded them (a user left with no
+role sends no claim); N1 pinned as a decision (`TestOIDCJITBypassedValidationTurnsProvisioningOff`); N2 queued; the design at
+exactly 400 lines; the auth package whole, the server's OIDC pins (25 PASS), M12e, M12c and M12d red and restored; `dev lint` 0
+issues (the fifth run in all: the lane says so). THE MASTER's COMMIT, pushed; THE ROUND 2 open on GLM-5.3. THE DOCS MICRO's round 2
+open on GLM-5.3. FOUR LANES running: three re-checks and the release-assets fix round; four changes in flight.
+
+## Beat (22:10, Dec 18): THE DOCS MICRO's SPEC APPROVED (round 2: APPROVED-WITH-FOLDS; the two folds applied; the implementation open); PR #39's NEW LINT STEP FAILED IN CI ON SHELLCHECK: the cause reproduced and the fix round open
+
+THE DOCS MICRO (`spec-review-fix-micro-2026-12-18-docs.round2-prereview-glm53.md`): every round-1 item CURED; the migration claim
+read against the code clause by clause (`--no-migrate`; the boot migration before the listener; goose's provider with no locker;
+`Up` a no-op when nothing is pending; the version table without uniqueness); the upgrade page's anchor real; the report's quotes
+word for word; the master's rulings carried; no new logic defect: all nine items are doc lines, every pin reds at baseline or under
+its mutant. THE TWO FOLDS applied by the master (a count 31 of 31; one pin spelled page-derived), every proof grep holding; the
+spec COMMITTED as the tip `e63f0213660783875a5297741f8d3188dfae5062`; THE IMPLEMENTATION open with the author (every pin red at
+baseline then green; the 31 mutants in copies; the strict docs build with the Kubernetes page registered; no hostname of the report;
+item 9 a separate hunk on `auth.md`). PR #39's NEW STEP: on the accepted head the `ci checks` job failed at the actionlint step (job
+`155458921622`, step 4). THE CAUSE, REPRODUCED by the master with a static shellcheck in the scratch tools: ubuntu-latest carries
+SHELLCHECK and actionlint invokes it when present; the workflows carry PRE-EXISTING shell findings (on `main`: `build.yml` SC2086,
+`ci.yaml` SC2129, `dogfood.yml` SC2034; at the tip two more in `release.yml`), so the step was clean only on a machine without
+shellcheck. THE MASTER's OWNED MISS: the gate was specified without pinning actionlint's integrations. THE FIX ROUND with the author:
+the step made deterministic (actionlint's own workflow checks only, the integrations off by explicit flags), proven WITH shellcheck
+present (the mutant red, the control green), any shell finding of this change's own hunks cured, the pre-existing class QUEUED as a
+micro; the round-3 reviewer told and finishing its re-check of the rest. LANES: four running (the single sign-on and the CI job's
+re-checks, the release-assets fix round, the docs implementation); four changes in flight.
+
+## Beat (22:21, Dec 18): THE END-TO-END JOB RAN GREEN ON A REAL RUNNER (PR #39: `ci checks` success, `e2e-pg-s3` success in 1 min 43 s on the merge ref); THE CI JOB's CODE REVIEW round 3 APPROVED WITH TWO COMMENT FOLDS (applied); THE RELEASE-ASSETS SPEC's fix round in round 2
+
+THE RUNS on PR #39's head `458265ea`: the checks job green on the runner (the deterministic lint step), the end-to-end job GREEN in
+103 seconds: Postgres in the C locale and Garage from pinned digests with per-run credentials, the server on them with key auth,
+the uploads by the client script and by tus, every read answered, both attachments read back, no panic: the pin of the job itself,
+on a real runner, on a tree that carries the cure. THE RECORD `code-review-add-ci-pg-s3-e2e.round3-prereview-glm53.md` (both tips):
+actionlint installed by the reviewer, exactly the one finding on the refused tip and none on `main` or either fixed tip; every
+`runner.` use step level; the mutant red with the runner finding alone and the control green at both tips, with and without
+shellcheck; the five shell findings confirmed pre-existing on `main` (the two in `release.yml` the goreleaser install pipes); the
+script green end to end in the runner's shape with its work directory under `RUNNER_TEMP` and a clean after-state; the pin and the
+Garage suite green; the gates green; no pixel. THE TWO FOLDS applied by the master (two stale comments that still said the job sets
+TMPDIR), actionlint rc 0 after; THE TIP `30600127970b161a151cebfc822b983df98c7d1c`, pushed: PR #39 now waits on its own checks alone.
+THE RELEASE-ASSETS SPEC's fix round (the draft ruled: a draft with the tag deleted before a fresh publish, a published release
+replaced, exactly one release counted after; the image `testorama-client`; `unzip` dropped; the docs on the micro's end state; the
+zone and the order named) in round 2 on GLM-5.3. LANES: three running (the single sign-on's round 2, the docs implementation, the
+release-assets round 2); four changes in flight.
+
+## Beat (22:23, Dec 18): THE DOCS MICRO IMPLEMENTED AND PINNED AT `412289c7ba6e7e16a08ec3fd1ec88a549a5f0530` (eighteen files; 31 of 31 pins green, 31 of 31 mutants red in copies); THE CODE REVIEW open
+
+THE HANDOFF (`docs-micro-1218-logs/`): the recipes by tag in the three CI examples (the uploader on failure too: `after_script`, `post
+{ always }`, `if: always()`, so the verdict stays the suite's); `send-results/ci.md` reframed with the why-line in the master's
+wording; the quick-start pin and `:edge`, the same tag on three siblings; the README's quick start on the images' port with the one
+sentence naming 8670 as the demo recipe's port; the upgrade page between two existing tags with the bump law and no number; the
+monitoring page's scrape config, ServiceMonitor and five alerts on registered names; the index line; THE KUBERNETES PAGE (239
+lines: the Deployment with uid 65532, a read-only root, the emptyDirs, `Recreate`, both probes; Postgres in C in three spellings; S3
+with path style; SSO as a public PKCE client; the migrations as round 1 corrected; the replica statement on ELEVEN citations with the
+count as the code's truth and its conditions; session affinity a deployment requirement), registered in the sidebar and the index;
+the banner example; the mint sentence in one clean hunk. THE PROOF: 21 pins red at baseline, 31 of 31 green after; 31 of 31 mutants
+red in scratch copies, the tree green after; the YAML of eight blocks parsed and the page's Deployment and Service valid under
+`kubeconform -strict`; the strict docs build green in 162 s with no tracked file rewritten; no hostname or project name of the
+report in any touched file. THE MASTER's COMMIT (eighteen files; no Go, no migration, no product config, nothing under `web/`: no
+product pixel, the code review alone under A18), pushed; THE CODE REVIEW open on GLM-5.4 with the truth of every page against the
+tree as its heart. LANES: three running (the single sign-on's round 2, the release-assets round 2, this review); PR #39 on its own
+checks.
+
+## Beat (22:26, Dec 18): THE SINGLE SIGN-ON CHANGE APPROVED (code review round 2: APPROVED-WITH-FOLDS; the one comment fold applied); PR #40 OPENED
+
+THE RECORD `code-review-add-oidc-jit-provisioning.round2-prereview-glm53.md` (tip `e0646d9c`): D1 CURED, the seam diffed by the
+reviewer byte for byte against `main`'s own body (fifty-three lines, the raw-string bytes included), the clause gone, the new pin
+green and its red control red at the lane's exact message; F1 CURED (both doc folds verbatim); N1 ADDRESSED AS RULED (the pin run, read
+and BITE-PROVEN: mutated into the ruled-out fail-closed shape it reds at the gate assertion); N2 queued; M12e, M12c and M12d red
+again; every gate green (the auth package whole under the race detector at 372 s; the server's 25 OIDC pins; the design at exactly
+400 lines; no pixel). ONE FOLD F2, applied by the master: the fallback pin's function comment qualified as its body already was (a
+gate that fails open OR CLOSED at a map it cannot read); the pin green after; gofmt clean. THE TIP
+`cd474c714bbdc5e10f189a5cb24da1a1667de3ef`; PR #40 \"Create accounts at first single sign-on with the org role from the identity
+provider's groups\" opened with `type:feature` and `BUILD:docker`, mergeable. THE MASTER's FOUR DEFAULTS stand in the pull request's
+body for the owner to overrule: the sticky hand; the log-only take-over of existing accounts; no session revocation by the gate; an
+absent claim changes nothing. LANES: two running (the release-assets round 2, the docs micro's code review); PR #39 and PR #40 on
+their own checks.
