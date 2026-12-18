@@ -39808,3 +39808,22 @@ confirming run 0 issues. THE MASTER's COMMIT on the lane's branch by the exact p
 wildcard listen as `[::]:<port>`, so the banner prints that where the operator configured `0.0.0.0`: the listener's truth or the
 configured address, the reviewer rules. THE CODE REVIEW open on GLM-5.4 (fresh context; A9: the focused tests and the risky mutants
 re-run on shared caches).
+
+## Beat (19:48, Dec 18): SPEC REVIEW round 2 of `add-ci-pg-s3-e2e`: FIX-FIRST on ONE new logic defect, named as such (A5's third round earned); the fix round to the author
+
+THE RECORD `spec-review-add-ci-pg-s3-e2e.round2-prereview-glm53.md`: D1 to D6, D8 and D9 CURED (the absorbed Garage move with its
+`t.Fatalf` acceptance and its exact-file zone; `release.yml`'s three legs; the `TMPDIR` chain; no committed secret; the UI's own read
+key answering 2xx and the write-only key 403, never 401, both tokens with lengths; the MODIFIED delta re-assembled green: three unique
+spans, 1326 to 1376 words, 0 lost); D4 CURED WITH A NOTE (the pipe guarded by the declared shell, pinned by the delta and a mutant);
+F1 to F5 folded. THE NEW LOGIC DEFECT D10, named: the guard's server-leg expectation is FALSE on the push event. The reviewer computed
+the battery's real partition (`go test -list`: 833 tests; the slow filter; the round-robin; the seven docker-gated tests by exact
+index): on a pull request (775 tests) the gated tests sit on shards 1 to 4, so the lane's own pull request would be green and the
+defect hidden; on a push (833 tests) their indices land on shards 2, 3 and 4 and SHARD 1 HOLDS NONE: with the delta's SHALL as
+written the guard would red a healthy `go-server (1/4)` on EVERY push to `main` at the first push after landing, and drift with every
+server-test change (two sibling lanes add server tests). THE CURE keeps the guard positive but COMPUTES the server expectation from
+the battery's own partition at run time, never asserting it: a logic change to the design and the delta. TWO NEW FOLDS: F6 the delta
+carries a doubled `## ADDED Requirements` heading (the assembler template prepends one to a source that already has one), which makes
+`openspec show --deltas-only` drop BOTH added requirements: one line in the delta and one in the assembler; F7 `shell: bash` at JOB
+level is invalid GitHub Actions syntax (`shell` exists only as a step's or under `defaults.run`): a faithful implementation would make
+GitHub reject both workflow files: the mechanism right, the placement wrong: fold to `defaults: run: shell: bash` (no line growth at
+the 398-line cap). THE FIX ROUND to the author (D10, F6, F7); round 3 on GLM-5.3 (a re-check: A19).
