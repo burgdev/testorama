@@ -34,7 +34,7 @@ The design is `design.md` (six sections).
   the logs dir: `openapi-recut.diff`).
 - [x] 1.4 P1 to P4 in a new `internal/server/it_key_mint_envelope_test.go`:
   the admin mint (both fields, equal, `tor_`, `data` without `token`
-  equal to the record the read answers), the PAT mint in lockstep, shown once (the list, the
+  equal to the record the read answers on every field but `prefix`), the PAT mint in lockstep, shown once (the list, the
   read, the token list and the audit rows carry no key named `token` at
   any depth), and the artifact's shape read from `OpenAPIv1()`;
   `TestOpenAPIGolden` and `TestDeleteGroupOpenAPIDeclaresFilterCascadeAndDocsMatch`

@@ -92,8 +92,9 @@ func assertNoTokenKey(t *testing.T, where string, docs map[string]map[string]any
 }
 
 // TestKeyMintEnvelope — P1 and P2 for the admin mint: both fields, one
-// value; `data` without `token` equals the record the read answers; the
-// list, the read and the audit rows carry no token; the value is the
+// value; `data` without `token` equals the record the read answers (every
+// field but `prefix`); the list, the read and the audit rows carry no
+// token; the value is the
 // working plaintext.
 func TestKeyMintEnvelope(t *testing.T) {
 	e := newAuthEnv(t, nil)

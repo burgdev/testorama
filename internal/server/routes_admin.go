@@ -40,8 +40,10 @@ func (s *Server) routesAdmin(m *http.ServeMux) {
 // mintedKey is a mint answer's `data`: the key record with the one-time
 // token beside it (fix-alpha3-key-and-error-contract). An anonymous
 // embedding of the record — encoding/json flattens the record's fields,
-// so `data` is the record the list and the read answer, field for field,
-// with `token` added. The record type itself (auth.KeyRecord — what the
+// so `data` is the record the list and the read answer, field for field
+// (today's one exception: `prefix`, empty in the mint answer — `Create`
+// returns its record without it; the queued micro), with `token` added.
+// The record type itself (auth.KeyRecord — what the
 // list, the read and the audit rows marshal) gains no token field: the
 // plaintext exists only in this envelope, and the top-level `token` of
 // the same answer (kept for older clients until its dated removal)

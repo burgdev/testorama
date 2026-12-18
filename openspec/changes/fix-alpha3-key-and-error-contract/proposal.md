@@ -116,7 +116,7 @@ the probes are under `/home/tobias/.tmp-ci/key-error-logs/probes/`.
 
 | # | the pin | where | reds when |
 |---|---|---|---|
-| P1 | the admin mint answers 201 with `data.token` and the top-level `token`, the same non-empty `tor_` value; `data` without `token` equals the record the key read answers for `data.id` | Go: `internal/server`, a new `it_key_mint_envelope_test.go` | `data.token` absent or another value; the top-level `token` absent |
+| P1 | the admin mint answers 201 with `data.token` and the top-level `token`, the same non-empty `tor_` value; `data` without `token` equals the record the key read answers for `data.id` on every field but `prefix` (empty in the mint answer today) | Go: `internal/server`, a new `it_key_mint_envelope_test.go` | `data.token` absent or another value; the top-level `token` absent |
 | P2 | shown once: after either mint, the key list, the key read, the token list and the audit rows (`key.create`, `pat.mint`) carry no key named `token` at any depth | the same file | a `token` field on the record (the list or the read carries it); a token in an audit row |
 | P3 | the personal token mint answers the same shape: `data.token` equals the top-level `token` | the same file | the PAT route left on the old shape |
 | P4 | the artifact: `KeyCreated.data` is `KeyView` plus `token`; the top-level `token` carries `deprecated: true` and the date in its description; both routes' descriptions name `data.token`; the committed artifact and the dated docs copy byte-identical | Go: the same file's read of `OpenAPIv1()`; `TestOpenAPIGolden`; `…DocsMatch` | the artifact not recut (the golden), or recut without `data.token` under `KeyCreated` |

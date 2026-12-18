@@ -21,9 +21,11 @@
  * THE EVIDENCE (A18): the eight screenshots (2 routes × 2 widths × 2
  * themes) are the UI review's after-pair for the two routes; the
  * before-pair is the same cells on a build of `main` (the lane's
- * manifest). Mutants (the change's M7 to M10): the kind test inverted or
- * the hint restored on 5xx reds every cell with the key hint; the id
- * re-cut, re-cased or dropped reds the id read.
+ * manifest). Mutants (the change's M7 to M10): the hint restored on 5xx
+ * reds every cell on the hint (the key hint; run in a real browser); the
+ * kind test inverted reds every cell on the title (an inverted test maps
+ * 500 to the client kind: the opaque sentence becomes the title, no id
+ * line); the id re-cut, re-cased or dropped reds the id read.
  */
 import type { Page } from '@playwright/test'
 import { test, expect, appReady } from './helpers'

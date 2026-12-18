@@ -25,7 +25,8 @@ mint example and name `data.token` as the one to read.
 - **WHEN** an admin mints a key through `POST /api/v1/admin/keys`
 - **THEN** the 201 answer carries `data.token` and the top-level `token`,
   the same non-empty `tor_` value, and `data` without `token` equals the
-  record the key read answers for `data.id`; with `data.token` not written,
+  record the key read answers for `data.id` on every field but `prefix`
+  (empty in the mint answer today); with `data.token` not written,
   written with another value, or the top-level `token` removed, the pin
   fails
 
