@@ -39981,3 +39981,27 @@ names, the "tracks main" line, a Kubernetes page whose replica statement must be
 banner example, the key-and-error docs line) and `add-prerelease-client-assets` (the GitHub prerelease marked as such with the client
 archives per alpha tag, REVERSING the owner's Dec 15 word as the master reads the Dec 18 word; a client image as a fourth image
 scanned by the nightly; the docs recipes; landing AFTER the docs micro on the shared pages). The demo rebuilt from `2095ffa2`.
+
+## Beat (21:43, Dec 18): THE CI JOB's FIX ROUND PINNED AT `d2dcf3f8bd73f3241805c847acbb64250f8d49ce` (its round 2 open); THE RELEASE-ASSETS SPEC written on Debian by the master's ruling (THE MASTER's SLIP owned); the docs micro steered to a durable sentence
+
+THE CI FIX ROUND (`ci-e2e-logs/fix1/`): D1 was one layer deeper than round 1 described: the pin's fixture text sat inside the BODY of
+its helper, so the closure took the helper for a root and every test reaching the guard's tools was gated; indentation could not
+cure it. BY CONSTRUCTION now: the synthetic module lives as real files under `cmd/devtool/testdata/pg-skip-guard/` (the go tool
+ignores `testdata`, the guard reads a package directory's test files alone); the pin copies that tree into a temporary directory; no
+test file holds Go fixture text; a SELF-CHECK runs the guard on the real checkout and asserts no gated test in the devtool package;
+the mutant M-GUARD-6 (a fixture re-inlined) reds the self-check. D2: the whole package list read across every line (a `mapfile`),
+verified on shard 2's real eleven-package list; a new pin in the workflow's own shape with M-GUARD-7. D3: a read-back of every result
+and every attachment by status, size and two hashes, the tus one of at least 65536 bytes, plus the server's own stored line; M-S9 red
+at the read-back and the CONTROL M-S10 (the same mutation with the read-back removed) green: the read-back is what reds it. F1
+applied; the design at 399 lines; the whole-tree lint `ok: true`, 0 issues. The master's commit, `main` `ece95bf3` merged in again,
+pushed; THE ROUND 2 open on GLM-5.3. THE RELEASE-ASSETS SPEC: one publish job for both shapes (goreleaser marking prereleases by the
+tag; `mode: replace` with `replace_existing_artifacts` so a re-run updates and never duplicates; `contents: write` on that job
+alone), the expiring run artifact retired, a verification step asserting the release with its eleven assets and its prerelease mark,
+the nightly's fourth leg, the docs recipes after the docs micro. THE MASTER's RULING on the image's base: DEBIAN 13 slim by digest
+(the servers' family). THE MASTER's SLIP, owned: the ruling's parenthetical said the UI image stood on nginx's Debian line; the tree
+holds it on `nginxinc/nginx-unprivileged:1.31-alpine`, the repository's ONE Alpine base (and the source of its open advisories): the
+lane corrected it; the ruling's substance stands (the client image joins the servers' Debian family; no image moves); the stated
+consequence is one emulated `apt` step on the arm64 leg, its cost to be measured with a single-arch client image as the owner's
+fallback. THE ROUND 1 of that spec open on GLM-5.4. THE DOCS MICRO steered while writing: its why-sentence beside the by-tag fetch
+says a prerelease is never `releases/latest` (true after the assets change lands), never that pre-releases publish images and tags
+only. LANES: four running (two code reviews, two spec lanes), two authors parked; four changes in flight.
