@@ -40221,3 +40221,19 @@ lane found outside its zone (goreleaser's tidy hook moves testcontainers-go to a
 imports) is QUEUED as a micro. PHASE B (the merged `release.yml`, the docs on the landed micro) open with the author: the train's
 last change before the alpha.3 cut. THREE SERVERS OF DEAD LANES SWEPT at the hourly beat (a journey server from Dec 16 in a deleted
 clone; the trace-notice review lanes' two from the morning), each its dead lane's by binary path.
+
+## Beat (23:44, Dec 18): THE RELEASE-ASSETS CHANGE IMPLEMENTED AND PINNED AT `e5858874ab019920abab8023e6262e67a97432ac` (on the merged `main`); THE TRAIN's LAST CODE REVIEW open
+
+THE HANDOFF (`prerelease-assets-logs/20-` to `42-`): phase B on the merged tree with no conflict. THE PUBLISH JOB for both shapes
+(goreleaser's `if` gone; `contents: write` on that job alone; `fetch-depth: 0`; `persist-credentials: false`; notes, `before-publish`,
+publish, `after-publish` with the token on both check steps; the `prerelease` job and its artifact gone; the docker job's client image
+after the QEMU step); actionlint with the pinned step's command rc 0; zizmor no findings. THE RELEASE CHECK with its twenty-two-leg
+harness; goreleaser in replace mode, proven at a local tag never pushed. THE IMAGE on `debian:13-slim` by digest (amd64 57 s; arm64
+3 min 02 s, the emulated install 174 s, recorded as the master ruled), its runtime pins, an upload from the image minted and finished.
+THE DOCS on the landed micro (one tag value `v0.1.0-alpha.3`; the micro's why-sentence verbatim; the `run` download recipe, the
+image recipe, the five archive names; the two clauses on the quick-start and install pages); one deviation recorded: the tag variable
+`TESTORAMA_TAG` in Jenkins too, where the spec had said `TAG` (the reviewer judges it against the landed micro). THE MUTANTS M1 to
+M11 red, reverted byte for byte; two weak pins they exposed corrected. THE MASTER's COMMITS: thirty files over `main` (the master's
+first staging missed `scripts/changelog-prerelease.py`, which the zone map names: committed on top), nothing under `web/`; pushed.
+THE CODE REVIEW open on GLM-5.4 (the six re-run cases against the stub; the image built once for amd64; actionlint both ways).
+ONE LANE running; ONE CHANGE in flight: the train's last.
