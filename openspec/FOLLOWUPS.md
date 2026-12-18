@@ -40059,3 +40059,27 @@ CI job (`examples/ci/` against `scripts/ci/`); `auth.md` shared with the single 
 RULINGS on the owner questions: the page states the code's truth with its conditions, never a product promise; session affinity for
 single sign-on is a deployment requirement of two or more replicas today, and its cure as a code fix is queued as its own change
 (the sign-in state in the database). THE FIX ROUND with the author (A7).
+
+## Beat (22:00, Dec 18): PR #39 CANNOT START: GitHub rejects the workflow file (the `runner` context in a job-level `env`); FOUR REVIEWS MISSED IT and actionlint was absent: THE FIX ROUND with the author, actionlint made a gate; THE RELEASE-ASSETS SPEC's round 1 FIX-FIRST (six defects, six folds), its fix round open
+
+THE FACT: the `ci` run of PR #39's push failed with ZERO jobs (run `50384710080`), and no pull-request run exists: GitHub's
+message, read from the run page: "Invalid workflow file: .github/workflows/ci.yaml (Line: 443, Col: 15): Unrecognized named-value:
+'runner' ... within expression: runner.temp": the `e2e-pg-s3` job set `TMPDIR: ${{ runner.temp }}` in its JOB-LEVEL `env`, where the
+`runner` context does not exist. THE MASTER's OWNED MISS: two spec reviews and two code reviews read that line and passed it (the
+lane had recorded that actionlint, which flags exactly this class, was absent); the master's first reading of the diff blamed a
+misread indentation (the `GOFLAGS` lines sit under `env` where they belong) before the run page gave the truth. THE FIX ROUND with
+the author (A7): the variable at step level or the script's documented default (one code path), both workflows read for every
+`runner.` use, ACTIONLINT brought in as a gate (a pinned step in the `ci-checks` job with a mutant: the job-level line restored
+reds it), the spec's text aligned; round 3 of its code review follows on the new tip. THE RELEASE-ASSETS SPEC's round 1
+(`spec-review-add-prerelease-client-assets.round1-prereview-glm54.md`): the gates green; verified true: `ca-certificates` is needed
+by BOTH the static binary (Go reads the bundle; `debian:13-slim` ships none) and curl; a prerelease is never made `latest`; no docker
+job needs QEMU today; the nightly builds locally and never pulls `:edge`; nothing outside the zone reads the run artifact; with the
+landings ordered the alpha.3 cut makes "a GitHub prerelease with the client assets" true, as the first live publish either shape has
+ever run. THE DEFECTS: D1 the re-run law overreaches (goreleaser finds an existing release among PUBLISHED ones only: a first publish
+that fails midway leaves a DRAFT the re-run cannot see, and a second release would follow); D2 the docs plan edits snippets the docs
+micro deletes and leaves two tag variables; D3 one pin reds on the micro's why-sentence; D4 the zone map omits the CI lane's
+`release.yml` hunks; D5 the image named two ways; D6 `unzip` with no need; F1 to F6 with exact text. THE MASTER's RULINGS for its fix
+round: the draft handled explicitly (a draft with the tag is deleted before a fresh publish; a published release replaced; a script
+asserts exactly one release per tag and its mark); the image named by the repository's law `testorama-client` (the siblings'
+template), the departure from the user's `testo-client` recorded; `unzip` dropped; the docs re-rooted on the micro's end state; the
+landing order named. THE FIX ROUND with the author (A7).
