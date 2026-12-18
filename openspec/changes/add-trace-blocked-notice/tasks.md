@@ -16,7 +16,7 @@ its exact bytes, is under the spec lane's logs
 
 ## 1. The shell (D7: three parts of ours beside the guard)
 
-- [ ] 1.1 `internal/reports/shell.go`: three constants of ours — the
+- [x] 1.1 `internal/reports/shell.go`: three constants of ours — the
   notice's style, its closed dialog's markup, its script's body (design §3,
   §5, §6) — and `ShellHTML` writing them: the style element after the
   loader's style element in the head; the dialog and the script in the
@@ -25,10 +25,10 @@ its exact bytes, is under the spec lane's logs
   script contains neither `window.open` nor the host's name (the mirror's
   D6 predicate keeps finding the guard alone). `openGuardBody` and its
   comment stay byte for byte.
-- [ ] 1.2 The shell's deviation comment (the `D1 … D6` list) gains D7:
+- [x] 1.2 The shell's deviation comment (the `D1 … D6` list) gains D7:
   the trace notice, its three parts, ours and never the release's.
   `ShellOptions.Nonce`'s doc comment names the fifth script.
-- [ ] 1.3 P19 in Go, the names the implementer's: the mirror comparison
+- [x] 1.3 P19 in Go, the names the implementer's: the mirror comparison
   strips D7's three parts (each REQUIRED PRESENT exactly once: the style
   element and the dialog by their own opening lines, the script by its
   `tor-trace-notice` marker), then the byte-equality holds as before; the
@@ -46,7 +46,7 @@ its exact bytes, is under the spec lane's logs
   `attachment-modal-preview-toggle` and `test-result-attachment-header`
   would satisfy one); the order (after the guard's script, before the
   bundle's tag) in `ShellHTML` with and without a nonce.
-- [ ] 1.4 The counts in lockstep: `internal/server/it_reports_test.go`
+- [x] 1.4 The counts in lockstep: `internal/server/it_reports_test.go`
   (the nonce count four to five, the script tags five to six),
   `internal/server/routes_reports.go` (`serveShell`'s comment line alone:
   "four of them" becomes five; the CSP byte-identical), and
@@ -55,7 +55,7 @@ its exact bytes, is under the spec lane's logs
 
 ## 2. The pins (the journey cells)
 
-- [ ] 2.1 The standing cell `trace-opener-never-leaves` in
+- [x] 2.1 The standing cell `trace-opener-never-leaves` in
   `web/tests/journey/awesome-trace-opener.e2e.ts`: its DIALOG block MOVES
   to the notice — the notice (`tor-trace-notice`) open and visible with
   its title, text and command, described by its text and its command;
@@ -63,7 +63,7 @@ its exact bytes, is under the spec lane's logs
   leg reads the notice closing and the vendored dialog gone. The
   zero-read, the explicit-host and blank-window legs, the positive leg and
   P11 keep their bodies.
-- [ ] 2.2 A new cell, `trace-blocked-notice`, in the same file, on the
+- [x] 2.2 A new cell, `trace-blocked-notice`, in the same file, on the
   same fixture recipe: P13 (the notice, the vendored overlay hidden, the
   wording; the no-download state: for a missed trace attachment the title
   "This trace is no longer on the instance", the text "The attachment was
@@ -91,19 +91,21 @@ its exact bytes, is under the spec lane's logs
   result whose trace attachment is MISSED (a new external ref, or the
   cell's own further fixtures, by the file's idempotent-by-ref recipe —
   the recipe that makes a blob absent at the snapshot's build time is the
-  implementer's to find; the spec lane moved the stored blob away).
-- [ ] 2.3 The file's header comment gains the mutant list M10 to M22 and
+  implementer's to find; the spec lane moved the stored blob away). THE LANE'S
+  RECIPE: the cell moves the blob away under `.journey/` right after the finish,
+  before the mount's first read, and reads the state back before the pin.
+- [x] 2.3 The file's header comment gains the mutant list M10 to M22 and
   names the moved block.
 
 ## 3. The records
 
-- [ ] 3.1 `internal/reports/vendor/awesome/VENDORED.md`: D7 beside D1 to
+- [x] 3.1 `internal/reports/vendor/awesome/VENDORED.md`: D7 beside D1 to
   D6; D3's "four of them" becomes five; the re-vendor recipe's "Keep the
   six deviations" becomes seven and names D7's three parts.
 
 ## 4. The docs
 
-- [ ] 4.1 `docs-site/docs/guides/testruns.md`: the sentence that names the
+- [x] 4.1 `docs-site/docs/guides/testruns.md`: the sentence that names the
   viewer's "Allow popups and retry" dialog names the notice instead — the
   report shows Testorama's own notice, the trace never leaves the
   instance, download it (the notice's button, or the row's download) and
@@ -111,7 +113,7 @@ its exact bytes, is under the spec lane's logs
 
 ## 5. The mutants (each reds its named pin; the red lines recorded in the handoff — A9)
 
-- [ ] 5.1 M10 the script removed → P13, P14, P15, P17, P18; M11 the hide
+- [x] 5.1 M10 the script removed → P13, P14, P15, P17, P18; M11 the hide
   removed → P13; M12 the vendored advice as the text → P13's wording leg
   and P19's wording law; M12b the standing copy shown for a missed row →
   P13; M13 the footer reversed → P14; M13b the trigger memo removed →
@@ -129,11 +131,13 @@ its exact bytes, is under the spec lane's logs
 
 ## 6. The evidence (hard rule 8; A18: the UI review is owed)
 
-- [ ] 6.1 The pairs under the lane's logs: the idle mount pixel-identical
+- [x] 6.1 The pairs under the lane's logs: the idle mount pixel-identical
   (sixteen pairs: the landing page, the tree, a result's overview, the
   Attachments tab; light and dark; 1440 and 390); the refused action
   before (the vendored dialog) and after (the notice), both themes at 1440
-  and 390; the keyboard-opened ring; reduced motion; the coarse pointer.
+  and 390; the keyboard-opened ring; reduced motion; the coarse pointer. (Under
+  `~/.tmp-ci/trace-notice-impl-logs/pairs/`: twenty idle pairs at 0 px, the
+  refused action's pairs and the no-download state; the handoff is the manifest.)
 - [ ] 6.2 **THE UI REVIEW** (the `lane-ui-reviewer` skill; GLM-5.3 by
   A19, a small dialog) reads that manifest: both themes, 390 and 1440,
   the ring, the reduced-motion read, the axe result — and the live mount

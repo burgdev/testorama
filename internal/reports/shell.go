@@ -104,7 +104,8 @@ type ShellOptions struct {
 	BuildOrder  int64  // build.order (0 = absent)
 
 	// Nonce is the per-request CSP nonce for the shell's inline boot
-	// scripts (options, base-URL, the window.open guard, data-ready flag). The
+	// scripts (options, base-URL, the window.open guard, the trace notice,
+	// data-ready flag — five of them, D3). The
 	// caller mints one per response and echoes it in the CSP header
 	// (script-src 'self' 'nonce-…'): 'self' alone blocked the inline boot
 	// in real browsers (review F2), and 'unsafe-inline' would re-open the
@@ -117,7 +118,7 @@ type ShellOptions struct {
 // design §4). ShellHTML renders the shell the vendored release's CLI writes — the
 // template of @allurereport/plugin-awesome@<VendoredVersion>'s dist/generators.js
 // (generateStaticFiles) over @allurereport/core-api@<VendoredVersion>'s static.js
-// fragments — with exactly six recorded deviations and no others:
+// fragments — with exactly seven recorded deviations and no others:
 //
 //	D1  no analytics tags (the CLI's gtag loader and its config script are omitted);
 //	D2  the brand.css stylesheet link in the head (our palette and type stack);
@@ -130,7 +131,16 @@ type ShellOptions struct {
 //	    the bundle (openGuardScript), its body fix-popup-guard-hardening's — the
 //	    host after normalization, the string value once, document.open by
 //	    argument count — ours and never the release's: read as found by the
-//	    mirror and stripped whole.
+//	    mirror and stripped whole;
+//	D7  the trace notice beside the guard (openspec add-trace-blocked-notice,
+//	    design §3): three parts of ours — a style element after the loader's
+//	    in the head, a closed <dialog> and its script in the boot slot right
+//	    after the guard's script and before the bundle's tags — Testorama's own
+//	    answer to the viewer's popup-blocked dialog, shown when the vendored
+//	    trace action is refused. The script carries the nonce (the fifth inline
+//	    script) and names neither window.open nor the host, so the mirror's D6
+//	    predicate still finds the guard alone; the three parts are ours and
+//	    never the release's: read as found by the mirror and stripped whole.
 //
 // Everything else — the document's doctype, indentation and whitespace, the
 // loader's markup and styles, the favicon, the base-URL script's text, the
@@ -211,7 +221,11 @@ func ShellHTML(o ShellOptions) []byte {
 	// The title is the template's {{ reportName }} — Handlebars escapes it.
 	b.WriteString("    <title> " + handlebarsEscape(o.ReportName) + " </title>\n")
 	b.WriteString("    " + faviconLinkTag(appLoaderFaviconDataUri) + "\n")
-	b.WriteString("    " + appLoaderStylesHead + reducedMotionGuard + appLoaderStylesTail + "\n")
+	b.WriteString("    " + appLoaderStylesHead + reducedMotionGuard + appLoaderStylesTail)
+	// D7: the trace notice's style element, its own, right after the loader's
+	// (the mirror strips it whole).
+	b.WriteString(traceNoticeStyle)
+	b.WriteString("\n")
 	// {{{ headTags }}}: the template's four spaces indent the FIRST tag only
 	// (the CLI joins the tags with single newlines), and an empty set is a
 	// line of four spaces. D2: the brand stylesheet rides the set, in the
@@ -225,6 +239,11 @@ func ShellHTML(o ShellOptions) []byte {
 	// D6: the landed start-up guard, in the shim's slot (D4: the shim itself
 	// is not written) — after the base-URL pinner, before the bundle.
 	b.WriteString(openGuardScript(nonce))
+	// D7: the trace notice — its closed dialog, then its script (the script
+	// runs at parse and finds the dialog above it) — in the boot slot right
+	// after the guard's script and before the bundle's tags.
+	b.WriteString(traceNoticeDialog)
+	b.WriteString(traceNoticeScript(nonce))
 	b.WriteString("    " + strings.Join(bodyTags, "\n") + "\n") // {{{ bodyTags }}}, the same join
 	// D1: the analytics block (the template's {{#if analyticsEnable}}) is not written.
 	b.WriteString("    \n      <script async" + nonce + ">\n        window.allureReportDataReady = true;\n      </script>\n    \n")
@@ -486,3 +505,401 @@ const appLoaderMarkup = `
       <div class="allure-app-loader__spinner" aria-hidden="true"></div>
     </div>
   `
+
+// THE TRACE NOTICE (openspec add-trace-blocked-notice, design §3 to §6) — D7's
+// three parts of ours, written by ShellHTML beside the guard and by nothing else:
+// the style element after the loader's in the head, the closed <dialog> and its
+// script in the boot slot right after the guard's script and before the bundle's
+// tags. The vendored viewer's trace action, refused by the guard, shows a modal of
+// its own whose advice ("Allow popups and retry") can never succeed under the
+// guard; the notice replaces it: Testorama's own words (the trace stays on the
+// instance), the way out (download the attachment, open it with Playwright's trace
+// viewer locally) and the row's own download as its primary button. The vendored
+// bytes are never touched: the script reads the viewer's own test ids and hides
+// the vendored overlay while the notice shows; it closes the vendored modal through
+// the viewer's own backdrop-tap handler when the notice closes.
+//
+// The bytes are the spec's candidate as measured (the design's three md5s); a
+// change to them is the change's own to record. Three pins read them (design §8,
+// the proposal's P19): the mirror strips each part REQUIRED PRESENT
+// (TestShellMirrorsReference); every --tor-* declaration of the style is a
+// declaration of web/src/styles/tokens.css, byte-identical (TestShellNoticeTokensSync);
+// the <dialog> element's markup alone carries the wording law — it names the
+// instance, the hosted viewer, the download and show-trace, and never the
+// viewer's advice (TestShellTraceNoticeWording).
+//
+// TOKENS BY THE BRAND BINDING'S OWN LAW: the style reads the mount's --color-* and
+// --font-* slots through var() (theme-following, both themes) and carries, scoped
+// to the notice's root, the --tor-* tokens the binding does not — each a synced
+// copy of its declaration in web/src/styles/tokens.css. The one value that is no
+// token (the house dialog's mask, Naive UI's rgba(0, 0, 0, .4)) carries a
+// notice-local name, never a --tor-* one.
+
+// traceNoticeStyle is D7's first part: the notice's <style> element, its own,
+// after the loader's. It defines nothing the viewer uses (its selectors are the
+// notice's classes, its keyframes are named tor-trace-notice-*), so the idle mount
+// is pixel-identical with it in the shell.
+const traceNoticeStyle = `  <style>
+    /* D7 — the trace notice (openspec add-trace-blocked-notice), ours, never the
+       release's: read as found by the mirror and stripped whole. TOKEN-TRUE BY THE
+       BRAND BINDING'S OWN LAW: the --color-* and --font-* slots are READ from the
+       mount's binding (brand.css: theme-following, both themes); the --tor-* tokens
+       the binding does not carry are a SYNCED COPY of web/src/styles/tokens.css,
+       scoped to the notice's root (TestShellNoticeTokensSync pins every line). The
+       mask is the house dialog's own (Naive UI 2.45.3's modal-mask: rgba(0, 0, 0,
+       .4), both themes; App.vue overrides modalColor alone). */
+    .tor-trace-notice {
+      --tor-space-2: 8px;
+      --tor-space-3: 12px;
+      --tor-space-6: 24px;
+      --tor-text-sm: 14px;
+      --tor-text-base: 15px;
+      --tor-lh-body: 1.45;
+      --tor-radius-card: 10px;
+      --tor-radius-control: 6px;
+      --tor-motion-instant: 80ms;
+      --tor-motion-fast: 120ms;
+      --tor-motion-base: 200ms;
+      --tor-ease-out: cubic-bezier(0.25, 1, 0.5, 1);
+      --tor-ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+      --tor-shift: 4px;
+      --tor-scale-pop: 0.98;
+      --tor-focus-width: 1px;
+      --tor-focus-offset: 2px;
+      --tor-shadow-overlay: 0 12px 32px rgba(16, 32, 31, 0.18);
+      --trace-notice-mask: rgba(0, 0, 0, 0.4);
+      position: fixed;
+      inset: 0;
+      margin: auto;
+      width: calc(100vw - 2 * var(--tor-space-6));
+      max-width: 480px;
+      height: fit-content;
+      max-height: calc(100vh - 2 * var(--tor-space-6));
+      overflow: auto;
+      padding: 0;
+      border: 1px solid var(--color-border-default);
+      border-radius: var(--tor-radius-card);
+      background: var(--color-bg-overlay);
+      box-shadow: var(--tor-shadow-overlay);
+      color: var(--color-text-primary);
+      font-family: var(--font-family);
+      font-size: var(--tor-text-base);
+      line-height: var(--tor-lh-body);
+      text-align: left;
+    }
+    html[data-theme='dark'] .tor-trace-notice {
+      --tor-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.6);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .tor-trace-notice {
+        --tor-motion-fast: var(--tor-motion-instant);
+        --tor-motion-base: var(--tor-motion-instant);
+        --tor-shift: 0px;
+        --tor-scale-pop: 1;
+      }
+    }
+    .tor-trace-notice:not([open]) {
+      display: none;
+    }
+    .tor-trace-notice[open] {
+      display: block;
+      animation: tor-trace-notice-in var(--tor-motion-base) var(--tor-ease-out);
+    }
+    .tor-trace-notice[open]::backdrop {
+      background: var(--trace-notice-mask);
+      animation: tor-trace-notice-fade var(--tor-motion-base) var(--tor-ease-out);
+    }
+    .tor-trace-notice.is-closing[open],
+    .tor-trace-notice.is-closing[open]::backdrop {
+      animation: none;
+      opacity: 0;
+      transition: opacity var(--tor-motion-fast) var(--tor-ease-in);
+    }
+    @keyframes tor-trace-notice-in {
+      from {
+        opacity: 0;
+        transform: scale(var(--tor-scale-pop)) translateY(var(--tor-shift));
+      }
+    }
+    @keyframes tor-trace-notice-fade {
+      from {
+        opacity: 0;
+      }
+    }
+    .tor-trace-notice-title {
+      display: flex;
+      align-items: center;
+      box-sizing: border-box;
+      min-height: 44px;
+      margin: 0;
+      padding: var(--tor-space-2) var(--tor-space-3);
+      border-bottom: 1px solid var(--color-border-subtle);
+      font-family: inherit;
+      font-size: var(--tor-text-sm);
+      font-weight: 600;
+      line-height: var(--tor-lh-body);
+      color: inherit;
+    }
+    .tor-trace-notice-body {
+      padding: var(--tor-space-3);
+    }
+    /* THE NO-DOWNLOAD STATE (a missed trace attachment, its blob pruned): the title and
+       the text of the missed copy, the command hidden; the standing copy otherwise */
+    .tor-trace-notice:not(.is-missed) [data-notice-copy='missed-title'],
+    .tor-trace-notice:not(.is-missed) [data-notice-copy='missed-text'],
+    .tor-trace-notice.is-missed [data-notice-copy='title'],
+    .tor-trace-notice.is-missed [data-notice-copy='text'],
+    .tor-trace-notice.is-missed .tor-trace-notice-cmd {
+      display: none;
+    }
+    .tor-trace-notice-text {
+      margin: 0;
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+    .tor-trace-notice-cmd {
+      display: block;
+      box-sizing: border-box;
+      margin-top: var(--tor-space-3);
+      padding: var(--tor-space-2) var(--tor-space-3);
+      border: 1px solid var(--color-border-subtle);
+      border-radius: var(--tor-radius-control);
+      background: var(--color-bg-primary);
+      font-family: var(--font-family-mono);
+      font-size: var(--tor-text-sm);
+      line-height: var(--tor-lh-body);
+      color: var(--color-text-primary);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      user-select: all;
+    }
+    .tor-trace-notice-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: var(--tor-space-2);
+      padding: 0 var(--tor-space-3) var(--tor-space-3);
+    }
+    .tor-trace-notice-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 28px;
+      padding: 0 12px;
+      border-radius: var(--tor-radius-control);
+      font-family: inherit;
+      font-size: var(--tor-text-sm);
+      line-height: 1;
+      cursor: pointer;
+    }
+    /* the hit floor (STYLEGUIDE, A11y floors): the inset of the house's own rule —
+       24 by 24 on a fine pointer, 44 by 44 on a coarse one; the painted box is
+       the same 28px control on both */
+    .tor-trace-notice-btn::before {
+      content: '';
+      position: absolute;
+      inset: calc(50% - 12px);
+    }
+    @media (pointer: coarse) {
+      .tor-trace-notice-btn::before {
+        inset: calc(50% - 22px);
+      }
+    }
+    .tor-trace-notice-btn-download {
+      border: 1px solid var(--color-intent-primary-bg);
+      background: var(--color-intent-primary-bg);
+      color: var(--color-intent-primary-on-bg);
+      font-weight: 500;
+    }
+    .tor-trace-notice-btn-download:hover {
+      border-color: var(--color-intent-primary-bg-hover);
+      background: var(--color-intent-primary-bg-hover);
+    }
+    .tor-trace-notice-btn-close {
+      border: 1px solid var(--color-border-default);
+      background: var(--color-control-bg);
+      color: var(--color-text-secondary);
+      font-weight: 400;
+    }
+    .tor-trace-notice-btn-close:hover {
+      background: var(--color-control-bg-hover);
+      color: var(--color-text-primary);
+    }
+    .tor-trace-notice-btn[hidden] {
+      display: none;
+    }
+    /* the focus ring (§5.1.7, the one treatment): 1px at a 2px offset, instant */
+    .tor-trace-notice-btn:focus-visible {
+      outline: var(--tor-focus-width) solid var(--color-focus-ring);
+      outline-offset: var(--tor-focus-offset);
+    }
+    @media (forced-colors: active) {
+      .tor-trace-notice-btn:focus-visible {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+      }
+    }
+  </style>
+`
+
+// traceNoticeDialog is D7's second part: the notice's closed <dialog>, written in
+// the body before its script. A modal alertdialog named by its title and described
+// by its text and its command; both copies (the standing one and the no-download
+// one for a trace attachment whose blob was pruned) live in the markup — the script's
+// is-missed class hides the one that does not apply — so the wording law reads both.
+// Closed, it renders nothing (dialog:not([open]) is display: none in the UA sheet).
+// THE BAR CARRIES NO × (design §6, a recorded difference from the oracle's dialog):
+// one exit verb, the footer's "Close".
+const traceNoticeDialog = `    <dialog class="tor-trace-notice" id="tor-trace-notice" role="alertdialog" aria-modal="true" aria-labelledby="tor-trace-notice-title" aria-describedby="tor-trace-notice-text tor-trace-notice-cmd" data-testid="tor-trace-notice">
+      <h2 class="tor-trace-notice-title" id="tor-trace-notice-title"><span data-notice-copy="title">This trace stays on the instance</span><span data-notice-copy="missed-title">This trace is no longer on the instance</span></h2>
+      <div class="tor-trace-notice-body">
+        <p class="tor-trace-notice-text" id="tor-trace-notice-text"><span data-notice-copy="text">Testorama keeps attachments on this instance and does not open the hosted Playwright trace viewer. To view the trace, download the file, then open it with Playwright's trace viewer:</span><span data-notice-copy="missed-text">The attachment was pruned from this instance by retention, so there is no file to download or open.</span></p>
+        <code class="tor-trace-notice-cmd" id="tor-trace-notice-cmd">npx playwright show-trace &lt;file&gt;</code>
+      </div>
+      <div class="tor-trace-notice-actions">
+        <button type="button" class="tor-trace-notice-btn tor-trace-notice-btn-download" data-notice="download">Download trace</button>
+        <button type="button" class="tor-trace-notice-btn tor-trace-notice-btn-close" data-notice="close">Close</button>
+      </div>
+    </dialog>
+`
+
+// traceNoticeBody is D7's third part: the notice's script, between the <script> tags
+// the way openGuardBody is. It contains neither window.open nor the host's name, so
+// the mirror's D6 predicate finds the guard alone. THE TRIGGER is the vendored
+// [data-testid="pw-trace-popup-blocked"] dialog entering the DOM — the viewer renders
+// it for ONE action, the refused trace opener — read by a MutationObserver; never the
+// guard's refusal (a script's refused window.open raises nothing). THE HOOKS are the
+// package's own test ids (attachment-modal, pw-trace-popup-blocked,
+// attachment-download-button, test-result-attachment), never its CSS-module class
+// names, whose suffixes are content hashes that churn between builds; P19 pins all
+// four in the vendored entry bundle. A re-vendor that drops the blocked dialog
+// degrades to today's behaviour: the notice never shows, the vendored dialog does.
+const traceNoticeBody = `    (() => {
+      // The trace notice (openspec add-trace-blocked-notice, design §3): the shell's
+      // own answer to the vendored viewer's popup-blocked dialog. The viewer shows
+      // that dialog for ONE action only — the trace opener, after the guard returned
+      // null — so its appearance IS the refused action: nothing else triggers the
+      // notice. The vendored dialog's overlay is hidden while ours shows and is
+      // closed through the viewer's own backdrop-tap handler when ours closes; the
+      // vendored bytes are never touched.
+      const dialog = document.getElementById('tor-trace-notice');
+      // a browser without the modal dialog element keeps today's behaviour: the viewer's
+      // own dialog shows, untouched (nothing below hides it)
+      if (!dialog || typeof dialog.showModal !== 'function') return;
+      const blockedSelector = '[data-testid="pw-trace-popup-blocked"]';
+      const overlaySelector = '[data-testid="attachment-modal"]';
+      const rowSelector = '[data-testid="test-result-attachment"]';
+      const downloadSelector = '[data-testid="attachment-download-button"]';
+      const downloadButton = dialog.querySelector('[data-notice="download"]');
+      const closeButton = dialog.querySelector('[data-notice="close"]');
+      let hiddenOverlay = null;
+      let returnFocusTo = null;
+      let lastTrigger = null;
+      let rowDownload = null;
+      let downloadRequested = false;
+      let closing = false;
+
+      const tokenMs = (name) => {
+        const ms = parseFloat(getComputedStyle(dialog).getPropertyValue(name));
+        return Number.isFinite(ms) ? ms : 0;
+      };
+
+      // the trigger of the refused action: the last pressed button is remembered by a
+      // capture-phase record, for a browser that focuses no button on a click (Safari)
+      document.addEventListener('click', (event) => {
+        const target = event.target;
+        lastTrigger = target && target.closest ? target.closest('button') : null;
+      }, true);
+
+      const show = () => {
+        const blocked = document.querySelector(blockedSelector);
+        if (!blocked) return;
+        const overlay = blocked.closest(overlaySelector);
+        if (overlay) {
+          overlay.style.display = 'none';
+          hiddenOverlay = overlay;
+        }
+        const active = document.activeElement;
+        const focused = active && active !== document.body && !(overlay && overlay.contains(active));
+        // the last pressed button first: the raising press has always set it (this
+        // callback runs in that press's own task), and a browser that focuses no
+        // button on a click leaves the focus where it was — on the document, or on
+        // another control — a stale element that is not the action; the element
+        // focused at the show is the fallback
+        returnFocusTo = lastTrigger && lastTrigger.isConnected ? lastTrigger : (focused ? active : null);
+        const row = lastTrigger && lastTrigger.closest(rowSelector);
+        const download = row ? row.querySelector(downloadSelector) : null;
+        // the vendored row disables its download action for a missed attachment (its
+        // blob pruned): the no-download state, its own copy
+        const missed = Boolean(download && download.disabled);
+        dialog.classList.toggle('is-missed', missed);
+        dialog.setAttribute('aria-describedby', missed ? 'tor-trace-notice-text' : 'tor-trace-notice-text tor-trace-notice-cmd');
+        rowDownload = download && !download.disabled ? download : null;
+        downloadButton.hidden = !rowDownload;
+        downloadRequested = false;
+        // the platform's own dialog focusing steps land on the first focusable control:
+        // the primary, or the Close button where no download is offered (the primary is
+        // hidden then, so the steps skip it)
+        dialog.showModal();
+      };
+
+      const finishClose = () => {
+        if (dialog.open) dialog.close();
+      };
+
+      const requestClose = () => {
+        if (!dialog.open || closing) return;
+        closing = true;
+        if (hiddenOverlay && hiddenOverlay.isConnected) hiddenOverlay.click();
+        dialog.classList.add('is-closing');
+        const wait = tokenMs('--tor-motion-fast');
+        if (wait > 0) setTimeout(finishClose, wait);
+        else finishClose();
+      };
+
+      dialog.addEventListener('close', () => {
+        dialog.classList.remove('is-closing');
+        closing = false;
+        if (hiddenOverlay) {
+          if (hiddenOverlay.isConnected) hiddenOverlay.style.display = '';
+          hiddenOverlay = null;
+        }
+        const back = returnFocusTo;
+        returnFocusTo = null;
+        if (back && back.isConnected && back.focus) back.focus({ preventScroll: true });
+        // the row's own download, only when the reader asked for it by that button
+        if (downloadRequested && rowDownload && rowDownload.isConnected) rowDownload.click();
+        rowDownload = null;
+        downloadRequested = false;
+      });
+      dialog.addEventListener('cancel', (event) => {
+        event.preventDefault();
+        requestClose();
+      });
+      // a tap on the backdrop is read by the pointer's position at the release, never by the
+      // click's target: the platform sends a backdrop tap as a click whose target is the
+      // dialog, and so does a drag across two of its parts (their common ancestor)
+      dialog.addEventListener('click', (event) => {
+        const box = dialog.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) requestClose();
+      });
+      closeButton.addEventListener('click', requestClose);
+      downloadButton.addEventListener('click', () => {
+        downloadRequested = true;
+        requestClose();
+      });
+
+      new MutationObserver(() => {
+        if (!dialog.open && !closing && document.querySelector(blockedSelector)) show();
+      }).observe(document.documentElement, { childList: true, subtree: true });
+    })();
+`
+
+// traceNoticeScript is D7's script element: the nonce attribute where the shell
+// carries one (D3: the fifth inline script), bare in the offline export's
+// index.html — the same two shapes as openGuardScript.
+func traceNoticeScript(nonce string) string {
+	return "  <script" + nonce + ">\n" + traceNoticeBody + "  </script>\n"
+}

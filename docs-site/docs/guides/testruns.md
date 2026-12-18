@@ -92,10 +92,13 @@ never yanked away.
   same run: the same data, the upstream rendering. It is always
   available at `/testruns/{id}/report/awesome/`. In Testorama's report
   view the Awesome report's trace action never opens the hosted trace
-  viewer — the report's "Allow popups and retry" dialog is the viewer's
-  own text, and allowing popups changes nothing — so a trace attachment
-  never leaves the instance; download it and open it locally with
-  `npx playwright show-trace trace.zip`.
+  viewer: Testorama keeps attachments on the instance, and the refused
+  action shows Testorama's own notice in place of the viewer's "Allow popups
+  and retry" dialog (allowing popups would change nothing). The notice
+  offers the trace's *Download trace* button (the attachment row has the
+  same download); open the downloaded file locally with
+  `npx playwright show-trace trace.zip`. A trace attachment pruned by
+  retention gets the notice's own wording: there is no file to download.
 - Runs imported from a published report can carry a **report
   snapshot**: the run's report URL then serves the original report
   as-is (a zip download), never re-hosted HTML.

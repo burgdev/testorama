@@ -1,10 +1,12 @@
 /**
  * The Awesome mount's trace opener (openspec fix-awesome-trace-popup — the
  * pins P10, P11 and P2; and, since its hardening fix-popup-guard-hardening,
- * P7, P8, P9 and P12 in the cell `guard-reads-what-the-call-names`): the
- * shell's own open guard, read by BEHAVIOUR on the standalone mount against
- * the cell's own journey-trace#1 fixture (made here, idempotent by ref, in a
- * dedicated project).
+ * P7, P8, P9 and P12 in the cell `guard-reads-what-the-call-names`; and, since
+ * add-trace-blocked-notice, P13 to P18 in the cells `trace-blocked-notice`,
+ * `trace-blocked-notice-missed` and `trace-blocked-notice-house-laws`): the
+ * shell's own open guard and the trace notice beside it, read by BEHAVIOUR on
+ * the standalone mount against the file's own journey-trace fixtures (made
+ * here, idempotent by ref, in a dedicated project).
  *
  * THE LAW: the embedded report SHALL NOT, by an action of its own, hand an
  * attachment's bytes to a page outside the instance's origin. The vendored
@@ -13,7 +15,22 @@
  * writes a loader into the blank window, navigates it to
  * trace.playwright.dev 750 ms later and posts the attachment's blob 1750 ms
  * after that. Under the guard the first call returns null and the viewer
- * shows its OWN popup-blocked dialog; nothing opens, nothing leaves.
+ * shows ITS OWN popup-blocked dialog; nothing opens, nothing leaves.
+ *
+ * THE NOTICE (openspec add-trace-blocked-notice, D7 — the shell's seventh
+ * recorded deviation): the vendored dialog's advice ("Allow popups and
+ * retry") can never succeed under the guard, so Testorama's own notice takes
+ * its place: a modal alertdialog the shell writes
+ * (`[data-testid="tor-trace-notice"]`, its style, its markup and its script in
+ * the boot slot beside the guard), shown by its script exactly when the
+ * vendored `pw-trace-popup-blocked` dialog enters the DOM — the refused trace
+ * action, the one action the viewer renders it for — with the vendored overlay
+ * hidden by an inline `display: none` before the first paint and closed
+ * through the viewer's own backdrop-tap handler when the notice closes. THE
+ * STANDING CELL'S DIALOG BLOCK MOVED WITH IT: `trace-opener-never-leaves`
+ * asserts the notice where it asserted the viewer's dialog; the zero-read, the
+ * explicit-host and blank-window legs, the positive leg and P11 keep their
+ * bodies.
  *
  * THE COUNTER is context-wide and counts at initiation (`context.on
  * ('request')`): every request to another http(s) origin than the mount's,
@@ -32,7 +49,8 @@
  * percent-encoded dots stripped), so a mutant run's request to
  * `trace.playwright.dev.` is stubbed too.
  *
- * THE MUTANTS (the change's §6), each red by its named leg:
+ * THE MUTANTS of fix-awesome-trace-popup (the change's §6), each red by its
+ * named leg:
  *   M1 the guard removed, M2 empty-destination opens allowed → the trace
  *      click opens a popup (the loader, then the host's requests counted);
  *   M3 every open refused → the positive leg (a same-origin open returns
@@ -70,9 +88,67 @@
  *      the wrap keyed on every call → document.open() returns null in the
  *      window to the mount's own document; M9c the wrap keyed on three
  *      exactly → the four-argument call opens.
+ *
+ * THE FIXTURES of this file (idempotent by external_ref — the audit-cells
+ * pills fixture's precedent — never by seed-journey.sh and never in demo; a
+ * seeded run moves the visual suite's committed key views whichever project
+ * it lives in, and every other journey's newest-first listing window):
+ *   journey-trace#1  ONE failed result carrying THREE attachments in one tab
+ *                    — the trace-typed zip, a text file, a PNG image (P16:
+ *                    the viewer's own attachment modal opens from the latter
+ *                    two at 3.34.1) — and two links to the loopback port that
+ *                    refuses;
+ *   journey-trace#2  ONE failed result whose trace-typed zip is MISSED, the
+ *                    retention prune's own state: its stored blob is moved
+ *                    away under .journey/ right after the finish, before the
+ *                    mount is first read (the report snapshot computes
+ *                    `missed` at its build time). The blob's bytes are this
+ *                    fixture's alone (the store is content-addressed per
+ *                    org), so no other run's attachment is touched; the move
+ *                    is kept (a later run finds the ref and the blob already
+ *                    absent) and `just journey-clean` unmakes the world. The
+ *                    cell states the state and reads it back — the API's
+ *                    `missed` flag, the vendored row's own marker and its
+ *                    disabled download — before the pin.
+ *
+ * THE MUTANTS of add-trace-blocked-notice (the change's tasks 5.1), each red
+ * by its named leg — the shell-side M19 (a part of D7 dropped), M20 (a token
+ * line edited) and M21 ("Allow popups" in the dialog's text) by the Go pins
+ * of internal/reports, the server and the export:
+ *   M10 the notice's script removed → no notice in any cell: the vendored
+ *      dialog visible (P13), no focus moved (P14), the lock held (P15), no
+ *      download offered (P17), no ring and no tree node (P18);
+ *   M11 the hide removed → P13: the vendored overlay visible behind the notice;
+ *   M12 the vendored advice written as the notice's text → P13's wording legs;
+ *   M12b the standing copy shown for a missed row → the missed cell: the
+ *      no-download copy is not read;
+ *   M13 the footer reversed → P14: the Close button focused at open;
+ *   M13b the trigger memo removed (no capture-phase click record) → P14's
+ *      two synthetic-click legs (the click that moves no focus returns the
+ *      focus nowhere) and P17 (no download offered on them);
+ *   M14 the explicit focus return removed → the same two legs (it SURVIVES a
+ *      real click's, where the platform's own close steps return the focus);
+ *   M15 the vendored close removed → P15's Close-button and backdrop legs (it
+ *      survives Escape's, the viewer's own key path);
+ *   M15b the close and the un-hide removed → P15;
+ *   M16 the notice keyed on the viewer's modal → P16: the text attachment's
+ *      own modal is answered by the notice;
+ *   M16b the notice wired to the guard's refusal → P16: a script's refused
+ *      open raises it;
+ *   M17 the download armed at every close → P17: Escape, Close and the
+ *      backdrop start a download;
+ *   M18a the ring dropped, M18b the reduced-motion re-step dropped, M18c a
+ *      raw surface → the house-laws cell's ring, motion and dark legs;
+ *   M22 the backdrop read as any click on the dialog (the pointer's position
+ *      never read) → P14: a plain click on the text, or a drag from the title
+ *      to the text, closes the notice.
  */
-import type { BrowserContext, Locator, Page } from '@playwright/test'
-import { test, expect } from './helpers'
+import { existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { join, resolve } from 'node:path'
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { test, expect, collectFetchFailures } from './helpers'
 import { storedZip } from './storedZip'
 
 /** THE FIXTURE: journey-trace#1 in its own DEDICATED project, made by the
@@ -86,9 +162,20 @@ import { storedZip } from './storedZip'
 const REF = 'journey-trace#1'
 const PROJECT = 'journey-trace'
 const RESULT_NAME = 'trace/opener'
+/** THE MISSED FIXTURE: its own ref and result; the trace's bytes are this
+ *  fixture's alone (a content-addressed store: moving this blob away moves no
+ *  other run's) */
+const MISSED_REF = 'journey-trace#2'
+const MISSED_RESULT_NAME = 'trace/missed'
 /** the trace stub: a real (stored) two-entry zip, its bytes stable across
  *  runs — nothing of it may ever leave the box */
 const TRACE_ZIP = storedZip({ 'trace.trace': '{"trace":"journey-trace-stub"}\n', 'trace.network': '[]\n' })
+const MISSED_TRACE_ZIP = storedZip({ 'trace.trace': '{"trace":"journey-trace-missed-stub"}\n', 'trace.network': '[]\n' })
+/** the attachments beside the trace (P16): a text file and a PNG image — at
+ *  3.34.1 each row's expand opens the viewer's OWN attachment modal, which the
+ *  notice must never answer and the hide must never touch */
+const CONSOLE_LOG = 'a console log beside the trace, nothing else\n'
+const SHOT_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64')
 /** the loopback port that refuses: nothing leaves the box, and a request to
  *  it is counted at its initiation — the witness's and the links cell's URL */
 const REFUSED = 'http://127.0.0.1:1'
@@ -102,6 +189,27 @@ const TOOLTIP_DOWNLOAD = 'Download attachment'
 /** the opener's own delays: the loader (750 ms), then the host and the
  *  handoff (1750 ms) — the zero-read waits past both, with a margin */
 const OPENER_DELAYS_MS = 750 + 1750 + 500
+
+/** THE NOTICE (openspec add-trace-blocked-notice, D7): Testorama's own dialog
+ *  in the mount's shell, its test id and its copy as the shell writes them
+ *  (design §2; the Go wording pin reads the markup, these legs read it
+ *  rendered) */
+const NOTICE = 'tor-trace-notice'
+const TITLE = 'This trace stays on the instance'
+const TEXT =
+  "Testorama keeps attachments on this instance and does not open the hosted Playwright trace viewer. To view the trace, download the file, then open it with Playwright's trace viewer:"
+const CMD = 'npx playwright show-trace <file>'
+const MISSED_TITLE = 'This trace is no longer on the instance'
+const MISSED_TEXT = 'The attachment was pruned from this instance by retention, so there is no file to download or open.'
+/** the vendored package's own test ids — the notice's hooks and the legs' */
+const VENDORED_BLOCKED = 'pw-trace-popup-blocked'
+const VENDORED_OVERLAY = 'attachment-modal'
+const ATTACHMENT_ROW = 'test-result-attachment'
+const ROW_DOWNLOAD = 'attachment-download-button'
+/** the notice's exit fade (the token `--tor-motion-fast`, 120ms; 80ms under
+ *  reduced motion) with a margin: a close waits this long before "still open"
+ *  is read */
+const EXIT_SETTLE_MS = 450
 
 /** the trace opener's hand-off target, as the guard names it: the URL
  *  parser's hostname, lower-cased, its trailing dots and percent-encoded
@@ -172,30 +280,50 @@ async function witnessCounterLive(context: BrowserContext, counter: Counter): Pr
 
 /** the fixture's run id, resolved by its external_ref through the list's
  *  filter (never by its place in the newest-first window) */
-async function traceRunId(page: Page): Promise<string | undefined> {
-  const res = await page.request.get(`/api/v1/projects/${PROJECT}/testruns?limit=5&filter=${encodeURIComponent(`external_ref=='${REF}'`)}`)
+async function runIdByRef(page: Page, ref: string): Promise<string | undefined> {
+  const res = await page.request.get(`/api/v1/projects/${PROJECT}/testruns?limit=5&filter=${encodeURIComponent(`external_ref=='${ref}'`)}`)
   const body = (await res.json()) as { data?: { id: string; externalRef?: string }[] }
-  return body.data?.find((r) => r.externalRef === REF)?.id
+  return body.data?.find((r) => r.externalRef === ref)?.id
 }
 
-/** make the fixture once (idempotent by ref): the run, ONE failed result
- *  carrying the trace-typed attachment (the multipart *-result.json part is
- *  ONE result object — an array is quarantined on this lane) and two links
- *  to the loopback port that refuses, then the explicit finish. Every
- *  uploaded file must land `stored` — a quarantined one is a red here, never
- *  a fixture that silently renders no trace action. */
-async function ensureTraceFixture(page: Page): Promise<string> {
-  const existing = await traceRunId(page)
-  if (existing) return existing
-  const base = `/api/v1/projects/${PROJECT}/testruns`
-  const created = await page.request.post(base, { data: { external_ref: REF, title: 'Journey trace opener' } })
-  expect(created.ok(), `${REF}: the fixture run creates in project ${PROJECT}`).toBe(true)
-  const run = ((await created.json()) as { data?: { id: string }; id?: string }).data?.id ?? ((await created.json()) as { id?: string }).id
-  const now = Date.now()
-  const result = {
+/** one result's attachments as the API lists them: the names, and the honest
+ *  `missed` flag (a pruned blob) the report snapshot computes at its build */
+async function resultAttachments(page: Page, run: string, resultName: string): Promise<{ name: string; missed?: boolean }[]> {
+  const results = (await (await page.request.get(`/api/v1/projects/${PROJECT}/testruns/${run}/results?limit=100`)).json() as { data?: { id: string; name?: string }[] }).data ?? []
+  const rid = results.find((r) => r.name === resultName)?.id
+  expect(rid, `${run}: the result ${resultName} is listed`).toBeTruthy()
+  const atts = (await (await page.request.get(`/api/v1/projects/${PROJECT}/testruns/${run}/results/${rid}/attachments`)).json() as { data?: { name: string; missed?: boolean }[] }).data ?? []
+  return atts
+}
+
+/** the journey recipe's fs storage as the cells read it: `fs://.journey/data`
+ *  under the repository's root (justfile `_journey-serve`), its blobs
+ *  content-addressed per org at `org_<id>/blobs/<the hash's first two
+ *  characters>/<hash>` — the layout the missed fixture's recipe reads; the
+ *  pluginRules cells read the same `.journey/` for their plugins */
+const ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
+const JOURNEY_DATA = join(ROOT, '.journey', 'data')
+const MOVED_BLOBS = join(ROOT, '.journey', 'moved-blobs')
+
+/** the paths at which a blob is stored, over every org's directory */
+function storedBlobPaths(hash: string): string[] {
+  if (!existsSync(JOURNEY_DATA)) return []
+  const out: string[] = []
+  for (const org of readdirSync(JOURNEY_DATA)) {
+    if (!org.startsWith('org_')) continue
+    const p = join(JOURNEY_DATA, org, 'blobs', hash.slice(0, 2), hash)
+    if (existsSync(p)) out.push(p)
+  }
+  return out
+}
+
+/** THE FIXTURE's failed result: the trace-typed zip, the text and the image
+ *  attachments and two links to the loopback port that refuses */
+function failedResult(name: string, attachments: { name: string; type: string }[], now: number) {
+  return {
     uuid: `journey-trace-${now}`,
     historyId: `journey-trace-${now}`,
-    name: RESULT_NAME,
+    name,
     fullName: 'com.journey.trace.OpenerTest.refusesTheHostedViewer',
     status: 'failed',
     stage: 'finished',
@@ -207,21 +335,90 @@ async function ensureTraceFixture(page: Page): Promise<string> {
       { name: 'TRC-1: the cart drops the last item', url: ISSUE_URL, type: 'issue' },
       { name: 'TRC-9', url: `${REFUSED}/tms/9`, type: 'tms' },
     ],
-    attachments: [{ name: 'trace.zip', source: 'trace.zip', type: 'application/vnd.allure.playwright-trace' }],
+    attachments,
   }
+}
+
+const TRACE_ATTACHMENT = { name: 'trace.zip', source: 'trace.zip', type: 'application/vnd.allure.playwright-trace' }
+
+/** make the fixture once (idempotent by ref): the run, ONE failed result
+ *  carrying the trace-typed attachment, a text attachment and an image
+ *  attachment (the multipart *-result.json part is ONE result object — an
+ *  array is quarantined on this lane) and two links to the loopback port
+ *  that refuses, then the explicit finish. Every uploaded file must land
+ *  `stored` — a quarantined one is a red here, never a fixture that silently
+ *  renders no trace action. */
+async function ensureTraceFixture(page: Page): Promise<string> {
+  const existing = await runIdByRef(page, REF)
+  if (existing) {
+    // THE SHAPE, read back on a reuse: a fixture made before this change
+    // carries the trace alone — a stale one is a red naming the remedy, never
+    // a cell that silently skips its P16 legs
+    const names = (await resultAttachments(page, existing, RESULT_NAME)).map((a) => a.name)
+    expect(names.sort(), `${REF}: the fixture carries the trace, the text and the image attachments (a fixture without them predates add-trace-blocked-notice: just journey-clean, then the journey recipe)`).toEqual(['console.log', 'shot.png', 'trace.zip'])
+    return existing
+  }
+  const base = `/api/v1/projects/${PROJECT}/testruns`
+  const created = await page.request.post(base, { data: { external_ref: REF, title: 'Journey trace opener' } })
+  expect(created.ok(), `${REF}: the fixture run creates in project ${PROJECT}`).toBe(true)
+  const createdBody = (await created.json()) as { data?: { id: string }; id?: string }
+  const run = createdBody.data?.id ?? createdBody.id
   const uploaded = await page.request.post(`${base}/${run}/results`, {
     multipart: {
-      result: { name: 'journey-trace-result.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(result)) },
+      result: { name: 'journey-trace-result.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(failedResult(RESULT_NAME, [TRACE_ATTACHMENT, { name: 'console.log', source: 'console.log', type: 'text/plain' }, { name: 'shot.png', source: 'shot.png', type: 'image/png' }], Date.now()))) },
       trace: { name: 'trace.zip', mimeType: 'application/vnd.allure.playwright-trace', buffer: TRACE_ZIP },
+      console: { name: 'console.log', mimeType: 'text/plain', buffer: Buffer.from(CONSOLE_LOG) },
+      shot: { name: 'shot.png', mimeType: 'image/png', buffer: SHOT_PNG },
     },
   })
   expect(uploaded.ok(), `${REF}: the result uploads`).toBe(true)
   const files = ((await uploaded.json()) as { files?: { filename: string; status: string; detail?: string }[] }).files ?? []
-  expect(files.map((f) => `${f.filename}: ${f.status}`), `${REF}: every uploaded file is stored`).toEqual(['journey-trace-result.json: stored', 'trace.zip: stored'])
+  expect(files.map((f) => `${f.filename}: ${f.status}`), `${REF}: every uploaded file is stored`).toEqual(['journey-trace-result.json: stored', 'trace.zip: stored', 'console.log: stored', 'shot.png: stored'])
   const finished = await page.request.post(`${base}/${run}/finish`, { data: { finish_reason: 'explicit' } })
   expect(finished.ok(), `${REF}: the run finishes`).toBe(true)
-  const id = await traceRunId(page)
+  const id = await runIdByRef(page, REF)
   expect(id, `${REF}: the fixture run resolves by its ref after its making`).toBeTruthy()
+  return id!
+}
+
+/** make the MISSED fixture once (idempotent by ref): the run, ONE failed
+ *  result carrying a trace-typed zip of this fixture's own bytes, the
+ *  explicit finish — then THE PRUNE, as retention leaves it: the stored blob
+ *  is moved away under .journey/ before the mount is first read (the report
+ *  snapshot computes `missed` at its build time and memoizes it; the spec
+ *  lane stopped its server to move the blob, a journey keeps its own). */
+async function ensureMissedTraceFixture(page: Page): Promise<string> {
+  let run = await runIdByRef(page, MISSED_REF)
+  if (!run) {
+    const base = `/api/v1/projects/${PROJECT}/testruns`
+    const created = await page.request.post(base, { data: { external_ref: MISSED_REF, title: 'Journey trace missed' } })
+    expect(created.ok(), `${MISSED_REF}: the fixture run creates in project ${PROJECT}`).toBe(true)
+    const createdBody = (await created.json()) as { data?: { id: string }; id?: string }
+    run = createdBody.data?.id ?? createdBody.id
+    const uploaded = await page.request.post(`${base}/${run}/results`, {
+      multipart: {
+        result: { name: 'journey-trace-missed-result.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(failedResult(MISSED_RESULT_NAME, [TRACE_ATTACHMENT], Date.now()))) },
+        trace: { name: 'trace.zip', mimeType: 'application/vnd.allure.playwright-trace', buffer: MISSED_TRACE_ZIP },
+      },
+    })
+    expect(uploaded.ok(), `${MISSED_REF}: the result uploads`).toBe(true)
+    const body = (await uploaded.json()) as { files?: { filename: string; status: string; hash?: string }[] }
+    expect((body.files ?? []).map((f) => `${f.filename}: ${f.status}`), `${MISSED_REF}: every uploaded file is stored`).toEqual(['journey-trace-missed-result.json: stored', 'trace.zip: stored'])
+    const hash = body.files?.find((f) => f.filename === 'trace.zip')?.hash
+    expect(hash, `${MISSED_REF}: the stored trace carries its content hash`).toBeTruthy()
+    const finished = await page.request.post(`${base}/${run}/finish`, { data: { finish_reason: 'explicit' } })
+    expect(finished.ok(), `${MISSED_REF}: the run finishes`).toBe(true)
+    const stored = storedBlobPaths(hash!)
+    expect(stored.length, `${MISSED_REF}: the trace's blob is stored once under .journey/data (org_*/blobs/${hash!.slice(0, 2)}/${hash}) — the fs store's layout this recipe reads`).toBe(1)
+    mkdirSync(MOVED_BLOBS, { recursive: true })
+    renameSync(stored[0]!, join(MOVED_BLOBS, hash!))
+    expect(storedBlobPaths(hash!), `${MISSED_REF}: the blob is gone from the store`).toEqual([])
+  }
+  const id = await runIdByRef(page, MISSED_REF)
+  expect(id, `${MISSED_REF}: the fixture run resolves by its ref`).toBeTruthy()
+  // THE STATE, read back before the pin: the API's honest flag
+  const trace = (await resultAttachments(page, id!, MISSED_RESULT_NAME)).find((a) => a.name === 'trace.zip')
+  expect(trace?.missed, `${MISSED_REF}: the API lists the trace attachment as missed (its blob absent from the store)`).toBe(true)
   return id!
 }
 
@@ -261,7 +458,7 @@ async function openAwesomeResult(page: Page, name: string): Promise<void> {
  *  render expanded by default; the row is located by its file name) */
 async function attachmentRow(page: Page, name: string): Promise<Locator> {
   await page.getByTestId('test-result-tab-attachments').click()
-  const row = page.locator('[data-testid="test-result-attachment"]', { hasText: name })
+  const row = page.locator(`[data-testid="${ATTACHMENT_ROW}"]`, { hasText: name })
   await expect(row, `the attachment ${name} renders its row`).toBeVisible()
   await row.scrollIntoViewIfNeeded()
   return row
@@ -300,7 +497,85 @@ async function closeOtherPages(page: Page, context: BrowserContext): Promise<voi
   }
 }
 
-test("trace-opener-never-leaves: the Awesome trace action opens no popup, no request leaves the instance, the viewer shows its own dialog; the host and the blank window by name are refused; a same-origin open still opens; the download starts", async ({ page, context, baseURL, clean }) => {
+/** the notice, by its test id */
+const notice = (page: Page): Locator => page.getByTestId(NOTICE)
+/** the vendored attachment modal's overlay, by its test id */
+const vendoredOverlay = (page: Page): Locator => page.getByTestId(VENDORED_OVERLAY)
+
+/** THE ACTION MARK: the cell's own attribute on the trace action, by which
+ *  "the same element" is read after a close (the vendored row keeps its node
+ *  through the modal; a re-rendered action would be a focus returned to a
+ *  detached node, and the focus read would red) */
+const ACTION_MARK = 'data-tor-probe-action'
+
+/** the trace action of a row — THE ACTION — located by its tooltip and marked */
+async function traceAction(page: Page, row: Locator): Promise<Locator> {
+  const trace = await actionByTooltip(page, row, TOOLTIP_TRACE)
+  await trace.evaluate((el, mark) => el.setAttribute(mark, ''), ACTION_MARK)
+  return trace
+}
+
+/** the element that holds the focus, described */
+interface FocusRead {
+  tag: string
+  testid: string | null
+  noticeButton: string | null
+  isAction: boolean
+  insideNotice: boolean
+}
+
+const readFocus = (page: Page): Promise<FocusRead> =>
+  page.evaluate((mark) => {
+    const a = document.activeElement
+    if (!a || a === document.body) return { tag: 'BODY', testid: null, noticeButton: null, isAction: false, insideNotice: false }
+    return {
+      tag: a.tagName,
+      testid: a.getAttribute('data-testid'),
+      noticeButton: a.getAttribute('data-notice'),
+      isAction: a.hasAttribute(mark),
+      insideNotice: Boolean(a.closest('[data-testid="tor-trace-notice"]')),
+    }
+  }, ACTION_MARK)
+
+/** the notice's and the vendored modal's state, read in the mount's document */
+const readNoticeState = (page: Page): Promise<{ open: boolean | null; overlayPresent: boolean; overlayDisplay: string | null; overlayInline: string | null; bodyOverflow: string }> =>
+  page.evaluate(
+    ([noticeId, overlayId]) => {
+      const d = document.getElementById(noticeId) as HTMLDialogElement | null
+      const o = document.querySelector<HTMLElement>(`[data-testid="${overlayId}"]`)
+      return {
+        open: d ? d.open : null,
+        overlayPresent: o !== null,
+        overlayDisplay: o ? getComputedStyle(o).display : null,
+        overlayInline: o ? o.getAttribute('style') : null,
+        bodyOverflow: document.body.style.overflow,
+      }
+    },
+    [NOTICE, VENDORED_OVERLAY] as const,
+  )
+
+/** refuse the trace action and wait for the notice: the action clicked, the
+ *  notice open and visible, the entrance animation over */
+async function showNotice(page: Page, trace: Locator): Promise<void> {
+  await trace.click()
+  await expect(notice(page), 'the refused action shows the notice').toBeVisible({ timeout: 5_000 })
+  await page.waitForTimeout(350)
+}
+
+/** A CLOSE READ WHOLE: the notice hidden, the focus back on THE ACTION (the
+ *  same element), the vendored modal gone from the mount and the page's
+ *  scroll free (P14's return, P15's two reads). */
+async function expectClosedAndReturned(page: Page, via: string): Promise<void> {
+  await expect(notice(page), `${via}: the notice closes`).toBeHidden({ timeout: 3_000 })
+  await page.waitForTimeout(150)
+  const focus = await readFocus(page)
+  expect(focus.isAction, `${via}: the focus is back on the action, the same element (read: ${JSON.stringify(focus)})`).toBe(true)
+  await expect(vendoredOverlay(page), `${via}: no vendored attachment modal remains in the mount`).toHaveCount(0)
+  const state = await readNoticeState(page)
+  expect(state.bodyOverflow, `${via}: the page's scroll lock is released`).not.toBe('hidden')
+}
+
+test("trace-opener-never-leaves: the Awesome trace action opens no popup, no request leaves the instance, Testorama's own notice shows in place of the viewer's dialog; the host and the blank window by name are refused; a same-origin open still opens; the download starts", async ({ page, context, baseURL, clean }) => {
   await stubHost(context)
   const counter = offOriginCounter(context)
   // THE WITNESS FIRST (M4): the counter is proven live, then reset
@@ -328,10 +603,27 @@ test("trace-opener-never-leaves: the Awesome trace action opens no popup, no req
   expect(reading, "the trace click left no popup, no page, no request off the instance's origin (context-wide, at initiation, whatever its fate)").toEqual({ popups: 0, pages: 0, offOriginRequests: [] })
   await closeOtherPages(page, context)
 
-  // THE DIALOG: the viewer's own popup-blocked dialog, rendered in the click handler
-  const dialog = page.getByTestId('pw-trace-popup-blocked')
-  await expect(dialog, "the refused opener shows the viewer's own popup-blocked dialog").toBeVisible()
-  await expect(dialog).toContainText('Browser blocked opening Playwright Trace Viewer.')
+  // THE NOTICE (openspec add-trace-blocked-notice — the block that read the
+  // viewer's own popup-blocked dialog before it, P10's DIALOG block, MOVED):
+  // Testorama's own dialog, written by the shell, in the refused action's
+  // place — open and visible, a modal alert dialog named by its title and
+  // described by its text and its command, with its copy; the vendored
+  // dialog's overlay is in the DOM and NOT visible (the notice's script
+  // hides it before the first paint), so its advice is readable nowhere
+  const ours = notice(page)
+  await expect(ours, "the refused opener shows Testorama's own notice").toBeVisible()
+  await expect(ours, 'the notice is a modal alert dialog').toHaveAttribute('role', 'alertdialog')
+  await expect(ours).toHaveAttribute('aria-modal', 'true')
+  await expect(page.getByRole('alertdialog', { name: TITLE }), 'the notice is named by its title').toBeVisible()
+  await expect(ours, 'the notice is described by its text and its command').toHaveAttribute('aria-describedby', 'tor-trace-notice-text tor-trace-notice-cmd')
+  await expect(ours).toContainText(TITLE)
+  await expect(ours).toContainText(TEXT)
+  await expect(ours).toContainText(CMD)
+  await expect(page.getByRole('button', { name: 'Download trace' }), 'the notice offers the row’s own download as its primary button').toBeVisible()
+  await expect(page.getByRole('button', { name: 'Close' }), 'the notice offers Close').toBeVisible()
+  await expect(vendoredOverlay(page), "the vendored dialog's overlay is in the DOM").toHaveCount(1)
+  await expect(vendoredOverlay(page), "the vendored dialog's overlay is not visible (an empty box: hidden by an inline display: none)").not.toBeVisible()
+  await expect(page.getByTestId(VENDORED_BLOCKED), "the viewer's own popup-blocked dialog is hidden with its overlay: its advice is readable nowhere").not.toBeVisible()
 
   // THE EXPLICIT-HOST CASE (M6): an open naming the host, from the mount's
   // own document, returns null and opens no popup
@@ -348,9 +640,12 @@ test("trace-opener-never-leaves: the Awesome trace action opens no popup, no req
 
   // THE POSITIVE LEG (M3): a same-origin open from the mount's own document
   // returns a window and a popup OPENS (the links cell cannot see this
-  // mutant: its issue link is an anchor)
+  // mutant: its issue link is an anchor). THE ESCAPE LEG reads the notice
+  // closing and the vendored dialog gone with it (the viewer's own key path)
   await page.keyboard.press('Escape')
-  await expect(dialog, 'the dialog closes on Escape').toHaveCount(0)
+  await expect(ours, 'the notice closes on Escape').toBeHidden({ timeout: 3_000 })
+  await expect(page.getByTestId(VENDORED_BLOCKED), "the viewer's own popup-blocked dialog is gone with the notice").toHaveCount(0)
+  await expect(vendoredOverlay(page), 'the vendored modal is gone with the notice').toHaveCount(0)
   const sameOriginOpened = context.waitForEvent('page', { timeout: 5_000 }).catch(() => null)
   const sameOriginOpen = await page.evaluate(() => window.open('#tor-open-guard-leg', '_blank') !== null)
   expect(sameOriginOpen, 'a same-origin window.open returns a window in the mount (a guard refusing EVERY open reds here — M3)').toBe(true)
@@ -366,7 +661,7 @@ test("trace-opener-never-leaves: the Awesome trace action opens no popup, no req
   await downloadButton.click()
   expect(await download, "the attachment's download starts").toBeTruthy()
   await closeOtherPages(page, context)
-  clean('the Awesome mount under the guard: the trace action refused, the dialog, the download')
+  clean('the Awesome mount under the guard: the trace action refused, the notice, the download')
 })
 
 test("awesome-links-still-open: the result's issue link opens a popup from the Awesome mount and the counter counts its request (the guard refuses only what it must)", async ({ page, context, baseURL, clean }) => {
@@ -554,4 +849,596 @@ test("guard-reads-what-the-call-names: a same-origin window.open and a three-arg
   await mountPage!.close()
   expect(counter.left, "P12: no request left the instance's origin").toEqual([])
   clean('the Awesome mount under the hardened guard: the guard reads what the call names')
+})
+
+/** THE NOTICE's cell (openspec add-trace-blocked-notice — P13, P14, P15, P16
+ *  and P17 on the standing fixture, light 1440): the refused action shows
+ *  Testorama's own notice in the vendored dialog's place; the focus moves in
+ *  and returns by every close; a click inside closes nothing; the vendored
+ *  modal is gone and the page unlocked after each; the download starts by
+ *  the notice's button alone; and no other action raises the notice. */
+test("trace-blocked-notice: the refused trace action shows Testorama's own notice (P13: a modal alert dialog named by its title, described by its text and command; the vendored overlay hidden, its advice readable nowhere); the focus in and back by Escape, Close and the backdrop, by a synthetic click too, Tab inside, a click inside closes nothing (P14); the vendored modal gone and the page unlocked, the notice again on a second refusal (P15); the download by the button alone (P17); never on another action (P16)", async ({ page, context, baseURL, clean }) => {
+  await stubHost(context)
+  const counter = offOriginCounter(context)
+  // THE WITNESS FIRST (M4): the counter is proven live, then reset
+  await witnessCounterLive(context, counter)
+  expect(counter.left, 'the counter is reset before the cell reads the mount').toEqual([])
+
+  const run = await ensureTraceFixture(page)
+  await openAwesomeMount(page, run, baseURL, counter)
+  await openAwesomeResult(page, RESULT_NAME)
+  const row = await attachmentRow(page, 'trace.zip')
+  const trace = await traceAction(page, row)
+  /** every download the page starts, in order (P17 reads the list) */
+  const downloads: string[] = []
+  page.on('download', (d) => downloads.push(d.suggestedFilename()))
+
+  // P13 — THE NOTICE on the refused action
+  await showNotice(page, trace)
+  await expect(notice(page), 'P13: the notice is a modal alert dialog').toHaveAttribute('role', 'alertdialog')
+  await expect(notice(page)).toHaveAttribute('aria-modal', 'true')
+  await expect(page.getByRole('alertdialog', { name: TITLE }), 'P13: named by its title').toBeVisible()
+  await expect(notice(page), 'P13: described by its text and its command').toHaveAttribute('aria-describedby', 'tor-trace-notice-text tor-trace-notice-cmd')
+  await expect(notice(page).locator('[data-notice-copy="title"]'), 'P13: the title (the standing copy, shown)').toHaveText(TITLE)
+  await expect(notice(page).locator('[data-notice-copy="title"]')).toBeVisible()
+  await expect(notice(page).locator('[data-notice-copy="text"]'), 'P13: the text (the standing copy, shown)').toHaveText(TEXT)
+  await expect(notice(page).locator('[data-notice-copy="text"]')).toBeVisible()
+  await expect(notice(page).locator('[data-notice-copy="missed-title"]'), 'P13: the no-download title is hidden for a trace that is on the instance').toBeHidden()
+  await expect(notice(page).locator('[data-notice-copy="missed-text"]'), 'P13: the no-download text is hidden for a trace that is on the instance').toBeHidden()
+  await expect(notice(page).locator('code'), 'P13: the command').toHaveText(CMD)
+  await expect(notice(page).getByRole('button'), 'P13: two buttons, the download first').toHaveText(['Download trace', 'Close'])
+  const shown = await readNoticeState(page)
+  expect(shown.overlayPresent, 'P13: the vendored overlay is in the DOM (its modal is still mounted, hidden)').toBe(true)
+  expect(shown.overlayDisplay, 'P13: the vendored overlay is not visible (an inline display: none)').toBe('none')
+  await expect(vendoredOverlay(page), 'P13: the vendored overlay paints nothing').not.toBeVisible()
+  await expect(page.getByTestId(VENDORED_BLOCKED), "P13: the viewer's advice is readable nowhere").not.toBeVisible()
+  await expect(page.getByText('Browser blocked opening Playwright Trace Viewer.'), 'P13: the advice paints nowhere on the page (its node sits in the hidden overlay)').not.toBeVisible()
+  expect(downloads, 'P13: no download started by the refusal').toEqual([])
+
+  // P14 — THE PRIMARY HOLDS THE FOCUS at open (M13: the footer reversed
+  // lands it on Close), and Tab never leaves the notice: past the last
+  // control the focus passes to the browser's own UI (the document's body)
+  // and comes back — the rest of the document is inert under a modal dialog
+  const atOpen = await readFocus(page)
+  expect(atOpen.noticeButton, `P14: the primary control ("Download trace") holds the focus at open (read: ${JSON.stringify(atOpen)})`).toBe('download')
+  expect(atOpen.insideNotice, 'P14: the focus is inside the notice').toBe(true)
+  await page.keyboard.press('Tab')
+  expect((await readFocus(page)).noticeButton, 'P14: Tab moves to Close').toBe('close')
+  await page.keyboard.press('Tab')
+  const past = await readFocus(page)
+  expect(past.tag === 'BODY' || past.insideNotice, `P14: Tab past the last control reaches no element of the page (the browser's own UI; read: ${JSON.stringify(past)})`).toBe(true)
+  await page.keyboard.press('Tab')
+  expect((await readFocus(page)).noticeButton, 'P14: Tab comes back to the first control').toBe('download')
+
+  // P14 — A CLICK INSIDE THE NOTICE CLOSES NOTHING (M22: the backdrop read
+  // as any click on the dialog): a plain click on the text; then, from a
+  // fresh open and an unselected text (a press on selected text is a text
+  // drag and fires no click — the leg would pass vacuously), a drag from
+  // the title to the text, WITNESSED a selection (its click fires at the
+  // common ancestor, the dialog)
+  await notice(page).locator('.tor-trace-notice-text').click()
+  await page.waitForTimeout(EXIT_SETTLE_MS)
+  expect((await readNoticeState(page)).open, 'P14: a plain click on the text closes nothing').toBe(true)
+  await expect(notice(page), 'P14: the notice is still visible after a click on its text').toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(notice(page)).toBeHidden({ timeout: 3_000 })
+  await page.evaluate(() => window.getSelection()?.removeAllRanges())
+  await showNotice(page, trace)
+  const titleBox = await notice(page).locator('.tor-trace-notice-title').boundingBox()
+  const textBox = await notice(page).locator('.tor-trace-notice-text').boundingBox()
+  expect(titleBox && textBox, 'the title and the text are measured').toBeTruthy()
+  await page.mouse.move(titleBox!.x + titleBox!.width / 2, titleBox!.y + titleBox!.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(textBox!.x + textBox!.width * 0.6, textBox!.y + textBox!.height * 2.2, { steps: 10 })
+  await page.mouse.up()
+  const selected = await page.evaluate(() => window.getSelection()?.toString() ?? '')
+  expect(selected.length, 'P14: the drag selected the text (the witness: the leg’s click fired)').toBeGreaterThan(0)
+  await page.waitForTimeout(EXIT_SETTLE_MS)
+  expect((await readNoticeState(page)).open, 'P14: a drag from the title to the text closes nothing').toBe(true)
+  await expect(notice(page), 'P14: the notice is still visible after the drag').toBeVisible()
+  await page.evaluate(() => window.getSelection()?.removeAllRanges())
+
+  // P14, P15, P17 — THE THREE CLOSES, each read whole: the notice hidden,
+  // the focus back on THE ACTION, the vendored modal gone and the page
+  // unlocked, and no download started
+  await page.keyboard.press('Escape')
+  await expectClosedAndReturned(page, 'Escape')
+  await showNotice(page, trace)
+  await notice(page).getByRole('button', { name: 'Close' }).click()
+  await expectClosedAndReturned(page, 'Close')
+  await showNotice(page, trace)
+  const noticeBox = await notice(page).boundingBox()
+  expect(noticeBox, 'the notice is measured for the backdrop tap').toBeTruthy()
+  expect(noticeBox!.x, 'the tap point (10, 10) lies outside the notice (its left edge is right of 10)').toBeGreaterThan(10)
+  await page.mouse.click(10, 10)
+  await expectClosedAndReturned(page, 'the backdrop')
+  expect(downloads, 'P17: Escape, Close and the backdrop started no download').toEqual([])
+  // P15 — THE ACTION REFUSED AGAIN shows the notice again
+  await showNotice(page, trace)
+  await expect(notice(page), 'P15: the action refused again shows the notice again').toBeVisible()
+
+  // P17 — THE DOWNLOAD BY ITS BUTTON ALONE: "Download trace" starts the
+  // row's own download (the event P11 reads) and returns the focus
+  const download = page.waitForEvent('download', { timeout: 8_000 })
+  await notice(page).getByRole('button', { name: 'Download trace' }).click()
+  const started = await download
+  expect(started, 'P17: "Download trace" starts the row’s own download').toBeTruthy()
+  expect(started.suggestedFilename(), 'P17: the download is the trace attachment').toMatch(/\.zip$/)
+  await expectClosedAndReturned(page, 'Download')
+  expect(downloads, 'P17: exactly the one download the button asked for').toHaveLength(1)
+  await closeOtherPages(page, context)
+
+  // P14 — A CLICK THAT MOVES NO FOCUS (the shape of a browser that focuses
+  // no button on a click: a synthetic click; M13b and M14 red here, M14
+  // surviving a real click's leg by the platform's own close steps): once
+  // with the DOCUMENT focused, once with ANOTHER CONTROL focused (the
+  // Attachments tab) — the focus still lands in the notice at the show and
+  // comes back to THE ACTION, never to the control that held it
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  expect((await readFocus(page)).tag, 'the precondition of the first synthetic click: the document holds the focus').toBe('BODY')
+  await trace.dispatchEvent('click')
+  await expect(notice(page), 'P14: the synthetic click (the document focused) shows the notice').toBeVisible({ timeout: 5_000 })
+  expect((await readFocus(page)).noticeButton, 'P14: the primary holds the focus after the synthetic click').toBe('download')
+  await page.keyboard.press('Escape')
+  await expectClosedAndReturned(page, 'Escape after the synthetic click, the document focused')
+  const tab = page.getByTestId('test-result-tab-attachments')
+  await tab.focus()
+  expect((await readFocus(page)).testid, 'the precondition of the second synthetic click: the Attachments tab holds the focus').toBe('test-result-tab-attachments')
+  await trace.dispatchEvent('click')
+  await expect(notice(page), 'P14: the synthetic click (the tab focused) shows the notice').toBeVisible({ timeout: 5_000 })
+  expect((await readFocus(page)).noticeButton, 'P14: the primary holds the focus after the second synthetic click').toBe('download')
+  await notice(page).getByRole('button', { name: 'Close' }).click()
+  await expectClosedAndReturned(page, 'Close after the synthetic click, the tab focused')
+  expect((await readFocus(page)).testid, 'P14: the focus never returned to the control that held it (the Attachments tab)').not.toBe('test-result-tab-attachments')
+  await tab.focus()
+  expect((await readFocus(page)).testid, 'the precondition again: the Attachments tab holds the focus').toBe('test-result-tab-attachments')
+  await trace.dispatchEvent('click')
+  await expect(notice(page), 'P14: the synthetic click (the tab focused) shows the notice again').toBeVisible({ timeout: 5_000 })
+  expect((await readFocus(page)).noticeButton, 'P14: the primary holds the focus at the show').toBe('download')
+  await page.keyboard.press('Escape')
+  await expectClosedAndReturned(page, 'Escape after a synthetic click, the tab focused')
+  expect((await readFocus(page)).testid, 'P14: the focus never returned to the control that held it').not.toBe('test-result-tab-attachments')
+  expect(downloads, 'P17: the synthetic-click legs started no download').toHaveLength(1)
+
+  // P17 — THE DOWNLOAD OFFERED through a synthetic click too (M13b: with
+  // the trigger's memory removed the notice finds no row and offers none)
+  await tab.focus()
+  await trace.dispatchEvent('click')
+  await expect(notice(page), 'P14: the notice shows for the synthetic click').toBeVisible({ timeout: 5_000 })
+  await expect(notice(page).getByRole('button', { name: 'Download trace' }), 'P17: the download is offered after a synthetic click (the trigger’s memory finds the row)').toBeVisible()
+  await page.keyboard.press('Escape')
+  await expectClosedAndReturned(page, 'Escape')
+
+  // P16 — NEVER ON ANOTHER ACTION: each leg reads the notice closed and the
+  // vendored modal where the action leaves it (M16: keyed on the viewer's
+  // modal, the text attachment's modal is answered; M16b: wired to the
+  // guard's refusal, a script's refused open raises it)
+  const noNotice = async (leg: string): Promise<void> => {
+    await page.waitForTimeout(300)
+    const state = await readNoticeState(page)
+    expect(state.open, `P16: ${leg} raises no notice`).toBe(false)
+  }
+  const rowDownload = page.waitForEvent('download', { timeout: 8_000 })
+  await row.getByTestId(ROW_DOWNLOAD).click()
+  expect(await rowDownload, "P16: the row's own download starts (P11)").toBeTruthy()
+  await noNotice("the row's own download")
+  const textRow = page.locator(`[data-testid="${ATTACHMENT_ROW}"]`, { hasText: 'console.log' })
+  await textRow.scrollIntoViewIfNeeded()
+  await textRow.getByTestId('attachment-expand-button').click()
+  await expect(vendoredOverlay(page), "P16: the text attachment's expand opens the viewer's own attachment modal").toBeVisible({ timeout: 5_000 })
+  await expect(vendoredOverlay(page), "P16: the viewer's own modal is untouched (no inline style on its overlay)").not.toHaveAttribute('style', /display/)
+  await expect(vendoredOverlay(page).getByTestId(VENDORED_BLOCKED), 'P16: no blocked dialog inside it').toHaveCount(0)
+  await noNotice("the text attachment's own modal")
+  await page.keyboard.press('Escape')
+  await expect(vendoredOverlay(page), "P16: the text attachment's modal closes on Escape as before").toHaveCount(0)
+  const imageRow = page.locator(`[data-testid="${ATTACHMENT_ROW}"]`, { hasText: 'shot.png' })
+  await imageRow.scrollIntoViewIfNeeded()
+  await imageRow.getByTestId('attachment-expand-button').click()
+  await expect(vendoredOverlay(page), "P16: the image attachment's expand opens the viewer's own attachment modal").toBeVisible({ timeout: 5_000 })
+  await noNotice("the image attachment's own modal")
+  await page.keyboard.press('Escape')
+  await expect(vendoredOverlay(page), "P16: the image attachment's modal closes on Escape as before").toHaveCount(0)
+  const emptyRefused = await page.evaluate(() => window.open('', '_blank') === null)
+  const hostRefused = await page.evaluate(() => window.open('https://trace.playwright.dev/', '_blank') === null)
+  expect({ emptyRefused, hostRefused }, 'P16: the script’s refused opens return null (the guard)').toEqual({ emptyRefused: true, hostRefused: true })
+  await noNotice("a script's refused opens (the empty destination, the host)")
+  await page.keyboard.press('Escape')
+  await noNotice('an Escape on the document with no notice open')
+  // the issue link: an anchor, the browser's own (the counter's positive
+  // leg is the links cell's); the viewer's Escape shortcut may have left the
+  // result above, so the result is opened again for it
+  await openAwesomeResult(page, RESULT_NAME)
+  const link = page.locator('[data-testid="test-result-meta-link"] a', { hasText: 'TRC-1' })
+  const linkOpened = context.waitForEvent('page', { timeout: 5_000 }).catch(() => null)
+  await link.click()
+  const linkPage = await linkOpened
+  expect(linkPage, "P16: the result's issue link opens a popup (the anchor is the browser's own)").toBeTruthy()
+  await linkPage?.close()
+  await closeOtherPages(page, context)
+  await noNotice("the result's issue link")
+  expect(downloads, 'P16/P17: only the two downloads the legs asked for (the row’s own, the notice’s button)').toHaveLength(2)
+  await noNotice('the end of the cell')
+  clean("the Awesome mount under the guard: Testorama's own notice on the refused trace action")
+})
+
+/** THE NO-DOWNLOAD STATE (openspec add-trace-blocked-notice — P13's missed
+ *  leg on the missed fixture): a trace attachment pruned by retention reaches
+ *  the notice like any other, and there the notice reads its own copy — the
+ *  title and the text of the missed state, the command and the primary
+ *  hidden, Close alone holding the focus, the description naming the text
+ *  alone (M12b: the standing copy shown for a missed row). */
+test("trace-blocked-notice-missed: a trace attachment pruned by retention (its blob absent: the vendored row says missed and disables its download) reaches the notice with its no-download copy: the title and the text of the missed state, the command and the primary hidden, Close alone focused, described by the text alone; Escape returns the focus to the action; no download", async ({ page, context, baseURL, clean }) => {
+  await stubHost(context)
+  const counter = offOriginCounter(context)
+  // THE WITNESS FIRST (M4): the counter is proven live, then reset
+  await witnessCounterLive(context, counter)
+  expect(counter.left, 'the counter is reset before the cell reads the mount').toEqual([])
+
+  const run = await ensureMissedTraceFixture(page)
+  await openAwesomeMount(page, run, baseURL, counter)
+  await openAwesomeResult(page, MISSED_RESULT_NAME)
+  const row = await attachmentRow(page, 'trace.zip')
+  // THE STATE IS THE VENDORED ROW'S OWN TO TELL: its missed marker and its
+  // disabled download (what the notice's script reads)
+  await expect(row.getByTestId('test-result-attachment-missed'), 'the vendored row marks the attachment missed').toBeVisible()
+  await expect(row.getByTestId(ROW_DOWNLOAD), 'the vendored row disables its download for a missed attachment').toBeDisabled()
+  const trace = await traceAction(page, row)
+  const downloads: string[] = []
+  page.on('download', (d) => downloads.push(d.suggestedFilename()))
+
+  await showNotice(page, trace)
+  const ours = notice(page)
+  await expect(ours, 'the missed trace reaches the notice').toHaveAttribute('role', 'alertdialog')
+  await expect(ours, 'the no-download state: the notice carries the missed class').toHaveClass(/is-missed/)
+  await expect(page.getByRole('alertdialog', { name: MISSED_TITLE }), 'the notice is named by the missed title').toBeVisible()
+  await expect(ours, 'the notice is described by the text alone').toHaveAttribute('aria-describedby', 'tor-trace-notice-text')
+  await expect(ours.locator('[data-notice-copy="missed-title"]'), 'the missed title shows').toHaveText(MISSED_TITLE)
+  await expect(ours.locator('[data-notice-copy="missed-title"]')).toBeVisible()
+  await expect(ours.locator('[data-notice-copy="missed-text"]'), 'the missed text shows').toHaveText(MISSED_TEXT)
+  await expect(ours.locator('[data-notice-copy="title"]'), 'the standing title is hidden').toBeHidden()
+  await expect(ours.locator('[data-notice-copy="text"]'), 'the standing text is hidden').toBeHidden()
+  await expect(ours.locator('code'), 'the command is hidden').toBeHidden()
+  await expect(ours.getByRole('button', { name: 'Download trace' }), 'the primary is hidden').toBeHidden()
+  await expect(ours.getByRole('button', { name: 'Close' }), 'Close is the one control').toBeVisible()
+  await expect(page.getByRole('alertdialog', { name: TITLE }), 'the standing copy names no dialog').toHaveCount(0)
+  const focus = await readFocus(page)
+  expect(focus.noticeButton, `Close alone holds the focus (read: ${JSON.stringify(focus)})`).toBe('close')
+  const state = await readNoticeState(page)
+  expect(state.overlayPresent && state.overlayDisplay === 'none', 'the vendored overlay is in the DOM and hidden').toBe(true)
+
+  // THE DESCRIPTION names the text alone: read from Chrome's own
+  // accessibility tree (CDP), the one alert dialog of the tree
+  const cdp = await context.newCDPSession(page)
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree')
+  const alerts = nodes.filter((n) => !n.ignored && n.role?.value === 'alertdialog')
+  expect(alerts.length, 'the accessibility tree carries ONE alert dialog').toBe(1)
+  expect(alerts[0]?.name?.value, 'named by the missed title').toBe(MISSED_TITLE)
+  expect(alerts[0]?.description?.value, 'described by the missed text alone (never the command)').toBe(MISSED_TEXT)
+  await cdp.detach()
+
+  await page.keyboard.press('Escape')
+  await expectClosedAndReturned(page, 'Escape')
+  await showNotice(page, trace)
+  await notice(page).getByRole('button', { name: 'Close' }).click()
+  await expectClosedAndReturned(page, 'Close')
+  expect(downloads, 'no download: none is offered where the row has none').toEqual([])
+  await closeOtherPages(page, context)
+  clean("the Awesome mount: the notice's no-download state for a pruned trace attachment")
+})
+
+/** A CONTEXT of the notice's own for the house laws (the default context is
+ *  light 1440 and fine-pointer; the laws read the dark theme, the reduced
+ *  motion and the coarse pointer in contexts of their own): the host stubbed,
+ *  the counter live and reset, the mount booted on the standing fixture, the
+ *  result open on its attachments tab. */
+async function noticeWorld(browser: Browser, baseURL: string | undefined, options: { colorScheme: 'light' | 'dark'; reducedMotion?: 'reduce'; viewport?: { width: number; height: number }; hasTouch?: boolean; isMobile?: boolean; deviceScaleFactor?: number }) {
+  const context = await browser.newContext({ baseURL, viewport: options.viewport ?? { width: 1440, height: 900 }, colorScheme: options.colorScheme, reducedMotion: options.reducedMotion, hasTouch: options.hasTouch, isMobile: options.isMobile, deviceScaleFactor: options.deviceScaleFactor })
+  await stubHost(context)
+  const counter = offOriginCounter(context)
+  await witnessCounterLive(context, counter)
+  const page = await context.newPage()
+  const failures = collectFetchFailures(page)
+  const run = await runIdByRef(page, REF)
+  expect(run, `${REF}: the standing fixture exists (the cells before this one make it)`).toBeTruthy()
+  await openAwesomeMount(page, run!, baseURL, counter)
+  await openAwesomeResult(page, RESULT_NAME)
+  const row = await attachmentRow(page, 'trace.zip')
+  const trace = await traceAction(page, row)
+  return { context, page, counter, failures, trace }
+}
+
+/** THE NOTICE's computed read for the house laws: the tokens, the surfaces
+ *  (the computed colours and type of its parts, and the binding's slots they
+ *  read), the focused control's ring, and the contrast pairs composited
+ *  over the surfaces each sits on. */
+const readHouse = (page: Page) =>
+  page.evaluate((noticeId) => {
+    const d = document.getElementById(noticeId) as HTMLElement
+    const q = (s: string) => d.querySelector(s) as HTMLElement
+    const cs = (el: Element) => getComputedStyle(el)
+    const slot = (name: string) => cs(d).getPropertyValue(name).trim()
+    const active = document.activeElement as HTMLElement | null
+    const ring = active && d.contains(active) ? { text: active.textContent, visible: active.matches(':focus-visible'), style: cs(active).outlineStyle, width: cs(active).outlineWidth, color: cs(active).outlineColor, offset: cs(active).outlineOffset } : null
+    const cv = document.createElement('canvas')
+    cv.width = cv.height = 1
+    const cx = cv.getContext('2d', { willReadFrequently: true })!
+    const rgba = (css: string): number[] => {
+      cx.clearRect(0, 0, 1, 1)
+      cx.fillStyle = '#000'
+      cx.fillStyle = css
+      cx.fillRect(0, 0, 1, 1)
+      const p = cx.getImageData(0, 0, 1, 1).data
+      return [p[0], p[1], p[2], p[3] / 255]
+    }
+    const over = (top: number[], under: number[]): number[] => [0, 1, 2].map((i) => Math.round(top[i]! * top[3]! + under[i]! * (1 - top[3]!))).concat(1)
+    const lum = (c: number[]): number => {
+      const f = (v: number): number => {
+        v /= 255
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+      }
+      return 0.2126 * f(c[0]!) + 0.7152 * f(c[1]!) + 0.0722 * f(c[2]!)
+    }
+    const ratio = (a: number[], b: number[]): number => {
+      const [l1, l2] = [lum(a), lum(b)].sort((x, y) => y - x)
+      return Math.round(((l1 + 0.05) / (l2 + 0.05)) * 100) / 100
+    }
+    const bgOf = (el: Element): number[] => {
+      const layers: number[][] = []
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        const c = rgba(cs(e).backgroundColor)
+        if (c[3]! > 0) {
+          layers.push(c)
+          if (c[3] === 1) break
+        }
+      }
+      let base = [255, 255, 255, 1]
+      if (layers.length && layers[layers.length - 1]![3]! < 1) base = rgba(cs(document.body).backgroundColor)
+      let acc = base
+      for (const l of layers.reverse()) acc = over(l, acc)
+      return acc
+    }
+    const pair = (fg: Element): number => ratio(over(rgba(cs(fg).color), bgOf(fg)), bgOf(fg))
+    // the ring's colour against the binding's focus-ring slot, both read as rgba (a slot may resolve to a hex)
+    const ringFromSlot = ring ? rgba(cs(d).getPropertyValue('--color-focus-ring').trim()) : null
+    const ringColor = ring ? rgba(ring.color) : null
+    // the colour slots as the browser computes colours (rgb(r, g, b)), so a computed
+    // surface and its slot compare like with like whatever the binding's spelling
+    const rgbOf = (css: string): string => {
+      const c = rgba(css)
+      return `rgb(${c[0]}, ${c[1]}, ${c[2]})`
+    }
+    const slotsRgb = { overlay: rgbOf(slot('--color-bg-overlay')), primary: rgbOf(slot('--color-intent-primary-bg')), ring: rgbOf(slot('--color-focus-ring')) }
+    return {
+      theme: document.documentElement.getAttribute('data-theme'),
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      coarse: matchMedia('(pointer: coarse)').matches,
+      tokens: { base: slot('--tor-motion-base'), fast: slot('--tor-motion-fast'), shift: slot('--tor-shift'), scalePop: slot('--tor-scale-pop') },
+      slots: { overlay: slot('--color-bg-overlay'), primary: slot('--color-intent-primary-bg'), ring: slot('--color-focus-ring'), font: slot('--font-family'), mono: slot('--font-family-mono') },
+      slotsRgb,
+      surface: cs(d).backgroundColor,
+      primary: cs(q('[data-notice="download"]')).backgroundColor,
+      font: cs(d).fontFamily,
+      mono: cs(q('code')).fontFamily,
+      ring,
+      ringFromSlot: ringFromSlot && ringColor ? ringFromSlot.join(',') === ringColor.join(',') : null,
+      contrast: { title: pair(q('.tor-trace-notice-title')), text: pair(q('.tor-trace-notice-text')), cmd: pair(q('code')), download: pair(q('[data-notice="download"]')), close: pair(q('[data-notice="close"]')) },
+    }
+  }, NOTICE)
+
+type HouseRead = Awaited<ReturnType<typeof readHouse>>
+
+/** the ring of the house (DESIGN.md §5.1.7, the one treatment; the mount
+ *  carries the two declarations base.css's global rule holds): 1px of the
+ *  focus-ring slot at a 2px offset, on the focused control */
+function expectHouseRing(read: HouseRead, where: string): void {
+  expect(read.ring, `${where}: a control of the notice holds the focus`).not.toBeNull()
+  expect(read.ring?.text, `${where}: the primary holds the focus`).toBe('Download trace')
+  expect(read.ring?.visible, `${where}: the focus is visible (opened from the keyboard)`).toBe(true)
+  expect(read.ring?.style, `${where}: the ring is drawn (M18a: the ring dropped)`).toBe('solid')
+  expect(read.ring?.width, `${where}: 1px`).toBe('1px')
+  expect(read.ring?.offset, `${where}: at a 2px offset`).toBe('2px')
+  expect(read.ringFromSlot, `${where}: the ring's colour is the binding's focus-ring slot as it resolves it (M18a: a raw colour is not the binding's)`).toBe(true)
+}
+
+/** THE HOUSE LAWS in the mount (openspec add-trace-blocked-notice — P18,
+ *  design §6 and §7): the ring opened from the keyboard; the reduced-motion
+ *  re-step (80ms, nothing moved) and the motion without it (200ms, a 0.98
+ *  scale, a 4px rise); the dark surfaces and type reading the binding's
+ *  slots (M18c: a raw surface); every text pair at 4.5:1 or better; the
+ *  coarse-pointer hit floor of 44; the accessibility tree through CDP (one
+ *  alert dialog, named and described, no node of the vendored dialog); axe. */
+test("trace-blocked-notice-house-laws: opened from the keyboard the focused control wears the house ring (1px of the focus-ring slot at a 2px offset); under prefers-reduced-motion the entrance is 80ms and moves nothing (200ms, 0.98 and 4px otherwise); in the dark theme the surface, the primary and the type read the binding's slots; every text pair at 4.5:1 or better, both themes; each button hits 44 tall on a coarse pointer; the accessibility tree carries one alert dialog, named and described, and no node of the vendored dialog; axe: zero violations", async ({ browser, baseURL, clean }) => {
+  test.setTimeout(180_000)
+  /** the entrance's animations, recorded from before the show (a 80ms
+   *  entrance is over before a round trip): every animation of the notice's
+   *  element, once, with its keyframes */
+  const recordEntrance = (page: Page): Promise<void> =>
+    page.evaluate((noticeId) => {
+      const w = window as unknown as { __torNoticeAnims: { pseudo: string; name: string; duration: number; transform: string[]; opacity: string[] }[] }
+      w.__torNoticeAnims = []
+      const d = document.getElementById(noticeId) as HTMLElement
+      const tick = (): void => {
+        for (const a of d.getAnimations({ subtree: true })) {
+          const effect = a.effect as KeyframeEffect
+          const name = (a as CSSAnimation).animationName
+          if (!effect || w.__torNoticeAnims.some((x) => x.name === name)) continue
+          const k = effect.getKeyframes()
+          const t = effect.getTiming()
+          w.__torNoticeAnims.push({ pseudo: effect.pseudoElement ?? '', name, duration: Number(t.duration), transform: k.map((f) => String(f.transform ?? '')), opacity: k.map((f) => String(f.opacity ?? '')) })
+        }
+        if (w.__torNoticeAnims.length < 2) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    }, NOTICE)
+  const readEntrance = (page: Page): Promise<{ pseudo: string; name: string; duration: number; transform: string[]; opacity: string[] }[]> =>
+    page.evaluate(() => (window as unknown as { __torNoticeAnims: { pseudo: string; name: string; duration: number; transform: string[]; opacity: string[] }[] }).__torNoticeAnims)
+  /** one entrance read: the tokens and the recorded animations, settled */
+  const readMotion = async (page: Page, trace: Locator): Promise<{ tokens: HouseRead['tokens']; anims: Awaited<ReturnType<typeof readEntrance>> }> => {
+    await recordEntrance(page)
+    await showNotice(page, trace)
+    await page.waitForTimeout(400)
+    const read = await readHouse(page)
+    return { tokens: read.tokens, anims: await readEntrance(page) }
+  }
+
+  // (a) LIGHT 1440, a fine pointer, the motion WITHOUT the preference, the
+  // ring opened from the KEYBOARD, the contrast pairs at rest and hovered
+  {
+    const { context, page, counter, failures, trace } = await noticeWorld(browser, baseURL, { colorScheme: 'light' })
+    await trace.focus()
+    await recordEntrance(page)
+    await page.keyboard.press('Enter')
+    await expect(notice(page), 'the notice shows for the keyboard-opened action').toBeVisible({ timeout: 5_000 })
+    await page.waitForTimeout(400)
+    const light = await readHouse(page)
+    expect(light.theme, 'the mount reads the light theme').toBe('light')
+    expect(light.reducedMotion, 'no reduced-motion preference in this context').toBe(false)
+    expect(light.tokens, 'P18: without the preference the tokens are tokens.css\'s (200ms, a 4px shift, a 0.98 scale)').toEqual({ base: '200ms', fast: '120ms', shift: '4px', scalePop: '0.98' })
+    expectHouseRing(light, 'P18: opened from the keyboard')
+    const anims = await readEntrance(page)
+    expect(anims.map((a) => a.pseudo).sort(), 'the entrance animates the dialog and its backdrop').toEqual(['', '::backdrop'])
+    for (const a of anims) {
+      expect(a.duration, `P18: the ${a.pseudo || 'dialog'} entrance lasts --tor-motion-base`).toBe(200)
+    }
+    expect(anims.find((a) => a.pseudo === '')?.transform.join(' -> '), 'P18: the dialog rises from the 0.98 scale and the 4px shift').toBe('scale(0.98) translateY(4px) -> none')
+    expect(light.surface, "the surface reads the binding's overlay slot").toBe(light.slotsRgb.overlay)
+    expect(light.primary, "the primary reads the binding's primary slot").toBe(light.slotsRgb.primary)
+    expect(light.font.replace(/\s+/g, ' '), "the type is the binding's stack").toBe(light.slots.font.replace(/\s+/g, ' '))
+    expect(light.mono.replace(/\s+/g, ' '), 'the command is the binding’s mono stack').toBe(light.slots.mono.replace(/\s+/g, ' '))
+    const atRest = { ...light.contrast }
+    await page.hover('[data-testid="tor-trace-notice"] [data-notice="download"]')
+    const hoveredDownload = (await readHouse(page)).contrast.download
+    await page.hover('[data-testid="tor-trace-notice"] [data-notice="close"]')
+    const hoveredClose = (await readHouse(page)).contrast.close
+    await page.mouse.move(0, 0)
+    for (const [name, value] of Object.entries({ ...atRest, 'download hovered': hoveredDownload, 'close hovered': hoveredClose })) {
+      expect(value, `P18: the ${name} pair reads 4.5:1 or better (light)`).toBeGreaterThanOrEqual(4.5)
+    }
+    await page.keyboard.press('Escape')
+    await expect(notice(page)).toBeHidden({ timeout: 3_000 })
+    expect(counter.left, 'nothing left the instance').toEqual([])
+    expect(failures, 'zero failed fetches (the cell’s own context)').toEqual([])
+    await context.close()
+  }
+
+  // (b) DARK 1440 under prefers-reduced-motion: the tokens re-stepped, an
+  // opacity-only fade of 80ms (M18b: the re-step dropped)
+  {
+    const { context, page, counter, failures, trace } = await noticeWorld(browser, baseURL, { colorScheme: 'dark', reducedMotion: 'reduce' })
+    const dark = await readMotion(page, trace)
+    const read = await readHouse(page)
+    expect(read.reducedMotion, 'the precondition: the preference is on').toBe(true)
+    expect(dark.tokens, 'P18: under the preference the tokens are re-stepped (80ms, no shift, scale 1)').toEqual({ base: '80ms', fast: '80ms', shift: '0px', scalePop: '1' })
+    expect(dark.anims.length, 'the entrance was recorded (the dialog and its backdrop)').toBeGreaterThanOrEqual(1)
+    for (const a of dark.anims) {
+      expect(a.duration, `P18: the ${a.pseudo || 'dialog'} entrance is 80ms under the preference`).toBe(80)
+      for (const t of a.transform) expect(t === '' || t === 'none' || t === 'scale(1) translateY(0px)', `P18: the entrance moves nothing under the preference (read: ${t})`).toBe(true)
+    }
+    // (c) THE DARK SURFACES AND TYPE read the binding's slots (M18c: a raw
+    // surface is not the binding's), and the slots are the palette's dark
+    // values (design §6)
+    expect(read.theme, 'the mount reads the dark theme').toBe('dark')
+    expect(read.slotsRgb.overlay, 'the binding’s overlay slot in the dark theme is the palette’s (#212c2c)').toBe('rgb(33, 44, 44)')
+    expect(read.slotsRgb.primary, 'the binding’s primary slot in the dark theme is the palette’s (#1fa96c)').toBe('rgb(31, 169, 108)')
+    expect(read.surface, "P18: the dark surface reads the binding's overlay slot (M18c: a raw surface is not the binding's)").toBe(read.slotsRgb.overlay)
+    expect(read.primary, "P18: the dark primary reads the binding's primary slot").toBe(read.slotsRgb.primary)
+    expect(read.font.replace(/\s+/g, ' '), "P18: the dark type is the binding's stack").toBe(read.slots.font.replace(/\s+/g, ' '))
+    expect(read.font, 'the binding’s stack is the app’s (IBM Plex Sans)').toContain('IBM Plex Sans')
+    expect(read.mono.replace(/\s+/g, ' '), 'the command is the binding’s mono stack').toBe(read.slots.mono.replace(/\s+/g, ' '))
+    await page.hover('[data-testid="tor-trace-notice"] [data-notice="download"]')
+    const hoveredDownload = (await readHouse(page)).contrast.download
+    await page.hover('[data-testid="tor-trace-notice"] [data-notice="close"]')
+    const hoveredClose = (await readHouse(page)).contrast.close
+    await page.mouse.move(0, 0)
+    for (const [name, value] of Object.entries({ ...read.contrast, 'download hovered': hoveredDownload, 'close hovered': hoveredClose })) {
+      expect(value, `P18: the ${name} pair reads 4.5:1 or better (dark)`).toBeGreaterThanOrEqual(4.5)
+    }
+    const closed = page.evaluate(() => new Promise<number>((resolve) => {
+      const d = document.getElementById('tor-trace-notice') as HTMLDialogElement
+      const t0 = performance.now()
+      d.addEventListener('close', () => resolve(Math.round(performance.now() - t0)), { once: true })
+      setTimeout(() => resolve(-1), 2_000)
+    }))
+    await page.keyboard.press('Escape')
+    const exitMs = await closed
+    expect(exitMs, 'P18: the exit under the preference is the instant step (about 80ms, never the 120ms fade)').toBeGreaterThanOrEqual(0)
+    expect(exitMs, 'P18: the exit under the preference is the instant step (about 80ms, never the 120ms fade)').toBeLessThan(115)
+    expect(counter.left, 'nothing left the instance').toEqual([])
+    expect(failures, 'zero failed fetches (the cell’s own context)').toEqual([])
+    await context.close()
+  }
+
+  // (d) 390 WITH A COARSE POINTER (hasTouch): each button's hit area is 44
+  // tall — measured with elementFromPoint at the edges of the painted box
+  // (a sweep out from the centre, never a pseudo-element's computed height)
+  {
+    const { context, page, counter, failures, trace } = await noticeWorld(browser, baseURL, { colorScheme: 'dark', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+    await showNotice(page, trace)
+    const hits = await page.evaluate((noticeId) => {
+      const d = document.getElementById(noticeId) as HTMLElement
+      const probe = (b: HTMLElement): Record<string, string> => {
+        const r = b.getBoundingClientRect()
+        const at = (dy: number): string => {
+          const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2 + dy)
+          return el === b ? 'BUTTON' : el ? `${el.tagName}.${String(el.className).slice(0, 24)}` : 'null'
+        }
+        return { height: String(r.height), centre: at(0), '7 beyond the top': at(-(r.height / 2 + 7)), '7 beyond the bottom': at(r.height / 2 + 7), '9 beyond the top': at(-(r.height / 2 + 9)), '9 beyond the bottom': at(r.height / 2 + 9) }
+      }
+      const box = d.getBoundingClientRect()
+      return { coarse: matchMedia('(pointer: coarse)').matches, box: { left: box.left, right: box.right, width: box.width }, vw: document.documentElement.clientWidth, download: probe(d.querySelector('[data-notice="download"]') as HTMLElement), close: probe(d.querySelector('[data-notice="close"]') as HTMLElement) }
+    }, NOTICE)
+    expect(hits.coarse, 'the precondition: the pointer is coarse').toBe(true)
+    expect(hits.box.left, 'the notice lies inside the 390 viewport (its left edge)').toBeGreaterThanOrEqual(0)
+    expect(hits.box.right, 'the notice lies inside the 390 viewport (its right edge)').toBeLessThanOrEqual(hits.vw)
+    for (const name of ['download', 'close'] as const) {
+      const b = hits[name]
+      expect(b.height, `P18: the ${name} button's painted box is the 28px control on both pointers`).toBe('28')
+      expect(b.centre, `P18: the ${name} button's centre hits it`).toBe('BUTTON')
+      expect(b['7 beyond the top'], `P18: the ${name} button's hit area reaches 7px beyond its top (the 44 floor; a 28px hit reds — M18)`).toBe('BUTTON')
+      expect(b['7 beyond the bottom'], `P18: the ${name} button's hit area reaches 7px beyond its bottom`).toBe('BUTTON')
+      expect(b['9 beyond the top'], `P18: the ${name} button's hit area ends inside 9px beyond its top (44 = 28 + 2 x 8)`).not.toBe('BUTTON')
+      expect(b['9 beyond the bottom'], `P18: the ${name} button's hit area ends inside 9px beyond its bottom`).not.toBe('BUTTON')
+    }
+    const axe390 = await new AxeBuilder({ page }).include(`[data-testid="${NOTICE}"]`).analyze()
+    expect(axe390.violations.map((v) => v.id), 'P18: axe on the notice at 390 with a coarse pointer').toEqual([])
+    expect(counter.left, 'nothing left the instance').toEqual([])
+    expect(failures, 'zero failed fetches (the cell’s own context)').toEqual([])
+    await context.close()
+  }
+
+  // (e) THE ACCESSIBILITY TREE through CDP (Chromium) and axe, light 1440
+  {
+    const { context, page, counter, failures, trace } = await noticeWorld(browser, baseURL, { colorScheme: 'light' })
+    await showNotice(page, trace)
+    const cdp = await context.newCDPSession(page)
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree')
+    const alerts = nodes.filter((n) => !n.ignored && n.role?.value === 'alertdialog')
+    expect(alerts.length, 'P18: the accessibility tree carries ONE alert dialog').toBe(1)
+    expect(alerts[0]?.name?.value, 'P18: named by its title').toBe(TITLE)
+    expect(alerts[0]?.description?.value, 'P18: described by its text and its command').toBe(`${TEXT} ${CMD}`)
+    expect(alerts[0]?.properties?.some((p) => p.name === 'modal' && p.value.value === true), 'P18: modal in the tree').toBe(true)
+    const buttons = alerts[0] ? nodes.filter((n) => !n.ignored && n.role?.value === 'button').map((n) => n.name?.value) : []
+    expect(buttons, 'P18: the tree carries the two buttons of the notice and the page behind it is inert (no other button in the tree)').toEqual(['Download trace', 'Close'])
+    const backendOf = async (selector: string): Promise<number | undefined> => {
+      const obj = await cdp.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(selector)})` })
+      if (!obj.result.objectId) return undefined
+      const described = await cdp.send('DOM.describeNode', { objectId: obj.result.objectId })
+      return described.node.backendNodeId
+    }
+    for (const [what, selector] of [['the vendored overlay', `[data-testid="${VENDORED_OVERLAY}"]`], ['the vendored blocked dialog', `[data-testid="${VENDORED_BLOCKED}"]`]] as const) {
+      const id = await backendOf(selector)
+      expect(id, `P18: ${what} is in the DOM (hidden)`).toBeTruthy()
+      const node = nodes.find((n) => n.backendDOMNodeId === id)
+      expect(node === undefined || node.ignored, `P18: no node of ${what} in the accessibility tree`).toBe(true)
+    }
+    await cdp.detach()
+    const axeNotice = await new AxeBuilder({ page }).include(`[data-testid="${NOTICE}"]`).analyze()
+    expect(axeNotice.violations.map((v) => v.id), 'P18: axe on the notice').toEqual([])
+    const axePage = await new AxeBuilder({ page }).analyze()
+    expect(axePage.violations.map((v) => `${v.id} x${v.nodes.length}`), 'P18: axe on the whole mount with the notice open').toEqual([])
+    expect(counter.left, 'nothing left the instance').toEqual([])
+    expect(failures, 'zero failed fetches (the cell’s own context)').toEqual([])
+    await context.close()
+  }
+  clean('the Awesome mount: the notice under the house laws')
 })

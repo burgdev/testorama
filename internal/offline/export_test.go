@@ -55,6 +55,11 @@ func TestExportWritesStaticReport(t *testing.T) {
 	// export is served without our CSP header).
 	js, css := shellEntryPoints(t)
 	assertExportOpenGuard(t, string(idx), js)
+	// D7's export leg (openspec add-trace-blocked-notice, P19): the trace
+	// notice rides into the export with the shell — its style element, its
+	// closed dialog and its script, the script bare (a static folder carries
+	// no CSP header), right after the guard's and before the bundle's.
+	assertExportTraceNotice(t, string(idx))
 	// the vendored shell's entrypoints resolve through the manifest: main.js
 	// is required, main.css optional (the 3.34.1 manifest carries none — its
 	// CSS is injected at run time), brand.css is ours.
@@ -165,6 +170,92 @@ func assertExportOpenGuard(t *testing.T, page, js string) {
 		t.Errorf("index.html: the guard (script #%d) follows the bundle (script #%d)", guard, bundle)
 	}
 }
+
+// assertExportTraceNotice is P19's export leg (openspec
+// add-trace-blocked-notice): the export's index.html carries D7's three parts
+// of ours, each exactly once — the style element (the rule .tor-trace-notice),
+// the closed <dialog id="tor-trace-notice"> between the guard's script and the
+// notice's own (the script runs at parse and finds it), and the script (the
+// inline script whose body carries the marker tor-trace-notice) right after
+// the guard's and before the bundle's <script src>, WITHOUT a nonce attribute
+// (the export is served without our CSP header). Mutants M19 (a part dropped:
+// REQUIRED PRESENT) and a late script red here; the nonce'd leg is the
+// server's.
+func assertExportTraceNotice(t *testing.T, page string) {
+	t.Helper()
+	styles := 0
+	for _, m := range shellStyleRe.FindAllStringSubmatchIndex(page, -1) {
+		if strings.Contains(page[m[4]:m[5]], ".tor-trace-notice {") {
+			styles++
+		}
+	}
+	if styles != 1 {
+		t.Errorf("index.html: <style> elements carrying the trace notice's root rule = %d, want exactly one (D7's style element, REQUIRED PRESENT)", styles)
+	}
+	if head := strings.Index(page, "</head>"); strings.Index(page, ".tor-trace-notice {") > head {
+		t.Error("index.html: the trace notice's style element is not in the head")
+	}
+	dialogs := shellDialogRe.FindAllStringSubmatchIndex(page, -1)
+	if len(dialogs) != 1 {
+		t.Fatalf("index.html: <dialog> elements = %d, want exactly one (the trace notice's, D7)", len(dialogs))
+	}
+	d := dialogs[0]
+	if !strings.Contains(page[d[2]:d[3]], `id="tor-trace-notice" role="alertdialog"`) {
+		t.Errorf("index.html: the <dialog> is not the trace notice's alertdialog: <dialog%s>", page[d[2]:d[3]])
+	}
+	re := regexp.MustCompile(`(?s)<script([^>]*)>(.*?)</script>`)
+	ms := re.FindAllStringSubmatchIndex(page, -1)
+	if len(ms) != strings.Count(page, "<script") {
+		t.Fatalf("index.html: script elements read = %d, <script tags = %d", len(ms), strings.Count(page, "<script"))
+	}
+	guard, notice, bundle := -1, -1, -1
+	for i, m := range ms {
+		body := page[m[4]:m[5]]
+		if strings.Contains(body, "window.open") && strings.Contains(body, `"trace.playwright.dev"`) {
+			guard = i
+		}
+		if strings.Contains(body, "tor-trace-notice") {
+			if notice >= 0 {
+				t.Fatal("index.html: the trace notice's script appears twice")
+			}
+			notice = i
+		}
+		if strings.Contains(page[m[2]:m[3]], "src=") {
+			bundle = i
+		}
+	}
+	if guard < 0 {
+		t.Fatal("index.html: the export carries no window.open guard")
+	}
+	if notice < 0 {
+		t.Fatal("index.html: the export carries no trace notice script (D7, REQUIRED PRESENT)")
+	}
+	if bundle < 0 {
+		t.Fatal("index.html: the export carries no bundle <script src>")
+	}
+	if d[0] < ms[guard][1] || d[1] > ms[notice][0] {
+		t.Error("index.html: the trace notice's dialog is not between the guard's script and its own")
+	}
+	if notice != guard+1 {
+		t.Errorf("index.html: the trace notice's script (script #%d) is not right after the guard's (script #%d)", notice, guard)
+	}
+	if notice > bundle {
+		t.Errorf("index.html: the trace notice's script (script #%d) follows the bundle (script #%d)", notice, bundle)
+	}
+	attrs := strings.TrimSpace(page[ms[notice][2]:ms[notice][3]])
+	if strings.Contains(attrs, "nonce=") {
+		t.Errorf("index.html: the export is served without our CSP header, yet the trace notice's script carries a nonce: <script %s>", attrs)
+	}
+	if strings.Count(page, " nonce=") != 0 {
+		t.Errorf("index.html: the export carries %d nonce attributes, want none", strings.Count(page, " nonce="))
+	}
+}
+
+// one <dialog> element of a shell document, as the pin reads it.
+var shellDialogRe = regexp.MustCompile(`(?s)<dialog([^>]*)>(.*?)</dialog>`)
+
+// one <style> element of a shell document, as the pin reads it.
+var shellStyleRe = regexp.MustCompile(`(?s)<style([^>]*)>(.*?)</style>`)
 
 // TestExportMatchesReportMount: the export's bytes are the report
 // mount's bytes — one synthesizer, one truth (drift here means the

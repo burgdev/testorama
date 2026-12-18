@@ -16,7 +16,7 @@ import (
 // P3 (openspec update-vendored-allure-report, design §4): the shell equals
 // the release's own — the reference report's index.html IS the matching
 // CLI's shell for the frozen corpus (testdata/conformance/reference, see its
-// PROVENANCE.md) — byte for byte outside the recorded deviations D1–D6 and
+// PROVENANCE.md) — byte for byte outside the recorded deviations D1–D7 and
 // the per-run values; whitespace, case and indentation are mirrored, never
 // normalized; the options objects are compared on keys and order — the
 // nested objects' too, recursively (ci.*, executor.*, runSummary.*,
@@ -25,10 +25,11 @@ import (
 //
 // Each deviation is REQUIRED PRESENT in the shell that carries it, then
 // stripped: a missing one is the red (the reduced-motion guard dropped is
-// M14; the start-up guard dropped is fix-awesome-trace-popup's M1). A
+// M14; the start-up guard dropped is fix-awesome-trace-popup's M1; a part of
+// the trace notice dropped is add-trace-blocked-notice's M19). A
 // fragment changed and not re-copied reds here, not in a browser (M3: the
 // loader or the base-URL script left at the 3.16.0 text; M4: an analytics
-// tag or the window.allure shim emitted — a byte outside D1–D6).
+// tag or the window.allure shim emitted — a byte outside D1–D7).
 
 const mirrorNonce = "n0nce0123" // the dictionary-admitted nonce of the other shell pins
 
@@ -104,7 +105,7 @@ func TestShellMirrorsReference(t *testing.T) {
 				lb = b[i]
 			}
 			if la != lb {
-				t.Errorf("the shell differs from the CLI's at line %d (after D1–D6 and the per-run values are set aside):\n ours: %q\n  CLI: %q", i+1, la, lb)
+				t.Errorf("the shell differs from the CLI's at line %d (after D1–D7 and the per-run values are set aside):\n ours: %q\n  CLI: %q", i+1, la, lb)
 				break
 			}
 		}
@@ -115,7 +116,8 @@ func TestShellMirrorsReference(t *testing.T) {
 }
 
 // stripOursDeviations removes D2 (the brand.css link), D3 (the nonce
-// attributes), D5 (the reduced-motion guard) and D6 (the start-up guard's
+// attributes), D5 (the reduced-motion guard), D6 (the start-up guard's
+// script) and D7 (the trace notice's style element, closed dialog and
 // script) from our shell, REQUIRING each present exactly as the design
 // records it.
 func stripOursDeviations(t *testing.T, page string) string {
@@ -161,7 +163,59 @@ func stripOursDeviations(t *testing.T, page string) string {
 	page = stripScriptBlock(t, page, func(body string) bool {
 		return strings.Contains(body, "window.open") && strings.Contains(body, `"trace.playwright.dev"`)
 	}, "D6: the start-up guard's script")
+
+	// D7: the trace notice's three parts (openspec add-trace-blocked-notice,
+	// design §3), each REQUIRED PRESENT exactly once and stripped with its
+	// whole lines: the style element — the one <style> whose body carries the
+	// notice's root class (the loader's is the other) —, the closed dialog —
+	// the document's one <dialog> element —, and the script by its marker
+	// (tor-trace-notice), the same way as the guard's. A part missing is the
+	// red (M19); a part changed in its surroundings shows in the byte compare.
+	page = stripElement(t, page, `<style`, `</style`, func(body string) bool {
+		return strings.Contains(body, ".tor-trace-notice {")
+	}, "D7: the trace notice's style element")
+	page = stripElement(t, page, `<dialog`, `</dialog`, func(string) bool { return true },
+		"D7: the trace notice's dialog")
+	page = stripScriptBlock(t, page, func(body string) bool {
+		return strings.Contains(body, "tor-trace-notice")
+	}, "D7: the trace notice's script")
 	return page
+}
+
+// stripElement removes the whole lines of the one element that opens with
+// openTag (the tag up to its attributes, "<style") and closes with closeTag
+// ("</style") whose body the predicate accepts (the body is the text between
+// the tags; there must be exactly one such element). A closer inside the body
+// (a </style> in a comment, say) would end the match early and leave the
+// element's tail: the count of the closers is required to equal the count of
+// the openers over the page.
+func stripElement(t *testing.T, page, openTag, closeTag string, accept func(body string) bool, what string) string {
+	t.Helper()
+	re := regexp.MustCompile(`(?s)` + regexp.QuoteMeta(openTag) + `([^>]*)>(.*?)` + regexp.QuoteMeta(closeTag) + `>`)
+	if n, m := strings.Count(page, openTag), strings.Count(page, closeTag); n != m {
+		t.Fatalf("%s: %s opens %d times and %s closes %d times", what, openTag, n, closeTag, m)
+	}
+	var start, end int
+	found := 0
+	for _, m := range re.FindAllStringSubmatchIndex(page, -1) {
+		if accept(page[m[4]:m[5]]) {
+			found++
+			if found > 1 {
+				t.Fatalf("%s appears twice", what)
+			}
+			start, end = m[0], m[1]
+		}
+	}
+	if found == 0 {
+		t.Fatalf("%s is missing (REQUIRED PRESENT, then stripped):\n%s", what, page)
+	}
+	// Expand to whole lines: the indentation before the tag, the newline after.
+	ls := strings.LastIndexByte(page[:start], '\n') + 1
+	le := len(page)
+	if nl := strings.IndexByte(page[end:], '\n'); nl >= 0 {
+		le = end + nl + 1
+	}
+	return page[:ls] + page[le:]
 }
 
 // stripCLIDeviations removes D1 (the analytics block) and D4 (the
