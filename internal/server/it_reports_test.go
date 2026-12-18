@@ -156,17 +156,17 @@ func TestReportViewerShell(t *testing.T) {
 	}
 	// Nonce contract (review F2): script-src 'self' alone blocked the
 	// shell's inline boot scripts in real browsers. Every inline script
-	// must carry the nonce echoed in the CSP header — 4 of them (options,
-	// base-href, the window.open guard, data-ready — the template's count
-	// with D3, D4 and D6: the metric-augment shim was retired, the CLI's
-	// window.allure shim is omitted) plus the src'd bundle.
+	// must carry the nonce echoed in the CSP header — 5 of them (options,
+	// base-href, the window.open guard, the trace notice, data-ready — the
+	// template's count with D3, D4, D6 and D7: the metric-augment shim was
+	// retired, the CLI's window.allure shim is omitted) plus the src'd bundle.
 	nonce := cspShellNonce(t, hdr.Get("Content-Security-Policy"))
 	assertScriptsNonceTagged(t, page, nonce)
-	if got := strings.Count(page, `nonce="`+nonce+`"`); got != 4 {
-		t.Errorf("scripts carrying the nonce = %d, want 4", got)
+	if got := strings.Count(page, `nonce="`+nonce+`"`); got != 5 {
+		t.Errorf("scripts carrying the nonce = %d, want 5", got)
 	}
-	if strings.Count(page, "<script") != 5 {
-		t.Errorf("script tags = %d, want 5 (4 inline + the vendored bundle)", strings.Count(page, "<script"))
+	if strings.Count(page, "<script") != 6 {
+		t.Errorf("script tags = %d, want 6 (5 inline + the vendored bundle)", strings.Count(page, "<script"))
 	}
 	// Fresh nonce per response: a reused nonce would be a cache bug, not a
 	// nonce (and would keep working after the response it was minted for).
@@ -256,6 +256,120 @@ func TestReportViewerOpenGuard(t *testing.T) {
 		assertServedOpenGuard(t, mount.name, page, nonce)
 	}
 }
+
+// TestReportViewerTraceNotice pins P19 of openspec add-trace-blocked-notice
+// on the SERVED shell — the report mount's and the per-result mount's, the
+// two documents serveShell writes for the browser: D7's three parts of ours
+// are there (the style element, the closed <dialog>, the nonce'd script), the
+// script right after the guard's and before the bundle's. The CSP stays the
+// base's byte for byte (the style rides style-src 'unsafe-inline', the loader's
+// own source; the script rides the nonce: nothing widens —
+// TestReportViewerOpenGuard reads the header). Mutants M19 (a part dropped), a
+// late script and an unnonce'd script red here (the export's leg is
+// internal/offline's; the structural read of both shapes is internal/reports').
+func TestReportViewerTraceNotice(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, nil)
+	id := seedEmbedded(t, e, "notice", "d7-1", false)
+	var rid string
+	if err := e.dbh.Read.QueryRowContext(context.Background(),
+		`SELECT id FROM test_results WHERE testrun_id = ? AND is_latest = 1 ORDER BY seq LIMIT 1`, id).Scan(&rid); err != nil {
+		t.Fatalf("fixture result id: %v", err)
+	}
+	for _, mount := range []struct{ name, path string }{
+		{"the report mount", "/testruns/" + id + "/report/awesome/"},
+		{"the per-result mount", "/testruns/" + id + "/results/" + rid + "/report/"},
+	} {
+		status, hdr, body := getRaw(t, e, mount.path)
+		if status != 200 {
+			t.Fatalf("%s: shell status = %d: %s", mount.name, status, body)
+		}
+		assertServedTraceNotice(t, mount.name, string(body), cspShellNonce(t, hdr.Get("Content-Security-Policy")))
+	}
+}
+
+// assertServedTraceNotice reads one served shell's D7: the trace notice's
+// style element in the head (the rule .tor-trace-notice, exactly once), its
+// closed <dialog> (the document's one, after the guard's script and before the
+// notice's own — the script runs at parse and finds it), and its script — the
+// inline script whose body carries the marker tor-trace-notice, exactly once,
+// right after the guard's and before the bundle's <script src>, carrying the
+// response's nonce; the nonce attribute rides the script and nothing else of
+// D7.
+func assertServedTraceNotice(t *testing.T, where, page, nonce string) {
+	t.Helper()
+	styles := 0
+	for _, m := range shellStyleRe.FindAllStringSubmatchIndex(page, -1) {
+		if strings.Contains(page[m[4]:m[5]], ".tor-trace-notice {") {
+			styles++
+		}
+	}
+	if styles != 1 {
+		t.Errorf("%s: <style> elements carrying the trace notice's root rule = %d, want exactly one (D7's style element, REQUIRED PRESENT — M19)", where, styles)
+	}
+	if head := strings.Index(page, "</head>"); strings.Index(page, ".tor-trace-notice {") > head {
+		t.Errorf("%s: the trace notice's style element is not in the head", where)
+	}
+	dialogs := shellDialogRe.FindAllStringSubmatchIndex(page, -1)
+	if len(dialogs) != 1 {
+		t.Fatalf("%s: <dialog> elements = %d, want exactly one (the trace notice's, D7 — M19)", where, len(dialogs))
+	}
+	d := dialogs[0]
+	if !strings.Contains(page[d[2]:d[3]], `id="tor-trace-notice" role="alertdialog"`) {
+		t.Errorf("%s: the served <dialog> is not the trace notice's alertdialog: <dialog%s>", where, page[d[2]:d[3]])
+	}
+	ms := shellScriptRe.FindAllStringSubmatchIndex(page, -1)
+	if len(ms) != strings.Count(page, "<script") {
+		t.Fatalf("%s: script elements read = %d, <script tags = %d", where, len(ms), strings.Count(page, "<script"))
+	}
+	guard, notice, bundle := -1, -1, -1
+	for i, m := range ms {
+		body := page[m[4]:m[5]]
+		if strings.Contains(body, "window.open") && strings.Contains(body, `"trace.playwright.dev"`) {
+			guard = i
+		}
+		if strings.Contains(body, "tor-trace-notice") {
+			if notice >= 0 {
+				t.Fatalf("%s: the trace notice's script appears twice", where)
+			}
+			notice = i
+		}
+		if strings.Contains(page[m[2]:m[3]], "src=") {
+			bundle = i
+		}
+	}
+	if guard < 0 {
+		t.Fatalf("%s: the served shell carries no window.open guard", where)
+	}
+	if notice < 0 {
+		t.Fatalf("%s: the served shell carries no trace notice script (D7, REQUIRED PRESENT — M19)", where)
+	}
+	if bundle < 0 {
+		t.Fatalf("%s: the served shell carries no bundle <script src>", where)
+	}
+	if d[0] < ms[guard][1] || d[1] > ms[notice][0] {
+		t.Errorf("%s: the trace notice's dialog is not between the guard's script and its own", where)
+	}
+	if notice != guard+1 {
+		t.Errorf("%s: the trace notice's script (script #%d) is not right after the guard's (script #%d)", where, notice, guard)
+	}
+	if notice > bundle {
+		t.Errorf("%s: the trace notice's script (script #%d) follows the bundle (script #%d)", where, notice, bundle)
+	}
+	attrs := strings.TrimSpace(page[ms[notice][2]:ms[notice][3]])
+	if !strings.Contains(attrs, `nonce="`+nonce+`"`) {
+		t.Errorf("%s: the trace notice's script carries no nonce: <script %s>", where, attrs)
+	}
+	if strings.Contains(page[d[2]:d[3]], "nonce=") {
+		t.Errorf("%s: the nonce attribute rides D7's script alone, never its dialog", where)
+	}
+}
+
+// one <dialog> element of a shell document, as the pins read it.
+var shellDialogRe = regexp.MustCompile(`(?s)<dialog([^>]*)>(.*?)</dialog>`)
+
+// one <style> element of a shell document, as the pins read it.
+var shellStyleRe = regexp.MustCompile(`(?s)<style([^>]*)>(.*?)</style>`)
 
 // one <script> element of a shell document, as the pins read it: the
 // regular expression's attrs group (between "<script" and ">") and body.

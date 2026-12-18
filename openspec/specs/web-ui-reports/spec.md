@@ -933,7 +933,9 @@ every inline script; the `window.allure` shim omitted (no viewer bundle
 reads it); and a reduced-motion guard on the loader's spinner (the
 release's styles carry none; hard rule 8 binds the shell we serve); and a
 start-up guard before the bundle, the shell's own `window.open` and
-`document.open` wrapper by which the embedded report opens no popup.
+`document.open` wrapper by which the embedded report opens no popup; and the
+trace notice beside the guard, its style element, its closed dialog and its
+script, ours and never the release's.
 The shell's content-security policy admits what the release's own bytes need
 and nothing from the network. font-src admits data: fonts (the house
 baseline — the 3.34.1 build carries its fonts as data URIs, and a font is
@@ -974,8 +976,14 @@ the window features open a window — and is the browser's own with fewer.
 Every other open, every link and every download of the viewer is untouched.
 The Playwright trace opener, which on a click would open
 `trace.playwright.dev` in a new window and hand it a trace attachment's
-blob, is refused by it. The viewer then shows its own popup-blocked dialog.
-The app shell keeps its own policy.
+blob, is refused by it. THE REFUSED ACTION SHALL SHOW A NOTICE OF
+TESTORAMA'S OWN, and never the viewer's advice. The notice states that the
+trace stays on the instance because the hosted viewer is not opened. It
+names the alternative, download the attachment and open it with Playwright's
+trace viewer locally, and offers the row's own download. The viewer's
+popup-blocked dialog, whose advice cannot succeed under the guard, is not
+shown while the notice is and is closed with it. The app shell keeps its
+own policy.
 
 #### Scenario: Open embedded report
 - **WHEN** a user opens the Report tab of a test run that has results
@@ -998,7 +1006,7 @@ The app shell keeps its own policy.
   reference report's `index.html`), the nonce attributes, the `brand.css`
   link, the reduced-motion block and the start-up guard's script REQUIRED
   PRESENT in ours, then
-  removed, and the analytics block and the `window.allure` shim REQUIRED
+  removed, together with the trace notice's style, dialog and script, and the analytics block and the `window.allure` shim REQUIRED
   PRESENT in the CLI's, then removed, the title text and the options
   values treated as per-run values
 - **THEN** the two are byte-equal elsewhere — whitespace, case and
@@ -1025,7 +1033,7 @@ The app shell keeps its own policy.
 - **WHEN** a reader clicks the Playwright trace action of an attachment
   typed `application/vnd.allure.playwright-trace` in the Awesome mount
 - **THEN** no popup opens, no request leaves the instance's origin, and the
-  viewer shows its own popup-blocked dialog
+  notice of Testorama's own shows in place of the viewer's dialog
 
 #### Scenario: The guard reads what the call names
 - **WHEN** a script in the Awesome mount's own document first reads the
@@ -1051,6 +1059,93 @@ The app shell keeps its own policy.
   like any value a blank window opens, with the `document.open` wrap removed
   or keyed on three exactly the window-open form opens, and with the wrap
   keyed on every call the last returns null (each red)
+
+#### Scenario: The refused action shows the notice of Testorama's own
+- **WHEN** a reader clicks the Playwright trace action of an attachment
+  typed `application/vnd.allure.playwright-trace` in the Awesome mount
+- **THEN** the notice of Testorama's own shows: a modal alert dialog named
+  by its title "This trace stays on the instance" and described by its text
+  and its command (the text: Testorama keeps attachments on this instance
+  and does not open the hosted Playwright trace viewer; download the file
+  and open it with Playwright's trace viewer; the command:
+  `npx playwright show-trace <file>`), with a "Download trace" button and
+  a "Close" button; for a missed trace attachment (its file pruned) the
+  title reads "This trace is no longer on the instance", the text "The
+  attachment was pruned from this instance by retention, so there is no
+  file to download or open.", the command and the primary are hidden,
+  Close alone holds the focus, and the description names the text alone;
+  the vendored popup-blocked dialog is in no reader's way, its overlay
+  hidden before the first paint and absent from the accessibility tree;
+  the notice's primary control holds the focus; Escape, the Close button
+  and a tap on the backdrop each close it and the focus is back on the
+  action, the same element — after a click that moves no focus, once with
+  the document focused and once with another control focused, it still
+  lands in the notice at the show and comes back to the action, never to
+  the control that held it — and Tab never leaves the notice; a click
+  inside the notice that is not one of its buttons closes nothing; the
+  vendored dialog is gone and the page's scroll is free; the action refused again
+  shows the notice again; with the notice's script removed no notice shows
+  and the vendored dialog is visible, with the hide removed the vendored
+  overlay is visible behind the notice, with the footer reversed the focus
+  lands on the Close button, with the standing copy shown for a missed row
+  the no-download copy is not read, with the trigger's memory removed the
+  click that moves no focus returns the focus nowhere, with the explicit
+  return removed it is not returned on that leg, and with the vendored
+  close removed the vendored dialog is back on the page after the notice
+  closes, and with the backdrop read as any click on the dialog a click
+  inside the notice closes it (each red)
+
+#### Scenario: The notice answers no other action
+- **WHEN** a reader uses the attachment row's own download action, expands
+  a text attachment or an image attachment (the viewer's own attachment
+  modal opens), follows a result's issue link, presses Escape on the
+  document with no notice open, or a script in the mount's document calls
+  a refused `window.open` (the empty destination, the host)
+- **THEN** no notice shows; the viewer's own attachment modal is visible
+  and closes as before; the download starts and the link opens as before;
+  with the notice keyed on the viewer's modal instead of its blocked
+  dialog the text attachment's modal is answered by the notice, and with
+  the notice wired to the guard's refusal a script's refused open raises
+  it (each red)
+
+#### Scenario: The notice downloads by its button alone and carries the house laws
+- **WHEN** the notice is open and the reader presses "Download trace", or
+  closes it by Escape, the Close button or the backdrop; and when it is
+  opened from the keyboard, under `prefers-reduced-motion: reduce`, in the
+  dark theme, and on a coarse pointer
+- **THEN** "Download trace" starts the row's own download (the download the
+  standing cell reads) and no close without it starts one; the focused
+  control wears the house ring (one pixel of the focus-ring slot at a two
+  pixel offset); under the preference the entrance is an 80ms fade that
+  moves nothing (200ms, a 0.98 scale and a 4px rise otherwise); the
+  surface, the primary and the type read the brand binding's slots; every
+  text pair reads at least 4.5:1; each button's hit area is 44 pixels tall
+  on a coarse pointer; the accessibility tree carries one alert dialog and
+  the notice passes axe; with the download armed at every close an Escape
+  starts a download, with the ring dropped the keyboard focus is
+  invisible, with the reduced-motion re-step dropped the entrance moves
+  under the preference, and with a raw surface the dark surface is not the
+  binding's (each red)
+
+#### Scenario: The shell carries the notice, its tokens and its wording
+- **WHEN** the served shell and the export's `index.html` are read, the
+  vendored entry bundle is searched for the four hooks the notice reads
+  (`attachment-modal`, `pw-trace-popup-blocked`,
+  `attachment-download-button`, `test-result-attachment` — the row the
+  download is found in), each as its own attribute
+  (`"data-testid":"<id>"`, never a substring), the notice's style is
+  compared with `web/src/styles/tokens.css`, and the `<dialog>` element's
+  markup alone is searched
+- **THEN** the style element, the closed dialog and the nonce'd script are
+  there, the script after the guard's and before the bundle's; the four
+  hooks are in the bundle; every `--tor-*` line of the notice's style is a
+  declaration of that file; the `<dialog>`'s text names the instance, the
+  hosted viewer, the download and `show-trace`, and a case-insensitive
+  search for popup, retry, blocked, allow and `trace.playwright.dev` finds
+  nothing in it — never the whole shell; with a part dropped the mirror
+  comparison fails, with a token line edited the sync fails, with the
+  advice written into the dialog's text the wording fails, and at a
+  re-vendor that drops a hook the hook's search fails (each red)
 
 ### Requirement: Golden fetch contract
 Each vendored Awesome build SHALL be covered by a recorded fetch-contract fixture; the
