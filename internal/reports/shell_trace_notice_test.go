@@ -300,7 +300,8 @@ func TestShellNoticeTokensSync(t *testing.T) {
 	if len(ours) == 0 {
 		t.Fatal("the trace notice's style declares no --tor-* token (the sync pin reads declarations; none is a broken style)")
 	}
-	raw, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "styles", "tokens.css")) //nolint:gosec // G304: the token source of the web app, a repository-relative constant path of this pin (the sync law reads it from the package's own directory)
+	// The path is constant (no variable part), so gosec reads no inclusion: no directive.
+	raw, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "styles", "tokens.css"))
 	if err != nil {
 		t.Fatalf("web/src/styles/tokens.css (the --tor-* tokens' one source): %v", err)
 	}
