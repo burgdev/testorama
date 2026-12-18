@@ -310,7 +310,7 @@ flag the counts print and the exit is 0 (a local run learns).
   as a file), the event's slow filter (`TESTORAMA_SKIP_SLOW` over
   `scripts/server-slow-it.txt`) and the round-robin (`SERVER_SHARDS=4`,
   the shard index), reproduced by the guard: on the push today shards
-  2, 3 and 4, the first shard none (round 2's measurement).
+  1, 3 and 4, the second shard none (measured at the tip: 838 tests).
 - THE VERDICT. An expected leg whose log shows no service container
   (`Creating container for image postgres:` or the Garage image; ryuk's
   line is the reaper's, never counted) is red; a leg not expected is
