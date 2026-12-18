@@ -40120,3 +40120,20 @@ the step made deterministic (actionlint's own workflow checks only, the integrat
 present (the mutant red, the control green), any shell finding of this change's own hunks cured, the pre-existing class QUEUED as a
 micro; the round-3 reviewer told and finishing its re-check of the rest. LANES: four running (the single sign-on and the CI job's
 re-checks, the release-assets fix round, the docs implementation); four changes in flight.
+
+## Beat (22:21, Dec 18): THE END-TO-END JOB RAN GREEN ON A REAL RUNNER (PR #39: `ci checks` success, `e2e-pg-s3` success in 1 min 43 s on the merge ref); THE CI JOB's CODE REVIEW round 3 APPROVED WITH TWO COMMENT FOLDS (applied); THE RELEASE-ASSETS SPEC's fix round in round 2
+
+THE RUNS on PR #39's head `458265ea`: the checks job green on the runner (the deterministic lint step), the end-to-end job GREEN in
+103 seconds: Postgres in the C locale and Garage from pinned digests with per-run credentials, the server on them with key auth,
+the uploads by the client script and by tus, every read answered, both attachments read back, no panic: the pin of the job itself,
+on a real runner, on a tree that carries the cure. THE RECORD `code-review-add-ci-pg-s3-e2e.round3-prereview-glm53.md` (both tips):
+actionlint installed by the reviewer, exactly the one finding on the refused tip and none on `main` or either fixed tip; every
+`runner.` use step level; the mutant red with the runner finding alone and the control green at both tips, with and without
+shellcheck; the five shell findings confirmed pre-existing on `main` (the two in `release.yml` the goreleaser install pipes); the
+script green end to end in the runner's shape with its work directory under `RUNNER_TEMP` and a clean after-state; the pin and the
+Garage suite green; the gates green; no pixel. THE TWO FOLDS applied by the master (two stale comments that still said the job sets
+TMPDIR), actionlint rc 0 after; THE TIP `30600127970b161a151cebfc822b983df98c7d1c`, pushed: PR #39 now waits on its own checks alone.
+THE RELEASE-ASSETS SPEC's fix round (the draft ruled: a draft with the tag deleted before a fresh publish, a published release
+replaced, exactly one release counted after; the image `testorama-client`; `unzip` dropped; the docs on the micro's end state; the
+zone and the order named) in round 2 on GLM-5.3. LANES: three running (the single sign-on's round 2, the docs implementation, the
+release-assets round 2); four changes in flight.
