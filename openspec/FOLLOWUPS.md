@@ -40101,3 +40101,22 @@ role sends no claim); N1 pinned as a decision (`TestOIDCJITBypassedValidationTur
 exactly 400 lines; the auth package whole, the server's OIDC pins (25 PASS), M12e, M12c and M12d red and restored; `dev lint` 0
 issues (the fifth run in all: the lane says so). THE MASTER's COMMIT, pushed; THE ROUND 2 open on GLM-5.3. THE DOCS MICRO's round 2
 open on GLM-5.3. FOUR LANES running: three re-checks and the release-assets fix round; four changes in flight.
+
+## Beat (22:10, Dec 18): THE DOCS MICRO's SPEC APPROVED (round 2: APPROVED-WITH-FOLDS; the two folds applied; the implementation open); PR #39's NEW LINT STEP FAILED IN CI ON SHELLCHECK: the cause reproduced and the fix round open
+
+THE DOCS MICRO (`spec-review-fix-micro-2026-12-18-docs.round2-prereview-glm53.md`): every round-1 item CURED; the migration claim
+read against the code clause by clause (`--no-migrate`; the boot migration before the listener; goose's provider with no locker;
+`Up` a no-op when nothing is pending; the version table without uniqueness); the upgrade page's anchor real; the report's quotes
+word for word; the master's rulings carried; no new logic defect: all nine items are doc lines, every pin reds at baseline or under
+its mutant. THE TWO FOLDS applied by the master (a count 31 of 31; one pin spelled page-derived), every proof grep holding; the
+spec COMMITTED as the tip `e63f0213660783875a5297741f8d3188dfae5062`; THE IMPLEMENTATION open with the author (every pin red at
+baseline then green; the 31 mutants in copies; the strict docs build with the Kubernetes page registered; no hostname of the report;
+item 9 a separate hunk on `auth.md`). PR #39's NEW STEP: on the accepted head the `ci checks` job failed at the actionlint step (job
+`155458921622`, step 4). THE CAUSE, REPRODUCED by the master with a static shellcheck in the scratch tools: ubuntu-latest carries
+SHELLCHECK and actionlint invokes it when present; the workflows carry PRE-EXISTING shell findings (on `main`: `build.yml` SC2086,
+`ci.yaml` SC2129, `dogfood.yml` SC2034; at the tip two more in `release.yml`), so the step was clean only on a machine without
+shellcheck. THE MASTER's OWNED MISS: the gate was specified without pinning actionlint's integrations. THE FIX ROUND with the author:
+the step made deterministic (actionlint's own workflow checks only, the integrations off by explicit flags), proven WITH shellcheck
+present (the mutant red, the control green), any shell finding of this change's own hunks cured, the pre-existing class QUEUED as a
+micro; the round-3 reviewer told and finishing its re-check of the rest. LANES: four running (the single sign-on and the CI job's
+re-checks, the release-assets fix round, the docs implementation); four changes in flight.
