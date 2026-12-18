@@ -39940,3 +39940,24 @@ BOTH workflows; R14's mutant (the default shell: a red leg exits 0; `shell: bash
 lane's lock; the second with one finding in its own test, cured and re-linted); no pixel. THE MASTER's COMMIT on the lane's branch
 (twelve files: nine added, one deleted, two modified; no literal secret; gofmt clean), `main` `93b8155a` merged in (the cure on the
 tree; the job and script unchanged by the merge), pushed. THE CODE REVIEW open on GLM-5.4 (it runs the script and the guard itself).
+
+## Beat (21:13, Dec 18): LANDED: `fix-alpha3-key-and-error-contract` AS PR #38, merge commit `73a7312d` (the train's second landing; its focused cells green on the merge commit); THE CI JOB's CODE REVIEW IS FIX-FIRST (three defects, one blocking, proven by removal); THE SINGLE SIGN-ON LANE's ZONE corrected by one file
+
+THE MERGE of PR #38: every workflow's latest run green on the head `f1bf06f6`; merged with the head pinned. THE COMMITTED-TREE CHECK on a
+clone at `73a7312d`: the four envelope pins, the three contract pins (one leg per writer of the correlation sentence), the OpenAPI
+golden and docs-match pins all PASS; the web specs by file green (`errorText` 31, the primitive 5, the anatomy 11, the landing 10,
+the design-system law 105 with its one recorded skip, the glyph law 19); the token lint OK. `main` NOW ANSWERS a minted key under
+`data` with its token, and reads a failure by its kind with the correlation id and no key hint on a 5xx. THE CI JOB's CODE REVIEW
+(`code-review-add-ci-pg-s3-e2e.prereview-glm54.md`): the guard's pin, the Garage suite and the script green in the reviewer's scratch,
+nine mutants red as named; then FIX-FIRST: D1 BLOCKING, proven by removal: the guard's reader takes the pin's SYNTHETIC Go sources
+(column-zero lines inside raw strings) for real functions, so on a real checkout `cmd/devtool` reports gated tests, sweep shard 5 is
+expected to start a container and the change's OWN run would be red (the reviewer's cheap cure desynchronised on three packages:
+not to be shipped); D2 the guard reads ONE line of a newline-separated package list, so five of six sweep legs evaluate their first
+package only and pass on nothing; D3 the tus attachment is never read back; F1 three comment lines; a red lint artifact with no
+re-lint log. THE FIX ROUND is with the author (the fixtures into a temporary directory and a self-case on the real checkout; the
+whole list read; the attachment read back; new mutants for each). THE SINGLE SIGN-ON LANE stopped at the one out-of-zone step as the
+law asks: the six keys' file spelling reaches the running configuration only through `internal/config/file.go`, omitted from the zone
+map and owned by no sibling: THE MASTER RULED it into the zone (a zone-map correction for the feature's own plumbing, never a scope
+growth), with a mutant for the overlay; the lane resumed. EVERYTHING ELSE of that change is complete: 42 of 42 mutants red, the
+migration and its sqlc, the transaction under the governance lock, the callback in the specified order, the docs and the strict docs
+build, no pixel.
