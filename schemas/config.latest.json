@@ -86,10 +86,27 @@
           "description": "Opt-in for issuers whose userinfo OMITS the email_verified claim: accept the missing claim as verified. Default false; a missing claim refuses the login (an explicit false refuses always). Only for issuers known never to send the claim. Env: TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED.",
           "type": "boolean"
         },
+        "oidc_auto_create_users": {
+          "default": false,
+          "description": "Just-in-time provisioning at a single sign-on (the openspec change add-oidc-jit-provisioning): create an account for a subject with a VERIFIED email no account carries (login from preferred_username, display name from name, the default org, the default or mapped role, never the instance-admin flag). Default false: the existing- account law stands. Needs oidc_issuer_url + oidc_client_id. Env: TESTORAMA_OIDC_AUTO_CREATE_USERS.",
+          "type": "boolean"
+        },
         "oidc_client_id": {
           "description": "OIDC client id (public client, PKCE; no client secret exists by design; secrets never live in this file). Must be set together with oidc_issuer_url. Env: TESTORAMA_OIDC_CLIENT_ID.",
           "examples": [
             "testorama"
+          ],
+          "type": "string"
+        },
+        "oidc_default_role": {
+          "default": "viewer",
+          "description": "The org role an account gets when no map entry matches and at a just-in-time creation with the map off: one of owner, admin, maintainer, developer, viewer. Default viewer. Env: TESTORAMA_OIDC_DEFAULT_ROLE.",
+          "enum": [
+            "owner",
+            "admin",
+            "maintainer",
+            "developer",
+            "viewer"
           ],
           "type": "string"
         },
@@ -98,6 +115,28 @@
           "examples": [
             "https://sso.example.com",
             "https://keycloak.example.com/realms/acme"
+          ],
+          "type": "string"
+        },
+        "oidc_org_role_map": {
+          "description": "The org-role map: comma-separated pattern=role entries, globs allowed (* and ?), FIRST match wins, e.g. \"platform-admin=owner,team-*-admin=maintainer\". Needs oidc_roles_claim; setting it turns the role sync on (it applies to every sign-in). Unset = off. Env: TESTORAMA_OIDC_ORG_ROLE_MAP.",
+          "examples": [
+            "platform-admin=owner,team-*-admin=maintainer,team-*-dev=developer"
+          ],
+          "type": "string"
+        },
+        "oidc_require_claim": {
+          "description": "Only subjects whose roles claim carries this exact value may sign in (checked at every sign-in, before any lookup or creation; live sessions are not revoked). Needs oidc_roles_claim. Unset = off. Env: TESTORAMA_OIDC_REQUIRE_CLAIM.",
+          "examples": [
+            "testorama-users"
+          ],
+          "type": "string"
+        },
+        "oidc_roles_claim": {
+          "description": "The name of the userinfo claim holding the roles/groups (a flat list of strings; e.g. \"groups\"). Unset = off. Env: TESTORAMA_OIDC_ROLES_CLAIM.",
+          "examples": [
+            "groups",
+            "roles"
           ],
           "type": "string"
         },
@@ -119,6 +158,11 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "oidc_takeover_existing": {
+          "default": false,
+          "description": "Apply the role map to accounts that existed before it was turned on (their audit row names what it would change while this is off). Default false: those accounts are named, not changed. Needs oidc_org_role_map. Env: TESTORAMA_OIDC_TAKEOVER_EXISTING.",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -508,7 +552,7 @@
       "type": "object"
     }
   },
-  "schema_version": "1.7.0",
+  "schema_version": "1.8.0",
   "title": "Testorama configuration",
   "type": "object"
 }

@@ -47,6 +47,12 @@ type idpUser struct {
 	email        string
 	verified     bool
 	omitVerified bool // the missing-claim shape: userinfo omits email_verified
+	// add-oidc-jit-provisioning: the roles claim as raw JSON of any shape
+	// (nil = the claim is ABSENT from userinfo), the name and the
+	// preferred_username claims ("" = the email, the pre-change shape).
+	groups    json.RawMessage
+	name      string
+	preferred string
 }
 
 func newIdpStub(t *testing.T) *idpStub {
@@ -77,12 +83,22 @@ func newIdpStub(t *testing.T) *idpStub {
 		st.mu.Lock()
 		st.authorize = append(st.authorize, q)
 		st.challenge[code] = q.Get("code_challenge")
-		st.userByTok[code] = idpUser{
+		u := idpUser{
 			sub:          sub,
 			email:        q.Get("user"),
 			verified:     q.Get("unverified") == "",
 			omitVerified: q.Get("omit-verified") == "1",
+			name:         q.Get("name"),
+			preferred:    q.Get("preferred_username"),
 		}
+		if g := q.Get("groups"); g != "" {
+			if !json.Valid([]byte(g)) {
+				http.Error(w, "groups is not JSON", http.StatusBadRequest)
+				return
+			}
+			u.groups = json.RawMessage(g)
+		}
+		st.userByTok[code] = u
 		st.mu.Unlock()
 		cb := url.Values{"code": {code}, "state": {state}}
 		http.Redirect(w, r, q.Get("redirect_uri")+"?"+cb.Encode(), http.StatusFound) //nolint:gosec // G710: the fake IdP's authorize endpoint redirects to the redirect_uri the server under test sent, the callback this test registered with its own fake (fix-lint-gosec, R-LG-8)
@@ -116,9 +132,19 @@ func newIdpStub(t *testing.T) *idpStub {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		name, preferred := u.name, u.preferred
+		if name == "" {
+			name = u.email
+		}
+		if preferred == "" {
+			preferred = u.email
+		}
 		claims := map[string]any{
 			"sub": u.sub, "email": u.email, "email_verified": u.verified,
-			"preferred_username": u.email, "name": u.email,
+			"preferred_username": preferred, "name": name,
+		}
+		if u.groups != nil {
+			claims["groups"] = u.groups // the raw shape, as the issuer would send it
 		}
 		if u.omitVerified {
 			delete(claims, "email_verified")

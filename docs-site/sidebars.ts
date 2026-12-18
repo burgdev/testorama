@@ -57,6 +57,7 @@ const sidebars: SidebarsConfig = {
         'self-hosting/auth',
         'self-hosting/organizations',
         'self-hosting/reverse-proxy',
+        'self-hosting/kubernetes',
         'self-hosting/serverless',
         'self-hosting/plugins',
         'self-hosting/monitoring',

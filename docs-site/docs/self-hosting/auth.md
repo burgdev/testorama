@@ -38,6 +38,13 @@ Personal access tokens (`POST /api/v1/me/tokens`) are capped at
 mint to your own scopes (a viewer's PAT is read-only, always) and
 are the natural agent credential ([MCP](../developers/mcp.md)).
 
+Every mint (`POST /api/v1/admin/keys`, `POST /api/v1/me/tokens`)
+answers the new key under `data` with its plaintext token beside it, as
+`data.token`; the top-level `token` carries the same value for older
+clients and is removed in the first release cut on or after 2027-02-15.
+The token is shown exactly once: store it now ([Set up for your
+team](set-up-for-your-team.md#3-mint-a-key-for-ci)).
+
 ## The three permission layers
 
 | Layer | Carried by | Decides |
@@ -131,5 +138,142 @@ section, runnable. The server's single sign-on block:
 Host networking exists because plain-http issuers are accepted on
 loopback hostnames only; a real https deployment needs none of it.
 Demo credentials throughout; the README lists what to change.
+
+### Accounts created at first sign-in, roles from claims
+
+Off by default: with none of the keys below set, a login still needs
+an administrator's account (the law above). Turn on just-in-time
+creation and the identity provider becomes the source of accounts —
+and, with the role map, of the home-org role:
+
+| `[auth]` key | Environment | Default | What it does |
+| --- | --- | --- | --- |
+| `oidc_auto_create_users` | `TESTORAMA_OIDC_AUTO_CREATE_USERS` | `false` | create the account at a subject's first sign-in, when a **verified** email no account carries |
+| `oidc_roles_claim` | `TESTORAMA_OIDC_ROLES_CLAIM` | *(off)* | the userinfo claim holding roles or groups (a flat list of strings) |
+| `oidc_org_role_map` | `TESTORAMA_OIDC_ORG_ROLE_MAP` | *(off)* | `pattern=role` entries, globs allowed (`*`, `?`), **first match wins**; setting it turns the role sync on |
+| `oidc_default_role` | `TESTORAMA_OIDC_DEFAULT_ROLE` | `viewer` | the role when no entry matches, and of a created account while the map is off |
+| `oidc_require_claim` | `TESTORAMA_OIDC_REQUIRE_CLAIM` | *(off)* | only subjects whose claim carries this exact value may sign in |
+| `oidc_takeover_existing` | `TESTORAMA_OIDC_TAKEOVER_EXISTING` | `false` | apply the map to accounts that existed before it was turned on |
+
+Every key is checked at boot: a malformed map (an entry without `=`, an
+unknown role, an empty entry — a trailing comma is one — or a pattern
+written twice) fails the start naming the key and the entry, never a
+sign-in; each key needs the single sign-on pair; the map and the
+required value need the claim; the take-over flag needs the map.
+
+**What a first sign-in creates.** The login comes from
+`preferred_username` (lowercased; when that is not a login handle —
+Zitadel's is often email-shaped — the email's local part is used; when
+neither is a handle, or the login is taken, no account is made: an
+administrator pre-creates it with that verified email and the email
+binding above links it). The display name comes from `name` (cut at 128
+characters), the email is stored in its canonical form, the account
+joins the default organization with the default role or the mapped one,
+carries **no password** and **never the instance-admin flag**. An empty
+install never gets its first account this way: the first account is the
+administrator's (`POST /api/v1/admin/users`, see
+[Set up for your team](set-up-for-your-team.md)). A disabled account, a
+duplicate email and an unverified email are refused exactly as before;
+an issuer allowed to omit `email_verified` (the opt-in above) may
+create accounts too — a creation-time trust as much as a mapping-time
+one.
+
+**The role sync.** With the map set, every sign-in — a creation, a
+first binding, a returning subject — derives the role from the claim:
+the entries in the order written, the first whose pattern matches any
+value wins (`*` spans any characters, `?` one; the match is
+case-sensitive); no match gives the default role. Three laws keep an
+administrator's decisions safe:
+
+- **The hand is sticky.** Once an administrator changes an account's
+  org role by hand, the map leaves that role alone — whatever it derives
+  — until an administrator sets it back to the role the map last
+  applied (the last `user.oidc.role` audit row's value). Both steps are
+  audited (`user.oidc.role.released`, `user.oidc.role.resumed`).
+- **Pre-existing accounts are named, not changed.** An account that
+  existed before the map was turned on gets one
+  `user.oidc.role.deferred` audit row per sign-in naming what the map
+  would give; `oidc_takeover_existing=true` applies it. Accounts the
+  first sign-in itself created follow the map at once. **Give your
+  administrators their mapped group before you turn the map on.**
+- **An absent claim changes nothing.** When the claim is missing from
+  the identity provider's answer (a mistyped claim name, a failed
+  Zitadel action — and, with the action script below, a user left with
+  no role at all: it sends no claim), no role moves and one
+  `user.oidc.role.absent` row names it; only an explicitly empty list gives the
+  default role. Gate such users with `oidc_require_claim`.
+
+The map never writes the instance-admin flag, never lifts a suspended
+membership, never demotes the organization's last owner (that sign-in
+succeeds with the role unchanged and a `user.oidc.role.refused` row,
+repeated until a second owner exists), and never touches project roles,
+groups, space grants or the subject binding. The required claim is a
+login gate: a removed group refuses the next sign-in; live sessions are
+not revoked.
+
+**The audit actions:** `user.oidc.create` (a created account),
+`user.oidc.role` (a role the map changed), `user.oidc.role.refused`,
+`.released`, `.resumed`, `.deferred`, `.adopted` (a pre-existing account
+whose role already matched, under the take-over flag) and `.absent`.
+Every refusal lands the browser on the same `no-account` message (no
+account oracle); the cause is in the server log and in the reason on the
+`user.login.failed` audit row.
+
+#### The Zitadel walkthrough with roles
+
+1. **Roles as the claim's values.** In the project (Console → the
+   project → *Roles*), create the role keys `platform-admin`,
+   `team-<name>-admin` and `team-<name>-dev` — the role's *Key* is the
+   value the claim carries. Under the project's settings check *Assert
+   roles on Authentication*.
+2. **Authorizations.** Grant each user their role(s) (*Authorizations* →
+   *New* → the user → the role). Put your administrators into
+   `platform-admin` **before** you turn the map on (the take-over law
+   above).
+3. **The claim.** *Actions* → *New action* named `groupsClaim`, with
+   Zitadel's own example below; check **Allowed To Fail** (a user
+   without a role must still sign in). Then *Actions* → *Flows* →
+   *Complement Token* → *Add trigger* on **both** *Pre userinfo
+   creation* and *Pre access token creation*, attaching `groupsClaim`.
+   Testorama reads the claim from the userinfo endpoint.
+
+   ```js
+   function groupsClaim(ctx, api) {
+     if (ctx.v1.user.grants === undefined || ctx.v1.user.grants.count == 0) {
+       return;
+     }
+     let grants = [];
+     ctx.v1.user.grants.grants.forEach((claim) => {
+       claim.roles.forEach((role) => {
+         grants.push(role);
+       });
+     });
+     api.v1.claims.setClaim("groups", grants);
+   }
+   ```
+
+4. **The server.** Beside the pair from the walkthrough above:
+
+   ```sh
+   TESTORAMA_OIDC_AUTO_CREATE_USERS=true
+   TESTORAMA_OIDC_ROLES_CLAIM=groups
+   TESTORAMA_OIDC_ORG_ROLE_MAP=platform-admin=owner,team-*-admin=maintainer,team-*-dev=developer
+   TESTORAMA_OIDC_DEFAULT_ROLE=viewer
+   # TESTORAMA_OIDC_REQUIRE_CLAIM=testorama-users   # only that group may sign in
+   ```
+
+   Restart. The boot line `oidc role sync on` says whom the map reaches;
+   the administration area's audit log shows every creation and every
+   role change.
+5. **Sign in.** A colleague's first sign-in creates their account with
+   the mapped role. Remove them from a team at Zitadel and their next
+   sign-in drops the role — unless that was their last role (the third
+   law above). Accounts you made by hand before are only
+   named in the audit until you set `TESTORAMA_OIDC_TAKEOVER_EXISTING=true`
+   — or set each role by hand to the map's value, which hands it back.
+
+The action script is Zitadel's example as its Actions documentation and
+the Argo CD guide reproduce it (read on 2026-12-18); check your Zitadel
+version's Actions reference for the names it exposes.
 Issuer access tokens work directly (resource-server mode):
 [LLM agents](../developers/mcp.md#single-sign-on-and-issuer-tokens).

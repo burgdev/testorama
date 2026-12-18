@@ -1,0 +1,18 @@
+{
+  "uuid": "9a0f6c3e-2222-4bbb-9002-000000000002",
+  "historyId": "hist-tus-1",
+  "testCaseId": "tc-tus-1",
+  "name": "big attachment travels by tus",
+  "fullName": "CiE2E.big attachment travels by tus",
+  "status": "passed",
+  "stage": "finished",
+  "statusDetails": {},
+  "start": 1767139202000,
+  "stop": 1767139202500,
+  "labels": [
+    { "name": "suite", "value": "ci e2e tus" }
+  ],
+  "attachments": [
+    { "name": "big-attachment", "source": "big-attachment.txt", "type": "text/plain" }
+  ]
+}

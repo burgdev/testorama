@@ -10,6 +10,8 @@ the server for a team. New here? The [quick start](quick-start.md) has
 your first test run in five minutes; the product page lives at the
 [site root](/).
 
+These pages track `main`, not a shipped image: they are built from the development branch on every push, a tagged release may lack what a page describes, and the `:edge` image is the one that follows `main`.
+
 ## Three doors
 
 Pick the one that matches what you are here for:
@@ -38,6 +40,7 @@ Pick the one that matches what you are here for:
     [Set up for your team](self-hosting/set-up-for-your-team.md) ·
     [Configuration](self-hosting/configuration.md) ·
     [Authentication](self-hosting/auth.md) ·
+    [Kubernetes](self-hosting/kubernetes.md) ·
     [How it works](self-hosting/how-it-works.md)
 
   </div>

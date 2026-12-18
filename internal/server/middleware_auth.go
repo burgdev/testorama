@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/burgdev/testorama/internal/auth"
@@ -162,6 +163,19 @@ func (s *Server) initAuth() {
 	// default) - the login door grows the SSO option and the /mcp mount
 	// grows the session-cookie lane. Boot-time knobs: restart applies.
 	if s.cfg.OIDCConfigured() {
+		// The just-in-time provisioning policy (add-oidc-jit-provisioning,
+		// design §2): compiled once here from the six keys — the map is
+		// never parsed on the sign-in path — and carried on the provider
+		// the callback already reaches through s.oidc. The boot validation
+		// (config.validateOIDCProvisioning) refuses a malformed map before
+		// any server is built; an embedder that skipped it gets every
+		// provision OFF, loudly — never a half-read map.
+		prov, perr := auth.BuildOIDCProvisioning(s.cfg.OIDCAutoCreateUsers, s.cfg.OIDCRolesClaim,
+			s.cfg.OIDCOrgRoleMap, s.cfg.OIDCDefaultRole, s.cfg.OIDCRequireClaim, s.cfg.OIDCTakeoverExisting)
+		if perr != nil {
+			s.log.Error("oidc provisioning: the configuration did not validate — every provision is OFF", "err", perr.Error())
+			prov = auth.OIDCProvisioning{}
+		}
 		s.oidc = auth.NewOIDCProvider(auth.OIDCConfig{
 			IssuerURL: s.cfg.OIDCIssuerURL,
 			ClientID:  s.cfg.OIDCClientID,
@@ -170,11 +184,23 @@ func (s *Server) initAuth() {
 			// the opt-in only relaxes a MISSING claim, never an explicit
 			// false, and the boot line records that it is on.
 			AllowMissingEmailVerified: s.cfg.OIDCAllowMissingEmailVerified,
+			Provisioning:              prov,
 			Log:                       s.log,
 		})
 		s.log.Info("oidc login active",
 			"issuer", s.cfg.OIDCIssuerURL, "client", s.cfg.OIDCClientID,
-			"allow_missing_email_verified", s.cfg.OIDCAllowMissingEmailVerified)
+			"allow_missing_email_verified", s.cfg.OIDCAllowMissingEmailVerified,
+			"auto_create_users", prov.AutoCreate, "roles_claim", prov.RolesClaim,
+			"role_map_entries", len(prov.Roles), "default_role", prov.EffectiveDefaultRole(),
+			"require_claim", prov.RequireClaim, "takeover_existing", prov.TakeoverExisting)
+		if prov.SyncOn() {
+			// The operator's one warning, at every boot (design §6): the
+			// map's reach — the accounts the creation made at once, every
+			// other account only under the take-over key.
+			s.log.Warn("oidc role sync on: it applies at every sign-in to the accounts just-in-time creation made, and to every other account only under oidc_takeover_existing (named in the audit, not changed, without it)",
+				"claim", prov.RolesClaim, "patterns", strings.Join(prov.Roles.Patterns(), ","),
+				"takeover_existing", prov.TakeoverExisting)
+		}
 	}
 	s.authmw = auth.NewMiddleware(auth.MiddlewareConfig{
 		Mode:                  mode,

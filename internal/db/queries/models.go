@@ -1356,15 +1356,17 @@ type UsageSnapshot struct {
 }
 
 type User struct {
-	ID            string
-	OrgID         string
-	Login         string
-	DisplayName   string
-	Email         string
-	PasswordHash  string
-	Disabled      int64
-	InstanceAdmin int64
-	CreatedAt     int64
+	ID              string
+	OrgID           string
+	Login           string
+	DisplayName     string
+	Email           string
+	PasswordHash    string
+	Disabled        int64
+	InstanceAdmin   int64
+	CreatedAt       int64
+	OidcAppliedRole string
+	OidcRoleByHand  int64
 }
 
 type UserPref struct {

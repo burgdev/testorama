@@ -35,6 +35,7 @@ import (
 	_ "embed" // fileSrcString (go:embed file.go)
 
 	"github.com/burgdev/testorama/internal/apiversion"
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/obs"
 )
 
@@ -43,7 +44,7 @@ import (
 // under the alpha two-file policy).
 const (
 	SchemaMajor = 1
-	SchemaMinor = 7
+	SchemaMinor = 8
 	SchemaPatch = 0
 )
 
@@ -251,6 +252,23 @@ var schemaHints = map[string]func(map[string]any){
 		m["default"] = []string{"openid", "profile", "email"}
 		m["examples"] = []any{[]string{"openid", "profile", "email"}}
 	},
+	// Just-in-time provisioning (add-oidc-jit-provisioning): the default
+	// role's enum is built FROM the auth store's own vocabulary (never a
+	// hand list — the auth.mode precedent); the claim, the map and the
+	// required value carry examples the advertised-values test drives
+	// through the real validators.
+	"auth.oidc_roles_claim": func(m map[string]any) {
+		m["examples"] = []string{"groups", "roles"}
+	},
+	"auth.oidc_org_role_map": func(m map[string]any) {
+		m["examples"] = []string{"platform-admin=owner,team-*-admin=maintainer,team-*-dev=developer"}
+	},
+	"auth.oidc_default_role": func(m map[string]any) {
+		m["enum"] = []string(auth.OrgRoles)
+	},
+	"auth.oidc_require_claim": func(m map[string]any) {
+		m["examples"] = []string{"testorama-users"}
+	},
 	"auth.mcp_oidc_issuer_url": func(m map[string]any) {
 		m["examples"] = []string{"https://sso.example.com", "https://keycloak.example.com/realms/acme"}
 	},
@@ -338,6 +356,9 @@ var schemaDefaults = map[string]any{
 	"auth.anonymous_read":                    fileDefaults.AnonymousRead,
 	"auth.insecure_bind":                     fileDefaults.InsecureBind,
 	"auth.oidc_allow_missing_email_verified": fileDefaults.OIDCAllowMissingEmailVerified,
+	"auth.oidc_auto_create_users":            fileDefaults.OIDCAutoCreateUsers,
+	"auth.oidc_default_role":                 fileDefaults.OIDCDefaultRole,
+	"auth.oidc_takeover_existing":            fileDefaults.OIDCTakeoverExisting,
 	"observability.otel_endpoint":            fileDefaults.OTelEndpoint,
 	"observability.metrics_max_series":       fileDefaults.MetricsMaxSeries,
 	"jobs.sweep_interval":                    durDefault(fileDefaults.SweepInterval),

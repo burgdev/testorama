@@ -145,6 +145,13 @@
 # Opt-in for issuers whose userinfo OMITS email_verified: accept the
 # missing claim as verified (only for issuers known never to send it).
 #oidc_allow_missing_email_verified = false        # default; env TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED
+# Just-in-time provisioning at a subject's first sign-in (needs the OIDC pair above).
+#oidc_auto_create_users = false                    # default; env TESTORAMA_OIDC_AUTO_CREATE_USERS (create the account when no account carries the verified email)
+#oidc_default_role = "viewer"                      # default; env TESTORAMA_OIDC_DEFAULT_ROLE (the created account's role with the map off, and when no entry matches)
+#oidc_roles_claim = "groups"                       # no default (off); env TESTORAMA_OIDC_ROLES_CLAIM (the userinfo claim holding roles or groups)
+#oidc_org_role_map = "platform-admin=owner,team-*-admin=maintainer,team-*-dev=developer"  # no default (off); env TESTORAMA_OIDC_ORG_ROLE_MAP (first match wins; setting it turns the role sync on at every sign-in)
+#oidc_require_claim = "testorama-users"            # no default (off); env TESTORAMA_OIDC_REQUIRE_CLAIM (only subjects whose claim carries this value may sign in)
+#oidc_takeover_existing = false                    # default; env TESTORAMA_OIDC_TAKEOVER_EXISTING (apply the map to accounts that existed before it was turned on)
 
 # OIDC resource server (bearer ACCESS TOKENS on /mcp and the API).
 # OFF unless mcp_oidc_issuer_url and mcp_oidc_audience are set TOGETHER;

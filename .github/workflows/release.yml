@@ -145,9 +145,17 @@ jobs:
     name: release go race sweep (${{ matrix.shard }}/6)
     needs: tag-guard
     runs-on: ubuntu-latest
+    # shell: bash as the job's default run shell — -eo pipefail, so a tee'd
+    # test step answers the recipe's exit — and GOFLAGS=-v so every skip
+    # leaves a `--- SKIP` line for the guard step (openspec add-ci-pg-s3-e2e,
+    # R3, R12, R14: the same guard on release.yml's three Go legs).
+    defaults:
+      run:
+        shell: bash
     env:
       RACE_P: '1'
       RACE_SLOTS: '1'
+      GOFLAGS: '-v'
     strategy:
       fail-fast: false
       matrix:
@@ -169,16 +177,37 @@ jobs:
         timeout-minutes: 60
         env:
           SHARD: ${{ matrix.shard }}
-        run: just _test-tier2-sweep "$SHARD" 6
+        run: just _test-tier2-sweep "$SHARD" 6 2>&1 | tee "${{ runner.temp }}/leg-sweep.log"
+      # The docker-gated suites never skip silently (add-ci-pg-s3-e2e, R10):
+      # the guard reads this leg's packages from the shard script's own deal
+      # at run time and the log above — a docker-skip, a missing log, or an
+      # expected leg at zero service containers is red.
+      - name: Docker-gated suites never skip silently (the guard)
+        if: always()
+        env:
+          SHARD: ${{ matrix.shard }}
+          PG_SKIP_GUARD: '1'
+        run: |
+          bash scripts/ci/pg-skip-guard.sh --repo . \
+            --packages "$(bash scripts/go-sweep-shard.sh "$SHARD" 6)" \
+            --leg "release-go-sweep-$SHARD" --log "${{ runner.temp }}/leg-sweep.log"
 
   go-heavy:
     name: release go race heavy (${{ matrix.pkg }})
     needs: tag-guard
     if: needs.tag-guard.outputs.has_heavy == 'true'
     runs-on: ubuntu-latest
+    # shell: bash as the job's default run shell — -eo pipefail, so a tee'd
+    # test step answers the recipe's exit — and GOFLAGS=-v so every skip
+    # leaves a `--- SKIP` line for the guard step (openspec add-ci-pg-s3-e2e,
+    # R3, R12, R14: the same guard on release.yml's three Go legs).
+    defaults:
+      run:
+        shell: bash
     env:
       RACE_P: '1'
       RACE_SLOTS: '1'
+      GOFLAGS: '-v'
     strategy:
       fail-fast: false
       matrix:
@@ -208,18 +237,36 @@ jobs:
         timeout-minutes: 45
         env:
           HEAVY_PKG: ${{ matrix.pkg }}
-        run: just _test-tier2-heavy "$HEAVY_PKG"
+        run: just _test-tier2-heavy "$HEAVY_PKG" 2>&1 | tee "${{ runner.temp }}/leg-heavy.log"
+      # The docker-gated suites never skip silently (add-ci-pg-s3-e2e, R10):
+      # the guard reads this leg's packages from the shard script's own deal
+      # at run time and the log above — a docker-skip, a missing log, or an
+      # expected leg at zero service containers is red.
+      - name: Docker-gated suites never skip silently (the guard)
+        if: always()
+        env:
+          HEAVY_PKG: ${{ matrix.pkg }}
+          PG_SKIP_GUARD: '1'
+        run: |
+          bash scripts/ci/pg-skip-guard.sh --repo . --packages "$HEAVY_PKG" \
+            --leg "release-go-heavy-$HEAVY_PKG" --log "${{ runner.temp }}/leg-heavy.log"
 
   go-server:
     name: release go race server (${{ matrix.shard }}/4)
     needs: tag-guard
     runs-on: ubuntu-latest
+    # shell: bash as the job's default run shell and GOFLAGS=-v for the
+    # guard step below (openspec add-ci-pg-s3-e2e, R3, R12, R14).
+    defaults:
+      run:
+        shell: bash
     # Carry the web heap/worker env alongside the server shard knobs so
     # `just web build` embeds web/dist + web/distembed_gen.go before
     # `_test-tier2-server` (required by the zero-telemetry/CSP ITs under CI=true).
     env:
       RACE_P: '1'
       RACE_SLOTS: '1'
+      GOFLAGS: '-v'
       TESTORAMA_SKIP_SLOW: '1'
       SERVER_SHARD_PARALLEL: '2'
       SERVER_SHARD_TIMEOUT: '35m'
@@ -259,6 +306,21 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: just _test-tier2-server "$SHARD" 4
+      # The guard reproduces the battery's own partition — its `go test
+      # -list` (the recipe's command, re-run here), the slow filter, the
+      # round-robin — to know whether THIS shard's slice holds a
+      # docker-gated test (add-ci-pg-s3-e2e, R10).
+      - name: Docker-gated suites never skip silently (the guard)
+        if: always()
+        env:
+          SHARD: ${{ matrix.shard }}
+          PG_SKIP_GUARD: '1'
+        run: |
+          go test -list '^(Test|Fuzz|Example)' ./internal/server | grep -E '^(Test|Fuzz|Example)' > "${{ runner.temp }}/server-tests.txt"
+          bash scripts/ci/pg-skip-guard.sh --repo . --packages internal/server \
+            --test-list "${{ runner.temp }}/server-tests.txt" \
+            --server-shard "$SHARD" --server-shards 4 --skip-slow "$TESTORAMA_SKIP_SLOW" \
+            --leg "release-go-server-$SHARD" --log "$HOME/.tmp-ci/server-shard-$((SHARD - 1)).log"
 
   # Aggregator gate preserving `needs.ci.outputs.shape` for every
   # downstream publishing job (goreleaser, prerelease, docker, docs).
