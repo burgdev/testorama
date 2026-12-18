@@ -37,6 +37,20 @@ func (s *Server) routesAdmin(m *http.ServeMux) {
 
 // --- API keys -----------------------------------------------------------------
 
+// mintedKey is a mint answer's `data`: the key record with the one-time
+// token beside it (fix-alpha3-key-and-error-contract). An anonymous
+// embedding of the record — encoding/json flattens the record's fields,
+// so `data` is the record the list and the read answer, field for field,
+// with `token` added. The record type itself (auth.KeyRecord — what the
+// list, the read and the audit rows marshal) gains no token field: the
+// plaintext exists only in this envelope, and the top-level `token` of
+// the same answer (kept for older clients until its dated removal)
+// carries the same value.
+type mintedKey struct {
+	*auth.KeyRecord
+	Token string `json:"token"`
+}
+
 type keyCreateBody struct {
 	Name             string   `json:"name"`
 	Projects         []string `json:"projects"`
@@ -116,8 +130,9 @@ func (s *Server) handleKeyCreate(w http.ResponseWriter, r *http.Request) {
 			"scopes": rec.Scopes, "pinned_api_version": rec.PinnedVersion},
 		SourceIP: s.clientIP(r),
 	})
-	// The token exists exactly once: here, never again.
-	s.writeJSON(w, http.StatusCreated, map[string]any{"data": rec, "token": token})
+	// The token exists exactly once: here, never again — under `data` beside
+	// the record, and at the top level for older clients.
+	s.writeJSON(w, http.StatusCreated, map[string]any{"data": mintedKey{KeyRecord: rec, Token: token}, "token": token})
 }
 
 func (s *Server) handleKeyList(w http.ResponseWriter, r *http.Request) {

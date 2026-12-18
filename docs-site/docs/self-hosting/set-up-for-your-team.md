@@ -79,12 +79,15 @@ $ curl -s -X POST "$API/api/v1/admin/keys" \
     -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
     -d '{"name":"ci-acme","projects":["acme"],"scopes":["results:write"]}'
 {"data":{"id":"5089975c…","name":"ci-acme","projects":["acme"],
- "scopes":["results:write"],…},
+ "scopes":["results:write"],…,"token":"tor_Eufe…"},
  "token":"tor_Eufe…"}
 ```
 
-The `token` value appears exactly once, in this response. Store it,
-then confirm it works before anything else depends on it.
+The token appears exactly once, in this response, in two places with
+the same value: `data.token` and the top-level `token` (kept for older
+clients; it is removed in the first release cut on or after
+2027-02-15). Read `data.token`. Store it, then confirm it works before
+anything else depends on it.
 
 Notes on the body:
 

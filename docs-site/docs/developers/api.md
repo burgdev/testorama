@@ -17,6 +17,11 @@ Three shapes, one header (`Authorization: Bearer …`), one model:
 | Personal access token | you: `POST /api/v1/me/tokens` (capped at your own scopes) | scripts, agents |
 | Login session token | `POST /api/v1/auth/login` | interactive tools |
 
+Both mints answer the new key under `data` with its plaintext token
+beside it, as `data.token`; the top-level `token` is the same value, kept
+for older clients until the first release cut on or after 2027-02-15.
+The token is shown once: read `data.token` and store it now.
+
 ```console
 $ curl -s -X POST http://localhost:8080/api/v1/auth/login \
     -H 'Content-Type: application/json' \

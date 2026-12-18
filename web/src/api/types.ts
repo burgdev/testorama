@@ -1004,9 +1004,12 @@ export interface PatToken {
   key_version: number
 }
 
-/** POST /api/v1/me/tokens → {data: rec, token: "tor_…" shown once} */
+/** POST /api/v1/me/tokens → {data: rec + token, token}: the record under
+ *  `data` with its one-time token beside it as `data.token`, the same value
+ *  at the top level for older clients (deprecated, removed in the first
+ *  release cut on or after 2027-02-15) — read `data.token` */
 export interface PatMintResult {
-  data: PatToken
+  data: PatToken & { token: string }
   token: string
 }
 

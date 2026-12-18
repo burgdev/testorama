@@ -49,11 +49,16 @@ function proj(id: string, extra: Partial<ProjectItem> = {}): ProjectItem {
   return { id, name: id, createdAt: 0, testruns: 1, lastTestRunAt: 1, ...extra } as ProjectItem
 }
 
-/** the listing answers `list`; a project in `runs` has that latest-run
- *  window (runs[0] is the latest verdict/counters the view reads) */
+/** a thrown value the listing answers instead of `list` (the error-state
+ *  cells below set it; reset before every test) */
+let projectsFailure: Error | null = null
+
+/** the listing answers `list` (or rejects with `projectsFailure`); a
+ *  project in `runs` has that latest-run window (runs[0] is the latest
+ *  verdict/counters the view reads) */
 function stubApi(list: ProjectItem[], runs: Record<string, unknown[]> = {}) {
   apiMock.mockImplementation((path: string) => {
-    if (path === '/api/v1/projects') return Promise.resolve({ data: list })
+    if (path === '/api/v1/projects') return projectsFailure ? Promise.reject(projectsFailure) : Promise.resolve({ data: list })
     if (path.includes('/testruns')) {
       const id = path.split('/testruns')[0]?.split('/').pop() ?? ''
       return Promise.resolve({ data: runs[id] ?? [] })
@@ -64,6 +69,7 @@ function stubApi(list: ProjectItem[], runs: Record<string, unknown[]> = {}) {
 
 beforeEach(() => {
   apiMock.mockReset()
+  projectsFailure = null
   localStorage.clear()
   useViewportMock.wide = true
 })
@@ -246,6 +252,77 @@ describe('the pref through the prefs store (add-settings-redesign R1), and the n
     // no run, no figure: the status slot already says "no runs yet"
     expect(beta.find('.tor-list-row-counts').text()).toBe('')
     expect(beta.find('.tor-list-row-status').text()).toBe('no runs yet')
+    w.unmount()
+  })
+})
+
+// --- the error state's copy by failure kind (fix-alpha3-key-and-error-contract, P9) ---
+// The projects list wore ONE literal hint whatever the failure; the copy is
+// derived from the thrown value now (`useProjectsStore.errorCopy` through
+// `loadFailureCopy`): a 5xx reads "server error (<status>)" with the
+// correlation id whole and no API key hint; a 403 and a network failure
+// keep the reachability hint. The api module is this spec's stub, so the
+// thrown values are duck-typed ({ status, code, message, guidance }), the
+// shape `errorText.ts` reads.
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+
+const REACHABILITY_HINT = 'Check the server is reachable and your API key is valid (Settings).'
+const SENTENCE = 'internal error; quote correlation id 4895250ed57b when reporting this'
+
+function apiError(status: number, code: string, message: string, guidance?: string): Error {
+  return Object.assign(new Error(message), { status, code, guidance })
+}
+
+/** the listing fails with `err`; every other call keeps the stub's answer */
+function failProjects(err: Error) {
+  projectsFailure = err
+}
+
+describe('the error state: the copy by failure kind', () => {
+  it('P9: a 500 reads "server error (500)", the correlation id whole between the title and the hint, the quote hint, and no API key hint', async () => {
+    failProjects(apiError(500, 'internal', SENTENCE))
+    const { w } = await mountLanding([proj('alpha')])
+    const state = w.findComponent(TorErrorState)
+    expect(state.exists(), 'the error state').toBe(true)
+    expect(state.props('message')).toBe('Projects unavailable: server error (500)')
+    expect(state.props('correlationId')).toBe('4895250ed57b')
+    expect(state.props('guidance')).toBe('Quote the correlation id when reporting this.')
+    const alert = w.get('[role="alert"]')
+    expect(alert.text()).not.toContain('API key')
+    expect(alert.text()).not.toContain('quote correlation id 4895250ed57b when reporting') // the sentence is not echoed
+    const id = alert.get('code.state-id')
+    expect(id.text()).toBe('4895250ed57b')
+    expect(id.attributes('title')).toBe('4895250ed57b')
+    w.unmount()
+  })
+
+  it('P9: a 403 keeps the reachability hint over the server\'s message; a network failure keeps it too', async () => {
+    failProjects(apiError(403, 'forbidden', 'missing scope results:write', 'ask an admin'))
+    const { w } = await mountLanding([proj('alpha')])
+    const state = w.findComponent(TorErrorState)
+    expect(state.props('message')).toBe('Projects unavailable: missing scope results:write')
+    expect(state.props('guidance')).toBe(REACHABILITY_HINT)
+    expect(state.props('correlationId')).toBeUndefined()
+    expect(w.find('code.state-id').exists()).toBe(false)
+    w.unmount()
+    failProjects(apiError(0, 'network', 'Testorama is unreachable'))
+    const { w: wn } = await mountLanding([proj('alpha')])
+    const net = wn.findComponent(TorErrorState)
+    expect(net.props('message')).toBe('Projects unavailable: Testorama is unreachable')
+    expect(net.props('guidance')).toBe(REACHABILITY_HINT)
+    wn.unmount()
+  })
+
+  it('P9: the retry verb reloads the list — with the listing answering again the cards render', async () => {
+    failProjects(apiError(500, 'internal', SENTENCE))
+    const { w } = await mountLanding([proj('alpha')])
+    expect(w.findComponent(TorErrorState).exists()).toBe(true)
+    projectsFailure = null
+    await w.findComponent(TorErrorState).vm.$emit('retry')
+    await flushPromises()
+    await nextTick()
+    expect(w.findComponent(TorErrorState).exists()).toBe(false)
+    expect(w.find('[data-testid="projects-cards"]').exists()).toBe(true)
     w.unmount()
   })
 })
