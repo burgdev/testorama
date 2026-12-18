@@ -130,13 +130,13 @@ the way out.
 
 ## The acceptance (A4: behavior, never mechanics)
 
-The pins P13 to P19 join the standing P1 to P12; the mutants M10 to M21
+The pins P13 to P19 join the standing P1 to P12; the mutants M10 to M22
 join the standing ones.
 
 | # | the pin | where | reds when |
 |---|---|---|---|
 | P13 | the notice on the refused action: the action clicked, the notice (`tor-trace-notice`) open and visible — a modal alert dialog named by its title and described by its text and its command — with its title, its text and its command; for a missed trace attachment (its file pruned; the fixture's third shape) the notice reads its no-download copy: the title "This trace is no longer on the instance", the text "The attachment was pruned from this instance by retention, so there is no file to download or open.", the command and the primary hidden, Close alone holding the focus, the description naming the text alone; the vendored overlay in the DOM and not visible (an empty box), its advice readable nowhere; the zero-read as the standing cell reads it (no popup, no page, no request off the instance's origin) | the standing cell's moved block, the new cell `trace-blocked-notice` | no notice; the vendored overlay visible; a popup or a request; the standing copy for a missed row |
-| P14 | focus moved and returned: on show the PRIMARY control holds focus ("Download trace"; "Close" where none is offered); Escape, the Close button and a backdrop tap close the notice and the focus is back on the action, the same element; after a click that moves no focus — a synthetic click, once with the document focused and once with another control focused — focus still lands in the notice and returns to the action, never to the control that held it; Tab never leaves the notice | the new cell | focus on the Close button at open; focus behind the open notice; focus on the document, or on the control that held it, after the close; Tab reaching the page |
+| P14 | focus moved and returned: on show the PRIMARY control holds focus ("Download trace"; "Close" where none is offered); Escape, the Close button and a backdrop tap close the notice and the focus is back on the action, the same element; after a click that moves no focus — a synthetic click, once with the document focused and once with another control focused — focus still lands in the notice and returns to the action, never to the control that held it; Tab never leaves the notice; a click inside the notice that is not one of its buttons closes nothing — a plain click on its text, a drag from its title to its text | the new cell | focus on the Close button at open; focus behind the open notice; focus on the document, or on the control that held it, after the close; Tab reaching the page; the notice closed by a click inside it |
 | P15 | the vendored modal closed with ours, the page unlocked: after the Close button and after the backdrop tap (our close path) no `attachment-modal` is in the mount and the scroll lock is released; after Escape the same (the viewer's own key path); the action refused again shows the notice again | the new cell | the vendored dialog back on the page after our close, or its lock held |
 | P16 | never on another action: the row's own download (P11), a text row's and an image row's own vendored modal (visible, untouched, closed by Escape as before), the issue link, a script's refused `window.open` (the empty destination and the host) and an Escape on the document raise no notice | the new cell (the fixture gains a text and an image attachment beside the trace) | a notice where no trace action was pressed |
 | P17 | the download by its button alone: "Download trace" starts the row's download (the event P11 reads) and returns focus; Escape, Close and the backdrop start none | the new cell | a download at a close that did not ask for one; no download offered where the row has one |
@@ -169,8 +169,12 @@ mutants are read from the pins' letters.
 | M19 | a part of D7 dropped from the shell | P19: the mirror's REQUIRED PRESENT |
 | M20 | a token line edited in the notice's style | P19's sync |
 | M21 | "Allow popups" written into the dialog's text | P19's wording law and P13 |
+| M22 | the backdrop read as any click on the dialog (the pointer's position never read) | P14: a plain click on the text, or a drag from the title to the text, closes the notice; it SURVIVES every other leg of P14 and P17 (measured: `trace-notice-review2-logs/35-m22-mutant-probe.out`) |
 
-The standing mutants M1 to M9c red where they red today.
+The standing mutants M1 to M9c red where they red today. M22's legs were
+re-measured on the fix pass's candidate (`70-backdrop-probe.out`: the
+title-to-text drag, a plain click on the text or the title and a drag
+from the backdrop into the text stay open; the backdrop tap closes).
 
 ## Queued (returned to the master, not absorbed)
 

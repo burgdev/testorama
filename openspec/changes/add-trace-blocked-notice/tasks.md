@@ -75,7 +75,8 @@ its exact bytes, is under the spec lane's logs
   focuses no button on a click — once with the document focused and once
   with another control focused (the Attachments tab), still lands the
   focus in the notice and returns it to the action, never to the control
-  that held it; Tab never leaves the notice), P15 (after the Close button
+  that held it; Tab never leaves the notice; a plain click on the text and
+  a drag from the title to the text close nothing), P15 (after the Close button
   and the backdrop no `attachment-modal` remains and the scroll lock is
   released; after
   Escape the same; a second refusal shows the notice again), P16 (the
@@ -91,7 +92,7 @@ its exact bytes, is under the spec lane's logs
   cell's own further fixtures, by the file's idempotent-by-ref recipe —
   the recipe that makes a blob absent at the snapshot's build time is the
   implementer's to find; the spec lane moved the stored blob away).
-- [ ] 2.3 The file's header comment gains the mutant list M10 to M21 and
+- [ ] 2.3 The file's header comment gains the mutant list M10 to M22 and
   names the moved block.
 
 ## 3. The records
@@ -122,8 +123,9 @@ its exact bytes, is under the spec lane's logs
   M16b wired to the guard's refusal → P16; M17 the download armed at every
   close → P17; M18a the ring dropped, M18b the reduced-motion re-step
   dropped, M18c a raw surface → P18; M19 a part of D7 dropped, M20 a token
-  line edited, M21 "Allow popups" written into the dialog's text → P19.
-  The standing M1 to M9c red where they red today.
+  line edited, M21 "Allow popups" written into the dialog's text → P19;
+  M22 the backdrop read as any click on the dialog → P14. The standing M1
+  to M9c red where they red today.
 
 ## 6. The evidence (hard rule 8; A18: the UI review is owed)
 

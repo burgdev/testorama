@@ -178,8 +178,9 @@ own policy.
   action, the same element — after a click that moves no focus, once with
   the document focused and once with another control focused, it still
   lands in the notice at the show and comes back to the action, never to
-  the control that held it — and Tab never leaves the notice; the vendored
-  dialog is gone and the page's scroll is free; the action refused again
+  the control that held it — and Tab never leaves the notice; a click
+  inside the notice that is not one of its buttons closes nothing; the
+  vendored dialog is gone and the page's scroll is free; the action refused again
   shows the notice again; with the notice's script removed no notice shows
   and the vendored dialog is visible, with the hide removed the vendored
   overlay is visible behind the notice, with the footer reversed the focus
@@ -188,7 +189,8 @@ own policy.
   click that moves no focus returns the focus nowhere, with the explicit
   return removed it is not returned on that leg, and with the vendored
   close removed the vendored dialog is back on the page after the notice
-  closes (each red)
+  closes, and with the backdrop read as any click on the dialog a click
+  inside the notice closes it (each red)
 
 #### Scenario: The notice answers no other action
 - **WHEN** a reader uses the attachment row's own download action, expands
