@@ -39770,3 +39770,22 @@ factoring allowance to the full serve too, as its pins section already did (a do
 gone; the assembler's `--check --root` rc 0; `openspec validate --strict` valid). THE IMPLEMENTATION PASS is open with the author
 (A7): the two Postgres reads (`Projects` and `GetProject`), the typed nil cured both ways at both serves, the nil-safe checker, the
 banner's real bind address; every named mutant red on its pin, the Postgres leg PASSING on this box's Docker.
+
+## Beat (19:22, Dec 18): THE SINGLE SIGN-ON SPEC APPROVED: `add-oidc-jit-provisioning` (round 2, GLM-5.3: APPROVED-WITH-FOLDS; the fold applied and grep-verified by the master; the implementation pass open; the login page's one sentence deferred)
+
+THE RECORD `spec-review-add-oidc-jit-provisioning.round2-prereview-glm53.md`: every round-1 item CURED, each verified as a security
+reviewer. THE STICKY HAND walked on paper through every sequence: an admin's edit followed by the IdP dipping onto the hand value, the
+hand-back, the mark cleared without the role touched (impossible by construction: the sync never writes the applied record while the
+mark is set), two steady-state sign-ins, an account the feature created and an admin then edited: no silent undo of an admin's act,
+and the IdP cannot forge a hand-back (re-arming needs the RECORD's value, never the derived one). THE TRANSACTION under the org's
+governance lock is the one the admin routes take (an admin edit and a sign-in serialize); the shared transactional seam is
+implementable without a wrapper. The policy rides the existing OIDC config: NO `server.go` change. The export law matches the tree's
+three standing laws. THE GATES green (the assembler at 0 lost words; the design at 393 of 400 lines and still one design). No new
+logic defect; the zone disjoint from the three sibling lanes. THE SECURITY INVENTIONS pinned, with one the owner should know: under
+`TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED` an issuer that omits the claim may CREATE accounts (a stated creation-time trust in
+three places of the spec; Zitadel sends the claim). THE FOLD F7 applied by the master by exact replacement: the absent-claim
+paragraph reconciled with the shapes law (an empty READING gives the default role; a missing claim never does). THE MASTER's RULING
+on the author's ruling 5: the login page's one sentence is DEFERRED (queued with the other error-copy followers), so this change moves
+no pixel and owes the code review alone (A18). THE IMPLEMENTATION PASS is open with the author (A7), under the master's four defaults
+of the last beats (the sticky hand; the take-over of existing accounts log-only by default; no session revocation by the gate; an
+absent claim changes nothing), each still the owner's to overrule.
