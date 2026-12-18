@@ -39863,3 +39863,24 @@ the round-robin's own ordering. F6 and F7 folded and verified (one ADDED heading
 every touched job in both workflows). THE GATES green; the design at exactly 400 lines, funded by trims with no padding found; the zone
 unchanged, no sibling collision. No new logic defect; no fold. THE IMPLEMENTATION PASS is open with the author (A7) under the nine
 rulings; the landing order stands: the blockers' cure first, this job second, green on `main` by construction.
+
+## Beat (20:16, Dec 18): THE P0 CODE REVIEW APPROVED WITH FIVE WORDING FOLDS (applied, verified); THE BANNER RULED (the listener's report is the truth); `fix-pg-s3-blockers` OPENED AS PR #37
+
+THE RECORD `code-review-fix-pg-s3-blockers.prereview-glm54.md` (tip `fa182490`): verified by mutation in the reviewer's own scratch:
+the Postgres leg PASSING on PostgreSQL 17.12 with `datcollate=C datctype=C` read over the leg's own helper; the brief's eight mutants
+each red on its pin (both `GROUP BY` cures alone, the typed pointer, the removed nil guard, each call site alone with the other green,
+the hardcoded loopback, the dropped base URL) and three of the reviewer's own red; the gates green (`dev build`; `just build srv` at
+725 packages with no fat imports; the vocabulary; the typos; the assembler at 0 lost words; validate; gofmt); the pathspec exactly the
+zone; no pixel; no file in a sibling's zone. THE BANNER RULED: the listener's report is the right truth, MEASURED: for a `0.0.0.0:0`
+bind the socket reports `[::]` and accepts `[::1]` connections, so printing `0.0.0.0:8080` would under-report the exposure (the
+user's own class of lie in item 10): the cure is wording only. THE FOLDS F1 to F5 (the delta's WHEN names the dual-stack host, with the
+assembler's identical block; the design's sections 6 and 9; the proposal twice and the design's zone; a count) applied by the master
+in the lane's clone, each proof grep holding, the assembler's `--check --root` rc 0 with the banner block at 281 words as the record
+expects; the tasks' count line set to the truth after the design folds (337 lines). THE TIP `afef8f980c0429f1059bcef13110e3d4756aa3a7`
+(the reviewed code plus the folds), pushed; PR #37 \"Fix the project reads on Postgres and the upload panic without a filesystem\"
+opened with `type:bug` and `BUILD:docker` (the serverless binary changed: the image builds verify it). THE NOTES: N4 a hand-off to the
+CI lane (its S3 SERVE step's banner assertion must admit the `base_url=` field: sent as a steer at once); N1 queued (the team setup
+page shows `http://0.0.0.0:8080`, a dual-stack host prints `[::]:8080`: the key-error lane's file this train); N2 queued (the call-site
+legs cannot see an assignment after the wiring function: bounded by the nil-safe receiver). TWO SERVERS OF A DEAD LANE SWEPT by the
+master at the hourly beat (the trace-viewer review that died on the usage limit at 09:50: its decoy viewer on 8972 and a serve on
+8971, both the dead lane's by cwd and exe).
