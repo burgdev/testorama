@@ -39789,3 +39789,22 @@ on the author's ruling 5: the login page's one sentence is DEFERRED (queued with
 no pixel and owes the code review alone (A18). THE IMPLEMENTATION PASS is open with the author (A7), under the master's four defaults
 of the last beats (the sticky hand; the take-over of existing accounts log-only by default; no session revocation by the gate; an
 absent claim changes nothing), each still the owner's to overrule.
+
+## Beat (19:45, Dec 18): THE P0 CHANGE IMPLEMENTED AND PINNED AT A TIP: `fix-pg-s3-blockers` at `fa182490bdca12cfd9ffa1e2e6e494c928f8bde9`; the code review open; no pixel moved
+
+THE HANDOFF (`fix-pg-s3-logs/impl-report.md`): four files modified (`internal/query/service.go`, `internal/ops/diskcap.go`,
+`internal/commands/full/serve.go`, `cmd/testorama-srv/serve.go`) and eleven new (`ops.WireDisk` in `diskwire.go` with its pin; the
+call-site leg and the banner pin in each serve's package; the Postgres leg; the change's files). THE POSTGRES READS: both grouped by
+the two primary keys; `TestProjectsListingPostgres` PASSING on this box's Docker after its own C-collation assertion; both SQLite
+listing pins green. THE TYPED NIL: `WireDisk` assigns the `Disk` field only on the filesystem branch; `(*Checker).CheckDisk` answers a
+nil receiver with the zero usage and no error; both serves take the pair (`Disk: disk.Disk`, the checker handed to the server); no
+typed local; `dev build` and `just build srv` green (725 packages, no fat imports: the closure guard holds). THE BANNER: one field
+list, two renderings; the built binary, booted and stopped by its pid, prints
+`serving on http://[::]:45087 (db=sqlite storage=fs auth=none base_url=https://testo.example)`. THE MUTANTS: M1a, M1b (42803 at each
+read), M2, M2b (the nil-pointer panic), M2c at EACH site (that site's leg red, the other green), M3, M3b: every one red on its pin,
+every revert verified by sha256 against the pre-mutant file. `dev lint` ran twice: four findings in the lane's own tests, cured; the
+confirming run 0 issues. THE MASTER's COMMIT on the lane's branch by the exact pathspec (fifteen files; gofmt clean; nothing under
+`web/`: no pixel, the code review alone is owed under A18). ONE QUESTION to the code review: on a dual-stack host Go reports a
+wildcard listen as `[::]:<port>`, so the banner prints that where the operator configured `0.0.0.0`: the listener's truth or the
+configured address, the reviewer rules. THE CODE REVIEW open on GLM-5.4 (fresh context; A9: the focused tests and the risky mutants
+re-run on shared caches).
