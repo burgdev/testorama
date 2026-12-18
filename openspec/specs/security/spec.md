@@ -1082,7 +1082,14 @@ design.md or lane report:
   recorded as a NAME-level exception in the license gate
   (`PKG_EXCEPTIONS` in `just _sec-licenses`, its reason carrying the
   ruling, the arm, the unmodified use and the shipped notice) — never by
-  widening the licence string; `elkjs` (under
+  widening the licence string. A NAME-level exception SHALL name the
+  licence it admits: the exact string `pnpm licenses list` groups the
+  package under (`EPL-2.0 OR GPL-3.0-or-later` for `elkjs`; `Unknown`,
+  pnpm's own word, for a package whose metadata declares none). The
+  gate SHALL red on an excepted package declared under any other
+  string, as it reds on a package without a ruling. A pin SHALL prove
+  it: a copy of the inventory with the package's licence string changed
+  reds, the real string stays green. `elkjs` (under
   `@allurereport/web-components` through `mermaid`) is the first (the
   owner's ruling of 2026-12-16).
 - **Health**: maintained (a release or meaningful commit in the last
@@ -1118,6 +1125,13 @@ design.md or lane report:
   with its copyright line and source, and a rejected-licence package
   without a ruling still reds the gate
 
+#### Scenario: The admitted package declares another licence
+- **WHEN** a later `elkjs` release declares another licence string
+  (`GPL-3.0-or-later` alone, or none, which pnpm lists as `Unknown`)
+- **THEN** `just security licenses` reds naming `elkjs` and the string it
+  found, as it would for a package without a ruling, and only a new ruling
+  on that string re-admits it
+
 ### Requirement: Mechanical dependency gates
 `just security` SHALL include a license gate: `go-licenses` over the
 Go modules, and `pnpm licenses list` checked against the allowlist.
@@ -1135,9 +1149,17 @@ for that identifier, named as such, or else the identifier alone with a
 statement saying so) — an owner-admitted dual-licensed package under
 its arm, with its copyright line or that statement and where its source
 lives — plus a one-line banner on every built JavaScript and CSS asset
-pointing at it. The Go binary SHALL serve that file at its stable URL as
-an exact bundle file (text/plain, never the SPA history fallback),
-pinned by an integration test that reads the served text.
+pointing at it. The banner SHALL be added by the build before asset names
+are hashed: its bytes SHALL be covered by every bannered asset's hashed
+name, so an edited banner ships under new names and the same banner
+builds the same names. The notice file itself SHALL keep its stable,
+unhashed name and be served as every unhashed bundle file is
+(`Cache-Control: no-cache`, revalidated on every use), so its reader
+always receives the current text. The Go binary SHALL serve that file at
+its stable URL as an exact bundle file (text/plain, never the SPA
+history fallback), pinned by an integration test that reads the served
+text and by a build-level test that builds a small project through the
+real plugin.
 Before invoking `actions/dependency-review-action`, the
 `dependency-review` job SHALL probe
 `GET /repos/{owner}/{repo}/dependency-graph/compare/{base}...{head}`
@@ -1180,6 +1202,28 @@ requirement's web-build notice is.
   added for a library it embeds
 - **THEN** `just security licenses` fails on the changed tree identity, and
   stays red until the inventory is re-made and the notice regenerated
+
+#### Scenario: The banner's bytes are covered by the asset names
+- **WHEN** the web build runs twice with the same banner text and once
+  more with the text edited
+- **THEN** the first two builds name every JavaScript chunk and CSS asset
+  identically, the third names every one of them differently (the entry
+  page's stylesheet link included), each built JavaScript and CSS asset
+  carries the banner exactly once ahead of the application's own code,
+  and every asset the built page or a chunk names exists in the build
+
+#### Scenario: The notice file is revalidated, never cached as immutable
+- **WHEN** a browser that stored `/third-party-notices.txt` asks for it
+  again after a deploy changed its text
+- **THEN** the answer carries `Cache-Control: no-cache` (never the
+  `immutable` contract of `/assets/`), so the browser asked the server
+  first and received the current text under the same URL
+
+#### Scenario: Source maps stay off while the banner's hook returns no map
+- **WHEN** the web build is configured with `build.sourcemap` on
+- **THEN** the notices plugin refuses the build by name before anything
+  is written (its hook prepends a line and returns no map: a silent
+  one-line shift otherwise)
 
 ### Requirement: Supply-chain hardening for installs
 - **npm**: installs SHALL use the frozen lockfile (already the case).
