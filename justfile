@@ -1783,8 +1783,10 @@ _demo-clean:
 #      pushes. Review, then: git push origin <branch> <tag> — the tag
 #      push triggers .github/workflows/release.yml. Stable cuts get the
 #      full flow (binaries + GitHub Release + ghcr vX.Y.Z/X.Y/latest +
-#      docs); prereleases get run-artifact binaries + the ghcr <tag>
-# image ONLY — no GitHub Release object, no promotion, no docs.
+#      docs); prereleases get a GitHub Release marked prerelease with the
+#      same archives + the ghcr <tag> images (server, UI, client) — no
+#      promotion, no docs (openspec add-prerelease-client-assets, the
+#      reversal of the Dec 15 "no pre release" ruling).
 [group('release')]
 _release-cut *args:
     #!/usr/bin/env bash
@@ -1958,9 +1960,9 @@ _release-cut *args:
     echo "  1. review:    git show $next"
     echo "  2. publish:   git push origin $(git branch --show-current) $next"
     if [ -n "$pre" ]; then
-        echo "  3. CI:        release.yml — binaries on the run + ghcr image $next (no GitHub Release, no X.Y/latest promotion)"
+        echo "  3. CI:        release.yml — GitHub prerelease $next (the archives + checksums) + ghcr images $next (server, UI, client; no X.Y/latest promotion)"
     else
-        echo "  3. CI:        release.yml builds binaries + ghcr image + GitHub Release + docs"
+        echo "  3. CI:        release.yml builds binaries + ghcr images (server, UI, client) + GitHub Release + docs"
     fi
 
 ### web ### — SPA workspace (openspec: add-ui-shell)

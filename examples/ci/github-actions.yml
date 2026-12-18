@@ -1,8 +1,11 @@
-# .github/workflows/tests.yml — the recipe: the Testorama upload action,
-# pinned to a tag (it wraps scripts/testo.sh from that tag: nothing else to
-# install), uploads the finished results directory in one batch after the
-# tests. `if: always()` keeps the upload when the suite fails — a failing suite
-# still fails the job, and a failed upload fails it too. The API key is a
+# .github/workflows/tests.yml — two recipes in one workflow
+# (docs/send-results/ci.md): `upload` wraps the suite with the Testorama
+# upload action pinned to a tag (it wraps scripts/testo.sh from that tag:
+# nothing else to install); `run` downloads the thin client from the tag's
+# GitHub prerelease and wraps the suite with `testo run`. `if: always()`
+# keeps the action's upload when the suite fails — a failing suite still
+# fails the job, and a failed upload fails it too. One tag, pinned once in
+# TESTORAMA_TAG (the action's ref carries the same tag). The API key is a
 # repository secret.
 # --8<-- [start:upload]
 name: tests
@@ -12,6 +15,7 @@ env:
   TESTORAMA_API_URL: https://testorama.example.com
   TESTORAMA_PROJECT: acme
   TESTORAMA_TESTRUN_REF: tests#${{ github.run_number }}
+  TESTORAMA_TAG: v0.1.0-alpha.3   # the tag the client is downloaded from: pin it
 
 jobs:
   test:
@@ -23,7 +27,7 @@ jobs:
 
       - name: Upload test results
         if: always()   # a failing suite still uploads
-        uses: burgdev/testorama/.github/actions/upload@v0.1.0-alpha.2   # the tag: pin it
+        uses: burgdev/testorama/.github/actions/upload@v0.1.0-alpha.3   # the tag: pin it
         with:
           api-url: https://testorama.example.com
           project: acme
@@ -31,3 +35,27 @@ jobs:
         env:
           TESTORAMA_API_KEY: ${{ secrets.TESTORAMA_API_KEY }}
 # --8<-- [end:upload]
+
+  # The client by tag: every prerelease is a GitHub prerelease carrying the
+  # client archives. `gh release download` takes the tag — without one it
+  # answers the latest full release, which does not exist while only
+  # prereleases do — and the suite is wrapped with `testo run`.
+  # --8<-- [start:run]
+  test-client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the client
+        env:
+          GH_TOKEN: ${{ github.token }}   # any token works for public repos
+        run: |
+          gh release download "$TESTORAMA_TAG" --repo burgdev/testorama \
+            --pattern 'testo-client_*_Linux_x86_64.tar.gz' --output "$RUNNER_TEMP" --clobber
+          sudo tar xzf "$RUNNER_TEMP"/testo-client_*_Linux_x86_64.tar.gz \
+            -C /usr/local/bin testo-client
+      - name: Run tests
+        env:
+          TESTORAMA_API_KEY: ${{ secrets.TESTORAMA_API_KEY }}
+        run: testo-client run -d allure-results -- ./run-tests.sh
+        # ./run-tests.sh writes allure-results/ as it goes
+  # --8<-- [end:run]

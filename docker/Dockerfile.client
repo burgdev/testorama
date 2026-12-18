@@ -1,0 +1,81 @@
+# syntax=docker/dockerfile:1
+# The CLIENT image (openspec add-prerelease-client-assets):
+# testo-client → ghcr.io/burgdev/testorama-client. The IMAGE carries the
+# product name, the BINARY the thin-family prefix — the siblings'
+# template (testorama-ui, testorama-srv; the owner's ruling of round 1).
+#
+# A CI JOB image: the thin client (run, watch, upload — the same commands
+# the fat binary registers, built plain with the nostyle tag), the
+# no-binary scripts/testo.sh beside it, and what that script needs —
+# bash, curl, zip — plus the CA bundle a static Go binary reads for an
+# https upload. Nothing else: no server, no shell tooling beyond bash
+# and what the slim base already carries (sh, grep, sed, find, mktemp).
+#
+#   docker run <image> --version                    the tag (the default command)
+#   docker run <image> upload -d allure-results    arguments replace the default
+#   GitLab CI:  image: { name: <image>, entrypoint: [""] }
+#               (the runner passes the job's script to a shell; the
+#               image's entrypoint is the client — GitLab's documented
+#               override; the USER directive below is its documented way
+#               to run the job unprivileged)
+#
+# UNPRIVILEGED, NO LISTENER, NO HEALTHCHECK: uid 65532 (the server
+# images' nonroot; the deployment the alpha.3 report runs) and HOME=/tmp
+# for the client's config lookup and its temp files. The image binds
+# nothing — a job image runs one command and exits, so a probe would have
+# nothing to dial; the CI runners and Kubernetes ignore HEALTHCHECK
+# anyway. The three listener images keep theirs.
+#
+# THE BASE IS THE OWNER'S RULING: Debian 13 slim, the server images'
+# family, pinned by its multi-arch index digest (DEVELOPMENT.md's
+# BUILD:docker re-pin procedure; Dependabot's /docker entry bumps it).
+# THE ONE RUN IS THE RULING'S ALLOWANCE: the tools are installed in the
+# final stage, so the linux/arm64 leg's install executes under emulation
+# — the repository's one emulated step; the docker jobs set the emulator
+# up first (docker/setup-qemu-action). The Go build stays native: its
+# stage is pinned to the build platform and cross-compiles through
+# GOARCH=${TARGETARCH:-amd64}, Dockerfile.srv's way.
+
+# The build stage: native on the build platform, the binary cross-compiled.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+WORKDIR /src
+COPY go.* ./
+RUN go mod download
+COPY . .
+ARG VERSION=""
+ARG TARGETARCH
+# GOFLAGS and GOMAXPROCS: a lane's LOCAL build caps the compile inside
+# this stage through them (the owner's ruling of Dec 3: never a compile
+# outside the devtool uncapped); CI's two-vCPU runners leave them unset.
+ARG GOFLAGS=""
+ARG GOMAXPROCS=""
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH:-amd64} \
+    GOFLAGS="${GOFLAGS}" GOMAXPROCS="${GOMAXPROCS:-$(nproc)}" go build \
+    -trimpath -tags nostyle \
+    -ldflags="-s -w -X github.com/burgdev/testorama/internal/version.Version=${VERSION}" \
+    -o /out/testo-client ./cmd/testo-client
+
+# The runtime: Debian 13 slim by its multi-arch index digest. ONE RUN
+# installs the tools (ca-certificates among them: the static binary reads
+# /etc/ssl/certs/ca-certificates.crt, which the slim base does not
+# carry); everything else is a COPY or image metadata.
+FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+ARG VERSION=""
+LABEL org.opencontainers.image.title="testorama-client" \
+      org.opencontainers.image.description="Testorama CI client — testo-client and scripts/testo.sh on Debian 13 (bash, curl, zip)" \
+      org.opencontainers.image.source="https://github.com/burgdev/testorama" \
+      org.opencontainers.image.version="${VERSION}"
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends bash curl zip ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /out/testo-client /usr/local/bin/testo-client
+# The no-binary path ships beside the client, executable, as the fat
+# release archive carries it.
+COPY --chmod=0755 scripts/testo.sh /usr/local/bin/testo.sh
+# A numeric user needs no passwd entry (Docker, Kubernetes and the CI
+# runners take it as is); HOME must be set and writable for the client's
+# config lookup ($HOME/.config/testorama) and its temp files.
+ENV HOME=/tmp
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/testo-client"]
+CMD ["--version"]

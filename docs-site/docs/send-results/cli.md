@@ -143,7 +143,21 @@ surface in the web run page, the TUI and the API.
 - **`testo-client`** (~8 MB vs ~67 MB; the fat binary embeds the
   report viewer and web UI and grows with them) carries exactly `run`,
   `watch` and `upload`, same flags and exit codes, built plain for CI
-  logs. Both binaries ship in the release archive.
+  logs. Both binaries ship in every release — a prerelease is a GitHub
+  prerelease, marked pre-release and never `latest`. Each platform is its
+  own archive, named `<binary>_<version>_<Os>_<arch>` with `<version>` the
+  tag without its `v`:
+  `testo-client_<version>_Linux_x86_64.tar.gz`,
+  `testo-client_<version>_Linux_arm64.tar.gz`,
+  `testo-client_<version>_Darwin_x86_64.tar.gz`,
+  `testo-client_<version>_Darwin_arm64.tar.gz` and
+  `testo-client_<version>_Windows_x86_64.zip`, beside the five
+  `testorama_<version>_…` archives and `checksums.txt`. Download by tag
+  (today `v0.1.0-alpha.3`):
+  `https://github.com/burgdev/testorama/releases/download/v<version>/testo-client_<version>_Linux_x86_64.tar.gz`.
+  The client also ships as the image
+  `ghcr.io/burgdev/testorama-client:<tag>` — the binary inside is
+  `testo-client`; [CI](ci.md) shows it as a job image.
 - **`scripts/testo.sh`** is the no-binary escape hatch: bash plus
   curl-or-wget and zip, `upload` or `watch` mode, all config via
   environment variables. Safe to re-run (the server's idempotency is

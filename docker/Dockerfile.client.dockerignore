@@ -1,0 +1,33 @@
+# Context for `docker/Dockerfile.client` ONLY (BuildKit rule: a
+# <dockerfile-name>.dockerignore takes precedence over the root
+# .dockerignore for that dockerfile). The client's build needs the Go
+# module (go.mod, go.sum, cmd/, internal/ — its closure is ten repo
+# packages, none under web/ or the server) and scripts/testo.sh;
+# everything else stays out of the context (openspec
+# add-prerelease-client-assets).
+.git
+.github
+.agents
+.claude
+.cliff
+.demo
+.ruff_cache
+.taplo.toml
+.venv
+api
+assets
+bin
+data
+dist
+docs
+docs-site
+examples
+licenses
+openspec
+plugins
+pyproject.toml
+schemas
+sqlc.yaml
+testorama
+uv.lock
+web

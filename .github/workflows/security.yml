@@ -6,7 +6,9 @@
 #     zizmor, pnpm audit HIGH+, license gates) + dependency-review.
 #     SG-3 appends the tenancy/role matrices to the gates job.
 #   nightly (REPORT-ONLY) - Trivy image scans, one per shipped image
-#     (Dockerfile, Dockerfile.srv, docker/Dockerfile.ui), + the config
+#     (Dockerfile, Dockerfile.srv, docker/Dockerfile.ui,
+#     docker/Dockerfile.client — the fourth since openspec
+#     add-prerelease-client-assets), + the config
 #     scan (SARIF uploads). SG-4 adds the fuzz job, SG-5 the ZAP API scan
 #     - both shipped disabled (`if: false`) so the tier structure exists
 #     from day one.
@@ -148,7 +150,10 @@ jobs:
   # image keeps the category `trivy-image` its alerts were first filed
   # under: code scanning closes a fixed alert only when the next
   # analysis of ITS category no longer carries it (openspec
-  # fix-micro-2026-12-17-b).
+  # fix-micro-2026-12-17-b). The client image (docker/Dockerfile.client)
+  # builds on the runner's own platform here — its final-stage apt-get
+  # needs no emulator on the native leg (openspec
+  # add-prerelease-client-assets).
   trivy:
     name: trivy (${{ matrix.name }}, SARIF)
     if: >-
@@ -174,6 +179,10 @@ jobs:
             file: docker/Dockerfile.ui
             image: testorama-ui:scan
             category: trivy-image-ui
+          - name: client
+            file: docker/Dockerfile.client
+            image: testorama-client:scan
+            category: trivy-image-client
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

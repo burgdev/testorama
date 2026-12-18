@@ -18,11 +18,11 @@ release binary.
 
 
 Download the archive for your platform from the
-[releases page](https://github.com/burgdev/testorama/releases) (stable
-`vX.Y.Z` releases publish archives there; during prereleases such as
-`v0.1.0-alpha.1`, binaries attach to the release workflow run instead,
-or use the Docker tab or build from source), unpack it, and start the
-server:
+[releases page](https://github.com/burgdev/testorama/releases) (every
+release publishes its archives there — a prerelease as a GitHub
+prerelease, marked pre-release and never `latest` — under its container
+images' tag; or use the Docker tab or build from source), unpack it, and
+start the server:
 
 ```console
 $ ./testorama serve --addr 127.0.0.1:8080

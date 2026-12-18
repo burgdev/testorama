@@ -1,8 +1,12 @@
-# .gitlab-ci.yml — the recipe: fetch the bash uploader by a pinned tag,
-# run the suite, upload the finished results directory in one batch. The
-# uploader runs in after_script, so a failing suite still uploads and
-# the job's verdict stays the suite's own exit code. The API key is a
-# masked CI/CD variable (Settings, CI/CD, Variables).
+# .gitlab-ci.yml — three recipes, one job each (docs/send-results/ci.md):
+#   upload         fetch the bash uploader by a pinned tag, run the suite,
+#                  upload the finished results directory in one batch
+#   run            download the thin client from the tag's GitHub
+#                  prerelease, wrap the suite with `testo run`
+#   image          the client image as the job image: nothing to download
+# One tag, pinned once per job in TESTORAMA_TAG (every Testorama release
+# publishes the uploader, the client archives and the images under its
+# tag). The API key is a masked CI/CD variable (Settings, CI/CD, Variables).
 # --8<-- [start:upload]
 test:
   image: eclipse-temurin:21
@@ -11,7 +15,7 @@ test:
     TESTORAMA_API_KEY: "$TESTORAMA_API_KEY"
     TESTORAMA_PROJECT: "acme"
     TESTORAMA_TESTRUN_REF: "$CI_JOB_NAME#$CI_PIPELINE_ID"
-    TESTORAMA_TAG: "v0.1.0-alpha.2"   # the tag the uploader is fetched from: pin it
+    TESTORAMA_TAG: "v0.1.0-alpha.3"   # the tag the uploader is fetched from: pin it
   before_script:
     - command -v zip >/dev/null || (apt-get update -qq && apt-get install -y -qq curl zip)
     - curl -fsSL "https://raw.githubusercontent.com/burgdev/testorama/${TESTORAMA_TAG}/scripts/testo.sh" -o testo.sh
@@ -20,3 +24,44 @@ test:
   after_script:
     - bash testo.sh upload allure-results
 # --8<-- [end:upload]
+
+# The client by tag: every prerelease is a GitHub prerelease carrying the
+# client archives. Download the Linux amd64 one and wrap the suite with
+# `testo run` — results upload live while the suite runs, and the test run
+# finishes with the suite's exit code.
+# --8<-- [start:run]
+test-client:
+  image: eclipse-temurin:21
+  variables:
+    TESTORAMA_API_URL: "https://testorama.example.com"
+    TESTORAMA_API_KEY: "$TESTORAMA_API_KEY"
+    TESTORAMA_PROJECT: "acme"
+    TESTORAMA_TESTRUN_REF: "$CI_JOB_NAME#$CI_PIPELINE_ID"
+    TESTORAMA_TAG: "v0.1.0-alpha.3"   # the tag the client is downloaded from: pin it
+  before_script:
+    - command -v curl >/dev/null || (apt-get update -qq && apt-get install -y -qq curl)
+    - curl -fsSL "https://github.com/burgdev/testorama/releases/download/${TESTORAMA_TAG}/testo-client_${TESTORAMA_TAG#v}_Linux_x86_64.tar.gz" | tar xz testo-client
+    - chmod +x testo-client && mv testo-client /usr/local/bin/
+  script:
+    - testo-client run -d allure-results -- ./gradlew test
+# --8<-- [end:run]
+
+# The client image as the job image (ghcr.io/burgdev/testorama-client by
+# tag): testo-client and scripts/testo.sh, nothing to download. The runner
+# passes the job's script to a shell, so the entrypoint is overridden. An
+# upload job on results an earlier job published as artifacts (the .post
+# stage receives every earlier job's artifacts).
+# --8<-- [start:image]
+upload-results:
+  stage: .post
+  image:
+    name: ghcr.io/burgdev/testorama-client:v0.1.0-alpha.3   # the tag: pin it
+    entrypoint: [""]
+  variables:
+    TESTORAMA_API_URL: "https://testorama.example.com"
+    TESTORAMA_API_KEY: "$TESTORAMA_API_KEY"
+    TESTORAMA_PROJECT: "acme"
+    TESTORAMA_TESTRUN_REF: "$CI_JOB_NAME#$CI_PIPELINE_ID"
+  script:
+    - testo-client upload -d allure-results
+# --8<-- [end:image]
