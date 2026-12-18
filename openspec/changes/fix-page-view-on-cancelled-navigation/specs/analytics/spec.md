@@ -41,11 +41,12 @@ once, for the route it landed on.
 - **THEN** the sequence counts exactly ONE page view for
   `testrun-report` — the cancelled redirect's target is never counted,
   its landing is — and every navigation of it that completed counts
-  once; the plain navigation counts one, for its route, the superseded,
-  refused and duplicated navigations count none, and the redirected one
+  once; the plain navigation counts one, for its route; the superseded
+  navigation counts none and the later one counts one, for its route;
+  the refused and duplicated navigations count none; the redirected one
   counts one, for the route it landed on; with the failure check removed
   the sequence counts `testrun-report` twice and each failed navigation
-  counts one for a page the reader never reached; with the check
+  counts one for its target; with the check
   inverted only failed navigations are counted — the sequence's one
   `testrun-report` view is the cancelled redirect's, its landing
   uncounted, and the plain navigation counts none (each red)
