@@ -39682,3 +39682,26 @@ THE FIVE RULINGS judged: the PAT lockstep right; the dated removal lawful; the s
 with the reason corrected; the copy by kind complete in its sentences; the id shown whole as sent is no ULID-law violation (a log key,
 not an entity). THE ZONE: no collision with the three sibling lanes. THE FIX ROUND goes to the author (A7): D1 to D5 cured and F1 to
 F6 applied as written; round 2 on GLM-5.3 is APPROVED or APPROVED-WITH-FOLDS (A5).
+
+## Beat (18:59, Dec 18): SPEC REVIEW round 1 of `add-oidc-jit-provisioning`: FIX-FIRST (seven defects, six folds; the security invariants verified true; four questions to the owner); THE MASTER's SAFE DEFAULTS sent to the author so the fix round waits on nobody; the owner may overrule any
+
+THE RECORD `spec-review-add-oidc-jit-provisioning.round1-prereview-glm54.md`: the gates re-run green (validate; the assembler with 12
+replaced words and 0 lost, each replaced span read against the root requirement: the law survives; the design at 317 lines; the
+vocabulary; the typos; no line-number citations). VERIFIED TRUE: the claim is read from USERINFO only, the right channel (the one that
+carries the e-mail trust); a DISABLED bound account is NOT an open hole today (every session consumer runs `PrincipalFor`, which
+answers nil): the tightening is audit honesty and belongs in this change; the `CreateUser` TOCTOU exists (a count on the read pool
+before the transaction) and the spec's cure closes the JIT path (the password path stays benign); the instance-admin flag is
+unreachable from a claim, even transitively; the migration number is free; NO zone collision with the three sibling lanes. THE
+DEFECTS: D1 the worst: RE-ADOPT by coincidence silently ends a hand grant's protection (an admin's hand-demotion to `viewer` is
+re-armed with no audit row the moment the IdP dips onto `viewer`, since an ABSENT claim reads as the empty list and so the default,
+and undone at the next sign-in: the state cannot tell a hand-back from IdP drift): the cure makes the hand STICKY; D2 the compare and
+its two writes not stated as one org-locked transaction (a concurrent admin edit can be overwritten); D3 the steady state sits in two
+rows and audits every sign-in; D4 `config export`'s law stated three ways (the TOML, JSON and env blocks and `DiffSummary` each need a
+rule); D5 the zone misses `sqlc.yaml` (a pin reds without it) and one task invites a `server.go` edit outside the zone; D6 two stated
+security laws (the one refusal shape; the limiter before all new work) have no pin or mutant; D7 the self-written display name
+unbounded; F1 to F6 with exact text. THE FOUR OWNER QUESTIONS and THE MASTER's DEFAULTS (sent to the author as the ruling unless the
+owner says otherwise): (1) the hand grant STICKY (once an admin edits an account's role by hand, the map no longer touches that
+account's role until an admin clears the mark; every transition audited); (2) the take-over of accounts that EXISTED before the map
+was turned on is LOG-ONLY by default (an audit row names what would change; a key applies it), while accounts the JIT created follow
+the map at once; (3) the required-claim gate does not revoke live sessions (as specified; queued); (4) an ABSENT claim never changes
+a role (an audit row names it); only an explicitly EMPTY list maps to the default role.
