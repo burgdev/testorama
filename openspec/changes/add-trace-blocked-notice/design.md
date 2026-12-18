@@ -253,10 +253,13 @@ read by the position it stays open, the three closes unchanged
 (`trace-notice-review2-logs/34-backdrop-probe.out`,
 `36-backdrop-fix-probe.out`); M22 pins it. The handler reads the click's
 `clientX`/`clientY` against the dialog's box (the implementer's mechanics
-stay theirs); re-measured (`70-backdrop-probe.out`): the drag, a plain
-click on the text or the title and a drag in from the backdrop stay open,
-a drag out to the backdrop closes (the oracle's own line), the keyboard's
-clicks act as before.
+stay theirs); re-measured (`70-backdrop-probe.out`,
+`trace-notice-review3-logs/30-backdrop-probe.out`): the drag, a plain
+click on the text or the title stay open; a drag out to the backdrop
+closes, in the oracle too; a drag in from the backdrop stays open where
+the oracle CLOSES — a recorded difference: the release alone is the law,
+a press on the backdrop that ends inside the notice being no tap; the
+keyboard's clicks act as before.
 
 ## 6. The style: tokens, both themes, motion, the floor
 

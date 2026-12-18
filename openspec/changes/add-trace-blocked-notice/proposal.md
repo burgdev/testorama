@@ -199,6 +199,13 @@ from the backdrop into the text stay open; the backdrop tap closes).
   question.
 - THE VIEWER'S OWN MODAL has no focus management (Allure's): recorded, not
   this change's.
+- THE OVERSHOOTING SELECTION DRAG: a selection drag that starts inside the
+  notice and releases on the backdrop closes it, as it closes the oracle
+  (design §5; B7 and O7 of `trace-notice-review3-logs/30-backdrop-probe.out`);
+  the house's own `TorDialog` stays open there, its mask being an element
+  of its own, read by the target. A recorded `pointerdown` position would
+  keep the notice open, one condition with its pin and mutant beside it:
+  queued, not this change's.
 - OPTION B (the operator's opt-in for the hosted viewer): the owner's
   (O1 of the same confirmation), untouched here.
 
