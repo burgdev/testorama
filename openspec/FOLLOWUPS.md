@@ -39636,3 +39636,32 @@ the master reads the owner's "implement all this" as the newer ruling, prepares 
 owner stops it; the docs pin the tag either way (`releases/latest` never resolves to a prerelease). THE alpha.3 DEFINITION OF DONE as
 the report states it: P0-1 to P0-3 fixed and the new job green; P1-4 to P1-7 done or postponed in the changelog; the changelog entry,
 the tag, the three images, the client assets.
+
+## Beat (18:56, Dec 18): FOUR SPECS WRITTEN IN ONE POOL WINDOW (the alpha.3 train's first half): each with its audit; THE CI SPEC CORRECTS THE REPORT's PREMISE; THE MASTER's FOUR RULINGS on it; the four round-1 reviews open
+
+THE FOUR SPEC PASSES (each parked, uncommitted in its clone, the author awaiting the verdict under A7): `fix-pg-s3-blockers` (the
+design's audit of 36 GROUP BY statements in 16 files finds TWO defects: the report's `(*query.Service).Projects` AND
+`(*query.Service).GetProject`, the single-project read with the same join; the three `virtual.go` suspects are plain LEFT JOINs, not
+the class; the option-field audit finds the typed-nil shape at BOTH wiring sites, `internal/commands/full/serve.go` and
+`cmd/testorama-srv/serve.go`, the `Dockerfile.srv` build; the red PROVEN: a Postgres leg on a cluster whose `datcollate` the test
+asserts to be C fails with SQLSTATE 42803 on the unmodified query and passes with the cure; the probe's edit reverted byte for byte).
+`add-ci-pg-s3-e2e`: THE PREMISE CORRECTED: the Postgres suites DO run on every pull request and push (27 container-start sites across
+10 packages, testcontainers on the runner's Docker: a green run's log shows `postgres:17-alpine` started); the real defects: every
+site turns ANY container error into `t.Skipf`, the recipes run without `-v` or `-json`, and NO gate counts a skip, so a dead image
+passes as green; `minio/minio:latest` is gone from Docker Hub (404): the repository's only S3 test can only skip today; nothing ever
+runs `serve` with S3. The image by evidence: Garage `dxflrs/garage:v2.6.0` (pulled in 4 s, up in 5 s from a twelve-line config);
+Postgres `17-alpine` with `POSTGRES_INITDB_ARGS=--locale=C --encoding=UTF8` measured `datcollate=C`. BOTH P0s REPRODUCED on `main`
+against that pair (the project list's 500 with SQLSTATE 42803; the upload's `http: panic serving`). `add-oidc-jit-provisioning`
+(843 lines; deltas under `auth-tenancy`, `config` and `mcp`; twelve rulings where the report was silent, two for the owner: a per-account
+record of what the map last applied (`users.oidc_applied_role`, a migration, `SchemaMinor` 7 to 8) against a stateless rule that would
+undo an admin's demotion; the take-over of hand-made accounts at their first sign-in after the map is on; and a finding while reading:
+a DISABLED bound account appears to get a session at the callback today, under verification). `fix-alpha3-key-and-error-contract`
+(deltas under five capabilities; the correlation id read from the shared sentence and pinned at both ends; the top-level `token`
+deprecated with a dated removal; the journey battery names none of the old grammar). THE MASTER's FOUR RULINGS on the CI spec's
+questions: (1) the S3 test's move from the dead MinIO image to Garage is ABSORBED into the change (the zone gains that one test file;
+the guard lands in the same change, so no day is red); (2) `release.yml`'s copies of the three Go legs get the same three-line guard (a
+release may not pass on skips either; no other change owns that file today); (3) the script owns its containers (one code path for
+the job and the local proof); (4) the job runs on every pull request and every push to `main`, behind the fast path, with NO path
+filter (the class was admitted through a path nobody expected). The landing order: the blockers' cure first, the job second (green on
+`main` by construction). THE FOUR ROUND-1 REVIEWS open on GLM-5.4, each verifying by its own runs (the P0 reviewer re-runs the red and
+the cure on a Postgres of its own).
