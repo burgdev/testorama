@@ -40005,3 +40005,18 @@ consequence is one emulated `apt` step on the arm64 leg, its cost to be measured
 fallback. THE ROUND 1 of that spec open on GLM-5.4. THE DOCS MICRO steered while writing: its why-sentence beside the by-tag fetch
 says a prerelease is never `releases/latest` (true after the assets change lands), never that pre-releases publish images and tags
 only. LANES: four running (two code reviews, two spec lanes), two authors parked; four changes in flight.
+
+## Beat (21:45, Dec 18): THE CI JOB's CODE REVIEW round 2 APPROVED WITH ONE FOLD (applied); PR #39 OPENED; THE DOCS MICRO's SPEC in round 1
+
+THE RECORD `code-review-add-ci-pg-s3-e2e.round2-prereview-glm53.md` (tip `d2dcf3f8`): every round-1 item CURED, each verified by
+running it: the pin green with zero Go fixture text in any test file (fifteen own functions; the self-check on the real checkout
+green); the guard run through the workflow's own shape: sweep shards 1, 2, 3 and 4 expected, the devtool package NOT expected, the
+expectation confirmed by the reviewer's independent re-derivation of the recipe's partition; the re-inlined fixture reds the
+self-check; the whole package list read across lines with no empty package possible by experiment; the script green end to end on
+the tip with the tus attachment read back by two hashes and its size; M-S9 red at the read-back and the control M-S10 green; the
+re-lint's one directive true; both workflows parsed with the default shell on every piped job; no pixel; the zone free of collisions
+on the new `testdata` ground. THE ONE FOLD, applied by the master: the design's descriptive shard numbers after the merge brought
+five server tests (push shards 1, 3 and 4, the second none; 838 tests), two lines for two; the design stays at 399 lines; validate
+and the assembler green. THE TIP `2c6c86c06d0c43f7f9d56f9855c3cc5610ad9207`; PR #39 \"Run Postgres with S3 end to end on every
+change and fail on a skipped suite\" opened with `type:tests`, mergeable; its own run is the proof of the guard on a real pull
+request. THE DOCS MICRO's round 1 open (every citation of the replica statement to be verified in the tree).
