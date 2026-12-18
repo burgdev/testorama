@@ -939,7 +939,8 @@ func TestOIDCJITLimiterFirst(t *testing.T) {
 // configuration built IN CODE that skips the boot validation with a
 // malformed map turns provisioning AND the required-claim gate OFF —
 // today's law, restored whole and logged loudly, never a half-read map
-// and never a gate that fails open. Both product paths validate at boot;
+// and never a gate that fails open or closed at a map it cannot read.
+// Both product paths validate at boot;
 // this is the embedder's branch, a decision and not an accident.
 func TestOIDCJITBypassedValidationTurnsProvisioningOff(t *testing.T) {
 	idp := newIdpStub(t)
