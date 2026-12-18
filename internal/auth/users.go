@@ -1678,7 +1678,7 @@ func setOrgMembershipTx(ctx context.Context, tx *sql.Tx, s *UserStore, u *UserRe
 	}
 	// Last-owner guard: moving the only ACTIVE owner off owner (demotion
 	// or suspension) locks the org's governance ladder.
-	if cur == OrgOwner && curDis == 0 && !u.Disabled && ((role != nil && *role != OrgOwner) || (disabled != nil && *disabled)) {
+	if cur == OrgOwner && curDis == 0 && ((role != nil && *role != OrgOwner) || (disabled != nil && *disabled)) {
 		if others, err := countActiveOwnersExcept(ctx, tx, s, u.OrgID, userID); err != nil {
 			return before, wasDisabled, err
 		} else if others == 0 {
@@ -1696,8 +1696,8 @@ func setOrgMembershipTx(ctx context.Context, tx *sql.Tx, s *UserStore, u *UserRe
 		}
 		if _, err := tx.ExecContext(ctx, s.d.Rebind(
 			`INSERT INTO org_members (user_id, org_id, role, disabled, created_at)
-			 VALUES (?, ?, ?, ?, ?)
-			 ON CONFLICT (user_id, org_id) DO UPDATE SET `+sets),
+				 VALUES (?, ?, ?, ?, ?)
+				 ON CONFLICT (user_id, org_id) DO UPDATE SET `+sets),
 			userID, u.OrgID, newRole, dis, s.now().UnixMilli()); err != nil {
 			return before, wasDisabled, fmt.Errorf("auth: set org membership: %w", err)
 		}

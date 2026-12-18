@@ -933,3 +933,46 @@ func TestOIDCJITLimiterFirst(t *testing.T) {
 		t.Fatalf("the limiter's refusal wrote audit rows: %d before, %d after", rowsBefore, len(rows))
 	}
 }
+
+// TestOIDCJITBypassedValidationTurnsProvisioningOff pins the bypassed-
+// validation fallback (the code review's N1, the master's ruling): a
+// configuration built IN CODE that skips the boot validation with a
+// malformed map turns provisioning AND the required-claim gate OFF —
+// today's law, restored whole and logged loudly, never a half-read map
+// and never a gate that fails open. Both product paths validate at boot;
+// this is the embedder's branch, a decision and not an accident.
+func TestOIDCJITBypassedValidationTurnsProvisioningOff(t *testing.T) {
+	idp := newIdpStub(t)
+	e := newJITEnv(t, idp, func(c *config.Config) {
+		c.OIDCAutoCreateUsers = true
+		c.OIDCRolesClaim = "groups"
+		c.OIDCOrgRoleMap = "team-dev=superuser" // malformed: the boot refuses this; built in code, it is not run
+		c.OIDCRequireClaim = "testorama-users"
+	})
+	advance := withLoginClock(t)
+	// Provisioning off: an unknown verified email creates nothing.
+	before := countUsers(t, e)
+	advance()
+	if ok, reason := signIn(t, e, idp, "ghost@corp.example", url.Values{"groups": {`["testorama-users"]`}}).outcome(); ok || reason != "no-account" {
+		t.Fatalf("with a malformed map an unknown email = %v %q, want today's law (no-account)", ok, reason)
+	}
+	if countUsers(t, e) != before || countBindings(t, e, "idp-sub-ghost@corp.example") != 0 {
+		t.Fatal("the fallback created an account or a binding")
+	}
+	// The gate off: a pre-existing account signs in WITHOUT the required
+	// claim — today's law, not a gate that fails open or closed at a map
+	// it cannot read.
+	id := apiCreateUserWithEmail(t, e, "pre", "pre@corp.example", "password-one")
+	setOrgRole(t, e, id, "maintainer")
+	advance()
+	res := signIn(t, e, idp, "pre@corp.example", url.Values{"groups": {`["team-a-dev"]`}})
+	if ok, _ := res.outcome(); !ok {
+		t.Fatalf("a pre-existing account without the required claim = %v, want today's law (admitted)", res.location)
+	}
+	if u := meFields(t, e, res.cookie); u["org_role"] != "maintainer" {
+		t.Fatalf("the fallback re-roled the account: %v", u["org_role"])
+	}
+	if rows := auditRows(t, e, 40); len(rowsFor(rows, "user.oidc.create", "")) != 0 || len(rowsFor(rows, "user.oidc.role", "")) != 0 {
+		t.Fatal("the fallback wrote a provisioning row")
+	}
+}

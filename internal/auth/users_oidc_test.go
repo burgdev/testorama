@@ -457,3 +457,43 @@ func TestApplyOIDCOrgRoleNeverWritesTheFlag(t *testing.T) {
 		t.Fatalf("the sync touched the hand-set flag: %+v", g)
 	}
 }
+
+// TestSetOrgMembershipGuardsUserDisabledSoleOwner is the admin route's own
+// guard, pinned beside the sync's (the code review's D1): a USER-disabled
+// sole owner — a state the guarded routes cannot reach (disabling the sole
+// ACTIVE owner is refused), forced here by a direct update — cannot be
+// demoted or suspended through SetOrgMembership: ErrLastOwner answers, as
+// on main. The sync never runs for a disabled user (the callback refuses
+// the sign-in before it), so the seam needs no user-disabled clause:
+// setOrgMembershipTx is the admin route's guard lifted out UNCHANGED (the
+// master's ruling on design §8).
+func TestSetOrgMembershipGuardsUserDisabledSoleOwner(t *testing.T) {
+	p := newProvisionStore(t, false)          // an empty table
+	owner := p.admin("first", OrgViewer)      // the first-user law: instance admin + owner
+	other := p.admin("second", OrgMaintainer) // a non-owner beside the sole owner
+	_ = other
+	if _, err := p.d.Write.ExecContext(p.ctx, `UPDATE users SET disabled = 1 WHERE id = ?`, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.s.SetOrgMembership(p.ctx, p.org, owner.ID, strp(OrgViewer), nil); !errors.Is(err, ErrLastOwner) {
+		t.Fatalf("a user-disabled sole owner was DEMOTED through the admin route: err = %v, want ErrLastOwner", err)
+	}
+	if _, _, err := p.s.SetOrgMembership(p.ctx, p.org, owner.ID, nil, boolp(true)); !errors.Is(err, ErrLastOwner) {
+		t.Fatalf("a user-disabled sole owner was SUSPENDED through the admin route: err = %v, want ErrLastOwner", err)
+	}
+	if role, disabled := p.row(owner.ID); role != OrgOwner || disabled != 0 {
+		t.Fatalf("the membership moved: role %q disabled %d, want owner / 0", role, disabled)
+	}
+	// The user enabled again: still the sole ACTIVE owner, still refused.
+	if _, err := p.d.Write.ExecContext(p.ctx, `UPDATE users SET disabled = 0 WHERE id = ?`, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.s.SetOrgMembership(p.ctx, p.org, owner.ID, strp(OrgViewer), nil); !errors.Is(err, ErrLastOwner) {
+		t.Fatalf("the sole active owner was demoted: err = %v, want ErrLastOwner", err)
+	}
+	// A second owner lets the demotion land (the guard counts, never blocks).
+	p.admin("third", OrgOwner)
+	if _, _, err := p.s.SetOrgMembership(p.ctx, p.org, owner.ID, strp(OrgViewer), nil); err != nil {
+		t.Fatalf("with a second owner the demotion must land: %v", err)
+	}
+}

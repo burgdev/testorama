@@ -243,3 +243,26 @@ the logs dir is their proof). Round 1's record:
   absent sentence) applied by the master; the SPA sentence deferred (5.1).
   The master's zone ruling (2026-12-18): `internal/config/file.go` is this
   change's — a zone-map correction (design §11), never a scope growth.
+- [x] 7.2 The code review (GLM-5.4, FIX-FIRST on D1), the fix round on
+  `c21be6cd`: D1 — `&& !u.Disabled` deleted from `setOrgMembershipTx`'s
+  last-owner guard in `internal/auth/users.go` (the master's ruling: the
+  seam is the admin route's guard lifted out UNCHANGED — byte for byte
+  main's `SetOrgMembership` body, the upsert's raw-string indentation
+  restored too); the pin `TestSetOrgMembershipGuardsUserDisabledSoleOwner`
+  (`users_oidc_test.go`): RED on the tip with the clause
+  (`80-guard-pin-tip-red.log`), GREEN after the cure
+  (`81-guard-pin-cured-green.log`). F1 — the walkthrough's two lines in
+  `auth.md`, the record's exact text (its greps 1/1 and 0/0). N1 —
+  `TestOIDCJITBypassedValidationTurnsProvisioningOff`
+  (`it_oidc_provision_test.go`, `82-n1-pin.log`): a malformed map built in
+  code past the boot validation turns provisioning AND the gate off —
+  today's law, pinned (design §12.11). N2 queued (design QUEUED, the
+  proposal). N3 recorded, no change. Re-run on the cured tree: `dev build`
+  (`90-fix-build.log`), the auth package whole (`91-fix-auth-whole.log`,
+  `ok … 281.417s`), the sticky-hand/transaction/last-owner pins quoted
+  (`94-fix-auth-apply-pins.log`), the config `TestOIDCProvision*`
+  (`92-fix-config-provision.log`), the server `TestOIDC` — 25 PASS, 0 FAIL
+  (`93-fix-server-oidc.log`); M12e, M12c, M12d red and restored
+  (`mutants/M12{e,c,d}.log`); gofmt clean; `dev lint` 0 issues
+  (`95-fix-dev-lint.log` — the fifth run in all); vocabulary, typos,
+  `openspec validate --strict`, the assembler 0 lost.

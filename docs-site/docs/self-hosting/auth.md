@@ -191,8 +191,10 @@ administrator's decisions safe:
   administrators their mapped group before you turn the map on.**
 - **An absent claim changes nothing.** When the claim is missing from
   the identity provider's answer (a mistyped claim name, a failed
-  Zitadel action), no role moves and one `user.oidc.role.absent` row
-  names it; only an explicitly empty list gives the default role.
+  Zitadel action — and, with the action script below, a user left with
+  no role at all: it sends no claim), no role moves and one
+  `user.oidc.role.absent` row names it; only an explicitly empty list gives the
+  default role. Gate such users with `oidc_require_claim`.
 
 The map never writes the instance-admin flag, never lifts a suspended
 membership, never demotes the organization's last owner (that sign-in
@@ -258,7 +260,8 @@ account oracle); the cause is in the server log and in the reason on the
    role change.
 5. **Sign in.** A colleague's first sign-in creates their account with
    the mapped role. Remove them from a team at Zitadel and their next
-   sign-in drops the role. Accounts you made by hand before are only
+   sign-in drops the role — unless that was their last role (the third
+   law above). Accounts you made by hand before are only
    named in the audit until you set `TESTORAMA_OIDC_TAKEOVER_EXISTING=true`
    — or set each role by hand to the map's value, which hands it back.
 

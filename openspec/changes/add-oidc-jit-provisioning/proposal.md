@@ -167,6 +167,10 @@ the owner-requirements table below maps each ask to its letter.
   org's governance lock — the admin path's own first-user TOCTOU (found
   in round 1; benign today: both callers hold the operator plane); a
   micro-change.
+- THE CLAIM GATING THE BEARER PLANE (the code review's N2): `oidc_require_claim`
+  is a login gate today; a holder of a valid issuer access token for a bound
+  subject is not gated on the bearer lane — the sibling of claim-loss
+  revocation, queued.
 - AN ADMIN CONTROL to clear the mark ("managed by the identity provider")
   — `routes_users.go` is the key-error lane's zone today; the hand-back
   works without it (the role set to the record's value).

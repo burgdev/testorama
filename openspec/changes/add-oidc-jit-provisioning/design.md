@@ -386,13 +386,15 @@ nothing `*=owner` does not); (7) matching: case-sensitive, `*` spans `/`,
 `?` one character, a pattern twice refuses the boot; (8) the bearer lane
 untouched and the bound-disabled tightening (P5, P16); (9) the audit
 names (§9) and the third delta (`mcp` — the SSO requirement lives there);
-(10) `SchemaMinor` 7 → 8; migration `00062`; the first `config` delta.
+(10) `SchemaMinor` 7 → 8; migration `00062`; the first `config` delta;
+(11) THE BYPASSED-VALIDATION FALLBACK (N1): a malformed map built in code
+past the boot validation turns provisioning AND the gate OFF — today's law, pinned.
 
 QUEUED, not absorbed: an org per claim (multi-org); a case-insensitive
-match knob; claim-loss revocation of live sessions; the record on the
-user wire and a "managed by the identity provider" control in the admin
-UI (the key-error lane's zone today); a group name carrying `,` or `=`
-in the map (a TOML array spelling); a glob for `oidc_require_claim`;
+match knob; claim-loss revocation of live sessions and the claim gating
+the bearer plane (N2 — `oidc_require_claim` is a login gate today); the
+record on the user wire and a "managed by the identity provider" control
+in the admin UI (the key-error lane's zone); a group name carrying `,` or
+`=` in the map (a TOML array spelling); a glob for `oidc_require_claim`;
 Testorama groups synced from claims; a reason slug per cause; the
-`CreateUser` probe inside its insert transaction (the admin path's own
-TOCTOU — a micro-change, found in round 1).
+`CreateUser` probe inside its insert transaction (a micro-change).
