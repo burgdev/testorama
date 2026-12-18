@@ -192,8 +192,11 @@ the `testorama` binary from the tree under review and run ONE script,
 `scripts/ci/e2e-pg-s3.sh`, and nothing else of the product; the script
 SHALL resolve its own work directory, one rule for a runner and a local
 run alike. The `ci-checks` job SHALL lint every workflow file with
-actionlint at a pinned version before its heavy leg, so a file GitHub
-would refuse at run time is red before any leg needs it.
+actionlint's own checks at a pinned version before its heavy leg — the
+shellcheck and pyflakes integrations disabled by explicit flags, so the
+verdict is the same on any machine — so a file GitHub would refuse at run
+time is red before any leg needs it; the shell findings in the run
+scripts are a separate class, queued, never this gate's verdict.
 
 The script SHALL own its two containers on a network and a port band of
 its own and SHALL remove them on every exit path: a Postgres started
@@ -272,7 +275,8 @@ its own fact.
   `env:` naming `${{ runner.temp }}` — which GitHub rejects only when a
   run starts, with zero jobs run
 - **THEN** actionlint in `ci-checks` fails naming the file, the line and
-  the contexts allowed there, before any leg of the run exists
+  the contexts allowed there, before any leg of the run exists — with
+  shellcheck installed on the runner or absent, the finding and only it
 
 #### Scenario: Credentials are generated per run
 - **WHEN** the script runs

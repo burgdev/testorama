@@ -211,7 +211,8 @@ assertion is a step.
   `upload-artifact` needs no hidden files) and the local proof; the Go
   legs' files under `${{ runner.temp }}` at step level, the server legs'
   under the justfile's `$HOME/.tmp-ci`; `ci-checks` lints every workflow
-  file with actionlint at a pinned version first.
+  file with actionlint's own checks at a pinned version, shellcheck and
+  pyflakes off (machine-independent; the shell findings are a queued micro).
 
 ## 3. The script's shape (`scripts/ci/e2e-pg-s3.sh`)
 
@@ -385,9 +386,8 @@ could not start, worded `docker/Garage unavailable`; the pin's first
 case names this suite's line. With it the sweep shard holding
 `internal/storage` (shard 4 today) stays green the day the guard lands.
 
-RETURNS: the Postgres suites' own containers use the image's default
-collation, not `C`; moving them is 26 sites across ten packages (not
-this zone) — queued as its own item.
+RETURNS: the Postgres suites' own containers use the default collation,
+not `C` — 26 sites across ten packages (not this zone), queued as its own item.
 
 ## 8. What this change needs from `fix-pg-s3-blockers`
 

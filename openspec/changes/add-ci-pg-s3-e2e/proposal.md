@@ -113,6 +113,13 @@ The Postgres suites' own containers use the image's default collation, not
 `C`; moving them is a change to 26 test sites across ten packages (not
 this zone) — queued as its own item.
 
+The shell findings in the workflows' run scripts — five that shellcheck
+reports through actionlint on `main` already (SC2086 at `build.yml`'s and
+`release.yml`'s two "Install …" curl pipes, SC2129 at `ci.yaml`'s plan
+step, SC2034 at `dogfood.yml`'s loop) — are a separate class from the
+workflow-syntax gate, which runs with the shellcheck integration off;
+queued as the micro `fix-micro-2026-12-19-workflow-shellfindings`.
+
 ## Capabilities
 
 - `ci-release` (delta, `specs/ci-release/spec.md`): one MODIFIED

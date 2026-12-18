@@ -108,11 +108,17 @@ jobs:
       # 50384710080, zero jobs) — while actionlint reads the files as GitHub
       # does, before any leg needs them. `go install` at a version is
       # verified against the Go checksum database; the binary lands in
-      # GOPATH/bin, which this step names.
+      # GOPATH/bin, which this step names. actionlint's OWN checks only:
+      # the shellcheck and pyflakes integrations are disabled by the empty
+      # flags (-shellcheck= -pyflakes=), because ubuntu-latest carries
+      # shellcheck and a machine without it reads the same tree green —
+      # the gate must not depend on what is installed (the shell findings
+      # in the run scripts pre-exist on main and are queued as their own
+      # micro: fix-micro-2026-12-19-workflow-shellfindings).
       - name: Lint the workflow files (actionlint, pinned)
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          "$(go env GOPATH)/bin/actionlint"
+          "$(go env GOPATH)/bin/actionlint" -shellcheck='' -pyflakes=''
       # v7.0.1 (v7 runs golangci-lint v2 only); v2.15.0 built with Go 1.27
       - name: golangci-lint
         uses: >-

@@ -185,6 +185,19 @@ The evidence of every tick is under `/home/tobias/.tmp-ci/ci-e2e-logs/`
        M-ACTIONLINT-1 (the job-level line restored in a scratch copy of
        the tree): rc 1, `context "runner" is not allowed here`
        (`fix2/mutant-M-ACTIONLINT-1.log`); the control on the fixed tree
-       rc 0 (`fix2/control-actionlint-fixed-tree.log`).
+       rc 0 (`fix2/control-actionlint-fixed-tree.log`). THE SECOND FIX
+       ROUND (the runner's red at that step): ubuntu-latest carries
+       shellcheck and actionlint runs it when present — five shell
+       findings in the run scripts, every one pre-existing on `main`
+       (`fix3/actionlint-main-with-shellcheck.log`: build.yml:57 SC2086,
+       ci.yaml:72 SC2129, dogfood.yml:52 SC2034, release.yml:316/359
+       SC2086 — the "Install goreleaser" steps, at the tip 378/421), none
+       in this change's hunks. The step now passes `-shellcheck=''
+       -pyflakes=''`. Proven with shellcheck first on the PATH
+       (`fix3/`): the step's exact command at the tip rc 0
+       (`step-at-tip-with-shellcheck.log`); the mutant with the job-level
+       line restored rc 1, the `runner` finding alone
+       (`mutant-M-ACTIONLINT-2-with-shellcheck.log`); the control rc 0
+       (`control-with-shellcheck.log`).
 - [ ] 18. The code review (fresh context) at its tier; the fix round in
        this same clone (A7).
