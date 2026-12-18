@@ -88,8 +88,13 @@ with the reference report's `index.html`):
    loader styles carry none; hard rule 8 binds the shell we serve. Three
    lines of ours inside the style element; the vendored bytes are untouched.
 6. **D6 — the start-up guard `fix-awesome-trace-popup` landed** in the boot
-   slot before the bundle (a `window.open` wrapper by which the embedded
-   report opens no popup), read as found and moved not one byte.
+   slot before the bundle (a `window.open` and `document.open` wrapper by
+   which the embedded report opens no popup), hardened by
+   `fix-popup-guard-hardening`: the host compared after normalization (its
+   case folded, its trailing dots and percent-encoded dots stripped), the
+   destination's string value taken once, `document.open` read by argument
+   count (three or more: the window-open form). The wrapper is ours, never
+   the release's: read as found and stripped whole.
 
 The loader's pixels are the release's (its logo, its `role="status"` /
 `aria-live="polite"` markup, its dark-mode block) and move with the
@@ -290,8 +295,9 @@ a re-vendor moves all four together (P1).
    URI, the base-URL script's text, the tag builders — and the template's
    whitespace (the first head tag indented, the rest joined by newlines) into
    `internal/reports/shell.go`. Keep the six deviations: D3 the nonce on
-   every inline script, D5 the reduced-motion guard and D6 the landed
-   start-up guard byte for byte (its body is `fix-awesome-trace-popup`'s).
+   every inline script, D5 the reduced-motion guard and D6 the start-up
+   guard byte for byte (its body is `fix-popup-guard-hardening`'s: the
+   `fix-awesome-trace-popup` guard, hardened).
 5. **`ShellAssets`:** `main.js` required, `main.css` optional — the
    packaging is the release's to change (3.34.1 carries no stylesheet file).
    The CSP's `font-src` admits `data:` (the build's faces are data URIs);

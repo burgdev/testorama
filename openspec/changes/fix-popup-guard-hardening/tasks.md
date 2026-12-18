@@ -13,7 +13,7 @@ The design is `design.md` (eight sections).
 
 ## 1. The guard (the same script, the same slot)
 
-- [ ] 1.1 `internal/reports/shell.go` (`openGuardBody`): the three cures of
+- [x] 1.1 `internal/reports/shell.go` (`openGuardBody`): the three cures of
   design §2 to §4 — the host compared after normalization (the hostname
   lower-cased, its trailing dots and percent-encoded dots stripped); the
   destination converted to a string ONCE, outside the try that guards the
@@ -21,24 +21,24 @@ The design is `design.md` (eight sections).
   absent destination; `document.open` read by the same rule with three or
   more arguments, the native with fewer. The slot does not move (design
   §5): after the base-URL pinner, before the bundle's `<script src>`.
-- [ ] 1.2 The guard's comment states the new rule and retires the two
+- [x] 1.2 The guard's comment states the new rule and retires the two
   sentences the micro of Dec 17 wrote into it ("compared exactly … not
   refused"; "a native road the guard does not cover"); the shell's D6
   comment names the hardening.
-- [ ] 1.3 P1 in lockstep: the law strings in
+- [x] 1.3 P1 in lockstep: the law strings in
   `internal/reports/shell_open_guard_test.go`,
   `internal/server/it_reports_test.go` and
   `internal/offline/export_test.go` move with the body — the normalized
   host compare and the `document.open` wrap REQUIRED PRESENT in the guard's
   body; presence, order and nonce unchanged; `serveShell`'s
   Content-Security-Policy byte-identical.
-- [ ] 1.4 Nothing else moves: `routes_reports.go`'s header,
+- [x] 1.4 Nothing else moves: `routes_reports.go`'s header,
   `uiBaseCSP`/`uiCSPWith`, both nginx confs, the vendored bytes, `web/src`
   (an empty diff — A18, no UI review owed).
 
 ## 2. The pins (the journey cell)
 
-- [ ] 2.1 A new cell, `guard-reads-what-the-call-names`, in
+- [x] 2.1 A new cell, `guard-reads-what-the-call-names`, in
   `web/tests/journey/awesome-trace-opener.e2e.ts`, beside the two standing
   cells whose bodies do not change (the file's fixture and helpers are the
   cell's): the witness first, as the standing cells run it, and the host
@@ -49,24 +49,24 @@ The design is `design.md` (eight sections).
   then P7, P8 and P9 — each open read as `=== null` with the context's page
   count unchanged and the counter at zero, the throwing conversion read as
   a throw.
-- [ ] 2.2 P12 in the same cell: a same-origin window the cell opens FROM the
+- [x] 2.2 P12 in the same cell: a same-origin window the cell opens FROM the
   mount TO THE MOUNT'S OWN DOCUMENT (never the mount itself — the classic
   form replaces the document), the guard witnessed there first (a
   three-argument `document.open` to the host returns null in that window);
   in it `document.open()` hands the document back and a write lands.
-- [ ] 2.3 The two standing cells `trace-opener-never-leaves` and
+- [x] 2.3 The two standing cells `trace-opener-never-leaves` and
   `awesome-links-still-open` unchanged and green; the two compare-page
   cells green; the file's header comment gains M7 to M9c.
 
 ## 3. The doc that names the body
 
-- [ ] 3.1 `internal/reports/vendor/awesome/VENDORED.md`: D6 names the
+- [x] 3.1 `internal/reports/vendor/awesome/VENDORED.md`: D6 names the
   `window.open` and `document.open` wrapper and the hardening; the
   re-vendor recipe's "its body is …'s" names this change's.
 
 ## 4. The mutants (each reds its named pin; the red lines recorded in the handoff — A9)
 
-- [ ] 4.1 M7 the normalization removed → P7; M7b the lower-casing removed →
+- [x] 4.1 M7 the normalization removed → P7; M7b the lower-casing removed →
   P7's opaque-host leg; M8 the empty test back on the raw value → P8; M8b
   the conversion inside the try (the throw swallowed) → P8's throw leg; M8c
   the absent test dropped (`undefined` and `null` converted like any value)

@@ -217,7 +217,10 @@ func TestReportViewerShell(t *testing.T) {
 // on the SERVED shell — the report mount's and the per-result mount's,
 // the two documents serveShell writes for the browser: the shell's own
 // window.open guard is present, carries the response's nonce, and
-// precedes the bundle's <script src>; and serveShell's
+// precedes the bundle's <script src>, its body carrying the hardening's
+// law strings (fix-popup-guard-hardening: the host compared after
+// normalization, the document.open wrap by argument count); and
+// serveShell's
 // Content-Security-Policy is byte-identical to the base's (the cure is
 // the script, never a directive). Mutants: M1 the guard removed, M5 the
 // guard placed after the bundle, and an unnonce'd guard red here (the
@@ -259,8 +262,9 @@ func TestReportViewerOpenGuard(t *testing.T) {
 var shellScriptRe = regexp.MustCompile(`(?s)<script([^>]*)>(.*?)</script>`)
 
 // assertServedOpenGuard reads one served shell's script elements in
-// document order and asserts the window.open guard — the inline script
-// whose body wraps window.open and names the host it refuses — is present
+// document order and asserts the open guard — the inline script whose
+// body wraps window.open and document.open and names the refusals (an
+// about: destination, the host after normalization) — is present
 // exactly once, carries the response's nonce, and precedes the bundle's
 // <script src> (a classic, parser-blocking script: document order is
 // execution order — the design's §5).
@@ -279,7 +283,14 @@ func assertServedOpenGuard(t *testing.T, where, page, nonce string) {
 				t.Fatalf("%s: the window.open guard's script appears twice", where)
 			}
 			guard = i
-			for _, law := range []string{`window.open`, `"about:"`, `parsed.hostname === "trace.playwright.dev"`} {
+			for _, law := range []string{
+				`window.open`,                     // it wraps the browser's open
+				`"about:"`,                        // a blank document, by protocol
+				`parsed.hostname.toLowerCase()`,   // the host's case folded first (an opaque host keeps it)
+				`host === "trace.playwright.dev"`, // …then its trailing dots stripped: the normalized compare
+				`document.open`,                   // the same rule on document.open
+				`args.length >= 3`,                // …with three or more arguments: the window-open form
+			} {
 				if !strings.Contains(body, law) {
 					t.Errorf("%s: the guard's body lacks %s", where, law)
 				}

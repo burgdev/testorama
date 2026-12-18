@@ -47,8 +47,9 @@ func TestExportWritesStaticReport(t *testing.T) {
 	if strings.Contains(string(idx), "googletagmanager") {
 		t.Fatal("the shell must not carry the CLI template's analytics tags")
 	}
-	// P1's export leg (openspec fix-awesome-trace-popup): the window.open
-	// guard rides into the export with the shell — a static folder
+	// P1's export leg (openspec fix-awesome-trace-popup): the open guard
+	// (window.open, document.open — hardened by fix-popup-guard-hardening)
+	// rides into the export with the shell — a static folder
 	// carries no response header, which is why a header could never be
 	// the cure — before the bundle's <script src>, without a nonce (the
 	// export is served without our CSP header).
@@ -111,11 +112,13 @@ func TestExportWritesStaticReport(t *testing.T) {
 }
 
 // assertExportOpenGuard is P1's export leg: the export's index.html
-// carries the shell's window.open guard — the inline script whose body
-// wraps window.open and names the host it refuses — exactly once, without
+// carries the shell's open guard — the inline script whose body wraps
+// window.open and document.open and names the refusals (an about:
+// destination, the host after normalization) — exactly once, without
 // a nonce attribute, BEFORE the bundle's <script src> (the design's §5:
-// document order is execution order). Mutants M1 (the guard removed) and
-// M5 (the guard placed after the bundle) red here.
+// document order is execution order), its body carrying the hardening's
+// law strings (fix-popup-guard-hardening). Mutants M1 (the guard removed)
+// and M5 (the guard placed after the bundle) red here.
 func assertExportOpenGuard(t *testing.T, page, js string) {
 	t.Helper()
 	re := regexp.MustCompile(`(?s)<script([^>]*)>(.*?)</script>`)
@@ -132,7 +135,14 @@ func assertExportOpenGuard(t *testing.T, page, js string) {
 				t.Fatalf("index.html: the window.open guard's script appears twice")
 			}
 			guard = i
-			for _, law := range []string{`window.open`, `"about:"`, `parsed.hostname === "trace.playwright.dev"`} {
+			for _, law := range []string{
+				`window.open`,                     // it wraps the browser's open
+				`"about:"`,                        // a blank document, by protocol
+				`parsed.hostname.toLowerCase()`,   // the host's case folded first (an opaque host keeps it)
+				`host === "trace.playwright.dev"`, // …then its trailing dots stripped: the normalized compare
+				`document.open`,                   // the same rule on document.open
+				`args.length >= 3`,                // …with three or more arguments: the window-open form
+			} {
 				if !strings.Contains(body, law) {
 					t.Errorf("index.html: the guard's body lacks %s", law)
 				}
