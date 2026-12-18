@@ -39469,3 +39469,35 @@ the vehicle sound: the preview frame is an opaque origin, the instance's cookies
 their reviewers. `main` `1a3fd45a` green except its `ci` rerunning on a plugin-package timing test (a first in CI: queued for batch 9
 if it recurs). LANES: two Claude lanes running; `1bc5e5b1` (the trace viewer's spec author) and `f784c398` (the notice's
 implementer) parked.
+
+## Beat (13:01, Dec 18): THE TRACE-BLOCKED NOTICE LANDED (PR #36, `main` `6de4d424`): THE VIEWER's "ALLOW POPUPS AND RETRY" REPLACED BY TESTORAMA's OWN NOTICE; OPUS AND SONNET APPROVED (the fallback profile); OPUS's FOUR ITEMS DONE
+
+THE IMPLEMENTATION (`f784c398`: `8cb6dee8`, `0d3dafeb`, archived `c4e72156`; the lane's garbled sign-off a provider glitch): D7,
+the shell mirror's seventh recorded deviation: a `<style>` after the loader's, a closed `<dialog role="alertdialog">` with
+`aria-describedby` naming the text and the command, and a script in `ShellHTML`'s boot slot right after the guard's and before the
+bundle (five inline scripts, six stylesheets, the nonce and the CSP unchanged); the tokens from the brand binding with a synced copy of
+the `--tor-*` tokens (pinned against `tokens.css` by `TestShellNoticeTokensSync`); a `MutationObserver` on four exact `data-testid`
+hooks showing the notice when the vendored `pw-trace-popup-blocked` dialog enters the DOM and hiding the vendored overlay before the
+first paint; the copy as approved; the no-download state (a disabled `attachment-download-button` in the pressed row); the backdrop tap
+read by the pointer's release position; focus on the primary, returned to the last pressed button else the element focused at the show;
+the vendored modal closed through the viewer's own handler, an un-hide the fallback; the bar without a close icon (a recorded
+difference); `VENDORED.md`'s D7; the vendored bytes and `web/src` untouched. THE UI REVIEW (`6ae79e79`, Claude Opus 5.5, the fallback
+profile): APPROVED: twenty idle pairs at 0 px; the old full-screen panel becomes a 480 px card (342 at 390) over a 40 percent mask; 0 of
+23 to 28 screencast frames after the click show the old dialog in both themes at both widths; the copy exact; the download, Escape, Close,
+the backdrop, the drag-select and the plain click, the keyboard containment, the 390 layout, the touch targets (28 px with a 44 px hit
+area), no request to another site: all measured; the design laws' table confirmed by reading (L14's waiver: no `base.css` in the mount,
+the global focus rule copied with its forced-colors fallback); contrast light 16.5, 15.7, 5.9, 6.9 and dark 12.2, 14.9, 5.4, 5.2; the
+accessibility tree exactly one `alertdialog`; reduced motion an 80 ms fade. QUEUED: the no-download wording ("pruned by retention")
+also shown on a storage read failure (`synthesize.go`) and after a user's delete-with-purge (`gc.go`); a separate private port band
+per lane (two reviewers drew 8981: one's start failed; THE MASTER gives each lane its own port from now on). THE CODE REVIEW
+(`868a033a`, Claude Sonnet 5.5): APPROVED: the shell parts read (the observer in a microtask; the handler with the release alone; the
+focus return; the dialog's semantics; the nonce and counts; the mirror byte-equal to a reference regenerated with `allure@3.34.1`); the
+notice's six cells and the brand, compare-page and overflow cells five times each: 60 of 60; M10 to M22 and the Go mutants M19 to M21
+and the substring hook each red on its named pin, restored; the settles read (the negative reads named). THE MASTER's LANDING: `main`
+merged (ledger commits since; no overlap), the Go pins green, validate 29 / 29; PR #36 (`type:feature`, `BUILD:docker`): green on all
+four workflows; MERGED as `6de4d424`; the lanes `f784c398`, `868a033a`, `6ae79e79` archived; the demo rebuilt. OPUS's STANDING ITEMS
+thereby: the popup guard (PR #31), the licence notice (PR #32), the phantom page view (PR #35) and the trace-blocked notice (PR #36)
+DONE; the instance's own trace viewer and the attachment script policy in the pipeline (their reviews wait for the GLM pool's reset at
+18:20:27 CET or a free Claude lane). NEXT: the A19 batched confirmation of the trains since the third (PR #22 to #36), then the second
+alpha by the master's judgement (the owner's "As soon you think it is goid make a 2nd alpha release .."). No pull requests open; no
+lanes running.
