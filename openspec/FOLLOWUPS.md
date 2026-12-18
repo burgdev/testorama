@@ -39372,3 +39372,32 @@ esbuild's `legalComments: "none"` strips a normal-order banner; the hash moves w
 after `__vite__mapDeps`; the CSS re-emitted in `generateBundle` through `viteMetadata.importedCss`; `sourcemap: false` guarded; the
 notice file's `no-cache` without a validator the law, a hashed name not owed); two `security` deltas. Both in round-1 review (`81d5bf3e`,
 `8fcd61fc`). LANES: those two running; none parked; no pull requests open.
+
+## Beat (03:04, Dec 18): OPUS's FIRST TWO ITEMS LANDED: THE POPUP GUARD's THREE ROADS CLOSED (PR #31, `da7ae649`) AND THE LICENCE NOTICE HARDENED (PR #32, `8a4e77ef`); ALL LANES ARCHIVED
+
+THE POPUP GUARD (`fix-popup-guard-hardening`): the spec in two rounds (round 1 FIX-FIRST: the `document.open` wrap's reach mis-ruled, P12
+vacuous, two laws unpinned; round 2 APPROVED, every pin confirmed non-vacuous by replay); the implementation (`749dfe25`, `5a81058f`,
+archived `322a76b8`): the guard byte-identical to the spec's measured candidate: the host lower-cased and stripped of trailing and
+percent-encoded dots; the destination's string value read once outside the try, `undefined`/`null` kept absent, a throwing conversion
+throwing as the native does; `document.open` wrapped for three or more arguments as an own property of the document that boots the shell;
+the law strings in the three law-string files; the D6 doc in `VENDORED.md`. THE CODE REVIEW (`23104fe7`, GLM-5.4): APPROVED: every reading
+confirmed in Chromium 160 against the native (both throw on a bad conversion: the old swallow was the deviation); the own property's flags
+the `window.open` wrap's; `args.length >= 3` exactly WebIDL's boundary; every new mutant (M7, M7b, M8, M8b, M8c, M9, M9b, M9c) and the
+standing ones red on their named pins; the three cells x5 green, the compare-page cells x2 green; the stub widened to the normalised host
+ruled right (a stub, never a fetch; every pin reads the guard's synchronous return); the archive byte-equal to the approved spec. The
+master's landing: `main` merged (no overlap), the Go pins green, validate 29 / 29; PR #31 (labels `type:bug`, `BUILD:docker`): green;
+MERGED as `da7ae649`. QUEUED: the `>=2` mis-key pin; a process note (a server started through `just _journey-serve` inside the compile
+slot inherits the slot's fd for life: build slotted, start unslotted). THE LICENCE NOTICE (`fix-licence-notice-hardening`): the spec in
+one round (eight folds); the implementation (`7ef55f45`, `0b1b9465`, archived `464ec3a8`): the gate's exception `{licence, reason}`
+(`elkjs` under `EPL-2.0 OR GPL-3.0-or-later`, `khroma` under `Unknown`; the check `lic not in ALLOWED and (admitted is None or
+admitted["licence"] != lic)`; `ALLOWED` untouched; a new pin `TestLicenceGate` in `cmd/devtool`); the banner in the rollup (`renderChunk`
+with `order: 'post'`, `map: null`; the stylesheets re-emitted in `generateBundle` with `chunk.viteMetadata.importedCss` re-pointed; the
+notice file under its fixed name; any truthy `build.sourcemap` refused by name). THE CODE REVIEW (`623f1129`, GLM-5.4):
+APPROVED-WITH-FOLDS: both cures sound on the real app, config and inventory; the exact-string strictness the wanted fail-closed (a
+restated string reds); the stamp-frozen builds identical on 212 of 212; an edited banner moves all 202 names; the guard on the real config
+refusing `true`, `inline`, `hidden`; M3 ruled to red P3 AND P2 of necessity (the page's link names the pre-banner stylesheet); nine extra
+probes red (the `enforce: 'post'` trap, a `=== true` guard, an appended banner, a hashed notice, a partial re-point); six verbatim-trivial
+folds applied by the master (`86540da8`); QUEUED: a pin for the gate's exact-string strictness (five of ten gate mutants survive the pin:
+a superstring, a case fold, stripped parentheses, a defaulting `get`); a validator for unhashed bundle files (an A13 micro). PR #32 (labels
+`type:tooling`, `BUILD:docker`): green; MERGED as `8a4e77ef`; the demo rebuilt. LANES: all archived; no pull requests open. NEXT in Opus's
+order: the trace-blocked notice (a pixel-moving change) and the phantom page view on the cured deep-link sequence.
