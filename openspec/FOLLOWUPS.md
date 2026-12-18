@@ -40201,3 +40201,23 @@ pinned actionlint step (actionlint's own checks, the integrations off). THE CI L
 sign-on): its `ci` failed in ONE job, `go race server (4/4)`, at the step "Install just": `curl: (28) Connection timed out after 300
 seconds`: the runner-side class the ledger knows (a rerun of the failed jobs, never a repository fix): the rerun queued (attempt 2).
 PR #41 (the docs micro) on its checks. THE RELEASE-ASSETS implementation running (it merges `main` once #40 and #41 land).
+
+## Beat (23:34, Dec 18): FIVE OF THE TRAIN's SIX CHANGES LANDED: PR #40 (single sign-on, `3024d400`) and PR #41 (the docs micro, `bd19241d`) merged with their cells green ON THE MERGE COMMIT; the release-assets change in its final phase; TWO RULINGS (the multi-architecture client image stands; a `go.mod` drift queued)
+
+THE MERGES: both pull requests green on every workflow (PR #40 on its rerun after the runner's timeout), each merged with its head
+pinned. THE COMMITTED-TREE CHECK on a clone at `bd19241d`: the single sign-on's auth pins (the creation fences, the role sync's table,
+the sticky hand, the one transaction, the last-owner guard, the fallback), its config pins, the server's OIDC pins and the migration
+pins all ok; the docs micro's pins read on the merged pages (no `releases/latest` in the recipes, no "fallback", the tag pinned,
+no placeholder tag, the Kubernetes page present and in the sidebar, the index line, the mint sentence, no hostname of the report
+anywhere) and the strict docs build green. THE TWO AUTHORS archived (A7). `main` NOW ANSWERS the report's P0-1, P0-2, P0-3, P1-4, P1-6
+and P1-7, and its docs items; P1-5 is the last change under way. THE RELEASE-ASSETS LANE, phase A done and gated: the release check
+`scripts/verify-release.sh` with a twenty-two-leg harness (every page of the listing walked, a foreign-tag draft untouched, the
+eleven names, the checksums, the flag by shape, never `latest`); goreleaser in replace mode, proven at a local tag never pushed;
+the client image on `debian:13-slim` by digest for amd64 (57 s) and arm64 (3 min 02 s, the emulated install 174 s), its runtime pins
+held, an upload from the image minted and finished on a scratch server; the fourth image in the docker workflow with the pinned QEMU
+step and the nightly's fourth scan; zizmor clean on both workflows; the uncapped goreleaser run acknowledged and every run since
+capped. THE MASTER's RULINGS: the MULTI-ARCHITECTURE client image stands (174 s in a job with a wide margin); the `go.mod` drift the
+lane found outside its zone (goreleaser's tidy hook moves testcontainers-go to a direct requirement: `main`'s `go.mod` lags its
+imports) is QUEUED as a micro. PHASE B (the merged `release.yml`, the docs on the landed micro) open with the author: the train's
+last change before the alpha.3 cut. THREE SERVERS OF DEAD LANES SWEPT at the hourly beat (a journey server from Dec 16 in a deleted
+clone; the trace-notice review lanes' two from the morning), each its dead lane's by binary path.
