@@ -196,9 +196,10 @@ onMounted(async () => {
       :rows="4"
     />
     <TorErrorState
-      v-else-if="projects.error"
-      :message="`Projects unavailable: ${projects.error}`"
-      guidance="Check the server is reachable and your API key is valid (Settings)."
+      v-else-if="projects.errorCopy"
+      :message="projects.errorCopy.message"
+      :guidance="projects.errorCopy.guidance"
+      :correlation-id="projects.errorCopy.correlationId"
       @retry="projects.load(true)"
     />
     <TorEmptyState
