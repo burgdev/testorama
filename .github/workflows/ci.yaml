@@ -445,9 +445,9 @@ jobs:
   # `serve` under that pair. The script owns its containers (R1) and
   # generates every credential per run (R9: nothing secret lives here); it
   # must fail on the project list's 500 and on an upload's `panic serving` —
-  # the pin of the job itself. About 5 billed minutes. TMPDIR is set to the
-  # runner's temp because ubuntu-latest carries none (R14); shell: bash is
-  # the job's default run shell (the only valid job-level form of it).
+  # the pin of the job itself. About 5 billed minutes. The work directory
+  # is the runner's RUNNER_TEMP (ubuntu-latest sets no TMPDIR; R14); shell:
+  # bash is the job's default run shell (the only valid job-level form of it).
   e2e-pg-s3:
     name: e2e (Postgres C + Garage, keys auth, tus)
     needs: plan

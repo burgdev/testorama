@@ -25,7 +25,7 @@
 #   E2E_BIN          the binary under test (required)
 #   E2E_REPO         the checkout (default: the script's own repository)
 #   E2E_WORK         the work directory (default: ${TMPDIR:-${RUNNER_TEMP:-/tmp}}/e2e-pg-s3,
-#                    the job sets TMPDIR to the runner's temp — never a
+#                    the runner's RUNNER_TEMP or a set TMPDIR — never a
 #                    dot-directory, so upload-artifact needs no hidden files)
 #   E2E_PORT_PG/S3/API  the port band (default 8951/8952/8953), each asserted free first
 set -euo pipefail
