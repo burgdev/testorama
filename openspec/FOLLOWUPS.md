@@ -40040,3 +40040,22 @@ zero roles: the last role is not dropped by the next sign-in unless the action s
 logic change: a config that bypassed validation turns provisioning AND the required-claim gate off, restoring today's law (embedders
 constructing the config in code; pinned so it is a decision). N2 queued (the bearer plane is not gated by the claim); N3 recorded.
 THE ZONE: with the docs micro only `auth.md`, merging in either order; this change lands first. THE FIX ROUND with the author (A7).
+
+## Beat (21:57, Dec 18): THE DOCS MICRO's SPEC REVIEW round 1: FIX-FIRST (two defects, eight folds); every citation verified in the tree; the fix round to the author; two rulings on the owner questions
+
+THE RECORD `spec-review-fix-micro-2026-12-18-docs.round1-prereview-glm54.md`: the gates re-run green (no design, as a micro should be);
+THE REPLICA STATEMENT's ten citations each verified in the tree (goose without a session locker; the job lease; the finisher's claim
+update; the notify channel; the peppered sessions and keys; the tus staging with its filelocker and the client's recreate on a 404; the
+in-memory sign-in state; the stateful hosted MCP; the S3 spool through the OS temp dir); the five alerts on real names (the M0 set is
+nineteen names in `internal/obs`); both health routes as described; every env name and `pathstyle=1` as the config spells them; the
+author's correction of the master's brief holds against the release recipe (the first stable is `v0.1.0`). THE DEFECTS: D1 the count
+named `Recreate` as the way to run migrations once at two or more replicas, FALSE to the code (two new pods boot together and both run
+the UNLOCKED migration; goose's version table is a list, not a guard): the truth is the migrate Job with the server on `--no-migrate`;
+D2 the framing around the removed client-download snippets still pointed at a default recipe the page no longer carries. THE FOLDS F1
+to F8, two recommended (the shared staging volume must be ReadWriteMany; a remote import's live status is read in full only on the
+replica that runs it) and one against the hard rules (two quoted "words" were the dispatch's paraphrase, not the report's). THE ZONE:
+this micro lands BEFORE `add-prerelease-client-assets` (its pin would red on the sibling's restored snippet); no path shared with the
+CI job (`examples/ci/` against `scripts/ci/`); `auth.md` shared with the single sign-on change with no overlapping hunks. THE MASTER's
+RULINGS on the owner questions: the page states the code's truth with its conditions, never a product promise; session affinity for
+single sign-on is a deployment requirement of two or more replicas today, and its cure as a code fix is queued as its own change
+(the sign-in state in the database). THE FIX ROUND with the author (A7).
