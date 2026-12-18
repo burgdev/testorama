@@ -39547,3 +39547,28 @@ own subscription; nothing reads `main.ts`): QUEUED for batch 9 (a source pin on 
 app and the pins call). Not replayed: M4 (test-side) and M2b (no definition found): recorded. THE TRAIN thereby CLOSED (Opus and Sonnet
 both CONFIRMED). THE SECOND ALPHA: the master's criteria: both halves confirmed (met) and `main` green whole on the cut head (its own
 push CI with the Tier-3 tail): the head at the ledger commit; the cut when green.
+
+## Beat (15:38, Dec 18): THE SECOND PRE-RELEASE `v0.1.0-alpha.2` IS PUBLISHED (the release commit `7c79ce8b`, the tag by the bot identity; the release run green end to end; the three images at the tag for linux/amd64 and linux/arm64)
+
+THE OWNER's WORDS (Dec 18, verbatim): "As soon you think it is goid make a 2nd alpha release ..": the timing the master's. THE CRITERIA, all
+met before the cut: the fourth train's batched confirmation green on BOTH halves (Opus: `train-confirmation-1218d-opus.md`; Sonnet:
+`train-confirmation-1218d-sonnet.md`); `main` green WHOLE on the cut head `67bc7ec4` (its own push CI: 21 of 21 `ci` jobs, the Tier-3
+tail included, after queuing behind the previous head's run; `docker`, `docs`, `dogfood`, `security` green). THE PREPARATION: the release
+clone at the head; the changelog dry-rendered: 29 entries in all (the alpha.1 section's six kept under their own heading; 23 new), every
+one a merged pull request with its link, no inner-commit leak; five Dependabot pull requests retitled to the imperative form (#9, #26,
+#27, #33, #34) so the changelog reads as the conventions ask. THE CUT: `just release cut minor --pre alpha` (the breaking check: #17's
+`BREAKING` label covered by `minor`): the release commit `7c79ce8b` "Release v0.1.0-alpha.2", CHANGELOG.md only (+43 lines; 0 code bytes
+against the checked head), the annotated tag by `tbxy-agent[bot]` (as the first alpha); pushed Dec 18, 14:06 UTC: `main` and the tag.
+THE RELEASE RUN `50311679967`: green end to end (the guard; the whole race battery again on the tagged code: the server shards, the
+sweep shards, the heavy packages; the release checks; the prerelease artifacts `testorama-v0.1.0-alpha.2`, 130 MB, expiring Jan 1; the
+image build). VERIFIED from GitHub's side: `ghcr.io/burgdev/testorama`, `-ui` and `-srv` at `v0.1.0-alpha.2`, each an index with
+linux/amd64 and linux/arm64 (the package versions' digests recorded); no GitHub Release object and no `latest` promotion (the owner's
+ruling for pre-releases: images only); `:edge` continues to track `main`. The demo rebuilt from the release commit. WHAT THIS ALPHA
+CARRIES over `v0.1.0-alpha.1`: the images unprivileged on current bases with built-in health checks (BREAKING: the UI image's container port
+80 to 8080); the vendored Allure viewer at 3.34.1 with its licence notice and the gate's third leg; the deep-link cure; the popup guard
+and its hardening; the trace-blocked notice; the licence notice for the web build with its hardening; the page-view fix; two
+test-mechanics batches; the docs site live from `main`; the nightly over all three images; the dependency updates (#3, #5, #9, #26, #27,
+#33, #34). TOLD TO THE OWNER WITH THE ALPHA (Opus's ruling): the docs site tracks `main`, not the shipped images (a standing policy the
+owner never stated; a "tracks `main`" line owed in the docs, the next micro); the trace viewer on the instance waits for the owner's
+yes before its implementation; the UI image still carries 30 Alpine advisories with fixes (the base rebuild awaited); the success-rate
+word. LANES: none running; no pull requests open.
