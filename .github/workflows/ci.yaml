@@ -101,6 +101,18 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.5'
+      # actionlint on every workflow file at a pinned version (openspec
+      # add-ci-pg-s3-e2e, the fix round of PR #39): GitHub validates an
+      # expression's contexts only when a run starts — a job-level `env:`
+      # naming ${{ runner.temp }} refused the whole file at the push (run
+      # 50384710080, zero jobs) — while actionlint reads the files as GitHub
+      # does, before any leg needs them. `go install` at a version is
+      # verified against the Go checksum database; the binary lands in
+      # GOPATH/bin, which this step names.
+      - name: Lint the workflow files (actionlint, pinned)
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$(go env GOPATH)/bin/actionlint"
       # v7.0.1 (v7 runs golangci-lint v2 only); v2.15.0 built with Go 1.27
       - name: golangci-lint
         uses: >-
@@ -439,8 +451,12 @@ jobs:
       run:
         shell: bash
     timeout-minutes: 15
-    env:
-      TMPDIR: ${{ runner.temp }}
+    # No job-level TMPDIR: the `runner` context exists at step level only,
+    # and a job-level `env:` naming ${{ runner.temp }} makes GitHub refuse
+    # the whole file (PR #39's push, run 50384710080: zero jobs). The
+    # script resolves its work directory itself — ${TMPDIR:-${RUNNER_TEMP:-/tmp}}
+    # — the same line for the runner (RUNNER_TEMP is runner.temp) and the
+    # local proof; the artifact step below names runner.temp at step level.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

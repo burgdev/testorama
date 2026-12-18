@@ -143,9 +143,11 @@ The evidence of every tick is under `/home/tobias/.tmp-ci/ci-e2e-logs/`
 ## 5. The workflows (DONE)
 
 - [x] 13. `.github/workflows/ci.yaml`: the job `e2e-pg-s3` (`defaults:
-       run: shell: bash`, `TMPDIR: ${{ runner.temp }}`,
-       `timeout-minutes: 15`, the pins copied from the workflow's own
-       steps, `persist-credentials: false`, the artifact pin
+       run: shell: bash`, NO job-level `TMPDIR` — the `runner` context
+       is step-level only, the fix round of PR #39; the script's default
+       resolves the work directory — `timeout-minutes: 15`, the pins
+       copied from the workflow's own steps, `persist-credentials: false`,
+       the artifact pin
        `cf430e030ddbb5b0abf93d22962f4752f3646cd9`), `ci.needs` extended
        with `RES_E2E_PG_S3`, the fast path accepting `skipped` and a
        full run requiring `success`.
@@ -172,5 +174,17 @@ The evidence of every tick is under `/home/tobias/.tmp-ci/ci-e2e-logs/`
 - [x] 17. The handoff (this pass's report): the files-touched list, the
        two proof logs, the mutants' reds, the measured wall time (the
        cured proof ~100 s locally), `git diff -- web/src` empty.
+- [x] 19. THE FIX ROUND OF PR #39 (the file GitHub refused): the job-level
+       `env: TMPDIR: ${{ runner.temp }}` removed from `e2e-pg-s3` (run
+       `50384710080` started zero jobs); the script's own default is the
+       one path. actionlint v1.7.12 (`fix2/actionlint-*.log`): on
+       `origin/main`'s seven files 0 findings (rc 0); on the branch before
+       the fix 1 (ci.yaml:443), after it 0. ONE step added to `ci-checks`
+       — `go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12`
+       then `"$(go env GOPATH)/bin/actionlint"` — and its mutant
+       M-ACTIONLINT-1 (the job-level line restored in a scratch copy of
+       the tree): rc 1, `context "runner" is not allowed here`
+       (`fix2/mutant-M-ACTIONLINT-1.log`); the control on the fixed tree
+       rc 0 (`fix2/control-actionlint-fixed-tree.log`).
 - [ ] 18. The code review (fresh context) at its tier; the fix round in
        this same clone (A7).

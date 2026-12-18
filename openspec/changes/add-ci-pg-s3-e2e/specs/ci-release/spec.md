@@ -186,9 +186,14 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
 The `ci` workflow SHALL run a job `e2e-pg-s3` on every pull request whose
 run is not a fast-path skip and on every push to `main`, before the
 required `ci` gate closes, with the job-default shell `bash` declared and
-the temporary directory its steps write to set explicitly. The job SHALL
-build the `testorama` binary from the tree under review and run ONE
-script, `scripts/ci/e2e-pg-s3.sh`, and nothing else of the product.
+NO job-level environment naming the `runner` context (it exists at step
+level only; GitHub refuses the whole file otherwise). The job SHALL build
+the `testorama` binary from the tree under review and run ONE script,
+`scripts/ci/e2e-pg-s3.sh`, and nothing else of the product; the script
+SHALL resolve its own work directory, one rule for a runner and a local
+run alike. The `ci-checks` job SHALL lint every workflow file with
+actionlint at a pinned version before its heavy leg, so a file GitHub
+would refuse at run time is red before any leg needs it.
 
 The script SHALL own its two containers on a network and a port band of
 its own and SHALL remove them on every exit path: a Postgres started
@@ -261,6 +266,13 @@ its own fact.
 - **THEN** the script fails at that step, before any upload: the read
   sweep's 2xx with the UI's key and the write-only key's 403 are both
   unreachable for an empty bearer, so the leg is red by construction
+
+#### Scenario: A workflow file GitHub would refuse at run time
+- **WHEN** a workflow names a context outside its level — a job-level
+  `env:` naming `${{ runner.temp }}` — which GitHub rejects only when a
+  run starts, with zero jobs run
+- **THEN** actionlint in `ci-checks` fails naming the file, the line and
+  the contexts allowed there, before any leg of the run exists
 
 #### Scenario: Credentials are generated per run
 - **WHEN** the script runs

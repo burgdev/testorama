@@ -203,11 +203,15 @@ assertion is a step.
 - R14 `shell: bash` AND THE TEMPORARY DIRECTORY: every job this change
   touches declares its default run shell (`defaults: {run: {shell: bash}}`), so a `tee`'d step answers the
   recipe's exit, never the file writer's (round 1's simulation: default
-  shell exit 0, `-eo pipefail` exit 1); the e2e job sets
-  `TMPDIR: ${{ runner.temp }}` (no dot-directory: `upload-artifact`
-  needs no `include-hidden-files`), the script defaults
-  `${TMPDIR:-${RUNNER_TEMP:-/tmp}}`, the Go legs' files live under
-  `${{ runner.temp }}`, the server legs' under the justfile's `$HOME/.tmp-ci`.
+  shell exit 0, `-eo pipefail` exit 1); the e2e job sets NO `TMPDIR` — the
+  `runner` context is step-level only, and a job-level `env:` naming it
+  makes GitHub refuse the file (PR #39: zero jobs) — the script resolves
+  its work directory itself, `${TMPDIR:-${RUNNER_TEMP:-/tmp}}`: one line
+  for the runner (`RUNNER_TEMP` is `runner.temp`, no dot-directory, so
+  `upload-artifact` needs no hidden files) and the local proof; the Go
+  legs' files under `${{ runner.temp }}` at step level, the server legs'
+  under the justfile's `$HOME/.tmp-ci`; `ci-checks` lints every workflow
+  file with actionlint at a pinned version first.
 
 ## 3. The script's shape (`scripts/ci/e2e-pg-s3.sh`)
 
@@ -266,8 +270,6 @@ deletes the work directory's credentials; every step prints one line
     runs-on: ubuntu-latest
     defaults: {run: {shell: bash}}
     timeout-minutes: 15
-    env:
-      TMPDIR: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@<the workflow's pin>   # persist-credentials: false
       - uses: actions/setup-go@<the workflow's pin>   # go-version: '1.27.5'
@@ -279,9 +281,8 @@ deletes the work directory's credentials; every step prints one line
 ```
 
 `ci.needs` gains `e2e-pg-s3`; its env gains `RES_E2E_PG_S3: ${{
-needs.e2e-pg-s3.result }}` (`RES_E2E` is `release-e2e`'s); the fast
-path accepts it `skipped` with the Go legs, a full run requires
-`success`; the job runs on the push to `main` too.
+needs.e2e-pg-s3.result }}` (`RES_E2E` is `release-e2e`'s); the fast path
+accepts it `skipped` with the Go legs, a full run requires `success`.
 
 ## 5. The guard (`scripts/ci/pg-skip-guard.sh`)
 

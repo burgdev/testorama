@@ -43,8 +43,8 @@ settled in the design's section 2 (R1–R14).
 
 ### 1. THE JOB `e2e-pg-s3` (`.github/workflows/ci.yaml`)
 
-A job on `ubuntu-latest` (job-default `bash`, `TMPDIR` set to the runner's
-temp) that builds the binary and runs ONE script,
+A job on `ubuntu-latest` (job-default `bash`; the script resolves its own
+work directory) that builds the binary and runs ONE script,
 `scripts/ci/e2e-pg-s3.sh`. The script owns its two containers on its own
 network and port band (R1): Postgres `postgres:17-alpine` with
 `POSTGRES_INITDB_ARGS=--locale=C --encoding=UTF8` (measured
