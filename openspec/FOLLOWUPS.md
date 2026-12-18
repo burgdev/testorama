@@ -39898,3 +39898,24 @@ P0 AUTHOR archived (A7: its change landed). WHAT `main` NOW CARRIES: the two Pos
 a true nil without a filesystem at both serves, and nil-safe; the banner's real address and base URL. OWED NEXT: the demo rebuild (at
 the train's end), the CI job (lands second, green on this tree by construction: its lane told), the one-line micro that a key's
 `Create` returns its record without the prefix (queued from the key-and-error review).
+
+## Beat (20:38, Dec 18): BOTH REVIEWS OF `fix-alpha3-key-and-error-contract` APPROVED (the code review with folds and one ruling, taken as (a); the UI review with zero findings); the folds applied; PR #38 OPENED
+
+THE CODE REVIEW (`code-review-fix-alpha3-key-and-error-contract.prereview-glm54.md`): the pins green in the reviewer's scratch (nine Go
+cells; the web pins by hand; the journey cell 8 of 8 in the reviewer's OWN browser); NINETEEN mutants each red on its pin (the
+reviewer's own first Go pass was a harness error, discarded and re-run with red defined on a real FAIL line: owned in the record);
+read beyond the pins: one mint and one value in both fields; the token never logged and `KeyRecord` carrying no token field; the
+`allOf` composition valid with one `deprecated` flag on the right property; the three writers' sentence matched by the client regex by
+construction; the same fourteen error-state hosts at base and tip with only the two views and the styleguide section changed. THE
+RULING R1, owed to the master: the mint answer's record equals the read's on every field but the PREFIX, because the key store's
+`Create` returns its record without it (pre-existing, outside the zone, invisible to every reader): the master took the reviewer's
+(a): the code stands, the four sentences fold to the truth as landed, and the one-line cure is QUEUED as a micro. THE UI REVIEW
+(`ui-review-fix-alpha3-key-and-error-contract.prereview-glm53.md`): APPROVED, zero defects, zero folds: all twelve pairs opened and
+diffed; the manifest's claims re-measured LIVE (the id line JetBrains Mono 14 px from `--tor-text-sm`, weight 400, tabular, no wrap,
+NOT interactive: the 44 px floor does not attach; contrast 14.13 to 1 light and 15.84 to 1 dark; no new motion; axe re-run on all
+twenty after-cells at 0 violations); the three kinds each with exactly its copy (a 401 never renders the state: routed to Settings,
+as the design rules); `title` the lawful carrier of the whole id. THE FOLDS (F1, F2 and F3 a to d, with the assembler's twin) applied
+by the master by exact replacement (`folds-key-error-cr.py`), every proof grep holding; the assembler's `--check --root` rc 0; gofmt
+clean; the envelope pin green after the comment fold. THE TIP `f1bf06f64f2cece719777f2df9f817e244605142`; PR #38 \"Answer a minted
+key under data and show server errors with their correlation id\" opened with `type:bug` and `BUILD:docker`, mergeable. QUEUED: the
+micro that `Create` returns its record with the prefix; N1 of the P0 review (the team setup page's loopback example).
