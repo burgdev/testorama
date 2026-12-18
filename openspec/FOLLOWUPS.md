@@ -40083,3 +40083,21 @@ round: the draft handled explicitly (a draft with the tag is deleted before a fr
 asserts exactly one release per tag and its mark); the image named by the repository's law `testorama-client` (the siblings'
 template), the departure from the user's `testo-client` recorded; `unzip` dropped; the docs re-rooted on the micro's end state; the
 landing order named. THE FIX ROUND with the author (A7).
+
+## Beat (22:07, Dec 18): THE STARTUP FIX PINNED AND ACCEPTED BY GITHUB (PR #39's runs exist on the new head); THE SINGLE SIGN-ON FIX ROUND PINNED; both in a re-check round; THE DOCS MICRO in round 2
+
+THE CI JOB (`ec981a2c2a5f5a5c361aceed141e352b0943212a`): the job-level `env` block removed (the script's ONE resolution rule
+`${TMPDIR:-${RUNNER_TEMP:-/tmp}}`, proven in the runner's shape: the work directory under `RUNNER_TEMP`, the script green); the
+inventory of every `runner.` use in both workflows: all step level. ACTIONLINT v1.7.12: zero findings on `main`, exactly the one on
+the branch's previous tip (`ci.yaml:443:19 context "runner" is not allowed here`), zero after the fix; a new pinned step in the
+`ci-checks` job lints every workflow file as GitHub reads them, its mutant (the line restored) rc 1 and its control rc 0; the design
+at exactly 400 lines; the pin and the Garage suite green; the script rc 0 in 9 s. THE MASTER's COMMIT, pushed: the pull-request runs
+EXIST on the new head (the refusal cured); THE ROUND 3 open on GLM-5.3 (actionlint on three trees; the script in the runner's shape;
+the PR's own runs read). THE SINGLE SIGN-ON (`e0646d9c99f77c881c31a71a80cc4a52a5e41b87`): the seam is the admin route's guard lifted
+out UNCHANGED (a mechanical comparison of fifty-three lines against `main`; two re-indented SQL continuation lines restored); the
+new pin `TestSetOrgMembershipGuardsUserDisabledSoleOwner` RED on the tip with the clause ("a user-disabled sole owner was DEMOTED
+through the admin route") and GREEN after the cure; the walkthrough's two sentences as the record worded them (a user left with no
+role sends no claim); N1 pinned as a decision (`TestOIDCJITBypassedValidationTurnsProvisioningOff`); N2 queued; the design at
+exactly 400 lines; the auth package whole, the server's OIDC pins (25 PASS), M12e, M12c and M12d red and restored; `dev lint` 0
+issues (the fifth run in all: the lane says so). THE MASTER's COMMIT, pushed; THE ROUND 2 open on GLM-5.3. THE DOCS MICRO's round 2
+open on GLM-5.3. FOUR LANES running: three re-checks and the release-assets fix round; four changes in flight.
