@@ -39827,3 +39827,23 @@ carries a doubled `## ADDED Requirements` heading (the assembler template prepen
 level is invalid GitHub Actions syntax (`shell` exists only as a step's or under `defaults.run`): a faithful implementation would make
 GitHub reject both workflow files: the mechanism right, the placement wrong: fold to `defaults: run: shell: bash` (no line growth at
 the 398-line cap). THE FIX ROUND to the author (D10, F6, F7); round 3 on GLM-5.3 (a re-check: A19).
+
+## Beat (20:03, Dec 18): `fix-alpha3-key-and-error-contract` IMPLEMENTED AND PINNED AT `26b18e3e6d06f34cdec072b932f1ba5c0a4470c0`; THE CODE REVIEW AND THE UI REVIEW OPEN IN PARALLEL ON THAT COMMIT (A10); THE CI SPEC IN ROUND 3
+
+THE HANDOFF (`key-error-logs/HANDOFF-impl.txt`): ITEM 6 `mintedKey` in `handleKeyCreate` and `handlePATMint`: `data` carries the record
+with its plaintext token, the top-level `token` the same value; the OpenAPI artifact (`KeyCreated.data` as an `allOf` of the key view
+and the required token; the top-level `token` deprecated with the 2027-02-15 date), the snapshot and the docs snapshot recut; four
+pins in a new test file; the standing readers of both planes still green. ITEM 7 `errorText.ts` classifies by failure kind and reads
+the correlation id from the shared sentence; `TorErrorState.vue` takes an optional `correlationId`; the projects store keeps the
+thrown value behind an `errorCopy` getter; the two views bind it; the API-key hint now lives ONCE, in `errorText.ts`. THE PINS: the
+unit specs, a new primitive spec, the anatomy and landing specs, a NEW journey cell (eight cells, green in a real browser), two new
+Go contract files (each writer of the sentence its own leg). THE MUTANTS: every named one red on its pin, each revert byte for byte;
+M8 (the hint restored on a 5xx) red IN A REAL BROWSER (all eight cells), the clean rebuild 8 of 8. THE EVIDENCE (A18): twelve
+before-and-after pairs (both routes at 390 and 1440 in light and dark; the styleguide section in both themes and tiers), before from
+a `main` build, axe at 0 violations on every cell before and after; the id line JetBrains Mono 14 px from `--tor-text-sm`, weight 400,
+tabular, no wrap. THE GATES: the law specs by file 128 passed; the token lint; the strict docs build; `dev lint` twice (two unused
+directives in the lane's own test, removed; the confirming run 0 issues); eslint clean. THE MASTER's COMMIT on the lane's branch by
+the exact pathspec (31 files: eighteen modified, six new, the change dir; nothing outside the zone; gofmt clean). Pixels moved (the
+two error states and the styleguide section): THE CODE REVIEW (GLM-5.4) and THE UI REVIEW (GLM-5.3) open in parallel on the one commit,
+one fix round to answer both (A10). THE CI SPEC's fix round landed (the guard's expectation computed at run time; the two folds); its
+round 3 open as a re-check on the named defect. Five lanes running: one implementation, one code review, one UI review, one re-check.
