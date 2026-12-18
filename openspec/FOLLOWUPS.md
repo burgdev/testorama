@@ -39602,3 +39602,37 @@ repository under `deploy/helm/` or a chart repository; versioned with the images
 line Opus asked for), the two spec lanes (JIT provisioning; the repository link), and the re-triage shutdown gap's spec: all on GLM-5.4
 when the pool resets at 18:20:27 CET (four lanes, four changes in flight: A14's cap). THE OWNER decides: the Helm chart's home; the
 default role and the group-to-role map for new SSO accounts (at the spec review).
+
+## Beat (17:54, Dec 18): THE USER's DETAILED alpha.3 REPORT (P0 blockers on Postgres plus S3, the missing CI combination, four P1 items, six P2 items) AND THE FOUR LANES IT OPENS AT THE POOL's RESET; THE OWNER: "Make sure to implement all this. Run multiple lanes if possible .."
+
+THE OWNER FORWARDED a second, detailed report on `v0.1.0-alpha.2` (kept verbatim for the lanes in the git-ignored
+`_work/briefs/user-report-alpha3-1218.md`; the deployment's hostnames stay out of this public ledger): a Kubernetes deployment on
+Postgres (C collation) with S3 (path style), OIDC and `TESTORAMA_AUTH=keys`, "can't be used: the project list fails and every upload
+crashes". THE OWNER's WORDS: "Make sure to implement all this. Run multiple lanes if possible .."; earlier the same day: "User oidc
+create issue is highers prio. If it is landed create a new alpha release build ..". TRIAGED AGAINST THE TREE, every claim TRUE: P0-1
+`(*Service).Projects` selects and orders by `spaces` columns with `GROUP BY p.id` only (`internal/query/service.go`): SQLite accepts,
+Postgres refuses (SQLSTATE 42803); three suspects in `internal/query/virtual.go`. P0-2 `internal/commands/full/serve.go` passes a nil
+`*ops.Checker` POINTER in the `Disk` INTERFACE: not nil, so the upload dereferences it (a panic with S3 storage). P0-3 CI has NO
+Postgres service: the twelve Postgres suites run on testcontainers and skip loudly without Docker, so no merge request is guarded by
+them, and no job runs Postgres with S3. P1-4 the single sign-on design the user proposes (opt-in auto-create from a verified e-mail,
+login from `preferred_username`, display name from `name`; a roles claim of strings; an org-role map with globs, first match wins, a
+default role; roles re-applied at every login; an optional required claim). P1-5 the GitLab recipe resolves `releases/latest` (no
+release objects exist: the owner's ruling of Dec 15); the user asks for a GitHub prerelease with the client assets per alpha tag, the
+docs pinned by tag, and a client image. P1-6 `handleKeyCreate` answers `token` at the top level beside `data`
+(`internal/server/routes_admin.go`). P1-7 the views' failure copy (`DashboardView`, `SpaceView`) names the API key on a 5xx. P2-8 a
+project's repository setting; P2-9 projects as config; P2-10 the startup log prints a loopback regardless of the bind; P2-11 the docs
+(README port, upgrade tags, a Kubernetes page, the replica statement); P2-12 the scrape and alerts; P2-13 a chart or a Kustomize base.
+THE FOUR CHANGES OPENED (A14's four in flight; four lanes on GLM-5.4 at the reset, each writing its SPEC first and parking for its
+review; the implementation pass follows in the same clone under A7): `fix-pg-s3-blockers` (P0-1, P0-2 and P2-10, the same file's
+startup line: one spec, a section per item); `add-ci-pg-s3-e2e` (P0-3: the job with Postgres in C collation and a path-style S3, the
+script that fails on any 5xx and on `panic serving`, the Postgres suites per merge request with a skip guard; it owns `ci.yaml` until
+it lands; it lands AFTER the blockers' cure); `add-oidc-jit-provisioning` (P1-4 with the user's keys; the owner's top priority; the
+security design to opus); `fix-alpha3-key-and-error-contract` (P1-6 and P1-7, one spec with two sections; a pixel moves, so the UI
+review is owed). QUEUED BEHIND THEM (A14): the docs micro `fix-micro-2026-12-18-docs` (the recipe by tag, the quick-start pin, the
+README's ports, real upgrade tags, the scrape, the "tracks main" line, and now the Kubernetes page, the replica statement and the
+alerts); `add-prerelease-client-assets` (P1-5's release parts); then P2-8, P2-9, P2-13 and the earlier queue. A RULING NAMED: the
+report's "GitHub prerelease with the client assets" for every alpha tag REVERSES the owner's Dec 15 word ("3. No pre release"):
+the master reads the owner's "implement all this" as the newer ruling, prepares that change, and lands it before the cut unless the
+owner stops it; the docs pin the tag either way (`releases/latest` never resolves to a prerelease). THE alpha.3 DEFINITION OF DONE as
+the report states it: P0-1 to P0-3 fixed and the new job green; P1-4 to P1-7 done or postponed in the changelog; the changelog entry,
+the tag, the three images, the client assets.
