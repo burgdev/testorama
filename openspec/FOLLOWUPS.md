@@ -39919,3 +39919,24 @@ by the master by exact replacement (`folds-key-error-cr.py`), every proof grep h
 clean; the envelope pin green after the comment fold. THE TIP `f1bf06f64f2cece719777f2df9f817e244605142`; PR #38 \"Answer a minted
 key under data and show server errors with their correlation id\" opened with `type:bug` and `BUILD:docker`, mergeable. QUEUED: the
 micro that `Create` returns its record with the prefix; N1 of the P0 review (the team setup page's loopback example).
+
+## Beat (20:42, Dec 18): `add-ci-pg-s3-e2e` IMPLEMENTED AND PINNED AT `fe65887ee9779b960a42f285aa2e23e392533a57` (the lane's commit with `main` merged in); THE PROOF BOTH WAYS; the code review open
+
+THE HANDOFF (`ci-e2e-logs/`): the script `scripts/ci/e2e-pg-s3.sh` with its fixture (own containers on 8951 to 8953 asserted free;
+Postgres `17-alpine` at a digest with `--locale=C --encoding=UTF8`, its collation asserted `C|C|UTF8`; Garage `v2.6.0` at a digest with
+a per-run 64-hex RPC secret; the server by job control, its exe and listener checked, stopped by its recorded pid; three keys; two
+`testo.sh` uploads; tus through the product client; ten reads: 2xx with the UI's `read:*` key, exactly 403 with the write-only key;
+the attachment's sha256; `panic serving` zero; the cleanup by name): nine seconds with warm images. THE PROOF: against `main` as it
+was (`a65e02b2`) rc 1 with TWELVE assertions, both P0 defects in one log (the project list and detail answering 500 with SQLSTATE
+42803 in the server log; the three upload legs dying with six `panic serving` lines); against the cured tip rc 0 end to end, the
+banner's `base_url=` admitted. THE SCRIPT MUTANTS M-S1 to M-S7 each red (a stray listener refused; the locale dropped; a wider-scope
+key; an empty token; the tus threshold; a stray panic line; a committed secret found by gitleaks where the real files are clean).
+THE GUARD `scripts/ci/pg-skip-guard.sh` with its committed pin `cmd/devtool/pg_skip_guard_test.go` (ok at `-race`): the gated tests
+by closure to a fixed point (seven in `internal/server`); the expectations computed as the spec rules; five guard mutants each red on
+its named case. THE STORAGE MOVE: the conformance suite on Garage (`TestS3ConformanceGarage`, 13 s; a key failure `t.Fatalf`, never a
+skip), the MinIO file removed. THE WORKFLOWS: the job with `defaults: run: shell: bash`, `TMPDIR: ${{ runner.temp }}`,
+`timeout-minutes: 15`, wired into the fast path's outputs; the three Go legs with `GOFLAGS=-v`, the default shell and the guard, in
+BOTH workflows; R14's mutant (the default shell: a red leg exits 0; `shell: bash`: 1). `dev lint` twice (the first refused by another
+lane's lock; the second with one finding in its own test, cured and re-linted); no pixel. THE MASTER's COMMIT on the lane's branch
+(twelve files: nine added, one deleted, two modified; no literal secret; gofmt clean), `main` `93b8155a` merged in (the cure on the
+tree; the job and script unchanged by the merge), pushed. THE CODE REVIEW open on GLM-5.4 (it runs the script and the guard itself).
