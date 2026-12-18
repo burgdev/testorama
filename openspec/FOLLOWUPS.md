@@ -39743,3 +39743,16 @@ this change edits; F1 to F5 with exact on-disk text. THE MASTER's RULINGS for th
 is red; a missing log is red) with a committed pin in the devtool's own style; (7) every read endpoint the sweep calls must answer 2xx
 with the UI's own credentials (a null token is red by construction); (8) the delta that edits the verify ladder is a MODIFIED
 requirement with its spans declared; (9) `shell: bash` set explicitly on the job, or no pipe between a leg and its log.
+
+## Beat (19:16, Dec 18): THE FIRST SPEC OF THE alpha.3 TRAIN APPROVED: `fix-alpha3-key-and-error-contract` (round 2, GLM-5.3: APPROVED-WITH-FOLDS; the two folds applied and grep-verified by the master; the implementation pass open)
+
+THE RECORD `spec-review-fix-alpha3-key-and-error-contract.round2-prereview-glm53.md`: every round-1 item CURED (D1 and D5 with a
+note); the gates re-run green; no new logic defect. THE FOLDS, applied by the master in the lane's clone by exact replacement
+(`folds-key-error-r2.py`): A one character in the design's dated-removal paragraph (a broken code span); B the "through `errorText`"
+uniformity claim, false for three of the eleven other hosts (two of them pass the raw message), tightened at five spots: the
+assembler's source first, the delta regenerated, then three proposal spots and one design spot; every proof grep of the record holds;
+the assembler's `--check --root` rc 0 with 0 lost words; `openspec validate --strict` valid; the design at 283 lines. THE
+IMPLEMENTATION PASS is open with the author (A7): item 6 the key-create answer (`data.token` beside the top-level `token`, both
+routes, the OpenAPI snapshot recut, the dated removal recorded) and item 7 the copy by failure kind (a 5xx says the server error
+with the correlation id read from the shared sentence and no API key hint; the network and 401/403 kinds keep the hint), with the
+eleven other `TorErrorState` hosts queued as a follower change; the evidence pair for the UI review (A18) in the lane's manifest.
