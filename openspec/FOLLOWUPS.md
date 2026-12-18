@@ -39335,7 +39335,7 @@ green in six minutes; this run met no lag, so the wait's worth shows the day a l
 wait that passes at once followed by "Found 0" would mean the two listings diverge: a new micro). The lanes `d6684299` and
 `f0beb01b` archived.
 
-## Beat (00:05, Dec 17): THE OWNER RULED (verbatim: the owner wrote "Merge 25" and "Do next what Opus recommends .."): THE UI BASE TO THE MAINLINE THROUGH THE PARKED CHANGE; OPUS's STANDING ITEMS OPENED
+## Beat (00:05, Dec 18): THE OWNER RULED (verbatim: the owner wrote "Merge 25" and "Do next what Opus recommends .."): THE UI BASE TO THE MAINLINE THROUGH THE PARKED CHANGE; OPUS's STANDING ITEMS OPENED
 
 THE OWNER's WORDS (Dec 17, verbatim): the owner wrote "Merge 25" and "Do next what Opus recommends ..". THE UI BASE: PR #25's diff is the
 parked change `update-ui-base-nginx-131`'s (the lane `927f21e1`, tip `1df96066`: the two FROM lines to `1.31-alpine@sha256:b5047b9b...`,
@@ -39501,3 +39501,31 @@ DONE; the instance's own trace viewer and the attachment script policy in the pi
 18:20:27 CET or a free Claude lane). NEXT: the A19 batched confirmation of the trains since the third (PR #22 to #36), then the second
 alpha by the master's judgement (the owner's "As soon you think it is goid make a 2nd alpha release .."). No pull requests open; no
 lanes running.
+
+## Beat (13:08, Dec 18): THE FOURTH TRAIN CONFIRMED BY OPUS (PR #22 to #36: NO LOGIC DEFECT, NOTHING BLOCKING THE ALPHA); THE CORRECTIONS MADE; THE QUEUE COMPLETED
+
+THE A19 OPUS CONFIRMATION of the fourth train (record `train-confirmation-1218d-opus.md`): CONFIRMED. LOGIC: the notice (D7) sound, no
+sequence a reader can meet harms them (two harmless edges: a second Escape during the fade; a re-rendered row's download); the popup
+guard cannot refuse a legitimate host (only spellings of `trace.playwright.dev` match; the wrap reaches every document that boots the
+shell); the licence gate's exact-string strictness right (a restated string stops the gate for a fresh ruling); the banner's bytes in the
+hash (212 of 212 identical names; 202 moved); the nightly's server image keeps its alert category; a duplicated navigation counts none
+(no history entry, nothing new shown; a settings-section change still counts); batch 8's cleanup order right on a pass or a fail.
+RULINGS: the mainline after the owner's "Merge 25" right (the master presented both lines, recommended stable, followed the owner's
+word); the docs site tracking `main` a reasonable reading of "test it" (a standing policy the owner never stated: a "these docs track
+`main`" line owed in the docs, and told to the owner with the alpha: QUEUED for the next micro); the master's first cooling alarm
+overstated and its correction honest; the success-rate recommendation sound (Allure 3.34.1 also rounds down, so the two numbers would
+match to the digit; one correction for the future spec: Allure also leaves out UNKNOWN tests and shows N/A when nothing counts); the
+attachment-script policy faithful clause by clause; the instance's own trace viewer the right direction, but the owner ASKED a question
+("Would be a good feature?"): the owner's yes is owed before the implementation lane opens (the spec's review proceeds). HONESTY:
+PRs #22 to #30 and #35 clean; #36 over-claimed twice ("Tab never leaves": focus passes through the browser's own UI and back;
+"selecting the text does not close it": a selection dragged out onto the backdrop does): BOTH CORRECTED on GitHub; #32's "the
+bundler's grouping" corrected to pnpm's; F1 the ledger beat headed "00:05, Dec 17" is Dec 18: CORRECTED in place. THE QUEUE
+COMPLETED (items Opus found missing from the ledger): R3 THE PRODUCT's RE-TRIAGE SHUTDOWN GAP (`Service.Close` closes only the JS
+runtime; the lane's detached `go` runs on a context nothing cancels: a pass can outlive shutdown against a closing database): queued as
+`fix-retriage-shutdown-gaps` (its own spec, product code); R5 the popup guard's realm class (a fresh iframe, the compare page's
+`parent.open`: unreachable at 3.34.1, bounded by the re-vendor's re-read): queued; R1 the success-rate rule (the master's
+recommendation awaits the owner's word); R2 the UI base's 30 Alpine advisories (the owner's "Wait, then fix if still exist ..": the
+nightly's `trivy-image-ui` and Dependabot's digest bumps on `/docker`); R4 the gate's strictness pin and a validator for unhashed
+bundle files (an A13 micro); R6 the no-download copy's two other causes; R7 the CI flakes (batch 9); R8 the docs' "tracks `main`"
+note (the next micro). THE SECOND ALPHA: nothing in the train blocks it; the master's criteria: this confirmation green on BOTH halves
+and `main` green whole on the cut head. Sonnet's half running.
