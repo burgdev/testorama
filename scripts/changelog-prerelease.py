@@ -50,9 +50,14 @@ PR_RE = re.compile(r"\[#(\d+)\]")
 
 
 def note_line(version, channel):
+    # The prerelease publishes a GitHub Release marked prerelease with the
+    # client's archives (openspec add-prerelease-client-assets, the
+    # reversal of the Dec 15 "no pre release" ruling); the note names it
+    # as the client's install path beside the images.
     return (
         f"> Pre-release ({channel}) — not the stable cut; "
-        f"artifacts on the CI run, image tagged v{version}"
+        f"the client's archives on the GitHub prerelease v{version}, "
+        f"images tagged v{version}"
     )
 
 
