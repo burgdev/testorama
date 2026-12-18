@@ -311,7 +311,10 @@ export function thirdPartyNotices(opts: NoticesPluginOptions = {}): Plugin {
     },
     generateBundle(_options, bundle) {
       // (i) the stylesheets: re-emitted bannered, the old entry deleted, the
-      // chunk metadata re-pointed from the old name to the new.
+      // chunk metadata re-pointed from the old name to the new. Every `.css`
+      // asset is one a chunk imports as a stylesheet here (`web/src` has no
+      // `?url` stylesheet, whose URL the chunk's code would keep — design §8
+      // R2).
       const renames = new Map<string, string>()
       for (const [fileName, file] of Object.entries(bundle)) {
         if (file.type !== 'asset' || !fileName.endsWith('.css')) continue

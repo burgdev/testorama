@@ -219,13 +219,17 @@ script and stylesheet name identical. Built with an edited banner (the
 plugin's `url` option): every script name AND every stylesheet name
 different, the page's stylesheet link included. Mutants: M1 (the banner
 stripped: script names do not move); M2 (stylesheet names do not move);
-M6 the hook moved back to a post-write rewrite — P1
-stays green and P2 reds, which is why P2 is the pin that matters.
+M3 (the metadata not re-pointed: the page's link keeps the pre-banner
+stylesheet's name, a hash of the un-bannered CSS, and does not move with
+an edited banner — of necessity, beside P3); M6 the hook moved back to a
+post-write rewrite — P1 stays green and P2 reds, which is why P2 is the
+pin that matters.
 
 **P3 — references resolve.** Every `assets/<name>` the built
 `index.html` or any script names exists in the build. Mutant: M3 the
 stylesheets re-emitted but the chunk metadata not re-pointed (the page
-names a deleted file).
+names a deleted file; P2 reds with it — the page's link does not cover
+the banner, so an edited banner leaves it unmoved).
 
 **P4 — the guard.** A build with `sourcemap: true` and one with
 `sourcemap: 'inline'` are each refused by name and write nothing (Rollup
@@ -301,7 +305,13 @@ true for the bannered assets.
   asset before this hook): a single-bundle stylesheet (`false`) or
   `build.lib`'s inlined CSS is emitted by `vite:css-post`'s own
   `generateBundle`, after this hook, and would carry no banner — no
-  configuration this repository builds.
+  configuration this repository builds. Nor is a stylesheet a chunk
+  imports by URL (`?url`) one: emitted before this hook but named in the
+  chunk's CODE, which no later hook re-points — the re-emission would
+  leave that name dangling (measured in the code review: named
+  `extra-Z3_xj-8j.css`, built `extra-DbS-Vfmv.css`); `web/src` carries
+  no `?url` import. Queued: re-emit only the stylesheets a chunk's
+  `importedCss` names.
 - R3 — every asset's name changes once at this landing, by construction;
   the demo is rebuilt after it (the master's step). No pixel moves.
 - R4 — the banner is the second line of the five helper-carrying chunks

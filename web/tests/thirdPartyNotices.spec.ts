@@ -33,9 +33,10 @@
  *    identically twice; an edited text moves every script name, every
  *    stylesheet name and the page's stylesheet link; the banner went in BEFORE
  *    the hash — Vite's module-preload helper, prepended after it, sits ahead of
- *    the banner in the chunk that dynamically imports one (M1, M2, and M6 — the
- *    hook moved back to a post-write rewrite, which P1 alone cannot see: a
- *    banner written after the hash is still on every file, only first);
+ *    the banner in the chunk that dynamically imports one (M1, M2, M3 — the
+ *    page's link keeps the pre-banner name — and M6, the hook moved back
+ *    to a post-write rewrite, which P1 alone cannot see: a banner written
+ *    after the hash is still on every file, only first);
  *  - P3 every asset the built page or a script names exists in the build (M3
  *    the stylesheets re-emitted but the chunk metadata not re-pointed: the
  *    page names a deleted file);

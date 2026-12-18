@@ -77,9 +77,9 @@ stays byte-identical (the A18 proof in 5.2).
   bannered `x.js`) — are replaced by these or re-pointed to `file`,
   `packages` and `bytes`; every other cell stands.
 - [x] 3.3 The mutants by mutation (M1–M6, design §5), each reds the pins
-  design §5 names for it and no other — M1 and M2 red P1 AND P2, M3 P3,
-  M4 P1, M5 P4, M6 P2 alone; the six mutants' red lines recorded in the
-  handoff (A9: the reviewer re-runs them).
+  design §5 names for it and no other — M1 and M2 red P1 AND P2, M3 P3
+  AND P2, M4 P1, M5 P4, M6 P2 alone; the six mutants' red lines recorded
+  in the handoff (A9: the reviewer re-runs them).
 
 ## 4. The docs (they ship with the change)
 
