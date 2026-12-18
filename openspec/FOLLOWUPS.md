@@ -39529,3 +39529,21 @@ nightly's `trivy-image-ui` and Dependabot's digest bumps on `/docker`); R4 the g
 bundle files (an A13 micro); R6 the no-download copy's two other causes; R7 the CI flakes (batch 9); R8 the docs' "tracks `main`"
 note (the next micro). THE SECOND ALPHA: nothing in the train blocks it; the master's criteria: this confirmation green on BOTH halves
 and `main` green whole on the cut head. Sonnet's half running.
+
+## Beat (13:45, Dec 18): THE FOURTH TRAIN CONFIRMED BY SONNET TOO (every mutant red on its pin; one low test gap queued for batch 9); THE TRAIN CLOSED; THE SECOND ALPHA's CRITERIA TURN ON `main` GREEN WHOLE
+
+THE A19 SONNET CONFIRMATION of the fourth train (record `train-confirmation-1218d-sonnet.md`): CONFIRMED. THE POPUP GUARD: a Node
+probe of five inputs and the browser's `document.open` with zero to four arguments as the spec measured; M7, M7b, M8, M8b, M8c, M9,
+M9b, M9c red at their lines (about 300 lines below the old numbering: the notice's cells precede them); M1, M2, M3, M6 red; the Go pins
+red on M1, M3 and M5; the notice's cells 30 of 30 five times; `internal/reports` whole under `-race` green. THE LICENCE HARDENING:
+`TestLicenceGate` green; the real gate's recipe fed a mutated inventory: M-G1, M-G2, M-G3 red by rc 1 and by name; the unit spec 23 of
+23; the plugin mutants N1 to N6 red; the stamp-frozen builds identical (218 files; 117 scripts and 85 stylesheets bannered); an edited
+banner moves 202 names; `--sourcemap`, `inline` and `hidden` each refused. BATCH 8: with `runReTriage` sleeping 400 ms and the drain
+removed 7 of 10 processes red with the data race; with the drain green 3 of 3 at `-count=5`; the tus kill gate 3 of 3 red under the
+hold without the gate, 3 of 3 green with it. THE PAGE VIEW: V1 to V5 and V7 red on their pins; THE NOTICE: M10 to M22 and the Go
+mutants red; `tokens.css` edited turns `TestShellNoticeTokensSync` red. THE ONE FINDING, low, non-blocking (F1): the page-view WIRING in
+`web/src/main.ts` (`router.afterEach(pageViewRoute)`) is unpinned: rewired to `beforeEach` every test still passes (the pins install their
+own subscription; nothing reads `main.ts`): QUEUED for batch 9 (a source pin on that line, or a shared `installPageView(router)` both the
+app and the pins call). Not replayed: M4 (test-side) and M2b (no definition found): recorded. THE TRAIN thereby CLOSED (Opus and Sonnet
+both CONFIRMED). THE SECOND ALPHA: the master's criteria: both halves confirmed (met) and `main` green whole on the cut head (its own
+push CI with the Tier-3 tail): the head at the ledger commit; the cut when green.
