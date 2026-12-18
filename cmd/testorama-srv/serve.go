@@ -188,14 +188,16 @@ func serve(args []string) error {
 		return err
 	}
 
-	var checker *ops.Checker
-	if fsys := storage.AsFS(st); fsys != nil {
-		checker = ops.NewChecker(fsys.Root())
-	} // s3 backend: no local volume to cap-check; alarm stays off
+	// The disk-cap pair from ONE function (fix-pg-s3-blockers): the server's
+	// checker is a pointer it nil-compares; the ingest service's is an
+	// INTERFACE and must be a true nil under S3 — a nil *ops.Checker stored
+	// in it does not compare equal to nil, and the next batch dereferenced
+	// it (the alpha.2 upload panic). Never declare the checker here.
+	disk := ops.WireDisk(st)
 
 	svc := ingest.NewService(d, st, ingest.Options{
 		AutoCreateProjects: cfg.AutoCreateProjects,
-		Disk:               checker,
+		Disk:               disk.Disk,
 		DiskCapRatio:       cfg.DiskCapRatio,
 		// Batch cap (add-chunked-uploads B5-01b): the ingest seam's share —
 		// covers non-HTTP transports; the HTTP routes enforce the live view.
@@ -212,7 +214,7 @@ func serve(args []string) error {
 			"ip_rate_per_min", ipRate)
 	}
 
-	srv := server.NewWithOptions(cfg, d, st, svc, checker, server.Options{
+	srv := server.NewWithOptions(cfg, d, st, svc, disk.Checker, server.Options{
 		IPRatePerMin: ipRate,
 		// No Manager: env-only config (no TOML/config-dir hot-reload on
 		// the cold path — restart to re-resolve, the container way).
