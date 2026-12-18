@@ -58,9 +58,12 @@ the first token after `serving on`, so the end-to-end reader of the
 banner (`serveBannerURL`) keeps extracting it.
 
 #### Scenario: A wildcard bind with a base URL
-- **WHEN** serve binds `0.0.0.0:8080` with `TESTORAMA_BASE_URL` set, over a
-  database URL spelled `postgres://…` (the `db=` token is the URL's
-  scheme verbatim, as today), S3 storage and `auth=keys`
+- **WHEN** serve binds `0.0.0.0:8080` on a host whose listener reports
+  the IPv4 wildcard (a dual-stack host's listener reports `[::]:8080`
+  for the same bind, and the line then reads that), with
+  `TESTORAMA_BASE_URL` set, over a database URL spelled `postgres://…`
+  (the `db=` token is the URL's scheme verbatim, as today), S3 storage
+  and `auth=keys`
 - **THEN** the piped line reads `testorama: serving on http://0.0.0.0:8080
   (db=postgres storage=s3 auth=keys base_url=https://testo.example)` and
   the styled line carries the same fields in the same order; with the

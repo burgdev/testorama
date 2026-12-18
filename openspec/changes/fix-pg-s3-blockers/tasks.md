@@ -206,7 +206,7 @@ on-demand SKIP (`TESTORAMA_SCRIPT_PERF=1`, pre-existing). Builds:
 (`impl-41-build-srv.log`, 725 packages, no fat imports). `dev lint`
 twice (5.1). Vocabulary (5.1), typos (5.1). The spec's own gates
 re-run on the final files: the assembler `--check` rc 0 with 0 lost
-words, `openspec validate --strict` valid, the design 331 lines
+words, `openspec validate --strict` valid, the design 337 lines
 (`gate-*-final.log`). The built binary's banner, booted twice and stopped
 by pid (`impl-50-banner-*.log`): the wildcard boot printed
 `http://[::]:45087 … base_url=https://testo.example`, the loopback boot

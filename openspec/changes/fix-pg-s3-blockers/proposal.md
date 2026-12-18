@@ -97,8 +97,9 @@ is one record — the listener's own address under its scheme, the db,
 storage and auth schemes, and `base_url=` when `TESTORAMA_BASE_URL` is
 set — rendered styled on a terminal and as the same greppable line when
 piped. `listenerURL` loses its loopback substitution. A wildcard bind
-prints `http://0.0.0.0:8080`; the e2e banner reader still extracts the
-first token after `serving on`.
+prints the listener's own report — `http://0.0.0.0:8080`, or
+`http://[::]:8080` on a dual-stack host — and the e2e banner reader still
+extracts the first token after `serving on`.
 
 ## What does NOT change
 
@@ -115,8 +116,10 @@ first token after `serving on`.
   the line's anchor (`serve_stop_test.go`, `cmd/testorama/e2e_test.go`'s
   reader); `db=`, `storage=` and `auth=` stay; the styled rendering
   stays styled. The docs' example lines stay as printed — the team
-  example already shows `http://0.0.0.0:8080` and becomes true; the
-  others bind loopback and are unchanged.
+  example already shows `http://0.0.0.0:8080` and becomes true on a host
+  whose listener reports the IPv4 wildcard (a dual-stack host prints
+  `[::]:8080` for the same bind); the others bind loopback and are
+  unchanged.
 - **The serverless flavor's own log records** (`testo-server: listener
   up`, `ready`): they already print `ln.Addr().String()`. Their
   `ui_external_url` boolean is another knob (`TESTORAMA_UI_EXTERNAL_URL`)

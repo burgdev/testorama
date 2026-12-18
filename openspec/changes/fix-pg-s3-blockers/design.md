@@ -196,8 +196,10 @@ the first token after `serving on` stays a URL — `serveBannerURL`
 `http(s)://` prefix. Every e2e but one binds loopback, its banner and
 extracted URL unchanged; `TestE2EServeInsecureBindOptIn` boots `--addr
 0.0.0.0:0` three times, so its banner and extracted URL move to
-`http://0.0.0.0:<port>` and it stays green (`waitForServeBanner` requires
-only an `http(s)://` token; the probe takes the port alone);
+`http://0.0.0.0:<port>` (on a dual-stack host, where the listener reports
+the IPv6 wildcard for the same bind, `http://[::]:<port>`) and it stays
+green (`waitForServeBanner` requires only an `http(s)://` token; the
+probe takes the port alone);
 `TestTLSListenerRoundTrip`'s pin on `listenerURL` (`"https://" +
 ln.Addr().String()`) is already the new law. The serverless flavor's records are untouched (§"What does NOT
 change" of the proposal).
@@ -304,9 +306,11 @@ restored — red. **M3b** — the `base_url` field dropped — red.
   `just build srv` (the `Dockerfile.srv` build) and the srv package's
   tests cover it.
 - **The banner's shape moves for wildcard binds**: from a loopback lie
-  to the bound address; the docs' team example already shows the new
-  line. Loopback boots (every dev loop, every e2e but that one) print
-  what they printed.
+  to the bound address; the docs' team example (`--addr 0.0.0.0:8080`)
+  already shows the new line on a host whose listener reports the IPv4
+  wildcard — a dual-stack host prints `[::]:8080` for the same bind.
+  Loopback boots (every dev loop, every e2e but that one) print what
+  they printed.
 - **A nil checker now answering "no cap"** could mask a wiring mistake:
   P2 pins the pair function and P2b the two call sites, so the mistake
   cannot ship; the receiver guard is the second door, not the first.
@@ -328,5 +332,6 @@ assembler mechanic, its options assembly factored into a function) and a
 new `cmd/testorama-srv/serve_wiring_test.go` (P2b's leg); this change's
 directory. Untouched: `web/**` (the A18 proof: an empty diff),
 `internal/server/**`, `internal/ingest/**`, `openspec/specs/**`
-(archived by the master), `docs-site/**` (its examples are true after
-the change), `internal/offline/offline.go`.
+(archived by the master), `docs-site/**` (its loopback examples are true
+after the change; its team example's wildcard line is the listener's
+report — §9), `internal/offline/offline.go`.
