@@ -123,3 +123,130 @@ describe('errorLine (the inline-error one-liner — fix-round MUST 1)', () => {
     expect(errorLine(err)).toBe('type refused. version_major needs the int type.')
   })
 })
+
+// --- the copy by failure kind (fix-alpha3-key-and-error-contract, P5 to P7) ---
+// The two projects-list states wore ONE literal hint whatever the failure;
+// now the kind decides. The unit spec that reads the copy pins every cell
+// of the design's table with its exact sentence.
+import {
+  QUOTE_ID_HINT,
+  REACHABILITY_HINT,
+  RETRY_AND_REPORT_HINT,
+  correlationIdOf,
+  failureKind,
+  loadFailureCopy,
+} from '@/lib/errorText'
+
+/** the three writers' shared sentence, as the server answers an opaque 500 */
+const SENTENCE = 'internal error; quote correlation id 4895250ed57b when reporting this'
+const WHAT = 'Projects unavailable'
+
+describe('failureKind (the kind test — by the HTTP status the error carries)', () => {
+  it('P5: a network failure (status 0) is network; 401 and 403 are auth', () => {
+    expect(failureKind(new ApiError(0, 'network', 'Testorama is unreachable'))).toBe('network')
+    expect(failureKind(new ApiError(401, 'unauthorized', 'missing bearer'))).toBe('auth')
+    expect(failureKind(new ApiError(403, 'forbidden', 'missing scope results:write'))).toBe('auth')
+  })
+
+  it('P5: 500 and up is server (500, 502, 503 alike); any other 4xx is client', () => {
+    for (const status of [500, 502, 503, 504, 599]) expect(failureKind(new ApiError(status, 'x', 'm'))).toBe('server')
+    for (const status of [400, 404, 409, 422]) expect(failureKind(new ApiError(status, 'x', 'm'))).toBe('client')
+  })
+
+  it('P5: no numeric status is unknown — null, a string, a plain Error, a non-numeric status', () => {
+    expect(failureKind(null)).toBe('unknown')
+    expect(failureKind('boom')).toBe('unknown')
+    expect(failureKind(new Error('boom'))).toBe('unknown')
+    expect(failureKind({ status: NaN, message: 'm' })).toBe('unknown')
+    expect(failureKind({ status: '404', message: 'm' })).toBe('unknown')
+  })
+})
+
+describe('loadFailureCopy (the copy by kind — the projects list)', () => {
+  it('P6: a network failure keeps today\'s hint verbatim', () => {
+    const err = new ApiError(0, 'network', 'Testorama is unreachable', 'Check the server is running and reload.')
+    expect(loadFailureCopy(err, WHAT)).toEqual({
+      message: 'Projects unavailable: Testorama is unreachable',
+      guidance: REACHABILITY_HINT,
+    })
+    expect(REACHABILITY_HINT).toBe('Check the server is reachable and your API key is valid (Settings).')
+  })
+
+  it('P6: a 403 keeps today\'s hint over the server\'s message; a 401 too', () => {
+    const forbidden = new ApiError(403, 'forbidden', 'missing scope results:write', 'ask an admin for results:write')
+    expect(loadFailureCopy(forbidden, WHAT)).toEqual({
+      message: 'Projects unavailable: missing scope results:write',
+      guidance: REACHABILITY_HINT,
+    })
+    const unauthorized = new ApiError(401, 'unauthorized', 'missing bearer')
+    expect(loadFailureCopy(unauthorized, WHAT).guidance).toBe(REACHABILITY_HINT)
+  })
+
+  it('P6: a 500 with a correlation id reads "server error (500)", the id whole, the quote hint, and no API key', () => {
+    const copy = loadFailureCopy(new ApiError(500, 'internal', SENTENCE), WHAT)
+    expect(copy).toEqual({
+      message: 'Projects unavailable: server error (500)',
+      guidance: QUOTE_ID_HINT,
+      correlationId: '4895250ed57b',
+    })
+    expect(QUOTE_ID_HINT).toBe('Quote the correlation id when reporting this.')
+    expect(JSON.stringify(copy)).not.toContain('API key')
+    expect(copy.message).not.toContain('quote correlation id') // the opaque sentence is not echoed
+  })
+
+  it('P6: a 503 without an id keeps the server\'s own guidance (what to do next is never dropped)', () => {
+    const busy = new ApiError(503, 'storage-busy', 'storage is under heavy write load; retry shortly', 'safe to retry the same batch (ingest is idempotent)')
+    const copy = loadFailureCopy(busy, WHAT)
+    expect(copy).toEqual({
+      message: 'Projects unavailable: server error (503)',
+      guidance: 'safe to retry the same batch (ingest is idempotent)',
+    })
+    expect(JSON.stringify(copy)).not.toContain('API key')
+  })
+
+  it('P6: a 502 with the client\'s fallback message and no guidance reads the fallback hint verbatim', () => {
+    // client.ts on a non-JSON error body: code http-502, message "Request failed with status 502"
+    const proxy = new ApiError(502, 'http-502', 'Request failed with status 502')
+    const copy = loadFailureCopy(proxy, WHAT)
+    expect(copy).toEqual({ message: 'Projects unavailable: server error (502)', guidance: RETRY_AND_REPORT_HINT })
+    expect(RETRY_AND_REPORT_HINT).toBe('Retry in a moment. If the error stays, report it to whoever runs this Testorama.')
+    expect(copy.guidance).not.toBe('')
+    expect(JSON.stringify(copy)).not.toContain('API key')
+  })
+
+  it('P6: a 500 carrying both an id and a guidance reads the id\'s hint, never the guidance', () => {
+    const both = new ApiError(500, 'internal', SENTENCE, 'a guidance that must not win')
+    expect(loadFailureCopy(both, WHAT).guidance).toBe(QUOTE_ID_HINT)
+    expect(loadFailureCopy(both, WHAT).correlationId).toBe('4895250ed57b')
+  })
+
+  it('P6: a plain Error (no status) keeps its message and wears NO hint', () => {
+    expect(loadFailureCopy(new Error('boom'), WHAT)).toEqual({ message: 'Projects unavailable: boom' })
+  })
+
+  it('P6: a 404 keeps its own message and its own guidance; no path names the API key outside the network and auth kinds', () => {
+    const missing = new ApiError(404, 'project-not-found', 'no such project "x"', 'create it first')
+    const copy = loadFailureCopy(missing, WHAT)
+    expect(copy).toEqual({ message: 'Projects unavailable: no such project "x"', guidance: 'create it first' })
+    for (const status of [400, 404, 409, 422, 500, 502, 503]) {
+      const c = loadFailureCopy(new ApiError(status, 'x', status >= 500 ? SENTENCE : 'm', 'a server guidance'), WHAT)
+      expect(JSON.stringify(c), `status ${status}`).not.toContain('API key')
+    }
+  })
+})
+
+describe('correlationIdOf (the id as the server sent it)', () => {
+  it('P7: the shared sentence yields its id, untouched (lowercase hex, twelve characters)', () => {
+    expect(correlationIdOf(new ApiError(500, 'internal', SENTENCE))).toBe('4895250ed57b')
+    // a longer or shorter or upper-cased id passes as sent, never re-cased or re-cut
+    expect(correlationIdOf(new ApiError(500, 'internal', 'internal error; quote correlation id 4895250ed57babcdef when reporting this'))).toBe('4895250ed57babcdef')
+    expect(correlationIdOf(new ApiError(500, 'internal', 'internal error; quote correlation id 4895250ED57B when reporting this'))).toBe('4895250ED57B')
+  })
+
+  it('P7: a 503\'s message, a proxy\'s fallback message and a 403\'s carry none', () => {
+    expect(correlationIdOf(new ApiError(503, 'storage-busy', 'storage is under heavy write load; retry shortly'))).toBeUndefined()
+    expect(correlationIdOf(new ApiError(502, 'http-502', 'Request failed with status 502'))).toBeUndefined()
+    expect(correlationIdOf(new ApiError(403, 'forbidden', 'missing scope results:write'))).toBeUndefined()
+    expect(correlationIdOf(null)).toBeUndefined()
+  })
+})

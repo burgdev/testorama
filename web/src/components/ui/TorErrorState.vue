@@ -2,7 +2,16 @@
 /** Error state: what happened + what to do next, retry affordance. */
 import TorIcon from '@/components/ui/TorIcon.vue'
 
-defineProps<{ message: string; guidance?: string }>()
+defineProps<{
+  message: string
+  guidance?: string
+  /** an opaque reference the reader cites back: a server correlation id,
+   *  shown WHOLE as the server sent it (never cut, never re-cast into an
+   *  entity id's prefix-plus-tail — it is the log's key, not a citable
+   *  entity), in the id type, the same string in `title`
+   *  (fix-alpha3-key-and-error-contract) */
+  correlationId?: string
+}>()
 const emit = defineEmits<{ retry: [] }>()
 </script>
 
@@ -22,6 +31,16 @@ const emit = defineEmits<{ retry: [] }>()
     </div>
     <p class="state-title">
       {{ message }}
+    </p>
+    <p
+      v-if="correlationId"
+      class="state-ref"
+    >
+      Correlation id
+      <code
+        class="state-id tor-mono tor-nums"
+        :title="correlationId"
+      >{{ correlationId }}</code>
     </p>
     <p
       v-if="guidance"
@@ -66,6 +85,18 @@ const emit = defineEmits<{ retry: [] }>()
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
   max-width: 52ch;
+}
+.state-ref {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+  max-width: 52ch;
+}
+/* the id: whole on one line, the id type (mono, tabular); the line wraps
+   before the id ever breaks */
+.state-id {
+  color: var(--color-text-primary);
+  white-space: nowrap;
 }
 .retry {
   display: inline-flex;

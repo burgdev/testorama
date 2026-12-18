@@ -639,8 +639,10 @@ func (s *Server) handlePATMint(w http.ResponseWriter, r *http.Request) {
 		After:    map[string]any{"name": rec.Name, "projects": rec.Projects, "scopes": rec.Scopes},
 		SourceIP: s.clientIP(r),
 	})
-	// The token exists exactly once: here, never again.
-	s.writeJSON(w, http.StatusCreated, map[string]any{"data": rec, "token": token})
+	// The token exists exactly once: here, never again — under `data` beside
+	// the record, and at the top level for older clients (the admin mint's
+	// envelope: one `KeyCreated` schema for both mints).
+	s.writeJSON(w, http.StatusCreated, map[string]any{"data": mintedKey{KeyRecord: rec, Token: token}, "token": token})
 }
 
 func (s *Server) handlePATList(w http.ResponseWriter, r *http.Request) {

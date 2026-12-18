@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /**
  * The TorErrorState section: the page-level failure (role=alert, the
- * guidance sentence, the retry verb).
+ * guidance sentence, the retry verb), and the state with a cited
+ * reference: a server correlation id shown whole as sent between the
+ * title and the hint (fix-alpha3-key-and-error-contract).
  */
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 </script>
@@ -20,6 +22,14 @@ import TorErrorState from '@/components/ui/TorErrorState.vue'
       <TorErrorState
         message="Test runs did not load"
         guidance="The server closed the stream. Check the connection and retry."
+      />
+    </div>
+    <h3>With a correlation id (a 5xx)</h3>
+    <div class="pane">
+      <TorErrorState
+        message="Projects unavailable: server error (500)"
+        correlation-id="4895250ed57b"
+        guidance="Quote the correlation id when reporting this."
       />
     </div>
   </section>

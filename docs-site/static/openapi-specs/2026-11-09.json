@@ -5122,13 +5122,31 @@
         "type": "object"
       },
       "KeyCreated": {
-        "description": "Created key — token exists exactly once, in this response",
+        "description": "Created key — the token exists exactly once, in this response: under data as data.token (read it), and at the top level for older clients (deprecated, the same value)",
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/KeyView"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KeyView"
+              },
+              {
+                "description": "The created key plus its one-time token",
+                "properties": {
+                  "token": {
+                    "description": "tor_… plaintext, shown once; store it now — the same value as the top-level token; read data.token",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "type": "object"
+              }
+            ]
           },
           "token": {
-            "description": "tor_… plaintext, shown once; store it now",
+            "deprecated": true,
+            "description": "DEPRECATED since v0.1.0-alpha.3 — the same value as data.token, kept for older clients and removed in the first release cut on or after 2027-02-15; read data.token",
             "type": "string"
           }
         },
@@ -13854,7 +13872,7 @@
         ]
       },
       "post": {
-        "description": "Create an API key (scopes, projects, pinned API version; the plaintext token returns exactly once)",
+        "description": "Create an API key (scopes, projects, pinned API version; the plaintext token returns exactly once, as data.token — the top-level token is the same value, deprecated)",
         "requestBody": {
           "content": {
             "application/json": {
@@ -17925,7 +17943,7 @@
         ]
       },
       "post": {
-        "description": "Mint a personal access token (an API key capped at YOUR effective scopes at mint — excess scopes refuse 400 naming the scope; omitted scopes = exactly-as-capable-as-me across the token's projects; the token returns exactly once)",
+        "description": "Mint a personal access token (an API key capped at YOUR effective scopes at mint — excess scopes refuse 400 naming the scope; omitted scopes = exactly-as-capable-as-me across the token's projects; the token returns exactly once, as data.token — the top-level token is the same value, deprecated)",
         "requestBody": {
           "content": {
             "application/json": {
