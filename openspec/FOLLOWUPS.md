@@ -39720,3 +39720,26 @@ test focus matches ZERO tests (a vacuous green): the pin's real name given; D3 a
 builds one, the serverless flavor is a separate recipe; D4 the landing-order answer: the committed-tree cell must be a PASS (a skip is
 no proof); F1 to F3 with exact text. THE ZONE: no collision with the three sibling lanes. THE FIX ROUND to the author (A7); round 2 on
 GLM-5.3 (A19 reserves Claude; A6's opus for a logic change yields to it: the train's batched confirmation covers the logic).
+
+## Beat (19:11, Dec 18): SPEC REVIEW round 1 of `add-ci-pg-s3-e2e`: FIX-FIRST (nine defects, five folds; one SEVERE caught before any implementation); THE MASTER's rulings restated and five added; the fix round to the author
+
+THE RECORD `spec-review-add-ci-pg-s3-e2e.round1-prereview-glm54.md`: the gates re-run green (validate; the assembler rc 0; the design at
+371 lines; the vocabulary and the typos, the change's own files read by hand; no line citations). VERIFIED TRUE: the 27 container sites
+across exactly ten packages with the skip on every error path; the recipes' shapes and four green logs with 0 skip and 0 container
+lines; MinIO denied, Garage at the named digest a four-architecture list; the probe's two P0s and its faithfulness to the report's
+deployment; the banner format, the tus messages, all ten read routes, the admin key routes, the client's flags; sweep shard 3 hosts
+`internal/storage`; the zones disjoint from the three sibling lanes; the landing order stated. THE SEVERE DEFECT D4: the design pipes a
+test leg through `tee` relying on "the default shell's pipefail": neither workflow sets `shell:`, and GitHub's unspecified shell is
+`bash -e` WITHOUT pipefail, so a red sweep or heavy leg would turn GREEN (reproduced in a one-line simulation). THE RULINGS
+CONTRADICTED: D1 the design still offers "(a) or (b), the master's word" on the S3 test's move and its zone touches nothing under
+`internal/`, while the delta pins the very skip site the move deletes; D2 `release.yml` is "NOT touched" (verified: its three legs
+are identical copies without `-v` or a skip count); rulings 3 and 4 are met. THE MECHANISM DEFECTS: D5 `$TMPDIR` is unset on runners,
+so `set -u` kills the script at its first step; D6 the committed Garage config carries a FIXED `rpc_secret` that the repository's own
+gitleaks flags (entropy 3.79) under a BLOCKING security workflow; D7 the skip guard is negative-only (zero containers and zero skips
+passes), silent on a missing log, its red control a manual task where the precedent is a committed pin; D8 the write-only sweep passes
+on a null token (every read 401, "below 500"); D9 the additions-only delta lags the requirement whose scenarios enumerate the legs
+this change edits; F1 to F5 with exact on-disk text. THE MASTER's RULINGS for the fix round: the four of the last beat stand, and
+(5) credentials are GENERATED PER RUN, never committed; (6) the guard is POSITIVE (a leg expected to start containers that started none
+is red; a missing log is red) with a committed pin in the devtool's own style; (7) every read endpoint the sweep calls must answer 2xx
+with the UI's own credentials (a null token is red by construction); (8) the delta that edits the verify ladder is a MODIFIED
+requirement with its spans declared; (9) `shell: bash` set explicitly on the job, or no pipe between a leg and its log.
