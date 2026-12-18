@@ -4,9 +4,15 @@
  * resolved path), the settings-section composition and the minimal
  * event set. The module resolves its adapter AT IMPORT TIME (it mirrors
  * the browser reality: the provider global exists before the bundle
- * runs), so each case re-imports the module fresh.
+ * runs), so each case re-imports the module fresh. The last describe is
+ * the completed-navigation law (openspec fix-page-view-on-cancelled-
+ * navigation): pageViewRoute as the afterEach subscription, on real
+ * routers.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
+import { defineComponent } from 'vue'
+import { isNavigationFailure, NavigationFailureType, type Router } from 'vue-router'
 import type { Analytics } from '@/lib/analytics'
 
 async function loadShim(): Promise<typeof import('@/lib/analytics')> {
@@ -101,4 +107,115 @@ it('satisfies the exported Analytics interface', async () => {
   const { analytics } = await loadShim()
   const a: Analytics = analytics
   expect(a).toBeTruthy()
+})
+
+// THE COMPLETED-NAVIGATION LAW (openspec fix-page-view-on-cancelled-navigation,
+// the spec's P2; design §1, §3): pageViewRoute IS the page-view subscription —
+// main.ts hands it to `router.afterEach` — and vue-router calls that hook for
+// EVERY settled navigation, the failed ones included, with the failure as the
+// third argument (its NavigationHookAfter). A page view is counted for a
+// navigation that COMPLETED, and for no other.
+//
+// The mechanics: a minimal REAL router (a memory history, a six-route table),
+// a fresh router per shape; the shim loaded fresh with `window.umami`
+// recording and the production function from that same fresh module installed
+// by main.ts's own line. The views sent, IN ORDER, are compared whole — the
+// observation the spec names. Each cell first proves its shape is the real
+// thing (the router's own failure kind, or the landing), so a mechanics drift
+// reads as its own red and never as a green pin.
+//
+//   shape                                  counts    the check removed / inverted
+//   a plain navigation (a, then b)         a, b      a, b / (none)
+//   b held in a guard, c supersedes it     c         c, b / b
+//   x refused by a guard                   a         a, x / x
+//   a pushed while on a                    a         a, a / a — inverted is green
+//                                                       on this shape alone; the
+//                                                       plain and redirected
+//                                                       cells carry it
+//   y redirected by a guard to z           a, z      a, z / (none)
+//
+// The partial mutants (the spec review's, for the code review), as measured:
+// cancelled only excluded → refused and duplicated red; aborted + cancelled
+// only → duplicated red; duplicated only → superseded and refused red too
+// (P1's red, spaceRouting.spec, is the named one); the subscription wired to
+// beforeEach instead → superseded red — its guard chain runs to the end
+// before the router cancels it — and P1 red, while refused and redirected
+// stay green HERE: the shape's own guard is registered ahead (main.ts's
+// order: the guards first, the subscription last) and ends the navigation
+// before a guard-shaped subscriber runs.
+describe('pageViewRoute as the afterEach subscription: a page view for a navigation that completed, and for no other', () => {
+  /** a fresh router with the production subscription; `sent` = the route names the shim sent, in order */
+  async function shapedRouter(guard?: (r: Router) => void): Promise<{ router: Router; sent: string[] }> {
+    const sent: string[] = []
+    window.umami = {
+      track: (x) => {
+        sent.push(typeof x === 'string' ? x : x.url)
+      },
+    }
+    const { pageViewRoute } = await loadShim()
+    const { createRouter, createMemoryHistory } = await import('vue-router')
+    const Leaf = defineComponent({ render: () => null })
+    const table = ['a', 'b', 'c', 'x', 'y', 'z'].map((n) => ({ path: `/${n}`, name: n, component: Leaf }))
+    const router = createRouter({ history: createMemoryHistory(), routes: table })
+    guard?.(router)
+    router.afterEach(pageViewRoute) // main.ts's line, verbatim
+    return { router, sent }
+  }
+
+  it('P2 plain: a navigation that lands counts one, for its route (a, then b → a, b)', async () => {
+    const { router, sent } = await shapedRouter()
+    await router.push('/a')
+    await router.push('/b')
+    expect(sent).toEqual(['a', 'b'])
+  })
+
+  it('P2 superseded: a navigation a later one supersedes (cancelled) counts none; the later one counts its own (→ c alone)', async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { router, sent } = await shapedRouter((r) => {
+      r.beforeEach(async (to) => {
+        if (to.name === 'b') await hold
+        return true
+      })
+    })
+    const pending = router.push('/b') // held inside the guard
+    await flushPromises()
+    await router.push('/c') // supersedes b
+    release() // the hold lets b settle — as cancelled
+    const failure = await pending
+    expect(isNavigationFailure(failure, NavigationFailureType.cancelled), 'the mechanics: b settled as cancelled').toBe(true)
+    expect(router.currentRoute.value.name, 'the mechanics: c is the route').toBe('c')
+    expect(sent).toEqual(['c'])
+  })
+
+  it('P2 refused: a navigation a guard refuses (aborted) counts none (x refused → a alone)', async () => {
+    const { router, sent } = await shapedRouter((r) => {
+      r.beforeEach((to) => to.name !== 'x')
+    })
+    await router.push('/a')
+    const failure = await router.push('/x')
+    expect(isNavigationFailure(failure, NavigationFailureType.aborted), 'the mechanics: x settled as aborted').toBe(true)
+    expect(sent).toEqual(['a'])
+  })
+
+  it('P2 duplicated: a navigation to the page already shown counts none (a pushed while on a → a alone)', async () => {
+    const { router, sent } = await shapedRouter()
+    await router.push('/a')
+    const failure = await router.push('/a')
+    expect(isNavigationFailure(failure, NavigationFailureType.duplicated), 'the mechanics: the second a settled as duplicated').toBe(true)
+    expect(sent).toEqual(['a'])
+  })
+
+  it('P2 redirected: a navigation a guard redirects counts once, for the route it landed on (y → z: a, z)', async () => {
+    const { router, sent } = await shapedRouter((r) => {
+      r.beforeEach((to) => (to.name === 'y' ? '/z' : true))
+    })
+    await router.push('/a')
+    const failure = await router.push('/y')
+    expect(failure, 'the mechanics: y landed — no failure handed to afterEach').toBeUndefined()
+    expect(router.currentRoute.value.name, 'the mechanics: the redirect landed on z').toBe('z')
+    expect(sent).toEqual(['a', 'z'])
+  })
 })
