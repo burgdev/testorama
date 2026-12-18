@@ -144,9 +144,18 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest
+    # shell: bash as the job's default run shell — -eo pipefail, so a tee'd
+    # test step answers the recipe's exit (openspec add-ci-pg-s3-e2e, R14);
+    # GOFLAGS=-v makes every skip a `--- SKIP` line and every container
+    # start a logged line for the guard step (R3). No job-level `shell:`
+    # key: it exists only as steps[*].shell or here, under defaults.run.
+    defaults:
+      run:
+        shell: bash
     env:
       RACE_P: '1'
       RACE_SLOTS: '1'
+      GOFLAGS: '-v'
     strategy:
       fail-fast: false
       matrix:
@@ -169,7 +178,21 @@ jobs:
         timeout-minutes: 60
         env:
           SHARD: ${{ matrix.shard }}
-        run: just _test-tier2-sweep "$SHARD" 6
+        run: just _test-tier2-sweep "$SHARD" 6 2>&1 | tee "${{ runner.temp }}/leg-sweep.log"
+      # The docker-gated suites never skip silently (add-ci-pg-s3-e2e, R10):
+      # the guard reads this leg's packages from the shard script's own deal
+      # at run time and the log above — a docker-skip, a missing log, or an
+      # expected leg at zero service containers is red. Its pin:
+      # cmd/devtool/pg_skip_guard_test.go.
+      - name: Docker-gated suites never skip silently (the guard)
+        if: always()
+        env:
+          SHARD: ${{ matrix.shard }}
+          PG_SKIP_GUARD: '1'
+        run: |
+          bash scripts/ci/pg-skip-guard.sh --repo . \
+            --packages "$(bash scripts/go-sweep-shard.sh "$SHARD" 6)" \
+            --leg "go-sweep-$SHARD" --log "${{ runner.temp }}/leg-sweep.log"
       - name: Upload sweep coverage shard (Tier 2)
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -185,9 +208,18 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.has_heavy == 'true'
     runs-on: ubuntu-latest
+    # shell: bash as the job's default run shell — -eo pipefail, so a tee'd
+    # test step answers the recipe's exit (openspec add-ci-pg-s3-e2e, R14);
+    # GOFLAGS=-v makes every skip a `--- SKIP` line and every container
+    # start a logged line for the guard step (R3). No job-level `shell:`
+    # key: it exists only as steps[*].shell or here, under defaults.run.
+    defaults:
+      run:
+        shell: bash
     env:
       RACE_P: '1'
       RACE_SLOTS: '1'
+      GOFLAGS: '-v'
     strategy:
       fail-fast: false
       matrix:
@@ -218,7 +250,20 @@ jobs:
         timeout-minutes: 45
         env:
           HEAVY_PKG: ${{ matrix.pkg }}
-        run: just _test-tier2-heavy "$HEAVY_PKG"
+        run: just _test-tier2-heavy "$HEAVY_PKG" 2>&1 | tee "${{ runner.temp }}/leg-heavy.log"
+      # The docker-gated suites never skip silently (add-ci-pg-s3-e2e, R10):
+      # the guard reads this leg's packages from the shard script's own deal
+      # at run time and the log above — a docker-skip, a missing log, or an
+      # expected leg at zero service containers is red. Its pin:
+      # cmd/devtool/pg_skip_guard_test.go.
+      - name: Docker-gated suites never skip silently (the guard)
+        if: always()
+        env:
+          HEAVY_PKG: ${{ matrix.pkg }}
+          PG_SKIP_GUARD: '1'
+        run: |
+          bash scripts/ci/pg-skip-guard.sh --repo . --packages "$HEAVY_PKG" \
+            --leg "go-heavy-$HEAVY_PKG" --log "${{ runner.temp }}/leg-heavy.log"
       # include-hidden-files: true is required by actions/upload-artifact v4+/v7
       # whenever `path` carries a wildcard under dot-directory `/home/runner/.tmp-ci/`.
       - name: Upload heavy coverage shard (Tier 2)
@@ -240,9 +285,15 @@ jobs:
     # `just web build` runs `vue-tsc -b` (~2.8-3.15 GiB peak RSS) before
     # `_test-tier2-server` so `web/distembed_gen.go` embeds the built SPA
     # for the three `requireWebBundle` zero-telemetry/CSP ITs under CI=true.
+    # shell: bash as the job's default run shell and GOFLAGS=-v for the
+    # guard step below (openspec add-ci-pg-s3-e2e, R3, R14).
+    defaults:
+      run:
+        shell: bash
     env:
       RACE_P: '1'
       RACE_SLOTS: '1'
+      GOFLAGS: '-v'
       SERVER_SHARD_PARALLEL: '2'
       TESTORAMA_WEB_WORKERS: '2'
       NODE_OPTIONS: '--max-old-space-size=4096'
@@ -296,6 +347,25 @@ jobs:
           TESTORAMA_SKIP_SLOW: '0'
           SERVER_SHARD_TIMEOUT: '45m'
         run: just _test-tier2-server "$SHARD" 4
+      # The server battery writes its own verbose shard logs under the
+      # justfile's TMPDIR ($HOME/.tmp-ci/server-shard-<N-1>.log). The guard
+      # reproduces the recipe's own partition — its `go test -list` (cached
+      # from the battery's run), this event's slow filter, the round-robin —
+      # to know whether THIS shard's slice holds a docker-gated test
+      # (add-ci-pg-s3-e2e, R10): a shard whose slice holds none is green at
+      # zero containers; one that should hold one and started none is red.
+      - name: Docker-gated suites never skip silently (the guard)
+        if: always()
+        env:
+          SHARD: ${{ matrix.shard }}
+          TESTORAMA_SKIP_SLOW: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+          PG_SKIP_GUARD: '1'
+        run: |
+          go test -list '^(Test|Fuzz|Example)' ./internal/server | grep -E '^(Test|Fuzz|Example)' > "${{ runner.temp }}/server-tests.txt"
+          bash scripts/ci/pg-skip-guard.sh --repo . --packages internal/server \
+            --test-list "${{ runner.temp }}/server-tests.txt" \
+            --server-shard "$SHARD" --server-shards 4 --skip-slow "$TESTORAMA_SKIP_SLOW" \
+            --leg "go-server-$SHARD" --log "$HOME/.tmp-ci/server-shard-$((SHARD - 1)).log"
       # include-hidden-files: true is required by actions/upload-artifact v4+/v7
       # whenever `path` carries a wildcard under dot-directory `/home/runner/.tmp-ci/`.
       - name: Upload server coverage shard (Tier 2)
@@ -351,6 +421,47 @@ jobs:
         timeout-minutes: 120
         run: just _ci-release-tail
 
+  # Postgres (C collation) + S3 (Garage, path style) end to end on every
+  # run=true pull request and push to main (openspec add-ci-pg-s3-e2e, R4):
+  # the alpha.3 report's two P0 defects reached a release because no job ran
+  # `serve` under that pair. The script owns its containers (R1) and
+  # generates every credential per run (R9: nothing secret lives here); it
+  # must fail on the project list's 500 and on an upload's `panic serving` —
+  # the pin of the job itself. About 5 billed minutes. TMPDIR is set to the
+  # runner's temp because ubuntu-latest carries none (R14); shell: bash is
+  # the job's default run shell (the only valid job-level form of it).
+  e2e-pg-s3:
+    name: e2e (Postgres C + Garage, keys auth, tus)
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 15
+    env:
+      TMPDIR: ${{ runner.temp }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+      # The fat binary as _build-release builds it; the web bundle is not
+      # needed for the API, the SPA and tus.
+      - name: Build the binary (the release flags)
+        run: go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/testorama" ./cmd/testorama
+      - name: Postgres + S3 end to end
+        run: E2E_BIN="$RUNNER_TEMP/testorama" bash scripts/ci/e2e-pg-s3.sh
+      - name: The logs of the run (on failure)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-pg-s3-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/e2e-pg-s3/
+          if-no-files-found: ignore
+
   # Single required gate job (preserves the `ci` check name): fails closed
   # if any required leg did not succeed; treats skipped Go/web legs as
   # satisfied ONLY when `plan` emitted `run=false` on a ledger/brief/docs-
@@ -359,7 +470,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [plan, ci-checks, go-sweep, go-heavy, go-server, web, release-e2e]
+    needs: [plan, ci-checks, go-sweep, go-heavy, go-server, web, release-e2e, e2e-pg-s3]
     runs-on: ubuntu-latest
     steps:
       - name: Verify all required CI legs succeeded
@@ -374,6 +485,7 @@ jobs:
           RES_SERVER: ${{ needs.go-server.result }}
           RES_WEB: ${{ needs.web.result }}
           RES_E2E: ${{ needs.release-e2e.result }}
+          RES_E2E_PG_S3: ${{ needs.e2e-pg-s3.result }}
         run: |
           for pair in "plan:$RES_PLAN" "ci-checks:$RES_CHECKS"; do
             name=${pair%%:*}; res=${pair#*:}
@@ -383,7 +495,7 @@ jobs:
             fi
           done
           if [ "$EVENT_NAME" = "pull_request" ] && [ "$RUN_TESTS" = "false" ]; then
-            for pair in "go-sweep:$RES_SWEEP" "go-heavy:$RES_HEAVY" "go-server:$RES_SERVER" "web:$RES_WEB"; do
+            for pair in "go-sweep:$RES_SWEEP" "go-heavy:$RES_HEAVY" "go-server:$RES_SERVER" "web:$RES_WEB" "e2e-pg-s3:$RES_E2E_PG_S3"; do
               name=${pair%%:*}; res=${pair#*:}
               if [ "$res" != "skipped" ] && [ "$res" != "success" ]; then
                 echo "::error::Fast-path CI leg '$name' ended unexpectedly with '$res'"
@@ -393,7 +505,7 @@ jobs:
             echo "::notice::Fast-path PR check: only ledger/briefs/docs/root-md changed since previous head; Go and web test matrices skipped (ci-checks including strict docs build passed)."
             exit 0
           fi
-          for pair in "go-sweep:$RES_SWEEP" "go-server:$RES_SERVER" "web:$RES_WEB"; do
+          for pair in "go-sweep:$RES_SWEEP" "go-server:$RES_SERVER" "web:$RES_WEB" "e2e-pg-s3:$RES_E2E_PG_S3"; do
             name=${pair%%:*}; res=${pair#*:}
             if [ "$res" != "success" ]; then
               echo "::error::Required CI leg '$name' ended with '$res'"
