@@ -14,7 +14,7 @@ publish their exact tag only; `:edge` updates from `main` after a
 
 ```sh
 docker build -f Dockerfile.srv -t testorama-srv .
-# or: ghcr.io/burgdev/testorama-srv:v0.1.0-alpha.2
+# or: ghcr.io/burgdev/testorama-srv:v0.1.0-alpha.3
 ```
 
 ## What the flavor drops, and keeps

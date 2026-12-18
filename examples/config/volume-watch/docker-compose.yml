@@ -4,7 +4,7 @@
 # --8<-- [start:compose]
 services:
   testorama:
-    image: ghcr.io/burgdev/testorama:v0.1.0-alpha.2
+    image: ghcr.io/burgdev/testorama:v0.1.0-alpha.3
     command: serve
     depends_on:
       volume-perms:
