@@ -1,28 +1,23 @@
 # CI
 
-Recipes for pushing results from a CI job. The `testo run` recipes
-wrap a test command, upload results live while it runs, and finish
-the test run with the suite's exit code, so the job fails exactly
-when the tests fail; the `testo.sh` fallbacks upload one batch after
-the suite. All of them end in the same idempotent upload pipeline
-([Send results](index.md)): re-running a job is always safe, and a
-retry converges on the same test run.
+Recipes for pushing results from a CI job. Each one fetches the bash
+uploader, `scripts/testo.sh`, from the Testorama repository **by a pinned
+tag** and uploads the finished results directory in one batch after the
+suite — the upload runs whether the suite passed or failed, and the job's
+verdict stays the suite's own exit code. Every recipe ends in the same
+idempotent upload pipeline ([Send results](index.md)): re-running a job
+is always safe, and a retry converges on the same test run.
 
 ## What a job needs
 
 Three things, once per project:
 
-1. **The client binary.** `testo-client` (~8 MB, exactly `run`,
-   `watch` and `upload`) is a single static file from the
-   [releases page](https://github.com/burgdev/testorama/releases).
-   Release archives carry the version in their file name, so the
-   recipes resolve the latest stable release first: GitHub Actions uses
-   `gh release download` with a pattern; GitLab and Jenkins resolve
-   the tag from the `releases/latest` redirect, then fetch the
-   versioned archive with curl. (Prereleases such as `v0.1.0-alpha.1`
-   attach binaries to their release workflow run rather than a GitHub
-   Release object; download them with `gh run download` or use the
-   `scripts/testo.sh` fallback below.)
+1. **The uploader.** `scripts/testo.sh` needs bash, zip and curl or wget
+   — the stock toolset of most runners — and nothing installed. Fetch it
+   from the Testorama repository by a pinned tag (today `v0.1.0-alpha.2`)
+   at `raw.githubusercontent.com/burgdev/testorama/<tag>/scripts/testo.sh`,
+   or use the composite action pinned to that tag (GitHub Actions, below).
+   Why a tag: a prerelease is never `releases/latest` (that redirect resolves to the latest full release only), so the recipe pins a tag.
 2. **The server URL**, for example `https://testorama.example.com`.
 3. **An API key with the upload permission.** Mint one per project
    with the `results:write` scope:
@@ -32,53 +27,38 @@ Three things, once per project:
 
 | Way to send | Tool | When to use it |
 | --- | --- | --- |
-| `testo run -- <command>` | `testo-client` or `testorama` | **The default.** Live uploads while the suite runs; the test run carries the exit code. |
-| `scripts/testo.sh` | bash + curl/wget + zip | No binary allowed: any runner with bash. One batch after the suite (the fallback recipes below). |
-| `testo upload` | either binary | Results already on disk or behind a URL ([Import from a URL](import.md)) |
+| `testo run -- <command>` | `testo-client` or `testorama` | Live uploads while the suite runs; the test run carries the exit code ([CLI](cli.md)) |
+| `scripts/testo.sh` | bash + zip + curl/wget | Nothing to install: every recipe on this page. One batch after the suite, pass or fail. |
+| `testo upload` | either binary | Results already on disk or behind a URL ([Import from a URL](import.md), [CLI](cli.md)) |
 
-The recipes type `testo-client`; if you install the full binary
-instead, spell it `testo run` the same way ([CLI](cli.md)).
+The CLI page spells the binary commands with the `testo` alias; the
+recipes on this page need none of that.
 
 ## GitHub Actions
 
-```yaml
---8<-- "examples/ci/github-actions.yml:run"
-```
-
-The zero-install fallback is the composite action from the Testorama
-repo, which wraps `scripts/testo.sh` (bash, zip, curl: the stock
-runner toolset). It uploads the finished results directory in one
-batch after the tests:
+The composite action from the Testorama repo wraps `scripts/testo.sh`
+from the tag it is pinned to; `if: always()` keeps the upload when the
+suite fails:
 
 ```yaml
---8<-- "examples/ci/github-actions.yml:fallback"
+--8<-- "examples/ci/github-actions.yml:upload"
 ```
 
 ## GitLab CI
 
-```yaml
---8<-- "examples/ci/gitlab-ci.yml:run"
-```
-
-The zero-binary fallback fetches `scripts/testo.sh` from the Testorama
-repo (the script does not live in your repository) and uploads the
-finished results directory in one batch:
+`after_script` runs after the suite, pass or fail, so a failing suite
+still uploads:
 
 ```yaml
---8<-- "examples/ci/gitlab-ci.yml:fallback"
+--8<-- "examples/ci/gitlab-ci.yml:upload"
 ```
 
 ## Jenkins
 
-```groovy
---8<-- "examples/ci/Jenkinsfile:run"
-```
-
-The fallback runs `scripts/testo.sh` in the `post` block, after the
-suite has written its results:
+The `post` block runs after the suite, pass or fail:
 
 ```groovy
---8<-- "examples/ci/Jenkinsfile:fallback"
+--8<-- "examples/ci/Jenkinsfile:upload"
 ```
 
 ## The test run ref

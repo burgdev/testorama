@@ -1,8 +1,9 @@
-# .github/workflows/tests.yml — the default recipe: download the thin
-# client, wrap the test command with `testo run`. Results upload while
-# the tests run, and the test run finishes with the suite's exit code,
-# so the job fails when the tests fail.
-# --8<-- [start:run]
+# .github/workflows/tests.yml — the recipe: the Testorama upload action,
+# pinned to a tag (it wraps scripts/testo.sh from that tag: nothing else to
+# install), uploads the finished results directory in one batch after the
+# tests. `if: always()` keeps the upload when the suite fails, and the job's
+# verdict stays the suite's own exit code. The API key is a repository secret.
+# --8<-- [start:upload]
 name: tests
 on: [push]
 
@@ -16,39 +17,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install the client
-        env:
-          # any token works for public repos; a PAT with repo read for private ones
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # release archives carry the version in their name, so match by pattern
-          gh release download --repo burgdev/testorama \
-            --pattern 'testo-client_*_Linux_x86_64.tar.gz' \
-            --output "$RUNNER_TEMP" --clobber
-          sudo tar xzf "$RUNNER_TEMP"/testo-client_*_Linux_x86_64.tar.gz \
-            -C /usr/local/bin testo-client
       - name: Run tests
-        env:
-          TESTORAMA_API_KEY: ${{ secrets.TESTORAMA_API_KEY }}
-        run: testo-client run -d allure-results -- ./run-tests.sh
-        # ./run-tests.sh writes allure-results/ as it goes
-# --8<-- [end:run]
-
-# The zero-install fallback: the composite action from the Testorama
-# repo wraps scripts/testo.sh (bash, zip and curl or wget, the stock
-# runner toolset). It uploads a finished results directory in one
-# batch, after the tests have run.
-# --8<-- [start:fallback]
-      - name: Run tests
-        run: ./run-tests.sh   # writes allure-results/
+        run: ./run-tests.sh   # writes allure-results/ as it goes
 
       - name: Upload test results
-        uses: burgdev/testorama/.github/actions/upload@main   # pin to a tag or commit SHA in real use
+        if: always()   # a failing suite still uploads
+        uses: burgdev/testorama/.github/actions/upload@v0.1.0-alpha.2   # the tag: pin it
         with:
           api-url: https://testorama.example.com
           project: acme
           results-dir: allure-results
         env:
           TESTORAMA_API_KEY: ${{ secrets.TESTORAMA_API_KEY }}
-          # testrun-ref defaults to <job>#<run_number> when omitted
-# --8<-- [end:fallback]
+# --8<-- [end:upload]

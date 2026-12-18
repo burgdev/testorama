@@ -29,7 +29,8 @@ checks; `readyz` also reports `migrations-behind-binary` drift (see
 
 The three container images carry a built-in `HEALTHCHECK`. It is what
 `docker run`, Compose and Swarm run; Kubernetes ignores `HEALTHCHECK`
-and uses its own probes against the same endpoints (below).
+and uses its own probes against the same endpoints (below; the full
+manifests: [Kubernetes](kubernetes.md)).
 
 | Image | The built-in check dials | Interval | Start period |
 | --- | --- | --- | --- |
@@ -168,6 +169,88 @@ see [Database and storage](database-storage.md).
   `off`) turns on OpenTelemetry for the server itself: OTLP traces and
   metrics for the server itself, spans for the ingest pipeline and
   plugin hook calls.
+
+### Scrape `/metrics` with Prometheus
+
+The scrape carries a bearer token. Set `TESTORAMA_METRICS_TOKEN` on the
+server to a long random string and keep it in a Secret; that is the
+global scrape token. The admin token also answers the scrape, but it
+never belongs in a scrape configuration: it carries full rights and
+rotates, and the scrape would break with it. A project-scoped key never
+answers (one scrape returns every project's series). Plain Prometheus
+reads the token from a file mounted from the Secret:
+
+```yaml
+scrape_configs:
+  - job_name: testorama
+    scheme: https
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/testorama-metrics/token
+    static_configs:
+      - targets: ["testorama.example.com"]
+```
+
+With the prometheus-operator, a ServiceMonitor names the Secret
+instead; the Service it selects exposes the server's port 8080 as
+`http`:
+
+```yaml
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: testorama
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: testorama
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      authorization:
+        type: Bearer
+        credentials:
+          name: testorama-metrics
+          key: token
+```
+
+### Alerts worth having
+
+Each of these names a metric the server registers; tune the thresholds
+to your traffic:
+
+```yaml
+groups:
+  - name: testorama
+    rules:
+      - alert: TestoramaDown
+        expr: absent(testorama_up)
+        for: 5m
+        annotations:
+          summary: Testorama is not answering the scrape
+      - alert: TestoramaStorageErrors
+        expr: sum by (backend, op) (rate(testorama_storage_ops_total{outcome="error"}[5m])) > 0
+        for: 10m
+        annotations:
+          summary: "Storage operations fail ({{ $labels.backend }} {{ $labels.op }})"
+      - alert: TestoramaUploadsRejected
+        expr: sum(rate(testorama_ingest_uploads_total{outcome="rejected"}[15m])) > 0
+        annotations:
+          summary: Uploads are being rejected (keys, closed test runs, quota)
+      - alert: TestoramaJobFailing
+        expr: sum by (job) (increase(testorama_job_finished_total{outcome="error"}[1h])) > 0
+        annotations:
+          summary: "A maintenance job fails ({{ $labels.job }})"
+      - alert: TestoramaQuotaUnreachable
+        expr: max by (scope, project) (testorama_quota_unreachable) == 1
+        annotations:
+          summary: "A quota scope cannot shrink: keep rules protect everything deletable"
+```
+
+`testorama_up` reads 1 from the first scrape and never changes, so a
+missing instance reads as `absent(testorama_up)` — never as a
+comparison against zero.
 
 ## Optional analytics and error tracking
 

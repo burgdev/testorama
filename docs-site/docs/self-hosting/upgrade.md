@@ -7,13 +7,19 @@ automatically on boot (forward-only, guarded).
 ## The basic upgrade
 
 ```console
-$ docker pull ghcr.io/burgdev/testorama:v1.9.0     # or build your own: docker build -t testorama:v1.9.0 .
+$ docker pull ghcr.io/burgdev/testorama:v0.1.0-alpha.2   # the tag you move to (illustrated: from v0.1.0-alpha.1); or build your own: docker build -t testorama:v0.1.0-alpha.2 .
 $ docker stop testorama && docker rm testorama
-$ docker run -d --name testorama … ghcr.io/burgdev/testorama:v1.9.0 serve   # same flags
+$ docker run -d --name testorama … ghcr.io/burgdev/testorama:v0.1.0-alpha.2 serve   # same flags as before
 ```
 
 (The bare-binary path is the same shape: replace the binary, restart
-the server.)
+the server.) Replace the example's tags with yours: the commands show a
+move between two tags that exist, never the next one. Tags follow the
+version law (`DEVELOPMENT.md`, Bump rules): on the `0.x` line a breaking
+release bumps the minor and everything else is a patch (a minor for
+features is fine), so no `v1.x` tag is cut before the `1.0` line. The
+release recipe counts from the latest full release's tag — from zero,
+until the first one exists.
 
 Upgrading the UI image (`testorama-ui`) from `v0.1.0-alpha.1` or
 earlier: its container port moves from 80 to **8080** — the image runs
@@ -37,7 +43,8 @@ idempotent, and only closed test runs reject them.
 ## Controlled migrations (fleets)
 
 By default every `serve` boot migrates its own database, the
-zero-ops single-binary contract. In cloud and rolling deploys that
+zero-ops single-binary contract. In cloud and rolling deploys
+(Kubernetes included: [Kubernetes](kubernetes.md#migrations)) that
 default cuts the other way: N replicas racing one migration, and a
 version-skew window while old and new images roll. Turn it off and
 own the migration as an explicit deploy step (`serve --no-migrate`,
@@ -51,14 +58,14 @@ own the migration as an explicit deploy step (`serve --no-migrate`,
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: testorama-migrate-1-8-0
+  name: testorama-migrate-v0-1-0-alpha-2
 spec:
   template:
     spec:
       restartPolicy: Never
       containers:
         - name: migrate
-          image: ghcr.io/burgdev/testorama:v1.8.0   # same version as the rollout
+          image: ghcr.io/burgdev/testorama:v0.1.0-alpha.2   # same version as the rollout
           args: ["migrate"]          # the standalone admin command
           env:
             - name: TESTORAMA_DB

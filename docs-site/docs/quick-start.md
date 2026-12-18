@@ -45,13 +45,17 @@ $ docker run -d --name testorama -p 127.0.0.1:8080:8080 \
     -e TESTORAMA_STORAGE=fs:///data \
     -e TESTORAMA_ADDR=0.0.0.0:8080 \
     -e TESTORAMA_AUTH_INSECURE_BIND=1 \
-    ghcr.io/burgdev/testorama:v0.1.0-alpha.1 serve
+    ghcr.io/burgdev/testorama:v0.1.0-alpha.2 serve
 ```
 
 **Tag policy:** prereleases (`vX.Y.Z-alpha.N`, `-beta.N`, `-rc.N`) publish
 their exact tag only; `:edge` updates from `main` after a
 `BUILD:docker`-labeled merge (or a manual `add_edge` workflow run);
 `:latest` and `X.Y` are published from the first stable `vX.Y.Z` release.
+
+`:edge` tracks `main` (it is rebuilt when a merge carries the
+`BUILD:docker` label), so it is the image to run when following these
+pages between releases; a tag runs the code of its release.
 
 The container must bind `0.0.0.0` for the port mapping to see it, and
 auth is off for this local trial, so the port is published to your

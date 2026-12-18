@@ -20,6 +20,10 @@ testorama: bootstrap admin token (shown ONCE - store it now): 01M7…AxF3
 testorama: serving on http://0.0.0.0:8080 (db=sqlite storage=fs auth=keys)
 ```
 
+The banner prints the address the listener reports, so on a dual-stack
+host the same bind prints `http://[::]:8080` instead of the
+`http://0.0.0.0:8080` shown here.
+
 What each part does:
 
 - `TESTORAMA_AUTH=keys` switches from the no-auth trial mode to named
