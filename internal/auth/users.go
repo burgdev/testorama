@@ -78,6 +78,17 @@ type UserRecord struct {
 	InstanceAdmin bool  `json:"instance_admin"`
 	IsAdmin       bool  `json:"is_admin"` // DEPRECATED mirror of InstanceAdmin
 	CreatedAt     int64 `json:"created_at"`
+	// OIDCAppliedRole is THE RECORD (add-oidc-jit-provisioning, design
+	// §6): the org role the system — the just-in-time creation or the
+	// operator's role map — last applied to this account; "" = a
+	// PRE-EXISTING account the map never wrote (made by an
+	// administrator, or bound by email before the map was turned on).
+	// Internal: never on the wire (json:"-").
+	OIDCAppliedRole string `json:"-"`
+	// OIDCRoleByHand is THE MARK: an administrator's hand is on the org
+	// role since the system wrote the record; the map stays off it until
+	// an administrator sets the role back to the record's value.
+	OIDCRoleByHand bool `json:"-"`
 }
 
 // GroupRecord is one group row.
@@ -403,30 +414,34 @@ func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, er
 func scanUser(sc interface{ Scan(...any) error }) (*UserRecord, error) {
 	var u UserRecord
 	var disabled, admin int
-	if err := sc.Scan(&u.ID, &u.Login, &u.DisplayName, &u.Email, &u.OrgID, &disabled, &admin, &u.CreatedAt); err != nil {
+	var byHand int
+	if err := sc.Scan(&u.ID, &u.Login, &u.DisplayName, &u.Email, &u.OrgID, &disabled, &admin, &u.CreatedAt,
+		&u.OIDCAppliedRole, &byHand); err != nil {
 		return nil, err
 	}
-	u.Disabled, u.InstanceAdmin, u.IsAdmin = disabled != 0, admin != 0, admin != 0
+	u.Disabled, u.InstanceAdmin, u.IsAdmin, u.OIDCRoleByHand = disabled != 0, admin != 0, admin != 0, byHand != 0
 	return &u, nil
 }
 
-const userCols = `id, login, display_name, email, org_id, disabled, instance_admin, created_at`
+const userCols = `id, login, display_name, email, org_id, disabled, instance_admin, created_at,
+	oidc_applied_role, oidc_role_by_hand`
 
 // userMemberCols joins the home-org membership (role; disabled rows and
 // missing rows both read "") — the listing/detail shape.
 const userMemberCols = `u.id, u.login, u.display_name, u.email, u.org_id, u.disabled, u.instance_admin, u.created_at,
-	COALESCE(m.role, '')`
+	COALESCE(m.role, ''), u.oidc_applied_role, u.oidc_role_by_hand`
 
 // scanUserMember scans the membership-joined shape (userMemberCols: the
 // 8 user columns + the home-org role; a missing/disabled membership row
 // reads "").
 func scanUserMember(sc interface{ Scan(...any) error }) (*UserRecord, error) {
 	var u UserRecord
-	var disabled, admin int
-	if err := sc.Scan(&u.ID, &u.Login, &u.DisplayName, &u.Email, &u.OrgID, &disabled, &admin, &u.CreatedAt, &u.OrgRole); err != nil {
+	var disabled, admin, byHand int
+	if err := sc.Scan(&u.ID, &u.Login, &u.DisplayName, &u.Email, &u.OrgID, &disabled, &admin, &u.CreatedAt, &u.OrgRole,
+		&u.OIDCAppliedRole, &byHand); err != nil {
 		return nil, err
 	}
-	u.Disabled, u.InstanceAdmin, u.IsAdmin = disabled != 0, admin != 0, admin != 0
+	u.Disabled, u.InstanceAdmin, u.IsAdmin, u.OIDCRoleByHand = disabled != 0, admin != 0, admin != 0, byHand != 0
 	return &u, nil
 }
 
@@ -561,6 +576,287 @@ func (s *UserStore) LinkOIDCIdentity(ctx context.Context, issuer, sub, userID, e
 		return ErrOIDCIdentityTaken
 	}
 	return nil
+}
+
+// --- just-in-time provisioning (add-oidc-jit-provisioning) -------------------
+//
+// design §4 (the creation) and §6 (the sticky hand): the single
+// sign-on callback creates an account through CreateUserFromOIDC and
+// applies the operator's role map through ApplyOIDCOrgRole. The two
+// columns these write — users.oidc_applied_role, THE RECORD, and
+// users.oidc_role_by_hand, THE MARK (migration 00062) — are internal to
+// the store and its audit rows.
+
+// CreateUserFromOIDC creates an account at a single sign-on (design §4):
+// the user row, the home-org membership row and THE RECORD in ONE
+// transaction. THE CREATION NEVER BOOTSTRAPS: instance_admin is 0 and
+// the role is the GIVEN one whatever the users table holds — the
+// empty-install probe is the callback's policy (CountUsers); this is the
+// guarantee (CreateUser's own first-user probe is never run here). The
+// display name is prepared by OIDCDisplayName (cut at 128 runes); a
+// password is refused (a just-in-time account carries none).
+func (s *UserStore) CreateUserFromOIDC(ctx context.Context, nu NewUser) (*UserRecord, error) {
+	login := strings.ToLower(strings.TrimSpace(nu.Login))
+	if err := validateLogin(login); err != nil {
+		return nil, err
+	}
+	if err := validateEmail(nu.Email); err != nil {
+		return nil, err
+	}
+	if nu.Email == "" {
+		return nil, fmt.Errorf("auth: create user from oidc: the verified email is the account's identity and may not be empty")
+	}
+	if model.IDKind(nu.Org) != model.PrefixOrg {
+		return nil, fmt.Errorf("auth: create user from oidc: org must be an org_ id (got %q)", nu.Org)
+	}
+	orgRole := nu.OrgRole
+	if orgRole == "" {
+		orgRole = OrgViewer
+	}
+	if !ValidOrgRole(orgRole) {
+		return nil, fmt.Errorf("auth: create user from oidc: unknown org role %q (want one of %s)", orgRole, strings.Join(OrgRoles, "|"))
+	}
+	if nu.Password != "" || nu.InstanceAdmin {
+		return nil, fmt.Errorf("auth: create user from oidc: a just-in-time account carries no password and never the instance-admin flag")
+	}
+	rec := &UserRecord{ID: model.NewID(model.PrefixUser), Login: login,
+		DisplayName: OIDCDisplayName(nu.DisplayName, login), Email: canonicalEmail(nu.Email),
+		OrgID: nu.Org, OrgRole: orgRole, OIDCAppliedRole: orgRole, CreatedAt: s.now().UnixMilli()}
+	tx, err := s.d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("auth: create user from oidc: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(
+		`INSERT INTO users (id, org_id, login, display_name, email, password_hash, disabled, instance_admin,
+			 oidc_applied_role, oidc_role_by_hand, created_at)
+		 VALUES (?, ?, ?, ?, ?, '', 0, 0, ?, 0, ?)`),
+		rec.ID, rec.OrgID, rec.Login, rec.DisplayName, rec.Email, orgRole, rec.CreatedAt); err != nil {
+		if isUniqueViolation(err) {
+			if isEmailViolation(err) {
+				return nil, ErrEmailTaken
+			}
+			return nil, ErrLoginTaken
+		}
+		return nil, fmt.Errorf("auth: create user from oidc: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(
+		`INSERT INTO org_members (user_id, org_id, role, disabled, created_at)
+		 VALUES (?, ?, ?, 0, ?)`),
+		rec.ID, rec.OrgID, orgRole, rec.CreatedAt); err != nil {
+		return nil, fmt.Errorf("auth: create user from oidc: membership: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("auth: create user from oidc: %w", err)
+	}
+	return rec, nil
+}
+
+// CountUsers is the empty-install probe (design §4): the callback
+// refuses to create while the users table is empty — the first account
+// is the operator's to make (TestFirstUserBootstrap's law: it is the
+// instance admin and the default org's owner), never a sign-in's.
+func (s *UserStore) CountUsers(ctx context.Context) (int, error) {
+	var n int
+	if err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT COUNT(*) FROM users`)).Scan(&n); err != nil {
+		return 0, fmt.Errorf("auth: count users: %w", err)
+	}
+	return n, nil
+}
+
+// OIDCRoleEvent is one audit fact of the sync, in the order the store
+// produced it (design §9): Action is the suffix of the audit action
+// (`applied` is the bare `user.oidc.role`), Before and After the row's
+// maps. An unchanged sign-in produces none.
+type OIDCRoleEvent struct {
+	Action string
+	Before map[string]any
+	After  map[string]any
+}
+
+// The sync's verdicts (design §6's rows; the log line and the tests
+// read them): the verdict returned is the LAST event's action, or
+// steady / kept when none was written.
+const (
+	OIDCRoleAbsent   = "absent"
+	OIDCRoleKept     = "kept"
+	OIDCRoleSteady   = "steady"
+	OIDCRoleApplied  = "applied"
+	OIDCRoleRefused  = "refused"
+	OIDCRoleReleased = "released"
+	OIDCRoleResumed  = "resumed"
+	OIDCRoleDeferred = "deferred"
+	OIDCRoleAdopted  = "adopted"
+)
+
+// oidcRoleSyncHook, when set (tests only), runs between the compare and
+// the write of the sync's transaction; tx is the transaction the compare
+// ran in — nil under a mutant that moved the compare outside it (M12e:
+// a hand edit landing between them is overwritten). Never set outside
+// tests.
+var oidcRoleSyncHook func(stage string, tx *sql.Tx)
+
+// ApplyOIDCOrgRole runs design §6's decision for one sign-in, in the
+// table's order. derived is nil when the configured claim is ABSENT
+// (row 1: nothing changes, one `absent` row names claimName); takeover
+// is the operator's oidc_takeover_existing. The compare — the raw read
+// of the stored role C, the record A and the mark H — the verdict, the
+// membership write and the record write are ONE transaction under the
+// org's governance lock (D2): an administrator's edit either precedes
+// the read (→ released) or follows the commit (→ released at the next
+// sign-in); the sync's write never overwrites it. The membership write
+// is the one SetOrgMembership runs (setOrgMembershipTx), so the
+// last-owner guard and the partial update (a suspension stays) hold
+// here too. ErrLastOwner is NOT an error here: the sign-in proceeds and
+// a `refused` event is written; the record stays.
+func (s *UserStore) ApplyOIDCOrgRole(ctx context.Context, org, userID, claimName string, derived *OIDCDerivedRole, takeover bool) ([]OIDCRoleEvent, string, error) {
+	events := []OIDCRoleEvent{}
+	role := func(v string) map[string]any { return map[string]any{"org_role": v} }
+	if derived == nil {
+		// Row 1 — ABSENT IS NOT EMPTY (design §5): nothing changes.
+		var c string
+		_ = s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+			`SELECT COALESCE(m.role, '') FROM users u
+			 LEFT JOIN org_members m ON m.user_id = u.id AND m.org_id = u.org_id
+			 WHERE u.id = ?`), userID).Scan(&c)
+		events = append(events, OIDCRoleEvent{Action: OIDCRoleAbsent, Before: role(c),
+			After: map[string]any{"claim": claimName, "org_role": c}})
+		return events, OIDCRoleAbsent, nil
+	}
+	tx, err := s.d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, "", fmt.Errorf("auth: apply oidc org role: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// The governance lock — the statement withLastOwnerGuard and
+	// SetOrgMembership take: every statement below runs under it.
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(
+		`UPDATE orgs SET created_at = created_at WHERE id = ?`), org); err != nil {
+		return nil, "", fmt.Errorf("auth: apply oidc org role: %w", err)
+	}
+	// The compare, INSIDE the transaction: the raw stored role C (the
+	// membership row as stored, suspended or not), the record A and the
+	// mark H from the user row.
+	var c string
+	if err := tx.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT COALESCE(m.role, '') FROM org_members m WHERE m.user_id = ? AND m.org_id = ?`),
+		userID, org).Scan(&c); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, "", fmt.Errorf("auth: apply oidc org role: %w", err)
+	}
+	u, err := scanUser(tx.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT `+userCols+` FROM users WHERE id = ?`), userID))
+	if err != nil {
+		return nil, "", fmt.Errorf("auth: apply oidc org role: %w", err)
+	}
+	a, h := u.OIDCAppliedRole, u.OIDCRoleByHand
+	if oidcRoleSyncHook != nil {
+		oidcRoleSyncHook("compare", tx)
+	}
+	r := derived.Role
+	writeRecord := func(applied string, byHand bool) error {
+		if _, err := tx.ExecContext(ctx, s.d.Rebind(
+			`UPDATE users SET oidc_applied_role = ?, oidc_role_by_hand = ? WHERE id = ?`),
+			applied, boolInt(byHand), userID); err != nil {
+			return fmt.Errorf("auth: apply oidc org role: record: %w", err)
+		}
+		return nil
+	}
+	// apply is rows 4′ and 7: the role write through the shared seam
+	// (the last-owner guard may refuse — a `refused` event, the record
+	// stays) and the record.
+	apply := func() error {
+		want := r
+		if _, _, err := setOrgMembershipTx(ctx, tx, s, u, userID, &want, nil); err != nil {
+			if errors.Is(err, ErrLastOwner) {
+				events = append(events, OIDCRoleEvent{Action: OIDCRoleRefused, Before: role(c),
+					After: map[string]any{"org_role": c, "wanted": r, "reason": "last-owner"}})
+				return writeRecord(a, h)
+			}
+			return err
+		}
+		events = append(events, OIDCRoleEvent{Action: OIDCRoleApplied, Before: role(c),
+			After: map[string]any{"org_role": r, "via": derived.Via, "matched": derived.Matched}})
+		return writeRecord(r, h)
+	}
+	finish := func(fallback string) ([]OIDCRoleEvent, string, error) {
+		if err := tx.Commit(); err != nil {
+			return nil, "", fmt.Errorf("auth: apply oidc org role: %w", err)
+		}
+		s.invalidate(userID)
+		verdict := fallback
+		if n := len(events); n > 0 {
+			verdict = events[n-1].Action
+		}
+		return events, verdict, nil
+	}
+	// Row 2 — the mark is set and the role is not the record's: the hand
+	// is sticky, whatever the map derives. Nothing written, no row.
+	if h && c != a {
+		return finish(OIDCRoleKept)
+	}
+	// Row 3 — the mark is set and the role IS the record's: the
+	// administrator handed the role back. The mark clears (a `resumed`
+	// row), then rows 5–7 run with it clear — c equals a here, so row 6
+	// or row 7.
+	if h {
+		h = false
+		events = append(events, OIDCRoleEvent{Action: OIDCRoleResumed, Before: role(c),
+			After: map[string]any{"org_role": c, "record": a}})
+		if err := writeRecord(a, false); err != nil {
+			return nil, "", err
+		}
+		if r == c {
+			return finish(OIDCRoleResumed)
+		}
+		if err := apply(); err != nil {
+			return nil, "", err
+		}
+		return finish(OIDCRoleResumed)
+	}
+	// Rows 4 and 4′ — the record is empty: a PRE-EXISTING account.
+	if a == "" {
+		if !takeover {
+			// Row 4 — NAME: the map would change the role; nothing is written.
+			if r != c {
+				events = append(events, OIDCRoleEvent{Action: OIDCRoleDeferred, Before: role(c),
+					After: map[string]any{"org_role": c, "wanted": r}})
+				return finish(OIDCRoleDeferred)
+			}
+			return finish(OIDCRoleSteady)
+		}
+		// Row 4′ — TAKE OVER (the operator's key).
+		if r == c {
+			events = append(events, OIDCRoleEvent{Action: OIDCRoleAdopted, Before: role(c), After: role(r)})
+			if err := writeRecord(r, false); err != nil {
+				return nil, "", err
+			}
+			return finish(OIDCRoleAdopted)
+		}
+		if err := apply(); err != nil {
+			return nil, "", err
+		}
+		return finish(OIDCRoleApplied)
+	}
+	// Row 5 — the stored role differs from the record: an administrator's
+	// hand is on the role since the system wrote it. Marked, once.
+	if c != a {
+		events = append(events, OIDCRoleEvent{Action: OIDCRoleReleased, Before: role(a),
+			After: map[string]any{"org_role": c, "record": a}})
+		if err := writeRecord(a, true); err != nil {
+			return nil, "", err
+		}
+		return finish(OIDCRoleReleased)
+	}
+	// Row 6 — the steady state: nothing written, no row.
+	if c == r {
+		return finish(OIDCRoleSteady)
+	}
+	// Row 7 — APPLY.
+	if err := apply(); err != nil {
+		return nil, "", err
+	}
+	return finish(OIDCRoleApplied)
 }
 
 // PasswordHash returns the stored bcrypt hash for the login check
@@ -1332,6 +1628,27 @@ func (s *UserStore) SetOrgMembership(ctx context.Context, org, userID string, ro
 		return "", false, fmt.Errorf("auth: set org membership: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	before, wasDisabled, err = setOrgMembershipTx(ctx, tx, s, u, userID, role, disabled)
+	if err != nil {
+		return before, wasDisabled, err
+	}
+	if err := tx.Commit(); err != nil {
+		return before, wasDisabled, fmt.Errorf("auth: set org membership: %w", err)
+	}
+	s.invalidate(userID)
+	return before, wasDisabled, nil
+}
+
+// setOrgMembershipTx is the membership write SetOrgMembership and the
+// single sign-on role sync (ApplyOIDCOrgRole) run inside their OWN
+// transaction (add-oidc-jit-provisioning, design §6, D2): the org's
+// governance lock, the RAW stored row, the last-owner guard and the
+// partial upsert — SetOrgMembership's own body between its BeginTx and
+// its Commit, lifted out unchanged, so both writers serialize on the
+// same org row and neither wraps the other's transaction. u is the
+// target (its org and its disabled flag feed the guard); role and
+// disabled are the partial-update pointers (nil keeps that column).
+func setOrgMembershipTx(ctx context.Context, tx *sql.Tx, s *UserStore, u *UserRecord, userID string, role *string, disabled *bool) (before string, wasDisabled bool, err error) {
 	// The governance lock (see withLastOwnerGuard): the count below cannot
 	// race a concurrent owner-removing write of the same org.
 	if _, err := tx.ExecContext(ctx, s.d.Rebind(
@@ -1385,10 +1702,6 @@ func (s *UserStore) SetOrgMembership(ctx context.Context, org, userID string, ro
 			return before, wasDisabled, fmt.Errorf("auth: set org membership: %w", err)
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return before, wasDisabled, fmt.Errorf("auth: set org membership: %w", err)
-	}
-	s.invalidate(userID)
 	return before, wasDisabled, nil
 }
 

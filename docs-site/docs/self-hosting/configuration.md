@@ -51,6 +51,7 @@ carries the layering and the loader's rules:
 | `storage.disk_cap` | `TESTORAMA_DISK_CAP` | `0.9` | disk alarm ratio; at/over, ingest pauses with `507 disk-full` |
 | `auth.mode` | `TESTORAMA_AUTH` | `none` | `none` \| `single-admin` \| `keys` (see [Authentication](auth.md)) |
 | `auth.oidc_issuer_url` + `auth.oidc_client_id` | `TESTORAMA_OIDC_*` | *(off)* | single sign-on; both or neither |
+| `auth.oidc_auto_create_users`, `oidc_roles_claim`, `oidc_org_role_map`, `oidc_default_role`, `oidc_require_claim`, `oidc_takeover_existing` | `TESTORAMA_OIDC_*` | `false`, *(off)*, *(off)*, `viewer`, *(off)*, `false` | accounts created at first sign-in and roles from claims; validated at boot ([Authentication](auth.md#accounts-created-at-first-sign-in-roles-from-claims)) |
 | `server.trusted_proxies` | `TESTORAMA_TRUSTED_PROXIES` | *(off)* | CIDRs whose `X-Forwarded-For` is honored |
 | `limits.max_body_mb` | `TESTORAMA_MAX_BODY` | `100` | cap on one upload body (MB) |
 | `limits.max_file_mb` | `TESTORAMA_MAX_FILE` | `50` | cap on one file inside an upload (MB) |

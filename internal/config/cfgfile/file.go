@@ -359,6 +359,39 @@ type Auth struct {
 	// for issuers known never to send the claim. Env:
 	// TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED.
 	AllowMissingEmailVerified *bool `toml:"oidc_allow_missing_email_verified"`
+	// Just-in-time provisioning at a single sign-on (the openspec change
+	// add-oidc-jit-provisioning): create an account for a subject with a VERIFIED
+	// email no account carries (login from preferred_username, display
+	// name from name, the default org, the default or mapped role,
+	// never the instance-admin flag). Default false: the existing-
+	// account law stands. Needs oidc_issuer_url + oidc_client_id. Env:
+	// TESTORAMA_OIDC_AUTO_CREATE_USERS.
+	OIDCAutoCreateUsers *bool `toml:"oidc_auto_create_users"`
+	// The name of the userinfo claim holding the roles/groups (a flat
+	// list of strings; e.g. "groups"). Unset = off. Env:
+	// TESTORAMA_OIDC_ROLES_CLAIM.
+	OIDCRolesClaim *string `toml:"oidc_roles_claim"`
+	// The org-role map: comma-separated pattern=role entries, globs
+	// allowed (* and ?), FIRST match wins, e.g.
+	// "platform-admin=owner,team-*-admin=maintainer". Needs
+	// oidc_roles_claim; setting it turns the role sync on (it applies to
+	// every sign-in). Unset = off. Env: TESTORAMA_OIDC_ORG_ROLE_MAP.
+	OIDCOrgRoleMap *string `toml:"oidc_org_role_map"`
+	// The org role an account gets when no map entry matches and at a
+	// just-in-time creation with the map off: one of owner, admin,
+	// maintainer, developer, viewer. Default viewer. Env:
+	// TESTORAMA_OIDC_DEFAULT_ROLE.
+	OIDCDefaultRole *string `toml:"oidc_default_role"`
+	// Only subjects whose roles claim carries this exact value may sign
+	// in (checked at every sign-in, before any lookup or creation; live
+	// sessions are not revoked). Needs oidc_roles_claim. Unset = off.
+	// Env: TESTORAMA_OIDC_REQUIRE_CLAIM.
+	OIDCRequireClaim *string `toml:"oidc_require_claim"`
+	// Apply the role map to accounts that existed before it was turned
+	// on (their audit row names what it would change while this is
+	// off). Default false: those accounts are named, not changed. Needs
+	// oidc_org_role_map. Env: TESTORAMA_OIDC_TAKEOVER_EXISTING.
+	OIDCTakeoverExisting *bool `toml:"oidc_takeover_existing"`
 	// OIDC resource server: the issuer whose ACCESS TOKENS the server
 	// accepts as Bearer credentials on /mcp (and the API; one
 	// resolution path). https:// issuer (http allowed for loopback
@@ -523,7 +556,7 @@ var KeySet = map[string][]string{
 	"db":            {"url"},
 	"storage":       {"url", "disk_cap"},
 	"ingest":        {"auto_create_projects", "heartbeat_timeout", "rate_per_min"},
-	"auth":          {"mode", "anonymous_read", "insecure_bind", "oidc_issuer_url", "oidc_client_id", "oidc_scopes", "oidc_allow_missing_email_verified", "mcp_oidc_issuer_url", "mcp_oidc_audience", "mcp_oidc_client_id"},
+	"auth":          {"mode", "anonymous_read", "insecure_bind", "oidc_issuer_url", "oidc_client_id", "oidc_scopes", "oidc_allow_missing_email_verified", "oidc_auto_create_users", "oidc_roles_claim", "oidc_org_role_map", "oidc_default_role", "oidc_require_claim", "oidc_takeover_existing", "mcp_oidc_issuer_url", "mcp_oidc_audience", "mcp_oidc_client_id"},
 	"observability": {"otel_endpoint", "metrics_max_series"},
 	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
 	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor", "max_batch_files"},
@@ -761,6 +794,30 @@ func validateConfigFile(path string, raw []byte, root *Root, md toml.MetaData) e
 		if len(a.OIDCScopes) > 0 {
 			if err := ValidateOIDCScopes(a.OIDCScopes); err != nil {
 				return fmt.Errorf("config: %s: auth.oidc_scopes: %w", keyPos("auth", "oidc_scopes"), err)
+			}
+		}
+		// Just-in-time provisioning (add-oidc-jit-provisioning): the
+		// file-sourced strings carry the empty-boot-value contract and
+		// the shared shape validators, with file context; the map's
+		// parse, the role vocabulary and the cross-key laws run on the
+		// merged view (config.validateOIDCProvisioning), where the env
+		// half is seen too.
+		for _, k := range []struct {
+			key string
+			v   *string
+		}{{"oidc_roles_claim", a.OIDCRolesClaim}, {"oidc_org_role_map", a.OIDCOrgRoleMap}, {"oidc_default_role", a.OIDCDefaultRole}, {"oidc_require_claim", a.OIDCRequireClaim}} {
+			if err := nonEmpty("auth", k.key, k.v); err != nil {
+				return err
+			}
+		}
+		if v := deref(a.OIDCRolesClaim); v != "" {
+			if err := ValidateOIDCRolesClaim(v); err != nil {
+				return fmt.Errorf("config: %s: %w", keyPos("auth", "oidc_roles_claim"), err)
+			}
+		}
+		if v := deref(a.OIDCRequireClaim); v != "" {
+			if err := ValidateOIDCRequireClaim(v); err != nil {
+				return fmt.Errorf("config: %s: %w", keyPos("auth", "oidc_require_claim"), err)
 			}
 		}
 		// OIDC resource server (add-mcp-remote slice 2): the same
@@ -1101,6 +1158,49 @@ func ValidAuthMode(m string) bool {
 func ValidateTLSCertPair(certFile, keyFile string) error {
 	if (certFile == "") != (keyFile == "") {
 		return fmt.Errorf("config: tls cert_file and key_file must be set together (got cert=%q key=%q)", certFile, keyFile)
+	}
+	return nil
+}
+
+// ValidateOIDCRolesClaim validates the name of the claim the role map
+// reads (add-oidc-jit-provisioning): 1-128 characters of letters,
+// digits and `_ - . : /` — a JWT claim name's shape (groups, roles,
+// urn:…, an https URL). The whitespace, `=` and `,` the map and the
+// environment spellings lean on are refused.
+func ValidateOIDCRolesClaim(name string) error {
+	if n := len(name); n == 0 || n > 128 {
+		return fmt.Errorf("oidc roles claim must be 1-128 characters (got %d)", n)
+	}
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case r == '_' || r == '-' || r == '.' || r == ':' || r == '/':
+		default:
+			return fmt.Errorf("oidc roles claim %q is not a claim name (letters, digits and _ - . : / only)", name)
+		}
+	}
+	return nil
+}
+
+// ValidateOIDCRequireClaim validates the required-claim value
+// (add-oidc-jit-provisioning): 1-256 characters, no surrounding
+// whitespace, no control character and no glob — `*` and `?` are never
+// a pattern here, so a value carrying one is a mistake the boot names
+// rather than a silent match-nothing.
+func ValidateOIDCRequireClaim(value string) error {
+	if n := len(value); n == 0 || n > 256 {
+		return fmt.Errorf("oidc require claim must be 1-256 characters (got %d)", n)
+	}
+	if strings.TrimSpace(value) != value {
+		return fmt.Errorf("oidc require claim must not carry surrounding whitespace, got %q", value)
+	}
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("oidc require claim must not carry control characters, got %q", value)
+		}
+		if r == '*' || r == '?' {
+			return fmt.Errorf("oidc require claim is one exact value, never a glob (got %q)", value)
+		}
 	}
 	return nil
 }

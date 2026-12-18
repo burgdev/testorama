@@ -103,6 +103,12 @@ type OIDCConfig struct {
 	// account; an explicit false always refuses, knob or not). Set for
 	// issuers known never to send the claim, with that trust explicit.
 	AllowMissingEmailVerified bool
+	// Provisioning is the compiled just-in-time policy (add-oidc-jit-
+	// provisioning, design §2): the six keys resolved once at boot. It
+	// rides the provider — the callback reaches it through the one
+	// s.oidc field it already holds; no Server field is added. The zero
+	// value is every provision off (today's law).
+	Provisioning OIDCProvisioning
 	// HTTPClient carries the outbound calls (nil = a default client
 	// with the timeout below). Tests inject one pointed at the stub
 	// issuer; production keeps the default.
@@ -431,6 +437,13 @@ type OIDCIdentity struct {
 	EmailVerified  bool
 	PreferredLogin string
 	Name           string
+	// Claims is the raw userinfo document (add-oidc-jit-provisioning):
+	// the roles claim is read from it by name at the callback, through
+	// OIDCProvisioning.Derive — the same pinned channel (userinfo over
+	// the issuer's discovered endpoint) that carries the email trust.
+	// The typed fields above stay the identity; nothing else of this
+	// map is ever trusted as one.
+	Claims map[string]any
 }
 
 // Redeem consumes the flow state and completes the code exchange:
@@ -549,6 +562,13 @@ func (p *OIDCProvider) userinfo(ctx context.Context, endpoint, accessToken strin
 	} else if p.cfg.AllowMissingEmailVerified {
 		verified = true
 	}
+	// The raw document beside the typed identity (the roles claim's
+	// home): the typed decode above already proved the body is JSON.
+	var claims map[string]any
+	if err := json.Unmarshal(body, &claims); err != nil {
+		return OIDCIdentity{}, fmt.Errorf("%w: userinfo carries no JSON object: %w", ErrOIDCIdentity, err)
+	}
 	return OIDCIdentity{Sub: u.Sub, Email: strings.TrimSpace(strings.ToLower(u.Email)),
-		EmailVerified: verified, PreferredLogin: u.PreferredLogin, Name: u.Name}, nil
+		EmailVerified: verified, PreferredLogin: u.PreferredLogin, Name: u.Name,
+		Claims: claims}, nil
 }

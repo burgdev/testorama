@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/apiversion"
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config/cfgfile"
 	"github.com/burgdev/testorama/internal/obs"
 )
@@ -169,6 +170,17 @@ var hintValidators = map[string]func(string) error{
 		return cfgfile.ValidateMCPOIDCAudience(s)
 	},
 	"auth.mcp_oidc_client_id": nonEmptyAdvertised,
+	"auth.oidc_roles_claim": func(s string) error {
+		return cfgfile.ValidateOIDCRolesClaim(s)
+	},
+	"auth.oidc_org_role_map": func(s string) error {
+		_, err := auth.ParseOIDCRoleMap(s)
+		return err
+	},
+	"auth.oidc_default_role": boolAdvertised("auth.oidc_default_role", auth.ValidOrgRole),
+	"auth.oidc_require_claim": func(s string) error {
+		return cfgfile.ValidateOIDCRequireClaim(s)
+	},
 	"server.api_version": func(s string) error {
 		return apiversion.Default().ValidateDefault(s)
 	},
@@ -300,9 +312,10 @@ func TestSchemaEnumsCoverAllValidValues(t *testing.T) {
 		t.Fatalf("build schema: %v", err)
 	}
 	for path, valid := range map[string][]string{
-		"auth.mode":          {AuthNone, AuthSingleAdmin, AuthKeys},
-		"server.roles":       {RoleAPI, RoleWorker, RoleAll},
-		"server.api_version": apiversion.Default().Codes(),
+		"auth.mode":              {AuthNone, AuthSingleAdmin, AuthKeys},
+		"server.roles":           {RoleAPI, RoleWorker, RoleAll},
+		"server.api_version":     apiversion.Default().Codes(),
+		"auth.oidc_default_role": auth.OrgRoles,
 	} {
 		prop := schemaPropAt(t, doc, path)
 		enum, ok := prop["enum"].([]string)
@@ -398,6 +411,9 @@ func TestSchemaDefaultsMirrorDefaultConfig(t *testing.T) {
 		// the login on without an explicit scope list.
 		"auth.oidc_scopes":                       DefaultOIDCScopes,
 		"auth.oidc_allow_missing_email_verified": c.OIDCAllowMissingEmailVerified,
+		"auth.oidc_default_role":                 c.OIDCDefaultRole,
+		"auth.oidc_auto_create_users":            c.OIDCAutoCreateUsers,
+		"auth.oidc_takeover_existing":            c.OIDCTakeoverExisting,
 		"observability.otel_endpoint":            c.OTelEndpoint,
 		"observability.metrics_max_series":       c.MetricsMaxSeries,
 		"jobs.sweep_interval":                    c.SweepInterval,
@@ -500,7 +516,7 @@ func TestExportTOMLSchemaDirective(t *testing.T) {
 // float + latest (alpha policy) — the directive URL pins the major
 // float and the embedded schema_version matches SchemaVersion().
 func TestSchemaVersionNaming(t *testing.T) {
-	if got, want := SchemaVersion(), "1.7.0"; got != want {
+	if got, want := SchemaVersion(), "1.8.0"; got != want {
 		t.Fatalf("SchemaVersion() = %q, want %q (bump with intent — see schema.go)", got, want)
 	}
 	doc, err := FileSchema()

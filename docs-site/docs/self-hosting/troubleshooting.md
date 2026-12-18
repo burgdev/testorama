@@ -34,7 +34,7 @@ questions.
 | Login always answers the same 401 | By design: unknown login, wrong password, disabled account, and no-membership are indistinguishable (no user oracle). Check membership is active and the password is set. |
 | Login 429s | Per-IP login cap (10/min). On multi-replica deployments the bucket is per instance; it is a flood guard, not a lockout policy. |
 | SSO button missing | OIDC is off: `TESTORAMA_OIDC_ISSUER_URL` and `TESTORAMA_OIDC_CLIENT_ID` are a both-or-neither pair; restart after setting. |
-| SSO login fails on first try | The bootstrap requires a **verified** email matching an existing account; check the redirect URI is exactly `…/api/v1/auth/oidc/callback` and that the app allows your http redirect (Zitadel: Development Mode). |
+| SSO login fails on first try | The bootstrap requires a **verified** email matching an existing account — or, with `TESTORAMA_OIDC_AUTO_CREATE_USERS=true`, no account carrying it. Check the redirect URI is exactly `…/api/v1/auth/oidc/callback` and that the app allows your http redirect (Zitadel: Development Mode). The `no-account` page also answers a disabled account, a duplicate email, a login that cannot be derived (a one-character username, a plus-addressed email) or is taken, an empty install (create the first user through the admin API first), and a missing `TESTORAMA_OIDC_REQUIRE_CLAIM` group; the server log names which. |
 | A PAT stops working mid-script | Every request re-validates: a demotion, disable, or delete narrows or revokes it immediately. Mint-scopes can never exceed the minter's own. |
 
 ## Proxy, UI, browsers

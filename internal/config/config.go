@@ -166,6 +166,34 @@ type Config struct {
 	// refuses regardless of this knob. Set only for issuers known never
 	// to send the claim.
 	OIDCAllowMissingEmailVerified bool
+	// The six just-in-time provisioning keys (add-oidc-jit-provisioning;
+	// the config spec's letter is the law; each also has an
+	// auth.oidc_* spelling in testorama.toml). Every one needs the
+	// single sign-on pair; each is validated on the merged view at boot
+	// (validateOIDCProvisioning) so a malformed value fails the boot,
+	// never a sign-in.
+	// OIDCAutoCreateUsers (TESTORAMA_OIDC_AUTO_CREATE_USERS): create an
+	// account at the first sign-in of a subject with a verified email no
+	// account carries. Default false — the existing-account law stands.
+	OIDCAutoCreateUsers bool
+	// OIDCRolesClaim (TESTORAMA_OIDC_ROLES_CLAIM): the userinfo claim the
+	// role map and the required claim read. "" = off.
+	OIDCRolesClaim string
+	// OIDCOrgRoleMap (TESTORAMA_OIDC_ORG_ROLE_MAP): comma-separated
+	// pattern=role entries. "" = the role sync is off (THE MAP IS THE
+	// SWITCH: the claim alone never re-roles an account).
+	OIDCOrgRoleMap string
+	// OIDCDefaultRole (TESTORAMA_OIDC_DEFAULT_ROLE): the org role of a
+	// created account when the map is off, and of no match. Default
+	// viewer.
+	OIDCDefaultRole string
+	// OIDCRequireClaim (TESTORAMA_OIDC_REQUIRE_CLAIM): only subjects
+	// whose claim carries this exact value may sign in. "" = off.
+	OIDCRequireClaim string
+	// OIDCTakeoverExisting (TESTORAMA_OIDC_TAKEOVER_EXISTING): apply the
+	// map to accounts that existed before it was turned on (their audit
+	// row names what it would change while this is false).
+	OIDCTakeoverExisting bool
 	// MCPOIDCIssuerURL / MCPOIDCAudience turn on the OIDC resource-server
 	// lane — the hosted MCP endpoint (and the API, one resolution path)
 	// accepts ACCESS TOKENS from this issuer as Bearer credentials,
@@ -457,6 +485,72 @@ func validateMCPOIDCMerged(c *Config) error {
 	return nil
 }
 
+// validateOIDCProvisioning validates the six just-in-time provisioning
+// keys on the MERGED (file + env) view (add-oidc-jit-provisioning, the
+// config spec's letter): a malformed value fails the boot HERE, naming
+// its key and — for the map — the entry, never a sign-in. Each key
+// needs the single sign-on pair; the map and the required value need
+// the claim; the take-over flag needs the map; the claim name and the
+// required value carry their shapes; the default role is one of the
+// five; the map parses (auth.ParseOIDCRoleMap, the same parser the
+// server builds its policy with).
+func validateOIDCProvisioning(c *Config) error {
+	type knob struct{ file, env string }
+	knobs := []struct {
+		knob
+		set bool
+	}{
+		{knob{"oidc_auto_create_users", "TESTORAMA_OIDC_AUTO_CREATE_USERS"}, c.OIDCAutoCreateUsers},
+		{knob{"oidc_roles_claim", "TESTORAMA_OIDC_ROLES_CLAIM"}, c.OIDCRolesClaim != ""},
+		{knob{"oidc_org_role_map", "TESTORAMA_OIDC_ORG_ROLE_MAP"}, c.OIDCOrgRoleMap != ""},
+		{knob{"oidc_default_role", "TESTORAMA_OIDC_DEFAULT_ROLE"}, c.OIDCDefaultRole != "" && c.OIDCDefaultRole != auth.OrgViewer},
+		{knob{"oidc_require_claim", "TESTORAMA_OIDC_REQUIRE_CLAIM"}, c.OIDCRequireClaim != ""},
+		{knob{"oidc_takeover_existing", "TESTORAMA_OIDC_TAKEOVER_EXISTING"}, c.OIDCTakeoverExisting},
+	}
+	anySet := false
+	var names []string
+	for _, k := range knobs {
+		if k.set {
+			anySet = true
+			names = append(names, k.env+" (or auth."+k.file+")")
+		}
+	}
+	if !anySet {
+		return nil // OFF — nothing to validate
+	}
+	if !c.OIDCConfigured() {
+		return fmt.Errorf(
+			"config: the oidc provisioning keys need the single sign-on pair (auth.oidc_issuer_url + auth.oidc_client_id / TESTORAMA_OIDC_ISSUER_URL + TESTORAMA_OIDC_CLIENT_ID); set with the door off: %s",
+			strings.Join(names, ", "))
+	}
+	if c.OIDCRolesClaim != "" {
+		if err := cfgfile.ValidateOIDCRolesClaim(c.OIDCRolesClaim); err != nil {
+			return fmt.Errorf("config: TESTORAMA_OIDC_ROLES_CLAIM (or auth.oidc_roles_claim): %w", err)
+		}
+	}
+	if c.OIDCOrgRoleMap != "" && c.OIDCRolesClaim == "" {
+		return fmt.Errorf("config: TESTORAMA_OIDC_ORG_ROLE_MAP (or auth.oidc_org_role_map) needs the claim it reads: set TESTORAMA_OIDC_ROLES_CLAIM (or auth.oidc_roles_claim)")
+	}
+	if _, err := auth.ParseOIDCRoleMap(c.OIDCOrgRoleMap); err != nil {
+		return fmt.Errorf("config: TESTORAMA_OIDC_ORG_ROLE_MAP (or auth.oidc_org_role_map): %w", err)
+	}
+	if !auth.ValidOrgRole(c.OIDCDefaultRole) {
+		return fmt.Errorf("config: TESTORAMA_OIDC_DEFAULT_ROLE (or auth.oidc_default_role): unknown org role %q (want one of %s)", c.OIDCDefaultRole, strings.Join(auth.OrgRoles, "|"))
+	}
+	if c.OIDCRequireClaim != "" {
+		if c.OIDCRolesClaim == "" {
+			return fmt.Errorf("config: TESTORAMA_OIDC_REQUIRE_CLAIM (or auth.oidc_require_claim) needs the claim it reads: set TESTORAMA_OIDC_ROLES_CLAIM (or auth.oidc_roles_claim)")
+		}
+		if err := cfgfile.ValidateOIDCRequireClaim(c.OIDCRequireClaim); err != nil {
+			return fmt.Errorf("config: TESTORAMA_OIDC_REQUIRE_CLAIM (or auth.oidc_require_claim): %w", err)
+		}
+	}
+	if c.OIDCTakeoverExisting && c.OIDCOrgRoleMap == "" {
+		return fmt.Errorf("config: TESTORAMA_OIDC_TAKEOVER_EXISTING (or auth.oidc_takeover_existing) needs the role map: set TESTORAMA_OIDC_ORG_ROLE_MAP (or auth.oidc_org_role_map)")
+	}
+	return nil
+}
+
 // validateOIDCMerged runs the shared OIDC validators over the MERGED
 // view (defaults+file+env), plus the cross-check only the merged view
 // can see: the auth-mode dependency (OIDC mints login-plane sessions —
@@ -579,6 +673,7 @@ func defaultConfig() *Config {
 		ExportJobTTL:       15 * time.Minute,
 		MaxExportJobs:      2,
 		AuthMode:           AuthNone,
+		OIDCDefaultRole:    auth.OrgViewer,
 		MigrateOnBoot:      true,
 		RateIngestPerMin:   100,
 		RateReadPerMin:     600,
@@ -940,10 +1035,24 @@ func applyEnv(c *Config) error {
 		c.OIDCScopes = splitCommaList(v)
 	}
 	c.OIDCAllowMissingEmailVerified = envBool("TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED", c.OIDCAllowMissingEmailVerified)
+	// Just-in-time provisioning (add-oidc-jit-provisioning): env
+	// overlays the file per key; the six are validated on the MERGED
+	// view below — before validateOIDCMerged's "door off → nothing to
+	// validate" return, because a provisioning key with the door off
+	// refuses the boot too.
+	c.OIDCAutoCreateUsers = envBool("TESTORAMA_OIDC_AUTO_CREATE_USERS", c.OIDCAutoCreateUsers)
+	c.OIDCRolesClaim = envOr("TESTORAMA_OIDC_ROLES_CLAIM", c.OIDCRolesClaim)
+	c.OIDCOrgRoleMap = envOr("TESTORAMA_OIDC_ORG_ROLE_MAP", c.OIDCOrgRoleMap)
+	c.OIDCDefaultRole = envOr("TESTORAMA_OIDC_DEFAULT_ROLE", c.OIDCDefaultRole)
+	c.OIDCRequireClaim = envOr("TESTORAMA_OIDC_REQUIRE_CLAIM", c.OIDCRequireClaim)
+	c.OIDCTakeoverExisting = envBool("TESTORAMA_OIDC_TAKEOVER_EXISTING", c.OIDCTakeoverExisting)
 	if c.OIDCConfigured() {
 		if len(c.OIDCScopes) == 0 {
 			c.OIDCScopes = DefaultOIDCScopes
 		}
+	}
+	if err := validateOIDCProvisioning(c); err != nil {
+		return err
 	}
 	if err := validateOIDCMerged(c); err != nil {
 		return err

@@ -13,9 +13,14 @@
 //	GET  /api/v1/auth/oidc/callback  the issuer returns here; state +
 //	                                 cookie + code are redeemed
 //	                                 (PKCE verifier from the server-side
-//	                                 store), identity maps onto an
-//	                                 EXISTING user by verified email, a
-//	                                 login session is minted and set as
+//	                                 store), identity maps through the
+//	                                 (issuer, sub) binding — onto an
+//	                                 EXISTING user by verified email, or
+//	                                 onto an account created at this
+//	                                 sign-in while auth.oidc_auto_create_users
+//	                                 is on (add-oidc-jit-provisioning) —
+//	                                 the operator's role map is applied,
+//	                                 a login session is minted and set as
 //	                                 the httpOnly tor_session cookie,
 //	                                 and the browser lands back on the
 //	                                 SPA's /login with sso=ok
@@ -43,7 +48,13 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 )
+
+// errOIDCNoAccount marks a just-in-time creation the callback refused
+// and named in the server log (design §4): the caller lands the one
+// refusal shape without logging the cause twice.
+var errOIDCNoAccount = errors.New("oidc: no account could be created")
 
 // oidcLoginPerMin shares the login plane's per-IP bucket with the
 // password route (loginLimiter): one SSO is three requests (start,
@@ -295,8 +306,12 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	// captured request (fix-lint-context, R-LC-1; the lifetime is the
 	// request's own, unchanged).
 	fail := func(ctx context.Context, reason string) {
+		// The row carries the reason SLUG (add-oidc-jit-provisioning, P22):
+		// the cause an administrator needs is in the server log, never in
+		// the browser — one refusal shape, no account oracle.
 		s.audit.Record(ctx, auth.AuditEntry{
 			Actor: "oidc:" + ip, Action: "user.login.failed", Target: "auth.oidc", SourceIP: ip,
+			After: map[string]any{"reason": reason},
 		})
 		s.oidcFinish(w, r, reason, "")
 	}
@@ -331,9 +346,25 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	// BINDING decides first — once a subject is linked to an account,
 	// SSO maps through the binding FOREVER, so an email change at the
 	// IdP can never remap the sign-in onto a different (e.g. admin)
-	// account. First login bootstraps the binding through the verified
-	// email; no auto-provisioning, and duplicate/ambiguous emails fail
-	// CLOSED (GetUserByEmail refuses to pick a row).
+	// account. A first login bootstraps the binding through the verified
+	// email onto an EXISTING account — or, only while
+	// auth.oidc_auto_create_users is on, creates one (add-oidc-jit-
+	// provisioning, design §3 and §4). Duplicate/ambiguous emails fail
+	// CLOSED (GetUserByEmail refuses to pick a row); an unverified (or
+	// absent) email never bootstraps, creation or not.
+	//
+	// THE ORDER (design §3): the limiter ran first; the required-claim
+	// gate runs before any lookup; a bound account that is disabled is
+	// refused before any session row; the role sync runs last, for a
+	// created account, a first binding and a bound return alike.
+	pol := s.oidc.Config().Provisioning
+	if !pol.Admits(ident.Claims) {
+		// THE REQUIRED-CLAIM GATE (design §7): an unauthorized subject
+		// never creates, binds or mints, and learns nothing.
+		s.log.Info("oidc sign-in refused: the required claim is not held", "sub", ident.Sub, "claim", pol.RolesClaim)
+		fail(r.Context(), "no-account")
+		return
+	}
 	issuer := s.oidc.Config().IssuerURL
 	u, err := s.users.UserByOIDCIdentity(r.Context(), issuer, ident.Sub)
 	if err != nil && !errors.Is(err, auth.ErrNotFound) {
@@ -341,19 +372,35 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		fail(r.Context(), "idp")
 		return
 	}
+	created := false // whether THIS sign-in created the account (the log line)
 	if errors.Is(err, auth.ErrNotFound) {
 		// First login for this subject: bootstrap through the verified
 		// email, then bind. An unverified (or absent) email never
 		// bootstraps (ident.EmailVerified folds in the explicit-false and
-		// missing-claim policy from the provider).
+		// missing-claim policy from the provider) — creation or not.
 		if ident.Email == "" || !ident.EmailVerified {
 			fail(r.Context(), "email-unverified")
 			return
 		}
 		u, err = s.users.GetUserByEmail(r.Context(), ident.Email)
+		if errors.Is(err, auth.ErrNotFound) && pol.AutoCreate {
+			u, err = s.oidcCreateAccount(r.Context(), pol, issuer, ident, ip)
+			created = err == nil
+		}
 		if err != nil || u.Disabled {
-			// One honest shape for unknown, duplicate-email and disabled —
-			// no account oracle, and never an arbitrary row.
+			// One honest shape for unknown, duplicate-email, disabled and
+			// every creation refusal — no account oracle, never an
+			// arbitrary row; the cause is in the server log.
+			switch {
+			case u != nil && u.Disabled:
+				s.log.Info("oidc sign-in refused: the account with that email is disabled", "user", u.ID, "sub", ident.Sub)
+			case errors.Is(err, auth.ErrNotFound):
+				s.log.Info("oidc sign-in refused: no account carries the email and just-in-time creation is off", "sub", ident.Sub)
+			case errors.Is(err, errOIDCNoAccount):
+				// oidcCreateAccount named its cause.
+			default:
+				s.log.Error("oidc email lookup failed closed", "err", err.Error(), "sub", ident.Sub)
+			}
 			fail(r.Context(), "no-account")
 			return
 		}
@@ -367,6 +414,38 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 			After:    map[string]any{"login": u.Login, "email": ident.Email},
 			SourceIP: ip,
 		})
+	} else if u.Disabled {
+		// A bound account disabled since its binding is refused HERE,
+		// before any session row and any user.login row (design §3, P5):
+		// the resolve-time 401 stays the backstop, the audit stops
+		// reading "login" for a refused account.
+		s.log.Info("oidc sign-in refused: the bound account is disabled", "user", u.ID, "sub", ident.Sub)
+		fail(r.Context(), "no-account")
+		return
+	}
+	// THE ROLE SYNC (design §6) when the map is on. A store failure is a
+	// failed sign-in (idp): a role that could not be synchronized is
+	// never left stale under a minted session.
+	if pol.SyncOn() {
+		events, verdict, serr := s.users.ApplyOIDCOrgRole(r.Context(), u.OrgID, u.ID, pol.RolesClaim,
+			pol.Derive(ident.Claims), pol.TakeoverExisting)
+		if serr != nil {
+			s.log.Error("oidc role sync failed", "err", serr.Error(), "user", u.ID)
+			fail(r.Context(), "idp")
+			return
+		}
+		s.log.Info("oidc role sync", "user", u.ID, "created", created, "verdict", verdict, "events", len(events))
+		for _, ev := range events {
+			action := "user.oidc.role" // the applied change is the bare action
+			if ev.Action != auth.OIDCRoleApplied {
+				action = "user.oidc.role." + ev.Action
+			}
+			// The role rows are the MAP's act, not the user's (design §9).
+			s.audit.Record(r.Context(), auth.AuditEntry{
+				Actor: "system", Action: action, Target: "user:" + u.ID,
+				Before: ev.Before, After: ev.After, SourceIP: ip,
+			})
+		}
 	}
 	token, rec, err := s.sessions.Mint(r.Context(), u.ID, "sso")
 	if err != nil {
@@ -388,6 +467,55 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	// like the header lane.
 	http.SetCookie(w, auth.NewSessionCookie(token, rec.ExpiresAt))
 	s.oidcFinish(w, r, "ok", next)
+}
+
+// oidcCreateAccount runs design §4 for a subject with no binding whose
+// verified email no account carries, while auth.oidc_auto_create_users
+// is on: the empty-install refusal (the first account is the operator's),
+// the login handle (preferred_username, else the email's local part),
+// the collision refusal, and the creation with the default or the mapped
+// role — instance_admin false, no password, the record written. Every
+// refusal returns errOIDCNoAccount and names its cause in the server log;
+// the caller lands the one shape.
+func (s *Server) oidcCreateAccount(ctx context.Context, pol auth.OIDCProvisioning, issuer string, ident auth.OIDCIdentity, ip string) (*auth.UserRecord, error) {
+	if n, err := s.users.CountUsers(ctx); err != nil {
+		return nil, err
+	} else if n == 0 {
+		s.log.Warn("oidc just-in-time creation refused: the users table is empty — the first account is the operator's to create", "sub", ident.Sub)
+		return nil, errOIDCNoAccount
+	}
+	role, via := pol.EffectiveDefaultRole(), "default"
+	if pol.SyncOn() {
+		if d := pol.Derive(ident.Claims); d != nil {
+			role, via = d.Role, d.Via
+		}
+	}
+	login := auth.OIDCLoginHandle(ident.PreferredLogin, ident.Email)
+	if login == "" {
+		s.log.Warn("oidc just-in-time creation refused: no login handle can be derived from preferred_username or the email", "sub", ident.Sub, "preferred_username", ident.PreferredLogin)
+		return nil, errOIDCNoAccount
+	}
+	if other, lerr := s.users.GetUserByLogin(ctx, login); lerr == nil && other != nil {
+		// An administrator pre-creates the account with the verified email
+		// and the email bootstrap binds it (the documented cure).
+		s.log.Warn("oidc just-in-time creation refused: the login is taken", "sub", ident.Sub, "login", login, "user", other.ID)
+		return nil, errOIDCNoAccount
+	}
+	rec, err := s.users.CreateUserFromOIDC(ctx, auth.NewUser{
+		Login: login, DisplayName: ident.Name, Email: ident.Email, OrgRole: role, Org: model.DefaultOrgID})
+	if err != nil {
+		// The insert race (ErrLoginTaken / ErrEmailTaken) lands the same
+		// shape; the next sign-in finds the account by its email and binds it.
+		s.log.Warn("oidc just-in-time creation failed", "err", err.Error(), "sub", ident.Sub)
+		return nil, err
+	}
+	s.audit.Record(ctx, auth.AuditEntry{
+		Actor: "user:" + rec.ID, Action: "user.oidc.create", Target: "oidc:" + issuer + ":" + ident.Sub,
+		After: map[string]any{"login": rec.Login, "email": rec.Email, "display_name": rec.DisplayName,
+			"org": rec.OrgID, "org_role": rec.OrgRole, "instance_admin": false, "via": via},
+		SourceIP: ip,
+	})
+	return rec, nil
 }
 
 // handleOIDCClaim is the SPA's cookie→Bearer exchange after a

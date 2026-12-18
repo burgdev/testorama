@@ -157,6 +157,14 @@ func DiffSummary(old, new *Snapshot) []string {
 	cmp("auth.oidc_issuer_url", old.Eff.OIDCIssuerURL, new.Eff.OIDCIssuerURL)
 	cmp("auth.oidc_client_id", old.Eff.OIDCClientID, new.Eff.OIDCClientID)
 	cmp("auth.oidc_scopes", strings.Join(old.Eff.OIDCScopes, ","), strings.Join(new.Eff.OIDCScopes, ","))
+	// Just-in-time provisioning (add-oidc-jit-provisioning, D4): one line
+	// per key, so an import that turns the map on shows its diff line.
+	cmp("auth.oidc_auto_create_users", fmt.Sprint(old.Eff.OIDCAutoCreateUsers), fmt.Sprint(new.Eff.OIDCAutoCreateUsers))
+	cmp("auth.oidc_roles_claim", old.Eff.OIDCRolesClaim, new.Eff.OIDCRolesClaim)
+	cmp("auth.oidc_org_role_map", old.Eff.OIDCOrgRoleMap, new.Eff.OIDCOrgRoleMap)
+	cmp("auth.oidc_default_role", old.Eff.OIDCDefaultRole, new.Eff.OIDCDefaultRole)
+	cmp("auth.oidc_require_claim", old.Eff.OIDCRequireClaim, new.Eff.OIDCRequireClaim)
+	cmp("auth.oidc_takeover_existing", fmt.Sprint(old.Eff.OIDCTakeoverExisting), fmt.Sprint(new.Eff.OIDCTakeoverExisting))
 	cmp("auth.mcp_oidc_issuer_url", old.Eff.MCPOIDCIssuerURL, new.Eff.MCPOIDCIssuerURL)
 	cmp("auth.mcp_oidc_audience", old.Eff.MCPOIDCAudience, new.Eff.MCPOIDCAudience)
 	cmp("auth.mcp_oidc_client_id", old.Eff.MCPOIDCClientID, new.Eff.MCPOIDCClientID)
@@ -373,12 +381,34 @@ func ExportTOML(c *Config) []byte {
 		line("oidc_client_id = %s", tomlQuote(c.OIDCClientID))
 		line("oidc_scopes = %s", tomlArray(c.OIDCScopes))
 		line("oidc_allow_missing_email_verified = %t", c.OIDCAllowMissingEmailVerified)
+		// Just-in-time provisioning (add-oidc-jit-provisioning, the export
+		// law per surface): the two flags and the default role with their
+		// defaults under a configured pair; the claim, the map and the
+		// required value only when set (never an empty boot value).
+		line("oidc_auto_create_users = %t", c.OIDCAutoCreateUsers)
+		line("oidc_default_role = %s", tomlQuote(c.OIDCDefaultRole))
+		line("oidc_takeover_existing = %t", c.OIDCTakeoverExisting)
+		if c.OIDCRolesClaim != "" {
+			line("oidc_roles_claim = %s", tomlQuote(c.OIDCRolesClaim))
+		}
+		if c.OIDCOrgRoleMap != "" {
+			line("oidc_org_role_map = %s", tomlQuote(c.OIDCOrgRoleMap))
+		}
+		if c.OIDCRequireClaim != "" {
+			line("oidc_require_claim = %s", tomlQuote(c.OIDCRequireClaim))
+		}
 	} else {
 		line("# OIDC single sign-on is OFF. To turn it on:")
 		line("# oidc_issuer_url = \"https://sso.example.com\"  # env TESTORAMA_OIDC_ISSUER_URL")
 		line("# oidc_client_id = \"testorama\"  # env TESTORAMA_OIDC_CLIENT_ID")
 		line("# oidc_scopes = [\"openid\", \"profile\", \"email\"]  # env TESTORAMA_OIDC_SCOPES (comma-separated)")
 		line("# oidc_allow_missing_email_verified = false  # env TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED (only for issuers omitting the claim)")
+		line("# oidc_auto_create_users = false  # env TESTORAMA_OIDC_AUTO_CREATE_USERS (create the account at a subject's first sign-in)")
+		line("# oidc_default_role = \"viewer\"  # env TESTORAMA_OIDC_DEFAULT_ROLE")
+		line("# oidc_roles_claim = \"groups\"  # env TESTORAMA_OIDC_ROLES_CLAIM (the userinfo claim holding roles or groups)")
+		line("# oidc_org_role_map = \"platform-admin=owner,team-*-dev=developer\"  # env TESTORAMA_OIDC_ORG_ROLE_MAP (first match wins; setting it turns the role sync on)")
+		line("# oidc_require_claim = \"testorama-users\"  # env TESTORAMA_OIDC_REQUIRE_CLAIM (only subjects holding this value may sign in)")
+		line("# oidc_takeover_existing = false  # env TESTORAMA_OIDC_TAKEOVER_EXISTING (apply the role map to accounts that predate it)")
 	}
 	// OIDC resource server (add-mcp-remote slice 2): same on/off export
 	// law — empty boot values export as comments, never as empty
@@ -491,6 +521,12 @@ func ExportEnv(c *Config) []byte {
 		{"TESTORAMA_OIDC_CLIENT_ID", c.OIDCClientID},
 		{"TESTORAMA_OIDC_SCOPES", strings.Join(c.OIDCScopes, ",")},
 		{"TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED", strconv.FormatBool(c.OIDCAllowMissingEmailVerified)},
+		{"TESTORAMA_OIDC_AUTO_CREATE_USERS", strconv.FormatBool(c.OIDCAutoCreateUsers)},
+		{"TESTORAMA_OIDC_ROLES_CLAIM", c.OIDCRolesClaim},
+		{"TESTORAMA_OIDC_ORG_ROLE_MAP", c.OIDCOrgRoleMap},
+		{"TESTORAMA_OIDC_DEFAULT_ROLE", c.OIDCDefaultRole},
+		{"TESTORAMA_OIDC_REQUIRE_CLAIM", c.OIDCRequireClaim},
+		{"TESTORAMA_OIDC_TAKEOVER_EXISTING", strconv.FormatBool(c.OIDCTakeoverExisting)},
 		{"TESTORAMA_AUTO_CREATE_PROJECTS", strconv.FormatBool(c.AutoCreateProjects)},
 		{"TESTORAMA_HEARTBEAT_TIMEOUT", c.HeartbeatTimeout.String()},
 		{"TESTORAMA_SWEEP_INTERVAL", c.SweepInterval.String()},
@@ -551,8 +587,23 @@ func oidcJSON(c *Config) any {
 	if !c.OIDCConfigured() {
 		return nil
 	}
-	return map[string]any{"issuer_url": c.OIDCIssuerURL, "client_id": c.OIDCClientID,
-		"scopes": c.OIDCScopes, "allow_missing_email_verified": c.OIDCAllowMissingEmailVerified}
+	m := map[string]any{"issuer_url": c.OIDCIssuerURL, "client_id": c.OIDCClientID,
+		"scopes": c.OIDCScopes, "allow_missing_email_verified": c.OIDCAllowMissingEmailVerified,
+		// The export law per surface (add-oidc-jit-provisioning, D4): the
+		// two flags and the default role always under a configured pair;
+		// the three optional keys only when set.
+		"auto_create_users": c.OIDCAutoCreateUsers, "default_role": c.OIDCDefaultRole,
+		"takeover_existing": c.OIDCTakeoverExisting}
+	if c.OIDCRolesClaim != "" {
+		m["roles_claim"] = c.OIDCRolesClaim
+	}
+	if c.OIDCOrgRoleMap != "" {
+		m["org_role_map"] = c.OIDCOrgRoleMap
+	}
+	if c.OIDCRequireClaim != "" {
+		m["require_claim"] = c.OIDCRequireClaim
+	}
+	return m
 }
 
 // mcpOIDCJSON renders the OIDC resource-server sub-object for
