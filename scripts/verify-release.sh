@@ -188,7 +188,7 @@ after-publish)
     [ "$code" = 200 ] || fail "reading release $rid answered HTTP $code"
 
     # (2) the eleven names as a set; (3) no empty asset.
-    python3 - "$work/release.json" > "$work/assets.tsv" <<'PY' || fail "release $RID is not a release object"
+    python3 - "$work/release.json" > "$work/assets.tsv" <<'PY' || fail "release $rid is not a release object"
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as fh:
     rel = json.load(fh)
@@ -199,7 +199,7 @@ for a in rel["assets"]:
 PY
     cut -f1 "$work/assets.tsv" | sort > "$work/have.txt"
     expected_names | sort > "$work/want.txt"
-    if ! diff -u "$work/want.txt" "$work/have.txt" > "$work/assets.diff"; then
+    if ! diff -u --label want --label have "$work/want.txt" "$work/have.txt" > "$work/assets.diff"; then
         fail "the assets of ${TAG} are not the eleven goreleaser builds — want (+ is the release):$(sed 's/^/ /' "$work/assets.diff" | tr '\n' ' ')"
     fi
     empty="$(awk -F'\t' '$2 <= 0 {print $1}' "$work/assets.tsv" | tr '\n' ' ')"
@@ -213,7 +213,7 @@ PY
     [ "$code" = 200 ] || fail "reading checksums.txt (asset $cid) answered HTTP $code"
     awk '{print $NF}' "$work/checksums.txt" | sed 's/^\*//' | sort > "$work/checksums-names.txt"
     grep -v '^checksums.txt$' "$work/want.txt" > "$work/ten.txt"
-    if ! diff -u "$work/ten.txt" "$work/checksums-names.txt" > "$work/checksums.diff"; then
+    if ! diff -u --label want --label have "$work/ten.txt" "$work/checksums-names.txt" > "$work/checksums.diff"; then
         fail "checksums.txt does not name exactly the ten archives — want (- is checksums.txt):$(sed 's/^/ /' "$work/checksums.diff" | tr '\n' ' ')"
     fi
 
