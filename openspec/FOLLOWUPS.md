@@ -40190,3 +40190,14 @@ the strict docs build green after the folds; PR #41 \"Fix the docs the alpha.3 r
 the workflow's per-tag concurrency; three notes left for the code review); the spec COMMITTED with `main` merged in
 (`190b2bc84cfb91b7b67d18f558b2ca9b0d4bb92c`); THE IMPLEMENTATION open with its author, ordered after PR #39, #40 and #41. THREE PULL
 REQUESTS open (#39, #40, #41), each on its own checks; one lane running.
+
+## Beat (23:00, Dec 18): LANDED: `add-ci-pg-s3-e2e` AS PR #39, merge commit `8c448f06` (the train's third landing; its cells green ON THE MERGE COMMIT, the end-to-end script among them); PR #40's RED IS A RUNNER's (the download of `just` timed out: rerun, never a fix)
+
+THE MERGE of PR #39: every workflow's latest run green on the head `30600127`. THE COMMITTED-TREE CHECK on a clone at `8c448f06`: the
+skip guard's pin ok; the Garage conformance suite ok; THE END-TO-END SCRIPT run by the master against the binary built from the
+merge commit: rc 0, zero `panic serving` lines, no listener left on the band, no container left. `main` NOW CARRIES: the end-to-end
+job on every pull request and push to `main`; the positive skip guard on the Go legs of both workflows; the S3 suite on Garage; the
+pinned actionlint step (actionlint's own checks, the integrations off). THE CI LANE archived (A7: its change landed). PR #40 (single
+sign-on): its `ci` failed in ONE job, `go race server (4/4)`, at the step "Install just": `curl: (28) Connection timed out after 300
+seconds`: the runner-side class the ledger knows (a rerun of the failed jobs, never a repository fix): the rerun queued (attempt 2).
+PR #41 (the docs micro) on its checks. THE RELEASE-ASSETS implementation running (it merges `main` once #40 and #41 land).
