@@ -40155,3 +40155,18 @@ report in any touched file. THE MASTER's COMMIT (eighteen files; no Go, no migra
 product pixel, the code review alone under A18), pushed; THE CODE REVIEW open on GLM-5.4 with the truth of every page against the
 tree as its heart. LANES: three running (the single sign-on's round 2, the release-assets round 2, this review); PR #39 on its own
 checks.
+
+## Beat (22:26, Dec 18): THE SINGLE SIGN-ON CHANGE APPROVED (code review round 2: APPROVED-WITH-FOLDS; the one comment fold applied); PR #40 OPENED
+
+THE RECORD `code-review-add-oidc-jit-provisioning.round2-prereview-glm53.md` (tip `e0646d9c`): D1 CURED, the seam diffed by the
+reviewer byte for byte against `main`'s own body (fifty-three lines, the raw-string bytes included), the clause gone, the new pin
+green and its red control red at the lane's exact message; F1 CURED (both doc folds verbatim); N1 ADDRESSED AS RULED (the pin run, read
+and BITE-PROVEN: mutated into the ruled-out fail-closed shape it reds at the gate assertion); N2 queued; M12e, M12c and M12d red
+again; every gate green (the auth package whole under the race detector at 372 s; the server's 25 OIDC pins; the design at exactly
+400 lines; no pixel). ONE FOLD F2, applied by the master: the fallback pin's function comment qualified as its body already was (a
+gate that fails open OR CLOSED at a map it cannot read); the pin green after; gofmt clean. THE TIP
+`cd474c714bbdc5e10f189a5cb24da1a1667de3ef`; PR #40 \"Create accounts at first single sign-on with the org role from the identity
+provider's groups\" opened with `type:feature` and `BUILD:docker`, mergeable. THE MASTER's FOUR DEFAULTS stand in the pull request's
+body for the owner to overrule: the sticky hand; the log-only take-over of existing accounts; no session revocation by the gate; an
+absent claim changes nothing. LANES: two running (the release-assets round 2, the docs micro's code review); PR #39 and PR #40 on
+their own checks.
