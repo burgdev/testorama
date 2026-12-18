@@ -6,15 +6,20 @@ served by a build of `main` `cb1906d0` on the private port 8962, the
 candidate swapped into the SAME boot slot by response rewriting (its style
 after the loader's style element, its closed dialog and its script right
 after the guard's, under the shell's own nonce), the document's order
-untouched. Evidence: `/home/tobias/.tmp-ci/trace-notice-spec-logs/`
+untouched; re-measured after round 1's fix pass (the focus rule reversed,
+the no-download state, the command named in the description: the candidate
+of `60-fixpass-probe.out`). Evidence: `/home/tobias/.tmp-ci/trace-notice-spec-logs/`
 (`30-vendored-modal-probe.out`, `41-notice-probe.out`, `44-misc-probe.out`,
 `45-page-events-probe.out`, `46-pair-diff.out`, `47-idle-views.out`,
-`50-mutants-probe.out`, `51-token-sync.out`, `48-contrast-probe.out`;
-the candidate itself: `40-notice-candidate.css.txt` (md5 `1d7eddb4…`),
-`40-notice-candidate.dialog.html` (`c62152d8…`),
-`40-notice-candidate.js` (`0c1ade63…`), the three under `40-candidate.md5`).
-Nothing left the box: every request was routed, the host stubbed. Firefox and Safari were not measured (their engines are
-not installed on this box).
+`48-contrast-probe.out`, `50-mutants-probe.out`, `51-token-sync.out`,
+`60-fixpass-probe.out`); the candidate itself:
+`40-notice-candidate.css.txt` (md5 `449dbb24…`),
+`40-notice-candidate.dialog.html` (`9ec8e41a…`),
+`40-notice-candidate.js` (`cd478019…`), the three under
+`40-candidate.md5`; round 1's bytes are kept beside them under
+`round1-candidate/`. Nothing left the box: every request was routed, the
+host stubbed. Firefox and Safari were not measured (their engines are not
+installed on this box).
 
 ## 1. The vendored modal as it is today (3.34.1)
 
@@ -83,7 +88,12 @@ the served shell):
 - the buttons: "Download trace" (primary), "Close"
 
 Sentence case, no em dash, "Testorama" with its capital; it never reads
-popup, retry, blocked or allow (a regular expression in the Go pin).
+popup, retry, blocked, allow or the host's name (a case-insensitive search
+in the Go pin, over the `<dialog>` element's markup alone — never the whole
+shell, where the script's own selector and the style's comment necessarily
+contain "blocked"). The dialog is named by its title and described by its
+text AND its command (`aria-describedby` names both; the command is the
+part a reader acts on). THE NO-DOWNLOAD STATE has its own copy (§5).
 
 ## 3. The placement: D7, three parts of ours in the shell
 
@@ -134,9 +144,13 @@ The hooks are the package's own TEST IDS, not its CSS-module class names:
 builds — the brand binding's own comment says so and selects
 `[class*='styles_…']` for that reason — while a test id is the package's
 contract with its own tests and with the standing cell, which already
-pins `pw-trace-popup-blocked`. All three hooks (`attachment-modal`,
-`pw-trace-popup-blocked`, `attachment-download-button`) are pinned against
-the vendored bytes (P19): a re-vendor that drops one reds there, never
+pins `pw-trace-popup-blocked`. The four hooks the notice reads
+(`attachment-modal`, `pw-trace-popup-blocked`, `attachment-download-button`,
+`test-result-attachment` — the row the download is found in) are in the
+vendored entry bundle, EACH AS ITS OWN ATTRIBUTE (`"data-testid":"<id>"`,
+never a substring: `attachment-modal-preview-toggle` and
+`test-result-attachment-header` would satisfy one) and pinned against the
+vendored bytes (P19): a re-vendor that drops one reds there, never
 silently. IF THE DIALOG DISAPPEARS at a re-vendor, the notice never shows
 and the vendored dialog shows as today — the safe degradation.
 
@@ -145,11 +159,13 @@ overlay the blocked dialog sits in (`blocked.closest('[data-testid=
 "attachment-modal"]')`) gets an inline `display: none`. The callback is a
 microtask of the task that inserted the overlay, so no frame ever shows
 it (measured: at the first animation frame after the insertion the
-overlay reads `display: none`). Out of the paint, it is out of the
-accessibility tree too (measured: the CDP tree carries neither the
-overlay's node nor the blocked dialog's). The viewer's code never writes
-that element's `style` (no style prop on it), so nothing fights the
-inline rule. "OURS ABOVE THEIRS, BOTH SHOWN" is ruled out: under our
+overlay reads `display: none`; by a compositor screencast, light and dark:
+0 of 13 post-click frames carry the overlay, where a hide two frames late
+shows it for one frame (`trace-notice-review1-logs/30-classify.out`)).
+Out of the paint, it is out of the accessibility tree too (measured: the
+CDP tree carries neither the overlay's node nor the blocked dialog's).
+The viewer's code never writes that element's `style` (no style prop on
+it), so nothing fights the inline rule. "OURS ABOVE THEIRS, BOTH SHOWN" is ruled out: under our
 backdrop the reader would still read "Allow popups and retry" through the
 scrim, and the Retry loop would stay one click away.
 
@@ -167,12 +183,12 @@ by ITS OWN key listener before our exit begins; both engines, one key.
 
 ```html
 <dialog class="tor-trace-notice" id="tor-trace-notice" role="alertdialog" aria-modal="true"
-        aria-labelledby="tor-trace-notice-title" aria-describedby="tor-trace-notice-text"
+        aria-labelledby="tor-trace-notice-title" aria-describedby="tor-trace-notice-text tor-trace-notice-cmd"
         data-testid="tor-trace-notice">
-  <h2 class="tor-trace-notice-title" id="tor-trace-notice-title">This trace stays on the instance</h2>
+  <h2 class="tor-trace-notice-title" id="tor-trace-notice-title"><span data-notice-copy="title">This trace stays on the instance</span><span data-notice-copy="missed-title">This trace is no longer on the instance</span></h2>
   <div class="tor-trace-notice-body">
-    <p class="tor-trace-notice-text" id="tor-trace-notice-text">…the text of §2…</p>
-    <code class="tor-trace-notice-cmd">npx playwright show-trace &lt;file&gt;</code>
+    <p class="tor-trace-notice-text" id="tor-trace-notice-text"><span data-notice-copy="text">…the text of §2…</span><span data-notice-copy="missed-text">The attachment was pruned from this instance by retention, so there is no file to download or open.</span></p>
+    <code class="tor-trace-notice-cmd" id="tor-trace-notice-cmd">npx playwright show-trace &lt;file&gt;</code>
   </div>
   <div class="tor-trace-notice-actions">
     <button type="button" class="tor-trace-notice-btn tor-trace-notice-btn-download" data-notice="download">Download trace</button>
@@ -181,10 +197,16 @@ by ITS OWN key listener before our exit begins; both engines, one key.
 </dialog>
 ```
 
+Both copies live in the markup, so the Go wording law reads them both; a
+class on the dialog (`is-missed`, set by the script) hides the one that
+does not apply and the command with it.
+
 THE ROLE IS `alertdialog`, ruled. The notice interrupts (the reader's
-action produced no result), carries a control that takes the focus, and
-replaces a modal the viewer itself made: `role="status"` suits a live
-region that neither blocks nor takes focus, a toast's grammar — the house
+action produced no result), carries a control that takes the focus, is
+described by its text and its command (the text alone in the no-download
+state), and replaces a modal the viewer itself made: `role="status"`
+suits a live region that neither blocks nor takes focus, a toast's
+grammar — the house
 has no toast pattern and the action's response is a dialog in the oracle
 (parity kept: the reader's grammar unchanged, the message replaced).
 
@@ -194,15 +216,35 @@ no download is offered (the primary is `hidden` then, so the steps skip
 it). The footer's order IS the focus order (M13, reversed, reds P14). On
 close the platform's own steps return the focus to the element focused
 when the dialog opened; the script also returns it explicitly to the
-trigger — the element focused at the show, else the last pressed button,
-remembered by a capture-phase click record — because a browser that
-focuses no button on a click (Safari) leaves the document focused: a
-synthetic click stands for it in the cell (M14 reds that leg and survives
-a real click's, where the platform returns the focus alone). Tab stays
-in the notice (the rest of the document is inert under a modal dialog);
+trigger — the last pressed button, remembered by the capture-phase click
+record, which the raising press has always set (the observer's callback
+runs in that press's own task), else the element focused at the show —
+because a browser that focuses no button on a click leaves the focus where
+it was: on the document, or on another control (a field, a tab), and that
+stale element is not the action. (The first draft preferred the focused
+element and, reproduced in Chromium by the review — the Attachments tab
+focused, a synthetic click, Escape — returned the focus to the tab:
+`trace-notice-review1-logs/32-focus-and-cost-probe.out`, A3 and A4.) A
+synthetic click stands for that browser in the cell, once with the
+document focused and once with another control focused; M14 reds those
+legs and survives a real click's, where the platform returns the focus
+alone. Tab stays in the notice (the rest of the document is inert under a
+modal dialog);
 past the last control the focus passes to the browser's own UI and comes
 back on the next Tab (measured: Download, Close, the browser UI,
 Download) — the house's own containment, inert without a trap.
+
+THE NO-DOWNLOAD STATE. A missed trace attachment reaches the notice like
+any other; there the title reads "This trace is no longer on the
+instance", the text "The attachment was pruned from this instance by
+retention, so there is no file to download or open.", the command and the
+primary are hidden, Close alone holds the focus, and the description names
+the text alone. The state is the vendored row's own to tell: at 3.34.1 its
+download action is disabled for a missed attachment (`isDisabled:
+link.missed`) and the row carries its "missed" word; the script reads the
+disabled action and sets `is-missed`, whose rules hide the standing copy
+and the command and whose `aria-describedby` drops the command's id
+(M12b: the standing copy shown for a missed row reds P13).
 
 THE THREE CLOSES. Escape (the dialog's native `cancel`), the Close button
 and a tap on the backdrop (the dialog's own click, its backdrop being the
@@ -241,7 +283,10 @@ Measured through a canvas, composited over the surfaces each sits on
 
 The width is `calc(100vw - 48px)` capped at 480 (342 by 269 at 390, 480
 by 226 at 1440), centred by the UA's fixed positioning; no width media
-query exists in the style (L8), and the pointer query is not one.
+query exists in the style (L8), and the pointer query is not one. THE BAR
+CARRIES NO ×: Close is already a footer verb (the house's grammar where a
+dialog's only exit is one: `DetectorActivateDialog`'s "Close"); nothing
+else of the panel's treatment changes.
 
 ## 7. The laws: met in the mount, or waived with the reason
 
@@ -249,53 +294,62 @@ The design-system ratchet reads `web/src`; the notice lives in Go bytes
 and the mount's document, where no `ui/` primitive exists. By their
 letter, met: L6 (no em dash in the copy), L8 (no width line), L10 (every
 duration and curve from a token), L11 (transform and opacity only), L13
-(weights 400 to 600, no letter-spacing), L14 (the ring is the global
-rule's own declaration, none of its own), L17's containment (inert by the
+(weights 400 to 600, no letter-spacing), L17's containment (inert by the
 modal dialog; no trap), L18 (no native confirm), L19 (nothing in the
 URL), L21 to L23 (secondary text at 6.92:1 on its fill, no text opacity,
-no hex fallback in a `var()`). Waived, with the reason: L1 to L5, L7, L9
-and L20 (the id, clipboard, tier, popover-engine, inventory and chrome
-laws bind `.vue` files and the SPA's chrome; the mount has neither); L12
-(the one keyframe set lives in `base.css`, which the mount does not load —
-the notice's two keyframes are its own, named `tor-trace-notice-*`);
-L15 and L16 (one key owner, one modal engine: the mount has no layer
-stack and no Naive; the notice adds no keydown listener at all — the
-platform's `cancel` is its Escape — and the platform's modal `<dialog>`
-is its engine, the same containment the stack builds with `inert`); the
+no hex fallback in a `var()`), L37 (the filled primary wears the halo
+ring, never an inset one). Waived, with the reason: L1 to L5, L7, L9 and
+L20 (the id, clipboard, tier, popover-engine, inventory and chrome laws
+bind `.vue` files and the SPA's chrome; the mount has neither); L12 (the
+one keyframe set lives in `base.css`, which the mount does not load — the
+notice's two keyframes are its own, named `tor-trace-notice-*`); L14 (the
+mount loads no `base.css`; the notice carries the global rule's own two
+declarations — `outline: var(--tor-focus-width) solid
+var(--color-focus-ring); outline-offset: var(--tor-focus-offset)` and the
+forced-colors `2px Highlight` fallback — copied, inventing none); L15 and
+L16 (one key owner, one modal engine: the mount has no layer stack and no
+Naive; the notice adds no keydown listener at all — the platform's
+`cancel` is its Escape — and the platform's modal `<dialog>` is its
+engine, the same containment the stack builds with `inert`); the
 capture-phase click record, which is a memo and not an outside-click
 engine (L4). The copy laws, the a11y floors and the motion chapter bind
 by hard rule 8 and are met (§5, §6).
 
 ## 8. The pins and their mutants, measured
 
-Each mutant ALONE in the candidate on the vendored mount
+Each mutant ALONE in the fix pass's candidate on the vendored mount
 (`50-mutants-probe.out`; PASS = the pin holds, RED = caught; the wording
-leg reads the dialog's whole text). `R` is RED:
+leg reads the dialog's whole text; the missed legs run on a run whose
+trace blob was moved away, a real missed attachment). `R` is RED; a row
+that names several closes reads R when any of them does:
 
-| the leg | cand. | M10 | M11 | M12 | M13 | M13b | M14 | M15 | M15b | M16 | M16b | M17 | M18a | M18b | M18c |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| P13 the notice open, the vendored overlay hidden | pass | R | R | pass | pass | pass | pass | pass | pass | pass | R | pass | pass | pass | pass |
-| P13 the wording | pass | R | pass | R | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| P14 the primary focused at open | pass | R | pass | pass | R | R | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| P14 Escape closes, the focus back (a real click) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| P15 after Escape: no vendored overlay, unlocked (the viewer's key path) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| P15 after the Close button: the same (our close path) | pass | R | pass | pass | pass | pass | pass | R | R | R | pass | pass | pass | pass | pass |
-| P14 a click that focuses nothing: the notice shows | pass | R | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| P14 ... and Escape returns the focus to the action | pass | — | pass | pass | pass | R | R | pass | pass | pass | R | pass | pass | pass | pass |
-| P16 another attachment's vendored modal untouched, no notice | pass | pass | pass | pass | pass | pass | pass | pass | pass | R | pass | pass | pass | pass | pass |
-| P16 a script's refused opens raise no notice | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | R | pass | pass | pass | pass |
-| P17 "Download trace" offered, and it starts the download | pass | R | pass | pass | pass | R | pass | pass | pass | pass | pass | pass | pass | pass | pass |
-| P17 Escape, Close and the backdrop start no download | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | R | pass | pass | pass |
-| P18a the keyboard ring | pass | R | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | R | pass | pass |
-| P18b reduced motion: 80ms, no scale, no shift | pass | R | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | R | pass |
-| P18c dark: the surface and the primary read the binding | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | R |
+| the leg | cand. | M10 | M11 | M12 | M12b | M13 | M13b | M14 | M15 | M15b | M16 | M16b | M17 | M18a | M18b | M18c |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| P13 the notice open, the vendored overlay hidden | pass | R | R | pass | pass | pass | pass | pass | pass | pass | pass | R | pass | pass | pass | pass |
+| P13 the wording | pass | pass | pass | R | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| P13 a MISSED trace: the no-download copy, the command and the primary hidden, Close focused, the text alone | pass | R | pass | pass | R | pass | R | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| P14 the primary focused at open | pass | R | pass | pass | pass | R | R | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| P14 Escape closes, the focus back (a real click) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| P15 after Escape: no vendored overlay, unlocked (the viewer's key path) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| P15 after the Close button: the same (our close path) | pass | R | pass | pass | pass | pass | pass | pass | R | R | R | pass | pass | pass | pass | pass |
+| P14 a click that moves no focus, the DOCUMENT focused: shown, the primary focused, Escape returns the focus | pass | R | pass | pass | pass | R | R | R | pass | pass | pass | pass | pass | pass | pass | pass |
+| P14 ... ANOTHER CONTROL focused: shown, the primary focused, Escape and Close return the focus, never to that control | pass | R | pass | pass | pass | R | R | R | pass | pass | pass | pass | pass | pass | pass | pass |
+| P16 another attachment's vendored modal untouched, no notice | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | R | pass | pass | pass | pass | pass |
+| P16 a script's refused opens raise no notice | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | R | pass | pass | pass | pass |
+| P17 "Download trace" offered, and it starts the download | pass | R | pass | pass | pass | pass | R | pass | pass | pass | pass | pass | pass | pass | pass | pass |
+| P17 Escape, Close and the backdrop start no download | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | R | pass | pass | pass |
+| P18a the keyboard ring | pass | R | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | R | pass | pass |
+| P18b reduced motion: 80ms, no scale, no shift | pass | R | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | R | pass |
+| P18c dark: the surface and the primary read the binding | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | R |
 
-Every mutant is caught by the pin the proposal names for it. Three legs
-are caught by more than their own (M16 at P15's Close-button leg, M16b at
-P13 and P14's return, M10 wherever a notice must show): a mutant that reds
-elsewhere harms nothing. M14 and M15 survive the legs the platform or the
-viewer's own key path already answer and are caught by the legs that exist
-for them (§5, §4). A dash is a leg an earlier red made unreachable.
+Every mutant is caught by the pin the proposal names for it: M14 and
+M15 survive only the legs the platform or the viewer's own key path
+already answer (rows five and six) and are caught by the legs that exist
+for them (rows seven to nine); M13b by rows three, four, eight, nine and
+twelve; M12b by row three. A mutant that reds elsewhere harms nothing
+(M10 wherever a notice must show, M16 at the Close-button row, M16b at
+the first row, where its hook shows the notice before the vendored dialog
+renders).
 
 ## 9. The zone
 
@@ -304,16 +358,19 @@ writes, the shell comment's seventh deviation); `internal/reports/
 shell_mirror_test.go` (D7's three strips, REQUIRED PRESENT) and the new
 Go pins beside `shell_open_guard_test.go`; `internal/server/
 it_reports_test.go` and `internal/offline/export_test.go` (the nonce and
-script counts, the export's three parts); `web/tests/journey/
+script counts, the export's three parts); `internal/server/
+routes_reports.go` (`serveShell`'s one comment line, "four of them"
+becoming five — the comment alone, the header byte-identical); `web/tests/journey/
 awesome-trace-opener.e2e.ts` (the standing cell's moved block, the new
 cell `trace-blocked-notice`, the fixture's two attachments, the header's
 mutant list); `internal/reports/vendor/awesome/VENDORED.md` (D7, D3's
 count, the re-vendor recipe's "seven deviations"); `docs-site/docs/guides/
 testruns.md` (the one sentence). OUT OF THE ZONE: `openGuardBody` and its
-comment (byte for byte), `routes_reports.go` (the CSP is untouched), the
-vendored bytes, `web/src` (an empty diff), `brand.css` (the notice reads
-it and adds nothing to it), `tokens.css` (a mask token is queued), the
-two other standing cells' bodies.
+comment (byte for byte), the CSP itself (`routes_reports.go` is in the
+zone for its one comment line alone), the vendored bytes, `web/src` (an
+empty diff), `brand.css` (the notice reads it and adds nothing to it),
+`tokens.css` (a mask token is queued), the two other standing cells'
+bodies.
 
 ## 10. The evidence the UI review reads
 
@@ -328,6 +385,12 @@ two other standing cells' bodies.
   and an image attachment, untouched.
 - `41-rm-notice-dark-1440.png` under `prefers-reduced-motion: reduce`;
   `44-coarse-hastouch-390.png` with a coarse pointer.
+- The fix pass's reads: `60-fixpass-probe.out` (the focus return from a
+  click that moves no focus, with the document and with another control
+  focused; the description naming the command; the no-download state on a
+  missed trace: `60-missed-notice-{light,dark}-{1440,390}.png`,
+  `60-missed-row-*.png`, `60-standing-light-1440.png`), the review's own
+  (`trace-notice-review1-logs/`: the screencast, the focus reproduction).
 - The computed reads: `41-notice-probe.out` (the surfaces, the ring, the
   Tab walk, the accessibility tree, axe, the durations),
   `48-contrast-probe.out` (the pairs of §6), `44-misc-probe.out` (the

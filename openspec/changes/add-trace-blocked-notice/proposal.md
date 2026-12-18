@@ -49,8 +49,9 @@ the way out.
   `<script src>`. The script carries the nonce where the shell carries one
   (D3: five inline scripts where there were four) and is bare in the
   offline export's `index.html`, as the guard is. A modal `<dialog>` with
-  `role="alertdialog"`, named by its title and described by its text: in
-  the top layer, above whatever the viewer stacks (design §3, §5).
+  `role="alertdialog"`, named by its title and described by its text and
+  its command: in the top layer, above whatever the viewer stacks (design
+  §3, §5).
 - **THE TRIGGER IS THE VIEWER'S OWN DIALOG.** The notice shows exactly when
   the vendored `pw-trace-popup-blocked` dialog enters the mount's DOM (a
   `MutationObserver`; hidden before the first paint, measured). The viewer
@@ -71,9 +72,15 @@ the way out.
   hosted Playwright trace viewer. To view the trace, download the file,
   then open it with Playwright's trace viewer:"; the command
   `npx playwright show-trace <file>`; two buttons, "Download trace" (the
-  row's own download action, the one P11 pins) and "Close". THE WAY OUT,
-  AS READ (design §2): the action fetches the attachment from the mount as
-  a blob and would post that blob to the hosted viewer; the row's download
+  row's own download action, the one P11 pins) and "Close". For a MISSED
+  trace attachment (its blob pruned) the vendored row keeps the action and
+  disables its download, and the notice carries its own copy: the title
+  "This trace is no longer on the instance", the text "The attachment was
+  pruned from this instance by retention, so there is no file to download
+  or open.", the command and the primary hidden, Close alone holding the
+  focus (design §5). THE WAY OUT, AS READ (design §2): the action fetches
+  the attachment from the mount as a blob and would post that blob to the
+  hosted viewer; the row's download
   action fetches the SAME bytes and saves the file; Playwright's own
   documentation opens a saved trace with `npx playwright show-trace
   path/to/trace.zip`. The notice names the local road alone, never the
@@ -128,13 +135,13 @@ join the standing ones.
 
 | # | the pin | where | reds when |
 |---|---|---|---|
-| P13 | the notice on the refused action: the action clicked, the notice (`tor-trace-notice`) open and visible with its title, its text and its command; the vendored overlay in the DOM and not visible (an empty box), its advice readable nowhere; the zero-read as the standing cell reads it (no popup, no page, no request off the instance's origin) | the standing cell's moved block, the new cell `trace-blocked-notice` | no notice; the vendored overlay visible; a popup or a request |
-| P14 | focus moved and returned: on show the PRIMARY control holds focus ("Download trace"; "Close" where none is offered); Escape, the Close button and a backdrop tap close the notice and the focus is back on the action, the same element; after a click that focuses nothing (a synthetic click, the shape of a browser that focuses no button on a click) focus still lands in the notice and returns to the action; Tab never leaves the notice | the new cell | focus on the Close button at open; focus behind the open notice; focus on the document after the close; Tab reaching the page |
+| P13 | the notice on the refused action: the action clicked, the notice (`tor-trace-notice`) open and visible — a modal alert dialog named by its title and described by its text and its command — with its title, its text and its command; for a missed trace attachment (its file pruned; the fixture's third shape) the notice reads its no-download copy: the title "This trace is no longer on the instance", the text "The attachment was pruned from this instance by retention, so there is no file to download or open.", the command and the primary hidden, Close alone holding the focus, the description naming the text alone; the vendored overlay in the DOM and not visible (an empty box), its advice readable nowhere; the zero-read as the standing cell reads it (no popup, no page, no request off the instance's origin) | the standing cell's moved block, the new cell `trace-blocked-notice` | no notice; the vendored overlay visible; a popup or a request; the standing copy for a missed row |
+| P14 | focus moved and returned: on show the PRIMARY control holds focus ("Download trace"; "Close" where none is offered); Escape, the Close button and a backdrop tap close the notice and the focus is back on the action, the same element; after a click that moves no focus — a synthetic click, once with the document focused and once with another control focused — focus still lands in the notice and returns to the action, never to the control that held it; Tab never leaves the notice | the new cell | focus on the Close button at open; focus behind the open notice; focus on the document, or on the control that held it, after the close; Tab reaching the page |
 | P15 | the vendored modal closed with ours, the page unlocked: after the Close button and after the backdrop tap (our close path) no `attachment-modal` is in the mount and the scroll lock is released; after Escape the same (the viewer's own key path); the action refused again shows the notice again | the new cell | the vendored dialog back on the page after our close, or its lock held |
 | P16 | never on another action: the row's own download (P11), a text row's and an image row's own vendored modal (visible, untouched, closed by Escape as before), the issue link, a script's refused `window.open` (the empty destination and the host) and an Escape on the document raise no notice | the new cell (the fixture gains a text and an image attachment beside the trace) | a notice where no trace action was pressed |
 | P17 | the download by its button alone: "Download trace" starts the row's download (the event P11 reads) and returns focus; Escape, Close and the backdrop start none | the new cell | a download at a close that did not ask for one; no download offered where the row has one |
 | P18 | the house laws in the mount: opened from the keyboard, the focused control wears the ring (1px of `--color-focus-ring` at a 2px offset); under `prefers-reduced-motion: reduce` the entrance is 80ms and moves nothing (200ms, a 0.98 scale and a 4px rise otherwise); in the dark theme the surface and the primary read the binding's slots (`#212c2c`, `#1fa96c`) and the type is the binding's stack; every text pair at 4.5:1 or better; on a coarse pointer each button hits 44 tall; axe: zero violations on the notice; the accessibility tree carries ONE alert dialog, named and described, and no node of the vendored dialog | the new cell (Chromium; the coarse-pointer leg by `hasTouch`) | a missing ring; a moving entrance under the preference; a raw surface; a 28px hit; a second dialog in the tree |
-| P19 | the shell carries D7: `ShellHTML` writes the style, the closed dialog and the script — nonce'd where the shell carries a nonce, after the guard's script and before the bundle's tag, in the served mounts and in the export's `index.html`; the mirror comparison strips all three (REQUIRED PRESENT); the three hooks the notice reads (`attachment-modal`, `pw-trace-popup-blocked`, `attachment-download-button`) are in the vendored entry bundle; every `--tor-*` line of the notice's style is a declaration of `web/src/styles/tokens.css`; THE WORDING LAW on the served shell: the notice's text names the instance, the hosted viewer, the download and `show-trace`, and never reads popup, retry, blocked or allow | Go: `internal/reports` (the mirror, the sync, the wording, the hooks; names the implementer's), `internal/server`, `internal/offline` (the nonce count moves from four to five, the script tags from five to six) | a part missing, late or unnonce'd; a hook gone from a re-vendored bundle; a token line drifted; the advice written into the shell |
+| P19 | the shell carries D7: `ShellHTML` writes the style, the closed dialog and the script — nonce'd where the shell carries a nonce, after the guard's script and before the bundle's tag, in the served mounts and in the export's `index.html`; the mirror comparison strips all three (REQUIRED PRESENT); the four hooks the notice reads (`attachment-modal`, `pw-trace-popup-blocked`, `attachment-download-button`, `test-result-attachment` — the row the download is found in) are in the vendored entry bundle, each as its own attribute (`"data-testid":"<id>"`, never a substring: `attachment-modal-preview-toggle` and `test-result-attachment-header` would satisfy one); every `--tor-*` line of the notice's style is a declaration of `web/src/styles/tokens.css`; THE WORDING LAW on the `<dialog>` element's markup alone (its text names the instance, the hosted viewer, the download and `show-trace`; a case-insensitive search for popup, retry, blocked, allow and `trace.playwright.dev` finds nothing in it — never the whole shell) | Go: `internal/reports` (the mirror, the sync, the wording, the hooks; names the implementer's), `internal/server`, `internal/offline` (the nonce count moves from four to five, the script tags from five to six) | a part missing, late or unnonce'd; a hook gone from a re-vendored bundle or left a substring of another; a token line drifted; the advice written into the dialog's text |
 | the pairs | the idle mount pixel-identical (sixteen pairs, four views, both themes, 1440 and 390); the refused action before (the vendored dialog) and after (ours), both themes, 1440 and 390; the reduced-motion read | the lane's captures, read by the UI review | a pixel outside the notice |
 | P1, P2, P7 to P12 | standing; P10's dialog block moved as above; the two compare-page cells | the journey battery | as before |
 
@@ -147,9 +154,10 @@ mutants are read from the pins' letters.
 | M10 | the notice's script removed | P13, P14, P15, P17, P18: no notice, the vendored dialog visible |
 | M11 | the hide removed | P13: the vendored overlay visible behind the notice |
 | M12 | the vendored advice written as the notice's text | P13's wording leg and P19's wording law |
+| M12b | the standing copy shown for a missed row | P13: the no-download copy is not read |
 | M13 | the footer reversed (Close first) | P14: focus lands on the Close button |
-| M13b | the trigger memo removed (no capture-phase click record) | P14's synthetic-click leg (no focus return) and P17 (no download offered) |
-| M14 | the explicit focus return removed | P14's synthetic-click leg; it SURVIVES a real click's leg in Chromium, where the platform's own close steps return the focus — the leg exists for that reason |
+| M13b | the trigger memo removed (no capture-phase click record) | P14's synthetic-click legs (the click that moves no focus returns the focus nowhere) and P17 (no download offered) |
+| M14 | the explicit focus return removed | P14's synthetic-click legs (the focus is not returned on them); it SURVIVES a real click's leg in Chromium, where the platform's own close steps return the focus — those legs exist for that reason |
 | M15 | the vendored close removed (our close path no longer clicks the overlay) | P15's Close-button and backdrop legs; it survives Escape's, where the viewer's own key listener closes its modal |
 | M15b | the close and the un-hide removed | P15: the overlay hidden under a locked page |
 | M16 | the notice keyed on the viewer's modal, not on its blocked dialog | P16: a text attachment's own modal is answered by the notice |
@@ -160,7 +168,7 @@ mutants are read from the pins' letters.
 | M18c | a raw surface (`#ffffff` for the overlay slot) | P18: the dark surface is not the binding's |
 | M19 | a part of D7 dropped from the shell | P19: the mirror's REQUIRED PRESENT |
 | M20 | a token line edited in the notice's style | P19's sync |
-| M21 | "Allow popups" written into the shell | P19's wording law and P13 |
+| M21 | "Allow popups" written into the dialog's text | P19's wording law and P13 |
 
 The standing mutants M1 to M9c red where they red today.
 

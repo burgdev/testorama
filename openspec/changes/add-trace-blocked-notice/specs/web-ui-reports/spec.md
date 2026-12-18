@@ -30,9 +30,9 @@ every inline script; the `window.allure` shim omitted (no viewer bundle
 reads it); and a reduced-motion guard on the loader's spinner (the
 release's styles carry none; hard rule 8 binds the shell we serve); and a
 start-up guard before the bundle, the shell's own `window.open` and
-`document.open` wrapper by which the embedded report opens no popup. THE
-TRACE NOTICE RIDES BESIDE THE GUARD: its style, its closed dialog and its
-script are ours, never the release's.
+`document.open` wrapper by which the embedded report opens no popup; and the
+trace notice beside the guard, its style element, its closed dialog and its
+script, ours and never the release's.
 The shell's content-security policy admits what the release's own bytes need
 and nothing from the network. font-src admits data: fonts (the house
 baseline — the 3.34.1 build carries its fonts as data URIs, and a font is
@@ -74,10 +74,10 @@ Every other open, every link and every download of the viewer is untouched.
 The Playwright trace opener, which on a click would open
 `trace.playwright.dev` in a new window and hand it a trace attachment's
 blob, is refused by it. THE REFUSED ACTION SHALL SHOW A NOTICE OF
-TESTORAMA'S OWN, and never the viewer's advice: the notice states that the
-trace stays on the instance because the hosted viewer is not opened, names
-the alternative — download the attachment and open it with Playwright's
-trace viewer locally — and offers the row's own download; the viewer's
+TESTORAMA'S OWN, and never the viewer's advice. The notice states that the
+trace stays on the instance because the hosted viewer is not opened. It
+names the alternative, download the attachment and open it with Playwright's
+trace viewer locally, and offers the row's own download. The viewer's
 popup-blocked dialog, whose advice cannot succeed under the guard, is not
 shown while the notice is and is closed with it. The app shell keeps its
 own policy.
@@ -161,27 +161,41 @@ own policy.
 - **WHEN** a reader clicks the Playwright trace action of an attachment
   typed `application/vnd.allure.playwright-trace` in the Awesome mount
 - **THEN** the notice of Testorama's own shows: a modal alert dialog named
-  by its title "This trace stays on the instance" and described by its
-  text (Testorama keeps attachments on this instance and does not open the
-  hosted Playwright trace viewer; download the file and open it with
-  Playwright's trace viewer, `npx playwright show-trace <file>`), with a
-  "Download trace" button and a "Close" button; the vendored popup-blocked
-  dialog is in no reader's way, its overlay hidden before the first paint
-  and absent from the accessibility tree; the notice's primary control
-  holds the focus; Escape, the Close button and a tap on the backdrop each
-  close it and the focus is back on the action; the vendored dialog is gone
-  and the page's scroll is free; the action refused again shows the notice
-  again; with the notice's script removed no notice shows and the vendored
-  dialog is visible, with the hide removed the vendored overlay is visible
-  behind the notice, with the footer reversed the focus lands on the Close
-  button, and with the vendored close removed the vendored dialog is back
-  on the page after the notice closes (each red)
+  by its title "This trace stays on the instance" and described by its text
+  and its command (the text: Testorama keeps attachments on this instance
+  and does not open the hosted Playwright trace viewer; download the file
+  and open it with Playwright's trace viewer; the command:
+  `npx playwright show-trace <file>`), with a "Download trace" button and
+  a "Close" button; for a missed trace attachment (its file pruned) the
+  title reads "This trace is no longer on the instance", the text "The
+  attachment was pruned from this instance by retention, so there is no
+  file to download or open.", the command and the primary are hidden,
+  Close alone holds the focus, and the description names the text alone;
+  the vendored popup-blocked dialog is in no reader's way, its overlay
+  hidden before the first paint and absent from the accessibility tree;
+  the notice's primary control holds the focus; Escape, the Close button
+  and a tap on the backdrop each close it and the focus is back on the
+  action, the same element — after a click that moves no focus, once with
+  the document focused and once with another control focused, it still
+  lands in the notice at the show and comes back to the action, never to
+  the control that held it — and Tab never leaves the notice; the vendored
+  dialog is gone and the page's scroll is free; the action refused again
+  shows the notice again; with the notice's script removed no notice shows
+  and the vendored dialog is visible, with the hide removed the vendored
+  overlay is visible behind the notice, with the footer reversed the focus
+  lands on the Close button, with the standing copy shown for a missed row
+  the no-download copy is not read, with the trigger's memory removed the
+  click that moves no focus returns the focus nowhere, with the explicit
+  return removed it is not returned on that leg, and with the vendored
+  close removed the vendored dialog is back on the page after the notice
+  closes (each red)
 
 #### Scenario: The notice answers no other action
 - **WHEN** a reader uses the attachment row's own download action, expands
   a text attachment or an image attachment (the viewer's own attachment
-  modal opens), follows a result's issue link, or a script in the mount's
-  document calls a refused `window.open` (the empty destination, the host)
+  modal opens), follows a result's issue link, presses Escape on the
+  document with no notice open, or a script in the mount's document calls
+  a refused `window.open` (the empty destination, the host)
 - **THEN** no notice shows; the viewer's own attachment modal is visible
   and closes as before; the download starts and the link opens as before;
   with the notice keyed on the viewer's modal instead of its blocked
@@ -210,16 +224,20 @@ own policy.
 
 #### Scenario: The shell carries the notice, its tokens and its wording
 - **WHEN** the served shell and the export's `index.html` are read, the
-  vendored entry bundle is searched for the three hooks the notice reads
+  vendored entry bundle is searched for the four hooks the notice reads
   (`attachment-modal`, `pw-trace-popup-blocked`,
-  `attachment-download-button`), and the notice's style is compared with
-  `web/src/styles/tokens.css`
+  `attachment-download-button`, `test-result-attachment` — the row the
+  download is found in), each as its own attribute
+  (`"data-testid":"<id>"`, never a substring), the notice's style is
+  compared with `web/src/styles/tokens.css`, and the `<dialog>` element's
+  markup alone is searched
 - **THEN** the style element, the closed dialog and the nonce'd script are
-  there, the script after the guard's and before the bundle's; the three
+  there, the script after the guard's and before the bundle's; the four
   hooks are in the bundle; every `--tor-*` line of the notice's style is a
-  declaration of that file; the notice's text names the instance, the
-  hosted viewer, the download and `show-trace` and never reads popup,
-  retry, blocked or allow; with a part dropped the mirror comparison
-  fails, with a token line edited the sync fails, with the advice written
-  into the shell the wording fails, and at a re-vendor that drops a hook
-  the hook's search fails (each red)
+  declaration of that file; the `<dialog>`'s text names the instance, the
+  hosted viewer, the download and `show-trace`, and a case-insensitive
+  search for popup, retry, blocked, allow and `trace.playwright.dev` finds
+  nothing in it — never the whole shell; with a part dropped the mirror
+  comparison fails, with a token line edited the sync fails, with the
+  advice written into the dialog's text the wording fails, and at a
+  re-vendor that drops a hook the hook's search fails (each red)
