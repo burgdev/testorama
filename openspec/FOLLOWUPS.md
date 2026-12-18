@@ -39334,3 +39334,41 @@ THE TEST: the merge's own push (run `50146756136`): the cleanup, the upload, the
 green in six minutes; this run met no lag, so the wait's worth shows the day a listing is slow (the residual the review recorded: a
 wait that passes at once followed by "Found 0" would mean the two listings diverge: a new micro). The lanes `d6684299` and
 `f0beb01b` archived.
+
+## Beat (00:05, Dec 17): THE OWNER RULED (verbatim: the owner wrote "Merge 25" and "Do next what Opus recommends .."): THE UI BASE TO THE MAINLINE THROUGH THE PARKED CHANGE; OPUS's STANDING ITEMS OPENED
+
+THE OWNER's WORDS (Dec 17, verbatim): the owner wrote "Merge 25" and "Do next what Opus recommends ..". THE UI BASE: PR #25's diff is the
+parked change `update-ui-base-nginx-131`'s (the lane `927f21e1`, tip `1df96066`: the two FROM lines to `1.31-alpine@sha256:b5047b9b...`,
+nginx's MAINLINE, the letter moved in two spans, the proofs on the built image); the spec's letter names the base, which a Dependabot pull
+request cannot move, so the master lands the ruling lawfully THROUGH the parked change: its one review (`ccf9958f`) and then the merge,
+PR #25 closing in its favour with the identical diff. OPUS's STANDING ITEMS, not yet done, taken in its order: the popup guard's
+hardening (the trailing-dot and percent-encoded host, the string object, the `document.open` road: the spec `fix-popup-guard-hardening`
+by the lane `40ba5521`); the licence notice's hardening (the gate's exception keyed on the licence string too; the banner hashed into the
+asset names: the spec `fix-licence-notice-hardening` by the lane `fc20abdb`); to follow: the trace-blocked notice (a pixel-moving change:
+the design skill and a UI review), the phantom page view on the cured deep-link sequence, `TESTORAMA_CONFIG_FILE`. LANES: `ccf9958f`,
+`40ba5521`, `fc20abdb` running; `927f21e1` parked until its landing; four changes in flight (A14's cap).
+
+## Beat (00:38, Dec 18): THE UI BASE ON THE MAINLINE LANDED (PR #30, `main` `04361f3b`); PR #25 CLOSED IN ITS FAVOUR; THE TWO HARDENING SPECS WRITTEN AND IN ROUND-1 REVIEW
+
+THE REVIEW of `update-ui-base-nginx-131` (`ccf9958f`, GLM-5.4): APPROVED-WITH-FOLDS: PR #25's two `+FROM` lines byte-identical to the
+tip's (sha256 `1e3cb5d6...`); the digest the live eight-platform index (`1.31-alpine` = `mainline-alpine` = `1.31.7-alpine`;
+`stable-alpine` = `1.30-alpine` = `1.30.6-alpine`, no `1.30.7-alpine`); the reviewer's own cold build (110 s): every process uid 101,
+pid 1 `/usr/sbin/nginx`, `listen 8080`, `/healthz` 200 `ok`, `nginx -t` as uid 101 in the build, `env.js` regenerated on restart,
+healthy in 1 s; the scans with the nightly's database: the 1.31 image 30 (1 critical brotli-libs, nginx 0) against the 1.30 image's 36
+(5 critical, nginx 6, the fix `1.30.7-r0`); the letter: two spans, 3 replaced, 0 lost; one fold (the proposal's "next bump" example:
+nginx's mainline minors run odd: `1.33-alpine`, not `1.32`). Folded `59c72ca6`; archived `485f8be4`; `main` merged (`82f2998c`:
+`DEVELOPMENT.md` and the `ci-release` spec auto-merged, both touched by the later docs changes); PR #30 (labels `type:deps`,
+`BUILD:docker`): green on all four workflows; MERGED as `04361f3b`; PR #25 closed with the reason; the lanes `927f21e1` and `ccf9958f`
+archived. THE TWO HARDENING SPECS (the owner's "Do next what Opus recommends .."): `fix-popup-guard-hardening` (`40ba5521`, tip
+`d81357b4`): the three cures measured in Node 24 and headless Chromium 160 on the vendored mount: the hostname lower-cased and stripped of
+trailing and percent-encoded dots (under the shipped guard the dotted, percent-dotted, opaque-host and mixed-case forms all open a
+window); the value converted once with the empty test on the value (`String(new String(""))` and `String([])` are `""`; a throwing
+conversion now throws as the native does); `document.open` wrapped for three or more arguments (zero to two open the document for writing,
+never a window; the three-argument call leaves for the host under the shipped guard; the viewer uses no such call: a stated non-goal);
+the delta three spans, 0 replaced, 0 lost; the pins P7, P8, P9, P12 with their mutants. `fix-licence-notice-hardening` (`fc20abdb`, tip
+`505be04d`): the gate's exception keyed on the licence it admits (`{licence, reason}`; `elkjs` under `EPL-2.0 OR GPL-3.0-or-later` by three
+readings; `khroma` under pnpm's `Unknown`: one shape); the banner inside the rollup (`renderChunk` with `order: 'post'` because
+esbuild's `legalComments: "none"` strips a normal-order banner; the hash moves with the text; the entry chunk's banner its second line
+after `__vite__mapDeps`; the CSS re-emitted in `generateBundle` through `viteMetadata.importedCss`; `sourcemap: false` guarded; the
+notice file's `no-cache` without a validator the law, a hashed name not owed); two `security` deltas. Both in round-1 review (`81d5bf3e`,
+`8fcd61fc`). LANES: those two running; none parked; no pull requests open.
