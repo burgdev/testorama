@@ -146,7 +146,7 @@ neither) with `TESTORAMA_AUTH=keys`. Register the application as a
 public client — authorization code with PKCE, no client secret anywhere
 in the config — with the redirect URI
 `https://<host>/api/v1/auth/oidc/callback`. At Zitadel that is the
-application type **User Agent** with the authentication method **None**
+application type **User Agent** (the setup helper registers **Web**; both are verified) with the authentication method **None**
 ([Authentication](auth.md#single-sign-on-oidc)).
 
 ## The web UI and the ingress

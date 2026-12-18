@@ -1,8 +1,8 @@
 // Jenkinsfile — the recipe: fetch the bash uploader by a pinned tag,
 // run the suite, upload the finished results directory in one batch (the
 // post block runs after the suite, pass or fail, so a failing suite still
-// uploads and the build's verdict stays the suite's own). The agent needs
-// curl, zip and bash; the API key is a secret-text credential.
+// uploads; a failing suite fails the build, and so does a failed upload).
+// The agent needs curl, zip and bash; the API key is a secret-text credential.
 // --8<-- [start:upload]
 pipeline {
   agent any

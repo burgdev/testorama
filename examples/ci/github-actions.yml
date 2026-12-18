@@ -1,8 +1,9 @@
 # .github/workflows/tests.yml — the recipe: the Testorama upload action,
 # pinned to a tag (it wraps scripts/testo.sh from that tag: nothing else to
 # install), uploads the finished results directory in one batch after the
-# tests. `if: always()` keeps the upload when the suite fails, and the job's
-# verdict stays the suite's own exit code. The API key is a repository secret.
+# tests. `if: always()` keeps the upload when the suite fails — a failing suite
+# still fails the job, and a failed upload fails it too. The API key is a
+# repository secret.
 # --8<-- [start:upload]
 name: tests
 on: [push]

@@ -3,8 +3,8 @@
 Recipes for pushing results from a CI job. Each one fetches the bash
 uploader, `scripts/testo.sh`, from the Testorama repository **by a pinned
 tag** and uploads the finished results directory in one batch after the
-suite — the upload runs whether the suite passed or failed, and the job's
-verdict stays the suite's own exit code. Every recipe ends in the same
+suite — the upload runs whether the suite passed or failed, and a failing
+suite still fails the job. Every recipe ends in the same
 idempotent upload pipeline ([Send results](index.md)): re-running a job
 is always safe, and a retry converges on the same test run.
 
