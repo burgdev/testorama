@@ -40137,3 +40137,21 @@ THE RELEASE-ASSETS SPEC's fix round (the draft ruled: a draft with the tag delet
 replaced, exactly one release counted after; the image `testorama-client`; `unzip` dropped; the docs on the micro's end state; the
 zone and the order named) in round 2 on GLM-5.3. LANES: three running (the single sign-on's round 2, the docs implementation, the
 release-assets round 2); four changes in flight.
+
+## Beat (22:23, Dec 18): THE DOCS MICRO IMPLEMENTED AND PINNED AT `412289c7ba6e7e16a08ec3fd1ec88a549a5f0530` (eighteen files; 31 of 31 pins green, 31 of 31 mutants red in copies); THE CODE REVIEW open
+
+THE HANDOFF (`docs-micro-1218-logs/`): the recipes by tag in the three CI examples (the uploader on failure too: `after_script`, `post
+{ always }`, `if: always()`, so the verdict stays the suite's); `send-results/ci.md` reframed with the why-line in the master's
+wording; the quick-start pin and `:edge`, the same tag on three siblings; the README's quick start on the images' port with the one
+sentence naming 8670 as the demo recipe's port; the upgrade page between two existing tags with the bump law and no number; the
+monitoring page's scrape config, ServiceMonitor and five alerts on registered names; the index line; THE KUBERNETES PAGE (239
+lines: the Deployment with uid 65532, a read-only root, the emptyDirs, `Recreate`, both probes; Postgres in C in three spellings; S3
+with path style; SSO as a public PKCE client; the migrations as round 1 corrected; the replica statement on ELEVEN citations with the
+count as the code's truth and its conditions; session affinity a deployment requirement), registered in the sidebar and the index;
+the banner example; the mint sentence in one clean hunk. THE PROOF: 21 pins red at baseline, 31 of 31 green after; 31 of 31 mutants
+red in scratch copies, the tree green after; the YAML of eight blocks parsed and the page's Deployment and Service valid under
+`kubeconform -strict`; the strict docs build green in 162 s with no tracked file rewritten; no hostname or project name of the
+report in any touched file. THE MASTER's COMMIT (eighteen files; no Go, no migration, no product config, nothing under `web/`: no
+product pixel, the code review alone under A18), pushed; THE CODE REVIEW open on GLM-5.4 with the truth of every page against the
+tree as its heart. LANES: three running (the single sign-on's round 2, the release-assets round 2, this review); PR #39 on its own
+checks.
