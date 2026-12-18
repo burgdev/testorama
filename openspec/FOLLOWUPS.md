@@ -39884,3 +39884,17 @@ page shows `http://0.0.0.0:8080`, a dual-stack host prints `[::]:8080`: the key-
 legs cannot see an assignment after the wiring function: bounded by the nil-safe receiver). TWO SERVERS OF A DEAD LANE SWEPT by the
 master at the hourly beat (the trace-viewer review that died on the usage limit at 09:50: its decoy viewer on 8972 and a serve on
 8971, both the dead lane's by cwd and exe).
+
+## Beat (20:35, Dec 18): LANDED: `fix-pg-s3-blockers` AS PR #37, merge commit `65cb8c31` (the alpha.3 train's first landing; its focused cells green ON THE MERGE COMMIT)
+
+THE MERGE: every workflow's latest run green on the head `afef8f98` (ci success; docker success in its latest run, a label-event
+duplicate cancelled beside it; dogfood and security success; build skipped by design), merged with the head pinned. THE COMMITTED-TREE
+CHECK (A17: each landing reads its own focused cells): on a fresh clone at `65cb8c31`: `TestProjectsListingPostgres` `--- PASS
+(2.92s)` (run, never skipped, its own C-collation assertion first); the SQLite projects pins ok; the disk-checker and wiring pins in
+`internal/ops` ok; the call-site, banner and TLS-listener pins in `internal/commands/full` ok; the srv package ok (28 s); no container
+left behind. THE MASTER's OWN SLIP, owned: the first pass of that check read five reds that were no reds: the package was passed
+without its `./` prefix, which the go tool reads as an absolute import path ("not in std"); re-run in the right form, all green. THE
+P0 AUTHOR archived (A7: its change landed). WHAT `main` NOW CARRIES: the two Postgres reads grouped by both keys; the disk checker as
+a true nil without a filesystem at both serves, and nil-safe; the banner's real address and base URL. OWED NEXT: the demo rebuild (at
+the train's end), the CI job (lands second, green on this tree by construction: its lane told), the one-line micro that a key's
+`Create` returns its record without the prefix (queued from the key-and-error review).
