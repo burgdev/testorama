@@ -83,7 +83,8 @@ its build and its upload; a missing or stale build exits 2 (`just docs
 build` first). By hand: `just docs mobile-check --pages /,/guides/`,
 `--widths 768,1280` for the tablet and desktop tiers, `--base <url>`
 against an already-served site, `--shots <dir> --themes light,dark
---json <file>` for the evidence pair. Playwright is read from
+--json <file>` for the evidence pair (through `just docs mobile-check`:
+`./devtool` keeps `--json` for its own result). Playwright is read from
 `web/node_modules` — the check installs nothing. The law it pins lives
 in `src/css/custom.css` ("the no-pan law": code blocks, tables and
 images scroll or shrink inside their box, never the page) and in the
