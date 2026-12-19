@@ -67,6 +67,30 @@ Paths resolve against the page dir, `docs-site/`, then the repo root —
 the old `base_path = ["..", "."]` contract. Missing file or section ⇒
 build failure.
 
+## The mobile check (the document never scrolls sideways)
+
+`just docs mobile-check` (openspec fix-docs-mobile-overflow;
+`scripts/docs-mobile-check.mjs`) proves the BUILT site at the phone
+widths 412, 390, 360 and 320: on every page the document's width is the
+screen's (`scrollWidth === window.innerWidth === the viewport's width` —
+never `innerWidth` alone: a phone's layout viewport grows to a page's
+overflow, so it reads "fits" on the very page that pans). It serves
+`build/` on a free loopback port of its own, judges every route the
+build writes plus the API reference's per-version sample (`--all`
+sweeps every API page), names the element at the end of the overflow
+chain when a page pans, and exits 1. The docs workflow runs it between
+its build and its upload; a missing or stale build exits 2 (`just docs
+build` first). By hand: `just docs mobile-check --pages /,/guides/`,
+`--widths 768,1280` for the tablet and desktop tiers, `--base <url>`
+against an already-served site, `--shots <dir> --themes light,dark
+--json <file>` for the evidence pair (through `just docs mobile-check`:
+`./devtool` keeps `--json` for its own result). Playwright is read from
+`web/node_modules` — the check installs nothing. The law it pins lives
+in `src/css/custom.css` ("the no-pan law": code blocks, tables and
+images scroll or shrink inside their box, never the page) and in the
+landing's `.proofComment` (a comment is prose and wraps; a command is
+code and keeps its sideways scroll).
+
 ## API version artifacts — the shaper gap
 
 `internal/apiversion`'s registry is the truth; `just docs build` runs

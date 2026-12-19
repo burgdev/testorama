@@ -219,6 +219,7 @@ func runWeb(ctx context.Context, args []string) error {
 var docsActions = map[string]bool{
 	"build": true, "serve": true, "serve-prod": true, "screenshots": true,
 	"changelogs": true, "schemas": true, "api": true, "cli": true,
+	"mobile-check": true,
 }
 
 func runDocs(ctx context.Context, args []string) error {
@@ -231,7 +232,7 @@ func runDocs(ctx context.Context, args []string) error {
 	if len(rest) == 0 {
 		// No default action: just's default (serve) BLOCKS — require an
 		// explicit choice.
-		return usageErrf("docs: an action is required (build | serve | serve-prod | screenshots | changelogs | schemas | api | cli)")
+		return usageErrf("docs: an action is required (build | serve | serve-prod | mobile-check | screenshots | changelogs | schemas | api | cli)")
 	}
 	if !docsActions[rest[0]] {
 		return usageErrf("docs: unknown action %q", rest[0])
