@@ -107,8 +107,8 @@ also skips `validate` proves nothing about the tree.
   subdirectory of the checkout
 - **THEN** the static pin of the workflow, `TestReleaseWorkflowPublishJob`,
   fails naming the step: it reads every step's `run` with the temp path
-  removed and refuses the bare file name, so no spelling of a write into
-  the checkout passes it (the pin read two spellings alone before, and
+  removed and refuses the bare file name, so no spelling of the name in
+  a step's `run` passes it (the pin read two spellings alone before, and
   such a copy passed it); the three primary pins — the notes step writes
   the temp file, the publish reads it, the edit sets the body from it —
   stay as they are

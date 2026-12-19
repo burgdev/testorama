@@ -272,9 +272,11 @@ material, so the pin rightly stayed green; the mutant now moves it under
 **The facts at `559ed6a6`** (`01-item4-pins-at-baseline.log`; the four run
 as they stand, `06-items-4-pins-at-baseline.log`'s `STALE-PINS-AS-THEY-STAND`
 line): P1a FAIL (5 lines), P1b FAIL (`action=0`), P1c PASS, P1e FAIL (1).
-No committed test, script or workflow reads `examples/ci/` or
-`docs-site/docs/send-results/ci.md` (`grep` over `*.go`, `scripts/`,
-`web/tests/`, `docs-site/`'s own scripts: nothing), so no committed pin is
+No committed test, script or workflow applies those four pins: none reads
+`examples/ci/` or `docs-site/docs/send-results/ci.md` for what they forbid
+(`grep` over `*.go`, `scripts/`, `web/tests/`: nothing; the docs build's
+snippet embedder, `docs-site/remark/snippets.mjs`, reads the recipe files
+for the seven regions `ci.md` embeds alone), so no committed pin is
 wrong. Per pin:
 
 - **P1a — MOOT** (the regex is stale, the pages are right). It forbade
