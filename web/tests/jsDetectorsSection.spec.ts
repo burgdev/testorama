@@ -25,6 +25,7 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { ApiError } from '@/api/client'
+import { QUOTE_ID_HINT, REACHABILITY_HINT } from '@/lib/errorText'
 import type { Detector, DetectorGeneration } from '@/api/types'
 import { drainToasts, toastsOf } from './helpers/stableFact'
 
@@ -397,17 +398,50 @@ describe('THE OFF STATE (the kill switch)', () => {
 })
 
 describe('the listing fails: the design-law error state', () => {
-  it('what happened + what to do next, and a Retry', async () => {
+  it('what happened + what to do next, and a Retry — the copy BY FAILURE KIND (fix-error-copy-by-kind-everywhere, P2): a 403 keeps the landed law, the reachability hint over the server\'s own guidance, the scope\'s name in the title', async () => {
     api.list.mockRejectedValueOnce(new ApiError(403, 'forbidden', 'missing scope', 'ask an admin'))
     await mountSection()
     const err = w!.find('[data-testid="detectors-error"]')
     expect(err.exists()).toBe(true)
     expect(err.attributes('role')).toBe('alert')
-    expect(err.text()).toContain('missing scope')
-    expect(err.text()).toContain('ask an admin')
+    expect(err.find('.state-title').text()).toBe('Detectors unavailable: missing scope')
+    expect(err.find('.state-hint').text()).toBe(REACHABILITY_HINT)
+    expect(err.find('code.state-id').exists()).toBe(false)
     api.list.mockResolvedValue({ data: [], capabilities: ALL })
     await err.find('.retry').trigger('click')
     await flushPromises()
     expect(w!.find('[data-testid="detectors-error"]').exists()).toBe(false)
   })
+
+  // the four kinds under the host's what (the thrown value kept, the copy derived
+  // through `useErrorCopy`): M1 (the kind test inverted) and M2 (the hint restored
+  // on 5xx) red the 500 cell; M3 (a host flattening its message) reds the id line
+  const EC_ID = '4895250ed57b'
+  const EC_SENTENCE = `internal error; quote correlation id ${EC_ID} when reporting this`
+  const KINDS: [string, ApiError, { title: string; hint: string; id?: string }][] = [
+    ['a 500 with the shared sentence', new ApiError(500, 'internal', EC_SENTENCE), { title: 'server error (500)', hint: QUOTE_ID_HINT, id: EC_ID }],
+    ['a network failure', new ApiError(0, 'network', 'Testorama is unreachable'), { title: 'Testorama is unreachable', hint: REACHABILITY_HINT }],
+    ['a 401', new ApiError(401, 'unauthorized', 'missing bearer'), { title: 'missing bearer', hint: REACHABILITY_HINT }],
+    ['a 404', new ApiError(404, 'not-found', 'no such project "checkout"', 'create it first'), { title: 'no such project "checkout"', hint: 'create it first' }],
+  ]
+  for (const [kind, thrown, want] of KINDS) {
+    it(`the listing under ${kind} reads the table's copy under its what`, async () => {
+      api.list.mockRejectedValueOnce(thrown)
+      await mountSection()
+      const err = w!.find('[data-testid="detectors-error"]')
+      expect(err.exists()).toBe(true)
+      expect(err.find('.state-title').text()).toBe(`Detectors unavailable: ${want.title}`)
+      expect(err.find('.state-hint').text()).toBe(want.hint)
+      const id = err.find('code.state-id')
+      if (want.id) {
+        expect(id.text()).toBe(want.id)
+        expect(id.attributes('title')).toBe(want.id)
+      } else {
+        expect(id.exists()).toBe(false)
+      }
+      if (want.hint !== REACHABILITY_HINT) expect(err.text()).not.toContain('API key')
+      expect(err.text()).not.toContain('internal error;')
+      expect(err.find('button.retry').exists()).toBe(true)
+    })
+  }
 })

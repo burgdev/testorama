@@ -56,6 +56,8 @@ import type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
+import { errorText } from '@/lib/errorText'
+import { useErrorCopy } from '@/composables/useErrorCopy'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 
@@ -196,7 +198,13 @@ const walking = ref(false)
  *  line keeps the partial count honest (opus minor — the note used to
  *  clear and the list sat quietly short of the total) */
 const walkFailedAt = ref<{ loaded: number; total: number } | null>(null)
-const error = ref<Error | null>(null)
+/** the load failure, kept as THROWN (an ApiError carries its status): the
+ *  error state's copy is derived BY FAILURE KIND (`errorCopy`, the landed
+ *  table through `useErrorCopy` — fix-error-copy-by-kind-everywhere); the
+ *  stale note above kept rows reads the server's message alone (R5) */
+const { failure: error, copy: errorCopy } = useErrorCopy('Test runs unavailable')
+/** the stale note's reason: the server's message, exactly what `.message` gave */
+const staleReason = computed(() => (error.value === null || error.value === '' ? '' : errorText(error.value).message))
 const propKeys = ref<PropKeyInfo[]>([])
 const exporting = ref(false)
 let loadSeq = 0
@@ -329,7 +337,7 @@ async function fetchTestruns(keep = false) {
     }
     if (!groupBy.value && items.value.length < total.value)
       walkFailedAt.value = { loaded: items.value.length, total: total.value }
-    error.value = err as Error
+    error.value = err
   } finally {
     if (mySeq === loadSeq) {
       loading.value = false
@@ -1302,16 +1310,17 @@ onBeforeUnmount(() => loadSeq++)
          table/groups; the stale note rides above them (TorErrorState only
          when NOTHING is loaded) -->
     <RefreshStaleNote
-      v-if="error && (items.length || groups)"
+      v-if="errorCopy && (items.length || groups)"
       subject="the test run list"
-      :reason="error.message"
+      :reason="staleReason"
       @retry="fetchTestruns(true)"
     />
     <TorSkeleton v-if="loading && !items.length && !groups" />
     <TorErrorState
-      v-else-if="error && !items.length && !groups"
-      :message="error.message"
-      :guidance="error instanceof Error && 'guidance' in error ? String((error as Error & { guidance?: string }).guidance) : undefined"
+      v-else-if="errorCopy && !items.length && !groups"
+      :message="errorCopy.message"
+      :guidance="errorCopy.guidance"
+      :correlation-id="errorCopy.correlationId"
       @retry="fetchTestruns(true)"
     />
     <TorEmptyState

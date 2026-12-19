@@ -38,7 +38,8 @@ import ReDerivePanel from '@/components/milestones/ReDerivePanel.vue'
 import UnassignedRunsLane from '@/components/milestones/UnassignedRunsLane.vue'
 import { createMilestone, fetchMilestones, fetchUnassignedRuns } from '@/components/milestones/api'
 import { MILESTONE_KINDS } from '@/components/milestones/milestones'
-import { errorLine, failText } from '@/lib/errorText'
+import { failText } from '@/lib/errorText'
+import { useErrorCopy } from '@/composables/useErrorCopy'
 
 const route = useRoute()
 const toast = useToastStore()
@@ -62,7 +63,11 @@ function setTab(t: 'milestones' | 'unassigned') {
 
 const milestones = ref<MilestoneItem[]>([])
 const loading = ref(false)
-const error = ref('')
+/** the list's load failure, kept as THROWN: the error state's copy is derived
+ *  BY FAILURE KIND (`errorCopy` through `useErrorCopy` — a 404 is the
+ *  server's own answer, the client kind; fix-error-copy-by-kind-everywhere,
+ *  R1 and R2) */
+const { failure: error, copy: errorCopy } = useErrorCopy('Milestones unavailable')
 const showArchived = ref(false)
 
 const visible = computed(() => milestones.value.filter((m) => showArchived.value || m.status !== 'archived'))
@@ -90,15 +95,11 @@ const allArchived = computed(() => !visible.value.length && milestones.value.len
 async function load() {
   if (!project.value) return
   loading.value = true
-  error.value = ''
+  error.value = null
   try {
     milestones.value = await fetchMilestones(project.value, { includeArchived: true })
   } catch (err) {
-    const e = err as { status?: number }
-    error.value =
-      e?.status === 404
-        ? 'The milestones API is not mounted on this server yet'
-        : errorLine(err, 'Milestones did not load')
+    error.value = err
   } finally {
     loading.value = false
   }
@@ -362,9 +363,10 @@ async function commitCreate() {
            its badge loaded independently above -->
       <TorSkeleton v-if="loading && !milestones.length && tab === 'milestones'" />
       <TorErrorState
-        v-else-if="error && tab === 'milestones'"
-        :message="error"
-        guidance="The milestones service methods are committed; when the HTTP routes are mounted (the server lane's follow-up) this page lights up without changes."
+        v-else-if="errorCopy && tab === 'milestones'"
+        :message="errorCopy.message"
+        :guidance="errorCopy.guidance"
+        :correlation-id="errorCopy.correlationId"
         @retry="load"
       />
       <!-- the List's state ladder: the body when it has rows, the one

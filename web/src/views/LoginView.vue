@@ -65,7 +65,7 @@ const ssoBusy = ref(false)
 const SSO_REASONS: Record<string, string> = {
   state: 'The sign-in round-trip could not be verified (state mismatch or replay). Start the sign-in again.',
   exchange: 'The single sign-on issuer refused the sign-in code. Start the sign-in again.',
-  'no-account': 'No Testorama account matches your single sign-on email. Ask an admin to create one.',
+  'no-account': 'No Testorama account is available for your single sign-on identity. Ask an admin.',
   'email-unverified': 'The issuer reports your email as unverified. Verify it there, then sign in again.',
   idp: 'The single sign-on issuer reported an error. Try again or contact the operator.',
 }

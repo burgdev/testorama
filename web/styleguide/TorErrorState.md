@@ -26,11 +26,17 @@ Emits `retry`.
 
 - Errors are never swallowed: the reason renders, retry is a verb.
 - The copy of a failed load is BY FAILURE KIND (`loadFailureCopy` in
-  `lib/errorText.ts`): a network failure and a 401/403 keep the
-  reachability hint; a 5xx reads "server error (<status>)", shows the
-  correlation id and never wears the API key hint; any other 4xx keeps
-  its own message and guidance. The projects list is the surface that
-  derives it; the other hosts owe the kind in their own change.
+  `lib/errorText.ts`), and EVERY host derives it by ONE shape
+  (`useErrorCopy(what)` in `composables/`): the host keeps the thrown
+  value, the copy is derived from it, and the operation is named once as
+  the `what` ("<Thing> unavailable") — never a message flattened at the
+  catch, never a literal hint handed to the state. A network failure and
+  a 401/403 keep the reachability hint; a 5xx reads "server error
+  (<status>)", shows the correlation id and never wears the API key hint;
+  any other 4xx keeps its own message and guidance. The one standing
+  exception is a surface's own credential sentence the shell spec names
+  as truer than the reachability hint (the storage view's admin-plane
+  pair on a 401 and a 403).
 - A correlation id is the server's LOG KEY, not an entity id: it renders
   whole exactly as the server sent it (twelve lowercase hex today), in
   `.tor-mono.tor-nums` on one line, never below `--tor-text-min`, its

@@ -149,14 +149,28 @@ describe('StorageView', () => {
     w2.unmount()
   })
 
-  it('degrades a 403 into the admin-plane guidance state', async () => {
+  it('P6: degrades a 403 into the admin-plane guidance state — the surface\'s own credential sentence stands (R3, fix-error-copy-by-kind-everywhere)', async () => {
     const { ApiError } = await import('@/api/client')
     apiMock.mockRejectedValue(new ApiError(403, 'forbidden', 'missing scope: usage:read'))
     const w = mount(StorageView)
     await flushPromises()
-    expect(w.text()).toContain('Storage analytics are on the admin plane')
-    expect(w.text()).toContain('usage:read')
+    const alert = w.find('.state[role="alert"]')
+    expect(alert.exists()).toBe(true)
+    expect(alert.find('.state-title').text()).toBe('Storage analytics are on the admin plane')
+    expect(alert.find('.state-hint').text()).toBe('use an admin key, or ask for a key with the usage:read grant')
+    expect(alert.text()).not.toContain('API key')
     expect(w.find('table').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('P6: a 401 keeps the admin-plane pair verbatim too (M6: the table\'s reachability hint replacing it reds)', async () => {
+    const { ApiError } = await import('@/api/client')
+    apiMock.mockRejectedValue(new ApiError(401, 'unauthorized', 'missing bearer'))
+    const w = mount(StorageView)
+    await flushPromises()
+    const alert = w.find('.state[role="alert"]')
+    expect(alert.find('.state-title').text()).toBe('Storage analytics are on the admin plane')
+    expect(alert.find('.state-hint').text()).toBe('use an admin key, or ask for a key with the usage:read grant')
     w.unmount()
   })
 
@@ -290,4 +304,52 @@ describe('StorageView', () => {
     expect(w.find('table').exists()).toBe(true)
     w.unmount()
   })
+})
+
+// ── the error copy by kind (openspec fix-error-copy-by-kind-everywhere, P2 + P6) ──
+// Outside the auth kind the storage view follows the landed table (the thrown
+// value kept, the copy derived — `useErrorCopy`): a 500 with the shared sentence
+// reads "Storage analytics unavailable: server error (500)", shows the id whole,
+// never the opaque sentence nor the API key hint nor the local "retry is safe"
+// fallback (R3); a network failure keeps the reachability hint; a 404 keeps the
+// server's message and guidance. Mutants: M1 (the kind test inverted) and M2 (the
+// hint restored on 5xx) red the 500 leg; M3 (a host flattening its message) reds
+// the id line; M6 (the view routed through the table on 401/403) reds the two
+// cells above.
+const { QUOTE_ID_HINT, REACHABILITY_HINT } = await import('@/lib/errorText')
+const EC_ID = '4895250ed57b'
+const EC_SENTENCE = `internal error; quote correlation id ${EC_ID} when reporting this`
+
+describe('StorageView: the error copy by kind outside the auth kind (fix-error-copy-by-kind-everywhere, P2)', () => {
+  const KINDS: [string, [number, string, string, string?], { title: string; hint: string; id?: string }][] = [
+    ['a 500 with the shared sentence', [500, 'internal', EC_SENTENCE], { title: 'server error (500)', hint: QUOTE_ID_HINT, id: EC_ID }],
+    ['a network failure', [0, 'network', 'Testorama is unreachable'], { title: 'Testorama is unreachable', hint: REACHABILITY_HINT }],
+    ['a 404', [404, 'not-found', 'no such project "x"', 'create it first'], { title: 'no such project "x"', hint: 'create it first' }],
+  ]
+  for (const [kind, [status, code, message, guidance], want] of KINDS) {
+    it(`under ${kind} the page reads the table's copy under its what, no local fallback`, async () => {
+      const { ApiError } = await import('@/api/client')
+      apiMock.mockRejectedValue(new ApiError(status, code, message, guidance))
+      const w = mount(StorageView)
+      await flushPromises()
+      const alert = w.find('.state[role="alert"]')
+      expect(alert.exists(), 'the error state renders').toBe(true)
+      expect(alert.find('.state-title').text()).toBe(`Storage analytics unavailable: ${want.title}`)
+      expect(alert.find('.state-hint').text()).toBe(want.hint)
+      const id = alert.find('code.state-id')
+      if (want.id) {
+        expect(id.text()).toBe(want.id)
+        expect(id.attributes('title')).toBe(want.id)
+        expect(alert.find('.state-ref').text().replace(/\s+/g, ' ').trim()).toBe(`Correlation id ${want.id}`)
+      } else {
+        expect(id.exists()).toBe(false)
+      }
+      expect(alert.text()).not.toContain('retry is safe')
+      expect(alert.text()).not.toContain('internal error;')
+      expect(alert.text()).not.toContain('admin plane')
+      if (want.hint !== REACHABILITY_HINT) expect(alert.text()).not.toContain('API key')
+      expect(alert.find('button.retry').exists()).toBe(true)
+      w.unmount()
+    })
+  }
 })

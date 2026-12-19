@@ -37,7 +37,8 @@ import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '@/api/client'
 import type { Mute } from '@/api/types'
-import { errorText, failText } from '@/lib/errorText'
+import { failText } from '@/lib/errorText'
+import { useErrorCopy } from '@/composables/useErrorCopy'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
 import { useToastStore } from '@/stores/toast'
@@ -159,11 +160,12 @@ const loading = ref(true)
  *  that hand work back to mounted components, e.g. the split flow's
  *  Review jump) */
 const loadedOnce = ref(false)
-/** the load error, message + guidance (errorText): an outage never
- *  reads as an empty registry (ux-overhaul #6 — the four feeds used
- *  to .catch to empty envelopes, so a dead server showed "Nothing
- *  here yet") */
-const error = ref<ReturnType<typeof errorText> | null>(null)
+/** the load error, kept as THROWN (an ApiError carries its status): an
+ *  outage never reads as an empty registry (ux-overhaul #6 — the four feeds
+ *  used to .catch to empty envelopes, so a dead server showed "Nothing here
+ *  yet"), and the error state's copy is derived BY FAILURE KIND (`errorCopy`,
+ *  the landed table through `useErrorCopy` — fix-error-copy-by-kind-everywhere) */
+const { failure: error, copy: errorCopy } = useErrorCopy('Defects unavailable')
 /** a FILTER-parse 400 (the server is the parser of record): shown
  *  INLINE in the filter bar (the TorFilter error line every filter
  *  surface carries), never as the whole-view TorErrorState — the triager
@@ -776,7 +778,7 @@ async function load(live = false) {
     if (filter.value && err instanceof ApiError && err.status === 400) {
       filterError.value = err.guidance ? `${err.message} ${err.guidance}` : err.message
     } else {
-      error.value = errorText(err)
+      error.value = err
     }
   } finally {
     if (mySeq === loadSeq) {
@@ -1482,9 +1484,10 @@ watch(project, (p, old) => {
     >
       <TorSkeleton v-if="loading" />
       <TorErrorState
-        v-else-if="error"
-        :message="error.message"
-        :guidance="error.guidance"
+        v-else-if="errorCopy"
+        :message="errorCopy.message"
+        :guidance="errorCopy.guidance"
+        :correlation-id="errorCopy.correlationId"
         @retry="() => load()"
       />
       <!-- the ONE registry (U1): every kind, chip-filtered, one sort -->

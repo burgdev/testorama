@@ -48,6 +48,7 @@ import { useAuthStore } from '@/stores/auth'
 import { api } from '@/api/client'
 import type { Defect, ListEnvelope } from '@/api/types'
 import { failText } from '@/lib/errorText'
+import { useErrorCopy } from '@/composables/useErrorCopy'
 import { relTime } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useToastStore } from '@/stores/toast'
@@ -104,13 +105,16 @@ const detaching = ref('')
 
 const links = ref<ResultDefectLink[]>([])
 const loading = ref(false)
-const error = ref('')
+/** the links read's failure, kept as THROWN (an ApiError carries its status):
+ *  the error state's copy is derived BY FAILURE KIND through `useErrorCopy`
+ *  (fix-error-copy-by-kind-everywhere, R4) */
+const { failure: error, copy: errorCopy } = useErrorCopy('Defect links unavailable')
 let seq = 0
 
 async function load() {
   const mySeq = ++seq
   loading.value = true
-  error.value = ''
+  error.value = null
   try {
     const rows = await listResultDefects(props.project, props.resultId)
     // the sequence guards the SUCCESS path too (the review's finding
@@ -120,7 +124,7 @@ async function load() {
     links.value = rows
   } catch (err) {
     if (mySeq !== seq) return
-    error.value = (err as Error).message
+    error.value = err
     links.value = []
   } finally {
     if (mySeq === seq) loading.value = false
@@ -550,9 +554,10 @@ async function detach(link: ResultDefectLink) {
         Loading links…
       </p>
       <TorErrorState
-        v-else-if="error"
-        :message="error"
-        guidance="The defect links for this failure could not be loaded."
+        v-else-if="errorCopy"
+        :message="errorCopy.message"
+        :guidance="errorCopy.guidance"
+        :correlation-id="errorCopy.correlationId"
         @retry="() => void load()"
       />
       <p

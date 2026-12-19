@@ -19,6 +19,7 @@ import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import { ApiError } from '@/api/client'
+import { QUOTE_ID_HINT, REACHABILITY_HINT } from '@/lib/errorText'
 import { nextTick } from 'vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 import type { DetectionPolicyRead, MeProfile, PolicyCandidate } from '@/api/types'
@@ -229,15 +230,45 @@ describe('the load', () => {
     expect(exists('[data-testid="detection-policy-stop"]')).toBe(false)
   })
 
-  it('a failed read renders the error rung with Retry; the retry reloads', async () => {
-    await mountForm({}, read(), () => reads.get.mockRejectedValueOnce(new ApiError(503, 'triage_unwired', 'the triage service is not wired', 'Start the server with triage enabled.')))
-    expect(text('[data-testid="detection-policy-load-error"]')).toContain('the triage service is not wired')
-    expect(text('[data-testid="detection-policy-load-error"]')).toContain('Start the server with triage enabled.')
+  it('a failed read renders the error rung with Retry; the retry reloads — P7 (fix-error-copy-by-kind-everywhere): the SERVER\'s unwired answer, 503 `detection_policy_unavailable` with its own guidance and no correlation id, reads "server error (503)" under the what and keeps the guidance as the hint', async () => {
+    const guidance = 'the triage service is constructed at service construction (cmd/testorama-srv); a reload or restart re-wires it'
+    await mountForm({}, read(), () => reads.get.mockRejectedValueOnce(new ApiError(503, 'detection_policy_unavailable', 'the detection policy resolver is not wired on this server', guidance)))
+    expect(text('[data-testid="detection-policy-load-error"] .state-title')).toBe('Detection policy unavailable: server error (503)')
+    expect(text('[data-testid="detection-policy-load-error"] .state-hint')).toBe(guidance)
+    expect(text('[data-testid="detection-policy-load-error"]')).not.toContain('resolver is not wired')
+    expect(exists('[data-testid="detection-policy-load-error"] code.state-id')).toBe(false)
     w!.findComponent(TorErrorState).vm.$emit('retry')
     await flushPromises()
     expect(exists('[data-testid="detection-policy-form"]')).toBe(true)
     expect(exists('[data-testid="detection-policy-load-error"]')).toBe(false)
   })
+
+  // the four kinds under the host's what (the thrown value kept, the copy derived
+  // through `useErrorCopy`): M1 (the kind test inverted) and M2 (the hint restored
+  // on 5xx) red the 500 cell; M3 (a host flattening its message) reds the id line
+  const EC_ID = '4895250ed57b'
+  const EC_SENTENCE = `internal error; quote correlation id ${EC_ID} when reporting this`
+  const KINDS: [string, ApiError, { title: string; hint: string; id?: string }][] = [
+    ['a 500 with the shared sentence', new ApiError(500, 'internal', EC_SENTENCE), { title: 'server error (500)', hint: QUOTE_ID_HINT, id: EC_ID }],
+    ['a network failure', new ApiError(0, 'network', 'Testorama is unreachable'), { title: 'Testorama is unreachable', hint: REACHABILITY_HINT }],
+    ['a 401', new ApiError(401, 'unauthorized', 'missing bearer'), { title: 'missing bearer', hint: REACHABILITY_HINT }],
+    ['a 404', new ApiError(404, 'not-found', 'no such project "p"', 'create it first'), { title: 'no such project "p"', hint: 'create it first' }],
+  ]
+  for (const [kind, thrown, want] of KINDS) {
+    it(`the read under ${kind} reads the table's copy under its what (P2)`, async () => {
+      await mountForm({}, read(), () => reads.get.mockRejectedValueOnce(thrown))
+      const box = '[data-testid="detection-policy-load-error"]'
+      expect(text(`${box} .state-title`)).toBe(`Detection policy unavailable: ${want.title}`)
+      expect(text(`${box} .state-hint`)).toBe(want.hint)
+      if (want.id) {
+        expect(text(`${box} code.state-id`)).toBe(want.id)
+      } else {
+        expect(exists(`${box} code.state-id`)).toBe(false)
+      }
+      if (want.hint !== REACHABILITY_HINT) expect(text(box)).not.toContain('API key')
+      expect(text(box)).not.toContain('internal error;')
+    })
+  }
 
   it('a corrupt plane above is stated with its reason, never shown as not set', async () => {
     await mountForm({}, read({ ignored: [{ plane: 'org', reason: 'unknown fields foo' }] }))

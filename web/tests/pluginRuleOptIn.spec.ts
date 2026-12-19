@@ -251,7 +251,11 @@ describe('the opt-in switch block (R-R6, the project admin\u2019s switch)', () =
     expect(w.find('[data-testid="plugin-opt-ins"]').exists()).toBe(false)
   })
 
-  it('the read failed: the block says so over the plugins that hold rows, and the next read retries', async () => {
+  it('the read failed: the block says so BY FAILURE KIND over the plugins that hold rows, and the next read retries (P2, fix-error-copy-by-kind-everywhere)', async () => {
+    // the switches' state reads the landed table under its what (the thrown value
+    // kept through the read's own catch — R4: the inverted literal is gone): a 500
+    // with the shared sentence reads "server error (500)", shows the id whole, never
+    // the API key hint; the three other kinds below read their own cells
     const pinia = createPinia()
     mountedPinias.push(pinia)
     setActivePinia(pinia)
@@ -260,7 +264,7 @@ describe('the opt-in switch block (R-R6, the project admin\u2019s switch)', () =
     let fail = true
     apiMock.mockImplementation((path: string, o?: { method?: string }) => {
       if (path.endsWith('/custom-patterns/plugin-opt-ins') && (o?.method ?? 'GET') === 'GET') {
-        if (fail) return Promise.reject(new ApiError(500, 'internal', 'boom'))
+        if (fail) return Promise.reject(Object.assign(new ApiError(500, 'internal', `internal error; quote correlation id ${EC_ID} when reporting this`), { status: 500 }))
         return Promise.resolve({ data: [optIn({ waiting: 3 })] })
       }
       if (path.endsWith('/custom-patterns') && (o?.method ?? 'GET') === 'GET') return Promise.resolve({ data: proposals() })
@@ -270,7 +274,13 @@ describe('the opt-in switch block (R-R6, the project admin\u2019s switch)', () =
     await flushPromises()
     await w.find('[data-testid="custom-patterns-toggle"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="plugin-opt-ins-error"]').text()).toContain('The plugin switches could not be loaded')
+    const err = w.find('[data-testid="plugin-opt-ins-error"]')
+    expect(err.attributes('role')).toBe('alert')
+    expect(err.find('.state-title').text()).toBe('Plugin switches unavailable: server error (500)')
+    expect(err.find('code.state-id').text()).toBe(EC_ID)
+    expect(err.find('.state-hint').text()).toBe(QUOTE_ID_HINT)
+    expect(err.text()).not.toContain('API key')
+    expect(err.text()).not.toContain('could not be loaded')
     expect(sw(w).exists()).toBe(false)
     fail = false
     await w.find('[data-testid="plugin-opt-ins-error"] button').trigger('click')
@@ -568,4 +578,45 @@ describe('the activity feed\u2019s labels (the six audit actions, product words)
     }
     expect(patternAuditLabel('something.else')).toBe('something.else')
   })
+})
+
+// ── the error copy by kind (openspec fix-error-copy-by-kind-everywhere, P2) ──
+// The plugin switches' state reads its failure by KIND through the landed table
+// under its what (the thrown value kept through the read's own catch): a network
+// failure and a 401 keep the reachability hint; a 404 keeps the server's message
+// and guidance. Mutants: M1 (the kind test inverted) and M2 (the hint restored on
+// 5xx) red the 500 cell above; M3 (the read flattening its error to a message)
+// reds its id line.
+const { QUOTE_ID_HINT, REACHABILITY_HINT } = await import('@/lib/errorText')
+const EC_ID = '4895250ed57b'
+
+describe('the opt-in read\'s error state: the other kinds (fix-error-copy-by-kind-everywhere, P2)', () => {
+  const KINDS: [string, unknown, { title: string; hint: string }][] = [
+    ['a network failure', Object.assign(new ApiError(0, 'network', 'Testorama is unreachable'), { status: 0 }), { title: 'Testorama is unreachable', hint: REACHABILITY_HINT }],
+    ['a 401', Object.assign(new ApiError(401, 'unauthorized', 'missing bearer'), { status: 401 }), { title: 'missing bearer', hint: REACHABILITY_HINT }],
+    ['a 404', Object.assign(new ApiError(404, 'not-found', 'no such project "p1"'), { status: 404, guidance: 'create it first' }), { title: 'no such project "p1"', hint: 'create it first' }],
+  ]
+  for (const [kind, err, want] of KINDS) {
+    it(`under ${kind} the switches' state reads the table's copy under its what`, async () => {
+      const pinia = createPinia()
+      mountedPinias.push(pinia)
+      setActivePinia(pinia)
+      useAuthStore(pinia).profile = { kind: 'anonymous' } as never
+      apiMock.mockImplementation((path: string, o?: { method?: string }) => {
+        if (path.endsWith('/custom-patterns/plugin-opt-ins') && (o?.method ?? 'GET') === 'GET') return Promise.reject(err)
+        if (path.endsWith('/custom-patterns') && (o?.method ?? 'GET') === 'GET') return Promise.resolve({ data: proposals() })
+        return Promise.resolve({ data: {} })
+      })
+      const w = mount(CustomPatternsSection, { props: { project: 'p1' }, global: { plugins: [pinia] }, attachTo: document.body })
+      await flushPromises()
+      await w.find('[data-testid="custom-patterns-toggle"]').trigger('click')
+      await flushPromises()
+      const box = w.find('[data-testid="plugin-opt-ins-error"]')
+      expect(box.find('.state-title').text()).toBe(`Plugin switches unavailable: ${want.title}`)
+      expect(box.find('.state-hint').text()).toBe(want.hint)
+      expect(box.find('code.state-id').exists()).toBe(false)
+      expect(box.text()).not.toContain('could not be loaded')
+      w.unmount()
+    })
+  }
 })

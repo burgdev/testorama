@@ -2483,3 +2483,55 @@ describe('the fix round: the defects picker\'s input is no search box (the UI re
     document.body.innerHTML = ''
   })
 })
+
+// ── the error copy by kind (openspec fix-error-copy-by-kind-everywhere, P2) ──
+// The custom patterns list's load error reads its failure by KIND through the
+// landed table under its what (the thrown value kept, the copy derived —
+// `useErrorCopy`; R4: the inverted literal "The pattern list could not be
+// loaded." is gone, the operation rides the title). Mutants: M1 (the kind test
+// inverted) and M2 (the hint restored on 5xx) red the 500 leg; M3 (a host
+// flattening its message) reds the id line.
+const { QUOTE_ID_HINT, REACHABILITY_HINT } = await import('@/lib/errorText')
+const EC_ID = '4895250ed57b'
+const EC_SENTENCE = `internal error; quote correlation id ${EC_ID} when reporting this`
+const ecThrown = (status: number, message: string, guidance?: string) =>
+  Object.assign(new Error(message), { status, code: 'x', ...(guidance ? { guidance } : {}) })
+
+describe('CustomPatternsSection: the list\'s error copy by kind (fix-error-copy-by-kind-everywhere, P2)', () => {
+  const KINDS: [string, unknown, { title: string; hint: string; id?: string }][] = [
+    ['a 500 with the shared sentence', ecThrown(500, EC_SENTENCE), { title: 'server error (500)', hint: QUOTE_ID_HINT, id: EC_ID }],
+    ['a network failure', ecThrown(0, 'Testorama is unreachable'), { title: 'Testorama is unreachable', hint: REACHABILITY_HINT }],
+    ['a 401', ecThrown(401, 'missing bearer'), { title: 'missing bearer', hint: REACHABILITY_HINT }],
+    ['a 404', ecThrown(404, 'no such project "p1"', 'create it first'), { title: 'no such project "p1"', hint: 'create it first' }],
+  ]
+  for (const [kind, err, want] of KINDS) {
+    it(`the list under ${kind} reads the table's copy under its what`, async () => {
+      const pinia = createPinia()
+      setActivePinia(pinia)
+      useAuthStore().profile = { kind: 'anonymous' } as never
+      apiMock.mockImplementation((path: string, opts?: { method?: string }) => {
+        if (path.endsWith('/custom-patterns') && (opts?.method ?? 'GET') === 'GET') return Promise.reject(err)
+        return Promise.resolve({ data: [] })
+      })
+      const w = mount(CustomPatternsSection, { props: { project: 'p1' }, global: { plugins: [pinia] }, attachTo: document.body })
+      await flushPromises()
+      await w.find('[data-testid="custom-patterns-toggle"]').trigger('click') // the disclosure opens on its error too
+      await flushPromises()
+      const alert = w.find('.state[role="alert"]')
+      expect(alert.exists(), 'the error state renders').toBe(true)
+      expect(alert.find('.state-title').text()).toBe(`Custom patterns unavailable: ${want.title}`)
+      expect(alert.find('.state-hint').text()).toBe(want.hint)
+      const id = alert.find('code.state-id')
+      if (want.id) {
+        expect(id.text()).toBe(want.id)
+        expect(id.attributes('title')).toBe(want.id)
+      } else {
+        expect(id.exists()).toBe(false)
+      }
+      expect(alert.text()).not.toContain('could not be loaded')
+      if (want.hint !== REACHABILITY_HINT) expect(alert.text()).not.toContain('API key')
+      expect(alert.find('button.retry').exists()).toBe(true)
+      w.unmount()
+    })
+  }
+})

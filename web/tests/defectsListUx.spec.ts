@@ -445,3 +445,58 @@ describe('ask 5: the defect test cases carry the CASE badge, name and hierarchy'
     )
   })
 })
+
+// ── the error copy by kind (openspec fix-error-copy-by-kind-everywhere, P2) ──
+// The registry's load error reads its failure by KIND through the landed table
+// (the thrown value kept, the copy derived — `useErrorCopy`): a 500 with the
+// shared sentence reads "Defects unavailable: server error (500)", shows the id
+// whole, never the opaque sentence nor the API key hint; a network failure and
+// a 401 keep the reachability hint; a 404 keeps the server's message and
+// guidance. The filter-parse 400 stays inline in the filter bar, as before.
+// Mutants: M1 (the kind test inverted) and M2 (the hint restored on 5xx) red the
+// 500 leg; M3 (a host flattening its message) reds the id line.
+const { QUOTE_ID_HINT, REACHABILITY_HINT } = await import('@/lib/errorText')
+const EC_ID = '4895250ed57b'
+const EC_SENTENCE = `internal error; quote correlation id ${EC_ID} when reporting this`
+/** a thrown value the kind table reads: the status duck-typed on an Error */
+const ecThrown = (status: number, message: string, guidance?: string) =>
+  Object.assign(new Error(message), { status, code: 'x', ...(guidance ? { guidance } : {}) })
+const EC_KINDS: [string, unknown, { title: string; hint: string; id?: string }][] = [
+  ['a 500 with the shared sentence', ecThrown(500, EC_SENTENCE), { title: 'server error (500)', hint: QUOTE_ID_HINT, id: EC_ID }],
+  ['a network failure', ecThrown(0, 'Testorama is unreachable'), { title: 'Testorama is unreachable', hint: REACHABILITY_HINT }],
+  ['a 401', ecThrown(401, 'missing bearer'), { title: 'missing bearer', hint: REACHABILITY_HINT }],
+  ['a 404', ecThrown(404, 'no such project "x"', 'create it first'), { title: 'no such project "x"', hint: 'create it first' }],
+]
+/** the alert's copy under the host's `what`: the title, the id line whole, the hint, the API key named under no kind but network and auth */
+function ecExpectByKind(w: ReturnType<typeof mountDefects> extends Promise<infer R> ? R : never, what: string, want: { title: string; hint: string; id?: string }) {
+  const alert = w.find('.state[role="alert"]')
+  expect(alert.exists(), 'the error state renders').toBe(true)
+  expect(alert.find('.state-title').text()).toBe(`${what}: ${want.title}`)
+  expect(alert.find('.state-hint').text()).toBe(want.hint)
+  const id = alert.find('code.state-id')
+  if (want.id) {
+    expect(id.exists(), 'the id line').toBe(true)
+    expect(id.text()).toBe(want.id)
+    expect(id.attributes('title')).toBe(want.id)
+    expect(alert.find('.state-ref').text().replace(/\s+/g, ' ').trim()).toBe(`Correlation id ${want.id}`)
+  } else {
+    expect(id.exists(), 'no id line under this kind').toBe(false)
+  }
+  if (want.hint !== REACHABILITY_HINT) expect(alert.text()).not.toContain('API key')
+  expect(alert.text()).not.toContain('internal error;')
+  expect(alert.find('button.retry').exists()).toBe(true)
+}
+
+describe('DefectsView: the error copy by kind (fix-error-copy-by-kind-everywhere, P2)', () => {
+  for (const [kind, err, want] of EC_KINDS) {
+    it(`the registry under ${kind} reads the table's copy under its what`, async () => {
+      const base = apiMock.getMockImplementation()!
+      apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) =>
+        path.endsWith('/triage/queue') && (opts?.method ?? 'GET') === 'GET' ? Promise.reject(err) : base(path, opts),
+      )
+      const w = await mountDefects()
+      ecExpectByKind(w, 'Defects unavailable', want)
+      w.unmount()
+    })
+  }
+})

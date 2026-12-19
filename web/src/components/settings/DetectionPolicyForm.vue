@@ -63,6 +63,7 @@ import { DOCS_LINKS } from '@/docs-links'
 import { withFlags } from '@/lib/chromeFlags'
 import { canMaintainProject } from '@/lib/collab'
 import { errorLine, errorText } from '@/lib/errorText'
+import { useErrorCopy } from '@/composables/useErrorCopy'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useAuthStore } from '@/stores/auth'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
@@ -119,8 +120,11 @@ const toast = useToastStore()
 // ── the load ───────────────────────────────────────────────────────────
 
 const loading = ref(true)
-const loadError = ref('')
-const loadGuidance = ref('')
+/** the read's failure, kept as THROWN (an ApiError carries its status):
+ *  the error rung's copy is derived BY FAILURE KIND through `useErrorCopy`
+ *  (fix-error-copy-by-kind-everywhere; a 503 with its own guidance keeps the
+ *  guidance as the hint) */
+const { failure: loadFailure, copy: loadCopy } = useErrorCopy('Detection policy unavailable')
 const read = ref<DetectionPolicyRead | null>(null)
 const candidates = ref<PolicyCandidate[]>([])
 /** the registered plugin types (the same read's `plugins[]`); empty until it answers */
@@ -136,6 +140,7 @@ const settingsPath = computed(() => `/api/v1/projects/${encodeURIComponent(props
 
 async function load(): Promise<void> {
   loading.value = true
+  loadFailure.value = null
   try {
     read.value = await getDetectionPolicy(props.project)
     seed()
@@ -143,9 +148,7 @@ async function load(): Promise<void> {
     refused.value = []
   } catch (err) {
     read.value = null
-    const c = errorText(err)
-    loadError.value = c.message
-    loadGuidance.value = c.guidance ?? ''
+    loadFailure.value = err
   } finally {
     loading.value = false
   }
@@ -494,14 +497,17 @@ const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
 
     <TorSkeleton v-if="loading" />
     <TorErrorState
-      v-else-if="!read"
-      :message="loadError"
-      :guidance="loadGuidance"
+      v-else-if="!read && loadCopy"
+      :message="loadCopy.message"
+      :guidance="loadCopy.guidance"
+      :correlation-id="loadCopy.correlationId"
       data-testid="detection-policy-load-error"
       @retry="load"
     />
 
-    <template v-else>
+    <!-- `v-else-if="read"`, not `v-else`: the rung above is `!read && loadCopy`,
+         so the bare else no longer narrows `read` to the loaded policy -->
+    <template v-else-if="read">
       <p
         v-if="!canEdit"
         class="dp-note"

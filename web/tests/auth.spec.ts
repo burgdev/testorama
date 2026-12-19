@@ -300,14 +300,52 @@ describe('LoginView — the OIDC door (add-mcp-oidc)', () => {
     delete _query.sso
   })
 
-  it('?sso=err&reason=no-account shows the honest mapped message', async () => {
-    mockPlane()
-    _query.sso = 'err'
-    _query.reason = 'no-account'
-    const w = await mountLogin()
-    expect(w.find('[data-testid="login-sso-error"]').text()).toContain('No Testorama account matches')
-    delete _query.sso
-    delete _query.reason
+  // P10 + P11 (openspec fix-error-copy-by-kind-everywhere): the login door's
+  // sentence for the one refusal shape is true under every cause that lands
+  // `no-account` (auto-creation on or off: the gate, a duplicate email, a
+  // disabled account, a failed-closed email lookup or creation, no account,
+  // an underivable or taken login, the empty install) and never tells the
+  // reader an account is missing where an instance creates accounts itself;
+  // the four neighbours keep their own sentences; the map holds the server's
+  // five slugs and no other. Mutants: M8 (the old text back) reds the
+  // `no-account` cell; M9 (`email-unverified` reading the `no-account`
+  // sentence) reds the neighbour cell.
+  const EC_SENTENCES: [string, string][] = [
+    ['no-account', 'No Testorama account is available for your single sign-on identity. Ask an admin.'],
+    ['state', 'The sign-in round-trip could not be verified (state mismatch or replay). Start the sign-in again.'],
+    ['exchange', 'The single sign-on issuer refused the sign-in code. Start the sign-in again.'],
+    ['email-unverified', 'The issuer reports your email as unverified. Verify it there, then sign in again.'],
+    ['idp', 'The single sign-on issuer reported an error. Try again or contact the operator.'],
+  ]
+  for (const [reason, sentence] of EC_SENTENCES) {
+    it(`P10: ?sso=err&reason=${reason} shows its own sentence, whole`, async () => {
+      mockPlane()
+      _query.sso = 'err'
+      _query.reason = reason
+      const w = await mountLogin()
+      const line = w.find('[data-testid="login-sso-error"]')
+      expect(line.text().replace(/\s+/g, ' ').trim()).toBe(sentence)
+      if (reason === 'no-account') {
+        expect(line.text()).not.toContain('Ask an admin to create one')
+        expect(line.text()).not.toContain('No Testorama account matches')
+      }
+      if (reason === 'email-unverified') expect(line.text()).not.toContain('No Testorama account is available')
+      delete _query.sso
+      delete _query.reason
+    })
+  }
+
+  it('P11: the map holds the server\'s five slugs and no other — the keys read from the SFC\'s own literal (a <script setup> const exports nothing, and a render-only leg cannot red a sixth key)', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const src = readFileSync(resolve(process.cwd(), 'src/views/LoginView.vue'), 'utf8')
+    const block = /const SSO_REASONS[^=]*=\s*\{([\s\S]*?)\n\}/.exec(src)?.[1] ?? ''
+    const keys = [...block.matchAll(/^\s*(?:'([^']+)'|([a-z-]+)):\s*'/gm)].map((m) => m[1] ?? m[2]).sort()
+    expect(keys).toEqual(['email-unverified', 'exchange', 'idp', 'no-account', 'state'])
+    // the server's own five, read from the callback's fail calls
+    const go = readFileSync(resolve(process.cwd(), '../internal/server/routes_oidc.go'), 'utf8')
+    const slugs = new Set([...go.matchAll(/fail\((?:r\.Context\(\), |ctx, )"([a-z-]+)"\)/g)].map((m) => m[1]))
+    expect([...slugs].sort()).toEqual(keys)
   })
 
   it('?sso=err with an unknown reason falls back to the generic issuer message', async () => {

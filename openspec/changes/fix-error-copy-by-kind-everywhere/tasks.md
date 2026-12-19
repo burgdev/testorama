@@ -14,46 +14,53 @@ user's item 7 is in the proposal, verbatim.
 
 ## 1. The shape (design §2)
 
-- [ ] 1.1 `web/src/composables/useErrorCopy.ts`: `useErrorCopy(what)` —
+- [x] 1.1 `web/src/composables/useErrorCopy.ts`: `useErrorCopy(what)` —
   the holder for the thrown value (null = nothing failed), the derived
   copy (`loadFailureCopy(holder, what)`, null while nothing failed), a
   way to record and a way to clear; two calls share nothing; the header
   comment names the landed store's getter as the precedent and the law
   (the thrown value is kept, never a flattened message).
-- [ ] 1.2 P1 in a new `web/tests/useErrorCopy.spec.ts` (the four kinds
+  EVIDENCE: `web/src/composables/useErrorCopy.ts` (the holder, the derived copy, `fail`, `clear`; two calls share nothing). vue-tsc green (`vue-tsc.final.log`), eslint rc 0 (`eslint-final.log`).
+- [x] 1.2 P1 in a new `web/tests/useErrorCopy.spec.ts` (the four kinds
   under the `what`, the clear, the independence of two instances).
 
+  EVIDENCE: `web/tests/useErrorCopy.spec.ts`: 6 passed (`vitest-pins.final.log`; first green `vitest-useErrorCopy.run1.log`).
 ## 2. The twelve states (design §3)
 
-- [ ] 2.1 The two hosts that keep the throw today — `TestRunsView.vue`,
+- [x] 2.1 The two hosts that keep the throw today — `TestRunsView.vue`,
   `MetricHistoryPanel.vue` — move their `error` ref onto the composable
   (`Test runs unavailable`, `Metrics unavailable`); their templates pass
   `message`, `guidance` and `correlation-id` from the copy.
   `TestRunsView`'s stale note keeps the server's message for `reason`
   (R5: `errorText(failure).message`).
-- [ ] 2.2 The three flattened hosts — `CasesView.vue` (`Test cases
+  EVIDENCE: `TestRunsView.vue` (`Test runs unavailable`; `staleReason` = `errorText(failure).message` for the note), `MetricHistoryPanel.vue` (`Metrics unavailable`). P2 ×8 green in `refreshStates.spec.ts` and `metricsPanel.spec.ts` (`vitest-pins.final.log`: 14 files, 385 passed).
+- [x] 2.2 The three flattened hosts — `CasesView.vue` (`Test cases
   unavailable`; its stale note as R5), `DefectsView.vue` (`Defects
   unavailable`; the filter-parse 400 stays inline, untouched),
   `DetectorsSection.vue` (`Detectors unavailable`) — stop flattening.
-- [ ] 2.3 The two string hosts — `MilestonesView.vue` (`Milestones
+  EVIDENCE: `CasesView.vue`, `DefectsView.vue` (the filter 400 inline, untouched), `DetectorsSection.vue`. P2 green: `refreshStates.spec.ts` 29 passed (`vitest-refreshStates.run2.log`), `defectsListUx.spec.ts` 15 (`vitest-defectsListUx.run1.log`), `jsDetectorsSection.spec.ts` 23 (`vitest-jsDetectorsSection.run1.log`).
+- [x] 2.3 The two string hosts — `MilestonesView.vue` (`Milestones
   unavailable`: the 404 claim and the developer note leave, R1 and R2),
   `UnassignedRunsLane.vue` (`Unassigned runs unavailable`: the template's
   prefix and the developer note leave, R1). NOT in this zone (the
   master's ruling on round 1: queued as one micro-change): the claim's
   three other homes, `MilestoneCombobox.vue`, `ReDerivePanel.vue` and
   `PropertyTypeRegistry.vue`.
-- [ ] 2.4 The three raw-message hosts — `CustomPatternsSection.vue`
+  EVIDENCE: `MilestonesView.vue`, `UnassignedRunsLane.vue`: the notes and the claim gone (P4's grep over the zone: 0 hits, `gate-retired-grep.log`; the source leg in `milestones.spec.ts`). `milestones.spec.ts` 59 passed (`vitest-milestones.run1.log`).
+- [x] 2.4 The three raw-message hosts — `CustomPatternsSection.vue`
   (`Custom patterns unavailable` for the list, `Plugin switches
   unavailable` for the opt-in read, its `.catch` keeping the thrown value
   and still answering `[]`), `ResultDefectLinks.vue` (`Defect links
   unavailable`), `DetectionPolicyForm.vue` (`Detection policy
   unavailable`) — keep the thrown value; the three inverted literals
   leave (R4).
-- [ ] 2.5 `StorageView.vue` (`Storage analytics unavailable`): the auth
+  EVIDENCE: `CustomPatternsSection.vue` (two instances: the list, the switches; the `.catch` keeps the throw and answers `[]`), `ResultDefectLinks.vue`, `DetectionPolicyForm.vue` (its `<template v-else>` became `v-else-if="read"`: the rung above is `!read && loadCopy`, and the bare else no longer narrowed `read` — vue-tsc's one red, `vue-tsc.run1.log`). P2 green: `defectsCustomPatterns.spec.ts` 95 (`vitest-defectsCustomPatterns.run2.log`), `pluginRuleOptIn.spec.ts` 24 (`vitest-pluginRuleOptIn.run1.log`), `resultDefectLinksHost.spec.ts` 5 (`vitest-resultDefectLinksHost.run1.log`), `detectionPolicyForm.spec.ts` 38 (`vitest-detectionPolicyForm.run1.log`).
+- [x] 2.5 `StorageView.vue` (`Storage analytics unavailable`): the auth
   kind keeps the admin-plane pair verbatim (R3, the kind tested first);
   every other kind follows the table; the local "retry is safe" fallback
   leaves.
-- [ ] 2.6 P2 in the ten standing spec files (table-driven per host: the
+  EVIDENCE: `StorageView.vue`: `adminPlane = computed(() => failureKind(loadFailure) === 'auth')` renders the pair verbatim; every other kind the table. P2 ×3 + P6 ×2 green: `storageView.spec.ts` 16 passed (`vitest-storageView.run1.log`).
+- [x] 2.6 P2 in the ten standing spec files (table-driven per host: the
   500, the network failure, the 401, the 404; the opt-in leg over a
   plugin-origin row); P3 in `refreshStates.spec.ts`; P5 (`milestones.spec.ts`,
   the "not mounted" pin), P6 (`storageView.spec.ts`), P7
@@ -61,35 +68,40 @@ user's item 7 is in the proposal, verbatim.
   `detection_policy_unavailable` and its guidance — never the stub's own
   fixture, which may name its 503 as it pleases) re-pinned as the proposal
   states.
-- [ ] 2.7 P4: the grep over the ZONE's files (the eleven hosts and
+  EVIDENCE: P2 table-driven in the ten files (the four kinds per state, an `expectByKind` helper inlined per file to stay in the zone); P3 ×2 in `refreshStates.spec.ts`; P5 re-pinned (`milestones.spec.ts`: "Milestones unavailable: no such project \"demo\"" + the server's guidance, no "not mounted"); P6 (`storageView.spec.ts`); P7 (`detectionPolicyForm.spec.ts`: 503 `detection_policy_unavailable`, the server's guidance verbatim). All green in `vitest-pins.final.log` (14 files, 385 passed).
+- [x] 2.7 P4: the grep over the ZONE's files (the eleven hosts and
   `LoginView.vue`) logged (`gate-retired-grep.log`): zero hits for the
   two notes, the mounting claim, "retry is safe" and the three FULL
   sentences (the proposal's list), and "Ask an admin to create one" under
   `web/src`; `API key is valid` under `web/src` in `lib/errorText.ts`
   alone. The claim's three other homes are outside the grep (queued).
 
+  EVIDENCE: P4 over the zone's files: 0 hits for the eight literals; `Ask an admin to create one` under `web/src`: 0; `API key is valid` under `web/src` in `lib/errorText.ts` alone (`gate-retired-grep.log`).
 ## 3. The login sentence (design §4)
 
-- [ ] 3.1 `web/src/views/LoginView.vue`: `SSO_REASONS['no-account']` =
+- [x] 3.1 `web/src/views/LoginView.vue`: `SSO_REASONS['no-account']` =
   "No Testorama account is available for your single sign-on identity.
   Ask an admin." — the one string; nothing else in the map moves.
-- [ ] 3.2 P10 and P11 in `web/tests/auth.spec.ts`: the `no-account` test
+  EVIDENCE: `LoginView.vue`: the one string; nothing else in the map moved (`git diff` of the file: one line).
+- [x] 3.2 P10 and P11 in `web/tests/auth.spec.ts`: the `no-account` test
   re-pinned (the new sentence; no "Ask an admin to create one"); a leg
   each for `state`, `exchange`, `email-unverified`, `idp` and the
   unknown-slug fallback; a leg over the map's keys (exactly the five).
 
+  EVIDENCE: `auth.spec.ts`: P10's five legs (each sentence whole; `no-account` never the old text; `email-unverified` never the `no-account` sentence), P11's keys leg (the five keys read from the SFC's literal, cross-read against `routes_oidc.go`'s `fail` slugs) — 25 passed (`vitest-auth.run1.log`). M8 and M9 red (`mutants/web-M8.log`, `mutants/web-M9.log`).
 ## 4. The chapter
 
-- [ ] 4.1 `web/styleguide/TorErrorState.md`: the contract paragraph
+- [x] 4.1 `web/styleguide/TorErrorState.md`: the contract paragraph
   reads that EVERY host derives the copy by kind through
   `useErrorCopy` (the thrown value kept, the `what` named once); the
   sentence "The projects list is the surface that derives it; the other
   hosts owe the kind in their own change." leaves. The styleguide section
   is untouched (the id state is shown already).
 
+  EVIDENCE: `web/styleguide/TorErrorState.md`: the contract paragraph (every host, one shape, the standing exception); the deferral sentence gone. The styleguide section untouched.
 ## 5. The journey cell (design §7)
 
-- [ ] 5.1 `web/tests/journey/error-copy-by-kind.e2e.ts` extended to the
+- [x] 5.1 `web/tests/journey/error-copy-by-kind.e2e.ts` extended to the
   eight families (the landed two routes, the projects list, stay as they
   are): each family's request staged to the 500 with the sentence and
   the id `4895250ed57b`, the state read under the family's `what` by the
@@ -97,14 +109,16 @@ user's item 7 is in the proposal, verbatim.
   cell, each leg retiring its staged entries after the read; thirty-two
   tests, forty-eight state reads (the shots to `test.info().outputPath(...)`
   are the pin's by-product, never the review's evidence: task 7.1).
-- [ ] 5.2 The journey grep for the OLD grammar over `web/tests/journey/`
+  EVIDENCE: `error-copy-by-kind.e2e.ts`: the landed two routes + the eight families (twelve state reads) + the login door's four cells = 44 tests, green in a real browser against the clean build (`journey-p9.final.log`: 44 passed, 1.2m; the first whole run `journey-p9.run4-all.log`: 44 passed). The legs of a family share a viewport cell; each leg retires its staged entries. Two findings on the way (`journey-p9.run1.log`): the report's hash opens the RUN's Defects tab (the links are the TEST detail's own, one click further) and the flat project URLs redirect (the view loads twice: the capture waits past it).
+- [x] 5.2 The journey grep for the OLD grammar over `web/tests/journey/`
   before the handoff: no cell names the retired literals (the two notes,
   the 404 claim, the three inverted guidances, "retry is safe",
   "Ask an admin to create one"); any that does is re-pinned.
 
+  EVIDENCE: The journey grep for the OLD grammar (`gate-journey-old-grammar.log`): no cell names a retired literal; `Ask an admin to create one` appears in the new cell's own absence assertion alone (the landed cell's `API key` pattern).
 ## 6. The mutants, each alone and each red line recorded (tasks 6 of the landed change's shape)
 
-- [ ] 6.1 M1 (the kind test inverted), M2 (the hint restored on 5xx), M3
+- [x] 6.1 M1 (the kind test inverted), M2 (the hint restored on 5xx), M3
   (a host flattening again, one raw-message host and one flattened host
   in turn), M4 (a module-level holder), M5 (the stale note fed
   `copy.message`), M6 (the storage view through the table on 401/403),
@@ -112,9 +126,10 @@ user's item 7 is in the proposal, verbatim.
   text), M9 (`email-unverified` reading the `no-account` sentence) —
   applied, read red, reverted before the handoff; never left in the tree.
 
+  EVIDENCE: Unit (`mutants-web.run.log`, each alone, reverted byte for byte with a sha256 check per file): M1 red on 29 (every 500 and 404 leg), M2 red on 14 (every 500 leg), M3a red ×4 (`TestRunsView`), M3b red ×5 (`DetectionPolicyForm`), M4 red (the independence leg), M5 red (P3), M6 red ×2 (P6), M7a–M7g red (each literal back: P4's grep red and its hint legs), M8 red (P10's `no-account`), M9 red (P10's `email-unverified`) — `mutants/web-*.log`. Real browser: M2 built into the after build → the journey cell 40 failed / 4 passed (`journey-p9.mutant-M2.log`: the hint reads the reachability+API key hint); M1 → 40 failed / 4 passed (`journey-p9.mutant-M1.log`: the title reads the opaque sentence); `errorText.ts` reverted with sha256 equal before/after (`mutants/errorText.ts.M1.before.sha256` = `.after.sha256`, the same for M2); the clean build rebuilt (`build-after-postM2.log`, `build-after-postM1.log`) and the cell green again (`journey-p9.final.log`).
 ## 7. The evidence pairs (A18; design §7)
 
-- [ ] 7.1 THE PAIR IS ONE RECIPE, THE CAPTURE SCRIPT's ON BOTH BUILDS
+- [x] 7.1 THE PAIR IS ONE RECIPE, THE CAPTURE SCRIPT's ON BOTH BUILDS
   (design §7): the before build of `main` `9c0f69d3` by the web build's
   own steps with the install left out, under the compile slot; its
   server in the background, pid recorded; the capture script (the landed
@@ -125,6 +140,7 @@ user's item 7 is in the proposal, verbatim.
   axe read of the alert, the id line's computed sizes and the copy as
   rendered before and after.
 
+  EVIDENCE: The pair, ONE recipe: `capture-evidence.cjs` on both builds (before = `main` `9c0f69d3` in `/home/tobias/.tmp-ci/error-copy-before`, after = this clone), 56 cells each (the twelve states, the login door, its `email-unverified` control; 390 and 1440, light and dark): `evidence/before/`, `evidence/after/`, the manifest `evidence/evidence-manifest.md` (`manifest.py`): every pair by file with its sha256, its axe read (0 violations over the 112 reads), the id line's computed sizes, the copy as rendered before → after. Both servers stopped by their pids (`stop-before.log`, `stop-after.log`).
 ## 8. The landing line
 
 - [ ] 8.1 The landing's title is the changelog line (no tag, imperative,
@@ -143,10 +159,11 @@ user's item 7 is in the proposal, verbatim.
 - [x] 9.4 `./devtool typos` (`gate-typos.log`).
 - [x] 9.5 The design at 400 lines or fewer; no line-number citation in
   the change's files.
-- [ ] 9.6 At the implementation pass: the focused cells —
+- [x] 9.6 At the implementation pass: the focused cells —
   `useErrorCopy.spec.ts`, the ten standing spec files, `auth.spec.ts`,
   `errorText.spec.ts`, `torErrorState.spec.ts` (unedited, green),
   `designSystemLaw.spec.ts`, `glyphLaw.spec.ts` by hand with
   `--maxWorkers=2`; `bash scripts/token-lint.sh`; the journey cell by
   hand with one worker; the evidence pairs and the manifest under the
   logs dir; `dev lint` ONCE at the end.
+  EVIDENCE: The focused cells green by hand (`--maxWorkers=2`): 14 files, 385 passed (`vitest-pins.final.log`: the composable, the ten standing files, `auth.spec.ts`, `errorText.spec.ts` and `torErrorState.spec.ts` unedited); the law specs by file: `glyphLaw.spec.ts`, `designSystemLaw.spec.ts`, `reportTypeFloor.spec.ts` → 3 files, 128 passed, 1 skipped (`web-law-specs.log`); `bash scripts/token-lint.sh` OK (`token-lint.log`); vue-tsc green (`vue-tsc.final.log`); eslint rc 0 over every touched web file (`eslint-final.log`); the journey cell green (`journey-p9.final.log`); `dev lint` NOT run: no Go file changed (`git status`: web/ and openspec/ alone).

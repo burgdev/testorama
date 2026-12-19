@@ -42,6 +42,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import { deleteDetector, isRuntimeOff, listDetectors } from '@/api/detectors'
 import type { Detector, DetectorCapabilities, DetectorTier } from '@/api/types'
 import { errorText } from '@/lib/errorText'
+import { useErrorCopy } from '@/composables/useErrorCopy'
 import { relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
@@ -80,7 +81,10 @@ const toast = useToastStore()
 const rows = ref<Detector[]>([])
 const caps = ref<DetectorCapabilities | null>(null)
 const loading = ref(false)
-const loadError = ref<{ message: string; guidance?: string } | null>(null)
+/** the listing's failure, kept as THROWN (an ApiError carries its status):
+ *  the error state's copy is derived BY FAILURE KIND through `useErrorCopy`
+ *  (fix-error-copy-by-kind-everywhere) */
+const { failure: loadFailure, copy: loadCopy } = useErrorCopy('Detectors unavailable')
 const off = ref(false)
 let seq = 0
 
@@ -89,7 +93,7 @@ const authorable = computed(() => authorableTiers(caps.value))
 async function load(): Promise<void> {
   const mySeq = ++seq
   loading.value = true
-  loadError.value = null
+  loadFailure.value = null
   try {
     const out = await listDetectors(props.project)
     if (mySeq !== seq) return
@@ -102,8 +106,7 @@ async function load(): Promise<void> {
     else if (out.capabilities?.runtime === true) off.value = false
   } catch (err) {
     if (mySeq !== seq) return
-    const { message, guidance } = errorText(err)
-    loadError.value = { message, guidance }
+    loadFailure.value = err
     rows.value = []
   } finally {
     if (mySeq === seq) loading.value = false
@@ -302,9 +305,10 @@ function onActivated(): void {
       Loading detectors…
     </p>
     <TorErrorState
-      v-else-if="loadError"
-      :message="loadError.message"
-      :guidance="loadError.guidance"
+      v-else-if="loadCopy"
+      :message="loadCopy.message"
+      :guidance="loadCopy.guidance"
+      :correlation-id="loadCopy.correlationId"
       data-testid="detectors-error"
       @retry="load()"
     />

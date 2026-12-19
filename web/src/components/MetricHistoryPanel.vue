@@ -32,6 +32,7 @@ import type {
   SeriesResult,
 } from '@/api/types'
 import { normalizeGroups, OptionUnsafeError, composeOption } from '@/lib/metricCharts'
+import { useErrorCopy } from '@/composables/useErrorCopy'
 import { runStripPoints } from '@/lib/caseHealth'
 import MetricPlot from './MetricPlot.vue'
 import TorSection from '@/components/ui/TorSection.vue'
@@ -86,7 +87,10 @@ const chart = ref<ChartView | null>(null)
 const series = ref<SeriesResult | null>(null)
 const history = ref<HistoryItem[]>([])
 const loading = ref(false)
-const error = ref<Error | null>(null)
+/** the read's failure, kept as THROWN (an ApiError carries its status): the
+ *  error state's copy is derived BY FAILURE KIND through `useErrorCopy`
+ *  (fix-error-copy-by-kind-everywhere) */
+const { failure: error, copy: errorCopy } = useErrorCopy('Metrics unavailable')
 let seq = 0
 /** last-fetched query signature: load() is triggered by BOTH the
  * project watcher (immediate) and the control watcher (the deep-link
@@ -178,7 +182,7 @@ async function load() {
       if (!name.value && reg.data.length) name.value = reg.data[0].name
     } catch (err) {
       if (regSeq === seq) {
-        error.value = err as Error
+        error.value = err
         loading.value = false
       }
       return
@@ -228,7 +232,7 @@ async function load() {
     }
   } catch (err) {
     if (mySeq !== seq) return
-    error.value = err as Error
+    error.value = err
   } finally {
     if (mySeq === seq) loading.value = false
   }
@@ -356,8 +360,10 @@ function runStatusColor(status: string): string {
   >
     <TorSkeleton v-if="loading && !series" />
     <TorErrorState
-      v-else-if="error"
-      :message="error.message"
+      v-else-if="errorCopy"
+      :message="errorCopy.message"
+      :guidance="errorCopy.guidance"
+      :correlation-id="errorCopy.correlationId"
       @retry="load()"
     />
     <TorEmptyState
