@@ -270,12 +270,10 @@ or the dump file: the lane's); `web/tests/analytics.spec.ts` and a new
   the drain's cleanup … BEFORE the database close's (…, closing d)"
   (`23b-item4-mutant-X4.run.log`); M4-a ×3, M4-b, M4-c, M4-d still RED
   (`23-item4-mutants.run.log`).
-- [x] 9.6 F1 to F5 applied verbatim: `grep -c '^// THE ORACLES,
-  continued:' detector_rearm_test.go` → 1; `grep -c 'right after a re-arm
-  (the death of the process the disable$' …` → 0; `grep -c "or this host's
-  loop began outside the subtest's label" …` → 1; `grep -c "the then-draft
-  static read's 10 FAILs" tasks.md` → 1 and `grep -c '40 PASS, 0 FAIL'
-  tasks.md` → 0; `grep -c '3 of 3' tasks.md` → 0.
+- [x] 9.6 F1 to F5 applied verbatim, each verified by round 1's own grep
+  at its site — the master re-runs them at the landing; the commands live
+  in the review record, not quoted here (a quoted needle is a match that defeats
+  the two `→ 0` greps): F1 → 1, F2 → 0, F3 → 1, F4 → 1 and 0, F5 → 0.
 - [x] 9.7 Every pin of the batch on the cured tree: ingest ×3 under `-race`
   15 PASS, 0 race (`10-pins-ingest-race-x3.log`); triage 3 PASS
   (`11-pins-triage-v.log`); plugin (re-arm, P2, the window cells) 28 PASS,
@@ -308,6 +306,41 @@ or the dump file: the lane's); `web/tests/analytics.spec.ts` and a new
   `openspec validate --strict` valid (`51-validate.log`); the assembler's
   `--check --root` rc 0, 0 lost words (`52-deltas-check.log`; the deltas
   untouched this round).
+
+## 10. The fix round (the code review's round 2: D7 cured, F6 applied; logs `~/.tmp-ci/batch9-logs/impl-logs/fix2/`)
+
+- [x] 10.1 D7 — `rearm_dump_test.go`, P2-c's marking: the walks that mark
+  an assignment's right-hand side and the helper's arguments STOP at a
+  function literal (`markCalls` returns false at a `*ast.FuncLit`): an
+  assigned or composite-literal closure's body is a new statement context,
+  not the assignment's expression, so a SpawnEpoch predicate inside the
+  file's own `atTheArm := func(…){…}` hook is no assignment's right-hand
+  side; `e0 := h.SpawnEpoch(…)` (the RHS IS the call) stays lawful. The
+  pin's doc states the closure rule.
+- [x] 10.2 THE NEW MUTANT, the poll inside `atTheArm` → P2-c RED "a
+  SpawnEpoch read that is no assignment's right-hand side and no waitAttach
+  argument — a wait's predicate beside the helper" at the hook's own line
+  (`10-d7-D7-poll-inside-the-assigned-atTheArm-hook.log`).
+- [x] 10.3 The rule's earlier mutants still red at P2-c: X2 the poll at
+  statement level, M2-c the inline waitUntil beside the helper, and the
+  composite-literal site (`10-d7-*.log`; the re-arm file restored sha256
+  7ade3200… == before).
+- [x] 10.4 The lawful shape green: the plugin family ×3 under `-race` —
+  84 PASS, 0 FAIL, 0 race (`11-plugin-family-race-x3.log`).
+- [x] 10.5 THE RIG once: the plugin family ×12 — 0 FAIL, 0 race; the re-arm
+  test 12 of 12 PASS; neither of the tip's lines (cpu-busy 99 %,
+  peak-runnable 43; `20-rig20-x12-v.log`).
+- [x] 10.6 F6 applied: the 9.6 entry no longer quotes the F4/F5 needles —
+  `grep -c '40 PASS, 0 FAIL' tasks.md` → 0, `grep -c '3 of 3' tasks.md` →
+  0, the record's third grep → 1; the record's replacement breaks its third
+  line inside that proof phrase (`… a match that` / `defeats …`), so the
+  break sits one word later here — the words are the record's, verbatim.
+- [x] 10.7 `dev lint` once this round, on the final tree (five reads in all
+  for the change: two in the implementation pass, two in round 1's fix,
+  one here) — see 10.8.
+- [x] 10.8 The gates: gofmt empty over the changed Go files; typos at the
+  recorded count; the vocabulary gate; `openspec validate --strict`; the
+  assembler's `--check --root` (the deltas untouched).
 
 ## 8. The record
 

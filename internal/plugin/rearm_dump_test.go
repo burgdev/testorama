@@ -495,8 +495,11 @@ const anchorNote = "an equivalent anchor (a fact read before the enable and stab
 //   - D4: every SpawnEpoch read in the re-arm test file is an assignment's
 //     right-hand side (e0, e1, the anchor's prev) or an argument of
 //     waitAttach; any other occurrence — a loop's or an if's condition, a
-//     boolean operand, a waitUntil closure — is a wait's predicate and reds,
-//     naming it. A hand-rolled poll beside the helper is this.
+//     boolean operand, a waitUntil closure, a poll inside the assigned
+//     `atTheArm` hook (D7: a closure's body is no assignment's expression;
+//     the marking walks stop at a function literal) — is a wait's predicate
+//     and reds, naming it. A hand-rolled poll beside the helper is this,
+//     wherever in the file it is written.
 //   - D3: the dump is LOGGED — the rearmHostState call stands among the
 //     arguments of a Log or Logf call on the test, which precedes the
 //     failing call. A dump computed and discarded (`_ = rearmHostState(…)`)
@@ -513,6 +516,22 @@ func TestRearmWaitsForAnAttachThroughTheDumpingHelper(t *testing.T) {
 		return ok && sel.Sel.Name == "SpawnEpoch"
 	}
 	// D4: every SpawnEpoch read in the file, with its lawful contexts marked.
+	// A marking walk STOPS at a function literal (D7): an assigned or
+	// composite-literal closure's body is a new statement context, not the
+	// assignment's expression — a poll inside `atTheArm := func(…){…}` is no
+	// assignment's right-hand side and reds like any other predicate, while
+	// `e0 := h.SpawnEpoch(…)` (the RHS IS the call) stays lawful.
+	markCalls := func(e ast.Expr, marks map[*ast.CallExpr]bool) {
+		ast.Inspect(e, func(m ast.Node) bool {
+			switch x := m.(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.CallExpr:
+				marks[x] = true
+			}
+			return true
+		})
+	}
 	var epochs []*ast.CallExpr
 	rhsOf := map[*ast.CallExpr]bool{} // the right-hand side of an assignment
 	argOf := map[*ast.CallExpr]bool{} // an argument of waitAttach
@@ -526,22 +545,12 @@ func TestRearmWaitsForAnAttachThroughTheDumpingHelper(t *testing.T) {
 			if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "waitAttach" {
 				waits = append(waits, x)
 				for _, a := range x.Args {
-					ast.Inspect(a, func(m ast.Node) bool {
-						if c, ok := m.(*ast.CallExpr); ok {
-							argOf[c] = true
-						}
-						return true
-					})
+					markCalls(a, argOf)
 				}
 			}
 		case *ast.AssignStmt:
 			for _, r := range x.Rhs {
-				ast.Inspect(r, func(m ast.Node) bool {
-					if c, ok := m.(*ast.CallExpr); ok {
-						rhsOf[c] = true
-					}
-					return true
-				})
+				markCalls(r, rhsOf)
 			}
 		}
 		return true
