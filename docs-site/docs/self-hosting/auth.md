@@ -104,6 +104,19 @@ the request. The local password form stays reachable at `/login?local=1`
 while local password logins exist; with only SSO available there is
 no local form at all.
 
+**The sign-in state.** Each sign-in round-trip — the PKCE verifier, the
+redirect URI, the next path, the issuer — is a row in the database,
+written when the sign-in starts and deleted when the issuer's callback
+consumes it (single-use by deletion, so a replay is refused). Any replica
+finishes a sign-in another replica started: **single sign-on needs no
+session affinity** at two or more replicas. A flow is redeemable for ten
+minutes at most; a row no callback consumed is swept by the next start. The
+verifier is sealed at rest with a key derived from `TESTORAMA_KEY_PEPPER`
+and never logged — with more than one replica every replica runs the
+same pepper, already the sessions' law ([Kubernetes](kubernetes.md#replicas)).
+The hosted MCP endpoint still keeps its sessions in memory and needs
+session affinity until its own change lands.
+
 ### The Zitadel walkthrough
 
 The compose stack in `examples/compose/zitadel-postgres/` is this

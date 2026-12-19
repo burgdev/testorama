@@ -75,6 +75,7 @@ sql:
       - "internal/db/migrations/00060_plugin_rules.sql"
       - "internal/db/migrations/00061_outbox_random_id_repair.sqlite.sql"
       - "internal/db/migrations/00062_users_oidc_applied_role.sql"
+      - "internal/db/migrations/00063_oidc_flow_states.sql"
     queries: "internal/db/queries"
     gen:
       go:

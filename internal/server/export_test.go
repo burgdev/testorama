@@ -6,6 +6,8 @@
 // package server: no production file is touched.
 package server
 
+import "github.com/burgdev/testorama/internal/auth"
+
 var (
 	// OpenEnvDB opens a test environment's SQLite database: a copy of the
 	// template on a path that does not exist, the file as it is on one
@@ -32,4 +34,13 @@ var (
 	// ShellSkipReport is the clause the counts' line carries for those
 	// skips when the bundle is absent (empty when it is embedded).
 	ShellSkipReport = shellSkipReport
+	// SwapOIDCProvider replaces the server's OIDC relying party with a
+	// FRESH one — the two-replica pin (openspec add-oidc-state-store,
+	// P13): the second provider, over the same database and pepper, takes
+	// the callback the first one's start minted, as another replica would.
+	SwapOIDCProvider = swapOIDCProvider
 )
+
+// swapOIDCProvider is SwapOIDCProvider's body: the unexported field is
+// this package's alone.
+func swapOIDCProvider(s *Server, p *auth.OIDCProvider) { s.oidc = p }
