@@ -153,6 +153,12 @@ func TestGoreleaserReleaseKeys(t *testing.T) {
 	if got, ok := rel["draft"].(bool); !ok || got {
 		t.Fatalf("release.draft = %v, want false", rel["draft"])
 	}
+	// The changelog pipe is what loads --release-notes into the release
+	// body (goreleaser 2.19, internal/pipe/changelog/changelog.go); a
+	// disabled pipe left alpha.3's body empty (fix-release-publish-notes).
+	if cl, ok := doc["changelog"].(map[string]any); ok && cl["disable"] == true {
+		t.Fatalf("changelog.disable is true: the pipe that loads --release-notes would be skipped and the body empty")
+	}
 }
 
 func TestClientImageDockerfileLaws(t *testing.T) {
@@ -358,11 +364,31 @@ func TestReleaseWorkflowPublishJob(t *testing.T) {
 	notes := stepIndexOf(steps, "changelog-prerelease.py extract")
 	before := stepIndexOf(steps, "verify-release.sh before-publish")
 	publish := stepIndexOf(steps, "goreleaser release")
+	edit := stepIndexOf(steps, "gh release edit")
 	after := stepIndexOf(steps, "verify-release.sh after-publish")
-	if notes < 0 || before < 0 || publish < 0 || after < 0 || notes >= before || before >= publish || publish >= after {
-		t.Fatalf("%s: the publish job's steps are not notes < before-publish < publish < after-publish (notes=%d before=%d publish=%d after=%d)", releaseWorkflowPath, notes, before, publish, after)
+	if notes < 0 || before < 0 || publish < 0 || edit < 0 || after < 0 || notes >= before || before >= publish || publish >= edit || edit >= after {
+		t.Fatalf("%s: the publish job's steps are not notes < before-publish < publish < edit < after-publish (notes=%d before=%d publish=%d edit=%d after=%d)", releaseWorkflowPath, notes, before, publish, edit, after)
 	}
-	for _, i := range []int{before, after} {
+	// The notes live OUTSIDE the checkout (goreleaser validates the git
+	// state first and refuses a dirty tree: the alpha.3 run's
+	// `?? release-notes.md`): both steps name the runner's temp file, and
+	// no step writes release-notes.md into the tree.
+	const notesFile = `$RUNNER_TEMP/release-notes.md`
+	if run, _ := steps[notes]["run"].(string); !strings.Contains(run, "> \""+notesFile+"\"") {
+		t.Fatalf("%s: the notes step does not write %s outside the checkout: %q", releaseWorkflowPath, notesFile, run)
+	}
+	if run, _ := steps[publish]["run"].(string); !strings.Contains(run, "--release-notes \""+notesFile+"\"") {
+		t.Fatalf("%s: the publish does not read %s: %q", releaseWorkflowPath, notesFile, run)
+	}
+	for _, s := range steps {
+		if run, _ := s["run"].(string); strings.Contains(run, "> release-notes.md") || strings.Contains(run, "--release-notes release-notes.md") {
+			t.Fatalf("%s: a step names release-notes.md inside the checkout (goreleaser refuses a dirty tree): %q", releaseWorkflowPath, run)
+		}
+	}
+	if run, _ := steps[edit]["run"].(string); !strings.Contains(run, "--notes-file \""+notesFile+"\"") {
+		t.Fatalf("%s: the body is not set from the notes file outside the checkout: %q", releaseWorkflowPath, run)
+	}
+	for _, i := range []int{before, edit, after} {
 		env := stepEnv(steps[i])
 		if env["GH_TOKEN"] != "${{ secrets.GITHUB_TOKEN }}" {
 			t.Fatalf("%s: the %q step reads no GH_TOKEN (round 2, note 1): env %v", releaseWorkflowPath, strings.TrimSpace(stepText(steps[i])), env)
