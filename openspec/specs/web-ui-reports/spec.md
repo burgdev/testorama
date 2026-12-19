@@ -1147,6 +1147,19 @@ own policy.
   advice written into the dialog's text the wording fails, and at a
   re-vendor that drops a hook the hook's search fails (each red)
 
+#### Scenario: The two-argument classic form is the browser's own
+- **WHEN** a script in a same-origin window the mount opened to the
+  mount's own document, in which a three-argument `document.open` to
+  the host has returned null, calls `document.open('', 'replace')` —
+  the classic form with two arguments, an empty first argument
+- **THEN** the call hands the document back (the return is the
+  document, never null), a write lands, no window opens and no request
+  leaves the instance's origin; with the wrap keyed on two or more
+  arguments the call returns null (red) — a mis-key the standing legs
+  cannot see, as they call `document.open` with no argument or with
+  three or four (`fix-test-mechanics-batch-9`,
+  `web/tests/journey/awesome-trace-opener.e2e.ts`)
+
 ### Requirement: Golden fetch contract
 Each vendored Awesome build SHALL be covered by a recorded fetch-contract fixture; the
 synthesizer SHALL satisfy every recorded path/shape, CI-enforced on every re-vendor.

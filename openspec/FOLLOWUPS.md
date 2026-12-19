@@ -40609,3 +40609,19 @@ lifted the handbook figures' own 720-pixel cap at desktop; the letter pre-decide
 master's rulings sent: the owner rules only the comment-wraps-command-scrolls item and the table-cell token item (left open); the fix
 round with the author. LANES: two running (the pipeline's implementation, the mobile fix round), one author parked; two changes in
 flight and one in its pull request.
+
+## Beat (12:11, Dec 19): THE BATCH 9 LANDED (PR #48 `71ebc161`: five test mechanics deterministic, the plugin re-arm test's two flakes cured by construction); its cells green on the merge commit; THE SCREENSHOT PIPELINE implemented with all 36 pairs captured, in its two reviews
+
+THE BATCH 9: merged with the head pinned; ITS CELLS on the merge commit: the re-arm cells under the race detector three times ok
+(the flake that reached `main` twice cured), the drain pin ok, the seed pin by its own run; archived (the deltas applied; every standing
+spec validating). THE SCREENSHOT PIPELINE (`add-docs-screenshots-ci`): THE LOCAL RUN (the change's heart): a fresh scratch home, the
+complete deterministic seed (the space, the dashboard with two widgets, the large run of 396 results from seed 42, the confirmed
+defect), the demo on the lane's own port 8693 started unslotted with its pid recorded and stopped by it, the capture: 36 OF 36, none
+failed, none skipped, the orphaned pair removed, the meta `fresh`, the `webHash` equal to a hand recomputation; the note on the built
+guides page now "18 of 18 kinds captured 2026-12-19, matching the web source of this build"; the shot table, the capture script
+(`--gate`, `--pr-body`, `--red-lines`, the per-kind `--ensure` by content address), the seed script, the refusal's sentence, the
+recipe, the standalone workflow and the five `paths-ignore` blocks, the six devtool pins, nine mutants red, the docs pages; the lane
+replaced the symlinked `web/node_modules` with a private install (the shared worktree's modules untouched); committed, `main` merged
+in: `6a70a8a925c6e6a990695059e6cd95095b7d3ac2`; THE CODE REVIEW and THE UI REVIEW open in parallel (A10: the captures moved pixels in
+the docs: the UI reviewer reads all 36 pairs and three before-and-after comparisons). LANES: three running (the pipeline's two
+reviews, the mobile overflow's implementation); two changes in flight.
