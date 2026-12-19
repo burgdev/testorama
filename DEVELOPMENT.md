@@ -69,7 +69,7 @@ dispatch. On green it commits the pairs and the manifest on ONE branch,
 `docs/screenshots-refresh`, opens or updates ONE pull request
 (`type:docs`, `INTERNAL`; only `docs-site/static/screenshots/` rides
 it) and publishes its verdict as a check run on the pull request's
-head, `docs screenshots capture`. The five `pull_request` workflows
+head, `docs screenshots capture`. The standing pull request is found OPEN only: after a merge the next capture opens a new one, and while the repository setting "Allow GitHub Actions to create and approve pull requests" is off the job cannot — it prints `docs-shots: refresh pushed; the pull request is the master's to open`, stays green on the capture's outcome, and the master's hourly beat opens it. The five `pull_request` workflows
 ignore that directory (`paths-ignore`), so the refresh pull request
 creates no run that would wait for approval; the master's merge rule
 reads a workflow with no run because its paths are ignored as skipped
