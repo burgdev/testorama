@@ -40744,3 +40744,16 @@ demo clean` then `just demo rebuild`: two commands, the standard seed back in un
 wiped. THE NEW LANES of the queue (the hosted MCP session store; the other error states' copy and the login sentence; the docs'
 Copy buttons; the report's P2 items) open when the GLM pool reopens at 20:22:58 (A19: Claude stays reserved) or sooner if the owner
 asks for the fallback.
+
+## Beat (17:36, Dec 19): THE OWNER's TWO RULINGS ("Keep demo.": the demo's 16 GB stays; "Glm is ready": the pool open) and FOUR changes opened under the cap (A14)
+
+THE RULINGS (Dec 19, verbatim): "Keep demo." and "Glm is ready": the demo's data beyond the standard seed is the owner's to keep: the
+guard's question closed; nothing wiped. FOUR SPEC LANES opened on GLM-5.4: `add-mcp-session-store` (the hosted MCP endpoint's
+stateful session in the database, the sign-in state's sibling: mcp-go's in-process registry behind a store; a session honoured
+across replicas; the Kubernetes page's affinity statement released; an ACCESS change: the spec to be read as a security review);
+`fix-error-copy-by-kind-everywhere` (the report's item 7 on the eleven other error states the key-and-error change queued, one shape
+for all eleven, and the login page's single sign-on sentence the single sign-on change deferred: its two cases); `fix-docs-copy-button-floor`
+(the docs' Copy buttons at 53 by 32, under the 44-pixel floor: the hit area measured, the cure by the house pattern, the evidence
+pair); `fix-key-create-returns-its-prefix` (the key store's `Create` answering its record without the prefix, the one-line cure the
+key-and-error review queued: a product fix with its pin, not a micro). LANES: four running; four changes in flight; no pull request
+open; the worktree clean and equal to `main`.
