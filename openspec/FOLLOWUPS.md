@@ -40404,3 +40404,24 @@ the new law (every refusal of the boot's validation walked); the fail-closed sha
 today's; no oracle. THE MASTER's RULINGS sent to the author: the fail-closed shape stands; one law at every policy built past the
 validation; both keys trimmed; a value without its claim closed; the zero value admits; the gate's state on the boot line at EVERY
 boot. ONE SLIP owned: a placeholder message of the master's woke an archived agent; cancelled and archived at once, nothing done.
+
+## Beat (07:07, Dec 19): TWO SPECS APPROVED (the gate's, round 2; the sign-in state's, round 2) with their folds applied and their implementations open; the micro in PR #45 on its checks
+
+THE GATE (`fix-oidc-gate-keeps-on`, round 2 APPROVED-WITH-FOLDS): every round-1 item CURED, the new pins verified non-vacuous against
+the real builder on paper (the raw glob holder admitted today, refused under the verdict); the fresh security read clean (fail-closed
+where configured; one refusal shape, no oracle; the logs carry state and cause only; the zero value admits; the bearer plane
+untouched); THREE FOLDS applied by the master (G2's mutant sentence made precise; the mutants paragraph's claim narrowed to the pins
+named; the letter's claim-name clause in its three copies and the assembler's twin, the delta regenerated at 0 lost words): the spec
+committed at `e3b5241785d6490ec9830740d8ade9f3ece7f128`; THE IMPLEMENTATION open with its author. THE SIGN-IN STATE
+(`add-oidc-state-store`, round 2 APPROVED-WITH-FOLDS): D1 to D6 CURED (the counts inside the write transaction, the tree's own shape
+as `DeleteOrg` and the finisher show; the transaction's rebinding through a private adapter, the smallest lawful shape; the redirect
+bound; the bridge seam; the threat exactly; the next path re-run at the read); THE SEAL READ AS A CRYPTOGRAPHER: sound (HKDF-SHA256 in
+its correct RFC 5869 shape, a fresh 96-bit nonce per row, the digest as additional data, a wrong pepper refused with the row removed
+and no plaintext); TWO FOLDS applied by the master (the hand-rolled KDF's true reason, the house's own pepper-subkey precedent, and
+its ownership: an RFC 5869 Test Case 1 vector pin, so a subtly wrong derivation reds instead of round-tripping; the cross-replica
+caveat: an ephemeral pepper is per process, so the two-replica promise needs the pepper set and shared, the sessions' own law): the
+spec committed at `95b2cf80b1a96d189999831f5035ead594372429`; THE IMPLEMENTATION open with its author, ordered AFTER the gate's
+landing (three files shared by name). THE MICRO: its one review APPROVED with three folds (applied; one a stale comment outside the
+zone, folded at landing under A8 and named in the commit; the master's first fold commit named three while holding one: amended before
+any pull request existed); PR #45 on its checks. LANES: three running (two implementations and the batch 9 spec), one author parked
+for the micro's landing; four changes in flight.
