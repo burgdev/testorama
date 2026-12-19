@@ -40471,3 +40471,26 @@ briefly in the shared worktree's root, removed at once); round 2 open on GLM-5.3
 labelled section inherits its label. LANES: three running (two code reviews, one spec review), three authors parked; three changes in
 flight; no pull requests open; `main`'s battery on its head green but the `ci` run in progress. The dead lane's pid file removed from
 the worktree's root.
+
+## Beat (08:45, Dec 19): THE GATE LANDED (PR #46 `d2cfb41c`: the required-group gate stays on when only the role map is malformed; a malformed required value closes it); THE SIGN-IN STATE's CODE REVIEW FIX-FIRST on two real gaps, its fix round pinned; the known flake's second hit
+
+THE GATE's CODE REVIEW (`code-review-fix-oidc-gate-keeps-on.prereview-glm54.md`, tip `6fa458d6`): APPROVED, no fold: the diff exactly
+the zone; the pins run (server 27, auth 18, config 9 PASS); the lane's ten mutants and the reviewer's eight probes each red exactly
+where the design says; the security walk clean on all eight points (one law on both paths; `GateClosed` with one writer and no zero
+policy in product code; the closed check before the standing read; the refusal, the row, the slug and the limiter's precedence
+unchanged; the required value at the error level lawful: operator config, already printed at every boot). THE LANDING: PR #46's `ci`
+failed ONCE on the known flake (`TestDetectorRearmDisableEnableAtOnceIsNotACrash`, this time its "held in its handshake" case, in
+`internal/plugin`, untouched by the change: the test batch 9 is curing now): the failed jobs rerun, green; merged with the head
+pinned; ITS CELLS on the merge commit: the gate's pins and the verdict table ok; the change archived. THE SIGN-IN STATE's CODE
+REVIEW (`code-review-add-oidc-state-store.prereview-glm54.md`, tip `54f7c447`): the pins run on both dialects (the Postgres leg on
+Docker; `TestUpgrade00063Postgres`); the HKDF checked against RFC 5869's A.1 and A.3 octet for octet; nine mutants red; THEN
+FIX-FIRST on three defects: D1 the seal failure's cause never logged; D2 NO PIN OWNING THE NONCE'S FRESHNESS (a constant zero nonce
+survived all thirty-seven pins); D3 the log law's pin blind to the error texts the handlers log (a store error carrying the minted
+verifier reached the server's log under the reviewer's mutant); one doc fold. THE FIX ROUND (pinned at `bb9ac519`): the cause logged
+by class only, with its pin and mutant; the nonce's freshness owned (two seals and two rows of one flow differ in their nonce
+bytes: the zero-nonce mutant reds); the log law keeping every error the seams return and refusing any that carries a known secret or
+a minted secret's shape (the leaking-record mutant reds at the auth pin AND the server pin); the fold applied; the auth family 39
+PASS with the Postgres leg, the server family 34, the db pins 6; `dev lint` 0 issues; one stumble disclosed (a driver left a mutant
+in place for a moment, restored and verified byte-identical). THE MERGE with the landed gate: ordered with the author (ONE
+mechanical conflict in `middleware_auth.go`, the union both reviewers wrote out); round 2 of its code review follows on the merged
+tip. LANES: two running (the state store's merge, the batch 9 implementation); two changes in flight.
