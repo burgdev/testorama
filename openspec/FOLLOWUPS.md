@@ -40582,3 +40582,30 @@ dissolves); the seed, the recipe and the selectors are exercised locally before 
 OTHER DEFECTS: the key and trigger miss the web's build inputs (the vendored report moves through the lockfile); the never-firing
 byte-identical branch; the browserless seams for two mutants; the renamed kind's orphaned pair. LANES: three running (the batch 9
 round 2, the mobile overflow's round 1, this fix round); three changes in flight.
+
+## Beat (11:07, Dec 19): THE BATCH 9 APPROVED IN A THIRD ROUND (one named defect in a cure) and opened as PR #48; THE SCREENSHOT PIPELINE's spec APPROVED and its implementation open with the first full refresh; THE MOBILE OVERFLOW's round 1 FIX-FIRST with the second screenshot's true cause
+
+THE BATCH 9 (`fix-test-mechanics-batch-9`): code review round 2 confirmed the five cures by the reviewer's own mutants and found ONE
+new logic defect inside a cure (D7: the rule against a hand-rolled poll beside the helper walked into function-literal bodies, so a
+poll inside the file's own wait closure passed); the fix round: the marking stops at a `*ast.FuncLit`, the poll inside the closure
+reds at its own line, the lawful right-hand side inside the same closure stays green, the rig zero of twelve; round 3 (a re-check on
+the named defect): D7 CURED by five mutants, no opposite hole (the helper takes no function value), F6 applied, ONE fold (F7: the
+lane's new evidence line re-quoting the very needles F6 removed); APPROVED-WITH-FOLDS; the fold applied by the master; PR #48 \"Make
+five test mechanics deterministic, the plugin re-arm test's two flakes among them\" opened with `type:tooling` and `INTERNAL`, on its
+checks. THE SCREENSHOT PIPELINE (`add-docs-screenshots-ci`): spec round 2 APPROVED-WITH-FOLDS: every round-1 item cured; GitHub's
+facts fetched and cited (a default-token pull request's runs await approval; `checks: write` lets an action create a check run; the
+check-run API's App token is the Actions App's installation token; the paths filter's semantics); ONE STALE FACT corrected (the diff
+limit is 3,000 files, not 300); the master's ruling on the lane's flag applied as six verbatim patches (the ignore set is the
+screenshots directory ALONE: a hand edit of the shot table keeps every workflow); the design at exactly 400 lines; the spec committed
+(`8de692dd`); THE IMPLEMENTATION open: the complete deterministic seed, the local capture of all 36 pairs against a fresh demo of the
+lane's own (the first refresh's pairs in the tree), the shot table as data with the browserless pin, the standalone workflow with its
+check run and standing pull request, the per-shot honest note keyed by the content address, the five workflows' `paths-ignore` blocks.
+THE MOBILE OVERFLOW (`fix-docs-mobile-overflow`): spec round 1 FIX-FIRST: the diagnosis reproduced to the decimal (the landing pans
+at 520; the comment's 480 pixels in a 331-pixel box); the reviewer's independent sweep of 54 routes at four widths: the landing the
+only panner before, none after; THE SECOND SCREENSHOT's TRUE CAUSE: not a leftover layout width but the VISUAL VIEWPORT's sideways
+offset under the reader's zoom after the landing's client-side route (pageLeft 203 clamped to 95): the spec must state it and its
+evidence pair must capture the owner's path; the belt of restated defaults missed the half that holds a table (`display: block`) and
+lifted the handbook figures' own 720-pixel cap at desktop; the letter pre-decided an owner ruling on inline tokens; eight folds; the
+master's rulings sent: the owner rules only the comment-wraps-command-scrolls item and the table-cell token item (left open); the fix
+round with the author. LANES: two running (the pipeline's implementation, the mobile fix round), one author parked; two changes in
+flight and one in its pull request.
