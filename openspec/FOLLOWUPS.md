@@ -40425,3 +40425,23 @@ landing (three files shared by name). THE MICRO: its one review APPROVED with th
 zone, folded at landing under A8 and named in the commit; the master's first fold commit named three while holding one: amended before
 any pull request existed); PR #45 on its checks. LANES: three running (two implementations and the batch 9 spec), one author parked
 for the micro's landing; four changes in flight.
+
+## Beat (07:17, Dec 19): THE MICRO LANDED (PR #45 `8c9c13f5`: the module files tidy with their pin, the release pin tightened, the token removal's restatement) and archived; THE BATCH 9 SPEC written with two readings of the master's corrected
+
+THE MICRO: every workflow green on the head; ITS CELLS on the merge commit: the whole `cmd/devtool` suite ok (the tidy pin and the
+tightened release pin among them), `go mod tidy -diff` answering nothing; archived, every standing spec validating. THE BATCH 9 SPEC
+(`fix-test-mechanics-batch-9`, 258 lines of design, three letters carried whole with scenarios appended): ITEM 2 THE PLUGIN RE-ARM
+TEST: the root cause is NOT a slow runner (the master's reading of Dec 18, corrected): the loop reads its anchor AFTER `EnablePlugin`
+returns and the re-arm's goroutine can attach before that read, so the next wait can never hold at any budget; reproduced with a
+forced interleaving (red at cycle two in both shapes; the cure, anchoring before the enable, green six of six under the same
+interleaving; the tip two of twelve red under the rig, none quiet); the November and December flakes are ONE mechanism, and no widened
+budget cures it. ITEM 1 THE `seedSeq` RACE: the race detector a poor oracle (0 of 20 on the real trio, 1 of 3 in a tight loop, 2 of 10
+in a barrier wave: the detector reports only when the second write lands inside the first goroutine's next few synchronisations): the
+counter made race-free, the package's race run the pin, a STATIC read the deterministic oracle. ITEM 3 THE SIXTH P2 CELL: measured on
+vue-router 4.6.5: a `beforeResolve` subscription behind a route-alone wrapper passes all five cells; the sixth shape (a hold in a
+`beforeResolve` guard registered after the subscription) reds it; the brief's static reading rejected. ITEM 3b ABSORBED (A16): the
+page-view wiring's source pin on `main.ts` (the fourth train's confirmation, F1). ITEM 4: the drain constructors live in
+`internal/triage`, not the server package (the brief's slip, corrected): a static read of exactly one registration per constructor,
+ordered after the close's cleanup, four mutants. ITEM 5: the `>=2` mis-key in journey P12. THE ROUND 1 open on GLM-5.4 (the decisive
+measurements to be reproduced). LANES: three running (the gate's and the sign-in state's implementations, this review); three changes
+in flight.

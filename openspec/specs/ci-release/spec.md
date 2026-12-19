@@ -2275,3 +2275,36 @@ also skips `validate` proves nothing about the tree.
   empty body fails `after-publish` — both proven on a clean clone at a
   local tag with the validation on
 
+#### Scenario: A step names the notes file inside the checkout by another spelling
+- **WHEN** a step of the publish job names `release-notes.md` in the
+  checkout by any spelling but the runner's temp path — a copy of
+  `$RUNNER_TEMP/release-notes.md` to `./release-notes.md`, or into a
+  subdirectory of the checkout
+- **THEN** the static pin of the workflow, `TestReleaseWorkflowPublishJob`,
+  fails naming the step: it reads every step's `run` with the temp path
+  removed and refuses the bare file name, so no spelling of the name in
+  a step's `run` passes it (the pin read two spellings alone before, and
+  such a copy passed it); the three primary pins — the notes step writes
+  the temp file, the publish reads it, the edit sets the body from it —
+  stay as they are
+
+### Requirement: The module files are tidy
+`go.mod` and `go.sum` SHALL be what `go mod tidy` writes: `go mod tidy
+-diff` SHALL answer nothing on the committed tree, so every build flavor
+and the release's `before` hook (which runs `go mod tidy`) change nothing —
+a module the tree no longer imports is not required, a module the tree
+imports directly is a direct requirement, and go.sum carries no line tidy
+drops. A dependency change is reviewed as the diff of these two files,
+never left to the hook; the Dependabot configuration and the images'
+module handling (`COPY go.* ./`, then `go mod download`) are not this
+pin's to move.
+
+#### Scenario: The tree drifts from tidy
+- **WHEN** a change imports a module directly and leaves it in the
+  indirect block, keeps a require the tree no longer imports (the MinIO
+  module after its suite moved to Garage), or leaves a go.sum line tidy
+  drops
+- **THEN** the static pin of `cmd/devtool`, `TestGoModTidyAnswersNothing`,
+  fails printing the diff `go mod tidy -diff` answers — 34 lines at the
+  drift this pin closed — and `go mod tidy` applied by hand turns it green
+
