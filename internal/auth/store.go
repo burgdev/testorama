@@ -113,6 +113,11 @@ func NewKeyStore(d *db.DB, pepper []byte) *KeyStore {
 
 // Create mints a key: generates the token (returned ONCE — never stored or
 // logged in plaintext), persists the peppered hash, returns the record.
+// The record IS the row's, `prefix` included: the display hint — the
+// token's first displayPrefixChars characters, never more of the token —
+// is computed ONCE and given to the record and to the row (one value; the
+// two never read each other), so a mint answers the record the read and
+// the list answer (fix-key-create-returns-its-prefix).
 // validatePin (optional) gates PinnedVersion (the server passes the
 // apiversion registry check: supported or removed, never never-existing).
 func (s *KeyStore) Create(ctx context.Context, nk NewKey, validatePin func(string) error) (string, *KeyRecord, error) {
@@ -151,10 +156,16 @@ func (s *KeyStore) Create(ctx context.Context, nk NewKey, validatePin func(strin
 		expires = &ms
 	}
 	now := Now().UnixMilli()
+	// The display hint, computed once: the SAME slice goes to the record
+	// returned here and to the row written below — one value, never one
+	// reading the other (a line's removal must be able to empty the one
+	// and not the other, or the mint's equality with the read goes blind).
+	prefix := token[:displayPrefixChars]
 	rec := &KeyRecord{
 		ID:            ids.New(),
 		OrgID:         nk.Org,
 		Name:          strings.TrimSpace(nk.Name),
+		Prefix:        prefix,
 		Projects:      projects,
 		Scopes:        ScopeSet(set).Strings(),
 		PinnedVersion: strings.TrimSpace(nk.PinnedVersion),
@@ -166,7 +177,7 @@ func (s *KeyStore) Create(ctx context.Context, nk NewKey, validatePin func(strin
 	sj, _ := json.Marshal(rec.Scopes)
 	if err := s.w.CreateAPIKey(ctx, dbqueries.CreateAPIKeyParams{
 		ID: rec.ID, OrgID: rec.OrgID, Name: rec.Name, KeyHash: HashToken(s.pepper, token),
-		Prefix: token[:displayPrefixChars], Projects: string(pj),
+		Prefix: prefix, Projects: string(pj),
 		Scopes:           string(sj),
 		PinnedApiVersion: rec.PinnedVersion, ExpiresAt: expires,
 		CreatedBy: rec.CreatedBy, CreatedAt: now,
