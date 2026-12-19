@@ -40691,3 +40691,23 @@ deletion; the belt exactly three `.markdown`-scoped rules, no `!important`, noth
 by the workflow; ONE GATE GAP of the lane's: its lint log empty: THE MASTER RAN the whole-tree lint on the tip: rc 0; one README fold,
 applied); PR #50 \"Keep the docs from scrolling sideways on a phone\" opened with `type:bug` (a slip of the master's on the way: the
 pull request opened once on the unfolded tip: the fold pushed to it at once). LANES: none running; one change in its pull request.
+
+## Beat (15:22, Dec 19): THE MOBILE OVERFLOW LANDED (PR #50 `117b06fe`: the docs fit a phone; its pin 452 loads green on the merge commit); THE CAPTURE PIPELINE's FIRST LIVE CYCLE: a setting refused the job its pull request, the master opened it once, the rerun green, THE FIRST REFRESH LANDED (PR #51 `9d3eb604`)
+
+THE MOBILE OVERFLOW: merged with the head pinned after both reviews approved; ITS CELL on the merge commit: the pin's full set,
+113 routes at four widths, 452 loads, all fit (the pin first refused a stale build, as designed: the docs built, then the check).
+THE CAPTURE PIPELINE's FIRST OWN RUN (`50490984990`, on the pipeline's merge commit): the capture on the runner 18 of 18 kinds; the
+push under the bound lease landed (the refresh branch `459a70d9`); THE PULL-REQUEST STEP REFUSED: "GitHub Actions is not permitted
+to create or approve pull requests" (the repository setting is off); the check run published FAILURE on that head, exactly as the
+red gate was designed. THE MASTER's BOOTSTRAP: the standing pull request opened once by hand ([PR #51], the job's own title and
+body, `type:docs` and `INTERNAL`); the failed jobs rerun: the second capture proved the whole path live (the lease against the
+existing branch, the push, the pull request UPDATED by edit, the check run SUCCESS on the new head `c78c9a1e`, no pull-request
+workflow triggered: the ignore works); THE FIRST REFRESH MERGED under the documented exception (absent runs by ignored paths read
+as skipped): the runner's rendering of the 36 pairs now the committed one (the captures' home is CI from now on: stable from here).
+ONE MASTER'S FALSE ALARM owned: a depth-1 clone showed the refresh commit as 5366 files changed (its parent cut off by the
+shallow clone): the API read 37 files. THE GAP NAMED for a follow-up: after a refresh merges, the job's pull-request step finds the
+MERGED pull request by its branch and edits it, so the next capture would never reach an open pull request; and the job cannot
+create one while the setting is off: a micro (`fix-docs-screenshots-pr-cycle`: the step looks for an OPEN pull request only; on
+none it creates when permitted, else names the master; the hourly beat opens and lands the refresh) or THE OWNER's one-click
+setting (Settings, Actions, General, "Allow GitHub Actions to create and approve pull requests"): both welcome. QUEUED: the docs'
+Copy buttons at 53 by 32 (under the 44-pixel floor). LANES: none running; no change in flight; no pull request open.

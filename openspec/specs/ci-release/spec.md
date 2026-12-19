@@ -948,6 +948,16 @@ no docs. A stable release's own docs deploy SHALL stay as it is — the
 same site, built from its tag. It SHALL win by ordering: it runs after
 the release's CI, later than the `main` push that carried the release
 commit.
+
+The `docs` workflow SHALL run the docs mobile check after its build and
+before its upload: the built pages are loaded at the phone widths 412,
+390, 360 and 320, and a page whose document is wider than the screen
+fails the run naming the page, the width and the element at the end of
+the overflow chain, so a page that pans never deploys, as a red build
+never does. The release workflow's `docs` job is unchanged and runs no
+mobile check: it deploys the tag's build whether or not that commit's
+`docs` run on `main` passed the check — the gap the queue's micro item
+closes.
 The `docs` workflow SHALL wait for the run's artifact listing before
 it deploys: `actions/deploy-pages` lists the run's artifacts once and
 retries nothing, and the listing can lag the upload, so the workflow
@@ -957,42 +967,6 @@ with a clear message when it never does. A re-run of a failed deploy
 SHALL find one artifact: the workflow SHALL delete the run's stale
 `github-pages` artifacts before the attempt's upload, so re-running the
 failed job is the remedy for a failed deploy.
-
-A second workflow, `docs-screenshots`, SHALL run on every push to
-`main` that touches the capture's inputs — the web's source (`web/src/`,
-`web/public/`, `web/index.html`) and build inputs (`web/package.json`,
-`web/pnpm-lock.yaml`, `web/pnpm-workspace.yaml`, `web/vite.config.ts`),
-the UI image (`docker/Dockerfile.ui`, `docker/ui-init.sh`) and the
-capture's own files (the shot table `scripts/docs-shots.table.json`, the
-capture `scripts/docs-screenshots.mjs`, the two seeds, the large suite,
-the justfile, the workflow itself, the freshness note) — through its own
-`paths` filter (GitHub's, which runs the workflow when it cannot diff)
-and on a manual dispatch; it SHALL NOT share the docs deploy's
-concurrency group (the deploy never queues behind a capture), and one
-capture SHALL run at a time (a workflow-level group, never cancelled in
-progress). The workflow SHALL build the web and the binary from the tree,
-serve a scratch demo on a free port under a fresh state directory, and
-run `just docs screenshots`; it SHALL FAIL when any shot fails or is
-skipped, naming the kind, the selector or the entity. On green it SHALL
-commit the pairs and the manifest on ONE branch `docs/screenshots-refresh`
-(recreated from the push's commit at every run) and open or update ONE
-pull request labelled `type:docs` and `INTERNAL` — only
-`docs-site/static/screenshots/` rides it — its body carrying the per-kind
-states and the run; on red it SHALL write the run and the failed kinds
-into that pull request's body when one is open, and move no pair. The
-workflow SHALL run under the run's own token and no secret, and SHALL
-publish its verdict as ONE check run on the pull request's head (`checks:
-write`; on red, on the open pull request's current head): a pull request
-a workflow opens with `GITHUB_TOKEN` would otherwise leave `pull_request`
-runs awaiting approval, so the five `pull_request` workflows (`build`,
-`ci`, `docker`, `dogfood`, `security`) SHALL carry `paths-ignore` for
-`docs-site/static/screenshots/**` alone (the pairs and the manifest;
-never the shot table, which is code and must run CI), the refresh
-creates no such run, and a workflow with no run because its paths are
-ignored SHALL read as skipped by the master's merge rule — the rule's one
-documented exception; the master merges the refresh on the capture's
-check run and the landing's committed-tree check. The workflow SHALL
-never push to `main`.
 
 #### Scenario: Full release
 - **WHEN** v1.2.3 is tagged and pushed
@@ -1023,6 +997,13 @@ never push to `main`.
 - **THEN** the `docs` workflow fails before its upload and the site keeps
   its previous deployment
 
+#### Scenario: A page that pans never deploys
+- **WHEN** the strict build succeeds but the mobile check finds a page
+  whose document is wider than the screen at a phone width
+- **THEN** the `docs` workflow fails after the build, before its upload,
+  naming the page, the width and the element at the end of the overflow
+  chain, and the site keeps its previous deployment
+
 #### Scenario: A deploy in flight is never cancelled
 - **WHEN** a second push to `main` arrives while a docs deploy runs
 - **THEN** the second waits (the `pages` concurrency group) and the first
@@ -1048,50 +1029,6 @@ never push to `main`.
   before uploading its own, waits until the run lists the new artifact
   and no other `github-pages` artifact (at most five minutes), and
   deploys it
-
-#### Scenario: A push touches the web
-- **WHEN** a push to `main` touches `web/src/`
-- **THEN** the `docs-screenshots` workflow runs beside the docs deploy
-  (never behind it), builds the tree's web and binary, seeds a scratch
-  demo fresh and complete, captures every kind in both themes, opens or
-  updates the one refresh pull request with the pairs and the manifest,
-  and publishes its verdict as a check run on that pull request's head
-
-#### Scenario: A push touches none of the capture's inputs
-- **WHEN** a push to `main` touches nothing in the trigger's path set
-- **THEN** the `docs-screenshots` workflow does not run, and the docs
-  deploy's note states honestly whether the pairs still match the web
-  source of that build
-
-#### Scenario: A selector or an entity drifted
-- **WHEN** a kind's ready selector no longer exists under `web/src`, or
-  the complete seed leaves a kind without its entity
-- **THEN** the workflow fails naming the kind and the selector or the
-  entity, no pair moves, a failure check run lands on the open refresh
-  pull request's current head (or on the pushed commit when none is
-  open), and the pull request's body carries the red run and the kinds
-
-#### Scenario: Two pushes in quick succession
-- **WHEN** a second push to `main` touches the web while a capture runs
-- **THEN** the second waits (the `docs-screenshots` concurrency group),
-  then captures its own commit and rewrites the branch from it; neither
-  is cancelled, and neither push's docs deploy waits behind a capture
-
-#### Scenario: The refresh pull request carries no pull-request run
-- **WHEN** the capture opens or updates `docs/screenshots-refresh` with
-  the run's own token
-- **THEN** the `build`, `ci`, `docker`, `dogfood` and `security`
-  workflows create no `pull_request` run (their `paths-ignore` names the
-  refresh's paths, which are the only paths on the pull request), the
-  `docs screenshots capture` check run on its head is the verdict, and
-  the master's merge rule reads each absent run as skipped
-
-#### Scenario: The change's own landing
-- **WHEN** the change that adds the workflow lands on `main` with the
-  lane's locally captured pairs and manifest in the tree
-- **THEN** the push touches the workflow, the first run re-captures the
-  same web source and opens a pull request the master merges or
-  closes, and the deployed note reads fresh either way
 
 ### Requirement: The docs build is serialized across lanes
 
