@@ -1,9 +1,10 @@
 # Tasks: add-docs-screenshots-ci
 
 Two passes over one clone (`/home/tobias/.tmp-ci/docs-shots-ci-spec`,
-branch `add-docs-screenshots-ci`): the SPEC (this pass, DONE in the
-tree, uncommitted; round 1's cure folded) and the IMPLEMENTATION (after
-the spec review's round 2). The implementer never commits; the master
+branch `add-docs-screenshots-ci`): the SPEC (DONE, committed as
+`8de692dd` after round 2's folds) and the IMPLEMENTATION (DONE in the
+tree, uncommitted; its evidence under
+`~/.tmp-ci/docs-shots-ci-logs/impl/`). The implementer never commits; the master
 lands by strict pathspec and re-checks the committed tree. No file
 under `web/src/` changes (A18: the proof is the empty diff under
 `web/src`; the code review alone). The lane commits NO pair: it leaves
@@ -48,112 +49,108 @@ The evidence of every tick lives under
       ignore set is the screenshots directory alone; the 3,000-file
       limit; the check-run guard; M9's file) in `fix1/50-folds-r2.md`.
 
-## 2. The implementation (after round 2)
+## 2. The implementation (DONE in the tree, uncommitted; the evidence under `~/.tmp-ci/docs-shots-ci-logs/impl/`)
 
-- [ ] 5. THE TABLE (design R5): `scripts/docs-shots.table.json` — the
-      18 kinds with `name`, `alt`, `needs`, `path`, `ready`, `clicks`;
-      `cases-list` → `cases-list`; `board-edit` → `builder-editbar` +
-      `clicks: ["builder-settings"]`; `settings-notifications` RENAMED
-      `preferences-notifications` (`/preferences/notifications`,
-      `notif-create-open` + the click); `report-large`'s `needs` the
-      discovered large run. The alts and the pages' captions re-read
-      against the captured surfaces (`03-selector-presence.txt`).
-- [ ] 6. THE CAPTURE (`scripts/docs-screenshots.mjs`, design 4): the
-      table imported in both modes; the orphaned pair removed before
-      any write (R15: every `<kind>-{light,dark}.png` outside the
-      table); `discover` plus the largest finished run of ≥100 results
-      over the projects; the manifest `schema: 2` per kind (R7) written
-      on every path, `webHash` over the web's source AND build inputs
-      (R6); `--ensure` reading the per-kind states and writing the
-      note's data (R8; a v1 manifest = every kind `old`); the gate as a
-      function of the manifest (`--gate <manifest.json>`, R13);
-      `--pr-body`, `--red-lines`. The header corrected.
-- [ ] 7. THE COMPLETE SEED (`web/scripts/docs-seed.sh`, design 5): the
-      space and the assignments, the Trends board, the large suite
-      (seed 42) through the binary's `watch --once`, the known defect;
-      private scratch, idempotent, every step asserting its fact. The
-      first fresh run records which defect path it took.
-- [ ] 8. THE REFUSAL'S SENTENCE (R12): `web/scripts/demo-seed.sh`'s
+- [x] 5. THE TABLE (design R5): `scripts/docs-shots.table.json` — the
+      18 kinds with `name`, `alt`, `needs`, `path`, `ready`, `clicks`
+      and the key's `webPaths`; `cases-list` → `cases-list`;
+      `board-edit` → `builder-editbar` + `clicks: ["builder-settings"]`;
+      `settings-notifications` RENAMED `preferences-notifications`
+      (`/preferences/notifications`, `notif-create-open` + the click);
+      `report-large`'s `needs` the discovered large run. The alts of the
+      re-pinned kinds re-read against the captured PNGs of the local run.
+- [x] 6. THE CAPTURE (`scripts/docs-screenshots.mjs`, design 4): the
+      table imported in both modes; the orphaned pair removed before any
+      write (R15); `discover` plus the largest finished run of ≥100
+      results over the projects; the manifest `schema: 2` per kind (R7)
+      written on every path, `webHash` over the web's source AND build
+      inputs (R6); `--ensure` reading the per-kind states and writing
+      the note's data (R8; a v1 manifest = every kind `old`); the gate as
+      a function of the manifest (`--gate <manifest.json>`, R13);
+      `--pr-body`, `--red-lines`; the env overrides the pin's fixtures
+      read (`DOCS_SHOTS_DIR`, `DOCS_SHOTS_REG_DIR`, `DOCS_SHOTS_REPO` —
+      unset in every recipe). The header corrected.
+- [x] 7. THE COMPLETE SEED (`web/scripts/docs-seed.sh`, design 5): the
+      space and the assignments by id, the Trends board from the
+      template, the large suite (seed 42) through the binary's `watch
+      --once` (its counters polled, bounded — they fill after the
+      finish ack), the known defect; private scratch, idempotent, every
+      step asserting its fact. The first fresh run took the suggestion
+      path (`defect: suggestion sug_… confirmed (dfc_…)`,
+      `31-seed-test-docs.log`, `20-local-run.log`). Two defects of the
+      first draft were found by the local runs and cured: the counters
+      read before they filled, and the JSON reads named the wrong file
+      (`20-local-run-attempt1.log`, `-attempt2.log`).
+- [x] 8. THE REFUSAL'S SENTENCE (R12): `web/scripts/demo-seed.sh`'s
       guard message, the justfile's `_demo-clean` guard message,
       `DEVELOPMENT.md`'s demo section — each names `just docs
-      screenshots` and `DEMO_FORCE=1` in one sentence.
-- [ ] 9. THE RECIPE (design 3): `_docs-screenshots: _web-build` in the
+      screenshots` and `DEMO_FORCE=1` in one sentence (the message pin;
+      M4 red without it).
+- [x] 9. THE RECIPE (design 3): `_docs-screenshots: _web-build` in the
       justfile — the scratch home (`DOCS_SHOTS_HOME` or the run's
-      temp), `DOCS_SHOTS_PORT` or a free port, the server with its pid
-      recorded and its streams closed, the healthz window, the two
-      seeds, the capture, `--ensure`, the exe-checked stop and the
-      removal in the EXIT trap; `/.docs-shots/` in `.gitignore`; the
-      recipe's comment corrected (the pairs are committed; the
-      fragments are retired).
-- [ ] 10. THE NOTE (`docs-site/src/components/FreshnessNote.tsx`,
+      temp), `DOCS_SHOTS_PORT` or a free port, the server started in the
+      background with its pid recorded and its streams closed, the
+      healthz window, the two seeds, the capture, `--ensure`, the
+      exe-checked stop and the removal in the EXIT trap;
+      `/.docs-shots/` in `.gitignore`; the recipe's comment corrected.
+- [x] 10. THE NOTE (`docs-site/src/components/FreshnessNote.tsx`,
       design 6): the per-kind copy from `shots-meta.json` — the count,
       then the web verdict, then the older and missing lists; the stale
-      class when the web is stale OR a kind is old or missing; never
-      fresh over an old or missing kind, never stale over an equal
-      `webHash`; a before/after pair of the built guides index in the
-      record (the docs-site text and the pairs move; the master rules
-      on A18).
-- [ ] 11. THE PAGES: `docs-site/docs/guides/notifications.md` (the
-      embed renamed; "The settings page (Notifications)" → "The
-      Preferences page (Notifications)"; the caption) and
-      `testruns.md` (the large report's sentence: the generated suite,
-      seed 42, 360+ tests — the 758 imported report leaves the docs).
-- [ ] 12. THE WORKFLOW (`.github/workflows/docs-screenshots.yml`, design
-      7 and R14 — its own file, no `needs`, its own concurrency group):
-      `on.push` over R2's `paths` (the web's source and build inputs,
-      the exact capture files, the seeds, the large suite, the
-      justfile, the workflow, the note) + `workflow_dispatch`; the
-      toolchain steps as the deploy job's (caches off); the web install
-      and chromium; `just docs screenshots` (30 m step bound, 45 m
-      job); the commit step (`!gh auth git-credential`, the bot
-      identity, EVERY green capture pushes — R16 — and its output
-      `refresh_sha`); the pull request step (`gh pr edit`/`create`,
-      `type:docs`, `INTERNAL`, the body from `--pr-body`, the run link
-      through `env:`); the check-run step (`if: always()`; `checks:
-      write`; `POST repos/$GITHUB_REPOSITORY/check-runs` with the head
-      = `refresh_sha`, on red the open pull request's `headRefOid`, else
-      the pushed commit); the red step (`--red-lines` into the open
-      pull request's body). THE FIVE `pull_request` WORKFLOWS
-      (`build.yml`, `ci.yaml`, `docker.yml`, `dogfood.yml`,
-      `security.yml`): `paths-ignore` for `docs-site/static/screenshots/**`
-      alone (never the shot table, which is code and must run CI), the
-      comment stating R-D1.
-      `actionlint -shellcheck='' -pyflakes=''` and `zizmor --pedantic
-      --min-severity medium` on all six files, clean.
-- [ ] 13. THE STATIC PIN (`cmd/devtool/docs_shots_test.go`, design 8):
+      class when the web is stale OR a kind is old or missing. The
+      before/after pair of the built guides index: `guides-before.png`
+      ("Screenshots: captured 2026-12-19 from the demo build (8de692d)
+      — regenerate with just docs screenshots.") and `guides-after.png`
+      ("Screenshots: 18 of 18 kinds captured 2026-12-19 (8de692d),
+      matching the web source of this build."); the docs site built
+      twice (`50-docs-build-before.log`, `52-docs-build-after.log`).
+- [x] 11. THE PAGES: `notifications.md` (the embed renamed; "The
+      Preferences page (Notifications)"; the caption) and `testruns.md`
+      (the generated suite, seed 42, 360+ tests). The built
+      notifications guide embeds `preferences-notifications-{light,dark}.png`
+      and names `settings-notifications` zero times.
+- [x] 12. THE WORKFLOW (`.github/workflows/docs-screenshots.yml`, design
+      7 and R14) as the validated sketch; the five `pull_request`
+      workflows' `paths-ignore` for `docs-site/static/screenshots/**`
+      alone; `actionlint -shellcheck='' -pyflakes=''` (ci.yaml linted
+      explicitly) and `zizmor --pedantic --min-severity medium` on all
+      six files, clean (`61-gates.log`).
+- [x] 13. THE STATIC PIN (`cmd/devtool/docs_shots_test.go`, design 8):
       the literal rule, the dynamic-prefix-plus-key rule, `.vue`/`.ts`
-      walked; green on the landed table; red on `cases-table`,
-      `board-menu`, `settings-nav-notifications` (the key rule); the
-      workflow's `paths` read as text (every glob of R2's set present).
-      The mutants M1 (the key rule dropped → notifications greens: red),
-      M2 (the dynamic rule dropped → the three live `settings-nav-*`
-      red: green expected), M3 (`.vue` skipped → every kind red), M9
-      (`web/vite.config.ts` dropped from `paths:` → red), M5 (`--gate` over a
-      fixture manifest with a `failed` kind exiting 0 → red, no
-      browser); M8 retired with the plan step. THE MESSAGE PIN (the
-      `seed_scratch_test.go` L4 style): the three texts name both
-      lawful ways.
-- [ ] 14. THE DOCS: `DEVELOPMENT.md` gains "The docs screenshots" under
-      Maintainer workflows — the scratch demo, the workflow, the one
-      pull request and its check run, the merge rule's exception, the
-      note's law, the two lawful ways; the first-refresh sentence (the
-      lane's local run supplies the pairs).
-- [ ] 15. THE LOCAL RUN (design R11, the ruling R-D5): the lane runs
-      `just docs screenshots` ONCE under the box's rules (a fresh
-      `DOCS_SHOTS_HOME`, its own `DOCS_SHOTS_PORT`, the compile slot,
-      the web build by the recipe's steps — never an install through
-      the symlinked `web/node_modules`) and attaches the exit code, the
-      manifest and the per-kind log to its record — the red gate
-      exercised before `main`. The 36 pairs and the manifest stay in
-      the tree; the orphaned `settings-notifications-{light,dark}.png`
-      is deleted (R15); `preferences-notifications-{light,dark}.png`
-      are new. Then the lane's gates through the devtool: `dev test
-      DocsShots ./cmd/devtool` (the pins; their logs), the mutants each
-      red and restored (sha256 before and after), the six workflow
-      files' lint, `dev lint` ONCE at the end; the vocabulary gate;
-      `dev typos`.
+      walked; the workflow's `paths` read as text; the gate on fixture
+      manifests; the meta by content address in a temp repository (a
+      depth-1 clone whose boundary commit touched nothing under the
+      keyed paths reads fresh); the message pin. THE PINS GREEN:
+      `03-pins-verbose.json` — six PASS. THE MUTANTS RED, each restored
+      with its sha256 equal before and after (`40-mutants-summary.log`,
+      `41-mutants-summary-b.log`, `42-mutants-M7.log`, `mutants/M*.log`):
+      M1 `settings-nav-notifications` reads present (the key rule off);
+      M2 the three live `settings-nav-*` read absent; M3 every .vue-only
+      id absent; M4 `demo-seed.sh` without the sentence; M5 `--gate`
+      exits 0 over a failed kind; M6 an old kind over an equal tree
+      reads fresh; M7 the depth-1 checkout reads stale over an equal
+      tree (the named case); M9 `web/vite.config.ts` missing from
+      `paths`; M8 retired. The pins green after every revert
+      (`mutants/final-green.log`).
+- [x] 14. THE DOCS: `DEVELOPMENT.md` gains "The docs screenshots" under
+      Maintainer workflows and the two lawful ways in the demo section.
+- [x] 15. THE LOCAL RUN (design R11, the ruling R-D5): the web's
+      private install in this clone (the symlink removed; the shared
+      worktree's modules untouched — `10-web-install.log`), then
+      `DOCS_SHOTS_HOME=~/.tmp-ci/docs-shots-ci-logs/impl/home
+      DOCS_SHOTS_PORT=8693 just docs screenshots` — the recipe exit 0:
+      the slot taken for `_web-build`, the scratch server on 8693
+      started unslotted and stopped by its recorded pid, **36 of 36
+      captured, none failed, none skipped**, `18/18 kinds captured`, the
+      registry 18 real, the meta `state: fresh, web: fresh`, `webHash
+      6e28058285a661b7…` equal to a hand recomputation
+      (`20-local-run.log`). The 36 PNGs and the manifest are in the
+      tree; `settings-notifications-{light,dark}.png` deleted;
+      `preferences-notifications-{light,dark}.png` new. The gates: the
+      vocabulary gate (OK, 3259 files), `./devtool typos` (2 at the
+      recorded count), the quarantine gate, `dev lint` ONCE at the end
+      (`60-lint.log`; `61-gates.log`).
 
-## 3. The landing and the first CI run
+## 3. The landing and the first CI run (the master's; the lane's tree is ready)
 
 - [ ] 16. The master lands by pathspec (the zone of design 10 — the
       workflow, the five `paths-ignore` blocks, the scripts, the

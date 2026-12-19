@@ -17,6 +17,7 @@ if [ -d "$GUARD_DIR" ] && [ -z "$DEMO_FORCE" ]; then
   if [ "$DBSZ" -gt 8 ] || [ "$BLOBSZ" -gt 64 ]; then
     echo "demo guard: $GUARD_DIR carries ${DBSZ}MB db + ${BLOBSZ}MB blobs (beyond the standard seed)."
     echo "This looks like real data. Set DEMO_FORCE=1 to wipe it anyway."
+    echo "To seed fresh without wiping this demo, 'just docs screenshots' shoots a scratch demo of its own; to wipe this one once its data is disposable, DEMO_FORCE=1."
     exit 1
   fi
 fi

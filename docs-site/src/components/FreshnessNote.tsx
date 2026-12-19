@@ -1,12 +1,45 @@
 /**
- * FreshnessNote — the screenshot-capture freshness line (the generated
- * _freshness.md fragment of old), rendered from the meta registry
- * written by scripts/docs-screenshots.mjs --ensure.
+ * FreshnessNote — the screenshot-capture freshness line, rendered from
+ * the meta registry written by scripts/docs-screenshots.mjs --ensure
+ * (docs-site/src/generated/shots-meta.json; openspec
+ * add-docs-screenshots-ci, design R8 and 6).
+ *
+ * THE NOTE NEVER LIES IN EITHER DIRECTION: it says "N of T kinds captured
+ * <date> (<sha7>)", then the web verdict — matching the web source of
+ * this build (the content address equals the capture's), older than it,
+ * or not comparable — then the kinds older than that date (named, with
+ * their own dates) and the kinds without a capture (named). It never
+ * says fresh while one kind is old or without a pair, and never stale
+ * while the web source equals the capture's: the `--stale` class rides
+ * the line when the web moved OR a kind is old or missing.
  */
 import React from 'react'
 import meta from '@site/src/generated/shots-meta.json'
 
-type Meta = { state: 'none' | 'fresh' | 'stale'; when?: string; sha?: string }
+type Older = { name: string; when: string | null; state: string }
+type Meta =
+  | { state: 'none' }
+  | {
+      state: 'fresh' | 'stale'
+      when: string
+      sha: string
+      total: number
+      captured: number
+      older: Older[]
+      missing: string[]
+      web: 'fresh' | 'stale' | 'unknown'
+    }
+
+function verdict(web: Meta['web']): React.ReactNode {
+  if (web === 'unknown') return '; the web source of this build could not be compared'
+  if (web === 'fresh') return ', matching the web source of this build'
+  return (
+    <>
+      {' '}
+      — older than the web source of this build; the refresh pull request follows, or run <code>just docs screenshots</code>
+    </>
+  )
+}
 
 export default function FreshnessNote(): React.JSX.Element | null {
   const m = meta as Meta
@@ -18,19 +51,19 @@ export default function FreshnessNote(): React.JSX.Element | null {
       </small>
     )
   }
-  const sha = m.sha ?? 'unknown'
-  if (m.state === 'stale') {
-    return (
-      <small className="shot-freshness shot-freshness--stale">
-        Screenshots: captured {m.when} ({sha.slice(0, 7)}), older than the latest web changes — rerun{' '}
-        <code>just docs screenshots</code>.
-      </small>
-    )
-  }
+  const sha = (m.sha ?? 'unknown').slice(0, 7)
+  const incomplete = m.older.length > 0 || m.missing.length > 0
+  const staleClass = m.web === 'stale' || incomplete ? ' shot-freshness--stale' : ''
   return (
-    <small className="shot-freshness">
-      Screenshots: captured {m.when} from the demo build ({sha.slice(0, 7)}) — regenerate with{' '}
-      <code>just docs screenshots</code>.
+    <small className={`shot-freshness${staleClass}`}>
+      Screenshots: {m.captured} of {m.total} kinds captured {m.when} ({sha})
+      {verdict(m.web)}
+      {m.older.length > 0 ? (
+        <>
+          ; {m.older.length} older — {m.older.map((k) => `${k.name}${k.when ? ` (${k.when.slice(0, 10)})` : ''}`).join(', ')}
+        </>
+      ) : null}
+      {m.missing.length > 0 ? <>; {m.missing.length} without a capture — {m.missing.join(', ')}</> : null}.
     </small>
   )
 }

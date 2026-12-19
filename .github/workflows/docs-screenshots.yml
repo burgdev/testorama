@@ -1,0 +1,188 @@
+# Docs screenshots (openspec add-docs-screenshots-ci) — the capture follows
+# the web. Its OWN workflow, beside the docs deploy (`docs.yml`): nothing in
+# the capture reads the deploy, and the deploy must never queue behind a
+# capture (a workflow-level concurrency group holds the whole run — `docs.yml`
+# is one member of `pages`; this file is one member of `docs-screenshots`).
+#
+# On a push to `main` it runs only when the push touched the capture's
+# inputs (the `paths` set below — ONE place; GitHub's own filter, which
+# fails closed to run when it cannot diff); a manual dispatch always runs it
+# — the by-hand refresh. The job builds the web and the binary from the tree,
+# serves a scratch demo of its own (a fresh state directory, a free port; the
+# owner's `.demo/` is never read), seeds it fresh and complete, captures both
+# themes, and FAILS when any shot fails or is skipped, naming the kind, the
+# selector or the entity — the docs can never silently age again. On green it
+# commits the pairs and the manifest on ONE branch and opens or updates ONE
+# pull request the master lands on the heartbeat; it publishes its own
+# verdict as a check run on that pull request's head (the five
+# `pull_request` workflows ignore the refresh's paths, so none of them runs
+# there: no run awaits approval).
+name: docs-screenshots
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'web/src/**'
+      - 'web/public/**'
+      - 'web/index.html'
+      - 'web/package.json'
+      - 'web/pnpm-lock.yaml'
+      - 'web/pnpm-workspace.yaml'
+      - 'web/vite.config.ts'
+      - 'docker/Dockerfile.ui'
+      - 'docker/ui-init.sh'
+      - 'scripts/docs-screenshots.mjs'
+      - 'scripts/docs-shots.table.json'
+      - 'web/scripts/demo-seed.sh'
+      - 'web/scripts/docs-seed.sh'
+      - 'examples/demo/tests/large/**'
+      - 'justfile'
+      - '.github/workflows/docs-screenshots.yml'
+      - 'docs-site/src/components/FreshnessNote.tsx'
+  workflow_dispatch:
+
+# One capture at a time, never cancelled in progress: a second push waits
+# (queued) and then captures its own commit over the same branch.
+concurrency:
+  group: docs-screenshots
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    name: docs screenshots
+    runs-on: ubuntu-latest
+    # Caches are off (the deploy workflow's rule for a job that writes to the
+    # repository): the Go modules compile and the web installs cold, and the
+    # capture is 72 shots over two themes after the web build — 12–18 minutes
+    # cold on a 2-vCPU runner. 45m bounds the cold install, the build, the
+    # seeds, the capture and the publish.
+    timeout-minutes: 45
+    permissions:
+      contents: write # the branch docs/screenshots-refresh (never main)
+      pull-requests: write # the one refresh pull request
+      checks: write # the capture's own verdict as a check run on the head
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The web build's vue-tsc peak (~3.15 GiB RSS) and two vitest workers,
+      # as ci.yaml's web job gives them.
+      NODE_OPTIONS: '--max-old-space-size=4096'
+      TESTORAMA_WEB_WORKERS: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          # as the deploy job: no cache a PR run could touch
+          cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install just
+        run: >-
+          curl -fsSL
+          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          | sudo tar xz -C /usr/local/bin just
+      - name: Install the web's dependencies and chromium
+        run: |
+          just web install
+          cd web && pnpm exec playwright install --with-deps chromium
+      # THE RED GATE: the recipe builds the web and the binary from the tree,
+      # serves a scratch demo of its own, seeds it fresh and complete,
+      # captures both themes and writes the manifest and the registry; it
+      # exits non-zero when any shot fails or is skipped, naming the kind, the
+      # selector or the entity (the manifest is written on every path).
+      - name: Capture (the scratch demo, the complete seed, 36 shots)
+        id: capture
+        timeout-minutes: 30
+        run: just docs screenshots
+      # Every green capture pushes: the manifest's capturedAt, commit and
+      # webHash move by construction, so a web change that moves no pixel
+      # still publishes its webHash (the note reads fresh again).
+      - name: Commit the pairs on docs/screenshots-refresh
+        id: commit
+        if: steps.capture.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEB_SHA: ${{ github.sha }}
+        run: |
+          git config credential.helper '!gh auth git-credential'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -B docs/screenshots-refresh
+          git add docs-site/static/screenshots
+          git commit -m "Refresh the docs screenshots (web ${WEB_SHA:0:7})"
+          git push --force-with-lease origin docs/screenshots-refresh
+          echo "refresh_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Open or update the one refresh pull request
+        if: steps.capture.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WEB_SHA: ${{ github.sha }}
+        run: |
+          body="${RUNNER_TEMP}/pr-body.md"
+          {
+            echo "The docs screenshots refreshed from \`main\` at \`${WEB_SHA:0:7}\` — the web source the demo was built from."
+            echo
+            node scripts/docs-screenshots.mjs --pr-body
+            echo
+            echo "Last capture run: green — ${RUN_URL}"
+            echo
+            echo 'The verdict is the `docs screenshots capture` check run on this head; the pull-request workflows ignore the refresh paths by design and run nowhere here. Only `docs-site/static/screenshots/` rides this pull request. Merge on the heartbeat; the landing runs the strict docs build on the merged tree.'
+          } > "${body}"
+          title="Refresh the docs screenshots (web ${WEB_SHA:0:7})"
+          if pr=$(gh pr view docs/screenshots-refresh --json number --jq .number 2>/dev/null) && [ -n "${pr}" ]; then
+            gh pr edit "${pr}" --title "${title}" --body-file "${body}"
+          else
+            gh pr create --base main --head docs/screenshots-refresh --title "${title}" --body-file "${body}" --label type:docs --label INTERNAL
+          fi
+      # THE VERDICT: one check run on the head the master reads — on green the
+      # refresh commit's sha (never github.sha, which is main's pushed commit);
+      # on red the open pull request's current head (its green turns red: the
+      # merge is blocked over a newer red), or main's pushed commit when no
+      # pull request is open. The token never rides a URL; the body is a file.
+      - name: Publish the verdict as a check run
+        if: always() && steps.capture.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ steps.capture.outcome }}
+          REFRESH_SHA: ${{ steps.commit.outputs.refresh_sha }}
+          MAIN_SHA: ${{ github.sha }}
+        run: |
+          sha="${REFRESH_SHA}"
+          if [ -z "${sha}" ]; then
+            sha=$(gh pr view docs/screenshots-refresh --json headRefOid --jq .headRefOid 2>/dev/null || true)
+          fi
+          if [ -z "${sha}" ]; then sha="${MAIN_SHA}"; fi
+          if [ "${OUTCOME}" = success ]; then conclusion=success; else conclusion=failure; fi
+          body="${RUNNER_TEMP}/check-run.json"
+          jq -n --arg sha "${sha}" --arg conclusion "${conclusion}" --arg url "${RUN_URL}" \
+            '{name: "docs screenshots capture", head_sha: $sha, status: "completed", conclusion: $conclusion, details_url: $url}' > "${body}"
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/check-runs" --input "${body}"
+      # A red capture names its kinds in the OPEN pull request's body, where
+      # the merge would happen; no pair moves (the commit step never ran).
+      - name: A red capture names the kinds on the open pull request
+        if: failure() && steps.capture.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          pr=$(gh pr view docs/screenshots-refresh --json number --jq .number 2>/dev/null || true)
+          if [ -z "${pr}" ]; then echo "no open refresh pull request to annotate"; exit 0; fi
+          red=$(node scripts/docs-screenshots.mjs --red-lines || echo 'the capture wrote no manifest')
+          gh pr edit "${pr}" --body "$(printf 'Last capture run: RED — %s\n%s\n\n(the pairs on this branch are the last green capture; do not merge over a newer red)' "${RUN_URL}" "${red}")"

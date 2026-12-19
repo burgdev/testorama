@@ -1241,26 +1241,90 @@ _docs-install:
     if [ ! -d docs-site/node_modules ]; then cd docs-site && pnpm install --frozen-lockfile; fi
 
 ### docs screenshots ### — the guide-page screenshot pairs (openspec
-# add-doc-screenshots): light + dark captures of the running demo,
-# written under gitignored docs/assets/screenshots/ with stable names;
-# the pages embed them through generated docs/_docs-shots/ fragments
-# that follow the docs theme (#only-light / #only-dark). Demo-data
-# dependent: entities are discovered at run time, thin data degrades to
-# placeholders. Refresh = just demo rebuild + just docs screenshots.
+# add-doc-screenshots, add-docs-screenshots-ci): light + dark captures of
+# the product, COMMITTED under docs-site/static/screenshots/ with stable
+# names (the deployed docs show real pairs); the pages embed them through
+# the <Shot/> component reading the generated registry. THE CAPTURE
+# SHOOTS A SCRATCH DEMO OF ITS OWN (the design's R3, the _journey-serve
+# precedent): the web and the binary built from the tree under the
+# compile slot (the stale-bundle lesson), a fresh state directory
+# (DOCS_SHOTS_HOME, or the run's temp, removed on exit), a port of its
+# own (DOCS_SHOTS_PORT, or a free one) — the owner's .demo/ and the demo
+# port are never read, so the seed's guard cannot fire. The seed is the
+# product seed plus web/scripts/docs-seed.sh (the space, the board, the
+# generated large suite, a known defect). The capture reds when any kind
+# fails or is skipped (the gate on the manifest: the honest per-kind
+# record is written regardless), records the web's content address
+# (webHash) and runs --ensure. CI runs this recipe
+# (.github/workflows/docs-screenshots.yml) and publishes the pairs as ONE
+# pull request the master lands.
 
-# Regenerate every guide screenshot pair against the live demo
-# (login-free, 127.0.0.1:8670): seeds the product demo data first so a
-# fresh .demo state still carries runs + milestones, then captures both
-# themes and rewrites the fragments + freshness note.
+# Regenerate every guide screenshot pair from a scratch demo of this
+# recipe's own: build, serve, seed fresh and complete, capture both
+# themes, write the manifest and the registry, stop the server by its
+# recorded pid (the exe-checked script), remove the scratch. The exit is
+# the capture's: non-zero on any failed or skipped kind.
 [group('docs')]
-_docs-screenshots: _demo-serve
-    @DEMO_BASE={{ demo_base }} DEMO_DB=.demo/testorama.db bash web/scripts/demo-seed.sh
-    @node scripts/docs-screenshots.mjs {{ demo_base }}
+_docs-screenshots: _web-build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # THE SCRATCH HOME: a directory to keep when DOCS_SHOTS_HOME names
+    # one (it must be absent or empty — always fresh by construction),
+    # else the run's own temp, removed by the trap below.
+    made_home=0
+    if [ -n "${DOCS_SHOTS_HOME:-}" ]; then
+        if [ -e "$DOCS_SHOTS_HOME" ] && [ -n "$(ls -A "$DOCS_SHOTS_HOME" 2>/dev/null)" ]; then
+            echo "docs shots: DOCS_SHOTS_HOME=$DOCS_SHOTS_HOME is not empty — the capture's scratch must be fresh (remove it, or unset the knob for the run's temp)" >&2
+            exit 2
+        fi
+        mkdir -p "$DOCS_SHOTS_HOME"
+        home="$(cd "$DOCS_SHOTS_HOME" && pwd)"
+    else
+        mkdir -p "${TMPDIR:-$HOME/.tmp-ci}"
+        home="$(mktemp -d "${TMPDIR:-$HOME/.tmp-ci}/docs-shots.XXXXXX")"
+        made_home=1
+    fi
+    exe="$home/testorama"
+    pidfile="$home/serve.pid"
+    cleanup() {
+        if [ -f "$pidfile" ]; then bash scripts/stop-recorded-pid.sh "$pidfile" "$exe" serve || true; fi
+        if [ "$made_home" = 1 ]; then rm -rf "$home"; else rm -f "$pidfile"; fi
+    }
+    trap cleanup EXIT
+    # THE PORT: DOCS_SHOTS_PORT when set, else a free one from the OS —
+    # never DEMO_PORT, which may be the owner's running demo.
+    if [ -n "${DOCS_SHOTS_PORT:-}" ]; then port="$DOCS_SHOTS_PORT"; else port=$(node -e 'const s=require("node:net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'); fi
+    base="http://127.0.0.1:$port"
+    # THE BINARY: the tree's cmd/testorama, embedding the dist that
+    # _web-build-steps generated a moment ago (unslotted: the slot was
+    # _web-build's, never nested).
+    go build -ldflags="-X github.com/burgdev/testorama/internal/version.Version=edge-$(git rev-parse --short HEAD)" -o "$exe" ./cmd/testorama
+    echo "docs shots: scratch demo at $base (sqlite+fs under $home${DOCS_SHOTS_HOME:+, kept}; log $home/serve.log)"
+    # STARTED IN THE BACKGROUND, THE PID RECORDED, THE STREAMS CLOSED
+    ( TESTORAMA_ADDR="127.0.0.1:$port"         TESTORAMA_DB="sqlite://$home/testorama.db"         TESTORAMA_STORAGE="fs://$home/data"         TESTORAMA_AUTH=none         setsid nohup "$exe" serve --insecure >> "$home/serve.log" 2>&1 < /dev/null & echo $! > "$pidfile" )
+    # THE WINDOW: the wait ends on the FACT, /healthz answering; the
+    # clock bounds it (the _demo-serve window: 60 s; a server whose
+    # recorded pid ended fails at once, its log saying why).
+    bound=60; started=$SECONDS; pid=$(cat "$pidfile")
+    echo "docs shots: waiting for $base/healthz (up to ${bound}s)"
+    while :; do
+        if curl -sf "$base/healthz" >/dev/null 2>&1; then echo "docs shots: server ready ($((SECONDS - started))s)"; break; fi
+        if ! kill -0 "$pid" 2>/dev/null; then echo "docs shots: the server (pid $pid) ended before it answered: check $home/serve.log" >&2; exit 1; fi
+        if [ $((SECONDS - started)) -ge "$bound" ]; then echo "docs shots: the server did not answer $base/healthz within ${bound}s" >&2; exit 1; fi
+        sleep 0.25
+    done
+    # THE SEEDS: the product seed (the guard passes on the fresh
+    # directory — no force), then the complete seed.
+    DEMO_BASE="$base" DEMO_DB="$home/testorama.db" DEMO_DIR="$home" bash web/scripts/demo-seed.sh
+    DEMO_BASE="$base" DOCS_SEED_BIN="$exe" bash web/scripts/docs-seed.sh "$base"
+    # THE CAPTURE, THE MANIFEST, THE REGISTRY, THE GATE (its exit is the
+    # recipe's).
+    node scripts/docs-screenshots.mjs "$base"
 
-# (internal) fragments only, no browser, no demo: real captures where
+# (internal) the registry only, no browser, no demo: real captures where
 # the PNGs exist, the committed placeholder pair elsewhere, plus the
-# freshness note (stale when web/ is newer than the last capture). Runs
-# as a _docs-build/_docs-serve dependency — the changelog pattern.
+# freshness note's data (per kind; the web verdict by content address).
+# Runs as a _docs-build/_docs-serve dependency — the changelog pattern.
 [group('docs')]
 _docs-screenshots-ensure:
     @node scripts/docs-screenshots.mjs --ensure
@@ -1749,6 +1813,7 @@ _demo-clean:
         if [ "$DBSZ" -gt 8 ] || [ "$BLOBSZ" -gt 64 ]; then \
             echo "demo guard: .demo carries ${DBSZ}MB db + ${BLOBSZ}MB blobs (beyond the standard seed)."; \
             echo "This looks like real data. Set DEMO_FORCE=1 to wipe it anyway."; \
+            echo "To seed fresh without wiping this demo, 'just docs screenshots' shoots a scratch demo of its own; to wipe this one once its data is disposable, DEMO_FORCE=1."; \
             exit 1; \
         fi; \
     fi

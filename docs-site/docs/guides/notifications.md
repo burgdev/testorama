@@ -36,15 +36,15 @@ curl -X POST "$API/api/v1/me/notifications" \
       }'
 ```
 
-The settings page (Notifications) edits the same rules: pick the
-event type, channel, recipient, predicate chips, digest and quiet
-hours. Subscribable events: `testrun.finished`, `defect.created`,
+The Preferences page (Notifications) edits the same rules: pick the
+event type, channel, project scope, recipient, predicate, digest and
+quiet hours. Subscribable events: `testrun.finished`, `defect.created`,
 `defect.updated`, `defect.state_changed`, or `*` for all. The
 `testrun.finished` payload carries the verdict and the counters, so
 `newFails > 0` works without a prefix.
 
-<Shot name="settings-notifications" alt="Notification channels: wiring email and webhook delivery">
-  Notification settings: events, channels, predicates, digest, quiet hours.
+<Shot name="preferences-notifications" alt="Notifications in Preferences: subscribe to an event over a channel">
+  Notifications in Preferences: the subscribe form — event type, channel, project scope, recipient, predicate, digest.
 </Shot>
 
 ## Manage for groups (admin)

@@ -79,8 +79,9 @@ While a run is **live**, everything updates as results stream in:
 counters tick, rows slide into open branches, and your selection is
 never yanked away.
 
-<Shot name="report-large" alt="A real-world report at scale: a 758-test integration run">
-  A real-world integration run at scale: 758 tests, the tree stays navigable.
+<Shot name="report-large" alt="A generated suite at scale: a 360+-test integration run">
+  A generated suite at scale (the large example suite, seed 42: 360+ tests
+  over six hierarchy levels) — the tree stays navigable.
 </Shot>
 
 ## Beyond the two panels

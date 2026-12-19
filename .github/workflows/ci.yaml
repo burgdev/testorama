@@ -3,6 +3,18 @@ permissions:
   contents: read
 on:
   pull_request:
+    # The docs screenshots refresh (openspec add-docs-screenshots-ci, the
+    # master's ruling R-D1): its pull request carries only the captured pairs
+    # and the manifest under docs-site/static/screenshots/, opened by the
+    # capture workflow with the run's own token — a GITHUB_TOKEN-opened
+    # pull request's runs wait for approval. Ignored here, the refresh
+    # creates no pull_request run at all; a workflow with no run because its
+    # paths are ignored reads as skipped by the master's merge rule (its one
+    # documented exception). The capture's verdict is its own check run on
+    # the head. Any other path on a pull request runs as before — the shot
+    # table is code and stays unignored (a hand edit of the table runs CI).
+    paths-ignore:
+      - 'docs-site/static/screenshots/**'
   push:
     branches: [main]
 # Minutes economy (openspec fix-ci-gates-alpha E1): cancel superseded PR
