@@ -647,3 +647,98 @@ func (b *syncBuffer) String() string {
 	defer b.mu.Unlock()
 	return b.buf.String()
 }
+
+// TestMCPSessionStoreExpiryDeleteIsDetached (design §3's VALIDATE, round 1's
+// D4 — code review round 1, D2): the expired row's delete never runs on the
+// request path. The write pool's ONE connection is held in an open
+// transaction while an expired row is presented: the refusal must come back
+// at once — a synchronous delete would wait on the single writer behind the
+// held transaction — and the delete lands once the writer is released.
+// M4c: the delete made synchronous on the request's context (the refusal
+// waits for the writer; under the deadline the delete fails).
+func TestMCPSessionStoreExpiryDeleteIsDetached(t *testing.T) {
+	d := testDB(t)
+	s := NewMCPSessionStore(d, time.Hour)
+	t0 := time.UnixMilli(1_700_000_000_000).UTC()
+	fixedNow(t, t0)
+	ctx := context.Background()
+	old, _ := newSessionID()
+	hash := sessionDigest(old)
+	insertSession(t, d, hash, t0.UnixMilli()-2*time.Hour.Milliseconds(), t0.UnixMilli()-time.Hour.Milliseconds()-1)
+	// Hold the single writer: SQLite's write pool has one connection.
+	held, err := d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Rollback() }()
+	// The read pool answers under the writer (a reader never waits on the
+	// lock), and the refusal never does: under a deadline, so that a
+	// synchronous delete fails the deadline instead of hanging this test.
+	vctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	started := time.Now()
+	verdict := s.Validate(vctx, old)
+	elapsed := time.Since(started)
+	if !errors.Is(verdict, errExpiredSessionID) {
+		t.Fatalf("validate of an expired row under a held writer = %v, want the expired refusal", verdict)
+	}
+	if elapsed > 500*time.Millisecond {
+		t.Fatalf("the refusal took %v behind the held writer: the delete ran on the request path (M4c)", elapsed)
+	}
+	// Release the writer: the detached delete lands.
+	if err := held.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	awaitDetached(s)
+	if _, _, ok := sessionRow(t, d, hash); ok {
+		t.Fatal("the expired row survived the release of the writer (the detached delete never ran)")
+	}
+}
+
+// TestMCPSessionStoreDetachedWritesCarryNoRequestValues (design §3's TOUCH,
+// round 1's D5 — code review round 1, D2): the detached writes run under
+// context.Background() with a timeout, never a derivative of the request's
+// context — which carries the caller's bearer. Two pins: the source names
+// Background and never WithoutCancel (the house's grep-gate shape, read by
+// the test), and a detached closure sees no caller at all. M11b: detach on
+// WithoutCancel(request); M11c: a request context threaded into the
+// detached closure.
+func TestMCPSessionStoreDetachedWritesCarryNoRequestValues(t *testing.T) {
+	src, err := os.ReadFile("session_store.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(src)
+	if !strings.Contains(text, "context.WithTimeout(context.Background(), detachedWriteTimeout)") {
+		t.Fatal("detach no longer names context.Background() (M11b: the detached context derives from the request's)")
+	}
+	if strings.Contains(text, "context.WithoutCancel(") {
+		t.Fatal("detach derives its context from the request's through WithoutCancel (M11b): that context carries the caller's bearer")
+	}
+	// Behavioural: a detached closure is handed a context without a caller,
+	// even when the Validate that scheduled it carried one.
+	s := NewMCPSessionStore(testDB(t), time.Hour)
+	t0 := time.UnixMilli(1_700_000_000_000).UTC()
+	now := fixedNow(t, t0)
+	id, err := s.Generate(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := make(chan *caller, 4)
+	s.detach(func(dctx context.Context) { seen <- callerFrom(dctx) })
+	if c := <-seen; c != nil {
+		t.Fatalf("a detached closure saw a caller: %+v (M11c: the request's context reached the detached write)", c)
+	}
+	// The real touch: a validate past a sixth of the TTL, on a request
+	// context that carries a caller — what the transport hands — lands the
+	// write; the bearer never rides it (the wire pin reads the log).
+	*now = t0.Add(time.Hour/6 + time.Millisecond)
+	reqCtx := WithCaller(context.Background(), "tor_bearer_of_the_request", "192.0.2.1:9")
+	if err := s.Validate(reqCtx, id); err != nil {
+		t.Fatal(err)
+	}
+	awaitDetached(s)
+	if _, seenAt, _ := sessionRow(t, s.d, sessionDigest(id)); seenAt != now.UnixMilli() {
+		t.Fatalf("the touch did not land: last_seen_at = %d, want %d", seenAt, now.UnixMilli())
+	}
+}

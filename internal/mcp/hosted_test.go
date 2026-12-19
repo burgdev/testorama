@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -247,13 +248,25 @@ func TestMCPHostedLoggerRedactsSessionId(t *testing.T) {
 	red.With("session", id, "kept", "pre").Info("through WithAttrs", "sessionID", id, "also", 2)
 	red.WithGroup("after").Info("through WithGroup", "session", id, "still", 3)
 	red.With("a", 1).WithGroup("g2").With("session", id).Info("chained", "sessionID", id, "x", 4)
+	// BY VALUE (code review round 1, D3): the library's sampling-response
+	// error carries the id INSIDE an `err` attribute — an error, which slog
+	// carries as KindAny, not KindString; a string value, a group's string,
+	// a baked WithAttrs string and the message are scrubbed too.
+	red.Error("Failed to handle sampling response",
+		"err", fmt.Errorf("failed to deliver sampling response: no pending request found for session %s, request 7", id))
+	red.Info("with a value", "path", "/x/"+id, slog.Group("g3", "note", "session "+id, "n", 9))
+	red.Info("the message names "+id, "plain", "ok")
+	red.With("baked", "for session "+id).Info("through baked attrs")
 	out := buf.String()
-	if strings.Contains(out, id) {
-		t.Fatalf("a session id value reached the log (M15b):\n%s", out)
+	if strings.Contains(out, id) || strings.Contains(out, id[len(SessionIDPrefix):]) {
+		t.Fatalf("a session id value reached the log under some other name (M15c: the value scrub dropped):\n%s", out)
 	}
-	for _, want := range []string{"Sweeping expired session", "err=boom", "keep=1", "kept=pre", "also=2", "still=3", "x=4", "a=1"} {
+	for _, want := range []string{"Sweeping expired session", "err=boom", "keep=1", "kept=pre", "also=2", "still=3", "x=4", "a=1",
+		"Failed to handle sampling response", "no pending request found for session mcp-session-[redacted], request 7",
+		"path=/x/mcp-session-[redacted]", `g3.note="session mcp-session-[redacted]"`, "g3.n=9", "the message names mcp-session-[redacted]",
+		"baked=\"for session mcp-session-[redacted]\""} {
 		if !strings.Contains(out, want) {
-			t.Fatalf("the wrapper dropped more than the id: %q missing from:\n%s", want, out)
+			t.Fatalf("the wrapper dropped more than the id or missed a value: %q missing from:\n%s", want, out)
 		}
 	}
 	// The group with nothing but the dropped name vanishes whole; the one

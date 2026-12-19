@@ -86,8 +86,15 @@ func resolveMCPSessionRatePerMin(opt int) int {
 func (s *Server) routesMCP(m *http.ServeMux) {
 	perMin := resolveMCPSessionRatePerMin(s.opt.MCPSessionRatePerMin)
 	// ONE TTL for both sweepers: the store's clock and the transport's own
-	// memory sweep read the same Options value (<= 0 = the 30m default).
-	sessions := mcpserver.NewMCPSessionStore(s.db, s.opt.MCPIdleTTL)
+	// memory sweep read the same Options value (<= 0 = the 30m default). A
+	// server built WITHOUT a database (the mounted-mux drift pins build a
+	// bare Server{}) mounts no store: nil here, and the transport refuses
+	// every session and issues none (the refusing resolver, design §2) with
+	// session_store=none on its boot line — never a panic at the mount.
+	var sessions *mcpserver.MCPSessionStore
+	if s.db != nil {
+		sessions = mcpserver.NewMCPSessionStore(s.db, s.opt.MCPIdleTTL)
+	}
 	s.mcp = &mcpPlane{
 		transport: mcpserver.NewHosted(mcpserver.HostedConfig{
 			Root: s.Handler, Log: s.log, IdleTTL: s.opt.MCPIdleTTL, Sessions: sessions,

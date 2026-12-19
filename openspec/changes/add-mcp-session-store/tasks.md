@@ -43,6 +43,42 @@ the current `main`; the migration number 00064 is claimed at the landing.
   `server.NewWithOptions`; §1's modern era; §2's DELETE and `Shutdown`
   sentence). The design at 399 lines, no decision lost.
   EVIDENCE: `~/.tmp-ci/mcp-session-logs/30-fix-round1-greps.log`.
+- [x] 0.3 The code review's fix round (the author, A7; the record
+  `_work/briefs/code-review-add-mcp-session-store.prereview-glm54.md`,
+  FIX-FIRST on tip `292107aa`): D1 — a server built without a database
+  mounted no store and panicked at the mount (`routesMCP` built the store
+  unconditionally; three standing pins of `main` red): a nil database now
+  means NO store — the refusing resolver, `session_store=none` on the boot
+  line, `mcpPlane.sessions` nil and meaningful (`internal/server/routes_mcp.go`,
+  `routesMCP`); the three standing pins green by name
+  (`fixround/01-d1-after.log`, `12-standing-pins.log`) and the whole
+  `internal/server` `TestMCP|TestOIDC` family 60 PASS, 0 panics
+  (`11-server-mcp-oidc-all.log`). D2 — the detached laws pinned:
+  `TestMCPSessionStoreExpiryDeleteIsDetached` (the refusal at once under a
+  held writer; M4c red: "the refusal took 1.001s behind the held writer"),
+  `TestMCPSessionStoreDetachedWritesCarryNoRequestValues` (the source
+  names `context.Background()`, never `WithoutCancel(`; a detached closure
+  sees no caller; M11b red), `TestMCPHostedDetachedWritesCarryNoBearer`
+  (the wire: the bearer never reaches a log line through a touch; M11c
+  red with the caller in the captured log) — `session_store_test.go`,
+  `it_mcp_session_test.go`; `fixround/02-new-store-pins*.log`,
+  `03-new-server-pins.log`, `fixround/mutants/{M4c,M11b,M11c}.log`. D3 —
+  the log law on ANY path: the transport's sampling-response error carried
+  the id INSIDE `err` (an `error`, `KindAny`); the redaction now scrubs the
+  VALUE — every attribute's text, groups, the message, baked attrs —
+  besides dropping the two names (`redactSessionAttrs`, `scrubSessionIDs`,
+  `scrubSessionAttr` in `internal/mcp/hosted.go`; its comment and design
+  §2 rewritten to the truth); `TestMCPHostedLoggerRedactsSessionId`
+  extended, `TestMCPHostedTransportLogsScrubTheSessionIdValue` walks both
+  branches (the minting replica's 400 "no pending request", another's 404
+  "no active session"); M15c red at both levels
+  (`fixround/mutants/M15c.log`). F1–F3 verbatim (the two comments in
+  `session_store.go`; design §2's `WithTracer`). The design at 400 lines.
+  EVIDENCE: `~/.tmp-ci/mcp-session-logs/fixround/` — `10-mcp-all.log`
+  (23 PASS, the Postgres leg on docker), `11-server-mcp-oidc-all.log`,
+  `12-standing-pins.log`, `13-db-pins.log` (9 PASS, both Postgres legs),
+  `20-gofmt.log`, `21-dev-lint.log` (0 issues — the lane's third lint run
+  in all: two in the implementation pass, one here), `mutants/`.
 
 ## 1. The migration and sqlc (design §3, §7; P9)
 

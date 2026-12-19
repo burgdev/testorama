@@ -32,30 +32,28 @@ the session idle TTL sweeper." `resolveSessionIdManager` (`streamable_http_handl
 cached `s.sessionIdManager` when the resolver is the library's `*DefaultSessionIdManagerResolver`,
 and `NewStreamableHTTPServer` sets that cache ONLY for that type; with any other resolver every
 handler asks it with the request (`asHTTPRequest` returns the ORIGINAL `*http.Request` through
-`ServeHTTP`, context included), and the two non-request callers — `sweepExpiredSessions` and
-`CloseSessions` — ask it with nil: a documented, typed distinction between a client's request and
-this replica's own bookkeeping.
+`ServeHTTP`, context included), and `sweepExpiredSessions` and `CloseSessions` ask it with nil — a
+documented, typed distinction between a client's request and this replica's own bookkeeping.
 
 WHAT A SESSION OBJECT IS: `handlePost` comments it — "The session is ephemeral. Its life is the same
 as the request." For a non-initialize message it loads `s.server.sessions`, then `activeSessions`,
 and failing both CREATES an ephemeral one (`newSession`): a validated id with no local state is served
 by design — the library's own default manager (`StatelessGeneratingSessionIdManager`) relies on it.
 `(*streamableHttpSession).Initialize` is empty and `Initialized` returns true unconditionally;
-`handleInitialize` stores the client info, capabilities and negotiated version on the object, and
-nothing on the HTTP transport reads them back (the version rides each request's HEADER —
-`rejectUnsupportedProtocolVersion`, `detectRequestEra`; the three `RequestProtocolVersion` consumers
-test only `IsModernProtocol`, which "" answers like any legacy version). So nothing a session object
-holds needs to survive its request. THE MODERN ERA: a request declaring protocol version 2026-07-28
-or later has no protocol session (`detectRequestEra`, `streamable_http_modern.go`): nothing is
-minted, validated or echoed, GET and DELETE answer 405 — no row, no sweep, no replica question; the
-pins speak the session era.
+`handleInitialize` stores the client info, capabilities and version on the object, and nothing on the
+HTTP transport reads them back (the version rides the request HEADER: `rejectUnsupportedProtocolVersion`,
+`detectRequestEra`; `RequestProtocolVersion`'s three consumers test only `IsModernProtocol`, "" alike).
+Nothing a session object holds needs to survive its request. THE MODERN ERA: a request declaring
+protocol version 2026-07-28 or later has no protocol session (`detectRequestEra`,
+`streamable_http_modern.go`): nothing is minted, validated or echoed, GET and DELETE answer 405 — no
+row, no sweep, no replica question; the pins speak the session era.
 
 WHAT TESTORAMA USES of the session-bearing features: nothing. `assemble` registers a static
-inventory (`WithToolCapabilities(false)`: no `list_changed`), prompts, no hooks; a grep over
-`internal/mcp` and `internal/server` finds none of the notification, session-tool, sampling,
-elicitation, roots, log-level, owner or event-store calls — only the two options in `NewHosted`. The
-listening GET stream carries nothing (no server-initiated message exists). The in-process maps were
-the whole of what `WithStateful(true)` contributed; replacing the manager replaces the registry.
+inventory (no `list_changed`), prompts, no hooks; a grep over `internal/mcp` and `internal/server` finds
+none of the notification, session-tool, sampling, elicitation, roots, log-level, owner or event-store
+calls — only the two options in `NewHosted`. The listening GET stream carries nothing (no
+server-initiated message exists). The in-process maps were the whole of what the stateful option
+contributed; replacing the manager replaces the registry.
 
 THE LIBRARY'S SWEEP TODAY (`startSessionSweeper`, every `max(TTL/2, 1s)`) ends, over its own
 `sessionLastActive` map (`touchSession` on each message and GET it serves), every session idle on
@@ -75,12 +73,16 @@ THROUGH ITS RESOLVER: `(*MCPSessionStore).Resolver()` answers `mcpserver.Session
 and `NewHosted` passes it as `WithSessionIdManagerResolver` IN PLACE OF `WithStateful(true)`.
 `WithSessionIdleTTL(ttl)` STAYS: the transport keeps sweeping its own memory. THE TRANSPORT'S OWN
 LOG LINE: its sweeper logs `Sweeping expired session` with the id VALUE at Info through
-`slog.Default()` — Testorama's handler; `NewHosted` therefore passes `WithStreamableHTTPLogger` a
-`*slog.Logger` over a `slog.Handler` whose `Handle` drops the attributes `session` and
-`sessionID` (the only two names the transport's logger logs an id under; the library's other,
-`mcp.session.id`, fires only under `WithLogger` or the tool rate limiter, neither set; `WithAttrs`
-and `WithGroup` return the wrapper), and P15 gains its server leg: TTL 2s, a session swept by
-the transport, no captured line carries the id value — M15b the wrapper removed. THE TWO ANSWERS:
+`slog.Default()` — Testorama's handler — and its sampling-RESPONSE error carries the id INSIDE
+`err` for any authenticated client posting a response with its own live id (code review round 1,
+D3); `NewHosted` therefore passes `WithStreamableHTTPLogger` a `*slog.Logger` over a `slog.Handler`
+that drops the attributes `session` and `sessionID` and scrubs the id's VALUE from every other
+attribute's text (an `error` is `KindAny`), every group and the message (the library's other,
+`mcp.session.id`, fires only under `WithLogger`, `WithTracer` or the tool rate limiter, none set;
+`WithAttrs` and `WithGroup` return the wrapper), and P15 gains its server leg: TTL 2s, a session
+swept by the transport and a sampling response posted with a live id, no captured line carries
+the id value — M15b the wrapper removed, M15c the value scrub dropped.
+THE TWO ANSWERS:
 
 - A REQUEST → a request-bound manager holding the request's context (`r.Context()`), its method and
   session header: `Generate` mints and writes the row — on an initialize; a GET carrying no session
@@ -161,11 +163,10 @@ THE LIFECYCLE:
 - VALIDATE (`Validate`, on every non-initialize message and on a GET that carries an id): an id of
   another shape (prefix, length, alphabet) is refused BEFORE any read — junk never reaches the
   database; then ONE read by primary key on the read pool. Not found → an error (the transport's
-  404 "Invalid session ID"). Found and `now − last_seen_at >= ttl` → an error is answered at once —
-  the 404 — and the row's delete runs DETACHED, the touch's shape (below): never on the request
-  path, which must not wait on SQLite's single writer for a delete the answer does not depend on;
-  a failed delete is a Warn, the refusal stands. Found and fresh → valid, and if `now − last_seen_at
-  >= ttl/6`, a touch.
+  404 "Invalid session ID"). Found and `now − last_seen_at >= ttl` → the 404 is answered at once and
+  the row's delete runs DETACHED, the touch's shape (below): never on the request path, which must
+  not wait on the single writer for a delete the answer does not need; a failed delete is a Warn,
+  the refusal stands. Found and fresh → valid, and if `now − last_seen_at >= ttl/6`, a touch.
 - TOUCH: `UPDATE … SET last_seen_at = now WHERE id_hash = ?` on the write pool, DETACHED — a
   goroutine under `context.WithTimeout(context.Background(), 5s)`, not `WithoutCancel(ctx)`: the
   transport's request context carries the caller's bearer (`WithCaller`) and a detached statement
@@ -205,18 +206,18 @@ the honest shape, the second transport's memory empty of the first's sessions.
 | P1 | THE REPLICA PIN (`internal/mcp`): `Generate` on store A; `Validate` on store B → valid; `Terminate` on B → `Validate` on A refused | M1 the store answering from a process-local map (or writing on first read) |
 | P2 | THE SERVER'S REPLICA PIN (`internal/server`): initialize on server A (the header issued, the row present), `tools/list` on B with the id → 200 and the tool list; `GET /mcp` on B with the id → 200 and a text/event-stream content type, closed by the client; the boot line carries `session_store=database` | M2 `WithStateful(true)` kept (B answers 404); M2b the resolver handing the request path the library's own manager |
 | P3 | TERMINATED EVERYWHERE: `DELETE` on A → 2xx; the id on B → 404, on A → 404; the row gone; a DELETE of a never-issued id → 2xx (idempotent) | M3 `Terminate` keeping the row (a memory tombstone) |
-| P4 | EXPIRY, the store's `Now` seam (a package var in `internal/mcp`, `auth.Now`'s shape — §6.14's no-import ruling kept): a row idle past the TTL → 404 on either store and the row removed by that presentation (the detached delete landed), with no mint since; a row inside the TTL → valid | M4 the expiry check dropped; M4b the expired row left in place |
+| P4 | EXPIRY, the store's `Now` seam (a package var in `internal/mcp`, `auth.Now`'s shape — §6.14's no-import ruling kept): a row idle past the TTL → 404 on either store and the row removed by that presentation (the detached delete landed), with no mint since; a row inside the TTL → valid; the refusal comes back at once under a held writer and the delete lands on release (the detached law, round 1's D4) | M4 the expiry check dropped; M4b the expired row left in place; M4c the delete made synchronous on the request path |
 | P5 | THE ROW AND THE DIGEST: after an initialize the row's `id_hash` is the 64-hex SHA-256 of the header's value, never the value; no column holds the value; 1,000 mints → 1,000 distinct ids, each `mcp-session-` + 43 base64url chars; an id of another shape is refused by `Validate` and `Terminate` alike with no statement issued; an authenticated `GET /mcp` with no session id answers 200 `text/event-stream` and the row count is unchanged | M5 the id stored in the clear; M5b a uuid or a short id minted; M5c the resolver minting on the GET |
 | P6 | THE GATE ORDER (`internal/server`): an unauthenticated POST with a well-formed id → the API's 401 and the store's read counter at zero; a drained pre-auth bucket → 429 and zero reads | M6 a session read added before the auth probe or the limiter |
 | P7 | NO AUTHORITY IN THE ROW (`internal/mcp` + the migration pin): the table has exactly three columns (P9's shape leg); a session minted under the admin token and presented on B with a VIEWER PAT → the write tool refused 403 by the API's scope middleware (the standing per-call law, now across the replica boundary) | M7 a principal or scope column added; the standing scope check bypassed |
 | P8 | THE MEMORY SWEEP ENDS NO LIVE SESSION (`internal/server`, `Options.MCPIdleTTL` = 2s so the library's sweep runs each second): initialize on A; keep the session in use on B for 3× the TTL; B's calls stay 200, the row stands; control: the same with the bookkeeping manager made unconditional reds | M8 the nil-request manager deleting (the library's `Terminate` semantics kept) |
 | P9 | THE MIGRATION (`internal/db`, `upgrade_00064_test.go`): the table, its three NOT NULL columns and its index after Up on both engines; nothing after Down; the up/down cycle; `stampExempt` carries `mcp_sessions` with its reason so `TestTenancySchemaGates*` pass; `TestSqlcSchemaListIsTheSQLiteView`, `TestSqlcGeneratedIsCurrent` and `check-org-scope.sh` green | M9 the index missing; M9b the exemption missing (the tenancy gate reds — PR #47's `ci`) |
 | P10 | THE SWEEP RIDES THE MINT: three expired rows and two live; a mint on another store removes the three, keeps the two; 1,100 expired rows and two mints leave at least one hundred behind (the batch bound) | M10 the sweep statement dropped from the mint; M10b the batch bound dropped |
-| P11 | THE TOUCH THROTTLE, the store's `Now` seam (a package var in `internal/mcp`, `auth.Now`'s shape — §6.14's no-import ruling kept): within a sixth of the TTL of the last touch, validates leave `last_seen_at` where it was; past it, the next validate advances it to now — on either store | M11 a touch per validate |
+| P11 | THE TOUCH THROTTLE, the store's `Now` seam (a package var in `internal/mcp`, `auth.Now`'s shape — §6.14's no-import ruling kept): within a sixth of the TTL of the last touch, validates leave `last_seen_at` where it was; past it, the next validate advances it to now — on either store; the detached writes run under `context.Background()` (the source names it, never `WithoutCancel(`; a detached closure sees no caller; at the wire the bearer never reaches a log line through a touch — round 1's D5) | M11 a touch per validate; M11b detach on `WithoutCancel(request)`; M11c the request's context threaded into the detached closure |
 | P12 | THE NIL ANSWER (`internal/mcp`): `Resolver().ResolveSessionIdManager(nil)` is non-nil and its `Terminate` deletes no row | M12 a nil manager |
 | P13 | THE STANDING PINS untouched and green: `TestMCPHostedSessionLifecycle`, `TestMCPHostedHandshakeAndTools`, `TestMCPHostedCallerScopesEnforced`, `TestMCPHostedRevocationIsImmediate`, `TestMCPHostedSessionRateLimit`, `TestMCPHostedPreAuthRateLimitReplay`, `TestMCPHostedSessionHeaderPin`, `TestMCPHostedNewHostedSmoke`, the MCP OIDC family | any default flipped |
 | P14 | FAIL CLOSED (a store over a closed `*db.DB`, a transport built with a NIL store, and at the server a mint under a failed write): `Validate` errors (never a valid verdict), `Terminate` errors, `Generate` answers "" — the nil store's transport refuses every id with 404 and issues none; at the server the initialize carries no session header, no row, an Error line; the next message 400 | M14 a memory fallback minting an id; M14b a nil resolver (the library's stateless manager validating any id) |
-| P15 | NO LOGS (`log_secrets_law_test.go`'s capturing handler shape): through a mint, a validate, a terminate, an expiry and a failure, no line carries the id VALUE (the digest may); the SERVER leg (`internal/server`): TTL 2s, a session swept by the transport's own sweep, no captured line carries the id value | M15 a log line carrying the id; M15b the wrapper removed |
+| P15 | NO LOGS (`log_secrets_law_test.go`'s capturing handler shape): through a mint, a validate, a terminate, an expiry and a failure, no line carries the id VALUE (the digest may); the SERVER leg (`internal/server`): TTL 2s, a session swept by the transport's own sweep, and a sampling response posted with a live id (the id inside `err`), no captured line carries the id value | M15 a log line carrying the id; M15b the wrapper removed; M15c the value scrub dropped |
 | P17 | THE POSTGRES LEG: P1, P3, P5 and P10 on Postgres — the mint's transaction through the rebind adapter | a dialect-only defect; `WithTx` bare (the `$n` syntax error) |
 | P18 | THE DOCS: the Kubernetes page's bullet, count and scenario and the serverless page's clause read as the `docs` delta letters; `grep -rc "keeps its sessions in memory" docs-site/docs/self-hosting` is 0 | the old truth left on a page |
 
@@ -362,8 +363,7 @@ field), routes_mcp.go (the store's construction, the boot line), it_mcp_session_
 `docs-site/docs/self-hosting/{kubernetes.md, serverless.md, auth.md}`. NOT in the zone:
 `openspec/specs/**` (archived later), `openspec/FOLLOWUPS.md` (the master strikes the queue entry
 at the landing), `web/**` (A18: the empty diff under `web/src` is the proof), `internal/config/**`,
-`schemas/**`, `internal/server/server.go`, `internal/ops/**`, `internal/auth/**` (the store is the
-mcp capability's).
+`schemas/**`, `internal/server/server.go`, `internal/ops/**`, `internal/auth/**` (§6.14).
 
 THE SHARED FILES: three lanes in flight from the same `main`:
 - `fix-error-copy-by-kind-everywhere` (`web/src/**`, `web/tests/**`, `web/STYLEGUIDE.md`;

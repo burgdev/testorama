@@ -488,3 +488,81 @@ func TestMCPHostedTransportSweepLogsNoSessionId(t *testing.T) {
 		t.Fatalf("a log line carries the session id value (M15b):\n%s", lastLines(log, 20))
 	}
 }
+
+// TestMCPHostedTransportLogsScrubTheSessionIdValue (code review round 1,
+// D3 — the log law on ANY path): the transport's sampling-response error
+// carries the session id INSIDE its `err` attribute for any authenticated
+// client that posts a response with its own live id — a path this
+// configuration reaches with one POST. The redacting logger scrubs the
+// VALUE, not two names: the error line is on the log, the id is not, under
+// any key. M15c: the value scrub dropped (a name-only redaction).
+func TestMCPHostedTransportLogsScrubTheSessionIdValue(t *testing.T) {
+	env := newMCPReplicaEnv(t, nil, server.Options{})
+	_, sid := mcpInitialize(t, env.a, adminToken)
+	// A client-to-server RESPONSE to a request the server never made — on the
+	// minting replica (the session is active there: "no pending request", 400)
+	// and on another (no active session object: "no active session", 404):
+	// both branches return the id INSIDE the error the transport logs.
+	const response = `{"jsonrpc":"2.0","id":7,"result":{"x":1}}`
+	if status, _, _, raw := mcpJSON(t, env.a, adminToken, sid, response); status != http.StatusBadRequest {
+		t.Fatalf("a sampling response for an unknown request on the minting replica = %d, want 400: %s", status, raw)
+	}
+	if status, _, _, raw := mcpJSON(t, env.b, adminToken, sid, response); status != http.StatusNotFound {
+		t.Fatalf("a sampling response with a live id on another replica = %d, want 404: %s", status, raw)
+	}
+	time.Sleep(100 * time.Millisecond) // the error lines are written before the status; let the buffer settle
+	log := env.log.String()
+	if n := strings.Count(log, "Failed to handle sampling response"); n != 2 {
+		t.Fatalf("the sampling-response error path ran %d times, want twice — the pin did not exercise it:\n%s", n, lastLines(log, 20))
+	}
+	if strings.Contains(log, sid) || strings.Contains(log, sid[len(testomcp.SessionIDPrefix):]) {
+		t.Fatalf("the session id value reached a log line under some other name (M15c):\n%s", lastLines(log, 20))
+	}
+	for _, want := range []string{
+		"no pending request found for session " + testomcp.SessionIDPrefix + "[redacted], request 7",
+		"no active session found for session " + testomcp.SessionIDPrefix + "[redacted]",
+	} {
+		if !strings.Contains(log, want) {
+			t.Fatalf("a scrubbed error line is missing (%s):\n%s", want, lastLines(log, 20))
+		}
+	}
+}
+
+// TestMCPHostedDetachedWritesCarryNoBearer (code review round 1, D2 —
+// design §3's TOUCH, round 1's D5): a session kept in use across the
+// touch interval schedules detached touches on the replica that serves it;
+// the request's context carries the caller's bearer, and the detached
+// writes must not — the captured log never carries the bearer, on any
+// line, under any key. M11c: the detached closure threading the request's
+// context (and logging the caller).
+func TestMCPHostedDetachedWritesCarryNoBearer(t *testing.T) {
+	env := newMCPReplicaEnv(t, nil, server.Options{MCPIdleTTL: 2 * time.Second})
+	_, sid := mcpInitialize(t, env.a, adminToken)
+	hash := mcpSessionIDDigest(sid)
+	var mintedAt int64
+	if err := env.dbh.Read.QueryRowContext(context.Background(), env.dbh.Rebind(`SELECT last_seen_at FROM mcp_sessions WHERE id_hash = ?`), hash).Scan(&mintedAt); err != nil {
+		t.Fatal(err)
+	}
+	// 2s TTL → a touch once per 333ms: a few calls on B over ~1.2s cross it.
+	for i := 0; i < 12; i++ {
+		if status, _, _, raw := mcpJSON(t, env.b, adminToken, sid, mcpToolsList); status != http.StatusOK {
+			t.Fatalf("tools/list on B = %d: %s", status, raw)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(300 * time.Millisecond) // the detached touches land
+	var seenAt int64
+	if err := env.dbh.Read.QueryRowContext(context.Background(), env.dbh.Rebind(`SELECT last_seen_at FROM mcp_sessions WHERE id_hash = ?`), hash).Scan(&seenAt); err != nil {
+		t.Fatal(err)
+	}
+	if seenAt <= mintedAt {
+		t.Fatalf("no touch landed (last_seen_at %d, minted %d) — the pin did not exercise a detached write", seenAt, mintedAt)
+	}
+	log := env.log.String()
+	if strings.Contains(log, adminToken) {
+		t.Fatalf("the caller's bearer reached a log line through a detached write (M11c):\n%s", lastLines(log, 20))
+	}
+	if strings.Contains(log, "caller=") {
+		t.Fatalf("a detached write logged the caller:\n%s", lastLines(log, 20))
+	}
+}

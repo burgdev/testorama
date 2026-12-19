@@ -85,7 +85,7 @@ var Now = func() time.Time { return time.Now().UTC() }
 // the shape check proves junk never reached the database). Diagnostics only.
 var sessionReads atomic.Int64
 
-// SessionReads answers the store's read counter (SessionReads).
+// SessionReads answers the store's read counter (sessionReads).
 func SessionReads() int64 { return sessionReads.Load() }
 
 // ErrMCPSessionStore is a store failure — the database answered an error.
@@ -221,7 +221,7 @@ func (refusingManager) Generate() string               { return "" }
 func (refusingManager) Validate(string) (bool, error)  { return false, errUnknownSessionID }
 func (refusingManager) Terminate(string) (bool, error) { return false, nil }
 
-// Mint writes one session and answers its id: ONE transaction on the write
+// Generate mints one session and answers its id: ONE transaction on the write
 // pool — the batched sweep of expired rows, then the insert — every
 // statement through the private rebinding adapter over the *sql.Tx (never
 // (*Queries).WithTx bare: a `?` would reach pgx un-rebound). A failure logs
