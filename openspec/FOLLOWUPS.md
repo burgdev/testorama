@@ -40818,3 +40818,31 @@ could not start its pin without it: a machine-level call, not a lane's). THE MAS
 told applied to the author while the tree lacked it (my pattern missed the line's wrap, then a quoting error): applied by a
 script file in the end, pushed, and the author steered to the corrected line before reaching it. LANES: four running (two
 implementations, one code review, one spec review); four changes in flight; no pull request open.
+
+## Beat (20:23, Dec 19): THE KEY's PREFIX LANDED (PR #54 `6c6e2a25`); THE ERROR COPY implemented and in its two reviews; THE DOCS COPY BUTTON's spec approved and implementing; THE ROOT FILESYSTEM FILLED and relieved (Docker's unused data pruned: 29 GB)
+
+THE KEY's PREFIX: the code review APPROVED, no fold (the matrix's seven mutants red line for line; four of the reviewer's own
+closing the table's folds: the row alone widened, a wrong source of the right length, the constant itself widened and narrowed:
+the spec's own division of labour holds; no new exposure: the hint was already in the row, the list and the read); merged as
+PR #54 with the head pinned; ITS CELLS on the merge commit: the envelope, PAT, store and list pins ok in both packages; the demo
+rebuilt (the server binary changed); archived. THE ERROR COPY (`fix-error-copy-by-kind-everywhere`): implemented (the composable
+`useErrorCopy(what)`; the eleven hosts moved; the twelve `what`s; the three raw-message hosts widened; the yields and the stand;
+the login door's one string; P2 table-driven in ten standing files; the journey cell at 44 cells green in a real browser; 385 unit
+pins; the law specs 128 passed; every mutant red, two of them red in a real browser (the hint restored on a 5xx: 40 of 44 cells
+red); the evidence pair by one recipe, 56 cells each side, axe 0 over 112 reads); committed with `main` merged
+(`9eef4740`); THE CODE REVIEW and THE UI REVIEW open in parallel (A10). THE DOCS COPY BUTTON (`fix-docs-copy-button-floor`):
+round 1 FIX-FIRST on a finding of the reviewer's own measurement (the 12-pixel gap between neighbouring buttons written in
+`rem`: a reader's font-size setting, Android's text scaling or Chrome's font size, shrinks it and an earlier sibling of a pair
+drops under the floor, on API pages the Copy itself at 38.5 wide at a 14-pixel root); THE MASTER's RULING, now the spec's law:
+THE 44-PIXEL FLOOR HOLDS UNDER A READER's FONT-SIZE SETTING TOO; the cure the reviewer measured (`margin-left: max(0.55rem,
+calc(45.4px - 2px - 2.1625rem))`: identical at a 16-pixel root, whole down to 12), a second coarse pass at a 14-pixel root with
+its mutant; round 2 APPROVED-WITH-FOLDS (the three-root reproduction by the reviewer's own harness: the old margin red at 14 and
+12, the ruled margin whole at all three; the fine pointer's leg untouched: the floor stays the touch law); two wording folds
+applied by a script file (the design at exactly 400 lines); the spec committed (`63615001`); THE IMPLEMENTATION open. THE ROOT
+FILESYSTEM FULL: the agent host could not create two lanes (`ENOSPC` on its temp directory): the root filesystem at 100 per cent
+while `/home` had 161 GB free; the compile cache (94 GB) sat on `/home`, not the culprit; Docker's unused data on the root held
+the room: the build cache 17.8 GB, unused images 6.8 GB, anonymous volumes 5.3 GB, all pruned (29 GB released: 20 GB free
+after); two markdown language servers of the master's own session hold a deleted file whose reported size is a false number:
+left alone; `/tmp`'s 25 GB is other owners' scratch: untouched. A LESSON for the box: Docker's build cache grows by about
+18 GB per multi-arch image build: the nightly or the master's beat prunes it. LANES: four running (two code reviews, one UI
+review, one implementation); three changes in flight; no pull request open.
