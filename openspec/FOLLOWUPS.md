@@ -40625,3 +40625,31 @@ replaced the symlinked `web/node_modules` with a private install (the shared wor
 in: `6a70a8a925c6e6a990695059e6cd95095b7d3ac2`; THE CODE REVIEW and THE UI REVIEW open in parallel (A10: the captures moved pixels in
 the docs: the UI reviewer reads all 36 pairs and three before-and-after comparisons). LANES: three running (the pipeline's two
 reviews, the mobile overflow's implementation); two changes in flight.
+
+## Beat (13:38, Dec 19): THE GLM POOL AT ITS USAGE LIMIT (both models share one five-hour pool; the limit hit at 13:0x; the reset at 20:22:58 CET): THE WORK PASSED TO THE FALLBACK PROFILE (Claude, `modeId: bypassPermissions`, A1), two continuation lanes resuming each clone's uncommitted work; THE SCREENSHOT PIPELINE's TWO REVIEWS FIX-FIRST, one round answering both
+
+THE LIMIT: `429 Usage limit reached for 5 hour ... reset at 2026-12-19 20:22:58`: both running GLM lanes stopped mid-pass (the
+pipeline's fix round; the mobile overflow's implementation), each leaving its uncommitted work in its clone (forty-six paths and ten).
+THE LAW applied: the work passed to the fallback profile; the stopped authors archived (their trees are the continuations' starting
+point). THE CONTINUATIONS (`5420e217` on the pipeline's fix round; `beaa0829` on the mobile implementation): resume, never restart:
+`git diff` the zone, verify the predecessor's claims by running them, complete the remainder, and report DONE-BY-PREDECESSOR against
+COMPLETED-BY-ME. THE SCREENSHOT PIPELINE's CODE REVIEW (`code-review-add-docs-screenshots-ci.prereview-glm54.md`, tip
+`6a70a8a9`): everything the lane claimed verified green (the six pins; `--ensure` fresh with the content address equal to a hand
+recomputation; `--gate` fail-closed on absent kinds and old manifests; seven mutants red; M7's named case reproduced on the real
+repository: a depth-1 clone reads the merge's date as the last web change; actionlint and zizmor clean on every workflow; the recipe's
+trap proven with five probe variants: the server always stopped by its recorded pid); FIX-FIRST on three defects: D1 the bare
+`--force-with-lease` rejected from the SECOND capture on (the single-ref checkout carries no refspec for the refresh branch: the
+lease compares against an empty expectation): the pull-request update path dead after the first run, and the check run would have
+published success on a stale head while the job was red (the reviewer's fix proven: the expected sha from `git ls-remote`, the lease
+bound to it); D2 `--ensure` counting a `captured` kind whose pair is missing on disk as captured; D3 the trigger pin reading thirteen
+of seventeen globs; two folds. THE UI REVIEW (`ui-review-add-docs-screenshots-ci.prereview-glm53.md`; the read tool cannot render
+images for that model: every pair opened through the vision MCP): all 36 pairs REAL (1440 by 900, no placeholder, no error, the
+themes right, both themes of a kind the same view), fifteen of eighteen kinds with their entities verified (the space, the dashboard's
+two widgets, the large run of 396 results, the confirmed defect, the cases list of 21, the board's edit bar, the Preferences page's
+Notifications form), the id display law held in every capture; three before-and-after comparisons with no regression; the freshness
+line rendered exactly as the meta carries it, its contrast 8.9 to 1 light and 11.3 to 1 dark; FIX-FIRST on D2 and D3 (P1): the
+compare-diff and compare-dual pairs captured EMPTY change lists (the base resolution paired the nightly with a run sharing zero
+cases), D1 the landing hero's alt still promising November's capture (a fold), F2 a stale field name in the notifications sentence.
+ONE fix round answers both (A10), now with the continuation. THE BATCH 9's archive and ledger pushed earlier in the hour (`f0f81c20`)
+after the spelling engine's timeouts under the box's load cleared. LANES: two running (both continuations on the fallback profile);
+two changes in flight; no pull requests open.
