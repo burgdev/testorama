@@ -40,6 +40,17 @@ package main
 //	M9 web/vite.config.ts dropped from the workflow's paths → the paths pin
 //	   reds.
 //
+// THE FIX ROUND'S (the code review's D1–D3): the refresh push's lease
+// bound to the live remote value (D1), a `captured` kind without its pair on
+// disk counted missing (D2), four more trigger globs pinned (D3):
+//
+//	M10 the bare --force-with-lease in the workflow → the second push is
+//	   rejected (stale info) → the lease pin reds;
+//	M11 the `hasPair &&` dropped from --ensure → a captured kind without
+//	   its pair reads captured → the meta pin reds;
+//	M12 examples/demo/tests/large/** dropped from the workflow's paths →
+//	   the paths pin reds (and each of the four by name).
+//
 // node and git are the scripts' own tools: absent, the legs that need them
 // skip naming it (a skip is reported, never silent).
 
@@ -272,7 +283,18 @@ func TestDocsShotsWorkflowPaths(t *testing.T) {
 	// the table's keyed paths as the workflow's trigger names them: the
 	// two directories as globs, the files as themselves
 	dirGlobs := map[string]string{"web/src": "web/src/**", "web/public": "web/public/**"}
-	for _, glob := range append([]string{"scripts/docs-screenshots.mjs", shotsTableGlob, "web/scripts/demo-seed.sh", "web/scripts/docs-seed.sh", "justfile", ".github/workflows/docs-screenshots.yml"}, readShotsTable(t).WebPaths...) {
+	// R2's set whole: the table's keyed paths (the web's source and build
+	// inputs) and the ten others — the capture's own files, the seeds, the
+	// large suite's generator (report-large's pixels; in the trigger alone,
+	// not the key: it is the demo's data, not web source), the UI image,
+	// the justfile, the workflow, the note (the code review's D3: four of
+	// the seventeen went unpinned)
+	r2Others := []string{
+		"scripts/docs-screenshots.mjs", shotsTableGlob, "web/scripts/demo-seed.sh", "web/scripts/docs-seed.sh",
+		"examples/demo/tests/large/**", "docker/Dockerfile.ui", "docker/ui-init.sh",
+		"justfile", ".github/workflows/docs-screenshots.yml", "docs-site/src/components/FreshnessNote.tsx",
+	}
+	for _, glob := range append(r2Others, readShotsTable(t).WebPaths...) {
 		if g, ok := dirGlobs[glob]; ok {
 			glob = g
 		}
@@ -522,6 +544,28 @@ func TestDocsShotsEnsureByContentAddress(t *testing.T) {
 	if registry[table.Kinds[3].Name] != "placeholder" || len(readMeta(t, reg).Missing) != 1 {
 		t.Errorf("a failed kind without a pair is the placeholder and is named missing; registry %q, missing %v", registry[table.Kinds[3].Name], readMeta(t, reg).Missing)
 	}
+
+	// a CAPTURED kind whose pair is not on disk (the code review's D2: a
+	// hand deletion, a merge that dropped a PNG, a rename without the
+	// manifest) is missing — never counted captured, never fresh over an
+	// absent pair; the half-pair case too
+	writeManifest(t, shots, allKindsCaptured(table), contentAddress(t, repo, table.WebPaths))
+	if err := os.WriteFile(filepath.Join(shots, table.Kinds[3].Name+"-light.png"), []byte("png"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	light := filepath.Join(shots, table.Kinds[0].Name+"-light.png")
+	if err := os.Remove(light); err != nil {
+		t.Fatal(err)
+	}
+	runNode(t, env, "--ensure")
+	meta = readMeta(t, reg)
+	registry = readRegistry(t, reg)
+	if meta.State != "stale" || meta.Web != "fresh" || meta.Captured != len(table.Kinds)-1 || len(meta.Missing) != 1 || meta.Missing[0] != table.Kinds[0].Name || registry[table.Kinds[0].Name] != "placeholder" {
+		t.Errorf("a captured kind without its pair on disk reads state=%q web=%q captured=%d missing=%v registry=%q; want stale/fresh/%d/[%s]/placeholder", meta.State, meta.Web, meta.Captured, meta.Missing, registry[table.Kinds[0].Name], len(table.Kinds)-1, table.Kinds[0].Name)
+	}
+	if out, _, rc := runNode(t, env, "--gate", filepath.Join(shots, "manifest.json")); rc != 0 {
+		t.Errorf("--gate reads the manifest alone (the kind is captured there): rc %d: %s", rc, out)
+	}
 }
 
 type shotsMeta struct {
@@ -605,4 +649,128 @@ func TestDocsShotsRefusalNamesBothWays(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestDocsShotsRefreshPushLease — THE LEASE OF THE REFRESH PUSH (the code
+// review's D1): the commit step's two lines — the expected sha read with
+// ls-remote, the push bound to it — are extracted from the workflow AS
+// SHIPPED and run in scratch SINGLE-REF checkouts (the shape of
+// actions/checkout: one branch, one refspec, so the refresh branch maps to
+// no tracking ref): the first push (the branch absent — an empty expectation
+// means must-not-exist) and the second (the branch exists) both land, and a
+// branch moved between the reading and the push is refused (stale info) —
+// the protection the design wanted. The bare --force-with-lease compares the
+// remote against an empty expectation and reds the second push (M10).
+func TestDocsShotsRefreshPushLease(t *testing.T) {
+	gitAvailable(t)
+	raw, err := os.ReadFile(captureWorkflow)
+	if err != nil {
+		t.Fatalf("the capture workflow is gone: %v", err)
+	}
+	var leaseLine, pushLine string
+	for _, line := range strings.Split(string(raw), "\n") {
+		l := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(l, "expected=$(git ls-remote origin refs/heads/docs/screenshots-refresh"):
+			leaseLine = l
+		case strings.HasPrefix(l, "git push ") && strings.HasSuffix(l, " origin docs/screenshots-refresh"):
+			pushLine = l
+		}
+	}
+	if leaseLine == "" || pushLine == "" {
+		t.Fatalf("the commit step's lease lines are not in the workflow as shipped: the ls-remote line %q, the push line %q", leaseLine, pushLine)
+	}
+	// the shipped shape: the lease bound to the value ls-remote read (a bare
+	// --force-with-lease is run below only to SHOW its rejection — M10)
+	if !strings.Contains(pushLine, `--force-with-lease=refs/heads/docs/screenshots-refresh:${expected}`) {
+		t.Errorf("the push line is not bound to ls-remote's value (the single-ref checkout maps no refspec for the branch): %q", pushLine)
+	}
+
+	// the scratch: a bare origin carrying main, then single-ref clones of it
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	gitIn(t, filepath.Dir(bare), "init", "-q", "--bare", bare)
+	seedParent := t.TempDir()
+	seed := filepath.Join(seedParent, "seed")
+	gitIn(t, seedParent, "init", "-q", "-b", "main", seed)
+	if err := os.WriteFile(filepath.Join(seed, "README.md"), []byte("seed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, seed, "add", "-A")
+	gitIn(t, seed, "commit", "-q", "-m", "seed")
+	gitIn(t, seed, "push", "-q", "file://"+bare, "main")
+	clone := func(name string) string {
+		dir := filepath.Join(t.TempDir(), name)
+		gitIn(t, filepath.Dir(dir), "clone", "-q", "--single-branch", "--branch", "main", "file://"+bare, dir)
+		return dir
+	}
+	commit := func(dir, text string) {
+		gitIn(t, dir, "checkout", "-q", "-B", "docs/screenshots-refresh")
+		if err := os.WriteFile(filepath.Join(dir, "pairs.txt"), []byte(text+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		gitIn(t, dir, "add", "-A")
+		gitIn(t, dir, "commit", "-q", "-m", text)
+	}
+	gitEnv := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_AUTHOR_NAME=pin", "GIT_AUTHOR_EMAIL=pin@example.test", "GIT_COMMITTER_NAME=pin", "GIT_COMMITTER_EMAIL=pin@example.test")
+	run := func(dir, script string) (string, int) {
+		t.Helper()
+		cmd := exec.Command("bash", "-c", script) //nolint:gosec // G204: bash on the workflow's own two lines (or their reading), in the test's own scratch clone; no untrusted input
+		cmd.Dir = dir
+		cmd.Env = gitEnv
+		out, err := cmd.CombinedOutput()
+		rc := 0
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			rc = ee.ExitCode()
+		} else if err != nil {
+			t.Fatalf("bash in %s: %v\n%s", dir, err, out)
+		}
+		return string(out), rc
+	}
+
+	// RUN 1: the branch absent — an empty expectation means must-not-exist
+	one := clone("one")
+	commit(one, "the first capture")
+	if out, rc := run(one, leaseLine+" && "+pushLine); rc != 0 {
+		t.Errorf("the first push (the branch absent) exited %d — an empty expectation must mean must-not-exist:\n%s", rc, out)
+	}
+	// RUN 2: a fresh single-ref checkout, the branch present — the lease is
+	// bound to the live remote value, so the push lands (forced update)
+	two := clone("two")
+	commit(two, "the second capture")
+	out, rc := run(two, leaseLine+" && "+pushLine)
+	if rc != 0 || !strings.Contains(out, "forced update") {
+		t.Errorf("the second push (the branch present, a single-ref checkout) exited %d — the bare lease is rejected here (stale info); the lease bound to ls-remote's value lands:\n%s", rc, out)
+	}
+	// RUN 3: the branch moved between the reading and the push (a human's
+	// force-push) — refused
+	three := clone("three")
+	commit(three, "the third capture")
+	read, rc := run(three, leaseLine+`; printf '%s' "$expected"`)
+	if rc != 0 || len(strings.TrimSpace(read)) != 40 {
+		t.Fatalf("reading the expected sha exited %d: %q", rc, read)
+	}
+	expected := strings.TrimSpace(read)
+	four := clone("four")
+	commit(four, "a human's force-push")
+	gitIn(t, four, "push", "-q", "--force", "file://"+bare, "HEAD:refs/heads/docs/screenshots-refresh")
+	out, rc = run(three, "expected="+expected+" && "+pushLine)
+	if rc == 0 || !strings.Contains(out, "stale info") {
+		t.Errorf("the push over a branch moved since the reading exited %d — the lease must refuse it (stale info):\n%s", rc, out)
+	}
+	// the remote carries the human's commit, not the third capture
+	remote := gitOut(t, bare, "rev-parse", "refs/heads/docs/screenshots-refresh")
+	human := gitOut(t, four, "rev-parse", "HEAD")
+	if remote != human {
+		t.Errorf("the remote branch is %s; the refused push must leave the human's %s", remote[:8], human[:8])
+	}
+}
+
+func gitOut(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command(gitAvailable(t), append([]string{"-C", dir}, args...)...).Output() //nolint:gosec // G204: git from PATH on a fixed argv over the test's own scratch repository; no untrusted input
+	if err != nil {
+		t.Fatalf("git %v in %s: %v", args, dir, err)
+	}
+	return strings.TrimSpace(string(out))
 }

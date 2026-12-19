@@ -46,10 +46,13 @@
  *   node scripts/docs-screenshots.mjs --ensure
  *                                           registry only, no browser:
  *                                           real marks where the PNGs
- *                                           exist, placeholders
- *                                           elsewhere, + the freshness
- *                                           meta (runs as a docs-build
- *                                           dependency)
+ *                                           exist AND the manifest gives
+ *                                           the kind a pair (captured
+ *                                           now or earlier, or kept
+ *                                           through a failed attempt),
+ *                                           placeholders elsewhere, + the
+ *                                           freshness meta (runs as a
+ *                                           docs-build dependency)
  *   node scripts/docs-screenshots.mjs --gate <manifest.json>
  *                                           exit 1 iff any kind is not
  *                                           captured (the pin's seam)
@@ -156,7 +159,23 @@ async function discover(base) {
   if (run && (run.counters?.total ?? 0) > 3) {
     ctx.run = run.id
     const older = ranked.filter((r) => r.id !== run.id && (r.counters?.total ?? 0) > 0)
-    ctx.runBase = older[0]?.id ?? null
+    // the compare base: the run sharing the MOST CASES with the chosen one
+    // (ties keep the palette order) — a base with no shared case renders an
+    // empty change list and an empty base pane (the UI review's D2/D3: a
+    // nightly was paired with an SDK lane); no shared case at all → no base
+    const caseKeys = async (runId) => {
+      const results = (await api(base, `/api/v1/projects/demo/testruns/${runId}/results?limit=500`)) ?? []
+      return new Set(results.map((r) => r.caseId ?? r.stableKey ?? r.fullName ?? r.name))
+    }
+    const chosen = await caseKeys(run.id)
+    let best = null
+    for (const r of older) {
+      const shared = await caseKeys(r.id)
+      let n = 0
+      for (const key of shared) if (chosen.has(key)) n++
+      if (!best || n > best.shared) best = { id: r.id, shared: n }
+    }
+    ctx.runBase = best && best.shared > 0 ? best.id : null
   }
 
   // a case with the deepest history (prefer one currently failing)
@@ -406,7 +425,10 @@ function ensure() {
     const hasPair = onDisk && kept
     if (hasPair) real++
     registry[kind.name] = hasPair ? 'real' : 'placeholder'
-    if (state === 'captured') captured++
+    // a `captured` kind whose pair is NOT on disk (a hand deletion, a merge
+    // that dropped a PNG, a rename without the manifest) is missing — never
+    // counted captured, never fresh over an absent pair
+    if (hasPair && state === 'captured') captured++
     else if (hasPair) older.push({ name: kind.name, when: k?.previous?.capturedAt ?? k?.capturedAt ?? null, state })
     else missing.push(kind.name)
   }

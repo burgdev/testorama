@@ -1,6 +1,9 @@
 {
-  "note": "THE SHOT TABLE (openspec add-docs-screenshots-ci, design R5): the docs screenshot kinds as DATA — the one source the capture (scripts/docs-screenshots.mjs), the registry (--ensure) and the static pin (cmd/devtool/docs_shots_test.go) read. `needs` names the discovered entities a kind requires (an unmet need skips the kind, naming the entity); `path` is a template over the discovery: {demo} the demo project's space-scoped root, {space}, {run}, {runBase}, {case}, {defect}, {board}, {largePath} (the large suite's project root), {largeRun}. `ready` is the CSS selector the capture waits for (visible); `clicks` are data-testids pressed after load. `webPaths` is the content address's pathspec (webHash) — the web's source and build inputs; the capture workflow's `paths` trigger names the same files (the pin M9 reads it).",
-  "viewport": { "width": 1440, "height": 900 },
+  "note": "THE SHOT TABLE (openspec add-docs-screenshots-ci, design R5): the docs screenshot kinds as DATA — the one source the capture (scripts/docs-screenshots.mjs), the registry (--ensure) and the static pin (cmd/devtool/docs_shots_test.go) read. `needs` names the discovered entities a kind requires (an unmet need skips the kind, naming the entity); `path` is a template over the discovery: {demo} the demo project's space-scoped root, {space}, {run}, {runBase}, {case}, {defect}, {board}, {largePath} (the large suite's project root), {largeRun}. `ready` is the CSS selector the capture waits for (visible); `clicks` are data-testids pressed after load. `webPaths` is the content address's pathspec (webHash) — the web's source and build inputs; the capture workflow's `paths` trigger names the same files (the pin M9 reads it). The large suite's generator (examples/demo/tests/large) is NOT in webPaths: it is the demo's data, not web source — a change there moves report-large's pixels, the capture workflow's paths trigger refreshes it, and the key claims the web source alone (the fix round's ruling on the code review's D3).",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
   "webPaths": [
     "web/src",
     "web/public",
@@ -22,7 +25,9 @@
     {
       "name": "space",
       "alt": "A space: member projects, shared navigation, aggregate health",
-      "needs": ["space"],
+      "needs": [
+        "space"
+      ],
       "path": "/spaces/{space}",
       "ready": "[data-testid=\"space-landing\"], [data-testid=\"space-members\"]",
       "clicks": []
@@ -38,7 +43,9 @@
     {
       "name": "report-summary",
       "alt": "The report: results tree on the left, the run overview on the right",
-      "needs": ["run"],
+      "needs": [
+        "run"
+      ],
       "path": "{demo}/testruns/{run}/report",
       "ready": "[data-testid=\"report-browser\"]",
       "clicks": []
@@ -46,7 +53,9 @@
     {
       "name": "report-large",
       "alt": "A generated suite at scale: a 360+-test integration run",
-      "needs": ["largeRun"],
+      "needs": [
+        "largeRun"
+      ],
       "path": "{largePath}/testruns/{largeRun}/report",
       "ready": "[data-testid=\"report-browser\"]",
       "clicks": []
@@ -62,15 +71,23 @@
     {
       "name": "compare-diff",
       "alt": "Run compare in diff mode: the change list and the content diff",
-      "needs": ["run", "runBase"],
+      "needs": [
+        "run",
+        "runBase"
+      ],
       "path": "{demo}/testruns/{run}/compare?base={runBase}",
       "ready": "[data-testid=\"compare-body\"]",
-      "clicks": []
+      "clicks": [
+        "cmp-att-toggle"
+      ]
     },
     {
       "name": "compare-dual",
       "alt": "Side by side mode: both runs as full, case-linked report panes",
-      "needs": ["run", "runBase"],
+      "needs": [
+        "run",
+        "runBase"
+      ],
       "path": "{demo}/testruns/{run}/compare?base={runBase}&mode=dual",
       "ready": "[data-testid=\"compare-body\"]",
       "clicks": []
@@ -86,7 +103,9 @@
     {
       "name": "case-detail",
       "alt": "A test case: cross-run history with statuses and durations",
-      "needs": ["case"],
+      "needs": [
+        "case"
+      ],
       "path": "{demo}/testcases/{case}",
       "ready": "[data-testid=\"case-history\"]",
       "clicks": []
@@ -102,7 +121,9 @@
     {
       "name": "defect-detail",
       "alt": "A defect: the visible signature, occurrences, and tracker links",
-      "needs": ["defect"],
+      "needs": [
+        "defect"
+      ],
       "path": "{demo}/defects/{defect}",
       "ready": "[data-testid=\"defect-right\"], [data-testid=\"defect-detail-scroll\"]",
       "clicks": []
@@ -110,7 +131,9 @@
     {
       "name": "dashboard-board",
       "alt": "A dashboard: trend charts and KPI tiles over the project's runs",
-      "needs": ["board"],
+      "needs": [
+        "board"
+      ],
       "path": "{demo}/dashboards/{board}",
       "ready": "[data-testid=\"board-filter-bar\"], canvas",
       "clicks": []
@@ -118,10 +141,14 @@
     {
       "name": "board-edit",
       "alt": "The dashboard builder: the edit bar, widgets, the settings pane",
-      "needs": ["board"],
+      "needs": [
+        "board"
+      ],
       "path": "{demo}/dashboards/{board}/edit",
       "ready": "[data-testid=\"builder-editbar\"]",
-      "clicks": ["builder-settings"]
+      "clicks": [
+        "builder-settings"
+      ]
     },
     {
       "name": "settings-general",
@@ -153,7 +180,9 @@
       "needs": [],
       "path": "/preferences/notifications",
       "ready": "[data-testid=\"notif-create-open\"]",
-      "clicks": ["notif-create-open"]
+      "clicks": [
+        "notif-create-open"
+      ]
     }
   ]
 }

@@ -1,99 +1,99 @@
 {
   "schema": 2,
-  "capturedAt": "2026-12-19T10:31:18.401Z",
-  "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732",
+  "capturedAt": "2026-12-19T12:04:52.078Z",
+  "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2",
   "webHash": "6e28058285a661b75874163c26e09946be1e0db7bb970aa6f546929b42f33f4b",
   "base": "http://127.0.0.1:8693",
   "kinds": {
     "landing": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "space": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "testruns-list": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "report-summary": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "report-large": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "milestones": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "compare-diff": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "compare-dual": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "cases-list": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "case-detail": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "defects-registry": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "defect-detail": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "dashboard-board": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "board-edit": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "settings-general": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "settings-spaces": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "settings-requirements": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     },
     "preferences-notifications": {
       "state": "captured",
-      "capturedAt": "2026-12-19T10:31:18.401Z",
-      "commit": "8de692ddbaaade394e0abf00d9e8456e78ecc732"
+      "capturedAt": "2026-12-19T12:04:52.078Z",
+      "commit": "6a70a8a925c6e6a990695059e6cd95095b7d3ac2"
     }
   },
   "shots": [
@@ -125,7 +125,7 @@
       "name": "report-summary",
       "theme": "light",
       "file": "report-summary-light.png",
-      "path": "/spaces/testing/projects/demo/testruns/run_01MA6XP4XK2J28W79PPMHGTJ4S/report",
+      "path": "/spaces/testing/projects/demo/testruns/run_01MA72M88H2J28W79PPMHGTJ4S/report",
       "scrollWidth": 1440,
       "status": "captured"
     },
@@ -133,7 +133,7 @@
       "name": "report-large",
       "theme": "light",
       "file": "report-large-light.png",
-      "path": "/spaces/general/projects/examples-large/testruns/run_01MA6XP66J4TBPCYY9QF5KAVTJ/report",
+      "path": "/spaces/general/projects/examples-large/testruns/run_01MA72MAA44TBPCYY9QF5KAVTJ/report",
       "scrollWidth": 1440,
       "status": "captured"
     },
@@ -149,7 +149,7 @@
       "name": "compare-diff",
       "theme": "light",
       "file": "compare-diff-light.png",
-      "path": "/spaces/testing/projects/demo/testruns/run_01MA6XP4XK2J28W79PPMHGTJ4S/compare?base=run_01MA6XP58DM7A5ZN4WGFWVSVQE",
+      "path": "/spaces/testing/projects/demo/testruns/run_01MA72M88H2J28W79PPMHGTJ4S/compare?base=run_01MA72M8FR75PGQ8G4GA0TN0VX",
       "scrollWidth": 1440,
       "status": "captured"
     },
@@ -157,7 +157,7 @@
       "name": "compare-dual",
       "theme": "light",
       "file": "compare-dual-light.png",
-      "path": "/spaces/testing/projects/demo/testruns/run_01MA6XP4XK2J28W79PPMHGTJ4S/compare?base=run_01MA6XP58DM7A5ZN4WGFWVSVQE&mode=dual",
+      "path": "/spaces/testing/projects/demo/testruns/run_01MA72M88H2J28W79PPMHGTJ4S/compare?base=run_01MA72M8FR75PGQ8G4GA0TN0VX&mode=dual",
       "scrollWidth": 1440,
       "status": "captured"
     },
@@ -189,7 +189,7 @@
       "name": "defect-detail",
       "theme": "light",
       "file": "defect-detail-light.png",
-      "path": "/spaces/testing/projects/demo/defects/dfc_01MA6XP81Q9WMB528PCBK7QZY3",
+      "path": "/spaces/testing/projects/demo/defects/dfc_01MA72MCJVQFXJW4Q7RTR8T3D1",
       "scrollWidth": 1440,
       "status": "captured"
     },
@@ -197,7 +197,7 @@
       "name": "dashboard-board",
       "theme": "light",
       "file": "dashboard-board-light.png",
-      "path": "/spaces/testing/projects/demo/dashboards/dsh_712d9b7d9bfe9919ad80269eb187aa6d",
+      "path": "/spaces/testing/projects/demo/dashboards/dsh_6f6c695bdc5912f448520441f2e62bcb",
       "scrollWidth": 1440,
       "status": "captured"
     },
@@ -205,7 +205,7 @@
       "name": "board-edit",
       "theme": "light",
       "file": "board-edit-light.png",
-      "path": "/spaces/testing/projects/demo/dashboards/dsh_712d9b7d9bfe9919ad80269eb187aa6d/edit",
+      "path": "/spaces/testing/projects/demo/dashboards/dsh_6f6c695bdc5912f448520441f2e62bcb/edit",
       "scrollWidth": 1440,
       "status": "captured"
     },
@@ -269,7 +269,7 @@
       "name": "report-summary",
       "theme": "dark",
       "file": "report-summary-dark.png",
-      "path": "/spaces/testing/projects/demo/testruns/run_01MA6XP4XK2J28W79PPMHGTJ4S/report",
+      "path": "/spaces/testing/projects/demo/testruns/run_01MA72M88H2J28W79PPMHGTJ4S/report",
       "scrollWidth": 1440,
       "status": "captured"
     },
@@ -277,7 +277,7 @@
       "name": "report-large",
       "theme": "dark",
       "file": "report-large-dark.png",
-      "path": "/spaces/general/projects/examples-large/testruns/run_01MA6XP66J4TBPCYY9QF5KAVTJ/report",
+      "path": "/spaces/general/projects/examples-large/testruns/run_01MA72MAA44TBPCYY9QF5KAVTJ/report",
       "scrollWidth": 1440,
       "status": "captured"
     },
@@ -293,7 +293,7 @@
       "name": "compare-diff",
       "theme": "dark",
       "file": "compare-diff-dark.png",
-      "path": "/spaces/testing/projects/demo/testruns/run_01MA6XP4XK2J28W79PPMHGTJ4S/compare?base=run_01MA6XP58DM7A5ZN4WGFWVSVQE",
+      "path": "/spaces/testing/projects/demo/testruns/run_01MA72M88H2J28W79PPMHGTJ4S/compare?base=run_01MA72M8FR75PGQ8G4GA0TN0VX",
       "scrollWidth": 1440,
       "status": "captured"
     },
@@ -301,7 +301,7 @@
       "name": "compare-dual",
       "theme": "dark",
       "file": "compare-dual-dark.png",
-      "path": "/spaces/testing/projects/demo/testruns/run_01MA6XP4XK2J28W79PPMHGTJ4S/compare?base=run_01MA6XP58DM7A5ZN4WGFWVSVQE&mode=dual",
+      "path": "/spaces/testing/projects/demo/testruns/run_01MA72M88H2J28W79PPMHGTJ4S/compare?base=run_01MA72M8FR75PGQ8G4GA0TN0VX&mode=dual",
       "scrollWidth": 1440,
       "status": "captured"
     },
@@ -333,7 +333,7 @@
       "name": "defect-detail",
       "theme": "dark",
       "file": "defect-detail-dark.png",
-      "path": "/spaces/testing/projects/demo/defects/dfc_01MA6XP81Q9WMB528PCBK7QZY3",
+      "path": "/spaces/testing/projects/demo/defects/dfc_01MA72MCJVQFXJW4Q7RTR8T3D1",
       "scrollWidth": 1440,
       "status": "captured"
     },
@@ -341,7 +341,7 @@
       "name": "dashboard-board",
       "theme": "dark",
       "file": "dashboard-board-dark.png",
-      "path": "/spaces/testing/projects/demo/dashboards/dsh_712d9b7d9bfe9919ad80269eb187aa6d",
+      "path": "/spaces/testing/projects/demo/dashboards/dsh_6f6c695bdc5912f448520441f2e62bcb",
       "scrollWidth": 1440,
       "status": "captured"
     },
@@ -349,7 +349,7 @@
       "name": "board-edit",
       "theme": "dark",
       "file": "board-edit-dark.png",
-      "path": "/spaces/testing/projects/demo/dashboards/dsh_712d9b7d9bfe9919ad80269eb187aa6d/edit",
+      "path": "/spaces/testing/projects/demo/dashboards/dsh_6f6c695bdc5912f448520441f2e62bcb/edit",
       "scrollWidth": 1440,
       "status": "captured"
     },

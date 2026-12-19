@@ -58,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     # Caches are off (the deploy workflow's rule for a job that writes to the
     # repository): the Go modules compile and the web installs cold, and the
-    # capture is 72 shots over two themes after the web build — 12–18 minutes
+    # capture is 36 shots over two themes after the web build — 12–18 minutes
     # cold on a 2-vCPU runner. 45m bounds the cold install, the build, the
     # seeds, the capture and the publish.
     timeout-minutes: 45
@@ -125,9 +125,18 @@ jobs:
           git checkout -B docs/screenshots-refresh
           git add docs-site/static/screenshots
           git commit -m "Refresh the docs screenshots (web ${WEB_SHA:0:7})"
-          git push --force-with-lease origin docs/screenshots-refresh
+          # THE LEASE IS BOUND TO THE LIVE REMOTE VALUE: the single-ref checkout
+          # maps no refspec for the refresh branch, so a bare --force-with-lease
+          # compares the remote against an empty expectation and is REJECTED from
+          # the second capture on (stale info). The expected sha is read with
+          # ls-remote (the credential helper covers it); empty means the branch
+          # must not exist. A branch moved meanwhile (a human's force-push) is
+          # still refused.
+          expected=$(git ls-remote origin refs/heads/docs/screenshots-refresh | cut -f1)
+          git push "--force-with-lease=refs/heads/docs/screenshots-refresh:${expected}" origin docs/screenshots-refresh
           echo "refresh_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Open or update the one refresh pull request
+        id: pr
         if: steps.capture.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -150,17 +159,23 @@ jobs:
           else
             gh pr create --base main --head docs/screenshots-refresh --title "${title}" --body-file "${body}" --label type:docs --label INTERNAL
           fi
-      # THE VERDICT: one check run on the head the master reads — on green the
-      # refresh commit's sha (never github.sha, which is main's pushed commit);
-      # on red the open pull request's current head (its green turns red: the
-      # merge is blocked over a newer red), or main's pushed commit when no
-      # pull request is open. The token never rides a URL; the body is a file.
+      # THE VERDICT: one check run on the head the master reads — the refresh
+      # commit's sha when the push landed (never github.sha, which is main's
+      # pushed commit); else the open pull request's current head (its green
+      # turns red: the merge is blocked over a newer red), else main's pushed
+      # commit. THE CONCLUSION FOLLOWS THE JOB'S TRUE OUTCOME: success only
+      # when the capture, the push and the pull-request step all succeeded —
+      # never a success on a stale pull-request head while the job is red (a
+      # rejected push, a failed edit). The token never rides a URL; the body
+      # is a file.
       - name: Publish the verdict as a check run
         if: always() && steps.capture.outcome != 'skipped'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          OUTCOME: ${{ steps.capture.outcome }}
+          CAPTURE: ${{ steps.capture.outcome }}
+          COMMIT: ${{ steps.commit.outcome }}
+          PR: ${{ steps.pr.outcome }}
           REFRESH_SHA: ${{ steps.commit.outputs.refresh_sha }}
           MAIN_SHA: ${{ github.sha }}
         run: |
@@ -169,7 +184,7 @@ jobs:
             sha=$(gh pr view docs/screenshots-refresh --json headRefOid --jq .headRefOid 2>/dev/null || true)
           fi
           if [ -z "${sha}" ]; then sha="${MAIN_SHA}"; fi
-          if [ "${OUTCOME}" = success ]; then conclusion=success; else conclusion=failure; fi
+          if [ "${CAPTURE}" = success ] && [ "${COMMIT}" = success ] && [ "${PR}" = success ]; then conclusion=success; else conclusion=failure; fi
           body="${RUNNER_TEMP}/check-run.json"
           jq -n --arg sha "${sha}" --arg conclusion "${conclusion}" --arg url "${RUN_URL}" \
             '{name: "docs screenshots capture", head_sha: $sha, status: "completed", conclusion: $conclusion, details_url: $url}' > "${body}"

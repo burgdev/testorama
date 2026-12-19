@@ -150,7 +150,55 @@ The evidence of every tick lives under
       recorded count), the quarantine gate, `dev lint` ONCE at the end
       (`60-lint.log`; `61-gates.log`).
 
-## 3. The landing and the first CI run (the master's; the lane's tree is ready)
+## 2b. The fix round (round 1 of both reviews: code GLM-5.4 D1–D3, F1–F2; UI GLM-5.3 D1→F1, D2, D3, F2 — DONE in the tree, uncommitted; the evidence under `~/.tmp-ci/docs-shots-ci-logs/impl/fix1/`)
+
+- [x] 19. CODE D1 — the refresh push's lease (`.github/workflows/docs-screenshots.yml`,
+      the commit step): `expected=$(git ls-remote origin
+      refs/heads/docs/screenshots-refresh | cut -f1)`; `git push
+      "--force-with-lease=refs/heads/docs/screenshots-refresh:${expected}"
+      origin docs/screenshots-refresh` (an empty expectation = must-not-exist);
+      the check-run step's conclusion follows the job's TRUE outcome
+      (`CAPTURE`, `COMMIT`, `PR` all `success` — never a success on a
+      stale pull-request head while the job is red; the PR step gains
+      `id: pr`). THE PIN `TestDocsShotsRefreshPushLease` extracts the two
+      lines AS SHIPPED and runs them in scratch single-ref checkouts:
+      run 1 (the branch absent) lands, run 2 (the branch exists) lands
+      (`forced update`), run 3 (the branch moved between the reading and
+      the push) refused (`stale info`, the human's commit left on the
+      remote). Design R1, R10 and §7 corrected; the proposal's appendix
+      regenerated from the file (equal, verified).
+- [x] 20. CODE D2 — `ensure()` in `scripts/docs-screenshots.mjs`: a
+      `captured` kind whose pair is not on disk joins `missing` (never
+      counted captured, never fresh over an absent pair); the pin's new
+      leg (the light PNG of a captured kind removed → `missing` names it,
+      `captured` = total−1, `state` stale, the registry placeholder; the
+      gate still green — the manifest is its own truth).
+- [x] 21. CODE D3 — `TestDocsShotsWorkflowPaths` names R2's set whole
+      (17 globs: the table's 7 + the 10 others incl.
+      `examples/demo/tests/large/**`, the two docker files,
+      `FreshnessNote.tsx`). THE RULING on the large suite in `webHash`:
+      OUT — it is the demo's data, not web source (a change there moves
+      `report-large`'s pixels; the trigger refreshes it; the key claims
+      the web source alone) — design R6, the table's note.
+- [x] 22. CODE F1 — the job comment: 72 → 36 shots (the design §9 and
+      the proposal's cell too). CODE F2 — the script header's `--ensure`
+      usage as given.
+- [x] 23. UI D2/D3 — `discover()`'s compare base: the run sharing the
+      MOST CASES with the chosen run (`caseId`/`stableKey`/`fullName`/
+      `name` over each candidate's results; ties keep the palette order;
+      no shared case → no base). RE-CAPTURED by the recipe on the same
+      shape (a fresh `DOCS_SHOTS_HOME`, port 8693 — `90-recapture.log`):
+      the pairs now show a real change list with a content diff and two
+      full report panes (the paths and what they show: the handoff).
+- [x] 24. UI F1 — `docs-site/src/pages/index.tsx`'s landing-hero alt as
+      given (`16-test Python suite` → 0; `10-test nightly suite` → 1).
+      UI F2 — `notifications.md`: `digest and quiet hours` → `digest`
+      (`digest and` → 0).
+- [x] 25. The gates re-run: the pins (seven PASS, `80-pins-verbose.json`),
+      the mutants M1–M7, M9–M12 each red and restored (`81-mutants.log`,
+      `mutants/M*.log`), actionlint + zizmor on the workflows, the docs
+      build, `dev lint` once at the end (`85-lint.log`).
+
 
 - [ ] 16. The master lands by pathspec (the zone of design 10 — the
       workflow, the five `paths-ignore` blocks, the scripts, the
@@ -187,3 +235,6 @@ The evidence of every tick lives under
 | `--ensure` (R8) | one kind `old` or `placeholder` | M6 marks the meta fresh when the web matches and a kind is old — the note lies: red expected |
 | `--ensure` (R6) | the listing differs from `webHash` | M7 compares dates again — the shallow probe's case reads stale over an equal tree: red expected |
 | (retired) the plan step | — | M8 retired with the plan step (R14: GitHub's own `paths` filter) |
+| the refresh push's lease (D1) | a second capture over an existing branch (a single-ref checkout) | M10 the bare `--force-with-lease` → the second push rejected (`stale info`) — red expected |
+| `--ensure` (D2) | a `captured` kind without its pair on disk | M11 the `hasPair &&` dropped → it reads captured — red expected |
+| the trigger pin (D3) | any of R2's 17 globs absent from the workflow's `paths` | M12 `examples/demo/tests/large/**` dropped — red expected (each of the four by name) |

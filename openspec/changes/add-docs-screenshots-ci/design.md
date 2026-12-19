@@ -95,10 +95,11 @@ Every other `ready` id is a literal; the live `settings-nav-*` exist only throug
 
 - **R1 — The shape is (b), ONE standing pull request.** The workflow
   commits the pairs and the manifest on `docs/screenshots-refresh`,
-  recreated from the push's commit at every run (`git checkout -B`,
-  `--force-with-lease`; the review verified the push on a single-ref
-  checkout), and opens or updates ONE pull request (`type:docs`,
-  `INTERNAL`) the master lands on the heartbeat, alone or in a train
+  recreated from the push's commit at every run (`git checkout -B`; the
+  lease bound to `git ls-remote`'s value — a bare lease is rejected from
+  the second capture on, the single-ref checkout mapping no refspec for
+  the branch; the code review's D1), and opens or updates ONE pull
+  request (`type:docs`, `INTERNAL`) the master lands on the heartbeat, alone or in a train
   (A15). Never a commit on `main` (the pipeline law; the repo's first
   CI-job commit to `main`; a push's cost per refresh). Only
   `docs-site/static/screenshots/` rides that pull request.
@@ -143,8 +144,8 @@ Every other `ready` id is a literal; the live `settings-nav-*` exist only throug
   `--ensure` compares it with the build's own listing: equal → `fresh`,
   different → `stale`, git absent → `unknown`. The date compare is
   retired (1.4). The vendored Allure report moves through the lockfile,
-  which the key and the trigger name; `internal/` is outside it (a backend
-  change that moves a pixel leaves a matching note: the owner's ruling).
+  which the key and the trigger name; `internal/` and the large suite's
+  generator (`examples/demo/tests/large/`) are outside it — not web source but the demo's data (the owner's ruling); the trigger refreshes them, the key claims the web source alone.
 - **R7 — The manifest is per kind** (`schema: 2`): `capturedAt`,
   `commit`, `webHash`, `base`, `kinds{}` — each `{ state, capturedAt,
   commit, error?, previous? }`, `state ∈ captured | failed | skipped |
@@ -156,7 +157,7 @@ Every other `ready` id is a literal; the live `settings-nav-*` exist only throug
 - **R10 — The job runs under the run's own token; no secret, and it
   publishes its own verdict** (R-D1, as ruled). The job creates ONE check
   run on the refresh pull request's head (`checks: write`; `docs
-  screenshots capture`; conclusion = the capture's; `details_url` = the
+  screenshots capture`; conclusion = the job's true outcome (the capture, the push, the pull-request step); `details_url` = the
   run; the head is the REFRESH commit's sha, never `github.sha`; on red
   the open pull request's current head — its green turns red — or the
   pushed commit when none is open). The five `pull_request` workflows
@@ -297,14 +298,13 @@ an equal `webHash`.
 `pull-requests: write`, `checks: write`; the toolchain steps as the
 deploy job's (caches off); `just web install` and chromium; `just docs
 screenshots` (a 30 m step bound); the commit step (`!gh auth
-git-credential` under `GH_TOKEN`; every green capture pushes, R16; its
-output `refresh_sha`); the pull request step (`gh pr edit`/`create`, the
-two labels, the body from `--pr-body`, the run link through `env:`); the
+git-credential` under `GH_TOKEN`; every green capture pushes, R16, the lease bound to `git ls-remote`'s value — D1; its output `refresh_sha`);
+the pull request step (`gh pr edit`/`create`, the two labels, the body from `--pr-body`, the run link through `env:`); the
 check-run step (`if: always() && steps.capture.outcome != 'skipped'` —
-no check run on a red before the capture; `jq` → `POST
-repos/$GITHUB_REPOSITORY/check-runs`, R10); the red step (`--red-lines`
-into the open pull request's body). No `${{ }}` inside a `run:` body.
-The five `paths-ignore` blocks: `fix1/pr-ignore/*.yml`, each linted.
+no check run on a red before the capture; the conclusion follows the
+job's true outcome, never a success on a stale head while the job is
+red; `jq` → `POST repos/$GITHUB_REPOSITORY/check-runs`, R10); the red
+step (`--red-lines` into the open pull request's body). No `${{ }}` inside a `run:` body. The five `paths-ignore` blocks: `fix1/pr-ignore/*.yml`, each linted.
 
 ### 7.1 The workflow's head (a verbatim excerpt of the validated sketch)
 
@@ -353,15 +353,14 @@ its `paths:` (M9). THE NAMED MUTANTS: M1 the key rule dropped →
 dropped → the three live `settings-nav-*` red (green expected); M3 the
 walk skipping `.vue` → every kind red; M9 `web/vite.config.ts` dropped
 from `paths:` → red; M5 `--gate` over a fixture manifest with a `failed` kind
-exiting 0 → red (no browser); M8 retired with the plan step (R14). The
-message pin (the `seed_scratch_test.go` L4 style) reads `demo-seed.sh`,
-the `_demo-clean` guard and `DEVELOPMENT.md`: each names both lawful ways.
+exiting 0 → red (no browser); M8 retired with the plan step (R14); the fix round's M10 the bare lease → the second push rejected (`stale info`), M11 the `hasPair &&` dropped → a captured kind without its pair reads captured, M12 `examples/demo/tests/large/**` dropped from `paths` → red.
+The message pin (the `seed_scratch_test.go` L4 style) reads `demo-seed.sh`, the `_demo-clean` guard and `DEVELOPMENT.md`: each names both lawful ways.
 
 ## 9. The cost
 
 The workflow: 12–18 minutes cold on a 2-vCPU runner, caches off by the
 rule (the Go modules compiled every run, a cold pnpm install of
-mermaid/elkjs/allure/echarts, the web build, chromium, the seeds, 72
+mermaid/elkjs/allure/echarts, the web build, chromium, the seeds, 36
 shots at ~2–4 s); about 15 billed minutes per web-touching push, zero
 per other push. The pull request: zero CI minutes (no `pull_request` run,
 R10). The merge: the push cost every landing pays, free inside a train.
