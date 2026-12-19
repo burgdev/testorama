@@ -476,6 +476,9 @@ func TestVerifyReleaseAfterPublish(t *testing.T) {
 	emptyAsset := happyRelease(t, verifyReleaseTag, true)
 	emptyAsset.Assets[0].Size = 0
 
+	emptyBody := happyRelease(t, verifyReleaseTag, true)
+	emptyBody.Body = ""
+
 	staleHeader := happyRelease(t, verifyReleaseTag, true)
 	staleHeader.Body = "## [0.1.0-alpha.2] - 2026-12-12\n\n- old\n"
 
@@ -507,6 +510,7 @@ func TestVerifyReleaseAfterPublish(t *testing.T) {
 		{name: "releases/latest names another tag: fine", releases: []stubRelease{happyRelease(t, verifyReleaseTag, true)}, latestStatus: http.StatusOK, latestTag: "v0.1.0", wantCode: 0},
 		{name: "an empty asset", releases: []stubRelease{emptyAsset}, wantCode: 1, wantError: "empty asset(s)"},
 		{name: "a stale notes header", releases: []stubRelease{staleHeader}, wantCode: 1, wantError: "release notes of v0.1.0-alpha.3 open with"},
+		{name: "an empty body (the alpha.3 release as goreleaser published it)", releases: []stubRelease{emptyBody}, wantCode: 1, wantError: "release notes of v0.1.0-alpha.3 open with ''"},
 		{name: "checksums.txt not naming the ten", releases: []stubRelease{happyRelease(t, verifyReleaseTag, true)}, checksums: "abc  only_one.tar.gz\n", wantCode: 1, wantError: "checksums.txt does not name exactly the ten archives"},
 		{name: "the listing walks every page: the release on page two", releases: append(filler(100), deep), wantCode: 0},
 		{name: "a stable tag: flag false, releases/latest never asked", releases: []stubRelease{stable}, checksums: stableChecksums, archive: clientArchive(t, "v0.2.0"), env: map[string]string{"GITHUB_REF_NAME": "v0.2.0"}, wantCode: 0, wantNoLatest: true},

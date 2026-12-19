@@ -396,12 +396,16 @@ jobs:
           | sudo tar xz -C /usr/local/bin goreleaser
       # Notes come from the committed, already-folded CHANGELOG.md (the
       # `just release` commit): git-cliff's --latest here would be scoped
-      # since the last prerelease tag and miss the folded rc entries.
+      # since the last prerelease tag and miss the folded rc entries. The
+      # file is written OUTSIDE the checkout, under the runner's temp
+      # directory: `goreleaser release` validates the git state first and
+      # refuses a dirty tree — the alpha.3 run (50425307895) failed on
+      # `?? release-notes.md` (openspec fix-release-publish-notes).
       - name: Release notes (the X.Y.Z section of the folded CHANGELOG.md)
         run: >-
           python3 scripts/changelog-prerelease.py extract
           --file CHANGELOG.md --version "${GITHUB_REF_NAME#v}"
-          > release-notes.md
+          > "$RUNNER_TEMP/release-notes.md"
       # The draft law, before any publish (round 1, D1): every draft
       # carrying the tag is deleted and named; a published release is left
       # to the publish's replace mode. GH_TOKEN is the job's own token on
@@ -411,12 +415,25 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/verify-release.sh before-publish
+      # The notes file from outside the tree (the step above): goreleaser
+      # loads it in its changelog pipe, which .goreleaser.yml no longer
+      # disables (the alpha.3 empty body: `changelog.disable` skipped the
+      # very pipe that reads --release-notes).
       - name: goreleaser release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >-
           goreleaser release --clean
-          --release-notes release-notes.md
+          --release-notes "$RUNNER_TEMP/release-notes.md"
+      # The body IS the notes, set again from the same file — the master's
+      # own remedy for alpha.3, idempotent: a no-op when the publish already
+      # wrote it, the cure when it did not.
+      - name: Set the release body to the notes (idempotent)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
+          --notes-file "$RUNNER_TEMP/release-notes.md"
       # The published state, read back through the API: exactly one release
       # for the tag (not a draft), the eleven assets by name and size, the
       # checksums, the prerelease flag as the tag's shape says, the notes'
