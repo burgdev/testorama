@@ -225,10 +225,15 @@ with its conditions, not a promise:
   `internal/auth/oidc_state.go`), single-use by deletion; any replica
   finishes a sign-in another replica started, and single sign-on needs
   no session affinity.
-- **The hosted MCP endpoint keeps its sessions in memory**
-  (`internal/mcp/hosted.go`, `WithStateful(true)`): with more than one
-  replica the ingress keeps a client's requests on one replica, or an
-  MCP session fails on another.
+- **The hosted MCP endpoint keeps its sessions in the database**: an
+  MCP session — the SHA-256 digest of its session id, its created and
+  last-seen times — is a row of `mcp_sessions`, written when a client
+  initializes and deleted when it terminates or idles out (thirty
+  minutes; `(*MCPSessionStore).Generate` and `.Validate`,
+  `internal/mcp/session_store.go`); any replica serves a session
+  another replica started, and the hosted MCP endpoint needs no
+  session affinity (each replica still sweeps its own transport
+  memory on the same TTL).
 
 **The count.** On Postgres and S3, two or more replicas run against one
 database and one bucket — with migrations run once at two or more
@@ -237,10 +242,9 @@ only keeps the old binary off the new schema, because the new pods boot
 together and each migrates); with `TESTORAMA_TUS_STAGING_DIR` on a
 ReadWriteMany volume when an interrupted resumable upload must survive a
 replica change (per-replica staging otherwise, accepting a restart from
-byte zero); and with session affinity for the hosted MCP endpoint alone —
-a deployment requirement of two or more replicas until its own change
-lands — while single sign-on needs none, its state being a database row.
-On SQLite, one replica (one
+byte zero); and with no session affinity — single sign-on's state and
+the hosted MCP endpoint's sessions are database rows. On SQLite, one
+replica (one
 writer on a local file); on `fs://` storage, one replica as a deployment
 fact: the blobs are the pod's own (`fs://` on a shared volume is not a
 tested setup). Postgres and S3 are the path to more.

@@ -497,6 +497,12 @@ type LinkType struct {
 	UpdatedBy string
 }
 
+type McpSession struct {
+	IDHash     string
+	CreatedAt  int64
+	LastSeenAt int64
+}
+
 type Message struct {
 	Hash      string
 	Text      string
