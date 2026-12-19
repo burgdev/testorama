@@ -19,7 +19,8 @@ Three shapes, one header (`Authorization: Bearer …`), one model:
 
 Both mints answer the new key under `data` with its plaintext token
 beside it, as `data.token`; the top-level `token` is the same value, kept
-for older clients until the first release cut on or after 2027-02-15.
+for older clients until the first release cut on or after 2027-02-15, and
+that cut's notes restate the removal.
 The token is shown once: read `data.token` and store it now.
 
 ```console
