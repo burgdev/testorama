@@ -40445,3 +40445,29 @@ page-view wiring's source pin on `main.ts` (the fourth train's confirmation, F1)
 ordered after the close's cleanup, four mutants. ITEM 5: the `>=2` mis-key in journey P12. THE ROUND 1 open on GLM-5.4 (the decisive
 measurements to be reproduced). LANES: three running (the gate's and the sign-in state's implementations, this review); three changes
 in flight.
+
+## Beat (08:07, Dec 19): THREE CHANGES IMPLEMENTED OR REVISED AND PINNED: the gate (`6fa458d6`) and the sign-in state (`54f7c447`) in their code reviews; the batch 9 spec's round 1 FIX-FIRST, its fix round applied, its round 2 open
+
+THE GATE (`fix-oidc-gate-keeps-on`): implemented (the policy's two verdicts through one helper read on both paths, both keys trimmed;
+`GateClosed` the builder's alone; `Admits` refusing on it before its standing read; the boot line's `require_claim_gate` at every boot;
+the refusal's log line naming the closed gate; the pin kept by name with its legs rewritten; the docs clause); seven mutants red at
+their pins with the pins that stay green by design recorded; committed, `main` merged in (the micro's `go.mod` change), the pins green
+on the merged tip: `6fa458d6172dfaebb5bcfb66b700e037013ca4f9`; THE CODE REVIEW open on GLM-5.4 with a security reviewer's brief.
+THE SIGN-IN STATE (`add-oidc-state-store`): implemented across twenty-three paths (the migration `00063` with the tenancy marker and
+no CHECK constraint, `sqlc` regenerated; `Put` as ONE write-pool transaction through the private rebinding adapter, the sweep and the
+counts inside it; `Take` by delete; the seal with the hand-rolled HKDF and the RFC 5869 vector pin, the digest as additional data;
+`Redeem` with the issuer refusal before any issuer call; the redirect bound; `oidcNext` re-run at the read; the boot's refusal without
+a store; the bridge seam; the three docs pages; the Postgres legs RUN on Docker): TWENTY-TWO mutants red at their pins, three
+first-round survivors the lane's own harness shape, made faithful and re-run red; `dev lint` three times (seven hygiene items in the
+lane's own files cured without directives; the final whole-tree run 0 issues); committed at `54f7c447dea47262fdfc36d54f37c299c5659fdb`;
+THE CODE REVIEW open on GLM-5.4 (both dialects, the RFC vector's values against the RFC, a scratch test-merge with the gate). THE
+BATCH 9 SPEC: round 1 FIX-FIRST (the reviewer reproduced every measurement: the forced interleaving red at cycle two in both shapes,
+the cure green six of six, the tip two of twelve under the rig; the `seedSeq` detector a poor oracle; the sixth cell stable across six
+runs) and found a SECOND flake in the same file (the loop-count check counting the previous subtest's dying `supervise` frame in the
+next baseline: no acceptance could read zero without it); THE MASTER RULED it in scope as a third case; the fix round applied: the
+count bound to THIS subtest's own live frames through `pprof.Do` labels and a helper reading the goroutine profile (no baseline read
+at all: every window closed by construction), 3b's pin made comment-proof, both folds applied; the lane owned a slip (a scratch probe
+briefly in the shared worktree's root, removed at once); round 2 open on GLM-5.3 with ONE crux: whether a goroutine spawned inside a
+labelled section inherits its label. LANES: three running (two code reviews, one spec review), three authors parked; three changes in
+flight; no pull requests open; `main`'s battery on its head green but the `ci` run in progress. The dead lane's pid file removed from
+the worktree's root.
