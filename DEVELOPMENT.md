@@ -33,6 +33,49 @@ suite ships a failure palette), `demo clean` wipes `.demo/`. Determinism:
 automatically at boot; `just demo rebuild` swaps in a fresh binary.
 Migrations run explicitly with `testorama migrate`.
 
+The seed's guard refuses a demo that grew past the standard seed
+(`demo guard: … This looks like real data.`) — it protects real data.
+Two lawful ways: `just docs screenshots` shoots a scratch demo of its
+own (a fresh state directory, a free port; your `.demo/` is never
+read), or `DEMO_FORCE=1` once you have decided the data is disposable.
+
+### The docs screenshots
+
+Every guide page embeds light and dark captures of the product, committed
+under `docs-site/static/screenshots/` with a per-kind manifest. They
+follow the web: `just docs screenshots` builds the web and the binary
+from the tree, serves a scratch demo of its own (a fresh state
+directory — `DOCS_SHOTS_HOME` to keep one, else the run's temp — on
+`DOCS_SHOTS_PORT` or a free port; never your `.demo/` or the demo
+port), runs the product seed plus `web/scripts/docs-seed.sh` (a space,
+a dashboard, the generated large suite with seed 42, a known defect —
+every kind's entity), captures the kinds of `scripts/docs-shots.table.json`
+in both themes, and stops the server. It exits non-zero when any kind
+fails or is skipped: the manifest (per kind: `captured`, `failed`,
+`skipped`, `old`, `placeholder`) and the registry are written
+regardless — the honest record — and a failed or skipped kind keeps its
+previous pair's own date. The manifest also carries `webHash`, the
+content address of the web's source and build inputs, which
+`--ensure` (every docs build) compares with the build's own tree: the
+note on the guides index says "N of T kinds captured <date>", then the
+web verdict, then the older and missing kinds — never fresh over an old
+or missing kind, never stale over an equal tree.
+
+In CI, `.github/workflows/docs-screenshots.yml` runs the recipe on every
+push to `main` that touches the capture's inputs (its `paths` list:
+the web's source and build inputs, the capture's own files, the seeds,
+the large suite, the justfile, the workflow, the note) and on a manual
+dispatch. On green it commits the pairs and the manifest on ONE branch,
+`docs/screenshots-refresh`, opens or updates ONE pull request
+(`type:docs`, `INTERNAL`; only `docs-site/static/screenshots/` rides
+it) and publishes its verdict as a check run on the pull request's
+head, `docs screenshots capture`. The five `pull_request` workflows
+ignore that directory (`paths-ignore`), so the refresh pull request
+creates no run that would wait for approval; the master's merge rule
+reads a workflow with no run because its paths are ignored as skipped
+— its one documented exception — and merges on the capture's check run
+and the landing's committed-tree check. The job never pushes to `main`.
+
 ### Dogfooding (Testorama on its own tests)
 
 `internal/dogfood` wraps [allure-go](https://github.com/ozontech/allure-go)

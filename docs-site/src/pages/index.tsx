@@ -124,7 +124,7 @@ function Hero(): React.JSX.Element {
         <div className={styles.heroCapture}>
           <Shot
             name="report-summary"
-            alt="A Testorama test run report: the run totals donut at 75 percent passed, the status counts, and the result tree of a 16-test Python suite."
+            alt="A Testorama test run report: the run totals donut at 60 percent passed, the status counts, and the results tree of a 10-test nightly suite."
             bare
             loading="eager"
             fetchPriority="high"
