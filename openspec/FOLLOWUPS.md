@@ -40674,3 +40674,20 @@ at 720; 22 pixel pairs equal; the gates green; two stale preview servers of the 
 merged in: `2182c2ded50e6c23e44e47dde5a167e42a22fb70`; THE CODE REVIEW and THE UI REVIEW open in parallel on the fallback profile
 (the UI reviewer to give the owner's-path verdict in the owner's own terms: whether a clipped page is still seen in normal use
 without a deliberate sideways wheel). LANES: two running; two changes in flight and one in its pull request.
+
+## Beat (14:07, Dec 19): THE SCREENSHOT PIPELINE LANDED (PR #49 `7e48af82`): the docs screenshots follow the web from now on; its cells green on the merge commit; THE MOBILE OVERFLOW approved by both reviews and opened as PR #50
+
+THE SCREENSHOT PIPELINE: merged with the head pinned after both reviews approved in round 2 (the code review's fold applied; the UI
+review's cosmetic fold applied); ITS CELLS on the merge commit: the seven devtool pins ok, the registry written with 18 of 18 real
+captures, the gate rc 0, the manifest at today's capture with the content address; archived (the deltas applied; every standing spec
+validating). THE FIRST OWN RUN of the capture job starts on this very push (the merge touched the keyed paths); its standing pull
+request, when it opens, is landed by the master on its green or closed if it carries nothing new. THE MOBILE OVERFLOW
+(`fix-docs-mobile-overflow`): the UI review APPROVED (the landing, the guides page and a table page fitting at all four widths in
+both themes, 24 rows re-measured; the comment's typography from the tokens at 7.83 to 1; the hero buttons 48 pixels high with every
+corner hitting; the owner's path: nothing left to pan in normal use, a deliberate sideways wheel at zoom still panning the zoomed
+view as on any page; two notes on which evidence to cite; the docs' Copy buttons at 53 by 32 QUEUED for the next micro); the code
+review APPROVED-WITH-FOLDS (the pin on its full set green; the three mutants red as the design says and green without the theme
+deletion; the belt exactly three `.markdown`-scoped rules, no `!important`, nothing reaching the product; `--strip-rule` never read
+by the workflow; ONE GATE GAP of the lane's: its lint log empty: THE MASTER RAN the whole-tree lint on the tip: rc 0; one README fold,
+applied); PR #50 \"Keep the docs from scrolling sideways on a phone\" opened with `type:bug` (a slip of the master's on the way: the
+pull request opened once on the unfolded tip: the fold pushed to it at once). LANES: none running; one change in its pull request.
