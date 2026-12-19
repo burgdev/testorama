@@ -51,6 +51,7 @@ ALLOW=(
   'scripts/ui-sheets.mjs|chromium.launch|Playwright API call: the cross-surface sheets compositor of a sweep run (add-ui-page-anatomy task 1.8; the audit compositor class: browser automation, not product copy)'
   'scripts/docs-screenshots.mjs|chromium.launch|Playwright API call — the docs screenshots generator (the same Playwright class as the sweep)'
   'scripts/docs-mobile-check.mjs|chromium.launch|Playwright API call — the docs mobile check, the built site at phone widths (fix-docs-mobile-overflow; the same Playwright class as the sweep)'
+  'scripts/docs-hit-check.mjs|chromium.launch|Playwright API call — the docs hit-area check, every Copy button’s hit area 44 by 44 under a coarse pointer at the default and a 14 px root (fix-docs-copy-button-floor; the same Playwright class as the sweep)'
   'web/tests/journey/nav-geometry-capture.mjs|chromium.launch|Playwright API call — the nav evidence capture (the parity-capture class)'
   'web/tests/journey/meta-tab-capture.mjs|chromium.launch|Playwright API call — the meta-tab evidence capture (the parity-capture class)'
   'web/tests/visual/capture-focus.mjs|chromium.launch|Playwright API call — the S1b focus evidence capture (add-design-system task 1b.9; the parity-capture class)'

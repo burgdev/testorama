@@ -341,6 +341,27 @@ html[data-theme='dark'] .shot-lightbox .shot__img--light {
   max-width: 100%;
 }
 
+/* ── the Copy buttons' floor (openspec fix-docs-copy-button-floor) ──
+   A code block's icon-only buttons (both theme families; their containers carry
+   `theme-code-block`) are 33 by 33: under a coarse pointer each gets a centred 44×44 hit
+   square around its unchanged box, and two siblings stand 12px apart at the default root —
+   the larger of the theme's scale and the floor's, so the centres keep 45.4px at any root
+   font size (measured: at a 14px root the theme's alone let the earlier sibling's square
+   be eaten, 39 wide). The pin: just docs hit-check. */
+@media (pointer: coarse) {
+  .theme-code-block button.clean-btn {
+    position: relative;
+  }
+  .theme-code-block button.clean-btn::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px) calc(50% - 22px);
+  }
+  .theme-code-block button.clean-btn + button.clean-btn {
+    margin-left: max(0.55rem, calc(45.4px - 2px - 2.1625rem));
+  }
+}
+
 /* ── the footer rebind (improve-docs-landing design 6.2): Infima's
        dark footer paints its blue-gray #303846, the only cool-blue
        surface in the system — both themes bind it to the dark canvas

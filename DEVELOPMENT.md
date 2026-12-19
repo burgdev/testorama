@@ -669,7 +669,11 @@ docs mobile check (`just docs mobile-check`, openspec
 fix-docs-mobile-overflow) loads the built pages at the phone widths
 412, 390, 360 and 320; a page whose document is wider than the screen
 fails the run before its upload — a page that pans never deploys. The
-release workflow's `docs` job runs no mobile check.
+docs hit-area check follows it (`just docs hit-check`, openspec
+fix-docs-copy-button-floor): every Copy button's hit area measures 44 by
+44 under a coarse pointer, at the default root font size and at 14 px,
+and a button under the floor fails the run the same way. The release
+workflow's `docs` job runs no mobile check.
 
 The deploy is hardened against the artifact service's listing (openspec
 harden-docs-deploy-retries): `actions/deploy-pages` lists the run's
