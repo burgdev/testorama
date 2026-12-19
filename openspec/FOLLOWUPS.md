@@ -40653,3 +40653,24 @@ cases), D1 the landing hero's alt still promising November's capture (a fold), F
 ONE fix round answers both (A10), now with the continuation. THE BATCH 9's archive and ledger pushed earlier in the hour (`f0f81c20`)
 after the spelling engine's timeouts under the box's load cleared. LANES: two running (both continuations on the fallback profile);
 two changes in flight; no pull requests open.
+
+## Beat (13:49, Dec 19): THE SCREENSHOT PIPELINE approved by both reviews in round 2 and opened as PR #49; THE MOBILE OVERFLOW implemented (the continuation) and in its two reviews; both on the fallback profile while the GLM pool is closed
+
+THE SCREENSHOT PIPELINE (`add-docs-screenshots-ci`): the fix round completed (everything by the GLM predecessor before the limit,
+verified item by item by the Claude continuation: the lease bound to the branch's true head with its pin over two pushes in scratch
+single-ref checkouts; the check-run step following the job's true outcome; the freshness count honest to a missing pair; the trigger
+pin over all seventeen globs, the large demo suite ruled out of the content address as the demo's data; the compare pairs re-captured
+against the base sharing the most cases; the two doc folds); CODE REVIEW round 2 APPROVED-WITH-FOLDS: the lease defect reproduced
+and its cure proven in a scratch checkout; every pin and mutant as they should; the `cmp-att-toggle` click sound; one spec fold (the
+click named in the design); UI REVIEW round 2 APPROVED: all 36 re-captured pairs real and right, the compare pairs with a real
+change list and both panes populated (noted thin: the seed's two runs differ little), the hero's description true to its capture,
+the notifications sentence matching the form's six fields; one cosmetic fold; both folds applied; PR #49 \"Capture the docs
+screenshots in CI on every web change and keep their freshness honest\" opened with `type:docs` and `type:tooling`. THE MOBILE
+OVERFLOW (`fix-docs-mobile-overflow`): the implementation completed by the continuation (the CSS edits, the pin script, the recipe,
+the devtool delegate, the workflow wiring, the vocabulary entry, the docs, the evidence pair by the predecessor; the three mutants
+by the continuation: M1 red on the landing at all four widths and nothing else in 452 loads; M2a and M2b red under the simulated
+theme deletion on five and three of six pages, green without it; the landing 520 to 412; the owner's path captured; the 1440 figures
+at 720; 22 pixel pairs equal; the gates green; two stale preview servers of the predecessor killed by their cwd); committed, `main`
+merged in: `2182c2ded50e6c23e44e47dde5a167e42a22fb70`; THE CODE REVIEW and THE UI REVIEW open in parallel on the fallback profile
+(the UI reviewer to give the owner's-path verdict in the owner's own terms: whether a clipped page is still seen in normal use
+without a deliberate sideways wheel). LANES: two running; two changes in flight and one in its pull request.
