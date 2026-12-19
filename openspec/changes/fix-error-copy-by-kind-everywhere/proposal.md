@@ -59,12 +59,16 @@ at `9c0f69d3`; the lane's logs are under `/home/tobias/.tmp-ci/error-copy-logs/`
   already keep the throw (`TestRunsView`, `MetricHistoryPanel`) gain the
   `what` and the table (design §2).
 - **THE COPY PER KIND IS THE LANDED PAIR'S**, from the ONE source
-  (`errorText.ts`, unchanged: its P5 to P8 are this change's floor): a
+  (`errorText.ts`: its P5 to P8 are this change's floor; the fix round
+  widened its `unknown` arm alone — R7): a
   network failure and a 401/403 keep the reachability hint; a 5xx reads
   "server error (<status>)" in the title, shows the correlation id whole as
   sent between the title and the hint, and never names the API key; a 4xx
-  keeps its own message and guidance; no status keeps its message and wears
-  no hint. Each host names its operation once, as the `what`: "Test runs
+  keeps its own message and guidance; no status keeps its message and a
+  guidance the thrown value carries, verbatim, and wears no invented hint
+  otherwise (design R7, the master's ruling on the fix round: "no status
+  wears no hint" outlaws the invented literal, not the carried sentence).
+  Each host names its operation once, as the `what`: "Test runs
   unavailable", "Test cases unavailable", "Defects unavailable",
   "Milestones unavailable", "Storage analytics unavailable", "Custom
   patterns unavailable", "Plugin switches unavailable", "Defect links
@@ -131,11 +135,13 @@ at `9c0f69d3`; the lane's logs are under `/home/tobias/.tmp-ci/error-copy-logs/`
 
 ## What does NOT change
 
-- **THE HELPER AND THE PRIMITIVE**: `errorText.ts` (`failureKind`,
-  `correlationIdOf`, `loadFailureCopy`, the three hint constants) and
-  `TorErrorState.vue` are untouched; `errorText.spec.ts` (P5 to P7 of the
-  landed change) and `torErrorState.spec.ts` (P8) are this change's floor
-  and stay green unedited.
+- **THE HELPER AND THE PRIMITIVE, BUT FOR THE FIX ROUND's ONE ARM**:
+  `errorText.ts` (`failureKind`, `correlationIdOf`, `loadFailureCopy`, the
+  three hint constants) and `TorErrorState.vue` are untouched but for
+  `loadFailureCopy`'s `unknown` arm (design R7, widened by the master on the
+  fix round); `errorText.spec.ts`'s standing cells (P5 to P7 of the landed
+  change) and `torErrorState.spec.ts` (P8) are this change's floor and stay
+  green unedited — `errorText.spec.ts` gains the fix round's P12 beside them.
 - **THE TWO LANDED STATES** (`DashboardView`, `SpaceView`,
   `stores/projects.ts`): the store's getter IS the shape; it is not
   rewritten onto the composable (no pixel moves, no need).
@@ -162,6 +168,7 @@ at `9c0f69d3`; the lane's logs are under `/home/tobias/.tmp-ci/error-copy-logs/`
 | P7 | a 503 with its own guidance (the server's unwired resolver: `detection_policy_unavailable`, its guidance "the triage service is constructed at service construction (cmd/testorama-srv); a reload or restart re-wires it"): the title "Detection policy unavailable: server error (503)", the hint the server's guidance verbatim (the unit stub's own fixture may name its 503 as it pleases: A4) | `detectionPolicyForm.spec.ts` (re-pinned) | the server's message kept in the title; the guidance dropped |
 | P8 | the floor: `errorText.spec.ts`, `torErrorState.spec.ts` (unedited), `designSystemLaw.spec.ts`, `glyphLaw.spec.ts` and `bash scripts/token-lint.sh` green | the landing's web gates | any red |
 | P9 | the journey cell `error-copy-by-kind.e2e.ts` extended to one cell per view family (eight families, twelve state reads; design §7): the 500 staged on the family's own request, the state read by the same law as the landed cell under the family's `what`, at 390 and 1440, light and dark; the screenshots are the pin's by-product, not the review's evidence (design §7) | Playwright: `web/tests/journey/` | as P2, in a real browser, on any family |
+| P12 | the fix round (R7): `loadFailureCopy` on a thrown value with no status — its own guidance: `<what>: <message>` with the guidance verbatim and no reachability hint; none: the message alone, `guidance` undefined | vitest: `web/tests/errorText.spec.ts` (table-driven, beside the standing cells); its host's cell is the standing pin in `defectsWorkflows.spec.ts` | the carried guidance dropped; an invented hint worn |
 
 | # | the mutant | reds |
 |---|---|---|
@@ -172,6 +179,8 @@ at `9c0f69d3`; the lane's logs are under `/home/tobias/.tmp-ci/error-copy-logs/`
 | M5 | the stale note fed `copy.message` | P3 |
 | M6 | the storage view routed through the table on a 401/403 | P6 |
 | M7 | a retired literal put back in any of the zone's files | P4 |
+| M-A | the `unknown` arm drops a carried guidance again (the regression `main`'s full unit suite found on the fix round) | the standing pin in `defectsWorkflows.spec.ts` and P12's carried cell |
+| M-B | the `unknown` arm wears an invented hint when none is carried | P12's no-guidance cell |
 
 ### Item 2
 
@@ -226,7 +235,10 @@ The rooted assembler `build-deltas.py --check --root` rc 0, 0 lost words;
 `bash scripts/check-vocabulary.sh` (and the same grep over the change's own
 untracked files); `./devtool typos`; the design 400 lines or fewer; the
 design system laws respected (no new prop, no raw value, no new icon: no
-law's corpus moves). The UI review is owed (A18): the pair is the capture
+law's corpus moves). THE WHOLE WEB UNIT SUITE, ONCE, at the fix round's end
+(`scripts/compile-slot.sh ./devtool web test`: 5,517 tests; the lane and the
+reviewers had run only the focused 385, and that is how the regression
+slipped past them). The UI review is owed (A18): the pair is the capture
 script's on both builds (design §7) — fifty-two cells on a build of `main`
 `9c0f69d3` and the same fifty-two on this change's build, assertion-free,
 with their axe reads in the lane's manifest; the journey cell's own shots

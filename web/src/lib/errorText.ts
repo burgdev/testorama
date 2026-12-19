@@ -126,7 +126,9 @@ export function errorLine(err: unknown, fallback = 'Something went wrong'): stri
 //                                         server sent shown whole, never
 //                                         the key hint
 //   client (other 4xx)                  → the server's own message and guidance
-//   unknown (no status)                 → the message alone, no hint
+//   unknown (no status)                 → the message; a guidance the thrown
+//                                         value carries, verbatim; never an
+//                                         invented hint
 //
 // THE CORRELATION ID IS PROSE TODAY: the wire carries it only inside the
 // opaque 500's sentence (`internal error; quote correlation id <id> when
@@ -201,6 +203,11 @@ export function loadFailureCopy(err: unknown, what: string): FailureCopy {
       return { message: `${what}: ${c.message}`, guidance: c.guidance }
     case 'unknown':
     default:
-      return { message: `${what}: ${c.message}` }
+      // a thrown value that brings guidance is the code's own voice (a
+      // feed's, a parser's): kept in its own words, as the client kind
+      // keeps the server's; no status wears no INVENTED hint
+      return c.guidance
+        ? { message: `${what}: ${c.message}`, guidance: c.guidance }
+        : { message: `${what}: ${c.message}` }
   }
 }

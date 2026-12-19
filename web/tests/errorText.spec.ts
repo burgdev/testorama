@@ -233,6 +233,50 @@ describe('loadFailureCopy (the copy by kind — the projects list)', () => {
       expect(JSON.stringify(c), `status ${status}`).not.toContain('API key')
     }
   })
+
+  // P12 (the fix round, R7 — the master's ruling): the unknown kind keeps a
+  // guidance the thrown value carries, in its own words, and wears no
+  // invented hint otherwise. `main`'s full unit suite found the regression on
+  // the defects registry's standing pin (a dead feed's own guidance dropped:
+  // defectsWorkflows.spec.ts, "an outage never reads as an empty registry");
+  // the cells here are the helper's, table-driven over the thrown values that
+  // reach a host with no status (a feed's, a parser's — never an ApiError,
+  // which always stamps one). M-A: the arm dropping the carried guidance reds
+  // the first table (and the standing pin); M-B: the arm wearing an invented
+  // hint when none is carried reds the second.
+  describe('P12: the unknown kind and a carried guidance (the fix round, R7)', () => {
+    const CARRIED = 'Check the server is running and reload.'
+    const INVENTED = [REACHABILITY_HINT, QUOTE_ID_HINT, RETRY_AND_REPORT_HINT]
+
+    it.each([
+      // the standing pin's own thrown value: a feed's failure, no status, its own guidance
+      ["a feed: a plain Error with its own guidance", Object.assign(new Error('server unreachable'), { guidance: CARRIED }), 'server unreachable', CARRIED],
+      ['a parser: a SyntaxError with its own guidance', Object.assign(new SyntaxError('unexpected token < in JSON'), { guidance: 'Re-upload the report; its body is not JSON.' }), 'unexpected token < in JSON', 'Re-upload the report; its body is not JSON.'],
+      ['duck-typed: an object with a message and a guidance, no status', { message: 'feed stalled', guidance: CARRIED }, 'feed stalled', CARRIED],
+    ])('keeps the carried guidance verbatim, under no invented hint: %s', (_shape, err, message, guidance) => {
+      const copy = loadFailureCopy(err, WHAT)
+      expect(copy).toEqual({ message: `${WHAT}: ${message}`, guidance })
+      expect(copy.guidance).toBe(guidance) // verbatim: never re-cased, never re-cut
+      expect(copy.correlationId).toBeUndefined()
+      for (const hint of INVENTED) expect(copy.guidance, hint).not.toBe(hint)
+      expect(JSON.stringify(copy)).not.toContain('API key')
+    })
+
+    it.each([
+      ['a plain Error', new Error('boom'), 'boom'],
+      ['a thrown string', 'feed stalled', 'feed stalled'],
+      ['null', null, 'Something went wrong'],
+      ['an object with a message alone', { message: 'feed stalled' }, 'feed stalled'],
+      ['an object whose guidance is whitespace only (never a blank hint)', { message: 'feed stalled', guidance: '   ' }, 'feed stalled'],
+    ])('wears no invented hint when none is carried: %s', (_shape, err, message) => {
+      const copy = loadFailureCopy(err, WHAT)
+      expect(copy).toEqual({ message: `${WHAT}: ${message}` })
+      expect(copy.guidance).toBeUndefined()
+      expect(copy.correlationId).toBeUndefined()
+      for (const hint of INVENTED) expect(JSON.stringify(copy), hint).not.toContain(hint)
+      expect(JSON.stringify(copy)).not.toContain('API key')
+    })
+  })
 })
 
 describe('correlationIdOf (the id as the server sent it)', () => {

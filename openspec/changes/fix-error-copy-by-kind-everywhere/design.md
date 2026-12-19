@@ -16,7 +16,8 @@ reads are under `/home/tobias/.tmp-ci/error-copy-logs/`.
   and your API key is valid (Settings)."); server reads `<what>: server
   error (<status>)` with the id line and `QUOTE_ID_HINT` (or the server's
   own guidance, else `RETRY_AND_REPORT_HINT`); client keeps the server's
-  message and guidance; unknown keeps the message and wears no hint.
+  message and guidance; unknown keeps the message and wears no hint (the
+  row R7 amends: a guidance the thrown value carries stays).
   `TorErrorState` takes `message`, `guidance?`, `correlationId?`. The
   projects store keeps the thrown value (`error: null as unknown`) and its
   `errorCopy` getter derives the copy — the landed shape.
@@ -101,7 +102,8 @@ The table is the landed design's (§3): network and auth keep the
 reachability hint; server reads `<what>: server error (<status>)`, the id
 line whole as sent, the quote hint (the server's own guidance without an
 id, else the retry-and-report sentence); client keeps the server's message
-and guidance; unknown keeps the message, no hint. The rulings:
+and guidance; unknown keeps a guidance the thrown value carries, verbatim,
+and wears no invented hint otherwise (R7). The rulings:
 
 - **R1 THE DEVELOPER NOTES YIELD** (hosts 4, 11). "The milestones service
   methods are committed; when the HTTP routes are mounted … this page
@@ -149,6 +151,20 @@ and guidance; unknown keeps the message, no hint. The rulings:
   ("server error", once, for every 5xx; a 403 keeps today's hint), pinned
   there (P6); this change carries them to every host and queues the
   second's refinement for the owner.
+- **R7 THE UNKNOWN KIND KEEPS A CARRIED GUIDANCE** (the master's ruling
+  on the fix round). The `unknown` arm had returned the message alone, and
+  `main`'s full unit suite found the regression: the defects registry's
+  standing pin (a dead feed rejecting with `Object.assign(new Error('server
+  unreachable'), { guidance: 'Check the server is running and reload.' })` —
+  no status, its OWN guidance) read "Defects unavailable: server
+  unreachable" with the guidance DROPPED, where before this change
+  `errorText(err)` had shown it. THE RULING: the unknown kind keeps a
+  guidance the thrown value carries, in its own words, and wears no hint
+  otherwise — never an invented hint (the `client` kind already keeps its
+  own). A thrown value that brings guidance is the code's own voice (a
+  feed's, a parser's); "no status wears no hint" outlaws the invented
+  literal (the reachability, quote and retry sentences), not the carried
+  sentence. The arm is the fix round's one widened line of code (§6).
 
 ## 4. The login sentence
 
@@ -192,6 +208,14 @@ The tables are the proposal's (P1 to P11, M1 to M9). The readings:
   the zone's files, logged (the claim's three out-of-zone homes are
   queued, R2). P9 extends the landed cell (§7).
 - P10 and P11 mount `LoginView` as `auth.spec.ts` does (`mockPlane`).
+- P12 (the fix round, R7) is table-driven in `errorText.spec.ts`, the file
+  that pins `loadFailureCopy`: a thrown value with no status and its own
+  guidance reads the message with the guidance verbatim and no reachability
+  hint; one with none reads the message alone, `guidance` undefined. The
+  standing pin in `defectsWorkflows.spec.ts` (the four feeds failing) is
+  its host's cell. M-A (the arm drops the carried guidance again) reds the
+  standing pin and P12's first cell; M-B (the arm wears an invented hint
+  when none is carried) reds P12's second cell.
 - Every mutant is applied alone, its red lines recorded in the handoff.
 
 ## 6. The zone
@@ -209,9 +233,14 @@ names; `web/tests/journey/error-copy-by-kind.e2e.ts`.
 
 ITEM 2: `web/src/views/LoginView.vue` (the one string); `web/tests/auth.spec.ts`.
 
-OUT OF THE ZONE, named: `web/src/lib/errorText.ts` and
+WIDENED BY THE MASTER FOR THE FIX ROUND (R7): `loadFailureCopy`'s
+`unknown`/`default` arm in `web/src/lib/errorText.ts` — nothing else in
+that file — and `web/tests/errorText.spec.ts` (P12, beside its standing
+cells, unedited).
+
+OUT OF THE ZONE, named: the rest of `web/src/lib/errorText.ts` and
 `web/src/components/ui/TorErrorState.vue` (the floor; unedited);
-`web/tests/errorText.spec.ts`, `web/tests/ui/torErrorState.spec.ts`;
+`web/tests/ui/torErrorState.spec.ts`;
 `web/src/views/styleguide/sections/TorErrorState.vue` (the id state is
 shown already); `web/src/stores/projects.ts`, `DashboardView.vue`,
 `SpaceView.vue` (landed); `web/src/components/RefreshStaleNote.vue`;

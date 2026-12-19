@@ -32,3 +32,11 @@ shape and SHALL carry no sentence deferring the kind to another change.
   the first's read fails
 - **THEN** the first renders its error state and the second renders
   none; a holder shared between the two fails the pin
+
+#### Scenario: A thrown value with no status
+- **WHEN** a host's read fails with a thrown value that carries no HTTP
+  status and its own guidance
+- **THEN** the state renders "<what>: <the message>" with the guidance
+  verbatim and no reachability hint; with a thrown value that carries
+  none, the message alone and no hint; with the carried guidance dropped
+  or an invented hint worn, the pin fails
