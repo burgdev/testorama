@@ -40494,3 +40494,23 @@ PASS with the Postgres leg, the server family 34, the db pins 6; `dev lint` 0 is
 in place for a moment, restored and verified byte-identical). THE MERGE with the landed gate: ordered with the author (ONE
 mechanical conflict in `middleware_auth.go`, the union both reviewers wrote out); round 2 of its code review follows on the merged
 tip. LANES: two running (the state store's merge, the batch 9 implementation); two changes in flight.
+
+## Beat (09:07, Dec 19): THE BATCH 9 IMPLEMENTATION PINNED (`7dbfd25d`) and in its code review; THE SIGN-IN STATE MERGED WITH THE LANDED GATE (`ea246b63`) and in its round 2
+
+THE BATCH 9 (`fix-test-mechanics-batch-9`): implemented with NO product byte moved (the four packages' non-test bytes identical to
+HEAD; the three product files the mutants touched sha256-equal): the seed counter atomic with its static pin (five mutants red on
+their named rule); the re-arm test's anchor before the enable, its state dump in the failing path, its loop count bound to the
+subtest's own frames through the labelled profile read (P2-d proving the mechanic first under the race detector): THE RIG READS
+ZERO of 12 where the tip read two (the cpu-busy rig at 99 per cent, the peak-runnable at 60); the forced interleaving red at cycle
+two in both shapes with the dump logged, the cure green under it; the sixth page-view cell and the comment-proof wiring pin (six
+rewirings red, the lingering-comment one included); the drain pin (six mutants red naming constructor and file); the mis-key's
+journey leg (the lane built the binaries and ran the cell unslotted on its own port). The lane owned a slip (a `pkill` by pattern
+killed its own process). Committed, `main` merged in: `7dbfd25d0c41f4a70a5a0c70d14b817d5380f27f`; THE CODE REVIEW open on GLM-5.4.
+THE SIGN-IN STATE: the fix round (`bb9ac519`) merged with the landed gate: the one conflict in `middleware_auth.go` resolved by the
+union both reviewers wrote (the state-store line, the gate's comment, the boot line carrying both lanes' keys), the reviewer's
+trial-merge text a verbatim block of the resolved file; `routes_oidc.go` and `auth.md` auto-merged with only the state store's
+hunks against `main`; ON THE MERGED TREE the auth family 40 PASS with the Postgres leg run on Docker, the server's whole OIDC
+family 36 PASS (the gate's two closed-gate pins beside the state store's), the db pins 6, the docs build green, `dev lint` 0 issues
+(the lane's fourth whole-tree run in all, one per pass's end after a red first run on its own files: within THE BOX's letter, the
+master judges); the merge commit `ea246b63605bd25c961e1f48fc514c19518ba0a5`, pushed; THE ROUND 2 open on GLM-5.3. LANES: two running
+(two code reviews), two authors parked; two changes in flight; no pull requests open.
