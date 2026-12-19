@@ -40256,3 +40256,94 @@ about the micro: a one-word correction at the archive); the GitLab image recipe 
 \"Publish a prerelease with the client archives and a client image for every prerelease tag\" with `type:tooling` and
 `BUILD:docker`, mergeable. WHAT FOLLOWS ITS MERGE: the train's committed-tree check on the final commit (the whole battery once,
 A17), the batched Claude confirmation on both halves (A19), the cut of `v0.1.0-alpha.3`.
+
+## Beat (00:28, Dec 19): THE alpha.3 TRAIN COMPLETE ON `main` AT `05a579e845f736d916f59c09e62f540d562b796d` (six pull requests merged in seven hours); ITS ONE FULL CHECK RUNNING THERE (A17); THE BATCHED CLAUDE CONFIRMATION OPEN ON BOTH HALVES (A19); THE LEDGER HELD BACK FROM `main` UNTIL THE CUT (a lesson owned)
+
+THE SIX LANDINGS of Dec 18: PR #37 `65cb8c31` (the two Postgres reads and the nil disk checker), PR #38 `73a7312d` (the key under
+`data` and the copy by failure kind), PR #39 `8c448f06` (the end-to-end job, the skip guard, actionlint, the S3 suite on Garage),
+PR #40 `3024d400` (accounts at first single sign-on), PR #41 `bd19241d` (nine docs items and the Kubernetes page), PR #42
+`05a579e8` (the GitHub prerelease and the client image). EVERY CHANGE under the pipeline law: a spec written and reviewed before its
+implementation (two changes needed a third spec round on a named logic defect), an implementation reviewed in a fresh context (two
+needed a third code round), one UI review where a pixel moved, every fold an exact replacement the master applied and grep-verified,
+every landing's focused cells read on its merge commit. THE TRAIN's LAST REVIEW (`code-review-add-prerelease-client-assets.prereview-glm54.md`):
+APPROVED with two message folds, applied (one named a variable that did not exist under the script's strict mode); the reviewer's
+notes: the lane's Jenkins deviation was right (the landed micro already used that variable: the spec's parenthetical was wrong), and
+the GitLab image recipe is untested on a real runner. THE LESSON, owned by the master: every ledger commit pushed to `main` starts
+the whole battery there (seventy minutes of twenty-odd parallel jobs); the night's ledger beats queued the last pull request's check
+behind `main`'s run for an hour. FROM NOW: the ledger is written to its file as the facts land and appended and pushed at the cut,
+never between a change's merge and its committed-tree check. THE CONFIRMATION open on the final commit: OPUS (`c67fb572`) on the
+pipeline law change by change, the master's rulings, the rendered changelog, the six pull request bodies, the ledger's beats and the
+user's report item by item; SONNET (`0ce1f40a`) replaying each change's risky mutants and focused cells on the final commit, the
+end-to-end script and the client image among them. THE CUT of `v0.1.0-alpha.3` follows when both halves CONFIRM and `main` is green
+whole on `05a579e8`. NO PULL REQUESTS open; no lane of the train left to archive.
+
+## Beat (00:36, Dec 19): THE OPUS HALF OF THE alpha.3 TRAIN's CONFIRMATION: NOT CONFIRMED, on ONE defect to cure before the tag (the docs still pin the alpha.2 server image); everything else held; the cure under way as a one-item micro; the pull request bodies, the label and the ledger corrected
+
+THE RECORD `train-confirmation-1218e-opus.md`: THE PIPELINE LAW held change by change (every spec approved before any
+implementation, checked against the records' times, the commits and the lanes' logs; every fix-first answered by its author; the
+two third rounds earned; six folds spot-checked exact with nothing else moved; the one pixel-bearing change reviewed by the UI
+reviewer); the master's rulings AGREED except half of one (Q1); no change in the train BREAKING (the single sign-on does nothing
+unless its keys are set; its migration two nullable columns; the key answer additive with the old field deprecated, not removed).
+D1, to cure BEFORE TAGGING: nine lines under the README, the docs and the examples still pin the alpha.2 server image (the
+quick start, the install, the serverless, the Kubernetes and the upgrade pages, the volume-watch compose) while the client recipes
+already pin alpha.3: after the cut the new Kubernetes page would send the reporting user back to the image whose project list fails.
+THE CURE: `fix-micro-2026-12-19-release-pins`, A13's form (one spec-as-list, one lane, one review), open on GLM-5.4; it lands before
+the cut. THE WORDING ITEMS applied by the master at once: PR #39 relabelled from the stray `type:tests` to `type:tooling` (the law's
+label set); the bodies of #39 (three code rounds, the actionlint step, nine seconds locally against 103 on a runner), #40 (the
+reviewers re-ran 24 of the 44 mutants and read the rest), #41 (21 of the 31 pins red at baseline, every one red under its mutant)
+and #42 (ten archives and their checksums file, eleven assets) corrected; THE RELEASE NOTE (the record's paragraph verbatim: the
+deprecated top-level `token`; the image's name; the single sign-on limits; what is postponed) goes under the alpha.3 section of the
+CHANGELOG at the cut, so the GitHub prerelease carries it; THE LEDGER's two items folded into this beat's closing: the beat headed
+"00:07, Dec 18" ran on Dec 19, and the 23:34 beat's "P1-7 answered" means the projects list's two states (the other eleven
+queued). THE QUESTIONS TO THE OWNER: Q1 a config that bypasses validation with a malformed role map switches the required-group
+gate off too (no product boot path reaches it; the master queues the cure after the cut: keep the gate on when only the map is
+malformed); Q2 the `go.mod` tidy before the cut (recommended, not required: the release job tidies in its own checkout; queued as
+the micro); Q3 the reply to the user spells out the single sign-on limits and the image's name (the master's report does). THE
+SONNET HALF still running on the final commit.
+
+## Beat (01:38, Dec 19): THE SONNET HALF CONFIRMED (every mutant red at its pin on the final commit); OPUS's ONE DEFECT CURED AND LANDED (PR #43); THE TRAIN's SEVEN CHANGES ARCHIVED (the cut head `eb17121f`); A KNOWN FLAKE ON `main` RERUN; the re-confirmation open
+
+THE SONNET HALF (`train-confirmation-1218e-sonnet.md`, on `05a579e8`): CONFIRMED, no defect to cure before the cut. EVERY mutant of the
+brief's table red at its pin, in the confirmer's own clone: the Postgres leg run against a real container and PASSED; each `GROUP BY`
+cure alone red at its own read with SQLSTATE 42803; the typed pointer, the nil guard, each call site alone; each writer of the
+correlation sentence red at its own leg alone; the hint restored on a 5xx red in five tests; the end-to-end script green end to end
+on its own band with a binary built from the commit, its containers and network removed; the guard's five mutants, the script's four,
+the actionlint mutant; the single sign-on's ten mutants and the last-owner red control; the docs mutants; the release harness's 27
+legs and ten mutants; the client image built once for amd64 (the version printed, uid 65532, the tools present). THE NOTES: four of
+the docs micro's pins, which live in the lane's logs and in no committed gate, are stale on the tree (#42 rewrote the pages they
+read; two go green at the tag, two are rewritten in the next micro); the brief's focus for two release pins missed their names (run
+by name); two of the confirmer's own first mutant forms were wrong, not defects (owned in the record). THE CURE OF OPUS's D1:
+`fix-micro-2026-12-19-release-pins` (A13's form: one lane, one review APPROVED: ten lines in seven files, each changed in its tag
+alone; the migrate Job's name with its image; thirteen mutants red in copies; the strict docs build green) merged as PR #43
+(`f4a48115`). THE ARCHIVE: the train's seven changes archived in their landing order in ONE commit (`eb17121f`), the three deltas
+that chain on the docs requirement applying in the order they were cut; eleven standing specs gain their deltas; one correction in
+the standing docs spec (the Jenkins recipe's tag variable is `TESTORAMA_TAG`, as the landed Jenkinsfile has it); the master's landing
+lines ticked; `openspec validate --all --strict` 29 passed. THE CUT HEAD is `eb17121f`: its battery runs; the ledger's pending beats
+append and push at the cut. A KNOWN FLAKE on `main`'s battery for `05a579e8`: `TestDetectorRearmDisableEnableAtOnceIsNotACrash` in
+`internal/plugin`, its "at the arm" case: the test's fixed five-second wait for the previous enable's attach expired on a slow
+runner (a SECOND case beside the "held in its handshake" one the ledger has queued for batch 9 since November; the 200 ms method
+timeouts in the same log belong to other tests twenty seconds earlier: the master's first reading was wrong, corrected by the
+re-confirmation; green in six other full runs tonight; untouched by the train): the master's ruling, the test's defect, not the tree's: the failed jobs rerun. THE RE-CONFIRMATION of the cure on Opus: CONFIRMED, every cure landed as written (PR #43's ten lines; the label; the four bodies;
+the release note where the workflow's extract carries it, its two reader gaps closed by Opus's own text: the absent-claim limit
+and the postponed items named in words; the archive's twenty-three requirements across eleven standing specs each present once
+and byte for byte, the one declared correction included). ITS NOTES TAKEN: the blank line before the next heading; batch 9's
+fix to dump the plugin host's state on timeout rather than only widen the wait; QUEUED: the `token` deprecation restated by its
+own means at the removal cut (the changelog is re-rendered whole at every cut, so the alpha.3 note lives on in the GitHub
+prerelease); the stale docs pins in the lane's logs rewritten in the next micro. THE CUT follows on a green cut head.
+
+## Beat (02:29, Dec 19): `v0.1.0-alpha.3` PUBLISHED (the release commit `3a1fa9df`, the tag by the bot identity; the release run queued; the cut head green whole and both halves of the confirmation standing)
+
+THE CRITERIA, all met before the cut: the train's batched confirmation green on BOTH halves (Sonnet CONFIRMED on the final commit;
+Opus NOT CONFIRMED on one defect, its cure landed as PR #43 and re-CONFIRMED with every wording item taken); `main` green WHOLE on
+the cut head `eb17121f` (the archive commit: `ci` success in all 21 jobs after the known flake's rerun on the previous head;
+`docker`, `docs`, `dogfood`, `security` success). THE CUT: `just release cut minor --pre alpha` on the cut head (the release commit
+`3a1fa9df`, CHANGELOG.md alone: 25 insertions, 2 deletions, 0 code bytes; the bot identity as the two alphas before it); THE
+RELEASE NOTE inserted under the alpha.3 section as its own paragraph beside the generated note line (the batched confirmation's
+paragraph with its two reader gaps closed by Opus's text: the deprecated top-level `token` and its dated removal; the client
+image's name; the single sign-on limits, the take-over key, the sessions and tokens the required-group gate does not cut, the
+absent-claim limit; what is postponed, named in words), so the release workflow's extract carries it into the GitHub prerelease;
+the annotated tag re-created on the amended commit; pushed Dec 19, 01:27 UTC: `main` and the tag. THE CHANGELOG's alpha.3 section:
+seven entries, each a merged pull request (#40, #38, #37, #43, #41, #42, #39). THE RELEASE RUN `50425307895` queued: the first live
+publish either release shape has ever run (the GitHub prerelease with the archives and checksums, the four images). THE LEDGER's
+three pending beats appended with this one; pushed after the release run, so its battery does not compete with the release for
+runners. The demo rebuilt from the release commit.
