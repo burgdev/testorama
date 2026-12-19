@@ -27,7 +27,8 @@ Emits `retry`.
 - Errors are never swallowed: the reason renders, retry is a verb.
 - The copy of a failed load is BY FAILURE KIND (`loadFailureCopy` in
   `lib/errorText.ts`), and EVERY host derives it by ONE shape
-  (`useErrorCopy(what)` in `composables/`): the host keeps the thrown
+  (`useErrorCopy(what)` in `composables/`; the projects store's `errorCopy`
+  getter is the same shape in a store): the host keeps the thrown
   value, the copy is derived from it, and the operation is named once as
   the `what` ("<Thing> unavailable") — never a message flattened at the
   catch, never a literal hint handed to the state. A network failure and
