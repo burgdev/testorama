@@ -40781,3 +40781,40 @@ the widened-row mutants guarded); the delta under `auth-tenancy` (the mint requi
 right); the admin UI's token row showing a prefix after a mint is a data change with an empty diff under `web/src`: the code review
 alone (A18's letter); round 1 open. LANES: five running (one spec lane: the docs Copy button; three round-1 reviews; none parked
 but two authors); four changes in flight; no pull request open.
+
+## Beat (19:03, Dec 19): THREE SPECS APPROVED (the error copy everywhere; the MCP session store; the key's prefix), their implementations open; THE DOCS COPY BUTTON's spec written and in round 1; the headless Chromium installed at the machine level; ONE SLIP of the master's, corrected
+
+THE ERROR-COPY SPEC (`fix-error-copy-by-kind-everywhere`): round 1 FIX-FIRST on five defects (an unsatisfiable tree-wide grep pin,
+the settings letter citing the web stub's slug instead of the server's, an absolute contradicting its own stand, two evidence
+recipes, the login causes misclassified by setting) and four folds; THE MASTER's RULINGS: the three other homes of the mounting
+claim QUEUED as A13's micro; a scope-denied 403 keeps the landed law for this change (the server's own guidance the queued
+refinement); "Ask an admin." stands for every `no-account` cause; the absent-email sentence tightened for the follower; round 2
+APPROVED-WITH-FOLDS: every cure verified in the code (the server's `detection_policy_unavailable` and its guidance matched to the
+handler; every login cause traced against the callback); two wording folds across six sites applied (the 503 with its own
+guidance reads with no correlation id; "an email lookup or a creation"); the spec committed (`26db7e6a`); THE IMPLEMENTATION
+open. THE MCP SESSION SPEC (`add-mcp-session-store`): round 1 FIX-FIRST on six defects the reviewer found by PROBING mcp-go
+v1.10.0 (an id-less `GET /mcp` also calls `Generate`: an orphan row per call as designed; the library's sweeper logging the
+session id at Info through Testorama's own handler: the "never in the logs" law false on every replica; the shape check missing
+on `Terminate`; the expiry delete not detached; the detached goroutines on `WithoutCancel(ctx)` whose context carries the caller's
+bearer; the pins importing `internal/auth` against the design's own ruling); THE MASTER's RULINGS: the library's contract as
+verified stands; the global table, the compiled 30-minute TTL with the mint-batched sweep, no cap, no tombstone, no principal
+column; THE LOG LAW IS NOT NARROWED (a redacting handler through `WithStreamableHTTPLogger`); the id-less GET answers the empty
+id; round 2 APPROVED-WITH-FOLDS: every cure re-probed live (the id-less GET writes nothing; the sweep line redacted and the
+control without redaction leaking: the pin real); the security walk clean on every reachable path; ONE FOLD (the redaction scoped
+to the transport's logger; the library's one other id-bearing name, `mcp.session.id`, with its two unset options). THE KEY-PREFIX
+SPEC: round 1 FIX-FIRST on one logic defect (the task permitted two forms of the cure; under one the line's removal emptied both
+sides while the main pin stayed green: proven by mutation) and four folds; the fix round: ONE form (the same slice computed once
+and given to both), P2 an equality; round 2 APPROVED-WITH-FOLDS (the mutant table's pins re-proved under the ruled form: three doc
+folds applied); the spec committed (`d17aaaca`); THE IMPLEMENTATION done (the one slice; P1 whole; P1b; P2 its own cell with a
+`prefixShape` helper keeping a too-long value off the failure line; the mutant matrix exactly the table's rows; `dev lint` once:
+0 issues; the empty diff under `web/src` A18's proof); pinned at `0e40c4eb`, THE CODE REVIEW open. THE DOCS COPY BUTTON SPEC
+(`fix-docs-copy-button-floor`, design 392 lines): measured today (the band's Copy 53 by 32; the theme's 32.8 square; the API
+pages' plugin Copy); three findings (a mobile emulation leaves the pointer fine without touch: the pin is its own script; a real
+tap passes today by Chromium's touch adjustment: the sweep judges and the tap witnesses; the stable hook `theme-code-block`
+brings the API reference's buttons into scope); the cure: the house `.tor-hit` band under a coarse pointer, a centred 44-square
+hit area around the theme's Copy, the second sibling a `0.55rem` margin; `scripts/docs-hit-check.mjs` after the mobile check in the
+docs workflow; round 1 open. THE MACHINE: the shared Playwright's headless Chromium build 1259 installed by the master (the lane
+could not start its pin without it: a machine-level call, not a lane's). THE MASTER's SLIP, owned: on the MCP spec the fold was
+told applied to the author while the tree lacked it (my pattern missed the line's wrap, then a quoting error): applied by a
+script file in the end, pushed, and the author steered to the corrected line before reaching it. LANES: four running (two
+implementations, one code review, one spec review); four changes in flight; no pull request open.
