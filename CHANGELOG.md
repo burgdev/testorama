@@ -10,9 +10,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Per-surface changelogs (API, CLI, plugin, web) live in changelogs/ and on the docs site.
 
+## [0.1.0-alpha.3] - 2026-12-19
+
+> Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.3, images tagged v0.1.0-alpha.3
+
+> Notes for this pre-release: the top-level `token` of a minted key's answer is deprecated in favour of `data.token` (removal no earlier than the first cut on or after 2027-02-15). The client image is `ghcr.io/burgdev/testorama-client`. Single sign-on provisioning is opt-in; accounts that existed before the role map was turned on follow it only with `TESTORAMA_OIDC_TAKEOVER_EXISTING=true`; live sessions and personal access tokens are not cut by `TESTORAMA_OIDC_REQUIRE_CLAIM`, and a role is removed only while the identity provider still sends the claim (a user left with no role sends none with the documented Zitadel action). Postponed: the server-error copy on the error states other than the project lists; the login page's sentence for single sign-on; linking a project to a Git repository, projects as configuration, and a Helm chart or Kustomize base.
+
+#### 🚀 Features
+- Create accounts at first single sign-on with the org role from the identity provider's groups ([#40](https://github.com/burgdev/testorama/pull/40))
+
+#### 🐛 Fixes
+- Answer a minted key under data and show server errors with their correlation id ([#38](https://github.com/burgdev/testorama/pull/38))
+- Fix the project reads on Postgres and the upload panic without a filesystem ([#37](https://github.com/burgdev/testorama/pull/37))
+
+#### 📝 Documentation
+- Pin the docs and the examples to the alpha.3 server image ([#43](https://github.com/burgdev/testorama/pull/43))
+- Fix the docs the alpha.3 report named and add the Kubernetes page ([#41](https://github.com/burgdev/testorama/pull/41))
+
+#### 🧰 Tooling
+- Publish a prerelease with the client archives and a client image for every prerelease tag ([#42](https://github.com/burgdev/testorama/pull/42))
+- Run Postgres with S3 end to end on every change and fail on a skipped suite ([#39](https://github.com/burgdev/testorama/pull/39))
+
+[0.1.0-alpha.3]: https://github.com/burgdev/testorama/compare/v0.1.0-alpha.2..v0.1.0-alpha.3
+
 ## [0.1.0-alpha.2] - 2026-12-18
 
-> Pre-release (alpha) — not the stable cut; artifacts on the CI run, image tagged v0.1.0-alpha.2
+> Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.2, images tagged v0.1.0-alpha.2
 
 #### 💥 Breaking changes
 - Run the images unprivileged on current bases with built-in health checks ([#17](https://github.com/burgdev/testorama/pull/17))
@@ -55,7 +78,7 @@ Per-surface changelogs (API, CLI, plugin, web) live in changelogs/ and on the do
 
 ## [0.1.0-alpha.1] - 2026-12-15
 
-> Pre-release (alpha) — not the stable cut; artifacts on the CI run, image tagged v0.1.0-alpha.1
+> Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.1, images tagged v0.1.0-alpha.1
 
 #### 🚀 Features
 - Add the Testorama platform: self-hosted, Allure-native test results ([#1](https://github.com/burgdev/testorama/pull/1))
