@@ -2207,6 +2207,20 @@ extracts `testo-client`, runs it, and reads the tag as its version. The
 run's own artifact SHALL NOT be uploaded: the release is the one durable
 copy.
 
+THE NOTES ARE WRITTEN OUTSIDE THE CHECKOUT AND ARE THE RELEASE'S BODY.
+The notes step SHALL write the tag's folded section to the runner's
+temp directory (`$RUNNER_TEMP/release-notes.md`), never into the checkout,
+and the publish SHALL read it from there: `goreleaser release` validates
+the git state first and refuses a dirty tree, so nothing the job writes
+may land in the checkout before it. The body SHALL be the notes by two
+means: the `--release-notes` file — which goreleaser 2.19 loads in its
+changelog pipe alone, so `.goreleaser.yml` SHALL NOT disable that pipe
+(`changelog.disable` was the alpha.3 empty body) — and, idempotently,
+`gh release edit --notes-file` with the same file after the publish;
+`after-publish`'s header check then reads it by itself. THE PROOF FROM NOW
+ON INCLUDES THE VALIDATION: a `goreleaser release --skip=publish` that
+also skips `validate` proves nothing about the tree.
+
 #### Scenario: The prerelease carries the client's archives
 - **WHEN** `after-publish` runs after a prerelease tag's publish
 - **THEN** the release exists once, marked `prerelease`, with the eleven
@@ -2250,4 +2264,14 @@ copy.
   each other, naming the cause; a step that passes a dropped name, the
   false flag, the draft, the double release or the `latest` hit fails the
   pin
+
+#### Scenario: The notes never dirty the checkout, and the body is the notes
+- **WHEN** the publish job runs — the notes step, the publish, the edit
+- **THEN** the notes file lives under the runner's temp directory, the
+  publish passes it to `--release-notes` with the changelog pipe enabled,
+  the body is set again from the same file after the publish, and
+  `after-publish` reads the section's header in it; a notes file written
+  into the checkout fails the publish with the dirty-state error, and an
+  empty body fails `after-publish` — both proven on a clean clone at a
+  local tag with the validation on
 

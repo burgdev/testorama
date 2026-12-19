@@ -40368,3 +40368,19 @@ while no full release exists), its notes the alpha.3 section with the confirmati
 after the cut, `fix-release-publish-notes` (A13's class, a workflow fix with ONE lane and ONE review): the notes file outside the
 checkout; the notes attached as the release's body as the workflow intends; and a REAL validation before landing: one `goreleaser
 release --skip=publish` WITHOUT `--skip=validate` on a clean clone at a local tag, so the dirty-tree check is met in the proof.
+
+## Beat (04:28, Dec 19): THE PUBLISH JOB's CURE LANDED (PR #44 `fix-release-publish-notes`, one lane, one review APPROVED with one doc line folded) and archived; THE ROOT CAUSE read in goreleaser's source
+
+THE CHANGE (`review-fix-release-publish-notes.prereview-glm54.md`, tip `3af2bd7f`): the notes written under the runner's temp
+directory and read from there; an explicit `gh release edit --notes-file` step before the verification; THE ROOT CAUSE of the empty
+body, read by the lane and the reviewer in goreleaser 2.19.0's source: the repository's `.goreleaser.yml` carried `changelog:
+disable: true`, and `--release-notes` is read in ONE place, the changelog pipe's run (`internal/pipe/changelog/changelog.go`), which
+that flag skips; the pipe is on again and does nothing but load the file (no git log: the header and footer are empty); the body is
+the notes file byte for byte, and deterministic regardless through the edit step (which sends the body and the tag alone: the
+prerelease mark and the `latest` rule survive). A QUIETER HAZARD closed by the same fix: under the old config the replace mode would
+have WIPED even a hand-published body on any re-run. THE PROOF, the real one now: an un-skipped `goreleaser release --skip=publish`
+on a clean tagged throwaway clone (rc 0: `dirty=false`, the file loaded; the file-inside-the-checkout mutant red in under a second
+with the alpha.3 error), re-run by the reviewer; five mutants red at their pins; the static pins read the five steps in order and one
+path in three of them; the harness gains the empty-body leg; `goreleaser check`, actionlint and zizmor clean. QUEUED (the reviewer's
+N1): the "no step names the file in the checkout" pin reads two spellings and misses `./release-notes.md`: a tested tightening in the
+micro queue. THE `go.mod` DRIFT measured (`go mod tidy -diff`: thirty-four lines): still queued as its micro.
