@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/model"
@@ -248,4 +249,91 @@ func linesWith(logged, s string) []string {
 		}
 	}
 	return out
+}
+
+// TestOIDCFlowSecretsNeverLogged is the log law's OIDC leg (openspec
+// add-oidc-state-store, P8): through a sign-in start, a successful
+// redemption, every refusal (the binding, a replay, an unknown state, an
+// expired flow, a foreign issuer) and both store failures (a closed
+// database, a row that does not open), neither a minted PKCE verifier nor
+// a state value ever reaches the log stream — the provider and its store
+// log no flow secret, and the errors they answer carry none (the handlers
+// log the error text, so the law holds there by construction).
+func TestOIDCFlowSecretsNeverLogged(t *testing.T) {
+	out := &syncBuffer{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	// The capture's sentinel: one line of the test's own proves the
+	// handler is live — the provider and its store log NOTHING on the
+	// paths below by design, so an otherwise-empty stream is the law
+	// holding, not a dead capture.
+	const sentinel = "oidc-log-law-leg-started"
+	slog.Default().Info(sentinel)
+
+	st := newStubIssuer(t)
+	ctx := context.Background()
+	const cbURI = "http://rp.example.com/cb"
+	p, d := newTestProvider(t, st)
+
+	// Learn one minted verifier through the store (the take consumes that
+	// flow; its verifier is a real minted secret the law covers).
+	learned, err := p.StartLogin(ctx, cbURI, "", "10.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, claimed, err := p.store.Take(ctx, OIDCStateDigest(learned.State))
+	if err != nil || !claimed {
+		t.Fatalf("learning take: claimed %v err %v", claimed, err)
+	}
+	secrets := map[string]string{"state value": learned.State, "PKCE verifier": rec.Verifier}
+
+	// A start, a success, the refusals.
+	login, err := p.StartLogin(ctx, cbURI, "/next", "10.0.0.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets["state value (second flow)"] = login.State
+	cb := authorizeHop(t, st, login)
+	if _, err := p.Redeem(ctx, cb.Query().Get("state"), login.State, cb.Query().Get("code")); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = p.Redeem(ctx, cb.Query().Get("state"), login.State, cb.Query().Get("code"))      // the replay
+	_, _ = p.Redeem(ctx, cb.Query().Get("state"), "another-cookie", cb.Query().Get("code")) // the binding
+	_, _ = p.Redeem(ctx, "forged-state", "forged-state", "code")                            // unknown
+	// An expired flow (the Now seam).
+	old := Now
+	Now = func() time.Time { return time.Now().UTC().Add(-time.Hour) }
+	expired, _ := p.StartLogin(ctx, cbURI, "", "10.0.0.3") // minted "an hour ago": expired on the clock
+	Now = old
+	_, _ = p.Redeem(ctx, expired.State, expired.State, "code")
+	// A foreign issuer's row.
+	if _, _, err := NewOIDCStateStore(d, testPepper).Put(ctx, OIDCFlowRecord{
+		StateHash: OIDCStateDigest("foreign-state"), Issuer: "https://other.example.com", RedirectURI: cbURI,
+		Verifier: "foreign-verifier", ClientIP: "10.0.0.4", CreatedAt: Now().UnixMilli(), ExpiresAt: Now().Add(time.Minute).UnixMilli(),
+	}, oidcPerIPFlows, maxPendingFlows); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = p.Redeem(ctx, "foreign-state", "foreign-state", "code")
+	// A closed store.
+	d2 := testDB(t)
+	closed := NewOIDCProvider(OIDCConfig{IssuerURL: st.issuer, ClientID: "testorama", HTTPClient: st.srv.Client(), Timeout: 5 * time.Second}, NewOIDCStateStore(d2, testPepper))
+	_ = d2.Close() // a read-side pool close the test owns: no reader for its error (fix-lint-gosec, R-LG-2)
+	_, _ = closed.StartLogin(ctx, cbURI, "", "10.0.0.5")
+	// A row that does not open (another pepper).
+	other := NewOIDCProvider(OIDCConfig{IssuerURL: st.issuer, ClientID: "testorama", HTTPClient: st.srv.Client(), Timeout: 5 * time.Second}, NewOIDCStateStore(d, []byte("another-pepper")))
+	unopenable, _ := p.StartLogin(ctx, cbURI, "", "10.0.0.6")
+	secrets["state value (unopenable flow)"] = unopenable.State
+	_, _ = other.Redeem(ctx, unopenable.State, unopenable.State, "code")
+
+	logged := out.String()
+	if !strings.Contains(logged, sentinel) {
+		t.Fatal("the capturing handler is not live — the leg proved nothing")
+	}
+	for name, secret := range secrets {
+		if secret != "" && strings.Contains(logged, secret) {
+			t.Errorf("LAW VIOLATION: the %s appears verbatim in the log stream:\n%s", name,
+				strings.Join(linesWith(logged, secret), "\n"))
+		}
+	}
 }

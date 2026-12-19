@@ -176,6 +176,12 @@ func (s *Server) initAuth() {
 			s.log.Error("oidc provisioning: the configuration did not validate — every provision is OFF", "err", perr.Error())
 			prov = auth.OIDCProvisioning{}
 		}
+		// The flow state lives in the database (openspec
+		// add-oidc-state-store): the store is built over the same pepper
+		// the session and key hashes use — the verifier is sealed under
+		// it — so every replica shares it (an unset pepper is ephemeral
+		// and per process: a flow minted on one replica is refused on
+		// another, the sessions' own law).
 		s.oidc = auth.NewOIDCProvider(auth.OIDCConfig{
 			IssuerURL: s.cfg.OIDCIssuerURL,
 			ClientID:  s.cfg.OIDCClientID,
@@ -186,9 +192,10 @@ func (s *Server) initAuth() {
 			AllowMissingEmailVerified: s.cfg.OIDCAllowMissingEmailVerified,
 			Provisioning:              prov,
 			Log:                       s.log,
-		})
+		}, auth.NewOIDCStateStore(s.db, pepper))
 		s.log.Info("oidc login active",
 			"issuer", s.cfg.OIDCIssuerURL, "client", s.cfg.OIDCClientID,
+			"state_store", "database", "verifier", "sealed",
 			"allow_missing_email_verified", s.cfg.OIDCAllowMissingEmailVerified,
 			"auto_create_users", prov.AutoCreate, "roles_claim", prov.RolesClaim,
 			"role_map_entries", len(prov.Roles), "default_role", prov.EffectiveDefaultRole(),

@@ -43,7 +43,7 @@ implementing.
 
 ## 1. The migration and sqlc (design §2, §8; P18)
 
-- [ ] 1.1 `internal/db/migrations/00063_oidc_flow_states.sql`: ONE
+- [x] 1.1 `internal/db/migrations/00063_oidc_flow_states.sql`: ONE
   portable file, a header in the house voice (the change, the reversed
   decision, the columns' meanings — the verifier SEALED, design §6.5), `--
   +goose Up` creating `oidc_flow_states` with the eight columns of design
@@ -52,7 +52,8 @@ implementing.
   list after the `00062` line — `TestSqlcSchemaListIsTheSQLiteView` reds
   until it does.
   EVIDENCE: the migration file; `sqlc.yaml`'s line; `TestSqlcSchemaListIsTheSQLiteView` green.
-- [ ] 1.2 `internal/db/queries/oidc_flow_states.sql`: the six queries of
+  IMPL (1.1): `internal/db/migrations/00063_oidc_flow_states.sql` (the key column NOT NULL too: SQLite's non-integer PRIMARY KEY does not imply it), `sqlc.yaml`'s line; `91-db-pins-final.log`: `TestSqlcSchemaListIsTheSQLiteView` PASS; M18 red (`mutants/M18.log`).
+- [x] 1.2 `internal/db/queries/oidc_flow_states.sql`: the six queries of
   design §8 (`InsertOIDCFlowState :exec`, `GetOIDCFlowState :one`,
   `TakeOIDCFlowState :execrows`, `SweepOIDCFlowStates :execrows`,
   `CountLiveOIDCFlowStatesForIP :one`, `CountLiveOIDCFlowStates :one`),
@@ -62,7 +63,8 @@ implementing.
   (never by hand): `oidc_flow_states.sql.go` and `models.go` (the
   `OidcFlowState` row).
   EVIDENCE: the query file; `dev sqlc`'s log; `TestSqlcGeneratedIsCurrent` green.
-- [ ] 1.3 `internal/db/upgrade_00063_test.go`: the shape after Up on both
+  IMPL (1.2): `internal/db/queries/oidc_flow_states.sql` (the marker `-- tenancy: global -- <reason>` on each of the six), `dev sqlc` (`10-dev-sqlc.log`), `oidc_flow_states.sql.go` + `models.go` regenerated; `TestSqlcGeneratedIsCurrent` PASS (`91-db-pins-final.log`); `50-org-scope.log` PASS.
+- [x] 1.3 `internal/db/upgrade_00063_test.go`: the shape after Up on both
   engines (the table, the two indexes by name, the columns' NOT NULLs),
   nothing left after Down, the up/down cycle green
   (`TestMigrationUpDownUpCycle` stands);
@@ -71,10 +73,11 @@ implementing.
   `upgrade_00059_test.go`'s container helper (skips without the docker
   socket; CI's R10 guard keeps it honest).
   EVIDENCE: the test file; `./devtool test 'Upgrade00063\|Sqlc\|Migration' internal/db` green; M18 (an index missing) red.
+  IMPL (1.3): `internal/db/upgrade_00063_test.go`; `91-db-pins-final.log`: `TestUpgrade00063Shape`, `TestUpgrade00063Postgres` (docker), `TestMigrationUpDownUpCycle` (`23-db-pins.log`), `TestMigrationsCoverAllStaticallyReferencedTables` PASS.
 
 ## 2. The store (design §2, §3, §6.5; P1–P3, P16, P17, P19, P20)
 
-- [ ] 2.1 `internal/auth/oidc_state.go` (new): `OIDCFlowRecord` (the
+- [x] 2.1 `internal/auth/oidc_state.go` (new): `OIDCFlowRecord` (the
   eight fields), `ErrOIDCStore`, `ErrOIDCSeal`, `NewOIDCStateStore(d
   *db.DB, pepper []byte)`; THE SEAL — `sealVerifier`/`openVerifier`:
   AES-256-GCM, a fresh 96-bit nonce, the key HKDF-SHA256 of the pepper
@@ -97,7 +100,8 @@ implementing.
   `*sql.DB` alone). The state value never reaches the store (the provider
   digests it).
   EVIDENCE: `oidc_state.go`; the store pins green (`oidc_state_test.go`).
-- [ ] 2.2 The store pins (`oidc_state_test.go`, SQLite through
+  IMPL (2.1): `internal/auth/oidc_state.go`: `OIDCFlowRecord`, `ErrOIDCStore`, `ErrOIDCSeal`, `hkdfSHA256`, `seal`/`open`, `Put` (ONE `Write.BeginTx`: sweep, two counts, the verdict, the insert, COMMIT on a refusal too), `Take` (read, delete-claim, open), `OIDCStateDigest`, `txRebindDB` (the private `DBTX` adapter, never `WithTx` bare).
+- [x] 2.2 The store pins (`oidc_state_test.go`, SQLite through
   `testDB`): P1 THE REPLICA PIN (two stores over one `*db.DB`) — M1 red;
   P2 THE RACE (N concurrent `Take`s, one winner) — M2 red; P3 THE SWEEP —
   M3 red; P4's store half (the verdict after eight puts from one IP across
@@ -109,16 +113,18 @@ implementing.
   Test Case 1 vector) — M19 red; P20 THE
   PEPPER (pepper A seals, pepper B refuses: `ErrOIDCSeal`, the row
   removed, no plaintext; A opens) — M20 red.
-- [ ] 2.3 The Postgres leg (P17): a `startPG`-shaped helper in the auth
+- [x] 2.3 The Postgres leg (P17): a `startPG`-shaped helper in the auth
   tests (a copy of `internal/ops/gc_postgres_test.go`'s: testcontainers
   `postgres:17-alpine`, `db.Open`, `Migrate`, skip without docker); P1,
   P2, P9 and P20 on it — P1's run is `Put`'s transaction through the
   rebind adapter (D2's net: `WithTx` bare is a `$n` syntax error there).
   EVIDENCE: `oidc_state_pg_test.go` (or the same file's PG leg); its skip line when docker is absent; CI's leg runs it.
+  IMPL (2.3): `internal/auth/oidc_state_pg_test.go` (`startPG`, testcontainers `postgres:17-alpine`): `TestOIDCStateStorePostgres` PASS on docker (`22-auth-pg-leg.log`) — P1, P2, P9, P19, P20 and the sweep/verdicts through the adapter; M17 (`WithTx` bare) red there (`mutants/M17.log`).
+  IMPL (2.2): `internal/auth/oidc_state_test.go`: `TestOIDCStateStoreReplicaPin` (P1), `…TakeRace` (P2), `…Sweep` (P3), `…Caps` (P4's store half, with the deterministic counts-inside leg), `…RowShape` (P9), `…FailureClass` (P16), `…SealAtRest` (P19), `…Pepper` (P20), `TestHKDFSHA256RFC5869` (the RFC's cases 1 and 3) — `90-auth-pins-final.log` (36 PASS); mutants red: M1, M2, M3, M4, M4b, M16, M19, M20 (`mutants/M*.log`).
 
 ## 3. The provider (design §3, §6.7; P4–P8, P11)
 
-- [ ] 3.1 `internal/auth/oidc.go`: `NewOIDCProvider(cfg, store)`; the
+- [x] 3.1 `internal/auth/oidc.go`: `NewOIDCProvider(cfg, store)`; the
   header rewritten (the PKCE paragraph and the "State is IN MEMORY by
   decision (design.md D4)" paragraph → the database row, the supersession
   recorded; `grep -c "IN MEMORY" internal/auth` = 0); `pending`,
@@ -133,7 +139,8 @@ implementing.
   identity (its carrier is the implementer's); a nil store →
   `ErrOIDCStore` from both state calls.
   EVIDENCE: `oidc.go`; `TestOIDCFlowBoundNext` re-pinned on the new carrier.
-- [ ] 3.2 The provider pins (`oidc_test.go`, re-based on `testDB`):
+  IMPL (3.1): `internal/auth/oidc.go`: `NewOIDCProvider(cfg, store)`, `ErrOIDCRedirectURI`, `OIDCMaxRedirectURIBytes`/`OIDCMaxNextBytes`, `OIDCIdentity.Next`, `StartLogin` (the bound, `Put`, the verdicts → `ErrOIDCBusy` with today's texts), `Redeem(ctx, stateParam, cookieState, code)` (Take, `ErrOIDCSeal` → `ErrOIDCState`, the expiry, the issuer before any issuer call, the exchange with the row's URI and verifier); `pending`, `sweepLocked`, `StateNext` gone; `grep -c "IN MEMORY" internal/auth` = 0; `TestOIDCFlowBoundNext` re-pinned on `Next`.
+- [x] 3.2 The provider pins (`oidc_test.go`, re-based on `testDB`):
   `newTestProvider` builds the store (the test pepper); the standing pins
   keep their names and laws (`TestOIDCPKCERoundTrip`,
   `TestOIDCVerifierTheft`, `TestOIDCStateBinding`, `TestOIDCStateExpiry`,
@@ -149,7 +156,8 @@ implementing.
   column ≤ 2048 bytes — M9b; a 2049-byte base refuses the start, no row)
   — M9 red; P11 NO FALLBACK — M11 red.
   EVIDENCE: `oidc_test.go`, `log_secrets_law_test.go`'s NEW OIDC leg; the mutants under `mutants/`.
-- [ ] 3.3 `internal/auth/lint_resources_z7_internal_test.go`: the
+  IMPL (3.2): `internal/auth/oidc_test.go` re-based on `testDB` (the stub gains the `redirect_uri` law and `tokenCalls`): the nine standing pins green; new `TestOIDCCapsAcrossReplicas` (P4), `…StateExpiry` (P5, the row gone, no token call), `…StateForeignIssuer` (P6), `…RedeemPresentsStoredRedirectURI` (P7), `…RedirectURIBound` (P9b), `…ProviderWithoutStore` (P11), `…StoreFailureClass` (P16) — `90-auth-pins-final.log`; M5, M6, M7, M9, M9b, M11 red.
+- [x] 3.3 `internal/auth/lint_resources_z7_internal_test.go`: the
   constructor's second argument (a nil store — the seams it reaches never
   touch the state); `internal/auth/secrets_class_law_test.go`: the header
   comment gains the clause of design §6.5 (the verifier is a replayed
@@ -157,15 +165,17 @@ implementing.
   pepper-derived key; the SHAPE law stands). A VERBATIM-TRIVIAL fold if
   the reviewer prefers.
   EVIDENCE: both files; the package's lint pins green.
+  IMPL (3.3): `lint_resources_z7_internal_test.go` (the nil store), `secrets_class_law_test.go` (the header's at-rest clause); `log_secrets_law_test.go`'s NEW OIDC leg `TestOIDCFlowSecretsNeverLogged` (P8, the capture's sentinel) PASS; M8 red.
 
 ## 4. The handlers and the wiring (design §3, §6.8, §10; P10, P12–P15)
 
-- [ ] 4.1 `internal/server/middleware_auth.go`: the provider is built
+- [x] 4.1 `internal/server/middleware_auth.go`: the provider is built
   with `auth.NewOIDCStateStore(s.db, pepper)` beside `NewSessionStore`
   (the same pepper `initAuth` resolved); the boot line "oidc login
   active" gains `state_store=database` and `verifier=sealed`.
   EVIDENCE: `middleware_auth.go`; P12 proves the wiring.
-- [ ] 4.2 `internal/server/routes_oidc.go`: `handleOIDCLogin` maps
+  IMPL (4.1): `internal/server/middleware_auth.go`: `auth.NewOIDCStateStore(s.db, pepper)` beside the provider; the boot line's `state_store=database`, `verifier=sealed`; `TestOIDCStateRowIsTheFlow` (P12) and `TestOIDCStateReplicaAtTheServer` (P13) PASS; M12/M13 (no store at the wiring) red on both.
+- [x] 4.2 `internal/server/routes_oidc.go`: `handleOIDCLogin` maps
   `ErrOIDCRedirectURI` to 400 with an operator pointer, `ErrOIDCStore` to
   a logged `s.writeErr`, between the 503 and the 502;
   `handleOIDCCallback` drops the `StateNext` call, maps `ErrOIDCStore` to
@@ -176,7 +186,8 @@ implementing.
   cookie, the deletion cookie, the limiter, the audit rows and the slugs
   are untouched.
   EVIDENCE: `routes_oidc.go`; `./devtool test 'OIDC' internal/server` green.
-- [ ] 4.3 `internal/server/export_test.go` (D4): ONE exported swap for
+  IMPL (4.2): `internal/server/routes_oidc.go`: the 400 `oidc-redirect-uri`, the two `ErrOIDCStore` → logged `writeErr`, the `StateNext` call gone, `next := oidcNext(ident.Next)`, `oidcNext`'s 2048-byte bound, the header; `TestOIDCStateRowIsData` (P9c), `TestOIDCNextBoundAtTheServer` (P10), `TestOIDCStateReplayAtTheServer` (P14), `TestOIDCStateStoreFailureAtTheServer` PASS (`92-server-oidc-family-final.log`, 33 PASS); M9c, M10 red; M2 at the wire (`mutants/M2wire.log`) red.
+- [x] 4.3 `internal/server/export_test.go` (D4): ONE exported swap for
   P13 — a test file of package server, no production file touched (the
   bridge's own doctrine): e.g. `SwapOIDCProvider = func(s *Server, p
   *auth.OIDCProvider) { s.oidc = p }`. `it_oidc_test.go`: the stub gains
@@ -192,10 +203,11 @@ implementing.
   `user.login` row); P9's `//host` row lands without `next` — M9c red;
   P10 (a 2049-byte `?next=` lands without `next`; a 2049-byte base → 400).
   EVIDENCE: `export_test.go`, `it_oidc_state_test.go` green; the standing `TestOIDC*` and jit pins green untouched (P15).
+  IMPL (4.3): `internal/server/export_test.go`: `SwapOIDCProvider` (one exported swap, a test file of package server); `it_oidc_test.go`'s stub records `redirect_uri` per code and requires equality at the token endpoint; `it_oidc_state_test.go` (new): P12, P13, P14, P9's `//host` row, P10, the store failure's 500.
 
 ## 5. The docs (design §9; the `docs` delta)
 
-- [ ] 5.1 `docs-site/docs/self-hosting/auth.md`: "The sign-in state"
+- [x] 5.1 `docs-site/docs/self-hosting/auth.md`: "The sign-in state"
   under "Single sign-on (OIDC)" — a database row per round-trip, redeemable for ten minutes at most; its row is removed by the next sign-in start
   (single-use by deletion); any replica finishes a sign-in another
   started; the verifier sealed with a key derived from
@@ -203,25 +215,29 @@ implementing.
   the same pepper — already the sessions' law) and never logged; the
   hosted MCP endpoint still needs session affinity (the link to the
   Kubernetes page).
-- [ ] 5.2 `docs-site/docs/self-hosting/kubernetes.md`: the replica
+- [x] 5.2 `docs-site/docs/self-hosting/kubernetes.md`: the replica
   bullet, the count and the scenario per the `docs` delta (the two
   bullets — single sign-on in the database with its sealed verifier, the
   hosted MCP endpoint in memory — citing `(*OIDCStateStore).Put` and
   `.Take`, `internal/auth/oidc_state.go`; session affinity for the hosted
   MCP endpoint alone at two or more replicas).
-- [ ] 5.3 `docs-site/docs/self-hosting/serverless.md`: "Multi-instance
+- [x] 5.3 `docs-site/docs/self-hosting/serverless.md`: "Multi-instance
   correctness" gains the clause of the `docs` delta's ADDED letter (one
   bullet after "Live test runs").
   EVIDENCE: the three pages; `dev docs` (the build) green; `grep -c "in memory by a recorded decision" docs-site` = 0.
+  IMPL (5.3): `docs-site/docs/self-hosting/serverless.md`: the two bullets after "Live test runs"; `40-docs-build.log`: the strict docs build SUCCESS (`[SUCCESS] Generated static files`, `check-explorer-assets: OK`); `grep -c "in memory by a recorded decision" docs-site` = 0.
+  IMPL (5.2): `docs-site/docs/self-hosting/kubernetes.md`: the two bullets and the count per the `docs` delta (`(*OIDCStateStore).Put` / `.Take`, `internal/auth/oidc_state.go`; session affinity for the hosted MCP endpoint alone at two or more replicas).
+  IMPL (5.1): `docs-site/docs/self-hosting/auth.md`: "The sign-in state" under the single sign-on section — the sharing law ("with more than one replica every replica runs the same pepper, already the sessions' law"), the seal, no session affinity for single sign-on, the hosted MCP endpoint's.
 
 ## 6. The gates and the handoff
 
-- [ ] 6.1 Focused: `./devtool test 'OIDC' internal/auth`, `'OIDC' internal/server`,
+- [x] 6.1 Focused: `./devtool test 'OIDC' internal/auth`, `'OIDC' internal/server`,
   `'Upgrade00063\|Sqlc\|Migration' internal/db`, `'Secrets\|LintResources' internal/auth`;
   `dev build`; `dev check`; `dev lint` ONCE at the end;
   `bash scripts/check-org-scope.sh` (the new queries);
   `bash scripts/check-vocabulary.sh`; `./devtool typos`.
   EVIDENCE: the logs under `~/.tmp-ci/oidc-state-logs/`; the mutants under `mutants/` (each red on its pin, every file restored, sha256 before == after).
+  IMPL (6.1): `90-auth-pins-final.log` (36 PASS), `91-db-pins-final.log`, `92-server-oidc-family-final.log` (33 PASS), `22-auth-pg-leg.log`, `60-dev-build.log` rc 0, `80-dev-lint.log` (7 hygiene findings on the first run, fixed without directives) → `81-lint-scoped.log` 0 issues → `82-dev-lint-final.log`: the whole tree, 0 issues; `50-org-scope.log` PASS, `70-gate-vocab.log` OK, `71-gate-typos.log` OK (2, the recorded count); the mutants under `mutants/`: 22 runs, every pin red, every file restored (sha256 before == after in each log). `dev check` (the Tier-2 battery) NOT run: the master's quiet-window job.
 - [ ] 6.2 The handoff names: the files-touched list (the master's
   pathspec), the test tails, the mutants run and where they redded, the
   empty diff under `web/src` (A18's proof: no pixel, the code review
@@ -229,10 +245,13 @@ implementing.
 
 ## 7. The review rounds
 
-- [ ] 7.1 The spec review (opus, the security design read as such):
+- [x] 7.1 The spec review (opus, the security design read as such):
   round 1 GLM-5.4 FIX-FIRST — D1–D6 cured, F1–F8 folded (task 0.2); the
   master's three rulings written into design §11 for now (the owner may
   overrule). Round 2 on GLM-5.3: APPROVED or APPROVED-WITH-FOLDS (A5).
+  RECORD: round 1 GLM-5.4 FIX-FIRST (D1–D6, F1–F8); round 2 GLM-5.3
+  APPROVED-WITH-FOLDS (two folds applied by the master); the spec
+  committed as `95b2cf80`; the three rulings in design §11.
 - [ ] 7.2 The code review (the tier the master names for an access
   change): its fix round on the same clone (A7); the master lands by
   pathspec from a clone on the main that carries the gate (design §10),

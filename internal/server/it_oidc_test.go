@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,17 +30,22 @@ import (
 // idpStub is the OIDC issuer the flow talks to: a real httptest server
 // speaking discovery, authorize (records every request, mints a code
 // for the "user" the test names via the user= param), token (PKCE S256
-// enforced against the recorded challenge) and userinfo (the named
-// user's claims). tamperChallenge lets a test corrupt the recorded
-// challenge for one code (the verifier-theft shape).
+// enforced against the recorded challenge, and the OAuth law that the
+// token request's redirect_uri equals the authorize request's — recorded
+// per code, add-oidc-state-store P7) and userinfo (the named user's
+// claims). tamperChallenge lets a test corrupt the recorded challenge
+// for one code (the verifier-theft shape); tokenCalls counts the token
+// endpoint's requests (P6 at the server's disposal).
 type idpStub struct {
 	srv    *httptest.Server
 	issuer string
 
-	mu        sync.Mutex
-	authorize []url.Values
-	challenge map[string]string
-	userByTok map[string]idpUser
+	mu           sync.Mutex
+	authorize    []url.Values
+	challenge    map[string]string
+	redirectURIs map[string]string // code -> the authorize request's redirect_uri
+	userByTok    map[string]idpUser
+	tokenCalls   atomic.Int32
 }
 
 type idpUser struct {
@@ -57,7 +63,7 @@ type idpUser struct {
 
 func newIdpStub(t *testing.T) *idpStub {
 	t.Helper()
-	st := &idpStub{challenge: map[string]string{}, userByTok: map[string]idpUser{}}
+	st := &idpStub{challenge: map[string]string{}, redirectURIs: map[string]string{}, userByTok: map[string]idpUser{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -83,6 +89,7 @@ func newIdpStub(t *testing.T) *idpStub {
 		st.mu.Lock()
 		st.authorize = append(st.authorize, q)
 		st.challenge[code] = q.Get("code_challenge")
+		st.redirectURIs[code] = q.Get("redirect_uri")
 		u := idpUser{
 			sub:          sub,
 			email:        q.Get("user"),
@@ -104,14 +111,17 @@ func newIdpStub(t *testing.T) *idpStub {
 		http.Redirect(w, r, q.Get("redirect_uri")+"?"+cb.Encode(), http.StatusFound) //nolint:gosec // G710: the fake IdP's authorize endpoint redirects to the redirect_uri the server under test sent, the callback this test registered with its own fake (fix-lint-gosec, R-LG-8)
 	})
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
+		st.tokenCalls.Add(1)
 		_ = r.ParseForm()
 		code, verifier := r.PostForm.Get("code"), r.PostForm.Get("code_verifier")
 		sum := sha256.Sum256([]byte(verifier))
 		want := base64.RawURLEncoding.EncodeToString(sum[:])
 		st.mu.Lock()
-		recorded := st.challenge[code]
+		recorded, redirectURI := st.challenge[code], st.redirectURIs[code]
 		st.mu.Unlock()
-		if recorded == "" || recorded != want {
+		// The OAuth law (RFC 6749 §4.1.3): the token request's
+		// redirect_uri equals the authorize request's.
+		if recorded == "" || recorded != want || r.PostForm.Get("redirect_uri") != redirectURI {
 			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
 			return
 		}
