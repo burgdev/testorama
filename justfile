@@ -101,7 +101,7 @@ web what="" *rest:
         *) echo "usage: just web [install|build|test|dev|seed]" >&2; exit 2 ;;
     esac
 
-# Docs site: just docs [serve [port]|build|mobile-check|screenshots|changelogs|schemas|api|cli] (default serve)
+# Docs site: just docs [serve [port]|build|mobile-check|hit-check|screenshots|changelogs|schemas|api|cli] (default serve)
 [group('docs')]
 docs what="" *rest:
     #!/usr/bin/env bash
@@ -110,12 +110,13 @@ docs what="" *rest:
         serve-prod) exec just _docs-serve-prod {{ rest }} ;;
         build)      exec just _docs-build ;;
         mobile-check) exec just _docs-mobile-check {{ rest }} ;;
+        hit-check)    exec just _docs-hit-check {{ rest }} ;;
         screenshots) exec just _docs-screenshots ;;
         changelogs) exec just _docs-changelogs ;;
         schemas)    exec just _docs-schemas ;;
         api)        exec just _docs-api ;;
         cli)        exec just _docs-cli ;;
-        *) echo "usage: just docs [serve [port]|serve-prod [port]|build|mobile-check|screenshots|changelogs|schemas|api|cli]" >&2; exit 2 ;;
+        *) echo "usage: just docs [serve [port]|serve-prod [port]|build|mobile-check|hit-check|screenshots|changelogs|schemas|api|cli]" >&2; exit 2 ;;
     esac
 
 # Demo tour: just demo [serve|tests|live|all|clean] [runs=N] (default all, one run)
@@ -1350,6 +1351,27 @@ _docs-screenshots-ensure:
 [group('docs')]
 _docs-mobile-check *rest:
     @node scripts/docs-mobile-check.mjs {{ rest }}
+
+# (internal) the docs hit-area check (openspec fix-docs-copy-button-floor,
+# design 3-4): every Copy button's hit area is 44 by 44 under a coarse
+# pointer — the landing's band, a handbook page's code blocks and the
+# first API operation page, at 390 and 1440, at the default root font
+# size and (a second browser, Blink's own setting) at 14 px; a fine
+# pointer gets nothing. scripts/docs-hit-check.mjs serves docs-site/build
+# on a free loopback port (its own static server, closed on every exit
+# path), judges each rendered button by sweeps from its centre (the reach
+# read to the first miss) with real taps as witnesses, names the page,
+# the width, the button and the measured hit area on a red, and exits 1 —
+# the docs workflow runs it right after the mobile check, between its
+# build and its upload. A missing or stale build, a false tier or root, a
+# page without a rendered button exit 2. Flags pass through: `just docs
+# hit-check --pages /,/quick-start/`, `--widths`, `--base <url>` (an
+# already-served site: nothing is started), `--json <file>` (the
+# manifest), `--quiet`. Playwright is READ from web/node_modules (the
+# docs-mobile-check pattern); the check installs nothing.
+[group('docs')]
+_docs-hit-check *rest:
+    @node scripts/docs-hit-check.mjs {{ rest }}
 
 # TIER 2 — `just check` (the lane gate, ~15-20 min): fmt + lint + the
 # Tier-2 race battery (everything at -race with coverage; the slowest

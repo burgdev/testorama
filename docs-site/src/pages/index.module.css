@@ -498,6 +498,18 @@
   background: rgb(205 234 234 / 0.12);
   border-color: rgb(205 234 234 / 0.6);
 }
+/* the 44px coarse floor (openspec fix-docs-copy-button-floor): the house .tor-hit technique —
+ * a transparent band, the control's own width and 44 tall, centred; the box stays 53×32 */
+@media (pointer: coarse) {
+  .proofCopy {
+    position: relative;
+  }
+  .proofCopy::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px) 0;
+  }
+}
 
 .proofResult {
   display: flex;

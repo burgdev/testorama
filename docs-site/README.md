@@ -91,6 +91,35 @@ images scroll or shrink inside their box, never the page) and in the
 landing's `.proofComment` (a comment is prose and wraps; a command is
 code and keeps its sideways scroll).
 
+## The hit-area check (every Copy button's hit area is 44 by 44 on a coarse pointer)
+
+`just docs hit-check` (openspec fix-docs-copy-button-floor;
+`scripts/docs-hit-check.mjs`) proves the BUILT site's Copy buttons: the
+quick-start band's three on the landing, and every code block's on
+`/quick-start/` and on the first API operation page, at 390 and 1440.
+Under a coarse pointer (`hasTouch`) each rendered button's hit area is
+swept from its centre with `document.elementFromPoint` — the reach read
+to the FIRST miss, 22 px or farther on every side: the judge; the eight
+points of a centred 44 px square are tapped for real, the target recorded
+(the events are stopped, so nothing fires): a witness, because
+Chromium's touch adjustment pulls a near-miss onto a clickable target. A
+second browser at a 14 px root font size (Blink's own setting) re-judges
+the code-block pages, where the theme's rem gap once let the earlier
+sibling's square be eaten. A fine pointer must read the same boxes and no
+`::before` band. A button in a hidden tab item is counted, not judged.
+It serves `build/` on a free loopback port of its own and exits 1 naming
+the page, the width, the button and the measured hit area; 2 is a harness
+fault (no or stale build, a false tier or root, a page without a rendered
+button). The docs workflow runs it right after the mobile check. By hand:
+`just docs hit-check --pages /,/quick-start/`, `--base <url>`, `--json
+<file>` for the manifest (through `./devtool`: `--json` is its own). The
+law lives in `src/css/custom.css` ("the Copy buttons' floor") and the
+landing's `.proofCopy` coarse block. Its mutants: the band's block
+removed, the custom block removed, the margin removed (a sibling's square
+eaten), both blocks on a width line, the margin's floor leg removed (red
+at the 14 px root). Playwright is read from `web/node_modules` — the
+check installs nothing.
+
 ## API version artifacts — the shaper gap
 
 `internal/apiversion`'s registry is the truth; `just docs build` runs
