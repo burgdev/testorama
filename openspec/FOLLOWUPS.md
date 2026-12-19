@@ -40514,3 +40514,24 @@ family 36 PASS (the gate's two closed-gate pins beside the state store's), the d
 (the lane's fourth whole-tree run in all, one per pass's end after a red first run on its own files: within THE BOX's letter, the
 master judges); the merge commit `ea246b63605bd25c961e1f48fc514c19518ba0a5`, pushed; THE ROUND 2 open on GLM-5.3. LANES: two running
 (two code reviews), two authors parked; two changes in flight; no pull requests open.
+
+## Beat (09:27, Dec 19): THE OWNER's DOCS REPORT FROM A PHONE (the page wider than the screen; the screenshots' freshness banner; "How do we make sure the docu is up to date?"): measured, two changes opened, the demo's growth found
+
+THE OWNER's WORDS (Dec 19, with two phone screenshots of https://burgdev.github.io/testorama/): "Docu mobile issue ... Comment should
+wrap or scrollable." and, quoted from the guides page, "Screenshots: captured 2026-11-19 (1828cb1), older than the latest web
+changes — rerun just docs screenshots." and "How do we make sure the docu is up to date?" THE FACTS: the screenshots are COMMITTED
+images (36 PNGs, 18 kinds in both themes) with a manifest; every docs build's `--ensure` compares the manifest's capture time with the
+last commit under `web/src` and the note says stale honestly. THE MASTER RAN THE CAPTURE against the demo on `main`: 26 of 36 pairs;
+FOUR kinds FAILED on selectors that no longer exist in the UI (`cases-table`, `board-menu`, `settings-nav-notifications`: zero files
+under `web/src` carry them today) and TWO were SKIPPED for lack of the entity (the demo had no space and no large report: its seed
+step REFUSED to run: the demo has grown to 403 MB of database and 15 GB of blobs, "beyond the standard seed"); a FAILED kind keeps
+its OLD committed pair while the manifest is re-stamped, so the banner would then read fresh for five stale or missing kinds: THE
+MASTER REVERTED the partial capture (the tree clean, the manifest at its committed state) rather than publish a false freshness. THE
+ANSWER to the owner's question, as two changes under the cap: `fix-docs-mobile-overflow` (the document never scrolls sideways: code
+blocks, tables and figures scroll inside their box; a Playwright check at 412, 390, 360 and 320 wired into the docs workflow; the
+cause measured before the cure is written; a UI review with before-and-after pairs) and `add-docs-screenshots-ci` (the capture IN CI
+on every push to `main` that touches the web, with a fresh seed on a runner port; the result committed back or one standing pull
+request the master lands: the spec recommends; the job RED when any shot fails or is skipped, naming the selector or the entity; the
+freshness note honest PER SHOT, never fresh while a kind is old or missing; the three drifted selectors re-pinned or their shots
+retired; the seed's refusal message naming the two lawful ways). Both lanes open on GLM-5.4, spec first. QUEUED for the master: the
+demo's 16 GB (a clean reseed in a quiet window, the accumulated uploads being journey runs' leavings: say so in the ledger when done).
