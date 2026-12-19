@@ -897,7 +897,10 @@ the same value and stay in this release for older clients. Both fields SHALL
 be equal and non-empty and SHALL appear in the mint answer only: the key
 record type SHALL NOT gain a token field, so the key list, the key read,
 the token list and the audit rows SHALL carry no key named `token` at any
-depth. The top-level `token` is deprecated by the same change and SHALL be
+depth. THE RECORD UNDER `data` SHALL BE THE RECORD THE KEY READ
+ANSWERS, on every field, `prefix` included: the prefix is the plaintext
+token's own first characters, the display hint, and never more of the
+token. The top-level `token` is deprecated by the same change and SHALL be
 removed in the first release cut on or after 2027-02-15, by its own change
 under the API's compatibility law (in alpha a breaking change lands in
 every version under review; from the first customer it cuts a dated
@@ -912,10 +915,16 @@ mint example and name `data.token` as the one to read.
 - **WHEN** an admin mints a key through `POST /api/v1/admin/keys`
 - **THEN** the 201 answer carries `data.token` and the top-level `token`,
   the same non-empty `tor_` value, and `data` without `token` equals the
-  record the key read answers for `data.id` on every field but `prefix`
-  (empty in the mint answer today); with `data.token` not written,
-  written with another value, or the top-level `token` removed, the pin
-  fails
+  record the key read answers for `data.id` on every field, `prefix`
+  included; with `data.token` not written, written with another value, or
+  the top-level `token` removed, the pin fails
+
+#### Scenario: The minted record carries its prefix
+- **WHEN** a key is minted through either route
+- **THEN** `data.prefix` is the plaintext token's own first characters
+  (`tor_` and two), the value the key read answers for that key; with
+  the record's `prefix` left empty, another value than the row's, or
+  more of the token than the hint, the pin fails
 
 #### Scenario: The personal token mint answers the same shape
 - **WHEN** a login user mints a personal token through `POST /api/v1/me/tokens`

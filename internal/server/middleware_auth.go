@@ -58,6 +58,11 @@ type Options struct {
 	// can accidentally disable the protocol backstop; > 0 = custom cap for
 	// deterministic rate-limit integration tests).
 	MCPSessionRatePerMin int
+	// MCPIdleTTL overrides the hosted /mcp plane's session idle TTL for the
+	// session store AND the transport's own memory sweep alike (one TTL,
+	// both sweepers; <= 0 = mcpserver.DefaultIdleTTL, 30m; > 0 = custom TTL
+	// for deterministic sweep and expiry integration tests).
+	MCPIdleTTL time.Duration
 	// RemoteImportBatchFiles overrides the streaming batch file cap for
 	// remote imports (<= 0 = default importfmt.DefaultStreamBatchFiles,
 	// 256, fail-safe so a negative value can never activate

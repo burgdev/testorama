@@ -101,13 +101,20 @@ jobs:
       # previous deployment). Playwright is read from web/node_modules
       # (the check installs nothing): the web install and chromium are the
       # journey lane's own lines (ci.yaml's release-e2e job).
-      - name: Install web deps (the mobile check's Playwright)
+      - name: Install web deps (the docs checks' Playwright)
         run: just web install
-      - name: Install chromium (the mobile check's engine)
+      - name: Install chromium (the docs checks' engine)
         run: cd web && pnpm exec playwright install --with-deps chromium
       - name: Check the built docs at phone widths (no page pans)
         timeout-minutes: 20
         run: just docs mobile-check
+      # The docs hit-area check (openspec fix-docs-copy-button-floor): every Copy
+      # button's hit area is 44 by 44 under a coarse pointer, at the default root
+      # font size and at a 14 px root; a fine pointer gets nothing. Same engine and
+      # install as the mobile check; a red check fails the job before its upload.
+      - name: Check the built docs Copy buttons hit area (44 px floor)
+        timeout-minutes: 10
+        run: just docs hit-check
       # A re-run of this job is a new attempt of the SAME run, and the
       # earlier attempt's `github-pages` artifact stays listed under the
       # run: the re-run's deploy then refuses two ("Multiple artifacts named

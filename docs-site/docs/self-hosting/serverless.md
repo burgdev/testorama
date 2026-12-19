@@ -118,10 +118,11 @@ the flavor is built for it:
   `internal/auth/oidc_state.go`, the verifier sealed with a key derived
   from `TESTORAMA_KEY_PEPPER`): any instance finishes a sign-in another
   instance started — set the pepper and share it, as for sessions.
-- **The hosted MCP endpoint** keeps its sessions in memory
-  (`internal/mcp/hosted.go`, `WithStateful(true)`): with more than one
-  instance, keep a client's requests on one instance (session affinity),
-  or an MCP session fails on another.
+- **The hosted MCP endpoint** keeps its sessions in the database
+  (`mcp_sessions`, written by `(*MCPSessionStore).Generate` and read by
+  `.Validate` in `internal/mcp/session_store.go`): any instance serves a
+  session another instance started — no session affinity, for it or for
+  single sign-on.
 - **tus resumable uploads**: staging is the one filesystem piece.
   Point `TESTORAMA_TUS_STAGING_DIR` at a shared volume, or accept
   per-instance staging (resumes only reach the instance that started

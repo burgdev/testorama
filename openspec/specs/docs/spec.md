@@ -237,6 +237,23 @@ operation page per tag; every page by hand) in a phone's emulation, fails naming
 overflow chain when a document is wider than the screen, runs after the docs build in the docs workflow and by hand, and nothing it
 names deploys.
 
+EVERY COPY BUTTON'S HIT AREA STANDS AT 44 BY 44 PIXELS ON A COARSE POINTER. Every Copy button of the docs site — the quick-start band's
+three on the landing, and every code block's on a handbook page and on an API operation page, of both theme families (the Docusaurus
+code block's and the OpenAPI plugin's code blocks) — SHALL take a tap over a hit area at least 44 pixels wide and 44 pixels tall wherever
+the pointer is coarse (`@media (pointer: coarse)`), at every viewport width; the button's visible box SHALL NOT grow (the hit area is an
+invisible band around the box, reaching into the gaps the layout already has, so no page reflows); the floor SHALL stand on the pointer's
+media, never on a width line, and a fine pointer SHALL get nothing (its floor is 24 pixels and the buttons already meet it). The band's
+Copy button, a text control, keeps its own width; a code block's icon-only buttons stand 44 wide as well as 44 tall, and two neighbouring
+ones SHALL NOT have overlapping hit areas (their centres at least 44 pixels apart under any root font size from 12 pixels up: the check
+proves it at 14 pixels, a phone's text scaling at about 85 per cent). The built site SHALL prove it before it deploys: a check loads the
+built landing, one handbook page with code blocks and one API operation page at 390 and 1440 pixels under a coarse pointer, measures every
+rendered Copy button's hit area — and every icon-only button beside one's — from its centre outward (`document.elementFromPoint` swept
+until the point no longer lands on the button) and taps each edge of a centred 44-pixel square on it, measures the code-block pages once
+more at 390 pixels under a coarse pointer with the root font size at 14 pixels, fails naming the page, the width, the button and the
+measured hit area when a sweep stops short of 22 pixels or a tap targets another element, proves under a fine pointer at the same widths
+that the boxes are unchanged and no band exists, runs after the docs build in the docs workflow and by hand, and nothing it names
+deploys.
+
 #### Scenario: The capture opens large
 
 - **WHEN** a reader clicks a screenshot pair
@@ -263,6 +280,27 @@ names deploys.
 - **WHEN** the built site carries a page whose document is wider than the screen at 412, 390, 360 or 320
 - **THEN** the docs workflow fails after the build and before its upload, naming the page, the width and the element at the end of the
   overflow chain, and nothing deploys; the same check runs by hand over the built tree
+
+#### Scenario: A phone taps the edge of a Copy button
+- **WHEN** the built landing and a handbook page with code blocks are loaded at a 390-pixel viewport under a coarse pointer
+- **THEN** each Copy button keeps its box (the band's 53 by 32, a code block's 32.8 by 32.8 or 34 tall beside its sibling) and its hit
+  area measures at least 44 by 44 from its centre outward; a tap on any edge of a centred 44-pixel square on it targets that button; the
+  document's height is the same with and without the floor
+
+#### Scenario: The floor follows the pointer, not the width
+- **WHEN** the same pages are loaded at 1440 pixels under a coarse pointer, and at 390 and 1440 pixels under a fine pointer
+- **THEN** the touch plane reads the same 44-by-44 hit areas as the phone, and the fine pointer reads the buttons' boxes alone with no
+  band: a floor written on a width line fails the check on one of the two
+
+#### Scenario: A reader's smaller text keeps the pair apart
+- **WHEN** the handbook page and the API operation page are loaded at 390 pixels under a coarse pointer with the root font size at 14 pixels
+- **THEN** the earlier button of every pair still measures at least 44 by 44 from its centre outward and no two hit areas overlap
+
+#### Scenario: A Copy button under the floor never deploys
+- **WHEN** the built site carries a Copy button, or an icon-only button beside one, whose hit area stops short of 44 pixels on either axis
+  under a coarse pointer, or a band under a fine pointer
+- **THEN** the docs workflow fails after the build and before its upload, naming the page, the width, the button and the measured hit
+  area, and nothing deploys; the same check runs by hand over the built tree
 
 ### Requirement: The examples tree is the gallery
 examples/ SHALL contain exactly: demo/ (THE demo app home — its test
@@ -718,10 +756,15 @@ cited by symbol:
   `internal/auth/oidc_state.go`), single-use by deletion; any
   replica finishes a sign-in another replica started, and single
   sign-on needs no session affinity.
-- **The hosted MCP endpoint keeps its sessions in memory**
-  (`internal/mcp/hosted.go`, `WithStateful(true)`): with more than one
-  replica the ingress keeps a client's requests on one replica, or an
-  MCP session fails on another.
+- **The hosted MCP endpoint keeps its sessions in the database**: an
+  MCP session — the SHA-256 digest of its session id, its created and
+  last-seen times — is a row of `mcp_sessions`, written when a client
+  initializes and deleted when it terminates or idles out (thirty
+  minutes; `(*MCPSessionStore).Generate` and `.Validate`,
+  `internal/mcp/session_store.go`); any replica serves a session
+  another replica started, and the hosted MCP endpoint needs no
+  session affinity (each replica still sweeps its own transport
+  memory on the same TTL).
 
 The page SHALL then state the count as what the code does today, with
 its conditions and never as a promise: on Postgres and S3, two or more
@@ -734,10 +777,8 @@ the new pods boot together and each migrates — with
 (ReadWriteMany — an `emptyDir` is one pod's, a ReadWriteOnce PVC one
 node's) when an interrupted resumable upload must survive a replica
 change (per-replica staging otherwise, accepting a restart from byte
-zero); and with session affinity for the hosted MCP endpoint alone — a
-deployment requirement of two or more replicas until its own change
-lands — while single sign-on needs none, its state being a database
-row. On SQLite, one
+zero); and with no session affinity — single sign-on's state and the
+hosted MCP endpoint's sessions are database rows. On SQLite, one
 replica (a code fact: one writer on a local file); on `fs://` storage,
 one replica as a deployment fact — the database file and the blobs are
 the pod's own (`fs://` on a shared volume is not a tested setup).
@@ -754,8 +795,9 @@ Postgres and S3 are the path to more.
 #### Scenario: A reader asks whether a second replica is supported
 - **WHEN** a reader reads the page's replica section against the code
 - **THEN** it names the per-replica facts (unlocked migrations, local
-  tus staging, in-memory MCP sessions, a remote import's live status)
-  and the sign-in state that lives in the database,
+  tus staging, a remote import's live status) and the two session
+  states that live in the database (the sign-in state, the MCP
+  sessions),
   the secrets every replica shares, and what the code supports today
   per storage backend with its conditions, each clause citing the
   symbol it was read from
@@ -821,14 +863,14 @@ address the listener reports, so a dual-stack host prints
 The serverless page's "Multi-instance correctness" section SHALL state where the two per-client session states live, each clause cited by symbol:
 single sign-on's state is a database row (`(*OIDCStateStore).Put` and
 `.Take`, `internal/auth/oidc_state.go`) that any instance can redeem,
-and the hosted MCP endpoint's sessions stay in memory
-(`internal/mcp/hosted.go`, `WithStateful(true)`), so with more than one
-instance a client's requests stay on one instance or an MCP session
-fails on another.
+and the hosted MCP endpoint's sessions are database rows
+(`mcp_sessions`, `(*MCPSessionStore).Generate` and `.Validate`,
+`internal/mcp/session_store.go`) that any instance serves, so neither
+needs session affinity.
 
-#### Scenario: A reader asks whether a second instance finishes a sign-in
+#### Scenario: A reader asks whether a second instance finishes a sign-in or serves an MCP session
 - **WHEN** a reader reads the serverless page's multi-instance section against the code
-- **THEN** it names the database-backed sign-in state (no session affinity needed for single sign-on) and the in-memory MCP sessions with their session-affinity requirement, each clause citing the symbol it was read from
+- **THEN** it names the database-backed sign-in state and the database-backed MCP sessions (no session affinity needed for either), each clause citing the symbol it was read from
 
 ### Requirement: The captures are generated from the tree and committed as a refresh
 Screenshot PNGs SHALL live under `docs-site/static/screenshots/` (the
