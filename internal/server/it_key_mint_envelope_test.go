@@ -92,9 +92,10 @@ func assertNoTokenKey(t *testing.T, where string, docs map[string]map[string]any
 }
 
 // TestKeyMintEnvelope — P1 and P2 for the admin mint: both fields, one
-// value; `data` without `token` equals the record the read answers (every
-// field but `prefix`); the list, the read and the audit rows carry no
-// token; the value is the
+// value; `data` without `token` equals the record the read answers on
+// every field, `prefix` included (the record `Create` returns carries the
+// prefix the row carries — fix-key-create-returns-its-prefix); the list,
+// the read and the audit rows carry no token; the value is the
 // working plaintext.
 func TestKeyMintEnvelope(t *testing.T) {
 	e := newAuthEnv(t, nil)
@@ -112,10 +113,9 @@ func TestKeyMintEnvelope(t *testing.T) {
 		t.Fatalf("P1: data.token %q != the top-level token %q", under, top)
 	}
 	// P1: data without token equals the record the read answers — every
-	// field but `prefix`: Create leaves it unset on the record it RETURNS
-	// while the row carries it (pre-existing, out of this change's zone:
-	// the queued micro), so the mint's answer and the read differ there
-	// today, as they did before the envelope moved.
+	// field, `prefix` included: the record Create returns carries the prefix
+	// the row carries (the token's first characters, computed once and given
+	// to both), so the mint's answer and the read are one record.
 	delete(data, "token")
 	gstatus, _, got := e.admin("GET", "/api/v1/admin/keys/"+id, nil)
 	if gstatus != http.StatusOK {
@@ -125,13 +125,9 @@ func TestKeyMintEnvelope(t *testing.T) {
 	if read == nil {
 		t.Fatalf("the read carries no data record: %v", got)
 	}
-	mintPrefix, readPrefix := data["prefix"], read["prefix"]
-	delete(data, "prefix")
-	delete(read, "prefix")
 	if !reflect.DeepEqual(read, data) {
 		t.Fatalf("P1: data without token is not the read's record:\n  mint: %v\n  read: %v", data, read)
 	}
-	t.Logf("the record's prefix as answered: mint %v, read %v", mintPrefix, readPrefix)
 	// P2: shown once — the list, the read and the audit rows
 	_, _, list := e.admin("GET", "/api/v1/admin/keys", nil)
 	_, _, audit := e.admin("GET", "/api/v1/admin/audit?limit=50", nil)
@@ -153,8 +149,10 @@ func TestKeyMintEnvelope(t *testing.T) {
 	}
 }
 
-// TestPATMintEnvelope — P3 (the PAT mint answers the same shape) and P2
-// for the me plane: the token list and the audit rows carry no token.
+// TestPATMintEnvelope — P3 (the PAT mint answers the same shape), P1b (its
+// record carries the token's own first characters as the prefix — the me
+// plane rides the same Create) and P2 for the me plane: the token list and
+// the audit rows carry no token.
 func TestPATMintEnvelope(t *testing.T) {
 	t.Parallel()
 	e := newAuthEnv(t, nil)
@@ -171,6 +169,12 @@ func TestPATMintEnvelope(t *testing.T) {
 	}
 	if !torPrefix.MatchString(under) || under != top {
 		t.Fatalf("P3: data.token %q / token %q — the PAT mint must answer the admin envelope's shape", under, top)
+	}
+	// P1b: the record's prefix is the token's own first six characters — an
+	// equality, so an empty prefix, another cut or a longer value (the
+	// whole token under the name of the hint) each fail here.
+	if p, _ := data["prefix"].(string); p != under[:6] {
+		t.Fatalf("P1b: data.prefix %q is not the token's own first six characters %q", p, under[:6])
 	}
 	_, _, list := e.call("GET", "/api/v1/me/tokens", tok, nil, nil)
 	_, _, audit := e.admin("GET", "/api/v1/admin/audit?limit=50", nil)
