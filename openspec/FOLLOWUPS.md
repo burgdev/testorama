@@ -40731,3 +40731,16 @@ scratch checkout of the branch; `type:docs`, `INTERNAL`); a refresh pull request
 carries no other run (the ignore) merges under the documented exception. THE OWNER's ALTERNATIVE stands: the repository setting
 "Allow GitHub Actions to create and approve pull requests" lets the job open the pull request itself, and the beat rests. LANES:
 none running; no change in flight; no pull request open; the GLM pool reopens at 20:22:58.
+
+## Beat (17:08, Dec 19): A QUIET BOARD; THE DEMO's 16 GB RETURNED TO THE OWNER's DECISION (the guard's lesson of 2026-11-20: the demo may carry real uploads); new lanes wait for the pool's reopening at 20:22:58
+
+THE BOARD: no lane running; no change in flight; no pull request open; the worktree clean and equal to `main` (`0027c8b3`); `main`'s
+battery on its head green; the box idle at 69 degrees. THE DEMO's GROWTH (403 MB of database and 15 GB of blobs beyond the standard
+seed, which the screenshot seed guard refused to wipe this morning): the master went to reseed it in the quiet window and read the
+guard first: ".demo sometimes carries OWNER data (real uploads). Refuse to wipe beyond the standard seed footprint unless
+DEMO_FORCE=1 (the 2026-11-20 wipe lesson)": the growth is most likely the journey runs' and the lanes' leavings, but the guard's
+lesson is that the master cannot know that from the sizes: THE DECISION IS THE OWNER's: keep the data, or wipe it (`DEMO_FORCE=1 just
+demo clean` then `just demo rebuild`: two commands, the standard seed back in under two minutes). Until the owner rules, nothing is
+wiped. THE NEW LANES of the queue (the hosted MCP session store; the other error states' copy and the login sentence; the docs'
+Copy buttons; the report's P2 items) open when the GLM pool reopens at 20:22:58 (A19: Claude stays reserved) or sooner if the owner
+asks for the fallback.
