@@ -44,15 +44,17 @@ package plugin
 //     after the enable is the defect this change cures: the moved anchor
 //     reds this read naming the order.
 //   - P2-c: every wait for an attach in the re-arm test file is waitAttach's
-//     call (no polling of SpawnEpoch through waitUntil beside it), and
-//     waitAttach's failing path names the dump before its failing call.
+//     call — every SpawnEpoch read there is an assignment's right-hand side
+//     (e0, e1, the anchor) or the helper's argument, never a predicate (no
+//     waitUntil and no hand-rolled poll beside the helper) — and
+//     waitAttach's failing path LOGS the dump (a dump computed and
+//     discarded is no dump) before its failing call.
 
 import (
 	"context"
 	"fmt"
 	"go/ast"
 	"go/parser"
-	"go/printer"
 	"go/token"
 	"os"
 	"path/filepath"
@@ -289,6 +291,12 @@ func TestRearmDumpNamesEachPhase(t *testing.T) {
 	for time.Now().Before(deadline) && h2.SpawnEpoch(detPluginID) <= e0 {
 		time.Sleep(rearmWaitPoll)
 	}
+	// THE READING WAITS FOR ITS FACT (D5): the initialize call is written
+	// microseconds after the attach, on the loop's goroutine; the dump's
+	// pending=1 is read only once the call is in flight — under the forced
+	// interleaving that inserts 30 ms there (the code review's X3) the cell
+	// stays green, and the dump with `pending` dropped still reds (M2-b).
+	awaitInFlight(t, h2, 1)
 	d = rearmHostState(h2, sink, label2, "attached, held in its handshake", 1, e0, 0, 0)
 	for _, fact := range []string{
 		"state=starting",
@@ -309,6 +317,7 @@ func TestRearmDumpNamesEachPhase(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitRunning(t, h2)
+	awaitInFlight(t, h2, 0) // running: the initialize call answered, nothing in flight
 	d = rearmHostState(h2, sink, label2, "running", 1, e0, 0, 0)
 	for _, fact := range []string{
 		"state=running",
@@ -329,6 +338,36 @@ func TestRearmDumpNamesEachPhase(t *testing.T) {
 	if !childrenNamed && !childrenNotRead {
 		t.Errorf("the dump's process list neither names the double's process nor says it was not read:\n%s", d)
 	}
+}
+
+// inFlightCalls is the number of calls the process has written and not yet
+// had answered, read under its lock: the initialize call is in flight while
+// the loop sits in the handshake. A fact that lands on the loop's goroutine
+// microseconds AFTER the attach (attachIfCurrent releases the plugin's lock,
+// then the handshake's context and call), so a cell that reads it WAITS for
+// it (D5: no unheld read behind an asynchronous fact — the class this change
+// cures, in the cell written to prove the dump).
+func inFlightCalls(pr *proc) int {
+	if pr == nil {
+		return 0
+	}
+	pr.mu.Lock()
+	defer pr.mu.Unlock()
+	return len(pr.pending)
+}
+
+// awaitInFlight waits, bounded, until the process holds `want` calls in
+// flight, and fails naming what it saw otherwise.
+func awaitInFlight(t *testing.T, h *Host, want int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if inFlightCalls(h.find(detPluginID).getProc()) == want {
+			return
+		}
+		time.Sleep(rearmWaitPoll)
+	}
+	t.Fatalf("the process never held %d call(s) in flight: %d (the initialize call follows the attach on the loop's goroutine)", want, inFlightCalls(h.find(detPluginID).getProc()))
 }
 
 // prNegotiated is the live process's negotiated API, read under its lock.
@@ -450,7 +489,18 @@ const anchorNote = "an equivalent anchor (a fact read before the enable and stab
 
 // TestRearmWaitsForAnAttachThroughTheDumpingHelper is P2-c: every wait for
 // an attach in the re-arm test file is waitAttach's call, and waitAttach's
-// failing path names the dump before its Fatal.
+// failing path LOGS the dump before its failing call. Two rules the code
+// review added (D3, D4), each against a mutant the first shape passed:
+//
+//   - D4: every SpawnEpoch read in the re-arm test file is an assignment's
+//     right-hand side (e0, e1, the anchor's prev) or an argument of
+//     waitAttach; any other occurrence — a loop's or an if's condition, a
+//     boolean operand, a waitUntil closure — is a wait's predicate and reds,
+//     naming it. A hand-rolled poll beside the helper is this.
+//   - D3: the dump is LOGGED — the rearmHostState call stands among the
+//     arguments of a Log or Logf call on the test, which precedes the
+//     failing call. A dump computed and discarded (`_ = rearmHostState(…)`)
+//     reds.
 func TestRearmWaitsForAnAttachThroughTheDumpingHelper(t *testing.T) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "detector_rearm_test.go", nil, 0)
@@ -458,43 +508,54 @@ func TestRearmWaitsForAnAttachThroughTheDumpingHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	pos := func(n ast.Node) string { return fset.Position(n.Pos()).String() }
-	// No polling of the spawn epoch through waitUntil beside the helper.
-	var inline []string
+	isSpawnEpoch := func(c *ast.CallExpr) bool {
+		sel, ok := c.Fun.(*ast.SelectorExpr)
+		return ok && sel.Sel.Name == "SpawnEpoch"
+	}
+	// D4: every SpawnEpoch read in the file, with its lawful contexts marked.
+	var epochs []*ast.CallExpr
+	rhsOf := map[*ast.CallExpr]bool{} // the right-hand side of an assignment
+	argOf := map[*ast.CallExpr]bool{} // an argument of waitAttach
+	var waits []*ast.CallExpr
 	ast.Inspect(f, func(n ast.Node) bool {
-		c, ok := n.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		if id, ok := c.Fun.(*ast.Ident); !ok || id.Name != "waitUntil" {
-			return true
-		}
-		for _, a := range c.Args {
-			if lit, ok := a.(*ast.FuncLit); ok {
-				text := exprText(fset, lit)
-				if strings.Contains(text, "SpawnEpoch") {
-					inline = append(inline, pos(c))
+		switch x := n.(type) {
+		case *ast.CallExpr:
+			if isSpawnEpoch(x) {
+				epochs = append(epochs, x)
+			}
+			if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "waitAttach" {
+				waits = append(waits, x)
+				for _, a := range x.Args {
+					ast.Inspect(a, func(m ast.Node) bool {
+						if c, ok := m.(*ast.CallExpr); ok {
+							argOf[c] = true
+						}
+						return true
+					})
 				}
 			}
-		}
-		return true
-	})
-	for _, p := range inline {
-		t.Errorf("%s: a wait for the spawn epoch through waitUntil, beside waitAttach: its timeout fails without the host's state. Every wait for an attach in this file goes through waitAttach, whose failing path dumps first", p)
-	}
-	// The helper is used.
-	uses := 0
-	ast.Inspect(f, func(n ast.Node) bool {
-		if c, ok := n.(*ast.CallExpr); ok {
-			if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "waitAttach" {
-				uses++
+		case *ast.AssignStmt:
+			for _, r := range x.Rhs {
+				ast.Inspect(r, func(m ast.Node) bool {
+					if c, ok := m.(*ast.CallExpr); ok {
+						rhsOf[c] = true
+					}
+					return true
+				})
 			}
 		}
 		return true
 	})
-	if uses == 0 {
+	for _, e := range epochs {
+		if rhsOf[e] || argOf[e] {
+			continue
+		}
+		t.Errorf("%s: a SpawnEpoch read that is no assignment's right-hand side and no waitAttach argument — a wait's predicate beside the helper (a poll loop, an if, a boolean operand): its timeout fails without the host's state. Every wait for an attach in this file goes through waitAttach; read the epoch into a name (e0, e1, the anchor) and let the helper wait", pos(e))
+	}
+	if len(waits) == 0 {
 		t.Errorf("detector_rearm_test.go: no call to waitAttach: the wait for the attach moved away from the helper that dumps on its timeout")
 	}
-	// The helper's failing path: the dump, then the Fatal.
+	// The helper's failing path (D3): the dump LOGGED, then the failing call.
 	gf, err := parser.ParseFile(fset, "rearm_dump_test.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -508,38 +569,60 @@ func TestRearmWaitsForAnAttachThroughTheDumpingHelper(t *testing.T) {
 	if helper == nil {
 		t.Fatal("rearm_dump_test.go: no package function waitAttach: the re-arm test's one wait for an attach is unowned")
 	}
-	var dumpAt, fatalAt token.Pos = -1, -1
+	isLog := func(c *ast.CallExpr) bool {
+		sel, ok := c.Fun.(*ast.SelectorExpr)
+		return ok && (sel.Sel.Name == "Log" || sel.Sel.Name == "Logf")
+	}
+	isFailing := func(c *ast.CallExpr) bool {
+		sel, ok := c.Fun.(*ast.SelectorExpr)
+		return ok && (strings.HasPrefix(sel.Sel.Name, "Fatal") || strings.HasPrefix(sel.Sel.Name, "Fail"))
+	}
+	var dumpAt token.Pos = -1
+	var logAt, fatalAt token.Pos = -1, -1
 	var fatalStmt ast.Node
 	ast.Inspect(helper.Body, func(n ast.Node) bool {
 		c, ok := n.(*ast.CallExpr)
 		if !ok {
 			return true
 		}
-		if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "rearmHostState" && dumpAt < 0 {
-			dumpAt = c.Pos()
-		}
-		if sel, ok := c.Fun.(*ast.SelectorExpr); ok && (strings.HasPrefix(sel.Sel.Name, "Fatal") || strings.HasPrefix(sel.Sel.Name, "Fail")) && fatalAt < 0 {
+		if isFailing(c) && fatalAt < 0 {
 			fatalAt, fatalStmt = c.Pos(), c
+		}
+		if !isLog(c) {
+			return true
+		}
+		for _, a := range c.Args {
+			ast.Inspect(a, func(m ast.Node) bool {
+				if inner, ok := m.(*ast.CallExpr); ok {
+					if id, ok := inner.Fun.(*ast.Ident); ok && id.Name == "rearmHostState" {
+						dumpAt, logAt = inner.Pos(), c.Pos()
+					}
+				}
+				return true
+			})
+		}
+		return true
+	})
+	// a rearmHostState call in the helper that is not inside a Log/Logf's arguments
+	ast.Inspect(helper.Body, func(n ast.Node) bool {
+		c, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "rearmHostState" && c.Pos() != dumpAt {
+			t.Errorf("%s: waitAttach computes the host's state and discards it: the dump is logged (t.Log or t.Logf) before the failing call, or it is no dump — the timeout's evidence is the log line, not the call", pos(c))
 		}
 		return true
 	})
 	if fatalAt < 0 {
 		t.Fatalf("%s: waitAttach never fails: a wait that cannot red waits for nothing", pos(helper))
 	}
-	if dumpAt < 0 {
-		t.Errorf("%s: waitAttach fails without the host's state (its failing path at %s names no rearmHostState): a timeout must dump before it fails, so the anchor's signature is told from a slow spawn and a lost spawn by evidence", pos(helper), pos(fatalStmt))
-	} else if dumpAt > fatalAt {
-		t.Errorf("%s: waitAttach's dump (%s) follows its Fatal (%s): it never runs", pos(helper), fset.Position(dumpAt).String(), pos(fatalStmt))
-	} else {
-		t.Logf("waitAttach's failing path: the dump at %s, then the Fatal at %s", fset.Position(dumpAt).String(), pos(fatalStmt))
+	switch {
+	case dumpAt < 0:
+		t.Errorf("%s: waitAttach fails without logging the host's state (its failing path at %s names no rearmHostState inside a Log call): a timeout must dump before it fails, so the anchor's signature is told from a slow spawn and a lost spawn by evidence", pos(helper), pos(fatalStmt))
+	case logAt > fatalAt:
+		t.Errorf("%s: waitAttach's dump (logged at %s) follows its failing call (%s): it never runs", pos(helper), fset.Position(logAt).String(), pos(fatalStmt))
+	default:
+		t.Logf("waitAttach's failing path: the dump logged at %s, then the failing call at %s", fset.Position(logAt).String(), pos(fatalStmt))
 	}
-}
-
-// exprText renders n as the source a reader knows, for a message or a scan.
-func exprText(fset *token.FileSet, n ast.Node) string {
-	var sb strings.Builder
-	if err := printer.Fprint(&sb, fset, n); err != nil {
-		return "<unprintable>"
-	}
-	return sb.String()
 }

@@ -40,6 +40,9 @@ package plugin
 //     baseline 1`. The count reads the dump's frames that carry this
 //     subtest's goroutine label (rearm_loop_count_test.go); no baseline is
 //     read.
+//
+// THE ORACLES, continued:
+//
 //   - P3: a REAL crash — the current process killed by the pid the host
 //     started it with — is still exactly one crash record and exactly one
 //     restart, from a steady start and right after a re-arm: the guard
@@ -255,7 +258,7 @@ func TestDetectorRearmDisableEnableAtOnceIsNotACrash(t *testing.T) {
 			st := h.Statuses()[0]
 
 			if loops != 1 {
-				t.Errorf("supervise loops for the plugin after the cycles: %d, want exactly 1: a stale loop survived the re-arm", loops)
+				t.Errorf("supervise loops for the plugin after the cycles: %d, want exactly 1: a stale loop survived the re-arm, or this host's loop began outside the subtest's label", loops)
 			}
 			if crashed != 0 || opened != 0 {
 				t.Errorf("crash records for %d deliberate stops: plugin.crashed=%d plugin.circuit_open=%d, want 0 and 0", cycles, crashed, opened)
@@ -288,9 +291,9 @@ func TestDetectorRearmDisableEnableAtOnceIsNotACrash(t *testing.T) {
 // started it with — is still a crash: exactly one plugin.crashed row,
 // exactly one plugin.restarted row, one restart counted, one new spawn,
 // still one loop (this subtest's own, by its label), and the respawned
-// process serves. Twice: from a steady start, and right after a re-arm (the death of the process the disable
-// ended counted nothing; the death of the process the enable armed counts
-// once).
+// process serves. Twice: from a steady start, and right after a re-arm
+// (the death of the process the disable ended counted nothing; the death
+// of the process the enable armed counts once).
 func TestDetectorRearmRealCrashOfTheCurrentProcessIsStillACrash(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

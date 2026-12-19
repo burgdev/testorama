@@ -38,14 +38,14 @@ or the dump file: the lane's); `web/tests/analytics.spec.ts` and a new
 - [x] 1.2 THE PIN: `./devtool test 'TestResolvedSinceFailsBatch'
   './internal/ingest -count=10 -v'` green under `-race`, the three
   parallel tests concurrent (`ok`, no `WARNING: DATA RACE`).
-  Evidence: `~/.tmp-ci/batch9-logs/impl-logs/``10-item1-pin-and-trio-race-x10-v.log` — the trio (Parity, Boundaries, ProbeSkipsResults) and the Postgres leg ×10 under `-race`: 40 PASS, 0 FAIL, 0 `WARNING: DATA RACE`.
+  Evidence: `~/.tmp-ci/batch9-logs/impl-logs/``10-item1-pin-and-trio-race-x10-v.log` — the trio (Parity, Boundaries, ProbeSkipsResults) and the Postgres leg ×10 under `-race`: 40 PASS of those four, 0 FAIL among them, 0 `WARNING: DATA RACE`; the same log holds the then-draft static read's 10 FAILs (the blank-identifier slip, the handoff's decision 7), cured before `11-`.
 - [x] 1.3 THE STATIC READ (design §1's rules): `TestSeedDefect…` in
   `seed_seq_pin_test.go` — green on the cure; the helper gone, an
   aliased atomic, an address-of outside the helper each red by name.
   As built: `TestSeedDefectWritesItsCounterRaceFree` (seed_seq_pin_test.go) — the helper, no plain write, the pointer shape resolved by import path, the type shape, no plain read; green ×3: "seedDefect (verdict_test.go): seedSeq (atomic.Int64, seedSeq.Add) — race-free" (`~/.tmp-ci/batch9-logs/impl-logs/``11-item1-pin-green-x3-v.log`). The refusals are exercised by the mutants below (the address handed outside sync/atomic, the copy form, the bare read); the helper-gone path is its `Fatalf` by name.
 - [x] 1.4 THE MUTANT: the plain increment restored (a scratch copy of
   `verdict_test.go`): the static read RED naming the statement on
-  every run (3 of 3); the detector RED at its recorded rate (the
+  every run (1 of 1, `12-item1-mutant-a.log`); the detector RED at its recorded rate (the
   proposal's table: 0 of 20 on the real trio of this box; a barrier
   wave of single seeds 2 of 10) — evidence, never the oracle; the
   file restored byte for byte (`cmp`).
@@ -227,6 +227,87 @@ or the dump file: the lane's); `web/tests/analytics.spec.ts` and a new
   (`git diff --quiet` on the paths); at the landing the web gates a
   change under `web/` owes: `bash scripts/token-lint.sh` and the LAW
   specs by file.
+
+## 9. The fix round (the code review's round 1: D2 to D6 cured, F1 to F5 applied; logs `~/.tmp-ci/batch9-logs/impl-logs/fix1/`)
+
+- [x] 9.1 D2 — `seed_seq_pin_test.go`, THE POINTER SHAPE: every address-of on a
+  package-level identifier in `seedDefect`, wherever it stands, is lawful
+  only as a `sync/atomic` call's first argument; `p := &seedSeq; *p++` →
+  RED "seedDefect takes the address of the package-level seedSeq outside a
+  sync/atomic call: the address reaches a write site the plain-write rule
+  cannot see" (`20-item1-mutant-x-alias.log`); I1-a, b, c, d, f still RED,
+  I1-e still PASS (`20-item1-mutants.run.log`; restored sha256
+  981cd993… == before).
+- [x] 9.2 D3 — P2-c (`rearm_dump_test.go`): the dump must be LOGGED — the
+  `rearmHostState` call among the arguments of a `Log`/`Logf` call on the
+  test, before the failing call; a call elsewhere in the helper reds.
+  `_ = rearmHostState(…)` → RED "waitAttach computes the host's state and
+  discards it" (`21-item2-mutant-X1-dump-computed-and-discarded.log`); M2-a
+  → RED "fails without logging the host's state".
+- [x] 9.3 D4 — P2-c: every `SpawnEpoch` read in the re-arm test file is an
+  assignment's right-hand side or a `waitAttach` argument; any other
+  occurrence reds as a wait's predicate. The hand-rolled poll → RED
+  "a SpawnEpoch read that is no assignment's right-hand side and no
+  waitAttach argument — a wait's predicate beside the helper"
+  (`21-item2-mutant-X2-handrolled-poll-beside-the-helper.log`); M2-c → RED
+  by the same rule (`21b-item2-mutants.run.log`).
+- [x] 9.4 D5 — P2-b's phases 2 and 3 (`rearm_dump_test.go`): the reading
+  WAITS for its fact — `awaitInFlight` polls, bounded, the process's calls
+  in flight under its lock (`inFlightCalls`) until the initialize call is
+  written (1) and until it is answered (0) — no unheld read behind the
+  attach. Under the code review's forced interleaving (a scratch product
+  mutant in `host.go`, 30 ms between the attach and the handshake) P2-b and
+  the re-arm cells are GREEN 10 of 10
+  (`21-item2-mutant-X3-CONVERSE-phase2-under-the-forced-interleaving.log`);
+  the same interleaving with `pending` dropped from the dump → P2-b RED
+  `lacks "pending=1"` (`21b-item2-mutants.run.log`); `host.go` restored
+  sha256 d740bb99… == before.
+- [x] 9.5 D6 — `retriage_drain_pin_test.go`, THE ORDER: the drain's cleanup
+  is compared against the LAST `t.Cleanup` whose literal closes THE
+  DATABASE — `.Close` on the identifier the constructor's `db.Open` call
+  assigns (`d`), never the first `.Close` of any kind. The file's close
+  registered first, then the drain, then the database's → RED "registers
+  the drain's cleanup … BEFORE the database close's (…, closing d)"
+  (`23b-item4-mutant-X4.run.log`); M4-a ×3, M4-b, M4-c, M4-d still RED
+  (`23-item4-mutants.run.log`).
+- [x] 9.6 F1 to F5 applied verbatim: `grep -c '^// THE ORACLES,
+  continued:' detector_rearm_test.go` → 1; `grep -c 'right after a re-arm
+  (the death of the process the disable$' …` → 0; `grep -c "or this host's
+  loop began outside the subtest's label" …` → 1; `grep -c "the then-draft
+  static read's 10 FAILs" tasks.md` → 1 and `grep -c '40 PASS, 0 FAIL'
+  tasks.md` → 0; `grep -c '3 of 3' tasks.md` → 0.
+- [x] 9.7 Every pin of the batch on the cured tree: ingest ×3 under `-race`
+  15 PASS, 0 race (`10-pins-ingest-race-x3.log`); triage 3 PASS
+  (`11-pins-triage-v.log`); plugin (re-arm, P2, the window cells) 28 PASS,
+  0 race (`12-pins-plugin-race-v.log`); the web cells 41 passed over four
+  files (`13-pins-web-cells.log`); the journey cell 1 passed
+  (`32-item5-cell-green.log`).
+- [x] 9.8 Every earlier mutant still red at its pin: item 2's M1-static,
+  M1-forced (cycle 2, both shapes), the converse PASS, M2-a, M2-b ×2, M2-c,
+  M5, M5-a ×2, the oracle (`21-item2-mutants.run.log`,
+  `21b-item2-mutants.run.log`; rearm 7ade3200…, dump ee60cf5b…, count
+  5a5df4fb…, host d740bb99… restored == before); item 3's M3-a (ONLY the
+  sixth cell), M1, M2, M3-b ×6, the converse PASS (`22-item3-mutants.run.log`;
+  analytics.ts 883e7c0f…, main.ts c1347c55… == before); item 5's M9d — the
+  journey RED at the leg (`isDocument: false`), the three Go pins red the
+  letter (`33-item5-cell-M9d.log`, `34-m9d-go-pin-{reports,offline,server}.log`);
+  shell.go restored == HEAD, the lawful binary rebuilt, the server stopped,
+  `.journey/` removed.
+- [x] 9.9 THE RIG once: 0 FAIL of 12, neither of the tip's lines (cpu-busy
+  99 %, peak-runnable 42; `40-rig20-x12-v.log`).
+- [x] 9.10 `dev lint`, this round: TWO reads, owned — the first
+  (`50-dev-lint.log`) red on one leftover of the P2-c rewrite (`exprText`
+  unused), deleted; the plugin pins green again after the deletion (13
+  PASS, `13b-pins-plugin-after-the-cleanup.log`); the final tree's read
+  `0 issues.` (`52-dev-lint-final-tree.log`). FOUR reads in all for the
+  change (two in the implementation pass, two here) against THE BOX's
+  "ONCE".
+- [x] 9.11 The gates on the final tree: gofmt empty over the changed Go
+  files; typos at the recorded count (`54-typos.log`); the vocabulary gate
+  (`53-vocab.log`, 0 L-words over the touched files by hand);
+  `openspec validate --strict` valid (`51-validate.log`); the assembler's
+  `--check --root` rc 0, 0 lost words (`52-deltas-check.log`; the deltas
+  untouched this round).
 
 ## 8. The record
 

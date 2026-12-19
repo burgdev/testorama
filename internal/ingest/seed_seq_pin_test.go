@@ -20,10 +20,13 @@ package ingest
 //     at any depth, targets an identifier declared at package level in
 //     the package's test files. `seedSeq++`, `seedSeq += 1` and
 //     `seedSeq = seedSeq + 1` are this.
-//   - THE POINTER SHAPE: the address of such an identifier is taken only
-//     as the first argument of a call into sync/atomic, resolved by
-//     import path (an identifier standing for any other package is
-//     refused by name, alias or look-alike).
+//   - THE POINTER SHAPE: the address of such an identifier is taken
+//     NOWHERE in the helper except as the first argument of a call into
+//     sync/atomic, resolved by import path (an identifier standing for any
+//     other package is refused by name, alias or look-alike; an address
+//     stashed in a local — `p := &seedSeq; *p++` — is a write site the
+//     plain-write rule cannot see, so the address itself is refused:
+//     fix-test-mechanics-batch-9's code review, D2).
 //   - THE TYPE SHAPE: a method call on such an identifier (an atomic
 //     counter's Add or Load) is lawful only while the identifier's
 //     declared type is atomic.T with atomic imported from sync/atomic: a
@@ -185,7 +188,8 @@ func TestSeedDefectWritesItsCounterRaceFree(t *testing.T) {
 	// One walk collects what the rules read.
 	var calls []*ast.CallExpr
 	var idents []*ast.Ident
-	var writes []ast.Node // the statements that write: to check against the package-level names
+	var addrs []*ast.UnaryExpr // every address-of in the helper, at any depth
+	var writes []ast.Node      // the statements that write: to check against the package-level names
 	lhsOf := map[*ast.Ident]bool{}
 	receiverOf := map[*ast.Ident]bool{}
 	ast.Inspect(helper.Body, func(n ast.Node) bool {
@@ -194,6 +198,10 @@ func TestSeedDefectWritesItsCounterRaceFree(t *testing.T) {
 			calls = append(calls, x)
 		case *ast.Ident:
 			idents = append(idents, x)
+		case *ast.UnaryExpr:
+			if x.Op == token.AND {
+				addrs = append(addrs, x)
+			}
 		case *ast.SelectorExpr:
 			if id, ok := x.X.(*ast.Ident); ok {
 				receiverOf[id] = true
@@ -215,7 +223,9 @@ func TestSeedDefectWritesItsCounterRaceFree(t *testing.T) {
 	})
 
 	// THE POINTER SHAPE: every call whose first argument is a package-level
-	// identifier or its address.
+	// identifier or its address, and every address-of on such an identifier
+	// wherever it stands (D2: an address stashed in a local reaches a write
+	// site the plain-write rule cannot see).
 	lawfulAddr := map[*ast.Ident]bool{} // the identifiers whose address went to sync/atomic
 	atomicWritten := map[string]bool{}
 	for _, c := range calls {
@@ -245,6 +255,14 @@ func TestSeedDefectWritesItsCounterRaceFree(t *testing.T) {
 		}
 		t.Errorf("%s: %s hands %s%s to %s, which is not sync/atomic (resolved by import path): a counter written or read through any other function is a plain access. %s",
 			pos(c), seedHelper, map[bool]string{true: "the address of ", false: ""}[isAddr], target.Name, exprTextOf(fset, c.Fun), seedReAnchorNote)
+	}
+	for _, a := range addrs {
+		target := identOf(a.X)
+		if target == nil || !isPkgVar(target.Name) || lawfulAddr[target] {
+			continue
+		}
+		t.Errorf("%s: %s takes the address of the package-level %s outside a sync/atomic call: the address reaches a write site the plain-write rule cannot see (`p := &%s; *p++` is the plain increment behind a local). The counter's address goes to sync/atomic alone, as a call's first argument. %s",
+			pos(a), seedHelper, target.Name, target.Name, seedReAnchorNote)
 	}
 
 	// THE TYPE SHAPE: a method called on a package-level identifier.

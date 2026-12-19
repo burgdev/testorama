@@ -22,8 +22,11 @@ package triage
 //     body, at any depth — never a selector (a method on the environment),
 //     never another name (a copy).
 //   - THE CALL SITS INSIDE a function literal passed to t.Cleanup.
-//   - THE ORDER: that t.Cleanup call follows the t.Cleanup whose function
-//     literal closes the database (.Close on the database).
+//   - THE ORDER: that t.Cleanup call follows the LAST t.Cleanup whose
+//     function literal closes THE DATABASE — `.Close` on the identifier the
+//     constructor's `db.Open` call assigns, never the first `.Close` of any
+//     kind (a file's close registered ahead of the drain must not stand for
+//     the database's: fix-test-mechanics-batch-9's code review, D6).
 //
 // Each failure names the constructor and its file. THE ORACLE HAS NOTHING
 // TO CHECK: a file or a constructor gone is a red by name, never a silent
@@ -88,7 +91,30 @@ func TestRetriageDrainIsRegisteredByEveryEnvironment(t *testing.T) {
 		// function literal closes the database.
 		var drainCalls []*ast.CallExpr
 		var drainCleanups []*ast.CallExpr // the t.Cleanup calls, in order, that enclose a drain call
-		var closeCleanups []ast.Node      // the t.Cleanup calls whose literal closes the database
+		var closeCleanups []ast.Node      // the t.Cleanup calls whose literal closes THE DATABASE
+		// THE DATABASE: the identifier the constructor's db.Open call assigns
+		// (`d, err := db.Open(…)` → d), read before anything is compared.
+		dbVar := ""
+		ast.Inspect(ctor.Body, func(n ast.Node) bool {
+			as, ok := n.(*ast.AssignStmt)
+			if !ok || len(as.Rhs) != 1 || len(as.Lhs) == 0 {
+				return true // `d, err := db.Open(…)`: one call, two names — the handle is the first
+			}
+			call, ok := as.Rhs[0].(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Open" && strings.HasPrefix(exprText(fset, sel.X), "db") {
+				if id, ok := as.Lhs[0].(*ast.Ident); ok {
+					dbVar = id.Name
+				}
+			}
+			return true
+		})
+		if dbVar == "" {
+			t.Errorf("%s: %s assigns no db.Open call to an identifier: the database the drain must precede is unnamed; the read resolves it from `name, err := db.Open(…)`", site.file, site.constructor)
+			continue
+		}
 		isCleanup := func(c *ast.CallExpr) bool {
 			sel, ok := c.Fun.(*ast.SelectorExpr)
 			return ok && sel.Sel.Name == "Cleanup"
@@ -126,8 +152,11 @@ func TestRetriageDrainIsRegisteredByEveryEnvironment(t *testing.T) {
 						closesDatabase := false
 						ast.Inspect(lit.Body, func(m ast.Node) bool {
 							if cc, ok := m.(*ast.CallExpr); ok {
+								// `.Close` on THE DATABASE's identifier — a file's close is not it (D6)
 								if sel, ok := cc.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Close" {
-									closesDatabase = true
+									if id, ok := sel.X.(*ast.Ident); ok && id.Name == dbVar {
+										closesDatabase = true
+									}
 								}
 							}
 							return true
@@ -164,11 +193,13 @@ func TestRetriageDrainIsRegisteredByEveryEnvironment(t *testing.T) {
 			t.Errorf("%s: %s registers no t.Cleanup that closes the database: the drain's order (after the close's cleanup, so before the close) has nothing to stand against", site.file, site.constructor)
 			continue
 		}
-		if drainCleanups[0].Pos() < closeCleanups[0].Pos() {
-			t.Errorf("%s: %s registers the drain's cleanup (%s) BEFORE the database close's (%s): cleanups run last-registered first, so the drain would run AFTER the close, against a closed database. Register it after the close's cleanup", site.file, site.constructor, pos(drainCleanups[0]), pos(closeCleanups[0]))
+		// The LAST cleanup that closes the database: the drain follows every one of them.
+		lastClose := closeCleanups[len(closeCleanups)-1]
+		if drainCleanups[0].Pos() < lastClose.Pos() {
+			t.Errorf("%s: %s registers the drain's cleanup (%s) BEFORE the database close's (%s, closing %s): cleanups run last-registered first, so the drain would run AFTER the close, against a closed database. Register it after the database's close cleanup", site.file, site.constructor, pos(drainCleanups[0]), pos(lastClose), dbVar)
 			continue
 		}
-		t.Logf("%s: %s registers %s once, in a cleanup after the database's close (%s follows %s)", site.file, site.constructor, drainHelper, pos(drainCleanups[0]), pos(closeCleanups[0]))
+		t.Logf("%s: %s registers %s once, in a cleanup after the database %s's close (%s follows %s)", site.file, site.constructor, drainHelper, dbVar, pos(drainCleanups[0]), pos(lastClose))
 	}
 	if parsed == 0 {
 		t.Fatalf("no constructor file parsed under %s: the read reads the wrong directory", mustWd())
