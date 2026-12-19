@@ -37,7 +37,8 @@ curl -X POST "$API/api/v1/me/notifications" \
 ```
 
 The Preferences page (Notifications) edits the same rules: pick the
-event type, channel, project scope, recipient, predicate, digest. Subscribable events: `testrun.finished`, `defect.created`,
+event type, channel, project scope, recipient, predicate, digest.
+Subscribable events: `testrun.finished`, `defect.created`,
 `defect.updated`, `defect.state_changed`, or `*` for all. The
 `testrun.finished` payload carries the verdict and the counters, so
 `newFails > 0` works without a prefix.

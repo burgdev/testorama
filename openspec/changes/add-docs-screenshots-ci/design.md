@@ -135,8 +135,9 @@ Every other `ready` id is a literal; the live `settings-nav-*` exist only throug
   fixed.
 - **R5 — The shot table is DATA**: `scripts/docs-shots.table.json`
   (`kinds[]`: `name`, `alt`, `needs`, `path` (a `{var}` template over the
-  discovery), `ready`, `clicks`), read by the capture (both modes) and by
-  the devtool pin.
+  discovery), `ready`, `clicks`; compare-diff presses `cmp-att-toggle`,
+  which opens the attachments disclosure so the diff shows that pane),
+  read by the capture (both modes) and by the devtool pin.
 - **R6 — The web verdict is a content address over the web's source AND
   build inputs.** The manifest records `webHash` = sha256 over
   `git ls-tree -r HEAD -- web/src web/public web/index.html web/package.json
