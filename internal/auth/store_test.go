@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"fmt"
+
 	"github.com/burgdev/testorama/internal/model"
 
 	"context"
@@ -71,6 +73,48 @@ func TestKeyLifecycle(t *testing.T) {
 	if ok, _ := s.Revoke(ctx, "", rec.ID); ok {
 		t.Fatal("double revoke reported success")
 	}
+}
+
+// TestKeyCreateReturnsTheRowsPrefix pins the store's side of
+// fix-key-create-returns-its-prefix: the record Create returns and the
+// record Get answers for its id carry ONE prefix, and it EQUALS the
+// token's first displayPrefixChars characters — an equality, never a
+// prefix-or-containment check (a containment check would pass the whole
+// token under the name of the hint). The two reads are compared to each
+// other AND to the token: the row keeps the hint whatever the returned
+// record carries, and a wrong value given to both is still wrong.
+func TestKeyCreateReturnsTheRowsPrefix(t *testing.T) {
+	d := testDB(t)
+	s := NewKeyStore(d, []byte("pepper"))
+	ctx := context.Background()
+
+	tok, rec, err := s.Create(ctx, NewKey{Org: model.DefaultOrgID, Name: "hint"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := tok[:displayPrefixChars]
+	got, err := s.Get(ctx, "", rec.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Prefix != got.Prefix {
+		t.Fatalf("Create's record and Get's record carry two prefixes: Create %s, Get %s",
+			prefixShape(rec.Prefix), prefixShape(got.Prefix))
+	}
+	if rec.Prefix != want || got.Prefix != want {
+		t.Fatalf("the prefix must EQUAL the token's first %d characters %q — never more, never another cut: Create %s, Get %s",
+			displayPrefixChars, want, prefixShape(rec.Prefix), prefixShape(got.Prefix))
+	}
+}
+
+// prefixShape describes a prefix on a failure line by its length and its
+// first characters — a longer value is never echoed whole (a mutant that
+// widens the prefix would otherwise put key material in the log).
+func prefixShape(p string) string {
+	if len(p) > displayPrefixChars {
+		return fmt.Sprintf("%d chars %q…", len(p), p[:displayPrefixChars])
+	}
+	return fmt.Sprintf("%d chars %q", len(p), p)
 }
 
 func TestKeyExpiry(t *testing.T) {
