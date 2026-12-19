@@ -14,6 +14,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/burgdev/testorama/internal/config/cfgfile"
 )
 
 // OIDCRoleRule is one entry of the compiled role map, in the written
@@ -172,7 +174,9 @@ type OIDCDerivedRole struct {
 
 // OIDCProvisioning is the compiled policy the single sign-on callback
 // runs: the six keys resolved once at boot (design §2). The zero value
-// is every provision off.
+// is every provision off — the required-claim gate among them: it admits
+// every sign-in (the configured default, `oidc_require_claim` off), never
+// a restriction dropped.
 type OIDCProvisioning struct {
 	AutoCreate       bool
 	RolesClaim       string
@@ -180,6 +184,13 @@ type OIDCProvisioning struct {
 	DefaultRole      string
 	RequireClaim     string
 	TakeoverExisting bool
+	// GateClosed carries the required-claim gate's CLOSED verdict
+	// (fix-oidc-gate-keeps-on, design §3): set by BuildOIDCProvisioning
+	// ALONE, when the required value or its claim name fails the shape the
+	// boot demands of it at a policy built past the validation — a
+	// restriction that cannot be read refuses every sign-in, and is never
+	// switched off by another key's fault. The zero value is false.
+	GateClosed bool
 }
 
 // SyncOn reports whether the role map applies: the map is the switch,
@@ -213,8 +224,13 @@ func (p OIDCProvisioning) Derive(claims map[string]any) *OIDCDerivedRole {
 
 // Admits is the required-claim gate (design §7): with no value required
 // every sign-in is admitted; otherwise the claim must carry that exact
-// value — a MISSING claim refuses (the value is not in it).
+// value — a MISSING claim refuses (the value is not in it). A CLOSED
+// gate (GateClosed, the builder's verdict) refuses every sign-in before
+// any read: the value or its claim name did not carry its shape.
 func (p OIDCProvisioning) Admits(claims map[string]any) bool {
+	if p.GateClosed {
+		return false
+	}
 	if p.RequireClaim == "" {
 		return true
 	}
@@ -226,19 +242,62 @@ func (p OIDCProvisioning) Admits(claims map[string]any) bool {
 	return false
 }
 
+// GateState names the required-claim gate's verdict for the log lines:
+// "off" (no value required — the default), "on" (the value gates) or
+// "closed" (every sign-in is refused: a restriction that cannot be read
+// refuses). The boot line carries it at every boot, so a closed gate is
+// never mistaken for a healthy one.
+func (p OIDCProvisioning) GateState() string {
+	switch {
+	case p.GateClosed:
+		return "closed"
+	case p.RequireClaim != "":
+		return "on"
+	default:
+		return "off"
+	}
+}
+
+// resolveOIDCGate decides the required-claim gate from its own two keys
+// ALONE — never from the map's health (fix-oidc-gate-keeps-on, design
+// §3): both keys trimmed at their edges, as the environment reader hands
+// them to the boot; a trimmed value that is empty leaves the gate OFF,
+// whatever the claim name; a claim name that fails the boot's shape
+// (an empty name included — a value with nothing to read it from) or a
+// value that fails its shape CLOSES the gate; otherwise it is ON. The
+// verdict is decided ONCE here, on the map's error path as on its
+// success path (ONE LAW), with the boot's own validators, and is never
+// read again on the sign-in path.
+func resolveOIDCGate(rolesClaim, requireClaim string) (claim, value string, closed bool) {
+	claim, value = strings.TrimSpace(rolesClaim), strings.TrimSpace(requireClaim)
+	if value == "" {
+		return claim, "", false
+	}
+	if cfgfile.ValidateOIDCRolesClaim(claim) != nil || cfgfile.ValidateOIDCRequireClaim(value) != nil {
+		return claim, value, true
+	}
+	return claim, value, false
+}
+
 // BuildOIDCProvisioning resolves the six keys into the policy; the map
 // is parsed here, once, so a malformed string fails the boot that calls
 // this (the config validator) and is never parsed on the sign-in path.
+// On the map's error the returned policy is the FALLBACK (design §3,
+// fix-oidc-gate-keeps-on): provisioning OFF — no creation, no role sync,
+// no take-over — and the gate's own verdict beside the error, so an
+// embedder that skipped the boot validation never finds a restriction
+// switched off by the map's fault. The error still names the entry, for
+// the boot line.
 func BuildOIDCProvisioning(autoCreate bool, rolesClaim, orgRoleMap, defaultRole, requireClaim string, takeoverExisting bool) (OIDCProvisioning, error) {
+	claim, value, closed := resolveOIDCGate(rolesClaim, requireClaim)
+	pol := OIDCProvisioning{RolesClaim: claim, RequireClaim: value, GateClosed: closed}
 	rules, err := ParseOIDCRoleMap(orgRoleMap)
 	if err != nil {
-		return OIDCProvisioning{}, err
+		return pol, err
 	}
-	return OIDCProvisioning{
-		AutoCreate: autoCreate, RolesClaim: strings.TrimSpace(rolesClaim), Roles: rules,
-		DefaultRole: strings.TrimSpace(defaultRole), RequireClaim: strings.TrimSpace(requireClaim),
-		TakeoverExisting: takeoverExisting,
-	}, nil
+	pol.AutoCreate, pol.Roles = autoCreate, rules
+	pol.DefaultRole, pol.TakeoverExisting = strings.TrimSpace(defaultRole), takeoverExisting
+	return pol, nil
 }
 
 // OIDCLoginHandle derives a created account's login (design §4): the

@@ -10,15 +10,20 @@ package server_test
 // account named not changed, P12 the sticky hand through the admin API,
 // P13 the last owner, P14 the suspension, P15 the flag, P16 the bearer
 // lane, P22 one refusal shape, P23 the limiter first, P24 the absent
-// claim. The store's own legs live in internal/auth (users_oidc_test.go).
+// claim; and fix-oidc-gate-keeps-on's G1 (the bypassed-validation
+// fallback: provisioning off, the gate on), G2 (a malformed gate under
+// the malformed map: closed) and G3 (under a well-formed map: closed).
+// The store's own legs live in internal/auth (users_oidc_test.go).
 
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -193,6 +198,122 @@ func rowsFor(rows []map[string]any, action, target string) []map[string]any {
 		out = append(out, r)
 	}
 	return out
+}
+
+// rowsWithPrefix counts audit rows whose action carries the prefix (the
+// provisioning rows: user.oidc.create, user.oidc.role, user.oidc.role.*).
+func rowsWithPrefix(rows []map[string]any, prefix string) int {
+	n := 0
+	for _, r := range rows {
+		if action, _ := r["action"].(string); strings.HasPrefix(action, prefix) {
+			n++
+		}
+	}
+	return n
+}
+
+// logRecord is one captured log line: its level, message and attributes.
+type logRecord struct {
+	level slog.Level
+	msg   string
+	attrs map[string]string
+}
+
+// attr reads one attribute of a record ("" when absent).
+func (r logRecord) attr(key string) string { return r.attrs[key] }
+
+// logShared holds a sink's records (one list for a sink and every handler
+// derived from it).
+type logShared struct {
+	mu      sync.Mutex
+	records []logRecord
+}
+
+// lines answers the captured records at the level whose message carries
+// the substring, in order.
+func (s *logShared) lines(level slog.Level, sub string) []logRecord {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []logRecord
+	for _, r := range s.records {
+		if r.level == level && strings.Contains(r.msg, sub) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// logSink is a slog.Handler keeping every record in its logShared (the
+// boot lines G1 (d) and G3 read once).
+type logSink struct {
+	shared *logShared
+	prefix []slog.Attr
+}
+
+func (h *logSink) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h *logSink) Handle(_ context.Context, r slog.Record) error {
+	rec := logRecord{level: r.Level, msg: r.Message, attrs: map[string]string{}}
+	for _, a := range h.prefix {
+		rec.attrs[a.Key] = a.Value.String()
+	}
+	r.Attrs(func(a slog.Attr) bool { rec.attrs[a.Key] = a.Value.String(); return true })
+	h.shared.mu.Lock()
+	h.shared.records = append(h.shared.records, rec)
+	h.shared.mu.Unlock()
+	return nil
+}
+
+func (h *logSink) WithAttrs(as []slog.Attr) slog.Handler {
+	return &logSink{shared: h.shared, prefix: append(append([]slog.Attr(nil), h.prefix...), as...)}
+}
+
+func (h *logSink) WithGroup(string) slog.Handler { return h }
+
+// captureBootLog installs a sink as slog's default logger for the rest of
+// a SEQUENTIAL test and returns its records. The server reads
+// slog.Default() when it is built, so the sink is installed BEFORE the
+// env: the boot lines (`oidc login active`, the provisioning fallback's
+// error line) land in it. Safe only in a sequential test — no test in
+// this file calls t.Parallel (withLoginClock already demands it: auth.Now
+// is the package's), and no other test in the package swaps the default
+// logger; the default returns on cleanup.
+func captureBootLog(t *testing.T) *logShared {
+	t.Helper()
+	shared := &logShared{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(&logSink{shared: shared}))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return shared
+}
+
+// assertClosedRefusal pins a closed gate's refusal (G2, G3): the landing
+// reason `no-account`, no cookie, no binding, no session, no user.login
+// row, the newest user.login.failed row carrying the slug, ONE refusal's
+// log line naming the CLOSED gate (with the configured claim name) and
+// none of the ON gate's standing sentence.
+func assertClosedRefusal(t *testing.T, e *authEnv, boot *logShared, id, sub string, res ssoResult, claim string) {
+	t.Helper()
+	if ok, reason := res.outcome(); ok || reason != "no-account" {
+		t.Fatalf("a closed gate = %v %q, want no-account", res.location, reason)
+	}
+	if res.cookie != "" {
+		t.Fatal("the refused sign-in set a session cookie")
+	}
+	if countBindings(t, e, sub) != 0 || countSessions(t, e, id) != 0 {
+		t.Fatal("the refused sign-in wrote a binding or a session")
+	}
+	rows := auditRows(t, e, 40)
+	if len(rowsFor(rows, "user.login", "")) != 0 || rowsWithPrefix(rows, "user.oidc.") != 0 {
+		t.Fatal("the refused sign-in wrote a login or a provisioning row")
+	}
+	assertFailedRow(t, rows, "no-account")
+	if closed := boot.lines(slog.LevelInfo, "the required-claim gate is closed"); len(closed) != 1 || closed[0].attr("claim") != claim {
+		t.Fatalf("the closed gate's log line = %+v, want once with claim %q", closed, claim)
+	}
+	if n := len(boot.lines(slog.LevelInfo, "the required claim is not held")); n != 0 {
+		t.Fatalf("the ON gate's standing sentence logged %d times under a closed gate", n)
+	}
 }
 
 func countUsers(t *testing.T, e *authEnv) int {
@@ -935,15 +1056,24 @@ func TestOIDCJITLimiterFirst(t *testing.T) {
 }
 
 // TestOIDCJITBypassedValidationTurnsProvisioningOff pins the bypassed-
-// validation fallback (the code review's N1, the master's ruling): a
-// configuration built IN CODE that skips the boot validation with a
-// malformed map turns provisioning AND the required-claim gate OFF —
-// today's law, restored whole and logged loudly, never a half-read map
-// and never a gate that fails open or closed at a map it cannot read.
-// Both product paths validate at boot;
-// this is the embedder's branch, a decision and not an accident.
+// validation fallback (fix-oidc-gate-keeps-on, design §4 G1; it replaces
+// the archived N1's "provisioning AND the gate OFF"): a configuration
+// built IN CODE that skips the boot validation with a malformed map turns
+// PROVISIONING off — no creation, no role sync, no take-over — and keeps
+// the GATE on, its verdict decided by its own two keys alone. (a) an
+// unknown verified email holding the value creates nothing; (b) a
+// pre-existing account holding the value signs in and keeps its hand-set
+// role, with no provisioning row; (c) the same account without the value,
+// then with the claim absent, is refused with the one shape — no cookie,
+// no session, no user.login row, the user.login.failed row carrying the
+// slug — and the refusal's log line is the ON gate's standing sentence;
+// (d) the boot's error line names provisioning off, the gate on and the
+// entry, and `oidc login active` carries the configured value and the
+// gate on. Both product paths validate at boot (G5); this is the
+// embedder's branch, a decision and not an accident.
 func TestOIDCJITBypassedValidationTurnsProvisioningOff(t *testing.T) {
 	idp := newIdpStub(t)
+	boot := captureBootLog(t) // BEFORE the env: the server reads slog.Default() when it is built
 	e := newJITEnv(t, idp, func(c *config.Config) {
 		c.OIDCAutoCreateUsers = true
 		c.OIDCRolesClaim = "groups"
@@ -951,29 +1081,170 @@ func TestOIDCJITBypassedValidationTurnsProvisioningOff(t *testing.T) {
 		c.OIDCRequireClaim = "testorama-users"
 	})
 	advance := withLoginClock(t)
-	// Provisioning off: an unknown verified email creates nothing.
+
+	// (a) PROVISIONING OFF: an unknown verified email holding the VALUE
+	// creates nothing — creation is off whatever the gate decided.
 	before := countUsers(t, e)
 	advance()
 	if ok, reason := signIn(t, e, idp, "ghost@corp.example", url.Values{"groups": {`["testorama-users"]`}}).outcome(); ok || reason != "no-account" {
-		t.Fatalf("with a malformed map an unknown email = %v %q, want today's law (no-account)", ok, reason)
+		t.Fatalf("with a malformed map an unknown email = %v %q, want no-account", ok, reason)
 	}
 	if countUsers(t, e) != before || countBindings(t, e, "idp-sub-ghost@corp.example") != 0 {
 		t.Fatal("the fallback created an account or a binding")
 	}
-	// The gate off: a pre-existing account signs in WITHOUT the required
-	// claim — today's law, not a gate that fails open or closed at a map
-	// it cannot read.
+
+	// (b) THE GATE ON, ADMITTED: the holder signs in, keeps its hand-set
+	// role, and no provisioning row is written.
 	id := apiCreateUserWithEmail(t, e, "pre", "pre@corp.example", "password-one")
 	setOrgRole(t, e, id, "maintainer")
 	advance()
-	res := signIn(t, e, idp, "pre@corp.example", url.Values{"groups": {`["team-a-dev"]`}})
-	if ok, _ := res.outcome(); !ok {
-		t.Fatalf("a pre-existing account without the required claim = %v, want today's law (admitted)", res.location)
+	res := signIn(t, e, idp, "pre@corp.example", url.Values{"groups": {`["testorama-users"]`}})
+	if ok, reason := res.outcome(); !ok {
+		t.Fatalf("a pre-existing account WITH the required claim = %v %q, want admitted", res.location, reason)
+	}
+	if res.cookie == "" {
+		t.Fatal("the admitted sign-in set no session cookie")
 	}
 	if u := meFields(t, e, res.cookie); u["org_role"] != "maintainer" {
 		t.Fatalf("the fallback re-roled the account: %v", u["org_role"])
 	}
-	if rows := auditRows(t, e, 40); len(rowsFor(rows, "user.oidc.create", "")) != 0 || len(rowsFor(rows, "user.oidc.role", "")) != 0 {
+	sessions := countSessions(t, e, id)
+	if sessions != 1 {
+		t.Fatalf("the admitted sign-in minted %d sessions, want 1", sessions)
+	}
+	rows := auditRows(t, e, 80)
+	if n := len(rowsFor(rows, "user.login", "")); n != 1 {
+		t.Fatalf("user.login rows after the admitted sign-in = %d, want 1", n)
+	}
+	if rowsWithPrefix(rows, "user.oidc.role") != 0 || len(rowsFor(rows, "user.oidc.create", "")) != 0 {
 		t.Fatal("the fallback wrote a provisioning row")
+	}
+	failed := len(rowsFor(rows, "user.login.failed", ""))
+
+	// (c) THE GATE ON, REFUSED: without the value, then with the claim
+	// absent — a boot-validated gate's law, kept under the fallback.
+	for _, leg := range []struct {
+		name  string
+		extra url.Values
+	}{{"without the value", url.Values{"groups": {`["team-a-dev"]`}}}, {"with the claim absent", nil}} {
+		advance()
+		res := signIn(t, e, idp, "pre@corp.example", leg.extra)
+		if ok, reason := res.outcome(); ok || reason != "no-account" {
+			t.Fatalf("a pre-existing account %s = %v %q, want no-account", leg.name, res.location, reason)
+		}
+		if res.cookie != "" {
+			t.Fatalf("%s: the refused sign-in set a session cookie", leg.name)
+		}
+		if countSessions(t, e, id) != sessions {
+			t.Fatalf("%s: the refused sign-in minted a session", leg.name)
+		}
+	}
+	rows = auditRows(t, e, 80)
+	if n := len(rowsFor(rows, "user.login", "")); n != 1 {
+		t.Fatalf("a refused sign-in wrote a user.login row (%d rows)", n)
+	}
+	if n := len(rowsFor(rows, "user.login.failed", "")); n != failed+2 {
+		t.Fatalf("user.login.failed rows = %d, want %d (one per refused sign-in)", n, failed+2)
+	}
+	assertFailedRow(t, rows, "no-account")
+	// The refusal's log line: the ON gate's standing sentence, with the
+	// claim name — it must not change.
+	if held := boot.lines(slog.LevelInfo, "oidc sign-in refused: the required claim is not held"); len(held) != 2 {
+		t.Fatalf("the gate's standing sentence logged %d times, want 2 (one per refusal)", len(held))
+	} else if held[0].attr("claim") != "groups" || held[1].attr("claim") != "groups" {
+		t.Fatalf("the gate's refusal names the claim %q, want groups", held[0].attr("claim"))
+	}
+	if n := len(boot.lines(slog.LevelInfo, "gate is closed")); n != 0 {
+		t.Fatalf("the ON gate logged the closed sentence %d times", n)
+	}
+
+	// (d) THE LOG: the boot's error line, and the `oidc login active` line.
+	errs := boot.lines(slog.LevelError, "oidc provisioning")
+	if len(errs) != 1 {
+		t.Fatalf("provisioning error lines = %d, want 1", len(errs))
+	}
+	if er := errs[0]; !strings.Contains(er.msg, "provisioning is OFF") || er.attr("gate") != "on" ||
+		er.attr("require_claim") != "testorama-users" || !strings.Contains(er.attr("err"), "superuser") {
+		t.Fatalf("the fallback's error line = %+v, want provisioning OFF, the gate on, the value and the entry", er)
+	}
+	active := boot.lines(slog.LevelInfo, "oidc login active")
+	if len(active) != 1 || active[0].attr("require_claim") != "testorama-users" || active[0].attr("require_claim_gate") != "on" {
+		t.Fatalf("oidc login active = %+v, want require_claim=testorama-users and require_claim_gate=on", active)
+	}
+}
+
+// TestOIDCJITMalformedGateUnderMalformedMapCloses is G2 (design §4,
+// fix-oidc-gate-keeps-on): a required value or claim name that fails its
+// shape at a policy built past the validation CLOSES the gate — every
+// sign-in refused with today's shape, the row and the slug unchanged, and
+// each refusal's log line names the CLOSED gate. Two legs, each under the
+// malformed map: the value `team-*-users` (a glob the boot refuses; a
+// pre-existing account holding the glob's MATCH is refused) and the
+// claim name unset (a gate told no claim to read refuses the value's own
+// holder).
+func TestOIDCJITMalformedGateUnderMalformedMapCloses(t *testing.T) {
+	advance := withLoginClock(t)
+	t.Run("a glob value", func(t *testing.T) {
+		idp := newIdpStub(t)
+		boot := captureBootLog(t)
+		e := newJITEnv(t, idp, func(c *config.Config) {
+			c.OIDCAutoCreateUsers = true
+			c.OIDCRolesClaim = "groups"
+			c.OIDCOrgRoleMap = "team-dev=superuser"
+			c.OIDCRequireClaim = "team-*-users"
+		})
+		id := apiCreateUserWithEmail(t, e, "glob", "glob@corp.example", "password-one")
+		advance()
+		res := signIn(t, e, idp, "glob@corp.example", url.Values{"groups": {`["team-a-users"]`}})
+		assertClosedRefusal(t, e, boot, id, "idp-sub-glob@corp.example", res, "groups")
+	})
+	t.Run("the claim name unset", func(t *testing.T) {
+		idp := newIdpStub(t)
+		boot := captureBootLog(t)
+		e := newJITEnv(t, idp, func(c *config.Config) {
+			c.OIDCAutoCreateUsers = true
+			c.OIDCOrgRoleMap = "team-dev=superuser"
+			c.OIDCRequireClaim = "testorama-users"
+		})
+		id := apiCreateUserWithEmail(t, e, "noclaim", "noclaim@corp.example", "password-one")
+		advance()
+		res := signIn(t, e, idp, "noclaim@corp.example", url.Values{"groups": {`["testorama-users"]`}})
+		assertClosedRefusal(t, e, boot, id, "idp-sub-noclaim@corp.example", res, "")
+	})
+}
+
+// TestOIDCJITMalformedGateUnderWellFormedMapCloses is G3 (design §4,
+// fix-oidc-gate-keeps-on): ONE LAW at every policy built past the
+// validation — the gate's verdict by its own two keys under a WELL-FORMED
+// map too. Today's literal read already refuses the glob's match (closed
+// by accident); what differs under the law is pinned here: the refusal's
+// log line names the CLOSED gate (not the standing sentence) and the
+// boot's `oidc login active` line carries the gate `closed` — under a
+// well-formed map no error line fires, so it is named nowhere else. The
+// refusal legs stand beside them: no session, no login row, the role kept.
+func TestOIDCJITMalformedGateUnderWellFormedMapCloses(t *testing.T) {
+	idp := newIdpStub(t)
+	boot := captureBootLog(t)
+	e := newJITEnv(t, idp, func(c *config.Config) {
+		c.OIDCAutoCreateUsers = true
+		c.OIDCRolesClaim = "groups"
+		c.OIDCOrgRoleMap = "team-*-dev=developer"
+		c.OIDCRequireClaim = "team-*-users"
+	})
+	advance := withLoginClock(t)
+	id := apiCreateUserWithEmail(t, e, "wfreq", "wfreq@corp.example", "password-one")
+	setOrgRole(t, e, id, "maintainer")
+	advance()
+	res := signIn(t, e, idp, "wfreq@corp.example", url.Values{"groups": {`["team-a-users", "team-a-dev"]`}})
+	assertClosedRefusal(t, e, boot, id, "idp-sub-wfreq@corp.example", res, "groups")
+	if _, rec := userByLogin(t, e, "wfreq"); rec == nil || rec["org_role"] != "maintainer" {
+		t.Fatalf("the refused sign-in re-roled the account: %v", rec["org_role"])
+	}
+	active := boot.lines(slog.LevelInfo, "oidc login active")
+	if len(active) != 1 || active[0].attr("require_claim") != "team-*-users" || active[0].attr("require_claim_gate") != "closed" {
+		t.Fatalf("oidc login active = %+v, want require_claim=team-*-users and require_claim_gate=closed", active)
+	}
+	if n := len(boot.lines(slog.LevelError, "oidc provisioning")); n != 0 {
+		t.Fatalf("a well-formed map logged the provisioning error line %d times", n)
 	}
 }

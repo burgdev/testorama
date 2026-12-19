@@ -40384,3 +40384,113 @@ with the alpha.3 error), re-run by the reviewer; five mutants red at their pins;
 path in three of them; the harness gains the empty-body leg; `goreleaser check`, actionlint and zizmor clean. QUEUED (the reviewer's
 N1): the "no step names the file in the checkout" pin reads two spellings and misses `./release-notes.md`: a tested tightening in the
 micro queue. THE `go.mod` DRIFT measured (`go mod tidy -diff`: thirty-four lines): still queued as its micro.
+
+## Beat (06:36, Dec 19): THE QUEUE DRAINS: four changes opened under the cap (A14); the micro implemented and pinned; the gate spec's round 1 FIX-FIRST on three small defects (the fail-closed shape itself judged right)
+
+THE OPENINGS (GLM-5.4; `main` green whole on `559ed6a6`): `fix-micro-2026-12-19` (A13: the `go.mod` drift with a pin that runs `go
+mod tidy -diff`; the release pin's tightening from N1; the token removal's restatement on two pages; the four stale docs pins
+shown MOOT by command: no committed gate reads those pages); `fix-test-mechanics-batch-9` (the `seedSeq` race; the plugin timing
+test's two cases with a state dump on timeout; the sixth P2 cell; the static pin on the three drain registrations; the `>=2`
+mis-key pin: its spec being written); `fix-oidc-gate-keeps-on` (the batched confirmation's Q1: the required-group gate stays on when
+only the role map is malformed, a malformed required value CLOSES the gate); `add-oidc-state-store` (the sign-in state in the
+database: a table claimed by delete at the callback, exactly one winner; the hosted MCP's state a sibling; the PKCE verifier at rest
+UNSEALED by the lane's decision, sealing queued for a secret store: the round-1 reviewer judges it against the secrets class law).
+THE MICRO: implemented in one pass, every pin red at baseline then green, its mutants red in copies; pinned at
+`e6327da36868055a2746143ca893d1a67ed44647`; its one review open. THE GATE SPEC's round 1: FIX-FIRST: D1 two pins vacuous against
+their own mutant (the raw value compared literally under today's read); D2 a log-line leg no pin reds; D3 a closed gate under a
+well-formed map would print a healthy-looking boot line while refusing everyone (proven by a probe on the real builder); four folds
+(the zone's three collisions with the state-store change and their order). VERIFIED TRUE: no product boot reaches a changed row of
+the new law (every refusal of the boot's validation walked); the fail-closed shape right for a restriction; the refusal's shape
+today's; no oracle. THE MASTER's RULINGS sent to the author: the fail-closed shape stands; one law at every policy built past the
+validation; both keys trimmed; a value without its claim closed; the zero value admits; the gate's state on the boot line at EVERY
+boot. ONE SLIP owned: a placeholder message of the master's woke an archived agent; cancelled and archived at once, nothing done.
+
+## Beat (07:07, Dec 19): TWO SPECS APPROVED (the gate's, round 2; the sign-in state's, round 2) with their folds applied and their implementations open; the micro in PR #45 on its checks
+
+THE GATE (`fix-oidc-gate-keeps-on`, round 2 APPROVED-WITH-FOLDS): every round-1 item CURED, the new pins verified non-vacuous against
+the real builder on paper (the raw glob holder admitted today, refused under the verdict); the fresh security read clean (fail-closed
+where configured; one refusal shape, no oracle; the logs carry state and cause only; the zero value admits; the bearer plane
+untouched); THREE FOLDS applied by the master (G2's mutant sentence made precise; the mutants paragraph's claim narrowed to the pins
+named; the letter's claim-name clause in its three copies and the assembler's twin, the delta regenerated at 0 lost words): the spec
+committed at `e3b5241785d6490ec9830740d8ade9f3ece7f128`; THE IMPLEMENTATION open with its author. THE SIGN-IN STATE
+(`add-oidc-state-store`, round 2 APPROVED-WITH-FOLDS): D1 to D6 CURED (the counts inside the write transaction, the tree's own shape
+as `DeleteOrg` and the finisher show; the transaction's rebinding through a private adapter, the smallest lawful shape; the redirect
+bound; the bridge seam; the threat exactly; the next path re-run at the read); THE SEAL READ AS A CRYPTOGRAPHER: sound (HKDF-SHA256 in
+its correct RFC 5869 shape, a fresh 96-bit nonce per row, the digest as additional data, a wrong pepper refused with the row removed
+and no plaintext); TWO FOLDS applied by the master (the hand-rolled KDF's true reason, the house's own pepper-subkey precedent, and
+its ownership: an RFC 5869 Test Case 1 vector pin, so a subtly wrong derivation reds instead of round-tripping; the cross-replica
+caveat: an ephemeral pepper is per process, so the two-replica promise needs the pepper set and shared, the sessions' own law): the
+spec committed at `95b2cf80b1a96d189999831f5035ead594372429`; THE IMPLEMENTATION open with its author, ordered AFTER the gate's
+landing (three files shared by name). THE MICRO: its one review APPROVED with three folds (applied; one a stale comment outside the
+zone, folded at landing under A8 and named in the commit; the master's first fold commit named three while holding one: amended before
+any pull request existed); PR #45 on its checks. LANES: three running (two implementations and the batch 9 spec), one author parked
+for the micro's landing; four changes in flight.
+
+## Beat (07:17, Dec 19): THE MICRO LANDED (PR #45 `8c9c13f5`: the module files tidy with their pin, the release pin tightened, the token removal's restatement) and archived; THE BATCH 9 SPEC written with two readings of the master's corrected
+
+THE MICRO: every workflow green on the head; ITS CELLS on the merge commit: the whole `cmd/devtool` suite ok (the tidy pin and the
+tightened release pin among them), `go mod tidy -diff` answering nothing; archived, every standing spec validating. THE BATCH 9 SPEC
+(`fix-test-mechanics-batch-9`, 258 lines of design, three letters carried whole with scenarios appended): ITEM 2 THE PLUGIN RE-ARM
+TEST: the root cause is NOT a slow runner (the master's reading of Dec 18, corrected): the loop reads its anchor AFTER `EnablePlugin`
+returns and the re-arm's goroutine can attach before that read, so the next wait can never hold at any budget; reproduced with a
+forced interleaving (red at cycle two in both shapes; the cure, anchoring before the enable, green six of six under the same
+interleaving; the tip two of twelve red under the rig, none quiet); the November and December flakes are ONE mechanism, and no widened
+budget cures it. ITEM 1 THE `seedSeq` RACE: the race detector a poor oracle (0 of 20 on the real trio, 1 of 3 in a tight loop, 2 of 10
+in a barrier wave: the detector reports only when the second write lands inside the first goroutine's next few synchronisations): the
+counter made race-free, the package's race run the pin, a STATIC read the deterministic oracle. ITEM 3 THE SIXTH P2 CELL: measured on
+vue-router 4.6.5: a `beforeResolve` subscription behind a route-alone wrapper passes all five cells; the sixth shape (a hold in a
+`beforeResolve` guard registered after the subscription) reds it; the brief's static reading rejected. ITEM 3b ABSORBED (A16): the
+page-view wiring's source pin on `main.ts` (the fourth train's confirmation, F1). ITEM 4: the drain constructors live in
+`internal/triage`, not the server package (the brief's slip, corrected): a static read of exactly one registration per constructor,
+ordered after the close's cleanup, four mutants. ITEM 5: the `>=2` mis-key in journey P12. THE ROUND 1 open on GLM-5.4 (the decisive
+measurements to be reproduced). LANES: three running (the gate's and the sign-in state's implementations, this review); three changes
+in flight.
+
+## Beat (08:07, Dec 19): THREE CHANGES IMPLEMENTED OR REVISED AND PINNED: the gate (`6fa458d6`) and the sign-in state (`54f7c447`) in their code reviews; the batch 9 spec's round 1 FIX-FIRST, its fix round applied, its round 2 open
+
+THE GATE (`fix-oidc-gate-keeps-on`): implemented (the policy's two verdicts through one helper read on both paths, both keys trimmed;
+`GateClosed` the builder's alone; `Admits` refusing on it before its standing read; the boot line's `require_claim_gate` at every boot;
+the refusal's log line naming the closed gate; the pin kept by name with its legs rewritten; the docs clause); seven mutants red at
+their pins with the pins that stay green by design recorded; committed, `main` merged in (the micro's `go.mod` change), the pins green
+on the merged tip: `6fa458d6172dfaebb5bcfb66b700e037013ca4f9`; THE CODE REVIEW open on GLM-5.4 with a security reviewer's brief.
+THE SIGN-IN STATE (`add-oidc-state-store`): implemented across twenty-three paths (the migration `00063` with the tenancy marker and
+no CHECK constraint, `sqlc` regenerated; `Put` as ONE write-pool transaction through the private rebinding adapter, the sweep and the
+counts inside it; `Take` by delete; the seal with the hand-rolled HKDF and the RFC 5869 vector pin, the digest as additional data;
+`Redeem` with the issuer refusal before any issuer call; the redirect bound; `oidcNext` re-run at the read; the boot's refusal without
+a store; the bridge seam; the three docs pages; the Postgres legs RUN on Docker): TWENTY-TWO mutants red at their pins, three
+first-round survivors the lane's own harness shape, made faithful and re-run red; `dev lint` three times (seven hygiene items in the
+lane's own files cured without directives; the final whole-tree run 0 issues); committed at `54f7c447dea47262fdfc36d54f37c299c5659fdb`;
+THE CODE REVIEW open on GLM-5.4 (both dialects, the RFC vector's values against the RFC, a scratch test-merge with the gate). THE
+BATCH 9 SPEC: round 1 FIX-FIRST (the reviewer reproduced every measurement: the forced interleaving red at cycle two in both shapes,
+the cure green six of six, the tip two of twelve under the rig; the `seedSeq` detector a poor oracle; the sixth cell stable across six
+runs) and found a SECOND flake in the same file (the loop-count check counting the previous subtest's dying `supervise` frame in the
+next baseline: no acceptance could read zero without it); THE MASTER RULED it in scope as a third case; the fix round applied: the
+count bound to THIS subtest's own live frames through `pprof.Do` labels and a helper reading the goroutine profile (no baseline read
+at all: every window closed by construction), 3b's pin made comment-proof, both folds applied; the lane owned a slip (a scratch probe
+briefly in the shared worktree's root, removed at once); round 2 open on GLM-5.3 with ONE crux: whether a goroutine spawned inside a
+labelled section inherits its label. LANES: three running (two code reviews, one spec review), three authors parked; three changes in
+flight; no pull requests open; `main`'s battery on its head green but the `ci` run in progress. The dead lane's pid file removed from
+the worktree's root.
+
+## Beat (08:45, Dec 19): THE GATE LANDED (PR #46 `d2cfb41c`: the required-group gate stays on when only the role map is malformed; a malformed required value closes it); THE SIGN-IN STATE's CODE REVIEW FIX-FIRST on two real gaps, its fix round pinned; the known flake's second hit
+
+THE GATE's CODE REVIEW (`code-review-fix-oidc-gate-keeps-on.prereview-glm54.md`, tip `6fa458d6`): APPROVED, no fold: the diff exactly
+the zone; the pins run (server 27, auth 18, config 9 PASS); the lane's ten mutants and the reviewer's eight probes each red exactly
+where the design says; the security walk clean on all eight points (one law on both paths; `GateClosed` with one writer and no zero
+policy in product code; the closed check before the standing read; the refusal, the row, the slug and the limiter's precedence
+unchanged; the required value at the error level lawful: operator config, already printed at every boot). THE LANDING: PR #46's `ci`
+failed ONCE on the known flake (`TestDetectorRearmDisableEnableAtOnceIsNotACrash`, this time its "held in its handshake" case, in
+`internal/plugin`, untouched by the change: the test batch 9 is curing now): the failed jobs rerun, green; merged with the head
+pinned; ITS CELLS on the merge commit: the gate's pins and the verdict table ok; the change archived. THE SIGN-IN STATE's CODE
+REVIEW (`code-review-add-oidc-state-store.prereview-glm54.md`, tip `54f7c447`): the pins run on both dialects (the Postgres leg on
+Docker; `TestUpgrade00063Postgres`); the HKDF checked against RFC 5869's A.1 and A.3 octet for octet; nine mutants red; THEN
+FIX-FIRST on three defects: D1 the seal failure's cause never logged; D2 NO PIN OWNING THE NONCE'S FRESHNESS (a constant zero nonce
+survived all thirty-seven pins); D3 the log law's pin blind to the error texts the handlers log (a store error carrying the minted
+verifier reached the server's log under the reviewer's mutant); one doc fold. THE FIX ROUND (pinned at `bb9ac519`): the cause logged
+by class only, with its pin and mutant; the nonce's freshness owned (two seals and two rows of one flow differ in their nonce
+bytes: the zero-nonce mutant reds); the log law keeping every error the seams return and refusing any that carries a known secret or
+a minted secret's shape (the leaking-record mutant reds at the auth pin AND the server pin); the fold applied; the auth family 39
+PASS with the Postgres leg, the server family 34, the db pins 6; `dev lint` 0 issues; one stumble disclosed (a driver left a mutant
+in place for a moment, restored and verified byte-identical). THE MERGE with the landed gate: ordered with the author (ONE
+mechanical conflict in `middleware_auth.go`, the union both reviewers wrote out); round 2 of its code review follows on the merged
+tip. LANES: two running (the state store's merge, the batch 9 implementation); two changes in flight.

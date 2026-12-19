@@ -956,6 +956,8 @@ The sync SHALL NEVER write the instance-admin flag, lift a suspended membership,
 
 `auth.oidc_require_claim` (default empty, off) SHALL refuse every single sign-on whose claim does not carry that exact value — before any account lookup or creation, for a bound subject as for a new one, a missing claim included; live sessions are not revoked by it.
 
+THE GATE IS A RESTRICTION AND STANDS ON ITS OWN. A configuration that reaches the server WITHOUT the boot's validation (one built in code; the environment and the file both refuse a malformed key at the boot) SHALL be read as two independent verdicts. A role map that does not parse turns PROVISIONING off, as before: no account is created, no role is derived or applied, no take-over. The gate's verdict SHALL be decided by its own two keys alone, never by the map's: the required value unset leaves it off, whatever the claim name; a required value and a claim name that each carry the shape the boot demands of them (`cfgfile.ValidateOIDCRequireClaim`, `cfgfile.ValidateOIDCRolesClaim`, read on both keys trimmed at their edges as the environment reader hands them over) leave it ON, gating exactly as the paragraph above; a required value that does not — one carrying a glob or a control character — or a claim name that is unset or not a claim name makes the gate CLOSED: every sign-in is refused with the one refusal shape (reason `no-account`, the `user.login.failed` row carrying the slug, the cause in the server log), before any lookup or creation. Switching a restriction off is the fail-open; a restriction that cannot be read refuses. The boot's log SHALL name the fallback loudly — the map's entry, provisioning off and the gate's state (on, closed or off) — and its `oidc login active` line SHALL carry the configured required value and the gate's state (on, closed or off) at every boot.
+
 The resource-server lane (issuer access tokens presented as Bearer credentials) SHALL never create an account and SHALL never apply the role map: it maps through the binding the login plane made, as before.
 
 #### Scenario: The first sign-in creates the account
@@ -985,6 +987,14 @@ The resource-server lane (issuer access tokens presented as Bearer credentials) 
 #### Scenario: The required claim gates every sign-in
 - **WHEN** `auth.oidc_require_claim` names a value and a subject's claim does not carry it, or carries nothing
 - **THEN** the sign-in is refused with reason `no-account` before any lookup or creation — no account, no binding, no session — whether the subject is new or bound; a live session of that subject is not revoked
+
+#### Scenario: A malformed map built past the validation turns provisioning off and keeps the gate on
+- **WHEN** a configuration built in code, past the boot validation, carries a role map the boot would refuse (an entry with an unknown role), a well-formed claim name and a well-formed required value
+- **THEN** an unknown verified email creates no account and no binding (reason `no-account`); a pre-existing account signs in WITH the required value and keeps its role (no `user.oidc.create`, `user.oidc.role` or `user.oidc.role.*` row); a pre-existing account WITHOUT the required value, or with the claim absent, is refused with reason `no-account` — no session cookie, no `user.login` row, one `user.login.failed` row carrying the slug; the boot's log names the map's entry, provisioning off and the gate on, and its `oidc login active` line carries the configured required value and the gate on
+
+#### Scenario: A malformed required value built past the validation closes the gate
+- **WHEN** a configuration built in code, past the boot validation, carries a required value the boot would refuse — one carrying a glob — or a required value whose claim name is unset, the role map well-formed or not
+- **THEN** every sign-in is refused with reason `no-account` before any lookup or creation — a subject whose claim matches the glob, or carries the value under a claim the gate was not told to read, included — no session is minted, the `user.login.failed` row carries the slug and the cause is in the server log; the required value unset leaves the gate off, as before
 
 #### Scenario: First match wins
 - **WHEN** the map reads `platform-admin=owner,team-*-admin=maintainer,team-*-dev=developer` and a subject's claim is `[team-a-dev, platform-admin]`

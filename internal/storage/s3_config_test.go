@@ -4,7 +4,7 @@ package storage
 // reduce-srv-binary): the default env-key construction (fail-closed,
 // region fallback order) and the ?ambient=1 opt-in (loader injected,
 // absent loader names the flavor difference). No network: these cover
-// construction only; the wire contract runs on MinIO (s3_minio_test.go).
+// construction only; the wire contract runs on Garage (s3_garage_test.go).
 
 import (
 	"context"
