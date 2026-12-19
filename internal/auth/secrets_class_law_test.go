@@ -7,6 +7,13 @@
 //	must never converge. The API-token implementation was already
 //	correct (tor_ + 43 base62 ≈ 32 bytes, peppered sha256 at rest); this
 //	pins the CLASS so future minters cannot quietly regress it.
+//
+//	THE OIDC VERIFIER AT REST (openspec add-oidc-state-store, design 6.5,
+//	the master's ruling): a verifier is REPLAYED once to the token
+//	endpoint, so it cannot be hashed; the law's purpose — never plaintext
+//	at rest — is met by SEALING it in the flow state row (AES-256-GCM
+//	under HKDF-SHA256 of the deployment pepper, oidc_state.go). This file
+//	pins the SHAPE; P19 and P20 (oidc_state_test.go) pin the seal.
 package auth
 
 import (

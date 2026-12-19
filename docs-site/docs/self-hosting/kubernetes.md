@@ -216,13 +216,19 @@ with its conditions, not a promise:
   beside the staged files). Batch uploads never touch it: the `testo`
   clients route files above `--tus-threshold` (10 MB by default) through
   tus.
-- **Single sign-on and the hosted MCP endpoint keep their state in
-  memory**: a sign-in round-trip's PKCE verifier exists only on the
-  replica that started it (`internal/auth/oidc.go`: "State is IN MEMORY
-  by decision"), and the hosted MCP transport's sessions likewise
-  (`internal/mcp/hosted.go`, `WithStateful(true)`). With more than one
-  replica the ingress keeps a client's requests on one replica (session
-  affinity), or a sign-in fails at its callback.
+- **Single sign-on keeps its state in the database**: a sign-in
+  round-trip's state — the PKCE verifier, the redirect URI, the next
+  path, the issuer — is a row of `oidc_flow_states`, written when the
+  flow starts — its verifier sealed with a key derived from
+  `TESTORAMA_KEY_PEPPER`, the pepper every replica shares for sessions —
+  and deleted at its callback (`(*OIDCStateStore).Put` and `.Take`,
+  `internal/auth/oidc_state.go`), single-use by deletion; any replica
+  finishes a sign-in another replica started, and single sign-on needs
+  no session affinity.
+- **The hosted MCP endpoint keeps its sessions in memory**
+  (`internal/mcp/hosted.go`, `WithStateful(true)`): with more than one
+  replica the ingress keeps a client's requests on one replica, or an
+  MCP session fails on another.
 
 **The count.** On Postgres and S3, two or more replicas run against one
 database and one bucket — with migrations run once at two or more
@@ -231,9 +237,10 @@ only keeps the old binary off the new schema, because the new pods boot
 together and each migrates); with `TESTORAMA_TUS_STAGING_DIR` on a
 ReadWriteMany volume when an interrupted resumable upload must survive a
 replica change (per-replica staging otherwise, accepting a restart from
-byte zero); and with session affinity for single sign-on and the hosted
-MCP endpoint — a deployment requirement of two or more replicas today,
-while the sign-in state lives in memory. On SQLite, one replica (one
+byte zero); and with session affinity for the hosted MCP endpoint alone —
+a deployment requirement of two or more replicas until its own change
+lands — while single sign-on needs none, its state being a database row.
+On SQLite, one replica (one
 writer on a local file); on `fs://` storage, one replica as a deployment
 fact: the blobs are the pod's own (`fs://` on a shared volume is not a
 tested setup). Postgres and S3 are the path to more.

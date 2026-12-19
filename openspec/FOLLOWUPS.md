@@ -40514,3 +40514,142 @@ family 36 PASS (the gate's two closed-gate pins beside the state store's), the d
 (the lane's fourth whole-tree run in all, one per pass's end after a red first run on its own files: within THE BOX's letter, the
 master judges); the merge commit `ea246b63605bd25c961e1f48fc514c19518ba0a5`, pushed; THE ROUND 2 open on GLM-5.3. LANES: two running
 (two code reviews), two authors parked; two changes in flight; no pull requests open.
+
+## Beat (09:27, Dec 19): THE OWNER's DOCS REPORT FROM A PHONE (the page wider than the screen; the screenshots' freshness banner; "How do we make sure the docu is up to date?"): measured, two changes opened, the demo's growth found
+
+THE OWNER's WORDS (Dec 19, with two phone screenshots of https://burgdev.github.io/testorama/): "Docu mobile issue ... Comment should
+wrap or scrollable." and, quoted from the guides page, "Screenshots: captured 2026-11-19 (1828cb1), older than the latest web
+changes — rerun just docs screenshots." and "How do we make sure the docu is up to date?" THE FACTS: the screenshots are COMMITTED
+images (36 PNGs, 18 kinds in both themes) with a manifest; every docs build's `--ensure` compares the manifest's capture time with the
+last commit under `web/src` and the note says stale honestly. THE MASTER RAN THE CAPTURE against the demo on `main`: 26 of 36 pairs;
+FOUR kinds FAILED on selectors that no longer exist in the UI (`cases-table`, `board-menu`, `settings-nav-notifications`: zero files
+under `web/src` carry them today) and TWO were SKIPPED for lack of the entity (the demo had no space and no large report: its seed
+step REFUSED to run: the demo has grown to 403 MB of database and 15 GB of blobs, "beyond the standard seed"); a FAILED kind keeps
+its OLD committed pair while the manifest is re-stamped, so the banner would then read fresh for five stale or missing kinds: THE
+MASTER REVERTED the partial capture (the tree clean, the manifest at its committed state) rather than publish a false freshness. THE
+ANSWER to the owner's question, as two changes under the cap: `fix-docs-mobile-overflow` (the document never scrolls sideways: code
+blocks, tables and figures scroll inside their box; a Playwright check at 412, 390, 360 and 320 wired into the docs workflow; the
+cause measured before the cure is written; a UI review with before-and-after pairs) and `add-docs-screenshots-ci` (the capture IN CI
+on every push to `main` that touches the web, with a fresh seed on a runner port; the result committed back or one standing pull
+request the master lands: the spec recommends; the job RED when any shot fails or is skipped, naming the selector or the entity; the
+freshness note honest PER SHOT, never fresh while a kind is old or missing; the three drifted selectors re-pinned or their shots
+retired; the seed's refusal message naming the two lawful ways). Both lanes open on GLM-5.4, spec first. QUEUED for the master: the
+demo's 16 GB (a clean reseed in a quiet window, the accumulated uploads being journey runs' leavings: say so in the ledger when done).
+
+## Beat (10:07, Dec 19): THE SIGN-IN STATE's REAL GAP found by its pull request's `ci`, cured by a landing fold; THE BATCH 9 fix round pinned (`aa9970c2`) with all five of the reviewer's mutants red; THE SCREENSHOT PIPELINE's spec written with two findings beyond the brief
+
+THE SIGN-IN STATE (PR #47): its `ci` failed on `TestTenancySchemaGatesSQLite` and `...Postgres`: the schema-discipline gate requires every
+user table to carry the organization stamp unless exempt by construction, and the new global table was in no exemption list (its
+queries' `tenancy: global` marker is `check-org-scope.sh`'s concern, a different gate): THE MASTER RULED the zone widened by the gate's
+own test file; the lane added `oidc_flow_states` to `stampExempt` with its reason in the file's style (written before any principal
+exists, belonging to no organization, claimed by delete, its Down dropping it whole); both tenancy gates PASS on their dialects, the
+whole database family 73 PASS, the org-scope lint PASS; committed as a landing fold named in the message (`0edeaeb5`); the pull
+request reruns. ONE SLIP owned: the master archived the lane's author before its change landed (A7): the agent wakes on a message if
+the checks need it. THE BATCH 9's code review (round 1, `7dbfd25d`): FIX-FIRST on a law the master made its own: A PIN MUST NOT PASS
+A TREE THAT CARRIES THE DEFECT IT NAMES: five pins did (the address-of through a pointer; a dump computed and discarded; a hand-rolled
+poll beside the helper; a phase read taken without its fact, red under the reviewer's forced interleaving; the drain ordered after the
+first `.Close` rather than the database's), each proven by a mutant of the reviewer's own, with five folds; the fix round applied: all
+five mutants red at their cured pins, every earlier mutant still red, the rig still zero of 12, no product byte moved; pinned at
+`aa9970c2`; round 2 open. THE SCREENSHOT PIPELINE's spec (`add-docs-screenshots-ci`): RECOMMENDS shape (b), ONE standing pull request
+opened by the default token (no CI minutes: such a pull request triggers no workflow; its green the job's verdict and the landing's docs
+build; the merge rides a landing train) over a job's commit to `main` (a full battery per refresh, the first CI commit to `main`, past
+the pipeline law); TWO FINDINGS beyond the brief: the seed gap is STRUCTURAL (a fresh `demo-seed.sh` creates no space, no dashboard,
+no large run: four kinds skipped even fresh: a complete deterministic seed proposed; `report-large` from the generated suite rather than
+an imported report) and the freshness date-compare is BROKEN on CI's depth-1 checkout (`git log -1 -- web/src` answers the boundary
+commit's date for any path: a fresh capture would read stale on every deploy: a content address over `git ls-tree` replaces it); the
+shot table becomes data for a browserless pin on the selectors; the three drifted selectors re-pinned (`cases-list`; `builder-editbar`
+plus `builder-settings`; the notifications surface moved to `/preferences/notifications` and renamed); round 1 open. LANES: three
+running (two reviews, the mobile overflow's spec), two authors parked; four changes in flight; the box's disk at 189 GB free (the lanes'
+clones and the demo's 16 GB among it: the reseed queued).
+
+## Beat (10:32, Dec 19): THE SIGN-IN STATE LANDED (PR #47 `91e1c17f`: the state in the database, the verifier sealed, two or more replicas without session affinity for single sign-on); its cells green on the merge commit; THE SCREENSHOT PIPELINE's round 1 FIX-FIRST with its premise corrected
+
+THE SIGN-IN STATE: merged with the head pinned after the schema-gate fold; ITS CELLS on the merge commit: the server's whole OIDC
+family ok (the gate change's pins beside the state store's), the auth store pins with the Postgres leg ok, the tenancy schema gates
+and the migration's pins ok; archived (the deltas applied; every standing spec validating); the demo rebuilt from the landing. THE
+SCREENSHOT PIPELINE's round 1 (`spec-review-add-docs-screenshots-ci.round1-prereview-glm54.md`, 426 lines): FIX-FIRST, seven
+defects, eight folds. THE DECISIVE FINDING D1: GitHub's documentation says a pull request opened with the default `GITHUB_TOKEN` DOES
+create `pull_request` runs for opened, synchronize and reopened, as runs awaiting approval: the recommended shape would have carried
+five blocked runs, not "no checks", and the master's merge rule would have forbidden it; the default token CAN publish a check run
+(`checks: write`). THE TWO STRUCTURAL FINDINGS VERIFIED: the date compare on a depth-1 clone answers the boundary commit's date; the
+content address is identical in shallow and full clones (a same-content rename and a mode change move it; an outside commit does not);
+the seed gap ONE KIND WIDER (the defects list reads the `defects` table alone: `defect-detail` skips too: five kinds). THE MASTER's
+RULINGS sent for the fix round: the job publishes its own verdict as a check run on the refresh pull request's head AND the five
+pull-request workflows gain `paths-ignore` for the refresh's paths (nothing else may ride that pull request); THE MASTER's MERGE RULE
+gains its documented exception: a workflow with NO run because its paths are ignored reads as skipped; shape (b) stands; the capture
+job lives in ITS OWN workflow file (the docs deploy never queues behind a capture; the collision with the mobile overflow change
+dissolves); the seed, the recipe and the selectors are exercised locally before the first CI run; the owner confirms at round 2. THE
+OTHER DEFECTS: the key and trigger miss the web's build inputs (the vendored report moves through the lockfile); the never-firing
+byte-identical branch; the browserless seams for two mutants; the renamed kind's orphaned pair. LANES: three running (the batch 9
+round 2, the mobile overflow's round 1, this fix round); three changes in flight.
+
+## Beat (11:07, Dec 19): THE BATCH 9 APPROVED IN A THIRD ROUND (one named defect in a cure) and opened as PR #48; THE SCREENSHOT PIPELINE's spec APPROVED and its implementation open with the first full refresh; THE MOBILE OVERFLOW's round 1 FIX-FIRST with the second screenshot's true cause
+
+THE BATCH 9 (`fix-test-mechanics-batch-9`): code review round 2 confirmed the five cures by the reviewer's own mutants and found ONE
+new logic defect inside a cure (D7: the rule against a hand-rolled poll beside the helper walked into function-literal bodies, so a
+poll inside the file's own wait closure passed); the fix round: the marking stops at a `*ast.FuncLit`, the poll inside the closure
+reds at its own line, the lawful right-hand side inside the same closure stays green, the rig zero of twelve; round 3 (a re-check on
+the named defect): D7 CURED by five mutants, no opposite hole (the helper takes no function value), F6 applied, ONE fold (F7: the
+lane's new evidence line re-quoting the very needles F6 removed); APPROVED-WITH-FOLDS; the fold applied by the master; PR #48 \"Make
+five test mechanics deterministic, the plugin re-arm test's two flakes among them\" opened with `type:tooling` and `INTERNAL`, on its
+checks. THE SCREENSHOT PIPELINE (`add-docs-screenshots-ci`): spec round 2 APPROVED-WITH-FOLDS: every round-1 item cured; GitHub's
+facts fetched and cited (a default-token pull request's runs await approval; `checks: write` lets an action create a check run; the
+check-run API's App token is the Actions App's installation token; the paths filter's semantics); ONE STALE FACT corrected (the diff
+limit is 3,000 files, not 300); the master's ruling on the lane's flag applied as six verbatim patches (the ignore set is the
+screenshots directory ALONE: a hand edit of the shot table keeps every workflow); the design at exactly 400 lines; the spec committed
+(`8de692dd`); THE IMPLEMENTATION open: the complete deterministic seed, the local capture of all 36 pairs against a fresh demo of the
+lane's own (the first refresh's pairs in the tree), the shot table as data with the browserless pin, the standalone workflow with its
+check run and standing pull request, the per-shot honest note keyed by the content address, the five workflows' `paths-ignore` blocks.
+THE MOBILE OVERFLOW (`fix-docs-mobile-overflow`): spec round 1 FIX-FIRST: the diagnosis reproduced to the decimal (the landing pans
+at 520; the comment's 480 pixels in a 331-pixel box); the reviewer's independent sweep of 54 routes at four widths: the landing the
+only panner before, none after; THE SECOND SCREENSHOT's TRUE CAUSE: not a leftover layout width but the VISUAL VIEWPORT's sideways
+offset under the reader's zoom after the landing's client-side route (pageLeft 203 clamped to 95): the spec must state it and its
+evidence pair must capture the owner's path; the belt of restated defaults missed the half that holds a table (`display: block`) and
+lifted the handbook figures' own 720-pixel cap at desktop; the letter pre-decided an owner ruling on inline tokens; eight folds; the
+master's rulings sent: the owner rules only the comment-wraps-command-scrolls item and the table-cell token item (left open); the fix
+round with the author. LANES: two running (the pipeline's implementation, the mobile fix round), one author parked; two changes in
+flight and one in its pull request.
+
+## Beat (12:11, Dec 19): THE BATCH 9 LANDED (PR #48 `71ebc161`: five test mechanics deterministic, the plugin re-arm test's two flakes cured by construction); its cells green on the merge commit; THE SCREENSHOT PIPELINE implemented with all 36 pairs captured, in its two reviews
+
+THE BATCH 9: merged with the head pinned; ITS CELLS on the merge commit: the re-arm cells under the race detector three times ok
+(the flake that reached `main` twice cured), the drain pin ok, the seed pin by its own run; archived (the deltas applied; every standing
+spec validating). THE SCREENSHOT PIPELINE (`add-docs-screenshots-ci`): THE LOCAL RUN (the change's heart): a fresh scratch home, the
+complete deterministic seed (the space, the dashboard with two widgets, the large run of 396 results from seed 42, the confirmed
+defect), the demo on the lane's own port 8693 started unslotted with its pid recorded and stopped by it, the capture: 36 OF 36, none
+failed, none skipped, the orphaned pair removed, the meta `fresh`, the `webHash` equal to a hand recomputation; the note on the built
+guides page now "18 of 18 kinds captured 2026-12-19, matching the web source of this build"; the shot table, the capture script
+(`--gate`, `--pr-body`, `--red-lines`, the per-kind `--ensure` by content address), the seed script, the refusal's sentence, the
+recipe, the standalone workflow and the five `paths-ignore` blocks, the six devtool pins, nine mutants red, the docs pages; the lane
+replaced the symlinked `web/node_modules` with a private install (the shared worktree's modules untouched); committed, `main` merged
+in: `6a70a8a925c6e6a990695059e6cd95095b7d3ac2`; THE CODE REVIEW and THE UI REVIEW open in parallel (A10: the captures moved pixels in
+the docs: the UI reviewer reads all 36 pairs and three before-and-after comparisons). LANES: three running (the pipeline's two
+reviews, the mobile overflow's implementation); two changes in flight.
+
+## Beat (13:38, Dec 19): THE GLM POOL AT ITS USAGE LIMIT (both models share one five-hour pool; the limit hit at 13:0x; the reset at 20:22:58 CET): THE WORK PASSED TO THE FALLBACK PROFILE (Claude, `modeId: bypassPermissions`, A1), two continuation lanes resuming each clone's uncommitted work; THE SCREENSHOT PIPELINE's TWO REVIEWS FIX-FIRST, one round answering both
+
+THE LIMIT: `429 Usage limit reached for 5 hour ... reset at 2026-12-19 20:22:58`: both running GLM lanes stopped mid-pass (the
+pipeline's fix round; the mobile overflow's implementation), each leaving its uncommitted work in its clone (forty-six paths and ten).
+THE LAW applied: the work passed to the fallback profile; the stopped authors archived (their trees are the continuations' starting
+point). THE CONTINUATIONS (`5420e217` on the pipeline's fix round; `beaa0829` on the mobile implementation): resume, never restart:
+`git diff` the zone, verify the predecessor's claims by running them, complete the remainder, and report DONE-BY-PREDECESSOR against
+COMPLETED-BY-ME. THE SCREENSHOT PIPELINE's CODE REVIEW (`code-review-add-docs-screenshots-ci.prereview-glm54.md`, tip
+`6a70a8a9`): everything the lane claimed verified green (the six pins; `--ensure` fresh with the content address equal to a hand
+recomputation; `--gate` fail-closed on absent kinds and old manifests; seven mutants red; M7's named case reproduced on the real
+repository: a depth-1 clone reads the merge's date as the last web change; actionlint and zizmor clean on every workflow; the recipe's
+trap proven with five probe variants: the server always stopped by its recorded pid); FIX-FIRST on three defects: D1 the bare
+`--force-with-lease` rejected from the SECOND capture on (the single-ref checkout carries no refspec for the refresh branch: the
+lease compares against an empty expectation): the pull-request update path dead after the first run, and the check run would have
+published success on a stale head while the job was red (the reviewer's fix proven: the expected sha from `git ls-remote`, the lease
+bound to it); D2 `--ensure` counting a `captured` kind whose pair is missing on disk as captured; D3 the trigger pin reading thirteen
+of seventeen globs; two folds. THE UI REVIEW (`ui-review-add-docs-screenshots-ci.prereview-glm53.md`; the read tool cannot render
+images for that model: every pair opened through the vision MCP): all 36 pairs REAL (1440 by 900, no placeholder, no error, the
+themes right, both themes of a kind the same view), fifteen of eighteen kinds with their entities verified (the space, the dashboard's
+two widgets, the large run of 396 results, the confirmed defect, the cases list of 21, the board's edit bar, the Preferences page's
+Notifications form), the id display law held in every capture; three before-and-after comparisons with no regression; the freshness
+line rendered exactly as the meta carries it, its contrast 8.9 to 1 light and 11.3 to 1 dark; FIX-FIRST on D2 and D3 (P1): the
+compare-diff and compare-dual pairs captured EMPTY change lists (the base resolution paired the nightly with a run sharing zero
+cases), D1 the landing hero's alt still promising November's capture (a fold), F2 a stale field name in the notifications sentence.
+ONE fix round answers both (A10), now with the continuation. THE BATCH 9's archive and ledger pushed earlier in the hour (`f0f81c20`)
+after the spelling engine's timeouts under the box's load cleared. LANES: two running (both continuations on the fallback profile);
+two changes in flight; no pull requests open.

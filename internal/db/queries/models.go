@@ -684,6 +684,17 @@ type NotifySubscription struct {
 	UpdatedAt  int64
 }
 
+type OidcFlowState struct {
+	StateHash   string
+	Issuer      string
+	RedirectUri string
+	Verifier    string
+	NextPath    string
+	ClientIp    string
+	CreatedAt   int64
+	ExpiresAt   int64
+}
+
 type OidcIdentity struct {
 	Issuer   string
 	Sub      string

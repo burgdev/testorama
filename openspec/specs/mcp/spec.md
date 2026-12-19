@@ -48,7 +48,12 @@ machinery — the minted session is an ordinary login session — and map the
 issuer-verified email onto an EXISTING user account, or — only while
 `auth.oidc_auto_create_users` is on — create one as the auth-tenancy
 spec's just-in-time requirement states, refusing duplicate, disabled, or
-explicitly-unverified identities without an account oracle.
+explicitly-unverified identities without an account oracle. The flow's
+state — the PKCE verifier, the redirect URI, the next path, the issuer
+— SHALL live in the database, never in a replica's memory, as the
+auth-tenancy spec's sign-in-state requirement states: any replica
+redeems a flow another replica started, and a replay is refused on any
+replica.
 
 #### Scenario: Operator wires an issuer
 - **WHEN** the server boots with issuer + client id set (auth mode keys
@@ -69,7 +74,9 @@ explicitly-unverified identities without an account oracle.
   httpOnly tor_oidc_state cookie and a live, unconsumed server-side
   flow
 - **THEN** the flow refuses (browser lands on the login door with an
-  honest reason), no session is minted, and the state is single-use
+  honest reason), no session is minted, and the state is single-use —
+  consumed by deletion at the callback, so a replay is refused on any
+  replica
 
 #### Scenario: Discovery poisoning is refused
 - **WHEN** the issuer's discovery document names a different issuer

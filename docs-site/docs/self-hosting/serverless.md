@@ -113,6 +113,15 @@ the flavor is built for it:
   `TESTORAMA_DB` at Postgres directly to keep the fast path.
 - **Live test runs**: lifecycle, counters, heartbeats are database
   state; any instance can finish, heartbeat, or read any run.
+- **Single sign-on** keeps its state in the database (`oidc_flow_states`,
+  written by `(*OIDCStateStore).Put` and claimed by `.Take` in
+  `internal/auth/oidc_state.go`, the verifier sealed with a key derived
+  from `TESTORAMA_KEY_PEPPER`): any instance finishes a sign-in another
+  instance started — set the pepper and share it, as for sessions.
+- **The hosted MCP endpoint** keeps its sessions in memory
+  (`internal/mcp/hosted.go`, `WithStateful(true)`): with more than one
+  instance, keep a client's requests on one instance (session affinity),
+  or an MCP session fails on another.
 - **tus resumable uploads**: staging is the one filesystem piece.
   Point `TESTORAMA_TUS_STAGING_DIR` at a shared volume, or accept
   per-instance staging (resumes only reach the instance that started

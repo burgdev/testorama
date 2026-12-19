@@ -111,6 +111,35 @@ once, for the route it landed on.
   `testrun-report` view is the cancelled redirect's, its landing
   uncounted, and the plain navigation counts none (each red)
 
+#### Scenario: A subscription that is not afterEach is told from the app's line on every guard phase
+- **WHEN** the page-view law's cells install the subscription before a
+  `beforeResolve` guard that holds a navigation until a later one
+  supersedes it, on a minimal real router
+- **THEN** the superseded navigation counts none and the later one
+  its own (the list is the later route alone); a subscription wired
+  to `beforeResolve` through a wrapper that hands the route alone
+  survives the standing cells (a navigation cancelled in the
+  `beforeEach` phase never reaches a `beforeResolve` guard) and reds
+  here, counting the superseded navigation too; the law's own mutants
+  red here as on the standing shape; the same wiring made raw (the
+  function itself, which declares three parameters) hangs every
+  navigation — a red by timeout in a cell and a dead app at the first
+  navigation — and is recorded, not pinned
+  (`fix-test-mechanics-batch-9`, `web/tests/analytics.spec.ts`)
+
+#### Scenario: The app's own line is read
+- **WHEN** the cells install the subscription themselves and no cell
+  reads the app's bootstrap
+- **THEN** a source pin reads the bootstrap's text with comments
+  dropped first (the button law's precedent: a comment cannot opt
+  anyone in): the page-view function is handed to exactly one router
+  hook and that hook is `afterEach`, by name, bare; the line rewired to
+  `beforeEach` or `beforeResolve`, raw or through a wrapper that hands
+  the route alone, or to an `afterEach` wrapper that drops the failure,
+  reds the pin naming the line; the live line gone while a comment still
+  names it reds too (`fix-test-mechanics-batch-9`, `web/src/main.ts`,
+  `bootstrap`)
+
 ### Requirement: Shell injection point + CSP extension in core
 The server SHALL own the generic `<head>` injection point: when a
 native provider is configured, its script tag is injected before

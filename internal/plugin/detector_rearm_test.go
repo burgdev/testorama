@@ -15,8 +15,34 @@ package plugin
 //     loop — exactly two spawn epochs per cycle (the process the disable
 //     ends and the process the enable arms, so the epoch counter moves by
 //     exactly one per cycle), zero crash records, exactly one supervise
-//     loop at the end (counted from a goroutine dump: the loop's frame is
-//     on its stack wherever it waits), and the plugin answers a call.
+//     loop at the end (the loops of THIS subtest's host, counted from the
+//     goroutine dump's frames that carry the subtest's own goroutine label),
+//     and the plugin answers a call.
+//
+// TWO ANCHORS, TWO CASES of fix-test-mechanics-batch-9 (the rig read this
+// test red at two lines the tip could not explain):
+//
+//   - THE WAIT'S ANCHOR IS READ BEFORE THE ENABLE. The shapes that wait for
+//     the previous enable's attach compare the live spawn epoch against an
+//     anchor; read AFTER EnablePlugin returned (the tip's shape), the
+//     anchor could already hold the attach — the enable starts the re-arm's
+//     loop on its own goroutine, which attaches 0.6 ms in — and the next
+//     wait was then unsatisfiable at any budget: `timed out waiting for the
+//     previous enable's attach`, once per shape under the rig. The anchor is
+//     read before the enable now, where the epoch is stable (the disable
+//     took the process away; only a loop's attach moves it); P2-a
+//     (rearm_dump_test.go) holds the order. The wait itself goes through
+//     waitAttach, whose timeout dumps the host's state before it fails.
+//   - THE LOOP COUNT IS THIS SUBTEST's OWN. A process-wide baseline read
+//     before the host started could still hold the previous subtest's dying
+//     supervise frame (Host.Stop returns before the goroutine's return
+//     completes): `a started plugin runs exactly one supervise loop: 1 live,
+//     baseline 1`. The count reads the dump's frames that carry this
+//     subtest's goroutine label (rearm_loop_count_test.go); no baseline is
+//     read.
+//
+// THE ORACLES, continued:
+//
 //   - P3: a REAL crash — the current process killed by the pid the host
 //     started it with — is still exactly one crash record and exactly one
 //     restart, from a steady start and right after a re-arm: the guard
@@ -43,13 +69,12 @@ import (
 	"time"
 )
 
-// superviseFrames counts the live supervise loops in this test process by
-// a goroutine dump: one count per `(*pluginState).supervise` frame. The
-// frame is on a loop's stack wherever it waits — its own select, its
-// backoff sleep, a spawn — so the dump is a loop COUNT, not a sample of a
-// state a loop may be passing through. A test takes a BASELINE before it
-// starts its host and asserts on the delta, so a loop another test left
-// behind can never be blamed on (or hide inside) this one.
+// superviseFrames counts every supervise frame in this test process's
+// goroutine dump: the frame is on a loop's stack wherever it waits — its
+// own select, its backoff sleep, a spawn. It is a CONTEXT count for the
+// dump and the mechanics cell, never a test's oracle: the re-arm tests
+// count the loops of THIS subtest's host through the labelled dump
+// (labelledLoopFrames, rearm_loop_count_test.go).
 func superviseFrames() int {
 	buf := make([]byte, 1<<20)
 	for {
@@ -74,20 +99,29 @@ func streak(p *pluginState) (consec, consecTO int) {
 	return p.consec, p.consecTO
 }
 
-// settleAfterCycles waits, bounded, for the plugin to be running with
-// exactly the supervise loops it began with, and answers the loop count
-// it saw when the wait ended (the caller reports it: a stale loop that
-// never leaves is the finding, not a timeout).
-func settleAfterCycles(t *testing.T, h *Host, wantLoops int) int {
+// settleLoops waits, bounded, for the plugin to be running with exactly the
+// one labelled supervise loop this subtest's host began, and answers the
+// labelled loop count it saw when the wait ended (the caller reports it: a
+// stale loop that never leaves is the finding, not a timeout).
+func settleLoops(t *testing.T, h *Host, label string) int {
 	t.Helper()
 	waitRunning(t, h)
 	deadline := time.Now().Add(5 * time.Second)
-	n := superviseFrames()
-	for time.Now().Before(deadline) && n != wantLoops {
-		time.Sleep(10 * time.Millisecond)
-		n = superviseFrames()
+	n := labelledLoopFrames(label).supervise
+	for time.Now().Before(deadline) && n != 1 {
+		time.Sleep(rearmWaitPoll)
+		n = labelledLoopFrames(label).supervise
 	}
 	return n
+}
+
+// rearmFacts is what a ready hook and its wait need: the subtest's label
+// (the goroutine label its host's loops carry), the shape's name and the
+// test's audit sink — the dump's facts on a timeout.
+type rearmFacts struct {
+	label string
+	shape string
+	sink  *auditSink
 }
 
 // P1: the re-arm at once — DisablePlugin followed immediately by
@@ -122,18 +156,22 @@ func TestDetectorRearmDisableEnableAtOnceIsNotACrash(t *testing.T) {
 	const cycles = 20
 	// atTheArm is the ready hook of the shapes that disable as early as an
 	// arm can be observed attached: before each cycle after the first, wait
-	// for the PREVIOUS enable's attach (its epoch), nothing more.
-	atTheArm := func(t *testing.T, h *Host, cycle int, prev int64) {
+	// for the PREVIOUS enable's ATTACH (the epoch), never for the settle — so
+	// the disable lands on the process as early as the 10 ms poll of the epoch
+	// can reach it: on the handshake or just after it. Exactly one spawn per
+	// arm. The wait goes through waitAttach (rearm_dump_test.go): its timeout
+	// dumps the host's state before it fails.
+	atTheArm := func(t *testing.T, h *Host, facts rearmFacts, cycle int, prev int64) {
 		if cycle > 1 {
-			waitUntil(t, 5*time.Second, func() bool { return h.SpawnEpoch(detPluginID) > prev }, "the previous enable's attach")
+			waitAttach(t, h, facts.sink, facts.label, facts.shape, cycle, prev)
 		}
 	}
 	for _, shape := range []struct {
 		name string
 		// ready runs before each cycle's disable; for cycles after the first,
-		// prev is the epoch read right after the previous cycle's enable (its
-		// attach may still be pending).
-		ready       func(t *testing.T, h *Host, cycle int, prev int64)
+		// prev is the anchor: the epoch read after the previous cycle's
+		// disable and BEFORE its enable — stable until that enable's attach.
+		ready       func(t *testing.T, h *Host, facts rearmFacts, cycle int, prev int64)
 		exactSpawns bool
 		// gated closes the double's start gate after the first spawn, so
 		// every re-armed process is held inside its handshake.
@@ -142,11 +180,11 @@ func TestDetectorRearmDisableEnableAtOnceIsNotACrash(t *testing.T) {
 		{name: "no wait at all"},
 		{name: "at the arm", ready: atTheArm, exactSpawns: true},
 		{name: "held in its handshake", ready: atTheArm, exactSpawns: true, gated: true},
-		{name: "at running pace", ready: func(t *testing.T, h *Host, cycle int, prev int64) { waitRunning(t, h) }, exactSpawns: true},
+		{name: "at running pace", ready: func(t *testing.T, h *Host, facts rearmFacts, cycle int, prev int64) { waitRunning(t, h) }, exactSpawns: true},
 	} {
 		t.Run(shape.name, func(t *testing.T) {
-			base := superviseFrames()
 			sink := &auditSink{}
+			facts := rearmFacts{label: t.Name(), shape: shape.name, sink: sink}
 			env := map[string]string(nil)
 			gate := filepath.Join(t.TempDir(), "gate")
 			if shape.gated {
@@ -158,8 +196,8 @@ func TestDetectorRearmDisableEnableAtOnceIsNotACrash(t *testing.T) {
 			}
 			// A short backoff, so a stale loop that still means to respawn
 			// does so well inside the settle window and is seen by the
-			// epoch count.
-			h := startDetectorHost(t, "ok", env, func(o *Options) {
+			// epoch count. The host's loops carry this subtest's label.
+			h := startDetectorHostLabelled(facts.label, t, "ok", env, func(o *Options) {
 				o.Backoff = 20 * time.Millisecond
 				o.HandshakeTimeout = 5 * time.Second
 			}, sink, false)
@@ -171,8 +209,9 @@ func TestDetectorRearmDisableEnableAtOnceIsNotACrash(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := superviseFrames(); got != base+1 {
-				t.Fatalf("a started plugin runs exactly one supervise loop: %d live, baseline %d", got, base)
+			// THIS SUBTEST's OWN loop count: exactly one, no baseline read.
+			if got := labelledLoopFrames(facts.label).supervise; got != 1 {
+				t.Fatalf("a started plugin runs exactly one supervise loop: %d live, want 1", got)
 			}
 			p := h.find(detPluginID)
 			e0 := h.SpawnEpoch(detPluginID)
@@ -184,17 +223,25 @@ func TestDetectorRearmDisableEnableAtOnceIsNotACrash(t *testing.T) {
 			prev := e0
 			for i := 1; i <= cycles; i++ {
 				if shape.ready != nil {
-					shape.ready(t, h, i, prev)
+					shape.ready(t, h, facts, i, prev)
 				}
 				if err := h.DisablePlugin(detPluginID, "re-arm oracle"); err != nil {
 					t.Fatalf("cycle %d: DisablePlugin: %v", i, err)
 				}
+				// THE ANCHOR IS READ BEFORE THE ENABLE (P2-a holds the order):
+				// the next cycle's wait compares the live epoch against this
+				// value, and the enable starts its loop on another goroutine,
+				// which attaches in under a millisecond — an anchor read AFTER
+				// the enable could already hold the attach it awaits, and the
+				// wait would be unsatisfiable at any budget. Between the
+				// disable and the enable the epoch is stable: the disable took
+				// the process away, and only a loop's attach moves it.
+				prev = h.SpawnEpoch(detPluginID)
 				// NO settle: the re-arm lands while the old loop has not
 				// observed the death of the process the disable just killed.
-				if err := h.EnablePlugin(detPluginID); err != nil {
+				if err := enablePluginLabelled(facts.label, h, detPluginID); err != nil {
 					t.Fatalf("cycle %d: EnablePlugin at once after the disable: %v", i, err)
 				}
-				prev = h.SpawnEpoch(detPluginID)
 			}
 			t.Logf("%d disable/enable cycles with no settle took %s", cycles, time.Since(began).Round(time.Millisecond))
 			if shape.gated {
@@ -204,14 +251,14 @@ func TestDetectorRearmDisableEnableAtOnceIsNotACrash(t *testing.T) {
 				}
 			}
 
-			loops := settleAfterCycles(t, h, base+1)
+			loops := settleLoops(t, h, facts.label)
 			crashed, restarted, opened := crashRecords(sink)
 			consec, consecTO := streak(p)
 			e1 := h.SpawnEpoch(detPluginID)
 			st := h.Statuses()[0]
 
-			if loops != base+1 {
-				t.Errorf("supervise loops for the plugin after the cycles: %d, want exactly %d (baseline %d + 1): a stale loop survived the re-arm", loops, base+1, base)
+			if loops != 1 {
+				t.Errorf("supervise loops for the plugin after the cycles: %d, want exactly 1: a stale loop survived the re-arm, or this host's loop began outside the subtest's label", loops)
 			}
 			if crashed != 0 || opened != 0 {
 				t.Errorf("crash records for %d deliberate stops: plugin.crashed=%d plugin.circuit_open=%d, want 0 and 0", cycles, crashed, opened)
@@ -243,10 +290,10 @@ func TestDetectorRearmDisableEnableAtOnceIsNotACrash(t *testing.T) {
 // P3: a real crash — the current process killed by the pid the host
 // started it with — is still a crash: exactly one plugin.crashed row,
 // exactly one plugin.restarted row, one restart counted, one new spawn,
-// still one loop, and the respawned process serves. Twice: from a steady
-// start, and right after a re-arm (the death of the process the disable
-// ended counted nothing; the death of the process the enable armed counts
-// once).
+// still one loop (this subtest's own, by its label), and the respawned
+// process serves. Twice: from a steady start, and right after a re-arm
+// (the death of the process the disable ended counted nothing; the death
+// of the process the enable armed counts once).
 func TestDetectorRearmRealCrashOfTheCurrentProcessIsStillACrash(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -257,9 +304,9 @@ func TestDetectorRearmRealCrashOfTheCurrentProcessIsStillACrash(t *testing.T) {
 		{name: "right after a re-arm", rearm: true, cycles: 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			base := superviseFrames()
+			label := t.Name() // this subtest's loops carry its label: the count is its own
 			sink := &auditSink{}
-			h := startDetectorHost(t, "ok", nil, func(o *Options) { o.Backoff = 20 * time.Millisecond }, sink, false)
+			h := startDetectorHostLabelled(label, t, "ok", nil, func(o *Options) { o.Backoff = 20 * time.Millisecond }, sink, false)
 			waitRunning(t, h)
 			p := h.find(detPluginID)
 			sink.enforceOrder(p) // the crash rows below must precede the state they publish
@@ -267,12 +314,12 @@ func TestDetectorRearmRealCrashOfTheCurrentProcessIsStillACrash(t *testing.T) {
 				if err := h.DisablePlugin(detPluginID, "re-arm oracle"); err != nil {
 					t.Fatalf("cycle %d: DisablePlugin: %v", i, err)
 				}
-				if err := h.EnablePlugin(detPluginID); err != nil {
+				if err := enablePluginLabelled(label, h, detPluginID); err != nil {
 					t.Fatalf("cycle %d: EnablePlugin: %v", i, err)
 				}
 			}
-			if loops := settleAfterCycles(t, h, base+1); loops != base+1 {
-				t.Fatalf("supervise loops before the crash: %d, want %d", loops, base+1)
+			if loops := settleLoops(t, h, label); loops != 1 {
+				t.Fatalf("supervise loops before the crash: %d, want 1", loops)
 			}
 			e0 := h.SpawnEpoch(detPluginID)
 			if c, r, _ := crashRecords(sink); c != 0 || r != 0 {
@@ -292,8 +339,8 @@ func TestDetectorRearmRealCrashOfTheCurrentProcessIsStillACrash(t *testing.T) {
 			waitRunning(t, h)
 			// The restart row follows the Running transition on the supervise
 			// goroutine; the loop count settles with it.
-			if loops := settleAfterCycles(t, h, base+1); loops != base+1 {
-				t.Errorf("supervise loops after the crash: %d, want exactly %d", loops, base+1)
+			if loops := settleLoops(t, h, label); loops != 1 {
+				t.Errorf("supervise loops after the crash: %d, want exactly 1", loops)
 			}
 
 			crashed, restarted, opened := crashRecords(sink)

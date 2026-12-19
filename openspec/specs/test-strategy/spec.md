@@ -191,6 +191,23 @@ literal-IP guards (`fix-test-mechanics-batch-6`).
   before job enqueue so authorized RBAC legs never open outbound
   sockets), and in-test guards pin both classes
 
+#### Scenario: A parallel test's helper writes a shared counter
+- **WHEN** a helper that tests marked `t.Parallel()` all reach (a seed
+  of test rows numbering its ids from a package-level counter) writes
+  that counter with a plain increment
+- **THEN** the counter is made race-free instead — an atomic, or a
+  value each test owns — and the ids stay unique within one database;
+  the package's focused run under `-race` is green with the parallel
+  tests concurrent; a static read of the package's test files holds the
+  rule (a package-level variable the helper writes is written through
+  `sync/atomic`, or the helper writes none), so the plain increment
+  restored reds that read on every run, naming the statement; under
+  the detector the same mutant reds only when two increments land
+  within each other's next few sync operations — its count is
+  recorded in the change, a red under repetition being evidence,
+  never the oracle (`fix-test-mechanics-batch-9`, `internal/ingest`,
+  `seedDefect`)
+
 ### Requirement: No oracle waits on a transient state
 
 A test SHALL wait for a stable fact (a row's value, a pass's state, a
@@ -294,6 +311,59 @@ ledgered, not swept.
   held a chunk before the floor, the gate removed reds naming the
   staged offset and the gate kept is green
   (`fix-test-mechanics-batch-8`, `cmd/testorama/tus_e2e_test.go`)
+
+#### Scenario: A wait's anchor is read before the act that produces the fact
+- **WHEN** a test polls for a fact an upcoming call produces (a re-armed
+  plugin's attach, read as the spawn epoch moving past an anchor) and
+  reads the anchor after that call has returned
+- **THEN** the anchor is read before the call instead: a goroutine the
+  call started may land the fact before the test's own read, and an
+  anchor that already holds the fact it awaits makes the wait
+  unsatisfiable at any budget; a static read of the test holds the
+  order (the anchor's assignment precedes the call in the loop's
+  statement order), so the anchor read moved back after the call reds
+  naming the order; under the forced interleaving (the fact made to
+  land before the read) the moved anchor reds on every run and the
+  cure is green; the wait's budget is not the defect and is not
+  widened — it states its measured time and what it proves (law L3);
+  and a timeout dumps the host's state before failing, so the
+  anchor's signature (the fact landed, the anchor equal to the live
+  value) is told from a slow spawn (the fact not yet landed, a spawn
+  on a stack) and from a lost spawn (no process, no spawn on any
+  stack) by evidence (`fix-test-mechanics-batch-9`, `internal/plugin`,
+  `TestDetectorRearmDisableEnableAtOnceIsNotACrash`)
+
+#### Scenario: A count of what the test's own act started reads its own live frames
+- **WHEN** a test counts what its own act started (the supervise loops of
+  the host a subtest starts) against a baseline of the whole process read
+  before the act
+- **THEN** the count is bound to the live frames of THIS subtest's host
+  instead: the loops it began carry its mark (a goroutine label set around
+  the two calls that begin a loop), and the count reads the labelled
+  goroutine profile, so a frame of another owner — dying or alive, of a
+  previous subtest, a previous test or a parallel test's host — is
+  invisible by construction and no baseline is read; a stale loop of this
+  host stays counted (the law's oracle); the cell proves its mechanics
+  first (a labelled loop is seen, an unlabelled one is not), so a
+  mechanics drift reads as its own red; the mutant — the process-wide
+  baseline restored — reds under the hold (a foreign supervise frame held
+  alive through the first read and released before the second), naming
+  the frame (`fix-test-mechanics-batch-9`, `internal/plugin`,
+  `TestDetectorRearmDisableEnableAtOnceIsNotACrash`)
+
+#### Scenario: The drain's registration is held by a static read
+- **WHEN** an environment's drain is registered by its constructors
+  (the three that open a database and build the lane's service) and a
+  hold's report depends on the detector's own edges
+- **THEN** a static read of the constructors' files holds each
+  registration: exactly one call to the package function, in a cleanup
+  registered after the database's close (so it runs before it); one
+  registration removed, the cleanup moved ahead of the close, a
+  second registration, or a method or a renamed copy in its place
+  reds the read, naming the constructor and its file; a constructor
+  or a file gone reds it by name, never a silent pass
+  (`fix-test-mechanics-batch-9`, `internal/triage`,
+  `drainRetriageLanes`)
 
 ### Requirement: Every timing bound states its margin and what it proves
 

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/model"
@@ -25,19 +26,28 @@ func mkResult(name, historyID, status string) FileInput {
 		historyID, historyID, historyID, status))}
 }
 
+// seedSeq numbers the defect ids seedDefect inserts, so that two seeds of
+// one (state, level, fail) tuple in ONE database never share an id. An
+// atomic (fix-test-mechanics-batch-9, item 1): three of the tests that
+// reach seedDefect are t.Parallel() and each writes this counter, and a
+// plain increment was a data race between them under -race (CI read it
+// once, on #33). The TYPE is atomic, so no helper can write or read it
+// plainly; the static read seed_seq_pin_test.go holds seedDefect to it.
+// Nothing needs the ids unique across databases: every parallel test
+// owns its own.
+var seedSeq atomic.Int64
+
 // seedDefect inserts one defect in the given state and links it to the
 // run's fail #failIdx (ordered by seq): level 0 = case-level link
 // (defect_links), level 1 = result-level occurrence
 // (defect_occurrences). State "" defaults to open (new).
-var seedSeq int
-
 func seedDefect(t *testing.T, s *Service, project, testRunID, state string, level, failIdx int) string {
 	t.Helper()
 	if state == "" {
 		state = "new"
 	}
-	seedSeq++
-	defectID := fmt.Sprintf("defect-%d-%s-%d-%d", seedSeq, state, level, failIdx)
+	seq := seedSeq.Add(1)
+	defectID := fmt.Sprintf("defect-%d-%s-%d-%d", seq, state, level, failIdx)
 	ctx := context.Background()
 	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
 		`INSERT INTO defects (id, project_id, title, state, category, created_by, created_at, updated_at, occurrences)
