@@ -407,8 +407,18 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	pol := s.oidc.Config().Provisioning
 	if !pol.Admits(ident.Claims) {
 		// THE REQUIRED-CLAIM GATE (design §7): an unauthorized subject
-		// never creates, binds or mints, and learns nothing.
-		s.log.Info("oidc sign-in refused: the required claim is not held", "sub", ident.Sub, "claim", pol.RolesClaim)
+		// never creates, binds or mints, and learns nothing — the row and
+		// the slug are one shape with every refusal, and the server log
+		// names the cause: a subject that does not hold the value, or — when
+		// the gate is CLOSED (fix-oidc-gate-keeps-on: a value or claim name
+		// past its shape at a policy built without the validation) — a
+		// configuration that did not validate, which the boot line names
+		// too (an administrator is not sent to the issuer's groups for it).
+		if pol.GateClosed {
+			s.log.Info("oidc sign-in refused: the required-claim gate is closed (the configuration did not validate)", "sub", ident.Sub, "claim", pol.RolesClaim)
+		} else {
+			s.log.Info("oidc sign-in refused: the required claim is not held", "sub", ident.Sub, "claim", pol.RolesClaim)
+		}
 		fail(r.Context(), "no-account")
 		return
 	}

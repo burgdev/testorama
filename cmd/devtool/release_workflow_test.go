@@ -381,7 +381,8 @@ func TestReleaseWorkflowPublishJob(t *testing.T) {
 		t.Fatalf("%s: the publish does not read %s: %q", releaseWorkflowPath, notesFile, run)
 	}
 	for _, s := range steps {
-		if run, _ := s["run"].(string); strings.Contains(run, "> release-notes.md") || strings.Contains(run, "--release-notes release-notes.md") {
+		run, _ := s["run"].(string)
+		if strings.Contains(strings.ReplaceAll(run, notesFile, ""), "release-notes.md") {
 			t.Fatalf("%s: a step names release-notes.md inside the checkout (goreleaser refuses a dirty tree): %q", releaseWorkflowPath, run)
 		}
 	}

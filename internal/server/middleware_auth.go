@@ -168,13 +168,17 @@ func (s *Server) initAuth() {
 		// never parsed on the sign-in path — and carried on the provider
 		// the callback already reaches through s.oidc. The boot validation
 		// (config.validateOIDCProvisioning) refuses a malformed map before
-		// any server is built; an embedder that skipped it gets every
-		// provision OFF, loudly — never a half-read map.
+		// any server is built; an embedder that skipped it gets PROVISIONING
+		// off, loudly — never a half-read map — and the required-claim gate's
+		// own verdict beside it (fix-oidc-gate-keeps-on: a restriction is
+		// never switched off by another key's fault).
 		prov, perr := auth.BuildOIDCProvisioning(s.cfg.OIDCAutoCreateUsers, s.cfg.OIDCRolesClaim,
 			s.cfg.OIDCOrgRoleMap, s.cfg.OIDCDefaultRole, s.cfg.OIDCRequireClaim, s.cfg.OIDCTakeoverExisting)
 		if perr != nil {
-			s.log.Error("oidc provisioning: the configuration did not validate — every provision is OFF", "err", perr.Error())
-			prov = auth.OIDCProvisioning{}
+			// The builder's FALLBACK is mounted as returned: provisioning is
+			// off, and the gate keeps its own verdict (on, closed or off).
+			s.log.Error("oidc provisioning: the configuration did not validate — provisioning is OFF",
+				"gate", prov.GateState(), "require_claim", prov.RequireClaim, "err", perr.Error())
 		}
 		// The flow state lives in the database (openspec
 		// add-oidc-state-store): the store is built over the same pepper
@@ -193,13 +197,17 @@ func (s *Server) initAuth() {
 			Provisioning:              prov,
 			Log:                       s.log,
 		}, auth.NewOIDCStateStore(s.db, pepper))
+		// The gate's state rides the boot line at EVERY boot
+		// (fix-oidc-gate-keeps-on): under a well-formed map no error line
+		// fires, so a CLOSED gate — a value or claim name past its shape at
+		// a policy built without the validation — is named nowhere else.
 		s.log.Info("oidc login active",
 			"issuer", s.cfg.OIDCIssuerURL, "client", s.cfg.OIDCClientID,
 			"state_store", "database", "verifier", "sealed",
 			"allow_missing_email_verified", s.cfg.OIDCAllowMissingEmailVerified,
 			"auto_create_users", prov.AutoCreate, "roles_claim", prov.RolesClaim,
 			"role_map_entries", len(prov.Roles), "default_role", prov.EffectiveDefaultRole(),
-			"require_claim", prov.RequireClaim, "takeover_existing", prov.TakeoverExisting)
+			"require_claim", prov.RequireClaim, "require_claim_gate", prov.GateState(), "takeover_existing", prov.TakeoverExisting)
 		if prov.SyncOn() {
 			// The operator's one warning, at every boot (design §6): the
 			// map's reach — the accounts the creation made at once, every

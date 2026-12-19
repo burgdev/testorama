@@ -214,7 +214,9 @@ administrator's decisions safe:
   Zitadel action — and, with the action script below, a user left with
   no role at all: it sends no claim), no role moves and one
   `user.oidc.role.absent` row names it; only an explicitly empty list gives the
-  default role. Gate such users with `oidc_require_claim`.
+  default role. Gate such users with `oidc_require_claim` — a restriction
+  that stands on its own: it never depends on the role map, and only
+  unsetting the key turns it off.
 
 The map never writes the instance-admin flag, never lifts a suspended
 membership, never demotes the organization's last owner (that sign-in

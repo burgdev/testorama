@@ -4,9 +4,12 @@ package auth
 // add-oidc-jit-provisioning, design §10): the map's parse and its
 // error table, P8 (first match and glob), P9 (the claim's shapes), P24's
 // policy half (absent is not empty), the required-claim gate's reading,
-// P2's unit half (the login handle) and D7 (the display name's cut).
+// P2's unit half (the login handle) and D7 (the display name's cut); and
+// fix-oidc-gate-keeps-on's G4: the gate's verdict by its own two keys at
+// every policy the builder makes (design §3, §4).
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -171,8 +174,24 @@ func TestOIDCProvisioningDerive(t *testing.T) {
 		pol.RequireClaim != "testorama-users" || !pol.TakeoverExisting {
 		t.Fatalf("BuildOIDCProvisioning = %+v, %v", pol, err)
 	}
-	if _, err := BuildOIDCProvisioning(true, "groups", "team-dev=superuser", "", "", false); err == nil || !strings.Contains(err.Error(), "superuser") {
+	// The map's error: the FALLBACK policy beside the error naming the
+	// entry (fix-oidc-gate-keeps-on, design §3) — provisioning off, and
+	// the gate's own verdict kept: OFF with no value, ON with one.
+	pol, err = BuildOIDCProvisioning(true, "groups", "team-dev=superuser", "developer", "", true)
+	if err == nil || !strings.Contains(err.Error(), "superuser") {
 		t.Fatalf("a malformed map must fail the build naming the entry: %v", err)
+	}
+	if pol.AutoCreate || pol.SyncOn() || pol.TakeoverExisting || pol.DefaultRole != "" ||
+		pol.RolesClaim != "groups" || pol.RequireClaim != "" || pol.GateState() != "off" {
+		t.Fatalf("the fallback = %+v, want provisioning off and the gate off (the claim kept)", pol)
+	}
+	pol, err = BuildOIDCProvisioning(true, "groups", "team-dev=superuser", "developer", "testorama-users", true)
+	if err == nil || pol.AutoCreate || pol.SyncOn() || pol.TakeoverExisting || pol.GateState() != "on" ||
+		pol.RequireClaim != "testorama-users" || pol.RolesClaim != "groups" {
+		t.Fatalf("the fallback with a value = %+v, %v, want provisioning off and the gate on", pol, err)
+	}
+	if !pol.Admits(map[string]any{"groups": []any{"testorama-users"}}) || pol.Admits(map[string]any{"groups": []any{"team-a-dev"}}) {
+		t.Fatal("the fallback's gate must gate by the exact value")
 	}
 }
 
@@ -194,6 +213,111 @@ func TestOIDCProvisioningAdmits(t *testing.T) {
 	if !p.Admits(map[string]any{"groups": []any{"team-a-dev", "testorama-users"}}) || !p.Admits(map[string]any{"groups": "x testorama-users"}) {
 		t.Fatal("a list carrying the exact value admits")
 	}
+	// The closed verdict (fix-oidc-gate-keeps-on): the builder's alone. The
+	// zero value keeps admitting everyone (the gate off, the configured
+	// default); a closed gate refuses even the holder.
+	zero := OIDCProvisioning{}
+	if zero.GateState() != "off" || !zero.Admits(map[string]any{}) {
+		t.Fatalf("the zero value = %s, want the gate off and everyone admitted", zero.GateState())
+	}
+	p.GateClosed = true
+	if p.GateState() != "closed" || p.Admits(map[string]any{"groups": []any{"testorama-users"}}) {
+		t.Fatal("a closed gate refuses every sign-in, the holder included")
+	}
+}
+
+// TestOIDCProvisioningGateVerdict is fix-oidc-gate-keeps-on's G4 (design
+// §4): the gate's verdict is decided by its own two keys ALONE at every
+// policy BuildOIDCProvisioning makes — under an unset, a well-formed and
+// a malformed map alike — read on both keys trimmed at their edges. OFF
+// admits everyone, whatever the claim name; ON gates by the exact value;
+// CLOSED (a value or claim name failing the boot's shape) refuses
+// everyone, each row reading GateState beside its verdict, and a subject
+// holding the RAW value exactly — admitted by a literal read — refused
+// too. Under the malformed map the same verdict rides the fallback.
+func TestOIDCProvisioningGateVerdict(t *testing.T) {
+	const (
+		mapOff       = ""
+		mapGood      = "team-*-dev=developer"
+		mapMalformed = "team-dev=superuser"
+	)
+	rows := []struct {
+		name, claim, value string
+		state              string
+	}{
+		{"off: the value unset, the claim set", "groups", "", "off"},
+		{"off: the value unset, the claim unset", "", "", "off"},
+		{"off: the value unset, the claim malformed", "the groups", "", "off"},
+		{"on", "groups", "testorama-users", "on"},
+		{"on: both keys padded read trimmed", " groups ", " testorama-users ", "on"},
+		{"closed: a glob", "groups", "team-*-users", "closed"},
+		{"closed: a control character", "groups", "team-\x01users", "closed"},
+		{"closed: a value over 256 characters", "groups", strings.Repeat("a", 257), "closed"},
+		{"closed: the claim name unset", "", "testorama-users", "closed"},
+		{"closed: the claim name over 128 characters", strings.Repeat("g", 129), "testorama-users", "closed"},
+		{"closed: the claim name with a space", "the groups", "testorama-users", "closed"},
+	}
+	for _, m := range []string{mapOff, mapGood, mapMalformed} {
+		for _, r := range rows {
+			pol, err := BuildOIDCProvisioning(true, r.claim, m, "", r.value, true)
+			label := fmt.Sprintf("[%s | map %q]", r.name, m)
+			if got := pol.GateState(); got != r.state {
+				t.Fatalf("%s GateState = %q, want %q (%+v)", label, got, r.state, pol)
+			}
+			claim, value := strings.TrimSpace(r.claim), strings.TrimSpace(r.value)
+			if r.state == "off" {
+				value = ""
+			}
+			if pol.RolesClaim != claim || pol.RequireClaim != value || pol.GateClosed != (r.state == "closed") {
+				t.Fatalf("%s keys = %q/%q closed=%v, want %q/%q closed=%v", label, pol.RolesClaim, pol.RequireClaim, pol.GateClosed, claim, value, r.state == "closed")
+			}
+			// THE MAP'S VERDICT IS ITS OWN: the map parses or it does not, and
+			// provisioning follows it whatever the gate decided.
+			wantErr := m == mapMalformed
+			if (err != nil) != wantErr {
+				t.Fatalf("%s err = %v, wantErr %v", label, err, wantErr)
+			}
+			if wantErr {
+				if pol.AutoCreate || pol.SyncOn() || pol.TakeoverExisting {
+					t.Fatalf("%s the fallback keeps a provision: %+v", label, pol)
+				}
+			} else if !pol.AutoCreate || !pol.TakeoverExisting || pol.SyncOn() != (m != mapOff && claim != "") || len(pol.Roles) != mapLen(t, m) {
+				t.Fatalf("%s provisioning = %+v, want as configured", label, pol)
+			}
+			switch r.state {
+			case "off":
+				for _, claims := range []map[string]any{{}, {"groups": nil}, {"groups": []any{"x"}}, {"groups": []any{"testorama-users"}}} {
+					if !pol.Admits(claims) {
+						t.Fatalf("%s the gate off refused %v", label, claims)
+					}
+				}
+			case "on":
+				if !pol.Admits(map[string]any{"groups": []any{"team-a-dev", "testorama-users"}}) || pol.Admits(map[string]any{}) ||
+					pol.Admits(map[string]any{"groups": nil}) || pol.Admits(map[string]any{"groups": []any{"team-a-dev"}}) || pol.Admits(map[string]any{"groups": "Testorama-Users"}) {
+					t.Fatalf("%s the gate on must admit by the exact value alone: %+v", label, pol)
+				}
+			case "closed":
+				// Everyone — the glob's match, and the subject holding the RAW value
+				// EXACTLY, which today's literal read (`v == p.RequireClaim`)
+				// ADMITS: that is the difference the closed verdict makes on the
+				// well-formed path.
+				for _, claims := range []map[string]any{{}, {"groups": nil}, {"groups": []any{"team-a-users"}}, {"groups": []any{value}}} {
+					if pol.Admits(claims) {
+						t.Fatalf("%s the closed gate admitted %v", label, claims)
+					}
+				}
+			}
+		}
+	}
+}
+
+// mapLen is a test map's entry count (0 for the unset map).
+func mapLen(t *testing.T, m string) int {
+	t.Helper()
+	if m == "" {
+		return 0
+	}
+	return len(mustParseMap(t, m))
 }
 
 // TestOIDCLoginHandle is P2's unit half: preferred_username lowercased
