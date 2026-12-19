@@ -87,7 +87,10 @@
  *   M9 the document.open wrap removed → the window-open form opens; M9b
  *      the wrap keyed on every call → document.open() returns null in the
  *      window to the mount's own document; M9c the wrap keyed on three
- *      exactly → the four-argument call opens.
+ *      exactly → the four-argument call opens; M9d the wrap keyed on two or
+ *      more → document.open('', 'replace') returns null in that window —
+ *      the two-argument classic form, a shape no standing leg called
+ *      (fix-test-mechanics-batch-9, PR #31's review §F).
  *
  * THE FIXTURES of this file (idempotent by external_ref — the audit-cells
  * pills fixture's precedent — never by seed-journey.sh and never in demo; a
@@ -838,6 +841,26 @@ test("guard-reads-what-the-call-names: a same-origin window.open and a three-arg
   ).toBeVisible({ timeout: 15_000 })
   const witnessed = await mountPage!.evaluate(() => document.open('https://trace.playwright.dev/', '_blank', '') === null)
   expect(witnessed, 'P12: THE WITNESS — a three-argument document.open to the host returns null in the window (the guard boots there)').toBe(true)
+  // P12 — THE TWO-ARGUMENT CLASSIC FORM (fix-test-mechanics-batch-9, M9d the
+  // wrap keyed on two or more): `document.open('', 'replace')` is the
+  // browser's own call to reopen a document for writing — two arguments, an
+  // empty first argument. The standing legs call document.open with no
+  // argument or with three or four, so a wrap keyed on `>= 2` survived every
+  // one of them: it mis-reads only this shape, whose empty first argument
+  // `refused` answers true. The RETURN is read (a write alone opens a loaded
+  // document natively): the document comes back, never null; no window opens,
+  // no request leaves the instance's origin.
+  const pagesAtTwo = context.pages().length
+  const classicTwo = await mountPage!.evaluate(() => {
+    const handed = document.open('', 'replace')
+    const isDocument = handed !== null && typeof handed === 'object' && handed === document
+    document.write('<i id="tor-p12-two">written by the two-argument form</i>')
+    document.close()
+    return { isDocument, wrote: document.getElementById('tor-p12-two') !== null }
+  })
+  expect(classicTwo, "P12: document.open('', 'replace') — the classic form with two arguments — hands the document back and a write lands (the browser's own; a wrap keyed on two or more answers null)").toEqual({ isDocument: true, wrote: true })
+  expect(context.pages().length, 'P12 (two arguments): no window opened').toBe(pagesAtTwo)
+  expect(counter.left, "P12 (two arguments): no request left the instance's origin").toEqual([])
   const classic = await mountPage!.evaluate(() => {
     const handed = document.open()
     const isDocument = handed !== null && typeof handed === 'object' && handed === document

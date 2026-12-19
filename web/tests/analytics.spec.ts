@@ -143,9 +143,30 @@ it('satisfies the exported Analytics interface', async () => {
 // stay green HERE: the shape's own guard is registered ahead (main.ts's
 // order: the guards first, the subscription last) and ends the navigation
 // before a guard-shaped subscriber runs.
+//
+// THE SIXTH CELL (openspec fix-test-mechanics-batch-9, item 3): the five
+// standing shapes tell afterEach from beforeEach ALONE. Measured on
+// vue-router 4.6.5: `navigate` runs the phases leave → beforeEach →
+// beforeRouteUpdate → beforeEnter → beforeRouteEnter → beforeResolve, each
+// closed by its cancelled-navigation check, never between a phase's guards —
+// so a navigation cancelled while held in a beforeEach guard never REACHES a
+// beforeResolve guard, and a subscription wired to beforeResolve through a
+// wrapper that hands the route alone (`r.beforeResolve((to) =>
+// pageViewRoute(to))`) is green on all five (and on P1: its hold is a
+// beforeEach guard too). The raw wirings hang every navigation (a
+// three-parameter guard is next-style to the router: its return is ignored
+// and it never calls next) — a red by timeout, a dead app at the first
+// navigation; recorded, not pinned. THE SIXTH SHAPE: the hold sits in a
+// beforeResolve guard registered AFTER the subscription (the deferred
+// action's guard, useDeferredAction's install, is registered per mounted
+// component — after the subscription — so the order is real): such a
+// subscription runs for b BEFORE the hold and counts it though cancelled
+// (`b, c`: M3-a, the mis-wiring the standing cells cannot see); afterEach
+// counts c alone. The law's own M1 (the failure check removed) reads `b, c`
+// here too and M2 (inverted) `b`.
 describe('pageViewRoute as the afterEach subscription: a page view for a navigation that completed, and for no other', () => {
-  /** a fresh router with the production subscription; `sent` = the route names the shim sent, in order */
-  async function shapedRouter(guard?: (r: Router) => void): Promise<{ router: Router; sent: string[] }> {
+  /** a fresh router with the production subscription; `guard` is registered before it (main.ts's order), `after` after it; `sent` = the route names the shim sent, in order */
+  async function shapedRouter(guard?: (r: Router) => void, after?: (r: Router) => void): Promise<{ router: Router; sent: string[] }> {
     const sent: string[] = []
     window.umami = {
       track: (x) => {
@@ -159,6 +180,7 @@ describe('pageViewRoute as the afterEach subscription: a page view for a navigat
     const router = createRouter({ history: createMemoryHistory(), routes: table })
     guard?.(router)
     router.afterEach(pageViewRoute) // main.ts's line, verbatim
+    after?.(router)
     return { router, sent }
   }
 
@@ -206,6 +228,32 @@ describe('pageViewRoute as the afterEach subscription: a page view for a navigat
     const failure = await router.push('/a')
     expect(isNavigationFailure(failure, NavigationFailureType.duplicated), 'the mechanics: the second a settled as duplicated').toBe(true)
     expect(sent).toEqual(['a'])
+  })
+
+  it('P2 superseded in a later guard: a navigation a later one supersedes while held in a beforeResolve guard registered AFTER the subscription counts none (→ c alone)', async () => {
+    // THE SIXTH CELL (fix-test-mechanics-batch-9, item 3): the standing superseded
+    // cell holds b in a beforeEach guard — a phase a cancelled navigation never
+    // leaves — so it cannot see a beforeResolve subscription; here the hold is a
+    // beforeResolve guard registered after the subscription, which therefore runs
+    // for b before the hold: under that mis-wiring b is counted though cancelled.
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { router, sent } = await shapedRouter(undefined, (r) => {
+      r.beforeResolve(async (to) => {
+        if (to.name === 'b') await hold
+        return true
+      })
+    })
+    const pending = router.push('/b') // held inside the later beforeResolve guard
+    await flushPromises()
+    await router.push('/c') // supersedes b
+    release() // the hold lets b settle — as cancelled
+    const failure = await pending
+    expect(isNavigationFailure(failure, NavigationFailureType.cancelled), 'the mechanics: b settled as cancelled').toBe(true)
+    expect(router.currentRoute.value.name, 'the mechanics: c is the route').toBe('c')
+    expect(sent).toEqual(['c'])
   })
 
   it('P2 redirected: a navigation a guard redirects counts once, for the route it landed on (y → z: a, z)', async () => {
