@@ -774,3 +774,167 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 	}
 	return strings.TrimSpace(string(out))
 }
+
+// THE REFRESH PULL REQUEST'S CYCLE (openspec fix-docs-screenshots-pr-cycle):
+// the first live cycle found the step editing a MERGED pull request (the
+// branch lookup finds it by head) and failing the job over the repository
+// setting that forbids Actions to create one. Its mutants (each applied,
+// red, restored):
+//
+//	M13 `--state open` dropped from the step's lookup → the static pin reds
+//	    and the merged-only scenario edits instead of creating;
+//	M14 the refusal match dropped (any create failure fails, or none does)
+//	    → the static pin reds and the refused scenario exits non-zero;
+//	M15 the refused branch exits non-zero → the refused scenario reds;
+//	M16 any other create failure swallowed → the other-failure scenario reds;
+//	M17 `--state open` dropped from the verdict's or the annotation's
+//	    lookup → the static pin reds.
+const (
+	prStepName      = "Open or update the one refresh pull request"
+	verdictStepName = "Publish the verdict as a check run"
+	annotateName    = "A red capture names the kinds on the open pull request"
+	refusedMatch    = "not permitted to create or approve pull requests"
+	refusedLine     = "docs-shots: refresh pushed; the pull request is the master's to open (the setting forbids Actions to create it)"
+)
+
+// workflowStepRun returns the `run: |` script of the named step, dedented.
+func workflowStepRun(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(captureWorkflow)
+	if err != nil {
+		t.Fatalf("the capture workflow is gone: %v", err)
+	}
+	lines := strings.Split(string(raw), "\n")
+	start := -1
+	for i, l := range lines {
+		if strings.TrimSpace(l) == "- name: "+name {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
+		t.Fatalf("the workflow has no step %q", name)
+	}
+	var script []string
+	in := false
+	for _, l := range lines[start+1:] {
+		if strings.HasPrefix(l, "      - ") || strings.HasPrefix(l, "      #") {
+			break
+		}
+		if !in {
+			if strings.TrimSpace(l) == "run: |" {
+				in = true
+			}
+			continue
+		}
+		script = append(script, strings.TrimPrefix(l, "          "))
+	}
+	if len(script) == 0 {
+		t.Fatalf("step %q has no `run: |` script", name)
+	}
+	return strings.Join(script, "\n")
+}
+
+// TestDocsShotsPullRequestLookupsOpenOnly — the three steps that look the
+// refresh pull request up by its head read OPEN pull requests only, and the
+// step that opens or updates it names the setting's refusal.
+func TestDocsShotsPullRequestLookupsOpenOnly(t *testing.T) {
+	for _, name := range []string{prStepName, verdictStepName, annotateName} {
+		script := workflowStepRun(t, name)
+		if !strings.Contains(script, "gh pr list --head docs/screenshots-refresh --state open") {
+			t.Errorf("step %q does not look the refresh pull request up with `gh pr list --head docs/screenshots-refresh --state open` (a merged pull request is found by its branch and must not be)", name)
+		}
+		if strings.Contains(script, "gh pr view docs/screenshots-refresh") {
+			t.Errorf("step %q still looks the pull request up with `gh pr view` by branch (finds a MERGED one)", name)
+		}
+	}
+	script := workflowStepRun(t, prStepName)
+	if !strings.Contains(script, refusedMatch) {
+		t.Errorf("step %q does not match the setting's refusal %q", prStepName, refusedMatch)
+	}
+	if !strings.Contains(script, refusedLine) {
+		t.Errorf("step %q does not print the beat's grep line %q", prStepName, refusedLine)
+	}
+}
+
+// TestDocsShotsPullRequestStepBranches — the step's script AS SHIPPED, run
+// under bash -e -o pipefail with stub `gh` and `node` on the PATH: an open
+// pull request is edited; none open and create allowed creates; none open
+// and create refused by the setting prints the named line and exits 0; any
+// other create failure fails the step. A merged pull request is invisible
+// (the stub's list honours --state).
+func TestDocsShotsPullRequestStepBranches(t *testing.T) {
+	script := workflowStepRun(t, prStepName)
+	bin := t.TempDir()
+	stub := `#!/usr/bin/env bash
+echo "gh $*" >> "$STUB_LOG"
+case "$1 $2" in
+  "pr list")
+    state=""
+    prev=""
+    for a in "$@"; do if [ "$prev" = "--state" ]; then state="$a"; fi; prev="$a"; done
+    case "$STUB_PRS" in
+      open) echo 7 ;;
+      merged-only) if [ "$state" = "open" ]; then :; else echo 5; fi ;;
+      none) : ;;
+    esac ;;
+  "pr view")
+    if [ "$STUB_PRS" != none ]; then echo 5; fi ;;
+  "pr edit") ;;
+  "pr create")
+    case "$STUB_CREATE" in
+      ok) echo https://example.test/pull/9 ;;
+      refused) echo "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)" >&2; exit 1 ;;
+      other) echo "HTTP 502: bad gateway" >&2; exit 1 ;;
+    esac ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(stub), 0o700); err != nil { //nolint:gosec // G306: a scratch stub the test executes
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "node"), []byte("#!/usr/bin/env bash\necho '| kind | state |'\n"), 0o700); err != nil { //nolint:gosec // G306: a scratch stub the test executes
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name, prs, create string
+		wantExit          bool // exit 0
+		want, mustNot     []string
+	}{
+		{"an open pull request is edited", "open", "refused", true, []string{"gh pr edit 7"}, []string{"gh pr create", "docs-shots:"}},
+		{"a merged one is invisible: create, not edit", "merged-only", "ok", true, []string{"gh pr create"}, []string{"gh pr edit"}},
+		{"none open, create allowed: created", "none", "ok", true, []string{"gh pr create"}, []string{"gh pr edit", "docs-shots:"}},
+		{"none open, the setting forbids: the named line, exit 0", "none", "refused", true, []string{"gh pr create", refusedLine}, []string{"gh pr edit"}},
+		{"none open, another create failure: the step fails", "none", "other", false, []string{"gh pr create", "bad gateway"}, []string{"docs-shots:"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			logPath := filepath.Join(dir, "stub.log")
+			cmd := exec.Command("bash", "-e", "-o", "pipefail", "-c", script) //nolint:gosec // G204: bash on the workflow's own step script, with stubs, in a scratch dir; no untrusted input
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(),
+				"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"STUB_LOG="+logPath, "STUB_PRS="+tc.prs, "STUB_CREATE="+tc.create,
+				"RUNNER_TEMP="+dir, "WEB_SHA=0123456789abcdef", "RUN_URL=https://example.test/run", "GH_TOKEN=x")
+			out, err := cmd.CombinedOutput()
+			logged, _ := os.ReadFile(logPath) //nolint:gosec // G304: the scratch log
+			all := string(out) + "\n" + string(logged)
+			if tc.wantExit && err != nil {
+				t.Errorf("the step failed, want exit 0: %v\n%s", err, all)
+			}
+			if !tc.wantExit && err == nil {
+				t.Errorf("the step passed, want a failure\n%s", all)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(all, w) {
+					t.Errorf("missing %q\n%s", w, all)
+				}
+			}
+			for _, w := range tc.mustNot {
+				if strings.Contains(all, w) {
+					t.Errorf("unexpected %q\n%s", w, all)
+				}
+			}
+		})
+	}
+}

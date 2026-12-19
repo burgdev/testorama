@@ -154,10 +154,25 @@ jobs:
             echo 'The verdict is the `docs screenshots capture` check run on this head; the pull-request workflows ignore the refresh paths by design and run nowhere here. Only `docs-site/static/screenshots/` rides this pull request. Merge on the heartbeat; the landing runs the strict docs build on the merged tree.'
           } > "${body}"
           title="Refresh the docs screenshots (web ${WEB_SHA:0:7})"
-          if pr=$(gh pr view docs/screenshots-refresh --json number --jq .number 2>/dev/null) && [ -n "${pr}" ]; then
+          # OPEN pull requests only: a merged refresh is found by its branch
+          # too, and editing it would leave the next capture's commit on no
+          # open pull request.
+          pr=$(gh pr list --head docs/screenshots-refresh --state open --json number --jq '.[0].number // empty')
+          if [ -n "${pr}" ]; then
             gh pr edit "${pr}" --title "${title}" --body-file "${body}"
+          elif ! out=$(gh pr create --base main --head docs/screenshots-refresh --title "${title}" --body-file "${body}" --label type:docs --label INTERNAL 2>&1); then
+            # The repository setting "Allow GitHub Actions to create and
+            # approve pull requests" may be OFF: the capture and the push
+            # succeeded, so the verdict follows them and the opening is the
+            # master's beat's. Any OTHER failure still fails the step.
+            if grep -q 'not permitted to create or approve pull requests' <<< "${out}"; then
+              echo "docs-shots: refresh pushed; the pull request is the master's to open (the setting forbids Actions to create it)"
+              exit 0
+            fi
+            echo "${out}" >&2
+            exit 1
           else
-            gh pr create --base main --head docs/screenshots-refresh --title "${title}" --body-file "${body}" --label type:docs --label INTERNAL
+            echo "${out}"
           fi
       # THE VERDICT: one check run on the head the master reads — the refresh
       # commit's sha when the push landed (never github.sha, which is main's
@@ -181,7 +196,7 @@ jobs:
         run: |
           sha="${REFRESH_SHA}"
           if [ -z "${sha}" ]; then
-            sha=$(gh pr view docs/screenshots-refresh --json headRefOid --jq .headRefOid 2>/dev/null || true)
+            sha=$(gh pr list --head docs/screenshots-refresh --state open --json headRefOid --jq '.[0].headRefOid // empty' 2>/dev/null || true)
           fi
           if [ -z "${sha}" ]; then sha="${MAIN_SHA}"; fi
           if [ "${CAPTURE}" = success ] && [ "${COMMIT}" = success ] && [ "${PR}" = success ]; then conclusion=success; else conclusion=failure; fi
@@ -197,7 +212,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          pr=$(gh pr view docs/screenshots-refresh --json number --jq .number 2>/dev/null || true)
+          pr=$(gh pr list --head docs/screenshots-refresh --state open --json number --jq '.[0].number // empty' 2>/dev/null || true)
           if [ -z "${pr}" ]; then echo "no open refresh pull request to annotate"; exit 0; fi
           red=$(node scripts/docs-screenshots.mjs --red-lines || echo 'the capture wrote no manifest')
           gh pr edit "${pr}" --body "$(printf 'Last capture run: RED — %s\n%s\n\n(the pairs on this branch are the last green capture; do not merge over a newer red)' "${RUN_URL}" "${red}")"
