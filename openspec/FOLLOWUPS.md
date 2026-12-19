@@ -40711,3 +40711,23 @@ create one while the setting is off: a micro (`fix-docs-screenshots-pr-cycle`: t
 none it creates when permitted, else names the master; the hourly beat opens and lands the refresh) or THE OWNER's one-click
 setting (Settings, Actions, General, "Allow GitHub Actions to create and approve pull requests"): both welcome. QUEUED: the docs'
 Copy buttons at 53 by 32 (under the 44-pixel floor). LANES: none running; no change in flight; no pull request open.
+
+## Beat (16:09, Dec 19): THE CAPTURE JOB's PULL-REQUEST CYCLE LANDED (PR #52 `501493e2`: the refresh pull request found open only; a refused create named, not fatal); the second live capture read; THE HOURLY BEAT's STANDING RULE on the refresh
+
+THE MICRO (`fix-docs-screenshots-pr-cycle`): its one review APPROVED (the pins green; the six mutants red; the baseline red on
+`main`'s workflow; the create sitting in an `elif` so the shell's errexit never aborts before the match; the verdict on the pushed
+head, right: the capture and the push did succeed; the sentence's letter in `docs`, not `ci-release`: the lane's note true; four notes:
+the job log echoes each step's script, so the beat's grep for the named line anchors to the line's start after the timestamp; a long
+line in DEVELOPMENT.md to rewrap at the next touch; two harmless); merged with the head pinned; archived. THE SECOND LIVE CAPTURE
+(`50496913552`, on the mobile overflow's merge): 18 of 18 kinds; a new refresh commit pushed under the lease (the branch's head
+replaced); the pull-request step, under the OLD logic, found the standing pull request (then open) and edited it; minutes later the
+first run's rerun pushed its own commit over it (the same web source: the mobile change touched the docs site's CSS, not the product's
+web: the content equivalent) and edited the pull request again: the merged refresh is the runner's rendering of today's web. THE
+HOURLY BEAT's STANDING RULE from now on (the contract the micro wrote): read the capture workflow's latest run on `main`; when its
+log carries the named line (`docs-shots: refresh pushed; the pull request is the master's to open`, matched at the line's start after
+the timestamp, never inside the echoed script) and the refresh branch's head is newer than the last merged refresh and no pull
+request is open for that head: the master opens it (the job's own title and body: `node scripts/docs-screenshots.mjs --pr-body` in a
+scratch checkout of the branch; `type:docs`, `INTERNAL`); a refresh pull request whose check run reads success on its head and
+carries no other run (the ignore) merges under the documented exception. THE OWNER's ALTERNATIVE stands: the repository setting
+"Allow GitHub Actions to create and approve pull requests" lets the job open the pull request itself, and the beat rests. LANES:
+none running; no change in flight; no pull request open; the GLM pool reopens at 20:22:58.

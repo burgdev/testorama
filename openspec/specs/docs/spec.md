@@ -849,7 +849,20 @@ its result as ONE pull request `docs/screenshots-refresh` (labelled
 `type:docs` and `INTERNAL`) that the master lands on the heartbeat —
 never as a commit on `main`: a generated artifact lands through the
 pipeline law's shape like every other change, and the pull request is
-the evidence (the per-kind table, the manifest, the run). THE SCRATCH
+the evidence (the per-kind table, the manifest, the run). THE STANDING PULL REQUEST IS FOUND OPEN
+ONLY: the step that opens or updates it SHALL look for an OPEN pull
+request for the branch, never a merged or closed one (a merged
+refresh is found by its branch too, and editing it leaves the next
+capture's commit on no open pull request); with one open it edits
+it, with none it creates it. When the repository forbids Actions to
+create pull requests, the create is refused with that setting's
+message: the step SHALL then print one line naming the fact (`docs-shots:
+refresh pushed; the pull request is the master's to open (the setting
+forbids Actions to create it)`) and succeed, so the job's verdict
+follows the capture's outcome (success on the pushed head) and the
+master's heartbeat opens the pull request; any OTHER create failure
+still fails the step. The verdict's and the red annotation's lookups
+of the pull request read open ones only, too. THE SCRATCH
 DEMO'S SEED SHALL BE COMPLETE: after it, every kind's entity exists —
 a space with member projects, a dashboard with widgets, a report at
 scale from the deterministic large suite (`examples/demo/tests/large`,
