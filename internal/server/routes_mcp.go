@@ -20,6 +20,15 @@
 //   - RATE: a per-session bucket (the session id once the client carries
 //     one, the client IP before the initialize handshake) — the same
 //     IPRateLimiter discipline as the /metrics scrape and login mounts.
+//
+// SESSIONS LIVE IN THE DATABASE (openspec add-mcp-session-store): the
+// transport's session registry is the mcp_sessions table
+// (mcp.MCPSessionStore, built in routesMCP over this server's database) —
+// any replica serves a session another replica minted, so the hosted MCP
+// endpoint needs no session affinity. The session is READ only inside the
+// transport, after the probe and the bucket above: an unauthenticated or
+// throttled request never reaches the store. A session carries no
+// authority — every request is authenticated from its own credential.
 package server
 
 import (
@@ -52,11 +61,14 @@ import (
 const mcpPerMin = 240
 
 // mcpPlane is the hosted MCP endpoint: the streamable-http transport over
-// the shared tool assembly plus this plane's rate bucket.
+// the shared tool assembly plus this plane's rate bucket, its session
+// registry the database (the store; nil only on a server built without
+// one — the transport then refuses every session).
 type mcpPlane struct {
 	transport http.Handler
 	limiter   *auth.IPRateLimiter
 	perMin    int
+	sessions  *mcpserver.MCPSessionStore
 }
 
 // resolveMCPSessionRatePerMin returns the effective per-session /mcp cap:
@@ -73,10 +85,23 @@ func resolveMCPSessionRatePerMin(opt int) int {
 // tool call, so mount order carries no construction-order hazard).
 func (s *Server) routesMCP(m *http.ServeMux) {
 	perMin := resolveMCPSessionRatePerMin(s.opt.MCPSessionRatePerMin)
+	// ONE TTL for both sweepers: the store's clock and the transport's own
+	// memory sweep read the same Options value (<= 0 = the 30m default). A
+	// server built WITHOUT a database (the mounted-mux drift pins build a
+	// bare Server{}) mounts no store: nil here, and the transport refuses
+	// every session and issues none (the refusing resolver, design §2) with
+	// session_store=none on its boot line — never a panic at the mount.
+	var sessions *mcpserver.MCPSessionStore
+	if s.db != nil {
+		sessions = mcpserver.NewMCPSessionStore(s.db, s.opt.MCPIdleTTL)
+	}
 	s.mcp = &mcpPlane{
-		transport: mcpserver.NewHosted(mcpserver.HostedConfig{Root: s.Handler, Log: s.log}),
-		limiter:   auth.NewIPRateLimiter(perMin),
-		perMin:    perMin,
+		transport: mcpserver.NewHosted(mcpserver.HostedConfig{
+			Root: s.Handler, Log: s.log, IdleTTL: s.opt.MCPIdleTTL, Sessions: sessions,
+		}),
+		limiter:  auth.NewIPRateLimiter(perMin),
+		perMin:   perMin,
+		sessions: sessions,
 	}
 	// Method-explicit patterns: a method-less "/mcp" would collide with
 	// the UI shell's "GET /" catch-all in ServeMux precedence (panic at

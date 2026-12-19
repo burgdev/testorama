@@ -114,8 +114,8 @@ minutes at most; a row no callback consumed is swept by the next start. The
 verifier is sealed at rest with a key derived from `TESTORAMA_KEY_PEPPER`
 and never logged — with more than one replica every replica runs the
 same pepper, already the sessions' law ([Kubernetes](kubernetes.md#replicas)).
-The hosted MCP endpoint still keeps its sessions in memory and needs
-session affinity until its own change lands.
+The hosted MCP endpoint keeps its sessions in the database too, so
+neither needs session affinity at two or more replicas.
 
 ### The Zitadel walkthrough
 

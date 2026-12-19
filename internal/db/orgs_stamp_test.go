@@ -324,6 +324,21 @@ var exemptTables = map[string]bool{
 // carry check-org-scope.sh's `tenancy: global` marker — that lint's
 // concern, not this gate's. Exempt from the STAMP gates only: its Down
 // drops it whole (the up/down cycle test below).
+//
+// add-mcp-session-store: mcp_sessions is the hosted MCP endpoint's
+// transport session — one streamable-http session per row, keyed by the
+// session id's digest, holding only that digest and two timestamps (the
+// created and the last-seen time). GLOBAL by ruling (design §6.4): an
+// operator principal (the admin token, auth mode none) has NO org, so an
+// org_id NOT NULL column could only lie with the default stamp; the row
+// holds no tenant data and no authority (the tenant resolves per request
+// from the credential, with the standing org stamps — the session
+// authenticates nothing); and the org census (DeleteOrg) refuses an org's
+// deletion while any org-stamped row stands, which a thirty-minute
+// transport handle must never do (the credential's own rows already stand
+// in it: when they go, the session is dead on its next request and idles
+// out). Its queries carry the `tenancy: global` marker likewise. Exempt
+// from the STAMP gates only: its Down drops it whole.
 var stampExempt = map[string]bool{
 	"label_values":  true,
 	"result_labels": true,
@@ -333,6 +348,7 @@ var stampExempt = map[string]bool{
 	"traces":   true,
 
 	"oidc_flow_states": true,
+	"mcp_sessions":     true,
 	// The FTS5 tables and their shadows (engine internals with the
 	// vtable's lifetime — DROP TABLE messages_fts drops them with it).
 	"messages_fts":         true,
