@@ -40384,3 +40384,23 @@ with the alpha.3 error), re-run by the reviewer; five mutants red at their pins;
 path in three of them; the harness gains the empty-body leg; `goreleaser check`, actionlint and zizmor clean. QUEUED (the reviewer's
 N1): the "no step names the file in the checkout" pin reads two spellings and misses `./release-notes.md`: a tested tightening in the
 micro queue. THE `go.mod` DRIFT measured (`go mod tidy -diff`: thirty-four lines): still queued as its micro.
+
+## Beat (06:36, Dec 19): THE QUEUE DRAINS: four changes opened under the cap (A14); the micro implemented and pinned; the gate spec's round 1 FIX-FIRST on three small defects (the fail-closed shape itself judged right)
+
+THE OPENINGS (GLM-5.4; `main` green whole on `559ed6a6`): `fix-micro-2026-12-19` (A13: the `go.mod` drift with a pin that runs `go
+mod tidy -diff`; the release pin's tightening from N1; the token removal's restatement on two pages; the four stale docs pins
+shown MOOT by command: no committed gate reads those pages); `fix-test-mechanics-batch-9` (the `seedSeq` race; the plugin timing
+test's two cases with a state dump on timeout; the sixth P2 cell; the static pin on the three drain registrations; the `>=2`
+mis-key pin: its spec being written); `fix-oidc-gate-keeps-on` (the batched confirmation's Q1: the required-group gate stays on when
+only the role map is malformed, a malformed required value CLOSES the gate); `add-oidc-state-store` (the sign-in state in the
+database: a table claimed by delete at the callback, exactly one winner; the hosted MCP's state a sibling; the PKCE verifier at rest
+UNSEALED by the lane's decision, sealing queued for a secret store: the round-1 reviewer judges it against the secrets class law).
+THE MICRO: implemented in one pass, every pin red at baseline then green, its mutants red in copies; pinned at
+`e6327da36868055a2746143ca893d1a67ed44647`; its one review open. THE GATE SPEC's round 1: FIX-FIRST: D1 two pins vacuous against
+their own mutant (the raw value compared literally under today's read); D2 a log-line leg no pin reds; D3 a closed gate under a
+well-formed map would print a healthy-looking boot line while refusing everyone (proven by a probe on the real builder); four folds
+(the zone's three collisions with the state-store change and their order). VERIFIED TRUE: no product boot reaches a changed row of
+the new law (every refusal of the boot's validation walked); the fail-closed shape right for a restriction; the refusal's shape
+today's; no oracle. THE MASTER's RULINGS sent to the author: the fail-closed shape stands; one law at every policy built past the
+validation; both keys trimmed; a value without its claim closed; the zero value admits; the gate's state on the boot line at EVERY
+boot. ONE SLIP owned: a placeholder message of the master's woke an archived agent; cancelled and archived at once, nothing done.
