@@ -40535,3 +40535,29 @@ request the master lands: the spec recommends; the job RED when any shot fails o
 freshness note honest PER SHOT, never fresh while a kind is old or missing; the three drifted selectors re-pinned or their shots
 retired; the seed's refusal message naming the two lawful ways). Both lanes open on GLM-5.4, spec first. QUEUED for the master: the
 demo's 16 GB (a clean reseed in a quiet window, the accumulated uploads being journey runs' leavings: say so in the ledger when done).
+
+## Beat (10:07, Dec 19): THE SIGN-IN STATE's REAL GAP found by its pull request's `ci`, cured by a landing fold; THE BATCH 9 fix round pinned (`aa9970c2`) with all five of the reviewer's mutants red; THE SCREENSHOT PIPELINE's spec written with two findings beyond the brief
+
+THE SIGN-IN STATE (PR #47): its `ci` failed on `TestTenancySchemaGatesSQLite` and `...Postgres`: the schema-discipline gate requires every
+user table to carry the organization stamp unless exempt by construction, and the new global table was in no exemption list (its
+queries' `tenancy: global` marker is `check-org-scope.sh`'s concern, a different gate): THE MASTER RULED the zone widened by the gate's
+own test file; the lane added `oidc_flow_states` to `stampExempt` with its reason in the file's style (written before any principal
+exists, belonging to no organization, claimed by delete, its Down dropping it whole); both tenancy gates PASS on their dialects, the
+whole database family 73 PASS, the org-scope lint PASS; committed as a landing fold named in the message (`0edeaeb5`); the pull
+request reruns. ONE SLIP owned: the master archived the lane's author before its change landed (A7): the agent wakes on a message if
+the checks need it. THE BATCH 9's code review (round 1, `7dbfd25d`): FIX-FIRST on a law the master made its own: A PIN MUST NOT PASS
+A TREE THAT CARRIES THE DEFECT IT NAMES: five pins did (the address-of through a pointer; a dump computed and discarded; a hand-rolled
+poll beside the helper; a phase read taken without its fact, red under the reviewer's forced interleaving; the drain ordered after the
+first `.Close` rather than the database's), each proven by a mutant of the reviewer's own, with five folds; the fix round applied: all
+five mutants red at their cured pins, every earlier mutant still red, the rig still zero of 12, no product byte moved; pinned at
+`aa9970c2`; round 2 open. THE SCREENSHOT PIPELINE's spec (`add-docs-screenshots-ci`): RECOMMENDS shape (b), ONE standing pull request
+opened by the default token (no CI minutes: such a pull request triggers no workflow; its green the job's verdict and the landing's docs
+build; the merge rides a landing train) over a job's commit to `main` (a full battery per refresh, the first CI commit to `main`, past
+the pipeline law); TWO FINDINGS beyond the brief: the seed gap is STRUCTURAL (a fresh `demo-seed.sh` creates no space, no dashboard,
+no large run: four kinds skipped even fresh: a complete deterministic seed proposed; `report-large` from the generated suite rather than
+an imported report) and the freshness date-compare is BROKEN on CI's depth-1 checkout (`git log -1 -- web/src` answers the boundary
+commit's date for any path: a fresh capture would read stale on every deploy: a content address over `git ls-tree` replaces it); the
+shot table becomes data for a browserless pin on the selectors; the three drifted selectors re-pinned (`cases-list`; `builder-editbar`
+plus `builder-settings`; the notifications surface moved to `/preferences/notifications` and renamed); round 1 open. LANES: three
+running (two reviews, the mobile overflow's spec), two authors parked; four changes in flight; the box's disk at 189 GB free (the lanes'
+clones and the demo's 16 GB among it: the reseed queued).
