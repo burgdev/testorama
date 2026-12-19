@@ -40757,3 +40757,27 @@ for all eleven, and the login page's single sign-on sentence the single sign-on 
 pair); `fix-key-create-returns-its-prefix` (the key store's `Create` answering its record without the prefix, the one-line cure the
 key-and-error review queued: a product fix with its pin, not a micro). LANES: four running; four changes in flight; no pull request
 open; the worktree clean and equal to `main`.
+
+## Beat (18:09, Dec 19): THE FIRST REFRESH THROUGH THE MICRO's PATH landed (PR #53 `661191cb`: the job named what the setting forbids, the beat opened the pull request, the merge followed on the check run); THREE SPECS written and in round 1 (the MCP session store; the error copy everywhere; the key's prefix)
+
+THE REFRESH CYCLE, live: the capture job ran on the micro's own merge, captured 18 of 18, pushed a new refresh commit, found no
+open pull request, was refused its create by the repository setting, printed the named line (read at the line's start, the echoed
+script told apart), and published success on the pushed head; THE BEAT opened the refresh pull request by the standing rule
+([PR #53]: one commit, 37 files, the check run green, no other run) and merged it under the exception: the runner's rendering
+refreshed to the tree at `501493e2`. THE MCP SESSION SPEC (`add-mcp-session-store`, design at 389 lines): THE LIBRARY READ and the
+sibling's design corrected: mcp-go v1.10.0 has a public seam (`SessionIdManager` by `WithSessionIdManagerResolver`), the registry is
+in process only because `WithStateful(true)` installs an insecure in-memory manager, and the resolver's documented nil request
+(from the idle sweeper and `CloseSessions`) is the design's hinge: a request-bound manager (mint, read, an unconditional delete)
+and a nil-request bookkeeping manager that deletes NOTHING, so a replica's memory sweep never ends a session live on another
+replica; a global table (operator principals carry no org; the row holds no tenant data and no authority: a digest and two
+timestamps); the id `mcp-session-` plus 32 random bytes; no tombstone and no cap (the limiter is the law); round 1 open on
+GLM-5.4 with the library's contract to be verified in the module cache. THE ERROR-COPY SPEC (`fix-error-copy-by-kind-everywhere`,
+design 233 lines): ONE shape for the eleven hosts, `useErrorCopy(what)`: the host keeps the thrown value and derives the copy
+through the landed `loadFailureCopy`; the three raw-message hosts widened; twelve `what`s; five yields (true and useful copy that
+becomes the generic by-kind copy: each to be judged) and one stand; the login door's sentence for `no-account` with the unverified
+e-mail already its own server slug (the brief's premise corrected: it never lands `no-account`); the journey cell extended to one
+cell per view family (eight; 32 tests); round 1 open. THE KEY-PREFIX SPEC: the one-line cure with three pins (the whole-token and
+the widened-row mutants guarded); the delta under `auth-tenancy` (the mint requirement's home: the master ruled the lane's filing
+right); the admin UI's token row showing a prefix after a mint is a data change with an empty diff under `web/src`: the code review
+alone (A18's letter); round 1 open. LANES: five running (one spec lane: the docs Copy button; three round-1 reviews; none parked
+but two authors); four changes in flight; no pull request open.
