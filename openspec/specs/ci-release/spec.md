@@ -954,7 +954,12 @@ before its upload: the built pages are loaded at the phone widths 412,
 390, 360 and 320, and a page whose document is wider than the screen
 fails the run naming the page, the width and the element at the end of
 the overflow chain, so a page that pans never deploys, as a red build
-never does. The release workflow's `docs` job is unchanged and runs no
+never does. It SHALL run the docs hit-area check in the same place, after the mobile
+check and before the upload (openspec fix-docs-copy-button-floor): every
+Copy button's hit area — and every icon-only button beside one's —
+measures 44 by 44 under a coarse pointer, at the default font size and at
+a root of 14 pixels, and a button under the floor fails the run naming the
+page, the width, the button and the measured hit area. The release workflow's `docs` job is unchanged and runs no
 mobile check: it deploys the tag's build whether or not that commit's
 `docs` run on `main` passed the check — the gap the queue's micro item
 closes.
