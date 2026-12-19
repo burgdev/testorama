@@ -19,13 +19,13 @@ empty diff under `web/src`). The zone map is design §7: `justfile` and `DEVELOP
 
 ## 1. The cure — two CSS edits (design §2)
 
-- [ ] 1.1 `docs-site/src/pages/index.module.css`, `.proofComment`:
+- [x] 1.1 `docs-site/src/pages/index.module.css`, `.proofComment`:
   `white-space: pre` → `pre-wrap`, plus `overflow-wrap: anywhere`; the
   rule's comment says the law in one line (a comment is prose and wraps;
   a command is code and keeps `.proofCode`'s sideways scroll).
   `.proofCode` untouched (`white-space: pre`, `overflow-x: auto`,
   `flex: 1`, `min-width: 0`).
-- [ ] 1.2 `docs-site/src/css/custom.css`: the "no-pan law" block (design
+- [x] 1.2 `docs-site/src/css/custom.css`: the "no-pan law" block (design
   §2.2's three rules verbatim, their comment carrying the law and the
   measurement); nothing else in the file changes; no rule on
   `figure.shot` or its trigger (the site's 720px cap stays), no
@@ -34,7 +34,7 @@ empty diff under `web/src`). The zone map is design §7: `justfile` and `DEVELOP
 
 ## 2. The pin — `scripts/docs-mobile-check.mjs` (design §3)
 
-- [ ] 2.1 The script: judges every load by `scrollWidth ===
+- [x] 2.1 The script: judges every load by `scrollWidth ===
   window.innerWidth === the viewport's width` after `load` and
   `document.fonts.ready`; names the element at the END of the overflow
   chain (design §3.2: `position: fixed` followers and off-canvas parked
@@ -48,41 +48,41 @@ empty diff under `web/src`). The zone map is design §7: `justfile` and `DEVELOP
   every load fits, 1 when any pans (one line per pan, a summary line
   both ways, every load judged), 2 when `build/` is missing (naming
   `just docs build`).
-- [ ] 2.2 The server: without `--base`, the built tree served on a free
+- [x] 2.2 The server: without `--base`, the built tree served on a free
   LOOPBACK port under the site's base URL, torn down on every exit path
   (pid recorded; `ss -ltnp` after the run shows nothing from it); with
   `--base`, nothing started.
-- [ ] 2.3 Playwright resolves from `web/node_modules` (the
+- [x] 2.3 Playwright resolves from `web/node_modules` (the
   `docs-screenshots.mjs` pattern); a missing install prints the remedy
   (`just web install`, then `cd web && pnpm exec playwright install
   chromium`) and exits 2.
 
 ## 3. The wiring (design §4)
 
-- [ ] 3.1 `justfile`: the `docs` dispatcher's `mobile-check` case and
+- [x] 3.1 `justfile`: the `docs` dispatcher's `mobile-check` case and
   its usage line; the recipe `_docs-mobile-check` (the flags through;
   the build-staleness refusal of design §3.5: a `build/` older than
   `docs-site/src` or `docusaurus.config.ts` exits naming `just docs
   build`).
-- [ ] 3.2 `cmd/devtool/delegates.go`: `docsActions` gains
+- [x] 3.2 `cmd/devtool/delegates.go`: `docsActions` gains
   `mobile-check`, the usage line names it; `delegates_test.go`'s
   `TestDocsActions` lists it among the wants.
-- [ ] 3.3 `.github/workflows/docs.yml`, the `docs` job: the three steps
+- [x] 3.3 `.github/workflows/docs.yml`, the `docs` job: the three steps
   of design §4.3 after "Build docs (strict Docusaurus build)", before
   the artifact work; nothing else in the file changes (the sibling change's capture is its own workflow file).
-- [ ] 3.4 `scripts/check-vocabulary.sh`: the pin's allowlist entry (the
+- [x] 3.4 `scripts/check-vocabulary.sh`: the pin's allowlist entry (the
   Playwright class, its path, the browser-start call's text, the
   reason), appended after `scripts/docs-screenshots.mjs`'s entry.
-- [ ] 3.5 The docs: `docs-site/README.md`'s "The mobile check" section;
+- [x] 3.5 The docs: `docs-site/README.md`'s "The mobile check" section;
   `DEVELOPMENT.md`'s one sentence in the docs-deploy paragraph.
 
 ## 4. The pins and the mutants (design §5; the logs under `impl/`)
 
-- [ ] 4.1 G1 — `./devtool docs build` then `just docs mobile-check` on
+- [x] 4.1 G1 — `./devtool docs build` then `just docs mobile-check` on
   the cured build: exit 0, the summary's OK line, and the landing at
   412, 390, 360, 320 reading 412, 390, 360, 320 for all three numbers
   (`impl/g1-mobile-check.log`, the manifest `impl/g1-mobile-check.json`).
-- [ ] 4.2 G2 — the belt's injected A/B with its final text (design
+- [x] 4.2 G2 — the belt's injected A/B with its final text (design
   §2.3, the stable capture of §2.3): sha256-equal captures on the
   five pages of design §1 (`/self-hosting/configuration/`,
   `/guides/js-detectors/`, `/reference/cli/`, `/guides/testruns/`,
@@ -90,12 +90,12 @@ empty diff under `web/src`). The zone map is design §7: `justfile` and `DEVELOP
   `/guides/testruns/` at 1440, light and dark (the column is 823 px
   there: the site's 720 px figure cap binds and nothing at 390 or 360
   can see a figure rule move) (`impl/g2-belt-pair.log`).
-- [ ] 4.3 M1 — `.proofComment` back to `white-space: pre`, rebuilt: the
+- [x] 4.3 M1 — `.proofComment` back to `white-space: pre`, rebuilt: the
   pin reds on `/` at 390 (and 412, 360, 320) naming `span.proofComment`
   and its ancestors; every other page of the default set green; the
   restore sha256-equal to the cured file (`impl/m1-mutant.log`,
   `impl/m1.summary`).
-- [ ] 4.4 M2 — the theme's `pre, table { overflow: auto }` and the
+- [x] 4.4 M2 — the theme's `pre, table { overflow: auto }` and the
   table's `display: block` deleted at load: with the belt the five
   pages of G2 and `/reference/query-language/` read the screen's width
   at 390 (`impl/m2-with-belt.log`);
@@ -106,13 +106,13 @@ empty diff under `web/src`). The zone map is design §7: `justfile` and `DEVELOP
   under the same deletion the pin reds on `/self-hosting/configuration/`
   at 390, the `table` among its ancestors (1064 without, 390 with)
   (`impl/m2-mutant.log`, `impl/m2.summary`); the restore sha256-equal.
-- [ ] 4.5 G3 — `TestDocsActions` green (`./devtool test TestDocsActions
+- [x] 4.5 G3 — `TestDocsActions` green (`./devtool test TestDocsActions
   ./cmd/devtool`); `just docs` alone prints the usage naming
   `mobile-check`; `./devtool docs mobile-check --dry-run` names the
   recipe (`impl/g3-registration.log`).
-- [ ] 4.6 G4 — `actionlint -shellcheck='' -pyflakes=''` on
+- [x] 4.6 G4 — `actionlint -shellcheck='' -pyflakes=''` on
   `.github/workflows/docs.yml` green (`impl/g4-actionlint.log`).
-- [ ] 4.7 G5 — `bash scripts/check-vocabulary.sh` green with the entry
+- [x] 4.7 G5 — `bash scripts/check-vocabulary.sh` green with the entry
   and red without it (the entry's own pin: the hit is the pin's
   browser-start call — `impl/g5-vocab-with-entry.log`,
   `impl/g5-vocab-without-entry.log`); `./devtool typos` at the recorded
@@ -120,7 +120,7 @@ empty diff under `web/src`). The zone map is design §7: `justfile` and `DEVELOP
 
 ## 5. The evidence pair (A18; design §6)
 
-- [ ] 5.1 `just docs mobile-check --shots ~/.tmp-ci/docs-mobile-logs/impl/after --themes light,dark --pages /,/guides/,/reference/cli/,/reference/query-language/ --widths 390,360 --json ~/.tmp-ci/docs-mobile-logs/impl/after-manifest.json`
+- [x] 5.1 `just docs mobile-check --shots ~/.tmp-ci/docs-mobile-logs/impl/after --themes light,dark --pages /,/guides/,/reference/cli/,/reference/query-language/ --widths 390,360 --json ~/.tmp-ci/docs-mobile-logs/impl/after-manifest.json`
   on the cured build: the 32 PNGs under the same names as the spec's
   `before/`; the landing's full-page captures 780 and 720 device pixels
   wide (the before's were 1040); the quick-start band in the viewport at
@@ -129,7 +129,7 @@ empty diff under `web/src`). The zone map is design §7: `justfile` and `DEVELOP
   too (its figures 720 wide: the cap the belt must not lift; the before
   is the spec's `before/guides-testruns-*` or a fresh capture if
   `add-docs-screenshots-ci` lands first).
-- [ ] 5.2 THE OWNER'S PATH, by hand (design §6; `--shots` cannot pan — a
+- [x] 5.2 THE OWNER'S PATH, by hand (design §6; `--shots` cannot pan — a
   ~40-line script: CDP `Emulation.setPageScaleFactor` 1.3 is the
   reader's pinch, one wheel of the overflow is the pan, `scrollTo` is
   not; the spec's is `r2-owners-path.mjs`): BEFORE (the spec's
@@ -144,11 +144,11 @@ empty diff under `web/src`). The zone map is design §7: `justfile` and `DEVELOP
 
 ## 6. The gates (the lane's)
 
-- [ ] 6.1 `./devtool docs build` green (`impl/docs-build.log`: the
+- [x] 6.1 `./devtool docs build` green (`impl/docs-build.log`: the
   strict build, `check-explorer-assets: OK`); `dev build` (`impl/build.log`);
   `./devtool test TestDocsActions ./cmd/devtool` (`impl/g3-focused.log`);
   `dev lint` once, at the end (`impl/lint.log`).
-- [ ] 6.2 The handoff: the files-touched list COMPLETE (design §7's
+- [x] 6.2 The handoff: the files-touched list COMPLETE (design §7's
   table: `docs-site/src/pages/index.module.css`, `docs-site/src/css/custom.css`,
   `scripts/docs-mobile-check.mjs`, `justfile`, `cmd/devtool/delegates.go`,
   `cmd/devtool/delegates_test.go`, `.github/workflows/docs.yml`,

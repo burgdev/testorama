@@ -227,7 +227,7 @@ func TestDocsActions(t *testing.T) {
 			t.Error("empty action registered")
 		}
 	}
-	for _, want := range []string{"build", "serve", "serve-prod"} {
+	for _, want := range []string{"build", "serve", "serve-prod", "mobile-check"} {
 		if !docsActions[want] {
 			t.Errorf("docs action %q missing", want)
 		}

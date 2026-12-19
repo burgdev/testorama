@@ -101,7 +101,7 @@ web what="" *rest:
         *) echo "usage: just web [install|build|test|dev|seed]" >&2; exit 2 ;;
     esac
 
-# Docs site: just docs [serve [port]|build|screenshots|changelogs|schemas|api|cli] (default serve)
+# Docs site: just docs [serve [port]|build|mobile-check|screenshots|changelogs|schemas|api|cli] (default serve)
 [group('docs')]
 docs what="" *rest:
     #!/usr/bin/env bash
@@ -109,12 +109,13 @@ docs what="" *rest:
         ""|serve)   exec just _docs-serve {{ rest }} ;;
         serve-prod) exec just _docs-serve-prod {{ rest }} ;;
         build)      exec just _docs-build ;;
+        mobile-check) exec just _docs-mobile-check {{ rest }} ;;
         screenshots) exec just _docs-screenshots ;;
         changelogs) exec just _docs-changelogs ;;
         schemas)    exec just _docs-schemas ;;
         api)        exec just _docs-api ;;
         cli)        exec just _docs-cli ;;
-        *) echo "usage: just docs [serve [port]|serve-prod [port]|build|screenshots|changelogs|schemas|api|cli]" >&2; exit 2 ;;
+        *) echo "usage: just docs [serve [port]|serve-prod [port]|build|mobile-check|screenshots|changelogs|schemas|api|cli]" >&2; exit 2 ;;
     esac
 
 # Demo tour: just demo [serve|tests|live|all|clean] [runs=N] (default all, one run)
@@ -1264,6 +1265,27 @@ _docs-screenshots: _demo-serve
 [group('docs')]
 _docs-screenshots-ensure:
     @node scripts/docs-screenshots.mjs --ensure
+
+# The docs mobile check (openspec fix-docs-mobile-overflow): the BUILT
+# site at the phone widths 412, 390, 360 and 320 — the document never
+# scrolls sideways (`scrollWidth === window.innerWidth === the screen's
+# width` on every page; a phone's layout viewport grows to a page's
+# overflow, so innerWidth alone reads "fits" on the very page that pans).
+# scripts/docs-mobile-check.mjs serves docs-site/build on a free loopback
+# port (its own static server, closed on every exit path), judges every
+# route the build writes plus the API reference's per-version sample
+# (`--all` sweeps every API page), names the element at the end of the
+# overflow chain when a page pans, and exits 1 — the docs workflow runs
+# it between its build and its upload. A missing or stale build exits 2
+# (run `just docs build` first). Flags pass through: `just docs
+# mobile-check --all`, `--pages /,/guides/`, `--widths`, `--base <url>`
+# (an already-served site: nothing is started), `--json <file>`,
+# `--shots <dir> --themes light,dark` (the evidence pair), `--quiet`.
+# Playwright is READ from web/node_modules (the docs-screenshots pattern);
+# the check installs nothing.
+[group('docs')]
+_docs-mobile-check *rest:
+    @node scripts/docs-mobile-check.mjs {{ rest }}
 
 # TIER 2 — `just check` (the lane gate, ~15-20 min): fmt + lint + the
 # Tier-2 race battery (everything at -race with coverage; the slowest

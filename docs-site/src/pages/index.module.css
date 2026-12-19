@@ -448,7 +448,9 @@
 
 .proofComment {
   color: var(--tor-teal-300);
-  white-space: pre;
+  /* a comment is prose and wraps; a command is code and keeps .proofCode's sideways scroll (the no-pan law) */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   display: block;
 }
 

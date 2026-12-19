@@ -94,6 +94,20 @@ jobs:
       # red build never reaches the upload below.
       - name: Build docs (strict Docusaurus build)
         run: just docs build
+      # The docs mobile check (openspec fix-docs-mobile-overflow): the
+      # built pages at the phone widths 412, 390, 360 and 320 — the
+      # document never scrolls sideways. A red check fails the job before
+      # its upload, so a page that pans never deploys (the site keeps its
+      # previous deployment). Playwright is read from web/node_modules
+      # (the check installs nothing): the web install and chromium are the
+      # journey lane's own lines (ci.yaml's release-e2e job).
+      - name: Install web deps (the mobile check's Playwright)
+        run: just web install
+      - name: Install chromium (the mobile check's engine)
+        run: cd web && pnpm exec playwright install --with-deps chromium
+      - name: Check the built docs at phone widths (no page pans)
+        timeout-minutes: 20
+        run: just docs mobile-check
       # A re-run of this job is a new attempt of the SAME run, and the
       # earlier attempt's `github-pages` artifact stays listed under the
       # run: the re-run's deploy then refuses two ("Multiple artifacts named

@@ -324,6 +324,23 @@ html[data-theme='dark'] .shot-lightbox .shot__img--light {
   margin-bottom: 0;
 }
 
+/* ── the no-pan law: the document never scrolls sideways (openspec fix-docs-mobile-overflow) ──
+   A code block, a table or an image wider than its column scrolls or shrinks inside its box, never the page (a phone's
+   layout viewport grows to the overflow: 520px wide at a 412px screen, measured). The three rules restate the theme's
+   own defaults — pre,table{overflow:auto}, table{display:block}, img{max-width:100%} — so a theme upgrade cannot drop
+   them silently; figure.shot keeps its own min(100%, 720px) cap. The pin: just docs mobile-check. */
+.markdown pre,
+.markdown table {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.markdown table {
+  display: block;
+}
+.markdown img {
+  max-width: 100%;
+}
+
 /* ── the footer rebind (improve-docs-landing design 6.2): Infima's
        dark footer paints its blue-gray #303846, the only cool-blue
        surface in the system — both themes bind it to the dark canvas

@@ -621,7 +621,12 @@ build` chain as the release workflow's `docs` job above — no path
 filter, since the docs embed the CLI help and the API spec generated
 from the code — under the `pages` concurrency group, which never cancels
 a deploy in flight. The stable cut's own docs deploy lands after its CI
-and wins by ordering; a prerelease deploys nothing.
+and wins by ordering; a prerelease deploys nothing. After the build the
+docs mobile check (`just docs mobile-check`, openspec
+fix-docs-mobile-overflow) loads the built pages at the phone widths
+412, 390, 360 and 320; a page whose document is wider than the screen
+fails the run before its upload — a page that pans never deploys. The
+release workflow's `docs` job runs no mobile check.
 
 The deploy is hardened against the artifact service's listing (openspec
 harden-docs-deploy-retries): `actions/deploy-pages` lists the run's
