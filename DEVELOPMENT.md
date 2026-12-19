@@ -585,6 +585,14 @@ The stable GitHub Release notes are extracted from that folded
 `CHANGELOG.md` section (release.yml), so they match the changelog
 byte-for-byte and include every RC-era PR.
 
+**A dated deprecation is restated at the cut that removes it:** the
+top-level `token` of a mint answer (deprecated since `v0.1.0-alpha.3` in
+favour of `data.token`) is removed at the first release cut on or after
+2027-02-15, and that cut's notes must restate the removal — its
+announcement lives in the alpha.3 notes alone, a prerelease's notes do not
+survive the fold (its entries do), and the changelog is re-rendered whole
+at every cut.
+
 ## What CI publishes — the remote half
 
 Pushing a `vX.Y.Z` (or `vX.Y.Z-<pre>.N`) tag triggers
