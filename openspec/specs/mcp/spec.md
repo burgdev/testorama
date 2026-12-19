@@ -45,8 +45,10 @@ plane when, and only when, an issuer and client id are configured
 or TOML; validated loudly at boot; OFF by default and inert surfaces stay
 honest about being off). The flow SHALL reuse the existing session
 machinery — the minted session is an ordinary login session — and map the
-issuer-verified email onto an EXISTING user account, refusing unknown,
-disabled, or explicitly-unverified identities without an account oracle.
+issuer-verified email onto an EXISTING user account, or — only while
+`auth.oidc_auto_create_users` is on — create one as the auth-tenancy
+spec's just-in-time requirement states, refusing duplicate, disabled, or
+explicitly-unverified identities without an account oracle.
 
 #### Scenario: Operator wires an issuer
 - **WHEN** the server boots with issuer + client id set (auth mode keys
@@ -75,12 +77,16 @@ disabled, or explicitly-unverified identities without an account oracle.
 - **THEN** the flow refuses before any redirect carries the client id,
   with the mismatch named
 
-#### Scenario: Identity maps onto existing accounts only
+#### Scenario: Identity maps through the binding, onto an existing account or a just-in-time one
 - **WHEN** the issuer's userinfo returns a verified email
 - **THEN** the flow mints a login session for the user with that email
-  (case-insensitive, canonical lowercased storage); unknown or unverified
-  identities mint nothing and land with honest reasons — roles, scopes
-  and standing filters stay in the existing admin surface
+  (case-insensitive, canonical lowercased storage) when one exists; with
+  just-in-time creation off (the default) an unknown identity mints
+  nothing; with it on an unknown identity creates its account as the
+  auth-tenancy spec states; an unverified identity mints nothing either
+  way; every refusal lands with an honest reason — scopes and standing
+  filters stay in the existing admin surface, and so do roles, except
+  the org role the operator's role map applies
 
 #### Scenario: Emails are unique identity keys (fix round)
 - **WHEN** an admin creates or updates a user with an email another
@@ -102,6 +108,12 @@ disabled, or explicitly-unverified identities without an account oracle.
   did not opt in (oidc_allow_missing_email_verified, default false)
 - **THEN** the bootstrap mapping refuses (an explicit false refuses
   always, opt-in or not)
+
+#### Scenario: Just-in-time creation is off by default
+- **WHEN** the server boots without `auth.oidc_auto_create_users` and a
+  subject with a verified email no account carries signs in
+- **THEN** no account is created and no binding is written; the browser
+  lands with reason `no-account` — the law before this change, unchanged
 
 ### Requirement: Session-cookie lane on the hosted MCP endpoint
 The hosted `/mcp` endpoint SHALL accept the OIDC session cookie

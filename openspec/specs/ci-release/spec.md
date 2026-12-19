@@ -109,7 +109,8 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   `cancelled`, `failure`, `timed_out`, `startup_failure`,
   `in_progress`, absent run, missing token, or API error), so a ledger
   push that cancelled an in-flight code run runs the full matrix
-  (`~185–190` billed minutes in `ci.yaml`) while a ledger push after a
+  (`~185–190` billed minutes in `ci.yaml`) — `~190–195`
+  with the `e2e-pg-s3` leg (`add-ci-pg-s3-e2e`) while a ledger push after a
   green run skips Go and web test matrices while `ci-checks` (including
   the strict docs build) still runs and the `ci` aggregator accepts the
   skipped test legs as satisfied (`~8–9` billed minutes);
@@ -167,7 +168,11 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   every non-server and non-carved server test runs with `-race` and
   atomic coverage, and the `ci` gate job fails closed on any non-success
   leg and merges all expected shard profiles into one
-  `go-coverage-profile` artifact
+  `go-coverage-profile` artifact — the `e2e-pg-s3` leg
+  (`add-ci-pg-s3-e2e`: a Postgres in the `C` collation and a path-style
+  Garage, `TESTORAMA_AUTH=keys`, tus, the read sweep and the log scan)
+  runs in parallel with them on every `run=true` pull request and on
+  every push to `main`
 
 #### Scenario: Ledger-only PR push fast-paths only after a proven previous head
 - **WHEN** a pull-request `synchronize` push changes only paths under
@@ -180,7 +185,8 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   and emits `run=false` ONLY when that run completed with conclusion
   `success` (answering `run=true` fail-closed on `cancelled`,
   `failure`, `timed_out`, `startup_failure`, `in_progress`, absent, or
-  unreadable API); when `run=false`, Go and web test matrices skip
+  unreadable API); when `run=false`, Go and web test matrices skip (`e2e-pg-s3`
+  with them)
   while `ci-checks` (including `just _docs-build`) still runs and `ci`
   succeeds if and only if `plan` and `ci-checks` succeed (a broken docs
   build still fails `ci`, a ledger push that cancelled an in-flight
@@ -590,6 +596,20 @@ GitHub Actions default: `timeout-minutes: 45` on `.github/workflows/docker.yml`'
 `pr` build-only job and `timeout-minutes: 50` on `.github/workflows/docker.yml`'s
 `edge` and `.github/workflows/release.yml`'s `docker` push jobs.
 
+THE CLIENT IMAGE IS THE FOURTH (`docker/Dockerfile.client`,
+`add-prerelease-client-assets`): its build stage pins
+`FROM --platform=$BUILDPLATFORM` as the three do, and its final stage
+sits on `debian:13-slim` by digest — the owner's standing
+base for the repository's server images — with a non-root `USER` and
+ONE `RUN`, the tools'
+install, which runs under emulation on the non-native platform (the
+repository's one emulated step; the jobs set the emulator up first);
+it carries NO `HEALTHCHECK`: it binds
+no listener (a job image runs one command and exits; a probe would have
+nothing to dial, and the CI runners that use the image ignore the
+instruction). The health-check law above is the three listener images'
+and stays theirs.
+
 #### Scenario: Image builds and runs
 - **WHEN** `just docker` completes
 - **THEN** `docker run <image> testorama --version` prints the version without a shell
@@ -827,21 +847,48 @@ built only when the merged PR carried BUILD:docker.
 
 ### Requirement: Prerelease flow
 `just release --pre <channel>` SHALL create the next semver prerelease tag whose
-changelog section carries an auto pre-release note, CI SHALL publish prerelease
-artifacts on the workflow run and a ghcr image WITHOUT creating a GitHub Release
-or promotion tags, and the final stable cut SHALL fold all same-version
+changelog section carries an auto pre-release note, CI SHALL publish a
+GitHub prerelease — a release marked `prerelease`, never `releases/latest`
+— carrying the archives goreleaser builds for the tag (the
+`testo-client_*` archives among them), their `checksums.txt` and the
+folded changelog notes, and a ghcr image and the client image, WITHOUT
+promotion tags, and the final stable cut SHALL fold all same-version
 prerelease sections into one stable section.
 
 #### Scenario: RC cut
 - **WHEN** `just release --pre rc minor` runs with no existing vX.Y.Z-rc tags
 - **THEN** v0.3.0-rc.1 is tagged, its changelog section exists with the
-  pre-release note under the header, and pushing it publishes run-artifact
-  binaries + ghcr v0.3.0-rc.1 with NO GitHub Release and no X.Y/latest tags
+  pre-release note under the header, and pushing it publishes the GitHub
+  prerelease `v0.3.0-rc.1` (the ten archives and `checksums.txt`, marked
+  prerelease, never `latest`), the ghcr images `v0.3.0-rc.1` and no X.Y/latest
+  tags
 
 #### Scenario: rc2 then stable fold
 - **WHEN** rc.2 is cut (new section, rc.1 untouched) and later v0.3.0 stable lands
 - **THEN** all v0.3.0-rc.* sections are folded into the single `## [0.3.0]`
   section (entries unioned, deduped by PR number) and the auto notes are gone
+
+#### Scenario: The same tag twice
+- **WHEN** the release workflow runs again for a tag — after a publish
+  that completed, after one that failed midway (its release left as a
+  draft), or after the tag was deleted and pushed again (its published
+  release turned back into a draft)
+- **THEN** before the publish the job's `before-publish` step deletes
+  every draft carrying the tag and leaves a published release to the
+  publish's replace mode (found by its tag: notes replaced, each asset
+  already present deleted and uploaded again), and after the publish the
+  check counts every release carrying the tag, drafts included — exactly
+  one, marked as the tag's shape says; a draft left in place, a second
+  release, or a publish that stops on an already-present asset fails the
+  job naming it
+
+#### Scenario: A prerelease is never the latest release
+- **WHEN** only prereleases exist and a reader or a recipe resolves
+  `releases/latest` — the redirect, or `gh release download` with no tag
+- **THEN** it answers no prerelease (today: not found, since no stable
+  release exists); a stable cut later takes it; a prerelease's assets are
+  reachable under their own tag alone (`releases/download/<tag>/<asset>`),
+  and the docs' recipes pin that tag
 
 ### Requirement: Label-driven changelogs
 Merged-PR titles SHALL populate CHANGELOG.md grouped by type:* labels
@@ -1863,4 +1910,344 @@ with fewer lanes at once, a pause, and a reopen.
 - **THEN** its neighbouring pools are probed with one request each
   before any lane waits, and a per-minute request limit is met with
   fewer lanes at once, a pause, and a reopen
+
+### Requirement: Postgres + S3 end to end in CI
+
+The `ci` workflow SHALL run a job `e2e-pg-s3` on every pull request whose
+run is not a fast-path skip and on every push to `main`, before the
+required `ci` gate closes, with the job-default shell `bash` declared and
+NO job-level environment naming the `runner` context (it exists at step
+level only; GitHub refuses the whole file otherwise). The job SHALL build
+the `testorama` binary from the tree under review and run ONE script,
+`scripts/ci/e2e-pg-s3.sh`, and nothing else of the product; the script
+SHALL resolve its own work directory, one rule for a runner and a local
+run alike. The `ci-checks` job SHALL lint every workflow file with
+actionlint's own checks at a pinned version before its heavy leg — the
+shellcheck and pyflakes integrations disabled by explicit flags, so the
+verdict is the same on any machine — so a file GitHub would refuse at run
+time is red before any leg needs it; the shell findings in the run
+scripts are a separate class, queued, never this gate's verdict.
+
+The script SHALL own its two containers on a network and a port band of
+its own and SHALL remove them on every exit path: a Postgres started
+with the `C` collation and the `UTF8` encoding, and an S3 service that
+serves path-style requests, its image tag and digest pinned to an image
+the registry serves. It SHALL assert the collation it was promised and
+SHALL refuse a container that came up otherwise.
+
+Every credential of the run SHALL be generated in that run into the
+script's work directory: the S3 service's RPC secret (32 random bytes,
+hex-encoded), its access key (created by the service's own CLI), the
+admin token and the key pepper. The service's configuration SHALL be
+written by the script from the generated secret and mounted read-only;
+nothing secret SHALL be committed; the log SHALL carry identifiers and
+lengths alone, never a value.
+
+The script SHALL start `testorama serve` with the environment of the
+reported deployment (`TESTORAMA_AUTH=keys`, auto-create of projects
+off, a Postgres DSN, an S3 URL carrying `pathstyle=1`, a tus staging
+directory, the admin token, a key pepper and the S3 credentials); the
+port SHALL be asserted free before the start, the listener SHALL belong
+to a pid the script recorded, and the server SHALL be stopped by that
+recorded pid after its executable is checked.
+
+Through the admin API the script SHALL create a user and a project, a
+key carrying ONLY `results:write` for the uploads, and the UI's own
+key, carrying `read:*` (the viewer alias the UI's token page suggests);
+every token SHALL be asserted non-empty before any use. It SHALL upload
+a JUnit fixture and an Allure fixture with `scripts/testo.sh upload`,
+and an Allure fixture whose attachment travels by tus through the
+product's own client, asserting the tus events in that client's
+output; every upload's exit SHALL be asserted, and its results and
+attachments SHALL be read back.
+
+The script SHALL call the read endpoints the UI's project, run, result
+and attachment views use with the UI's key, and every answer SHALL be
+2xx; with the write-only key every such answer SHALL be 403, the scope
+gate — never a 401. It SHALL fail on any `panic serving` line in the
+server's log, and no step of the script SHALL pass without asserting
+its own fact.
+
+#### Scenario: The job is red on the two P0 defects of the alpha.3 report
+- **WHEN** the job runs against a tree where `(*Service).Projects`
+  groups by `p.id` alone while selecting columns of `spaces` (the
+  project list's 500, `SQLSTATE 42803`), or where `serve` stores a nil
+  `*ops.Checker` in the `ingest.Options.Disk` interface under S3
+  storage (every upload's `http: panic serving`)
+- **THEN** `e2e-pg-s3` fails — the read sweep on the 500, the upload
+  legs on the transport failure, the log scan on the panic line — and
+  the `ci` gate is red
+
+#### Scenario: The job is green on the cured tree
+- **WHEN** the job runs against a tree that cures both defects
+- **THEN** every step asserts its fact, the tus leg's client output
+  carries the tus events, every attachment a result names answers 200
+  with the committed bytes, the server's log carries no `panic serving`
+  line, and the server, the containers and the network are gone when
+  the script exits
+
+#### Scenario: A container is not what the job promised
+- **WHEN** the Postgres container comes up with another collation, the
+  S3 service does not answer path-style requests, the server's port is
+  already held, or a pinned image tag is no longer served
+- **THEN** the script fails at that step, naming the fact, and removes
+  what it started
+
+#### Scenario: A key leg that never worked
+- **WHEN** a key-create answer carries no token, or a token under a
+  field the script does not read
+- **THEN** the script fails at that step, before any upload: the read
+  sweep's 2xx with the UI's key and the write-only key's 403 are both
+  unreachable for an empty bearer, so the leg is red by construction
+
+#### Scenario: A workflow file GitHub would refuse at run time
+- **WHEN** a workflow names a context outside its level — a job-level
+  `env:` naming `${{ runner.temp }}` — which GitHub rejects only when a
+  run starts, with zero jobs run
+- **THEN** actionlint in `ci-checks` fails naming the file, the line and
+  the contexts allowed there, before any leg of the run exists — with
+  shellcheck installed on the runner or absent, the finding and only it
+
+#### Scenario: Credentials are generated per run
+- **WHEN** the script runs
+- **THEN** the RPC secret, the admin token and the pepper were generated
+  in that run, the mounted configuration was written by the script, no
+  committed file carries a secret-shaped literal, and the run's log
+  names identifiers and lengths alone
+
+### Requirement: Docker-gated suites never skip silently
+
+The `go-sweep`, `go-heavy` and `go-server` legs of `ci.yaml` SHALL —
+and `release.yml`'s copies of the same three legs SHALL — run their
+tests with verbose output (`GOFLAGS=-v`) and keep that output in a
+file: the sweep and heavy legs through a `tee` under `shell: bash`, the
+step's verdict being the recipe's own exit and never the file writer's;
+the server legs in the battery's own shard logs. A guard step SHALL
+read the file after the test step on every outcome.
+
+The guard SHALL fail the leg when a skipped test's message carries the
+docker vocabulary (`docker/<service> unavailable` — today
+`docker/Postgres unavailable` and `docker/Garage unavailable`), naming
+the test and its message. The docker-gated tests of a package SHALL be
+computed from its sources at run time — every test whose body reaches a
+container start (`postgres.Run`, `minio.Run`) through the functions it
+calls, to a fixed point — and a leg's expectation SHALL follow from
+them, never from a committed shard set: a sweep or heavy leg is expected
+when a package of its own list (`scripts/go-sweep-shard.sh <shard>
+<total>`, the heavy row) holds a gated test; a server leg is expected
+when its slice of the battery's own partition holds one — the recipe's
+test list (`go test -list`), the event's slow filter
+(`TESTORAMA_SKIP_SLOW` over `scripts/server-slow-it.txt`) and its
+round-robin, reproduced by the guard. A leg that is expected and whose
+log shows no service container started (`Creating container for image
+postgres:` or the Garage image; the reaper's line is reported, never
+counted) SHALL fail; a leg that is not expected SHALL be green at zero
+containers. A missing list or log SHALL be named and SHALL fail under
+the flag; every leg, green or red, SHALL print the service containers
+started, the docker-skips and the other skips. A skip of any other
+wording SHALL be reported and SHALL NOT fail the leg. The vocabulary
+SHALL be the contract of every docker-gated site: a site that skips
+because its container could not start SHALL word its skip with it.
+
+The guard SHALL carry a committed pin in the devtool's own style
+(`cmd/devtool/pg_skip_guard_test.go`, the script run directly inside
+temp repositories over synthetic test lists and package sources, no
+Docker): one vocabulary skip red under the flag; the same log green with
+its counts without the flag; another wording reported and green; a
+missing list or file named and red; a package, and a server shard whose
+slice, that should hold a gated test with no service container red; a
+server shard whose slice should hold none green at zero containers; and
+the named mutant that widens the docker-skip match to every skip
+turning the another-wording case red.
+
+#### Scenario: Docker is unavailable on a runner
+- **WHEN** a runner has no usable Docker daemon, or the registry
+  refuses a gated suite's image, and the suite skips
+- **THEN** the leg's guard fails, naming the skipped test and its
+  message; the `ci` gate is red; and the leg's log shows the skip
+
+#### Scenario: A leg expected to start containers starts none
+- **WHEN** a sweep or heavy leg's package list, or a server leg's slice
+  of the battery's partition, holds a docker-gated test and its log
+  shows no service container started — a build tag turned off, a suite
+  dropped from the deal, a silent zero
+- **THEN** the guard fails the leg naming the tests it expected, and
+  the expectation follows the deal the recipe itself made, never a
+  committed list
+
+#### Scenario: A server shard whose slice holds no gated test
+- **WHEN** the battery's partition — the event's slow filter applied —
+  leaves a server shard without a docker-gated test and its log shows
+  no container, as the push event's first matrix shard does on the day
+  of this change
+- **THEN** the leg is green at zero containers; the expectation moves
+  with the recipe's own deal as server tests are added or removed
+
+#### Scenario: A list or log the guard was promised is missing
+- **WHEN** the test list the server guard reproduces the partition from
+  is missing or empty, or a step never wrote the leg's log
+- **THEN** it names the file and fails under the flag, in place of a
+  green line over nothing
+
+#### Scenario: A local run without the guard's flag
+- **WHEN** a developer runs the same recipes without the guard's flag
+- **THEN** the output states how many service containers started and
+  how many docker-skips occurred, and the run's verdict is the tests'
+  alone
+
+#### Scenario: The S3 conformance suite boots the pinned Garage
+- **WHEN** `internal/storage`'s S3 conformance suite runs on a leg
+- **THEN** it boots the pinned Garage image with a configuration
+  generated for the run, fails when the key, the layout or the bucket
+  cannot be made (never skips), skips with `docker/Garage unavailable`
+  alone when no daemon answers, and its container line is counted on a
+  green leg
+
+#### Scenario: A red recipe through the tee stays red
+- **WHEN** a sweep or heavy recipe fails after its output was written
+  to the leg's file
+- **THEN** the step fails with the recipe's exit; a job without
+  `shell: bash` would answer the file writer's exit instead, the named
+  mutant of the implementation
+
+#### Scenario: The committed pin
+- **WHEN** the guard's vocabulary match is widened to every skip, its
+  partition or closure drifts from the recipe's, or its missing-file,
+  zero-container or flag handling is dropped
+- **THEN** the pin's named case turns red in Tier 1, Tier 2 and the
+  sweep
+
+### Requirement: The client image
+The repository SHALL ship a fourth image, `ghcr.io/<repository>-client`
+(`ghcr.io/burgdev/testorama-client`, the siblings' template: `-ui`,
+`-srv`), built from `docker/Dockerfile.client`:
+the thin client (`testo-client`, built with the `nostyle` tag, its version
+injected as the server images' is) at `/usr/local/bin/testo-client`,
+`scripts/testo.sh` at `/usr/local/bin/testo.sh`, and what that script
+needs — bash, curl, zip — beside the CA bundle a static Go binary reads
+for an `https` upload. It binds no listener, so it carries no
+`HEALTHCHECK` (the exemption is stated under `Container image`). The image
+SHALL run as a non-root user (uid 65532, the server images' `nonroot`)
+with `HOME` on a writable path, SHALL take the binary as its `ENTRYPOINT`
+and `--version` as its default command (`docker run <image> --version`
+prints the tag; a job's arguments replace the default), and SHALL be
+built for `linux/amd64` and `linux/arm64`: its build stage on
+`$BUILDPLATFORM` (the cross-compile native), its final stage on
+`debian:13-slim` — the owner's standing base for the repository's server
+images — pinned by its multi-arch index digest wherever the Dockerfile
+names it and re-pinned by DEVELOPMENT.md's `BUILD:docker` procedure,
+carrying ONE `RUN` there, the tools' install (bash, curl, zip and the CA
+bundle),
+which runs under emulation on the non-native platform — the repository's
+one emulated step; the jobs set the emulator up before the build. It
+SHALL be built by the same jobs as its three
+siblings under the same tag policy: on a pull request carrying
+`BUILD:docker` (build only), on the `main` pushes that build the `:edge`
+images (`:edge`, reporting `edge-<short sha>`), and on every release tag
+(`vX.Y.Z-<pre>.N` alone on a prerelease; `vX.Y.Z`, `X.Y` and `latest` on a
+stable cut). The nightly security tier SHALL scan it as it scans the
+others: report-only, under its own code-scanning category.
+
+#### Scenario: The image runs one command and exits, unprivileged
+- **WHEN** the built image runs `--version`; runs `id -u` by its
+  entrypoint overridden; runs `/usr/local/bin/testo.sh` by its entrypoint
+  overridden with no mode; and `docker inspect` reads it
+- **THEN** the first prints the injected tag, the second `65532`, the
+  third the script's usage (bash, curl and zip are present), and the
+  inspection shows no `HEALTHCHECK`; a final stage with a second `RUN`
+  beyond the install, an install missing a package, a root `USER`, or a
+  `HEALTHCHECK` fails the pin
+
+#### Scenario: The image is built on every path its siblings are
+- **WHEN** `docker.yml` runs for a pull request labelled `BUILD:docker`
+  and for a `main` push whose merged pull request carried the label, and
+  `release.yml` runs for a tag of either shape
+- **THEN** each job builds `docker/Dockerfile.client` for both platforms
+  beside the three, the emulator set up first (build only on the pull
+  request; pushed as
+  `ghcr.io/burgdev/testorama-client:edge` on the `main` push; pushed under
+  the release tag, and under `X.Y` and `latest` only on a stable cut),
+  the `VERSION` build-arg carrying the tag or `edge-<short sha>`; a job
+  that skips the fourth image, or the emulator, fails the pin
+
+#### Scenario: The nightly scan reads four images
+- **WHEN** the nightly tier, or its manual dispatch, runs
+- **THEN** the `trivy` matrix carries a `client` leg (the file
+  `docker/Dockerfile.client`, the category `trivy-image-client`) whose
+  SARIF uploads under that category, report-only as its siblings'
+  (`exit-code` `0`); a matrix without the leg fails the pin
+
+### Requirement: A published release is verified by the job that published it
+The job that publishes a release through goreleaser SHALL run the release
+check (`scripts/verify-release.sh`) in two steps, stable or prerelease
+alike. BEFORE the publish, `before-publish` SHALL list the releases,
+delete every DRAFT carrying the tag (a first publish that failed midway
+leaves one — the release is created as a draft and published only after
+every upload — and so does a tag deleted and pushed again) and leave a
+PUBLISHED release to the publish's replace mode. AFTER the publish,
+`after-publish` SHALL read the published state through the GitHub API
+with the job's own token and fail the job, naming the cause, unless
+every one of these holds: exactly one release carries the tag, drafts
+included, and it is not a draft; its assets are exactly the
+eleven goreleaser builds — for `<version>`, the tag without its `v`:
+`testo-client_<version>_Linux_x86_64.tar.gz`,
+`testo-client_<version>_Linux_arm64.tar.gz`,
+`testo-client_<version>_Darwin_x86_64.tar.gz`,
+`testo-client_<version>_Darwin_arm64.tar.gz`,
+`testo-client_<version>_Windows_x86_64.zip`, the five `testorama_`
+archives of the same shape, and `checksums.txt` — none of them empty;
+`checksums.txt` names exactly the ten archives; the release's
+`prerelease` flag is true for a prerelease tag and false for a stable
+one; the release notes carry the folded changelog section's header; and,
+for a prerelease, `GET /repos/{owner}/{repo}/releases/latest` does not
+name the tag. The check SHALL also prove the documented download: with no
+token, it fetches
+`https://github.com/<owner>/<repo>/releases/download/<tag>/testo-client_<version>_Linux_x86_64.tar.gz`,
+extracts `testo-client`, runs it, and reads the tag as its version. The
+run's own artifact SHALL NOT be uploaded: the release is the one durable
+copy.
+
+#### Scenario: The prerelease carries the client's archives
+- **WHEN** `after-publish` runs after a prerelease tag's publish
+- **THEN** the release exists once, marked `prerelease`, with the eleven
+  assets by name and the notes' header, and `releases/latest` names
+  another tag or nothing; an asset missing, an asset empty, the flag
+  false, a draft beside it, a second release for the tag, or `latest`
+  naming the tag fails the job naming it
+
+#### Scenario: A draft left by a failed publish
+- **WHEN** the workflow runs again after a publish that failed midway (its
+  release left as a draft), or after the tag was deleted and pushed again
+- **THEN** `before-publish` deletes the draft carrying the tag and names
+  it, the publish creates the release afresh, and `after-publish` counts
+  one release for the tag, not a draft; a `before-publish` that leaves the
+  draft, or an `after-publish` that counts published releases alone,
+  fails the pin
+
+#### Scenario: A published release is updated, never duplicated
+- **WHEN** the workflow runs again after a publish that completed
+- **THEN** `before-publish` finds the published release and deletes
+  nothing, the publish replaces its notes and its assets by its replace
+  mode, and `after-publish` counts the one release; a second release for
+  the tag fails the check
+
+#### Scenario: The documented download works
+- **WHEN** the check fetches the Linux amd64 client archive from the
+  release's download URL with no credentials
+- **THEN** the archive unpacks a `testo-client` that prints the tag; a
+  fetch that answers nothing, an archive without the binary, or another
+  printed version fails the job
+
+#### Scenario: The check reads recorded answers
+- **WHEN** the two steps run against recorded API answers —
+  `before-publish` over a set holding a draft and a published release,
+  over a draft alone, over a published release alone, over none;
+  `after-publish` over the complete set, then the set with one asset name
+  dropped, the flag false, a draft beside the published release, two
+  releases for the tag, and `latest` naming the tag
+- **THEN** `before-publish` deletes the draft and nothing published and
+  exits 0 each time; `after-publish` exits 0 on the complete set and 1 on
+  each other, naming the cause; a step that passes a dropped name, the
+  false flag, the draft, the double release or the `latest` hit fails the
+  pin
 

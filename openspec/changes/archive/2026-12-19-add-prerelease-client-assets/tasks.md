@@ -245,7 +245,8 @@ the proposal, verbatim. The design is `design.md` (seven sections).
 
 ## 4. The landing line
 
-- [ ] 4.1 The landing's title is the changelog line (no tag, imperative,
+- [x] 4.1 The landing's title is the changelog line (no tag, imperative,  
+  MASTER, Dec 19: done, merged as PR #42 (05a579e8): the title is the changelog line.
   pasteable verbatim): **Publish a GitHub prerelease with the client
   assets and a client image for every prerelease tag, and pin the docs'
   recipes by tag**.

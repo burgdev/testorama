@@ -135,7 +135,8 @@ The design is `design.md` (six sections).
 
 ## 3. The landing line
 
-- [ ] 3.1 The landing's title is the changelog line (no tag, imperative,
+- [x] 3.1 The landing's title is the changelog line (no tag, imperative,  
+  MASTER, Dec 19: done, merged as PR #38 (73a7312d): the title is the changelog line.
   pasteable verbatim): **Answer the minted key's token under `data` and
   say "server error" with its correlation id on a 5xx**.
 

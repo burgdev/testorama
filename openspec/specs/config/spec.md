@@ -13,9 +13,7 @@ reorganization); requirement wording is unchanged.
 - `config-ops` — 2 requirements — config precedence and the secrets lifecycle
 - `config-file` — 1 requirement — the TOML config file
 - `config-schema` — 1 requirement — the generated config schema with editor wiring
-
 ## Requirements
-
 ### Requirement: Config scaffolding
 `testo init` SHALL generate a starter `testorama.toml` from the loader's
 default struct with every section commented (what it does, the default,
@@ -38,6 +36,7 @@ after writing.
 
 - **WHEN** a `testorama.toml` (or `.testorama.toml`) already exists
 - **THEN** init fails naming that file, and only `--force` overwrites
+
 ### Requirement: Dotfile discovery
 The config file search SHALL accept both `testorama.toml` and
 `.testorama.toml` (and each location's dotfile twin) in every discovery
@@ -56,6 +55,7 @@ one file explicitly.
 - **WHEN** `testorama.toml` and `.testorama.toml` both exist in the
   working directory
 - **THEN** `testorama.toml` wins and a warning names both files
+
 ### Requirement: Client `[cli]` settings section
 The file schema SHALL carry a `[cli]` section (project, api_url,
 discovery_root, env_file) validated with the same strictness as the
@@ -67,6 +67,7 @@ run/watch/upload as the baseline under flags and env.
 
 - **WHEN** `[cli] project = "Acme!"` is loaded
 - **THEN** the load fails with file context naming the slug contract
+
 ### Requirement: Config precedence
 Effective config SHALL resolve defaults < config dir < env < DB overrides, with DB
 overrides visibly marked; invalid files keep last-good with an alarm event.
@@ -74,6 +75,7 @@ overrides visibly marked; invalid files keep last-good with an alarm event.
 #### Scenario: Invalid YAML pushed
 - **WHEN** a config file fails validation on reload
 - **THEN** the previous config stays active, an alarm event and audit entry are emitted
+
 ### Requirement: Secrets lifecycle
 Secret-typed settings SHALL never appear in exports or snapshots and are re-provisioned
 after restore; doctor lists missing secrets post-restore.
@@ -81,6 +83,7 @@ after restore; doctor lists missing secrets post-restore.
 #### Scenario: Export contains no secrets
 - **WHEN** `testorama config export` runs
 - **THEN** no secret-typed value appears in the output
+
 ### Requirement: TOML config file
 The server and CLI SHALL load a `testorama.toml` when given `--config` or when discovered at
 `./testorama.toml`, `$XDG_CONFIG_HOME/testorama/config.toml`, or
@@ -98,6 +101,7 @@ overriding file values, and unknown keys failing startup with a suggested correc
 #### Scenario: Secrets rejected
 - **WHEN** the file contains any key/token/password field
 - **THEN** startup fails naming the field and pointing to env/settings-DB instead
+
 ### Requirement: Generated config schema with editor wiring
 A JSON Schema describing the testorama.toml surface SHALL be generated from
 the loader's mirror struct and kept drift-free by a golden test, and editors
@@ -107,3 +111,38 @@ and repository association.
 #### Scenario: Typo caught in the editor
 - **WHEN** a user with a Taplo-equipped editor types [sever] in testorama.toml
 - **THEN** the editor flags it against the schema before the first server boot
+
+### Requirement: OIDC just-in-time provisioning keys
+The loader SHALL carry six `auth` keys, each with a file spelling, an environment spelling and a default, validated on the merged (file + env) view at boot so that a malformed value fails the boot naming its key — never a sign-in:
+
+| file key (under `[auth]`) | environment | default | shape |
+| --- | --- | --- | --- |
+| `oidc_auto_create_users` | `TESTORAMA_OIDC_AUTO_CREATE_USERS` | `false` | a boolean |
+| `oidc_roles_claim` | `TESTORAMA_OIDC_ROLES_CLAIM` | *(off)* | 1–128 characters of letters, digits, `_ - . : /` |
+| `oidc_org_role_map` | `TESTORAMA_OIDC_ORG_ROLE_MAP` | *(off)* | comma-separated `pattern=role` entries |
+| `oidc_default_role` | `TESTORAMA_OIDC_DEFAULT_ROLE` | `viewer` | one of the five org roles |
+| `oidc_require_claim` | `TESTORAMA_OIDC_REQUIRE_CLAIM` | *(off)* | one claim value, 1–256 characters, no glob |
+| `oidc_takeover_existing` | `TESTORAMA_OIDC_TAKEOVER_EXISTING` | `false` | a boolean |
+
+Every one of the six SHALL require the single sign-on pair (`auth.oidc_issuer_url` + `auth.oidc_client_id`): a provisioning key with the door off refuses the boot. The map SHALL require its claim, the required-claim value SHALL require it too, and the take-over flag SHALL require the map. A map entry SHALL be `pattern=role` with the role one of `owner`, `admin`, `maintainer`, `developer` or `viewer`; the pattern 1–256 characters without `,` or `=` (the whitespace around an entry and around its `=` trimmed; `*` and `?` are globs); an entry without `=`, an unknown role, an empty entry (a trailing comma is one) or a pattern written twice SHALL fail the boot naming the key and the offending entry. The generated schema SHALL advertise every key with its default and its enum where one exists, and the schema minor SHALL move from 7 to 8. `config export` SHALL name the keys per surface: the TOML and JSON exports print the two flags and the default role with their defaults under a configured pair (as `oidc_allow_missing_email_verified` does) and the claim, the map and the required value only when set, and a commented block naming the keys when the pair is off; the env export prints every key always, unset included; the import preview (`DiffSummary`) carries one comparison line per key, so an import that turns the map on shows its line. The environment SHALL overlay the file as for every key.
+
+#### Scenario: A malformed map fails at boot
+- **WHEN** the map holds an entry without `=` (`platform-admin,team-dev=developer`), an unknown role (`team-dev=superuser`), an empty entry or a trailing comma (`a=viewer,b=viewer,`) or one pattern twice (`team-*=viewer,team-*=developer`)
+- **THEN** the boot fails naming `TESTORAMA_OIDC_ORG_ROLE_MAP` (or `auth.oidc_org_role_map`) and the offending entry, and no server starts
+
+#### Scenario: The keys need each other and the door
+- **WHEN** the map is set without `oidc_roles_claim`, the required claim without it, the take-over flag without the map, a claim name holding a space, a default role outside the five, or any of the six keys while issuer and client id are unset
+- **THEN** the boot fails naming the key and what it needs — never a sign-in
+
+#### Scenario: The defaults keep today's law
+- **WHEN** the server boots with none of the six keys set
+- **THEN** the single sign-on callback behaves as before this change, the schema's golden files carry the six keys with their defaults under `schema_version` `1.8.0`, and `config export` prints none of the three optional keys (the claim, the map, the required value) and the three defaults (the two flags and the default role) only under a configured issuer
+
+#### Scenario: The import preview names the keys
+- **WHEN** a config import turns the role map on
+- **THEN** the preview's diff carries the `auth.oidc_org_role_map` line naming the map
+
+#### Scenario: The environment overlays the file
+- **WHEN** `testorama.toml` sets `oidc_default_role = "developer"` and the environment carries `TESTORAMA_OIDC_DEFAULT_ROLE=viewer`
+- **THEN** the merged value is `viewer`, validated once on the merged view
+

@@ -199,5 +199,6 @@ The evidence of every tick is under `/home/tobias/.tmp-ci/ci-e2e-logs/`
        line restored rc 1, the `runner` finding alone
        (`mutant-M-ACTIONLINT-2-with-shellcheck.log`); the control rc 0
        (`control-with-shellcheck.log`).
-- [ ] 18. The code review (fresh context) at its tier; the fix round in
+- [x] 18. The code review (fresh context) at its tier; the fix round in  
+  MASTER, Dec 19: done: three rounds in fresh contexts on GLM (the third on GitHub's refusal of a job-level runner context); the fix rounds with the author; merged as PR #39 (8c448f06).
        this same clone (A7).

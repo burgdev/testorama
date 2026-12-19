@@ -4362,3 +4362,29 @@ reds the walk.
 - **THEN** light resolves `#1658790f` and dark `#9ebff012`, compositing to `#eef3f5` light and `#242f32` dark (and `#d4dadb` / `#495255` under `control-hover`); a six-digit opaque hex, a token-hued or two-token `color-mix()` wash, `rgb()`, `oklch()` or any non-eight-digit spelling on the slot skips the pair, is counted, and reds the walk
 - **AND** with the per-kind guard removed from `compositeFill` so `row-hover` falls through the `color-mix()` readers as `pressed` does, a token-hued or two-token `color-mix()` wash on the slot measures instead of skipping and reds the fail-closed pin
 
+### Requirement: TorErrorState carries a cited reference whole
+`TorErrorState` SHALL accept an optional `correlationId` prop. When it is
+set, the state SHALL render one line between the message and the guidance:
+the label `Correlation id` and the id in the id type (`.tor-mono
+.tor-nums`, on one line, never below `--tor-text-min`), the same string in
+the element's `title`. The id is the server's log key, not an entity id:
+it SHALL be shown whole exactly as the server sent it, never shortened,
+never re-cast into a display prefix plus a tail (the entity-id registry
+stays the citable kinds alone), never re-cased, and it SHALL NOT become a
+copy affordance. Without the prop the state SHALL render as before, to the
+pixel. The styleguide section and the chapter SHALL show and document the
+prop.
+
+#### Scenario: A 500 with a correlation id
+- **WHEN** a host passes `correlation-id="4895250ed57b"` with a message and
+  a guidance
+- **THEN** the alert renders `Correlation id` and `4895250ed57b` in the
+  mono id type between the title and the hint, the element's `title` the
+  same string; with the id re-cut, re-cased, or the `title` dropped, the
+  pin fails
+
+#### Scenario: No id, no line
+- **WHEN** a host passes no `correlationId`
+- **THEN** the state renders exactly as before the change: the message,
+  the hint when one is given, and Retry
+

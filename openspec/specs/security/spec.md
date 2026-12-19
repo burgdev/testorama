@@ -843,8 +843,9 @@ write` granted only to the jobs that upload SARIF, and
   tenancy-isolation tests.
 - **Nightly** (reporting): Go fuzz targets (time-boxed), OWASP ZAP API
   scan against a demo server driven by `api/openapi-v1.json` and
-  authenticated with a PAT, Trivy image scans of the three shipped image
-  builds (`Dockerfile`, `Dockerfile.srv`, `docker/Dockerfile.ui`), and
+  authenticated with a PAT, Trivy image scans of the four shipped image
+  builds (`Dockerfile`, `Dockerfile.srv`, `docker/Dockerfile.ui`,
+  `docker/Dockerfile.client`), and
   Trivy config scan of the Dockerfiles and compose examples.
 - **Weekly + PR** (reporting to code scanning): CodeQL for `go` and
   `javascript-typescript` with the `security-extended` suite, and
