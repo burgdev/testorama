@@ -40561,3 +40561,24 @@ shot table becomes data for a browserless pin on the selectors; the three drifte
 plus `builder-settings`; the notifications surface moved to `/preferences/notifications` and renamed); round 1 open. LANES: three
 running (two reviews, the mobile overflow's spec), two authors parked; four changes in flight; the box's disk at 189 GB free (the lanes'
 clones and the demo's 16 GB among it: the reseed queued).
+
+## Beat (10:32, Dec 19): THE SIGN-IN STATE LANDED (PR #47 `91e1c17f`: the state in the database, the verifier sealed, two or more replicas without session affinity for single sign-on); its cells green on the merge commit; THE SCREENSHOT PIPELINE's round 1 FIX-FIRST with its premise corrected
+
+THE SIGN-IN STATE: merged with the head pinned after the schema-gate fold; ITS CELLS on the merge commit: the server's whole OIDC
+family ok (the gate change's pins beside the state store's), the auth store pins with the Postgres leg ok, the tenancy schema gates
+and the migration's pins ok; archived (the deltas applied; every standing spec validating); the demo rebuilt from the landing. THE
+SCREENSHOT PIPELINE's round 1 (`spec-review-add-docs-screenshots-ci.round1-prereview-glm54.md`, 426 lines): FIX-FIRST, seven
+defects, eight folds. THE DECISIVE FINDING D1: GitHub's documentation says a pull request opened with the default `GITHUB_TOKEN` DOES
+create `pull_request` runs for opened, synchronize and reopened, as runs awaiting approval: the recommended shape would have carried
+five blocked runs, not "no checks", and the master's merge rule would have forbidden it; the default token CAN publish a check run
+(`checks: write`). THE TWO STRUCTURAL FINDINGS VERIFIED: the date compare on a depth-1 clone answers the boundary commit's date; the
+content address is identical in shallow and full clones (a same-content rename and a mode change move it; an outside commit does not);
+the seed gap ONE KIND WIDER (the defects list reads the `defects` table alone: `defect-detail` skips too: five kinds). THE MASTER's
+RULINGS sent for the fix round: the job publishes its own verdict as a check run on the refresh pull request's head AND the five
+pull-request workflows gain `paths-ignore` for the refresh's paths (nothing else may ride that pull request); THE MASTER's MERGE RULE
+gains its documented exception: a workflow with NO run because its paths are ignored reads as skipped; shape (b) stands; the capture
+job lives in ITS OWN workflow file (the docs deploy never queues behind a capture; the collision with the mobile overflow change
+dissolves); the seed, the recipe and the selectors are exercised locally before the first CI run; the owner confirms at round 2. THE
+OTHER DEFECTS: the key and trigger miss the web's build inputs (the vendored report moves through the lockfile); the never-firing
+byte-identical branch; the browserless seams for two mutants; the renamed kind's orphaned pair. LANES: three running (the batch 9
+round 2, the mobile overflow's round 1, this fix round); three changes in flight.
