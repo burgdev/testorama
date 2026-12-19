@@ -76,10 +76,11 @@ and `NewHosted` passes it as `WithSessionIdManagerResolver` IN PLACE OF `WithSta
 `WithSessionIdleTTL(ttl)` STAYS: the transport keeps sweeping its own memory. THE TRANSPORT'S OWN
 LOG LINE: its sweeper logs `Sweeping expired session` with the id VALUE at Info through
 `slog.Default()` — Testorama's handler; `NewHosted` therefore passes `WithStreamableHTTPLogger` a
-`slog.Handler` whose `Handle` drops the attributes `session` and `sessionID` (the only two names the
-library logs an id under; `WithAttrs` and `WithGroup` return the wrapper), and P15 gains its server
-leg: TTL 2s, a session swept by the transport, no captured line carries the id value — M15b the
-wrapper removed. THE TWO ANSWERS:
+`*slog.Logger` over a `slog.Handler` whose `Handle` drops the attributes `session` and
+`sessionID` (the only two names the transport's logger logs an id under; the library's other,
+`mcp.session.id`, fires only under `WithLogger` or the tool rate limiter, neither set; `WithAttrs`
+and `WithGroup` return the wrapper), and P15 gains its server leg: TTL 2s, a session swept by
+the transport, no captured line carries the id value — M15b the wrapper removed. THE TWO ANSWERS:
 
 - A REQUEST → a request-bound manager holding the request's context (`r.Context()`), its method and
   session header: `Generate` mints and writes the row — on an initialize; a GET carrying no session
