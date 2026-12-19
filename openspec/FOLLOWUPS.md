@@ -40347,3 +40347,24 @@ seven entries, each a merged pull request (#40, #38, #37, #43, #41, #42, #39). T
 publish either release shape has ever run (the GitHub prerelease with the archives and checksums, the four images). THE LEDGER's
 three pending beats appended with this one; pushed after the release run, so its battery does not compete with the release for
 runners. The demo rebuilt from the release commit.
+
+## Beat (03:27, Dec 19): `v0.1.0-alpha.3` IS OUT: the four images at the tag; THE GITHUB PRERELEASE WITH THE ELEVEN ASSETS, PUBLISHED BY HAND after the new publish job failed on its first live run (the notes file dirtied the checkout); the workflow's cure queued as the first change after the cut
+
+THE RELEASE RUN `50425307895`: the guard, the whole race battery on the tagged code (fifteen shards green), the release checks and THE
+DOCKER JOB green: `ghcr.io/burgdev/testorama`, `-ui`, `-srv` and `-client` at `v0.1.0-alpha.3`, each an index with linux/amd64 and
+linux/arm64. THE PUBLISH JOB failed in fourteen seconds at `goreleaser release`: "git is in a dirty state ... ?? release-notes.md":
+the job's notes step writes its file INTO the checkout and goreleaser refuses a dirty tree; the lane's local proof had run with the
+validations skipped, so it never met that check (the master's code review brief asked for the six cases against a stub, not for one
+real `goreleaser release` without the skips: the master's miss). THE EXCEPTION, owned and named: a re-run reads the workflow file at
+the tag, so for THIS tag the workflow cannot publish; the master ran the publish BY HAND from the release clone at the tag (clean, at
+`v0.1.0-alpha.3`): the repository's own `before-publish` check (no draft), goreleaser 2.19 with the tag's `.goreleaser.yml`, the
+extracted notes written OUTSIDE the tree, the build capped to the box's rules (`--parallelism 2`, four workers, under the compile
+slot; one minute eight seconds), then the repository's own `after-publish` check. ONE MORE SLIP of the first live run: goreleaser
+published with an EMPTY body (the `--release-notes` flag did not attach the file: to be understood by the cure); the master set the
+same extracted notes as the body with `gh release edit`, and the after-publish check then passed whole: "one prerelease release
+with the eleven assets; checksums, flag, header and latest hold; the documented download prints v0.1.0-alpha.3". THE PRERELEASE:
+https://github.com/burgdev/testorama/releases/tag/v0.1.0-alpha.3, marked prerelease, never `latest` (the redirect still answers 404
+while no full release exists), its notes the alpha.3 section with the confirmation's paragraph. THE CURE QUEUED as the first change
+after the cut, `fix-release-publish-notes` (A13's class, a workflow fix with ONE lane and ONE review): the notes file outside the
+checkout; the notes attached as the release's body as the workflow intends; and a REAL validation before landing: one `goreleaser
+release --skip=publish` WITHOUT `--skip=validate` on a clean clone at a local tag, so the dirty-tree check is met in the proof.
