@@ -313,6 +313,17 @@ var exemptTables = map[string]bool{
 // The FTS5 external-content tables (+ their engine-managed shadow
 // tables, which sqlite_master reports as tables) index the dictionary
 // only — same derivation, same exemption.
+//
+// add-oidc-state-store: oidc_flow_states is the single sign-on flow
+// state — one authorize round-trip per row, keyed by the state's digest,
+// WRITTEN BEFORE ANY PRINCIPAL EXISTS (the sign-in is what mints one):
+// no org derives, GLOBAL by design (design §2: "No tenant column: the
+// row is born before any principal exists"). A row lives at most its
+// ten-minute budget and is claimed by delete at the callback; the
+// tenancy purge never reaches it (a flow is no tenant's). Its queries
+// carry check-org-scope.sh's `tenancy: global` marker — that lint's
+// concern, not this gate's. Exempt from the STAMP gates only: its Down
+// drops it whole (the up/down cycle test below).
 var stampExempt = map[string]bool{
 	"label_values":  true,
 	"result_labels": true,
@@ -320,6 +331,8 @@ var stampExempt = map[string]bool{
 
 	"messages": true,
 	"traces":   true,
+
+	"oidc_flow_states": true,
 	// The FTS5 tables and their shadows (engine internals with the
 	// vtable's lifetime — DROP TABLE messages_fts drops them with it).
 	"messages_fts":         true,

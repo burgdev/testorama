@@ -641,12 +641,19 @@ cited by symbol:
   `TESTORAMA_TUS_STAGING_DIR` on a volume every replica mounts, any
   replica continues any upload (tusd's file locker takes advisory file
   locks beside the staged files). Batch uploads never touch it.
-- **Single sign-on and the hosted MCP endpoint keep their state in
-  memory**: a sign-in round-trip's PKCE verifier exists only on the
-  replica that started it (`internal/auth/oidc.go`), and the hosted
-  MCP transport's sessions likewise (`internal/mcp/hosted.go`); with
-  more than one replica the ingress keeps a client's requests on one
-  replica, or a sign-in fails at its callback.
+- **Single sign-on keeps its state in the database**: a sign-in
+  round-trip's state — the PKCE verifier, the redirect URI, the next
+  path, the issuer — is a row of `oidc_flow_states`, written when the
+  flow starts — its verifier sealed with a key derived from
+  `TESTORAMA_KEY_PEPPER`, the pepper every replica shares for sessions
+  — and deleted at its callback (`(*OIDCStateStore).Put` and `.Take`,
+  `internal/auth/oidc_state.go`), single-use by deletion; any
+  replica finishes a sign-in another replica started, and single
+  sign-on needs no session affinity.
+- **The hosted MCP endpoint keeps its sessions in memory**
+  (`internal/mcp/hosted.go`, `WithStateful(true)`): with more than one
+  replica the ingress keeps a client's requests on one replica, or an
+  MCP session fails on another.
 
 The page SHALL then state the count as what the code does today, with
 its conditions and never as a promise: on Postgres and S3, two or more
@@ -659,9 +666,10 @@ the new pods boot together and each migrates — with
 (ReadWriteMany — an `emptyDir` is one pod's, a ReadWriteOnce PVC one
 node's) when an interrupted resumable upload must survive a replica
 change (per-replica staging otherwise, accepting a restart from byte
-zero); and with session affinity for single sign-on and the hosted MCP
-endpoint, a deployment requirement of two or more replicas today (the
-sign-in state is in memory by a recorded decision). On SQLite, one
+zero); and with session affinity for the hosted MCP endpoint alone — a
+deployment requirement of two or more replicas until its own change
+lands — while single sign-on needs none, its state being a database
+row. On SQLite, one
 replica (a code fact: one writer on a local file); on `fs://` storage,
 one replica as a deployment fact — the database file and the blobs are
 the pod's own (`fs://` on a shared volume is not a tested setup).
@@ -678,7 +686,8 @@ Postgres and S3 are the path to more.
 #### Scenario: A reader asks whether a second replica is supported
 - **WHEN** a reader reads the page's replica section against the code
 - **THEN** it names the per-replica facts (unlocked migrations, local
-  tus staging, in-memory sign-in state, a remote import's live status),
+  tus staging, in-memory MCP sessions, a remote import's live status)
+  and the sign-in state that lives in the database,
   the secrets every replica shares, and what the code supports today
   per storage backend with its conditions, each clause citing the
   symbol it was read from
@@ -739,4 +748,17 @@ address the listener reports, so a dual-stack host prints
   example
 - **THEN** the page's note explains `http://[::]:8080` as the same
   bind, and the example line itself is unchanged
+
+### Requirement: The serverless page states where each session state lives
+The serverless page's "Multi-instance correctness" section SHALL state where the two per-client session states live, each clause cited by symbol:
+single sign-on's state is a database row (`(*OIDCStateStore).Put` and
+`.Take`, `internal/auth/oidc_state.go`) that any instance can redeem,
+and the hosted MCP endpoint's sessions stay in memory
+(`internal/mcp/hosted.go`, `WithStateful(true)`), so with more than one
+instance a client's requests stay on one instance or an MCP session
+fails on another.
+
+#### Scenario: A reader asks whether a second instance finishes a sign-in
+- **WHEN** a reader reads the serverless page's multi-instance section against the code
+- **THEN** it names the database-backed sign-in state (no session affinity needed for single sign-on) and the in-memory MCP sessions with their session-affinity requirement, each clause citing the symbol it was read from
 

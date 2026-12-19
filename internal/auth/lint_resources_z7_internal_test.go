@@ -223,7 +223,7 @@ func TestRevokeAllForUserProceedsOnRowsErr(t *testing.T) {
 // (ErrOIDCDiscovery and its kin) matched before and after: their callers
 // read them with errors.Is (routes_oidc.go).
 func TestLintResourcesWrappedCauses(t *testing.T) {
-	p := NewOIDCProvider(OIDCConfig{IssuerURL: "https://sso.example.com", ClientID: "testorama"})
+	p := NewOIDCProvider(OIDCConfig{IssuerURL: "https://sso.example.com", ClientID: "testorama"}, nil) // nil store: the seams below never touch the state
 	_, err := p.fetchDiscovery(context.Background(), "http://[::1")
 	if !errors.Is(err, ErrOIDCDiscovery) {
 		t.Fatalf("the sentinel must still lead the chain, got %v", err)

@@ -12,8 +12,11 @@
 //	                                 along httpOnly)
 //	GET  /api/v1/auth/oidc/callback  the issuer returns here; state +
 //	                                 cookie + code are redeemed
-//	                                 (PKCE verifier from the server-side
-//	                                 store), identity maps through the
+//	                                 (the flow is a DATABASE row —
+//	                                 claimed by delete, so any replica
+//	                                 finishes the sign-in; the PKCE
+//	                                 verifier sealed at rest in it),
+//	                                 identity maps through the
 //	                                 (issuer, sub) binding — onto an
 //	                                 EXISTING user by verified email, or
 //	                                 onto an account created at this
@@ -139,6 +142,14 @@ func oidcNext(raw string) string {
 		strings.HasPrefix(raw, "/*") {
 		return ""
 	}
+	// The size bound (add-oidc-state-store, design 6.8): the path is
+	// PERSISTED with the flow, so a value past the bound is dropped like
+	// an attack value — and the same cut is re-applied at the callback's
+	// read of the row (a row is data, not a verdict). The cut also caps
+	// the landing's Location.
+	if len(raw) > auth.OIDCMaxNextBytes {
+		return ""
+	}
 	for i := 0; i < len(raw); i++ {
 		if raw[i] < 0x20 || raw[i] == 0x7f {
 			return ""
@@ -240,6 +251,22 @@ func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 				Guidance: "finish or wait for an in-flight sign-in to expire (10-minute budget), then retry"})
 			return
 		}
+		if errors.Is(err, auth.ErrOIDCRedirectURI) {
+			// The redirect URI is persisted with the flow and bounded: a
+			// base past the bound (an absurd Host header, a base_url
+			// nobody wrote) is refused before anything is written.
+			s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{Status: 400,
+				Code: "oidc-redirect-uri", Message: "the redirect URI for single sign-on is too long",
+				Guidance: "set server.base_url to the externally visible origin (at most 2048 bytes) or send a shorter Host header"})
+			return
+		}
+		if errors.Is(err, auth.ErrOIDCStore) {
+			// The flow state's store failed: the logged 500 the session
+			// mint's failure gets — never a discovery shape.
+			s.log.Error("oidc state store failed at the sign-in start", "err", err.Error())
+			s.writeErr(w, err)
+			return
+		}
 		s.log.Error("oidc login start failed", "err", err.Error(), "issuer", s.cfg.OIDCIssuerURL)
 		s.writeJSON(w, http.StatusBadGateway, &ingest.APIError{Status: 502,
 			Code: "oidc-discovery", Message: "the configured single sign-on issuer could not be reached or validated",
@@ -325,10 +352,27 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(auth.OIDCStateCookie); err == nil {
 		cookieState = c.Value
 	}
-	next := s.oidc.StateNext(stateParam)
-	ident, err := s.oidc.Redeem(r.Context(), stateParam, cookieState, code,
-		s.oidcBase(r)+"/api/v1/auth/oidc/callback")
+	// The flow is a database row: Redeem reads it once (the next path
+	// rides the consumed row) and claims it by delete; the exchange
+	// presents the row's own redirect URI (add-oidc-state-store).
+	ident, err := s.oidc.Redeem(r.Context(), stateParam, cookieState, code)
 	if err != nil {
+		if errors.Is(err, auth.ErrOIDCStore) {
+			// The store failed (the database answered an error): the
+			// logged 500 the session mint's failure gets, no reason slug.
+			s.log.Error("oidc state store failed at the callback", "err", err.Error())
+			s.writeErr(w, err)
+			return
+		}
+		if errors.Is(err, auth.ErrOIDCSeal) {
+			// THE CAUSE, in the server log alone (add-oidc-state-store,
+			// design §3): the slug is the one refusal shape, and an
+			// operator whose replicas run two peppers (the ephemeral
+			// pepper's trap) reads it here. The chain's text names the
+			// class and the cipher's verdict — never a byte of the state
+			// or the verifier (P8 reads the error texts).
+			s.log.Warn("oidc sign-in refused: the flow state does not open — sealed under another pepper, or altered", "err", err.Error())
+		}
 		switch {
 		case errors.Is(err, auth.ErrOIDCState):
 			fail(r.Context(), "state")
@@ -341,6 +385,9 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	// A row is data, not a verdict: the persisted path is re-sanitized
+	// at the read (design 6.8) — an honest row lands as it would have.
+	next := oidcNext(ident.Next)
 
 	// Identity mapping (fix round findings 1+2): the (issuer, sub)
 	// BINDING decides first — once a subject is linked to an account,

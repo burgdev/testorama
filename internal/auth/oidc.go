@@ -19,22 +19,27 @@ package auth
 // operator pinned. Possession of the access token over that channel
 // carries the issuer's signature in practice.
 //
-// PKCE (RFC 7636, S256): the verifier exists ONLY in this process's
-// in-memory state store — never in a cookie, never in the authorize
-// URL, never in logs — and is redeemed exactly once with the code.
-// Public client by design: there is no client secret anywhere in the
-// config surface.
+// PKCE (RFC 7636, S256): the verifier exists ONLY in the server-side
+// state store — never in a cookie, never in the authorize URL, never in
+// logs — and is redeemed exactly once with the code. Public client by
+// design: there is no client secret anywhere in the config surface.
 //
 // State (the CSRF/fixation guard): the state value is 256-bit random,
 // single-use, expires in 10 minutes, and must be presented BOTH as the
 // authorize-round-trip parameter AND as the tor_oidc_state httpOnly
-// cookie this process set at flow start (the server handler binds the
+// cookie the server set at flow start (the server handler binds the
 // two; StartLogin only mints them). A state whose cookie does not
 // match — a different browser, a crafted fixation attempt — fails.
 //
-// State is IN MEMORY by decision (design.md D4): Testorama is a single
-// binary (the same decision the hosted MCP transport's stateful
-// sessions make); multi-instance scale-out would revisit this.
+// THE STATE LIVES IN THE DATABASE (openspec add-oidc-state-store,
+// oidc_state.go): one row per round-trip, written at StartLogin and
+// CLAIMED BY DELETE at Redeem, keyed by the state's digest, the verifier
+// sealed at rest under the deployment pepper — so any replica finishes a
+// sign-in another replica started. This supersedes add-mcp-oidc's design
+// D4 ("in-memory flow state": a bounded, swept, 10-minute store on the
+// server): the bounds, the sweep and the budget are kept and moved into
+// the table, where every replica reads them; a relying party built
+// without a store refuses to sign in — there is no memory fallback.
 
 import (
 	"context"
@@ -72,6 +77,23 @@ var (
 	// sign-ins from one IP, or the global store bound) — a 503 shape,
 	// never a discovery failure (fix round finding 4's mislabel).
 	ErrOIDCBusy = errors.New("oidc too many sign-ins in flight")
+	// ErrOIDCRedirectURI is a start whose redirect URI exceeds
+	// OIDCMaxRedirectURIBytes (a Host header can reach the HTTP server's
+	// 1 MB default; the row's size is bounded at the start instead) — a
+	// 400 at the start, nothing written (add-oidc-state-store).
+	ErrOIDCRedirectURI = errors.New("oidc redirect URI too long")
+)
+
+// The row's size bounds (add-oidc-state-store, design 6.7/6.8): the two
+// persisted request-shaped values are cut at the seams that write them —
+// the redirect URI refuses the start, the next path drops to the default
+// (an attack value's peer) — so a row is a few kilobytes at most and the
+// table at its cap a few megabytes.
+const (
+	// OIDCMaxRedirectURIBytes bounds the redirect URI a start accepts.
+	OIDCMaxRedirectURIBytes = 2048
+	// OIDCMaxNextBytes bounds the ?next= path kept for the landing.
+	OIDCMaxNextBytes = 2048
 )
 
 // OIDCScopesDefault is the scope set the server requests when the
@@ -137,7 +159,9 @@ const discoveryTTL = 5 * time.Minute
 // maxPendingFlows bounds the GLOBAL state store (the lastUsedBound
 // precedent: past the bound the sweep refuses NEW flows). The real
 // distributed-DoS bound is per-IP (oidcPerIPFlows below); the global
-// cap exists so a fleet of IPs cannot grow the store unboundedly.
+// cap exists so a fleet of IPs cannot grow the store unboundedly. Both
+// caps are counted on the table, across replicas, inside the start's
+// one write (add-oidc-state-store).
 const maxPendingFlows = 4096
 
 // oidcPerIPFlows caps LIVE flows per client IP (fix round finding 6):
@@ -148,31 +172,26 @@ const maxPendingFlows = 4096
 // 9 before the store as a whole cares).
 const oidcPerIPFlows = 8
 
-// OIDCProvider is the RP: discovery cache + PKCE state store + the two
-// exchanges. Safe for concurrent use.
+// OIDCProvider is the RP: discovery cache + the database state store +
+// the two exchanges. Safe for concurrent use. A provider without a store
+// refuses StartLogin and Redeem with ErrOIDCStore — the unit seams that
+// never touch the state (Discovery, the exchanges) keep working.
 type OIDCProvider struct {
-	cfg OIDCConfig
-	hc  *http.Client
-	log *slog.Logger
+	cfg   OIDCConfig
+	store *OIDCStateStore
+	hc    *http.Client
+	log   *slog.Logger
 
-	mu        sync.Mutex
-	disc      OIDCDiscovery
-	discAt    time.Time
-	pending   map[string]oidcFlow
-	pendCount int
+	mu     sync.Mutex
+	disc   OIDCDiscovery
+	discAt time.Time
 }
 
-// oidcFlow is one pending authorize round-trip.
-type oidcFlow struct {
-	verifier string
-	next     string // the validated ?next= path to resume at ("" = default)
-	ip       string // the client IP that started it (per-IP concurrency cap)
-	expires  time.Time
-}
-
-// NewOIDCProvider builds the RP. The issuer shape was validated at
-// config load; construction never fails.
-func NewOIDCProvider(cfg OIDCConfig) *OIDCProvider {
+// NewOIDCProvider builds the RP over the state store. The issuer shape
+// was validated at config load; construction never fails. store may be
+// nil for the seams that never touch the state (the unit tests of
+// discovery and the exchanges); the two state calls refuse then.
+func NewOIDCProvider(cfg OIDCConfig, store *OIDCStateStore) *OIDCProvider {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 10 * time.Second
 	}
@@ -209,7 +228,7 @@ func NewOIDCProvider(cfg OIDCConfig) *OIDCProvider {
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}
-	return &OIDCProvider{cfg: cfg, hc: cfg.HTTPClient, log: cfg.Log, pending: map[string]oidcFlow{}}
+	return &OIDCProvider{cfg: cfg, store: store, hc: cfg.HTTPClient, log: cfg.Log}
 }
 
 // oidcRedirectPolicy is the outbound redirect law for every issuer
@@ -356,6 +375,12 @@ type OIDCLogin struct {
 }
 
 func (p *OIDCProvider) StartLogin(ctx context.Context, redirectURI, next, ip string) (OIDCLogin, error) {
+	if p.store == nil {
+		return OIDCLogin{}, fmt.Errorf("%w: no state store configured", ErrOIDCStore)
+	}
+	if len(redirectURI) > OIDCMaxRedirectURIBytes {
+		return OIDCLogin{}, fmt.Errorf("%w: %d bytes, at most %d", ErrOIDCRedirectURI, len(redirectURI), OIDCMaxRedirectURIBytes)
+	}
 	d, err := p.Discovery(ctx)
 	if err != nil {
 		return OIDCLogin{}, err
@@ -369,25 +394,23 @@ func (p *OIDCProvider) StartLogin(ctx context.Context, redirectURI, next, ip str
 		return OIDCLogin{}, err
 	}
 
-	p.mu.Lock()
-	p.sweepLocked()
-	perIP := 0
-	for _, f := range p.pending {
-		if f.ip == ip {
-			perIP++
-		}
-	}
+	// ONE write: the sweep of expired rows, the two live counts (the caps,
+	// across replicas — exact under SQLite's write lock), the insert with
+	// the verifier sealed. The store answers the cap that refused.
+	now := Now()
+	verdict, live, err := p.store.Put(ctx, OIDCFlowRecord{
+		StateHash: OIDCStateDigest(state), Issuer: p.cfg.IssuerURL, RedirectURI: redirectURI,
+		Verifier: verifier, NextPath: next, ClientIP: ip,
+		CreatedAt: now.UnixMilli(), ExpiresAt: now.Add(p.cfg.RequestTTL).UnixMilli(),
+	}, oidcPerIPFlows, maxPendingFlows)
 	switch {
-	case perIP >= oidcPerIPFlows:
-		p.mu.Unlock()
-		return OIDCLogin{}, fmt.Errorf("%w: %d concurrent sign-ins from this client — finish or wait for one to expire (10-minute budget)", ErrOIDCBusy, perIP)
-	case p.pendCount >= maxPendingFlows:
-		p.mu.Unlock()
+	case err != nil:
+		return OIDCLogin{}, err
+	case verdict == OIDCPutPerIPCap:
+		return OIDCLogin{}, fmt.Errorf("%w: %d concurrent sign-ins from this client — finish or wait for one to expire (10-minute budget)", ErrOIDCBusy, live)
+	case verdict == OIDCPutGlobalCap:
 		return OIDCLogin{}, fmt.Errorf("%w: the server's sign-in budget is exhausted — retry shortly", ErrOIDCBusy)
 	}
-	p.pending[state] = oidcFlow{verifier: verifier, next: next, ip: ip, expires: Now().Add(p.cfg.RequestTTL)}
-	p.pendCount = len(p.pending)
-	p.mu.Unlock()
 
 	q := url.Values{
 		"response_type":         {"code"},
@@ -406,30 +429,6 @@ func (p *OIDCProvider) StartLogin(ctx context.Context, redirectURI, next, ip str
 	return OIDCLogin{AuthorizeURL: au.String(), State: state}, nil
 }
 
-// sweepLocked drops expired flows (caller holds the lock).
-func (p *OIDCProvider) sweepLocked() {
-	now := Now()
-	for s, f := range p.pending {
-		if now.After(f.expires) {
-			delete(p.pending, s)
-		}
-	}
-	p.pendCount = len(p.pending)
-}
-
-// StateNext returns the validated ?next= path bound to a live state
-// WITHOUT consuming it (the handler needs it only on the happy path;
-// Redeem does the consuming). Empty when the state is unknown/expired.
-func (p *OIDCProvider) StateNext(state string) string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	f, ok := p.pending[state]
-	if !ok || Now().After(f.expires) {
-		return ""
-	}
-	return f.next
-}
-
 // OIDCIdentity is the mapped end-user (userinfo claims).
 type OIDCIdentity struct {
 	Sub            string
@@ -444,37 +443,56 @@ type OIDCIdentity struct {
 	// The typed fields above stay the identity; nothing else of this
 	// map is ever trusted as one.
 	Claims map[string]any
+	// Next is the sanitized ?next= path the consumed flow carried ("" =
+	// default): Redeem answers it from the one read of the row, and the
+	// handler re-runs it through oidcNext before the landing — a row is
+	// data, not a verdict (add-oidc-state-store). userinfo never sets it.
+	Next string
 }
 
 // Redeem consumes the flow state and completes the code exchange:
 // stateParam (the redirect's ?state=) must equal cookieState (the
 // httpOnly cookie the handler reads) and both must name a live,
-// unconsumed flow. The verifier leaves the store exactly here, with
-// the code, to the token endpoint; identity then comes from userinfo.
-func (p *OIDCProvider) Redeem(ctx context.Context, stateParam, cookieState, code, redirectURI string) (OIDCIdentity, error) {
+// unconsumed flow. THE ORDER (add-oidc-state-store, design 3): the
+// binding check; Take — the read, then the delete that IS the claim
+// (exactly one caller wins; the loser is a replay); the expiry; the
+// issuer (a row minted under another issuer refuses BEFORE any call to
+// an issuer: the verifier never leaves for a foreign token endpoint);
+// then the exchange with the row's OWN redirect URI and verifier — the
+// OAuth law (the token request's redirect_uri equals the authorize
+// request's) kept by the row, not rebuilt from the callback's request;
+// then userinfo. The row is consumed whatever the verdict (single-use,
+// even on failure).
+func (p *OIDCProvider) Redeem(ctx context.Context, stateParam, cookieState, code string) (OIDCIdentity, error) {
+	if p.store == nil {
+		return OIDCIdentity{}, fmt.Errorf("%w: no state store configured", ErrOIDCStore)
+	}
 	if stateParam == "" || cookieState == "" || stateParam != cookieState {
 		return OIDCIdentity{}, fmt.Errorf(
 			"%w: the sign-in round-trip is not bound to this browser (state parameter and cookie must both be present and equal)", ErrOIDCState)
 	}
-	p.mu.Lock()
-	f, ok := p.pending[stateParam]
-	if ok {
-		delete(p.pending, stateParam) // single-use, even on failure below
-		p.pendCount = len(p.pending)
+	rec, claimed, err := p.store.Take(ctx, OIDCStateDigest(stateParam))
+	if err != nil {
+		if errors.Is(err, ErrOIDCSeal) {
+			return OIDCIdentity{}, fmt.Errorf("%w: the state cannot be opened (sealed under another pepper, or altered); restart the sign-in: %w", ErrOIDCState, err)
+		}
+		return OIDCIdentity{}, err // ErrOIDCStore: the store's own class
 	}
-	p.mu.Unlock()
-	if !ok {
+	if !claimed {
 		return OIDCIdentity{}, fmt.Errorf("%w: unknown or already-used state (sign-ins are single-use; restart the sign-in)", ErrOIDCState)
 	}
-	if Now().After(f.expires) {
+	if Now().After(time.UnixMilli(rec.ExpiresAt)) {
 		return OIDCIdentity{}, fmt.Errorf("%w: the sign-in request expired (10-minute budget); restart it", ErrOIDCState)
+	}
+	if rec.Issuer != p.cfg.IssuerURL {
+		return OIDCIdentity{}, fmt.Errorf("%w: the state was minted for another issuer; restart the sign-in", ErrOIDCState)
 	}
 
 	d, err := p.Discovery(ctx)
 	if err != nil {
 		return OIDCIdentity{}, err
 	}
-	access, err := p.exchange(ctx, d.TokenEndpoint, code, redirectURI, f.verifier)
+	access, err := p.exchange(ctx, d.TokenEndpoint, code, rec.RedirectURI, rec.Verifier)
 	if err != nil {
 		return OIDCIdentity{}, err
 	}
@@ -482,6 +500,7 @@ func (p *OIDCProvider) Redeem(ctx context.Context, stateParam, cookieState, code
 	if err != nil {
 		return OIDCIdentity{}, err
 	}
+	id.Next = rec.NextPath
 	return id, nil
 }
 
