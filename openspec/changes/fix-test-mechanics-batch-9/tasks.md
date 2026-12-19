@@ -331,8 +331,8 @@ or the dump file: the lane's); `web/tests/analytics.spec.ts` and a new
   test 12 of 12 PASS; neither of the tip's lines (cpu-busy 99 %,
   peak-runnable 43; `20-rig20-x12-v.log`).
 - [x] 10.6 F6 applied: the 9.6 entry no longer quotes the F4/F5 needles —
-  `grep -c '40 PASS, 0 FAIL' tasks.md` → 0, `grep -c '3 of 3' tasks.md` →
-  0, the record's third grep → 1; the record's replacement breaks its third
+  both proof greps now read 0 at the landing, the record's third grep → 1;
+  the record's replacement breaks its third
   line inside that proof phrase (`… a match that` / `defeats …`), so the
   break sits one word later here — the words are the record's, verbatim.
 - [x] 10.7 `dev lint` once this round, on the final tree (five reads in all
