@@ -364,6 +364,15 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 			s.writeErr(w, err)
 			return
 		}
+		if errors.Is(err, auth.ErrOIDCSeal) {
+			// THE CAUSE, in the server log alone (add-oidc-state-store,
+			// design §3): the slug is the one refusal shape, and an
+			// operator whose replicas run two peppers (the ephemeral
+			// pepper's trap) reads it here. The chain's text names the
+			// class and the cipher's verdict — never a byte of the state
+			// or the verifier (P8 reads the error texts).
+			s.log.Warn("oidc sign-in refused: the flow state does not open — sealed under another pepper, or altered", "err", err.Error())
+		}
 		switch {
 		case errors.Is(err, auth.ErrOIDCState):
 			fail(r.Context(), "state")

@@ -9,14 +9,18 @@ package server_test
 // disabled-bound-account laws are the jit pins' (it_oidc_provision_test.go).
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/auth"
@@ -233,11 +237,57 @@ func TestOIDCNextBoundAtTheServer(t *testing.T) {
 	}
 }
 
+// TestOIDCSealFailureIsLogged (the code review's D1): a row that does
+// not open — a replica running another pepper — lands the one refusal
+// shape (reason state) AND names its cause in the server log: one Warn
+// line, carrying no byte of the state value. The capture is installed
+// before the env boots (the server takes slog.Default() at construction);
+// not parallel: the default logger is global.
+func TestOIDCSealFailureIsLogged(t *testing.T) {
+	out := &syncBuffer{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	idp := newIdpStub(t)
+	e := newOIDCEnv(t, idp)
+	au, stateCookie := oidcStart(t, e, "")
+	server.SwapOIDCProvider(e.srv, auth.NewOIDCProvider(auth.OIDCConfig{
+		IssuerURL: idp.issuer, ClientID: "testorama",
+	}, auth.NewOIDCStateStore(e.dbh, []byte("another-pepper"))))
+
+	cb := oidcComplete(t, idp, au, "alice@example.com")
+	resp := oidcCallback(t, e, cb, stateCookie)
+	if q := landingParams(t, resp); q.Get("sso") != "err" || q.Get("reason") != "state" {
+		t.Fatalf("an unopenable flow landed %v, want sso=err reason=state (the one refusal shape)", q)
+	}
+	if n := flowRows(t, e); n != 0 {
+		t.Fatalf("the unopenable row survived: %d", n)
+	}
+	logged := out.String()
+	if !strings.Contains(logged, "the flow state does not open") {
+		t.Fatal("the seal failure reached no server log line — an operator with two peppers would read nothing")
+	}
+	if strings.Contains(logged, stateCookie) {
+		t.Fatalf("the state value reached the server log:\n%s", strings.Join(linesWithText(logged, stateCookie), "\n"))
+	}
+	if secret := secretShape.FindString(logged); secret != "" {
+		t.Fatalf("a minted secret's shape reached the server log: %s", secret)
+	}
+}
+
 // TestOIDCStateStoreFailureAtTheServer: the store's failure class at
 // both seams — the handlers answer the logged 500, never a discovery or
-// a state shape (the seam: the table dropped under the running server).
+// a state shape (the seam: the table dropped under the running server) —
+// and no logged line carries a minted secret's shape (the code review's
+// D3 at the server: the handlers log the store's error texts); not
+// parallel: the default logger is global.
 func TestOIDCStateStoreFailureAtTheServer(t *testing.T) {
-	t.Parallel()
+	out := &syncBuffer{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
 	idp := newIdpStub(t)
 	e := newOIDCEnv(t, idp)
 	if _, err := e.dbh.Write.ExecContext(t.Context(), `DROP TABLE oidc_flow_states`); err != nil {
@@ -257,6 +307,49 @@ func TestOIDCStateStoreFailureAtTheServer(t *testing.T) {
 	if resp := oidcCallback(t, e, cb, "s"); resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("the callback over a dropped table = %d, want the opaque 500", resp.StatusCode)
 	}
+	// Both seams logged their lines (the seam's own and writeErr's); none
+	// carries a minted secret's shape.
+	logged := out.String()
+	if !strings.Contains(logged, "oidc state store failed at the sign-in start") || !strings.Contains(logged, "oidc state store failed at the callback") {
+		t.Fatalf("the two seams' lines are missing from the server log:\n%s", logged)
+	}
+	if secret := secretShape.FindString(logged); secret != "" {
+		t.Fatalf("a minted secret's shape reached the server log: %s", secret)
+	}
+}
+
+// syncBuffer serializes writes to a log buffer (slog handlers may log from
+// any goroutine).
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// secretShape is a minted flow secret's shape on the wire: a 43-char
+// base64url run (auth.randomURL(32)). No server log line may carry one.
+var secretShape = regexp.MustCompile(`[A-Za-z0-9_-]{43}`)
+
+// linesWithText returns the logged lines containing s (bounded).
+func linesWithText(logged, s string) []string {
+	var out []string
+	for _, l := range strings.Split(logged, "\n") {
+		if strings.Contains(l, s) && len(out) < 5 {
+			out = append(out, "  "+strings.TrimSpace(l))
+		}
+	}
+	return out
 }
 
 // drainBodyJSON drains a response and decodes its JSON body (e.call's

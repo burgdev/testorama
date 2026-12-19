@@ -15,9 +15,11 @@ package auth
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -254,11 +256,14 @@ func linesWith(logged, s string) []string {
 // TestOIDCFlowSecretsNeverLogged is the log law's OIDC leg (openspec
 // add-oidc-state-store, P8): through a sign-in start, a successful
 // redemption, every refusal (the binding, a replay, an unknown state, an
-// expired flow, a foreign issuer) and both store failures (a closed
-// database, a row that does not open), neither a minted PKCE verifier nor
-// a state value ever reaches the log stream — the provider and its store
-// log no flow secret, and the errors they answer carry none (the handlers
-// log the error text, so the law holds there by construction).
+// expired flow, a foreign issuer) and the store failures (a closed
+// database; a table gone under the store, so the put's own statements
+// fail), neither a minted PKCE verifier nor a state value ever reaches
+// the log stream — AND never the TEXT of an error the store or the
+// provider returns: the handlers log those texts (the two seams' Error
+// lines and writeErr's), so the law is asserted on every returned error
+// at the seams (M8b: a store error carrying the record reds here), not
+// only on the stream.
 func TestOIDCFlowSecretsNeverLogged(t *testing.T) {
 	out := &syncBuffer{}
 	prev := slog.Default()
@@ -278,53 +283,112 @@ func TestOIDCFlowSecretsNeverLogged(t *testing.T) {
 
 	// Learn one minted verifier through the store (the take consumes that
 	// flow; its verifier is a real minted secret the law covers).
+	secrets := map[string]string{}
 	learned, err := p.StartLogin(ctx, cbURI, "", "10.0.0.1")
+	checkErr := func(where string, err error) {
+		t.Helper()
+		if err == nil {
+			return
+		}
+		text := err.Error()
+		for name, secret := range secrets {
+			if secret != "" && strings.Contains(text, secret) {
+				t.Errorf("LAW VIOLATION at %s: the %s appears in the error the seams log: %s", where, name, linesWith(text, secret)[0])
+			}
+		}
+		if re := secretShape.FindString(text); re != "" {
+			t.Errorf("LAW VIOLATION at %s: the error the seams log carries a minted secret's shape (%s): %s", where, re, text)
+		}
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, claimed, err := p.store.Take(ctx, OIDCStateDigest(learned.State))
+	learnedRec, claimed, err := p.store.Take(ctx, OIDCStateDigest(learned.State))
 	if err != nil || !claimed {
 		t.Fatalf("learning take: claimed %v err %v", claimed, err)
 	}
-	secrets := map[string]string{"state value": learned.State, "PKCE verifier": rec.Verifier}
+	secrets["state value"] = learned.State
+	secrets["PKCE verifier"] = learnedRec.Verifier
 
-	// A start, a success, the refusals.
+	// A start, a success, the refusals — every returned error read.
 	login, err := p.StartLogin(ctx, cbURI, "/next", "10.0.0.2")
+	checkErr("the start", err)
 	if err != nil {
 		t.Fatal(err)
 	}
 	secrets["state value (second flow)"] = login.State
 	cb := authorizeHop(t, st, login)
-	if _, err := p.Redeem(ctx, cb.Query().Get("state"), login.State, cb.Query().Get("code")); err != nil {
+	_, err = p.Redeem(ctx, cb.Query().Get("state"), login.State, cb.Query().Get("code"))
+	checkErr("the success", err)
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = p.Redeem(ctx, cb.Query().Get("state"), login.State, cb.Query().Get("code"))      // the replay
-	_, _ = p.Redeem(ctx, cb.Query().Get("state"), "another-cookie", cb.Query().Get("code")) // the binding
-	_, _ = p.Redeem(ctx, "forged-state", "forged-state", "code")                            // unknown
+	_, err = p.Redeem(ctx, cb.Query().Get("state"), login.State, cb.Query().Get("code")) // the replay
+	checkErr("the replay", err)
+	_, err = p.Redeem(ctx, cb.Query().Get("state"), "another-cookie", cb.Query().Get("code")) // the binding
+	checkErr("the binding", err)
+	_, err = p.Redeem(ctx, "forged-state", "forged-state", "code") // unknown
+	checkErr("the unknown state", err)
 	// An expired flow (the Now seam).
 	old := Now
 	Now = func() time.Time { return time.Now().UTC().Add(-time.Hour) }
-	expired, _ := p.StartLogin(ctx, cbURI, "", "10.0.0.3") // minted "an hour ago": expired on the clock
+	expired, err := p.StartLogin(ctx, cbURI, "", "10.0.0.3") // minted "an hour ago": expired on the clock
 	Now = old
-	_, _ = p.Redeem(ctx, expired.State, expired.State, "code")
-	// A foreign issuer's row.
-	if _, _, err := NewOIDCStateStore(d, testPepper).Put(ctx, OIDCFlowRecord{
-		StateHash: OIDCStateDigest("foreign-state"), Issuer: "https://other.example.com", RedirectURI: cbURI,
-		Verifier: "foreign-verifier", ClientIP: "10.0.0.4", CreatedAt: Now().UnixMilli(), ExpiresAt: Now().Add(time.Minute).UnixMilli(),
-	}, oidcPerIPFlows, maxPendingFlows); err != nil {
+	checkErr("the expired start", err)
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = p.Redeem(ctx, "foreign-state", "foreign-state", "code")
-	// A closed store.
+	_, err = p.Redeem(ctx, expired.State, expired.State, "code")
+	checkErr("the expired flow", err)
+	// A foreign issuer's row.
+	_, _, err = NewOIDCStateStore(d, testPepper).Put(ctx, OIDCFlowRecord{
+		StateHash: OIDCStateDigest("foreign-state"), Issuer: "https://other.example.com", RedirectURI: cbURI,
+		Verifier: "foreign-verifier", ClientIP: "10.0.0.4", CreatedAt: Now().UnixMilli(), ExpiresAt: Now().Add(time.Minute).UnixMilli(),
+	}, oidcPerIPFlows, maxPendingFlows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = p.Redeem(ctx, "foreign-state", "foreign-state", "code")
+	checkErr("the foreign issuer", err)
+	// A closed store: the start's and the redeem's errors.
 	d2 := testDB(t)
 	closed := NewOIDCProvider(OIDCConfig{IssuerURL: st.issuer, ClientID: "testorama", HTTPClient: st.srv.Client(), Timeout: 5 * time.Second}, NewOIDCStateStore(d2, testPepper))
 	_ = d2.Close() // a read-side pool close the test owns: no reader for its error (fix-lint-gosec, R-LG-2)
-	_, _ = closed.StartLogin(ctx, cbURI, "", "10.0.0.5")
-	// A row that does not open (another pepper).
+	_, err = closed.StartLogin(ctx, cbURI, "", "10.0.0.5")
+	checkErr("the closed store's start", err)
+	_, err = closed.Redeem(ctx, "s", "s", "c")
+	checkErr("the closed store's redeem", err)
+	// A table gone under the store: the put's own statements fail — the
+	// seam where a record could ride an error's text (M8b).
+	d3 := testDB(t)
+	if _, err := d3.Write.ExecContext(ctx, `DROP TABLE oidc_flow_states`); err != nil {
+		t.Fatal(err)
+	}
+	gone := NewOIDCProvider(OIDCConfig{IssuerURL: st.issuer, ClientID: "testorama", HTTPClient: st.srv.Client(), Timeout: 5 * time.Second}, NewOIDCStateStore(d3, testPepper))
+	_, err = gone.StartLogin(ctx, cbURI, "", "10.0.0.6")
+	checkErr("the gone table's start", err)
+	if err == nil || !errors.Is(err, ErrOIDCStore) {
+		t.Fatalf("the gone table's start = %v, want ErrOIDCStore", err)
+	}
+	// The store's own error for a KNOWN record: the record's verifier
+	// never rides the text.
+	known := rec("known-verifier", "10.0.0.7", time.Minute)
+	known.Verifier = "known-verifier-0123456789abcdefghijklmnopqrstuv"
+	_, _, err = NewOIDCStateStore(d3, testPepper).Put(ctx, known, oidcPerIPFlows, maxPendingFlows)
+	checkErr("the known record's put", err)
+	if err == nil {
+		t.Fatal("the put over a gone table succeeded")
+	}
+	// A row that does not open (another pepper): the redeem's error.
 	other := NewOIDCProvider(OIDCConfig{IssuerURL: st.issuer, ClientID: "testorama", HTTPClient: st.srv.Client(), Timeout: 5 * time.Second}, NewOIDCStateStore(d, []byte("another-pepper")))
-	unopenable, _ := p.StartLogin(ctx, cbURI, "", "10.0.0.6")
+	unopenable, err := p.StartLogin(ctx, cbURI, "", "10.0.0.8")
+	checkErr("the unopenable start", err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	secrets["state value (unopenable flow)"] = unopenable.State
-	_, _ = other.Redeem(ctx, unopenable.State, unopenable.State, "code")
+	_, err = other.Redeem(ctx, unopenable.State, unopenable.State, "code")
+	checkErr("the unopenable redeem", err)
 
 	logged := out.String()
 	if !strings.Contains(logged, sentinel) {
@@ -337,3 +401,7 @@ func TestOIDCFlowSecretsNeverLogged(t *testing.T) {
 		}
 	}
 }
+
+// secretShape is a minted flow secret's shape on the wire: a 43-char
+// base64url run (randomURL(32)). No error the store returns may carry one.
+var secretShape = regexp.MustCompile(`[A-Za-z0-9_-]{43}`)

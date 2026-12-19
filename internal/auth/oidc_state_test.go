@@ -9,6 +9,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -331,10 +332,32 @@ func TestOIDCStateStoreRowShape(t *testing.T) {
 	}
 }
 
+// assertFreshNonces decodes two sealed columns and requires their nonce
+// bytes (the first 12) to differ and never to be all zero.
+func assertFreshNonces(t *testing.T, sealedA, sealedB string) {
+	t.Helper()
+	a, err := base64.RawURLEncoding.DecodeString(sealedA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := base64.RawURLEncoding.DecodeString(sealedB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	na, nb := a[:12], b[:12]
+	if bytes.Equal(na, nb) {
+		t.Fatalf("two seals share a nonce (%x): a repeated nonce under one key is the forbidden pair", na)
+	}
+	if bytes.Equal(na, make([]byte, 12)) || bytes.Equal(nb, make([]byte, 12)) {
+		t.Fatal("a nonce is all zero")
+	}
+}
+
 // TestOIDCStateStoreSealAtRest (P19): a plain-SQL read of the raw column
 // holds neither the verifier nor the state; open(seal(v)) is v under the
 // same pepper; a ciphertext transplanted into another row does not open
-// (the digest is the seal's additional data). M19 reds the first.
+// (the digest is the seal's additional data); every seal has a fresh
+// nonce (M-nonce reds a constant one). M19 reds the first.
 func TestOIDCStateStoreSealAtRest(t *testing.T) {
 	ctx := context.Background()
 	d := testDB(t)
@@ -352,6 +375,23 @@ func TestOIDCStateStoreSealAtRest(t *testing.T) {
 	if err != nil || v != r.Verifier {
 		t.Fatalf("open(seal(v)) = %q, %v", v, err)
 	}
+	// THE NONCE IS FRESH PER SEAL (design §6.5; M-nonce): two seals of one
+	// verifier under one digest differ in their nonce bytes, and a nonce is
+	// never all zero — under AES-256-GCM a repeated nonce would cost the
+	// confidentiality of the pair and the authenticity of the key. Two
+	// ROWS with one verifier, read raw, differ the same way (the
+	// production path: Put seals each row afresh).
+	seal1, _ := s.seal(r.StateHash, r.Verifier)
+	seal2, _ := s.seal(r.StateHash, r.Verifier)
+	assertFreshNonces(t, seal1, seal2)
+	ra, rb := rec("state-nonce-a", "10.5.0.3", time.Minute), rec("state-nonce-b", "10.5.0.4", time.Minute)
+	rb.Verifier = ra.Verifier
+	for _, rr := range []OIDCFlowRecord{ra, rb} {
+		if _, _, err := s.Put(ctx, rr, oidcPerIPFlows, maxPendingFlows); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertFreshNonces(t, rawColumn(t, d, "verifier", ra.StateHash), rawColumn(t, d, "verifier", rb.StateHash))
 	// A transplant into another row: the same ciphertext under another
 	// digest does not open.
 	other := rec("state-other", "10.5.0.2", time.Minute)

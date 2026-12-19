@@ -238,7 +238,7 @@ implementing.
   `bash scripts/check-vocabulary.sh`; `./devtool typos`.
   EVIDENCE: the logs under `~/.tmp-ci/oidc-state-logs/`; the mutants under `mutants/` (each red on its pin, every file restored, sha256 before == after).
   IMPL (6.1): `90-auth-pins-final.log` (36 PASS), `91-db-pins-final.log`, `92-server-oidc-family-final.log` (33 PASS), `22-auth-pg-leg.log`, `60-dev-build.log` rc 0, `80-dev-lint.log` (7 hygiene findings on the first run, fixed without directives) → `81-lint-scoped.log` 0 issues → `82-dev-lint-final.log`: the whole tree, 0 issues; `50-org-scope.log` PASS, `70-gate-vocab.log` OK, `71-gate-typos.log` OK (2, the recorded count); the mutants under `mutants/`: 22 runs, every pin red, every file restored (sha256 before == after in each log). `dev check` (the Tier-2 battery) NOT run: the master's quiet-window job.
-- [ ] 6.2 The handoff names: the files-touched list (the master's
+- [x] 6.2 The handoff names: the files-touched list (the master's
   pathspec), the test tails, the mutants run and where they redded, the
   empty diff under `web/src` (A18's proof: no pixel, the code review
   alone), and anything the spec was silent on.
@@ -252,6 +252,33 @@ implementing.
   RECORD: round 1 GLM-5.4 FIX-FIRST (D1–D6, F1–F8); round 2 GLM-5.3
   APPROVED-WITH-FOLDS (two folds applied by the master); the spec
   committed as `95b2cf80`; the three rulings in design §11.
+  RECORD (the fix round, A7 — the code review GLM-5.4 FIX-FIRST on `54f7c447`):
+  D1 — `handleOIDCCallback` logs the seal failure's cause (one Warn gated on
+  `errors.Is(err, auth.ErrOIDCSeal)`, the chain's text: the class and the
+  cipher's verdict, no bytes); pinned by `TestOIDCSealFailureIsLogged`
+  (`it_oidc_state_test.go`: the capture installed before the env boots, the
+  provider swapped for another pepper's — the line names the cause, no line
+  carries the state value or a secret's shape); M-D1 (the Warn removed) red
+  (`~/.tmp-ci/oidc-state-logs/fix/mutants/M-D1.log`). D2 — the nonce's
+  freshness is OWNED by P19 (`assertFreshNonces`: two seals of one verifier
+  under one digest, and two ROWS with one verifier read raw, differ in
+  their twelve nonce bytes, never all zero); M-nonce (`rand.Read(nonce[:0])`)
+  red (`fix/mutants/M-nonce.log`). D3 — P8 reads the ERROR TEXTS the
+  handlers log: every error the seams return in the leg is checked for the
+  known secrets and for a minted secret's shape (a 43-char base64url run);
+  the leg gains the table-gone store (the put's own statements fail) and a
+  KNOWN record's put; the server's store-failure pin asserts no logged line
+  carries the shape; M8b (`… put: sweep: %w (record %+v)`) red at the auth
+  pin (`fix/mutants/M8b.log`) AND the server pin
+  (`fix/mutants/M8b-server.log`). F1 — the `auth.md` line folded verbatim
+  (`grep -c "a row no callback consumed is swept by the next start" docs-site/docs/self-hosting/auth.md` = 1).
+  EVIDENCE: `fix/{20-auth-family,21-server-family,22-db-pins}.log` (39 + 34
+  + 6 PASS, 0 FAIL, 0 SKIP; the Postgres leg ran on Docker),
+  `fix/31-dev-lint.log` 0 issues (one run), `fix/40-docs-build.log` SUCCESS,
+  `fix/41-gate-vocab.log`, `fix/42-gate-typos.log`. THE MERGE of main with
+  the gate (`fix-oidc-gate-keeps-on`, PR #46) awaits the master's word; the
+  one conflict (`middleware_auth.go`: the gate's comment after the
+  `})` the store rewrites) resolves to the union.
 - [ ] 7.2 The code review (the tier the master names for an access
   change): its fix round on the same clone (A7); the master lands by
   pathspec from a clone on the main that carries the gate (design §10),

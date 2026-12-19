@@ -110,7 +110,7 @@ written when the sign-in starts and deleted when the issuer's callback
 consumes it (single-use by deletion, so a replay is refused). Any replica
 finishes a sign-in another replica started: **single sign-on needs no
 session affinity** at two or more replicas. A flow is redeemable for ten
-minutes at most; its row is removed by the next sign-in start. The
+minutes at most; a row no callback consumed is swept by the next start. The
 verifier is sealed at rest with a key derived from `TESTORAMA_KEY_PEPPER`
 and never logged — with more than one replica every replica runs the
 same pepper, already the sessions' law ([Kubernetes](kubernetes.md#replicas)).
