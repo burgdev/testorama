@@ -21,8 +21,9 @@ spec content, carried verbatim in the proposal. The design is
 
 THE ZONE (design §4): `internal/server/it_virtual_test.go`;
 `internal/server/it_visibility_test.go` (item 1's SECOND FILE — the
-sibling test, absorbed by round 1's D2); `internal/ops/jobs_test.go`;
-`scripts/docs-hit-check.mjs`;
+sibling test, absorbed by round 1's D2); `internal/ops/jobs_test.go`
+(item 2 — RETURNED in the second fix round, A16: the file is main's bytes,
+no edit of this change's); `scripts/docs-hit-check.mjs`;
 `openspec/changes/fix-test-mechanics-batch-11/**`. No product file
 (`internal/live`, `internal/server`'s non-test bytes, `internal/ops/
 jobs.go`, `internal/db/jobs.go`, `internal/ids`). The spec pass's fix
@@ -159,7 +160,20 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   fix: `19-item1-cell-x50-final.log` and `19b-item1-cure-final2-x3.log`
   (the record lines' margins in the handoff).)
 
-## 2. Item 2 — `internal/ops`: the ledger and the two-phase body
+## 2. Item 2 — RETURNED to the queue as its own change `fix-job-lease-exclusive-test` (A16)
+
+**RETURNED (the second fix round, 2026-12-20): item 2 OUTGREW this batch
+— three spec rounds and two fix rounds, two NEW logic defects still at the
+third round (D2: phase 2's wait fact stale on the phase-1-steal path; D3:
+the dropped L1 read at the close) and the edge R1 (the K→R gap in
+`readWindow`). The body is RESTORED to main's bytes (`git diff --exit-code`
+against main's file: empty — `~/.tmp-ci/test-mech-b11-logs/fixround2/01-
+body-restored-proof.log`); everything learned is the seed of
+`fix-job-lease-exclusive-test`, kept in the proposal under "Returned: the
+seed of fix-job-lease-exclusive-test". The tasks below stay ticked as the
+record of what was built and measured — the SEED's evidence, not this
+change's; no line of section 2 is a gate of this change.**
+
 
 - [x] 2.1 THE LEDGER (proposal, ruling 1; design §2.2): every run entered
   (worker, real time, its registry's clock, the row as its entry read it)
@@ -378,7 +392,13 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
 
 ## 5. The implementation pass's gates (the lane, 2026-12-20; logs under `~/.tmp-ci/test-mech-b11-logs/impl/`)
 
-- [x] 5.1 `dev lint` at the end: TWO runs in all (Go test files changed: 3) —
+(Since item 2's return, 5.1's third Go file is main's again and 5.4's
+`internal/db/jobs.go`/`internal/ops/jobs.go` lines are the seed's record;
+the gates of THIS change are the server and script lines.)
+
+- [x] 5.1 `dev lint` at the end: TWO runs in all (Go test files changed: 3 at
+  the time — `internal/ops/jobs_test.go` is main's again since item 2's
+  return) —
   the first found `rowserrcheck` + `sqlclosecheck` in the new dump
   (`70-dev-lint.log`: 2 issues); the dump's query moved into `outboxRows`
   (`defer Close`, `rows.Err` checked) and the second run is green
@@ -405,6 +425,10 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   touched files and the pre-existing `web/node_modules` symlink alone).
 
 ## 6. The implementation's fix round (the code review's D1, 2026-12-20; logs under `~/.tmp-ci/test-mech-b11-logs/fixround/impl-*`)
+
+**RETURNED with item 2 (A16, the second fix round): this round's body is
+restored to main's bytes and its record is the seed's — the lines below
+are the seed's evidence, not this change's gates.**
 
 - [x] 6.1 D1 — THE SPEC'S OWN LOGIC DEFECT, cured the reviewer's way in the
   spec AND the body. THE SPEC, per file: `proposal.md` — Item 2's ruling 3
@@ -472,3 +496,75 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   the vocabulary gate over the files written (`impl-70-gates.log`);
   `./devtool typos`; gofmt over the two Go files. `dev lint`: 0 runs — no
   non-test Go file changed.
+
+## 7. The second fix round — item 2 RETURNED (A16; 2026-12-20; logs under `~/.tmp-ci/test-mech-b11-logs/fixround2/`)
+
+- [x] 7.1 THE BODY RESTORED: `git checkout FETCH_HEAD -- internal/ops/
+  jobs_test.go` with FETCH_HEAD = main `102c08a8` (fetched by URL through
+  `gh`'s credential helper — the clone carries no remote; `00-fetch-main.log`),
+  the index returned to HEAD for the path so the file sits unstaged like
+  every other edit. THE PROOF: `git diff --exit-code FETCH_HEAD --
+  internal/ops/jobs_test.go` rc 0 — and rc 0 against `9ab31859` (the main
+  commit the branch merged) and the merge base `e3bf21b4`: main's blob
+  `388d7d60dd57` is one across all three (main has not touched the file
+  since the merge); the tip's was `413f531cecc4`
+  (`01-body-restored-proof.log`). The standing test as main has it (its
+  `aRuns.Load()+bRuns.Load() != 1` at line 695); none of the lane's
+  symbols left in the file.
+- [x] 7.2 THE SPEC, per file: `proposal.md` — the summary line and "Why"
+  name two landed items and the return; item 2's section is a short
+  POINTER; the seed is kept whole under "Returned: the seed of
+  fix-job-lease-exclusive-test" (the proposal's item-2 section, the
+  design's §2 and the delta's scenario as they stood at `ee3671ef`,
+  verbatim — checked against the extracts `seed-*-at-tip.md` — then the
+  body as built, D1/D2/D3/R1 with their cures and directions, the code
+  re-check's and round 3's observations, the two-handle stalled-heartbeat
+  construction and Q1, the product facts, the evidence); "Returned to the
+  queue" opens with item 2's own return; the table's row 2 reads RETURNED;
+  the deltas, the impact and the gates name items 1 and 3 only.
+  `design.md` — §2 is a POINTER to the seed; the head, the zone map and §5
+  say so; 294 lines. `specs/test-strategy/spec.md` — item 2's scenario
+  REMOVED (13 scenarios: the main spec's 12 and item 1's); the assembler's
+  inline copy amended in step, its before-copy kept
+  (`build-deltas.py.before-return`, `02-assembler.diff`), `--check --root`
+  rc 0, `TOTAL lost words: 0` (`03-assembler-check.log`). `tasks.md` —
+  this section, THE ZONE's line, sections 2 and 6 marked RETURNED.
+- [x] 7.3 THE FOLDS: the code re-check's F1 (the O2 queue bullet, "The
+  stream's own life caps the wait's bound") and F2 (the item-1 ruling's
+  "well inside the bound (1 s at the first cut; 2 s, twenty polls, since
+  the code review's O1)") applied EXACTLY where they touch items 1 and the
+  proposal (`grep -c "the stream's life is the caller's"` → 1;
+  `grep -c "twenty polls, since the code"` → 1; `grep -c 'inside the 1 s$'`
+  → 0 — `10-folds-greps.log`). Round 3's F1 and F2 patch
+  `internal/ops/jobs_test.go` (the `fixround/30-` citation and the doc
+  comment's "standing law stays in the tree") — they FALL AWAY with the
+  restored file: the lines they patch are not in this tree (the file is
+  main's); they belong to the seed's copy at `ee3671ef`.
+- [x] 7.4 THE RE-RUNS on the final tree (logs `fixround2/`): item 1's pin
+  ×50 GREEN (`20-item1-pin-x50.log`: `ok … 147.390s`; the marker 837–996 ms
+  after the seed on a loaded box, `margin=2.0x`–`2.4x` — the run at 996 ms
+  would have red at the first cut's 1 s bound: O1's twenty polls live);
+  M1-a 3/3 RED at the 500 ms bound with the dump before each
+  (`21-item1-m1a-x3.log`; the edit restored byte for byte,
+  `21-m1a-x3.diff`); the server family `Virtual|Visibility|SSE` (46 tests)
+  GREEN (`25-server-family-rerun.log`: `ok … 50.784s`) — its first run
+  (`22-server-family.log`) red 8 upload tests with `status 507 … storage
+  disk over configured cap` (the box's `/home` at the product's 0.90 cap;
+  none of this change's three among them; the lane then removed its own
+  recipe-made docs install from its clone and the re-run is green);
+  the jobs family on MAIN'S file `Job|Lease|Claim|Heartbeat|Registry` (14
+  tests) GREEN (`23-ops-jobs-family-on-main.log`: `ok … 25.337s`) and the
+  standing `TestEnsureJobLeaseExclusive` ×20 GREEN
+  (`24-lease-standing-on-main-x20.log`: `ok … 33.944s`); item 3's demons
+  on the final tree: the lawful copy through its own read `OK … 24 buttons
+  judged` rc 0 (`30-needle-lawful.log`), M3-a and M3-b refused at the read
+  rc 2, no server or load (`31-`, `32-`), the never-signalling page `3
+  harness fault(s)` on the cure (`33-never-cure.log`) and `6` under M3-c
+  (`34-never-m3c-sentinel-collapsed.log`).
+- [x] 7.5 THE GATES (`40-gates.log`): `openspec validate --strict` valid;
+  the assembler `--check --root` rc 0, `TOTAL lost words: 0`; gofmt clean
+  over the zone's three Go files; the banned word 0 over the four files
+  this round wrote; `check-vocabulary.sh` OK; `./devtool typos` OK (2, the
+  recorded count); the design 294 lines. `dev lint`: 0 runs — no non-test
+  Go file changed, and `internal/ops/jobs_test.go` is main's own bytes.
+

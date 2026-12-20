@@ -215,38 +215,3 @@ ledgered, not swept.
   tick able to read the marker before the release
   (`fix-test-mechanics-batch-11`, `internal/server`,
   `TestVirtualSSEIT`, `TestVisibilitySSEIT`)
-
-#### Scenario: An exclusivity test counts the overlaps against the lease's own law, never the first winner
-- **WHEN** a test proves a job lease exclusive between two registries by
-  asserting that the first holder's counter alone advanced after a
-  fixed window — an assertion that demands the first holder always
-  win, which a legitimate steal breaks (the recorded CI red: both
-  counters at one after the holder's lease-lost warning, when a
-  stalled heartbeat let the lease lapse past its margin)
-- **THEN** every run is entered in a ledger (its worker, the real
-  time, its registry's clock, the lease row as its own entry read it)
-  and exits under the ledger's lock, and the assertion states the
-  lease's law: no run BEGINS while another's lease is live — for every
-  pair in flight at one instant the later run's entry, by its own
-  registry's clock, is at or past the earlier run's lease_until plus
-  the steal margin (the comparison the claim itself makes) — every
-  dispossessed run ENDS (its exit waited for as a fact), and exactly
-  one run is in flight with the row naming it; the body runs two
-  phases: the plain contention with both clocks real — the window is the
-  defect's opportunity, never the oracle: its laws are what the phase
-  asserts, a lease handed to both (the claim's guard dropped) reds the
-  ledger there on every run, and a lawful steal read inside it (the
-  recorded stall: a heartbeat let lapse past its margin) is logged as the
-  load event it is, the count agreeing with the steals read and every
-  dispossessed run's exit waited for, the run in flight becoming the
-  next phase's holder — then the challenger's clock switched past the
-  TTL and the margin through the injected clock — a closure the test
-  owns — so its next tick steals lawfully and the test is GREEN under
-  it; the first-holder assertion restored reds after the second phase's
-  steal with the recorded line (the first phase carries none: its count
-  agrees with the steals read), and the lost-lease abort removed reds at
-  the exit; the handover that follows is by the lease's expiry (the
-  release write rides the cancelled loop context), waited for with that
-  expiry as its quiet time
-  (`fix-test-mechanics-batch-11`, `internal/ops`,
-  `TestEnsureJobLeaseExclusive`)

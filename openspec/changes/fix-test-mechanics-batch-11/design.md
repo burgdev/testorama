@@ -1,8 +1,10 @@
 # Design: fix-test-mechanics-batch-11
 
-Short by intent: three readings, one per item — each carries its ruling's
-reason, its pin's observation and its edges. The numbers are the
-proposal's; the logs are under `/home/tobias/.tmp-ci/test-mech-b11-logs/`.
+Short by intent: two readings, one per landed item (item 2 is RETURNED
+to the queue as its own change — §2 is a pointer to its seed) — each
+carries its ruling's reason, its pin's observation and its edges. The
+numbers are the proposal's; the logs are under
+`/home/tobias/.tmp-ci/test-mech-b11-logs/`.
 
 ## 1. Item 1 — the marker, the bound, the held reader
 
@@ -170,122 +172,21 @@ stub's `waitFor` is another helper, untouched.
 - The precondition (the marker sorts last) is checked before the wait and
   before any stall: M1-c and M1-d red it, never a frame.
 
-## 2. Item 2 — what a steal preserves, and the ledger that states it
+## 2. Item 2 — RETURNED: the seed of `fix-job-lease-exclusive-test`
 
-### 2.1 The invariant, exactly
-
-A steal has an abort LAG: the challenger's claim succeeds and its run
-function enters at once, while the dispossessed holder's run function is
-still in flight until its NEXT heartbeat finds the row's owner changed
-(one beat, 133 ms here, plus whatever the box stalls) — the product's own
-comment says it ("another worker may already be executing"). So "two run
-functions never in flight at once" is not what a lease preserves, and an
-assertion of zero overlaps would red on every lawful steal exactly as the
-standing one does. What the claim's single statement DOES guarantee: a
-claim succeeds only when the row's `lease_until <= now − margin` or the
-owner is the claimant — no run BEGINS while another's lease is live; and
-the heartbeat aborts the run that lost it. The ledger states those two
-facts and reads the row for the third.
-
-### 2.2 The ledger's three laws, and why L1 is exact
-
-Each run records: its worker; `enteredReal` (one timeline, for interval
-intersection); `enteredClock` (its registry's `Now` — the clock the claim
-used); the jobs row as the run's OWN entry read it (`ListJobs` on the read
-pool: `owner`, `lease_until`); and, under the ledger's lock, `exitedReal`.
-THE LAWS:
-
-- **L1** — for every pair whose intervals overlap (the earlier not exited
-  when the later entered), unless the earlier's entry read already named
-  ANOTHER owner (dispossessed at entry: recorded, unchecked here — its own
-  claim time is gone), `later.enteredClock − earlier.entryRow.lease_until
-  ≥ margin`. This is the claim's own predicate restated: the claim
-  succeeded only if `lease_until ≤ later.claimNow − margin`, `later.enteredClock
-  ≥ later.claimNow`, and renewals only move `lease_until` FORWARD (a
-  renewal between the earlier run's claim and its entry read makes the
-  anchor LATER, and the steal's check used the latest value) — so every
-  lawful steal satisfies L1 with no slack for the claim-to-entry delay
-  that an entry-anchored law would need on a stalled box. The comparison
-  mixes the two registries' clocks exactly as the product does: under the
-  forced drift the later run's clock is AHEAD, and the law reads the
-  larger lapse (measured 355–388 ms across `04-` and `05-` against the 100 ms margin).
-- **L2** — every run that lost its lease has exited: a fact waited for
-  through the one helper (`What: "the dispossessed run exits"`, `Quiet`
-  one beat measured, `Multiple` a stated number of beats).
-- **L3** — after L2 exactly one run is in flight and the row's owner is
-  that run's worker; the handover removes the CURRENT holder.
-
-THE WINDOW (200 ms, five challenger ticks) is the defect's opportunity:
-a handed-to-both claim enters inside it (the loser's first tick, ~40 ms
-after the winner's). L1 is evaluated at the window's end (fail fast) and
-again at the close, over the whole ledger; the window's wall-clock length
-under load (CI's ran ~3× long — which is how a LAWFUL steal landed inside
-it) decides nothing AT THE LAWS: the count read at the window's end AGREES
-with the lawful steals read (entered == 1 + steals, every dispossessed
-run's exit waited for — L2), a lawful steal inside the window is logged as
-the load event it is, and the run in flight is phase 2's holder (D1's
-cure: the first cut's `entered == 1`, whatever the laws read, was itself
-pace-dependent — CI's stall reds it).
-
-### 2.3 The two-phase body, the steal through the injected clock, and the handover by expiry
-
-PHASE 1 — THE PLAIN CONTENTION, BOTH CLOCKS REAL: each registry's
-`RegistryOptions.Now` is a closure over a variable the test owns (an
-atomic; zero here), so phase 1 is the standing test's own law in the tree —
-the guard holds the challenger's ticks off a live lease (a lawful steal
-inside the window is logged, the count agreeing — §2.2): exactly one run
-in flight after the window, the row naming it. M2-a (the guard dropped)
-reds HERE, in the test's own run, with no rig (`fixround/22-`). PHASE 2 —
-THE STEAL: the test sets the CHALLENGER's variable (the registry whose run
-is not in flight) to TTL + margin + ε — beyond the drift the margin bounds
-— and the challenger's NEXT tick finds `lease_until ≤ now − margin` and
-steals, lawfully, whatever the holder's renewals (its latest beat is always
-less than TTL + margin in the tick's past). The ledger shows ONE overlap,
-lawful by L1 (the later run's clock is AHEAD, and L1 reads the larger
-lapse — measured 547–559 ms against the 100 ms margin); the holder's next
-heartbeat finds the row's owner changed → the WARN → `cancel()` → its run
-exits (L2, one beat: 104–114 ms); the row names the challenger (L3).
-Deterministic on every run: no stall, no luck (5/5). M2-b (the standing
-assertion in place of the ledger's reading) reds HERE with CI's line; M2-c
-(the abort removed) reds at L2.
-
-THE HANDOVER IS BY EXPIRY, AND THE BODY SAYS SO. The drift returns to zero
-first (one clock from here: the challenger's next heartbeat renews on the
-real clock — waited for, 22–23 ms). Then `RemoveJob` on the CURRENT holder:
-it cancels the job's loop context, the run returns — and the `ReleaseJob`
-write `RunOnce` then makes rides that cancelled context and FAILS
-(`RemoveJob`'s own doc allows either outcome: "the DB lease expires or is
-released by RunOnce"). So the lease the holder last renewed EXPIRES TTL +
-margin later by the TAKER's clock: measured 513–526 ms after `RemoveJob`
-with the drift off (`fixround/20-`, 5/5); with the drift left on — the
-challenger's lease written 600 ms ahead — the same expiry reads 1.04–1.06 s
-in the former holder's real clock (`fixround/24-`, 3/3), the reason the
-body switches the drift off first. The handover's wait declares that
-expiry as its quiet time (`Quiet: TTL + margin`, a stated multiple); the
-standing test's 2 s legacy wait absorbed it unnamed, and its comment
-("graceful: aborts the run, releases the lease") read past it. The
-handover never overlaps by construction: the holder's exit is stamped
-before `RunOnce` proceeds, and the taker's claim follows the expiry. After
-the takeover the taker's entry is waited for, the row names it, and L1 is
-read once more over the whole ledger.
-
-### 2.4 Edges
-
-- The exit stamp is written under the ledger's lock: the first probe wrote
-  it bare and the detector reported the read in `inFlight` (`04-`,
-  iteration 1) — the lane's ledger locks both. An open run counts as in
-  flight through NOW (the first overlap check runs while the dispossessed
-  run has not yet exited).
-- The "dispossessed at entry" arm is reachable only by a stall longer than
-  TTL + margin between a claim and its run's entry (the heartbeat renews
-  meanwhile): recorded when met, never asserted on.
-- The teardown's `database is closed` ERROR lines and a late `lease lost`
-  WARN (the heartbeat meeting a closed pool) are the harness's noise, as
-  the record attributed them; the ledger reads none of them.
-- The first claim's quiet time under `-race` is one tick plus the first
-  write on a cold table (155–307 ms across the fix round's builds), not
-  one tick: the declaration's comment carries the measured number, and the
-  record line's margin is the evidence for the next one.
+Item 2 outgrew this batch (A16: an item that outgrows the batch returns
+to the queue, never swells it — three spec rounds and two fix rounds, two
+NEW logic defects still at the third round, D2 and D3, and the edge R1).
+Its design — the ledger's three laws and why L1 is exact, the two-phase
+body, the steal through the injected clock and the handover by expiry,
+the edges (this section's §2.1–2.4 as they stood at the tip) — is kept
+WHOLE in the proposal under "Returned: the seed of
+fix-job-lease-exclusive-test", with the body as built (`readWindow`), what
+the rounds found (D1, D2, D3, R1), the two-handle stalled-heartbeat
+construction and Q1 (a standing pin: for that change to rule) and the
+product facts (a lease born expired on a cold pool; the release write on
+the cancelled loop's context). `internal/ops/jobs_test.go` is main's
+bytes; the standing test stays as it is on main.
 
 ## 3. Item 3 — the needle's anchor, and the sentinel
 
@@ -341,7 +242,7 @@ two faults per load, red at the pin (the count: 6 against 3 on the rig).
 |---|---|---|
 | `internal/server/it_virtual_test.go` | 1 (the body, the pin) | this lane alone |
 | `internal/server/it_visibility_test.go` | 1 (the second file: the sibling test on the body, the helper removed) | this lane alone |
-| `internal/ops/jobs_test.go` | 2 | this lane alone |
+| (returned) `internal/ops/jobs_test.go` | 2 | NO ONE in this batch — `fix-job-lease-exclusive-test`'s (main's bytes) |
 | `scripts/docs-hit-check.mjs` | 3 | this lane alone |
 | `openspec/changes/fix-test-mechanics-batch-11/**` | the change | this lane alone |
 | (returned) `scripts/` rig + leg (O3) | 3's standing leg | NO ONE in this batch — its own change's |
@@ -367,15 +268,15 @@ pins, the mutants and the zones' disjointness are the rulings.
   never written.
 - **The probes were untracked files** in the clone for their runs and
   deleted after (their sources kept under `probes/` and, for the fix
-  round, `fixround/probes/`); the mutants M2-a and M2-c were byte-restored
-  edits of product files (`sha256sum -c` OK: `00-sha256-before.txt`,
-  `fixround/00-sha256-before.txt`).
+  round, `fixround/probes/`); item 2's mutants M2-a and M2-c were
+  byte-restored edits of product files (`sha256sum -c` OK:
+  `00-sha256-before.txt`, `fixround/00-sha256-before.txt`) — now the
+  seed's.
 - **The fix round's builds are the spec's evidence**: the reordered pin on
   both casts (the cure 3/3, M1-a 3/3, M1-b 3/3, M1-c on both casts, M1-d
-  24 of 40 — `fixround/10-`–`14-`); the two-phase body (the cure 5/5, M2-b,
-  M2-a in its own first phase, M2-c — `fixround/20-`–`23-`); the handover
-  by expiry with the drift left on (`fixround/24-`). The round-1 review's
-  own builds (`test-mech-b11-rv1-logs/20-`–`22-`) agree.
+  24 of 40 — `fixround/10-`–`14-`). The round-1 review's own builds
+  (`test-mech-b11-rv1-logs/20-`–`22-`) agree. (Item 2's builds — the
+  two-phase body and its mutants, `fixround/20-`–`24-` — are the seed's.)
 - **The visibility cast's pin is evidence, not a ruling**: it stands or
   falls with the virtual cast's; a later reading may add it to the tree
   for its own reason (a cast-specific drift), never for the law's.
@@ -386,13 +287,8 @@ pins, the mutants and the zones' disjointness are the rulings.
 - **Every static pin is a record of a choice**: the needle names its shape
   so a settle rewrite updates it, never fights it; the precondition names
   the seed order so a reordered seed reds the precondition, never a frame.
-- **The implementation's fix round is evidence too (2026-12-20, the code
-  review's D1)**: the cured body 5/5 (`fixround/impl-31-item2-cured-
-  body-x5.log`); the reviewer's case — a deliberate lawful steal INSIDE
-  the window, the holder's heartbeat stalled ≈500 ms — GREEN 5/5 through
-  the same `readWindow` (`fixround/impl-30-lawful-steal-in-window-x5.log`;
-  a probe, not ruled into the tree: its stall pins the holder's OWN
-  handle's write pool over two handles of the one file — the replica
-  shape — while the standing test keeps one handle); M2-a at L1 in phase 1,
-  M2-b and M2-c in phase 2 red 3/3 (`fixround/impl-42-`–`44-`); the lease
-  test ×200 under `-race` (`fixround/impl-50-`).
+- **Item 1's fix round (O1's twenty polls)**: the pin ×50 green at the
+  2 s bound, the marker 781–869 ms after the seed
+  (`fixround/impl-41-pin-x50-green.log`); M1-a 3/3 red at the 500 ms bound
+  (`fixround/impl-40-m1a-bound-below-stall-x3.log`). Item 2's fix-round
+  evidence is the seed's, under the proposal's heading.
