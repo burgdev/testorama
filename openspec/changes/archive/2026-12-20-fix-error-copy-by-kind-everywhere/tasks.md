@@ -143,7 +143,7 @@ user's item 7 is in the proposal, verbatim.
   EVIDENCE: The pair, ONE recipe: `capture-evidence.cjs` on both builds (before = `main` `9c0f69d3` in `/home/tobias/.tmp-ci/error-copy-before`, after = this clone), 56 cells each (the twelve states, the login door, its `email-unverified` control; 390 and 1440, light and dark): `evidence/before/`, `evidence/after/`, the manifest `evidence/evidence-manifest.md` (`manifest.py`): every pair by file with its sha256, its axe read (0 violations over the 112 reads), the id line's computed sizes, the copy as rendered before → after. Both servers stopped by their pids (`stop-before.log`, `stop-after.log`).
 ## 8. The landing line
 
-- [ ] 8.1 The landing's title is the changelog line (no tag, imperative,
+- [x] 8.1 The landing's title is the changelog line (no tag, imperative,
   pasteable verbatim): **Say "server error" with its correlation id on
   every error state, and word the single sign-on refusal honestly**.
 
