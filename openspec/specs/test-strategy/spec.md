@@ -365,6 +365,28 @@ ledgered, not swept.
   (`fix-test-mechanics-batch-9`, `internal/triage`,
   `drainRetriageLanes`)
 
+#### Scenario: A fixture's relative stamp is driven on a simulated clock, both sides of midnight
+- **WHEN** a web unit fixture derives a stamp from the clock (now minus
+  five minutes) and the view renders it by a same-day comparison
+  (time-only when the stamp shares the mount's calendar day, dated
+  otherwise), so a run inside the first five minutes after local
+  midnight lands the stamp on the previous day and a same-day
+  expectation reds — the whole-suite run that crossed local midnight
+  being the recorded red
+- **THEN** the cell fixes the clock instead and drives both sides of a
+  simulated midnight: at 23:59 the fresh fixture (the simulated now
+  minus five minutes) lands the same day and pins the time-only form;
+  at 00:01 the fresh fixture rebuilt from the same simulated now lands
+  the previous day and pins the dated form, its expectation built with
+  the same comparison and the same formatter the view runs (never a
+  hard-coded string); the cell reads the real clock never and is green
+  at every real wall-clock time by construction; the comparison removed
+  reds at the 00:01 leg and inverted reds at the 23:59 leg (each
+  deterministically), and the clock control removed is the standing
+  defect back — its red rate is the five-minute window itself, a red
+  under repetition being evidence, never the oracle
+  (`fix-test-mechanics-batch-10`, `web/tests/storageView.spec.ts`)
+
 ### Requirement: Every timing bound states its margin and what it proves
 
 Every timing bound that a change adds or widens in a test SHALL state
