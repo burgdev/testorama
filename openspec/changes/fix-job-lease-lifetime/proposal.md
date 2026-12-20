@@ -430,10 +430,6 @@ reviewers re-run the risky ones).
   the job over at once, one that does not leaves the lease to expire and
   the next boot re-runs it" — never that the shutdown releases the
   leases (the fix round's D1).
-- **The two-handle stalled-heartbeat construction as a standing pin**
-  (Q1, ruled no above): its own test-mechanics item if the owner wants
-  CI's stall in the tree, its pin made conditional (the hold released
-  when the steal is observed, never after a fixed time).
 
 ## Owner Requirements Table
 
@@ -501,6 +497,7 @@ unmoved); two are added.
   dispossesses its own instance's newer run; the lost-lease WARN carries
   its error; two `context canceled` ERROR lines per removed run remain,
   known and returned.
+- **The stamp compare's same-millisecond residual** (design §5: said and verified unreachable by two reviews; a generation-scoped compare would need a migration, hard rule 4): its own change if a path ever reaches it.
 - **Notes for the master, not this change's**: the Postgres leg is OWED
   (Q2) and runs in this lane (`startPG`, the box has docker): P1-a, P1-c,
   P5 and P6 are dialect-independent constructions; P1-b is SQLite's leg —

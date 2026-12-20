@@ -167,10 +167,18 @@ family's five seconds (`oneshot.go`, the session store); a package
 variable, as `jobBusyAttempts` is, so a test can shrink it. THE
 ARITHMETIC: a release's write waits at most the busy timeout for the
 lock — SQLite gives up then with SQLITE_BUSY, an error, which is logged
-— plus the pool's connection (a lazy reopen, milliseconds) and the
-statement; thirty-five seconds therefore cuts NO wait the pool would
-itself pay on the normal path, and still bounds a hung pool (a
-connection that never returns, a driver stall). The bound binds EVERY
+— plus the statement; a REOPENING connection waits too, and no context
+reaches that wait (the legacy `driver.Driver.Open` takes none): the
+DSN's lock-taking pragma (`auto_vacuum`) pays the lock under the same
+busy timeout and self-limits there — measured, a release's write
+sitting in `Open`'s pragma wait past a shrunk bound (an interrupted
+renewal retires the connection and sends the release there).
+Thirty-five seconds therefore cuts no wait the pool would itself pay on
+the normal path; the reopen corner can have its statement's wait cut
+inside the bound — logged, the expiry covering — and the bound still
+bounds every release as a wall clock: the reopen's own limit plus the
+deadline; a hung pool (a connection that never returns, a driver stall
+in the statement) still cannot pin the goroutine. The bound binds EVERY
 release — a completed run's, a removed one's, a shutdown's —
 unconditionally: conditioning it on the loop's cancellation would be a
 check-then-act race that reopens the cancelled case, and a completed
@@ -310,7 +318,7 @@ kept in the seed's logs), and it is returned to the queue by name.
 | P2 | the release lands under a cancelled loop | two registries over one database (the standing test's shape), the holder's `RemoveJob`; `lease_until == 0` within a wait whose Quiet is the measured release (3 ms; declared with its multiple) | M2-a `ReleaseJob(ctx, …)`; M2-b the call deleted |
 | P3 | the removal still aborts the run | a TTL with a long beat; the removal taken right after a renewal is observed on the row (`heartbeat_at` moved), so the next tick is a whole beat away; the run's return within half a beat | M2-c `runCtx` from `context.WithoutCancel(ctx)` |
 | P5 | a disposed run's late release does not zero the new run's lease (§5, D3) | the same registry removes and re-ensures (`RunOnStart`) while the removed run lingers in a step blind to its context; the row's stamp never 0 over three beats, the new run in flight; both dialects | M5 `AND lease_until = ?` dropped from `ReleaseJob` |
-| P6 | a release that cannot land within its bound is logged, the stamp intact (§5, D2) | the bound shrunk through its package variable; the write lock (the job's row on Postgres) held by a second handle past it; one Warn captured with the job and the error, at the bound | M6 the Warn dropped |
+| P6 | a release that cannot land within its bound is logged, the stamp intact (§5, D2) | the bound shrunk through its package variable; the write lock (the job's row on Postgres) held by a second handle past it; the release's write on a LIVE connection — no renewal in flight at the removal, an interrupted renewal retiring it and the release's write reopening (§5: the pragma's wait, unreachable by the bound); one Warn captured with the job and the error, at the bound | M6 the Warn dropped |
 | P4 | the exclusivity test states the lease's law under a lawful steal | §6 | M4-a the claim's WHERE dropped (both arms); M4-b the standing `aRuns+bRuns != 1` assertion restored after the phase-2 steal (a test-file mutant); M4-c `cancel()` dropped in the heartbeat's not-ok branch |
 
 The evidence of each red: this pass's (`01-`, `05-`, `06-`, `08-`, `10-`)
