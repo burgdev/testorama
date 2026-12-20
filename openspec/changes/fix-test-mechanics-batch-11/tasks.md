@@ -542,8 +542,10 @@ are the seed's evidence, not this change's gates.**
   main's); they belong to the seed's copy at `ee3671ef`.
 - [x] 7.4 THE RE-RUNS on the final tree (logs `fixround2/`): item 1's pin
   ×50 GREEN (`20-item1-pin-x50.log`: `ok … 147.390s`; the marker 837–996 ms
-  after the seed on a loaded box, `margin=2.0x`–`2.4x` — the run at 996 ms
-  would have red at the first cut's 1 s bound: O1's twenty polls live);
+  after the seed on a loaded box, `margin=2.0x`–`2.4x` — the worst run read
+  995.284843ms of the bound, ~5 ms inside the first cut's 1 s (margin
+  ≈1.0x, the tight-bound class, one loaded run from a red): O1's twenty
+  polls live);
   M1-a 3/3 RED at the 500 ms bound with the dump before each
   (`21-item1-m1a-x3.log`; the edit restored byte for byte,
   `21-m1a-x3.diff`); the server family `Virtual|Visibility|SSE` (46 tests)
