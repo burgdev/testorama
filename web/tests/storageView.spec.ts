@@ -233,16 +233,60 @@ describe('StorageView', () => {
     }
   })
 
-  it('renders the as-of stamp and states the rollup delta policy', async () => {
-    apiMock.mockResolvedValue({ data: view() })
-    const w = mount(StorageView)
-    await flushPromises()
-    // the freshness law: the stamp names the data's age, the copy says
-    // where the figures come from (the rollup, not a live aggregation)
-    expect(w.find('.stamp').text()).toMatch(/^as of \d{1,2}:\d{2}/)
-    expect(w.text()).toContain('hourly usage rollup')
-    expect(w.text()).toContain('never by aggregating the ledger live')
-    w.unmount()
+  it('renders the as-of stamp and states the rollup delta policy (the simulated clock: both sides of midnight)', async () => {
+    // THE SIMULATED CLOCK (fix-test-mechanics-batch-10, item 2): the
+    // fixture's relative stamp (now − 5 min) meets asOfLabel's same-day
+    // comparison — a whole-suite run inside the first five minutes after
+    // local midnight landed the stamp on the previous day and red the
+    // time-only regex (the recorded red: the error-copy round 2 record, §4).
+    // The cell fixes the clock instead and drives both sides of a midnight
+    // it owns; vitest fakes Date itself, so the fixture's Date.now() and
+    // the view's new Date() follow the same simulated clock — the cell
+    // reads the real clock never and is green at every real wall-clock
+    // time by construction. shouldAdvanceTime (the prefsStore.spec shape)
+    // keeps flushPromises' setImmediate scheduler firing under the fake.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      // 23:59 local: the fresh fixture (the simulated now − 5 min) shares
+      // the stamp's calendar day — the time-only form, the standing
+      // expectation; the rollup-delta copy rides this leg.
+      vi.setSystemTime(new Date(2026, 11, 19, 23, 59, 0).getTime())
+      apiMock.mockResolvedValue({ data: view() })
+      const w = mount(StorageView)
+      await flushPromises()
+      // the freshness law: the stamp names the data's age, the copy says
+      // where the figures come from (the rollup, not a live aggregation)
+      expect(w.find('.stamp').text()).toMatch(/^as of \d{1,2}:\d{2}/)
+      expect(w.text()).toContain('hourly usage rollup')
+      expect(w.text()).toContain('never by aggregating the ledger live')
+      w.unmount()
+
+      // 00:01 the next day, the fresh fixture REBUILT from the same
+      // simulated now: the stamp lands on the PREVIOUS day — the dated
+      // form, its expectation built with the same comparison and the same
+      // formatter the view runs (the sibling cell's precedent, never a
+      // hard-coded string). M2-a (the comparison removed → always
+      // time-only) reds here; M2-b (the comparison inverted → always
+      // dated) reds at the 23:59 leg above; M2-c (the clock control
+      // removed) is the standing defect back — its red rate is the
+      // five-minute window itself, a red under repetition being evidence,
+      // never the oracle.
+      vi.setSystemTime(new Date(2026, 11, 20, 0, 1, 0).getTime())
+      const envelope = view()
+      apiMock.mockResolvedValue({ data: envelope })
+      const w2 = mount(StorageView)
+      await flushPromises()
+      const stampOf = (v: UsageView): string => {
+        const at = new Date(v.as_of)
+        const sameDay = new Date(v.as_of).toDateString() === new Date().toDateString()
+        const hm = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        return sameDay ? `as of ${hm}` : `as of ${at.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${hm}`
+      }
+      expect(w2.find('.stamp').text()).toBe(stampOf(envelope))
+      w2.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('renders a stale stamp with its date, and the live label on the fallback', async () => {

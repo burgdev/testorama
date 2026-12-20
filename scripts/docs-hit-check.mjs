@@ -38,7 +38,7 @@
  * button (no vacuous pass) and a button a scroll container's edge would
  * cut (each is centred in its scrollers and the viewport first). The
  * theme's code-block buttons are client-only and mount after hydration
- * group by group: each page is read once its button list has settled.
+ * group by group: each page is read once the hydration signal has fired and its button list has settled.
  *
  * Usage:
  *   node scripts/docs-hit-check.mjs [--pages /,/quick-start/]
@@ -50,7 +50,7 @@
  * the button and the measured hit area, a summary either way); 2 a
  * harness fault (no build, a stale build, no Playwright under
  * `web/node_modules`, a false tier or root, a page without a rendered
- * button, a scroller's edge over a square), every load judged.
+ * button, a page that never signals hydration, a scroller's edge over a square), every load judged.
  *
  * Playwright resolves from web/node_modules (the docs-mobile-check.mjs
  * import pattern): this check installs nothing. Without `--base` the
@@ -72,6 +72,8 @@ const HANDBOOK = '/quick-start/'
 const PHONE_HEIGHT = 844 // the height this change's numbers were read at
 const FORBIDDEN_PORTS = new Set([8670, 49231]) // the demo's port, the review's: a free port is asked again
 const SMALL_ROOT = 14 // px: the second coarse pass's root font size
+const DEFAULT_ROOT = 16 // px: the browser default the default-root legs ask for (the manifest names it)
+const HYDRATION_SIGNAL_TIMEOUT = 5_000 // ms: the signal's bound — the built runtime fires it well inside a second of load (the record read the last button group at 257 ms); a page that never signals is a harness fault, never a partially-judged list
 const STEP = 0.5 // the sweeps' step
 const FLOOR_REACH = 22 // px from the centre on every side: 44 through the centre
 const SQUARE_POINTS = [['top', 0, -21], ['bottom', 0, 21], ['left', -21, 0], ['right', 21, 0], ['top left', -21, -21], ['top right', 21, -21], ['bottom left', -21, 21], ['bottom right', 21, 21]]
@@ -272,9 +274,21 @@ const ENV = () => ({
 const BUTTONS = (sel) => [...document.querySelectorAll(sel)].map((b, i) => ({ index: i, rendered: b.getBoundingClientRect().width > 0 }))
 
 /** The theme's code-block buttons are client-only: they mount after hydration, group
- * by group, so a list read too early shifts every index after it. The page is settled
- * when two reads 250 ms apart agree and at least one button exists (6 s at most). */
-async function settle(page, sel) {
+ * by group — possibly in more than one commit — so a list read too early shifts every
+ * index after it. THE GATE IS THE RUNTIME'S OWN FACT (fix-test-mechanics-batch-10,
+ * item 4): the page's button list is read only once the built runtime's hydration
+ * signal has fired (`data-has-hydrated="true"` on the html element) — the list's
+ * completeness a fact rather than a timing; a page that never signals is a harness
+ * fault (exit 2), never a partially-judged list. The two-read stability loop below
+ * stays as the belt (a cheap second guard against a late DOM settle inside the
+ * hydrated page — a font, a lazy group) and is never the gate. */
+async function settle(page, sel, load) {
+  try {
+    await page.waitForSelector('html[data-has-hydrated="true"]', { timeout: HYDRATION_SIGNAL_TIMEOUT })
+  } catch {
+    fault(`${where(load)}: the page never signalled hydration (no data-has-hydrated="true" on the html element within ${HYDRATION_SIGNAL_TIMEOUT} ms) — the button list is not read on an unhydrated page`)
+    return []
+  }
   let prev = null
   for (let i = 0; i < 24; i++) {
     const now = await page.evaluate(BUTTONS, sel)
@@ -387,11 +401,11 @@ async function judgeCoarse(page, load, sel) {
     fault(`${where(load)}: the context reads (pointer: coarse) false — the tier is not the one asked`)
     return { env, rows: [] }
   }
-  if (load.root && Number.parseFloat(env.rootFontSize) !== load.root) {
-    fault(`${where(load)}: the root font size reads ${env.rootFontSize}, not ${load.root}px — the second browser's setting did not take`)
+  if (Number.parseFloat(env.rootFontSize) !== (load.root || DEFAULT_ROOT)) {
+    fault(`${where(load)}: the root font size reads ${env.rootFontSize}, not the ${(load.root || DEFAULT_ROOT)}px root the leg asks for${load.root ? " — the second browser's setting did not take" : ' — the context\'s default root is not the browser default'}`)
     return { env, rows: [] }
   }
-  const all = await settle(page, sel)
+  const all = await settle(page, sel, load)
   const rendered = all.filter((b) => b.rendered)
   if (!rendered.length) {
     fault(`${where(load)}: no rendered button for ${sel} — the page has nothing to judge (no vacuous pass)`)
@@ -466,7 +480,13 @@ async function judgeFine(page, load, sel, coarseRows) {
     fault(`${where(load)}: the context reads (pointer: coarse) true — the fine leg is not fine`)
     return { env, rows: [] }
   }
-  const all = await settle(page, sel)
+  // the fine legs are all default-root; the same comparison as judgeCoarse's
+  // (fix-test-mechanics-batch-10, item 3): every leg asserts the root it asks for
+  if (Number.parseFloat(env.rootFontSize) !== (load.root || DEFAULT_ROOT)) {
+    fault(`${where(load)}: the root font size reads ${env.rootFontSize}, not the ${(load.root || DEFAULT_ROOT)}px root the leg asks for — the context's default root is not the browser default`)
+    return { env, rows: [] }
+  }
+  const all = await settle(page, sel, load)
   const rendered = all.filter((b) => b.rendered)
   if (!rendered.length) {
     fault(`${where(load)}: no rendered button for ${sel} — the page has nothing to judge (no vacuous pass)`)
@@ -524,6 +544,25 @@ async function loadPage(browser, load) {
 }
 
 async function main() {
+  // P4-b (fix-test-mechanics-batch-10, item 4): the static pin beside the
+  // behavioural one — a read of THIS script holds the settle's order: the
+  // hydration signal's wait precedes the settle's first BUTTONS read. The
+  // wait deleted (or moved after the read) reds here on every run, naming
+  // the fault: the list's completeness is a fact (the runtime's own signal),
+  // never a timing. A re-anchored settle updates this read in the same
+  // change — a record of the order, never a ban on rewriting settle.
+  const self = readFileSync(fileURLToPath(import.meta.url), 'utf8')
+  {
+    const bodyStart = self.indexOf('async function settle(')
+    const bodyEnd = self.indexOf('\n}', bodyStart)
+    const settleBody = bodyStart >= 0 && bodyEnd > bodyStart ? self.slice(bodyStart, bodyEnd) : ''
+    const wait = settleBody.indexOf("waitForSelector('html[data-has-hydrated=\"true\"]'")
+    const firstRead = settleBody.indexOf('BUTTONS')
+    if (!settleBody || wait < 0 || firstRead < 0 || wait > firstRead) {
+      console.error('docs-hit-check: the settle no longer waits the hydration signal (data-has-hydrated="true") before its first BUTTONS read — the list\'s completeness is a fact, never a timing (fix-test-mechanics-batch-10, P4-b); restore the wait or update the pin in the same change')
+      process.exit(2)
+    }
+  }
   let chromium
   try {
     ;({ chromium } = await import('../web/node_modules/@playwright/test/index.mjs'))
@@ -594,6 +633,7 @@ async function main() {
     base: SITE,
     widths: WIDE,
     smallRoot: SMALL_ROOT,
+    defaultRoot: DEFAULT_ROOT,
     pages: routes,
     loads: plan.length + second.length,
     judged: judged.length,
