@@ -70,8 +70,11 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   (DONE: `TestVirtualSSEIT`, `TestVisibilitySSEIT` — the marker 40–294 ms
   after the seed on the virtual fan and 71–444 ms on the visibility
   boundary at the 200 ms cadence, 4 lines seen, none naming a forbidden
-  run (`15-item1-cure-final-x3.log`, 3/3 each); `grep -c 'waitFor\\|r_lines'
-  internal/server/it_visibility_test.go` = 0; the analytics stub's
+  run (`15-item1-cure-final-x3.log`, 3/3 each); the helper's removal read
+  as `grep -c 'sseReader) waitFor\|r_lines' internal/server/
+  it_visibility_test.go` = 0 (the package-level `waitFor` the export-job
+  test calls at the file's end is another helper, untouched); the
+  analytics stub's
   `waitFor` untouched.)
 - [x] 1.4 THE WAIT THROUGH THE ONE HELPER (ruling 2; design §1.2):
   `wait.For` with `What` naming the marker fact, `Quiet` the cadence,
@@ -99,17 +102,21 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
 - [x] 1.6 THE PIN, STANDING, THE BODY'S STALLED INVOCATION OVER THE VIRTUAL
   CAST (ruling 4; design §1.4 — THE ORDER: connect, THEN pin, THEN seed,
   the stall timed from the seed): a 100 ms cadence, its own declared bound
-  (`Quiet: 100 ms × 10`), the read pool's every connection pinned
+  (`Quiet: 100 ms × 20` — twenty polls since the code review's O1; ten at
+  the first cut), the read pool's every connection pinned
   (`Stats().MaxOpenConnections`, concurrent pins, a bounded wait), the
   release at 750 ms by a timer armed as the seed's last write returns,
   stopped and idempotent, a cleanup releasing on a red; the record line on
   the green. THE DECLARATION'S COMMENT (round 1's O1, folded here): it
   says the record line's `margin<10x` marker is EXPECTED on every green
-  run of the pin (≈1.3×: the bound is the stall's own scale), so the
+  run of the pin (≈2.5× since O1: the bound is the stall's own scale), so the
   nightly's reader does not count the pin among the tight bounds.
   (DONE: `TestVirtualSSEITUnderStalledPoll` (named to match the Focus
   `TestVirtualSSEIT`), the pin over `sseVirtualCast` at `ssePinPoll` = 100 ms
-  × `ssePinPollsBound` = 10 with `ssePinStall` = 750 ms; `pinReadPool`
+  × `ssePinPollsBound` = 20 since the fix round (O1: the post-release
+  pipeline read 146 ms under a neighbour's load, the marker at 896 ms of a
+  1 s bound — the code review's `10-`; at the 2 s bound the pin is green
+  ×50, `fixround/impl-41-pin-x50-green.log`) with `ssePinStall` = 750 ms; `pinReadPool`
   pins `Stats().MaxOpenConnections` concurrently, its landing waited
   through `wait.For`, the release idempotent and registered as a cleanup.
   Evidence — the pin's record line: `the virtual fan: the marker av-web
@@ -176,12 +183,33 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   design §2.3): each registry's `RegistryOptions.Now` is a closure over a
   variable the test owns (zero here); the first claim waited for; the
   window (200 ms — the defect's opportunity, never the oracle) ; L1 read
-  at its end (fail fast); exactly one run in flight, the row naming it.
+  at its end (fail fast); THE COUNT CONSISTENT WITH THE LAWFUL STEALS READ
+  (entered == 1 + steals; a lawful steal inside the window LOGGED as the
+  load event it is), L2 waited for every dispossessed run's exit, exactly
+  one run in flight, the row naming it; phase 2's holder is the run in
+  flight (the fix round's D1, 2026-12-20).
   (DONE: `clockA`/`clockB` over `driftA`/`driftB` (zero in phase 1); the
   first claim waited through `wait.For` (quiet 125 ms × 10 — the measured
-  94–123 ms); the 200 ms window; `checkL1` at its end; `entered == 1 &&
-  exited == 0 && live == 1` with the overlaps read in the failure line;
-  the row naming the holder. THE LANE'S OWN FINDING, cured in the body: on
+  94–123 ms); the 200 ms window; then `readWindow` at its end — THE FIX
+  ROUND'S CURE (the code review's D1: the first cut's `entered == 1 &&
+  exited == 0 && live == 1` whatever the laws read was itself a
+  pace-dependent oracle that CI's stall reds): `checkL1` FIRST (M2-a reds
+  there, deterministically — the later run's entry BEFORE the earlier's
+  lease_until), a lawful steal read inside the window LOGGED as the load
+  event it is, L2 waited for every dispossessed run's exit, then the count
+  `entered == 1 + steals && exited == steals && live == 1`, the row naming
+  the run in flight — phase 2's holder. Evidence: `fixround/impl-31-item2-
+  cured-body-x5.log`, 5/5; and the reviewer's case — a deliberate lawful
+  steal INSIDE the window, the holder's heartbeat stalled ≈500 ms — GREEN
+  5/5 through the SAME `readWindow` (`fixround/impl-30-lawful-steal-in-
+  window-x5.log`: `phase 1: a LAWFUL steal inside the window — the load
+  event CI recorded …: [lawful steal: worker-a entered 104ms past
+  worker-b's lease_until (>= the 100ms margin)]`, `2 runs entered, 1
+  exited after 1 lawful steal(s) inside the window; one run in flight
+  (worker-a holds)`, phase 2 from the in-flight run, `the whole body green
+  under CI's stall`; a probe, its source kept as `fixround/impl-probe-
+  ops_zz_b11_fr_probe_test.go`, not ruled into the tree). THE LANE'S OWN
+  FINDING, cured in the body: on
   the cold first iteration (1 of 20, `51-item2-cell-x20.log`) the first
   claim landed 1.3 s after `ClaimJob` had sampled its `now` — the write
   pool's lazy first connection, its pragmas and the WAL are paid inside
@@ -220,13 +248,19 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   at the window's end every run, both clocks real, no rig
   (`62-item2-m2a-claim-guard-dropped-final-x3.log`, 3/3: `lease not
   exclusive (the window's end): UNLAWFUL overlap: worker-b entered
-  -218ms past worker-a's lease_until, before the 100ms margin`); M2-b the
-  standing assertion in place of the ledger's reading after the steal —
+  -218ms past worker-a's lease_until, before the 100ms margin`; re-run on
+  the cured body, red at L1 in phase 1 BEFORE the count —
+  `fixround/impl-42-m2a-guard-dropped-x3.log`, 3/3); M2-b the
+  standing assertion in place of the ledger's reading after the PHASE-2
+  steal (phase 2 alone since the fix round: phase 1 carries no
+  first-holder assertion, its count agreeing with the steals read) —
   red with CI's line (`63-item2-m2b-standing-assertion-final-x3.log`, 3/3:
-  `lease not exclusive: a=1 b=1`); M2-c the lost-lease abort removed
+  `lease not exclusive: a=1 b=1`; `fixround/impl-43-m2b-standing-
+  assertion-x3.log`, 3/3); M2-c the lost-lease abort removed
   (`cancel()` dropped in `internal/ops/jobs.go`'s heartbeat) — phase 2's
   L2 reds (`64-item2-m2c-abort-removed-final-x3.log`, 3/3: `the
-  dispossessed run exits …: not met within the 1.999999995s bound`). Both
+  dispossessed run exits …: not met within the 1.999999995s bound`;
+  `fixround/impl-44-m2c-abort-removed-x3.log`, 3/3). Both
   product files byte-restored (`sha256sum -c` against
   `00-sha256-before.txt`: `65-sha256-after-final-mutants.txt`; the diffs
   beside the logs: `62-…diff`, `63-…diff`, `64-…diff`; the first runs before
@@ -369,3 +403,72 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   build's and hit-check's processes) has ended — no process's cwd or exe
   under the clone or the scratch root (`git status` of the clone: the five
   touched files and the pre-existing `web/node_modules` symlink alone).
+
+## 6. The implementation's fix round (the code review's D1, 2026-12-20; logs under `~/.tmp-ci/test-mech-b11-logs/fixround/impl-*`)
+
+- [x] 6.1 D1 — THE SPEC'S OWN LOGIC DEFECT, cured the reviewer's way in the
+  spec AND the body. THE SPEC, per file: `proposal.md` — Item 2's ruling 3
+  ("the standing law stays in the tree" → "the count agrees with the lawful
+  steals read": L1 first, a lawful steal inside the window logged as the
+  load event it is, the count 1 + the steals read, L2 waited, the run in
+  flight phase 2's holder; D1 named), the acceptance P2-a (the cured body
+  5/5 and the reviewer's case GREEN through the same reading), the mutants
+  (M2-a at L1 in phase 1; M2-b to phase 2 alone), "Returned to the queue"
+  (the rig leg's fixture list from O5; the lease born expired from O4);
+  `design.md` — §1.4 (the pin's bound, O1: twenty polls, ≈2.5×), §2.2's last
+  sentence (the window's length decides nothing AT THE LAWS), §2.3 (the
+  standing law with the count agreeing), §5 (this round's evidence; 398
+  lines); `specs/test-strategy/spec.md` — the item-2 scenario's THEN (the
+  first phase's laws and the logged steal; the first-holder assertion
+  "after the second phase's steal"), the assembler's inline copy amended in
+  step (`impl-build-deltas.py`, its `.orig` and `impl-01-assembler.diff`
+  kept); `tasks.md` — 2.2, 2.4, 1.6, F1, this section. THE BODY
+  (`internal/ops/jobs_test.go`): `exclLedger.overlaps` returns the count of
+  DISTINCT later entries among the overlaps read (the steals) beside its
+  lines; `checkL1` returns it; the new `exclLedger.readWindow` is phase 1's
+  whole assertion (L1 → the steal logged → L2 waited → `entered == 1 +
+  steals && exited == steals && live == 1` → L3), and `TestEnsureJobLeaseExclusive`
+  calls it, phase 2 requiring the forced steal to be the one overlap more.
+- [x] 6.2 The re-runs: the cured body 5/5 (`impl-31-item2-cured-body-x5.log`);
+  the reviewer's case GREEN 5/5 and logged as a load event
+  (`impl-30-lawful-steal-in-window-x5.log`); M1-a 3/3 red at the 500 ms
+  bound (`impl-40-m1a-bound-below-stall-x3.log`); the pin ×50 green at the
+  2 s bound (`impl-41-pin-x50-green.log`); M2-a 3/3 red at L1 in phase 1
+  (`impl-42-m2a-guard-dropped-x3.log`: `lease not exclusive (the window's
+  end): UNLAWFUL overlap: worker-b entered -398ms past worker-a's
+  lease_until, before the 100ms margin`, before any count is read); M2-b
+  3/3 (`impl-43-m2b-standing-assertion-x3.log`: phase 1 green, phase 2's
+  `lease not exclusive: a=1 b=1`); M2-c 3/3 (`impl-44-m2c-abort-removed-
+  x3.log`: phase 1 green, phase 2's `the dispossessed run exits … not met
+  within the 1.999999995s bound`); the needle — the lawful copy through its
+  own read `OK … 24 buttons judged` (`impl-60-needle-lawful-two-commit.log`),
+  M3-a and M3-b refused at the read, rc 2, no server or load
+  (`impl-61-needle-m3a-unawaited-ruled.log`, `impl-62-needle-m3b-decoy-
+  comment-ruled.log`); the lease test ×200 under `-race`, 0 failures
+  (`impl-50-item2-race-x200.log`); every mutant's edit restored byte for
+  byte (`impl-45-restore.txt`, each `impl-4x-*.diff` ending RESTORED; the
+  product files == HEAD).
+- [x] 6.3 F1 applied exactly (the record's grep-after holds: ONE hit, the
+  needle of task 1.3's rewritten line 74, the doubled backslash gone — the
+  substance `grep -c` over `it_visibility_test.go` 0); F2 applied exactly
+  (its grep-after: ONE hit, line 490 of `internal/server/it_virtual_test.go`;
+  gofmt clean).
+- [x] 6.4 O1–O6, one line each: O1 accepted and CURED (`ssePinPollsBound`
+  20 — the spec's three statements and the declaration amended; the pin ×50
+  and M1-a re-run); O2 accepted — F2 names the cap now, the later change
+  QUEUED by name (`openVisSSE` taking the stream's life from the caller and
+  the predicate failing at once on `conn.closed`: test mechanics, its own
+  micro); O3 accepted as an observation (the pin proves the construction at
+  its own scale by the spec's ruling; the old shape's guards are the
+  helper's removal and the Bound's type; nothing to cure); O4 accepted —
+  the product fact NAMED in the proposal's returned list (a lease born
+  expired; a shared warm-up in `openOpsDB` the test-side shape), for the
+  master's ledger; O5 accepted — the three shapes NAMED on the returned rig
+  leg's fixture list in the proposal; O6 accepted as an observation (by the
+  ruling that deletes the sleep and the drain, and design §1.1's theorem;
+  nothing to cure).
+- [x] 6.5 The gates: `openspec validate --strict`; the assembler's
+  `--check --root` rc 0, `TOTAL lost words: 0` (`impl-00-assembler-after.log`);
+  the vocabulary gate over the files written (`impl-70-gates.log`);
+  `./devtool typos`; gofmt over the two Go files. `dev lint`: 0 runs — no
+  non-test Go file changed.

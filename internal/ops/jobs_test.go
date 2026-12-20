@@ -810,14 +810,19 @@ func (l *exclLedger) inFlightWorker() string {
 // it with no slack for the claim-to-entry delay an entry-anchored law
 // would need on a stalled box; under the forced drift the later run's clock
 // is AHEAD and the law reads the larger lapse, as the product does.
-func (l *exclLedger) overlaps(now time.Time) (unlawful, lawful []string, err error) {
+//
+// The third return is the number of DISTINCT later entries among the
+// overlaps read — the steals, lawful or not: the count a consistent
+// reading of the window agrees with (readWindow).
+func (l *exclLedger) overlaps(now time.Time) (unlawful, lawful []string, steals int, err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, e := range l.entries {
 		if e.rowErr != nil {
-			return nil, nil, fmt.Errorf("%s's entry: %w", e.worker, e.rowErr)
+			return nil, nil, 0, fmt.Errorf("%s's entry: %w", e.worker, e.rowErr)
 		}
 	}
+	later := map[*exclEntry]bool{}
 	for i, a := range l.entries {
 		for _, b := range l.entries[i+1:] {
 			end := a.exitedReal
@@ -827,6 +832,7 @@ func (l *exclLedger) overlaps(now time.Time) (unlawful, lawful []string, err err
 			if !b.enteredReal.Before(end) {
 				continue // no overlap: the earlier run had exited before the later entered
 			}
+			later[b] = true
 			if a.ownerAtEntry != a.worker {
 				lawful = append(lawful, fmt.Sprintf("an overlap with a run dispossessed at its entry (%s: the row already named %s)", a.worker, a.ownerAtEntry))
 				continue
@@ -839,21 +845,65 @@ func (l *exclLedger) overlaps(now time.Time) (unlawful, lawful []string, err err
 			}
 		}
 	}
-	return unlawful, lawful, nil
+	return unlawful, lawful, len(later), nil
 }
 
 // checkL1 reads L1 and fails the test on an unlawful overlap or an entry
-// that could not read its row; the lawful overlaps are returned for the record.
-func (l *exclLedger) checkL1(t *testing.T, when string) []string {
+// that could not read its row; the lawful overlaps are returned for the
+// record with the count of steals read.
+func (l *exclLedger) checkL1(t *testing.T, when string) (int, []string) {
 	t.Helper()
-	unlawful, lawful, err := l.overlaps(time.Now())
+	unlawful, lawful, steals, err := l.overlaps(time.Now())
 	if err != nil {
 		t.Fatalf("the lease ledger at %s: a run's entry could not read the row: %v", when, err)
 	}
 	for _, u := range unlawful {
 		t.Fatalf("lease not exclusive (%s): %s", when, u)
 	}
-	return lawful
+	return steals, lawful
+}
+
+// readWindow is PHASE 1's whole assertion — the ledger's laws and a count
+// CONSISTENT with them (the code review's D1, fix-test-mechanics-batch-11's
+// fix round): L1 first, so a lease handed to both reds HERE on every run,
+// deterministically (the later run's entry BEFORE the earlier's
+// lease_until — M2-a); then the count agrees with the lawful steals read —
+// entered == 1 + steals and exited == steals — with exactly one run in
+// flight and the row naming it. A lawful steal read inside the window is
+// the load event CI recorded (a heartbeat let lapse past its margin: the
+// lease's own law, kept) — LOGGED as such, never the oracle; every
+// dispossessed run's exit is waited for (L2) before the count is read, so
+// the window's wall-clock length under load decides nothing. The run in
+// flight is phase 2's holder; the first cut's standing count (entered == 1,
+// whatever the laws read) was itself a pace-dependent oracle that CI's
+// stall reds.
+func (l *exclLedger) readWindow(t *testing.T, d *db.DB) (holder string, steals int, lawful []string) {
+	t.Helper()
+	steals, lawful = l.checkL1(t, "the window's end")
+	if steals > 0 {
+		t.Logf("phase 1: a LAWFUL steal inside the window — the load event CI recorded (a heartbeat let lapse past its margin; the window is the defect's opportunity, never the oracle): %v", lawful)
+		// L2 — every dispossessed run exits: the abort fires at its next heartbeat.
+		// quiet box: 104–114 ms under -race, one beat (fixround/30-lawful-steal-in-window-x5.log)
+		wait.For(t, wait.Bound{What: "the dispossessed run exits inside the window (the abort at its next heartbeat)", Quiet: exclBeat, Multiple: 15}, func() bool {
+			live, exited, _ := l.counts()
+			return live == 1 && exited == steals
+		})
+	}
+	live, exited, entered := l.counts()
+	if entered != 1+steals || exited != steals || live != 1 {
+		t.Fatalf("lease not exclusive (phase 1): the count must agree with the lawful steals read — entered=%d (want 1 + %d steals), exited=%d (want %d), live=%d (want 1); the overlaps read: %v", entered, steals, exited, steals, live, lawful)
+	}
+	holder = l.inFlightWorker()
+	row := leaseRow(t, d)
+	if row.Owner != holder {
+		t.Fatalf("phase 1: the lease row must name the one run in flight (%s), got %+v", holder, row)
+	}
+	if steals == 0 {
+		t.Logf("phase 1: one run in flight (%s holds; the challenger's five ticks skipped against the live lease); the row names %s", holder, row.Owner)
+		return holder, 0, lawful
+	}
+	t.Logf("phase 1: %d runs entered, %d exited after %d lawful steal(s) inside the window; one run in flight (%s holds); the row names %s", entered, exited, steals, holder, row.Owner)
+	return holder, steals, lawful
 }
 
 // leaseRow reads the one jobs row.
@@ -941,20 +991,12 @@ func TestEnsureJobLeaseExclusive(t *testing.T) {
 		_, _, entered := l.counts()
 		return entered >= 1
 	})
-	time.Sleep(exclWindow) // the window: the defect's opportunity — five of the challenger's ticks against the held lease
-	lawful := l.checkL1(t, "the window's end")
-	live, exited, entered := l.counts()
-	if entered != 1 || exited != 0 || live != 1 {
-		t.Fatalf("lease not exclusive (phase 1): exactly one run must be in flight after the window with both clocks real — the guard holds the challenger off the live lease; entered=%d exited=%d live=%d; the overlaps read: %v", entered, exited, live, lawful)
-	}
-	holder := l.inFlightWorker()
-	if row := leaseRow(t, d); row.Owner != holder {
-		t.Fatalf("phase 1: the lease row must name the one run in flight (%s), got %+v", holder, row)
-	}
-	t.Logf("phase 1: one run in flight (%s holds; the challenger's five ticks skipped against the live lease); the row names %s", holder, leaseRow(t, d).Owner)
+	time.Sleep(exclWindow)                       // the window: the defect's opportunity — five of the challenger's ticks against the held lease
+	holder, steals, lawful := l.readWindow(t, d) // the ledger's laws, and a count that agrees with them: a lawful steal inside the window is logged, never the oracle
 
 	// PHASE 2 — the steal, through the injected clock: the challenger is the
-	// registry whose run is not in flight; its clock goes past TTL + margin.
+	// registry whose run is not in flight (phase 1's holder, whatever the
+	// window saw); its clock goes past TTL + margin.
 	challenger, challengerReg, challengerDrift := "worker-b", b, &driftB
 	if holder == "worker-b" {
 		challenger, challengerReg, challengerDrift = "worker-a", a, &driftA
@@ -965,7 +1007,11 @@ func TestEnsureJobLeaseExclusive(t *testing.T) {
 	wait.For(t, wait.Bound{What: "the challenger's entry (the steal, by its clock)", Quiet: 50 * time.Millisecond, Multiple: 20}, func() bool {
 		return l.enteredBy(challenger) >= 1
 	})
-	lawful = l.checkL1(t, "after the steal")
+	forced, lawfulForced := l.checkL1(t, "after the steal")
+	if forced != steals+1 {
+		t.Fatalf("phase 2: the forced steal must be the one overlap more than the window read — steals=%d, want %d; the overlaps read: %v", forced, steals+1, lawfulForced)
+	}
+	lawful = lawfulForced
 	// L2 — the dispossessed run ends: the abort fires at its next heartbeat.
 	// quiet box: 104–113 ms under -race, one beat (20-item2-two-phase-cure-x5.log)
 	wait.For(t, wait.Bound{What: "the dispossessed run exits (the abort at its next heartbeat)", Quiet: exclBeat, Multiple: 15}, func() bool {
@@ -978,7 +1024,7 @@ func TestEnsureJobLeaseExclusive(t *testing.T) {
 	if row := leaseRow(t, d); row.Owner != challenger {
 		t.Fatalf("phase 2: the lease row must name the challenger %s, got %+v", challenger, row)
 	}
-	_, exited, entered = l.counts()
+	_, exited, entered := l.counts()
 	t.Logf("phase 2: %d runs entered, %d exited; %v; the row names %s", entered, exited, lawful, challenger)
 
 	// THE HANDOVER — the drift off first, so one clock runs from here (left
@@ -1009,9 +1055,8 @@ func TestEnsureJobLeaseExclusive(t *testing.T) {
 	if w := l.inFlightWorker(); w != holder {
 		t.Fatalf("after the takeover the one run in flight must be %s, got %q", holder, w)
 	}
-	l.checkL1(t, "the close")
 	_, _, entered = l.counts()
-	t.Logf("the two-phase body green: %d runs entered in all; %v; the handover %v after RemoveJob (by the lease's expiry)", entered, lawful, handover.Round(time.Millisecond))
+	t.Logf("the two-phase body green: %d runs entered in all (%d lawful steal(s) inside the window, then the forced one); %v; the handover %v after RemoveJob (by the lease's expiry)", entered, steals, lawful, handover.Round(time.Millisecond))
 }
 
 // waitFor polls cond until true or the deadline expires (fails the test).

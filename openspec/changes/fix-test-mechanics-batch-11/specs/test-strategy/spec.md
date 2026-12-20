@@ -232,16 +232,21 @@ ledgered, not swept.
   the steal margin (the comparison the claim itself makes) — every
   dispossessed run ENDS (its exit waited for as a fact), and exactly
   one run is in flight with the row naming it; the body runs two
-  phases: the plain contention with both clocks real (the window is the
-  defect's opportunity, never the oracle; the guard holds the challenger
-  off the live lease), then the challenger's clock switched past the
+  phases: the plain contention with both clocks real — the window is the
+  defect's opportunity, never the oracle: its laws are what the phase
+  asserts, a lease handed to both (the claim's guard dropped) reds the
+  ledger there on every run, and a lawful steal read inside it (the
+  recorded stall: a heartbeat let lapse past its margin) is logged as the
+  load event it is, the count agreeing with the steals read and every
+  dispossessed run's exit waited for, the run in flight becoming the
+  next phase's holder — then the challenger's clock switched past the
   TTL and the margin through the injected clock — a closure the test
   owns — so its next tick steals lawfully and the test is GREEN under
-  it; a lease handed to both (the claim's guard dropped) reds the ledger
-  at the first phase's window on every run, the first-holder assertion
-  restored reds after the steal with the recorded line, and the
-  lost-lease abort removed reds at the exit; the handover that follows
-  is by the lease's expiry (the release write rides the cancelled loop
-  context), waited for with that expiry as its quiet time
+  it; the first-holder assertion restored reds after the second phase's
+  steal with the recorded line (the first phase carries none: its count
+  agrees with the steals read), and the lost-lease abort removed reds at
+  the exit; the handover that follows is by the lease's expiry (the
+  release write rides the cancelled loop context), waited for with that
+  expiry as its quiet time
   (`fix-test-mechanics-batch-11`, `internal/ops`,
   `TestEnsureJobLeaseExclusive`)

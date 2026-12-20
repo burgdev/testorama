@@ -117,7 +117,7 @@ on a red, so the env's `d.Close` never waits on a pin. THE POLES: during
 the hold no poll can run — nothing is delivered, whatever the load; after
 the release the next tick (≤ one cadence) delivers; so the marker lands in
 (stall, stall + one cadence + the pipeline's work] on EVERY run: green
-under the 1 s bound (measured 786–790 ms after the seed on both casts,
+well inside the bound (measured 786–790 ms after the seed on both casts,
 3/3 each), red under the 500 ms bound (measured 3/3 at exactly the limit,
 the dump naming the tail's query queued behind the pins: `pool InUse=8
 WaitCount=3`). No interleaving flips either pole.
@@ -140,9 +140,11 @@ the tree). The standing tests' own 20 s bound is not stalled in the tree:
 a 19.5 s hold per CI run would cost the heavy `internal/server` package
 that time on every run for a fact the pin already proves at its scale —
 the same helper, the same body, the same law, its own declared bound
-(`Quiet: 100 ms × 10`, the comment saying what it proves and that the
-record line's `margin<10x` marker is EXPECTED there: the bound is the
-stall's own scale, ≈1.3×).
+(`Quiet: 100 ms × 20` — twenty polls, 2 s, since the code review's O1 of
+2026-12-20: the post-release pipeline read 146 ms under a neighbour's
+load, the marker at 896 ms of a 1 s bound, margin 1.1x; the comment
+saying what it proves and that the record line's `margin<10x` marker is
+EXPECTED there: the bound is the stall's own scale, ≈2.5×).
 
 THE HELPER: `sseReader.waitFor` has no caller once both tests run the body.
 It is REMOVED, and `r_lines` (the drains' adapter) with it — its shape, a
@@ -218,14 +220,20 @@ a handed-to-both claim enters inside it (the loser's first tick, ~40 ms
 after the winner's). L1 is evaluated at the window's end (fail fast) and
 again at the close, over the whole ledger; the window's wall-clock length
 under load (CI's ran ~3× long — which is how a LAWFUL steal landed inside
-it) no longer decides anything.
+it) decides nothing AT THE LAWS: the count read at the window's end AGREES
+with the lawful steals read (entered == 1 + steals, every dispossessed
+run's exit waited for — L2), a lawful steal inside the window is logged as
+the load event it is, and the run in flight is phase 2's holder (D1's
+cure: the first cut's `entered == 1`, whatever the laws read, was itself
+pace-dependent — CI's stall reds it).
 
 ### 2.3 The two-phase body, the steal through the injected clock, and the handover by expiry
 
 PHASE 1 — THE PLAIN CONTENTION, BOTH CLOCKS REAL: each registry's
 `RegistryOptions.Now` is a closure over a variable the test owns (an
 atomic; zero here), so phase 1 is the standing test's own law in the tree —
-the guard holds the challenger's ticks off a live lease: exactly one run
+the guard holds the challenger's ticks off a live lease (a lawful steal
+inside the window is logged, the count agreeing — §2.2): exactly one run
 in flight after the window, the row naming it. M2-a (the guard dropped)
 reds HERE, in the test's own run, with no rig (`fixround/22-`). PHASE 2 —
 THE STEAL: the test sets the CHALLENGER's variable (the registry whose run
@@ -378,3 +386,13 @@ pins, the mutants and the zones' disjointness are the rulings.
 - **Every static pin is a record of a choice**: the needle names its shape
   so a settle rewrite updates it, never fights it; the precondition names
   the seed order so a reordered seed reds the precondition, never a frame.
+- **The implementation's fix round is evidence too (2026-12-20, the code
+  review's D1)**: the cured body 5/5 (`fixround/impl-31-item2-cured-
+  body-x5.log`); the reviewer's case — a deliberate lawful steal INSIDE
+  the window, the holder's heartbeat stalled ≈500 ms — GREEN 5/5 through
+  the same `readWindow` (`fixround/impl-30-lawful-steal-in-window-x5.log`;
+  a probe, not ruled into the tree: its stall pins the holder's OWN
+  handle's write pool over two handles of the one file — the replica
+  shape — while the standing test keeps one handle); M2-a at L1 in phase 1,
+  M2-b and M2-c in phase 2 red 3/3 (`fixround/impl-42-`–`44-`); the lease
+  test ×200 under `-race` (`fixround/impl-50-`).

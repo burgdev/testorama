@@ -487,21 +487,32 @@ const sseProductPoll = 200 * time.Millisecond
 // beyond any load the readings show, and costs nothing on a green run:
 // the helper returns the moment the fact lands and RECORDS the measured
 // time against the bound — the record line is the evidence the next
-// bound reads.
+// bound reads. THE STREAM'S OWN LIFE CAPS IT: openVisSSE gives its request
+// a 10 s context, so a marker later than about 10 s after the connect can
+// never arrive — the dump then reads `the stream is ended` (the reviewer's
+// probe, 2026-12-20: green at an 8 s stall, red at 11 s; the second half
+// of the bound is unreachable until the stream's life is the caller's).
 const ssePollsBound = 100
 
 // THE PIN's scale, declared the same way: its own cadence, its own
 // stall, its own bound. The bound is the STALL's own scale — the marker
 // lands at the stall plus one poll — so the helper's record line reads
-// margin≈1.3x with its margin<10x marker on EVERY green run of the pin.
+// margin≈2.5x with its margin<10x marker on EVERY green run of the pin.
 // That marker is EXPECTED here (the bound is not tight; it is the proof's
 // size): the nightly's reader does not count the pin among the tight
 // bounds. Measured on both casts (the spec pass's fix round, 3/3 each):
-// the marker 786–790 ms after the seed over a 750 ms stall at 100 ms.
+// the marker 786–790 ms after the seed over a 750 ms stall at 100 ms. THE
+// MULTIPLE IS TWENTY POLLS (the code review's O1, 2026-12-20): the
+// post-release pipeline — the next tick, the tail's query, the gate's
+// reads, the write — read 29–56 ms over 100 runs and 146 ms under a
+// neighbour's load (the marker at 896 ms of a 1 s bound, margin 1.1x: the
+// pin is item 1's ORACLE and would red on CI's loaded shard with nothing
+// wrong); 2 s leaves a loaded pipeline its room, green at the stall plus
+// one poll on every run, and M1-a (five polls, 500 ms) red as before.
 const (
 	ssePinPoll       = 100 * time.Millisecond
-	ssePinStall      = 750 * time.Millisecond // 7.5 polls of the pin's cadence: the marker's landing sits inside the 1 s bound with room for one poll
-	ssePinPollsBound = 10                     // 1 s
+	ssePinStall      = 750 * time.Millisecond // 7.5 polls of the pin's cadence: the marker's landing sits inside the 2 s bound with room for a loaded pipeline
+	ssePinPollsBound = 20                     // 2 s
 )
 
 // sseSeedEventType is the outbox event every seeded row carries; the
@@ -818,7 +829,7 @@ func TestVirtualSSEIT(t *testing.T) {
 // standing tests' own 20 s bound is not stalled in the tree (a 19.5 s
 // hold per CI run would cost the heavy package that time for a fact the
 // pin proves at its own scale: the same helper, the same body, the same
-// law). The record line's margin<10x marker is EXPECTED here (≈1.3x: the
+// law). The record line's margin<10x marker is EXPECTED here (≈2.5x: the
 // bound is the stall's own scale).
 func TestVirtualSSEITUnderStalledPoll(t *testing.T) {
 	t.Parallel()

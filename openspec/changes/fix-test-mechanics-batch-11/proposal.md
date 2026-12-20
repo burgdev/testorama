@@ -352,17 +352,26 @@ holder>` line after it breaks twice.
    CLOCK AFTER THE WINDOW.** Phase 1 is the plain contention with BOTH
    clocks real: each registry's `RegistryOptions.Now` is a closure over a
    variable the test owns (zero here), the window runs, L1 is read at its
-   end, and the standing law stays in the tree — exactly one run in flight,
-   the row naming it (the guard holds the challenger off the live lease).
-   Phase 2 sets the CHALLENGER's variable past TTL + margin + ε (the drift
-   the margin bounds, exceeded on purpose): its NEXT tick finds the
-   holder's lease lapsed and steals, lawfully; the ledger shows ONE overlap
-   (L1), the dispossessed run exits (L2), the row names the challenger
-   (L3). The variable returns to zero before the handover (one clock from
-   there — design §2.3 says why). The test is thereby GREEN under the very
-   steal that reds it on CI — the cure's proof, by construction, with no
-   stall and no rig; and M2-a is caught by the test's OWN phase 1, both
-   clocks real.
+   end, and THE COUNT AGREES WITH THE LAWFUL STEALS READ — exactly one run
+   in flight, the row naming it; a lawful steal read INSIDE the window (CI's
+   own stall: a heartbeat let lapse past its margin) is LOGGED as the load
+   event it is, the count is 1 + the steals read, every dispossessed run's
+   exit is waited for (L2), and the run in flight is phase 2's holder — the
+   guard's law and a dropped guard still read apart at L1 (M2-a reds there,
+   deterministically: the later run's entry BEFORE the earlier's
+   lease_until). [D1's cure, the code review's finding of 2026-12-20: the
+   first cut's standing count — `entered == 1` whatever the laws read — was
+   itself a pace-dependent oracle that CI's stall reds, a NEW LOGIC DEFECT
+   of this spec, named as such.] Phase 2 sets the CHALLENGER's variable
+   past TTL + margin + ε (the drift the margin bounds, exceeded on
+   purpose): its NEXT tick finds the holder's lease lapsed and steals,
+   lawfully; the ledger shows ONE overlap more (L1), the dispossessed run
+   exits (L2), the row names the challenger (L3). The variable returns to
+   zero before the handover (one clock from there — design §2.3 says why).
+   The test is thereby GREEN under the very steal that reds it on CI —
+   inside the window (logged, the count agreeing) and after it (phase 2's
+   forced steal) — the cure's proof, by construction, with no stall and no
+   rig; and M2-a is caught by the test's OWN phase 1, both clocks real.
 
 ### The acceptance (the pin and its named mutants)
 
@@ -377,7 +386,28 @@ holder>` line after it breaks twice.
   lease's expiry (design §2.3). The record lines' quiet times are the
   declarations' (the first claim 155–174 ms — one tick plus the first
   write on a cold table under `-race`; the steal 31–43 ms; the exit
-  104–114 ms; the handover's expiry 513–526 ms).
+  104–114 ms; the handover's expiry 513–526 ms). THE FIX ROUND (D1's cure,
+  2026-12-20): the cured body green 5/5 (`fixround/impl-31-item2-cured-
+  body-x5.log`: `phase 1: one run in flight (worker-b holds; the
+  challenger's five ticks skipped against the live lease); the row names
+  worker-b`, `3 runs entered in all (0 lawful steal(s) inside the window,
+  then the forced one)`); and UNDER THE REVIEWER'S CASE — a deliberate
+  lawful steal INSIDE the window, the holder's heartbeat stalled ≈500 ms
+  (two handles over the one file, the replica shape; the holder's own
+  write pool pinned right after its first claim so its renewal write
+  queues behind the pin while the challenger's claims ride its own handle;
+  the window stretched to 700 ms as CI's ran ~3× long) — GREEN 5/5 through
+  the SAME phase-1 reading, the steal logged as the load event it is
+  (`fixround/impl-30-lawful-steal-in-window-x5.log`: `phase 1: a LAWFUL
+  steal inside the window — the load event CI recorded (a heartbeat let
+  lapse past its margin; …): [lawful steal: worker-a entered 104ms past
+  worker-b's lease_until (>= the 100ms margin)]`, `2 runs entered, 1
+  exited after 1 lawful steal(s) inside the window; one run in flight
+  (worker-a holds); the row names worker-a`, phase 2's forced steal of the
+  in-flight run, the handover 515–540 ms after `RemoveJob`, `the whole
+  body green under CI's stall — 4 runs entered, 3 exited`). Evidence only,
+  not ruled into the tree (a probe; its source kept as
+  `fixround/impl-probe-ops_zz_b11_fr_probe_test.go`).
 - **The round-1 record** (the single-phase probe the review re-ran — the
   same law in that shape): `lawful steal: worker-b
   entered 356–388ms past worker-a's lease_until (>= the 100ms margin)`,
@@ -387,11 +417,14 @@ holder>` line after it breaks twice.
 - **THE MUTANTS**, each red at its pin, recorded: **M2-a a lease handed to
   both** — the claim's guard dropped (`WHERE jobs.lease_until <= ? OR
   jobs.owner = excluded.owner` removed) — the test's OWN phase 1 reds at
-  the window's end on every run, both clocks real, no rig
+  L1 at the window's end on every run, both clocks real, no rig
   (`fixround/22-item2-fr-m2a-claim-guard-dropped-x3.log`, 3/3: `UNLAWFUL
   overlap: worker-a entered -306ms past worker-b's lease_until, before the
-  100ms margin`); **M2-b the first holder always wins** (the standing
-  assertion in place of the ledger's reading after the steal) — red with
+  100ms margin`; re-run on the cured body, `fixround/impl-42-m2a-guard-
+  dropped-x3.log`); **M2-b the first holder always wins** (the standing
+  assertion in place of the ledger's reading after the PHASE-2 steal —
+  phase 1 carries no first-holder assertion since D1's cure: its count
+  agrees with the lawful steals read) — red with
   CI's own line (`fixround/21-item2-fr-m2b-standing-assertion-x3.log`, 3/3:
   `lease not exclusive: a=1 b=1`; the holder's lease-lost WARN follows
   within a beat in this body — in CI it preceded the assert because the
@@ -526,7 +559,14 @@ never signals faults once per load).
 - **The two-commit rig as a STANDING self-test leg of the hit-area check**
   (this pass's return; the review's O3): the behavioural pin that closes
   the self-read's whole class and carries P3-b's single-fault pin into the
-  tree — a fixture page and a leg on the deploy gate, its own change.
+  tree — a fixture page and a leg on the deploy gate, its own change. ITS
+  FIXTURE LIST, from the code review's O5 (2026-12-20): the deleted,
+  moved, un-awaited, commented and re-anchored shapes, the multi-line
+  block comment (round 1's O1), and the three shapes the ruled needle
+  still passes — the detached async IIFE with the call on its own line
+  (`void (async () => { await page.waitForSelector(…) })()`), the decoy
+  awaited call at a line start above the real un-awaited wait, and the
+  awaited wait whose `.catch(() => {})` swallows the timeout.
 - **The release write riding the cancelled loop's context** (the fix
   round's surfacing; product code): `RemoveJob` cancels the job's loop
   context and the `ReleaseJob` write `RunOnce` then makes fails on it —
@@ -535,6 +575,20 @@ never signals faults once per load).
   either outcome. A product ruling (a fresh context for the release, or
   the expiry kept and said), its own change; this batch's tests state
   the expiry as it is.
+- **A lease born expired: `db.ClaimJob` stamps `lease_until` from a clock
+  sampled BEFORE its write** (the implementation's surfacing; the code
+  review's O4; product code): the write pool opens its connection lazily
+  (`MaxOpenConns(1)`, the lock-taking `auto_vacuum` pragma among its
+  first statements), so a first write that lands 1.3 s late (the lane's
+  `impl/51-item2-cell-x20.log`, 1 of 20 under `-race`) writes a lease
+  already 0.9 s in the past under a 400 ms TTL — the challenger's next
+  tick steals it lawfully, the dispossessed run aborts at its first
+  heartbeat. Benign at the product's two-minute default; biting every
+  short-TTL lease test on a cold pool. The batch's test warms its own
+  pool (one claim through the product's path, deleted before the
+  registries start); a SHARED warm-up in `openOpsDB` is the test-side
+  shape, and whether `ClaimJob` should sample its clock after the write
+  is a product ruling — its own change.
 
 ## What does NOT change
 
