@@ -55,6 +55,23 @@ auth-tenancy spec's sign-in-state requirement states: any replica
 redeems a flow another replica started, and a replay is refused on any
 replica.
 
+THE LOGIN DOOR'S SENTENCE FOR THE ONE REFUSAL SHAPE SHALL BE TRUE UNDER
+EVERY CAUSE THAT LANDS IT (fix-error-copy-by-kind-everywhere). `no-account`
+covers, under either auto-creation setting, a sign-in refused by the
+required-claim gate (a new or a bound subject), a duplicate email, a
+disabled account (found by its verified email or already bound), and an
+email lookup or a creation that failed closed; a sign-in whose verified email no
+account carries while auto-creation is off; and, while it is on, a login
+that cannot be derived or is taken and the empty install — the cause in
+the server log, never in the browser. The sentence SHALL read "No
+Testorama account is available for your single sign-on identity. Ask an
+admin." and SHALL NOT tell the reader an account is missing where an
+instance creates accounts itself, nor send the reader to have one
+created. The unverified or absent email claim is its own slug
+(`email-unverified`, refused before any lookup, auto-creation on or
+off) with its own sentence; no new slug is owed and the map SHALL hold
+exactly the server's five slugs.
+
 #### Scenario: Operator wires an issuer
 - **WHEN** the server boots with issuer + client id set (auth mode keys
   or single-admin)
@@ -121,6 +138,20 @@ replica.
   subject with a verified email no account carries signs in
 - **THEN** no account is created and no binding is written; the browser
   lands with reason `no-account` — the law before this change, unchanged
+
+#### Scenario: The reader refused by the one shape reads one honest sentence
+- **WHEN** the callback refuses a sign-in for any cause that lands
+  `no-account`, auto-creation on or off
+- **THEN** the login door renders "No Testorama account is available for
+  your single sign-on identity. Ask an admin." and no "Ask an admin to
+  create one"; with the old text back the pin fails
+
+#### Scenario: The unverified email keeps its own sentence
+- **WHEN** the callback refuses with `email-unverified`
+- **THEN** the login door renders "The issuer reports your email as
+  unverified. Verify it there, then sign in again." — never the
+  `no-account` sentence; the map's keys are exactly `state`, `exchange`,
+  `no-account`, `email-unverified` and `idp`
 
 ### Requirement: Session-cookie lane on the hosted MCP endpoint
 The hosted `/mcp` endpoint SHALL accept the OIDC session cookie
