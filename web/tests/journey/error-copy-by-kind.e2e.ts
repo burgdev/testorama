@@ -316,16 +316,15 @@ const CELLS: { name: string; theme: 'light' | 'dark'; touch: boolean; w: number;
 
 const NO_ACCOUNT = 'No Testorama account is available for your single sign-on identity. Ask an admin.'
 /** the three auth probes `auth.spec.ts`'s mockPlane stages, in a browser: the journey server is auth=none.
- *  THE SHELL's 401 HANDLER IS MUTED for these cells (a capture-phase listener that stops the
- *  `tor:unauthorized` event before App.vue's): on the login route the product's handler is a
- *  no-op, but under `page.route` the staged 401 reaches it before the shell's first navigation
- *  settles, and it sends the door through the login guard's front-door pass-through — which on an
- *  auth=none server (no issuer to 302 into) loads `/login` again, without the hatch: a loop the
- *  staged world would make, never the product's. The sentence under test is the view's own. */
+ *  THE SHELL's 401 HANDLER IS LIVE for these cells (fix-login-door-next-lost removed the mute it
+ *  used to carry — a capture-phase listener that stopped the `tor:unauthorized` event before
+ *  App.vue's): the staged 401 reaches the handler before the shell's first navigation settles,
+ *  and the handler reads the address the browser was given — the login door's own — so it never
+ *  bounces: this address keeps its `?sso=err&reason=`, and the door is never sent through the
+ *  login guard's front-door pass-through (which, with the staged `configured: true` against an
+ *  auth=none server, loaded `/login` again without the hatch: the loop the mute used to dodge,
+ *  and the product's own loss of the door's address). The sentence under test is the view's own. */
 async function stageTheLoginDoor(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    window.addEventListener('tor:unauthorized', (e) => e.stopImmediatePropagation(), true)
-  })
   const refused = (message: string) => ({ status: 401, contentType: 'application/json', body: JSON.stringify({ status: 401, error: 'unauthorized', message }) })
   await page.route((url) => url.pathname === '/api/v1/me', (route) => route.fulfill(refused('login required')))
   await page.route((url) => url.pathname === '/api/v1/auth/sessions', (route) => route.fulfill(refused('unauthorized')))
