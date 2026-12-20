@@ -387,6 +387,41 @@ ledgered, not swept.
   under repetition being evidence, never the oracle
   (`fix-test-mechanics-batch-10`, `web/tests/storageView.spec.ts`)
 
+#### Scenario: A frame the test itself seeds is awaited by a marker ordered last, under a bound derived from the poll
+- **WHEN** integration tests seed the outbox with frames the transport
+  delivers behind its own poll (a live tail, fanned over virtual topics
+  or bounded by visibility, gated per frame) and must prove that a
+  forbidden frame never reaches the wire while an awaited one does —
+  the standing shape of both SSE tests being a shared wait budget whose
+  reader helper consumes the lines it does not match (a forbidden frame
+  arriving before the awaited one is swallowed unread), a fixed sleep
+  before the negative read and random seed ids, starved under the race
+  detector's load (the recorded red: the bare frame timeout twice in
+  300 race iterations, at 5.78 s warm and 10.67 s cold)
+- **THEN** the awaited frame is the test's own LAST-seeded row, minted
+  time-ordered after the forbidden ones by one sequencer (the outbox id
+  law's shape) with its order checked as a precondition, so its arrival
+  on the wire is the fact that every seeded row was already broadcast
+  and judged: the fixed sleep and the post-marker drain are deleted,
+  every line the wait consumes is checked for a forbidden run id (a
+  leak keeps its own fault line), and the reader helper that swallowed
+  lines is removed with its last caller; the wait goes through the one
+  wait helper with its bound derived from the poll interval by type —
+  the cadence the test's env sets itself, times a stated multiple wide
+  enough that a saturated box cannot be the thing that ends the
+  scenario (a hundred polls), the measured time recorded on every green
+  run; the wait's failure names the awaited fact and its derivation
+  and first dumps the transport's state (the outbox rows, the stream
+  open or ended, the lines seen), so the transport's liveness is told
+  from the gate's verdict; the pin is the standing tests' sibling over
+  the ONE body both run: AFTER the connect and BEFORE the seed the read
+  pool's every connection is pinned, the stall timed from the seed, the
+  pins released inside the declared bound — green at the stall plus one
+  poll — and the bound shortened below the stall reds on every run, no
+  tick able to read the marker before the release
+  (`fix-test-mechanics-batch-11`, `internal/server`,
+  `TestVirtualSSEIT`, `TestVisibilitySSEIT`)
+
 ### Requirement: Every timing bound states its margin and what it proves
 
 Every timing bound that a change adds or widens in a test SHALL state
