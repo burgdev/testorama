@@ -1860,7 +1860,13 @@ SHALL reach the demo before its train's check is green. A change that
 provably moves no pixel (a test, a comment, a doc, a gate, a spec)
 SHALL owe the code review alone, its proof a pixel-identical pair or
 an empty diff under `web/src`, verified by the reviewer and never
-taken from the lane's word alone. A UI review SHALL read an evidence
+taken from the lane's word alone.
+THE SCREEN DECIDES (the owner's ruling of 2026-12-20): a change
+that alters what a reader sees SHALL owe the UI review whatever file
+produces the change; an empty diff under `web/src` SHALL be no proof
+when the server's data moves a cell; and for such a change the UI
+review MAY take the cheap form and read the evidence pair.
+ A UI review SHALL read an evidence
 rig's manifest (before and after pairs, axe, computed ratios) instead
 of building its own servers wherever a rig exists. Claude (opus,
 sonnet) SHALL be reserved for one batched confirmation per landed
@@ -1874,6 +1880,10 @@ PRE-REVIEW and re-confirmed at the standing tiers. A spent model pool
 SHALL be probed in its neighbouring pools with one request each
 before any lane waits, and a per-minute request limit SHALL be met
 with fewer lanes at once, a pause, and a reopen.
+CLAUDE SHALL NEVER STAND IN FOR A GLM LANE (the owner's ruling of
+2026-12-20): on a spent GLM pool the neighbouring GLM tiers SHALL be
+probed, one request each, and otherwise the lane SHALL wait for the
+reset, named in the ledger.
 
 #### Scenario: Like items open as one change
 
@@ -1932,6 +1942,26 @@ with fewer lanes at once, a pause, and a reopen.
 - **THEN** its neighbouring pools are probed with one request each
   before any lane waits, and a per-minute request limit is met with
   fewer lanes at once, a pause, and a reopen
+
+#### Scenario: The screen decides whether a UI review is owed
+
+- **WHEN** a change alters what a reader sees and no file under
+  `web/src` changes: the server's data moves a cell
+- **THEN** the change owes the UI review whatever file produces the
+  change, an empty diff under `web/src` is no proof, and the review
+  may take the cheap form: it reads the evidence pair (before and
+  after by one recipe, axe, the computed ratios) and builds no
+  server of its own; the landing asks "what does the reader see
+  differently?" before "does a pixel move?"
+
+#### Scenario: Claude never stands in for a GLM lane
+
+- **WHEN** a GLM pool is spent and its neighbouring GLM tiers are
+  probed with one request each
+- **THEN** none answering, the lane waits for the reset, the wait
+  named in the ledger, and Claude is not dispatched for the lane;
+  Claude serves its batched confirmation, a contested ruling or a
+  disagreement between fallback rounds, and nothing else
 
 ### Requirement: Postgres + S3 end to end in CI
 
