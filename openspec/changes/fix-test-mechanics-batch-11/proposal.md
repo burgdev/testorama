@@ -1,6 +1,6 @@
 # Proposal: fix-test-mechanics-batch-11
 
-<change type="fix-test-mechanics" scope="test-strategy, docs gate">Three test-mechanics items of one class in one change (A16): two SSE integration tests' shared five-second wait starved under the race detector's load (their reader helper swallows a forbidden frame that arrives before the awaited one), a lease-exclusivity test whose assertion demanded the first holder always win (a lawful steal reds it), and a gate script's self-read pin that passes an un-awaited wait while a never-signalling page logs two faults per load — each read, ruled by construction and pinned with its named mutants; no product code moves; three items the brief or this pass names are RETURNED to the queue, said so</change>
+<change type="fix-test-mechanics" scope="test-strategy, docs gate">Three test-mechanics items of one class in one change (A16): two SSE integration tests' shared five-second wait starved under the race detector's load (their reader helper swallows a forbidden frame that arrives before the awaited one), a lease-exclusivity test whose assertion demanded the first holder always win (a lawful steal reds it), and a gate script's self-read pin that passes an un-awaited wait while a never-signalling page logs two faults per load — each read, ruled by construction and pinned with its named mutants; no product code moves; four items the brief or this pass names are RETURNED to the queue, said so</change>
 
 ## Why
 
@@ -48,8 +48,9 @@ All three are test mechanics; no product code moves: `internal/live`,
 `internal/server`'s non-test bytes, `internal/ops/jobs.go`,
 `internal/db/jobs.go` and `internal/ids` keep their bytes (the change
 owes the code review alone — A18, its proof the empty diff under the
-product paths). The brief's two returned items and this pass's one own
-are named under "Returned to the queue" below (A16: a batch names every
+product paths). The brief's two returned items, this pass's
+one own and the fix round's one product surfacing are named under
+"Returned to the queue" below (A16: a batch names every
 item it absorbs and every item it returns — the sibling SSE test, returned
 by the first cut, is ABSORBED here as item 1's second file).
 
@@ -526,6 +527,14 @@ never signals faults once per load).
   (this pass's return; the review's O3): the behavioural pin that closes
   the self-read's whole class and carries P3-b's single-fault pin into the
   tree — a fixture page and a leg on the deploy gate, its own change.
+- **The release write riding the cancelled loop's context** (the fix
+  round's surfacing; product code): `RemoveJob` cancels the job's loop
+  context and the `ReleaseJob` write `RunOnce` then makes fails on it —
+  the handover is by the lease's EXPIRY (513–526 ms measured, ≈1.05 s
+  under the challenger's drifted lease), `RemoveJob`'s doc allowing
+  either outcome. A product ruling (a fresh context for the release, or
+  the expiry kept and said), its own change; this batch's tests state
+  the expiry as it is.
 
 ## What does NOT change
 
