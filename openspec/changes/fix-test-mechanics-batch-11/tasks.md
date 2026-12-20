@@ -31,12 +31,18 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
 
 ## 1. Item 1 — `internal/server`: the two SSE tests' marker, bound and pin
 
-- [ ] 1.1 THE ENVS' CADENCE STATED (proposal, ruling 2): the body's two env
+- [x] 1.1 THE ENVS' CADENCE STATED (proposal, ruling 2): the body's two env
   builders set `c.SSEPollInterval = 200 * time.Millisecond` themselves
   (the product default, now said) — `vtEnv`'s opts parameter or a sibling,
   and `itVisEnv`'s cast through an opts-bearing sibling the standing helper
   delegates to; the other virtual and visibility tests' envs unchanged.
-- [ ] 1.2 THE BODY (rulings 1 and 4; design §1.1, §1.4): ONE function —
+  (DONE: `vtEnvWith(t, opts)` and `itVisEnvWith(t, opts)` — the standing
+  `vtEnv`/`itVisEnv` delegate to them; each cast's env builder sets
+  `c.SSEPollInterval = poll` through the opts, `sseProductPoll` = 200 ms
+  stated at the standing invocations; the other tests' envs untouched.
+  Evidence: the 46-test family `Virtual|Visibility|SSE` green under
+  `-race` — `~/.tmp-ci/test-mech-b11-logs/impl/54-server-touched-family.log`.)
+- [x] 1.2 THE BODY (rulings 1 and 4; design §1.1, §1.4): ONE function —
   connect (`openVisSSE`), pin (when stalled), seed, stall (when stalled,
   timed FROM THE SEED), wait — with the CAST as its parameter (the env
   builder with its cadence, the token and the topics, the marker run, the
@@ -46,7 +52,14 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   post-marker drain are DELETED; every line the wait consumes is checked
   for the forbidden runs (the leak keeps its line `frame leaked through
   the virtual fan`).
-- [ ] 1.3 BOTH TESTS ON THE BODY (round 1's D2): `TestVirtualSSEIT` (the
+  (DONE: `sseMarkerBody(t, cast, poll, polls, stall)` in
+  `internal/server/it_virtual_test.go`, the cast type `sseCast`; the
+  precondition finds the marker BY ITS RUN and checks its id against
+  every forbidden row's — the first cut found it by POSITION and M1-c
+  passed it green (`13-item1-m1c-marker-first-x2-POSITIONAL-PRECONDITION-GREEN.log`):
+  the mutant red only after the fix (`13-item1-m1c-marker-first-x2.log`).
+  Evidence: `15-item1-cure-final-x3.log`, 3/3.)
+- [x] 1.3 BOTH TESTS ON THE BODY (round 1's D2): `TestVirtualSSEIT` (the
   virtual cast: `av-api`/`gv-1` forbidden, `av-web` the marker) and
   `TestVisibilitySSEIT` (the visibility cast: `run-elara` forbidden,
   `run-im910` the marker) are its two invocations with no stall at the
@@ -54,19 +67,36 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   `r_lines` are REMOVED (no caller: the helper's shape is the
   swallowed-leak hole); `openVisSSE`, the `sseReader` type and its reader
   goroutine stay (the body reads `conn.lines`).
-  (DONE: — the lane's line: both tests' names, the marker's time after the
-  seed on each cast, no forbidden line seen)
-- [ ] 1.4 THE WAIT THROUGH THE ONE HELPER (ruling 2; design §1.2):
+  (DONE: `TestVirtualSSEIT`, `TestVisibilitySSEIT` — the marker 40–294 ms
+  after the seed on the virtual fan and 71–444 ms on the visibility
+  boundary at the 200 ms cadence, 4 lines seen, none naming a forbidden
+  run (`15-item1-cure-final-x3.log`, 3/3 each); `grep -c 'waitFor\\|r_lines'
+  internal/server/it_visibility_test.go` = 0; the analytics stub's
+  `waitFor` untouched.)
+- [x] 1.4 THE WAIT THROUGH THE ONE HELPER (ruling 2; design §1.2):
   `wait.For` with `What` naming the marker fact, `Quiet` the cadence,
   `Multiple: 100`, the declaration's comment carrying the quiet
   measurement (inside one poll) and the multiple's reason; the predicate
   drains the reader without blocking and returns on the marker's DATA
   frame.
-- [ ] 1.5 THE DUMP ON THE LIMIT (ruling 3; design §1.3): the predicate,
+  (DONE: `wait.Bound{What: cast.what, Quiet: poll, Multiple: polls}` with
+  `ssePollsBound = 100`; the predicate consumes `conn.lines` without
+  blocking, returns on `"testrun":"<marker>"` + `testrun.finished`.
+  Evidence: the record lines `wait: the marker frame av-web reaches
+  project.<vp> on the virtual fan: 40.3ms of the 20s bound (quiet 200ms x
+  100), 5 checks, margin=496.5x` — `15-item1-cure-final-x3.log`.)
+- [x] 1.5 THE DUMP ON THE LIMIT (ruling 3; design §1.3): the predicate,
   called on the limit, first logs the outbox rows by id and run (the
   WRITE pool), the stream's state (`closed` or alive), the lines seen;
   the helper's failure line follows.
-- [ ] 1.6 THE PIN, STANDING, THE BODY'S STALLED INVOCATION OVER THE VIRTUAL
+  (DONE: `dumpSSETransport` + `outboxRows` (the write pool), called from
+  the predicate when the limit is reached; the helper's Fatalf follows.
+  Evidence — the dump before the helper's line, on the mutant:
+  `the transport at the limit: the stream is open (reader alive);
+  outbox=[…:av-api …:gv-1 …:av-web] (err=<nil>); lines seen=1 [""];
+  read pool InUse=8 WaitCount=3 MaxOpen=8` then `not met within the 500ms
+  bound` — `16-item1-m1a-bound-below-stall-final-x3.log`, 3/3.)
+- [x] 1.6 THE PIN, STANDING, THE BODY'S STALLED INVOCATION OVER THE VIRTUAL
   CAST (ruling 4; design §1.4 — THE ORDER: connect, THEN pin, THEN seed,
   the stall timed from the seed): a 100 ms cadence, its own declared bound
   (`Quiet: 100 ms × 10`), the read pool's every connection pinned
@@ -77,25 +107,54 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   says the record line's `margin<10x` marker is EXPECTED on every green
   run of the pin (≈1.3×: the bound is the stall's own scale), so the
   nightly's reader does not count the pin among the tight bounds.
-  (DONE: — the lane's line: the pin's name, the delivered time, the pins'
-  landing before the seed)
-- [ ] 1.7 THE MUTANTS, each red at its pin, recorded: M1-a the pin's bound
+  (DONE: `TestVirtualSSEITUnderStalledPoll` (named to match the Focus
+  `TestVirtualSSEIT`), the pin over `sseVirtualCast` at `ssePinPoll` = 100 ms
+  × `ssePinPollsBound` = 10 with `ssePinStall` = 750 ms; `pinReadPool`
+  pins `Stats().MaxOpenConnections` concurrently, its landing waited
+  through `wait.For`, the release idempotent and registered as a cleanup.
+  Evidence — the pin's record line: `the virtual fan: the marker av-web
+  delivered 787ms … 789ms … 788ms after the seed (the bound 1s = quiet
+  100ms x 10); the pins landed 393ms … 382ms … 334ms before the seed`, the
+  helper's `margin=1.3x margin<10x` on every green run —
+  `15-item1-cure-final-x3.log`, 3/3.)
+- [x] 1.7 THE MUTANTS, each red at its pin, recorded: M1-a the pin's bound
   below the stall (`Multiple: 5`) — red every run with the dump before
-  the helper's line (the spec pass: `fixround/11-`, 3/3); M1-b the wait
-  replaced by the fixed sleep — red at the stall (`fixround/12-`, 3/3);
-  M1-c the marker seeded first — the precondition reds on BOTH casts,
-  naming the order (`fixround/13-`); M1-d three `ids.New()` — the
-  precondition's rate recorded (24 of 40: `fixround/14-`). Every scratch
-  edit byte-restored (`cmp`).
-- [ ] 1.8 THE CELLS: `./devtool test
+  the helper's line (`16-item1-m1a-bound-below-stall-final-x3.log`, 3/3:
+  `not met within the 500ms bound (quiet 100ms x 5), 50 checks`, the dump
+  before each — and again on the final bytes after the lint fix,
+  `18-item1-m1a-bound-below-stall-final2-x3.log`); M1-b the wait replaced
+  by the fixed sleep — red at the stall, the two standing tests green
+  under it (`17-item1-m1b-fixed-sleep-final-x3.log`: the pin 3/3
+  `the marker was not on the wire 700 ms after the seed (the fixed sleep
+  read before the stall ended)`, `TestVirtualSSEIT`/`TestVisibilitySSEIT`
+  3/3 PASS); M1-c the marker seeded first — the precondition reds on
+  BOTH casts AND the pin, naming the order
+  (`13-item1-m1c-marker-first-x2.log`, 2/2 each: `precondition: the marker
+  av-web (…0001) must sort after every forbidden row ([…0002 …0003])`;
+  `run-im910 (…0001) … ([…0002])`); M1-d three `ids.New()` — the
+  precondition's rate recorded (`14-item1-m1d-random-ids-x20.log`: 27 of
+  40 — the virtual cast 16 of 20 (a third), the visibility cast 11 of 20
+  (a half); a red under repetition is evidence, never the oracle). Every
+  scratch edit byte-restored (`cmp`; the product files against
+  `00-sha256-before.txt` — `65-sha256-after-final-mutants.txt`; each
+  mutant's diff beside its log: `13-…x2.diff`, `14-…x20.diff`,
+  `16-…x3.diff`, `17-…x3.diff`, `18-…x3.diff`). All under
+  `~/.tmp-ci/test-mech-b11-logs/impl/`.
+- [x] 1.8 THE CELLS: `./devtool test
   'TestVirtualSSEIT|TestVisibilitySSEIT' './internal/server -count=50'`
   (both tests on the body and the pin, all matching the Focus) green under
   `-race`; the record lines' margins from the run in the handoff (a red
   under repetition is evidence, never the oracle).
+  (DONE: `50-item1-cell-x50.log` — `ok github.com/burgdev/testorama/internal/server
+  117.149s`, rc 0 (all three tests match the Focus); the brief's repeat
+  count on the same bytes: `52-item1-race-x200.log` — `ok … 423.651s`,
+  200 iterations × 3 tests, 0 failures; the final bytes after the lint
+  fix: `19-item1-cell-x50-final.log` and `19b-item1-cure-final2-x3.log`
+  (the record lines' margins in the handoff).)
 
 ## 2. Item 2 — `internal/ops`: the ledger and the two-phase body
 
-- [ ] 2.1 THE LEDGER (proposal, ruling 1; design §2.2): every run entered
+- [x] 2.1 THE LEDGER (proposal, ruling 1; design §2.2): every run entered
   (worker, real time, its registry's clock, the row as its entry read it)
   and exited UNDER THE LOCK; L1 (every overlap lawful: the later entry, by
   its registry's clock, at or past the earlier's `lease_until` plus the
@@ -104,12 +163,38 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   exit, waited through the one helper with a stated bound in beats), L3
   (one run in flight, the row names it); the handover takes the CURRENT
   holder.
-- [ ] 2.2 PHASE 1 — THE PLAIN CONTENTION, BOTH CLOCKS REAL (ruling 3;
+  (DONE: `exclEntry`/`exclLedger` in `internal/ops/jobs_test.go` — `block`
+  records the entry (the real time, the registry's clock, the row read on
+  the read pool) and stamps the exit under the lock; `overlaps` reads L1
+  (an open earlier run in flight through now; a run dispossessed at entry
+  recorded in the lawful list, unchecked; an entry whose row read failed
+  fails the reading); `checkL1`; L2 waited as `exitedBy(holder) >= 1`
+  through `wait.For` (`Quiet: exclBeat × 15`); L3 read through
+  `inFlightWorker` + `leaseRow`; the handover removes the CURRENT holder.
+  Evidence: `66-item2-two-phase-final-x5.log`.)
+- [x] 2.2 PHASE 1 — THE PLAIN CONTENTION, BOTH CLOCKS REAL (ruling 3;
   design §2.3): each registry's `RegistryOptions.Now` is a closure over a
   variable the test owns (zero here); the first claim waited for; the
   window (200 ms — the defect's opportunity, never the oracle) ; L1 read
   at its end (fail fast); exactly one run in flight, the row naming it.
-- [ ] 2.3 PHASE 2 — THE STEAL THROUGH THE INJECTED CLOCK (ruling 3; design
+  (DONE: `clockA`/`clockB` over `driftA`/`driftB` (zero in phase 1); the
+  first claim waited through `wait.For` (quiet 125 ms × 10 — the measured
+  94–123 ms); the 200 ms window; `checkL1` at its end; `entered == 1 &&
+  exited == 0 && live == 1` with the overlaps read in the failure line;
+  the row naming the holder. THE LANE'S OWN FINDING, cured in the body: on
+  the cold first iteration (1 of 20, `51-item2-cell-x20.log`) the first
+  claim landed 1.3 s after `ClaimJob` had sampled its `now` — the write
+  pool's lazy first connection, its pragmas and the WAL are paid inside
+  the first claim's write — so the lease was BORN EXPIRED under the 400 ms
+  TTL and the challenger lawfully stole it inside the window (L1 held:
+  `entered=2 exited=1 live=1`); the guard's law and a dropped guard read
+  alike on such a run. One warm-up claim through the product's own path,
+  deleted before the registries start, pays that cost outside the test's
+  clock: the first lease is live when the challenger ticks on every run.
+  Evidence: `56-item2-two-phase-warm-x5.log`, `66-item2-two-phase-final-x5.log`
+  — `phase 1: one run in flight (worker-b holds; the challenger's five
+  ticks skipped against the live lease); the row names worker-b`, 5/5.)
+- [x] 2.3 PHASE 2 — THE STEAL THROUGH THE INJECTED CLOCK (ruling 3; design
   §2.3): the CHALLENGER's variable set to TTL + margin + 100 ms; its next
   tick steals — one lawful overlap (L1), the dispossessed run exits (L2,
   within a beat), the row names the challenger (L3); the variable back to
@@ -118,32 +203,64 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   EXPIRY (the release write rides the cancelled loop context and fails) —
   waited for with `Quiet: TTL + margin` and a stated multiple; the taker's
   entry, the row naming it, L1 over the whole ledger once more.
-  (DONE: — the lane's line: the test's name, the lawful-overlap line, the
-  handover's time)
-- [ ] 2.4 THE MUTANTS, each red at its pin, recorded: M2-a the claim's
+  (DONE: `TestEnsureJobLeaseExclusive` — `challengerDrift.Store(TTL +
+  margin + 100ms)`; the steal at the challenger's next tick; `lawful
+  steal: worker-a entered 492–494ms past worker-b's lease_until (>= the
+  100ms margin)`; the dispossessed run exits 103–114 ms later; the row
+  names the challenger; the drift to zero, the renewal on the real clock
+  waited (22–24 ms); `RemoveJob`; the handover 513–522 ms after it (`quiet
+  500ms x 4`, `margin=3.8x margin<10x` — expected: the wait's fact IS the
+  expiry); the row names the former holder; L1 at the close. Evidence:
+  `66-item2-two-phase-final-x5.log`, 5/5 — `the two-phase body green: 3
+  runs entered in all; … the handover 522ms after RemoveJob (by the
+  lease's expiry)`.)
+- [x] 2.4 THE MUTANTS, each red at its pin, recorded: M2-a the claim's
   guard dropped (`internal/db/jobs.go`, the `WHERE … jobs.lease_until <=
   ? OR jobs.owner = excluded.owner` removed) — the test's OWN phase 1 reds
-  at the window's end every run, both clocks real, no rig (`fixround/22-`,
-  3/3); M2-b the standing assertion in place of the ledger's reading after
-  the steal — red with CI's line (`fixround/21-`, 3/3); M2-c the
-  lost-lease abort removed (`cancel()` dropped in `internal/ops/jobs.go`'s
-  heartbeat) — phase 2's L2 reds (`fixround/23-`, 3/3). Both product files
-  byte-restored (`sha256sum -c`).
-- [ ] 2.5 THE CELLS: `./devtool test 'TestEnsureJobLeaseExclusive'
+  at the window's end every run, both clocks real, no rig
+  (`62-item2-m2a-claim-guard-dropped-final-x3.log`, 3/3: `lease not
+  exclusive (the window's end): UNLAWFUL overlap: worker-b entered
+  -218ms past worker-a's lease_until, before the 100ms margin`); M2-b the
+  standing assertion in place of the ledger's reading after the steal —
+  red with CI's line (`63-item2-m2b-standing-assertion-final-x3.log`, 3/3:
+  `lease not exclusive: a=1 b=1`); M2-c the lost-lease abort removed
+  (`cancel()` dropped in `internal/ops/jobs.go`'s heartbeat) — phase 2's
+  L2 reds (`64-item2-m2c-abort-removed-final-x3.log`, 3/3: `the
+  dispossessed run exits …: not met within the 1.999999995s bound`). Both
+  product files byte-restored (`sha256sum -c` against
+  `00-sha256-before.txt`: `65-sha256-after-final-mutants.txt`; the diffs
+  beside the logs: `62-…diff`, `63-…diff`, `64-…diff`; the first runs before
+  the warm-up write: `21-`, `22-`, `23-`).
+- [x] 2.5 THE CELLS: `./devtool test 'TestEnsureJobLeaseExclusive'
   './internal/ops -count=20'` green under `-race`.
+  (DONE: `57-item2-cell-x20-final.log` — `ok … 28.465s`, rc 0; the brief's
+  repeat count on the warmed body: `53-item2-race-x200.log` — `ok …
+  223.903s`, 200 iterations, 0 failures; the jobs family
+  `Job|Lease|Claim|Heartbeat|Registry` (14 tests): `55-ops-jobs-family.log`,
+  rc 0. No Postgres leg exists for this test: `openOpsDB` is the SQLite
+  dbtemplate copy — nothing to run on Docker.)
 
 ## 3. Item 3 — `scripts/docs-hit-check.mjs`: the needle and the sentinel
 
-- [ ] 3.1 THE NEEDLE (proposal, ruling 1; design §3.1):
+- [x] 3.1 THE NEEDLE (proposal, ruling 1; design §3.1):
   `settleBody.search(/^\s*await page\.waitForSelector\('html\[data-has-
   hydrated="true"\]'/m)`; the refusal line and the re-anchor note kept;
   the comment above the read says what the anchor closes (the un-awaited
   wait; a decoy comment).
-- [ ] 3.2 THE SENTINEL (ruling 3; design §3.3): `settle` returns `null`
+  (DONE: `scripts/docs-hit-check.mjs` — the `search` with the `m` flag at
+  the same place; the refusal line byte-identical; the comment names the
+  un-awaited wait, the decoy comment, what still refuses loudly, and the
+  two refused plainer pins.)
+- [x] 3.2 THE SENTINEL (ruling 3; design §3.3): `settle` returns `null`
   on the never-signalled page; both judges return on it before the
   vacuous-pass fault; the header's exit-2 list unchanged (its fault
   classes are the same).
-- [ ] 3.3 THE DEMONSTRATIONS, recorded (the rigs under the spec pass's
+  (DONE: `return null // the sentinel: the list was NOT read` in `settle`'s
+  catch; `if (all === null) return { env, rows: [] }` before
+  `all.filter(...)` in `judgeCoarse` and `judgeFine`; the header's Exit
+  list untouched. Evidence: `36-item3-b-CURE-never.log` — `3 harness
+  fault(s)`, one per load, rc 2.)
+- [x] 3.3 THE DEMONSTRATIONS, recorded (the rigs under the spec pass's
   logs, copied to the lane's; the build check before `main()` must pass,
   so every copy redirects BUILD/CONFIG to a fresh rig copy): M3-a the
   `await` dropped — exit 2 at the read, before any server or load (`10-
@@ -154,10 +271,34 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   M3-c the sentinel collapsed to `[]` — two per load again (red at the
   count). Each scratch copy deleted from `scripts/` after, kept under the
   lane's logs.
-- [ ] 3.4 THE REAL RUN (the recipe's own lines, a clone with a lawful
+  (DONE: the rigs copied to `~/.tmp-ci/test-mech-b11-logs/impl/rigs-two-commit/`
+  and `rigs-never-signal/` (mtimes refreshed); the copies built and run by
+  `run-item3-demos.sh`, kept as `impl/rigs-<name>.mjs`, none left under
+  `scripts/`. The lawful script through its own read on the two-commit
+  rig: `30-item3-b-lawful-ruled-needle-two-commit.log` — `OK … 24 buttons
+  judged`, rc 0. M3-a: the standing needle let the un-awaited wait through
+  (`31-item3-c-unawaited-STANDING-needle-two-commit.log`: serving, 3
+  loads, the floating promise dying `page.waitForSelector: Target page,
+  context or browser has been closed`, rc 1); the ruled needle refuses
+  before any server or load (`32-item3-d-unawaited-RULED-needle.log`: the
+  P4-b line, rc 2). M3-b: the one-token needle passes the decoy comment
+  (`33-item3-e-comment-ONETOKEN-needle-two-commit.log`: serving, rc 1);
+  the ruled needle refuses (`34-item3-f-comment-RULED-needle.log`: the
+  P4-b line, rc 2). The never-signalling rig: the STANDING script `6
+  harness fault(s)` (`35-item3-a-STANDING-never.log`); the cure `3
+  harness fault(s)` (`36-item3-b-CURE-never.log`); M3-c the sentinel
+  collapsed back to `[]` — `6 harness fault(s)` again, red at the count
+  (`37-item3-c-M3C-sentinel-collapsed-never.log`).)
+- [x] 3.4 THE REAL RUN (the recipe's own lines, a clone with a lawful
   install): `just docs build` green; `just docs hit-check` green on the
   cured script — 71 buttons judged, exit 0; the script passes its own
   read on the lawful tree.
+  (DONE: `40-docs-build.log` — the devtool's `just docs build` (the
+  recipe's private `docs-site/` install; `web/node_modules` never
+  installed), `[SUCCESS] Generated static files in "build"`, rc 0;
+  `41-docs-hit-check.log` — `docs-hit-check: OK — 3 pages × 2 widths × 2
+  pointers + the 14 px pass, 14 loads …, 71 buttons judged, every hit
+  area 44 by 44 under a coarse pointer, none under a fine one`, rc 0.)
 
 ## 4. The spec (this pass)
 
@@ -200,3 +341,31 @@ greps, `10-`–`14-` item 1's builds, `20-`–`24-` item 2's, `probes/`).
   (`fixround/01-folds-greps.log`: each grep 1 hit); O1 folded into task
   1.6; the deltas re-derived by the assembler (`--check --root` rc 0), the
   strict validate re-run.
+
+## 5. The implementation pass's gates (the lane, 2026-12-20; logs under `~/.tmp-ci/test-mech-b11-logs/impl/`)
+
+- [x] 5.1 `dev lint` at the end: TWO runs in all (Go test files changed: 3) —
+  the first found `rowserrcheck` + `sqlclosecheck` in the new dump
+  (`70-dev-lint.log`: 2 issues); the dump's query moved into `outboxRows`
+  (`defer Close`, `rows.Err` checked) and the second run is green
+  (`71-dev-lint-after-fix.log`: `0 issues.`).
+- [x] 5.2 `./devtool typos`: `typos: OK — 2 at or under the dictionary's
+  recorded count 2` (`73-typos-openspec.log`; both findings pre-existing
+  under `web/`). The vocabulary gate: `bash scripts/check-vocabulary.sh` —
+  `vocab: OK — 3291 files walked, no stray L-word outside the 43
+  allowlisted legitimate uses` (`61-vocab-gate.log`; the zone's own grep in
+  `60-vocab-zone.log`: the banned word 0 over the change's files; the
+  script's two Playwright browser-start calls are allowlisted uses).
+- [x] 5.3 `openspec validate fix-test-mechanics-batch-11 --strict`: `Change
+  'fix-test-mechanics-batch-11' is valid` (`73-typos-openspec.log`).
+- [x] 5.4 No product path changed: `git diff --name-only -- web/src cmd
+  docs-site/src` = 0 files; `git diff --name-only -- internal | grep -v
+  _test.go` = 0 files; `internal/db/jobs.go` and `internal/ops/jobs.go`
+  against `00-sha256-before.txt` after every mutant: OK
+  (`00-sha256-after-mutants.txt`, `65-sha256-after-final-mutants.txt`).
+  The whole web unit suite was not run: no file under `web/` changed.
+- [x] 5.5 The lane's exe-checked stop: every server the lane started (the
+  script's own loopback servers, closed on each exit path; the docs
+  build's and hit-check's processes) has ended — no process's cwd or exe
+  under the clone or the scratch root (`git status` of the clone: the five
+  touched files and the pre-existing `web/node_modules` symlink alone).
