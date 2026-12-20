@@ -427,6 +427,24 @@ all.
   the user login plane is on: the exact condition under which
   local password logins exist and the ?local=1 hatch is honored
 
+#### Scenario: The bounce before the first navigation settles keeps the address
+- **WHEN** a hard load of any address meets a 401 before the router's
+  first navigation has settled (the shell's own whoami probe answers
+  inside that window, the route's chunk still in flight)
+- **THEN** the bounce lands on the login door carrying THAT address,
+  sanitized by the open-redirect law, in `?next=` — on the SPA's door
+  with single sign-on off, and through the full-page pass-through with
+  it on — without waiting for the first navigation to settle; and the
+  same 401 on the door's own address (`?sso=…`, `?local=1`, a `?next=`
+  of its own) bounces nowhere, so that address is kept
+
+#### Scenario: The address the bounce reads passes the open-redirect law
+- **WHEN** the address a 401 bounces from is `/` (the landing default)
+  or is refused by the open-redirect law (`//host`, `/\host`, a control
+  character)
+- **THEN** the door opens without `?next=` — the landing default, never
+  a hostile ride — exactly as the in-app bounce always has
+
 ### Requirement: Org stamps are enforced on every lane
 
 Every API lane that resolves a tenant-scoped resource SHALL enforce the
