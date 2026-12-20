@@ -78,6 +78,6 @@ all.
 #### Scenario: The address the bounce reads passes the open-redirect law
 - **WHEN** the address a 401 bounces from is `/` (the landing default)
   or is refused by the open-redirect law (`//host`, `/\host`, a control
-  character, an absolute URL)
+  character)
 - **THEN** the door opens without `?next=` — the landing default, never
   a hostile ride — exactly as the in-app bounce always has

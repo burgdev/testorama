@@ -16,7 +16,7 @@ exe-checked stop. A4: the specs state what a test pins and which mutants
 red; the mechanics (setups, legs, holds) are the implementer's — the
 seeds under the logs dir are the shortest road, not a ruling. The owner's
 ask is in the proposal, verbatim. The design is `design.md` (ten
-sections, 277 lines).
+sections, 288 lines).
 
 ## 1. The cure (the handler alone)
 
