@@ -13,8 +13,9 @@ is sound only relative to a positive fact: everything the test seeded has
 been judged. Today that fact is a 700 ms sleep. With the marker LAST and
 time-ordered it is a theorem of the transport's own order:
 
-- the three rows are committed in seed order (three autocommit writes,
-  each returned before the next); the marker's commit implies the
+- the seeded rows are committed in seed order (one autocommit write
+  each, returned before the next; three on the virtual fan, two on the
+  visibility boundary); the marker's commit implies the
   forbidden rows are committed;
 - `Manager.tail` reads, in ONE statement per poll, every visible row past
   the cursor `ORDER BY e.id`, and `broadcast`s the batch in that order
@@ -39,7 +40,7 @@ time-ordered it is a theorem of the transport's own order:
   every seeded row was judged; nothing seeded can follow it.
 
 THE PRECONDITION pins the order itself: the test asserts the marker's id
-is the greatest of the three before it waits. A seed order reversed is
+is the greatest of the seeded rows before it waits. A seed order reversed is
 invisible to behaviour without a leak (M1-c, M1-d red the precondition,
 not a frame).
 
@@ -53,13 +54,11 @@ comment into the compiler, and the record the next bound reads. THE
 DERIVATION HERE: `Quiet` is the SSE poll interval the test's env SETS
 (`c.SSEPollInterval = 200 * time.Millisecond` — the product default, now
 said; the standing `vtEnv` passes `nil` and inherits it unsaid); the
-marker's quiet time is one to two polls (the passing iterations: p50
-1.29 s holds a fixed 0.7 s sleep and ≈0.5 s of setup). `Multiple` is 100:
-the standing budget (5 s = 25 polls unsaid) was exceeded once in 300 on a
-loaded box and once on CI; a hundred polls is a hundredfold slowdown of
-one pipeline and costs nothing on a green run. WHY NOT THE PACKAGE's 30 ms
-convention: the stall is load-induced in ABSOLUTE time; the same multiple
-over a 6.7× shorter cadence would give a 3 s bound — the flake back.
+marker's quiet time is inside one poll (the fix round's record lines on
+the body: 21–104 ms warm and 250 ms cold on the virtual fan, 42–104 ms on
+the visibility boundary, at the 200 ms cadence — `fixround/10-`,
+`fixround/11-`; the reproduction's passing iterations agree: p50 1.29 s
+held a fixed 0.7 s sleep and ≈0.5 s of setup).
 
 The predicate drains the reader's channel without blocking on each check
 and inspects EVERY line it consumes: a forbidden run id on any line is the
@@ -89,40 +88,85 @@ marker never written (absent from the dump), the stream dead (`closed`),
 the pipeline stalled (both well, nothing delivered) — the batch-9 shape (a
 timeout dumps the host's state before failing).
 
-### 1.4 The held-reader pole, and why it is deterministic
+### 1.4 The held-reader pole: the pins BEFORE the seed, and why it is deterministic
 
 `db.Open` gives SQLite's read pool `SetMaxOpenConns(8)`; the tail's query
 (`m.db.Read.QueryContext` under the manager's base context — no deadline)
-and the gate's reads park when every connection is pinned. The pin pins
-`Stats().MaxOpenConnections` connections (read at run time, never a typed
-8) CONCURRENTLY — one goroutine per pin, so every pin is queued in
-`database/sql`'s waiter queue before any later reader — and waits for all
-pins (a bounded wait; measured 194–365 ms: the server's in-flight reads
-return first). THE STALL: the pins close at 750 ms (`time.AfterFunc`, the
-timer stopped and the release idempotent; a cleanup releases on a red, so
-the env's `d.Close` never waits on a pin). THE POLES: during the hold no
-poll can run — nothing is delivered, whatever the load; after the release
-the next tick (≤ one cadence) delivers; so the marker lands in
+and the gate's reads park when every connection is pinned. THE ORDER (round
+1's D1): the connect first (`openVisSSE` — its gate's reads and the topic
+expansion need the pool), THEN the pins, THEN the seed, the stall timed
+from the seed, then the wait. WHY NOT PINS AFTER THE SEED: a tail tick
+whose query is issued between the marker's commit and the last pin's
+queuing finds a connection free, reads the marker and delivers it before
+any hold — the pin would be green without having stalled anything, and
+M1-a green with it (the review measured it: a 150 ms late pin delivers the
+marker in 8–45 µs and the mutant passed 3/3; in the first cut's order the
+window was sub-millisecond — "reds on every run" was near-true). WITH THE
+PINS FIRST every query issued before the seed has a snapshot that predates
+it, and every query issued after queues behind the pins (`database/sql`
+serves its waiters before the free list): no tick can read the marker
+before the release, on any run. The pin pins `Stats().MaxOpenConnections`
+connections (read at run time, never a typed 8) CONCURRENTLY — one
+goroutine per pin, so every pin is queued before any later reader — and
+waits for all of them (a bounded wait; measured 199–224 ms on the virtual
+cast, 199–206 ms on the visibility cast: the server's in-flight reads
+return first — OUTSIDE the wait's clock, which starts at the seed). THE
+STALL: `time.AfterFunc(stall, release)` armed as the seed's last write
+returns, the timer stopped and the release idempotent; a cleanup releases
+on a red, so the env's `d.Close` never waits on a pin. THE POLES: during
+the hold no poll can run — nothing is delivered, whatever the load; after
+the release the next tick (≤ one cadence) delivers; so the marker lands in
 (stall, stall + one cadence + the pipeline's work] on EVERY run: green
-under the 1 s bound (measured 783, 791, 783 ms), red under the 500 ms
-bound (measured 3/3 at exactly the limit). No interleaving flips either
-pole — the batch-10 held-writer pole's sibling, on the read side.
+under the 1 s bound (measured 786–790 ms after the seed on both casts,
+3/3 each), red under the 500 ms bound (measured 3/3 at exactly the limit,
+the dump naming the tail's query queued behind the pins: `pool InUse=8
+WaitCount=3`). No interleaving flips either pole.
 
-The standing test's 20 s bound is not stalled in the tree: a 19.5 s hold
-per CI run would cost the heavy `internal/server` package that time on
-every run for a fact the pin already proves at its scale — the same
-helper, the same body, the same law, its own declared bound (`Quiet:
-100 ms × 10`, the comment saying what it proves).
+THE BODY AND ITS CASTS: one function — connect, pin, seed, stall, wait —
+whose parameter is the CAST (the env builder with its cadence, the token
+and the topics, the marker run, the forbidden runs, the seed rows); the
+virtual cast (`vtEnv` with `c.SSEPollInterval` stated, `dev.web` on
+`project.<vp>`, `av-api`/`gv-1` forbidden, `av-web` the marker) and the
+visibility cast (`itVisEnv`'s cast with the cadence stated through an
+opts-bearing sibling, `bounded.token` on `project.alpha`, `run-elara`
+forbidden, `run-im910` the marker). BOTH tests are the body's invocations with no stall
+at the product's cadence under the 100-poll bound; the pin is
+the body's stalled invocation over THE VIRTUAL CAST (the richer path — the
+topic expansion and the per-frame gate — proves the construction once for
+both; a second standing pin over the visibility cast would double the
+pin's ≈1.3 s on every CI run for the same law: built in the fix round as
+evidence — green 3/3 at 786–790 ms, red 3/3 under M1-a — and not ruled into
+the tree). The standing tests' own 20 s bound is not stalled in the tree:
+a 19.5 s hold per CI run would cost the heavy `internal/server` package
+that time on every run for a fact the pin already proves at its scale —
+the same helper, the same body, the same law, its own declared bound
+(`Quiet: 100 ms × 10`, the comment saying what it proves and that the
+record line's `margin<10x` marker is EXPECTED there: the bound is the
+stall's own scale, ≈1.3×).
+
+THE HELPER: `sseReader.waitFor` has no caller once both tests run the body.
+It is REMOVED, and `r_lines` (the drains' adapter) with it — its shape, a
+shared deadline that consumes the lines it does not match, IS the
+swallowed-leak hole (shown at the helper's own level: the forbidden frame
+first → `the post-marker drain read 0 line(s), leak caught: false`), and a
+helper left in a test file is the next SSE test's reach; the law names ONE
+wait helper. The `sseReader` type, its reader goroutine and `openVisSSE`
+stay — the body reads `conn.lines` through the predicate. The analytics
+stub's `waitFor` is another helper, untouched.
 
 ### 1.5 Edges
 
 - `wait.For` is called on the test's goroutine (its `Fatalf` requires it);
   the predicate's `t.Log` of the dump is therefore lawful.
-- The pin's env is its own (own database, own manager): `t.Parallel()` is
-  safe for both invocations; a pinned pool is invisible to every other
+- Each test's env is its own (own database, own manager): `t.Parallel()` is
+  safe for every invocation; a pinned pool is invisible to every other
   test's env.
-- `TestVisibilitySSEIT` keeps its bytes (returned, a like item): the
-  `sseReader.waitFor` helper stays for it.
+- The visibility cast's env is `itVisEnv`'s (an API-role process: no
+  maintenance jobs), reached through an opts-bearing sibling that states
+  the cadence; the standing `itVisEnv` delegates to it, so its many other
+  callers change nothing.
+- The precondition (the marker sorts last) is checked before the wait and
+  before any stall: M1-c and M1-d red it, never a frame.
 
 ## 2. Item 2 — what a steal preserves, and the ledger that states it
 
@@ -162,7 +206,7 @@ THE LAWS:
   that an entry-anchored law would need on a stalled box. The comparison
   mixes the two registries' clocks exactly as the product does: under the
   forced drift the later run's clock is AHEAD, and the law reads the
-  larger lapse (measured 355–365 ms against the 100 ms margin).
+  larger lapse (measured 355–388 ms across `04-` and `05-` against the 100 ms margin).
 - **L2** — every run that lost its lease has exited: a fact waited for
   through the one helper (`What: "the dispossessed run exits"`, `Quiet`
   one beat measured, `Multiple` a stated number of beats).
@@ -176,32 +220,64 @@ again at the close, over the whole ledger; the window's wall-clock length
 under load (CI's ran ~3× long — which is how a LAWFUL steal landed inside
 it) no longer decides anything.
 
-### 2.3 The forced steal, and the handover's non-overlap
+### 2.3 The two-phase body, the steal through the injected clock, and the handover by expiry
 
-The drift: the challenger's `Now` returns `time.Now().Add(TTL + margin +
-100 ms)` — beyond the drift the margin bounds, so its FIRST tick
-(`Interval` after `EnsureJob`) finds `lease_until ≤ now − margin` and
-steals; the holder's next heartbeat returns false → the WARN → `cancel()`
-→ its run exits. Deterministic on every run: no stall, no luck (measured
-5/5: one lawful overlap, the dispossessed run exits, the row names the
-challenger). The handover after it never overlaps: `RemoveJob` cancels the
-holder's run (it returns, stamping its exit, BEFORE `RunOnce` reaches
-`ReleaseJob` on the same goroutine), the released lease (`lease_until = 0`)
-is claimable at once, the other registry's next tick claims — its entry
-follows the exit. M2-b (the standing assertion) reds here with CI's lines;
-M2-c (the abort removed) reds at L2 — the dispossessed run never exits.
+PHASE 1 — THE PLAIN CONTENTION, BOTH CLOCKS REAL: each registry's
+`RegistryOptions.Now` is a closure over a variable the test owns (an
+atomic; zero here), so phase 1 is the standing test's own law in the tree —
+the guard holds the challenger's ticks off a live lease: exactly one run
+in flight after the window, the row naming it. M2-a (the guard dropped)
+reds HERE, in the test's own run, with no rig (`fixround/22-`). PHASE 2 —
+THE STEAL: the test sets the CHALLENGER's variable (the registry whose run
+is not in flight) to TTL + margin + ε — beyond the drift the margin bounds
+— and the challenger's NEXT tick finds `lease_until ≤ now − margin` and
+steals, lawfully, whatever the holder's renewals (its latest beat is always
+less than TTL + margin in the tick's past). The ledger shows ONE overlap,
+lawful by L1 (the later run's clock is AHEAD, and L1 reads the larger
+lapse — measured 547–559 ms against the 100 ms margin); the holder's next
+heartbeat finds the row's owner changed → the WARN → `cancel()` → its run
+exits (L2, one beat: 104–114 ms); the row names the challenger (L3).
+Deterministic on every run: no stall, no luck (5/5). M2-b (the standing
+assertion in place of the ledger's reading) reds HERE with CI's line; M2-c
+(the abort removed) reds at L2.
+
+THE HANDOVER IS BY EXPIRY, AND THE BODY SAYS SO. The drift returns to zero
+first (one clock from here: the challenger's next heartbeat renews on the
+real clock — waited for, 22–23 ms). Then `RemoveJob` on the CURRENT holder:
+it cancels the job's loop context, the run returns — and the `ReleaseJob`
+write `RunOnce` then makes rides that cancelled context and FAILS
+(`RemoveJob`'s own doc allows either outcome: "the DB lease expires or is
+released by RunOnce"). So the lease the holder last renewed EXPIRES TTL +
+margin later by the TAKER's clock: measured 513–526 ms after `RemoveJob`
+with the drift off (`fixround/20-`, 5/5); with the drift left on — the
+challenger's lease written 600 ms ahead — the same expiry reads 1.04–1.06 s
+in the former holder's real clock (`fixround/24-`, 3/3), the reason the
+body switches the drift off first. The handover's wait declares that
+expiry as its quiet time (`Quiet: TTL + margin`, a stated multiple); the
+standing test's 2 s legacy wait absorbed it unnamed, and its comment
+("graceful: aborts the run, releases the lease") read past it. The
+handover never overlaps by construction: the holder's exit is stamped
+before `RunOnce` proceeds, and the taker's claim follows the expiry. After
+the takeover the taker's entry is waited for, the row names it, and L1 is
+read once more over the whole ledger.
 
 ### 2.4 Edges
 
-- The exit stamp is written under the ledger's lock: the probe's first cut
-  wrote it bare and the detector reported the read in `inFlight`
-  (`04-`, iteration 1) — the lane's ledger locks both.
+- The exit stamp is written under the ledger's lock: the first probe wrote
+  it bare and the detector reported the read in `inFlight` (`04-`,
+  iteration 1) — the lane's ledger locks both. An open run counts as in
+  flight through NOW (the first overlap check runs while the dispossessed
+  run has not yet exited).
 - The "dispossessed at entry" arm is reachable only by a stall longer than
   TTL + margin between a claim and its run's entry (the heartbeat renews
   meanwhile): recorded when met, never asserted on.
 - The teardown's `database is closed` ERROR lines and a late `lease lost`
   WARN (the heartbeat meeting a closed pool) are the harness's noise, as
   the record attributed them; the ledger reads none of them.
+- The first claim's quiet time under `-race` is one tick plus the first
+  write on a cold table (155–307 ms across the fix round's builds), not
+  one tick: the declaration's comment carries the measured number, and the
+  record line's margin is the evidence for the next one.
 
 ## 3. Item 3 — the needle's anchor, and the sentinel
 
@@ -209,8 +285,10 @@ M2-c (the abort removed) reds at L2 — the dispossessed run never exits.
 
 `settleBody.search(/^\s*await page\.waitForSelector\('html\[data-has-
 hydrated="true"\]'/m)`: with the `m` flag `^` matches at every line start;
-`\s*` cannot cross `//`, so a comment carrying the awaited text is not a
-match; `search` returns the match's index or −1, and the order comparison
+`\s*` cannot cross `//` or `/*` on a line, so a line comment or a one-line
+block comment carrying the awaited text is not a match (a block comment
+spanning lines, the call alone on its own line, matches — the returned
+rig leg closes that class); `search` returns the match's index or −1, and the order comparison
 against the first `BUTTONS` read is unchanged. WHAT REFUSES: the `await`
 dropped (no line begins with it — `10-item3-d`, exit 2 before any server
 or load); the call un-awaited with a decoy comment (`-f`); the wait moved
@@ -253,11 +331,11 @@ two faults per load, red at the pin (the count: 6 against 3 on the rig).
 
 | the file | the item | the owner |
 |---|---|---|
-| `internal/server/it_virtual_test.go` | 1 | this lane alone |
+| `internal/server/it_virtual_test.go` | 1 (the body, the pin) | this lane alone |
+| `internal/server/it_visibility_test.go` | 1 (the second file: the sibling test on the body, the helper removed) | this lane alone |
 | `internal/ops/jobs_test.go` | 2 | this lane alone |
 | `scripts/docs-hit-check.mjs` | 3 | this lane alone |
 | `openspec/changes/fix-test-mechanics-batch-11/**` | the change | this lane alone |
-| (returned) `internal/server/it_visibility_test.go` | the sibling | NO ONE in this batch — the next batch's |
 | (returned) `scripts/` rig + leg (O3) | 3's standing leg | NO ONE in this batch — its own change's |
 
 No product file in this batch; no file another open change names (the
@@ -280,9 +358,19 @@ pins, the mutants and the zones' disjointness are the rulings.
   top-level stale-build check passes; the original rig directories were
   never written.
 - **The probes were untracked files** in the clone for their runs and
-  deleted after (their sources kept under `probes/`); the mutants M2-a and
-  M2-c were byte-restored edits of product files (`sha256sum -c` OK:
-  `00-sha256-before.txt`).
+  deleted after (their sources kept under `probes/` and, for the fix
+  round, `fixround/probes/`); the mutants M2-a and M2-c were byte-restored
+  edits of product files (`sha256sum -c` OK: `00-sha256-before.txt`,
+  `fixround/00-sha256-before.txt`).
+- **The fix round's builds are the spec's evidence**: the reordered pin on
+  both casts (the cure 3/3, M1-a 3/3, M1-b 3/3, M1-c on both casts, M1-d
+  24 of 40 — `fixround/10-`–`14-`); the two-phase body (the cure 5/5, M2-b,
+  M2-a in its own first phase, M2-c — `fixround/20-`–`23-`); the handover
+  by expiry with the drift left on (`fixround/24-`). The round-1 review's
+  own builds (`test-mech-b11-rv1-logs/20-`–`22-`) agree.
+- **The visibility cast's pin is evidence, not a ruling**: it stands or
+  falls with the virtual cast's; a later reading may add it to the tree
+  for its own reason (a cast-specific drift), never for the law's.
 - **The 100-poll multiple is a ruling with its evidence named** (the
   standing 25 polls exceeded once in 300 and once on CI): the record line
   the helper logs on every green run is the evidence for the next

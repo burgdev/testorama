@@ -1,6 +1,6 @@
 # Proposal: fix-test-mechanics-batch-11
 
-<change type="fix-test-mechanics" scope="test-strategy, docs gate">Three test-mechanics items of one class in one change (A16): an SSE integration test's shared five-second wait starved under the race detector's load, a lease-exclusivity test whose assertion demanded the first holder always win (a lawful steal reds it), and a gate script's self-read pin that passes an un-awaited wait while a never-signalling page logs two faults per load — each read, ruled by construction and pinned with its named mutants; no product code moves; four items the brief or this pass names are RETURNED to the queue, said so</change>
+<change type="fix-test-mechanics" scope="test-strategy, docs gate">Three test-mechanics items of one class in one change (A16): two SSE integration tests' shared five-second wait starved under the race detector's load (their reader helper swallows a forbidden frame that arrives before the awaited one), a lease-exclusivity test whose assertion demanded the first holder always win (a lawful steal reds it), and a gate script's self-read pin that passes an un-awaited wait while a never-signalling page logs two faults per load — each read, ruled by construction and pinned with its named mutants; no product code moves; three items the brief or this pass names are RETURNED to the queue, said so</change>
 
 ## Why
 
@@ -48,9 +48,10 @@ All three are test mechanics; no product code moves: `internal/live`,
 `internal/server`'s non-test bytes, `internal/ops/jobs.go`,
 `internal/db/jobs.go` and `internal/ids` keep their bytes (the change
 owes the code review alone — A18, its proof the empty diff under the
-product paths). The brief's two returned items and this pass's two own
+product paths). The brief's two returned items and this pass's one own
 are named under "Returned to the queue" below (A16: a batch names every
-item it absorbs and every item it returns).
+item it absorbs and every item it returns — the sibling SSE test, returned
+by the first cut, is ABSORBED here as item 1's second file).
 
 THE PARENT: `dc83bb1d` (`main`). THE LOGS: the readings under
 `/home/tobias/.tmp-ci/test-mech-b11-logs/` (every number below names its
@@ -71,7 +72,7 @@ never installed — the clone's is the symlink the brief names, read and
 executed (Playwright's import for the script's scratch copies), never
 rewritten.
 
-## Item 1 — `internal/server/it_virtual_test.go`: the shared five-second wait
+## Item 1 — `internal/server/it_virtual_test.go` and `it_visibility_test.go`: the shared five-second wait
 
 ### The tree (symbols)
 
@@ -83,10 +84,25 @@ as `dev.web` on `project.<vp>` through `openVisSSE` (it_visibility_test.go;
 its connect wait is its own 5 s), seeds three `event_outbox` rows with
 `ids.New()` (RANDOM ids; the outbox's own law mints time-ordered ones —
 `internal/ids/outbox_id_law_test.go` walks the non-test files only), then
-`conn.waitFor(t, 5*time.Second, …"av-web")` — the `sseReader.waitFor`
-(it_visibility_test.go:549): one shared 5 s deadline, a bare `sse frame
+awaits `av-web` through the reader's own helper
+(`sseReader.waitFor`, it_visibility_test.go): one shared 5 s deadline, a bare `sse frame
 timeout`; then `time.Sleep(700 * time.Millisecond)` and a non-blocking
-drain that fails on any line naming `av-api` or `gv-1`. The transport:
+drain that fails on any line naming `av-api` or `gv-1`. ITS SIBLING,
+`TestVisibilitySSEIT` (it_visibility_test.go), is the same shape on another
+cast: `itVisEnv(t)` → `newAuthEnv` with `c.Roles = config.RoleAPI` and NO
+cadence (the same inherited 200 ms), the stream as `bounded.token` on
+`project.alpha`, two seeds `ids.New()` (`run-im910` awaited, `run-elara`
+forbidden), the same 5 s `waitFor`, the same 700 ms sleep and drain.
+THE SHARED HOLE: `waitFor` CONSUMES the lines it does not match — a
+forbidden frame arriving BEFORE the awaited one is swallowed unread, and
+the drain judges only what follows the marker; with random seed ids the
+delivery order is random, so half the orderings pass a leak. Measured at
+the helper's own level, without a server (`fixround/10-item1-fr-cure-x3.log`,
+`TestZZB11FrSwallowHole`, 3/3): the forbidden frame first — `waitFor
+returned the marker … having consumed the forbidden line unread; the
+post-marker drain read 0 line(s), leak caught: false`; the forbidden frame
+last — `the drain catches the leak: true (half the orderings pass a leak)`.
+The transport:
 `live.Manager.Start` → `initCursor` (the outbox's max at boot: EMPTY here,
 so `""`) → `tailLoop` (a ticker at `PollInterval`) → `tail` (one statement
 per poll, `id > cursor ORDER BY id`, broadcast in that order) →
@@ -116,42 +132,46 @@ it does not match, so a forbidden frame arriving BEFORE the awaited one is
 swallowed unseen and the 700 ms drain judges only what follows the marker
 — with random seed ids the delivery order is random, and the drain is a
 guess at it (the probe's own note: the id smell). Candidate B (a leak) fired
-nowhere in 1,150 recorded iterations: the gate's deny is deterministic.
+nowhere in 1,150 recorded iterations: the gate's deny is deterministic. The
+sibling has not flaked in the recorded runs — one topic and no fan do not
+touch the shared-deadline mechanism — and its hole is the helper's.
 
 ### The ruling
 
-1. **THE MARKER IS THE TEST'S OWN LAST-SEEDED FRAME, TIME-ORDERED.** The
-   three rows are minted by ONE `ids.EventSequencer` (the outbox id law's
-   shape, followed by choice in a test file), the forbidden rows first
-   (`av-api`, `gv-1`), the awaited marker (`av-web`) LAST with the greatest
-   id; the test checks the precondition (the marker sorts last) before it
-   waits. The marker's arrival on the wire PROVES the forbidden rows were
-   broadcast before it and judged by the gate: a snapshot that holds the
-   marker holds them (committed earlier, lower ids first in the batch),
-   the handler's loop is FIFO, and the `project.activity` summary of a
-   forbidden run rides the gate's cached per-run verdict (design §1.1).
-   THE 700 ms SLEEP AND THE POST-MARKER DRAIN ARE DELETED (the
-   test-strategy law: no read behind a fixed delay); every line the wait
-   itself consumes is checked for a forbidden run id — a leak anywhere on
-   the wire keeps today's line, `frame leaked through the virtual fan`.
+1. **THE MARKER IS THE TEST'S OWN LAST-SEEDED FRAME, TIME-ORDERED, IN BOTH
+   TESTS.** The seeded rows are minted by ONE `ids.EventSequencer` (the
+   outbox id law's shape, followed by choice in a test file), the forbidden
+   rows first (`av-api`, `gv-1`; `run-elara`), the awaited marker (`av-web`;
+   `run-im910`) LAST with the greatest id; the body checks the precondition
+   (the marker sorts last) before it waits. The marker's arrival on the
+   wire PROVES the forbidden rows were broadcast before it and judged by the
+   gate: a snapshot that holds the marker holds them (committed earlier,
+   lower ids first in the batch), the handler's loop is FIFO, and the
+   `project.activity` summary of a forbidden run rides the gate's cached
+   per-run verdict (design §1.1). THE 700 ms SLEEP AND THE POST-MARKER DRAIN
+   ARE DELETED (the test-strategy law: no read behind a fixed delay); every
+   line the wait itself consumes is checked for a forbidden run id — a leak
+   anywhere on the wire keeps today's line, `frame leaked through the
+   virtual fan`, and the swallowed-leak hole closes with the helper (ruling
+   4).
 2. **THE WAIT GOES THROUGH THE ONE WAIT HELPER, ITS BOUND DERIVED FROM THE
-   POLL INTERVAL BY TYPE**: `wait.Bound{What: "the marker frame av-web
-   reaches project.<vp> on the virtual fan", Quiet: <the cadence the
-   test's env sets>, Multiple: 100}`. The cadence is the test's own STATED
-   number — the SSE test builds its env with `c.SSEPollInterval` set to the
-   product default, 200 ms (the fan is judged at the cadence a deployment
-   runs; the package's 30 ms convention is refused: the stall is
-   load-induced in absolute time, and a shorter cadence with the same
-   multiple would SHORTEN the absolute bound). The multiple is one hundred
-   polls (20 s at 200 ms): the standing budget — 25 polls unsaid — was
-   exceeded once in 300 here and once on CI's 4-vCPU shard; a hundred
-   polls is a hundredfold slowdown of one pipeline, beyond any load the
-   readings show, and costs nothing on a green run (the helper returns the
-   moment the fact lands and RECORDS the measured time against the bound —
-   the evidence the next bound reads, L3's shape). The declaration's
-   comment carries the quiet measurement (the marker lands inside one or
-   two polls of its seed: the passing iterations' p50 holds a 0.7 s sleep
-   and ≈0.5 s of setup).
+   POLL INTERVAL BY TYPE**: `wait.Bound{What: "the marker frame <run>
+   reaches <topic>", Quiet: <the cadence the test's env sets>, Multiple:
+   100}`. The cadence is each test's own STATED number — the body's env
+   builders set `c.SSEPollInterval` to the product default, 200 ms (the
+   stream is judged at the cadence a deployment runs; the package's 30 ms
+   convention is refused: the stall is load-induced in absolute time, and a
+   shorter cadence with the same multiple would SHORTEN the absolute
+   bound). The multiple is one hundred polls (20 s at 200 ms): the standing
+   budget — 25 polls unsaid — was exceeded once in 300 here and once on
+   CI's 4-vCPU shard; a hundred polls is a hundredfold slowdown of one
+   pipeline, beyond any load the readings show, and costs nothing on a
+   green run (the helper returns the moment the fact lands and RECORDS the
+   measured time against the bound — the evidence the next bound reads,
+   L3's shape). The declaration's comment carries the quiet measurement:
+   inside one poll — the fix round's record lines read 21–104 ms warm and
+   250 ms cold on the virtual fan, 42–104 ms on the visibility boundary
+   (`fixround/10-`, `fixround/11-`: margins 83.9×–643.9× on the 20 s bound).
 3. **THE FAILURE TELLS THE TRANSPORT'S LIVENESS APART FROM THE GATE'S
    VERDICT.** The helper's own line names the fact and the derivation
    (`wait: the marker frame av-web reaches project.<vp> on the virtual
@@ -162,56 +182,104 @@ nowhere in 1,150 recorded iterations: the gate's deny is deterministic.
    (open with its reader alive, or ended), the lines seen since the
    connect. The leak fault keeps its own line and names the forbidden run:
    the two can never be read as one.
-4. **THE PIN IS STANDING, THE STANDING TEST'S SIBLING, OVER ONE BODY.** The
-   body takes the cadence, the bound and the stall as parameters.
-   `TestVirtualSSEIT` runs it with no stall at the product's cadence under the
-   100-poll bound. The pin runs it with a 100 ms cadence under its own
-   declared bound (`Quiet: 100 ms × 10 = 1 s`, its comment saying so) and a
-   750 ms stall (7.5 polls): right after the seed the test pins the read
-   pool's EVERY connection (`db.Open` gives it eight; `Stats().
-   MaxOpenConnections` read at run time, the pins taken concurrently so
-   every pin queues before a later reader), so the tail's poll parks; the
-   pins close at the stall's end, the next poll delivers, the marker lands
-   inside the bound — green, with the record line. The standing test's own
-   20 s bound is not stalled in the tree (a 19.5 s stall per CI run would
-   cost the heavy server package that time on every run); the pin proves
-   the construction — the same helper, the same body, the same law — at
-   its own scale.
+4. **THE PIN IS STANDING, OVER THE ONE BODY BOTH TESTS RUN, AND ITS PINS
+   ARE TAKEN BEFORE THE SEED.** The body's order is fixed: (i) the connect
+   (`openVisSSE` — its gate's reads need the pool), (ii) THEN the read
+   pool's EVERY connection pinned (`db.Open` gives it eight;
+   `Stats().MaxOpenConnections` read at run time, the pins taken
+   concurrently so every pin queues before any later reader), (iii) THEN
+   the seed, (iv) the stall timed FROM THE SEED, (v) the wait. WHY THIS
+   ORDER (round 1's D1): a tail tick whose query is issued between the
+   marker's commit and the last pin's queuing finds a free connection,
+   reads the marker and delivers it BEFORE any hold — the pin is then
+   green without having stalled anything, and M1-a is green with it (the
+   review measured it with a 150 ms late pin: the marker in 8–45 µs, the
+   mutant 3/3 green). With the pins first, every earlier query's snapshot
+   predates the seed and every later one queues behind the pins: no tick
+   can read the marker before the release — deterministic, not near-true.
+   MEASURED on the reordered body (`fixround/10-`, 3/3): the pins land
+   199–224 ms before the seed (outside the wait's clock), the marker
+   786–790 ms after the seed — the stall plus one poll — inside the 1 s
+   bound. ONE BODY, BOTH TESTS: the cast is the body's parameter (the env
+   with its cadence stated, the token and the topics, the marker run, the
+   forbidden runs, the seed rows); `TestVirtualSSEIT` and
+   `TestVisibilitySSEIT` are its two invocations with no stall at the product's
+   cadence under the 100-poll bound — the cure and the pin are the same
+   code for both (A16: one mechanism, one law, one pin). THE PIN'S CAST IS
+   THE VIRTUAL FAN, RULED: the richer path — the topic expansion AND the
+   per-frame gate — proves the construction once for both tests; a second
+   standing pin over the visibility cast would double the pin's ≈1.3 s on
+   every CI run for the same law. It was built in the fix round as
+   evidence only (`TestZZB11FrPinVis`: green 3/3 at 786–790 ms, red 3/3
+   under M1-a) and is not ruled into the tree. THE HELPER'S FATE:
+   `sseReader.waitFor` has no caller once both tests run the body — it is
+   REMOVED, with `r_lines` (the drains' adapter, whose only callers were
+   the drains the cure deletes); its shape — a shared deadline that
+   swallows the lines it does not match — is the defect's own, and a helper
+   left in a test file is the next SSE test's reach (the law names ONE
+   wait helper). The `sseReader` type, its reader goroutine and
+   `openVisSSE` stay: the body connects and reads through them
+   (`conn.lines`). The other `.waitFor(` in the package is the analytics
+   stub's (`stub.waitFor`) — untouched. The standing tests' own 20 s bound
+   is not stalled in the tree (a 19.5 s stall per CI run would cost the
+   heavy server package that time on every run); the pin proves the
+   construction — the same helper, the same body, the same law — at its
+   own scale.
 
 ### The acceptance (the pin and its named mutants)
 
-- **P1-a, behavioural (the pin, standing)**: under the held reader the
-  marker lands at the stall plus one poll, inside the declared bound, and
-  no forbidden line is ever seen — measured on the probe (`02-item1-probe-
-  cure-held-reader.log`, 3/3): delivered 783, 791, 783 ms after the wait
-  began (the stall 750 ms; the record line `782.484008ms of the 1s bound
-  (quiet 100ms x 10), 76 checks, margin=1.3x margin<10x`); the pin of the
-  pool took 194–222 ms (the server's in-flight reads returning first).
-- **THE MUTANTS**: **M1-a the pin's bound shortened below the stall**
-  (`Multiple: 5` → 500 ms < 750 ms) — red on every run (`03-`, 3/3: `not met
-  within the 500ms bound (quiet 100ms x 5), 50 checks`, the dump before
-  it: `the stream is open (reader alive); outbox=[…:av-api …:gv-1 …:av-web]
-  (err=<nil>); lines seen=1`); **M1-b the wait replaced by the fixed sleep
-  the cure deletes** (read after 700 ms) — the pin reds at the stall: the
-  marker lands after the read; **M1-c the marker seeded first** (the
-  lowest id) — the precondition reds, naming the order; **M1-d the
-  sequencer replaced by three `ids.New()`** — the precondition reds by the
-  random ids' coin flips (two runs in three: a red under repetition is
-  evidence, never the oracle; recorded, the precondition is the pin).
+- **P1-a, behavioural (both tests, with no stall)**: green on the body at the
+  product's cadence, no forbidden line ever seen — the fix round's record
+  lines (`fixround/10-item1-fr-cure-x3.log`, 3/3 each): the marker
+  21–250 ms after the seed on the virtual fan, 42–104 ms on the visibility
+  boundary.
+- **P1-b, behavioural (the pin, standing — the reordered pole)**: the pins
+  land before the seed, the marker at the stall plus one poll inside the
+  declared bound, with the record line — measured (`fixround/10-`, 3/3):
+  the virtual cast `the marker delivered 789ms … 790ms … 789ms after the
+  SEED (the bound 1s = quiet 100ms x 10) … the pins landed 222ms … 224ms
+  … 220ms before the seed`; the visibility cast the same at 786–790 ms
+  over pins 199–206 ms before the seed (the evidence build, not in the
+  tree).
+- **THE MUTANTS**, each red at its pin, recorded: **M1-a the pin's bound
+  shortened below the stall** (`Multiple: 5` → 500 ms < 750 ms) — both
+  pins red on every run (`fixround/11-item1-fr-m1a-bound-below-stall-x3.log`,
+  3/3: `not met within the 500ms bound (quiet 100ms x 5), 50 checks`, the
+  dump before it: `the stream is open (reader alive); outbox=[…:av-api
+  …:gv-1 …:av-web] (err=<nil>); lines seen=1; pool InUse=8 WaitCount=3` —
+  the tail's query queued behind the pins); **M1-b the wait replaced by
+  the fixed sleep the cure deletes** (read after 700 ms) — both pins red
+  (`fixround/12-…-m1b-fixed-sleep-x3.log`, 3/3: `the marker was not on the
+  wire 700 ms after the seed (the fixed sleep read before the stall
+  ended)`; the tests with no stall stay green under it — a fixed sleep passes
+  when nothing stalls: the pins are the oracle); **M1-c the marker seeded
+  first** (the lowest id) — every marker test on BOTH casts reds at the
+  precondition, naming the order (`fixround/13-…-m1c-marker-first-x2.log`:
+  `the marker (…0001) must sort after every forbidden row ([…0002
+  …0003])`); **M1-d the sequencer replaced by three `ids.New()`** — the
+  precondition reds by the random ids' coin flips: 24 of 40, twelve of
+  twenty on each cast (`fixround/14-…-m1d-random-ids-x20.log`; a red under
+  repetition is evidence, never the oracle — the precondition is the pin).
 - **The standing defect's own rate** (2 in 300 under a neighbour's load,
   1 in 850 quiet, once on CI) is recorded, never the oracle: the pin is.
 
 ### The zone
 
-`internal/server/it_virtual_test.go` (the test, its env helper's opts, the
-pin, the `wait` import). `it_visibility_test.go` is NOT touched: the
-`sseReader.waitFor` helper keeps its other caller (see "Returned").
+`internal/server/it_virtual_test.go` (the body — the lane's default place
+for it — `TestVirtualSSEIT` on it, the pin over the virtual cast, the env
+helper's cadence) and `internal/server/it_visibility_test.go` (item 1's
+SECOND FILE: `TestVisibilitySSEIT` on the body with its cast;
+`sseReader.waitFor` and `r_lines` removed; `openVisSSE`, the `sseReader`
+type and `itVisEnv`'s cast kept — the visibility cast reaches the body
+through an opts-bearing sibling of `itVisEnv` that states the cadence, the
+standing helper delegating to it). No product file.
 
 ### The delta
 
 `test-strategy` :: **"No oracle waits on a transient state"** — one
 scenario appended ("A frame the test itself seeds is awaited by a marker
-ordered last, under a bound derived from the poll").
+ordered last, under a bound derived from the poll"), naming both tests and
+the removed helper.
 
 ## Item 2 — `internal/ops/jobs_test.go`: what exclusivity means
 
@@ -243,7 +311,9 @@ purpose through the `Now` seam — so its first tick finds the holder's
 lease lapsed and steals, lawfully. `04-item2-probe-forced-steal.log`, the
 STANDING assertion under that steal, 3/3 FAIL with CI's own lines in CI's
 own order: `WARN job lease lost — aborting run job=watch`, then
-`lease not exclusive: a=1 b=1`. WHAT THE STEAL SHOWS: the holder's run
+`lease not exclusive: a=1 b=1` (the round-1 probe's single-phase shape:
+the challenger drifted from its construction; the ruled body is two-phase —
+ruling 3). WHAT THE STEAL SHOWS: the holder's run
 function is still in flight when the challenger enters (it exits at its
 NEXT heartbeat, one beat later) — so "two run functions never in flight at
 once" is NOT what a steal preserves; what it preserves is the LEASE's law:
@@ -277,34 +347,58 @@ holder>` line after it breaks twice.
    lease — a handed-to-both claim shows inside it); L1 is evaluated at its
    end (fail fast) and again at the close, over the whole ledger: the law
    holds or fails whenever it is read.
-3. **A LEGITIMATE STEAL IS FORCED, DETERMINISTICALLY, IN THE SAME BODY.**
-   After the window a second phase (or the sibling invocation of the one
-   body) gives the challenger the clock ahead by TTL + margin + ε: the
-   ledger shows ONE overlap, LAWFUL by L1; the dispossessed run exits
-   (L2); the row names the challenger (L3); the handover follows. The
-   test is thereby GREEN under the very steal that reds it on CI — the
-   cure's proof, by construction.
+3. **THE BODY IS TWO-PHASE, AND THE STEAL IS FORCED THROUGH THE INJECTED
+   CLOCK AFTER THE WINDOW.** Phase 1 is the plain contention with BOTH
+   clocks real: each registry's `RegistryOptions.Now` is a closure over a
+   variable the test owns (zero here), the window runs, L1 is read at its
+   end, and the standing law stays in the tree — exactly one run in flight,
+   the row naming it (the guard holds the challenger off the live lease).
+   Phase 2 sets the CHALLENGER's variable past TTL + margin + ε (the drift
+   the margin bounds, exceeded on purpose): its NEXT tick finds the
+   holder's lease lapsed and steals, lawfully; the ledger shows ONE overlap
+   (L1), the dispossessed run exits (L2), the row names the challenger
+   (L3). The variable returns to zero before the handover (one clock from
+   there — design §2.3 says why). The test is thereby GREEN under the very
+   steal that reds it on CI — the cure's proof, by construction, with no
+   stall and no rig; and M2-a is caught by the test's OWN phase 1, both
+   clocks real.
 
 ### The acceptance (the pin and its named mutants)
 
-- **P2-a, behavioural**: under the forced steal the ledger reads one
-  lawful overlap, L2 and L3 hold, the handover lands — measured
-  (`05-item2-probe-ledger-cure-x5.log`, 5/5): `lawful steal: worker-b
-  entered 355–365ms past worker-a's lease_until (>= the 100ms margin)`,
+- **P2-a, behavioural (the two-phase body)**: green 5/5
+  (`fixround/20-item2-fr-two-phase-cure-x5.log`): phase 1 — `one run in
+  flight (worker-b holds; the challenger's five ticks skipped against the
+  live lease); the row names worker-b`; phase 2 — the steal at the
+  challenger's next tick (31–43 ms after the switch), `lawful steal:
+  worker-a entered 547–559ms past worker-b's lease_until (>= the 100ms
+  margin)`, the dispossessed run exits 104–114 ms later (one beat), the row
+  names the challenger; the handover 513–526 ms after `RemoveJob` — by the
+  lease's expiry (design §2.3). The record lines' quiet times are the
+  declarations' (the first claim 155–174 ms — one tick plus the first
+  write on a cold table under `-race`; the steal 31–43 ms; the exit
+  104–114 ms; the handover's expiry 513–526 ms).
+- **The round-1 record** (the single-phase probe the review re-ran — the
+  same law in that shape): `lawful steal: worker-b
+  entered 356–388ms past worker-a's lease_until (>= the 100ms margin)`,
   `2 runs entered, 1 exited; the row is held by worker-b`, the handover to
-  worker-a, `3 runs entered in all`. (The probe's first cut wrote the exit
-  stamp outside the lock and the detector said so — `04-`, iteration 1:
-  the exit IS recorded under the lock.)
-- **THE MUTANTS**: **M2-a a lease handed to both** — the claim's guard
-  dropped (`WHERE jobs.lease_until <= ? OR jobs.owner = excluded.owner`
-  removed) — L1 reds at the window's end on every run, both clocks real
-  (`06-`, 3/3: `UNLAWFUL overlap: worker-b entered -92ms past worker-a's
-  lease_until, before the 100ms margin`); **M2-b the first holder always
-  wins** (the standing assertion restored) — the forced-steal phase reds
-  with CI's own lines (`04-`, 3/3: the WARN, then `lease not exclusive:
-  a=1 b=1`); **M2-c the lost-lease abort removed** (`cancel()` dropped in
-  the heartbeat) — L2 reds under the forced steal (`07-`, 3/3: the
-  dispossessed run never exits).
+  worker-a, `3 runs entered in all` (`05-item2-probe-ledger-cure-x5.log`,
+  5/5; the review's own build read 355–357 ms, its `32-`).
+- **THE MUTANTS**, each red at its pin, recorded: **M2-a a lease handed to
+  both** — the claim's guard dropped (`WHERE jobs.lease_until <= ? OR
+  jobs.owner = excluded.owner` removed) — the test's OWN phase 1 reds at
+  the window's end on every run, both clocks real, no rig
+  (`fixround/22-item2-fr-m2a-claim-guard-dropped-x3.log`, 3/3: `UNLAWFUL
+  overlap: worker-a entered -306ms past worker-b's lease_until, before the
+  100ms margin`); **M2-b the first holder always wins** (the standing
+  assertion in place of the ledger's reading after the steal) — red with
+  CI's own line (`fixround/21-item2-fr-m2b-standing-assertion-x3.log`, 3/3:
+  `lease not exclusive: a=1 b=1`; the holder's lease-lost WARN follows
+  within a beat in this body — in CI it preceded the assert because the
+  stretched window let the heartbeat fire first); **M2-c the lost-lease
+  abort removed** (`cancel()` dropped in the heartbeat) — phase 2's L2
+  reds (`fixround/23-item2-fr-m2c-abort-removed-x3.log`, 3/3: `the
+  dispossessed run exits …: not met within the 2s bound`). Both product
+  files byte-restored (`fixround/00-sha256-before.txt`, `sha256sum -c` OK).
 
 ### The zone
 
@@ -432,12 +526,6 @@ never signals faults once per load).
   (this pass's return; the review's O3): the behavioural pin that closes
   the self-read's whole class and carries P3-b's single-fault pin into the
   tree — a fixture page and a leg on the deploy gate, its own change.
-- **`TestVisibilitySSEIT`** (this pass's return; `it_visibility_test.go`):
-  the sibling carries the same shape — the 5 s `waitFor`, random seed ids,
-  the 700 ms sleep and the drain. Not in the brief, not flaked in 1,150
-  recorded iterations (its stream has one topic and no fan); the same
-  construction (marker last, the helper's bound, the sleep deleted)
-  applies verbatim — a like item for the next test-mechanics batch.
 
 ## What does NOT change
 
@@ -447,14 +535,15 @@ never signals faults once per load).
   (the claim's caller, the heartbeat and its abort), `internal/db/jobs.go`
   (the claim's statement), `internal/ids/ids.go` — `git diff --quiet` on
   those paths: empty.
-- `it_visibility_test.go` (the `sseReader`, `openVisSSE`, `waitFor` and
-  `TestVisibilitySSEIT`) keeps its bytes; the ops file's legacy `waitFor`
+- `openVisSSE`, the `sseReader` type and its reader goroutine keep their
+  bytes (item 1's second file changes only its test's body, the helper the
+  body replaces and the drains' adapter); the ops file's legacy `waitFor`
   keeps its other callers.
 - No skip, no retry, no quarantine, no deleted test; no migration.
 - The hit-area check's judges, sweeps, taps, its settle's signal and belt
   (batch 10's rulings) and its exit classes stand; the build check before
   `main()` stands.
-- ONE WAIT'S BUDGET IS WIDENED, and it is the cure: the SSE test's 5 s
+- ONE WAIT'S BUDGET IS WIDENED, and it is the cure: the SSE tests' 5 s
   (25 polls, unsaid) becomes 100 polls of a stated cadence, derived by
   the type and recorded on every green run (L3's law for a widened bound);
   the pin's own bound is new and declared the same way. No other budget
@@ -464,10 +553,10 @@ never signals faults once per load).
 
 | # | The brief's ask (verbatim) | Absorption |
 |---|---|---|
-| 1 | "`TestVirtualSSEIT` (`internal/server/it_virtual_test.go`): REPRODUCED (one in 850 race iterations): `sse frame timeout` at 5.79 seconds. … Rule the cure by CONSTRUCTION (a wait keyed on the event the test itself triggers; a deadline derived from the poll interval and stated; the assertion told apart from the transport's liveness) and the pin (the test green under a deliberately stalled poll up to the stated bound; the mutant: the wait shortened below the poll: red)." | Reproduced again — 2 in 300 (`01-`: iteration 1 cold at 10.67 s, iteration 105 warm at 5.78 s); the cure RULED by construction (the marker last and time-ordered, the sleep and the drain deleted; `wait.For` with `Quiet` the stated cadence × 100; the failure's dump tells liveness from the gate's verdict); the pin STANDING as the sibling of one body under a held reader (`02-`: green at 783–791 ms of a 1 s bound over a 750 ms stall), its mutant red (`03-`: 3/3 at the 500 ms bound) — item 1 |
-| 2 | "`TestEnsureJobLeaseExclusive` (`internal/ops/jobs_test.go`): CI's message `lease not exclusive: a=1 b=1` after a lease-lost warning; not reproduced in 950 iterations; the reading: an exclusivity broken by a LEGITIMATE STEAL when the runner stalls the holder's heartbeat past the lease and its slack. Decide what the test MEANS (that two holders never run at once: which a steal preserves; or that the first holder always wins: which a stall breaks) and rule: the assertion states the invariant (never two at once: count the overlaps, not the first winner), with its mutant (a lease handed to both: red)." | The MEANING decided and stated exactly: a steal preserves the LEASE's law (no run begins while another's lease is live; the dispossessed run aborts) — never "two run functions never in flight" (the abort lags one beat); the assertion is the LEDGER's three laws (L1 the overlaps against the lease's own arithmetic, L2 the dispossessed run's exit, L3 one holder the row names); CI's lines reproduced BY CONSTRUCTION (a clock-drift steal through the `Now` seam — `04-`, 3/3), the cure green under it (`05-`, 5/5); the mutant M2-a (the claim's guard dropped) red 3/3 (`06-`), with M2-b and M2-c named — item 2 |
+| 1 | "`TestVirtualSSEIT` (`internal/server/it_virtual_test.go`): REPRODUCED (one in 850 race iterations): `sse frame timeout` at 5.79 seconds. … Rule the cure by CONSTRUCTION (a wait keyed on the event the test itself triggers; a deadline derived from the poll interval and stated; the assertion told apart from the transport's liveness) and the pin (the test green under a deliberately stalled poll up to the stated bound; the mutant: the wait shortened below the poll: red)." | Reproduced again — 2 in 300 (`01-`: iteration 1 cold at 10.67 s, iteration 105 warm at 5.78 s); the cure RULED by construction (the marker last and time-ordered, the sleep and the drain deleted; `wait.For` with `Quiet` the stated cadence × 100; the failure's dump tells liveness from the gate's verdict); the pin STANDING over the ONE body both SSE tests run (the sibling `TestVisibilitySSEIT` ABSORBED as item 1's second file by round 1's D2 — its reader helper, which swallows a forbidden frame that arrives before the awaited one, removed with its last caller), its pins taken BEFORE the seed and after the connect, the stall timed from the seed (D1: `fixround/10-`: green 3/3 at 786–790 ms of a 1 s bound over a 750 ms stall, the pins 199–224 ms before the seed), its mutants red (`fixround/11-`–`14-`: M1-a 3/3 at the 500 ms bound, M1-b 3/3, M1-c on both casts, M1-d 24 of 40) — item 1 |
+| 2 | "`TestEnsureJobLeaseExclusive` (`internal/ops/jobs_test.go`): CI's message `lease not exclusive: a=1 b=1` after a lease-lost warning; not reproduced in 950 iterations; the reading: an exclusivity broken by a LEGITIMATE STEAL when the runner stalls the holder's heartbeat past the lease and its slack. Decide what the test MEANS (that two holders never run at once: which a steal preserves; or that the first holder always wins: which a stall breaks) and rule: the assertion states the invariant (never two at once: count the overlaps, not the first winner), with its mutant (a lease handed to both: red)." | The MEANING decided and stated exactly: a steal preserves the LEASE's law (no run begins while another's lease is live; the dispossessed run aborts) — never "two run functions never in flight" (the abort lags one beat); the assertion is the LEDGER's three laws (L1 the overlaps against the lease's own arithmetic, L2 the dispossessed run's exit, L3 one holder the row names); CI's lines reproduced BY CONSTRUCTION (a clock-drift steal through the `Now` seam — `04-`, 3/3), the cure green under it (`05-`, 5/5; the ruled TWO-PHASE body — both clocks real, then the challenger's clock switched after the window, round 1's Q1 — `fixround/20-`, 5/5); the mutant M2-a (the claim's guard dropped) red in the test's own first phase 3/3 (`fixround/22-`), with M2-b (`fixround/21-`, CI's line) and M2-c (`fixround/23-`) red — item 2 |
 | 3 | "`scripts/docs-hit-check.mjs`: its self-read pin passes an UN-AWAITED wait (`waitForSelector(...)` without `await`) and a never-signalling page logs two faults per load. Source: `code-review-fix-test-mechanics-batch-10.prereview-glm54.md`, O1 and O2. Rule the pin's cure (the needle requires the `await`, or a plainer pin: say which and why) and the single fault line." | The needle RULED: the `await` required at a statement's start (a comment cannot stand in for the call — measured, `10-item3-e` vs `-f`); the plainer pins REFUSED with their reasons (the standing rig leg returned as its own change; a main guard on a deploy gate refused); the single fault line RULED (the sentinel; `11-item3-`: 6 faults → 3, exit 2 both) — item 3 |
-| — | "NOT in this batch (say so in the proposal's "returned" list): the devtool's refusal of an older `go` (tooling: its own micro); the construction making the request's context unreachable from the detached writes, and the scrub's `slog.LogValuer` gap (product code)." | Said so, under "Returned to the queue", with this pass's two own returns (the standing rig leg; `TestVisibilitySSEIT`) |
+| — | "NOT in this batch (say so in the proposal's "returned" list): the devtool's refusal of an older `go` (tooling: its own micro); the construction making the request's context unreachable from the detached writes, and the scrub's `slog.LogValuer` gap (product code)." | Said so, under "Returned to the queue", with this pass's one own return (the standing rig leg); the sibling `TestVisibilitySSEIT`, returned by the first cut, is ABSORBED as item 1's second file by round 1's D2 (A16: one mechanism, one swallowed-leak hole) |
 
 ## Spec deltas (the ruling)
 
@@ -478,9 +567,11 @@ words: 0`):
 
 - `test-strategy` :: "No oracle waits on a transient state" — two
   scenarios appended (item 1: a frame the test itself seeds is awaited by
-  a marker ordered last, under a bound derived from the poll; item 2: an
+  a marker ordered last, under a bound derived from the poll — both SSE
+  tests, the reader helper removed, the pins before the seed; item 2: an
   exclusivity test counts the overlaps against the lease's own law, never
-  the first winner).
+  the first winner — the two-phase body, the steal forced after the
+  window).
 - `docs` :: "The landing carries the product" — two scenarios appended
   (item 3: the check's settle pin requires the awaited signal; a page that
   never signals faults once per load).
@@ -489,8 +580,9 @@ No requirement's letter changes; no requirement is added.
 
 ## Impact
 
-- **Zone (3 test/script files edited, and the change's own files)**:
+- **Zone (4 test/script files edited, and the change's own files)**:
   `internal/server/it_virtual_test.go`;
+  `internal/server/it_visibility_test.go` (item 1's second file);
   `internal/ops/jobs_test.go`;
   `scripts/docs-hit-check.mjs`;
   `openspec/changes/fix-test-mechanics-batch-11/{proposal.md,design.md,tasks.md,specs/test-strategy/spec.md,specs/docs/spec.md}`.
@@ -500,16 +592,23 @@ No requirement's letter changes; no requirement is added.
 - **Notes for the master, not this change's**:
   - The standing rig leg (O3) would carry P3-b's pin into the tree; until
     it lands, the single fault line is the lane's recorded demonstration.
-  - The SSE test's record line (`wait: … margin=…x`) is the evidence for
+  - The SSE tests' record line (`wait: … margin=…x`) is the evidence for
     the 100-poll multiple: a margin chronically above 50× on CI's shards
     would justify a lower multiple — a later reading, never this lane's.
-  - The sibling `TestVisibilitySSEIT` is a like item (returned above).
+  - The handover after a `RemoveJob` is by the lease's EXPIRY, in the
+    product today: the release write `RunOnce` makes rides the loop's
+    cancelled context and fails (`RemoveJob`'s own doc allows either —
+    "the DB lease expires or is released by RunOnce"); the standing test's
+    comment "graceful: … releases the lease" reads past it and its 2 s
+    wait absorbed the ≈500 ms. A product observation, not owed here: the
+    cured test states the expiry and waits on it.
 
 ## The gates this change owes (evidence under the lane's logs)
 
-The focused cells under `-race`: `./devtool test 'TestVirtualSSEIT'
-'./internal/server -count=50'` (the standing test and the pin; a red under
-repetition is evidence, never the oracle — the pin is),
+The focused cells under `-race`: `./devtool test
+'TestVirtualSSEIT|TestVisibilitySSEIT' './internal/server -count=50'`
+(both tests on the body and the pin; a red under repetition is evidence,
+never the oracle — the pin is),
 `./devtool test 'TestEnsureJobLeaseExclusive' './internal/ops -count=20'`
 (both phases); every mutant red at its pin, recorded (M1-a, M1-b, M1-c,
 M1-d's rate, M2-a, M2-b, M2-c, M3-a, M3-b, M3-c); the script's copies run
