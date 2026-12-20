@@ -217,7 +217,7 @@ Item 5 lands NOTHING: it is returned to the queue (the proposal's item
   files`; 0 L-word in the change, the banned word's grep = 0); `./devtool
   typos` at the dictionary's recorded count 2 (the tree's own, none in
   the change).
-- [ ] 6.6 THE FIX ROUND, if round 1 asks: the same shape as batch 9's —
+- [x] 6.6 THE FIX ROUND, if round 1 asks (round 1 asked none: APPROVED-WITH-FOLDS, two comment folds by the master): the same shape as batch 9's —
   the folds folded, the deltas re-derived by the assembler
   (`--check --root` rc 0), the strict validate re-run.
 
@@ -253,5 +253,5 @@ Item 5 lands NOTHING: it is returned to the queue (the proposal's item
 
 ## 8. The record
 
-- [ ] 8.1 The commit by strict pathspec, as the bot; the tip and the
+- [x] 8.1 The commit by strict pathspec, as the bot; the tip and the
   ledger line by the master.

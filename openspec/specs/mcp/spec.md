@@ -374,3 +374,28 @@ A session SHALL end by the client's `DELETE /mcp`, which deletes its row from an
 - **WHEN** the hosted endpoint's standing pins run — the handshake and tool list, the caller's scopes enforced per call, revocation immediate, the per-session and pre-auth rate buckets and their order, the session-header pin, the cookie and bearer lanes
 - **THEN** each is green unchanged: the store moves where a session id validates and changes no answer, scope or order
 
+#### Scenario: A detached write survives the request's cancellation
+- **WHEN** a validate schedules a detached write (a touch past a sixth of
+  the TTL, or an expired row's delete) on a request context, the single
+  writer is held so the write cannot complete inside the request's
+  lifetime, the request's context is cancelled right after the call, and
+  the writer is then released
+- **THEN** the write still lands on the store's own background context —
+  the row's last-seen advances, the expired row is removed: a detached
+  write runs on a context the request cannot cancel; with the request's
+  context threaded into the detached write the write resumes only after
+  the release, fails on the cancelled context and the row is left
+  unadvanced (red at both writes, deterministically — the held writer
+  leaves no race window), while every standing detached-write pin stays
+  green under the same threading — which is why the pin exists; a source
+  read holds the shape beside it: no function literal a validate hands
+  to the store's detach names the request's context variable, so the
+  threading restored reds that read too, naming the literal; the
+  construction that makes the request's context unreachable by type —
+  the detach accepting a function that takes no context, the two writes
+  built by methods of the digest alone — is ruled in the change and
+  lands when product code moves, the source read updated with it in the
+  same change
+  (`fix-test-mechanics-batch-10`, `internal/mcp`,
+  `TestMCPSessionStoreDetachedWritesCarryNoRequestValues`)
+

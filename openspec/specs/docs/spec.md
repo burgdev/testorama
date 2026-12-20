@@ -302,6 +302,35 @@ deploys.
 - **THEN** the docs workflow fails after the build and before its upload, naming the page, the width, the button and the measured hit
   area, and nothing deploys; the same check runs by hand over the built tree
 
+#### Scenario: The check's context gate asserts the root in every leg
+- **WHEN** a leg of the docs hit-area check asks for a root font size —
+  the default root as much as the small-root pass — and the context's
+  computed root font size is not the root the leg asked for
+- **THEN** the check faults before any button is judged (a harness fault
+  naming the leg, every load judged, exit 2), the default-root legs
+  compared against the browser default the manifest asks for, the
+  small-root legs against the setting's own value as before; the
+  comparison dropped back to the small-root legs alone reds the pin: a
+  default-root leg on an engine whose default root is not the browser's
+  passes unchecked today — the measures true, the label wrong
+  (`fix-test-mechanics-batch-10`, `scripts/docs-hit-check.mjs`)
+
+#### Scenario: The check's settle is the hydration signal, not a timing
+- **WHEN** the docs hit-area check reads a page whose Copy buttons mount
+  after hydration, group by group and possibly in more than one commit
+- **THEN** the page's button list is read only once the built runtime's
+  hydration signal has fired (`data-has-hydrated` on the html element),
+  the list's completeness a fact rather than a timing, and a page that
+  never signals is a harness fault (exit 2), never a partially-judged
+  list; a stability loop over two reads may stay as the belt and is
+  never the gate; the signal's wait removed reds against a page whose
+  buttons mount in two commits — a list read between the commits misses
+  the second commit's buttons, a list read too early shifting every
+  index after it — while a per-page minimum count is refused as the
+  cure (a minimum is either a ratchet on content or sits under the
+  true count and is vacuous again)
+  (`fix-test-mechanics-batch-10`, `scripts/docs-hit-check.mjs`)
+
 ### Requirement: The examples tree is the gallery
 examples/ SHALL contain exactly: demo/ (THE demo app home — its test
 suites at tests/python, tests/js, tests/c, tests/large, and its
