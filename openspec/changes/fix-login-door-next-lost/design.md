@@ -232,6 +232,17 @@ better; not pinned, not a change.
 - A hard load whose chunk FAILS to import: today the reader is bounced
   bare at once; after, bounced with the address at once. Better, and not
   this change's subject.
+- A server that answers 401 to a VALID session (a clock skew, a revoked
+  claim), single sign-on on: after sign-in the deep link's own 401
+  bounces again, through the door into a fresh flow that succeeds again —
+  the same loop on the tip and after (the in-app bounce never was this
+  change's), bounded the same way: the start, the callback and the claim
+  each spend one of the per-IP bucket's ten a minute (`oidcLimiterAllow`
+  on all three, no refund on the OIDC paths), so from a full bucket the
+  loop meets a 429 JSON within four iterations while each round trip is
+  faster than the refill; an issuer round trip slower than the refill
+  (six seconds) would outrun the bucket — named, not owed (a broken
+  server's loop, outside this zone).
 - The consumers' drift (`LoginView.vue`'s `nextPath()` and `finish()`):
   queued (the proposal).
 

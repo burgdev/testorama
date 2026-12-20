@@ -118,8 +118,10 @@ door to its own bare address, and the address's query is gone — the
 no-account sentence, the hatch, the `next`. On a single-sign-on server
 that bounce goes on through the server's door into a FRESH flow; if the
 identity still has no account the callback fails again, the landing
-loads again, and the shape repeats until the login limiter's failures
-budget answers 429 — a loop bounded by the limiter, where the honest
+loads again, and the shape repeats until the login limiter's per-attempt
+budget answers 429 — the flow start and the callback each spend one of
+the per-IP bucket's ten a minute (`oidcLimiterAllow` on every OIDC hop,
+no refund on the OIDC paths) — a loop bounded by the limiter, where the honest
 sentence was owed. It needs the 401 to beat the LOGIN view's chunk,
 which is small: measured on loopback against the server's own 401 it
 does not (0 of 30), where the journey's STAGED 401 takes it 4 of 4 —
