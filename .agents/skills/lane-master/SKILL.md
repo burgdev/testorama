@@ -92,7 +92,9 @@ testorama-design.
   review alone — demand its proof (a pixel-identical pair or an empty
   diff under `web/src`) and read it yourself; where an evidence rig
   exists, the UI review reads the rig's manifest instead of building
-  its own servers (the rig is its own change: add-ui-evidence-rig).
+  its own servers (the rig is its own change: add-ui-evidence-rig). THE
+  SCREEN DECIDES (the owner's ruling of 2026-12-20): an empty diff under
+  `web/src` is no proof when the server's data moves a cell.
 - **Claude reserved (A19)**: the fallbacks first — GLM-5.4 for code,
   implementations and spec round 1; GLM-5.3 for re-check rounds and
   UI reviews; flash for mechanical folds and probes only (its round 1

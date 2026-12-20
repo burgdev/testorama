@@ -27,7 +27,7 @@ quiet window) and runs `dev lint` ONCE, at the end; the heavy whole-package runs
 run only in the quiet window the master names; at most six subagents
 run at once and every finished one is archived each beat.
 
-## The lane laws (the owner's rulings, 2026-12-03 and 2026-12-10)
+## The lane laws (the owner's rulings, 2026-12-03, 2026-12-10 and 2026-12-20)
 
 - **A1 Permissions**: a trusted Paseo plugin answers lane permission
   requests against a committed allowlist (the devtool and just recipes,

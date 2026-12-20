@@ -228,8 +228,11 @@ too, unchanged — and the result was compared again
 (`03b-item5-byte-check-after.log`: both lines identical to the brief's
 "new"). Nothing is rewrapped: the second line is one source line, as it was.
 
-**What stays**: the rest of the section and the file; the `docs` spec (the
-scenario already states both faults); the script (its header is the source).
+**What stays**: the rest of the section and the file; the script (its header
+is the source). The `docs` spec states ONE of the two faults as a harness
+fault (the hydration signal) and carries no scenario for the scroller's
+edge over a square, which the script fires: that scenario is RETURNED
+(item 6), not this micro's to write.
 `docs-site/README.md` is NOT rendered by the docs site: Docusaurus renders
 `docs/` (`path: 'docs'`), `src/pages/` and `api/` (`docusaurus.config.ts`);
 no config, remark plugin, page or script of the site reads the file (grep
@@ -264,6 +267,13 @@ heading → P5d, P5e red alone (P5f green: the section is still right).
   to A18 and A19. The brief names the two sentences alone, so the heading is
   byte-identical to `23ba454c` (guard G1); its one-word amendment ("and
   2026-12-20") is the master's call.
+- **The `docs` spec's scenario for the scroller's-edge harness fault** (this
+  review's finding, pre-existing since `fix-test-mechanics-batch-10`):
+  `scripts/docs-hit-check.mjs` faults when "a scroll container's edge would
+  cut the band" and its header names "a scroller's edge over a square";
+  `openspec/specs/docs/spec.md` has no scenario for it (its hydration
+  scenario states the other fault alone): a doc fix of the spec, its own
+  micro item, with its pin and mutant.
 
 ## The deltas
 
@@ -287,9 +297,9 @@ heading → P5d, P5e red alone (P5f green: the section is still right).
 - NO delta for items 3, 4 and 5: the skills' files are not under
   `openspec/specs/` and no requirement carries their text (grep over the 28
   root specs for the push, the archived author, the background send, the
-  author's probe, the tree's body: nothing); the `docs` spec's scenarios
-  already state both harness faults the README now names, so its letter does
-  not change.
+  author's probe, the tree's body: nothing); the `docs` spec states the
+  hydration fault the README now names and not the scroller's-edge fault
+  (item 6 returns that scenario), so this micro writes no `docs` delta.
 
 ## The A18 proof of this change (by the screen, the new letter)
 
