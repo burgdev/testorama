@@ -38,7 +38,7 @@
  * button (no vacuous pass) and a button a scroll container's edge would
  * cut (each is centred in its scrollers and the viewport first). The
  * theme's code-block buttons are client-only and mount after hydration
- * group by group: each page is read once its button list has settled.
+ * group by group: each page is read once the hydration signal has fired and its button list has settled.
  *
  * Usage:
  *   node scripts/docs-hit-check.mjs [--pages /,/quick-start/]
@@ -50,7 +50,7 @@
  * the button and the measured hit area, a summary either way); 2 a
  * harness fault (no build, a stale build, no Playwright under
  * `web/node_modules`, a false tier or root, a page without a rendered
- * button, a scroller's edge over a square), every load judged.
+ * button, a page that never signals hydration, a scroller's edge over a square), every load judged.
  *
  * Playwright resolves from web/node_modules (the docs-mobile-check.mjs
  * import pattern): this check installs nothing. Without `--base` the
