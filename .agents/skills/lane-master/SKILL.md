@@ -35,9 +35,15 @@ testorama-design.
 4. **Code review** (lane-code-reviewer) + the **UI review**
    (lane-ui-reviewer) for UX surfaces DISPATCHED TOGETHER on the same
    commit (A10); one zai fix round answers both; re-shoots honored;
-   VERBATIM-TRIVIAL items the master folds at landing (A8).
+   VERBATIM-TRIVIAL items the master folds at landing (A8). A FIX
+   ROUND TO AN ARCHIVED AUTHOR GOES THROUGH A NEW LANE THAT RESUMES,
+   OR A SEND IN THE BACKGROUND (the CLI's send blocks).
 5. **Land**: the master verifies targeted gates itself, commits by
-   STRICT PATHSPEC, pushes.
+   STRICT PATHSPEC, pushes. THE LANDING ASKS "what does the reader
+   see differently?" BEFORE "does a pixel move?" (the owner's ruling
+   of 2026-12-20, "Screen decides.": A18). A PUSH WAITS WHILE ANY
+   BATTERY ON `main` RUNS: the count is a condition of the push, not
+   a line above it.
 6. **Catchup — the master's own verification** (the table):
    server-affecting (Go/migrations) → the full battery on a git
    archive/clone of HEAD; web-only → the web gates (vue-tsc, vitest,
@@ -62,7 +68,10 @@ testorama-design.
    openspec/specs`, the change's directory removal included; the
    check: `ls openspec/changes | grep -v archive` names it no more.
    Evidence: 2026-12-06, a change stood twice on the branch for
-   fifteen minutes.
+   fifteen minutes. THE MERGE AND THE LEDGER GO AS ONE PUSH (the
+   merge commit made locally over `main` with the pull request's head
+   as a parent, the archive and the ledger commit on top, pushed
+   once): one battery a landing, none cancelled.
 
 ## The speed-up (the owner's rulings, 2026-12-10: A16 to A19)
 
