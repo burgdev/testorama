@@ -29,6 +29,27 @@ gates.
   `20-carry-check-test-strategy.log`, `30-openspec-validate.log`,
   `31-gate-vocab-explicit.log`, `31-gate-vocab-script.log`,
   `32-gate-typos.log`, `33-design-lines.txt`.
+- [x] 0.2 Round 1's fix pass (the author, A7; the record
+  `_work/briefs/spec-review-fix-job-lease-lifetime.round1-prereview-glm54.md`,
+  FIX-FIRST; the master's rulings per item): D1 — the delta MODIFIES
+  "Server.Close settles the planes it owns" (carried whole, the
+  parenthetical replaced: the assembler's one declared span), the ADDED
+  sentence replaced, "attempted on every stop path" here and in the
+  design, the queued handbook clause re-worded to that truth; D2 — the
+  bound RULED from the pool's own busy timeout (`db.SQLiteBusyTimeout` +
+  5 s), binding every release, its miss logged (one Warn), pin P6,
+  mutant M6, probed (`fixround/12-`); D3 — the release run-scoped
+  (`ReleaseJob` compares the stamp the run last wrote; the claim and each
+  renewal return it), pin P5, mutant M5, proven by byte-restored edit
+  (`fixround/10-`, `11-`); F1 — applied exactly (`grep -n "not runnable
+  on this box" design.md`: 1 → 0), then amended under Q2; Q1 — the
+  design's parenthetical names the claim's own comparison; Q2 — the
+  Postgres leg owed, both dialects in the acceptance, probed
+  (`fixround/15-`); Q3 — the lost-lease WARN's error folded (task 2.1b);
+  N1 — the read side warmed in P1's setup (task 1.4).
+  EVIDENCE: `~/.tmp-ci/job-lease-logs/fixround/{00,10,11,12,13,15,20,21}-*`,
+  `fixround/build-deltas.py`, `30-openspec-validate.log`,
+  `31-gate-vocab-explicit.log`, `32-gate-typos.log`, `33-design-lines.txt`.
 
 ## 1. Ruling 1 — the lease measured from its write (design §3)
 
@@ -36,18 +57,23 @@ gates.
   `now func() time.Time`; each opens `d.Write.BeginTx(ctx, nil)`, defers
   the rollback, reads `now()` INSIDE the transaction, runs its unchanged
   statement through the transaction and commits (the commit's error
-  wrapped). The statements, their binds and `JobStealMargin` keep their
-  bytes. The doc comments state the order and why (a lease born expired
-  under a write slower than its TTL).
+  wrapped), and RETURNS the stamp it wrote (D3: the claim as
+  `(leaseUntil, claimed, err)`, zero when not claimed; the renewal as
+  `(leaseUntil, ok, err)`, zero when not ok — the exact shape the
+  implementer's). The statements, their binds and `JobStealMargin` keep
+  their bytes. The doc comments state the order and why (a lease born
+  expired under a write slower than its TTL).
 - [ ] 1.2 `(*Registry).RunOnce` passes `r.now` to both writers.
-- [ ] 1.3 The eighteen call sites take a closure over the timestamp they
-  gave (`internal/ops/jobs_test.go` ×12 in five tests,
-  `internal/ops/gc_postgres_test.go` ×4, `internal/db/db_test.go` ×2); no
-  assertion moves.
+- [ ] 1.3 The twenty-one call sites take a closure over the timestamp they
+  gave and the three-return shape (`internal/ops/jobs_test.go` ×12
+  claim/renewal in five tests and ×2 release, `internal/ops/gc_postgres_test.go`
+  ×4 and ×1, `internal/db/db_test.go` ×2); no assertion moves.
 - [ ] 1.4 The pins P1-a, P1-b, P1-c as tests in `internal/ops`
-  (design §7: the held connection, the held lock with the claimant's
-  connection warmed first, the held connection around a renewal; the
-  real clock; `lease_until` after the return ≥ the clock + TTL/2).
+  (design §7: the held connections — SQLite's one, Postgres's eight
+  (`startPG`) — the held lock with the claimant's connection warmed first
+  (SQLite's leg), the held connections around a renewal on both
+  dialects; the real clock; `lease_until` after the return ≥ the clock +
+  TTL/2; the READ side warmed in the setup (N1)).
 - [ ] 1.5 The mutants, each a byte-restored edit, each red at its leg:
   M1-a (the clock above `BeginTx` in the claim: both claim legs),
   M1-b (`Conn`/`Close` in place of the transaction: the lock leg ALONE),
@@ -56,22 +82,45 @@ gates.
 
 ## 2. Ruling 2 — the release outlives the cancellation (design §5)
 
-- [ ] 2.1 `RunOnce` releases under
-  `context.WithTimeout(context.WithoutCancel(ctx), <stated timeout>)`
-  (five seconds unless measured otherwise), synchronous, before
-  `recordRun`; `FinishJob` and `recordRun` keep `ctx`.
-- [ ] 2.2 `RemoveJob`'s doc states the one outcome (released at once
-  under a context of its own; the expiry covers a crash);
-  `ReleaseJob`'s doc keeps "crash-free shutdown" now true on every stop
-  path.
-- [ ] 2.3 The pins P2 and P3 as tests in `internal/ops` (design §7): P2
-  `lease_until == 0` after `RemoveJob` (two registries over one
+- [ ] 2.1 `internal/db/db.go`: `SQLiteBusyTimeout` (30 s) named and
+  exported, `openSQLite`'s DSN built from it (the literal
+  `busy_timeout(30000)` goes). `internal/ops/jobs.go`:
+  `jobReleaseTimeout = db.SQLiteBusyTimeout + 5*time.Second` (a package
+  variable, as `jobBusyAttempts` is); `RunOnce` releases under
+  `context.WithTimeout(context.WithoutCancel(ctx), jobReleaseTimeout)` —
+  synchronously, before `recordRun`, on EVERY release (a completion's, a
+  removal's, a shutdown's: never conditioned on the loop's
+  cancellation); a failed release logs ONE Warn — `job lease release
+  failed: the expiry covers the handover`, `job`, `err` (D2);
+  `FinishJob` and `recordRun` keep `ctx`.
+- [ ] 2.1b (Q3, one line) the lost-lease WARN carries the renewal's
+  error (`job lease lost — aborting run`, `job`, `err`), so a failed write
+  and a lost lease read apart.
+- [ ] 2.2 `RemoveJob`'s doc: the release is ATTEMPTED on every stop path
+  under a context of its own, another worker claiming at its next tick
+  when it lands, the expiry covering a crash; `ReleaseJob`'s doc keeps
+  "crash-free shutdown", true of the attempt (D1).
+- [ ] 2.3 The release RUN-SCOPED (D3): `(*db.DB).ReleaseJob` takes the
+  stamp the run last wrote and its statement gains `AND lease_until = ?`
+  (no migration); `RunOnce` keeps the latest stamp (the claim's, then
+  each renewal's — stored by the heartbeat goroutine, read after
+  `wg.Wait()`) and passes it; a release matching no row is not a failure
+  and logs nothing.
+- [ ] 2.4 The pins P2, P3, P5, P6 as tests in `internal/ops` (design
+  §7): P2 `lease_until == 0` after `RemoveJob` (two registries over one
   database), its wait declared with the measured Quiet and its multiple;
   P3 the run's return within half a beat, the removal taken right after
-  an observed renewal under a long-beat TTL.
-- [ ] 2.4 The mutants, each red at its pin: M2-a (`ReleaseJob(ctx, …)`:
+  an observed renewal under a long-beat TTL; P5 the same registry removes
+  and re-ensures while the removed run lingers in a step blind to its
+  context — the new run's stamp never 0 over three beats, the new run in
+  flight (both dialects); P6 the bound shrunk through its package
+  variable, the write lock (the job's row on Postgres) held past it — one
+  Warn with the job and the error at the bound, the stamp intact.
+- [ ] 2.5 The mutants, each red at its pin: M2-a (`ReleaseJob(ctx, …)`:
   P2), M2-b (the call deleted: P2), M2-c (`runCtx` from
-  `context.WithoutCancel(ctx)`: P3 — note P2 stays green under it).
+  `context.WithoutCancel(ctx)`: P3 — note P2 stays green under it), M5
+  (`AND lease_until = ?` dropped: P5 — the new run's lease zeroed, the
+  new run aborted on a false WARN), M6 (the Warn dropped: P6).
   EVIDENCE: the logs; `sha256sum -c` OK after each.
 
 ## 3. Ruling 3 — the exclusivity test states the lease's law (design §6)
@@ -82,9 +131,9 @@ gates.
   the seed's clone; read-only), both clocks real in phase 1 (the laws
   L1–L3 read at the window's end; a lawful steal inside it logged, the
   count agreeing), the challenger's clock set past TTL + margin + ε for
-  phase 2, the law read at the close (D3), the dispossessed run's exit
+  phase 2, the law read at the close (the seed's D3), the dispossessed run's exit
   waited for (L2), the row naming the one run in flight (L3).
-- [ ] 3.2 D2 applied: phase 2's waited fact is the forced steal itself
+- [ ] 3.2 The seed's D2 applied: phase 2's waited fact is the forced steal itself
   (one overlap more than the window read), never "the challenger has
   entered". R1 applied: a count and a row that disagree at the window's
   end are read again through the one wait helper, not failed.
@@ -105,15 +154,19 @@ gates.
 
 ## 4. The gates
 
-- [ ] 4.1 The focused cells under `-race`: the six pins beside the
+- [ ] 4.1 The focused cells under `-race`: the seven pins beside the
   standing family — `./devtool test
-  '<the pins>|Job|Lease|Claim|Heartbeat|Registry' './internal/ops'` —
-  and `./devtool test 'TestFinishJobOwnerGuard' './internal/db'`; the
-  Postgres parity (`gc_postgres_test.go`) where the box has docker, else
-  its skip recorded.
-- [ ] 4.2 Every mutant red at its pin, recorded (1.5, 2.4, 3.4).
+  '<the pins>|Job|Lease|Claim|Heartbeat|Registry|Postgres' './internal/ops'`
+  — and `./devtool test 'TestFinishJobOwnerGuard' './internal/db'`; the
+  Postgres legs of P1-a, P1-c, P5 and P6 on `startPG` (the box has
+  docker; Q2) and the standing `TestPostgresJobLeaseParity` green under
+  the changed signatures — never a skip on this box.
+- [ ] 4.2 Every mutant red at its pin, recorded (1.5, 2.5, 3.4).
 - [ ] 4.3 `dev build`; `dev lint` ONCE, at the end; `./devtool typos`;
-  the vocabulary gate over the zone (`bash scripts/check-vocabulary.sh`).
+  the vocabulary gate over the zone (`bash scripts/check-vocabulary.sh`);
+  the deltas re-checked after any edit to them
+  (`~/.tmp-ci/job-lease-logs/fixround/build-deltas.py --check --root <clone>`:
+  0 lost words).
 - [ ] 4.4 The handoff: the files-touched list complete (the master's
   pathspec), the zone map honoured, what the spec was silent on and the
   decision recorded, the evidence under the lane's logs. Never committed.

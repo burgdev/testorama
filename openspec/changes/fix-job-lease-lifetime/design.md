@@ -76,7 +76,9 @@ THE SHAPE. `ClaimJob` and `HeartbeatJob` take `now func() time.Time`
 (the registry's own field, passed as it is) and, in order: `tx, err :=
 d.Write.BeginTx(ctx, nil)`; `defer tx.Rollback()`; `n := now()`; the
 UNCHANGED statement through `tx.ExecContext`; `RowsAffected`; `tx.Commit()`
-(its error wrapped, `db: claim job %q (commit): %w`). WHY THE TRANSACTION
+(its error wrapped, `db: claim job %q (commit): %w`); the function
+returns the stamp it wrote — the value its run's release compares (§5).
+WHY THE TRANSACTION
 AND NOT THE CONNECTION: on the SQLite write pool `BEGIN` is `BEGIN
 IMMEDIATE` — it pays BOTH waits a write can meet before the statement
 runs, the pool's connection and the database's write lock. The probe
@@ -143,20 +145,87 @@ defaults another replica would wait up to 2.5 minutes to take a removed
 job over. (A registry re-ensuring its own job never waited: the claim's
 `OR jobs.owner = excluded.owner` arm.)
 
-## 5. Ruling 2 — the release detached and bounded; the record untouched
+## 5. Ruling 2 — the release detached, bounded by the pool's own wait, run-scoped; the record untouched
 
 THE SHAPE. In `RunOnce`, after the run and its wait: `rctx, cancel :=
-context.WithTimeout(context.WithoutCancel(ctx), <stated timeout>)`,
-`defer cancel()`, `ReleaseJob(rctx, …)`. The family's precedent in this
-very package is the one-shot's advisory unlock (`internal/ops/oneshot.go`:
-"Unlock on a short context DETACHED from the guarded one … its values
-kept, its cancellation dropped … the unlock must still reach the server
-before the connection returns to the pool"); the MCP session store's
-detached writes (PR #56) are the other. Synchronous, in the loop's
-goroutine: the release is ordered before the record, and it is a fact a
-test reads the moment `RunOnce` returns. Bounded: a pool stuck on
-another writer's lock cannot pin the goroutine past the timeout; past it
-the lease expires — the standing fallback, now the exception.
+context.WithTimeout(context.WithoutCancel(ctx), jobReleaseTimeout)`,
+`defer cancel()`, `ReleaseJob(rctx, name, r.instance, <the run's last
+stamp>)`. The family's precedent in this very package is the one-shot's
+advisory unlock (`internal/ops/oneshot.go`: "Unlock on a short context
+DETACHED from the guarded one … its values kept, its cancellation
+dropped … the unlock must still reach the server before the connection
+returns to the pool"); the MCP session store's detached writes (PR #56)
+are the other. Synchronous, in the loop's goroutine: the release is
+ordered before the record, and it is a fact a test reads the moment
+`RunOnce` returns.
+
+THE BOUND (the fix round's D2): `jobReleaseTimeout = db.SQLiteBusyTimeout
++ 5 s` — the write pool's own busy timeout (30 s; the literal
+`busy_timeout(30000)` of `openSQLite`'s DSN becomes a named exported
+constant the DSN is built from, so the two cannot drift) plus the
+family's five seconds (`oneshot.go`, the session store); a package
+variable, as `jobBusyAttempts` is, so a test can shrink it. THE
+ARITHMETIC: a release's write waits at most the busy timeout for the
+lock — SQLite gives up then with SQLITE_BUSY, an error, which is logged
+— plus the pool's connection (a lazy reopen, milliseconds) and the
+statement; thirty-five seconds therefore cuts NO wait the pool would
+itself pay on the normal path, and still bounds a hung pool (a
+connection that never returns, a driver stall). The bound binds EVERY
+release — a completed run's, a removed one's, a shutdown's —
+unconditionally: conditioning it on the loop's cancellation would be a
+check-then-act race that reopens the cancelled case, and a completed
+run's release under a lock held 5–30 s (B5-04's retry exists because
+such contention is normal) still waits and lands as on main. On
+Postgres there is no busy timeout: a release waiting on a row lock past
+35 s is cut and logged — the hung-pool class there. Probed under a
+200 ms bound with the lock held by a second handle: the Warn at 202 ms,
+`context deadline exceeded`, the stamp intact (`fixround/12-`) — the
+driver honours the deadline inside its busy wait.
+
+THE MISS IS LOGGED. A release whose write fails within its bound logs
+ONE Warn in the zone — `job lease release failed: the expiry covers the
+handover`, the job, the error — and the expiry covers that handover: an
+operator can tell a release from an expiry, the distinction this change
+exists to make; fact 2's discarded `_ =` is gone. A release that matches
+no row is NOT a failure (below) and logs nothing.
+
+RUN-SCOPED (the fix round's D3). The release is owner-scoped on main
+(`WHERE name = ? AND owner = ?`) and the cure's own interleaving breaks
+that: the SAME registry removes a job and re-ensures it while the
+removed run lingers in a step blind to its context; the new loop's claim
+reclaims at once by the owner arm; the disposed run's detached release
+then zeroes the NEW run's lease, which aborts at its next beat on a
+false `job lease lost` (on main the interleaving is harmless only
+because the release never lands). So `ReleaseJob` takes the stamp the
+run last wrote — the claim returns the stamp it wrote, each renewal
+returns its stamp, `RunOnce` keeps the latest (stored by the heartbeat
+goroutine, read after `wg.Wait()`, stable at the release) — and its
+statement is `UPDATE jobs SET lease_until = 0 WHERE name = ? AND owner =
+? AND lease_until = ?`: a disposed run's release matches no row (its
+stamp is gone) and a newer run's lease — another worker's or the same
+instance's — survives. No migration. Proven by byte-restored edit: under
+the compare 5/5 green (run 2 reclaims 11–12 ms after `RemoveJob` and
+keeps its stamp across ≈100 reads over three beats; `fixround/10-`),
+the compare removed 5/5 red (`read 0: true`, run 2 aborted on the false
+WARN; `fixround/11-`); green on Postgres (`fixround/15-`). The compare
+is by VALUE: two stamps written in the same millisecond would collide —
+a renewal, a removal and a reclaim inside one millisecond, which no
+product path reaches; said, not pinned.
+
+THE STOP PATHS, SAID (D1). The release is ATTEMPTED on every stop path
+— a completion's, a removal's, the serve's shutdown's — and `Close` does
+not wait for it: a release that lands hands the job over at once; one
+that does not (a lock held past the bound, a pool closed first) leaves
+the lease to expire and the next boot re-runs it. The standing
+requirement "Server.Close settles the planes it owns" said "an
+interrupted job leaves its lease to expire"; the delta MODIFIES it, its
+parenthetical replaced by that truth.
+
+THE LOST-LEASE WARN (Q3, folded: one line, the same branch). The
+heartbeat logs `job lease lost — aborting run` whenever the renewal
+reports not-ok, a failed write included; it now carries the error, so
+"lost" (the row names another, or its stamp is gone) and "could not
+renew" (the write failed) read apart in the log.
 
 WHY THE RECORD STAYS ON THE LOOP'S CONTEXT. `FinishJob`, the event and
 the audit row are best-effort BY CONTRACT ("a failed audit/event write
@@ -170,10 +239,11 @@ about what an abort IS, returned by name (proposal, "Queued"). The two
 ERROR lines per removed run remain, known.
 
 THE DOC. `RemoveJob`: "its loop context is cancelled (aborting an
-in-flight run) and `RunOnce` releases the lease under a context of its
-own, so another worker may claim the job at its next tick; a worker that
-crashed mid-run is covered by the lease's expiry." `ReleaseJob`'s own doc
-("crash-free shutdown") becomes true on every stop path.
+in-flight run); `RunOnce` attempts the lease's release under a context of
+its own — another worker may claim the job at its next tick when it
+lands; a worker that crashed mid-run is covered by the lease's expiry."
+`ReleaseJob`'s own doc ("crash-free shutdown") is true of the ATTEMPT on
+every stop path.
 
 ## 6. Ruling 3 — the test lands here; what its pin proves
 
@@ -185,11 +255,14 @@ THE PIN, P4. `TestEnsureJobLeaseExclusive` (its name the implementer's
 to keep — CI's history continues under it) proves, under a lawful steal:
 L1 no run BEGINS while another's lease is live — for every pair in flight
 at one instant, the later run's entry by ITS registry's clock is at or
-past the earlier run's `lease_until` (as the earlier run's own entry read
-the row) plus the margin, unless the earlier run was already dispossessed
-at its entry (recorded, unchecked); L2 every dispossessed run ENDS (its
-exit waited for as a fact); L3 exactly one run in flight with the row
-naming it. Two phases: BOTH CLOCKS REAL (the window the defect's
+past the earlier run's `lease_until` plus the margin, the reference being
+the row's stamp at the later claim (the claim's OWN comparison: Q1 — the
+seed's ledger anchored the earlier run's ENTRY stamp, a weaker reference
+that never false-reds and still catches M4-a; the reference is the
+implementer's choice, named), unless the earlier run was already
+dispossessed at its entry (recorded, unchecked); L2 every dispossessed run
+ENDS (its exit waited for as a fact); L3 exactly one run in flight with
+the row naming it. Two phases: BOTH CLOCKS REAL (the window the defect's
 opportunity, never the oracle: a lawful steal read inside it is logged as
 the load event it is, the count agreeing with the steals read); then the
 CHALLENGER'S CLOCK set past TTL + margin + ε through `RegistryOptions.Now`
@@ -204,13 +277,13 @@ comment and its wait, and that step is rewritten here.
 THE IMPLEMENTER'S MAP (the seed's findings, starting points not rulings).
 The body as built at `ee3671ef` (`git show ee3671ef:internal/ops/jobs_test.go`
 in the seed's clone `~/.tmp-ci/test-mech-b11-spec`) is the starting
-point. D2: phase 2's waited fact is the FORCED steal itself — the one
+point. The seed's D2 (its own letter, not the review's): phase 2's
+waited fact is the FORCED steal itself — the one
 overlap more than the window read — never "the challenger has entered",
 which a steal inside the window already satisfies (the tree's body red 5/5
 under the stall, the cure green 5/5: `test-mech-b11-rv3-logs/20-`, `23-`).
-D3: the law is read at the close (`checkL1` before the final counts) —
-the seed's fix round dropped it; restore. R1: when the ledger's count and
-the row disagree at the window's end, take the reading again through the
+The seed's D3: the law is read at the close (`checkL1` before the final
+counts) — the seed's fix round dropped it; restore. R1: when the ledger's count and the row disagree at the window's end, take the reading again through the
 one wait helper rather than fail. Two observations stand as notes: the L2
 wait under a stacked freeze; a natural steal read as phase 2's forced one.
 The seed's warm-up write (one claim through the product's path, deleted)
@@ -231,20 +304,23 @@ kept in the seed's logs), and it is returned to the queue by name.
 
 | Pin | The fact | The construction | Red under |
 |---|---|---|---|
-| P1-a | a claim that waits for the pool writes a live lease | the write pool's only connection (`(*sql.DB).Conn`) held longer than the TTL, released; the claim given the real clock; `lease_until` after the return ≥ the clock + TTL/2 | M1-a `now()` above `BeginTx` in `ClaimJob` |
-| P1-b | a claim that waits for the lock writes a live lease | a second `db.Open` over the copied file holds `BeginTx` (the write lock) longer than the TTL; the claimant's write connection warmed FIRST (so the wait is the statement's) | M1-a; M1-b `Conn` + `Close` in place of `BeginTx` + `Commit` — this leg ALONE |
-| P1-c | a renewal that waits past the TTL writes a live lease | P1-a's hold around `HeartbeatJob` on a claimed row | M1-c `now()` above `BeginTx` in `HeartbeatJob` |
+| P1-a | a claim that waits for the pool writes a live lease | the write pool's connections (`(*sql.DB).Conn`) held longer than the TTL, released — SQLite's one, Postgres's eight (`startPG`); the claim given the real clock; `lease_until` after the return ≥ the clock + TTL/2; the READ side warmed in the setup (N1: the read pool's own lazy open sat inside the reviewer's measured "remaining") | M1-a `now()` above `BeginTx` in `ClaimJob` |
+| P1-b | a claim that waits for the lock writes a live lease (SQLite's leg) | a second `db.Open` over the copied file holds `BeginTx` (the write lock) longer than the TTL; the claimant's write connection warmed FIRST (so the wait is the statement's); on Postgres the same construction reads the stated residual (1.8 s in the past after a 3 s wait, `fixround/15-`) and is no pin | M1-a; M1-b `Conn` + `Close` in place of `BeginTx` + `Commit` — this leg ALONE |
+| P1-c | a renewal that waits past the TTL writes a live lease | P1-a's hold around `HeartbeatJob` on a claimed row, both dialects | M1-c `now()` above `BeginTx` in `HeartbeatJob` |
 | P2 | the release lands under a cancelled loop | two registries over one database (the standing test's shape), the holder's `RemoveJob`; `lease_until == 0` within a wait whose Quiet is the measured release (3 ms; declared with its multiple) | M2-a `ReleaseJob(ctx, …)`; M2-b the call deleted |
 | P3 | the removal still aborts the run | a TTL with a long beat; the removal taken right after a renewal is observed on the row (`heartbeat_at` moved), so the next tick is a whole beat away; the run's return within half a beat | M2-c `runCtx` from `context.WithoutCancel(ctx)` |
+| P5 | a disposed run's late release does not zero the new run's lease (§5, D3) | the same registry removes and re-ensures (`RunOnStart`) while the removed run lingers in a step blind to its context; the row's stamp never 0 over three beats, the new run in flight; both dialects | M5 `AND lease_until = ?` dropped from `ReleaseJob` |
+| P6 | a release that cannot land within its bound is logged, the stamp intact (§5, D2) | the bound shrunk through its package variable; the write lock (the job's row on Postgres) held by a second handle past it; one Warn captured with the job and the error, at the bound | M6 the Warn dropped |
 | P4 | the exclusivity test states the lease's law under a lawful steal | §6 | M4-a the claim's WHERE dropped (both arms); M4-b the standing `aRuns+bRuns != 1` assertion restored after the phase-2 steal (a test-file mutant); M4-c `cancel()` dropped in the heartbeat's not-ok branch |
 
-The evidence of each red is this pass's (`01-`, `05-`, `06-`, `08-`,
-`09-`, `10-`) for P1–P3 — with M2-c's red under P3 not yet observed:
-the probe carries no P3 and measured only the linger it will catch
-(`09-`) — and the seed's for P4 (`fixround/22-`, `21-`, `23-`;
-`impl-42-`–`44-`); each cure's green is `03-`, `04-` and `07-`; the
-implementation pass re-runs every one on
-its own tree and records it (A9). The bounds follow the wait law
+The evidence of each red: this pass's (`01-`, `05-`, `06-`, `08-`, `10-`)
+for P1 and P2, the reviewer's own P3 probe for M2-c (the run returning
+297 ms after the removal against a half-beat bound; the record's
+`14-mutant-M2c-p3.log`), the fix round's for P5 (`fixround/11-`) and
+the seed's for P4 (`fixround/22-`, `21-`, `23-`; `impl-42-`–`44-`);
+each cure's green is `03-`, `04-`, `07-` and `fixround/10-`, `12-`,
+`15-`; M6's red is the implementation pass's to record (A9: it re-runs
+every one on its own tree). The bounds follow the wait law
 (`internal/testutil/wait`): Quiet the measured time, Multiple stated,
 the comment saying which Quiet is; P2's fact needs no tight bound — the
 expiry never writes 0 — and P3's needs its beat-aligned removal.
@@ -253,48 +329,60 @@ expiry never writes 0 — and P3's needs its beat-aligned removal.
 
 DECIDED here: the transaction, not the connection (§3); the clock as a
 function, the seam kept (§3); both writers, not the claim alone (the
-seed: "the same fact's other face"); synchronous and bounded, five
-seconds (the family's number in `oneshot.go` and the session store),
-unless the implementer measures a reason otherwise; the record untouched
-(§5); the test here (§6); Q1 no (§6); `runs` unchanged; the heartbeat's
-WARN line unchanged.
+seed: "the same fact's other face"); synchronous, bounded by the pool's
+busy timeout plus five seconds (§5; the fix round's D2); the release
+run-scoped by the stamp it wrote (§5; D3); the miss logged (D2); the
+lost-lease WARN carrying its error (Q3, the master's fold); the record
+untouched (§5); the test here (§6); Q1 no (§6); `runs` unchanged.
 
 LEFT TO THE IMPLEMENTER (mechanics, checked in the code review): the
-test names; the closure shape at the eighteen call sites; P1-b's Postgres
+test names; the closure shape at the twenty-one call sites; P1-b's Postgres
 construction (an uncommitted insert on the same name holds the row lock
-there — not runnable on this box, which has no Postgres; the pin is ruled
-for SQLite, and `gc_postgres_test.go`'s callers carry parity where docker
-exists); whether the seed's warm-up write stays; the wait declarations'
-numbers.
+there — runnable on this box, which has docker (the standing parity test runs
+`postgres:17-alpine` through testcontainers, green under both cures); the pin is ruled
+for SQLite, and `gc_postgres_test.go`'s callers carry parity; whether the seed's warm-up write stays; the wait declarations'
+numbers. Q2 (the master's ruling) adds: the Postgres leg is OWED in this
+lane — P1-a, P1-c, P5 and P6 are built on `startPG` beside their SQLite
+legs; P1-b is the exception the clause above names (the lock leg is
+SQLite's: on Postgres it reads the stated residual, measured
+`fixround/15-`, and pins nothing).
 
 COULD NOT BE DECIDED HERE (named for the owner): whether an aborted run
 should be recorded and under which outcome (the record's detachment
-follows from it); whether the lost-lease WARN should say "could not
-renew" with its error when the renewal's write fails (today one line for
-both); whether a handbook clause on the prompt shutdown handover is
-wanted (no page is false without it).
+follows from it); whether a handbook clause is wanted at all — if so it
+says the standing requirement's truth (the release attempted, `Close` not
+waiting), never that a shutdown releases the leases; no page is false
+without it.
 
 ## 9. The zone, the shared files, the order
 
 ZONE: `internal/db/jobs.go` (the two writers' signatures and
-transactions, their doc comments, `ReleaseJob`'s doc);
-`internal/ops/jobs.go` (`RunOnce`'s two calls and its release,
-`RemoveJob`'s doc); `internal/ops/jobs_test.go` (the pins, the
-two-phase body, the closures at its call sites);
-`internal/ops/gc_postgres_test.go` and `internal/db/db_test.go` (the
-closures at their call sites); the change's own files. No other file.
-SHARED FILES: none outside the zone (`internal/db/db.go` keeps its
-bytes: the pool is not warmed). THE ORDER: (1) ruling 1 with P1's three
-legs and their mutants; (2) ruling 2 with P2, P3 and theirs; (3) ruling 3
-from the seed's body, its handover step by the release; (4) the family
-green, `dev lint` once, `dev typos`, the vocabulary gate. A pixel-identical
+transactions, their returned stamps, `ReleaseJob`'s compare, the doc
+comments); `internal/db/db.go` (ONE named exported constant,
+`SQLiteBusyTimeout`, the DSN's `busy_timeout(30000)` built from it);
+`internal/ops/jobs.go` (`RunOnce`'s two calls, the kept stamp, its
+release, its bound, its Warn, the lost-lease WARN's error, `RemoveJob`'s
+doc); `internal/ops/jobs_test.go` (the pins, the two-phase body, the
+closures at its call sites); `internal/ops/gc_postgres_test.go` and
+`internal/db/db_test.go` (the closures at their call sites; the Postgres
+legs of the pins); the change's own files. No other file.
+SHARED FILES: none outside the zone (the pool is not warmed: `db.go`
+changes by its one constant). THE ORDER: (1) ruling 1 with P1's legs and
+their mutants; (2) ruling 2 with P2, P3, P5, P6 and theirs; (3) ruling 3
+from the seed's body, its handover step by the release; (4) the Postgres
+legs beside the SQLite ones; (5) the family green, `dev lint` once,
+`dev typos`, the vocabulary gate. A pixel-identical
 change (an empty diff under `web/`): the code review alone is owed (A18).
 
 ## 10. What the owner rules — RULED for now (the owner may overrule)
 
 1. A job lease is measured from its write: both writers read the clock
    inside the write's transaction.
-2. A job's release outlives its loop's cancellation, bounded; the run's
-   record does not; the expiry covers a crash alone.
+2. A job's release outlives its loop's cancellation, bounded by the
+   pool's busy timeout plus five seconds (every release, its miss
+   logged) and scoped to the stamp its run wrote; the run's record does
+   not; the expiry covers a crash, a release that did not land within
+   its bound, and a shutdown's release that did not land before the pool
+   closed; the lost-lease WARN carries its error.
 3. The lease-exclusivity test lands with this change and states the
    lease's law; the two-handle construction is not a standing pin.

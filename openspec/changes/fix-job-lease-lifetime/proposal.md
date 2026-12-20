@@ -1,6 +1,6 @@
 # Proposal: fix-job-lease-lifetime
 
-<change type="fix-job-lease-lifetime" scope="server-ops, internal/db, internal/ops, test-strategy">Two product facts of one surface — the jobs registry's leases (`internal/db/jobs.go`, `internal/ops/jobs.go`) — ruled in one change (A16): a lease can be BORN EXPIRED because its writers stamp it from a clock read before the write's waits (the pool's lazy first connection, the database's write lock), and a removed job's release write rides the cancelled loop's context, so the handover waits for the lease's expiry; each reproduced by construction, each cured by a ruled shape and pinned by behaviour with named mutants; and the lease-exclusivity test that surfaced them (`TestEnsureJobLeaseExclusive`, CI's `lease not exclusive: a=1 b=1`) lands HERE as the third item — its assertion states the lease's law under a lawful steal — because its handover step IS the second fact's observable (A4: the spec states what that pin proves; its mechanics are the implementer's)</change>
+<change type="fix-job-lease-lifetime" scope="server-ops, internal/db, internal/ops, test-strategy">Two product facts of one surface — the jobs registry's leases (`internal/db/jobs.go`, `internal/ops/jobs.go`) — ruled in one change (A16): a lease can be BORN EXPIRED because its writers stamp it from a clock read before the write's waits (the pool's lazy first connection, the database's write lock), and a removed job's release write rides the cancelled loop's context, so the handover waits for the lease's expiry; each reproduced by construction, each cured by a ruled shape and pinned by behaviour with named mutants; and the lease-exclusivity test that surfaced them (`TestEnsureJobLeaseExclusive`, CI's `lease not exclusive: a=1 b=1`) lands HERE as the third item — its assertion states the lease's law under a lawful steal — because its handover step IS the second fact's observable (A4: the spec states what that pin proves; its mechanics are the implementer's); after the round-1 fix: the release is run-scoped (its stamp compare), its bound the pool's own busy timeout with its miss logged, the stop paths said in the standing requirement "Server.Close settles the planes it owns" (MODIFIED), the Postgres leg owed, the lost-lease WARN's error folded</change>
 
 ## Why
 
@@ -187,16 +187,55 @@ registry re-ensuring the job never waited: its claim's
 ### Ruling 2 — the release outlives the loop's cancellation, bounded; the record does not move
 
 `RunOnce` releases the lease under a context DETACHED from the loop's
-cancellation and bounded by a stated timeout — the family's shape already
-in this package (the one-shot pass's advisory unlock,
-`internal/ops/oneshot.go`: `context.WithTimeout(context.WithoutCancel(ctx),
-5*time.Second)`; the MCP session store's detached writes, PR #56): its
-values kept, its cancellation dropped, its life bounded so a
-hung pool cannot pin the loop's goroutine. The release stays synchronous
-in the loop's goroutine (ordered before the record, and a fact a test can
-read the moment `RunOnce` returns). `RemoveJob`'s doc says the one
-outcome now. The expiry plus the margin stays what covers a worker that
-CRASHED mid-run.
+cancellation and bounded — the family's shape already in this package
+(the one-shot pass's advisory unlock, `internal/ops/oneshot.go`:
+`context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)`; the
+MCP session store's detached writes, PR #56): its values kept, its
+cancellation dropped, its life bounded so a hung pool cannot pin the
+loop's goroutine. The release stays synchronous in the loop's goroutine
+(ordered before the record, and a fact a test can read the moment
+`RunOnce` returns). THE BOUND IS THE POOL's OWN (the fix round's D2): the
+write pool's busy timeout — `busy_timeout(30000)` in `openSQLite`'s DSN,
+raised to 30 s for cross-process batches — plus the family's five
+seconds: no wait the pool would itself pay is cut on the normal path
+(SQLite gives up at 30 s and the error is logged), and a hung pool still
+cannot pin the goroutine (35 s); a package variable, so a test can
+shrink it. The bound binds EVERY release — a completed run's as much as a
+removed one's or a shutdown's (conditioning it on the loop's cancellation
+would be a check-then-act race that reopens the cancelled case), and its
+miss is LOGGED, never discarded as the discarded error of fact 2 was: one
+Warn in the zone, `job lease release failed: the expiry covers the
+handover`, the job, the error — probed under a 200 ms bound against the
+write lock held by a second handle: the Warn at 202 ms, the stamp intact,
+the driver honouring the deadline inside its busy wait
+(`fixround/12-probeF-bound-logged.log`). THE RELEASE IS RUN-SCOPED (D3):
+the cure's own interleaving — the SAME registry removes a job and
+re-ensures it while the removed run lingers inside a slow step; the new
+loop's claim reclaims at once by the owner arm; the disposed run's
+detached release then zeroes the NEW run's lease, which aborts at its
+next beat on a false `job lease lost` (the review's I-4; on main the
+same interleaving is harmless only because the release never lands) —
+so `ReleaseJob` compares the stamp the run last wrote: the claim returns
+the stamp it wrote, each renewal returns its stamp, the run keeps the
+latest, and the release zeroes only that stamp (`… AND lease_until = ?`,
+no migration); a release that matches no row is not a failure. Proven
+by byte-restored edit: under the compare 5/5 green — run 2 reclaims
+11–12 ms after `RemoveJob` with a stamp of its own and keeps it across
+≈100 reads over three beats, its renewals advancing (`fixround/10-`);
+the compare removed, 5/5 red — `read 0: true`, run 2 aborted on the
+false WARN (`fixround/11-`); on Postgres the same leg green
+(`fixround/15-`). (The compare is by VALUE: two stamps written in the
+same millisecond would collide — that needs a renewal, a removal and a
+reclaim inside one millisecond, which no product path reaches; said.)
+THE STOP PATHS, SAID (D1): the release is ATTEMPTED on every stop path —
+a removal's, a completion's, the serve's shutdown's — and `Close` does
+not wait for it: a release that lands hands the job over at once, one
+that does not (a lock held past the bound, a pool closed first) leaves
+the lease to expire and the next boot re-runs it; the standing
+requirement "Server.Close settles the planes it owns" says so now (its
+parenthetical replaced, the delta MODIFIES it). Q3, FOLDED (one line,
+the same surface): the lost-lease WARN carries the renewal's error, so
+a failed write and a lost lease read apart in the log.
 
 What does NOT move, said: the run's record — `FinishJob`, the
 `job.finished` event and the `job.run` audit row — keeps the loop's
@@ -215,12 +254,15 @@ a renewal so the next tick is a whole beat away. Their mutants, each red
 at its pin: **M2-a the cancelled context threaded through the release**
 (main's line on the cured tree): P2 red 5/5, 404–412 ms by expiry
 (`10-`); **M2-b the release dropped**: P2 red (the same fact); **M2-c the
-run detached with the release**: reds P3 by construction — the probe
-carries no P3 yet and measured the linger it would catch: the run
-returned at the heartbeat's next tick, not the removal's (`WARN job lease
-lost` 10–17 ms after the removal, the tick's phase happening to fall
-near; up to a beat — 40 s at the product's default — in general) while
-P2 stayed green (`09-`): the two pins are needed together.
+run detached with the release**: reds P3 — the reviewer's own P3 probe,
+the removal right after an observed renewal, read the run returning
+297 ms after the removal against a half-beat bound of 150 ms while P2
+stayed green (the record's `14-mutant-M2c-p3.log`); my earlier probe
+had measured the same linger (`09-`): the two pins are needed together.
+**P5** a disposed run's late release does not zero the new run's lease
+(D3; its mutant **M5**, the compare removed, red 5/5); **P6** a release
+that cannot land within its bound is logged and the expiry covers the
+handover (D2; its mutant **M6**, the Warn dropped, red).
 
 ## Item 3 — the lease-exclusivity test lands here (A16; A4's division)
 
@@ -286,30 +328,51 @@ it once on the cured tree) and is returned to the queue by name.
 - `internal/db/jobs.go`: `ClaimJob` and `HeartbeatJob` take the clock as
   the function the registry already holds (`now func() time.Time`), open
   the write's transaction first and read the clock inside it; their
-  statements are unchanged; their doc comments say the order and why.
-- `internal/ops/jobs.go`: `RunOnce` passes `r.now` to both writers and
-  releases the lease under a detached, bounded context; `RemoveJob`'s doc
-  states the one outcome (released at once; expiry covers a crash).
+  statements are unchanged; each RETURNS the stamp it wrote (the fix
+  round's D3: the value its run's release compares); `ReleaseJob` takes
+  that stamp and its statement gains `AND lease_until = ?` — the release
+  is run-scoped, no migration; their doc comments say the order and why.
+- `internal/db/db.go`: the write pool's busy timeout, today the literal
+  `busy_timeout(30000)` in `openSQLite`'s DSN, becomes a named exported
+  constant (`SQLiteBusyTimeout`) that the DSN is built from, so the
+  release's bound derives from it and the two cannot drift (D2).
+- `internal/ops/jobs.go`: `RunOnce` passes `r.now` to both writers, keeps
+  the latest stamp the run wrote and passes it to the release; the
+  release rides a context detached from the loop's cancellation and
+  bounded by `db.SQLiteBusyTimeout` plus five seconds (a package variable,
+  tests shrink it), the bound binding EVERY release; a release whose
+  write fails within its bound is logged — one Warn in the zone,
+  `job lease release failed: the expiry covers the handover`, the job,
+  the error (D2); the lost-lease WARN carries the renewal's error, so a
+  failed write and a lost lease read apart (Q3, one line); `RemoveJob`'s
+  and `ReleaseJob`'s docs say the release is ATTEMPTED on every stop path
+  and `Close` does not wait for it (D1).
 - The clock's callers in tests take a closure over the timestamp they
-  gave (mechanics: `internal/ops/jobs_test.go` — twelve calls in five
-  tests, `internal/ops/gc_postgres_test.go` — four, `internal/db/db_test.go`
-  — two; eighteen in all); their pins do not change (the jobs family green under both
-  cures, `11-jobs-family-under-both-cures.log`, 14 tests).
-- The pins P1 (three legs), P2, P3 — new tests in `internal/ops`.
+  gave, and the three-return shape (mechanics: `internal/ops/jobs_test.go`
+  — twelve claim/renewal calls in five tests and two release calls,
+  `internal/ops/gc_postgres_test.go` — four and one, `internal/db/db_test.go`
+  — two; twenty-one in all); their pins do not change (the jobs family
+  and the Postgres parity green under the full shape,
+  `fixround/13-family-and-postgres-under-full-shape.log`, 16 tests).
+- The pins P1 (three legs, both dialects where the fact holds), P2, P3,
+  P5 (D3), P6 (D2) — new tests in `internal/ops`.
 - `TestEnsureJobLeaseExclusive`'s body: the two-phase ledger body in place
   of the standing assertion; its handover step by the release.
-- The deltas: `server-ops` — two requirements ADDED (no standing
-  requirement states the lease's law; the capability already owns the
-  registry's "DB-leased" sentence in "The tick settles every fire from
-  durable state"); `test-strategy` — "No oracle waits on a transient
-  state" carried whole, one scenario appended.
+- `server-ops` — one requirement MODIFIED ("Server.Close settles the
+  planes it owns", carried whole, its shutdown parenthetical replaced:
+  D1) and two ADDED (no standing requirement states the lease's law; the
+  capability already owns the registry's "DB-leased" sentence in "The
+  tick settles every fire from durable state"); `test-strategy` — "No
+  oracle waits on a transient state" carried whole, one scenario appended
+  (`fixround/build-deltas.py --check --root`: 0 lost words).
 
 ## What does NOT change
 
 - The claim's statement and its steal predicate (`WHERE jobs.lease_until
   <= ? OR jobs.owner = excluded.owner`), `db.JobStealMargin` and its cap
-  at TTL/4, `ReleaseJob`'s and `FinishJob`'s statements, `ListJobs`, the
-  `jobs.runs` count (the claim's insert still increments it).
+  at TTL/4, `FinishJob`'s statement, `ListJobs`, the `jobs.runs` count
+  (the claim's insert still increments it); `ReleaseJob`'s owner guard
+  (its statement gains the stamp compare, said above).
 - `beat = LeaseTTL/3`; the lost-lease abort (`cancel()` in the
   heartbeat); the run's context (`runCtx`, a child of the loop's — the
   removal and the shutdown still abort the run); `recordRun`'s contract
@@ -332,11 +395,13 @@ it once on the cured tree) and is returned to the queue by name.
 
 | Pin | Proves | Construction (the implementer's to build) | Mutants, red at the pin |
 |---|---|---|---|
-| P1-a | a claim that waits for the POOL writes a live lease | the write pool's only connection held longer than the TTL, then released | M1-a (clock before the transaction) |
-| P1-b | a claim that waits for the LOCK writes a live lease | a second handle over the file holds the write lock longer than the TTL | M1-a; M1-b (connection, no transaction: THIS leg alone reds) |
-| P1-c | a renewal that waits past the TTL writes a live lease | as P1-a, around `HeartbeatJob` | M1-c (the renewal's clock before its transaction) |
+| P1-a | a claim that waits for the POOL writes a live lease | the write pool's connections held longer than the TTL, then released — SQLite's one, Postgres's eight (`startPG`); the read side warmed in the setup (N1) | M1-a (clock before the transaction) |
+| P1-b | a claim that waits for the LOCK writes a live lease (SQLite's leg: `BEGIN IMMEDIATE` pays the lock; on Postgres the same construction reads the stated residual, not a pin) | a second handle over the file holds the write lock longer than the TTL, the claimant's write connection warmed first | M1-a; M1-b (connection, no transaction: THIS leg alone reds) |
+| P1-c | a renewal that waits past the TTL writes a live lease | as P1-a, around `HeartbeatJob`, both dialects | M1-c (the renewal's clock before its transaction) |
 | P2 | the release lands under a cancelled loop | two registries, the holder's `RemoveJob`, the row's `lease_until == 0` | M2-a (the cancelled context through the release); M2-b (the release dropped) |
 | P3 | the removal still aborts the run | the removal right after a renewal, a long beat, a bound shorter than a beat | M2-c (the run detached with the release) |
+| P5 | a disposed run's late release does not zero the new run's lease (D3) | the same registry removes and re-ensures while the removed run lingers in a step blind to its context; both dialects | M5 (the stamp compare removed from `ReleaseJob`) |
+| P6 | a release that cannot land within its bound is logged, and the expiry covers the handover (D2) | the bound shrunk through its package variable; the write lock (the job's row on Postgres) held by another handle past it | M6 (the Warn dropped) |
 | P4 | the exclusivity test states the lease's law under a lawful steal | the seed's two-phase body, the forced steal through the injected clock | M4-a (the guard dropped); M4-b (the first-holder assertion); M4-c (the abort removed) |
 
 Every mutant a byte-restored edit — of a product file, or of the test's
@@ -357,13 +422,18 @@ reviewers re-run the risky ones).
   (Q1, ruled no above): its own test-mechanics item if the owner wants
   CI's stall in the tree, its pin made conditional (the hold released
   when the steal is observed, never after a fixed time).
-- **A handbook clause on the shutdown's prompt handover** (docs, A13):
-  no page is false after this change; a clause saying a pod's shutdown
-  releases the leases its runs held would be an addition, a micro.
-- **The heartbeat's lost-lease WARN carries no error** (an observation
-  from the probes, `09-`): `RunOnce` logs `job lease lost — aborting run`
-  whenever the renewal reports not-ok, a failed write included, without
-  the error; "lost" and "could not renew" read alike in the log.
+- **A handbook clause on the shutdown's handover** (docs, A13): no page
+  is false after this change; a clause is owed only if the owner wants
+  one, and it must say the truth the standing requirement now states —
+  "a pod's shutdown ATTEMPTS each running job's release under a context
+  of its own; `Close` does not wait for it: a release that lands hands
+  the job over at once, one that does not leaves the lease to expire and
+  the next boot re-runs it" — never that the shutdown releases the
+  leases (the fix round's D1).
+- **The two-handle stalled-heartbeat construction as a standing pin**
+  (Q1, ruled no above): its own test-mechanics item if the owner wants
+  CI's stall in the tree, its pin made conditional (the hold released
+  when the steal is observed, never after a fixed time).
 
 ## Owner Requirements Table
 
@@ -374,28 +444,45 @@ reviewers re-run the risky ones).
 | 3 | "The test `TestEnsureJobLeaseExclusive` and its standing law (the seed's two-phase body): this change RULES the product; the seed's test design lands here or in its own change: say which, with the reason (A16: like items in one change; a test is the implementer's mechanics, checked in the code review: the spec states what the pin proves)." | RULED: it lands HERE, with the three reasons; the pin P4 stated as what it proves (the `test-strategy` delta's scenario), its mutants M4-a/b/c; the seed's D2/D3/R1 the implementer's map; Q1 ruled (not a standing pin), returned by name |
 | — | "The change folder (proposal, design at 400 lines or fewer, tasks, the delta: the standing capability for the jobs' leases under `openspec/specs/`: name it; a delta with scenarios only, or the nearest requirement carried whole with one scenario); every acceptance names a pin and ITS mutants; code by symbol; `openspec validate fix-job-lease-lifetime --strict`; the vocabulary gate over the files you wrote (never write the banned word: say "the banned word"); `./devtool typos`; what you could not decide. STOP there: never commit." | This folder; the design 400 lines or fewer; the capability NAMED — no standing requirement states the lease's law: `server-ops` gains two ADDED requirements (the nearest standing sentence quoted), `test-strategy`'s nearest requirement carried whole with one scenario (`20-carry-check-test-strategy.log`: identical, 0 lost words); each acceptance a pin and its mutants; the gates under the logs; the undecided named in design §8; never committed |
 
+## The fix round (round 1, FIX-FIRST; the record `_work/briefs/spec-review-fix-job-lease-lifetime.round1-prereview-glm54.md`)
+
+| Finding | The master's ruling | Where it landed |
+|---|---|---|
+| D1 | cure as the record directs: the MODIFIED standing requirement, the ADDED sentence, "attempted on every stop path", the handbook clause | the delta's `## MODIFIED Requirements` ("Server.Close settles the planes it owns", carried whole, the parenthetical replaced — the assembler's one declared span); the ADDED requirement's closing sentence; "Ruling 2"'s stop paths, "What changes", the design §5 and task 2.2 ("attempted"); the queued clause re-worded to the truth above |
+| D2 | the bound from the pool's own busy timeout, binding every release, its miss logged | "Ruling 2", "What changes", "Production behaviour", the delta (the arithmetic and the Warn), the design §5, task 2.1; pin P6, mutant M6; probed (`fixround/12-`) |
+| D3 | run-scoped: `ReleaseJob` compares the stamp the run last wrote; no migration; its pin and mutant in the acceptance | "Ruling 2", "What changes", the delta, the design §5, task 2.5; pin P5, mutant M5; proven (`fixround/10-`, `11-`, `15-`) |
+| F1 | VERBATIM-TRIVIAL, applied exactly | the design §8 (`grep -n "not runnable on this box" design.md`: 1 before, 0 after), then amended under Q2 |
+| Q1 | the implementer's; the design's parenthetical names the claim's own comparison | the design §6 |
+| Q2 | the Postgres leg is owed; both dialects in the acceptance | the acceptance table, the delta's scenarios, the design §7/§8, task 4.1 (`startPG`); probed (`fixround/15-`: P1-a and P5 green on Postgres; P1-b's lock leg there reads the stated residual) |
+| Q3 | the lost-lease WARN's error folded | "What changes", the design §5, task 2.1b |
+| N1 | the implementer's (warm the read side in P1's setup) | the design §7, the delta's P1-a scenario |
+
 ## Spec deltas (the ruling)
 
-- `server-ops` :: **"A job lease is measured from its write"** and **"A
-  job's release outlives its loop's cancellation"** — two requirements
-  ADDED, three and two scenarios. No standing requirement states the
-  lease's law: the nearest sentences are `server-ops`'s "The scheduler
-  SHALL run as one DB-leased jobs-registry job (`schedule.tick`),
-  single-writer across worker processes" (the settle's requirement, whose
-  subject is the tick) and the docs replica page's "each pass claims a
-  database lease under a heartbeat" (a page's content, `docs`). The
-  capability that owns the registry is `server-ops` ("the durable
-  scheduling tick that fires existing job shapes"); a new top-level
-  capability was refused (the 2026-11 topic organization merged the
-  named ones).
+- `server-ops` :: **"Server.Close settles the planes it owns"** — MODIFIED:
+  carried whole, its shutdown parenthetical replaced (D1; the assembler's
+  one declared span, 24 words → 52); **"A job lease is measured from its
+  write"** and **"A job's release outlives its loop's cancellation"** —
+  two requirements ADDED, three and five scenarios. No other standing
+  requirement states the lease's law: the nearest sentences are
+  `server-ops`'s "The scheduler SHALL run as one DB-leased jobs-registry
+  job (`schedule.tick`), single-writer across worker processes" (the
+  settle's requirement, whose subject is the tick) and the docs replica
+  page's "each pass claims a database lease under a heartbeat" (a page's
+  content, `docs`). The capability that owns the registry is `server-ops`
+  ("the durable scheduling tick that fires existing job shapes"); a new
+  top-level capability was refused (the 2026-11 topic organization merged
+  the named ones).
 - `test-strategy` :: **"No oracle waits on a transient state"** — the
   requirement carried whole, ONE scenario appended (item 3).
 
-No requirement's letter changes; two are added.
+One requirement's letter is MODIFIED inside one declared span (its SHALL
+unmoved); two are added.
 
 ## Impact
 
-- **Zone**: `internal/db/jobs.go`; `internal/ops/jobs.go`;
+- **Zone**: `internal/db/jobs.go`; `internal/db/db.go` (one named
+  constant for the busy timeout the DSN already carries); `internal/ops/jobs.go`;
   `internal/ops/jobs_test.go`; `internal/ops/gc_postgres_test.go`;
   `internal/db/db_test.go`; the change's own files under
   `openspec/changes/fix-job-lease-lifetime/`. A file's name is the lane's
@@ -404,15 +491,25 @@ No requirement's letter changes; two are added.
   write's waits (the measured stall was benign at the default TTL; the
   invariant now holds at any TTL); a removed or shutting-down job's run
   releases its lease at once, so the next worker's claim no longer waits
-  for the expiry plus the margin (up to 2.5 minutes at the defaults); two
-  ERROR lines per removed run remain, known and returned.
-- **Notes for the master, not this change's**: the Postgres leg of P1-b
-  differs in construction (an uncommitted insert on the same name, not
-  `BEGIN IMMEDIATE`) — the pin is ruled for SQLite, the dialect the
-  single-writer pool is built around, and Postgres parity rides the
-  existing `gc_postgres_test.go` callers where the box has docker; the
-  whole-package runs (`internal/ops`, `internal/db`) are the quiet
-  window's (A9); the seed's body is at `ee3671ef`, a commit that exists
+  for the expiry plus the margin (up to 2.5 minutes at the defaults); the
+  release's bound is the pool's busy timeout plus five seconds and binds
+  EVERY release — a completed run's release that on main waited out a
+  lock held 5–30 s and landed now still waits and lands (no wait the pool
+  would pay is cut), and one that fails within its bound is logged once
+  (`job lease release failed: the expiry covers the handover`, the job,
+  the error) where it was silent; a disposed run's late release no longer
+  dispossesses its own instance's newer run; the lost-lease WARN carries
+  its error; two `context canceled` ERROR lines per removed run remain,
+  known and returned.
+- **Notes for the master, not this change's**: the Postgres leg is OWED
+  (Q2) and runs in this lane (`startPG`, the box has docker): P1-a, P1-c,
+  P5 and P6 are dialect-independent constructions; P1-b is SQLite's leg —
+  on Postgres `BEGIN` takes no lock, so the claim's wait on another
+  claimant's uncommitted row falls after the reading (the stated
+  residual, measured `fixround/15-`: 1.8 s in the past after a 3 s wait
+  under the cure), pinned nowhere; the whole-package runs
+  (`internal/ops`, `internal/db`) are the quiet window's (A9); the seed's
+  body is at `ee3671ef`, a commit that exists
   ONLY in the seed's clone (`~/.tmp-ci/test-mech-b11-spec`, branch
   `fix-test-mechanics-batch-11`) and is not reachable from a clone of
   `main` (`git cat-file -t ee3671ef` fails there): the implementer reads
@@ -420,12 +517,13 @@ No requirement's letter changes; two are added.
 
 ## The gates this change owes (evidence under the lane's logs)
 
-The pins P1 (a, b, c), P2, P3 and P4 green under `-race`, in
-`./devtool test '<pins>|Job|Lease|Claim|Heartbeat|Registry' './internal/ops'`
-(the standing family beside them) and `./devtool test
-'TestFinishJobOwnerGuard' './internal/db'`; every mutant red at its pin,
-recorded (M1-a, M1-b, M1-c, M2-a, M2-b, M2-c, M4-a, M4-b, M4-c); P4
-repeated (`-count=50`) as evidence, never the oracle; `dev lint` once at
-the end; `./devtool typos`; the vocabulary gate;
-`openspec validate fix-job-lease-lifetime --strict` — each recorded in
+The pins P1 (a, b, c), P2, P3, P5, P6 and P4 green under `-race`, in
+`./devtool test '<pins>|Job|Lease|Claim|Heartbeat|Registry|Postgres' './internal/ops'`
+(the standing family and the Postgres parity beside them) and
+`./devtool test 'TestFinishJobOwnerGuard' './internal/db'`; every mutant
+red at its pin, recorded (M1-a, M1-b, M1-c, M2-a, M2-b, M2-c, M4-a,
+M4-b, M4-c, M5, M6); P4 repeated (`-count=50`) as evidence, never the
+oracle; `dev lint` once at the end; `./devtool typos`; the vocabulary
+gate; `openspec validate fix-job-lease-lifetime --strict`;
+`fixround/build-deltas.py --check --root` — each recorded in
 `tasks.md`.
