@@ -106,6 +106,7 @@ import TorIcon from '@/components/ui/TorIcon.vue'
 import { useViewport } from '@/lib/viewport'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
+import { useErrorCopy } from '@/composables/useErrorCopy'
 import TorListRow from '@/components/ui/TorListRow.vue'
 import TorSection from '@/components/ui/TorSection.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
@@ -180,9 +181,14 @@ const rows = ref<CustomPattern[]>([])
 /** the switches, one per plugin (the opt-in read; a failed read leaves them empty) */
 const optins = ref<PluginRuleOptIn[]>([])
 const loading = ref(false)
-const error = ref('')
-/** the opt-in read's own failure: the rules list stays, the switches say so */
-const optinsError = ref('')
+/** the list's load failure, kept as THROWN (an ApiError carries its status):
+ *  the error state's copy is derived BY FAILURE KIND through `useErrorCopy`
+ *  (fix-error-copy-by-kind-everywhere, R4: the operation rides the title's
+ *  `what`, the kind's hint under it) */
+const { failure: error, copy: errorCopy } = useErrorCopy('Custom patterns unavailable')
+/** the opt-in read's own failure: the rules list stays, the switches say so
+ *  (the same shape, its own instance: the two share nothing) */
+const { failure: optinsError, copy: optinsCopy } = useErrorCopy('Plugin switches unavailable')
 /** the first read landed (a RE-read never swaps the body for the loading
  *  paragraph: over an empty list that unmounted the switch block and
  *  re-mounted new elements, dropping the keyboard's focus to the body
@@ -244,15 +250,16 @@ const byline = computed(() => {
 async function load() {
   const mySeq = ++seq
   loading.value = true
-  error.value = ''
-  optinsError.value = ''
+  error.value = null
+  optinsError.value = null
   try {
     // both reads at once: the switches' waiting counts and the rows come
     // from the same instant (the count at the LAST read, R-R6)
     const [list, switches] = await Promise.all([
       listCustomPatterns(props.project),
-      listPluginRuleOptIns(props.project).catch((err: Error) => {
-        if (mySeq === seq) optinsError.value = err.message
+      listPluginRuleOptIns(props.project).catch((err: unknown) => {
+        // the thrown value, whole: the status reaches the kind table
+        if (mySeq === seq) optinsError.value = err
         return [] as PluginRuleOptIn[]
       }),
     ])
@@ -265,7 +272,7 @@ async function load() {
     if (open.value) void probeBackfills(list)
   } catch (err) {
     if (mySeq !== seq) return
-    error.value = (err as Error).message
+    error.value = err
     rows.value = []
     optins.value = []
   } finally {
@@ -762,9 +769,10 @@ function pairWords(row: CustomPattern): string {
         Loading patterns…
       </p>
       <TorErrorState
-        v-else-if="error"
-        :message="error"
-        guidance="The pattern list could not be loaded."
+        v-else-if="errorCopy"
+        :message="errorCopy.message"
+        :guidance="errorCopy.guidance"
+        :correlation-id="errorCopy.correlationId"
         @retry="() => void load()"
       />
       <template v-else-if="!rows.length && !creating && !showOptIns">
@@ -1172,9 +1180,10 @@ function pairWords(row: CustomPattern): string {
             {{ OPT_INS_NOTE }}
           </p>
           <TorErrorState
-            v-if="optinsError && !optins.length"
-            :message="optinsError"
-            guidance="The plugin switches could not be loaded."
+            v-if="optinsCopy && !optins.length"
+            :message="optinsCopy.message"
+            :guidance="optinsCopy.guidance"
+            :correlation-id="optinsCopy.correlationId"
             data-testid="plugin-opt-ins-error"
             @retry="() => void load()"
           />

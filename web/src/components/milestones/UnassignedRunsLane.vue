@@ -16,7 +16,7 @@ import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorStatusChip from '@/components/ui/TorStatusChip.vue'
 import MilestoneCombobox from './MilestoneCombobox.vue'
 import { fetchUnassignedRuns } from './api'
-import { errorLine } from '@/lib/errorText'
+import { useErrorCopy } from '@/composables/useErrorCopy'
 
 const props = defineProps<{ project: string }>()
 const emit = defineEmits<{ (e: 'assigned', run: TestRunItem): void }>()
@@ -26,20 +26,21 @@ const toast = useToastStore()
 const runs = ref<TestRunItem[]>([])
 const total = ref(0)
 const loading = ref(false)
-const error = ref('')
+/** the read's failure, kept as THROWN (an ApiError carries its status): the
+ *  error state's copy is derived BY FAILURE KIND through `useErrorCopy`
+ *  (fix-error-copy-by-kind-everywhere, R1) */
+const { failure: error, copy: errorCopy } = useErrorCopy('Unassigned runs unavailable')
 
 async function load(append = false) {
   if (!props.project) return
   loading.value = true
-  error.value = ''
+  error.value = null
   try {
     const env = await fetchUnassignedRuns(props.project, { limit: 50 })
     total.value = env.page?.total ?? env.data.length
     runs.value = append ? [...runs.value, ...env.data] : env.data
   } catch (err) {
-    // ux-overhaul F1 + fix-round MUST 1: guidance rides the error line
-    // through the shared join (the view template prefixes the "what")
-    error.value = errorLine(err)
+    error.value = err
   } finally {
     loading.value = false
   }
@@ -73,9 +74,10 @@ async function onAssigned(run: TestRunItem, milestoneId: string) {
     </p>
     <TorSkeleton v-if="loading && !runs.length" />
     <TorErrorState
-      v-else-if="error"
-      :message="`Unassigned runs did not load: ${error}`"
-      guidance="The runs list API serves this view (milestone=isnull=true); a failure here is a query-plane issue."
+      v-else-if="errorCopy"
+      :message="errorCopy.message"
+      :guidance="errorCopy.guidance"
+      :correlation-id="errorCopy.correlationId"
       @retry="load"
     />
     <!-- the List's state ladder: the empty rung is TorEmptyState (the

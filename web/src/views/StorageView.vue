@@ -24,8 +24,8 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import { fetchUsage, refreshUsage, type UsageProjectCard, type UsageTrendPoint, type UsageView } from '@/api/usage'
-import { ApiError } from '@/api/client'
-import { errorText, failText } from '@/lib/errorText'
+import { failText, failureKind } from '@/lib/errorText'
+import { useErrorCopy } from '@/composables/useErrorCopy'
 import { humanBytes, EMPTY_VALUE } from '@/lib/format'
 import { useViewport } from '@/lib/viewport'
 import MetricSparkline from '@/components/MetricSparkline.vue'
@@ -47,7 +47,15 @@ const { wide } = useViewport()
 const NARROW_LINES: readonly (readonly TorListRowSlot[])[] = [['title', 'meta'], ['counts']]
 
 const loading = ref(true)
-const loadErr = ref<{ message: string; guidance?: string } | null>(null)
+/** the usage read's failure, kept as THROWN: the error state's copy is
+ *  derived BY FAILURE KIND (`loadCopy` through `useErrorCopy` — a 5xx reads
+ *  "server error" with its correlation id, a network failure the
+ *  reachability hint; fix-error-copy-by-kind-everywhere). THE STAND (R3):
+ *  on a 401 or a 403 this surface's own credential sentence is truer than
+ *  the generic hint — the reader's key IS valid, it is not an admin key —
+ *  so `adminPlane` renders the admin-plane pair verbatim, as before */
+const { failure: loadFailure, copy: loadCopy } = useErrorCopy('Storage analytics unavailable')
+const adminPlane = computed(() => failureKind(loadFailure.value) === 'auth')
 const view = ref<UsageView | null>(null)
 const refreshing = ref(false)
 const refreshErr = ref<string | null>(null)
@@ -63,24 +71,11 @@ const ladderKeys: Array<[keyof UsageView['retention'], string]> = [
 
 async function load(): Promise<void> {
   loading.value = true
-  loadErr.value = null
+  loadFailure.value = null
   try {
     view.value = await fetchUsage({ scope: 'org', days: DAYS })
   } catch (e) {
-    if (e instanceof ApiError && (e.status === 403 || e.status === 401)) {
-      loadErr.value = {
-        message: 'Storage analytics are on the admin plane',
-        guidance: 'use an admin key, or ask for a key with the usage:read grant',
-      }
-    } else {
-      // ux-overhaul F1: the server's guidance rides when present; the
-      // local sentence stays as the fallback (what a retry touches)
-      const c = errorText(e)
-      loadErr.value = {
-        message: c.message,
-        guidance: c.guidance ?? 'the usage read touches the ledger and the snapshots table only; retry is safe',
-      }
-    }
+    loadFailure.value = e
   } finally {
     loading.value = false
   }
@@ -186,10 +181,20 @@ onMounted(load)
 
     <TorSkeleton v-if="loading" />
 
+    <!-- R3: on a 401/403 the surface's own credential sentence stands (the
+         admin plane is this page's product truth); every other kind follows
+         the table -->
     <TorErrorState
-      v-else-if="loadErr"
-      :message="loadErr.message"
-      :guidance="loadErr.guidance"
+      v-else-if="adminPlane"
+      message="Storage analytics are on the admin plane"
+      guidance="use an admin key, or ask for a key with the usage:read grant"
+      @retry="load"
+    />
+    <TorErrorState
+      v-else-if="loadCopy"
+      :message="loadCopy.message"
+      :guidance="loadCopy.guidance"
+      :correlation-id="loadCopy.correlationId"
       @retry="load"
     />
 

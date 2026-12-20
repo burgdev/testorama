@@ -6,7 +6,7 @@
  * degraded state) + the census expand + status transitions + rename.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
 import { readFileSync } from 'node:fs'
@@ -280,14 +280,22 @@ describe('MilestonesView', () => {
     })
     stubApi({
       '/milestones': () => {
-        throw Object.assign(new Error('not found'), { status: 404 })
+        // the server's own 404 (the routes ARE mounted): the client kind keeps its message and guidance
+        throw Object.assign(new Error('no such project "demo"'), { status: 404, guidance: 'create it first' })
       },
       '/testruns': () => ({ data: [run()], page: { limit: 1, total: 1 } }),
     })
     const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
     await flushPromises()
-    // the LIST tab shows the honest not-mounted state — not the whole body
-    expect(w.text()).toContain('not mounted')
+    // the LIST tab shows the server's own answer under the host's what (P5,
+    // fix-error-copy-by-kind-everywhere: the stale "not mounted" claim is
+    // gone) — not the whole body
+    const alert = w.find('.state[role="alert"]')
+    expect(alert.exists()).toBe(true)
+    expect(alert.find('.state-title').text()).toBe('Milestones unavailable: no such project "demo"')
+    expect(alert.find('.state-hint').text()).toBe('create it first')
+    expect(w.text()).not.toContain('not mounted')
+    expect(w.text()).not.toContain('lights up without changes')
     expect(w.find('[data-testid="milestones-tab-unassigned"]').exists()).toBe(true)
     // the unassigned badge loaded INDEPENDENTLY of the failed list load
     expect(apiMock.mock.calls.some((c) => String(c[0]).includes('/testruns'))).toBe(true)
@@ -302,7 +310,7 @@ describe('MilestonesView', () => {
     expect(w.find('.state').exists()).toBe(false)
     // back on the list tab the degraded state is still there
     await w.find('[data-testid="milestones-tab-list"]').trigger('click')
-    expect(w.text()).toContain('not mounted')
+    expect(w.find('.state[role="alert"]').find('.state-title').text()).toBe('Milestones unavailable: no such project "demo"')
   })
 
   it('creates a milestone through the form and reloads the list', async () => {
@@ -1637,5 +1645,98 @@ describe('inline rename composition & consumed-key guards (fix-inline-cancels-co
       }
     }
     expect(violations, 'no governed text-input Enter host binds @keydown.enter.prevent or @keyup.enter outside comments').toEqual([])
+  })
+})
+
+// ── the error copy by kind (openspec fix-error-copy-by-kind-everywhere, P2) ──
+// The milestones list's and the Unassigned lane's load errors read their failure
+// by KIND through the landed table (the thrown value kept, the copy derived —
+// `useErrorCopy`): a 500 with the shared sentence reads "<what>: server error
+// (500)", shows the id whole, never the opaque sentence nor the API key hint; a
+// network failure and a 401 keep the reachability hint; a 404 keeps the server's
+// message and guidance. The developer notes both wore as their hint are gone
+// (R1), and the mounting claim with them (R2). Mutants: M1 (the kind test
+// inverted) and M2 (the hint restored on 5xx) red the 500 legs; M3 (a host
+// flattening its message) reds the id line; M7 (a note or the claim back) reds
+// P4 and the source reads below.
+const { QUOTE_ID_HINT, REACHABILITY_HINT } = await import('@/lib/errorText')
+const EC_ID = '4895250ed57b'
+const EC_SENTENCE = `internal error; quote correlation id ${EC_ID} when reporting this`
+/** a thrown value the kind table reads: the status duck-typed on an Error */
+const ecThrown = (status: number, message: string, guidance?: string) =>
+  Object.assign(new Error(message), { status, code: 'x', ...(guidance ? { guidance } : {}) })
+const EC_KINDS: [string, unknown, { title: string; hint: string; id?: string }][] = [
+  ['a 500 with the shared sentence', ecThrown(500, EC_SENTENCE), { title: 'server error (500)', hint: QUOTE_ID_HINT, id: EC_ID }],
+  ['a network failure', ecThrown(0, 'Testorama is unreachable'), { title: 'Testorama is unreachable', hint: REACHABILITY_HINT }],
+  ['a 401', ecThrown(401, 'missing bearer'), { title: 'missing bearer', hint: REACHABILITY_HINT }],
+  ['a 404', ecThrown(404, 'no such project "x"', 'create it first'), { title: 'no such project "x"', hint: 'create it first' }],
+]
+/** the alert's copy under the host's `what` (the first alert on the page: the active tab's) */
+function ecExpectByKind(w: VueWrapper, what: string, want: { title: string; hint: string; id?: string }) {
+  const alert = w.find('.state[role="alert"]')
+  expect(alert.exists(), 'the error state renders').toBe(true)
+  expect(alert.find('.state-title').text()).toBe(`${what}: ${want.title}`)
+  expect(alert.find('.state-hint').text()).toBe(want.hint)
+  const id = alert.find('code.state-id')
+  if (want.id) {
+    expect(id.exists(), 'the id line').toBe(true)
+    expect(id.text()).toBe(want.id)
+    expect(id.attributes('title')).toBe(want.id)
+    expect(alert.find('.state-ref').text().replace(/\s+/g, ' ').trim()).toBe(`Correlation id ${want.id}`)
+  } else {
+    expect(id.exists(), 'no id line under this kind').toBe(false)
+  }
+  if (want.hint !== REACHABILITY_HINT) expect(alert.text()).not.toContain('API key')
+  expect(alert.text()).not.toContain('internal error;')
+  expect(alert.find('button.retry').exists()).toBe(true)
+  // R1: no developer note under any kind
+  expect(alert.text()).not.toContain('lights up without changes')
+  expect(alert.text()).not.toContain('query-plane')
+}
+const ecRun = (over: Partial<TestRunItem> = {}): TestRunItem => ({
+  id: 'run_1', projectId: 'demo', title: 'dev run on feature branch', lifecycle: 'finished', createdAt: 5,
+  counters: { passed: 2, failed: 1, broken: 0, skipped: 0, unknown: 0, total: 3, flaky: 0 }, resultSeq: 1, ...over,
+})
+
+describe('MilestonesView + UnassignedRunsLane: the error copy by kind (fix-error-copy-by-kind-everywhere, P2)', () => {
+  for (const [kind, err, want] of EC_KINDS) {
+    it(`the list under ${kind} reads the table's copy under its what`, async () => {
+      stubApi({
+        '/milestones': () => {
+          throw err
+        },
+        '/testruns': () => ({ data: [ecRun()], page: { limit: 1, total: 1 } }),
+      })
+      const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+      await flushPromises()
+      ecExpectByKind(w, 'Milestones unavailable', want)
+      w.unmount()
+    })
+    it(`the Unassigned lane under ${kind} reads the table's copy under its what`, async () => {
+      stubApi({
+        '/milestones': () => ({ data: [] }),
+        '/testruns': () => {
+          throw err
+        },
+      })
+      const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+      await flushPromises()
+      await w.find('[data-testid="milestones-tab-unassigned"]').trigger('click')
+      await flushPromises()
+      // the lane's own alert, inside the lane (the list tab's state is not rendered on this tab)
+      const lane = w.find('[data-testid="unassigned-lane"]')
+      expect(lane.exists()).toBe(true)
+      expect(lane.find('.state[role="alert"]').exists()).toBe(true)
+      ecExpectByKind(w, 'Unassigned runs unavailable', want)
+      w.unmount()
+    })
+  }
+
+  it('P4 (source): the view and the lane carry neither developer note nor the mounting claim', () => {
+    for (const src of [milestonesViewSrc, readFileSync(resolve(process.cwd(), 'src/components/milestones/UnassignedRunsLane.vue'), 'utf8')]) {
+      expect(src).not.toContain('lights up without changes')
+      expect(src).not.toContain('query-plane')
+      expect(src).not.toContain('not mounted on this server yet')
+    }
   })
 })

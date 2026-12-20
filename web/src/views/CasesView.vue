@@ -46,6 +46,7 @@ import { relTime } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { errorText } from '@/lib/errorText'
+import { useErrorCopy } from '@/composables/useErrorCopy'
 import { flakyShare, healthRank } from '@/lib/caseHealth'
 import { useViewport } from '@/lib/viewport'
 import { useVirtualList, isTailAppend } from '@/lib/virtualList'
@@ -174,7 +175,13 @@ const total = ref(0)
 const loading = ref(false)
 /** the append walk is still pulling pages (the meta line's honesty window) */
 const walking = ref(false)
-const error = ref<ReturnType<typeof errorText> | null>(null)
+/** the load failure, kept as THROWN (an ApiError carries its status): the
+ *  error state's copy is derived BY FAILURE KIND (`errorCopy`, the landed
+ *  table through `useErrorCopy` — fix-error-copy-by-kind-everywhere); the
+ *  stale note over kept rows reads the server's message alone (R5) */
+const { failure: error, copy: errorCopy } = useErrorCopy('Test cases unavailable')
+/** the stale note's reason: the server's message, exactly what `.message` gave */
+const staleReason = computed(() => (error.value === null || error.value === '' ? '' : errorText(error.value).message))
 const staleDays = ref(30)
 let seq = 0
 let loadedProject = ''
@@ -245,7 +252,7 @@ async function fetchCases() {
       cases.value = []
       total.value = 0
     }
-    error.value = errorText(err)
+    error.value = err
   } finally {
     if (mySeq === seq) {
       loading.value = false
@@ -1165,9 +1172,9 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
       </div>
 
       <RefreshStaleNote
-        v-if="error && cases.length"
+        v-if="errorCopy && cases.length"
         subject="the case list"
-        :reason="error.message"
+        :reason="staleReason"
         @retry="fetchCases()"
       />
 
@@ -1175,9 +1182,10 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
            browser law — no card wrapper), per-pane scroll -->
       <TorSkeleton v-if="loading && !cases.length" />
       <TorErrorState
-        v-else-if="error && !cases.length"
-        :message="error.message"
-        :guidance="error.guidance"
+        v-else-if="errorCopy && !cases.length"
+        :message="errorCopy.message"
+        :guidance="errorCopy.guidance"
+        :correlation-id="errorCopy.correlationId"
         @retry="fetchCases()"
       />
       <TorEmptyState

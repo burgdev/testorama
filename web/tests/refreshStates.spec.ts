@@ -22,7 +22,7 @@
  * CasesView (B4): the same keep-the-table law.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 const apiMock = vi.fn()
@@ -445,13 +445,16 @@ const GROUPS = [
 let failLists = false
 let failGroupRows = false
 let hangGroupRows = false
+/** the thrown value of a failed list read (P2: a status the kind table reads; the
+ *  mocked ApiError class carries none, so the value is duck-typed) */
+let listFailure: unknown = null
 
 function mockListApi() {
   apiMock.mockReset()
   apiMock.mockImplementation(async (path: string, opts?: { params?: Record<string, string | number | undefined> }) => {
     const p = String(path)
     const params = opts?.params ?? {}
-    if (failLists) throw new Error('endpoint down')
+    if (failLists) throw listFailure ?? new Error('endpoint down')
     if (p.includes('/settings/label-kinds')) return { data: [] }
     if (p.endsWith('/filters')) return { data: [] }
     if (p.endsWith('/properties')) return { data: [] }
@@ -527,6 +530,7 @@ beforeEach(() => {
   failLists = false
   failGroupRows = false
   hangGroupRows = false
+  listFailure = null
 })
 
 describe('TestRunsView: a failed refresh keeps the loaded table (B4)', () => {
@@ -694,6 +698,105 @@ describe('CasesView: a failed refresh keeps the loaded table (B4)', () => {
     await flushPromises()
     expect(w.find('[data-testid="stale-note"]').exists()).toBe(false)
     expect(w.find('.state').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
+// ── the error copy by kind (openspec fix-error-copy-by-kind-everywhere, P2 + P3) ──
+// The two list states read their failure by KIND through the landed table: a 500
+// with the shared sentence reads "server error (500)" under the host's `what`,
+// shows the id whole and never the opaque sentence nor the API key hint; a
+// network failure and a 401 keep the reachability hint; a 404 keeps the
+// server's own message and guidance. The stale note over kept rows keeps the
+// server's message alone (R5). Mutants: M1 (the kind test inverted) and M2
+// (the hint restored on 5xx) red every 500 leg; M3 (a host flattening its
+// message) reds the id line; M5 (the note fed the copy's title) reds P3.
+const { QUOTE_ID_HINT, REACHABILITY_HINT } = await import('@/lib/errorText')
+const EC_ID = '4895250ed57b'
+const EC_SENTENCE = `internal error; quote correlation id ${EC_ID} when reporting this`
+/** a thrown value the kind table reads: the status duck-typed on an Error */
+const thrown = (status: number, message: string, guidance?: string) =>
+  Object.assign(new Error(message), { status, code: 'x', ...(guidance ? { guidance } : {}) })
+const KINDS: [string, unknown, { title: string; hint: string; id?: string }][] = [
+  ['a 500 with the shared sentence', thrown(500, EC_SENTENCE), { title: 'server error (500)', hint: QUOTE_ID_HINT, id: EC_ID }],
+  ['a network failure', thrown(0, 'Testorama is unreachable'), { title: 'Testorama is unreachable', hint: REACHABILITY_HINT }],
+  ['a 401', thrown(401, 'missing bearer'), { title: 'missing bearer', hint: REACHABILITY_HINT }],
+  ['a 404', thrown(404, 'no such project "x"', 'create it first'), { title: 'no such project "x"', hint: 'create it first' }],
+]
+/** the alert's copy under the host's `what`: the title, the id line whole, the hint, no API key, no opaque sentence */
+function expectByKind(w: VueWrapper, what: string, want: { title: string; hint: string; id?: string }) {
+  const alert = w.find('.state[role="alert"]')
+  expect(alert.exists(), 'the error state renders').toBe(true)
+  expect(alert.find('.state-title').text()).toBe(`${what}: ${want.title}`)
+  expect(alert.find('.state-hint').text()).toBe(want.hint)
+  const id = alert.find('code.state-id')
+  if (want.id) {
+    expect(id.exists(), 'the id line').toBe(true)
+    expect(id.text()).toBe(want.id)
+    expect(id.attributes('title')).toBe(want.id)
+    expect(alert.find('.state-ref').text().replace(/\s+/g, ' ').trim()).toBe(`Correlation id ${want.id}`)
+  } else {
+    expect(id.exists(), 'no id line under this kind').toBe(false)
+  }
+  // the API key hint belongs to the network and auth kinds alone: under every other kind the alert never names it
+  if (want.hint !== REACHABILITY_HINT) expect(alert.text()).not.toContain('API key')
+  expect(alert.text()).not.toContain('internal error;')
+  expect(alert.find('button.retry').exists()).toBe(true)
+}
+
+describe('TestRunsView / CasesView: the error copy by kind (fix-error-copy-by-kind-everywhere, P2)', () => {
+  for (const [kind, err, want] of KINDS) {
+    it(`TestRunsView under ${kind} reads the table's copy under its what`, async () => {
+      mockListApi()
+      failLists = true
+      listFailure = err
+      const { w } = await mountRuns({})
+      await flushPromises()
+      expectByKind(w, 'Test runs unavailable', want)
+      w.unmount()
+    })
+    it(`CasesView under ${kind} reads the table's copy under its what`, async () => {
+      mockListApi()
+      failLists = true
+      listFailure = err
+      const { w } = await mountCases()
+      await flushPromises()
+      expectByKind(w, 'Test cases unavailable', want)
+      w.unmount()
+    })
+  }
+
+  it('P3: the stale note over kept rows keeps the server\'s message alone under a 500 (never the copy\'s title)', async () => {
+    mockListApi()
+    const { w } = await mountRuns({})
+    expect(w.find('[data-testid="testrun-table"]').exists()).toBe(true)
+    failLists = true
+    listFailure = thrown(500, EC_SENTENCE)
+    await w.find('[data-testid="manual-refresh"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="testrun-table"]').exists()).toBe(true)
+    expect(w.find('.state[role="alert"]').exists()).toBe(false)
+    const note = w.find('[data-testid="stale-note"]')
+    expect(note.exists()).toBe(true)
+    expect(note.text()).toContain(`Could not refresh the test run list: ${EC_SENTENCE}.`)
+    expect(note.text()).not.toContain('Test runs unavailable')
+    w.unmount()
+  })
+
+  it('P3: the case list\'s stale note keeps the server\'s message alone under a 500', async () => {
+    mockListApi()
+    const { w, router } = await mountCases()
+    expect(w.find('[data-testid="cases-list"]').exists()).toBe(true)
+    failLists = true
+    listFailure = thrown(500, EC_SENTENCE)
+    await router.push({ query: { filter: 'name==Login' } })
+    await flushPromises()
+    expect(w.find('[data-testid="cases-list"]').exists()).toBe(true)
+    expect(w.find('.state[role="alert"]').exists()).toBe(false)
+    const note = w.find('[data-testid="stale-note"]')
+    expect(note.exists()).toBe(true)
+    expect(note.text()).toContain(`Could not refresh the case list: ${EC_SENTENCE}.`)
+    expect(note.text()).not.toContain('Test cases unavailable')
     w.unmount()
   })
 })
