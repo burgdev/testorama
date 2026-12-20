@@ -27,7 +27,7 @@ quiet window) and runs `dev lint` ONCE, at the end; the heavy whole-package runs
 run only in the quiet window the master names; at most six subagents
 run at once and every finished one is archived each beat.
 
-## The lane laws (the owner's rulings, 2026-12-03 and 2026-12-10)
+## The lane laws (the owner's rulings, 2026-12-03, 2026-12-10 and 2026-12-20)
 
 - **A1 Permissions**: a trusted Paseo plugin answers lane permission
   requests against a committed allowlist (the devtool and just recipes,
@@ -98,7 +98,11 @@ run at once and every finished one is archived each beat.
   a UI review reads an evidence rig's manifest (before and after
   pairs, axe, computed ratios) instead of building its own servers
   wherever the rig exists (the rig is its own queued change:
-  add-ui-evidence-rig).
+  add-ui-evidence-rig). THE SCREEN DECIDES: a change that alters what
+  a reader sees owes the UI review whatever file produces the change;
+  an empty diff under `web/src` is no proof when the server's data
+  moves a cell; for such a change the review may take the cheap form
+  and read the evidence pair.
 - **A19 Claude is reserved**: lanes run the fallbacks first —
   GLM-5.4 for code, implementations and spec round 1; GLM-5.3 for
   re-check rounds and UI reviews; flash for mechanical folds and
@@ -109,6 +113,9 @@ run at once and every finished one is archived each beat.
   between fallback rounds, nothing else; a spent pool is probed
   in neighbouring pools, one request each, before anyone waits;
   a per-minute limit is met with fewer lanes, a pause, a reopen.
+  CLAUDE NEVER STANDS IN FOR A GLM LANE: on a spent pool the
+  neighbouring GLM tiers are probed, one request each, else the lane
+  waits for the reset, named in the ledger.
 
 ## Hard rules
 

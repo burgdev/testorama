@@ -331,6 +331,33 @@ deploys.
   true count and is vacuous again)
   (`fix-test-mechanics-batch-10`, `scripts/docs-hit-check.mjs`)
 
+#### Scenario: The check's settle pin requires the awaited signal
+- **WHEN** the hit-area check's startup read of its own settle holds
+  the hydration signal's wait before the first button read, and the
+  wait is written without its `await` (a floating promise: the read
+  passes and the gate is silently absent) or a comment inside the
+  settle carries the call's text while the call itself is un-awaited
+- **THEN** the read refuses (exit 2, naming the fault, before any
+  server or load): the needle is the awaited statement at a line's
+  start — `await`, then the call — so the call's text alone, a decoy
+  comment, a wait moved after the read, or a reformat that splits the
+  statement never pass silently (a rewrite updates the needle in the
+  same change); the plainer pins are refused with their reasons: the
+  check importable behind a main guard (a wrong guard would turn the
+  deploy gate into a silent no-op), and the standing two-commit rig
+  leg is its own change (`fix-test-mechanics-batch-11`,
+  `scripts/docs-hit-check.mjs`)
+
+#### Scenario: A page that never signals faults once per load
+- **WHEN** the check loads a page that never sets the hydration signal
+- **THEN** exactly one harness fault is logged per load (the settle's
+  own line, naming the leg, the selector and the bound): the settle
+  returns a sentinel and the judges return on it before the
+  vacuous-pass fault, which stays for a page that signalled and holds
+  no rendered button — a list that WAS read; the sentinel collapsed
+  back to an empty list reds the pin (two faults per load again)
+  (`fix-test-mechanics-batch-11`, `scripts/docs-hit-check.mjs`)
+
 ### Requirement: The examples tree is the gallery
 examples/ SHALL contain exactly: demo/ (THE demo app home — its test
 suites at tests/python, tests/js, tests/c, tests/large, and its

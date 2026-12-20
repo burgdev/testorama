@@ -9,15 +9,19 @@ package server_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/testutil/wait"
 )
 
 // vtRun seeds one finished run + property + case + result into an
@@ -87,7 +91,16 @@ func vtCreate(t *testing.T, e *authEnv, body string) string {
 // distinct member reach.
 func vtEnv(t *testing.T) (e *authEnv, vp, vpWeb string, web, both, alphaOnly, gammaOnly string) {
 	t.Helper()
-	e = newAuthEnv(t, nil)
+	return vtEnvWith(t, nil)
+}
+
+// vtEnvWith is vtEnv with the caller's config opts (the SSE marker body
+// states its poll cadence through it — fix-test-mechanics-batch-11,
+// item 1); the standing helper delegates here, so its other callers
+// change nothing.
+func vtEnvWith(t *testing.T, opts func(*config.Config)) (e *authEnv, vp, vpWeb string, web, both, alphaOnly, gammaOnly string) {
+	t.Helper()
+	e = newAuthEnv(t, opts)
 	seedProj(t, e.dbh, "alpha")
 	seedProj(t, e.dbh, "beta")
 	seedProj(t, e.dbh, "gamma")
@@ -441,45 +454,386 @@ func TestVirtualProjectsListIT(t *testing.T) {
 	}
 }
 
-// TestVirtualSSEIT: project.<vp> fans over the effective member topics;
-// the frame gate then applies each member's boundary per frame.
-func TestVirtualSSEIT(t *testing.T) {
-	t.Parallel()
-	e, vp, _, web, _, _, _ := vtEnv(t)
-	conn := openVisSSE(t, e, web, "project."+vp)
+// ── the SSE marker body (fix-test-mechanics-batch-11, item 1) ──────────────
+//
+// Both SSE tests (and the pin that proves the construction) run ONE body,
+// sseMarkerBody, over a cast. THE FACT the body awaits is the test's own
+// LAST-seeded row — the marker — minted time-ordered after the forbidden
+// rows by one sequencer, so its arrival on the wire proves they were
+// already broadcast and judged by the gate (design §1.1); the 700 ms sleep
+// and the post-marker drain the standing tests read behind are deleted,
+// and every line the wait itself consumes is checked for a forbidden run.
+// The standing shape — a shared 5 s wait budget, 25 polls of the cadence,
+// unsaid — starved under the race detector's load (the recorded red: the
+// bare frame timeout twice in 300 race iterations, at 5.78 s warm and
+// 10.67 s cold).
+
+// sseProductPoll is the cadence the two standing SSE tests judge at: the
+// product's default (config.Defaults().SSEPollInterval), STATED by each
+// test's env instead of inherited — the stream is judged at the cadence a
+// deployment runs, and the wait's bound is derived from the same number.
+// The package's 30 ms convention is refused for these two: the stall is
+// load-induced in absolute time, and a shorter cadence with the same
+// multiple would SHORTEN the absolute bound.
+const sseProductPoll = 200 * time.Millisecond
+
+// ssePollsBound is the standing tests' bound in polls of their cadence:
+// a HUNDRED (20 s at the product's 200 ms). The standing budget — 25
+// polls, unsaid — was exceeded once in 300 race iterations here and once
+// on CI's 4-vCPU shard, while the marker lands inside one poll on a quiet
+// box (21–104 ms warm and 250 ms cold on the virtual fan, 42–104 ms on
+// the visibility boundary — the spec pass's fix-round record lines,
+// 2026-12-20). A hundred polls is a hundredfold slowdown of one pipeline,
+// beyond any load the readings show, and costs nothing on a green run:
+// the helper returns the moment the fact lands and RECORDS the measured
+// time against the bound — the record line is the evidence the next
+// bound reads. THE STREAM'S OWN LIFE CAPS IT: openVisSSE gives its request
+// a 10 s context, so a marker later than about 10 s after the connect can
+// never arrive — the dump then reads `the stream is ended` (the reviewer's
+// probe, 2026-12-20: green at an 8 s stall, red at 11 s; the second half
+// of the bound is unreachable until the stream's life is the caller's).
+const ssePollsBound = 100
+
+// THE PIN's scale, declared the same way: its own cadence, its own
+// stall, its own bound. The bound is the STALL's own scale — the marker
+// lands at the stall plus one poll — so the helper's record line reads
+// margin≈2.5x with its margin<10x marker on EVERY green run of the pin.
+// That marker is EXPECTED here (the bound is not tight; it is the proof's
+// size): the nightly's reader does not count the pin among the tight
+// bounds. Measured on both casts (the spec pass's fix round, 3/3 each):
+// the marker 786–790 ms after the seed over a 750 ms stall at 100 ms. THE
+// MULTIPLE IS TWENTY POLLS (the code review's O1, 2026-12-20): the
+// post-release pipeline — the next tick, the tail's query, the gate's
+// reads, the write — read 29–56 ms over 100 runs and 146 ms under a
+// neighbour's load (the marker at 896 ms of a 1 s bound, margin 1.1x: the
+// pin is item 1's ORACLE and would red on CI's loaded shard with nothing
+// wrong); 2 s leaves a loaded pipeline its room, green at the stall plus
+// one poll on every run, and M1-a (five polls, 500 ms) red as before.
+const (
+	ssePinPoll       = 100 * time.Millisecond
+	ssePinStall      = 750 * time.Millisecond // 7.5 polls of the pin's cadence: the marker's landing sits inside the 2 s bound with room for a loaded pipeline
+	ssePinPollsBound = 20                     // 2 s
+)
+
+// sseSeedEventType is the outbox event every seeded row carries; the
+// marker's DATA frame carries it as its type.
+const sseSeedEventType = "testrun.finished"
+
+// sseSeedRow is one outbox row the body seeds: its run and its project.
+type sseSeedRow struct{ run, project string }
+
+// sseCast is one SSE cast the marker body runs over: the env builder,
+// given the cadence it states (c.SSEPollInterval), returning the env, the
+// stream's token and its topics; the awaited marker run; the runs that
+// must never reach the wire; and the seed rows in their order — the
+// forbidden runs' rows FIRST, the marker's LAST.
+type sseCast struct {
+	name      string // the surface a leak is named through
+	what      string // the marker fact, as the wait's clause names it
+	env       func(t *testing.T, poll time.Duration) (e *authEnv, token, topics string)
+	marker    string
+	forbidden []string
+	rows      []sseSeedRow
+}
+
+// sseMarkerBody is THE body both SSE tests run (the proposal's rulings 1
+// and 4; design §1.1 and §1.4), in a fixed order: (i) the connect
+// (openVisSSE — its gate's reads and the topic expansion need the pool),
+// (ii) the read pool's every connection pinned, when the body is stalled
+// — BEFORE the seed: every earlier query's snapshot then predates the
+// seed and every later one queues behind the pins, so no tick can read
+// the marker before the release, on any run; (iii) the seed — the rows
+// minted by ONE ids.EventSequencer in the cast's order, the forbidden
+// runs first, the marker LAST with the greatest id, the precondition
+// asserting that order before anything is waited on; (iv) the stall,
+// timed FROM THE SEED (the timer armed as the seed's last write
+// returns); (v) the wait — the one helper, its bound derived from the
+// poll by type (poll × polls), every consumed line judged as it is
+// consumed.
+//
+// TWO FAULTS, never one: `frame leaked …` is the gate's verdict (the
+// product's law); the helper's `wait: … not met within …` is the
+// transport's liveness, and on the limit the predicate first dumps the
+// transport's state (the outbox rows, the stream open or ended, the lines
+// seen, the read pool) so the marker never written, a dead stream and a
+// stalled pipeline read apart.
+func sseMarkerBody(t *testing.T, cast sseCast, poll time.Duration, polls int, stall time.Duration) {
+	t.Helper()
+	e, token, topics := cast.env(t, poll)
+	conn := openVisSSE(t, e, token, topics) // (i) the connect
 	defer conn.close()
 
-	// Frames: alpha's web run (member, inside the boundary) arrives;
-	// alpha's api run (outside dev.web's alpha boundary) never does;
-	// gamma's run (not a member) never does.
-	ctx := context.Background()
-	seedFrame := func(run, project string) string {
-		id := ids.New()
-		if _, err := e.dbh.Write.ExecContext(ctx, e.dbh.Rebind(
-			`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
-			 VALUES (?, 'testrun.finished', ?, ?, 'system', '{}', ?)`), id, project, run, time.Now().UnixMilli()); err != nil {
-			t.Fatal(err)
-		}
-		return id
+	// (ii) the pins, BEFORE the seed — outside the wait's clock.
+	pinnedAfter := time.Duration(0)
+	var release func()
+	if stall > 0 {
+		p0 := time.Now()
+		release = pinReadPool(t, e)
+		pinnedAfter = time.Since(p0)
 	}
-	seedFrame("av-api", "alpha")
-	seedFrame("gv-1", "gamma")
-	seedFrame("av-web", "alpha")
 
-	conn.waitFor(t, 5*time.Second, func(line string) bool {
-		return strings.Contains(line, "av-web")
-	})
-	time.Sleep(700 * time.Millisecond)
-	for {
-		select {
-		case line := <-r_lines(conn):
-			if strings.Contains(line, "av-api") || strings.Contains(line, "gv-1") {
-				t.Fatalf("frame leaked through the virtual fan: %s", line)
-			}
-		default:
-			return
+	// (iii) the seed: ONE sequencer, the cast's order.
+	seq := ids.NewEventSequencer()
+	seeded := make([]string, 0, len(cast.rows))
+	for _, r := range cast.rows {
+		id := seq.Next()
+		if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
+			`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
+			 VALUES (?, ?, ?, ?, 'system', '{}', ?)`), id, sseSeedEventType, r.project, r.run, time.Now().UnixMilli()); err != nil {
+			t.Fatalf("seed %s: %v", r.run, err)
+		}
+		seeded = append(seeded, id)
+	}
+	// The precondition: the MARKER's row — found by its run, never by its
+	// position — sorts after every forbidden row; its arrival would prove
+	// nothing about rows that follow it. Checked before the wait and
+	// before the stall is armed: a reordered seed (or random ids) reds
+	// HERE, naming the order, never a frame.
+	markerID, forbiddenIDs := "", []string{}
+	for i, r := range cast.rows {
+		if r.run == cast.marker {
+			markerID = seeded[i]
+		} else {
+			forbiddenIDs = append(forbiddenIDs, seeded[i])
 		}
 	}
+	for _, f := range forbiddenIDs {
+		if markerID <= f {
+			t.Fatalf("precondition: the marker %s (%s) must sort after every forbidden row (%v)", cast.marker, markerID, forbiddenIDs)
+		}
+	}
+	seededAt := time.Now() // the stall's clock: the seed's last write has returned
+
+	// (iv) the stall, timed from the seed; the timer stopped and the
+	// release idempotent; a cleanup releases on a red too, so the env's
+	// Close never waits on a pin.
+	var timer *time.Timer
+	if stall > 0 {
+		timer = time.AfterFunc(stall, release)
+	}
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+		if release != nil {
+			release()
+		}
+	}()
+
+	// (v) the wait.
+	isMarker := func(line string) bool {
+		return strings.Contains(line, `"testrun":"`+cast.marker+`"`) && strings.Contains(line, sseSeedEventType)
+	}
+	forbiddenOn := func(line string) string {
+		for _, f := range cast.forbidden {
+			if strings.Contains(line, f) {
+				return f
+			}
+		}
+		return ""
+	}
+	limit := poll * time.Duration(polls)
+	what := cast.what
+	if stall > 0 {
+		what += " under a stalled poll"
+	}
+	var seen []string
+	leak, sawMarker := "", false
+	wait.For(t, wait.Bound{What: what, Quiet: poll, Multiple: polls}, func() bool {
+		for {
+			select {
+			case line := <-conn.lines:
+				seen = append(seen, line)
+				if f := forbiddenOn(line); f != "" {
+					leak = f + " on the wire: " + line
+					return true
+				}
+				if isMarker(line) {
+					sawMarker = true
+					return true
+				}
+			default:
+				// The helper calls the predicate once more exactly on the
+				// limit: the transport's state is dumped before its line.
+				if time.Since(seededAt) >= limit {
+					dumpSSETransport(t, e, conn, seen)
+				}
+				return false
+			}
+		}
+	})
+	delivered := time.Since(seededAt)
+	if leak != "" {
+		t.Fatalf("frame leaked through %s: %s", cast.name, leak)
+	}
+	if !sawMarker {
+		t.Fatal("the wait returned without the marker")
+	}
+	if stall > 0 {
+		t.Logf("%s: the marker %s delivered %v after the seed (the bound %v = quiet %v x %d); the pins landed %v before the seed; %d lines seen, none naming a forbidden run",
+			cast.name, cast.marker, delivered.Round(time.Millisecond), limit, poll, polls, pinnedAfter.Round(time.Millisecond), len(seen))
+		return
+	}
+	t.Logf("%s: the marker %s delivered %v after the seed (the bound %v = quiet %v x %d); %d lines seen, none naming a forbidden run",
+		cast.name, cast.marker, delivered.Round(time.Millisecond), limit, poll, polls, len(seen))
+}
+
+// dumpSSETransport logs the transport's state on the wait's limit: the
+// outbox rows by id and run, read on the WRITE pool (the pins never touch
+// it: the marker's presence proves the test's own write landed), the
+// stream open with its reader alive or ended, the lines seen since the
+// connect, and the read pool's stats (the tail's query queued behind the
+// pins reads as InUse at the pool's maximum with a WaitCount). Three
+// signatures are told apart: the marker never written (absent from the
+// rows), the stream dead (`ended`), the pipeline stalled (both well,
+// nothing delivered).
+func dumpSSETransport(t *testing.T, e *authEnv, conn *sseReader, seen []string) {
+	t.Helper()
+	rows, err := outboxRows(e)
+	state := "open (reader alive)"
+	select {
+	case <-conn.closed:
+		state = "ended"
+	default:
+	}
+	stats := e.dbh.Read.Stats()
+	t.Logf("the transport at the limit: the stream is %s; outbox=%v (err=%v); lines seen=%d %q; read pool InUse=%d WaitCount=%d MaxOpen=%d",
+		state, rows, err, len(seen), seen, stats.InUse, stats.WaitCount, stats.MaxOpenConnections)
+}
+
+// outboxRows reads the outbox's ids and runs in id order, on the write pool.
+func outboxRows(e *authEnv) ([]string, error) {
+	rs, err := e.dbh.Write.QueryContext(context.Background(), e.dbh.Rebind(
+		`SELECT id || ':' || testrun_id FROM event_outbox ORDER BY id`))
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	var rows []string
+	for rs.Next() {
+		var s string
+		if err := rs.Scan(&s); err != nil {
+			return nil, err
+		}
+		rows = append(rows, s)
+	}
+	return rows, rs.Err()
+}
+
+// pinReadPool pins every connection the read pool allows —
+// Stats().MaxOpenConnections, read at run time, never a typed 8 — with
+// one goroutine per pin, so every pin is QUEUED before any later reader
+// can take a connection the server's in-flight reads return (database/sql
+// serves its waiters before the free list). The pins land once those
+// reads return: measured 199–224 ms under -race (the spec pass's fix
+// round, both casts). The returned func releases them, idempotently, and
+// a cleanup does too: on a red the pins still queued return with their
+// context instead of landing late.
+func pinReadPool(t *testing.T, e *authEnv) (release func()) {
+	t.Helper()
+	n := e.dbh.Read.Stats().MaxOpenConnections
+	ctx, cancel := context.WithCancel(context.Background())
+	conns := make(chan *sql.Conn, n)
+	errs := make(chan error, n)
+	var wg sync.WaitGroup
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c, err := e.dbh.Read.Conn(ctx)
+			if err != nil {
+				errs <- err
+				return
+			}
+			conns <- c
+		}()
+	}
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	var once sync.Once
+	release = func() {
+		once.Do(func() {
+			cancel()
+			<-done // bounded: every pin goroutine has landed or returns with its context
+			for {
+				select {
+				case c := <-conns:
+					_ = c.Close()
+				default:
+					return
+				}
+			}
+		})
+	}
+	t.Cleanup(release)
+	// A bounded wait on the FACT (every pin held), through the one helper.
+	// quiet box: 292–393 ms under -race with the three SSE tests in
+	// parallel (this lane's record, 2026-12-20: 10-item1-cure-x3.log,
+	// 15-item1-cure-final-x3.log); 199–224 ms alone (the spec pass's fix
+	// round). The connect's own in-flight reads return first.
+	wait.For(t, wait.Bound{What: "the read pool's every connection is pinned", Quiet: 400 * time.Millisecond, Multiple: 15}, func() bool {
+		return len(conns) == n || len(errs) > 0
+	})
+	select {
+	case err := <-errs:
+		t.Fatalf("pin a read connection: %v", err)
+	default:
+	}
+	return release
+}
+
+// sseVirtualCast is the virtual fan's cast of the SSE marker body:
+// dev.web's stream on project.<vp> (expanded to alpha/beta at
+// subscribe), alpha's api run and gamma's run seeded first as the
+// forbidden rows, alpha's web run LAST as the awaited marker. The
+// cadence is the caller's, stated by the env through vtEnvWith.
+var sseVirtualCast = sseCast{
+	name: "the virtual fan",
+	what: "the marker frame av-web reaches project.<vp> on the virtual fan",
+	env: func(t *testing.T, poll time.Duration) (*authEnv, string, string) {
+		e, vp, _, web, _, _, _ := vtEnvWith(t, func(c *config.Config) { c.SSEPollInterval = poll })
+		return e, web, "project." + vp
+	},
+	marker:    "av-web",
+	forbidden: []string{"av-api", "gv-1"},
+	rows: []sseSeedRow{
+		{run: "av-api", project: "alpha"}, // member run, outside dev.web's alpha boundary: the gate denies it
+		{run: "gv-1", project: "gamma"},   // not a member: no expanded topic matches, never enqueued
+		{run: "av-web", project: "alpha"}, // member, inside the boundary: THE MARKER, last
+	},
+}
+
+// TestVirtualSSEIT: project.<vp> fans over the effective member topics;
+// the frame gate then applies each member's boundary per frame — alpha's
+// web run (a member, inside dev.web's boundary) reaches the wire, alpha's
+// api run (outside the boundary) never does, gamma's run (not a member)
+// never does. The awaited frame is the LAST-seeded row (the marker), so
+// its arrival is the fact that the forbidden rows were already broadcast
+// and judged (fix-test-mechanics-batch-11, item 1: no sleep, no drain,
+// every consumed line judged).
+func TestVirtualSSEIT(t *testing.T) {
+	t.Parallel()
+	sseMarkerBody(t, sseVirtualCast, sseProductPoll, ssePollsBound, 0)
+}
+
+// TestVirtualSSEITUnderStalledPoll is THE PIN over the one body, on the
+// virtual cast (the richer path — the topic expansion AND the per-frame
+// gate — proves the construction once for both tests; a second standing
+// pin over the visibility cast would double the pin's ≈1.3 s on every CI
+// run for the same law): the read pool's every connection is pinned
+// AFTER the connect and BEFORE the seed, the stall is timed from the
+// seed, and the marker is delivered at the stall plus one poll inside the
+// declared bound — green — while the bound shortened below the stall reds
+// on every run (the mutant M1-a: `not met within the 500ms bound`, the
+// dump before it naming the tail's query queued behind the pins). The
+// standing tests' own 20 s bound is not stalled in the tree (a 19.5 s
+// hold per CI run would cost the heavy package that time for a fact the
+// pin proves at its own scale: the same helper, the same body, the same
+// law). The record line's margin<10x marker is EXPECTED here (≈2.5x: the
+// bound is the stall's own scale).
+func TestVirtualSSEITUnderStalledPoll(t *testing.T) {
+	t.Parallel()
+	sseMarkerBody(t, sseVirtualCast, ssePinPoll, ssePinPollsBound, ssePinStall)
 }
 
 // TestVirtualCoverageIT: the partial-visibility audit — effective

@@ -112,7 +112,7 @@ sibling's square be eaten. A fine pointer must read the same boxes and no
 It serves `build/` on a free loopback port of its own and exits 1 naming
 the page, the width, the button and the measured hit area; 2 is a harness
 fault (no or stale build, a false tier or root, a page without a rendered
-button). The docs workflow runs it right after the mobile check. By hand:
+button, a page that never signals hydration, a scroller's edge over a square). The docs workflow runs it right after the mobile check. By hand:
 `just docs hit-check --pages /,/quick-start/`, `--base <url>`, `--json
 <file>` for the manifest (through `./devtool`: `--json` is its own, and the check's own flags are refused — pass them through `just`). The
 law lives in `src/css/custom.css` ("the Copy buttons' floor") and the
