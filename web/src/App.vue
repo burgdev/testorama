@@ -758,12 +758,21 @@ watch(
 function onUnauthorized() {
   // the credential died (revoked session/key): the identity door is the
   // honest destination — it re-probes and offers sign-in; ?next= returns
-  if (route.name !== 'login') {
+  // THE ADDRESS, never the current route (fix-login-door-next-lost): on
+  // a hard load `route` is the router's START location until the first
+  // navigation settles — after the route chunk's import — and the shell's
+  // own probes answer inside that window; the router's history holds the
+  // address the browser was given before the router has a route. Resolved
+  // synchronously (resolve loads no component): the bounce never waits
+  // for a chunk the reader will not see, and the door's own address is
+  // never bounced. Not cached: every 401 reads where the reader is THEN
+  const where = router.resolve(router.options.history.location)
+  if (where.name !== 'login') {
     // safeNext (add-security-gates §web-hardening "No open redirects",
     // task 8.3): only a same-origin path rides in ?next= — a hostile
     // fullPath (`//host`, `/\host`) carries NO next and the consumer
     // falls back to its landing default instead of an off-origin ride
-    const next = route.fullPath !== '/' ? safeNext(route.fullPath) : undefined
+    const next = where.fullPath !== '/' ? safeNext(where.fullPath) : undefined
     router.push({ name: 'login', query: next ? { next } : {} })
   }
 }
