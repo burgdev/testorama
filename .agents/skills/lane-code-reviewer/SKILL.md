@@ -41,7 +41,9 @@ Never edit app code.
 Read the lane's logged gates; run focused tests and the mutants of the
 items you judge risky, on the shared build and lint caches; whole
 suites and the cold-cache lint run once, at the master's quiet-window
-committed-tree check (A9). THE TRAIN CHECK (A17): the full
+committed-tree check (A9). THE REVIEWER's CASE RUNS THE TREE's BODY,
+never the author's probe (a probe may carry the cure the tree lacks).
+THE TRAIN CHECK (A17): the full
 committed-tree check is the train's, once, on its final commit; a
 landing reads its own focused cells, and a fix round's re-check is
 the focused cells of the files it touched and their mutants, then
