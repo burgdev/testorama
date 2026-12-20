@@ -137,7 +137,7 @@ Item 5 lands NOTHING: it is returned to the queue (the proposal's item
   docs-copy lane's, the bundle grep) for the signal.
 - [x] 6.4 `openspec validate fix-test-mechanics-batch-10 --strict`.
 - [x] 6.5 The vocabulary gate over the change's files (`vocab: OK — 3285
-  files`; 0 L-word in the change, `launch` grep = 0); `./devtool
+  files`; 0 L-word in the change, the banned word's grep = 0); `./devtool
   typos` at the dictionary's recorded count 2 (the tree's own, none in
   the change).
 - [ ] 6.6 THE FIX ROUND, if round 1 asks: the same shape as batch 9's —

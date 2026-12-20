@@ -523,7 +523,7 @@ The focused cells under `-race`: `internal/mcp` (the new pin, both
 writes' poles, and the standing detached-write pins), the web unit cell
 by the recipe's own line (`storageView.spec.ts`, green at the simulated
 23:59 and 00:01); every mutant red at its pin, recorded (M1-a, M1-b,
-M2-a, M2-b, M3-a, M4-a, M4-b; M2-c's rate recorded as the standing
+M2-a, M2-b, M3-a, M4-a; M2-c's rate recorded as the standing
 defect's); the docs-hit-check's own demonstration runs (the 15 px
 default-root context; the never-signalling page; the two-commit page)
 recorded; `dev lint` once at the end; `./devtool typos`; the vocabulary
