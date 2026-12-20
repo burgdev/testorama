@@ -14,7 +14,7 @@ is never a fixture in this change):
 P2 is "next releases", behind the alpha.3 P0 and P1. A FEATURE on the
 server and the web; one small client capture rides along (design §5,
 §11). The owner enters the first project's address by hand, once
-(design §4.4): the address is the owner's example, not a fixture.
+(task 9.1's guide): the address is the owner's example, not a fixture.
 
 ## The reading (today, made ours; design §1)
 
@@ -55,19 +55,22 @@ server and the web; one small client capture rides along (design §5,
 - **THE PAIR ON THE PROJECT ROW.** A project carries at most one
   repository: a normalized web address and a provider (`gitlab` |
   `github`), two columns on `projects` by one new portable migration
-  (`00065`), set together or empty together, read wherever the project
-  row is read. Never a settings-KV key, never a template: the
+  (`00065`), set together or empty together, read on the project read
+  (the listing's rows unchanged). Never a settings-KV key, never a template: the
   repository is the project's identity, as item 9's `projects.yaml`
   already names it beside id, name and description (design §2).
 - **THE ADDRESS LAW.** Normalized (trimmed, one trailing `/` and one
   trailing `.git` dropped, scheme and host folded, the parsed URL
-  re-serialized so a quote is stored percent-encoded) and refused by
-  name, each form its own `400 bad-repo` message: half a pair, no
-  scheme, the git remote forms, any scheme but http/https, no host, a
-  user name or password, a query, a fragment, no repository path, a
-  bad path segment, whitespace or a control character, over 2048
-  characters, a provider outside the two, a provider that contradicts
-  `github.com` or `gitlab.com` (design §3).
+  re-serialized so a quote in the PATH is stored percent-encoded) and
+  refused by name, each form its own `400 bad-repo` message: half a
+  pair, no scheme, the git remote forms, any scheme but http/https, no
+  host, a host outside the host-name grammar (a quote, an angle bracket,
+  an apostrophe, a unicode name: `R4b`), a user name or password, a
+  query (the bare `?` too), a fragment, no repository path, a bad path
+  segment, whitespace or a control character, over 2048 characters, a
+  provider outside the two, a provider that contradicts `github.com` or
+  `gitlab.com` judged by the host's NAME without its port or a trailing
+  dot (design §3; the probe: `80-url-probe.log`).
 - **ONE WRITE PLANE.** `PUT` and `DELETE /api/v1/projects/{project}/repo`
   on the project plane, `project-settings:write` (a project maintainer
   and above, the org maintainer, the owner, the operator token; never a
@@ -93,7 +96,8 @@ server and the web; one small client capture rides along (design §5,
   head gains the commit chip, and the build chip and it ride the one
   fact line as rich items of `TorMetaLine`; the Links section prints
   the server's label (design §6). A UI REVIEW IS OWED (A18): the
-  evidence pair by one recipe, before and after, at 390 and 1440, light
+  evidence pair by ONE COMMITTED recipe (A18: each side's commit and
+  every shot's sha256 logged), before and after, at 390 and 1440, light
   and dark (design §8).
 - **THE CLIENT CAPTURE.** `internal/vcs` also writes `git.merge_request`
   (`CI_MERGE_REQUEST_IID`; GitHub Actions' `refs/pull/<n>/merge`), so

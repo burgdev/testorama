@@ -29,9 +29,13 @@ link still wins — the URL's selection law).
 
 The report's left-pane head SHALL show the run's commit as a chip in
 the fact line when, and only when, the test run detail's `links` carry
-the `commit` link the project's repository built: the value's first
+the `commit` link the project's repository built WITH its `value` (a
+deployment template of that name wins the link and carries none: then
+no chip, its link stays in the Links section): the value's first
 seven characters in mono, an external link bound through the safe-href
-helper, its `title` naming the whole value and the repository's host.
+helper under the build chip's rule, its accessible name `Commit
+<value>` (a bare hash is no accessible name), its `title` naming the
+whole value and the repository's host.
 A detail without a `commit` link SHALL show no chip (a sha without a
 destination is a property row on the Meta tab, never a head fact), and
 a link whose URL fails the helper SHALL render no anchor. The chip and
@@ -41,10 +45,10 @@ so the primitive's separator law stands between them and the facts.
 
 #### Scenario: The chip is the commit link
 - **WHEN** the detail carries `links: [{name: "commit", url: "https://git.example.com/team/tool/-/commit/7edf5920", value: "7edf5920", ...}]`
-- **THEN** the fact line renders one anchor whose text is `7edf5920`'s first seven characters, whose `href` is the URL, and whose `title` names the whole value
+- **THEN** the fact line renders one anchor whose text is `7edf5920`'s first seven characters, whose `href` is the URL, whose accessible name is `Commit 7edf5920`, and whose `title` names the whole value
 
 #### Scenario: No link, no chip
-- **WHEN** the detail carries no `commit` link, or one whose URL fails the safe-href helper
+- **WHEN** the detail carries no `commit` link, a `commit` link without a `value` (a deployment template's), or one whose URL fails the safe-href helper
 - **THEN** no chip renders, whatever the run's properties carry
 
 #### Scenario: One fact line, one separator law

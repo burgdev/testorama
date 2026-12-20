@@ -71,7 +71,8 @@ logs dir is their proof.
   maintainer, owner reach the handler); `sweepBodies` gains the PUT's
   body (`it_security_sweep_internal_test.go`); M9 red.
 - [ ] 3.2 `internal/server/routes_repo.go` (new): `handleRepoSet`
-  (decode, R0, `ParseRepoAddress`, the real-project check through
+  (decode under the house `http.MaxBytesReader` cap, as `handleVarsSet`
+  does, R0, `ParseRepoAddress`, the real-project check through
   `GetProject`'s law, `SetProjectRepo` through `dbqueries.Rebind`,
   `200 {data: {url, provider}}`; the stored value answers 200 and
   writes nothing) and `handleRepoClear` (`204`; an audit row only when
@@ -105,8 +106,9 @@ logs dir is their proof.
 - [ ] 5.1 `internal/vcs/vcs.go`: `Context.MergeRequest`, read by the
   GitLab and GitHub Actions providers (`CI_MERGE_REQUEST_IID`;
   `GITHUB_REF` of the form `refs/pull/<digits>/merge`), the digits
-  alone; `Context.Properties` writes `git.merge_request` when
-  non-empty; `ValidRefName` exported for `internal/repo`.
+  alone, ASCII (`links.issueNumber`'s law); `Context.Properties` writes
+  `git.merge_request` when non-empty; `Context.String()` narrates it
+  (`merge_request=…`); `ValidRefName` exported for `internal/repo`.
   EVIDENCE: `internal/vcs/vcs_test.go`: P13; M13a, M13b red.
   `docs-site/docs/send-results/ci.md`: the git-context paragraph names
   `git.merge_request`.
@@ -142,11 +144,13 @@ logs dir is their proof.
   characters, binds `safeHref`, carries the `title` of design §6.2; no
   link, no chip; the build chip's inert span stays.
   EVIDENCE: `web/tests/testRunReport.spec.ts`: W5, W6; the build chip's
-  standing cells re-homed into the line; W5a to W5c, W6a red.
+  standing cells re-homed into the line; the chip's accessible name
+  `Commit <value>` and the build chip's rule; W5a to W5e, W6a red.
 - [ ] 7.2 The Links section prints `l.label` (the anchor and the inert
   span); the key stays `run-meta-links`.
-  EVIDENCE: W7; `web/tests/security/security.e2e.ts` green with its
-  mocks corrected to the server's key (`label`); W7a red.
+  EVIDENCE: W7; `web/tests/security/security.e2e.ts` green with
+  `web/tests/security/probe-init.js`'s mocks corrected to the server's
+  key (`label`); W7a red.
 - [ ] 7.3 The standing web laws with the new and edited files:
   `dev web test` (the whole gate), then `bash scripts/token-lint.sh`,
   and the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
@@ -160,11 +164,16 @@ logs dir is their proof.
 
 - [ ] 8.1 `scripts/screenshot-sweep.mjs`: the settings materializer
   gains `settings-project-links`.
-- [ ] 8.2 `~/.tmp-ci/git-link-logs/evidence-pair.sh <before|after>
-  <clone> <port>`: the recipe of design §8, run for both sides (the
-  before: a second clone at `main`; ports in the band), both cells.
-  EVIDENCE: the two manifests under `.review/screens/git-link-*-{settings-project-links,report}/`
-  and the eight pairs; E1.
+- [ ] 8.2 `scripts/git-link-evidence-pair.sh <before|after> <clone>
+  <port>` (new, COMMITTED: A18's one recipe; never a file under the
+  logs): design §8's steps for both sides (the before: a second clone
+  at `main` `7edf5920`; ports in the band); each side's log names its
+  commit (`git rev-parse HEAD`) and every shot's sha256; the uploaded
+  run carries `build.order` and `build.url` beside the three `git.*`
+  (both chips ride the line); the `report` cell's path is asserted to
+  carry the uploaded run's id.
+  EVIDENCE: the two manifests under `.review/screens/git-link-*-{settings-project-links,report}/`,
+  the eight pairs, each side's `commit` and `sha256sum` lines; E1.
 
 ## 9. Docs and the handoff
 
@@ -173,7 +182,13 @@ logs dir is their proof.
   admin API call); `docs-site/docs/guides/issue-trackers.md`: the
   run-links section names the project setting as the no-template path
   for commit, branch and merge request, templates staying for the
-  rest. No em dash in the added copy; the vocabulary gate green.
+  rest, and the sentence for a client older than this change (it writes
+  no `git.merge_request`: `git.merge_request={CI_MERGE_REQUEST_IID}`
+  in the env file gives the third link until the client is upgraded);
+  `projects-settings.md` carries the by-hand entry of the first project
+  (Settings, Links, project scope; or the admin API call; every test run
+  of the project links from then on, old runs included).
+  No em dash in the added copy; the vocabulary gate green.
 - [ ] 9.2 The handoff names the web surfaces (Settings at the project
   scope's Links topic; the report head; the Meta tab's Links section)
   for the master's committed-tree check, the files-touched list
