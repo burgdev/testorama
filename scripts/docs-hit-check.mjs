@@ -281,13 +281,18 @@ const BUTTONS = (sel) => [...document.querySelectorAll(sel)].map((b, i) => ({ in
  * completeness a fact rather than a timing; a page that never signals is a harness
  * fault (exit 2), never a partially-judged list. The two-read stability loop below
  * stays as the belt (a cheap second guard against a late DOM settle inside the
- * hydrated page — a font, a lazy group) and is never the gate. */
+ * hydrated page — a font, a lazy group) and is never the gate. A page that never
+ * signalled returns the SENTINEL (`null`, fix-test-mechanics-batch-11, item 3): the
+ * list was NOT read, and both judges return on it before the vacuous-pass fault —
+ * one fault per load, the settle's own line naming the leg, the selector and the
+ * bound; a page that signalled and holds no rendered button keeps that fault (that
+ * list WAS read). */
 async function settle(page, sel, load) {
   try {
     await page.waitForSelector('html[data-has-hydrated="true"]', { timeout: HYDRATION_SIGNAL_TIMEOUT })
   } catch {
     fault(`${where(load)}: the page never signalled hydration (no data-has-hydrated="true" on the html element within ${HYDRATION_SIGNAL_TIMEOUT} ms) — the button list is not read on an unhydrated page`)
-    return []
+    return null // the sentinel: the list was NOT read
   }
   let prev = null
   for (let i = 0; i < 24; i++) {
@@ -406,6 +411,7 @@ async function judgeCoarse(page, load, sel) {
     return { env, rows: [] }
   }
   const all = await settle(page, sel, load)
+  if (all === null) return { env, rows: [] } // the sentinel: the settle already faulted, naming the leg — the list was not read
   const rendered = all.filter((b) => b.rendered)
   if (!rendered.length) {
     fault(`${where(load)}: no rendered button for ${sel} — the page has nothing to judge (no vacuous pass)`)
@@ -487,6 +493,7 @@ async function judgeFine(page, load, sel, coarseRows) {
     return { env, rows: [] }
   }
   const all = await settle(page, sel, load)
+  if (all === null) return { env, rows: [] } // the sentinel: the settle already faulted, naming the leg — the list was not read
   const rendered = all.filter((b) => b.rendered)
   if (!rendered.length) {
     fault(`${where(load)}: no rendered button for ${sel} — the page has nothing to judge (no vacuous pass)`)
@@ -551,12 +558,29 @@ async function main() {
   // the fault: the list's completeness is a fact (the runtime's own signal),
   // never a timing. A re-anchored settle updates this read in the same
   // change — a record of the order, never a ban on rewriting settle.
+  //
+  // THE NEEDLE IS THE AWAITED STATEMENT AT A LINE'S START
+  // (fix-test-mechanics-batch-11, item 3): `search` with the m flag returns
+  // the match's index or -1, so the order comparison below is unchanged —
+  // and the anchor closes what the call's text alone let through: a wait
+  // written WITHOUT its `await` (a floating promise: the read passed and
+  // the gate was silently absent — the run then died on the rejection when
+  // the page closed), and a COMMENT inside the settle carrying the call's
+  // text while the call itself is un-awaited (`//` is not whitespace, so
+  // the line does not begin with `await`; the one-token needle passed it).
+  // What still refuses, loudly, with the P4-b line: the wait moved after
+  // the first read, and a reformat that splits the statement (`await page`
+  // then `.waitForSelector` on the next line) — the re-anchor note stands:
+  // a rewrite updates the needle in the same change. The plainer pins are
+  // refused with their reasons: the script importable behind a main guard
+  // would turn the deploy gate into a silent no-op on a wrong guard, and a
+  // standing two-commit rig leg is its own change.
   const self = readFileSync(fileURLToPath(import.meta.url), 'utf8')
   {
     const bodyStart = self.indexOf('async function settle(')
     const bodyEnd = self.indexOf('\n}', bodyStart)
     const settleBody = bodyStart >= 0 && bodyEnd > bodyStart ? self.slice(bodyStart, bodyEnd) : ''
-    const wait = settleBody.indexOf("waitForSelector('html[data-has-hydrated=\"true\"]'")
+    const wait = settleBody.search(/^\s*await page\.waitForSelector\('html\[data-has-hydrated="true"\]'/m)
     const firstRead = settleBody.indexOf('BUTTONS')
     if (!settleBody || wait < 0 || firstRead < 0 || wait > firstRead) {
       console.error('docs-hit-check: the settle no longer waits the hydration signal (data-has-hydrated="true") before its first BUTTONS read — the list\'s completeness is a fact, never a timing (fix-test-mechanics-batch-10, P4-b); restore the wait or update the pin in the same change')

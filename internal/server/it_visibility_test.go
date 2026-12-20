@@ -77,6 +77,15 @@ type itVisActor struct {
 // maintainer, and an ordinary read key (no boundary by design).
 func itVisEnv(t *testing.T) (e *authEnv, bounded, both, userPred, maint itVisActor) {
 	t.Helper()
+	return itVisEnvWith(t, nil)
+}
+
+// itVisEnvWith is itVisEnv with the caller's config opts applied on top
+// of the API-role boot (the SSE marker body states its poll cadence
+// through it — fix-test-mechanics-batch-11, item 1); the standing helper
+// delegates here, so its other callers change nothing.
+func itVisEnvWith(t *testing.T, opts func(*config.Config)) (e *authEnv, bounded, both, userPred, maint itVisActor) {
+	t.Helper()
 	// API-role boot (add-straggler-fixes fix round): the default role set
 	// starts the job registry, whose quota job carries RunOnStart — a
 	// boot pass ~15 s in runs the pre-quota RETENTION SWEEP in-process
@@ -86,7 +95,12 @@ func itVisEnv(t *testing.T) (e *authEnv, bounded, both, userPred, maint itVisAct
 	// (4/5 repro). This family exercises the HTTP read plane only — an
 	// api-role process runs no maintenance jobs by construction
 	// (config.RunsJobs), so no background writer can race the assertions.
-	e = newAuthEnv(t, func(c *config.Config) { c.Roles = config.RoleAPI })
+	e = newAuthEnv(t, func(c *config.Config) {
+		c.Roles = config.RoleAPI
+		if opts != nil {
+			opts(c)
+		}
+	})
 	seedProj(t, e.dbh, "alpha")
 	itVisRun(t, e, "run-im910", "im910", "finished")
 	itVisRun(t, e, "run-im910-live", "im910", "live")
@@ -545,66 +559,37 @@ func (r *sseReader) close() {
 	r.once.Do(func() { _ = r.resp.Body.Close() }) // the stream was read to its lines or abandoned on the deadline: the close's error has no meaning
 }
 
-// waitFor reads lines until fn matches one (or times out).
-func (r *sseReader) waitFor(t *testing.T, d time.Duration, fn func(line string) bool) string {
-	t.Helper()
-	deadline := time.After(d)
-	for {
-		select {
-		case line := <-r.lines:
-			if fn(line) {
-				return line
-			}
-		case <-deadline:
-			r.close()
-			t.Fatal("sse frame timeout")
-			return ""
-		}
-	}
+// sseVisibilityCast is the visibility boundary's cast of the SSE marker
+// body (sseMarkerBody, it_virtual_test.go — fix-test-mechanics-batch-11,
+// item 1's second file): dev.im910's stream on project.alpha, the
+// invisible run's row seeded FIRST, the visible run's LAST as the
+// awaited marker. The cadence is the caller's, stated by the env through
+// itVisEnvWith.
+var sseVisibilityCast = sseCast{
+	name: "the visibility boundary",
+	what: "the marker frame run-im910 reaches project.alpha",
+	env: func(t *testing.T, poll time.Duration) (*authEnv, string, string) {
+		e, bounded, _, _, _ := itVisEnvWith(t, func(c *config.Config) { c.SSEPollInterval = poll })
+		return e, bounded.token, "project.alpha"
+	},
+	marker:    "run-im910",
+	forbidden: []string{"run-elara"},
+	rows:      []sseSeedRow{{run: "run-elara", project: "alpha"}, {run: "run-im910", project: "alpha"}},
 }
 
+// TestVisibilitySSEIT: the standing filter is enforced at the SSE frame
+// boundary — the visible run's frame reaches dev.im910's stream and the
+// invisible run's never does. The awaited frame is the LAST-seeded row
+// (the marker), so its arrival is the fact that the invisible row was
+// already broadcast and judged by the gate; every line the wait consumes
+// is checked for the invisible run (fix-test-mechanics-batch-11, item 1:
+// the fixed sleep and the post-marker drain are gone, and with them the
+// reader helper that swallowed a forbidden frame arriving before the
+// awaited one).
 func TestVisibilitySSEIT(t *testing.T) {
 	t.Parallel()
-	e, bounded, _, _, _ := itVisEnv(t)
-	conn := openVisSSE(t, e, bounded.token, "project.alpha")
-	defer conn.close()
-
-	// Two synthetic registry events: one about the visible run, one about
-	// the invisible one. Only the visible frame may reach the wire.
-	ctx := context.Background()
-	must := func(id, run string) {
-		if _, err := e.dbh.Write.ExecContext(ctx, e.dbh.Rebind(
-			`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
-			 VALUES (?, 'testrun.finished', 'alpha', ?, 'system', '{}', ?)`), id, run, time.Now().UnixMilli()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	visID, invisID := ids.New(), ids.New()
-	must(visID, "run-im910")
-	must(invisID, "run-elara")
-
-	conn.waitFor(t, 5*time.Second, func(line string) bool {
-		return strings.Contains(line, `"testrun":"run-im910"`) || strings.Contains(line, "run-im910")
-	})
-	// The invisible frame must NEVER arrive: give the tail a beat and
-	// assert the connection saw no run-elara frame (scan buffered lines
-	// non-blockingly).
-	time.Sleep(700 * time.Millisecond)
-	for {
-		select {
-		case line := <-r_lines(conn):
-			if strings.Contains(line, "run-elara") {
-				t.Fatalf("invisible frame reached the wire: %s", line)
-			}
-		default:
-			return // drained: no invisible frame
-		}
-	}
+	sseMarkerBody(t, sseVisibilityCast, sseProductPoll, ssePollsBound, 0)
 }
-
-// r_lines adapts the channel for the drain loop above (kept tiny for
-// readability).
-func r_lines(r *sseReader) <-chan string { return r.lines }
 
 func TestVisibilityReportViewerIT(t *testing.T) {
 	t.Parallel()
