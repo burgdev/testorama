@@ -15,7 +15,7 @@ env:
   TESTORAMA_API_URL: https://testorama.example.com
   TESTORAMA_PROJECT: acme
   TESTORAMA_TESTRUN_REF: tests#${{ github.run_number }}
-  TESTORAMA_TAG: v0.1.0-alpha.3   # the tag the client is downloaded from: pin it
+  TESTORAMA_TAG: v0.1.0-alpha.4   # the tag the client is downloaded from: pin it
 
 jobs:
   test:
@@ -27,7 +27,7 @@ jobs:
 
       - name: Upload test results
         if: always()   # a failing suite still uploads
-        uses: burgdev/testorama/.github/actions/upload@v0.1.0-alpha.3   # the tag: pin it
+        uses: burgdev/testorama/.github/actions/upload@v0.1.0-alpha.4   # the tag: pin it
         with:
           api-url: https://testorama.example.com
           project: acme

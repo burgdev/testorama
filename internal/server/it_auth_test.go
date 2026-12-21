@@ -96,6 +96,11 @@ type authEnv struct {
 	// cookieVal is the current __Host-session value for the secWithCookie
 	// helper (add-security-gates it_security_sessions_test.go).
 	cookieVal string
+	// bootDeclaredErr is the error the boot-time projects.yaml
+	// application answered (add-projects-as-config): non-nil = the boot
+	// would have aborted (serve.go returns it). nil = applied or nothing
+	// to apply.
+	bootDeclaredErr error
 }
 
 // call issues a request with an optional bearer token and returns status +

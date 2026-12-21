@@ -47,6 +47,13 @@ const (
 	// carries, so support can join a reader's report to the refusal).
 	// The target is method+path, query stripped, the deny-row law.
 	AuditViewerAuthRefuse = "viewer.auth.refuse"
+	// The declared-projects application's own rows (add-projects-as-config
+	// design §6): the update and the refusal name the declaration; a
+	// declared create and a declared move reuse the standing actions
+	// (project.create, space.project.assign/unassign) so one action keeps
+	// one meaning across every writer.
+	AuditProjectDeclareUpdate   = "project.declare.update"
+	AuditProjectDeclareRejected = "project.declare.rejected"
 )
 
 // auditBound caps the before/after snapshots (spec 08: bounded) — 4 KiB

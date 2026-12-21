@@ -17,7 +17,7 @@ run.
 Three things, once per project:
 
 1. **The client**, in one of three ways, all from one tag (today
-   `v0.1.0-alpha.3`, pinned once per recipe as `TESTORAMA_TAG`; every
+   `v0.1.0-alpha.4`, pinned once per recipe as `TESTORAMA_TAG`; every
    Testorama release — a prerelease included — publishes the uploader,
    the client archives and the images under its tag):
    - **The archive.** Every prerelease is a GitHub prerelease carrying the

@@ -171,6 +171,16 @@ func Serve(args []string) error {
 	})
 	defer closeServer(srv) // add-full-server-close R-F1: on EVERY exit path from here, the planes settle before d.Close
 
+	// The projects.yaml application (add-projects-as-config design §3):
+	// at boot, BEFORE the listener — fail-closed: a refusal aborts the
+	// boot (the instance never serves with a refused declaration file;
+	// the refusal's records — audit row, alarm, the standing
+	// projects_error — landed inside the application; this return is the
+	// process's exit).
+	if aerr := srv.ApplyDeclaredProjects(ctx); aerr != nil {
+		return aerr
+	}
+
 	// Self plane (spec 11): the OTel SDK boots only when TESTORAMA_OTEL
 	// points at a collector — off by default, no connection attempted.
 	// Bounded queues + drop-on-failure: observability never hurts uptime.
