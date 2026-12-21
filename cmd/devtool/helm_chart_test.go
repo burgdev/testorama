@@ -138,11 +138,11 @@ func TestHelmChartLetter(t *testing.T) {
 	// additions, nothing else — a Secret, a ConfigMap, a ServiceAccount
 	// or a CRD template reds here ──
 	allowedKinds := map[string]bool{
-		"Deployment":            true,
-		"Job":                   true,
-		"Service":               true,
-		"Ingress":               true,
-		"PodDisruptionBudget":   true,
+		"Deployment":          true,
+		"Job":                 true,
+		"Service":             true,
+		"Ingress":             true,
+		"PodDisruptionBudget": true,
 	}
 	kindRe := regexp.MustCompile(`(?m)^kind:\s*([A-Za-z]+)\s*$`)
 	kinds := map[string]bool{}
