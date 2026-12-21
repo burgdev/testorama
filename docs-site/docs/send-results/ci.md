@@ -17,7 +17,7 @@ run.
 Three things, once per project:
 
 1. **The client**, in one of three ways, all from one tag (today
-   `v0.1.0-alpha.3`, pinned once per recipe as `TESTORAMA_TAG`; every
+   `v0.1.0-alpha.4`, pinned once per recipe as `TESTORAMA_TAG`; every
    Testorama release — a prerelease included — publishes the uploader,
    the client archives and the images under its tag):
    - **The archive.** Every prerelease is a GitHub prerelease carrying the
@@ -123,13 +123,17 @@ is right for local runs and wrong for CI.
 ## Git context on every upload
 
 `testo upload` records the version-control context as run properties:
-`git.branch`, `git.tag`, `git.commit`. No
+`git.branch`, `git.tag`, `git.commit`, and on GitLab merge request
+pipelines also `git.merge_request` (from `CI_MERGE_REQUEST_IID`). No
 git binary is needed: the capture reads CI environment variables
 (GitHub Actions, GitLab CI, Jenkins, Woodpecker, Buildkite,
 CircleCI, Bitbucket, Azure, Drone are recognized) and falls back to
 reading `.git` directly (local runs from a checkout). Captured values
 win over the same keys in `environment.properties`; unrelated keys
-pass through. `--no-git-props` skips the capture entirely.
+pass through. `--no-git-props` skips the capture entirely. A client
+older than the merge-request capture writes no `git.merge_request`;
+`git.merge_request={CI_MERGE_REQUEST_IID}` in the env file gives the
+same property until the client is upgraded.
 
 `--milestone` / `--version` (or `TESTORAMA_MILESTONE` /
 `TESTORAMA_VERSION`) on `testo upload` set the `milestone` / `version`

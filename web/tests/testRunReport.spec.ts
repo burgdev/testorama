@@ -549,7 +549,7 @@ describe('the build chip (add-run-identity-labels fix round: build.url is INGEST
     expect(w.find('p.rp-meta a[href]').exists()).toBe(false)
     // the "build N" chip still reads — as a harmless span, no href (the "·" separator
     // is TorMetaLine's own since the head's sub row: it no longer rides the chip's text)
-    const chip = w.findAll('p.rp-meta > span').find((s) => s.text().includes('build 25'))
+    const chip = w.findAll('p.rp-meta span.rp-ref').find((s) => s.text().includes('build 25'))
     expect(chip).toBeTruthy()
     expect(chip!.text()).toBe('build 25')
     expect(chip!.attributes('href')).toBeUndefined()
@@ -564,7 +564,7 @@ describe('the build chip (add-run-identity-labels fix round: build.url is INGEST
     expect(w.find('a.rp-build').exists()).toBe(false)
     expect(w.find('p.rp-meta a[href]').exists()).toBe(false)
     // the "build N ·" chip still reads — as a harmless span, no href
-    const chip = w.findAll('p.rp-meta > span').find((s) => s.text().includes('build 25'))
+    const chip = w.findAll('p.rp-meta span.rp-ref').find((s) => s.text().includes('build 25'))
     expect(chip).toBeTruthy()
     expect(chip!.text()).toBe('build 25')
     expect(chip!.attributes('href')).toBeUndefined()
@@ -579,11 +579,126 @@ describe('the build chip (add-run-identity-labels fix round: build.url is INGEST
     expect(w.find('a.rp-build').exists()).toBe(false)
     expect(w.find('p.rp-meta a[href]').exists()).toBe(false)
     // the "build N ·" chip still reads — as a harmless span, no href
-    const chip = w.findAll('p.rp-meta > span').find((s) => s.text().includes('build 25'))
+    const chip = w.findAll('p.rp-meta span.rp-ref').find((s) => s.text().includes('build 25'))
     expect(chip).toBeTruthy()
     expect(chip!.text()).toBe('build 25')
     expect(chip!.attributes('href')).toBeUndefined()
     expect(chip!.attributes('title')).toContain('build.order 25')
+    w.unmount()
+  })
+})
+
+describe('the report head commit chip (add-project-git-link, W5/W6/W7)', () => {
+  // the commit chip reads the run detail's `commit` link THE PROJECT'S
+  // REPOSITORY BUILT — `value` is the builder's (a deployment template
+  // of that name wins the link and carries none, so then NO chip); a
+  // sha without a destination is a property row on the Meta tab, never
+  // a head fact. The chip rides the ONE TorMetaLine as a rich item,
+  // build before commit, under the primitive's separator law.
+  const COMMIT_URL = 'https://git.example.com/team/tool/-/commit/7edf5920abcdef0123456789abcdef0123456789'
+  const commitLink = {
+    name: 'commit', label: 'Commit', url: COMMIT_URL, value: '7edf5920abcdef0123456789abcdef0123456789',
+  }
+
+  beforeEach(() => {
+    // the detail's links are ADDITIVE on the wire (absent until the
+    // server carries them); the cast keeps the red run compilable on
+    // the base types
+    delete (run as { links?: unknown[] }).links
+  })
+
+  /** the report status override (the withStatus shape the later
+   *  describes carry; local here — this describe runs before those) */
+  function withStatus(status: Record<string, unknown>) {
+    const base = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
+      const u = new URL(typeof url === 'string' ? url : url.toString(), 'http://x').toString()
+      if (u.includes(`/testruns/${TESTRUN}/report`) && u.includes('api')) {
+        return { data: { mode: 'embedded', available: true, synthesis_ok: 'ok', ...status } }
+      }
+      return base(typeof url === 'string' ? url : url.toString(), opts)
+    })
+  }
+
+  it('W5: the commit link with its value renders the seven-character chip with href, accessible name and title', async () => {
+    ;(run as { links?: unknown[] }).links = [commitLink]
+    const { w } = await mountReport()
+    const chip = w.find('[data-testid="run-commit-chip"]')
+    expect(chip.exists()).toBe(true)
+    expect(chip.classes()).toContain('tor-mono')
+    expect(chip.classes()).toContain('rp-commit')
+    // W5a: the FIRST SEVEN characters, never the whole sha
+    expect(chip.text()).toBe('7edf592')
+    expect(chip.attributes('href')).toBe(COMMIT_URL)
+    expect(chip.attributes('target')).toBe('_blank')
+    expect(chip.attributes('rel')).toBe('noopener noreferrer')
+    // W5e: a bare hash is no accessible name — the anchor names itself
+    expect(chip.attributes('aria-label')).toBe('Commit 7edf5920abcdef0123456789abcdef0123456789')
+    expect(chip.attributes('title')).toBe('Commit 7edf5920abcdef0123456789abcdef0123456789 on git.example.com; opens the commit')
+    w.unmount()
+  })
+
+  it('W5b: a javascript: commit url renders NO chip (the safe-href gate decides)', async () => {
+    ;(run as { links?: unknown[] }).links = [{ ...commitLink, url: 'javascript:alert(document.domain)' }]
+    const { w } = await mountReport()
+    expect(w.find('[data-testid="run-commit-chip"]').exists()).toBe(false)
+    expect(w.find('p.rp-meta a[href]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('W5c: the sha as a PROPERTY alone (git.commit) builds no chip', async () => {
+    run.properties = { ...run.properties, 'git.commit': '7edf5920abcdef' }
+    const { w } = await mountReport()
+    expect(w.find('[data-testid="run-commit-chip"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('W5d: a commit link WITHOUT a value (a deployment template\'s) renders no chip', async () => {
+    ;(run as { links?: unknown[] }).links = [{ name: 'commit', label: 'Commit', url: 'https://deploys.example.com/x' }]
+    const { w } = await mountReport()
+    expect(w.find('[data-testid="run-commit-chip"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('W6: both chips ride the ONE TorMetaLine, build before commit, separators between the facts', async () => {
+    ;(run as { links?: unknown[] }).links = [commitLink]
+    run.properties = { ...run.properties, 'build.order': '25', 'build.url': 'https://ci.example.com/job/demo/25' }
+    const { w } = await mountReport()
+    const line = w.find('[data-testid="tor-meta"]')
+    expect(line.exists()).toBe(true)
+    const build = line.find('a.rp-build')
+    const commit = line.find('[data-testid="run-commit-chip"]')
+    expect(build.exists()).toBe(true)
+    expect(commit.exists()).toBe(true)
+    // build before commit (W6a: a chip outside the line would fail the containment)
+    expect(line.html().indexOf('rp-build')).toBeGreaterThan(-1)
+    const facts = line.findAll('.tor-meta-fact')
+    expect(facts.length).toBeGreaterThanOrEqual(2)
+    expect(facts[0]!.find('a.rp-build').exists()).toBe(true)
+    expect(facts[1]!.find('[data-testid="run-commit-chip"]').exists()).toBe(true)
+    // the primitive's separator stands between them and the facts
+    expect(facts[0]!.find('.tor-meta-sep').exists()).toBe(true)
+    expect(facts[1]!.find('.tor-meta-sep').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('W7: the Links section prints the server\'s label (and an unsafe url renders its label inert)', async () => {
+    withStatus({
+      links: [
+        { label: 'Commit', url: 'https://git.example.com/team/tool/-/commit/abc' },
+        { label: 'Branch', url: 'javascript:alert(1)' },
+      ],
+    })
+    const { w } = await mountReport()
+    await w.find('[data-testid="pane-tab-meta"]').trigger('click')
+    await flushPromises()
+    const section = w.find('[data-testid="run-meta-links"]')
+    expect(section.exists()).toBe(true)
+    // W7a: `name` read again would print empty text — the label is read
+    expect(section.find('.rp-links a').text()).toContain('Commit')
+    const inert = section.find('.rp-links span.inert')
+    expect(inert.exists()).toBe(true)
+    expect(inert.text()).toContain('Branch')
     w.unmount()
   })
 })
@@ -1647,9 +1762,12 @@ describe('href scheme guard (run-5 rider, isHttpUrl parity)', () => {
     }
     withStatus({
       links: [
-        { name: 'commit', url: 'https://git.example/c/abc123' },
-        { name: 'evil', url: 'javascript:alert(1)' },
-        { name: 'payload', url: 'data:text/html,boom' },
+        // the server's key is `label` (add-project-git-link W7: the
+        // report status's links read {label, url} — `name` was
+        // today's defect, an empty list label)
+        { label: 'Commit', url: 'https://git.example/c/abc123' },
+        { label: 'evil', url: 'javascript:alert(1)' },
+        { label: 'payload', url: 'data:text/html,boom' },
       ],
     })
     const { w } = await mountReport()

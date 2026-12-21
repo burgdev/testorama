@@ -16,6 +16,9 @@ always has an answer.
 
 The web Settings page edits the same keys with a scope picker
 (project or global); the sections below name what lives where.
+Self-hosting deployments can instead declare projects as
+configuration: see [Projects as
+configuration](../self-hosting/configuration.md#projects-as-configuration).
 
 <Shot name="settings-general" alt="Project settings: the scope picker and the topic list">
   Settings: the scope picker and the section list.
@@ -37,6 +40,9 @@ The web Settings page edits the same keys with a scope picker
   ordered and renamed here.
 - **Variables**: project `{var.*}` entries for
   [link templates](issue-trackers.md), resolving project over global.
+- **Repository**: the project's git repository, its web address and
+  its provider (GitLab or GitHub). It rides the project row itself, not
+  the settings KV: it never appears in the settings export or import.
 
 ```sh
 curl -X PUT "$API/api/v1/projects/acme/settings" \
@@ -44,6 +50,28 @@ curl -X PUT "$API/api/v1/projects/acme/settings" \
   -d '{"values": {"default_group_by": "behaviors", "theme": "dark"}}'
 curl "$API/api/v1/projects/acme/settings/effective"   # per-key sources
 ```
+
+### The repository
+
+A project can carry its git repository: the repository's web address
+and its provider (GitLab or GitHub). Every test run of the project
+then links its commit, branch and merge request beside the report,
+old runs included, and no link templates are needed for those three.
+
+You set it in the web under Settings, Links, at the project scope
+(each change saves at once; a maintainer role on the project is
+required), or through the API:
+
+```sh
+curl -X PUT "$API/api/v1/projects/demo/repo" \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"url": "https://git.example.com/team/demo", "provider": "gitlab"}'
+curl -X DELETE "$API/api/v1/projects/demo/repo"   # clear it
+```
+
+The address must be an absolute http(s) web address; the server
+normalizes it (trailing slashes, a .git suffix, the capital host) and
+refuses by name what it cannot turn into safe links.
 
 ## Spaces and virtual projects
 

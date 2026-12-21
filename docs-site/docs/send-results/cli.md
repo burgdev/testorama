@@ -153,7 +153,7 @@ surface in the web run page, the TUI and the API.
   `testo-client_<version>_Darwin_arm64.tar.gz` and
   `testo-client_<version>_Windows_x86_64.zip`, beside the five
   `testorama_<version>_…` archives and `checksums.txt`. Download by tag
-  (today `v0.1.0-alpha.3`):
+  (today `v0.1.0-alpha.4`):
   `https://github.com/burgdev/testorama/releases/download/v<version>/testo-client_<version>_Linux_x86_64.tar.gz`.
   The client also ships as the image
   `ghcr.io/burgdev/testorama-client:<tag>` — the binary inside is

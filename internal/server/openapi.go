@@ -732,6 +732,15 @@ func apiRoutes() []apiRoute {
 		{Method: "POST", Path: "/api/v1/projects/{project}/settings/import", Summary: "Import project settings",
 			Desc: "Import a project-plane document: apply=false previews the diff, apply=true applies (upsert-by-key, never deletes; unknown shapes refused)", Tags: settags, BodyRef: "ImportBody", RespRef: "ImportDiff"},
 
+		// The project repository pair (openspec add-project-git-link, design §4):
+		// THE PAIR on the project row, set and cleared as a whole; the body
+		// judged by internal/repo (R0 to R13), each refusal a 400 bad-repo with
+		// that message; the stored value answers 200 and writes nothing.
+		{Method: "PUT", Path: "/api/v1/projects/{project}/repo", Summary: "Set the project repository",
+			Desc: "Store THE PAIR — the normalized web address and its provider — on the project row (normalized: scheme and host folded, one trailing / and one trailing .git dropped); an unknown or virtual project answers the project read's 404 project-not-found; the value already stored answers 200 and writes nothing", Tags: settags, BodyRef: "RepoSetBody", RespRef: "RepoPair"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/repo", Summary: "Clear the project repository",
+			Desc: "Remove the pair (204; with no repository still 204 and no audit row); an unknown or virtual project answers the project read's 404", Tags: settags, NoBody: true, Status: 204},
+
 		// gate policy (openspec add-quality-gates): one ordered rule list per
 		// project, evaluated at every run finish inside the verdict-snapshot
 		// transaction (report-only by default; downgrade is the opt-in).
@@ -1802,7 +1811,7 @@ func buildSchemas() map[string]any {
 			"newFails":                num("fails with no open-defect link at the finish snapshot"),
 			"knownFailsResolvedSince": num("live badge: fails whose defects closed after the finish snapshot"),
 			"url":                     str("link mode: the external report URL; artifact mode: the snapshot download mount"),
-			"links":                   arr(obj("named testRun link", map[string]any{"label": str(""), "url": str("")})),
+			"links":                   arr(obj("named testRun link", map[string]any{"label": str(""), "url": str(""), "value": str("the run's own value the URL was built from (the repository links alone)")})),
 			"viewer":                  str("embedded mode: the vendored viewer mount path"),
 		}),
 		"FileOutcome": obj("One file's ingest outcome", map[string]any{
@@ -1887,8 +1896,20 @@ func buildSchemas() map[string]any {
 			"data": obj("", map[string]any{"id": str(""), "name": str(""), "description": str(""), "createdAt": num("unix ms")}),
 		}),
 		"ProjectView": obj("One project row (the listing's one-row sibling; virtual ids answer 404)", map[string]any{
-			"data": obj("", map[string]any{"id": str(""), "name": str(""), "description": str(""), "createdAt": num("unix ms")}),
+			"data": obj("", map[string]any{"id": str(""), "name": str(""), "description": str(""), "createdAt": num("unix ms"),
+				// The repository pair (add-project-git-link): ABSENT when the
+				// project has none (the omitempty grammar — optional, never null).
+				"repo": ref("RepoRef")}),
 		}),
+		"RepoSetBody": obj("The repository pair to store", map[string]any{
+			"url":      str("the repository's web address (http/https, normalized at the seam)"),
+			"provider": str("gitlab | github"),
+		}, "url", "provider"),
+		"RepoRef": obj("The project's repository pair (absent on the JSON surface when the project has none)", map[string]any{
+			"url":      str("the normalized web address"),
+			"provider": str("gitlab | github"),
+		}, "url", "provider"),
+		"RepoPair": obj("", map[string]any{"data": ref("RepoRef")}),
 		"PageInfo": obj("", map[string]any{
 			"limit": num(""), "offset": num(""), "total": num(""),
 		}),
@@ -2815,7 +2836,8 @@ func buildSchemas() map[string]any {
 		"ConfigStatus": obj("", map[string]any{"data": obj("", map[string]any{
 			"status": str("ok | drift"), "last_error": str("rejection reason when drift"),
 			"loaded_at": str("RFC3339"), "pending_boot": arr(str("boot-critical changes awaiting restart")),
-			"sources": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "key path → default|dir|env|db"},
+			"sources":        map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "key path → default|dir|env|db"},
+			"projects_error": str("the standing projects.yaml application refusal's message; absent when the last application succeeded (add-projects-as-config)"),
 		})}),
 		"Status": obj("Server status (spec 11)", map[string]any{"data": obj("", map[string]any{
 			"version":                str("server version"),

@@ -120,7 +120,8 @@ describe('S-C5 — the coarse-pointer floor (44px on the element\'s own box)', (
     expect(src('src/components/dashboards/WidgetRenderer.vue')).toMatch(/\.wrunlinks a\s*{[^}]*display:\s*inline-block/s)
     expect(src('src/components/report/RunOverviewView.vue')).toMatch(/\.trend-runlinks a\s*{[^}]*display:\s*inline-block/s)
     expect(src('src/views/SettingsView.vue')).toMatch(/\.about dd a\s*{[^}]*display:\s*inline-block/s)
-    expect(src('src/views/TestRunReportView.vue')).toMatch(/\.rp-build\s*{[^}]*display:\s*inline-block/s)
+    // re-homed (add-project-git-link): .rp-commit shares the build chip's rule
+    expect(src('src/views/TestRunReportView.vue')).toMatch(/\.rp-build,\s*\.rp-commit\s*{[^}]*display:\s*inline-block/s)
     expect(src('src/components/preferences/MyTokens.vue')).toMatch(/\.mcp-hint a\s*{[^}]*display:\s*inline-block/s)
   })
 

@@ -397,6 +397,15 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"schedules", "write"}, KindProject, proj("schedules", "{id}", "enable")),
 		spSegs(http.MethodPost, Scope{"schedules", "write"}, KindProject, proj("schedules", "{id}", "disable")),
 
+		// The project repository pair (openspec add-project-git-link, design
+		// §4): the pair rides the project ROW, never the KV ladder — one
+		// PUT to set (the pair judged by internal/repo, R0 to R13), one
+		// DELETE to clear. Scope project-settings:write, KindProject, the
+		// settings class (never projects:write, the admin plane's create
+		// lane); registered ahead of the settings shapes below.
+		spSegs(http.MethodPut, Scope{"project-settings", "write"}, KindProject, proj("repo")),
+		spSegs(http.MethodDelete, Scope{"project-settings", "write"}, KindProject, proj("repo")),
+
 		// project settings plane (add-project-properties): the surface the
 		// requirements config started, generalized — project KV properties,
 		// the label-kind registry, filter groups, project template vars,

@@ -402,10 +402,12 @@ type Status struct {
 }
 
 // StatusLink is one named testRun link (label + URL — opaque user input,
-// never fetched or validated; spec 06 link mode).
+// never fetched or validated; spec 06 link mode). Value (add-project-git-
+// link, design §5.1) rides the repository-built links alone.
 type StatusLink struct {
 	Label string `json:"label"`
 	URL   string `json:"url"`
+	Value string `json:"value,omitempty"`
 }
 
 // TestRunLinks parses the testRun's named links from the `report.links`

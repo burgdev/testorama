@@ -16,9 +16,7 @@ reorganization); requirement wording is unchanged.
 - `run-autodiscovery` — 3 requirements — project autodiscovery and results-dir latching
 - `watch-cli` — 2 requirements — the live agent and the shared-volume watcher
 - `cli-restructure` — 1 requirement — verb-grouped commands with two-level help
-
 ## Requirements
-
 ### Requirement: Structured logging with format control
 The server SHALL log via slog in JSON by default with `TESTORAMA_LOG_FORMAT=json|pretty`
 and `TESTORAMA_LOG_LEVEL` knobs; pretty mode renders colored human-readable lines and is
@@ -27,10 +25,10 @@ auto-selected on interactive terminals. The level knob SHALL accept the full lad
 debug rung), and the verbosity flags SHALL re-level the shared handler at parse time
 (`testorama serve -v` logs verbosely without restart).
 
-
 #### Scenario: Piping to a file
 - **WHEN** stdout is not a TTY and no format is set
 - **THEN** logs are newline-delimited JSON without ANSI codes
+
 ### Requirement: Colored CLI output
 CLI commands SHALL colorize output on TTYs using the status palette, honor NO_COLOR and
 non-TTY (plain output), and offer `--json` machine output on data commands
@@ -41,6 +39,7 @@ non-TTY (plain output), and offer `--json` machine output on data commands
 - **THEN** checks render with pass/fail colors and a summary table
 - **AND WHEN** the same command runs with `--json` or into a pipe
 - **THEN** output is plain machine-readable JSON/table text without ANSI codes
+
 ### Requirement: One verbosity grammar for every command
 The CLI SHALL accept the same verbosity flags on every command, both in
 the global segment before the subcommand and in the command's own flag
@@ -73,6 +72,7 @@ ours).
 - **WHEN** `testorama run -- pytest -vvv` runs
 - **THEN** pytest receives `-vvv` verbatim and testo's level is the
   default info
+
 ### Requirement: Results on stdout, telling on stderr
 Log and narration lines SHALL go to stderr; results (tables, detail
 lines) and `--json` documents SHALL stay on stdout. The `--format json`
@@ -90,6 +90,7 @@ their data tables are results.
 
 - **WHEN** the same json-format invocation runs at quiet and at trace
 - **THEN** the emitted json event stream is identical (timestamps aside)
+
 ### Requirement: Thin client binary
 
 The repo MUST ship a `testo-client` binary that registers only the
@@ -115,6 +116,7 @@ build contains no charm packages.
 
 - **WHEN** the thin client is built with release flags
 - **THEN** it is under 10 MB (target ~5 MB)
+
 ### Requirement: Chunked directory uploads
 
 The CLI's `--results-dir` upload lane SHALL split large result sets
@@ -149,6 +151,7 @@ the classic lane did — one POST, zero wire change.
 - **WHEN** the result set fits within both bounds
 - **THEN** the upload performs exactly one batch POST with the classic
   finish semantics
+
 ### Requirement: Chunked uploads resume after interruption
 
 A re-run of a chunked upload against the same testrun ref SHALL resume:
@@ -181,6 +184,7 @@ re-POST.
 - **THEN** the small-file batches post as bounded chunks against the
   testrun-scoped lane (never auto-finishing; the tus lane's explicit
   finish owns the lifecycle)
+
 ### Requirement: The response cap scales with the batch the client posted
 The shared API client's bounded-read guarantee (an explicit error on oversized responses, never silent truncation) SHALL
 hold, but the cap SHALL be per-client configurable, and the CLI upload lanes SHALL size it
@@ -201,6 +205,7 @@ shadow-row multiplier).
 - **WHEN** any response exceeds the client's configured cap
 - **THEN** the read fails with the explicit cap error naming the limit
   — never silently truncated bytes
+
 ### Requirement: Preflight sizing (best-effort, transport-aware)
 After classification and BEFORE fetching any body, the import MUST
 report what the transport can know: zip archives (one HEAD for total
@@ -243,6 +248,7 @@ denominator that hides an order of magnitude of attachment files.
 - **THEN** the estimate samples a bounded set of cases, extrapolates
   the attachment files into an ~-marked projection, and carries the
   sampling evidence in its notes
+
 ### Requirement: Streaming batches with bounded disk
 
 The import MUST upload in batches (N files / M MiB), deleting each
@@ -256,6 +262,7 @@ last batch commits.
 - **WHEN** a 4 GiB source imports with 64 MiB batches
 - **THEN** spool disk never exceeds one batch and the UI shows results
   arriving during the upload
+
 ### Requirement: Resumable imports
 
 The import MUST keep a journal of fetched/uploaded files keyed by
@@ -266,6 +273,7 @@ only the remainder, and a fully-completed re-run no-ops (idempotent).
 
 - **WHEN** an import is interrupted mid-way and re-run
 - **THEN** only the not-yet-uploaded remainder is fetched and uploaded
+
 ### Requirement: `testo upload` speaks the lease handshake
 
 Every upload lane SHALL begin the lease handshake (plain batch,
@@ -293,6 +301,7 @@ an otherwise-successful upload.
   and the session finishes explicitly; a run the finisher already
   lapsed (409 on begin) degrades to a leaseless straggler upload —
   never a CLI failure
+
 ### Requirement: CI environment detection primary, zero spawns
 The upload CLI SHALL capture git context from CI environment variables
 first — GitHub (GITHUB_REF_NAME/GITHUB_REF_TYPE/GITHUB_SHA, with
@@ -302,13 +311,23 @@ fallback), Jenkins (GIT_BRANCH/TAG_NAME/GIT_COMMIT) — writing
 `git.branch`, `git.tag` and `git.commit` as source=ci properties without
 ever spawning a process. An env value disagreeing with the .git files
 SHALL resolve env-first with the CI system treated as authoritative for
-its own ref.
+its own ref. The capture SHALL also write `git.merge_request` where the CI system
+names one: `CI_MERGE_REQUEST_IID` on GitLab, and on GitHub Actions a
+`GITHUB_REF` of the form `refs/pull/<number>/merge`; the value is the
+digits alone, and a pipeline without one writes no such property.
+`--no-git-props` opts out of it as of the other three, and URL-source
+uploads capture it from the environment only.
 
 #### Scenario: GitHub Actions needs no git binary
 - **WHEN** testo upload runs with GITHUB_REF_TYPE=tag and
   GITHUB_REF_NAME=v1.2.3 on a runner without git installed
 - **THEN** the run carries git.tag=v1.2.3, git.branch from the fallback
   resolution, and git.commit from GITHUB_SHA — zero subprocesses spawned
+
+#### Scenario: The merge-request id rides the upload
+- **WHEN** `testo upload` runs with `GITLAB_CI=1` and `CI_MERGE_REQUEST_IID=123`, or with `GITHUB_ACTIONS=true` and `GITHUB_REF=refs/pull/456/merge`
+- **THEN** the run carries `git.merge_request=123` (or `456`) beside `git.branch` and `git.commit`; a branch pipeline with no such variable carries no `git.merge_request` property, and a value that is not digits alone writes none
+
 ### Requirement: Direct .git file reads fallback, no git runtime
 When CI env vars are absent and a .git directory exists, the CLI SHALL
 read it as pure file access — `.git/HEAD` for the branch (or the
@@ -324,6 +343,7 @@ env-only (no .git of the local checkout leaking into a remote import).
   `ref: refs/heads/release/1.2` and no CI env
 - **THEN** git.branch=release/1.2 resolves by reading files alone, and a
   tag pointing at HEAD's sha resolves through refs/tags/ or packed-refs
+
 ### Requirement: --milestone/--version flags with templates
 The CLI SHALL accept `--milestone`/`--version` flags and
 TESTORAMA_MILESTONE/TESTORAMA_VERSION env vars (both expanding `{KEY}`
@@ -336,6 +356,7 @@ through the section-1 source rules (key `milestone`).
 - **WHEN** TESTORAMA_MILESTONE is unset and the [cli] env_file defines
   `REL=1.4` with `--milestone {REL}` passed
 - **THEN** the run carries property milestone=1.4 with source=ci
+
 ### Requirement: Project autodiscovery
 
 `testo run`/`watch` MUST resolve the project as `-p` > `TESTORAMA_PROJECT`
@@ -354,6 +375,7 @@ opted in.
 - **WHEN** `upload` has no `-p` and no settings and would fall back to
   the repo name
 - **THEN** it exits non-zero asking for `--project`
+
 ### Requirement: Results-dir latching
 
 Without `-d`, `run` MUST watch for a directory receiving fresh allure
@@ -373,6 +395,7 @@ naming the stale candidates found.
 - **WHEN** an old `allure-results/` exists and a new run writes to
   `out/allure-results/`
 - **THEN** the fresh dir wins; the stale one is ignored
+
 ### Requirement: Settings-sourced discovery root and env file
 
 The `[cli]` settings section MUST support `discovery_root` (results dir
@@ -392,6 +415,7 @@ ref/title). Flags MUST override settings.
   `ci-{VERSION}`
 - **THEN** the testrun carries property `VERSION=1.2.3` and ref
   `ci-1.2.3`
+
 ### Requirement: Live agent
 `testorama watch` SHALL watch a results directory and upload files as they appear
 (debounced, batched, idempotent), heartbeat while watching, and explicitly finish the
@@ -400,6 +424,7 @@ test run at exit.
 #### Scenario: Live run through agent
 - **WHEN** a test run writes results while the agent watches
 - **THEN** the test run updates live in testorama and finishes cleanly when the run ends
+
 ### Requirement: Shared-volume watcher
 The server SHALL support watcher-mode directories mapped to (project, external_ref),
 tolerating network-mount quirks via polling fallback and settle delays.
@@ -407,6 +432,7 @@ tolerating network-mount quirks via polling fallback and settle delays.
 #### Scenario: NFS-mounted results
 - **WHEN** results appear on an NFS-mounted watch dir
 - **THEN** files ingest after settle without half-written parse failures (quarantine otherwise)
+
 ### Requirement: Verb-grouped CLI with two-level help
 The CLI SHALL organize commands into verb groups (get/set/triage) and an admin
 group with 12 top-level commands, keep prior flat spellings as hidden aliases,
@@ -426,3 +452,4 @@ POSIX long flags with curated short forms on every command.
 #### Scenario: Short and long flags
 - **WHEN** a user runs `testo get test run l04b9e78 -r` or `--results`
 - **THEN** both parse identically, and the group help documents `-r, --results`
+

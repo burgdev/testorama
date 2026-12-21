@@ -83,6 +83,7 @@ type Server struct {
 	settings    *config.Settings  // runtime settings (secret write-only)
 	audit       *auth.AuditWriter // append-only audit log
 	cfgMgr      *config.Manager   // config precedence + hot reload (optional)
+	decl        declaredState     // the projects.yaml plane's standing (add-projects-as-config)
 	trust       *auth.ProxyTrust  // trusted-proxy client-IP resolution (add-tls; nil = XFF never honored)
 
 	// contentPlane (add-security-gates 8.14): the user-content domain
@@ -348,6 +349,15 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	})
 	s.lv.Start(s.baseCtx)
 	s.cfgMgr = opts.Manager
+	if opts.Manager != nil {
+		// The projects.yaml application rides every successful reload
+		// (add-projects-as-config design §4): the hook runs the
+		// changed-guard + application beside the rejected-reload alarm
+		// hook below. A refusal lands its records (audit row, alarm,
+		// projects_error) and stands; the declarations of the last
+		// applied snapshot stand with it.
+		opts.Manager.OnReload(s.declaredReloadHook)
+	}
 	if opts.Manager != nil {
 		// Rejected-reload ops alarm (spec 09): the event_outbox entry makes
 		// the rejection visible on the SSE stream / webhook replay - the
@@ -828,6 +838,7 @@ func (s *Server) routes() {
 	s.routesCaseDesc(m)       // fix-case-description-routes [FLAGGED shared-wiring mount: 1 line]
 	s.routesResolve(m)        // fix-case-view task 3b [FLAGGED shared-wiring mount: 1 line]
 	s.routesSettings(m)       // add-project-properties [FLAGGED shared-wiring mount: 1 line]
+	s.routesRepo(m)           // add-project-git-link [FLAGGED shared-wiring mount: 1 line]
 	s.routesReportSettings(m) // add-report-settings [FLAGGED shared-wiring mount: 1 line]
 	s.routesNotify(m)         // add-notifications [FLAGGED shared-wiring mount: 1 line]
 	s.routesSchedules(m)      // add-scheduling [FLAGGED shared-wiring mount: 1 line]
