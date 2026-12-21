@@ -7,9 +7,9 @@ automatically on boot (forward-only, guarded).
 ## The basic upgrade
 
 ```console
-$ docker pull ghcr.io/burgdev/testorama:v0.1.0-alpha.3   # the tag you move to (illustrated: from v0.1.0-alpha.2); or build your own: docker build -t testorama:v0.1.0-alpha.3 .
+$ docker pull ghcr.io/burgdev/testorama:v0.1.0-alpha.4   # the tag you move to (illustrated: from v0.1.0-alpha.3); or build your own: docker build -t testorama:v0.1.0-alpha.4 .
 $ docker stop testorama && docker rm testorama
-$ docker run -d --name testorama … ghcr.io/burgdev/testorama:v0.1.0-alpha.3 serve   # same flags as before
+$ docker run -d --name testorama … ghcr.io/burgdev/testorama:v0.1.0-alpha.4 serve   # same flags as before
 ```
 
 (The bare-binary path is the same shape: replace the binary, restart
@@ -58,14 +58,14 @@ own the migration as an explicit deploy step (`serve --no-migrate`,
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: testorama-migrate-v0-1-0-alpha-3
+  name: testorama-migrate-v0-1-0-alpha-4
 spec:
   template:
     spec:
       restartPolicy: Never
       containers:
         - name: migrate
-          image: ghcr.io/burgdev/testorama:v0.1.0-alpha.3   # same version as the rollout
+          image: ghcr.io/burgdev/testorama:v0.1.0-alpha.4   # same version as the rollout
           args: ["migrate"]          # the standalone admin command
           env:
             - name: TESTORAMA_DB
