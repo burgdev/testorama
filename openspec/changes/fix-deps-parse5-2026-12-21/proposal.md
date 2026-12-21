@@ -33,7 +33,7 @@ another importer, and is returned below, not absorbed).
 GHSA-wp8c-jm64-5g84 / CVE-2026-133245 — "parse5: denial of service
 through incorrect low-surrogate pairing" (osv.dev's record, read on
 2026-12-21): published 2026-11-19T18:31:57Z, modified 2026-12-21;
-CVSS 3.1 `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H` — 8.7, HIGH. Affected:
+CVSS 3.1 `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H` — 7.5, HIGH (CVSS 4.0 `AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N` — 8.7, the score osv-scanner prints). Affected:
 `npm parse5`, introduced 7.0.0, fixed 8.1.1. The fix: inikulin/parse5
 PR #1921, commit `9b57bf87`, release v8.1.1. What it fixes, in the
 record's words: "an uncaught exception vulnerability in
@@ -186,8 +186,10 @@ text changes: the lockfile's version and integrity alone move.
 Evidence under `/home/tobias/.tmp-ci/deps-parse5-logs/`. The vocabulary
 gate (inside `06-`, and once more after the spec was written);
 `./devtool typos` (`gate-typos.log`); `openspec validate
-fix-deps-parse5-2026-12-21 --strict` — exit 1 on the one "at least one
-delta" check, returned above (`gate-validate.log`); A18 —
+fix-deps-parse5-2026-12-21 --strict` — exit 0 at the tip ("is valid":
+one delta on `security`, the master's at the commit); before it, exit 1
+on the one "at least one delta" check, returned honestly
+(`gate-validate.log`); A18 —
 `git diff --stat -- web/src` is empty, no pixel moves, the code review
 alone; the files-touched list in the handoff: the lockfile and this
 change folder, nothing else. Recorded in `tasks.md`.

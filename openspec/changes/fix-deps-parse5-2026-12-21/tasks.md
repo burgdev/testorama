@@ -23,7 +23,7 @@ brief is carried verbatim in the proposal with its reading.
 
 - [x] 1.1 The advisory: GHSA-wp8c-jm64-5g84 / CVE-2026-133245, "parse5:
   denial of service through incorrect low-surrogate pairing",
-  published 2026-11-19, HIGH, CVSS 3.1 8.7; `npm parse5`, introduced
+  published 2026-11-19, HIGH, CVSS 3.1 7.5 / CVSS 4.0 8.7; `npm parse5`, introduced
   7.0.0, fixed 8.1.1; an uncaught `RangeError` in
   `Preprocessor#_processSurrogate` on two consecutive low surrogates
   (osv.dev's record, read on 2026-12-21) — in the proposal.
@@ -103,7 +103,7 @@ brief is carried verbatim in the proposal with its reading.
   ("Single local security entry point", "Mechanical dependency gates");
   `openspec/specs/ci-release/spec.md` names Dependabot's cadence only.
   This change is the bump the gate's law prescribes; no letter moves;
-  no `specs/` delta.
+  no `specs/` delta owed by the lane (the master's is 4.2).
 - [x] 4.2 The validator: `openspec validate fix-deps-parse5-2026-12-21 --strict`
   exits 0 at the tip (the master's commit: one delta on `security`, the
   standing requirement "Mechanical dependency gates" carried whole with one
@@ -111,6 +111,8 @@ brief is carried verbatim in the proposal with its reading.
   chain blocks the gate until the lockfile names the fixed version: the
   lane had found the validator's "at least one delta" check red on a
   delta-less change and returned it honestly).
+## 5. The gates
+
 - [x] 5.1 The vocabulary gate (`bash scripts/check-vocabulary.sh`:
   "vocab: OK" — inside `06-`, and once more after the spec was written,
   `gate-vocabulary.log`).
