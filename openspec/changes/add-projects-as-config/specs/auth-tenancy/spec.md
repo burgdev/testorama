@@ -70,7 +70,7 @@ ungrouped member projects.
 
 The platform SHALL apply the projects declared by `projects.yaml` in
 the config dir (`TESTORAMA_CONFIG_DIR`) to the database: each
-declaration (`id`, `name`, `description`, `space`, `repo`; the file's
+declaration (`id`, `name`, `description`, `space`; the file's
 law is the config capability's) SHALL exist, after an application, as
 a REAL project of the default org whose row carries exactly the
 declaration — created when absent (the id the slug, `kind` real, the
@@ -78,7 +78,7 @@ same `project.created` outbox event and `project.create` audit the
 explicit create writes, actor `system`), otherwise updated in the
 declared fields and left alone where nothing differs. THE DECLARATION
 IS WHOLE: an omitted `description` is empty, an omitted `space` (or
-`general`) is ungrouped, an omitted `repo` is none. A project in the
+`general`) is ungrouped. A project in the
 database and not in the file SHALL be left alone (never deleted, never
 reset). ONE TRANSACTION SHALL carry an application: every entry or
 none, in the default org. A declaration that cannot be honoured SHALL
@@ -95,9 +95,13 @@ SHALL win at each application over a hand-made change of a declared
 field; between applications the hand-made value SHALL stand.
 Applications SHALL run at boot before the listener binds (a refusal
 fails the boot) and at each reload of the config dir at which the
-loaded declarations differ from the previously loaded ones as a set
-(a reload that changes another file, or reorders the list, applies
-nothing). The application SHALL be idempotent and convergent: the same
+loaded declarations differ, as a set, from those of the last
+application (a reload that changes another file, or reorders the
+list, applies nothing), and at every reload whose load succeeds while
+a refused application stands — the operator mends the database (the
+space created, the file unchanged) and the reload route runs the
+application again. The application SHALL be idempotent and
+convergent: the same
 declarations applied twice, in either order or concurrently on one
 database, leave the rows equal to the declarations with nothing
 written the second time, and a lost create race reads as present and
@@ -105,17 +109,15 @@ equal, never as a refusal. Every application SHALL leave its record:
 `project.create` for a created project, `project.declare.update` with
 before and after for an updated one, the standing
 `space.project.assign` or `space.project.unassign` row for a move,
-the repository change's `project.repo.set` or `project.repo.clear`
-row, and `project.declare.rejected` for a refused application; an
+and `project.declare.rejected` for a refused application; an
 application that changes nothing writes no row. On a running server a
 refused application SHALL change nothing: the error line in the log,
 the alarm `projects.apply_rejected` on the outbox, `projects_error`
 on `GET /api/v1/admin/config/status` until the next successful
 application, and `409 projects-not-applied` from
 `POST /api/v1/admin/config/reload` while it stands. No route SHALL be
-added and none changed: the explicit create, the space membership
-routes and the repository routes keep their scopes, their refusals
-and their audits.
+added and none changed: the explicit create and the space membership
+routes keep their scopes, their refusals and their audits.
 
 #### Scenario: Three declared projects exist before the first request
 - **WHEN** the config dir carries a `projects.yaml` declaring three projects (one ungrouped, one by a space's slug, one by a space's id) and the server boots
@@ -129,7 +131,7 @@ and their audits.
 
 #### Scenario: An undeclared project is untouched
 - **WHEN** an application runs while the database holds a project the file does not declare
-- **THEN** that project keeps its name, description, space and repository, and no audit row names it
+- **THEN** that project keeps its name, description and space, and no audit row names it
 
 #### Scenario: The file wins at the next application, not between
 - **WHEN** an administrator moves a declared project to another space by the admin route, then another file of the config dir changes, then the declarations change
@@ -137,7 +139,7 @@ and their audits.
 
 #### Scenario: A declaration that cannot be honoured refuses the whole application
 - **WHEN** a well-formed file declares a valid new project and then one whose id belongs to another org's project, or whose name another project carries, or whose space names no space of the org
-- **THEN** at boot the boot fails naming the file, the line and the entry and no listener answers; on a running server the listing is unchanged and the valid entry uncreated, the log carries the error line, the audit log `project.declare.rejected`, the outbox the `projects.apply_rejected` alarm, the status route `projects_error` and the API reload `409 projects-not-applied`, each until a fixed file applies clean
+- **THEN** at boot the boot fails naming the file, the line and the entry and no listener answers; on a running server the listing is unchanged and the valid entry uncreated, the log carries the error line, the audit log `project.declare.rejected`, the outbox the `projects.apply_rejected` alarm, the status route `projects_error` and the API reload `409 projects-not-applied`, each until a fixed file applies clean or the database is mended and the reload route is called — that application runs and clears them
 
 #### Scenario: Two nodes converge
 - **WHEN** two servers boot with the same file against one database and one of them later reloads a changed file first

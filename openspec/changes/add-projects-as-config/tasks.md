@@ -1,9 +1,9 @@
 # Tasks: add-projects-as-config
 
 THE LAWS: a private clone on the lane branch from `main` (this spec
-was written at `7edf5920`; THE ORDER: it rebases on the landing of
-`add-project-git-link`, whose `internal/repo` and `SetProjectRepo` it
-imports); the shared worktree READ-ONLY; logs under
+was written at `7edf5920`; independent of `add-project-git-link`:
+`repo` is refused by name here, nothing of it imported); the shared
+worktree READ-ONLY; logs under
 `~/.tmp-ci/projects-config-logs/`; `TMPDIR=$HOME/.tmp-ci`; every test
 through the devtool (`./devtool test '<Focus>' './<pkg>'` under
 `scripts/compile-slot.sh`, focused; `dev build`, `dev check`), `dev
@@ -22,15 +22,14 @@ exe and cwd read. The deltas are under `specs/` (four capabilities:
 ## 1. The file (design §2)
 
 - [ ] 1.1 `internal/config/dir.go`: `ProjectDeclaration` (`ID`,
-  `Name`, `Description`, `Space`, `Repo *repo.RepoRef`, `Line int`),
+  `Name`, `Description`, `Space`, `Line int`),
   `DirConfig.Declared []ProjectDeclaration` (ordered as written),
   `loadProjectsFile(raw []byte) ([]ProjectDeclaration, error)`,
   `projectsFileMax = 1 << 20`; `LoadDir` reads `projects.yaml`
   through `readIfExists` and the bounded read, and stores the answer.
   The load: `yaml.Node` first (L11 by line), the strict per-entry
-  decode, L1 to L13 by the design's words; `repo` through git link's
-  `repo.ParseRepoAddress` (L10). `internal/config` imports
-  `internal/repo` (pure; no cycle).
+  decode, L1 to L13 by the design's words; `repo` refused BY NAME
+  (L10: it arrives with `add-project-git-link`).
   EVIDENCE: `internal/config/projectsfile_test.go` (new),
   table-driven over L1 to L13 and the accepted forms (the §2 example;
   a `null` document; `projects: []`; a space by slug, by `spc_` id and
@@ -49,9 +48,13 @@ exe and cwd read. The deltas are under `specs/` (four capabilities:
   `*sql.Tx`); `AssignProject` and `UnassignProject` become wrappers
   (begin, core, commit, `invalidateAll`) with their behaviour
   unchanged.
-  EVIDENCE: the standing space pins (`it_spaces_test.go`,
-  `TestAssignProject*`, the virtual-binding restamp pins) green with
-  no edit; M2b red if the application bypasses the core.
+  EVIDENCE: the standing space pins — `internal/auth/spaces_test.go`
+  (`TestSpaceCRUD`, `TestSpaceGrantResolution`: the store's own
+  `AssignProject` / `UnassignProject` cells),
+  `internal/server/it_spaces_test.go` (`TestSpacesAdminSurface`) and
+  `internal/server/virtual_space_test.go`
+  (`TestVirtualProjectBindingFollowsMemberMove`: the restamp) — green
+  with no edit; M2b red if the application bypasses the core.
 - [ ] 2.2 `internal/auth/declared.go` (new): `DeclaredProject`,
   `DeclaredChange` (created / updated with before and after / space
   moved), `DeclaredRefusal` (Line, Index, ID, Code, Message) and
@@ -60,7 +63,7 @@ exe and cwd read. The deltas are under `specs/` (four capabilities:
   the two phases of design §3 in one transaction; the default org is
   the caller's argument; A1 to A5; the create race read as PRESENT and
   EQUAL; `invalidateAll` after the commit when a move or an insert
-  happened; git link's `dbqueries.SetProjectRepo` on the transaction.
+  happened.
   EVIDENCE: `internal/auth/declared_test.go` (new): P3, P6, P7's
   store half (each refusal names the entry; nothing written; the
   first valid entry uncreated); M3a, M6a, M6b, M7a, M7b red.
@@ -72,7 +75,8 @@ exe and cwd read. The deltas are under `specs/` (four capabilities:
 
 - [ ] 3.1 `internal/server/declared.go` (new): the mapping from
   `config.ProjectDeclaration`; `(*Server).applyDeclaredProjects(ctx,
-  prev, cur *config.Snapshot) error` (the changed-guard as a set; the
+  prev, cur *config.Snapshot) error` (the changed-guard as a set
+  against `lastApplied`, re-running while a refusal stands; the
   store call; the outbox rows for created projects; the audit rows of
   §6; the INFO and ERROR lines; the refusal wrapped as an error;
   `projectsErr` set on a refusal and cleared by a successful
@@ -118,27 +122,32 @@ exe and cwd read. The deltas are under `specs/` (four capabilities:
   boot and reload behaviour, the status route's key); the "Restart to
   apply" bullet names the file. `docs-site/docs/guides/projects-settings.md`:
   one pointer sentence under "Project settings". No hostname, project
-  name or address of a real deployment (`git.example.com` in the
-  example).
+  name or address of a real deployment (the example names none).
   EVIDENCE: 1.2's pin green; `dev docs build` green; the
   `docs-mobile-check` captures of the page at 390 and 1440 in both
   themes under the logs dir (the docs' screen, to the UI review).
 
 ## 6. The evidence pair (design §9)
 
-- [ ] 6.1 The landing's pair: BEFORE (no file) and AFTER (three
-  declared projects) through the sweep's `projects` cell at 390 and
-  1440, light and dark; the two servers on the band, their pids
-  recorded and stopped; the manifests under the logs dir.
-  EVIDENCE: E1 (M/E: a missing side or tier).
+- [ ] 6.1 The landing's pair: BEFORE (built at the base on `main`,
+  `7edf5920`; no file) and AFTER (the reviewed tip; three declared
+  projects) through the sweep's `projects` cell at 390 and 1440,
+  light and dark; the two servers on the band, their pids recorded
+  and stopped; each side's log names its commit and every shot's
+  sha256; the manifests under the logs dir. Both sides through the
+  ONE committed recipe `scripts/declared-pair.sh <before|after>
+  <clone> <port>` (new, in the zone; design §9).
+  EVIDENCE: E1 (M/E: a missing side or tier; a side without its
+  commit or hashes).
 
 ## 7. The gates at the handoff
 
 - [ ] 7.1 `dev build`; the focused families of the touched packages
   (`internal/config`, `internal/auth`, `internal/server`'s declared
   and config cells, `internal/commands/full`'s serve cells); `dev
-  lint` ONCE at the end; `scripts/check-org-scope.sh` on
-  `internal/auth/declared.go`; `dev sqlc` a no-op; the vocabulary
+  lint` ONCE at the end; `scripts/check-org-scope.sh` green (it takes
+  no file: it scans the sqlc queries and the migration views); `dev
+  sqlc` a no-op; the vocabulary
   gate; `dev typos`; `build-deltas.py --check --root <clone>`;
   `openspec validate add-projects-as-config --strict`.
   EVIDENCE: the logs; the files-touched list complete in the handoff

@@ -88,8 +88,10 @@ one reconciliation of the file against the database. No file under
 
 - **THE FILE.** `projects.yaml` in the config dir: a `projects` list
   of declarations `id` (required), `name` (required), `description`,
-  `space`, `repo` (optional, each absence a value: empty, ungrouped,
-  none). Strict keys; no anchors, aliases or merge keys; one mebibyte;
+  `space` (optional, each absence a value: empty, ungrouped). `repo`
+  is REFUSED by name in this change (its law arrives with
+  `add-project-git-link`). Strict keys; no anchors, aliases or merge
+  keys; one mebibyte;
   every refusal names the file, the line and the entry.
 - **THE APPLICATION.** One transaction applies the declarations to the
   default org: a declared project is created (`id = slug = id`, the
@@ -111,19 +113,42 @@ one reconciliation of the file against the database. No file under
 - **WHICH WINS.** The file, at each application; between applications a
   hand-made change stands. The screen shows the file's values with no
   marker in this change.
-- **`repo`.** Git link's pair, validated by its law at the load and
-  written by its store call. THE ORDER: `add-project-git-link` lands
-  first; this change imports what that change lands.
+- **`repo`.** REFUSED by name at the load in this change ("arrives
+  with add-project-git-link"): the Git link's law is not in the tree
+  yet, so the two changes are independent and both landable tonight;
+  the key's acceptance is RETURNED by name to a micro after both land
+  (the master's ruling of Dec 20).
 - **THE AUDIT**: `project.create`, `project.declare.update`, the
-  standing `space.project.assign` / `unassign` rows, git link's
-  `project.repo.set` / `clear`, `project.declare.rejected`; no row
-  when nothing changed.
+  standing `space.project.assign` / `unassign` rows,
+  `project.declare.rejected`; no row when nothing changed.
 - **THE SCREEN** (A18): no pixel moves by code (the diff under
   `web/src` is empty) and the server's data moves a cell (the
   projects landing lists the declared names): a UI review IS owed, in
   the cheap form, reading one evidence pair (design §9).
 - **DOCS**: the Configuration page gains the section; the projects
   guide gains one pointer; the page's YAML example is a loader pin.
+
+## The master's rulings of Dec 20 (carried; design §11)
+
+1. `repo` is REFUSED by name in this change: the Git link's law is
+   not in the tree yet, the two changes are independent and both
+   landable tonight; the key's acceptance is RETURNED by name to a
+   micro after both land.
+2. ALL-OR-NOTHING: one transaction; an unappliable line refuses the
+   whole application by name (fail-closed, as the role map does).
+3. `projects_error` on the status route and the reload's `409`:
+   accepted (one key, one code).
+4. A cheap-form UI review IS owed (the project list shows projects
+   the file created: server data moves a cell); the pair's recipe per
+   A18 and Opus's delegated ruling: the pair is the lane's, base and
+   tip, ONE committed recipe, commits and sha256s logged, every
+   differing shot opened (design §9).
+5. `space: general` is accepted as the explicit ungrouped space.
+6. The boot application after `NewWithOptions` is accepted for this
+   change (convergent); the cleaner placement, a constructor error
+   path, is queued by name (`add-server-constructor-error-path`).
+7. The optional users and group mappings are returned by name
+   (`add-project-roles-as-config`, below): confirmed.
 
 ## Returned by name (A16)
 
@@ -145,9 +170,13 @@ one reconciliation of the file against the database. No file under
   editor for the file (`testo set project` edits the settings file).
 - **The reload route's `409`s in the OpenAPI golden**: the standing
   `config-rejected` is undocumented too; one micro item for both.
+- **The `repo` key's acceptance**: refused by name in this change
+  (L10); after `add-project-git-link` lands, one micro lets the file
+  carry the pair under that change's law (the master's ruling of
+  Dec 20).
 
 ## Not in this change (design §11)
 
-A migration (no column); a new route; any change to the create, assign
-or repository routes' scopes and refusals; the listing's order; the
-demo and journey seeds.
+A migration (no column); a new route; any change to the create or
+assign routes' scopes and refusals; the listing's order; the demo and
+journey seeds.

@@ -18,9 +18,9 @@ the server and its grammar SHALL admit no separator. The application
 SHALL land declared projects in the default org only and SHALL refuse,
 writing nothing, an id another org's project carries (no cross-tenant
 takeover), a virtual project's id, and a slug another row holds where
-the declared row would sit. A declared `repo` SHALL be judged by the
-repository address law at the load (its refusals naming the line),
-stored by that change's store call and never fetched. A space move
+the declared row would sit. A `repo` key SHALL be refused by name at
+the load: no repository address is read, stored or fetched in this
+change. A space move
 SHALL go through the membership calls' own cores (the virtual-binding
 restamp and the grant-cache drop), never a statement that skips them.
 Every row the application writes SHALL be audited as `system` with
@@ -34,9 +34,9 @@ the file named.
 - **WHEN** the file declares an id that a project of another org carries, beside a valid new entry
 - **THEN** the application refuses naming the entry, the valid entry is not created, the foreign row is untouched, and the audit log carries `project.declare.rejected`
 
-#### Scenario: The repository address is judged by the repository law
-- **WHEN** a declaration's `repo` carries a form the repository address law refuses
-- **THEN** the load fails naming `projects.yaml`, the line and that law's message, and nothing is fetched from any host
+#### Scenario: The `repo` key is refused by name
+- **WHEN** a declaration carries `repo`
+- **THEN** the load fails naming `projects.yaml`, the line and the change that brings the key, and nothing is fetched from any host
 
 #### Scenario: No route writes the file
 - **WHEN** the config import runs and `testo set project` writes a settings file

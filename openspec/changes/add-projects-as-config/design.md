@@ -65,24 +65,22 @@ moves each by hand; the platform's desired state lives nowhere.
         name: Checkout
         description: The checkout flows
         space: payments             # a space's slug or spc_ id; absent or general = ungrouped
-        repo:                       # add-project-git-link's pair; absent = none
-          url: https://git.example.com/shop/checkout
-          provider: gitlab
       - id: platform-cli
         name: Platform CLI
 
 - **Keys.** Top level: `projects` alone (a sequence; `[]` declares
   nothing). An entry: `id`, `name` (both required), `description`,
-  `space`, `repo` (`url` and `provider`, both required when `repo` is
-  present). Any other key is refused (the dir's strict law).
+  `space`. Any other key is refused (the dir's strict law), and `repo`
+  is refused BY NAME (L10): its law arrives with `add-project-git-link`
+  (the master's ruling of Dec 20). Ids and names are unique in the
+  file (L5).
 - **Grammar** (the standing laws, never a new one): `id` is a fixed
   point of `slugifyProjectID` (lowercase letters, digits and dashes, no
   leading or trailing dash, at least one letter or digit; at most 128
   bytes); `name` and `description` follow `handleProjectCreate`;
   `space` is a space slug (`orgs.Slugify`'s grammar, at most 64
-  bytes), a `spc_` id (`model.IDKind`), or the reserved `general`;
-  `repo` is judged by git link's `ParseRepoAddress` (its fourteen
-  refusals, its normalization). The loader trims as the route does.
+  bytes), a `spc_` id (`model.IDKind`), or the reserved `general`.
+  The loader trims as the route does.
 - **The load** (`loadProjectsFile`, new in `internal/config`; the
   product is `DirConfig.Declared []ProjectDeclaration`, each carrying
   its `Line`): the file is read bounded (`projectsFileMax` = 1 MiB; a
@@ -98,15 +96,15 @@ moves each by hand; the platform's desired state lives nowhere.
 | # | the fault | `<what>` |
 |---|---|---|
 | L1 | not a mapping, or a top-level key other than `projects` | `the file is a mapping with the one key "projects"` / `unknown key "<k>"` |
-| L2 | `projects` is not a sequence | `projects must be a list` |
+| L2 | `projects` is not a sequence (absent its value, `null`, a scalar, a mapping) | `projects must be a list` |
 | L3 | an entry that is not a mapping | `projects[<i>] must be a mapping` |
 | L4 | `id` missing, or not a fixed point of `slugifyProjectID`, or over 128 bytes | `id must be lowercase letters, digits and dashes (1-128) with a letter or a digit, and no dash at either end` |
-| L5 | an `id` written twice | `id "<id>" is declared twice (first at line <N>)` |
+| L5 | an `id` or a `name` written twice | `id "<id>" is declared twice (first at line <N>)` / `name "<name>" is declared twice (first at line <N>)` |
 | L6 | `name` missing, over 128 bytes, or with NUL, CR or LF | the create route's own words |
-| L7 | `description` over 1024 bytes, or with NUL, CR or LF | the create route's own words |
-| L8 | an entry key outside the five | `unknown key "<k>" (id, name, description, space, repo)` |
+| L7 | `description` over 1024 bytes, or with NUL | `description must be at most 1024 characters` (the create route's own words); a NUL no text column takes; CR and LF are the route's to accept (a YAML block scalar is a description's natural spelling) |
+| L8 | an entry key outside the four | `unknown key "<k>" (id, name, description, space)` |
 | L9 | `space` outside its grammar | `space must be a space's slug, its spc_ id or "general"` |
-| L10 | `repo` half a pair, or refused by git link's law | git link's own message |
+| L10 | `repo` present | `repo is not supported in this release: it arrives with add-project-git-link` |
 | L11 | an anchor, an alias or a merge key | `anchors, aliases and merge keys are not allowed in projects.yaml` |
 | L12 | the file over 1 MiB | `projects.yaml is larger than 1 MiB` |
 | L13 | present and unreadable | `projects.yaml unreadable: …` (`readIfExists`'s law) |
@@ -126,9 +124,10 @@ ONE TRANSACTION over the whole list, in the default org
    no row that would share its space or its ungrouped state, else
    A3 or A4; the plan is CREATE (`kind = 'real'`, `slug = id`, the
    declared fields, `created_at` now). Present: it must be `real` and
-   of this org (A1, A2), and the declared name must be carried by no
-   OTHER project (A3); the plan is UPDATE of the differing fields
-   (name, description, the pair) and a space MOVE when `space_id`
+   of this org (A1, A2), the declared name must be carried by no
+   OTHER project (A3), and, when it would move, the slug by no row at
+   the place it would sit (A4); the plan is UPDATE of the differing fields
+   (name, description) and a space MOVE when `space_id`
    differs, or NOTHING when the row already equals the declaration.
    The first refusal ends the phase: NOTHING is written.
 2. **Write the plan.** The inserts; the updates; each move through the
@@ -137,15 +136,13 @@ ONE TRANSACTION over the whole list, in the default org
    when the declaration is ungrouped; extracted from `AssignProject`
    and `UnassignProject`, whose public behaviour is unchanged): the
    virtual bindings restamp inside the transaction as the route's move
-   does. The pair through git link's `SetProjectRepo` on the same
-   transaction. Any error rolls back and names the entry. After the
+   does. Any error rolls back and names the entry. After the
    commit, `invalidateAll` when a move or an insert happened.
 
 **The declaration is whole.** After an application every declared
 row carries exactly its declaration: an omitted `description` is
-empty, an omitted `space` is ungrouped (a grouped row is ungrouped),
-an omitted `repo` is none (a stored pair is cleared). An undeclared
-row is never read for writing and never deleted.
+empty, an omitted `space` is ungrouped (a grouped row is ungrouped).
+An undeclared row is never read for writing and never deleted.
 
 **The refusals of a well-formed file** (`*DeclaredRefusal`: the entry's
 line, ordinal and id, a code and a message), each as `config:
@@ -180,9 +177,14 @@ reads as PRESENT and EQUAL, never as a refusal.
 - **On reload.** One `OnReload` hook, registered in `NewWithOptions`
   beside the alarm hook, so the watcher and the API reload share it:
   `fresh.Err != nil` (a rejected load: the last-applied projects
-  stand, nothing to do); the declarations equal the previous
-  snapshot's AS A SET (ids and fields; order is not meaning): nothing
-  happens, and a hand-made change stands; else the application of §3.
+  stand, nothing to do); else the declarations are compared AS A SET
+  (ids and fields; order is not meaning) with those of the LAST
+  APPLICATION (`lastApplied`: the set the boot, or the last
+  application that RAN, saw — a refused or errored one leaves it
+  where it was): equal and no refusal standing, nothing happens and a
+  hand-made change stands; else the application of §3 — so a reload
+  after the operator mends the DATABASE (the space created, the file
+  unchanged) runs it again and clears the key.
 - **A running server that refuses** changes nothing: the log line
   (`level ERROR`, `projects.yaml apply rejected; keeping last applied`),
   the audit row, the outbox alarm and the status key of §6; the API
@@ -201,14 +203,14 @@ reads as PRESENT and EQUAL, never as a refusal.
 ## 5. Which wins; the screen (A18)
 
 - **The file wins at each application**: a declared field changed by
-  hand (the assign route, git link's repository route) is written back
+  hand (the assign route) is written back
   to the declaration at the next application, and nothing else reverts
   it (§4: an unrelated reload applies nothing). Between applications
   the hand-made value stands and is what every reader sees.
 - **The screen shows the file's values with no marker in this
   change**: the projects landing lists the declared names under their
-  spaces (the standing renderer, the standing order); Settings shows
-  the declared repository; `project.created` reaches SSE readers as
+  spaces (the standing renderer, the standing order); `project.created`
+  reaches SSE readers as
   the admin create's event does. A `managed` flag, a caption and a
   `409` on a hand edit are RETURNED (the proposal).
 - **A UI review IS owed, in the cheap form.** No pixel moves by code
@@ -223,11 +225,10 @@ reads as PRESENT and EQUAL, never as a refusal.
   target and the shapes of the standing rows): `project.create` for a
   created project (after: `id`, `name`, `description`, `space`,
   `source: "projects.yaml"`); `project.declare.update` for an updated
-  one (before and after: the four declared fields); the standing
+  one (before and after: the three declared fields); the standing
   `space.project.assign` / `space.project.unassign` for a move
   (`space:<id>:<project>`, after `{"source": "projects.yaml"}`);
-  git link's `project.repo.set` / `project.repo.clear` when the pair
-  changed; `project.declare.rejected` for a refused application
+  `project.declare.rejected` for a refused application
   (target the config dir; after: the file, the line, the entry, the
   message). An application that changes nothing writes no row.
 - **The outbox**: `project.created` for each created project (the
@@ -266,9 +267,9 @@ reads as PRESENT and EQUAL, never as a refusal.
   the declaration lands in the default org only; nothing is written on
   any refusal (the transaction). A slug a virtual project's name
   derived is A4, never a takeover.
-- **`repo`**: judged at the LOAD by git link's law (its fourteen
-  refusals name the line through L10), stored by its store call, never
-  fetched (that change's `internal/repo` imports no HTTP client).
+- **`repo`**: REFUSED by name at the load (L10) in this change — no
+  repository address is read, stored or fetched here; nothing of
+  `add-project-git-link` is imported.
 - **The space move** goes through the store's own cores: the virtual
   binding restamp and the grant-cache drop are the route's, so a
   viewer is never shown a space they may no longer see and a space
@@ -283,37 +284,48 @@ reads as PRESENT and EQUAL, never as a refusal.
 |---|---|---|
 | P1 | BOOT: a dir whose file declares three projects (one ungrouped, one by space slug, one by `spc_` id) boots; the listing carries the three ids, names, descriptions and spaces before the first request; `project.created` in the outbox per project with actor `system`; `project.create` per project; the log's `projects.yaml applied` precedes `serving on` (`internal/commands/full`, the `serveStopBoot` shape) | M1a the application after the bind (the line order flips); M1b no outbox row; M1c no audit row; M1d the space ignored |
 | P2 | RELOAD: with the server up, a renamed project, a new description, a moved space and a cleared description apply within the watcher's window; `project.declare.update` carries before and after; the move's `space.project.assign` row; a virtual project counting the moved member reads its new space (`internal/server`) | M2a the hook unregistered (the change never applies); M2b a raw `UPDATE space_id` (the restamp skipped: the virtual binding stale); M2c before and after swapped; M2d the grant cache kept (a space-granted principal still reaches the project after it left the space) |
-| P3 | UNTOUCHED: a project created by the admin API (undeclared) keeps its name, description, space and repository through an application, and no audit row names it | M3a undeclared rows deleted or reset; M3b a row written for an unchanged declaration |
+| P3 | UNTOUCHED: a project created by the admin API (undeclared) keeps its name, description and space through an application, and no audit row names it | M3a undeclared rows deleted or reset; M3b a row written for an unchanged declaration |
 | P4 | THE LOAD: table-driven over L1 to L13 (`internal/config`): each refusal's text carries `projects.yaml`, `line <N>` and, where the entry has one, its id; the docs example (§9) loads; an anchor, an alias and a merge key each refuse | M4a the line dropped; M4b the id dropped; M4c an alias decoded; M4d the cap dropped; M4e an unknown key accepted |
 | P5 | THE BOOT REFUSES: a file whose last entry names a space that does not exist: `Serve` exits non-zero, names file, line and entry, and the port never answers (`TestServeStopHelper`'s shape) | M5a the boot continues (a listener answers); M5b the first, valid entry created (a partial write); M5c the message without the line |
 | P6 | CONVERGE: on one database, two stores apply the same declarations in either order and concurrently (a barrier inside the create): the rows equal the declarations, the second application writes nothing and no refusal answers; the loser of the create race reads PRESENT and EQUAL (`internal/auth`) | M6a the loser's unique violation read as a refusal; M6b the application not idempotent (a second run rewrites or audits) |
-| P7 | REFUSALS WRITE NOTHING: A1, A3, A4 and A5 (A2 by construction) each refuse the whole application, name the entry, leave the listing unchanged and the FIRST (valid) entry uncreated; at boot the boot ends; on reload the ERROR line, `project.declare.rejected`, the `projects.apply_rejected` alarm, `projects_error` on the status route and `409 projects-not-applied` from the API reload stand until a fixed file applies clean (`internal/server`) | M7a an earlier entry persisted; M7b a foreign id taken over; M7c the status key missing; M7d the API reload answering 200; M7e the key kept after a clean application |
+| P7 | REFUSALS WRITE NOTHING: A1, A3, A4 and A5 (A2 by construction) each refuse the whole application, name the entry, leave the listing unchanged and the FIRST (valid) entry uncreated; at boot the boot ends; on reload the ERROR line, `project.declare.rejected`, the `projects.apply_rejected` alarm, `projects_error` on the status route and `409 projects-not-applied` from the API reload stand until a fixed file applies clean OR the database is mended and the reload route is called — that application runs, applies clean and clears the key (`internal/server`) | M7a an earlier entry persisted; M7b a foreign id taken over; M7c the status key missing; M7d the API reload answering 200; M7e the key kept after a clean application; M7f the guard comparing against the last LOADED declarations (the retry never runs) |
 | P8 | THE UNRELATED RELOAD: a hand-made change to a declared project (the assign route) stands through a reload that changes another file, and is written back at the next reload that changes the declarations | M8a an application on every reload; M8b the changed-guard never true |
 | P9 | RBAC UNCHANGED: `TestRBACRouteTableRoleColumns` green with no new row; the create route's `409`, audit and scope as before; the status and reload routes behind `instancePlaneGate` as before | M9 a route added or a gate moved |
-| P10 | STANDING: the OpenAPI golden carries `projects_error`; `TestAuthSpecsMatchMountedMux`; `scripts/check-org-scope.sh` on the new store file; `dev sqlc` a no-op | M10 the golden not regenerated |
-| E1 | THE EVIDENCE PAIR (§9) | E1a a missing side or tier |
+| P10 | STANDING: the OpenAPI golden carries `projects_error`; `TestAuthSpecsMatchMountedMux`; `scripts/check-org-scope.sh` green (it scans the sqlc queries and the migration views — none new; the store's hand SQL is pinned by P7's A1); `dev sqlc` a no-op | M10 the golden not regenerated |
+| E1 | THE EVIDENCE PAIR (§9) | E1a a missing side or tier; E1b a side without its commit or hashes |
 | D1 | THE DOCS EXAMPLE: the Configuration page's YAML block is extracted and loaded by a `internal/config` pin | D1 the example and the loader drift |
 
 ## 9. The evidence pair and the docs
 
-- **The pair (the cheap-form UI review).** The sweep's `projects`
-  cell (the landing at `/projects`, materialized from the `dashboard`
-  record; `--filter projects`), BEFORE (no file: the empty state)
-  and AFTER (three declared projects: two under `payments`, one
+- **The pair (the cheap-form UI review; THE EVIDENCE PAIR is the
+  lane's — Opus's ruling of Dec 20).** The sweep's `projects` cell
+  (the landing at `/projects`, materialized from the `dashboard`
+  record; `--filter projects`), BEFORE built at the change's base on
+  `main` (`7edf5920`; no file: the empty state) and AFTER at the
+  reviewed tip (three declared projects: two under `payments`, one
   ungrouped), at 390 and 1440, light and dark, axe in the manifest
   (`node scripts/screenshot-sweep.mjs --base http://127.0.0.1:<port>
-  --run declared-<side> --filter projects --phases base`). The
-  implementer builds the web by the recipe's steps with the install
-  left out (the lane-worker skill), the binary under the compile slot,
-  and serves each side on a port of the band in the background, its
-  pid recorded, stopped by its recorded pid. No seed is needed (the
-  landing renders without runs).
+  --run declared-<side> --filter projects --phases base`), ONE
+  committed recipe for both sides; each side's log names its commit
+  and every shot's sha256; the reviewer opens every shot that
+  differs, reads axe and the computed ratios where the data chooses a
+  colour or a role, and builds a server only for a side it doubts. THE
+  RECIPE IS ONE COMMITTED SCRIPT, `scripts/declared-pair.sh <before|
+  after> <clone> <port>` (the zone's; no ad-hoc script: the reviewer
+  reads it in git): it builds the web by the recipe's steps with the
+  install left out and the binary under the compile slot, writes the
+  scratch dir (the AFTER side's three declarations), serves on a port
+  of the band with the pid recorded, runs the sweep, logs the commit
+  and every sha256, and stops the server by its recorded pid. No seed
+  is needed (the landing renders without runs).
 - **The docs.** `docs-site/docs/self-hosting/configuration.md` gains
   `## Projects as configuration` after "Rules the loader enforces":
   the example of §2, the law in prose (the file wins at each
   application; undeclared projects are untouched; removal is not in
   the file; a refusal names the line; the space is created first;
-  replicas converge), the boot and reload behaviour, and the
+  the file is written atomically — a temporary file renamed over it —
+  because a torn write applies as what loaded; replicas converge),
+  the boot and reload behaviour, and the
   troubleshooting line (the status route's `projects_error`). The
   "Restart to apply" bullet names `projects.yaml` among the
   hot-reloaded files. `docs-site/docs/guides/projects-settings.md`
@@ -336,7 +348,7 @@ record, `projects_error`), `internal/server/server.go` (ONE hook
 registration), `internal/server/routes_admin.go` (the status key, the
 reload's `409`), `internal/server/openapi.go` and
 `api/openapi-v1.json` (the schema key), `internal/commands/full/serve.go`
-(ONE call). Tests: `internal/config/projectsfile_test.go` (new),
+(ONE call), `scripts/declared-pair.sh` (new: §9's recipe). Tests: `internal/config/projectsfile_test.go` (new),
 `internal/auth/declared_test.go` (new), `internal/server/it_declared_test.go`
 (new), `internal/commands/full/serve_declared_test.go` (new), the
 docs-example pin in `internal/config`. Docs: the two pages. NOT in the
@@ -349,12 +361,11 @@ and journey seeds, `internal/ingest`, `DESIGN.md`.
 - **Returned by name**: the proposal's list. **Set aside**: the
   declarations in `DiffSummary` (the application's own rows are the
   record); a `testo` command for the file.
-- **Could not decide**: (1) `repo`'s standing in the schema: I read
-  the brief's "OPTIONAL until that lands, REQUIRED after" as the
-  ORDER (git link first; its law and store call required here), not as
-  a mandatory key for every declaration (many projects have no
-  repository; git link's own API keeps it optional) — if the owner
-  wants it mandatory, one line of §2 changes; (2) the all-or-nothing
+- **Ruled by the master (Dec 20)**: (1) `repo` is REFUSED by name in
+  this change — the Git link's law is not in the tree yet, the two
+  changes are independent and both landable tonight, and the key's
+  acceptance is RETURNED by name to a micro after both land; (2) the
+  all-or-nothing
   application (a declaration that cannot be honoured blocks the
   others until the file is fixed) against per-entry skipping: I ruled
   the manager's own "never half-applied"; (3) the status key and the
@@ -363,4 +374,10 @@ and journey seeds, `internal/ingest`, `DESIGN.md`.
   named for the reviewer; (4) the empty `web/src` diff beside an owed
   cheap-form pair: A18's letter, though the rows are the standing
   renderer's; (5) `space: general` accepted as the explicit ungrouped
-  spelling (the push parameter's precedent), not refused.
+  spelling (the push parameter's precedent), not refused. The master's
+  rulings of Dec 20 stand on all five: all-or-nothing (2), the status
+  key and the reload `409` (3), the cheap-form pair (4), `general`
+  (5), and the boot application after `NewWithOptions` — convergent
+  for this change, the constructor error path queued by name:
+  `add-server-constructor-error-path` (`NewWithOptions` returns an
+  error; the application runs inside it, before its loops).
