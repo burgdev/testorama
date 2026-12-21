@@ -41,7 +41,9 @@ the rollup, so CI never saw it.
 
 Zone: `internal/db/analytics.go`, the internal/db analytics tests, and
 `scripts/ci/e2e-pg-s3.sh` (design 5). No `web/src` file: no UI review owed
-(A18 — the proof is the empty diff under `web/src`). The class law
+(A18 — the screen decides: `AnalyticsDaily`, the only analytics_daily
+read, has no route, no CLI, no web caller, so no pixel moves; the empty
+diff under `web/src` is the corroboration). The class law
 ("the GROUP BY names an expression, never a bare constant") has exactly
 one member in the tree (design 2): nothing else absorbed, nothing
 returned.

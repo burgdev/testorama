@@ -48,8 +48,9 @@ transform:* > file with first-seen winning ties inside a tier.
 - **WHEN** the Postgres end-to-end job ingests testruns and runs the
   rollup job (the one-shot command; the hourly tick never fires inside
   the job's window)
-- **THEN** the job's log carries no day-slice failure, and the day's
-  counts read back equal to the ingested world (the '' milestone bucket,
-  no promoted key set) — on a tree where the rollup fails per project the
+- **THEN** the job's log carries no day-slice failure, and the counts of
+  every UTC day the job's uploads touched read back equal to the
+  ingested world (the '' milestone bucket, no promoted key set) — on a
+  tree where the rollup fails per project the
   job still exits green with empty analytics_daily, so the read-back is
   the pin's load-bearing half

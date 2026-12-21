@@ -109,10 +109,11 @@ on both (the value dimension collapses the buckets).
 reads, run the one-shot rollup — `$BIN admin job run analytics-rollup`
 (the script already exports TESTORAMA_DB; the registry's one-shot pass
 covers `analytics-rollup`) — then (a) assert the job's output carries no
-`day slice failed` line, and (b) read the day's counts back from the
-Postgres container the script owns and assert they equal the ingested
-world: the testruns the S5/S6/S7 uploads created land in that UTC day's
-slice, the '' milestone bucket, no promoted key set.
+`day slice failed` line, and (b) read back the counts of EVERY UTC day
+the job's uploads touched from the Postgres container the script owns
+(the container holds only the job's world, so a whole-table read is
+that world; a midnight straddle cannot flake it) and assert they equal
+the ingested world: the '' milestone bucket, no promoted key set.
 
 What the job needs (the brief's question): a testrun ingested (the
 script's three uploads) and the rollup COMMAND — the one-shot CLI. The
@@ -141,9 +142,10 @@ pure additions, zero lost words (the assembler's `--check --root`).
 Reviews: the spec review (opus, round 1) before implementation; the code
 review after (the GLM tier — a one-line SQL fix with pins, a routine
 change; by mutation, A9: M1 red on Postgres only, M2/M3 both dialects,
-M4 the e2e cell). No UI review (A18: no `web/src` file in the zone; the
-proof is the empty diff under `web/src` — the server's data moves a
-dashboard cell only by being RIGHT where it was silently empty).
+M4 the e2e cell). No UI review (A18: THE SCREEN DECIDES — no surface
+reads analytics_daily: `AnalyticsDaily`, the only read, has no route,
+no CLI, no web caller today; the change moves no pixel; the empty diff
+under `web/src` is the corroboration).
 
 What this spec is silent on (the implementer's call, recorded for
 review): the exact assertions' phrasing in the parity leg (row-by-row
