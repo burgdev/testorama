@@ -25,12 +25,13 @@ func envOf(m map[string]string) func(string) string {
 func TestCaptureFromEnv(t *testing.T) {
 	const sha1 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"
 	cases := []struct {
-		name   string
-		env    map[string]string
-		branch string
-		tag    string
-		commit string
-		source string
+		name         string
+		env          map[string]string
+		branch       string
+		tag          string
+		commit       string
+		source       string
+		mergeRequest string
 	}{
 		{
 			name: "github branch pipeline",
@@ -79,6 +80,32 @@ func TestCaptureFromEnv(t *testing.T) {
 			tag: "v2.0.0", commit: sha1, source: "gitlab-ci",
 		},
 		{
+			name: "gitlab merge request pipeline captures the iid",
+			env: map[string]string{
+				"GITLAB_CI": "true", "CI_MERGE_REQUEST_IID": "123",
+				"CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": "feat/link",
+				"CI_COMMIT_SHA":                       sha1,
+			},
+			branch: "feat/link", commit: sha1, source: "gitlab-ci", mergeRequest: "123",
+		},
+		{
+			name: "github pull request ref carries the id",
+			env: map[string]string{
+				"GITHUB_ACTIONS": "true", "GITHUB_REF_TYPE": "branch",
+				"GITHUB_REF_NAME": "456/merge", "GITHUB_HEAD_REF": "feat/link",
+				"GITHUB_REF": "refs/pull/456/merge", "GITHUB_SHA": sha1,
+			},
+			branch: "feat/link", commit: sha1, source: "github-actions", mergeRequest: "456",
+		},
+		{
+			name: "a non-digit iid writes none",
+			env: map[string]string{
+				"GITLAB_CI": "true", "CI_MERGE_REQUEST_IID": "abc",
+				"CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": "feat/link", "CI_COMMIT_SHA": sha1,
+			},
+			branch: "feat/link", commit: sha1, source: "gitlab-ci",
+		},
+		{
 			name: "gitlab merge request falls back to source branch",
 			env: map[string]string{
 				"GITLAB_CI": "true", "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": "feat/milestones",
@@ -91,6 +118,13 @@ func TestCaptureFromEnv(t *testing.T) {
 			env: map[string]string{
 				"GITLAB_CI": "true", "CI_COMMIT_BRANCH": "main",
 				"CI_MERGE_REQUEST_SOURCE_BRANCH_NAME": "someone-elses-branch", "CI_COMMIT_SHA": sha1,
+			},
+			branch: "main", commit: sha1, source: "gitlab-ci",
+		},
+		{
+			name: "gitlab branch pipeline without mr vars writes none",
+			env: map[string]string{
+				"GITLAB_CI": "true", "CI_COMMIT_BRANCH": "main", "CI_COMMIT_SHA": sha1,
 			},
 			branch: "main", commit: sha1, source: "gitlab-ci",
 		},
@@ -196,6 +230,9 @@ func TestCaptureFromEnv(t *testing.T) {
 			if got.Commit != tc.commit {
 				t.Errorf("commit = %q, want %q", got.Commit, tc.commit)
 			}
+			if got.MergeRequest != tc.mergeRequest {
+				t.Errorf("mergeRequest = %q, want %q (P13)", got.MergeRequest, tc.mergeRequest)
+			}
 			for field, s := range map[string]struct{ val, src string }{
 				"branch": {got.Branch, got.BranchSource},
 				"tag":    {got.Tag, got.TagSource},
@@ -209,6 +246,68 @@ func TestCaptureFromEnv(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestCapturePropertiesMergeRequest is P13's Properties surface: the
+// merge-request context rides git.merge_request ONLY when captured (a
+// branch pipeline and a non-digit id write none; add-project-git-link
+// design §5.2).
+func TestCapturePropertiesMergeRequest(t *testing.T) {
+	mr := CaptureFromEnv(func(k string) string {
+		if k == "GITLAB_CI" {
+			return "true"
+		}
+		if k == "CI_MERGE_REQUEST_IID" {
+			return "123"
+		}
+		if k == "CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" {
+			return "feat/link"
+		}
+		return ""
+	})
+	got := mr.Properties()
+	var found bool
+	for _, p := range got {
+		if p.Key == "git.merge_request" {
+			found = true
+			if p.Value != "123" {
+				t.Errorf("git.merge_request = %q, want 123", p.Value)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no git.merge_request property on a merge-request pipeline (P13)")
+	}
+
+	branch := CaptureFromEnv(func(k string) string {
+		if k == "GITLAB_CI" {
+			return "true"
+		}
+		if k == "CI_COMMIT_BRANCH" {
+			return "main"
+		}
+		return ""
+	})
+	for _, p := range branch.Properties() {
+		if p.Key == "git.merge_request" {
+			t.Errorf("a branch pipeline wrote git.merge_request (P13): %+v", p)
+		}
+	}
+
+	nonDigit := CaptureFromEnv(func(k string) string {
+		if k == "GITLAB_CI" {
+			return "true"
+		}
+		if k == "CI_MERGE_REQUEST_IID" {
+			return "abc"
+		}
+		return ""
+	})
+	for _, p := range nonDigit.Properties() {
+		if p.Key == "git.merge_request" {
+			t.Errorf("a non-digit iid wrote git.merge_request (P13/M13b): %+v", p)
+		}
 	}
 }
 

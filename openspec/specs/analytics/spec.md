@@ -438,6 +438,34 @@ transform:* > file with first-seen winning ties inside a tier.
   change between
 - **THEN** the second pass writes the same rows (replace, not append)
 
+#### Scenario: The no-promoted-key day slice rolls on both dialects
+- **WHEN** a project's day slice rolls with NO promoted key on SQLite and
+  on Postgres
+- **THEN** both dialects answer the day's buckets with identical rows (the
+  '' value bucket included), and the GROUP BY names an expression, never
+  a bare constant: the '' restored as a grouping term reds the Postgres
+  leg alone (SQLSTATE 42601) while SQLite stays green — a constant is a
+  lawful, grouping-inert term there. The Postgres leg runs on Docker in
+  CI and never skips on the dialect
+
+#### Scenario: The promoted-key slice groups by the value expression on both dialects
+- **WHEN** a promoted key is set and the day slice rolls on either dialect
+- **THEN** the GROUP BY names the capped value expression, and both
+  dialects answer identical bucket rows for the same world; a grouping
+  term that drops the expression, or a bind argument that replaces it,
+  reds the leg on both
+
+#### Scenario: The e2e job's day counts read back on Postgres
+- **WHEN** the Postgres end-to-end job ingests testruns and runs the
+  rollup job (the one-shot command; the hourly tick never fires inside
+  the job's window)
+- **THEN** the job's log carries no day-slice failure, and the counts of
+  every UTC day the job's uploads touched read back equal to the
+  ingested world (the '' milestone bucket, no promoted key set) — on a
+  tree where the rollup fails per project the
+  job still exits green with empty analytics_daily, so the read-back is
+  the pin's load-bearing half
+
 ### Requirement: Late signals name their days
 The incremental walks (run finishes, result writes) SHALL return the
 affected (project, run-created-day) slices and the rollup SHALL recompute

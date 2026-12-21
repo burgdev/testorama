@@ -47,6 +47,13 @@ type Context struct {
 	TagSource    string
 	Commit       string
 	CommitSource string
+	// MergeRequest is the merge-request/pull-request id when the CI
+	// pipeline is one (add-project-git-link design §5.2): GitLab's
+	// CI_MERGE_REQUEST_IID, GitHub Actions' GITHUB_REF of the form
+	// refs/pull/<digits>/merge — the ASCII digits alone. A non-digit
+	// value and the other providers write nothing.
+	MergeRequest       string
+	MergeRequestSource string
 }
 
 // Properties renders the capture as the git.branch/git.tag/git.commit
@@ -63,6 +70,7 @@ func (c Context) Properties() []Property {
 	add("git.branch", c.Branch)
 	add("git.tag", c.Tag)
 	add("git.commit", c.Commit)
+	add("git.merge_request", c.MergeRequest)
 	return out
 }
 
@@ -83,7 +91,33 @@ func (c Context) String() string {
 	add("branch", c.Branch, c.BranchSource)
 	add("tag", c.Tag, c.TagSource)
 	add("commit", c.Commit, c.CommitSource)
+	add("merge_request", c.MergeRequest, c.MergeRequestSource)
 	return strings.Join(parts, ", ")
+}
+
+// pullRequestID extracts the ASCII digits from GitHub Actions' GITHUB_REF
+// of the form refs/pull/<digits>/merge (add-project-git-link design
+// §5.2); any other form answers "".
+func pullRequestID(ref string) string {
+	const prefix = "refs/pull/"
+	if !strings.HasPrefix(ref, prefix) || !strings.HasSuffix(ref, "/merge") {
+		return ""
+	}
+	return asciiDigits(strings.TrimSuffix(strings.TrimPrefix(ref, prefix), "/merge"))
+}
+
+// asciiDigits answers s when every rune is an ASCII digit (links.
+// issueNumber's law: a unicode digit never mints), "" otherwise.
+func asciiDigits(s string) string {
+	if s == "" {
+		return ""
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return ""
+		}
+	}
+	return s
 }
 
 // ErrNoRepo reports that no .git exists at or above the given
@@ -145,11 +179,12 @@ func CaptureFromEnv(get func(string) string) Context {
 		if !p.match(get) {
 			continue
 		}
-		branch, tag, commit := p.fields(get)
+		branch, tag, commit, mergeRequest := p.fields(get)
 		return Context{
 			Branch: branch, BranchSource: p.source(branch),
 			Tag: tag, TagSource: p.source(tag),
 			Commit: commit, CommitSource: p.source(commit),
+			MergeRequest: mergeRequest, MergeRequestSource: p.source(mergeRequest),
 		}
 	}
 	return Context{}
@@ -157,10 +192,12 @@ func CaptureFromEnv(get func(string) string) Context {
 
 // envProvider is one CI system's environment dialect: a gate that
 // recognizes the system and the field extractors from its variables.
+// The fourth value is the merge-request id (add-project-git-link design
+// §5.2 — only the providers that carry one return a non-empty string).
 type envProvider struct {
 	name   string
 	match  func(get func(string) string) bool
-	fields func(get func(string) string) (branch, tag, commit string)
+	fields func(get func(string) string) (branch, tag, commit, mergeRequest string)
 }
 
 // source labels a field with the provider name ("" stays "" for empty
@@ -184,7 +221,7 @@ var providers = []envProvider{
 	{
 		name:  "github-actions",
 		match: func(get func(string) string) bool { return get("GITHUB_ACTIONS") == "true" },
-		fields: func(get func(string) string) (string, string, string) {
+		fields: func(get func(string) string) (string, string, string, string) {
 			branch := ""
 			if get("GITHUB_HEAD_REF") != "" { // pull_request: the head branch, not "123/merge"
 				branch = get("GITHUB_HEAD_REF")
@@ -195,13 +232,13 @@ var providers = []envProvider{
 			if get("GITHUB_REF_TYPE") == "tag" {
 				tag = get("GITHUB_REF_NAME")
 			}
-			return branch, tag, get("GITHUB_SHA")
+			return branch, tag, get("GITHUB_SHA"), pullRequestID(get("GITHUB_REF"))
 		},
 	},
 	{
 		name:  "gitlab-ci",
 		match: func(get func(string) string) bool { return get("GITLAB_CI") != "" },
-		fields: func(get func(string) string) (string, string, string) {
+		fields: func(get func(string) string) (string, string, string, string) {
 			branch := get("CI_COMMIT_BRANCH")
 			if branch == "" {
 				// Merge-request pipelines export no CI_COMMIT_BRANCH — the
@@ -210,7 +247,7 @@ var providers = []envProvider{
 				// CI_COMMIT_BRANCH wins whenever it is set.
 				branch = get("CI_MERGE_REQUEST_SOURCE_BRANCH_NAME")
 			}
-			return branch, get("CI_COMMIT_TAG"), get("CI_COMMIT_SHA")
+			return branch, get("CI_COMMIT_TAG"), get("CI_COMMIT_SHA"), asciiDigits(get("CI_MERGE_REQUEST_IID"))
 		},
 	},
 	{
@@ -220,8 +257,8 @@ var providers = []envProvider{
 		match: func(get func(string) string) bool {
 			return get("CI_SYSTEM_NAME") == "woodpecker" || get("CI") == "woodpecker"
 		},
-		fields: func(get func(string) string) (string, string, string) {
-			return get("CI_COMMIT_BRANCH"), get("CI_COMMIT_TAG"), get("CI_COMMIT_SHA")
+		fields: func(get func(string) string) (string, string, string, string) {
+			return get("CI_COMMIT_BRANCH"), get("CI_COMMIT_TAG"), get("CI_COMMIT_SHA"), ""
 		},
 	},
 	{
@@ -229,26 +266,26 @@ var providers = []envProvider{
 		match: func(get func(string) string) bool {
 			return get("BUILD_URL") != "" || get("JENKINS_URL") != ""
 		},
-		fields: func(get func(string) string) (string, string, string) {
+		fields: func(get func(string) string) (string, string, string, string) {
 			branch := get("GIT_LOCAL_BRANCH")
 			if branch == "" {
 				branch = get("GIT_BRANCH")
 			}
-			return branch, get("TAG_NAME"), get("GIT_COMMIT")
+			return branch, get("TAG_NAME"), get("GIT_COMMIT"), ""
 		},
 	},
 	{
 		name:  "buildkite",
 		match: func(get func(string) string) bool { return get("BUILDKITE") == "true" },
-		fields: func(get func(string) string) (string, string, string) {
-			return get("BUILDKITE_BRANCH"), get("BUILDKITE_TAG"), get("BUILDKITE_COMMIT")
+		fields: func(get func(string) string) (string, string, string, string) {
+			return get("BUILDKITE_BRANCH"), get("BUILDKITE_TAG"), get("BUILDKITE_COMMIT"), ""
 		},
 	},
 	{
 		name:  "circleci",
 		match: func(get func(string) string) bool { return get("CIRCLECI") == "true" },
-		fields: func(get func(string) string) (string, string, string) {
-			return get("CIRCLE_BRANCH"), get("CIRCLE_TAG"), get("CIRCLE_SHA1")
+		fields: func(get func(string) string) (string, string, string, string) {
+			return get("CIRCLE_BRANCH"), get("CIRCLE_TAG"), get("CIRCLE_SHA1"), ""
 		},
 	},
 	{
@@ -256,26 +293,26 @@ var providers = []envProvider{
 		match: func(get func(string) string) bool {
 			return get("BITBUCKET_BUILD_NUMBER") != "" || get("BITBUCKET_COMMIT") != ""
 		},
-		fields: func(get func(string) string) (string, string, string) {
-			return get("BITBUCKET_BRANCH"), get("BITBUCKET_TAG"), get("BITBUCKET_COMMIT")
+		fields: func(get func(string) string) (string, string, string, string) {
+			return get("BITBUCKET_BRANCH"), get("BITBUCKET_TAG"), get("BITBUCKET_COMMIT"), ""
 		},
 	},
 	{
 		name:  "azure-pipelines",
 		match: func(get func(string) string) bool { return get("TF_BUILD") != "" },
-		fields: func(get func(string) string) (string, string, string) {
+		fields: func(get func(string) string) (string, string, string, string) {
 			tag := ""
 			if ref := get("BUILD_SOURCEBRANCH"); strings.HasPrefix(ref, "refs/tags/") {
 				tag = strings.TrimPrefix(ref, "refs/tags/")
 			}
-			return get("BUILD_SOURCEBRANCHNAME"), tag, get("BUILD_SOURCEVERSION")
+			return get("BUILD_SOURCEBRANCHNAME"), tag, get("BUILD_SOURCEVERSION"), ""
 		},
 	},
 	{
 		name:  "drone",
 		match: func(get func(string) string) bool { return get("DRONE") != "" },
-		fields: func(get func(string) string) (string, string, string) {
-			return get("DRONE_BRANCH"), get("DRONE_TAG"), get("DRONE_COMMIT")
+		fields: func(get func(string) string) (string, string, string, string) {
+			return get("DRONE_BRANCH"), get("DRONE_TAG"), get("DRONE_COMMIT"), ""
 		},
 	},
 }
@@ -671,4 +708,11 @@ func readCapped(path string, cap int64) ([]byte, error) {
 	}
 	defer func() { _ = f.Close() }()
 	return io.ReadAll(io.LimitReader(f, cap))
+}
+
+// ValidRefName is validRefName exported (openspec add-project-git-link
+// design §3: the repo package's ValidBranchName is the ref-name grammar the
+// reader already applies, exported, at most 255 bytes).
+func ValidRefName(name string) bool {
+	return validRefName(name)
 }

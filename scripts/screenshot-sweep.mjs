@@ -818,6 +818,10 @@ function materialize(rec, ent) {
       ...(ent.emptyRun
         ? [{ name: 'report-empty', path: P(`/testruns/${ent.emptyRun}/report`) }]
         : []),
+      // add-project-git-link task 8.1: the Meta pane's Links section —
+      // the repository-built links render there; the hash grammar's tab
+      // segment picks the pane (no click needed)
+      { name: 'report-meta', path: P(`/testruns/${ent.run}/report/#tab=meta`) },
       // the bare chrome-off report (?nav=0 — the derived bare surface)
       { name: 'report-bare', path: P(`/testruns/${ent.run}/report?nav=0`) },
     ],
@@ -837,6 +841,9 @@ function materialize(rec, ent) {
       { name: 'settings-space-general', path: `/settings?scope=space&space=${ent.space}&section=general` },
       { name: 'settings-space-requirements', path: `/settings?scope=space&space=${ent.space}&section=requirements` },
       { name: 'settings-project-general', path: `/settings?scope=project&project=${ent.project}&section=general` },
+      // add-project-git-link task 8.1: the project Links topic with the
+      // repository form (the seeds set no repository: the fresh pair)
+      { name: 'settings-project-links', path: `/settings?scope=project&project=${ent.project}&section=links` },
     ],
     preferences: [
       { name: 'preferences', path: '/preferences' },
@@ -2592,6 +2599,10 @@ if (routesCheck.failures.length) {
   console.log('audit: UNACCOUNTED ROUTES:')
   for (const f of routesCheck.failures) console.log(`  ${f}`)
 }
-const fail = triggerFailures.length || routesCheck.failures.length || errored
+const fail = filter
+  ? errored // a filtered run is a TARGETED capture — the whole-inventory
+            // coverage checks (triggers, routes) are a full run's job
+  : (triggerFailures.length || routesCheck.failures.length || errored)
+if (filter) console.log(`audit: check scoped to the filter "${filter}" (the whole-inventory trigger/route checks need an unfiltered run)`)
 console.log(`audit: check ${fail ? 'FAIL' : 'PASS'} (${Math.round((Date.now() - t0) / 1000)}s)`)
 process.exit(fail ? 1 : 0)

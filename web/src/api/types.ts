@@ -80,6 +80,22 @@ export interface TestRunDetail extends TestRunItem {
    *  combobox reads it for the current value + source badge and
    *  degrades to a neutral state when missing */
   milestone?: TestRunMilestone
+  /** rendered links (add-link-templates): the effective templates plus
+   *  the project repository's built links (add-project-git-link, design
+   *  §5.1) — the built links alone carry `value` (the run's own value
+   *  the URL was built from; a template link carries none) */
+  links?: RunLink[]
+}
+
+/** One rendered link on a test run (add-project-git-link): the server
+ *  renders, the view only binds. `value` rides the repository links
+ *  alone; `label` falls back to the name server-side. */
+export interface RunLink {
+  name: string
+  label?: string
+  icon?: string
+  url: string
+  value?: string
 }
 
 /** One run-level global (openspec add-run-artifacts): an error, a
@@ -155,6 +171,10 @@ export interface ProjectItem {
   createdAt: number
   testruns: number
   lastTestRunAt?: number
+  /** the repository pair (add-project-git-link, design §4): the
+   *  normalized web address and its provider, ABSENT when the project
+   *  has none (optional, never null) */
+  repo?: { url: string; provider: string }
   /** kind 'virtual' marks read-only view entries (M6) */
   kind?: string
   members?: number
@@ -289,9 +309,10 @@ export interface ReportStatus {
   viewer?: string
   url?: string
   history_policy?: string
-  /** rendered link templates merged server-side after the run's own
-   *  declared links (add-link-templates: commit → tracker, ticket, log) */
-  links?: { name: string; url: string }[]
+  /** rendered links merged server-side after the run's own declared
+   *  links (add-link-templates: commit → tracker, ticket, log); the
+   *  repository-built links carry `value` (add-project-git-link) */
+  links?: { label: string; url: string; value?: string }[]
   knownFailsResolvedSince?: number
 }
 

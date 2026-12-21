@@ -29,10 +29,13 @@ func newAnalyticsTestDB(t *testing.T) *DB {
 	return d
 }
 
+// anProject seeds a project row. Rebind wraps the placeholders so the
+// same helper seeds either dialect (the Postgres parity leg; the raw '?'
+// broke pgx — fix-analytics-rollup-postgres design 5's wrinkle).
 func anProject(t *testing.T, d *DB, id string) {
 	t.Helper()
-	if _, err := d.Write.ExecContext(context.Background(),
-		`INSERT INTO projects (id, name, created_at) VALUES (?, ?, 1)`, id, id); err != nil {
+	if _, err := d.Write.ExecContext(context.Background(), d.Rebind(
+		`INSERT INTO projects (id, name, created_at) VALUES (?, ?, 1)`), id, id); err != nil {
 		t.Fatal(err)
 	}
 }

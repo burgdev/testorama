@@ -2101,6 +2101,26 @@ const buildUrl = computed(() => {
   return v && v.trim() !== '' ? v.trim() : null
 })
 
+// THE COMMIT CHIP (add-project-git-link, design §6.2): the detail's
+// `commit` link THE PROJECT'S REPOSITORY BUILT, with the builder's
+// `value` — a deployment template of that name wins the link and
+// carries none, so then NO chip (its link stays in the Links section);
+// a sha without a destination is a property row on the Meta tab, never
+// a head fact. The chip is the value's first seven characters bound
+// through safeHref; a refused URL renders no chip either.
+const commitLink = computed(() => {
+  const links = run.value?.links ?? []
+  return links.find((l) => l.name === 'commit' && !!l.value && !!l.url) ?? null
+})
+const commitHost = computed(() => {
+  if (!commitLink.value) return ''
+  try {
+    return new URL(commitLink.value.url).host
+  } catch {
+    return ''
+  }
+})
+
 // THIS RUN's defects (fix-defects-surfaces task 3): ONE server-side
 // fetch over the testrun==<id> filter — the same ?filter= machinery
 // the registry's structured filter speaks. The retired per-case
@@ -4036,39 +4056,56 @@ const durationText = computed(() => {
               kind="run"
             />
           </div>
-          <!-- THE FACT LINE (S6): the pure facts join through TorMetaLine
-               (one separator law); the ref and the build LINK are their
-               own elements beside it — rich items never fake a string
-               fact -->
-          <!-- THE AUDIT RIDE-ALONG (fix-audit-cluster-2): the external
-               ref is the meta line's FIRST ITEM now — it gets the ` · `
-               separator grammar (it used to butt into the line with no
-               separator, rendering “err-lane#1started Nov 24…”); the
-               build LINK stays its own element (rich items never fake a
-               string fact) -->
+          <!-- THE FACT LINE (S6): the ONE TorMetaLine carries every
+               fact, rich and string alike (S6's separator law): the
+               build and commit chips are rich items (`{ key }` through
+               the `item` slot) ahead of the string facts, in the order
+               build, commit — the primitive's separator stands between
+               them and the facts (add-project-git-link §6.2, closing
+               the build chip's butt-joint). The external ref stays the
+               string facts' FIRST ITEM (fix-audit-cluster-2's
+               separator grammar keeps its place). -->
           <p
             v-if="run"
             class="rp-meta"
           >
-            <a
-              v-if="buildOrder && safeHref(buildUrl)"
-              class="tor-mono rp-ref rp-build"
-              :href="safeHref(buildUrl)"
-              target="_blank"
-              rel="noopener noreferrer"
-              :title="`build.order ${buildOrder} (build ${buildOrder} of this CI job); opens the CI build`"
-            >build {{ buildOrder }}</a><span
-              v-else-if="buildOrder"
-              class="tor-mono rp-ref"
-              :title="`build.order ${buildOrder} (the CI run number, captured by testo watch)`"
-            >build {{ buildOrder }}</span><TorMetaLine
+            <TorMetaLine
               class="tor-nums"
               :items="[
+                buildOrder ? { key: 'build' } : '',
+                commitLink && safeHref(commitLink.url) ? { key: 'commit' } : '',
                 run.externalRef && run.title && run.externalRef !== run.title ? String(run.externalRef) : '',
                 `started ${absTime(run.startedAt || run.createdAt)} (${relTime(run.startedAt || run.createdAt)})`,
                 durationText ? `ran ${durationText}` : '',
               ]"
-            />
+            >
+            <template #item="{ item }">
+              <template v-if="item.key === 'build'">
+                <a
+                  v-if="safeHref(buildUrl)"
+                  class="tor-mono rp-ref rp-build"
+                  :href="safeHref(buildUrl)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  :title="`build.order ${buildOrder} (build ${buildOrder} of this CI job); opens the CI build`"
+                >build {{ buildOrder }}</a><span
+                  v-else
+                  class="tor-mono rp-ref"
+                  :title="`build.order ${buildOrder} (the CI run number, captured by testo watch)`"
+                >build {{ buildOrder }}</span>
+              </template>
+              <a
+                v-else-if="item.key === 'commit'"
+                class="tor-mono rp-ref rp-commit"
+                data-testid="run-commit-chip"
+                :href="safeHref(commitLink?.url)"
+                target="_blank"
+                rel="noopener noreferrer"
+                :aria-label="`Commit ${commitLink?.value}`"
+                :title="`Commit ${commitLink?.value} on ${commitHost}; opens the commit`"
+              >{{ commitLink?.value?.slice(0, 7) }}</a>
+            </template>
+            </TorMetaLine>
           </p>
         </div>
       </header>
@@ -4864,7 +4901,7 @@ const durationText = computed(() => {
                 <ul class="rp-links">
                   <li
                     v-for="l in resultLinks"
-                    :key="`${l.name}-${l.url}`"
+                    :key="`${l.label}-${l.url}`"
                   >
                     <a
                       v-if="safeHref(l.url)"
@@ -4874,7 +4911,7 @@ const durationText = computed(() => {
                     ><TorIcon
                       name="link"
                       :size="12"
-                    /> {{ l.name }}</a>
+                    /> {{ l.label }}</a>
                     <span
                       v-else
                       class="inert"
@@ -4882,7 +4919,7 @@ const durationText = computed(() => {
                     ><TorIcon
                       name="link"
                       :size="12"
-                    /> {{ l.name }}</span>
+                    /> {{ l.label }}</span>
                   </li>
                 </ul>
               </template>
@@ -6155,7 +6192,8 @@ const durationText = computed(() => {
 .rp-ref {
   color: var(--color-text-secondary);
 }
-.rp-build {
+.rp-build,
+.rp-commit {
   color: var(--color-link-text);
   /* inline-block (audit S-C5, fix-audit-cluster-1): the floor sizes
    * block boxes — a bare inline link in the meta line stays 17px; the
@@ -6163,7 +6201,9 @@ const durationText = computed(() => {
   display: inline-block;
 }
 .rp-build:hover,
-.rp-build:focus-visible {
+.rp-build:focus-visible,
+.rp-commit:hover,
+.rp-commit:focus-visible {
   text-decoration: underline;
 }
 

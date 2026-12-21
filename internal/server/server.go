@@ -838,6 +838,7 @@ func (s *Server) routes() {
 	s.routesCaseDesc(m)       // fix-case-description-routes [FLAGGED shared-wiring mount: 1 line]
 	s.routesResolve(m)        // fix-case-view task 3b [FLAGGED shared-wiring mount: 1 line]
 	s.routesSettings(m)       // add-project-properties [FLAGGED shared-wiring mount: 1 line]
+	s.routesRepo(m)           // add-project-git-link [FLAGGED shared-wiring mount: 1 line]
 	s.routesReportSettings(m) // add-report-settings [FLAGGED shared-wiring mount: 1 line]
 	s.routesNotify(m)         // add-notifications [FLAGGED shared-wiring mount: 1 line]
 	s.routesSchedules(m)      // add-scheduling [FLAGGED shared-wiring mount: 1 line]

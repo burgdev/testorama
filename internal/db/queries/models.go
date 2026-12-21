@@ -778,14 +778,16 @@ type PluginToken struct {
 }
 
 type Project struct {
-	ID          string
-	OrgID       string
-	Slug        string
-	SpaceID     *string
-	Kind        string
-	Name        string
-	Description string
-	CreatedAt   int64
+	ID           string
+	OrgID        string
+	Slug         string
+	SpaceID      *string
+	Kind         string
+	Name         string
+	Description  string
+	CreatedAt    int64
+	RepoUrl      string
+	RepoProvider string
 }
 
 type ProjectSetting struct {

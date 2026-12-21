@@ -77,6 +77,7 @@ sql:
       - "internal/db/migrations/00062_users_oidc_applied_role.sql"
       - "internal/db/migrations/00063_oidc_flow_states.sql"
       - "internal/db/migrations/00064_mcp_sessions.sql"
+      - "internal/db/migrations/00065_project_repo.sql"
     queries: "internal/db/queries"
     gen:
       go:

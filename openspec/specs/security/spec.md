@@ -457,6 +457,10 @@ top of the server-side check in the link-templates spec.
   (for example from older stored data)
 - **THEN** the SPA shows it as text, not as a clickable link
 
+#### Scenario: The repository links bind through the helper
+- **WHEN** the report head's commit chip and the Links section's repository links render
+- **THEN** every `href` binds through the shared helper; the server refuses a `javascript:`, protocol-relative, credentialed or attribute-breaking repository address at save (never storing it), percent-encodes every run value it places in a path segment, and makes no request to the repository host
+
 ### Requirement: No open redirects
 The post-login `next` parameter and every other redirect target SHALL
 be accepted only when it is a same-origin relative path (it starts with
