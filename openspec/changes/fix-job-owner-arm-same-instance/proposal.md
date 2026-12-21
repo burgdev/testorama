@@ -123,7 +123,7 @@ on main; logs `~/.tmp-ci/job-owner-arm-logs/01-` and `02-`):
   import, the row's `runs` counter advancing once). Under A18 the
   server's data moves a cell, so the UI review is owed in the CHEAP
   form (an evidence pair read from the rig or the pins' logs), never a
-  server-building review (§6 of the design).
+  server-building review (§7 of the design).
 - **No migration** (hard rule 4): the set is in-memory; the schema,
   the claim's SQL, `ReleaseJob`, the heartbeat and the release bound
   are byte-identical.

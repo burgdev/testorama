@@ -32,10 +32,16 @@ the cure, and each mutant red under the cure)
 
 - [ ] 2.1 P1 (both dialects): the import shape as a pin — the tick
   answers skipped; one claim row (`runs=1`); the overlap ledger's max
-  in flight 1; the write sequence one run's; the rows one run's.
-  Mutants: M1-a the set removed (the overlap, `runs=2`, the tear);
-  M1-b the check after the claim (`runs=2`, the write landed on a
-  refusal).
+  in flight 1; the write sequence one run's; the rows one run's; and
+  the entry race beside it (SQLite leg — the set is registry-local,
+  dialect-blind): two `RunOnce` callers of one name released by one
+  barrier, the job's step slow — exactly one caller enters, the other
+  answers skipped. Mutants: M1-a the set removed (the overlap,
+  `runs=2`, the tear); M1-b the check after the claim (`runs=2`, the
+  write landed on a refusal); M1-c the atomic step split into a
+  check-then-act shape — the check and the mark in two critical
+  sections, the window between them widened (a test-time edit) — both
+  racing callers pass and both claim (`runs=2`, two runs in flight).
 - [ ] 2.2 P2: the run's exit awaited, the next tick runs (a second,
   sequential run; `runs` +1 per run). Mutant: M2-a the deferred drain
   dropped (every later tick skipped, the job never runs again).
@@ -57,8 +63,11 @@ the cure, and each mutant red under the cure)
   pass's `RunOnce` answers skipped while the disposed run's `RunOnce`
   is in flight (the row keeps the disposed run's stamp: no claim
   written); the old run's step ends, its `RunOnce` returns; the new
-  loop's NEXT tick claims and runs; the row never reads `0` across
-  the window, the new run's renewals advance. Mutant: M1-a (the boot
+  loop's NEXT tick claims and runs; the zero-read window OPENS at the
+  new claim — the row may lawfully read `0` in the release-to-claim
+  gap (the landed release's zero of an unclaimed row; the pin observes
+  it) and never reads `0` from the claim on while the new run is in
+  flight; the new run's renewals advance. Mutant: M1-a (the boot
   pass reclaims at once while the old run lingers).
 - [ ] 2.6 The probe file is REMOVED at the landing (its shapes live
   in the pins; the spec lane's evidence stays in the logs).

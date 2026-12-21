@@ -70,14 +70,21 @@ this change moves the lease's write alone.
   the new claim lands only after that `RunOnce` has returned — the
   disposed run's release attempted first — re-claiming by the owner arm
   when the release did not land, with a stamp of its own
-- **THEN** the row keeps the new run's stamp — it never reads `0` — and
-  the new run is still in flight past its next beats, its renewals
-  advancing; the job's next pass runs at the loop's next tick once the
-  disposed run has left (a delay of at most the old run's remaining step
-  on top of the loop's own cadence); the in-flight set removed lets the
-  re-ensured loop's first pass reclaim at once by the owner arm while
-  the disposed run lingers — two runs of one job on one instance — red
-  (both dialects: SQLite, and Postgres through `startPG`)
+- **THEN** from the new claim on, the row keeps the new run's stamp —
+  it never reads `0` while the new run is in flight; the zero-read
+  window OPENS at the new claim: when the disposed run's release lands
+  (the default, nothing holds the lock), the row lawfully reads `0` in
+  the release-to-claim gap — a reader's zero of an unclaimed row — and
+  a late release zeroing a live run's lease stays closed by the
+  run-scoped compare; the new run is still in flight past its next
+  beats, its renewals advancing; the job's next pass runs at the loop's
+  next tick once the disposed run has left (a delay of at most the old
+  run's remaining step plus its bounded release — up to
+  `jobReleaseTimeout` — on top of the loop's own cadence); the
+  in-flight set removed lets the re-ensured loop's first pass reclaim
+  at once by the owner arm while the disposed run lingers — two runs
+  of one job on one instance — red (both dialects: SQLite, and
+  Postgres through `startPG`)
   (`fix-job-owner-arm-same-instance`, `RunOnce`; the scenario re-cut
   from `fix-job-lease-lifetime`'s at-once reclaim, which the in-flight
   set removes)
@@ -109,10 +116,18 @@ called on a name already running in THIS registry — whatever the caller
 error) and attempt NO claim: the jobs row is untouched (its `runs`
 counter unadvanced, its lease not re-stamped), no `job.run` audit row
 and no `job.finished` event are written. The check SHALL come BEFORE the
-claim, the name SHALL enter the set before the claim and leave it when
-`RunOnce` returns (a deferred removal on every return path — completion,
-the lost-lease abort, a failed claim, a panic's unwind), so the next
-tick after a run's exit claims and runs the job as before. The claim's
+claim, and the check and the entry SHALL be ONE atomic step under the
+registry's lock: one critical section — lock, check, mark, unlock — in
+which a name either enters the set or the call reports `skipped` (the
+name is marked in the same critical section that finds it absent — no
+window between finding it absent and marking it), so of two `RunOnce`
+calls of one name racing on one registry — a direct goroutine and a
+tick within a microsecond, an embedder's manual call beside a tick —
+one enters and the other answers the skipped summary. The name SHALL
+leave the set when `RunOnce` returns (a deferred removal on every
+return path — completion, the lost-lease abort, a failed claim, a
+panic's unwind), so the next tick after a run's exit claims and runs
+the job as before. The claim's
 steal predicate SHALL stay unchanged — the owner arm
 (`OR jobs.owner = excluded.owner`, `(*db.DB).ClaimJob`,
 `internal/db/jobs.go`) remains LAWFUL for its own case: the registry
@@ -147,6 +162,24 @@ reader's history shows one run — one `job.run` audit row, one
   a refusal: the counter advanced, the lease re-stamped) — red
   (`fix-job-owner-arm-same-instance`, `RunOnce`, pinned from
   `internal/ops` on both dialects)
+
+#### Scenario: The entry is atomic — two racing callers of one name
+
+- **WHEN** two `RunOnce` calls of one job name on one registry are
+  released together at the entry itself (one barrier: the direct
+  goroutine and a tick, an embedder's manual call beside a tick — both
+  arrive within a microsecond), the job's step slow enough that both
+  runs would be in flight if both passed
+- **THEN** exactly one call enters the set and runs the job; the other
+  answers the skipped summary in the same critical section and writes
+  nothing — the row's `runs` counter counts ONE claim, one run in
+  flight at any instant; the atomic step split into a check-then-act
+  shape — the check in one critical section, the mark in a second, the
+  window between them widened (a test-time edit) — lets both racing
+  calls pass and both claim (two runs of one job on one instance,
+  `runs=2`) — red
+  (`fix-job-owner-arm-same-instance`, `RunOnce`, pinned from
+  `internal/ops` on SQLite — the set is registry-local, dialect-blind)
 
 #### Scenario: After the run exits, the next tick runs
 
