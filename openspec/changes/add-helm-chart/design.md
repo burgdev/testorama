@@ -312,16 +312,17 @@ handbook's pinned tag, in the commit ahead of the cut.
 
 ## 5. The pins and their mutants
 
-The tables are the proposal's (P1 to P9 with the gap at P7; M1 to M20
-with the gap at M15, and M23). The readings: P1,
+The tables are the proposal's (P1 to P10 with the gap at P7; M1 to M24
+with the gaps at M15 and M21–M22). The readings: P1,
 P2, P3 and P8 are the script's, run by the lane (its log under the logs
-dir) and by the job; P4 to P6 are the static Go read; P9 is review by
+dir) and by the job; P4 to P6 are the static Go read; P10 is the
+script's pair read over both renders plus the static read; P9 is review by
 grep plus the docs gates and the pair. Every mutant is applied alone
 in the lane's clone, its red line recorded in the handoff, and reverted
 (M1, M2, M3, M4, M5, M6, M7, M8, M10, M11, M16, M17 in the chart and the
 values file; M9 in a template; M12, M13 in `ci.yaml`; M14 in
 `release.yml`; M18, M19 in the page; M23 by a run with `helm` off
-`PATH`), never left in the tree.
+`PATH`; M24 in `migrate-job.yaml`), never left in the tree.
 
 ## 6. The zone
 

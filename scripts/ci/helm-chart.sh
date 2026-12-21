@@ -70,6 +70,26 @@ same_image() { # same_image <job-image> <dep-image>
 	[ -n "$1" ] && [ "$1" = "$2" ]
 }
 nonempty() { [ -n "$1" ]; }
+no_selector_pair() { # no_selector_pair <render> — no Service selector pair also labels the Job's pod:
+	! shares_pair "$1" # shared, the migrate pod joins the Service's ready endpoints (D1)
+}
+selector_pairs() { # selector_pairs <render> — the Service's selector pairs, dedented `key: value` lines
+	block "$1" Service | sed -n '/^  selector:/,/^[^[:space:]]/p' | grep -E '^    [^[:space:]]' | sed 's/^[[:space:]]*//'
+}
+job_pod_labels() { # job_pod_labels <render> — the Job's pod-template labels, dedented `key: value` lines
+	block "$1" Job | sed -n '/^  template:/,$p' | sed -n '/^      labels:/,/^    spec:/p' | grep -E '^        [^[:space:]#]' | sed 's/^[[:space:]]*//'
+}
+shares_pair() { # shares_pair <render> — true when a Service selector pair also labels the Job's pod:
+	local pair job # the migrate pod would join the Service's ready endpoints for the whole hook (D1)
+	job=$(job_pod_labels "$1")
+	while IFS= read -r pair; do
+		[ -z "$pair" ] && continue
+		if printf '%s\n' "$job" | grep -Fxq "$pair"; then
+			return 0
+		fi
+	done < <(selector_pairs "$1")
+	return 1
+}
 job_env_is_db_alone() { # job_env_is_db_alone <file> — the Job's TESTORAMA_* set is exactly {TESTORAMA_DB}
 	block "$1" Job | grep -oE 'name: TESTORAMA_[A-Z0-9_]+' | sort -u | grep -qx 'name: TESTORAMA_DB'
 }
@@ -158,6 +178,8 @@ for out in default.yaml production.yaml two.yaml; do
 		in_block "$WORK/$out" Job '^  backoffLimit: 0[[:space:]]*$'
 	assert "$out" 'the Job reads restartPolicy: Never' \
 		in_block "$WORK/$out" Job '^      restartPolicy: Never[[:space:]]*$'
+	assert "$out" "the Job's pod labels and the Service's selector share no pair (the migrate pod stays off the ready endpoints)" \
+		no_selector_pair "$WORK/$out"
 	assert "$out" 'the Job carries TESTORAMA_DB alone (MigrateCmd needs the database and nothing else)' \
 		job_env_is_db_alone "$WORK/$out"
 	assert "$out" 'the Deployment runs serve then --no-migrate (one migrator: the Job)' \

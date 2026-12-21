@@ -36,13 +36,13 @@ jobs:
   #   runner, runs every test with -race and atomic coverage, merges all
   #   shard profiles into one go-coverage-profile artifact in `ci`, and
   #   keeps PR wall time around ~18-25 min.
-#   On PR synchronize pushes that touch only ledger/briefs/docs/root-md
-#   (scripts/ci-fast-path.sh), `plan` emits `run=false` so Go and web
-#   test matrices skip while `ci-checks` (incl. strict docs build) still
-#   runs and `ci` closes green (~8-9 billed min vs ~185-190 min).
-#   The `helm` job runs unconditionally (no `if`, no `needs`): seconds
-#   of Helm lint and render over the chart, on every event, through the
-#   fast path too (openspec add-helm-chart).
+  #   On PR synchronize pushes that touch only ledger/briefs/docs/root-md
+  #   (scripts/ci-fast-path.sh), `plan` emits `run=false` so Go and web
+  #   test matrices skip while `ci-checks` (incl. strict docs build) still
+  #   runs and `ci` closes green (~8-9 billed min vs ~185-190 min).
+  #   The `helm` job runs unconditionally (no `if`, no `needs`): seconds
+  #   of Helm lint and render over the chart, on every event, through the
+  #   fast path too (openspec add-helm-chart).
   #   Local single-box `just check` (_ci) and `just release` (_ci-release)
   #   stay unchanged.
 

@@ -199,6 +199,29 @@ func TestHelmChartLetter(t *testing.T) {
 		t.Fatalf("service.yaml renders a sessionAffinity key — no sessionAffinity at any replica count (the state stores' law)")
 	}
 
+	// ── the migrate Job's pod template carries no label the Service
+	// selects: a Job pod has no readiness probe — it is Ready as soon
+	// as its container starts — and runs migrate, listening on
+	// nothing; with the selector labels it would join the Service's
+	// ready endpoints for the whole pre-upgrade hook and refuse the
+	// traffic routed to it (the code review of the landing, D1) ──
+	job := readText(t, filepath.Join(helmChartDir, "templates", "migrate-job.yaml"))
+	jobTemplate := job[strings.Index(job, "  template:"):]
+	for _, banned := range []string{"testorama.selectorLabels", "app.kubernetes.io/name:", "app.kubernetes.io/instance:"} {
+		if strings.Contains(jobTemplate, banned) {
+			t.Fatalf("migrate-job.yaml's pod template carries %q — the Service selects it; the migrate pod would join the ready endpoints for the whole hook", banned)
+		}
+	}
+	if !strings.Contains(jobTemplate, "app.kubernetes.io/component: migrate") {
+		t.Fatalf("migrate-job.yaml's pod template carries no component label — the migrate pod must be identifiable outside the Service's selector")
+	}
+	if !strings.Contains(service, "testorama.selectorLabels") {
+		t.Fatalf("service.yaml's selector is not the selectorLabels helper — the pair pin reads the selector through it")
+	}
+	if !strings.Contains(deployment, "testorama.selectorLabels") {
+		t.Fatalf("deployment.yaml's pod template carries no selectorLabels — the Service would select nothing")
+	}
+
 	// ── every TESTORAMA_* name the chart sets is one the binary reads ──
 	var texts []string
 	for _, path := range helmTemplatePaths(t) {

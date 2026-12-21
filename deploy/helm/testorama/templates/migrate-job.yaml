@@ -9,7 +9,14 @@ transient, and goose keeps applied the migrations it applied, so the
 re-run after the fix continues from there), restartPolicy Never. The
 Deployment's image, security contexts, imagePullSecrets, nodeSelector
 and tolerations ride along: a private registry or a tainted pool would
-strand the hook otherwise. */}}
+strand the hook otherwise. THE POD TEMPLATE CARRIES NO LABEL THE
+SERVICE SELECTS (the code review of the landing, D1): the migrate pod
+has no readiness probe — it is Ready as soon as its container starts —
+and it runs `migrate`, listening on nothing; with the selector labels
+it would join the Service's ready endpoints for the whole pre-upgrade
+hook and refuse the traffic routed to it. Its own component label only:
+`app.kubernetes.io/component: migrate` (the page's own Job manifest
+carries no pod labels at all). */}}
 {{- if .Values.migrations.enabled }}
 apiVersion: batch/v1
 kind: Job
@@ -26,7 +33,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "testorama.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
     spec:
       restartPolicy: Never
       securityContext:
