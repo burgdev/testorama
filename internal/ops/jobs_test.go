@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1588,27 +1589,52 @@ func TestRemoveJobStillAbortsTheRun(t *testing.T) {
 	t.Logf("P3: the run returned %v after the removal (half a beat is %v)", took.Round(time.Millisecond), beat/2)
 }
 
-// disposedRunLateReleasePin is P5 on one dialect (design §5, D3): the
-// SAME registry removes a job and re-ensures it while the removed run
-// lingers inside a step blind to its context; the new loop's boot pass
-// claims at once by the owner arm with a stamp of its own; the disposed
-// run's release lands after it. The row keeps the new run's stamp — it
-// never reads 0 — and the new run is still in flight past its next
-// beats, its renewals advancing. The compare dropped from ReleaseJob (M5:
-// the owner alone) zeroes the new run's lease, and the new run aborts at
-// its next beat on a false `job lease lost — aborting run`.
+// disposedRunLateReleasePin is P5 on one dialect (fix-job-owner-arm-same-instance,
+// design §6 and §8 — fix-job-lease-lifetime's pin re-cut to the cured
+// ordering): the SAME registry removes a job and re-ensures it while the
+// removed run lingers inside a step blind to its context. The re-ensured
+// loop's boot pass answers skipped while the disposed run's RunOnce is in
+// flight (the registry's in-flight set: NO claim — the row keeps the
+// disposed run's stamp); the old run's step ends and its RunOnce returns
+// — its release lands first (nothing holds the lock) — and the new loop's
+// NEXT tick claims with a stamp of its own. From the new claim on the row
+// keeps the new run's stamp: read continuously for three beats it never
+// reads 0 while the new run is in flight, its renewals advancing. THE
+// ZERO-READ WINDOW OPENS AT THE NEW CLAIM: the row lawfully read 0 in the
+// release-to-claim gap (a reader's zero of an unclaimed row), and the
+// reads began at the claim. THE REPLAY: no product ordering stages a late
+// release after the cure (one instance: the set; two: the owner clause),
+// so once the new run is in flight the pin itself releases with the
+// disposed run's last stamp ((*db.DB).ReleaseJob, the same instance) and
+// the row keeps the new run's stamp — the run-scoped compare's red kept
+// (M5, the compare dropped — the owner alone: the replayed release zeroes
+// the new lease and the new run aborts at its next beat on a false `job
+// lease lost — aborting run`). The in-flight set removed (M1-a) lets the
+// boot pass reclaim at once by the owner arm while the disposed run
+// lingers — two runs of one job on one instance (the probe's second leg).
+//
+// THE STAMP: the TTL's beat (500 ms) is longer than the disposed run's
+// whole flight by construction (its step ends at the test's own close,
+// ~200 ms after the claim), so no renewal lands inside it and the claim's
+// stamp, read at the entry, IS the disposed run's last stamp — the
+// flight's measured length is logged against the beat.
 func disposedRunLateReleasePin(t *testing.T, d *db.DB, leg string) {
 	t.Helper()
-	const ttl = 400 * time.Millisecond
+	const ttl = 1500 * time.Millisecond
 	const beat = ttl / 3
+	const tick = 40 * time.Millisecond
 	r := NewRegistry(d, RegistryOptions{InstanceID: "worker-a", LeaseTTL: ttl})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	linger := make(chan struct{})
 	var e1, x1, e2, x2 atomic.Int64
+	var e1At, x1At atomic.Int64 // run 1's entry and step end: its flight's length
 	run1 := func(context.Context) (map[string]any, error) {
-		e1.Add(1)
+		if e1.Add(1) == 1 {
+			e1At.Store(time.Now().UnixNano())
+		}
 		<-linger // the step blind to its context: the removal's cancel is not consulted here
+		x1At.Store(time.Now().UnixNano())
 		x1.Add(1)
 		return nil, nil
 	}
@@ -1618,43 +1644,74 @@ func disposedRunLateReleasePin(t *testing.T, d *db.DB, leg string) {
 		x2.Add(1)
 		return nil, nil
 	}
-	if err := r.EnsureJob(ctx, Job{Name: "watch", Interval: 40 * time.Millisecond, Run: run1}); err != nil {
+	if err := r.EnsureJob(ctx, Job{Name: "watch", Interval: tick, Run: run1}); err != nil {
 		t.Fatal(err)
 	}
-	// quiet box: 44–48 ms under -race.
-	wait.For(t, wait.Bound{What: "the first run is in flight", Quiet: 60 * time.Millisecond, Multiple: 25}, func() bool {
+	// The first claim's run is in flight.
+	// quiet box: 44–48 ms under -race, one tick plus the claim (the cold
+	// pool's first write, 130–200 ms, paid inside it); the multiple is
+	// the cold pool's.
+	wait.For(t, wait.Bound{What: "the first run is in flight", Quiet: 250 * time.Millisecond, Multiple: 25}, func() bool {
 		return e1.Load() == 1
 	})
-	stamp1 := jobRowNamed(t, d, "watch").LeaseUntil
-	r.RemoveJob("watch") // the cancel is signalled; run 1 lingers inside its blind step
-	if err := r.EnsureJob(ctx, Job{Name: "watch", Interval: 40 * time.Millisecond, RunOnStart: true, Run: run2}); err != nil {
+	stamp1 := jobRowNamed(t, d, "watch").LeaseUntil // the disposed run's stamp: its claim's, and its last (no beat inside its flight)
+	r.RemoveJob("watch")                            // the cancel is signalled; run 1 lingers inside its blind step
+	if err := r.EnsureJob(ctx, Job{Name: "watch", Interval: tick, RunOnStart: true, Run: run2}); err != nil {
 		t.Fatal(err)
 	}
-	// The new loop's boot pass reclaims at once by the owner arm.
-	// quiet box: 1–4 ms under -race.
-	wait.For(t, wait.Bound{What: "the same instance's new run begins (its boot pass reclaims by the owner arm)", Quiet: 10 * time.Millisecond, Multiple: 50}, func() bool {
-		return e2.Load() == 1
-	})
-	// The new run's stamp of its own: its FIRST renewal observed on the
-	// row, so the stamp the disposed run carries (its own last) cannot be
-	// the one on the row — the same-millisecond residual (design §5) is
-	// out of the pin by construction.
-	// quiet box: one beat (133 ms) under -race.
-	stamp2 := jobRowNamed(t, d, "watch").LeaseUntil
-	hb2 := jobRowNamed(t, d, "watch").HeartbeatAt
-	wait.For(t, wait.Bound{What: "the new run's first renewal is on the row (a stamp of its own)", Quiet: beat, Multiple: 15}, func() bool {
-		return jobRowNamed(t, d, "watch").HeartbeatAt > hb2
-	})
-	t.Logf("P5 [%s]: run 1's last stamp %d; the same instance re-claimed with the stamp %d, its first renewal %d", leg, stamp1, stamp2, jobRowNamed(t, d, "watch").LeaseUntil)
-	close(linger) // run 1's blind step ends: its RunOnce proceeds to its release
+	// THE HOLD: the construction's own duration — the new loop's boot pass
+	// and three more of its ticks fall inside it while run 1 lingers; never
+	// an oracle. Under M1-a the boot pass reclaims at once by the owner arm
+	// and run 2 begins inside it (the probe's second leg).
+	const hold = 150 * time.Millisecond
+	time.Sleep(hold)
+	row := jobRowNamed(t, d, "watch")
+	t.Logf("P5 [%s]: the boot pass and %v of ticks while run 1 lingers: entries run1=%d run2=%d; the row runs=%d owner=%s lease_until=%d (run 1's stamp %d)",
+		leg, hold, e1.Load(), e2.Load(), row.Runs, row.Owner, row.LeaseUntil, stamp1)
+	if e2.Load() != 0 {
+		t.Fatalf("P5 RED [%s]: the re-ensured loop's boot pass RAN the job (entries run2=%d) while the disposed run's RunOnce was still in flight — two runs of one job on one instance", leg, e2.Load())
+	}
+	if row.Runs != 1 || row.Owner != "worker-a" {
+		t.Fatalf("P5 RED [%s]: the boot pass wrote a claim (runs=%d owner=%s; want runs=1 owner=worker-a): the row must keep the disposed run's", leg, row.Runs, row.Owner)
+	}
+	if x1.Load() != 0 {
+		t.Fatalf("P5 [%s]: run 1 left its blind step before the test ended it (x1=%d): the construction broke", leg, x1.Load())
+	}
+	close(linger) // run 1's blind step ends: its RunOnce proceeds to its release, which lands first
 	// quiet box: 1–3 ms under -race.
 	wait.For(t, wait.Bound{What: "the disposed run's step ends (its release follows)", Quiet: 5 * time.Millisecond, Multiple: 60}, func() bool {
 		return x1.Load() == 1
 	})
-	// THE WINDOW: three beats after the disposed run's exit, the row is
-	// read continuously — the defect's opportunity (under M5 the disposed
-	// run's release zeroes the new lease at once and the new run aborts at
-	// its next beat), never the oracle: the reads are the facts.
+	flight := time.Duration(x1At.Load()-e1At.Load()) * time.Nanosecond // run 1's entry to its step's end
+	// The new loop's NEXT tick, once the disposed run's RunOnce has
+	// returned (the name leaves the in-flight set at its return): the
+	// claim lands with a stamp of its own — the job's next pass at the
+	// loop's own cadence (the disposed-run ruling: SKIP, not wait).
+	// quiet box: one tick (40 ms) plus the disposed run's release and
+	// record under -race.
+	tLinger := time.Now()
+	wait.For(t, wait.Bound{What: "the new loop's next tick claims and runs (the disposed run's RunOnce returned first)", Quiet: 60 * time.Millisecond, Multiple: 50}, func() bool {
+		return e2.Load() == 1
+	})
+	stamp2 := jobRowNamed(t, d, "watch").LeaseUntil
+	if row := jobRowNamed(t, d, "watch"); row.Runs != 2 || row.Owner != "worker-a" || stamp2 == 0 || stamp2 == stamp1 {
+		t.Fatalf("P5 [%s]: the new claim must be the row's second, the same instance's, with a stamp of its own: %+v (run 1's stamp %d)", leg, row, stamp1)
+	}
+	t.Logf("P5 [%s]: run 1's flight %v (one beat %v: no renewal inside it — its claim's stamp %d is its last); its release landed, then the new claim %v after the step's end with the stamp %d", leg, flight.Round(time.Millisecond), beat, stamp1, time.Since(tLinger).Round(time.Millisecond), stamp2)
+	// THE WINDOW OPENS AT THE NEW CLAIM: from here the row is read
+	// continuously for three beats — the defect's opportunity under M5
+	// (the replayed release zeroes the new lease at once and the new run
+	// aborts at its next beat), never the oracle: the reads are the facts.
+	// THE REPLAY: the disposed run's last stamp, the same instance.
+	replayed := stamp1
+	if err := d.ReleaseJob(context.Background(), "watch", "worker-a", replayed); err != nil {
+		t.Fatal(err)
+	}
+	after := jobRowNamed(t, d, "watch")
+	if after.LeaseUntil == 0 || after.LeaseUntil < stamp2 {
+		t.Fatalf("P5 RED [%s]: the replayed release with the disposed run's stamp (%d) ZEROED the new run's lease (the row reads %d; the new stamp %d) — the run-scoped compare is gone from ReleaseJob", leg, replayed, after.LeaseUntil, stamp2)
+	}
+	t.Logf("P5 [%s]: the replayed release (the disposed run's last stamp %d) against the new run's live lease: the row keeps %d", leg, replayed, after.LeaseUntil)
 	deadline := time.Now().Add(3 * beat)
 	var zero bool
 	var first, last int64
@@ -1672,19 +1729,22 @@ func disposedRunLateReleasePin(t *testing.T, d *db.DB, leg string) {
 		}
 		time.Sleep(3 * time.Millisecond)
 	}
-	t.Logf("P5 [%s]: after the disposed run's late release: %d reads of the row over three beats, the stamp %d → %d, read 0: %v; run 2 exited: %v", leg, reads, first, last, zero, x2.Load() > 0)
+	t.Logf("P5 [%s]: from the new claim on: %d reads of the row over three beats, the stamp %d → %d, read 0: %v; run 2 exited: %v", leg, reads, first, last, zero, x2.Load() > 0)
 	if zero {
-		t.Fatalf("P5 RED [%s]: the disposed run's late release ZEROED the new run's lease (read 0 across %d reads) — the same instance's own reclaim, dispossessed by its own ghost", leg, reads)
+		t.Fatalf("P5 RED [%s]: the row read 0 from the new claim on while the new run was in flight (%d reads) — the replayed late release ZEROED the new lease: the same instance's own run, dispossessed by its own ghost", leg, reads)
 	}
 	if x2.Load() != 0 {
-		t.Fatalf("P5 RED [%s]: the new run aborted (exited) after the disposed run's release — a false lease lost", leg)
+		t.Fatalf("P5 RED [%s]: the new run aborted (exited) after the replayed release — a false lease lost", leg)
 	}
 	if reads == 0 || last <= first {
 		t.Fatalf("P5 [%s]: the new run's renewals must advance across the window (reads=%d, %d → %d)", leg, reads, first, last)
 	}
 }
 
-// TestDisposedRunLateReleaseKeepsNewRunLease — P5, SQLite's leg.
+// TestDisposedRunLateReleaseKeepsNewRunLease — P5, SQLite's leg: the
+// boot pass skips while the disposed run's RunOnce is in flight; the new
+// claim lands only after it; the replayed late release keeps the new
+// run's lease.
 func TestDisposedRunLateReleaseKeepsNewRunLease(t *testing.T) {
 	d, _ := openOpsDB(t)
 	disposedRunLateReleasePin(t, d, "sqlite")
@@ -1861,4 +1921,613 @@ func TestJobLeaseReleaseBoundMissIsLogged(t *testing.T) {
 		}
 		return func() { _ = tx.Rollback() }
 	}, false)
+}
+
+// ── the pins of fix-job-owner-arm-same-instance ──
+//
+// One product fact of the jobs registry, reproduced by construction and
+// pinned by behaviour (the change's design §8): the claim's owner arm
+// (`OR jobs.owner = excluded.owner`, (*db.DB).ClaimJob) let a registry
+// re-claim its own LIVE lease, so two RunOnce calls of one job name on
+// ONE instance ran beside each other — the remote import's loop tick
+// beside its enqueue goroutine's run (routes_remoteimport.go,
+// routes_schedules.go), a disposed run beside its re-ensured loop's boot
+// pass (internal/live/volume.go). The cure is the registry's in-flight
+// set: the check and the entry are ONE atomic step under the registry's
+// lock, a name already running in THIS registry answers skipped before
+// any claim, and a deferred drain lets the next tick after the run's
+// exit claim again. Every mutant named here is a test-time edit of the
+// zone, byte-recorded and restored (the handoff's sha256 pairs).
+
+// The probe's arithmetic, kept: a 400 ms TTL (its beat, 133 ms, renews
+// the lease well inside the 180 ms run), the loop's interval at 40 ms
+// (the import's one hour, shrunk), one step of the import's three at
+// 60 ms — the run outlasts four ticks.
+const (
+	ownerArmTTL   = 400 * time.Millisecond
+	ownerArmTick  = 40 * time.Millisecond
+	ownerArmStep  = 60 * time.Millisecond
+	ownerArmHold  = 150 * time.Millisecond
+	ownerArmRaces = 10
+)
+
+// importShared is the importState-shaped shared state the job's runs
+// write (the remote import's closure over ONE importState): mutex-guarded
+// so the -race detector reads the INTERLEAVING, never a data race — the
+// tear a reader sees is the write SEQUENCE, not a torn word.
+type importShared struct {
+	mu     sync.Mutex
+	writes []string // "run1:fetch", "run2:fetch", … in write order
+	rows   int      // the imported rows a reader counts
+}
+
+func (s *importShared) write(who, phase string, n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.writes = append(s.writes, who+":"+phase)
+	s.rows += n
+}
+
+func (s *importShared) snapshot() (writes []string, rows int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.writes...), s.rows
+}
+
+// overlapLedger counts the runs in flight at any instant: an entry, an
+// exit, the most in flight at one instant, and the entries so far (the
+// run's own number, which names it in the shared state).
+type overlapLedger struct {
+	inFlight    atomic.Int64
+	maxInFlight atomic.Int64
+	entries     atomic.Int64
+}
+
+func (l *overlapLedger) enter() (n int64) {
+	n = l.entries.Add(1)
+	cur := l.inFlight.Add(1)
+	for {
+		m := l.maxInFlight.Load()
+		if cur <= m || l.maxInFlight.CompareAndSwap(m, cur) {
+			return n
+		}
+	}
+}
+
+func (l *overlapLedger) leave() { l.inFlight.Add(-1) }
+
+// importRun is the import-like job (the probe's): an entry in the
+// overlap ledger — the run's number names it — then three phases, each
+// one step of ownerArmStep, so the run outlasts the loop's interval; a
+// step that meets its context's end aborts (the removal's own abort).
+// One run imports nine rows: three per phase.
+func importRun(l *overlapLedger, st *importShared) func(context.Context) (map[string]any, error) {
+	return func(ctx context.Context) (map[string]any, error) {
+		n := l.enter()
+		defer l.leave()
+		who := fmt.Sprintf("run%d", n)
+		for _, phase := range []string{"fetch", "parse", "ingest"} {
+			select {
+			case <-ctx.Done():
+				st.write(who, phase+"-aborted", 0)
+				return map[string]any{"run": who, "aborted": phase}, nil
+			case <-time.After(ownerArmStep):
+			}
+			st.write(who, phase, 3)
+		}
+		return map[string]any{"run": who, "rows": 9}, nil
+	}
+}
+
+// oneRunPerInstancePin is P1 on one dialect (design §8): ONE registry,
+// ONE instance id, one job — the remote import's exact shape. EnsureJob
+// arms the loop; the enqueue goroutine's direct RunOnce runs the import
+// (its steps outlasting the interval) and then RemoveJob; while that run
+// is inside its steps with its context live, a tick's RunOnce is called
+// beside the loop's own ticks (the embedder's manual call: the third
+// caller, and the one whose summary can be read) — it answers the
+// skipped summary and writes nothing (the row's runs and last_run_at
+// unmoved: the claim's own writes). After the direct run and the
+// removal: the row counts ONE claim, one run was ever in flight at any
+// instant, the shared state's write sequence is one run's, and the
+// imported rows a reader counts are one run's. On the uncured tree the
+// owner arm hands the tick the live lease: the tick's run returns its
+// own summary beside the direct run (the probe's facts: max in flight 2,
+// runs=2, the interleaved tear, twice the rows).
+func oneRunPerInstancePin(t *testing.T, d *db.DB, leg string) {
+	t.Helper()
+	r := NewRegistry(d, RegistryOptions{InstanceID: "instance-a", LeaseTTL: ownerArmTTL})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var l overlapLedger
+	st := &importShared{}
+	const job = "import-01"
+	if err := r.EnsureJob(ctx, Job{Name: job, Interval: ownerArmTick, Run: importRun(&l, st)}); err != nil {
+		t.Fatal(err)
+	}
+	// The enqueue goroutine's direct RunOnce (routes_remoteimport.go's
+	// off-request goroutine): claims, runs, then RemoveJob — the import's
+	// exact tail.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if _, err := r.RunOnce(ctx, job); err != nil {
+			t.Errorf("P1 [%s]: the direct RunOnce: %v", leg, err)
+		}
+		r.RemoveJob(job)
+	}()
+	// The direct run is inside its steps: a run in flight (on the uncured
+	// tree the loop's first tick may have entered a second one beside it
+	// already — the counts are the assertions' below, never the wait's).
+	// quiet box: 44–48 ms under -race, one tick plus the claim (the cold
+	// pool's first write paid inside the transaction: 130–200 ms); the
+	// multiple is the cold pool's.
+	wait.For(t, wait.Bound{What: "a run of the job is in flight (the direct run inside its steps)", Quiet: 250 * time.Millisecond, Multiple: 20}, func() bool {
+		return l.inFlight.Load() >= 1
+	})
+	before := jobRowNamed(t, d, job)
+	// A tick's RunOnce while the direct run is inside its step with its
+	// context live: the skipped summary, the claim-refused path's own
+	// shape, and no write — the claim's own columns unmoved (runs,
+	// last_run_at: the heartbeat's renewals move lease_until lawfully).
+	tick, tickErr := r.RunOnce(ctx, job)
+	after := jobRowNamed(t, d, job)
+	t.Logf("P1 [%s]: the tick's RunOnce beside the direct run: summary=%v err=%v; the row before it runs=%d last_run_at=%d, after it runs=%d last_run_at=%d",
+		leg, tick, tickErr, before.Runs, before.LastRunAt, after.Runs, after.LastRunAt)
+	if tickErr != nil || !reflect.DeepEqual(tick, map[string]any{"job": job, "outcome": "skipped"}) {
+		t.Errorf("P1 RED [%s]: the tick's RunOnce must answer the skipped summary {job:%s outcome:skipped} and no error — got %v, %v: the owner arm handed it the live lease", leg, job, tick, tickErr)
+	}
+	if after.Runs != before.Runs || after.LastRunAt != before.LastRunAt {
+		t.Errorf("P1 RED [%s]: the tick's RunOnce wrote a claim on a refusal: runs %d → %d, last_run_at %d → %d (the uncured check after the claim's shape)", leg, before.Runs, after.Runs, before.LastRunAt, after.LastRunAt)
+	}
+	<-done
+	// The loop's own ticks ran serially in their goroutine; a run they
+	// began on the uncured tree may still be winding down on the cancelled
+	// loop context: the ledger drains before it is read.
+	// quiet box: the run's remaining steps, 180 ms at most.
+	wait.For(t, wait.Bound{What: "the ledger drains (no run of the job left in flight)", Quiet: 200 * time.Millisecond, Multiple: 10}, func() bool {
+		return l.inFlight.Load() == 0
+	})
+	writes, rows := st.snapshot()
+	row := jobRowNamed(t, d, job)
+	t.Logf("P1 [%s]: after the direct run and the removal: entries=%d max in flight=%d; the row runs=%d owner=%s; rows a reader counts=%d (one run imports 9); the write sequence %v",
+		leg, l.entries.Load(), l.maxInFlight.Load(), row.Runs, row.Owner, rows, writes)
+	if row.Runs != 1 {
+		t.Errorf("P1 RED [%s]: the row counts %d claims, want 1: the loop's ticks and the one beside them claimed while the direct run was in flight", leg, row.Runs)
+	}
+	if l.maxInFlight.Load() != 1 || l.entries.Load() != 1 {
+		t.Errorf("P1 RED [%s]: %d runs entered, %d in flight at one instant — one instance runs ONE run of a job at a time", leg, l.entries.Load(), l.maxInFlight.Load())
+	}
+	if want := []string{"run1:fetch", "run1:parse", "run1:ingest"}; !reflect.DeepEqual(writes, want) {
+		t.Errorf("P1 RED [%s]: the shared import state's write sequence must be one run's %v, got %v — two imports of one remote tearing one state", leg, want, writes)
+	}
+	if rows != 9 {
+		t.Errorf("P1 RED [%s]: a reader counts %d imported rows for one import, want 9", leg, rows)
+	}
+}
+
+// TestJobOneRunPerInstanceTickSkipsWhileDirectRunInFlight — P1, SQLite's
+// leg (the server-ops requirement "A registry runs one run of a job at a
+// time", scenario "One instance, one run").
+func TestJobOneRunPerInstanceTickSkipsWhileDirectRunInFlight(t *testing.T) {
+	d, _ := openOpsDB(t)
+	oneRunPerInstancePin(t, d, "sqlite")
+}
+
+// TestJobInFlightEntryIsAtomic — P1's entry race (the scenario "The entry
+// is atomic — two racing callers of one name"; SQLite: the set is
+// registry-local, dialect-blind). Two RunOnce calls of one job name on
+// one registry are released together at the entry itself, the job's step
+// slow (it ends at the test's own close): exactly one call enters and
+// runs the job, the other answers the skipped summary — once per race,
+// ownerArmRaces races; the row's runs counter counts ONE claim per race
+// and one run is in flight at any instant. The atomic step split into a
+// check-then-act shape (M1-c: the check one critical section, the mark a
+// second, the window between widened) lets both racing calls pass and
+// both claim — the arm hands the second the live lease — two runs of one
+// job on one instance, runs=2 per race; the set removed (M1-a) reds the
+// same facts.
+func TestJobInFlightEntryIsAtomic(t *testing.T) {
+	d, _ := openOpsDB(t)
+	r := NewRegistry(d, RegistryOptions{InstanceID: "instance-a", LeaseTTL: time.Minute})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var l overlapLedger
+	// step is the slow step's gate, one channel per race (re-made under
+	// its lock between races): every run that enters blocks on it until
+	// the test lets it go.
+	var stepMu sync.Mutex
+	step := make(chan struct{})
+	if err := r.Register(Job{Name: "race", Run: func(context.Context) (map[string]any, error) {
+		l.enter()
+		defer l.leave()
+		stepMu.Lock()
+		s := step
+		stepMu.Unlock()
+		<-s // the slow step: every run that enters blocks here until the test lets it go
+		return nil, nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		sum map[string]any
+		err error
+	}
+	var mu sync.Mutex
+	var got []result
+	call := func() {
+		sum, err := r.RunOnce(ctx, "race")
+		mu.Lock()
+		got = append(got, result{sum, err})
+		mu.Unlock()
+	}
+	count := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(got)
+	}
+	for race := int64(1); race <= ownerArmRaces; race++ {
+		mu.Lock()
+		got = nil
+		mu.Unlock()
+		start := make(chan struct{})
+		for i := 0; i < 2; i++ {
+			go func() {
+				<-start // ONE barrier: both calls arrive together
+				call()
+			}()
+		}
+		close(start)
+		// The first call's entry. quiet box: 44–48 ms under -race once the
+		// pool is warm (the first race pays the cold pool's first write,
+		// 130–200 ms); the multiple covers a loaded box.
+		wait.For(t, wait.Bound{What: "the first racing call enters (its run in flight, blocked on the step)", Quiet: 250 * time.Millisecond, Multiple: 20}, func() bool {
+			return l.entries.Load() >= race // at least one: on the uncured tree both may enter inside one poll — the count is the assertion's
+		})
+		// The other call has answered, or — the split step — entered too.
+		// quiet box: the skipped call returns within a millisecond of the
+		// barrier; a second claim (the mutant's) lands within one of the
+		// pool's writes.
+		wait.For(t, wait.Bound{What: "the other racing call answers (skipped) or enters (the split step's second claim)", Quiet: 60 * time.Millisecond, Multiple: 25}, func() bool {
+			return count() == 1 || l.entries.Load() >= race+1
+		})
+		stepMu.Lock()
+		close(step)                // the slow step ends: every run that entered returns
+		step = make(chan struct{}) // the next race's gate
+		stepMu.Unlock()
+		wait.For(t, wait.Bound{What: "both racing calls have returned", Quiet: 60 * time.Millisecond, Multiple: 25}, func() bool {
+			return count() == 2 && l.inFlight.Load() == 0
+		})
+		mu.Lock()
+		results := append([]result(nil), got...)
+		mu.Unlock()
+		var skipped, ran int
+		for _, res := range results {
+			if res.err != nil {
+				t.Fatalf("P1 race %d: a racing RunOnce returned an error: %v", race, res.err)
+			}
+			if res.sum["outcome"] == "skipped" {
+				skipped++
+			} else {
+				ran++
+			}
+		}
+		if n := l.entries.Load(); n != race {
+			t.Fatalf("P1 RED [sqlite] race %d: %d runs entered in all for %d races — both racing calls entered the set (the check and the mark in two critical sections: the window between them let both pass, and the arm handed both the lease)", race, n, race)
+		}
+		if skipped != 1 || ran != 1 {
+			t.Fatalf("P1 RED [sqlite] race %d: of the two racing calls %d ran and %d answered skipped, want one of each", race, ran, skipped)
+		}
+		if m := l.maxInFlight.Load(); m != 1 {
+			t.Fatalf("P1 RED [sqlite] race %d: %d runs in flight at one instant, want 1", race, m)
+		}
+		if row := jobRowNamed(t, d, "race"); row.Runs != race {
+			t.Fatalf("P1 RED [sqlite] race %d: the row counts %d claims, want %d (one per race)", race, row.Runs, race)
+		}
+	}
+	t.Logf("P1 [sqlite] the entry race: %d races, one run entered and one call answered skipped in each; %d claims in all; max in flight %d", ownerArmRaces, l.entries.Load(), l.maxInFlight.Load())
+}
+
+// TestJobNextTickRunsAfterRunExits — P2 (the scenario "After the run
+// exits, the next tick runs"): the skip binds only while a run is in
+// flight. The loop's own cadence runs the job again and again, each tick
+// after the last run's exit; the row's runs counter advances by exactly
+// one per run (no claim on a skipped tick, no tick skipped once the
+// name left the set). The deferred drain dropped (M2-a) leaves the name
+// in the set forever: every later tick answers skipped and the job never
+// runs again — the second run never comes.
+func TestJobNextTickRunsAfterRunExits(t *testing.T) {
+	d, _ := openOpsDB(t)
+	r := NewRegistry(d, RegistryOptions{InstanceID: "instance-a", LeaseTTL: time.Minute})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var l overlapLedger
+	if err := r.EnsureJob(ctx, Job{Name: "serial", Interval: ownerArmTick, Run: func(context.Context) (map[string]any, error) {
+		l.enter()
+		defer l.leave()
+		return nil, nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	// quiet box: the cold pool's first claim (130–200 ms under -race) plus
+	// two ticks of 40 ms; the multiple covers a loaded box.
+	wait.For(t, wait.Bound{What: "three sequential runs, each at a tick after the last run's exit", Quiet: 400 * time.Millisecond, Multiple: 15}, func() bool {
+		return l.entries.Load() >= 3
+	})
+	r.RemoveJob("serial")
+	wait.For(t, wait.Bound{What: "the last run has returned (the ledger drains)", Quiet: 60 * time.Millisecond, Multiple: 25}, func() bool {
+		return l.inFlight.Load() == 0
+	})
+	if row := jobRowNamed(t, d, "serial"); row.Runs != l.entries.Load() {
+		t.Fatalf("P2: the row counts %d claims for %d runs, want them equal — one claim per run, none on a skipped tick", row.Runs, l.entries.Load())
+	}
+	t.Logf("P2: %d sequential runs at the loop's %v cadence, %d claims (one per run); the skip bound only while a run was in flight", l.entries.Load(), ownerArmTick, jobRowNamed(t, d, "serial").Runs)
+}
+
+// TestRemoteImportHistoryIsSingle — P4 (the scenario "The remote import's
+// history is single"): P1's shape extended to the record — after the
+// direct run and the removal, exactly ONE job.run audit row and ONE
+// job.finished event exist for the job (the enqueue run's own record,
+// its context live); the in-flight set removed (M1-a) doubles the
+// history: the tick's run records its own pass too.
+func TestRemoteImportHistoryIsSingle(t *testing.T) {
+	d, _ := openOpsDB(t)
+	oneRunPerInstancePin(t, d, "sqlite")
+	ctx := context.Background()
+	const job = "import-01"
+	var audit int
+	if err := d.Read.QueryRowContext(ctx, d.Rebind(`SELECT COUNT(*) FROM audit_log WHERE action = 'job.run' AND target = ?`), job).Scan(&audit); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := d.Read.QueryContext(ctx, `SELECT payload FROM event_outbox WHERE event_type = 'job.finished'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var events int
+	for rows.Next() {
+		var payload []byte
+		if err := rows.Scan(&payload); err != nil {
+			t.Fatal(err)
+		}
+		var p map[string]any
+		if err := json.Unmarshal(payload, &p); err != nil {
+			t.Fatal(err)
+		}
+		if p["job"] == job {
+			events++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("P4: the job's record after the direct run and the removal: %d job.run audit row(s), %d job.finished event(s)", audit, events)
+	if audit != 1 || events != 1 {
+		t.Fatalf("P4 RED: exactly one job.run audit row and one job.finished event are owed for one import, got %d and %d — the tick's run recorded a pass of its own", audit, events)
+	}
+}
+
+// inflightHeld reports whether a name sits in the registry's in-flight
+// set, read under its lock: a pin's exact fact that a run's RunOnce has
+// RETURNED (the deferred drain is the set's last write before the return).
+func inflightHeld(r *Registry, name string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, held := r.inflight[name]
+	return held
+}
+
+// ownerArmSelfHealPin is P3's leg (a) on one dialect (design §5, §8): the
+// owner arm's LAWFUL case. A registry's run ends with its release made
+// to miss — the removal's cancellation aborts the run and the release
+// (detached, bounded by jobReleaseTimeout shrunk here) meets the write
+// lock held by another handle past the bound: ONE Warn is logged and the
+// row still carries the registry's LIVE stamp (fix-job-lease-lifetime's
+// P6, unchanged). The SAME registry then re-ensures the job
+// (internal/live/volume.go's remove/re-ensure shape): its boot pass is
+// the registry's next RunOnce, and it re-claims AT ONCE by the owner arm
+// and the job runs again — no TTL-plus-margin of dead time (the lease
+// had 15 s to run). The owner arm removed from the claim's WHERE (M3-a, a
+// test-time edit of (*db.DB).ClaimJob) leaves the registry's own
+// unreleased lease refusing its own next claim — the boot pass answers
+// skipped, and every tick after it, until the lease expires past the
+// margin: the second run never comes inside the bound.
+//
+// THE LOCK OUTLIVES THE BOUND on Postgres: a write the bound cut stays
+// pending server-side (pgx's default handler), and would land with the
+// lock's release — the released row would then be claimable by ANY
+// predicate, and the arm's law unreadable. That leg's unlock cancels the
+// waiter first and waits until it is gone, so the row keeps its stamp on
+// both dialects (asserted: the stamp after the unlock is the run's).
+func ownerArmSelfHealPin(t *testing.T, d *db.DB, leg string, lock func(ctx context.Context) (unlock func())) {
+	t.Helper()
+	const ttl = 15 * time.Second // beat 5 s: no heartbeat tick near the removal (the P6 shape)
+	const bound = 200 * time.Millisecond
+	const tick = 5 * time.Second // the re-ensured loop: its boot pass is the next RunOnce; no tick near it
+	old := jobReleaseTimeout
+	jobReleaseTimeout = bound
+	t.Cleanup(func() { jobReleaseTimeout = old })
+
+	lg := newLeaseLogger()
+	r := NewRegistry(d, RegistryOptions{InstanceID: "worker-a", LeaseTTL: ttl, Log: slog.New(lg)})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	step := make(chan struct{})
+	var entries atomic.Int64
+	run := func(context.Context) (map[string]any, error) {
+		if entries.Add(1) == 1 {
+			<-step // the first run: a step blind to its context, ended by the test
+		}
+		return nil, nil
+	}
+	if err := r.EnsureJob(ctx, Job{Name: "watch", Interval: ownerArmTick, Run: run}); err != nil {
+		t.Fatal(err)
+	}
+	// quiet box: 43–60 ms under -race; 591 ms once in 200 beside another
+	// lane's compile.
+	wait.For(t, wait.Bound{What: "the run is in flight (the removal right after the entry: the first heartbeat tick a whole beat after the claim)", Quiet: 250 * time.Millisecond, Multiple: 20}, func() bool {
+		return entries.Load() == 1
+	})
+	rawUnlock := lock(ctx)
+	var once sync.Once
+	unlock := func() { once.Do(rawUnlock) }
+	defer unlock()
+	stampBefore := jobRowNamed(t, d, "watch").LeaseUntil
+	r.RemoveJob("watch") // the cancel is signalled; the run's blind step ends next
+	close(step)          // the run returns: FinishJob fails fast on the cancelled context, then the release (detached, bounded) meets the held lock
+	// The Warn at the bound: the driver honours the deadline inside its
+	// wait for the lock. The record line's margin marker is EXPECTED
+	// around 1x: the wait's fact is the bound's own expiry; the multiple
+	// leaves room for the loop's exit and the pool under load.
+	wait.For(t, wait.Bound{What: "the release's miss is logged (one Warn at the bound)", Quiet: bound, Multiple: 25}, func() bool {
+		return len(lg.named(slog.LevelWarn, "job lease release failed: the expiry covers the handover")) > 0
+	})
+	if row := jobRowNamed(t, d, "watch"); row.LeaseUntil != stampBefore {
+		t.Fatalf("P3 [%s]: the row's stamp must be intact while the lock stands (the expiry covers the handover): %d, want %d", leg, row.LeaseUntil, stampBefore)
+	}
+	unlock()
+	warns := lg.named(slog.LevelWarn, "job lease release failed: the expiry covers the handover")
+	if len(warns) != 1 {
+		t.Fatalf("P3 [%s]: exactly one release-failed Warn is owed, got %d", leg, len(warns))
+	}
+	// The disposed run's RunOnce returns: the record's writes fail fast on
+	// the cancelled context, the name leaves the set.
+	// quiet box: 1–3 ms under -race.
+	wait.For(t, wait.Bound{What: "the disposed run's RunOnce has returned (the name left the in-flight set)", Quiet: 5 * time.Millisecond, Multiple: 100}, func() bool {
+		return !inflightHeld(r, "watch")
+	})
+	if row := jobRowNamed(t, d, "watch"); row.LeaseUntil != stampBefore || row.Runs != 1 {
+		t.Fatalf("P3 [%s]: after the lock goes the row must still carry the registry's live stamp (the release missed): %+v, want lease_until %d runs 1", leg, row, stampBefore)
+	}
+	tHeal := time.Now()
+	if err := r.EnsureJob(ctx, Job{Name: "watch", Interval: tick, RunOnStart: true, Run: run}); err != nil {
+		t.Fatal(err)
+	}
+	// THE SELF-HEAL: the boot pass re-claims at once by the owner arm —
+	// the lease live for its whole TTL yet — and the job runs again.
+	// quiet box: 1–4 ms under -race (the boot pass follows EnsureJob at
+	// once), the cold-pool first write paid long before; the multiple
+	// leaves room for a loaded box, and the whole bound is a fraction of
+	// the TTL + margin the expiry would take (15 s + 3.75 s here).
+	wait.For(t, wait.Bound{What: "the same registry's next RunOnce re-claims by the owner arm and runs (the self-heal at once)", Quiet: 250 * time.Millisecond, Multiple: 10}, func() bool {
+		return entries.Load() == 2
+	})
+	if row := jobRowNamed(t, d, "watch"); row.Runs != 2 || row.Owner != "worker-a" {
+		t.Fatalf("P3 [%s]: the self-heal's claim must be the row's second, the same instance's: %+v", leg, row)
+	}
+	t.Logf("P3 [%s]: the self-heal ran %v after the re-ensure — the lease had %v of its %v TTL to run when its own registry took it back by the owner arm", leg, time.Since(tHeal).Round(time.Millisecond), time.Until(time.UnixMilli(stampBefore)).Round(time.Millisecond), ttl)
+	r.RemoveJob("watch")
+}
+
+// TestJobOwnerArmSelfHealsAfterUnreleasedLease — P3's leg (a), SQLite's:
+// a second handle over the same file holds the database's write lock past
+// the shrunk bound.
+func TestJobOwnerArmSelfHealsAfterUnreleasedLease(t *testing.T) {
+	dir := t.TempDir()
+	path := dbtemplate.Copy(t, dir, "ops.db")
+	ctx := context.Background()
+	one, err := db.Open(ctx, "sqlite://"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = one.Close() }) // a read-side pool close at the test's end: no reader for its error (fix-lint-gosec, R-LG-2)
+	two, err := db.Open(ctx, "sqlite://"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = two.Close() }) // a read-side pool close at the test's end: no reader for its error (fix-lint-gosec, R-LG-2)
+	ownerArmSelfHealPin(t, one, "sqlite: the write lock held by the second handle", func(ctx context.Context) (unlock func()) {
+		tx, err := two.Write.BeginTx(ctx, nil) // BEGIN IMMEDIATE on this DSN: the database's write lock
+		if err != nil {
+			t.Fatal(err)
+		}
+		return func() { _ = tx.Rollback() }
+	})
+}
+
+// twoInstanceLawPin is P3's leg (b) on one dialect: the two-instance law,
+// unchanged. Two registries over one database; the holder's clock is
+// frozen (its renewals re-stamp the same lease_until, so the lease it
+// holds can lapse for a clock that moves past it — fix-job-lease-lifetime's
+// forced steal), the challenger's is the test's. The challenger's tick
+// against the live lease is refused (skipped, no claim); its clock moved
+// past TTL + margin, its next tick claims by the EXPIRED arm and its run
+// begins; the dispossessed run ends at its next beat. The owner arm
+// removed (M3-a) changes none of it: the expired arm's law.
+func twoInstanceLawPin(t *testing.T, d *db.DB, leg string) {
+	t.Helper()
+	const ttl = 400 * time.Millisecond
+	const beat = ttl / 3
+	margin := db.JobStealMargin
+	if q := ttl / 4; q < margin {
+		margin = q
+	}
+	t0 := time.Now()
+	var driftB atomic.Int64
+	a := NewRegistry(d, RegistryOptions{InstanceID: "worker-a", LeaseTTL: ttl, Now: func() time.Time { return t0 }})
+	b := NewRegistry(d, RegistryOptions{InstanceID: "worker-b", LeaseTTL: ttl, Now: func() time.Time { return t0.Add(time.Duration(driftB.Load())) }})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var aInFlight, bRuns atomic.Int64
+	block := func(inFlight *atomic.Int64) func(context.Context) (map[string]any, error) {
+		return func(ctx2 context.Context) (map[string]any, error) {
+			inFlight.Add(1)
+			<-ctx2.Done()
+			inFlight.Add(-1)
+			return nil, nil
+		}
+	}
+	if err := a.Register(Job{Name: "law", Run: block(&aInFlight)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Register(Job{Name: "law", Run: block(&bRuns)}); err != nil {
+		t.Fatal(err)
+	}
+	// Each RunOnce runs on a goroutine of its own: its run holds the
+	// lease until the test's cancel ends it.
+	holder := make(chan struct{}, 1)
+	go func() {
+		_, _ = a.RunOnce(ctx, "law")
+		holder <- struct{}{}
+	}()
+	// quiet box: the cold pool's first claim (130–200 ms under -race).
+	wait.For(t, wait.Bound{What: "worker-a's run is in flight (it holds the lease)", Quiet: 250 * time.Millisecond, Multiple: 20}, func() bool {
+		return aInFlight.Load() == 1
+	})
+	// (1) The other registry's tick against the live lease: refused.
+	sum, err := b.RunOnce(ctx, "law")
+	if err != nil || !reflect.DeepEqual(sum, map[string]any{"job": "law", "outcome": "skipped"}) {
+		t.Fatalf("P3 [%s]: worker-b's tick against worker-a's live lease must answer skipped, got %v, %v", leg, sum, err)
+	}
+	if row := jobRowNamed(t, d, "law"); row.Runs != 1 || row.Owner != "worker-a" {
+		t.Fatalf("P3 [%s]: the refused tick must leave the row worker-a's one claim: %+v", leg, row)
+	}
+	// (2) Past the expiry plus the margin: the expired arm claims.
+	driftB.Store(int64(ttl + margin + 100*time.Millisecond))
+	challenger := make(chan struct{}, 1)
+	go func() {
+		_, _ = b.RunOnce(ctx, "law")
+		challenger <- struct{}{}
+	}()
+	// quiet box: one claim, 1–4 ms under -race.
+	wait.For(t, wait.Bound{What: "worker-b's post-expiry claim lands by the expired arm (its run begins)", Quiet: 60 * time.Millisecond, Multiple: 25}, func() bool {
+		return bRuns.Load() == 1
+	})
+	if row := jobRowNamed(t, d, "law"); row.Runs != 2 || row.Owner != "worker-b" {
+		t.Fatalf("P3 [%s]: the post-expiry claim must be the row's second, worker-b's: %+v", leg, row)
+	}
+	// (3) The dispossessed run ends at its next beat (the lease's law).
+	wait.For(t, wait.Bound{What: "the dispossessed run exits (the abort at its next heartbeat)", Quiet: beat, Multiple: 15}, func() bool {
+		return aInFlight.Load() == 0
+	})
+	t.Logf("P3 [%s]: two registries — the tick against the live lease skipped; %v past TTL + the %v margin the expired arm claimed; the dispossessed run exited at its next beat", leg, 100*time.Millisecond, margin)
+	cancel()
+	<-holder
+	<-challenger
+}
+
+// TestJobTwoRegistriesKeepTheLeaseLaw — P3's leg (b), SQLite's.
+func TestJobTwoRegistriesKeepTheLeaseLaw(t *testing.T) {
+	d, _ := openOpsDB(t)
+	twoInstanceLawPin(t, d, "sqlite")
 }

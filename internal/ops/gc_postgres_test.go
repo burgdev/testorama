@@ -149,9 +149,12 @@ func TestPostgresHeartbeatJobWaitsForPoolWritesLiveLease(t *testing.T) {
 	renewWaitsForPoolPin(t, d, 8, "postgres: every connection of the pool of eight held")
 }
 
-// TestPostgresDisposedRunLateReleaseKeepsNewRunLease — P5's Postgres leg:
-// the run-scoped release (M5 reds here too: the compare dropped zeroes
-// the new run's lease).
+// TestPostgresDisposedRunLateReleaseKeepsNewRunLease — P5's Postgres leg
+// (re-cut by fix-job-owner-arm-same-instance to the cured ordering): the
+// boot pass skips while the disposed run's RunOnce is in flight, the new
+// claim lands only after it, and the run-scoped release keeps its red —
+// M5 reds here too: the replayed release with the disposed run's stamp
+// zeroes the new run's lease when the compare is dropped.
 func TestPostgresDisposedRunLateReleaseKeepsNewRunLease(t *testing.T) {
 	d := startPG(t)
 	disposedRunLateReleasePin(t, d, "postgres")
@@ -180,4 +183,81 @@ func TestPostgresJobLeaseReleaseBoundMissIsLogged(t *testing.T) {
 			_ = other.Close()
 		}
 	}, true) // the bound's statement may stay pending server-side (pgx's default handler) and land with the lock's release: logged, not pinned
+}
+
+// ── the Postgres legs of fix-job-owner-arm-same-instance's pins (design
+// §8: P1, P3 and P5 carry both dialects — their subject is the claim's
+// admission and the arm's law; the claim's SQL is the portable one, and
+// the arm is in it, not in the dialect). The pins' bodies and their
+// mutants are in jobs_test.go.
+
+// TestPostgresJobOneRunPerInstanceTickSkipsWhileDirectRunInFlight — P1's
+// Postgres leg.
+func TestPostgresJobOneRunPerInstanceTickSkipsWhileDirectRunInFlight(t *testing.T) {
+	d := startPG(t)
+	oneRunPerInstancePin(t, d, "postgres")
+}
+
+// TestPostgresJobOwnerArmSelfHealsAfterUnreleasedLease — P3's leg (a),
+// Postgres: the job's ROW locked by another connection (an uncommitted
+// write on it) past the shrunk bound, as P6's leg; then the waiter
+// cancelled before the lock goes (ownerArmSelfHealPin's note), so the
+// row keeps the registry's live stamp and the self-heal is the arm's.
+func TestPostgresJobOwnerArmSelfHealsAfterUnreleasedLease(t *testing.T) {
+	d := startPG(t)
+	ownerArmSelfHealPin(t, d, "postgres: the job's row locked by another connection", func(ctx context.Context) (unlock func()) {
+		other, err := d.Write.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := other.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE jobs SET owner = owner WHERE name = 'watch'`); err != nil {
+			t.Fatal(err)
+		}
+		return func() {
+			cancelReleaseWaiter(t, d)
+			_ = tx.Rollback()
+			_ = other.Close()
+		}
+	})
+}
+
+// TestPostgresJobTwoRegistriesKeepTheLeaseLaw — P3's leg (b), Postgres.
+func TestPostgresJobTwoRegistriesKeepTheLeaseLaw(t *testing.T) {
+	d := startPG(t)
+	twoInstanceLawPin(t, d, "postgres")
+}
+
+// cancelReleaseWaiter cancels the release's statement that the bound cut
+// — on Postgres it stays pending server-side, blocked on the row lock —
+// and waits until no such waiter remains, so the row keeps its stamp once
+// the lock goes. No waiter (the statement died with its socket, or the
+// dialect never leaves one) is a quiet return.
+func cancelReleaseWaiter(t *testing.T, d *db.DB) {
+	t.Helper()
+	ctx := context.Background()
+	const waiter = ` FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'UPDATE jobs SET lease_until = 0%'`
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var n int
+		if err := d.Read.QueryRowContext(ctx, `SELECT count(*)`+waiter).Scan(&n); err != nil {
+			t.Logf("cancelReleaseWaiter: pg_stat_activity unreadable (%v): nothing to cancel", err)
+			return
+		}
+		if n == 0 {
+			return
+		}
+		if _, err := d.Read.ExecContext(ctx, `SELECT pg_cancel_backend(pid)`+waiter); err != nil {
+			t.Logf("cancelReleaseWaiter: pg_cancel_backend failed: %v", err)
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Logf("cancelReleaseWaiter: the release's waiter is still there after 5 s of cancelling")
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
