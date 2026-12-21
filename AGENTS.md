@@ -102,7 +102,25 @@ run at once and every finished one is archived each beat.
   a reader sees owes the UI review whatever file produces the change;
   an empty diff under `web/src` is no proof when the server's data
   moves a cell; for such a change the review may take the cheap form
-  and read the evidence pair.
+  and read the evidence pair (a change that also moves markup, a
+  style or a control owes the full form). THE EVIDENCE PAIR is the
+  lane's: the before built at the change's base on `main`, the after
+  at the reviewed tip, both shot by ONE committed recipe (the
+  surface's own journey cells, or the rig), each side's log naming
+  its commit and every shot's sha256; the reviewer opens every shot
+  that differs, reads axe and the computed ratios where the data
+  chooses a colour or a role, and builds a server only for a side it
+  doubts. THE SCREEN REACHED DECIDES TOO: a change that alters which
+  screen a reader settles on in any reachable condition (a redirect's
+  target, a route swapped, a state replacing a state; inside a race,
+  a failure or a role) owes the cheap form, its pair shot on arrival
+  INSIDE that condition, the journey cell that stages the condition
+  asserting the screen reached; an arrival shot byte-identical to the
+  screen's reviewed shot proves the reviewed screen arrived whole.
+  Exempt, the code review alone: a fix that only removes a transient
+  (a flash, a bounce, an error that heals) while the settled screen
+  is unchanged, its cell asserting the transient gone; replacing a
+  wrong SETTLED screen is not that exemption.
 - **A19 Claude is reserved**: lanes run the fallbacks first —
   GLM-5.4 for code, implementations and spec round 1; GLM-5.3 for
   re-check rounds and UI reviews; flash for mechanical folds and

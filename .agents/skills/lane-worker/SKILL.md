@@ -150,3 +150,13 @@ baselines, file:line for every claim); the files-touched list
 COMPLETE (the master's pathspec); zone conflicts flagged; pre-existing
 failings attributed with proof (HEAD-archive A/B, not vibes); what the
 spec was silent on + your decision (recorded for review).
+
+Where the change moves a cell through the server's data, or alters
+which screen a reader settles on (A18's cheap form), the handoff names
+THE EVIDENCE PAIR: the before shot at the change's base on `main` and
+the after at the tip, both by ONE committed recipe (the surface's own
+journey cells, or the rig); each side's log naming its commit and every
+shot's sha256; for a screen reached inside a condition (a race, a
+failure, a role), the arrival shot taken INSIDE that condition BEFORE
+the cell asserts — the base's cell reds, so a cell that asserts first
+leaves no picture.
