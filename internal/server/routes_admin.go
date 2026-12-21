@@ -417,6 +417,12 @@ func (s *Server) handleConfigStatus(w http.ResponseWriter, r *http.Request) {
 	} else {
 		out["status"] = "ok"
 	}
+	// The projects.yaml plane (add-projects-as-config design §6): the
+	// standing application refusal rides as projects_error — absent when
+	// the last application succeeded (or the plane never ran).
+	if perr := s.declaredProjectsError(); perr != "" {
+		out["projects_error"] = perr
+	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": out})
 }
 
@@ -451,6 +457,18 @@ func (s *Server) handleConfigReload(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusConflict, &ingest.APIError{Status: 409, Code: "config-rejected",
 			Message:  "reload rejected; last good config kept",
 			Guidance: fmt.Sprintf("fix the config dir: %v", err)})
+		return
+	}
+	// The projects.yaml plane (add-projects-as-config design §6): the
+	// reload's own application part refused — the loader snapshot is
+	// good, so this is not the rejected-reload 409, but the answer still
+	// carries 409, with the application's message (the same one the
+	// status route's projects_error carries). The spec's code:
+	// projects-not-applied.
+	if perr := s.declaredProjectsError(); perr != "" {
+		s.writeJSON(w, http.StatusConflict, &ingest.APIError{Status: 409, Code: "projects-not-applied",
+			Message:  "projects.yaml application refused; nothing applied",
+			Guidance: perr})
 		return
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
