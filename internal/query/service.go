@@ -741,12 +741,16 @@ type ReportRef struct {
 }
 
 // RunLink is one rendered link on a testRun (add-link-templates): the
-// template's name/label/icon plus the rendered URL.
+// template's name/label/icon plus the rendered URL. Value (add-project-
+// git-link, design §5.1) is the run's own value the URL was built from,
+// present on the three repository links alone (a template link carries
+// none).
 type RunLink struct {
 	Name  string `json:"name"`
 	Label string `json:"label,omitempty"`
 	Icon  string `json:"icon,omitempty"`
 	URL   string `json:"url"`
+	Value string `json:"value,omitempty"`
 }
 
 // TestRunMilestone is the run detail's milestone block (add-analytics-
@@ -2034,6 +2038,16 @@ func (s *Service) Facets(ctx context.Context, org, project, facet string, o List
 
 // Projects --------------------------------------------------------------------
 
+// RepoRef is the project's repository pair (openspec add-project-git-link,
+// design §2/§4): the normalized web address and its provider, one pair on
+// the project row. On the JSON surface the project read carries it as
+// `repo` or ABSENT (nil — the struct's omitempty grammar: absent means
+// none; optional, never nullable, in the OpenAPI).
+type RepoRef struct {
+	URL      string `json:"url"`
+	Provider string `json:"provider"`
+}
+
 // ProjectItem is one row of GET /api/v1/projects.
 type ProjectItem struct {
 	ID          string `json:"id"`
@@ -2063,6 +2077,11 @@ type ProjectItem struct {
 	// the client renders the letter fallback). Rides spaceId so the
 	// selector groups render the glyph beside the group's projects.
 	SpaceIcon string `json:"spaceIcon,omitempty"`
+	// Repo (add-project-git-link, design §4): the repository pair on the
+	// project read (`data.repo`), ABSENT (nil) when the project has
+	// none. The LIST carries none (the pair is the single read's payload;
+	// the list query stays lean).
+	Repo *RepoRef `json:"repo,omitempty"`
 }
 
 // Projects lists (and substring-searches) projects. Ordering groups by
@@ -2129,15 +2148,16 @@ func (s *Service) Projects(ctx context.Context, org, q string) ([]ProjectItem, *
 func (s *Service) GetProject(ctx context.Context, org, project string) (*ProjectItem, *ingest.APIError) {
 	var it ProjectItem
 	var last int64
+	var repoURL, repoProvider string
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
 		SELECT p.id, p.name, p.description, p.created_at, COUNT(l.id), COALESCE(MAX(l.created_at), 0),
-			COALESCE(p.space_id, ''), COALESCE(sp.name, '')
+			COALESCE(p.space_id, ''), COALESCE(sp.name, ''), p.repo_url, p.repo_provider
 		FROM projects p
 		LEFT JOIN testruns l ON l.project_id = p.id
 		LEFT JOIN spaces sp ON sp.id = p.space_id
 		WHERE p.kind = 'real' AND p.org_id = ? AND p.id = ?
 		GROUP BY p.id, sp.id`), org, project).
-		Scan(&it.ID, &it.Name, &it.Description, &it.CreatedAt, &it.TestRuns, &last, &it.SpaceID, &it.SpaceName)
+		Scan(&it.ID, &it.Name, &it.Description, &it.CreatedAt, &it.TestRuns, &last, &it.SpaceID, &it.SpaceName, &repoURL, &repoProvider)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, notFound("project", project)
 	}
@@ -2145,6 +2165,11 @@ func (s *Service) GetProject(ctx context.Context, org, project string) (*Project
 		return nil, s.internalQ(err)
 	}
 	it.LastTestRun = last
+	// The pair (add-project-git-link): stored ('', '') means none —
+	// `repo` stays absent; the pair law makes the two columns agree.
+	if repoURL != "" {
+		it.Repo = &RepoRef{URL: repoURL, Provider: repoProvider}
+	}
 	return &it, nil
 }
 

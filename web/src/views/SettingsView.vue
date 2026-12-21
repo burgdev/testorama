@@ -57,6 +57,7 @@ import MilestoneSourcesCard from '@/components/analytics/MilestoneSourcesCard.vu
 import GlobalSettingsSection from '@/components/settings/GlobalSettingsSection.vue'
 import TemplateVarsEditor from '@/components/settings/TemplateVarsEditor.vue'
 import LinkTypesEditor from '@/components/settings/LinkTypesEditor.vue'
+import RepositoryForm from '@/components/settings/RepositoryForm.vue'
 import ExportImportCard from '@/components/settings/ExportImportCard.vue'
 import SpacesSection from '@/components/settings/SpacesSection.vue'
 import VirtualProjectsSection from '@/components/settings/VirtualProjectsSection.vue'
@@ -580,9 +581,24 @@ function onEmptyNavigate(query: Record<string, string>) {
         </template>
 
         <!-- ── Links (add-defect-typed-links): the org-wide type
-             registry every defect and case link groups by ─────── -->
+             registry every defect and case link groups by. At the
+             project scope the topic opens with the project's own
+             Repository section (add-project-git-link, design §6.1)
+             ahead of the standing guidance. ─────── -->
         <template v-else-if="section === 'links'">
           <LinkTypesEditor v-if="scopeKind === 'global'" />
+          <template v-else-if="scopeKind === 'project' && projectId">
+            <RepositoryForm
+              :key="`repo-${projectId}`"
+              :project="projectId"
+            />
+            <ScopeEmptyState
+              title="Link types are org-wide"
+              body="Every project's defects and cases share one link-type registry; there are no per-project overrides yet."
+              :action="{ label: 'Manage link types at the global scope', query: { scope: 'global', section: 'links' } }"
+              @navigate="onEmptyNavigate"
+            />
+          </template>
           <ScopeEmptyState
             v-else
             title="Link types are org-wide"

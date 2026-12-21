@@ -110,6 +110,18 @@ and validate at save time: unknown placeholders and filters are
 refused immediately. Preview against a real run
 (`POST /api/v1/config/links/preview`).
 
+**The project's repository**: the commit, branch and merge request
+links need no template. Set the repository on the project (Settings,
+Links, at the project scope, or the project's `repo` API; see
+[Projects and settings](projects-settings.md#the-repository)) and
+every run of that project gains the three links from the git context
+it carries, with the provider deciding the URL shapes. Templates of
+the same names (`commit`, `branch`, `merge_request`) still win: the
+setting never overrides what the deployment wrote by hand. A client
+older than the merge-request capture writes no `git.merge_request`
+property; putting `git.merge_request={CI_MERGE_REQUEST_IID}` in the
+env file gives the third link until the client is upgraded.
+
 **Variables**: `{var.*}` resolves from an editable API layer
 (`PUT /api/v1/config/vars`) and a deployment-locked layer
 (`TESTORAMA_VAR_<NAME>` env, `TESTORAMA_VARS_FILE`); locked wins.

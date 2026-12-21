@@ -8,6 +8,7 @@ package server_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -635,5 +636,293 @@ func TestPreviewFilterMatrixE2E(t *testing.T) {
 		} else if m := pd["missing"].([]any); len(m) != 1 || m[0] != c.missing {
 			t.Errorf("preview %q missing = %v, want [%s]", c.tpl, m, c.missing)
 		}
+	}
+}
+
+// --- the project repository pair's built links (add-project-git-link) ----
+
+// seedRunWithProps seeds a finished run whose environment.properties is
+// the given body (the builder's value source).
+func seedRunWithProps(t *testing.T, e *env, project, ref, props string) string {
+	t.Helper()
+	files := allureFixture(t)
+	files["environment.properties"] = []byte(props)
+	body := uploadFiles(t, e, "/api/v1/projects/"+project+"/uploads", files,
+		map[string]string{"X-Testrun-Ref": ref})
+	id, _ := body["testrunId"].(string)
+	if id == "" {
+		t.Fatalf("no testRunId in %v", body)
+	}
+	return id
+}
+
+// repoLinksOf fetches the detail's links and indexes them by name.
+func repoLinksOf(t *testing.T, e *env, project, run string) map[string]map[string]string {
+	t.Helper()
+	st, _, body := getJSON(t, e, "/api/v1/projects/"+project+"/testruns/"+run)
+	if st != 200 {
+		t.Fatalf("detail: %d %v", st, body)
+	}
+	raw, ok := dataMap(t, body)["links"].([]any)
+	out := map[string]map[string]string{}
+	for _, l := range raw {
+		m := l.(map[string]any)
+		row := map[string]string{"url": m["url"].(string)}
+		if v, ok := m["label"].(string); ok {
+			row["label"] = v
+		}
+		if v, ok := m["value"].(string); ok {
+			row["value"] = v
+		}
+		out[m["name"].(string)] = row
+	}
+	_ = ok
+	return out
+}
+
+const (
+	shaFull    = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+	shaOdd     = "c0ffee"
+	gitlabBase = "https://git.example.com/team/tool"
+	githubBase = "https://github.com/o/r"
+)
+
+// TestRepoLinksBuiltPerProviderE2E is P5: a run with the three properties
+// in a GitLab project and in a GitHub project answers the six URLs of
+// design section 5.1 with their labels and values on the detail AND the
+// report status (M5a swapped templates, M5b dropped value, M5c a label
+// not following the provider).
+func TestRepoLinksBuiltPerProviderE2E(t *testing.T) {
+	e := newEnv(t, nil)
+	props := "git.commit=" + shaFull + "\ngit.branch=feature/one\ngit.merge_request=42\n"
+	idGL := seedRunWithProps(t, e, "glproj", "repo-gl", props)
+	idGH := seedRunWithProps(t, e, "ghproj", "repo-gh", "git.commit="+shaFull+"\ngit.branch=main\ngit.merge_request=7\n")
+
+	if st, body := putRepo(t, e, "glproj", map[string]string{"url": gitlabBase, "provider": "gitlab"}); st != 200 {
+		t.Fatalf("gitlab put: %d %v", st, body)
+	}
+	if st, body := putRepo(t, e, "ghproj", map[string]string{"url": githubBase, "provider": "github"}); st != 200 {
+		t.Fatalf("github put: %d %v", st, body)
+	}
+
+	gl := repoLinksOf(t, e, "glproj", idGL)
+	if len(gl) != 3 {
+		t.Fatalf("gitlab links = %d, want 3 (M7c checks the no-pair case)", len(gl))
+	}
+	wantGL := map[string][3]string{
+		// name: url, label, value
+		"commit":        {gitlabBase + "/-/commit/" + shaFull, "Commit", shaFull},
+		"branch":        {gitlabBase + "/-/tree/feature%2Fone", "Branch", "feature/one"},
+		"merge_request": {gitlabBase + "/-/merge_requests/42", "Merge request", "42"},
+	}
+	for name, want := range wantGL {
+		got, ok := gl[name]
+		if !ok {
+			t.Fatalf("gitlab: no %s link: %v", name, gl)
+		}
+		if got["url"] != want[0] || got["label"] != want[1] || got["value"] != want[2] {
+			t.Errorf("gitlab %s = %v, want %v (M5a/M5b/M5c)", name, got, want)
+		}
+	}
+
+	gh := repoLinksOf(t, e, "ghproj", idGH)
+	if len(gh) != 3 {
+		t.Fatalf("github links = %d, want 3", len(gh))
+	}
+	wantGH := map[string][3]string{
+		"commit":        {githubBase + "/commit/" + shaFull, "Commit", shaFull},
+		"branch":        {githubBase + "/tree/main", "Branch", "main"},
+		"merge_request": {githubBase + "/pull/7", "Pull request", "7"},
+	}
+	for name, want := range wantGH {
+		got, ok := gh[name]
+		if !ok {
+			t.Fatalf("github: no %s link: %v", name, gh)
+		}
+		if got["url"] != want[0] || got["label"] != want[1] || got["value"] != want[2] {
+			t.Errorf("github %s = %v, want %v (M5a/M5b/M5c)", name, got, want)
+		}
+	}
+
+	// The report status carries the same links with their values.
+	st, _, body := getJSON(t, e, "/api/v1/projects/glproj/testruns/"+idGL+"/report")
+	if st != 200 {
+		t.Fatalf("report status: %d %v", st, body)
+	}
+	raw, _ := dataMap(t, body)["links"].([]any)
+	if len(raw) != 3 {
+		t.Fatalf("report links = %d, want 3", len(raw))
+	}
+	byLabel := map[string]map[string]any{}
+	for _, l := range raw {
+		m := l.(map[string]any)
+		byLabel[m["label"].(string)] = m
+	}
+	mr, ok := byLabel["Merge request"]
+	if !ok {
+		t.Fatalf("report: no Merge request label (M5c): %v", byLabel)
+	}
+	if mr["url"] != wantGL["merge_request"][0] || mr["value"] != "42" {
+		t.Fatalf("report merge_request = %v", mr)
+	}
+}
+
+// TestRepoLinksEquivalenceE2E is P6: an API link template over the SAME
+// base and the setting's commit render byte-identical URLs for one run
+// (M6: a second encoding path). The template rides a different NAME so
+// both render (a template named commit would win, P8's law).
+func TestRepoLinksEquivalenceE2E(t *testing.T) {
+	e := newEnv(t, nil)
+	id := seedRunWithProps(t, e, "acme", "repo-eq", "git.commit="+shaFull+"\n")
+	if st, body := putRepo(t, e, "acme", map[string]string{"url": gitlabBase, "provider": "gitlab"}); st != 200 {
+		t.Fatalf("put: %d %v", st, body)
+	}
+	st, body := putJSON(t, e, "/api/v1/config/links", map[string]any{
+		"links": []map[string]any{
+			{"name": "commit-props", "url_template": gitlabBase + "/-/commit/{props.git.commit}"},
+		},
+	})
+	if st != 200 {
+		t.Fatalf("links put: %d %v", st, body)
+	}
+	links := repoLinksOf(t, e, "acme", id)
+	tpl, ok := links["commit-props"]
+	if !ok {
+		t.Fatalf("the template link is gone: %v", links)
+	}
+	built, ok := links["commit"]
+	if !ok {
+		t.Fatalf("the built link is gone: %v", links)
+	}
+	if tpl["url"] != built["url"] {
+		t.Fatalf("M6: the two paths disagree: %q vs %q", tpl["url"], built["url"])
+	}
+}
+
+// TestRepoLinkReaderE2E is P7: the reader's grammars and fallback order —
+// an invalid value drops its OWN link alone; no pair, no links whatever
+// the properties; no properties, no links (M7a/M7b/M7c).
+func TestRepoLinkReaderE2E(t *testing.T) {
+	e := newEnv(t, nil)
+	seedTestRun(t, e, "acme", "repo-reader-warmup", true) // acme exists before the PUT
+	if st, body := putRepo(t, e, "acme", map[string]string{"url": gitlabBase, "provider": "gitlab"}); st != 200 {
+		t.Fatalf("put: %d %v", st, body)
+	}
+
+	t.Run("the sha fallback order", func(t *testing.T) {
+		// git.commit wins over the table's later keys.
+		id := seedRunWithProps(t, e, "acme", "repo-fallback",
+			"git_sha=1111111111111111111111111111111111111111\ngit.commit="+shaFull+"\n")
+		links := repoLinksOf(t, e, "acme", id)
+		c, ok := links["commit"]
+		if !ok {
+			t.Fatal("no commit link")
+		}
+		if c["value"] != shaFull {
+			t.Fatalf("M7a: the fallback order broke: value = %q", c["value"])
+		}
+	})
+
+	t.Run("invalid values drop their own link alone", func(t *testing.T) {
+		// 6-hex sha, ".." branch, "12a" id: only those three drop.
+		id := seedRunWithProps(t, e, "acme", "repo-invalid",
+			"git.commit=abcdef\ngit.branch=..\ngit.merge_request=12a\n")
+		links := repoLinksOf(t, e, "acme", id)
+		if len(links) != 0 {
+			t.Fatalf("all three values are invalid; links = %v", links)
+		}
+		// A 65-hex sha: one byte over the length bound; a non-hex sha:
+		// right length, wrong alphabet. Each drops its own link alone.
+		id = seedRunWithProps(t, e, "acme", "repo-invalid-sha",
+			"git.commit="+strings.Repeat("a", 65)+"\n")
+		if links := repoLinksOf(t, e, "acme", id); len(links) != 0 {
+			t.Fatalf("a 65-hex sha linked (M7a): %v", links)
+		}
+		id = seedRunWithProps(t, e, "acme", "repo-invalid-sha2",
+			"git.commit=notahexsha\n")
+		if links := repoLinksOf(t, e, "acme", id); len(links) != 0 {
+			t.Fatalf("a non-hex sha linked (M7a): %v", links)
+		}
+		// One valid value among invalid neighbors: its link alone.
+		id = seedRunWithProps(t, e, "acme", "repo-invalid2",
+			"git.commit=abcdef\ngit.branch=main\n")
+		links = repoLinksOf(t, e, "acme", id)
+		if len(links) != 1 || links["branch"] == nil {
+			t.Fatalf("want the branch link alone: %v", links)
+		}
+		if links["branch"]["value"] != "main" {
+			t.Fatalf("branch value = %v", links["branch"])
+		}
+	})
+
+	t.Run("the branch grammar's edges", func(t *testing.T) {
+		for i, branch := range []string{"-dash", "has space", "bad\\slash", strings.Repeat("a", 256)} {
+			id := seedRunWithProps(t, e, "acme", fmt.Sprintf("repo-branch-%d", i),
+				"git.branch="+branch+"\n")
+			links := repoLinksOf(t, e, "acme", id)
+			if _, bad := links["branch"]; bad {
+				t.Fatalf("branch %q linked (M7b)", branch)
+			}
+		}
+	})
+
+	t.Run("the id grammar's edges", func(t *testing.T) {
+		id := seedRunWithProps(t, e, "acme", "repo-id-zero", "git.merge_request=000\n")
+		if links := repoLinksOf(t, e, "acme", id); len(links) != 0 {
+			t.Fatalf("an all-zero id linked: %v", links)
+		}
+		id = seedRunWithProps(t, e, "acme", "repo-id-long", "git.merge_request=1234567890123\n")
+		if links := repoLinksOf(t, e, "acme", id); len(links) != 0 {
+			t.Fatalf("a 13-digit id linked: %v", links)
+		}
+	})
+
+	t.Run("no pair, no links; no properties, no links", func(t *testing.T) {
+		// A pair but no properties: the pair alone links nothing.
+		id := seedRunWithProps(t, e, "acme", "repo-noprops", "branch=main\n")
+		if links := repoLinksOf(t, e, "acme", id); len(links) != 0 {
+			t.Fatalf("links without properties: %v", links)
+		}
+		// The pair removed: no links whatever the properties (M7c).
+		if st, body := deleteURL(t, e, "/api/v1/projects/acme/repo"); st != 204 {
+			t.Fatalf("clear: %d %v", st, body)
+		}
+		id = seedRunWithProps(t, e, "acme", "repo-nopair", "git.commit="+shaFull+"\n")
+		if links := repoLinksOf(t, e, "acme", id); len(links) != 0 {
+			t.Fatalf("links without a pair (M7c): %v", links)
+		}
+	})
+}
+
+// TestRepoLinkPrecedenceE2E is P8: a template named commit and the
+// setting: ONE commit link, the template's (M8: both).
+func TestRepoLinkPrecedenceE2E(t *testing.T) {
+	e := newEnv(t, nil)
+	id := seedRunWithProps(t, e, "acme", "repo-prec", "git.commit="+shaFull+"\n")
+	if st, body := putRepo(t, e, "acme", map[string]string{"url": gitlabBase, "provider": "gitlab"}); st != 200 {
+		t.Fatalf("put: %d %v", st, body)
+	}
+	st, body := putJSON(t, e, "/api/v1/config/links", map[string]any{
+		"links": []map[string]any{
+			{"name": "commit", "url_template": "https://tpl.example/{props.git.commit|raw}", "label": "Template commit"},
+			{"name": "branch", "url_template": "https://tpl.example/tree/{props.git.branch?}"},
+		},
+	})
+	if st != 200 {
+		t.Fatalf("links put: %d %v", st, body)
+	}
+	links := repoLinksOf(t, e, "acme", id)
+	if c, ok := links["commit"]; !ok {
+		t.Fatalf("no commit link: %v", links)
+	} else if c["url"] != "https://tpl.example/"+shaFull || c["label"] != "Template commit" {
+		t.Fatalf("the template's commit did not win (M8): %v", c)
+	}
+	if b, ok := links["branch"]; !ok || b["url"] != "https://tpl.example/tree/" {
+		// The template's branch wins too (its placeholder resolves empty —
+		// the run carries no git.branch; the "uncapped list" keeps it).
+		t.Fatalf("the template branch: %v (want the template's)", b)
+	}
+	if _, ok := links["merge_request"]; ok {
+		t.Fatalf("the builder's merge_request should ride the uncapped list: %v", links)
 	}
 }

@@ -29,9 +29,11 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
+	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/query"
+	"github.com/burgdev/testorama/internal/repo"
 	"github.com/burgdev/testorama/internal/reports"
 	"github.com/burgdev/testorama/internal/template"
 	"go.yaml.in/yaml/v3"
@@ -664,17 +666,19 @@ func (s *Server) previewRun(ctx context.Context, id string) (*query.TestRunItem,
 // detail, report status, preview): the effective, enabled templates whose
 // condition matches the run, rendered to completion — a template with
 // unresolved placeholders contributes no link (the PoC applicability
-// rule).
+// rule). After the templates, the project repository pair's builder
+// contributes its three links (add-project-git-link, design §5.1) — the
+// owner's case is no template at all, so the old no-template
+// short-circuit is gone; the setting is the only source of the address
+// and a template link of the same name wins.
 func (s *Server) renderRunLinks(ctx context.Context, it *query.TestRunItem, props map[string]string) []query.RunLink {
 	links, err := s.effectiveLinks(ctx)
 	if err != nil {
 		s.log.Error("link templates unreadable", "err", err.Error())
 		return nil
 	}
-	if len(links) == 0 {
-		return nil
-	}
 	var out []query.RunLink
+	templateNames := map[string]bool{} // the names a template link contributed — the builder skips them
 	for _, l := range links {
 		if !l.Enabled {
 			continue
@@ -711,6 +715,13 @@ func (s *Server) renderRunLinks(ctx context.Context, it *query.TestRunItem, prop
 			label = l.Name
 		}
 		out = append(out, query.RunLink{Name: l.Name, Label: label, Icon: l.Icon, URL: rendered.Text})
+		templateNames[l.Name] = true
+	}
+	// The repository pair's three links (add-project-git-link, design
+	// §5.1): after the templates, when the run's real project row
+	// carries a pair. A template link of the same name wins (§5.3).
+	if it.ProjectID != "" {
+		out = append(out, s.buildRepoLinks(ctx, it.ProjectID, props, templateNames)...)
 	}
 	return out
 }
@@ -815,7 +826,85 @@ func (s *Server) renderStatusLinks(ctx context.Context, it *query.TestRunItem, p
 	}
 	out := make([]reports.StatusLink, 0, len(links))
 	for _, l := range links {
-		out = append(out, reports.StatusLink{Label: l.Label, URL: l.URL})
+		out = append(out, reports.StatusLink{Label: l.Label, URL: l.URL, Value: l.Value})
 	}
 	return out
+}
+
+// buildRepoLinks is the project repository pair's builder (openspec
+// add-project-git-link, design §5.1): when the project's row carries a
+// pair, it reads the run's values, validates each (design §3's grammars)
+// and renders the provider's three templates through template.Render —
+// the same engine, the same grammar and the same scheme gate — over the
+// context {"repo": {commit, branch, merge_request}}. An absent or invalid
+// value is left out of the context, so the engine reports the placeholder
+// missing and the link drops (the engine's own rule); a name a template
+// link already rendered is skipped (design §5.3: the template wins). The
+// address is the STORED pair alone — the run supplies values, never
+// addresses — and nothing here ever dials the repository host.
+func (s *Server) buildRepoLinks(ctx context.Context, projectID string, props map[string]string, taken map[string]bool) []query.RunLink {
+	row, err := dbqueries.NewRebind(s.db.Read, s.db.Rebind).GetProjectRepo(ctx, projectID)
+	if err != nil {
+		// A read failure is logged, never fatal — the same degrade the
+		// template lane takes for an unreadable links.yaml.
+		s.log.Warn("project repository pair unreadable", "project", projectID, "err", err.Error())
+		return nil
+	}
+	if row.RepoUrl == "" {
+		return nil // no pair, no links
+	}
+	// The reader (design §5.1): the sha from git.commit, else the
+	// upload-environment table in the plugin's order; the branch and the
+	// merge-request id from their own keys.
+	commit := ""
+	for _, k := range []string{"git.commit", "git_sha", "GIT_SHA", "GITHUB_SHA", "CI_COMMIT_SHA"} {
+		if v := props[k]; v != "" {
+			commit = v
+			break
+		}
+	}
+	branch := props["git.branch"]
+	mergeRequest := props["git.merge_request"]
+	repoCtx := template.Context{"repo": {}}
+	if repo.ValidCommitSHA(commit) {
+		repoCtx["repo"]["commit"] = commit
+	}
+	if repo.ValidBranchName(branch) {
+		repoCtx["repo"]["branch"] = branch
+	}
+	if repo.ValidMergeRequestID(mergeRequest) {
+		repoCtx["repo"]["merge_request"] = mergeRequest
+	}
+	var out []query.RunLink
+	for _, tp := range repo.Templates(row.RepoProvider) {
+		if taken[tp.Name] {
+			continue
+		}
+		// {base} is the stored address, the template's literal prefix —
+		// ValidateURLTemplateScheme holds by construction, and every run
+		// value is percent-encoded as a path segment by the engine.
+		rendered, rerr := template.Render(strings.Replace(tp.Template, "{base}", row.RepoUrl, 1), repoCtx)
+		if rerr != nil || !rendered.Complete() {
+			continue // the placeholder's value is absent or invalid
+		}
+		// The same scheme gate the template lane answers to (defense in
+		// depth: the stored pair passed R3/R4b at the seam already).
+		if u, perr := url.Parse(rendered.Text); perr != nil ||
+			u.Scheme == "" || !template.SchemeAllowed(u.Scheme) || u.Host == "" {
+			s.log.Warn("repository link rendered a non-allowed URL; skipped", "link", tp.Name, "url", rendered.Text)
+			continue
+		}
+		out = append(out, query.RunLink{Name: tp.Name, Label: tp.Label, URL: rendered.Text,
+			Value: repoValueFor(tp.Name, repoCtx)})
+	}
+	return out
+}
+
+// repoValueFor reads the run's own value back off the context (present
+// entries only — a dropped link's value never rides another link).
+func repoValueFor(name string, ctx template.Context) string {
+	if v, ok := ctx["repo"][name].(string); ok {
+		return v
+	}
+	return ""
 }

@@ -697,6 +697,7 @@ func sweepBodies(s *sweepSeeds) map[string]string {
 		"POST /uploads":                   "",
 		"POST /config/vars":               `{"vars":[]}`,
 		"PUT /settings":                   `{"values":{}}`,
+		"PUT /repo":                       `{"url":"https://git.example.com/team/tool","provider":"gitlab"}`,
 		"PUT /report/settings":            `{"mode":"embedded"}`,
 		"PUT /requirements/config":        `{}`,
 		"PUT /metrics/settings":           `{}`,
