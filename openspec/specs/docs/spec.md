@@ -630,8 +630,9 @@ THE CLIENT'S INSTALL PATHS ARE PINNED BY TAG, NEVER `latest`
 download recipe for the client, both reading one tag variable per system
 under the name the micro gave it — `TESTORAMA_TAG` in GitLab and
 Jenkins, `TESTORAMA_TAG` in the GitHub Actions workflow's `env` — at one
-value across the page (today `v0.1.0-alpha.3`, the first tag that
-carries both the archives and the script); GitHub Actions passes it to
+value across the page (today `v0.1.0-alpha.4`; `v0.1.0-alpha.3` was
+the first tag that carries both the archives and the script); GitHub
+Actions passes it to
 `gh release download`, GitLab and Jenkins build
 `releases/download/<tag>/testo-client_<version>_<Os>_<arch>.tar.gz` from
 it (`<version>` the tag without its `v`; `<Os>` `Linux`, `Darwin` or
@@ -668,7 +669,7 @@ for features) rather than a `v1.x` tag.
 ONE TAG VALUE FOR THE SERVER IMAGES AND THE CLIENT RECIPES
 (`fix-micro-2026-12-19-release-pins`): every server image reference under
 `README.md`, `docs-site/docs/` and `examples/` SHALL name the release the
-pages ship with (today `v0.1.0-alpha.3`), the value the client recipes
+pages ship with (today `v0.1.0-alpha.4`), the value the client recipes
 pin (`examples/ci/`, the CI and CLI pages), and the pages SHALL be
 committed ahead of that release's cut, as the recipes already are; the
 upgrade page's illustration SHALL move from the previous release's tag to
@@ -681,7 +682,7 @@ tag — and no other page, command or `image:` SHALL name an older tag.
   `docker run` commands from `README.md`, `docs-site/docs/quick-start.md`,
   or `docs-site/docs/self-hosting/install.md` against the prerelease image
 - **THEN** the command references an explicit prerelease tag
-  (`ghcr.io/burgdev/testorama:v0.1.0-alpha.3`) with `serve` appended,
+  (`ghcr.io/burgdev/testorama:v0.1.0-alpha.4`) with `serve` appended,
   starts the server with `/healthz`, `/readyz`, `/api/v1/health`, and the
   embedded web UI answering HTTP 200, and states the tag policy beside the
   first pull command
@@ -703,7 +704,7 @@ tag — and no other page, command or `image:` SHALL name an older tag.
   so the recipe pins a tag", reading "latest full release"); no recipe
   calls `gh release download` without a tag; every recipe that downloads
   names its tag variable and the archive by the release workflow's names
-  (`testo-client_0.1.0-alpha.3_Linux_x86_64.tar.gz` at the pinned tag),
+  (`testo-client_0.1.0-alpha.4_Linux_x86_64.tar.gz` at the pinned tag),
   and the page's tag variables carry one value; a recipe back on the
   `latest` redirect, or a second value, fails the scan
 
@@ -732,14 +733,14 @@ tag — and no other page, command or `image:` SHALL name an older tag.
 - **WHEN** `README.md`, `docs-site/docs/` and `examples/` are scanned for
   Testorama image references and for every `v0.1.0-alpha.N` the pages and
   the client recipes name
-- **THEN** every server image reference names `v0.1.0-alpha.3` — the
+- **THEN** every server image reference names `v0.1.0-alpha.4` — the
   README's, the quick-start's, the install's, the serverless's, the
   Kubernetes Deployment's, the volume-watch compose example's and the
   upgrade page's — the client recipes name the same value, and the only
-  older tags left are the upgrade illustration's "from" (`v0.1.0-alpha.2`)
+  older tags left are the upgrade illustration's "from" (`v0.1.0-alpha.3`)
   and the UI image's port note (`v0.1.0-alpha.1` or earlier, history); the
   upgrade page's migrate Job names the release in its name and its image
-  alike; an image line back on `v0.1.0-alpha.2`, the "to" back, the Job's
+  alike; an image line back on `v0.1.0-alpha.3`, the "to" back, the Job's
   name back, the "from" left behind, the port note moved, or a recipe on
   another value fails the scan
 
@@ -1053,30 +1054,4 @@ either way.
 - **THEN** the capture deletes its orphaned pair before it writes, the
   lane deletes it at the landing, and no page embeds a kind the table
   no longer names
-
-### Requirement: The configuration page documents projects.yaml
-
-The self-hosting Configuration page SHALL carry a "Projects as
-configuration" section: the file's example (two declarations, one
-with a space, one without),
-the law in prose — the declaration is whole and wins at each
-application; a project absent from the file is untouched; removal is
-not in the file; a refusal names the file, the line and the entry; a
-space is created first and named by slug or id; the file is written
-atomically (a temporary file renamed over it); several replicas
-converge — the boot and reload behaviour with the status route's
-`projects_error`, and no hostname, project name or repository address
-of a real deployment. The page's "Restart to apply" rule SHALL name
-`projects.yaml` among the hot-reloaded files, and the Projects and
-settings guide SHALL point at the section in one sentence. The example
-block SHALL be a pin: a loader test extracts it from the page and
-loads it.
-
-#### Scenario: A reader declares two projects from the page
-- **WHEN** a reader copies the section's example into the config dir and restarts the server
-- **THEN** the boot creates the declared projects with their space, and a reader who then edits a name sees it applied without a restart
-
-#### Scenario: The example never drifts from the loader
-- **WHEN** the loader's grammar changes and the page's example is not updated
-- **THEN** the pin that loads the page's example fails
 
