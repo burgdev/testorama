@@ -152,6 +152,7 @@ import TorStatusCounts from '@/components/ui/TorStatusCounts.vue'
 import MilestoneCombobox from '@/components/milestones/MilestoneCombobox.vue'
 import ReportDetailBody from '@/components/report/ReportDetailBody.vue'
 import TorResourceState from '@/components/ui/TorResourceState.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorSheet from '@/components/ui/TorSheet.vue'
@@ -162,6 +163,8 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunContextStore } from '@/stores/runContext'
+import { useAuthStore } from '@/stores/auth'
+import { refusedSession, retryRefusedSession } from '@/lib/refusedSession'
 import { useScrollFades } from '@/composables/useScrollFades'
 import { useScrollFold } from '@/composables/useScrollFold'
 import { useViewport } from '@/lib/viewport'
@@ -242,6 +245,52 @@ const runError = ref<unknown>(null)
 const runStale = ref('')
 const report = ref<ReportStatus | null>(null)
 let bseq = 0
+
+/** THE REFUSED-SESSION STATE (openspec fix-report-viewer-session-cookie,
+ *  design §4): the shell's loop guard latched it — this page arrived
+ *  through the SSO return, a report fetch answered 401 (the api client
+ *  dispatches tor:unauthorized before any caller catches — a swallowed
+ *  fetch still bounces the shell), and the /api/v1/me probe says the
+ *  session is LIVE. The exact copy (never the API-key hint — the
+ *  session is valid), the 401's own correlation id (no id, no line),
+ *  and exactly two actions: Retry (re-checks the session once, then
+ *  re-runs the page's failed loads) and Sign out. Rendered INSTEAD of
+ *  any redirect — and in place of the page's content (the state IS the
+ *  page the reader is told about); a further 401 with a live session
+ *  re-latches the guard and re-shows this state, never a redirect.
+ */
+const auth = useAuthStore()
+const refusedCopy = {
+  title: 'Signed in, but this page refused your session',
+  guidance:
+    'This looks like a server fault. Retry re-checks your session once; sign out and back in if it persists. Quote the correlation id when reporting this.',
+}
+const refusedState = computed(() => refusedSession.value)
+
+/** Retry: clear the latch, probe the session ONCE, then re-run the
+ *  page's failed loads (the boot fetch; a further 401 with a live
+ *  session re-shows the state through the guard, never a redirect). A
+ *  dead probe hands the reader to the honest door. */
+async function retryRefused() {
+  refusedSession.value = null
+  const verdict = await retryRefusedSession()
+  if (verdict === 'dead') {
+    router.push({ name: 'login' })
+    return
+  }
+  // the page's failed loads re-run: the boot fetch AND the report
+  // mount's data path (the search index — the swallowed 401 that
+  // latched the state in the first place)
+  await fetchRun()
+  void fetchSearchIndex()
+}
+
+/** Sign out: the logout route, then the login door explicitly (the
+ *  reader's own act, never an automatic pass). */
+async function signOutFromRefused() {
+  await auth.logout()
+  router.push({ name: 'login' })
+}
 
 async function fetchRun() {
   const mySeq = ++bseq
@@ -3643,8 +3692,32 @@ const durationText = computed(() => {
        renders the empty-state grammar with the page's h1 and the way
        back (never a bare one-line error); a 5xx/network failure keeps
        Retry beside the back link -->
+  <!-- THE REFUSED-SESSION STATE (the loop guard's latch): the ui/
+       primitive carries the copy, the id line and the Retry; Sign out
+       rides beside it as the state's second action (design §4) -->
+  <div
+    v-if="refusedState"
+    class="rp-refused"
+    data-testid="rp-refused-session"
+  >
+    <TorErrorState
+      :message="refusedCopy.title"
+      :guidance="refusedCopy.guidance"
+      :correlation-id="refusedState.correlationId"
+      @retry="retryRefused"
+    />
+    <button
+      class="rp-refused-signout"
+      type="button"
+      data-testid="rp-refused-signout"
+      @click="signOutFromRefused"
+    >
+      Sign out
+    </button>
+  </div>
+
   <TorResourceState
-    v-if="runError"
+    v-else-if="runError"
     class="rp-boot-error"
     data-testid="rp-boot-error"
     kind="Test run"
@@ -5731,6 +5804,38 @@ const durationText = computed(() => {
 .rp-boot-error {
   height: 100%;
   overflow-y: auto;
+}
+/* THE REFUSED-SESSION STATE (fix-report-viewer-session-cookie design
+ * §4): the same placement as the boot error (centered in the pane's
+ * full height, scrollable on short viewports); the column mirrors
+ * TorErrorState's own gap so the Sign out action sits in the state's
+ * rhythm. The sign-out button reuses the primitive's own control
+ * grammar (the control radius, the default border, the control
+ * background and its hover) — the quiet secondary beside the Retry,
+ * sentence case; the focus ring rides the global :focus-visible law,
+ * never a per-component ring. */
+.rp-refused {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--tor-space-2);
+  height: 100%;
+  overflow-y: auto;
+}
+.rp-refused-signout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--tor-radius-control);
+  border: 1px solid var(--color-border-default);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.rp-refused-signout:hover {
+  background: var(--color-control-bg-hover);
 }
 .rp-linkcard {
   display: flex;

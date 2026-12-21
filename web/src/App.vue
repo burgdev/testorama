@@ -41,6 +41,7 @@ import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { GENERAL_SPACE, GENERAL_SPACE_LABEL, resolveSpaceScope, spaceSegmentOf, useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
 import { safeNext } from '@/lib/safeUrl'
+import { unauthorizedUnderGuard } from '@/lib/refusedSession'
 import { chromeOf } from '@/lib/chromeFlags'
 import { useZen } from '@/composables/useZen'
 import { replayBlockedTraversal, clearBlockedTraversal } from '@/composables/useLayerRouter'
@@ -755,9 +756,24 @@ watch(
   { immediate: true },
 )
 
-function onUnauthorized() {
-  // the credential died (revoked session/key): the identity door is the
-  // honest destination — it re-probes and offers sign-in; ?next= returns
+async function onUnauthorized(ev: Event) {
+  // THE LOOP GUARD (openspec fix-report-viewer-session-cookie, design
+  // §4): at most ONE automatic single sign-on redirect per page load.
+  // When THIS page load arrived through the provider's return
+  // (?sso=ok — the flag the login view's handler set), the pre-return
+  // document already spent the budget: the shell probes /api/v1/me
+  // ONCE before anything else, and a live session renders the
+  // refused-session state instead of any redirect — a server-side
+  // refusal can never turn into the SSO login loop again. A dead
+  // session still reaches the honest door (the guard never blocks
+  // re-authentication, only the loop); a probe already in flight
+  // waits for its answer (neither door nor state).
+  const verdict = await unauthorizedUnderGuard(ev)
+  if (verdict === 'refused') return
+  if (verdict === 'wait') return
+  // the credential died (revoked session/key), or no SSO return rode
+  // this page load: the identity door is the honest destination — it
+  // re-probes and offers sign-in; ?next= returns
   // THE ADDRESS, never the current route (fix-login-door-next-lost): on
   // a hard load `route` is the router's START location until the first
   // navigation settles — after the route chunk's import — and the shell's

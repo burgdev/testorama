@@ -39,6 +39,14 @@ const (
 	// gate, the events-lane widenings — lands as one of these rows with
 	// the principal's actor string and the org plane in effect.
 	AuditAuthzDeny = "authz.deny"
+
+	// AuditViewerAuthRefuse (fix-report-viewer-session-cookie design
+	// §3): every 401 the report viewer's auth demand answers — no
+	// credential, a dead cookie, an unknown token — lands one row with
+	// the refusal's fresh correlation id (the same id the 401 body
+	// carries, so support can join a reader's report to the refusal).
+	// The target is method+path, query stripped, the deny-row law.
+	AuditViewerAuthRefuse = "viewer.auth.refuse"
 )
 
 // auditBound caps the before/after snapshots (spec 08: bounded) — 4 KiB
