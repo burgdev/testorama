@@ -75,7 +75,7 @@ path is given.
   renders, the reads of P2, P3, P8 and "no `kind: Secret`", `die` naming
   the render and the fact, `bash -n` clean. Evidence:
   `helm-chart-green-final.log` (round 1, rc 0) and
-  `helm-chart-green-fixround.log` (fix round, rc 0, 59 holds — 56 plus
+  `helm-chart-green-fixround.log` (fix round, rc 0, 58 holds — 55 plus
   the three P10 pair reads); the mutants' reds from 1.6;
   `mutant-M23-helm-off-path.log` (the run with `helm` off `PATH` fails
   naming it); `shellcheck-helm-chart.log` rc 0. Fix round: the pair read
