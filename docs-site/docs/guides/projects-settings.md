@@ -16,6 +16,9 @@ always has an answer.
 
 The web Settings page edits the same keys with a scope picker
 (project or global); the sections below name what lives where.
+Self-hosting deployments can instead declare projects as
+configuration: see [Projects as
+configuration](../self-hosting/configuration.md#projects-as-configuration).
 
 <Shot name="settings-general" alt="Project settings: the scope picker and the topic list">
   Settings: the scope picker and the section list.

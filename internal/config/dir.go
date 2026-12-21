@@ -4,16 +4,20 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/orgs"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -223,6 +227,13 @@ type DirConfig struct {
 	// consumed by internal/plugin.Host via OptionsFromSettings). Nil when
 	// the dir carries no plugins.yaml.
 	Plugins *PluginsSettings
+	// Declared is projects.yaml (add-projects-as-config): the projects the
+	// file DECLARES — identity (id, name, description, space), never
+	// settings (projects/<id>.yaml stays the settings file). In file
+	// order, each with its line; empty when the dir carries no
+	// projects.yaml (or an empty/null one). The server applies these to
+	// the database (design §3); the loader only validates the grammar.
+	Declared []ProjectDeclaration
 }
 
 // LoadDir reads and validates the whole config dir. Missing files are fine
@@ -390,6 +401,15 @@ func LoadDir(dir string) (*DirConfig, error) {
 			return nil, err
 		}
 		dc.Plugins = ps
+	}
+	if raw, ok, err := readProjectsFileBounded(filepath.Join(dir, "projects.yaml")); err != nil {
+		return nil, err
+	} else if ok {
+		decls, err := loadProjectsFile(raw)
+		if err != nil {
+			return nil, err
+		}
+		dc.Declared = decls
 	}
 	return dc, nil
 }
@@ -737,4 +757,365 @@ func DirFingerprint(dir string) string {
 		return nil
 	})
 	return b.String()
+}
+
+// --- projects.yaml (add-projects-as-config) --------------------------------------
+//
+// projects.yaml DECLARES projects — identity only (id, name, description,
+// space): one file per dir, at most one `projects` key, strict everywhere
+// (the dir's strict law), every refusal naming the file and the line
+// (design §2, refusals L1..L13). The server applies the declarations to
+// the database (internal/auth, design §3); this package only reads and
+// validates. projects/<id>.yaml stays the per-project SETTINGS file and
+// never a declaration.
+
+// ProjectDeclaration is one projects.yaml entry. ID is the project's id
+// AND slug (shown in full — the ULID display law names minted ids, and a
+// declared project has none). Space is the declared space's slug or spc_
+// id; "" and "general" both mean ungrouped. Line is the entry's 1-based
+// line in projects.yaml — every application refusal names it.
+type ProjectDeclaration struct {
+	ID          string
+	Name        string
+	Description string
+	Space       string
+	Line        int
+}
+
+// projectsFileMax caps projects.yaml at one mebibyte (L12): the cap
+// bounds the entry count and the decode, and the read stops there.
+const projectsFileMax = 1 << 20
+
+// projectNameMax / projectDescriptionMax mirror the explicit-create
+// route's bounds (internal/server projectNameMax/projectDescriptionMax);
+// the declared project is born under the same laws the route writes.
+const (
+	projectNameMax        = 128
+	projectDescriptionMax = 1024
+)
+
+// readProjectsFileBounded reads projects.yaml capped at projectsFileMax+1
+// bytes — an oversize file is refused (L12) without ever being held whole.
+// Otherwise readIfExists's law verbatim: genuinely absent = ok=false;
+// any other read failure is loud (L13, never a silent skip).
+func readProjectsFileBounded(path string) ([]byte, bool, error) {
+	f, err := os.Open(path) //nolint:gosec // G304: the operator's configuration: the constant file name projects.yaml joined under the config dir the loader was handed (TESTORAMA_CONFIG_DIR), read bounded and validated by loadProjectsFile (fix-lint-gosec, R-LG-4)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("config: projects.yaml unreadable: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(f, projectsFileMax+1))
+	if err != nil {
+		return nil, false, fmt.Errorf("config: projects.yaml unreadable: %w", err)
+	}
+	if len(raw) > projectsFileMax {
+		return nil, false, fmt.Errorf("config: projects.yaml: line 1: %s", declaredTooLarge)
+	}
+	return raw, true, nil
+}
+
+// The refusal wordings (design §2's table, verbatim where pinned).
+const (
+	declaredIDGrammar = "id must be lowercase letters, digits and dashes (1-128) with a letter or a digit, and no dash at either end"
+	declaredNoYAML    = "anchors, aliases and merge keys are not allowed in projects.yaml"
+	declaredTooLarge  = "projects.yaml is larger than 1 MiB"
+	declaredRepoKey   = "repo is not supported in this release: it arrives with add-project-git-link"
+	declaredSpaceLaw  = `space must be a space's slug, its spc_ id or "general"`
+)
+
+// yamlSyntaxLine extracts the decoder's own line from a yaml.v3 parse
+// error ("yaml: line N: …") so a syntax fault keeps that line in the
+// same `config: projects.yaml: line <N>:` prefix (design §2).
+var yamlSyntaxLine = regexp.MustCompile(`yaml: line (\d+):`)
+
+// spaceSlugShape matches a space slug as orgs.Slugify writes them
+// (lowercase letters and digits, single interior dashes, neither end
+// dashed, at most 64 bytes — the URL grammar the spaces store derives).
+var spaceSlugShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// loadProjectsFile parses and validates projects.yaml's bytes into the
+// declared projects, in file order. The document is decoded through a
+// yaml.Node first and every anchor, alias and merge key is refused by
+// its line (L11) before any entry is read — no alias is ever expanded;
+// then each entry is validated strictly. An absent-file caller (an empty
+// file) and a null document declare nothing; every fault answers an
+// error shaped `config: projects.yaml: line <N>: <what>`, and for an
+// entry `config: projects.yaml: line <N>: projects[<i>] (id "<id>"):
+// <what>` with the 1-based ordinal (the id part omitted when the id is
+// the fault).
+func loadProjectsFile(raw []byte) ([]ProjectDeclaration, error) {
+	if len(raw) > projectsFileMax {
+		return nil, fmt.Errorf("config: projects.yaml: line 1: %s", declaredTooLarge)
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		// A YAML syntax fault keeps the decoder's own line in the same
+		// prefix (the parse error's message carries "yaml: line N:").
+		line := 1
+		if m := yamlSyntaxLine.FindStringSubmatch(err.Error()); m != nil {
+			if n, perr := strconv.Atoi(m[1]); perr == nil {
+				line = n
+			}
+		}
+		msg := strings.TrimPrefix(err.Error(), "yaml: ")
+		return nil, fmt.Errorf("config: projects.yaml: line %d: %s", line, msg)
+	}
+	if doc.Kind == 0 {
+		// An empty file declares nothing.
+		return nil, nil
+	}
+	root := &doc
+	if root.Kind == yaml.DocumentNode {
+		if len(root.Content) == 0 {
+			return nil, nil
+		}
+		root = root.Content[0]
+	}
+	if root.Tag == "!!null" {
+		// A null document declares nothing.
+		return nil, nil
+	}
+	if err := refuseDeclaredYAMLBombs(root); err != nil {
+		return nil, err
+	}
+	if root.Kind != yaml.MappingNode {
+		// L1: not a mapping (a scalar, a sequence).
+		return nil, declaredLineErr(root.Line, `the file is a mapping with the one key "projects"`)
+	}
+	var seq *yaml.Node
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		k, v := root.Content[i], root.Content[i+1]
+		if k.Value != "projects" {
+			// L1: a top-level key other than projects.
+			return nil, declaredLineErr(k.Line, fmt.Sprintf("unknown key %q", k.Value))
+		}
+		seq = v
+	}
+	if seq == nil || seq.Kind != yaml.SequenceNode {
+		// L2: projects absent its value, null, a scalar or a mapping.
+		return nil, declaredLineErr(root.Line, "projects must be a list")
+	}
+	out := make([]ProjectDeclaration, 0, len(seq.Content))
+	firstIDLine := map[string]int{}
+	firstNameLine := map[string]int{}
+	for i, en := range seq.Content {
+		ordinal := i + 1
+		if en.Kind != yaml.MappingNode {
+			// L3: the entry is not a mapping (no id can exist yet).
+			return nil, fmt.Errorf("config: projects.yaml: line %d: projects[%d] must be a mapping", en.Line, ordinal)
+		}
+		d, err := decodeDeclaredEntry(en, ordinal, firstIDLine, firstNameLine)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// refuseDeclaredYAMLBombs walks the document node and refuses every
+// anchor, alias and merge key by its line (L11) — before any entry is
+// read, so no alias is ever expanded (design §7).
+func refuseDeclaredYAMLBombs(n *yaml.Node) error {
+	if n == nil {
+		return nil
+	}
+	if n.Kind == yaml.AliasNode || (n.Kind != 0 && n.Anchor != "") {
+		return declaredLineErr(n.Line, declaredNoYAML)
+	}
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k, v := n.Content[i], n.Content[i+1]
+			if k.Value == "<<" || k.Tag == "!!merge" {
+				return declaredLineErr(k.Line, declaredNoYAML)
+			}
+			if err := refuseDeclaredYAMLBombs(k); err != nil {
+				return err
+			}
+			if err := refuseDeclaredYAMLBombs(v); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if n.Kind == yaml.SequenceNode {
+		for _, c := range n.Content {
+			if err := refuseDeclaredYAMLBombs(c); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// declaredLineErr formats a file-level refusal (no entry ordinal).
+func declaredLineErr(line int, what string) error {
+	return fmt.Errorf("config: projects.yaml: line %d: %s", line, what)
+}
+
+// declaredEntryErr formats an entry refusal: `projects[<i>] (id "<id>"):`
+// with the 1-based ordinal; the id part is omitted when empty or when the
+// id itself is the fault (L4, L5-dup-id pass id="").
+func declaredEntryErr(line, ordinal int, id, what string) error {
+	if id == "" {
+		return fmt.Errorf("config: projects.yaml: line %d: projects[%d]: %s", line, ordinal, what)
+	}
+	return fmt.Errorf("config: projects.yaml: line %d: projects[%d] (id %q): %s", line, ordinal, id, what)
+}
+
+// decodeDeclaredEntry validates one mapping entry (design §2's per-entry
+// laws): the key set first (L8 unknown, L10 repo), then id (L4), name
+// (L6), description (L7) and space (L9), each naming the fault's own
+// line, then the file-level duplicates (L5, naming the second writing's
+// line and the first one). Values are trimmed as the create route trims.
+func decodeDeclaredEntry(en *yaml.Node, ordinal int, firstIDLine, firstNameLine map[string]int) (ProjectDeclaration, error) {
+	d := ProjectDeclaration{Line: en.Line}
+	var idNode, nameNode, descNode, spaceNode *yaml.Node
+	for ki := 0; ki+1 < len(en.Content); ki += 2 {
+		k, v := en.Content[ki], en.Content[ki+1]
+		switch k.Value {
+		case "id":
+			idNode = v
+		case "name":
+			nameNode = v
+		case "description":
+			descNode = v
+		case "space":
+			spaceNode = v
+		case "repo":
+			// L10: refused BY NAME — its law arrives with
+			// add-project-git-link (the master's ruling of Dec 20).
+			return d, declaredEntryErr(k.Line, ordinal, d.partialID(idNode), declaredRepoKey)
+		default:
+			return d, declaredEntryErr(k.Line, ordinal, d.partialID(idNode),
+				fmt.Sprintf("unknown key %q (id, name, description, space)", k.Value))
+		}
+	}
+	// L4: id present, a scalar, and a fixed point of the project-id
+	// derivation (slugifyProjectID's grammar). The id is the fault: no
+	// id part in the prefix.
+	id, ok := scalarDeclaredValue(idNode)
+	if !ok || !validDeclaredProjectID(id) {
+		return d, declaredEntryErr(en.Line, ordinal, "", declaredIDGrammar)
+	}
+	d.ID = id
+	if prev, dup := firstIDLine[d.ID]; dup {
+		return d, declaredEntryErr(idNode.Line, ordinal, "", // the id is the fault: omitted
+			fmt.Sprintf("id %q is declared twice (first at line %d)", d.ID, prev))
+	}
+	firstIDLine[d.ID] = idNode.Line
+	// L6: name present, a scalar, the create route's bounds (trimmed as
+	// the route trims; no NUL, CR or LF).
+	name, ok := scalarDeclaredValue(nameNode)
+	if !ok {
+		return d, declaredEntryErr(en.Line, ordinal, d.ID, "name must be 1-128 characters")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > projectNameMax {
+		return d, declaredEntryErr(en.Line, ordinal, d.ID, "name must be 1-128 characters")
+	}
+	if strings.ContainsAny(name, "\x00\r\n") {
+		return d, declaredEntryErr(en.Line, ordinal, d.ID, "name must not contain control characters")
+	}
+	d.Name = name
+	if prev, dup := firstNameLine[d.Name]; dup {
+		return d, declaredEntryErr(nameNode.Line, ordinal, d.ID,
+			fmt.Sprintf("name %q is declared twice (first at line %d)", d.Name, prev))
+	}
+	firstNameLine[d.Name] = nameNode.Line
+	// L7: description optional, at most 1024 bytes, no NUL (a NUL no
+	// text column takes); CR and LF are the route's to accept (a YAML
+	// block scalar is a description's natural spelling).
+	if descNode != nil {
+		desc, ok := scalarDeclaredValue(descNode)
+		if !ok {
+			return d, declaredEntryErr(en.Line, ordinal, d.ID, "description must be at most 1024 characters")
+		}
+		desc = strings.TrimSpace(desc)
+		if len(desc) > projectDescriptionMax {
+			return d, declaredEntryErr(en.Line, ordinal, d.ID, "description must be at most 1024 characters")
+		}
+		if strings.ContainsRune(desc, '\x00') {
+			return d, declaredEntryErr(en.Line, ordinal, d.ID, "description must not contain NUL characters")
+		}
+		d.Description = desc
+	}
+	// L9: space optional — a space slug (orgs.Slugify's grammar, at most
+	// 64 bytes), a spc_ id, or the reserved "general" (the explicit
+	// ungrouped spelling; the push parameter's precedent).
+	if spaceNode != nil {
+		space, ok := scalarDeclaredValue(spaceNode)
+		if !ok || !validDeclaredSpace(space) {
+			return d, declaredEntryErr(en.Line, ordinal, d.ID, declaredSpaceLaw)
+		}
+		d.Space = space
+	}
+	return d, nil
+}
+
+// partialID is the entry's id value as written (best-effort) for the
+// prefix of a refusal whose fault is another key: the key walk meets the
+// id node only when it precedes the faulting key, so the prefix omits
+// the id when it does not.
+func (ProjectDeclaration) partialID(idNode *yaml.Node) string {
+	id, ok := scalarDeclaredValue(idNode)
+	if !ok {
+		return ""
+	}
+	return id
+}
+
+// scalarDeclaredValue returns the node's scalar value (ok=false for a
+// mapping or sequence where a scalar was wanted — the field's own
+// refusal; aliases were refused before any entry was decoded).
+func scalarDeclaredValue(n *yaml.Node) (string, bool) {
+	if n == nil || n.Kind != yaml.ScalarNode {
+		return "", false
+	}
+	return n.Value, true
+}
+
+// validDeclaredProjectID reports whether id is a fixed point of the
+// project-id derivation: lowercase letters, digits and dashes only, no
+// dash at either end, at least one letter or digit, at most 128 bytes —
+// the grammar slugifyProjectID (internal/server) derives create-route
+// ids through, mirrored here because internal/config cannot import
+// internal/server. The accepted forms pin pins the equality at both
+// ends (internal/server's route refuses a name whose derivation would
+// disagree with this grammar).
+func validDeclaredProjectID(id string) bool {
+	return id != "" && len(id) <= projectNameMax && id == slugifyProjectIDShape(id)
+}
+
+// slugifyProjectIDShape is slugifyProjectID's algorithm (lowercase,
+// every character outside [a-z0-9-] becomes a dash, ends trimmed).
+func slugifyProjectIDShape(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range strings.ToLower(s) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+// validDeclaredSpace reports whether space names a space the way the
+// push parameter and the admin routes spell one: the reserved
+// "general" (the explicit ungrouped spelling), a space's spc_ id, or a
+// slug as orgs.Slugify writes them (at most 64 bytes).
+func validDeclaredSpace(space string) bool {
+	switch {
+	case space == orgs.GeneralSegment:
+		return true
+	case model.IDKind(space) == model.PrefixSpace:
+		return true
+	default:
+		return len(space) <= 64 && spaceSlugShape.MatchString(space)
+	}
 }
