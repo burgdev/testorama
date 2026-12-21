@@ -29,17 +29,14 @@ by symbol; test mechanics are the implementer's, checked in review.
    Allure result labels are per result and carry no sha; the only other
    sha reader is the ci-feedback plugin's table (`examples/plugins/ci-feedback/engine.go`).
 4. **The web.** `TestRunReportView.vue`: the Meta tab's Links section (`run-meta-links`,
-   `resultLinks` = `report.links.slice(0, 8)`) binds `safeHref(l.url)`
-   and prints `l.name`; the wire key is `label`, so the text is EMPTY
-   against a real server (since `5c292912`; the e2e mocks in
-   `web/tests/security/probe-init.js` send `name`, why no test saw it).
-   `TestRunDetail.links` is typed nowhere in the web and rendered
-   nowhere; only `internal/commands/full/query.go` prints it. The head's
-   fact line (`p.rp-meta`): the build chip (`build.order` + `build.url`,
-   `a.rp-build`, an inert span when unsafe) is its own element before
-   `TorMetaLine`; source-read, it shares no separator with the first
-   fact (no whitespace in the template, no margin in the rule); the demo
-   runs carry no `build.order`, so no screenshot shows it.
+   `resultLinks` = `report.links.slice(0, 8)`) binds `safeHref(l.url)` and prints
+   `l.name`; the wire key is `label`, so the text is EMPTY against a real server (the
+   e2e mocks send `name`, why no test saw it). `TestRunDetail.links` is typed nowhere
+   in the web and rendered nowhere; only `internal/commands/full/query.go` prints it.
+   The head's fact line (`p.rp-meta`): the build chip (`build.order` + `build.url`,
+   `a.rp-build`, an inert span when unsafe) is its own element before `TorMetaLine`;
+   source-read, it shares no separator with the first fact; the demo runs carry no
+   `build.order`.
 5. **The project row and its settings.** `projects` (00001: id,
    org_id, slug, space_id, kind, name, description, created_at); one
    route (`handleProjectCreate`, `projects:write`, `KindGlobal`), no
@@ -240,13 +237,11 @@ change still needs one (task 9.1's sentence).
 
 ### 6.2. The report head (`TestRunReportView.vue`)
 
-- Basis: the fact-line law (STYLEGUIDE "The fact line",
-  `styleguide/TorMetaLine.md`): "RICH ITEMS: an item may be `{ key }`
-  ... between the same separators". The build chip and the commit chip
-  ride the ONE `TorMetaLine` as rich items `{ key: 'build' }`, `{ key:
-  'commit' }` through its `item` slot, ahead of the string facts: the
-  primitive's separator law stands (closing §1.4's butt-joint); the
-  build chip's inert span stays its fallback.
+- Basis: the fact-line law (STYLEGUIDE "The fact line", `styleguide/TorMetaLine.md`:
+  rich items between the same separators). The build chip and the commit chip ride
+  the ONE `TorMetaLine` as rich items `{ key: 'build' }`, `{ key: 'commit' }` through
+  its `item` slot, ahead of the string facts: the primitive's separator law stands
+  (closing §1.4's butt-joint); the build chip's inert span stays its fallback.
 - The commit chip: the detail's `links` entry named `commit` that
   carries a `value` (the builder's; a deployment template of that name
   wins the link and carries none, §5.3 — then NO chip, its link stays in
@@ -259,16 +254,13 @@ change still needs one (task 9.1's sentence).
   chip's rule (`.rp-build`: `display: inline-block`, the hit-area
   floor). No link, no chip: a sha without a destination is a property
   row on the Meta tab, never a head fact.
-- One chip, not three: the brief's pin and evidence name the header's
-  link; at 390 the fact line wraps BETWEEN facts (the primitive's wbr
-  breaks under the phone tier's `.rp-meta` nowrap: two rows, every fact
-  readable, nothing clipped — the ellipsis stays the fallback for one
-  overlong fact), so a chip ahead of the facts costs the phone reader
-  no visible tail; the ruling stands on the head's height economy
-  (three chips would grow the wrap further); branch and merge request
-  live in the Links section, one tab away (§11). What the wrap takes is
-  the UI review's to rule, on §8's 390 cell (ruled: two rows, the
-  trailing separator lawful, nothing lost).
+- One chip, not three: the brief's pin; at 390 the fact line wraps BETWEEN facts (two
+  rows, every fact readable, nothing clipped — the ellipsis stays the fallback for one
+  overlong fact), so a chip ahead of the facts costs the phone reader no visible tail;
+  the ruling stands on the head's height economy (three chips would grow the wrap
+  further); branch and merge request live in the Links section, one tab away (§11).
+  What the wrap takes is the UI review's to rule, on §8's 390 cell (ruled: two rows,
+  the trailing separator lawful, nothing lost).
 
 ### 6.3. The Links section
 
@@ -303,40 +295,31 @@ The stored address is rendered into `href`s for every reader.
 
 ## 8. The evidence pair (one COMMITTED recipe, A18's text)
 
-THE PAIR IS THE LANE'S (A18, the ruling of Dec 20): the before built at
-this change's base on `main` (`7edf5920`), the after at the reviewed
-tip; ONE committed recipe shoots both sides, `scripts/git-link-evidence-pair.sh`
-in the zone (§10), never a file under the logs, and each side's log
-names its commit (`git rev-parse HEAD`) and the sha256 of every shot
-(`sha256sum` of the cell's PNGs). The recipe: build the web without
-the install (`scripts/gen-web-buildinfo.sh`, `pnpm run build`,
-`web/scripts/gen-embed.sh`) and the binary, each under
-`scripts/compile-slot.sh`; serve a scratch demo (sqlite and fs under
-the logs dir, `TESTORAMA_AUTH=none`, `--insecure`, `setsid nohup ...
-< /dev/null &`, the pid recorded) on a port of this lane's band (9130 to
-9139; never 8670); wait on `/healthz`; seed `web/scripts/demo-seed.sh`
-and `docs-seed.sh`; upload ONE finished run to `demo` by
-`scripts/testo.sh upload` with an `environment.properties` of
-`git.branch`, `git.commit`, `git.merge_request`, `build.order` and
-`build.url` (BOTH chips ride the line: the build chip's cure has its
-shot; both then wear the primitive's `--tor-text-sm`); on the after side
-only, set `demo`'s repository through the admin API (`gitlab`,
-`https://git.example.com/team/demo`). Per cell (`settings-project-links`,
-then `report`): `node scripts/screenshot-sweep.mjs --base
-http://127.0.0.1:<port> --run git-link-<side>-<cell> --filter <cell>
---phases base` (390, 820, 1440, light and dark, axe and measurements in
-the manifest); the recipe asserts the `report` cell's path carries the
-UPLOADED run's id (the sweep takes the listing's first finished run).
-Stop the server by its recorded pid (`scripts/stop-recorded-pid.sh`).
-The sweep's settings materializer gains `settings-project-links`. The
-review opens EVERY pair that differs (the separator cure and the form
-reach the settings, report, bare, meta and detail cells at all three
-viewports: 29 of the 42 pairs differ, the rest timestamp noise between
-the sides' scratch databases), reads the after cells' axe violations
-and the chip's and the form's computed contrast, and rules what the
-390 wrap takes (§6.2).
-The seeds set no repository: `dev visual`'s `report` baselines stay
-identical.
+THE PAIR IS THE LANE'S (A18, the ruling of Dec 20): the before built at this change's
+base on `main` (`7edf5920`), the after at the reviewed tip; ONE committed recipe
+shoots both sides, `scripts/git-link-evidence-pair.sh` in the zone (§10), never a
+file under the logs, and each side's log names its commit and the sha256 of every
+shot. The recipe's law: the web is built without the install and the binary, each
+under `scripts/compile-slot.sh` (the steps live in the recipe); a scratch demo
+(sqlite and fs under the logs, `TESTORAMA_AUTH=none`, `--insecure`) is served
+backgrounded with the pid recorded, on a port of this lane's band (9130 to 9139;
+never 8670), waited on `/healthz`, seeded (`web/scripts/demo-seed.sh`,
+`docs-seed.sh`) and stopped by its recorded pid; ONE finished run is uploaded to
+`demo` by `scripts/testo.sh upload` with an `environment.properties` of `git.branch`,
+`git.commit`, `git.merge_request`, `build.order` and `build.url` (BOTH chips ride the
+line: the build chip's cure has its shot; both then wear the primitive's
+`--tor-text-sm`); on the after side only, `demo`'s repository is set through the
+admin API (`gitlab`, `https://git.example.com/team/demo`). The sweep shoots per cell
+(`settings-project-links`, then `report`) at 390, 820 and 1440, light and dark, axe
+and measurements in the manifest, and the recipe asserts the `report` cell's path
+carries the UPLOADED run's id (the sweep takes the listing's first finished run);
+the sweep's settings materializer gains `settings-project-links`. The review opens
+EVERY pair that differs (the separator cure and the form reach the settings, report,
+bare, meta and detail cells at all three viewports: 29 of the 42 pairs differ, the
+rest timestamp noise between the sides' scratch databases), reads the after cells'
+axe violations and the chip's and the form's computed contrast, and rules what the
+390 wrap takes (§6.2). The seeds set no repository: `dev visual`'s `report`
+baselines stay identical.
 
 ## 9. The pins and their mutants (A4)
 
