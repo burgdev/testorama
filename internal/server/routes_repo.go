@@ -67,7 +67,7 @@ func (s *Server) handleRepoSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := dbqueries.NewRebind(s.db.Write, s.db.Rebind)
-	stored, err := q.GetProjectRepo(r.Context(), project)
+	stored, err := q.GetProjectRepo(r.Context(), project, s.org(r))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -77,7 +77,7 @@ func (s *Server) handleRepoSet(w http.ResponseWriter, r *http.Request) {
 		s.writeRepoData(w, ref)
 		return
 	}
-	if err := q.SetProjectRepo(r.Context(), ref.URL, ref.Provider, project); err != nil {
+	if err := q.SetProjectRepo(r.Context(), ref.URL, ref.Provider, project, s.org(r)); err != nil {
 		s.writeErr(w, err)
 		return
 	}
@@ -99,7 +99,7 @@ func (s *Server) handleRepoClear(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := dbqueries.NewRebind(s.db.Write, s.db.Rebind)
-	stored, err := q.GetProjectRepo(r.Context(), project)
+	stored, err := q.GetProjectRepo(r.Context(), project, s.org(r))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -108,7 +108,7 @@ func (s *Server) handleRepoClear(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if err := q.SetProjectRepo(r.Context(), "", "", project); err != nil {
+	if err := q.SetProjectRepo(r.Context(), "", "", project, s.org(r)); err != nil {
 		s.writeErr(w, err)
 		return
 	}

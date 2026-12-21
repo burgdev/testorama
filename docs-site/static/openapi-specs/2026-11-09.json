@@ -7875,6 +7875,9 @@
               "name": {
                 "description": "",
                 "type": "string"
+              },
+              "repo": {
+                "$ref": "#/components/schemas/RepoRef"
               }
             },
             "type": "object"
@@ -8457,6 +8460,51 @@
         },
         "type": "object"
       },
+      "RepoPair": {
+        "description": "",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RepoRef"
+          }
+        },
+        "type": "object"
+      },
+      "RepoRef": {
+        "description": "The project's repository pair (absent on the JSON surface when the project has none)",
+        "properties": {
+          "provider": {
+            "description": "gitlab | github",
+            "type": "string"
+          },
+          "url": {
+            "description": "the normalized web address",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "provider"
+        ],
+        "type": "object"
+      },
+      "RepoSetBody": {
+        "description": "The repository pair to store",
+        "properties": {
+          "provider": {
+            "description": "gitlab | github",
+            "type": "string"
+          },
+          "url": {
+            "description": "the repository's web address (http/https, normalized at the seam)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "provider"
+        ],
+        "type": "object"
+      },
       "ReportSettings": {
         "description": "Per-project report view settings",
         "properties": {
@@ -8511,6 +8559,10 @@
                 },
                 "url": {
                   "description": "",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "the run's own value the URL was built from (the repository links alone)",
                   "type": "string"
                 }
               },
@@ -25467,6 +25519,89 @@
         "summary": "Get project import job status",
         "tags": [
           "imports"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/repo": {
+      "delete": {
+        "description": "Remove the pair (204; with no repository still 204 and no audit row); an unknown or virtual project answers the project read's 404",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Clear the project repository",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "description": "Store THE PAIR — the normalized web address and its provider — on the project row (normalized: scheme and host folded, one trailing / and one trailing .git dropped); an unknown or virtual project answers the project read's 404 project-not-found; the value already stored answers 200 and writes nothing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepoSetBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoPair"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Set the project repository",
+        "tags": [
+          "settings"
         ]
       }
     },

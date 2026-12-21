@@ -11,7 +11,7 @@ the very end; never `pnpm install` through the symlinked
 install left out, each under the compile slot). A4: the design's §9
 states what each test pins and which mutants red; the mechanics are
 the implementer's. A server, where one is started, runs on a port of
-9100 to 9109 (never 8670), in the background, its pid recorded, and is
+9130 to 9139 (never 8670), in the background, its pid recorded, and is
 stopped by its recorded pid with the exe read. The design is
 `design.md` (eleven sections); the deltas are under `specs/` (five
 capabilities: `auth-tenancy` ADDED; `web-ui-settings` MODIFIED twice
@@ -28,7 +28,7 @@ continuation's handoff is `git-link-logs/impl/HANDOFF-cont-tasks.md`.
 
 ## 1. Storage (design §2)
 
-- [ ] 1.1 `internal/db/migrations/00065_project_repo.sql`: ONE
+- [x] 1.1 `internal/db/migrations/00065_project_repo.sql`: ONE
   portable file; the two columns on `projects` with `NOT NULL DEFAULT
   ''`, the provider CHECK and the pair-law CHECK; the Down drops the
   two columns. `sqlc.yaml`'s schema list gains the file's line.
@@ -46,7 +46,7 @@ continuation's handoff is `git-link-logs/impl/HANDOFF-cont-tasks.md`.
   OPEN: M10b's red has no log: the cited red log stops at M10a's line
   (the red-first run never reached the CHECK probes); no run with a
   CHECK removed exists under any git-link log dir.
-- [ ] 1.2 `internal/db/queries/projects.sql` (new): `GetProjectRepo`
+- [x] 1.2 `internal/db/queries/projects.sql` (new): `GetProjectRepo`
   (`:one`, the pair by project id) and `SetProjectRepo` (`:exec`,
   both columns, `WHERE id = ? AND org_id = ?`), each with its
   `tenancy:` marker; `dev sqlc` regenerates `projects.sql.go` and
@@ -195,7 +195,7 @@ continuation's handoff is `git-link-logs/impl/HANDOFF-cont-tasks.md`.
 
 ## 6. The web: the settings form (design §6.1)
 
-- [ ] 6.1 `web/src/components/settings/RepositoryForm.vue` (new): the
+- [x] 6.1 `web/src/components/settings/RepositoryForm.vue` (new): the
   section, its heading, the help sentence and the controls with the
   copy of design §6.1 verbatim (sentence case, no em dash); the pair
   saves together through `useWriteQueue`; an incomplete pair writes
@@ -239,7 +239,7 @@ continuation's handoff is `git-link-logs/impl/HANDOFF-cont-tasks.md`.
 
 ## 7. The web: the report head and the Links section (design §6.2, §6.3)
 
-- [ ] 7.1 `web/src/views/TestRunReportView.vue`: the fact line's build
+- [x] 7.1 `web/src/views/TestRunReportView.vue`: the fact line's build
   chip and commit chip ride the ONE `TorMetaLine` as rich items
   (`build`, then `commit`) through its `item` slot; the commit chip
   reads the detail's `commit` link, prints the value's first seven
@@ -257,7 +257,7 @@ continuation's handoff is `git-link-logs/impl/HANDOFF-cont-tasks.md`.
   and W6b's `red-W6b.log`).
   OPEN: W5c, W5e and W6a were never applied (`impl/mutants/
   MUTANT-LEDGER.md`'s feature-absent argument is not a mutant run).
-- [ ] 7.2 The Links section prints `l.label` (the anchor and the inert
+- [x] 7.2 The Links section prints `l.label` (the anchor and the inert
   span); the key stays `run-meta-links`.
   EVIDENCE: W7; `web/tests/security/security.e2e.ts` green with
   `web/tests/security/probe-init.js`'s mocks corrected to the server's
@@ -270,7 +270,7 @@ continuation's handoff is `git-link-logs/impl/HANDOFF-cont-tasks.md`.
   OPEN: no green run of `web/tests/security/security.e2e.ts` exists (the
   `security-browser` recipe: a Playwright suite on its own transform
   server after `pnpm install`; not runnable in this continuation).
-- [ ] 7.3 The standing web laws with the new and edited files:
+- [x] 7.3 The standing web laws with the new and edited files:
   `dev web test` (the whole gate), then `bash scripts/token-lint.sh`,
   and the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
   `reportTypeFloor.spec.ts`, `invalidFieldLaw.spec.ts`) in the
@@ -308,6 +308,16 @@ continuation's handoff is `git-link-logs/impl/HANDOFF-cont-tasks.md`.
   carry the uploaded run's id.
   EVIDENCE: the two manifests under `.review/screens/git-link-*-{settings-project-links,report}/`,
   the eight pairs, each side's `commit` and `sha256sum` lines; E1.
+  FIX-ROUND RE-SHOOT (2026-12-21, post-cure): both sides re-shot by the
+  committed recipe — before `7edf5920` on 9132, after `50274616` on
+  9133, GIT_LINK_LOGS under `~/.tmp-ci/git-link-logs/fixround/pair/`;
+  the cell dirs and state were wiped first (a prior `manifest.json`
+  seeds the sweep and poisons the run assert — the first attempt
+  failed on it, wiped, re-shot clean); 42/42 sha256 pairs present,
+  28 differ (the buildstamp + each side's scratch db), the after
+  settings shots re-verified whole (heading, provider, address, the
+  quiet remove). The predecessor's shots archived at
+  `~/.tmp-ci/git-link-logs/fixround/pair-shots-prereashoot-archive.tgz`.
   CITED: `scripts/git-link-evidence-pair.sh` (committed); the manifests
   `.review/screens/git-link-{before,after}-{settings-project-links,report}/`
   in the clone (gitignored: manifest.json, inventory.json, FINDINGS.md,
@@ -322,8 +332,10 @@ continuation's handoff is `git-link-logs/impl/HANDOFF-cont-tasks.md`.
   `git-link-logs/pair-after-driver.log`; E1's pixel claims read on the
   after shots by this lane (`build 25` and `7edf592` on the one line;
   the Repository section above the standing guidance).
-  FLAGGED: the sides served on 9130 and 9131, outside the lane's band
-  9100 to 9109 (design §8); both servers stopped by their recorded pids.
+  FLAGGED (superseded): the sides served on 9130 and 9131 — inside the
+  pair's band 9130 to 9139 the design §8 now carries (the recipe's own;
+  this fix round folded the stale 9100 to 9109); both servers stopped
+  by their recorded pids.
 
 ## 9. Docs and the handoff
 

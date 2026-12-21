@@ -11,7 +11,7 @@ import (
 
 const getProjectRepo = `-- name: GetProjectRepo :one
 
-SELECT repo_url, repo_provider FROM projects WHERE id = ?
+SELECT repo_url, repo_provider FROM projects WHERE id = ? AND org_id = ?
 `
 
 type GetProjectRepoRow struct {
@@ -26,22 +26,29 @@ type GetProjectRepoRow struct {
 // callers wrap the pool in dbqueries.Rebind so Postgres sees $n.
 // (ASCII-only comments: sqlc v1.30's SQLite parser truncates a query at
 // a non-ASCII byte in a preceding comment.)
-// tenancy: project predicate -- the pair by project id; a project without
-// a repository reads (”, ”), the caller shows repo absent on that
-func (q *Queries) GetProjectRepo(ctx context.Context, id string) (GetProjectRepoRow, error) {
-	row := q.db.QueryRowContext(ctx, getProjectRepo, id)
+// tenancy: project predicate -- the pair by project id AND org; a
+// project without a repository reads two empty strings, the caller
+// shows repo absent on that
+func (q *Queries) GetProjectRepo(ctx context.Context, iD string, orgID string) (GetProjectRepoRow, error) {
+	row := q.db.QueryRowContext(ctx, getProjectRepo, iD, orgID)
 	var i GetProjectRepoRow
 	err := row.Scan(&i.RepoUrl, &i.RepoProvider)
 	return i, err
 }
 
 const setProjectRepo = `-- name: SetProjectRepo :exec
-UPDATE projects SET repo_url = ?, repo_provider = ? WHERE id = ?
+UPDATE projects SET repo_url = ?, repo_provider = ? WHERE id = ? AND org_id = ?
 `
 
 // tenancy: project predicate -- the pair written together or both empty
-// (the PAIR LAW; the migration's cross-column CHECK is the engine leg)
-func (q *Queries) SetProjectRepo(ctx context.Context, repoUrl string, repoProvider string, iD string) error {
-	_, err := q.db.ExecContext(ctx, setProjectRepo, repoUrl, repoProvider, iD)
+// (the PAIR LAW; the migration's cross-column CHECK is the engine leg),
+// by project id AND org
+func (q *Queries) SetProjectRepo(ctx context.Context, repoUrl string, repoProvider string, iD string, orgID string) error {
+	_, err := q.db.ExecContext(ctx, setProjectRepo,
+		repoUrl,
+		repoProvider,
+		iD,
+		orgID,
+	)
 	return err
 }

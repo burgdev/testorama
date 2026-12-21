@@ -843,7 +843,7 @@ func (s *Server) renderStatusLinks(ctx context.Context, it *query.TestRunItem, p
 // address is the STORED pair alone — the run supplies values, never
 // addresses — and nothing here ever dials the repository host.
 func (s *Server) buildRepoLinks(ctx context.Context, projectID string, props map[string]string, taken map[string]bool) []query.RunLink {
-	row, err := dbqueries.NewRebind(s.db.Read, s.db.Rebind).GetProjectRepo(ctx, projectID)
+	row, err := dbqueries.NewRebind(s.db.Read, s.db.Rebind).GetProjectRepo(ctx, projectID, auth.OrgFromContext(ctx))
 	if err != nil {
 		// A read failure is logged, never fatal — the same degrade the
 		// template lane takes for an unreadable links.yaml.

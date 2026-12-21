@@ -7,11 +7,13 @@
 -- a non-ASCII byte in a preceding comment.)
 
 -- name: GetProjectRepo :one
--- tenancy: project predicate -- the pair by project id; a project without
--- a repository reads ('', ''), the caller shows repo absent on that
-SELECT repo_url, repo_provider FROM projects WHERE id = ?;
+-- tenancy: project predicate -- the pair by project id AND org; a
+-- project without a repository reads two empty strings, the caller
+-- shows repo absent on that
+SELECT repo_url, repo_provider FROM projects WHERE id = ? AND org_id = ?;
 
 -- name: SetProjectRepo :exec
 -- tenancy: project predicate -- the pair written together or both empty
--- (the PAIR LAW; the migration's cross-column CHECK is the engine leg)
-UPDATE projects SET repo_url = ?, repo_provider = ? WHERE id = ?;
+-- (the PAIR LAW; the migration's cross-column CHECK is the engine leg),
+-- by project id AND org
+UPDATE projects SET repo_url = ?, repo_provider = ? WHERE id = ? AND org_id = ?;

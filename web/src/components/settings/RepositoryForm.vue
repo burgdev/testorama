@@ -180,7 +180,6 @@ watch(() => props.project, () => load())
       <div class="field">
         <label
           class="field-label"
-          for="repo-provider"
         >Provider</label>
         <NSelect
           v-model:value="provider"
@@ -294,9 +293,5 @@ watch(() => props.project, () => load())
 }
 .quiet:hover {
   color: var(--color-text-secondary);
-}
-.quiet:focus-visible {
-  outline: var(--tor-focus-width) solid var(--color-focus-ring);
-  outline-offset: var(--tor-focus-offset);
 }
 </style>

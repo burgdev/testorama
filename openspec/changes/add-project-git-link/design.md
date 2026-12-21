@@ -217,7 +217,8 @@ change still needs one (task 9.1's sentence).
   sentence `Link every test run's commit, branch and merge request to
   this project's repository. Paste the repository's web address and
   pick its provider; each change saves at once.` Controls: `Provider`
-  (select `GitLab`, `GitHub`; no value when the project has none),
+  (select `GitLab`, `GitHub`; no value when the project has none, its
+  empty state showing the placeholder `Pick a provider`),
   `Repository address` (placeholder `https://git.example.com/team/project`),
   `Remove repository` (a quiet button: the labelled commit of an
   explicit act), read-only caption `Maintainer role required` (the
@@ -259,12 +260,15 @@ change still needs one (task 9.1's sentence).
   floor). No link, no chip: a sha without a destination is a property
   row on the Meta tab, never a head fact.
 - One chip, not three: the brief's pin and evidence name the header's
-  link; at 390 the fact line is ONE clipped line (the phone tier's
-  `.rp-meta` rule: nowrap, an ellipsis), so a chip ahead of the facts
-  costs the phone reader the tail of the line and three would cost
-  nearly all of it; branch and merge request live in the Links section,
-  one tab away (§11). What the clip takes is the UI review's to rule,
-  on §8's 390 cell.
+  link; at 390 the fact line wraps BETWEEN facts (the primitive's wbr
+  breaks under the phone tier's `.rp-meta` nowrap: two rows, every fact
+  readable, nothing clipped — the ellipsis stays the fallback for one
+  overlong fact), so a chip ahead of the facts costs the phone reader
+  no visible tail; the ruling stands on the head's height economy
+  (three chips would grow the wrap further); branch and merge request
+  live in the Links section, one tab away (§11). What the wrap takes is
+  the UI review's to rule, on §8's 390 cell (ruled: two rows, the
+  trailing separator lawful, nothing lost).
 
 ### 6.3. The Links section
 
@@ -309,8 +313,8 @@ the install (`scripts/gen-web-buildinfo.sh`, `pnpm run build`,
 `web/scripts/gen-embed.sh`) and the binary, each under
 `scripts/compile-slot.sh`; serve a scratch demo (sqlite and fs under
 the logs dir, `TESTORAMA_AUTH=none`, `--insecure`, `setsid nohup ...
-< /dev/null &`, the pid recorded) on a port of this lane's band (9100 to
-9109; never 8670); wait on `/healthz`; seed `web/scripts/demo-seed.sh`
+< /dev/null &`, the pid recorded) on a port of this lane's band (9130 to
+9139; never 8670); wait on `/healthz`; seed `web/scripts/demo-seed.sh`
 and `docs-seed.sh`; upload ONE finished run to `demo` by
 `scripts/testo.sh upload` with an `environment.properties` of
 `git.branch`, `git.commit`, `git.merge_request`, `build.order` and
@@ -325,9 +329,12 @@ the manifest); the recipe asserts the `report` cell's path carries the
 UPLOADED run's id (the sweep takes the listing's first finished run).
 Stop the server by its recorded pid (`scripts/stop-recorded-pid.sh`).
 The sweep's settings materializer gains `settings-project-links`. The
-review opens the eight pairs that differ (two cells, 390 and 1440, two
-themes), reads the four after cells' axe violations and the chip's and
-the form's computed contrast, and rules what the 390 clip takes (§6.2).
+review opens EVERY pair that differs (the separator cure and the form
+reach the settings, report, bare, meta and detail cells at all three
+viewports: 29 of the 42 pairs differ, the rest timestamp noise between
+the sides' scratch databases), reads the after cells' axe violations
+and the chip's and the form's computed contrast, and rules what the
+390 wrap takes (§6.2).
 The seeds set no repository: `dev visual`'s `report` baselines stay
 identical.
 
@@ -368,14 +375,14 @@ Server: `internal/db/migrations/00065_project_repo.sql` (new),
 `internal/auth/routes.go` (two specs); `internal/server/
 {routes_templates.go, routes_repo.go (new), routes_query.go,
 openapi.go, it_repo_test.go (new), it_templates_test.go,
-it_security_sweep_internal_test.go}`; `internal/query/service.go`,
+it_security_sweep_internal_test.go, server.go (the one mount line)}`; `internal/query/service.go`,
 `internal/reports/synthesize.go` (`StatusLink.Value`); `api/openapi-v1.json`;
 `internal/vcs/{vcs.go,vcs_test.go}`. Web:
 `web/src/components/settings/RepositoryForm.vue` (new),
 `web/src/views/{SettingsView.vue (the one `links` branch),
 TestRunReportView.vue}`, `web/src/api/types.ts`, `web/tests/
 {repositoryForm.spec.ts (new), testRunReport.spec.ts,
-security/probe-init.js (its mocks' key)}`,
+security/probe-init.js (its mocks' key), auditFixCluster1.spec.ts (the build chip's cell re-homed)}`,
 `scripts/screenshot-sweep.mjs` (one line), `scripts/git-link-evidence-pair.sh`
 (the committed recipe of §8, new). Docs:
 `docs-site/docs/guides/{projects-settings.md,issue-trackers.md}`,

@@ -3983,16 +3983,6 @@ const durationText = computed(() => {
               kind="run"
             />
           </div>
-          <!-- THE FACT LINE (S6): the pure facts join through TorMetaLine
-               (one separator law); the ref and the build LINK are their
-               own elements beside it — rich items never fake a string
-               fact -->
-          <!-- THE AUDIT RIDE-ALONG (fix-audit-cluster-2): the external
-               ref is the meta line's FIRST ITEM now — it gets the ` · `
-               separator grammar (it used to butt into the line with no
-               separator, rendering “err-lane#1started Nov 24…”); the
-               build LINK stays its own element (rich items never fake a
-               string fact) -->
           <!-- THE FACT LINE (S6): the ONE TorMetaLine carries every
                fact, rich and string alike (S6's separator law): the
                build and commit chips are rich items (`{ key }` through
