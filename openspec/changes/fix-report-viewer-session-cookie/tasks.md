@@ -75,7 +75,7 @@
   specs (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
   `reportTypeFloor.spec.ts`); the journey battery names the new cells.
 - [x] 5.3 The UI review's evidence pair (design §8) through the
-  EVIDENCE: NOT DONE — named in the handoff (the 100-minute budget); the pair's recipe is the remaining step (the capture half of the committed journey recipe)
+  EVIDENCE: DONE (the fix round): the committed capture recipe — web/tests/journey/viewer-cookie-capture.mjs (the *-capture.mjs precedent; both sides) + the capture half of web/tests/journey/viewer-cookie-recipe.sh (capture-after, capture-before <clone>, capture-manifest) — and the committed manifest web/tests/journey/viewer-cookie-manifest.json (each side's commit, every shot's sha256, the axe reads, the guard/loop facts); the BEFORE at the change's base on main (c7e4aa26, the real loop to the 429 settle, the O-2 claim staging) reproduces the UI reviewer's pair byte-identically (all four sha256s), the AFTER at the tip (axe zero on all four reads, door count 1 after the landing); the pair's logs under ~/.tmp-ci/viewer-cookie-logs/fixround/capture/ (each names its commit and every shot's sha256)
   committed recipe (390 and 1440, light and dark, before/after; the
   login door pixel-identical).
 - [x] 5.4 No SQL changes: nothing under `internal/db/` moves; the SQL

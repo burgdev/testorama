@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "change": "fix-report-viewer-session-cookie",
+  "sides": {
+    "after": {
+      "capturedAt": "2026-12-21T16:40:52.263Z",
+      "base": "http://127.0.0.1:9261",
+      "commit": "7bd3d6ed70eaa89b3abc83cd30cfec72a8a4dab0",
+      "shots": {
+        "1440-dark.png": "99e58e760cdbd2ada756574a54cbc584bdcdfb8bea38b530d599758fbbfd7f36",
+        "1440-light.png": "4c3c654a18c685acb31fe760168e52f0c414b2dcfa20a94f527fe4101e81a894",
+        "390-dark.png": "a9241522cd866a211c65dbbd93f5c9940647031d84f5ee8bb8dfd7ad4e5edb6a",
+        "390-light.png": "b77166fec5653e67464e3bd18c30378ccb6ac8ba72a658ae2e6687804e39e011"
+      },
+      "axe": {
+        "390-light": [],
+        "390-dark": [],
+        "1440-light": [],
+        "1440-dark": []
+      },
+      "axeNote": "axe on each of the four reads, the state included: zero violations owed",
+      "facts": {
+        "side": "after",
+        "guard": {
+          "doorRequestsAfterLanding-390-light": 1,
+          "urlHoldsReport-390-light": true,
+          "doorRequestsAfterLanding-390-dark": 1,
+          "urlHoldsReport-390-dark": true,
+          "doorRequestsAfterLanding-1440-light": 1,
+          "urlHoldsReport-1440-light": true,
+          "doorRequestsAfterLanding-1440-dark": 1,
+          "urlHoldsReport-1440-dark": true
+        },
+        "run": "run_01MACQKP762TV5802P7HER1K3E"
+      }
+    },
+    "before": {
+      "capturedAt": "2026-12-21T16:40:03.771Z",
+      "base": "http://127.0.0.1:9263",
+      "commit": "c7e4aa26a6cbb97dab80f7b9c488dcdde0ae1bfc",
+      "shots": {
+        "1440-dark.png": "25f65314eccf9bc4a307af1ca0f2cb0ff3a886e57d70c0ea98ec62418a223d21",
+        "1440-light.png": "0abaf56bbc70834eb43e221a0fdbaf43d0f3ff9932c2a211f8ea4d6215896310",
+        "390-dark.png": "414884e4ae453af48b4ddc44803f977efda7c291aa54b219ac448acf0032ee2f",
+        "390-light.png": "1a52530e1b339466fb9c4045ae9019c8cf6a3c3ec4e5a060fc08646e9f4e7e89"
+      },
+      "axe": {},
+      "axeNote": "axe reads the AFTER's four reads (the refused-session state, the UI surface this change owns); the BEFORE's settle is the server's raw 429 JSON document, not a Testorama UI surface \u2014 the UI review's own model",
+      "facts": {
+        "side": "before",
+        "loops": {
+          "1440-light": {
+            "doorPasses": 15,
+            "settled": true,
+            "settledUrl": "http://127.0.0.1:9263/api/v1/auth/oidc/callback?code=idp-code-000b&state=AiDknKX6dsPNgLszzST4NWj-SYCWixjFYIk0RMkNsyk",
+            "settleBody": "{\"status\":429,\"error\":\"rate-limited\",\"message\":\"too many login attempts\",\"guidance\":\"retry after the Retry-After interval (per-IP login cap, 10/min)\"}",
+            "world": {
+              "meStatus": 200,
+              "mountStatus": 401
+            }
+          },
+          "1440-dark": {
+            "doorPasses": 3,
+            "settled": true,
+            "settledUrl": "http://127.0.0.1:9263/api/v1/auth/oidc/login?next=%2Fprojects%2Fdemo%2Ftestruns%2Frun_01MACQJMD32TV5802P7HER1K3E%2Freport",
+            "settleBody": "{\"status\":429,\"error\":\"rate-limited\",\"message\":\"too many login attempts\",\"guidance\":\"retry after the Retry-After interval (per-IP login cap, 10/min)\"}",
+            "world": {
+              "meStatus": 401,
+              "mountStatus": 401
+            }
+          },
+          "390-light": {
+            "doorPasses": 3,
+            "settled": true,
+            "settledUrl": "http://127.0.0.1:9263/api/v1/auth/oidc/callback?code=idp-code-000c&state=FRJyL7s_Laja7jPIPDVApIMPYwDtoPoVWsELZHqo17o",
+            "settleBody": "{\"status\":429,\"error\":\"rate-limited\",\"message\":\"too many login attempts\",\"guidance\":\"retry after the Retry-After interval (per-IP login cap, 10/min)\"}",
+            "world": {
+              "meStatus": 401,
+              "mountStatus": 401
+            }
+          },
+          "390-dark": {
+            "doorPasses": 3,
+            "settled": true,
+            "settledUrl": "http://127.0.0.1:9263/api/v1/auth/oidc/login?next=%2Fspaces%2Fgeneral%2Fprojects%2Fdemo%2Ftestruns%2Frun_01MACQJMD32TV5802P7HER1K3E%2Freport",
+            "settleBody": "{\"status\":429,\"error\":\"rate-limited\",\"message\":\"too many login attempts\",\"guidance\":\"retry after the Retry-After interval (per-IP login cap, 10/min)\"}",
+            "world": {
+              "meStatus": 401,
+              "mountStatus": 401
+            }
+          }
+        },
+        "run": "run_01MACQJMD32TV5802P7HER1K3E"
+      }
+    }
+  }
+}

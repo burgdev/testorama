@@ -38,6 +38,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -868,6 +869,24 @@ func normIds(body string, ids ...string) string {
 	return body
 }
 
+// refusalCorrRe matches the viewer auth demand's correlation id in a
+// 401 body: ids.New()[:12] — the 5xx writer's 12-hex-char shape, lower
+// case by hex encoding — under the body's snake_case key.
+var refusalCorrRe = regexp.MustCompile(`"correlation_id":"[0-9a-f]{12}"`)
+
+// normRefusalCorr normalizes the refusal's own per-request correlation
+// id VALUE out of a viewer 401 body (fix-report-viewer-session-cookie
+// design §3): the id is minted fresh per refusal from nothing in the
+// request, so a foreign and a miss refusal differ in that byte by
+// design — the sweep's byte-identity oracle (INV-1B) reads it as the
+// refusal's bookkeeping token, the same class normIds strips for the
+// request's own ids: shape is compared, tokens are not. Presence and
+// shape of the field stay byte-compared: a leg that omits the id, or
+// carries it under another key or another grammar, still splits.
+func normRefusalCorr(body string) string {
+	return refusalCorrRe.ReplaceAllString(body, `"correlation_id":"<corr>"`)
+}
+
 // TestSecuritySweepForeignProjectIsolation walks the ENTIRE mux table:
 // every route with a {project} path or a derived ref answers a
 // sweep-a principal's probe against sweep-b resources BYTE-IDENTICALLY
@@ -1121,6 +1140,17 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 					fs, fb := e.raw(method, fPath, tok, "", nil)
 					ms, mb := e.raw(method, mPath, tok, "", nil)
 					fb, mb = normIds(fb, allIds...), normIds(mb, allIds...)
+					// The viewer's auth-demand refusals carry a fresh
+					// per-request correlation id (fix-report-viewer-session-cookie
+					// design §3: support joins a reader's report to the refusal).
+					// That id is minted from nothing in the request — uniform
+					// random over the 5xx writer's 12-hex shape, foreign and miss
+					// legs differ BY DESIGN — so it can carry no run-existence
+					// information; INV-1B reads it as the refusal's own token,
+					// normalized out exactly like the request's own ids above
+					// (normIds' law: shape, not tokens). Presence, shape and every
+					// deterministic body byte stay compared.
+					fb, mb = normRefusalCorr(fb), normRefusalCorr(mb)
 					// INV-1B FIXED (add-invariants-fixes): the auth demand
 					// precedes the run resolution on every bare mount, so BOTH
 					// legs — anonymous and authenticated — answer foreign-existing
