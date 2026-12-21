@@ -34,16 +34,36 @@ type JobRow struct {
 // lease effectively unstealable.
 var JobStealMargin = 30 * time.Second
 
-// ClaimJob atomically claims (or steals) the lease for name.
+// ClaimJob atomically claims (or steals) the lease for name and returns
+// the stamp it wrote — the value its run's release later compares
+// (ReleaseJob); 0 when not claimed.
 //
 //	The insert seeds the row; on conflict the claim succeeds only when the
 //	current lease has been expired for at least the steal margin (drift
 //	buffer) or is already ours (re-run / heartbeat-style reclaim).
-//	RowsAffected == 0 means another live worker holds the lease — the
+//	claimed == false means another live worker holds the lease — the
 //	caller simply skips this tick.
-func (d *DB) ClaimJob(ctx context.Context, name, owner string, ttl time.Duration, now time.Time) (bool, error) {
-	nowMs := now.UnixMilli()
-	leaseUntil := now.Add(ttl).UnixMilli()
+//
+// THE LEASE IS MEASURED FROM ITS WRITE (fix-job-lease-lifetime): the
+// clock is read INSIDE the write's transaction — BeginTx first (it pays
+// the write pool's connection, and on SQLite the database's write lock at
+// BEGIN IMMEDIATE), THEN now(), then the statement, then the commit. A
+// lease stamped from a clock read before the write's waits is born
+// expired whenever the write is slower than its TTL (a cold pool's first
+// connection, a lock held by another process): the next challenger's tick
+// steals it lawfully while the run is still in flight. The clock is the
+// injected seam, passed as the function it is: a test still decides every
+// timestamp, and what the transaction moves is only WHEN the value is
+// read. The statement, its binds and JobStealMargin are unchanged.
+func (d *DB) ClaimJob(ctx context.Context, name, owner string, ttl time.Duration, now func() time.Time) (leaseUntil int64, claimed bool, err error) {
+	tx, err := d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, fmt.Errorf("db: claim job %q: %w", name, err)
+	}
+	defer func() { _ = tx.Rollback() }() // the commit's path leaves nothing to roll back; a refusal's is the intent
+	n := now()
+	nowMs := n.UnixMilli()
+	leaseUntil = n.Add(ttl).UnixMilli()
 	// Steal only past expiry + margin (clock drift guard, see
 	// JobStealMargin). A released lease (lease_until = 0) stays
 	// immediately claimable.
@@ -51,8 +71,8 @@ func (d *DB) ClaimJob(ctx context.Context, name, owner string, ttl time.Duration
 	if m := ttl / 4; m < margin {
 		margin = m
 	}
-	stealAt := now.Add(-margin).UnixMilli()
-	res, err := d.Write.ExecContext(ctx, d.Rebind(`
+	stealAt := n.Add(-margin).UnixMilli()
+	res, err := tx.ExecContext(ctx, d.Rebind(`
 		INSERT INTO jobs (name, owner, lease_until, heartbeat_at, runs, last_run_at)
 		VALUES (?, ?, ?, ?, 1, ?)
 		ON CONFLICT (name) DO UPDATE SET
@@ -64,38 +84,70 @@ func (d *DB) ClaimJob(ctx context.Context, name, owner string, ttl time.Duration
 		WHERE jobs.lease_until <= ? OR jobs.owner = excluded.owner`),
 		name, owner, leaseUntil, nowMs, nowMs, stealAt)
 	if err != nil {
-		return false, fmt.Errorf("db: claim job %q: %w", name, err)
+		return 0, false, fmt.Errorf("db: claim job %q: %w", name, err)
 	}
-	n, err := res.RowsAffected()
+	aff, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("db: claim job %q (affected): %w", name, err)
+		return 0, false, fmt.Errorf("db: claim job %q (affected): %w", name, err)
 	}
-	return n > 0, nil
+	if err := tx.Commit(); err != nil {
+		return 0, false, fmt.Errorf("db: claim job %q (commit): %w", name, err)
+	}
+	if aff == 0 {
+		return 0, false, nil
+	}
+	return leaseUntil, true, nil
 }
 
-// HeartbeatJob renews a held lease. Reports false when the lease was lost
-// (stolen after expiry by another worker, or released) — the caller must
-// abort the in-flight run: another worker may already be executing.
-func (d *DB) HeartbeatJob(ctx context.Context, name, owner string, ttl time.Duration, now time.Time) (bool, error) {
-	res, err := d.Write.ExecContext(ctx, d.Rebind(`
+// HeartbeatJob renews a held lease and returns the stamp it wrote (0
+// when not renewed). Reports ok == false when the lease was lost (stolen
+// after expiry by another worker, or released) — the caller must abort
+// the in-flight run: another worker may already be executing. The lease
+// is measured from its write, as ClaimJob's: the clock is read inside the
+// transaction, so a renewal stalled past the TTL (a wait for the pool or
+// the lock) no longer stamps a lease already in the past on a LIVE holder
+// — the holder dispossessed at the next tick by its own late renewal.
+func (d *DB) HeartbeatJob(ctx context.Context, name, owner string, ttl time.Duration, now func() time.Time) (leaseUntil int64, ok bool, err error) {
+	tx, err := d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, fmt.Errorf("db: heartbeat job %q: %w", name, err)
+	}
+	defer func() { _ = tx.Rollback() }() // the commit's path leaves nothing to roll back; a refusal's is the intent
+	n := now()
+	leaseUntil = n.Add(ttl).UnixMilli()
+	res, err := tx.ExecContext(ctx, d.Rebind(`
 		UPDATE jobs SET lease_until = ?, heartbeat_at = ?
 		WHERE name = ? AND owner = ? AND lease_until > 0`),
-		now.Add(ttl).UnixMilli(), now.UnixMilli(), name, owner)
+		leaseUntil, n.UnixMilli(), name, owner)
 	if err != nil {
-		return false, fmt.Errorf("db: heartbeat job %q: %w", name, err)
+		return 0, false, fmt.Errorf("db: heartbeat job %q: %w", name, err)
 	}
-	n, err := res.RowsAffected()
+	aff, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("db: heartbeat job %q (affected): %w", name, err)
+		return 0, false, fmt.Errorf("db: heartbeat job %q (affected): %w", name, err)
 	}
-	return n > 0, nil
+	if err := tx.Commit(); err != nil {
+		return 0, false, fmt.Errorf("db: heartbeat job %q (commit): %w", name, err)
+	}
+	if aff == 0 {
+		return 0, false, nil
+	}
+	return leaseUntil, true, nil
 }
 
 // ReleaseJob frees the lease so the next worker can pick the job up
-// immediately (crash-free shutdown; a crashed worker is covered by expiry).
-func (d *DB) ReleaseJob(ctx context.Context, name, owner string) error {
+// immediately — crash-free shutdown: an ATTEMPT on every stop path (a
+// completion's, a removal's, a shutdown's); a crashed worker, or a release
+// that did not land, is covered by expiry. The release is RUN-SCOPED
+// (fix-job-lease-lifetime): it zeroes the stamp only while the row still
+// carries leaseUntil — the stamp the run's claim returned and its
+// renewals returned — so a disposed run's late release (the same instance
+// re-ensured the job and reclaimed it by the owner arm) never zeroes a
+// newer run's lease, another worker's or its own instance's. A release
+// matching no row is not a failure.
+func (d *DB) ReleaseJob(ctx context.Context, name, owner string, leaseUntil int64) error {
 	_, err := d.Write.ExecContext(ctx, d.Rebind(
-		`UPDATE jobs SET lease_until = 0 WHERE name = ? AND owner = ?`), name, owner)
+		`UPDATE jobs SET lease_until = 0 WHERE name = ? AND owner = ? AND lease_until = ?`), name, owner, leaseUntil)
 	if err != nil {
 		return fmt.Errorf("db: release job %q: %w", name, err)
 	}

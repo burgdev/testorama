@@ -1,0 +1,75 @@
+{{/* The migrate Job, BEFORE the Deployment (openspec add-helm-chart; the
+Upgrade page's Job under Helm hook annotations): a batch/v1 Job at the
+Deployment's own image tag, args ["migrate"], TESTORAMA_DB alone —
+MigrateCmd loads the configuration and opens the database, nothing else.
+Annotated pre-install,pre-upgrade (weight 0, before-hook-creation: the
+last Job stays readable until the next one replaces it), backoffLimit 0
+(a failed migration fails the release at once — the failure is not
+transient, and goose keeps applied the migrations it applied, so the
+re-run after the fix continues from there), restartPolicy Never. The
+Deployment's image, security contexts, imagePullSecrets, nodeSelector
+and tolerations ride along: a private registry or a tainted pool would
+strand the hook otherwise. THE POD TEMPLATE CARRIES NO LABEL THE
+SERVICE SELECTS (the code review of the landing, D1): the migrate pod
+has no readiness probe — it is Ready as soon as its container starts —
+and it runs `migrate`, listening on nothing; with the selector labels
+it would join the Service's ready endpoints for the whole pre-upgrade
+hook and refuse the traffic routed to it. Its own component label only:
+`app.kubernetes.io/component: migrate` (the page's own Job manifest
+carries no pod labels at all). */}}
+{{- if .Values.migrations.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "testorama.fullname" . }}-migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+  labels:
+    {{- include "testorama.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsUser: 65532
+        runAsGroup: 65532
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "testorama.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - migrate
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: TESTORAMA_DB
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: {{ .Values.database.secretKey }}
+{{- end }}

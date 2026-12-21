@@ -53,20 +53,20 @@ func TestPostgresJobLeaseParity(t *testing.T) {
 	d := startPG(t)
 	ctx := context.Background()
 	now := time.Now()
-	ok, err := d.ClaimJob(ctx, "gc", "a", time.Minute, now)
+	_, ok, err := d.ClaimJob(ctx, "gc", "a", time.Minute, func() time.Time { return now })
 	if err != nil || !ok {
 		t.Fatalf("claim: %v %v", ok, err)
 	}
-	if ok, _ := d.ClaimJob(ctx, "gc", "b", time.Minute, now); ok {
+	if _, ok, _ := d.ClaimJob(ctx, "gc", "b", time.Minute, func() time.Time { return now }); ok {
 		t.Fatal("double claim must fail on PG")
 	}
-	if ok, err := d.ClaimJob(ctx, "gc", "b", time.Minute, now.Add(2*time.Minute)); err != nil || !ok {
+	if _, ok, err := d.ClaimJob(ctx, "gc", "b", time.Minute, func() time.Time { return now.Add(2 * time.Minute) }); err != nil || !ok {
 		t.Fatalf("steal: %v %v", ok, err)
 	}
-	if hb, _ := d.HeartbeatJob(ctx, "gc", "b", time.Minute, now.Add(3*time.Minute)); !hb {
+	if _, hb, _ := d.HeartbeatJob(ctx, "gc", "b", time.Minute, func() time.Time { return now.Add(3 * time.Minute) }); !hb {
 		t.Fatal("heartbeat must renew on PG")
 	}
-	if err := d.ReleaseJob(ctx, "gc", "b"); err != nil {
+	if err := d.ReleaseJob(ctx, "gc", "b", now.Add(4*time.Minute).UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.FinishJob(ctx, "gc", "b", "ok", time.Second); err != nil {
@@ -123,4 +123,61 @@ func TestPostgresRunGCRoundTrip(t *testing.T) {
 	if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM testruns WHERE id = 'L1'`).Scan(&testRuns); err != nil || testRuns != 0 {
 		t.Fatalf("expired run left: %d %v", testRuns, err)
 	}
+}
+
+// ── the Postgres legs of fix-job-lease-lifetime's pins (Q2: both dialects;
+// startPG, the standing parity harness). P1-a, P1-c, P5 and P6 are
+// dialect-independent constructions; P1-b (the write-lock leg) is SQLite's
+// alone — on Postgres BEGIN takes no lock, and a claim's wait on another
+// claimant's uncommitted row falls after the clock's reading (the stated
+// residual, not a pin) — and P2, P3 and P4 are the registry's own shape,
+// pinned once on SQLite. The pins' bodies and their mutants are in
+// jobs_test.go.
+
+// TestPostgresClaimJobWaitsForPoolWritesLiveLease — P1-a's Postgres leg:
+// every connection of the write pool of eight held longer than the TTL
+// while a worker claims with the real clock.
+func TestPostgresClaimJobWaitsForPoolWritesLiveLease(t *testing.T) {
+	d := startPG(t)
+	claimWaitsForPoolPin(t, d, 8, "postgres: every connection of the pool of eight held")
+}
+
+// TestPostgresHeartbeatJobWaitsForPoolWritesLiveLease — P1-c's Postgres
+// leg: a renewal that waits for the pool past the TTL writes a live lease.
+func TestPostgresHeartbeatJobWaitsForPoolWritesLiveLease(t *testing.T) {
+	d := startPG(t)
+	renewWaitsForPoolPin(t, d, 8, "postgres: every connection of the pool of eight held")
+}
+
+// TestPostgresDisposedRunLateReleaseKeepsNewRunLease — P5's Postgres leg:
+// the run-scoped release (M5 reds here too: the compare dropped zeroes
+// the new run's lease).
+func TestPostgresDisposedRunLateReleaseKeepsNewRunLease(t *testing.T) {
+	d := startPG(t)
+	disposedRunLateReleasePin(t, d, "postgres")
+}
+
+// TestPostgresJobLeaseReleaseBoundMissIsLogged — P6's Postgres leg: the
+// job's ROW locked by another connection (an uncommitted write on it) past
+// the shrunk bound; the release's UPDATE waits on the row lock and the
+// driver returns the deadline's error at the bound.
+func TestPostgresJobLeaseReleaseBoundMissIsLogged(t *testing.T) {
+	d := startPG(t)
+	releaseBoundMissPin(t, d, "postgres: the job's row locked by another connection", func(ctx context.Context) (unlock func()) {
+		other, err := d.Write.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := other.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE jobs SET owner = owner WHERE name = 'watch'`); err != nil {
+			t.Fatal(err)
+		}
+		return func() {
+			_ = tx.Rollback()
+			_ = other.Close()
+		}
+	}, true) // the bound's statement may stay pending server-side (pgx's default handler) and land with the lock's release: logged, not pinned
 }

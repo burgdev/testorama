@@ -67,6 +67,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # openspec add-helm-chart: appVersion is bumped by hand with the
+      # handbook's pinned tag, in the commit ahead of the cut (the release
+      # recipe writes nothing under deploy/helm/) — the tag the release
+      # cuts must be the tag the chart names, checked here before any
+      # other job spends a minute.
+      - name: Guard — the chart's appVersion names the tag
+        run: |
+          if ! grep -q "^appVersion: \"$GITHUB_REF_NAME\"$" deploy/helm/testorama/Chart.yaml; then
+            echo "::error::deploy/helm/testorama/Chart.yaml appVersion does not name $GITHUB_REF_NAME — the release commit must carry it (bumped by hand with the handbook's pinned tag, in the commit ahead of the cut)"
+            exit 1
+          fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.5'

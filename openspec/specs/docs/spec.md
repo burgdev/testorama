@@ -769,6 +769,23 @@ authentication method None); and the web UI as the single binary's own
 on 8080 or as the `testorama-ui` image (uid 101, port 8080, `/tmp` and
 `/etc/nginx/conf.d` writable at start) behind the server.
 
+THE PAGE SHALL ALSO CARRY A `With Helm` SECTION (the anchor
+`#with-helm`, after "The Deployment"), the documentation of the
+repository's Helm chart (`deploy/helm/testorama/`; the `ci-release`
+letters on the chart): what the chart is and is not — one chart
+installed from a checkout of the repository at the release tag, no
+chart repository, Postgres, the S3 store and the identity provider
+the operator's; the install and the upgrade (the migrate Job's hook
+runs at the new image BEFORE the rollout and the pods boot with
+`--no-migrate`, the old pods serving the new schema for the seconds
+between; a failed migration stops the release before the pods move, the database keeping the migrations already applied (re-run after the fix); `helm rollback`
+cannot undo a schema); the values that matter in one block; the
+Secrets table (the four default names and their keys, and the two optional Secrets without a default); replicas,
+the tus claim and the PodDisruptionBudget; the Ingress stub and the
+trusted proxies; the chart version against
+`appVersion` — written under the page's own law (no hostname of a
+real deployment) with the page's one tag value.
+
 The page SHALL state the replica truth as the code stands, each clause
 cited by symbol:
 
@@ -857,6 +874,17 @@ Postgres and S3 are the path to more.
   the secrets every replica shares, and what the code supports today
   per storage backend with its conditions, each clause citing the
   symbol it was read from
+
+#### Scenario: A reader installs the chart from the page
+- **WHEN** a reader clones the repository at the tag the page names and
+  runs the page's `helm upgrade --install` with a values file shaped by
+  the page's block and the page's Secrets created
+- **THEN** the migrate Job runs at the tag's image before the Deployment
+  rolls out, the pods boot with `--no-migrate`, `/readyz` answers on the
+  Service's port named `http`, and the section names every value and
+  Secret it used; the section removed, a Secret's name gone, a pasted
+  hostname of the reported deployment, a Copy button under 44 px at 390,
+  or a page that pans at a phone width fails the pin
 
 ### Requirement: The monitoring page documents the scrape and the alerts the metrics support
 The monitoring page SHALL document the Prometheus scrape of `/metrics`
