@@ -449,6 +449,16 @@ all.
 - **THEN** the door opens without `?next=` — the landing default, never
   a hostile ride — exactly as the in-app bounce always has
 
+#### Scenario: One automatic pass per page load
+- **WHEN** the current page load already arrived through the
+  provider's return (the callback landing `?sso=ok`) and a further
+  401 fires in it
+- **THEN** the SPA never performs a second automatic pass through
+  the /login door: the shell shows the refused-session state (the
+  web-ui-shell law) instead, so a server-side refusal cannot turn
+  into a single sign-on loop; a fresh page load starts its own
+  budget of one
+
 ### Requirement: Org stamps are enforced on every lane
 
 Every API lane that resolves a tenant-scoped resource SHALL enforce the

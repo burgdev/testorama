@@ -1865,7 +1865,27 @@ THE SCREEN DECIDES (the owner's ruling of 2026-12-20): a change
 that alters what a reader sees SHALL owe the UI review whatever file
 produces the change; an empty diff under `web/src` SHALL be no proof
 when the server's data moves a cell; and for such a change the UI
-review MAY take the cheap form and read the evidence pair.
+review MAY take the cheap form and read the evidence pair
+(ruled on the owner's delegation, 2026-12-20); a change
+that also moves markup, a style or a control SHALL owe the full form.
+THE EVIDENCE PAIR SHALL be the lane's: the before built at the
+change's base on `main`, the after at the reviewed tip, both shot by
+ONE committed recipe (the surface's own journey cells, or the rig),
+each side's log naming its commit and every shot's sha256; the
+reviewer SHALL open every shot that differs, read axe and the
+computed ratios where the data chooses a colour or a role, and build
+a server only for a side it doubts. THE SCREEN REACHED DECIDES TOO: a
+change that alters which screen a reader settles on, in any reachable
+condition (a redirect's target, a route swapped, a state replacing a
+state; inside a race, a failure or a role), SHALL owe the UI review
+in its cheap form, its pair shot on arrival INSIDE that condition and
+the journey cell that stages the condition asserting the screen
+reached; an arrival shot byte-identical to the screen's reviewed shot
+SHALL prove the reviewed screen arrived whole. A fix that only removes
+a transient (a flash, a bounce, an error that heals) while the settled
+screen is unchanged SHALL owe the code review alone, its cell asserting
+the transient gone; replacing a wrong SETTLED screen SHALL NOT be that
+exemption.
  A UI review SHALL read an evidence
 rig's manifest (before and after pairs, axe, computed ratios) instead
 of building its own servers wherever a rig exists. Claude (opus,
@@ -1953,6 +1973,21 @@ reset, named in the ledger.
   after by one recipe, axe, the computed ratios) and builds no
   server of its own; the landing asks "what does the reader see
   differently?" before "does a pixel move?"
+
+#### Scenario: The screen reached decides
+
+- **WHEN** a change alters which screen a reader settles on in a
+  reachable condition: a redirect's target, a route swapped, a state
+  replacing a state; inside a race, a failure or a role
+- **THEN** it owes the UI review in its cheap form: its pair is shot on
+  arrival inside that condition, before at the base and after at the
+  tip by the journey cell that stages the condition, and that cell
+  asserts the screen reached; an arrival shot byte-identical to the
+  screen's reviewed shot proves the reviewed screen arrived whole; a
+  fix that only removes a transient (a flash, a bounce, an error that
+  heals) while the settled screen is unchanged owes the code review
+  alone instead, its cell asserting the transient gone, and a fix that
+  replaces a wrong settled screen is never that exemption
 
 #### Scenario: Claude never stands in for a GLM lane
 
