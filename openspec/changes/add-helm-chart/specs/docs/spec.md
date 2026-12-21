@@ -37,11 +37,11 @@ chart repository, Postgres, the S3 store and the identity provider
 the operator's; the install and the upgrade (the migrate Job's hook
 runs at the new image BEFORE the rollout and the pods boot with
 `--no-migrate`, the old pods serving the new schema for the seconds
-between; a failed migration stops the release; `helm rollback`
+between; a failed migration stops the release before the pods move, the database keeping the migrations already applied (re-run after the fix); `helm rollback`
 cannot undo a schema); the values that matter in one block; the
-Secrets table (the five default names and their keys); replicas,
+Secrets table (the four default names and their keys, and the two optional Secrets without a default); replicas,
 the tus claim and the PodDisruptionBudget; the Ingress stub and the
-trusted proxies; the UI image; the chart version against
+trusted proxies; the chart version against
 `appVersion` — written under the page's own law (no hostname of a
 real deployment) with the page's one tag value.
 

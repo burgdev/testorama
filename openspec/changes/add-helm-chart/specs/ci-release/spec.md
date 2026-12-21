@@ -27,11 +27,12 @@ server Deployment (uid 65532, a read-only root filesystem, the `/tmp`
 8080, the `Recreate` strategy, `TESTORAMA_AUTH=keys`, a Postgres URL by
 Secret, the page's S3 URL with `pathstyle=1`), the Service (the
 image's 8080 as the port named `http`) and the migrate Job. The chart
-SHALL render an Ingress stub (`networking.k8s.io/v1`), a
-PodDisruptionBudget (`policy/v1`, off by default), `resources`, and the
-UI image (`testorama-ui`, the `proxy` variant: uid 101, port 8080,
-`/tmp` and `/etc/nginx/conf.d` writable, the server's Service as its
-upstream) as an optional second Deployment and Service; it SHALL render
+SHALL render an Ingress stub (`networking.k8s.io/v1`) to the server's
+Service, a PodDisruptionBudget (`policy/v1`, off by default) and
+`resources`, and SHALL deploy the server image alone — neither the
+client image (a CI job image with no Deployment) nor the UI image (that
+optional Deployment and its Ingress wiring are returned by name); it
+SHALL render
 NO Secret, ConfigMap or ServiceAccount, and SHALL manage no Postgres,
 no S3 store and no identity provider. Every secret SHALL be a
 `secretKeyRef` to a Secret the operator created, named by a value whose
@@ -49,10 +50,11 @@ no other variable, `backoffLimit: 0`, `restartPolicy: Never`. While
 migrations are enabled (the default) the Deployment's arguments SHALL
 be `serve` then `--no-migrate`; with them disabled the chart SHALL
 render no Job and a `serve` that migrates at boot. Every `TESTORAMA_*`
-name the chart sets SHALL be one the binary reads — named in the
-generated configuration schema (`schemas/config.v1.json`) or one of the
-two env-only knobs that schema does not carry (`TESTORAMA_TUS_STAGING_DIR`,
-`TESTORAMA_SSE_NOTIFY`) — and the chart SHALL set no client secret. At
+name the templates set SHALL be one the server binary reads — named in
+the generated configuration schema (`schemas/config.v1.json`, a
+sufficient list, never a complete one) or cited by its reading site
+(`TESTORAMA_TUS_STAGING_DIR`, `internal/server/tus.go`) — and the chart
+SHALL set no client secret. At
 any replica count the Service SHALL carry no `sessionAffinity` and no
 affinity annotation (single sign-on's state and the hosted MCP
 endpoint's sessions are database rows); `strategy` SHALL be `Recreate`
@@ -66,13 +68,13 @@ a minor for a new template or value, a major for a removed or renamed
 value or a changed default behaviour — and an app release that changes
 nothing under `deploy/helm/` leaves it. `appVersion` SHALL be the
 release tag with its `v`, and the default image tag (`image.tag` empty
-means it). The tag SHALL be set per release in two places: the release
-recipe's commit (`just release cut`, the `_release-cut` recipe)
-rewrites the one `appVersion:` line to the tag it computes — guarded,
-and the file added to the `Release <tag>` commit — and the release
-workflow's `tag-guard` job verifies it, by a step after its checkout
-that refuses a tag whose chart `appVersion` differs from the tag,
-before any other job spends a minute. The workflow never writes to the
+means it). The tag SHALL be set per release by hand — `appVersion` is a
+server-image reference and moves with the handbook's pinned tag, in the
+commit ahead of the cut — and the release recipe (`_release-cut`) SHALL
+write nothing under `deploy/helm/`. The release workflow's `tag-guard`
+job SHALL verify it, by a step after its checkout that refuses a tag
+whose chart `appVersion` differs from the tag, before any other job
+spends a minute. The workflow never writes to the
 repository.
 
 #### Scenario: The chart's defaults are the page
@@ -85,15 +87,15 @@ repository.
 
 #### Scenario: No secret is templated, every name is the binary's
 - **WHEN** the templates and the two values files are read
-- **THEN** no template renders a Secret, a ConfigMap or a ServiceAccount, every `TESTORAMA_*` name they set is in the schema's names or the two env-only knobs, and no client secret is set; a Secret template, a `TESTORAMA_OIDC_CLIENT_SECRET` entry, a misspelled variable, or an `appVersion` without its `v` fails the pin
+- **THEN** no template renders a Secret, a ConfigMap or a ServiceAccount, every `TESTORAMA_*` name the templates and the files set is in the schema's names or cited by its reading site, and no client secret is set; a Secret template, a `TESTORAMA_OIDC_CLIENT_SECRET` entry, a misspelled variable, or an `appVersion` without its `v` fails the pin
 
 #### Scenario: The production-shaped file is a shape, never a deployment
 - **WHEN** `deploy/helm/values.production.yaml` renders
 - **THEN** the render carries `pathstyle=1`, the single sign-on pair, `TESTORAMA_AUTH` `keys`, auto-create at `false`, `replicas: 2`, a claim on `/data`, a PodDisruptionBudget, the two nginx annotations and a trusted-proxies range, and the file pins no image tag and names no hostname of the reported deployment; `pathstyle=1` dropped, or a tag pinned in the file, fails the pin
 
 #### Scenario: A release names itself in the chart
-- **WHEN** a tag of either shape is pushed, and when `just release cut` commits
-- **THEN** `tag-guard` refuses the push before any other job when `Chart.yaml`'s `appVersion` is not the tag, naming the file, and the recipe's commit carries the rewritten line; the guard's step or the recipe's rewrite removed fails the pin
+- **WHEN** a tag of either shape is pushed
+- **THEN** `tag-guard` refuses the push before any other job when `Chart.yaml`'s `appVersion` is not the tag, naming the file, and a cut whose commit carries the hand-bumped line passes it; the guard's step removed, or placed before its checkout, fails the pin
 
 ### Requirement: The chart is valid at every tip
 The `ci` workflow SHALL run a job `helm` on every pull request and
@@ -122,8 +124,8 @@ the verdict: a misspelled value reference renders an empty field and
 stays green on lint and template, so the rendered facts are read. The
 `ci` aggregator's `needs` SHALL carry `helm`, and its always-required
 loop SHALL name it. The letter a render cannot show — the chart's
-kinds, the environment's names, the job's shape, the guard's step, the
-recipe's line — SHALL be a static read under `cmd/devtool`.
+kinds, the environment's names, the job's shape and the guard's step —
+SHALL be a static read under `cmd/devtool`.
 
 #### Scenario: A broken chart never merges
 - **WHEN** a pull request carries a template that does not parse, a values file that does not parse, a Job without its hook, a Service with session affinity, or a production-shaped file without `pathstyle=1`

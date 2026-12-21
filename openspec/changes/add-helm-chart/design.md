@@ -26,16 +26,18 @@ logs are under the same directory.
   single sign-on's state (`oidc_flow_states`) and the hosted MCP
   endpoint's sessions (`mcp_sessions`) are database rows, so NO session
   affinity; the tus staging directory per replica unless on a volume
-  every replica mounts; the UI image (`testorama-ui`, uid 101, port 8080,
-  `/tmp` and `/etc/nginx/conf.d` writable) as the optional second
-  Deployment in its `proxy` variant (`TESTORAMA_UI_MODE=proxy`,
-  `TESTORAMA_UI_UPSTREAM` — `examples/config/ui-proxy/docker-compose.yml`,
-  `docker/ui-init.sh`).
+  every replica mounts; the UI image (`testorama-ui`) as the page's
+  optional second Deployment — NOT this chart's (returned by name).
 - **The environment's names**: the generated configuration schema
-  (`schemas/config.v1.json`) names 57 `TESTORAMA_*` variables;
-  `TESTORAMA_TUS_STAGING_DIR` and `TESTORAMA_SSE_NOTIFY` are env-only
-  knobs the schema does not carry (counted: zero occurrences). A pin
-  "every name the chart sets is the binary's" has a source of truth.
+  (`schemas/config.v1.json`) names 57 `TESTORAMA_*` variables — a
+  SUFFICIENT list (each is the binary's), never a complete one (counted:
+  90 further `TESTORAMA_*` names are read at runtime outside it, server
+  knobs among them — `TESTORAMA_LOG_LEVEL`, `TESTORAMA_AUTH_ALLOWED_HOSTS`,
+  `TESTORAMA_UI_ORIGINS`). So the pin takes the schema as its source and
+  CITES every name outside it by its reading site: the one the server's
+  templates set (`TESTORAMA_TUS_STAGING_DIR`, `internal/server/tus.go`).
+  An operator's `extraEnv` is the operator's: the pin reads the chart's
+  own files.
 - **`migrate` needs the database alone**: `MigrateCmd`
   (`internal/commands/full/migrate.go`) loads `config.FromEnv()`, opens
   `cfg.DBURL`, migrates, prints one line; `ValidateLoopbackBind` is
@@ -54,7 +56,9 @@ logs are under the same directory.
   read from `get.helm.sh`): `helm lint --strict` exits 0 with the
   chart's `[INFO] Chart.yaml: icon is recommended` (an INFO, never a
   failure); `helm template` renders hooks by default (the Job appears in
-  the output); `helm lint -f <file>` and `--set` work as expected. A
+  the output — LAST: Service, Deployment, Job; no pin reads the output's
+  order, the hook annotation is the order); `helm lint -f <file>` and
+  `--set` work as expected. A
   template that does not parse reds both, naming the file and the line
   (`function "nosuchfn" not defined`); a values file that does not parse
   reds lint (`unable to parse YAML`). THE BLIND SPOT, measured: a
@@ -100,8 +104,8 @@ logs are under the same directory.
 
 THE HOME. `deploy/helm/testorama/` — `Chart.yaml`, `values.yaml`,
 `templates/` (`_helpers.tpl`, `deployment.yaml`, `migrate-job.yaml`,
-`service.yaml`, `ingress.yaml`, `pdb.yaml`, `ui-deployment.yaml`,
-`ui-service.yaml`), no `README.md` (the handbook page is its one
+`service.yaml`, `ingress.yaml`, `pdb.yaml`), no `README.md` (the
+handbook page is its one
 documentation; `Chart.yaml`'s `description` and the values' comments
 carry the rest), no `.helmignore` needed. `Chart.yaml`: `apiVersion:
 v2`, `name: testorama`, `type: application`, `version: 0.1.0`,
@@ -129,9 +133,8 @@ clientId.{existingSecret: testorama-oidc, secretKey: client-id}}`;
 `resources: {}`; `podDisruptionBudget.{enabled: false, minAvailable: "",
 maxUnavailable: 1}` (one of the two when enabled, `fail` otherwise);
 `service.port: 80`; `ingress.{enabled: false, className: "", annotations:
-{}, host: "", tls: []}`; `ui.{enabled: false, replicaCount: 1,
-image.{repository: ghcr.io/burgdev/testorama-ui, tag: "", pullPolicy:
-IfNotPresent}, resources: {}, podAnnotations: {}}`.
+{}, host: "", tls: []}`. No `ui.*` value: the chart deploys the server
+image alone (the master's ruling).
 
 THE DEPLOYMENT (`deployment.yaml`): the page's pod spec verbatim in
 shape — `securityContext` (uid and gid 65532, `runAsNonRoot`,
@@ -154,12 +157,19 @@ pre-install,pre-upgrade`, `helm.sh/hook-weight: "0"`,
 `helm.sh/hook-delete-policy: before-hook-creation`), `backoffLimit: 0`,
 `restartPolicy: Never`, the Deployment's security contexts, the
 Deployment's image and tag, `args: ["migrate"]`, the env
-`TESTORAMA_DB` from `database.existingSecret` alone. THE CONSEQUENCE,
-stated for the page: on an upgrade the hook runs at the NEW image before
-the rollout; the old pods serve the new schema from the hook's
-completion to the recreate's end (seconds), and a failed migration fails
-the release before the Deployment moves — the old release keeps serving
-the old schema. `helm template` shows the Job among the manifests; the
+`TESTORAMA_DB` from `database.existingSecret` alone, and the
+Deployment's `imagePullSecrets`, `nodeSelector` and `tolerations` (a
+private registry or a tainted pool would strand the hook otherwise).
+THE CONSEQUENCE, stated for the page: on an upgrade the hook runs at
+the NEW image before the rollout; the old pods serve the new schema from
+the hook's completion to the recreate's end (seconds), and a failed
+migration fails the release before the Deployment moves: the pods are
+not replaced and keep serving, on the schema the migration set had
+REACHED — goose applies each migration on its own (four carry `-- +goose
+NO TRANSACTION`) and stops at the first failure (`(*db.DB).Migrate`,
+`provider.Up`); fix the cause and re-run the upgrade, and `helm
+rollback` brings the old binary back on that schema and runs no
+migration. `helm template` shows the Job among the manifests; the
 page says the release does not manage it after the hook (`helm status`
 lists no Job).
 
@@ -170,15 +180,11 @@ key, and the template renders no annotation the values do not carry.
 
 THE INGRESS STUB (`ingress.yaml`), while `ingress.enabled`:
 `networking.k8s.io/v1`, `ingressClassName`, the annotations verbatim,
-one rule (`host`, `/` prefix) to the UI's Service when `ui.enabled`,
-else the server's, the `tls` list as given. THE PDB (`pdb.yaml`):
-`policy/v1`, `minAvailable` or `maxUnavailable`, the selector, while
-enabled. THE UI (`ui-deployment.yaml`, `ui-service.yaml`): the page's
-second Deployment — uid 101, port 8080, `emptyDir`s on `/tmp` and
-`/etc/nginx/conf.d`, `TESTORAMA_UI_MODE: proxy`,
-`TESTORAMA_UI_UPSTREAM: http://<fullname>:8080`, the `/healthz` probe,
-`ui.image` at the server's resolved tag unless `ui.image.tag` is set —
-and its Service.
+one rule (`host`, `/` prefix) to the server's Service, the `tls` list as
+given. THE PDB (`pdb.yaml`): `policy/v1`, `minAvailable` or
+`maxUnavailable`, the selector, while enabled. NO UI DEPLOYMENT: the
+chart deploys the server image alone (the master's ruling; the optional
+UI Deployment and its Ingress wiring are returned by name).
 
 WHAT THE CHART NEVER RENDERS: a `Secret`, a `ConfigMap`, a
 `ServiceAccount`, a CRD, a ServiceMonitor; no Postgres, no S3 store, no
@@ -194,7 +200,7 @@ reported shape under the handbook's example hostnames (`replicaCount:
 issuer, `extraEnv` `TESTORAMA_AUTO_CREATE_PROJECTS=false`, the PDB at
 `maxUnavailable: 1`, the Ingress with nginx's `proxy-buffering: "off"`
 and `proxy-read-timeout: "3600"`, `resources` as an example). No
-`image.tag`, no `ui.image.tag`.
+`image.tag`.
 
 ## 3. The gate
 
@@ -232,8 +238,11 @@ and every push to `main`, through the fast path too. Steps: the
 checkout (`persist-credentials: false`); the Helm install — `curl
 -fsSL -o "$RUNNER_TEMP/helm.tgz" https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz`,
 `echo "<digest>  $RUNNER_TEMP/helm.tgz" | sha256sum -c -`, `sudo tar
-xzf … -C /usr/local/bin`, `helm version` (the sqlc step's shape, the
-digest in the line); `bash scripts/ci/helm-chart.sh deploy/helm/testorama`.
+xzf "$RUNNER_TEMP/helm.tgz" --strip-components 1 -C /usr/local/bin
+linux-amd64/helm` (Helm's archive is NESTED — `linux-amd64/helm`,
+`LICENSE` and `README.md` under one directory — so the sqlc step's flat
+member would install nothing; measured), `helm version` (the digest in
+the line); `bash scripts/ci/helm-chart.sh deploy/helm/testorama`.
 The aggregator: `needs` gains `helm`; `RES_HELM: ${{ needs.helm.result
 }}`; the first loop (`plan`, `ci-checks`) gains `helm` — it is required
 on every event. actionlint in `ci-checks` reads the file.
@@ -243,25 +252,21 @@ THE STATIC READ: `cmd/devtool/helm_chart_test.go` (the
 `go.yaml.in/yaml/v3`, templates as text): P4 over `Chart.yaml`, the
 templates and the two values files (the names collected by a regexp
 over every `- name: TESTORAMA_…` in the templates and the files,
-compared with the schema's names read the same way plus the two
-env-only knobs); P5 over `ci.yaml` (the job's keys and steps in order,
-the aggregator's `needs` and loop); P6 over `release.yml` (`tag-guard`'s
-steps: the guard, the checkout, the appVersion step, `setup-go`); P7
-over the `justfile`'s text (the `_release-cut` recipe names the chart's
-`Chart.yaml` in a rewrite and a `git add`).
+compared with the schema's names read the same way plus the one cited
+by its reading site — §1); P5 over `ci.yaml` (the job's keys and steps
+in order, the aggregator's `needs` and loop); P6 over `release.yml`
+(`tag-guard`'s steps: the guard, the checkout, the appVersion step,
+`setup-go`).
 
 THE RELEASE GUARD: `release.yml`'s `tag-guard` gains, after its
 checkout, "The chart's appVersion names the tag":
 `grep -q "^appVersion: \"$GITHUB_REF_NAME\"$" deploy/helm/testorama/Chart.yaml`,
 else `::error::deploy/helm/testorama/Chart.yaml appVersion does not
-name <tag> — the release commit must carry it` and exit 1. THE RECIPE:
-`_release-cut` rewrites the line after the fold and before the `git
-add`s — `[ "$(grep -c '^appVersion: "' Chart.yaml)" = 1 ] || die`,
-`sed -i 's/^appVersion: ".\+"$/appVersion: "'"$next"'"/'`, the count
-re-checked, `git add deploy/helm/testorama/Chart.yaml` — and its doc
-comment's list gains the step. A cut that changes nothing under
-`deploy/helm/` still carries the rewritten line (the commit is never
-empty: the changelog moved).
+name <tag> — the release commit must carry it` and exit 1. THE CUT:
+`appVersion` is bumped by hand with the handbook's pinned tag (the
+thirteen files; `0d73e4b6` is the last such commit), in the commit ahead
+of the cut; the release recipe is not touched (the master's ruling), and
+the pin commit — not the recipe — is where the chart's line moves.
 
 ## 4. The docs
 
@@ -275,39 +280,48 @@ https://github.com/burgdev/testorama`, `cd testorama`, `helm upgrade
 --install testorama ./deploy/helm/testorama --namespace testorama
 --create-namespace -f values.yaml`, `helm template` to preview); the
 upgrade (the hook, `--no-migrate`, the seconds of skew, a failed
-migration stops the release, `helm rollback` and the schema); the
+migration stopping the release before the pods move with the database
+keeping what it applied — re-run after the fix — `helm rollback` and the
+schema); the
 values that matter (one YAML block: `image.tag`, `replicaCount`,
 `auth.mode`, `database.existingSecret`, `storage.url` and the S3
 Secret, `oidc`, `baseUrl`, `trustedProxies`, `migrations`,
 `persistence.existingClaim`, `podDisruptionBudget`, `ingress`,
-`resources`, `ui.enabled`) and the Secrets table (name, keys, the
-variable each feeds — five rows, two optional); replicas and the tus
+`resources`) and the Secrets table (name, keys, the
+variable each feeds — six rows: the four default names, and the admin
+token's and the metrics token's without a default); replicas and the tus
 claim (the Replicas section's law, restated in one sentence with its
 link); the Ingress stub and the trusted proxies (nginx's two SSE
-annotations); the UI image; the chart version against `appVersion`
+annotations); the chart version against `appVersion`
 (the two laws of the proposal's §2); the production-shaped file named
 as the example to copy from. GATES: the strict docs build; `just docs
 mobile-check --pages /self-hosting/kubernetes/` and `just docs hit-check
 --pages /self-hosting/kubernetes/` on the lane's build (the workflow's
 mobile check takes every route by construction; its hit check names
-other pages by default); the evidence pair for the UI review (`--shots
-<dir> --themes light,dark`, before from `main`'s build, after from the
-lane's). THE MAINTAINER'S PAGE: DEVELOPMENT.md's "What it does" gains
-"rewrites the Helm chart's `appVersion` to the tag
-(`deploy/helm/testorama/Chart.yaml`)" as a step; the release job
-table's `tag-guard` row names the check.
+other pages by default); the evidence pair for the UI review (ONE
+committed recipe, `just docs mobile-check --pages
+/self-hosting/kubernetes/ --widths 390,1440 --shots <dir> --themes
+light,dark --json <file>`; the before built at the change's base on
+`main` (`7edf5920`), the after at the tip; each side's log naming its
+commit and its manifest every shot's sha256 — the Opus ruling on A18).
+THE MAINTAINER'S PAGE: DEVELOPMENT.md's "What it does" is untouched
+(the recipe is not); the release job table's `tag-guard` row names the
+check and the duty it enforces — `appVersion`
+(`deploy/helm/testorama/Chart.yaml`) is bumped by hand with the
+handbook's pinned tag, in the commit ahead of the cut.
 
 ## 5. The pins and their mutants
 
-The tables are the proposal's (P1 to P9, M1 to M20). The readings: P1,
+The tables are the proposal's (P1 to P9 with the gap at P7; M1 to M20
+with the gap at M15, and M23). The readings: P1,
 P2, P3 and P8 are the script's, run by the lane (its log under the logs
-dir) and by the job; P4 to P7 are the static Go read; P9 is review by
+dir) and by the job; P4 to P6 are the static Go read; P9 is review by
 grep plus the docs gates and the pair. Every mutant is applied alone
 in the lane's clone, its red line recorded in the handoff, and reverted
 (M1, M2, M3, M4, M5, M6, M7, M8, M10, M11, M16, M17 in the chart and the
 values file; M9 in a template; M12, M13 in `ci.yaml`; M14 in
-`release.yml`; M15 in the `justfile`; M18, M19 in the page), never left
-in the tree.
+`release.yml`; M18, M19 in the page; M23 by a run with `helm` off
+`PATH`), never left in the tree.
 
 ## 6. The zone
 
@@ -316,14 +330,13 @@ IN: `deploy/helm/testorama/**` and `deploy/helm/values.production.yaml`
 (new); `.github/workflows/ci.yaml` (the `helm` job; the `ci`
 aggregator's `needs`, its `RES_HELM` line and its first loop; the header
 comment — no other job); `.github/workflows/release.yml` (`tag-guard`'s
-one step and its comment — no other job); `justfile` (`_release-cut`:
-the rewrite, the `git add`, the doc comment's list — SHARED FILE, one
-owner at a time; the hunk is that recipe alone); `DEVELOPMENT.md` (the
-"What it does" list; the release job table's `tag-guard` row);
+one step and its comment — no other job); `DEVELOPMENT.md` (the release
+job table's `tag-guard` row alone);
 `docs-site/docs/self-hosting/kubernetes.md` (the first sentence; the
 `With Helm` section); this change's files.
 
-OUT, named: `openspec/specs/**` (the master archives the deltas);
+OUT, named: `justfile` (the recipe is not touched: the master's
+ruling); `openspec/specs/**` (the master archives the deltas);
 `web/**` (no pixel moves: an empty diff under `web/src`);
 `Dockerfile*`, `docker/**`, `.goreleaser.yml`, `scripts/verify-release.sh`
 (the eleven assets stand); `docker.yml`, `security.yml`, `build.yml`;
@@ -339,7 +352,10 @@ law it records is the one the new job obeys). `Tag-triggered release
 automation` (the guard's step adds a refusal, changes no published
 object). The `docs` letter's other requirements (the page's standing
 laws; the snippet seam — the page's YAML blocks are the page's own, not
-examples). QUEUED, each its own change or a micro line: the chart as a
+examples). QUEUED, each its own change or a micro line: the recipe's
+`appVersion` rewrite (`_release-cut`) and the chart's optional UI
+Deployment with its Ingress wiring (both the master's rulings, returned
+by name); the chart as a
 release artefact (an archive, OCI, `index.yaml`); a rendered-manifest
 schema gate and a chart scanner; the ServiceMonitor; `MigrateCmd`'s
 sixty-second bound (a product observation); `automountServiceAccountToken:
@@ -348,9 +364,12 @@ the install page's "Next steps" line; Kustomize (the report's "or").
 
 ## 8. What this spec could not decide
 
-The brief's "client" (read as the UI image; the CI job image has no
-Deployment). The `appVersion` rewrite's home (the recipe: a shared
-file's one hunk; the fallback is the guard alone and a hand bump).
+The brief's "client" (RULED: the chart deploys the SERVER image; the
+client image is a CI job image with no Deployment — the chart
+does NOT deploy it, nor the UI image: RULED out of this change).
+`appVersion`'s home (RULED: by hand at each cut, beside the handbook's
+pinned tag; the recipe is not touched).
 Helm's pin (v3.19.0 today; re-pinned by the lane at the implementation
-if a newer stable exists, the digest recorded). Each is the master's
+if a newer 3.x exists — never v4, a major the design did not measure on
+— the version and the digest recorded). Each is the master's
 ruling before the lane opens; the lane takes it in its brief.
