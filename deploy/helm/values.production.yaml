@@ -1,0 +1,85 @@
+# The reported deployment's SHAPE, never its deployment — an example to
+# copy from (the handbook's Kubernetes page, `## With Helm`), under the
+# handbook's example hostnames alone. Postgres by Secret, a Garage
+# endpoint with path style, single sign-on on, two replicas on a
+# ReadWriteMany claim, a PodDisruptionBudget, an Ingress with nginx's
+# two SSE annotations, the trusted proxies.
+#
+# NO image.tag here: the file must not go stale — the tag is the chart's
+# appVersion (empty image.tag in values.yaml means it).
+#
+# The Secrets it names are yours to create (the page's Secrets table):
+#   testorama-db/url, testorama/key-pepper, testorama-s3/
+#   access-key-id+secret-access-key, testorama-oidc/client-id.
+
+replicaCount: 2
+strategy: RollingUpdate   # the skew window accepted: the migrate Job runs before the rollout
+
+auth:
+  mode: keys
+
+# The public URL, and the ingress's address range (Reverse proxies).
+baseUrl: https://testorama.example.com
+trustedProxies:
+  - 10.0.0.0/8
+
+# Postgres by Secret (the database in the `C` collation is yours to
+# create — Database and storage).
+database:
+  existingSecret: testorama-db
+  secretKey: url
+
+# A self-hosted S3-compatible store (Garage here) with path style.
+storage:
+  url: s3://testorama?region=us-east-1&endpoint=https://s3.example.internal&pathstyle=1
+  s3:
+    existingSecret: testorama-s3
+    accessKeyIdKey: access-key-id
+    secretAccessKeyKey: secret-access-key
+
+# A claim the operator made ReadWriteMany, which every replica mounts:
+# any replica continues any upload (Kubernetes: Replicas).
+persistence:
+  existingClaim: testorama-data
+
+# Single sign-on, both or neither, as a public PKCE client (no client
+# secret anywhere — Authentication).
+oidc:
+  enabled: true
+  issuerUrl: https://idp.example.com
+  clientId:
+    existingSecret: testorama-oidc
+    secretKey: client-id
+
+# Every knob the chart has no value for rides extraEnv.
+extraEnv:
+  - name: TESTORAMA_AUTO_CREATE_PROJECTS
+    value: "false"
+
+# Two replicas: turn the budget on, one of its two keys (Kubernetes).
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+# The Ingress with nginx's two SSE annotations (the live event stream
+# needs the proxy's buffering off and a long read timeout).
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  host: testorama.example.com
+  tls:
+    - hosts:
+        - testorama.example.com
+      secretName: testorama-tls
+
+# The operator sizes the pod; the /tmp spool is sized for the largest
+# upload in flight (Kubernetes: The Deployment).
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 2Gi

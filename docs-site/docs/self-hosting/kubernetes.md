@@ -1,6 +1,7 @@
 # Kubernetes
 
-Testorama on Kubernetes from plain manifests: the single-binary image as
+Testorama on Kubernetes from plain manifests or the Helm chart: the
+single-binary image as
 one Deployment and one Service, Postgres in the `C` collation, an S3
 store with path style, single sign-on as a public client — and what the
 code supports when you run more than one replica. The concepts are the
@@ -108,6 +109,114 @@ only), and the secrets arrive through `secretKeyRef` —
 `TESTORAMA_KEY_PEPPER` always (without it each process makes up its own,
 and keys die with the restart), `TESTORAMA_ADMIN_TOKEN` when you use it,
 the S3 credentials and the database URL.
+
+## With Helm
+
+The repository ships one Helm chart at `deploy/helm/testorama/` — one
+chart, no subchart, no library dependency — and a production-shaped
+values file beside it, `deploy/helm/values.production.yaml`, an example
+to copy from. The chart deploys the server image alone (the web UI is
+embedded; the `testorama-ui` image's optional Deployment above is not
+the chart's), and it renders no Secret, ConfigMap or ServiceAccount:
+every secret is a `secretKeyRef` to a Secret you create, and Postgres,
+the S3 store and the identity provider stay yours (the sections above).
+The chart is not published — no chart repository, no OCI artifact — so
+it installs from a checkout at the release tag:
+
+```bash
+git clone --depth 1 --branch v0.1.0-alpha.3 https://github.com/burgdev/testorama
+cd testorama
+helm upgrade --install testorama ./deploy/helm/testorama \
+  --namespace testorama --create-namespace \
+  -f deploy/helm/testorama/values.yaml
+```
+
+Preview the manifests without touching the cluster with `helm template
+testorama ./deploy/helm/testorama`; to run an image the chart does not
+name, pass `--set image.tag=v0.1.0-alpha.3` — by default the chart pulls
+its own `appVersion`, a tag that exists at every release.
+
+**Upgrades run the migration before the rollout.** The chart annotates a
+migrate Job `pre-install,pre-upgrade` (the hook): on every install and
+upgrade Helm runs it at the new image first — `args: ["migrate"]`, the
+database URL from the same Secret and nothing else (`backoffLimit: 0`:
+a failure fails the release) — and only then replaces the pods, which
+boot with `serve --no-migrate`: one migrator at any replica count
+([Controlled migrations](upgrade.md#controlled-migrations-fleets)). The
+old pods keep serving for the seconds between the hook's completion and
+the recreate. A failed migration stops the release before any pod moves,
+and the database keeps the migrations already applied: fix the cause and
+re-run the upgrade. `helm rollback` brings the old binary back on that
+schema but cannot undo a schema (the Upgrade page's law).
+
+The values that matter — every default is this page's manifest, and the
+rest is commented in `values.yaml`:
+
+```yaml
+replicaCount: 1                  # more only under the Replicas conditions below
+image:
+  tag: ""                        # empty = the chart's appVersion (the release tag)
+auth:
+  mode: keys                     # TESTORAMA_AUTH
+  keyPepper:
+    existingSecret: testorama    # key key-pepper — TESTORAMA_KEY_PEPPER, always set
+database:
+  existingSecret: testorama-db   # key url — TESTORAMA_DB
+storage:
+  url: s3://testorama?region=us-east-1&endpoint=https://s3.example.internal&pathstyle=1
+oidc:
+  enabled: false                 # single sign-on: both or neither (above)
+  issuerUrl: ""
+baseUrl: ""                      # the public URL, with a proxy or an Ingress
+trustedProxies: []               # the ingress's address range
+migrations:
+  enabled: true                  # false: no Job, a plain serve that migrates at boot
+persistence:
+  existingClaim: ""              # a ReadWriteMany claim for the tus staging at 2+ replicas
+podDisruptionBudget:
+  enabled: false                 # at one replica a budget would block every drain
+ingress:
+  enabled: false
+resources: {}                    # you size the pod; /tmp spools every S3 put
+```
+
+The Secrets the chart reads by name — create them before `helm upgrade`:
+
+| Secret | Keys | Feeds |
+|---|---|---|
+| `testorama-db` | `url` | `TESTORAMA_DB` |
+| `testorama` | `key-pepper` | `TESTORAMA_KEY_PEPPER` (always) |
+| `testorama-s3` | `access-key-id`, `secret-access-key` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` |
+| `testorama-oidc` | `client-id` | `TESTORAMA_OIDC_CLIENT_ID` (single sign-on on) |
+| your name — no default | `admin-token` | `TESTORAMA_ADMIN_TOKEN` (optional) |
+| your name — no default | `token` | `TESTORAMA_METRICS_TOKEN` (optional) |
+
+At more than one replica the [Replicas](#replicas) section's conditions
+apply unchanged: set `persistence.existingClaim` to a claim every
+replica can mount at once (ReadWriteMany) so any replica continues any
+upload, and note the Service carries no session affinity at any count.
+Turn the PodDisruptionBudget on (`podDisruptionBudget.enabled` with one
+of its two keys) — the production-shaped file turns it on at two
+replicas with `maxUnavailable: 1`.
+
+The Ingress stub routes one host to the Service (`ingress.enabled`;
+`ingress.host` is required while enabled, the class name and your
+annotations verbatim, a TLS list). The live event stream needs the
+proxy's buffering off and a long read timeout — at nginx,
+`nginx.ingress.kubernetes.io/proxy-buffering: "off"` and
+`nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"`, the two
+annotations the production-shaped file carries — and `trustedProxies`
+names the ingress's range so the rate limiter and the audit log see
+client addresses.
+
+**The chart's version is the chart's own** (`Chart.yaml`'s `version`):
+it moves only when the chart's templates or values change — a patch for
+a fix that keeps every value's name and meaning, a minor for a new
+template or value, a major for a removed or renamed value or a changed
+default behaviour — and an app release that changes nothing under
+`deploy/helm/` leaves it. `appVersion` is the release tag with its `v`,
+bumped by hand in the commit ahead of each cut, and it is the image tag
+a default install pulls.
 
 ## Probes
 

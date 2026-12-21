@@ -1,0 +1,27 @@
+# The Testorama chart (openspec add-helm-chart). One library-free chart:
+# no subchart, no library dependency, no Chart.lock — installed from a
+# checkout of the repository at a release tag (there is no chart
+# repository and no OCI artifact). The documentation is the handbook's
+# Kubernetes page (docs-site/docs/self-hosting/kubernetes.md#with-helm);
+# this file and the values' comments carry the rest.
+apiVersion: v2
+name: testorama
+description: Self-hosted, Allure-native test-results platform (the server image alone; Postgres, the S3 store and the identity provider are the operator's)
+type: application
+# The chart's own version: it moves when the chart's templates or values
+# change, in that change's own commit — a patch for a fix or a default
+# that keeps every value's name and meaning, a minor for a new template
+# or value, a major for a removed or renamed value or a changed default
+# behaviour. An app release that changes nothing under deploy/helm/
+# leaves it alone.
+version: 0.1.0
+# The release tag, WITH its v — bumped by hand with the handbook's pinned
+# tag, in the commit ahead of the cut (the release recipe writes nothing
+# under deploy/helm/; release.yml's tag-guard refuses a tag this line
+# does not name). It is the default image tag: image.tag empty means it,
+# so a default install pulls a tag that exists at every release.
+appVersion: "v0.1.0-alpha.3"
+# No `dependencies`: the chart deploys the server image alone. No `icon`
+# (helm lint --strict reads its absence as an INFO, never a failure), no
+# `kubeVersion` (nothing the templates use is younger than any supported
+# cluster: policy/v1 since 1.21, networking.k8s.io/v1 since 1.19).

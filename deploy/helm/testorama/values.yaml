@@ -1,0 +1,157 @@
+# Default values for the testorama chart. THE DEFAULTS ARE THE KUBERNETES
+# PAGE (docs-site/docs/self-hosting/kubernetes.md): at its defaults the
+# chart renders the page's Deployment, its Service and the Upgrade page's
+# migrate Job. Each comment below cites the handbook page that owns the
+# knob; the chart never restates what a variable means.
+
+# ── The rollout (Kubernetes: The Deployment, Migrations, Replicas) ──
+# One replica by default. More only under the Replicas section's
+# conditions (migrations run once, a shared tus volume, no session
+# affinity — the Service carries none at any count).
+replicaCount: 1
+# Recreate: every old pod exits before a new one boots — no old binary
+# serves the new schema (Kubernetes: Migrations). RollingUpdate is the
+# operator's choice when the skew window is accepted; anything else
+# fails the render.
+strategy: Recreate
+
+# ── The image (Kubernetes: The Deployment) ──
+# The single binary (the web UI embedded); its entrypoint is the bare
+# binary, so `serve` is the argument. tag empty means the chart's
+# appVersion — a default install always pulls a tag that exists at a
+# release; pin it only to run an image the chart does not name.
+image:
+  repository: ghcr.io/burgdev/testorama
+  tag: ""
+  pullPolicy: IfNotPresent
+# Names of imagePullSecrets for a private registry (the migrate Job
+# carries them too — a private registry would strand the hook otherwise).
+imagePullSecrets: []
+
+# ── Migrations (Upgrade: Controlled migrations (fleets)) ──
+# Enabled (the default): a pre-install/pre-upgrade Job runs `migrate` at
+# the Deployment's own image BEFORE the rollout, and the pods boot with
+# `serve --no-migrate` — one migrator at every replica count. Disabled:
+# no Job, and a plain `serve` that migrates at boot — the single-box
+# contract.
+migrations:
+  enabled: true
+
+# ── Authentication (Authentication; Configuration) ──
+# TESTORAMA_AUTH. `keys` is the documented default (API keys; single
+# sign-on rides the oidc block below, both or neither).
+auth:
+  mode: keys
+  # TESTORAMA_KEY_PEPPER — always set (without it each process makes up
+  # its own, and keys die with the restart; Kubernetes). A Secret you
+  # create; every replica must run the same pepper.
+  keyPepper:
+    existingSecret: testorama
+    secretKey: key-pepper
+  # TESTORAMA_ADMIN_TOKEN — optional: name a Secret to set it; the
+  # default (empty) renders nothing.
+  adminToken:
+    existingSecret: ""
+    secretKey: admin-token
+
+# ── The public URL and the proxy range (Reverse proxies; Configuration) ──
+# TESTORAMA_BASE_URL — set it when the server sits behind a proxy or an
+# Ingress. Empty by default (the bare-manifest page's single-box shape).
+baseUrl: ""
+# TESTORAMA_TRUSTED_PROXIES — the ingress's address range, so the rate
+# limiter and the audit log see client addresses (Reverse proxies).
+trustedProxies: []
+
+# ── The database (Database and storage; Configuration) ──
+# TESTORAMA_DB — the Postgres DSN, read from a Secret you create (the
+# database itself is yours: create it in the `C` collation — Database
+# and storage). SQLite needs no chart.
+database:
+  existingSecret: testorama-db
+  secretKey: url
+
+# ── Storage (Database and storage; Configuration) ──
+# TESTORAMA_STORAGE. The page's S3 shape: a self-hosted S3-compatible
+# store (MinIO, Garage, …) with path style; the credentials ride the
+# secretKeyRefs below. fs:// changes nothing in the chart.
+storage:
+  url: s3://testorama?region=us-east-1&endpoint=https://s3.example.internal&pathstyle=1
+  s3:
+    # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY from one Secret; unset
+    # (empty) renders nothing for the pair.
+    existingSecret: testorama-s3
+    accessKeyIdKey: access-key-id
+    secretAccessKeyKey: secret-access-key
+
+# ── Resumable uploads (Kubernetes: Replicas; Configuration) ──
+# TESTORAMA_TUS_STAGING_DIR — the tus staging directory, on /data: one
+# pod's emptyDir by default; set persistence.existingClaim to a claim
+# every replica can mount at once (ReadWriteMany) to let any replica
+# continue any upload.
+tusStagingDir: /data/tus-staging
+# A claim the operator made (ReadWriteMany at two or more replicas)
+# mounted on /data instead of the emptyDir; empty means the page's
+# emptyDir.
+persistence:
+  existingClaim: ""
+
+# ── Single sign-on (Authentication) ──
+# TESTORAMA_OIDC_ISSUER_URL + TESTORAMA_OIDC_CLIENT_ID — both or
+# neither, as a public PKCE client (no client secret anywhere: the
+# binary reads none). The client id is a Secret you create.
+oidc:
+  enabled: false
+  issuerUrl: ""
+  clientId:
+    existingSecret: testorama-oidc
+    secretKey: client-id
+
+# ── The metrics token (Monitoring; Configuration) ──
+# TESTORAMA_METRICS_TOKEN — optional: name a Secret to set it; the
+# default (empty) renders nothing.
+metrics:
+  token:
+    existingSecret: ""
+    secretKey: token
+
+# ── Everything else (Configuration) ──
+# A plain env list appended to the container verbatim — every knob the
+# chart has no value for rides here (e.g. TESTORAMA_AUTO_CREATE_PROJECTS
+# at "false"). A secret only as valueFrom: the chart renders no Secret.
+extraEnv: []
+
+# ── The pod's placement and sizing (Kubernetes: The Deployment) ──
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+# The operator sizes the pod; the page says what for (the /tmp spool is
+# sized for the largest upload in flight).
+resources: {}
+
+# ── Disruptions (Kubernetes: Replicas) ──
+# Off by default: at one replica a budget would block every drain. Turn
+# it on at two or more replicas, with exactly one of the two keys.
+podDisruptionBudget:
+  enabled: false
+  minAvailable: ""
+  maxUnavailable: 1
+
+# ── The Service (Kubernetes: The Deployment) ──
+# The Service's port, routed to the container's 8080 and named `http`
+# (the ServiceMonitor's endpoints.port). No sessionAffinity at any
+# count: single sign-on's state and the hosted MCP endpoint's sessions
+# are database rows.
+service:
+  port: 80
+
+# ── The Ingress stub (Reverse proxies) ──
+# Off by default — the page's bare shape exposes the Service alone. The
+# annotations are yours verbatim (the live event stream needs the
+# proxy's buffering off and a long read timeout); `host` is required
+# while enabled.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  tls: []
