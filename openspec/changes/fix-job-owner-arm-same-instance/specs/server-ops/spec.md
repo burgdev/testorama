@@ -76,7 +76,13 @@ this change moves the lease's write alone.
   (the default, nothing holds the lock), the row lawfully reads `0` in
   the release-to-claim gap — a reader's zero of an unclaimed row — and
   a late release zeroing a live run's lease stays closed by the
-  run-scoped compare; the new run is still in flight past its next
+  run-scoped compare — pinned by REPLAY, the ordering leaving no late
+  release to stage: once the new run is in flight, the test itself
+  releases with the disposed run's last stamp (`(*db.DB).ReleaseJob`,
+  the same registry's instance) and the row keeps the new run's stamp;
+  the compare dropped from `ReleaseJob` (the owner alone) zeroes the
+  new lease and the new run aborts at its next beat on a false lease
+  lost — red; the new run is still in flight past its next
   beats, its renewals advancing; the job's next pass runs at the loop's
   next tick once the disposed run has left (a delay of at most the old
   run's remaining step plus its bounded release — up to

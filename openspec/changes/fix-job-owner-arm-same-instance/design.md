@@ -174,20 +174,18 @@ goroutine; the closed-DB stop exists so no pool state does). (c) The
 loop's own cadence is the retry: each tick re-asks, and the first
 tick after the old run's exit runs the job.
 
-WHAT A READER SEES: the re-ensured job's boot pass skips while the
-disposed run's `RunOnce` is still in flight; the disposed run leaves
-within its REMAINING STEP and its release's wait (it is blind, not
-immortal — its step ends at its own pace, its `RunOnce` then attempts
-its release and returns); the job's next pass runs at the loop's next
-tick. The delay over the owner arm's immediate reclaim is at most ONE
-STEP of the old run PLUS its bounded release — up to `jobReleaseTimeout`,
-the wait §4 itself puts inside the span — on top of the loop's own
-cadence (the boot pass that met the lingering run skips; the next tick
-fires one interval later; a boot pass that fires after the old run has
-left runs at once). On `main` the "immediate" reclaim buys
-concurrency with a blind disposed run writing through a cancelled
-context — the probe's second leg shows it beginning (entries run2=1
-while exits run1=0).
+WHAT A READER SEES: the re-ensured job's boot pass skips while the disposed
+run's `RunOnce` is still in flight; the disposed run leaves within its
+REMAINING STEP and its release's wait (it is blind, not immortal — its step
+ends at its own pace, its `RunOnce` then attempts its release and returns);
+the job's next pass runs at the loop's next tick. The delay over the owner
+arm's immediate reclaim is at most ONE STEP of the old run PLUS its bounded
+release — up to `jobReleaseTimeout`, the wait §4 itself puts inside the span —
+on top of the loop's own cadence (the boot pass that met the lingering run
+skips; the next tick fires one interval later; a boot pass that fires after
+the old run has left runs at once). On `main` the "immediate" reclaim buys
+concurrency with a blind disposed run writing through a cancelled context —
+the probe's second leg shows it beginning (entries run2=1 while exits run1=0).
 
 YESTERDAY'S SCENARIO, RE-CUT. The server-ops scenario "A disposed run's late
 release does not zero the new run's lease" is rewritten to the cured ordering:
@@ -196,8 +194,11 @@ in flight; the new claim lands only after that `RunOnce` has returned — so the
 disposed run's release attempt ALWAYS precedes the new claim, and the
 late-release window the scenario's mutant (`M5`, the compare dropped) attacked
 is closed through this construction. The run-scoped compare STAYS in the code
-(yesterday's letter, the requirement's SHALL — belt-and-braces for the
-cross-instance and stamp classes); this change does not touch `ReleaseJob`,
+(yesterday's letter, the requirement's SHALL) and KEEPS ITS RED: no
+product ordering reaches the compare after the cure (one instance: the set;
+two: the owner clause), so the re-cut pin REPLAYS a late release by hand —
+`ReleaseJob` with the disposed run's last stamp against the new run's live
+lease — and M5 reds as yesterday; this change does not touch `ReleaseJob`,
 and the delta's MODIFIED span carries the re-cut scenario text only.
 
 ## 7. The screen
@@ -209,15 +210,12 @@ appeared — one `job.run` audit row and one `job.finished` event per import,
 the row's `runs` counter advancing once, the import's status coherent (one
 writer) where the tear interleaved two. The jobs row itself is CLI territory
 (`job list`, `ListJobs`); the import status route's fields are the
-web-reachable cell. UNDER A18: an empty diff under `web/src` is no proof when
-the server's data moves a cell — and this change's data does (the import
-status, the audit/event history) — so the UI review IS OWED, in the CHEAP form
-only: an evidence pair (the import's status and history, before the cure and
-after), read from the rig where it exists or from the pins' logged facts (the
-probe's logs are the "before", the pins' greens the "after"); never a
-server-building review. Opus's alpha.4 ruling ("the UI review was owed
-nowhere" for that train) was that train's reading — no screen moved there;
-this change's reader-visible cell does move, and A18's clause names it.
+enqueue response's `statusUrl`) are an API cell — no `web/src` surface renders
+it or the audit history (the second review's own grep: no `web/` file names the
+import). UNDER A18 (the screen decides) and Opus's ruling: no screen renders the
+cell, so the UI review is NOT owed (the code review alone, #65's precedent);
+the logged pair is its record: the probe's logs the "before", the pins' greens
+the "after".
 
 ## 8. The pins and their mutants (A4: behaviour, not mechanics)
 
@@ -227,7 +225,7 @@ this change's reader-visible cell does move, and A18's clause names it.
 | P2 | after the run exits, the next tick runs | the same job, the run's exit awaited; the next tick's `RunOnce` claims and runs (a SECOND, sequential run — the skip is only while in flight); the row's `runs` advances by exactly one per run | M2-a the deferred drain dropped — the name never leaves the set; every later tick answers `skipped`, the job never runs again |
 | P3 | the owner arm's lawful case: the self-heal at once; the two-instance law unchanged | (a) a run ends with its release made to miss (the write lock held by a second handle past a shrunk `jobReleaseTimeout`, yesterday's P6 construction); the SAME registry's next `RunOnce` re-claims at once by the owner arm and runs; (b) two registries over one database: the other's tick is refused while the lease is live (skipped, yesterday unchanged), and claims after the expiry past the margin (the expired arm); BOTH dialects | M3-a the owner arm removed from the claim's WHERE (a test-time edit) — leg (a) reds: the registry's own unreleased lease refuses its own next claim until `lease_until + margin`; leg (b) stays green (the expired arm's law) |
 | P4 | the remote import's two callers never overlap on one instance; a reader's history is single | P1's shape extended to the record: after the direct run and the removal, exactly ONE `job.run` audit row and ONE `job.finished` event for the job (the doubled history gone), the imported-rows count one run's | M1-a again — two audit rows, two events, twice the rows |
-| P5 | the disposed-run re-ensure: the boot pass skips, the job starts at the next tick once the old run has left | yesterday's `disposedRunLateReleasePin` construction re-cut: `RemoveJob` while the run lingers in a blind step; re-`EnsureJob(RunOnStart)`; the boot pass's `RunOnce` answers `skipped` (no claim: the row keeps the disposed run's stamp); the old run's step ends; its `RunOnce` returns (its release lands — the default); the NEW loop's next tick claims and runs; the ZERO-READ WINDOW OPENS AT THE NEW CLAIM, pinned: the row may lawfully read `0` in the release-to-claim gap (the landed release's zero of an unclaimed row — the pin observes it) and never reads `0` from the claim on while the new run is in flight (a late release zeroing a live run's lease stays closed by the run-scoped compare); the new run's renewals advance | M1-a — the boot pass reclaims at once while the old run lingers (two runs on one instance, the probe's second leg) |
+| P5 | the disposed-run re-ensure: the boot pass skips, the job starts at the next tick once the old run has left | yesterday's `disposedRunLateReleasePin` construction re-cut: `RemoveJob` while the run lingers in a blind step; re-`EnsureJob(RunOnStart)`; the boot pass's `RunOnce` answers `skipped` (no claim: the row keeps the disposed run's stamp); the old run's step ends; its `RunOnce` returns (its release lands — the default); the NEW loop's next tick claims and runs; the ZERO-READ WINDOW OPENS AT THE NEW CLAIM, pinned: the row may lawfully read `0` in the release-to-claim gap (the landed release's zero of an unclaimed row — the pin's reads may fall in it and must not fail on it) and never reads `0` from the claim on while the new run is in flight (a late release zeroing a live run's lease stays closed by the run-scoped compare); the REPLAY beside it: once the new run is in flight, the pin releases with the disposed run's last stamp (`ReleaseJob`, the same instance) and the row keeps the new run's stamp; the new run's renewals advance | M1-a — the boot pass reclaims at once while the old run lingers (two runs on one instance, the probe's second leg); M5 the compare dropped from `ReleaseJob` (the owner alone) — the replayed release zeroes the new run's lease and it aborts at its next beat |
 
 The pins' bounds follow the wait law (`internal/testutil/wait`):
 Quiet the measured time, Multiple stated, the comment naming which
@@ -243,20 +241,19 @@ test, never the shipped SQL.
 
 ## 9. What the facts were silent on: the decisions
 
-DECIDED here: the set on the registry's own mutex, keyed by name
-(§4); the check BEFORE the claim, ATOMIC with the entry (one critical
-section — the check-then-act shape refused by the letter), the skip
-writing nothing (§4); the span the whole `RunOnce`, the deferred drain
-on every return path (§4); SKIP, not wait, for the disposed-run
-re-ensure (§6); the arm kept, its lawful case the same-registry
-self-heal, the restart ruled the expiry's (§5); the two comment lines
-corrected to the cured truth (§5); yesterday's disposed-run scenario
-re-cut in the delta while the run-scoped compare stays in the code
-(§6); the UI review owed in the cheap form (§7); the delta one
-MODIFIED requirement (scenario spans only) + one ADDED requirement
-(the in-flight law) — the ADDED requirement is the OpenSpec-native
-home for a new law; stuffing claim-admission scenarios under the
-release requirement's letter would misfile them.
+DECIDED here: the set on the registry's own mutex, keyed by name (§4); the
+check BEFORE the claim, ATOMIC with the entry (one critical section — the
+check-then-act shape refused by the letter), the skip writing nothing (§4);
+the span the whole `RunOnce`, the deferred drain on every return path (§4);
+SKIP, not wait, for the disposed-run re-ensure (§6); the arm kept, its lawful
+case the same-registry self-heal, the restart ruled the expiry's (§5); the two
+comment lines corrected to the cured truth (§5); yesterday's disposed-run
+scenario re-cut in the delta while the run-scoped compare stays in the code,
+its red kept by the replay (§6); the UI review owed in the cheap form (§7);
+the delta one MODIFIED requirement (scenario spans only) + one ADDED
+requirement (the in-flight law) — the ADDED requirement is the OpenSpec-native
+home for a new law; stuffing claim-admission scenarios under the release
+requirement's letter would misfile them.
 
 LEFT TO THE IMPLEMENTER (mechanics, checked in the code review): the
 test names (the probe's shapes are the starting points); whether the

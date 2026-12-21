@@ -1,6 +1,6 @@
 # Proposal: fix-job-owner-arm-same-instance
 
-<change type="fix-job-owner-arm-same-instance" scope="server-ops, internal/ops">One defect of one arm — the jobs registry's claim predicate (`(*db.DB).ClaimJob`, `internal/db/jobs.go`: `OR jobs.owner = excluded.owner`) lets a registry re-claim its own LIVE lease, so a second concurrent `RunOnce` of the same job on ONE instance runs beside the first (the remote import's loop tick beside its direct goroutine's run; a disposed run beside its re-ensured loop) — reproduced by probe on both dialects (two runs in flight, the row's runs counter at 2, twice the imported rows, one import state torn by interleaved writes); cured by a registry-local in-flight set (`RunOnce` answers `skipped`, no claim at all, while a name is running in THIS registry), the owner arm KEPT for its lawful case (the registry's own ended run whose release did not land — the self-heal at once, not TTL + margin later), the false "the loop only re-claims after a crash" comments corrected in both enqueue routes, the disposed-run re-ensure ruled SKIP (the job starts at the next tick once the old run has left — a delay of at most one step on top of the loop's own cadence), yesterday's disposed-run scenario rewritten to the cured ordering, every acceptance pinned by behaviour with ITS named mutants on both dialects where the claim runs</change>
+<change type="fix-job-owner-arm-same-instance" scope="server-ops, internal/ops">One defect of one arm — the jobs registry's claim predicate (`(*db.DB).ClaimJob`, `internal/db/jobs.go`: `OR jobs.owner = excluded.owner`) lets a registry re-claim its own LIVE lease, so a second concurrent `RunOnce` of the same job on ONE instance runs beside the first (the remote import's loop tick beside its direct goroutine's run; a disposed run beside its re-ensured loop) — reproduced by probe on both dialects (two runs in flight, the row's runs counter at 2, twice the imported rows, one import state torn by interleaved writes); cured by a registry-local in-flight set (`RunOnce` answers `skipped`, no claim at all, while a name is running in THIS registry), the owner arm KEPT for its lawful case (the registry's own ended run whose release did not land — the self-heal at once, not TTL + margin later), the false "the loop only re-claims after a crash" comments corrected in both enqueue routes, the disposed-run re-ensure ruled SKIP (the job starts at the next tick once the old run has left — a delay of at most one step plus the old run's bounded release on top of the loop's own cadence), yesterday's disposed-run scenario rewritten to the cured ordering, every acceptance pinned by behaviour with ITS named mutants on both dialects where the claim runs</change>
 
 ## Why
 
@@ -93,7 +93,8 @@ on main; logs `~/.tmp-ci/job-owner-arm-logs/01-` and `02-`):
    precedent). The re-ensured job's boot pass answers skipped while
    the disposed run's `RunOnce` is still in flight; the job starts at
    the loop's next tick once the old run has left — a delay of at most
-   the old run's remaining step on top of the loop's own cadence.
+   the old run's remaining step plus its bounded release (up to
+   `jobReleaseTimeout`) on top of the loop's own cadence.
 5. **The delta** (`openspec/changes/…/specs/server-ops/spec.md`): one
    MODIFIED requirement (scenario-level spans only — the release
    requirement's disposed-run scenario rewritten to the cured
@@ -120,10 +121,12 @@ on main; logs `~/.tmp-ci/job-owner-arm-logs/01-` and `02-`):
 - **The screen**: no pixel moves; a reader sees the DEFECT'S own
   disappearance — one run where two appeared (the import's status
   coherent, one `job.run` audit row and one `job.finished` event per
-  import, the row's `runs` counter advancing once). Under A18 the
-  server's data moves a cell, so the UI review is owed in the CHEAP
-  form (an evidence pair read from the rig or the pins' logs), never a
-  server-building review (§7 of the design).
+  import, the row's `runs` counter advancing once). Under A18 (the
+  screen decides) and Opus's ruling no screen renders the cell (the
+  import status is an API cell: no `web/src` surface names it), so the
+  UI review is NOT owed: the code review alone, the logged pair its
+  record (§7 of the design; the second review's finding, the master's
+  ruling).
 - **No migration** (hard rule 4): the set is in-memory; the schema,
   the claim's SQL, `ReleaseJob`, the heartbeat and the release bound
   are byte-identical.

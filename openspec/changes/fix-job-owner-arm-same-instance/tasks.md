@@ -65,10 +65,14 @@ the cure, and each mutant red under the cure)
   written); the old run's step ends, its `RunOnce` returns; the new
   loop's NEXT tick claims and runs; the zero-read window OPENS at the
   new claim — the row may lawfully read `0` in the release-to-claim
-  gap (the landed release's zero of an unclaimed row; the pin observes
-  it) and never reads `0` from the claim on while the new run is in
-  flight; the new run's renewals advance. Mutant: M1-a (the boot
-  pass reclaims at once while the old run lingers).
+  gap (the landed release's zero of an unclaimed row; the pin's reads
+  may fall in it and must not fail on it) and never reads `0` from the claim on while the new run is in
+  flight; the new run's renewals advance; the REPLAY: once the new run
+  is in flight, the pin releases with the disposed run's last stamp
+  (`ReleaseJob`, the same instance) — the row keeps the new run's stamp.
+  Mutants: M1-a (the boot pass reclaims at once while the old run
+  lingers); M5 (the compare dropped from `ReleaseJob` — the replayed
+  release zeroes the new lease, the new run aborts).
 - [ ] 2.6 The probe file is REMOVED at the landing (its shapes live
   in the pins; the spec lane's evidence stays in the logs).
 
