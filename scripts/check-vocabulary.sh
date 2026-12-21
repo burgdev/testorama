@@ -39,6 +39,7 @@ ALLOW=(
   'cmd/devtool/common.go|// "launch".|the devtool file-header law statement names what it bans (landed 49239b10 without an entry — PRE-EXISTING failing flagged by the fix-report-overview retro lane; the AGENTS.md law-line class)'
   'web/tests/journey/parity-capture.mjs|chromium.launch|Playwright API call — the one legitimate code use (add-review-hygiene task 4)'
   'web/tests/journey/defects-surfaces-capture.mjs|chromium.launch|Playwright API call — the fix-defects-surfaces evidence capture (the popup open at both rail tiers + the filter in use; the parity-capture class)'
+  'web/tests/journey/viewer-cookie-capture.mjs|chromium.launch|Playwright API call — the report viewer session cookie evidence capture (fix-report-viewer-session-cookie: the refused-session state and the loop before it, both sides by one recipe)'
   'web/.lane-capture.mjs|chromium.launch|Playwright API call — the run-totals lane capture harness (b107a42, committed without an entry; flagged to the orchestrator — the parity-capture class)'
   'web/.lane-zoom.mjs|chromium.launch|Playwright API call — the run-totals lane zoom harness (b107a42, same class)'
   'web/.lane-sweep.mjs|chromium.launch|Playwright API call — the run-totals lane sweep harness (b107a42, same class)'

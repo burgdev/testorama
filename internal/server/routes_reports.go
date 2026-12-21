@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/reports"
 	"github.com/burgdev/testorama/web"
@@ -172,13 +173,21 @@ type viewerAuthState struct {
 }
 
 // viewerAuthenticate is the enforcement point for the /testruns/{id}/report
-// tree's AUTH DEMAND (the middleware delegates non-API paths here). It resolves
-// the principal with the middleware's own rules — none-mode anonymous admin,
-// admin-token constant-time digest, login session, key-store principal — and
-// refuses 401/400 with no dependency on the request's run id. The
-// project-dependent gates (org, isolation, scope) live in viewerProjectGate;
-// run visibility below both. Callers must re-parent their request with the
-// context viewerProjectGate returns (the principal rides it).
+// tree's AUTH DEMAND (the middleware delegates non-API paths here). It
+// resolves the principal through the ONE SHARED RESOLVER
+// (auth.ResolveCredential — the same function the auth middleware's
+// resolvePrincipal calls; openspec fix-report-viewer-session-cookie,
+// design §2) and refuses 401/400 with no dependency on the request's
+// run id. The viewer's recorded deviation stays: it rides NO OIDC
+// resource-server lane (the mcp capability's line — the report viewer
+// takes no OIDC bearers), so a header token resolves against the
+// admin digest, the session store and the key store only. The cookie
+// lane is the P0's fix: a browser with a live __Host-session cookie
+// and no header token authenticates on this tree exactly like /api/v1.
+// The project-dependent gates (org, isolation, scope) live in
+// viewerProjectGate; run visibility below both. Callers must re-parent
+// their request with the context viewerProjectGate returns (the
+// principal rides it).
 func (s *Server) viewerAuthenticate(w http.ResponseWriter, r *http.Request) (*viewerAuthState, bool) {
 	if s.authmw == nil || s.authmw.Mode() == auth.ModeNone {
 		// loopback/dev none mode (the bind guard refuses non-loopback):
@@ -194,61 +203,93 @@ func (s *Server) viewerAuthenticate(w http.ResponseWriter, r *http.Request) (*vi
 		})
 		return nil, false
 	}
-	token := auth.TokenFromRequest(r)
-	if token == "" {
-		// single-admin's optional anonymous read (spec 08 auth modes) —
-		// GET only, never a write surface anyway.
-		if s.authmw.Mode() == auth.ModeSingleAdmin && s.cfg.AnonymousRead && r.Method == http.MethodGet {
+	res := auth.ResolveCredential(r, auth.ResolveConfig{
+		// the middleware's own wiring, minus the OIDC lane (the recorded
+		// deviation above); the session cookie is the __Host-session
+		// default (the server wires the middleware with the same name).
+		AdminHash: s.authmw.AdminDigest(),
+		Sessions:  s.sessions,
+		Store:     s.keys,
+	})
+	if res.Principal != nil {
+		switch res.Lane {
+		case auth.LaneHeaderAdmin:
+			// Admin principal (all scopes, all projects): compare against
+			// the middleware's resolved digest — env-token and
+			// first-boot-minted modes both land there, the settings row
+			// alone would miss env tokens. The operator leg: principal
+			// nil, org-stamped through the project chain.
 			return &viewerAuthState{}, true
-		}
-		w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
-		s.writeJSON(w, http.StatusUnauthorized, map[string]any{
-			"status": 401, "error": "unauthorized", "message": "missing API key",
-			"guidance": "send Authorization: Bearer tor_… or X-Testorama-Key: tor_…",
-		})
-		return nil, false
-	}
-	// Admin principal (all scopes, all projects): compare against the
-	// middleware's resolved digest — env-token and first-boot-minted modes
-	// both land there, the settings row alone would miss env tokens.
-	if digest := s.authmw.AdminDigest(); len(digest) > 0 &&
-		auth.ConstantTimeEqual(auth.DigestToken(token), digest) {
-		return &viewerAuthState{}, true
-	}
-	// Login sessions (add-user-management): the session lane resolves
-	// BEFORE the key lane (the middleware's resolution order); the
-	// project-dependent gates (isolation, org, scope) ride
-	// viewerProjectGate after the run lookup. The standing-filter
-	// boundary applies at the entry handlers (viewerRunVisible) —
-	// session principals carry boundaries, keys and PATs (key
-	// principals) resolve the minter's.
-	if s.sessions != nil {
-		if p := s.sessions.Authenticate(r.Context(), token); p != nil {
-			return &viewerAuthState{principal: p}, true
-		}
-	}
-	if s.keys != nil {
-		if rec := s.keys.AuthenticateContext(r.Context(), token); rec != nil {
-			set, err := auth.ParseScopeSet(rec.Scopes)
-			if err != nil {
-				s.writeJSON(w, http.StatusUnauthorized, map[string]any{
-					"status": 401, "error": "unauthorized", "message": "invalid API key"})
-				return nil, false
-			}
+		case auth.LaneKey:
 			// ORG-BOUND (fix round): the key principal carries its org
 			// (api_keys.org_id) — the org gate in viewerProjectGate and
 			// every downstream org predicate read the REAL tenant, never "".
-			p := &auth.Principal{Kind: auth.KindKey, ID: rec.ID, Name: rec.Name,
-				OrgID: rec.OrgID, Scopes: set, Projects: rec.Projects, KeyID: rec.ID}
-			return &viewerAuthState{principal: p, keyLane: true}, true
+			// keyLane picks the 403 wording (the key path names the key's
+			// own scopes; the session path names the per-project role).
+			return &viewerAuthState{principal: res.Principal, keyLane: true}, true
+		default:
+			// LaneSessionBearer and LaneCookieSession — the human lanes.
+			// Login sessions (add-user-management) resolve BEFORE the key
+			// lane (the middleware's resolution order); the cookie lane is
+			// the P0's fix — a session principal via the browser cookie,
+			// copied and marked ViaCookie by the shared resolver, riding
+			// the SAME project gates as the bearer shape. The
+			// standing-filter boundary applies at the entry handlers
+			// (viewerRunVisible) — session principals carry boundaries,
+			// keys and PATs (key principals) resolve the minter's.
+			return &viewerAuthState{principal: res.Principal}, true
 		}
 	}
-	w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
-	s.writeJSON(w, http.StatusUnauthorized, map[string]any{
-		"status": 401, "error": "unauthorized", "message": "missing API key",
-		"guidance": "send Authorization: Bearer tor_… or X-Testorama-Key: tor_…",
-	})
-	return nil, false
+	// Refusals: every 401 the auth demand answers carries a fresh
+	// correlation id (the same id shape the 5xx writer mints) and an
+	// audit row with that id (fix-report-viewer-session-cookie design
+	// §3), so support can join a reader's report to the refusal; the
+	// SPA quotes the id whole on the refused-session state.
+	refuse := func(ctx context.Context, reason string) (*viewerAuthState, bool) {
+		corr := ids.New()[:12]
+		s.audit.Record(ctx, auth.AuditEntry{
+			Actor: "anonymous", Action: auth.AuditViewerAuthRefuse,
+			Target:   r.Method + " " + r.URL.Path, // query stripped, the deny-row law
+			After:    map[string]any{"reason": reason, "correlation_id": corr},
+			SourceIP: auth.SourceIP(r.RemoteAddr),
+		})
+		w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
+		s.writeJSON(w, http.StatusUnauthorized, map[string]any{
+			"status": 401, "error": "unauthorized", "message": "missing API key",
+			"guidance":       "send Authorization: Bearer tor_… or X-Testorama-Key: tor_…",
+			"correlation_id": corr,
+		})
+		return nil, false
+	}
+	switch res.Failure {
+	case auth.FailureInvalidKey:
+		// A key record whose scopes do not parse: broken, not absent.
+		corr := ids.New()[:12]
+		s.audit.Record(r.Context(), auth.AuditEntry{
+			Actor: "anonymous", Action: auth.AuditViewerAuthRefuse,
+			Target:   r.Method + " " + r.URL.Path,
+			After:    map[string]any{"reason": "invalid-key", "correlation_id": corr},
+			SourceIP: auth.SourceIP(r.RemoteAddr),
+		})
+		s.writeJSON(w, http.StatusUnauthorized, map[string]any{
+			"status": 401, "error": "unauthorized", "message": "invalid API key",
+			"correlation_id": corr})
+		return nil, false
+	case auth.FailureInvalidToken:
+		// A header token that resolved in no lane: the viewer's own
+		// refusal envelope (no OIDC lane here to challenge from).
+		return refuse(r.Context(), "invalid-token")
+	}
+	// FailureNoCredential — no header token, and no cookie that
+	// resolved (absent, junk-shaped, expired or revoked: a dead cookie
+	// is indistinguishable from none, never a fall-through to another
+	// lane). The single-admin mode's optional anonymous read (spec 08
+	// auth modes) answers first — GET only, never a write surface
+	// anyway.
+	if s.authmw.Mode() == auth.ModeSingleAdmin && s.cfg.AnonymousRead && r.Method == http.MethodGet {
+		return &viewerAuthState{}, true
+	}
+	return refuse(r.Context(), "no-credential")
 }
 
 // viewerProjectGate is the viewer tree's PROJECT-dependent phase (the

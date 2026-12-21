@@ -16,12 +16,17 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: string
   readonly guidance?: string
+  /** the refusal's correlation id, whole as the server sent it (the
+   *  viewer mounts' 401s carry one; the 5xx writer's shape) — quoted
+   *  on the refused-session state, never invented */
+  readonly correlationId?: string
 
-  constructor(status: number, code: string, message: string, guidance?: string) {
+  constructor(status: number, code: string, message: string, guidance?: string, correlationId?: string) {
     super(message)
     this.status = status
     this.code = code
     this.guidance = guidance
+    this.correlationId = correlationId
   }
 }
 
@@ -146,13 +151,22 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
       /* non-JSON error body */
     }
     if (resp.status === 401) {
-      window.dispatchEvent(new CustomEvent('tor:unauthorized'))
+      // The loop guard's seam (openspec fix-report-viewer-session-cookie):
+      // the event carries the REFUSAL's own correlation id, whole as the
+      // body sent it, so the refused-session state quotes the 401's id —
+      // never one the SPA invents. detail stays optional: every other
+      // 401 (no id in the body) dispatches the same event shape as
+      // before.
+      window.dispatchEvent(new CustomEvent('tor:unauthorized', {
+        detail: body?.correlation_id !== undefined ? { correlationId: body.correlation_id } : undefined,
+      }))
     }
     throw new ApiError(
       resp.status,
       body?.error ?? `http-${resp.status}`,
       body?.message ?? `Request failed with status ${resp.status}`,
       body?.guidance,
+      body?.correlation_id,
     )
   }
   // 204 No Content (delete lanes, finish): an empty body is a SUCCESS —
@@ -173,8 +187,12 @@ export async function apiBlob(path: string, opts: ApiOptions = {}): Promise<Blob
     } catch {
       /* non-JSON error body */
     }
-    if (resp.status === 401) window.dispatchEvent(new CustomEvent('tor:unauthorized'))
-    throw new ApiError(resp.status, body?.error ?? `http-${resp.status}`, body?.message ?? 'download failed')
+    if (resp.status === 401) {
+      window.dispatchEvent(new CustomEvent('tor:unauthorized', {
+        detail: body?.correlation_id !== undefined ? { correlationId: body.correlation_id } : undefined,
+      }))
+    }
+    throw new ApiError(resp.status, body?.error ?? `http-${resp.status}`, body?.message ?? 'download failed', body?.guidance, body?.correlation_id)
   }
   return resp.blob()
 }

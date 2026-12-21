@@ -391,85 +391,68 @@ func (m *Middleware) resolvePrincipal(w http.ResponseWriter, r *http.Request, ro
 			"send the key as Authorization: Bearer tor_… or X-Testorama-Key instead (param "+name+")")
 		return nil
 	}
-	token := TokenFromRequest(r)
-	if token == "" {
-		// Browser cookie lane (add-security-gates 8.8): a header-less
-		// request may carry the __Host-session cookie. It resolves through
-		// the SESSION store only — a cookie is never an API key, so a
-		// tossed or stale cookie holding a PAT-shaped value cannot ride
-		// the key lane. The principal is marked ViaCookie for the origin
-		// gate above. The token-shape pre-filter lives in the cookie seam
-		// (SessionCookieToken), keeping junk values off the hash lookup.
-		if m.cfg.Sessions != nil {
-			if ck := sessionCookieToken(r, m.sessionCookieName()); ck != "" {
-				if p := m.cfg.Sessions.Authenticate(r.Context(), ck); p != nil {
-					// NEVER mutate the resolved principal: the user store's
-					// PrincipalFor caches and SHARES one *Principal per user, so
-					// a sticky ViaCookie would leak between lanes — the deadly
-					// direction is a BEARER request caching ViaCookie=false and
-					// the next COOKIE write inheriting it, silently bypassing
-					// this gate. The flag is per-REQUEST: copy, mark, return.
-					cp := *p
-					cp.ViaCookie = true
-					return &cp
-				}
-			}
+	// ONE SHARED RESOLVER (openspec fix-report-viewer-session-cookie,
+	// design §2): the lane order, the header-wins rule and the cookie
+	// lane's copy-and-mark invariant live in ResolveCredential — this
+	// middleware and the report viewer call the same function, so the
+	// two paths cannot drift apart again. Policy stays here: the
+	// per-IP cap (above), the origin gate on cookie-authenticated
+	// writes (Wrap), org resolution, the per-key caps and every
+	// refusal's own shape and wording below.
+	res := ResolveCredential(r, m.resolveConfig())
+	if res.Principal != nil {
+		return res.Principal
+	}
+	switch res.Failure {
+	case FailureInvalidKey:
+		m.log.Error("auth: key carries invalid scopes; refusing", "key", res.FailedKeyID, "err", res.FailedKeyErr)
+		writeAuthErr(w, http.StatusUnauthorized, "unauthorized", "invalid API key", "")
+		return nil
+	case FailureInvalidToken:
+		// A header token that resolved in no lane. The OIDC lane is the
+		// middleware's to ride: failure is an INVALID TOKEN (RFC 6750):
+		// the challenge names the error so MCP clients and curl users see
+		// why, while the body stays this middleware's JSON envelope. The
+		// detail (which check failed) is server-side only — the log,
+		// never the 401. Without the lane (nil OIDCBearer) the refusal
+		// keeps its pre-resolver shape — the plain missing-key 401, no
+		// challenge header — exactly as before the shared resolver.
+		if m.cfg.OIDCBearer != nil {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="testorama", error="invalid_token", error_description=`+
+				strconv.Quote("the bearer token is not valid for this server (unknown credential, wrong issuer/audience, bad signature or expiry)"))
+			writeAuthErr(w, http.StatusUnauthorized, "unauthorized", "invalid bearer token",
+				"send a valid Authorization: Bearer credential — a Testorama key/PAT/session token, or an access token from the configured OIDC issuer")
+			return nil
 		}
-		// single-admin's optional anonymous read (spec 08 auth modes).
-		if m.cfg.Mode == ModeSingleAdmin && m.cfg.AnonymousRead && !isWriteMethod(r.Method) {
-			return &Principal{Kind: KindAnonymous, ID: "anonymous", Name: "anonymous",
-				Scopes: mustScopes("read:*"), Projects: nil}
-		}
-		w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
-		writeAuthErr(w, http.StatusUnauthorized, "unauthorized",
-			"missing API key", "send Authorization: Bearer tor_… or X-Testorama-Key: tor_…")
+		writeAuthErr(w, http.StatusUnauthorized, "unauthorized", "missing API key",
+			"send Authorization: Bearer tor_… or X-Testorama-Key: tor_…")
 		return nil
 	}
-	// Admin token first (constant-time digest compare, spec 08 brute-force row).
-	if len(m.cfg.AdminHash) > 0 && ConstantTimeEqual(DigestToken(token), m.cfg.AdminHash) {
-		return adminPrincipal(KindAdmin)
+	// FailureNoCredential — no header token, and no cookie that
+	// resolved (absent, junk, expired or revoked): a dead cookie is
+	// never a fall-through to another lane. The single-admin mode's
+	// optional anonymous read (spec 08 auth modes) answers first.
+	if m.cfg.Mode == ModeSingleAdmin && m.cfg.AnonymousRead && !isWriteMethod(r.Method) {
+		return &Principal{Kind: KindAnonymous, ID: "anonymous", Name: "anonymous",
+			Scopes: mustScopes("read:*"), Projects: nil}
 	}
-	// Login sessions before API keys (add-user-management): the human
-	// lane - same bearer carrier, hashed like keys, resolved to the
-	// user's per-project principal. Unknown here falls through to keys.
-	if m.cfg.Sessions != nil {
-		if p := m.cfg.Sessions.Authenticate(r.Context(), token); p != nil {
-			return p
-		}
-	}
-	if m.cfg.Store != nil {
-		if rec := m.cfg.Store.AuthenticateContext(r.Context(), token); rec != nil {
-			set, err := ParseScopeSet(rec.Scopes)
-			if err != nil {
-				m.log.Error("auth: key carries invalid scopes; refusing", "key", rec.ID, "err", err.Error())
-				writeAuthErr(w, http.StatusUnauthorized, "unauthorized", "invalid API key", "")
-				return nil
-			}
-			return &Principal{
-				Kind: KindKey, ID: rec.ID, Name: rec.Name, OrgID: rec.OrgID, Scopes: set,
-				Projects: rec.Projects, PinnedVersion: rec.PinnedVersion, KeyID: rec.ID,
-			}
-		}
-	}
-	// OIDC resource-server lane (add-mcp-remote slice 2): a foreign
-	// bearer validates against the operator-configured issuer — the
-	// ONLY remaining lane. Failure is an INVALID TOKEN (RFC 6750): the
-	// challenge names the error so MCP clients and curl users see why,
-	// while the body stays this middleware's JSON envelope. The detail
-	// (which check failed) is server-side only — the log, never the 401.
-	if m.cfg.OIDCBearer != nil {
-		if p := m.cfg.OIDCBearer.Authenticate(r.Context(), token); p != nil {
-			return p
-		}
-		w.Header().Set("WWW-Authenticate", `Bearer realm="testorama", error="invalid_token", error_description=`+
-			strconv.Quote("the bearer token is not valid for this server (unknown credential, wrong issuer/audience, bad signature or expiry)"))
-		writeAuthErr(w, http.StatusUnauthorized, "unauthorized", "invalid bearer token",
-			"send a valid Authorization: Bearer credential — a Testorama key/PAT/session token, or an access token from the configured OIDC issuer")
-		return nil
-	}
-	writeAuthErr(w, http.StatusUnauthorized, "unauthorized", "missing API key",
-		"send Authorization: Bearer tor_… or X-Testorama-Key: tor_…")
+	w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
+	writeAuthErr(w, http.StatusUnauthorized, "unauthorized",
+		"missing API key", "send Authorization: Bearer tor_… or X-Testorama-Key: tor_…")
 	return nil
+}
+
+// resolveConfig builds the shared resolver's inputs from the
+// middleware's own wiring (the OIDC resource-server lane rides HERE —
+// the one caller that arms it; the viewer keeps its recorded deviation).
+func (m *Middleware) resolveConfig() ResolveConfig {
+	return ResolveConfig{
+		AdminHash:     m.cfg.AdminHash,
+		Sessions:      m.cfg.Sessions,
+		Store:         m.cfg.Store,
+		OIDCBearer:    m.cfg.OIDCBearer,
+		SessionCookie: m.cfg.SessionCookie,
+	}
 }
 
 // resolveProjectOrg runs the configured project-chain resolver (nil
@@ -711,15 +694,6 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 }
 
 func (m *Middleware) Mode() string { return m.cfg.Mode }
-
-// sessionCookieName resolves the cookie-lane name (default the
-// __Host-session constant).
-func (m *Middleware) sessionCookieName() string {
-	if m.cfg.SessionCookie != "" {
-		return m.cfg.SessionCookie
-	}
-	return HostSessionCookie
-}
 
 // cookieOriginAllowed is the strict Origin check for cookie lanes: the
 // Origin header MUST be present and exactly match the serving host

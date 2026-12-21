@@ -35,6 +35,7 @@ import { useAuthStore } from '@/stores/auth'
 import { errorText } from '@/lib/errorText'
 import { api, storeKey } from '@/api/client'
 import { ssoStatus } from '@/lib/ssoDoor'
+import { markSsoReturnLanded } from '@/lib/refusedSession'
 import { apiBase } from '@/lib/runtimeEnv'
 import type { LoginResponse } from '@/api/types'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -121,6 +122,19 @@ async function claimSso() {
 }
 
 onMounted(async () => {
+  // THE LOOP GUARD'S FLAG (openspec fix-report-viewer-session-cookie,
+  // design §4): THIS page load arrived through the provider's return
+  // (?sso=ok), so its budget of one automatic SSO redirect is SPENT —
+  // the pre-return document spent it. Marked FIRST, before the auth
+  // probe below: a LIVE session finishes the login view without ever
+  // reaching claimSso (the early exit below), and the flag must be set
+  // either way — the landing is the signal, not the claim. A later 401
+  // in this document then never performs a second automatic pass: the
+  // shell shows the refused-session state (or the honest door when the
+  // session is dead), never the loop.
+  if (typeof route.query.sso === 'string' && route.query.sso === 'ok') {
+    markSsoReturnLanded()
+  }
   await auth.load()
   if (auth.status === 'user') {
     finish()

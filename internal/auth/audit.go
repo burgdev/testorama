@@ -40,6 +40,13 @@ const (
 	// the principal's actor string and the org plane in effect.
 	AuditAuthzDeny = "authz.deny"
 
+	// AuditViewerAuthRefuse (fix-report-viewer-session-cookie design
+	// §3): every 401 the report viewer's auth demand answers — no
+	// credential, a dead cookie, an unknown token — lands one row with
+	// the refusal's fresh correlation id (the same id the 401 body
+	// carries, so support can join a reader's report to the refusal).
+	// The target is method+path, query stripped, the deny-row law.
+	AuditViewerAuthRefuse = "viewer.auth.refuse"
 	// The declared-projects application's own rows (add-projects-as-config
 	// design §6): the update and the refusal name the declaration; a
 	// declared create and a declared move reuse the standing actions

@@ -852,6 +852,10 @@ export interface ApiErrorBody {
   error: string
   message: string
   guidance?: string
+  /** the refusal's correlation id (the viewer mounts' 401s, the 5xx
+   *  writer): quoted whole on the refused-session state, never
+   *  re-cast or invented (openspec fix-report-viewer-session-cookie) */
+  correlation_id?: string
 }
 
 /** SSE frames (spec 05): canonical events carry {type, project?, testrun?, …payload}. */
