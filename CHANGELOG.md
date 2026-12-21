@@ -10,11 +10,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Per-surface changelogs (API, CLI, plugin, web) live in changelogs/ and on the docs site.
 
+## [0.1.0-alpha.4] - 2026-12-21
+
+> Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.4, images tagged v0.1.0-alpha.4
+
+> Notes for this pre-release: every failed load now reads by its failure kind: a server error names its correlation id and no longer blames the API key, and the login door says in one sentence why single sign-on was refused. A sign-in redirect keeps the page you asked for. A freshly minted key shows its prefix in the token list. Background jobs: a job's lease can no longer be born expired on a cold database pool, and a removed job is handed over at once instead of at its lease's expiry. Single sign-on state and the hosted MCP endpoint's sessions live in the database now (two tables added by the migrations 00063 and 00064; nothing to configure): at two or more replicas neither needs session affinity any more. Postponed to the next pre-release: linking a project to its Git repository, projects declared in a configuration file, and a Helm chart.
+
+#### 🚀 Features
+- Keep the hosted MCP sessions in the database so replicas share them ([#56](https://github.com/burgdev/testorama/pull/56))
+- Move the single sign-on state into the database with the verifier sealed ([#47](https://github.com/burgdev/testorama/pull/47))
+
+#### 🐛 Fixes
+- Measure a job's lease from its write and release it once the job is removed ([#65](https://github.com/burgdev/testorama/pull/65))
+- Keep the page the reader asked for when a sign-in redirect fires before navigation settles ([#61](https://github.com/burgdev/testorama/pull/61))
+- Say "server error" with its correlation id on every error state, and word the single sign-on refusal honestly ([#55](https://github.com/burgdev/testorama/pull/55))
+- Give the docs' Copy buttons a 44-pixel hit area and check it on every docs build ([#57](https://github.com/burgdev/testorama/pull/57))
+- Answer a minted key with its prefix ([#54](https://github.com/burgdev/testorama/pull/54))
+- Keep the docs from scrolling sideways on a phone ([#50](https://github.com/burgdev/testorama/pull/50))
+- Keep the required-group gate on when only the role map is malformed ([#46](https://github.com/burgdev/testorama/pull/46))
+
+#### 📝 Documentation
+- Capture the docs screenshots in CI on every web change and keep their freshness honest ([#49](https://github.com/burgdev/testorama/pull/49))
+
+#### 🧰 Tooling
+- Publish the release notes from outside the checkout and let goreleaser read them ([#44](https://github.com/burgdev/testorama/pull/44))
+
+#### 🌀 Others
+- Make two pace-dependent stream tests wait on their own events and tighten the hit-area check ([#63](https://github.com/burgdev/testorama/pull/63))
+- Pin the detached session writes against the request's context and cure two time-dependent tests ([#60](https://github.com/burgdev/testorama/pull/60))
+
+[0.1.0-alpha.4]: https://github.com/burgdev/testorama/compare/v0.1.0-alpha.3..v0.1.0-alpha.4
+
 ## [0.1.0-alpha.3] - 2026-12-19
 
 > Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.3, images tagged v0.1.0-alpha.3
-
-> Notes for this pre-release: the top-level `token` of a minted key's answer is deprecated in favour of `data.token` (removal no earlier than the first cut on or after 2027-02-15). The client image is `ghcr.io/burgdev/testorama-client`. Single sign-on provisioning is opt-in; accounts that existed before the role map was turned on follow it only with `TESTORAMA_OIDC_TAKEOVER_EXISTING=true`; live sessions and personal access tokens are not cut by `TESTORAMA_OIDC_REQUIRE_CLAIM`, and a role is removed only while the identity provider still sends the claim (a user left with no role sends none with the documented Zitadel action). Postponed: the server-error copy on the error states other than the project lists; the login page's sentence for single sign-on; linking a project to a Git repository, projects as configuration, and a Helm chart or Kustomize base.
 
 #### 🚀 Features
 - Create accounts at first single sign-on with the org role from the identity provider's groups ([#40](https://github.com/burgdev/testorama/pull/40))
