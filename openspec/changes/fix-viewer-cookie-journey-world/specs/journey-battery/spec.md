@@ -56,8 +56,8 @@ own recipe is a red there: the world is that recipe's to state.
   `.journey-viewer/world.json`
 - **THEN** each cell skips with the reason "this journey needs the
   viewer-cookie recipe's world (a logged-in server and the loopback
-  identity provider): run just journey-viewer-cookie first", the gate
-  reports three skips and exits 0, and no cell throws; with the skip
+  identity provider): run just journey-viewer-cookie first (…)", the
+  gate reports three skips and exits 0, and no cell throws; with the skip
   removed, the three cells fail on the missing world file (ENOENT):
   that mutant reds
 
