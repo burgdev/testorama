@@ -26,22 +26,17 @@
  * attachment by hash with the cookie alone — 200 every time. With the
  * viewer's cookie lane removed (the owner's 401), every mount leg
  * answers 401 and the cell reds.
+ *
+ * WITHOUT THE WORLD (the seeded journey gate, which has no such server)
+ * each cell SKIPS, naming the world and the recipe (viewerCookieWorld.ts,
+ * the settings-detection-policy-plugins precedent); the cells run under
+ * `just journey-viewer-cookie` (ci.yaml's tier-3 tail, every push to main).
  */
 import { test, expect, appReady } from './helpers'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { viewerCookieWorld } from './viewerCookieWorld'
 import type { Page } from '@playwright/test'
 
 const PASSWORD_USER = { login: 'cookie.browser', password: 'correct-horse-1' }
-
-/** the world the recipe stated: the run, the attachment hash, a result */
-function world(): { run: string; hash: string; result: string } {
-  const facts = JSON.parse(
-    readFileSync(join(process.cwd(), '..', '.journey-viewer', 'world.json'), 'utf8'),
-  ) as { run: string; hash: string; result: string }
-  expect(facts.run, 'the recipe must have seeded the world (viewer-cookie-recipe.sh serve)').toBeTruthy()
-  return facts
-}
 
 /** log in through the SPA's real password form (the local hatch: the
  *  plain door would redirect into OIDC — the password lane needs the
@@ -103,8 +98,8 @@ function cleanWithTheDoorsOwnAnswers(page: import('@playwright/test').Page, fetc
 }
 
 test('password login → every mount answers 200 with only the cookie', async ({ page, fetchFailures }) => {
+  const { run, hash, result } = viewerCookieWorld()
   await passwordLogin(page)
-  const { run, hash, result } = world()
   for (const leg of mountLegs(run, hash, result)) {
     const resp = await page.request.get(leg.path)
     expect(resp.status(), `${leg.name}: the cookie alone must read the mount (the P0's red: 401)`).toBe(200)
@@ -118,8 +113,8 @@ test('password login → every mount answers 200 with only the cookie', async ({
 })
 
 test('OIDC login through the loopback IdP → every mount answers 200 with only the cookie', async ({ page, fetchFailures }) => {
+  const { run, hash, result } = viewerCookieWorld()
   await oidcLogin(page)
-  const { run, hash, result } = world()
   for (const leg of mountLegs(run, hash, result)) {
     const resp = await page.request.get(leg.path)
     expect(resp.status(), `${leg.name}: the cookie alone must read the mount`).toBe(200)

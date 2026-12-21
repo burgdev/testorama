@@ -37,6 +37,8 @@ examples/demo/tests/python/.ruff_cache/
 
 # journey suite scratch state (just journey — add-test-strategy)
 /.journey/
+# the viewer-cookie cells' own world (just journey-viewer-cookie — fix-viewer-cookie-journey-world)
+/.journey-viewer/
 # the docs capture's kept scratch (just docs screenshots with DOCS_SHOTS_HOME=.docs-shots; add-docs-screenshots-ci)
 /.docs-shots/
 web/tests/journey/.artifacts/

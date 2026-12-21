@@ -2351,6 +2351,45 @@ journey-clean: _journey-stop
     @rm -rf .journey
     @echo "journey: removed .journey/"
 
+# THE VIEWER-COOKIE CELLS' OWN WORLD (openspec fix-viewer-cookie-journey-world):
+# the three cells of the P0 (fix-report-viewer-session-cookie:
+# viewerCookie.e2e.ts, viewerCookieLoop.e2e.ts) need a world the seeded
+# journey gate cannot state — a server in auth=keys mode with the loopback
+# IdP stub as its issuer, two logged-in users, one finished run with an
+# attachment — so under `just journey` they SKIP, naming this recipe
+# (viewerCookieWorld.ts), and run HERE. web/tests/journey/viewer-cookie-
+# recipe.sh owns the world (the stub, the server built from the current
+# tree, the seed, .journey-viewer/world.json); this recipe wraps its three
+# phases — serve, run, stop — in ONE take of the compile slot (A11), stops
+# both servers by their recorded pids on every exit path (the trap), and
+# keeps playwright's exit code: a cell that fails, or skips (the world is
+# the recipe's own), fails the recipe. ci.yaml's tier-3 tail runs it on
+# every push to main, after the seeded journey gate.
+#
+# NO INSTALL, NO WEB BUILD: the recipe runs on the node_modules it finds
+# (the shared-install law; a clone with a symlinked web/node_modules may
+# run it), and the SPA is `_web-build`'s — CI runs it first, locally `just
+# web build` — refused here when absent, never rebuilt. The binary is built
+# with _web-build-steps' own flags, so in CI it relinks from that build's
+# cache. Ports: VIEWER_COOKIE_PORT (9221), VIEWER_COOKIE_IDP_PORT (9222).
+[group('verify')]
+journey-viewer-cookie:
+    bash scripts/compile-slot.sh just _journey-viewer-cookie-steps
+
+# (internal) journey-viewer-cookie's steps, verbatim; take them through
+# journey-viewer-cookie (the compile slot), never directly.
+[group('verify')]
+_journey-viewer-cookie-steps:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -f web/distembed_gen.go ] || { echo "journey-viewer-cookie: web/distembed_gen.go is absent — the SPA is _web-build's (just web build); this recipe never installs or rebuilds it" >&2; exit 2; }
+    go build -trimpath -ldflags="-s -w" -o .journey-viewer/testorama ./cmd/testorama
+    # every exit path stops both servers by their recorded pids (the trap
+    # runs after a failed serve or run too, keeping the exit code)
+    trap 'bash web/tests/journey/viewer-cookie-recipe.sh stop' EXIT
+    bash web/tests/journey/viewer-cookie-recipe.sh serve
+    bash web/tests/journey/viewer-cookie-recipe.sh run
+
 # THE SCALE FAMILY (openspec add-test-strategy, task 5.6; design 7.5,
 # RULINGS R6 and R7; spec journey-battery "The scale family states its
 # precondition"): the 10k proof of web/tests/journey/scale.e2e.ts runs
