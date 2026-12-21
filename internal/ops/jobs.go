@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
@@ -35,6 +36,17 @@ var (
 	jobBusyAttempts = 3
 	jobBusyPause    = 100 * time.Millisecond
 )
+
+// jobReleaseTimeout bounds the lease's release at the end of a run — a
+// context DETACHED from the loop's cancellation (fix-job-lease-lifetime):
+// the write pool's own busy timeout (db.SQLiteBusyTimeout: no wait the
+// pool would itself pay is cut — SQLite gives up at it with an error,
+// which is logged) plus the family's five seconds (the one-shot's
+// advisory unlock, the session store's detached writes), so a hung pool
+// still cannot pin the loop's goroutine. It binds EVERY release — a
+// completed run's as much as a removed one's or a shutdown's. A package
+// var so a test can shrink it.
+var jobReleaseTimeout = db.SQLiteBusyTimeout + 5*time.Second
 
 // Job names (spec 09 registry table).
 const (
@@ -261,10 +273,15 @@ func (r *Registry) EnsureJob(ctx context.Context, j Job) error {
 }
 
 // RemoveJob stops a dynamically ensured job: its loop context is
-// cancelled (aborting an in-flight run — the DB lease expires or is
-// released by RunOnce) and the job leaves the registry, so later RunOnce
-// calls report it unknown. Unknown names and statically registered jobs
-// (pre-Start Register) are a no-op — statics have no per-job cancel.
+// cancelled — aborting an in-flight run (the run's context is the loop's
+// child) — and the job leaves the registry, so later RunOnce calls report
+// it unknown. The aborted run's RunOnce then ATTEMPTS the lease's release
+// under a context of its own (detached from the cancellation, bounded by
+// jobReleaseTimeout): another worker may claim the job at its next tick
+// when it lands; a worker that crashed mid-run, or a release that did not
+// land, is covered by the lease's expiry. Unknown names and statically
+// registered jobs (pre-Start Register) are a no-op — statics have no
+// per-job cancel.
 func (r *Registry) RemoveJob(name string) {
 	r.mu.Lock()
 	cancel, ok := r.dyn[name]
@@ -379,7 +396,7 @@ func (r *Registry) RunOnce(ctx context.Context, name string) (map[string]any, er
 	if !ok {
 		return nil, fmt.Errorf("%w: %q (known: %v)", ErrUnknownJob, name, r.jobNames())
 	}
-	claimed, err := r.d.ClaimJob(ctx, name, r.instance, r.leaseTTL, r.now())
+	leaseUntil, claimed, err := r.d.ClaimJob(ctx, name, r.instance, r.leaseTTL, r.now)
 	if err != nil {
 		return nil, err
 	}
@@ -387,6 +404,11 @@ func (r *Registry) RunOnce(ctx context.Context, name string) (map[string]any, er
 		return map[string]any{"job": name, "outcome": "skipped"}, nil
 	}
 
+	// The stamp this run last wrote: the claim's, then each renewal's —
+	// stored by the heartbeat goroutine, read after wg.Wait() (stable
+	// then) — the value the release compares (ReleaseJob is run-scoped).
+	var lease atomic.Int64
+	lease.Store(leaseUntil)
 	// Heartbeat keeps the lease alive for long runs; a lost lease (stolen
 	// after expiry — a partitioned worker) cancels the run.
 	runCtx, cancel := context.WithCancel(ctx)
@@ -401,10 +423,18 @@ func (r *Registry) RunOnce(ctx context.Context, name string) (map[string]any, er
 			case <-runCtx.Done():
 				return
 			case <-t.C:
-				ok, err := r.d.HeartbeatJob(ctx, name, r.instance, r.leaseTTL, r.now())
+				until, ok, err := r.d.HeartbeatJob(ctx, name, r.instance, r.leaseTTL, r.now)
+				if ok {
+					lease.Store(until)
+				}
 				if err != nil || !ok {
 					if !ok {
-						r.log.Warn("job lease lost — aborting run", "job", name)
+						// The error rides along (fix-job-lease-lifetime): a lost
+						// lease (the row names another, or its stamp is gone — the
+						// write succeeded and matched no row: err nil) and a failed
+						// renewal write (a cancelled context, a lock past the busy
+						// timeout) read apart in the log.
+						r.log.Warn("job lease lost — aborting run", "job", name, "err", err)
 					}
 					cancel()
 					return
@@ -450,7 +480,22 @@ func (r *Registry) RunOnce(ctx context.Context, name string) (map[string]any, er
 	// Observability, each best-effort: a failed audit/event write must
 	// never fail (or mask) the job's own outcome.
 	_ = r.d.FinishJob(ctx, name, r.instance, outcome, duration)
-	_ = r.d.ReleaseJob(ctx, name, r.instance)
+	// The release outlives the loop's cancellation (fix-job-lease-lifetime):
+	// under a context DETACHED from ctx — its values kept, its cancellation
+	// dropped (the family's shape: the one-shot's advisory unlock) — and
+	// bounded by jobReleaseTimeout; synchronous, here, so it is ordered
+	// before the record and is a fact the moment RunOnce returns. A
+	// removal's or a shutdown's cancellation no longer leaves the lease to
+	// expire (up to TTL + margin before the next worker's claim). The
+	// bound binds every release, never conditioned on the cancellation (a
+	// check-then-act race that would reopen the cancelled case); a release
+	// that cannot land within it is logged ONCE and the expiry covers that
+	// handover. The record below keeps ctx: its contract is best-effort.
+	rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), jobReleaseTimeout)
+	defer rcancel()
+	if err := r.d.ReleaseJob(rctx, name, r.instance, lease.Load()); err != nil {
+		r.log.Warn("job lease release failed: the expiry covers the handover", "job", name, "err", err.Error())
+	}
 	r.recordRun(ctx, j, outcome, duration, summary, runErr)
 	r.metrics.JobFinishedEvent(name, outcome, duration.Seconds())
 	if runErr != nil {

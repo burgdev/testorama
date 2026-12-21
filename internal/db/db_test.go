@@ -79,10 +79,10 @@ func TestFinishJobOwnerGuard(t *testing.T) {
 	}
 	now := time.UnixMilli(1_000_000)
 	// Worker A claims, then the lease lapses and worker B steals it.
-	if ok, err := d.ClaimJob(ctx, "gc", "A", time.Minute, now); err != nil || !ok {
+	if _, ok, err := d.ClaimJob(ctx, "gc", "A", time.Minute, func() time.Time { return now }); err != nil || !ok {
 		t.Fatalf("A claim: %v %v", ok, err)
 	}
-	if ok, err := d.ClaimJob(ctx, "gc", "B", time.Minute, now.Add(2*time.Minute)); err != nil || !ok {
+	if _, ok, err := d.ClaimJob(ctx, "gc", "B", time.Minute, func() time.Time { return now.Add(2 * time.Minute) }); err != nil || !ok {
 		t.Fatalf("B steal: %v %v", ok, err)
 	}
 	if err := d.FinishJob(ctx, "gc", "B", "ok", 5*time.Second); err != nil {

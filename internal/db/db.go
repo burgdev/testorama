@@ -115,6 +115,16 @@ const (
 	DialectPostgres = "postgres"
 )
 
+// SQLiteBusyTimeout is the SQLite write pool's busy timeout — how long
+// the database's busy handler waits out another writer of the same file
+// (cross-process batches: `job run` on cron, worker replicas) before
+// SQLITE_BUSY. 30 s, raised from 10 s by the locked-517 incident. Exported
+// so the jobs registry's release bound derives from it (internal/ops,
+// fix-job-lease-lifetime: the release outlives the loop's cancellation by
+// this plus the family's five seconds) and the two cannot drift: the DSN
+// openSQLite builds carries this value and no other.
+const SQLiteBusyTimeout = 30 * time.Second
+
 // DB bundles the read and write pools. Write is serialized for SQLite;
 // for Postgres it is a normal pool (uniqueness + retry handles races).
 type DB struct {
@@ -166,7 +176,7 @@ func openSQLite(path string) (*DB, error) {
 	// carries it (below).
 	dsn := "file:" + path +
 		"?_pragma=journal_mode(WAL)" +
-		"&_pragma=busy_timeout(30000)" +
+		"&_pragma=busy_timeout(" + strconv.Itoa(int(SQLiteBusyTimeout/time.Millisecond)) + ")" +
 		"&_pragma=foreign_keys(ON)" +
 		"&_pragma=synchronous(NORMAL)" +
 		// WAL hygiene + read-path working set (advisor items 3/7,
