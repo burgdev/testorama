@@ -196,12 +196,12 @@ Server pins (the focused cells, each with ITS named mutant):
    lane. MUTANT: the shared resolver mutating the cached principal →
    red (the middleware's existing pin).
 7. A write method on a mount with a cookie is refused (405, the
-   router's method law) — unchanged, pinned as a regression guard.
+   router's method law) — unchanged, pinned as a regression guard. MUTANT: a mount re-registered for a write method → red.
 
 SPA pins: the loop guard (after one automatic redirect a second 401
 shows the state, no second redirect; a fresh page load allows one; a
 dead session still reaches the door); the state's copy by kind with the
-correlation id. MUTANT: the guard removed → the loop's own cell reds
+   correlation id. MUTANT: the id line dropped or the id invented (not the 401's own) → red. MUTANT: the guard removed → the loop's own cell reds
 (a second full-page redirect fires).
 
 **The journey cell** (the owner's end-to-end): log in by password; log

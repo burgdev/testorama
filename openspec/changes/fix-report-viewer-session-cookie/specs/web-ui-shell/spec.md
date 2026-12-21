@@ -16,8 +16,9 @@ fresh load and wedge the second visit, so neither is used.
 When the flag is set and a 401 fires, the shell SHALL probe
 `/api/v1/me` once before anything else. When the probe says the session
 is valid, the 401 is its own failure kind — a session the server says
-is live but the page refuses — and the page renders the refused-session
-state instead of any redirect; when the probe says the session is dead,
+is live but the page refuses — and the report view renders the refused-session state
+instead of any redirect (other pages keep their own error states, never a
+second redirect); when the probe says the session is dead,
 the honest door applies as before (the guard never blocks
 re-authentication, only the loop). A fresh page load allows its own one
 automatic redirect; the login door's own law (the auth-tenancy
