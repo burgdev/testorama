@@ -35,7 +35,27 @@ would a dev mistake this surface for its reference oracle?
   git yourself. Where an evidence rig exists for the surface, read
   its manifest (before and after pairs, axe, computed ratios) instead
   of building your own servers; an interaction change (a key, a
-  focus order, a hit area) is never a no-pixel change.
+  focus order, a hit area) is never a no-pixel change. The cheap form
+  (ruled on the owner's delegation, 2026-12-20) reads the evidence
+  pair; a change that also moves markup, a style or a control owes
+  the full form. THE EVIDENCE PAIR is the lane's: the before built at
+  the change's base on `main`, the after at the reviewed tip, both
+  shot by ONE committed recipe (the surface's own journey cells, or
+  the rig), each side's log naming its commit and every shot's
+  sha256; the reviewer opens every shot that differs, reads axe and
+  the computed ratios where the data chooses a colour or a role, and
+  builds a server only for a side it doubts. THE SCREEN REACHED
+  DECIDES TOO: a change that alters which screen a reader settles on
+  in any reachable condition (a redirect's target, a route swapped, a
+  state replacing a state; inside a race, a failure or a role) owes
+  the cheap form, its pair shot on arrival INSIDE that condition, the
+  journey cell that stages the condition asserting the screen reached;
+  an arrival shot byte-identical to the screen's reviewed shot proves
+  the reviewed screen arrived whole. Exempt, the code review alone: a
+  fix that only removes a transient (a flash, a bounce, an error that
+  heals) while the settled screen is unchanged, its cell asserting
+  the transient gone; replacing a wrong SETTLED screen is not that
+  exemption.
 - THE BEFORE IS READ FROM THE PARENT OPERATOR: a brief names no
   before by hash; read `<landing>^` from git yourself and build the
   before there. Evidence: 2026-12-10, two briefs named a before from
