@@ -105,7 +105,7 @@ on main; logs `~/.tmp-ci/job-owner-arm-logs/01-` and `02-`):
    run's `RunOnce` has returned, so the release attempt ALWAYS
    precedes the new claim: the scenario's construction and its red
    line are re-cut; the run-scoped compare stays in the code
-   (yesterday's law, now belt-and-braces).
+   (yesterday's law — its red kept by the pin's replay, §6 of the design).
 
 ## Impact
 

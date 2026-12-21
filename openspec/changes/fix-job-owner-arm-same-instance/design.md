@@ -209,7 +209,7 @@ is the defect's own disappearance: a job's history shows ONE run where two
 appeared — one `job.run` audit row and one `job.finished` event per import,
 the row's `runs` counter advancing once, the import's status coherent (one
 writer) where the tear interleaved two. The jobs row itself is CLI territory
-(`job list`, `ListJobs`); the import status route's fields are the
+(`job list`, `ListJobs`); the import status route's fields (the
 enqueue response's `statusUrl`) are an API cell — no `web/src` surface renders
 it or the audit history (the second review's own grep: no `web/` file names the
 import). UNDER A18 (the screen decides) and Opus's ruling: no screen renders the
@@ -249,7 +249,7 @@ SKIP, not wait, for the disposed-run re-ensure (§6); the arm kept, its lawful
 case the same-registry self-heal, the restart ruled the expiry's (§5); the two
 comment lines corrected to the cured truth (§5); yesterday's disposed-run
 scenario re-cut in the delta while the run-scoped compare stays in the code,
-its red kept by the replay (§6); the UI review owed in the cheap form (§7);
+its red kept by the replay (§6); the UI review NOT owed (§7);
 the delta one MODIFIED requirement (scenario spans only) + one ADDED
 requirement (the in-flight law) — the ADDED requirement is the OpenSpec-native
 home for a new law; stuffing claim-admission scenarios under the release
