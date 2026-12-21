@@ -85,7 +85,7 @@ exe and cwd read. The deltas are under `specs/` (four capabilities:
   (the boot: `prev` nil).
   EVIDENCE: `internal/server/it_declared_test.go` (new): P1's audit
   and outbox halves, P2, P7's server half, P8; M1b, M1c, M2c, M7c,
-  M7e, M8a, M8b red.
+  M7e, M7f, M8a, M8b red.
 - [ ] 3.2 `internal/server/server.go`: ONE registration in
   `NewWithOptions` beside the alarm hook:
   `opts.Manager.OnReload(s.declaredReloadHook)` (the hook returns at
