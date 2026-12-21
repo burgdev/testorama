@@ -32,9 +32,9 @@
     synthesis_ok: 'ok',
     url: PROBE_JS_URL,
     links: [
-      { name: 'payload-link', url: PROBE_JS_URL_LINKS },
-      { name: 'data-link', url: PROBE_DATA_URL },
-      { name: 'ok-link', url: 'https://example.test/report' },
+      { label: 'payload-link', url: PROBE_JS_URL_LINKS },
+      { label: 'data-link', url: PROBE_DATA_URL },
+      { label: 'ok-link', url: 'https://example.test/report' },
     ],
     viewer: '/testruns/run-probe/report/',
   };
