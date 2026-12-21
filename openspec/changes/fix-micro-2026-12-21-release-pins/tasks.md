@@ -121,6 +121,11 @@ pass. THE FORM: the alpha.3 re-pin, archived at
   the same recipe the devtool wraps; named per the skill's exception.
 - [x] 4.9 No `file:line` citation in the change's files (A4: cited by the
   line's text) — grep rc 1 over the change folder (`31-a18.log`).
+- [x] 4.10 The delta's rooted check — run by THE REVIEW, not the lane
+  (the lane wrote no assembler; the review's `rv-build-deltas.py <scratch>
+  ab7529bd`, rc 0): the standing letter untouched, the seven declared
+  spans each anchored once, the delta's word stream identical to the
+  letter plus the spans, six scenarios both sides, "TOTAL lost words: 0".
 
 ## 5. The handoff
 

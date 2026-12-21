@@ -46,11 +46,14 @@ migrate Job image and its name move together; the CI recipes'
 ## The reading (the classification, by grep)
 
 `git grep -n -I 'v0\.1\.0-alpha\.3'` over the four zones answers eighteen
-tagged mentions in thirteen files; the migrate Job's name
+lines in thirteen files (seventeen pin lines in twelve files — the pull
+line carries two tokens — and `DEVELOPMENT.md`'s one history line); the
+migrate Job's name
 (`testorama-migrate-v0-1-0-alpha-3`) and the illustrated "from"
 (`v0.1.0-alpha.2`) are invisible to that pattern and named below. The
 master's brief counts "thirty-four mentions in sixteen files"; the greps
-answer eighteen tagged mentions in thirteen zone files, and the tree's
+answer eighteen lines in thirteen zone files (seventeen pin lines and the
+history line), and the tree's
 wider mentions (the OpenAPI snapshot, the fixtures, the comments, the
 records) are history by class. The discrepancy is flagged to the master in
 the handoff; the classification below is complete by the greps, and the
@@ -194,8 +197,13 @@ touched files under the lane's logs, never the tree; each reds its pin):
   server-image line but the pull line (the README, the quick-start page,
   the install page, the serverless page, the Kubernetes page, the compose
   file, the upgrade page's run line and its Job image, and the pull line's
-  first reference) → P1a loses a line, P1b answers, P2.
-- M2 the pull line's "to" (its both references) back to alpha.3 → P1b, P2.
+  first reference) → P1a loses a line, P1b answers, P2 — but M1i, the pull
+  line's first reference, reds at P1b ALONE: the line keeps its second
+  reference and its named "from", so P1a still lists it and P2's
+  line-grained filter exempts it.
+- M2 the pull line's second "to" (its `docker build -t` reference; M1i
+  carries the first) back to alpha.3 → P1b alone, for the same reason; both
+  references back at once red at P1a and P1b (the review's R2b).
 - M3 the migrate Job's name back to `alpha-3` → P4 alone.
 - M4 the illustrated "from" left at alpha.2 → P2 (the named exception
   unseen).
@@ -232,8 +240,9 @@ this lane follows the rule, not the premise.)
 ## Silent on the brief, decided by the lane (for the review)
 
 1. **The count** ("thirty-four mentions in sixteen files"): the brief's
-   own reading grep answers eighteen tagged mentions in thirteen zone
-   files (+ the Job's name and the illustrated "from" = twenty token
+   own reading grep answers eighteen lines in thirteen zone files
+   (seventeen pin lines in twelve files plus the history line; + the Job's
+   name and the illustrated "from" = twenty token
    moves); the wider tree's mentions are history by class and named under
    "The reading". No unexplained mention was found; the pins scan the
    whole pin zone, so the classification is complete by evidence. Flagged
