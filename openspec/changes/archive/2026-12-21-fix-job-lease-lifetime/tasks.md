@@ -239,32 +239,65 @@ gates.
 
 ## 4. The gates
 
-- [ ] 4.1 The focused cells under `-race`: the seven pins beside the
+- [x] 4.1 The focused cells under `-race`: the seven pins beside the
   standing family — `./devtool test
   '<the pins>|Job|Lease|Claim|Heartbeat|Registry|Postgres' './internal/ops'`
   — and `./devtool test 'TestFinishJobOwnerGuard' './internal/db'`; the
   Postgres legs of P1-a, P1-c, P5 and P6 on `startPG` (the box has
   docker; Q2) and the standing `TestPostgresJobLeaseParity` green under
   the changed signatures — never a skip on this box.
-  PARTIAL: the pins green `impl/31-`; the Postgres legs green, no skip,
+  DONE: the pins green `impl/31-`; the Postgres legs green, no skip,
   `60-` and `62-` (the parity test green there under the changed
-  signatures); the spec's own focus and the `internal/db` cell pending.
+  signatures); the spec's own focus 28 PASS, 0 FAIL, 0 SKIP
+  (`impl/superseded/pre-lint/96-gate-focus-ops.log`, run 23:24, after
+  the P3/P6 restructure and before the lint cures — the handoff's bare
+  `96-gate-focus-ops.log` path is stale, the file was moved) and the
+  `internal/db` cell green (`impl/97-gate-focus-db.log`, three cells
+  PASS, run 21:38, pre-restructure) — both subsumed on the committed
+  tip `a804f5f8` by the whole packages under `-race`, both dialects,
+  no skip: `impl/cont-94-whole-ops.log` (ok 259.309s, 0 SKIP lines;
+  the Postgres legs proven by the docker daemon's event log: 11
+  postgres:17-alpine container starts 02:26:53–02:33:36, inside the
+  run's window) and `impl/cont-95-whole-db.log` (ok 390.196s, 0 SKIP
+  lines); the jobs family ×200 under `-race` on the tip:
+  `impl/cont-93-race-jobs-family-x200.log` (20 tests × 200, ok
+  3378.299s, 0 FAIL, exit=0).
 - [x] 4.2 Every mutant red at its pin, recorded (1.5, 2.5, 3.4).
   EVIDENCE: `impl/22-*` (M1-a/b/c), `40-*` (M2-a/b/c, M5, M6),
   `63-*` (M5, M6 on Postgres), `50-*`/`51-*` (M4-a/b/c); every edit
   byte-restored (`sha256sum -c` OK in each log).
-- [ ] 4.3 `dev build`; `dev lint` ONCE, at the end; `./devtool typos`;
+- [x] 4.3 `dev build`; `dev lint` ONCE, at the end; `./devtool typos`;
   the vocabulary gate over the zone (`bash scripts/check-vocabulary.sh`);
   the deltas re-checked after any edit to them
   (`~/.tmp-ci/job-lease-logs/fixround/build-deltas.py --check --root <clone>`:
   0 lost words).
-  PARTIAL: `dev build` rc 0 `impl/85-dev-build.log`; `./devtool typos`
-  OK `81-`; the vocabulary gate OK `80-` (script rc 0; the explicit grep
-  over the zone and the change folder: 0 hits); the deltas `--check` rc
-  0, lost words 0 `83-` — after a re-carry of the `test-strategy` delta
-  (main archived batch 11 under this branch's merge: the standing block
-  grew one scenario; the delta carries today's block byte for byte with
-  ours appended, `84-build-deltas.log`); `dev lint` pending.
-- [ ] 4.4 The handoff: the files-touched list complete (the master's
+  DONE: `dev build` rc 0 `impl/85-dev-build.log` (21:33, before the
+  P3/P6 restructure and the lint cures; the final tree compiles green
+  through the whole-package runs `99-`, `cont-94-`, `cont-95-` and the
+  ×200 family gate's own build); `./devtool typos` OK `81-`; the
+  vocabulary gate OK `80-` (script rc 0; the explicit grep over the zone
+  and the change folder: 0 hits); the deltas `--check` rc 0, lost words
+  0 `83-` — after a re-carry of the `test-strategy` delta (main
+  archived batch 11 under this branch's merge: the standing block grew
+  one scenario; the delta carries today's block byte for byte with ours
+  appended, `84-build-deltas.log`); `dev lint` — the first run found
+  six issues (`impl/superseded/pre-lint/98-dev-lint-run1.log`: errcheck
+  ×3 on unchecked `tx.Rollback` — two in `internal/db/jobs.go`, one in
+  `internal/ops/jobs_test.go`; ineffassign and SA4006 on the ledger
+  test's `lawful`; S1024 `time.Until` in `jobs_test.go`), cured at
+  23:26 by the implementer — the cures are in the committed tip
+  (`sha256sum -c impl/70-sha256-final-tree.txt` OK at `a804f5f8`), its
+  clean run `impl/98-dev-lint.log` (0 issues, exit=0) — and the
+  continuation's run on the committed tip: `impl/cont-98-dev-lint.log`
+  (lint-directives green over 1317 files, 0 issues, rc=0; no cure
+  needed).
+- [x] 4.4 The handoff: the files-touched list complete (the master's
   pathspec), the zone map honoured, what the spec was silent on and the
   decision recorded, the evidence under the lane's logs. Never committed.
+  DONE: the implementer's `impl/HANDOFF.md` (its three PENDING gates
+  closed by the continuation — the family ×200 `cont-93-`, the whole
+  packages `cont-94-`/`cont-95-`, lint `cont-98-`; its post-handoff
+  work verified: the lint cures and the whole-package runs `99-`, all
+  on the tree the tip commits, `70-` OK against `a804f5f8`) and the
+  continuation's `impl/cont-HANDOFF.md`; never committed (the clone's
+  only modification is this file).

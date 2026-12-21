@@ -422,6 +422,36 @@ ledgered, not swept.
   (`fix-test-mechanics-batch-11`, `internal/server`,
   `TestVirtualSSEIT`, `TestVisibilitySSEIT`)
 
+#### Scenario: An exclusivity test counts the overlaps against the lease's own law, never the first winner
+- **WHEN** a test proves a job lease exclusive between two registries
+  over one database and a legitimate steal happens — the challenger's
+  claim succeeds because the holder's lease is past expiry plus the
+  margin by the challenger's clock (a stalled heartbeat, as in the
+  recorded CI red; the test forces the same steal itself through the
+  injected clock, so the proof needs no stall and no luck)
+- **THEN** the test is GREEN under the steal and states the lease's law,
+  never the first holder's victory: every run's entry and exit is
+  recorded, and the assertions are that no run BEGINS while another's
+  lease is live (for every pair in flight at one instant the later run's
+  entry, by its own registry's clock, is at or past the earlier run's
+  `lease_until` plus the steal margin — the comparison the claim itself
+  makes), that every dispossessed run ENDS (its exit waited for as a
+  fact), and that exactly one run is in flight with the row naming it;
+  the test is built in two phases — the plain contention with both clocks real,
+  where the window is the defect's opportunity and never the oracle (a
+  lease handed to both, the claim's guard dropped, reds there on every
+  run; a lawful steal read inside it is logged as the load event it is
+  and the count agrees with the steals read), then a forced steal through
+  the challenger's injected clock, set past the TTL and the margin (the
+  first-holder assertion restored reds after it with the recorded line
+  `lease not exclusive: a=1 b=1`; the lost-lease abort removed reds at
+  the dispossessed run's exit); the handover that follows `RemoveJob` is
+  by the run's release (the `server-ops` requirement "A job's release
+  outlives its loop's cancellation"), awaited as that fact and never as
+  an expiry
+  (`fix-job-lease-lifetime`, `internal/ops`,
+  `TestEnsureJobLeaseExclusive`)
+
 ### Requirement: Every timing bound states its margin and what it proves
 
 Every timing bound that a change adds or widens in a test SHALL state
