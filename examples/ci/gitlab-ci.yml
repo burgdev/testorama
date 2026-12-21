@@ -15,7 +15,7 @@ test:
     TESTORAMA_API_KEY: "$TESTORAMA_API_KEY"
     TESTORAMA_PROJECT: "acme"
     TESTORAMA_TESTRUN_REF: "$CI_JOB_NAME#$CI_PIPELINE_ID"
-    TESTORAMA_TAG: "v0.1.0-alpha.3"   # the tag the uploader is fetched from: pin it
+    TESTORAMA_TAG: "v0.1.0-alpha.4"   # the tag the uploader is fetched from: pin it
   before_script:
     - command -v zip >/dev/null || (apt-get update -qq && apt-get install -y -qq curl zip)
     - curl -fsSL "https://raw.githubusercontent.com/burgdev/testorama/${TESTORAMA_TAG}/scripts/testo.sh" -o testo.sh
@@ -37,7 +37,7 @@ test-client:
     TESTORAMA_API_KEY: "$TESTORAMA_API_KEY"
     TESTORAMA_PROJECT: "acme"
     TESTORAMA_TESTRUN_REF: "$CI_JOB_NAME#$CI_PIPELINE_ID"
-    TESTORAMA_TAG: "v0.1.0-alpha.3"   # the tag the client is downloaded from: pin it
+    TESTORAMA_TAG: "v0.1.0-alpha.4"   # the tag the client is downloaded from: pin it
   before_script:
     - command -v curl >/dev/null || (apt-get update -qq && apt-get install -y -qq curl)
     - curl -fsSL "https://github.com/burgdev/testorama/releases/download/${TESTORAMA_TAG}/testo-client_${TESTORAMA_TAG#v}_Linux_x86_64.tar.gz" | tar xz testo-client
@@ -55,7 +55,7 @@ test-client:
 upload-results:
   stage: .post
   image:
-    name: ghcr.io/burgdev/testorama-client:v0.1.0-alpha.3   # the tag: pin it
+    name: ghcr.io/burgdev/testorama-client:v0.1.0-alpha.4   # the tag: pin it
     entrypoint: [""]
   variables:
     TESTORAMA_API_URL: "https://testorama.example.com"

@@ -41,7 +41,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: testorama
-          image: ghcr.io/burgdev/testorama:v0.1.0-alpha.3
+          image: ghcr.io/burgdev/testorama:v0.1.0-alpha.4
           args: ["serve"]
           ports:
             - { name: http, containerPort: 8080 }
