@@ -2815,7 +2815,8 @@ func buildSchemas() map[string]any {
 		"ConfigStatus": obj("", map[string]any{"data": obj("", map[string]any{
 			"status": str("ok | drift"), "last_error": str("rejection reason when drift"),
 			"loaded_at": str("RFC3339"), "pending_boot": arr(str("boot-critical changes awaiting restart")),
-			"sources": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "key path → default|dir|env|db"},
+			"sources":        map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "key path → default|dir|env|db"},
+			"projects_error": str("the standing projects.yaml application refusal's message; absent when the last application succeeded (add-projects-as-config)"),
 		})}),
 		"Status": obj("Server status (spec 11)", map[string]any{"data": obj("", map[string]any{
 			"version":                str("server version"),

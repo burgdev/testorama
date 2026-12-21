@@ -1290,6 +1290,10 @@
                 },
                 "type": "array"
               },
+              "projects_error": {
+                "description": "the standing projects.yaml application refusal's message; absent when the last application succeeded (add-projects-as-config)",
+                "type": "string"
+              },
               "sources": {
                 "additionalProperties": {
                   "type": "string"

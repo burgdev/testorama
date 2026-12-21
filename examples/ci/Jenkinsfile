@@ -14,7 +14,7 @@ pipeline {
     TESTORAMA_API_KEY = credentials('testorama-api-key')
     TESTORAMA_PROJECT = 'acme'
     TESTORAMA_TESTRUN_REF = "${JOB_NAME}#${BUILD_NUMBER}"
-    TESTORAMA_TAG = 'v0.1.0-alpha.3'   // the tag the client is downloaded from: pin it
+    TESTORAMA_TAG = 'v0.1.0-alpha.4'   // the tag the client is downloaded from: pin it
   }
   stages {
     stage('Setup') {

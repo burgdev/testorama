@@ -69,8 +69,55 @@ carries the layering and the loader's rules:
   (`unknown key "sever"` names `server` in the error), never a silent
   drop. Malformed numbers and out-of-range values fail loudly too.
 - **Restart to apply.** The file is boot-time config; the config dir
-  (config-as-code YAML: trackers, imports, retention) is the part that
-  hot-reloads.
+  (config-as-code YAML: trackers, imports, retention, and
+  `projects.yaml` — the declared projects apply without a restart) is
+  the part that hot-reloads.
+
+## Projects as configuration
+
+A config dir can declare the org's projects in `projects.yaml`, beside
+`testorama.yaml`:
+
+```yaml
+projects:
+  - id: checkout
+    name: Checkout
+    description: The checkout flows
+    space: payments
+  - id: platform-cli
+    name: Platform CLI
+```
+
+The declaration is whole and wins at each application: after the server
+loads the file (at boot and at every hot reload), every declared
+project carries exactly its declared name, description and space. A
+project absent from the file is untouched — removal is not in the file;
+a project is never deleted by editing it.
+
+The law the loader and the application enforce:
+
+- The id is lowercase letters, digits and dashes (the name's slug
+  shape); a refusal names the file, the line and the entry, and nothing
+  is applied — the application is all-or-nothing.
+- A value written as YAML null (`null`, `~`, an empty value) reads as
+  no value: an `id` or a `name` so written refuses the entry, while a
+  `description` or a `space` reads as omitted; a key written twice —
+  in one entry, or `projects` twice at the top — is refused naming
+  both lines.
+- A space must exist before the file names it (by slug or by id —
+  `general` or an empty space means ungrouped): create it first, then
+  declare it.
+- The file is written atomically (a temporary file renamed over it),
+  so a half-written file is never read.
+- With several replicas, every replica applies the same file to the
+  same database and they converge — the application is idempotent.
+- When the application refuses an entry (say, the id collides with a
+  project of another org), nothing is applied: at boot the process exits
+  non-zero naming the file, the line and the entry; on a hot reload the
+  server keeps running on the last applied declarations, the config
+  status answer carries the refusal in `projects_error` and the reload
+  route answers `409 projects-not-applied`, until the file (or the
+  database) is mended and the application succeeds.
 
 ## Editor support
 

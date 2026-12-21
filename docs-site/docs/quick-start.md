@@ -45,7 +45,7 @@ $ docker run -d --name testorama -p 127.0.0.1:8080:8080 \
     -e TESTORAMA_STORAGE=fs:///data \
     -e TESTORAMA_ADDR=0.0.0.0:8080 \
     -e TESTORAMA_AUTH_INSECURE_BIND=1 \
-    ghcr.io/burgdev/testorama:v0.1.0-alpha.3 serve
+    ghcr.io/burgdev/testorama:v0.1.0-alpha.4 serve
 ```
 
 **Tag policy:** prereleases (`vX.Y.Z-alpha.N`, `-beta.N`, `-rc.N`) publish

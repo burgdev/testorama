@@ -363,12 +363,20 @@ func (s *UserStore) AssignProject(ctx context.Context, spaceID, project, actor s
 	if err := s.checkProjectInOrg(ctx, project, sorg); err != nil {
 		return err
 	}
-	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`UPDATE projects SET space_id = ? WHERE id = ?`), spaceID, project); err != nil {
+	// ONE transaction: the membership update and the virtual-binding
+	// restamp land together or not at all (add-projects-as-config: the
+	// tx-aware core is the move's one implementation — this route and the
+	// declared-projects application share it).
+	tx, err := s.d.Write.BeginTx(ctx, nil)
+	if err != nil {
 		return fmt.Errorf("auth: assign project to space: %w", err)
 	}
-	if err := s.restampVirtualBindings(ctx, project); err != nil {
+	defer func() { _ = tx.Rollback() }()
+	if err := s.assignProjectTx(ctx, tx, spaceID, project); err != nil {
 		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("auth: assign project to space: %w", err)
 	}
 	s.invalidateAll() // the space grant set may now cover this project
 	return nil
@@ -384,45 +392,84 @@ func (s *UserStore) UnassignProject(ctx context.Context, spaceID, project string
 	if err := s.projectExists(ctx, project); err != nil {
 		return err
 	}
-	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`UPDATE projects SET space_id = NULL WHERE id = ? AND space_id = ?`), project, spaceID); err != nil {
+	// ONE transaction: the membership clear and the restamp together —
+	// the same core the declared-projects application uses.
+	tx, err := s.d.Write.BeginTx(ctx, nil)
+	if err != nil {
 		return fmt.Errorf("auth: unassign project from space: %w", err)
 	}
-	if err := s.restampVirtualBindings(ctx, project); err != nil {
+	defer func() { _ = tx.Rollback() }()
+	if err := s.unassignProjectTx(ctx, tx, spaceID, project); err != nil {
 		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("auth: unassign project from space: %w", err)
 	}
 	s.invalidateAll()
 	return nil
 }
 
-// restampVirtualBindings re-derives the space binding of every virtual
-// project that counts project as a member, after the project moved
-// spaces (AssignProject/UnassignProject rewrite projects.space_id
-// without going through the virtual-project write paths, so the binding
-// stamped on virtual_project_defs would otherwise go STALE — reads
-// serve space_id+name from that column, and a stale value shows the
-// pre-move space id AND NAME, which can reach a viewer who can no
-// longer see that space). The derivation is the 00039 law verbatim:
-// the one member group covering EVERY member stamps its space; a mixed
-// or all-ungrouped set stamps NULL (mixed then reads as ungrouped on
-// the wire by design — the one-space law refuses it on the next
+// assignProjectTx is AssignProject's tx-aware core: the membership
+// UPDATE plus the virtual-binding restamp, on the caller's transaction
+// (add-projects-as-config design §3: a declared move goes through the
+// membership calls' own core, so the restamp never separates from the
+// move it belongs to). No cache drop here — the commit caller's.
+func (s *UserStore) assignProjectTx(ctx context.Context, tx *sql.Tx, spaceID, project string) error {
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(
+		`UPDATE projects SET space_id = ? WHERE id = ?`), spaceID, project); err != nil {
+		return fmt.Errorf("auth: assign project to space: %w", err)
+	}
+	return s.restampVirtualBindingsTx(ctx, tx, project)
+}
+
+// unassignProjectTx is UnassignProject's tx-aware core: the membership
+// clear (only when the row sits in the given space) plus the restamp, on
+// the caller's transaction. No cache drop here — the commit caller's.
+func (s *UserStore) unassignProjectTx(ctx context.Context, tx *sql.Tx, spaceID, project string) error {
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(
+		`UPDATE projects SET space_id = NULL WHERE id = ? AND space_id = ?`), project, spaceID); err != nil {
+		return fmt.Errorf("auth: unassign project from space: %w", err)
+	}
+	return s.restampVirtualBindingsTx(ctx, tx, project)
+}
+
+// restampVirtualBindingsSQL is the 00039 restamp derivation, shared by
+// the tx-aware cores (one statement, one law). The comment below is the
+// statement's law record.
+//
+// The restamp re-derives the space binding of every virtual project
+// that counts project as a member, after the project moved spaces
+// (AssignProject/UnassignProject rewrite projects.space_id without
+// going through the virtual-project write paths, so the binding stamped
+// on virtual_project_defs would otherwise go STALE — reads serve
+// space_id+name from that column, and a stale value shows the pre-move
+// space id AND NAME, which can reach a viewer who can no longer see
+// that space). The derivation is the 00039 law verbatim: the one
+// member group covering EVERY member stamps its space; a mixed or
+// all-ungrouped set stamps NULL (mixed then reads as ungrouped on the
+// wire by design — the one-space law refuses it on the next
 // virtual-project write). Scoped to the moved project's virtual
 // projects via the members index (ix_virtual_project_members_project);
 // the read-side resolvers' TTL memo converges within its window, the
 // same accepted staleness as every other mutation on that path.
-func (s *UserStore) restampVirtualBindings(ctx context.Context, project string) error {
-	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`UPDATE virtual_project_defs
-		 SET space_id = (
-		     SELECT p.space_id
-		     FROM projects p
-		     JOIN virtual_project_members m
-		       ON m.vp_id = virtual_project_defs.project_id AND m.project_id = p.id
-		     GROUP BY p.space_id
-		     HAVING COUNT(*) = (SELECT COUNT(*)
-		                        FROM virtual_project_members mm
-		                        WHERE mm.vp_id = virtual_project_defs.project_id))
-		 WHERE project_id IN (SELECT vp_id FROM virtual_project_members WHERE project_id = ?)`), project); err != nil {
+const restampVirtualBindingsSQL = `UPDATE virtual_project_defs
+ SET space_id = (
+     SELECT p.space_id
+     FROM projects p
+     JOIN virtual_project_members m
+       ON m.vp_id = virtual_project_defs.project_id AND m.project_id = p.id
+     GROUP BY p.space_id
+     HAVING COUNT(*) = (SELECT COUNT(*)
+                        FROM virtual_project_members mm
+                        WHERE mm.vp_id = virtual_project_defs.project_id))
+ WHERE project_id IN (SELECT vp_id FROM virtual_project_members WHERE project_id = ?)`
+
+// restampVirtualBindingsTx is restampVirtualBindings on the caller's
+// transaction — the same derivation, so a move and its restamp commit
+// together (add-projects-as-config: the declared application's moves
+// restamp inside its transaction, never after it).
+func (s *UserStore) restampVirtualBindingsTx(ctx context.Context, tx *sql.Tx, project string) error {
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(restampVirtualBindingsSQL), project); err != nil {
 		return fmt.Errorf("auth: restamp virtual-project space bindings: %w", err)
 	}
 	return nil
