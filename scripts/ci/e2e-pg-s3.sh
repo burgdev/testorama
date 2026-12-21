@@ -297,6 +297,33 @@ for path in "${READS[@]}"; do
 done
 step S8 "${#READS[@]} reads with the UI's key and with the write-only key; attachments read back: the allure png ($PNG_SHA) and the tus attachment ($TUS_SHA, 65536 bytes, the server's stored line)"
 
+# ── S8b the analytics rollup (fix-analytics-rollup-postgres): the one-shot
+# job after the uploads — the hourly tick never fires inside the job's
+# window, the CLI is the deterministic trigger. THE PIN: on a tree where the
+# rollup fails per project (the bare '' grouping term, SQLSTATE 42601 on
+# Postgres) the job STILL EXITS GREEN — the trailing pass swallows the
+# failure into a log line and analytics_daily stays empty — so the cell
+# asserts both halves: (a) the job's output carries no 'day slice failed'
+# line, and (b) the day counts read back from the Postgres container this
+# script owns. The read-back covers EVERY UTC day the uploads touched (a
+# whole-table read: the container holds only this job's world, so a
+# midnight straddle cannot flake it): the '' milestone bucket, no promoted
+# key, cnt_runs summing to the three uploaded testruns.
+if ! "$BIN" admin job run analytics-rollup >"$WORK/analytics-rollup.out" 2>&1; then
+	fail "testorama admin job run analytics-rollup exited non-zero: $(tail -c 400 "$WORK/analytics-rollup.out")"
+fi
+if grep -q 'day slice failed' "$WORK/analytics-rollup.out"; then
+	fail "analytics rollup: the job's output carries a day-slice failure: $(grep -m1 'day slice failed' "$WORK/analytics-rollup.out" | head -c 300)"
+fi
+pgq() { docker exec "$PGC" psql -h 127.0.0.1 -U "$PG_USER" -d "$PG_DB" -Atc "$1"; }
+an_slices=$(pgq 'select count(*) from analytics_daily')
+[ "$an_slices" -ge 1 ] || fail "analytics rollup: analytics_daily holds $an_slices day slice(s), want at least the uploads' day"
+an_runs=$(pgq 'select coalesce(sum(cnt_runs), 0) from analytics_daily')
+[ "$an_runs" = 3 ] || fail "analytics rollup: the day counts read back sum to $an_runs run(s), want 3 (the junit, allure and tus uploads)"
+an_buckets=$(pgq "select count(*) from analytics_daily where milestone_id <> '' or promoted_key <> '' or promoted_value <> ''")
+[ "$an_buckets" = 0 ] || fail "analytics rollup: $an_buckets row(s) outside the '' milestone bucket under no promoted key, want 0"
+step S8b "the one-shot rollup ran; its day counts read back: $an_slices day slice(s), cnt_runs=$an_runs, all in the '' milestone bucket with no promoted key"
+
 # ── S9 the log ──────────────────────────────────────────────────────────────────
 panics=$(grep -c 'panic serving' "$WORK/server.log" || true)
 [ "$panics" = 0 ] || fail "the server log carries $panics 'panic serving' line(s): $(grep -m1 'panic serving' "$WORK/server.log" | head -c 300)"

@@ -334,6 +334,7 @@ func (d *DB) RollupProjectDay(ctx context.Context, ex MilestoneExecer, projectID
 	// ROW_NUMBER deterministic).
 	promotedJoin := ""
 	promotedValue := "''"
+	promotedGroupBy := ""
 	promotedArgs := []any{}
 	if promotedKey != "" {
 		promotedJoin = `
@@ -353,8 +354,15 @@ func (d *DB) RollupProjectDay(ctx context.Context, ex MilestoneExecer, projectID
 		// SUBSTR(x, 1, n) is portable (SQLite + Postgres); '' stays ''. The
 		// cap is the PK law above — same expression in SELECT and GROUP BY.
 		promotedValue = fmt.Sprintf("SUBSTR(COALESCE(pv.value, ''), 1, %d)", AnalyticsPromotedValueMax)
+		promotedGroupBy = ", " + promotedValue
 		promotedArgs = append(promotedArgs, promotedKey)
 	}
+	// THE GROUP BY LAW: the GROUP BY names an expression, never a bare
+	// constant. The '' literal in the SELECT list is lawful on both
+	// dialects, but as a GROUP BY term it is SQLSTATE 42601 on Postgres
+	// (grouping-inert on SQLite — the defect this shape closed), so
+	// promotedValue joins the GROUP BY text only under a promoted key; no
+	// placeholder moves, the args order the function documents is unchanged.
 
 	if _, err := ex.ExecContext(ctx, d.Rebind(
 		`DELETE FROM analytics_daily WHERE project_id = ? AND bucket_day = ? AND promoted_key = ?`),
@@ -388,7 +396,7 @@ func (d *DB) RollupProjectDay(ctx context.Context, ex MilestoneExecer, projectID
 			?, ?
 		FROM testruns t`+promotedJoin+`
 		WHERE t.project_id = ? AND t.created_at >= ? AND t.created_at < ? AND t.hidden = 0
-		GROUP BY COALESCE(t.milestone_id, ''), `+promotedValue), args...)
+		GROUP BY COALESCE(t.milestone_id, '')`+promotedGroupBy), args...)
 	if err != nil {
 		return 0, fmt.Errorf("rollup: slice insert: %w", err)
 	}
