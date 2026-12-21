@@ -1,0 +1,38 @@
+{{/* The Ingress stub: networking.k8s.io/v1, the class name, the
+annotations verbatim, one rule — the host, the / prefix — to the
+server's Service on its port named `http`, the TLS list as given. The
+live event stream needs the proxy's buffering off and a long read
+timeout (the Reverse-proxies page; nginx's two annotations in
+values.production.yaml). */}}
+{{- if .Values.ingress.enabled }}
+{{- if not .Values.ingress.host }}
+{{- fail "ingress.host: an enabled Ingress needs its host — the stub routes one host to the server's Service" }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "testorama.fullname" . }}
+  labels:
+    {{- include "testorama.labels" . | nindent 4 }}
+  annotations:
+    {{- toYaml .Values.ingress.annotations | nindent 4 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "testorama.fullname" . }}
+                port:
+                  name: http
+{{- end }}

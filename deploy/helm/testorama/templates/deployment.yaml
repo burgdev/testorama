@@ -1,0 +1,170 @@
+{{/* The Kubernetes page's Deployment (docs-site/docs/self-hosting/kubernetes.md):
+uid 65532, a read-only root filesystem, the /tmp emptyDir (with S3 every
+object put is spooled through it first) and /data for
+TESTORAMA_TUS_STAGING_DIR, TESTORAMA_ADDR=0.0.0.0:8080 (the binary's
+default bind is a loopback with a kernel-picked port), the /healthz and
+/readyz probes, Recreate. `serve --no-migrate` while migrations.enabled
+(one migrator: the hook Job); a plain `serve` when off. */}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "testorama.fullname" . }}
+  labels:
+    {{- include "testorama.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  {{- if eq .Values.strategy "Recreate" }}
+  strategy:
+    type: Recreate
+  {{- else if eq .Values.strategy "RollingUpdate" }}
+  strategy:
+    type: RollingUpdate
+  {{- else }}
+  {{- fail (printf "strategy: %q — only Recreate (the default: no old binary on the new schema, the Kubernetes page) or RollingUpdate (the skew window accepted)" .Values.strategy) }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "testorama.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "testorama.selectorLabels" . | nindent 8 }}
+    spec:
+      securityContext:
+        runAsUser: 65532
+        runAsGroup: 65532
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: testorama
+          image: {{ include "testorama.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - serve
+            {{- if .Values.migrations.enabled }}
+            - --no-migrate
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: TESTORAMA_ADDR
+              value: 0.0.0.0:8080
+            - name: TESTORAMA_AUTH
+              value: {{ .Values.auth.mode | quote }}
+            - name: TESTORAMA_DB
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: {{ .Values.database.secretKey }}
+            - name: TESTORAMA_STORAGE
+              value: {{ .Values.storage.url | quote }}
+            - name: TESTORAMA_TUS_STAGING_DIR
+              value: {{ .Values.tusStagingDir | quote }}
+            {{- with .Values.baseUrl }}
+            - name: TESTORAMA_BASE_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.trustedProxies }}
+            - name: TESTORAMA_TRUSTED_PROXIES
+              value: {{ join "," . | quote }}
+            {{- end }}
+            - name: TESTORAMA_KEY_PEPPER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.keyPepper.existingSecret }}
+                  key: {{ .Values.auth.keyPepper.secretKey }}
+            {{- with .Values.auth.adminToken.existingSecret }}
+            - name: TESTORAMA_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.auth.adminToken.secretKey }}
+            {{- end }}
+            {{- with .Values.metrics.token.existingSecret }}
+            - name: TESTORAMA_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.metrics.token.secretKey }}
+            {{- end }}
+            {{- with .Values.storage.s3.existingSecret }}
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.storage.s3.accessKeyIdKey }}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.storage.s3.secretAccessKeyKey }}
+            {{- end }}
+            {{- if .Values.oidc.enabled }}
+            {{- if not .Values.oidc.issuerUrl }}
+            {{- fail "oidc: enabled needs oidc.issuerUrl — the issuer and the client id are both or neither (the Authentication page)" }}
+            {{- end }}
+            - name: TESTORAMA_OIDC_ISSUER_URL
+              value: {{ .Values.oidc.issuerUrl | quote }}
+            - name: TESTORAMA_OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.oidc.clientId.existingSecret }}
+                  key: {{ .Values.oidc.clientId.secretKey }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: data
+              mountPath: /data
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 3
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: data
+          {{- if .Values.persistence.existingClaim }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}

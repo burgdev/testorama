@@ -36,10 +36,13 @@ jobs:
   #   runner, runs every test with -race and atomic coverage, merges all
   #   shard profiles into one go-coverage-profile artifact in `ci`, and
   #   keeps PR wall time around ~18-25 min.
-  #   On PR synchronize pushes that touch only ledger/briefs/docs/root-md
-  #   (scripts/ci-fast-path.sh), `plan` emits `run=false` so Go and web
-  #   test matrices skip while `ci-checks` (incl. strict docs build) still
-  #   runs and `ci` closes green (~8-9 billed min vs ~185-190 min).
+#   On PR synchronize pushes that touch only ledger/briefs/docs/root-md
+#   (scripts/ci-fast-path.sh), `plan` emits `run=false` so Go and web
+#   test matrices skip while `ci-checks` (incl. strict docs build) still
+#   runs and `ci` closes green (~8-9 billed min vs ~185-190 min).
+#   The `helm` job runs unconditionally (no `if`, no `needs`): seconds
+#   of Helm lint and render over the chart, on every event, through the
+#   fast path too (openspec add-helm-chart).
   #   Local single-box `just check` (_ci) and `just release` (_ci-release)
   #   stay unchanged.
 
@@ -496,6 +499,40 @@ jobs:
           path: ${{ runner.temp }}/e2e-pg-s3/
           if-no-files-found: ignore
 
+  # The Helm chart's gate (openspec add-helm-chart): helm lint --strict
+  # over the default values and the production-shaped file, helm template
+  # over four renders, and the rendered facts read (the script owns the
+  # verdict: a misspelled value reference renders an empty field and
+  # stays green on exit codes alone). Seconds of work: no `if`, no
+  # `needs` — it runs on every pull request and every push to main,
+  # through the fast path too, and the `ci` aggregator requires it on
+  # every event. Helm is installed the `just`/`sqlc` way — the release
+  # tarball at a pinned version, verified by sha256sum -c against the
+  # digest recorded here (read from get.helm.sh; a move within the v3
+  # line or to a new major is its own change) — and the tarball is NESTED
+  # (linux-amd64/helm under one directory), so the unpack needs
+  # --strip-components 1 with the member named, not the sqlc step's flat
+  # form.
+  helm:
+    name: helm chart (lint, template, render pins)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Helm (pinned; the chart gate)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/helm.tgz" https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz
+          echo "a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496  $RUNNER_TEMP/helm.tgz" | sha256sum -c -
+          sudo tar xzf "$RUNNER_TEMP/helm.tgz" --strip-components 1 -C /usr/local/bin linux-amd64/helm
+          helm version
+      - name: Lint and render the chart (the rendered facts)
+        run: bash scripts/ci/helm-chart.sh deploy/helm/testorama
+
   # Single required gate job (preserves the `ci` check name): fails closed
   # if any required leg did not succeed; treats skipped Go/web legs as
   # satisfied ONLY when `plan` emitted `run=false` on a ledger/brief/docs-
@@ -504,7 +541,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [plan, ci-checks, go-sweep, go-heavy, go-server, web, release-e2e, e2e-pg-s3]
+    needs: [plan, ci-checks, go-sweep, go-heavy, go-server, web, release-e2e, e2e-pg-s3, helm]
     runs-on: ubuntu-latest
     steps:
       - name: Verify all required CI legs succeeded
@@ -520,8 +557,9 @@ jobs:
           RES_WEB: ${{ needs.web.result }}
           RES_E2E: ${{ needs.release-e2e.result }}
           RES_E2E_PG_S3: ${{ needs.e2e-pg-s3.result }}
+          RES_HELM: ${{ needs.helm.result }}
         run: |
-          for pair in "plan:$RES_PLAN" "ci-checks:$RES_CHECKS"; do
+          for pair in "plan:$RES_PLAN" "ci-checks:$RES_CHECKS" "helm:$RES_HELM"; do
             name=${pair%%:*}; res=${pair#*:}
             if [ "$res" != "success" ]; then
               echo "::error::Required CI leg '$name' ended with '$res'"

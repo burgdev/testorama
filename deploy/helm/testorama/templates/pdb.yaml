@@ -1,0 +1,26 @@
+{{/* The PodDisruptionBudget: policy/v1, off by default — at one replica
+a budget would block every drain (the Kubernetes page). Exactly one of
+minAvailable / maxUnavailable while enabled; the production-shaped file
+turns it on at two replicas with maxUnavailable 1. */}}
+{{- if .Values.podDisruptionBudget.enabled }}
+{{- if and .Values.podDisruptionBudget.minAvailable .Values.podDisruptionBudget.maxUnavailable }}
+{{- fail "podDisruptionBudget: set minAvailable or maxUnavailable, never both" }}
+{{- end }}
+{{- if and (not .Values.podDisruptionBudget.minAvailable) (not .Values.podDisruptionBudget.maxUnavailable) }}
+{{- fail "podDisruptionBudget: enabled needs one of minAvailable or maxUnavailable" }}
+{{- end }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "testorama.fullname" . }}
+  labels:
+    {{- include "testorama.labels" . | nindent 4 }}
+spec:
+  {{- if .Values.podDisruptionBudget.minAvailable }}
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  {{- else }}
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  {{- end }}
+  selector:
+    {{- include "testorama.selectorLabels" . | nindent 4 }}
+{{- end }}

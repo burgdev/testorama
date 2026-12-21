@@ -1,0 +1,19 @@
+{{/* The Kubernetes page's Service: the port named `http` (the
+ServiceMonitor's endpoints.port) routed to the container's 8080. No
+sessionAffinity at any replica count — single sign-on's state and the
+hosted MCP endpoint's sessions are database rows — and no annotation
+the values do not carry. */}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "testorama.fullname" . }}
+  labels:
+    {{- include "testorama.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "testorama.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: 8080
