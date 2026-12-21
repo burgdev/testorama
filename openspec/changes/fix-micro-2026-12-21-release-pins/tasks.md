@@ -136,3 +136,82 @@ pass. THE FORM: the alpha.3 re-pin, archived at
   the decisions (the proposal's "Silent on the brief"); then PARK for
   the one GLM review (A13, A7). NEVER COMMIT — the master lands by
   strict pathspec.
+
+## 6. The fix round (the merge with `main`, `eb9c0612`)
+
+THE FINDING (the master's, at the landing): the Helm chart's change (PR
+#66, written before alpha.4 existed) landed through the merge and pinned
+alpha.3 twice more on the Kubernetes page — the chart's checkout line
+and its `--set image.tag` override, both where a reader acts; the
+change's own pin script read RED on the merged tree. The first pass's
+zone edits are LANDED (the master's commit); the fix round's diff since
+the merge is the two lines plus this change folder's extension. Logs
+under `~/.tmp-ci/release-pins-1221-logs/fixround/`.
+
+- [x] 6.1 The pins extended FIRST, then the baseline: the script's P1
+  set gains the two lines (P1c the checkout line, P1d the
+  `--set image.tag` override — both invisible to the image greps, each
+  carries its own pin), P1a's Kubernetes entry moves to its post-merge
+  line (the Helm intro gained a line above the Deployment), P5 takes the
+  fix round's diff shape (the zone file + the change folder's two, the
+  token law scoped to the zone file) — then RED on the clean merged
+  tree, rc 1: P1c and P1d red, P2 naming the two off-value lines
+  (`01-pins-baseline-merge.log`; the pre-extension read
+  `00-pins-at-tip-before-script-fix.log` kept as the master's landing
+  record).
+- [x] 6.2 The two lines re-pinned, each in its own line, its tag alone:
+  the checkout line and the `--set image.tag` override on the Kubernetes
+  page (`git diff`: exactly two hunks, one line each side; the zone's
+  alpha.3 grep answers nothing but the named exceptions).
+- [x] 6.3 The change extended: the proposal's reading gains the file's
+  two lines and the counts (twenty lines in thirteen files, twenty-two
+  token moves, twenty changed lines, twelve files), the zone table and
+  the "What changes" list gain them, the pins gain P1c/P1d and P5's new
+  shape, the mutants gain M9a/M9b, "Silent on the brief" gains the fix
+  round's items; the delta UNTOUCHED (the standing letter as modified
+  already covers the two lines).
+- [x] 6.4 The pins GREEN at the tip, rc 0 — P1a exactly the ten lines
+  (the Kubernetes image line at its post-merge place), P1b nothing, P1c
+  and P1d each once, P2 every tagged mention alpha.4 but the two named
+  exceptions, P2b, P4, P5a exactly the fix round's three files, P5b the
+  token-alone law on the zone file (`02-pins-green.log`).
+- [x] 6.5 The mutants where they apply, in SCRATCH copies read with
+  `ROOT=<scratch>`: M9a the checkout line back to alpha.3 → red at P1c
+  and P2; M9b the `--set image.tag` override back → red at P1d and P2;
+  M1d re-run (the Kubernetes image back) → red at P1a, P1b and P2 — the
+  P1a entry's post-merge move verified (`03-mutants-M9a.log`,
+  `03-mutants-M9b.log`, `03-mutants-M1d.log`); the scratch removed, the
+  clone green after the run.
+- [x] 6.6 P3, twice — the strict docs build (`./devtool docs build
+  --quiet --json`, started in the background, the pid recorded in
+  `04-docs-build-before.pid` / `06-docs-build-after.pid`, the streams
+  closed, each exited by its own): BEFORE on the clean merged tree (the
+  tree the pair's before side reads) `"ok": true`
+  (`04-docs-build-before.log`); AFTER on the edited tree `"ok": true`
+  (`06-docs-build-after.log`); the tree clean of tracked rewrites after
+  both.
+- [x] 6.7 The two docs checks on MY build, scoped to the merge's page
+  (`/self-hosting/kubernetes/`): the mobile check (the phone widths
+  412/390/360/320) rc 0, zero pans (`08-mobile-check-k8s.log`); the
+  hit-area check rc 0 (`09-hit-check-k8s.log`). Playwright READ from the
+  symlinked `web/node_modules`; the docs site's install its own private
+  `docs-site/node_modules`.
+- [x] 6.8 A18, the cheap-form pair of the Kubernetes page (the brief's
+  page): before (the clean merged tree, the two lines on alpha.3) and
+  after (the same commit plus the fix round's working diff, on alpha.4),
+  by ONE recipe (`just docs mobile-check --pages
+  /self-hosting/kubernetes/ --widths 1280 --shots <dir> --themes light
+  --json <manifest>`), the commits and the sha256s in
+  `pair/PAIR-MANIFEST.txt` (`05-pair-before.log`, `07-pair-after.log`);
+  `git diff --stat -- web/src` empty, `git status --short -- '*.go'`
+  empty (`13-a18.log`).
+- [x] 6.9 `openspec validate fix-micro-2026-12-21-release-pins --strict`
+  (`10-validate.log`).
+- [x] 6.10 The vocabulary gate (the gate walks `git ls-files`; the
+  change folder is tracked at the merge) (`11-vocab.log`).
+- [x] 6.11 `./devtool typos` (`12-typos.log`).
+- [x] 6.12 The handoff: the two lines with the greps (the alpha.3 count
+  in the zone: ONE, the history line), the pin script's tails, the
+  pair's manifest, the COMPLETE files-touched list since the merge; then
+  PARK (A7 — the fix round returns to the same agent). NEVER COMMIT —
+  the master lands by strict pathspec.

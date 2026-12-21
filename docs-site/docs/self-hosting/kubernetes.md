@@ -124,7 +124,7 @@ The chart is not published — no chart repository, no OCI artifact — so
 it installs from a checkout at the release tag:
 
 ```bash
-git clone --depth 1 --branch v0.1.0-alpha.3 https://github.com/burgdev/testorama
+git clone --depth 1 --branch v0.1.0-alpha.4 https://github.com/burgdev/testorama
 cd testorama
 helm upgrade --install testorama ./deploy/helm/testorama \
   --namespace testorama --create-namespace \
@@ -133,7 +133,7 @@ helm upgrade --install testorama ./deploy/helm/testorama \
 
 Preview the manifests without touching the cluster with `helm template
 testorama ./deploy/helm/testorama`; to run an image the chart does not
-name, pass `--set image.tag=v0.1.0-alpha.3` — by default the chart pulls
+name, pass `--set image.tag=v0.1.0-alpha.4` — by default the chart pulls
 its own `appVersion`, a tag that exists at every release.
 
 **Upgrades run the migration before the rollout.** The chart annotates a

@@ -13,7 +13,13 @@ and the client image, the composite action's ref, the upgrade page's
 illustration with its migrate Job's name and image together — and leaves
 every history mention untouched and named. Eighteen tagged mentions plus
 the Job's name and the illustrated "from": twenty token moves, eighteen
-changed lines, twelve files. No pixel moves beyond the version string a
+changed lines, twelve files — and the fix round's two more: the master
+merged `main` into the branch in between (the Helm chart's change, PR
+#66, written before alpha.4 existed, landed and pinned alpha.3 twice
+more on the Kubernetes page), so the lane re-pins those two lines too:
+twenty tagged mentions, twenty-two token moves, twenty changed lines,
+twelve files (the Kubernetes page already among them). No pixel moves
+beyond the version string a
 reader copies; no Go; the lane decides nothing about the cut (it already
 happened — the pages land behind alpha.4's cut this once, named under
 "Silent on the brief").
@@ -59,7 +65,20 @@ records) are history by class. The discrepancy is flagged to the master in
 the handoff; the classification below is complete by the greps, and the
 pins' P1/P2 scan the whole pin zone, so an unlisted pin would red them.
 
-### (a) Pins a reader acts on — re-pinned to `v0.1.0-alpha.4` (eighteen tagged mentions, twelve files)
+THE FIX ROUND (the merge with `main`): the master merged `main` into the
+branch at `eb9c0612` — the Helm chart's change (PR #66, written before
+alpha.4 existed) landed in between and added two pin lines to the
+Kubernetes page, both where a reader acts: the chart's checkout (`git
+clone --depth 1 --branch v0.1.0-alpha.3`) and its image-tag override
+(`--set image.tag=v0.1.0-alpha.3`). The reading gains the file's two
+lines: twenty lines in thirteen files (nineteen pin lines in twelve
+files — the pull line carries two tokens — and the history line),
+twenty-two token moves, twenty changed lines, twelve files (the
+Kubernetes page already among them). The upgrade page's "from
+v0.1.0-alpha.3" (the illustration the landed change itself moved) is
+history and stays, named by P2's exception.
+
+### (a) Pins a reader acts on — re-pinned to `v0.1.0-alpha.4` (twenty tagged mentions, twelve files)
 
 | File | What a reader acts on (the line, named by its text) |
 | --- | --- |
@@ -67,6 +86,7 @@ pins' P1/P2 scan the whole pin zone, so an unlisted pin would red them.
 | `docs-site/docs/quick-start.md` | the same command on the quick-start page |
 | `docs-site/docs/self-hosting/install.md` | the same command on the install page |
 | `docs-site/docs/self-hosting/kubernetes.md` | the Deployment's `image:` (container `testorama`) |
+| `docs-site/docs/self-hosting/kubernetes.md` | the Helm section's checkout (`git clone --depth 1 --branch …`) and its image-tag override (`--set image.tag=…`) — the fix round's two, the merge's gain |
 | `docs-site/docs/self-hosting/serverless.md` | the `# or:` prebuilt line (`ghcr.io/burgdev/testorama-srv:…`) |
 | `docs-site/docs/self-hosting/upgrade.md` | the pull line's "to", twice (the `docker pull` and its `docker build -t testorama:…`) |
 | `docs-site/docs/self-hosting/upgrade.md` | the run line (… `serve   # same flags as before`) |
@@ -132,7 +152,7 @@ change folders and `openspec/FOLLOWUPS.md` (records).
 | `docs-site/docs/quick-start.md` | its Docker command's image line |
 | `docs-site/docs/self-hosting/install.md` | its Docker command's image line |
 | `docs-site/docs/self-hosting/serverless.md` | its `# or:` line (`testorama-srv`) |
-| `docs-site/docs/self-hosting/kubernetes.md` | the Deployment's `image:` |
+| `docs-site/docs/self-hosting/kubernetes.md` | the Deployment's `image:`, the Helm section's checkout line and its `--set image.tag` override (the fix round's two) |
 | `docs-site/docs/self-hosting/upgrade.md` | the pull line ("to" twice, the illustrated "from"), the run line, the migrate Job's name and `image:` |
 | `docs-site/docs/send-results/ci.md` | the "today" value |
 | `docs-site/docs/send-results/cli.md` | the "today" value |
@@ -141,7 +161,7 @@ change folders and `openspec/FOLLOWUPS.md` (records).
 | `examples/ci/gitlab-ci.yml` | two `TESTORAMA_TAG` lines and the client image |
 | `examples/config/volume-watch/docker-compose.yml` | the `image:` |
 
-Twelve files, eighteen changed lines, twenty token moves; the change folder
+Twelve files, twenty changed lines, twenty-two token moves; the change folder
 beside them. `DEVELOPMENT.md` is read-only history: not in the diff (P5
 guards it). Zero `web/src`, zero Go, zero migrations, zero config: an
 empty diff under `web/src` is the A18 proof; the docs pages' version
@@ -152,9 +172,12 @@ is shot anyway (task 4.8).
 
 ### 1. One tag value: every pin a reader acts on names `v0.1.0-alpha.4`
 
-**What changes**: the eighteen tagged mentions' tag, `v0.1.0-alpha.3` to
+**What changes**: the twenty tagged mentions' tag, `v0.1.0-alpha.3` to
 `v0.1.0-alpha.4`, and nothing else on their lines — the flags, the
-subcommands, the comments and the line breaks stay as they are. On the
+subcommands, the comments and the line breaks stay as they are. The fix
+round's two of the twenty are the Helm chart's checkout line and its
+`--set image.tag` override on the Kubernetes page (the merge's gain),
+each re-pinned in its own line, its tag alone. On the
 upgrade page the illustration moves from alpha.3 to alpha.4: the pull
 line's "to" (both references), the run line, the migrate Job's `image:`,
 the illustrated "from" (`from v0.1.0-alpha.2` becomes
@@ -175,6 +198,12 @@ the lane's logs; `ROOT=` reads a scratch copy for the mutants):
   nine server-image lines (the pull line's two references share one line)
   and the GitLab client image.
 - P1b the same grep for `v0\.1\.0-alpha\.3` answers NOTHING.
+- P1c the Helm chart's checkout line (`git clone --depth 1 --branch
+  v0\.1\.0-alpha\.4`) answers exactly once on the Kubernetes page, its
+  alpha.3 form never (the fix round's first; a `--branch` value, not an
+  image reference, so it carries its own pin).
+- P1d the chart's image-tag override (`--set image.tag=v0\.1\.0-alpha\.4`)
+  exactly once, its alpha.3 form never (the fix round's second).
 - P2 one tag value: every `v0\.1\.0-alpha\.[0-9]` in the pin zone
   (README, the six self-hosting/quick-start pages, the two send-results
   pages, `examples/ci`, the volume-watch compose) is `N=4`, except
@@ -186,9 +215,13 @@ the lane's logs; `ROOT=` reads a scratch copy for the mutants):
   (`testorama-migrate-v0-1-0-alpha-4`) and its `image:` name the same
   release, alpha.4, and no alpha-3 name remains (the name is invisible to
   the image grep).
-- P5 the diff guard: exactly the twelve zone files changed (DEVELOPMENT.md
-  absent), eighteen changed lines (36 with both sides), each differing
-  from its original by its alpha token alone.
+- P5 the diff guard, the fix round's shape: exactly three files changed
+  since the merge with `main` (the Kubernetes page re-pinned by the fix
+  round + the change folder's proposal and tasks, both extended by it;
+  `DEVELOPMENT.md` and the delta absent), the page's two changed lines
+  each side differing from their original by the alpha token alone; the
+  change folder's lines are the spec's own prose, outside the token law
+  (named).
 
 **Mutants** (each applied by exact-text replacement to a COPY of the
 touched files under the lane's logs, never the tree; each reds its pin):
@@ -211,6 +244,10 @@ touched files under the lane's logs, never the tree; each reds its pin):
 - M6 a client recipe back to alpha.3 (`examples/ci/Jenkinsfile`) → P2.
 - M7 the composite action's ref left at alpha.3 → P2.
 - M8 the CI page's "today" value left at alpha.3 → P2.
+- M9a the Helm chart's checkout line back to alpha.3 (the fix round's
+  first) → P1c, P2.
+- M9b the chart's `--set image.tag` override back to alpha.3 (the fix
+  round's second) → P1d, P2.
 
 ## The delta (`specs/docs/spec.md`)
 
@@ -273,3 +310,19 @@ this lane follows the rule, not the premise.)
    Job's name + the "from") — before (at `ab7529bd`) and after (the
    working tree), by ONE recipe (`docs mobile-check --shots`, width 1280,
    light theme), the commits and the sha256s recorded in the lane's logs.
+6. **The fix round's silent items** (the master's fix-round brief, the
+   merge at `eb9c0612`): (a) the pin script's P1a want list moves the
+   Kubernetes image line to its post-merge place — the Helm change's
+   intro gained a line above the Deployment, so the image grep answers
+   one line further down; the pin's form is line-exact and moves with
+   it. (b) P5's diff guard changes shape: the change's own zone edits
+   landed (the master's commit) and the merge moved the tip, so the
+   working diff since the merge is the fix round's — the zone file plus
+   the change folder's two, the token law scoped to the zone file (the
+   change folder's lines are this spec's own prose). (c) The delta is
+   untouched: the standing letter as modified already covers the two
+   lines ("no other page, command or `image:` SHALL name an older tag"),
+   so no new delta is owed. (d) The fix round's evidence pair re-shoots
+   the Kubernetes page (the merge's page, named by the brief), the same
+   one recipe, before at the merge commit and after at the working
+   tree.
