@@ -18,9 +18,16 @@ all MODIFIED: `config`, `auth-tenancy` twice, `security`, `docs`,
 (`~/.tmp-ci/projects-config-repo-logs/build-deltas.py --check --root
 <clone>`, rc 0, zero lost words) is their proof.
 
+CITATIONS (the implementer's, 2026-12-22; paths under
+`~/.tmp-ci/projects-config-repo-impl-logs/` unless written whole): a
+ticked task cites the log or the artefact that proves it — the RED at
+the base (or at the state before the cure) and the GREEN under it, the
+mutant ledger (`mutants/LEDGER.md`, every patch beside it). The
+implementer's handoff is `HANDOFF.md` in the same directory.
+
 ## 1. The loader (design §2)
 
-- [ ] 1.1 `internal/config/dir.go`: `ProjectDeclaration` gains the
+- [x] 1.1 `internal/config/dir.go`: `ProjectDeclaration` gains the
   repository pair (absent when the key is absent: no claim; the
   natural type is `internal/repo`'s `RepoRef`); `decodeDeclaredEntry`'s
   `repo` case no longer answers `declaredRepoKey` (the constant goes)
@@ -36,15 +43,17 @@ all MODIFIED: `config`, `auth-tenancy` twice, `security`, `docs`,
   cell of `TestLoadProjectsFileRefusals` goes; P1's table lands (the
   example's normalized pair; every L10a to L10c cell with its line and
   the law's message); M1a to M1e red under the ledger.
-- [ ] 1.2 The docs example pin follows the page (task 4.1):
+  LANE: RED at the base: `01-red-base-p1-refusals.log` (35 cells answer the deferral's words); GREEN: `02-green-p1-config.log`; M1a-1, M1a-2, M1b, M1c, M1d-id, M1d-line, M1e RED (`mutants/LEDGER.md`).
+- [x] 1.2 The docs example pin follows the page (task 4.1):
   `internal/config/docsexample_test.go` asserts the first declaration's
   pair (`https://git.example.com/team/checkout`, `gitlab`), the
   second's absence, and the lines where the entries sit.
   EVIDENCE: D1 red when the example and the loader drift (either way).
+  LANE: RED against the base's page: `09-red-base-page-d1.log` (the first declaration carries no pair); GREEN: `10-green-d1.log`.
 
 ## 2. The application (design §3)
 
-- [ ] 2.1 `internal/auth/declared.go`: `DeclaredProject` gains the
+- [x] 2.1 `internal/auth/declared.go`: `DeclaredProject` gains the
   pair; `declaredRow` reads `repo_url` and `repo_provider` beside the
   five; `DeclaredChange` carries the pair before and after and a flag
   that the pair was set; `applyDeclaredOne`: the created row gets its
@@ -59,7 +68,8 @@ all MODIFIED: `config`, `auth-tenancy` twice, `security`, `docs`,
   store half; `internal/auth/declared_pg_test.go`: the Postgres leg
   covers a create with a pair and a differing pair on a present row
   (the rebind is the point); M2, M3c, M3d red.
-- [ ] 2.2 `internal/server/declared.go`: `mapDeclared` carries the
+  LANE: RED at the types-only state (the pair carried, never written): `03-red-typesonly-store.log` — the Postgres leg RUNS here (no skip) and fails at its step 7; GREEN: `04-green-store.log`; M2, M3c, M3d-store RED (`mutants/LEDGER.md`).
+- [x] 2.2 `internal/server/declared.go`: `mapDeclared` carries the
   pair; `declaredSetsEqual` keys it; `recordDeclaredSuccess`: the
   `project.create` row's after carries `repo` when declared;
   `project.declare.update`'s before and after carry `repo` (the pair,
@@ -76,19 +86,21 @@ all MODIFIED: `config`, `auth-tenancy` twice, `security`, `docs`,
   `projects_error` absent), P7 (the `TestRepoNoOutboundE2E` shape
   through a boot and a reload with the file); M3a, M3b, M4a, M4b, M5,
   M6b red.
+  LANE: RED at the pre-plane state: `05-red-pre-plane-server.log`, `05b-red-pre-plane-server-p4.log`; GREEN: `06-green-server-pins.log`, `11-green-server-p3-second-node.log`; M3a, M3b, M3d-row, M4a, M4b, M5, M6b RED (`mutants/LEDGER.md`).
 
 ## 3. The boot (design §4)
 
-- [ ] 3.1 `internal/commands/full/serve_declared_test.go`: P6's boot
+- [x] 3.1 `internal/commands/full/serve_declared_test.go`: P6's boot
   half: a file whose last entry carries the git remote form ends
   `Serve` non-zero naming the file, the line, the entry and the law's
   message; the port never answers; the first valid entry uncreated
   (the `TestServeBootRefusesOnDeclaredLoaderFault` shape).
   EVIDENCE: M6a red (the boot continues).
+  LANE: RED at the base (the three zone files swapped to the base by sha256-recorded bytes and restored): `07-red-base-boot-p6.log`; GREEN: `08-green-boot-p6.log`; M6a RED (`mutants/LEDGER.md`).
 
 ## 4. The docs (design §7)
 
-- [ ] 4.1 `docs-site/docs/self-hosting/configuration.md`: the
+- [x] 4.1 `docs-site/docs/self-hosting/configuration.md`: the
   "Projects as configuration" example gains the `repo` block on its
   first entry (design §2's text); the law's list gains the
   repository's bullet (the pair the Links form takes, judged by the
@@ -98,7 +110,7 @@ all MODIFIED: `config`, `auth-tenancy` twice, `security`, `docs`,
   mixed-version note (add the `repo` key once every replica runs a
   version that reads it: an older replica refuses the file and keeps
   its last-good snapshot).
-- [ ] 4.2 `docs-site/docs/guides/projects-settings.md`: one sentence
+- [x] 4.2 `docs-site/docs/guides/projects-settings.md`: one sentence
   under "The repository" naming the file's `repo` key and pointing at
   the section.
   EVIDENCE (4.1, 4.2): task 1.2's pin green; `dev docs build`; the
@@ -106,10 +118,12 @@ all MODIFIED: `config`, `auth-tenancy` twice, `security`, `docs`,
   /self-hosting/configuration/ --widths 390,1440 --shots <dir>
   --themes light,dark`, the lane's private install) to the UI review;
   no hostname, project name or repository address of a real deployment.
+  LANE: `10-green-d1.log`; the cold docs build `gate-docs-build.log` (`"ok": true`; the tree clean after); the page's mobile check `gate-docs-mobile.log` (8 loads fit; the shots under `docs-mobile/`).
+  LANE: the docs build `gate-docs-build.log`; the mobile check `gate-docs-mobile.log` (the guide page among the 8 loads).
 
 ## 5. The evidence pair (design §5; A18)
 
-- [ ] 5.1 The ONE committed recipe: the standing
+- [x] 5.1 The ONE committed recipe: the standing
   `scripts/declared-pair.sh` grown by the repository and the
   `settings-project-links` cell, or a sibling of its steps; the BEFORE
   at the base (`b3bbdd17`: the key refused at the load, so the side
@@ -122,18 +136,38 @@ all MODIFIED: `config`, `auth-tenancy` twice, `security`, `docs`,
   EVIDENCE: the two manifests and logs under the logs dir; the shots
   compared (byte-identical expected: no marker is the ruling), every
   differing shot opened and named in the handoff; E1.
+  LANE: `pair/PAIR.md` (both sides' commits, the differing bands, the hashes of the page above the footer), `pair/before/before.log`, `pair/after/after.log`, the manifests and shots under `pair/<side>/shots/`, every differing pixel localized in `pair/DIFF.txt` and `pair/diff/`.
 
 ## 6. The gates and the handoff
 
-- [ ] 6.1 `dev build`; the focused cells of tasks 1 to 3 green
+- [x] 6.1 `dev build`; the focused cells of tasks 1 to 3 green
   (`./devtool test '<Focus>' './internal/config'`, `./internal/auth`,
   `./internal/server`, `./internal/commands/full`); the mutants of
   design §8 red, each with its patch and log under the logs dir's
   mutant ledger; `dev check`; `dev lint` ONCE at the end;
   `./devtool typos`; `bash scripts/check-vocabulary.sh`; the empty
   diff under `web/src` in the handoff's proof.
-- [ ] 6.2 The handoff per the lane-worker skill: the files-touched
+  LANE: `gate-build.log` (`"ok": true`); the zone ONCE — `12-whole-config.log`,
+  `13-whole-auth.log` (the Postgres legs run, no skip), the families
+  `14-family-server.log` (`TestDeclared|TestRepo|TestRBACRouteTableRoleColumns`),
+  `15-family-full.log` (`TestServe`), the final tree's
+  `16-final-tree-server-family.log`; the mutants `mutants/LEDGER.md`
+  (every named one RED, each patch beside it); `dev lint` ONCE:
+  `gate-lint-run1-one-finding-mine.log` (one unused test helper of this
+  lane's, removed) and its confirmation `gate-lint.log` (0 issues);
+  `gate-typos.log` (2 pre-existing under `web/`, the recorded count);
+  `gate-vocabulary.log` (+ the untracked files, no stray L-word); no
+  `file:line` citation and no em-dash heading in the change's files; P8:
+  `gate-sqlc.log` + `p8-status-after-sqlc.txt` (a no-op),
+  `api/openapi-v1.json` unchanged, `gate-org-scope.log` (PASS),
+  `TestRBACRouteTableRoleColumns` in the server family;
+  `gate-openspec-validate.log`, `gate-assembler.log` (rc 0, zero lost
+  words); the empty diff under `web/` in `HANDOFF.md` (A18's proof beside
+  the pair). NOT run here: `dev check` — the heavy battery is the
+  master's quiet-window committed-tree check (A17; the brief's gate list).
+- [x] 6.2 The handoff per the lane-worker skill: the files-touched
   list COMPLETE, the rulings of design §10 restated with anything the
   spec was silent on, the evidence pair named (both sides' commits and
   hashes), the web surfaces (none by code; the `settings-project-links`
   cell by data) for the master's landing check.
+  LANE: `HANDOFF.md` (this directory).

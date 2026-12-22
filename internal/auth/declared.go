@@ -7,13 +7,17 @@ package auth
 // the entry — nothing is written) or plans it; phase 2 writes the plan,
 // the space moves through the membership calls' own tx-aware cores so
 // the virtual bindings restamp and the grant cache drops exactly as the
-// admin route's move does. The declaration is WHOLE: after an
-// application every declared row carries exactly its declaration, an
-// undeclared row is never read for writing and never deleted, and the
-// application is idempotent — the same declarations applied twice write
-// nothing the second time, and a lost create race reads PRESENT and
-// EQUAL, never a refusal (design §4: the application is a function of
-// the file and the database).
+// admin route's move does. The declaration is WHOLE but for the
+// repository: after an application every declared row carries exactly
+// its declaration, an undeclared row is never read for writing and never
+// deleted, and the application is idempotent — the same declarations
+// applied twice write nothing the second time, and a lost create race
+// reads PRESENT and EQUAL, never a refusal (design §4: the application
+// is a function of the file and the database). An entry that declares
+// no `repo` makes NO CLAIM on the row's repository (it stays, set by
+// hand or by an earlier application); a declared pair is written by the
+// repository route's own statement on this transaction and never
+// cleared (add-projects-config-repo-key, design §3).
 
 import (
 	"context"
@@ -23,8 +27,10 @@ import (
 	"strings"
 	"unicode"
 
+	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/orgs"
+	"github.com/burgdev/testorama/internal/repo"
 )
 
 // DeclaredProject is one projects.yaml declaration shaped for the
@@ -38,6 +44,12 @@ type DeclaredProject struct {
 	// Space is the declared value: "" or "general" = ungrouped; else a
 	// space slug or spc_ id, resolved in the transaction.
 	Space string
+	// Repo is the declared repository pair, NORMALIZED by the repository
+	// law at the load (add-projects-config-repo-key) — nil when the entry
+	// declares none: the entry makes NO CLAIM on the project's repository
+	// (the row's pair stays, whatever it is; an empty pair is never
+	// declared, so nil and a present pair are told apart).
+	Repo  *repo.RepoRef
 	Line  int
 	Index int
 }
@@ -66,6 +78,15 @@ type DeclaredChange struct {
 	NameBefore, NameAfter               string
 	DescriptionBefore, DescriptionAfter string
 	SpaceBefore, SpaceAfter             string
+	// RepoBefore / RepoAfter carry the row's repository pair before and
+	// after the application (nil = none): an entry that declares no pair
+	// reads the stored pair on both sides (no claim, nothing written);
+	// a declared pair reads the stored one before and the declared one
+	// after. RepoSet marks a pair the application WROTE on a present row
+	// (the server writes the standing project.repo.set audit row for it);
+	// a created row's pair rides its create row and never sets it.
+	RepoBefore, RepoAfter *repo.RepoRef
+	RepoSet               bool
 }
 
 // DeclaredRefusal is a well-formed file's unappliable entry (design §3's
@@ -148,19 +169,35 @@ func (s *UserStore) ApplyDeclaredProjects(ctx context.Context, org string, decls
 	}
 	if mutated {
 		// A move or an insert happened: the grant cache resets as the
-		// admin routes' writes do (after the commit, design §3).
+		// admin routes' writes do (after the commit, design §3). A
+		// repository pair is no grant's input: setting one leaves the
+		// cache untouched (invalidateAll keeps its move-or-insert law).
 		s.invalidateAll()
 	}
 	return changes, nil, nil
 }
 
-// declaredRow is the project row the application reads by id.
+// declaredRow is the project row the application reads by id — the
+// declared fields and the repository pair (read for the record and for
+// the write's comparison; never cleared).
 type declaredRow struct {
-	org         string
-	kind        string
-	name        string
-	description string
-	spaceID     sql.NullString
+	org          string
+	kind         string
+	name         string
+	description  string
+	spaceID      sql.NullString
+	repoURL      string
+	repoProvider string
+}
+
+// repoPair is the row's stored repository pair, nil when the project
+// has none (the pair law: the two columns are set together or empty
+// together).
+func (r declaredRow) repoPair() *repo.RepoRef {
+	if r.repoURL == "" && r.repoProvider == "" {
+		return nil
+	}
+	return &repo.RepoRef{URL: r.repoURL, Provider: r.repoProvider}
 }
 
 // readDeclaredRow reads one project row on the transaction; present =
@@ -168,8 +205,8 @@ type declaredRow struct {
 func readDeclaredRow(ctx context.Context, tx *sql.Tx, rebind func(string) string, id string) (declaredRow, bool, error) {
 	var r declaredRow
 	err := tx.QueryRowContext(ctx, rebind(
-		`SELECT org_id, kind, name, description, space_id FROM projects WHERE id = ?`),
-		id).Scan(&r.org, &r.kind, &r.name, &r.description, &r.spaceID)
+		`SELECT org_id, kind, name, description, space_id, repo_url, repo_provider FROM projects WHERE id = ?`),
+		id).Scan(&r.org, &r.kind, &r.name, &r.description, &r.spaceID, &r.repoURL, &r.repoProvider)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, false, nil
 	}
@@ -254,8 +291,16 @@ func (s *UserStore) applyDeclaredOne(ctx context.Context, tx *sql.Tx, org string
 			if _, rerr := tx.ExecContext(ctx, s.d.Rebind("RELEASE SAVEPOINT "+savepoint)); rerr != nil {
 				return nil, nil, fmt.Errorf("auth: apply declared projects: release savepoint: %w", rerr)
 			}
+			// A declared pair is born with the row: the same statement
+			// the repository route writes, on this transaction (the
+			// txRebindDB adapter), after the INSERT. It rides the create
+			// row — never a set row.
+			if err := setDeclaredRepo(ctx, tx, s.d.Rebind, org, d.ID, d.Repo); err != nil {
+				return nil, nil, err
+			}
 			return &DeclaredChange{ID: d.ID, Outcome: DeclaredCreated,
-				NameAfter: d.Name, DescriptionAfter: d.Description, SpaceAfter: targetSpace}, nil, nil
+				NameAfter: d.Name, DescriptionAfter: d.Description, SpaceAfter: targetSpace,
+				RepoAfter: d.Repo}, nil, nil
 		}
 	}
 	// The present row's plan (design §3 phase 1): it must be real and of
@@ -284,12 +329,24 @@ func (s *UserStore) applyDeclaredOne(ctx context.Context, tx *sql.Tx, org string
 	ch := &DeclaredChange{ID: d.ID, Outcome: DeclaredUpdated,
 		NameBefore: row.name, NameAfter: d.Name,
 		DescriptionBefore: row.description, DescriptionAfter: d.Description,
-		SpaceBefore: curSpace, SpaceAfter: targetSpace}
+		SpaceBefore: curSpace, SpaceAfter: targetSpace,
+		// The pair before is the row's; after, the declared pair when one
+		// is declared, else the row's own (no claim).
+		RepoBefore: row.repoPair(), RepoAfter: row.repoPair()}
+	if d.Repo != nil {
+		ch.RepoAfter = d.Repo
+	}
 	if moveHere {
 		ch.Moved, ch.Unassign = true, targetSpace == ""
 	}
+	// The repository: a declared pair is written when the stored pair
+	// differs (the route's own law: the value already stored writes
+	// nothing); an absent pair reads nothing for writing — the row's
+	// pair stays, whatever it is. The write makes the entry updated even
+	// when it is the entry's only change.
+	repoDiffers := d.Repo != nil && !sameRepoPair(row.repoPair(), d.Repo)
 	fieldsDiffer := row.name != d.Name || row.description != d.Description
-	if !moveHere && !fieldsDiffer {
+	if !moveHere && !fieldsDiffer && !repoDiffers {
 		ch.Outcome = DeclaredUnchanged
 		return ch, nil, nil
 	}
@@ -315,7 +372,39 @@ func (s *UserStore) applyDeclaredOne(ctx context.Context, tx *sql.Tx, org string
 			return nil, nil, fmt.Errorf("auth: apply declared projects: update %q: %w", d.ID, err)
 		}
 	}
+	if repoDiffers {
+		if err := setDeclaredRepo(ctx, tx, s.d.Rebind, org, d.ID, d.Repo); err != nil {
+			return nil, nil, err
+		}
+		ch.RepoSet = true
+	}
 	return ch, nil, nil
+}
+
+// setDeclaredRepo writes a declared repository pair on the application's
+// transaction through the generated statement the repository route
+// writes — dbqueries.SetProjectRepo(url, provider, id, org), its `?`
+// rebound by the dialect through the txRebindDB adapter — never a
+// statement of the application's own (add-projects-config-repo-key,
+// design §3). A nil pair writes nothing: the application never clears.
+func setDeclaredRepo(ctx context.Context, tx *sql.Tx, rebind func(string) string, org, id string, pair *repo.RepoRef) error {
+	if pair == nil {
+		return nil
+	}
+	q := dbqueries.New(txRebindDB{tx: tx, rebind: rebind})
+	if err := q.SetProjectRepo(ctx, pair.URL, pair.Provider, id, org); err != nil {
+		return fmt.Errorf("auth: apply declared projects: set repository of %q: %w", id, err)
+	}
+	return nil
+}
+
+// sameRepoPair reports whether two optional pairs are the same pair
+// (nil = none on both sides).
+func sameRepoPair(a, b *repo.RepoRef) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 // refuseAbsentEntry runs the create-path refusals for an absent id: the

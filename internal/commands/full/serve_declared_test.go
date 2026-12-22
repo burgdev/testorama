@@ -15,6 +15,10 @@ package full
 //     once (the planes settle), and the refusal's records — the
 //     project.declare.rejected audit row and the config.reload_rejected
 //     alarm — are in the database.
+//   - TestServeBootRefusesOnDeclaredRepoRefusal (add-projects-config-
+//     repo-key, P6's boot half): a file whose last entry carries the git
+//     remote form fails the boot's LOAD naming the law's own message;
+//     the port never answers, the first valid entry uncreated.
 //
 // Both red under a boot that applies-what-it-can or serves with a
 // refused file (design §3's fail-closed law).
@@ -22,6 +26,7 @@ package full
 import (
 	"bytes"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -282,5 +287,77 @@ func TestServeBootAppliesDeclaredBeforeServing(t *testing.T) {
 		if name != w.name || desc != w.desc || sp != w.space {
 			t.Fatalf("row %s = %q %q %v, want %q %q %v", w.id, name, desc, sp, w.name, w.desc, w.space)
 		}
+	}
+}
+
+// TestServeBootRefusesOnDeclaredRepoRefusal pins P6's boot half
+// (add-projects-config-repo-key design §4): a file whose LAST entry
+// carries the git remote form fails the boot's LOAD — the unknown key's
+// own road. Serve exits non-zero naming the file, the line, the entry
+// and the law's own message (the same sentence the form shows), the
+// port never answers (a reserved port, dialled after the exit), and the
+// first, VALID entry is uncreated: nothing is applied, the application
+// never saw the file. Red under M6a (the boot continues: Serve returns
+// nil or the port answers) and under a refusal that drops the law's
+// words for another kind's.
+func TestServeBootRefusesOnDeclaredRepoRefusal(t *testing.T) {
+	// A reserved port for the "never answers" dial: taken, read, released
+	// — the boot must never bind it.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("reserve a port: %v", err)
+	}
+	addr := ln.Addr().String()
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := declaredBootEnv(t, "projects:\n  - id: valid-first\n    name: Valid First\n  - id: checkout\n    name: Checkout\n    repo:\n      url: git@host:team/checkout.git\n      provider: gitlab\n")
+	t.Setenv("TESTORAMA_ADDR", addr)
+
+	done := make(chan error, 1)
+	go func() { done <- Serve(nil) }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatalf("Serve served with a refused repository address (M6a: the boot continues); the port %s would answer", addr)
+		}
+		for _, sub := range []string{
+			"projects.yaml",
+			`line 7: projects[2] (id "checkout"): repo: The repository address must be a full web address starting with http:// or https://. Paste the address the repository opens at in a browser, not the git remote.`,
+		} {
+			if !strings.Contains(err.Error(), sub) {
+				t.Fatalf("Serve returned %q, want the refusal naming %q", err.Error(), sub)
+			}
+		}
+	case <-time.After(90 * time.Second):
+		t.Fatal("Serve hung on a refused repository address — the boot did not fail closed")
+	}
+	// The port never answers.
+	if conn, derr := net.DialTimeout("tcp", addr, 2*time.Second); derr == nil {
+		_ = conn.Close()
+		t.Fatalf("the port %s answers after a refused load (M6a: the boot bound its listener)", addr)
+	}
+
+	// Nothing is applied: the first, valid entry is uncreated. The load
+	// refuses BEFORE the boot opens the database (serve.go: the manager
+	// precedes db.Open), so the database carries no schema at all — or,
+	// should the order ever move, no declared row.
+	d, err := db.Open(t.Context(), "sqlite://"+dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Close() }()
+	var tables int
+	if err := d.Read.QueryRowContext(t.Context(),
+		`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'projects'`).Scan(&tables); err != nil {
+		t.Fatal(err)
+	}
+	if tables == 0 {
+		return
+	}
+	var projects int
+	if err := d.Read.QueryRowContext(t.Context(),
+		`SELECT COUNT(*) FROM projects WHERE id IN ('valid-first', 'checkout')`).Scan(&projects); err != nil || projects != 0 {
+		t.Fatalf("the refused load left %d declared row(s) (%v), want 0 — the application never sees a refused file", projects, err)
 	}
 }

@@ -84,6 +84,9 @@ projects:
     name: Checkout
     description: The checkout flows
     space: payments
+    repo:
+      url: https://git.example.com/team/checkout
+      provider: gitlab
   - id: platform-cli
     name: Platform CLI
 ```
@@ -107,10 +110,20 @@ The law the loader and the application enforce:
 - A space must exist before the file names it (by slug or by id —
   `general` or an empty space means ungrouped): create it first, then
   declare it.
+- A repository is the `repo` pair the Links form takes (`url` and
+  `provider`, both required), judged by the same law at the load: a
+  refused address names the line and the law's own message, and the
+  address is stored normalized, as the form stores it. An entry without
+  `repo` leaves the project's repository as it is — the file sets a
+  repository, it never removes one (that is the form's `Remove
+  repository` or the `DELETE` route); the declared pair wins at each
+  application over a change made by hand.
 - The file is written atomically (a temporary file renamed over it),
   so a half-written file is never read.
 - With several replicas, every replica applies the same file to the
-  same database and they converge — the application is idempotent.
+  same database and they converge — the application is idempotent. Add
+  the `repo` key once every replica runs a version that reads it: an
+  older replica refuses the file and keeps its last-good snapshot.
 - When the application refuses an entry (say, the id collides with a
   project of another org), nothing is applied: at boot the process exits
   non-zero naming the file, the line and the entry; on a hot reload the

@@ -4,7 +4,9 @@ package config
 // projects.yaml loader refuses every fault of the grammar table (L1..L13)
 // naming `projects.yaml`, the line and, where the entry has one, its id;
 // the accepted forms load with their lines; LoadDir fills DirConfig.
-// Declared. The NAMED MUTANTS each pin is red under:
+// Declared. The `repo` key's own pins (add-projects-config-repo-key,
+// design §8 P1) live in projectsfile_repo_test.go. The NAMED MUTANTS each
+// pin is red under:
 //
 //   - M4a the line dropped → every refusal-text assertion fails
 //   - M4b the id dropped → the entry-refusal id assertions fail
@@ -72,8 +74,8 @@ func TestLoadProjectsFileRefusals(t *testing.T) {
 		{"space underscore", "projects:\n  - id: checkout\n    name: Checkout\n    space: pay_space\n", []string{"projects.yaml", "line 2", `projects[1] (id "checkout")`, `space must be a space's slug, its spc_ id or "general"`}},
 		{"space over 64", "projects:\n  - id: checkout\n    name: Checkout\n    space: " + strings.Repeat("s", 65) + "\n", []string{"projects.yaml", "line 2", `projects[1] (id "checkout")`, `space must be a space's slug, its spc_ id or "general"`}},
 		{"space spc-id malformed", "projects:\n  - id: checkout\n    name: Checkout\n    space: spc_short\n", []string{"projects.yaml", "line 2", `projects[1] (id "checkout")`, `space must be a space's slug, its spc_ id or "general"`}},
-		// L10: repo present (refused by name).
-		{"repo key", "projects:\n  - id: checkout\n    name: Checkout\n    repo: github.com/org/checkout\n", []string{"projects.yaml", "line 4", `projects[1] (id "checkout")`, "repo is not supported in this release: it arrives with add-project-git-link"}},
+		// L10 (the repo key) is add-projects-config-repo-key's: its
+		// refusals (L10a..L10c) are pinned in projectsfile_repo_test.go.
 		// L11: anchor / alias / merge key.
 		{"anchor", "projects:\n  - id: checkout\n    name: &n Checkout\n  - id: checkout-two\n    name: *n\n", []string{"projects.yaml", "line 3", "anchors, aliases and merge keys are not allowed"}},
 		{"alias only", "projects:\n  - id: checkout\n    name: &n Checkout\n  - id: checkout-two\n    name: *n\n", []string{"projects.yaml", "line 3", "anchors, aliases and merge keys are not allowed"}},

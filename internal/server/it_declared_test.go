@@ -14,14 +14,17 @@ package server_test
 // while the loader snapshot stays good (+ P9's status reads). The
 // loader's grammar pins (P4) live in internal/config, the store's
 // whole-law pins in internal/auth, the process's boot abort in
-// internal/commands/full.
+// internal/commands/full. The repository pair's server pins (add-
+// projects-config-repo-key design §8: P2..P7) sit at the end of the file.
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +33,9 @@ import (
 
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
+	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/server"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -693,4 +698,513 @@ func declaredBinding(t *testing.T, e *authEnv, id string) string {
 	data, _ := body["data"].(map[string]any)
 	sid, _ := data["spaceId"].(string)
 	return sid
+}
+
+// --- the repository pair (add-projects-config-repo-key, design §8) -------------
+//
+// P2's and P3's server halves (the project read's repo, the rows by name
+// and actor), P4 (the TestDeclaredFileWinsAfterHandMadeMove shape over
+// the pair), P5 (a repo-only change within the WATCHER's window), P6's
+// reload half (a refused pair is the LOADER's refusal: drift,
+// last_error, 409 config-rejected, projects_error absent) and P7 (the
+// TestRepoNoOutboundE2E shape through a boot and a reload with the
+// file). The store's halves live in internal/auth/declared_test.go.
+
+// declaredRepoRead reads the project's repository off the project read
+// (present = false when the project has none: the key is absent, never
+// null).
+func declaredRepoRead(t *testing.T, e *authEnv, id string) (url, provider string, present bool) {
+	t.Helper()
+	st, _, body := e.admin("GET", "/api/v1/projects/"+id, nil)
+	if st != http.StatusOK {
+		t.Fatalf("project read %s = %d: %v", id, st, body)
+	}
+	data, _ := body["data"].(map[string]any)
+	r, ok := data["repo"].(map[string]any)
+	if !ok {
+		return "", "", false
+	}
+	url, _ = r["url"].(string)
+	provider, _ = r["provider"].(string)
+	return url, provider, true
+}
+
+// declaredAudit is one audit row as the pins read it.
+type declaredAudit struct {
+	actor         string
+	before, after map[string]any
+}
+
+// repoOf reads a snapshot's `repo` (has = the key is present; pair =
+// nil when the snapshot says null).
+func repoOf(m map[string]any) (pair map[string]any, has bool) {
+	v, has := m["repo"]
+	if !has {
+		return nil, false
+	}
+	pair, _ = v.(map[string]any)
+	return pair, true
+}
+
+// declaredAuditRows reads the audit rows of one action on one target,
+// oldest first.
+func declaredAuditRows(t *testing.T, d *db.DB, action, target string) []declaredAudit {
+	t.Helper()
+	rows, err := d.Read.QueryContext(context.Background(), d.Rebind(
+		`SELECT actor, old_value, new_value FROM audit_log WHERE action = ? AND target = ? ORDER BY created_at, id`),
+		action, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []declaredAudit
+	for rows.Next() {
+		var a declaredAudit
+		var oldB, newB string
+		if err := rows.Scan(&a.actor, &oldB, &newB); err != nil {
+			t.Fatal(err)
+		}
+		if oldB != "" {
+			if err := json.Unmarshal([]byte(oldB), &a.before); err != nil {
+				t.Fatalf("%s on %s: the old_value snapshot: %v", action, target, err)
+			}
+		}
+		if newB != "" {
+			if err := json.Unmarshal([]byte(newB), &a.after); err != nil {
+				t.Fatalf("%s on %s: the new_value snapshot: %v", action, target, err)
+			}
+		}
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// declaredSeedRepo sets a project's repository BEFORE the boot by the
+// generated statement the repository route writes (the pool): the
+// hand-made baseline is the route's own write.
+func declaredSeedRepo(t *testing.T, d *db.DB, id, url, provider string) {
+	t.Helper()
+	if err := dbqueries.NewRebind(d.Write, d.Rebind).SetProjectRepo(context.Background(), url, provider, id, model.DefaultOrgID); err != nil {
+		t.Fatalf("seed %s's repository by the route's statement: %v", id, err)
+	}
+}
+
+// wantRepoPair fails the test unless the snapshot carries exactly the
+// pair (or, with url "", names the key as null: the project had none).
+func wantRepoPair(t *testing.T, what string, snap map[string]any, url, provider string) {
+	t.Helper()
+	pair, has := repoOf(snap)
+	if !has {
+		t.Fatalf("%s carries no repo key: %v", what, snap)
+	}
+	if url == "" {
+		if pair != nil {
+			t.Fatalf("%s carries repo %v, want null (the project had none)", what, pair)
+		}
+		return
+	}
+	if pair == nil || pair["url"] != url || pair["provider"] != provider {
+		t.Fatalf("%s carries repo %v, want %s / %s", what, pair, url, provider)
+	}
+}
+
+// TestDeclaredRepoSetOnBoot is PIN P3's server half (design §3): the
+// boot writes a declared pair onto a row with none and onto a row whose
+// stored pair differs (set by hand), and creates a row born with its
+// pair — each project read carries the normalized pair; the audit log
+// carries project.repo.set with actor system and the file named for
+// each PRESENT row and project.declare.update with the repository
+// before and after; the created project's project.create row carries
+// the pair and no project.repo.set row names it; the same file again
+// writes nothing. Red under M3a (the project.repo.set row missing), M3b
+// (the declare.update row without the repository) and M3c (a row for an
+// unchanged pair).
+func TestDeclaredRepoSetOnBoot(t *testing.T) {
+	e, mgr, dir := newDeclaredEnv(t, func(t *testing.T, d *db.DB) {
+		seedProj(t, d, "had-none")
+		seedProj(t, d, "hand-set")
+		declaredSeedRepo(t, d, "hand-set", "https://git.example.com/team/old", "gitlab")
+	},
+		"projects:\n"+
+			"  - id: had-none\n    name: had-none\n    repo: {url: https://Git.Example.com/team/had-none.git/, provider: gitlab}\n"+
+			"  - id: hand-set\n    name: hand-set\n    repo: {url: https://github.com/team/hand-set, provider: github}\n"+
+			"  - id: born-with\n    name: Born With\n    repo: {url: https://git.example.com/team/born, provider: gitlab}\n")
+	if e.bootDeclaredErr != nil {
+		t.Fatalf("the boot application refused: %v", e.bootDeclaredErr)
+	}
+	want := map[string][2]string{
+		"had-none":  {"https://git.example.com/team/had-none", "gitlab"},
+		"hand-set":  {"https://github.com/team/hand-set", "github"},
+		"born-with": {"https://git.example.com/team/born", "gitlab"},
+	}
+	for id, w := range want {
+		if url, provider, present := declaredRepoRead(t, e, id); !present || url != w[0] || provider != w[1] {
+			t.Fatalf("the project read of %s carries (%q, %q, present=%v), want the declared pair normalized (%s, %s)", id, url, provider, present, w[0], w[1])
+		}
+	}
+	// The set rows: actor system, the pair and the file named, for each
+	// PRESENT row (M3a: the row missing).
+	for _, id := range []string{"had-none", "hand-set"} {
+		rows := declaredAuditRows(t, e.dbh, "project.repo.set", "project:"+id)
+		if len(rows) != 1 {
+			t.Fatalf("%d project.repo.set rows name %s, want 1 (M3a: the set row missing)", len(rows), id)
+		}
+		if rows[0].actor != "system" {
+			t.Fatalf("the set row of %s is acted by %q, want system", id, rows[0].actor)
+		}
+		if rows[0].after["url"] != want[id][0] || rows[0].after["provider"] != want[id][1] || rows[0].after["source"] != "projects.yaml" {
+			t.Fatalf("the set row of %s reads after %v, want the pair with the file named", id, rows[0].after)
+		}
+	}
+	// The declare.update rows carry the repository before and after
+	// (null when the project had none) — M3b reds on the key.
+	upd := declaredAuditRows(t, e.dbh, "project.declare.update", "project:had-none")
+	if len(upd) != 1 {
+		t.Fatalf("%d declare.update rows name had-none, want 1", len(upd))
+	}
+	wantRepoPair(t, "had-none's declare.update before", upd[0].before, "", "")
+	wantRepoPair(t, "had-none's declare.update after", upd[0].after, "https://git.example.com/team/had-none", "gitlab")
+	upd = declaredAuditRows(t, e.dbh, "project.declare.update", "project:hand-set")
+	if len(upd) != 1 {
+		t.Fatalf("%d declare.update rows name hand-set, want 1", len(upd))
+	}
+	wantRepoPair(t, "hand-set's declare.update before", upd[0].before, "https://git.example.com/team/old", "gitlab")
+	wantRepoPair(t, "hand-set's declare.update after", upd[0].after, "https://github.com/team/hand-set", "github")
+	// The created project: its create row carries the pair (M3d), and
+	// no set row names it (a born-with value rides the create row).
+	if n := len(declaredAuditRows(t, e.dbh, "project.repo.set", "project:born-with")); n != 0 {
+		t.Fatalf("%d project.repo.set rows name the created project, want none", n)
+	}
+	create := declaredAuditRows(t, e.dbh, "project.create", "project:born-with")
+	if len(create) != 1 {
+		t.Fatalf("%d project.create rows name born-with, want 1", len(create))
+	}
+	wantRepoPair(t, "born-with's project.create after", create[0].after, "https://git.example.com/team/born", "gitlab")
+	// The same file again: nothing (M3c: a row for an unchanged pair).
+	count := func() int {
+		var n int
+		if err := e.dbh.Read.QueryRowContext(context.Background(),
+			`SELECT COUNT(*) FROM audit_log WHERE action LIKE 'project.%'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := count()
+	if _, err := mgr.Reload(); err != nil {
+		t.Fatalf("the unchanged reload refused: %v", err)
+	}
+	if after := count(); after != before {
+		t.Fatalf("an unchanged reload wrote %d project audit row(s) (M3c: a row for an unchanged pair)", after-before)
+	}
+	// The same declarations applied AGAIN by a second node (its boot has
+	// nothing to compare against, so its application runs the whole
+	// declaration list over the same rows): nothing written — the
+	// "two nodes converge" shape; the store's idempotence seen from the
+	// server. Red under M3c (a row for an unchanged pair).
+	srv2 := declaredSecondServer(t, e, dir)
+	before = count()
+	if aerr := srv2.ApplyDeclaredProjects(context.Background()); aerr != nil {
+		t.Fatalf("the second server's boot refused: %v", aerr)
+	}
+	if after := count(); after != before {
+		t.Fatalf("the second node's application of the same declarations wrote %d project audit row(s) (M3c: a row for an unchanged pair)", after-before)
+	}
+}
+
+// declaredSecondServer builds a second manager + server on the SAME
+// config dir and database (the TestDeclaredTwoServersConverge shape: its
+// own storage root, its own manager — the second replica). The caller
+// closes it (t.Cleanup(srv.Close)).
+func declaredSecondServer(t *testing.T, e *authEnv, dir string) *server.Server {
+	t.Helper()
+	st2, err := storage.NewFS(filepath.Join(dir, "objects-repo-second"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc2 := ingest.NewService(e.dbh, st2, ingest.Options{AutoCreateProjects: true})
+	cfg2 := &config.Config{Addr: ":0", DBURL: "sqlite://x", StorageURL: "fs://x", DiskCapRatio: 0.9,
+		AutoCreateProjects: true, AuthMode: config.AuthKeys, AdminToken: adminToken,
+		KeyPepper: "integration-pepper", ConfigDir: dir, EnvSet: map[string]bool{}}
+	mgr2, err := config.NewManager(cfg2, dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv2 := server.NewWithOptions(cfg2, e.dbh, st2, svc2, nil, server.Options{Manager: mgr2})
+	t.Cleanup(srv2.Close)
+	return srv2
+}
+
+// TestDeclaredRepoNoClaimOnBoot is PIN P2's server half (design §3):
+// entries WITHOUT repo over rows with hand-set pairs, and a create
+// without repo — the pairs stand on the project reads, the created row
+// has none, and no project.repo row is written. Red under M2 (the
+// absent key clearing the link).
+func TestDeclaredRepoNoClaimOnBoot(t *testing.T) {
+	e, _, _ := newDeclaredEnv(t, func(t *testing.T, d *db.DB) {
+		seedProj(t, d, "hand-one")
+		seedProj(t, d, "hand-two")
+		declaredSeedRepo(t, d, "hand-one", "https://git.example.com/team/one", "gitlab")
+		declaredSeedRepo(t, d, "hand-two", "https://github.com/team/two", "github")
+	},
+		"projects:\n"+
+			"  - id: hand-one\n    name: hand-one\n"+
+			"  - id: hand-two\n    name: hand-two\n    description: described now\n"+
+			"  - id: fresh\n    name: Fresh\n")
+	if e.bootDeclaredErr != nil {
+		t.Fatalf("the boot application refused: %v", e.bootDeclaredErr)
+	}
+	for id, w := range map[string][2]string{
+		"hand-one": {"https://git.example.com/team/one", "gitlab"},
+		"hand-two": {"https://github.com/team/two", "github"},
+	} {
+		if url, provider, present := declaredRepoRead(t, e, id); !present || url != w[0] || provider != w[1] {
+			t.Fatalf("the project read of %s carries (%q, %q, present=%v), want the hand-made pair standing (M2: the absent key cleared it)", id, url, provider, present)
+		}
+	}
+	if _, _, present := declaredRepoRead(t, e, "fresh"); present {
+		t.Fatal("the created project carries a repository, want none")
+	}
+	var n int
+	if err := e.dbh.Read.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM audit_log WHERE action LIKE 'project.repo.%'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("%d project.repo.* rows written by an application without a declared pair (%v), want 0", n, err)
+	}
+	// The declare.update row of the re-described entry carries the
+	// repository among the fields: the stored pair, both sides.
+	upd := declaredAuditRows(t, e.dbh, "project.declare.update", "project:hand-two")
+	if len(upd) != 1 {
+		t.Fatalf("%d declare.update rows name hand-two, want 1", len(upd))
+	}
+	wantRepoPair(t, "hand-two's declare.update before", upd[0].before, "https://github.com/team/two", "github")
+	wantRepoPair(t, "hand-two's declare.update after", upd[0].after, "https://github.com/team/two", "github")
+}
+
+// TestDeclaredFileWinsAfterHandMadeRepoChange is PIN P4 (design §3, the
+// TestDeclaredFileWinsAfterHandMadeMove shape over the pair): a
+// maintainer's change of a declared project's repository by the route
+// stands through a reload that changes no declaration, and is written
+// back to the declared pair at the reload that changes them, with its
+// project.repo.set row naming the file. Red under M4b (an application
+// on every reload: the unrelated reload rewrites the hand-made pair).
+func TestDeclaredFileWinsAfterHandMadeRepoChange(t *testing.T) {
+	e, mgr, dir := newDeclaredEnv(t, nil,
+		"projects:\n  - id: checkout\n    name: Checkout\n    repo: {url: https://git.example.com/team/checkout, provider: gitlab}\n")
+	if e.bootDeclaredErr != nil {
+		t.Fatalf("the boot application refused: %v", e.bootDeclaredErr)
+	}
+	// The hand-made change: the route.
+	st, _, body := e.admin("PUT", "/api/v1/projects/checkout/repo",
+		jsonBody(t, map[string]string{"url": "https://github.com/team/checkout", "provider": "github"}))
+	if st != http.StatusOK {
+		t.Fatalf("the hand-made repository change = %d: %v", st, body)
+	}
+	if url, provider, _ := declaredRepoRead(t, e, "checkout"); url != "https://github.com/team/checkout" || provider != "github" {
+		t.Fatalf("after the route's write the read carries %s / %s", url, provider)
+	}
+	// An UNRELATED file changes: the reload applies nothing — the
+	// hand-made pair stands.
+	writeTestConfig(t, dir, "auth:\n  mode: keys\n  admin_token: "+adminToken+"\nlimits:\n  max_body_mb: 13\n")
+	if _, err := mgr.Reload(); err != nil {
+		t.Fatalf("the unrelated reload refused: %v", err)
+	}
+	if url, provider, _ := declaredRepoRead(t, e, "checkout"); url != "https://github.com/team/checkout" || provider != "github" {
+		t.Fatalf("the hand-made pair did not stand through the unrelated reload: %s / %s (M4b)", url, provider)
+	}
+	if rows := declaredAuditRows(t, e.dbh, "project.repo.set", "project:checkout"); len(rows) != 1 || rows[0].actor == "system" {
+		t.Fatalf("the unrelated reload wrote the file's set row (M4b): %+v", rows)
+	}
+	// The declarations CHANGE (a second entry joins; checkout's own
+	// declaration unchanged): the application runs and writes the
+	// declared pair back.
+	declaredWrite(t, dir, "projects:\n  - id: checkout\n    name: Checkout\n    repo: {url: https://git.example.com/team/checkout, provider: gitlab}\n  - id: second-row\n    name: Second Row\n")
+	if _, err := mgr.Reload(); err != nil {
+		t.Fatalf("the declaring reload refused: %v", err)
+	}
+	if url, provider, _ := declaredRepoRead(t, e, "checkout"); url != "https://git.example.com/team/checkout" || provider != "gitlab" {
+		t.Fatalf("the file did not win over the hand-made pair: %s / %s", url, provider)
+	}
+	rows := declaredAuditRows(t, e.dbh, "project.repo.set", "project:checkout")
+	if len(rows) != 2 {
+		t.Fatalf("%d set rows name checkout, want the route's and the file's", len(rows))
+	}
+	if rows[1].actor != "system" || rows[1].after["source"] != "projects.yaml" {
+		t.Fatalf("the file's set row = %+v, want actor system with the file named", rows[1])
+	}
+	upd := declaredAuditRows(t, e.dbh, "project.declare.update", "project:checkout")
+	if len(upd) != 1 {
+		t.Fatalf("%d declare.update rows name checkout, want 1", len(upd))
+	}
+	wantRepoPair(t, "checkout's declare.update before", upd[0].before, "https://github.com/team/checkout", "github")
+	wantRepoPair(t, "checkout's declare.update after", upd[0].after, "https://git.example.com/team/checkout", "gitlab")
+}
+
+// TestDeclaredRepoOnlyChangeAppliesOnWatch is PIN P5 (design §4): the
+// file changes ONLY a repository address — within the WATCHER's window
+// (the manager's fsnotify watch and debounce, the poll as the fallback)
+// the project read answers the new pair and the rows land. Red under M4a
+// (the changed-guard without the pair: a repo-only change never
+// applies) and M5 (the pair left out of mapDeclared).
+func TestDeclaredRepoOnlyChangeAppliesOnWatch(t *testing.T) {
+	e, mgr, dir := newDeclaredEnv(t, nil,
+		"projects:\n  - id: checkout\n    name: Checkout\n    repo: {url: https://git.example.com/team/checkout, provider: gitlab}\n")
+	if e.bootDeclaredErr != nil {
+		t.Fatalf("the boot application refused: %v", e.bootDeclaredErr)
+	}
+	if url, _, _ := declaredRepoRead(t, e, "checkout"); url != "https://git.example.com/team/checkout" {
+		t.Fatalf("the boot left the read at %s", url)
+	}
+	mgr.StartWatching(150 * time.Millisecond)
+	t.Cleanup(mgr.Stop)
+
+	// The repo-only change: nothing else in the file moves.
+	declaredWrite(t, dir, "projects:\n  - id: checkout\n    name: Checkout\n    repo: {url: https://git.example.com/team/checkout-two, provider: gitlab}\n")
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		if url, _, present := declaredRepoRead(t, e, "checkout"); present && url == "https://git.example.com/team/checkout-two" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("a repo-only change never applied within the watcher's window (M4a / M5); the read still answers %s", mustReadURL(t, e, "checkout"))
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	// The rows landed.
+	rows := declaredAuditRows(t, e.dbh, "project.repo.set", "project:checkout")
+	if len(rows) != 1 || rows[0].actor != "system" || rows[0].after["source"] != "projects.yaml" {
+		t.Fatalf("the set rows after the repo-only change = %+v, want one by system naming the file", rows)
+	}
+	upd := declaredAuditRows(t, e.dbh, "project.declare.update", "project:checkout")
+	if len(upd) != 1 {
+		t.Fatalf("%d declare.update rows name checkout, want 1", len(upd))
+	}
+	wantRepoPair(t, "checkout's declare.update before", upd[0].before, "https://git.example.com/team/checkout", "gitlab")
+	wantRepoPair(t, "checkout's declare.update after", upd[0].after, "https://git.example.com/team/checkout-two", "gitlab")
+}
+
+// mustReadURL is the read's address for a failure message.
+func mustReadURL(t *testing.T, e *authEnv, id string) string {
+	t.Helper()
+	url, _, _ := declaredRepoRead(t, e, id)
+	return url
+}
+
+// TestDeclaredRepoRefusalKeepsLastGood is PIN P6's reload half (design
+// §4): a refused address is a refused LOAD — the unknown key's own
+// road. The last-good snapshot stands (the project read answers the
+// standing pair, no row lands), the status route answers drift with
+// last_error carrying the law's message naming the file, the line and
+// the entry, projects_error is ABSENT, and the API reload answers 409
+// config-rejected; the mended file applies. Red under M6b (the refusal
+// reported as the application's kind: projects_error set).
+func TestDeclaredRepoRefusalKeepsLastGood(t *testing.T) {
+	e, mgr, dir := newDeclaredEnv(t, nil,
+		"projects:\n  - id: checkout\n    name: Checkout\n    repo: {url: https://git.example.com/team/checkout, provider: gitlab}\n")
+	if e.bootDeclaredErr != nil {
+		t.Fatalf("the boot application refused: %v", e.bootDeclaredErr)
+	}
+	declaredWrite(t, dir, "projects:\n  - id: checkout\n    name: Checkout\n    repo:\n      url: git@host:team/checkout.git\n      provider: gitlab\n")
+	if _, err := mgr.Reload(); err == nil {
+		t.Fatal("the loader accepted the git remote form")
+	}
+	st, _, sbody := e.admin("GET", "/api/v1/admin/config/status", nil)
+	data, _ := sbody["data"].(map[string]any)
+	if st != http.StatusOK || data["status"] != "drift" {
+		t.Fatalf("status = %d/%v, want 200/drift", st, data["status"])
+	}
+	lastErr, _ := data["last_error"].(string)
+	for _, sub := range []string{"projects.yaml", `line 5: projects[1] (id "checkout"): repo: The repository address must be a full web address starting with http:// or https://.`, "not the git remote"} {
+		if !strings.Contains(lastErr, sub) {
+			t.Fatalf("last_error %q misses %q", lastErr, sub)
+		}
+	}
+	if _, has := data["projects_error"]; has {
+		t.Fatalf("projects_error standing on a LOADER refusal (M6b: reported as the application's kind): %v", data["projects_error"])
+	}
+	// The API reload answers 409 config-rejected with the text.
+	st, _, body := e.admin("POST", "/api/v1/admin/config/reload", nil)
+	if st != http.StatusConflict || body["error"] != "config-rejected" {
+		t.Fatalf("the refused reload answered %d %v, want 409 config-rejected", st, body)
+	}
+	if g, _ := body["guidance"].(string); !strings.Contains(g, "The repository address must be a full web address") {
+		t.Fatalf("the 409 guidance %q misses the law's message", g)
+	}
+	// The standing declarations are untouched: the read answers the
+	// standing pair; no row landed.
+	if url, _, _ := declaredRepoRead(t, e, "checkout"); url != "https://git.example.com/team/checkout" {
+		t.Fatalf("the refused load moved the standing pair to %s", url)
+	}
+	// The boot's pair rode the create row (a born-with value sets no
+	// row); the refused load adds nothing.
+	if n := declaredAuditCount(t, e.dbh, "project.repo.set", "checkout"); n != 0 {
+		t.Fatalf("%d set rows name checkout through the refusal, want none", n)
+	}
+	if n := declaredAuditCount(t, e.dbh, "project.create", "checkout"); n != 1 {
+		t.Fatalf("%d create rows name checkout, want the boot's one", n)
+	}
+	// The mend: the address fixed — the reload applies the new pair and
+	// the status returns to ok.
+	declaredWrite(t, dir, "projects:\n  - id: checkout\n    name: Checkout\n    repo: {url: https://git.example.com/team/checkout-fixed, provider: gitlab}\n")
+	if _, err := mgr.Reload(); err != nil {
+		t.Fatalf("the mended reload refused: %v", err)
+	}
+	if url, _, _ := declaredRepoRead(t, e, "checkout"); url != "https://git.example.com/team/checkout-fixed" {
+		t.Fatalf("the mended reload left the read at %s", url)
+	}
+	st, _, sbody = e.admin("GET", "/api/v1/admin/config/status", nil)
+	data, _ = sbody["data"].(map[string]any)
+	if st != http.StatusOK || data["status"] != "ok" {
+		t.Fatalf("status after the mend = %d/%v, want 200/ok", st, data["status"])
+	}
+	if _, has := data["last_error"]; has {
+		t.Fatalf("last_error standing after the mend: %v", data["last_error"])
+	}
+}
+
+// TestDeclaredRepoNoOutbound is PIN P7 (design §6, the
+// TestRepoNoOutboundE2E shape through the file): the declared address
+// points at a counting listener; a boot and a reload with the file
+// leave it at zero and the project read carries the pair. Red under M7
+// (a probe: a resolve, a dial).
+func TestDeclaredRepoNoOutbound(t *testing.T) {
+	hits := 0
+	lst, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.WriteHeader(200)
+	}))
+	probe.Listener = lst
+	probe.Start()
+	t.Cleanup(probe.Close)
+	addr := "http://" + lst.Addr().String() + "/o/r"
+
+	e, mgr, dir := newDeclaredEnv(t, nil,
+		"projects:\n  - id: checkout\n    name: Checkout\n    repo: {url: "+addr+", provider: gitlab}\n")
+	if e.bootDeclaredErr != nil {
+		t.Fatalf("the boot application refused: %v", e.bootDeclaredErr)
+	}
+	if url, _, present := declaredRepoRead(t, e, "checkout"); !present || url != addr {
+		t.Fatalf("the boot left the read at (%q, present=%v), want %q", url, present, addr)
+	}
+	if hits != 0 {
+		t.Fatalf("the boot dialed the declared host %d time(s) (M7: a probe)", hits)
+	}
+	// The reload: the declared address moves to another path on the same
+	// listener — the application runs, nothing is fetched.
+	addr2 := "http://" + lst.Addr().String() + "/o/r-two"
+	declaredWrite(t, dir, "projects:\n  - id: checkout\n    name: Checkout\n    repo: {url: "+addr2+", provider: gitlab}\n")
+	if _, err := mgr.Reload(); err != nil {
+		t.Fatalf("the reload refused: %v", err)
+	}
+	if url, _, _ := declaredRepoRead(t, e, "checkout"); url != addr2 {
+		t.Fatalf("the reload left the read at %s", url)
+	}
+	if hits != 0 {
+		t.Fatalf("the reload dialed the declared host %d time(s) (M7: a probe)", hits)
+	}
 }
