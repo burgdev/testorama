@@ -69,7 +69,7 @@ func mapDeclared(cur *config.Snapshot) []auth.DeclaredProject {
 // declaredKey is one declaration's place in the changed-guard's set:
 // the four declared fields and the repository pair ("" when the entry
 // declares none — a declared pair always carries an address, so the
-// empty key is the absent pair's and no other's).
+// empty tail is the absent pair's and no other's).
 func declaredKey(p auth.DeclaredProject) string {
 	k := p.ID + "\x00" + p.Name + "\x00" + p.Description + "\x00" + p.Space
 	if p.Repo != nil {

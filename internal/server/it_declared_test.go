@@ -28,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1163,22 +1164,38 @@ func TestDeclaredRepoRefusalKeepsLastGood(t *testing.T) {
 	}
 }
 
+// countingListener counts every accepted CONNECTION at the listener —
+// a dial that sends no request included, which an HTTP handler's
+// counter never sees (the security delta's "a local listener that
+// counts connections").
+type countingListener struct {
+	net.Listener
+	accepted atomic.Int64
+}
+
+func (l *countingListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err == nil {
+		l.accepted.Add(1) // a CONNECTION accepted — never the parked call that waits for one
+	}
+	return c, err
+}
+
 // TestDeclaredRepoNoOutbound is PIN P7 (design §6, the
 // TestRepoNoOutboundE2E shape through the file): the declared address
 // points at a counting listener; a boot and a reload with the file
 // leave it at zero and the project read carries the pair. Red under M7
-// (a probe: a resolve, a dial).
+// (a probe: a resolve, a dial — the dial counted at the Accept).
 func TestDeclaredRepoNoOutbound(t *testing.T) {
-	hits := 0
 	lst, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
+	counts := &countingListener{Listener: lst}
 	probe := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
 		w.WriteHeader(200)
 	}))
-	probe.Listener = lst
+	probe.Listener = counts
 	probe.Start()
 	t.Cleanup(probe.Close)
 	addr := "http://" + lst.Addr().String() + "/o/r"
@@ -1191,8 +1208,8 @@ func TestDeclaredRepoNoOutbound(t *testing.T) {
 	if url, _, present := declaredRepoRead(t, e, "checkout"); !present || url != addr {
 		t.Fatalf("the boot left the read at (%q, present=%v), want %q", url, present, addr)
 	}
-	if hits != 0 {
-		t.Fatalf("the boot dialed the declared host %d time(s) (M7: a probe)", hits)
+	if n := counts.accepted.Load(); n != 0 {
+		t.Fatalf("the boot reached the declared host: %d connection(s) (M7: a probe)", n)
 	}
 	// The reload: the declared address moves to another path on the same
 	// listener — the application runs, nothing is fetched.
@@ -1204,7 +1221,7 @@ func TestDeclaredRepoNoOutbound(t *testing.T) {
 	if url, _, _ := declaredRepoRead(t, e, "checkout"); url != addr2 {
 		t.Fatalf("the reload left the read at %s", url)
 	}
-	if hits != 0 {
-		t.Fatalf("the reload dialed the declared host %d time(s) (M7: a probe)", hits)
+	if n := counts.accepted.Load(); n != 0 {
+		t.Fatalf("the reload reached the declared host: %d connection(s) (M7: a probe)", n)
 	}
 }

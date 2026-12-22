@@ -1021,8 +1021,10 @@ func decodeDeclaredEntry(en *yaml.Node, ordinal int, firstIDLine, firstNameLine 
 			}
 			d.Repo = ref
 		default:
+			// L8: a key outside the five. The list names `repo` since
+			// add-projects-config-repo-key (the file's own key order).
 			return d, declaredEntryErr(k.Line, ordinal, d.partialID(idNode),
-				fmt.Sprintf("unknown key %q (id, name, description, space)", k.Value))
+				fmt.Sprintf("unknown key %q (id, name, description, space, repo)", k.Value))
 		}
 	}
 	// L4: id present, a scalar, and a fixed point of the project-id

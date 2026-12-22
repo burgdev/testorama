@@ -67,8 +67,9 @@ func TestLoadProjectsFileRefusals(t *testing.T) {
 		// L7: description over 1024 / NUL.
 		{"description over 1024", "projects:\n  - id: checkout\n    name: Checkout\n    description: " + strings.Repeat("d", 1025) + "\n", []string{"projects.yaml", "line 2", `projects[1] (id "checkout")`, "description must be at most 1024 characters"}},
 		{"description NUL", "projects:\n  - id: checkout\n    name: Checkout\n    description: \"a\\x00b\"\n", []string{"projects.yaml", "line 2", "description must not contain NUL"}},
-		// L8: an entry key outside the four.
-		{"unknown entry key", "projects:\n  - id: checkout\n    name: Checkout\n    state: absent\n", []string{"projects.yaml", "line 4", `projects[1] (id "checkout")`, `unknown key "state" (id, name, description, space)`}},
+		// L8: an entry key outside the five (the file's own key order:
+		// id, name, description, space, repo — add-projects-config-repo-key).
+		{"unknown entry key", "projects:\n  - id: checkout\n    name: Checkout\n    state: absent\n", []string{"projects.yaml", "line 4", `projects[1] (id "checkout")`, `unknown key "state" (id, name, description, space, repo)`}},
 		// L9: space outside its grammar.
 		{"space uppercase", "projects:\n  - id: checkout\n    name: Checkout\n    space: Payments\n", []string{"projects.yaml", "line 2", `projects[1] (id "checkout")`, `space must be a space's slug, its spc_ id or "general"`}},
 		{"space underscore", "projects:\n  - id: checkout\n    name: Checkout\n    space: pay_space\n", []string{"projects.yaml", "line 2", `projects[1] (id "checkout")`, `space must be a space's slug, its spc_ id or "general"`}},

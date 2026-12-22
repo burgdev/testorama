@@ -104,7 +104,7 @@ The law the loader and the application enforce:
   is applied — the application is all-or-nothing.
 - A value written as YAML null (`null`, `~`, an empty value) reads as
   no value: an `id` or a `name` so written refuses the entry, while a
-  `description` or a `space` reads as omitted; a key written twice —
+  `description`, a `space` or a `repo` reads as omitted; a key written twice —
   in one entry, or `projects` twice at the top — is refused naming
   both lines.
 - A space must exist before the file names it (by slug or by id —

@@ -84,7 +84,10 @@ type DeclaredChange struct {
 	// a declared pair reads the stored one before and the declared one
 	// after. RepoSet marks a pair the application WROTE on a present row
 	// (the server writes the standing project.repo.set audit row for it);
-	// a created row's pair rides its create row and never sets it.
+	// a created row's pair rides its create row and never sets it. THE
+	// INVARIANT: RepoSet is set only with RepoAfter non-nil — it is set
+	// under repoDiffers, which requires a declared pair — so a reader may
+	// dereference RepoAfter under RepoSet without a nil guard.
 	RepoBefore, RepoAfter *repo.RepoRef
 	RepoSet               bool
 }

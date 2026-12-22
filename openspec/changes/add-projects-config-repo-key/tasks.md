@@ -171,3 +171,49 @@ implementer's handoff is `HANDOFF.md` in the same directory.
   hashes), the web surfaces (none by code; the `settings-project-links`
   cell by data) for the master's landing check.
   LANE: `HANDOFF.md` (this directory).
+
+## 7. The fix round (2026-12-22; the code review FIX-FIRST on one test-only defect, the UI read APPROVED)
+
+- [x] 7.1 D1 — P7's pin counts CONNECTIONS: `TestDeclaredRepoNoOutbound`
+  reads a `countingListener` counting at its `Accept` (the reviewer's
+  validated cure, `own/D1-cure.patch`, applied whole): a bare dial is
+  seen, both assertions name M7. The standing `TestRepoNoOutboundE2E`
+  is outside the zone: untouched, the master's queue.
+  LANE (fix round): `fix-round/D1-RECORD.md` — the hole reproduced on
+  the uncured tip (X-dial PASSES: `fix-D1-0-xdial-on-the-uncured-tip.log`),
+  the cure GREEN on the tip's code (`fix-D1-1-green-cure-on-the-tip.log`),
+  RED on X-dial (`fix-D1-2-red-cure-xdial.log`), RED on the lane's M7
+  (`fix-D1-3-red-cure-m7.log`); each mutant's patch beside the record.
+- [x] 7.2 Q1 — L8's unknown-key message lists `repo` in the file's own
+  key order: `unknown key %q (id, name, description, space, repo)`; the
+  pin's substring follows (`projectsfile_test.go`, "unknown entry key").
+  LANE (fix round): RED first on the pin's new substring
+  (`fix-Q1-1-red-pin.log`), GREEN after the message
+  (`fix-Q1-2-green-config-cells.log`, `fix-config-cells-final.log`).
+- [x] 7.3 F1 — the Configuration page's null bullet names `repo`
+  (`description`, a `space` or a `repo` reads as omitted; the reviewer's
+  exact text, its grep 1).
+  LANE (fix round): the docs rebuilt (`fix-round/docs-build.log`,
+  `"ok": true`; the tree unchanged by it) and the committed
+  mobile-check recipe on the page at 1280 AND 390, light:
+  `fix-round/docs-mobile-check.log` — 2 loads fit, 0 pans, 0 errors; the
+  manifest `fix-round/docs-mobile/manifest.json`, the shots beside it,
+  the bullet's crops `cfg-1280-bullets-full.png`, `cfg-390-bullets-full.png`
+  (no overflow, no clip).
+- [x] 7.4 F2 — `declaredKey`'s comment says the empty TAIL (the
+  reviewer's exact text, its grep 1).
+- [x] 7.5 Q3 — the mutant ledger carries one row per mutant, all RED, in
+  the design's order; the superseded rows live in
+  `mutants/LEDGER.run1-superseded.md` and `mutants/LEDGER.superseded-rows.md`;
+  the README's note says so.
+- [x] 7.6 O1 — the `RepoSet` field's comment states the invariant: set
+  only with `RepoAfter` non-nil.
+  LANE (the round's gates, `fix-round/`): the focused families at the new
+  state — `fix-family-server.log` (`TestDeclared|TestRepo|TestRBACRouteTableRoleColumns`),
+  `fix-family-auth.log` (`TestApplyDeclared`, the Postgres leg included),
+  `fix-config-cells-final.log`; `dev lint` ONCE (`lint.log`, 0 issues);
+  `openspec-validate.log`; `assembler.log` (rc 0, zero lost words);
+  `vocabulary.log`; `typos.log`; no `file:line` citation, no em-dash
+  heading. Also corrected in the lane's own logs (the UI read's O1): the
+  dark-390 corner's exact count is THREE 1/255 pixels, not one —
+  `pair/PAIR.md` (the erratum) and `pair/DIFF.txt` (exact per channel).
