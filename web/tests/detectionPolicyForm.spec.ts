@@ -10,6 +10,11 @@
  * Stop overriding (the DELETE, kept), the inline refusal with focus
  * moved and the row marked, the legacy panel and the rewrite
  * confirmation, the invalid-row state, the load error, the viewer.
+ *
+ * The help link's destination (fix-in-app-docs-links-origin, P1c): the
+ * guide's own section on the DOCS origin, through the registry's resolver
+ * (a site path bound as an href answered the app's own 404), in a new tab
+ * under the app's off-site convention.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openLayers, popLayer } from '@/components/ui/layers'
@@ -220,14 +225,29 @@ describe('the load', () => {
     // the formula knobs and the help
     // short facts, the source once (TorMetaLine items never wrap inside themselves)
     expect(text('[data-testid="detection-policy-formula"]')).toBe('Case scoping: off·Signature anchor: top (the failing line)·from the built-in default')
-    expect(body('[data-testid="detection-policy-help"]').getAttribute('href')).toBe('/guides/js-detectors/#add-the-detector-to-a-policy')
+    expect(body('[data-testid="detection-policy-help"]').getAttribute('href')).toBe('https://burgdev.github.io/testorama/guides/js-detectors/#add-the-detector-to-a-policy')
     expect(body('[data-testid="detection-policy-help"]').getAttribute('target')).toBe('_blank')
+    expect(body('[data-testid="detection-policy-help"]').getAttribute('rel')).toBe('noopener noreferrer')
     // nothing stored, nothing changed: nothing written, no Stop; and no pending-state grammar at all (autosave)
     expect(put()).toHaveLength(0)
     expect(exists('[data-testid="detection-policy-save"]')).toBe(false)
     expect(exists('[data-testid="detection-policy-discard"]')).toBe(false)
     expect(exists('[data-testid="detection-policy-unsaved"]')).toBe(false)
     expect(exists('[data-testid="detection-policy-stop"]')).toBe(false)
+  })
+
+  it('the help link resolves against the docs origin, anchored at the guide\'s own section, and opens a new tab', async () => {
+    await mountForm()
+    const help = w!.find('[data-testid="detection-policy-help"]')
+    expect(help.exists()).toBe(true)
+    expect(help.attributes('href')).toBe('https://burgdev.github.io/testorama/guides/js-detectors/#add-the-detector-to-a-policy')
+    // the property as the DOM resolves it: absolute on the docs origin, the anchor kept
+    expect((help.element as HTMLAnchorElement).href).toBe('https://burgdev.github.io/testorama/guides/js-detectors/#add-the-detector-to-a-policy')
+    expect((help.element as HTMLAnchorElement).hash).toBe('#add-the-detector-to-a-policy')
+    expect(help.attributes('target')).toBe('_blank')
+    expect(help.attributes('rel')).toBe('noopener noreferrer')
+    // the site path alone is gone: no anchor on the page carries it
+    expect(w!.find('a[href="/guides/js-detectors/#add-the-detector-to-a-policy"]').exists()).toBe(false)
   })
 
   it('a failed read renders the error rung with Retry; the retry reloads — P7 (fix-error-copy-by-kind-everywhere): the SERVER\'s unwired answer, 503 `detection_policy_unavailable` with its own guidance and no correlation id, reads "server error (503)" under the what and keeps the guidance as the hint', async () => {

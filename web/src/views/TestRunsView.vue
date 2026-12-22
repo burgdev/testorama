@@ -41,7 +41,7 @@ import TorFilterBar from '@/components/ui/TorFilterBar.vue'
 import TorPageHeader from '@/components/ui/TorPageHeader.vue'
 import type { MetaLineItem } from '@/components/ui/torPageHeader.types'
 import { apiBase } from '@/lib/runtimeEnv'
-import { DOCS_LINKS } from '@/docs-links'
+import { docsHref } from '@/docs-links'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import TorGroupLevels from '@/components/filter/TorGroupLevels.vue'
@@ -1368,7 +1368,9 @@ onBeforeUnmount(() => loadSeq++)
         </p>
         <a
           class="tor-verb"
-          :href="DOCS_LINKS.sendResultsCli"
+          :href="docsHref('sendResultsCli')"
+          target="_blank"
+          rel="noopener noreferrer"
         >See the upload guide</a>
       </div>
     </TorEmptyState>

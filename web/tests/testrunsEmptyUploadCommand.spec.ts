@@ -15,6 +15,12 @@
  *   - an honest login note exactly when the server is not auth=none;
  *   - the how-to link — but ONLY on the truly-empty project: a filter
  *     that matches nothing keeps the filter-clearing shape.
+ *
+ * The how-to link's destination (fix-in-app-docs-links-origin, P1b): it
+ * resolves against the DOCS origin through the registry's resolver (the
+ * docs live on another origin: a site path bound as an href answered the
+ * app's own 404) and opens a new tab under the app's off-site convention.
+ * The link is found BY its absolute href, never by the site path again.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -109,10 +115,26 @@ describe('the empty testruns state carries the first-upload on-ramp (B1A-14)', (
     // the quick start's shape: a ref keys the run, a results dir feeds it
     expect(cmd).toMatch(/--testrun-ref \S+/)
     expect(cmd).toMatch(/--results-dir \S+/)
-    // the how-to link rides along (B1A-14's ask), through the registry
-    const docs = w.find('a[href="/send-results/cli/"]')
+    // the how-to link rides along (B1A-14's ask), through the registry's
+    // resolver: found BY its absolute href on the docs origin
+    const docs = w.find('a[href="https://burgdev.github.io/testorama/send-results/cli/"]')
     expect(docs.exists()).toBe(true)
     expect(docs.text()).toContain('upload')
+    expect(docs.attributes('class')).toBe('tor-verb')
+  })
+
+  it('the how-to link resolves against the docs origin and opens a new tab (never a site path on the app\'s origin)', async () => {
+    const { w } = await mountRuns()
+    const docs = w.find('[data-testid="testruns-empty-upload"] a')
+    expect(docs.exists()).toBe(true)
+    expect(docs.attributes('href')).toBe('https://burgdev.github.io/testorama/send-results/cli/')
+    // the property as the DOM resolves it: absolute on the docs origin
+    expect((docs.element as HTMLAnchorElement).href).toBe('https://burgdev.github.io/testorama/send-results/cli/')
+    expect(docs.attributes('target')).toBe('_blank')
+    expect(docs.attributes('rel')).toBe('noopener noreferrer')
+    expect(docs.text()).toBe('See the upload guide')
+    // the site path alone is gone: no anchor on the page carries it
+    expect(w.find('a[href="/send-results/cli/"]').exists()).toBe(false)
   })
 
   it('the copy button writes the exact rendered command to the clipboard', async () => {
