@@ -121,6 +121,61 @@ func importStatus(t *testing.T, c importClient, project, ref, jobID, want string
 	return nil
 }
 
+// waitImportJobEnded waits until the import's job has left the OWNER's
+// registry — the enqueue goroutine's last step (RemoveJob), reached only
+// after its RunOnce RETURNED: the run's finishing writes (the outcome, the
+// lease's release, the job.run audit row, the job.finished event) have
+// landed or failed, and the name left the in-flight set. That is the state
+// a RESTART presupposes — the owner's run is over — and the state a
+// durable-read stand-in must wait for: the in-memory state turns terminal
+// INSIDE the job's run (the closure flips it before it returns), while the
+// jobs row turns terminal in RunOnce's tail, two fsync'd writes later
+// (FinishJob, ReleaseJob); a fresh process reading between the two answers
+// `running` for an import the owner already calls done (the landing's red
+// of fix-job-owner-arm-same-instance, PR #76).
+func waitImportJobEnded(t *testing.T, e *env, name string) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		there := false
+		for _, j := range e.srv.Jobs().Jobs() {
+			if j.Name == name {
+				there = true
+			}
+		}
+		if !there {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("job %s never left the owner's registry (its RunOnce has not returned)", name)
+}
+
+// serveHoldingImportFixture is serveImportFixture with a HOLD: every
+// request parks until release is called, and entered closes when the first
+// one has arrived — so an import's run is held INSIDE its fetch step on
+// demand, by construction (no sleep, no timing). After release the same
+// committed Allure 2 tree is served. The release runs before the server's
+// Close on every exit path (a parked handler would otherwise hold the
+// Close open).
+func serveHoldingImportFixture(t *testing.T) (*httptest.Server, <-chan struct{}, func()) {
+	t.Helper()
+	entered := make(chan struct{})
+	var enteredOnce sync.Once
+	releases := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releases) }) }
+	fs := http.StripPrefix("/report/", http.FileServer(http.Dir("../importfmt/testdata/report")))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		enteredOnce.Do(func() { close(entered) })
+		<-releases
+		fs.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close) // registered first: runs LAST, after the release
+	t.Cleanup(release)
+	return srv, entered, release
+}
+
 // getImportStatus reads the job status route ONCE (no polling): the
 // binding tests pin the exact status code and 404 envelope, not a
 // terminal state. Returns the parsed body plus its data object (nil on
@@ -815,7 +870,11 @@ func TestRemoteImportStatusBinding(t *testing.T) {
 	}
 
 	// After a restart (empty in-memory plane) the durable fallbacks are
-	// bound the same way through the accepted audit row.
+	// bound the same way through the accepted audit row. The restart's
+	// precondition first: the OWNER's run is over (its RunOnce returned and
+	// the job left the registry) — the in-memory `done` above precedes the
+	// jobs row's by the run's finishing writes.
+	waitImportJobEnded(t, e, "remote-import:"+jobID)
 	srv2 := server.New(importEnvConfig(), e.dbh, e.store, e.svc, nil)
 	ts2 := serveEnv(t, srv2)
 	c2 := importClient{t: t, base: ts2.URL, client: ts2.Client()}
@@ -832,6 +891,114 @@ func TestRemoteImportStatusBinding(t *testing.T) {
 	if status, _, parsed := getImportStatus(t, c2, "imp", "bind#1", "unknown-job"); status != 404 ||
 		errCode(t, parsed) != "import-job-unknown" {
 		t.Fatalf("durable unknown-id read = %d: %v", status, parsed)
+	}
+}
+
+// TestRemoteImportEnqueueSeamOneRun pins the registry's one-run law at
+// the enqueue seam (fix-job-owner-arm-same-instance: the import's two
+// callers never overlap on one instance — P4 at the server, the code
+// review's O3): the DIRECT run, the enqueue goroutine's RunOnce, is a run
+// like any other — in the registry's in-flight set for its whole span — so
+// a tick of the same name while it is inside its step answers skipped and
+// claims nothing, and the removal after it has nothing to cancel: one
+// run, one history, the finishing writes landed. Staged by construction:
+// the fixture holds the direct run inside its fetch step, the tick is
+// fired there, then the step is released and the removal awaited.
+//
+// Red under: the direct run BYPASSING the set (a test-time edit routing
+// the goroutine to the closure instead of RunOnce) — the tick runs: it
+// never answers the skipped summary, the job is entered twice; and under
+// the registry's set removed (M1-a) — the tick overlaps, entered twice.
+func TestRemoteImportEnqueueSeamOneRun(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
+		cfg.Imports.AllowPrivateHosts = true
+	})
+	c := importClient{t: t, base: e.ts.URL, client: e.client}
+	fixture, entered, release := serveHoldingImportFixture(t)
+	createImportRun(t, c, "imp", "seam#1")
+	status, parsed := c.post("/api/v1/projects/imp/testruns/seam#1/remote-import",
+		`{"url":"`+fixture.URL+`/report/"}`)
+	if status != http.StatusAccepted {
+		t.Fatalf("enqueue = %d: %v", status, parsed)
+	}
+	data, _ := parsed["data"].(map[string]any)
+	jobID, _ := data["jobId"].(string)
+	name := "remote-import:" + jobID
+
+	// The direct run is INSIDE its step: its first request reached the
+	// held fixture and parks there.
+	select {
+	case <-entered:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the direct run never reached the fixture")
+	}
+	// THE TICK, fired while the direct run is in flight. An embedder's
+	// RunOnce of the same name is the loop's own tick made observable. It
+	// answers at once (skipped) under the law; a tick that RAN would park
+	// on the held fixture like the direct run, so it is awaited with a
+	// bound and never in this goroutine.
+	type answer struct {
+		summary map[string]any
+		err     error
+	}
+	tick := make(chan answer, 1)
+	go func() {
+		s, err := e.srv.Jobs().RunOnce(context.Background(), name)
+		tick <- answer{s, err}
+	}()
+	var got answer
+	select {
+	case got = <-tick:
+	case <-time.After(5 * time.Second):
+		release()
+		t.Fatal("the tick did not answer within 5s while the direct run was in flight: it RAN — the direct run is not in the in-flight set")
+	}
+	if got.err != nil {
+		t.Fatalf("the tick's RunOnce: %v", got.err)
+	}
+	if got.summary["job"] != name || got.summary["outcome"] != "skipped" {
+		t.Fatalf("the tick while the direct run is in flight answered %v, want the skipped summary", got.summary)
+	}
+	// The skip wrote nothing: one claim on the row (the direct run's).
+	var runs int64
+	if err := e.dbh.Read.QueryRow(`SELECT runs FROM jobs WHERE name = ?`, name).Scan(&runs); err != nil || runs != 1 {
+		t.Fatalf("the row counts %d claims after the tick (err=%v), want 1", runs, err)
+	}
+
+	// The step is released; the direct run completes; the goroutine's
+	// removal follows its RunOnce's return.
+	release()
+	importStatus(t, c, "imp", "seam#1", jobID, "done", 20*time.Second)
+	waitImportJobEnded(t, e, name)
+
+	// ONE RUN: one entry — each run's entry writes one phase=fetch frame
+	// carrying the URL (the throttled progress frames carry none). The
+	// payload is bound as bytes (a BLOB to SQLite, which LIKE refuses):
+	// cast to text.
+	var entries int
+	if err := e.dbh.Read.QueryRow(`SELECT COUNT(*) FROM event_outbox
+		WHERE event_type = 'import.progress' AND CAST(payload AS TEXT) LIKE ? AND CAST(payload AS TEXT) LIKE ?`,
+		`%"job":"`+jobID+`"%`, `%"phase":"fetch","url":%`).Scan(&entries); err != nil || entries != 1 {
+		t.Fatalf("the job entered its run %d times (err=%v), want 1", entries, err)
+	}
+	// ONE HISTORY, the finishing writes landed (a cancelled run leaves
+	// neither): one job.run audit row, one job.finished event.
+	var auditRows, events int
+	if err := e.dbh.Read.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action = 'job.run' AND target = ?`, name).
+		Scan(&auditRows); err != nil || auditRows != 1 {
+		t.Fatalf("job.run audit rows for %s: %d (err=%v), want 1", name, auditRows, err)
+	}
+	if err := e.dbh.Read.QueryRow(`SELECT COUNT(*) FROM event_outbox
+		WHERE event_type = 'job.finished' AND CAST(payload AS TEXT) LIKE ?`, `%"job":"`+name+`"%`).Scan(&events); err != nil || events != 1 {
+		t.Fatalf("job.finished events for %s: %d (err=%v), want 1", name, events, err)
+	}
+	// The row after the removal: one claim, done, released.
+	var outcome string
+	var leaseUntil int64
+	if err := e.dbh.Read.QueryRow(`SELECT runs, last_outcome, lease_until FROM jobs WHERE name = ?`, name).
+		Scan(&runs, &outcome, &leaseUntil); err != nil || runs != 1 || outcome != "ok" || leaseUntil != 0 {
+		t.Fatalf("the row after the removal: runs=%d outcome=%q lease_until=%d (err=%v), want 1/ok/0", runs, outcome, leaseUntil, err)
 	}
 }
 
@@ -858,7 +1025,10 @@ func TestRemoteImportFailedAuditFallback(t *testing.T) {
 	jobID, _ := data["jobId"].(string)
 	importStatus(t, c, "imp", "fail#1", jobID, "error", 20*time.Second)
 
-	// Fresh process: the jobs-table row answers error while it lives.
+	// Fresh process: the jobs-table row answers error while it lives. The
+	// restart's precondition first — the owner's run is over (the
+	// in-memory `error` above precedes the row's by the finishing writes).
+	waitImportJobEnded(t, e, "remote-import:"+jobID)
 	srv2 := server.New(importEnvConfig(), e.dbh, e.store, e.svc, nil)
 	ts2 := serveEnv(t, srv2)
 	c2 := importClient{t: t, base: ts2.URL, client: ts2.Client()}
