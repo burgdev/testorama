@@ -865,7 +865,7 @@ built only when the merged PR carried BUILD:docker.
 - **THEN** no edge image is built or pushed
 
 ### Requirement: Prerelease flow
-`just release --pre <channel>` SHALL create the next semver prerelease tag whose
+`just release cut --pre <channel>` SHALL create the next semver prerelease tag whose
 changelog section carries an auto pre-release note, CI SHALL publish a
 GitHub prerelease — a release marked `prerelease`, never `releases/latest`
 — carrying the archives goreleaser builds for the tag (the
@@ -875,7 +875,7 @@ promotion tags, and the final stable cut SHALL fold all same-version
 prerelease sections into one stable section.
 
 #### Scenario: RC cut
-- **WHEN** `just release --pre rc minor` runs with no existing vX.Y.Z-rc tags
+- **WHEN** `just release cut minor --pre rc` runs with no existing vX.Y.Z-rc tags
 - **THEN** v0.3.0-rc.1 is tagged, its changelog section exists with the
   pre-release note under the header, and pushing it publishes the GitHub
   prerelease `v0.3.0-rc.1` (the ten archives and `checksums.txt`, marked
@@ -921,7 +921,7 @@ changelog with no matching PRs SHALL NOT be written, and an existing one
 that renders empty SHALL be removed.
 
 #### Scenario: Release prep
-- **WHEN** a maintainer runs `just release minor` with merged PRs labeled
+- **WHEN** a maintainer runs `just release cut minor` with merged PRs labeled
   type:feature and one BREAKING + domain:api
 - **THEN** CHANGELOG.md gains a versioned section (breaking entry first,
   domain shown), changelogs/API.md gains the same entry, a
@@ -933,7 +933,7 @@ that renders empty SHALL be removed.
   file that now renders empty is removed)
 
 #### Scenario: Breaking below level warns
-- **WHEN** `just release patch` runs while a BREAKING-labeled PR is
+- **WHEN** `just release cut patch` runs while a BREAKING-labeled PR is
   unreleased
 - **THEN** the command warns and requires confirmation (0.x: suggests
   minor)
