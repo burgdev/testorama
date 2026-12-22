@@ -453,6 +453,19 @@ jobs:
       - name: Run Tier-3 tail (e2e, journeys, dogfood, web, docs)
         timeout-minutes: 120
         run: just _ci-release-tail
+      # The viewer-cookie cells under their own world (openspec
+      # fix-viewer-cookie-journey-world): under the seeded journey gate above
+      # they SKIP, naming this recipe — its server is auth=keys with the
+      # loopback IdP stub (9222) as the issuer on 9221, a world the gate's
+      # auth=none server cannot state. One step, after the gate, once the
+      # tail's own servers are stopped: the recipe builds the binary,
+      # boots and seeds the world, runs the three cells and stops both
+      # servers on every exit path; a cell that fails, or skips (the world
+      # is the recipe's own: a skip under it means serve did not state it),
+      # fails this step — each cell's outcome is printed.
+      - name: The viewer-cookie cells under their own world (the three cells the seeded gate skips)
+        timeout-minutes: 30
+        run: just journey-viewer-cookie
 
   # Postgres (C collation) + S3 (Garage, path style) end to end on every
   # run=true pull request and push to main (openspec add-ci-pg-s3-e2e, R4):

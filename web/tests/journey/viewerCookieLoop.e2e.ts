@@ -21,10 +21,13 @@
  * no document request for /login ever fires (the second automatic
  * redirect — the loop — would be exactly that). With the guard removed,
  * the shell bounces and the pass-through fires: the cell reds.
+ *
+ * WITHOUT THE WORLD (the seeded journey gate) the cell SKIPS, naming the
+ * world and the recipe (viewerCookieWorld.ts); it runs under `just
+ * journey-viewer-cookie` (ci.yaml's tier-3 tail, every push to main).
  */
 import { test, expect } from './helpers'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { viewerCookieWorld } from './viewerCookieWorld'
 import type { Route } from '@playwright/test'
 
 const CORR = 'c0ffee123456'
@@ -38,12 +41,6 @@ const REFUSAL = (id: string) => ({
   }),
 })
 const ME = { data: { kind: 'user', user: { id: 'usr_1', login: 'alice', display_name: 'Alice' } } }
-
-function world(): { run: string } {
-  return JSON.parse(
-    readFileSync(join(process.cwd(), '..', '.journey-viewer', 'world.json'), 'utf8'),
-  ) as { run: string }
-}
 
 /** stage the refusing server (the design's fixture: the mount refuses
  *  while /api/v1/me answers 200): the session's whole /api/v1 tree
@@ -94,7 +91,7 @@ async function stageTheRefusingServer(page: import('@playwright/test').Page, run
 }
 
 test('the refusing mount: the state, not a second redirect', async ({ page, fetchFailures }) => {
-  const { run } = world()
+  const { run } = viewerCookieWorld()
   const report = `/spaces/general/projects/demo/testruns/${run}/report`
   await stageTheRefusingServer(page, run)
 

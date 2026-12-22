@@ -37,8 +37,13 @@
 # Usage (from the repo root, the binary prebuilt — see the recipe's
 # build step below):
 #   bash web/tests/journey/viewer-cookie-recipe.sh serve            # boot + seed
-#   bash web/tests/journey/viewer-cookie-recipe.sh run              # the cells
+#   bash web/tests/journey/viewer-cookie-recipe.sh run              # the cells (extra args reach playwright)
 #   bash web/tests/journey/viewer-cookie-recipe.sh stop             # stop both
+#   bash web/tests/journey/viewer-cookie-recipe.sh report <run.json> # the cells' outcomes (run reads them itself)
+#   `just journey-viewer-cookie` wraps serve, run and stop in ONE take of
+#   the compile slot, stopping both servers by their recorded pids on
+#   every exit path (openspec fix-viewer-cookie-journey-world; ci.yaml's
+#   tier-3 tail runs it on every push to main).
 #   VIEWER_COOKIE_PORT=9261 VIEWER_COOKIE_IDP_PORT=9262 \
 #     bash web/tests/journey/viewer-cookie-recipe.sh capture-after  # the tip's pair half
 #   VIEWER_COOKIE_PORT=9261 VIEWER_COOKIE_IDP_PORT=9262 \
@@ -55,6 +60,7 @@
 #   given: web without the install + ./cmd/testorama).
 set -euo pipefail
 cd "$(cd "$(dirname "$0")" && pwd)/../../.."
+ROOT=$(pwd)
 
 PORT=${VIEWER_COOKIE_PORT:-9221}
 IDP_PORT=${VIEWER_COOKIE_IDP_PORT:-9222}
@@ -276,11 +282,80 @@ serve)
   say "world ready: $BASE (admin bearer; idp http://127.0.0.1:$IDP_PORT)"
   ;;
 run)
-  # the journey cells, ONE worker, the shared node_modules (no install)
+  # the journey cells, ONE worker, the shared node_modules (no install);
+  # extra arguments reach playwright (${@:2}). The JSON reporter rides
+  # along (list for the reader, its file under the state dir) and the
+  # outcomes are READ BACK (report, below): a cell that did not PASS is a
+  # red here, a SKIP included — the world is this recipe's own, so a skip
+  # under it means serve did not state it (under the seeded gate the skip
+  # is the guard's business, viewerCookieWorld.ts). Playwright's exit code
+  # is kept, never swallowed by the read-back; the read-back's own verdict
+  # fails the phase too.
   cd web
-  TOR_JOURNEY_BASE="$BASE" TESTORAMA_WEB_WORKERS=4 \
+  rc=0
+  PLAYWRIGHT_JSON_OUTPUT_NAME="$ROOT/$STATE/run.json" \
+    TOR_JOURNEY_BASE="$BASE" TESTORAMA_WEB_WORKERS=4 \
     pnpm exec playwright test -c tests/journey/playwright.config.ts \
-    tests/journey/viewerCookie.e2e.ts tests/journey/viewerCookieLoop.e2e.ts
+      --reporter=list,json \
+      tests/journey/viewerCookie.e2e.ts tests/journey/viewerCookieLoop.e2e.ts "${@:2}" || rc=$?
+  bash "$ROOT/web/tests/journey/viewer-cookie-recipe.sh" report "$ROOT/$STATE/run.json" || rc=1
+  exit "$rc"
+  ;;
+report)
+  # <run.json> — each cell's outcome from the JSON reporter, one line per
+  # cell (a skip's reason included): exit 0 only when every cell passed and
+  # at least one ran
+  [ -n "${2:-}" ] || { echo "usage: $0 report <run.json>" >&2; exit 2; }
+  python3 - "$2" <<'PY'
+import json, sys
+path = sys.argv[1]
+try:
+    with open(path) as f:
+        data = json.load(f)
+except Exception as e:
+    sys.exit(f"viewer-cookie-recipe: the JSON report {path} could not be read: {e}")
+rows = []
+def walk(suite):
+    for nested in suite.get("suites", []):
+        walk(nested)
+    for spec in suite.get("specs", []):
+        for t in spec.get("tests", []):
+            rows.append((spec, t))
+for s in data.get("suites", []):
+    walk(s)
+counts = {"passed": 0, "skipped": 0, "failed": 0}
+# Playwright's JSON words a test's verdict `expected` (passed), `skipped`,
+# `unexpected` (failed) or `flaky`; flaky is a red here (retries: 0)
+VERDICT = {"expected": "passed", "skipped": "skipped"}
+for spec, t in rows:
+    status = t.get("status", "?")
+    verdict = VERDICT.get(status, "failed")
+    counts[verdict] += 1
+    where = f"{spec.get('file', '?')}:{spec.get('line', '?')}"
+    results = t.get("results", [])
+    secs = (results[-1].get("duration") or 0) / 1000.0 if results else 0.0
+    line = f"viewer-cookie-recipe: {verdict.upper():7} {spec.get('title', '?')} ({where}, {secs:.1f}s)"
+    if status != "expected":
+        line += f" [playwright: {status}]"
+    notes = [a.get("description", "") for a in t.get("annotations", []) if a.get("type") == "skip"]
+    for r in results:
+        notes += [a.get("description", "") for a in r.get("annotations", []) if a.get("type") == "skip"]
+    # the skip's annotation rides the test AND its result: one hearing
+    notes = list(dict.fromkeys(n for n in notes if n))
+    if status == "skipped":
+        line += " — " + ("; ".join(notes) or "no reason stated")
+    if verdict == "failed":
+        errs = [e.get("message", "") for r in results for e in r.get("errors", [])]
+        if errs:
+            line += "\n  " + errs[0].strip().splitlines()[0][:200]
+    print(line)
+print(f"viewer-cookie-recipe: {len(rows)} cell(s): {counts['passed']} passed, "
+      f"{counts['skipped']} skipped, {counts['failed']} failed")
+if not rows or counts["skipped"] or counts["failed"]:
+    why = ("no cell ran" if not rows else
+           "a cell skipped: the world is this recipe's own — serve did not state it" if counts["skipped"] else "")
+    sys.exit(f"viewer-cookie-recipe: RED — every cell must pass here ({why})")
+PY
   ;;
 capture-after)
   # the tip's pair half: the staged refusing-mount world (the loop
@@ -365,7 +440,7 @@ print("manifest →", out, "(after %d shots, before %d shots)" % (
 PY
   ;;
 *)
-  echo "usage: $0 serve|run|stop|capture-after|capture-before <clone>|capture-manifest" >&2
+  echo "usage: $0 serve|run|stop|report <run.json>|capture-after|capture-before <clone>|capture-manifest" >&2
   exit 2
   ;;
 esac
