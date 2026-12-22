@@ -1162,15 +1162,25 @@ The per-IP concurrency cap (eight live flows) and the global cap (4096) SHALL be
 
 The platform SHALL apply the projects declared by `projects.yaml` in
 the config dir (`TESTORAMA_CONFIG_DIR`) to the database: each
-declaration (`id`, `name`, `description`, `space`; the file's
-law is the config capability's) SHALL exist, after an application, as
-a REAL project of the default org whose row carries exactly the
+declaration (`id`, `name`, `description`, `space` and the optional
+`repo` pair; the file's law is the config capability's) SHALL exist,
+after an application, as a REAL project of the default org whose row
+carries exactly the
 declaration — created when absent (the id the slug, `kind` real, the
 same `project.created` outbox event and `project.create` audit the
 explicit create writes, actor `system`), otherwise updated in the
 declared fields and left alone where nothing differs. THE DECLARATION
-IS WHOLE: an omitted `description` is empty, an omitted `space` (or
-`general`) is ungrouped. A project in the
+IS WHOLE but for the repository: an omitted `description` is empty,
+an omitted `space` (or `general`) is ungrouped, while an omitted
+`repo` makes NO CLAIM: the project's stored repository stays as it
+is, set by hand or by an earlier application, and no row is written
+for it. A declared `repo` SHALL set the project's repository through
+the same statement the repository route writes (`SetProjectRepo`, on
+the application's transaction), never a statement of the
+application's own: a created row gets its pair after its insert, a
+present row gets it when the stored pair differs, and the value
+already stored writes nothing; the application SHALL never clear a
+repository (the file sets, it does not remove). A project in the
 database and not in the file SHALL be left alone (never deleted, never
 reset). ONE TRANSACTION SHALL carry an application: every entry or
 none, in the default org. A declaration that cannot be honoured SHALL
@@ -1199,9 +1209,14 @@ database, leave the rows equal to the declarations with nothing
 written the second time, and a lost create race reads as present and
 equal, never as a refusal. Every application SHALL leave its record:
 `project.create` for a created project, `project.declare.update` with
-before and after for an updated one, the standing
+before and after for an updated one (the repository among the
+fields, null when the project has none), the standing
 `space.project.assign` or `space.project.unassign` row for a move,
-and `project.declare.rejected` for a refused application; an
+the standing `project.repo.set` row for a repository the
+application set on a present row (actor `system`, after the pair
+with the file named as the source; a created project's pair rides
+its `project.create` row), and `project.declare.rejected` for a
+refused application; an
 application that changes nothing writes no row. On a running server a
 refused application SHALL change nothing: the error line in the log,
 the alarm `projects.apply_rejected` on the outbox, `projects_error`
@@ -1217,8 +1232,8 @@ routes keep their scopes, their refusals and their audits.
 - **AND** moving the application after the bind flips the log order and reds the pin; dropping the outbox row or the audit row reds it
 
 #### Scenario: A changed declaration applies on reload
-- **WHEN** the server runs and the file changes a declared project's name, description or space
-- **THEN** within the watcher's window the project read answers the declaration, the audit log carries `project.declare.update` with the fields before and after, a move carries its `space.project.assign` row with actor `system`, a virtual project counting the moved member reads the member's new space, and a space-granted principal's reach follows the membership
+- **WHEN** the server runs and the file changes a declared project's name, description, space or repository
+- **THEN** within the watcher's window the project read answers the declaration, the audit log carries `project.declare.update` with the fields before and after, a move carries its `space.project.assign` row and a changed repository its `project.repo.set` row, each with actor `system`, a virtual project counting the moved member reads the member's new space, and a space-granted principal's reach follows the membership
 - **AND** unregistering the hook, writing `space_id` by a statement that skips the restamp or the grant-cache drop, or swapping before and after, reds the pin
 
 #### Scenario: An undeclared project is untouched
@@ -1240,6 +1255,20 @@ routes keep their scopes, their refusals and their audits.
 #### Scenario: RBAC is unchanged
 - **WHEN** the role walk runs over every project route after this change
 - **THEN** its columns are those of before: no route added, the create route's scope, collision answer and audit as before, the status and reload routes behind the instance-plane gate
+
+#### Scenario: A declared repository is set through the route's own statement
+- **WHEN** the file declares a `repo` for a project that has none, one for a project whose stored pair differs (set by hand through the route), and one for a project it creates
+- **THEN** after the application each project read carries the declared pair, normalized exactly as the route would store it; the audit log carries `project.repo.set` with actor `system` and the file named for each present row and `project.declare.update` with the repository before and after; the created project's `project.create` row carries the pair and no `project.repo.set` row names it; and applying the same declarations again writes nothing
+- **AND** dropping the `project.repo.set` row, swapping before and after, writing a row for an unchanged pair, or writing the pair by a statement that is not the route's own reds the pin
+
+#### Scenario: An omitted repo makes no claim
+- **WHEN** an application runs over entries without `repo` while their projects carry repositories set by hand, and creates a project without `repo`
+- **THEN** the stored repositories stand, the created project has none, and no `project.repo` row is written
+- **AND** reading an omitted `repo` as an empty pair (the stored repository cleared) reds the pin
+
+#### Scenario: The file wins over a hand-made repository change at the next application
+- **WHEN** a maintainer changes a declared project's repository by the route, another file of the config dir changes, and then the declarations change
+- **THEN** the hand-made pair stands through the unrelated reload and is written back to the declared pair at the application that changed the declarations, with its `project.repo.set` row naming the file
 
 ### Requirement: A project's repository (address and provider)
 
@@ -1267,11 +1296,16 @@ control character anywhere else; an address longer than 2048
 characters; a provider outside the two; and a provider that contradicts a
 known host, judged by the host's name without its port or a trailing
 dot (`github.com:443` is GitHub's; `github.com` is GitHub's,
-`gitlab.com` is GitLab's; any other host takes either). The setting SHALL be written only by
-principals holding `project-settings:write` in that project (the
-maintainer bundle and above, on the project plane; never a viewer, a
-developer, the content-blind org admin, or a CI or service key) and
-read by every principal that reads the project; both writes SHALL be
+`gitlab.com` is GitLab's; any other host takes either). The setting SHALL be written
+on the project plane only by principals holding
+`project-settings:write` in that project (the maintainer bundle and
+above; never a viewer, a developer, the content-blind org admin, or a
+CI or service key), and off that plane by the config dir's
+`projects.yaml` alone (the declared application, actor `system`, under
+this capability's "Projects declared in the config dir": the pair
+parsed by the same law at the load and written by the same statement;
+the file never clears), and
+read by every principal that reads the project; every write SHALL be
 audited (`project.repo.set` when a value lands, `project.repo.clear`
 when one leaves, and no row when nothing changes). Setting and reading
 the repository SHALL make no outbound request of any kind: the platform
@@ -1298,4 +1332,8 @@ unknown project does.
 #### Scenario: No outbound request
 - **WHEN** the repository address points at a local listener that counts connections, and the pair is set, then the project, a test run detail and a report status are read
 - **THEN** the listener counts zero connections
+
+#### Scenario: The file sets the pair by the same law
+- **WHEN** the config dir declares a project's `repo` as `https://Git.Example.com/team/tool.git/` with provider `gitlab`
+- **THEN** the project read answers the same normalized pair the route stores and the links render from it as from a route-set pair; and a pair the address law refuses never reaches the row, because the load refuses it
 

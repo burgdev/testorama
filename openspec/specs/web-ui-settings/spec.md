@@ -729,3 +729,7 @@ pair the change's one recipe captures.
 - **WHEN** a viewer, or a browser whose auth profile is absent, opens the Links topic at the project scope
 - **THEN** both controls are disabled, the remove action is absent, and the caption `Maintainer role required` shows
 
+#### Scenario: A repository the file set shows as any other
+- **WHEN** the config dir declares a project's `repo` and a maintainer opens the Links topic at that project's scope
+- **THEN** the Repository section shows the declared pair as it shows a route-set one, with no marker (the repository is the row's own and resolves through no plane), and a change saved on the form stands until the next application of the file, which writes the declared pair back
+
