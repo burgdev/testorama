@@ -136,6 +136,11 @@ sha256s named in the handoff.
    one standing text that names an in-app docs link), ADDED only.
 8. The two cells that pin the broken value are re-cut in this change.
 9. `apiReference`'s live target is not read: no surface links it.
+10. The registry module's export list is pinned beside the walk (the
+    review's Q1, adopted): a re-export of `DOCS_LINKS` under another
+    name reds the list, closing the walk's blind spot (i) at rest.
+11. The returned cue carries its why: the cue is a product choice, not
+    a gate.
 
 ## Returned to the queue (design §13)
 
