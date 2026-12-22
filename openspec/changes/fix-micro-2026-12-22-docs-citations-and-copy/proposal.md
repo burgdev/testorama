@@ -32,12 +32,14 @@ the lane's logs dir):
 - `grep -o -E 'justfile:[0-9]+' docs-site/docs/developers/test-strategy.md
   | wc -l` answers THIRTY-SIX on thirty-one lines (thirty distinct
   lines). The brief says thirty-seven: the honest count is thirty-six.
-  Every one of the thirty cited lines has rotted: not one sits in the
-  recipe or beside the variable its sentence names (the
-  enclosing-recipe walk, `12-justfile-cited-lines.log`) — the line
-  cited for `testf` sits inside `test-server`, the line cited for
-  `_demo-live` inside `_docs-screenshots`, the lines cited for
-  `RACE_P` and for `RACE_SLOTS` inside each other's comment block.
+  Every one of the thirty cited lines has left the line it was cited
+  for: not one sits on the recipe's header or the variable's defining
+  line (the enclosing-recipe walk, `12-justfile-cited-lines.log`) —
+  twenty-four sit in an unrelated recipe or assignment (the line cited
+  for `testf` inside `test-server`, the line cited for `_demo-live`
+  inside `_docs-screenshots`), and six sit in the comment block
+  directly above the thing named (`RACE_SLOTS` once, `RACE_P` twice,
+  `_test-tier2` twice, `_test-full` once).
 - `grep -n -E '\btest runs?\b'` over DEVELOPMENT.md and the page
   answers four lines: DEVELOPMENT.md's demo-suite sentence (the NOUN)
   and three on the page that are VERBS. The vocabulary gate
@@ -182,11 +184,12 @@ of them, no other changed token. Read before the edit
 because a code span crosses the page's hard wrap (the escapes pair
 across the break). THE ONE SPOT THAT IS NOT AN ESCAPE
 (`34-followups-the-one-spot.log`): the key validator's prefix check
-carried, at the base, a slash, TWO backslashes and an escaped backtick
-— the heredoc had doubled a content backslash AND escaped the
-delimiter; the substitution yields `` `/\` ``, the Go literal's own
-prefix (`strings.HasPrefix(raw, "/\\")` in the server's OIDC routes),
-and that one backslash-backtick is CONTENT. The honest count after the
+carried, at the base, a slash, ONE content backslash and the escaped
+closing backtick of its code span (two backslashes in all); the
+substitution consumes the escape alone and yields `` `/\` ``, the
+prefix the Go literal `strings.HasPrefix(raw, "/\\")` denotes in the
+server's OIDC routes, and that one backslash-backtick is CONTENT. The
+honest count after the
 substitution is therefore ONE, not zero: the brief's zero is
 unreachable without deleting a content backslash. P4 counts the escape
 form alone — every backslash-backtick that is not those four
@@ -231,7 +234,7 @@ zero Go, zero justfile, zero config, zero migrations, zero recipes.
   names the page by path): the citation law as its own paragraph and
   one scenario, "A reader follows a citation". The brief said `docs`
   for the page; the nearer capability is this one, the page's own.
-- `docs`, ADDED "The handbook writes the law's words": one requirement
+- `docs`, ADDED "`DEVELOPMENT.md` writes the law's words": one requirement
   (DEVELOPMENT.md in the law's word; the gate's blindness; the verb
   form; the docs site outside it) and one scenario.
 - The ledger: no delta — no capability states the ledger's format

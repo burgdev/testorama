@@ -31,7 +31,7 @@ implementation are one pass. THE FORM: the archived micros.
 - [x] 2.1 `build-deltas.py` under the lane's logs (the lanes' rooted
   form): the `test-strategy` letter "The strategy document" carried
   whole with two declared spans (the citation law's paragraph, one
-  scenario appended); the `docs` requirement "The handbook writes the
+  scenario appended); the `docs` requirement "`DEVELOPMENT.md` writes the
   law's words" ADDED with one scenario; written
   (`30-build-deltas-write.log`), `--check --root` rc 0, zero lost words
   (`31-build-deltas-check.log`).
@@ -102,9 +102,10 @@ implementation are one pass. THE FORM: the archived micros.
   same substitution, and `git diff --word-diff-regex=.` carrying
   backslash deletions alone (`33-followups-proof.log`). THE COUNT AFTER
   IS ONE, not zero: the key validator's `` `/\` `` prefix in its code
-  span is content (the heredoc had doubled its backslash and
-  escaped its delimiter; the substitution yields the Go literal's own
-  prefix, `strings.HasPrefix(raw, "/\\")`); P4 exempts those four
+  span is content (the base carried one content backslash and the
+  escaped closing backtick; the substitution consumes the escape and
+  leaves the prefix the Go literal
+  `strings.HasPrefix(raw, "/\\")` denotes); P4 exempts those four
   characters alone (`34-followups-the-one-spot.log`). The proofs: `diff`
   empty; the one-char word diff exactly `1056 -\` and nothing else
   (`33b-followups-worddiff.txt`); the byte classes: backslash 2545 →

@@ -336,7 +336,7 @@ test, lighter in total) and its result is not comparable.
 
 ### The rig and its report line
 
-`just test-saturated` is `bash scripts/stress-run.sh "$(nproc)" just test`
+`just test-saturated` is `bash scripts/stress-run.sh "$(nproc)" just test`.
 The rig starts one busy loop per core, records
 their pids, runs the command in the background in its own process
 group, samples the load every half second, ends the hogs on every
@@ -795,9 +795,9 @@ their quiet readings in the comments above them.
 ## The two slots of the heavy race batteries
 
 The two heavy race batteries, `_test-tier2` and `_test-full`, each
-take a machine-wide slot before any of their work runs
-(`just _test-tier2`, `just _test-full`). Two race suites beside each other
-turned a five-minute suite into a fifteen-minute crawl, and the box's
+take a machine-wide slot before any of their work runs. Two race suites
+beside each other turned a five-minute suite into a fifteen-minute crawl,
+and the box's
 load reached 31 on 20 cores; the slots remove that one contention.
 The count is one variable, `RACE_SLOTS`, and the
 recipes ship with two slots until the owner rules otherwise. The count
