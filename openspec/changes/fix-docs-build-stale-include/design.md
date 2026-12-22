@@ -186,13 +186,21 @@ change) the leg runs three steps:
    like any build (between the two builds a waiter may take the lock:
    it builds its own tree, and the clone is private);
 3. `node "$d/scripts/docs-include-freshness.mjs" verify "$d"` reads
-   the second build's page with its tags stripped and reds naming the
-   page, the included file and the marker when the marker is absent.
+   the second build's page with its tags stripped and its
+   `search-index.json`, and reds naming the page, the included file and
+   the marker when the marker is absent from either.
 
 The script is the clone's own (the landed sha's), as the build is. Its
 lines carry the leg's `battery-docs:` prefix, and the leg's last line
 times the probe apart (`the include-freshness probe N s (a second
-build)`), as it times the first build today.
+build)`), as it times the first build today. The index is read with
+the page although the search plugin builds it from the page (design 2,
+item 4), so that a search plugin which ever kept a cache of its own
+could not pass a lying index. The leg asserts NOTHING about a pack's
+presence under the clone's `node_modules/.cache`: that idea was
+considered and rejected (the review of record, Q3), because R2's
+follow-up brings the cache back on, correctly, and the behavioural pin
+alone is the bar.
 
 The tier: beside the ladder, in the committed-tree battery (`just
 check committed-full`, the master's gate after every landing; `just
@@ -220,7 +228,8 @@ clone of the cured tree, with both timings. The same cell guards an
 upgrade of the docs framework: a version that stopped honouring the
 switch would land red here, not in a lane's reading.
 
-R4. TWO UNIT-TIER TEETH IN `cmd/devtool`, because the leg runs after
+R4. TWO TEETH IN `cmd/devtool`, BOTH RUN BY TIER 1'S SWEEP (a unit pin and
+an integration cell: the refusals start node), because the leg runs after
 landings and takes minutes while the mutant must red in seconds
 wherever the devtool's tests run (Tier 1's sweep of every non-server
 package).
@@ -239,15 +248,16 @@ package).
   script run on a tree the test fabricates under `t.TempDir()`, no
   docs build). With a built page that carries the anchor, `plant`
   exits 0 and the include gains the marker; `verify` on a page without
-  the marker exits 1 naming the page, the include and the marker (the
-  defect, fabricated); `plant` on a first build's page without the
+  the marker, or with it on the page and not in the index, exits 1
+  naming the page, the include and the marker (the defect, fabricated);
+  `plant` on a first build's page without the
   anchor exits 1 naming the pair (rot, never a pass). Node's absence
   is handled as `typos_count_test.go` handles it.
 
 Each test names its mutants in its comment (law L4): for the static
 pin, the switch dropped from the line, a probe call dropped or moved
 before the drift check, a removal added to the recipe; for the
-refusals, a `verify` that exits 0 on a missing marker, a `plant` that
+refusals, a `verify` that exits 0 on a missing marker or reads the page alone, a `plant` that
 skips the anchor check.
 
 R5. THE PROBE'S PAIR IS ONE COMMITTED PAIR, and it rots loudly. The
@@ -284,7 +294,9 @@ the leg costs, and the lines that describe the leg, move:
 - `docs-site/README.md`: one paragraph beside its sentence that names
   `just docs build` as the strict gate: the build is cold on every run,
   why (a changed include is invisible to the bundler's cache), the
-  cost, and the by-hand removal of a cache left by earlier builds.
+  cost, the by-hand removal of the two production packs left by earlier
+  builds (`just docs serve` keeps its own pack under the same parent),
+  and that `just docs serve` is outside the cold law.
 - `docs-site/docs/developers/test-strategy.md` (the test-strategy
   page): the batteries table's `just battery-docs` row gains the probe
   and its new cost; the last-gate section's description of the leg
@@ -307,8 +319,8 @@ the leg costs, and the lines that describe the leg, move:
 
 | Pin | Where it runs | What it pins | The mutant that reds it | Cost |
 |---|---|---|---|---|
-| The static pin (`cmd/devtool`, the justfile read) | The unit tier, Tier 1's sweep | The recipe's build line carries the switch and its body has no `rm` over a cache directory; `_docs-serve` carries none; the leg's two calls stand in R3's order | The switch dropped; a probe call dropped or moved before the drift check; a removal added | Seconds |
-| The probe's refusals (`cmd/devtool`, the script on a fabricated tree) | The unit tier, Tier 1's sweep | `verify` reds without the marker and names page, include and marker; `plant` reds without the anchor and names the pair | A `verify` passing on a missing marker; a `plant` skipping the anchor check | Seconds |
+| The static pin (`cmd/devtool`, the justfile read) | Tier 1's sweep | The recipe's build line carries the switch and its body has no `rm` over a cache directory; `_docs-serve` carries none; the leg's two calls stand in R3's order | The switch dropped; a probe call dropped or moved before the drift check; a removal added | Seconds |
+| The probe's refusals (`cmd/devtool`, the script on a fabricated tree) | Tier 1's sweep | `verify` reds without the marker in the page or in the index and names page, include and marker; `plant` reds without the anchor and names the pair | A `verify` passing on a missing marker, or reading the page alone; a `plant` skipping the anchor check | Seconds |
 | The leg's second build (`just battery-docs`) | Beside the ladder: the committed-tree battery after every landing, and by hand | A second build after an include changed shows the change | R1's switch removed from `_docs-build` | One more docs build (about 100 s cold on a quiet box, 187 s at the page's recorded load) |
 
 ## 5. Out of scope

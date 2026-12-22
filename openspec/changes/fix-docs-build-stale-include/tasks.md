@@ -6,7 +6,7 @@ The zones (this change's zone map; nothing else is touched):
   `battery-docs` (its probe steps, its comment block). No other recipe.
 - `scripts/docs-include-freshness.mjs`: new (the probe, `plant` and
   `verify`).
-- `cmd/devtool/docs_build_cache_test.go`: new (the unit-tier teeth).
+- `cmd/devtool/docs_build_cache_test.go`: new (the Tier 1 teeth).
 - `docs-site/README.md`, `docs-site/docs/developers/test-strategy.md`,
   `DEVELOPMENT.md`: the words of design R6.
 - `openspec/changes/fix-docs-build-stale-include/`: the lane's own.
@@ -45,12 +45,13 @@ The master alone: the landing by pathspec, the ledger line, the queue.
       the anchor with its tags stripped), reds naming the pair when one
       fails, then appends `-docs-freshness-probe` to the anchor line's
       tag in the clone. `verify <clone>` reads the second build's page
-      with its tags stripped and reds naming the page, the include and
-      the marker when the marker is absent. Its lines carry the
+      with its tags stripped and its `search-index.json`, and reds naming
+      the page, the include and the marker when the marker is absent from
+      either. Its lines carry the
       `battery-docs:` prefix. The pair table is the script's (R5 names
       it). ORACLE: task 3's refusal cells, red-first each.
 
-- [ ] 3. THE UNIT-TIER TEETH (design R4; zone: the test file). Run
+- [ ] 3. THE TIER 1 TEETH (design R4; zone: the test file). Run
       focused through the devtool:
       `./devtool test 'DocsBuild|DocsBattery|DocsFreshness' ./cmd/devtool`
       (the focus names the cells of R4; the implementer's names may
@@ -58,7 +59,8 @@ The master alone: the landing by pathspec, the ledger line, the queue.
       - The static pin: the three facts of R4's first bullet, sliced
         per recipe; its comment names its three mutants.
       - The probe's refusals on a fabricated tree under `t.TempDir()`
-        (R4's second bullet); its comment names its two mutants.
+        (a built page and a `search-index.json`: R4's second bullet);
+        its comment names its two mutants.
       Each cell is written red under its named mutant (the mutant
         planted in a scratch copy of the justfile or of the script,
         never in the tree), then green on the tree.
@@ -83,19 +85,25 @@ The master alone: the landing by pathspec, the ledger line, the queue.
       <that sha>` green, its last line carrying both timings. Both
       runs' lines go into the change's `evidence.md` (the name fourteen
       archived changes use); task 5 writes the measured cost into the
-      page's row. Both runs take the docs lock one at a time.
+      page's row. Both runs take the docs lock one at a time. The leg
+      asserts nothing about a pack's presence under the clone's
+      `node_modules/.cache` (design R3: an idea rejected, so it is not
+      adopted later; the behavioural pin alone is the bar).
 
 - [ ] 5. THE WORDS (design R6; zones: the two comment blocks,
       `docs-site/README.md`, the test-strategy page, `DEVELOPMENT.md`).
       Each sentence lands as R6 states it, and each is proven by a
-      grep at the handoff: the README names the cold law and the
-      by-hand removal; the page's `just battery-docs` row names the
-      probe and the two-build cost, and its last-gate section names the
-      second build and the cold law; `DEVELOPMENT.md`'s catchup-battery
-      row names the probe; the page's sentence "a cold clone adds the
-      installs" is gone. No law is added to the page (R6). ORACLE: the
-      greps in the handoff; the strict docs build green with the pages
-      edited (they are pages of the site).
+      grep at the handoff: the README names the cold law, the by-hand removal
+      and `just docs serve` outside it; the page's `just battery-docs`
+      row names the probe and the two-build cost, its two stale
+      `justfile:2133` citations are dropped (the row and the section
+      name the recipe; a line number rots), and its last-gate section
+      names the second build and the cold law; `DEVELOPMENT.md`'s
+      catchup-battery row names the probe; the page's sentence "a cold
+      clone adds the installs" is gone. No law is added to the page
+      (R6). ORACLE: the greps in the handoff, the stale citation's count
+      in the page reading 0 (the grep of record); the strict docs build
+      green with the pages edited (they are pages of the site).
 
 - [ ] 6. THE LANDING'S GATES. At the landing: the focused cells of
       task 3; `./devtool typos`; `bash scripts/check-vocabulary.sh`;

@@ -25,11 +25,11 @@ That docs leg SHALL then prove that its build tells the truth of the
 files its pages include: in its clone, after the drift check, it SHALL
 change one file a handbook page embeds through the snippet seam, build
 a second time under the same lock, and fail naming the page, the
-included file and the marker it planted when the second build's page
-carries the first build's content of that file. A leg whose first
-build does not embed that file SHALL fail naming the pair, never pass
-as a proof of what it could not read. The leg's cost is two docs
-builds.
+included file and the marker it planted when the second build's
+page or search index carries the first build's content of that file. A
+leg whose first build does not embed that file SHALL fail naming the
+pair, never pass as a proof of what it could not read. The leg's cost
+is two docs builds.
 
 #### Scenario: A landing leaves a page that does not build
 - **WHEN** a committed page carries a broken link
@@ -68,6 +68,6 @@ builds.
   its first build and builds again on a tree whose docs build reuses
   an earlier build's cache
 - **THEN** the leg fails naming the page, the included file and the
-  marker the second build's page lacks, and on a tree whose docs build
-  reuses no cache the leg is green with both builds timed in its last
-  line
+  marker the second build's page or index lacks, and on a tree whose
+  docs build reuses no cache the leg is green with both builds timed in
+  its last line

@@ -43,9 +43,10 @@ included file.
   clone, the image tag of the compose file the volume guide embeds,
   builds again, and reds naming the page and the included file when the
   second build keeps the first's content (design R3).
-- Two unit-tier teeth in `cmd/devtool` (design R4): a static pin of the
-  recipe's line and of the leg's two probe calls, and the probe script's
-  own refusals on a fabricated tree.
+- Two teeth in `cmd/devtool`, both run by Tier 1's sweep (design R4): a
+  unit pin, a static read of the recipe's line and of the leg's two probe
+  calls, and an integration cell, the probe script's own refusals on a
+  fabricated tree (it starts node).
 - The words that move with them (design R6): the two recipes' comments,
   `docs-site/README.md`, the test-strategy page's leg row and
   last-gate section, `DEVELOPMENT.md`'s catchup-battery row.
@@ -97,7 +98,7 @@ named as the lane's for the reviewer):
 | --- | --- |
 | 1. The root cause | Design 2, each link cited by its symbol in the installed sources |
 | 2. The cure | Design R1 (option a, through the framework's switch) and R2 (option b: why not, from where the include lives) |
-| 3. The pin | Design R3 (the docs leg's second build, its tier, its mutant) and R4 (the unit-tier teeth); design 4's table |
+| 3. The pin | Design R3 (the docs leg's second build, its tier, its mutant) and R4 (the Tier 1 teeth); design 4's table |
 | 4. The recipes' words | Design R6 |
 | 5. What stays | Design R6's last bullet, the deltas (no word of the lock's requirement moves) |
 
@@ -108,14 +109,16 @@ named as the lane's for the reviewer):
   comment block).
 - New files: `scripts/docs-include-freshness.mjs` (the probe, `plant`
   and `verify`) and `cmd/devtool/docs_build_cache_test.go` (the
-  unit-tier teeth).
+  Tier 1 teeth).
 - Docs: `docs-site/README.md`, `docs-site/docs/developers/test-strategy.md`,
   `DEVELOPMENT.md`.
 - Specs: `docs` (one requirement added), `ci-release` (one requirement
   modified, its letter carried whole).
 - Lanes: every docs build in a warm clone takes the cold time from the
-  landing on. A `docs-site/node_modules/.cache/webpack` left by
-  earlier builds is read by nothing after the change: dead weight
+  landing on. The two production packs under
+  `docs-site/node_modules/.cache/webpack/` left by earlier builds are read
+  by nothing after the change (`just docs serve` keeps its own
+  `client-development-en` under the same parent): dead weight
   (about 1 GB a clone; twelve clones under `$TMPDIR` carried one when
   this spec was written) until a developer removes it by hand.
 - The committed-tree battery: its docs leg builds twice. Its wall
