@@ -82,8 +82,9 @@ carries `id="add-the-detector-to-a-policy"`.
   outside the registry module: the mutant "a component binds
   `DOCS_LINKS.x` directly"); P5 the renamed shape pin; P6 the journey
   cell that reads the built app's resolved `href` property and shoots
-  the pair. Every pin red on `main` (`9787ea4d`), green under the cure;
-  every mutant red under the cure.
+  the pair. Every pin but P5 red on `main` (`9787ea4d`), green under
+  the cure (P5's values are right at the base and unchanged: green
+  there, red under its M5 alone); every mutant red under the cure.
 - **THE LIVE TRUTH** (design §7): no pin touches the network; the
   page's truth is its markdown source (the standing cell), the
   anchor's is the guide's heading (`web/tests/jsDetectorsCopy.spec.ts`,
@@ -106,9 +107,11 @@ carries `id="add-the-detector-to-a-policy"`.
 `web/tests/detectionPolicyForm.spec.ts`, the MyTokens link pin
 (`web/tests/prefsTokensNote.spec.ts` or a new
 `web/tests/myTokensDocsLink.spec.ts`), `web/tests/journey/docsLinks.e2e.ts`
-(new), the evidence under
-`openspec/changes/fix-in-app-docs-links-origin/evidence/`, and this
-change's own directory. No Go; no SQL; no shared file.
+(new), and this change's own directory. No Go; no SQL; no shared file.
+The evidence pair (the shots and the manifest) is NEVER committed
+(R-RL1): it lives untracked under the lane's
+`_work/shots/fix-in-app-docs-links-origin/`, its paths, commits and
+sha256s named in the handoff.
 
 ## Decisions the brief was silent on (recorded for the review; design §12)
 
@@ -136,8 +139,9 @@ change's own directory. No Go; no SQL; no shared file.
 
 ## Returned to the queue (design §13)
 
-- A uniform new-tab cue across the tree's off-site anchors (its own
-  pixel change, its own UI review).
+- A uniform new-tab cue across the tree's anchors that leave the app's
+  pages (the glyph a pixel change, a native `title` none; its own
+  change and its own UI review, its why carried: design §13).
 - `apiReference`: a surface that links it, and its target's truth.
 - A per-instance docs base, the day a demand lands.
 

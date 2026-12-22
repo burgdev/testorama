@@ -3,12 +3,17 @@
 The implementer's map (A4: the spec states the pins and the mutants;
 the mechanics are yours). Work in your clone on the lane's branch; logs
 under the lane's logs dir; never commit (the master lands by pathspec);
-`dev lint` ONCE, at the end; the web cells through the devtool
-(`./devtool web test` with the file filter, `--maxWorkers` when a vitest
-run is by hand), never a raw `pnpm`/`npx`; never an install through the
-symlinked `web/node_modules`. Every pin is RED on `main` (`9787ea4d`)
-first: run each before its cure and log the red; every mutant is a
-byte-recorded edit, run, logged red, restored byte for byte.
+`dev lint` ONCE, at the end; the focused cells by hand, the devtool
+wrapping the whole vitest suite and the whole web gate alone (`cd web &&
+pnpm exec vitest run <file> --maxWorkers=2`; `just` direct only for
+what it does not wrap); never a raw `pnpm`/`npx` otherwise; never an
+install through the
+symlinked `web/node_modules`. Every pin but P5 is RED on `main`
+(`9787ea4d`): run each with the cure absent (at the base, or by the
+mutant that restores the base's form) and log the red; P5 alone is
+green at the base (its values unchanged by the cure) and reds under
+M5; every mutant is a byte-recorded edit, run, logged red, restored
+byte for byte.
 
 ## 1. The registry: the base and the resolver (design §2, §3)
 
@@ -49,11 +54,15 @@ byte-recorded edit, run, logged red, restored byte for byte.
   throws); the origin pin reading `url` and the top-level `baseUrl` of
   `docs-site/docusaurus.config.ts`; the identifier walk (no
   `DOCS_LINKS` outside the registry module), its blind spots in a
-  comment. Mutants, each logged red then restored: M2-a the base
-  removed; M2-b the anchor dropped; M2-c the throw removed; M3-a the
-  registry's base edited alone; M3-b the config's `baseUrl` edited
-  alone; M4 a component re-binding `DOCS_LINKS.x`; M5 a value rewritten
-  as an absolute URL.
+  comment; the export list pinned beside it (`import * as registry
+  from '@/docs-links'`: `Object.keys(registry).sort()` equals
+  `['DOCS_BASE_URL', 'DOCS_LINKS', 'docsHref']`; the review's Q1,
+  adopted, design §6 P4). Mutants, each logged red then restored:
+  M2-a the base removed; M2-b the anchor dropped; M2-c the throw
+  removed; M3-a the registry's base edited alone; M3-b the config's
+  `baseUrl` edited alone; M4-a a component re-binding `DOCS_LINKS.x`;
+  M4-b a re-export of `DOCS_LINKS` under another name in the registry
+  module; M5 a value rewritten as an absolute URL.
 - [ ] 3.2 P1b: `web/tests/testrunsEmptyUploadCommand.spec.ts` RE-CUT:
   the link found by the absolute `href` (never `/send-results/cli/`
   again), its `target` and `rel` asserted, the words asserted. Mutant
@@ -67,20 +76,27 @@ byte-recorded edit, run, logged red, restored byte for byte.
   mounted signed in with the tokens read answered, the "agent guide"
   anchor's `href`, `target`, `rel` and text asserted. Mutants M1-a and
   M1-b: red each.
-- [ ] 3.5 P6: `web/tests/journey/docsLinks.e2e.ts` (new): the two
-  states staged (a project with no testrun, created through the public
-  API and removed before the file ends when the seed carries none; the
-  signed-in tokens section by network fixtures, the
-  `prefs-after-capture.mjs` precedent), each link's `href` PROPERTY
-  asserted equal to the docs URL with the attributes, no anchor on
-  either surface resolving to a docs path on the app's origin; each
+- [ ] 3.5 P6: `web/tests/journey/docsLinks.e2e.ts` (new): the three
+  states staged (the detection policy form by a URL walk-in; a project
+  with no testrun: the seed's, else one created through the public API
+  under a name the cell recognizes and reuses, for no route removes a
+  project; the signed-in tokens section by network fixtures, the
+  `product-follow-ups-batch-3.e2e.ts` J5 and `prefs-after-capture.mjs`
+  precedent), each of the three links' `href` PROPERTY asserted equal
+  to the docs URL with the attributes, no anchor on any of the three
+  surfaces resolving to a docs path on the app's origin; each
   clip SHOT BEFORE the assertion (the base's cell reds on its
   assertion). Mutant M6 the base removed: the property reads the app's
   origin: red. Grep `web/tests/journey/` for the old grammar (a
   selector on `/send-results/cli/` or `DOCS_LINKS`) and re-pin any cell
   that names it.
-  Evidence: the focused runs' tails through the devtool; the mutants'
-  reds under the logs dir.
+  Evidence: the unit pins' focused tails by hand; P6's focused run by
+  hand on the lane's own scratch port (the archived ds-defects-look
+  precedent: `TOR_JOURNEY_BASE=http://127.0.0.1:<port> pnpm exec
+  playwright test -c tests/journey/playwright.config.ts
+  docsLinks.e2e.ts`), the battery itself once through `dev web
+  journey` in the quiet window the master names; the mutants' reds
+  under the logs dir.
 
 ## 4. The evidence pair for the UI review (design §8; A18's cheap form)
 
@@ -89,14 +105,15 @@ byte-recorded edit, run, logged red, restored byte for byte.
   install left out), the server started in the background with its pid
   recorded and its standard streams closed, P6's clip step run alone
   (its assertion red, as the base's is): the three `href` properties
-  and attributes read, the two clips written; the log names the commit
+  and attributes read, the three clips written; the log names the commit
   and each shot's sha256. The server stopped by its own pid.
 - [ ] 4.2 The AFTER side at the tip: the same steps, P6 green; the
   same reads and clips; the log names the commit and the sha256s.
 - [ ] 4.3 The docs site's answer, ONCE by hand: each of the three
   absolute URLs with its HTTP status, the anchor id on the built guide
   page; recorded in the manifest.
-- [ ] 4.4 `openspec/changes/fix-in-app-docs-links-origin/evidence/manifest.json`:
+- [ ] 4.4 The manifest beside its shots, never committed (R-RL1):
+  `_work/shots/fix-in-app-docs-links-origin/manifest.json`:
   per surface the before and after `href` property and attributes, the
   live answers, each shot's path, commit and sha256 (pixel-identical
   where equal; where they differ, both kept for the reviewer to open
@@ -115,7 +132,8 @@ byte-recorded edit, run, logged red, restored byte for byte.
   `reportTypeFloor.spec.ts`): green.
 - [ ] 5.3 `./devtool build`; `dev lint` ONCE, at the end.
 - [ ] 5.4 The handoff (the lane-worker's report): the files-touched
-  list COMPLETE (the master's pathspec), each pin's red on `main` and
-  green under the cure with its tail, each mutant's red, the evidence
+  list COMPLETE (the master's pathspec), each pin's red on `main` (P5's
+  under M5) and green under the cure with its tail, each mutant's red,
+  the evidence
   pair's logs and manifest, the web surfaces named for the landing's
   gates, what the spec was silent on and your decision.

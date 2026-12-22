@@ -26,9 +26,8 @@ per-instance base waits for a landed demand). THE SURFACES:
 `POLICY_GUIDE_ANCHOR`) SHALL render the absolute URL, the anchor after
 a `#` where there is one, and open it in a new tab under the app's
 convention for an anchor that leaves the app's pages
-(`target="_blank"` with `rel="noopener noreferrer"`, eighteen such
-anchors in `web/src` today, `CaseLinksTab.vue` and `LinksTab.vue` among
-them); their visible words do not change. NO
+(`target="_blank"` with `rel="noopener noreferrer"`); their visible
+words do not change. NO
 PIN TOUCHES THE NETWORK: a target's truth is its markdown source and,
 for an anchor, the heading whose slug it is (`web/tests/jsDetectorsCopy.spec.ts`
 reads the guide's heading and, where a local build exists, the built
@@ -69,7 +68,7 @@ page's id).
   base edited alone reds the pin, and so does the deployment's
   `baseUrl` edited alone
 
-#### Scenario: No component names a registry value
+#### Scenario: Only the registry module names the registry
 - **WHEN** `web/src` is walked, the registry module alone excepted
 - **THEN** the identifier `DOCS_LINKS` appears in no file (a surface
   names its key to the resolver, never the value) and no docs-path

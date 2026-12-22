@@ -143,9 +143,11 @@ never swollen into this change (A16).
 ## 6. THE PINS AND THE MUTANTS (decision 5)
 
 A pin must not pass a tree that carries the defect it names: every pin
-below is red on `main` (`9787ea4d`) and green under the cure; each
-named mutant is applied by hand (a byte-recorded edit, restored), run,
-and its red logged under the lane's logs dir.
+below but P5 is red on `main` (`9787ea4d`) and green under the cure
+(P5's values are right at the base and unchanged by the cure: green
+there, red under its M5 alone); each named mutant is applied by hand
+(a byte-recorded edit, restored), run, and its red logged under the
+lane's logs dir.
 
 P1, the surfaces' mount pins (one per surface):
 
@@ -180,7 +182,8 @@ red.
 P3, the origin pin (`web/tests/docsLinks.spec.ts`): `DOCS_BASE_URL`
 equals `url` joined to `baseUrl` as `docs-site/docusaurus.config.ts`
 declares them (the deploy config's two literals: `url`, and the
-top-level `baseUrl` beside it, never the OpenAPI plugin's). Mutants:
+top-level `baseUrl` beside it, never the OpenAPI plugin's nor the
+per-version one `apiVersions()` builds). Mutants:
 M3-a the registry's base edited alone: red; M3-b the config's
 `baseUrl` edited alone: red.
 
@@ -188,17 +191,23 @@ P4, the identifier walk (`web/tests/docsLinks.spec.ts`): no file under
 `web/src` other than `docs-links.ts` contains the token `DOCS_LINKS`
 (the identifier as a whole word). Blind spots, stated in the spec:
 (i) a re-export from the registry module under another name (the
-exemption allows it; the module's own review reads it); (ii) a
-dynamic or aliased access (`import * as docs` then
+exemption allows it; closed at rest by the export-list pin below);
+(ii) a dynamic or aliased access (`import * as docs` then
 `docs.DOCS_LINKS`, a destructured alias, a string index through
-`import()`): each spells the identifier and is caught; the one
-escape is (i), a value the module itself hands out under a new
-name; (iii) a literal path: the STANDING literal walk (the
-`docsPath` regex over the known sections) catches the sections it
-lists and misses a section it does not list and any concatenation.
-Neither walk reads a template's semantics; both are lexical. Mutant:
-M4 a component binds `DOCS_LINKS.x` (the import and the binding
-restored in one surface): P4 reds naming the file and the line.
+`import()`): each spells the identifier and is caught; (iii) a
+literal path: the STANDING literal walk (the `docsPath` regex over
+the known sections) catches the sections it lists and misses a
+section it does not list and any concatenation. Neither walk reads a
+template's semantics; both are lexical. Mutant: M4-a a component
+binds `DOCS_LINKS.x` (the import and the binding restored in one
+surface): P4 reds naming the file and the line. THE EXPORT LIST (the
+review's Q1, adopted): the same cell pins the registry module's
+runtime export list, `import * as registry from '@/docs-links'` and
+`Object.keys(registry).sort()` equal to `['DOCS_BASE_URL',
+'DOCS_LINKS', 'docsHref']` (a type export is no runtime name), so a
+value leaves the module under no name but its own. Mutant: M4-b a
+re-export of `DOCS_LINKS` under another name in the registry module:
+red.
 
 P5, the registry shape pin (`web/tests/docsLinks.spec.ts`, renamed):
 "values are site-relative paths under the docs base (the API route
@@ -209,17 +218,21 @@ Mutant: M5 a value rewritten as an absolute URL: the shape pin reds
 
 P6, the built app read in a browser (`web/tests/journey/docsLinks.e2e.ts`,
 new; the evidence recipe of §8 and A18's first-named form): against
-the journey server, the cell stages the two states the seeded server
-can state (a project with no testrun, created through the public API
-in its setup and removed before the file ends when the seed carries
-none, the `product-follow-ups-batch-3` shape; the signed-in tokens
-section by network fixtures, the `prefs-after-capture.mjs` precedent:
-the `/me` probe answered kind=user and the tokens read answered by the
-route layer), reads each link's `href` PROPERTY (the browser's resolved
-absolute URL, not the attribute string), asserts it equals the docs
-URL with `target` `_blank` and `rel` carrying `noopener noreferrer`,
-and asserts that no anchor on either surface resolves to a docs path
-on the app's own origin. SHOT BEFORE ASSERTED: the base's cell reds on
+the journey server, the cell stages the three states by itself (the
+detection policy form by a URL walk-in, the
+`settings-detection-policy.e2e.ts` shape; a project with no testrun:
+the seed's when it carries one, else one the cell creates through the
+public API under a name it recognizes again and reuses, for no route
+removes a project and it stays on the scratch server, the
+`milestone-picker-keyboard-model.e2e.ts` shape; the signed-in tokens
+section by network fixtures, the `product-follow-ups-batch-3.e2e.ts` J5
+and `prefs-after-capture.mjs` precedent: the `/me` probe answered
+kind=user and the tokens read answered by the route layer), reads each
+of the three links' `href` PROPERTY (the browser's resolved absolute
+URL, not the attribute string), asserts it equals the docs URL with
+`target` `_blank` and `rel` carrying `noopener noreferrer`, and asserts
+that no anchor on any of the three surfaces resolves to a docs path on
+the app's own origin. SHOT BEFORE ASSERTED: the base's cell reds on
 its assertion, so each clip is written first (A18: "the base's cell
 reds, so a cell that asserts first leaves no picture"). Mutant: M6 the
 resolver's base removed: the property reads
@@ -249,7 +262,9 @@ links that opened in the app's own tab the tab changes too: the UI
 review is owed in the cheap form. The settled screen does not change:
 the words stay, no glyph, no title, no style.
 
-THE EVIDENCE, in `openspec/changes/fix-in-app-docs-links-origin/evidence/manifest.json`:
+THE EVIDENCE, never committed (R-RL1: lane shots live untracked), in the
+lane's `_work/shots/fix-in-app-docs-links-origin/manifest.json` beside
+its shots, its paths named in the handoff:
 
 1. per surface, the before and after `href` property as the built app
    resolves it (P6's read on both sides), with the two attributes;
@@ -259,8 +274,9 @@ THE EVIDENCE, in `openspec/changes/fix-in-app-docs-links-origin/evidence/manifes
 3. the pair: the before shot at the change's base on `main`
    (`9787ea4d`) and the after at the reviewed tip, both by ONE
    committed recipe (P6's cell: a clip of each link's own block, the
-   empty state's link line and the tokens section's hint paragraph,
-   written before the assertion), each side's log naming its commit
+   empty state's link line, the tokens section's hint paragraph and the
+   policy form's help line, written before the assertion), each side's
+   log naming its commit
    and every shot's sha256; the pair is pixel-identical when the
    sha256s are equal; where they differ (a font's raster across
    runs), the reviewer opens both and names the difference;
@@ -307,8 +323,7 @@ today: P1a is new.
 `web/tests/detectionPolicyForm.spec.ts`, the MyTokens link pin
 (`web/tests/prefsTokensNote.spec.ts` or a new
 `web/tests/myTokensDocsLink.spec.ts`), `web/tests/journey/docsLinks.e2e.ts`
-(new), `openspec/changes/fix-in-app-docs-links-origin/evidence/` (the
-manifest and the shots), and this change's own
+(new), and this change's own
 `openspec/changes/fix-in-app-docs-links-origin/`. No Go; no SQL; no
 shared file: the journey cell needs no vocabulary-allowlist entry (the
 harness starts the browser), where a hand-run capture script of the
@@ -347,12 +362,25 @@ harness starts the browser), where a hand-run capture script of the
    (`https://burgdev.github.io/testorama/api/testorama-api`) is
    asserted by the resolver pin's shape alone (absolute, under the
    base); its live truth is not read: no surface links it today (§13).
+10. The registry module's export list is pinned beside the walk (the
+    review's Q1, adopted; §6, P4): three lines that close blind spot
+    (i) at rest, a re-export under another name being the one way a
+    value leaves the module without the identifier appearing
+    elsewhere. The delta's blind-spot sentence stays the walk's own,
+    as the review's F2 leaves it: it is true of the walk; the pin is
+    the design's.
+11. The returned cue carries its why (the review's ruling on the
+    lane's first unsure; §13): the cue is a product choice, not a
+    gate.
 
 ## 13. Returned to the queue (A16: an item that outgrows this change returns, never swells it)
 
-- A uniform new-tab cue for the tree's off-site anchors (the external
-  glyph or a `title` on the inline links, so the three docs links read
-  as one class): a pixel change across eighteen anchors, its own
-  change and its own UI review.
+- A uniform new-tab cue for the tree's anchors that leave the app's
+  pages (so the three docs links read as one class): the external
+  glyph (a pixel change) or a native `title` (none; lawful today,
+  DESIGN.md having no tooltip law): its own change and its own UI
+  review, carrying its why (WCAG G201, the new-window warning, is
+  advisory, and 3.2.5 is AAA: the cue is a product choice, not a
+  gate).
 - `apiReference`: a surface that links it, and its live target's truth.
 - A per-instance docs base: waits for a landed demand (§2).
