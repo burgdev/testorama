@@ -157,6 +157,12 @@ type Registry struct {
 
 // RegistryOptions tunes lease mechanics (tests inject short TTLs / clocks).
 type RegistryOptions struct {
+	// InstanceID is the lease owner the registry writes to the jobs row —
+	// its identity, a ULID minted once per registry when unset. It names
+	// ONE live registry: the claim's owner arm (`OR jobs.owner =
+	// excluded.owner`) hands any registry carrying the SAME id its own live
+	// lease, and the in-flight set is registry-local (it cannot see across
+	// two registries) — two live registries over one database never share it.
 	InstanceID string
 	LeaseTTL   time.Duration // default 2m
 	Now        func() time.Time
