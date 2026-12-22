@@ -71,7 +71,10 @@ curl -X DELETE "$API/api/v1/projects/demo/repo"   # clear it
 
 The address must be an absolute http(s) web address; the server
 normalizes it (trailing slashes, a .git suffix, the capital host) and
-refuses by name what it cannot turn into safe links.
+refuses by name what it cannot turn into safe links. A project declared
+in `projects.yaml` carries its repository in the file's `repo` key,
+under the same law (see [Projects as
+configuration](../self-hosting/configuration.md#projects-as-configuration)).
 
 ## Spaces and virtual projects
 

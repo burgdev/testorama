@@ -25,6 +25,7 @@ import (
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/live"
+	"github.com/burgdev/testorama/internal/repo"
 )
 
 // declaredState is the plane's standing between reloads (one server,
@@ -44,7 +45,8 @@ type declaredState struct {
 // mapDeclared maps the snapshot's declarations onto the application's
 // shape: the ordinal is the file's own 1-based numbering (the loader
 // preserves file order), so a refusal names the entry exactly as the
-// file spells it.
+// file spells it. The repository pair rides along, normalized as the
+// loader judged it (add-projects-config-repo-key).
 func mapDeclared(cur *config.Snapshot) []auth.DeclaredProject {
 	if cur == nil || cur.Dir == nil || len(cur.Dir.Declared) == 0 {
 		return nil
@@ -56,6 +58,7 @@ func mapDeclared(cur *config.Snapshot) []auth.DeclaredProject {
 			Name:        p.Name,
 			Description: p.Description,
 			Space:       p.Space,
+			Repo:        p.Repo,
 			Line:        p.Line,
 			Index:       i + 1,
 		})
@@ -63,20 +66,33 @@ func mapDeclared(cur *config.Snapshot) []auth.DeclaredProject {
 	return out
 }
 
+// declaredKey is one declaration's place in the changed-guard's set:
+// the four declared fields and the repository pair ("" when the entry
+// declares none — a declared pair always carries an address, so the
+// empty tail is the absent pair's and no other's).
+func declaredKey(p auth.DeclaredProject) string {
+	k := p.ID + "\x00" + p.Name + "\x00" + p.Description + "\x00" + p.Space
+	if p.Repo != nil {
+		k += "\x00" + p.Repo.URL + "\x00" + p.Repo.Provider
+	}
+	return k
+}
+
 // declaredSetsEqual compares two declaration lists as SETS (the order
 // is not meaning: a reordered file with the same declarations re-applies
-// nothing).
+// nothing). The pair is part of the key: a file that changes only a
+// repository applies (design §4 of add-projects-config-repo-key).
 func declaredSetsEqual(a, b []auth.DeclaredProject) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	ka := make([]string, 0, len(a))
 	for _, p := range a {
-		ka = append(ka, p.ID+"\x00"+p.Name+"\x00"+p.Description+"\x00"+p.Space)
+		ka = append(ka, declaredKey(p))
 	}
 	kb := make([]string, 0, len(b))
 	for _, p := range b {
-		kb = append(kb, p.ID+"\x00"+p.Name+"\x00"+p.Description+"\x00"+p.Space)
+		kb = append(kb, declaredKey(p))
 	}
 	sort.Strings(ka)
 	sort.Strings(kb)
@@ -176,7 +192,13 @@ func (s *Server) recordDeclaredRefusal(ctx context.Context, cur *config.Snapshot
 // change — project.create for a created project, project.declare.update
 // for a renamed/re-described row, and the space.project.assign /
 // unassign rows beside the declare.update when the application moved a
-// project. An unchanged change writes NOTHING.
+// project. The repository rides the same rows (add-projects-config-repo-
+// key design §3): a created project's pair rides its create row, a pair
+// the application set on a present row gains its repo before and after
+// on the declare.update row AND the standing project.repo.set row the
+// route writes (actor system, the file named as the source) — one
+// action keeps one meaning across every writer. An unchanged change
+// writes NOTHING; no project.repo.clear ever comes from the file.
 func (s *Server) recordDeclaredSuccess(ctx context.Context, decls []auth.DeclaredProject, changes []auth.DeclaredChange) {
 	s.decl.mu.Lock()
 	s.decl.lastApplied = decls
@@ -199,14 +221,20 @@ func (s *Server) recordDeclaredSuccess(ctx context.Context, decls []auth.Declare
 					 VALUES (?, COALESCE((SELECT org_id FROM projects WHERE id = ?), 'org_00000000000000000000000001'), ?, ?, ?, ?, ?, ?)`),
 					e.ID, e.ProjectID, e.Type, e.ProjectID, e.TestRunID, e.Actor, raw, e.CreatedAt)
 			}
+			after := map[string]any{
+				"id": ch.ID, "name": ch.NameAfter, "description": ch.DescriptionAfter,
+				"space": ch.SpaceAfter, "source": "projects.yaml",
+			}
+			if ch.RepoAfter != nil {
+				// A born-with value rides the create row, as a born-with
+				// space does.
+				after["repo"] = declaredRepoJSON(ch.RepoAfter)
+			}
 			s.audit.Record(ctx, auth.AuditEntry{
 				Actor:  events.ActorSystem,
 				Action: "project.create",
 				Target: "project:" + ch.ID,
-				After: map[string]any{
-					"id": ch.ID, "name": ch.NameAfter, "description": ch.DescriptionAfter,
-					"space": ch.SpaceAfter, "source": "projects.yaml",
-				},
+				After:  after,
 			})
 		case auth.DeclaredUpdated:
 			updated++
@@ -214,9 +242,12 @@ func (s *Server) recordDeclaredSuccess(ctx context.Context, decls []auth.Declare
 				Actor:  events.ActorSystem,
 				Action: auth.AuditProjectDeclareUpdate,
 				Target: "project:" + ch.ID,
-				Before: map[string]any{"name": ch.NameBefore, "description": ch.DescriptionBefore, "space": ch.SpaceBefore},
+				// The repository among the fields: the stored pair before
+				// (null when the project had none), the row's pair after.
+				Before: map[string]any{"name": ch.NameBefore, "description": ch.DescriptionBefore, "space": ch.SpaceBefore,
+					"repo": declaredRepoJSON(ch.RepoBefore)},
 				After: map[string]any{"name": ch.NameAfter, "description": ch.DescriptionAfter, "space": ch.SpaceAfter,
-					"source": "projects.yaml"},
+					"repo": declaredRepoJSON(ch.RepoAfter), "source": "projects.yaml"},
 			})
 			if ch.Moved {
 				action, space := "space.project.assign", ch.SpaceAfter
@@ -230,6 +261,17 @@ func (s *Server) recordDeclaredSuccess(ctx context.Context, decls []auth.Declare
 					After:  map[string]any{"source": "projects.yaml"},
 				})
 			}
+			if ch.RepoSet {
+				// The standing row the route writes, its shape plus the
+				// source: one action, one meaning, across every writer.
+				s.audit.Record(ctx, auth.AuditEntry{
+					Actor:  events.ActorSystem,
+					Action: "project.repo.set",
+					Target: "project:" + ch.ID,
+					After: map[string]any{"url": ch.RepoAfter.URL, "provider": ch.RepoAfter.Provider,
+						"source": "projects.yaml"},
+				})
+			}
 		default:
 			unchanged++
 		}
@@ -238,6 +280,16 @@ func (s *Server) recordDeclaredSuccess(ctx context.Context, decls []auth.Declare
 		s.log.Info("config: projects.yaml applied",
 			"declared", len(decls), "created", created, "updated", updated, "unchanged", unchanged)
 	}
+}
+
+// declaredRepoJSON is a pair as an audit snapshot's `repo` value: the
+// route's own shape ({url, provider}), null when the project has none
+// (a nil map marshals to null).
+func declaredRepoJSON(pair *repo.RepoRef) map[string]any {
+	if pair == nil {
+		return nil
+	}
+	return map[string]any{"url": pair.URL, "provider": pair.Provider}
 }
 
 // declaredReloadHook runs the application after every reload whose

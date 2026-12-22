@@ -1,7 +1,8 @@
 package auth
 
 // declared_test.go — the store half of the declared-projects pins
-// (add-projects-as-config design §8): P3 (undeclared rows untouched),
+// (add-projects-as-config design §8; the repository pair's store pins —
+// P2 and P3 of add-projects-config-repo-key design §8 — at the end): P3 (undeclared rows untouched),
 // P6 (the application is idempotent and convergent; a lost create race
 // reads PRESENT and EQUAL) and P7's store half (each refusal names the
 // entry and NOTHING is written — the first, valid entry stays
@@ -27,7 +28,9 @@ import (
 	"testing"
 	"time"
 
+	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/repo"
 )
 
 // declaredAt reads one declared project's row fields back.
@@ -480,5 +483,194 @@ func TestApplyDeclaredMoveDropsGrantCache(t *testing.T) {
 	}
 	if p.GrantsIn("pay-api", Scope{"defects", "write"}) {
 		t.Fatal("the space-granted principal still reaches the moved project (M2d: the grant cache kept)")
+	}
+}
+
+// --- the repository pair (add-projects-config-repo-key, design §8) -------------
+
+// declaredPair parses one fixture pair the way the loader does (the
+// repository law's normalized answer).
+func declaredPair(t *testing.T, raw, provider string) *repo.RepoRef {
+	t.Helper()
+	ref, refusal := repo.ParseRepoAddress(raw, provider)
+	if refusal != nil {
+		t.Fatalf("the fixture pair %q / %q is refused: %v", raw, provider, refusal)
+	}
+	return &ref
+}
+
+// setRepoByRoute writes a pair the way the repository route does — the
+// generated SetProjectRepo on the pool — so a hand-made baseline is the
+// route's own write, not a statement of the test's.
+func setRepoByRoute(t *testing.T, s *UserStore, id, raw, provider string) {
+	t.Helper()
+	ref := declaredPair(t, raw, provider)
+	if err := dbqueries.NewRebind(s.d.Write, s.d.Rebind).SetProjectRepo(context.Background(), ref.URL, ref.Provider, id, model.DefaultOrgID); err != nil {
+		t.Fatalf("set %s's repository by the route's statement: %v", id, err)
+	}
+}
+
+// declaredRepoAt reads one project row's repository pair back.
+func declaredRepoAt(t *testing.T, s *UserStore, id string) (string, string) {
+	t.Helper()
+	var url, provider string
+	if err := s.d.Read.QueryRowContext(context.Background(), s.d.Rebind(
+		`SELECT repo_url, repo_provider FROM projects WHERE id = ?`), id).Scan(&url, &provider); err != nil {
+		t.Fatalf("read %s's repository: %v", id, err)
+	}
+	return url, provider
+}
+
+// TestApplyDeclaredRepoSet is PIN P3's store half (add-projects-config-
+// repo-key design §3): a present row with no repository and one with a
+// DIFFERING hand-set pair each get the declared pair; a created row is
+// born with its pair; the change carries the pair before and after and
+// the flag that the pair was set; the same declarations again write
+// nothing. Red under M3c (a row for an unchanged pair: the second
+// application answers anything but unchanged), M3d (the created row
+// without the pair) and the write's own absence (the rows keep their
+// old pairs).
+func TestApplyDeclaredRepoSet(t *testing.T) {
+	s := NewUserStore(testDB(t))
+	ctx := context.Background()
+	seedProject(t, s, "had-none")
+	seedProject(t, s, "hand-set")
+	setRepoByRoute(t, s, "hand-set", "https://git.example.com/team/old", "gitlab")
+	oldPair := declaredPair(t, "https://git.example.com/team/old", "gitlab")
+	newNone := declaredPair(t, "https://Git.Example.com/team/had-none.git/", "gitlab")
+	newHand := declaredPair(t, "https://github.com/team/hand-set", "github")
+	born := declaredPair(t, "https://git.example.com/team/born", "gitlab")
+
+	decls := []DeclaredProject{
+		// The name as it stands: the pair is the entry's ONLY change.
+		{ID: "had-none", Name: "had-none", Repo: newNone},
+		{ID: "hand-set", Name: "hand-set", Repo: newHand},
+		{ID: "born-with", Name: "Born With", Repo: born},
+	}
+	changes, refusal, err := s.ApplyDeclaredProjects(ctx, "", decls)
+	if err != nil || refusal != nil {
+		t.Fatalf("apply: err=%v refusal=%v", err, refusal)
+	}
+	if len(changes) != 3 {
+		t.Fatalf("%d changes, want 3", len(changes))
+	}
+	// had-none: the pair alone makes the entry updated, set, none → the
+	// declared pair.
+	if c := changes[0]; c.Outcome != DeclaredUpdated || !c.RepoSet || c.RepoBefore != nil || !sameRepoPair(c.RepoAfter, newNone) {
+		t.Fatalf("had-none change = %+v, want updated + set, none → %v", c, newNone)
+	}
+	// hand-set: the differing hand-made pair is written over.
+	if c := changes[1]; c.Outcome != DeclaredUpdated || !c.RepoSet || !sameRepoPair(c.RepoBefore, oldPair) || !sameRepoPair(c.RepoAfter, newHand) {
+		t.Fatalf("hand-set change = %+v, want updated + set, %v → %v", c, oldPair, newHand)
+	}
+	// born-with: a created row carries its pair; the flag stays false (a
+	// born-with value rides the create row — M3d reds on the row).
+	if c := changes[2]; c.Outcome != DeclaredCreated || c.RepoSet || c.RepoBefore != nil || !sameRepoPair(c.RepoAfter, born) {
+		t.Fatalf("born-with change = %+v, want created, the pair after, not set", c)
+	}
+	for id, want := range map[string]*repo.RepoRef{"had-none": newNone, "hand-set": newHand, "born-with": born} {
+		if url, provider := declaredRepoAt(t, s, id); url != want.URL || provider != want.Provider {
+			t.Fatalf("%s's row carries (%q, %q), want the declared pair (%q, %q)", id, url, provider, want.URL, want.Provider)
+		}
+	}
+
+	// The same declarations again: nothing written, no pair set (M3c).
+	changes, refusal, err = s.ApplyDeclaredProjects(ctx, "", decls)
+	if err != nil || refusal != nil {
+		t.Fatalf("apply 2: err=%v refusal=%v", err, refusal)
+	}
+	for i, c := range changes {
+		if c.Outcome != DeclaredUnchanged || c.RepoSet {
+			t.Fatalf("second application: change %d = %+v, want unchanged and no pair set (M3c)", i, c)
+		}
+		if !sameRepoPair(c.RepoBefore, c.RepoAfter) {
+			t.Fatalf("second application: change %d reads the pair %v → %v, want the same pair both sides", i, c.RepoBefore, c.RepoAfter)
+		}
+	}
+}
+
+// TestApplyDeclaredRepoNoClaim is PIN P2's store half (design §3): an
+// entry WITHOUT `repo` makes no claim — the stored repositories stand
+// (set by hand through the route's own statement), a created row has
+// none, and no change sets a pair. Red under M2 (the absent key read as
+// an empty pair: the stored repository cleared).
+func TestApplyDeclaredRepoNoClaim(t *testing.T) {
+	s := NewUserStore(testDB(t))
+	ctx := context.Background()
+	seedProject(t, s, "hand-one")
+	seedProject(t, s, "hand-two")
+	setRepoByRoute(t, s, "hand-one", "https://git.example.com/team/one", "gitlab")
+	setRepoByRoute(t, s, "hand-two", "https://github.com/team/two", "github")
+	one := declaredPair(t, "https://git.example.com/team/one", "gitlab")
+	two := declaredPair(t, "https://github.com/team/two", "github")
+
+	decls := []DeclaredProject{
+		{ID: "hand-one", Name: "hand-one"},                               // no repo, nothing else differs
+		{ID: "hand-two", Name: "hand-two", Description: "described now"}, // another field changes; no claim on the pair
+		{ID: "fresh", Name: "Fresh"},                                     // created without a pair
+	}
+	changes, refusal, err := s.ApplyDeclaredProjects(ctx, "", decls)
+	if err != nil || refusal != nil {
+		t.Fatalf("apply: err=%v refusal=%v", err, refusal)
+	}
+	if len(changes) != 3 {
+		t.Fatalf("%d changes, want 3", len(changes))
+	}
+	if c := changes[0]; c.Outcome != DeclaredUnchanged || c.RepoSet || !sameRepoPair(c.RepoBefore, one) || !sameRepoPair(c.RepoAfter, one) {
+		t.Fatalf("hand-one change = %+v, want unchanged, the stored pair both sides, nothing set", c)
+	}
+	if c := changes[1]; c.Outcome != DeclaredUpdated || c.RepoSet || !sameRepoPair(c.RepoBefore, two) || !sameRepoPair(c.RepoAfter, two) {
+		t.Fatalf("hand-two change = %+v, want updated by the description alone, the stored pair both sides", c)
+	}
+	if c := changes[2]; c.Outcome != DeclaredCreated || c.RepoSet || c.RepoBefore != nil || c.RepoAfter != nil {
+		t.Fatalf("fresh change = %+v, want created with no pair", c)
+	}
+	for id, want := range map[string]*repo.RepoRef{"hand-one": one, "hand-two": two, "fresh": nil} {
+		url, provider := declaredRepoAt(t, s, id)
+		if want == nil {
+			if url != "" || provider != "" {
+				t.Fatalf("the created row carries a repository (%q, %q), want none", url, provider)
+			}
+			continue
+		}
+		if url != want.URL || provider != want.Provider {
+			t.Fatalf("%s's stored repository = (%q, %q), want the hand-made pair (%q, %q) standing (M2: the absent key cleared it)", id, url, provider, want.URL, want.Provider)
+		}
+	}
+}
+
+// TestApplyDeclaredCreateRaceWithPair extends PIN P6's create-race half
+// to the pair: the loser's INSERT collides with a winner's row born
+// WITH the declared pair — the re-read answers PRESENT and the pair
+// EQUAL (unchanged, nothing written), never a refusal and never a
+// rewrite.
+func TestApplyDeclaredCreateRaceWithPair(t *testing.T) {
+	s := NewUserStore(testDB(t))
+	ctx := context.Background()
+	born := declaredPair(t, "https://git.example.com/team/shared", "gitlab")
+	prev := declaredCreateBarrier
+	defer func() { declaredCreateBarrier = prev }()
+	declaredCreateBarrier = func(tx *sql.Tx, id string) {
+		if id != "shared-pair" {
+			return
+		}
+		if _, err := tx.ExecContext(ctx, s.d.Rebind(
+			`INSERT INTO projects (id, org_id, slug, space_id, name, description, repo_url, repo_provider, created_at) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)`),
+			id, model.DefaultOrgID, id, "Shared", "the same declaration both nodes carry", born.URL, born.Provider, time.Now().UnixMilli()); err != nil {
+			t.Fatalf("the barrier's seed failed: %v", err)
+		}
+	}
+	changes, refusal, err := s.ApplyDeclaredProjects(ctx, "", []DeclaredProject{{ID: "shared-pair", Name: "Shared", Description: "the same declaration both nodes carry", Repo: born}})
+	if err != nil {
+		t.Fatalf("the loser answered an error: %v", err)
+	}
+	if refusal != nil {
+		t.Fatalf("the loser answered a refusal: %v", refusal)
+	}
+	if len(changes) != 1 || changes[0].Outcome != DeclaredUnchanged || changes[0].RepoSet {
+		t.Fatalf("the loser's change = %+v, want present and equal (unchanged, the pair not set)", changes)
+	}
+	if url, provider := declaredRepoAt(t, s, "shared-pair"); url != born.URL || provider != born.Provider {
+		t.Fatalf("the winner's pair after the race = (%q, %q), want %v", url, provider, born)
 	}
 }

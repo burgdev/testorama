@@ -24,6 +24,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/repo"
 )
 
 func TestApplyDeclaredProjectsPostgres(t *testing.T) {
@@ -278,5 +279,45 @@ func TestApplyDeclaredProjectsPostgres(t *testing.T) {
 	}
 	if name, description, sp := declaredAt(t, s, "pg-hand-made"); name != "Hand Made" || description != "created by the admin API" || sp != paySpace {
 		t.Fatalf("undeclared row mutated: %q %q %v", name, description, sp)
+	}
+
+	// 7. The repository pair (add-projects-config-repo-key, P3's store
+	// half): the write runs the generated SetProjectRepo through the
+	// txRebindDB adapter — the rebind is the point on this leg (a bare
+	// `?` is a syntax error under pgx, as the barrier's INSERT above
+	// recalls). A created row is born with its pair; a present row with
+	// a DIFFERING hand-set pair (the route's own statement on the pool)
+	// gets the declared pair; the same declarations again write nothing.
+	seedProject(t, s, "pg-hand-set")
+	setRepoByRoute(t, s, "pg-hand-set", "https://git.example.com/team/old", "gitlab")
+	born := declaredPair(t, "https://git.example.com/team/pg-born", "gitlab")
+	fresh := declaredPair(t, "https://github.com/team/pg-hand-set", "github")
+	pairDecls := []DeclaredProject{
+		{ID: "pg-born-with", Name: "Born With", Repo: born},
+		{ID: "pg-hand-set", Name: "pg-hand-set", Repo: fresh},
+	}
+	changes, refusal, err = s.ApplyDeclaredProjects(ctx, "", pairDecls)
+	if err != nil || refusal != nil {
+		t.Fatalf("apply 7 (the pair): err=%v refusal=%v", err, refusal)
+	}
+	if len(changes) != 2 || changes[0].Outcome != DeclaredCreated || changes[0].RepoSet || !sameRepoPair(changes[0].RepoAfter, born) {
+		t.Fatalf("the created pair's change = %+v, want created with the pair after", changes)
+	}
+	if c := changes[1]; c.Outcome != DeclaredUpdated || !c.RepoSet || c.RepoBefore == nil || c.RepoBefore.URL != "https://git.example.com/team/old" || !sameRepoPair(c.RepoAfter, fresh) {
+		t.Fatalf("the differing pair's change = %+v, want updated + set, old → %v", c, fresh)
+	}
+	for id, want := range map[string]*repo.RepoRef{"pg-born-with": born, "pg-hand-set": fresh} {
+		if url, provider := declaredRepoAt(t, s, id); url != want.URL || provider != want.Provider {
+			t.Fatalf("%s's row carries (%q, %q) on Postgres, want the declared pair (%q, %q)", id, url, provider, want.URL, want.Provider)
+		}
+	}
+	changes, refusal, err = s.ApplyDeclaredProjects(ctx, "", pairDecls)
+	if err != nil || refusal != nil {
+		t.Fatalf("apply 8 (the pair, idempotent): err=%v refusal=%v", err, refusal)
+	}
+	for i, c := range changes {
+		if c.Outcome != DeclaredUnchanged || c.RepoSet {
+			t.Fatalf("the pair's second application on Postgres: change %d = %+v, want unchanged (M3c)", i, c)
+		}
 	}
 }

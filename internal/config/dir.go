@@ -18,6 +18,7 @@ import (
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/orgs"
+	"github.com/burgdev/testorama/internal/repo"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -228,11 +229,13 @@ type DirConfig struct {
 	// the dir carries no plugins.yaml.
 	Plugins *PluginsSettings
 	// Declared is projects.yaml (add-projects-as-config): the projects the
-	// file DECLARES — identity (id, name, description, space), never
-	// settings (projects/<id>.yaml stays the settings file). In file
-	// order, each with its line; empty when the dir carries no
-	// projects.yaml (or an empty/null one). The server applies these to
-	// the database (design §3); the loader only validates the grammar.
+	// file DECLARES — identity (id, name, description, space) and the
+	// repository pair (add-projects-config-repo-key), never settings
+	// (projects/<id>.yaml stays the settings file). In file order, each with
+	// its line; empty when the dir carries no projects.yaml (or an empty/null
+	// one). The server applies these to the database (design §3); the loader
+	// only validates the grammar — and judges the repository pair by the
+	// repository's own law, carrying the normalized pair.
 	Declared []ProjectDeclaration
 }
 
@@ -761,24 +764,29 @@ func DirFingerprint(dir string) string {
 
 // --- projects.yaml (add-projects-as-config) --------------------------------------
 //
-// projects.yaml DECLARES projects — identity only (id, name, description,
-// space): one file per dir, at most one `projects` key, strict everywhere
-// (the dir's strict law), every refusal naming the file and the line
-// (design §2, refusals L1..L13). The server applies the declarations to
-// the database (internal/auth, design §3); this package only reads and
+// projects.yaml DECLARES projects — identity (id, name, description,
+// space) and the repository pair (add-projects-config-repo-key): one file
+// per dir, at most one `projects` key, strict everywhere (the dir's
+// strict law), every refusal naming the file and the line (design §2,
+// refusals L1..L14). The server applies the declarations to the
+// database (internal/auth, design §3); this package only reads and
 // validates. projects/<id>.yaml stays the per-project SETTINGS file and
 // never a declaration.
 
 // ProjectDeclaration is one projects.yaml entry. ID is the project's id
 // AND slug (shown in full — the ULID display law names minted ids, and a
 // declared project has none). Space is the declared space's slug or spc_
-// id; "" and "general" both mean ungrouped. Line is the entry's 1-based
-// line in projects.yaml — every application refusal names it.
+// id; "" and "general" both mean ungrouped. Repo is the declared
+// repository pair, NORMALIZED by the repository law at the load (never
+// the raw text) — nil when the key is absent or null: the entry makes
+// no claim on the project's repository. Line is the entry's 1-based line
+// in projects.yaml — every application refusal names it.
 type ProjectDeclaration struct {
 	ID          string
 	Name        string
 	Description string
 	Space       string
+	Repo        *repo.RepoRef
 	Line        int
 }
 
@@ -822,7 +830,7 @@ const (
 	declaredIDGrammar = "id must be lowercase letters, digits and dashes (1-128) with a letter or a digit, and no dash at either end"
 	declaredNoYAML    = "anchors, aliases and merge keys are not allowed in projects.yaml"
 	declaredTooLarge  = "projects.yaml is larger than 1 MiB"
-	declaredRepoKey   = "repo is not supported in this release: it arrives with add-project-git-link"
+	declaredRepoShape = `repo must be a mapping whose "url" and "provider" are single values`
 	declaredSpaceLaw  = `space must be a space's slug, its spc_ id or "general"`
 )
 
@@ -975,8 +983,8 @@ func declaredEntryErr(line, ordinal int, id, what string) error {
 }
 
 // decodeDeclaredEntry validates one mapping entry (design §2's per-entry
-// laws): the key set first (L8 unknown, L10 repo), then id (L4), name
-// (L6), description (L7) and space (L9), each naming the fault's own
+// laws): the key set first (L8 unknown, L10 the repo pair), then id (L4),
+// name (L6), description (L7) and space (L9), each naming the fault's own
 // line, then the file-level duplicates (L5, naming the second writing's
 // line and the first one). Values are trimmed as the create route trims.
 func decodeDeclaredEntry(en *yaml.Node, ordinal int, firstIDLine, firstNameLine map[string]int) (ProjectDeclaration, error) {
@@ -1003,12 +1011,20 @@ func decodeDeclaredEntry(en *yaml.Node, ordinal int, firstIDLine, firstNameLine 
 		case "space":
 			spaceNode = v
 		case "repo":
-			// L10: refused BY NAME — its law arrives with
-			// add-project-git-link (the master's ruling of Dec 20).
-			return d, declaredEntryErr(k.Line, ordinal, d.partialID(idNode), declaredRepoKey)
+			// L10 (add-projects-config-repo-key, design §2): the repository
+			// pair, judged here — the mapping's shape, then the law. A null
+			// `repo:` is no value (no claim). The id part of the prefix is
+			// the id the key walk has met so far.
+			ref, err := decodeDeclaredRepo(k, v, ordinal, d.partialID(idNode))
+			if err != nil {
+				return d, err
+			}
+			d.Repo = ref
 		default:
+			// L8: a key outside the five. The list names `repo` since
+			// add-projects-config-repo-key (the file's own key order).
 			return d, declaredEntryErr(k.Line, ordinal, d.partialID(idNode),
-				fmt.Sprintf("unknown key %q (id, name, description, space)", k.Value))
+				fmt.Sprintf("unknown key %q (id, name, description, space, repo)", k.Value))
 		}
 	}
 	// L4: id present, a scalar, and a fixed point of the project-id
@@ -1074,6 +1090,100 @@ func decodeDeclaredEntry(en *yaml.Node, ordinal int, firstIDLine, firstNameLine 
 		d.Space = space
 	}
 	return d, nil
+}
+
+// decodeDeclaredRepo judges one entry's `repo` value (add-projects-
+// config-repo-key, design §2's L10a..L10c): the repository pair as a
+// mapping of exactly `url` and `provider`, both required, judged by the
+// repository law (repo.ParseRepoAddress) with the parser's NORMALIZED
+// answer carried — never the raw text. id is the entry's id as the key
+// walk has met it ("" when it has not). A null `repo:` reads as no
+// value: nil, no claim.
+//
+// The refusals, each naming the FAULTING KEY's line:
+//
+//	L10a  `repo` not a mapping, or `url` / `provider` not a scalar — the
+//	      `repo` key's line, the loader's own words;
+//	L10b  an unknown key, or a key written twice — that key's line, the
+//	      dir's strict words;
+//	L10c  the pair the law refuses — `repo: ` + the law's message and
+//	      guidance verbatim; the line is the `repo` key's for R1 (the
+//	      half pair: one key absent, null or empty — a null reads as
+//	      absent, so the half-pair law answers), the `url` key's for R2
+//	      to R11 and the `provider` key's for R12 and R13.
+func decodeDeclaredRepo(k, v *yaml.Node, ordinal int, id string) (*repo.RepoRef, error) {
+	if isDeclaredNull(v) {
+		// `repo:` with an empty value, null, ~, Null, NULL: no value.
+		return nil, nil
+	}
+	if v.Kind != yaml.MappingNode {
+		// L10a: a scalar ("" included) or a sequence.
+		return nil, declaredEntryErr(k.Line, ordinal, id, declaredRepoShape)
+	}
+	var urlNode, providerNode *yaml.Node
+	seenKeys := map[string]int{}
+	for i := 0; i+1 < len(v.Content); i += 2 {
+		ik, iv := v.Content[i], v.Content[i+1]
+		if prev, dup := seenKeys[ik.Value]; dup {
+			// L10b: the dir's strict law inside the mapping too.
+			return nil, declaredEntryErr(ik.Line, ordinal, id,
+				fmt.Sprintf("key %q is written twice (first at line %d)", ik.Value, prev))
+		}
+		seenKeys[ik.Value] = ik.Line
+		switch ik.Value {
+		case "url":
+			urlNode = iv
+		case "provider":
+			providerNode = iv
+		default:
+			// L10b: a key outside the two.
+			return nil, declaredEntryErr(ik.Line, ordinal, id,
+				fmt.Sprintf("unknown key %q (url, provider)", ik.Value))
+		}
+	}
+	// L10a: `url` / `provider` not a single value. (A null is a scalar:
+	// it reads as absent below, and the half-pair law answers.)
+	if (urlNode != nil && urlNode.Kind != yaml.ScalarNode) || (providerNode != nil && providerNode.Kind != yaml.ScalarNode) {
+		return nil, declaredEntryErr(k.Line, ordinal, id, declaredRepoShape)
+	}
+	url, _ := scalarDeclaredValue(urlNode)           // "" when absent or null
+	provider, _ := scalarDeclaredValue(providerNode) // "" when absent or null
+	// The loader trims the address as the parser does and judges the
+	// provider exactly (R12: never trimmed, never derived).
+	url = strings.TrimSpace(url)
+	if url == "" || provider == "" {
+		// R1 — the half pair, or both empty, or the empty mapping: the
+		// parser's own words, at the `repo` key's line.
+		_, refusal := repo.ParseRepoAddress(url, provider)
+		return nil, declaredEntryErr(k.Line, ordinal, id, "repo: "+refusal.Error())
+	}
+	ref, refusal := repo.ParseRepoAddress(url, provider)
+	if refusal == nil {
+		return &ref, nil
+	}
+	// L10c: R2 to R13 — the law's message and guidance verbatim, at the
+	// faulting key's line: the address's (R2..R11) or the provider's
+	// (R12, R13).
+	line := urlNode.Line
+	if repoFaultIsProvider(url) {
+		line = providerNode.Line
+	}
+	return nil, declaredEntryErr(line, ordinal, id, "repo: "+refusal.Error())
+}
+
+// repoFaultIsProvider reports whether a refusal of (url, provider) that
+// is not R1 is the PROVIDER's (R12, R13) rather than the address's own
+// (R2..R11): the address alone passes the law under at least one of the
+// two providers. R12 cannot refuse either probe (both are the two
+// providers) and R13 refuses at most one of them (a known host
+// contradicts one provider, never both) — so a probe pair that both
+// refuse is the address's own fault, whatever the provider says. The
+// law's own order stands: a refused address answers before a refused
+// provider.
+func repoFaultIsProvider(url string) bool {
+	_, a := repo.ParseRepoAddress(url, "gitlab")
+	_, b := repo.ParseRepoAddress(url, "github")
+	return a == nil || b == nil
 }
 
 // partialID is the entry's id value as written (best-effort) for the
