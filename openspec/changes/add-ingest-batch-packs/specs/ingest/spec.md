@@ -99,3 +99,72 @@ blob plane's refcount sweep owns those bytes — one copy, one TTL).
   the batch answers its error, and the client's retry lands it once: no duplicate
   result, attachment or object survives a write that landed and was rolled back
   (the writer deletes the pack when it can; the sweep deletes what it cannot)
+
+### Requirement: Landed-hash probe (the resume seam)
+
+The server SHALL answer a content-hash probe for a testrun: given a
+set of sha256 hashes, it returns the subset that already landed in
+that run — the per-run content-dedup identity, the union of
+`upload_files` rows with a stored status (noop shadow rows never
+landed) AND the run's live `attachments` rows by hash (blob-plane
+landings keep no registry row; the attachments plane is their record;
+tombstoned refs do not count — their bytes may be GC'd and a re-send
+is a legitimate re-store; nor does a hash the blobs ledger flags
+missing — its bytes are gone, and a re-send re-stores them; nor a hash
+that landed only as a member of a flagged pack — its bytes are gone
+with the pack, and a re-send re-stores them). The probe lets a
+resuming uploader skip already-committed files client-side
+instead of re-POSTing them —
+results AND attachment bytes alike: a re-run after a mid-upload
+failure writes no new `upload_files` shadow rows for landed work,
+re-sends zero bytes for landed attachments, and only the remaining
+chunks are transmitted.
+
+#### Scenario: A flagged hash is not landed
+
+- **WHEN** an attachment's hash has a live `attachments` row in the run
+  and its blobs ledger row is flagged missing
+- **THEN** the probe does not answer that hash — a resuming uploader
+  re-sends it, and the blob-plane path re-stores the bytes
+
+#### Scenario: A hash landed only in a flagged pack is not landed
+
+- **WHEN** a hash's only landing in the run is a member of a pack whose
+  `raw_packs.missing_at` is set
+- **THEN** the probe does not answer it
+
+#### Scenario: The probe after a partial upload
+
+- **WHEN** an upload was interrupted after some chunks committed, and
+  the uploader probes the run's landed hashes
+- **THEN** the answer contains exactly the hashes whose bytes landed
+  in that run (stored registry rows in that run, plus hashes with a
+  live attachments row in that run), and nothing from other runs
+
+#### Scenario: The probe answers blob-plane attachments
+
+- **WHEN** a chunk committed a result file plus its attachment (the
+  attachment landed on the blob plane, no `upload_files` row), and a
+  resuming uploader probes the attachment's hash
+- **THEN** the probe answers the hash — the CLI skips the attachment
+  file and re-POSTs zero attachment bytes for landed chunks
+
+#### Scenario: Tombstoned attachment bytes are not landed
+
+- **WHEN** every `attachments` row carrying a hash in the run is
+  tombstoned (retention-deleted)
+- **THEN** the probe does not answer that hash — the bytes may no
+  longer exist; a re-send is a legitimate re-store
+
+#### Scenario: The probe on an unknown run
+
+- **WHEN** the probe names a testrun that does not exist in the
+  project
+- **THEN** the response is the run-not-found 404 envelope
+
+#### Scenario: The probe is additive
+
+- **WHEN** an older server answers 404 for the probe route
+- **THEN** the uploader degrades to today's idempotent full re-POST
+  (server-side dedupe absorbs it) — resume is an optimization, never
+  a requirement

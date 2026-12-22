@@ -1,6 +1,6 @@
 # Proposal: add-ingest-batch-packs
 
-<change type="add" scope="internal/storage (storage.go, s3.go, fs.go, zstd.go, a new pack.go), internal/obs/store_meter.go, internal/blobledger, internal/blobstore (after fix-storage-trust-registered-blobs lands), internal/ingest (service.go, globals.go, helpers.go), internal/ops/gc.go, internal/reports (synthesize.go, store.go), internal/server (handlers.go, usercontent.go), internal/offline/export.go, internal/config (the limits block, its schema and docs), internal/db/migrations/00067_ingest_batch_packs.sql, sqlc.yaml, docs-site/docs/self-hosting/{database-storage,how-it-works}.md">THE CLIENT's P0 of Dec 22 (alpha.5 on Garage over an HDD-backed NAS): every uploaded file becomes its own S3 object, "the cost is per object, not per byte", and a run of thousands of 1–10 KB files saturates the NAS. The code agrees: `rawKey` and `stageRawFiles` put each staged file under `p/{project}/l/{run}/raw/{name}`, one PUT each; each same-batch-referenced attachment is a blob object. This change stores the bytes a batch stages as ONE pack object per batch: every file below a pack ceiling (default 64 KiB) is a framed member, indexed in the DB by pack, hash, offset and length and read by one ranged read; a file at or above the ceiling keeps its own object; small attachments become members instead of blob objects, and the blobs ledger records where a hash's bytes live. Existing runs stay readable without moving a byte. A 2,000-result run with 400 small and 4 large attachments drops from one object per file (2,404) to 53 objects and 53 writes.</change>
+<change type="add" scope="internal/storage (storage.go, s3.go, fs.go, zstd.go, a new pack.go), internal/obs/store_meter.go, internal/blobledger (Ref keeps its signature; a sibling statement carries stored_as), internal/blobstore (after fix-storage-trust-registered-blobs lands), internal/ingest (service.go, globals.go, helpers.go), internal/commands/full/serve.go, cmd/testorama-srv/serve.go (the ingest.Options plumbing), internal/ops/gc.go, internal/reports (synthesize.go, store.go), internal/server (handlers.go, usercontent.go), internal/offline/export.go, internal/config (the limits block, its schema and docs), internal/db (00067_ingest_batch_packs.sql, the migration tests), sqlc.yaml, api/openapi-v1.json, docs-site/docs/self-hosting/{database-storage,how-it-works,configuration,monitoring}.md">THE CLIENT's P0 of Dec 22 (alpha.5 on Garage over an HDD-backed NAS): every uploaded file becomes its own S3 object, "the cost is per object, not per byte", and a run of thousands of 1–10 KB files saturates the NAS. The code agrees: `rawKey` and `stageRawFiles` put each staged file under `p/{project}/l/{run}/raw/{name}`, one PUT each; each same-batch-referenced attachment is a blob object. This change stores the bytes a batch stages as ONE pack object per batch: every file below a pack ceiling (default 64 KiB) is a framed member, indexed in the DB by pack, hash, offset and length and read by one ranged read; a file at or above the ceiling keeps its own object; small attachments become members instead of blob objects, and the blobs ledger records where a hash's bytes live. Existing runs stay readable without moving a byte. A 2,000-result run with 400 small and 4 large attachments drops from one object per file (2,404) to 53 objects and 53 writes.</change>
 
 ## Why
 
@@ -141,7 +141,7 @@ WHAT THE CODE SAYS TODAY (read by the spec lane; every claim by symbol):
 7. One dispatch seam for every reader of a DB-sourced ref.
 8. A packed read flags the PACK, never a ledger row; a tombstoned packed
    attachment is missed from its tombstone.
-9. No reference crosses a pack: a small attachment's bytes are written again
+9. No reference crosses a run's packs: a small attachment's bytes are written again
    per landing batch.
 10. `stored_as` on the ledger row says where a hash's canonical copy lives;
     the event's dedup flag is the ledger's verdict for a packed member too.
@@ -161,7 +161,9 @@ WHAT THE CODE SAYS TODAY (read by the spec lane; every claim by symbol):
 - **The slow storage's behaviour end to end**: the write limit, the timeouts
   and retries, 429 with `Retry-After`, the storage metrics (count, bytes,
   latency, errors per op; objects per batch), the p95 WARN, the client's
-  batches and docs: `add-storage-backpressure`. One interplay is named for it
+  batches and docs, and the Garage e2e's request budget and latency behaviour:
+  `add-storage-backpressure` (this change's Garage leg asserts the object count
+  alone, P14). One interplay is named for it
   in design §11: the pack PUT runs inside the batch transaction, so a write
   limit must never park the writer on a storage slot.
 
@@ -182,16 +184,23 @@ WHAT THE CODE SAYS TODAY (read by the spec lane; every claim by symbol):
 
 `internal/storage/{storage,s3,fs,zstd}.go` and a new `pack.go`, their tests
 and `s3_garage_test.go`; `internal/obs/store_meter.go`; `internal/db/
-migrations/00067_ingest_batch_packs.sql`, `sqlc.yaml` and the `dev sqlc`
-regeneration; `internal/blobledger/blobledger.go`; `internal/blobstore` (the
-`stored_as` clause of its trust rule, after that change lands);
-`internal/ingest/{service,globals,helpers}.go` and their tests;
-`internal/ops/gc.go` and its tests; `internal/reports/{synthesize,store}.go`
-and their tests; `internal/server/{handlers,usercontent}.go` and their tests;
+migrations/00067_ingest_batch_packs.sql`, `sqlc.yaml`, the `dev sqlc`
+regeneration and `internal/db`'s migration tests;
+`internal/blobledger/blobledger.go` (`Ref` keeps its signature; a sibling
+statement carries `stored_as`, so no other caller moves); `internal/blobstore`
+(the `stored_as` clause of its trust rule and the repoint of task 6.2, after
+that change lands); `internal/ingest/{service,globals,helpers}.go` and their
+tests; `internal/commands/full/serve.go`, `cmd/testorama-srv/serve.go` (the
+`ingest.Options` plumbing); `internal/ops/gc.go` and its tests;
+`internal/reports/{synthesize,store}.go` and their tests;
+`internal/server/{handlers,usercontent}.go` and their tests;
 `internal/offline/export.go`; `internal/config` (the limits block, the file
-schema, the manager); `docs-site/docs/self-hosting/{database-storage,
-how-it-works}.md`; this change's own directory. No `web/src` file: the empty
-diff there is the proof (design §13).
+schema, the manager); `api/openapi-v1.json` (the manual delete's `retained`);
+`docs-site/docs/self-hosting/{database-storage,how-it-works,configuration,
+monitoring}.md`; this change's own directory. No `web/src` file: the empty
+diff there is the proof (design §13). The two lanes of Q5 (`internal/offline`,
+`RepairUploadDuplicates`: the record's question whether they pack) join the
+zone if they pack.
 
 ## Impact
 
@@ -200,8 +209,15 @@ diff there is the proof (design §13).
   "A packed member is read by range and a failed read flags the pack", "A
   batch pack is retained by its holds" and "Small attachments are pack
   members and the ledger says where a hash's bytes live" ADDED); `ingest`
-  ("Raw storage" MODIFIED); `testruns` ("Purge rides the retention ladder"
-  MODIFIED: a packed file's rows at the pass, its bytes with the pack).
+  ("Raw storage" MODIFIED; "Landed-hash probe (the resume seam)" MODIFIED on
+  the predecessor's letter); `web-ui-reports` ("Missing attachments follow the
+  registry" MODIFIED on the predecessor's letter); `testruns` ("Purge rides the
+  retention ladder"
+  MODIFIED: a packed file's rows at the pass, its bytes with the pack). The
+  three letters the predecessor writes (`storage`'s "Raw bytes persisted",
+  `ingest`'s "Landed-hash probe", `web-ui-reports`' "Missing attachments
+  follow the registry") are carried whole from its delta at `8c584ab9` and
+  re-derived at the rebase onto its landed letter (the tasks' preamble).
 - One migration (`00067`: two tables, three indexes, one column; portable).
 - The layout gains a prefix (`…/packs/`) and stops writing another
   (`…/quarantine/`); the layout comment in `internal/storage/storage.go`

@@ -7,11 +7,22 @@ Every uploaded byte SHALL be stored unchanged on the run's raw plane — one pac
 object per ingest batch under p/{project}/l/{test run}/packs/ for the files below
 the pack ceiling, a file's own object under p/{project}/l/{test run}/raw/… at or
 above it (the requirement "Raw files of a batch form one pack") — and
-referenced from the DB; attachments are content-addressed and deduplicated put-if-absent.
+referenced from the DB; attachments at or above the ceiling are
+content-addressed and deduplicated through the blobs ledger (the requirement
+"The blobs ledger decides a blob write"), and a small attachment is a member of
+its batch's pack (the requirement "Small attachments are pack members and the
+ledger says where a hash's bytes live").
 
 #### Scenario: Upload then inspect storage
 - **WHEN** a test run with attachments is ingested
-- **THEN** raw files exist under the test run prefix and identical attachments share one blob
+- **THEN** raw bytes exist under the test run prefix (in its packs or as
+  standalone objects) and identical attachments share one blob at or above the
+  ceiling, or one member per batch below it
+
+#### Scenario: A re-sent attachment lands no request
+- **WHEN** an attachment's content hash is registered in the blobs ledger
+- **THEN** its landing issues no storage request, neither a presence probe nor a write,
+  and identical attachments still share one blob
 
 #### Scenario: A pack's members read back unchanged
 - **WHEN** a batch's files are stored as members of its pack and read back through
@@ -72,17 +83,15 @@ content-addressed refs for attachment rows — a blob-plane ref
 lanes, a pack member's ref below it when the bytes are the ingest batch's own
 (the requirement "Small attachments are pack members and the ledger says where
 a hash's bytes live") — each counted in the blobs ledger, deduped within the
-org only. Row identity
+org only. Row identity is (testrun_id, kind, name, source): a re-write from the
+same lane replaces (latest stdout wins), identical re-ingests are idempotent, and
+distinct lanes never clobber each other.
 
 #### Scenario: A small ingested globals attachment is a pack member
-
 - **WHEN** an ingested `*-globals.json` names an attachment whose 20 KB file is
   in the same batch, or landed in an earlier batch of the run
 - **THEN** the run_artifacts row's ref names that member, no blob object is
   written, the ledger row carries `pack`, and the body serves by range
-is (testrun_id, kind, name, source): a re-write from the same lane
-replaces (latest stdout wins), identical re-ingests are idempotent, and
-distinct lanes never clobber each other.
 
 #### Scenario: Idempotent re-ingest
 - **WHEN** the same results batch (same `*-globals.json` bytes) uploads
@@ -120,7 +129,8 @@ SHALL live in the DB, in a new migration: one row per pack (its key, the
 batch id, the org, project and testRun, the stored size, the sha256 of the
 stored bytes, the member count, the creation time, a missing flag) and one
 row per member (the pack, the hash of the original bytes, the frame's offset
-and stored length, the original size, the encoding). A registry row, an
+and its whole length — header plus payload —, the original size, the
+encoding). A registry row, an
 attachments row or a run-artifacts row names a member by a REF: the pack's
 key followed by the member's hash — a ref carries no offset, is servable
 under `/files/`, and cannot be forged by an uploaded file name (no raw key
@@ -176,17 +186,20 @@ the pack path, and one run may hold both kinds of row.
 
 ### Requirement: A packed member is read by range and a failed read flags the pack
 A reader SHALL open a stored address by its shape: a blob key or a stored key
-as before; a pack ref through the index — the pack and the hash resolve to an
-offset and a stored length — and ONE ranged read of exactly that range (the
-S3 `Range` header, a read at an offset on the filesystem), never a whole-pack
-read. Before any byte is served the frame SHALL be verified: its magic, its
-declared lengths against the range read, and the sha256 of the decoded bytes
+as before; a pack ref through the index — the pack and the hash resolve to the
+frame's offset and its whole length — and ONE ranged read of exactly that range
+(the S3 `Range` header, a read at an offset on the filesystem), never a
+whole-pack read. Before any byte is served the frame SHALL be verified: its
+magic, its declared lengths against the range read, and the sha256 of the
+decoded bytes
 against the ref's hash. A pack object that is missing, a range the object's
 real size does not contain (an unsatisfiable range, a short read), or a frame
 that fails verification SHALL answer the storage's not-found error — every
 caller's standing miss path: the report's placeholder, the 404s and their
 guidance — and SHALL flag the PACK on its index row, once between two clears,
-with a log line naming the pack, its testRun and the operation. A pack of an
+with a log line naming the pack, its testRun and the operation. A ref whose
+member row the index no longer carries (a purged member) SHALL answer the
+storage's not-found error and flag nothing: its pack is whole. A pack of an
 unknown format version SHALL be an error, not a miss, and flag nothing; a
 read that fails for any other reason (a cancelled context, a backend error)
 SHALL flag nothing. An unadapted reader of a pack ref answers the storage
@@ -195,13 +208,19 @@ missing flag has, with the same answers: a live attachment whose row names a
 member of a flagged pack is missed by report synthesis (extending the
 requirement "Missing attachments follow the registry"); a hash landed only in
 flagged packs is not answered by the landed-hash probe (extending "Landed-hash
-probe (the resume seam)"); a member of a flagged pack is not read again (no
+probe (the resume seam)") and the linked-attachment noop adds a repair job for
+a re-sent hash whose row names a flagged pack's member, so the re-send lands
+the bytes through the door; a member of a flagged pack is not read again (no
 request is spent on a known-missing pack). A tombstoned packed attachment is
 missed from its tombstone: its bytes cannot be reclaimed alone and leave with
 the pack. The next landing of such a hash through the blob plane's one door —
 a repair job or any other lane — SHALL repoint the live references that name
-the flagged pack's member to the landed copy, in the landing's transaction.
-The flag SHALL be cleared by the sweep alone, when it finds the object back.
+the flagged pack's member to the landed copy, in the landing's transaction —
+the live attachments and run-artifacts rows;
+registry rows and their noop shadows keep the member's ref (raw anchors are
+served or missed with their pack, and the noop-anchor invariant is
+untouched). The flag SHALL be cleared by the sweep alone, when it finds the
+object back.
 THE HAND-OFF to `fix-storage-trust-registered-blobs`: that change's flag
 records a blob object's absence on the ledger row and is set by a blob-key
 read; this one records a pack's absence on the pack's row; a ledger row is
@@ -229,6 +248,10 @@ never flagged by a packed read.
   yields more than its declared size
 - **THEN** no byte is served and the pack is flagged
 
+#### Scenario: A purged member flags nothing
+- **WHEN** a reader opens a ref whose member row the index no longer carries
+- **THEN** it answers not-found and writes no flag: the pack is whole
+
 #### Scenario: Another failure flags nothing
 - **WHEN** a packed read fails on a cancelled context or a backend error
 - **THEN** the error flows on and the pack is not flagged
@@ -247,21 +270,21 @@ ladder's per-result tombstones and per-file row deletes, the attachments
 ladder's tombstones, the delete-intent lane's tier-by-tier pass, the quota
 tiers — and release only its own rows: a packed member's bytes are never
 deleted per member, because a pack is immutable. When a file's registry rows
-die and no attachments or run-artifacts row names its member, the member's
-index row SHALL die with them, so nothing resolves the purged member; its
-bytes leave when the pack does. The GC SHALL delete a pack object, then its
-index rows, when no row holds it and the pack is older than the sweep's grace
-window; a failed object delete SHALL keep the rows for the next sweep. The
-sweep SHALL list each run's pack prefix once (paged): an object with no index
-row past the grace window is an orphan and is deleted; an index row whose
-object is absent is flagged, after one confirming presence probe; a flag older
-than the sweep is cleared when the object is back; a dry run counts and
-writes nothing. When the GC hard-deletes a run's rows it SHALL list the run's
-prefix once and delete every object left under it. The manual run-storage
-delete SHALL keep its law for blobs (never deleted) and apply it to
-attachment bytes inside packs: a pack with no live attachment or run-artifact
-member is deleted, a pack with one is kept, and the response counts the kept
-packs in a `retained` field beside `deleted`.
+die and no other registry row, no live attachments or run-artifacts row names
+its member, the member's index row SHALL die with them, so nothing resolves
+the purged member; its bytes leave when the pack does. The GC SHALL delete a
+pack object, then its index rows, when no row holds it and the pack is older
+than the sweep's grace window; a failed object delete SHALL keep the rows for
+the next sweep. The sweep SHALL list each run's pack prefix once (paged): an
+object with no index row past the grace window is an orphan and is deleted;
+an index row whose object is absent is flagged, after one confirming presence
+probe; a flag older than the sweep is cleared when the object is back; a dry
+run counts and writes nothing. When the GC hard-deletes a run's rows it SHALL
+list the run's prefix once and delete every object left under it. The manual
+run-storage delete SHALL keep its law for blobs (never deleted) and apply it
+to attachment bytes inside packs: a pack with no live attachment or
+run-artifact member is deleted, a pack with one is kept, and the response
+counts the kept packs in a `retained` field beside `deleted`.
 
 #### Scenario: The last hold releases the pack
 - **WHEN** a pack's last registry row and last live attachment row are gone
@@ -270,10 +293,16 @@ packs in a `retained` field beside `deleted`.
   next sweep retries
 
 #### Scenario: A purged file leaves nothing that names it
-- **WHEN** a packed file's registry rows die and no attachments or
-  run-artifacts row names its member
+- **WHEN** a packed file's registry rows die and no other registry row,
+  attachments or run-artifacts row names its member
 - **THEN** the member's index row dies in the same pass and no read resolves
   the member, while the pack serves its other members
+
+#### Scenario: A content-deduped twin keeps the member
+- **WHEN** a packed file's own registry rows die but a twin's noop row (another
+  file name, the same bytes) still carries its key
+- **THEN** the member's index row stays, the twin's ref resolves, and the
+  member dies only when the twin's row dies too
 
 #### Scenario: An orphan pack is swept
 - **WHEN** a pack object has no index row
