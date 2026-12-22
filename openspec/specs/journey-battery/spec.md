@@ -46,6 +46,18 @@ until the plugin disappears from the active host, so grown runs
 accumulate no leaked child plugin processes
 (`fix-test-mechanics-batch-3`: `nav.e2e.ts`,
 `run-switcher-row-semantics.e2e.ts`, `pluginRules.e2e.ts`).
+A journey whose world another recipe states (a server in another auth
+mode, a loopback identity provider, a seed of its own) SHALL read that
+recipe's world in its own setup and, when the world file is absent,
+end every one of its cells as a SKIP whose reason names the world and
+the recipe to run first — never a throw, never a red
+(`fix-viewer-cookie-journey-world`: the three viewer-cookie cells read
+`web/tests/journey/viewerCookieWorld.ts`, the
+settings-detection-policy-plugins precedent's shape); the seeded
+journey gate (`just journey`) reports such cells as skips, and the
+cells SHALL run under their own recipe on every push to `main`
+(`ci-release`, "Three-tier verify ladder"). A skip under the cells'
+own recipe is a red there: the world is that recipe's to state.
 
 #### Scenario: An earlier journey left state behind
 - **WHEN** a journey walks into its own project and a later journey
@@ -57,7 +69,21 @@ accumulate no leaked child plugin processes
 #### Scenario: Each journey file runs alone
 - **WHEN** any journey file runs alone against a freshly seeded scratch
   server
-- **THEN** it passes, and so does the whole suite in one serial run
+- **THEN** it passes — or, for a journey whose world another recipe
+  states, every one of its cells skips naming that world and the
+  recipe — and so does the whole suite in one serial run
+
+#### Scenario: A journey needs another world than the seeded gate's
+- **WHEN** the three viewer-cookie cells (`viewerCookie.e2e.ts`'s two,
+  `viewerCookieLoop.e2e.ts`'s one) run under the seeded journey gate,
+  whose recipe is auth=none without an issuer and writes no
+  `.journey-viewer/world.json`
+- **THEN** each cell skips with the reason "this journey needs the
+  viewer-cookie recipe's world (a logged-in server and the loopback
+  identity provider): run just journey-viewer-cookie first (…)", the
+  gate reports three skips and exits 0, and no cell throws; with the skip
+  removed, the three cells fail on the missing world file (ENOENT):
+  that mutant reds
 
 #### Scenario: A journey runs on a grown scratch server
 - **WHEN** the journey suite runs against a kept `.journey/` scratch

@@ -1277,6 +1277,15 @@ requirement's web-build notice is.
   is written (its hook prepends a line and returns no map: a silent
   one-line shift otherwise)
 
+#### Scenario: A high advisory on a development-only dependency blocks the gate
+- **WHEN** the dependency audit finds a HIGH or CRITICAL advisory in the web
+  lockfile on a package that only a development chain imports (a test
+  environment's parser, a build tool)
+- **THEN** the gate blocks exactly as for a production dependency until the
+  lockfile names the fixed version, and the bump changes the lockfile's
+  version and integrity alone (no edit to `package.json` when the importer's
+  range admits the fix)
+
 ### Requirement: Supply-chain hardening for installs
 - **npm**: installs SHALL use the frozen lockfile (already the case).
   pnpm SHALL be configured with `minimumReleaseAge` of at least 3 days

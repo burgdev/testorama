@@ -45,6 +45,9 @@ Every `justfile` recipe that runs `pnpm install` in the working tree
 `pnpm` whenever its `node_modules` path is a symlink (live or
 dangling), naming the law that a clone running an installing gate
 carries a real, private install (`fix-micro-2026-12-12`).
+`journey-viewer-cookie` runs no install and builds no SPA: it runs on
+the `node_modules` it finds and refuses (exit 2) when
+`web/distembed_gen.go` is absent, the SPA being `_web-build`'s.
 
 On standard two-vCPU GitHub Actions runners (`ubuntu-latest`, 7 GiB
 RAM), `.github/workflows/ci.yaml` and `.github/workflows/release.yml`
@@ -76,7 +79,15 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   parallel (`TESTORAMA_WEB_WORKERS=2`,
   `NODE_OPTIONS=--max-old-space-size=4096`) and pushes to `main` run
   the Tier-3 tail (`just _ci-release-tail`, embedding `web/dist` via
-  `_web-build` before `journey`);
+  `_web-build` before `journey`), then, after the tail, the
+  viewer-cookie cells under their own world (`just
+  journey-viewer-cookie`: under the seeded `journey` gate they skip,
+  naming the recipe — an auth=none server cannot state their world —
+  so `web/tests/journey/viewer-cookie-recipe.sh` serves, runs and
+  stops them, one take of the compile slot, both servers stopped by
+  their recorded pids on every exit path; a cell that fails or skips
+  fails the step, and each cell's outcome is printed; openspec
+  fix-viewer-cookie-journey-world);
 - The `ci` aggregator job SHALL fail closed whenever any required leg
   does not succeed, SHALL merge all shard coverage profiles on PRs via
   `just _ci-merge-cover` (asserting the exact expected profile count),
@@ -155,6 +166,14 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   that a clone running the gate carries a real, private install;
   `_docs-install` refuses a symlinked `docs-site/node_modules` the same
   way before invoking `pnpm`
+
+#### Scenario: The viewer-cookie cells run under their own world
+- **WHEN** a push to `main` runs the tier-3 tail (`release-e2e`)
+- **THEN** after `just _ci-release-tail` one further step runs `just
+  journey-viewer-cookie`: the three cells pass under the recipe's
+  world, and a cell that fails, or skips (the world is the recipe's
+  own), fails the step, its outcome printed; under the seeded
+  `journey` gate the same cells skip, naming the recipe
 
 #### Scenario: CI shards Tier 2 across parallel two-vCPU runners without skipping coverage
 - **WHEN** `.github/workflows/ci.yaml` runs on a pull request against a
