@@ -26,7 +26,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
 import { apiBase } from '@/lib/runtimeEnv'
-import { DOCS_LINKS } from '@/docs-links'
+import { docsHref } from '@/docs-links'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
 import { relTime, absTime } from '@/lib/format'
@@ -211,7 +211,11 @@ function revokeCopy(t: PatToken): string {
     >
       Point MCP clients (Claude, Cursor, pi…) at this URL with a token from
       below, or with your single sign-on session when the server has one
-      configured. See the <a :href="DOCS_LINKS.myTokensMcp">agent guide</a>.
+      configured. See the <a
+        :href="docsHref('myTokensMcp')"
+        target="_blank"
+        rel="noopener noreferrer"
+      >agent guide</a>.
     </p>
 
     <p

@@ -4,6 +4,13 @@
  * renders the tokens section with a one-line sign-in note instead of
  * silently swapping to Appearance, and the note is absent under any
  * other auth mode.
+ *
+ * The tokens section's agent guide link (fix-in-app-docs-links-origin,
+ * P1a): signed in with the tokens read answered (the MCP hint renders
+ * only then), the "agent guide" anchor resolves against the DOCS origin
+ * through the registry's resolver (a site path bound as an href answered
+ * the app's own 404) and opens a new tab under the app's off-site
+ * convention; its words do not change.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
@@ -87,6 +94,33 @@ describe('/preferences/tokens and the sign-in note (item 45)', () => {
     })
     const w = await mountPrefs()
     expect(w.find('[data-testid="prefs-signin-note"]').exists()).toBe(false)
+    w.unmount()
+  })
+})
+
+describe('the tokens section\'s agent guide link (fix-in-app-docs-links-origin)', () => {
+  it('signed in with the tokens read answered: the agent guide resolves against the docs origin and opens a new tab, its words unchanged', async () => {
+    apiMock.mockImplementation((p: string) => {
+      if (p === '/api/v1/me') return Promise.resolve(USER)
+      if (p.includes('/me/tokens')) return Promise.resolve({ data: [] })
+      return Promise.resolve({ data: {} })
+    })
+    const w = await mountPrefs()
+    // the hint renders only when the tokens read answered (never under auth none)
+    const hint = w.find('.mcp-hint')
+    expect(hint.exists()).toBe(true)
+    const guide = hint.find('a')
+    expect(guide.exists()).toBe(true)
+    expect(guide.text()).toBe('agent guide')
+    expect(guide.attributes('href')).toBe('https://burgdev.github.io/testorama/developers/mcp/')
+    // the property as the DOM resolves it: absolute on the docs origin
+    expect((guide.element as HTMLAnchorElement).href).toBe('https://burgdev.github.io/testorama/developers/mcp/')
+    expect(guide.attributes('target')).toBe('_blank')
+    expect(guide.attributes('rel')).toBe('noopener noreferrer')
+    // the sentence's words are unchanged
+    expect(hint.text()).toContain('See the agent guide.')
+    // the site path alone is gone: no anchor on the page carries it
+    expect(w.find('a[href="/developers/mcp/"]').exists()).toBe(false)
     w.unmount()
   })
 })

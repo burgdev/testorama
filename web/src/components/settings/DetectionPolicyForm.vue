@@ -59,7 +59,7 @@ import TorErrorState from '@/components/ui/TorErrorState.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
-import { DOCS_LINKS } from '@/docs-links'
+import { docsHref } from '@/docs-links'
 import { withFlags } from '@/lib/chromeFlags'
 import { canMaintainProject } from '@/lib/collab'
 import { errorLine, errorText } from '@/lib/errorText'
@@ -461,8 +461,9 @@ async function stopOverriding(): Promise<void> {
 }
 
 
-/** the help: the guide's own section, a new tab (the docs-link law) */
-const helpHref = `${DOCS_LINKS.jsDetectors}#${POLICY_GUIDE_ANCHOR}`
+/** the help: the guide's own section on the docs origin (through the
+ *  registry's resolver), a new tab (the docs-link law) */
+const helpHref = docsHref('jsDetectors', POLICY_GUIDE_ANCHOR)
 </script>
 
 <template>
