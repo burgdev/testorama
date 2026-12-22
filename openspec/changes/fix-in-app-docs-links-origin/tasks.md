@@ -158,8 +158,9 @@ byte for byte.
   Evidence: the manifest beside the shots (assembled by
   `make-manifest.py` from the run logs); `pair-identity.txt` (six of
   six clips byte-identical); every server stopped by the recipe's
-  exe-checked stop (the three `journey-serve.log` files and the stop
-  lines of `gates/dev-web-journey.log` and `mutants/M6.log`).
+  exe-checked stop (the two `journey-serve.log` files, `before/` and
+  `after/`, and the stop lines of `gates/dev-web-journey.log` and
+  `mutants/M6.log`).
 
 ## 5. The gates (the lane's; the heavy ones once, in order)
 
