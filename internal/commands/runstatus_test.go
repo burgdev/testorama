@@ -1,7 +1,9 @@
 // runstatus_test.go — pins the run lane's text rendering (runstatus.go):
-// the frame builder, the redraw throttle, the TTY one-line progress and
-// the non-TTY summary, verbose passthrough, and the UNCHANGED json
-// event lane (the machine contract).
+// the frame builder, the footer's arm, repaint, lift and fit with its
+// throttle (openspec fix-run-wrapper-terminal-and-status, design D3 to
+// D6), the held narration and the fresh row, the resize, the status
+// mode's resolution (D2), the off-terminal summary, verbose passthrough,
+// and the UNCHANGED json event lane (the machine contract).
 package commands
 
 import (
@@ -52,107 +54,519 @@ func TestUploadStatusFrame(t *testing.T) {
 	}
 }
 
-func TestUploadStatusThrottle(t *testing.T) {
+// fakeSize is an injectable terminal size (the lane's size func).
+type fakeSize struct {
+	rows, cols int
+	ok         bool
+}
+
+func (f *fakeSize) get() (int, int, bool) { return f.rows, f.cols, f.ok }
+
+// footerWrites splits the lane's output into the footer's writes (each
+// the bytes between DECSC and DECRC, in order) and the plain bytes
+// outside them (the arm's IND and CUU, the fresh row, the lines).
+func footerWrites(out string) (writes []string, plain string) {
+	for {
+		i := strings.Index(out, "\x1b7")
+		if i < 0 {
+			return writes, plain + out
+		}
+		j := strings.Index(out[i:], "\x1b8")
+		if j < 0 {
+			return writes, plain + out
+		}
+		plain += out[:i]
+		writes = append(writes, out[i+2:i+j])
+		out = out[i+j+2:]
+	}
+}
+
+const (
+	lift24 = "\x1b7\x1b[r\x1b[24;1H\x1b[2K\x1b8"
+	arm24  = "\x1bD\x1b7\x1b[1;23r\x1b[24;1H\x1b[2K↷ waiting for results\x1b8\x1b[A"
+)
+
+// lockedBuf is a buffer the test reads while the lane's deferred
+// repaints may still write it (the lane writes under its own mutex; the
+// reads here take this one, so -race sees no overlap).
+type lockedBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuf) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuf) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+func (l *lockedBuf) Len() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Len()
+}
+
+func (l *lockedBuf) Reset() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.b.Reset()
+}
+
+// counters is a watcher snapshot the test mutates while deferred
+// repaints may read it.
+type counters struct {
+	mu       sync.Mutex
+	seen, up int
+}
+
+func (c *counters) set(seen, up int) {
+	c.mu.Lock()
+	c.seen, c.up = seen, up
+	c.mu.Unlock()
+}
+
+func (c *counters) get() (int, int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.seen, c.up
+}
+
+func fixedCounters(seen, up int) func() (int, int) { return func() (int, int) { return seen, up } }
+
+// fakeClock is an injectable clock the test advances while deferred
+// repaints may read it.
+type fakeClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *fakeClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *fakeClock) add(d time.Duration) {
+	c.mu.Lock()
+	c.t = c.t.Add(d)
+	c.mu.Unlock()
+}
+
+func TestUploadStatusFooterArmRepaintLift(t *testing.T) {
 	var buf bytes.Buffer
 	clock := time.Unix(0, 0)
-	seen, up := 12, 10
-	st := &uploadStatus{
-		w: &buf, prefix: "testorama run", isTTY: true,
-		ui:   cli.New(&buf),
-		snap: func() (int, int) { return seen, up },
-		now:  func() time.Time { return clock },
-	}
+	seen, up := 12, 0
+	size := &fakeSize{24, 83, true}
+	st := &uploadStatus{w: &buf, prefix: "testorama run", isTTY: true, wantFooter: true,
+		ui:   cli.New(&buf), // plain backend: no ANSI inside frames
+		snap: func() (int, int) { return seen, up }, now: func() time.Time { return clock }, size: size.get}
 	pg := &progress{format: "text", w: &buf, prefix: "testorama run", status: st}
+	// Before the arm the start lines print at once, as they always did.
+	pg.event("project", "project", "acme", "source", "flag")
+	if got := buf.String(); got != "testorama run: project project=acme source=flag\n" {
+		t.Fatalf("the start line before the arm = %q", got)
+	}
+	buf.Reset()
+	st.arm()
+	if got := buf.String(); got != arm24 {
+		t.Fatalf("the arm = %q, want %q", got, arm24)
+	}
+	st.started()
+	buf.Reset()
 	batch := func(total int64) {
 		pg.event("batch", "files", up, "batchId", "B", "counters", testCounts(total, 1),
 			"lifecycle", "live", "verdict", "failed", "via", "batch")
 	}
-	batch(10) // paints at t=0
-	if !strings.Contains(buf.String(), "↷ uploading 10/12 · batch 1 · run total=10") {
-		t.Fatalf("first frame missing: %q", buf.String())
+	clock = clock.Add(time.Second) // past the arm's throttle window
+	up, seen = 10, 12
+	batch(10)
+	if got := buf.String(); got != "\x1b7\x1b[24;1H\x1b[2K↷ uploading 10/12 · batch 1 · run total=10 verdict=failed\x1b8" {
+		t.Fatalf("the first repaint = %q", got)
 	}
-	// 10ms later: state changed but inside the 80ms window — coalesced,
-	// the frame on screen stays the first one.
-	clock = clock.Add(10 * time.Millisecond)
-	up, seen = 11, 12
-	batch(11)
-	after := buf.String()
-	if strings.Count(after, "↷ uploading") != 1 {
-		t.Fatalf("throttled frame painted anyway: %q", after)
-	}
-	// Past the window the next event paints the newest state.
-	clock = clock.Add(200 * time.Millisecond)
-	up, seen = 12, 12
-	batch(12)
-	if strings.Count(buf.String(), "↷ uploading") != 2 ||
-		!strings.Contains(buf.String(), "↷ uploading 12/12 · batch 3 · run total=12") {
-		t.Fatalf("post-window frame missing: %q", buf.String())
-	}
-	// Identical state never repaints.
-	before := buf.Len()
-	batch(12)
-	if buf.Len() != before {
-		t.Fatalf("identical frame repainted: %q", buf.String())
-	}
-	st.end() // invalidates any pending coalesced redraw (stray timers)
-}
-
-func TestUploadStatusTTYProgress(t *testing.T) {
-	var buf bytes.Buffer
-	clock := time.Unix(0, 0)
-	seen, up := 12, 10
-	st := &uploadStatus{
-		w: &buf, prefix: "testorama run", isTTY: true,
-		ui:   cli.New(&buf), // plain backend: no ANSI inside frames
-		snap: func() (int, int) { return seen, up },
-		now:  func() time.Time { return clock },
-	}
-	pg := &progress{format: "text", w: &buf, prefix: "testorama run", status: st}
-	pg.event("batch", "files", 10, "batchId", "B1", "counters", testCounts(10, 2),
-		"lifecycle", "live", "verdict", "failed", "via", "batch")
 	clock = clock.Add(time.Second)
-	seen, up = 22, 20
-	pg.event("batch", "files", 10, "batchId", "B2", "counters", testCounts(20, 4),
-		"lifecycle", "live", "verdict", "failed", "via", "batch")
-	// Two in-place frames, each overwriting in place (child-safe repaint:
-	// \r + frame + erase-to-EOL, never a leading full-line clear).
-	if n := strings.Count(buf.String(), "\r↷ uploading"); n != 2 {
-		t.Fatalf("in-place frames = %d, want 2: %q", n, buf.String())
+	up, seen = 20, 22
+	buf.Reset()
+	batch(20)
+	if got := buf.String(); got != "\x1b7\x1b[24;1H\x1b[2K↷ uploading 20/22 · batch 2 · run total=20 verdict=failed\x1b8" {
+		t.Fatalf("the second repaint = %q", got)
 	}
-	if !strings.Contains(buf.String(), "\r↷ uploading 20/22 · batch 2 · run total=20 verdict=failed\x1b[K") {
-		t.Fatalf("second frame wrong: %q", buf.String())
-	}
-	if strings.Contains(buf.String(), "batch files=") {
-		t.Fatalf("per-batch line leaked into TTY mode: %q", buf.String())
-	}
-	// A printing event lifts the frame first, then its line lands clean.
+	st.exited()
+	// A tus file lands during the tail flush: the footer is still armed
+	// and repaints with the moved counter.
 	clock = clock.Add(time.Second)
-	pg.event("queue", "files", 3, "reason", "server unreachable")
-	if !strings.Contains(buf.String(), "\r\x1b[2Ktestorama run: queue files=3 reason=server unreachable\n") {
-		t.Fatalf("queue line not frame-clean: %q", buf.String())
-	}
-	// Finish resolves the line into the final summary + newline (no
-	// frame was active after the queue line, so the summary lands on a
-	// clean line of its own).
+	up, seen = 22, 22
+	buf.Reset()
+	pg.event("tus.done", "file", "big.mp4", "offset", int64(1), "total", int64(1), "sha256", "ab12", "via", "tus")
 	clock = clock.Add(time.Second)
-	seen, up = 22, 22
 	pg.event("finish", "testrunId", "TR-1", "lifecycle", "finished", "verdict", "failed",
 		"counters", testCounts(20, 4))
-	if !strings.Contains(buf.String(), "\n↷ uploaded 22 files in 2 batches · run total=20 verdict=failed\n") {
-		t.Fatalf("final summary wrong: %q", buf.String())
+	want := "\x1b7\x1b[24;1H\x1b[2K↷ uploading 22/22 · batch 2 · run total=20 verdict=failed\x1b8" +
+		lift24 + "\n↷ uploaded 22 files in 2 batches · run total=20 verdict=failed\n" +
+		"testorama run: finish testrunId=TR-1 lifecycle=finished verdict=failed counters=passed=16 failed=4 broken=0 skipped=0 unknown=0 total=20 flaky=0\n"
+	if got := buf.String(); got != want {
+		t.Fatalf("the tail flush and the finish:\n got %q\nwant %q", got, want)
 	}
+	buf.Reset()
 	pg.event("exit", "exitCode", 1, "signaled", false, "signal", 0, "durationMs", 4200)
-	for _, want := range []string{
-		"testorama run: finish testrunId=TR-1 lifecycle=finished verdict=failed",
-		"testorama run: exit exitCode=1",
-	} {
-		if !strings.Contains(buf.String(), want) {
-			t.Fatalf("contract line %q missing: %q", want, buf.String())
+	exitLine := "testorama run: exit exitCode=1 signaled=false signal=0 durationMs=4200\n"
+	if got := buf.String(); got != exitLine {
+		t.Fatalf("the exit line after the settle = %q", got)
+	}
+	// The whole stream: no carriage-return paint, and every footer write
+	// between DECSC and DECRC addresses row 24 (the lift resets the region
+	// and addresses it; the arm sets the region and addresses it).
+	writes, plain := footerWrites(arm24 + want + exitLine)
+	for i, w := range writes {
+		if !strings.HasPrefix(w, "\x1b[24;1H\x1b[2K") && !strings.HasPrefix(w, "\x1b[1;23r\x1b[24;1H\x1b[2K") && !strings.HasPrefix(w, "\x1b[r\x1b[24;1H\x1b[2K") {
+			t.Fatalf("footer write %d does not address row 24: %q", i, w)
 		}
+		if strings.Count(w, "\x1b7") != 0 || strings.Count(w, "\x1b8") != 0 {
+			t.Fatalf("footer write %d nests a cursor save/restore: %q", i, w)
+		}
+	}
+	if strings.Contains(plain, "\r") {
+		t.Fatalf("a carriage-return paint survived in the run lane: %q", plain)
+	}
+	// The plain bytes are the arm's IND and CUU, the fresh row and the
+	// end lines, each at a line start.
+	if plain != "\x1bD\x1b[A\n↷ uploaded 22 files in 2 batches · run total=20 verdict=failed\n"+
+		"testorama run: finish testrunId=TR-1 lifecycle=finished verdict=failed counters=passed=16 failed=4 broken=0 skipped=0 unknown=0 total=20 flaky=0\n"+exitLine {
+		t.Fatalf("the plain bytes around the footer (IND, CUU, the fresh row, the end lines) = %q", plain)
 	}
 	st.end()
 }
 
+func TestUploadStatusFooterThrottle(t *testing.T) {
+	var buf lockedBuf
+	plain := cli.New(&bytes.Buffer{})
+	clock := &fakeClock{t: time.Unix(0, 0)}
+	ctr := &counters{seen: 12, up: 10}
+	st := &uploadStatus{w: &buf, prefix: "testorama run", isTTY: true, wantFooter: true,
+		ui:   plain, // the frame builder asks the UI for the verdict's colour: a buffer the test never reads
+		snap: ctr.get,
+		now:  clock.now, size: (&fakeSize{24, 83, true}).get}
+	pg := &progress{format: "text", w: &buf, prefix: "testorama run", status: st}
+	st.arm()
+	buf.Reset()
+	batch := func(total int64) {
+		_, up := ctr.get()
+		pg.event("batch", "files", up, "batchId", "B", "counters", testCounts(total, 1),
+			"lifecycle", "live", "verdict", "failed", "via", "batch")
+	}
+	batch(10) // the arm painted at t=0: inside the window, a deferred repaint arms
+	if buf.Len() != 0 {
+		t.Fatalf("a frame painted inside the throttle window: %q", buf.String())
+	}
+	clock.add(10 * time.Millisecond)
+	ctr.set(12, 11)
+	batch(11)
+	if buf.Len() != 0 {
+		t.Fatalf("a frame painted inside the throttle window: %q", buf.String())
+	}
+	clock.add(time.Second) // the window is past: the armed repaint lands the newest state
+	time.Sleep(150 * time.Millisecond)
+	writes, _ := footerWrites(buf.String())
+	if len(writes) != 1 || writes[0] != "\x1b[24;1H\x1b[2K↷ uploading 11/12 · batch 2 · run total=11 verdict=failed" {
+		t.Fatalf("the coalesced repaint = %q", writes)
+	}
+	clock.add(time.Second)
+	before := buf.Len()
+	pg.event("tus.done", "file", "big.mp4", "offset", int64(1), "total", int64(1)) // the frame would be identical
+	if buf.Len() != before {
+		t.Fatalf("identical frame repainted: %q", buf.String()[before:])
+	}
+	st.end()
+}
+
+func TestUploadStatusFooterFitsTheWidth(t *testing.T) {
+	st := &uploadStatus{w: &bytes.Buffer{}, prefix: "testorama run", isTTY: true, wantFooter: true,
+		ui:   cli.New(&bytes.Buffer{}),
+		snap: func() (int, int) { return 12, 10 }, size: (&fakeSize{24, 83, true}).get}
+	st.batches, st.counters, st.verdict = 1, testCounts(10, 1), "failed"
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{83, "↷ uploading 10/12 · batch 1 · run total=10 verdict=failed"},
+		{57, "↷ uploading 10/12 · batch 1 · run total=10 verdict=failed"},
+		{56, "↷ uploading 10/12 · batch 1"}, // the verdict segment drops
+		{27, "↷ uploading 10/12 · batch 1"},
+		{26, "↷ uploading 10/12"}, // the batch segment drops
+		{20, "↷ uploading 10/12"},
+		{12, "↷ uploading 10/12"}, // under the floor: fitted to the floor
+	} {
+		st.width = tc.width
+		if got := st.fittedFrame(false); got != tc.want {
+			t.Fatalf("width %d: frame = %q, want %q", tc.width, got, tc.want)
+		}
+	}
+	st.snap = fixedCounters(9999999, 1234567)
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{40, "↷ uploading 1,234,567/9,999,999"}, // the batch and verdict segments drop
+		{32, "↷ uploading 1,234,567/9,999,999"}, // fits exactly
+		{31, "↷ uploading 1,234,567/9,999,999"},
+		{30, "↷ uploading 1,234,567/9,999,9…"}, // the last resort: an ellipsis
+		{20, "↷ uploading 1,234,5…"},
+		{5, "↷ uploading 1,234,5…"}, // under the floor: fitted to the floor
+	} {
+		st.width = tc.width
+		if got := st.fittedFrame(false); got != tc.want {
+			t.Fatalf("width %d: frame = %q, want %q", tc.width, got, tc.want)
+		}
+	}
+	// The measure is what the terminal shows: SGR counts nothing.
+	if visibleLen("\x1b[31mfailed\x1b[0m") != 6 || truncateVisible("\x1b[31mfailed\x1b[0m", 3) != "\x1b[31mfai\x1b[0m" {
+		t.Fatalf("visibleLen/truncateVisible misread SGR")
+	}
+}
+
+func TestUploadStatusNarrationDuringTheRun(t *testing.T) {
+	// Under the footer: the line takes the footer row; nothing lands in
+	// the scrolling rows; it prints again after the lift, before the summary.
+	var buf bytes.Buffer
+	clock := time.Unix(0, 0)
+	seen, up := 12, 10
+	st := &uploadStatus{w: &buf, prefix: "testorama run", isTTY: true, wantFooter: true,
+		ui:   cli.New(&buf),
+		snap: func() (int, int) { return seen, up }, now: func() time.Time { return clock }, size: (&fakeSize{24, 83, true}).get}
+	pg := &progress{format: "text", w: &buf, prefix: "testorama run", status: st}
+	st.arm()
+	st.started()
+	buf.Reset()
+	pg.event("warn", "message", "heartbeat failed: boom")
+	if got := buf.String(); got != "\x1b7\x1b[24;1H\x1b[2Ktestorama run: warn message=heartbeat failed: boom\x1b8" {
+		t.Fatalf("the narration did not take the footer row alone: %q", got)
+	}
+	pg.event("queue", "files", 3, "reason", "server unreachable")
+	if got := buf.String(); got != "\x1b7\x1b[24;1H\x1b[2Ktestorama run: warn message=heartbeat failed: boom\x1b8"+
+		"\x1b7\x1b[24;1H\x1b[2Ktestorama run: queue files=3 reason=server unreachable\x1b8" {
+		t.Fatalf("the second narration did not take the footer row: %q", got)
+	}
+	// The next batch repaints over the narration (identical-skip must not
+	// keep it); the clock is past the throttle window.
+	clock = clock.Add(time.Second)
+	buf.Reset()
+	pg.event("batch", "files", 10, "batchId", "B1", "counters", testCounts(10, 2),
+		"lifecycle", "live", "verdict", "failed", "via", "batch")
+	writes, _ := footerWrites(buf.String())
+	if len(writes) != 1 || writes[0] != "\x1b[24;1H\x1b[2K↷ uploading 10/12 · batch 1 · run total=10 verdict=failed" {
+		t.Fatalf("the frame did not repaint over the narration: %q", writes)
+	}
+	st.exited()
+	buf.Reset()
+	pg.event("finish", "testrunId", "TR-1", "lifecycle", "finished", "verdict", "failed",
+		"counters", testCounts(10, 2))
+	want := lift24 + "\n" +
+		"testorama run: warn message=heartbeat failed: boom\n" +
+		"testorama run: queue files=3 reason=server unreachable\n" +
+		"↷ uploaded 10 files in 1 batch · run total=10 verdict=failed\n" +
+		"testorama run: finish testrunId=TR-1 lifecycle=finished verdict=failed counters=passed=8 failed=2 broken=0 skipped=0 unknown=0 total=10 flaky=0\n"
+	if got := buf.String(); got != want {
+		t.Fatalf("the settle:\n got %q\nwant %q", got, want)
+	}
+	st.end()
+
+	// Under silence on a terminal (--progress off, or a fallback): the
+	// line is held — nothing lands while the command runs — and prints
+	// after the command exits, before the summary, on the fresh row.
+	buf.Reset()
+	st = &uploadStatus{w: &buf, prefix: "testorama run", isTTY: true, // wantFooter false
+		ui:   cli.New(&buf),
+		snap: func() (int, int) { return seen, up }, now: func() time.Time { return clock }, size: (&fakeSize{24, 83, true}).get}
+	pg = &progress{format: "text", w: &buf, prefix: "testorama run", status: st}
+	st.arm()
+	st.started()
+	pg.event("warn", "message", "heartbeat failed: boom")
+	pg.event("signal", "message", "forwarding terminated to the command; flushing on exit")
+	if buf.Len() != 0 {
+		t.Fatalf("a held line printed while the command ran: %q", buf.String())
+	}
+	st.exited()
+	pg.event("finish", "testrunId", "TR-1", "lifecycle", "finished", "verdict", "failed",
+		"counters", testCounts(10, 2))
+	want = "\n" +
+		"testorama run: warn message=heartbeat failed: boom\n" +
+		"testorama run: signal message=forwarding terminated to the command; flushing on exit\n" +
+		"↷ uploaded 10 files · run total=10 verdict=failed\n" +
+		"testorama run: finish testrunId=TR-1 lifecycle=finished verdict=failed counters=passed=8 failed=2 broken=0 skipped=0 unknown=0 total=10 flaky=0\n"
+	if got := buf.String(); got != want {
+		t.Fatalf("the settle under silence:\n got %q\nwant %q", got, want)
+	}
+	st.end()
+}
+
+func TestUploadStatusFooterResize(t *testing.T) {
+	var buf bytes.Buffer
+	clock := time.Unix(0, 0)
+	seen, up := 12, 0
+	size := &fakeSize{24, 83, true}
+	st := &uploadStatus{w: &buf, prefix: "testorama run", isTTY: true, wantFooter: true,
+		ui:   cli.New(&buf),
+		snap: func() (int, int) { return seen, up }, now: func() time.Time { return clock }, size: size.get}
+	pg := &progress{format: "text", w: &buf, prefix: "testorama run", status: st}
+	st.arm()
+	st.started()
+	buf.Reset()
+	size.rows, size.cols = 30, 100
+	st.resized()
+	want := lift24 + "\x1bD\x1b7\x1b[1;29r\x1b[30;1H\x1b[2K↷ waiting for results\x1b8\x1b[A"
+	if got := buf.String(); got != want {
+		t.Fatalf("the resize:\n got %q\nwant %q", got, want)
+	}
+	clock = clock.Add(time.Second)
+	up = 10
+	buf.Reset()
+	pg.event("batch", "files", 10, "batchId", "B1", "counters", testCounts(10, 2),
+		"lifecycle", "live", "verdict", "failed", "via", "batch")
+	if got := buf.String(); got != "\x1b7\x1b[30;1H\x1b[2K↷ uploading 10/12 · batch 1 · run total=10 verdict=failed\x1b8" {
+		t.Fatalf("a repaint after the resize = %q", got)
+	}
+	st.exited()
+	buf.Reset()
+	pg.event("finish", "testrunId", "TR-1", "lifecycle", "finished", "verdict", "failed",
+		"counters", testCounts(10, 2))
+	if got, want := buf.String(), "\x1b7\x1b[r\x1b[30;1H\x1b[2K\x1b8\n↷ uploaded 10 files in 1 batch · run total=10 verdict=failed\n"+
+		"testorama run: finish testrunId=TR-1 lifecycle=finished verdict=failed counters=passed=8 failed=2 broken=0 skipped=0 unknown=0 total=10 flaky=0\n"; got != want {
+		t.Fatalf("the lift after the resize must address the new last row:\n got %q\nwant %q", got, want)
+	}
+	if st.resizes != 1 {
+		t.Fatalf("resizes handled = %d, want 1", st.resizes)
+	}
+	st.end()
+
+	// A resize under the floor lifts the footer and arms nothing.
+	buf.Reset()
+	size.rows, size.cols = 24, 83
+	st = &uploadStatus{w: &buf, prefix: "testorama run", isTTY: true, wantFooter: true,
+		ui:   cli.New(&buf),
+		snap: func() (int, int) { return seen, up }, now: func() time.Time { return clock }, size: size.get}
+	pg = &progress{format: "text", w: &buf, prefix: "testorama run", status: st}
+	st.arm()
+	st.started()
+	buf.Reset()
+	size.rows = 8
+	st.resized()
+	if got := buf.String(); got != lift24 {
+		t.Fatalf("a resize under the floor must lift and arm nothing: %q", got)
+	}
+	clock = clock.Add(time.Second)
+	buf.Reset()
+	pg.event("batch", "files", 10, "batchId", "B1", "counters", testCounts(10, 2),
+		"lifecycle", "live", "verdict", "failed", "via", "batch")
+	if buf.Len() != 0 {
+		t.Fatalf("a frame painted after the footer fell back: %q", buf.String())
+	}
+	st.exited()
+	buf.Reset()
+	pg.event("finish", "testrunId", "TR-1", "lifecycle", "finished", "verdict", "failed",
+		"counters", testCounts(10, 2))
+	if got, want := buf.String(), "\n↷ uploaded 10 files in 1 batch · run total=10 verdict=failed\n"+
+		"testorama run: finish testrunId=TR-1 lifecycle=finished verdict=failed counters=passed=8 failed=2 broken=0 skipped=0 unknown=0 total=10 flaky=0\n"; got != want {
+		t.Fatalf("the settle after the fallback:\n got %q\nwant %q", got, want)
+	}
+	st.end()
+}
+
+func TestUploadStatusFooterEndSettlesOnErrorPath(t *testing.T) {
+	// The error path (finish never landed): end() lifts the footer,
+	// opens the fresh row and prints the held lines — before any error
+	// line the caller prints. Idempotent; a second end() writes nothing.
+	var buf bytes.Buffer
+	st := &uploadStatus{w: &buf, prefix: "testorama run", isTTY: true, wantFooter: true,
+		ui:   cli.New(&buf),
+		snap: func() (int, int) { return 12, 10 }, now: func() time.Time { return time.Unix(0, 0) }, size: (&fakeSize{24, 83, true}).get}
+	pg := &progress{format: "text", w: &buf, prefix: "testorama run", status: st}
+	st.arm()
+	st.started()
+	buf.Reset()
+	pg.event("warn", "message", "recording exit code properties failed: boom")
+	st.exited()
+	buf.Reset()
+	st.end()
+	if got := buf.String(); got != lift24+"\ntestorama run: warn message=recording exit code properties failed: boom\n" {
+		t.Fatalf("end() on the error path:\n got %q", got)
+	}
+	buf.Reset()
+	st.end()
+	if buf.Len() != 0 {
+		t.Fatalf("a second end() wrote %q", buf.String())
+	}
+	// end() before the command ever started (prepare failed): nothing.
+	st = &uploadStatus{w: &buf, prefix: "testorama run", isTTY: true, ui: cli.New(&buf), size: (&fakeSize{24, 83, true}).get}
+	st.end()
+	if buf.Len() != 0 {
+		t.Fatalf("end() before the command wrote %q", buf.String())
+	}
+}
+
+func TestUploadStatusResolve(t *testing.T) {
+	// Design D2's ordered checks, each by itself.
+	size := &fakeSize{24, 83, true}
+	st := &uploadStatus{w: &bytes.Buffer{}, prefix: "testorama run", isTTY: true, ui: cli.New(&bytes.Buffer{}), size: size.get}
+	t.Setenv("TERM", "xterm-256color")
+	for _, k := range []string{"CI", "GITHUB_ACTIONS", "GITLAB_CI"} {
+		t.Setenv(k, "")
+	}
+	st.resolve(cli.ProgressAuto)
+	if !st.wantFooter {
+		t.Fatal("an interactive terminal at auto must draw the footer")
+	}
+	st.resolve(cli.ProgressOff)
+	if st.wantFooter {
+		t.Fatal("--progress off must draw nothing")
+	}
+	t.Setenv("CI", "true")
+	st.resolve(cli.ProgressAuto)
+	if st.wantFooter {
+		t.Fatal("CI must draw nothing at auto")
+	}
+	st.resolve(cli.ProgressOn)
+	if !st.wantFooter {
+		t.Fatal("--progress on must draw the footer under CI")
+	}
+	t.Setenv("CI", "")
+	t.Setenv("TERM", "dumb")
+	st.resolve(cli.ProgressAuto)
+	if st.wantFooter {
+		t.Fatal("TERM=dumb must draw nothing")
+	}
+	t.Setenv("TERM", "")
+	st.resolve(cli.ProgressAuto)
+	if st.wantFooter {
+		t.Fatal("an unset TERM must draw nothing")
+	}
+	t.Setenv("TERM", "xterm")
+	size.rows = 9
+	st.resolve(cli.ProgressAuto)
+	if st.wantFooter {
+		t.Fatal("a nine-row terminal must draw nothing")
+	}
+	size.rows, size.cols = 24, 19
+	st.resolve(cli.ProgressAuto)
+	if st.wantFooter {
+		t.Fatal("a nineteen-column terminal must draw nothing")
+	}
+	size.rows, size.cols, size.ok = 24, 83, false
+	st.resolve(cli.ProgressOn)
+	if st.wantFooter {
+		t.Fatal("an unknown size must draw nothing, even with --progress on")
+	}
+	size.ok = true
+	st.isTTY = false
+	st.resolve(cli.ProgressOn)
+	if st.wantFooter {
+		t.Fatal("--progress on must never draw on a non-terminal")
+	}
+}
 func TestProgressRunTextModes(t *testing.T) {
 	// Non-TTY default (a bytes.Buffer is never a char device): batch
 	// narration and heartbeats are silent; the summary replaces them and
@@ -280,94 +694,80 @@ func TestEnvTruthy(t *testing.T) {
 	}
 }
 
-// TestUploadStatusDeferredRedrawDiesAtResolution pins the generation
-// guard's window: a throttled repaint is armed, the line resolves
-// (finish) BEFORE the deferred repaint lands, and no frame may paint
-// after the final summary's newline — neither the armed repaint (the
-// generation tag) nor a later direct one (tus.done after finish: the
-// terminal flag). The pre-fix code painted a stale `\r↷ uploading …
-// \x1b[K` frame onto the resolved line — identical-skip was defeated
-// (lastText="") and the throttle window had elapsed by construction.
-func TestUploadStatusDeferredRedrawDiesAtResolution(t *testing.T) {
-	var buf bytes.Buffer
-	clock := time.Unix(0, 0)
-	seen, up := 12, 10
-	st := &uploadStatus{
-		w: &buf, prefix: "testorama run", isTTY: true,
-		ui:   cli.New(&buf), // plain: deterministic bytes
-		snap: func() (int, int) { return seen, up },
-		now:  func() time.Time { return clock },
-	}
+// TestUploadStatusFooterDeferredRedrawDiesAtResolution pins the generation
+// guard's window under the footer: a throttled repaint is armed, the
+// lane resolves (finish) BEFORE the deferred repaint lands, and no frame
+// may paint after the settle — neither the armed repaint (the generation
+// tag) nor a later direct one (tus.done after finish: the done flag and
+// the lifted footer).
+func TestUploadStatusFooterDeferredRedrawDiesAtResolution(t *testing.T) {
+	var buf lockedBuf
+	clock := &fakeClock{t: time.Unix(0, 0)}
+	ctr := &counters{seen: 12, up: 10}
+	st := &uploadStatus{w: &buf, prefix: "testorama run", isTTY: true, wantFooter: true,
+		ui:   cli.New(&bytes.Buffer{}), // plain: deterministic bytes
+		snap: ctr.get,
+		now:  clock.now, size: (&fakeSize{24, 83, true}).get}
 	pg := &progress{format: "text", w: &buf, prefix: "testorama run", status: st}
+	st.arm()
+	st.started()
+	buf.Reset()
 	batch := func(total int64) {
+		_, up := ctr.get()
 		pg.event("batch", "files", up, "batchId", "B", "counters", testCounts(total, 1),
 			"lifecycle", "live", "verdict", "failed", "via", "batch")
 	}
-	batch(10) // paints the only live frame at t=0
-	clock = clock.Add(10 * time.Millisecond)
-	up = 11
-	batch(11) // state moved inside the window: a deferred repaint arms (70ms)
-	// The line resolves before the deferred repaint can land.
-	clock = clock.Add(10 * time.Millisecond)
-	seen, up = 12, 12
+	ctr.set(12, 11)
+	batch(11) // the arm painted at t=0: inside the window, a deferred repaint arms (80ms)
+	// The lane resolves before the deferred repaint can land.
+	clock.add(10 * time.Millisecond)
+	ctr.set(12, 12)
+	st.exited()
 	pg.event("finish", "testrunId", "TR-1", "lifecycle", "finished", "verdict", "failed",
 		"counters", testCounts(12, 1))
+	settled := buf.Len()
 	// Let the armed repaint fire well past its delay: it must die.
 	time.Sleep(200 * time.Millisecond)
 	// A DIRECT repaint after resolution (late tus.done) must die too —
 	// with the clock advanced past the throttle window so a buggy
-	// implementation would paint SYNCHRONOUSLY right here, not arm yet
-	// another timer that outlives the test.
-	clock = clock.Add(time.Second)
+	// implementation would paint SYNCHRONOUSLY right here.
+	clock.add(time.Second)
 	pg.event("tus.done", "file", "big.mp4", "offset", int64(1), "total", int64(1),
 		"sha256", "ab12", "via", "tus")
-	pg.event("exit", "exitCode", 1, "signaled", false, "signal", 0, "durationMs", int64(4200))
-
+	if buf.Len() != settled {
+		t.Fatalf("a frame painted after the settle: %q", buf.String()[settled:])
+	}
 	out := buf.String()
-	if n := strings.Count(out, "↷ uploading"); n != 1 {
-		t.Fatalf("live frames = %d, want 1 (deferred/direct repaints must die): %q", n, out)
+	if n := strings.Count(out, "↷ uploading"); n != 0 {
+		t.Fatalf("live frames painted = %d, want 0 (the deferred repaint must die): %q", n, out)
 	}
-	sumIdx := strings.Index(out, "↷ uploaded 12 files in 2 batches")
-	if sumIdx < 0 {
-		t.Fatalf("final summary missing: %q", out)
+	want := lift24 + "\n↷ uploaded 12 files in 1 batch · run total=12 verdict=failed\n" +
+		"testorama run: finish testrunId=TR-1 lifecycle=finished verdict=failed counters=passed=11 failed=1 broken=0 skipped=0 unknown=0 total=12 flaky=0\n"
+	if out != want {
+		t.Fatalf("the finish:\n got %q\nwant %q", out, want)
 	}
-	nl := strings.Index(out[sumIdx:], "\n")
-	if nl < 0 {
-		t.Fatalf("summary newline missing: %q", out)
-	}
-	tail := out[sumIdx+nl+1:]
-	for _, banned := range []string{"\r", "\x1b", "↷"} {
-		if strings.Contains(tail, banned) {
-			t.Fatalf("stale frame painted after the final summary (%q): %q", banned, tail)
-		}
-	}
-	for _, want := range []string{
-		"testorama run: finish testrunId=TR-1 lifecycle=finished verdict=failed",
-		"testorama run: exit exitCode=1",
-	} {
-		if !strings.Contains(tail, want) {
-			t.Fatalf("contract line %q missing after summary: %q", want, tail)
-		}
-	}
+	st.end()
 }
 
-// TestUploadStatusConcurrentWarnVsRedraw pins the atomic lift: warn
-// lines (whileHeartbeat's side goroutine) and frame repaints (tus.done
-// on the main goroutine) interleave freely, but every plain line and
-// every frame lands as its own atomic unit — no warn line glued onto a
-// half-lifted frame, no frame glued onto a warn line, nothing painted
-// after the finish resolves. Under -race this also catches any write
-// to the shared writer that escapes the status mutex (the pre-fix
-// plain-line print raced the locked frame paint on the same buffer).
-func TestUploadStatusConcurrentWarnVsRedraw(t *testing.T) {
-	var buf bytes.Buffer
-	st := &uploadStatus{
-		w: &buf, prefix: "testorama run", isTTY: true,
-		ui:   cli.New(&buf),
-		snap: func() (int, int) { return 100, 60 },
+// TestUploadStatusFooterConcurrentWarnVsRedraw pins the atomic write
+// under the footer: warn lines (whileHeartbeat's side goroutine) and
+// frame repaints (tus.done on the main goroutine) interleave freely,
+// but every footer write and every plain line lands as its own atomic
+// unit — no line glued into a half-written footer write, no write
+// nested in another, nothing painted after the settle. Under -race this
+// also catches any write to the shared writer that escapes the status
+// mutex.
+func TestUploadStatusFooterConcurrentWarnVsRedraw(t *testing.T) {
+	var buf lockedBuf
+	st := &uploadStatus{w: &buf, prefix: "testorama run", isTTY: true, wantFooter: true,
+		ui:   cli.New(&bytes.Buffer{}),
+		snap: fixedCounters(100, 60),
 		now:  time.Now, // real clock: throttling arms real deferred repaints
-	}
+		size: (&fakeSize{24, 83, true}).get}
 	pg := &progress{format: "text", w: &buf, prefix: "testorama run", status: st}
+	st.arm()
+	st.started()
+	buf.Reset() // the arm is not the storm's
 	const workers, rounds = 6, 40
 	var wg sync.WaitGroup
 	for i := 0; i < workers; i++ {
@@ -386,74 +786,47 @@ func TestUploadStatusConcurrentWarnVsRedraw(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+	time.Sleep(150 * time.Millisecond) // every deferred repaint armed in the storm has fired (or died)
+	mid := buf.String()
+	// While the command runs, nothing lands in the scrolling rows: the
+	// stream is a sequence of complete footer writes and nothing else.
+	if mid != "" {
+		if !strings.HasPrefix(mid, "\x1b7") || !strings.HasSuffix(mid, "\x1b8") {
+			t.Fatalf("a write landed outside a footer write while the command ran: %q", mid[:min(60, len(mid))])
+		}
+		writes, plain := footerWrites(mid)
+		if strings.TrimSpace(plain) != "" {
+			t.Fatalf("plain bytes landed in the scrolling rows while the command ran: %q", plain)
+		}
+		for i, w := range writes {
+			if !strings.HasPrefix(w, "\x1b[24;1H\x1b[2K") {
+				t.Fatalf("write %d does not address the footer row: %q", i, w)
+			}
+			if strings.Contains(w, "\x1b7") || strings.Contains(w, "\x1b8") || strings.Contains(w, "\n") {
+				t.Fatalf("write %d is not one atomic frame or line: %q", i, w)
+			}
+		}
+	}
+	st.exited()
+	buf.Reset()
 	pg.event("finish", "testrunId", "TR-1", "lifecycle", "finished", "verdict", "failed",
 		"counters", testCounts(9, 1))
-	if !strings.Contains(buf.String(), "↷ uploaded 60 files") {
-		t.Fatalf("final summary missing: %q", buf.String())
+	out := buf.String()
+	if !strings.HasPrefix(out, lift24+"\n") {
+		t.Fatalf("the settle does not open with the lift and the fresh row: %q", out[:min(len(out), 80)])
+	}
+	if n := strings.Count(out, "testorama run: warn message=heartbeat failed: boom\n"); n != workers*rounds {
+		t.Fatalf("held warn lines = %d, want %d", n, workers*rounds)
+	}
+	if !strings.Contains(out, "\n↷ uploaded 60 files · run total=9 verdict=failed\n") {
+		t.Fatalf("the final summary is missing: %q", out[len(out)-200:])
 	}
 	settled := buf.Len()
 	// Every repaint armed during the storm fires in here; all must die
-	// at the resolved line — the buffer must not grow by one byte.
+	// at the settled lane — the buffer must not grow by one byte.
 	time.Sleep(250 * time.Millisecond)
 	if buf.Len() != settled {
-		t.Fatalf("frame painted after resolution: %q", buf.String()[settled:])
-	}
-
-	out := buf.String()
-	// Every frame starts at column 0 (its \r), never mid-line.
-	for i := 0; i+1 < len(out); i++ {
-		if strings.HasPrefix(out[i:], "↷ uploading") && out[i-1] != '\r' {
-			from, to := i-30, i+30
-			if from < 0 {
-				from = 0
-			}
-			if to > len(out) {
-				to = len(out)
-			}
-			t.Fatalf("frame glued mid-line: %q", out[from:to])
-		}
-	}
-	// Every plain warn line lands at a true line start — at the buffer
-	// start, right after a newline, or right after the atomic lift
-	// (\r\x1b[2K, painted in the SAME critical section as the line).
-	// The pre-fix glue signature is a warn appended onto a frame's
-	// \x1b[K residue with no lift in between.
-	plainAt := func(marker string) func(int) bool {
-		return func(idx int) bool {
-			switch {
-			case idx == 0:
-				return true
-			case out[idx-1] == '\n':
-				return true
-			case idx >= 4 && out[idx-4:idx] == "\x1b[2K":
-				return true // lifted off a frame in the same lock hold
-			}
-			return false
-		}
-	}
-	for _, marker := range []string{"testorama run: warn", "↷ uploaded"} {
-		for i := 0; ; {
-			j := strings.Index(out[i:], marker)
-			if j < 0 {
-				break
-			}
-			idx := i + j
-			if !plainAt(marker)(idx) {
-				from, to := idx-40, idx+40
-				if from < 0 {
-					from = 0
-				}
-				if to > len(out) {
-					to = len(out)
-				}
-				t.Fatalf("%q glued onto frame residue: %q", marker, out[from:to])
-			}
-			i = idx + 1
-		}
-	}
-	// Nothing was dropped: every warn line landed whole.
-	if n := strings.Count(out, "testorama run: warn message=heartbeat failed: boom"); n != workers*rounds {
-		t.Fatalf("warn lines = %d, want %d", n, workers*rounds)
+		t.Fatalf("a frame painted after the settle: %q", buf.String()[settled:])
 	}
 	st.end()
 }

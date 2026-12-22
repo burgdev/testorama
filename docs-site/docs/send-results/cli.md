@@ -60,6 +60,12 @@ properties (`ci.exit_code`, `ci.duration_ms`).
   [the upgrade guide](../self-hosting/upgrade.md#collapse-upload-multiplied-runs)).
 - `--format json` prints one event object per line (`test run`,
   `batch`, `tus`, `finish`, `exit`) for CI logging.
+- **The wrapped command keeps its terminal**: on an interactive
+  terminal its stdout and stderr are the terminal itself (its colour
+  stays), and `run`'s upload status is a fixed footer row on the last
+  row that never touches the command's rows; `--progress auto|on|off`
+  (env `TESTORAMA_PROGRESS`) silences it. See [Wrapping a command that
+  prints its own progress](#wrapping-a-command-that-prints-its-own-progress).
 
 `testo watch` is the same watching without wrapping a command
 (fsnotify plus polling, settle windows, debounced batches,
@@ -70,7 +76,9 @@ streaming batch (`--report-url` adds an external report link).
 ## Upload progress on a terminal
 
 `watch` and `upload` render a progress bar when they talk to a
-terminal: files discovered, bytes scanned, then one redrawing line —
+terminal, and `run` draws its status as a fixed footer row beside the
+wrapped command's output (the next section): for `watch` and `upload`
+the bar is files discovered, bytes scanned, then one redrawing line —
 `↷ uploading 96.4/108.2 MiB · 1,178/1,234 files · 34s · 2.8 MiB/s` —
 resolving into a summary and the run's report link at the finish.
 Streams with unknown totals (live `watch`) degrade to a spinner with
@@ -86,6 +94,84 @@ auto|on|off` (default `auto`, env `TESTORAMA_PROGRESS`) overrides:
 json` or `-q`; `off` disables it. CI runners that attach a pty are
 detected by their environment (`CI`, `GITHUB_ACTIONS`, …) and stay
 bar-free.
+
+## Wrapping a command that prints its own progress
+
+`testo run -- <command>` hands the wrapped command the terminal it was
+given. On an interactive terminal the command's stdout and stderr are
+the terminal itself, so the command sees a terminal and keeps whatever
+its own policy draws on one — pytest's colour, uv's progress, a
+runner's percentages. A stream you pipe or redirect (`| tee`, `>
+build.log`, a CI runner without a pty) stays a pipe through `run`: the
+command's bytes stream through unchanged, and whether that stream
+carries colour is the command's own call (most tools turn it off on a
+pipe, as they always did).
+
+While the command runs, `run`'s upload status is a **fixed footer row**
+on the terminal's last row. The command's rows are never touched: the
+footer sits inside a scroll region of the rows above it, changes only
+when a batch or a resumable upload lands (no animation), carries
+`↷ waiting for results` until the first batch, shrinks to the
+terminal's width, follows a resize, and is lifted when the run ends —
+on every exit path, a forwarded signal included. Lines `run` would
+print meanwhile (a warning, an offline-journal notice, the signal
+notice) take the footer row until the next batch lands and print again
+as ordinary lines once the command has exited, before the summary. The
+summary, the finish and exit lines and the exit-contract line open on
+a fresh row.
+
+**Nothing prints elsewhere while the command runs.** A pipe, a file
+and CI keep the line mode they always had: the start lines, one
+`uploaded N files in B batches` summary and the exit contract — the
+owner's ruling of Dec 22 ("Footer only in an interactive terminal,
+otherwise no output"): no per-batch lines, no frames. On a terminal
+the footer falls back to that same silence, with the end lines still
+printed, wherever it cannot be drawn:
+
+- `TERM` unset or `dumb`;
+- a terminal with fewer than 10 rows or 20 columns, or a size that
+  cannot be read (a pty nobody sized);
+- CI with a pty attached (detected by the environment: `CI`,
+  `GITHUB_ACTIONS`, `GITLAB_CI`, …) — `--progress on` draws the footer
+  there;
+- Windows (no size query and no `TERM` there today; the command keeps
+  the console and its colour regardless);
+- `--progress off`, `-q` or `-v` (below), or `--format json`.
+
+`--progress auto|on|off` (default `auto`, env `TESTORAMA_PROGRESS`) is
+the grammar `watch` and `upload` carry, with one difference on `run`:
+`off` prints nothing while the command runs on any stream (the start
+lines, the summary and the exit contract stay); `on` forces past the
+CI check alone and **never onto a non-terminal** — a scroll region in
+a file is not a degraded bar — whereas `watch` and `upload` take `on`
+past their terminal checks. `-q` drops the start lines with the
+footer (warnings, errors and the contract lines stay); `-v` and above
+print testo's per-batch lines as the command runs, so they interleave
+with its output — the footer is the default level's rendering.
+
+Two more things change with the wiring:
+
+- **The failure capture narrows on a terminal.** A non-zero exit
+  always becomes the run's error global. The stdout and stderr tails
+  become the run's globals only for a stream that flows through `run`
+  (a pipe, a file, a CI runner without a pty) — byte for byte as
+  before. On a terminal, where the streams are the terminal itself,
+  `run` holds no copy: the failed run's capture is the exit-code error
+  alone. Redirect a stream (`2> run.err`) to keep that stream's tail.
+- **A command with a screen of its own runs with `--progress off`.**
+  A tool that enters the alternate screen or addresses the cursor
+  absolutely (a TUI, a watch mode) is outside the footer's contract.
+
+If `run` itself is killed (`kill -9`, a crash) the footer's scroll
+region stays set: the last row stays frozen until the next prompt
+resets it. One line restores the terminal where the cursor stands:
+
+```console
+$ printf '\0337\033[r\0338'
+```
+
+(the cursor saved, the region reset, the cursor restored); `reset`
+where a clean screen is wanted.
 
 ## Landing a new project in a space
 
@@ -130,8 +216,10 @@ capped stdout/stderr, and global attachments live on the run and
 surface in the web run page, the TUI and the API.
 
 - `testo run` captures automatically: a non-zero exit becomes a
-  global error, the command's output tails become the run's
-  stdout/stderr globals.
+  global error, and each output tail becomes the run's stdout/stderr
+  global when that stream flows through `run` (a pipe, a file, CI);
+  on a terminal the streams are the terminal itself and the capture is
+  the error alone ([the wiring](#wrapping-a-command-that-prints-its-own-progress)).
 - `testo upload --global-error 'msg'` / `--global-stdout FILE` /
   `--global-stderr FILE` register them explicitly, no results dir
   needed (a crash-only mode).
