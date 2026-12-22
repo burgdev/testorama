@@ -16,8 +16,10 @@ and an entry without `repo` leaves the project's repository as it is
 (the file sets a repository, it never removes one); the file is written
 atomically (a temporary file renamed over it); several replicas
 converge — the boot and reload behaviour with the status route's
-`projects_error`, and no hostname, project name or repository address
-of a real deployment. The page's "Restart to apply" rule SHALL name
+`projects_error`, the mixed-version note (add the `repo` key once
+every replica runs a version that reads it: an older replica refuses
+the file and keeps its last-good snapshot), and no hostname, project
+name or repository address of a real deployment. The page's "Restart to apply" rule SHALL name
 `projects.yaml` among the hot-reloaded files, and the Projects and
 settings guide SHALL point at the section in one sentence and, in its
 repository section, name the file's `repo` key in one sentence. The
