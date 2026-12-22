@@ -74,7 +74,7 @@ docker run -d --name testorama \
     -e TESTORAMA_STORAGE=fs:///data \
     -e TESTORAMA_ADDR=0.0.0.0:8080 \
     -e TESTORAMA_AUTH_INSECURE_BIND=1 \
-    ghcr.io/burgdev/testorama:v0.1.0-alpha.4 serve
+    ghcr.io/burgdev/testorama:v0.1.0-alpha.5 serve
 ```
 
 The server listens on the port `TESTORAMA_ADDR` names — `8080` in every

@@ -301,6 +301,18 @@ entries are PR titles — already changelog-ready by PR convention — grouped
 by the labels of the merged PR, wodore-style git-cliff with a GitHub
 remote, adapted to Testorama's three-axis label scheme.
 
+The order, each step before the next:
+
+1. **The chart names the tag** — by hand, in the commit ahead of the cut:
+   `deploy/helm/testorama/Chart.yaml`'s `appVersion` is the tag about to
+   be cut, with its `v`. The release recipe writes nothing under
+   `deploy/helm/`, and the release workflow's `tag-guard` refuses a tag
+   the chart does not name — before any other job spends a minute (the
+   alpha.5 cut's first run failed there: the chart still named alpha.3).
+2. **The cut**: `just release cut <level> [--pre <channel>]` (the local
+   half, below) prepares the release commit and the tag, never pushed.
+3. **The push** publishes both (the remote half, below).
+
 ## Labels — the three axes
 
 Every merged PR becomes a changelog entry based on its labels (seed list:
