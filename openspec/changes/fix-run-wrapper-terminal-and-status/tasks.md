@@ -43,8 +43,10 @@ the lane's record (A4, A9). Code is cited by symbol.
   CUP row H, EL 2, the waiting frame `↷ waiting for results`, DECRC,
   CUU) before `child.Start`; repaint on `batch` and `tus.done` through
   the existing throttle (`uploadFrameEvery`, identical frames skipped);
-  the frame fitted to the width by `cli.ProgressBar`'s rule (lift
-  `fitLocked`'s law into a shared helper or copy it with its comment).
+  the frame fitted to the width by `cli.ProgressBar`'s rule (`fitLocked`'s
+  law copied with its comment into the run lane; the zone under
+  `internal/cli` is the two size-query files alone, so no shared helper
+  there).
 - [ ] 3.2 The lift (DECSC, DECSTBM reset, CUP the frame's row, EL 2,
   DECRC), idempotent: at `finish` before the summary, and deferred so
   every return path after the child's start lifts before any error line;
