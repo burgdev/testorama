@@ -16,13 +16,13 @@
 # Labels come from the GitHub API — set GITHUB_TOKEN (or pass
 # --github-token). Regenerate with:
 #   GITHUB_TOKEN=… git-cliff --config cliff.toml -o CHANGELOG.md
-# The release flow runs this via `just release` (justfile, release block),
+# The release flow runs this via `just release cut` (justfile, release block),
 # which also regenerates the per-domain changelogs/ via cliff-{api,cli,
 # plugin,web}.toml — those four share this file's parser set; keep all
 # five commit_parsers blocks identical when labels change.
 #
 [bump]
-# No tags exist yet — v0.0.0 is the base the first `just release` bumps from.
+# No tags exist yet — v0.0.0 is the base the first `just release cut` bumps from.
 initial_tag = "v0.0.0"
 
 [remote.github]

@@ -1,6 +1,6 @@
 # Release automation (openspec: add-ci-release, add-ci-build-labels) —
-# triggered by `just release` pushing a tag. Two shapes, split in the ci
-# guard below (DEVELOPMENT.md):
+# triggered by the push of a tag `just release cut` made. Two shapes,
+# split in the ci guard below (DEVELOPMENT.md):
 #   stable vX.Y.Z (full flow):
 #     ci (just check) → goreleaser (GitHub Release, folded-changelog notes)
 #     → docker (ghcr vX.Y.Z/X.Y/latest) → docs (Docusaurus → Pages)
@@ -48,7 +48,7 @@ jobs:
       # v1.2.3-weird also matches the v*.*.* trigger glob — accept only
       # the two release shapes HERE, before any job spends a minute:
       # strict stable vX.Y.Z and prerelease vX.Y.Z-(rc|beta|alpha).N
-      # (mirrored by the tag_pattern in .cliff/*.toml and just release).
+      # (mirrored by the tag_pattern in .cliff/*.toml and just release cut).
       - name: Guard — stable or prerelease tag shapes only
         id: tag
         run: |
@@ -406,7 +406,7 @@ jobs:
           https://github.com/goreleaser/goreleaser/releases/download/v${GORELEASER_VERSION}/goreleaser_Linux_x86_64.tar.gz
           | sudo tar xz -C /usr/local/bin goreleaser
       # Notes come from the committed, already-folded CHANGELOG.md (the
-      # `just release` commit): git-cliff's --latest here would be scoped
+      # `just release cut` commit): git-cliff's --latest here would be scoped
       # since the last prerelease tag and miss the folded rc entries. The
       # file is written OUTSIDE the checkout, under the runner's temp
       # directory: `goreleaser release` validates the git state first and

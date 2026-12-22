@@ -14,16 +14,16 @@
 # request (the loop line's remote.pr_number filter — identical in all
 # five templates, see cliff.toml), and renders NOTHING (not even the
 # version header or link definition) when a release has no matching
-# commits — `just release` then leaves changelogs/CLI.md unwritten (and
+# commits — `just release cut` then leaves changelogs/CLI.md unwritten (and
 # removes a previously-written file that renders empty). Keep the five
 # parser blocks in cliff*.toml identical when labels change.
 #
 # Regenerate with:
 #   GITHUB_TOKEN=… git-cliff --config cliff-cli.toml -o changelogs/CLI.md
-# (the release flow runs this via `just release`, justfile release block)
+# (the release flow runs this via `just release cut`, justfile release block)
 
 [bump]
-# No tags exist yet — v0.0.0 is the base the first `just release` bumps from.
+# No tags exist yet — v0.0.0 is the base the first `just release cut` bumps from.
 initial_tag = "v0.0.0"
 
 [remote.github]
