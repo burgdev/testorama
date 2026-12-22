@@ -949,6 +949,17 @@ that renders empty SHALL be removed.
   group left empty (`cmd/devtool/cliff_template_test.go`,
   fix-micro-2026-12-15-b)
 
+#### Scenario: The configs' comments name the cut as the recipe takes it
+- **WHEN** a reader reads a comment in any of the five git-cliff configs
+  (`.cliff/cliff.toml`, `cliff-api.toml`, `cliff-cli.toml`,
+  `cliff-plugin.toml`, `cliff-web.toml`)
+- **THEN** every comment that means the version cut names it as
+  `just release cut` (the cut is the only recipe that runs these configs)
+  and none names it as the bare `just release`, the Tier-3 battery; "just
+  release notes", the adverb, stays as it is; each config parsed as TOML
+  is the data it was before (comments alone move); a comment set back to
+  the bare form fails the grep
+
 ### Requirement: Tag-triggered release automation
 A pushed tag matching a strict `vX.Y.Z` shape SHALL produce a GitHub Release with git-cliff notes, goreleaser binaries
 for linux/darwin/windows (amd64+arm64 where applicable) with checksums, a
@@ -1053,6 +1064,19 @@ failed job is the remedy for a failed deploy.
   before uploading its own, waits until the run lists the new artifact
   and no other `github-pages` artifact (at most five minutes), and
   deploys it
+
+#### Scenario: The workflow's comments name the cut as the recipe takes it
+- **WHEN** a reader reads the release workflow's header, its tag-guard
+  comment or the publish job's release-notes comment
+- **THEN** each names the version cut as `just release cut` and none names
+  it as the bare `just release`: the header says the workflow is triggered
+  by the push of a tag `just release cut` made (the cut tags and never
+  pushes), the tag-guard comment names the mirror of the two tag shapes
+  as the configs' `tag_pattern` and `just release cut`, and the
+  release-notes comment names the folded `CHANGELOG.md` as the
+  `just release cut` commit; the workflow parsed as YAML is the document
+  it was before (comments alone move); a comment set back to the bare
+  form fails the grep, a directive changed fails the comparison
 
 ### Requirement: The docs build is serialized across lanes
 
