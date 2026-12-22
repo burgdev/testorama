@@ -7,17 +7,21 @@ the lane's record (A4, A9). Code is cited by symbol.
 ## 1. The wiring (`internal/commands/run.go`)
 
 - [ ] 1.1 Wire the child's stdout and stderr per stream: the parent's
-  own stream when `cliTTY` says terminal; `newTailWriter` over a pipe
-  otherwise (today's path). `child.Stdin` and `child.Env` stay as they
+  own stream when it is a terminal (`cliTTY` and a terminal ioctl
+  answered: never `/dev/null`); `newTailWriter` over a pipe otherwise
+  (today's path). `child.Stdin` and `child.Env` stay as they
   are. Replace the comment that calls the passthrough "byte-identical"
   with the per-stream law.
 - [ ] 1.2 Keep `captureRunFailure`'s shape: a stream wired directly holds
   no tail (`tailWriter.tail` is nil for it), so its global is omitted.
 - [ ] 1.3 The pty pin and the colour pin (cli, "The wrapped command keeps
   its terminal"): `testo run -- sh -c 'test -t 1 && test -t 2'` on a pty
-  exits 0; under pipes it propagates 1; a stand-in's `\x1b[31m` bytes
-  reach the pane unchanged. RED RUN: the pipe left in place on a
-  terminal (revert 1.1 for stdout) reds both.
+  (4.1's opener, built first) exits 0; under pipes it propagates 1; with
+  the wrapper's stdout on `/dev/null` `test -t 1` fails as under a pipe
+  and the stream keeps the tail tee; a stand-in's `\x1b[31m` bytes reach
+  the pane unchanged. RED RUN: the pipe left in place on a terminal
+  (revert 1.1 for stdout) reds both, and the wiring on `cliTTY` alone
+  reds the `/dev/null` pin.
 
 ## 2. The flag (`internal/commands/run.go`)
 
@@ -35,22 +39,23 @@ the lane's record (A4, A9). Code is cited by symbol.
 
 ## 3. The renderer (`internal/commands/runstatus.go`)
 
-- [ ] 3.1 The footer lane: arm (one write: DECSC, DECSTBM 1..H-1, CUP
-  row H, EL 2, the waiting frame `↷ waiting for results`, DECRC) before
-  `child.Start`; repaint on `batch` and `tus.done` through the existing
-  throttle (`uploadFrameEvery`, identical frames skipped); the frame
-  fitted to the width by `cli.ProgressBar`'s rule (lift `fitLocked`'s
-  law into a shared helper or copy it with its comment).
+- [ ] 3.1 The footer lane: arm (one write: IND, DECSC, DECSTBM 1..H-1,
+  CUP row H, EL 2, the waiting frame `↷ waiting for results`, DECRC,
+  CUU) before `child.Start`; repaint on `batch` and `tus.done` through
+  the existing throttle (`uploadFrameEvery`, identical frames skipped);
+  the frame fitted to the width by `cli.ProgressBar`'s rule (lift
+  `fitLocked`'s law into a shared helper or copy it with its comment).
 - [ ] 3.2 The lift (DECSC, DECSTBM reset, CUP the frame's row, EL 2,
   DECRC), idempotent: at `finish` before the summary, and deferred so
   every return path after the child's start lifts before any error line;
   the footer stays armed through the tail flush.
 - [ ] 3.3 The resize: `signal.Notify` on `SIGWINCH` while armed; re-read
-  the size; lift with the old height, re-arm with the new when D2 still
-  says footer.
-- [ ] 3.4 The size: extend `internal/cli`'s size query
-  (`progressbar_unix.go` and its `_other.go` twin) to return rows and
-  columns; unknown on Windows by construction.
+  the size; lift with the old height, re-arm (3.1's write) with the new
+  when D2 still says footer.
+- [ ] 3.4 The size: add a size query beside `terminalWidth`
+  (`progressbar_unix.go` and its `_other.go` twin) that returns rows and
+  columns (`terminalWidth`, its caller `NewProgressBar` and its test stay
+  untouched: outside the zone); unknown on Windows by construction.
 - [ ] 3.5 Narration during the run on a terminal: a line that would print
   while the child runs takes the footer row (the latest replaces the
   frame) under the footer, is held under silence, and is printed as an
@@ -74,8 +79,9 @@ the lane's record (A4, A9). Code is cited by symbol.
   failure to open is an error, never a skip.
 - [ ] 4.2 The screen model: rows, cursor, scroll region, saved cursor;
   printables with the last-column rule, CR, LF (scrolling the region on
-  its last row), BS, SGR (recorded), CUP, CUB, CUF, EL, DECSTBM (homing
-  the cursor), DECSC/DECRC; any other sequence fails the test naming it.
+  its last row), BS, SGR (recorded), CUP, CUB, CUF, CUU, EL, IND,
+  DECSTBM (homing the cursor), DECSC/DECRC; any other sequence fails the
+  test naming it.
 - [ ] 4.3 The stand-in command `scripts/run-terminal-standin.py`:
   pytest's classic output, colour only when its stdout is a terminal, a
   start and an end sentinel line, a `*-result.json` every few lines.
@@ -88,11 +94,12 @@ the lane's record (A4, A9). Code is cited by symbol.
   waiting words before the first batch, the held lines' order.
 - [ ] 5.2 The e2e pty cells (the real binary, the real server, the pane
   83 by 24): the footer default; no carriage-return frame in the stream;
-  the modelled screen (row H alone, the rows above the command's bytes);
-  silence by flag and by env; the narration line's places; the fresh
-  row; every fallback of D2 (dumb, unset, short, unknown, CI with and
-  without `on`, a pipe with `on`); the resize; SIGINT and SIGTERM
-  restoration; stdout untouched.
+  the modelled screen (row H alone, the rows above the command's bytes)
+  in both stages, the cursor on the first row and on the last row when
+  the wrapper starts; silence by flag and by env; the narration line's
+  places; the fresh row; every fallback of D2 (dumb, unset, short,
+  unknown, CI with and without `on`, a pipe with `on`); the resize;
+  SIGINT and SIGTERM restoration; stdout untouched.
 - [ ] 5.3 The pipe golden: before touching `run.go`, capture the
   wrapper's whole stderr and stdout for the stand-in under pipes with
   `--format text` and the e2e seed flags at the BASE commit into
@@ -105,7 +112,8 @@ the lane's record (A4, A9). Code is cited by symbol.
 - [ ] 5.5 The mutants, each planted, run red, restored byte for byte,
   recorded: the pipe left in place on a terminal (1.3); the
   carriage-return renderer left for `run`; the footer written outside
-  the last row (the row addressing dropped, and off by one); the
+  the last row (the row addressing dropped, and off by one); the arm
+  without its index and cursor-up (the bottom-row stage reds it); the
   restoration on the happy path alone; a held line printed mid-run; the
   height read once; the fallback check dropped (CI, then `dumb`); the
   model with the row addressing removed (test-strategy's own red run).
@@ -115,11 +123,13 @@ the lane's record (A4, A9). Code is cited by symbol.
 - [ ] 6.1 The section on wrapping a command that prints its own
   progress (docs, "The CLI page documents a wrapped command's terminal"):
   the terminal and the colour, the piped stream, the footer and every
-  fallback, `--progress` and `TESTORAMA_PROGRESS`, `-q` and `-v`, the
+  fallback (Windows included, R7), `--progress` and `TESTORAMA_PROGRESS`
+  (`on`'s difference from `watch` and `upload` named), `-q` and `-v`, the
   capture under each wiring, the command with a screen of its own, the
-  reset after a killed wrapper. Amend the `testo run` bullet list and
-  the "Upload progress on a terminal" section's first sentence so `run`
-  is named beside `watch` and `upload`.
+  reset after a killed wrapper (`printf '\0337\033[r\0338'` as `design.md`'s
+  Risks states it; `reset` for a clean screen). Amend the `testo run`
+  bullet list and the "Upload progress on a terminal" section's first
+  sentence so `run` is named beside `watch` and `upload`.
 - [ ] 6.2 The capture sentence under "Run-level globals" narrows to the
   terminal case.
 - [ ] 6.3 `just docs cli` regenerates the reference with the flag; the
@@ -129,12 +139,17 @@ the lane's record (A4, A9). Code is cited by symbol.
 
 - [ ] 7.1 The recipe of `design.md` D9: `before|after <clone> <port>`;
   the log's first line the commit; the build under the compile slot; the
-  scratch server by recorded pid, stopped on every path; the session's
-  raw bytes with every escape shown; the tmux replay captured mid-run
-  and at the end; the manifest with the sha256 of every file.
+  scratch server by recorded pid, stopped on every path; the live
+  client inside a detached tmux pane of 83 by 24 (a real pty of that
+  size), its raw bytes teed by `tmux pipe-pane -O` and shown with every
+  escape; `capture-pane` mid-run and at the end; the manifest with the
+  sha256 of every file.
 - [ ] 7.2 Shoot both sides: before at the base on `main` (a clone), after
-  at the tip; name both logs and the manifest in the handoff; a
-  real-terminal screenshot pair where a terminal can be had.
+  at the tip, each in the two stages of D9 (the cursor on the first row;
+  on the last row, the pane filled first); name both logs and the
+  manifest in the handoff; a real-terminal screenshot pair where a
+  terminal can be had; look there for the pending-wrap edge (`design.md`,
+  Risks) and name in the handoff what the shots show.
 
 ## 8. The gates (in the lane's box)
 

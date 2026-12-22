@@ -9,12 +9,15 @@ command keeps the terminal it is given (its colour stays; a piped stream
 stays a pipe and that stream's colour is the command's own call); that
 the upload status is a fixed footer row on an interactive terminal and
 that nothing prints elsewhere while the command runs; the `--progress`
-flag and `TESTORAMA_PROGRESS`; every environment where the footer falls
-back to nothing; that `-q` drops the start lines and `-v` interleaves
-its per-batch lines; that on a terminal the failed run's capture is the
-exit-code error alone while pipes and CI keep the output tails; that a
-command with a screen of its own runs with `--progress off`; and the
-one-line reset for a terminal whose wrapper was killed.
+flag and `TESTORAMA_PROGRESS`, and that on `run` `on` forces past the CI
+check alone and never onto a pipe (unlike `watch` and `upload`, whose
+`on` forces past the terminal checks); every environment where the
+footer falls back to nothing; that `-q` drops the start lines and `-v`
+interleaves its per-batch lines; that on a terminal the failed run's
+capture is the exit-code error alone while pipes and CI keep the output
+tails; that a command with a screen of its own runs with
+`--progress off`; and the one-line reset for a terminal whose wrapper
+was killed.
 The generated CLI reference SHALL carry the flag from the binary's own
 help (the drift gate of "Generated reference pages carry drift gates").
 

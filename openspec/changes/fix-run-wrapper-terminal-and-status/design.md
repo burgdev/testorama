@@ -132,11 +132,26 @@ jump forward and back) and a stand-in status writer on one terminal.
   percentages; in the product's order (the command ends, then the lift and
   the end lines) the four command rows stood intact, the summary and the
   contract followed, the region was the full screen again.
+- The arm from the BOTTOM row (the round-1 review's finding, re-verified
+  in this lane's harness: `repro/repro-arm.sh`, `repro/arm/`, the log
+  `arm/arm-probe.log`): with the screen full and the cursor on row 24
+  when the wrapper starts, the arm as first written (no index, no
+  cursor-up) wrote every command line over the footer and scrolled
+  nothing (row 24 ended as the command's fourth line; the first three
+  were nowhere); the arm of D3 (IND, then DECSC, DECSTBM, CUP, EL 2, the
+  frame, DECRC, CUU) kept the start lines whole on rows 15 to 18, the
+  command's lines in order from row 19 and the frame alone on row 24,
+  and from a mid-screen start it opened the command right after the
+  start lines (no row wasted). The same probe showed IND keeping the
+  column where a line feed under ONLCR resets it (the re-arm on
+  SIGWINCH), and the reset of Risks keeping the cursor where the bare
+  `\033[r` homes it.
 
 ## Goals / non-goals
 
 - Goals: the command's colour stays on a terminal; testo's narration never
-  lands in a row the command writes; the footer on an interactive terminal,
+  lands in a row the command writes at the default level (`-v`'s per-batch
+  lines are a non-goal, below); the footer on an interactive terminal,
   nothing elsewhere (the owner's ruling); silence on a terminal by a flag;
   the pipe and CI modes byte-identical to today; the JSON lane unchanged.
 - Non-goals: a pseudo-terminal for the command (below); the footer on
@@ -153,15 +168,20 @@ stream through a pipe, exactly as today (`tailWriter.tail` then holds the
 tail; an inherited stream holds none, so `captureRunFailure` posts no
 global for it). Stdin is inherited as today. `cliTTY` is the package's
 char-device law (it counts `/dev/null` as a terminal, pinned by
-`TestUploadStatusCliTTYGate`): for the wiring a false positive is harmless
-(the command writes to the device it was given) and a false negative is
-impossible (every terminal is a character device).
+`TestUploadStatusCliTTYGate`), so it is NOT enough for the wiring: on
+`cliTTY` alone a redirect to `/dev/null` (`> /dev/null`, `2> /dev/null`;
+`NUL` on Windows, also a character device) would hand the child the null
+device directly and drop the tail today's tee keeps for the failed run's
+row, against this delta's own law that a file keeps today's wiring. The
+wiring's terminal test is `cliTTY` AND a terminal (`TCGETS`/`TIOCGWINSZ`
+answered: stdlib only, the shape of `terminalWidth`; `/dev/null` answers
+neither); a false negative is impossible (every terminal answers).
 
 Weighed:
 
 | Option | Colour | Tails on a terminal | Cost |
 |---|---|---|---|
-| A a pseudo-terminal | kept | kept | raw mode on the parent's terminal, restored on every path; Ctrl-C and Ctrl-Z forwarded by the wrapper; the size forwarded on SIGWINCH; a dependency (`creack/pty`, in `go.sum` only) or a per-OS pty of our own; Windows stays on pipes; one saved-cursor slot and the alt-screen to arbitrate |
+| A a pseudo-terminal | kept | kept | raw mode on the parent's terminal, restored on every path; Ctrl-C and Ctrl-Z forwarded by the wrapper; the size forwarded on SIGWINCH; a dependency (`creack/pty`, in `go.sum` only) or a per-OS pty of our own; Windows stays on pipes; one saved-cursor slot and the alt-screen to arbitrate; one pty merges stdout and stderr (two ptys reorder the lines); ONLCR puts `\r\n` into the captured tails |
 | B the terminal itself | kept | LOST on a terminal | the `storage` law narrows by the terminal case (D7) |
 | C a pipe | gone | kept | today's defect |
 | D colour forced by the environment | some tools | kept | not universal, rewrites the child's env against the standing law, colours pipes |
@@ -187,11 +207,23 @@ command runs: auto (a fixed footer row on an interactive terminal, not CI — pi
 
 ### D3 The footer's protocol (R4)
 
-- ARM, before the child starts, in ONE write: save cursor (DECSC), set the
-  scroll region to rows 1 to H-1 (DECSTBM; it homes the cursor), address
-  row H (CUP), erase it (EL 2), write the waiting frame, restore the
-  cursor (DECRC). The waiting frame, its exact words: `↷ waiting for
-  results`.
+- ARM, before the child starts, in ONE write: index (IND, `ESC D`: at the
+  bottom of a full screen it scrolls the start lines up one row,
+  mid-screen it moves the cursor down one blank row, and it never touches
+  the column, unlike a line feed under ONLCR), save cursor (DECSC), set
+  the scroll region to rows 1 to H-1 (DECSTBM; it homes the cursor),
+  address row H (CUP), erase it (EL 2), write the waiting frame, restore
+  the cursor (DECRC), cursor up one row (CUU): the command's output opens
+  on the blank row above the footer, INSIDE the region, whether the
+  cursor stood mid-screen or on the bottom row when the wrapper started
+  (a used terminal: the prompt at the bottom, the start lines just
+  scrolled). Without the index and the cursor-up a command that starts on
+  the bottom row writes every line over the footer and never scrolls (an
+  index below the region at the screen's bottom neither scrolls nor
+  moves): verified in this review in tmux next-3.6, 83 by 24, the arm as
+  first written against the arm above
+  (`/home/tobias/.tmp-ci/spec-review-run-wrapper-logs/probe-arm.sh`).
+  The waiting frame, its exact words: `↷ waiting for results`.
 - REPAINT when a batch or a tus file lands (never on a clock; identical
   frames skipped; at most one per `uploadFrameEvery`, today's throttle):
   save cursor, address row H, erase it, write `frame(false)`, restore.
@@ -205,8 +237,9 @@ command runs: auto (a fixed footer row on an interactive terminal, not CI — pi
   region (DECSTBM with no arguments), address the row the frame was last
   written to, erase it, restore the cursor. The lift is idempotent.
 - SIGWINCH: the size is read again; the footer is lifted with the height
-  it was armed with and armed again with the new one when D2 still says
-  footer; nothing else is cleared on a resize.
+  it was armed with and armed again (the same write: IND, DECSC, DECSTBM
+  1..H-1, CUP H, EL 2, frame, DECRC, CUU) with the new one when D2 still
+  says footer; nothing else is cleared on a resize.
 - Never: the cursor hidden, the termios touched, the alternate screen,
   a byte on stdout. The terminal state the footer owns is the scroll
   region and the one saved-cursor slot (left holding the command's last
@@ -258,8 +291,8 @@ error; a pipe, a file or CI keeps both.
 - The screen model keeps rows, the cursor, the scroll region and the
   saved cursor; it interprets printables with the last-column rule, CR,
   LF (scrolling the region on its last row), BS, SGR (recorded, not
-  rendered), CUP, CUB, CUF, EL, DECSTBM (homing the cursor) and
-  DECSC/DECRC; any other sequence FAILS the test naming it.
+  rendered), CUP, CUB, CUF, EL, IND, CUU, DECSTBM (homing the cursor)
+  and DECSC/DECRC; any other sequence FAILS the test naming it.
 - The stand-in command, `scripts/run-terminal-standin.py`: pytest's
   classic output, colour when its stdout is a terminal, a sentinel line
   at its start and its end, a `*-result.json` written every few lines so
@@ -271,21 +304,35 @@ error; a pipe, a file or CI keeps both.
 opens with the commit; the thin client is built in the clone under the
 compile slot; a scratch server serves (sqlite under the logs dir, auth
 none, `setsid nohup … < /dev/null &`, the pid recorded, the wait ending
-on `/healthz`); the client wraps the stand-in on an 83 by 24 pty with
-the upload flags the e2e seeds use; the session's raw bytes are kept and
-rendered with every escape shown; a detached tmux pane of the same size
-replays the session and is captured mid-run and at the end; the server
-stops by its pid. The manifest names the side, the commit, the files and
-each sha256. The before side is a clone at the base on `main`; the after,
-the reviewed tip. A real-terminal screenshot pair (mid-run and end) is
-shot by the reviewer where a terminal can be had and named in the
-manifest.
+on `/healthz`); the client runs INSIDE a detached tmux pane of 83 by 24
+(a real pty of that size, the lane's repro's shape), wrapping the
+stand-in with the upload flags the e2e seeds use; `tmux pipe-pane -O`
+tees the pane's raw bytes to a file, kept and rendered with every escape
+shown; `capture-pane` shoots the screen mid-run and at the end, paced by
+the live run (a byte replay into a pane cannot be paced for a mid-run
+shot); each side is shot in two stages, the cursor on the first row (a
+fresh pane) and on the last row (the pane filled first: a used terminal;
+D3's arm from the bottom row); the server stops by its pid. The manifest
+names the side, the commit, the files and each sha256. The before side is
+a clone at the base on `main`; the after, the reviewed tip. A
+real-terminal screenshot pair (mid-run and end) is shot by the reviewer
+where a terminal can be had and named in the manifest.
 
 ## Risks
 
 - A wrapper killed with SIGKILL leaves the region set (the last row
   frozen). Unavoidable for any scroll-region renderer; the docs name the
-  reset (`printf '\033[r'`).
+  reset: `printf '\0337\033[r\0338'` (the cursor saved, the region reset,
+  the cursor restored: the next prompt opens where the reader stands; the
+  bare `\033[r` also homes the cursor to the top row, DECSTBM's own
+  effect, verified in this lane's tmux), and `reset` where a clean screen
+  is wanted.
+- The pending-wrap edge: a repaint landing between a command's
+  last-column write and its wrap loses the wrap (DECRC clears the
+  pending-wrap flag in xterm-class terminals): one column, rare (pytest
+  keeps its percentage one column short of the edge in the owner's
+  transcript); the pair looks for it (D9) and the handoff names what it
+  saw.
 - A command that drives the screen (the alternate screen, absolute
   addressing) fights the footer: outside the contract, the docs say so
   and name `--progress off`. Test runners in their run mode print

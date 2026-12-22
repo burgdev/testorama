@@ -5,12 +5,13 @@
 ### Requirement: The wrapped command keeps its terminal
 `testo run` SHALL wire each output stream of the wrapped command to the
 wrapper's own same stream whenever that stream is a terminal (`cliTTY`
-on the wrapper's stdout, `cliTTY` on its stderr): the command's stdout
-and stderr are then the terminal itself, so the command sees a terminal
-and keeps whatever its own policy draws on one (colour included), and
-the wrapper holds no copy of those bytes. A stream that is not a
-terminal (a pipe, a file, a CI runner) SHALL keep the wiring it has
-today: a pipe through `newTailWriter`, teed byte for byte to the
+and a terminal ioctl answered, on the wrapper's stdout and on its
+stderr: `/dev/null` is a character device but not a terminal): the
+command's stdout and stderr are then the terminal itself, so the command
+sees a terminal and keeps whatever its own policy draws on one (colour
+included), and the wrapper holds no copy of those bytes. A stream that
+is not a terminal (a pipe, a file, a CI runner) SHALL keep the wiring it
+has today: a pipe through `newTailWriter`, teed byte for byte to the
 wrapper's stream and keeping the last `runCaptureTail` bytes. The
 wrapped command's stdin and environment SHALL be inherited untouched, as
 before. A terminal stream SHALL never be replaced by a pipe.
@@ -21,8 +22,12 @@ before. A terminal stream SHALL never be replaced by a pipe.
 - **THEN** the wrapped command exits 0 and the wrapper exits 0; and when
   the same invocation's stdout and stderr are pipes, `test -t 1` fails,
   the wrapper propagates the command's exit code 1, and the command's
-  bytes reach the pipe through the tail tee as before. The pipe left in
-  place on a terminal reds the first half (the mutant)
+  bytes reach the pipe through the tail tee as before. And when the
+  wrapper's stdout is redirected to `/dev/null` with the same command,
+  `test -t 1` fails as under a pipe, the stream keeps the tail tee and
+  the failed run's row carries the stdout tail (the wiring on `cliTTY`
+  alone reds it). The pipe left in place on a terminal reds the first
+  half (the mutant)
 
 #### Scenario: The colour reaches the terminal byte-identical
 - **WHEN** the wrapped command writes `\x1b[31m`, a word and `\x1b[0m`
@@ -42,9 +47,10 @@ before. A terminal stream SHALL never be replaced by a pipe.
 - **THEN** the run carries the exit-code error global always, a stdout
   global only when the command's stdout was wired through the wrapper,
   and a stderr global only likewise (`captureRunFailure` over
-  `tailWriter.tail`): on an interactive terminal the failed run's row
-  carries the error alone, on a pipe or a file both tails (storage,
-  "Globals surfaces")
+  `tailWriter.tail`): a terminal on both streams leaves the failed run's
+  row the error alone, a pipe or a file on both keeps both tails, a
+  mixed wiring keeps the piped stream's tail (storage, "Globals
+  surfaces")
 
 ### Requirement: The run status shares the terminal as a footer
 `testo run` SHALL draw its upload status as a FIXED FOOTER ROW on the
@@ -59,14 +65,18 @@ one-line carriage-return redraw SHALL NOT be used by `run`; it stays
 with `watch` and `upload`, which own their row.
 The footer SHALL be a scroll region of rows 1 to H-1 with the frame
 addressed to row H between a saved and a restored cursor, written in
-one write; it SHALL change only when a batch or a tus file lands (no
-clock, no animation; identical frames skipped; at most one repaint per
-`uploadFrameEvery`); it SHALL carry the waiting words `↷ waiting for
-results` from the command's start until the first batch; it SHALL be
-fitted to the terminal's width by the progress bar's own rule; it SHALL
-follow a resize; and it SHALL be lifted (the region reset, the frame row
-erased) at the finish and on every other exit path. The footer SHALL
-never hide the cursor, alter the terminal's modes, enter the alternate
+one write; the arm SHALL open with an index (IND) and close with a
+cursor-up (CUU), so the command's output always opens on a blank row
+inside the region, whatever row the cursor stood on when the wrapper
+started (the bottom row of a full screen included); it SHALL change
+only when a batch or a tus file lands (no clock, no animation;
+identical frames skipped; at most one repaint per `uploadFrameEvery`);
+it SHALL carry the waiting words `↷ waiting for results` from the
+command's start until the first batch; it SHALL be fitted to the
+terminal's width by the progress bar's own rule; it SHALL follow a
+resize; and it SHALL be lifted (the region reset, the frame row erased)
+at the finish and on every other exit path. The footer SHALL never
+hide the cursor, alter the terminal's modes, enter the alternate
 screen, or write to stdout.
 Narration the run produces while the command runs (warnings, errors,
 journal notices, the signal notice, discovery lines) SHALL NOT land in
@@ -80,8 +90,8 @@ parsed by `cli.ParseProgressMode`): `auto` is the law above; `off`
 prints nothing while the command runs on any stream, keeping the start
 lines, the summary and the exit contract; `on` draws the footer under
 CI too and never on a non-terminal. `-q` draws no footer and drops the
-start lines as before; `-v` and above keep the per-batch lines;
-`--format json` carries no footer.
+start lines as before; `-v` and above keep the per-batch lines and
+print every line at once, as today; `--format json` carries no footer.
 
 #### Scenario: The footer on an interactive terminal (the default)
 - **WHEN** `testo run` wraps a command on an interactive terminal at the
@@ -91,21 +101,27 @@ start lines as before; `-v` and above keep the per-batch lines;
 
 #### Scenario: No frame lands on a row the command wrote
 - **WHEN** the pane's byte stream is read
-- **THEN** every frame write is one write that opens with a cursor save
-  and addresses row H before its text, and the stream carries no
-  carriage-return frame (`\r` followed by the frame) from the wrapper;
+- **THEN** every frame write after the arm is one write that opens with
+  a cursor save and addresses row H before its text, (the arm itself
+  opens with an index, then the cursor save, and closes with a
+  cursor-up); and the stream carries no carriage-return frame (`\r`
+  followed by the frame) from the wrapper;
   with the carriage-return renderer left in place for `run` the pin
   reds (the transcript's rows: a frame at column 0 followed by the
   command's characters and its percentage)
 
 #### Scenario: The last row carries the status, the rows above the command's lines
 - **WHEN** a stand-in command prints partial lines slowly while batches
-  land, and the pane's byte stream is read into a screen model
+  land, and the pane's byte stream is read into a screen model, in two
+  stages: the cursor on the first row when the wrapper starts, and the
+  cursor on the LAST row (a full screen above it: a used terminal)
 - **THEN** the frame text stands on row H alone, every row above holds
   only the command's bytes in their order (a partial line continues
   after a frame lands), and the model meets no sequence it cannot
   interpret; a footer written outside the last row (the row addressing
-  dropped, or off by one) reds it
+  dropped, or off by one) reds it; the arm without its index and
+  cursor-up reds the second stage (every command line lands on the
+  footer row and nothing scrolls)
 
 #### Scenario: Nothing off a terminal
 - **WHEN** the wrapper's stderr is a pipe or a file, or the process runs
@@ -194,7 +210,7 @@ ours).
 
 - **WHEN** `testorama run -q -- <cmd>` runs in text mode
 - **THEN** narration is silent except warnings, errors and the finish +
-  exit contract lines, no status footer is drawn and nothing prints
+  exit contract lines, no status footer is drawn and no status line prints
   while the wrapped command runs, and the wrapped command's exit code
   still propagates
 

@@ -1,6 +1,6 @@
 # Proposal: fix-run-wrapper-terminal-and-status
 
-<change type="fix" scope="internal/commands/run.go, internal/commands/runstatus.go, internal/commands/runstatus_test.go, internal/cli/progressbar_unix.go, internal/cli/progressbar_other.go, internal/testutil/term/, cmd/testorama/testo_terminal_e2e_test.go, cmd/testorama/testdata/, scripts/run-terminal-pair.sh, scripts/run-terminal-standin.py, docs-site/docs/send-results/cli.md">THE OWNER's report of Dec 22 on `testo-client run` around a pytest command: "Color is gone." and the upload status garbles the command's output; the owner's ruling of the same day sets the default: "Footer only in an interactive terminal, otherwise no output ..". A wrapped command that talks to a terminal gets the terminal itself (its colour stays); `run`'s status is a FIXED FOOTER ROW on an interactive terminal and NOTHING elsewhere; the one-line `\r` redraw, which assumed the renderer owned the row, is retired for `run` (it stays for `watch` and `upload`, where the CLI does own the row). Deltas: `cli` (two ADDED requirements, one MODIFIED), `storage` (one MODIFIED: the failure capture's narrowing on a terminal), `docs` (one ADDED), `test-strategy` (one ADDED: a terminal pin reads a modelled screen).</change>
+<change type="fix" scope="internal/commands/run.go, internal/commands/runstatus.go, internal/commands/runstatus_test.go, internal/cli/progressbar_unix.go, internal/cli/progressbar_other.go, internal/testutil/term/, cmd/testorama/testo_terminal_e2e_test.go, cmd/testorama/testdata/, scripts/run-terminal-pair.sh, scripts/run-terminal-standin.py, docs-site/docs/send-results/cli.md, docs-site/docs/reference/cli.md">THE OWNER's report of Dec 22 on `testo-client run` around a pytest command: "Color is gone." and the upload status garbles the command's output; the owner's ruling of the same day sets the default: "Footer only in an interactive terminal, otherwise no output ..". A wrapped command that talks to a terminal gets the terminal itself (its colour stays); `run`'s status is a FIXED FOOTER ROW on an interactive terminal and NOTHING elsewhere; the one-line `\r` redraw, which assumed the renderer owned the row, is retired for `run` (it stays for `watch` and `upload`, where the CLI does own the row). Deltas: `cli` (two ADDED requirements, one MODIFIED), `storage` (one MODIFIED: the failure capture's narrowing on a terminal), `docs` (one ADDED), `test-strategy` (one ADDED: a terminal pin reads a modelled screen).</change>
 
 Changelog-ready title: **Keep the wrapped command's terminal and draw run's status as a footer row**
 
@@ -85,10 +85,11 @@ line for line.
 - **A flag for silence on a terminal**: `run` accepts `--progress
   auto|on|off` (the grammar `watch` and `upload` already carry; env
   `TESTORAMA_PROGRESS`); `off` is the owner's "option for no output" (R3).
-- **The failure capture narrows on a terminal** (`captureRunFailure`): the
-  run's stdout/stderr tail globals exist where the output flows through the
-  wrapper (pipes, files, CI); on an interactive terminal the failed run's
-  row carries the exit-code error alone (R8; a MODIFIED delta on
+- **The failure capture narrows per stream** (`captureRunFailure`): the
+  run's stdout and stderr tail globals exist where that stream flows
+  through the wrapper (a pipe, a file, CI without a pty); a stream that is
+  the terminal itself carries none, and a terminal on both leaves the
+  failed run's row the exit-code error alone (R8; a MODIFIED delta on
   `storage`'s "Globals surfaces").
 - **The docs**: `docs-site/docs/send-results/cli.md` gains the section on
   wrapping a command that prints its own progress (the terminal, the
@@ -164,10 +165,12 @@ line for line.
    cursor addressing) is outside the footer's contract: the docs say so
    and name the switch. A wrapper killed with SIGKILL leaves the region
    set: the docs name the one-line reset.
-8. **R8 The capture.** The `storage` law narrows by exactly the terminal
-   case; CI and pipes are unchanged. A pseudo-terminal is the only
-   mechanism that keeps both the colour and the tails on a terminal; it is
-   weighed in `design.md` and named as a change of its own.
+8. **R8 The capture.** The `storage` law narrows by exactly the streams
+   wired directly (a terminal on a stream drops that stream's tail
+   global; a mixed wiring keeps the piped stream's); CI and pipes are
+   unchanged. A pseudo-terminal is the only mechanism that keeps both
+   the colour and the tails on a terminal; it is weighed in `design.md`
+   and named as a change of its own.
 9. **R9 `-v` unchanged.** A verbose reader asked for testo's narration;
    its per-batch lines print as today.
 10. **R10 "Top left" declined; the `\r` redraw retired for `run` only.**
@@ -200,14 +203,18 @@ line for line.
 
 `internal/commands/run.go`, `internal/commands/runstatus.go`,
 `internal/commands/runstatus_test.go`, `internal/cli/progressbar_unix.go`
-and `progressbar_other.go` (the size query gains the row count),
+and `progressbar_other.go` (a size query beside `terminalWidth` returns
+rows and columns; `terminalWidth` and its caller stay untouched),
 `internal/testutil/term/` (new: the pty helper and the screen model),
 `cmd/testorama/testo_terminal_e2e_test.go` (new) and its golden under
 `cmd/testorama/testdata/`, `scripts/run-terminal-pair.sh` and
 `scripts/run-terminal-standin.py` (new),
-`docs-site/docs/send-results/cli.md`, and this change's own directory.
-The CLI reference page is generated from the binary's help at the docs
-build; no hand edit.
+`docs-site/docs/send-results/cli.md`, `docs-site/docs/reference/cli.md`,
+and this change's own directory. The CLI reference page
+`docs-site/docs/reference/cli.md` is generated from the binary's help
+(`just docs cli`); the change regenerates it (the drift gate of
+`cmd/gendocs-cli`'s `docs_mdx_test.go` fails otherwise), never hand edits
+it, and it is in the zone.
 
 ## Impact
 
