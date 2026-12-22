@@ -32,7 +32,7 @@ Beside the ladder sit the batteries and the lane's own runs:
 | --- | --- | --- | --- |
 | `just test-saturated` | Tier 1 under the rig: one busy loop per core for the whole run (`justfile:323`) | Tier 1's; only the per-package timeout is promised | the shared box only, by hand and when a change lands a load-class fix; takes no slot |
 | `just check committed-full` | the committed tree at HEAD: build, vet, lint (the guard and the plain run, the same `just lint`), the full race suite, the web gates, the token lint, the vocabulary gate, the layout gate, the quarantine gate, then the docs leg (`justfile:2193`) | the race suite's | the master's battery after every landing; its race suite takes a slot |
-| `just battery-docs [SHA]` | the docs leg: a local clone at the sha, offline installs, the whole docs build, then a drift check (`justfile:2133`) | three to four minutes | inside the committed-tree battery, and by hand after a landing that touches no Go |
+| `just battery-docs [SHA]` | the docs leg: a local clone at the sha, offline installs, the whole docs build, a drift check, then the include-freshness probe: a marker planted on a file a page embeds, a second build, and a red naming the page, the file and the marker when the second build kept the first's content | two cold docs builds (about 100 s each on a quiet box; 156 s and 111 s under a load of 4 to 5) plus the installs | inside the committed-tree battery, and by hand after a landing that touches no Go |
 | `just testf '<focus>' <pkg> [timeout]` | the focused run: one package's tests matching a pattern, at `-race` (`justfile:855`) | the third argument, default 20 m | the lane's inner loop; takes no slot |
 | `just check fast` | cached `go test` on the packages named, no forced race (`justfile:867`) | `go test`'s default | the lane's inner loop; honours `GOFLAGS` |
 
@@ -1015,8 +1015,8 @@ the token lint, the vocabulary gate, the layout gate and the quarantine gate, an
 last line is `committed tree OK`. The working tree is never used
 (lanes share it, and it holds their uncommitted files).
 
-The battery's docs leg is the last gate, `just battery-docs [SHA]`
-(`justfile:2133`), invoked by the battery outside its archive subshell
+The battery's docs leg is the last gate, `just battery-docs [SHA]`,
+invoked by the battery outside its archive subshell
 (an archive has no `.git`) with the same sha, and run by hand after a
 landing that touches no Go. It makes a `git clone --local` of the
 repository under `$TMPDIR`, checked out at the named sha (the default
@@ -1028,14 +1028,21 @@ never falls back to the network), runs the docs build whole with its
 generators, and then fails on any tracked-file drift in the clone
 (`git status --porcelain`), naming the file: the generators rewrite
 the reference pages, so a page the landing forgot to regenerate shows
-as drift. The clone is removed on every exit path. Its first and last
-lines, from a green run at a sha of this change's review (a scratch commit
-in a review's clone; the leg's wall time was 194 s
-under a load of 6 to 12):
+as drift. Then the include-freshness probe proves the build tells the
+truth of the files its pages include: the leg appends a marker to the
+image tag of the compose file the volume guide embeds, builds a second
+time under the same lock, and fails naming the page, the included file
+and the marker when the second build's page or search index kept the
+first build's content (a warm build lies that way, which is why the
+docs build is cold on every run; this cell is the proof it stays so).
+The clone is removed on every exit path. Its first and last
+lines, from a green run at a sha of fix-docs-build-stale-include's
+implementation (a throwaway commit of the lane's tree; the leg's wall
+time was 275 s under a load of 4 to 5, its two builds cold):
 
 ```text
-battery-docs: 856162a26ef083eecb2db1f8d0e66a4ca296ea2c (a local clone under /home/tobias/.tmp-ci/battery-docs.tZYV4j, removed on exit)
-battery-docs: green at 856162a26ef083eecb2db1f8d0e66a4ca296ea2c (the docs build 187 s, the leg 194 s; no clone left under /home/tobias/.tmp-ci)
+battery-docs: cd479e914167b1edf096735e9982e1c88e68638b (a local clone under /home/tobias/.tmp-ci/battery-docs.bLiGEx, removed on exit)
+battery-docs: green at cd479e914167b1edf096735e9982e1c88e68638b (the docs build 156 s, the include-freshness probe 111 s (a second build, 111 s of it), the leg 275 s; no clone left under /home/tobias/.tmp-ci)
 ```
 
 Why it exists: no pull request is open by the owner's choice and CI
@@ -1053,8 +1060,14 @@ emit now. The build takes an exclusive lock on
 `just docs build` included, since the lanes share the working tree
 and the build writes the same files. A second build waits and prints
 `docs build: waiting for the lock (holder <pid>; ...)`, then runs.
-No recipe removes the lock file. The whole build is three to four
-minutes; a cold clone adds the installs.
+No recipe removes the lock file. The build is cold on every clone and
+every run: the recipe runs the site's production build with the docs
+framework's persistent-cache switch, so the bundler's cache is neither
+read nor written (a page's snippet include is invisible to that cache,
+and a warm build showed an include as it was, not as the tree had it),
+and the whole build takes about 100 s on a quiet box, 187 s under a
+load of 6 to 12, plus the installs on a cold clone; the committed-tree
+battery's docs leg pays it twice.
 
 ## The nightly run, deferred
 

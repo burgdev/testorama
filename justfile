@@ -1198,6 +1198,26 @@ _docs-serve-prod port="3000":
 # the holder writes its pid into the lock file right after it takes it
 # and a waiter prints that pid. The wait ENDS ON A FACT (the lock is
 # ours; law L2): the clock bounds nothing.
+#
+# THE BUILD IS COLD ON EVERY RUN (openspec fix-docs-build-stale-include,
+# R1): the site's production build runs with the docs framework's own
+# persistent-cache switch, DOCUSAURUS_NO_PERSISTENT_CACHE=1, prefixed to
+# the one build line (a command prefix, no export: the generators, and no
+# child that outlives the recipe, never see it), so the bundler's cache
+# is neither read nor written, whatever directory an earlier build left
+# under docs-site/node_modules/.cache. WHY: a page's snippet include is
+# read by a plain file read inside the bundler (docs-site/remark/
+# snippets.mjs), and the bundler's persistent cache keys the compiled
+# page on its markdown alone, so a warm build showed an include as it
+# was, not as the tree had it (the change's design 2). The recipe removes
+# no directory: the two production packs an earlier build left are dead
+# weight (about 1 GB a clone) until a developer removes them by hand, and
+# `just docs serve` keeps its own pack under the same parent, outside the
+# cold law. The price is the cold compile on every run: about 80 s to
+# 100 s a build on this box against 27 s to 42 s warm (the readings of
+# 2026-12-22), paid twice by the committed-tree battery's docs leg
+# (battery-docs, whose second build is the proof the switch holds).
+# cmd/devtool's static pin reads the build line.
 [group('docs')]
 _docs-build:
     #!/usr/bin/env bash
@@ -1224,7 +1244,7 @@ _docs-build:
     just _docs-cli
     just _docs-screenshots-ensure
     node scripts/docs-versions-check.mjs
-    cd docs-site && pnpm run build
+    cd docs-site && DOCUSAURUS_NO_PERSISTENT_CACHE=1 pnpm run build
     node scripts/check-explorer-assets.mjs
 
 # (internal) pnpm install for the docs site (self-heals a fresh clone;
@@ -2558,15 +2578,35 @@ visual what="": _web-guard-modules _journey-serve
 # wrong reason); then `git status --porcelain` in the clone: the
 # generators rewrite the tracked reference pages, so a page the landing
 # forgot to regenerate shows as drift and the leg fails naming the file.
+#
+# THE PROBE (openspec fix-docs-build-stale-include, design R3): the leg
+# then proves its build tells the truth of the files its pages include.
+# AFTER the drift check (it comes first: the probe's edit is a tracked
+# change) `scripts/docs-include-freshness.mjs plant` appends a marker to
+# the image tag of the compose file the volume guide embeds, refusing
+# unless the FIRST build's page shows the tag as the tree has it (a
+# rotted pair, or a build that embeds nothing, is never a pass); the leg
+# builds a SECOND time under the same lock, like any build (between the
+# two builds a waiter may take the lock: it builds its own tree, and the
+# clone is private); `verify` reads the second build's page (its tags
+# stripped) and its search-index.json and reds naming the page, the
+# included file and the marker when either kept the first build's
+# content. On a tree whose `_docs-build` reuses an earlier build's cache
+# the second build is warm and lies, and the leg reds: that is the
+# change's mutant. The leg asserts nothing about a pack's presence under
+# the clone's node_modules/.cache (the behavioural pin alone is the bar:
+# a cache-aware include may one day bring the cache back on, correctly).
 # THE LEG HOLDS ITS CLONE (law L5, the final review's F2): a descriptor
 # on <clone>/.git/leg.lock, flocked for the leg's whole life, its pid
 # written into it, so the sweep below (_battery-docs-sweep) can tell a
 # DEAD leg's clone from a LIVE one's by a fact and not by the clock.
 # The clone is removed on every exit path (a trap: a gate leaves no state
-# behind). Cost: about three minutes on a quiet box (the advisor's
-# estimate); the leg prints its measured wall time.
+# behind). Cost: two cold docs builds (about 100 s each on a quiet box)
+# plus the offline installs; the leg prints its measured wall time, the
+# probe's apart.
 # Usage: just battery-docs [SHA] (default HEAD): the committed tree's
-# docs build in a local clone, dependencies offline, then the drift check.
+# docs build in a local clone, dependencies offline, the drift check, then
+# the include-freshness probe (a second build).
 #
 # THE SWEEP the leg opens with: a clone under $TMPDIR named
 # battery-docs.* is removed only when TWO facts agree, its age over two
@@ -2657,7 +2697,24 @@ battery-docs SHA="": _battery-docs-sweep
         git -C "$d" status --porcelain >&2
         exit 1
     fi
-    echo "battery-docs: green at $full (the docs build ${build_secs} s, the leg $((SECONDS - started)) s; no clone left under $TMPDIR)"
+    # THE INCLUDE-FRESHNESS PROBE (openspec fix-docs-build-stale-include,
+    # design R3): after the drift check, since the probe's edit is a
+    # tracked change. plant marks the include; the second build takes the
+    # lock like any build; verify reads the second build's page and index.
+    probe_started=$SECONDS
+    if ! node "$d/scripts/docs-include-freshness.mjs" plant "$d"; then
+        echo "battery-docs: red at $full: the include-freshness probe's plant step refused (its lines above name the pair: a rotted pair, or a first build that embeds nothing, is never a proof)" >&2
+        exit 1
+    fi
+    second_started=$SECONDS
+    (cd "$d" && just _docs-build)
+    second_secs=$((SECONDS - second_started))
+    if ! node "$d/scripts/docs-include-freshness.mjs" verify "$d"; then
+        echo "battery-docs: red at $full: the second docs build kept the first build's include (the docs build reused an earlier build's cache: _docs-build's DOCUSAURUS_NO_PERSISTENT_CACHE=1 is gone from the tree, or the docs framework stopped honouring it)" >&2
+        exit 1
+    fi
+    probe_secs=$((SECONDS - probe_started))
+    echo "battery-docs: green at $full (the docs build ${build_secs} s, the include-freshness probe ${probe_secs} s (a second build, ${second_secs} s of it), the leg $((SECONDS - started)) s; no clone left under $TMPDIR)"
 
 # The catchup battery (layer 2, standing commit gate): the FULL suite
 # against a clean `git archive` of HEAD — never the working tree (lanes

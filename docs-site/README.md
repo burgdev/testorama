@@ -7,6 +7,25 @@ links, and duplicate routes all throw; snippet/includes that miss their
 file or section fail the build). Never raw `npm`/`pnpm` inside lanes —
 the justfile recipes carry the conventions.
 
+The build is COLD on every run (openspec fix-docs-build-stale-include):
+`_docs-build` runs the site's production build with Docusaurus's own
+persistent-cache switch (`DOCUSAURUS_NO_PERSISTENT_CACHE=1` on its build
+line), so the bundler's cache is neither read nor written, whatever an
+earlier build left on disk. Why: a page's snippet include is read by a
+plain file read inside the bundler (`remark/snippets.mjs`), and the
+bundler's persistent cache keys a compiled page on its markdown alone,
+so a warm build showed an include as it was, not as the tree had it.
+The price is the cold compile each time: about 80 s to 100 s a build on
+this box, against 27 s to 42 s warm. The recipe removes no directory:
+the two production packs an earlier build left under
+`node_modules/.cache/webpack/` (`client-production-en` and
+`server-production-en`, about 1 GB a clone) are dead weight until you
+remove them by hand. `just docs serve` is outside the cold law: the
+preview server keeps its own pack (`client-development-en`) under the
+same parent. The proof that the switch holds is the committed-tree
+battery's docs leg, `just battery-docs`, which builds twice: its second
+build follows a change to a file a page embeds.
+
 ## Shape
 
 - **The handbook** — `docs/`, served at the site root `/` with NATIVE
