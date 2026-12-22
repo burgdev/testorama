@@ -1,0 +1,150 @@
+# Tasks: fix-run-wrapper-terminal-and-status
+
+The implementer's steps, in order (A7: one implementer; the master
+lands). Every task names its pin; the mutants' red runs are recorded in
+the lane's record (A4, A9). Code is cited by symbol.
+
+## 1. The wiring (`internal/commands/run.go`)
+
+- [ ] 1.1 Wire the child's stdout and stderr per stream: the parent's
+  own stream when `cliTTY` says terminal; `newTailWriter` over a pipe
+  otherwise (today's path). `child.Stdin` and `child.Env` stay as they
+  are. Replace the comment that calls the passthrough "byte-identical"
+  with the per-stream law.
+- [ ] 1.2 Keep `captureRunFailure`'s shape: a stream wired directly holds
+  no tail (`tailWriter.tail` is nil for it), so its global is omitted.
+- [ ] 1.3 The pty pin and the colour pin (cli, "The wrapped command keeps
+  its terminal"): `testo run -- sh -c 'test -t 1 && test -t 2'` on a pty
+  exits 0; under pipes it propagates 1; a stand-in's `\x1b[31m` bytes
+  reach the pane unchanged. RED RUN: the pipe left in place on a
+  terminal (revert 1.1 for stdout) reds both.
+
+## 2. The flag (`internal/commands/run.go`)
+
+- [ ] 2.1 Register `--progress` on `run` with the help text of `design.md`
+  D2 (its exact words), default `cli.ProgressAuto`, env
+  `TESTORAMA_PROGRESS` through `FirstNonEmpty`, parsed by
+  `cli.ParseProgressMode` (an unknown value is a usage error naming
+  `run`).
+- [ ] 2.2 Resolve the status mode once by D2's ordered checks (off; not a
+  terminal; CI unless `on`; `TERM`; the size) and hand `run`'s
+  `progress` the outcome; `cli.ProgressGate` keeps `--format json`,
+  `-q` and `-v` out as today.
+- [ ] 2.3 The thin flag-identity gate (`cmd/testo-client/thin_test.go`)
+  stays green: both binaries carry the flag by sharing the package.
+
+## 3. The renderer (`internal/commands/runstatus.go`)
+
+- [ ] 3.1 The footer lane: arm (one write: DECSC, DECSTBM 1..H-1, CUP
+  row H, EL 2, the waiting frame `↷ waiting for results`, DECRC) before
+  `child.Start`; repaint on `batch` and `tus.done` through the existing
+  throttle (`uploadFrameEvery`, identical frames skipped); the frame
+  fitted to the width by `cli.ProgressBar`'s rule (lift `fitLocked`'s
+  law into a shared helper or copy it with its comment).
+- [ ] 3.2 The lift (DECSC, DECSTBM reset, CUP the frame's row, EL 2,
+  DECRC), idempotent: at `finish` before the summary, and deferred so
+  every return path after the child's start lifts before any error line;
+  the footer stays armed through the tail flush.
+- [ ] 3.3 The resize: `signal.Notify` on `SIGWINCH` while armed; re-read
+  the size; lift with the old height, re-arm with the new when D2 still
+  says footer.
+- [ ] 3.4 The size: extend `internal/cli`'s size query
+  (`progressbar_unix.go` and its `_other.go` twin) to return rows and
+  columns; unknown on Windows by construction.
+- [ ] 3.5 Narration during the run on a terminal: a line that would print
+  while the child runs takes the footer row (the latest replaces the
+  frame) under the footer, is held under silence, and is printed as an
+  ordinary line after the lift in both; off a terminal `emit` prints at
+  once, byte for byte as today.
+- [ ] 3.6 The end of the run: after the lift, one line feed, the held
+  lines, then today's end lines in today's order and bytes (`finish`'s
+  summary through `frame(true)` on a terminal, the `uploaded N files in
+  B batches` line off a terminal, the `finish` and `exit` event lines,
+  `ui.Contract`).
+- [ ] 3.7 Retire the carriage-return paint for `run`: `redrawGen`'s
+  `\r` paint and `clearLocked`'s `\r\x1b[2K` leave the run lane with the
+  branch they served; `watch` and `upload` (`cli.ProgressBar`) are not
+  touched. Rewrite the file header's three bullets to the new law.
+
+## 4. The harness (`internal/testutil/term/`, new)
+
+- [ ] 4.1 The pty opener: per-GOOS files on `golang.org/x/sys/unix`
+  (Linux: `/dev/ptmx`, `TIOCSPTLCK`, `TIOCGPTN`; darwin: `/dev/ptmx`,
+  `TIOCPTYGNAME`, `TIOCPTYGRANT`, `TIOCPTYUNLK`); no go.mod change; a
+  failure to open is an error, never a skip.
+- [ ] 4.2 The screen model: rows, cursor, scroll region, saved cursor;
+  printables with the last-column rule, CR, LF (scrolling the region on
+  its last row), BS, SGR (recorded), CUP, CUB, CUF, EL, DECSTBM (homing
+  the cursor), DECSC/DECRC; any other sequence fails the test naming it.
+- [ ] 4.3 The stand-in command `scripts/run-terminal-standin.py`:
+  pytest's classic output, colour only when its stdout is a terminal, a
+  start and an end sentinel line, a `*-result.json` every few lines.
+
+## 5. The pins (`internal/commands/runstatus_test.go`; `cmd/testorama/testo_terminal_e2e_test.go`, new)
+
+- [ ] 5.1 The in-process footer pins over a buffer built with
+  `isTTY: true` and a given height: the arm write's sequence and row,
+  the repaint's, the lift's, the fitted frame at a narrow width, the
+  waiting words before the first batch, the held lines' order.
+- [ ] 5.2 The e2e pty cells (the real binary, the real server, the pane
+  83 by 24): the footer default; no carriage-return frame in the stream;
+  the modelled screen (row H alone, the rows above the command's bytes);
+  silence by flag and by env; the narration line's places; the fresh
+  row; every fallback of D2 (dumb, unset, short, unknown, CI with and
+  without `on`, a pipe with `on`); the resize; SIGINT and SIGTERM
+  restoration; stdout untouched.
+- [ ] 5.3 The pipe golden: before touching `run.go`, capture the
+  wrapper's whole stderr and stdout for the stand-in under pipes with
+  `--format text` and the e2e seed flags at the BASE commit into
+  `cmd/testorama/testdata/run-pipe.golden` (the duration normalised);
+  the cell asserts equality after the change.
+- [ ] 5.4 The capture pins (cli, "The failure capture under each
+  wiring"; storage, "The capture under a pipe is unchanged"): the
+  globals posted through the stub server under pipes (both tails) and on
+  a pty (the error alone).
+- [ ] 5.5 The mutants, each planted, run red, restored byte for byte,
+  recorded: the pipe left in place on a terminal (1.3); the
+  carriage-return renderer left for `run`; the footer written outside
+  the last row (the row addressing dropped, and off by one); the
+  restoration on the happy path alone; a held line printed mid-run; the
+  height read once; the fallback check dropped (CI, then `dumb`); the
+  model with the row addressing removed (test-strategy's own red run).
+
+## 6. The docs (`docs-site/docs/send-results/cli.md`)
+
+- [ ] 6.1 The section on wrapping a command that prints its own
+  progress (docs, "The CLI page documents a wrapped command's terminal"):
+  the terminal and the colour, the piped stream, the footer and every
+  fallback, `--progress` and `TESTORAMA_PROGRESS`, `-q` and `-v`, the
+  capture under each wiring, the command with a screen of its own, the
+  reset after a killed wrapper. Amend the `testo run` bullet list and
+  the "Upload progress on a terminal" section's first sentence so `run`
+  is named beside `watch` and `upload`.
+- [ ] 6.2 The capture sentence under "Run-level globals" narrows to the
+  terminal case.
+- [ ] 6.3 `just docs cli` regenerates the reference with the flag; the
+  docs drift gate stays green.
+
+## 7. The evidence pair (`scripts/run-terminal-pair.sh`, new; A18)
+
+- [ ] 7.1 The recipe of `design.md` D9: `before|after <clone> <port>`;
+  the log's first line the commit; the build under the compile slot; the
+  scratch server by recorded pid, stopped on every path; the session's
+  raw bytes with every escape shown; the tmux replay captured mid-run
+  and at the end; the manifest with the sha256 of every file.
+- [ ] 7.2 Shoot both sides: before at the base on `main` (a clone), after
+  at the tip; name both logs and the manifest in the handoff; a
+  real-terminal screenshot pair where a terminal can be had.
+
+## 8. The gates (in the lane's box)
+
+- [ ] 8.1 `scripts/compile-slot.sh ./devtool test '<Focus>' './internal/commands'`
+  and the e2e family under `./cmd/testorama` (focused, never the whole
+  package); `dev build` for both binaries; a cross-build for windows
+  (the `_other.go` path compiles).
+- [ ] 8.2 `dev lint` ONCE, at the end; `dev typos`; `bash
+  scripts/check-vocabulary.sh`; the spec still validates
+  (`openspec validate fix-run-wrapper-terminal-and-status --strict`).
+- [ ] 8.3 The handoff per the lane-worker skill: the files touched
+  (complete), the red runs, the evidence pair, what the spec was silent
+  on.
