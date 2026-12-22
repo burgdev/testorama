@@ -1,6 +1,6 @@
 # Proposal: fix-storage-trust-registered-blobs
 
-<change type="fix" scope="internal/storage, internal/blobstore (new), internal/blobledger, internal/ingest (service.go, globals.go), internal/reports (synthesize.go, store.go, artifact.go), internal/ops/gc.go, internal/obs/store_meter.go, internal/server (server.go, tus.go, routes_comments.go, routes_remoteimport.go, spaceicon.go, routes_reports.go), internal/db/migrations/00066_blobs_missing_at.sql, sqlc.yaml, docs-site/docs/self-hosting/database-storage.md">THE CLIENT's P0 of Dec 22 (alpha.5 on Garage over an HDD-backed NAS): every blob costs a HEAD and a PUT, a dedup hit still writes the whole object, and the report's synthesis probes every attachment on every build. The code agrees: `S3.PutIfAbsent` is `Exists` (a `HeadObject`) and then an unconditional `Put`; `Compressed.PutIfAbsent` is the same one layer up; `Synthesizer.Build` calls `s.blobs.Exists` once per distinct attachment ref, on every synthesis; `ReportArtifact` probes once per report-page load of a snapshot-linked run. The storage package's founding law, "presence is never trusted to skip the write", buys the repair of an object that is corrupt, or lost in a window of milliseconds, at the price of two requests per blob on every upload. This change reverses the law: the blobs ledger decides a blob write (a registered hash lands no request at all; a new one lands one write and no probe), the `Storage` interface loses `PutIfAbsent`, presence is verified lazily (on a read: a not-found or a hash mismatch; once a day by the GC sweep, from the listing it already makes), and the report marks a missing attachment from the ledger. The bytes that move, the screens a reader settles on and the data files at rest do not change; the requests do.</change>
+<change type="fix" scope="internal/storage, internal/blobstore (new), internal/blobledger, internal/ingest (service.go, globals.go), internal/reports (synthesize.go, store.go, artifact.go), internal/ops (gc.go, defaults.go), internal/obs/store_meter.go, internal/server (server.go, tus.go, routes_comments.go, routes_remoteimport.go, spaceicon.go, routes_reports.go), internal/query (tree_cache_quota_test.go, one comment of collab.go), internal/db/migrations/00066_blobs_missing_at.sql, sqlc.yaml, docs-site/docs/self-hosting/database-storage.md">THE CLIENT's P0 of Dec 22 (alpha.5 on Garage over an HDD-backed NAS): every blob costs a HEAD and a PUT, a dedup hit still writes the whole object, and the report's synthesis probes every attachment on every build. The code agrees: `S3.PutIfAbsent` is `Exists` (a `HeadObject`) and then an unconditional `Put`; `Compressed.PutIfAbsent` is the same one layer up; `Synthesizer.Build` calls `s.blobs.Exists` once per distinct attachment ref, on every synthesis; `ReportArtifact` probes once per report-page load of a snapshot-linked run. The storage package's founding law, "presence is never trusted to skip the write", buys the repair of an object that is corrupt, or lost in a window of milliseconds, at the price of two requests per blob on every upload. This change reverses the law: the blobs ledger decides a blob write (a registered hash lands no request at all; a new one lands one write and no probe), the `Storage` interface loses `PutIfAbsent`, presence is verified lazily (on a read: a not-found or a hash mismatch; once a day by the GC sweep, from the listing it already makes), and the report marks a missing attachment from the ledger. The bytes that move, the screens a reader settles on and the data files at rest do not change; the requests do.</change>
 
 ## Why
 
@@ -116,14 +116,16 @@ WHAT THE CODE SAYS TODAY (read by the spec lane; every claim by symbol):
   no write path probes presence.
 - **THE LAZY VERIFICATION** (design §4): the ledger gains a per-row
   missing flag (migration `00066`, `missing_at`). A blob read that
-  answers not-found, or returns bytes that do not hash to the key,
-  flags the row (the server's store is wrapped once). The daily GC sweep
+  answers not-found, returns bytes that do not hash to the key, or meets a
+  frame the store's own decoder rejects, flags the row (the server's store
+  is wrapped once). The daily GC sweep
   verifies registered rows from the listing it already makes: the
   listing nominates, one `Exists` confirms; it flags and it clears; a
-  delete whose row drop is refused flags too. A landing clears.
+  delete after which a fresh count finds a live reference flags too. A
+  landing clears.
 - **THE SWEEP's RACE, RE-CLOSED** (design §5): trust needs a live
-  refcount, so an upload racing the sweep always writes; the refused row
-  drop is the sweep's own confession and flags the row.
+  refcount, so an upload racing the sweep always writes; the count after
+  the sweep's delete is the sweep's own confession and flags the row.
 - **THE REPORT** (design §6): `Build` marks `Missing` from the ledger
   (a flagged row, or a tombstoned reference whose row the sweep
   dropped) and issues no storage call; the memo's stamp moves when the
@@ -147,7 +149,7 @@ WHAT THE CODE SAYS TODAY (read by the spec lane; every claim by symbol):
 | The client's words | The answer |
 |---|---|
 | "Trust the DB's blob registry (hash already landed) and skip HEAD and PUT." | `blobstore` asks `blobs` once per pass; a registered hash issues no request (design §2) |
-| "Only verify lazily, e.g. a repair sweep or on read failure" | on read: not-found or a hash mismatch flags the row; the daily sweep verifies from its own listing, one confirming `Exists` per row it changes (design §4) |
+| "Only verify lazily, e.g. a repair sweep or on read failure" | on read: not-found, a hash mismatch or a frame the decoder rejects flags the row; the daily sweep verifies from its own listing, one confirming `Exists` per row it changes (design §4) |
 | "`S3.PutIfAbsent` ... always does HEAD and an unconditional PUT" | the method leaves the interface; S3's write path is `Put` alone (design §3) |
 | "`Compressed.PutIfAbsent` does the same through the wrapper" | the wrapper's method leaves with it |
 | "Something else polls object existence per file or per hash; please find out what and stop it." | found and stopped: `Synthesizer.Build`'s per-ref probe, `ReportArtifact`'s probe, the pre-PUT HEAD (design §3, §6) |
@@ -161,18 +163,19 @@ WHAT THE CODE SAYS TODAY (read by the spec lane; every claim by symbol):
 3. `PutIfAbsent` leaves the interface for every backend; the fs stat is
    subsumed.
 4. The report reads the ledger, never the object store (a truth table
-   reproduces today's visible answer).
+   reproduces today's visible answer); the read's flag asks no live refcount.
 5. The sweep verifies from its own listing, one confirming `Exists`
    per row it changes; the confirm makes a stale listing harmless.
-6. A refused row drop flags: the sweep's own confession.
-7. `ReportArtifact`'s probe is folded into the open, which precedes
+6. A live reference found by the count after the delete flags: the sweep's own confession.
+7. `ReportArtifact`'s probe is folded into its own open, which precedes
    every answer that depended on it (the mount's answers unchanged).
 8. A landing clears the flag (`blobledger.Landed`), not `Ref`: a repair
    of a flagged hash writes no new ref row.
 9. The remote-import snapshot writes once, no ledger row (its row is
    the queued fix's).
 10. The raw files are untouched.
-11. A hash check on read, no size check in the sweep.
+11. A hash check on read, the decoder's own rejection a verdict too, no
+    size check in the sweep.
 12. The memo's stamp carries the run's flagged set, read from the
     partial index only when non-empty.
 13. A lone re-send of linked-but-flagged bytes keeps its noop and gains
@@ -213,19 +216,72 @@ WHAT THE CODE SAYS TODAY (read by the spec lane; every claim by symbol):
   change moves the stamp for the new flag only; the tombstone's own
   input is a follow-up (design §6).
 
+## The two tables the design reads (design §5, §6)
+
+The design cites both by name; they are its letter, kept here so the
+design stays within its 400 lines (A4).
+
+### The sweep's race: the interleavings (design §5)
+
+The standing scenario ("No live blob deletion") has three windows, named
+by where the racing upload's reference row lands relative to the sweep's
+mark, re-check and delete; the third has two interleavings of its own,
+split by whether the reference's transaction commits before or after the
+sweep's row drop (`Ref` is an upsert: a reference committing after the drop
+re-creates the row).
+
+| the ref row lands | today | under trust |
+|---|---|---|
+| before the mark | marked, never a candidate | the same |
+| between mark and re-check | the re-check spares it (`TestGCNoLiveBlobDeletion`) | the same, byte for byte |
+| between re-check and delete | the object is deleted under a live ref; the next re-upload of the same content re-wrote it | the row's refcount was 0 until the ref landed, so the racing writer never trusted it and DID write; the row is flagged in the same step when the reference has landed by the count after the delete (the refused drop, or a row its own landing re-created: design §4); a reference that lands after that count re-creates the row unflagged, and the loss is the lazy net's: the first read, or the next sweep's verify (R1) |
+
+The third window is as wide as today's and no wider, and its outcome is
+flagged at the sweep whenever the reference has landed by the count that
+follows the delete (the reference's own write is an upsert, so the flag must
+not hinge on the drop's row count). A reference that lands after that count
+is R1's residue: flagged by the first read or the next sweep's verify within
+one interval, where today it stayed invisible until a reader hit the missing
+object and only an unsolicited re-upload healed it.
+
+### The report's truth table (design §6)
+
+`Synthesizer.Build` marks `Missing` from the ledger, per attachments row:
+
+| the attachments row | the ledger row | `Missing` |
+|---|---|---|
+| live | flagged | true |
+| live | absent or unflagged | false |
+| tombstoned | absent (the sweep dropped it with the object) | true |
+| tombstoned | present, unflagged (the bytes are alive, kept by another ref or awaiting the sweep) | false |
+| tombstoned | flagged | true |
+
+The table reproduces today's visible answer at every state a healthy
+instance reaches: a tombstoned attachment stays viewable until its bytes
+die, and turns to the placeholder exactly when they do (the sweep's
+delete and row drop are one step).
+
 ## The zone (the implementation's files)
 
-`internal/storage/{storage,s3,fs,zstd,storage_test,s3_garage_test}.go`,
-`internal/obs/store_meter.go` and its test, `internal/blobstore/` (new)
-and `internal/blobledger/blobledger.go` and its test,
-`internal/db/migrations/00066_blobs_missing_at.sql`, `sqlc.yaml` (the
-schema list) and the `dev sqlc` regeneration,
-`internal/ingest/{service,globals}.go` and their tests,
+`internal/storage/{storage,s3,fs,zstd,storage_test,fs_shard_test,zstd_test,s3_garage_test}.go`,
+`internal/obs/store_meter.go` and `internal/obs/obs_test.go` (the `stubStore`),
+`internal/blobstore/` (new) and `internal/blobledger/blobledger.go` and its
+test, `internal/db/migrations/00066_blobs_missing_at.sql`, `sqlc.yaml` (the
+schema list) and the `dev sqlc` regeneration, `internal/ingest/{service,globals}.go`
+and their tests (`profile_harness_test.go`'s `timedStorage` and
+`raw_dedupe_test.go`'s `failOnceStorage` lose the method with the interface),
 `internal/reports/{synthesize,store,artifact}.go` and their tests,
-`internal/ops/gc.go` and its tests, `internal/server/{server,tus,
-routes_comments,routes_remoteimport,spaceicon,routes_reports}.go` and
-their tests, `docs-site/docs/self-hosting/database-storage.md`, and
-this change's own directory. No `web/src` file: an empty diff there is
+`internal/ops/gc.go`, `internal/ops/defaults.go` (the `job.finished` payload's
+two keys) and the package's tests (`gc_test.go`'s `listHook` and `deleteHook`,
+`quota_test.go`, `case_purge_comment_image_test.go`,
+`storage_analytics_test.go`: their `PutIfAbsent` fixtures move to `Put`),
+`internal/server/{server,tus,routes_comments,routes_remoteimport,spaceicon,routes_reports}.go`
+and their tests (`it_obs_test.go`'s `errStore`, `it_serving_cache_test.go`, the
+comments of `it_tus_test.go` and `it_serverless_test.go`),
+`internal/query/tree_cache_quota_test.go` (one fixture call: the method leaves
+the interface its double embeds) and the one comment of
+`internal/query/collab.go`, `docs-site/docs/self-hosting/database-storage.md`,
+and this change's own directory. No `web/src` file: an empty diff there is
 the proof (design §13).
 
 ## Impact

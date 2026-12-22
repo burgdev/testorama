@@ -52,8 +52,9 @@ clause earns its place:
 
 THE PROBE. The ledger is asked ONCE per pass for the pass's distinct
 hashes (`blobledger.Registered`: one `SELECT` per chunk of 500, the
-bounded IN-list law every ingest probe already follows), never per
-link. The ingest attachment pass asks before its prepare pool starts;
+bounded IN-list law every ingest probe already follows; per hash it
+answers registered, a row not trusted, or no row), never per link.
+The ingest attachment pass asks before its prepare pool starts;
 `insertRunArtifactsTx` asks inside the batch transaction it already
 holds (a read on the same transaction).
 
@@ -68,20 +69,20 @@ CONCURRENT WRITERS. Two writers of one new hash (two batches, two
 replicas) both find it unregistered and both write. No lock: content
 addressing makes the second write identical bytes over identical
 bytes, both backends publish atomically, and a reader never sees a
-torn object. The cost is one duplicate write in a rare case; a
-per-hash lock would only cover one process and would put a lock on
-the hot path to save that one write.
+torn object (ruling 2).
 
 THE LANDING. After a successful `Put` the door runs
-`blobledger.Landed`: it clears the hash's flag and records the stored
-size when the row's is unknown or the row was flagged (one statement;
-it changes nothing for the common new blob whose row the caller's
-transaction is about to insert). It runs on the executor the caller
-names: the transaction already held where one is held (the batch
-transaction of `insertRunArtifactsTx`, whose writer IS the write pool's
-one connection, so a second writer there would await itself), the
-write pool otherwise. The caller's transaction is unchanged: the
-referrer row, then `blobledger.Ref` for a NEW ref row.
+`blobledger.Landed` where a row stands: it clears the hash's flag and
+records the stored size when the row's is unknown or the row was
+flagged (one statement); with no row it runs none (the caller's `Ref`
+inserts the row with its size; on SQLite an UPDATE matching nothing
+still takes the write pool's one `immediate` connection for a turn).
+It runs on the executor the caller names: the transaction already held
+where one is held (the batch transaction of `insertRunArtifactsTx`,
+whose writer IS the write pool's one connection, so a second writer
+there would await itself), the write pool otherwise. The caller's
+transaction is unchanged: the referrer row, then `blobledger.Ref` for
+a NEW ref row.
 
 THE VERDICT. The door's `existed` IS the ledger's verdict (true for a
 registered hash); the `attachment.stored` and tus events' `dedup` flag
@@ -119,16 +120,22 @@ ON A READ. The server wraps its store once (`server.NewWithOptions`,
 outside the metered store) in a `blobstore` reader. For a blob key:
 
 - a GET that answers `storage.ErrNotFound` flags the row when it is
-  live and unflagged (`blobledger.FlagMissing`: a read of the row,
-  then one `UPDATE`, so a storm of misses on one hash costs one write
-  between two clears and a miss on an unregistered key costs none). Any
-  other error is not evidence and flags nothing. The read's own
-  answer is unchanged (`ErrNotFound` flows on);
-- the stream is hashed as it is read (sha256 over the bytes the
-  wrapper sees, which are the decompressed bytes: the wrapper sits
-  outside `Compressed`); at EOF a hash that differs from the key's
-  flags the row and logs both hashes at WARN. A read that stops before
-  EOF (the client gone, a cancelled context) gives no verdict.
+  unflagged, whatever its refcount (`blobledger.FlagMissing`: a read of
+  the row, then one `UPDATE`, so a storm of misses on one hash costs
+  one write between two clears and a miss on an unregistered key costs
+  none; a `refcount = 0` row flags too, so a tombstoned row whose
+  bytes vanish behind the ledger's back is missed, §6). Any other
+  error is not evidence and flags nothing. The read's own answer is
+  unchanged (`ErrNotFound` flows on);
+- the stream is hashed as it is read (sha256 over the bytes the wrapper sees,
+  which are the decompressed bytes: the wrapper sits outside `Compressed`); at
+  EOF a hash that differs from the key's flags the row and logs both hashes at
+  WARN. A read that stops before EOF (the client gone, a cancelled context)
+  gives no verdict;
+- a stream the store's OWN decoder rejects is a verdict without an EOF:
+  `Compressed` marks its decode failures (at the open and in the stream) with
+  `storage.ErrCorrupt`, and the reader flags the row on that sentinel alone. A
+  transport error and the caller's cancellation are not evidence.
 
 A flagged row is never trusted by a write (§2) and is missed by the
 report (§6). The flag is set, never cleared, by a read.
@@ -152,19 +159,21 @@ deletes, over the listing the sweep already made (`sweepBlobs` lists
 - DRY RUN (`GCOptions.DryRun`) counts both and writes nothing.
 
 Cost bound: ZERO storage requests on a healthy instance (every live
-row is in its listing); at most one `Exists` per row the phase
-changes; one streamed read of the live rows. Cadence: the GC job's
+row is in its listing); at most one `Exists` per row it examines (a nominee, or
+a row already flagged); one streamed read of the live rows. Cadence: the GC job's
 (daily, 02:00 by default), so a registered-but-absent blob is flagged
 within one interval with no reader at all. The summary
 (`GCSummary`, the `job.finished` payload) gains
 `blobs_missing_flagged` and `blobs_flag_cleared`.
 
-THE SWEEP's OWN CONFESSION. In `sweepBlobs`, a delete after which
-`blobledger.DropRowIfUnreferenced` removed no row while a fresh
-`blobledger.LiveRefs` count is above zero (a reference landed between
-the re-check and the delete: §5) flags that row in the same step: the
-sweep knows it deleted a live object and says so. A drop refused by a
-drift-high refcount with no referrer left is not that case.
+THE SWEEP's OWN CONFESSION. In `sweepBlobs`, after the object's delete and
+the row-drop attempt, one fresh `blobledger.LiveRefs` count above zero flags
+that row in the same step (`blobledger.FlagMissing` finds it whether the drop
+was refused or the reference's own landing already re-created it): the sweep
+knows it deleted a live object and says so. `DropRowIfUnreferenced` is
+unchanged. A count of zero (a drift-high refcount with no referrer left) is
+not that case. A reference that lands after the count re-creates the row
+unflagged (§5).
 
 WHAT REPAIRS. Nothing fabricates or restores bytes: the blob plane
 holds the only copy of a deduped attachment. A flag repairs by
@@ -174,45 +183,27 @@ seam (§6) makes a resuming client re-send a flagged hash. An object
 that never returns stays flagged and shows the placeholder, as a swept
 blob does today.
 
-## 5. THE SWEEP's RACE, RE-CLOSED (ruling 6)
+## 5. THE SWEEP's RACE, RE-CLOSED (rulings 1, 6)
 
-The standing scenario ("No live blob deletion") has three windows,
-named by where the racing upload's reference row lands relative to
-the sweep's mark, re-check and delete:
-
-| the ref row lands | today | under trust |
-|---|---|---|
-| before the mark | marked, never a candidate | the same |
-| between mark and re-check | the re-check spares it (`TestGCNoLiveBlobDeletion`) | the same, byte for byte |
-| between re-check and delete | the object is deleted under a live ref; the next re-upload of the same content re-wrote it | the row's refcount was 0 until the ref landed, so the racing writer never trusted it and DID write; the sweep's refused row drop flags the row (§4); the next landing or the resume seam repairs, and the report is honest meanwhile |
-
-The third window is as wide as today's; its outcome is now visible
-(the flag) and repaired by a defined path, where today it stayed
-invisible until a reader hit the missing object and only an unsolicited
-re-upload healed it.
+Three windows, named by where the racing upload's reference row lands
+relative to the sweep's mark, re-check and delete, and a fourth
+interleaving of the third (the reference's transaction commits after
+the row drop): the table of them, today against under trust, is the
+proposal's ("The sweep's race: the interleavings") and is this
+section's letter. Trust needs a live refcount, so a racing upload
+always writes; the count after the delete is the sweep's confession
+(§4); a reference landing after that count is R1's residue.
 
 ## 6. THE REPORT and THE RESUME SEAM (rulings 7, 8)
 
 `Synthesizer.Build` no longer calls `s.blobs.Exists`. `Missing` comes
 from the ledger, per attachments row (`store.results` loads the rows;
 one left join on the ledger's primary key per row, or the equivalent
-in Go, is the implementer's choice):
-
-| the attachments row | the ledger row | `Missing` |
-|---|---|---|
-| live | flagged | true |
-| live | absent or unflagged | false |
-| tombstoned | absent (the sweep dropped it with the object) | true |
-| tombstoned | present, unflagged (the bytes are alive, kept by another ref or awaiting the sweep) | false |
-| tombstoned | flagged | true |
-
-The table reproduces today's visible answer at every state a healthy
-instance reaches: a tombstoned attachment stays viewable until its
-bytes die, and turns to the placeholder exactly when they do (the
-sweep's delete and row drop are one step). `Partial()` and
-`synthesis_ok` keep their meaning: some attachment is missing. With
-`blobs == nil` (tests) every attachment stays missing, as today. A
-storage hiccup is no longer a miss: it is not even a call.
+in Go, is the implementer's choice): the five rows and their reading
+are the proposal's table ("The report's truth table"), this section's
+letter. `Partial()` and `synthesis_ok` keep their meaning; with
+`blobs == nil` (tests) every attachment stays missing, as today; a
+storage hiccup is not even a call.
 
 THE MEMO. `SnapshotFor`'s stamp (`etagFor`, fed by `store.attStamp`)
 gains the run's flagged set, so a flag set or cleared after a cached
@@ -228,14 +219,16 @@ THE LIVE READ. `AttachmentLive` is unchanged: it GETs, and answers
 not-streamed on any error, so the URL is honest at the moment of the
 read. Through the server's store it also flags (§4).
 
-THE SNAPSHOT. `ReportArtifact` keeps the property and the ownership
-check and drops `s.blobs.Exists`; `ArtifactStream`'s open is the
-probe. `ErrArtifactStale` answers from a `storage.ErrNotFound`, and
-`serveReportArtifact` opens BEFORE every answer that depended on the
-probe (the sub-path takeover 404 and the download alike), so the
-mount's status, message and guidance are unchanged, at one request per
-download and none per page load. The open's other errors answer the
-server-error path (the probe-error class today).
+THE SNAPSHOT. `ReportArtifact` keeps the property and the ownership check,
+drops `s.blobs.Exists`, and opens the stream itself: `ArtifactStream`'s open
+is the probe, and the resolved artifact carries the open stream. A
+`storage.ErrNotFound` from the open answers `ErrArtifactStale`, so the mount
+answers its stale-link message and guidance byte for byte as today; any other
+open error answers the probe-error class (`writeErr`), as today.
+`serveReportArtifact` receives the open stream: a sub-path answers the
+takeover 404 and closes it unread, a matching `If-None-Match` answers 304 and
+closes it unread, the download streams it: one request per mount request on a
+snapshot-linked run (today one HEAD, now one GET), and none per page load.
 
 THE RESUME SEAM. `LandedHashes`' blob-plane half adds the flag to
 "landed": a live attachments row whose ledger row is flagged is NOT a
@@ -249,10 +242,8 @@ attachments row IS the record and still stands. `attachmentsLinkedTx`
 also reports the flag, and a linked-but-flagged hash adds a REPAIR JOB
 to the attachment pass: the staged bytes go through the door (the door
 writes, since the row is flagged; `blobledger.Landed` clears), with no
-referrer row and no event. Un-linking the hash instead would send the
-re-send down the raw path: an unreferenced raw copy, a registry row,
-and no repair, since the result's declared ref was retired at the
-first link and the late-link pass would find nothing to link.
+referrer row and no event. Un-linking the hash instead would repair
+nothing (ruling 13).
 
 ## 7. THE RAW FILES (ruling 10)
 
@@ -281,10 +272,10 @@ byte-recorded edit, run, logged red, restored.
 | P7 `reports` | `Build` over N distinct attachments: 0 storage calls of any kind | M10 the probe restored |
 | P8 `reports` | the truth table of §6, all five rows; `Partial()` true on a missed row | M11 the tombstoned-and-dropped leg removed; M12 tombstoned read as missed |
 | P9 `reports` | a flag set after a cached build moves the stamp and the next `SnapshotFor` rebuilds missed; a clear moves it back | M13 the flagged-set input removed from the stamp |
-| P10 `reports` | `AttachmentLive` on a registered-but-absent blob: not streamed, the row flagged once (a second read writes nothing), the next `Build` missed; a tampered object flags at EOF; a cancelled read flags nothing | M14 the not-found flag removed; M15 the hash check removed |
-| P11 `server` | a snapshot-linked run: a page load issues 0 requests, a download 1 `GET`; a gone snapshot answers the stale-link 404 and its guidance; a sub-path the takeover 404 | M16 the probe restored |
-| P12 `ops` | the verify phase: an absent live row flagged with one `Exists`; a present one untouched, 0 probes; a flag older than the sweep cleared for a returned object; dry run the same counts, no write | M17 the confirm removed (a row landed after the listing is flagged); M18 the clear removed; M19 dry run writes |
-| P13 `ops` | the ref row lands between re-check and delete: the object is deleted, the row survives live and flagged, the summary counts it | M20 that flag removed |
+| P10 `reports` | `AttachmentLive` on a registered-but-absent blob: not streamed, the row flagged once (a second read writes nothing), the next `Build` missed; a tampered object flags at EOF; a frame the decoder rejects (at the open, mid-stream) flags; a cancelled read flags nothing | M14 the not-found flag removed; M15 the hash check or the decode-error leg removed |
+| P11 `server` | a snapshot-linked run: a page load issues 0 requests; a download, a sub-path and a matching `If-None-Match` each issue 1 `GET`; a gone snapshot answers the mount's stale-link 404 with its guidance, byte-identical to today's; a sub-path the takeover 404 | M16 the probe restored, or the open moved back into the download (a sub-path answers the takeover with no request; a gone snapshot's sub-path answers the takeover, not the stale link) |
+| P12 `ops` | the verify phase: an absent live row flagged with one `Exists`; a present one untouched, 0 probes; a row whose object landed after the listing was taken is present to the probe and is not flagged; a flag older than the sweep cleared for a returned object; dry run the same counts, no write | M17 the confirm removed (a row landed after the listing is flagged); M18 the clear removed; M19 dry run writes |
+| P13 `ops` | the ref row lands between re-check and delete, or between the delete and the count after it: the object is deleted, the row survives live and flagged, the summary counts it | M20 that flag removed |
 | P14 `ops` | `TestGCNoLiveBlobDeletion` green, untouched | (the re-check's leg; none) |
 | P15 `server` | run artifacts (`AddRunArtifact`), tus, a comment attachment, a space icon: 0 requests for a registered hash, one `Put` for a new one (a table) | M21 a writer reverted to an unconditional `Put` |
 | P16 `storage` | `TestS3ConformanceGarage` through a counting proxy: no `HEAD` on any write path; the suite's explicit `Exists` calls are the only ones | M1 again, at the e2e |
@@ -325,18 +316,20 @@ flagged by the first read or the next sweep.
    subsumed (§3).
 4. The report reads the ledger, never the object store: cause 3's
    storm was one HEAD per attachment per page refresh; the truth table
-   reproduces today's visible answer at every healthy state (§6).
+   reproduces today's visible answer at every healthy state (§6), and
+   the flag that feeds it asks no live refcount (a `refcount = 0` row
+   flags too: harmless, nothing but the table reads it, and truthful).
 5. The sweep verifies from its OWN listing with one confirming
    `Exists` per changed row: a second listing would double the sweep's
    requests, a HEAD per live row would be the storm again, and the
    confirm makes a stale listing harmless (§4).
-6. The refused row drop flags: it is the one moment the sweep knows it
-   deleted a live object; a stat-before-delete would cost a request
-   per candidate to learn less.
-7. `ReportArtifact`'s probe is folded, not kept: every caller opens
-   the stream right after, so the probe guarded nothing the open does
-   not; opening before every dependent answer keeps each message
-   byte-identical (§6).
+6. The count after the delete flags: it is the one moment the sweep knows it
+   deleted a live object, and the drop's own outcome is no evidence (the
+   reference's landing re-creates a dropped row); a stat-before-delete would
+   cost a request per candidate to learn less.
+7. `ReportArtifact`'s probe is folded into its own open, not kept: every
+   caller opened the stream right after it, so the open inside it keeps each
+   message byte-identical (§6).
 8. A landing clears the flag (not `Ref`): `Ref` runs only for a NEW
    ref row, and a repair of a flagged hash whose referrer rows already
    exist writes no new ref row; the landing is true as soon as the PUT
@@ -348,7 +341,8 @@ flagged by the first read or the next sweep.
     count is `add-ingest-batch-packs`'s (§7).
 11. A hash check on read, no size check in the sweep: the hash covers
     truncation and corruption alike at CPU cost only, on the reader's
-    own stream; a size from the listing would catch neither bitrot
+    own stream, and the decoder's own rejection verdicts a frame that
+    does not decode; a size from the listing would catch neither bitrot
     nor a same-size corruption and would need a fresh probe to be
     trusted (§4).
 12. The memo's stamp carries the run's flagged set, read from the
@@ -372,12 +366,16 @@ flagged by the first read or the next sweep.
   sweep clears it (one interval) or the content lands again. The
   window is a not-found read racing a re-upload of the same hash.
 - R3 A corrupt object reaches the reader that discovers it; today the
-  same reader receives the same wrong bytes (the HEAD said present) and
-  only a later re-upload repaired. The flag makes the next view honest
-  sooner.
-- R4 The sweep's third window (§5): as wide as today's, now flagged.
-- R5 SQLite writes: the probe is a read; `Landed` writes only when it
-  changes something, on the caller's transaction where one is held;
+  same reader receives the same wrong or cut bytes (the HEAD said present) and only
+  a later re-upload repaired. Under trust a registered hash's next landing is
+  skipped, so DETECTION is the repair's only trigger: the hash at EOF for a
+  frame that decodes, `ErrCorrupt` for one the decoder rejects. Either flag
+  makes the next view honest sooner and the next landing a repair.
+- R4 The sweep's third window (§5): as wide as today's; flagged at the sweep
+  when the reference lands by the count after the delete, else by the first
+  read or the next verify (R1).
+- R5 SQLite writes: the probe is a read; `Landed` runs only where a row
+  stands to change, on the caller's transaction where one is held;
   `FlagMissing` once per row between clears.
 - R6 The ETag of every report changes once at the upgrade (the stamp
   has a new input); clients re-fetch their data files once.
@@ -393,6 +391,4 @@ The proposal's list, each with its why there; none swells this lane.
 No pixel moves, no screen reached changes: `web/src` is untouched (the
 empty diff is the proof) and the report mount's answers are unchanged
 in every case (P11); the data files at rest are byte-identical modulo
-the ETag (R6). The code review alone is owed; for the cheap form the
-pair is a run with a swept attachment, before and after: the same
-`missed` flags, the same placeholder.
+the ETag (R6). The code review alone is owed.

@@ -128,5 +128,5 @@ document).
 - **WHEN** the report mount of a snapshot-linked testrun is asked for its
   base or its download and the snapshot's object is gone
 - **THEN** the mount answers the stale-link error with its guidance from
-  the download's own not-found, with one storage request for the
+  the open's own not-found, with one storage request for the
   download and none for a page load

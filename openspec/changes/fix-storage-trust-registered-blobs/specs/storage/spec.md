@@ -51,6 +51,13 @@ probed for" states, and report both counts in its job summary.
 - **WHEN** the sweep runs with the dry-run option
 - **THEN** it reports the rows it would flag and would clear, and writes neither
 
+#### Scenario: A reference that lands after the sweep's count
+- **WHEN** a reference lands after the fresh count that follows the sweep's
+  delete, so that the ledger row was dropped and the reference's own landing
+  re-creates it
+- **THEN** the row stands unflagged with its object gone, and the loss is flagged
+  by the first read of the blob or by the next sweep's verify
+
 ## ADDED Requirements
 
 ### Requirement: The blobs ledger decides a blob write
@@ -103,15 +110,16 @@ dedup flag SHALL report the ledger's verdict.
 The blobs ledger SHALL carry a per-row missing flag and SHALL be the only
 record of absence: presence is never probed for on the write path or by
 the report. A blob read through the server's store that answers not-found
-for a key whose row is live and unflagged SHALL flag the row, with at most
-one write per row between two clears; a read whose bytes do not hash to
-the key SHALL flag the row too; any other error flags nothing, and a read
-that stops before its end gives no verdict. The GC sweep SHALL verify
+for a key whose row is unflagged SHALL flag the row, with at most one
+write per row between two clears; a read whose bytes do not hash to
+the key, or whose stream the store's own decoder rejects, SHALL flag
+the row too; any other error flags nothing, and a read that stops
+before its end gives no verdict. The GC sweep SHALL verify
 registered rows from the listing it already made: a live row absent from
 the listing is confirmed with one presence probe and flagged when the probe
 agrees; a flag older than the sweep is cleared when the probe finds the
-object returned; a dry run counts and writes nothing. A sweep delete whose
-ledger-row drop is refused because a live reference landed SHALL flag the
+object returned; a dry run counts and writes nothing. A sweep delete after
+which a live reference is found by a fresh count SHALL flag the
 row. The flag SHALL make the row untrusted by every writer and missed by
 the report, and SHALL be cleared only by a landing or a confirmed return;
 nothing fabricates or restores bytes.
@@ -142,3 +150,10 @@ nothing fabricates or restores bytes.
   writer
 - **THEN** the object is written, the flag is cleared, and the next
   synthesis reports the attachment present
+
+#### Scenario: A frame the decoder rejects is flagged
+- **WHEN** a registered blob's stored frame is rejected by the store's own
+  decoder, at the open or mid-stream, by an error that is neither a transport
+  failure nor a cancellation
+- **THEN** the row is flagged, and the next synthesis reports the attachment
+  missed

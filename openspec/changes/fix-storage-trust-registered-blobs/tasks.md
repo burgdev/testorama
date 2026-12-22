@@ -26,13 +26,15 @@ ledger's back are RE-CUT (design §8's last paragraph), never deleted.
 - [ ] 1.2 `internal/blobledger` gains three statements, inside the
   seam (`TestBlobLedgerSingleOwner` stays green):
   `Registered(ctx, q, rebind, org, hashes)` (a SELECT per chunk of 500
-  hashes: the registered subset with its `compressed_size`; registered
-  = `refcount > 0 AND missing_at = 0`);
+  hashes answering per hash: registered, with its `compressed_size`
+  (`refcount > 0 AND missing_at = 0`); a row not trusted; no row);
   `Landed(ctx, ex, rebind, org, hash, storedSize, now)` (clears the
   flag, records a nonzero stored size where the row's is unknown or the
-  row was flagged: one UPDATE, changing nothing otherwise);
-  `FlagMissing(ctx, ex, rebind, org, hash, now)` (flags a live,
-  unflagged row; reports whether it wrote). `Ref`, `Unref`,
+  row was flagged: one UPDATE, changing nothing otherwise, and run only
+  where a row stands, design §2);
+  `FlagMissing(ctx, ex, rebind, org, hash, now)` (flags an unflagged
+  row, whatever its refcount, design §4; reports whether it wrote).
+  `Ref`, `Unref`,
   `DropRowIfUnreferenced` and `Reconcile` are untouched.
   Evidence: unit cells for the three statements (the package's test
   shape); `TestBlobLedgerSingleOwner` green; `blobledger` log.
@@ -44,7 +46,11 @@ ledger's back are RE-CUT (design §8's last paragraph), never deleted.
   `blobledger.Registered` once per call set (the batched form takes
   the pass's distinct hashes); a registered hash answers `existed`
   true with the ledger's stored size and issues no request; every other
-  hash calls `Put` once, then `blobledger.Landed`, and answers
+  hash calls `Put` once, then `blobledger.Landed` where a row stands (a
+  hash with no row runs no statement: its row is the caller's `Ref`'s to
+  insert with its size; on SQLite the write pool is one `immediate`
+  connection and an UPDATE matching nothing still takes the lock for a
+  turn), and answers
   `existed` false with the written object's size. No `Exists` on any
   path. The landing runs on the executor the caller names: the open
   transaction where one is held, the write pool otherwise (design §2:
@@ -57,18 +63,28 @@ ledger's back are RE-CUT (design §8's last paragraph), never deleted.
 - [ ] 2.2 The verifying reader: a `storage.Storage` wrapper around the
   server's store. `Get` on a blob key: `storage.ErrNotFound` calls
   `blobledger.FlagMissing` (one write per row between clears: a read
-  of the row first, a write only when it is live and unflagged) and
+  of the row first, a write only when it is unflagged) and
   returns the error unchanged; any other error flags nothing; a
   successful open returns a stream that hashes what it yields and, at
   EOF only, flags and logs both hashes when they differ from the key's.
+  A decode failure marked `storage.ErrCorrupt` by `Compressed` (at the open or
+  in the stream) flags the row too; `internal/storage/zstd.go` gains the
+  sentinel on `Get`'s reset error and the framed reader's `Read` error.
   Every other method delegates, `Unwrap` included (`storage.AsFS`
   keeps finding the fs root through it: the tus staging plane and the
   disk checks read it).
   Evidence: unit cells (not-found flags once; a second miss writes
-  nothing; a tampered object flags at EOF; a cancelled read and a
-  short read flag nothing; a non-blob key is never flagged).
+  nothing; a tampered object flags at EOF; a frame the decoder rejects
+  flags; a cancelled read and a short read flag nothing; a non-blob
+  key is never flagged).
 
 ## 3. The interface (design §3)
+
+Order: do §4 first. The door (§2) lands beside the old method, the writers
+move (§4), and only then does the method leave (3.1) together with 3.2's
+fixture moves: a tree with 3.1 done and §4 not done does not build
+(`storeAttachments`, `tusPlane.finish` and the rest still name the method), so
+3.1's `dev build` evidence is read after 4.4.
 
 - [ ] 3.1 `Storage.PutIfAbsent` is removed with `S3.PutIfAbsent`,
   `FS.PutIfAbsent`, `Compressed.PutIfAbsent` and
@@ -79,11 +95,17 @@ ledger's back are RE-CUT (design §8's last paragraph), never deleted.
   follows.
   Evidence: `dev build`; P2 (the source walk: no method named
   `PutIfAbsent` declared under `internal/`; M2 red).
-- [ ] 3.2 The conformance suite (`runConformance`) drops its
-  rewrite-always block ("a CORRUPT object ... is repaired") and the
-  three storage-package test files' `PutIfAbsent` legs move to `Put`
-  (`storage_test.go`, `fs_shard_test.go`, `zstd_test.go`).
-  Evidence: `TestFSConformance` green; the diff.
+- [ ] 3.2 The conformance suite (`runConformance`) drops its rewrite-always
+  block ("a CORRUPT object ... is repaired") and every `PutIfAbsent` under the
+  tree moves to `Put`: the three storage-package test files (`storage_test.go`,
+  `fs_shard_test.go`, `zstd_test.go`), the six test doubles that override the
+  method (`timedStorage`, `failOnceStorage`, `stubStore`, `listHook`,
+  `deleteHook`, `errStore`), the fixture calls of `internal/ops` (four files),
+  `internal/query/tree_cache_quota_test.go` and
+  `internal/server/it_serving_cache_test.go`, and the comments that name it
+  (`internal/query/collab.go`, `it_tus_test.go`, `it_serverless_test.go`,
+  `internal/ingest/service.go`).
+  Evidence: `dev build`; `TestFSConformance` green; the diff.
 - [ ] 3.3 The request counts: P1 on S3 (a `Put` on a new key: one
   `PUT`, no `HEAD`; a `Get`: one `GET`), counted at the HTTP boundary;
   P16: `TestS3ConformanceGarage` through a counting reverse proxy in
@@ -128,17 +150,22 @@ ledger's back are RE-CUT (design §8's last paragraph), never deleted.
 
 ## 6. The sweep (design §4, §5)
 
-- [ ] 6.1 `sweepBlobs`: a delete after which
-  `blobledger.DropRowIfUnreferenced` removed no row and a fresh
-  `blobledger.LiveRefs` count is above zero flags the row and counts
-  it (design §4: a drift-high refcount with no referrer left is not
-  that case).
+- [ ] 6.1 `sweepBlobs`: after the delete and the row-drop attempt, a fresh
+  `blobledger.LiveRefs` count above zero flags the row and counts it (design
+  §4: a count of zero is not that case; `DropRowIfUnreferenced` is unchanged).
 - [ ] 6.2 The verify phase, after the deletes, over the listing the
   sweep made (`sweepBlobs` hands it on): the live rows absent from the
   listing are confirmed with one `Exists` each, under the sweep's
   throttle; a flag older than the sweep's start is cleared when one
-  `Exists` finds the object; dry run counts and writes nothing.
+  `Exists` finds the object; dry run counts and writes nothing, and
+  `internal/ops/defaults.go`'s `job.finished` payload gains both keys.
   `GCSummary` gains `blobs_missing_flagged` and `blobs_flag_cleared`.
+  Two notes: the ops package's fixtures that seed ledger rows with
+  `refcount > 0` and no object are nominated and flagged (a cell that
+  counts ledger writes stages the object or expects the flag); a
+  nominee whose `stored_at` is later than the listing's start may be
+  skipped without a probe (its object landed after the listing was
+  taken; a repair's clear then costs one `Exists` at most).
   Evidence: P12 (four legs; M17, M18, M19 red), P13 (the third window:
   the ref row lands between re-check and delete; M20 red), P14
   (`TestGCNoLiveBlobDeletion` untouched, green); `TestGCDryRunMutatesNothing`
@@ -163,13 +190,14 @@ ledger's back are RE-CUT (design §8's last paragraph), never deleted.
   route, the icon route and the artifact routes receive it.
   Evidence: P10 through the server (M14, M15 red); the attachment-serving
   cells of `it_reports_test.go` and `it_result_viewer_test.go` green.
-- [ ] 7.4 `ReportArtifact` keeps the property and the ownership check
-  and drops `s.blobs.Exists`; `serveReportArtifact` opens before every
-  answer that depended on the probe; `storage.ErrNotFound` from the
-  open answers the stale-link 404 with its guidance; any other open
-  error answers the server-error path.
+- [ ] 7.4 `ReportArtifact` keeps the property and the ownership check, drops
+  `s.blobs.Exists`, and opens the stream (the resolved artifact carries it):
+  `storage.ErrNotFound` answers `ErrArtifactStale` (the mount's stale-link
+  message, unchanged); any other open error answers the probe-error class.
+  `serveReportArtifact` takes the open stream: the sub-path takeover 404 and
+  the 304 close it unread, the download streams it.
   Evidence: P11 (M16 red); `it_report_negotiation_test.go` and
-  `dims_test.go`'s stale-link cells green.
+  `internal/reports/dims_test.go` (its unowned-link and pruned-blob cells) green.
 
 ## 8. The docs (design §9)
 
