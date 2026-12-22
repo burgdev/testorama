@@ -43,7 +43,8 @@ package main
 //	M1 the switch dropped from `_docs-build`'s build line  → L1 reds;
 //	M2 a removal over a cache directory added to `_docs-build` → L1 reds;
 //	M3 the switch added to `_docs-serve`                → L2 reds;
-//	M4 the `plant` call dropped from `battery-docs`      → L3 reds;
+//	M4 a probe call dropped from `battery-docs` (plant
+//	   or verify), or the second build dropped → L3 reds;
 //	M5 the `plant` call moved before the drift check     → L3 reds;
 //	M6 a `verify` that exits 0 on a missing marker       → the refusals red;
 //	M7 a `verify` that reads the page alone              → the refusals red;

@@ -45,7 +45,7 @@ and after); `run-mutants.sh` runs the cell there through the scratch's own
 devtool (`mutant-<name>.log`, `.rc`). Every mutant red, rc 1, naming the
 recipe and the line:
 
-| Mutant | The edit | The red line (`docs_build_cache_test.go:` its line in the test) |
+| Mutant | The edit | The red line (the static pin's `t.Errorf`) |
 | --- | --- | --- |
 | `m1-switch-dropped` | `cd docs-site && pnpm run build` (the switch gone) | the _docs-build recipe's build line carries no "DOCUSAURUS_NO_PERSISTENT_CACHE=1 pnpm run build": "cd docs-site && pnpm run build" |
 | `m2-removal-added` | `rm -rf docs-site/node_modules/.cache/webpack` added before the build line | the _docs-build recipe removes a cache directory: "rm -rf docs-site/node_modules/.cache/webpack" — the recipe removes nothing |
@@ -126,8 +126,8 @@ design R3 asks. The page's row carries these two readings (156 s and
 | `./devtool typos` | `typos.json` | `"ok": true`, `typos: 2 findings over 5116 files ... OK — 2 at or under the dictionary's recorded count 2` (the two recorded, outside this change) |
 | `bash scripts/check-vocabulary.sh`, and the L-word plus the two-word forms over the untracked files by hand | `check-vocabulary.txt`, `vocab-untracked.txt` | `vocab: OK — 3337 files walked`; 0 in the zone's files; the two-word hits are four pre-existing lines outside this change's edits (three of the test-strategy page, `DEVELOPMENT.md`'s "a finished, queryable test run": handbook drift reported to the master, not side-fixed) |
 | `file:line` citations over the change's files | `file-line-citations.txt` | 1: the spec's own quotation of the stale citation in `tasks.md` (round 2 of the review ruled it lawful and self-liquidating; the page's copy reads 0) |
-| `./devtool lint`, once | `lint.json` | red on ONE finding, this change's: `cmd/devtool/docs_build_cache_test.go:202:72: QF1001: could apply De Morgan's law (staticcheck)`; the void-directive guard green (1337 files) |
-| The fix round's re-check (A17: the focused cells and their mutant, the package's lint) | `fixround-teeth.log`, `fixround-m5.txt`, `fixround-lint-pkg.log` | the focused cells `ok 1.461s`; `m5-plant-before-drift` still red at the order line (`docs_build_cache_test.go:207`); `golangci-lint run ./cmd/devtool/...` on a fresh private cache under `FAIL_ON_WARNINGS=1`: `0 issues.` Its exit 2 is the scope's artifact: the `.golangci.yml` exclusion rule for `internal/ingest/`'s G701 is unused when that package is not linted, a warning the whole-tree run does not raise (its one finding was the QF1001). The whole-tree lint's next run is the master's committed-tree check. |
+| `./devtool lint`, once | `lint.json` | red on ONE finding, this change's: QF1001, could apply De Morgan's law (staticcheck), at the static pin's one-line order condition in `TestDocsBuildRecipeCarriesTheColdSwitch`; the void-directive guard green (1337 files) |
+| The fix round's re-check (A17: the focused cells and their mutant, the package's lint) | `fixround-teeth.log`, `fixround-m5.txt`, `fixround-lint-pkg.log` | the focused cells `ok 1.461s`; `m5-plant-before-drift` still red at the order check's `t.Errorf` in `TestDocsBuildRecipeCarriesTheColdSwitch`; `golangci-lint run ./cmd/devtool/...` on a fresh private cache under `FAIL_ON_WARNINGS=1`: `0 issues.` Its exit 2 is the scope's artifact: the `.golangci.yml` exclusion rule for `internal/ingest/`'s G701 is unused when that package is not linted, a warning the whole-tree run does not raise (its one finding was the QF1001). The whole-tree lint's next run is the master's committed-tree check. |
 
 The shellcheck the brief names over the recipes: `dev lint` reads Go
 alone (`scripts/lint-directives.sh`, then `golangci-lint run ./...`; the
