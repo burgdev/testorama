@@ -22,7 +22,7 @@ and pointers). The long-form pages are preserved in git history:
 
 ### Run the demo suite
 
-`just demo all` takes a clean clone to a finished, queryable test run:
+`just demo all` takes a clean clone to a finished, queryable testrun:
 `demo serve` starts an auth-free loopback server (port 8670, `DEMO_PORT`
 overrides; SQLite + fs under `.demo/`), `demo live` runs the bundled
 pytest suite (`examples/demo/tests/python`) through the live upload
