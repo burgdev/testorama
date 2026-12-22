@@ -371,7 +371,7 @@ operator callout under its entry:
 
 A per-domain changelog is written **only when it has content**: a domain
 with no matching PRs yet has no file, and a file that renders empty is
-removed by the next `just release` — `plugin`/`web` stay out of the repo
+removed by the next `just release cut` — `plugin`/`web` stay out of the repo
 until their first PR. On the docs site, the *Changelog* section renders
 these files as pages (`just docs changelogs` materializes
 `docs/changelog/*.md`; domains without a changelog get a placeholder
@@ -622,7 +622,7 @@ with an auto-note directly under the header:
 > GitHub prerelease vX.Y.Z-rc.N, images tagged vX.Y.Z-rc.N
 
 So RC reviewers see exactly what changed between RCs; nothing is
-overwritten. Because `just release` re-renders the changelog from tags
+overwritten. Because `just release cut` re-renders the changelog from tags
 every time, git-cliff would keep re-rendering prerelease sections of
 older releases forever — `scripts/changelog-prerelease.py` (run by the
 recipe) applies the lifecycle rules instead:
@@ -736,7 +736,7 @@ $ git-cliff --config .cliff/cliff-api.toml --unreleased    # domain filter
 - **No schema versioning ceremony**: the published surface is exactly
   `schemas/config.v1.json` + `config.latest.json`; breaking changes
   regenerate them in place. No minor snapshots accumulate, no version
-  bumps, no compat promises. (`just release`-time exact snapshots may
+  bumps, no compat promises. (`just release cut`-time exact snapshots may
   return post-1.0.)
 - Demo port is 8670 (`DEMO_PORT` overrides); tailscale-style binds need
   `DEMO_ADDR=0.0.0.0:…` + `TESTORAMA_AUTH_INSECURE_BIND=1`.
