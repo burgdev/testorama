@@ -1,6 +1,6 @@
 # Proposal: add-ingest-batch-packs
 
-<change type="add" scope="internal/storage (storage.go, s3.go, fs.go, zstd.go, a new pack.go), internal/obs/store_meter.go, internal/blobledger (Ref keeps its signature; a sibling statement carries stored_as), internal/blobstore (after fix-storage-trust-registered-blobs lands), internal/ingest (service.go, globals.go, helpers.go), internal/commands/full/serve.go, cmd/testorama-srv/serve.go (the ingest.Options plumbing), internal/ops/gc.go, internal/reports (synthesize.go, store.go), internal/server (handlers.go, usercontent.go), internal/offline/export.go, internal/config (the limits block, its schema and docs), internal/db (00067_ingest_batch_packs.sql, the migration tests), sqlc.yaml, api/openapi-v1.json, docs-site/docs/self-hosting/{database-storage,how-it-works,configuration,monitoring}.md">THE CLIENT's P0 of Dec 22 (alpha.5 on Garage over an HDD-backed NAS): every uploaded file becomes its own S3 object, "the cost is per object, not per byte", and a run of thousands of 1–10 KB files saturates the NAS. The code agrees: `rawKey` and `stageRawFiles` put each staged file under `p/{project}/l/{run}/raw/{name}`, one PUT each; each same-batch-referenced attachment is a blob object. This change stores the bytes a batch stages as ONE pack object per batch: every file below a pack ceiling (default 64 KiB) is a framed member, indexed in the DB by pack, hash, offset and length and read by one ranged read; a file at or above the ceiling keeps its own object; small attachments become members instead of blob objects, and the blobs ledger records where a hash's bytes live. Existing runs stay readable without moving a byte. A 2,000-result run with 400 small and 4 large attachments drops from one object per file (2,404) to 53 objects and 53 writes.</change>
+<change type="add" scope="internal/storage (storage.go, s3.go, fs.go, zstd.go, a new pack.go), internal/obs/store_meter.go, internal/blobledger (Ref keeps its signature; a sibling statement carries stored_as), internal/blobstore (after fix-storage-trust-registered-blobs lands), internal/ingest (service.go, globals.go, helpers.go), internal/commands/full/serve.go, cmd/testorama-srv/serve.go (the ingest.Options plumbing), internal/ops/gc.go, internal/reports (synthesize.go, store.go), internal/server (handlers.go, usercontent.go), internal/offline/export.go, internal/config (the limits block, its schema and docs), schemas/config.v1.json and schemas/config.latest.json (the golden schema artifacts), internal/db (00067_ingest_batch_packs.sql, the migration tests), sqlc.yaml, api/openapi-v1.json, docs-site/docs/self-hosting/{database-storage,how-it-works,configuration,monitoring}.md">THE CLIENT's P0 of Dec 22 (alpha.5 on Garage over an HDD-backed NAS): every uploaded file becomes its own S3 object, "the cost is per object, not per byte", and a run of thousands of 1–10 KB files saturates the NAS. The code agrees: `rawKey` and `stageRawFiles` put each staged file under `p/{project}/l/{run}/raw/{name}`, one PUT each; each same-batch-referenced attachment is a blob object. This change stores the bytes a batch stages as ONE pack object per batch: every file below a pack ceiling (default 64 KiB) is a framed member, indexed in the DB by pack, hash, offset and length and read by one ranged read; a file at or above the ceiling keeps its own object; small attachments become members instead of blob objects, and the blobs ledger records where a hash's bytes live. Existing runs stay readable without moving a byte. A 2,000-result run with 400 small and 4 large attachments drops from one object per file (2,404) to 53 objects and 53 writes.</change>
 
 ## Why
 
@@ -179,6 +179,13 @@ WHAT THE CODE SAYS TODAY (read by the spec lane; every claim by symbol):
 - **A whole-pack read budget for the rebuild**: the standing rebuild
   requirement has no command in the tree; the pack is walkable without the
   DB (design §3) so the requirement stays reachable.
+- **The offline and repair lanes packing** (`add-pack-offline-lanes`): the
+  offline export (`internal/offline/export.go`) and the repair lane
+  (`internal/commands/full/upload_duplicates.go`) build `ingest.Options{}`
+  with no ceiling and keep one object per file in this change (the master's
+  ruling on round 1's Q5: ruling 13's "the server packs" is the online
+  ingest); both sites join a later change with a non-zero default inside
+  `Options`.
 
 ## The zone (the implementation's files)
 
@@ -195,7 +202,10 @@ tests; `internal/commands/full/serve.go`, `cmd/testorama-srv/serve.go` (the
 `internal/reports/{synthesize,store}.go` and their tests;
 `internal/server/{handlers,usercontent}.go` and their tests;
 `internal/offline/export.go`; `internal/config` (the limits block, the file
-schema, the manager); `api/openapi-v1.json` (the manual delete's `retained`);
+schema, the manager) and `schemas/config.v1.json` and `schemas/config.latest.json`
+(the golden artifacts `just config-schema` regenerates when the limits block
+moves: task 3.1's "the schema's generated reference");
+`api/openapi-v1.json` (the manual delete's `retained`);
 `docs-site/docs/self-hosting/{database-storage,how-it-works,configuration,
 monitoring}.md`; this change's own directory. No `web/src` file: the empty
 diff there is the proof (design §13). The two lanes of Q5 (`internal/offline`,
