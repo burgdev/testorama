@@ -11,3 +11,8 @@ import "io"
 
 // terminalWidth reports no width off linux/darwin (0 = unknown).
 func terminalWidth(io.Writer) int { return 0 }
+
+// TerminalSize reports no terminal and no size off linux/darwin: the
+// wiring keeps the tail tee and the footer falls back to nothing
+// (openspec fix-run-wrapper-terminal-and-status, R7: Windows).
+func TerminalSize(io.Writer) (rows, cols int, ok bool) { return 0, 0, false }
