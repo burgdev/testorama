@@ -371,7 +371,7 @@ operator callout under its entry:
 
 A per-domain changelog is written **only when it has content**: a domain
 with no matching PRs yet has no file, and a file that renders empty is
-removed by the next `just release` — `plugin`/`web` stay out of the repo
+removed by the next `just release cut` — `plugin`/`web` stay out of the repo
 until their first PR. On the docs site, the *Changelog* section renders
 these files as pages (`just docs changelogs` materializes
 `docs/changelog/*.md`; domains without a changelog get a placeholder
@@ -525,11 +525,11 @@ A PR labeled `BUILD:cli` builds the full release target matrix
 
 Draft PRs build nothing; publish the draft first.
 
-## `just release` — the local half
+## `just release cut` — the local half
 
 ```console
 $ export GITHUB_TOKEN="$(gh auth token)"   # labels come from the GitHub API
-$ just release minor
+$ just release cut minor
 release: v0.0.0 → v0.1.0 — regenerating CHANGELOG.md + changelogs/
 release: v0.1.0 committed and tagged (NOT pushed). Next steps:
   1. review:    git show v0.1.0
@@ -562,8 +562,8 @@ What it does:
 
 | Line | Breaking means | Everything else |
 | --- | --- | --- |
-| `0.x` (pre-1.0) | **minor** — `just release minor` (warned if you pick `patch`) | patch; minor for features is fine |
-| `1.0+` | **major** — `just release major` (warned if you pick minor/patch) | minor for features, patch for fixes |
+| `0.x` (pre-1.0) | **minor** — `just release cut minor` (warned if you pick `patch`) | patch; minor for features is fine |
+| `1.0+` | **major** — `just release cut major` (warned if you pick minor/patch) | minor for features, patch for fixes |
 
 The warning lists the offending PRs and requires an explicit `y` to
 proceed.
@@ -576,11 +576,11 @@ prerelease number **of that target version**:
 
 ```console
 $ export GITHUB_TOKEN="$(gh auth token)"
-$ just release minor --pre rc      # v0.1.0 → target v0.2.0 → tag v0.2.0-rc.1
+$ just release cut minor --pre rc  # v0.1.0 → target v0.2.0 → tag v0.2.0-rc.1
 …
-$ just release minor --pre rc      # again: v0.2.0-rc.1 exists → v0.2.0-rc.2
+$ just release cut minor --pre rc  # again: v0.2.0-rc.1 exists → v0.2.0-rc.2
 …
-$ just release minor               # the stable cut: v0.2.0 (folds the RCs)
+$ just release cut minor           # the stable cut: v0.2.0 (folds the RCs)
 ```
 
 ### What a prerelease publishes — and deliberately does not
@@ -622,7 +622,7 @@ with an auto-note directly under the header:
 > GitHub prerelease vX.Y.Z-rc.N, images tagged vX.Y.Z-rc.N
 
 So RC reviewers see exactly what changed between RCs; nothing is
-overwritten. Because `just release` re-renders the changelog from tags
+overwritten. Because `just release cut` re-renders the changelog from tags
 every time, git-cliff would keep re-rendering prerelease sections of
 older releases forever — `scripts/changelog-prerelease.py` (run by the
 recipe) applies the lifecycle rules instead:
@@ -736,7 +736,7 @@ $ git-cliff --config .cliff/cliff-api.toml --unreleased    # domain filter
 - **No schema versioning ceremony**: the published surface is exactly
   `schemas/config.v1.json` + `config.latest.json`; breaking changes
   regenerate them in place. No minor snapshots accumulate, no version
-  bumps, no compat promises. (`just release`-time exact snapshots may
+  bumps, no compat promises. (`just release cut`-time exact snapshots may
   return post-1.0.)
 - Demo port is 8670 (`DEMO_PORT` overrides); tailscale-style binds need
   `DEMO_ADDR=0.0.0.0:…` + `TESTORAMA_AUTH_INSECURE_BIND=1`.
