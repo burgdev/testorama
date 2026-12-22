@@ -94,7 +94,10 @@ all MODIFIED: `config`, `auth-tenancy` twice, `security`, `docs`,
   repository's bullet (the pair the Links form takes, judged by the
   same law at the load; an entry without `repo` leaves the repository
   as it is; the file sets, it never removes; the declared pair wins at
-  each application).
+  each application); the section's replica sentence gains the
+  mixed-version note (add the `repo` key once every replica runs a
+  version that reads it: an older replica refuses the file and keeps
+  its last-good snapshot).
 - [ ] 4.2 `docs-site/docs/guides/projects-settings.md`: one sentence
   under "The repository" naming the file's `repo` key and pointing at
   the section.
