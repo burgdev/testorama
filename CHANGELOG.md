@@ -10,11 +10,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Per-surface changelogs (API, CLI, plugin, web) live in changelogs/ and on the docs site.
 
+## [0.1.0-alpha.5] - 2026-12-22
+
+> Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.5, images tagged v0.1.0-alpha.5
+
+> Notes for this pre-release: two defects reported from the alpha.4 test are fixed. The report viewer now reads a browser's session cookie: opening a run's report no longer bounces to the login door and loops the single sign-on until the login limit answers 429; the shell also allows only one automatic single sign-on redirect per page load; if a report page still refuses a live session, it says so with the refusal's correlation id instead of redirecting again. The analytics rollup no longer fails on Postgres when no promoted key is configured. New: a project can carry the address of its Git repository, so commit, branch and merge-request links work without a links file per run; projects can be declared in a `projects.yaml` in the configuration directory; a Helm chart under `deploy/helm/testorama` deploys the server and is checked in CI. The `repo` key of `projects.yaml` follows in a later pre-release.
+
+#### 🚀 Features
+- Link a project to its Git repository so commit, branch and merge-request links work ([#67](https://github.com/burgdev/testorama/pull/67))
+- Declare projects in a configuration file that a platform can keep in Git ([#70](https://github.com/burgdev/testorama/pull/70))
+- Add a Helm chart whose defaults match the Kubernetes page, with a CI gate ([#66](https://github.com/burgdev/testorama/pull/66))
+
+#### 🐛 Fixes
+- Read the session cookie on the report viewer's mounts and stop the single sign-on loop ([#71](https://github.com/burgdev/testorama/pull/71))
+- Fix the analytics rollup failing on Postgres when no promoted key is set ([#72](https://github.com/burgdev/testorama/pull/72))
+
+[0.1.0-alpha.5]: https://github.com/burgdev/testorama/compare/v0.1.0-alpha.4..v0.1.0-alpha.5
+
 ## [0.1.0-alpha.4] - 2026-12-21
 
 > Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.4, images tagged v0.1.0-alpha.4
-
-> Notes for this pre-release: every failed load now reads by its failure kind: a server error names its correlation id and no longer blames the API key, and the login door says in one sentence why single sign-on was refused. A sign-in redirect keeps the page you asked for. A freshly minted key shows its prefix in the token list. Background jobs: a job's lease can no longer be born expired on a cold database pool, and a removed job is handed over at once instead of at its lease's expiry. Single sign-on state and the hosted MCP endpoint's sessions live in the database now (two tables added by the migrations 00063 and 00064; nothing to configure): at two or more replicas neither needs session affinity any more. Postponed to the next pre-release: linking a project to its Git repository, projects declared in a configuration file, and a Helm chart.
 
 #### 🚀 Features
 - Keep the hosted MCP sessions in the database so replicas share them ([#56](https://github.com/burgdev/testorama/pull/56))
