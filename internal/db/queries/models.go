@@ -90,6 +90,7 @@ type Blob struct {
 	CompressedSize int64
 	Refcount       int64
 	StoredAt       int64
+	MissingAt      int64
 }
 
 type CaseAggregate struct {

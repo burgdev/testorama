@@ -194,12 +194,9 @@ func TestFSLegacyFlatBlobIsAbsent(t *testing.T) {
 	if _, err := s.Get(ctx, key); !errors.Is(err, ErrNotFound) {
 		t.Errorf("get(flat legacy) = %v, want ErrNotFound", err)
 	}
-	obj, existed, err := s.PutIfAbsent(ctx, key, strings.NewReader(content))
+	obj, err := s.Put(ctx, key, strings.NewReader(content))
 	if err != nil {
-		t.Fatalf("put-if-absent: %v", err)
-	}
-	if existed {
-		t.Errorf("put-if-absent over legacy flat blob: existed = true, want false")
+		t.Fatalf("put: %v", err)
 	}
 	if obj.Hash != strings.TrimPrefix(key, blobsPrefix) {
 		t.Errorf("hash = %s, want %s", obj.Hash, strings.TrimPrefix(key, blobsPrefix))
@@ -217,9 +214,13 @@ func TestFSLegacyFlatBlobIsAbsent(t *testing.T) {
 	}
 }
 
-// TestFSBlobDedupAndRepairSharded: put-if-absent keeps its unconditional
-// rename-overwrite repair semantics through the fanout — presence is
-// reported, never trusted, and a corrupt sharded blob is restored.
+// TestFSBlobDedupAndRepairSharded: the sharded blob key is content
+// addressed (one logical key → one sharded file, however many times the
+// same content is written), and a corrupt sharded object is restored by a
+// plain Put's rename-overwrite — the repair a landing of flagged content
+// performs through the ledger-aware door (openspec
+// fix-storage-trust-registered-blobs: the backend no longer probes
+// presence; the ledger decides which writes happen).
 func TestFSBlobDedupAndRepairSharded(t *testing.T) {
 	root := t.TempDir()
 	s, err := NewFS(root)
@@ -230,20 +231,19 @@ func TestFSBlobDedupAndRepairSharded(t *testing.T) {
 	content := "dedup-me"
 	key := blobKeyOf(t, content)
 
-	if _, existed, err := s.PutIfAbsent(ctx, key, strings.NewReader(content)); err != nil || existed {
-		t.Fatalf("first put-if-absent: existed=%v err=%v, want false", existed, err)
+	if _, err := s.Put(ctx, key, strings.NewReader(content)); err != nil {
+		t.Fatalf("first put: %v", err)
 	}
-	// Dedup: same content again reports present, keyed on the hash (one
-	// logical key → one sharded file).
-	if _, existed, err := s.PutIfAbsent(ctx, key, strings.NewReader(content)); err != nil || !existed {
-		t.Fatalf("second put-if-absent: existed=%v err=%v, want true", existed, err)
+	// The same content again lands the same sharded file (content addressing).
+	if _, err := s.Put(ctx, key, strings.NewReader(content)); err != nil {
+		t.Fatalf("second put: %v", err)
 	}
-	// Corrupt the sharded object on disk; put-if-absent must repair it.
+	// Corrupt the sharded object on disk; a Put repairs it.
 	if err := os.WriteFile(wantShardPath(root, key), []byte("CORRUPT"), 0o600); err != nil {
 		t.Fatalf("corrupt: %v", err)
 	}
-	if _, existed, err := s.PutIfAbsent(ctx, key, strings.NewReader(content)); err != nil || !existed {
-		t.Fatalf("repair put-if-absent: existed=%v err=%v, want true", existed, err)
+	if _, err := s.Put(ctx, key, strings.NewReader(content)); err != nil {
+		t.Fatalf("repair put: %v", err)
 	}
 	rc, err := s.Get(ctx, key)
 	if err != nil {
@@ -344,8 +344,8 @@ func TestFSDeletePrefixPrunesShardDirs(t *testing.T) {
 }
 
 // TestCompressedFSBlobSharding: the zstd wrapper (default-on) is key
-// transparent — blobs put through it land sharded, dedup reports presence,
-// and Get decompresses through the logical key.
+// transparent — blobs put through it land sharded, a re-put lands the same
+// file, and Get decompresses through the logical key.
 func TestCompressedFSBlobSharding(t *testing.T) {
 	root := t.TempDir()
 	inner, err := NewFS(root)
@@ -360,11 +360,11 @@ func TestCompressedFSBlobSharding(t *testing.T) {
 	content := "compressible " + strings.Repeat("shard ", 64)
 	key := blobKeyOf(t, content)
 
-	if _, existed, err := s.PutIfAbsent(ctx, key, strings.NewReader(content)); err != nil || existed {
-		t.Fatalf("first put-if-absent: existed=%v err=%v", existed, err)
+	if _, err := s.Put(ctx, key, strings.NewReader(content)); err != nil {
+		t.Fatalf("first put: %v", err)
 	}
-	if _, existed, err := s.PutIfAbsent(ctx, key, strings.NewReader(content)); err != nil || !existed {
-		t.Fatalf("dedup put-if-absent: existed=%v err=%v, want true", existed, err)
+	if _, err := s.Put(ctx, key, strings.NewReader(content)); err != nil {
+		t.Fatalf("re-put: %v", err)
 	}
 	if _, err := os.Stat(wantShardPath(root, key)); err != nil {
 		t.Errorf("sharded object missing: %v", err)

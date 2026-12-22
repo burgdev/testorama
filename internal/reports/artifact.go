@@ -14,6 +14,13 @@
 // the viewer mount. A property that fails the ownership check or whose
 // blob is gone (retention) is a STALE link, never a silent fallback — the
 // mount answers the explicit report-unavailable error with guidance.
+//
+// THE OPEN IS THE PROBE (openspec fix-storage-trust-registered-blobs,
+// design §6): ReportArtifact no longer HEADs the blob; it opens the
+// stream itself and the resolved artifact carries it. One request per
+// mount request on a snapshot-linked run (today one HEAD, now one GET),
+// none per page load; every caller opened the stream right after the
+// probe, so the mount's answers are byte for byte what they were.
 package reports
 
 import (
@@ -39,15 +46,31 @@ var ErrNoArtifact = errors.New("reports: no report snapshot artifact")
 // state, never a silent fallback to the synthesized viewer.
 var ErrArtifactStale = errors.New("reports: report snapshot link is stale")
 
-// ReportArtifact is one resolved snapshot link.
+// ReportArtifact is one resolved snapshot link. The caller owns Stream
+// (close it, read or unread).
 type ReportArtifact struct {
-	Ref  string // storage key (blobs/<sha256> — content-addressed, immutable)
-	Name string // download filename
+	Ref    string        // storage key (blobs/<sha256> — content-addressed, immutable)
+	Name   string        // download filename
+	Stream io.ReadCloser // the opened object: the open was the probe
+}
+
+// Close releases the resolved artifact's open stream when the caller
+// answers without taking it (idempotent; a handed-over stream is nil).
+func (a *ReportArtifact) Close() error {
+	if a == nil || a.Stream == nil {
+		return nil
+	}
+	rc := a.Stream
+	a.Stream = nil
+	return rc.Close()
 }
 
 // ReportArtifact resolves the testRun's report-snapshot link: property →
-// upload_files ownership → blob existence. ErrNoArtifact when the run
-// carries no link; ErrArtifactStale when the link fails validation.
+// upload_files ownership → the blob's open. ErrNoArtifact when the run
+// carries no link; ErrArtifactStale when the link fails validation or the
+// open answers not-found (the mount's stale-link message, unchanged); any
+// other open error is the probe-error class (writeErr), as the probe's
+// was.
 func (s *Synthesizer) ReportArtifact(ctx context.Context, testRun string) (*ReportArtifact, error) {
 	st := &store{db: s.db}
 	meta, err := st.loadTestRun(ctx, "", testRun)
@@ -79,19 +102,27 @@ func (s *Synthesizer) ReportArtifact(ctx context.Context, testRun string) (*Repo
 	if s.blobs == nil {
 		return nil, fmt.Errorf("%w: %s (no storage configured)", ErrArtifactStale, ref)
 	}
-	ok, err := s.blobs.Exists(ctx, ref)
+	// The open is the probe: one GET answers what the HEAD used to.
+	rc, err := s.blobs.Get(ctx, ref)
 	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return nil, fmt.Errorf("%w: %s is pruned or missing from storage", ErrArtifactStale, ref)
+		}
 		return nil, fmt.Errorf("reports: snapshot blob probe: %w", err)
 	}
-	if !ok {
-		return nil, fmt.Errorf("%w: %s is pruned or missing from storage", ErrArtifactStale, ref)
-	}
-	return &ReportArtifact{Ref: ref, Name: "report-" + testRun + ".zip"}, nil
+	return &ReportArtifact{Ref: ref, Name: "report-" + testRun + ".zip", Stream: rc}, nil
 }
 
-// ArtifactStream opens the snapshot blob for streaming (as-is download).
+// ArtifactStream hands the resolved artifact's open stream back (the
+// open happened in ReportArtifact: it was the probe). The caller closes
+// it — read, or unread when the mount answers without the bytes.
 func (s *Synthesizer) ArtifactStream(ctx context.Context, art *ReportArtifact) (io.ReadCloser, error) {
-	return s.blobs.Get(ctx, art.Ref)
+	if art == nil || art.Stream == nil {
+		return nil, fmt.Errorf("%w: artifact has no open stream", ErrArtifactStale)
+	}
+	rc := art.Stream
+	art.Stream = nil // handed over once
+	return rc, nil
 }
 
 // ArtifactHash extracts the content hash from a {org}/blobs/<sha256>

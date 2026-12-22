@@ -3,8 +3,10 @@ package storage
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"path/filepath"
 	"testing"
@@ -77,13 +79,13 @@ func TestCompressedRoundtrip(t *testing.T) {
 	if int64(len(raw)) >= int64(len(orig)) {
 		t.Fatalf("compressible content must shrink: stored=%d orig=%d", len(raw), len(orig))
 	}
-	// PutIfAbsent reports presence and stays hash-stable.
-	obj2, existed, err := c.PutIfAbsent(ctx, obj.Key, bytes.NewReader(orig))
-	if err != nil || !existed {
-		t.Fatalf("put-if-absent: existed=%v err=%v", existed, err)
+	// A re-put stays hash-stable (the hash addresses uncompressed bytes).
+	obj2, err := c.Put(ctx, obj.Key, bytes.NewReader(orig))
+	if err != nil {
+		t.Fatalf("re-put: %v", err)
 	}
 	if obj2.Hash != hashOfB(orig) {
-		t.Fatal("put-if-absent hash must address uncompressed bytes")
+		t.Fatal("re-put hash must address uncompressed bytes")
 	}
 }
 
@@ -298,5 +300,187 @@ func TestCompressionExtraSkip(t *testing.T) {
 	}
 	if stored := getBytes(t, inner, obj.Key); !bytes.Equal(stored, content) {
 		t.Fatal("custom skip magic must store byte-identical")
+	}
+}
+
+// --- the decoder's rejection is a verdict (openspec fix-storage-trust-registered-blobs, design §4) ---
+
+// blipStorage is an fs backend whose Get answers a stream that fails with
+// a transport error after a few bytes — the one class of read error that
+// is no evidence about the object.
+type blipStorage struct {
+	*FS
+	after int
+}
+
+func (b *blipStorage) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	rc, err := b.FS.Get(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	return &blipReader{rc: rc, after: b.after}, nil
+}
+
+type blipReader struct {
+	rc    io.ReadCloser
+	seen  int
+	after int
+}
+
+func (b *blipReader) Read(p []byte) (int, error) {
+	if b.seen >= b.after {
+		return 0, errors.New("transport blip")
+	}
+	if len(p) > b.after-b.seen {
+		p = p[:b.after-b.seen]
+	}
+	n, err := b.rc.Read(p)
+	b.seen += n
+	return n, err
+}
+
+func (b *blipReader) Close() error { return b.rc.Close() }
+
+// corruptNthBlockType sets the n-th block's type to RESERVED in a framed
+// object (the frame header's layout is walked: FHD, window descriptor,
+// dictionary id, content size, then the block headers).
+func corruptNthBlockType(t *testing.T, framed []byte, n int) []byte {
+	t.Helper()
+	b := append([]byte(nil), framed...)
+	i := len(zstdFrameMagic) + len(rawZstdMagic)
+	fhd := b[i]
+	i++
+	single := fhd&(1<<5) != 0
+	if !single {
+		i++
+	}
+	switch fhd & 3 {
+	case 1:
+		i++
+	case 2:
+		i += 2
+	case 3:
+		i += 4
+	}
+	switch fhd >> 6 {
+	case 0:
+		if single {
+			i++
+		}
+	case 1:
+		i += 2
+	case 2:
+		i += 4
+	case 3:
+		i += 8
+	}
+	for k := 0; ; k++ {
+		if i+3 > len(b) {
+			t.Fatalf("block %d not found", n)
+		}
+		bh := uint32(b[i]) | uint32(b[i+1])<<8 | uint32(b[i+2])<<16
+		if k == n {
+			b[i] = (b[i] & ^byte(6)) | 6
+			return b
+		}
+		typ := (bh >> 1) & 3
+		size := bh >> 3
+		last := bh&1 != 0
+		i += 3
+		switch typ {
+		case 0, 2:
+			i += int(size)
+		case 1:
+			i++
+		}
+		if last {
+			t.Fatalf("frame has only %d blocks", k+1)
+		}
+	}
+}
+
+// TestCompressedDecodeErrorsAreCorrupt: a frame header the decoder
+// rejects is the OPEN's storage.ErrCorrupt; a block it rejects is the
+// STREAM's ErrCorrupt; an error of the underlying stream passes through
+// unmarked (a transport failure is no evidence).
+func TestCompressedDecodeErrorsAreCorrupt(t *testing.T) {
+	inner, err := NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := NewCompressed(inner, DefaultCompression())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	big := make([]byte, 300<<10) // incompressible: several RAW blocks
+	if _, err := rand.Read(big); err != nil {
+		t.Fatal(err)
+	}
+	obj, err := c.Put(ctx, "blobs/multi", bytes.NewReader(big))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := getBytes(t, inner, obj.Key)
+
+	// At the open: the frame header's reserved bit.
+	atOpen := append([]byte(nil), raw...)
+	atOpen[len(zstdFrameMagic)+len(rawZstdMagic)] |= 1 << 3
+	if _, err := inner.Put(ctx, obj.Key, bytes.NewReader(atOpen)); err != nil {
+		t.Fatal(err)
+	}
+	rc, err := c.Get(ctx, obj.Key)
+	if rc != nil || !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("open on a rejected header = (%v, %v), want ErrCorrupt", rc, err)
+	}
+
+	// In the stream: the second block's type is reserved.
+	midStream := corruptNthBlockType(t, raw, 1)
+	if _, err := inner.Put(ctx, obj.Key, bytes.NewReader(midStream)); err != nil {
+		t.Fatal(err)
+	}
+	rc, err = c.Get(ctx, obj.Key)
+	if err != nil {
+		t.Fatalf("the open must succeed on an intact header: %v", err)
+	}
+	if _, err := io.ReadAll(rc); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("stream on a rejected block = %v, want ErrCorrupt", err)
+	}
+	_ = rc.Close()
+
+	// A frame cut short at rest (the object ends mid-block).
+	if _, err := inner.Put(ctx, obj.Key, bytes.NewReader(raw[:len(raw)-40])); err != nil {
+		t.Fatal(err)
+	}
+	rc, err = c.Get(ctx, obj.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadAll(rc); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("stream on a frame cut short at rest = %v, want ErrCorrupt", err)
+	}
+	_ = rc.Close()
+
+	// A transport error mid-stream is NOT marked.
+	if _, err := inner.Put(ctx, obj.Key, bytes.NewReader(raw)); err != nil {
+		t.Fatal(err)
+	}
+	blip, err := NewCompressed(&blipStorage{FS: inner, after: 64}, DefaultCompression())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc, err = blip.Get(ctx, obj.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = io.ReadAll(rc)
+	_ = rc.Close()
+	if err == nil || errors.Is(err, ErrCorrupt) {
+		t.Fatalf("a transport error = %v, want it unmarked", err)
+	}
+
+	// The intact object round-trips again.
+	if got := getBytes(t, c, obj.Key); !bytes.Equal(got, big) {
+		t.Fatal("round-trip mismatch after the corruption legs")
 	}
 }

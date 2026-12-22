@@ -119,6 +119,8 @@ func (dd DefaultDeps) RegisterDefaults(r *Registry) error {
 				"results_deleted":        summary.ResultsDeleted,
 				"testruns_deleted":       summary.TestRunsDeleted,
 				"blobs_deleted":          summary.BlobsDeleted,
+				"blobs_missing_flagged":  summary.BlobsMissingFlagged,
+				"blobs_flag_cleared":     summary.BlobsFlagCleared,
 				"bytes_freed":            summary.BytesFreed,
 				"runs_total":             summary.RunsTotal,
 				"runs_projected":         summary.RunsProjected,

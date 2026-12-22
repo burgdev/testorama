@@ -594,7 +594,11 @@ func (s *Server) serveReportStyleData(w http.ResponseWriter, r *http.Request, te
 // requirement), inert by construction (attachment disposition + nosniff +
 // default-src 'none').
 func (s *Server) serveReportArtifact(w http.ResponseWriter, r *http.Request, art *reports.ReportArtifact, p string) {
+	// The open happened in ReportArtifact (it was the probe): the stream is
+	// the caller's from here — closed unread when the mount answers
+	// without the bytes.
 	if p != "" && p != "index.html" {
+		_ = art.Close()
 		reportUnavailable(w, http.StatusNotFound,
 			"the testRun's report is the uploaded snapshot (a zip download)",
 			"open /testruns/"+r.PathValue("testRun")+"/report/ — the snapshot is not expanded into sub-paths")
@@ -602,6 +606,7 @@ func (s *Server) serveReportArtifact(w http.ResponseWriter, r *http.Request, art
 	}
 	rc, err := s.reports.ArtifactStream(r.Context(), art)
 	if err != nil {
+		_ = art.Close()
 		reportUnavailable(w, http.StatusNotFound,
 			"the report snapshot blob is pruned or missing from storage",
 			"re-import the testRun with --include-report")
@@ -619,6 +624,7 @@ func (s *Server) serveReportArtifact(w http.ResponseWriter, r *http.Request, art
 		w.Header().Set("ETag", quoteETag(etag))
 		w.Header().Set("Cache-Control", "private, no-cache")
 		if etagMatch(r.Header.Get("If-None-Match"), etag) {
+			_ = rc.Close() // 304: the open stream is closed unread
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -1101,8 +1107,10 @@ func (s *Server) synthesisProject(r *http.Request, project, testRun string) (str
 // testRuns:read, project isolation).
 //
 // Fresh Build, deliberately NOT the memoized SnapshotFor: this is the
-// synthesis-health surface, and blob existence is probed at build time —
-// retention prunes must surface as synthesis_ok: partial at call time.
+// synthesis-health surface, and the ledger's flags are read at build
+// time — a flagged attachment must surface as synthesis_ok: partial at
+// call time (no storage request: the report reads the ledger, never the
+// object store).
 // The route sits behind the auth middleware's limiter, so a per-request
 // build here is not the unauthenticated-Build DoS the viewer mount fixed.
 func (s *Server) handleReportStatus(w http.ResponseWriter, r *http.Request) {

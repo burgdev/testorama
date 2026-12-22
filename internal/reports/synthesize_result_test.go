@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/burgdev/testorama/internal/blobstore"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/reports"
@@ -314,18 +315,29 @@ func TestAttachmentsFor(t *testing.T) {
 		t.Errorf("foreign project err = %v, want ErrTestRunNotFound", err)
 	}
 
-	// Retention prune → missed (fresh synthesizer: the memoized snapshot's
-	// build-time probe is the documented caveat; a fresh build re-probes).
+	// The blob removed behind the ledger's back (an operator, a lost disk)
+	// → the first live read answers not-streamed and FLAGS the row (the
+	// server's store reads through blobstore.Reader — openspec
+	// fix-storage-trust-registered-blobs, design §4/§6), and the NEXT
+	// build reports the miss. Until then the data files still list the
+	// attachment (R1: presence is never probed for).
 	if err := e.st.Delete(e.ctx, failed.Attachments[0].Ref); err != nil {
 		t.Fatalf("prune blob: %v", err)
 	}
-	syn2 := reports.NewSynthesizer(e.db, e.st)
+	if items, err := syn.AttachmentsFor(e.ctx, "", testRun, failed.ID); err != nil || len(items) != 1 || items[0].Missed {
+		t.Fatalf("before any read the ledger still trusts the row: %+v %v", items, err)
+	}
+	synLive := reports.NewSynthesizer(e.db, blobstore.NewReader(e.st, e.db))
+	if _, _, ok := synLive.AttachmentLive(e.ctx, testRun, failed.Attachments[0].Hash); ok {
+		t.Fatal("a removed attachment must not stream")
+	}
+	syn2 := reports.NewSynthesizer(e.db, blobstore.NewReader(e.st, e.db))
 	items2, err := syn2.AttachmentsFor(e.ctx, "", testRun, failed.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(items2) != 1 || !items2[0].Missed {
-		t.Fatalf("pruned blob must surface as missed: %+v", items2)
+		t.Fatalf("pruned blob must surface as missed after the read flagged it: %+v", items2)
 	}
 }
 
@@ -418,11 +430,21 @@ func TestLateAttachmentLinkageIsFresh(t *testing.T) {
 	if row.Mime != "image/png" {
 		t.Errorf("live row mime = %q, want image/png", row.Mime)
 	}
-	// Pruned-blob honesty: delete the object, the live lookup says no.
+	// Pruned-blob honesty: delete the object, the live lookup says no —
+	// and through the server's store (blobstore.Reader) the read flags the
+	// row, so the NEXT build misses it too.
 	if err := e.st.Delete(e.ctx, linked.Attachments[0].Ref); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, ok := syn.AttachmentLive(e.ctx, testRun, linked.Attachments[0].Hash); ok {
 		t.Error("live attachment lookup must fail after the blob is pruned")
+	}
+	synLive := reports.NewSynthesizer(e.db, blobstore.NewReader(e.st, e.db))
+	if _, _, ok := synLive.AttachmentLive(e.ctx, testRun, linked.Attachments[0].Hash); ok {
+		t.Error("live attachment lookup must fail after the blob is pruned")
+	}
+	snap3 := e.build(testRun)
+	if !snap3.Partial() {
+		t.Error("the build after the flagging read must report the attachment missed (partial)")
 	}
 }

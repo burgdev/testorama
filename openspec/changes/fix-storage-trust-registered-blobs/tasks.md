@@ -13,7 +13,7 @@ ledger's back are RE-CUT (design §8's last paragraph), never deleted.
 
 ## 1. The ledger: the flag and its three statements (design §4, §9)
 
-- [ ] 1.1 `internal/db/migrations/00066_blobs_missing_at.sql`: ONE
+- [x] 1.1 `internal/db/migrations/00066_blobs_missing_at.sql`: ONE
   portable file (the house's ADD COLUMN ... NOT NULL DEFAULT form):
   `blobs.missing_at BIGINT NOT NULL DEFAULT 0`, and the partial index
   `ix_blobs_missing ON blobs(missing_at) WHERE missing_at > 0`; the
@@ -23,7 +23,9 @@ ledger's back are RE-CUT (design §8's last paragraph), never deleted.
   Evidence: the migration's up/down cycle in the `internal/db` tests
   (`migrations_complete_test.go`, `TestSqlcSchemaListIsTheSQLiteView`,
   the sqlc diff pin); `dev sqlc`'s log.
-- [ ] 1.2 `internal/blobledger` gains three statements, inside the
+  Done: `internal/db/upgrade_00066_test.go` added (the house's per-migration pin: SQLite + Postgres/Docker legs); logs `03-db-migration-00066.log` (TestUpgrade00066Shape, TestUpgrade00066Postgres, TestSqlcSchemaListIsTheSQLiteView, TestSqlcGeneratedIsCurrent, TestMigrationUpDownUpCycle all PASS), `01-dev-sqlc.log` (models.go regenerated: Blob.MissingAt).
+
+- [x] 1.2 `internal/blobledger` gains three statements, inside the
   seam (`TestBlobLedgerSingleOwner` stays green):
   `Registered(ctx, q, rebind, org, hashes)` (a SELECT per chunk of 500
   hashes answering per hash: registered, with its `compressed_size`
@@ -39,9 +41,10 @@ ledger's back are RE-CUT (design §8's last paragraph), never deleted.
   Evidence: unit cells for the three statements (the package's test
   shape); `TestBlobLedgerSingleOwner` green; `blobledger` log.
 
+  Done: `blobledger.Registered` (map of Standing per hash WITH a row; absent = no row; `Standing.Registered()`), `Landed` (reports whether it wrote; runs on the caller's executor), `FlagMissing` (guarded on `missing_at = 0`; reports whether it wrote); cells `TestRegisteredProbe`, `TestLandedClearsFlagAndRecordsSize`, `TestFlagMissingWritesOnce`; log `02-blobledger.log` (incl. TestBlobLedgerSingleOwner PASS).
 ## 2. The door: `internal/blobstore` (design §2, §4)
 
-- [ ] 2.1 The registry-aware write: takes the caller's hash, the
+- [x] 2.1 The registry-aware write: takes the caller's hash, the
   uncompressed size and the content (bytes or a reader); asks
   `blobledger.Registered` once per call set (the batched form takes
   the pass's distinct hashes); a registered hash answers `existed`
@@ -60,7 +63,9 @@ ledger's back are RE-CUT (design §8's last paragraph), never deleted.
   Evidence: P3, P4 with their three legs (M3 to M6 each red, logged);
   a cell that the landing inside an open transaction runs on that
   transaction (the batch transaction stays the one writer).
-- [ ] 2.2 The verifying reader: a `storage.Storage` wrapper around the
+  Done: `internal/blobstore/blobstore.go`: `Door.Land` (one hash; `ex` = the caller's open transaction or nil) and `Door.LandBatch` (one probe for the pass's distinct hashes; a bounded pool of puts; the landings serially after, on the write pool; the first error in declaration order). P3 `TestP3RegisteredHashLandsNoRequest`, P4 `TestP4UntrustedHashesLandOneWrite` (three legs), the in-transaction cell `TestLandingRunsOnTheCallersTransaction`, `TestLandBatchAsksOnceAndWritesTheUnregistered`, `TestLandBatchFirstErrorInDeclarationOrderFailsThe`; green log `04-blobstore.log`; M3–M6 red under `mutants/M3-*.log`, `M4-*.log`, `M5-*.log`, `M6-*.log` (each restored byte for byte, sha256 in the log).
+
+- [x] 2.2 The verifying reader: a `storage.Storage` wrapper around the
   server's store. `Get` on a blob key: `storage.ErrNotFound` calls
   `blobledger.FlagMissing` (one write per row between clears: a read
   of the row first, a write only when it is unflagged) and
@@ -78,6 +83,7 @@ ledger's back are RE-CUT (design §8's last paragraph), never deleted.
   flags; a cancelled read and a short read flag nothing; a non-blob
   key is never flagged).
 
+  Done: `internal/blobstore/reader.go` (`Reader`: Get flags on ErrNotFound / ErrCorrupt at the open, hashes the stream and flags at EOF or on ErrCorrupt mid-stream; every other method delegates, `Unwrap` included); `internal/storage/zstd.go`: `ErrCorrupt`, the tagged stream (a transport error passes unmarked), the frame header read AT THE OPEN (`zstd.Header.Decode` — the decoder itself reads it lazily on the first Read), `framedReadCloser.Read` marked; cells `TestReaderNotFoundFlagsOnce`, `TestReaderOtherErrorsFlagNothing`, `TestReaderTamperedObjectFlagsAtEOF`, `TestReaderDecoderRejectionFlags` (open + mid-stream + stopped-before), `TestReaderTruncatedFrameAtRestIsFlagged`, `TestReaderPassesNonBlobKeysThrough` (log `04-blobstore.log`); storage-level `TestCompressedDecodeErrorsAreCorrupt` (log `06-storage-errcorrupt.log`; the package's compressed cells green in `05-storage-zstd-after-marks.log`).
 ## 3. The interface (design §3)
 
 Order: do §4 first. The door (§2) lands beside the old method, the writers
@@ -86,7 +92,7 @@ fixture moves: a tree with 3.1 done and §4 not done does not build
 (`storeAttachments`, `tusPlane.finish` and the rest still name the method), so
 3.1's `dev build` evidence is read after 4.4.
 
-- [ ] 3.1 `Storage.PutIfAbsent` is removed with `S3.PutIfAbsent`,
+- [x] 3.1 `Storage.PutIfAbsent` is removed with `S3.PutIfAbsent`,
   `FS.PutIfAbsent`, `Compressed.PutIfAbsent` and
   `MeteredStore.PutIfAbsent`; `storage.go`'s package comment and the
   backends' headers restate the law (the ledger decides; the backends
@@ -95,7 +101,9 @@ fixture moves: a tree with 3.1 done and §4 not done does not build
   follows.
   Evidence: `dev build`; P2 (the source walk: no method named
   `PutIfAbsent` declared under `internal/`; M2 red).
-- [ ] 3.2 The conformance suite (`runConformance`) drops its rewrite-always
+  Done: `Storage.PutIfAbsent` gone with `S3.PutIfAbsent`, `FS.PutIfAbsent`, `Compressed.PutIfAbsent`, `MeteredStore.PutIfAbsent`; `storage.go`'s package comment and the backends' headers restate the law; the `put_if_absent` op label left the metered store with its method. Evidence: `dev build` (log `20-dev-build.log`); P2 `TestNoPutIfAbsentDeclared` (an ast walk of every `.go` under `internal/`: methods and interface methods) green in `15-storage-p1-p2.log`; M2 red `mutants/M2-backend-regains-put-if-absent.log`.
+
+- [x] 3.2 The conformance suite (`runConformance`) drops its rewrite-always
   block ("a CORRUPT object ... is repaired") and every `PutIfAbsent` under the
   tree moves to `Put`: the three storage-package test files (`storage_test.go`,
   `fs_shard_test.go`, `zstd_test.go`), the six test doubles that override the
@@ -106,7 +114,9 @@ fixture moves: a tree with 3.1 done and §4 not done does not build
   (`internal/query/collab.go`, `it_tus_test.go`, `it_serverless_test.go`,
   `internal/ingest/service.go`).
   Evidence: `dev build`; `TestFSConformance` green; the diff.
-- [ ] 3.3 The request counts: P1 on S3 (a `Put` on a new key: one
+  Done: `runConformance`'s rewrite-always block replaced by the write-path pin (a method-counting wrapper: one Put and no probe on a new key); every `PutIfAbsent` under the tree moved to `Put`: `storage_test.go`, `fs_shard_test.go` (`TestFSBlobDedupAndRepairSharded` re-cut: a plain Put repairs a corrupt sharded object), `zstd_test.go`, the six doubles (`timedStorage`, `failOnceStorage` (now fails the first blob-key Put, wrapped BEFORE the service is built: `newBareServiceOver`), `stubStore`, `listHook`, `deleteHook`, `errStore`), the ops fixtures (four files), `tree_cache_quota_test.go`, `it_serving_cache_test.go`, and the comments in `collab.go`, `it_tus_test.go`, `it_serverless_test.go`, `ingest/service.go`, `tus.go`. Evidence: `dev build`; `TestFSConformance` green (`15-storage-p1-p2.log`); the diff.
+
+- [x] 3.3 The request counts: P1 on S3 (a `Put` on a new key: one
   `PUT`, no `HEAD`; a `Get`: one `GET`), counted at the HTTP boundary;
   P16: `TestS3ConformanceGarage` through a counting reverse proxy in
   front of the container's endpoint (the proxy keeps the signed Host),
@@ -115,31 +125,41 @@ fixture moves: a tree with 3.1 done and §4 not done does not build
   Evidence: the counts in the test logs; docker unavailable is the
   suite's existing skip, named in the handoff.
 
+  Done: P1 `TestP1S3WritePathCountsAtTheHTTPBoundary` (an in-package S3 endpoint fake behind the real SDK client: `PUT, PUT, GET, HEAD` — the HEAD the explicit Exists alone) in `16-storage-p1-http.log`; P16 `TestP16GarageConformanceCountsThroughTheProxy` (the suite against a Garage container through a counting reverse proxy that keeps the signed Host; Docker available on this box; the request log in `17-storage-p16-garage.log`: `DELETE, PUT, GET, PUT, HEAD, HEAD, GET(list), DELETE, DELETE, GET` — 2 HEADs, none before the last PUT); M1 red at both: `mutants/M1-s3-head-restored-on-the-write-path-p1.log`, `mutants/M1-s3-head-restored-on-the-write-path-p16.log`.
 ## 4. The writers through the door (design §2, §3)
 
-- [ ] 4.1 The ingest attachment pass: `storeAttachments` asks the door
+- [x] 4.1 The ingest attachment pass: `storeAttachments` asks the door
   for the pass's distinct hashes before the prepare pool; the pool
   writes the unregistered ones; `storeAttachmentBlob` (the one-link
   form) uses the single-hash form; `commitAttachmentChunk` reads the
   door's `existed` and stored size; the event's `dedup` flag is the
   ledger's verdict.
-- [ ] 4.2 Run artifacts: `insertRunArtifactsTx` (the probe and the
+  Done: `Service.door` (`blobstore.NewDoor`, rebuilt in `AttachMetrics` with the re-wrapped store); `storeAttachments` builds the pass's distinct items and calls `door.LandBatch` (ONE probe, a bounded pool of puts, the landings serially after); `blobPrep{storedSize, existed}` carries the ledger's verdict and size into `commitAttachmentChunk`; `storeAttachmentBlob` uses `door.Land`. Evidence: P5 `TestP5AttachmentPassThroughTheDoor` (batch A 1 blob Put / 0 Exists; batch B 0 / 0; refcount 2; dedup false then true; the raw PUTs apart) in `08-ingest-door-pins.log`; the ingest families green in `07-ingest-families.log`.
+
+- [x] 4.2 Run artifacts: `insertRunArtifactsTx` (the probe and the
   landing inside the batch transaction), `fillRunArtifactBlob`,
   `AddRunArtifact`.
-- [ ] 4.3 `tusPlane.finish` (the reader form: the staged file) through
+  Done: `insertRunArtifactsTx` collects the pass's distinct hashes and lands them through `door.LandBatch(..., BatchOptions{Tx: tx})` — the probe reads ON the batch transaction (it sees the transaction's own rows), the writes run sequentially, the landing on the transaction; `fillRunArtifactBlob` and `AddRunArtifact` use `door.Land`. Evidence: P15's run-artifact row (1 then 0) in `09-server-p15.log`; M21 red `mutants/M21-artifact-reverted-to-unconditional-put.log`; the ingest artifact families green in `07-ingest-families.log`.
+
+- [x] 4.3 `tusPlane.finish` (the reader form: the staged file) through
   `insertAttachment`; `handleCommentCreate` (at most five hashes);
   `setSpaceIcon`.
-- [ ] 4.4 `registerReportSnapshot` calls `Put` (no ledger row to ask).
+  Done: `Server.blobs` (the door over the server's final store); `tusPlane.finish` lands the staged file through `door.Land` (the reader form); `handleCommentCreate` asks the door once for its ≤5 hashes (`LandBatch`); `setSpaceIcon` through `door.Land`. Evidence: P15's tus, comment and icon rows in `09-server-p15.log`; M21 red for each: `mutants/M21-tus-*.log`, `M21-comment-*.log`, `M21-icon-*.log`.
+
+- [x] 4.4 `registerReportSnapshot` calls `Put` (no ledger row to ask).
   Evidence for 4.1 to 4.4: P5 (batch A one blob `Put`, zero `Exists`;
   batch B zero and zero; refcount 2; the events' flags) with M7 red;
   P15 (the four other writers: zero requests for a registered hash,
   one `Put` for a new one) with M21 red for the reverted row; the
   existing ingest, tus, collab and icon cells green.
 
+  Done: `registerReportSnapshot` calls `Put` once (no ledger row to ask). Evidence: `it_report_negotiation_test.go` green in `14-server-report-pins.log`; M7 (the service writing a registered hash outside the door) red `mutants/M7-service-writes-outside-the-door.log`; P5 and P15 as above.
 ## 5. The resume seam and the lone re-send (design §6)
 
-- [ ] 5.1 `LandedHashes`' blob-plane half excludes a flagged hash.
-- [ ] 5.2 `attachmentsLinkedTx` also reports the flag; the staging
+- [x] 5.1 `LandedHashes`' blob-plane half excludes a flagged hash.
+  Done: `LandedHashes`' blob-plane half excludes a hash whose ledger row is flagged (`NOT EXISTS … missing_at > 0`). Evidence: `TestP6LandedHashesOmitsAFlaggedHash` in `08-ingest-door-pins.log`; M8 red `mutants/M8-LandedHashes-without-flag-guard.log`.
+
+- [x] 5.2 `attachmentsLinkedTx` also reports the flag; the staging
   loop's two linked arms (the same-batch arm and the mirror-guard arm)
   keep the blob-plane noop and mark a linked-but-flagged hash;
   `storeAttachments` adds a repair job for it (the door writes, the
@@ -148,12 +168,15 @@ fixture moves: a tree with 3.1 done and §4 not done does not build
   (`resume_attachment_test.go`) and `TestRegistrySkipClassification`
   (`raw_dedupe_test.go`) green.
 
+  Done: `attachmentsLinkedTx(ctx, tx, org, run, hash)` also reports the flag; the two linked arms set `stagedFile.repair`; `storeAttachments` adds a repair item for a linked-but-flagged hash not already in the pass (the door writes, the landing clears; no referrer row, no event). Evidence: `TestP6LoneResendOfFlaggedBytesRepairs` (noop, no raw copy, no registry row, exactly one blob Put, flag cleared, no event; the chunk re-send in a second run: one write, dedup false) in `08-ingest-door-pins.log`; M9 red `mutants/M9-repair-job-removed.log`; `TestLoneAttachmentResendIsBlobPlaneNoop` and `TestRegistrySkipClassification` green in `07-ingest-families.log`.
 ## 6. The sweep (design §4, §5)
 
-- [ ] 6.1 `sweepBlobs`: after the delete and the row-drop attempt, a fresh
+- [x] 6.1 `sweepBlobs`: after the delete and the row-drop attempt, a fresh
   `blobledger.LiveRefs` count above zero flags the row and counts it (design
   §4: a count of zero is not that case; `DropRowIfUnreferenced` is unchanged).
-- [ ] 6.2 The verify phase, after the deletes, over the listing the
+  Done: The confession after the delete and the row-drop attempt: one fresh `LiveRefs` count above zero flags the row and counts it (`afterBlobDrop`, a test seam never set outside tests, lets P13 stage the second interleaving). Evidence: P13 `TestP13SweepConfessesADeletedLiveObject` (both interleavings) in `10-ops-sweep-pins.log`; M20 red `mutants/M20-sweep-confession-removed.log`.
+
+- [x] 6.2 The verify phase, after the deletes, over the listing the
   sweep made (`sweepBlobs` hands it on): the live rows absent from the
   listing are confirmed with one `Exists` each, under the sweep's
   throttle; a flag older than the sweep's start is cleared when one
@@ -171,9 +194,10 @@ fixture moves: a tree with 3.1 done and §4 not done does not build
   (`TestGCNoLiveBlobDeletion` untouched, green); `TestGCDryRunMutatesNothing`
   still green.
 
+  Done: `verifyBlobs` (gc.go): nominate the live rows absent from the listing the sweep handed on, one throttled `Exists` confirms, the Q4 skip for rows stored after the sweep started, the clear of flags older than the sweep for a returned object, the dry run counting both; `GCSummary` and `defaults.go`'s payload gain `blobs_missing_flagged` and `blobs_flag_cleared`. Evidence: P12's six legs in `10-ops-sweep-pins.log`; M17, M18, M19 red (`mutants/M17-*.log`, `M18-*.log`, `M19-*.log`); P14 `TestGCNoLiveBlobDeletion` untouched and green, `TestGCDryRunMutatesNothing` green (same log).
 ## 7. The report (design §6)
 
-- [ ] 7.1 `Synthesizer.Build` marks `Missing` from the ledger by the
+- [x] 7.1 `Synthesizer.Build` marks `Missing` from the ledger by the
   truth table (`store.results` loads the rows; one left join on the
   ledger's primary key, or the flagged set read first: yours); the
   `s.blobs.Exists` probe is gone; `Partial()` keeps its meaning.
@@ -181,16 +205,22 @@ fixture moves: a tree with 3.1 done and §4 not done does not build
   `TestPrunedAttachmentDegrades` re-cut: the object removed behind the
   ledger's back, `AttachmentLive` answers not-streamed and flags, the
   NEXT build reports partial.
-- [ ] 7.2 `store.attStamp` (and `etagFor`) carry the run's flagged set,
+  Done: `store.results` left-joins the ledger (flagged → missed; tombstoned and row absent → missed); `Build` issues no storage call and folds `partial` from the rows. Evidence: P7 `TestP7SynthesisMakesNoStorageCall`, P8 `TestP8TruthTable` (five rows) in `13-reports-pins.log`; M10, M11, M12 red (`mutants/M10-*.log`, `M11-*.log`, `M12-*.log`); `TestPrunedAttachmentDegrades` and the two pruned-blob legs of `synthesize_result_test.go` re-cut (the first read through `blobstore.Reader` flags, the NEXT build misses: `12-reports-recut.log`).
+
+- [x] 7.2 `store.attStamp` (and `etagFor`) carry the run's flagged set,
   read from the partial index, probing the run's attachments only when
   that set is not empty.
   Evidence: P9 (M13 red).
-- [ ] 7.3 `server.NewWithOptions` wraps the metered store in the
+  Done: `attStamp` answers (count, max stored_at, the flagged-set digest) — read from the `ix_blobs_missing` partial index only when something is flagged; `etagFor` carries it. Evidence: P9 `TestP9MemoFollowsTheFlag` in `13-reports-pins.log`; M13 red `mutants/M13-stamp-blind-to-the-flag.log`.
+
+- [x] 7.3 `server.NewWithOptions` wraps the metered store in the
   verifying reader before the synthesizer, tus, the comment attachment
   route, the icon route and the artifact routes receive it.
   Evidence: P10 through the server (M14, M15 red); the attachment-serving
   cells of `it_reports_test.go` and `it_result_viewer_test.go` green.
-- [ ] 7.4 `ReportArtifact` keeps the property and the ownership check, drops
+  Done: `server.NewWithOptions` wraps the metered store in `blobstore.NewReader` before the synthesizer, tus, the comment attachment route, the icon route and the artifact routes receive it; the door is built over that final store. Evidence: P10 through the server `TestP10ThroughTheServer` (404 read flags once, the second writes nothing, the status reports partial) in `14-server-report-pins.log`; M14 red through the server `mutants/M14-reader-not-found-flag-removed-through-the-server.log`; `TestReportViewerAttachments` and the report negotiation cells green (same log; `it_result_viewer_test.go`'s cells in the zone run below).
+
+- [x] 7.4 `ReportArtifact` keeps the property and the ownership check, drops
   `s.blobs.Exists`, and opens the stream (the resolved artifact carries it):
   `storage.ErrNotFound` answers `ErrArtifactStale` (the mount's stale-link
   message, unchanged); any other open error answers the probe-error class.
@@ -199,19 +229,23 @@ fixture moves: a tree with 3.1 done and §4 not done does not build
   Evidence: P11 (M16 red); `it_report_negotiation_test.go` and
   `internal/reports/dims_test.go` (its unowned-link and pruned-blob cells) green.
 
+  Done: `ReportArtifact` keeps the property and the ownership check, drops the probe and opens the stream (`ReportArtifact.Stream`, `Close`); `ErrNotFound` → `ErrArtifactStale`; `ArtifactStream` hands the carried stream over; `serveReportArtifact` closes it unread for the sub-path 404 and the 304. Evidence: P11 `TestP11ReportMountSnapshotRequests` (page load 0; download, sub-path, 304 one GET each; the gone snapshot's stale-link 404 with its guidance; its sub-path the stale link) in `14-server-report-pins.log`; M16a/M16b red (`mutants/M16a-snapshot-probe-restored.log`, `M16b-snapshot-open-moved-back-into-the-download.log`); `it_report_negotiation_test.go` and `reports/dims_test.go` green (`11-reports-existing.log`, `14-server-report-pins.log`).
 ## 8. The docs (design §9)
 
-- [ ] 8.1 `docs-site/docs/self-hosting/database-storage.md` gains one
+- [x] 8.1 `docs-site/docs/self-hosting/database-storage.md` gains one
   bullet under Retention: a flagged attachment (the placeholder, the
   log line), what clears it (a landing of the same content; a sweep
   that finds the object back), and that a database restored against an
   emptied store is flagged by the first read or the next sweep.
   Evidence: the diff; `dev docs`'s link check if the page links.
 
+  Done: `docs-site/docs/self-hosting/database-storage.md` gains the bullet **A flagged attachment shows the placeholder** under Retention (the placeholder, the WARN line, what clears the flag, the restored-database case). Evidence: the diff; `dev docs build` cold (`41-dev-docs-build.log`: `"ok": true`; the tree clean after); the page adds no link.
 ## 9. The handoff
 
-- [ ] 9.1 The handoff names: the files touched (the master's
+- [x] 9.1 The handoff names: the files touched (the master's
   pathspec), every pin's log line, every mutant's red, the cells
   re-cut, the web surfaces (none: an empty diff under `web/src`), the
   migration and its sqlc regeneration, and anything the spec was
   silent on.
+
+  Done: The handoff is `/home/tobias/.tmp-ci/trust-blobs-impl-logs/70-handoff.md` (the files touched, every pin's log, every mutant's red, the cells re-cut, the web surfaces: none, the migration and its sqlc regeneration, what the spec was silent on).

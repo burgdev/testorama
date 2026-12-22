@@ -22,6 +22,9 @@ import (
 // S3 is the S3-compatible backend (AWS, R2, MinIO, B2, …): multipart
 // upload for large objects (transfermanager defaults), sha256 computed
 // client-side (ETag ≠ hash), List used only by rebuild/GC scans (spec 03).
+// The write path is Put alone — one PutObject below the multipart
+// threshold, never a HeadObject: the blobs ledger decides a
+// content-addressed write (openspec fix-storage-trust-registered-blobs).
 type S3 struct {
 	client   *s3.Client
 	uploader *transfermanager.Client
@@ -154,7 +157,9 @@ func (s *S3) upload(ctx context.Context, key string, f *os.File) error {
 	return nil
 }
 
-// Put uploads content, hashing client-side via a spooled temp file.
+// Put uploads content, hashing client-side via a spooled temp file. One
+// PutObject below the transfer manager's multipart threshold; no presence
+// probe before it.
 func (s *S3) Put(ctx context.Context, key string, r io.Reader) (Object, error) {
 	f, hash, size, err := spoolHash(r)
 	if err != nil {
@@ -166,22 +171,6 @@ func (s *S3) Put(ctx context.Context, key string, r io.Reader) (Object, error) {
 		return Object{}, err
 	}
 	return Object{Key: key, Size: size, Hash: hash}, nil
-}
-
-// PutIfAbsent uploads the content unconditionally and reports whether an
-// object was already present. Presence is never trusted to skip the upload:
-// a corrupt or truncated object under a content-addressed key is repaired
-// by the unconditional Put (spec 03 — sweep race closed by construction).
-func (s *S3) PutIfAbsent(ctx context.Context, key string, r io.Reader) (Object, bool, error) {
-	existed, err := s.Exists(ctx, key)
-	if err != nil {
-		return Object{}, false, err
-	}
-	obj, err := s.Put(ctx, key, r)
-	if err != nil {
-		return Object{}, false, err
-	}
-	return obj, existed, nil
 }
 
 // Get downloads the object.

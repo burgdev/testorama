@@ -123,7 +123,7 @@ func (e *gcEnv) seed(s seedSpec) (testRunID string, resultIDs map[string]string)
 		content := namedBytes(a.name, a.size)
 		sum := sha256.Sum256(content)
 		hash := hex.EncodeToString(sum[:])
-		if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
+		if _, err := e.store.Put(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
 			e.t.Fatal(err)
 		}
 		e.exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
@@ -449,7 +449,7 @@ func TestGCBlobSweepOrphansAndGrace(t *testing.T) {
 	e := newGCEnv(t, Ladder{}, nil)
 	// orphan blob, no attachment row at all.
 	orphan := bytesOf(30)
-	if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, attachmentHash(t, orphan)), bytesReader(orphan)); err != nil {
+	if _, err := e.store.Put(context.Background(), storage.BlobKey(model.DefaultOrgID, attachmentHash(t, orphan)), bytesReader(orphan)); err != nil {
 		t.Fatal(err)
 	}
 	e.seed(seedSpec{testRunAgeDays: 1,
@@ -523,7 +523,7 @@ func TestGCNoLiveBlobDeletion(t *testing.T) {
 	e := newGCEnv(t, Ladder{}, nil)
 	content := bytesOf(30)
 	hash := attachmentHash(t, content)
-	if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
+	if _, err := e.store.Put(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
 		t.Fatal(err)
 	}
 	// The concurrent upload: result + ref row appear during GC's storage
@@ -564,9 +564,6 @@ type listHook struct {
 func (l *listHook) Put(ctx context.Context, k string, r io.Reader) (storage.Object, error) {
 	return l.inner.Put(ctx, k, r)
 }
-func (l *listHook) PutIfAbsent(ctx context.Context, k string, r io.Reader) (storage.Object, bool, error) {
-	return l.inner.PutIfAbsent(ctx, k, r)
-}
 func (l *listHook) Get(ctx context.Context, k string) (io.ReadCloser, error) {
 	return l.inner.Get(ctx, k)
 }
@@ -587,9 +584,6 @@ type deleteHook struct {
 
 func (h *deleteHook) Put(ctx context.Context, k string, r io.Reader) (storage.Object, error) {
 	return h.inner.Put(ctx, k, r)
-}
-func (h *deleteHook) PutIfAbsent(ctx context.Context, k string, r io.Reader) (storage.Object, bool, error) {
-	return h.inner.PutIfAbsent(ctx, k, r)
 }
 func (h *deleteHook) Get(ctx context.Context, k string) (io.ReadCloser, error) {
 	return h.inner.Get(ctx, k)
@@ -769,7 +763,7 @@ func TestGCMetricsCounter(t *testing.T) {
 	m := obs.NewMetrics(nil, 0)
 	e.opts.Metrics = m
 	orphan := bytesOf(10)
-	if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, attachmentHash(t, orphan)), bytesReader(orphan)); err != nil {
+	if _, err := e.store.Put(context.Background(), storage.BlobKey(model.DefaultOrgID, attachmentHash(t, orphan)), bytesReader(orphan)); err != nil {
 		t.Fatal(err)
 	}
 	e.seed(seedSpec{testRunAgeDays: 1,

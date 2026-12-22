@@ -221,7 +221,8 @@ func (s *Service) nextCommentStamp(hasPrev bool, prevCreatedAt int64, prevID str
 }
 
 // CommentInput is one validated attachment ref at create time — the
-// handler stored the bytes (PutIfAbsent) and passes the content address.
+// handler landed the bytes through the ledger-aware door and passes the
+// content address.
 type CommentInput struct {
 	Name string
 	Mime string

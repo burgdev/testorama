@@ -34,7 +34,7 @@
 // STAGING: tusd filestore + filelocker in {storage_root}/tus-staging/
 // (storage.FS.StagingDir — sibling of blobs/, invisible to GC/quota/list).
 // Staging is disposable raw bytes; completion promotes them into the
-// content-addressed blob store via the SAME PutIfAbsent + attachments-row
+// content-addressed blob store via the SAME ledger-aware landing + attachments-row
 // + blobs-ledger transaction + attachment.stored outbox event the batch
 // path uses (internal/ingest storeAttachmentBlob is unexported and its
 // package is owned by a parallel slice — the SQL is mirrored here and
@@ -736,9 +736,11 @@ func (p *tusPlane) finish(ctx context.Context, log *slog.Logger, ev tusd.HookEve
 		return
 	}
 
-	// Promote into the content-addressed store — the SAME put-if-absent +
-	// ref-row + ledger transaction the batch lane runs (parity pinned by
-	// tests): dedup by hash, ledger refcounts exact.
+	// Promote into the content-addressed store — the SAME ledger-aware
+	// landing + ref-row + ledger transaction the batch lane runs (parity
+	// pinned by tests): the blobs ledger decides the write (a registered
+	// hash issues no request; fix-storage-trust-registered-blobs), the
+	// ledger refcounts stay exact.
 	if ctx.Err() != nil {
 		return // shutdown raced the promote: too late to START it cleanly —
 		// the deferred guard keeps the staged bytes for boot recovery
@@ -748,7 +750,7 @@ func (p *tusPlane) finish(ctx context.Context, log *slog.Logger, ev tusd.HookEve
 		log.Error("tus: staged file vanished before promote", "id", id, "err", err.Error())
 		return
 	}
-	obj, existed, err := p.srv.store.PutIfAbsent(ctx, blobKeyTus(org, hash), f)
+	v, err := p.srv.blobs.Land(ctx, org, hash, size, f, nil)
 	_ = f.Close() // a read-side close: the staged file was only read into the blob store (fix-lint-resources, R-LR-1)
 	if err != nil {
 		log.Error("tus: blob promote failed (staged file kept until TTL sweep)", "id", id, "err", err.Error())
@@ -767,7 +769,7 @@ func (p *tusPlane) finish(ctx context.Context, log *slog.Logger, ev tusd.HookEve
 	// owns. Idempotent — boot recovery re-feeds land as no-ops.
 	linked := map[string]map[string]bool{}
 	for _, link := range links {
-		if p.insertAttachment(ctx, org, project, testRun, link.resultID, link.name, mime, size, hash, obj.Size, existed) {
+		if p.insertAttachment(ctx, org, project, testRun, link.resultID, link.name, mime, size, hash, v.StoredSize, v.Registered) {
 			storedAny = true
 			if linked[link.resultID] == nil {
 				linked[link.resultID] = map[string]bool{}
@@ -776,7 +778,7 @@ func (p *tusPlane) finish(ctx context.Context, log *slog.Logger, ev tusd.HookEve
 		}
 	}
 	if !storedAny {
-		// LOSS PATH (review fix): PutIfAbsent already landed the blob —
+		// LOSS PATH (review fix): the door already landed the blob —
 		// possibly a NEW blob no row references — and the attachments
 		// transaction failed for every link. Mirror the blob-store-error
 		// path above: emit the rejection event (a log alone leaves SSE
@@ -814,7 +816,7 @@ func (p *tusPlane) finish(ctx context.Context, log *slog.Logger, ev tusd.HookEve
 		After: map[string]any{"id": id, "name": base, "size": size, "testRun": testRun, "project": project},
 	})
 	log.Info("tus: upload stored", "id", id, "name", base, "size", size,
-		"hash", hash, "dedup", existed, "results", len(links))
+		"hash", hash, "dedup", v.Registered, "results", len(links))
 }
 
 // attLinkTus is the resolved result linkage for one attachment.
@@ -1031,7 +1033,7 @@ func (p *tusPlane) removeStaged(id string) {
 // live events (initTus runs this at the head of the consumer goroutine).
 //
 // Re-feeding needs no "already promoted?" DB pre-check — it is idempotent
-// by construction: PutIfAbsent dedupes the blob, the attachments rows are
+// by construction: the blobs ledger decides the blob write (the door), the attachments rows are
 // ON CONFLICT DO NOTHING, so the one corner (crash between row commit and
 // staged-file cleanup, or a live client re-completing an upload recovery
 // just promoted) costs a single duplicate attachment.stored event. A

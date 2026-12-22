@@ -387,32 +387,35 @@ func TestIsBlobKeyRejectsCraftedRawNames(t *testing.T) {
 	}
 }
 
-// failOnceStorage fails the first PutIfAbsent with a transient error, then
-// delegates — the transient blob-store failure the single-copy risk fix
-// must surface as a batch error (never a silent loss).
+// failOnceStorage fails the first BLOB-key Put with a transient error,
+// then delegates — the transient blob-store failure the single-copy risk
+// fix must surface as a batch error (never a silent loss). Raw-file puts
+// pass: the failure is the blob plane's.
 type failOnceStorage struct {
 	storage.Storage
 	failed bool
 }
 
-func (f *failOnceStorage) PutIfAbsent(ctx context.Context, key string, r io.Reader) (storage.Object, bool, error) {
-	if !f.failed {
+func (f *failOnceStorage) Put(ctx context.Context, key string, r io.Reader) (storage.Object, error) {
+	if !f.failed && IsBlobKey(key) {
 		f.failed = true
-		return storage.Object{}, false, errors.New("transient disk blip")
+		return storage.Object{}, errors.New("transient disk blip")
 	}
-	return f.Storage.PutIfAbsent(ctx, key, r)
+	return f.Storage.Put(ctx, key, r)
 }
 
 // TestBlobStoreTransientFailureFailsBatch pins the risk fix: the blob
 // plane is the ONLY copy for deduped attachment files, so a transient
 // store failure MUST fail the batch — the client retries and the
-// idempotent re-run heals (PutIfAbsent + ON CONFLICT DO NOTHING).
+// idempotent re-run heals (the ledger decides the write; the ref rows
+// are ON CONFLICT DO NOTHING).
 func TestBlobStoreTransientFailureFailsBatch(t *testing.T) {
-	s := newBareService(t)
+	s := newBareServiceOver(t, func(st storage.Storage) storage.Storage {
+		return &failOnceStorage{Storage: st}
+	})
 	ctx := context.Background()
 	files := fixtureFilesWithAttachment(t)
 
-	s.st = &failOnceStorage{Storage: s.st}
 	if _, aerr := s.IngestBatch(ctx, "", BatchRequest{Project: "proj", ExternalRef: "dedupe#fail", Files: files}); aerr == nil {
 		t.Fatal("transient blob-store failure must fail the batch (bytes would be lost silently)")
 	}

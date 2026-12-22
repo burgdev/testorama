@@ -136,6 +136,21 @@ and per-project overrides may only shorten a tier, never extend it.
   previews it; the sweep never takes the 2 newest runs of the org, and
   a pass projected to delete more than half the org's runs refuses
   with a `confirm_token` you pass back via `--confirm` to execute.
+- **A flagged attachment shows the placeholder**: uploads trust the
+  blobs ledger to skip known content (no presence probe and no re-write
+  for a hash that already landed) and presence is verified lazily
+  instead — on read, and once a day by the sweep. When a read finds an
+  attachment's object gone or its bytes wrong, or the sweep finds a
+  registered blob missing from storage, the ledger row is **flagged
+  missing**: the report shows the attachment's placeholder and the
+  server logs one WARN line (`blobstore: blob flagged missing`, or
+  `gc: registered blob missing from storage`). Nothing is fabricated or
+  restored — the blob store holds the only copy. The flag clears when
+  the same content lands again through any upload (the write happens
+  once more; a resuming uploader re-sends a flagged attachment by
+  itself) or when a sweep finds the object back (a restored bucket).
+  A database restored against an emptied or partial store is flagged
+  blob by blob, by the first read or the next sweep — not at boot.
 
 ## Watch usage
 

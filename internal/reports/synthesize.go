@@ -182,12 +182,15 @@ func (s *Synthesizer) TestRunProjectID(ctx context.Context, testRun string) (str
 // aggregate maintenance rebuilds immediately (no TTL guessing; live
 // testRuns move their stamp with every ingest).
 //
-// PRUNED-BLOB CAVEAT: blob existence is probed at build time only, so a
-// retention prune after caching leaves stale Missing flags in the cached
-// snapshot. Streaming still degrades correctly (Attachment re-reads the
-// blob and answers the placeholder on miss), but synthesis_ok health must
-// reflect reality — the report-status endpoint therefore calls Build, not
-// this memoized path.
+// PRUNED-BLOB CAVEAT: the ledger's flags are read at build time, so a
+// retention prune whose sweep drops a tombstoned reference's row AFTER
+// caching leaves stale Missing flags in the cached snapshot until the
+// stamp next moves (a FLAG set or cleared moves it at once — the run's
+// flagged set is an input; fix-storage-trust-registered-blobs, design
+// §6's standing residue). Streaming still degrades correctly (Attachment
+// re-reads the blob and answers the placeholder on miss), but
+// synthesis_ok health must reflect reality — the report-status endpoint
+// therefore calls Build, not this memoized path.
 func (s *Synthesizer) SnapshotFor(ctx context.Context, project, testRun string) (*Snapshot, error) {
 	st := &store{db: s.db}
 	meta, err := st.loadTestRun(ctx, project, testRun)
@@ -198,12 +201,12 @@ func (s *Synthesizer) SnapshotFor(ctx context.Context, project, testRun string) 
 	if err != nil {
 		return nil, err
 	}
-	attCount, attMax, err := st.attStamp(ctx, testRun)
+	attCount, attMax, flags, err := st.attStamp(ctx, testRun)
 	if err != nil {
 		return nil, err
 	}
 	policy, _ := historyPolicy(meta)
-	stamp := etagFor(meta, statsV, policy, VendoredVersion, attCount, attMax)
+	stamp := etagFor(meta, statsV, policy, VendoredVersion, attCount, attMax, flags)
 
 	s.mu.RLock()
 	m, ok := s.memo[testRun]
@@ -292,44 +295,40 @@ func (s *Synthesizer) Build(ctx context.Context, project, testRun string) (*Snap
 		return nil, err
 	}
 
-	// Attachment blob existence: pruned blobs degrade to placeholders
-	// (explicit, never fabricated bytes).
-	if s.blobs != nil {
-		checked := map[string]bool{}
-		for i := range snap.Results {
-			for j := range snap.Results[i].Attachments {
-				a := &snap.Results[i].Attachments[j]
-				if ok := checked[a.Ref]; !ok {
-					exists, err := s.blobs.Exists(ctx, a.Ref)
-					if err != nil {
-						exists = false // storage hiccup reads as pruned: degrade, don't fail the report
-					}
-					checked[a.Ref] = exists
-				}
-				if !checked[a.Ref] {
-					a.Missing = true
-					snap.partial = true
-				}
-			}
-		}
-	} else {
+	// Missing attachments follow the registry (openspec
+	// fix-storage-trust-registered-blobs, design §6): the ledger says
+	// which attachments are missed (store.results reads each row's flag
+	// beside it — the truth table), and synthesis issues NO storage
+	// request: the per-ref presence probe that made a live run's page load
+	// cost one HEAD per attachment per refresh is gone. Missed blobs
+	// degrade to placeholders (explicit, never fabricated bytes).
+	if s.blobs == nil {
+		// No storage configured (tests): every attachment stays missing.
 		for i := range snap.Results {
 			for j := range snap.Results[i].Attachments {
 				snap.Results[i].Attachments[j].Missing = true
 			}
 		}
 		snap.partial = len(snap.Latest) > 0 && hasAttachments(snap.Results)
+	} else {
+		for i := range snap.Results {
+			for j := range snap.Results[i].Attachments {
+				if snap.Results[i].Attachments[j].Missing {
+					snap.partial = true
+				}
+			}
+		}
 	}
 
 	statsV, err := st.statsVersion(ctx, testRun)
 	if err != nil {
 		return nil, err
 	}
-	attCount, attMax, err := st.attStamp(ctx, testRun)
+	attCount, attMax, flags, err := st.attStamp(ctx, testRun)
 	if err != nil {
 		return nil, err
 	}
-	snap.etag = etagFor(meta, statsV, policy, VendoredVersion, attCount, attMax)
+	snap.etag = etagFor(meta, statsV, policy, VendoredVersion, attCount, attMax, flags)
 	return snap, nil
 }
 
@@ -344,16 +343,17 @@ func hasAttachments(rows []ResultRow) bool {
 
 // etagFor hashes every synthesis input: the vendored version, testRun
 // counters, result seq, case-stats freshness, history policy, the
-// attachment stamp — and the PROPERTIES DIGEST (propsStamp). The props
-// digest closes the SnapshotFor memo-staleness gap: report.mode,
-// report.url, report.links, build.*, executor.* — any testrun_properties
-// edit — moves the stamp, so the memoized snapshot rebuilds instead of
-// serving the pre-edit bytes until restart.
-func etagFor(m *TestRunMeta, statsV int64, policy HistoryPolicy, version string, attCount, attMax int64) string {
+// attachment stamp (count, max stored_at and the run's flagged set) — and
+// the PROPERTIES DIGEST (propsStamp). The props digest closes the
+// SnapshotFor memo-staleness gap: report.mode, report.url, report.links,
+// build.*, executor.* — any testrun_properties edit — moves the stamp, so
+// the memoized snapshot rebuilds instead of serving the pre-edit bytes
+// until restart.
+func etagFor(m *TestRunMeta, statsV int64, policy HistoryPolicy, version string, attCount, attMax int64, flags string) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|att:%d:%d|props:%s",
+	fmt.Fprintf(h, "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|att:%d:%d:%s|props:%s",
 		version, m.Total, m.Passed, m.Failed, m.Broken, m.Skipped, m.Unknown,
-		m.Flaky, m.ResultSeq, statsV, m.CreatedAt, m.FinishedAt, policy, m.ID, attCount, attMax,
+		m.Flaky, m.ResultSeq, statsV, m.CreatedAt, m.FinishedAt, policy, m.ID, attCount, attMax, flags,
 		propsStamp(m.Props))
 	return hex.EncodeToString(h.Sum(nil))[:20]
 }

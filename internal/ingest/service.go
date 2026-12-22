@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/blobledger"
+	"github.com/burgdev/testorama/internal/blobstore"
 	testcase "github.com/burgdev/testorama/internal/case"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/events"
@@ -102,10 +103,16 @@ const DefaultLeaseGrace = 15 * time.Minute
 
 // Service runs the ingest pipeline against the DB and storage.
 type Service struct {
-	db  *db.DB
-	st  storage.Storage
-	opt Options
-	log *slog.Logger
+	db *db.DB
+	st storage.Storage
+	// door is the registry-aware blob write (openspec
+	// fix-storage-trust-registered-blobs): every content-addressed
+	// landing asks the blobs ledger through it and never probes the
+	// store for presence. Rebuilt beside st wherever st is re-wrapped
+	// (AttachMetrics).
+	door *blobstore.Door
+	opt  Options
+	log  *slog.Logger
 	// Plugin-transform activation (slice 2a): nil = off (zero overhead).
 	// Guarded by its own RWMutex so attach stays safe under traffic.
 	transformMu  sync.RWMutex
@@ -182,7 +189,7 @@ func NewService(d *db.DB, st storage.Storage, opt Options) *Service {
 	if opt.DiskCapRatio <= 0 {
 		opt.DiskCapRatio = 0.90
 	}
-	return &Service{db: d, st: st, opt: opt, log: slog.Default(),
+	return &Service{db: d, st: st, door: blobstore.NewDoor(st, d), opt: opt, log: slog.Default(),
 		cases:   testcase.NewMaintainer(d, nil),
 		metricx: mh.NewExtractor(d, nil)}
 }
@@ -206,6 +213,7 @@ func (s *Service) AttachMetrics(m *obs.Metrics, backend string) {
 	s.opt.Metrics = m
 	if backend != "" {
 		s.st = obs.NewMeteredStore(s.st, backend, m)
+		s.door = blobstore.NewDoor(s.st, s.db) // the door follows the wrapped store
 	}
 }
 
@@ -351,11 +359,13 @@ func BatchTooLargeError(cap int) *APIError {
 // landed attachment alone (no same-batch result → the raw-Put path →
 // the upload_files mirror rows the blob plane was built to avoid).
 // Tombstoned refs do not count (their bytes may be GC'd; a re-send is a
-// legitimate re-store — the attachmentsLinkedTx law). A resuming
-// uploader skips those files client-side: already-committed chunks are
-// never re-POSTed — results and attachment bytes alike — and a re-run
-// writes no new shadow rows for landed work. Read-only, bounded
-// IN-lists; unknown run → the run-not-found envelope.
+// legitimate re-store — the attachmentsLinkedTx law), nor does a hash
+// the blobs ledger flags missing (its bytes are gone, and a re-send
+// re-stores them: fix-storage-trust-registered-blobs, design §6). A
+// resuming uploader skips those files client-side: already-committed
+// chunks are never re-POSTed — results and attachment bytes alike — and
+// a re-run writes no new shadow rows for landed work. Read-only,
+// bounded IN-lists; unknown run → the run-not-found envelope.
 func (s *Service) LandedHashes(ctx context.Context, org, projectID, testRunID string, hashes []string) ([]string, *APIError) {
 	if testRunID == "" {
 		return nil, apiErr(400, "testrun-required", "testrun is required", "")
@@ -436,10 +446,15 @@ func (s *Service) LandedHashes(ctx context.Context, org, projectID, testRunID st
 			return nil, aerr
 		}
 		// Blob-plane half: live attachments rows by hash (the record for
-		// registry-skipped files; tombstoned refs never count).
+		// registry-skipped files; tombstoned refs never count), minus a
+		// hash the ledger flags missing (its bytes are gone: a resuming
+		// client re-sends the chunk, and the blob-plane path re-stores
+		// them through the door — the landing clears the flag).
 		rows, qerr = s.db.Read.QueryContext(ctx, s.db.Rebind( //nolint:rowserrcheck // R-LR-4: collect, the callee, checks rows.Err() after its walk
-			`SELECT DISTINCT hash FROM attachments
-			 WHERE testrun_id = ? AND deleted_at IS NULL AND hash IN (`+inList+`)`), args...)
+			`SELECT DISTINCT a.hash FROM attachments a
+			 WHERE a.testrun_id = ? AND a.deleted_at IS NULL AND a.hash IN (`+inList+`)
+			   AND NOT EXISTS (SELECT 1 FROM blobs b
+			                   WHERE b.org_id = a.org_id AND b.hash = a.hash AND b.missing_at > 0)`), args...)
 		if qerr != nil {
 			return nil, s.internalErr(qerr)
 		}
@@ -522,6 +537,13 @@ type stagedFile struct {
 	// sets for files that keep rows: result JSONs, context files,
 	// globals, parse errors (quarantine), orphans and late arrivals.
 	blobPlane bool
+	// repair marks a blob-plane noop whose linked hash the ledger flags
+	// missing (openspec fix-storage-trust-registered-blobs, design §6):
+	// the attachments row IS the record and stands (the re-send stays a
+	// noop), and the attachment pass adds a repair job for the bytes —
+	// the door writes them (the row is flagged, so not registered) and
+	// the landing clears the flag; no referrer row, no event.
+	repair bool
 }
 
 func (st stagedFile) registryVersion() int {
@@ -995,7 +1017,9 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 		}
 	}
 
-	// --- 5. Attachments: content-addressed blobs, put-if-absent (spec 03).
+	// --- 5. Attachments: content-addressed blobs through the ledger-aware
+	// door (fix-storage-trust-registered-blobs: a registered hash lands no
+	// request, any other hash one write and no presence probe).
 	// Refs are immutable and the registry dedupes, so best-effort post-commit
 	// is safe; attachment.stored fires for dedup hits and new blobs alike.
 	// The pass carries its own stage name — "emit" belongs to the outbox
@@ -1006,8 +1030,9 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	// leaked from (block-5-evidence §2.3): the batch commits, then the
 	// per-attachment transactions lose the write lock to a sibling batch
 	// and SQLITE_BUSY surfaced as a client-visible 500. The lane is
-	// idempotent (PutIfAbsent + ON CONFLICT DO NOTHING), so a restart
-	// converges; residual busy maps to 503 + Retry-After in internalErr.
+	// idempotent (the ledger decides a blob write; the ref rows are ON
+	// CONFLICT DO NOTHING), so a restart converges; residual busy maps to
+	// 503 + Retry-After in internalErr.
 	actx, attSpan := obs.StartIngestStage(sctx, "attachments")
 	var metricAtts []mh.Attachment
 	var attErr error
@@ -1018,7 +1043,8 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	if attErr != nil {
 		// The blob plane is the ONLY copy for deduped attachment files; a
 		// failed store must fail the batch so the client retries (the
-		// idempotent re-run heals: PutIfAbsent + ON CONFLICT DO NOTHING).
+		// idempotent re-run heals: the ledger decides the write, and the
+		// ref rows are ON CONFLICT DO NOTHING).
 		obs.EndErr(attSpan, attErr)
 		return nil, s.internalErr(attErr)
 	}
@@ -1669,11 +1695,12 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 				// noop (prevKey = the blob key) so every downstream path —
 				// outcome, row skip, the late-arrival heal — treats it the
 				// same way. Fresh first uploads probe and miss once.
-				if linkedBefore, lerr := s.attachmentsLinkedTx(ctx, tx, p.testRun.ID, st.hash); lerr != nil {
+				if linkedBefore, flagged, lerr := s.attachmentsLinkedTx(ctx, tx, p.org, p.testRun.ID, st.hash); lerr != nil {
 					return out, lerr
 				} else if linkedBefore {
 					st.version, st.prevVersion = 0, 1
 					st.prevKey = st.key
+					st.repair = flagged // linked but flagged: the pass re-lands the blob (design §6)
 				}
 			} else if attachmentClassFile(p.parsed[i]) {
 				// MIRROR-ROW GUARD (fix-chunk-resume-attachments): the file
@@ -1689,13 +1716,14 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 				// results keep the raw path below. Parse classification
 				// stays the discriminator: a file that parsed as results,
 				// props or globals never takes this arm.
-				if linkedBefore, lerr := s.attachmentsLinkedTx(ctx, tx, p.testRun.ID, st.hash); lerr != nil {
+				if linkedBefore, flagged, lerr := s.attachmentsLinkedTx(ctx, tx, p.org, p.testRun.ID, st.hash); lerr != nil {
 					return out, lerr
 				} else if linkedBefore {
 					st.key = blobKey(p.org, st.hash)
 					st.blobPlane = true
 					st.version, st.prevVersion = 0, 1
 					st.prevKey = st.key
+					st.repair = flagged // linked but flagged: the pass re-lands the blob (design §6)
 					// the review note: this arm is a NOOP for the registry —
 					// a replaced flag set earlier would still drop old result
 					// rows for a filename whose bytes never changed in the
@@ -2502,18 +2530,27 @@ func (s *Service) loadTestRunView(ctx context.Context, id string) (*TestRunView,
 // Tombstoned refs do not count (their bytes may be GC'd; a re-send is a
 // legitimate re-store). Read inside the batch transaction; the hash
 // index answers in ~1 row probe.
-func (s *Service) attachmentsLinkedTx(ctx context.Context, tx *sql.Tx, testRunID, hash string) (bool, error) {
+func (s *Service) attachmentsLinkedTx(ctx context.Context, tx *sql.Tx, org, testRunID, hash string) (linked bool, flagged bool, err error) {
 	var one int
-	err := tx.QueryRowContext(ctx, s.db.Rebind(
+	err = tx.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT 1 FROM attachments WHERE testrun_id = ? AND hash = ? AND deleted_at IS NULL LIMIT 1`),
 		testRunID, hash).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return false, false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("attachment noop probe: %w", err)
+		return false, false, fmt.Errorf("attachment noop probe: %w", err)
 	}
-	return true, nil
+	// The linked bytes' ledger row may be flagged missing (their object is
+	// gone): the re-send stays a blob-plane noop and the attachment pass
+	// repairs the blob (fix-storage-trust-registered-blobs, design §6).
+	// Read inside the same transaction; a hash with no row is not flagged.
+	standing, ferr := blobledger.Registered(ctx, tx, s.db.Rebind, org, []string{hash})
+	if ferr != nil {
+		return false, false, fmt.Errorf("attachment noop probe (ledger): %w", ferr)
+	}
+	row, ok := standing[hash]
+	return true, ok && row.MissingAt > 0, nil
 }
 
 // latestRegistryTx returns the newest stored registry row for (testRun,
@@ -2678,15 +2715,18 @@ type attStage struct {
 	resolveByID bool
 }
 
-// blobPrep is one DISTINCT blob's prepare result: the stored object
-// (its Size is the ledger's compressed_size input) and the
-// put-if-absent first-sighting verdict (the event's dedup flag).
+// blobPrep is one DISTINCT blob's prepare result: the stored size the
+// ledger's compressed_size takes (the ledger's own when the hash was
+// registered, the written object's otherwise) and the ledger's verdict —
+// existed true when the hash was registered (the event's dedup flag).
 type blobPrep struct {
-	obj     storage.Object
-	existed bool
+	storedSize int64
+	existed    bool
 }
 
-// storeAttachments writes content-addressed blobs (put-if-absent) and
+// storeAttachments lands content-addressed blobs through the ledger-aware
+// door (a registered hash issues no request; every other hash one write
+// and no presence probe — fix-storage-trust-registered-blobs) and the
 // attachment ref rows. Same-batch refs link directly; attachments that
 // arrive apart from their result — in an earlier or a later batch — link by
 // source name within the testRun scope (out-of-order tolerance, spec 02).
@@ -2701,15 +2741,16 @@ type blobPrep struct {
 // proposal — is dead), (3) gate the cached late links against LIVE
 // result rows (one pk IN-probe per chunk — a link to a deleted row is
 // dropped from the jobs and the cache, never a FOREIGN KEY 500; opus
-// review fix 1), (4) stage the DISTINCT blobs on the bounded prepare
-// pool (put-if-absent stays per-blob: the content-address
-// rewrite-always law, spec 03), (5) land rows + ledger increments +
+// review fix 1), (4) land the DISTINCT blobs through the door (ONE
+// registry probe for the pass's hashes; a registered hash issues no
+// request, every other hash one write on the bounded prepare pool and
+// no presence probe), (5) land rows + ledger increments +
 // attachment.stored events in ONE transaction per 200 links (the
 // per-blob BeginTx+Exec+Commit plus standalone emit — 42.7% cum —
 // collapses to O(chunks)). Per-link semantics are byte-identical: the
 // unique ref dedupes on (result_id, name, hash), the ledger increments
 // only on NEW ref rows, and the event's dedup flag reports the
-// sequential store's first-sighting verdict per hash.
+// ledger's verdict per hash (the first link's, then true).
 func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunID string,
 	staged []stagedFile, parsed []parsedFile, results []model.Result) ([]mh.Attachment, error) {
 	// TEST SEAM (fix-b5-quick B5-04, mirrors commitBatchFault): injects an
@@ -2878,63 +2919,46 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 		}
 	}
 
-	// The bounded parallel prepare (task 3): ONE put-if-absent per
-	// DISTINCT hash — content addressing makes the write idempotent and
-	// duplicate links (the -dupfrac shapes) share one sighting's verdict.
-	// Storage puts ONLY — the pool overlaps the fs stage's fsync WAITS
-	// (the wall is off-CPU, the review's profile finding: ~59s of the 84s
-	// pass; zstd runs where content is compressible). DB writes stay on
-	// the single serialized writer (locked-517). The first error in
+	// The ledger-aware landing (fix-storage-trust-registered-blobs,
+	// design §2): the pass's DISTINCT hashes go through the door — ONE
+	// registry probe for the set; a registered hash issues no request
+	// (its stored size is the ledger's own), every other hash lands ONE
+	// write on the bounded prepare pool (the pool overlaps the fs stage's
+	// fsync WAITS — the wall is off-CPU, the review's profile finding:
+	// ~59s of the 84s pass; zstd runs where content is compressible) and
+	// no presence probe. DB writes stay on the single serialized writer
+	// (locked-517): the landings run after the pool. The first error in
 	// DECLARATION order fails the pass — the sequential store's law, not
-	// whichever worker lost the race.
-	hashes := make([]string, 0, len(jobs))
-	contentByHash := map[string][]byte{}
+	// whichever worker lost the race. Duplicate links (the -dupfrac
+	// shapes) share one verdict.
+	items := make([]blobstore.Item, 0, len(jobs))
+	inPass := map[string]bool{} // the distinct hashes the door is asked for
 	for i := range jobs {
 		h := jobs[i].hash
-		if _, ok := contentByHash[h]; !ok {
-			contentByHash[h] = jobs[i].content
-			hashes = append(hashes, h)
+		if !inPass[h] {
+			inPass[h] = true
+			items = append(items, blobstore.Item{Hash: h, Size: int64(len(jobs[i].content)), Content: jobs[i].content})
 		}
 	}
-	prep := make(map[string]blobPrep, len(hashes))
-	if len(hashes) > 0 {
-		prepBySlot := make([]blobPrep, len(hashes))
-		prepErrs := make([]error, len(hashes))
-		workers := ingestPrepareWorkers()
-		if workers > len(hashes) {
-			workers = len(hashes)
+	// REPAIR JOBS (design §6): a lone re-send of linked-but-flagged bytes
+	// keeps its blob-plane noop (no raw copy, no registry row) and its
+	// bytes go through the door — the row is flagged, so not registered:
+	// the door writes them and the landing clears the flag. No referrer
+	// row, no event. The staged bytes are still in memory for the pass.
+	for i := range staged {
+		if !staged[i].repair || inPass[staged[i].hash] {
+			continue
 		}
-		var next atomic.Int64
-		var wg sync.WaitGroup
-		for w := 0; w < workers; w++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for {
-					i := int(next.Add(1)) - 1
-					if i >= len(hashes) {
-						return
-					}
-					h := hashes[i]
-					obj, existed, err := s.st.PutIfAbsent(ctx, blobKey(org, h),
-						bytes.NewReader(contentByHash[h]))
-					if err != nil {
-						prepErrs[i] = fmt.Errorf("blob put %s: %w", h[:12], err)
-						continue
-					}
-					prepBySlot[i] = blobPrep{obj: obj, existed: existed}
-				}
-			}()
-		}
-		wg.Wait()
-		for _, err := range prepErrs {
-			if err != nil {
-				return nil, err
-			}
-		}
-		for i, h := range hashes {
-			prep[h] = prepBySlot[i]
-		}
+		inPass[staged[i].hash] = true
+		items = append(items, blobstore.Item{Hash: staged[i].hash, Size: int64(len(staged[i].input.Content)), Content: staged[i].input.Content})
+	}
+	verdicts, derr := s.door.LandBatch(ctx, org, items, blobstore.BatchOptions{Workers: ingestPrepareWorkers()})
+	if derr != nil {
+		return nil, derr
+	}
+	prep := make(map[string]blobPrep, len(verdicts))
+	for h, v := range verdicts {
+		prep[h] = blobPrep{storedSize: v.StoredSize, existed: v.Registered}
 	}
 
 	// The chunk transactions (task 2): rows + ledger + events, ONE tx per
@@ -3129,14 +3153,14 @@ func retireRefs(refsJSON string, linked map[string]bool) (string, bool) {
 func (s *Service) storeAttachmentBlob(ctx context.Context, org, projectID, testRunID string,
 	content []byte, hash, name, declaredMime, resultID, resultFile string, now int64) error {
 	orgID := org // the resolved request org (slice 2: never the literal default)
-	obj, existed, err := s.st.PutIfAbsent(ctx, blobKey(orgID, hash), bytes.NewReader(content))
+	v, err := s.door.Land(ctx, orgID, hash, int64(len(content)), bytes.NewReader(content), nil)
 	if err != nil {
-		return fmt.Errorf("blob put %s: %w", hash[:12], err)
+		return err
 	}
 	lk := attStage{content: content, hash: hash, name: name, mime: declaredMime,
 		resultID: resultID, resultFile: resultFile}
 	return s.commitAttachmentChunk(ctx, orgID, projectID, testRunID,
-		[]attStage{lk}, map[string]blobPrep{hash: {obj: obj, existed: existed}},
+		[]attStage{lk}, map[string]blobPrep{hash: {storedSize: v.StoredSize, existed: v.Registered}},
 		map[string]bool{}, ids.NewEventSequencer(), now)
 }
 
@@ -3146,10 +3170,10 @@ func (s *Service) storeAttachmentBlob(ctx context.Context, org, projectID, testR
 // NEW ref rows only (RowsAffected — refcount tracks live refs exactly,
 // the add-storage-quotas law), and the attachment.stored events with
 // sequenced ids (monotonic within the transaction — the commitBatch
-// outbox law). The event's dedup flag is the sequential store's
-// first-sighting verdict: prep[hash].existed for the hash's first link
-// of the pass, true afterwards — exactly what back-to-back per-blob puts
-// would report, link for link. Callers own seenHash ACROSS chunks so the
+// outbox law). The event's dedup flag is the ledger's verdict:
+// prep[hash].existed (the hash was registered) for the hash's first link
+// of the pass, true afterwards — a re-send of registered content reports
+// a dedup, link for link. Callers own seenHash ACROSS chunks so the
 // verdict stays declaration-ordered over the whole pass.
 func (s *Service) commitAttachmentChunk(ctx context.Context, orgID, projectID, testRunID string,
 	links []attStage, prep map[string]blobPrep, seenHash map[string]bool,
@@ -3176,7 +3200,7 @@ func (s *Service) commitAttachmentChunk(ctx context.Context, orgID, projectID, t
 				// is keyed (org_id, hash) — cross-org dedupe FORBIDDEN (rule 7b:
 				// a shared hash across tenants is an existence oracle).
 				// blobledger.Ref is the ONE upsert seam (fable B3-04).
-				ierr = blobledger.Ref(ctx, tx, q, orgID, lk.hash, int64(len(lk.content)), p.obj.Size, now)
+				ierr = blobledger.Ref(ctx, tx, q, orgID, lk.hash, int64(len(lk.content)), p.storedSize, now)
 			}
 		}
 		if ierr != nil {

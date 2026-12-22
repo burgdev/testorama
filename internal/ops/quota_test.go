@@ -111,7 +111,7 @@ func (e *quotaEnv) seedProject(p string, atts []qAtt) {
 			content = namedBytes(a.name, a.size)
 		}
 		hash := attachmentHash(e.t, content)
-		if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
+		if _, err := e.store.Put(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
 			e.t.Fatal(err)
 		}
 		size := a.size
@@ -640,7 +640,7 @@ func (e *quotaEnv) seedAttOn(p, resultID string, a qAtt) {
 		content = namedBytes(a.name, a.size)
 	}
 	hash := attachmentHash(e.t, content)
-	if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
+	if _, err := e.store.Put(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
 		e.t.Fatal(err)
 	}
 	size := a.size
