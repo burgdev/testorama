@@ -51,9 +51,10 @@ admin API". This micro closes the deferral.
 ## What changes (design §2 to §7)
 
 - **THE SHAPE.** `repo` is a mapping of exactly `url` and `provider`,
-  both required: the API body's grammar. The provider is TAKEN, never
-  derived (the law judges only the two public hosts; a self-hosted
-  host takes either provider).
+  both required: the API body's two keys (its R1 refuses a half pair),
+  exactly the two by the dir's strict unknown-key law. The provider is
+  TAKEN, never derived (the law judges only the two public hosts; a
+  self-hosted host takes either provider).
 - **ABSENCE AND EMPTINESS.** An entry without `repo` (or with `repo:`
   null) makes NO CLAIM: the stored repository stays. Every empty form
   (`repo: ""`, `repo: {}`, a half pair, a null `url`) is REFUSED by

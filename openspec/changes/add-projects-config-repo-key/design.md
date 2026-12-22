@@ -67,8 +67,10 @@ through the form or the API; the file cannot say it.
         name: Platform CLI
 
 - **The shape.** `repo` is a mapping of exactly `url` and `provider`,
-  both required: the API body's grammar (`handleRepoSet`'s `repoBody`)
-  and the form's two controls. The provider is TAKEN, never derived:
+  both required: the API body's two keys (`handleRepoSet`'s `repoBody`,
+  whose R1 refuses a half pair and which tolerates an unknown key the
+  file refuses) and the form's two controls. The provider is TAKEN,
+  never derived:
   the law judges only `github.com` and `gitlab.com` (R13 refuses a
   contradiction; any other host takes either), so a self-hosted host
   gives the law nothing to derive from, and the address is
@@ -86,7 +88,7 @@ through the form or the API; the file cannot say it.
 
 | # | the fault | the line | `<what>` |
 |---|---|---|---|
-| L10a | `repo` is not a mapping (a scalar, `""`, a sequence), or `url` / `provider` is not a scalar | the `repo` key's | `repo must be a mapping with the keys "url" and "provider"` |
+| L10a | `repo` is not a mapping (a scalar, `""`, a sequence), or `url` / `provider` is not a scalar | the `repo` key's | `repo must be a mapping whose "url" and "provider" are single values` |
 | L10b | a key inside the mapping outside the two, or written twice | that key's | `unknown key "<k>" (url, provider)` / the dir's own `key "<k>" is written twice (first at line <N>)` |
 | L10c | the pair the law refuses: a half pair (R1: one key absent, null or empty), and R2 to R13 | `repo` for R1, `url` for R2 to R11, `provider` for R12 and R13 | `repo: ` + the law's message, and its guidance where it has one, VERBATIM |
 
@@ -99,7 +101,8 @@ through the form or the API; the file cannot say it.
   `null`, `~`, `Null`, `NULL` reads as NO VALUE: the key is absent, no
   claim. Inside the mapping a null `url` or `provider` reads as
   absent, so the half-pair law (R1) answers with its own words. A
-  quoted `"null"` is a string and refuses as R2.
+  quoted `"null"` is a string: as a `url` it refuses as R2, as a
+  `provider` as R12.
 - **Absence and emptiness.** An entry WITHOUT the key makes no claim
   on the stored repository (the application's law, §3). Every EMPTY
   form is refused by name: `repo: ""` (L10a), `repo: {}` and
@@ -266,11 +269,11 @@ through the form or the API; the file cannot say it.
 
 | # | the pin (where) | reds when |
 |---|---|---|
-| P1 | THE LOAD (`internal/config`, table-driven): the §2 example loads and the first declaration carries the pair normalized; the second carries none; L10a, L10b and L10c each refuse with its text, its line (the `repo`, `url` or `provider` key's) and the entry's id: the half pair (`url` alone, `provider` alone, a null `url`, `{}`), a non-mapping (`""`, a list), an unknown key, a key twice, and one cell per law family: the git remote, `javascript:`, a password, a bare `?`, a `#` fragment, no path, a `..` segment, `gitea`, the known host with the other provider, over 2048 characters; a quoted `"null"` refuses as R2; `repo:` null loads as absent | M1a the parser bypassed (a refused address loads; the pair carried raw); M1b the half pair accepted; M1c an unknown key inside the mapping accepted; M1d the line or the id dropped; M1e the message rewritten (not the law's) |
+| P1 | THE LOAD (`internal/config`, table-driven): the §2 example loads and the first declaration carries the pair normalized; the second carries none; L10a, L10b and L10c each refuse with its text, its line (the faulting key's: `repo`, `url`, `provider`, or for L10b the unknown or twice-written key's) and the entry's id: the half pair (`url` alone, `provider` alone, a null `url`, `{}`), a non-mapping (`""`, a list), an unknown key, a key twice, and one cell per law family: the git remote, `javascript:`, a password, a bare `?`, a `#` fragment, no path, a `..` segment, `gitea`, the known host with the other provider, over 2048 characters; a quoted `"null"` `url` refuses as R2 and a quoted `"null"` `provider` as R12; `repo:` null loads as absent | M1a the parser bypassed (a refused address loads; the pair carried raw); M1b the half pair accepted; M1c an unknown key inside the mapping accepted; M1d the line or the id dropped; M1e the message rewritten (not the law's) |
 | P2 | ABSENCE (`internal/auth` and `internal/server`): entries without `repo` over rows with hand-set pairs, and a create without `repo`: the pairs stand, the created row has none, no `project.repo` row | M2 the absent key clearing the link (an empty pair written) |
 | P3 | THE SET (`internal/auth`, `internal/server`; the Postgres leg): a present row with none and one with a differing hand-set pair get the declared pair; the project read carries it; `project.repo.set` (actor `system`, after the pair and the source) and `project.declare.update` (repo before and after); a created row's `project.create` carries the pair and no set row names it; the same declarations again write nothing | M3a the `project.repo.set` row missing; M3b the declare.update row without the repository; M3c a row for an unchanged pair; M3d the create row without the pair; M3e the pair written by another statement (the review reads it; the pin reads the org predicate through A1's standing cell) |
-| P4 | THE FILE WINS (`internal/server`, the `TestDeclaredFileWinsAfterHandMadeMove` shape for the pair): a hand-made PUT stands through an unrelated reload and is written back at the reload that changes the declarations, with its `project.repo.set` row | M4a the changed-guard without the pair (a repo-only change never applies); M4b an application on every reload |
-| P5 | THE RELOAD (`internal/server`): the file changes only a `repo` address: within the watcher's window the project read answers the new pair and the rows land | M5 the pair left out of `mapDeclared` |
+| P4 | THE FILE WINS (`internal/server`, the `TestDeclaredFileWinsAfterHandMadeMove` shape for the pair): a hand-made PUT stands through an unrelated reload and is written back at the reload that changes the declarations, with its `project.repo.set` row | M4b an application on every reload (the unrelated reload rewrites the hand-made pair); M4a reds under P5 |
+| P5 | THE RELOAD (`internal/server`): the file changes only a `repo` address: within the watcher's window the project read answers the new pair and the rows land | M4a the changed-guard without the pair (a repo-only change never applies); M5 the pair left out of `mapDeclared` |
 | P6 | THE LOAD REFUSES, FAIL-CLOSED (`internal/commands/full`, `internal/server`): a file whose last entry carries the git remote form: `Serve` exits non-zero naming file, line, entry and the law's message, the port never answers, the first valid entry uncreated; on a running server the reload keeps the last-good snapshot, `last_error` carries the text, the API reload answers `409 config-rejected`, `projects_error` is absent, the standing declarations untouched | M6a the boot continues; M6b the refusal reported as the application's kind (`projects_error` set) |
 | P7 | NO OUTBOUND (`internal/server`, the `TestRepoNoOutboundE2E` shape): the declared address points at a counting listener; a boot and a reload with the file leave it at zero and the project read carries the pair | M7 a probe (a resolve, a dial) |
 | P8 | STANDING: `TestLoadProjectsFileRefusals` loses the "repo key" cell and gains P1's; `TestDocsExampleLoads` follows the page; `TestRBACRouteTableRoleColumns` green with no new row; the OpenAPI golden unchanged; `dev sqlc` a no-op; `scripts/check-org-scope.sh` green (no new query) | M8 a route, a gate or a query moved |
