@@ -309,8 +309,8 @@ The order, each step before the next:
    `deploy/helm/`, and the release workflow's `tag-guard` refuses a tag
    the chart does not name — before any other job spends a minute (the
    alpha.5 cut's first run failed there: the chart still named alpha.3).
-2. **The cut**: `just release` (the local half, below) prepares the
-   release commit and the tag, never pushed.
+2. **The cut**: `just release cut <level> [--pre <channel>]` (the local
+   half, below) prepares the release commit and the tag, never pushed.
 3. **The push** publishes both (the remote half, below).
 
 ## Labels — the three axes

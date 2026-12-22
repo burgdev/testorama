@@ -60,7 +60,7 @@ re-pins (`openspec/changes/archive/2026-12-2[19]-fix-micro-*-release-pins/`).
 - [x] 3.2 Item 2, `DEVELOPMENT.md`'s "Cutting a release": one hunk of
   additions after its paragraph (+12) — the order (the chart, the cut, the
   push), the chart's step first; `.agents/skills/lane-master/SKILL.md`: one
-  hunk of additions after its pipeline section (+13) — "## The release
+  hunk of additions after its pipeline section (+14) — "## The release
   checklist". No existing line moves; the remote-half table, the lane laws,
   the justfile, the workflows, the scripts and the chart untouched (P5a).
 
@@ -83,7 +83,7 @@ re-pins (`openspec/changes/archive/2026-12-2[19]-fix-micro-*-release-pins/`).
 - [x] 4.2 The mutants, each applied to a SCRATCH copy of the zone under the
   lane's logs `mut/` (never the tree) and read with `ROOT=<scratch>`
   (`mutants.sh`, `41-mutants.log`): M1 as fourteen (one per pin file + the
-  pull line's two references), M2, M3, M4, M5, M6, M7 — "21 of 21 red at
+  pull line's two references), M2, M3, M4, M5, M6, M7 — "20 of 20 red at
   their pins, 0 FAIL" (M4 at P4 ONLY; M6 at P2c ONLY; M7 at P2d ONLY; M5 at
   every P1 and P4 — the kept line is compared whole, so the "from" left at
   alpha.3 reds P1a and P1c too, more than the proposal predicted, honestly).

@@ -140,7 +140,7 @@ there). `.agents/skills/lane-master/SKILL.md` gains a "## The release
 checklist" section after its pipeline section: the same line (the chart
 names the tag: `Chart.yaml`'s `appVersion` is the tag about to be cut,
 bumped BY HAND in the commit ahead of the cut), then the cut (`just
-release`), the push and the release run watched from its first gate,
+release cut`), the push and the release run watched from its first gate,
 pointing at the handbook's section for the order. Each is ONE hunk of
 additions; no existing line moves.
 

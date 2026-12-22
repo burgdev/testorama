@@ -82,7 +82,7 @@ The cut's order, read before every cut (the handbook's: `DEVELOPMENT.md`,
    `appVersion` is the tag about to be cut, with its `v`, bumped BY HAND in
    the commit ahead of the cut (the release recipe writes nothing under
    `deploy/helm/`).
-2. Then the cut (`just release`), the push, and the release run watched
+2. Then the cut (`just release cut`), the push, and the release run watched
    from its first gate: the `tag-guard` refuses a tag the chart does not
    name before any other job spends a minute (the alpha.5 cut's first run
    failed there: the chart still named alpha.3).
