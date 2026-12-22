@@ -29,13 +29,13 @@ the lane's record (A4, A9). Code is cited by symbol.
 ## 2. The flag (`internal/commands/run.go`)
 
 - [x] 2.1 Register `--progress` on `run` with the help text of `design.md`
-  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/docs-cli-regenerate.log` (the generated reference carries the flag under `testo run` with D2's words), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETostoRunTerminalFallbacks/file-on: the base answered exit 2 on the unknown flag, `/home/tobias/.tmp-ci/run-wrapper-impl-logs/red/e2e-at-base.log`)
+  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/docs-cli-regenerate.log` (the generated reference carries the flag under `testo run` with D2's words), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETestoRunTerminalFallbacks/file-on: the base answered exit 2 on the unknown flag, `/home/tobias/.tmp-ci/run-wrapper-impl-logs/red/e2e-at-base.log`)
   D2 (its exact words), default `cli.ProgressAuto`, env
   `TESTORAMA_PROGRESS` through `FirstNonEmpty`, parsed by
   `cli.ParseProgressMode` (an unknown value is a usage error naming
   `run`).
 - [x] 2.2 Resolve the status mode once by D2's ordered checks (off; not a
-  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/runstatus-inprocess-green.log` (TestUploadStatusResolve, D2's checks one by one), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETostoRunTerminalFallbacks: dumb, term-unset, short, narrow, unknown-size, ci, off, ci-on, file-on); the mutants `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/fallback-check-dropped-ci--*`, `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/fallback-check-dropped-dumb--*`
+  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/runstatus-inprocess-green.log` (TestUploadStatusResolve, D2's checks one by one), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETestoRunTerminalFallbacks: dumb, term-unset, short, narrow, unknown-size, ci, off, ci-on, file-on); the mutants `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/fallback-check-dropped-ci--*`, `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/fallback-check-dropped-dumb--*`
   terminal; CI unless `on`; `TERM`; the size) and hand `run`'s
   `progress` the outcome; `cli.ProgressGate` keeps `--format json`,
   `-q` and `-v` out as today.
@@ -46,7 +46,7 @@ the lane's record (A4, A9). Code is cited by symbol.
 ## 3. The renderer (`internal/commands/runstatus.go`)
 
 - [x] 3.1 The footer lane: arm (one write: IND, DECSC, DECSTBM 1..H-1,
-  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/runstatus-inprocess-green.log` (TestUploadStatusFooterArmRepaintLift, TestUploadStatusFooterThrottle), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETostoRunTerminalFooter, TestE2ETostoRunTerminalFooterFromBottomRow); the mutants `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/arm-without-ind-cuu--cmd_testorama.log` (the bottom-row stage: "the screen must read filler, start lines, command, footer"), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/carriage-return-renderer--*`
+  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/runstatus-inprocess-green.log` (TestUploadStatusFooterArmRepaintLift, TestUploadStatusFooterThrottle), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETestoRunTerminalFooter, TestE2ETestoRunTerminalFooterFromBottomRow); the mutants `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/arm-without-ind-cuu--cmd_testorama.log` (the bottom-row stage: "the screen must read filler, start lines, command, footer"), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/carriage-return-renderer--*`
   CUP row H, EL 2, the waiting frame `↷ waiting for results`, DECRC,
   CUU) before `child.Start`; repaint on `batch` and `tus.done` through
   the existing throttle (`uploadFrameEvery`, identical frames skipped);
@@ -55,12 +55,12 @@ the lane's record (A4, A9). Code is cited by symbol.
   `internal/cli` is the two size-query files alone, so no shared helper
   there).
 - [x] 3.2 The lift (DECSC, DECSTBM reset, CUP the frame's row, EL 2,
-  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETostoRunTerminalRestoredWhenTheFinishFails, TestE2ETostoRunTerminalSignalRestoration); the mutant `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/restoration-happy-path-only--*` ("the lift must precede the error line (lift -1 …)")
+  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETestoRunTerminalRestoredWhenTheFinishFails, TestE2ETestoRunTerminalSignalRestoration); the mutant `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/restoration-happy-path-only--*` ("the lift must precede the error line (lift -1 …)")
   DECRC), idempotent: at `finish` before the summary, and deferred so
   every return path after the child's start lifts before any error line;
   the footer stays armed through the tail flush.
 - [x] 3.3 The resize: `signal.Notify` on `SIGWINCH` while armed; re-read
-  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/runstatus-inprocess-green.log` (TestUploadStatusFooterResize), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETostoRunTerminalResize: the kernel's SIGWINCH through the controlling pty); the mutant `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/height-read-once--*`
+  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/runstatus-inprocess-green.log` (TestUploadStatusFooterResize), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETestoRunTerminalResize: the kernel's SIGWINCH through the controlling pty); the mutant `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/height-read-once--*`
   the size; lift with the old height, re-arm (3.1's write) with the new
   when D2 still says footer.
 - [x] 3.4 The size: add a size query beside `terminalWidth`
@@ -69,13 +69,13 @@ the lane's record (A4, A9). Code is cited by symbol.
   columns (`terminalWidth`, its caller `NewProgressBar` and its test stay
   untouched: outside the zone); unknown on Windows by construction.
 - [x] 3.5 Narration during the run on a terminal: a line that would print
-  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/runstatus-inprocess-green.log` (TestUploadStatusNarrationDuringTheRun), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETostoRunTerminalNarrationUnderFooter, TestE2ETostoRunTerminalSilenceByFlagAndEnv); the mutant `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/held-line-printed-mid-run--*` ("the pane while the command runs under silence carries \"testorama run:\"")
+  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/runstatus-inprocess-green.log` (TestUploadStatusNarrationDuringTheRun), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETestoRunTerminalNarrationUnderFooter, TestE2ETestoRunTerminalSilenceByFlagAndEnv); the mutant `/home/tobias/.tmp-ci/run-wrapper-impl-logs/mutants/held-line-printed-mid-run--*` ("the pane while the command runs under silence carries \"testorama run:\"")
   while the child runs takes the footer row (the latest replaces the
   frame) under the footer, is held under silence, and is printed as an
   ordinary line after the lift in both; off a terminal `emit` prints at
   once, byte for byte as today.
 - [x] 3.6 The end of the run: after the lift, one line feed, the held
-  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETostoRunTerminalFreshRow, TestE2ETostoRunTerminalFooter's end lines in order), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/pipe-golden-after.log` (the off-terminal end lines byte for byte)
+  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETestoRunTerminalFreshRow, TestE2ETestoRunTerminalFooter's end lines in order), `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/pipe-golden-after.log` (the off-terminal end lines byte for byte)
   lines, then today's end lines in today's order and bytes (`finish`'s
   summary through `frame(true)` on a terminal, the `uploaded N files in
   B batches` line off a terminal, the `finish` and `exit` event lines,
@@ -127,7 +127,7 @@ the lane's record (A4, A9). Code is cited by symbol.
   `cmd/testorama/testdata/run-pipe.golden` (the duration normalised);
   the cell asserts equality after the change.
 - [x] 5.4 The capture pins (cli, "The failure capture under each
-  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETostoRunCaptureUnderEachWiring: the real server's /artifacts under pipes, on a pty, mixed); red at the base `/home/tobias/.tmp-ci/run-wrapper-impl-logs/red/e2e-at-base.log` ("got map[error:1 stderr:1 stdout:1]")
+  evidence: `/home/tobias/.tmp-ci/run-wrapper-impl-logs/green/e2e-testo-run-final.log` (TestE2ETestoRunCaptureUnderEachWiring: the real server's /artifacts under pipes, on a pty, mixed); red at the base `/home/tobias/.tmp-ci/run-wrapper-impl-logs/red/e2e-at-base.log` ("got map[error:1 stderr:1 stdout:1]")
   wiring"; storage, "The capture under a pipe is unchanged"): the
   globals posted through the stub server under pipes (both tails) and on
   a pty (the error alone).
