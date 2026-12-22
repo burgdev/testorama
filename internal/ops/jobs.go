@@ -144,10 +144,25 @@ type Registry struct {
 	// dyn tracks per-job cancels for jobs started through EnsureJob
 	// (the hot-reload lane): RemoveJob cancels the loop and unregisters.
 	dyn map[string]func()
+	// inflight is the registry-local set of the job names whose RunOnce is
+	// in flight (fix-job-owner-arm-same-instance), keyed by NAME and
+	// guarded by mu: a name enters it in the same critical section that
+	// finds it absent, before any claim, and leaves it when RunOnce
+	// returns (the deferred drain) — one run of a job at a time per
+	// registry, whatever the caller. The lease's row cannot tell two runs
+	// of one owner apart (its owner arm hands the SAME registry its own
+	// live lease); this set can.
+	inflight map[string]struct{}
 }
 
 // RegistryOptions tunes lease mechanics (tests inject short TTLs / clocks).
 type RegistryOptions struct {
+	// InstanceID is the lease owner the registry writes to the jobs row —
+	// its identity, a ULID minted once per registry when unset. It names
+	// ONE live registry: the claim's owner arm (`OR jobs.owner =
+	// excluded.owner`) hands any registry carrying the SAME id its own live
+	// lease, and the in-flight set is registry-local (it cannot see across
+	// two registries) — two live registries over one database never share it.
 	InstanceID string
 	LeaseTTL   time.Duration // default 2m
 	Now        func() time.Time
@@ -179,6 +194,7 @@ func NewRegistry(d *db.DB, opts RegistryOptions) *Registry {
 		now:      opts.Now,
 		jobs:     map[string]Job{},
 		dyn:      map[string]func(){},
+		inflight: map[string]struct{}{},
 	}
 }
 
@@ -279,9 +295,13 @@ func (r *Registry) EnsureJob(ctx context.Context, j Job) error {
 // under a context of its own (detached from the cancellation, bounded by
 // jobReleaseTimeout): another worker may claim the job at its next tick
 // when it lands; a worker that crashed mid-run, or a release that did not
-// land, is covered by the lease's expiry. Unknown names and statically
-// registered jobs (pre-Start Register) are a no-op — statics have no
-// per-job cancel.
+// land, is covered by the lease's expiry. A run inside a step BLIND to its
+// context lingers, and its name stays in the in-flight set until that
+// RunOnce returns: a job re-ensured under the same name in the meantime
+// (internal/live/volume.go) answers skipped at its boot pass and starts at
+// its loop's next tick once the old run has left — never beside it.
+// Unknown names and statically registered jobs (pre-Start Register) are a
+// no-op — statics have no per-job cancel.
 func (r *Registry) RemoveJob(name string) {
 	r.mu.Lock()
 	cancel, ok := r.dyn[name]
@@ -387,8 +407,11 @@ func closedDBErr(err error) bool {
 
 // RunOnce claims the lease, runs the job under a heartbeat, records the
 // audit row + job.finished event + metrics, and releases the lease. It
-// returns (summary, nil) when another worker holds the lease (claim
-// skipped — not an error) and the run outcome otherwise.
+// returns (summary, nil) when the claim was skipped — not an error — and
+// the run outcome otherwise. The skip has two causes: another worker's
+// live lease (the claim refused) and, before any claim at all, a run of
+// this job already in flight in THIS registry (the in-flight set,
+// fix-job-owner-arm-same-instance).
 func (r *Registry) RunOnce(ctx context.Context, name string) (map[string]any, error) {
 	r.mu.Lock()
 	j, ok := r.jobs[name]
@@ -396,6 +419,37 @@ func (r *Registry) RunOnce(ctx context.Context, name string) (map[string]any, er
 	if !ok {
 		return nil, fmt.Errorf("%w: %q (known: %v)", ErrUnknownJob, name, r.jobNames())
 	}
+	// The registry-local in-flight set (fix-job-owner-arm-same-instance):
+	// ONE run of a job at a time on one registry, whatever the caller —
+	// the loop's tick, the remote import's enqueue goroutine beside its
+	// EnsureJob loop, the scheduled fire's goroutine, an embedder's manual
+	// call. The lease's predicate cannot say it: its owner arm
+	// (`OR jobs.owner = excluded.owner`, (*db.DB).ClaimJob) hands a
+	// registry its OWN live lease, and the owner is the registry's
+	// instance id — the same value for every run it starts — so two
+	// RunOnce calls of one name ran beside each other (the probe: two
+	// imports of one remote tearing one state, twice the rows, two runs
+	// in flight). The check comes BEFORE the claim and IS the entry —
+	// one critical section under the registry's lock (lock, check, mark,
+	// unlock): a name found absent is marked before the lock opens, so
+	// of two racing calls exactly one enters and the other answers the
+	// skipped summary here; a skip writes NOTHING (no claim: the row's
+	// runs unadvanced, the lease not re-stamped, no audit row, no event).
+	// A check after the claim would leave the arm's write on the row and
+	// hand the run's stamp to a refusal; a check in one critical section
+	// and the mark in another would let both racing calls pass.
+	if !r.enterInflight(name) {
+		return map[string]any{"job": name, "outcome": "skipped"}, nil
+	}
+	// The name leaves the set when RunOnce RETURNS — on every path: the
+	// completion, the lost-lease abort, a failed claim, a panic's unwind
+	// — so the set never leaks and the next tick after the run's exit
+	// claims and runs as before. The span is the WHOLE RunOnce, the
+	// release's wait and the record's writes included: a tick that fires
+	// while a removed run is still closing its RunOnce skips (the
+	// disposed-run re-ensure: SKIP, not wait — the job starts at the
+	// loop's next tick once the old run has left).
+	defer r.leaveInflight(name)
 	leaseUntil, claimed, err := r.d.ClaimJob(ctx, name, r.instance, r.leaseTTL, r.now)
 	if err != nil {
 		return nil, err
@@ -502,6 +556,29 @@ func (r *Registry) RunOnce(ctx context.Context, name string) (map[string]any, er
 		return summary, runErr
 	}
 	return summary, nil
+}
+
+// enterInflight is the in-flight set's atomic step: under the registry's
+// lock, a name already present reports false (RunOnce answers skipped);
+// an absent one is marked and reports true. The check and the entry are
+// the SAME critical section — there is no window between finding the
+// name absent and marking it.
+func (r *Registry) enterInflight(name string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, running := r.inflight[name]; running {
+		return false
+	}
+	r.inflight[name] = struct{}{}
+	return true
+}
+
+// leaveInflight removes the name from the in-flight set — RunOnce's
+// deferred drain, the last thing before it returns to its caller.
+func (r *Registry) leaveInflight(name string) {
+	r.mu.Lock()
+	delete(r.inflight, name)
+	r.mu.Unlock()
 }
 
 func (r *Registry) jobNames() []string {

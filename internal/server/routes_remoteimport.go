@@ -636,7 +636,7 @@ func (s *Server) enqueueImportJob(w http.ResponseWriter, r *http.Request, st *im
 	// server's life (fix-lint-context, R-LC-2).
 	if eerr := s.jobs.EnsureJob(s.imports.ctx, ops.Job{ //nolint:contextcheck // a job's context is a stored lifetime, never request-derived: the registry owns the loop's cancel (ops.Registry.EnsureJob)
 		Name:     job,
-		Interval: time.Hour, // the enqueue goroutine's RunOnce executes; the loop only re-claims after a crash
+		Interval: time.Hour, // the enqueue goroutine's RunOnce executes; the loop's tick skips while that run is in flight (the registry's in-flight set) and re-claims only once it has ended — at once by this instance's arm when its release did not land, by the expiry when the process died
 		Run:      s.runRemoteImport(st, body, view, gate, maxFiles, cred),
 	}); eerr != nil {
 		s.writeJSON(w, 500, &ingest.APIError{Status: 500, Code: "import-enqueue-failed", Message: eerr.Error()})

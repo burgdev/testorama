@@ -608,7 +608,7 @@ func (s *Server) fireScheduleImport(ctx context.Context, sc *schedule.Schedule) 
 	// (fix-lint-context, R-LC-2).
 	if eerr := s.jobs.EnsureJob(s.imports.ctx, ops.Job{ //nolint:contextcheck // a job's context is a stored lifetime, never request-derived: the registry owns the loop's cancel (ops.Registry.EnsureJob)
 		Name:     job,
-		Interval: time.Hour, // the enqueue goroutine's RunOnce executes; the loop only re-claims after a crash
+		Interval: time.Hour, // the enqueue goroutine's RunOnce executes; the loop's tick skips while that run is in flight (the registry's in-flight set) and re-claims only once it has ended — at once by this instance's arm when its release did not land, by the expiry when the process died
 		// Scheduled fires carry no per-run max_files override (the schedule
 		// Action shape has no such field, same as the attachment gate
 		// above) — the deployment default applies, same as before this
