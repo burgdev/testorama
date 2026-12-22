@@ -22,19 +22,19 @@ smoke-fast loop.
 
 | Gate | What it runs | Timeout | Where it runs |
 | --- | --- | --- | --- |
-| Tier 1, `just test` | the Go sweep of every non-server package (unit and integration, no race), then the serial manifest's packages one at a time, then the server package's unit tests with the smoke manifest, then web vitest (`justfile:234`) | `go test -count=1 -timeout 10m` per package; vitest 20 s per test and hook (`web/vitest.config.ts:17`) | the lane's inner loop, by hand; under 5 minutes on a quiet box; takes no slot |
-| Tier 2, `just check` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the race battery (every non-server package at `-race` with coverage, the heavy packages of `scripts/test-heavy.txt` alone under their ceilings, the server battery with the slow families carved out), vitest, two builds, the strict docs build, then the skill-links check, the layout check and the quarantine check (`justfile:1169`) | `-race -count=1 -p RACE_P -timeout 20m` for the sweep of non-server packages, the manifest's ceiling per heavy package, `SERVER_SHARD_TIMEOUT` (20 m) per server shard | the lane gate and CI's pull-request gate (`.github/workflows/ci.yaml:64`); the sweep in 15 to 20 minutes on a quiet box, a heavy package under its own ceiling; takes a race slot |
-| Tier 3, `just release` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the builds, the full race suite with every server IT (the sweep at `-p RACE_P`, then the heavy packages of `scripts/test-heavy.txt` alone under their ceilings), the e2e package, the journeys, the dogfood loop, the full web gates, the docs build (`justfile:1198`) | the race suite as Tier 2; the e2e package `-timeout 5m` (`justfile:953`); each journey 30 s (`web/tests/journey/playwright.config.ts:30`) | the merge-to-main gate and CI's push gate (`.github/workflows/ci.yaml:80`); hours; takes a race slot |
+| Tier 1, `just test` | the Go sweep of every non-server package (unit and integration, no race), then the serial manifest's packages one at a time, then the server package's unit tests with the smoke manifest, then web vitest | `go test -count=1 -timeout 10m` per package; vitest 20 s per test and hook (`web/vitest.config.ts:17`) | the lane's inner loop, by hand; under 5 minutes on a quiet box; takes no slot |
+| Tier 2, `just check` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the race battery (every non-server package at `-race` with coverage, the heavy packages of `scripts/test-heavy.txt` alone under their ceilings, the server battery with the slow families carved out), vitest, two builds, the strict docs build, then the skill-links check, the layout check and the quarantine check | `-race -count=1 -p RACE_P -timeout 20m` for the sweep of non-server packages, the manifest's ceiling per heavy package, `SERVER_SHARD_TIMEOUT` (20 m) per server shard | the lane gate and CI's pull-request gate (`.github/workflows/ci.yaml:64`); the sweep in 15 to 20 minutes on a quiet box, a heavy package under its own ceiling; takes a race slot |
+| Tier 3, `just release` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the builds, the full race suite with every server IT (the sweep at `-p RACE_P`, then the heavy packages of `scripts/test-heavy.txt` alone under their ceilings), the e2e package, the journeys, the dogfood loop, the full web gates, the docs build | the race suite as Tier 2; the e2e package `-timeout 5m` (`just e2e`); each journey 30 s (`web/tests/journey/playwright.config.ts:30`) | the merge-to-main gate and CI's push gate (`.github/workflows/ci.yaml:80`); hours; takes a race slot |
 
 Beside the ladder sit the batteries and the lane's own runs:
 
 | Recipe | What it runs | Timeout | Where it runs |
 | --- | --- | --- | --- |
-| `just test-saturated` | Tier 1 under the rig: one busy loop per core for the whole run (`justfile:323`) | Tier 1's; only the per-package timeout is promised | the shared box only, by hand and when a change lands a load-class fix; takes no slot |
-| `just check committed-full` | the committed tree at HEAD: build, vet, lint (the guard and the plain run, the same `just lint`), the full race suite, the web gates, the token lint, the vocabulary gate, the layout gate, the quarantine gate, then the docs leg (`justfile:2193`) | the race suite's | the master's battery after every landing; its race suite takes a slot |
+| `just test-saturated` | Tier 1 under the rig: one busy loop per core for the whole run | Tier 1's; only the per-package timeout is promised | the shared box only, by hand and when a change lands a load-class fix; takes no slot |
+| `just check committed-full` | the committed tree at HEAD: build, vet, lint (the guard and the plain run, the same `just lint`), the full race suite, the web gates, the token lint, the vocabulary gate, the layout gate, the quarantine gate, then the docs leg (`just battery-docs`) | the race suite's | the master's battery after every landing; its race suite takes a slot |
 | `just battery-docs [SHA]` | the docs leg: a local clone at the sha, offline installs, the whole docs build, a drift check, then the include-freshness probe: a marker planted on a file a page embeds, a second build, and a red naming the page, the file and the marker when the second build kept the first's content | two cold docs builds (about 100 s each on a quiet box; 156 s and 111 s under a load of 4 to 5) plus the installs | inside the committed-tree battery, and by hand after a landing that touches no Go |
-| `just testf '<focus>' <pkg> [timeout]` | the focused run: one package's tests matching a pattern, at `-race` (`justfile:855`) | the third argument, default 20 m | the lane's inner loop; takes no slot |
-| `just check fast` | cached `go test` on the packages named, no forced race (`justfile:867`) | `go test`'s default | the lane's inner loop; honours `GOFLAGS` |
+| `just testf '<focus>' <pkg> [timeout]` | the focused run: one package's tests matching a pattern, at `-race` | the third argument, default 20 m | the lane's inner loop; takes no slot |
+| `just check fast` | cached `go test` on the packages named, no forced race | `go test`'s default | the lane's inner loop; honours `GOFLAGS` |
 
 Every recipe prints its own prefix, so a log reads by its lines:
 `test(T1):`, `test(T2):`, `test(T3):` and `release(T3):` for the tiers' steps,
@@ -60,9 +60,9 @@ recipe creates and destroys the resource inside the run.
 | Unit (Go) | `go test`, in process | the package's own code, memory, `t.TempDir()` | the network, child processes, the wall clock, other tests' order | any parallelism |
 | Integration (Go) | `go test`, the server battery, `t.TempDir()` | a SQLite file it owns (every server test environment boots from the template copy; the server test binary hashes at bcrypt's floor, while the cost law stays pinned in `internal/auth`), an `httptest` listener on an ephemeral port, a process it spawned, a container it started | a shared server, a fixed port, the demo's 8670 or `.demo/`, a sibling's state | `t.Parallel()` only when state is owned |
 | Web unit (vitest) | `pnpm run test`, jsdom | fakes, the module graph, `tests/setup.ts` | a server, a browser | 20 s test and hook timeouts (`web/vitest.config.ts:17`); a style-block pin binds selector, media and declaration by a parse of the rules, never a window of characters |
-| Journey (Playwright) | `just journey`, one seeded scratch server (`justfile:1889`) | the scratch server's seeded data, stated by the journey itself | a previous journey's remembered state, a fixed port other than the recipe's | `workers: 1`, `retries: 0`, 30 s (`web/tests/journey/playwright.config.ts:28`) |
-| Visual (Playwright) | `just visual`, the same scratch server (`justfile:2050`) | the frozen clock, reduced motion, UTC and en-US, committed baselines | the host's clock, locale or animations | `maxDiffPixelRatio` 0.001 (`web/tests/visual/playwright.config.ts:40`); baselines refreshed by hand |
-| On demand | `just audit-frontend`, `just parity-capture`, the scale family (`justfile:2007`) | a seeded demo, a quiet main thread where the probe says so | nothing waits on them | never a gate |
+| Journey (Playwright) | `just journey`, one seeded scratch server (`_journey-serve`) | the scratch server's seeded data, stated by the journey itself | a previous journey's remembered state, a fixed port other than the recipe's | `workers: 1`, `retries: 0`, 30 s (`web/tests/journey/playwright.config.ts:28`) |
+| Visual (Playwright) | `just visual`, the same scratch server (`_journey-serve`) | the frozen clock, reduced motion, UTC and en-US, committed baselines | the host's clock, locale or animations | `maxDiffPixelRatio` 0.001 (`web/tests/visual/playwright.config.ts:40`); baselines refreshed by hand |
+| On demand | `just audit-frontend`, `just parity-capture`, the scale family (`just scale`) | a seeded demo, a quiet main thread where the probe says so | nothing waits on them | never a gate |
 
 An integration test boots its own world: when it needs a server, a
 database or storage, it starts them itself on an ephemeral port under
@@ -224,7 +224,7 @@ clock.
 Why: three lanes share the box, and a test that needs a quiet box is
 red every time another lane runs.
 
-Precedent: `just test-saturated` (`justfile:323`) runs `just test`
+Precedent: `just test-saturated` runs `just test`
 under the rig, and its report line
 (`scripts/stress-run.sh:188`) is the proof a run was saturated. This
 change's own before run read the pool tests red under the rig at
@@ -337,7 +337,7 @@ test, lighter in total) and its result is not comparable.
 ### The rig and its report line
 
 `just test-saturated` is `bash scripts/stress-run.sh "$(nproc)" just test`
-(`justfile:323`). The rig starts one busy loop per core, records
+The rig starts one busy loop per core, records
 their pids, runs the command in the background in its own process
 group, samples the load every half second, ends the hogs on every
 exit path, and prints one report line last. This is the line of this
@@ -683,8 +683,8 @@ A row leaves by its leaving reading, the manifest's own letter above;
 the alone readings below are not it. The leaving reading is taken where
 the package will live, in the sweep: in a committed-tree clone at the
 landing sha whose manifest carries the row removed (uncommitted in the
-clone, exactly what lands), `just _test-tier2` (`justfile:376`) at the
-measured `RACE_P` (`justfile:366`) with the second slot held by a real
+clone, exactly what lands), `just _test-tier2` at the
+measured `RACE_P` with the second slot held by a real
 second battery started first in another clone at the same sha, and no
 vitest or Playwright lane beside it, since the reading holds both
 slots. The package's `ok` line with its time under 1200 s is the
@@ -697,7 +697,7 @@ quiet window.
 
 The alone readings of this change's rows: each the package alone at
 `-race -count=1` through `just testf '.' './internal/<pkg> -v' <ceiling>`
-(`justfile:868`) inside a race slot taken by hand, on the night of
+inside a race slot taken by hand, on the night of
 2026-12-03, its wall the `ok` line's, the logs under `$TMPDIR` (design
 8). Each log is read by the strategy change's own method (its task
 3.7): every test's time from its `--- PASS` line, the cluster of tests
@@ -796,10 +796,10 @@ their quiet readings in the comments above them.
 
 The two heavy race batteries, `_test-tier2` and `_test-full`, each
 take a machine-wide slot before any of their work runs
-(`justfile:370`, `justfile:589`). Two race suites beside each other
+(`just _test-tier2`, `just _test-full`). Two race suites beside each other
 turned a five-minute suite into a fifteen-minute crawl, and the box's
 load reached 31 on 20 cores; the slots remove that one contention.
-The count is one variable, `RACE_SLOTS` (`justfile:340`), and the
+The count is one variable, `RACE_SLOTS`, and the
 recipes ship with two slots until the owner rules otherwise. The count
 stays two, conditional on the rule below: the lane gate of 2026-11-29
 cut six packages at 20 m in one sweep, and the cause was the
@@ -807,7 +807,7 @@ unbounded `-p`, not the second slot (openspec fix-race-battery-shape,
 design 2).
 
 The batteries' parallelism is one variable too, `RACE_P`
-(`justfile:361`), passed to `go test` as `-p` for the sweep in both
+passed to `go test` as `-p` for the sweep in both
 batteries. It bounds how many race binaries
 build and run at once, the multiplier behind those six cuts: the sweep
 ran at the default, GOMAXPROCS, up to 20 race binaries in each of two
@@ -869,7 +869,7 @@ focused run is never queued behind a gate.
 
 ## The focused run's timeout
 
-`just testf '<focus>' <pkg> [timeout]` (`justfile:855`) is the lane's
+`just testf '<focus>' <pkg> [timeout]` is the lane's
 inner loop: `go test -race -count=1 -run '<focus>' -timeout <timeout> <pkg>`.
 The third argument is positional (just 1.40 takes recipe arguments by
 position only) and defaults to `20m`. A lane may widen its own focused
@@ -887,7 +887,7 @@ the three flags, and names the package argument as the route for a
 repeat count: `just testf '^TestX' './internal/x -count=3'`. It does
 not honour `GOFLAGS` instead, since that would mean dropping
 `-count=1` and re-admitming the test cache, the worse trap.
-`just check fast` (`justfile:867`) keeps honouring `GOFLAGS`; it sets
+`just check fast` keeps honouring `GOFLAGS`; it sets
 none of these flags.
 
 ## The pidfile script
@@ -896,13 +896,11 @@ Every kill from a pidfile goes through one script,
 `scripts/stop-recorded-pid.sh <pidfile> <expected-exe> [<argv-marker>]`
 (and `scripts/stop-recorded-pid.sh --pid <pid> <expected-exe> [<argv-marker>]`
 for a pid the caller holds without a file, the port-holder branches).
-Eight sites call it: `_demo-live` twice (`justfile:1329`,
-`justfile:1374`), the SSE stop (`justfile:1403`), `_demo-stop`
-(`justfile:1421`, its port-holder branch at `justfile:1425`),
-`_demo-clean` (`justfile:1455`), `dogfood-clean` (`justfile:1819`),
-`_journey-stop` (`justfile:1913`, its port-holder branch at
-`justfile:1917`) and the demo seed's reset mode
-(`web/scripts/demo-seed.sh:58`). Each names its own expectation: a
+Eight sites call it: `_demo-live` twice, the SSE stop (`_demo-all`),
+`_demo-stop` (its port-holder branch too), `_demo-clean`,
+`dogfood-clean`, `_journey-stop` (its port-holder branch too) and the
+demo seed's reset mode (`web/scripts/demo-seed.sh:58`). Each names its
+own expectation: a
 server site its own binary (`$(pwd)/.demo/testorama`,
 `$(pwd)/bin/testorama`, `$(pwd)/.journey/testorama`), the watcher the
 demo binary with the argument `watch`, the SSE capture `curl` with
@@ -927,8 +925,8 @@ port-holder check where one has a verdict.
 ## The scale family's quiet precondition
 
 The 10k scroll proof of `web/tests/journey/scale.e2e.ts` runs by hand
-on a quiet box through `just scale` (`justfile:1961`), never in the
-journey gate, which filters the file out (`justfile:1898`): the
+on a quiet box through `just scale`, never in the
+journey gate, which filters the file out (`just journey`): the
 probe refuses by design on a busy box, which is a verdict about the
 box, not a product red. The recipe runs three steps:
 
@@ -1006,8 +1004,8 @@ finding); a recorded exclusion is a ruling written in
 ## The last gate: the committed tree
 
 After every landing the committed tree at the landed sha is checked
-on a pristine copy of the commit, `just check committed-full`
-(`justfile:2193`): a `git archive` of HEAD runs build, vet, lint (the
+on a pristine copy of the commit, `just check committed-full`:
+a `git archive` of HEAD runs build, vet, lint (the
 void-directive guard and the plain run, the same `just lint`: the
 section above), the
 full race suite (`_test-full`, which takes a slot), the web gates,
@@ -1052,11 +1050,11 @@ working tree had. A Tier 2 green in the working tree does not prove
 the commit builds.
 
 The docs build in the lane gate: `just check` runs the strict docs
-build last (`justfile:1169`), and the build regenerates tracked
+build last (`_docs-build`), and the build regenerates tracked
 reference files by design, so the gate compiles what the generators
 emit now. The build takes an exclusive lock on
 `$TMPDIR/testorama-docs-build.lock` before its first step
-(`justfile:1098`), whichever recipe or lane invoked it, a by-hand
+(`_docs-build`), whichever recipe or lane invoked it, a by-hand
 `just docs build` included, since the lanes share the working tree
 and the build writes the same files. A second build waits and prints
 `docs build: waiting for the lock (holder <pid>; ...)`, then runs.
