@@ -1,7 +1,6 @@
 # Design: add-ingest-batch-packs
 
-The spec lane's design. Symbols, never line numbers. The rulings are gathered in
-§10, each with its why; the pins and their mutants in §9.
+The spec lane's design. Symbols, never line numbers. The rulings in §10, the pins in §9.
 
 ## 1. The readers: who needs raw bytes after the parse
 
@@ -375,9 +374,7 @@ seconds. The HEAD half of the client's test sentence is the first change's P16.
 
 ## 12. Returned to the queue (A16)
 
-The proposal's list: `add-pack-compaction` (rewrite without purged members: delete
-intent and the manual delete get their bytes back), cross-batch member dedup
-within a run (bytes, not objects), the rebuild's pack walk.
+The proposal's list, whole: pack compaction, cross-batch member dedup, the rebuild's pack walk.
 
 ## 13. A18: the review owed
 
@@ -400,6 +397,4 @@ preamble): its migration is `00066`, this one `00067`. Both changes MODIFY
 `storage`'s "Raw bytes persisted": the layout clause and the dedup clause are both
 rewritten here, on the predecessor's archived letter (as its ingest "Landed-hash
 probe" and web-ui-reports "Missing attachments follow the registry" are, §6). The
-zone is the proposal's; the handbook page
-(`docs-site/docs/self-hosting/database-storage.md`) gains the layout, the knob and
-the manual delete's `retained`, and `how-it-works.md` the pack.
+zone is the proposal's (its docs pages named there).
