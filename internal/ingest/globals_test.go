@@ -131,7 +131,23 @@ func countRunArtifacts(t *testing.T, s *Service, runID string) int {
 // attachment with a blob ref, 1 honestly PENDING attachment whose bytes
 // never arrived); the listing flags pending; the blob serves.
 func TestIngestGlobalsSameBatchAndPending(t *testing.T) {
-	s := newBareService(t)
+	ingestGlobalsSameBatchPin(t, newBareService(t))
+}
+
+// TestIngestGlobalsSameBatchAndPendingPostgres is TestIngestGlobalsSameBatchAndPending's Postgres leg (openspec
+// fix-storage-trust-registered-blobs; the code review's D1: every
+// hand-written statement that reaches both engines gets a test on each):
+// the batch transaction's door — the registry probe ON the transaction
+// (blobledger.Registered through *sql.Tx) and the landing on it
+// (blobledger.Landed through *sql.Tx) — with the writeRunArtifactRow
+// ledger statements, on a disposable Postgres.
+func TestIngestGlobalsSameBatchAndPendingPostgres(t *testing.T) {
+	ingestGlobalsSameBatchPin(t, bootBadgePG(t))
+}
+
+// ingestGlobalsSameBatchPin is TestIngestGlobalsSameBatchAndPending's body over either engine.
+func ingestGlobalsSameBatchPin(t *testing.T, s *Service) {
+	t.Helper()
 	globals := "0f9b1f2e-3c4d-4e5f-a6b7-c8d9e0f1a2b3-globals.json"
 	res := globalsBatch(t, s, "g#1", fixtureInput(t, globals), fixtureInput(t, "b7d4b0b5-attachment.log"))
 
@@ -334,7 +350,21 @@ func TestAddRunArtifactLanes(t *testing.T) {
 // replace path too); changed bytes bump the new hash AND hand the
 // superseded hash's ref back (floor zero).
 func TestAddRunArtifactLedgerExactness(t *testing.T) {
-	s := newBareService(t)
+	addRunArtifactLedgerPin(t, newBareService(t))
+}
+
+// TestAddRunArtifactLedgerExactnessPostgres is TestAddRunArtifactLedgerExactness's Postgres leg (openspec
+// fix-storage-trust-registered-blobs; the code review's D1): the API
+// lane's door with no transaction (the probe on the read pool, the
+// landing on the write pool) and the exact ledger accounting, on a
+// disposable Postgres.
+func TestAddRunArtifactLedgerExactnessPostgres(t *testing.T) {
+	addRunArtifactLedgerPin(t, bootBadgePG(t))
+}
+
+// addRunArtifactLedgerPin is TestAddRunArtifactLedgerExactness's body over either engine.
+func addRunArtifactLedgerPin(t *testing.T, s *Service) {
+	t.Helper()
 	res := globalsBatch(t, s, "g#5", fixtureInput(t, "0f9b1f2e-3c4d-4e5f-a6b7-c8d9e0f1a2b3-globals.json"))
 	run := res.TestRunID
 	ctx := context.Background()

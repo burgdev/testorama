@@ -680,7 +680,7 @@ func mustURL(t *testing.T, raw string) *url.URL {
 // --- review-fix tests (loss path, throughput, mime parity, restart) ----
 
 // TestTusPromoteFailureKeepsStagedAndEmits pins the LOSS-PATH fix: when
-// PutIfAbsent succeeds but the attachments-row insert fails, the upload
+// the blob landing succeeds but the attachments-row insert fails, the upload
 // must NOT vanish silently — a tus.upload_rejected event fires (the SSE
 // client is not left waiting forever), the blob stays in the store, and
 // the staged file survives for the TTL sweep / operator salvage instead
@@ -715,7 +715,7 @@ func TestTusPromoteFailureKeepsStagedAndEmits(t *testing.T) {
 		t.Fatalf("rejection event missing name: %s", frame.data)
 	}
 
-	// PutIfAbsent already landed the blob: the bytes are in the store.
+	// the door already landed the blob: the bytes are in the store.
 	if _, err := os.Stat(filepath.Join(e.store.Root(), model.DefaultOrgID, "blobs", hashHex[:2], hashHex)); err != nil {
 		t.Fatalf("blob missing after row-insert failure: %v", err)
 	}

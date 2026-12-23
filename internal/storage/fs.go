@@ -14,6 +14,9 @@ import (
 
 // FS is the local-filesystem backend (default): data dir, atomic writes
 // (tmp+rename), fsync on close; works on a bind-mounted volume (spec 03).
+// The write path is Put alone — the blobs ledger decides a
+// content-addressed write (openspec fix-storage-trust-registered-blobs);
+// the backend never stats a key to skip one.
 //
 // Blob fanout: content-addressed blob keys (blobs/ + 64-hex sha256) are
 // stored one level deep on disk, blobs/{hash[:2]}/{hash} — Docker-registry
@@ -219,29 +222,6 @@ func (f *FS) Put(ctx context.Context, key string, r io.Reader) (Object, error) {
 		return Object{}, fmt.Errorf("storage: rename into place: %w", err)
 	}
 	return Object{Key: key, Size: st.size, Hash: st.hash}, nil
-}
-
-// PutIfAbsent publishes content at key, reporting whether an object was
-// already present. Presence is never trusted to skip the write: the staged
-// content is renamed over the destination unconditionally, so a corrupt or
-// truncated object under a content-addressed key is repaired (spec 03).
-func (f *FS) PutIfAbsent(ctx context.Context, key string, r io.Reader) (Object, bool, error) {
-	dst, err := f.path(key)
-	if err != nil {
-		return Object{}, false, err
-	}
-	existed := false
-	if _, statErr := os.Stat(dst); statErr == nil {
-		existed = true
-	} else if !os.IsNotExist(statErr) {
-		return Object{}, false, fmt.Errorf("storage: stat %q: %w", dst, statErr)
-	}
-	// Always rename-overwrite: never trust the presence pre-check.
-	obj, err := f.Put(ctx, key, r)
-	if err != nil {
-		return Object{}, false, err
-	}
-	return obj, existed, nil
 }
 
 // staged holds a fully written temp object awaiting rename.

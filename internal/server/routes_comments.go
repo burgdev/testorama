@@ -25,6 +25,7 @@ import (
 	"strings"
 
 	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/blobstore"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/query"
@@ -113,11 +114,14 @@ func (s *Server) handleCommentCreate(w http.ResponseWriter, r *http.Request) {
 			Message: "at most 5 attachments per comment"})
 		return
 	}
-	// Store the bytes first (PutIfAbsent, content-addressed); the row tx
-	// then only records refs + ledger bumps. A failed tx leaves an
-	// unreferenced blob the GC orphan sweep reaps — the same failure
-	// model as the tus plane.
+	// Store the bytes first (the ledger-aware door: ONE registry probe for
+	// the ≤5 hashes, a registered hash issues no request, any other one
+	// write — fix-storage-trust-registered-blobs); the row tx then only
+	// records refs + ledger bumps. A failed tx leaves an unreferenced blob
+	// the GC orphan sweep reaps — the same failure model as the tus plane.
 	var refs []query.CommentInput
+	var items []blobstore.Item
+	byHash := map[string][]byte{}
 	for _, a := range body.Attachments {
 		name := strings.TrimSpace(a.Name)
 		if name == "" {
@@ -146,12 +150,17 @@ func (s *Server) handleCommentCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		sum := sha256.Sum256(raw)
 		hash := hex.EncodeToString(sum[:])
-		if _, _, err := s.store.PutIfAbsent(r.Context(),
-			storage.BlobKey(reqOrg(r), hash), strings.NewReader(string(raw))); err != nil {
+		if _, seen := byHash[hash]; !seen {
+			byHash[hash] = raw
+			items = append(items, blobstore.Item{Hash: hash, Size: int64(len(raw)), Content: raw})
+		}
+		refs = append(refs, query.CommentInput{Name: name, Mime: strings.TrimSpace(a.Mime), Size: int64(len(raw)), Hash: hash})
+	}
+	if len(items) > 0 {
+		if _, err := s.blobs.LandBatch(r.Context(), reqOrg(r), items, blobstore.BatchOptions{Workers: len(items)}); err != nil {
 			s.writeErr(w, err)
 			return
 		}
-		refs = append(refs, query.CommentInput{Name: name, Mime: strings.TrimSpace(a.Mime), Size: int64(len(raw)), Hash: hash})
 	}
 	actor, name := commentAuthor(r)
 	project, caseID := r.PathValue("project"), r.PathValue("case")

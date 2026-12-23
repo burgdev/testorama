@@ -78,6 +78,7 @@ sql:
       - "internal/db/migrations/00063_oidc_flow_states.sql"
       - "internal/db/migrations/00064_mcp_sessions.sql"
       - "internal/db/migrations/00065_project_repo.sql"
+      - "internal/db/migrations/00066_blobs_missing_at.sql"
     queries: "internal/db/queries"
     gen:
       go:

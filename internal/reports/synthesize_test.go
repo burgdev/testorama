@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/burgdev/testorama/internal/blobstore"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
@@ -906,7 +907,6 @@ func TestPrunedAttachmentDegrades(t *testing.T) {
 	e := newReportEnv(t)
 	testRun := e.seed("prune", "run-1", "main", false)
 	e.setProp(testRun, "report.mode", "embedded") // the executor url must not mask synthesis health
-	syn := reports.NewSynthesizer(e.db, e.st)
 
 	snap := e.build(testRun)
 	if snap.Partial() {
@@ -934,9 +934,22 @@ func TestPrunedAttachmentDegrades(t *testing.T) {
 	if err := os.Remove(filepath.Join(e.st.Root(), onDisk)); err != nil {
 		t.Fatalf("prune blob: %v", err)
 	}
+	// The lazy net (openspec fix-storage-trust-registered-blobs, design
+	// §4/§6): presence is never probed for, so the data files still list
+	// the attachment until a read or the sweep flags the row. The first
+	// live read answers not-streamed AND flags — through the server's
+	// store, blobstore.Reader — and the NEXT build reports the miss.
+	snap = e.build(testRun)
+	if snap.Partial() {
+		t.Fatal("an object removed behind the ledger's back is not missed until a read or the sweep flags the row")
+	}
+	syn := reports.NewSynthesizer(e.db, blobstore.NewReader(e.st, e.db))
+	if _, _, ok := syn.AttachmentLive(e.ctx, testRun, hash); ok {
+		t.Error("pruned attachment must not stream")
+	}
 	snap = e.build(testRun)
 	if !snap.Partial() {
-		t.Fatal("pruned blob must mark the snapshot partial")
+		t.Fatal("the build after the flagging read must mark the snapshot partial")
 	}
 	st := reports.StatusOf(snap)
 	if st.SynthesisOK != "partial" {

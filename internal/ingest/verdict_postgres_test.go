@@ -30,6 +30,15 @@ import (
 // bootBadgePG boots one migrated Postgres and the ingest service over it.
 func bootBadgePG(t *testing.T) *Service {
 	t.Helper()
+	return bootBadgePGOver(t, nil)
+}
+
+// bootBadgePGOver is bootBadgePG with the storage wrapped by wrap BEFORE
+// the service is built (the ledger-aware door is built over the store the
+// service is given — fix-storage-trust-registered-blobs' Postgres legs
+// count the door's writes through it).
+func bootBadgePGOver(t *testing.T, wrap func(storage.Storage) storage.Storage) *Service {
+	t.Helper()
 	ctx := context.Background()
 	c, err := postgres.Run(ctx, "postgres:17-alpine",
 		postgres.WithDatabase("testorama"),
@@ -56,9 +65,13 @@ func bootBadgePG(t *testing.T) *Service {
 	if err := d.Migrate(ctx); err != nil {
 		t.Fatalf("migrate postgres: %v", err)
 	}
-	st, err := storage.NewFS(filepath.Join(t.TempDir(), "objects"))
+	fs, err := storage.NewFS(filepath.Join(t.TempDir(), "objects"))
 	if err != nil {
 		t.Fatalf("open storage: %v", err)
+	}
+	var st storage.Storage = fs
+	if wrap != nil {
+		st = wrap(st)
 	}
 	return NewService(d, st, Options{AutoCreateProjects: true})
 }

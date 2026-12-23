@@ -407,7 +407,7 @@ func TestAttachmentParityViewerMount(t *testing.T) {
 	raw := []byte("<svg xmlns=\"http://www.w3.org/2000/svg\"><style>rect{fill:red}</style><rect width=\"4\" height=\"4\"/></svg>")
 	sum := sha256.Sum256(raw)
 	hash := hex.EncodeToString(sum[:])
-	if _, _, err := e.store.PutIfAbsent(t.Context(), "blobs/"+hash, strings.NewReader(string(raw))); err != nil {
+	if _, err := e.store.Put(t.Context(), "blobs/"+hash, strings.NewReader(string(raw))); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.dbh.Write.ExecContext(t.Context(),

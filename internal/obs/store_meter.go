@@ -32,12 +32,6 @@ func (s *MeteredStore) Put(ctx context.Context, key string, r io.Reader) (storag
 	return obj, err
 }
 
-func (s *MeteredStore) PutIfAbsent(ctx context.Context, key string, r io.Reader) (storage.Object, bool, error) {
-	obj, present, err := s.inner.PutIfAbsent(ctx, key, r)
-	s.m.StorageOp(s.backend, "put_if_absent", err)
-	return obj, present, err
-}
-
 func (s *MeteredStore) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	rc, err := s.inner.Get(ctx, key)
 	s.m.StorageOp(s.backend, "get", err)

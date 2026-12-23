@@ -105,9 +105,6 @@ type stubStore struct{ err error }
 func (s *stubStore) Put(context.Context, string, io.Reader) (storage.Object, error) {
 	return storage.Object{}, s.err
 }
-func (s *stubStore) PutIfAbsent(context.Context, string, io.Reader) (storage.Object, bool, error) {
-	return storage.Object{}, false, s.err
-}
 func (s *stubStore) Get(context.Context, string) (io.ReadCloser, error) { return nil, s.err }
 func (s *stubStore) Exists(context.Context, string) (bool, error)       { return false, s.err }
 func (s *stubStore) Delete(context.Context, string) error               { return s.err }

@@ -6,6 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,12 +21,42 @@ func sha256Hex(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// probeCounting counts the Storage methods the suite drives; P1's
+// method-boundary form (the HTTP-boundary form is the S3 backend's own).
+type probeCounting struct {
+	Storage
+	puts, exists, gets int
+}
+
+func (c *probeCounting) Put(ctx context.Context, key string, r io.Reader) (Object, error) {
+	c.puts++
+	return c.Storage.Put(ctx, key, r)
+}
+
+func (c *probeCounting) Exists(ctx context.Context, key string) (bool, error) {
+	c.exists++
+	return c.Storage.Exists(ctx, key)
+}
+
+func (c *probeCounting) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	c.gets++
+	return c.Storage.Get(ctx, key)
+}
+
+func (c *probeCounting) Unwrap() Storage { return c.Storage }
+
 // runConformance exercises the Storage contract (spec 03 "Abstraction") for
-// any backend: put/get round-trip, hashes, put-if-absent dedup semantics,
-// exists, idempotent delete, ordered list.
+// any backend: put/get round-trip, hashes, THE WRITE-PATH PIN (openspec
+// fix-storage-trust-registered-blobs, design §8 P1: no write path probes
+// presence — a Put on a new key is one write and no probe, a Get one
+// read), exists, idempotent delete, ordered list. The interface carries
+// no put-if-absent (P2's source walk pins that): a backend's dedup is the
+// blobs ledger's verdict, never a probe.
 func runConformance(t *testing.T, s Storage) {
 	t.Helper()
 	ctx := context.Background()
+	counting := &probeCounting{Storage: s}
+	s = counting
 	if err := s.Delete(ctx, "conformance/a.txt"); err != nil {
 		t.Fatalf("pre-clean: %v", err)
 	}
@@ -49,46 +82,22 @@ func runConformance(t *testing.T, s Storage) {
 		t.Fatalf("round-trip = %q err=%v", got, err)
 	}
 
-	// PutIfAbsent rewrite-always semantics (spec 03: presence is reported,
-	// never trusted to skip the write — the sweep race is closed by
-	// construction). Content-addressed reality: re-put the SAME content.
-	_, existed, err := s.PutIfAbsent(ctx, "conformance/a.txt", strings.NewReader("hello testorama"))
-	if err != nil {
-		t.Fatalf("put-if-absent (existing): %v", err)
+	// THE WRITE-PATH PIN (P1): the round-trip above was ONE Put and ONE
+	// Get — no presence probe on the write path. The interface has no
+	// put-if-absent any more (a dedup hit used to cost a HEAD and a full
+	// re-write; the blobs ledger decides a write now, through
+	// internal/blobstore), and a corrupt object is repaired by a landing
+	// of flagged content — a plain Put, which the atomic-overwrite test
+	// below pins — not by a probe-before-write.
+	if counting.puts != 1 || counting.exists != 0 || counting.gets != 1 {
+		t.Errorf("write path: puts=%d exists=%d gets=%d, want 1, 0, 1 (a Put on a new key is one write and no probe; a Get one read)",
+			counting.puts, counting.exists, counting.gets)
 	}
-	if !existed {
-		t.Errorf("put-if-absent on existing key: existed = false, want true")
+	if _, err := s.Put(ctx, "conformance/b.txt", strings.NewReader("second")); err != nil {
+		t.Fatalf("put (new key): %v", err)
 	}
-	// A CORRUPT object under the content-addressed key is repaired: the
-	// write always runs (rename-overwrite / unconditional Put).
-	if _, err := s.Put(ctx, "conformance/a.txt", strings.NewReader("CORRUPT")); err != nil {
-		t.Fatalf("corrupt seed: %v", err)
-	}
-	obj, existed, err = s.PutIfAbsent(ctx, "conformance/a.txt", strings.NewReader("hello testorama"))
-	if err != nil {
-		t.Fatalf("put-if-absent (repair): %v", err)
-	}
-	if !existed {
-		t.Errorf("put-if-absent on corrupt key: existed = false, want true")
-	}
-	if obj.Hash != wantHash {
-		t.Errorf("repair hash = %s, want %s", obj.Hash, wantHash)
-	}
-	rc, err = s.Get(ctx, "conformance/a.txt")
-	if err != nil {
-		t.Fatalf("get after repair: %v", err)
-	}
-	got, _ = io.ReadAll(rc)
-	_ = rc.Close() // a read-side close of a store object the test read to its end: no reader for its error (fix-lint-gosec, R-LG-2)
-	if string(got) != "hello testorama" {
-		t.Errorf("corrupt object not repaired: %q", got)
-	}
-	_, existed, err = s.PutIfAbsent(ctx, "conformance/b.txt", strings.NewReader("second"))
-	if err != nil {
-		t.Fatalf("put-if-absent (new): %v", err)
-	}
-	if existed {
-		t.Errorf("put-if-absent on new key: existed = true, want false")
+	if counting.puts != 2 || counting.exists != 0 {
+		t.Errorf("second write path: puts=%d exists=%d, want 2, 0", counting.puts, counting.exists)
 	}
 
 	ok, err := s.Exists(ctx, "conformance/a.txt")
@@ -106,6 +115,11 @@ func runConformance(t *testing.T, s Storage) {
 	}
 	if len(objs) != 2 || objs[0].Key != "conformance/a.txt" || objs[1].Key != "conformance/b.txt" {
 		t.Errorf("list = %+v, want ordered a.txt, b.txt", objs)
+	}
+
+	// The two explicit Exists above were the suite's only probes.
+	if counting.exists != 2 {
+		t.Errorf("the suite probed presence %d times, want its own 2 explicit Exists alone", counting.exists)
 	}
 
 	// Delete is idempotent; missing keys are not an error.
@@ -317,5 +331,62 @@ func TestValidateKeySchemeRelativeCompleteCheck(t *testing.T) {
 		if err := ValidateKey(k); err != nil {
 			t.Errorf("ValidateKey(%q) = %v, want nil", k, err)
 		}
+	}
+}
+
+// TestNoPutIfAbsentDeclared is P2 (openspec fix-storage-trust-registered-
+// blobs, design §8): no method named PutIfAbsent is declared anywhere
+// under internal/ — on a backend, a wrapper, a test double or an
+// interface. The method left storage.Storage with its every implementor;
+// a backend that regains one is the presence probe waiting to return.
+// (Comments may still name it: history is not a declaration.)
+func TestNoPutIfAbsentDeclared(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..") // internal/ — the package's own directory's parent
+	var offenders []string
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, werr error) error {
+		if werr != nil {
+			return werr
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+		f, perr := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if perr != nil {
+			return perr
+		}
+		check := func(name *ast.Ident) {
+			if name != nil && name.Name == "PutIfAbsent" {
+				offenders = append(offenders, path)
+			}
+		}
+		for _, decl := range f.Decls {
+			switch dcl := decl.(type) {
+			case *ast.FuncDecl:
+				if dcl.Recv != nil {
+					check(dcl.Name)
+				}
+			case *ast.GenDecl:
+				for _, spec := range dcl.Specs {
+					if ts, ok := spec.(*ast.TypeSpec); ok {
+						if it, ok := ts.Type.(*ast.InterfaceType); ok {
+							for _, m := range it.Methods.List {
+								for _, n := range m.Names {
+									check(n)
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk: %v", err)
+	}
+	if len(offenders) > 0 {
+		t.Fatalf("a method named PutIfAbsent is declared under internal/ (the interface lost it; the ledger decides a write):\n%s",
+			strings.Join(offenders, "\n"))
 	}
 }

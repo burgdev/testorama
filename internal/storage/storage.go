@@ -3,6 +3,17 @@
 //	Storage is the source of truth and is immutable; the DB is a rebuildable
 //	index.
 //
+// THE BACKENDS WRITE; THE LEDGER DECIDES (openspec
+// fix-storage-trust-registered-blobs). A content-addressed blob's write
+// asks the blobs ledger first — through internal/blobstore's door — and
+// the backends carry no put-if-absent: presence is never probed for on a
+// write path (the probe cost one request per blob, and a dedup hit still
+// rewrote the whole object). A registered hash lands no request; any
+// other hash lands one Put. Presence is verified lazily instead: by the
+// verifying read over the server's store (a not-found, a hash mismatch or
+// a frame the decoder rejects flags the ledger row) and by the GC's daily
+// verify (from the listing it already makes).
+//
 // Layout (keys are relative paths, opaque to clients):
 //
 //	p/{project}/l/{testRunId}/raw/…      uploaded bytes, unchanged
@@ -32,8 +43,10 @@ import (
 // ErrNotFound is returned by Get/Delete/Exists-style reads for a missing key.
 var ErrNotFound = errors.New("storage: object not found")
 
+// ErrCorrupt (declared in zstd.go) marks a stored frame the decoder rejects.
+
 // Object describes a stored object. Hash is the sha256 hex of the content
-// where computable (always for Put/PutIfAbsent results; empty for List on
+// where computable (always for Put results; empty for List on
 // backends that do not track it). ModTime is the backend-reported last
 // modification time where available (fs mtime / S3 LastModified; zero when
 // unknown) — used by the GC sweep's grace window, never for addressing.
@@ -47,14 +60,10 @@ type Object struct {
 // Storage is the backend-agnostic object store (spec 03 "Abstraction").
 type Storage interface {
 	// Put writes key with r's content (staging then atomic publish) and
-	// returns the object with its sha256.
+	// returns the object with its sha256. It never probes presence: a
+	// content-addressed write's dedup is the blobs ledger's verdict
+	// (internal/blobstore), not the backend's.
 	Put(ctx context.Context, key string, r io.Reader) (Object, error)
-	// PutIfAbsent always writes the content (staging + unconditional
-	// publish) and reports whether an object was already present. Presence
-	// is never trusted to skip the write: a corrupt or truncated object
-	// under a content-addressed key is repaired by construction (spec 03
-	// dedup semantics — the sweep race is closed by construction).
-	PutIfAbsent(ctx context.Context, key string, r io.Reader) (Object, bool, error)
 	// Get opens key for reading.
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	// Exists reports whether key is present.

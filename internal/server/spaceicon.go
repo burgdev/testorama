@@ -223,7 +223,10 @@ func (s *Server) setSpaceIcon(ctx context.Context, org, id string, body []byte, 
 	sum := sha256.Sum256(clean)
 	hash := hex.EncodeToString(sum[:])
 	now := time.Now().UnixMilli()
-	if _, _, perr := s.store.PutIfAbsent(ctx, spaceIconRef(org, hash), bytes.NewReader(clean)); perr != nil {
+	// The ledger decides the write (fix-storage-trust-registered-blobs): a
+	// registered icon hash issues no request; a new or flagged one writes
+	// once and the landing clears any flag.
+	if _, perr := s.blobs.Land(ctx, org, hash, int64(len(clean)), bytes.NewReader(clean), nil); perr != nil {
 		return "", perr
 	}
 	tx, terr := s.db.Write.BeginTx(ctx, nil)
