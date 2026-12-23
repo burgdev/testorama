@@ -123,14 +123,20 @@ func loadRunPacks(ctx context.Context, d *db.DB, testRunID string) ([]runPack, e
 // attachments row, no live run-artifacts row — and reports how many died.
 // A purged file's rows took their member with them; a content-deduped
 // twin's noop row keeps the member (its ref names it) until the twin's
-// row dies too. Chunks of 500 hashes per statement (the bounded IN-list
+// row dies too. The run's packs are read FIRST and a run that holds no
+// pack row returns before the three hold tables are scanned (the code
+// review's Q4: every pre-pack run paid three scans per sweep for
+// nothing). Chunks of 500 hashes per statement (the bounded IN-list
 // law). The dry run counts and writes nothing.
 func releaseUnheldMembers(ctx context.Context, d *db.DB, runID string, dryRun bool) (int64, error) {
-	holds, err := loadRunHolds(ctx, d, runID)
+	packs, err := loadRunPacks(ctx, d, runID)
 	if err != nil {
 		return 0, err
 	}
-	packs, err := loadRunPacks(ctx, d, runID)
+	if len(packs) == 0 {
+		return 0, nil
+	}
+	holds, err := loadRunHolds(ctx, d, runID)
 	if err != nil {
 		return 0, err
 	}

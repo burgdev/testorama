@@ -144,13 +144,9 @@ func TestP9FlaggedPackIsMissedAndRepaired(t *testing.T) {
 
 	// A tombstoned packed attachment is missed from its tombstone (M15):
 	// its bytes cannot be reclaimed alone.
-	if _, err := p.s.db.Write.ExecContext(ctx, p.s.db.Rebind(
-		`UPDATE attachments SET deleted_at = 1 WHERE testrun_id = ? AND hash = ? AND name = 'ghost'`), p.runID, p.shotH); err != nil {
-		t.Fatal(err)
-	}
 	// Seed a second, tombstoned link of the same bytes on the result and
-	// check the report reads it as missed while a BLOB-shaped tombstone
-	// with its row standing is not.
+	// check the report reads it as missed (a blob-shaped tombstone whose
+	// row stands and is NOT missed is the predecessor's TestP8TruthTable).
 	if _, err := p.s.db.Write.ExecContext(ctx, p.s.db.Rebind(`
 		INSERT INTO attachments (rid, id, org_id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at, deleted_at)
 		SELECT 999001, 'att_ghost', org_id, project_id, testrun_id, result_id, 'ghost', mime, size, hash, ref, stored_at, 1

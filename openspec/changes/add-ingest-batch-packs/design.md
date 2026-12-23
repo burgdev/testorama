@@ -133,15 +133,16 @@ N puts to one put.
 BYTES BEFORE ROWS, as today. A PUT that fails (a cancelled context, a backend
 error) fails `commitBatch` before any row: the transaction rolls back, no batch,
 registry, index or attachments row exists, and no object is visible (S3's
-`PutObject` is atomic; `FS.stage` removes its temp file). A PUT that succeeds and
-a transaction that then fails for good (the busy restarts spent, a cancelled
-context before the commit): the service deletes the pack before it answers, best
-effort, one `Delete`; a crash in that window leaves an orphan the sweep takes
-(§8). The client retries the batch as today; a new batch id is a new key; the
-registry compare makes every file of a batch that DID commit a noop. The timeouts,
-the retries and the 429 are `add-storage-backpressure`'s. The attachments pass
-runs after the commit as today and, for a small attachment, issues no storage
-request: the bytes are in the pack and the row names the member (§7).
+`PutObject` is atomic; `FS.stage` removes its temp file). A PUT that succeeds
+and the batch then fails for good (the busy restarts spent, a cancelled context
+before the commit, an above-ceiling sibling's PUT): the service deletes the pack
+before it answers, best effort, one `Delete`; a crash in that window leaves an
+orphan the sweep takes (§8). The client retries the batch as today; a new batch
+id is a new key; the registry compare makes every file of a batch that DID
+commit a noop. The timeouts, the retries and the 429 are
+`add-storage-backpressure`'s. The attachments pass runs after the commit as
+today and, for a small attachment, issues no storage request: the bytes are in
+the pack and the row names the member (§7).
 
 PARSE FAILURES: the raw member is the file's bytes; `quarantineStore` writes no
 second object; the `ingest.quarantine` event's `quarantineKey` is the member's ref
@@ -295,11 +296,11 @@ edit, run, logged red, restored.
 | P2 `storage` | the frame: encode, decode round-trips for zstd, raw and skip-list media; an over-yielding frame, a bad magic and a wrong hash fail; a whole pack walks to EOF without the DB | M2 the size cap removed from the decoder; M3 the hash check skipped |
 | P3 `ingest` | THE MEASURE: the fixture below lands 53 objects (49 packs, 4 blobs) with 53 writes, no object per file; every file reads back byte-identical by its row; a pack's bytes are deterministic | M4 a per-file put restored in `writePack`; M5 the per-hash dedupe removed |
 | P4 `ingest` | a file at the ceiling is its own object, one below is a member; ceiling 0 stores every file as its own object and reads earlier packs | M6 the comparison off by one (`<=` for `<`) |
-| P5 `ingest` | an all-noop re-sent batch writes no pack and no row; a failed pack PUT commits nothing and deletes the pack when it can; a retry lands once | M7 the empty-pack guard removed; M8 the compensation delete removed |
+| P5 `ingest` | an all-noop re-sent batch writes no pack and no row; a failed pack PUT commits nothing and deletes the pack when it can: a landed pack and a transaction that fails for good, or a landed pack and a failed above-ceiling sibling's PUT (an open run's batch, a closed run's rejected one); a pack that never landed is deleted by nothing; a retry lands once | M7 the empty-pack guard removed; M8 the compensation delete removed; M28 the landed pack dropped beside a sibling's error; M29 the closed run's sibling discard removed; M30 the landed pack's key read only after the error check |
 | P6 `ingest` | a small attachment: no blob object, the row names the member, `stored_as` is `pack`; a large one is a blob with `blob`; a late attachment links without a second copy; a parse failure writes one member and no quarantine object | M9 a small attachment sent through the door; M10 `Ref` writing `blob` for a packed row |
 | P7 `ingest` | the noop-anchor invariant (`TestUploadNoopAnchorInvariant`) green over pack refs; a run mixing one-per-file and packed batches reads per row | M11 a shadow row re-keyed |
 | P8 `storage`+`ingest` | a packed read is one ranged read; a missing pack, a range beyond it and a tampered member answer not-found and flag once; a ref whose member row the index no longer carries answers not-found and flags nothing; a cancelled read flags nothing; an unknown version errors and flags nothing | M12 the flag write removed; M13 the flag written on any error |
-| P9 `reports`+`ingest` | `Missing` for a live packed attachment of a flagged pack and for a tombstoned packed one; a healthy packed attachment is not missed; the memo's stamp moves with the run's flagged-pack set; `LandedHashes` omits a hash landed only in flagged packs; a re-sent hash whose live row names a flagged pack's member lands through the door and the live rows repoint, registry rows and noop shadows keeping the member's ref | M14 the pack probe removed; M15 a tombstoned packed row read as present; M24 the linked-to-flagged-pack repair job removed (the re-sent bytes stay unlanded); M25 the repoint removed (the rows keep the pack ref after the landing) |
+| P9 `reports`+`ingest` | `Missing` for a live packed attachment of a flagged pack and for a tombstoned packed one; a healthy packed attachment is not missed; the memo's stamp moves with the run's flagged-pack set (these four pinned in `internal/reports`'s own files on both engines, on the writer's own rows, and in `internal/ingest` end to end); `LandedHashes` omits a hash landed only in flagged packs; a re-sent hash whose live row names a flagged pack's member lands through the door and the live rows repoint, registry rows and noop shadows keeping the member's ref | M14 the pack probe removed; M15 a tombstoned packed row read as present; M24 the linked-to-flagged-pack repair job removed (the re-sent bytes stay unlanded); M25 the repoint removed (the rows keep the pack ref after the landing) |
 | P10 `blobledger` | a packed reference creates a `pack` row and never changes a `blob` row; the door's landing sets `blob`; `Reconcile` re-creates `pack` for an all-packed hash; a `pack` row with no reference is dropped | M16 `Landed` not setting `blob`; M17 the reconcile inserting `blob` for a packed hash |
 | P11 `ops` | the holds: a pack with a registry row, a live attachment or a live run-artifact survives; a content-deduped twin's noop row keeps the member after the anchor's own rows die; the last hold gone, the sweep past the grace deletes object then rows; a failed delete keeps the rows; a purged file's member row dies when nothing else names it; the dry run writes nothing | M18 the holds check reduced to registry rows; M19 rows deleted before the object; M26 the registry-row hold dropped from the check (the twin's row outlives the member's index row) |
 | P12 `ops` | the listing: an orphan past the grace is deleted, inside it is not; an absent object is flagged after one probe; a returned one is cleared; a healthy run costs one listing and no probe; a dying run's prefix is swept in one listing | M20 the confirming probe removed; M21 the grace window ignored |
@@ -380,10 +381,17 @@ within a run (bytes, not objects), the rebuild's pack walk.
 
 ## 13. A18: the review owed
 
-No pixel moves and no screen reached changes: `web/src` is untouched (the empty
-diff is the proof); no screen renders the manual delete's response; the report's
-data files change only where a packed attachment is missed, which is the standing
-placeholder. The code review alone is owed.
+No pixel moves: `web/src` is untouched (the empty diff is the proof); no
+screen renders the manual delete's response; the report's data files change
+only where a packed attachment is missed, which is the standing placeholder.
+But ONE reachable condition replaces a state with a state: a testrun past its
+attachments TTL, inside the grace window, showed the attachment's bytes on
+`main` and shows the standing placeholder here (ruling 8: a tombstoned packed
+attachment is missed from its tombstone). The master's Q6 ruling (round 1's
+review): that one condition owes the cheap form — the evidence pair
+`scripts/packs-evidence-pair.sh` shoots both sides by the one recipe, its
+shots and manifest untracked under `_work/shots/add-ingest-batch-packs/`;
+the code review is owed alongside it, not instead of it.
 
 ## 14. Sequencing, the zone and the migration
 

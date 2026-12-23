@@ -1811,15 +1811,16 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	// restarts, bytes-before-rows exactly as the inline puts were (the
 	// crash window is unchanged; the transaction's hold is the pool's
 	// wall, and ONE object replaces a batch's worth of puts). A failed
-	// write fails the batch before any row; a write that landed and a
-	// transaction that then fails for good deletes the pack (the retry
-	// wrapper) — the sweep takes what a crash leaves.
+	// write fails the batch before any row; a pack that landed — and then
+	// the transaction, or an above-ceiling sibling's PUT, fails for good —
+	// is deleted by the retry wrapper before the batch answers (its rows
+	// never commit either way); the sweep takes what a crash leaves.
 	written, serr := s.writePack(ctx, s.st, batchPackKey, packMembers, rawStaged)
+	if written != nil {
+		out.packKey = written.key // named BEFORE the error is read: a landed pack is the wrapper's to delete
+	}
 	if serr != nil {
 		return out, fmt.Errorf("store raw: %w", serr)
-	}
-	if written != nil {
-		out.packKey = written.key
 	}
 
 	// Parse failures quarantine: the raw copy is already staged above
@@ -3754,6 +3755,12 @@ func (s *Service) quarantineBatch(ctx context.Context, org, projectID, testRunID
 	}
 	written, werr := s.writePack(ctx, s.st, packKey(projectID, testRunID, batchID), members, above)
 	if werr != nil {
+		if written != nil {
+			// The pack landed and a sibling's PUT failed (the code review's
+			// D1): its rows never commit — the same discard the row failures
+			// below run.
+			s.discardPack(ctx, written.key, werr)
+		}
 		return batchID, outcomes, nil
 	}
 	if _, err := tx.ExecContext(ctx, q(`

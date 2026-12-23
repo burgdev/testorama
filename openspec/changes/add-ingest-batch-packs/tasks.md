@@ -370,3 +370,50 @@ from the predecessor's archived letter before the archive step.
   server left running: every one stopped by its recorded pid. The
   evidence pair: `scripts/packs-evidence-pair.sh`, its shots and manifest
   untracked under `_work/shots/add-ingest-batch-packs/`.
+
+## 11. The fix round (the code review's D1 and F1, the UI read's F1; Q1, Q4 and Q5 by the master's calls)
+
+- [x] 11.1 D1 (the compensation missed "the pack PUT landed, a sibling
+  above-ceiling PUT failed"): `writePack` answers the landed pack BESIDE
+  a sibling's error (never beside its own); `commitBatch` names the landed
+  pack before the error is read, so the retry wrapper's one discard
+  reaches it; `quarantineBatch` discards it on the sibling's error. The
+  exact shape, not the reviewer's (a): only a LANDED pack is deleted (a
+  write that never landed issues no Delete and no WARN). P5 gains two
+  cells: the open run's batch and a closed run's rejected batch — nothing
+  commits, no object survives unnamed, exactly one delete — with the
+  race inside `writePack` pinned to the one order (the pack lands, then
+  the sibling fails). Evidence: `702-p5-cells-after-d1-race-pinned.log`
+  green; red at the tip's writer (`mutants/D1-at-tip.log`); M28, M29, M30
+  and M8r red at their clauses (`mutants/M28-…`, `M29-…`, `M30-…`,
+  `M8r-…`).
+  DONE (fix round).
+- [x] 11.2 The code review's F1 (`TestP9FlaggedPackIsMissedAndRepaired`'s
+  dead statement and overstated comment): the exact patch, the anchor
+  once on disk. DONE (fix round).
+- [x] 11.3 The UI read's F1 (design §13): the exact replacement. Applied;
+  it takes the design to 405 lines against the assembler's cap of 400
+  (A4) — the one unreconciled item, carried to the master with its
+  numbers (the fold alone outgrows the headroom: 11 lines for 4).
+- [x] 11.4 Q4: `releaseUnheldMembers` reads the run's packs first and
+  returns before the three hold scans when it holds none. No behaviour
+  change: the package's cells green (`710-ops-cells-after-q4.log`).
+- [x] 11.5 Q5: the two pack rules of the truth table pinned in
+  `internal/reports`'s own files on both engines, on the writer's own
+  rows (`TestP9PackRulesTruthTable`, its Postgres twin). M14 and M15 red
+  there on both engines (`711-reports-pack-rules.log`,
+  `mutants/M14r-…-in-reports`, `M15r-…-in-reports`).
+- [x] 11.6 Q1 LEFT, by the master's "else": the comparison is the one the
+  reviewer describes, but no mutant is honestly red on it — a lying
+  declared size is refused today as a frame failure after the decode,
+  which the reader answers not-found and one flag, exactly the
+  pre-decode answer; the declaration never drives an allocation (the
+  decode is bounded by the decoder's cap, and a matching declaration
+  still decodes up to it). Measured: `720-q1-scratch-declared-size.log`.
+- [x] 11.7 The gates at the fix round's tip: the whole packages of the
+  zone (`740-whole-packages-of-the-zone.log`), the Garage leg's count,
+  53 objects and 53 PUTs, unchanged (`741-storage-p14-garage-count.log`),
+  `dev lint` once, 0 issues (`750-dev-lint.log`), the strict validation,
+  the vocabulary gate, typos and the assembler
+  (`760-spec-gates-final.log`: the assembler red on the design's line
+  count alone, 11.3).

@@ -1,18 +1,19 @@
 package ingest
 
-// The writer's pins (openspec add-ingest-batch-packs, design §9): P3 THE
-// MEASURE (the fixture of 2,000 results, 400 small attachments and 4 large
-// ones lands 53 objects with 53 writes; every file reads back by its row; a
-// pack's bytes are deterministic; a twin adds no member) with M4 and M5; P4
-// the ceiling's boundary (a file AT it is its own object, one below is a
-// member; 0 stores every file as its own object and reads earlier packs)
-// with M6; P5 the all-noop batch (no pack, no row) and the failed write
-// (nothing commits; the pack is deleted when it can) with M7 and M8; P6 the
-// attachments (a small one a member with no blob object and a 'pack' ledger
-// row, a large one a blob, a late one linked without a second copy, a parse
-// failure one member and no quarantine object) with M9; P7 the noop-anchor
-// invariant over pack refs with M11. The reader's own pin (P8) lives in
-// internal/blobstore beside the seam.
+// The writer's pins (openspec add-ingest-batch-packs, design §9): P3 THE MEASURE
+// (the fixture of 2,000 results, 400 small attachments and 4 large ones lands 53
+// objects with 53 writes; every file reads back by its row; a pack's bytes are
+// deterministic; a twin adds no member) with M4 and M5; P4 the ceiling's
+// boundary (a file AT it is its own object, one below is a member; 0 stores
+// every file as its own object and reads earlier packs) with M6; P5 the all-noop
+// batch (no pack, no row) and the failed write (nothing commits; the pack is
+// deleted when it can: a landed pack and a transaction that fails for good, or a
+// landed pack and a failed above-ceiling sibling's PUT — on an open run and on a
+// closed one's rejected batch) with M7 and M8; P6 the attachments (a small one a
+// member with no blob object and a 'pack' ledger row, a large one a blob, a late
+// one linked without a second copy, a parse failure one member and no quarantine
+// object) with M9; P7 the noop-anchor invariant over pack refs with M11. The
+// reader's own pin (P8) lives in internal/blobstore beside the seam.
 
 import (
 	"bytes"
@@ -28,6 +29,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/burgdev/testorama/internal/blobstore"
 	"github.com/burgdev/testorama/internal/db"
@@ -590,11 +592,37 @@ func TestP5NoopBatchWritesNoPack(t *testing.T) {
 
 // failingStore fails the pack's byte-exact write once, then heals; or
 // lands the pack and cancels the batch's context right after (a failure
-// for good AFTER the PUT).
+// for good AFTER the PUT); or refuses every above-ceiling file's Put while
+// the pack's PutStored lands (a sibling's failure beside a landed pack).
+//
+// packLanded pins the ORDER of the last case: inside writePack the pack's
+// PUT and a sibling's PUT run on the prepare pool and race — a sibling
+// that fails before the frames stand skips the pack (the pass has already
+// failed) — so a failing raw Put WAITS for the landed pack (bounded: a
+// pool that could not spare it fails the cell at its own clause, never a
+// hang) and "the pack landed, then the sibling failed" is the one order
+// the cell runs: the path the code review's D1 names.
 type failingStore struct {
 	*tallyStore
 	failNextPutStored bool
+	failRawPut        bool
+	packLanded        chan struct{}
+	packLandedOnce    sync.Once
 	cancelAfterPut    context.CancelFunc
+}
+
+func (f *failingStore) Put(ctx context.Context, key string, r io.Reader) (storage.Object, error) {
+	if f.failRawPut {
+		if f.packLanded != nil {
+			select {
+			case <-f.packLanded:
+			case <-time.After(10 * time.Second):
+			}
+		}
+		f.hit("put_failed")
+		return storage.Object{}, errors.New("storage: the backend refused the raw object (injected)")
+	}
+	return f.tallyStore.Put(ctx, key, r)
 }
 
 func (f *failingStore) PutStored(ctx context.Context, key string, r io.Reader) (storage.Object, error) {
@@ -604,9 +632,14 @@ func (f *failingStore) PutStored(ctx context.Context, key string, r io.Reader) (
 		return storage.Object{}, errors.New("storage: the backend refused the pack (injected)")
 	}
 	obj, err := f.tallyStore.PutStored(ctx, key, r)
-	if err == nil && f.cancelAfterPut != nil {
-		f.cancelAfterPut() // the request dies between the PUT and the commit
-		f.cancelAfterPut = nil
+	if err == nil {
+		if f.packLanded != nil {
+			f.packLandedOnce.Do(func() { close(f.packLanded) })
+		}
+		if f.cancelAfterPut != nil {
+			f.cancelAfterPut() // the request dies between the PUT and the commit
+			f.cancelAfterPut = nil
+		}
 	}
 	return obj, err
 }
@@ -642,6 +675,11 @@ func TestP5FailedPackWriteCommitsNothing(t *testing.T) {
 	}
 	if got := objectCount(t, fs); got != 0 {
 		t.Fatalf("%d objects are visible after the failed write, want none", got)
+	}
+	// The compensation is owed to a LANDED pack alone: the write that
+	// never landed is deleted by nothing (no request, no WARN).
+	if got := tally.count("delete"); got != 0 {
+		t.Fatalf("%d deletes after a pack write that never landed, want none", got)
 	}
 	// The retry lands the batch once.
 	packIngest(t, s, "proj", "ci#f", files)
@@ -680,6 +718,92 @@ func TestP5FailedPackWriteCommitsNothing(t *testing.T) {
 	}
 	if tally2.count("delete") != 1 {
 		t.Fatalf("%d compensation deletes, want 1", tally2.count("delete"))
+	}
+}
+
+// TestP5SiblingPutFailureAfterALandedPackDeletesThePack: the pack's PUT
+// lands and an above-ceiling sibling's PUT fails (the code review's D1:
+// the compensation missed this path). The batch fails for good, nothing
+// commits, and the landed pack is deleted before the batch answers — no
+// object survives with no row naming it (the orphan the sweep would
+// otherwise take only past the grace window), exactly one delete.
+func TestP5SiblingPutFailureAfterALandedPackDeletesThePack(t *testing.T) {
+	ctx := context.Background()
+	s, tally, fs := newPackService(t, 64)
+	failing := &failingStore{tallyStore: tally, failRawPut: true, packLanded: make(chan struct{})}
+	s.st = failing
+	s.door = blobstore.NewDoor(failing, s.db)
+	files := []FileInput{
+		{Name: "01-result.json", Content: packResultJSON(1, 600, nil)},
+		{Name: "big.bin", Content: pngBytes(7, 70<<10)}, // above the 64 KiB ceiling: its own object
+	}
+	if _, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{Project: "proj", ExternalRef: "ci#sibling", Files: files}); aerr == nil {
+		t.Fatal("a failed above-ceiling PUT must fail the batch")
+	}
+	if got := tally.count("put_stored"); got != 1 {
+		t.Fatalf("%d pack writes landed, want 1 (the path under test: a landed pack)", got)
+	}
+	if got := tally.count("put_failed"); got != 1 {
+		t.Fatalf("%d above-ceiling puts refused, want 1 (the sibling)", got)
+	}
+	for table, want := range map[string]int{"upload_batches": 0, "upload_files": 0, "raw_packs": 0, "raw_pack_members": 0, "test_results": 0} {
+		var n int
+		if err := s.db.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != want {
+			t.Fatalf("after the sibling's failed PUT %s holds %d rows, want %d: the batch's transaction must roll back whole", table, n, want)
+		}
+	}
+	if got := objectCount(t, fs); got != 0 {
+		t.Fatalf("%d object(s) survive the failed batch with no row naming them: the pack landed and the compensation must delete it", got)
+	}
+	if got := tally.count("delete"); got != 1 {
+		t.Fatalf("%d compensation deletes, want exactly 1 (the landed pack)", got)
+	}
+}
+
+// TestP5ClosedRunSiblingPutFailureDeletesThePack: the same path on a CLOSED
+// run's rejected batch (quarantineBatch writes one pack before its rows):
+// the pack lands, an above-ceiling sibling's PUT fails — the batch is
+// refused (409) with nothing of it committed, and the landed pack is
+// deleted: the run's own earlier pack is the only object left.
+func TestP5ClosedRunSiblingPutFailureDeletesThePack(t *testing.T) {
+	ctx := context.Background()
+	s, tally, fs := newPackService(t, 64)
+	res := packIngest(t, s, "proj", "ci#closed", []FileInput{{Name: "01-result.json", Content: packResultJSON(1, 600, nil)}})
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`UPDATE testruns SET lifecycle = 'closed' WHERE id = ?`), res.TestRunID); err != nil {
+		t.Fatal(err)
+	}
+	objects := objectCount(t, fs)
+	failing := &failingStore{tallyStore: tally, failRawPut: true, packLanded: make(chan struct{})}
+	s.st = failing
+	s.door = blobstore.NewDoor(failing, s.db)
+	files := []FileInput{
+		{Name: "02-result.json", Content: packResultJSON(2, 600, nil)},
+		{Name: "big.bin", Content: pngBytes(7, 70<<10)}, // above the 64 KiB ceiling: its own object
+	}
+	_, aerr := s.IngestBatch(ctx, model.DefaultOrgID, BatchRequest{Project: "proj", TestRunID: res.TestRunID, ExternalRef: "ci#closed", Files: files})
+	if aerr == nil || aerr.Status != 409 {
+		t.Fatalf("a batch against a closed run = %v, want 409", aerr)
+	}
+	if got := tally.count("put_stored"); got != 2 {
+		t.Fatalf("%d pack writes landed, want 2 (the run's own, then the rejected batch's: the path under test)", got)
+	}
+	for table, want := range map[string]int{"upload_batches": 1, "raw_packs": 1} {
+		var n int
+		if err := s.db.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != want {
+			t.Fatalf("after the rejected batch %s holds %d rows, want %d (the first batch's alone)", table, n, want)
+		}
+	}
+	if got := objectCount(t, fs); got != objects {
+		t.Fatalf("%d objects after the rejected batch, want %d (the run's own pack alone: the rejected batch's landed pack must be deleted)", got, objects)
+	}
+	if got := tally.count("delete"); got != 1 {
+		t.Fatalf("%d compensation deletes, want exactly 1 (the rejected batch's pack)", got)
 	}
 }
 

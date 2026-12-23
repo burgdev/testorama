@@ -82,7 +82,10 @@ type packWritten struct {
 // writes no pack. Rename-overwrite and the deterministic frames make the
 // write idempotent under the batch's busy restarts (the same batch id, the
 // same key, the same bytes). The first error in DECLARATION order fails
-// the pass — the serial loop's law.
+// the pass — the serial loop's law. A pack whose PUT landed is answered
+// BESIDE a sibling's error, never beside its own: its rows cannot commit
+// after any failure, and the caller deletes it (design §4; the code
+// review's D1: the pack landed, an above-ceiling sibling's PUT failed).
 func (s *Service) writePack(ctx context.Context, st storage.Storage, key string, members []packMemberInput, above []rawStage) (*packWritten, error) {
 	if len(members) == 0 && len(above) == 0 {
 		return nil, nil
@@ -152,7 +155,10 @@ func (s *Service) writePack(ctx context.Context, st storage.Storage, key string,
 			bad := len(failures) > 0
 			mu.Unlock()
 			if bad {
-				return // a frame failed: no object is written; the caller reads the failure
+				// A frame, or already a sibling's above-ceiling put, failed: the
+				// pass has failed in declaration order whatever lands now, so no
+				// object is written; the caller reads the failure.
+				return
 			}
 			pack, err := storage.AssemblePack(index, frames)
 			if err != nil {
@@ -188,7 +194,7 @@ func (s *Service) writePack(ctx context.Context, st storage.Storage, key string,
 	packWG.Wait()
 	if len(failures) > 0 {
 		sort.Slice(failures, func(i, j int) bool { return failures[i].pos < failures[j].pos })
-		return nil, failures[0].err
+		return written, failures[0].err // written is non-nil only if the pack's own PUT landed
 	}
 	if packErr != nil {
 		return nil, packErr
