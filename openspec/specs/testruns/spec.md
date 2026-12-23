@@ -134,7 +134,18 @@ report cases deleted.
 #### Scenario: The delete completes tier by tier
 
 - **WHEN** a run is hidden with purge intent and the grace window passes
-- **THEN** the next GC pass tombstones its attachments, deletes its raw objects, then its result and run rows — and within the grace window nothing is removed
+- **THEN** the next GC pass tombstones its attachments, deletes its raw objects
+  (a packed file's registry and index rows at that pass; its bytes leave with
+  its pack), then its result and run rows — and within the grace window nothing
+  is removed
+
+#### Scenario: A purge-marked packed file
+
+- **WHEN** a purge-marked result's raw is a member of a pack that other members
+  still hold
+- **THEN** the pass deletes its registry row and its member's index row, so no
+  read resolves it, and its bytes are gone when the pack's last hold is
+  released
 
 ### Requirement: Scope bundles carry the hiding scopes
 The project-role bundles SHALL include `testcases:hide` at editor and

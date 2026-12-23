@@ -196,7 +196,12 @@ rewrite SHALL cite the source line that holds the new truth.
 #### Scenario: The missed flag's truth is the ledger's, never a probe
 - **WHEN** the journey `awesome-trace-opener.e2e.ts` stages its missed
   trace fixture (the run `journey-trace#2`: one failed result carrying
-  a trace-typed zip, the explicit finish) and the blob's file is removed
+  a trace-typed zip at or above the pack ceiling — a standalone blob under
+  the default world (`limits.pack_ceiling_kb`, 64 KiB; below it the zip
+  would be a member of its batch's pack, with no file to remove), the
+  staging pinning that size against the knob so a later ceiling change
+  reds there naming it — and the explicit finish) and the blob's file is
+  removed
   from the journey store behind the ledger, an object removed from
   storage without the ledger knowing it, the state the `web-ui-reports`
   requirement "Missing attachments follow the registry" and the
@@ -243,6 +248,34 @@ rewrite SHALL cite the source line that holds the new truth.
   than the ladder's shortest TTL or grace window is pruned as its own
   02:00 pass prunes it, and `just journey-clean` is the remedy when a
   fixture dies of it
+
+#### Scenario: A packed attachment is missed from its tombstone through the ladder's own door
+- **WHEN** a third cell of the same file stages the packed world's own
+  truth (openspec add-ingest-batch-packs, ruling 8): a run
+  `journey-trace#3` in its own project `journey-trace-pack`, one failed
+  result carrying a SMALL trace-typed zip — below the pack ceiling, a
+  member of its batch's pack, read back so (no blob file for its hash,
+  one pack object under the run's `packs/` prefix carrying the pack's
+  magic) — the API's listing read before any tombstone (not missed; the
+  read builds the report's memoized snapshot, the reader's common case),
+  then the attachment tombstoned through the retention ladder's own
+  door: the project's settings file in the journey config dir giving it
+  a one-byte ceiling (`storage.quota_bytes`), and `admin job run quota`,
+  the journey world's own binary under the recipe's environment, awaited
+  on its exit
+- **THEN** the job exits zero with its sweep not refused, the listing
+  after the door says `missed` with no read of the bytes and no GC run
+  between the two listings, and the mount's vendored row marks the
+  attachment missed and disables its download; with the tombstone rule
+  removed (`reports.store`'s truth table) the listing after the door
+  says present (red); with the run's tombstones dropped from the memo's
+  stamp (`reports.store.attStamp`) the listing after the door says
+  present, the cached snapshot's word (red); on a kept scratch the
+  tombstone stands (no door un-tombstones a reference): the cell
+  re-asserts it, its fresh-world legs named in its log, and passes all
+  the same; every other cell of the file reads its attachments through
+  the mount's own doors and never a blob file by path, so the packed
+  world moves none of them
 
 ### Requirement: Quarantines are explicit, ledgered and self-expiring
 
