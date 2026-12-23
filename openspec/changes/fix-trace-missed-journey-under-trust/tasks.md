@@ -76,7 +76,8 @@ needs one of those RETURNS to the master by name (the proposal's zone).
   Every assertion message names `MISSED_REF` and the state it reads.
   The helper returns the run id; the cell reads the hash and the URL
   from the listing.
-- [ ] 3.3 Rewrite the header's `journey-trace#2` entry to the landed
+- [ ] 3.3 (done after 4.5, so no intermediate tree's header names a leg
+  its cell lacks yet) Rewrite the header's `journey-trace#2` entry to the landed
   law (the state is an object removed behind the ledger's back; the
   lazy truth; the read's flag; the repair by the lone re-send on a kept
   world), and the mutants list: M12b's leg now follows the read's flag;
@@ -89,7 +90,9 @@ needs one of those RETURNS to the master by name (the proposal's zone).
   the ledger (listed present until the first read flags it) reaches the
   notice with its no-download copy: ..." (the standing tail kept). The
   doc comment states the three phases and the law they pin (the delta's
-  letter, the landed change named).
+  letter, the landed change named, and the code that holds the truth
+  cited by symbol, never by line: `blobstore.Reader`'s not-found flag,
+  `reports.store.attStamp`'s flagged set, `ops.verifyBlobs`).
 - [ ] 4.2 The witness and the counter as today; the staging (3.2); then
   (a) THE LAZY TRUTH: assert `storedBlobPaths(hash)` is empty and the
   listing's `missed` is false.
@@ -151,8 +154,11 @@ needs one of those RETURNS to the master by name (the proposal's zone).
   call dropped: the sweep cell reds, the count none and the API
   present). Per mutant: the scratch edit, then `just _journey-stop`
   and `just _journey-serve` on the same `JOURNEY_PORT` (the recipe
-  rebuilds `.journey/testorama` from the tree it finds, under the
-  compile slot, and re-seeds idempotently; the kept `.journey/` stays),
+  rebuilds `.journey/testorama` from the tree it finds and re-seeds
+  idempotently; the kept `.journey/` stays; the recipe takes NO compile
+  slot and is never wrapped in one: its backgrounded server would
+  inherit the slot for its life. Export `GOFLAGS=-p=4 GOMAXPROCS=4`
+  first, the skill's rule for what the devtool does not wrap),
   run the file, log the red, restore the source byte for byte. THEN
   `just _journey-stop` and `just _journey-serve` once more for the
   clean binary, restart the world, and run the final green LAST. MG3 to MG5 are the reviewers'
