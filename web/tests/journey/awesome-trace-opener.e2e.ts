@@ -3,7 +3,10 @@
  * pins P10, P11 and P2; and, since its hardening fix-popup-guard-hardening,
  * P7, P8, P9 and P12 in the cell `guard-reads-what-the-call-names`; and, since
  * add-trace-blocked-notice, P13 to P18 in the cells `trace-blocked-notice`,
- * `trace-blocked-notice-missed` and `trace-blocked-notice-house-laws`): the
+ * `trace-blocked-notice-missed` and `trace-blocked-notice-house-laws`; and,
+ * since fix-trace-missed-journey-under-trust, the missed fixture's lazy
+ * truth and its two lawful flags in `trace-blocked-notice-missed` and
+ * `trace-blocked-notice-sweep`): the
  * shell's own open guard and the trace notice beside it, read by BEHAVIOUR on
  * the standalone mount against the file's own journey-trace fixtures (made
  * here, idempotent by ref, in a dedicated project).
@@ -101,18 +104,28 @@
  *                    the viewer's own attachment modal opens from the latter
  *                    two at 3.34.1) — and two links to the loopback port that
  *                    refuses;
- *   journey-trace#2  ONE failed result whose trace-typed zip is MISSED, the
- *                    retention prune's own state: its stored blob is moved
- *                    away under .journey/ right after the finish, before the
- *                    mount is first read (the report snapshot computes
- *                    `missed` at its build time). The blob's bytes are this
- *                    fixture's alone (the store is content-addressed per
- *                    org), so no other run's attachment is touched; the move
- *                    is kept (a later run finds the ref and the blob already
- *                    absent) and `just journey-clean` unmakes the world. The
- *                    cell states the state and reads it back — the API's
- *                    `missed` flag, the vendored row's own marker and its
- *                    disabled download — before the pin.
+ *   journey-trace#2  ONE failed result whose trace-typed zip's BLOB IS
+ *                    REMOVED BEHIND THE LEDGER'S BACK (openspec
+ *                    fix-trace-missed-journey-under-trust; the landed law,
+ *                    fix-storage-trust-registered-blobs): its stored blob is
+ *                    moved away under .journey/ and the ledger's row stands
+ *                    UNFLAGGED — the ledger says present because nothing has
+ *                    told it otherwise (the report reads the ledger, never
+ *                    the store; the eager per-attachment probe is gone). The
+ *                    first lawful flag is a READ: one request for the bytes
+ *                    answers 404 and flags the row (`blobstore.Reader`), or
+ *                    the GC's verify flags it (`ops.verifyBlobs`); only then
+ *                    does the API list the attachment missed. The blob's
+ *                    bytes are this fixture's alone (the store is
+ *                    content-addressed per org), so no other run's
+ *                    attachment is touched. A later run finds the ref and, on
+ *                    a kept world, the row flagged: its setup REPAIRS the
+ *                    blob through the public door (the attachment's own
+ *                    bytes re-sent alone: the ingest's repair) before it
+ *                    prunes again, and `just journey-clean` unmakes the
+ *                    world. The cells stage the state and read it back (the
+ *                    store, the API's `missed` flag) before any flag, and
+ *                    the mount's vendored row after.
  *
  * THE MUTANTS of add-trace-blocked-notice (the change's tasks 5.1), each red
  * by its named leg — the shell-side M19 (a part of D7 dropped), M20 (a token
@@ -123,8 +136,8 @@
  *      download offered (P17), no ring and no tree node (P18);
  *   M11 the hide removed → P13: the vendored overlay visible behind the notice;
  *   M12 the vendored advice written as the notice's text → P13's wording legs;
- *   M12b the standing copy shown for a missed row → the missed cell: the
- *      no-download copy is not read;
+ *   M12b the standing copy shown for a missed row → the missed cell, once
+ *      its read has flagged the row: the no-download copy is not read;
  *   M13 the footer reversed → P14: the Close button focused at open;
  *   M13b the trigger memo removed (no capture-phase click record) → P14's
  *      two synthetic-click legs (the click that moves no focus returns the
@@ -145,8 +158,31 @@
  *   M22 the backdrop read as any click on the dialog (the pointer's position
  *      never read) → P14: a plain click on the text, or a drag from the title
  *      to the text, closes the notice.
+ *
+ * THE MUTANTS of fix-trace-missed-journey-under-trust (the change's
+ * proposal, its table), each red by its named leg:
+ *   MJ1 the prune skipped (the move not executed) → the staging's read-back
+ *      of the store, the file still there (the first cell's phase (a) reads
+ *      the same store);
+ *   MJ2 the repair skipped on a flagged world (the re-send not sent) → the
+ *      staging's read-back: the API still lists the attachment missed;
+ *   MG1 the reader's not-found flag removed (`blobstore.Reader`) → the
+ *      first cell's phase (c): the read still answers 404 and the API still
+ *      lists the attachment present;
+ *   MG2 the sweep's flag removed (`ops.verifyBlobs`) → the sweep cell: the
+ *      summary counts none and the API lists the attachment present;
+ *   MG3 the memo's flagged-set input removed (`reports.store.attStamp`) →
+ *      phase (c) reds the same way;
+ *   MG4 the landing's clear removed (`blobledger.Landed`) → the kept-world
+ *      staging's read-back: the API still lists the attachment missed after
+ *      the re-send;
+ *   MG5 the eager per-attachment probe restored (`reports.Synthesizer.Build`)
+ *      → phase (a): the API lists the attachment missed at once (the old
+ *      law: the CI's red on the landed tree).
  */
-import { existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join, resolve } from 'node:path'
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
@@ -289,13 +325,32 @@ async function runIdByRef(page: Page, ref: string): Promise<string | undefined> 
   return body.data?.find((r) => r.externalRef === ref)?.id
 }
 
-/** one result's attachments as the API lists them: the names, and the honest
- *  `missed` flag (a pruned blob) the report snapshot computes at its build */
-async function resultAttachments(page: Page, run: string, resultName: string): Promise<{ name: string; missed?: boolean }[]> {
+/** one result's attachment as the API lists it (`reports.AttachmentInfo`):
+ *  the name, the content hash, the viewer URL the bytes stream from (the
+ *  mount's own `data/attachments/{hash}` door) and the `missed` flag */
+interface ListedAttachment {
+  name: string
+  hash?: string
+  url?: string
+  missed?: boolean
+}
+
+/** one result's attachments as the API lists them: the name, the content
+ *  hash, the viewer URL and the `missed` flag — THE LEDGER'S, never a
+ *  probe's (openspec fix-storage-trust-registered-blobs: the report reads
+ *  the blobs ledger at the snapshot's build and the flag moves with it
+ *  through `reports.store.attStamp`'s flagged set; no storage request stands
+ *  behind it. A blob removed behind the ledger's back is listed `missed:
+ *  false` until a read through the server's store answers not-found
+ *  (`blobstore.Reader`) or the GC's verify flags the row
+ *  (`ops.verifyBlobs`) — fix-trace-missed-journey-under-trust). The hash
+ *  comes from here, a public door: on a kept world the fixture's make does
+ *  not run, so no remembered file and no make's response names it. */
+async function resultAttachments(page: Page, run: string, resultName: string): Promise<ListedAttachment[]> {
   const results = (await (await page.request.get(`/api/v1/projects/${PROJECT}/testruns/${run}/results?limit=100`)).json() as { data?: { id: string; name?: string }[] }).data ?? []
   const rid = results.find((r) => r.name === resultName)?.id
   expect(rid, `${run}: the result ${resultName} is listed`).toBeTruthy()
-  const atts = (await (await page.request.get(`/api/v1/projects/${PROJECT}/testruns/${run}/results/${rid}/attachments`)).json() as { data?: { name: string; missed?: boolean }[] }).data ?? []
+  const atts = (await (await page.request.get(`/api/v1/projects/${PROJECT}/testruns/${run}/results/${rid}/attachments`)).json() as { data?: ListedAttachment[] }).data ?? []
   return atts
 }
 
@@ -318,6 +373,64 @@ function storedBlobPaths(hash: string): string[] {
     if (existsSync(p)) out.push(p)
   }
   return out
+}
+
+/** THE EVIDENCE CLIPS (A18's pair; R-RL1: never committed): one clip is
+ *  written to the test's own output and, under TRACE_NOTICE_PAIRS_DIR=<dir>,
+ *  kept there too (ONE capture, two copies); the run's log names each
+ *  file's sha256. Without the variable the clips go to the output alone. */
+const PAIRS = process.env.TRACE_NOTICE_PAIRS_DIR ?? ''
+if (PAIRS) mkdirSync(PAIRS, { recursive: true })
+const sha256 = (buf: Buffer): string => createHash('sha256').update(buf).digest('hex')
+
+async function clip(target: Locator | Page, name: string): Promise<void> {
+  const out = test.info().outputPath(`${name}.png`)
+  const bytes = await target.screenshot({ path: out })
+  let kept = ''
+  if (PAIRS) {
+    kept = join(PAIRS, `${name}.png`)
+    writeFileSync(kept, bytes)
+  }
+  console.log(`shot ${name}.png: ${bytes.length} bytes, sha256 ${sha256(bytes)}${kept ? `, kept at ${kept}` : ''}`)
+}
+
+/** the journey world's own binary and the recipe's three variables
+ *  (justfile `_journey-serve`): the DB and storage URLs are RELATIVE to the
+ *  repository root, the recipe's working directory and the child's */
+const JOURNEY_BINARY = join(ROOT, '.journey', 'testorama')
+const JOURNEY_JOB_ENV = {
+  TESTORAMA_DB: 'sqlite://.journey/testorama.db',
+  TESTORAMA_STORAGE: 'fs://.journey/data',
+  TESTORAMA_CONFIG_DIR: join(ROOT, '.journey', 'conf'),
+}
+/** the sweep's allowance: the WHOLE job over the journey world (the guard
+ *  projection, the ladder, the orphan links, the blob sweep, the verify — it
+ *  lists the world's blobs); measured at 21 ms on a fresh world */
+const GC_JOB_TIMEOUT_MS = 60_000
+
+/** THE JOB'S OWN DOOR: `admin job run gc`, awaited on the process's EXIT
+ *  (never a fixed time), its summary parsed from stdout — ONE indented JSON
+ *  document (`commands.full.jobRunExec` prints `Registry.RunOnce`'s map;
+ *  `SetupLogging` sends the job's log lines to stderr). The three variables
+ *  alone are the child's environment: the recipe's DB, storage and config
+ *  dir, nothing of the runner's own. A non-zero exit still carries a summary
+ *  (an `error` or `busy` outcome: the caller asserts the outcome and quotes
+ *  the summary); stdout that is no JSON rejects, naming both streams. */
+function runGcThroughItsOwnDoor(): Promise<{ summary: Record<string, unknown>; exit: number | string | null; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    execFile(JOURNEY_BINARY, ['admin', 'job', 'run', 'gc'], { cwd: ROOT, env: JOURNEY_JOB_ENV, timeout: GC_JOB_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+      const exit = err ? (err.code ?? err.signal ?? 'unknown') : 0
+      let summary: Record<string, unknown>
+      try {
+        summary = JSON.parse(stdout) as Record<string, unknown>
+      } catch {
+        reject(new Error(`${MISSED_REF}: admin job run gc printed no JSON summary on stdout (exit ${String(exit)}); stdout: ${JSON.stringify(stdout.slice(0, 500))}; stderr (tail): ${JSON.stringify(stderr.slice(-800))}`))
+        return
+      }
+      console.log(`${MISSED_REF}: admin job run gc → ${JSON.stringify(summary)}; exit ${String(exit)}`)
+      resolve({ summary, exit, stderr })
+    })
+  })
 }
 
 /** THE FIXTURE's failed result: the trace-typed zip, the text and the image
@@ -384,21 +497,79 @@ async function ensureTraceFixture(page: Page): Promise<string> {
   return id!
 }
 
-/** make the MISSED fixture once (idempotent by ref): the run, ONE failed
- *  result carrying a trace-typed zip of this fixture's own bytes, the
- *  explicit finish — then THE PRUNE, as retention leaves it: the stored blob
- *  is moved away under .journey/ before the mount is first read (the report
- *  snapshot computes `missed` at its build time and memoizes it; the spec
- *  lane stopped its server to move the blob, a journey keeps its own). */
-async function ensureMissedTraceFixture(page: Page): Promise<string> {
-  let run = await runIdByRef(page, MISSED_REF)
-  if (!run) {
-    const base = `/api/v1/projects/${PROJECT}/testruns`
+/** the missed fixture's trace attachment, as the API's listing carries it
+ *  (its hash and its viewer URL: public doors both) */
+async function missedTrace(page: Page, run: string): Promise<ListedAttachment> {
+  const trace = (await resultAttachments(page, run, MISSED_RESULT_NAME)).find((a) => a.name === 'trace.zip')
+  expect(trace, `${MISSED_REF}: the API lists the trace attachment`).toBeTruthy()
+  return trace!
+}
+
+/** the staged state's two reads, side by side for one assertion: the
+ *  journey store's files for the hash, and the listing's `missed` flag */
+async function readStagedState(page: Page, run: string, hash: string): Promise<{ stored: string[]; missed: boolean | undefined }> {
+  return { stored: storedBlobPaths(hash), missed: (await missedTrace(page, run)).missed }
+}
+
+/** PRUNE: the blob's file out of the journey store, behind the ledger's
+ *  back — moved away under .journey/moved-blobs/ (the rename replaces an
+ *  earlier copy; a spec lane stops its server to move a blob, a journey
+ *  keeps its own), read back: the store holds the file once before and
+ *  none after (MJ1, the move not executed, reds at that read) */
+function pruneTraceBlob(hash: string): void {
+  const stored = storedBlobPaths(hash)
+  expect(stored.length, `${MISSED_REF}: the store holds the blob's file once (org_*/blobs/${hash.slice(0, 2)}/${hash}) — the fs store's layout this recipe reads`).toBe(1)
+  mkdirSync(MOVED_BLOBS, { recursive: true })
+  renameSync(stored[0]!, join(MOVED_BLOBS, hash))
+  expect(storedBlobPaths(hash), `${MISSED_REF}: the prune, read back: the blob is gone from the store`).toEqual([])
+}
+
+/** STAGE the missed fixture (openspec fix-trace-missed-journey-under-trust;
+ *  idempotent by ref; ONE helper for both cells, the missed cell and the
+ *  sweep cell, so each runs alone on a fresh and on a kept world): the state
+ *  the cells need is "the blob's file ABSENT from the journey store, the
+ *  ledger's row UNFLAGGED" — an object removed from storage behind the
+ *  ledger's back — reached through the PUBLIC DOORS, each step read back
+ *  before the next:
+ *  1. MAKE, once by ref (a fresh world): the run, ONE failed result carrying
+ *     the trace-typed zip of MISSED_TRACE_ZIP, every file `stored`, the
+ *     explicit finish; then THE PRUNE AT ONCE, BEFORE THE LISTING'S FIRST
+ *     READ. The report snapshot is built at its first read and memoized
+ *     (`reports.Synthesizer.SnapshotFor`): under the landed law it reads the
+ *     ledger and the order is free, but the pin's teeth against an eager
+ *     probe (MG5) need the first build to find the store EMPTY: a prune
+ *     after a cached build surfaces only on the next stamp-moving change
+ *     (the old law's own PRUNED-BLOB CAVEAT; the old cell's order was this
+ *     one, its prune after the finish and before any read). The make's
+ *     response names the hash for that prune; the listing is the authority
+ *     and must agree (the hash comes from the API: on a kept world the make
+ *     does not run, and no remembered file names it).
+ *  2. THE LISTING: the hash (and, on a kept world, the flag).
+ *  3. REPAIR, when the listing says missed (a kept world: an earlier run's
+ *     read or sweep flagged the row; a fresh world's row cannot be flagged,
+ *     its make just landed it): the attachment's own bytes re-sent ALONE to
+ *     the fixture's run — the ingest's repair (the `ingest` letter "Lone
+ *     re-send of linked attachment bytes is a blob-plane noop": the file
+ *     reports noop, the blob is written once, the flag cleared; a finished
+ *     run accepts it) — read back: the store holds the file again and the
+ *     API lists the attachment not missed.
+ *  4. PRUNE, when the store still holds the file (a kept world).
+ *  5. THE STAGED STATE, read back: the store holds no file and the API
+ *     STILL lists the attachment not missed — the lazy truth
+ *     (`web-ui-reports` "Missing attachments follow the registry": the
+ *     ledger says present because nothing has told it otherwise).
+ *  Returns the run id; the cell reads the hash and the viewer URL from the
+ *  listing. Every message names MISSED_REF and the state it reads. */
+async function stageRemovedTraceFixture(page: Page): Promise<string> {
+  const base = `/api/v1/projects/${PROJECT}/testruns`
+  /** the hash the make's response named (a fresh world; '' on a kept one) */
+  let madeHash = ''
+  if (!(await runIdByRef(page, MISSED_REF))) {
     const created = await page.request.post(base, { data: { external_ref: MISSED_REF, title: 'Journey trace missed' } })
     expect(created.ok(), `${MISSED_REF}: the fixture run creates in project ${PROJECT}`).toBe(true)
     const createdBody = (await created.json()) as { data?: { id: string }; id?: string }
-    run = createdBody.data?.id ?? createdBody.id
-    const uploaded = await page.request.post(`${base}/${run}/results`, {
+    const made = createdBody.data?.id ?? createdBody.id
+    const uploaded = await page.request.post(`${base}/${made}/results`, {
       multipart: {
         result: { name: 'journey-trace-missed-result.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(failedResult(MISSED_RESULT_NAME, [TRACE_ATTACHMENT], Date.now()))) },
         trace: { name: 'trace.zip', mimeType: 'application/vnd.allure.playwright-trace', buffer: MISSED_TRACE_ZIP },
@@ -407,22 +578,48 @@ async function ensureMissedTraceFixture(page: Page): Promise<string> {
     expect(uploaded.ok(), `${MISSED_REF}: the result uploads`).toBe(true)
     const body = (await uploaded.json()) as { files?: { filename: string; status: string; hash?: string }[] }
     expect((body.files ?? []).map((f) => `${f.filename}: ${f.status}`), `${MISSED_REF}: every uploaded file is stored`).toEqual(['journey-trace-missed-result.json: stored', 'trace.zip: stored'])
-    const hash = body.files?.find((f) => f.filename === 'trace.zip')?.hash
-    expect(hash, `${MISSED_REF}: the stored trace carries its content hash`).toBeTruthy()
-    const finished = await page.request.post(`${base}/${run}/finish`, { data: { finish_reason: 'explicit' } })
+    madeHash = body.files?.find((f) => f.filename === 'trace.zip')?.hash ?? ''
+    expect(madeHash, `${MISSED_REF}: the make's response names the stored trace's content hash`).not.toBe('')
+    const finished = await page.request.post(`${base}/${made}/finish`, { data: { finish_reason: 'explicit' } })
     expect(finished.ok(), `${MISSED_REF}: the run finishes`).toBe(true)
-    const stored = storedBlobPaths(hash!)
-    expect(stored.length, `${MISSED_REF}: the trace's blob is stored once under .journey/data (org_*/blobs/${hash!.slice(0, 2)}/${hash}) — the fs store's layout this recipe reads`).toBe(1)
-    mkdirSync(MOVED_BLOBS, { recursive: true })
-    renameSync(stored[0]!, join(MOVED_BLOBS, hash!))
-    expect(storedBlobPaths(hash!), `${MISSED_REF}: the blob is gone from the store`).toEqual([])
+    // THE PRUNE before the listing's first read (the helper's doc, step 1)
+    pruneTraceBlob(madeHash)
   }
   const id = await runIdByRef(page, MISSED_REF)
   expect(id, `${MISSED_REF}: the fixture run resolves by its ref`).toBeTruthy()
-  // THE STATE, read back before the pin: the API's honest flag
-  const trace = (await resultAttachments(page, id!, MISSED_RESULT_NAME)).find((a) => a.name === 'trace.zip')
-  expect(trace?.missed, `${MISSED_REF}: the API lists the trace attachment as missed (its blob absent from the store)`).toBe(true)
-  return id!
+  const run = id!
+
+  // 2. THE LISTING: the hash, the public door
+  const hash = (await missedTrace(page, run)).hash ?? ''
+  expect(hash, `${MISSED_REF}: the API's listing carries the trace's content hash`).not.toBe('')
+  if (madeHash) expect(hash, `${MISSED_REF}: the listing's hash is the one the make's response named`).toBe(madeHash)
+
+  // 3. REPAIR, on a flagged world (a kept world an earlier run or sweep left
+  // flagged): the lone re-send of the trace's own bytes
+  let repaired = false
+  if (!madeHash && (await missedTrace(page, run)).missed) {
+    repaired = true
+    const resent = await page.request.post(`${base}/${run}/results`, {
+      multipart: { trace: { name: 'trace.zip', mimeType: 'application/vnd.allure.playwright-trace', buffer: MISSED_TRACE_ZIP } },
+    })
+    expect(resent.ok(), `${MISSED_REF}: the finished run accepts the lone re-send of the trace's own bytes`).toBe(true)
+    const body = (await resent.json()) as { files?: { filename: string; status: string }[] }
+    expect((body.files ?? []).map((f) => `${f.filename}: ${f.status}`), `${MISSED_REF}: the lone re-send reports noop (the ingest's repair: no raw copy, no registry row, the blob written once, the flag cleared)`).toEqual(['trace.zip: noop'])
+    expect(await readStagedState(page, run, hash), `${MISSED_REF}: the repair, read back: the store holds the blob's file again and the API lists the attachment not missed`).toEqual({ stored: [expect.any(String)], missed: false })
+  }
+
+  // 4. PRUNE, when the store still holds the file (a kept world)
+  let pruned = madeHash !== ''
+  if (storedBlobPaths(hash).length > 0) {
+    pruneTraceBlob(hash)
+    pruned = true
+  }
+
+  // 5. THE STAGED STATE: the lazy truth — the ledger's row stands unflagged
+  const staged = await readStagedState(page, run, hash)
+  expect(staged, `${MISSED_REF}: the staged state, read back: the store holds no file for the hash and the API STILL lists the attachment not missed (the lazy truth: the ledger's row is unflagged)`).toEqual({ stored: [], missed: false })
+  console.log(`${MISSED_REF}: staged through the public doors (made: ${madeHash !== ''}; repaired: ${repaired}; pruned: ${pruned}); the staged state read back: ${JSON.stringify(staged)}`)
+  return run
 }
 
 /** THE MOUNT: the vendored Awesome viewer on the standalone mount, booted
@@ -1084,23 +1281,116 @@ test("trace-blocked-notice: the refused trace action shows Testorama's own notic
   clean("the Awesome mount under the guard: Testorama's own notice on the refused trace action")
 })
 
+/** THE BEFORE-FLAG CLIPS: the report with the attachment row as a reader
+ *  sees it while the ledger still says present (the lazy truth on screen:
+ *  the trace action and an ENABLED download), shot in a context of the
+ *  cell's own — never the cell's page (the mount opens there only after the
+ *  flag: its cache would else carry the present data file into phase (c)) —
+ *  and closed before the flag, its cache discarded with it. The row's state
+ *  is READ and logged, never asserted: the window's harm (a download that
+ *  saves the 404's body) is the queued item Q1's to pin when fixed. The
+ *  page's fetch guard and the counter are asserted empty, as every page's. */
+async function clipRowBeforeTheFlag(browser: Browser, baseURL: string | undefined, run: string): Promise<void> {
+  const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } })
+  try {
+    await stubHost(context)
+    const counter = offOriginCounter(context)
+    const page = await context.newPage()
+    const failures = collectFetchFailures(page)
+    await openAwesomeMount(page, run, baseURL, counter)
+    await openAwesomeResult(page, MISSED_RESULT_NAME)
+    const row = await attachmentRow(page, 'trace.zip')
+    const read = { missedMarker: await row.getByTestId('test-result-attachment-missed').count(), downloadDisabled: await row.getByTestId(ROW_DOWNLOAD).isDisabled() }
+    console.log(`${MISSED_REF}: the row BEFORE the flag, read (evidence, never asserted): ${JSON.stringify(read)}`)
+    await clip(page, 'missed-before-flag-page')
+    await clip(row, 'missed-before-flag-row')
+    expect(failures, 'the before-flag context: zero failed fetches').toEqual([])
+    expect(counter.left, 'the before-flag context: nothing left the instance').toEqual([])
+  } finally {
+    await context.close()
+  }
+}
+
 /** THE NO-DOWNLOAD STATE (openspec add-trace-blocked-notice — P13's missed
- *  leg on the missed fixture): a trace attachment pruned by retention reaches
- *  the notice like any other, and there the notice reads its own copy — the
- *  title and the text of the missed state, the command and the primary
- *  hidden, Close alone holding the focus, the description naming the text
- *  alone (M12b: the standing copy shown for a missed row). */
-test("trace-blocked-notice-missed: a trace attachment pruned by retention (its blob absent: the vendored row says missed and disables its download) reaches the notice with its no-download copy: the title and the text of the missed state, the command and the primary hidden, Close alone focused, described by the text alone; Escape returns the focus to the action; no download", async ({ page, context, baseURL, clean }) => {
+ *  leg on the missed fixture; re-cut by fix-trace-missed-journey-under-trust
+ *  to the landed law, fix-storage-trust-registered-blobs): a trace
+ *  attachment whose blob was REMOVED BEHIND THE LEDGER'S BACK is listed
+ *  PRESENT until a read flags the row, and a flagged attachment reaches the
+ *  notice like any other, where the notice reads its own copy — the title
+ *  and the text of the missed state, the command and the primary hidden,
+ *  Close alone holding the focus, the description naming the text alone
+ *  (M12b: the standing copy shown for a missed row). THREE PHASES, each
+ *  read back before the next:
+ *  (a) THE LAZY TRUTH: the store holds no file for the hash and the API
+ *      lists the attachment not missed — the ledger's row stands unflagged
+ *      (`web-ui-reports` "Missing attachments follow the registry": report
+ *      synthesis reads the ledger and issues no storage request). With the
+ *      eager per-attachment probe restored (MG5) this phase reds: the old
+ *      law, the CI's red on the landed tree.
+ *  (b) THE FIRST LAWFUL FLAG, the read (`storage` "A registered-but-absent
+ *      blob is flagged, never probed for": a blob read through the server's
+ *      store that answers not-found flags the row — `blobstore.Reader`):
+ *      ONE request for the bytes, to the viewer URL the API's listing hands
+ *      out, answers 404 with the `report-attachment-unavailable` envelope,
+ *      and that read flags the row before the 404 leaves the server.
+ *  (c) The API now lists the attachment missed (the memo followed the flag:
+ *      `reports.store.attStamp` folds the run's flagged set), and every
+ *      assertion of the standing cell holds as before.
+ *  WHY THE READ IS THE CELL'S OWN REQUEST: it is made by `page.request`
+ *  (the context's request context, outside the page's network stack), never
+ *  by the page — the fetch guard counts every HTTP 400 or more a page makes,
+ *  and this 404 is the designed answer; and the vendored download does not
+ *  read the status (it would save the 404's body as the attachment's file:
+ *  the queued item Q1, not this cell's to stage).
+ *  WHY THE MOUNT OPENS ONLY AFTER THE FLAG: a finished run's data files are
+ *  served `private, max-age=300` (`server.serveSynthesized`); a mount opened
+ *  before the flag would cache the present data file, and phase (c) would
+ *  read the cache, not the server. The BEFORE-flag clips are taken in a
+ *  context of their own (`clipRowBeforeTheFlag`), closed before phase (b).
+ *  THE MUTANTS: MG1 (the reader's not-found flag removed): (b) still answers
+ *  404 and (c) reds, the API still listing the attachment present; MG3 (the
+ *  memo's flagged-set input removed): (c) reds the same way; MG5: (a) reds;
+ *  MJ1 (the prune skipped): the staging's read-back of the store; MJ2 (the
+ *  repair skipped on a flagged world): the staging's read-back of the API. */
+test("trace-blocked-notice-missed: a trace attachment whose blob was removed behind the ledger (listed present until the first read flags it) reaches the notice with its no-download copy: the title and the text of the missed state, the command and the primary hidden, Close alone focused, described by the text alone; Escape returns the focus to the action; no download", async ({ page, context, browser, baseURL, clean }) => {
   await stubHost(context)
   const counter = offOriginCounter(context)
   // THE WITNESS FIRST (M4): the counter is proven live, then reset
   await witnessCounterLive(context, counter)
   expect(counter.left, 'the counter is reset before the cell reads the mount').toEqual([])
 
-  const run = await ensureMissedTraceFixture(page)
+  const run = await stageRemovedTraceFixture(page)
+  const listed = (await resultAttachments(page, run, MISSED_RESULT_NAME)).find((a) => a.name === 'trace.zip')!
+  const hash = listed.hash!
+  const url = listed.url!
+  expect(url, `${MISSED_REF}: the listing hands out the viewer URL for the hash (the mount's own data/attachments door)`).toBe(`/testruns/${run}/report/awesome/data/attachments/${hash}`)
+
+  // (a) THE LAZY TRUTH (MG5's red falls on these two reads; under the eager
+  // probe the staging's own read-back of them, a step above, answers first)
+  expect(await readStagedState(page, run, hash), '(a) THE LAZY TRUTH: the store holds no file for the hash and the API lists the attachment not missed (the ledger\'s row stands unflagged: nothing has told it otherwise)').toEqual({ stored: [], missed: false })
+
+  // THE BEFORE-FLAG CLIPS (evidence; a context of their own, closed here)
+  await clipRowBeforeTheFlag(browser, baseURL, run)
+
+  // (b) THE FIRST LAWFUL FLAG, the read: ONE request by the cell's own
+  // request context to the URL the listing hands out — never through the
+  // page (the fetch guard counts the designed 404; the vendored download
+  // would save its body as the file: Q1). `page.request` is the context's
+  // APIRequestContext, issued outside the page's network stack, so the
+  // guard never sees it (MG1: with the flag removed the read still answers
+  // 404 — the error flows on — and (c) reds)
+  const read = await page.request.get(url)
+  const envelope = (await read.json()) as { status?: number; error?: string; message?: string; guidance?: string }
+  expect({ status: read.status(), error: envelope.error }, '(b) THE FIRST LAWFUL FLAG, the read: one request for the bytes to the listing\'s viewer URL answers 404 report-attachment-unavailable (the storage\'s not-found; the read that answers it flags the row)').toEqual({ status: 404, error: 'report-attachment-unavailable' })
+
+  // (c) THE FLAG REACHED THE LISTING: the memo's stamp moved (MG1, MG3 red here)
+  expect((await missedTrace(page, run)).missed, '(c) the API now lists the attachment missed (the read flagged the row and the memo followed: reports.store.attStamp folds the run\'s flagged set)').toBe(true)
   await openAwesomeMount(page, run, baseURL, counter)
   await openAwesomeResult(page, MISSED_RESULT_NAME)
   const row = await attachmentRow(page, 'trace.zip')
+  // THE AFTER-FLAG CLIPS, taken before the pins (a red still leaves a picture)
+  await clip(page, 'missed-after-flag-page')
+  await clip(row, 'missed-after-flag-row')
   // THE STATE IS THE VENDORED ROW'S OWN TO TELL: its missed marker and its
   // disabled download (what the notice's script reads)
   await expect(row.getByTestId('test-result-attachment-missed'), 'the vendored row marks the attachment missed').toBeVisible()
@@ -1128,6 +1418,10 @@ test("trace-blocked-notice-missed: a trace attachment pruned by retention (its b
   expect(focus.noticeButton, `Close alone holds the focus (read: ${JSON.stringify(focus)})`).toBe('close')
   const state = await readNoticeState(page)
   expect(state.overlayPresent && state.overlayDisplay === 'none', 'the vendored overlay is in the DOM and hidden').toBe(true)
+  // THE ARRIVAL CLIPS: the screen reached inside the condition (the notice's
+  // no-download state), after the assertions above read it whole
+  await clip(notice(page), 'missed-after-flag-notice')
+  await clip(page, 'missed-after-flag-notice-page')
 
   // THE DESCRIPTION names the text alone: read from Chrome's own
   // accessibility tree (CDP), the one alert dialog of the tree
@@ -1147,6 +1441,65 @@ test("trace-blocked-notice-missed: a trace attachment pruned by retention (its b
   expect(downloads, 'no download: none is offered where the row has none').toEqual([])
   await closeOtherPages(page, context)
   clean("the Awesome mount: the notice's no-download state for a pruned trace attachment")
+})
+
+/** THE SWEEP FLAGS THE ROW THROUGH ITS OWN DOOR (openspec
+ *  fix-trace-missed-journey-under-trust): the same staged state (the file
+ *  removed behind the ledger, the row unflagged — the shared staging; the
+ *  cell runs alone, on a fresh and on a kept world), then the GC's verify
+ *  called by name: `admin job run gc`, the journey world's own binary under
+ *  the journey recipe's three variables. The server offers no route for the
+ *  job: the registry's doors are the CLI and the server's own daily schedule
+ *  (anchored at 02:00, which a kept world already lives under), so this
+ *  cell — the battery's first cell-started process — adds no class of
+ *  mutation the world does not nightly see. THE SWEEP IS THE WHOLE JOB over
+ *  the journey world (the guard projection, the ladder, the orphan links,
+ *  the blob sweep, the verify): on a fresh world it purges nothing and
+ *  deletes no blob; on a kept world older than a window it prunes exactly
+ *  what the world's own 02:00 pass prunes nightly, and the mass-deletion
+ *  guard refuses rather than delete more than half the org's runs —
+ *  `just journey-clean` is the remedy when a kept world's fixture dies of
+ *  it. The cell waits on the process's EXIT (never a fixed time), parses the
+ *  summary the CLI prints on stdout, and asserts: the outcome `ok` (a
+ *  `skipped` claim, an `error` or a `busy` is a red, never a pass: the
+ *  message quotes the summary and names the remedy), `blobs_missing_flagged`
+ *  at least one (the fixture is the only blob the battery removes behind the
+ *  ledger's back, so a fresh world counts exactly one; a kept world may
+ *  carry rows of its own flagged, and the API's listing, not the count,
+ *  names the fixture's row), the API's `missed: true`, and the mount's
+ *  vendored row missed with its download disabled — the screen's proof that
+ *  the sweep's flag reaches the reader. The notice's copy is not re-walked
+ *  (one behaviour, one pin: the first cell owns the notice). MG2 (the
+ *  sweep's flag removed, `ops.verifyBlobs`) reds both legs: the count falls
+ *  to none and the API still lists the attachment present. */
+test("trace-blocked-notice-sweep: a trace attachment whose blob was removed behind the ledger (the row unflagged) is flagged by the GC's verify through the job's own door: the run's outcome is ok and counts the row flagged, the API lists the attachment missed, and the mount's vendored row marks it missed and disables its download", async ({ page, context, baseURL, clean }) => {
+  test.setTimeout(120_000)
+  await stubHost(context)
+  const counter = offOriginCounter(context)
+  // THE WITNESS FIRST (M4): the counter is proven live, then reset
+  await witnessCounterLive(context, counter)
+  expect(counter.left, 'the counter is reset before the cell reads the mount').toEqual([])
+
+  const run = await stageRemovedTraceFixture(page)
+
+  // THE SWEEP through the job's own door (MG2 reds on both reads below)
+  const { summary } = await runGcThroughItsOwnDoor()
+  expect(summary.outcome, `${MISSED_REF}: the gc job ran (outcome ok; a skipped claim, an error or a busy is a red. Summary: ${JSON.stringify(summary)}; remedy: a skipped claim is another holder's live lease (the server's own 02:00 pass, an operator) — run again; a kept world the guard or the ladder refused — just journey-clean)`).toBe('ok')
+  expect(summary.blobs_missing_flagged, `${MISSED_REF}: the gc summary counts at least one row flagged missing (blobs_missing_flagged; read: ${JSON.stringify(summary)})`).toBeGreaterThanOrEqual(1)
+
+  // THE FLAG REACHED THE LISTING (the stamp is a database read: another
+  // process's flag is seen at the server's next read) and the reader's row
+  expect((await missedTrace(page, run)).missed, `${MISSED_REF}: the API lists the attachment missed after the sweep (MG2: still present)`).toBe(true)
+  await openAwesomeMount(page, run, baseURL, counter)
+  await openAwesomeResult(page, MISSED_RESULT_NAME)
+  const row = await attachmentRow(page, 'trace.zip')
+  // THE CLIPS, taken before the pins (a red still leaves a picture)
+  await clip(page, 'sweep-after-flag-page')
+  await clip(row, 'sweep-after-flag-row')
+  await expect(row.getByTestId('test-result-attachment-missed'), 'the vendored row marks the attachment missed after the sweep').toBeVisible()
+  await expect(row.getByTestId(ROW_DOWNLOAD), 'the vendored row disables its download after the sweep').toBeDisabled()
+  await closeOtherPages(page, context)
+  clean('the Awesome mount: the sweep\'s flag reaches the vendored row')
 })
 
 /** A CONTEXT of the notice's own for the house laws (the default context is
