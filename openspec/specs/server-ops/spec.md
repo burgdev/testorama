@@ -220,7 +220,8 @@ batches counter.
 
 #### Scenario: A rolled-back batch adds zero results
 - **WHEN** a batch parses 2,000 results but its write transaction rolls
-  back (client timeout, lock contention past the retry budget)
+  back (client timeout, lock contention past the retry budget) or on
+  the storage gate's 429
 - **THEN** `ingest_results_total` for the project is unchanged,
   `batch_duration` gains no sample, and `ingest_batches_total` counts
   exactly one `rolled_back`
@@ -252,7 +253,9 @@ server's own lifecycle is done (`Close`), and a plane that takes a
 caller's context (`Options.JobsCtx`, `TriageCtx` or `TrackerCtx`) ALSO
 ends when that context is done, whichever comes first. The planes on
 the server's own lifecycle ALONE, which take no caller's context: the
-tus completion pool and the live manager. The planes that end on
+tus completion pool, the live manager and the detached ingests (the
+accepted batches outliving their requests, `add-storage-backpressure`).
+The planes that end on
 `Close` AND on a caller's context: the plugin plane (its audit drainer,
 its generation drainer, its watchers and the generation's host and
 processes) and the analytics forward loop (both on `JobsCtx`), the jobs
@@ -263,12 +266,14 @@ plane keeps a caller-owned lifetime past
 `Close`; the derivation is ONE helper, the same for every plane that
 takes a caller's context, and `Close` never cancels the caller's own
 context (a caller that reused it for a second server keeps it). The
-planes that write to the database are THREE, and only these three, and
+planes that write to the database are FOUR, and only these four, and
 they are the ones `Close` waits for: the tus pool (at most
-`tusCloseWait`, 5 s), then the plugin plane's teardown (every buffered
+`tusCloseWait`, 5 s), then the detached ingests (at most
+`ingestCloseWait`, 10 s), then the plugin plane's teardown (every buffered
 lifecycle audit row written, every reported detector describe booked,
 the host stopped) and the analytics forward loop together for at most
-10 s, so a `Close` that waits on both takes at most 15 s (5 s + 10 s);
+10 s, so a `Close` that waits on all of them takes at most 25 s
+(5 s + 10 s + 10 s);
 past a bound it logs that the plane did not settle and proceeds. The
 jobs registry, the triage consumer and the tracker plane end at their
 next tick on the ended context, and `Close` does not wait for them (a
@@ -316,7 +321,8 @@ spawned.
 - **WHEN** the plugin plane cannot settle within the bound
 - **THEN** `Close` logs "plugins: plane did not settle at close;
   proceeding" and returns, the tus pool's precedent; the worst case is
-  the 5 s tus wait plus the 10 s plane wait, 15 s
+  the 5 s tus wait plus the 10 s ingest wait plus the 10 s plane wait,
+  25 s
 
 #### Scenario: A reload after Close starts nothing
 - **WHEN** a config reload that would enable plugins arrives after
@@ -329,6 +335,16 @@ spawned.
 - **WHEN** `Close` is called twice, or after the caller cancelled its
   context
 - **THEN** the second call returns at once and nothing panics
+
+#### Scenario: Close cancels and waits for the detached ingests
+- **WHEN** an accepted batch runs on its detached context
+  (`add-storage-backpressure`) and `Close` runs while a storage call
+  of it is in flight
+- **THEN** `Close` cancels the batch with the server's lifecycle and
+  returns only after the ingest ended (or the bound expired, logged
+  as the tus pool's precedent), never with a detached ingest still
+  running against the caller's next teardown step; the wait removed
+  reds it
 
 ### Requirement: Every production stop path closes its server
 Every production stop path SHALL close the `server.Server` it built:
