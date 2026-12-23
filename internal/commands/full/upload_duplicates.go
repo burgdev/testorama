@@ -99,7 +99,7 @@ func repairUploadDuplicatesCmd(args []string) error {
 	// The collapse never touches the object plane (hides + counter/case
 	// recompute are DB-only); the service constructor takes the storage
 	// handle like every embedding command.
-	st, err := storage.Open(cfg.StorageURL)
+	st, err := storage.OpenWith(cfg.StorageURL, cfg.StorageOptions())
 	if err != nil {
 		return err
 	}

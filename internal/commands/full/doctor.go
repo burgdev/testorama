@@ -203,7 +203,7 @@ func doctorCmd(args []string) error {
 	}
 
 	// 4. Storage reachability (effective, dir-aware).
-	st, err := storage.Open(eff.StorageURL)
+	st, err := storage.OpenWith(eff.StorageURL, eff.StorageOptions())
 	if err != nil {
 		report(false, "storage", ": "+err.Error())
 		return errDoctorFailed

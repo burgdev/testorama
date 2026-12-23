@@ -65,80 +65,12 @@ func garageExec(ctx context.Context, t testing.TB, c testcontainers.Container, a
 // a key allowed on one bucket). Skips ONLY when no daemon answers, with the
 // one vocabulary word the CI guard reads (docker/Garage unavailable); the key,
 // the layout and the bucket are made through Garage's own CLI, and any
-// failure there fails the suite (openspec add-ci-pg-s3-e2e, R11).
+// failure there fails the suite (openspec add-ci-pg-s3-e2e, R11). The
+// container is the shared harness's (garageS3: the same Garage every leg of
+// this package starts, add-storage-backpressure task 1.6's one helper).
 func TestS3ConformanceGarage(t *testing.T) {
 	ctx := context.Background()
-	var secretBytes [32]byte
-	if _, err := rand.Read(secretBytes[:]); err != nil {
-		t.Fatalf("rpc secret: %v", err)
-	}
-	rpcSecret := hex.EncodeToString(secretBytes[:])
-	req := testcontainers.GenericContainerRequest{
-		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        garageImage,
-			Files:        []testcontainers.ContainerFile{{Reader: strings.NewReader(garageConfig(rpcSecret)), ContainerFilePath: "/etc/garage.toml", FileMode: 0o400}},
-			ExposedPorts: []string{"3900/tcp"},
-			WaitingFor: wait.ForHTTP("/").WithPort("3900/tcp").WithStartupTimeout(2 * time.Minute).
-				WithStatusCodeMatcher(func(code int) bool { return code == 403 }), // anonymous access refused: the API is up
-		},
-		Started: true,
-	}
-	c, err := testcontainers.GenericContainer(ctx, req)
-	if err != nil {
-		t.Skipf("docker/Garage unavailable — S3 conformance skipped (the interface conformance test covers the backend): %v", err)
-	}
-	t.Cleanup(func() {
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = c.Terminate(shutdownCtx)
-	})
-	garage := func(args ...string) string {
-		t.Helper()
-		return garageExec(ctx, t, c, args...)
-	}
-
-	// The layout first: until it is applied, every admin operation — key
-	// creation included — answers `Layout not ready`. Then the key, the
-	// bucket and its allowance: Garage's own CLI, inside the container.
-	// `key create` prints a table on stdout (Key ID: / Secret key: lines); its
-	// log lines ride stderr, which the combined reader appends.
-	node := ""
-	for _, line := range strings.Split(garage("status"), "\n") {
-		if len(line) >= 16 && isHex(line[:16]) {
-			node = line[:16]
-			break
-		}
-	}
-	if node == "" {
-		t.Fatalf("garage status: no node id in its output")
-	}
-	garage("layout", "assign", "-z", "dc1", "-c", "1G", node)
-	garage("layout", "apply", "--version", "1")
-	keyOut := garage("key", "create", "testorama-ci")
-	keyID := strings.TrimSpace(lastField(keyOut, "Key ID:"))
-	secret := strings.TrimSpace(lastField(keyOut, "Secret key:"))
-	if keyID == "" || secret == "" {
-		t.Fatalf("garage key create: the table's fields are empty:\n%s", keyOut)
-	}
-	garage("bucket", "create", "testorama")
-	garage("bucket", "allow", "testorama", "--key", keyID, "--read", "--write", "--owner")
-
-	// The backend opens through the DEFAULT lane (env-key credentials —
-	// openspec reduce-srv-binary): the conformance suite exercises the exact
-	// construction production uses.
-	t.Setenv("AWS_ACCESS_KEY_ID", keyID)
-	t.Setenv("AWS_SECRET_ACCESS_KEY", secret)
-	host, err := c.Host(ctx)
-	if err != nil {
-		t.Fatalf("garage host: %v", err)
-	}
-	port, err := c.MappedPort(ctx, "3900/tcp")
-	if err != nil {
-		t.Fatalf("garage s3 port: %v", err)
-	}
-	endpoint := "http://" + host + ":" + port.Port()
-
-	st, err := openS3("testorama?endpoint=" + url.QueryEscape(endpoint) + "&region=garage&pathstyle=1")
+	st, err := openS3("testorama?endpoint=" + url.QueryEscape(garageS3(t)) + "&region=garage&pathstyle=1")
 	if err != nil {
 		t.Fatalf("open s3 backend: %v", err)
 	}
@@ -174,10 +106,14 @@ func isHex(s string) bool {
 	return err == nil
 }
 
-// garageS3 starts a disposable Garage (the production shape) and returns
-// the S3 endpoint with its key, bucket and allowance made through Garage's
-// own CLI and the credentials set in the test's env. Skips ONLY when no
-// daemon answers; any failure after that fails the suite (R11).
+// garageS3 is THE container harness (add-storage-backpressure task 1.6:
+// one helper every Garage leg of this package shares — the conformance
+// suite, the packs' ranged block and object count, the write gate's request
+// count and throttled run): it starts a disposable Garage (the production
+// shape) and returns the S3 endpoint with its key, bucket and allowance
+// made through Garage's own CLI and the credentials set in the test's env.
+// Skips ONLY when no daemon answers; any failure after that fails the suite
+// (R11).
 func garageS3(t testing.TB) string {
 	t.Helper()
 	ctx := context.Background()
@@ -198,7 +134,7 @@ func garageS3(t testing.TB) string {
 	}
 	c, err := testcontainers.GenericContainer(ctx, req)
 	if err != nil {
-		t.Skipf("docker/Garage unavailable — the pack leg skipped (the fs leg and the interface conformance cover the backend): %v", err)
+		t.Skipf("docker/Garage unavailable — the Garage leg skipped (the fs leg and the interface conformance cover the backend): %v", err)
 	}
 	t.Cleanup(func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -297,10 +233,10 @@ func TestP14GarageRangeAndGetRangeMisses(t *testing.T) {
 	}
 	// The ledger so far: the pack's one PUT, then the whole read (a plain
 	// GET, no Range, answered 200).
-	if got := proxy.ledger.count("PUT"); got != 1 || proxy.ledger.count("GET") != 1 {
-		t.Fatalf("after the whole read the ledger holds %d PUTs and %d GETs, want 1 and 1", got, proxy.ledger.count("GET"))
+	if got := proxy.ledger.Count("PUT"); got != 1 || proxy.ledger.Count("GET") != 1 {
+		t.Fatalf("after the whole read the ledger holds %d PUTs and %d GETs, want 1 and 1", got, proxy.ledger.Count("GET"))
 	}
-	if last := proxy.ledger.lastResponse(); last != "GET 200" {
+	if last := proxy.ledger.LastResponse(); last != "GET 200" {
 		t.Fatalf("the whole read was answered %q, want \"GET 200\" without a Range", last)
 	}
 
@@ -326,18 +262,18 @@ func TestP14GarageRangeAndGetRangeMisses(t *testing.T) {
 	}
 	// The ledger so far: one PUT, the whole read, and three ranged GETs
 	// answered 206, each with its frame's Range header.
-	if n := proxy.ledger.count("PUT"); n != 1 {
+	if n := proxy.ledger.Count("PUT"); n != 1 {
 		t.Errorf("the pack write issued %d PUTs, want 1", n)
 	}
-	if ranged := proxy.ledger.responsesOf("GET", http.StatusPartialContent); ranged != len(members) {
+	if ranged := proxy.ledger.ResponsesOf("GET", http.StatusPartialContent); ranged != len(members) {
 		t.Errorf("%d ranged GETs answered 206, want one per member (%d)", ranged, len(members))
 	}
-	if n := proxy.ledger.count("HEAD"); n != 0 {
+	if n := proxy.ledger.Count("HEAD"); n != 0 {
 		t.Errorf("the ranged reads issued %d HEADs, want none", n)
 	}
 	// The exact Range header of one member (the offset and the last byte).
 	wantRange := fmt.Sprintf("bytes=%d-%d", members[1].Offset, members[1].Offset+members[1].FrameLen-1)
-	if !proxy.ledger.sawRange(wantRange, http.StatusPartialContent) {
+	if !proxy.ledger.SawRange(wantRange, http.StatusPartialContent) {
 		t.Errorf("no 206 answered the PNG member's range %q", wantRange)
 	}
 
@@ -348,7 +284,7 @@ func TestP14GarageRangeAndGetRangeMisses(t *testing.T) {
 	if _, err := stored.GetRange(ctx, key, int64(len(pack))-4, 8); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a range straddling the pack's end = %v, want ErrNotFound (the short read)", err)
 	}
-	if last := proxy.ledger.lastResponse(); !strings.HasPrefix(last, "GET 206") {
+	if last := proxy.ledger.LastResponse(); !strings.HasPrefix(last, "GET 206") {
 		t.Errorf("the straddling range was answered %q, want Garage's clamped 206 (the leg's record of its Range behaviour)", last)
 	}
 	// A range starting AT the end is unsatisfiable: Garage's 416 is
@@ -356,24 +292,24 @@ func TestP14GarageRangeAndGetRangeMisses(t *testing.T) {
 	if _, err := stored.GetRange(ctx, key, int64(len(pack)), 1); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a range at the pack's end = %v, want ErrNotFound", err)
 	}
-	if last := proxy.ledger.lastResponse(); !strings.HasPrefix(last, "GET 416") {
+	if last := proxy.ledger.LastResponse(); !strings.HasPrefix(last, "GET 416") {
 		t.Errorf("the range at the end was answered %q, want a 416", last)
 	}
 	// A missing pack: NoSuchKey, a 404.
 	if _, err := stored.GetRange(ctx, "p/demo/l/run_0123456789/packs/ffffffffffffffffffffffffffffffff.tpk", 0, 6); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a range on a missing pack = %v, want ErrNotFound", err)
 	}
-	if last := proxy.ledger.lastResponse(); !strings.HasPrefix(last, "GET 404") {
+	if last := proxy.ledger.LastResponse(); !strings.HasPrefix(last, "GET 404") {
 		t.Errorf("the range on a missing pack was answered %q, want a 404", last)
 	}
 	// The whole ledger: one PUT and seven GETs (the whole read's 200; three
 	// member 206s; the straddling range's clamped 206; the 416; the 404),
 	// no HEAD.
-	if got := proxy.ledger.count("GET"); got != 7 {
+	if got := proxy.ledger.Count("GET"); got != 7 {
 		t.Errorf("the leg issued %d GETs, want 7", got)
 	}
-	if got := proxy.ledger.count("HEAD"); got != 0 {
+	if got := proxy.ledger.Count("HEAD"); got != 0 {
 		t.Errorf("the leg issued %d HEADs, want none", got)
 	}
-	t.Logf("the request ledger, in order: %s", strings.Join(proxy.ledger.responses, ", "))
+	t.Logf("the request ledger, in order: %s", strings.Join(proxy.ledger.Responses(), ", "))
 }

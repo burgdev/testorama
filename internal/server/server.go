@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"strconv"
@@ -242,6 +243,15 @@ type Server struct {
 	triageLifecycle  context.Context
 	trackerLifecycle context.Context
 	loopReleases     []func()
+
+	// The detached ingests (openspec add-storage-backpressure, design
+	// section 3): an ACCEPTED batch outlives its request on a context tied
+	// to baseCtx under the batch budget; each is counted on ingestWG, and
+	// Close waits for them (at most ingestCloseWait) after the tus drain —
+	// a plane that writes to the database, like the tus pool.
+	ingestWG     sync.WaitGroup
+	ingestBudget time.Duration // [ingest] batch_timeout
+	storageRetry time.Duration // the gate's inflight_wait, the Retry-After of a storage-slow answer
 }
 
 // New builds the server and its routes. checker may be nil (disk cap off).
@@ -262,6 +272,18 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		st = obs.NewMeteredStore(st, backend, metrics)
 	}
 	svc.AttachMetrics(metrics, backend)
+	// STORAGE BACKPRESSURE (openspec add-storage-backpressure, design
+	// sections 1, 3 and 4), wired here so every construction (the full
+	// server, the serverless flavor) carries it: the storage's write gate
+	// admits the ingest's batches (the reservation before the transaction;
+	// nil for the fs backend — every batch admitted), the S3 wire plane
+	// reports to the metrics, the p95 WARN reads its threshold off the
+	// backend's settings, and an accepted batch outlives its request under
+	// the configured budget.
+	gate := storage.GateOf(st)
+	svc.SetAdmission(gate)
+	obs.WireStorageMetrics(st, metrics)
+	metrics.SetStorageSlowThreshold(storage.SlowP95MSOf(st))
 	// THE VERIFYING READ (openspec fix-storage-trust-registered-blobs,
 	// design §4): the server wraps its store ONCE, outside the metered
 	// store — every reader below (the synthesizer, the attachment and
@@ -273,6 +295,14 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s := &Server{cfg: cfg, db: d, store: st, blobs: blobstore.NewDoor(st, d), svc: svc, checker: checker,
 		log: slog.Default(), mux: http.NewServeMux(), opt: opts,
 		metrics: metrics}
+	s.ingestBudget = cfg.IngestBatchTimeout
+	if s.ingestBudget <= 0 {
+		s.ingestBudget = ingest.DefaultBatchTimeout // a hand-built Config (tests, embedders)
+	}
+	s.storageRetry = storage.DefaultInflightWait
+	if gate != nil && gate.Wait() > 0 {
+		s.storageRetry = gate.Wait()
+	}
 	// Lifecycle base (add-review-hygiene task 1): planes started without
 	// an explicit Options context derive from this cancelable context so
 	// Close() stops them - the server owns its loops' lifetime, not the
@@ -689,15 +719,24 @@ func (s *Server) Handler() http.Handler {
 }
 
 // pluginCloseWait bounds how long Server.Close waits, after the tus pool's
-// own tusCloseWait, for the plugin plane to settle (WaitPluginTeardown:
-// the last generation torn down, every buffered lifecycle audit row
-// written, every reported detector describe booked) and for the
-// analytics forward loop to return, BOTH under ONE deadline: the worst
-// case is tusCloseWait + pluginCloseWait, 5 s + 10 s = 15 s. A healthy
+// own tusCloseWait and the detached ingests' ingestCloseWait, for the
+// plugin plane to settle (WaitPluginTeardown: the last generation torn
+// down, every buffered lifecycle audit row written, every reported detector
+// describe booked) and for the analytics forward loop to return, BOTH under
+// ONE deadline: the worst case is tusCloseWait + ingestCloseWait +
+// pluginCloseWait, 5 s + 10 s + 10 s = 25 s. A healthy
 // Close is far below it (a hostless plane is three channel closes). A
 // var (not a const) so the wedged-close pin can run fast (the
 // tusCloseWait precedent).
 var pluginCloseWait = 10 * time.Second
+
+// ingestCloseWait bounds how long Server.Close waits, after the tus pool's
+// drain, for the detached ingests to end (add-storage-backpressure): a
+// cancelled batch returns at its next request — a wire attempt ends at
+// once on its context — so a healthy Close is far below it; the worst case
+// grows to tusCloseWait + ingestCloseWait + pluginCloseWait, 5 s + 10 s +
+// 10 s = 25 s. A var (not a const) so the wedged-close pin runs fast.
+var ingestCloseWait = 10 * time.Second
 
 // lifecycleCtx derives a plane's lifecycle context from the caller's
 // (nil = Background) AND the server's own: whichever ends first ends the
@@ -726,17 +765,20 @@ func (s *Server) lifecycleCtx(caller context.Context) (ctx context.Context, rele
 // on the server's own lifecycle (Close), and a plane that takes a caller's
 // context (Options.JobsCtx, TriageCtx or TrackerCtx) ALSO ends with that
 // context, whichever comes first — no plane keeps a caller-owned lifetime
-// past Close. The planes: the live tailer and the tus completion pool (the
-// server's lifecycle alone: they take no caller's context); the plugin
+// past Close. The planes: the live tailer, the tus completion pool and the
+// detached ingests (the accepted batches outliving their requests,
+// add-storage-backpressure; the server's lifecycle alone: they take no
+// caller's context); the plugin
 // plane (its audit and generation drainers, its watchers, the attached
 // generation's host and processes) and the analytics forward loop (both
 // on JobsCtx); the jobs registry (with the remote-imports plane and the
 // job lanes it parents; JobsCtx), the triage consumer (TriageCtx) and the
 // tracker plane (TrackerCtx). Close WAITS, bounded, for the planes that
 // write to the database: the tus completion pool (at most tusCloseWait),
-// then the plugin plane's teardown and the analytics loop together (at
-// most pluginCloseWait, one deadline); past a bound it logs that the plane
-// did not settle and proceeds. The jobs registry, the triage consumer and
+// then the detached ingests (at most ingestCloseWait), then the plugin
+// plane's teardown and the analytics loop together (at most
+// pluginCloseWait, one deadline); past a bound it logs that the plane did
+// not settle and proceeds — the worst case 5 s + 10 s + 10 s, 25 s. The jobs registry, the triage consumer and
 // the tracker plane end at their next tick on the context Close derived
 // for them, and Close does not wait for them; it RELEASES every derived
 // lifecycle — the AfterFunc registration dropped, the child cancelled
@@ -774,6 +816,21 @@ func (s *Server) Close() {
 				s.log.Warn("tus: completion pool did not drain at close; proceeding",
 					"waited", tusCloseWait.String())
 			}
+		}
+		// The detached ingests (add-storage-backpressure): each was
+		// cancelled by s.stop() above (its context derives from baseCtx
+		// through an AfterFunc) and ends at its next request; Close waits
+		// for the count, bounded, the tus pool's precedent — a detached
+		// batch still writing against the database the caller is about to
+		// close is the race the tus wait closed for its own plane.
+		ingests := make(chan struct{})
+		go func() {
+			s.ingestWG.Wait()
+			close(ingests)
+		}()
+		if !waitUntil(ingests, time.Now().Add(ingestCloseWait)) {
+			s.log.Warn("ingest: a detached batch did not settle at close; proceeding",
+				"waited", ingestCloseWait.String())
 		}
 		// fix-env-planes-close R-E2/R-E3: the plugin plane and the analytics
 		// forward loop were cancelled by s.stop() above (each derives its
@@ -928,7 +985,19 @@ func (s *Server) writeJSON(w http.ResponseWriter, status int, v any) {
 
 func (s *Server) writeErr(w http.ResponseWriter, err error) {
 	var apiErr *ingest.APIError
-	if !errors.As(err, &apiErr) {
+	switch {
+	case errors.As(err, &apiErr):
+		// The ingest's envelope (or any APIError) as it is.
+	case storage.IsVerdict(err):
+		// The storage's verdicts (openspec add-storage-backpressure, design
+		// section 3): a slow or saturated object storage is never a 500. A
+		// write's verdict (the gate's ErrBusy, a slow put or delete) answers
+		// the 429 storage-slow; a read's the 503 storage-slow — one code,
+		// the same Retry-After (the gate's wait rounded up). The ingest's own
+		// answers carry the three stages (ingest.StorageSlowError); this is
+		// every other route's.
+		apiErr = storageSlowAnswer(err, s.storageRetry, storage.WriteVerdict(err))
+	default:
 		// Opaque 500 with a correlation id: the real error (driver/SQL/path
 		// text included) is logged internally, never leaked (spec 02).
 		corr := ids.New()[:12]
@@ -954,6 +1023,40 @@ func (s *Server) writeErr(w http.ResponseWriter, err error) {
 // itoa keeps the hot error path free of a fmt import cycle-of-thought;
 // strconv is the honest spelling.
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// storageSlowAnswer is the error writer's storage-slow envelope (openspec
+// add-storage-backpressure, design section 3): a write's verdict the 429, a
+// read's the 503, one code, the guidance and the Retry-After of the gate's
+// wait rounded up to whole seconds. The retryAfterCap import's 30s is the
+// ceiling (the CLI's shared Retry caps there).
+func storageSlowAnswer(err error, wait time.Duration, write bool) *ingest.APIError {
+	status := http.StatusServiceUnavailable
+	if write {
+		status = http.StatusTooManyRequests
+	}
+	secs := int(math.Ceil(wait.Seconds()))
+	if secs < 1 {
+		secs = 1
+	}
+	if secs > 30 {
+		secs = 30
+	}
+	var slow *storage.SlowError
+	what := "the object storage is slow or saturated"
+	if errors.As(err, &slow) && slow.Class != "" {
+		what = "the object storage did not answer within its budget (" + slow.Class + ")"
+	}
+	message := what + "; the request was not served"
+	if write {
+		message = what + "; the write was refused"
+	}
+	return &ingest.APIError{
+		Status: status, Code: "storage-slow",
+		Message:           message,
+		Guidance:          "retry shortly with the same request (uploads are idempotent); the testo CLI waits the Retry-After automatically",
+		RetryAfterSeconds: secs,
+	}
+}
 
 // limited wraps an upload handler with the request-body cap (hot-reloaded
 // TESTORAMA_MAX_BODY / limits.max_body_mb when a manager is wired).

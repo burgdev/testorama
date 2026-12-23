@@ -9,6 +9,7 @@ package obs
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,5 +70,74 @@ func TestMeteredStoreCountsStoredOps(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(inner.Root(), filepath.FromSlash(key))); err != nil {
 		t.Fatalf("the pack object is not on disk where the key says: %v", err)
+	}
+}
+
+// TestTheNilMetricsStoreStaysTransparentOnEveryOp: the struct's own law —
+// "a nil metrics disables counting (transparent pass-through)" — holds on
+// every method, the bytes counted at a body's close included (the code
+// review's D2: Get's counting body dereferenced the nil *Metrics at
+// Close). Each op runs under a recover that FAILS the test naming the
+// panic. Mutant: the nil guard dropped from Get's close, the first body
+// close panics.
+func TestTheNilMetricsStoreStaysTransparentOnEveryOp(t *testing.T) {
+	ctx := context.Background()
+	inner, err := storage.NewFS(filepath.Join(t.TempDir(), "objects"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bare := NewMeteredStore(inner, "fs", nil)
+	const payload = "counted-bytes-at-the-close;"
+	ops := []struct {
+		name string
+		run  func() error
+	}{
+		{"put", func() error { _, err := bare.Put(ctx, "p/1/raw/a.json", strings.NewReader(payload)); return err }},
+		{"put_stored", func() error {
+			_, err := storage.StoredOr(bare).PutStored(ctx, "p/1/packs/0123456789abcdef0123456789abcdef.tpk", strings.NewReader("pack"))
+			return err
+		}},
+		{"get", func() error {
+			rc, err := bare.Get(ctx, "p/1/raw/a.json")
+			if err != nil {
+				return err
+			}
+			body, err := io.ReadAll(rc)
+			if err != nil {
+				return err
+			}
+			if string(body) != payload {
+				return errors.New("the body read back differs from the one written")
+			}
+			return rc.Close() // the bytes are counted HERE: the nil deref's site
+		}},
+		{"get_range", func() error {
+			got, err := storage.StoredOr(bare).GetRange(ctx, "p/1/packs/0123456789abcdef0123456789abcdef.tpk", 0, 4)
+			if err == nil && string(got) != "pack" {
+				return errors.New("the range read back differs")
+			}
+			return err
+		}},
+		{"exists", func() error { _, err := bare.Exists(ctx, "p/1/raw/a.json"); return err }},
+		{"list", func() error { _, err := bare.List(ctx, "p/1/"); return err }},
+		{"get_missing", func() error {
+			if _, err := bare.Get(ctx, "p/1/raw/missing.json"); errors.Is(err, storage.ErrNotFound) {
+				return nil // the error passes through, counted nowhere
+			}
+			return errors.New("a missing object answered something other than ErrNotFound")
+		}},
+		{"delete", func() error { return bare.Delete(ctx, "p/1/raw/a.json") }},
+	}
+	for _, op := range ops {
+		t.Run(op.name, func(t *testing.T) {
+			defer func() {
+				if p := recover(); p != nil {
+					t.Fatalf("the nil-metrics store's %s panicked: %v", op.name, p)
+				}
+			}()
+			if err := op.run(); err != nil {
+				t.Fatalf("nil-metrics %s: %v", op.name, err)
+			}
+		})
 	}
 }

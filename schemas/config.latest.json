@@ -289,6 +289,15 @@
           "description": "Create a project on first ingest. Default true. Env: TESTORAMA_AUTO_CREATE_PROJECTS.",
           "type": "boolean"
         },
+        "batch_timeout": {
+          "default": "10m",
+          "description": "The budget of an accepted batch's life: the ingest runs detached from the client's request once the body is read, for at most this. A storage call that stalls past it ends the batch with 429 storage-slow, never a 500. Go duration string; default 10m; minimum 1s and under heartbeat_timeout. Env: TESTORAMA_INGEST_BATCH_TIMEOUT.",
+          "examples": [
+            "15m",
+            "300ms"
+          ],
+          "type": "string"
+        },
         "heartbeat_timeout": {
           "default": "15m",
           "description": "Auto-finish live test runs after this inactivity (spec 05 finish detection). Go duration string; default 15m. Env: TESTORAMA_HEARTBEAT_TIMEOUT.",
@@ -534,6 +543,27 @@
           "maximum": 1,
           "type": "number"
         },
+        "inflight_wait": {
+          "default": "2s",
+          "description": "How long a write waits for a slot before it answers busy. Go duration string; default 2s; minimum 100ms. Env: TESTORAMA_STORAGE_INFLIGHT_WAIT.",
+          "examples": [
+            "15m",
+            "300ms"
+          ],
+          "type": "string"
+        },
+        "max_inflight": {
+          "default": 8,
+          "description": "The bound on concurrent storage WRITES per process, at the wire (every S3 PUT, POST and DELETE takes a slot before it is sent). A write that finds no slot within inflight_wait answers busy and the ingest answers 429 storage-slow. Default 8. Env: TESTORAMA_STORAGE_MAX_INFLIGHT. 0 = no bound. A non-negative integer.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "slow_p95_ms": {
+          "default": 1000,
+          "description": "The S3 request latency (p95 over one minute, in milliseconds) above which the server logs one WARN per method per minute. Default 1000. Env: TESTORAMA_STORAGE_SLOW_P95_MS. 0 = the WARN off. A non-negative integer.",
+          "minimum": 0,
+          "type": "integer"
+        },
         "url": {
           "default": "fs://data",
           "description": "Storage backend: fs://dir or s3://bucket/prefix. Must not be empty when present. Env: TESTORAMA_STORAGE.",
@@ -558,7 +588,7 @@
       "type": "object"
     }
   },
-  "schema_version": "1.8.0",
+  "schema_version": "1.9.0",
   "title": "Testorama configuration",
   "type": "object"
 }

@@ -315,6 +315,22 @@ type Storage struct {
 	URL *string `toml:"url"`
 	// Disk-alarm ratio, in (0,1]. Default 0.9. Env: TESTORAMA_DISK_CAP.
 	DiskCap *float64 `toml:"disk_cap"`
+	// The bound on concurrent storage WRITES per process, at the wire
+	// (every S3 PUT, POST and DELETE takes a slot before it is sent). A
+	// write that finds no slot within inflight_wait answers busy and the
+	// ingest answers 429 storage-slow. Default 8. Env:
+	// TESTORAMA_STORAGE_MAX_INFLIGHT. 0 = no bound. A non-negative
+	// integer.
+	MaxInflight *int `toml:"max_inflight"`
+	// How long a write waits for a slot before it answers busy. Go
+	// duration string; default 2s; minimum 100ms. Env:
+	// TESTORAMA_STORAGE_INFLIGHT_WAIT.
+	InflightWait *string `toml:"inflight_wait"`
+	// The S3 request latency (p95 over one minute, in milliseconds) above
+	// which the server logs one WARN per method per minute. Default 1000.
+	// Env: TESTORAMA_STORAGE_SLOW_P95_MS. 0 = the WARN off. A
+	// non-negative integer.
+	SlowP95MS *int `toml:"slow_p95_ms"`
 }
 
 type Ingest struct {
@@ -328,6 +344,13 @@ type Ingest struct {
 	// Per-key ingest rate cap per minute; 0 disables. Default 100. Env:
 	// TESTORAMA_RATE_INGEST.
 	RatePerMin *int `toml:"rate_per_min"`
+	// The budget of an accepted batch's life: the ingest runs detached
+	// from the client's request once the body is read, for at most this.
+	// A storage call that stalls past it ends the batch with 429
+	// storage-slow, never a 500. Go duration string; default 10m;
+	// minimum 1s and under heartbeat_timeout. Env:
+	// TESTORAMA_INGEST_BATCH_TIMEOUT.
+	BatchTimeout *string `toml:"batch_timeout"`
 }
 
 type Auth struct {
@@ -559,8 +582,8 @@ var KeySet = map[string][]string{
 	"server":        {"addr", "base_url", "api_version", "roles", "config_dir", "sse_poll_interval", "event_window", "rate_read_per_min", "public_attachments", "user_content_domain", "migrate_on_boot", "trusted_proxies"},
 	"server.tls":    {"cert_file", "key_file", "redirect_http"},
 	"db":            {"url"},
-	"storage":       {"url", "disk_cap"},
-	"ingest":        {"auto_create_projects", "heartbeat_timeout", "rate_per_min"},
+	"storage":       {"url", "disk_cap", "max_inflight", "inflight_wait", "slow_p95_ms"},
+	"ingest":        {"auto_create_projects", "heartbeat_timeout", "rate_per_min", "batch_timeout"},
 	"auth":          {"mode", "anonymous_read", "insecure_bind", "oidc_issuer_url", "oidc_client_id", "oidc_scopes", "oidc_allow_missing_email_verified", "oidc_auto_create_users", "oidc_roles_claim", "oidc_org_role_map", "oidc_default_role", "oidc_require_claim", "oidc_takeover_existing", "mcp_oidc_issuer_url", "mcp_oidc_audience", "mcp_oidc_client_id"},
 	"observability": {"otel_endpoint", "metrics_max_series"},
 	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
@@ -767,10 +790,32 @@ func validateConfigFile(path string, raw []byte, root *Root, md toml.MetaData) e
 				return fmt.Errorf("config: %s: storage.disk_cap must be in (0,1], got %g", path, *st.DiskCap)
 			}
 		}
+		// max_inflight and slow_p95_ms are the storage knobs where 0 is a
+		// legal, meaningful value (no bound; the WARN off); the minimum of
+		// inflight_wait is the merged view's law (applyEnv), the shape is
+		// the file's.
+		if st.MaxInflight != nil && *st.MaxInflight < 0 {
+			return fmt.Errorf("config: %s: storage.max_inflight must be a non-negative integer (0 = no bound), got %d", path, *st.MaxInflight)
+		}
+		if st.SlowP95MS != nil && *st.SlowP95MS < 0 {
+			return fmt.Errorf("config: %s: storage.slow_p95_ms must be a non-negative integer (0 = the WARN off), got %d", path, *st.SlowP95MS)
+		}
+		if st.InflightWait != nil {
+			if err := dur("storage", "inflight_wait", *st.InflightWait); err != nil {
+				return err
+			}
+		}
 	}
-	if i := root.Ingest; i != nil && i.HeartbeatTimeout != nil {
-		if err := dur("ingest", "heartbeat_timeout", *i.HeartbeatTimeout); err != nil {
-			return err
+	if i := root.Ingest; i != nil {
+		if i.HeartbeatTimeout != nil {
+			if err := dur("ingest", "heartbeat_timeout", *i.HeartbeatTimeout); err != nil {
+				return err
+			}
+		}
+		if i.BatchTimeout != nil {
+			if err := dur("ingest", "batch_timeout", *i.BatchTimeout); err != nil {
+				return err
+			}
 		}
 	}
 	if a := root.Auth; a != nil {

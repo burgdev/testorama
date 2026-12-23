@@ -31668,7 +31668,7 @@
         ]
       },
       "post": {
-        "description": "Post one or many result JSONs to a live testRun (per-result lane)",
+        "description": "Post one or many result JSONs to a live testRun (per-result lane). A slow or saturated object storage answers 429 storage-slow + Retry-After (never a 500): at the admission before anything is written (re-send the same batch after the header), or mid-batch at the gate or past the budget (the message says whether the results were indexed); an accepted batch outlives this request (the client's timeout or cancellation cancels nothing: re-send converges, every file answers noop A server shutdown cancels an in-flight batch and answers 503 shutting-down + Retry-After (safe to re-send the same batch once the server answers).)",
         "parameters": [
           {
             "in": "path",
@@ -32548,7 +32548,7 @@
     },
     "/api/v1/projects/{project}/testruns/{testRun}/uploads": {
       "post": {
-        "description": "Upload results/attachments to an explicit live testRun (zip | multipart | JSON)",
+        "description": "Upload results/attachments to an explicit live testRun (zip | multipart | JSON). A slow or saturated object storage answers 429 storage-slow + Retry-After (never a 500): at the admission before anything is written (re-send the same batch after the header), or mid-batch at the gate or past the budget (the message says whether the results were indexed); an accepted batch outlives this request (the client's timeout or cancellation cancels nothing: re-send converges, every file answers noop A server shutdown cancels an in-flight batch and answers 503 shutting-down + Retry-After (safe to re-send the same batch once the server answers).)",
         "parameters": [
           {
             "in": "path",
@@ -33461,7 +33461,7 @@
     },
     "/api/v1/projects/{project}/uploads": {
       "post": {
-        "description": "Batch upload: auto-resolve the testRun by ref, auto-finish unless ?live=1 (a warm upload lease suppresses the auto-finish — the uploader finishes explicitly). On a first-sight project the space resolves: explicit (X-Space / ?space= / form field) \u003e the pushing identity's single space \u003e ungrouped; an identity with multiple spaces and no choice gets a 400 naming them",
+        "description": "Batch upload: auto-resolve the testRun by ref, auto-finish unless ?live=1 (a warm upload lease suppresses the auto-finish — the uploader finishes explicitly). On a first-sight project the space resolves: explicit (X-Space / ?space= / form field) \u003e the pushing identity's single space \u003e ungrouped; an identity with multiple spaces and no choice gets a 400 naming them. A slow or saturated object storage answers 429 storage-slow + Retry-After (never a 500): at the admission before anything is written (re-send the same batch after the header), or mid-batch at the gate or past the budget (the message says whether the results were indexed); an accepted batch outlives this request (the client's timeout or cancellation cancels nothing: re-send converges, every file answers noop A server shutdown cancels an in-flight batch and answers 503 shutting-down + Retry-After (safe to re-send the same batch once the server answers).)",
         "parameters": [
           {
             "in": "path",

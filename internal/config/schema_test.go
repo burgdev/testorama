@@ -190,6 +190,8 @@ var hintValidators = map[string]func(string) error{
 	},
 	"server.sse_poll_interval": validAdvertisedDuration,
 	"ingest.heartbeat_timeout": validAdvertisedDuration,
+	"ingest.batch_timeout":     validAdvertisedDuration,
+	"storage.inflight_wait":    validAdvertisedDuration,
 	"jobs.sweep_interval":      validAdvertisedDuration,
 	"jobs.export_job_ttl":      validAdvertisedDuration,
 	"imports.request_timeout":  validAdvertisedDuration,
@@ -408,9 +410,13 @@ func TestSchemaDefaultsMirrorDefaultConfig(t *testing.T) {
 		"db.url":                      c.DBURL,
 		"storage.url":                 c.StorageURL,
 		"storage.disk_cap":            c.DiskCapRatio,
+		"storage.max_inflight":        c.StorageMaxInflight,
+		"storage.inflight_wait":       c.StorageInflightWait,
+		"storage.slow_p95_ms":         c.StorageSlowP95MS,
 		"ingest.auto_create_projects": c.AutoCreateProjects,
 		"ingest.heartbeat_timeout":    c.HeartbeatTimeout,
 		"ingest.rate_per_min":         c.RateIngestPerMin,
+		"ingest.batch_timeout":        c.IngestBatchTimeout,
 		"auth.mode":                   c.AuthMode,
 		"auth.anonymous_read":         c.AnonymousRead,
 		"auth.insecure_bind":          c.InsecureBind,
@@ -526,7 +532,7 @@ func TestExportTOMLSchemaDirective(t *testing.T) {
 // float + latest (alpha policy) — the directive URL pins the major
 // float and the embedded schema_version matches SchemaVersion().
 func TestSchemaVersionNaming(t *testing.T) {
-	if got, want := SchemaVersion(), "1.8.0"; got != want {
+	if got, want := SchemaVersion(), "1.9.0"; got != want {
 		t.Fatalf("SchemaVersion() = %q, want %q (bump with intent — see schema.go)", got, want)
 	}
 	doc, err := FileSchema()

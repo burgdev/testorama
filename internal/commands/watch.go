@@ -39,6 +39,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"os"
@@ -73,7 +74,7 @@ func Watch(args []string) error {
 	format := fs.String("format", "text", "progress output: text | json (machine-readable, one object per line)")
 	debounce := fs.Duration("debounce", 500*time.Millisecond, "quiet window before a batch flushes")
 	settle := fs.Duration("settle", 300*time.Millisecond, "per-file stability window (half-written tolerance)")
-	batchFiles := fs.Int("batch-files", 50, "max files per upload batch")
+	batchFiles := fs.Int("batch-files", 500, "max files per upload batch — the CEILING of the adaptive live size (starts at 50, doubles while the server answers fast, halves on a 429 storage-slow)")
 	batchWait := fs.Duration("batch-wait", 2*time.Second, "max age of the oldest pending file before a flush")
 	heartbeat := fs.Duration("heartbeat", 60*time.Second, "heartbeat interval while watching")
 	poll := fs.Duration("poll", 2*time.Second, "polling fallback interval (network mounts)")
@@ -183,7 +184,7 @@ func Watch(args []string) error {
 	a := &agent{
 		cl: cl, project: proj, ref: resolvedRef, root: root,
 		title: FirstNonEmpty(resolvedTitle, resolvedRef), once: *once, pg: pg,
-		debounce: *debounce, settle: *settle, batchFiles: *batchFiles,
+		debounce: *debounce, settle: *settle, batchFiles: *batchFiles, liveSize: initialLiveSize(*batchFiles),
 		batchWait: *batchWait, heartbeat: *heartbeat, poll: *poll,
 		tusThreshold: tusLimit, space: strings.TrimSpace(*space),
 		uploaded: map[string]string{}, last: map[string]fileSig{},
@@ -223,19 +224,23 @@ func cliTTY(f *os.File) bool {
 // attempts; anything else returns immediately.
 // retry retries fn with exponential backoff (base delay doubling, capped at
 // 30 s — spec 02 agent protocol). Only retryable failures (network errors,
-// 5xx, 409, 429) consume attempts; anything else returns immediately.
+// 5xx, 409, 429) consume attempts; anything else returns immediately. The
+// wait between attempts is the backoff spread with jitter and raised to the
+// answer's Retry-After (add-storage-backpressure, design section 5):
+// retryWait.
 func Retry(ctx context.Context, attempts int, baseDelay time.Duration, fn func() error) error {
 	var err error
 	delay := baseDelay
 	for attempt := 0; attempt < attempts; attempt++ {
 		if attempt > 0 {
+			wait := retryWait(delay, retryAfterOf(err))
 			// -vv (add-cli-verbosity): retry decisions are debug-class — a
 			// silent backoff is invisible in CI exactly when it matters.
-			Debugf("retry attempt %d/%d in %s: %v", attempt+1, attempts, delay, err)
+			Debugf("retry attempt %d/%d in %s: %v", attempt+1, attempts, wait, err)
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			case <-time.After(delay):
+			case <-time.After(wait):
 			}
 			delay *= 2
 			if delay > 30*time.Second {
@@ -249,6 +254,12 @@ func Retry(ctx context.Context, attempts int, baseDelay time.Duration, fn func()
 		if errors.As(err, &ae) && !ae.Retryable() {
 			return err
 		}
+		if errors.Is(err, errStorageSlow) {
+			// A 429 storage-slow is the caller's to handle (the live agent's
+			// throttle path: the files return to the pending head under a
+			// smaller size) — the body is never re-sent by this loop.
+			return err
+		}
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}
@@ -256,6 +267,56 @@ func Retry(ctx context.Context, attempts int, baseDelay time.Duration, fn func()
 	return err
 }
 
+// retryCap is the shared Retry's longest wait (the import lane's
+// retryAfterCap, 30 s).
+const retryCap = 30 * time.Second
+
+// retryWait is the shared Retry's wait before the next attempt: the backoff
+// spread with jitter, `backoff x (1 + U[0, 0.5])` — a fleet of agents that
+// failed together does not retry together — raised to the answer's
+// Retry-After when that is larger, and capped at retryCap.
+func retryWait(backoff, retryAfter time.Duration) time.Duration {
+	wait := backoff + time.Duration(rand.Float64()*float64(backoff)/2) //nolint:gosec // G404: the retry's jitter spreads a fleet's retries in time; it is no secret and needs no entropy
+	if retryAfter > wait {
+		wait = retryAfter
+	}
+	if wait > retryCap {
+		wait = retryCap
+	}
+	return wait
+}
+
+// retryAfterOf reads an answer's Retry-After (0 when it carries none).
+func retryAfterOf(err error) time.Duration {
+	var ae *apiError
+	if errors.As(err, &ae) && ae.RetryAfterSeconds > 0 {
+		return time.Duration(ae.RetryAfterSeconds) * time.Second
+	}
+	return 0
+}
+
+// The adaptive live size's laws (design section 5).
+const (
+	liveSizeStart = 50
+	liveSizeFloor = 10
+	fastAnswer    = 2 * time.Second // a batch answered 2xx within this is fast
+	throttleFloor = time.Second     // a 429's wait is at least this
+)
+
+// errStorageSlow marks a batch the server refused with 429 storage-slow: the
+// body was NOT re-sent — the files returned to the pending head and the
+// agent waits the Retry-After (never a journal entry: the retry converges).
+var errStorageSlow = errors.New("the server's storage is slow; the batch returns to the pending head")
+
+// initialLiveSize is the size a run starts at under its ceiling.
+func initialLiveSize(ceiling int) int {
+	if ceiling < liveSizeStart {
+		return ceiling
+	}
+	return liveSizeStart
+}
+
+// fileSig is a file's observed signature.
 type fileSig struct {
 	size int64
 	mod  int64 // unix ms
@@ -272,10 +333,23 @@ type agent struct {
 	pg         *progress
 	debounce   time.Duration
 	settle     time.Duration
-	batchFiles int
+	batchFiles int // the CEILING (--batch-files): the adaptive size's maximum
 	batchWait  time.Duration
 	heartbeat  time.Duration
 	poll       time.Duration
+
+	// THE ADAPTIVE LIVE SIZE (openspec add-storage-backpressure, design
+	// section 5): liveSize is the batch size in use — it starts at
+	// liveSizeStart (50) under the ceiling, doubles after two consecutive
+	// batches answered 2xx within fastAnswer each, and halves on a 429
+	// storage-slow to the floor liveSizeFloor. fast counts the consecutive
+	// fast answers (a slow 2xx resets it, never the size). throttledUntil is
+	// when the next flush may run after a 429 (now + max(Retry-After, 1s));
+	// slowSaid keeps the once-per-run stderr line once.
+	liveSize       int
+	fast           int
+	throttledUntil time.Time
+	slowSaid       bool
 
 	// tus routing (openspec add-tus-uploads): files above tusThreshold
 	// upload resumably one-by-one; 0 = never. tusLane is bound in prepare
@@ -484,9 +558,7 @@ func (a *agent) loop(ctx context.Context) error {
 			// non-empty journal and no new results must still replay it —
 			// gating the drain on a flush would starve the journal until
 			// new work arrives.
-			quiet := time.Since(a.lastChange) >= a.debounce
-			oldestAged := len(a.pending) > 0 && time.Since(a.changed[a.pending[0]]) >= a.batchWait
-			if len(a.pending) > 0 && (quiet || oldestAged || len(a.pending) >= a.batchFiles) {
+			if a.flushDue(time.Now()) {
 				_, _ = a.flushBatch(ctx)
 			}
 			a.drainJournal(ctx)
@@ -551,8 +623,12 @@ func (a *agent) drainAll(ctx context.Context) error {
 	for (len(a.pending) > 0 || len(a.journal.entries) > 0) && time.Now().Before(deadline) {
 		before := len(a.pending) + len(a.journal.entries)
 		a.scan()
-		if _, err := a.flushBatch(ctx); err != nil && ctx.Err() != nil {
+		_, err := a.flushBatch(ctx)
+		if err != nil && ctx.Err() != nil {
 			break
+		}
+		if errors.Is(err, errStorageSlow) {
+			a.waitThrottle(ctx) // a throttle is no failure: wait the Retry-After, then retry
 		}
 		a.drainJournal(ctx)
 		if len(a.pending)+len(a.journal.entries) >= before {
@@ -637,8 +713,8 @@ func (a *agent) flushBatch(ctx context.Context) (*batchResult, error) {
 		return nil, nil
 	}
 	take := a.pending
-	if len(take) > a.batchFiles {
-		take = take[:a.batchFiles]
+	if len(take) > a.batchSize() {
+		take = take[:a.batchSize()]
 	}
 	// tus routing: partition by size (a.tus == nil ⇔ threshold 0 = never).
 	var small, big []string
@@ -681,6 +757,95 @@ func (a *agent) flushBatch(ctx context.Context) (*batchResult, error) {
 	return res, nil
 }
 
+// flushDue is the loop's flush condition: a pending file, the quiet window
+// reached or the oldest pending aged past batchWait or the live size queued,
+// and no 429 storage-slow wait standing (design section 5: the next flush
+// waits the Retry-After).
+func (a *agent) flushDue(now time.Time) bool {
+	if len(a.pending) == 0 || now.Before(a.throttledUntil) {
+		return false
+	}
+	quiet := now.Sub(a.lastChange) >= a.debounce
+	oldestAged := now.Sub(a.changed[a.pending[0]]) >= a.batchWait
+	return quiet || oldestAged || len(a.pending) >= a.batchSize()
+}
+
+// batchSize is the live size in use (the ceiling when the adaptive size is
+// off: a bare agent built without one).
+func (a *agent) batchSize() int {
+	if a.liveSize <= 0 {
+		return a.batchFiles
+	}
+	return a.liveSize
+}
+
+// growIfFast is the two-fast rule (design section 5): two consecutive
+// batches answered 2xx within fastAnswer each double the live size up to
+// the ceiling; a slow 2xx resets the count and never shrinks the size.
+func (a *agent) growIfFast(took time.Duration) {
+	if took > fastAnswer {
+		a.fast = 0
+		return
+	}
+	a.fast++
+	if a.fast >= 2 {
+		a.fast = 0
+		if size := a.batchSize() * 2; size < a.batchSize() || size > a.batchFiles {
+			a.liveSize = a.batchFiles
+		} else {
+			a.liveSize = size
+		}
+	}
+}
+
+// throttle is the 429 storage-slow path (design section 5): the files
+// return to the head of the pending queue, the live size halves to the
+// floor, the next flush waits max(Retry-After, 1s), the stderr line prints
+// once per run and the json lane gains its `throttled` event.
+func (a *agent) throttle(zipped []string, ae *apiError) {
+	a.pending = append(append([]string(nil), zipped...), a.pending...)
+	for _, rel := range zipped {
+		a.pendingSet[rel] = true
+	}
+	a.fast = 0
+	if size := a.batchSize() / 2; size > liveSizeFloor {
+		a.liveSize = size
+	} else {
+		a.liveSize = liveSizeFloor
+	}
+	wait := time.Duration(ae.RetryAfterSeconds) * time.Second
+	if wait < throttleFloor {
+		wait = throttleFloor
+	}
+	a.throttledUntil = time.Now().Add(wait)
+	if !a.slowSaid {
+		a.slowSaid = true
+		mode := "watch"
+		if a.embedded {
+			mode = "run"
+		}
+		// Through the lane that owns the terminal's row (progress.note):
+		// under the engaged footer the line takes the footer row and prints
+		// again at the settle, never a row the wrapped command is writing
+		// (openspec fix-run-wrapper-terminal-and-status; the terminal read's
+		// F2) — a bare write at the live cursor glued onto the command's
+		// partial row.
+		a.pg.note(fmt.Sprintf("testorama %s: the storage is slow; waiting %ds and sending smaller batches", mode, int(wait/time.Second)))
+	}
+	a.pg.event("throttled", "retryAfter", int(wait/time.Second), "batchFiles", a.batchSize())
+}
+
+// waitThrottle waits out the current throttle (bounded by ctx): the drains
+// honour the Retry-After the loop's gate honours.
+func (a *agent) waitThrottle(ctx context.Context) {
+	if wait := time.Until(a.throttledUntil); wait > 0 {
+		select {
+		case <-ctx.Done():
+		case <-time.After(wait):
+		}
+	}
+}
+
 // postBatch zips files and POSTs them as one batch (the small-file lane).
 // On failure the files move to the offline journal and are retried by
 // drainJournal. Returns the batch ack when the upload landed.
@@ -692,11 +857,28 @@ func (a *agent) postBatch(ctx context.Context, files []string) (*batchResult, er
 	if len(zipped) == 0 {
 		return nil, nil // everything vanished; nothing to send
 	}
+	start := time.Now()
+	var throttled *apiError
 	var res batchResult
 	rerr := Retry(ctx, 6, 500*time.Millisecond, func() error {
-		return a.cl.CallBytes(ctx, "POST", a.testRunPath("/uploads"),
+		throttled = nil // the LAST attempt's verdict alone decides below
+		err := a.cl.CallBytes(ctx, "POST", a.testRunPath("/uploads"),
 			"application/zip", data, &res, nil)
+		var ae *apiError
+		if errors.As(err, &ae) && ae.Status == http.StatusTooManyRequests && ae.Code == "storage-slow" {
+			// The server's storage is slow (add-storage-backpressure, design
+			// section 5): the body is NOT re-sent here — errStorageSlow stops
+			// the shared Retry and the throttle path below returns the files
+			// to the pending head under a smaller size.
+			throttled = ae
+			return errStorageSlow
+		}
+		return err
 	})
+	if throttled != nil {
+		a.throttle(zipped, throttled)
+		return nil, errStorageSlow
+	}
 	if rerr != nil {
 		a.pg.event("queue", "files", len(zipped), "reason", rerr.Error())
 		a.journal.add(zipped)
@@ -705,6 +887,7 @@ func (a *agent) postBatch(ctx context.Context, files []string) (*batchResult, er
 		}
 		return nil, rerr
 	}
+	a.growIfFast(time.Since(start))
 	for _, rel := range zipped {
 		a.uploaded[rel] = sigKey(a.last[rel])
 	}
@@ -766,8 +949,12 @@ func (a *agent) flushTUS(ctx context.Context, rel string, inFlight map[string]bo
 func (a *agent) flushAll(ctx context.Context) error {
 	for len(a.pending) > 0 {
 		before := len(a.pending) + len(a.journal.entries)
-		if _, err := a.flushBatch(ctx); err != nil && ctx.Err() == nil {
+		_, err := a.flushBatch(ctx)
+		if err != nil && ctx.Err() == nil && !errors.Is(err, errStorageSlow) {
 			return err
+		}
+		if errors.Is(err, errStorageSlow) {
+			a.waitThrottle(ctx)
 		}
 		a.drainJournal(ctx)
 		if len(a.pending)+len(a.journal.entries) >= before && len(a.pending) > 0 {
@@ -1097,6 +1284,12 @@ func eventClass(name string) (cli.Level, bool) {
 		return cli.LevelError, false
 	case "batch", "tus.done", "heartbeat":
 		return cli.LevelVerbose, false
+	case "throttled":
+		// The storage-slow 429's fact rides the json lane (add-storage-
+		// backpressure, cli); in text mode the agent's own sentence is the
+		// narration (progress.note, once per run) — an info-class event line
+		// would take the footer row over that sentence in the same instant.
+		return cli.LevelVerbose, false
 	case "queue": // a batch FAILED and was journaled — a warning, not chatter
 		return cli.LevelWarn, false
 	case "tus":
@@ -1154,6 +1347,27 @@ func (p *progress) event(name string, kv ...any) {
 		return
 	}
 	fmt.Fprintln(p.textw(), b.String())
+}
+
+// note prints one line of the agent's OWN narration — a sentence, not an
+// event with key/value pairs — through whatever owns the terminal's row:
+// the status lane (runstatus.go's emit: on a terminal with the footer
+// armed the line takes the footer row until the next frame and prints
+// again as an ordinary line at the settle; under silence it is held; off a
+// terminal it prints at once), the bar's Note (watch's and upload's own
+// row, lifted for the line), else the text lane. Nothing of testo lands
+// in a row the wrapped command is writing (openspec
+// fix-run-wrapper-terminal-and-status). At every level, like a warning.
+func (p *progress) note(line string) {
+	if p.status != nil {
+		p.status.emit(line)
+		return
+	}
+	if p.bar != nil {
+		p.bar.Note("%s", line)
+		return
+	}
+	fmt.Fprintln(p.textw(), line)
 }
 
 // --- the bar lane's feeds (add-upload-progress; all nil-safe) --------

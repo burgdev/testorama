@@ -44,7 +44,7 @@ import (
 // under the alpha two-file policy).
 const (
 	SchemaMajor = 1
-	SchemaMinor = 8
+	SchemaMinor = 9
 	SchemaPatch = 0
 )
 
@@ -298,8 +298,19 @@ var schemaHints = map[string]func(map[string]any){
 	},
 	"server.sse_poll_interval": durationHint,
 	"ingest.heartbeat_timeout": durationHint,
-	"jobs.sweep_interval":      durationHint,
-	"jobs.export_job_ttl":      durationHint,
+	"ingest.batch_timeout":     durationHint,
+	"storage.inflight_wait":    durationHint,
+	"storage.max_inflight": func(m map[string]any) {
+		// 0 is a legal, meaningful value here (no bound) — unlike the
+		// strictly-positive limits.* caps.
+		m["minimum"] = 0
+	},
+	"storage.slow_p95_ms": func(m map[string]any) {
+		// 0 is a legal, meaningful value here (the WARN off).
+		m["minimum"] = 0
+	},
+	"jobs.sweep_interval": durationHint,
+	"jobs.export_job_ttl": durationHint,
 	"storage.disk_cap": func(m map[string]any) {
 		m["exclusiveMinimum"] = 0
 		m["maximum"] = 1
@@ -354,9 +365,13 @@ var schemaDefaults = map[string]any{
 	"db.url":                                 fileDefaults.DBURL,
 	"storage.url":                            fileDefaults.StorageURL,
 	"storage.disk_cap":                       fileDefaults.DiskCapRatio,
+	"storage.max_inflight":                   fileDefaults.StorageMaxInflight,
+	"storage.inflight_wait":                  durDefault(fileDefaults.StorageInflightWait),
+	"storage.slow_p95_ms":                    fileDefaults.StorageSlowP95MS,
 	"ingest.auto_create_projects":            fileDefaults.AutoCreateProjects,
 	"ingest.heartbeat_timeout":               durDefault(fileDefaults.HeartbeatTimeout),
 	"ingest.rate_per_min":                    fileDefaults.RateIngestPerMin,
+	"ingest.batch_timeout":                   durDefault(fileDefaults.IngestBatchTimeout),
 	"auth.mode":                              fileDefaults.AuthMode,
 	"auth.anonymous_read":                    fileDefaults.AnonymousRead,
 	"auth.insecure_bind":                     fileDefaults.InsecureBind,

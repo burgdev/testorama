@@ -363,11 +363,15 @@ func ExportTOML(c *Config) []byte {
 	line("[storage]")
 	line("url = %s", tomlQuote(RedactURL(c.StorageURL)))
 	line("disk_cap = %s", strconv.FormatFloat(c.DiskCapRatio, 'f', -1, 64))
+	line("max_inflight = %d", c.StorageMaxInflight)
+	line("inflight_wait = %s", tomlQuote(c.StorageInflightWait.String()))
+	line("slow_p95_ms = %d", c.StorageSlowP95MS)
 	line("")
 	line("[ingest]")
 	line("auto_create_projects = %t", c.AutoCreateProjects)
 	line("heartbeat_timeout = %s", tomlQuote(c.HeartbeatTimeout.String()))
 	line("rate_per_min = %d", c.RateIngestPerMin)
+	line("batch_timeout = %s", tomlQuote(c.IngestBatchTimeout.String()))
 	line("")
 	line("[auth]")
 	line("mode = %s", tomlQuote(c.AuthMode))
@@ -465,12 +469,19 @@ func ExportJSON(c *Config) []byte {
 			"trusted_proxies":    c.TrustedProxies,
 			"tls":                tlsJSON(c),
 		},
-		"db":      map[string]any{"url": RedactURL(c.DBURL)},
-		"storage": map[string]any{"url": RedactURL(c.StorageURL), "disk_cap": c.DiskCapRatio},
+		"db": map[string]any{"url": RedactURL(c.DBURL)},
+		"storage": map[string]any{
+			"url":           RedactURL(c.StorageURL),
+			"disk_cap":      c.DiskCapRatio,
+			"max_inflight":  c.StorageMaxInflight,
+			"inflight_wait": c.StorageInflightWait.String(),
+			"slow_p95_ms":   c.StorageSlowP95MS,
+		},
 		"ingest": map[string]any{
 			"auto_create_projects": c.AutoCreateProjects,
 			"heartbeat_timeout":    c.HeartbeatTimeout.String(),
 			"rate_per_min":         c.RateIngestPerMin,
+			"batch_timeout":        c.IngestBatchTimeout.String(),
 		},
 		"auth": map[string]any{"mode": c.AuthMode, "anonymous_read": c.AnonymousRead, "insecure_bind": c.InsecureBind,
 			"oidc": oidcJSON(c), "mcp_oidc": mcpOIDCJSON(c)},
@@ -516,6 +527,9 @@ func ExportEnv(c *Config) []byte {
 		{"TESTORAMA_DB", RedactURL(c.DBURL)},
 		{"TESTORAMA_STORAGE", RedactURL(c.StorageURL)},
 		{"TESTORAMA_DISK_CAP", strconv.FormatFloat(c.DiskCapRatio, 'f', -1, 64)},
+		{"TESTORAMA_STORAGE_MAX_INFLIGHT", strconv.Itoa(c.StorageMaxInflight)},
+		{"TESTORAMA_STORAGE_INFLIGHT_WAIT", c.StorageInflightWait.String()},
+		{"TESTORAMA_STORAGE_SLOW_P95_MS", strconv.Itoa(c.StorageSlowP95MS)},
 		{"TESTORAMA_AUTH", c.AuthMode},
 		{"TESTORAMA_OIDC_ISSUER_URL", c.OIDCIssuerURL},
 		{"TESTORAMA_OIDC_CLIENT_ID", c.OIDCClientID},
@@ -529,6 +543,7 @@ func ExportEnv(c *Config) []byte {
 		{"TESTORAMA_OIDC_TAKEOVER_EXISTING", strconv.FormatBool(c.OIDCTakeoverExisting)},
 		{"TESTORAMA_AUTO_CREATE_PROJECTS", strconv.FormatBool(c.AutoCreateProjects)},
 		{"TESTORAMA_HEARTBEAT_TIMEOUT", c.HeartbeatTimeout.String()},
+		{"TESTORAMA_INGEST_BATCH_TIMEOUT", c.IngestBatchTimeout.String()},
 		{"TESTORAMA_SWEEP_INTERVAL", c.SweepInterval.String()},
 		{"TESTORAMA_SSE_POLL", c.SSEPollInterval.String()},
 		{"TESTORAMA_EVENT_WINDOW", strconv.Itoa(c.EventWindow)},

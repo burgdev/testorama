@@ -106,6 +106,10 @@ type APIError struct {
 	// uploads): a chunking client re-plans under it without parsing
 	// prose. 0 = absent.
 	BatchCap int `json:"-"`
+	// RetryAfterSeconds carries the server's Retry-After header off a 429
+	// or 503 answer (add-storage-backpressure): the seconds the CLI's shared
+	// Retry waits at least before its next attempt. 0 = absent.
+	RetryAfterSeconds int `json:"-"`
 }
 
 func (e *APIError) Error() string {
@@ -250,6 +254,14 @@ func (c *Client) CallRawStatus(ctx context.Context, method, path, contentType st
 		if v := resp.Header.Get("X-Max-Batch-Files"); v != "" {
 			if n, err := strconv.Atoi(v); err == nil {
 				ae.BatchCap = n
+			}
+		}
+		// The retry hint (add-storage-backpressure): the server stamps
+		// Retry-After on its 429 storage-slow and 503 storage-busy answers —
+		// the shared Retry raises its wait to it.
+		if v := resp.Header.Get("Retry-After"); v != "" {
+			if n, err := strconv.Atoi(v); err == nil && n > 0 {
+				ae.RetryAfterSeconds = n
 			}
 		}
 		return resp.StatusCode, nil, ae

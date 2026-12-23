@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,7 +46,7 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 		if !s.checkBatchCap(w, files) {
 			return
 		}
-		res, err := s.svc.IngestBatch(r.Context(), s.org(r), ingest.BatchRequest{
+		s.ingestDetached(w, r, ingest.BatchRequest{
 			Project:      project,
 			ExternalRef:  form.testRunRef,
 			Title:        form.title,
@@ -56,11 +57,6 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 			Space:        form.space,
 			PusherUserID: s.pusherUserID(r),
 		})
-		if err != nil {
-			s.writeErr(w, err)
-			return
-		}
-		s.writeJSON(w, http.StatusOK, res)
 	})(w, r)
 }
 
@@ -76,7 +72,7 @@ func (s *Server) handleTestRunUpload(w http.ResponseWriter, r *http.Request) {
 		if !s.checkBatchCap(w, files) {
 			return
 		}
-		res, err := s.svc.IngestBatch(r.Context(), s.org(r), ingest.BatchRequest{
+		s.ingestDetached(w, r, ingest.BatchRequest{
 			Project:      project,
 			TestRunID:    testRun,
 			Files:        files,
@@ -85,11 +81,6 @@ func (s *Server) handleTestRunUpload(w http.ResponseWriter, r *http.Request) {
 			Space:        spaceParam(r),
 			PusherUserID: s.pusherUserID(r),
 		})
-		if err != nil {
-			s.writeErr(w, err)
-			return
-		}
-		s.writeJSON(w, http.StatusOK, res)
 	})(w, r)
 }
 
@@ -107,7 +98,7 @@ func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 		if !s.checkBatchCap(w, files) {
 			return
 		}
-		res, err := s.svc.IngestBatch(r.Context(), s.org(r), ingest.BatchRequest{
+		s.ingestDetached(w, r, ingest.BatchRequest{
 			Project:      project,
 			TestRunID:    testRun,
 			Files:        files,
@@ -116,12 +107,70 @@ func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 			Space:        spaceParam(r),
 			PusherUserID: s.pusherUserID(r),
 		})
-		if err != nil {
-			s.writeErr(w, err)
+	})(w, r)
+}
+
+// ingestDetached runs one ACCEPTED batch on a context detached from the
+// request (openspec add-storage-backpressure, design section 3) and answers
+// a client that waits. The routes have read the body and checked the cap by
+// the time they call it: from here the batch lands whatever the client
+// does — its going away, timing out or cancelling cancels nothing (the
+// request's values are kept on context.WithoutCancel) — and the client's
+// retry converges (every file answers noop). The batch's life is bounded by
+// [ingest] batch_timeout (its expiry the budget 429) and tied to the
+// server's lifecycle: Close cancels it and waits for it (ingestWG). The
+// handler selects the batch's answer, or the client's departure, and
+// writes nothing to a client that left. Two Info lines per batch: the
+// acceptance (project, files, ref) and the finish (outcome, batch id,
+// testrun), the latter saying when the client was already gone.
+func (s *Server) ingestDetached(w http.ResponseWriter, r *http.Request, req ingest.BatchRequest) {
+	org := s.org(r)
+	s.log.Info("ingest: batch accepted",
+		"project", req.Project, "files", len(req.Files), "ref", req.ExternalRef, "method", r.Method, "path", r.URL.Path)
+	// The batch owns its context: the cancel and the lifecycle hook live as
+	// long as the batch does (the goroutine below releases both), never as
+	// long as the handler — a handler returning because its client left
+	// must cancel nothing.
+	ictx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), s.ingestBudget)
+	stop := context.AfterFunc(s.baseCtx, cancel) //nolint:contextcheck // the server's own lifecycle ends the batch BY DESIGN (add-storage-backpressure, design section 3): the request's context is detached on purpose
+
+	type answer struct {
+		res  *ingest.BatchResult
+		aerr *ingest.APIError
+	}
+	ch := make(chan answer, 1)
+	// The end-of-batch lines go through one arbiter (ingest_farewell.go): the
+	// handler's "continues" and the goroutine's "finished" (or "finished
+	// without its client") are decided AND printed under one mutex, so no
+	// interleaving prints a continuation after an end.
+	farewell := &batchFarewell{}
+	s.ingestWG.Add(1)
+	go func() {
+		defer s.ingestWG.Done()
+		defer stop()
+		defer cancel()
+		res, aerr := s.svc.IngestBatch(ictx, org, req)
+		ch <- answer{res, aerr}
+		outcome, batchID, testRun := "committed", "", ""
+		if aerr != nil {
+			outcome, batchID = aerr.Code, aerr.BatchID
+		}
+		if res != nil {
+			batchID, testRun = res.BatchID, res.TestRunID
+		}
+		farewell.finish(s.log, "outcome", outcome, "batchId", batchID, "testRun", testRun)
+	}()
+
+	select {
+	case a := <-ch:
+		if a.aerr != nil {
+			s.writeErr(w, a.aerr)
 			return
 		}
-		s.writeJSON(w, http.StatusOK, res)
-	})(w, r)
+		s.writeJSON(w, http.StatusOK, a.res)
+	case <-r.Context().Done():
+		farewell.depart(s.log, "project", req.Project, "files", len(req.Files), "ref", req.ExternalRef)
+	}
 }
 
 // handleLandedHashes is the resume seam's probe route (add-chunked-uploads

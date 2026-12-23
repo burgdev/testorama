@@ -73,6 +73,30 @@ heartbeats, an offline journal that survives outages; re-running it
 drains the journal). `testo upload` ships a finished directory as one
 streaming batch (`--report-url` adds an external report link).
 
+### Slow storage
+
+`--batch-files` (default `500`) is the **ceiling** of an adaptive live
+batch size: `testo run` and `testo watch` start at 50 files, double
+after two consecutive batches the server answered within two seconds,
+and never exceed the ceiling. When the server answers `429 storage-slow`
+(the object storage is slow or saturated) the agent does not re-send
+the batch: the files return to the head of the queue, the size halves
+(down to 10), the next flush waits the server's `Retry-After`, and the
+run prints **one** line, `testorama run: the storage is slow; waiting
+2s and sending smaller batches` — on a terminal with the upload footer
+engaged the line takes the footer row while the wrapped command runs and
+prints again once it exits, so it never lands in a row the command is
+writing (`--format json` gains a `throttled` event carrying `retryAfter`
+and the new `batchFiles`; in text mode that event prints at `-v`). Other retryable
+answers (a `503 storage-busy`, a network error) re-send the same body
+after a jittered backoff raised to the `Retry-After`. `--timeout`
+(default 60 s) is unchanged: an accepted batch finishes on the server
+even when its request is abandoned, and the re-send converges (every
+file answers `noop`). At a low arrival rate the lever for bigger batches
+is `--batch-wait` (default 2 s, the oldest pending file's max age) and
+`--debounce` (default 500 ms), not the ceiling. See
+[Slow storage](../self-hosting/database-storage.md#slow-storage).
+
 ## Upload progress on a terminal
 
 `watch` and `upload` render a progress bar when they talk to a

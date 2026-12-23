@@ -24,6 +24,7 @@ questions.
 | `413 body-too-large` / `file-too-large` / `too-many-parts` / `zip-bomb` | The upload caps: `TESTORAMA_MAX_BODY`, `MAX_FILE`, `MAX_PARTS`, `ZIP_FACTOR`. Big video/trace attachments are the usual reason to raise the first two. |
 | `404 project-not-found` on upload | `TESTORAMA_AUTO_CREATE_PROJECTS=false` is on: create the project explicitly (admin API or the UI's New project). |
 | `409 testrun-closed` | The run is closed; late batches are rejected and quarantined. Send results as a new test run (new external ref). |
+| Uploads answer `429 storage-slow` (+ `Retry-After`) | The object storage is slow or saturated: the batch was refused before anything was written (mid-batch, with a message saying whether the results were indexed) — never a `500`. The CLI waits the `Retry-After` and sends smaller batches; any other uploader re-sends the same batch after the header (ingest is idempotent). Raise `[storage] max_inflight` / `inflight_wait` for a store that can take more, or fix the store; watch `testorama_storage_backpressure_total{stage}` and `testorama_storage_s3_request_duration_seconds`. See [Slow storage](database-storage.md#slow-storage). |
 | Files show `quarantined` in the batch receipt | Read the `detail`: unparsable files are parked under the run's `quarantine/` prefix, never silently dropped. See [Monitoring](monitoring.md). |
 | A CI fleet shares one IP and trips 429s | The pre-auth per-IP cap (600/min); raise `TESTORAMA_IP_RATE_PER_MIN` for local load. |
 

@@ -105,6 +105,14 @@ type Options struct {
 	// PackCeilingFn is the LIVE view of the ceiling, as MaxBatchFilesFn
 	// is of the cap: when set it wins over PackCeiling on every batch.
 	PackCeilingFn func() int64
+	// Admit is the storage write gate's admission (openspec
+	// add-storage-backpressure, design section 1): process reserves the
+	// batch's k slots BEFORE its transaction opens and holds them to the
+	// transaction's end, so the pack PUT inside it never waits at the gate
+	// and the writer is never parked on a slot. Wired by the server from
+	// storage.GateOf; nil (the fs backend, a bare constructor) admits
+	// every batch without a reservation. Its refusal is the admission 429.
+	Admit storage.AdmitFunc
 }
 
 // DefaultLeaseGrace mirrors the live manager's default heartbeat
@@ -164,6 +172,10 @@ type Service struct {
 	// Commit and drops them on rollback.
 	auditMu    sync.Mutex
 	auditQueue []func()
+
+	// slowWarn rate-limits the storage-slow Warn lines (once a minute per
+	// stage; add-storage-backpressure, backpressure.go).
+	slowWarn slowWarnState
 }
 
 // queueAudit appends one deferred audit action (runs post-commit).
@@ -340,6 +352,15 @@ type APIError struct {
 	BatchCap int `json:"-"`
 
 	retryTestRun bool // Postgres first-sighting race: reload testRun and redo once
+
+	// A storage-class answer's two wire-hidden facts (add-storage-backpressure,
+	// design section 3): the stage the backpressure counter counts
+	// (admission, gate, budget; empty on a shutdown's 503) and the batch
+	// OUTCOME the counters count, read off the transaction (never off the
+	// status): rejected at the admission, rolled_back inside it, committed
+	// from the attachment pass.
+	storageStage   string
+	storageOutcome string
 }
 
 func (e *APIError) Error() string { return e.Code + ": " + e.Message }
@@ -498,7 +519,12 @@ func apiErr(status int, code, msg, guidance string) *APIError {
 // EXCEPT the busy class (fix-b5-quick B5-04): SQLite lock contention is
 // a normal retryable state under write concurrency, not a server fault —
 // it maps to 503 + Retry-After (storage-busy) so ordinary sharded-CI
-// upload shapes never see a 500.
+// upload shapes never see a 500. And EXCEPT the storage's own verdicts
+// (add-storage-backpressure, design section 3): a write the gate refused
+// and a storage slow after its retries — or the batch budget running out —
+// are the 429 storage-slow, never a 500, counted where they met the batch
+// (inside the transaction, unless the caller knows better: the attachment
+// pass classifies its own, the transaction having landed).
 func (s *Service) internalErr(err error) *APIError {
 	if db.IsSQLiteBusy(err) {
 		s.log.Warn("ingest storage busy — surfacing 503", "err", err.Error())
@@ -508,6 +534,9 @@ func (s *Service) internalErr(err error) *APIError {
 			Guidance:          "safe to retry the same batch (ingest is idempotent)",
 			RetryAfterSeconds: busyRetryAfterSeconds,
 		}
+	}
+	if aerr, ok := s.storageSlow(err, insideTx, "", ""); ok {
+		return aerr
 	}
 	corr := ids.New()[:12]
 	s.log.Error("ingest internal error", "correlationId", corr, "err", err.Error())
@@ -640,6 +669,11 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 		org = model.DefaultOrgID
 	}
 	start := time.Now()
+	// THE TALLY (add-storage-backpressure, design section 4): the batch's
+	// context carries its write tally; the metered store adds every write op
+	// that lands to it, and the deferred block observes it under the
+	// attempt's outcome.
+	ctx, tally := storage.WithBatchTally(ctx)
 	ctx, span := obs.StartIngestBatch(ctx, req.Project, len(req.Files))
 	defer func() {
 		outcome := "ok"
@@ -660,17 +694,32 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 		// batches), and every attempt lands on batches_total with its
 		// honest outcome: committed (200 ack), rolled_back (5xx-class —
 		// the work never landed), rejected (4xx-class client error).
+		// A storage-slow 429 is read off the TRANSACTION, never off its
+		// status (add-storage-backpressure, design section 3): the answer
+		// carries the outcome of where it met the batch — rejected at the
+		// admission, rolled_back inside the write transaction, committed
+		// from the post-commit attachment pass.
 		batchOutcome := "committed"
 		if aerr != nil {
-			if aerr.Status >= 500 {
+			switch {
+			case aerr.storageOutcome != "":
+				batchOutcome = aerr.storageOutcome
+			case aerr.Status >= 500:
 				batchOutcome = "rolled_back"
-			} else {
+			default:
 				batchOutcome = "rejected"
 			}
 		}
 		s.opt.Metrics.IngestBatchOutcome(req.Project, batchOutcome)
 		if batchOutcome == "committed" {
 			s.opt.Metrics.IngestBatchDuration(req.Project, time.Since(start).Seconds())
+		}
+		// The writes of every attempt that reached the store stage count
+		// under its outcome: a rolled-back batch's objects are the churn an
+		// operator must see.
+		if tally.StoreReached() {
+			objects, bytes := tally.Snapshot()
+			s.opt.Metrics.IngestBatchWritten(req.Project, batchOutcome, objects, bytes)
 		}
 		s.opt.Metrics.IngestUpload(req.Project, outcome)
 	}()
@@ -728,7 +777,7 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 		return nil, virtualProjectRefusal(req.Project)
 	}
 	if err != nil {
-		return nil, s.internalErr(err)
+		return nil, s.internalErrCtx(ctx, req.Project, err)
 	}
 	if !exists {
 		if !s.opt.AutoCreateProjects && !req.AutoCreateProject {
@@ -753,6 +802,10 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 	if aerr != nil {
 		return nil, aerr
 	}
+	// THE STAMP (add-storage-backpressure, design section 4): the resolved
+	// testrun rides the batch's context, so the storage meter attributes the
+	// batch's ops to it (the p95 window names the run; never a label).
+	ctx = storage.WithTestRun(ctx, testRun.ID)
 	// Normative implicit batch finish: project-level uploads only.
 	autoFinish := !req.Live && req.TestRunID == ""
 
@@ -768,7 +821,7 @@ func (s *Service) IngestBatch(ctx context.Context, org string, req BatchRequest)
 		if exists, perr := s.projectExists(ctx, req.Project); errors.Is(perr, errVirtualProject) {
 			return nil, virtualProjectRefusal(req.Project)
 		} else if perr != nil {
-			return nil, s.internalErr(perr)
+			return nil, s.internalErrCtx(ctx, req.Project, perr)
 		} else {
 			projectNew = !exists
 		}
@@ -823,7 +876,7 @@ func (s *Service) resolveTestRun(ctx context.Context, org, projectID string, req
 				fmt.Sprintf("testRun %q does not exist", req.TestRunID), "")
 		}
 		if err != nil {
-			return testRunRow{}, false, s.internalErr(err)
+			return testRunRow{}, false, s.internalErrCtx(ctx, projectID, err)
 		}
 		if l.ProjectID != projectID {
 			return testRunRow{}, false, apiErr(404, "testrun-not-found",
@@ -859,7 +912,7 @@ func (s *Service) resolveTestRun(ctx context.Context, org, projectID string, req
 		}, true, nil
 	}
 	if err != nil {
-		return testRunRow{}, false, s.internalErr(err)
+		return testRunRow{}, false, s.internalErrCtx(ctx, projectID, err)
 	}
 	return l, false, nil
 }
@@ -1021,8 +1074,24 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	// hold p95) reads off testorama_ingest_writer_hold_seconds.
 	sctx, storeSpan := obs.StartIngestStage(pctx, "store")
 	batchID := ids.New()
+	// THE STORE STAGE (add-storage-backpressure, design section 4): from
+	// here the batch's writes count on the per-batch histograms, whatever
+	// the attempt's outcome.
+	if t := storage.BatchTallyFrom(sctx); t != nil {
+		t.EnterStore()
+	}
+	// THE ADMISSION (design section 1): the reservation at the storage's
+	// write gate comes BEFORE the transaction opens — the pack PUT inside
+	// it runs under the reservation and never waits at the gate, so the
+	// writer is never parked on a slot; a gate that cannot spare the batch's
+	// slots refuses it here, nothing written (the admission 429).
+	tctx, release, aerr := s.admit(sctx, p.projectID, p.testRun.ID)
+	if aerr != nil {
+		obs.EndErr(storeSpan, aerr)
+		return nil, aerr
+	}
 	writerHoldStart := time.Now()
-	commit, cerr := s.commitBatchRetryBusy(sctx, commitParams{
+	commit, cerr := s.commitBatchRetryBusy(tctx, commitParams{
 		org:       p.org,
 		projectID: p.projectID, projectNew: p.projectNew, mintSpace: p.mintSpace,
 		testRun: p.testRun, testRunNew: p.testRunNew, autoFinish: p.autoFinish,
@@ -1030,6 +1099,13 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 		source: p.req.Source, executorProps: p.executorProps, lease: p.req.Lease,
 		chain: chain, transformSkipped: transformSkipped,
 	})
+	// The reservation ends with the transaction, commit or rollback, and
+	// so does the stamped context: everything below runs on sctx, the
+	// batch's ordinary context — the attachment pass takes its slots as
+	// ordinary writes (its refusal is the gate 429 of a COMMITTED batch).
+	if release != nil {
+		release()
+	}
 	s.opt.Metrics.IngestWriterHoldSeconds(p.projectID, time.Since(writerHoldStart).Seconds())
 	// Quarantine events queue during the transaction (the standalone outbox
 	// write would deadlock on the single SQLite writer): emit them now,
@@ -1048,6 +1124,17 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 				"concurrent first sighting; the batch is retried", "")
 			race.retryTestRun = true
 			return nil, race
+		}
+		// A storage verdict inside the transaction (add-storage-backpressure):
+		// the gate or budget 429 of a batch that rolled back, named with its
+		// project and run in the Warn.
+		if aerr, ok := s.storageSlow(cerr, insideTx, p.projectID, p.testRun.ID); ok {
+			return nil, aerr
+		}
+		// The batch's own context ended under the error (a shutdown's
+		// cancellation, the budget's expiry): never an internal error.
+		if aerr := s.contextAnswer(ctx, insideTx, p.projectID, p.testRun.ID); aerr != nil {
+			return nil, aerr
 		}
 		return nil, s.internalErr(cerr)
 	}
@@ -1079,7 +1166,10 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	// and SQLITE_BUSY surfaced as a client-visible 500. The lane is
 	// idempotent (the ledger decides a blob write; the ref rows are ON
 	// CONFLICT DO NOTHING), so a restart converges; residual busy maps to
-	// 503 + Retry-After in internalErr.
+	// 503 + Retry-After in internalErr. A storage verdict here
+	// (add-storage-backpressure) is the gate or budget 429 of a batch
+	// whose transaction DID land: counted committed, its message saying
+	// the results were indexed and a re-send completes the attachments.
 	actx, attSpan := obs.StartIngestStage(sctx, "attachments")
 	var metricAtts []mh.Attachment
 	var attErr error
@@ -1093,6 +1183,12 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 		// idempotent re-run heals: the ledger decides the write, and the
 		// ref rows are ON CONFLICT DO NOTHING).
 		obs.EndErr(attSpan, attErr)
+		if aerr, ok := s.storageSlow(attErr, afterTx, p.projectID, p.testRun.ID); ok {
+			return nil, aerr
+		}
+		if aerr := s.contextAnswer(ctx, afterTx, p.projectID, p.testRun.ID); aerr != nil {
+			return nil, aerr
+		}
 		return nil, s.internalErr(attErr)
 	}
 	obs.EndOK(attSpan)
@@ -1149,6 +1245,9 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	// --- 6. Response view (fresh counters from the commit).
 	view, verr := s.loadTestRunView(ctx, p.testRun.ID)
 	if verr != nil {
+		if aerr := s.contextAnswer(ctx, afterTx, p.projectID, p.testRun.ID); aerr != nil {
+			return nil, aerr
+		}
 		return nil, s.internalErr(verr)
 	}
 	// Implicit batch finish (spec 02): the testRun finished in this commit —

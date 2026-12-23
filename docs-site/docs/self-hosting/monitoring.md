@@ -173,6 +173,21 @@ retention ladder is the age-based cleanup, see
   `off`) turns on OpenTelemetry for the server itself: OTLP traces and
   metrics for the server itself, spans for the ingest pipeline and
   plugin hook calls.
+- **The storage planes** (every series behind the series cap). The
+  interface plane, every backend:
+  `testorama_storage_op_duration_seconds{backend, op}`,
+  `testorama_storage_op_bytes_total{backend, op}` and
+  `testorama_storage_op_errors_total{backend, op, class}` beside the
+  long-standing `testorama_storage_ops_total`. The S3 wire plane:
+  `testorama_storage_s3_requests_total{method, outcome}`,
+  `testorama_storage_s3_request_duration_seconds{method}`,
+  `testorama_storage_s3_retries_total{method}` and
+  `testorama_storage_s3_inflight{class}`. The refusals:
+  `testorama_storage_backpressure_total{stage}` (`admission`, `gate`,
+  `budget`). The writes each ingest batch attempt put on the storage,
+  by outcome: `testorama_ingest_batch_objects_written{project, outcome}`
+  and `testorama_ingest_batch_bytes_written{project, outcome}`. See
+  [Slow storage](database-storage.md#slow-storage).
 
 ### Scrape `/metrics` with Prometheus
 
@@ -225,7 +240,9 @@ Each of these names a metric the server registers; tune the thresholds
 to your traffic. `testorama_storage_ops_total` counts every backend
 operation by `backend`, `op` and `outcome`: `put` (a pack write is one
 `put`, whatever it holds), `get`, `get_range` (one per packed member
-read: a ranged request), `exists`, `delete` and `list`.
+read: a ranged request), `exists`, `delete` and `list`. The S3 wire
+plane's `testorama_storage_s3_request_duration_seconds{method}` is the
+one a slow object store shows in first.
 
 ```yaml
 groups:
@@ -244,7 +261,12 @@ groups:
       - alert: TestoramaUploadsRejected
         expr: sum(rate(testorama_ingest_uploads_total{outcome="rejected"}[15m])) > 0
         annotations:
-          summary: Uploads are being rejected (keys, closed test runs, quota)
+          summary: Uploads are being rejected (keys, closed test runs, quota — or a slow storage's 429: check testorama_storage_backpressure_total)
+      - alert: TestoramaStorageSlow
+        expr: histogram_quantile(0.95, sum by (le, method) (rate(testorama_storage_s3_request_duration_seconds_bucket[5m]))) > 1
+        for: 10m
+        annotations:
+          summary: "S3 {{ $labels.method }} requests are slow (p95 over 1s); check testorama_storage_backpressure_total"
       - alert: TestoramaJobFailing
         expr: sum by (job) (increase(testorama_job_finished_total{outcome="error"}[1h])) > 0
         annotations:

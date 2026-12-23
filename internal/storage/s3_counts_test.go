@@ -2,207 +2,36 @@ package storage
 
 // s3_counts_test.go — the request counts at the HTTP boundary (openspec
 // fix-storage-trust-registered-blobs, design §8): P1 (a Put on a new key
-// is ONE PUT and no HEAD; a Get one GET — counted at an in-package S3
-// endpoint fake) and P16 (the conformance suite against Garage through a
-// counting reverse proxy in front of the container's endpoint: no HEAD on
-// any write path, the suite's two explicit Exists the only HEADs).
+// is ONE PUT and no HEAD; a Get one GET — counted at the S3 endpoint fake,
+// internal/testutil/fakes3) and P16 (the conformance suite against Garage
+// through a counting reverse proxy in front of the container's endpoint: no
+// HEAD on any write path, the suite's two explicit Exists the only HEADs).
+// The proxy records into the module's one ledger (fakes3.Ledger): its
+// request plane is the fake's, its response plane (each RESPONSE's method,
+// status and Range header — the pack leg reads a ranged GET's 206 off it)
+// is the proxy's own reading of the same log.
 
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/xml"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"sort"
 	"strings"
-	"sync"
 	"testing"
+
+	"github.com/burgdev/testorama/internal/testutil/fakes3"
 )
-
-// requestLedger records every request's method and key, in order; behind
-// the proxy it also records each RESPONSE's method, status and Range
-// header (add-ingest-batch-packs: the pack leg reads a ranged GET's 206
-// off the same log — one ledger, both readings).
-type requestLedger struct {
-	mu        sync.Mutex
-	requests  []string // "METHOD path"
-	responses []string // "METHOD status [Range]" (the proxy alone)
-	bodies    map[string][]byte
-}
-
-// recordResponse logs one proxied response: its method, status and, on a
-// GET, the Range header the request carried.
-func (l *requestLedger) recordResponse(method string, status int, rng string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	entry := method + " " + itoa(status)
-	if rng != "" {
-		entry += " " + rng
-	}
-	l.responses = append(l.responses, entry)
-}
-
-// lastResponse answers the last proxied response, "" when none.
-func (l *requestLedger) lastResponse() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if len(l.responses) == 0 {
-		return ""
-	}
-	return l.responses[len(l.responses)-1]
-}
-
-// responsesOf counts the proxied responses of a method answered a status.
-func (l *requestLedger) responsesOf(method string, status int) int {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	n := 0
-	for _, r := range l.responses {
-		if strings.HasPrefix(r, method+" "+itoa(status)) {
-			n++
-		}
-	}
-	return n
-}
-
-// sawRange reports whether a request carrying exactly that Range header
-// was answered the status.
-func (l *requestLedger) sawRange(rng string, status int) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	want := " " + itoa(status) + " " + rng
-	for _, r := range l.responses {
-		if strings.HasSuffix(r, want) {
-			return true
-		}
-	}
-	return false
-}
-
-// putAfterHead reports whether any PUT came right after a HEAD: the
-// write-path law stated per write — no write path probes presence before
-// its PUT (an explicit Exists elsewhere in the suite is no write path).
-func (l *requestLedger) putAfterHead() (int, bool) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for i, r := range l.requests {
-		if strings.HasPrefix(r, "PUT ") && i > 0 && strings.HasPrefix(l.requests[i-1], "HEAD ") {
-			return i, true
-		}
-	}
-	return -1, false
-}
-
-func (l *requestLedger) record(method, key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.requests = append(l.requests, method+" "+key)
-}
-
-func (l *requestLedger) count(method string) int {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	n := 0
-	for _, r := range l.requests {
-		if strings.HasPrefix(r, method+" ") {
-			n++
-		}
-	}
-	return n
-}
-
-// fakeS3 is a minimal S3 endpoint: an in-memory object map behind
-// PutObject / GetObject / HeadObject / DeleteObject / ListObjectsV2,
-// every request recorded. Auth is not checked (the SDK signs; the fake
-// ignores).
-type fakeS3 struct {
-	ledger requestLedger
-}
-
-func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	key := r.URL.Path
-	f.ledger.record(r.Method, key)
-	if f.ledger.bodies == nil {
-		f.ledger.bodies = map[string][]byte{}
-	}
-	f.ledger.mu.Lock()
-	defer f.ledger.mu.Unlock()
-	switch r.Method {
-	case http.MethodPut:
-		body, _ := io.ReadAll(r.Body)
-		f.ledger.bodies[key] = body
-		sum := sha256.Sum256(body)
-		w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:8])+`"`)
-		w.WriteHeader(http.StatusOK)
-	case http.MethodGet:
-		body, ok := f.ledger.bodies[key]
-		if !ok {
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`<Error><Code>NoSuchKey</Code><Message>gone</Message></Error>`))
-			return
-		}
-		w.Header().Set("Content-Length", itoa(len(body)))
-		w.Header().Set("ETag", `"x"`)
-		_, _ = w.Write(body)
-	case http.MethodHead:
-		if _, ok := f.ledger.bodies[key]; !ok {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		w.Header().Set("Content-Length", itoa(len(f.ledger.bodies[key])))
-		w.WriteHeader(http.StatusOK)
-	case http.MethodDelete:
-		delete(f.ledger.bodies, key)
-		w.WriteHeader(http.StatusNoContent)
-	default: // ListObjectsV2 and anything else: an empty listing
-		type obj struct {
-			Key  string `xml:"Key"`
-			Size int    `xml:"Size"`
-		}
-		var contents []obj
-		prefix := r.URL.Query().Get("prefix")
-		for k, b := range f.ledger.bodies {
-			if strings.HasPrefix(k, prefix) {
-				contents = append(contents, obj{Key: k, Size: len(b)})
-			}
-		}
-		sort.Slice(contents, func(i, j int) bool { return contents[i].Key < contents[j].Key })
-		out, _ := xml.Marshal(struct {
-			XMLName  xml.Name `xml:"ListBucketResult"`
-			Prefix   string   `xml:"Prefix"`
-			Contents []obj    `xml:"Contents"`
-		}{Prefix: prefix, Contents: contents})
-		w.Header().Set("Content-Type", "application/xml")
-		_, _ = w.Write(out)
-	}
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b []byte
-	for n > 0 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-		n /= 10
-	}
-	return string(b)
-}
 
 // TestP1S3WritePathCountsAtTheHTTPBoundary: through the real SDK client
 // against the endpoint fake, a Put on a new key issues exactly one PUT
 // and no HEAD; a Get one GET; the explicit Exists is the only HEAD.
 func TestP1S3WritePathCountsAtTheHTTPBoundary(t *testing.T) {
-	fake := &fakeS3{}
-	srv := httptest.NewServer(fake)
-	t.Cleanup(srv.Close)
+	fake := fakes3.Start(t)
 	t.Setenv("AWS_ACCESS_KEY_ID", "test")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "test")
-	st, err := openS3("testorama?endpoint=" + url.QueryEscape(srv.URL) + "&region=us-east-1&pathstyle=1")
+	st, err := openS3("testorama?endpoint=" + url.QueryEscape(fake.URL()) + "&region=us-east-1&pathstyle=1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,10 +44,10 @@ func TestP1S3WritePathCountsAtTheHTTPBoundary(t *testing.T) {
 	if obj.Hash != sha256Hex(content) {
 		t.Errorf("hash = %s", obj.Hash)
 	}
-	if got := fake.ledger.count("PUT"); got != 1 {
+	if got := fake.Count("PUT"); got != 1 {
 		t.Errorf("a Put on a new key issued %d PUTs, want 1", got)
 	}
-	if got := fake.ledger.count("HEAD"); got != 0 {
+	if got := fake.Count("HEAD"); got != 0 {
 		t.Errorf("a Put on a new key issued %d HEADs, want 0 (no presence probe on a write path)", got)
 	}
 	// A second Put of the same key: still one PUT and no HEAD — the
@@ -226,10 +55,10 @@ func TestP1S3WritePathCountsAtTheHTTPBoundary(t *testing.T) {
 	if _, err := st.Put(ctx, "org1/blobs/"+sha256Hex(content), bytes.NewReader(content)); err != nil {
 		t.Fatal(err)
 	}
-	if got := fake.ledger.count("PUT"); got != 2 {
+	if got := fake.Count("PUT"); got != 2 {
 		t.Errorf("two Puts issued %d PUTs, want 2", got)
 	}
-	if got := fake.ledger.count("HEAD"); got != 0 {
+	if got := fake.Count("HEAD"); got != 0 {
 		t.Errorf("two Puts issued %d HEADs, want 0", got)
 	}
 	rc, err := st.Get(ctx, "org1/blobs/"+sha256Hex(content))
@@ -241,23 +70,23 @@ func TestP1S3WritePathCountsAtTheHTTPBoundary(t *testing.T) {
 	if !bytes.Equal(got, content) {
 		t.Fatal("round-trip mismatch")
 	}
-	if n := fake.ledger.count("GET"); n != 1 {
+	if n := fake.Count("GET"); n != 1 {
 		t.Errorf("a Get issued %d GETs, want 1", n)
 	}
 	if ok, err := st.Exists(ctx, "org1/blobs/"+sha256Hex(content)); err != nil || !ok {
 		t.Fatalf("exists = %v %v", ok, err)
 	}
-	if n := fake.ledger.count("HEAD"); n != 1 {
+	if n := fake.Count("HEAD"); n != 1 {
 		t.Errorf("the explicit Exists issued %d HEADs, want 1 (the only HEAD)", n)
 	}
 	// The request log, verbatim, for the record.
-	t.Logf("requests: %s", strings.Join(fake.ledger.requests, ", "))
+	t.Logf("requests: %s", strings.Join(fake.Requests(), ", "))
 }
 
 // countingProxy is a reverse proxy in front of a container's endpoint
 // that keeps the signed Host (SigV4 signs it) and records every method.
 type countingProxy struct {
-	ledger requestLedger
+	ledger fakes3.Ledger
 	target *url.URL
 	srv    *httptest.Server
 }
@@ -270,7 +99,7 @@ func newCountingProxy(t testing.TB, target string) *countingProxy {
 	}
 	cp := &countingProxy{target: u}
 	cp.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cp.ledger.record(r.Method, r.URL.Path)
+		cp.ledger.Record(r.Method, r.URL.Path)
 		// Rewrite the upstream URL, keep r.Host: the signature covers it.
 		up := *r.URL
 		up.Scheme = u.Scheme
@@ -291,7 +120,7 @@ func newCountingProxy(t testing.TB, target string) *countingProxy {
 		}
 		w.WriteHeader(resp.StatusCode)
 		_, _ = io.Copy(w, resp.Body)
-		cp.ledger.recordResponse(r.Method, resp.StatusCode, r.Header.Get("Range"))
+		cp.ledger.RecordResponse(r.Method, resp.StatusCode, r.Header.Get("Range"))
 	}))
 	t.Cleanup(cp.srv.Close)
 	return cp
@@ -316,23 +145,23 @@ func TestP16GarageConformanceCountsThroughTheProxy(t *testing.T) {
 	// Three PUTs: a.txt, b.txt, and the ranged block's one PutStored
 	// (add-ingest-batch-packs; the two traversal keys are refused before
 	// any request). The ranged block adds four GETs and no probe.
-	if got := proxy.ledger.count("PUT"); got != 3 {
+	if got := proxy.ledger.Count("PUT"); got != 3 {
 		t.Errorf("the suite issued %d PUTs, want 3 (a.txt, b.txt, the ranged block's pack)", got)
 	}
-	if got := proxy.ledger.count("HEAD"); got != 2 {
+	if got := proxy.ledger.Count("HEAD"); got != 2 {
 		t.Errorf("the suite issued %d HEADs, want exactly the two explicit Exists", got)
 	}
 	// Per write: no PUT comes right after a HEAD (the suite's explicit
 	// Exists probes are not write paths; the ranged block's pack PUT
 	// follows the suite's probes and probes nothing itself).
-	if at, bad := proxy.ledger.putAfterHead(); bad {
-		t.Errorf("a HEAD came right before a write path's PUT (request %d): %v", at, proxy.ledger.requests)
+	if at, bad := proxy.ledger.PutAfterHead(); bad {
+		t.Errorf("a HEAD came right before a write path's PUT (request %d): %v", at, proxy.ledger.Requests())
 	}
 	// The same log, the pack leg's reading: the ranged block's three
 	// member-range GETs answered 206 (the leg itself pins the rest).
-	if got := proxy.ledger.responsesOf("GET", http.StatusPartialContent); got < 3 {
+	if got := proxy.ledger.ResponsesOf("GET", http.StatusPartialContent); got < 3 {
 		t.Errorf("the ranged block's GETs answered %d 206s through the proxy, want at least its three member ranges", got)
 	}
-	t.Logf("requests through the proxy: %s", strings.Join(proxy.ledger.requests, ", "))
-	t.Logf("responses through the proxy: %s", strings.Join(proxy.ledger.responses, ", "))
+	t.Logf("requests through the proxy: %s", strings.Join(proxy.ledger.Requests(), ", "))
+	t.Logf("responses through the proxy: %s", strings.Join(proxy.ledger.Responses(), ", "))
 }

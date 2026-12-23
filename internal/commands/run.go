@@ -64,7 +64,7 @@ func Run(args []string) error {
 	format := fs.String("format", "text", "progress output: text | json (machine-readable, one object per line)")
 	debounce := fs.Duration("debounce", 500*time.Millisecond, "quiet window before a batch flushes")
 	settle := fs.Duration("settle", 300*time.Millisecond, "per-file stability window (half-written tolerance)")
-	batchFiles := fs.Int("batch-files", 50, "max files per upload batch")
+	batchFiles := fs.Int("batch-files", 500, "max files per upload batch — the CEILING of the adaptive live size (starts at 50, doubles while the server answers fast, halves on a 429 storage-slow)")
 	batchWait := fs.Duration("batch-wait", 2*time.Second, "max age of the oldest pending file before a flush")
 	heartbeat := fs.Duration("heartbeat", 60*time.Second, "heartbeat interval while the command runs")
 	poll := fs.Duration("poll", 2*time.Second, "polling fallback interval (network mounts)")
@@ -225,7 +225,7 @@ func Run(args []string) error {
 	a := &agent{
 		cl: cl, project: proj, ref: ref, root: root,
 		title: FirstNonEmpty(resolvedTitle, ref), pg: pg, embedded: true,
-		debounce: *debounce, settle: *settle, batchFiles: *batchFiles,
+		debounce: *debounce, settle: *settle, batchFiles: *batchFiles, liveSize: initialLiveSize(*batchFiles),
 		batchWait: *batchWait, heartbeat: *heartbeat, poll: *poll,
 		tusThreshold: tusLimit, space: strings.TrimSpace(*space),
 		uploaded: map[string]string{}, last: map[string]fileSig{},

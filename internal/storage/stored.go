@@ -168,7 +168,10 @@ func (s *S3) PutStored(ctx context.Context, key string, r io.Reader) (Object, er
 // unsatisfiable range is read off the status line. The body is read to
 // one byte past the range and must be exactly length bytes: a truncated
 // object (S3 clamps the end to the object's size and answers 206) and a
-// server that ignored the Range (200, the whole object) both miss.
+// server that ignored the Range (200, the whole object) both miss. Every
+// other failure goes through the backend's verdict like the base methods'
+// (add-storage-backpressure): a slow storage answers ErrSlow, a cancelled
+// caller its own context error.
 func (s *S3) GetRange(ctx context.Context, key string, offset, length int64) ([]byte, error) {
 	if err := checkRange(offset, length); err != nil {
 		return nil, err
@@ -191,7 +194,7 @@ func (s *S3) GetRange(ctx context.Context, key string, offset, length int64) ([]
 		if errors.As(err, &re) && re.HTTPStatusCode() == httpStatusRequestedRangeNotSatisfiable {
 			return nil, ErrNotFound
 		}
-		return nil, fmt.Errorf("storage: s3 get range %q: %w", key, err)
+		return nil, s.verdict(ctx, "get range", key, err)
 	}
 	defer out.Body.Close()
 	buf, err := io.ReadAll(io.LimitReader(out.Body, length+1))

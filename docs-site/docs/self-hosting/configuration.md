@@ -49,6 +49,10 @@ carries the layering and the loader's rules:
 | `db.url` | `TESTORAMA_DB` | `sqlite://data/testorama.db` | SQLite path or Postgres DSN |
 | `storage.url` | `TESTORAMA_STORAGE` | `fs://data` | `fs://<dir>` or `s3://bucket/prefix` |
 | `storage.disk_cap` | `TESTORAMA_DISK_CAP` | `0.9` | disk alarm ratio; at/over, ingest pauses with `507 disk-full` |
+| `storage.max_inflight` | `TESTORAMA_STORAGE_MAX_INFLIGHT` | `8` | most storage writes (`PUT`/`POST`/`DELETE` at the wire) in flight per server; `0` = no bound. Boot-time; see [Slow storage](database-storage.md#slow-storage) |
+| `storage.inflight_wait` | `TESTORAMA_STORAGE_INFLIGHT_WAIT` | `2s` | how long a write waits for a slot before it is refused — and the `Retry-After` of a `429 storage-slow`. Minimum `100ms`. Boot-time |
+| `storage.slow_p95_ms` | `TESTORAMA_STORAGE_SLOW_P95_MS` | `1000` | S3 request p95 (ms) over one minute above which the server logs one WARN per method; `0` = off. Boot-time |
+| `ingest.batch_timeout` | `TESTORAMA_INGEST_BATCH_TIMEOUT` | `10m` | bound on an accepted batch's life once its request is read (the ingest outlives the client's timeout); minimum `1s`, must stay under `ingest.heartbeat_timeout` — the default follows a shorter heartbeat at two thirds of it. Boot-time |
 | `auth.mode` | `TESTORAMA_AUTH` | `none` | `none` \| `single-admin` \| `keys` (see [Authentication](auth.md)) |
 | `auth.oidc_issuer_url` + `auth.oidc_client_id` | `TESTORAMA_OIDC_*` | *(off)* | single sign-on; both or neither |
 | `auth.oidc_auto_create_users`, `oidc_roles_claim`, `oidc_org_role_map`, `oidc_default_role`, `oidc_require_claim`, `oidc_takeover_existing` | `TESTORAMA_OIDC_*` | `false`, *(off)*, *(off)*, `viewer`, *(off)*, `false` | accounts created at first sign-in and roles from claims; validated at boot ([Authentication](auth.md#accounts-created-at-first-sign-in-roles-from-claims)) |

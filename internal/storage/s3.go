@@ -25,12 +25,24 @@ import (
 // The write path is Put alone — one PutObject below the multipart
 // threshold, never a HeadObject: the blobs ledger decides a
 // content-addressed write (openspec fix-storage-trust-registered-blobs).
+// Every request runs through the wire plane (s3_wire.go): the write gate
+// (s3_gate.go), the per-attempt budgets and the configured retryer
+// (openspec add-storage-backpressure).
 type S3 struct {
 	client   *s3.Client
 	uploader *transfermanager.Client
 	bucket   string
 	// prefix is prepended to every key ("testorama" in s3://bucket/testorama).
 	prefix string
+	// gate bounds the writes in flight; nil when the bound is off.
+	gate *Gate
+	// wire is the transport under the client (the reporter's seam).
+	wire *gatedClient
+	// width is the uploader's part concurrency: the most of ONE object's
+	// writes in flight at once, and k of a batch's admission reservation.
+	width int
+	// opts is what the backend was opened with.
+	opts OpenOptions
 }
 
 // ambientConfigLoader, when installed, resolves an aws.Config through
@@ -48,7 +60,16 @@ func SetAmbientConfigLoader(f func(ctx context.Context, region string) (aws.Conf
 	ambientConfigLoader = f
 }
 
-// openS3 parses "bucket/prefix?region=…&endpoint=…&pathstyle=1[&ambient=1]"
+// openS3 is openS3With with the ambient storage settings.
+func openS3(rest string) (*S3, error) {
+	return openS3With(rest, OpenOptions{})
+}
+
+// uploaderConcurrency is the transfer manager's part concurrency with the
+// bound off.
+const uploaderConcurrency = 5
+
+// openS3With parses "bucket/prefix?region=…&endpoint=…&pathstyle=1[&ambient=1]"
 // and builds the client DIRECTLY: static credentials from
 // AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY(/AWS_SESSION_TOKEN) — the
 // product's "secrets stay in env" law — with the region resolved from
@@ -56,8 +77,12 @@ func SetAmbientConfigLoader(f func(ctx context.Context, region string) (aws.Conf
 // discovery chain (shared files, IMDS, web identity, container creds) is
 // opt-in via ?ambient=1: it moves ~3MB of linked credential machinery
 // out of the serverless flavor while keeping every documented source
-// reachable through one knob (openspec reduce-srv-binary).
-func openS3(rest string) (*S3, error) {
+// reachable through one knob (openspec reduce-srv-binary). The wire plane
+// rides the client: the gate (nil when max_inflight is 0), the budgets and
+// the configured retryer; the uploader's part concurrency is
+// min(uploaderConcurrency, max_inflight) under the gate, so the parts of
+// ONE object never queue on each other at the gate.
+func openS3With(rest string, opts OpenOptions) (*S3, error) {
 	raw := rest
 	if i := strings.IndexByte(rest, '?'); i >= 0 {
 		raw = rest[:i]
@@ -80,6 +105,13 @@ func openS3(rest string) (*S3, error) {
 	if err != nil {
 		return nil, err
 	}
+	var gate *Gate
+	report := &reporterSlot{}
+	if opts.MaxInflight > 0 {
+		gate = newGate(opts.MaxInflight, opts.InflightWait)
+		gate.observed(report) // the gauge follows the reservation's take and release too
+	}
+	wire := newGatedClient(gate, report)
 	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
 		if ep := q.Get("endpoint"); ep != "" {
 			o.BaseEndpoint = aws.String(ep)
@@ -87,13 +119,58 @@ func openS3(rest string) (*S3, error) {
 		if q.Get("pathstyle") == "1" {
 			o.UsePathStyle = true
 		}
+		o.HTTPClient = wire
+		o.Retryer = newRetryer(retryerTune...)
+		o.APIOptions = append(o.APIOptions, wire.attemptMiddleware)
 	})
+	concurrency := uploaderConcurrency
+	if gate != nil && gate.limit < concurrency {
+		concurrency = gate.limit
+	}
 	return &S3{
 		client:   client,
-		uploader: transfermanager.New(client),
+		uploader: transfermanager.New(client, func(to *transfermanager.Options) { to.Concurrency = concurrency }),
 		bucket:   bucket,
 		prefix:   prefix,
+		gate:     gate,
+		wire:     wire,
+		width:    concurrency,
+		opts:     opts,
 	}, nil
+}
+
+// BatchWidth is the uploader's part concurrency: the most of one object's
+// writes in flight at once (min(uploaderConcurrency, max_inflight) under
+// the gate), the k a batch's admission reserves (add-storage-backpressure,
+// design section 1).
+func (s *S3) BatchWidth() int { return s.width }
+
+// Options is what the backend was opened with.
+func (s *S3) Options() OpenOptions { return s.opts }
+
+// Gate is the backend's write gate; nil when the bound is off.
+func (s *S3) Gate() *Gate { return s.gate }
+
+// verdict maps an operation's error for the caller (design section 2's
+// NEVER RETRIED rule): a cancelled or expired caller context gets its own
+// context error, unwrapped of every storage verdict; the gate's refusal
+// is ErrBusy; the last attempt's failure after the retries is ErrSlow with
+// its class; everything else keeps its operation context.
+func (s *S3) verdict(ctx context.Context, op, key string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if cerr := ctx.Err(); cerr != nil {
+		return cerr
+	}
+	var busy *BusyError
+	if errors.As(err, &busy) {
+		return fmt.Errorf("storage: s3 %s %q: %w", op, key, busy)
+	}
+	if slowAfterRetries(err) {
+		return fmt.Errorf("storage: s3 %s %q: %w", op, key, &SlowError{Op: op, Class: Classify(err), Err: err})
+	}
+	return fmt.Errorf("storage: s3 %s %q: %w", op, key, err)
 }
 
 // s3Config resolves the client configuration for the default (env-key)
@@ -147,14 +224,12 @@ func (s *S3) upload(ctx context.Context, key string, f *os.File) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.uploader.UploadObject(ctx, &transfermanager.UploadObjectInput{
+	_, err = s.uploader.UploadObject(ctx, &transfermanager.UploadObjectInput{
 		Bucket: aws.String(s.bucket),
 		Key:    aws.String(objKey),
 		Body:   f,
-	}); err != nil {
-		return fmt.Errorf("storage: s3 put %q: %w", key, err)
-	}
-	return nil
+	})
+	return s.verdict(ctx, "put", key, err)
 }
 
 // Put uploads content, hashing client-side via a spooled temp file. One
@@ -188,7 +263,7 @@ func (s *S3) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("storage: s3 get %q: %w", key, err)
+		return nil, s.verdict(ctx, "get", key, err)
 	}
 	return out.Body, nil
 }
@@ -208,7 +283,7 @@ func (s *S3) Exists(ctx context.Context, key string) (bool, error) {
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("storage: s3 head %q: %w", key, err)
+		return false, s.verdict(ctx, "head", key, err)
 	}
 	return true, nil
 }
@@ -227,10 +302,7 @@ func (s *S3) Delete(ctx context.Context, key string) error {
 	if errors.As(err, &noKey) {
 		return nil
 	}
-	if err != nil {
-		return fmt.Errorf("storage: s3 delete %q: %w", key, err)
-	}
-	return nil
+	return s.verdict(ctx, "delete", key, err)
 }
 
 // List returns object keys under prefix in lexical order.
@@ -253,7 +325,7 @@ func (s *S3) List(ctx context.Context, prefix string) ([]Object, error) {
 	for p.HasMorePages() {
 		page, err := p.NextPage(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("storage: s3 list %q: %w", prefix, err)
+			return nil, s.verdict(ctx, "list", prefix, err)
 		}
 		for _, o := range page.Contents {
 			key := aws.ToString(o.Key)

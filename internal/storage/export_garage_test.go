@@ -21,9 +21,5 @@ func NewCountingProxy(t testing.TB, target string) *CountingProxy {
 type CountingProxy struct{ cp *countingProxy }
 
 func (c *CountingProxy) URL() string             { return c.cp.srv.URL }
-func (c *CountingProxy) Count(method string) int { return c.cp.ledger.count(method) }
-func (c *CountingProxy) Responses() []string {
-	c.cp.ledger.mu.Lock()
-	defer c.cp.ledger.mu.Unlock()
-	return append([]string(nil), c.cp.ledger.responses...)
-}
+func (c *CountingProxy) Count(method string) int { return c.cp.ledger.Count(method) }
+func (c *CountingProxy) Responses() []string     { return c.cp.ledger.Responses() }

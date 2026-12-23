@@ -19,6 +19,7 @@ import (
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config/cfgfile"
 	"github.com/burgdev/testorama/internal/obs"
+	"github.com/burgdev/testorama/internal/storage"
 )
 
 // Limits mirror spec 02 "Limits & hardening" (PoC lessons, normative).
@@ -63,11 +64,36 @@ type Config struct {
 	StorageURL string
 	// DiskCapRatio triggers the disk alarm when disk usage exceeds it (TESTORAMA_DISK_CAP, default 0.9).
 	DiskCapRatio float64
+	// StorageMaxInflight bounds the storage WRITES in flight per process, at
+	// the wire (openspec add-storage-backpressure; TESTORAMA_STORAGE_MAX_
+	// INFLIGHT, [storage] max_inflight; default 8; 0 = no bound). A write
+	// that finds no slot within StorageInflightWait answers busy and the
+	// ingest answers 429 storage-slow. Boot-time like StorageURL.
+	StorageMaxInflight int
+	// StorageInflightWait is how long a write waits for a slot before it
+	// answers busy (TESTORAMA_STORAGE_INFLIGHT_WAIT, [storage]
+	// inflight_wait; default 2s; minimum 100ms). Boot-time.
+	StorageInflightWait time.Duration
+	// StorageSlowP95MS is the S3 request latency (p95 over one minute, ms)
+	// above which the server logs one WARN per method per minute
+	// (TESTORAMA_STORAGE_SLOW_P95_MS, [storage] slow_p95_ms; default 1000;
+	// 0 = the WARN off). Boot-time.
+	StorageSlowP95MS int
 	// AutoCreateProjects creates a project on first ingest (default true).
 	AutoCreateProjects bool
 	// HeartbeatTimeout auto-finishes live test runs after this inactivity
 	// (TESTORAMA_HEARTBEAT_TIMEOUT, default 15m; spec 05 finish detection).
 	HeartbeatTimeout time.Duration
+	// IngestBatchTimeout bounds an accepted batch's life: the ingest runs
+	// detached from the client's request once the body is read, for at most
+	// this (openspec add-storage-backpressure; TESTORAMA_INGEST_BATCH_TIMEOUT,
+	// [ingest] batch_timeout; default 10m). A storage call that stalls past
+	// it ends the batch with 429 storage-slow, never a 500. An explicit
+	// value is validated at boot to be 1s or more and under
+	// HeartbeatTimeout (a detached batch never outlives its run's lease);
+	// the default follows a shorter heartbeat at two thirds of it.
+	// Boot-time.
+	IngestBatchTimeout time.Duration
 	// SweepInterval is the finisher + outbox-prune interval
 	// (TESTORAMA_SWEEP_INTERVAL, default 30s).
 	SweepInterval time.Duration
@@ -669,35 +695,52 @@ func FromEnvOnly() (*Config, error) {
 // can never drift from what the loader would boot with.
 func Defaults() *Config { return defaultConfig() }
 
+// StorageOptions builds the S3 backend's boot-time settings from the
+// config (openspec add-storage-backpressure, design section 7): the write
+// bound and its wait, the slow-storage WARN's threshold. Every production
+// storage.OpenWith site passes it; the fs backend ignores it. config may
+// import storage, never the reverse.
+func (c *Config) StorageOptions() storage.OpenOptions {
+	return storage.OpenOptions{
+		MaxInflight:  c.StorageMaxInflight,
+		InflightWait: c.StorageInflightWait,
+		SlowP95MS:    c.StorageSlowP95MS,
+	}
+}
+
 // defaultConfig is the built-in baseline every layer overlays
 // (spec 02 limits, spec 08 auth defaults, spec 05 timing windows).
 func defaultConfig() *Config {
 	return &Config{
-		Addr:               "127.0.0.1:0",
-		DBURL:              "sqlite://data/testorama.db",
-		StorageURL:         "fs://data",
-		DiskCapRatio:       0.90,
-		AutoCreateProjects: true,
-		HeartbeatTimeout:   15 * time.Minute,
-		SweepInterval:      30 * time.Second,
-		SSEPollInterval:    200 * time.Millisecond,
-		SSEHeartbeat:       15 * time.Second,
-		SSENotify:          SSENotifyAuto,
-		EventWindow:        4096,
-		ExportCapRows:      100000,
-		ExportJobTTL:       15 * time.Minute,
-		MaxExportJobs:      2,
-		AuthMode:           AuthNone,
-		OIDCDefaultRole:    auth.OrgViewer,
-		MigrateOnBoot:      true,
-		RateIngestPerMin:   100,
-		RateReadPerMin:     600,
-		MetricsMaxSeries:   obs.DefaultMaxSeries,
-		OTelEndpoint:       obs.OTelOff,
-		Roles:              RoleAll,
-		Imports:            DefaultImports(),
-		Gates:              DefaultGates(),
-		Analytics:          Analytics{Provider: cfgfile.AnalyticsNone},
+		Addr:                "127.0.0.1:0",
+		DBURL:               "sqlite://data/testorama.db",
+		StorageURL:          "fs://data",
+		DiskCapRatio:        0.90,
+		StorageMaxInflight:  storage.DefaultMaxInflight,
+		StorageInflightWait: storage.DefaultInflightWait,
+		StorageSlowP95MS:    storage.DefaultSlowP95MS,
+		AutoCreateProjects:  true,
+		HeartbeatTimeout:    15 * time.Minute,
+		IngestBatchTimeout:  10 * time.Minute,
+		SweepInterval:       30 * time.Second,
+		SSEPollInterval:     200 * time.Millisecond,
+		SSEHeartbeat:        15 * time.Second,
+		SSENotify:           SSENotifyAuto,
+		EventWindow:         4096,
+		ExportCapRows:       100000,
+		ExportJobTTL:        15 * time.Minute,
+		MaxExportJobs:       2,
+		AuthMode:            AuthNone,
+		OIDCDefaultRole:     auth.OrgViewer,
+		MigrateOnBoot:       true,
+		RateIngestPerMin:    100,
+		RateReadPerMin:      600,
+		MetricsMaxSeries:    obs.DefaultMaxSeries,
+		OTelEndpoint:        obs.OTelOff,
+		Roles:               RoleAll,
+		Imports:             DefaultImports(),
+		Gates:               DefaultGates(),
+		Analytics:           Analytics{Provider: cfgfile.AnalyticsNone},
 		Limits: Limits{
 			MaxBodyBytes:      int64(defaultMaxBodyMB) << 20,
 			MaxFileBytes:      int64(defaultMaxFileMB) << 20,
@@ -936,6 +979,58 @@ func applyEnv(c *Config) error {
 	if err != nil {
 		return err
 	}
+	// The storage write bound and its wait (add-storage-backpressure):
+	// validated here so a typo fails at boot, not at the first busy write.
+	// The two knobs where 0 is legal (no bound; the WARN off) are ≥ 0, the
+	// rest are range-checked the same way from both spellings.
+	maxInflight, err := envInt("TESTORAMA_STORAGE_MAX_INFLIGHT", c.StorageMaxInflight)
+	if err != nil {
+		return err
+	}
+	if maxInflight < 0 {
+		return fmt.Errorf("config: storage.max_inflight (TESTORAMA_STORAGE_MAX_INFLIGHT) must be ≥ 0 (0 = no bound on concurrent storage writes), got %d", maxInflight)
+	}
+	inflightWait, err := envDur("TESTORAMA_STORAGE_INFLIGHT_WAIT", c.StorageInflightWait)
+	if err != nil {
+		return err
+	}
+	if inflightWait < 100*time.Millisecond {
+		return fmt.Errorf("config: storage.inflight_wait (TESTORAMA_STORAGE_INFLIGHT_WAIT) must be a duration >= 100ms (the wait a write gives the bound), got %q", inflightWait.String())
+	}
+	slowP95MS, err := envInt("TESTORAMA_STORAGE_SLOW_P95_MS", c.StorageSlowP95MS)
+	if err != nil {
+		return err
+	}
+	if slowP95MS < 0 {
+		return fmt.Errorf("config: storage.slow_p95_ms (TESTORAMA_STORAGE_SLOW_P95_MS) must be ≥ 0 (0 = the slow-storage WARN off), got %d", slowP95MS)
+	}
+	batchTimeout, err := envDur("TESTORAMA_INGEST_BATCH_TIMEOUT", c.IngestBatchTimeout)
+	if err != nil {
+		return err
+	}
+	if batchTimeout < time.Second {
+		return fmt.Errorf("config: ingest.batch_timeout (TESTORAMA_INGEST_BATCH_TIMEOUT) must be a duration >= 1s, got %q", batchTimeout.String())
+	}
+	// The budget must stay under the lease grace, so a detached batch never
+	// outlives its run's lease. An EXPLICIT budget at or over the heartbeat
+	// fails on the MERGED view, so the file spelling fails exactly like the
+	// env spelling (the tls.redirect_http precedent), naming both keys and
+	// both env spellings. The DEFAULT budget follows a shorter lease instead
+	// (two thirds of it): a deployment that only lowers the heartbeat keeps
+	// booting, under the lease by construction. The derivation keeps the
+	// 1s minimum (the spec's own words): two thirds of a heartbeat under
+	// 1.5s is under it, and no budget of 1s or more stays under such a
+	// heartbeat, so boot fails naming both keys and both spellings.
+	if batchTimeout >= heartbeatTimeout {
+		explicit := strings.TrimSpace(os.Getenv("TESTORAMA_INGEST_BATCH_TIMEOUT")) != "" || c.FileSet["TESTORAMA_INGEST_BATCH_TIMEOUT"]
+		if explicit {
+			return fmt.Errorf("config: ingest.batch_timeout (TESTORAMA_INGEST_BATCH_TIMEOUT) must be under ingest.heartbeat_timeout (TESTORAMA_HEARTBEAT_TIMEOUT): a detached batch must never outlive its run's lease, got %q with heartbeat %q", batchTimeout.String(), heartbeatTimeout.String())
+		}
+		batchTimeout = heartbeatTimeout * 2 / 3
+		if batchTimeout < time.Second {
+			return fmt.Errorf("config: ingest.batch_timeout (TESTORAMA_INGEST_BATCH_TIMEOUT) must be a duration >= 1s and under ingest.heartbeat_timeout (TESTORAMA_HEARTBEAT_TIMEOUT): the default follows a shorter heartbeat at two thirds of it, %q under a %q heartbeat; raise the heartbeat or set a budget of at least 1s under it", batchTimeout.String(), heartbeatTimeout.String())
+		}
+	}
 	sweepInterval, err := envDur("TESTORAMA_SWEEP_INTERVAL", c.SweepInterval)
 	if err != nil {
 		return err
@@ -1039,6 +1134,10 @@ func applyEnv(c *Config) error {
 		return err
 	}
 	c.HeartbeatTimeout = heartbeatTimeout
+	c.StorageMaxInflight = maxInflight
+	c.StorageInflightWait = inflightWait
+	c.StorageSlowP95MS = slowP95MS
+	c.IngestBatchTimeout = batchTimeout
 	c.SweepInterval = sweepInterval
 	c.SSEPollInterval = ssePoll
 	c.SSEHeartbeat = sseHeartbeat

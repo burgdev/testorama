@@ -244,6 +244,7 @@ type runOpts struct {
 	stdout string   // "pty" or "" (the slave), "file" (a file the test reads), "devnull"
 	filler int      // lines written to the slave BEFORE the wrapper starts (a used terminal)
 	args   []string // the wrapped command (default: python3 + the stand-in over the results dir)
+	bin    string   // the wrapper's binary (default: the package's build; the evidence pair's recipe hands a side's)
 }
 
 // terminalRun is a started `testo run` on a pty.
@@ -298,7 +299,11 @@ func startTerminalRun(t *testing.T, base string, opts runOpts) *terminalRun {
 	} else {
 		args = append(args, python3(t), standinPath(t), opts.dir)
 	}
-	proc := newE2EProc(testoramaBin(t), args...)
+	bin := opts.bin
+	if bin == "" {
+		bin = testoramaBin(t)
+	}
+	proc := newE2EProc(bin, args...)
 	env := withoutVar(e2eBaseEnv(), "TESTORAMA_PROGRESS")
 	env = append(env, "TERM="+termTerm)
 	for _, kv := range opts.env { // the cell's own TERM/CI/TESTORAMA_PROGRESS win over the defaults

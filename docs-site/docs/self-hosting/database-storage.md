@@ -90,6 +90,55 @@ store every file as its own object again; earlier packs stay readable).
 The ceiling is live: the manager's effective value reaches the ingest
 without a restart.
 
+### Slow storage
+
+A slow or saturated object store used to fail batches: the S3 request
+had no timeout of its own, the upload ran on the request's context, and
+the CLI's 60 s timeout cancelled a PUT mid-flight into a `500`. The
+server bounds and waits instead:
+
+- **The write bound.** At most `[storage] max_inflight` storage writes
+  (`TESTORAMA_STORAGE_MAX_INFLIGHT`, default `8`, `0` = no bound) are in
+  flight per server, counted at the wire: every `PUT`, `POST` and
+  `DELETE`, a multipart upload's parts included. A write that finds no
+  slot waits `[storage] inflight_wait`
+  (`TESTORAMA_STORAGE_INFLIGHT_WAIT`, default `2s`, minimum `100ms`) and
+  is then refused without being sent. Reads (`GET`, `HEAD`) never take a
+  slot: a burst of report refreshes cannot make an upload wait.
+- **Timeouts and retries.** Every request runs on a per-attempt budget
+  (a put 30 s plus 1 s per MiB of body, `HEAD` and `DELETE` 10 s, a
+  listing 60 s) and the SDK's retryer is configured: four attempts with
+  a jittered backoff (0.5 s doubling; a throttling answer starts at 1 s).
+  A storage that stays slow answers `ErrSlow`; a cancelled caller is
+  never retried and never sees a verdict.
+- **The 429.** An upload batch reserves its write slots BEFORE its
+  transaction opens (the writer is never parked on a slot). A gate that
+  cannot spare them refuses the batch at the door: `429 storage-slow`
+  with a `Retry-After` header, nothing written, the re-send safe (ingest
+  is idempotent). A refusal mid-batch carries the same code and a
+  message saying whether the results were indexed. Slowness is never a
+  `500`.
+- **An accepted batch outlives its request.** Once a batch's body is
+  read, its ingest runs detached from the request under
+  `[ingest] batch_timeout` (`TESTORAMA_INGEST_BATCH_TIMEOUT`, default
+  `10m`, minimum `1s`, validated under the heartbeat timeout): the CLI's
+  own timeout cancels nothing it accepted, and the re-send converges
+  (every file answers `noop`). A server shutdown cancels the batch and
+  answers a client still connected `503 shutting-down` with
+  `Retry-After` — a Warn line, never an internal error; the re-send
+  converges the same way.
+
+The series to watch (all behind the series cap):
+`testorama_storage_s3_requests_total{method, outcome}` (a rising
+`outcome="busy"` means the bound is too tight for the load),
+`testorama_storage_s3_request_duration_seconds{method}`,
+`testorama_storage_backpressure_total{stage}` (the refusals by stage)
+and `testorama_ingest_batch_objects_written{outcome="rolled_back"}` (the
+churn a slow storage causes). When an S3 method's p95 over one minute
+exceeds `[storage] slow_p95_ms` the server logs one WARN line per method
+per window (`storage: s3 put p95 over threshold`). See
+[Monitoring](monitoring.md#alerts-worth-having).
+
 ## Back up
 
 The safe backup of a running single-box install is stop, copy, start,

@@ -169,6 +169,11 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 			c.DiskCapRatio = *st.DiskCap
 			fs["TESTORAMA_DISK_CAP"] = true
 		}
+		setInt(st.MaxInflight, "TESTORAMA_STORAGE_MAX_INFLIGHT", &c.StorageMaxInflight)
+		if err := setDur(st.InflightWait, "TESTORAMA_STORAGE_INFLIGHT_WAIT", &c.StorageInflightWait); err != nil {
+			return err
+		}
+		setInt(st.SlowP95MS, "TESTORAMA_STORAGE_SLOW_P95_MS", &c.StorageSlowP95MS)
 	}
 	if i := f.Ingest; i != nil {
 		if i.AutoCreateProjects != nil {
@@ -176,6 +181,9 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 			fs["TESTORAMA_AUTO_CREATE_PROJECTS"] = true
 		}
 		if err := setDur(i.HeartbeatTimeout, "TESTORAMA_HEARTBEAT_TIMEOUT", &c.HeartbeatTimeout); err != nil {
+			return err
+		}
+		if err := setDur(i.BatchTimeout, "TESTORAMA_INGEST_BATCH_TIMEOUT", &c.IngestBatchTimeout); err != nil {
 			return err
 		}
 		setInt(i.RatePerMin, "TESTORAMA_RATE_INGEST", &c.RateIngestPerMin)
