@@ -202,6 +202,9 @@ func serve(args []string) error {
 		// Batch cap (add-chunked-uploads B5-01b): the ingest seam's share —
 		// covers non-HTTP transports; the HTTP routes enforce the live view.
 		MaxBatchFiles: cfg.Limits.MaxBatchFiles,
+		// The pack ceiling (add-ingest-batch-packs task 3.1): the env-only
+		// cold path keeps the static value; KiB in the config, bytes here.
+		PackCeiling: int64(cfg.Limits.PackCeilingKB) << 10,
 	})
 
 	ipRate, err := ipRatePerMinFromEnv()

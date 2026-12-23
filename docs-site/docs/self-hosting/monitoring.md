@@ -153,12 +153,16 @@ needed, drop them while the index keeps the history:
 ```console
 $ curl -s -X DELETE \
   http://localhost:8080/api/v1/projects/demo/testruns/lda32ac7…/storage
-{"prefix":"p/demo/l/lda32ac7…","deleted":2}
+{"prefix":"p/demo/l/lda32ac7…","deleted":2,"retained":1}
 ```
 
 Attachments (content-addressed, shared across runs) are never deleted
-by this endpoint; the retention ladder is the age-based cleanup,
-see [Database and storage](database-storage.md).
+by this endpoint, and neither is a **pack** that still holds one: a
+batch pack whose members include a live attachment stays, counted under
+`retained`, and goes with a later call once the attachments ladder has
+tombstoned them (the packed bytes then leave with the pack). The
+retention ladder is the age-based cleanup, see
+[Database and storage](database-storage.md).
 
 ## Metrics and tracing
 
@@ -218,7 +222,10 @@ spec:
 ### Alerts worth having
 
 Each of these names a metric the server registers; tune the thresholds
-to your traffic:
+to your traffic. `testorama_storage_ops_total` counts every backend
+operation by `backend`, `op` and `outcome`: `put` (a pack write is one
+`put`, whatever it holds), `get`, `get_range` (one per packed member
+read: a ranged request), `exists`, `delete` and `list`.
 
 ```yaml
 groups:

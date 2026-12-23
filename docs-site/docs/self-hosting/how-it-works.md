@@ -43,21 +43,41 @@ Deployment tiers are the same binary with env switches:
 > Every upload flows through the same two-step commit: raw bytes land
 > first, unchanged; the database indexes second, per batch.
 
-1. **Raw bytes land first**: exactly what you sent, under
-   `p/{project}/l/{testrunId}/raw/…`. No normalization, no rewriting,
-   no deletion. This commit is append-only and happens before parsing
-   matters.
+1. **Raw bytes land first**: exactly what you sent — below the pack
+   ceiling as members of the batch's ONE pack object
+   (`p/{project}/l/{testrunId}/packs/{batch}.tpk`), at or above it as
+   their own object under `p/{project}/l/{testrunId}/raw/…`. No
+   normalization, no rewriting, no deletion. This commit is append-only
+   and happens before parsing matters.
 2. **The DB indexes second**: parsed results, counters, case chains,
-   batch receipts. If indexing fails or a transform rejects the
-   batch, raw is already safe; the batch is retried as a unit.
+   batch receipts, and the pack's index — one row per pack, one per
+   member (its hash, offset and length in the object). If indexing
+   fails or a transform rejects the batch, raw is already safe; the
+   batch is retried as a unit.
 
 ```text
-p/{project}/l/{testrunId}/raw/…        uploaded bytes, immutable
-p/{project}/l/{testrunId}/quarantine/… rejected files, kept
-blobs/{sha256[:2]}/{sha256}            attachments, content-addressed
+p/{project}/l/{testrunId}/packs/{batch}.tpk   one pack per upload batch:
+                                              every file below the ceiling,
+                                              read back by one ranged request
+p/{project}/l/{testrunId}/raw/…        files at or above the ceiling, immutable
+p/{project}/l/{testrunId}/quarantine/… earlier builds' rejected files
+blobs/{sha256[:2]}/{sha256}            attachments at or above the ceiling,
+                                       content-addressed
 meta/{project}/state-v{n}.json         human-state snapshots
 tmp/…                                  staging; atomic rename into place
 ```
+
+**The batch pack.** A pack is a self-describing, versioned object: a
+magic naming the format, then one frame per member carrying the file's
+name, version, size and content hash, then the bytes (a zstd frame of
+its own, or raw for already-compressed media). Each frame is addressed
+by its offset, so reading one attachment costs one ranged request and a
+whole pack can be walked without the database — the rebuild promise
+holds for packed runs as it does for raw ones. A pack is never
+compacted: a purged file's member simply stops being named, and the
+pack's bytes leave when nothing names any of its members. Small
+attachments (below the ceiling) live only in packs — one copy per
+landing batch, never a second one on the blob plane.
 
 The visible consequences you rely on:
 

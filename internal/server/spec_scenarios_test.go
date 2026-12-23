@@ -10,7 +10,6 @@ package server_test
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -83,11 +82,24 @@ func TestParseErrorQuarantinePartialSuccessE2E(t *testing.T) {
 		}
 	}
 
-	// Quarantine prefix holds the byte-exact original.
-	qKey := fmt.Sprintf("p/qlab/l/%s/quarantine/%s", testRunID, badName)
+	// The quarantined bytes are the file's raw copy — a member of the
+	// batch's pack below the pack ceiling, its own object at or above it,
+	// never a second object under a quarantine prefix (openspec
+	// add-ingest-batch-packs, design §4): the registry row's ref serves
+	// the byte-exact original through the server's store, by the row's
+	// own shape.
+	var qKey string
+	if err := e.dbh.Read.QueryRowContext(context.Background(), e.dbh.Rebind(
+		`SELECT storage_key FROM upload_files WHERE testrun_id = ? AND filename = ? AND status = 'quarantined' ORDER BY version DESC LIMIT 1`),
+		testRunID, badName).Scan(&qKey); err != nil {
+		t.Fatalf("quarantine registry row: %v", err)
+	}
+	if strings.Contains(qKey, "/quarantine/") {
+		t.Fatalf("the quarantined file is stored under the retired prefix: %s", qKey)
+	}
 	rc, err := e.store.Get(context.Background(), qKey)
 	if err != nil {
-		t.Fatalf("quarantine object missing at %s: %v", qKey, err)
+		t.Fatalf("quarantined bytes missing at %s: %v", qKey, err)
 	}
 	got, _ := io.ReadAll(rc)
 	_ = rc.Close()

@@ -126,6 +126,43 @@
  *                    world. The cells stage the state and read it back (the
  *                    store, the API's `missed` flag) before any flag, and
  *                    the mount's vendored row after.
+ *   journey-trace#3  ONE failed result whose trace-typed zip is SMALL — a
+ *                    MEMBER OF ITS BATCH'S PACK under the default world
+ *                    (openspec add-ingest-batch-packs: below the pack
+ *                    ceiling no standalone blob file exists; the standing
+ *                    fixture's three attachments are members too, and the
+ *                    cells that read them walk the mount's own doors, never
+ *                    a file by path) — in its own DEDICATED project
+ *                    `journey-trace-pack`, whose per-project byte ceiling
+ *                    (a `projects/<id>.yaml` settings file in the journey
+ *                    config dir, one byte) makes the retention ladder's
+ *                    own door reach it: `admin job run quota` tombstones
+ *                    the attachment exactly as the nightly ladder does
+ *                    (age-blind, oldest-first, the ledger's hand-back in
+ *                    the same transaction; raw bytes never count toward a
+ *                    project's usage, so the run, its results and its raw
+ *                    stay). The cell reads the listing (present; this read
+ *                    builds the report's memoized snapshot — the reader's
+ *                    common case), runs the door, reads the listing again:
+ *                    missed from its tombstone AT ONCE (ruling 8: its bytes
+ *                    cannot be reclaimed alone), with no read of the bytes
+ *                    and no GC sweep between — the screen's pin of the
+ *                    condition the evidence pair shoots
+ *                    (`scripts/packs-evidence-pair.sh`). No door
+ *                    un-tombstones a reference: on a kept world the
+ *                    tombstone stands, the cell re-asserts it and its
+ *                    fresh-world legs (the make, the listing before the
+ *                    door) are named in its log as skipped.
+ *
+ * THE MISSED FIXTURE's trace is ABOVE THE PACK CEILING on purpose (the
+ * landing read's fix round): under the default world (64 KiB,
+ * `limits.pack_ceiling_kb`; the journey recipe sets no ceiling) the
+ * fixture's zip — a real stored two-entry trace stub plus ONE padding
+ * entry, a run of one character under a name no real trace uses — lands as
+ * its own blob object, the standalone file `pruneTraceBlob` moves away; a
+ * zip below the ceiling would be a pack member, with no file to remove and
+ * the pack intact (the two red cells of the landing read). The staging
+ * pins the size against the knob so a later ceiling change reds there.
  *
  * THE MUTANTS of add-trace-blocked-notice (the change's tasks 5.1), each red
  * by its named leg — the shell-side M19 (a part of D7 dropped), M20 (a token
@@ -179,10 +216,18 @@
  *   MG5 the eager per-attachment probe restored (`reports.Synthesizer.Build`)
  *      → phase (a): the API lists the attachment missed at once (the old
  *      law: the CI's red on the landed tree).
+ *
+ * THE MUTANTS of the packed tombstone cell (add-ingest-batch-packs), each
+ * red at the cell's listing after the door:
+ *   M15 the tombstone rule removed (`reports.store`'s truth table: a
+ *      tombstoned packed row read as present) → the listing says present;
+ *   M31 the run's tombstones dropped from the memo's stamp
+ *      (`reports.store.attStamp`) → the memo serves the listing read
+ *      BEFORE the door: present, the cached snapshot's word.
  */
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join, resolve } from 'node:path'
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
@@ -206,10 +251,39 @@ const RESULT_NAME = 'trace/opener'
  *  other run's) */
 const MISSED_REF = 'journey-trace#2'
 const MISSED_RESULT_NAME = 'trace/missed'
+/** THE PACKED FIXTURE (openspec add-ingest-batch-packs, ruling 8; the landing
+ *  read's fix round): its own ref, result and DEDICATED project — the byte
+ *  ceiling that tombstones it is per project (a `projects/<id>.yaml`
+ *  settings file in the journey config dir), and the standing and the
+ *  missed fixtures' attachments must stay. Its trace is SMALL: a member of
+ *  its batch's pack, no blob file. */
+const PACKED_PROJECT = 'journey-trace-pack'
+const PACKED_REF = 'journey-trace#3'
+const PACKED_RESULT_NAME = 'trace/tombstone'
+/** THE PACK CEILING of the default world (openspec add-ingest-batch-packs,
+ *  ruling 1: `limits.pack_ceiling_kb`, env `TESTORAMA_PACK_CEILING_KB`,
+ *  default 64): a file BELOW it is a member of its batch's pack — no
+ *  standalone blob file under `org_<id>/blobs/` — and a file at or above it
+ *  keeps its own blob object. The journey recipe sets no ceiling, so the
+ *  default world is this one; the two fixtures below sit on either side
+ *  of it ON PURPOSE, and each staging pins its side so a later ceiling
+ *  change reds there, naming the knob. */
+const PACK_CEILING_KB = 64
+const PACK_CEILING_BYTES = PACK_CEILING_KB * 1024
+/** the missed fixture's padding: ONE more stored entry — a run of one
+ *  character under a name no real trace uses — carrying the zip past the
+ *  ceiling with margin (72 KiB; the zip lands at about 74 KB). Nothing ever
+ *  opens the stub (the trace action is the notice's and the download is
+ *  refused), and the bytes are stable, so the attachment's hash is too */
+const MISSED_TRACE_PADDING_BYTES = 72 * 1024
 /** the trace stub: a real (stored) two-entry zip, its bytes stable across
  *  runs — nothing of it may ever leave the box */
 const TRACE_ZIP = storedZip({ 'trace.trace': '{"trace":"journey-trace-stub"}\n', 'trace.network': '[]\n' })
-const MISSED_TRACE_ZIP = storedZip({ 'trace.trace': '{"trace":"journey-trace-missed-stub"}\n', 'trace.network': '[]\n' })
+const MISSED_TRACE_ZIP = storedZip({ 'trace.trace': '{"trace":"journey-trace-missed-stub"}\n', 'trace.network': '[]\n', 'padding.bin': 'x'.repeat(MISSED_TRACE_PADDING_BYTES) })
+const PACKED_TRACE_ZIP = storedZip({ 'trace.trace': '{"trace":"journey-trace-packed-stub"}\n', 'trace.network': '[]\n' })
+/** the pack's magic (design §3: `TPK1\r\n`, the version riding the digit)
+ *  — the first bytes of the pack object the packed staging reads back */
+const PACK_MAGIC = Buffer.from('TPK1\r\n', 'ascii')
 /** the attachments beside the trace (P16): a text file and a PNG image — at
  *  3.34.1 each row's expand opens the viewer's OWN attachment modal, which the
  *  notice must never answer and the hide must never touch */
@@ -319,8 +393,8 @@ async function witnessCounterLive(context: BrowserContext, counter: Counter): Pr
 
 /** the fixture's run id, resolved by its external_ref through the list's
  *  filter (never by its place in the newest-first window) */
-async function runIdByRef(page: Page, ref: string): Promise<string | undefined> {
-  const res = await page.request.get(`/api/v1/projects/${PROJECT}/testruns?limit=5&filter=${encodeURIComponent(`external_ref=='${ref}'`)}`)
+async function runIdByRef(page: Page, ref: string, project: string = PROJECT): Promise<string | undefined> {
+  const res = await page.request.get(`/api/v1/projects/${project}/testruns?limit=5&filter=${encodeURIComponent(`external_ref=='${ref}'`)}`)
   const body = (await res.json()) as { data?: { id: string; externalRef?: string }[] }
   return body.data?.find((r) => r.externalRef === ref)?.id
 }
@@ -331,6 +405,7 @@ async function runIdByRef(page: Page, ref: string): Promise<string | undefined> 
 interface ListedAttachment {
   name: string
   hash?: string
+  size?: number
   url?: string
   missed?: boolean
 }
@@ -346,11 +421,11 @@ interface ListedAttachment {
  *  (`ops.verifyBlobs`) — fix-trace-missed-journey-under-trust). The hash
  *  comes from here, a public door: on a kept world the fixture's make does
  *  not run, so no remembered file and no make's response names it. */
-async function resultAttachments(page: Page, run: string, resultName: string): Promise<ListedAttachment[]> {
-  const results = (await (await page.request.get(`/api/v1/projects/${PROJECT}/testruns/${run}/results?limit=100`)).json() as { data?: { id: string; name?: string }[] }).data ?? []
+async function resultAttachments(page: Page, run: string, resultName: string, project: string = PROJECT): Promise<ListedAttachment[]> {
+  const results = (await (await page.request.get(`/api/v1/projects/${project}/testruns/${run}/results?limit=100`)).json() as { data?: { id: string; name?: string }[] }).data ?? []
   const rid = results.find((r) => r.name === resultName)?.id
   expect(rid, `${run}: the result ${resultName} is listed`).toBeTruthy()
-  const atts = (await (await page.request.get(`/api/v1/projects/${PROJECT}/testruns/${run}/results/${rid}/attachments`)).json() as { data?: ListedAttachment[] }).data ?? []
+  const atts = (await (await page.request.get(`/api/v1/projects/${project}/testruns/${run}/results/${rid}/attachments`)).json() as { data?: ListedAttachment[] }).data ?? []
   return atts
 }
 
@@ -373,6 +448,17 @@ function storedBlobPaths(hash: string): string[] {
     if (existsSync(p)) out.push(p)
   }
   return out
+}
+
+/** the pack objects a testRun's batches wrote: `p/{project}/l/{run}/packs/{batch id}.tpk`
+ *  under the store's root — only blob keys fan out per org
+ *  (`storage.FS.path`), every other key maps 1:1 (openspec
+ *  add-ingest-batch-packs, design §3; one pack per batch, a batch with
+ *  nothing to store writes none) */
+function storedPackPaths(project: string, run: string): string[] {
+  const dir = join(JOURNEY_DATA, 'p', project, 'l', run, 'packs')
+  if (!existsSync(dir)) return []
+  return readdirSync(dir).filter((f) => f.endsWith('.tpk')).map((f) => join(dir, f)).sort()
 }
 
 /** THE EVIDENCE CLIPS (A18's pair; R-RL1: never committed): one clip is
@@ -405,29 +491,32 @@ const JOURNEY_JOB_ENV = {
 }
 /** the sweep's allowance: the WHOLE job over the journey world (the guard
  *  projection, the ladder, the orphan links, the blob sweep, the verify — it
- *  lists the world's blobs); measured at 21 ms on a fresh world */
+ *  lists the world's blobs); measured at 21 ms on a fresh world. The quota
+ *  job's pass runs the same sweep first (phase 0), then its enforcement */
 const GC_JOB_TIMEOUT_MS = 60_000
 
-/** THE JOB'S OWN DOOR: `admin job run gc`, awaited on the process's EXIT
- *  (never a fixed time), its summary parsed from stdout — ONE indented JSON
- *  document (`commands.full.jobRunExec` prints `Registry.RunOnce`'s map;
+/** THE JOB'S OWN DOOR: `admin job run <job>` — `gc` (the sweep cell) or
+ *  `quota` (the packed tombstone cell; the registry's name of the byte-quota
+ *  job, `ops.JobQuota`) — awaited on the process's EXIT (never a fixed
+ *  time), its summary parsed from stdout — ONE indented JSON document
+ *  (`commands.full.jobRunExec` prints `Registry.RunOnce`'s map;
  *  `SetupLogging` sends the job's log lines to stderr). The three variables
  *  alone are the child's environment: the recipe's DB, storage and config
  *  dir, nothing of the runner's own. A non-zero exit still carries a summary
  *  (an `error` or `busy` outcome: the caller asserts the outcome and quotes
  *  the summary); stdout that is no JSON rejects, naming both streams. */
-function runGcThroughItsOwnDoor(): Promise<{ summary: Record<string, unknown>; exit: number | string | null; stderr: string }> {
+function runJobThroughItsOwnDoor(job: 'gc' | 'quota', ref: string): Promise<{ summary: Record<string, unknown>; exit: number | string | null; stderr: string }> {
   return new Promise((resolve, reject) => {
-    execFile(JOURNEY_BINARY, ['admin', 'job', 'run', 'gc'], { cwd: ROOT, env: JOURNEY_JOB_ENV, timeout: GC_JOB_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(JOURNEY_BINARY, ['admin', 'job', 'run', job], { cwd: ROOT, env: JOURNEY_JOB_ENV, timeout: GC_JOB_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       const exit = err ? (err.code ?? err.signal ?? 'unknown') : 0
       let summary: Record<string, unknown>
       try {
         summary = JSON.parse(stdout) as Record<string, unknown>
       } catch {
-        reject(new Error(`${MISSED_REF}: admin job run gc printed no JSON summary on stdout (exit ${String(exit)}); stdout: ${JSON.stringify(stdout.slice(0, 500))}; stderr (tail): ${JSON.stringify(stderr.slice(-800))}`))
+        reject(new Error(`${ref}: admin job run ${job} printed no JSON summary on stdout (exit ${String(exit)}); stdout: ${JSON.stringify(stdout.slice(0, 500))}; stderr (tail): ${JSON.stringify(stderr.slice(-800))}`))
         return
       }
-      console.log(`${MISSED_REF}: admin job run gc → ${JSON.stringify(summary)}; exit ${String(exit)}`)
+      console.log(`${ref}: admin job run ${job} → ${JSON.stringify(summary)}; exit ${String(exit)}`)
       resolve({ summary, exit, stderr })
     })
   })
@@ -561,6 +650,12 @@ function pruneTraceBlob(hash: string): void {
  *  Returns the run id; the cell reads the hash and the viewer URL from the
  *  listing. Every message names MISSED_REF and the state it reads. */
 async function stageRemovedTraceFixture(page: Page): Promise<string> {
+  // THE FIXTURE IS A STANDALONE BLOB under the default world (openspec
+  // add-ingest-batch-packs): its trace sits at or above the pack ceiling, so
+  // the ingest keeps it as its own blob object — the file this staging
+  // prunes (`pruneTraceBlob` reads that file). A later ceiling change reds
+  // HERE, naming the knob.
+  expect(MISSED_TRACE_ZIP.byteLength, `${MISSED_REF}: the missed fixture's trace zip stands at or above the pack ceiling (${PACK_CEILING_BYTES} bytes: limits.pack_ceiling_kb's default, ${PACK_CEILING_KB} KiB) — below it the trace is a member of its batch's pack, with no standalone file to prune (the landing read's two red cells); the zip: ${MISSED_TRACE_ZIP.byteLength} bytes; remedy: raise MISSED_TRACE_PADDING_BYTES past the new ceiling`).toBeGreaterThanOrEqual(PACK_CEILING_BYTES)
   const base = `/api/v1/projects/${PROJECT}/testruns`
   /** the hash the make's response named (a fresh world; '' on a kept one) */
   let madeHash = ''
@@ -590,9 +685,15 @@ async function stageRemovedTraceFixture(page: Page): Promise<string> {
   const run = id!
 
   // 2. THE LISTING: the hash, the public door
-  const hash = (await missedTrace(page, run)).hash ?? ''
+  const listed = await missedTrace(page, run)
+  const hash = listed.hash ?? ''
   expect(hash, `${MISSED_REF}: the API's listing carries the trace's content hash`).not.toBe('')
   if (madeHash) expect(hash, `${MISSED_REF}: the listing's hash is the one the make's response named`).toBe(madeHash)
+  // THE SHAPE, read back on a reuse: a fixture made before the pack ceiling
+  // landed carries the unpadded zip — another hash — and the repair below
+  // would link a second row instead of restoring this one; a stale one is
+  // a red naming the remedy
+  if (!madeHash) expect(listed.size, `${MISSED_REF}: the fixture's trace is the padded zip, at or above the pack ceiling (a fixture made before add-ingest-batch-packs predates it: just journey-clean, then the journey recipe)`).toBe(MISSED_TRACE_ZIP.byteLength)
 
   // 3. REPAIR, on a flagged world (a kept world an earlier run or sweep left
   // flagged): the lone re-send of the trace's own bytes
@@ -1483,7 +1584,7 @@ test("trace-blocked-notice-sweep: a trace attachment whose blob was removed behi
   const run = await stageRemovedTraceFixture(page)
 
   // THE SWEEP through the job's own door (MG2 reds on both reads below)
-  const { summary } = await runGcThroughItsOwnDoor()
+  const { summary } = await runJobThroughItsOwnDoor('gc', MISSED_REF)
   expect(summary.outcome, `${MISSED_REF}: the gc job ran (outcome ok; a skipped claim, an error or a busy is a red. Summary: ${JSON.stringify(summary)}; remedy: a skipped claim is another holder's live lease (the server's own 02:00 pass, an operator) — run again; a kept world the guard or the ladder refused — just journey-clean)`).toBe('ok')
   expect(summary.blobs_missing_flagged, `${MISSED_REF}: the gc summary counts at least one row flagged missing (blobs_missing_flagged; read: ${JSON.stringify(summary)})`).toBeGreaterThanOrEqual(1)
 
@@ -1500,6 +1601,151 @@ test("trace-blocked-notice-sweep: a trace attachment whose blob was removed behi
   await expect(row.getByTestId(ROW_DOWNLOAD), 'the vendored row disables its download after the sweep').toBeDisabled()
   await closeOtherPages(page, context)
   clean('the Awesome mount: the sweep\'s flag reaches the vendored row')
+})
+
+/** the packed fixture's trace, as the API's listing carries it (its hash
+ *  and its viewer URL: public doors both) */
+async function packedTrace(page: Page, run: string): Promise<ListedAttachment> {
+  const trace = (await resultAttachments(page, run, PACKED_RESULT_NAME, PACKED_PROJECT)).find((a) => a.name === 'trace.zip')
+  expect(trace, `${PACKED_REF}: the API lists the trace attachment`).toBeTruthy()
+  return trace!
+}
+
+/** STAGE the packed tombstone fixture (openspec add-ingest-batch-packs,
+ *  ruling 8; idempotent by ref) — the state the cell needs is "a SMALL trace
+ *  attachment, a member of its batch's pack, its row TOMBSTONED by the
+ *  retention ladder's own door", reached through the PUBLIC DOORS, each step
+ *  read back before the next:
+ *  1. THE CEILING'S PIN: the fixture's trace is below the pack ceiling (a
+ *     later ceiling change reds here, naming the knob — the missed
+ *     fixture's pin is the mirror).
+ *  2. MAKE, once by ref (a fresh world): the run in PACKED_PROJECT, ONE
+ *     failed result carrying the small trace-typed zip, every file
+ *     `stored`, the explicit finish; READ BACK that the trace is PACKED: no
+ *     blob file for its hash under the store's blobs/ prefix, and one pack
+ *     object under the run's packs/ prefix, its first bytes the pack's magic.
+ *  3. THE LISTING BEFORE THE DOOR (a fresh world): not missed — and this
+ *     read builds the report's memoized snapshot (the listing answers from
+ *     `SnapshotFor`), so the door's effect below is read past a CACHED
+ *     build: the reader's common case, and M31's red.
+ *  4. THE CEILING: PACKED_PROJECT's settings file in the journey config
+ *     dir (`projects/journey-trace-pack.yaml`, `storage.quota_bytes: 1`),
+ *     written idempotently and read back — the condition the ladder's
+ *     enforcement reads (`ops.RunQuota`: an explicit per-project ceiling;
+ *     a project without one is never walked, so no other fixture is
+ *     touched). Written AFTER step 3 so the server's own hourly pass can
+ *     never take the row before the listing read it present.
+ *  5. THE DOOR: `admin job run quota`, the journey world's own binary under
+ *     the recipe's three variables, awaited on its exit. The job's phase 0
+ *     is the retention sweep (the gc cell's own door: nothing to prune on
+ *     a fresh world, the nightly pass's own work on a kept one), then the
+ *     enforcement walks PACKED_PROJECT alone: its one attachment is its
+ *     oldest and its whole usage, so it is tombstoned — the ladder's own
+ *     statement and the ledger's hand-back in one transaction — and the
+ *     project stands under its ceiling; the run, its results and its raw
+ *     stay (raw bytes never count toward a project's usage).
+ *  6. THE LISTING AFTER THE DOOR: missed — with NO read of the bytes and
+ *     NO gc run between the two listings.
+ *  On a kept world the ref is found and its tombstone stands (no door
+ *  un-tombstones a reference): steps 2 and 3 are skipped and named in the
+ *  log, the ceiling file and the door are idempotent, and step 6
+ *  re-asserts the standing truth. Returns the run id. */
+async function stagePackedTombstoneFixture(page: Page): Promise<string> {
+  // 1. THE CEILING'S PIN
+  expect(PACKED_TRACE_ZIP.byteLength, `${PACKED_REF}: the packed fixture's trace zip stands below the pack ceiling (${PACK_CEILING_BYTES} bytes: limits.pack_ceiling_kb's default, ${PACK_CEILING_KB} KiB) — at or above it the trace keeps its own blob object, and a tombstoned BLOB whose row stands is not missed (its grace window: web-ui-reports "Missing attachments follow the registry"); the zip: ${PACKED_TRACE_ZIP.byteLength} bytes; remedy: lower the knob in .journey/conf, or shrink the stub`).toBeLessThan(PACK_CEILING_BYTES)
+  const base = `/api/v1/projects/${PACKED_PROJECT}/testruns`
+  /** made on this run (a fresh world); false on a kept one */
+  const made = !(await runIdByRef(page, PACKED_REF, PACKED_PROJECT))
+
+  // 2. MAKE, then the read-back: PACKED
+  if (made) {
+    const created = await page.request.post(base, { data: { external_ref: PACKED_REF, title: 'Journey trace packed tombstone' } })
+    expect(created.ok(), `${PACKED_REF}: the fixture run creates in project ${PACKED_PROJECT}`).toBe(true)
+    const createdBody = (await created.json()) as { data?: { id: string }; id?: string }
+    const run = createdBody.data?.id ?? createdBody.id
+    const uploaded = await page.request.post(`${base}/${run}/results`, {
+      multipart: {
+        result: { name: 'journey-trace-packed-result.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(failedResult(PACKED_RESULT_NAME, [TRACE_ATTACHMENT], Date.now()))) },
+        trace: { name: 'trace.zip', mimeType: 'application/vnd.allure.playwright-trace', buffer: PACKED_TRACE_ZIP },
+      },
+    })
+    expect(uploaded.ok(), `${PACKED_REF}: the result uploads`).toBe(true)
+    const body = (await uploaded.json()) as { files?: { filename: string; status: string; hash?: string }[] }
+    expect((body.files ?? []).map((f) => `${f.filename}: ${f.status}`), `${PACKED_REF}: every uploaded file is stored`).toEqual(['journey-trace-packed-result.json: stored', 'trace.zip: stored'])
+    const finished = await page.request.post(`${base}/${run}/finish`, { data: { finish_reason: 'explicit' } })
+    expect(finished.ok(), `${PACKED_REF}: the run finishes`).toBe(true)
+    const id = await runIdByRef(page, PACKED_REF, PACKED_PROJECT)
+    expect(id, `${PACKED_REF}: the fixture run resolves by its ref after its making`).toBeTruthy()
+  }
+  const id = await runIdByRef(page, PACKED_REF, PACKED_PROJECT)
+  expect(id, `${PACKED_REF}: the fixture run resolves by its ref`).toBeTruthy()
+  const run = id!
+  if (made) {
+    const hash = (await packedTrace(page, run)).hash ?? ''
+    expect(hash, `${PACKED_REF}: the API's listing carries the trace's content hash`).not.toBe('')
+    expect(storedBlobPaths(hash), `${PACKED_REF}: the trace is PACKED — no standalone blob file for its hash under org_*/blobs/ (a blob object there means the ceiling moved past the stub: the pin above names the knob)`).toEqual([])
+    const packs = storedPackPaths(PACKED_PROJECT, run)
+    expect(packs.length, `${PACKED_REF}: the trace is PACKED — the run's batch wrote ONE pack object under p/${PACKED_PROJECT}/l/${run}/packs/ (read: ${JSON.stringify(packs)})`).toBe(1)
+    expect(readFileSync(packs[0]!).subarray(0, PACK_MAGIC.length).equals(PACK_MAGIC), `${PACKED_REF}: the pack object carries the pack's magic (TPK1)`).toBe(true)
+  }
+
+  // 3. THE LISTING BEFORE THE DOOR: present — and the memoized snapshot built
+  const before = (await packedTrace(page, run)).missed
+  if (made) expect(before, `${PACKED_REF}: (before the door) the API lists the attachment not missed (the tombstone has not happened)`).toBe(false)
+
+  // 4. THE CEILING: the project's settings file in the journey config dir
+  const confDir = join(ROOT, '.journey', 'conf', 'projects')
+  mkdirSync(confDir, { recursive: true })
+  const ceilingFile = join(confDir, `${PACKED_PROJECT}.yaml`)
+  writeFileSync(ceilingFile, 'storage:\n  quota_bytes: 1\n')
+  expect(readFileSync(ceilingFile, 'utf8'), `${PACKED_REF}: the project's one-byte ceiling is written in the journey config dir (${ceilingFile})`).toBe('storage:\n  quota_bytes: 1\n')
+
+  // 5. THE DOOR
+  const { summary, exit } = await runJobThroughItsOwnDoor('quota', PACKED_REF)
+  expect(exit, `${PACKED_REF}: admin job run quota exits 0 (a non-zero exit is a red, never a pass; the summary is quoted above)`).toBe(0)
+  expect(summary.sweep_refused, `${PACKED_REF}: the quota pass's retention sweep was not refused by the mass-deletion guard (a refused sweep skips enforcement; read: ${JSON.stringify(summary)}; remedy: just journey-clean)`).toBe(false)
+  if (made) expect(summary.attachments_tombstoned, `${PACKED_REF}: the quota pass counts the fixture's attachment tombstoned (read: ${JSON.stringify(summary)})`).toBeGreaterThanOrEqual(1)
+
+  // 6. THE LISTING AFTER THE DOOR: missed — no read, no gc run between
+  const after = (await packedTrace(page, run)).missed
+  expect(after, `${PACKED_REF}: (after the door) the API lists the attachment missed from its tombstone — with no read of the bytes and no gc run since the listing read it present (M15: the tombstone rule removed; M31: the memo's stamp blind to the tombstone)`).toBe(true)
+  console.log(`${PACKED_REF}: staged through the public doors (made: ${made}; before: ${before}; after: ${after}; tombstoned by this pass: ${String(summary.attachments_tombstoned)})`)
+  return run
+}
+
+/** A TOMBSTONED PACKED ATTACHMENT IS MISSED FROM ITS TOMBSTONE, AT ONCE
+ *  (openspec add-ingest-batch-packs, ruling 8; the landing read's fix
+ *  round): the evidence pair's condition (`scripts/packs-evidence-pair.sh`:
+ *  a testrun past its attachments TTL inside the grace window — the row
+ *  tombstoned, the object still there) staged through the ladder's own door
+ *  and read at the API and at the screen. The listing is read BEFORE the
+ *  door (present; the read builds the memoized snapshot), the door runs, the
+ *  listing is read again: missed — no read of the bytes and no gc run
+ *  between (the lazy cells' flags). The mount's vendored row marks it missed
+ *  and disables its download: the screen's proof. The notice's copy is not
+ *  re-walked (one behaviour, one pin: the missed cell owns the notice). M15
+ *  (the tombstone rule removed) and M31 (the tombstones dropped from the
+ *  memo's stamp) red at the listing after the door: present. */
+test("trace-blocked-notice-tombstone: a SMALL trace attachment (a member of its batch's pack) tombstoned by the retention ladder's own door — the quota job under the project's one-byte ceiling in the journey config dir — is missed from its tombstone at once: the listing said present, the door ran with no read of the bytes and no GC sweep, the listing says missed; the mount's vendored row marks it missed and disables its download", async ({ page, context, baseURL, clean }) => {
+  test.setTimeout(120_000)
+  await stubHost(context)
+  const counter = offOriginCounter(context)
+  // THE WITNESS FIRST (M4): the counter is proven live, then reset
+  await witnessCounterLive(context, counter)
+  expect(counter.left, 'the counter is reset before the cell reads the mount').toEqual([])
+
+  const run = await stagePackedTombstoneFixture(page)
+
+  await openAwesomeMount(page, run, baseURL, counter)
+  await openAwesomeResult(page, PACKED_RESULT_NAME)
+  const row = await attachmentRow(page, 'trace.zip')
+  // THE CLIPS, taken before the pins (a red still leaves a picture)
+  await clip(page, 'tombstone-page')
+  await clip(row, 'tombstone-row')
+  await expect(row.getByTestId('test-result-attachment-missed'), 'the vendored row marks the tombstoned packed attachment missed').toBeVisible()
+  await expect(row.getByTestId(ROW_DOWNLOAD), 'the vendored row disables its download for a tombstoned packed attachment').toBeDisabled()
+  await closeOtherPages(page, context)
+  clean('the Awesome mount: a tombstoned packed attachment missed from its tombstone')
 })
 
 /** A CONTEXT of the notice's own for the house laws (the default context is

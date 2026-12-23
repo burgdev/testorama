@@ -366,10 +366,19 @@ func (st *store) results(ctx context.Context, testRun string) ([]ResultRow, erro
 	// when its row is gone (the sweep drops it with the object) or
 	// flagged, and not while its row stands (the bytes are alive, kept by
 	// another ref or awaiting the sweep). No storage request.
+	//
+	// THE PACK RULES (openspec add-ingest-batch-packs, design §6): a live
+	// attachment whose row names a member of a FLAGGED PACK is missed (the
+	// pack's flag is the ledger flag's sibling: a primary-key probe per
+	// row through the member index, no request on the pack); a TOMBSTONED
+	// packed attachment is missed from its tombstone — its bytes cannot be
+	// reclaimed alone and leave with the pack, so the placeholder is the
+	// honest answer where a blob's grace window is not.
 	attRows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
 		SELECT a.result_id, a.name, a.mime, a.size, a.hash, a.ref,
 		       CASE WHEN b.missing_at > 0 THEN 1 ELSE 0 END,
-		       CASE WHEN a.deleted_at IS NOT NULL AND b.hash IS NULL THEN 1 ELSE 0 END
+		       CASE WHEN a.deleted_at IS NOT NULL AND (b.hash IS NULL OR a.ref LIKE 'p/%/packs/%') THEN 1 ELSE 0 END,
+		       CASE WHEN a.deleted_at IS NULL AND a.ref IN (`+flaggedPackMemberRefsSQL+`) THEN 1 ELSE 0 END
 		FROM attachments a
 		LEFT JOIN blobs b ON b.org_id = a.org_id AND b.hash = a.hash
 		WHERE a.testrun_id = ?
@@ -380,11 +389,11 @@ func (st *store) results(ctx context.Context, testRun string) ([]ResultRow, erro
 	defer func() { _ = attRows.Close() }()
 	for attRows.Next() {
 		var a AttachmentRow
-		var flagged, dropped int
-		if err := attRows.Scan(&a.ResultID, &a.Name, &a.Mime, &a.Size, &a.Hash, &a.Ref, &flagged, &dropped); err != nil {
+		var flagged, dropped, packFlagged int
+		if err := attRows.Scan(&a.ResultID, &a.Name, &a.Mime, &a.Size, &a.Hash, &a.Ref, &flagged, &dropped, &packFlagged); err != nil {
 			return nil, fmt.Errorf("reports: scan attachment: %w", err)
 		}
-		a.Missing = flagged == 1 || dropped == 1
+		a.Missing = flagged == 1 || dropped == 1 || packFlagged == 1
 		// Serving transparency (add-metric-history): the +metrics MIME
 		// marker survives verbatim in the DB (its job is ingest-side carrier
 		// detection); the synthesized viewer data presents the base type so
@@ -512,23 +521,60 @@ func (st *store) statsVersion(ctx context.Context, testRun string) (int64, error
 // the run's attachments are joined against it only then. The flag digest
 // is over the sorted (hash, missing_at) pairs — a flag moved between two
 // rows, set and cleared, never collides with an earlier set.
+//
+// The run's TOMBSTONES ride the stamp too (add-ingest-batch-packs, design
+// §6: a tombstoned packed attachment is missed from its tombstone): a
+// reference tombstoned after a cached build moves it, so the next fetch
+// rebuilds and `missed` follows the tombstone — no read and no sweep
+// needed, the condition the landing read found the memo serving stale. A
+// blob reference's tombstone rebuilds to its standing answer (its row
+// stands: not missed) once, per tombstone. The count and the newest
+// deleted_at are the input: a tombstone moves one of them, and no door
+// un-tombstones.
 func (st *store) attStamp(ctx context.Context, testRun string) (count, maxStored int64, flags string, err error) {
-	var c, max sql.NullInt64
+	var c, max, tombN, tombMax sql.NullInt64
 	err = st.db.Read.QueryRowContext(ctx, st.db.Rebind(`
-		SELECT COUNT(*), MAX(stored_at) FROM attachments WHERE testrun_id = ?`), testRun).
-		Scan(&c, &max)
+		SELECT COUNT(*), MAX(stored_at), COUNT(deleted_at), MAX(deleted_at) FROM attachments WHERE testrun_id = ?`), testRun).
+		Scan(&c, &max, &tombN, &tombMax)
 	if err != nil {
 		return 0, 0, "", fmt.Errorf("reports: attachment stamp: %w", err)
 	}
 	flags = "-"
+	if tombN.Int64 > 0 {
+		flags = fmt.Sprintf("t%d:%d", tombN.Int64, tombMax.Int64)
+	}
 	var any int
 	err = st.db.Read.QueryRowContext(ctx, st.db.Rebind(
-		`SELECT 1 FROM blobs WHERE missing_at > 0 LIMIT 1`)).Scan(&any)
+		`SELECT 1 WHERE EXISTS (SELECT 1 FROM blobs WHERE missing_at > 0)
+		   OR EXISTS (SELECT 1 FROM raw_packs WHERE missing_at > 0) LIMIT 1`)).Scan(&any)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c.Int64, max.Int64, flags, nil // nothing flagged anywhere: no join
 	}
 	if err != nil {
 		return 0, 0, "", fmt.Errorf("reports: attachment stamp (flag scan): %w", err)
+	}
+	// The run's flagged-PACK set rides the stamp too (add-ingest-batch-
+	// packs): a pack flagged or cleared after a cached build moves it, so
+	// the next fetch rebuilds and `missed` follows the pack's row.
+	prows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(
+		`SELECT p.storage_key, p.missing_at FROM raw_packs p
+		 WHERE p.testrun_id = ? AND p.missing_at > 0
+		 ORDER BY p.storage_key`), testRun)
+	if err != nil {
+		return 0, 0, "", fmt.Errorf("reports: attachment stamp (flagged packs): %w", err)
+	}
+	defer func() { _ = prows.Close() }()
+	packFlags := ""
+	for prows.Next() {
+		var key string
+		var at int64
+		if serr := prows.Scan(&key, &at); serr != nil {
+			return 0, 0, "", fmt.Errorf("reports: attachment stamp (flagged packs): %w", serr)
+		}
+		packFlags += fmt.Sprintf("%s:%d\n", key, at)
+	}
+	if rerr := prows.Err(); rerr != nil {
+		return 0, 0, "", fmt.Errorf("reports: attachment stamp (flagged packs): %w", rerr)
 	}
 	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
 		SELECT a.hash, b.missing_at FROM attachments a
@@ -551,11 +597,21 @@ func (st *store) attStamp(ctx context.Context, testRun string) (count, maxStored
 	if rerr := rows.Err(); rerr != nil {
 		return 0, 0, "", fmt.Errorf("reports: attachment stamp (flagged set): %w", rerr)
 	}
-	if flags = hex.EncodeToString(h.Sum(nil))[:16]; flags == "" {
-		flags = "-"
+	if len(packFlags) > 0 {
+		fmt.Fprint(h, packFlags)
+	}
+	digest := hex.EncodeToString(h.Sum(nil))[:16]
+	if flags == "-" {
+		flags = digest
+	} else {
+		flags = flags + ":" + digest
 	}
 	return c.Int64, max.Int64, flags, nil
 }
+
+// flaggedPackMemberRefsSQL selects the refs of every member of every
+// flagged pack: a live attachments row naming one is missed (design §6).
+const flaggedPackMemberRefsSQL = `(SELECT p.storage_key || '/' || m.hash FROM raw_pack_members m JOIN raw_packs p ON p.id = m.pack_id WHERE p.missing_at != 0)`
 
 // attachmentByHash reads one attachment row by blob hash (live lookup —
 // no memo; the attachment URL answers from current DB+storage state, so

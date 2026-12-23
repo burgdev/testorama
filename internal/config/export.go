@@ -548,6 +548,7 @@ func ExportEnv(c *Config) []byte {
 		{"TESTORAMA_MAX_FILE", strconv.Itoa(int(c.Limits.MaxFileBytes >> 20))},
 		{"TESTORAMA_MAX_PARTS", strconv.Itoa(int(c.Limits.MaxMultipartParts))},
 		{"TESTORAMA_ZIP_FACTOR", strconv.Itoa(int(c.Limits.ZipBombFactor))},
+		{"TESTORAMA_PACK_CEILING_KB", strconv.Itoa(c.Limits.PackCeilingKB)},
 	}
 	for _, e := range kv {
 		if strings.Contains(e[1], redacted) {

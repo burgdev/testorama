@@ -26,15 +26,27 @@ import (
 	"github.com/burgdev/testorama/internal/storage"
 )
 
-// countingStorage counts Put, Exists and Get by method.
+// countingStorage counts Put, Exists, Get, PutStored and GetRange by
+// method; it carries the stored capability itself so the pack's byte-exact
+// write and ranged reads are counted (add-ingest-batch-packs).
 type countingStorage struct {
 	storage.Storage
-	puts, exists, gets atomic.Int64
+	puts, exists, gets, putStoreds, getRanges atomic.Int64
 }
 
 func (c *countingStorage) Put(ctx context.Context, key string, r io.Reader) (storage.Object, error) {
 	c.puts.Add(1)
 	return c.Storage.Put(ctx, key, r)
+}
+
+func (c *countingStorage) PutStored(ctx context.Context, key string, r io.Reader) (storage.Object, error) {
+	c.putStoreds.Add(1)
+	return storage.StoredOr(c.Storage).PutStored(ctx, key, r)
+}
+
+func (c *countingStorage) GetRange(ctx context.Context, key string, offset, length int64) ([]byte, error) {
+	c.getRanges.Add(1)
+	return storage.StoredOr(c.Storage).GetRange(ctx, key, offset, length)
 }
 
 func (c *countingStorage) Exists(ctx context.Context, key string) (bool, error) {

@@ -39,6 +39,14 @@ type Limits struct {
 	// below it by default (2000 files). 0 = uncapped (hand-built configs
 	// and embedders keep the classic lane).
 	MaxBatchFiles int
+	// PackCeilingKB is the pack ceiling in KiB (add-ingest-batch-packs,
+	// default 64 = 65,536 bytes; TESTORAMA_PACK_CEILING_KB): a file BELOW it
+	// is a framed member of its ingest batch's ONE pack object, a file at
+	// or above it keeps its own object. One number for result files and
+	// attachments alike. 0 = packing off (every file its own object under
+	// the earlier key laws; earlier packs still read). Live like its
+	// neighbours (the manager's Effective() view).
+	PackCeilingKB int
 }
 
 // Config is the resolved runtime configuration.
@@ -390,6 +398,12 @@ const (
 	// multipart parts cap sits at the same 20k line) while low enough that
 	// the 50k pathology (288s-1197s writer holds) can never be POSTed.
 	defaultMaxBatchFiles = 20000
+	// defaultPackCeilingKB (add-ingest-batch-packs, design §10 ruling 1):
+	// the client's threshold ("< 64 KB?") and the bound on a member's size
+	// are one number; a result file is 1–10 KB, and an attachment above
+	// 64 KiB is mostly compressed media the blob plane dedups across runs,
+	// so the ceiling packs the per-object cost where it bites.
+	defaultPackCeilingKB = 64
 )
 
 // Role values (spec 09 growth path: same binary, roles split api/worker).
@@ -588,6 +602,7 @@ var envKeys = []string{
 	"TESTORAMA_ADMIN_TOKEN", "TESTORAMA_KEY_PEPPER", "TESTORAMA_BASE_URL",
 	"TESTORAMA_MAX_BODY", "TESTORAMA_MAX_FILE", "TESTORAMA_MAX_PARTS",
 	"TESTORAMA_ZIP_FACTOR", "TESTORAMA_API_VERSION", "TESTORAMA_TRUSTED_PROXIES",
+	"TESTORAMA_PACK_CEILING_KB",
 }
 
 // collectEnvSet records which of the overlay-relevant env vars are set.
@@ -689,6 +704,7 @@ func defaultConfig() *Config {
 			MaxMultipartParts: defaultMaxParts,
 			ZipBombFactor:     defaultZipFactor,
 			MaxBatchFiles:     defaultMaxBatchFiles,
+			PackCeilingKB:     defaultPackCeilingKB,
 		},
 	}
 }
@@ -885,6 +901,15 @@ func applyEnv(c *Config) error {
 	}
 	if maxBatchFiles < 0 {
 		return fmt.Errorf("config: TESTORAMA_MAX_BATCH_FILES must be ≥ 0 (0 = uncapped), got %d", maxBatchFiles)
+	}
+	// The pack ceiling (add-ingest-batch-packs): 0 turns packing off, so
+	// the legal range is ≥ 0, not the strictly-positive caps'.
+	packCeilingKB, err := envInt("TESTORAMA_PACK_CEILING_KB", c.Limits.PackCeilingKB)
+	if err != nil {
+		return err
+	}
+	if packCeilingKB < 0 {
+		return fmt.Errorf("config: TESTORAMA_PACK_CEILING_KB must be ≥ 0 (0 = packing off), got %d", packCeilingKB)
 	}
 	// Quality-gate rule cap (add-quality-gates): validated here so a typo
 	// fails at boot, not at the first policy PUT.
@@ -1147,6 +1172,7 @@ func applyEnv(c *Config) error {
 		MaxMultipartParts: int64(maxParts),
 		ZipBombFactor:     int64(zipFactor),
 		MaxBatchFiles:     maxBatchFiles,
+		PackCeilingKB:     packCeilingKB,
 	}
 	c.Gates = Gates{MaxRules: gateMaxRules}
 	if v := os.Getenv("TESTORAMA_DISK_CAP"); v != "" {

@@ -91,6 +91,7 @@ type Blob struct {
 	Refcount       int64
 	StoredAt       int64
 	MissingAt      int64
+	StoredAs       string
 }
 
 type CaseAggregate struct {
@@ -825,6 +826,30 @@ type PropertyKey struct {
 	UpdatedAt      int64
 	UpdatedBy      string
 	Hidden         int64
+}
+
+type RawPack struct {
+	ID            string
+	OrgID         string
+	ProjectID     string
+	TestrunID     string
+	StorageKey    string
+	Sha256        string
+	Size          int64
+	Members       int64
+	FormatVersion int64
+	CreatedAt     int64
+	MissingAt     int64
+}
+
+type RawPackMember struct {
+	PackID      string
+	OrgID       string
+	Hash        string
+	FrameOffset int64
+	FrameLen    int64
+	Size        int64
+	Encoding    string
 }
 
 type ReportSetting struct {

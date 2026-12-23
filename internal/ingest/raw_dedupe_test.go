@@ -290,7 +290,7 @@ func TestAttachmentRegistryReadServesBlob(t *testing.T) {
 	// attachment; the blob plane holds the bytes and the attachments row
 	// is the record. attachmentFromRegistry honestly reports a miss —
 	// the registry no longer mirrors blob-plane files.
-	if content, _, ok := s.attachmentFromRegistry(ctx, runID, "legacy-shot.png"); ok {
+	if content, _, _, ok := s.attachmentFromRegistry(ctx, runID, "legacy-shot.png"); ok {
 		t.Fatalf("registry read resolved %d bytes for a row-less blob-plane file; want miss", len(content))
 	}
 	attKey := blobKey(model.DefaultOrgID, sha256Hex(shot))
@@ -310,7 +310,7 @@ func TestAttachmentRegistryReadServesBlob(t *testing.T) {
 		res.BatchID, runID, sha256Hex(shot), len(shot), attKey); err != nil {
 		t.Fatalf("seed legacy row: %v", err)
 	}
-	content, hash, ok := s.attachmentFromRegistry(ctx, runID, "legacy-shot.png")
+	content, hash, _, ok := s.attachmentFromRegistry(ctx, runID, "legacy-shot.png")
 	if !ok {
 		t.Fatal("registry read must resolve bytes through a legacy blob-keyed row")
 	}

@@ -10,7 +10,6 @@ package storage
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
@@ -22,17 +21,80 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
-
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/wait"
 )
 
-// requestLedger records every request's method and key, in order.
+// requestLedger records every request's method and key, in order; behind
+// the proxy it also records each RESPONSE's method, status and Range
+// header (add-ingest-batch-packs: the pack leg reads a ranged GET's 206
+// off the same log — one ledger, both readings).
 type requestLedger struct {
-	mu       sync.Mutex
-	requests []string // "METHOD path"
-	bodies   map[string][]byte
+	mu        sync.Mutex
+	requests  []string // "METHOD path"
+	responses []string // "METHOD status [Range]" (the proxy alone)
+	bodies    map[string][]byte
+}
+
+// recordResponse logs one proxied response: its method, status and, on a
+// GET, the Range header the request carried.
+func (l *requestLedger) recordResponse(method string, status int, rng string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	entry := method + " " + itoa(status)
+	if rng != "" {
+		entry += " " + rng
+	}
+	l.responses = append(l.responses, entry)
+}
+
+// lastResponse answers the last proxied response, "" when none.
+func (l *requestLedger) lastResponse() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.responses) == 0 {
+		return ""
+	}
+	return l.responses[len(l.responses)-1]
+}
+
+// responsesOf counts the proxied responses of a method answered a status.
+func (l *requestLedger) responsesOf(method string, status int) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := 0
+	for _, r := range l.responses {
+		if strings.HasPrefix(r, method+" "+itoa(status)) {
+			n++
+		}
+	}
+	return n
+}
+
+// sawRange reports whether a request carrying exactly that Range header
+// was answered the status.
+func (l *requestLedger) sawRange(rng string, status int) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	want := " " + itoa(status) + " " + rng
+	for _, r := range l.responses {
+		if strings.HasSuffix(r, want) {
+			return true
+		}
+	}
+	return false
+}
+
+// putAfterHead reports whether any PUT came right after a HEAD: the
+// write-path law stated per write — no write path probes presence before
+// its PUT (an explicit Exists elsewhere in the suite is no write path).
+func (l *requestLedger) putAfterHead() (int, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i, r := range l.requests {
+		if strings.HasPrefix(r, "PUT ") && i > 0 && strings.HasPrefix(l.requests[i-1], "HEAD ") {
+			return i, true
+		}
+	}
+	return -1, false
 }
 
 func (l *requestLedger) record(method, key string) {
@@ -51,18 +113,6 @@ func (l *requestLedger) count(method string) int {
 		}
 	}
 	return n
-}
-
-// lastIndex answers the index of the last request of the method (-1: none).
-func (l *requestLedger) lastIndex(method string) int {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for i := len(l.requests) - 1; i >= 0; i-- {
-		if strings.HasPrefix(l.requests[i], method+" ") {
-			return i
-		}
-	}
-	return -1
 }
 
 // fakeS3 is a minimal S3 endpoint: an in-memory object map behind
@@ -212,7 +262,7 @@ type countingProxy struct {
 	srv    *httptest.Server
 }
 
-func newCountingProxy(t *testing.T, target string) *countingProxy {
+func newCountingProxy(t testing.TB, target string) *countingProxy {
 	t.Helper()
 	u, err := url.Parse(target)
 	if err != nil {
@@ -241,6 +291,7 @@ func newCountingProxy(t *testing.T, target string) *countingProxy {
 		}
 		w.WriteHeader(resp.StatusCode)
 		_, _ = io.Copy(w, resp.Body)
+		cp.ledger.recordResponse(r.Method, resp.StatusCode, r.Header.Get("Range"))
 	}))
 	t.Cleanup(cp.srv.Close)
 	return cp
@@ -252,67 +303,7 @@ func newCountingProxy(t *testing.T, target string) *countingProxy {
 // suite's two explicit Exists calls are the only HEADs (both after the
 // last PUT). Skips ONLY when no docker daemon answers.
 func TestP16GarageConformanceCountsThroughTheProxy(t *testing.T) {
-	ctx := context.Background()
-	var secretBytes [32]byte
-	if _, err := rand.Read(secretBytes[:]); err != nil { // the rpc secret: 32 random bytes
-		t.Fatalf("rpc secret: %v", err)
-	}
-	rpcSecret := hex.EncodeToString(secretBytes[:])
-	req := testcontainers.GenericContainerRequest{
-		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        garageImage,
-			Files:        []testcontainers.ContainerFile{{Reader: strings.NewReader(garageConfig(rpcSecret)), ContainerFilePath: "/etc/garage.toml", FileMode: 0o400}},
-			ExposedPorts: []string{"3900/tcp"},
-			WaitingFor: wait.ForHTTP("/").WithPort("3900/tcp").WithStartupTimeout(2 * time.Minute).
-				WithStatusCodeMatcher(func(code int) bool { return code == 403 }),
-		},
-		Started: true,
-	}
-	c, err := testcontainers.GenericContainer(ctx, req)
-	if err != nil {
-		t.Skipf("docker/Garage unavailable — P16 skipped (the interface conformance test and P1's endpoint fake cover the backend): %v", err)
-	}
-	t.Cleanup(func() {
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = c.Terminate(shutdownCtx)
-	})
-	garage := func(args ...string) string {
-		t.Helper()
-		return garageExec(ctx, t, c, args...)
-	}
-	node := ""
-	for _, line := range strings.Split(garage("status"), "\n") {
-		if len(line) >= 16 && isHex(line[:16]) {
-			node = line[:16]
-			break
-		}
-	}
-	if node == "" {
-		t.Fatalf("garage status: no node id in its output")
-	}
-	garage("layout", "assign", "-z", "dc1", "-c", "1G", node)
-	garage("layout", "apply", "--version", "1")
-	keyOut := garage("key", "create", "testorama-ci")
-	keyID := strings.TrimSpace(lastField(keyOut, "Key ID:"))
-	secret := strings.TrimSpace(lastField(keyOut, "Secret key:"))
-	if keyID == "" || secret == "" {
-		t.Fatalf("garage key create: the table's fields are empty:\n%s", keyOut)
-	}
-	garage("bucket", "create", "testorama")
-	garage("bucket", "allow", "testorama", "--key", keyID, "--read", "--write", "--owner")
-
-	t.Setenv("AWS_ACCESS_KEY_ID", keyID)
-	t.Setenv("AWS_SECRET_ACCESS_KEY", secret)
-	host, err := c.Host(ctx)
-	if err != nil {
-		t.Fatalf("garage host: %v", err)
-	}
-	port, err := c.MappedPort(ctx, "3900/tcp")
-	if err != nil {
-		t.Fatalf("garage s3 port: %v", err)
-	}
-	endpoint := "http://" + host + ":" + port.Port()
+	endpoint := garageS3(t) // the disposable Garage, its key, bucket and allowance
 	proxy := newCountingProxy(t, endpoint)
 	// The backend opens through the proxy: the SDK signs the request for
 	// the proxy's Host, and the proxy keeps that Host towards Garage.
@@ -322,25 +313,26 @@ func TestP16GarageConformanceCountsThroughTheProxy(t *testing.T) {
 	}
 	runConformance(t, st)
 
-	if got := proxy.ledger.count("PUT"); got != 2 {
-		t.Errorf("the suite issued %d PUTs, want 2 (a.txt, b.txt: the two traversal keys are refused before any request)", got)
+	// Three PUTs: a.txt, b.txt, and the ranged block's one PutStored
+	// (add-ingest-batch-packs; the two traversal keys are refused before
+	// any request). The ranged block adds four GETs and no probe.
+	if got := proxy.ledger.count("PUT"); got != 3 {
+		t.Errorf("the suite issued %d PUTs, want 3 (a.txt, b.txt, the ranged block's pack)", got)
 	}
 	if got := proxy.ledger.count("HEAD"); got != 2 {
 		t.Errorf("the suite issued %d HEADs, want exactly the two explicit Exists", got)
 	}
-	if lastPut, firstHead := proxy.ledger.lastIndex("PUT"), proxy.ledger.indexOf("HEAD"); firstHead >= 0 && lastPut >= 0 && firstHead < lastPut {
-		t.Errorf("a HEAD preceded a write path's PUT: %v", proxy.ledger.requests)
+	// Per write: no PUT comes right after a HEAD (the suite's explicit
+	// Exists probes are not write paths; the ranged block's pack PUT
+	// follows the suite's probes and probes nothing itself).
+	if at, bad := proxy.ledger.putAfterHead(); bad {
+		t.Errorf("a HEAD came right before a write path's PUT (request %d): %v", at, proxy.ledger.requests)
+	}
+	// The same log, the pack leg's reading: the ranged block's three
+	// member-range GETs answered 206 (the leg itself pins the rest).
+	if got := proxy.ledger.responsesOf("GET", http.StatusPartialContent); got < 3 {
+		t.Errorf("the ranged block's GETs answered %d 206s through the proxy, want at least its three member ranges", got)
 	}
 	t.Logf("requests through the proxy: %s", strings.Join(proxy.ledger.requests, ", "))
-}
-
-func (l *requestLedger) indexOf(method string) int {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for i, r := range l.requests {
-		if strings.HasPrefix(r, method+" ") {
-			return i
-		}
-	}
-	return -1
+	t.Logf("responses through the proxy: %s", strings.Join(proxy.ledger.responses, ", "))
 }

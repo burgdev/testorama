@@ -140,6 +140,12 @@ func runConformance(t *testing.T, s Storage) {
 	if _, err := s.Put(ctx, "/absolute.txt", strings.NewReader("x")); err == nil {
 		t.Errorf("absolute key accepted")
 	}
+
+	// The ranged block (add-ingest-batch-packs): every backend that carries
+	// the stored capability runs it; one Put and four GetRange, no probe.
+	if st, ok := AsStored(s); ok {
+		runStoredConformance(t, st)
+	}
 }
 
 // TestFSConformance runs the contract suite against the fs backend.

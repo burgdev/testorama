@@ -264,6 +264,10 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 			c.Limits.MaxBatchFiles = *l.MaxBatchFiles
 			fs["TESTORAMA_MAX_BATCH_FILES"] = true
 		}
+		if l.PackCeilingKB != nil {
+			c.Limits.PackCeilingKB = *l.PackCeilingKB
+			fs["TESTORAMA_PACK_CEILING_KB"] = true
+		}
 	}
 	if im := f.Imports; im != nil {
 		if im.AllowPrivateHosts != nil {

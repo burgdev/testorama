@@ -166,15 +166,24 @@ func (d *Door) landBatch(ctx context.Context, org string, items []Item, opts Bat
 	if err != nil {
 		return nil, err
 	}
-	var toWrite []int // indices into hashes, declaration order
+	var toWrite []int    // indices into hashes, declaration order
+	var registered []int // the hashes a registered row answered (no write)
 	for i, h := range hashes {
 		if s, ok := standing[h]; ok && s.Registered() {
+			registered = append(registered, i)
 			out[h] = Verdict{Registered: true, StoredSize: s.CompressedSize}
 			continue
 		}
 		toWrite = append(toWrite, i)
 	}
 	if len(toWrite) == 0 {
+		// Every hash registered: nothing to write. A repair's hash may still
+		// have live rows on a flagged pack: they move to the landed copy.
+		for _, i := range registered {
+			if err := d.repoint(ctx, opts.Tx, org, hashes[i]); err != nil {
+				return nil, err
+			}
+		}
 		return out, nil
 	}
 	sizes := make([]int64, len(hashes))
@@ -246,6 +255,14 @@ func (d *Door) landBatch(ctx context.Context, org string, items []Item, opts Bat
 		}
 		out[h] = Verdict{Registered: false, StoredSize: sizes[i]}
 	}
+	// A registered hash the door was asked for on a repair (its object
+	// stands; no write landed): its flagged pack's live rows still move to
+	// the landed copy (add-ingest-batch-packs, design §6).
+	for _, i := range registered {
+		if err := d.repoint(ctx, opts.Tx, org, hashes[i]); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
 }
 
@@ -262,6 +279,31 @@ func (d *Door) land(ctx context.Context, tx *sql.Tx, org, hash string, storedSiz
 	}
 	if wrote {
 		d.log.Debug("blobstore: landing recorded", "org", org, "hash", hash, "size", size, "storedSize", storedSize)
+	}
+	// THE REPOINT (openspec add-ingest-batch-packs, design §6): the live
+	// references that name a FLAGGED pack's member of this hash move to the
+	// landed copy, in the landing's transaction — the live attachments and
+	// run-artifacts rows; registry rows and their noop shadows keep the
+	// member's ref (raw anchors are served or missed with their pack).
+	return d.repoint(ctx, tx, org, hash)
+}
+
+// repoint moves the live rows naming a flagged pack's member of the hash
+// to the blob key, on the caller's transaction. Two UPDATEs that match
+// nothing on a healthy instance; the member rows' index (pack, hash) and
+// attachments' hash index serve them.
+func (d *Door) repoint(ctx context.Context, tx *sql.Tx, org, hash string) error {
+	var ex blobledger.Execer = d.d.Write
+	if tx != nil {
+		ex = tx
+	}
+	moved, err := repointPackedRefs(ctx, ex, d.d.Rebind, org, hash, storage.BlobKey(org, hash))
+	if err != nil {
+		return fmt.Errorf("blob repoint %s: %w", shortHash(hash), err)
+	}
+	if moved > 0 {
+		d.log.Info("blobstore: live references repointed from a flagged pack to the landed copy",
+			"org", org, "hash", hash, "rows", moved)
 	}
 	return nil
 }

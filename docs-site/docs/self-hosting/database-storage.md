@@ -57,6 +57,39 @@ environment (`AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`, optional
 `AWS_SESSION_TOKEN`), the region from `?region=` or `AWS_REGION`.
 With S3 there is no local volume, so the disk-cap alarm is off.
 
+### What a testrun looks like in the store
+
+Under `p/{project}/l/{testrun}/` a testrun keeps its uploaded bytes as
+few objects as possible:
+
+- `packs/{batch}.tpk` — **one pack per upload batch**: every file below
+  the pack ceiling (`limits.pack_ceiling_kb`, default 64 KiB) is a member
+  of it — result files, context files, parse failures, and the small
+  attachments the batch references. A member is read back by one ranged
+  request (`GET` with a `Range` header on S3, a read at an offset on
+  fs); nothing is unpacked on disk. A run of 2,000 small results with
+  400 small attachments lands one object per batch, not one per file:
+  on an S3 store that charges per object (Garage on an HDD-backed NAS,
+  MinIO) this is the difference between 53 writes and 2,404.
+- `raw/{name}` — a file **at or above** the ceiling keeps its own
+  object (a large screenshot, a video): the earlier layout, for the files
+  it suits. The same for every file when the ceiling is `0`.
+- `quarantine/` — written by builds before the packs; a parse failure
+  is a pack member now (its event names the member's address). Nothing
+  writes the prefix any more; a run's storage delete takes what is left.
+
+Attachments at or above the ceiling live on the blob plane
+(`{org}/blobs/{sha256}`, deduplicated per org); small attachments live
+only in their batch's pack — one copy, addressed by the pack and the
+content hash. The database indexes every member (pack, hash, offset,
+length): it is rebuilt from the packs themselves, which carry each
+member's name, version and hash, so storage stays the source of truth.
+
+Set `limits.pack_ceiling_kb` to `0` to turn packing off (new batches
+store every file as its own object again; earlier packs stay readable).
+The ceiling is live: the manager's effective value reaches the ingest
+without a restart.
+
 ## Back up
 
 The safe backup of a running single-box install is stop, copy, start,
@@ -151,6 +184,19 @@ and per-project overrides may only shorten a tier, never extend it.
   itself) or when a sweep finds the object back (a restored bucket).
   A database restored against an emptied or partial store is flagged
   blob by blob, by the first read or the next sweep — not at boot.
+- **A pack is kept by what names it**: a pack's bytes leave when the
+  last row naming one of its members is gone (its files' registry rows
+  purged by the raw ladder, its attachments tombstoned by the
+  attachments ladder) and the sweep's grace window has passed — never
+  per file, because a pack is immutable. A packed attachment whose
+  tombstone has passed is shown as the placeholder from then on: its
+  bytes cannot be reclaimed alone, so they leave with the pack. A read
+  that finds a pack gone, truncated or failing verification flags the
+  PACK (`gc: pack flagged missing`, `blobstore: pack flagged missing`);
+  the report then shows the placeholder for the attachments it holds
+  until the sweep finds the object back or the same content lands again
+  through any upload (the landing repoints the live references to the
+  new copy).
 
 ## Watch usage
 

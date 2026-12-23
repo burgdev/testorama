@@ -119,8 +119,19 @@ type GCSummary struct {
 	// verify phase cleared (an object found back).
 	BlobsMissingFlagged int64 `json:"blobs_missing_flagged"`
 	BlobsFlagCleared    int64 `json:"blobs_flag_cleared"`
-	BytesFreed          int64 `json:"bytes_freed"`
-	Errors              int64 `json:"errors"`
+	// The packs (openspec add-ingest-batch-packs, design §8): unheld packs
+	// deleted past the grace (object, then rows), orphan pack objects the
+	// per-run listing took, packs flagged absent and flags the listing
+	// cleared, member index rows a purge released (nothing names them),
+	// and the objects a dying run's one prefix listing took.
+	PacksDeleted           int64 `json:"packs_deleted"`
+	PackOrphansDeleted     int64 `json:"pack_orphans_deleted"`
+	PacksFlagged           int64 `json:"packs_flagged"`
+	PackFlagsCleared       int64 `json:"pack_flags_cleared"`
+	PackMembersReleased    int64 `json:"pack_members_released"`
+	DyingRunObjectsDeleted int64 `json:"dying_run_objects_deleted"`
+	BytesFreed             int64 `json:"bytes_freed"`
+	Errors                 int64 `json:"errors"`
 	// Mass-deletion guard state (A6): the projection (TTL run deletions
 	// after pin + keep-floor exemptions) vs the org total, and the token
 	// the enforcing run must carry when the >50% guard trips.
@@ -187,6 +198,12 @@ func RunGC(ctx context.Context, d *db.DB, store storage.Storage, view RetentionV
 	if err := verifyBlobs(ctx, d, store, opts, s, listing, sweepStart); err != nil {
 		return s, err
 	}
+	// The pack phase (openspec add-ingest-batch-packs, design §8): the
+	// holds per member, one listing per run with packs, under the same
+	// lock; nothing here touches a blob.
+	if err := sweepPacks(ctx, d, store, opts, s, sweepStart); err != nil {
+		return s, err
+	}
 	// Page reclaim (fix-db-bloat-and-storage-view, SQLite only): the
 	// sweep's DELETEs move pages to the free list; with
 	// auto_vacuum=INCREMENTAL (the default since that change, one-time
@@ -227,7 +244,7 @@ func runRetentionPurge(ctx context.Context, d *db.DB, store storage.Storage, vie
 		if err := purgeResultRows(ctx, d, p, ladder, opts, s); err != nil {
 			return err
 		}
-		if err := purgeTestRunRows(ctx, d, p, ladder, opts, s); err != nil {
+		if err := purgeTestRunRows(ctx, d, store, p, ladder, opts, s); err != nil {
 			return err
 		}
 		if err := purgeCases(ctx, d, p, opts, s); err != nil {
@@ -638,7 +655,11 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 				continue // quarantine/context: keep until raw.failed age
 			}
 			if opts.DryRun {
-				s.RawObjectsDeleted += int64(len(refs))
+				for _, f := range refs {
+					if !ingest.IsBlobKey(f.key) && !storage.IsPackRef(f.key) {
+						s.RawObjectsDeleted++
+					}
+				}
 				continue
 			}
 			// Delete every version; the registry rows die only when ALL
@@ -651,10 +672,13 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 			// their bytes by refcount; deleting here would kill LIVE blobs
 			// (raw TTL < attachments TTL). Their registry rows still die with
 			// the run's raw: nothing leaks (the blob sweep is refcount-driven,
-			// registry-independent).
+			// registry-independent). A PACK MEMBER's row dies the same way
+			// (add-ingest-batch-packs, design §8): its bytes leave with its
+			// pack, held by whatever still names it; the member's index row
+			// is released below when nothing does.
 			failed := false
 			for _, f := range refs {
-				if ingest.IsBlobKey(f.key) {
+				if ingest.IsBlobKey(f.key) || storage.IsPackRef(f.key) {
 					continue
 				}
 				if err := store.Delete(ctx, f.key); err != nil && !isMissing(err) {
@@ -686,6 +710,18 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 			}
 			s.RawRowsDeleted++
 		}
+		// The run's member index rows nothing names any more die with the
+		// rows that named them (add-ingest-batch-packs, design §8): a
+		// content-deduped twin's noop row keeps its anchor's member until
+		// the twin's row dies too; a live attachments or run-artifacts row
+		// keeps its member whatever the registry did.
+		released, rerr := releaseUnheldMembers(ctx, d, l.id, opts.DryRun)
+		if rerr != nil {
+			s.Errors++
+			opts.Log.Warn("gc: member release failed", "testrun", l.id, "err", rerr.Error())
+			continue
+		}
+		s.PackMembersReleased += released
 	}
 	return nil
 }
@@ -770,20 +806,41 @@ func purgeResultRows(ctx context.Context, d *db.DB, project string, ladder Ladde
 // The TTL branch is ttlRunWhere (pin-exempt, org keep-floor exempt) — the
 // same fragment the guard projection mirrors; the DELETE-intent OR
 // (add-deletion-hiding) is pin-blind by design.
-func purgeTestRunRows(ctx context.Context, d *db.DB, project string, ladder Ladder, opts GCOptions, s *GCSummary) error {
+func purgeTestRunRows(ctx context.Context, d *db.DB, store storage.Storage, project string, ladder Ladder, opts GCOptions, s *GCSummary) error {
 	cutoff := daysBefore(opts.Now().UnixMilli(), ladder.TestRunDays)
 	// The DELETE-intent OR (add-deletion-hiding): purge-marked runs die
 	// past the grace window whatever their age — the irreversible half of
 	// a DELETE (hide now, GC later).
 	runWhere := `((` + ttlRunWhere + `) OR (hidden = 1 AND purge = 1 AND hidden_at < ?))`
-	if opts.DryRun {
-		var n int64
-		if err := d.Read.QueryRowContext(ctx, d.Rebind(
-			`SELECT COUNT(*) FROM testruns WHERE `+runWhere),
-			project, cutoff, purgeGraceCutoff(opts)).Scan(&n); err != nil {
-			return fmt.Errorf("gc: testRun count: %w", err)
+	// The doomed runs, read BEFORE the delete with the same WHERE: their
+	// storage prefix is swept once after the rows die (openspec
+	// add-ingest-batch-packs, design §8 — the row-less raw objects of
+	// today's leak, and any pack the phases above never saw).
+	doomedRows, err := d.Read.QueryContext(ctx, d.Rebind(
+		`SELECT id, project_id FROM testruns WHERE `+runWhere), project, cutoff, purgeGraceCutoff(opts))
+	if err != nil {
+		return fmt.Errorf("gc: dying run scan: %w", err)
+	}
+	defer func() { _ = doomedRows.Close() }()
+	type doomedRun struct{ id, project string }
+	var doomed []doomedRun
+	for doomedRows.Next() {
+		var dr doomedRun
+		if serr := doomedRows.Scan(&dr.id, &dr.project); serr != nil {
+			return fmt.Errorf("gc: dying run scan: %w", serr)
 		}
-		s.TestRunsDeleted += n
+		doomed = append(doomed, dr)
+	}
+	if derr := doomedRows.Err(); derr != nil {
+		return fmt.Errorf("gc: dying run scan: %w", derr)
+	}
+	if opts.DryRun {
+		s.TestRunsDeleted += int64(len(doomed))
+		for _, dr := range doomed {
+			if err := sweepRunPrefix(ctx, d, store, dr.project, dr.id, opts, s); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 	// Run-purge tombstones (add-storage-analytics-retention, the "run
@@ -819,6 +876,13 @@ func purgeTestRunRows(ctx context.Context, d *db.DB, project string, ladder Ladd
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
 		s.TestRunsDeleted += n
+	}
+	// The dying runs' prefixes, swept once each (their objects; their pack
+	// rows with them).
+	for _, dr := range doomed {
+		if err := sweepRunPrefix(ctx, d, store, dr.project, dr.id, opts, s); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -1110,9 +1174,12 @@ func verifyBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOp
 		live          bool // refcount > 0 (a nominee)
 	}
 	candidates := map[string]*candidate{}
-	// NOMINATE: the live rows, streamed off the ix_blobs_live partial index.
+	// NOMINATE: the live BLOB rows, streamed off the ix_blobs_live partial
+	// index. A pack row (stored_as = 'pack', add-ingest-batch-packs) has no
+	// object in the blobs/ listing to be absent from: only a blob row is
+	// evidence of an object at the blob key.
 	if err := func() error {
-		rows, err := d.Read.QueryContext(ctx, `SELECT org_id, hash, missing_at, stored_at FROM blobs WHERE refcount > 0`)
+		rows, err := d.Read.QueryContext(ctx, `SELECT org_id, hash, missing_at, stored_at FROM blobs WHERE refcount > 0 AND stored_as = 'blob'`)
 		if err != nil {
 			return fmt.Errorf("gc: verify scan: %w", err)
 		}
@@ -1135,7 +1202,7 @@ func verifyBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOp
 	// CLEAR: every row flagged before the sweep started (the ix_blobs_missing
 	// partial index), whether or not its object is in the listing.
 	if err := func() error {
-		flagged, err := d.Read.QueryContext(ctx, d.Rebind(`SELECT org_id, hash FROM blobs WHERE missing_at > 0 AND missing_at < ?`), sweepStart)
+		flagged, err := d.Read.QueryContext(ctx, d.Rebind(`SELECT org_id, hash FROM blobs WHERE missing_at > 0 AND missing_at < ? AND stored_as = 'blob'`), sweepStart)
 		if err != nil {
 			return fmt.Errorf("gc: verify flagged scan: %w", err)
 		}

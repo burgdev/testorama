@@ -262,6 +262,43 @@ func sha256Hex(b []byte) string {
 
 // assertRegistryBytesMatch pins the version-allocation invariant: every
 // stored (non-noop) registry row's bytes hash to its recorded content_hash.
+// assertQuarantineRowsMatch opens every quarantined registry row of the
+// batch by its own shape (a member's ref, or a raw key at or above the
+// pack ceiling) and checks the uploaded bytes come back byte-exact.
+func assertQuarantineRowsMatch(t *testing.T, e *env, batchID string, files map[string][]byte) {
+	t.Helper()
+	rows, err := e.dbh.Read.QueryContext(context.Background(), e.dbh.Rebind(
+		`SELECT filename, storage_key FROM upload_files WHERE batch_id = ? AND status = 'quarantined'`), batchID)
+	if err != nil {
+		t.Fatalf("query quarantine rows: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	checked := 0
+	for rows.Next() {
+		var filename, key string
+		if err := rows.Scan(&filename, &key); err != nil {
+			t.Fatalf("scan quarantine row: %v", err)
+		}
+		rc, err := e.store.Get(context.Background(), key)
+		if err != nil {
+			t.Errorf("quarantined %s: stored bytes missing at %s: %v", filename, key, err)
+			continue
+		}
+		b, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		if !bytes.Equal(b, files[filename]) {
+			t.Errorf("quarantined %s: the bytes at %s are not the uploaded ones", filename, key)
+		}
+		checked++
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("rows: %v", err)
+	}
+	if checked != len(files) {
+		t.Fatalf("%d quarantined rows read back for %d files", checked, len(files))
+	}
+}
+
 func assertRegistryBytesMatch(t *testing.T, e *env, testRunID string) {
 	t.Helper()
 	rows, err := e.dbh.Read.QueryContext(context.Background(), e.dbh.Rebind(
@@ -633,11 +670,12 @@ closedEmitted:
 	if len(fFiles) != len(files)-1 {
 		t.Fatalf("prior batch files = %d, want %d (prior versions stay listed)", len(fFiles), len(files)-1)
 	}
-	// Quarantine dir populated + event emitted.
-	objs, err := e.store.List(context.Background(), fmt.Sprintf("p/demo/l/%s/quarantine", testRunID))
-	if err != nil || len(objs) == 0 {
-		t.Fatalf("quarantine objects = %v err=%v", objs, err)
-	}
+	// The rejected batch's bytes are stored — ONE pack below the ceiling,
+	// no object under the quarantine prefix (openspec add-ingest-batch-
+	// packs, design §4): every quarantined registry row's ref serves the
+	// uploaded bytes byte-exact through the server's store (the row's own
+	// shape dispatches the read). Plus the event.
+	assertQuarantineRowsMatch(t, e, qBatch, files)
 	evs := outboxEvents(t, e, testRunID)
 	found := false
 	for _, ev := range evs {

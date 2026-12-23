@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/burgdev/testorama/internal/blobstore"
 	"github.com/burgdev/testorama/internal/reports"
 )
 
@@ -75,7 +76,13 @@ func (s *Scratch) Export(ctx context.Context, dst string) error {
 	if err := checkExportDst(dst); err != nil {
 		return err
 	}
-	syn := reports.NewSynthesizer(s.dbHandle(), s.Store)
+	// The report and the attachment copy read through the server's
+	// verifying store (openspec add-ingest-batch-packs, design §5): a ref
+	// opens by its shape — a blob key through Get, a pack member through
+	// the index and one ranged read — where the bare fs store would miss
+	// every packed attachment of a run ingested by a packing server.
+	reader := blobstore.NewReader(s.Store, s.dbHandle())
+	syn := reports.NewSynthesizer(s.dbHandle(), reader)
 	snap, err := syn.SnapshotFor(ctx, s.Project, s.TestRun)
 	if err != nil {
 		return fmt.Errorf("offline export: synthesize: %w", err)
@@ -180,7 +187,7 @@ func (s *Scratch) Export(ctx context.Context, dst string) error {
 				continue
 			}
 			written[a.Hash] = true
-			rc, gerr := s.Store.Get(ctx, a.Ref)
+			rc, gerr := reader.Get(ctx, a.Ref)
 			if gerr != nil {
 				continue // placeholder link already says missed
 			}
