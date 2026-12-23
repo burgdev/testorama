@@ -10,11 +10,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Per-surface changelogs (API, CLI, plugin, web) live in changelogs/ and on the docs site.
 
+## [0.1.0-alpha.6] - 2026-12-23
+
+> Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.6, images tagged v0.1.0-alpha.6
+
+> Notes for this pre-release: two defects reported from the alpha.5 test are fixed: the links from the app into the documentation now open the documentation site (they opened the app's own 404 page), and `testo-client run` keeps the wrapped command's colour and shows the upload status as a fixed footer on an interactive terminal and prints no status otherwise, the start lines, one summary line and the exit line remaining (`--progress off` for no footer on a terminal too). The storage work a report from the alpha.5 test asked for begins here: the server no longer checks or rewrites content its ledger already holds (a landed blob costs no request; new content is one upload) and the report page no longer checks every attachment against the storage on each refresh; a blob removed from the storage behind the ledger's back is still listed until a read or the nightly sweep flags it; a download of it in that window answers not found. Also in: a job is never started twice on one instance; `projects.yaml` accepts a project's `repo`; the docs build no longer serves a stale page from its cache. Not in this release: the pack layout (one object per upload batch instead of one per file) and the storage backpressure (the concurrency limit, timeouts and 429 answers); both follow in the next pre-release.
+
+#### 🚀 Features
+- Accept a project's `repo` in the projects configuration file
+#### 🐛 Fixes
+- Keep one run of a job on one instance ([#76](https://github.com/burgdev/testorama/pull/76))
+- Open the in-app documentation links on the documentation site
+- Keep the wrapped command's colour and show the upload status as a fixed footer on a terminal
+- Build each docs page from its current include
+- Trust the blob ledger: no storage check or rewrite for content it already holds, and no attachment check per report refresh
+
+[0.1.0-alpha.6]: https://github.com/burgdev/testorama/compare/v0.1.0-alpha.5..v0.1.0-alpha.6
+
 ## [0.1.0-alpha.5] - 2026-12-22
 
 > Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.5, images tagged v0.1.0-alpha.5
-
-> Notes for this pre-release: two defects reported from the alpha.4 test are fixed. The report viewer now reads a browser's session cookie: opening a run's report no longer bounces to the login door and loops the single sign-on until the login limit answers 429; the shell also allows only one automatic single sign-on redirect per page load; if a report page still refuses a live session, it says so with the refusal's correlation id instead of redirecting again. The analytics rollup no longer fails on Postgres when no promoted key is configured. New: a project can carry the address of its Git repository, so commit, branch and merge-request links work without a links file per run; projects can be declared in a `projects.yaml` in the configuration directory; a Helm chart under `deploy/helm/testorama` deploys the server and is checked in CI. The `repo` key of `projects.yaml` follows in a later pre-release.
 
 #### 🚀 Features
 - Link a project to its Git repository so commit, branch and merge-request links work ([#67](https://github.com/burgdev/testorama/pull/67))
