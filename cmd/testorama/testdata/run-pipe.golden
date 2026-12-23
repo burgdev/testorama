@@ -1,0 +1,24 @@
+# run-pipe.golden — `testo run -- python3 scripts/run-terminal-standin.py <dir> --lines 8 --delay 0 --results-every 2`
+# under pipes (stdout and stderr files), --format text, the e2e seed flags; captured by
+# TestE2ETestoRunPipeGolden at the base commit 89e45fd4 (fix-run-wrapper-terminal-and-status):
+# the port, the testrun id, the results dir, the stand-in's path and the durations normalised.
+## stdout
+>>> stand-in start red
+tests/system/test_filesystem.py .                                           [  0%][49Ds                                          [  0%][48Ds                                         [  0%][47Ds                                        [  0%][46Ds                                       [  0%][45Ds                                      [  0%][44Ds                                     [  0%][43Ds                                    [  1%][42D
+tests/system/test_system_tasks.py s                                         [  1%][47D.                                        [  1%][46Ds                                       [  1%][45Ds                                      [  1%][44Ds                                     [  1%][43Ds                                    [  1%][42Ds                                   [  1%][41Ds                                  [  2%][40D
+tests/HSAvantgardeAppHeadDetection/test_head_detection_eeprom.py s          [  2%][16Ds         [  2%][15D.        [  2%][14Ds       [  2%][13Ds      [  2%][12Ds     [  2%][11Ds    [  2%][10Ds   [  3%][9D
+tests/HSAvantgardeAppImagePipeline/test_image_pipeline_eeprom.py s          [  3%][16Ds         [  3%][15Ds        [  3%][14D.       [  3%][13Ds      [  3%][12Ds     [  3%][11Ds    [  3%][10Ds   [  4%][9D
+tests/HSAvantgardeAppImagePipeline/test_image_pipeline_webservice.py s      [  4%][12Ds     [  4%][11Ds    [  4%][10Ds   [  4%][9D.  [  4%][8Ds [  4%][7Dss
+tests/HSAvantgardeAppInstrumentBase/test_instrumentbase_eeprom.py s         [  5%][15Ds        [  5%][14Ds       [  5%][13Ds      [  5%][12Ds     [  5%][11D.    [  5%][10Ds   [  6%][9Ds  [  6%][8D
+tests/HSAvantgardeAppJoystick/test_joystick_eeprom.py s                     [  6%][27Ds                    [  6%][26Ds                   [  6%][25Ds                  [  6%][24Ds                 [  6%][23Ds                [  6%][22D.               [  7%][21Ds              [  7%][20D
+tests/avantgarde_calibration_applications/test_calibrations_webservices.py sssssss.
+>>> stand-in end
+## stderr
+testorama run — /usr/bin/python3 <STANDIN> <DIR> --lines 8 --delay 0 --results-every 2
+watching <DIR> → http://127.0.0.1:<PORT> (project e2e-pipe, ref pipe#golden)
+testorama run: project project=e2e-pipe source=flag or env
+testorama run: testrun testrunId=<TESTRUN> externalRef=pipe#golden lifecycle=live
+testorama run: uploaded 5 files in 1 batch
+testorama run: finish testrunId=<TESTRUN> lifecycle=finished verdict=passed counters=passed=4 failed=0 broken=0 skipped=0 unknown=0 total=4 flaky=0
+testorama run: exit exitCode=0 signaled=false signal=0 durationMs=<MS>
+exit code 0 after <DURATION>

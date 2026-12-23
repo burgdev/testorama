@@ -109,7 +109,7 @@ func TestTreeCacheQuotaRowsDeleteInvalidation(t *testing.T) {
 	content := []byte("keep-me-0123456789")
 	hash := fmt.Sprintf("%x", sha256.Sum256(content))
 	blobKey := storage.BlobKey(model.DefaultOrgID, hash)
-	if _, _, err := st.PutIfAbsent(ctx, blobKey, storageBytes(content)); err != nil {
+	if _, err := st.Put(ctx, blobKey, storageBytes(content)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Write.ExecContext(ctx, q(

@@ -25,6 +25,7 @@
 package ingest
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -38,6 +39,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/burgdev/testorama/internal/blobledger"
+	"github.com/burgdev/testorama/internal/blobstore"
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/model"
@@ -243,8 +245,12 @@ func NormalizeRunArtifactInput(in *model.RunArtifactInput) {
 // transaction (the executor.json discipline): one *-globals.json per
 // staged non-noop file, each entry a run_artifacts row anchored to the
 // run the batch belongs to. Attachment entries with same-batch bytes
-// resolve immediately (blob put + ledger, like the attachments plane);
-// the rest stay PENDING (ref=”) for the post-commit resolve pass.
+// resolve immediately through the ledger-aware door (ONE registry probe
+// for the pass's distinct hashes, read on the batch transaction; a
+// registered hash issues no request, every other hash one write inside
+// the transaction and the landing on it — fix-storage-trust-registered-
+// blobs, design §2), like the attachments plane; the rest stay PENDING
+// (ref=”) for the post-commit resolve pass.
 // A replace (same kind+name+source) updates in place — the latest
 // stdout wins, identical re-ingests are noop by the registry compare.
 func (s *Service) insertRunArtifactsTx(ctx context.Context, tx *sql.Tx, q func(string) string,
@@ -254,6 +260,34 @@ func (s *Service) insertRunArtifactsTx(ctx context.Context, tx *sql.Tx, q func(s
 		if _, seen := byBase[path.Base(staged[i].input.Name)]; !seen {
 			byBase[path.Base(staged[i].input.Name)] = i
 		}
+	}
+	// The pass's distinct blob hashes, asked of the ledger ONCE and
+	// landed through the door inside this transaction (the probe on the
+	// transaction sees the rows it already wrote; the writes run
+	// sequentially on the transaction's own writer).
+	var items []blobstore.Item
+	seen := map[string]bool{}
+	for i := range parsed {
+		if parsed[i].globals == nil || staged[i].version == 0 {
+			continue
+		}
+		for _, in := range parsed[i].globals {
+			if in.Kind != model.RunArtifactAttachment || in.SourceFile == "" {
+				continue
+			}
+			if j, ok := byBase[path.Base(in.SourceFile)]; ok && staged[j].version != 0 {
+				sum := sha256.Sum256(staged[j].input.Content)
+				h := hex.EncodeToString(sum[:])
+				if !seen[h] {
+					seen[h] = true
+					items = append(items, blobstore.Item{Hash: h, Size: int64(len(staged[j].input.Content)), Content: staged[j].input.Content})
+				}
+			}
+		}
+	}
+	verdicts, derr := s.door.LandBatch(ctx, org, items, blobstore.BatchOptions{Tx: tx})
+	if derr != nil {
+		return fmt.Errorf("store global blob: %w", derr)
 	}
 	for i := range parsed {
 		if parsed[i].globals == nil || staged[i].version == 0 {
@@ -267,15 +301,10 @@ func (s *Service) insertRunArtifactsTx(ctx context.Context, tx *sql.Tx, q func(s
 				if j, ok := byBase[path.Base(in.SourceFile)]; ok && staged[j].version != 0 {
 					sum := sha256.Sum256(staged[j].input.Content)
 					h := hex.EncodeToString(sum[:])
-					obj, _, err := s.st.PutIfAbsent(ctx, blobKey(org, h),
-						strings.NewReader(string(staged[j].input.Content)))
-					if err != nil {
-						return fmt.Errorf("store global blob: %w", err)
-					}
 					if in.Mime == "" {
 						in.Mime = effectiveMime(staged[j].input.Content, "")
 					}
-					hash, ref, size, compressed = h, blobKey(org, h), int64(len(staged[j].input.Content)), obj.Size
+					hash, ref, size, compressed = h, blobKey(org, h), int64(len(staged[j].input.Content)), verdicts[h].StoredSize
 				}
 				// No same-batch bytes: the row lands PENDING (ref=''); the
 				// post-commit pass resolves it from the registry or a later
@@ -468,7 +497,7 @@ func (s *Service) resolveRunArtifacts(ctx context.Context, org, projectID, testR
 func (s *Service) fillRunArtifactBlob(ctx context.Context, org, projectID, testRunID, artifactID string, content []byte) {
 	sum := sha256.Sum256(content)
 	hash := hex.EncodeToString(sum[:])
-	obj, _, err := s.st.PutIfAbsent(ctx, blobKey(org, hash), strings.NewReader(string(content)))
+	v, err := s.door.Land(ctx, org, hash, int64(len(content)), bytes.NewReader(content), nil)
 	if err != nil {
 		return
 	}
@@ -484,7 +513,7 @@ func (s *Service) fillRunArtifactBlob(ctx context.Context, org, projectID, testR
 		hash, blobKey(org, hash), len(content), now, artifactID)
 	if ierr == nil {
 		if n, _ := res.RowsAffected(); n > 0 {
-			ierr = bumpBlobLedger(ctx, tx, q, org, hash, int64(len(content)), obj.Size, now)
+			ierr = bumpBlobLedger(ctx, tx, q, org, hash, int64(len(content)), v.StoredSize, now)
 		}
 	}
 	if ierr != nil {
@@ -551,11 +580,11 @@ func (s *Service) AddRunArtifact(ctx context.Context, org, projectID, testRunID 
 	if in.Kind == model.RunArtifactAttachment {
 		sum := sha256.Sum256(in.Bytes)
 		h := hex.EncodeToString(sum[:])
-		obj, _, serr := s.st.PutIfAbsent(ctx, blobKey(org, h), strings.NewReader(string(in.Bytes)))
+		v, serr := s.door.Land(ctx, org, h, int64(len(in.Bytes)), bytes.NewReader(in.Bytes), nil)
 		if serr != nil {
 			return nil, s.internalErr(serr)
 		}
-		storedSize = obj.Size
+		storedSize = v.StoredSize
 		hash, ref, size = h, blobKey(org, h), int64(len(in.Bytes))
 		if in.Mime == "" {
 			in.Mime = effectiveMime(in.Bytes, "")

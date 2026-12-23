@@ -703,7 +703,7 @@ func TestSweepTombstonesThenReImport(t *testing.T) {
 	e.exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
 	        VALUES (abs(random()), 'a9', 'p1', 'NEW1', 'r9', 'big.bin', 'application/octet-stream', ?, ?, 'blobs/'+?, ?)`,
 		len(b), hash, hash, now)
-	if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(b)); err != nil {
+	if _, err := e.store.Put(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(b)); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.count(`SELECT COUNT(*) FROM testruns WHERE id = 'L1'`); n != 0 {

@@ -34,7 +34,7 @@ func TestCasePurgeReapsCommentedImage(t *testing.T) {
 	content := []byte("PNGDATA-fixture-bytes")
 	sum := sha256.Sum256(content)
 	hash := hex.EncodeToString(sum[:])
-	if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
+	if _, err := e.store.Put(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
 		t.Fatalf("store blob: %v", err)
 	}
 	e.exec(`INSERT INTO case_comments (id, org_id, project_id, case_id, author, author_name, body, created_at)

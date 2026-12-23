@@ -14,6 +14,15 @@ this capability, each with its rationale and a precedent in the tree.
 A law SHALL NOT be added to the page without a ledgered item, a failing
 test or a recipe's behaviour behind it.
 
+The page SHALL cite the justfile by the names `just` spells — a
+recipe's own name (`just test-saturated`, `_demo-live`) or a
+variable's (`RACE_P`, `RACE_SLOTS`) — never by a `justfile:` line
+number: a line number rots at every edit (by the docs micro of
+2026-12-22 every one of the page's thirty-six `justfile:` citations
+had rotted, none still inside the recipe it named). Its citations to
+other files by line are a queued item of their own, each to be re-cited
+by its test's, script's or key's name.
+
 #### Scenario: A reader finds the strategy
 - **WHEN** a reader opens the Developers section of the docs site
 - **THEN** the page is listed there, builds under the strict docs
@@ -24,6 +33,13 @@ test or a recipe's behaviour behind it.
 - **THEN** the change cites the ledger item, the failing test or the
   recipe's behaviour behind it, or lists the law as an open question
   for the owner instead
+
+#### Scenario: A reader follows a citation
+- **WHEN** the page names a recipe of the justfile, a private recipe,
+  or a variable the recipes read
+- **THEN** it is spelled as the justfile spells it (the recipe's own
+  name, the variable's own name) and never as a `justfile:` line
+  number, and the name exists in the justfile
 
 ### Requirement: The tiers and what each may depend on
 
@@ -996,4 +1012,35 @@ leaked stub reds at its own cell in every cell order.
   dismissal timers survive into later cells, and every toast read, write,
   or absence assertion reads the mount's own Pinia via `toastsOf` /
   `piniaOf`
+
+### Requirement: A terminal-rendering pin reads a modelled screen
+A test that pins where bytes land on a terminal SHALL read the
+terminal's byte stream through a screen model (a row, a column, a
+region, the cursor are what it pins): the model keeps rows, the cursor,
+the scroll region and the saved cursor, interprets every sequence the
+stream contains, and fails naming any sequence it cannot interpret. A
+search over the byte stream proves nothing about rows and SHALL NOT
+stand for such a pin.
+The pty such a test reads SHALL come from a test-only helper on
+`golang.org/x/sys/unix` with per-GOOS files; where the helper has no
+implementation the test file is absent by build tag and the change
+names the absence (never a silent skip on a system that has the
+toolchain).
+
+#### Scenario: The model refuses what it cannot read
+- **WHEN** the stream carries a sequence outside the model's set
+- **THEN** the test fails naming the sequence; it never passes having
+  ignored it
+
+#### Scenario: The model is proven red under a named mutant
+- **WHEN** the footer's row addressing is removed (the frame written
+  without addressing row H)
+- **THEN** the footer pin fails on the modelled screen, and passes again
+  once the addressing is restored; the red run is recorded in the
+  change that adds the model
+
+#### Scenario: A pty the helper cannot open
+- **WHEN** the helper cannot open a pty (no `/dev/ptmx`, a refused
+  ioctl, an exhausted file table)
+- **THEN** the test fails naming the cause; it never skips to green
 

@@ -6,7 +6,10 @@
 //
 // The wrapped command is opaque: uv/poetry/npm/pytest/make — anything.
 // testorama NEVER sources environments or injects toolchain vars; the
-// child inherits this process's stdio and env untouched.
+// child inherits this process's stdin and env untouched, and each output
+// stream is the wrapper's own stream when that stream is a terminal (the
+// command keeps its colour: openspec fix-run-wrapper-terminal-and-status,
+// R1) or a pipe through the failure capture's tail tee otherwise.
 //
 // Exit code contract: testo exits with the wrapped command's exit code
 // (128+signal when the command was killed by one). If the upload/finish
@@ -72,6 +75,12 @@ func Run(args []string) error {
 		"files above this size upload via resumable tus instead of the batch POST (e.g. 10MB; 0 = never, env TESTORAMA_TUS_THRESHOLD)")
 	space := fs.String("space", os.Getenv("TESTORAMA_SPACE"),
 		"space (slug, id, or \"general\") a NEW project mints into on first push (env TESTORAMA_SPACE; existing projects keep their space)")
+	// The upload status while the command runs (openspec
+	// fix-run-wrapper-terminal-and-status, design D2): the grammar watch
+	// and upload carry, with run's own law — the footer on an interactive
+	// terminal, nothing elsewhere; on forces past the CI check alone.
+	progressMode := fs.String("progress", FirstNonEmpty(os.Getenv("TESTORAMA_PROGRESS"), cli.ProgressAuto),
+		"upload status while the command runs: auto (a fixed footer row on an interactive terminal, not CI — pipes, files and CI print nothing while it runs), on (the footer even under CI), off (nothing while it runs; the start lines, the summary and the exit contract stay; env TESTORAMA_PROGRESS)")
 	// The global grammar owns verbosity (add-cli-verbosity): -q/-v[vv]/
 	// --log-level, inherited from the root and also accepted here; the
 	// run command's legacy --verbose IS the global -v (one grammar, no
@@ -117,6 +126,10 @@ func Run(args []string) error {
 	tusLimit, terr := tusThresholdFromFlag(*tusThreshold)
 	if terr != nil {
 		return UsageErr("testo run: %v", terr)
+	}
+	pmode, perr := cli.ParseProgressMode(*progressMode)
+	if perr != nil {
+		return UsageErr("testo run: --progress: %v", perr)
 	}
 
 	// --- client settings, project + URL autodiscovery (add-run-autodiscovery)
@@ -218,16 +231,20 @@ func Run(args []string) error {
 		uploaded: map[string]string{}, last: map[string]fileSig{},
 		changed: map[string]time.Time{}, pendingSet: map[string]bool{},
 	}
-	// Text mode's default narration is the one-line status renderer
-	// (runstatus.go); -v and up keep today's per-batch lines, quiet hides
-	// the status line entirely, and json never sets it (the machine lane
-	// is byte-stable). end() is the error-path broom: on the happy path
-	// the finish event already resolved the line and end() no-ops
-	// (os.Exit at the tail skips defers).
+	// Text mode's default narration is the status lane (runstatus.go):
+	// a fixed footer row on an interactive terminal, nothing while the
+	// command runs elsewhere; -v and up keep today's per-batch lines,
+	// quiet drops the status with the start lines, and json never sets
+	// it (the machine lane is byte-stable). end() is the error-path
+	// broom: on every return path it lifts the footer and prints the
+	// held lines before any error line; on the happy path the finish
+	// event already settled the lane and end() no-ops (os.Exit at the
+	// tail skips defers).
 	if *format == "text" && level == cli.LevelInfo {
 		pg.status = newUploadStatus(os.Stderr, progName+" run", func() (seen, uploaded int) {
 			return len(a.last), len(a.uploaded)
 		})
+		pg.status.resolve(pmode)
 		defer pg.status.end()
 	}
 	prepCtx, prepCancel := context.WithTimeout(sigCtx, 60*time.Second)
@@ -290,17 +307,28 @@ func Run(args []string) error {
 		}
 	}
 	child := exec.Command(cmdArgs[0], cmdArgs[1:]...) //nolint:gosec,noctx // opaque by design: the user's own command line; the runner ends the child through its own signal path (R-LC-4)
-	// Failure capture (add-run-artifacts): tee the child's stdio through
-	// tail rings so a failed run can register its exit code + output tail
-	// as run-level globals (allure3's process-error plane). The
-	// passthrough stays byte-identical; the ring keeps only the last
-	// tailCap bytes per stream.
-	outTail, errTail := newTailWriter(os.Stdout, runCaptureTail), newTailWriter(os.Stderr, runCaptureTail)
-	child.Stdin, child.Stdout, child.Stderr = os.Stdin, outTail, errTail
+	// Each output stream by its own parent (fix-run-wrapper-terminal-and-
+	// status, R1): the parent's stream itself when it is a terminal (the
+	// command sees the terminal and keeps its colour; no tail is kept);
+	// else the failure capture's tail tee (add-run-artifacts) over a
+	// pipe, byte for byte as before, keeping the last runCaptureTail
+	// bytes per stream for the failed run's globals.
+	var outTail, errTail *tailWriter
+	child.Stdin = os.Stdin
+	child.Stdout, outTail = wireStream(os.Stdout)
+	child.Stderr, errTail = wireStream(os.Stderr)
 	child.Env = os.Environ() // never sourced, never rewritten
+	if pg.status != nil {
+		// The footer (where the mode says so) arms BEFORE the child's
+		// first byte, so the command's output opens inside the region.
+		pg.status.arm()
+	}
 	if err := child.Start(); err != nil {
 		stopWatch()
 		return fmt.Errorf("testo run: start %q: %w", cmdArgs[0], err)
+	}
+	if pg.status != nil {
+		pg.status.started()
 	}
 	waitCh := make(chan error, 1)
 	go func() { waitCh <- child.Wait() }()
@@ -334,6 +362,9 @@ waitLoop:
 				_ = child.Process.Kill()
 			}()
 		}
+	}
+	if pg.status != nil {
+		pg.status.exited()
 	}
 	if disc != nil {
 		// Post-exit latching window: adapters that flush the whole results
@@ -550,9 +581,10 @@ func (t *tailWriter) Write(p []byte) (int, error) {
 	return t.w.Write(p)
 }
 
-// tail returns the retained bytes (nil when nothing was written).
+// tail returns the retained bytes (nil when nothing was written, and
+// for a nil ring: a stream wired to the terminal itself keeps none).
 func (t *tailWriter) tail() []byte {
-	if t.n == 0 {
+	if t == nil || t.n == 0 {
 		return nil
 	}
 	out := make([]byte, len(t.buf))
@@ -560,9 +592,27 @@ func (t *tailWriter) tail() []byte {
 	return out
 }
 
+// wireStream hands the wrapped command one output stream
+// (fix-run-wrapper-terminal-and-status, design D1): the parent's own
+// stream when it is a terminal — cliTTY AND a terminal ioctl answered;
+// /dev/null is a character device but answers neither, so a redirect to
+// it keeps the tee and its tail, as a file does — else a tail ring over
+// a pipe (os/exec gives any non-*os.File writer a pipe), teed to the
+// parent's stream byte for byte. A directly wired stream keeps no tail
+// (the ring is nil): captureRunFailure posts no global for it.
+func wireStream(parent *os.File) (io.Writer, *tailWriter) {
+	if _, _, ok := cli.TerminalSize(parent); ok && cliTTY(parent) {
+		return parent, nil
+	}
+	tw := newTailWriter(parent, runCaptureTail)
+	return tw, tw
+}
+
 // captureRunFailure registers the failed command's globals on the run:
-// the exit-code error (signal context included) plus the output tails.
-// Best-effort — the finish must land even when this lane is down.
+// the exit-code error (signal context included) plus the output tail of
+// every stream that flows through the wrapper (a nil ring — a stream
+// that is the terminal itself — contributes none). Best-effort — the
+// finish must land even when this lane is down.
 func captureRunFailure(ctx context.Context, cl *client, project string, pg *progress,
 	exitCode int, signaled bool, sigNum int, outTail, errTail *tailWriter) {
 	msg := fmt.Sprintf("command exited with code %d", exitCode)

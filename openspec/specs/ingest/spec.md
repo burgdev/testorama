@@ -402,12 +402,21 @@ that run — the per-run content-dedup identity, the union of
 landed) AND the run's live `attachments` rows by hash (blob-plane
 landings keep no registry row; the attachments plane is their record;
 tombstoned refs do not count — their bytes may be GC'd and a re-send
-is a legitimate re-store). The probe lets a resuming uploader skip
-already-committed files client-side instead of re-POSTing them —
+is a legitimate re-store; nor does a hash the blobs ledger flags
+missing — its bytes are gone, and a re-send re-stores them). The probe
+lets a resuming uploader skip already-committed files client-side
+instead of re-POSTing them —
 results AND attachment bytes alike: a re-run after a mid-upload
 failure writes no new `upload_files` shadow rows for landed work,
 re-sends zero bytes for landed attachments, and only the remaining
 chunks are transmitted.
+
+#### Scenario: A flagged hash is not landed
+
+- **WHEN** an attachment's hash has a live `attachments` row in the run
+  and its blobs ledger row is flagged missing
+- **THEN** the probe does not answer that hash — a resuming uploader
+  re-sends it, and the blob-plane path re-stores the bytes
 
 #### Scenario: The probe after a partial upload
 
@@ -505,7 +514,9 @@ The ingest staging SHALL treat an attachment-class file (parsed as
 nothing structured) whose content hash already has a live attachments
 row in the same testrun — even with no same-batch result declaring it
 — as a blob-plane no-op: no raw copy, no `upload_files` row, the
-upload outcome reports noop. Files whose bytes are not linked (fresh
+upload outcome reports noop; when the linked bytes' ledger row is
+flagged missing, the attachment pass also re-lands the blob (one write,
+no referrer row, no event). Files whose bytes are not linked (fresh
 first uploads, orphans, late arrivals ahead of their results) keep
 the raw copy and registry row exactly as before, and files that
 parsed as anything structured keep their registry path regardless of
@@ -533,6 +544,14 @@ hash collisions with linked attachments.
   row in the testrun
 - **THEN** it lands via the raw path with its registry row, exactly
   as before
+
+#### Scenario: A lone re-send of linked-but-flagged bytes repairs
+
+- **WHEN** a client re-sends alone an attachment whose bytes are linked
+  in the testrun and whose blobs ledger row is flagged missing
+- **THEN** the file reports noop, no raw object is written, no
+  `upload_files` mirror row appears, and the blob is written once and
+  the flag cleared
 
 ### Requirement: Batch retry-chain seeding is O(distinct cases), not O(run rows)
 The batch transaction's per-case retry-chain seeding (each new result's `retry_of` pointing at the case's current latest result in the same testrun) SHALL be
@@ -679,6 +698,14 @@ document).
 - **WHEN** an import with `--include-report` completes
 - **THEN** the testrun exposes a downloadable report-snapshot artifact
   whose bytes round-trip to the original location
+
+#### Scenario: A snapshot whose blob is gone is stale at the open
+
+- **WHEN** the report mount of a snapshot-linked testrun is asked for its
+  base or its download and the snapshot's object is gone
+- **THEN** the mount answers the stale-link error with its guidance from
+  the open's own not-found, with one storage request for the
+  download and none for a page load
 
 ### Requirement: Server-side remote import job
 

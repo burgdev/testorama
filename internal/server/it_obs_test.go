@@ -242,9 +242,6 @@ type errStore struct{}
 func (s *errStore) Put(context.Context, string, io.Reader) (storage.Object, error) {
 	return storage.Object{}, errUnreachable
 }
-func (s *errStore) PutIfAbsent(context.Context, string, io.Reader) (storage.Object, bool, error) {
-	return storage.Object{}, false, errUnreachable
-}
 func (s *errStore) Get(context.Context, string) (io.ReadCloser, error) {
 	return nil, errUnreachable
 }

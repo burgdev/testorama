@@ -21,8 +21,19 @@
 //     B. mark-and-sweep blob GC: mark the referenced-hash set from live ref
 //     rows, list blobs/, and delete unreferenced blobs older than the
 //     grace window — with a per-blob reference RE-CHECK immediately before
-//     each delete (put-if-absent re-write semantics close the concurrent
-//     upload race by construction; the re-check covers the residue).
+//     each delete. Under the ledger-aware door (openspec
+//     fix-storage-trust-registered-blobs) a writer never trusts a row with
+//     no live reference, so a racing upload always writes its bytes; a
+//     reference that lands between the re-check and the delete is caught
+//     by the sweep's OWN CONFESSION — one fresh live-ref count after the
+//     delete flags the row it deleted a live object for.
+//     C. the verify phase, over the listing B already made: a live ledger
+//     row absent from the listing is NOMINATED and confirmed with ONE
+//     presence probe (absent flags it; present leaves it — a row landed
+//     after the listing was taken is never flagged); a row flagged before
+//     the sweep started whose object the probe finds back is cleared; the
+//     dry run counts both and writes nothing. Zero storage requests on a
+//     healthy instance.
 //
 // PIN RUNG (add-storage-analytics-retention): every TTL phase exempts
 // pinned runs (testruns.pinned) — a pin keeps the run's data from the
@@ -101,8 +112,15 @@ type GCSummary struct {
 	BlobsScanned          int64 `json:"blobs_scanned"`
 	BlobsDeleted          int64 `json:"blobs_deleted"`
 	BlobsOrphanDeleted    int64 `json:"blobs_orphan_deleted"`
-	BytesFreed            int64 `json:"bytes_freed"`
-	Errors                int64 `json:"errors"`
+	// The missing flag (openspec fix-storage-trust-registered-blobs):
+	// rows the verify phase flagged (a live row whose object the probe
+	// found absent) plus the sweep's own confessions (a delete after
+	// which a fresh count found a live reference); rows whose flag the
+	// verify phase cleared (an object found back).
+	BlobsMissingFlagged int64 `json:"blobs_missing_flagged"`
+	BlobsFlagCleared    int64 `json:"blobs_flag_cleared"`
+	BytesFreed          int64 `json:"bytes_freed"`
+	Errors              int64 `json:"errors"`
 	// Mass-deletion guard state (A6): the projection (TTL run deletions
 	// after pin + keep-floor exemptions) vs the org total, and the token
 	// the enforcing run must carry when the >50% guard trips.
@@ -158,7 +176,15 @@ func RunGC(ctx context.Context, d *db.DB, store storage.Storage, view RetentionV
 	if err := sweepOrphanLinks(ctx, d, opts, s); err != nil {
 		return s, err
 	}
-	if err := sweepBlobs(ctx, d, store, opts, s); err != nil {
+	sweepStart := opts.Now().UnixMilli()
+	listing, err := sweepBlobs(ctx, d, store, opts, s, sweepStart)
+	if err != nil {
+		return s, err
+	}
+	// The verify phase (design §4): registered rows verified from the
+	// listing the sweep already made — the listing nominates, one probe
+	// confirms; zero requests on a healthy instance.
+	if err := verifyBlobs(ctx, d, store, opts, s, listing, sweepStart); err != nil {
 		return s, err
 	}
 	// Page reclaim (fix-db-bloat-and-storage-view, SQLite only): the
@@ -869,9 +895,10 @@ func sweepOrphanLinks(ctx context.Context, d *db.DB, opts GCOptions, s *GCSummar
 // comments by reaping their screenshots), list blobs/, delete
 // unreferenced blobs older than the grace window — re-checking the
 // reference set immediately before each delete (a concurrent ingest that
-// put-if-absent-rewrote an old blob and just inserted its ref row keeps
-// the blob alive; spec 03 "No live blob deletion").
-func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOptions, s *GCSummary) error {
+// wrote its blob through the door and just inserted its ref row keeps
+// the blob alive; spec 03 "No live blob deletion"). Returns the listing it
+// made — the verify phase nominates from it, never from a second listing.
+func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOptions, s *GCSummary, sweepStart int64) ([]storage.Object, error) {
 	// Marks are (org, hash) pairs — the ledger and the blob keys are
 	// org-scoped (add-orgs-tenancy rule 7b: cross-org dedupe forbidden,
 	// so the sweep must never confuse two tenants' identical content).
@@ -888,19 +915,19 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 	for _, markQ := range blobledger.MarkScans() {
 		rows, err := d.Read.QueryContext(ctx, markQ)
 		if err != nil {
-			return fmt.Errorf("gc: mark scan: %w", err)
+			return nil, fmt.Errorf("gc: mark scan: %w", err)
 		}
 		for rows.Next() {
 			var org, h string
 			if err := rows.Scan(&org, &h); err != nil {
 				_ = rows.Close() //nolint:sqlclosecheck // R-LR-1: closed inside the mark-scan loop: a defer would stack one close per scan until the function returns
-				return err
+				return nil, err
 			}
 			mark[markKey(org, h)] = true
 		}
 		if err := rows.Err(); err != nil {
 			_ = rows.Close()
-			return err
+			return nil, err
 		}
 		_ = rows.Close()
 	}
@@ -910,26 +937,26 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 	// ledger row) still belongs to a real org and must be swept.
 	orgRows, err := d.Read.QueryContext(ctx, `SELECT id FROM orgs`)
 	if err != nil {
-		return fmt.Errorf("gc: org scan: %w", err)
+		return nil, fmt.Errorf("gc: org scan: %w", err)
 	}
 	defer orgRows.Close()
 	var orgs []string
 	for orgRows.Next() {
 		var org string
 		if err := orgRows.Scan(&org); err != nil {
-			return err
+			return nil, err
 		}
 		orgs = append(orgs, org)
 	}
 	if err := orgRows.Err(); err != nil {
-		return err
+		return nil, err
 	}
 
 	var objs []storage.Object
 	for _, org := range orgs {
 		o, lerr := store.List(ctx, org+"/blobs/")
 		if lerr != nil {
-			return fmt.Errorf("gc: blob list: %w", lerr)
+			return nil, fmt.Errorf("gc: blob list: %w", lerr)
 		}
 		objs = append(objs, o...)
 	}
@@ -982,11 +1009,37 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 			s.BlobsOrphanDeleted++
 		}
 		// The blob object is gone: drop its ledger row too (guarded on
-		// refcount = 0 — a concurrent put-if-absent re-write that already
-		// acquired a new live ref keeps its row; spec 03 quota ledger).
+		// refcount = 0 — a reference that already acquired its row keeps
+		// it; spec 03 quota ledger).
 		if err := blobledger.DropRowIfUnreferenced(ctx, d.Write, d.Rebind, orgID, hash); err != nil {
 			s.Errors++
 			opts.Log.Warn("gc: ledger row drop failed", "org", orgID, "hash", hash, "err", err.Error())
+		}
+		if afterBlobDrop != nil {
+			afterBlobDrop(orgID, hash) // test seam (P13's second interleaving); never set outside tests
+		}
+		// THE SWEEP's OWN CONFESSION (fix-storage-trust-registered-blobs,
+		// design §4): one fresh live-ref count after the delete, whatever
+		// the drop did — the drop's outcome is no evidence (a reference's
+		// landing re-creates a dropped row). A count above zero means the
+		// sweep deleted a live object: it says so (the row is flagged;
+		// the next landing of the same content writes it again). A count
+		// of zero (a drift-high refcount with no referrer left) is not
+		// that case. A reference that lands after this count re-creates
+		// the row unflagged: the lazy net's (the first read, the next
+		// verify).
+		if live, cerr := blobledger.LiveRefs(ctx, d.Read, d.Rebind, orgID, hash); cerr != nil {
+			s.Errors++
+			opts.Log.Warn("gc: confession count failed", "org", orgID, "hash", hash, "err", cerr.Error())
+		} else if live > 0 {
+			if wrote, ferr := blobledger.FlagMissing(ctx, d.Write, d.Rebind, orgID, hash, now.UnixMilli()); ferr != nil {
+				s.Errors++
+				opts.Log.Warn("gc: confession flag failed", "org", orgID, "hash", hash, "err", ferr.Error())
+			} else if wrote {
+				s.BlobsMissingFlagged++
+				opts.Log.Warn("gc: deleted a live blob (a reference landed inside the sweep's window); the row is flagged missing until the content lands again",
+					"org", orgID, "hash", hash, "liveRefs", live)
+			}
 		}
 		if opts.Metrics != nil {
 			opts.Metrics.GCBlobs.Inc()
@@ -994,8 +1047,155 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 		if throttle > 0 {
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return nil, ctx.Err()
 			case <-time.After(throttle):
+			}
+		}
+	}
+	return objs, nil
+}
+
+// afterBlobDrop is a test seam invoked after the sweep dropped (or was
+// refused) a deleted blob's ledger row and before its confession count
+// (P13's second interleaving: the reference commits after the drop).
+// Never set outside tests.
+var afterBlobDrop func(orgID, hash string)
+
+// verifyBlobs is the GC's verify phase (openspec
+// fix-storage-trust-registered-blobs, design §4): registered rows are
+// verified from the listing the sweep already made. The listing NOMINATES
+// — every live ledger row (refcount > 0) whose (org, hash) is absent from
+// it — and one `Exists` per examined row CONFIRMS, under the sweep's own
+// delete throttle (a lazy probe is never a storm): absent flags the row;
+// present leaves it (the confirm is what makes a stale listing harmless:
+// a row first registered, or a repair landed, after the listing was taken
+// is absent from it and present to the probe). A nominee whose stored_at
+// is later than the listing's start is skipped without a probe (its
+// object landed after the listing was taken; a repair's clear then costs
+// one probe at most). CLEAR: a row flagged BEFORE this sweep started whose
+// probe finds the object back (a restored bucket, a flag that lost its
+// race to a repair) is cleared with that one probe; a flag set during the
+// sweep is left alone — the listing is stale for an object the sweep
+// itself just deleted. The dry run counts both and writes nothing.
+//
+// Cost: ZERO storage requests on a healthy instance (every live row is in
+// its listing); at most one `Exists` per row examined; one streamed read
+// of the live rows.
+func verifyBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOptions, s *GCSummary,
+	listing []storage.Object, sweepStart int64) error {
+	key := func(org, hash string) string { return org + "\x00" + hash }
+	inListing := make(map[string]bool, len(listing))
+	for _, o := range listing {
+		if org, hash, ok := storage.BlobKeyParts(o.Key); ok {
+			inListing[key(org, hash)] = true
+		}
+	}
+	throttle := time.Duration(0)
+	if opts.MaxDeletesPerSec > 0 {
+		throttle = time.Second / time.Duration(opts.MaxDeletesPerSec)
+	}
+	probe := func(blobKey string) (bool, error) {
+		if throttle > 0 {
+			select {
+			case <-ctx.Done():
+				return false, ctx.Err()
+			case <-time.After(throttle):
+			}
+		}
+		return store.Exists(ctx, blobKey)
+	}
+	type candidate struct {
+		org, hash     string
+		flaggedBefore bool // missing_at > 0 and missing_at < sweepStart
+		live          bool // refcount > 0 (a nominee)
+	}
+	candidates := map[string]*candidate{}
+	// NOMINATE: the live rows, streamed off the ix_blobs_live partial index.
+	if err := func() error {
+		rows, err := d.Read.QueryContext(ctx, `SELECT org_id, hash, missing_at, stored_at FROM blobs WHERE refcount > 0`)
+		if err != nil {
+			return fmt.Errorf("gc: verify scan: %w", err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var org, hash string
+			var missingAt, storedAt int64
+			if serr := rows.Scan(&org, &hash, &missingAt, &storedAt); serr != nil {
+				return fmt.Errorf("gc: verify scan: %w", serr)
+			}
+			if inListing[key(org, hash)] || storedAt > sweepStart {
+				continue // in its listing (healthy), or landed after the listing was taken
+			}
+			candidates[key(org, hash)] = &candidate{org: org, hash: hash, live: true, flaggedBefore: missingAt > 0 && missingAt < sweepStart}
+		}
+		return rows.Err()
+	}(); err != nil {
+		return err
+	}
+	// CLEAR: every row flagged before the sweep started (the ix_blobs_missing
+	// partial index), whether or not its object is in the listing.
+	if err := func() error {
+		flagged, err := d.Read.QueryContext(ctx, d.Rebind(`SELECT org_id, hash FROM blobs WHERE missing_at > 0 AND missing_at < ?`), sweepStart)
+		if err != nil {
+			return fmt.Errorf("gc: verify flagged scan: %w", err)
+		}
+		defer func() { _ = flagged.Close() }()
+		for flagged.Next() {
+			var org, hash string
+			if serr := flagged.Scan(&org, &hash); serr != nil {
+				return fmt.Errorf("gc: verify flagged scan: %w", serr)
+			}
+			if c, ok := candidates[key(org, hash)]; ok {
+				c.flaggedBefore = true
+				continue
+			}
+			candidates[key(org, hash)] = &candidate{org: org, hash: hash, flaggedBefore: true}
+		}
+		return flagged.Err()
+	}(); err != nil {
+		return err
+	}
+
+	// Deterministic order.
+	keys := make([]string, 0, len(candidates))
+	for k := range candidates {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	now := opts.Now().UnixMilli()
+	for _, k := range keys {
+		c := candidates[k]
+		present, perr := probe(storage.BlobKey(c.org, c.hash))
+		if perr != nil {
+			s.Errors++
+			opts.Log.Warn("gc: verify probe failed", "org", c.org, "hash", c.hash, "err", perr.Error())
+			continue
+		}
+		switch {
+		case !present && c.live:
+			if opts.DryRun {
+				s.BlobsMissingFlagged++
+				continue
+			}
+			if wrote, ferr := blobledger.FlagMissing(ctx, d.Write, d.Rebind, c.org, c.hash, now); ferr != nil {
+				s.Errors++
+				opts.Log.Warn("gc: verify flag failed", "org", c.org, "hash", c.hash, "err", ferr.Error())
+			} else if wrote {
+				s.BlobsMissingFlagged++
+				opts.Log.Warn("gc: registered blob missing from storage (flagged; its next landing writes it again)",
+					"org", c.org, "hash", c.hash)
+			}
+		case present && c.flaggedBefore:
+			if opts.DryRun {
+				s.BlobsFlagCleared++
+				continue
+			}
+			if wrote, lerr := blobledger.Landed(ctx, d.Write, d.Rebind, c.org, c.hash, 0, now); lerr != nil {
+				s.Errors++
+				opts.Log.Warn("gc: flag clear failed", "org", c.org, "hash", c.hash, "err", lerr.Error())
+			} else if wrote {
+				s.BlobsFlagCleared++
+				opts.Log.Info("gc: flagged blob found back in storage (flag cleared)", "org", c.org, "hash", c.hash)
 			}
 		}
 	}

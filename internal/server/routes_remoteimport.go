@@ -1729,7 +1729,11 @@ func (s *Server) registerReportSnapshot(ctx context.Context, body io.Reader, pro
 		blobOrg = model.DefaultOrgID
 	}
 	key = storage.BlobKey(blobOrg, hash)
-	obj, _, perr := s.store.PutIfAbsent(ctx, key, tmp)
+	// ONE plain write, no presence probe: the snapshot keeps no ledger row
+	// (its upload_files row is not a blobledger.Referrer), so the
+	// ledger-aware door has nothing to ask (fix-storage-trust-registered-
+	// blobs, ruling 9).
+	obj, perr := s.store.Put(ctx, key, tmp)
 	if perr != nil {
 		return "", "", 0, perr
 	}

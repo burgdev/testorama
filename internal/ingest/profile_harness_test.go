@@ -71,15 +71,14 @@ import (
 
 // --- the timing storage wrapper -----------------------------------------
 
-// timedStorage accumulates Put/PutIfAbsent wall time and call counts —
-// the fs stage's attribution (stage+rename+fsync [+zstd where
-// compressible]) separated from the DB's transaction wall.
+// timedStorage accumulates Put wall time and call counts — the fs
+// stage's attribution (stage+rename+fsync [+zstd where compressible])
+// separated from the DB's transaction wall.
 type timedStorage struct {
 	storage.Storage
-	putWall   atomic.Int64 // nanoseconds
-	putBytes  atomic.Int64
-	putCalls  atomic.Int64
-	absentHit atomic.Int64
+	putWall  atomic.Int64 // nanoseconds
+	putBytes atomic.Int64
+	putCalls atomic.Int64
 }
 
 func (t *timedStorage) Put(ctx context.Context, key string, r io.Reader) (storage.Object, error) {
@@ -89,18 +88,6 @@ func (t *timedStorage) Put(ctx context.Context, key string, r io.Reader) (storag
 	t.putCalls.Add(1)
 	t.putBytes.Add(obj.Size)
 	return obj, err
-}
-
-func (t *timedStorage) PutIfAbsent(ctx context.Context, key string, r io.Reader) (storage.Object, bool, error) {
-	start := time.Now()
-	obj, existed, err := t.Storage.PutIfAbsent(ctx, key, r)
-	t.putWall.Add(int64(time.Since(start)))
-	t.putCalls.Add(1)
-	t.putBytes.Add(obj.Size)
-	if existed {
-		t.absentHit.Add(1)
-	}
-	return obj, existed, err
 }
 
 // --- the fixture ----------------------------------------------------------
@@ -494,8 +481,8 @@ func TestIngestProfileHarness(t *testing.T) {
 	t.Logf("| parse (parallel pool) | %s | results+hash prepare |", stage["parse"])
 	t.Logf("| store (batch db tx) | %s | registry+result inserts (incl. RAW puts) |", stage["store"])
 	t.Logf("| attachments pass WALL | %s | map + parallel staging + chunk txs |", atts)
-	t.Logf("| └ storage puts, SUMMED over the pool | %s | %d calls, %d bytes, %d absent-hits (parallel: wall ≈ sum/pool) |",
-		putWall, ts.putCalls.Load(), ts.putBytes.Load(), ts.absentHit.Load())
+	t.Logf("| └ storage puts, SUMMED over the pool | %s | %d calls, %d bytes (a registered hash issues none; parallel: wall ≈ sum/pool) |",
+		putWall, ts.putCalls.Load(), ts.putBytes.Load())
 	t.Logf("| TOTAL | %s | %d results, %.1f ms/result |", total, nResults,
 		float64(total.Milliseconds())/float64(nResults))
 	t.Logf("stamp=%v run=%s", o.stampOn, runID)

@@ -17,6 +17,14 @@
 //     magic prefix).
 //   - Get decompresses transparently (report viewing included); objects
 //     written before compression existed carry no header and pass through.
+//   - A frame the decoder rejects is marked storage.ErrCorrupt (at the
+//     open's reset and in the framed reader's Read); an error of the
+//     underlying stream (a transport failure, a cancellation) passes
+//     through unmarked. The verifying reader over the server's store
+//     (internal/blobstore) reads the mark as a verdict and flags the
+//     ledger row (openspec fix-storage-trust-registered-blobs, design
+//     §4): presence is never probed for on a write path, so detection
+//     is the repair's only trigger.
 package storage
 
 import (
@@ -25,6 +33,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -245,22 +254,16 @@ func (c *Compressed) Put(ctx context.Context, key string, r io.Reader) (Object, 
 	return obj, nil
 }
 
-// PutIfAbsent always writes (compression applies) and reports prior
-// presence; presence is never trusted to skip the write — same semantics as
-// the backends, one layer up.
-func (c *Compressed) PutIfAbsent(ctx context.Context, key string, r io.Reader) (Object, bool, error) {
-	existed, err := c.inner.Exists(ctx, key)
-	if err != nil {
-		return Object{}, false, err
-	}
-	obj, err := c.Put(ctx, key, r)
-	return obj, existed, err
-}
-
 // framedLen is one full header sniff: the frame magic plus the raw zstd
 // magic that must follow it (len of package slice vars — not a const
 // expression, but fixed at init).
 var framedLen = len(zstdFrameMagic) + len(rawZstdMagic)
+
+// headerPeek is what Get reads at the open: the two magics, the frame
+// header's at most 14 bytes and the first block header's 3, so a frame
+// header the decoder rejects is the OPEN's error (a verdict without an
+// EOF for the verifying reader), not the first Read's.
+var headerPeek = framedLen + zstd.HeaderMaxSize
 
 // Get opens the object, decompressing framed objects transparently.
 func (c *Compressed) Get(ctx context.Context, key string) (io.ReadCloser, error) {
@@ -268,8 +271,8 @@ func (c *Compressed) Get(ctx context.Context, key string) (io.ReadCloser, error)
 	if err != nil {
 		return nil, err
 	}
-	br := bufio.NewReaderSize(rc, framedLen)
-	head, perr := br.Peek(framedLen)
+	br := bufio.NewReaderSize(&taggedStream{r: rc}, headerPeek)
+	head, perr := br.Peek(headerPeek)
 	// Ours only when BOTH magics line up: "TZST1" + a raw zstd frame
 	// header. The second check is a collision guard: the skip-list stores
 	// user files whose first bytes literally spell "TZST1" uncompressed,
@@ -278,8 +281,21 @@ func (c *Compressed) Get(ctx context.Context, key string) (io.ReadCloser, error)
 	// indistinguishable from a framed object — the accepted cost of
 	// in-band framing; the skip-list entry at least keeps such files
 	// byte-stable at Put time.)
-	if perr == nil && bytes.Equal(head[:len(zstdFrameMagic)], zstdFrameMagic) &&
-		bytes.Equal(head[len(zstdFrameMagic):], rawZstdMagic) {
+	if len(head) >= framedLen && bytes.Equal(head[:len(zstdFrameMagic)], zstdFrameMagic) &&
+		bytes.Equal(head[len(zstdFrameMagic):framedLen], rawZstdMagic) {
+		// The frame header is read AT THE OPEN (the decoder itself reads it
+		// lazily, on the first Read): a header it rejects here — a reserved
+		// bit, a header cut short by the object's own end — is the open's
+		// ErrCorrupt. A stream error that cut the peek short is left to the
+		// stream: the first Read answers it, unmarked. (A short object simply
+		// peeks short: the header decoder reads what it needs.)
+		if perr == nil || !fromStream(perr) {
+			var hdr zstd.Header
+			if herr := hdr.Decode(head[len(zstdFrameMagic):]); herr != nil {
+				_ = rc.Close()
+				return nil, markCorrupt("zstd frame header", herr)
+			}
+		}
 		// Ours: drop the frame magic (Peek does not consume) so the decoder
 		// starts at the actual zstd frame.
 		if _, derr := io.CopyN(io.Discard, br, int64(len(zstdFrameMagic))); derr != nil {
@@ -290,7 +306,7 @@ func (c *Compressed) Get(ctx context.Context, key string) (io.ReadCloser, error)
 		if err := dec.Reset(br); err != nil {
 			c.decPool.Put(dec)
 			_ = rc.Close()
-			return nil, fmt.Errorf("storage: zstd reset: %w", err)
+			return nil, markCorrupt("zstd reset", err)
 		}
 		return &framedReadCloser{dec: dec, pool: &c.decPool, orig: rc}, nil
 	}
@@ -324,7 +340,60 @@ type framedReadCloser struct {
 	orig io.ReadCloser
 }
 
-func (f *framedReadCloser) Read(p []byte) (int, error) { return f.dec.Read(p) }
+func (f *framedReadCloser) Read(p []byte) (int, error) {
+	n, err := f.dec.Read(p)
+	if err == nil {
+		return n, nil
+	}
+	return n, markCorrupt("zstd frame", err)
+}
+
+// ErrCorrupt marks a stored frame the store's own decoder rejects: a bad
+// frame header, a block that does not decode, a CRC mismatch, a frame cut
+// short at rest. It is a verdict without an EOF for the verifying reader
+// over the server's store (internal/blobstore flags the ledger row on
+// this sentinel alone). An error of the underlying stream — a transport
+// failure, the caller's cancellation — is NOT marked: it carries the
+// streamError tag and passes through as the store's own error.
+var ErrCorrupt = errors.New("storage: corrupt object")
+
+// streamError tags the errors of the underlying object stream: the
+// decoder hands them on untouched, and they are the one class of read
+// error that is no evidence about the object.
+type streamError struct{ error }
+
+func (e *streamError) Unwrap() error { return e.error }
+
+// taggedStream wraps the object stream so every error it yields but
+// io.EOF carries the streamError tag (io.EOF is left alone: the decoder
+// reads it as the clean end of a frame, and converts it to
+// io.ErrUnexpectedEOF when the frame is cut short — THAT one is the
+// object's truncation, the decoder's rejection).
+type taggedStream struct{ r io.Reader }
+
+func (t *taggedStream) Read(p []byte) (int, error) {
+	n, err := t.r.Read(p)
+	if err != nil && err != io.EOF {
+		err = &streamError{error: err}
+	}
+	return n, err
+}
+
+func fromStream(err error) bool {
+	var se *streamError
+	return errors.As(err, &se)
+}
+
+// markCorrupt wraps a decoder error: a rejection (anything that is
+// neither the stream's own error nor a closed decoder — a pooling bug,
+// not the object's state) is marked ErrCorrupt; the stream's error is
+// returned unchanged.
+func markCorrupt(where string, err error) error {
+	if fromStream(err) || errors.Is(err, zstd.ErrDecoderClosed) || errors.Is(err, io.EOF) {
+		return err
+	}
+	return fmt.Errorf("%w: %s: %w", ErrCorrupt, where, err)
+}
 
 func (f *framedReadCloser) Close() error {
 	// Return the decoder WITHOUT Close: pooled decoders are Reset on next

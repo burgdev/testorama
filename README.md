@@ -28,7 +28,7 @@ monolith respectively. The `testo` alias rides whatever is installed.
 
 - **Allure, served** — your results render in an embedded Allure viewer,
   per run and per test. No report generation step, nothing to re-run.
-- **Live test runs** — watch runs stream in over SSE: results land,
+- **Live testruns** — watch runs stream in over SSE: results land,
   counters move, broken runs turn red while CI is still running.
 - **Query anything** — a filter builder over every field (labels,
   environment, params, timing, verdicts) with RSQL under the hood.

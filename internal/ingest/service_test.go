@@ -30,6 +30,15 @@ import (
 // Migrate: as fresh a database as the Migrate it replaces left.
 func newBareService(t *testing.T) *Service {
 	t.Helper()
+	return newBareServiceOver(t, nil)
+}
+
+// newBareServiceOver is newBareService with the storage wrapped by wrap
+// BEFORE the service is built (the ledger-aware door is built over the
+// store the service is given: a wrapper swapped in afterwards would not
+// sit under the door).
+func newBareServiceOver(t *testing.T, wrap func(storage.Storage) storage.Storage) *Service {
+	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
 	d, err := db.Open(ctx, "sqlite://"+dbtemplate.Copy(t, dir, "test.db"))
@@ -37,9 +46,13 @@ func newBareService(t *testing.T) *Service {
 		t.Fatalf("open db: %v", err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	st, err := storage.NewFS(filepath.Join(dir, "objects"))
+	fs, err := storage.NewFS(filepath.Join(dir, "objects"))
 	if err != nil {
 		t.Fatalf("open storage: %v", err)
+	}
+	var st storage.Storage = fs
+	if wrap != nil {
+		st = wrap(st)
 	}
 	return NewService(d, st, Options{AutoCreateProjects: true})
 }

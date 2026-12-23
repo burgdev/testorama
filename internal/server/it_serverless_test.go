@@ -13,7 +13,7 @@ package server_test
 //      recovery re-feeds completed leftovers through the same idempotent
 //      promote path — so a SECOND instance over the shared staging dir
 //      recovers the first instance's died-mid-promote uploads (dedup by
-//      PutIfAbsent + ON CONFLICT DO NOTHING makes double-recovery safe).
+//      the ledger-aware landing + ON CONFLICT DO NOTHING makes double-recovery safe).
 //   2. live-run lifecycle/counters live in the DB: a run created and fed
 //      through instance A reads finished through instance B the moment
 //      B's finish endpoint commits — no in-memory ownership to lose.

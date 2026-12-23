@@ -30,6 +30,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/apiversion"
 	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/blobstore"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 	dbqueries "github.com/burgdev/testorama/internal/db/queries"
@@ -50,9 +51,14 @@ import (
 
 // Server owns the HTTP surface.
 type Server struct {
-	cfg        *config.Config
-	db         *db.DB
-	store      storage.Storage
+	cfg   *config.Config
+	db    *db.DB
+	store storage.Storage
+	// blobs is the ledger-aware write over store: every content-addressed
+	// landing in the server (tus, comment attachments, space icons) asks
+	// the blobs ledger through it and never probes presence (openspec
+	// fix-storage-trust-registered-blobs).
+	blobs      *blobstore.Door
 	svc        *ingest.Service
 	checker    *ops.Checker
 	log        *slog.Logger
@@ -256,7 +262,15 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		st = obs.NewMeteredStore(st, backend, metrics)
 	}
 	svc.AttachMetrics(metrics, backend)
-	s := &Server{cfg: cfg, db: d, store: st, svc: svc, checker: checker,
+	// THE VERIFYING READ (openspec fix-storage-trust-registered-blobs,
+	// design §4): the server wraps its store ONCE, outside the metered
+	// store — every reader below (the synthesizer, the attachment and
+	// artifact routes, tus, the comment attachment route, the icon route)
+	// reads through it, and a blob read that is evidence of a bad object
+	// flags the ledger row. The ledger-aware door is built over the final
+	// store; nothing probes presence on a write path.
+	st = blobstore.NewReader(st, d)
+	s := &Server{cfg: cfg, db: d, store: st, blobs: blobstore.NewDoor(st, d), svc: svc, checker: checker,
 		log: slog.Default(), mux: http.NewServeMux(), opt: opts,
 		metrics: metrics}
 	// Lifecycle base (add-review-hygiene task 1): planes started without

@@ -2,7 +2,9 @@ package reports
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"sort"
@@ -69,7 +71,12 @@ type AttachmentRow struct {
 	Size     int64
 	Hash     string
 	Ref      string // storage key (blobs/<sha256>)
-	Missing  bool   // blob pruned/absent in storage — placeholder, never fabricated
+	// Missing: the blobs ledger says the bytes are gone — its row is
+	// flagged missing, or the reference is tombstoned and its row was
+	// dropped with the object (the sweep's step). Read from the ledger,
+	// never probed in storage (openspec fix-storage-trust-registered-
+	// blobs, design §6: the truth table). Placeholder, never fabricated.
+	Missing bool
 }
 
 // ResultRow is one test_results row (attempts included — retries ride along;
@@ -353,19 +360,31 @@ func (st *store) results(ctx context.Context, testRun string) ([]ResultRow, erro
 		return nil, fmt.Errorf("reports: labels: %w", err)
 	}
 
+	// The ledger's answer rides the row (one left join on the ledger's
+	// primary key): the truth table of design §6 — a live reference is
+	// missed when its row is flagged; a tombstoned reference is missed
+	// when its row is gone (the sweep drops it with the object) or
+	// flagged, and not while its row stands (the bytes are alive, kept by
+	// another ref or awaiting the sweep). No storage request.
 	attRows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
-		SELECT result_id, name, mime, size, hash, ref
-		FROM attachments WHERE testrun_id = ?
-		ORDER BY result_id, name, hash`), testRun)
+		SELECT a.result_id, a.name, a.mime, a.size, a.hash, a.ref,
+		       CASE WHEN b.missing_at > 0 THEN 1 ELSE 0 END,
+		       CASE WHEN a.deleted_at IS NOT NULL AND b.hash IS NULL THEN 1 ELSE 0 END
+		FROM attachments a
+		LEFT JOIN blobs b ON b.org_id = a.org_id AND b.hash = a.hash
+		WHERE a.testrun_id = ?
+		ORDER BY a.result_id, a.name, a.hash`), testRun)
 	if err != nil {
 		return nil, fmt.Errorf("reports: load attachments: %w", err)
 	}
 	defer func() { _ = attRows.Close() }()
 	for attRows.Next() {
 		var a AttachmentRow
-		if err := attRows.Scan(&a.ResultID, &a.Name, &a.Mime, &a.Size, &a.Hash, &a.Ref); err != nil {
+		var flagged, dropped int
+		if err := attRows.Scan(&a.ResultID, &a.Name, &a.Mime, &a.Size, &a.Hash, &a.Ref, &flagged, &dropped); err != nil {
 			return nil, fmt.Errorf("reports: scan attachment: %w", err)
 		}
+		a.Missing = flagged == 1 || dropped == 1
 		// Serving transparency (add-metric-history): the +metrics MIME
 		// marker survives verbatim in the DB (its job is ingest-side carrier
 		// detection); the synthesized viewer data presents the base type so
@@ -479,20 +498,63 @@ func (st *store) statsVersion(ctx context.Context, testRun string) (int64, error
 
 // attStamp is the attachment freshness input for the ETag/memo (add-ui-
 // complete fix): (row count, max stored_at) over the testRun's attachment
-// rows. Attachment linkage does NOT move testRun counters or result_seq —
-// a result's declared ref links to a blob that arrives in a LATER batch
-// (spec 02/05 out-of-order tolerance) — so without this input a memoized
-// snapshot would keep serving stale attachment lists (and stale missed
-// flags) forever. One cheap aggregate per freshness check.
-func (st *store) attStamp(ctx context.Context, testRun string) (int64, int64, error) {
-	var count, maxStored sql.NullInt64
-	err := st.db.Read.QueryRowContext(ctx, st.db.Rebind(`
+// rows, and the run's FLAGGED SET (fix-storage-trust-registered-blobs,
+// design §6). Attachment linkage does NOT move testRun counters or
+// result_seq — a result's declared ref links to a blob that arrives in a
+// LATER batch (spec 02/05 out-of-order tolerance) — so without this input
+// a memoized snapshot would keep serving stale attachment lists (and
+// stale missed flags) forever. One cheap aggregate per freshness check.
+//
+// The flagged set moves the stamp when a flag is set or cleared after a
+// cached build (the next fetch rebuilds and `missed` follows the ledger).
+// It costs no join while nothing is flagged: the flagged rows are few, so
+// the partial index ix_blobs_missing answers "is anything flagged?" and
+// the run's attachments are joined against it only then. The flag digest
+// is over the sorted (hash, missing_at) pairs — a flag moved between two
+// rows, set and cleared, never collides with an earlier set.
+func (st *store) attStamp(ctx context.Context, testRun string) (count, maxStored int64, flags string, err error) {
+	var c, max sql.NullInt64
+	err = st.db.Read.QueryRowContext(ctx, st.db.Rebind(`
 		SELECT COUNT(*), MAX(stored_at) FROM attachments WHERE testrun_id = ?`), testRun).
-		Scan(&count, &maxStored)
+		Scan(&c, &max)
 	if err != nil {
-		return 0, 0, fmt.Errorf("reports: attachment stamp: %w", err)
+		return 0, 0, "", fmt.Errorf("reports: attachment stamp: %w", err)
 	}
-	return count.Int64, maxStored.Int64, nil
+	flags = "-"
+	var any int
+	err = st.db.Read.QueryRowContext(ctx, st.db.Rebind(
+		`SELECT 1 FROM blobs WHERE missing_at > 0 LIMIT 1`)).Scan(&any)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c.Int64, max.Int64, flags, nil // nothing flagged anywhere: no join
+	}
+	if err != nil {
+		return 0, 0, "", fmt.Errorf("reports: attachment stamp (flag scan): %w", err)
+	}
+	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
+		SELECT a.hash, b.missing_at FROM attachments a
+		JOIN blobs b ON b.org_id = a.org_id AND b.hash = a.hash
+		WHERE a.testrun_id = ? AND b.missing_at > 0
+		ORDER BY a.hash`), testRun)
+	if err != nil {
+		return 0, 0, "", fmt.Errorf("reports: attachment stamp (flagged set): %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	h := sha256.New()
+	for rows.Next() {
+		var hash string
+		var at int64
+		if serr := rows.Scan(&hash, &at); serr != nil {
+			return 0, 0, "", fmt.Errorf("reports: attachment stamp (flagged set): %w", serr)
+		}
+		fmt.Fprintf(h, "%s:%d\n", hash, at)
+	}
+	if rerr := rows.Err(); rerr != nil {
+		return 0, 0, "", fmt.Errorf("reports: attachment stamp (flagged set): %w", rerr)
+	}
+	if flags = hex.EncodeToString(h.Sum(nil))[:16]; flags == "" {
+		flags = "-"
+	}
+	return c.Int64, max.Int64, flags, nil
 }
 
 // attachmentByHash reads one attachment row by blob hash (live lookup —

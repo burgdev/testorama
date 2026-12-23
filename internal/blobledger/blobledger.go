@@ -34,9 +34,15 @@ type Execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-// Querier is the read surface *sql.DB and *sql.Tx share.
+// Querier is the single-row read surface *sql.DB and *sql.Tx share.
 type Querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// RowsQuerier is the row-set read surface *sql.DB and *sql.Tx share (the
+// registry probe).
+type RowsQuerier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
 // Referrer describes ONE table that references blobs on the blob plane.
@@ -242,6 +248,120 @@ func countScanArgs(org, hash string) []any {
 	return out
 }
 
+// --- the missing flag and the registry's answer (fix-storage-trust-registered-blobs) ---
+
+// Standing is one (org, hash) ledger row as the registry answers it.
+// Registered needs all three clauses (design §2): the row exists (the
+// witness of the write order — every row is written after its object's
+// write completed), its refcount is above zero (the sweep deletes only
+// in the refcount = 0 state, so a writer that trusted that row could skip
+// its write into the sweep's window), and it is not flagged missing (the
+// flag is the ledger's own statement that the object is gone).
+type Standing struct {
+	Refcount       int64
+	CompressedSize int64
+	MissingAt      int64
+}
+
+// Registered reports whether the row is trusted to skip a write.
+func (s Standing) Registered() bool { return s.Refcount > 0 && s.MissingAt == 0 }
+
+// registryChunk is the bounded IN-list of the registry probe (the
+// bounded IN-list law every ingest probe follows).
+const registryChunk = 500
+
+// Registered asks the ledger ONCE per chunk for the pass's distinct
+// hashes: the answer carries one Standing per hash that HAS a row (its
+// compressed_size where known); a hash absent from the answer has no row.
+// The blob write's door (internal/blobstore) reads it before any write:
+// a registered hash lands no storage request; every other hash writes
+// once and its landing runs Landed below where the row stands. A read on
+// the caller's querier (the read pool, or the open batch transaction).
+func Registered(ctx context.Context, q RowsQuerier, rebind func(string) string, org string, hashes []string) (map[string]Standing, error) {
+	out := make(map[string]Standing, len(hashes))
+	for start := 0; start < len(hashes); start += registryChunk {
+		end := start + registryChunk
+		if end > len(hashes) {
+			end = len(hashes)
+		}
+		batch := hashes[start:end]
+		ph := make([]string, 0, len(batch))
+		args := make([]any, 0, len(batch)+1)
+		args = append(args, org)
+		for _, h := range batch {
+			ph = append(ph, "?")
+			args = append(args, h)
+		}
+		if err := func() error {
+			rows, err := q.QueryContext(ctx, rebind(
+				"SELECT hash, refcount, compressed_size, missing_at FROM blobs WHERE org_id = ? AND hash IN ("+
+					strings.Join(ph, ",")+")"), args...)
+			if err != nil {
+				return fmt.Errorf("blobledger: registered probe: %w", err)
+			}
+			defer func() { _ = rows.Close() }()
+			for rows.Next() {
+				var h string
+				var s Standing
+				if serr := rows.Scan(&h, &s.Refcount, &s.CompressedSize, &s.MissingAt); serr != nil {
+					return fmt.Errorf("blobledger: registered probe: %w", serr)
+				}
+				out[h] = s
+			}
+			return rows.Err()
+		}(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Landed records a landing through any writer: it clears the hash's
+// missing flag and records the stored size where the row's is unknown or
+// the row was flagged — ONE statement that changes nothing otherwise.
+// Run only where a row stands: with no row the caller's Ref inserts it
+// with its size (on SQLite the write pool is one `immediate` connection,
+// and an UPDATE matching nothing still takes the lock for a turn). The
+// landing is true as soon as the PUT completed, so it opens no
+// transaction of its own: ex is the caller's executor — the open
+// transaction where one is held (the batch transaction of
+// insertRunArtifactsTx, whose writer IS the write pool's one connection),
+// the write pool otherwise. Reports whether it wrote.
+func Landed(ctx context.Context, ex Execer, rebind func(string) string,
+	org, hash string, storedSize, now int64) (bool, error) {
+	res, err := ex.ExecContext(ctx, rebind(`
+		UPDATE blobs SET
+			missing_at = 0,
+			compressed_size = CASE
+				WHEN ? > 0 AND (missing_at > 0 OR compressed_size = 0) THEN ?
+				ELSE compressed_size END
+		WHERE org_id = ? AND hash = ? AND (missing_at > 0 OR compressed_size = 0)`),
+		storedSize, storedSize, org, hash)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// FlagMissing flags a row missing: sets missing_at on an unflagged row,
+// whatever its refcount (a read of a tombstoned row whose bytes are gone
+// is a miss too — the report's truth table reads it, nothing else does).
+// Reports whether it wrote: a flag is set, never cleared, by a read, and
+// at most one write per row lands between two clears (the reader reads
+// the row first and calls this only for an unflagged one, so a storm of
+// misses on one hash costs one write and a miss on an unregistered key
+// costs none).
+func FlagMissing(ctx context.Context, ex Execer, rebind func(string) string, org, hash string, now int64) (bool, error) {
+	res, err := ex.ExecContext(ctx, rebind(
+		`UPDATE blobs SET missing_at = ? WHERE org_id = ? AND hash = ? AND missing_at = 0`), now, org, hash)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
 // --- the mutation seam ---------------------------------------------------------
 
 // Ref records one live reference: the canonical ledger upsert. size is
@@ -282,8 +402,9 @@ func UnrefByRow(ctx context.Context, ex Execer, rebind func(string) string, tabl
 }
 
 // DropRowIfUnreferenced removes the ledger row after the object itself
-// was deleted — guarded on refcount = 0 (a concurrent put-if-absent
-// re-write that already acquired a new live ref keeps its row).
+// was deleted — guarded on refcount = 0 (a reference that already
+// landed keeps its row; the sweep's confession after it, not this
+// drop's outcome, flags a live object it deleted).
 func DropRowIfUnreferenced(ctx context.Context, ex Execer, rebind func(string) string, org, hash string) error {
 	_, err := ex.ExecContext(ctx, rebind(
 		`DELETE FROM blobs WHERE org_id = ? AND hash = ? AND refcount = 0`), org, hash)
