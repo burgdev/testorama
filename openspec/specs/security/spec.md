@@ -459,7 +459,12 @@ top of the server-side check in the link-templates spec.
 
 #### Scenario: The repository links bind through the helper
 - **WHEN** the report head's commit chip and the Links section's repository links render
-- **THEN** every `href` binds through the shared helper; the server refuses a `javascript:`, protocol-relative, credentialed or attribute-breaking repository address at save (never storing it), percent-encodes every run value it places in a path segment, and makes no request to the repository host
+- **THEN** every `href` binds through the shared helper; the server refuses a `javascript:`, protocol-relative, credentialed or attribute-breaking repository address at save (never storing it), percent-encodes every run value it places in a path segment, and makes no request to the repository host, and opens no connection to it (a dial that sends nothing is a contact)
+
+#### Scenario: The repository host is never contacted, by connection as by request
+- **WHEN** the repository address points at a local listener that counts every connection it accepts, the pair is set through the route, and then the project, a testrun detail and a report status are read
+- **THEN** the listener counts zero connections: a server that dials the host and sends nothing is caught by that count, as one that sends a request is, and a pin that would pass a tree carrying either defect is a defect of the pin
+- **AND** a probe in the route's handler (`handleRepoSet`) that dials the declared host and closes without a request reds the pin naming the connection count, and so does one that sends a request; a count taken on the call that waits for a connection instead of on a connection accepted reds the clean tree and is no cure
 
 ### Requirement: No open redirects
 The post-login `next` parameter and every other redirect target SHALL

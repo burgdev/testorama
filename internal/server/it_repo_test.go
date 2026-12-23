@@ -1,8 +1,10 @@
 // Integration tests for the project repository pair (openspec
 // add-project-git-link): the PUT/DELETE round trip through the API with
 // the audit rows (P1, P4), the named refusals' server legs, one per
-// family (P2), the absent/404 laws (P3), the no-outbound-request law
-// (P12) and the detail's ETag law standing over the built links (P14).
+// family (P2), the absent/404 laws (P3), the no-outbound law (P12: the
+// probe's listener counts CONNECTIONS at its Accept, a dial that sends
+// nothing included) and the detail's ETag law standing over the built
+// links (P14).
 package server_test
 
 import (
@@ -239,44 +241,58 @@ func TestRepoClearE2E(t *testing.T) {
 	}
 }
 
-// TestRepoNoOutboundE2E is P12: the address points at a counting
-// listener; the PUT, the project read, a detail and a report status
-// leave it at zero — the server refuses BY NAME and builds links from
-// stored strings, it never dials the repository host.
+// TestRepoNoOutboundE2E is P12: the address points at a listener that
+// counts CONNECTIONS at its Accept (the package's countingListener: a
+// dial that sends nothing is counted there, where an HTTP handler's
+// counter never sees it); the PUT, the project read, a detail and a
+// report status leave it at zero — the server refuses BY NAME and builds
+// links from stored strings, it never contacts the repository host, by
+// connection as by request. M12 is a probe in the route's handler.
 func TestRepoNoOutboundE2E(t *testing.T) {
 	e := newEnv(t, nil)
 	id := seedTestRun(t, e, "acme", "repo-5", true)
 
-	hits := 0
 	lst, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The count is written from the probe's accept goroutine and read from
+	// the test's: the listener's own atomic carries it.
+	counts := &countingListener{Listener: lst}
 	probe := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
 		w.WriteHeader(200)
 	}))
-	probe.Listener = lst
+	probe.Listener = counts
 	probe.Start()
 	t.Cleanup(probe.Close)
+	// noContact reads the accepted count after a leg: a connection made on
+	// any leg is caught by the first read after it, and the message names
+	// that first leg (the count is cumulative).
+	noContact := func(leg string) {
+		t.Helper()
+		if n := counts.accepted.Load(); n != 0 {
+			t.Fatalf("the server reached the repository host: %d connection(s), first counted after the %s (M12: a probe)", n, leg)
+		}
+	}
 
 	addr := "http://" + lst.Addr().String() + "/o/r"
 	st, body := putRepo(t, e, "acme", map[string]string{"url": addr, "provider": "gitlab"})
 	if st != 200 {
 		t.Fatalf("put: %d %v", st, body)
 	}
+	noContact("PUT")
 	if _, _, body := getJSON(t, e, "/api/v1/projects/acme"); body == nil {
 		t.Fatal("project read failed")
 	}
+	noContact("project read")
 	if st, _, _ := getJSON(t, e, "/api/v1/projects/acme/testruns/"+id); st != 200 {
 		t.Fatal("detail failed")
 	}
+	noContact("detail")
 	if st, _, _ := getJSON(t, e, "/api/v1/projects/acme/testruns/"+id+"/report"); st != 200 {
 		t.Fatal("report status failed")
 	}
-	if hits != 0 {
-		t.Fatalf("the server dialed the repository host %d time(s) (M12: a probe)", hits)
-	}
+	noContact("report status")
 }
 
 // TestRepoETagLawE2E is P14: the detail's links-caveat 304 law covers the

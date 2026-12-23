@@ -796,6 +796,11 @@ server IPv4 addresses (`b[4..7]`) alike (`fix-codeql-first-sweep`).
   (`2001:0000:7f00:0001:...`), or raw trailing loopback (`...7f00:0001`)
 - **THEN** the guard refuses the destination with `KindPrivateIP`
 
+#### Scenario: A refused destination is never contacted, by connection as by request
+- **WHEN** a remote import of a private destination (the loopback fixture, whose listener counts every connection it accepts) is posted through the run-scoped route without the allow-private opt-in
+- **THEN** the POST is refused with the SSRF envelope before any job is enqueued, and the listener counts zero connections: a server that dials the destination before refusing it and sends nothing is caught by that count, as one that sends a request is, and a pin that would pass a tree carrying either defect is a defect of the pin
+- **AND** a probe in the handler's destination pre-check (`checkImportDestination`) that dials the destination and closes without a request reds the pin naming the connection count, and so does one that sends a request; a count taken on the call that waits for a connection instead of on a connection accepted reds the clean tree and is no cure
+
 ### Requirement: Idempotent re-import
 
 Re-importing the same URL MUST re-produce identical result identities;
