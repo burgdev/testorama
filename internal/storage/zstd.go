@@ -197,7 +197,13 @@ func (c *Compressed) Unwrap() Storage { return c.inner }
 
 // skip reports whether head (a sniff of the original bytes) matches the
 // skip-list: stored byte-identical, no recompression.
-func (c *Compressed) skip(head []byte) bool {
+func (c *Compressed) skip(head []byte) bool { return skipListed(head, c.opts.extraSkip) }
+
+// skipListed is the skip-list itself (openspec add-ingest-batch-packs:
+// ONE law for the transparent layer's Put and the pack encoder's member
+// payloads): the structural matches, the builtin signatures, then the
+// config-added prefixes (TESTORAMA_ZSTD_SKIP).
+func skipListed(head []byte, extra [][]byte) bool {
 	if len(head) >= 12 && bytes.HasPrefix(head, []byte("RIFF")) &&
 		bytes.Equal(head[8:12], []byte("WEBP")) {
 		return true
@@ -212,7 +218,7 @@ func (c *Compressed) skip(head []byte) bool {
 			return true
 		}
 	}
-	for _, p := range c.opts.extraSkip {
+	for _, p := range extra {
 		if bytes.HasPrefix(head, p) {
 			return true
 		}

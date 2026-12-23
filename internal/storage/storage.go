@@ -16,8 +16,18 @@
 //
 // Layout (keys are relative paths, opaque to clients):
 //
-//	p/{project}/l/{testRunId}/raw/…      uploaded bytes, unchanged
+//	p/{project}/l/{testRunId}/raw/…      uploaded bytes, unchanged (at or
+//	                                     above the pack ceiling)
+//	p/{project}/l/{testRunId}/packs/{batchId}.tpk
+//	                                     ONE pack per ingest batch: every
+//	                                     file below the pack ceiling as a
+//	                                     framed member, indexed in the DB
+//	                                     and read by range (add-ingest-
+//	                                     batch-packs; storage.Stored)
 //	p/{project}/l/{testRunId}/quarantine/…  unparsable / rejected files
+//	                                     (written by builds before the
+//	                                     packs; a parse failure is a raw
+//	                                     member now)
 //	blobs/{sha256}                      content-addressed attachments
 //	                                     (logical key; the fs backend fans
 //	                                     these out on disk as

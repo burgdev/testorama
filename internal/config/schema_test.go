@@ -372,6 +372,15 @@ func TestSchemaRangeHintsMirrorLoader(t *testing.T) {
 			t.Fatalf("%s hint %v does not mirror the positive-integer boot contract", k, h)
 		}
 	}
+	// The two limits knobs where 0 is a legal, meaningful value mirror the
+	// non-negative boot contract (TESTORAMA_MAX_BATCH_FILES, TESTORAMA_PACK_CEILING_KB).
+	for _, k := range []string{"limits.max_batch_files", "limits.pack_ceiling_kb"} {
+		h := map[string]any{}
+		schemaHints[k](h)
+		if h["minimum"] != 0 {
+			t.Fatalf("%s hint %v does not mirror the non-negative boot contract", k, h)
+		}
+	}
 }
 
 // TestSchemaDefaultsMirrorDefaultConfig: every `default` keyword in
@@ -425,6 +434,7 @@ func TestSchemaDefaultsMirrorDefaultConfig(t *testing.T) {
 		"limits.max_multipart_parts":             c.Limits.MaxMultipartParts,
 		"limits.zip_bomb_factor":                 c.Limits.ZipBombFactor,
 		"limits.max_batch_files":                 c.Limits.MaxBatchFiles,
+		"limits.pack_ceiling_kb":                 c.Limits.PackCeilingKB,
 		"imports.allow_private_hosts":            c.Imports.AllowPrivateHosts,
 		"imports.ref_salt_url":                   c.Imports.RefSaltURL,
 		"imports.max_attachment_mb":              c.Imports.MaxAttachmentBytes >> 20,

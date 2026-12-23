@@ -314,6 +314,11 @@ var schemaHints = map[string]func(map[string]any){
 		// strictly-positive limits.* caps.
 		m["minimum"] = 0
 	},
+	"limits.pack_ceiling_kb": func(m map[string]any) {
+		// 0 is a legal, meaningful value here (packing off) — unlike the
+		// strictly-positive limits.* caps.
+		m["minimum"] = 0
+	},
 	"imports.request_timeout": durationHint,
 	"imports.max_attachment_mb": func(m map[string]any) {
 		// 0 is a legal, meaningful value here (no gate) — unlike the
@@ -370,6 +375,7 @@ var schemaDefaults = map[string]any{
 	"limits.max_multipart_parts":             fileDefaults.Limits.MaxMultipartParts,
 	"limits.zip_bomb_factor":                 fileDefaults.Limits.ZipBombFactor,
 	"limits.max_batch_files":                 fileDefaults.Limits.MaxBatchFiles,
+	"limits.pack_ceiling_kb":                 fileDefaults.Limits.PackCeilingKB,
 	"imports.allow_private_hosts":            fileDefaults.Imports.AllowPrivateHosts,
 	"imports.ref_salt_url":                   fileDefaults.Imports.RefSaltURL,
 	"imports.max_attachment_mb":              fileDefaults.Imports.MaxAttachmentBytes >> 20,

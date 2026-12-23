@@ -94,6 +94,17 @@ type Options struct {
 	// read; the env-only cold path keeps the static int (no reload to
 	// honor there).
 	MaxBatchFilesFn func() int
+	// PackCeiling is the pack ceiling in BYTES (openspec
+	// add-ingest-batch-packs, design §3): a file BELOW it is a framed
+	// member of its ingest batch's one pack object; a file at or above it
+	// keeps its own object under the earlier key laws. 0 = packing off
+	// (every file its own object; earlier packs still read). The lanes
+	// that build Options{} with no ceiling keep one object per file (the
+	// offline export and the repair lane, ruling 13: the server packs).
+	PackCeiling int64
+	// PackCeilingFn is the LIVE view of the ceiling, as MaxBatchFilesFn
+	// is of the cap: when set it wins over PackCeiling on every batch.
+	PackCeilingFn func() int64
 }
 
 // DefaultLeaseGrace mirrors the live manager's default heartbeat
@@ -435,10 +446,17 @@ func (s *Service) LandedHashes(ctx context.Context, org, projectID, testRunID st
 			args = append(args, h)
 		}
 		inList := strings.Join(ph, ",")
-		// Registry half: the stored-row hashes.
+		// Registry half: the stored-row hashes — minus a hash whose every
+		// stored row in the run names a member of a FLAGGED PACK (openspec
+		// add-ingest-batch-packs, design §6: its bytes are gone with the
+		// pack; a re-send re-stores them through the door, and the landing
+		// repoints the live rows).
 		rows, qerr := s.db.Read.QueryContext(ctx, s.db.Rebind( //nolint:rowserrcheck // R-LR-4: collect, the callee, checks rows.Err() after its walk
-			`SELECT DISTINCT content_hash FROM upload_files
-			 WHERE testrun_id = ? AND status != 'noop' AND content_hash IN (`+inList+`)`), args...)
+			`SELECT DISTINCT u.content_hash FROM upload_files u
+			 WHERE u.testrun_id = ? AND u.status != 'noop' AND u.content_hash IN (`+inList+`)
+			   AND EXISTS (SELECT 1 FROM upload_files u2
+			               WHERE u2.testrun_id = u.testrun_id AND u2.content_hash = u.content_hash AND u2.status != 'noop'
+			                 AND u2.storage_key NOT IN (`+flaggedMemberRefsSQL+`))`), args...)
 		if qerr != nil {
 			return nil, s.internalErr(qerr)
 		}
@@ -450,11 +468,16 @@ func (s *Service) LandedHashes(ctx context.Context, org, projectID, testRunID st
 		// hash the ledger flags missing (its bytes are gone: a resuming
 		// client re-sends the chunk, and the blob-plane path re-stores
 		// them through the door — the landing clears the flag).
+		// The same for a live row on a FLAGGED PACK (add-ingest-batch-packs):
+		// a hash whose every live row names a flagged member is not landed.
 		rows, qerr = s.db.Read.QueryContext(ctx, s.db.Rebind( //nolint:rowserrcheck // R-LR-4: collect, the callee, checks rows.Err() after its walk
 			`SELECT DISTINCT a.hash FROM attachments a
 			 WHERE a.testrun_id = ? AND a.deleted_at IS NULL AND a.hash IN (`+inList+`)
 			   AND NOT EXISTS (SELECT 1 FROM blobs b
-			                   WHERE b.org_id = a.org_id AND b.hash = a.hash AND b.missing_at > 0)`), args...)
+			                   WHERE b.org_id = a.org_id AND b.hash = a.hash AND b.missing_at > 0)
+			   AND EXISTS (SELECT 1 FROM attachments a2
+			               WHERE a2.testrun_id = a.testrun_id AND a2.hash = a.hash AND a2.deleted_at IS NULL
+			                 AND a2.ref NOT IN (`+flaggedMemberRefsSQL+`))`), args...)
 		if qerr != nil {
 			return nil, s.internalErr(qerr)
 		}
@@ -542,8 +565,29 @@ type stagedFile struct {
 	// the attachments row IS the record and stands (the re-send stays a
 	// noop), and the attachment pass adds a repair job for the bytes —
 	// the door writes them (the row is flagged, so not registered) and
-	// the landing clears the flag; no referrer row, no event.
+	// the landing clears the flag; no referrer row, no event. A live row
+	// that names a member of a FLAGGED PACK marks it too (add-ingest-
+	// batch-packs, design §6): the door writes the blob and the landing
+	// repoints the live rows to it.
 	repair bool
+	// packMember marks a file whose bytes are a MEMBER of this batch's
+	// pack (openspec add-ingest-batch-packs): key is the member's ref,
+	// {pack key}/{hash}; no object of its own, no blob object. A twin of
+	// an already-staged member carries the same ref and adds no frame.
+	packMember bool
+}
+
+// memberRef answers the pack member's ref when the file's bytes live in a
+// pack — its own frame (packMember) or its anchor's (a deduped noop's
+// prevKey names the landed member) — and "" when they do not.
+func (st stagedFile) memberRef() string {
+	if IsPackRef(st.key) {
+		return st.key
+	}
+	if IsPackRef(st.prevKey) {
+		return st.prevKey
+	}
+	return ""
 }
 
 func (st stagedFile) registryVersion() int {
@@ -910,9 +954,12 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 
 	// A closed testRun rejects and quarantines (spec 01 failure table: 409).
 	if p.testRun.Lifecycle == string(model.LifecycleClosed) {
-		outcomes := s.quarantineAll(ctx, p.projectID, p.testRun.ID, p.req.Files, "testRun closed", p.req.Source)
+		batchID, outcomes, quarantineEvents := s.quarantineBatch(ctx, p.org, p.projectID, p.testRun.ID, p.req.Files, "testRun closed", p.req.Source, now)
 		s.countQuarantined(p.projectID, outcomes)
-		batchID := s.recordQuarantineBatch(ctx, p.org, p.projectID, p.testRun.ID, p.req.Files, outcomes, now)
+		// The events ride the standalone outbox now the transaction ended.
+		for i := range quarantineEvents {
+			s.emitStandalone(ctx, quarantineEvents[i])
+		}
 		e := apiErr(409, "testrun-closed",
 			fmt.Sprintf("testRun %s is closed; results are rejected", p.testRun.ID),
 			"files were quarantined under the testRun prefix; create a new testRun")
@@ -1237,53 +1284,7 @@ func parseAndHashFiles(files []FileInput) (parsed []parsedFile, hashes []string)
 type rawStage struct {
 	key     string
 	content []byte
-}
-
-// stageRawFiles lands the batch's raw files on the bounded prepare pool
-// (add-ingest-batching task 3's stage workers): the raw plane was the
-// last serial blob IO inside the store transaction — every result JSON,
-// context/global file and orphan staged one stage+fsync+rename at a time
-// while the write transaction held. The pool PREPARES ONLY (the locked-517
-// single-writer law is about DB writes; these are storage puts, the same
-// law the attachments prep pool runs under) and the first error in
-// DECLARATION order fails the pass — the serial loop's law. Rename-
-// overwrite makes every put idempotent under the batch's busy restarts,
-// and the bytes still land before the transaction commits: the crash
-// window (orphan raw bytes, no registry row) is exactly the inline puts'
-// window.
-func stageRawFiles(ctx context.Context, st storage.Storage, files []rawStage) error {
-	if len(files) == 0 {
-		return nil
-	}
-	workers := ingestPrepareWorkers()
-	if workers > len(files) {
-		workers = len(files)
-	}
-	errs := make([]error, len(files))
-	var next atomic.Int64
-	var wg sync.WaitGroup
-	for w := 0; w < workers; w++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for {
-				i := int(next.Add(1)) - 1
-				if i >= len(files) {
-					return
-				}
-				if _, perr := st.Put(ctx, files[i].key, bytes.NewReader(files[i].content)); perr != nil {
-					errs[i] = perr
-				}
-			}
-		}()
-	}
-	wg.Wait()
-	for _, err := range errs {
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	pos     int // the file's place in the batch (the first error in declaration order)
 }
 
 // parseFile dispatches one file to its parser. Context files contribute
@@ -1387,6 +1388,10 @@ type batchCommit struct {
 	// promises 'ingest responses + run detail'; the response half rides
 	// here, the run-detail half is the query lane's read).
 	warnings []string
+	// packKey names the pack this attempt PUT (openspec add-ingest-batch-
+	// packs): the retry wrapper deletes it if the batch then fails for
+	// good — its rows never committed. Empty when no pack was written.
+	packKey string
 }
 
 // busyRetryAttempts / busyRetryPause bound the batch-seam retry on
@@ -1438,7 +1443,8 @@ func retryOnBusy[T any](ctx context.Context, attempts int, pause time.Duration, 
 // by a rolled-back attempt would double-emit — its raw blobs are
 // content-addressed and idempotent, but the standalone events are not).
 func (s *Service) commitBatchRetryBusy(ctx context.Context, p commitParams) (batchCommit, error) {
-	return retryOnBusy(ctx, busyRetryAttempts, busyRetryPause, func() (batchCommit, error) {
+	landed := "" // the pack any attempt of this call PUT
+	out, err := retryOnBusy(ctx, busyRetryAttempts, busyRetryPause, func() (batchCommit, error) {
 		// Deferred audits (resurrections queue theirs inside the tx — the
 		// single-connection write pool forbids recording in-tx): a rolled-
 		// back attempt drops its queued entries (the actions never
@@ -1447,6 +1453,13 @@ func (s *Service) commitBatchRetryBusy(ctx context.Context, p commitParams) (bat
 		mark := len(s.auditQueue)
 		s.auditMu.Unlock()
 		out, err := s.commitBatch(ctx, p)
+		if out.packKey != "" {
+			// The pack landed (openspec add-ingest-batch-packs, design §4):
+			// a busy restart overwrites the same key with the same bytes; a
+			// failure for good deletes it below — the bytes never outlive
+			// their rows by more than one best-effort Delete.
+			landed = out.packKey
+		}
 		if err != nil {
 			s.dropAuditsFrom(mark)
 			if db.IsSQLiteBusy(err) {
@@ -1458,6 +1471,10 @@ func (s *Service) commitBatchRetryBusy(ctx context.Context, p commitParams) (bat
 		s.flushAuditsFrom(ctx, mark)
 		return out, err
 	})
+	if err != nil && landed != "" {
+		s.discardPack(ctx, landed, err)
+	}
+	return out, err
 }
 
 //nolint:gocyclo // the pipeline order is normative; splitting hides it
@@ -1625,6 +1642,25 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		return out, lerr
 	}
 	out.staged = make([]stagedFile, len(p.files))
+	// THE PACK (openspec add-ingest-batch-packs, design §4): every file the
+	// loop decides to store BELOW the ceiling is a member of this batch's
+	// ONE pack, keyed by the batch id (the same id on a busy restart: the
+	// same key, the same bytes); at or above it, the file keeps its own
+	// object under the earlier key laws. The decision is made HERE, where
+	// the key is decided, so the landed set, the noop shadows and the
+	// registry rows all carry the member's ref from the start. One member
+	// per distinct hash: a twin of a staged member carries the same ref.
+	batchPackKey := packKey(p.projectID, p.testRun.ID, p.batchID)
+	var packMembers []packMemberInput
+	inPack := map[string]bool{}
+	asMember := func(i int, st *stagedFile) {
+		st.key = packRef(batchPackKey, st.hash)
+		st.packMember = true
+		if !inPack[st.hash] {
+			inPack[st.hash] = true
+			packMembers = append(packMembers, packMemberInput{input: p.files[i], hash: st.hash, version: st.version, pos: i})
+		}
+	}
 	// sha256 prepare (add-ingest-batching): the pool minted these before
 	// the transaction; a direct caller without the precompute hashes
 	// inline — one branch, identical values (the input is immutable).
@@ -1683,8 +1719,8 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			st.replaced = true
 		}
 		if st.version > 0 {
+			small := s.belowCeiling(int64(len(f.Content)))
 			if blobBases[path.Base(f.Name)] && attachmentClassFile(p.parsed[i]) {
-				st.key = blobKey(p.org, st.hash)
 				st.blobPlane = true
 				// NOOP ANCHOR, blob-plane half (add-storage-v3): the file has
 				// no registry row to noop against, but the ATTACHMENTS plane
@@ -1692,15 +1728,23 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 				// already linked report noop exactly like registry-tracked
 				// files (the idempotent re-upload contract every client and
 				// importfmt test pins). Model the hit as a legacy blob-keyed
-				// noop (prevKey = the blob key) so every downstream path —
+				// noop (prevKey = the anchor's own address: a blob key, or
+				// the earlier pack's member ref) so every downstream path —
 				// outcome, row skip, the late-arrival heal — treats it the
 				// same way. Fresh first uploads probe and miss once.
-				if linkedBefore, flagged, lerr := s.attachmentsLinkedTx(ctx, tx, p.org, p.testRun.ID, st.hash); lerr != nil {
+				if linkedRef, flagged, lerr := s.attachmentsLinkedTx(ctx, tx, p.org, p.testRun.ID, st.hash); lerr != nil {
 					return out, lerr
-				} else if linkedBefore {
+				} else if linkedRef != "" {
 					st.version, st.prevVersion = 0, 1
-					st.prevKey = st.key
+					st.prevKey, st.key = linkedRef, linkedRef
 					st.repair = flagged // linked but flagged: the pass re-lands the blob (design §6)
+				} else if small {
+					// A small attachment is a member of this batch's pack: no
+					// blob object, no registry row — the attachments row
+					// names the member (add-ingest-batch-packs, design §7).
+					asMember(i, &st)
+				} else {
+					st.key = blobKey(p.org, st.hash)
 				}
 			} else if attachmentClassFile(p.parsed[i]) {
 				// MIRROR-ROW GUARD (fix-chunk-resume-attachments): the file
@@ -1716,29 +1760,37 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 				// results keep the raw path below. Parse classification
 				// stays the discriminator: a file that parsed as results,
 				// props or globals never takes this arm.
-				if linkedBefore, flagged, lerr := s.attachmentsLinkedTx(ctx, tx, p.org, p.testRun.ID, st.hash); lerr != nil {
+				if linkedRef, flagged, lerr := s.attachmentsLinkedTx(ctx, tx, p.org, p.testRun.ID, st.hash); lerr != nil {
 					return out, lerr
-				} else if linkedBefore {
-					st.key = blobKey(p.org, st.hash)
+				} else if linkedRef != "" {
 					st.blobPlane = true
 					st.version, st.prevVersion = 0, 1
-					st.prevKey = st.key
+					st.prevKey, st.key = linkedRef, linkedRef
 					st.repair = flagged // linked but flagged: the pass re-lands the blob (design §6)
 					// the review note: this arm is a NOOP for the registry —
 					// a replaced flag set earlier would still drop old result
 					// rows for a filename whose bytes never changed in the
 					// registry (the guard keeps the old version). Clear it.
 					st.replaced = false
+				} else if small {
+					// The orphan or late attachment below the ceiling is a raw
+					// member with its registry row: when its result arrives,
+					// the attachments row names the SAME member (one copy).
+					asMember(i, &st)
 				} else {
-					// RAW STAGE POOL (add-ingest-batching task 3): the mirror-guard
-					// arm's fresh bytes join the deferred raw staging below.
-					rawStaged = append(rawStaged, rawStage{key: st.key, content: f.Content})
+					rawStaged = append(rawStaged, rawStage{key: st.key, content: f.Content, pos: i})
 				}
+			} else if small {
+				// A raw file below the ceiling: a member of the pack (its
+				// registry row carries the ref; the frame carries the name
+				// and version for the walk).
+				asMember(i, &st)
 			} else {
-				// RAW STAGE POOL: the general raw arm defers its put too — the
-				// registry decisions stay serial (the landed-set dedupe is
-				// order-law), the bytes' IO is pool work.
-				rawStaged = append(rawStaged, rawStage{key: st.key, content: f.Content})
+				// RAW STAGE POOL: a file at or above the ceiling keeps its
+				// own object under the raw key law — the registry decisions
+				// stay serial (the landed-set dedupe is order-law), the
+				// bytes' IO is pool work beside the pack's.
+				rawStaged = append(rawStaged, rawStage{key: st.key, content: f.Content, pos: i})
 			}
 			// Every staged version that KEEPS a registry row joins the
 			// landed set with its anchor (version, key) — blob-plane stores
@@ -1753,22 +1805,34 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		out.staged[i] = st
 	}
 
-	// The deferred raw staging (task 3's stage workers): every decided
-	// key lands on the bounded prepare pool — rename-overwrite idempotent
-	// under busy restarts, bytes-before-rows exactly as the inline puts
-	// were (the crash window is unchanged; the transaction's hold shrinks
-	// from the serial sum of puts to the pool's wall).
-	if serr := stageRawFiles(ctx, s.st, rawStaged); serr != nil {
+	// The batch's bytes (openspec add-ingest-batch-packs, design §4): the
+	// pack's frames and the above-ceiling files' puts land on the bounded
+	// prepare pool together — rename-overwrite idempotent under busy
+	// restarts, bytes-before-rows exactly as the inline puts were (the
+	// crash window is unchanged; the transaction's hold is the pool's
+	// wall, and ONE object replaces a batch's worth of puts). A failed
+	// write fails the batch before any row; a write that landed and a
+	// transaction that then fails for good deletes the pack (the retry
+	// wrapper) — the sweep takes what a crash leaves.
+	written, serr := s.writePack(ctx, s.st, batchPackKey, packMembers, rawStaged)
+	if serr != nil {
 		return out, fmt.Errorf("store raw: %w", serr)
 	}
+	if written != nil {
+		out.packKey = written.key
+	}
 
-	// Parse failures quarantine: raw already staged above (append-only); a
-	// quarantined replacement keeps the prior version indexed (hides
-	// nothing) and an identical re-upload of a quarantined version reports
-	// noop — the deterministic parser would fail identically. A content
-	// dedup (fix-upload-dedup) never re-parks either: the bytes are
-	// byte-identical to the already-parked landing, and the law is "no
-	// re-write, no new rows".
+	// Parse failures quarantine: the raw copy is already staged above
+	// (append-only) — a member of the pack below the ceiling, its own
+	// object at or above it — and that copy IS the quarantined bytes: no
+	// second object is written under a quarantine prefix (add-ingest-
+	// batch-packs, design §4); the event's key names the member (a
+	// servable ref). A quarantined replacement keeps the prior version
+	// indexed (hides nothing) and an identical re-upload of a quarantined
+	// version reports noop — the deterministic parser would fail
+	// identically. A content dedup (fix-upload-dedup) never re-parks
+	// either: the bytes are byte-identical to the already-parked landing,
+	// and the law is "no re-write, no new rows".
 	for i := range p.parsed {
 		if p.parsed[i].err == nil {
 			continue
@@ -1777,8 +1841,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		if st.version == 0 && st.deduped {
 			continue
 		}
-		if e := s.quarantineStore(ctx, p.projectID, p.testRun.ID,
-			st.input.Name, st.input.Content, "parse error", p.source); e != nil {
+		if e := s.quarantineEvent(p.projectID, p.testRun.ID, st.input.Name, st.registryKey(), "parse error", p.source); e != nil {
 			out.quarantineEvents = append(out.quarantineEvents, *e)
 		}
 	}
@@ -1823,6 +1886,13 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		p.batchID, p.org, p.projectID, p.testRun.ID, boolInt(!p.autoFinish),
 		boolInt(len(p.transformSkipped) > 0), p.now, p.now); err != nil {
 		return out, fmt.Errorf("insert batch: %w", err)
+	}
+	// The pack's index rows with the batch's row (the pack's id IS the
+	// batch id): they commit with the batch's or not at all.
+	if written != nil {
+		if err := s.insertPackRowsTx(ctx, tx, p.org, p.projectID, p.testRun.ID, p.batchID, written, p.now); err != nil {
+			return out, err
+		}
 	}
 	out.outcomes = make([]FileOutcome, len(p.files))
 	for i := range out.staged {
@@ -2530,16 +2600,15 @@ func (s *Service) loadTestRunView(ctx context.Context, id string) (*TestRunView,
 // Tombstoned refs do not count (their bytes may be GC'd; a re-send is a
 // legitimate re-store). Read inside the batch transaction; the hash
 // index answers in ~1 row probe.
-func (s *Service) attachmentsLinkedTx(ctx context.Context, tx *sql.Tx, org, testRunID, hash string) (linked bool, flagged bool, err error) {
-	var one int
+func (s *Service) attachmentsLinkedTx(ctx context.Context, tx *sql.Tx, org, testRunID, hash string) (ref string, flagged bool, err error) {
 	err = tx.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT 1 FROM attachments WHERE testrun_id = ? AND hash = ? AND deleted_at IS NULL LIMIT 1`),
-		testRunID, hash).Scan(&one)
+		`SELECT ref FROM attachments WHERE testrun_id = ? AND hash = ? AND deleted_at IS NULL LIMIT 1`),
+		testRunID, hash).Scan(&ref)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, false, nil
+		return "", false, nil
 	}
 	if err != nil {
-		return false, false, fmt.Errorf("attachment noop probe: %w", err)
+		return "", false, fmt.Errorf("attachment noop probe: %w", err)
 	}
 	// The linked bytes' ledger row may be flagged missing (their object is
 	// gone): the re-send stays a blob-plane noop and the attachment pass
@@ -2547,10 +2616,25 @@ func (s *Service) attachmentsLinkedTx(ctx context.Context, tx *sql.Tx, org, test
 	// Read inside the same transaction; a hash with no row is not flagged.
 	standing, ferr := blobledger.Registered(ctx, tx, s.db.Rebind, org, []string{hash})
 	if ferr != nil {
-		return false, false, fmt.Errorf("attachment noop probe (ledger): %w", ferr)
+		return "", false, fmt.Errorf("attachment noop probe (ledger): %w", ferr)
 	}
-	row, ok := standing[hash]
-	return true, ok && row.MissingAt > 0, nil
+	if row, ok := standing[hash]; ok && row.MissingAt > 0 {
+		return ref, true, nil
+	}
+	// A live row that names a member of a FLAGGED PACK marks the hash too
+	// (add-ingest-batch-packs, design §6): a packed read flags the pack,
+	// never the ledger row, so the probe reads the pack's row through the
+	// ref — the same repair, and the landing repoints the live rows.
+	if storage.IsPackRef(ref) {
+		m, ok, perr := blobstore.PackMemberByRef(ctx, tx, s.db.Rebind, ref)
+		if perr != nil {
+			return "", false, fmt.Errorf("attachment noop probe (pack): %w", perr)
+		}
+		if ok && m.Flagged() {
+			return ref, true, nil
+		}
+	}
+	return ref, false, nil
 }
 
 // latestRegistryTx returns the newest stored registry row for (testRun,
@@ -2713,6 +2797,11 @@ type attStage struct {
 	resultID    string
 	resultFile  string
 	resolveByID bool
+	// ref is the link's address when the bytes live in a pack (a member's
+	// ref: openspec add-ingest-batch-packs, design §7); "" when the blob
+	// plane owns them — the door lands the object and the row names the
+	// blob key, as before.
+	ref string
 }
 
 // blobPrep is one DISTINCT blob's prepare result: the stored size the
@@ -2790,15 +2879,24 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 		for _, att := range r.Attachments {
 			base := path.Base(att.Source)
 			var content []byte
-			var hash string
+			var hash, ref string
 			if i, ok := byBase[base]; ok {
-				content, hash = staged[i].input.Content, staged[i].hash
-			} else if c, h, ok := s.attachmentFromRegistry(ctx, testRunID, att.Source); ok {
-				content, hash = c, h
+				// Same-batch bytes: a member of this batch's pack names its
+				// ref (no blob object — one copy, the attachments row is
+				// the record); anything else is the blob plane's.
+				content, hash, ref = staged[i].input.Content, staged[i].hash, staged[i].memberRef()
+			} else if c, h, rf, ok := s.attachmentFromRegistry(ctx, testRunID, att.Source); ok {
+				// An earlier batch's registry row: its own shape — a pack
+				// member's ref, or a key the blob plane (a legacy blob-keyed
+				// row) or the raw plane answers.
+				content, hash, ref = c, h, rf
+				if !storage.IsPackRef(ref) {
+					ref = ""
+				}
 			} else {
 				continue // may arrive in a later batch
 			}
-			jobs = append(jobs, attStage{content: content, hash: hash,
+			jobs = append(jobs, attStage{content: content, hash: hash, ref: ref,
 				name: att.Name, mime: att.Type, resultFile: r.Source, resolveByID: true})
 			collected(r.Source, att.Source, att.Name, att.Type, content)
 		}
@@ -2835,7 +2933,7 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 			refIndex = s.refIndexFor(ctx, testRunID, anyReplaced)
 		}
 		for _, link := range refIndex.linksFor(base) {
-			jobs = append(jobs, attStage{content: st.input.Content, hash: st.hash,
+			jobs = append(jobs, attStage{content: st.input.Content, hash: st.hash, ref: st.memberRef(),
 				name: link.name, mime: link.mime, resultID: link.resultID, resultFile: link.resultFile})
 			collected(link.resultFile, base, link.name, link.mime, st.input.Content)
 		}
@@ -2935,6 +3033,9 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 	inPass := map[string]bool{} // the distinct hashes the door is asked for
 	for i := range jobs {
 		h := jobs[i].hash
+		if jobs[i].ref != "" {
+			continue // a packed member: the bytes are in the pack; no object, no request
+		}
 		if !inPass[h] {
 			inPass[h] = true
 			items = append(items, blobstore.Item{Hash: h, Size: int64(len(jobs[i].content)), Content: jobs[i].content})
@@ -3188,31 +3289,56 @@ func (s *Service) commitAttachmentChunk(ctx context.Context, orgID, projectID, t
 		lk := &links[i]
 		p := prep[lk.hash]
 		mime := effectiveMime(lk.content, lk.mime)
+		// The link's address: a member's ref where the bytes live in a pack
+		// (openspec add-ingest-batch-packs, design §7), the blob key
+		// otherwise. A packed reference issues no storage request here —
+		// the bytes are in the pack — and its ledger row is the packed
+		// sibling of Ref: created as 'pack', never changing a blob row.
+		ref, packed := lk.ref, lk.ref != ""
+		if !packed {
+			ref = blobKey(orgID, lk.hash)
+		}
+		registered := false
+		if packed && !seenHash[lk.hash] {
+			// The event's dedup flag for a packed member is the ledger's
+			// verdict too: whether the hash already had a row in the org —
+			// read before this link's own upsert, inside the transaction.
+			var err error
+			if registered, err = ledgerHasRowTx(ctx, tx, q, orgID, lk.hash); err != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("attachment ledger probe %s: %w", lk.name, err)
+			}
+		}
 		res, ierr := tx.ExecContext(ctx, q(`
 			INSERT INTO attachments (rid, id, org_id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (result_id, name, hash) DO NOTHING`),
 			model.InternalRid(lk.resultID, lk.name, lk.hash), ids.New(), orgID, projectID, testRunID, lk.resultID, lk.name, mime,
-			len(lk.content), lk.hash, blobKey(orgID, lk.hash), now)
+			len(lk.content), lk.hash, ref, now)
 		if ierr == nil {
 			if n, _ := res.RowsAffected(); n > 0 {
 				// size = uncompressed bytes (usage truth); compressed_size =
 				// stored bytes where the storage layer reports them. The ledger
 				// is keyed (org_id, hash) — cross-org dedupe FORBIDDEN (rule 7b:
 				// a shared hash across tenants is an existence oracle).
-				// blobledger.Ref is the ONE upsert seam (fable B3-04).
-				ierr = blobledger.Ref(ctx, tx, q, orgID, lk.hash, int64(len(lk.content)), p.storedSize, now)
+				// blobledger.Ref is the ONE upsert seam (fable B3-04); a
+				// packed reference takes its sibling RefPacked.
+				if packed {
+					ierr = blobledger.RefPacked(ctx, tx, q, orgID, lk.hash, int64(len(lk.content)), 0, now)
+				} else {
+					ierr = blobledger.Ref(ctx, tx, q, orgID, lk.hash, int64(len(lk.content)), p.storedSize, now)
+				}
 			}
 		}
 		if ierr != nil {
 			_ = tx.Rollback()
 			return fmt.Errorf("attachment rows %s: %w", lk.name, ierr)
 		}
-		dedup := p.existed || seenHash[lk.hash]
+		dedup := registered || p.existed || seenHash[lk.hash]
 		seenHash[lk.hash] = true
 		e := events.New(events.AttachmentStored, projectID, testRunID,
 			map[string]any{"name": lk.name, "hash": lk.hash,
-				"ref": blobKey(orgID, lk.hash), "dedup": dedup, "resultFile": lk.resultFile})
+				"ref": ref, "dedup": dedup, "resultFile": lk.resultFile})
 		e.ID = evSeq.Next()
 		if ierr := s.emit(ctx, tx, e); ierr != nil {
 			_ = tx.Rollback()
@@ -3223,6 +3349,18 @@ func (s *Service) commitAttachmentChunk(ctx context.Context, orgID, projectID, t
 		return fmt.Errorf("attachment commit: %w", cerr)
 	}
 	return nil
+}
+
+// ledgerHasRowTx reports whether the org already carries a ledger row for
+// the hash — whatever its stored_as (a packed member's first link reads it
+// for the event's dedup flag, the verdict a blob write would report).
+func ledgerHasRowTx(ctx context.Context, tx *sql.Tx, q func(string) string, org, hash string) (bool, error) {
+	var one int
+	err := tx.QueryRowContext(ctx, q(`SELECT 1 FROM blobs WHERE org_id = ? AND hash = ?`), org, hash).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // resultIDsForFiles resolves the LATEST result row per source filename in
@@ -3492,26 +3630,31 @@ func (s *Service) aliveResultIDs(ctx context.Context, ids []string) (map[string]
 }
 
 // attachmentFromRegistry reads back a previously uploaded file's bytes by
-// name within the testRun (the attachment arrived before its result).
-func (s *Service) attachmentFromRegistry(ctx context.Context, testRunID, source string) (content []byte, hash string, ok bool) {
-	var storageKey string
+// name within the testRun (the attachment arrived before its result) and
+// answers the row's address with them: a blob key or a legacy raw key, or
+// a pack member's ref (openspec add-ingest-batch-packs, design §5) — the
+// link that follows names the SAME bytes, whatever plane they are on. The
+// read itself goes through the one dispatch seam (blobstore.OpenRef): a
+// stored key through Get as before, a pack ref through the index and one
+// ranged read.
+func (s *Service) attachmentFromRegistry(ctx context.Context, testRunID, source string) (content []byte, hash, ref string, ok bool) {
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
 		SELECT content_hash, storage_key FROM upload_files
 		WHERE testrun_id = ? AND filename = ? AND status != 'noop'
-		ORDER BY version DESC LIMIT 1`), testRunID, source).Scan(&hash, &storageKey)
+		ORDER BY version DESC LIMIT 1`), testRunID, source).Scan(&hash, &ref)
 	if err != nil {
-		return nil, "", false
+		return nil, "", "", false
 	}
-	rc, err := s.st.Get(ctx, storageKey)
+	rc, err := blobstore.OpenRef(ctx, s.st, s.db, ref)
 	if err != nil {
-		return nil, "", false
+		return nil, "", "", false
 	}
 	defer rc.Close()
 	content, err = io.ReadAll(rc)
 	if err != nil {
-		return nil, "", false
+		return nil, "", "", false
 	}
-	return content, hash, true
+	return content, hash, ref, true
 }
 
 // emitStandalone writes an event outside the batch transaction (attachments,
@@ -3535,24 +3678,16 @@ func (s *Service) alarmDiskFull(ctx context.Context, usage DiskUsage) {
 			"usedBytes": usage.UsedBytes, "totalBytes": usage.Total}))
 }
 
-// quarantineFile stores an unparsable file under the testRun quarantine
-// prefix and emits ingest.quarantine (retried next batch — spec 02).
-// source names the transport ("volume:<mapping>") on the event.
-func (s *Service) quarantineFile(ctx context.Context, projectID, testRunID, name string, content []byte, reason, source string) {
-	if e := s.quarantineStore(ctx, projectID, testRunID, name, content, reason, source); e != nil {
-		s.emitStandalone(ctx, *e)
-	}
-}
-
-// quarantineStore parks a rejected file under the testRun quarantine prefix
-// and returns the ingest.quarantine event for the caller to emit. Called
-// from inside the batch transaction: the standalone outbox write would wait
-// on the single SQLite writer mid-transaction, so emission is deferred.
-func (s *Service) quarantineStore(ctx context.Context, projectID, testRunID, name string, content []byte, reason, source string) *events.Event {
-	key := quarantineKey(projectID, testRunID, name)
-	if _, err := s.st.Put(ctx, key, strings.NewReader(string(content))); err != nil {
-		return nil
-	}
+// quarantineEvent is the ingest.quarantine event for a rejected file whose
+// bytes are ALREADY staged (openspec add-ingest-batch-packs, design §4):
+// the raw copy is the quarantined bytes — a member of the batch's pack
+// below the ceiling, its own object at or above it — and no second object
+// is written under a quarantine prefix. The event's quarantineKey is that
+// copy's address: a member's ref (a servable path) or a raw key. Called
+// from inside the batch transaction: the standalone outbox write would
+// wait on the single SQLite writer mid-transaction, so emission is
+// deferred to the caller.
+func (s *Service) quarantineEvent(projectID, testRunID, name, key, reason, source string) *events.Event {
 	payload := map[string]any{"filename": name, "reason": reason, "quarantineKey": key}
 	if source != "" {
 		payload["source"] = source
@@ -3561,58 +3696,101 @@ func (s *Service) quarantineStore(ctx context.Context, projectID, testRunID, nam
 	return &e
 }
 
-// quarantineAll quarantines every file of a rejected batch (closed testRun).
-func (s *Service) quarantineAll(ctx context.Context, projectID, testRunID string, files []FileInput, reason, source string) []FileOutcome {
-	outcomes := make([]FileOutcome, 0, len(files))
-	for _, f := range files {
+// quarantineBatch rejects and quarantines every file of a batch a CLOSED
+// testRun refused (spec 01 failure table), and records the batch + its
+// registry rows so GET /api/v1/uploads/{id} explains what happened. ONE
+// transaction, the commitBatch order (add-ingest-batch-packs, design §4):
+// the batch id is minted first, every file's address is decided behind
+// the run's lock (a file below the ceiling is a member of the batch's ONE
+// pack; one at or above it keeps its own object under the raw key law at
+// its next version slot — quarantine rows never collide with, and never
+// hide, prior stored versions), the bytes land BEFORE any row (the pack's
+// frames beside the above-ceiling puts on the prepare pool), then the
+// batch row, the pack's rows and the registry rows commit together or not
+// at all; a failure for good deletes the pack. The events are returned
+// for the caller to emit standalone after the transaction ends. A retry
+// against a closed run is a new pack (bounded by the ladder: accepted).
+func (s *Service) quarantineBatch(ctx context.Context, org, projectID, testRunID string,
+	files []FileInput, reason, source string, now int64) (batchID string, outcomes []FileOutcome, events []events.Event) {
+	batchID = ids.New()
+	outcomes = make([]FileOutcome, len(files))
+	for i, f := range files {
 		sum := sha256.Sum256(f.Content)
-		hash := hex.EncodeToString(sum[:])
-		s.quarantineFile(ctx, projectID, testRunID, f.Name, f.Content, reason, source)
-		outcomes = append(outcomes, FileOutcome{Filename: f.Name, Status: OutcomeQuarantined, Hash: hash, Detail: reason})
+		outcomes[i] = FileOutcome{Filename: f.Name, Status: OutcomeQuarantined, Hash: hex.EncodeToString(sum[:]), Detail: reason}
 	}
-	return outcomes
-}
-
-// recordQuarantineBatch persists the batch + file registry for a rejected
-// upload so GET /api/v1/uploads/{id} explains what happened. Each file gets
-// the NEXT version slot: quarantine rows never collide with — and never
-// hide — prior stored versions, which stay listed under their own batches.
-func (s *Service) recordQuarantineBatch(ctx context.Context, org, projectID, testRunID string,
-	files []FileInput, outcomes []FileOutcome, now int64) string {
-	batchID := ids.New()
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
-		return batchID
+		return batchID, outcomes, nil
 	}
 	defer func() { _ = tx.Rollback() }()
 	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
 	// Serialize against concurrent writers/batches (testRun-row lock on PG).
 	if _, err := s.currentSeq(ctx, tx, testRunID); err != nil {
-		return batchID
+		return batchID, outcomes, nil
+	}
+	keys := make([]string, len(files))
+	versions := make([]int, len(files))
+	var members []packMemberInput
+	inPack := map[string]bool{}
+	var above []rawStage
+	for i, f := range files {
+		sum := sha256.Sum256(f.Content)
+		hash := hex.EncodeToString(sum[:])
+		prevVer, _, _, rerr := s.latestRegistryTx(ctx, tx, testRunID, f.Name)
+		if rerr != nil {
+			return batchID, outcomes, nil
+		}
+		versions[i] = prevVer + 1
+		if s.belowCeiling(int64(len(f.Content))) {
+			keys[i] = packRef(packKey(projectID, testRunID, batchID), hash)
+			if !inPack[hash] {
+				inPack[hash] = true
+				members = append(members, packMemberInput{input: f, hash: hash, version: versions[i], pos: i})
+			}
+			continue
+		}
+		keys[i] = rawKey(projectID, testRunID, f.Name, versions[i])
+		above = append(above, rawStage{key: keys[i], content: f.Content, pos: i})
+	}
+	written, werr := s.writePack(ctx, s.st, packKey(projectID, testRunID, batchID), members, above)
+	if werr != nil {
+		return batchID, outcomes, nil
 	}
 	if _, err := tx.ExecContext(ctx, q(`
 		INSERT INTO upload_batches (id, org_id, project_id, testrun_id, live, transform_skipped, created_at, completed_at)
 		VALUES (?, ?, ?, ?, 0, 0, ?, ?)`), batchID, org, projectID, testRunID, now, now); err != nil {
-		return batchID
+		if written != nil {
+			s.discardPack(ctx, written.key, err)
+		}
+		return batchID, outcomes, nil
+	}
+	if written != nil {
+		if err := s.insertPackRowsTx(ctx, tx, org, projectID, testRunID, batchID, written, now); err != nil {
+			s.discardPack(ctx, written.key, err)
+			return batchID, outcomes, nil
+		}
 	}
 	for i, f := range files {
-		sum := sha256.Sum256(f.Content)
-		prevVer, _, _, err := s.latestRegistryTx(ctx, tx, testRunID, f.Name)
-		if err != nil {
-			return batchID
-		}
 		if _, err := tx.ExecContext(ctx, q(`
 			INSERT INTO upload_files (id, org_id, batch_id, testrun_id, project_id, filename, version,
 				content_hash, size, storage_key, status, detail, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'quarantined', ?, ?)`),
-			ids.New(), org, batchID, testRunID, projectID, f.Name, prevVer+1,
-			hex.EncodeToString(sum[:]), len(f.Content),
-			quarantineKey(projectID, testRunID, f.Name), outcomes[i].Detail, now); err != nil {
-			return batchID
+			ids.New(), org, batchID, testRunID, projectID, f.Name, versions[i],
+			outcomes[i].Hash, len(f.Content), keys[i], reason, now); err != nil {
+			if written != nil {
+				s.discardPack(ctx, written.key, err)
+			}
+			return batchID, outcomes, nil
 		}
+		events = append(events, *s.quarantineEvent(projectID, testRunID, f.Name, keys[i], reason, source))
 	}
-	_ = tx.Commit()
-	return batchID
+	if err := tx.Commit(); err != nil {
+		if written != nil {
+			s.discardPack(ctx, written.key, err)
+		}
+		return batchID, outcomes, nil
+	}
+	return batchID, outcomes, events
 }
 
 // BatchView is the status payload for GET /api/v1/uploads/{id}.

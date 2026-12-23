@@ -43,6 +43,7 @@ import (
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/storage"
 )
 
 // allureGlobalsSuffix is the allure3 run-level globals file marker.
@@ -276,6 +277,9 @@ func (s *Service) insertRunArtifactsTx(ctx context.Context, tx *sql.Tx, q func(s
 				continue
 			}
 			if j, ok := byBase[path.Base(in.SourceFile)]; ok && staged[j].version != 0 {
+				if staged[j].memberRef() != "" {
+					continue // a member of this batch's pack: the row names it; no object, no request
+				}
 				sum := sha256.Sum256(staged[j].input.Content)
 				h := hex.EncodeToString(sum[:])
 				if !seen[h] {
@@ -304,7 +308,15 @@ func (s *Service) insertRunArtifactsTx(ctx context.Context, tx *sql.Tx, q func(s
 					if in.Mime == "" {
 						in.Mime = effectiveMime(staged[j].input.Content, "")
 					}
-					hash, ref, size, compressed = h, blobKey(org, h), int64(len(staged[j].input.Content)), verdicts[h].StoredSize
+					// The bytes' address by their plane (add-ingest-batch-packs,
+					// design §7): a member of this batch's pack names its ref —
+					// the ledger row carries 'pack' and no blob is written —
+					// else the blob key the door landed.
+					if member := staged[j].memberRef(); member != "" {
+						hash, ref, size, compressed = h, member, int64(len(staged[j].input.Content)), 0
+					} else {
+						hash, ref, size, compressed = h, blobKey(org, h), int64(len(staged[j].input.Content)), verdicts[h].StoredSize
+					}
 				}
 				// No same-batch bytes: the row lands PENDING (ref=''); the
 				// post-commit pass resolves it from the registry or a later
@@ -397,8 +409,10 @@ func writeRunArtifactRow(ctx context.Context, ex runArtifactExecer, q func(strin
 	// the old hash's +1 forever (never GC-able), even after the heal.
 	if in.Kind == model.RunArtifactAttachment && prevHash != hash {
 		if hash != "" {
-			// New ref (prevHash="") or changed bytes: +1 on the new hash.
-			if err := bumpBlobLedger(ctx, ex, q, org, hash, size, compressed, now); err != nil {
+			// New ref (prevHash="") or changed bytes: +1 on the new hash —
+			// the packed sibling of the upsert when the row names a pack
+			// member (its ledger row is created as 'pack').
+			if err := bumpBlobLedger(ctx, ex, q, org, hash, size, compressed, ref, now); err != nil {
 				return name, fmt.Errorf("global blob ledger: %w", err)
 			}
 		}
@@ -423,8 +437,12 @@ func dropBlobLedgerRef(ctx context.Context, ex sqlExecer, q func(string) string,
 // bumpBlobLedger increments the (org, hash) refcount for a NEW run-
 // artifact ref row (blobledger.Ref — the canonical upsert: size =
 // uncompressed bytes, compressed where reported, zero-sizes healed on
-// conflict).
-func bumpBlobLedger(ctx context.Context, ex sqlExecer, q func(string) string, org, hash string, size, compressed, now int64) error {
+// conflict); a row naming a pack member takes RefPacked (created as
+// 'pack', never changing a blob row).
+func bumpBlobLedger(ctx context.Context, ex sqlExecer, q func(string) string, org, hash string, size, compressed int64, ref string, now int64) error {
+	if storage.IsPackRef(ref) {
+		return blobledger.RefPacked(ctx, ex, q, org, hash, size, compressed, now)
+	}
 	return blobledger.Ref(ctx, ex, q, org, hash, size, compressed, now)
 }
 
@@ -464,7 +482,11 @@ func (s *Service) resolveRunArtifacts(ctx context.Context, org, projectID, testR
 		return
 	}
 
-	stagedBytes := map[string][]byte{}
+	type lateBytes struct {
+		content []byte
+		ref     string // a member of a pack when the bytes live in one; "" = the blob plane
+	}
+	stagedBytes := map[string]lateBytes{}
 	for i := range staged {
 		base := path.Base(staged[i].input.Name)
 		if staged[i].version == 0 || len(parsed[i].results) > 0 || parsed[i].err != nil ||
@@ -472,34 +494,44 @@ func (s *Service) resolveRunArtifacts(ctx context.Context, org, projectID, testR
 			continue // results/context/globals files never feed the globals plane
 		}
 		if _, seen := stagedBytes[base]; !seen {
-			stagedBytes[base] = staged[i].input.Content
+			stagedBytes[base] = lateBytes{content: staged[i].input.Content, ref: staged[i].memberRef()}
 		}
 	}
 	for _, p := range pend {
 		base := path.Base(p.sourceFile)
-		content, ok := stagedBytes[base]
+		lb, ok := stagedBytes[base]
 		if !ok {
-			// Earlier batch? The registry holds the raw file.
-			if c, _, regOK := s.attachmentFromRegistry(ctx, testRunID, p.sourceFile); regOK {
-				content, ok = c, true
+			// Earlier batch? The registry holds the file — by its own shape.
+			if c, _, rf, regOK := s.attachmentFromRegistry(ctx, testRunID, p.sourceFile); regOK {
+				if !storage.IsPackRef(rf) {
+					rf = ""
+				}
+				lb, ok = lateBytes{content: c, ref: rf}, true
 			}
 		}
 		if !ok {
 			continue // may land in a later batch — the row stays honestly pending
 		}
-		s.fillRunArtifactBlob(ctx, org, projectID, testRunID, p.id, content)
+		s.fillRunArtifactBlob(ctx, org, projectID, testRunID, p.id, lb.content, lb.ref)
 	}
 }
 
 // fillRunArtifactBlob stores one pending attachment row's bytes: blob
 // put, ledger bump and the row UPDATE in one transaction; the ref=”
-// guard means only the first fill writes (idempotent under races).
-func (s *Service) fillRunArtifactBlob(ctx context.Context, org, projectID, testRunID, artifactID string, content []byte) {
+// guard means only the first fill writes (idempotent under races). A
+// member ref (the bytes are in a pack) names the row without a put.
+func (s *Service) fillRunArtifactBlob(ctx context.Context, org, projectID, testRunID, artifactID string, content []byte, memberRef string) {
 	sum := sha256.Sum256(content)
 	hash := hex.EncodeToString(sum[:])
-	v, err := s.door.Land(ctx, org, hash, int64(len(content)), bytes.NewReader(content), nil)
-	if err != nil {
-		return
+	ref, storedSize := blobKey(org, hash), int64(0)
+	if memberRef == "" {
+		v, err := s.door.Land(ctx, org, hash, int64(len(content)), bytes.NewReader(content), nil)
+		if err != nil {
+			return
+		}
+		storedSize = v.StoredSize
+	} else {
+		ref = memberRef
 	}
 	now := nowMillis()
 	tx, terr := s.db.Write.BeginTx(ctx, nil)
@@ -510,10 +542,10 @@ func (s *Service) fillRunArtifactBlob(ctx context.Context, org, projectID, testR
 	res, ierr := tx.ExecContext(ctx, q(`
 		UPDATE run_artifacts SET hash = ?, ref = ?, size = ?, created_at = ?
 		WHERE id = ? AND ref = ''`),
-		hash, blobKey(org, hash), len(content), now, artifactID)
+		hash, ref, len(content), now, artifactID)
 	if ierr == nil {
 		if n, _ := res.RowsAffected(); n > 0 {
-			ierr = bumpBlobLedger(ctx, tx, q, org, hash, int64(len(content)), v.StoredSize, now)
+			ierr = bumpBlobLedger(ctx, tx, q, org, hash, int64(len(content)), storedSize, ref, now)
 		}
 	}
 	if ierr != nil {
@@ -779,7 +811,10 @@ func (s *Service) RunArtifactBody(ctx context.Context, org, projectID, testRunID
 			"the run attachment's bytes never landed",
 			"the results dir referenced the file but it was never uploaded")
 	}
-	rc, gerr := s.st.Get(ctx, ref)
+	// By the row's shape (openspec add-ingest-batch-packs, design §5): a
+	// blob key through Get, a pack member through the index and one
+	// ranged read — the one dispatch seam.
+	rc, gerr := blobstore.OpenRef(ctx, s.st, s.db, ref)
 	if gerr != nil {
 		return nil, "", "", "", false, apiErr(404, "run-artifact-unavailable",
 			"the run attachment blob is pruned or missing from storage",

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/storage"
 )
 
 // Storage keys (spec 03 layout; paths are opaque to clients).
@@ -26,9 +27,10 @@ func rawKey(projectID, testRunID, name string, version int) string {
 	return fmt.Sprintf("p/%s/l/%s/raw/%s-v%d", projectID, testRunID, name, version)
 }
 
-func quarantineKey(projectID, testRunID, name string) string {
-	return fmt.Sprintf("p/%s/l/%s/quarantine/%s", projectID, testRunID, name)
-}
+// The quarantine prefix (p/{project}/l/{run}/quarantine/…) was written by
+// builds before the packs: a parse failure's bytes are a raw member now,
+// and the event's key names that member (add-ingest-batch-packs, ruling
+// 6). No build writes the prefix; the manual delete takes what remains.
 
 func blobKey(orgID, hash string) string { return orgID + "/blobs/" + hash }
 
@@ -58,6 +60,31 @@ func IsBlobKey(key string) bool {
 	}
 	return true
 }
+
+// THE PACK GRAMMAR (openspec add-ingest-batch-packs, design §3) lives in
+// package storage — the layout's owner, below every reader of a ref (the
+// pack read of internal/blobstore dispatches on it). These are the ingest
+// package's names for it, beside IsBlobKey: the builders the batch writer
+// uses, and the strict classifier and parser of member refs.
+//
+// A ref is {pack key}/{sha256 of the member's original bytes}, seven
+// segments, carrying no offset, servable under /files/, and CANNOT BE
+// FORGED BY AN UPLOADED FILE NAME: rawKey (and the retired quarantineKey)
+// fix a raw key's fifth segment to raw or quarantine, and the strict grammar takes
+// a batch id (ids.New's 32 hex) under .tpk and 64 lowercase hex after it.
+
+func packKey(projectID, testRunID, batchID string) string {
+	return storage.PackKey(projectID, testRunID, batchID)
+}
+
+func packRef(packKey, hash string) string { return storage.PackRef(packKey, hash) }
+
+// PackRefParts parses a pack ref into its pack's key and the member's
+// hash; ok=false for every other shape.
+func PackRefParts(ref string) (packKey, hash string, ok bool) { return storage.PackRefParts(ref) }
+
+// IsPackRef reports whether a storage ref names a pack member.
+func IsPackRef(ref string) bool { return storage.IsPackRef(ref) }
 
 // Deterministic id minting (openspec add-orgs-tenancy rules 1-2, via
 // internal/model): the 48-bit ms timestamp prefix keeps inserts

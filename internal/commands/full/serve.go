@@ -148,6 +148,9 @@ func Serve(args []string) error {
 		// (the hot-reloadable promise holds at the seam: a runtime raise
 		// or a 0-uncap reaches every transport, not just the routes)
 		MaxBatchFilesFn: func() int { return mgr.Effective().Limits.MaxBatchFiles },
+		// The pack ceiling (add-ingest-batch-packs task 3.1), live from the
+		// same view: KiB in the config, bytes at the seam.
+		PackCeilingFn: func() int64 { return int64(mgr.Effective().Limits.PackCeilingKB) << 10 },
 	})
 
 	// Pre-auth per-IP cap override for busy LOCAL clients (the journey

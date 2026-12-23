@@ -55,6 +55,7 @@ carries the layering and the loader's rules:
 | `server.trusted_proxies` | `TESTORAMA_TRUSTED_PROXIES` | *(off)* | CIDRs whose `X-Forwarded-For` is honored |
 | `limits.max_body_mb` | `TESTORAMA_MAX_BODY` | `100` | cap on one upload body (MB) |
 | `limits.max_file_mb` | `TESTORAMA_MAX_FILE` | `50` | cap on one file inside an upload (MB) |
+| `limits.pack_ceiling_kb` | `TESTORAMA_PACK_CEILING_KB` | `64` | files below this many KiB are members of their batch's one pack object; at or above, their own object. `0` turns packing off (earlier packs stay readable). Live |
 | `ingest.auto_create_projects` | `TESTORAMA_AUTO_CREATE_PROJECTS` | `true` | `false`: unknown projects answer `404 project-not-found` |
 | `server.migrate_on_boot` | `TESTORAMA_MIGRATE_ON_BOOT` | `true` | `false` for controlled migrations (see [Upgrade](upgrade.md)) |
 

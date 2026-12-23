@@ -458,6 +458,11 @@ type Limits struct {
 	// Cap on the number of files one ingest batch may carry.
 	// Default 20000. Env: TESTORAMA_MAX_BATCH_FILES. 0 = uncapped.
 	MaxBatchFiles *int `toml:"max_batch_files"`
+	// The pack ceiling in KiB (add-ingest-batch-packs): a file below it is
+	// a member of its ingest batch's one pack object, a file at or above
+	// it keeps its own object. Default 64. Env: TESTORAMA_PACK_CEILING_KB.
+	// 0 = packing off. A non-negative integer.
+	PackCeilingKB *int `toml:"pack_ceiling_kb"`
 }
 
 // Imports is the [imports] section: remote-import server-side
@@ -559,7 +564,7 @@ var KeySet = map[string][]string{
 	"auth":          {"mode", "anonymous_read", "insecure_bind", "oidc_issuer_url", "oidc_client_id", "oidc_scopes", "oidc_allow_missing_email_verified", "oidc_auto_create_users", "oidc_roles_claim", "oidc_org_role_map", "oidc_default_role", "oidc_require_claim", "oidc_takeover_existing", "mcp_oidc_issuer_url", "mcp_oidc_audience", "mcp_oidc_client_id"},
 	"observability": {"otel_endpoint", "metrics_max_series"},
 	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
-	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor", "max_batch_files"},
+	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor", "max_batch_files", "pack_ceiling_kb"},
 	"imports":       {"allow_private_hosts", "ref_salt_url", "max_attachment_mb", "max_file_mb", "max_total_mb", "max_files", "request_timeout"},
 	"trackers":      {"allow_private_hosts"},
 	"gates":         {"max_rules"},
@@ -866,6 +871,12 @@ func validateConfigFile(path string, raw []byte, root *Root, md toml.MetaData) e
 		}
 	}
 	if l := root.Limits; l != nil {
+		// pack_ceiling_kb is the one limits knob where 0 is a legal,
+		// meaningful value (packing off) — the rest go through pos().
+		if l.PackCeilingKB != nil && *l.PackCeilingKB < 0 {
+			return fmt.Errorf("config: %s: limits.pack_ceiling_kb must be a non-negative integer (0 = packing off), got %d",
+				path, *l.PackCeilingKB)
+		}
 		for key, v := range map[string]*int{
 			"max_body_mb":         l.MaxBodyMB,
 			"max_file_mb":         l.MaxFileMB,

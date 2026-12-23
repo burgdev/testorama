@@ -369,6 +369,12 @@
           "minimum": 1,
           "type": "integer"
         },
+        "pack_ceiling_kb": {
+          "default": 64,
+          "description": "The pack ceiling in KiB (add-ingest-batch-packs): a file below it is a member of its ingest batch's one pack object, a file at or above it keeps its own object. Default 64. Env: TESTORAMA_PACK_CEILING_KB. 0 = packing off. A non-negative integer.",
+          "minimum": 0,
+          "type": "integer"
+        },
         "zip_bomb_factor": {
           "default": 10,
           "description": "Cap on total uncompressed zip content as a multiple of max_body_mb. Default 10. Env: TESTORAMA_ZIP_FACTOR. Must be a positive integer.",

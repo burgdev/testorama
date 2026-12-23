@@ -1874,6 +1874,7 @@ func buildSchemas() map[string]any {
 		}),
 		"StorageDeleted": obj("Manual storage delete result", map[string]any{
 			"prefix": str("deleted key prefix"), "deleted": num("objects deleted"),
+			"retained": num("packs kept: a live attachment or run-artifact row names one of their members"),
 		}),
 		"Health": obj("Health report", map[string]any{
 			"status": str("ok | degraded"), "db": str("ok | unreachable"),

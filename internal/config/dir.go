@@ -84,6 +84,9 @@ type LimitsFile struct {
 	// MaxBatchFiles caps files per ingest batch (add-chunked-uploads
 	// B5-01b); 0 = uncapped. HOT on the server routes.
 	MaxBatchFiles *int `yaml:"max_batch_files"`
+	// PackCeilingKB is the pack ceiling in KiB (add-ingest-batch-packs);
+	// 0 = packing off. HOT: the live view reaches the ingest seam.
+	PackCeilingKB *int `yaml:"pack_ceiling_kb"`
 }
 
 // TelemetryFile is the telemetry toggle (off in M0).

@@ -258,6 +258,11 @@ func applyDir(env *Config, dir *DirConfig) (*Config, map[string]string) {
 			eff.Limits.MaxBatchFiles = *b.Limits.MaxBatchFiles
 		})
 	}
+	if b.Limits.PackCeilingKB != nil {
+		set("limits.pack_ceiling_kb", env.EnvSet["TESTORAMA_PACK_CEILING_KB"], func() {
+			eff.Limits.PackCeilingKB = *b.Limits.PackCeilingKB
+		})
+	}
 	return &eff, markDefaults(env, sources)
 }
 
@@ -501,6 +506,8 @@ func envKeyPath(envVar string) string {
 		return "limits.max_multipart_parts"
 	case "TESTORAMA_ZIP_FACTOR":
 		return "limits.zip_bomb_factor"
+	case "TESTORAMA_PACK_CEILING_KB":
+		return "limits.pack_ceiling_kb"
 	case "TESTORAMA_API_VERSION":
 		return "api_version"
 	}

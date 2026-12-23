@@ -1,6 +1,7 @@
 package blobstore
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -52,8 +53,18 @@ func (r *Reader) Put(ctx context.Context, key string, rd io.Reader) (storage.Obj
 // or the moment the store's decoder rejects the frame. Any other error
 // flags nothing — a transport failure and the caller's cancellation are
 // not evidence — and a read that stops before its end gives no verdict.
-// A non-blob key is never flagged.
+// A non-blob key is never flagged. A PACK REF (openspec
+// add-ingest-batch-packs, packreader.go) opens through the index and one
+// ranged read, verified whole before a byte is answered; its failure
+// path flags the PACK, never a ledger row.
 func (r *Reader) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	if packKey, hash, ok := storage.PackRefParts(key); ok {
+		content, err := readPackMember(ctx, storage.StoredOr(r.inner), r.d, r.log, r.now, packKey, hash, "read")
+		if err != nil {
+			return nil, err
+		}
+		return io.NopCloser(bytes.NewReader(content)), nil
+	}
 	rc, err := r.inner.Get(ctx, key)
 	org, hash, isBlob := storage.BlobKeyParts(key)
 	if err != nil {
@@ -86,7 +97,19 @@ func (r *Reader) List(ctx context.Context, prefix string) ([]storage.Object, err
 	return r.inner.List(ctx, prefix)
 }
 
+// PutStored and GetRange forward the stored capability (storage.Stored)
+// without re-framing or verifying: the pack read does its own verification
+// of exactly the frame it asks for.
+func (r *Reader) PutStored(ctx context.Context, key string, rd io.Reader) (storage.Object, error) {
+	return storage.StoredOr(r.inner).PutStored(ctx, key, rd)
+}
+
+func (r *Reader) GetRange(ctx context.Context, key string, offset, length int64) ([]byte, error) {
+	return storage.StoredOr(r.inner).GetRange(ctx, key, offset, length)
+}
+
 var _ storage.Storage = (*Reader)(nil)
+var _ storage.Stored = (*Reader)(nil)
 
 // flag flags the (org, hash) row when it is unflagged: a read of the row
 // first (the read pool), a write only when it is unflagged — a storm of

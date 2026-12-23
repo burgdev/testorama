@@ -11362,6 +11362,11 @@
           "prefix": {
             "description": "deleted key prefix",
             "type": "string"
+          },
+          "retained": {
+            "description": "packs kept: a live attachment or run-artifact row names one of their members",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"

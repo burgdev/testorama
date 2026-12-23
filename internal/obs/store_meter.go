@@ -56,5 +56,24 @@ func (s *MeteredStore) List(ctx context.Context, prefix string) ([]storage.Objec
 	return objs, err
 }
 
-// interface assertion: the metered store is a full backend.
+// PutStored forwards the byte-exact write (storage.Stored; openspec
+// add-ingest-batch-packs) and counts it as a `put`: a batch pack is one
+// object write, whatever it holds.
+func (s *MeteredStore) PutStored(ctx context.Context, key string, r io.Reader) (storage.Object, error) {
+	obj, err := storage.StoredOr(s.inner).PutStored(ctx, key, r)
+	s.m.StorageOp(s.backend, "put", err)
+	return obj, err
+}
+
+// GetRange forwards the ranged read (storage.Stored) and counts it as
+// `get_range`: one request per packed member read.
+func (s *MeteredStore) GetRange(ctx context.Context, key string, offset, length int64) ([]byte, error) {
+	buf, err := storage.StoredOr(s.inner).GetRange(ctx, key, offset, length)
+	s.m.StorageOp(s.backend, "get_range", err)
+	return buf, err
+}
+
+// interface assertions: the metered store is a full backend, and it
+// carries the stored capability when the layers below it do.
 var _ storage.Storage = (*MeteredStore)(nil)
+var _ storage.Stored = (*MeteredStore)(nil)

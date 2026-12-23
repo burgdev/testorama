@@ -83,14 +83,19 @@ var Referrers = []Referrer{
 	{
 		Table: "attachments",
 		Live:  "t.deleted_at IS NULL",
-		MissingRows: `SELECT org_id, hash, size, stored_at, COUNT(*) n FROM attachments
+		// all_packed (add-ingest-batch-packs): 1 when every live ref of the
+		// group names a pack member (a ref under p/ with a packs/ segment —
+		// no blob key can match); the reconcile's re-created row carries
+		// 'pack' only when every leg's minimum is 1.
+		MissingRows: `SELECT org_id, hash, size, stored_at, COUNT(*) n,
+			MIN(CASE WHEN ref LIKE 'p/%/packs/%' THEN 1 ELSE 0 END) AS all_packed FROM attachments
 			WHERE deleted_at IS NULL AND NOT EXISTS
 				(SELECT 1 FROM blobs b WHERE b.org_id = attachments.org_id AND b.hash = attachments.hash)
 			GROUP BY org_id, hash, size, stored_at`,
 	},
 	{
 		Table: "case_comment_attachments",
-		MissingRows: `SELECT c.org_id, c.hash, c.size, cc.created_at, COUNT(*) n FROM case_comment_attachments c
+		MissingRows: `SELECT c.org_id, c.hash, c.size, cc.created_at, COUNT(*) n, 0 AS all_packed FROM case_comment_attachments c
 			JOIN case_comments cc ON cc.id = c.comment_id
 			WHERE NOT EXISTS
 				(SELECT 1 FROM blobs b WHERE b.org_id = c.org_id AND b.hash = c.hash)
@@ -100,7 +105,8 @@ var Referrers = []Referrer{
 		Table: "run_artifacts",
 		Live:  "t.deleted_at IS NULL AND t.hash != ''",
 		Any:   "t.hash != ''",
-		MissingRows: `SELECT org_id, hash, size, created_at, COUNT(*) n FROM run_artifacts
+		MissingRows: `SELECT org_id, hash, size, created_at, COUNT(*) n,
+			MIN(CASE WHEN ref LIKE 'p/%/packs/%' THEN 1 ELSE 0 END) AS all_packed FROM run_artifacts
 			WHERE hash != '' AND deleted_at IS NULL AND NOT EXISTS
 				(SELECT 1 FROM blobs b WHERE b.org_id = run_artifacts.org_id AND b.hash = run_artifacts.hash)
 			GROUP BY org_id, hash, size, created_at`,
@@ -115,7 +121,7 @@ var Referrers = []Referrer{
 		Live:    "t.icon_hash != ''",
 		Any:     "t.icon_hash != ''",
 		HashCol: "icon_hash",
-		MissingRows: `SELECT org_id, icon_hash AS hash, icon_size AS size, icon_at AS stored_at, COUNT(*) n FROM spaces
+		MissingRows: `SELECT org_id, icon_hash AS hash, icon_size AS size, icon_at AS stored_at, COUNT(*) n, 0 AS all_packed FROM spaces
 			WHERE icon_hash != '' AND NOT EXISTS
 				(SELECT 1 FROM blobs b WHERE b.org_id = spaces.org_id AND b.hash = spaces.icon_hash)
 			GROUP BY org_id, icon_hash, icon_size, icon_at`,
@@ -261,10 +267,25 @@ type Standing struct {
 	Refcount       int64
 	CompressedSize int64
 	MissingAt      int64
+	// StoredAs says where the hash's canonical copy lives (openspec
+	// add-ingest-batch-packs): "blob" — an object exists, or is trusted
+	// to, at the hash's blob key; "pack" — only pack members exist.
+	StoredAs string
 }
 
-// Registered reports whether the row is trusted to skip a write.
-func (s Standing) Registered() bool { return s.Refcount > 0 && s.MissingAt == 0 }
+// Registered reports whether the row is trusted to skip a write: a BLOB
+// row only. A pack row says the bytes exist as pack members and nothing
+// stands at the blob key, so a blob-plane writer writes the object (the
+// row becomes blob; the packed references keep serving from their members).
+func (s Standing) Registered() bool {
+	return s.Refcount > 0 && s.MissingAt == 0 && s.StoredAs == StoredAsBlob
+}
+
+// Where a hash's canonical copy lives (the blobs.stored_as column).
+const (
+	StoredAsBlob = "blob"
+	StoredAsPack = "pack"
+)
 
 // registryChunk is the bounded IN-list of the registry probe (the
 // bounded IN-list law every ingest probe follows).
@@ -294,7 +315,7 @@ func Registered(ctx context.Context, q RowsQuerier, rebind func(string) string, 
 		}
 		if err := func() error {
 			rows, err := q.QueryContext(ctx, rebind(
-				"SELECT hash, refcount, compressed_size, missing_at FROM blobs WHERE org_id = ? AND hash IN ("+
+				"SELECT hash, refcount, compressed_size, missing_at, stored_as FROM blobs WHERE org_id = ? AND hash IN ("+
 					strings.Join(ph, ",")+")"), args...)
 			if err != nil {
 				return fmt.Errorf("blobledger: registered probe: %w", err)
@@ -303,7 +324,7 @@ func Registered(ctx context.Context, q RowsQuerier, rebind func(string) string, 
 			for rows.Next() {
 				var h string
 				var s Standing
-				if serr := rows.Scan(&h, &s.Refcount, &s.CompressedSize, &s.MissingAt); serr != nil {
+				if serr := rows.Scan(&h, &s.Refcount, &s.CompressedSize, &s.MissingAt, &s.StoredAs); serr != nil {
 					return fmt.Errorf("blobledger: registered probe: %w", serr)
 				}
 				out[h] = s
@@ -317,25 +338,30 @@ func Registered(ctx context.Context, q RowsQuerier, rebind func(string) string, 
 }
 
 // Landed records a landing through any writer: it clears the hash's
-// missing flag and records the stored size where the row's is unknown or
-// the row was flagged — ONE statement that changes nothing otherwise.
+// missing flag, records the stored size where the row's is unknown or
+// the row was flagged, and sets stored_as to blob — an object now stands
+// at the blob key whatever stood before (a pack row becomes a blob row;
+// the packed references keep serving from their members) — ONE statement
+// that changes nothing otherwise.
 // Run only where a row stands: with no row the caller's Ref inserts it
 // with its size (on SQLite the write pool is one `immediate` connection,
-// and an UPDATE matching nothing still takes the lock for a turn). The
-// landing is true as soon as the PUT completed, so it opens no
-// transaction of its own: ex is the caller's executor — the open
-// transaction where one is held (the batch transaction of
-// insertRunArtifactsTx, whose writer IS the write pool's one connection),
-// the write pool otherwise. Reports whether it wrote.
+// and an UPDATE matching nothing still takes the lock for a turn). A
+// PACK row is always a target: its stored size was a member's, and the
+// object that just landed is the blob's. The landing is true as soon as
+// the PUT completed, so it opens no transaction of its own: ex is the
+// caller's executor — the open transaction where one is held (the batch
+// transaction of insertRunArtifactsTx, whose writer IS the write pool's
+// one connection), the write pool otherwise. Reports whether it wrote.
 func Landed(ctx context.Context, ex Execer, rebind func(string) string,
 	org, hash string, storedSize, now int64) (bool, error) {
 	res, err := ex.ExecContext(ctx, rebind(`
 		UPDATE blobs SET
 			missing_at = 0,
+			stored_as = '`+StoredAsBlob+`',
 			compressed_size = CASE
-				WHEN ? > 0 AND (missing_at > 0 OR compressed_size = 0) THEN ?
+				WHEN ? > 0 AND (missing_at > 0 OR compressed_size = 0 OR stored_as = '`+StoredAsPack+`') THEN ?
 				ELSE compressed_size END
-		WHERE org_id = ? AND hash = ? AND (missing_at > 0 OR compressed_size = 0)`),
+		WHERE org_id = ? AND hash = ? AND (missing_at > 0 OR compressed_size = 0 OR stored_as = '`+StoredAsPack+`')`),
 		storedSize, storedSize, org, hash)
 	if err != nil {
 		return false, err
@@ -374,6 +400,23 @@ func Ref(ctx context.Context, ex Execer, rebind func(string) string,
 	_, err := ex.ExecContext(ctx, rebind(`
 		INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at)
 		VALUES (?, ?, ?, ?, 1, ?)
+		ON CONFLICT (org_id, hash) DO UPDATE SET
+			refcount = blobs.refcount + 1,
+			size = CASE WHEN blobs.size = 0 THEN excluded.size ELSE blobs.size END,
+			compressed_size = CASE WHEN blobs.compressed_size = 0 THEN excluded.compressed_size ELSE blobs.compressed_size END`),
+		org, hash, size, compressed, now)
+	return err
+}
+
+// RefPacked is Ref for a PACKED reference (openspec add-ingest-batch-packs,
+// design §7): it creates the row with stored_as 'pack' — the hash's bytes
+// exist only as pack members — and never changes an existing row's value
+// (a blob row stays blob; its object stands). The refcount law is Ref's.
+func RefPacked(ctx context.Context, ex Execer, rebind func(string) string,
+	org, hash string, size, compressed, now int64) error {
+	_, err := ex.ExecContext(ctx, rebind(`
+		INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at, stored_as)
+		VALUES (?, ?, ?, ?, 1, ?, '`+StoredAsPack+`')
 		ON CONFLICT (org_id, hash) DO UPDATE SET
 			refcount = blobs.refcount + 1,
 			size = CASE WHEN blobs.size = 0 THEN excluded.size ELSE blobs.size END,
@@ -432,8 +475,9 @@ var (
 		WHERE refcount <> %s`, LiveCountExpr("blobs"), LiveCountExpr("blobs"))
 
 	reconcileInserts = fmt.Sprintf(`
-		INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at)
-		SELECT org_id, hash, MAX(size), 0, SUM(n), MIN(stored_at) FROM (
+		INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at, stored_as)
+		SELECT org_id, hash, MAX(size), 0, SUM(n), MIN(stored_at),
+			CASE WHEN MIN(all_packed) = 1 THEN '`+StoredAsPack+`' ELSE '`+StoredAsBlob+`' END FROM (
 			%s
 		) live GROUP BY org_id, hash`, strings.Join(referrerMissingLegs(), "\n\t\t\tUNION ALL\n\t\t\t"))
 

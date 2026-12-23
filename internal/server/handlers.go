@@ -11,6 +11,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/storage"
 )
 
@@ -296,8 +297,13 @@ func (s *Server) handleBatchStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleStorageDelete is the M0 manual delete: drops the testRun's stored
-// objects (raw + derived + quarantine) while the DB index keeps history.
-// Content-addressed blobs are shared and are NOT deleted.
+// objects (raw + derived + the quarantine prefix of earlier builds) while
+// the DB index keeps history. Content-addressed blobs are shared and are
+// NOT deleted. A PACK (openspec add-ingest-batch-packs, design §8) keeps
+// the blobs' law for the attachment bytes inside it: it goes with the run
+// when no live attachment or run-artifact row names a member, stays
+// otherwise, and the response counts the kept packs as `retained` beside
+// `deleted`.
 func (s *Server) handleStorageDelete(w http.ResponseWriter, r *http.Request) {
 	prefix := fmt.Sprintf("p/%s/l/%s", r.PathValue("project"), r.PathValue("testRun"))
 	objs, err := s.store.List(r.Context(), prefix)
@@ -305,15 +311,27 @@ func (s *Server) handleStorageDelete(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	deleted := 0
+	deleted, retained := 0, 0
 	for _, o := range objs {
-		if strings.HasPrefix(o.Key, prefix+"/") {
-			if derr := s.store.Delete(r.Context(), o.Key); derr == nil {
-				deleted++
+		if !strings.HasPrefix(o.Key, prefix+"/") {
+			continue
+		}
+		if storage.IsPackKey(o.Key) {
+			held, herr := ops.PackHeld(r.Context(), s.db, o.Key)
+			if herr != nil {
+				s.writeErr(w, herr)
+				return
+			}
+			if held {
+				retained++
+				continue
 			}
 		}
+		if derr := s.store.Delete(r.Context(), o.Key); derr == nil {
+			deleted++
+		}
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"prefix": prefix, "deleted": deleted})
+	s.writeJSON(w, http.StatusOK, map[string]any{"prefix": prefix, "deleted": deleted, "retained": retained})
 }
 
 // handleHealth reports liveness, DB reachability and the disk alarm state.
