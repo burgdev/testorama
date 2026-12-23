@@ -110,6 +110,23 @@ own recipe is a red there: the world is that recipe's to state.
   testruns of one stamp-scoped case through the public API, removed
   before the file ends) and its cells pass all the same
 
+#### Scenario: A fixture's staged state is reached through the public doors on a grown scratch
+- **WHEN** the missed trace fixture of `awesome-trace-opener.e2e.ts` (the
+  run `journey-trace#2`, idempotent by ref) is found on a kept
+  `.journey/` scratch with its ledger row flagged (an earlier run's read
+  or sweep flagged it), by either of the two cells that stage it
+- **THEN** the cell's setup restores the state it needs through the
+  public doors before it stages the prune: the attachment's own bytes
+  are re-sent alone to the fixture's run (the ingest's repair, as the
+  `ingest` requirement "Lone re-send of linked attachment bytes is a
+  blob-plane noop" states: the file reports noop, the blob is written
+  once and the flag cleared), and the restore is read back: the store
+  holds the blob's file again and the API lists the attachment not
+  missed; only then is the file removed again; the fixture accumulates
+  no run, both cells pass on a clean seed and on a grown one, and with
+  the repair skipped the read-back reds (the API still lists the
+  attachment missed)
+
 ### Requirement: A journey waits on a stable fact
 
 A journey SHALL wait for a fact (an attribute, a URL, a scroll
@@ -175,6 +192,57 @@ rewrite SHALL cite the source line that holds the new truth.
   selector
 - **THEN** the journey locates the dialog by its current contract, and
   still proves the hide and the unhide
+
+#### Scenario: The missed flag's truth is the ledger's, never a probe
+- **WHEN** the journey `awesome-trace-opener.e2e.ts` stages its missed
+  trace fixture (the run `journey-trace#2`: one failed result carrying
+  a trace-typed zip, the explicit finish) and the blob's file is removed
+  from the journey store behind the ledger, an object removed from
+  storage without the ledger knowing it, the state the `web-ui-reports`
+  requirement "Missing attachments follow the registry" and the
+  `storage` requirement "A registered-but-absent blob is flagged, never
+  probed for" state (`fix-storage-trust-registered-blobs`: the report
+  reads the ledger and the eager per-attachment probe is gone)
+- **THEN** the cell `trace-blocked-notice-missed` is re-cut to that truth
+  in three phases, each read back before the next: (a) THE LAZY TRUTH,
+  the store holds no file for the hash and the API lists the attachment
+  not missed (the ledger's row stands unflagged); (b) THE FIRST LAWFUL
+  FLAG, the read: one request for the attachment's bytes, to the viewer
+  URL the API's own listing hands out, made by the cell's request
+  context and never by the page (the fetch guard would count the
+  designed 404, and the vendored download saves a 404's body as the
+  file), answers 404 `report-attachment-unavailable` (the storage's
+  not-found); (c) the API now lists the attachment missed, and the
+  mount's vendored row marks it missed and disables its download, the
+  notice reads its no-download copy, and every assertion of the
+  standing cell holds as before; with the reader's not-found flag
+  removed (`blobstore.Reader`) the read still answers 404 and phase (c)
+  reds; with the memo's flagged-set input removed (`store.attStamp`)
+  phase (c) reds the same way; with the eager per-attachment probe
+  restored phase (a) reds (the old law: the CI's red on the landed
+  tree); with the prune skipped phase (a) reds on the store's read and
+  phase (b) on the status (200, the bytes) (each red)
+
+#### Scenario: The sweep flags the row through its own door
+- **WHEN** a second cell of the same file stages the same state (the
+  file removed behind the ledger, the row unflagged) and calls the GC's
+  verify through the job's own door, the journey world's own binary
+  under the journey recipe's environment, `admin job run gc` (the server
+  offers no route for it: the job is the registry's, called by the CLI
+  or by the server's own daily schedule), reading the run's summary
+  from the process's output
+- **THEN** the job ran (its outcome is `ok`, never `skipped`: a
+  skipped claim is a red, never a pass), the summary counts at least
+  one row flagged missing (`blobs_missing_flagged`), the API lists the
+  fixture's attachment missed, and the mount's vendored row marks it
+  missed and disables its download; the cell waits on the process's
+  exit, never a fixed time, and gives itself the sweep's own duration;
+  with the sweep's flag removed (`verifyBlobs`) the summary counts none
+  and the API still lists the attachment present (red); and the sweep is
+  the world's own nightly pass called by name: a kept scratch older
+  than the ladder's shortest TTL or grace window is pruned as its own
+  02:00 pass prunes it, and `just journey-clean` is the remedy when a
+  fixture dies of it
 
 ### Requirement: Quarantines are explicit, ledgered and self-expiring
 
