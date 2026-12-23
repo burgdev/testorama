@@ -77,17 +77,36 @@ func escapeImportPath(path string) string {
 
 // serveImportFixture serves importfmt's committed Allure 2 report fixture
 // as an HTTP directory tree (the published-report source shape) and
-// counts every hit so "no connection is made" is assertable.
+// counts every hit (a REQUEST, seen by its handler) so "nothing was
+// fetched" is assertable. Its server listens through the package's
+// countingListener: a CONNECTION is counted at the Accept, after each
+// successful accept, where a dial that sends nothing is seen and a
+// handler never sees it.
 func serveImportFixture(t *testing.T) (*httptest.Server, *int64) {
+	t.Helper()
+	srv, hits, _ := serveCountingImportFixture(t)
+	return srv, hits
+}
+
+// serveCountingImportFixture is serveImportFixture with the counting
+// listener returned too: a no-outbound pin reads the CONNECTIONS the
+// server accepted (serveImportFixture's signature stays for its callers).
+func serveCountingImportFixture(t *testing.T) (*httptest.Server, *int64, *countingListener) {
 	t.Helper()
 	var hits int64
 	fs := http.StripPrefix("/report/", http.FileServer(http.Dir("../importfmt/testdata/report")))
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt64(&hits, 1)
 		fs.ServeHTTP(w, r)
 	}))
+	// The listener httptest made, wrapped: the count is written from the
+	// server's accept goroutine and read from the test's (the listener's
+	// own atomic carries it).
+	counts := &countingListener{Listener: srv.Listener}
+	srv.Listener = counts
+	srv.Start()
 	t.Cleanup(srv.Close)
-	return srv, &hits
+	return srv, &hits, counts
 }
 
 // importStatus polls the job status route until status matches want (or
@@ -278,12 +297,14 @@ func errCode(t *testing.T, body map[string]any) string {
 
 // TestRemoteImportSSRFDefaultDeny pins the default-deny posture (D3): a
 // private destination (the loopback fixture) is refused at POST time with
-// the SSRF envelope — and NO connection is ever made to it.
+// the SSRF envelope — and NO connection is ever made to it: the fixture's
+// listener counts CONNECTIONS at its Accept (a dial that sends nothing
+// included), and the count stays zero.
 func TestRemoteImportSSRFDefaultDeny(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, nil)
 	c := importClient{t: t, base: e.ts.URL, client: e.client}
-	fixture, hits := serveImportFixture(t)
+	fixture, _, conns := serveCountingImportFixture(t)
 	createImportRun(t, c, "imp", "ssrf#1")
 
 	status, parsed := c.post("/api/v1/projects/imp/testruns/ssrf#1/remote-import",
@@ -294,8 +315,10 @@ func TestRemoteImportSSRFDefaultDeny(t *testing.T) {
 	if code := errCode(t, parsed); !strings.HasPrefix(code, "ssrf-refused") {
 		t.Fatalf("error envelope: %v", parsed)
 	}
-	if n := atomic.LoadInt64(hits); n != 0 {
-		t.Fatalf("guard refused AFTER connecting: %d fixture hits", n)
+	// The flow's end (the POST answered): the connection count, where a
+	// dial that sends nothing counts as much as a request.
+	if n := conns.accepted.Load(); n != 0 {
+		t.Fatalf("guard refused AFTER connecting: %d connection(s) (the destination was dialed, with or without a request)", n)
 	}
 }
 
