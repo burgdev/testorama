@@ -1440,7 +1440,7 @@ test("trace-blocked-notice-missed: a trace attachment whose blob was removed beh
   await expectClosedAndReturned(page, 'Close')
   expect(downloads, 'no download: none is offered where the row has none').toEqual([])
   await closeOtherPages(page, context)
-  clean("the Awesome mount: the notice's no-download state for a pruned trace attachment")
+  clean("the Awesome mount: the notice's no-download state for a trace attachment removed behind the ledger")
 })
 
 /** THE SWEEP FLAGS THE ROW THROUGH ITS OWN DOOR (openspec
