@@ -417,3 +417,99 @@ from the predecessor's archived letter before the archive step.
   the vocabulary gate, typos and the assembler
   (`760-spec-gates-final.log`: the assembler red on the design's line
   count alone, 11.3).
+
+## 12. The landing read's fix round (the two red cells on the packed tree; the master's ruling)
+
+- [x] 12.1 THE LAZY CELLS' FIXTURE ABOVE THE CEILING (the cure (a)):
+  `MISSED_TRACE_ZIP` gains ONE stored padding entry (`padding.bin`, a run
+  of one character, `MISSED_TRACE_PADDING_BYTES` = 72 KiB; the zip lands
+  at about 74 KB), so under the default world (64 KiB,
+  `limits.pack_ceiling_kb`; the journey recipe sets no ceiling) the trace
+  keeps its own blob object — the standalone file `pruneTraceBlob` moves
+  away — and the fix's staging works as it stands; `stageRemovedTraceFixture`
+  pins the size against the knob at its top (a later ceiling change reds
+  there naming it and the remedy) and, on a kept world, the listing's
+  size (a fixture made before the ceiling carries another hash: `just
+  journey-clean`). The cells' assertions are the landed law's, untouched.
+  DONE: the two cells green on every fresh world (`923-…`, `926-…`) and
+  on every kept one (`924-…`, `927-…`: repaired and pruned again).
+- [x] 12.2 THE PACKED ATTACHMENT's OWN TRUTH (the cure (b)): a new cell,
+  `trace-blocked-notice-tombstone`, and its fixture `journey-trace#3` in
+  the dedicated project `journey-trace-pack` (the ceiling that tombstones
+  it is per project). THE DOOR, found: no attachment delete route exists;
+  the ladder's TTL branch needs a day (`purge_after` is positive) and its
+  delete-intent branch the seven-day grace (`DefaultGCGraceDays`, not
+  configurable); the QUOTA job is the ladder's own verb a fresh fixture
+  can reach — `projects/journey-trace-pack.yaml` in the journey config
+  dir (`storage.quota_bytes: 1`) and `admin job run quota`, age-blind,
+  oldest-first, the tombstone statement and the ledger's hand-back in one
+  transaction (`ops.quotaWalkAttachments`); raw bytes never count toward a
+  project's usage (`ProjectUsage`), so the run, its results and its raw
+  stay. The staging: the trace read back PACKED (no blob file for its
+  hash; one pack object under `p/<project>/l/<run>/packs/` carrying
+  `TPK1`; the reader `storedPackPaths` — only blob keys fan out per org,
+  every other key maps 1:1 from the store's root), the listing read
+  BEFORE the door (present; the read builds the memoized snapshot), the
+  ceiling file, the door (exit 0, `sweep_refused` false, the pass counting
+  the row), the listing AFTER (missed), no read of the bytes and no gc run
+  between; then the mount's vendored row (missed, download disabled). No
+  door un-tombstones: on a kept world the tombstone stands and the cell
+  re-asserts it, its fresh-world legs named in its log.
+  DONE: green on every fresh world and kept one (the logs of 12.1 and
+  `926-…`); M15 (the tombstone rule's packs clause removed) and M31 red at
+  the listing after the door on the journey (`mutants/M15-journey.log`,
+  `mutants/M31-journey.log`, each restored byte for byte).
+- [x] 12.3 THE FINDING beyond the brief (ruling 8's "at once"): the memo's
+  stamp (`reports.store.attStamp`: the attachments' count and newest
+  `stored_at`, the flagged set, the flagged-pack set) moved on no
+  tombstone, and the API's listing reads the memoized `SnapshotFor` — so a
+  run viewed before the ladder ran kept "present" until the stamp next
+  moved. The cell's before-leg found it; P9 gained the memo leg
+  (`TestP9PackRulesTruthTable`, both engines: red at the tip
+  `900-p9-memo-leg-red-at-tip.log`, green after `901-…`); the stamp
+  carries the run's tombstones (their count and the newest `deleted_at`,
+  folded into `flags`); M31 (the input dropped) red on both engines
+  (`mutants/M31-tombstones-dropped-from-the-stamp.log`). The
+  `web-ui-reports` letter gains the clause and the scenario "The memo
+  follows the tombstone"; the predecessor's PRUNED-BLOB CAVEAT (the sweep
+  dropping a ledger row after caching) stands as it was, named.
+- [x] 12.4 EVERY OTHER JOURNEY CELL (the cure (c)): `web/tests/journey` and
+  `web/scripts` grepped for `storedBlobPaths`, `org_*/blobs/`, `.journey/
+  data`: only this file reads the store's files by path (the fix's
+  `storedBlobPaths`, the new `storedPackPaths`); the other files' `.journey/`
+  reads are the plugin cells' `plugins/` and `conf/plugins.yaml`, the
+  seed's scratch and the captures — they stand. The standing fixture's
+  three small attachments are pack members now; the cells that read them
+  walk the mount's own doors (`data/attachments/{hash}` through the pack
+  reader): the five standing cells green on every fresh world.
+- [x] 12.5 THE EVIDENCE (the twice-green law): the journey file WHOLE on a
+  fresh world — `926-journey-whole-fresh-4.log`, 8 of 8 — and the changed
+  cells AGAIN on the kept worlds — `924-…` (with the house-laws cell) and
+  `927-…`, green. The earlier fresh runs: `921-…` (the new cell red at my
+  first pack-path reader, `org_*/p/…` — the layout is `p/…` at the root;
+  fixed), `923-…` (7 of 8: the house-laws cell's motion timing, 120 ms
+  against `< 115` under the box's load — green in `924-…` and `926-…`; the
+  cell touches none of this round's fixtures, and the change moves no
+  pixel). The server: `just _journey-serve` on port 8896, no compile slot
+  (`GOFLAGS=-p=4 GOMAXPROCS=4`), the SPA built by the recipe's own steps
+  (`910-web-build.log`), stopped by its recorded pid (`928-journey-stop.log`).
+- [x] 12.6 THE GATES at the landing read's fix round tip (HEAD 5c60b542,
+  the merged tree; the lane died on the provider's pool mid-gate, the
+  continuation closed them): the whole `internal/reports` package
+  (`941-reports-whole.log`, ok); the Garage leg with its object count —
+  the earlier layout (ceiling 0) 2404 objects and 2404 PUTs, the packs 53
+  objects and 53 PUTs, unchanged
+  (`940-storage-p14-garage-count.log`, its `-v` twin's record line); the
+  whole zone packages once — storage, obs, blobledger, blobstore, db,
+  ingest, config, reports, ops, offline, all ok
+  (`942-whole-packages-of-the-zone.log`) — and the server, the one the
+  lane's death cut, rerun whole (`943-server-whole.log`, ok 922 s; the
+  merge brought the pins' two server test files in, so the package was
+  owed afresh); `dev lint` once, 0 issues (`944-dev-lint.log`); the
+  strict validation (the change valid), the assembler (rc 0: 93 checks
+  ok, lost words 0, gained outside the declared spans 0, the design at
+  400 lines, the cap), the vocabulary gate (`951-spec-gates-final.log:
+  OK, 3390 files walked) and typos, 2 findings at the recorded count,
+  both pre-existing outside the zone (`952-devtool-typos.log`). No server left running: the journey's
+  stopped by its recorded pid (12.5), and no stray process of this lane
+  under the clone (the sweep at the continuation's start).

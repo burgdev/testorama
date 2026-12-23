@@ -140,4 +140,20 @@ func packRulesTruthPin(t *testing.T, e *rEnv) {
 	if !verdict("tombstoned") {
 		t.Fatal("a tombstoned packed attachment is not missed from its tombstone (M15)")
 	}
+	// AT ONCE, PAST A CACHED BUILD (the landing read's finding): the memo
+	// `syn` still holds the cleared report, whose attachment is present; the
+	// tombstone moves the stamp with the run's tombstones, so the memoized
+	// report rebuilds and misses it with no read and no sweep. With the
+	// tombstone input dropped from attStamp the memo serves the cached
+	// present (M31).
+	tombstoned, err := syn.SnapshotFor(e.ctx, "", testRun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tombstoned.ETag() == cleared.ETag() {
+		t.Fatal("a reference tombstoned after a cached build did not move the stamp (M31)")
+	}
+	if !tombstoned.Partial() {
+		t.Fatal("the memoized report after the tombstone is not partial: the stamp must move with the run's tombstones")
+	}
 }

@@ -99,8 +99,7 @@ ALTER TABLE blobs ADD COLUMN stored_as TEXT NOT NULL DEFAULT 'blob'
 Three indexes ride along: packs by testrun, the flagged packs (partial, on
 `missing_at`), members by hash. The storage key is
 `p/{project}/l/{run}/packs/{id}.tpk`; the member row carries no name (it is in the
-frame and in the registry row; the owner shape showed what a per-file table
-costs).
+frame and the registry row; the owner shape showed a per-file table's cost).
 
 THE REF: `{pack key}/{sha256hex}`, seven segments. It carries no offset (a future
 rewrite moves offsets, never a ref), is servable under `/files/` (`filesRefRe`
@@ -156,10 +155,9 @@ pack, bounded by the ladder: accepted).
 Every reader of a DB-sourced ref dispatches on the row's shape through one seam, a
 pack reader taking the store, the index lookup and the ref. `IsPackRef` false:
 `Get(ref)` as before (a blob key, a legacy raw key). True: the member row by
-`(pack key, hash)`, then
-one `GetRange` of `[offset, offset + frame_len)`, exactly the frame, verified
-(magic, declared lengths against the bytes read, sha256 of the decoded bytes
-against the ref's hash), the bytes served. The sites:
+`(pack key, hash)`, then one `GetRange` of `[offset, offset + frame_len)`, exactly
+the frame, verified (magic, declared lengths against the bytes read, sha256 of the
+decoded bytes against the ref's hash), the bytes served. The sites:
 `attachmentFromRegistry` (the row at hand carries the ref; the member row resolves
 it), the registry-bytes test helper, `AttachmentLive`, `handleFiles` and
 `serveFileBytes` (one shared open; `p/{project}/…` refs stay project-isolated by
@@ -190,12 +188,13 @@ keep their noop and mark a hash whose live row names a member of a flagged pack;
 `storeAttachments` adds a repair job for it (the door writes the object; the
 landing repoints); a flagged pack is not read again (no request on a known-missing
 pack); a repair job or any other landing of the hash through the blob plane's door
-writes the object and repoints the live references that name the flagged member to
-the landed copy, in the landing's transaction (one bounded update per hash) — the
-live attachments and run-artifacts rows; registry rows and their noop shadows keep
-the member's ref (raw anchors are served or missed with their pack, and the
-noop-anchor invariant is untouched). A pack is immutable and a ref is stable, so
-nothing else repoints.
+writes the object and, in the landing's transaction, repoints to it the live
+references naming the flagged member (one bounded update per hash): the live
+attachments and run-artifacts rows; registry rows and noop shadows keep the
+member's ref (raw anchors are served or missed with their pack; the noop-anchor
+invariant holds). A pack is immutable, a ref stable: nothing else repoints. The
+stamp carries the run's tombstones too, so the answer is read past a cached build
+(the landing read's finding).
 
 THE HAND-OFF: `fix-storage-trust-registered-blobs` flags a LEDGER ROW when a BLOB
 KEY reads back missing or wrong, clears it on a landing, and verifies it from the
@@ -299,7 +298,7 @@ edit, run, logged red, restored.
 | P6 `ingest` | a small attachment: no blob object, the row names the member, `stored_as` is `pack`; a large one is a blob with `blob`; a late attachment links without a second copy; a parse failure writes one member and no quarantine object | M9 a small attachment sent through the door; M10 `Ref` writing `blob` for a packed row |
 | P7 `ingest` | the noop-anchor invariant (`TestUploadNoopAnchorInvariant`) green over pack refs; a run mixing one-per-file and packed batches reads per row | M11 a shadow row re-keyed |
 | P8 `storage`+`ingest` | a packed read is one ranged read; a missing pack, a range beyond it and a tampered member answer not-found and flag once; a ref whose member row the index no longer carries answers not-found and flags nothing; a cancelled read flags nothing; an unknown version errors and flags nothing | M12 the flag write removed; M13 the flag written on any error |
-| P9 `reports`+`ingest` | `Missing` for a live packed attachment of a flagged pack and for a tombstoned packed one; a healthy packed attachment is not missed; the memo's stamp moves with the run's flagged-pack set (these four pinned in `internal/reports`'s own files on both engines, on the writer's own rows, and in `internal/ingest` end to end); `LandedHashes` omits a hash landed only in flagged packs; a re-sent hash whose live row names a flagged pack's member lands through the door and the live rows repoint, registry rows and noop shadows keeping the member's ref | M14 the pack probe removed; M15 a tombstoned packed row read as present; M24 the linked-to-flagged-pack repair job removed (the re-sent bytes stay unlanded); M25 the repoint removed (the rows keep the pack ref after the landing) |
+| P9 `reports`+`ingest` | `Missing` for a live packed attachment of a flagged pack and for a tombstoned packed one; a healthy packed attachment is not missed; the memo's stamp moves with the run's flagged-pack set and with its tombstones (these five pinned in `internal/reports`'s own files on both engines, on the writer's own rows, and in `internal/ingest` end to end); `LandedHashes` omits a hash landed only in flagged packs; a re-sent hash whose live row names a flagged pack's member lands through the door and the live rows repoint, registry rows and noop shadows keeping the member's ref | M14 the pack probe removed; M15 a tombstoned packed row read as present; M31 the tombstones dropped from the stamp (the memo serves the cached present); M24 the linked-to-flagged-pack repair job removed (the re-sent bytes stay unlanded); M25 the repoint removed (the rows keep the pack ref after the landing) |
 | P10 `blobledger` | a packed reference creates a `pack` row and never changes a `blob` row; the door's landing sets `blob`; `Reconcile` re-creates `pack` for an all-packed hash; a `pack` row with no reference is dropped | M16 `Landed` not setting `blob`; M17 the reconcile inserting `blob` for a packed hash |
 | P11 `ops` | the holds: a pack with a registry row, a live attachment or a live run-artifact survives; a content-deduped twin's noop row keeps the member after the anchor's own rows die; the last hold gone, the sweep past the grace deletes object then rows; a failed delete keeps the rows; a purged file's member row dies when nothing else names it; the dry run writes nothing | M18 the holds check reduced to registry rows; M19 rows deleted before the object; M26 the registry-row hold dropped from the check (the twin's row outlives the member's index row) |
 | P12 `ops` | the listing: an orphan past the grace is deleted, inside it is not; an absent object is flagged after one probe; a returned one is cleared; a healthy run costs one listing and no probe; a dying run's prefix is swept in one listing | M20 the confirming probe removed; M21 the grace window ignored |
@@ -339,7 +338,7 @@ seconds. The HEAD half of the client's test sentence is the first change's P16.
 8. The PACK is flagged, never the ledger row: the ledger's word stays true of a
    hash's other copies. The flag's consumers are the first change's plus one
    repoint, and a tombstoned packed attachment is missed from its tombstone: its
-   bytes cannot be reclaimed alone (§6).
+   bytes cannot be reclaimed alone, past a cached build too (§6).
 9. No reference crosses a run's packs: retention couples runs otherwise, and the
    manual delete's law for shared bytes breaks (§7).
 10. `stored_as` on the ledger row, and the dedup flag as the ledger's verdict
@@ -378,17 +377,18 @@ The proposal's list, whole: pack compaction, cross-batch member dedup, the rebui
 
 ## 13. A18: the review owed
 
-No pixel moves: `web/src` is untouched (the empty diff is the proof); no
-screen renders the manual delete's response; the report's data files change
-only where a packed attachment is missed, which is the standing placeholder.
-But ONE reachable condition replaces a state with a state: a testrun past its
-attachments TTL, inside the grace window, showed the attachment's bytes on
-`main` and shows the standing placeholder here (ruling 8: a tombstoned packed
-attachment is missed from its tombstone). The master's Q6 ruling (round 1's
-review): that one condition owes the cheap form — the evidence pair
-`scripts/packs-evidence-pair.sh` shoots both sides by the one recipe, its
-shots and manifest untracked under `_work/shots/add-ingest-batch-packs/`;
-the code review is owed alongside it, not instead of it.
+No pixel moves: `web/src` is untouched (the empty diff is the proof); no screen
+renders the manual delete's response; the report's data files change only where a
+packed attachment is missed — the standing placeholder. But ONE reachable
+condition replaces a state with a state: a testrun past its attachments TTL,
+inside the grace window, showed the attachment's bytes on `main` and shows it here
+(ruling 8: a tombstoned packed attachment is missed from its tombstone). The
+master's Q6 ruling (round 1's review): that condition owes the cheap form — the
+evidence pair `scripts/packs-evidence-pair.sh` shoots both sides by the one
+recipe, shots and manifest untracked under `_work/shots/add-ingest-batch-packs/`;
+the code review alongside, not instead. The journey battery pins the condition at
+the API and the screen too (`awesome-trace-opener.e2e.ts`'s packed tombstone
+cell): a test, the code review's alone.
 
 ## 14. Sequencing, the zone and the migration
 

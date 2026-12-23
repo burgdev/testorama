@@ -186,8 +186,10 @@ func (s *Synthesizer) TestRunProjectID(ctx context.Context, testRun string) (str
 // retention prune whose sweep drops a tombstoned reference's row AFTER
 // caching leaves stale Missing flags in the cached snapshot until the
 // stamp next moves (a FLAG set or cleared moves it at once — the run's
-// flagged set is an input; fix-storage-trust-registered-blobs, design
-// §6's standing residue). Streaming still degrades correctly (Attachment
+// flagged set is an input, fix-storage-trust-registered-blobs, design
+// §6's standing residue; so does a reference TOMBSTONED, its count and
+// newest deleted_at an input too — add-ingest-batch-packs, so a tombstoned
+// packed attachment is missed from its tombstone past a cached build). Streaming still degrades correctly (Attachment
 // re-reads the blob and answers the placeholder on miss), but
 // synthesis_ok health must reflect reality — the report-status endpoint
 // therefore calls Build, not this memoized path.

@@ -521,15 +521,28 @@ func (st *store) statsVersion(ctx context.Context, testRun string) (int64, error
 // the run's attachments are joined against it only then. The flag digest
 // is over the sorted (hash, missing_at) pairs — a flag moved between two
 // rows, set and cleared, never collides with an earlier set.
+//
+// The run's TOMBSTONES ride the stamp too (add-ingest-batch-packs, design
+// §6: a tombstoned packed attachment is missed from its tombstone): a
+// reference tombstoned after a cached build moves it, so the next fetch
+// rebuilds and `missed` follows the tombstone — no read and no sweep
+// needed, the condition the landing read found the memo serving stale. A
+// blob reference's tombstone rebuilds to its standing answer (its row
+// stands: not missed) once, per tombstone. The count and the newest
+// deleted_at are the input: a tombstone moves one of them, and no door
+// un-tombstones.
 func (st *store) attStamp(ctx context.Context, testRun string) (count, maxStored int64, flags string, err error) {
-	var c, max sql.NullInt64
+	var c, max, tombN, tombMax sql.NullInt64
 	err = st.db.Read.QueryRowContext(ctx, st.db.Rebind(`
-		SELECT COUNT(*), MAX(stored_at) FROM attachments WHERE testrun_id = ?`), testRun).
-		Scan(&c, &max)
+		SELECT COUNT(*), MAX(stored_at), COUNT(deleted_at), MAX(deleted_at) FROM attachments WHERE testrun_id = ?`), testRun).
+		Scan(&c, &max, &tombN, &tombMax)
 	if err != nil {
 		return 0, 0, "", fmt.Errorf("reports: attachment stamp: %w", err)
 	}
 	flags = "-"
+	if tombN.Int64 > 0 {
+		flags = fmt.Sprintf("t%d:%d", tombN.Int64, tombMax.Int64)
+	}
 	var any int
 	err = st.db.Read.QueryRowContext(ctx, st.db.Rebind(
 		`SELECT 1 WHERE EXISTS (SELECT 1 FROM blobs WHERE missing_at > 0)
@@ -587,8 +600,11 @@ func (st *store) attStamp(ctx context.Context, testRun string) (count, maxStored
 	if len(packFlags) > 0 {
 		fmt.Fprint(h, packFlags)
 	}
-	if flags = hex.EncodeToString(h.Sum(nil))[:16]; flags == "" {
-		flags = "-"
+	digest := hex.EncodeToString(h.Sum(nil))[:16]
+	if flags == "-" {
+		flags = digest
+	} else {
+		flags = flags + ":" + digest
 	}
 	return c.Int64, max.Int64, flags, nil
 }

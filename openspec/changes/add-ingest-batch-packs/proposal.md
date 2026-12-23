@@ -1,6 +1,6 @@
 # Proposal: add-ingest-batch-packs
 
-<change type="add" scope="internal/storage (storage.go, s3.go, fs.go, zstd.go, a new pack.go), internal/obs/store_meter.go, internal/blobledger (Ref keeps its signature; a sibling statement carries stored_as), internal/blobstore (after fix-storage-trust-registered-blobs lands), internal/ingest (service.go, globals.go, helpers.go), internal/commands/full/serve.go, cmd/testorama-srv/serve.go (the ingest.Options plumbing), internal/ops/gc.go, internal/reports (synthesize.go, store.go), internal/server (handlers.go, usercontent.go), internal/offline/export.go, internal/config (the limits block, its schema and docs), schemas/config.v1.json and schemas/config.latest.json (the golden schema artifacts), internal/db (00067_ingest_batch_packs.sql, the migration tests), sqlc.yaml, api/openapi-v1.json, docs-site/docs/self-hosting/{database-storage,how-it-works,configuration,monitoring}.md">THE CLIENT's P0 of Dec 22 (alpha.5 on Garage over an HDD-backed NAS): every uploaded file becomes its own S3 object, "the cost is per object, not per byte", and a run of thousands of 1–10 KB files saturates the NAS. The code agrees: `rawKey` and `stageRawFiles` put each staged file under `p/{project}/l/{run}/raw/{name}`, one PUT each; each same-batch-referenced attachment is a blob object. This change stores the bytes a batch stages as ONE pack object per batch: every file below a pack ceiling (default 64 KiB) is a framed member, indexed in the DB by pack, hash, offset and length and read by one ranged read; a file at or above the ceiling keeps its own object; small attachments become members instead of blob objects, and the blobs ledger records where a hash's bytes live. Existing runs stay readable without moving a byte. A 2,000-result run with 400 small and 4 large attachments drops from one object per file (2,404) to 53 objects and 53 writes.</change>
+<change type="add" scope="internal/storage (storage.go, s3.go, fs.go, zstd.go, a new pack.go), internal/obs/store_meter.go, internal/blobledger (Ref keeps its signature; a sibling statement carries stored_as), internal/blobstore (after fix-storage-trust-registered-blobs lands), internal/ingest (service.go, globals.go, helpers.go), internal/commands/full/serve.go, cmd/testorama-srv/serve.go (the ingest.Options plumbing), internal/ops/gc.go, internal/reports (synthesize.go, store.go), internal/server (handlers.go, usercontent.go), internal/offline/export.go, internal/config (the limits block, its schema and docs), schemas/config.v1.json and schemas/config.latest.json (the golden schema artifacts), internal/db (00067_ingest_batch_packs.sql, the migration tests), sqlc.yaml, api/openapi-v1.json, docs-site/docs/self-hosting/{database-storage,how-it-works,configuration,monitoring}.md, web/tests/journey/awesome-trace-opener.e2e.ts (the landing read's fix round: the missed fixture above the ceiling, the packed tombstone cell)">THE CLIENT's P0 of Dec 22 (alpha.5 on Garage over an HDD-backed NAS): every uploaded file becomes its own S3 object, "the cost is per object, not per byte", and a run of thousands of 1–10 KB files saturates the NAS. The code agrees: `rawKey` and `stageRawFiles` put each staged file under `p/{project}/l/{run}/raw/{name}`, one PUT each; each same-batch-referenced attachment is a blob object. This change stores the bytes a batch stages as ONE pack object per batch: every file below a pack ceiling (default 64 KiB) is a framed member, indexed in the DB by pack, hash, offset and length and read by one ranged read; a file at or above the ceiling keeps its own object; small attachments become members instead of blob objects, and the blobs ledger records where a hash's bytes live. Existing runs stay readable without moving a byte. A 2,000-result run with 400 small and 4 large attachments drops from one object per file (2,404) to 53 objects and 53 writes.</change>
 
 ## Why
 
@@ -150,6 +150,16 @@ WHAT THE CODE SAYS TODAY (read by the spec lane; every claim by symbol):
 12. The sweep lists once per run that holds packs, with one confirming probe
     per flagged pack; a dying run's prefix is swept once.
 13. The server packs; the client's protocol is untouched.
+14. The memo's stamp carries the run's tombstones (the landing read's fix
+    round): ruling 8's "missed from its tombstone" held at a build and not
+    past a cached one — the API's listing reads the memoized snapshot, and
+    its stamp moved on no tombstone; the journey cell that reads the
+    listing before the door found it (design §6).
+15. The journey's door to a tombstone is the quota job under a one-byte
+    per-project ceiling in the journey config dir: the ladder's own
+    statement and hand-back, the one public door a fresh fixture can reach
+    (the TTL branch needs a day, the delete-intent branch the seven-day
+    grace; no attachment delete route exists) (tasks 12.2).
 
 ## Not this change (the master's grouping, A16)
 
@@ -207,8 +217,11 @@ schema, the manager) and `schemas/config.v1.json` and `schemas/config.latest.jso
 moves: task 3.1's "the schema's generated reference");
 `api/openapi-v1.json` (the manual delete's `retained`);
 `docs-site/docs/self-hosting/{database-storage,how-it-works,configuration,
-monitoring}.md`; this change's own directory. No `web/src` file: the empty
-diff there is the proof (design §13). The two lanes of Q5 (`internal/offline`,
+monitoring}.md`; this change's own directory. `web/tests/journey/
+awesome-trace-opener.e2e.ts` joins the zone at the landing read's fix round
+(the journey battery's pins of the packed world: the missed fixture above
+the ceiling, the packed tombstone cell; a test, never a screen). No `web/src`
+file: the empty diff there is the proof (design §13). The two lanes of Q5 (`internal/offline`,
 `RepairUploadDuplicates`: the record's question whether they pack) join the
 zone if they pack.
 
@@ -221,12 +234,17 @@ zone if they pack.
   members and the ledger says where a hash's bytes live" ADDED); `ingest`
   ("Raw storage" MODIFIED; "Landed-hash probe (the resume seam)" MODIFIED on
   the predecessor's letter); `web-ui-reports` ("Missing attachments follow the
-  registry" MODIFIED on the predecessor's letter); `testruns` ("Purge rides the
-  retention ladder"
-  MODIFIED: a packed file's rows at the pass, its bytes with the pack). The
+  registry" MODIFIED on the predecessor's letter; at the landing read's fix
+  round its stamp gains the run's tombstones and the scenario "The memo
+  follows the tombstone"); `testruns` ("Purge rides the retention ladder"
+  MODIFIED: a packed file's rows at the pass, its bytes with the pack);
+  `journey-battery` ("A stale journey is brought to the product's truth"
+  MODIFIED, on the letter the fix `fix-trace-missed-journey-under-trust`
+  landed: the missed fixture's size law, and the scenario "A packed attachment
+  is missed from its tombstone through the ladder's own door"). The
   three letters the predecessor writes (`storage`'s "Raw bytes persisted",
   `ingest`'s "Landed-hash probe", `web-ui-reports`' "Missing attachments
-  follow the registry") are carried whole from its delta at `8c584ab9` and
+  follow the registry") are carried whole from its delta at the landed rev and
   re-derived at the rebase onto its landed letter (the tasks' preamble).
 - One migration (`00067`: two tables, three indexes, one column; portable).
 - The layout gains a prefix (`…/packs/`) and stops writing another
@@ -240,5 +258,6 @@ zone if they pack.
   `deleted`; no screen renders that response.
 - The report's `Missing` gains two inputs for packed attachments (a flagged
   pack; a tombstone); the data files change only where a packed attachment is
-  missed.
+  missed, and the memo's stamp gains the run's tombstones so that answer is
+  read past a cached build too.
 - Pixels: none; the code review alone is owed (A18; design §13).
