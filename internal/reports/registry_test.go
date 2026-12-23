@@ -131,7 +131,20 @@ func TestP7SynthesisMakesNoStorageCall(t *testing.T) {
 // §6's table; Partial() is true on a missed row and only then.
 func TestP8TruthTable(t *testing.T) {
 	t.Parallel()
-	e := newReportEnv(t)
+	truthTablePin(t, newReportEnv(t))
+}
+
+// TestP8TruthTablePostgres is P8's Postgres leg: the attachments query's
+// left join on the ledger (the truth table) through the real query
+// builder on a disposable Postgres (the code review's D1: a hand-written
+// statement that reaches both engines gets a test on each).
+func TestP8TruthTablePostgres(t *testing.T) {
+	truthTablePin(t, newPGReportEnv(t))
+}
+
+// truthTablePin is P8's body over either engine.
+func truthTablePin(t *testing.T, e *rEnv) {
+	t.Helper()
 	testRun := e.seed("p8", "run-1", "main", false)
 	snap := e.build(testRun)
 	a, _ := oneAttachment(t, snap)
@@ -197,7 +210,19 @@ func TestP8TruthTable(t *testing.T) {
 // stamp and the next SnapshotFor rebuilds missed; a clear moves it back.
 func TestP9MemoFollowsTheFlag(t *testing.T) {
 	t.Parallel()
-	e := newReportEnv(t)
+	memoFollowsFlagPin(t, newReportEnv(t))
+}
+
+// TestP9MemoFollowsTheFlagPostgres is P9's Postgres leg: attStamp's two
+// statements (the partial-index probe and the flagged-set join) through
+// the real query builder on a disposable Postgres.
+func TestP9MemoFollowsTheFlagPostgres(t *testing.T) {
+	memoFollowsFlagPin(t, newPGReportEnv(t))
+}
+
+// memoFollowsFlagPin is P9's body over either engine.
+func memoFollowsFlagPin(t *testing.T, e *rEnv) {
+	t.Helper()
 	testRun := e.seed("p9", "run-1", "main", false)
 	syn := reports.NewSynthesizer(e.db, e.st)
 	snap1, err := syn.SnapshotFor(e.ctx, "", testRun)

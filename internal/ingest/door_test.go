@@ -159,6 +159,21 @@ func TestP5AttachmentPassThroughTheDoor(t *testing.T) {
 // hash, so a resuming client re-sends its chunk.
 func TestP6LandedHashesOmitsAFlaggedHash(t *testing.T) {
 	s, _ := newTallyService(t)
+	landedHashesFlagPin(t, s)
+}
+
+// TestP6LandedHashesOmitsAFlaggedHashPostgres is the probe's Postgres leg:
+// the blob-plane half's NOT EXISTS against the ledger's flag through the
+// real query builder on a disposable Postgres (the code review's D1: a
+// hand-written statement that reaches both engines gets a test on each).
+func TestP6LandedHashesOmitsAFlaggedHashPostgres(t *testing.T) {
+	landedHashesFlagPin(t, bootBadgePG(t))
+}
+
+// landedHashesFlagPin is TestP6LandedHashesOmitsAFlaggedHash's body over
+// either engine.
+func landedHashesFlagPin(t *testing.T, s *Service) {
+	t.Helper()
 	ctx := context.Background()
 	shot := readFixture(t, "screenshot-1-attachment.png")
 	hash := sha256Hex(shot)
@@ -200,6 +215,28 @@ func TestP6LandedHashesOmitsAFlaggedHash(t *testing.T) {
 // with its link event reporting no dedup.
 func TestP6LoneResendOfFlaggedBytesRepairs(t *testing.T) {
 	s, ts := newTallyService(t)
+	loneResendPin(t, s, ts)
+}
+
+// TestP6LoneResendOfFlaggedBytesRepairsPostgres is the lone re-send's
+// Postgres leg (the code review's D1: every hand-written statement that
+// reaches both engines gets a test on each): the staging loop's registry
+// probe ON the batch transaction (attachmentsLinkedTx → blobledger.Registered
+// through *sql.Tx), the repair's door on the write pool and the landing's
+// clear, on a disposable Postgres.
+func TestP6LoneResendOfFlaggedBytesRepairsPostgres(t *testing.T) {
+	var ts *tallyStorage
+	s := bootBadgePGOver(t, func(st storage.Storage) storage.Storage {
+		ts = &tallyStorage{Storage: st}
+		return ts
+	})
+	loneResendPin(t, s, ts)
+}
+
+// loneResendPin is TestP6LoneResendOfFlaggedBytesRepairs' body over
+// either engine; ts is the counting store under the service.
+func loneResendPin(t *testing.T, s *Service, ts *tallyStorage) {
+	t.Helper()
 	ctx := context.Background()
 	shot := readFixture(t, "screenshot-1-attachment.png")
 	hash := sha256Hex(shot)

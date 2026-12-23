@@ -7,12 +7,22 @@ package ops
 // window flags the row, the summary counts it) and P14 (the standing
 // TestGCNoLiveBlobDeletion, untouched). The verify store counts every
 // Exists; on fs an Exists is a stat and stands for S3's HEAD.
+//
+// BOTH DIALECTS (the code review's D1): every hand-written statement the
+// verify phase and the confession reach both engines through one path —
+// the NOMINATE scan, the CLEAR scan, FlagMissing and Landed — so each pin
+// runs its whole body on SQLite AND on a disposable Postgres (the
+// package's standing parity harness). A `?` bound without Rebind passes
+// SQLite and fails Postgres with SQLSTATE 42601: only a Postgres leg
+// catches it, and the SQLite cells could not (the fix round's lesson).
 
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/burgdev/testorama/internal/blobledger"
 	"github.com/burgdev/testorama/internal/model"
@@ -119,8 +129,36 @@ func (e *gcEnv) row(hash string) (refcount, missingAt int64, ok bool) {
 // the sweep is cleared for a returned object; the dry run reports the same
 // counts and writes nothing; a healthy instance issues no request.
 func TestP12VerifyPhase(t *testing.T) {
+	verifyPhasePin(t, func(t *testing.T) *gcEnv { return newGCEnv(t, Ladder{}, nil) })
+}
+
+// TestPostgresP12VerifyPhase is P12's Postgres leg: the verify phase's
+// every statement through the real query builder on a disposable Postgres
+// (the code review's D1: the CLEAR scan's `?` bound without Rebind failed
+// here and only here).
+func TestPostgresP12VerifyPhase(t *testing.T) {
+	verifyPhasePin(t, newPGGCEnv)
+}
+
+// newPGGCEnv boots one migrated Postgres (the standing parity harness)
+// with the GC env over it — one world per call.
+func newPGGCEnv(t *testing.T) *gcEnv {
+	t.Helper()
+	d := startPG(t)
+	st, err := storage.NewFS(filepath.Join(t.TempDir(), "objects"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fakeNow := time.Now().Add(400 * 24 * time.Hour)
+	return &gcEnv{t: t, d: d, store: st, fakeNow: fakeNow,
+		view: RetentionView{Global: DefaultLadder(), Projects: map[string]ProjectRetention{}},
+		opts: GCOptions{Now: func() time.Time { return fakeNow }, MaxDeletesPerSec: 0}}
+}
+
+// verifyPhasePin is P12's body over whichever engine newEnv boots.
+func verifyPhasePin(t *testing.T, newEnv func(*testing.T) *gcEnv) {
 	t.Run("an absent live row is flagged with one probe", func(t *testing.T) {
-		e := newGCEnv(t, Ladder{}, nil)
+		e := newEnv(t)
 		hashes := e.seedWithBlobs(t, 1, blobSpec{30, 1, 0})
 		hash := hashes[0]
 		// The object vanishes behind the ledger's back.
@@ -150,7 +188,7 @@ func TestP12VerifyPhase(t *testing.T) {
 	})
 
 	t.Run("a present row is untouched at zero probes", func(t *testing.T) {
-		e := newGCEnv(t, Ladder{}, nil)
+		e := newEnv(t)
 		e.seedWithBlobs(t, 1, blobSpec{30, 1, 0}, blobSpec{40, 2, 0})
 		v := &verifyStorage{Storage: e.store}
 		s, err := RunGC(context.Background(), e.d, v, e.view, e.opts)
@@ -163,7 +201,7 @@ func TestP12VerifyPhase(t *testing.T) {
 	})
 
 	t.Run("a row landed after the listing was taken is present to the probe and is not flagged", func(t *testing.T) {
-		e := newGCEnv(t, Ladder{}, nil)
+		e := newEnv(t)
 		hashes := e.seedWithBlobs(t, 1, blobSpec{30, 1, 0}, blobSpec{40, 1, 0})
 		// The first blob landed after the listing was taken: absent from
 		// it, present to the probe. The second is simply in its listing.
@@ -184,7 +222,7 @@ func TestP12VerifyPhase(t *testing.T) {
 	})
 
 	t.Run("a returned object clears a flag older than the sweep", func(t *testing.T) {
-		e := newGCEnv(t, Ladder{}, nil)
+		e := newEnv(t)
 		hashes := e.seedWithBlobs(t, 1, blobSpec{30, 1, 5}) // flagged long ago; its object is back
 		v := &verifyStorage{Storage: e.store}
 		s, err := RunGC(context.Background(), e.d, v, e.view, e.opts)
@@ -203,7 +241,7 @@ func TestP12VerifyPhase(t *testing.T) {
 	})
 
 	t.Run("a flag set during the sweep is left alone", func(t *testing.T) {
-		e := newGCEnv(t, Ladder{}, nil)
+		e := newEnv(t)
 		// missing_at == the sweep's own clock (the fake now): set "during".
 		hashes := e.seedWithBlobs(t, 1, blobSpec{30, 1, e.fakeNow.UnixMilli()})
 		v := &verifyStorage{Storage: e.store}
@@ -220,7 +258,7 @@ func TestP12VerifyPhase(t *testing.T) {
 	})
 
 	t.Run("the dry run reports the same counts and writes nothing", func(t *testing.T) {
-		e := newGCEnv(t, Ladder{}, nil)
+		e := newEnv(t)
 		hashes := e.seedWithBlobs(t, 1, blobSpec{30, 1, 0}, blobSpec{40, 1, 5}) // the second: flagged before, its object in the store
 		absent := hashes[0]
 		if err := e.store.Delete(context.Background(), storage.BlobKey(model.DefaultOrgID, absent)); err != nil {
@@ -253,12 +291,25 @@ func TestP12VerifyPhase(t *testing.T) {
 // own landing re-creates the dropped row): the object IS deleted, the row
 // survives live and flagged, and the summary counts the confession.
 func TestP13SweepConfessesADeletedLiveObject(t *testing.T) {
+	confessionPin(t, func(t *testing.T) *gcEnv { return newGCEnv(t, Ladder{}, nil) })
+}
+
+// TestPostgresP13SweepConfessesADeletedLiveObject is P13's Postgres leg:
+// the confession's count and flag through the real query builder on a
+// disposable Postgres, both interleavings.
+func TestPostgresP13SweepConfessesADeletedLiveObject(t *testing.T) {
+	confessionPin(t, newPGGCEnv)
+}
+
+// confessionPin is P13's body over whichever engine newEnv boots.
+func confessionPin(t *testing.T, newEnv func(*testing.T) *gcEnv) {
 	landRef := func(e *gcEnv, content []byte, hash string) {
 		e.exec(`INSERT INTO testruns (id, project_id, lifecycle, created_at) VALUES ('L2', 'p1', 'finished', ?)`, e.ago(0))
 		e.exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, created_at)
-		        VALUES (abs(random()), 'r9', 'L2', 'p1', 'c1', 'late.json', 1, 'failed', ?)`, e.ago(0))
+		        VALUES (?, 'r9', 'L2', 'p1', 'c1', 'late.json', 1, 'failed', ?)`, e.rid(), e.ago(0))
 		e.exec(`INSERT INTO attachments (rid, id, org_id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-		        VALUES (abs(random()), 'a9', ?, 'p1', 'L2', 'r9', 'late.bin', 'application/octet-stream', ?, ?, ?, ?)`,
+		        VALUES (?, 'a9', ?, 'p1', 'L2', 'r9', 'late.bin', 'application/octet-stream', ?, ?, ?, ?)`,
+			e.rid(),
 			model.DefaultOrgID, len(content), hash, storage.BlobKey(model.DefaultOrgID, hash), e.ago(0))
 		if err := blobledger.Ref(context.Background(), e.d.Write, e.d.Rebind, model.DefaultOrgID, hash, int64(len(content)), int64(len(content)), e.ago(0)); err != nil {
 			t.Fatal(err)
@@ -276,7 +327,9 @@ func TestP13SweepConfessesADeletedLiveObject(t *testing.T) {
 		},
 		{
 			// afterBlobDrop: the reference's transaction commits after the
-			// sweep dropped the (then refcount-0) row; its Ref re-creates it.
+			// sweep DROPPED the orphan's refcount-0 row (seeded below); its
+			// Ref re-creates it — the fourth interleaving of design §5, where
+			// a confession keyed on the drop's row count stays silent.
 			name: "the reference lands between the delete and the count",
 			hook: func(e *gcEnv, content []byte, hash string) storage.Storage {
 				afterBlobDrop = func(org, h string) {
@@ -292,7 +345,7 @@ func TestP13SweepConfessesADeletedLiveObject(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Cleanup(func() { afterBlobDrop = nil })
-			e := newGCEnv(t, Ladder{}, nil)
+			e := newEnv(t)
 			e.seed(seedSpec{testRunAgeDays: 1, results: []struct {
 				file   string
 				status string
@@ -302,6 +355,16 @@ func TestP13SweepConfessesADeletedLiveObject(t *testing.T) {
 			hash := attachmentHash(t, content)
 			// An old orphan: the object, no reference, past the grace window.
 			if _, err := e.store.Put(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
+				t.Fatal(err)
+			}
+			// Its ledger row stands at refcount 0 (every reference gone): the
+			// sweep's drop removes it and a reference landing after the drop
+			// re-creates it by its upsert — the confession must not hinge on the
+			// drop's row count (design §5, the fourth interleaving).
+			if err := blobledger.Ref(context.Background(), e.d.Write, e.d.Rebind, model.DefaultOrgID, hash, int64(len(content)), int64(len(content)), e.ago(0)); err != nil {
+				t.Fatal(err)
+			}
+			if err := blobledger.Unref(context.Background(), e.d.Write, e.d.Rebind, model.DefaultOrgID, hash); err != nil {
 				t.Fatal(err)
 			}
 			var st storage.Storage = e.store

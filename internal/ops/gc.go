@@ -895,7 +895,7 @@ func sweepOrphanLinks(ctx context.Context, d *db.DB, opts GCOptions, s *GCSummar
 // comments by reaping their screenshots), list blobs/, delete
 // unreferenced blobs older than the grace window — re-checking the
 // reference set immediately before each delete (a concurrent ingest that
-// put-if-absent-rewrote an old blob and just inserted its ref row keeps
+// wrote its blob through the door and just inserted its ref row keeps
 // the blob alive; spec 03 "No live blob deletion"). Returns the listing it
 // made — the verify phase nominates from it, never from a second listing.
 func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOptions, s *GCSummary, sweepStart int64) ([]storage.Object, error) {
@@ -1135,7 +1135,7 @@ func verifyBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOp
 	// CLEAR: every row flagged before the sweep started (the ix_blobs_missing
 	// partial index), whether or not its object is in the listing.
 	if err := func() error {
-		flagged, err := d.Read.QueryContext(ctx, `SELECT org_id, hash FROM blobs WHERE missing_at > 0 AND missing_at < ?`, sweepStart)
+		flagged, err := d.Read.QueryContext(ctx, d.Rebind(`SELECT org_id, hash FROM blobs WHERE missing_at > 0 AND missing_at < ?`), sweepStart)
 		if err != nil {
 			return fmt.Errorf("gc: verify flagged scan: %w", err)
 		}

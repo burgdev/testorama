@@ -402,8 +402,9 @@ func UnrefByRow(ctx context.Context, ex Execer, rebind func(string) string, tabl
 }
 
 // DropRowIfUnreferenced removes the ledger row after the object itself
-// was deleted — guarded on refcount = 0 (a concurrent put-if-absent
-// re-write that already acquired a new live ref keeps its row).
+// was deleted — guarded on refcount = 0 (a reference that already
+// landed keeps its row; the sweep's confession after it, not this
+// drop's outcome, flags a live object it deleted).
 func DropRowIfUnreferenced(ctx context.Context, ex Execer, rebind func(string) string, org, hash string) error {
 	_, err := ex.ExecContext(ctx, rebind(
 		`DELETE FROM blobs WHERE org_id = ? AND hash = ? AND refcount = 0`), org, hash)

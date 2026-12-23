@@ -27,6 +27,17 @@ type gcEnv struct {
 	fakeNow time.Time
 	view    RetentionView
 	opts    GCOptions
+	ridSeq  int64 // the fixture rows' storage-tier rids (rid)
+}
+
+// rid mints a fixture row's storage-tier rid: a per-env sequence, unique
+// on both engines. (abs(random()) — the package's older idiom — is a
+// 64-bit integer on SQLite and a double in [0, 1) on Postgres, where two
+// rows collide on the primary key: the Postgres legs of the sweep's pins
+// found it, openspec fix-storage-trust-registered-blobs.)
+func (e *gcEnv) rid() int64 {
+	e.ridSeq++
+	return e.ridSeq
 }
 
 func newGCEnv(t *testing.T, ladder Ladder, rules []Rule) *gcEnv {
@@ -116,8 +127,8 @@ func (e *gcEnv) seed(s seedSpec) (testRunID string, resultIDs map[string]string)
 		        VALUES (?, 'b1', ?, 'p1', ?, 1, 'h', ?, ?, 'stored', ?)`,
 			"f"+rid, testRunID, r.file, len(content), key, e.ago(r.age))
 		e.exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, full_name, created_at)
-		        VALUES (abs(random()), ?, ?, 'p1', 'c1', ?, ?, ?, 'suite.login', ?)`,
-			rid, testRunID, r.file, i+1, r.status, e.ago(r.age))
+		        VALUES (?, ?, ?, 'p1', 'c1', ?, ?, ?, 'suite.login', ?)`,
+			e.rid(), rid, testRunID, r.file, i+1, r.status, e.ago(r.age))
 	}
 	for i, a := range s.attachments {
 		content := namedBytes(a.name, a.size)
@@ -127,8 +138,8 @@ func (e *gcEnv) seed(s seedSpec) (testRunID string, resultIDs map[string]string)
 			e.t.Fatal(err)
 		}
 		e.exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-		        VALUES (abs(random()), ?, 'p1', ?, ?, ?, ?, ?, ?, ?, ?)`,
-			fmt.Sprintf("a%d", i+1), testRunID, resultIDs[a.onFile], a.name, a.mime, a.size, hash, storage.BlobKey(model.DefaultOrgID, hash), e.ago(a.age))
+		        VALUES (?, ?, 'p1', ?, ?, ?, ?, ?, ?, ?, ?)`,
+			e.rid(), fmt.Sprintf("a%d", i+1), testRunID, resultIDs[a.onFile], a.name, a.mime, a.size, hash, storage.BlobKey(model.DefaultOrgID, hash), e.ago(a.age))
 	}
 	return testRunID, resultIDs
 }

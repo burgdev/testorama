@@ -3136,8 +3136,9 @@ func retireRefs(refsJSON string, linked map[string]bool) (string, bool) {
 	return string(b), true
 }
 
-// storeAttachmentBlob puts the content-addressed blob (rewrite-always
-// put-if-absent, spec 03), links it to the result, and emits
+// storeAttachmentBlob lands the content-addressed blob through the
+// ledger-aware door (a registered hash issues no request), links it to
+// the result, and emits
 // attachment.stored for new blobs and dedup hits alike. The ref row and
 // the blobs-ledger increment land in ONE transaction (add-storage-quotas):
 // refcount tracks live refs exactly — the increment fires only when a NEW

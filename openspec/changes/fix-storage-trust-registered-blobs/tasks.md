@@ -249,3 +249,47 @@ fixture moves: a tree with 3.1 done and §4 not done does not build
   silent on.
 
   Done: The handoff is `/home/tobias/.tmp-ci/trust-blobs-impl-logs/70-handoff.md` (the files touched, every pin's log, every mutant's red, the cells re-cut, the web surfaces: none, the migration and its sqlc regeneration, what the spec was silent on).
+## 10. The fix round (the code review's record: D1, D2, F1 to F3)
+
+- [x] 10.1 D1: the verify phase's CLEAR scan binds its `?` through
+  `d.Rebind` (it reached Postgres as a bare `?`: SQLSTATE 42601 on every
+  sweep). The pin: P12's and P13's bodies run on BOTH engines
+  (`verifyPhasePin`, `confessionPin` over a SQLite or a disposable-Postgres
+  env: `TestPostgresP12VerifyPhase`, `TestPostgresP13SweepConfessesADeletedLiveObject`),
+  and every other hand-written statement of this change that reaches both
+  engines through one path gains its Postgres leg: `blobledger`'s three
+  (`TestRegisteredProbePostgres`, `TestLandedClearsFlagAndRecordsSizePostgres`,
+  `TestFlagMissingWritesOncePostgres`), the report's truth-table join and
+  the stamp (`TestP8TruthTablePostgres`, `TestP9MemoFollowsTheFlagPostgres`),
+  `LandedHashes`' flag guard, the staging loop's probe on the transaction,
+  the globals batch's in-transaction door and the API lane's ledger
+  (`TestP6LandedHashesOmitsAFlaggedHashPostgres`,
+  `TestP6LoneResendOfFlaggedBytesRepairsPostgres`,
+  `TestIngestGlobalsSameBatchAndPendingPostgres`,
+  `TestAddRunArtifactLedgerExactnessPostgres`).
+  Done: `70-fix-D1-red-before-the-fix.log` (the two standing Postgres cells
+  red at the tip), `71-fix-D1-green-after-the-fix.log` (green after the
+  cure), `72-fix-pg-legs.log`, `73-fix-blobledger-both-dialects.log`,
+  `74-fix-reports-both-dialects.log`, `75-fix-ingest-landedhashes-both-dialects.log`,
+  `76-fix-ingest-both-dialects.log` (every Postgres leg ran, none skipped);
+  the mutant `mutants/M22-D1-rebind-removed-on-the-postgres-leg.log` red,
+  `mutants/M22-D1-rebind-removed-the-sqlite-leg-alone-is-blind.log` NOT red
+  (the SQLite cells could not see it).
+- [x] 10.2 D2: P13's world seeds the orphan's ledger row at refcount 0,
+  so the sweep's drop removes it and the reference landing after the drop
+  re-creates it (design §5's fourth interleaving).
+  Done: the mutant `mutants/M20b-D2-confession-keyed-on-the-drop-row-count-sqlite.log`
+  and `…-postgres.log` red on exactly the second leg (the first stays
+  green); `M17`, `M18`, `M19`, `M20` replayed red on the Postgres legs.
+- [x] 10.3 F1 to F3: the three comments stating the old law carry the
+  reviewer's exact texts (`DropRowIfUnreferenced`'s doc,
+  `storeAttachmentBlob`'s doc, `sweepBlobs`'s doc); each OLD 0 and each
+  NEW 1 on disk. Q1 to Q3 are outside this change's zone (the handoff
+  confirms each in a line); nothing changed for them.
+  Done: the handoff `/home/tobias/.tmp-ci/trust-blobs-impl-logs/80-fix-round-handoff.md`;
+  the gates: `81-fix-whole-ops-both-dialects.log` (the whole package, both
+  dialects, the Postgres leg of the GC ran: no skip),
+  `80-fix-whole-storage-blobstore-blobledger-obs-reports.log`,
+  `82-fix-ingest-touched-families.log`, `83-fix-dev-build.log`,
+  `90-fix-dev-lint.log` (once: 0 issues), `91-fix-openspec-validate.log`,
+  `92-fix-assembler-check.log`, `93-fix-vocabulary.log`, `95-fix-typos.log`.

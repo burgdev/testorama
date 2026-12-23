@@ -219,7 +219,13 @@ func readStanding(t *testing.T, d *db.DB, org, hash string) (Standing, bool) {
 // the answer is org-scoped (rule 7b).
 func TestRegisteredProbe(t *testing.T) {
 	t.Parallel()
-	d := openLedgerDB(t)
+	registeredProbePin(t, openLedgerDB(t))
+}
+
+// registeredProbePin is TestRegisteredProbe's body over either engine
+// (the Postgres leg: blobledger_postgres_test.go).
+func registeredProbePin(t *testing.T, d *db.DB) {
+	t.Helper()
 	ctx := context.Background()
 	for _, org := range []string{"org1", "org2"} {
 		if _, err := d.Write.ExecContext(ctx, d.Rebind(
@@ -321,7 +327,12 @@ func TestRegisteredProbe(t *testing.T) {
 // sweep's clear (size 0) clears the flag and leaves the size alone.
 func TestLandedClearsFlagAndRecordsSize(t *testing.T) {
 	t.Parallel()
-	d := openLedgerDB(t)
+	landedPin(t, openLedgerDB(t))
+}
+
+// landedPin is TestLandedClearsFlagAndRecordsSize's body over either engine.
+func landedPin(t *testing.T, d *db.DB) {
+	t.Helper()
 	ctx := context.Background()
 	if _, err := d.Write.ExecContext(ctx, d.Rebind(
 		`INSERT INTO orgs (id, slug, name, created_at) VALUES ('org1', 'org1', 'org1', 1)`)); err != nil {
@@ -403,7 +414,12 @@ func TestLandedClearsFlagAndRecordsSize(t *testing.T) {
 // writes nothing; the flag is the moment's stamp.
 func TestFlagMissingWritesOnce(t *testing.T) {
 	t.Parallel()
-	d := openLedgerDB(t)
+	flagMissingPin(t, openLedgerDB(t))
+}
+
+// flagMissingPin is TestFlagMissingWritesOnce's body over either engine.
+func flagMissingPin(t *testing.T, d *db.DB) {
+	t.Helper()
 	ctx := context.Background()
 	if _, err := d.Write.ExecContext(ctx, d.Rebind(
 		`INSERT INTO orgs (id, slug, name, created_at) VALUES ('org1', 'org1', 'org1', 1)`)); err != nil {
