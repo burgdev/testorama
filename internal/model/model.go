@@ -313,7 +313,14 @@ type AttachmentInput struct {
 
 // Result is one occurrence of one test in one testRun, normalized.
 type Result struct {
-	UUID        string            `json:"uuid"`
+	UUID string `json:"uuid"`
+	// SourceUUID is the result file's own `uuid` field as written (openspec
+	// add-allure2-container-ingest, design §4): the key an Allure 2
+	// container's `children` name, persisted on the result row. Empty for
+	// a file without one and for every non-Allure-2 format; NEVER the
+	// fallback id UUID takes when the file carries none (file:<name> names
+	// a file, not an attempt).
+	SourceUUID  string            `json:"-"`
 	HistoryID   string            `json:"historyId"`
 	TestCaseID  string            `json:"testCaseId"`
 	Name        string            `json:"name"`

@@ -343,9 +343,11 @@ func TestParseAndHashFilesParallelEquivalence(t *testing.T) {
 		t.Fatalf("outputs parallel: parsed=%d hashes=%d files=%d", len(parsed), len(hashes), len(files))
 	}
 	for i := range files {
-		want, _, _, werr := parseFile(files[i])
+		w := parseFile(files[i])
+		want, werr := w.results, w.err
 		got := parsed[i]
-		if (got.err == nil) != (werr == nil) || len(got.results) != len(want) {
+		if (got.err == nil) != (werr == nil) || len(got.results) != len(want) ||
+			(got.container == nil) != (w.container == nil) || len(got.props) != len(w.props) || len(got.globals) != len(w.globals) {
 			t.Fatalf("file %d: parallel parse drifted from serial (results %d vs %d, err=%v vs %v)",
 				i, len(got.results), len(want), got.err, werr)
 		}

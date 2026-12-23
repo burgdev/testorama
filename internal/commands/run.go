@@ -56,7 +56,7 @@ func Run(args []string) error {
 	testRunRef := fs.StringP("testrun-ref", "R", os.Getenv("TESTORAMA_TESTRUN_REF"),
 		"test run external ref (env TESTORAMA_TESTRUN_REF; default run-<timestamp>; {KEY} refs expand from [cli] env_file)")
 	resultsDir := fs.StringP("results-dir", "d", "",
-		"directory the watcher uploads while the command runs (default: autodiscovery — the directory receiving fresh *-result.json / *-attachment.* files below the [cli] discovery_root, default cwd; -d . pins the cwd itself)")
+		"directory the watcher uploads while the command runs (default: autodiscovery — the directory receiving fresh *-result.json / *-container.json / *-attachment.* files below the [cli] discovery_root, default cwd; -d . pins the cwd itself)")
 	title := fs.StringP("title", "t", "", "test run title (default: the ref; {KEY} refs expand from [cli] env_file)")
 	apiKey := fs.StringP("api-key", "k", os.Getenv("TESTORAMA_API_KEY"),
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")

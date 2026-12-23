@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -108,6 +109,11 @@ type ResultRow struct {
 	// reads off the detail path).
 	StepsRaw []byte
 	Links    string // raw JSON (allure2 links)
+	// SourceUUID is the result file's own `uuid` field as written (openspec
+	// add-allure2-container-ingest, design §4): the key the run's
+	// result_containers rows pair on (Snapshot.containers). Empty for a
+	// file without one and every non-Allure-2 format.
+	SourceUUID string
 
 	CaseName      string
 	CaseFullName  string
@@ -301,7 +307,7 @@ func (st *store) results(ctx context.Context, testRun string) ([]ResultRow, erro
 	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
 		SELECT r.id, r.case_id, r.seq, r.status, r.name, r.full_name, r.stage, r.message, r.trace,
 		       r.start_ms, r.stop_ms, r.duration_ms, r.retry_of, r.is_latest, r.flaky, r.history_id,
-		       r.parameters_json, r.steps_json, r.links_json, r.created_at,
+		       r.parameters_json, r.steps_json, r.links_json, r.created_at, r.source_uuid,
 		       c.full_name, c.stable_key, c.name
 		FROM test_results r
 		JOIN test_cases c ON c.id = r.case_id
@@ -318,7 +324,7 @@ func (st *store) results(ctx context.Context, testRun string) ([]ResultRow, erro
 		var latest int
 		if err := rows.Scan(&r.ID, &r.CaseID, &r.Seq, &r.Status, &r.Name, &r.FullName, &r.Stage,
 			&r.Message, &r.Trace, &r.StartMs, &r.StopMs, &r.DurationMs, &r.RetryOf, &latest,
-			&r.Flaky, &r.HistoryID, &r.Parameters, &r.StepsRaw, &r.Links, &r.CreatedAt,
+			&r.Flaky, &r.HistoryID, &r.Parameters, &r.StepsRaw, &r.Links, &r.CreatedAt, &r.SourceUUID,
 			&r.CaseFullName, &r.CaseStableKey, &r.CaseName); err != nil {
 			return nil, fmt.Errorf("reports: scan result: %w", err)
 		}
@@ -612,6 +618,70 @@ func (st *store) attStamp(ctx context.Context, testRun string) (count, maxStored
 // flaggedPackMemberRefsSQL selects the refs of every member of every
 // flagged pack: a live attachments row naming one is missed (design §6).
 const flaggedPackMemberRefsSQL = `(SELECT p.storage_key || '/' || m.hash FROM raw_pack_members m JOIN raw_packs p ON p.id = m.pack_id WHERE p.missing_at != 0)`
+
+// containerFixtures is one landed container version's entries, decoded:
+// the befores and the afters as the adapter wrote them — the stage shape
+// convStageList converts (name, status, statusDetails, steps, attachments,
+// start, stop; openspec add-allure2-container-ingest, design §9).
+type containerFixtures struct {
+	Befores []map[string]any
+	Afters  []map[string]any
+}
+
+// containers loads the run's result_containers rows in ONE query per
+// snapshot (design §9 THE READ), in the registry's order (the landing
+// time, then the file name) so the merge's document order is the
+// registry's, grouped by the child uuid they pair: a result's rows are containers[r.SourceUUID]. The stored
+// arrays are compressed-content frames (the steps_json codec): decode
+// transparently, tolerate a legacy plain-JSON row.
+func (st *store) containers(ctx context.Context, testRun string) (map[string][]*containerFixtures, error) {
+	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(db.ResultContainersForRun()), testRun)
+	if err != nil {
+		return nil, fmt.Errorf("reports: load containers: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string][]*containerFixtures{}
+	for rows.Next() {
+		var child string
+		var befores, afters []byte
+		if err := rows.Scan(&child, &befores, &afters); err != nil {
+			return nil, fmt.Errorf("reports: scan container: %w", err)
+		}
+		c := &containerFixtures{}
+		if b, ok := db.DecompressContent(befores); ok {
+			_ = json.Unmarshal(b, &c.Befores) // an undecodable array reads as no entries
+		}
+		if a, ok := db.DecompressContent(afters); ok {
+			_ = json.Unmarshal(a, &c.Afters)
+		}
+		out[child] = append(out[child], c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reports: containers: %w", err)
+	}
+	return out, nil
+}
+
+// containerStamp is the run's container-rows half of the freshness stamp
+// (openspec add-allure2-container-ingest, design §9 THE STAMP): the
+// count and the newest created_at over the run's result_containers — one
+// aggregate through the (testrun_id, …) index's prefix, as attStamp's
+// inputs ride. A container's batch moves no counter and no result_seq,
+// so without this input the memoized SnapshotFor and the document's ETag
+// would serve the pre-container snapshot after a late or changed
+// container (a replacement writes new rows: the newest created_at moves;
+// a no-op writes none: nothing moves).
+func (st *store) containerStamp(ctx context.Context, testRun string) (count, maxCreated int64, err error) {
+	var c, mx sql.NullInt64
+	err = st.db.Read.QueryRowContext(ctx, st.db.Rebind(db.ContainerStamp()), testRun).Scan(&c, &mx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, nil
+	}
+	if err != nil {
+		return 0, 0, fmt.Errorf("reports: container stamp: %w", err)
+	}
+	return c.Int64, mx.Int64, nil
+}
 
 // attachmentByHash reads one attachment row by blob hash (live lookup —
 // no memo; the attachment URL answers from current DB+storage state, so

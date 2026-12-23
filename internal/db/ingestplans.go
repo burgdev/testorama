@@ -83,3 +83,48 @@ func RefIndexIncrement() string {
 	return `SELECT id, filename, attachments_json, seq FROM test_results
  WHERE testrun_id = ? AND seq > ?`
 }
+
+// ResultContainersForChildren is the result batch's orphan-container
+// read (internal/ingest commitBatch, the container-first arrival order of
+// openspec add-allure2-container-ingest, design §8): the rows naming the
+// batch's results' source uuids, ONE statement per chunk. marks is the
+// joined bind-placeholder list. Unpinned: the equality shape (testrun_id
+// + child_uuid IN) plans through ix_result_containers_child by index
+// shape, and the ingest's EXPLAIN test pins that fact.
+func ResultContainersForChildren(marks string) string {
+	return `SELECT child_uuid, befores_json, afters_json FROM result_containers
+ WHERE testrun_id = ? AND child_uuid IN (` + marks + `)`
+}
+
+// ResultsForSourceUUIDs is the container batch's children-to-rows probe
+// (internal/ingest commitBatch, the result-first arrival order of
+// add-allure2-container-ingest, design §8): the result rows whose source
+// uuid a landed container names, ONE statement per chunk over the
+// batch's children (P9: never per child). The WHERE states
+// `source_uuid <> ''` beside the IN list — SQLite serves the partial
+// index ix_results_source_uuid only to a query that implies its WHERE
+// (INDEXED BY over the IN list alone fails "no query solution"; unpinned
+// it scans: the spec review's sqlite-partial-index-probe.log) — and the
+// SQLite render pins the index; the EXPLAIN test pins the plan.
+func ResultsForSourceUUIDs(dialect string, marks string) string {
+	return `SELECT id, filename, source_uuid FROM test_results` + sqliteIndexPin(dialect, "ix_results_source_uuid") + `
+ WHERE testrun_id = ? AND source_uuid <> '' AND source_uuid IN (` + marks + `)`
+}
+
+// ContainerStamp is the report's freshness-stamp aggregate over a run's
+// container rows (internal/reports attStamp, design §9 THE STAMP): the
+// count and the newest created_at — the (testrun_id, …) index's prefix.
+func ContainerStamp() string {
+	return `SELECT COUNT(*), COALESCE(MAX(created_at), 0) FROM result_containers WHERE testrun_id = ?`
+}
+
+// ResultContainersForRun is the report's one-per-snapshot read of a run's
+// container rows (internal/reports store.go, design §9 THE READ), in the
+// registry's order — the landing time, then the registry file name (two
+// containers of one batch share their landing; the name is the
+// registry's own key) — so the merge's document order is deterministic:
+// the clock places the timed entries, the registry order places the rest.
+func ResultContainersForRun() string {
+	return `SELECT child_uuid, befores_json, afters_json FROM result_containers
+ WHERE testrun_id = ? ORDER BY created_at, filename`
+}

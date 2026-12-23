@@ -75,7 +75,7 @@ func BenchmarkBuildSharedStageIndex4000(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		idx := buildSharedStageIndex(results)
+		idx := buildSharedStageIndex(results, nil)
 		// class windows: 1000 before + 1000 after; fresh envs: 4000 (before only)
 		if len(idx) != 2*(4000/4)+4000 {
 			b.Fatalf("index size %d, want %d", len(idx), 2*(4000/4)+4000)

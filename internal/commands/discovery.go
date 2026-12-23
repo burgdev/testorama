@@ -204,16 +204,23 @@ func expandEnvTemplate(tmpl string, env map[string]string) (string, []string) {
 // --- results-dir discovery (testo run without -d) ----------------------------
 
 // isDiscoveryFile reports whether a file name matches the ingest patterns
-// the discovery walker hunts for (*-result.json, *-attachment.*) — the
-// adapter's announcement that "this dir receives allure output".
+// the discovery walker hunts for (*-result.json, *-container.json,
+// *-attachment.*) — the adapter's announcement that "this dir receives
+// allure output". The container pattern (openspec add-allure2-container-
+// ingest, the cli delta): a directory that received only containers so
+// far latches as the results dir — the adapter writes a test's container
+// as its fixtures run, before the result file.
 func isDiscoveryFile(name string) bool {
-	ok, err := filepath.Match("*-result.json", name)
-	if err == nil && ok {
-		return true
+	for _, pattern := range discoveryPatterns {
+		if ok, err := filepath.Match(pattern, name); err == nil && ok {
+			return true
+		}
 	}
-	ok, err = filepath.Match("*-attachment.*", name)
-	return err == nil && ok
+	return false
 }
+
+// discoveryPatterns are the file names the discovery walker latches on.
+var discoveryPatterns = []string{"*-result.json", "*-container.json", "*-attachment.*"}
 
 // dirSignal is one walked directory's discovery snapshot.
 type dirSignal struct {
@@ -425,7 +432,7 @@ func (d *resultsDiscovery) staleCandidates() []string {
 // actionable error, never a silent empty run).
 func (d *resultsDiscovery) failureMessage() error {
 	var msg strings.Builder
-	fmt.Fprintf(&msg, "testo run: no results directory discovered under %s (walked every ~%s for ≤%s looking for fresh *-result.json / *-attachment.* files)",
+	fmt.Fprintf(&msg, "testo run: no results directory discovered under %s (walked every ~%s for ≤%s looking for fresh *-result.json / *-container.json / *-attachment.* files)",
 		d.root, d.tick, discoveryBudget)
 	stale := d.staleCandidates()
 	if len(stale) > 0 {

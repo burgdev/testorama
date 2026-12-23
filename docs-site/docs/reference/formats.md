@@ -19,7 +19,7 @@ The canonical format: everything the Allure adapters emit is consumed:
 
 | Allure2 field | Maps to | Notes |
 | --- | --- | --- |
-| `uuid` | result id | absent → derived from the filename |
+| `uuid` | result id | absent → derived from the filename. Also the **pairing key for containers**: a `*-container.json`'s `children` name these uuids (the file's own value, never its name — allure-pytest names every file with a fresh uuid), so a test's set-up and tear-down attach to the result whose `uuid` they name |
 | `historyId` | case identity | case-key candidate (2nd priority) |
 | `testCaseId` | case identity | case-key candidate; a `testCaseId`/**`ALLURE_ID`** label wins |
 | `name` | result name | |
@@ -50,6 +50,7 @@ first match wins:
 | `executor.json` | CI context → test run properties; `buildName` + `buildOrder` also form the default test run `external_ref` (`ci-tests#42`) |
 | `environment.properties` | key=value lines → test run properties |
 | `categories.json` | stored raw only (not parsed yet) |
+| `*-container.json` | parsed: a test's set-up and tear-down (`befores` / `afters`), paired to the results its `children` name by their `uuid`; stored raw with its registry row as a result file is. Rendered as the report's Set up and Tear down groups, in chronological order beside the result file's own stages; a fixture's attachments stay under the fixture; the result's own status, timing and body never change. A container that arrives before or after its result still pairs; a re-sent container changes nothing; a changed one replaces its earlier fixtures. Runs ingested before this paired with nothing (no backfill) |
 | `*-attachment.*` | stored raw + content-addressed blob (`blobs/<sha256>`, deduped across test runs) |
 
 ## JUnit XML (`*.xml`)

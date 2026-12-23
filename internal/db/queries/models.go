@@ -921,6 +921,21 @@ type RequirementSourceHide struct {
 	HiddenBy  string
 }
 
+type ResultContainer struct {
+	Rid           int64
+	ID            string
+	OrgID         string
+	ProjectID     string
+	TestrunID     string
+	ChildUuid     string
+	ContainerUuid string
+	Filename      string
+	Version       int64
+	BeforesJson   []byte
+	AftersJson    []byte
+	CreatedAt     int64
+}
+
 type ResultDescription struct {
 	ResultRid   int64
 	OrgID       string
@@ -1167,6 +1182,7 @@ type TestResult struct {
 	AiVerdict       string
 	MessageID       string
 	TraceID         string
+	SourceUuid      string
 }
 
 type Testrun struct {

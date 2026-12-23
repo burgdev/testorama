@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
 )
 
@@ -154,6 +155,13 @@ type Snapshot struct {
 	// (≥2 results + not the owner + window outside the result's own
 	// window).
 	sharedStageIdx map[string]*sharedStageInfo
+
+	// containers (openspec add-allure2-container-ingest, design §9) maps a
+	// result's SOURCE uuid to the run's landed containers naming it, in
+	// the registry's order: their befores/afters merge into the result's Set up
+	// and Tear down (bodyStages) and count in the shared-fixture census.
+	// Loaded once per Build; derived snapshots share it read-only.
+	containers map[string][]*containerFixtures
 }
 
 // Partial reports whether synthesis had to degrade (pruned blobs) — the
@@ -207,8 +215,12 @@ func (s *Synthesizer) SnapshotFor(ctx context.Context, project, testRun string) 
 	if err != nil {
 		return nil, err
 	}
+	ctrCount, ctrMax, err := st.containerStamp(ctx, testRun)
+	if err != nil {
+		return nil, err
+	}
 	policy, _ := historyPolicy(meta)
-	stamp := etagFor(meta, statsV, policy, VendoredVersion, attCount, attMax, flags)
+	stamp := etagFor(meta, statsV, policy, VendoredVersion, attCount, attMax, flags, ctrCount, ctrMax)
 
 	s.mu.RLock()
 	m, ok := s.memo[testRun]
@@ -250,9 +262,15 @@ func (s *Synthesizer) Build(ctx context.Context, project, testRun string) (*Snap
 			snap.retries[results[i].CaseID]++
 		}
 	}
+	// openspec add-allure2-container-ingest (design §9 THE READ): the
+	// run's container rows, one query, grouped by the child uuid.
+	if snap.containers, err = st.containers(ctx, testRun); err != nil {
+		return nil, err
+	}
 	// fix-report-steps: the run-wide shared-fixture window index (see
 	// the field doc). Eager, once per build; classic arrays skip fast.
-	snap.sharedStageIdx = buildSharedStageIndex(results)
+	// The containers' entries count as carrier stages do (design §9).
+	snap.sharedStageIdx = buildSharedStageIndex(results, snap.containers)
 
 	// Trend points per the history policy (the testRun's own project — the
 	// viewer mount resolves testRuns by id alone, project "").
@@ -330,7 +348,11 @@ func (s *Synthesizer) Build(ctx context.Context, project, testRun string) (*Snap
 	if err != nil {
 		return nil, err
 	}
-	snap.etag = etagFor(meta, statsV, policy, VendoredVersion, attCount, attMax, flags)
+	ctrCount, ctrMax, err := st.containerStamp(ctx, testRun)
+	if err != nil {
+		return nil, err
+	}
+	snap.etag = etagFor(meta, statsV, policy, VendoredVersion, attCount, attMax, flags, ctrCount, ctrMax)
 	return snap, nil
 }
 
@@ -345,18 +367,21 @@ func hasAttachments(rows []ResultRow) bool {
 
 // etagFor hashes every synthesis input: the vendored version, testRun
 // counters, result seq, case-stats freshness, history policy, the
-// attachment stamp (count, max stored_at and the run's flagged set) — and
+// attachment stamp (count, max stored_at and the run's flagged set), the
+// run's CONTAINER stamp (count and newest created_at: a late or changed
+// container moves it where no counter and no result_seq does — openspec
+// add-allure2-container-ingest, design §9 THE STAMP) — and
 // the PROPERTIES DIGEST (propsStamp). The props digest closes the
 // SnapshotFor memo-staleness gap: report.mode, report.url, report.links,
 // build.*, executor.* — any testrun_properties edit — moves the stamp, so
 // the memoized snapshot rebuilds instead of serving the pre-edit bytes
 // until restart.
-func etagFor(m *TestRunMeta, statsV int64, policy HistoryPolicy, version string, attCount, attMax int64, flags string) string {
+func etagFor(m *TestRunMeta, statsV int64, policy HistoryPolicy, version string, attCount, attMax int64, flags string, ctrCount, ctrMax int64) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|att:%d:%d:%s|props:%s",
+	fmt.Fprintf(h, "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|att:%d:%d:%s|ctr:%d:%d|props:%s",
 		version, m.Total, m.Passed, m.Failed, m.Broken, m.Skipped, m.Unknown,
 		m.Flaky, m.ResultSeq, statsV, m.CreatedAt, m.FinishedAt, policy, m.ID, attCount, attMax, flags,
-		propsStamp(m.Props))
+		ctrCount, ctrMax, propsStamp(m.Props))
 	return hex.EncodeToString(h.Sum(nil))[:20]
 }
 
@@ -1850,9 +1875,23 @@ func errorOf(r *ResultRow) map[string]any {
 // (reading 'contentType')" — every consumer reads item.link.contentType).
 // Pruned blobs carry missed: true — explicit placeholders, never
 // fabricated bytes.
+//
+// A FIXTURE'S ATTACHMENTS STAY UNDER THE FIXTURE (openspec
+// add-allure2-container-ingest, design §7): this function feeds the
+// document's top-level `attachments[]` (the body's aggregated links) and
+// the Test body's inline fold, and both skip every attachment whose
+// name a paired fixture of the result declares — the match is by NAME
+// (the ref's identity at every surface: the source file name is not
+// persisted). The fixture's node carries it as its child, and the
+// composed detail's Attachments tab lists it through its own walk of
+// the stage groups (origin setup/teardown).
 func (s *Snapshot) attachmentLinks(r *ResultRow, _ bool) []map[string]any {
 	out := []map[string]any{}
+	fixtureNames := s.fixtureAttachmentNames(r)
 	for _, a := range r.Attachments {
+		if fixtureNames[a.Name] {
+			continue
+		}
 		out = append(out, map[string]any{
 			"type": "attachment",
 			"link": map[string]any{
@@ -1868,6 +1907,48 @@ func (s *Snapshot) attachmentLinks(r *ResultRow, _ bool) []map[string]any {
 		})
 	}
 	return out
+}
+
+// fixtureAttachmentNames answers the names a paired fixture of the
+// result declares: every attachment ref of every befores/afters entry's
+// tree (the entry's own array, then its nested steps).
+func (s *Snapshot) fixtureAttachmentNames(r *ResultRow) map[string]bool {
+	paired := s.containers[r.SourceUUID]
+	if len(paired) == 0 {
+		return nil
+	}
+	names := map[string]bool{}
+	var walk func(steps []any)
+	walk = func(steps []any) {
+		for _, raw := range steps {
+			m, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			if atts, ok := m["attachments"].([]any); ok {
+				for _, ar := range atts {
+					am, ok := ar.(map[string]any)
+					if !ok {
+						continue
+					}
+					if n, _ := am["name"].(string); n != "" {
+						names[n] = true
+					}
+				}
+			}
+			if sub, ok := m["steps"].([]any); ok {
+				walk(sub)
+			}
+		}
+	}
+	for _, c := range paired {
+		for _, group := range [][]map[string]any{c.Befores, c.Afters} {
+			for _, e := range group {
+				walk([]any{e})
+			}
+		}
+	}
+	return names
 }
 
 // buildSharedStageIndex (fix-report-steps) counts staged fixture
@@ -1887,30 +1968,60 @@ func (s *Snapshot) attachmentLinks(r *ResultRow, _ bool) []map[string]any {
 // EVERY result of the run on the cold path;
 // BenchmarkBuildSharedStageIndex4000 pins the difference (the full-map
 // decode: ~175ms and ~93.5MB/1.34M allocs per 4000-result pass).
-func buildSharedStageIndex(results []ResultRow) map[string]*sharedStageInfo {
+//
+// The containers' entries count exactly as carrier stages do (openspec
+// add-allure2-container-ingest, design §9): a session fixture a
+// container re-lists for several tests of the run reaches the census
+// through containers[child], so the standing two-witness rule fades it.
+// The entries arrive decoded (containerFixtures); the typed window
+// decode below is the carrier's own path.
+func buildSharedStageIndex(results []ResultRow, containers map[string][]*containerFixtures) map[string]*sharedStageInfo {
 	idx := map[string]*sharedStageInfo{}
 	for i := range results {
-		raw := results[i].StepsJSON()
-		if raw == "" {
-			continue
-		}
-		var staged stagedCarrier
-		if json.Unmarshal([]byte(raw), &staged) != nil {
-			continue // classic array or unparsable — no stage windows
-		}
 		r := &results[i]
 		// ONE voice per result per window: a result re-listing the same
-		// window twice (nested carriers do) is still one witness — the
-		// shared test counts DISTINCT results, not occurrences.
+		// window twice (nested carriers do, or a carrier and a container
+		// both carrying it) is still one witness — the shared test counts
+		// DISTINCT results, not occurrences.
 		seen := map[string]bool{}
-		for k := range staged.BeforeStages {
-			countStageWindow(idx, r, "before", &staged.BeforeStages[k], seen)
+		if raw := r.StepsJSON(); raw != "" {
+			var staged stagedCarrier
+			if json.Unmarshal([]byte(raw), &staged) == nil {
+				for k := range staged.BeforeStages {
+					countStageWindow(idx, r, "before", &staged.BeforeStages[k], seen)
+				}
+				for k := range staged.AfterStages {
+					countStageWindow(idx, r, "after", &staged.AfterStages[k], seen)
+				}
+			}
 		}
-		for k := range staged.AfterStages {
-			countStageWindow(idx, r, "after", &staged.AfterStages[k], seen)
+		// The paired containers' entries: the same windows, the same voice.
+		if paired := containers[r.SourceUUID]; len(paired) > 0 {
+			for _, c := range paired {
+				for _, g := range []struct {
+					group   string
+					entries []map[string]any
+				}{{"before", c.Befores}, {"after", c.Afters}} {
+					for k := range g.entries {
+						w := stageWindowOf(g.entries[k])
+						countStageWindow(idx, r, g.group, w, seen)
+					}
+				}
+			}
 		}
 	}
 	return idx
+}
+
+// stageWindowOf reads one decoded stage entry as the index's typed
+// carrier (window()'s own precedence: the nested time object wins over
+// the bare top-level fields).
+func stageWindowOf(entry map[string]any) *stageWindowJSON {
+	var w stageWindowJSON
+	if b, err := json.Marshal(entry); err == nil {
+		_ = json.Unmarshal(b, &w)
+	}
+	return &w
 }
 
 // stagedCarrier is the TYPED decode of a staged steps payload for the
@@ -2021,7 +2132,9 @@ func stageWindowKey(group, name string, start, stop int64) string {
 
 // stagedBody is the per-result test body split into its three stage
 // groups (add-ui-refactor D0.4: the testorama style — and the vendored
-// viewer's own Set up / Tear down sections — render all three).
+// viewer's own Set up / Tear down sections — render all three): the RAW
+// groups, before conversion, so the containers' entries merge into them
+// under design §6's order rule.
 //
 // CARRIER CONVENTION (documented in docs/guides/testruns/): the
 // stored raw steps JSON is either the classic allure2 result-file ARRAY
@@ -2033,28 +2146,102 @@ func stageWindowKey(group, name string, start, stop int64) string {
 // demo suite's container-merge, any uploader adopting the convention)
 // ride them through the raw steps column verbatim; classic arrays parse
 // exactly as before — byte-identical snapshots for existing data.
-func stagedBody(s *Snapshot, r *ResultRow, raw string) (steps, setup, teardown []map[string]any) {
+func stagedBody(raw string) (test, before, after []map[string]any, isClassic bool) {
+	var arr []map[string]any
+	if raw != "" && json.Unmarshal([]byte(raw), &arr) == nil {
+		return arr, nil, nil, true
+	}
 	var staged struct {
 		TestStage    []map[string]any `json:"testStage"`
 		BeforeStages []map[string]any `json:"beforeStages"`
 		AfterStages  []map[string]any `json:"afterStages"`
 	}
 	if raw == "" || json.Unmarshal([]byte(raw), &staged) != nil {
-		return []map[string]any{}, []map[string]any{}, []map[string]any{}
+		return []map[string]any{}, nil, nil, false
 	}
 	if staged.TestStage == nil {
 		staged.TestStage = []map[string]any{}
 	}
-	return convStepList(s, r, staged.TestStage, ""),
-		convStageList(s, r, staged.BeforeStages, "before"),
-		convStageList(s, r, staged.AfterStages, "after")
+	return staged.TestStage, staged.BeforeStages, staged.AfterStages, false
+}
+
+// mergeStageGroup is THE ORDER RULE (openspec add-allure2-container-ingest,
+// design §6): a stage group lists the result file's own carrier stages and
+// every paired container's entries of that group together, ordered by
+// start; ties and untimed entries keep document order — the file's own
+// first, then the containers in registry (landing) order, then each
+// container's entries as written. The oracle fixes it: its afters invert
+// under file order. The clock places the TIMED entries among themselves
+// (a stable sort over the timed subsequence: equal starts keep document
+// order); an UNTIMED entry has no start to place and keeps its own document
+// position while the timed ones sort around it — [700, untimed, 500] reads
+// [500, untimed, 700], never the document's out-of-clock pair.
+func mergeStageGroup(own []map[string]any, paired []*containerFixtures, group string) []map[string]any {
+	out := make([]map[string]any, 0, len(own))
+	out = append(out, own...)
+	for _, c := range paired {
+		entries := c.Befores
+		if group == "after" {
+			entries = c.Afters
+		}
+		out = append(out, entries...)
+	}
+	if len(out) < 2 {
+		return out
+	}
+	timed := make([]int, 0, len(out))
+	for i := range out {
+		if _, ok := stageStart(out[i]); ok {
+			timed = append(timed, i)
+		}
+	}
+	sorted := make([]map[string]any, len(timed))
+	for k, i := range timed {
+		sorted[k] = out[i]
+	}
+	sort.SliceStable(sorted, func(i, j int) bool {
+		a, _ := stageStart(sorted[i])
+		b, _ := stageStart(sorted[j])
+		return a < b
+	})
+	for k, i := range timed {
+		out[i] = sorted[k]
+	}
+	return out
+}
+
+// stageStart reads a stage entry's start with stepTimes' precedence (the
+// nested time object first, the top-level field filling what it didn't).
+func stageStart(entry map[string]any) (int64, bool) {
+	if t, ok := entry["time"].(map[string]any); ok {
+		if v, ok := numAny(t["start"]); ok {
+			return v, true
+		}
+	}
+	return numAny(entry["start"])
 }
 
 // convStageList converts before/after stages into the viewer's step
 // shape: one node per stage (its name carries the fixture identity),
 // children = the stage's own steps recursion + attachment children —
 // the exact node shape convStepList emits, so both report styles and
-// StepRows render stages with the same machinery.
+// StepRows render stages with the same machinery. The entries are the
+// carrier's stage shape and the containers' fixture entries alike (the
+// same wire shape: a TestBeforeResult/TestAfterResult IS an ExecutableItem).
+//
+// THE FIXTURE NODE (openspec add-allure2-container-ingest, design §9):
+// name, status (an absent or unrecognized status renders `unknown`, the
+// CLI's answer for the corpus's status-less afters — the document-level
+// normalization the vendored viewer's fixture mapper and the composed
+// detail's rows read alike), its steps, its attachments as children of
+// the step that carries them, its own timing through stepTimes (a
+// stop-less fixture carries no duration), its `statusDetails` (message,
+// trace) when the entry carries them on the key the step node already
+// types, and the same message and trace as `error` {message, trace}
+// beside them — the key the vendored viewer's fixture mapper reads (the
+// oracle's own node shape), so a failed fixture shows its message in the
+// report as the oracle's does. Nothing is derived from a fixture onto
+// the result: the test's status, timing and body are its file's own.
 //
 // fix-report-steps: a stage whose window is listed VERBATIM by ≥2
 // DISTINCT results of the run (the shared-fixture signature — see
@@ -2075,6 +2262,9 @@ func convStageList(s *Snapshot, r *ResultRow, stages []map[string]any, group str
 			name = group
 		}
 		status, _ := stage["status"].(string)
+		if !model.ValidStatus(status) {
+			status = "unknown" // absent or unrecognized: the CLI's answer for the corpus's status-less afters
+		}
 		stepID := hashID("s", group+"|"+strconv.Itoa(i)+"|"+name)
 		children := []map[string]any{}
 		if sub, ok := stage["steps"].([]any); ok {
@@ -2103,6 +2293,21 @@ func convStageList(s *Snapshot, r *ResultRow, stages []map[string]any, group str
 			"hasSimilarErrorInSubSteps": false,
 		}
 		stepTimes(stage, node)
+		if sd, ok := stage["statusDetails"].(map[string]any); ok && len(sd) > 0 {
+			message, _ := sd["message"].(string)
+			trace, _ := sd["trace"].(string)
+			if message != "" || trace != "" {
+				details := map[string]any{}
+				if message != "" {
+					details["message"] = message
+				}
+				if trace != "" {
+					details["trace"] = trace
+				}
+				node["statusDetails"] = details
+				node["error"] = map[string]any(details)
+			}
+		}
 		if isSharedStageWindow(s, r, group, name, stage) {
 			node["shared"] = true
 		}
@@ -2152,14 +2357,18 @@ func isSharedStageWindow(s *Snapshot, r *ResultRow, group, name string, stage ma
 }
 
 // bodyStages splits the raw stored steps JSON into the three stage
-// groups: a classic array keeps the pre-stage contract (test steps only,
-// byte-identical), the staged object fills setup/teardown too.
+// groups — and merges the paired containers' fixtures into Set up and
+// Tear down (openspec add-allure2-container-ingest, design §6, §9): a
+// classic array keeps the pre-stage contract (test steps only), with the
+// containers' fixtures alone in the two groups; the staged object's own
+// stages and the fixtures merge under mergeStageGroup's order rule. A
+// result without paired containers renders byte as before.
 func bodyStages(s *Snapshot, r *ResultRow, raw string) (steps, setup, teardown []map[string]any) {
-	var arr []map[string]any
-	if raw != "" && json.Unmarshal([]byte(raw), &arr) == nil {
-		return convStepList(s, r, arr, ""), []map[string]any{}, []map[string]any{}
-	}
-	return stagedBody(s, r, raw)
+	test, before, after, _ := stagedBody(raw)
+	paired := s.containers[r.SourceUUID]
+	return convStepList(s, r, test, ""),
+		convStageList(s, r, mergeStageGroup(before, paired, "before"), "before"),
+		convStageList(s, r, mergeStageGroup(after, paired, "after"), "after")
 }
 
 // convStepList converts one allure2 step list into the viewer's step

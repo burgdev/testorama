@@ -80,6 +80,7 @@ sql:
       - "internal/db/migrations/00065_project_repo.sql"
       - "internal/db/migrations/00066_blobs_missing_at.sql"
       - "internal/db/migrations/00067_ingest_batch_packs.sql"
+      - "internal/db/migrations/00068_result_containers.sql"
     queries: "internal/db/queries"
     gen:
       go:
@@ -88,3 +89,16 @@ sql:
         sql_package: "database/sql"
         emit_pointers_for_null_types: true
         query_parameter_limit: 5
+        # 00068 (add-allure2-container-ingest): the two compressed-content
+        # columns are BYTEA under both engines (one portable migration);
+        # the SQLite engine has no spelling for bytea, so the model names
+        # the Go type the readers scan (the codec's input and output).
+        overrides:
+          - column: "result_containers.befores_json"
+            go_type:
+              type: "byte"
+              slice: true
+          - column: "result_containers.afters_json"
+            go_type:
+              type: "byte"
+              slice: true

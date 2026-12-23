@@ -7,7 +7,7 @@
  * slot reading the doc's testorama block.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, type DOMWrapper } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parse } from 'vue/compiler-sfc'
@@ -2432,6 +2432,113 @@ describe('ComposedResultDetail — report-v3 item 3: the error-block title owns 
     // and the top block title did not fork a second set into the body item
     expect(bodyError.find('[data-testid="err-download"]').exists()).toBe(false)
     expect(bodyError.find('[data-testid="err-fullscreen"]').exists()).toBe(false)
+    w.unmount()
+  })
+})
+
+/**
+ * add-allure2-container-ingest (design §11 P17; its mutant M24: the composed
+ * detail reading the fixtures — the groups stay empty): the document of a
+ * container-fed test carries its fixtures in `setup`/`teardown` — the same
+ * node shape as a carrier stage (a TestBeforeResult IS an ExecutableItem)
+ * with `statusDetails` on the key the step node already types. The groups
+ * render them: the fixture row with its status, its step and its
+ * attachment child; the fixture rows show their own durations; a failed
+ * before opens Set up by the first-failure rule; an `unknown` fixture
+ * renders its status; the Attachments tab lists the fixture attachments
+ * (through its own walk of the stage groups: origins setup/teardown — the
+ * top-level `attachments[]` is empty by design, design §7). No `web/src`
+ * file moves: the composed detail already reads `doc.setup`/`doc.teardown`.
+ */
+describe('add-allure2-container-ingest — the fixtures of a container-fed test (P17)', () => {
+  const att = (name: string, id: string): ViewerStep => ({
+    type: 'attachment', name, link: { id, name, contentType: 'text/plain', contentLength: 15 },
+  })
+  const fixtureDoc = (): ResultDetail => ({
+    ...JSON.parse(JSON.stringify(doc)),
+    status: 'passed',
+    error: {},
+    flaky: false,
+    retriesCount: 0,
+    retries: [],
+    steps: [{ stepId: 't0', name: 'place order', status: 'passed', type: 'step', parameters: [], start: 2000, stop: 2400, duration: 400, steps: [] }],
+    setup: [
+      {
+        stepId: 'sb-login', name: 'login session', status: 'failed', type: 'step', parameters: [],
+        start: 1900, stop: 1990, duration: 90,
+        statusDetails: { message: 'session expired', trace: 'Traceback: login' },
+        steps: [
+          { stepId: 'sb-open', name: 'open browser', status: 'passed', type: 'step', parameters: [], start: 1905, stop: 1950, duration: 45, steps: [] },
+          att('session.log', 'hash-session-log'),
+        ],
+      },
+      { stepId: 'sb-hook', name: 'legacy hook', status: 'unknown', type: 'step', parameters: [], steps: [] },
+    ],
+    teardown: [
+      {
+        stepId: 'sa-logout', name: 'logout session', status: 'passed', type: 'step', parameters: [],
+        start: 2505, stop: 2590, duration: 85,
+        steps: [
+          { stepId: 'sa-close', name: 'close browser', status: 'passed', type: 'step', parameters: [], start: 2510, stop: 2550, duration: 40, steps: [] },
+          att('teardown.log', 'hash-teardown-log'),
+        ],
+      },
+    ],
+    attachments: [],
+  })
+  const mockFixtureDoc = (d: ResultDetail) => apiMock.mockImplementation(async (url: string | URL) => {
+    const u = typeof url === 'string' ? url : url.toString()
+    if (u.includes('/document')) return d
+    if (u.includes('/metrics/series')) return seriesEnv
+    if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+    return { data: {} }
+  })
+  const rowOf = (root: { findAll(selector: string): DOMWrapper<Element>[] }, text: string) => root.findAll('.row').find((r) => r.text().includes(text))
+
+  it('Set up and Tear down list the fixtures with their statuses, steps and attachment children, their own durations; a failed before opens Set up', async () => {
+    mockFixtureDoc(fixtureDoc())
+    const w = await mountDetail()
+    // The test's own status is the result file's (never derived from a fixture)
+    expect(w.find('[data-testid="composed-verdict"]').find('[data-testid="info-status-passed"]').exists()).toBe(true)
+
+    // Set up is OPEN: its first failure (the failed before) opens the stage
+    const setup = w.find('[data-testid="composed-setup"]')
+    expect(setup.exists()).toBe(true)
+    expect(setup.find('.steps-head').attributes('aria-expanded')).toBe('true')
+    const login = setup.findAll('details.step').find((d) => d.text().includes('login session'))
+    expect(login?.find('[data-testid="tree-leaf-status-failed"]').exists()).toBe(true)
+    expect(login?.find('.step-info-dur').text()).toBe('90ms')
+    // the failed fixture shows its message (statusDetails on the step node's key)
+    expect(login?.text()).toContain('session expired')
+    expect(login?.find('[data-testid="step-leaf"]').text()).toContain('open browser')
+    expect(login?.find('[data-testid="tree-leaf-status-passed"]').exists()).toBe(true)
+    expect(login?.text()).toContain('session.log') // the attachment child under the fixture
+    // an unknown fixture renders its status
+    const hook = rowOf(setup, 'legacy hook')
+    expect(hook?.find('[data-testid="tree-leaf-status-unknown"]').exists()).toBe(true)
+    // the body stays the file's own
+    expect(w.find('[data-testid="composed-steps"]').text()).toContain('place order')
+    expect(w.find('[data-testid="composed-steps"]').text()).not.toContain('session.log')
+
+    // Tear down renders likewise (collapsed by default: failure-free)
+    const teardown = w.find('[data-testid="composed-teardown"]')
+    expect(teardown.exists()).toBe(true)
+    await teardown.find('.steps-head').trigger('click')
+    await flushPromises()
+    const logout = teardown.findAll('details.step').find((d) => d.text().includes('logout session'))
+    expect(logout?.find('[data-testid="tree-leaf-status-passed"]').exists()).toBe(true)
+    expect(logout?.find('.step-info-dur').text()).toBe('85ms')
+    expect(logout?.text()).toContain('close browser')
+    expect(logout?.text()).toContain('teardown.log')
+
+    // The Attachments tab lists the fixture attachments (the top-level
+    // array is empty: they surface under their fixture alone)
+    await w.find('[data-testid="detail-tab-attachments"]').trigger('click')
+    await flushPromises()
+    const atts = w.find('[data-testid="composed-attachments"]')
+    expect(atts.text()).toContain('session.log')
+    expect(atts.text()).toContain('teardown.log')
+    expect(atts.findAll('[data-att-kind]')).toHaveLength(2)
     w.unmount()
   })
 })

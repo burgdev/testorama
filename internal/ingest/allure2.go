@@ -14,11 +14,12 @@ const Allure2Normalizer = "allure2@1"
 
 // allure2 file roles within a results directory.
 const (
-	allureSuffixResult = "-result.json"
-	allureExecutorFile = "executor.json"
-	allureEnvPropsFile = "environment.properties"
-	allureCategories   = "categories.json"
-	allureAttachInfix  = "-attachment."
+	allureSuffixResult    = "-result.json"
+	allureSuffixContainer = "-container.json"
+	allureExecutorFile    = "executor.json"
+	allureEnvPropsFile    = "environment.properties"
+	allureCategories      = "categories.json"
+	allureAttachInfix     = "-attachment."
 )
 
 // IsAllure2Result reports whether name looks like an allure2 result file.
@@ -40,6 +41,17 @@ func IsAllure2Context(name string) bool {
 // IsAllure2Attachment reports whether name looks like an attachment file.
 func IsAllure2Attachment(name string) bool {
 	return strings.Contains(name, allureAttachInfix)
+}
+
+// IsAllure2Container reports whether name looks like an allure2 container
+// file: the fourth role beside the standing three (openspec
+// add-allure2-container-ingest, design §2). A container carries a test's
+// set-up and tear-down fixtures (`befores`/`afters`) and the `children`
+// it belongs to; it is parsed, stored raw with its registry row as a
+// result file's bytes are, and writes no result, case, label, counter or
+// verdict.
+func IsAllure2Container(name string) bool {
+	return strings.HasSuffix(name, allureSuffixContainer)
 }
 
 // allureResult is the on-disk allure2 result JSON shape (subset we consume;
@@ -133,6 +145,11 @@ func ParseAllure2Result(filename string, data []byte) (model.Result, error) {
 		Normalizer:  Allure2Normalizer,
 		Description: model.EffectiveResultDescription(desc, descHTML),
 	}
+	// THE SOURCE UUID (openspec add-allure2-container-ingest, design §4):
+	// the file's own `uuid` field as written — the key a container's
+	// `children` name. It is persisted on the result row and is NEVER the
+	// fallback id below (file:<name> names a file, not an attempt).
+	r.SourceUUID = ar.UUID
 	if r.UUID == "" {
 		r.UUID = stableFileID(filename)
 	}
@@ -293,4 +310,84 @@ func collectStepAttachments(raw json.RawMessage, depth int, seen map[string]bool
 // stableFileID derives a fallback uuid from the filename (deterministic).
 func stableFileID(filename string) string {
 	return "file:" + filename
+}
+
+// Allure2Container is one `*-container.json` as the ingest consumes it
+// (allure-pytest's model2.TestResultContainer; allure-java's and
+// allure-go's carry the same keys; unknown fields tolerated). CONSUMED:
+// the uuid (the container's identity for replacement), the children
+// (the pairing keys: the results' SOURCE uuids) and the befores and
+// afters (stored verbatim). NOT CONSUMED beyond the raw copy: the
+// container's own name, its extra block, description, links, start, stop
+// (openspec add-allure2-container-ingest, design §3).
+type Allure2Container struct {
+	UUID string
+	// Children are the results' source uuids. An EMPTY string is no key
+	// (a `null` entry decodes as the empty string: it lands no row and
+	// pairs with nothing — a uuid-less result's source uuid is '' and an
+	// empty child would otherwise pair with every one, design §4).
+	Children []string
+	// Befores and Afters are the entry arrays AS WRITTEN ([] when absent or
+	// null): each entry a TestBeforeResult/TestAfterResult — an
+	// ExecutableItem with name, status, statusDetails, steps, attachments,
+	// parameters, start, stop — the stage shape the report's stage nodes
+	// are converted from.
+	Befores json.RawMessage
+	Afters  json.RawMessage
+}
+
+// ParseAllure2Container reads one allure2 container file. Malformed JSON is
+// an error (the caller quarantines the file whole, as a bad result file
+// is); so is a `children` entry that is not a string or null, or a
+// befores/afters value that is not an entry array. Child strings are
+// untrusted: they reach SQL as bound parameters and no path.
+func ParseAllure2Container(filename string, data []byte) (Allure2Container, error) {
+	var wire struct {
+		UUID     string          `json:"uuid"`
+		Children []string        `json:"children"`
+		Befores  json.RawMessage `json:"befores"`
+		Afters   json.RawMessage `json:"afters"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return Allure2Container{}, fmt.Errorf("allure2 container: parse %s: %w", filename, err)
+	}
+	entries := func(raw json.RawMessage, field string) (json.RawMessage, error) {
+		if len(raw) == 0 || string(raw) == "null" {
+			return json.RawMessage("[]"), nil
+		}
+		var list []json.RawMessage
+		if err := json.Unmarshal(raw, &list); err != nil {
+			return nil, fmt.Errorf("allure2 container: parse %s: %s: %w", filename, field, err)
+		}
+		return raw, nil
+	}
+	befores, err := entries(wire.Befores, "befores")
+	if err != nil {
+		return Allure2Container{}, err
+	}
+	afters, err := entries(wire.Afters, "afters")
+	if err != nil {
+		return Allure2Container{}, err
+	}
+	children := wire.Children
+	if children == nil {
+		children = []string{}
+	}
+	return Allure2Container{UUID: wire.UUID, Children: children, Befores: befores, Afters: afters}, nil
+}
+
+// AttachmentRefs collects every attachment ref a fixture entry's tree
+// declares (the fixture's own array, then its nested steps: the standing
+// collector, the same bound, the same (name, source) dedupe), befores
+// first then afters, in document order. `seen` carries the refs already
+// declared (the caller seeds it with the result's own) and grows with
+// every ref collected, so a result's own refs stay first and a ref two
+// fixtures share is declared once.
+func (c *Allure2Container) AttachmentRefs(seen map[string]bool, out []model.AttachmentInput) []model.AttachmentInput {
+	if c == nil {
+		return out
+	}
+	out = collectStepAttachments(c.Befores, 0, seen, out)
+	out = collectStepAttachments(c.Afters, 0, seen, out)
+	return out
 }

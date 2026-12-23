@@ -94,6 +94,10 @@ func resultSnapshot(snap *Snapshot, resultID string) (*Snapshot, error) {
 		// same window); deriving it from the attempts subset would un-mark
 		// every shared fixture on the per-result doc the UI renders.
 		sharedStageIdx: snap.sharedStageIdx,
+		// The paired containers ride along the same way (openspec
+		// add-allure2-container-ingest): the Set up and Tear down groups of
+		// the per-result document are the testRun snapshot's own read.
+		containers: snap.containers,
 	}
 	for i := range attempts {
 		out.byID[attempts[i].ID] = &attempts[i]

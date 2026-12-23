@@ -562,6 +562,42 @@ EOF
   rm -rf "$tmp"
 fi
 
+# ── journey-container#1: the container fixtures of one pytest test ───────
+# (openspec add-allure2-container-ingest, design §11 P18): the committed
+# directory internal/ingest/testdata/allure2-container — a result, its
+# container (one before and one after, each a step and an attachment),
+# the two attachment files and the three pairing decoys — posted as
+# multipart parts in ONE batch (the FILENAME CONTRACT, spec 02: every
+# part carries its own name; the container's and the attachments' names
+# are what the ingest pairs on), then the explicit finish. Idempotent by
+# ref (create_testrun skips a run that exists). The journey cell
+# containers.e2e.ts reads it: the composed detail's Set up and Tear down
+# groups and the vendored mount's data carry the fixtures; the decoys'
+# groups stay empty. The before/after evidence pair is that cell's too
+# (Q2: the cell takes its own shots; no capture script).
+CONTAINER_DIR="$ROOT/internal/ingest/testdata/allure2-container"
+if id=$(create_testrun "journey-container#1" "Journey container fixtures"); then
+  parts=()
+  for f in "$CONTAINER_DIR"/*-result.json "$CONTAINER_DIR"/*-container.json "$CONTAINER_DIR"/*-attachment.txt; do
+    [ -f "$f" ] || continue
+    name=$(basename "$f")
+    case "$name" in
+      *-attachment.txt) type="text/plain" ;;
+      *) type="application/json" ;;
+    esac
+    parts+=(-F "file=@$f;filename=$name;type=$type")
+  done
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' \
+    "${parts[@]}" "$BASE/api/v1/projects/$PROJECT/testruns/$id/results")
+  if [ "$code" = 200 ]; then
+    finish_run "$id"
+    say "journey-container#1 seeded ($id): the container's fixtures ($(( ${#parts[@]} / 2 )) files)"
+  else
+    say "journey-container#1 results upload FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")" >&2
+    exit 1
+  fi
+fi
+
 # journey-new-defect (unify-defects-runs-look, the fix round's follow-up):
 # ONE defect in state new, so the registry's status grouping renders a
 # SECOND group (#reg-g-new, "New 1 defect") beside Suggested — the state

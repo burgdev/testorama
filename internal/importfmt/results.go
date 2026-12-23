@@ -64,8 +64,8 @@ func (AllureResultsFormat) StreamImport(ctx context.Context, loc *Location, opts
 }
 
 // allureResultsWalk walks the location and emits the batch: result
-// files and context files verbatim; attachment files through the size
-// gate; everything else ignored (counted). The gate is never fatal;
+// files, context files and `*-container.json` files verbatim; attachment
+// files through the size gate; everything else ignored (counted). The gate is never fatal;
 // the output caps (Options.MaxFiles / MaxTotalBytes) fail with typed
 // errors mid-stream through the emitter's budget.
 //
@@ -134,12 +134,17 @@ func allureResultsWalk(ctx context.Context, loc *Location, opts Options, em *Emi
 				return nil // resumed: this file's batch already landed
 			}
 			return pool.visit(fi, tagResult, pool.claimSize(fi.Size), loc.fetchFull(fi.Path))
-		case ingest.IsAllure2Context(base), ingest.IsAllure2Globals(base):
+		case ingest.IsAllure2Context(base), ingest.IsAllure2Globals(base), ingest.IsAllure2Container(base):
 			// Context files verbatim; the globals case (add-run-artifacts)
 			// extends the Emitter's shell-file pass to allure3's
 			// *-globals.json — emitted VERBATIM so the batch's parse lands
 			// as run_artifacts rows server-side, counted separately from
 			// Ignored (the reader treats it as a first-class file kind).
+			// A `*-container.json` takes the same arm (openspec
+			// add-allure2-container-ingest, design §10): verbatim through
+			// the plain em.Add under the resume journal — never the
+			// attachment gate, never Ignored — so a URL import of a
+			// results directory keeps a test's set-up and tear-down.
 			if em.Skip(fi.Path) {
 				return nil
 			}
@@ -161,7 +166,7 @@ func allureResultsWalk(ctx context.Context, loc *Location, opts Options, em *Emi
 			}
 			return pool.visit(fi, tagAttachment, pool.claimSize(fi.Size), loc.fetchGated(fi.Path))
 		default:
-			rep.Ignored++ // history/, containers.json, stray files: present but unused
+			rep.Ignored++ // history/, containers.json (allure3's), stray files: present but unused
 		}
 		return nil
 	})

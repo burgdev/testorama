@@ -103,6 +103,14 @@ var conformanceLacking = map[string]string{
 	"ours.summary.testorama":     "conformanceDeviations[\"testorama-block\"]",
 	"search.categories":          "conformanceDeviations[\"categories\"]",
 	"search.titlePath":           "conformanceDeviations[\"tree-grouping\"] (the adapter's titlePath is not persisted at ingest)",
+	// openspec add-allure2-container-ingest, design §9 PARITY: a stop-less
+	// fixture (the corpus's `tmp_path::<lambda>` and
+	// `tmp_path_factory::<lambda>` afters carry start alone) carries no
+	// duration key in ours — the step-timing law's honest unknown — where
+	// the CLI's record writes 0. The other difference, the node shape, is
+	// conformanceDeviations["stage-node-shape"].
+	"result.setup[].duration":    "a stop-less fixture (no stop on the wire) carries no duration in ours, the step-timing law's honest unknown, where the CLI's record writes 0 (add-allure2-container-ingest, design §9)",
+	"result.teardown[].duration": "a stop-less fixture (no stop on the wire) carries no duration in ours, the step-timing law's honest unknown, where the CLI's record writes 0 (add-allure2-container-ingest, design §9)",
 }
 
 // conformanceDiffers lists the shared scalar keys whose VALUE ours writes
@@ -464,6 +472,51 @@ func assertResultDetailConformance(t *testing.T, name string, ours, ref map[stri
 	stepsConform(t, name, ours["steps"], ref["steps"])
 	// Attachments: viewer-relevant fields equal; id is the listed deviation.
 	attsConform(t, name, ours["attachments"], ref["attachments"])
+	// The stage groups (openspec add-allure2-container-ingest, design §9
+	// PARITY): the fixtures a container carries — names, statuses and order
+	// equal the reference's, durations where the reference carries them
+	// (a stop-less fixture's absent duration is the recorded lack).
+	stagesConform(t, name, "setup", ours["setup"], ref["setup"])
+	stagesConform(t, name, "teardown", ours["teardown"], ref["teardown"])
+}
+
+// stagesConform compares one stage group (setup/teardown) with the
+// reference's: the same entries in the same order by name and status, a
+// duration equal where the reference carries one, and the nested steps
+// conforming. The node SHAPE differs by the standing stage-node-shape
+// deviation (ours is the step node); a reference duration ours does not
+// carry is the recorded conformanceLacking entry (the stop-less fixture:
+// the step-timing law's honest unknown against the CLI's 0).
+func stagesConform(t *testing.T, name, group string, ours, ref any) {
+	t.Helper()
+	lo, _ := ours.([]any)
+	lr, _ := ref.([]any)
+	if len(lo) != len(lr) {
+		t.Errorf("result %q %s = %d entries, want %d (the reference's: %v)", name, group, len(lo), len(lr), ref)
+		return
+	}
+	for i := range lr {
+		mo, _ := lo[i].(map[string]any)
+		mr, _ := lr[i].(map[string]any)
+		if mo == nil || mr == nil {
+			t.Errorf("result %q %s[%d] is not an object", name, group, i)
+			continue
+		}
+		if mo["name"] != mr["name"] || mo["status"] != mr["status"] {
+			t.Errorf("result %q %s[%d] = %v/%v, want %v/%v", name, group, i, mo["name"], mo["status"], mr["name"], mr["status"])
+			continue
+		}
+		if rv, ok := mr["duration"]; ok {
+			if ov, present := mo["duration"]; !present {
+				if _, listed := conformanceLacking["result."+group+"[].duration"]; !listed || asInt(rv) != 0 {
+					t.Errorf("result %q %s[%d] (%v) carries no duration where the reference's = %v — the lack is not listed in conformanceLacking", name, group, i, mr["name"], rv)
+				}
+			} else if asInt(ov) != asInt(rv) {
+				t.Errorf("result %q %s[%d] (%v) duration = %v, want %v", name, group, i, mr["name"], ov, rv)
+			}
+		}
+		stepsConform(t, name+"/"+group+"/"+fmt.Sprint(mr["name"]), mo["steps"], mr["steps"])
+	}
 }
 
 // stepsConform walks two step trees: names, statuses and nesting must

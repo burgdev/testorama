@@ -639,16 +639,22 @@ func (st stagedFile) registryKey() string {
 // result/props/globals input. Such a file referenced by a same-batch
 // result skips its raw copy (the blob plane owns the bytes).
 func attachmentClassFile(p parsedFile) bool {
-	return p.err == nil && len(p.results) == 0 && len(p.props) == 0 && len(p.globals) == 0
+	return p.err == nil && len(p.results) == 0 && len(p.props) == 0 && len(p.globals) == 0 && p.container == nil
 }
 
 // parsedFile is one batch file's parse outcome. Parsing is pure and runs
 // before the write transaction; staging decides which results get indexed.
+// A `*-container.json` that decoded rides `container` (never beside
+// results: the container is STRUCTURED — a fixture-carrying file stored
+// raw like a result, never blob material — openspec
+// add-allure2-container-ingest, design §2); one that failed to decode is
+// `err`, the result file's quarantine law.
 type parsedFile struct {
-	results []model.Result
-	props   []model.Property
-	globals []model.RunArtifactInput // *-globals.json entries (add-run-artifacts)
-	err     error                    // parse failure → quarantine, batch proceeds
+	results   []model.Result
+	props     []model.Property
+	globals   []model.RunArtifactInput // *-globals.json entries (add-run-artifacts)
+	container *Allure2Container        // a decoded *-container.json
+	err       error                    // parse failure → quarantine, batch proceeds
 }
 
 // IngestBatch runs the full pipeline for one upload request. The batch
@@ -1174,7 +1180,7 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	var metricAtts []mh.Attachment
 	var attErr error
 	_, attErr = retryOnBusy(actx, busyRetryAttempts, busyRetryPause, func() (struct{}, error) {
-		metricAtts, attErr = s.storeAttachments(actx, p.org, p.projectID, p.testRun.ID, commit.staged, parsed, commit.results)
+		metricAtts, attErr = s.storeAttachments(actx, p.org, p.projectID, p.testRun.ID, commit.staged, parsed, commit.results, commit.containerRefs)
 		return struct{}{}, attErr
 	})
 	if attErr != nil {
@@ -1287,6 +1293,11 @@ func formatOf(name string) string {
 	switch {
 	case IsAllure2Result(base):
 		return "allure2"
+	case IsAllure2Container(base):
+		// A container is a result-bearing file of the allure2 format: it
+		// counts under the label with zero results (openspec
+		// add-allure2-container-ingest, design §2).
+		return "allure2"
 	case IsJUnit(base):
 		return "junit"
 	case base == allureEnvPropsFile, base == allureExecutorFile:
@@ -1343,7 +1354,7 @@ func parseAndHashFiles(files []FileInput) (parsed []parsedFile, hashes []string)
 	parsed = make([]parsedFile, len(files))
 	hashes = make([]string, len(files))
 	one := func(i int) {
-		parsed[i].results, parsed[i].props, parsed[i].globals, parsed[i].err = parseFile(files[i])
+		parsed[i] = parseFile(files[i])
 		sum := sha256.Sum256(files[i].Content)
 		hashes[i] = hex.EncodeToString(sum[:])
 	}
@@ -1387,20 +1398,28 @@ type rawStage struct {
 }
 
 // parseFile dispatches one file to its parser. Context files contribute
-// testRun properties; categories.json is raw-only.
-func parseFile(f FileInput) ([]model.Result, []model.Property, []model.RunArtifactInput, error) {
+// testRun properties; categories.json is raw-only; a `*-container.json`
+// is parsed for a test's fixtures (stored raw like a result, never a
+// result itself: it rides parsedFile.container, design §2).
+func parseFile(f FileInput) parsedFile {
 	base := path.Base(f.Name)
 	switch {
 	case IsAllure2Result(base):
 		r, err := ParseAllure2Result(f.Name, f.Content)
 		if err != nil {
-			return nil, nil, nil, err
+			return parsedFile{err: err}
 		}
-		return []model.Result{r}, nil, nil, nil
+		return parsedFile{results: []model.Result{r}}
+	case IsAllure2Container(base):
+		c, err := ParseAllure2Container(f.Name, f.Content)
+		if err != nil {
+			return parsedFile{err: err}
+		}
+		return parsedFile{container: &c}
 	case IsJUnit(base):
 		out, err := ParseJUnit(f.Name, f.Content)
 		if err != nil {
-			return nil, nil, nil, err
+			return parsedFile{err: err}
 		}
 		// Suite timestamp (UTC when offset-less) anchors ordering for JUnit
 		// results that carry no absolute times (spec 02).
@@ -1411,24 +1430,24 @@ func parseFile(f FileInput) ([]model.Result, []model.Property, []model.RunArtifa
 				r.StopMs = out.StartedMs + r.DurationMs
 			}
 		}
-		return out.Results, out.TestRunProps, nil, nil
+		return parsedFile{results: out.Results, props: out.TestRunProps}
 	case base == allureEnvPropsFile:
-		return nil, ParseEnvironmentProperties(f.Content), nil, nil
+		return parsedFile{props: ParseEnvironmentProperties(f.Content)}
 	case base == allureExecutorFile:
 		_, _, props := ParseExecutor(f.Content)
-		return nil, props, nil, nil
+		return parsedFile{props: props}
 	case IsAllure2Globals(base):
 		// allure3 run-level globals (add-run-artifacts): the entries land
 		// as run_artifacts rows inside the batch commit (executor.json's
 		// journal discipline); malformed JSON quarantines like a bad result.
 		globals, err := ParseRunGlobals(f.Content)
 		if err != nil {
-			return nil, nil, nil, err
+			return parsedFile{err: err}
 		}
-		return nil, nil, globals, nil
+		return parsedFile{globals: globals}
 	default:
 		// Attachments and unknown files: raw storage only.
-		return nil, nil, nil, nil
+		return parsedFile{}
 	}
 }
 
@@ -1482,6 +1501,11 @@ type batchCommit struct {
 	staged           []stagedFile
 	results          []model.Result
 	quarantineEvents []events.Event
+	// containerRefs carries the fixture attachment refs a landed container
+	// declared on ALREADY-LANDED results (the container-later order,
+	// openspec add-allure2-container-ingest design §8): the attachment
+	// pass links them and folds them into the run's cached ref index.
+	containerRefs []containerRefJob
 	// warnings collects non-fatal outcomes for the batch response (the
 	// milestone auto-create cap's guard-rail text — the engine comment
 	// promises 'ingest responses + run detail'; the response half rides
@@ -1680,6 +1704,16 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		}
 	}
 
+	// THE CONTAINERS (openspec add-allure2-container-ingest, design §8):
+	// read inside the transaction, on the run's serialization point — the
+	// fixture refs this batch's results declare through their containers
+	// (the batch's own, and the rows that landed in an earlier batch), so
+	// blobBases below takes a same-batch attachment a fixture references.
+	containers, cerr := s.prepareBatchContainers(ctx, tx, q, p)
+	if cerr != nil {
+		return out, cerr
+	}
+
 	// --- 1. Registry comparison + RAW storage first, unchanged
 	// (append-only), with the version allocated INSIDE this transaction:
 	// concurrent identical uploads collapse to a noop, concurrent
@@ -1719,6 +1753,9 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			}
 		}
 	}
+	// A same-batch attachment referenced ONLY by a fixture joins the set
+	// (single copy, no registry row: design §7's consequence).
+	containers.addBlobBases(blobBases)
 	// PER-RUN CONTENT DEDUP (openspec fix-upload-dedup): identity is the
 	// file's sha256, scoped to THIS testRun — the same report bytes
 	// re-uploaded under different filenames (zip/dir prefixes, renamed
@@ -1946,6 +1983,16 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		}
 	}
 
+	// THE CONTAINERS' ROWS (openspec add-allure2-container-ingest, design
+	// §8): the batch's new container versions replace the rows of their
+	// identity and land one row per child — before the results insert, so
+	// the probe below sees this transaction's final result rows and skips
+	// the ones this batch inserts (they declared at insert).
+	containerChildren, cerr := s.landContainersTx(ctx, tx, q, p, out.staged)
+	if cerr != nil {
+		return out, cerr
+	}
+
 	// Indexed result set: staged non-noop files that parsed cleanly.
 	var testRunProps []model.Property
 	var resultIDs []string
@@ -1956,9 +2003,18 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			continue
 		}
 		for j := range p.parsed[i].results {
-			src := p.parsed[i].results[j].Source
+			r := p.parsed[i].results[j]
+			// A fixture's attachment refs ARE the result's refs (design §7):
+			// declared AFTER the result file's own, deduped by (name, source)
+			// — on a COPY: p.parsed survives the busy restarts unaltered.
+			if extra := containers.refsFor(r.Source); len(extra) > 0 {
+				atts := make([]model.AttachmentInput, 0, len(r.Attachments)+len(extra))
+				atts = append(atts, r.Attachments...)
+				r.Attachments = append(atts, extra...)
+			}
+			src := r.Source
 			occurrence[src]++
-			out.results = append(out.results, p.parsed[i].results[j])
+			out.results = append(out.results, r)
 			resultIDs = append(resultIDs, resultIDFor(p.testRun.ID, src, occurrence[src], p.now))
 		}
 		testRunProps = append(testRunProps, p.parsed[i].props...)
@@ -2259,19 +2315,22 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		// steps_json is the zstd side of storage v2: the codec is
 		// magic-prefix transparent, so legacy plain-JSON rows read back
 		// unchanged and detail fetches decode (internal/db content.go).
+		// source_uuid is the result file's own uuid (openspec
+		// add-allure2-container-ingest, design §4): a container's children
+		// name it; '' for a file without one and every other format.
 		if _, err := tx.ExecContext(ctx, q(`
 			INSERT INTO test_results (rid, id, org_id, testrun_id, project_id, case_id, filename, seq, status,
 				name, full_name, stage, message, trace, start_ms, stop_ms, duration_ms,
 				retry_of, is_latest, flaky, flaky_hint, history_id, test_case_id, stable_key,
 				parameters_json, steps_json, links_json, attachments_json, normalizer,
-				message_key, ai_verdict, message_id, trace_id, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+				message_key, ai_verdict, message_id, trace_id, source_uuid, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 			rid, resultID, p.org, p.testRun.ID, p.projectID, caseID, r.Source, seq, string(r.Status),
 			r.Name, r.FullName, r.Stage, r.Message, r.Trace, r.StartMs, r.StopMs, dur,
 			prevLatest[caseID], boolInt(r.FlakyHint), r.HistoryID, r.TestCaseID, key,
 			paramsJSON(r.Parameters), db.CompressContent([]byte(stepsJSON(r.Steps))), linksJSON(r.Links),
 			attachmentsJSON(r.Attachments), r.Normalizer,
-			model.ResultMessageKey(string(r.Status), r.Message), boundAIVerdict(r.AIVerdict), msgID, trID, p.now); err != nil {
+			model.ResultMessageKey(string(r.Status), r.Message), boundAIVerdict(r.AIVerdict), msgID, trID, r.SourceUUID, p.now); err != nil {
 			return out, fmt.Errorf("insert result %s: %w", resultID, err)
 		}
 		if prev := prevLatest[caseID]; prev != "" {
@@ -2326,6 +2385,21 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	if _, err := tx.ExecContext(ctx, q(`UPDATE testruns SET result_seq = ? WHERE id = ?`),
 		seq, p.testRun.ID); err != nil {
 		return out, err
+	}
+
+	// THE CONTAINERS' CHILDREN (openspec add-allure2-container-ingest,
+	// design §8, the container-later order): the batch's children resolve to
+	// the run's EARLIER result rows — one chunked statement over the
+	// children, served by ix_results_source_uuid (P9) — and each found row
+	// declares the fixture refs of the containers naming it. The rows this
+	// batch inserted above declared at insert and are skipped.
+	inserted := make(map[string]bool, len(resultIDs))
+	for _, id := range resultIDs {
+		inserted[id] = true
+	}
+	out.containerRefs, cerr = s.declareOnLandedChildrenTx(ctx, tx, q, p.testRun.ID, containers.byChild, containerChildren, inserted)
+	if cerr != nil {
+		return out, cerr
 	}
 
 	// Label-kind registry discovery (add-project-properties): unseen
@@ -2940,8 +3014,14 @@ type blobPrep struct {
 // unique ref dedupes on (result_id, name, hash), the ledger increments
 // only on NEW ref rows, and the event's dedup flag reports the
 // ledger's verdict per hash (the first link's, then true).
+//
+// containerRefs (openspec add-allure2-container-ingest, design §7, §8)
+// are the fixture refs a landed container declared on ALREADY-LANDED
+// results in this batch: they link like a result's own declared refs
+// (pass 1b) and fold into the run's cached ref index so a LATER batch's
+// bytes find them (pass 2 reads that index).
 func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunID string,
-	staged []stagedFile, parsed []parsedFile, results []model.Result) ([]mh.Attachment, error) {
+	staged []stagedFile, parsed []parsedFile, results []model.Result, containerRefs []containerRefJob) ([]mh.Attachment, error) {
 	// TEST SEAM (fix-b5-quick B5-04, mirrors commitBatchFault): injects an
 	// error before the pass runs so the busy-retry wrap at the call site
 	// can be exercised end-to-end with an authentic *sqlite.Error — real
@@ -2953,6 +3033,10 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 		}
 	}
 	now := nowMillis()
+	// The containers' declarations reach the run's cached ref index first
+	// (design §7): pass 2 below reads that index for the bytes of a later
+	// batch, and a row the index already folded never folds again.
+	s.foldAttRefLinks(testRunID, containerRefs)
 	byBase := map[string]int{} // base name → staged index
 	for i := range staged {
 		byBase[path.Base(staged[i].input.Name)] = i
@@ -3002,9 +3086,37 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 		}
 	}
 
+	// Pass 1b — the containers' children (openspec add-allure2-container-
+	// ingest, design §7, §8): a fixture ref declared by a landed container
+	// on an ALREADY-LANDED result links like a result's own declared ref:
+	// same-batch bytes, else an earlier batch's registry bytes, else it
+	// stays declared for a later batch. The result id is KNOWN (the probe
+	// answered it inside the transaction), so the job rides the late-link
+	// liveness gate below, never the resolution map.
+	for _, job := range containerRefs {
+		base := path.Base(job.att.Source)
+		var content []byte
+		var hash, ref string
+		if i, ok := byBase[base]; ok {
+			content, hash, ref = staged[i].input.Content, staged[i].hash, staged[i].memberRef()
+		} else if c, h, rf, ok := s.attachmentFromRegistry(ctx, testRunID, job.att.Source); ok {
+			content, hash, ref = c, h, rf
+			if !storage.IsPackRef(ref) {
+				ref = ""
+			}
+		} else {
+			continue // may arrive in a later batch: the declared ref and the index carry it
+		}
+		jobs = append(jobs, attStage{content: content, hash: hash, ref: ref,
+			name: job.att.Name, mime: job.att.Type, resultID: job.resultID, resultFile: job.resultFile})
+		collected(job.resultFile, job.att.Source, job.att.Name, job.att.Type, content)
+	}
+
 	// Pass 2 — attachment files arriving AFTER their result: link by
 	// source name within the testRun scope (raw-only files with no parsed
-	// results). The reference index is the run's CACHED one, built lazily
+	// results; a container is skipped as a context file is — it is never
+	// attachment material and never triggers the run's ref index: openspec
+	// add-allure2-container-ingest, design §2). The reference index is the run's CACHED one, built lazily
 	// and INCREMENTALLY (only results landed since the last batch — the
 	// growth law); its links already know their result id. A replacement
 	// anywhere in this batch invalidates the run's cache first: replaced
@@ -3020,8 +3132,8 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 	for i := range staged {
 		st := &staged[i]
 		base := path.Base(st.input.Name)
-		if len(parsed[i].results) > 0 || parsed[i].err != nil || (st.version == 0 && !st.blobPlane) ||
-			IsAllure2Context(base) {
+		if len(parsed[i].results) > 0 || parsed[i].err != nil || parsed[i].container != nil ||
+			(st.version == 0 && !st.blobPlane) || IsAllure2Context(base) {
 			continue
 		}
 		// NOTE: a version-0 no-op over a BLOB-KEYED registry row (the
