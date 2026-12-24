@@ -141,10 +141,22 @@ jobs:
         with:
           version: v2.15.0
       - name: Install just (dispatcher entry)
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       # sqlc, the pinned generator of internal/db/queries: `_ci-checks`
       # runs its _sqlc-check leg (sqlc diff on the committed tree; openspec
       # fix-sqlc-generate). Sha256-pinned release tarball.
@@ -201,10 +213,22 @@ jobs:
         with:
           go-version: '1.27.5'
       - name: Install just (dispatcher entry)
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       # LPT shard of the 64 non-server, non-heavy packages (max shard
       # 17.14m no-cover on 20 cores x 2.5 = ~43m upper bound -> 60m step).
       - name: Run Go sweep shard at -race + coverage
@@ -265,10 +289,22 @@ jobs:
         with:
           go-version: '1.27.5'
       - name: Install just (dispatcher entry)
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       # internal/db's TestSqlcGeneratedIsCurrent requires pinned sqlc when CI is set.
       - name: Install sqlc (pinned; required by internal/db sqlc pin test)
         if: matrix.pkg == 'internal/db'
@@ -351,10 +387,22 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - name: Install just (dispatcher entry)
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       # Embed web/dist + web/distembed_gen.go before compiling internal/server
       # (~2.5-3.5m on a 2-vCPU runner; warms Go cache for the shard too).
       - name: Build embedded web bundle (gen-web-buildinfo + web build + gen-embed)
@@ -429,10 +477,22 @@ jobs:
         with:
           go-version: '1.27.5'
       - name: Install just (dispatcher entry)
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.28.2
@@ -615,10 +675,22 @@ jobs:
           go-version: '1.27.5'
       - name: Install just (dispatcher entry)
         if: github.event_name == 'pull_request' && needs.plan.outputs.run == 'true'
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       - name: Download coverage shards (Tier 2)
         if: github.event_name == 'pull_request' && needs.plan.outputs.run == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -669,10 +741,22 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - name: Install just (dispatcher entry)
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       - name: web install (frozen lockfile)
         run: just web install
       - name: web gates (type-check, vitest, eslint)
@@ -703,10 +787,22 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - name: Install just (dispatcher entry)
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       # Install BEFORE the browser: playwright resolves from
       # web/node_modules and the harness needs its deps on a fresh
       # runner (same order as the web job above).
