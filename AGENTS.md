@@ -137,8 +137,10 @@ run at once and every finished one is archived each beat.
 
 ## Hard rules
 
-1. **Vocabulary**: `testrun`/`testcase` everywhere; "launch" does not
-   exist (gate: grep = 0).
+1. **Vocabulary**: `testrun`/`testcase` in
+   code, identifiers, URLs and the specs; UI copy follows the
+   design-system law (the two words in sentence case);
+   "launch" does not exist (gate: grep = 0).
 2. **THE PIPELINE LAW**: "Spec, review, apply, check, commit, review,
    check, commit" — every change, no exceptions: the spec exists and
    is reviewed (opus) BEFORE implementation; a fresh-context code
