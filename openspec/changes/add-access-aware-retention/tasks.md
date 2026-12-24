@@ -1,0 +1,139 @@
+# Tasks: add-access-aware-retention
+
+The implementer's map (A4: the spec states the behaviour and names the
+pins and the mutants, design §7; the mechanics are yours). Work in your
+clone on the lane's branch; logs under the lane's logs dir; never commit
+(the master lands by pathspec); `dev lint` ONCE, at the end; the focused
+cells through the devtool (`dev test <Focus> <pkg>` under the compile
+slot); never a raw `go test`; never a full suite (the whole-package runs
+are the master's quiet-window job). Every mutant is a byte-recorded
+edit, run, logged red, restored byte for byte.
+
+The zone: internal/ops (gc.go, gc_packs.go, retention.go, jobs.go, a new
+access recorder), internal/server (the stamping handlers, the boot and
+close wiring), internal/config (the key), internal/db (00069), the wire
+and web one-liners, the docs sentence. No file outside the zone map.
+
+## 1. The migration (design §5)
+
+- [ ] 1.1 `internal/db/migrations/00069_access_stamps.sql`: one portable
+  file (SQLite AND Postgres), three `ADD COLUMN last_accessed_at BIGINT
+  NOT NULL DEFAULT 0` (testruns, blobs, raw_packs), Down dropping them
+  in reverse. No data rewritten; no index in the letter. Evidence: the
+  up/down cycle cell on both engines (design §7.18), the default-0 pin.
+- [ ] 1.2 The sqlc regeneration if the query surface touches the new
+  columns (`dev sqlc`), keeping the raw-portable-SQL law (no ORM).
+
+## 2. The recorder (design §2)
+
+- [ ] 2.1 The access recorder: the touched set (key = table + id; value
+  = the newest read, unix seconds; the newest wins — a coalesce), the
+  60 s cadence loop, the merge flush
+  (`last_accessed_at = MAX(last_accessed_at, ?)`, one transaction), the
+  65536-entry cap dropping the oldest-stamped entry, the WARN-and-retry
+  on a failed flush, the bounded close flush (at most 2 s). No write per
+  read: the recording call is an in-memory operation only.
+  Evidence: design §7.9 (the counting double), §7.10 (never regresses),
+  §7.11 (the overflow), §7.12 (close flushes).
+- [ ] 2.2 Wire it at the server's boot (one recorder per process) and
+  close (the fifth writing plane, `accessFlushWait`; the cadence loop a
+  plane on the server's own lifecycle, ended by `Close`).
+  Evidence: the server-ops delta's cell.
+
+## 3. The stamping call sites (design §2.2: a closed list; anything
+not in it never stamps)
+
+- [ ] 3.1 The run-scoped GET family stamps the run where the handler
+  resolves it: `handleTestRunDetail`, `handleTestRunResults`,
+  `handleResultsTree`, `handleTestRunFailureGroups`,
+  `handleReportStatus`, `handleTestRunCompare` (both runs),
+  `handleRunArtifactList`, and the report viewer family
+  (`handleReportViewer`, `handleResultViewer`, the bare attachment
+  shell's data route, `serveAttachment`'s entries). The stamp lands
+  BEFORE any cache branch: a memoized snapshot, an ETag 304 and the
+  finished-run cache all stamp; a 404 or a refusal stamps nothing; a
+  listing stamps nothing. Evidence: design §7.13, §7.14, §7.19.
+- [ ] 3.2 The byte planes stamp the objects they serve beside the run:
+  `serveAttachmentRow` and `handleRunArtifactBody` — the blob row by
+  (org, hash) for a blob-keyed ref, the pack row by the ref's key for a
+  packed member (the ref read off the row the handler already resolved).
+  Evidence: design §7.7 (the propagation cell), §7.8.
+- [ ] 3.3 Pin the exclusions: the sweep's probes, the rebuild, the jobs,
+  the health checks, the export/import planes and the computed path
+  (the synthesis's reads) never stamp. Evidence: design §7.15 (the
+  mutant: a maintenance read stamping reds).
+
+## 4. The grace (design §3)
+
+- [ ] 4.1 `Ladder.AccessGraceDays` (json `access_grace_days`), default
+  14 (`DefaultLadder`), 0 legal; `Ladder.Validate` gains the
+  non-negative check only (no monotonic nesting);
+  `Ladder.ShortenOnly` gains the key (a project may shorten or disable,
+  never lengthen; violations clamp with the loud warning).
+- [ ] 4.2 The resolution: retention.yaml's `access_grace_days`
+  (non-negative validation at load, the file named), the env
+  `TESTORAMA_RETENTION_ACCESS_GRACE_DAYS` (0 legal; negative or
+  non-integer refused loudly), the per-project
+  `projects/<id>.yaml` retention override. Evidence: the config delta's
+  cell; design §7.3.
+- [ ] 4.3 The TTL branches: `purgeAttachments`, `purgeRaw` (the raw
+  tombstone AND the file-object delete), `purgeResultRows`,
+  `purgeTestRunRows` gain "the run's effective access is older than the
+  grace" — the effective access = MAX(the run's stamp, the blob rows its
+  live refs name, its pack rows), resolved once per sweep over the
+  candidate set (the shape is yours). `ttlRunWhere` and `guardSweep`
+  stay exact mirrors (the confirm token binds the access-aware set).
+  Evidence: design §7.1, §7.2, §7.5; the projection mirror.
+- [ ] 4.4 The object sweeps: `sweepPacks`' unheld-pack delete gains the
+  pack's own stamp past the run's project grace; `sweepBlobs`'
+  unreferenced-blob delete gains the blob's own stamp past the org
+  grace. The orphan tiers unchanged. Evidence: design §7.6, §7.16.
+- [ ] 4.5 The quota walk and the delete-intent lane untouched: no
+  access read in either. Evidence: design §7.17 (the mutant: the quota
+  consulting the stamp reds).
+
+## 5. The dry run and the summary (design §4)
+
+- [ ] 5.1 `GCSummary` gains `access_grace_days` and the held-back keys
+  (`access_held_attachments`/`_attachment_bytes`,
+  `access_held_raw_results`/`_raw_bytes`, `access_held_results`/
+  `_result_bytes`, `access_held_testruns`/`_testrun_bytes`,
+  `access_held_packs`/`_pack_bytes`, `access_held_blobs`/
+  `_blob_bytes`), the bytes per design R10 (the DB's own figures; the
+  distinct join within a tier) and R11 (the per-tier overlap). The dry
+  run reports all without writing (the same code path). The keys ride
+  the job.finished payload unchanged in shape. Evidence: design §7.16.
+- [ ] 5.2 The sweep's log line for a held run names the run's effective
+  access time (the operator's why).
+
+## 6. The wire and the web (design §4)
+
+- [ ] 6.1 The usage envelope: `ops.Ladder`'s new field serializes
+  snake_case (the wire contract law); api/openapi-v1.json's usage schema
+  gains `access_grace_days`; the TUI's usage struct gains the field.
+- [ ] 6.2 web/src/api/usage.ts: `UsageRetention` gains
+  `access_grace_days: number`; web/src/views/StorageView.vue: the
+  `ladderKeys` list gains the one line ("access grace"; 0 renders as the
+  off value). NO other web surface. Name the web surfaces in the
+  handoff for the landing's law gates (token lint, the LAW specs). The
+  UI review's evidence pair: the storage page before and after (A18: one
+  line moves).
+
+## 7. The docs (design §2.3)
+
+- [ ] 7.1 docs-site's self-hosting storage page: the access grace (what
+  it holds, the default, 0 off) and the ONE-sentence cache warning (no
+  shared cache or CDN in front that strips `private` or holds a data
+  file longer than the access grace). Docs ship with the change.
+
+## 8. The gates (the lane's own; the heavy ones are the master's)
+
+- [ ] 8.1 The focused cells of design §7 (internal/ops, internal/server,
+  internal/db) through the devtool, each mutant logged red and restored.
+- [ ] 8.2 `openspec validate add-access-aware-retention --strict` green;
+  the assembler (`build-deltas.py --check --root <clone>`) rc 0, zero
+  lost words.
+- [ ] 8.3 `bash scripts/check-vocabulary.sh` clean (and the grep over
+  the change's own files: nothing outside the vocabulary); `dev typos`
+  at the recorded count.
+- [ ] 8.4 `dev lint` ONCE, at the very end.
