@@ -65,6 +65,7 @@ archived micros (the Dec 22 docs-citations micro nearest).
   clean before and after (`32-actionlint-{before,after}.log`); every
   workflow parses (P1-yaml).
   EVIDENCE: `30-apply-item1.log`: ci.yaml 8 blocks matched 8 download lines and wrapped; release.yml 5 and 5; a second run REFUSED both. `31-step-test.log`: 13 sites × 4 modes = 52 PASS, 0 FAIL, under `bash -e` with stubbed curl, sudo, sleep and tar; the loud line: `::error::just: all 3 download attempts failed (last exit 2): https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz`. `32-actionlint-before.log` and `32-actionlint-after.log`: rc 0 both (v1.7.12; no shellcheck on this box, so its shell read is syntax alone — the stub runs are the behaviour's proof). P1-yaml: every workflow parses.
+  LANDING (the master, Dec 24): the three returned sites wrapped by `apply-item1.py <root> docs.yml docs-screenshots.yml security.yml` (one site each): the marker at sixteen sites over five workflows; the three workflows parse under `actionlint`; P1 sixteen.
 - [x] 3.2 Item 2, the arithmetic sentence on the storage page, by
   `apply-items234.py` (S1, asserted once; `40-apply-items234.log`).
   EVIDENCE: `40-apply-items234.log` [S1], asserted once; `git diff --numstat`: +5/−1 on the storage page.

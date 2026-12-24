@@ -31,8 +31,12 @@ every count below by the brief's own commands, the logs under the
 lane's logs dir):
 
 - The `just` download step (`run: >-` folding `curl -fsSL <url> | sudo
-  tar xz -C /usr/local/bin just`, no `shell:`, so the runner's default
-  `bash -e` without `pipefail`) stands at SIXTEEN sites in FIVE
+  tar xz -C /usr/local/bin just`; no step sets `shell:`, so seven of
+  the thirteen run under the runner's default `bash -e` without
+  `pipefail`, and six — `go-sweep`, `go-heavy`, `go-server` of each
+  workflow — under their job's `defaults: run: shell: bash`, which is
+  `bash --noprofile --norc -eo pipefail`) stands at SIXTEEN sites in
+  FIVE
   workflows: `ci.yaml` eight, `release.yml` five, `docs.yml`,
   `docs-screenshots.yml` and `security.yml` one each. The brief names
   the first two (thirteen). The observed "exit 2" was `tar`'s: a failed
@@ -95,6 +99,14 @@ script (`apply-item1.py`) that refuses a file whose download lines and
 bare blocks do not match one to one and refuses a second run.
 
 ### Returned: the same step in three more workflows (not in the brief's zone)
+
+**THE MASTER's RULING AT LANDING (Dec 24): the stronger landing (the
+review's Q1 (a)).** The three were wrapped at the landing by the lane's
+own `apply-item1.py` (`docs.yml`, `docs-screenshots.yml`, `security.yml`:
+one site each): the marker stands at SIXTEEN sites over FIVE workflows,
+the three workflows' YAML parses (`actionlint` clean), P1 sixteen,
+nothing returned. The lane's return below stands as the record of the
+lane.
 
 `docs.yml`, `docs-screenshots.yml` and `security.yml` carry the step
 once each, byte-identical to the thirteen. The brief's word is EVERY
@@ -174,14 +186,15 @@ the tree (seven) so the sentence cannot drift silently again.
 
 ## The zone
 
-Tracked, four files: `.github/workflows/ci.yaml` (eight sites),
-`.github/workflows/release.yml` (five),
+Tracked, seven files: `.github/workflows/ci.yaml` (eight sites),
+`.github/workflows/release.yml` (five), `.github/workflows/docs.yml`,
+`.github/workflows/docs-screenshots.yml`, `.github/workflows/security.yml`
+(one each: wrapped at the landing by the master's ruling),
 `docs-site/docs/developers/test-strategy.md` (sixty-two citations and
 the sites sentence), `docs-site/docs/self-hosting/database-storage.md`
 (one sentence). Untracked: this change folder (the proposal, the
 tasks, three deltas). Zero `web/src`, zero `web/tests`, zero Go, zero
-justfile, zero migrations, zero recipes; the three returned workflows
-untouched.
+justfile, zero migrations, zero recipes.
 
 ## The pins and the mutants (`pins.sh` under the lane's logs; red at the base, then green)
 

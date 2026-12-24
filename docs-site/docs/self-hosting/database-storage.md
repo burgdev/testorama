@@ -115,9 +115,9 @@ server bounds and waits instead:
   transaction opens (the writer is never parked on a slot). A gate that
   cannot spare them refuses the batch at the door: `429 storage-slow`
   with a `Retry-After` header, nothing written, the re-send safe (ingest
-  is idempotent). A batch reserves `min(5, max_inflight)` write slots,
+  is idempotent). A batch under the gate reserves `min(5, max_inflight)` write slots,
   so with the default `8` one batch is admitted at a time and a second
-  uploader's batch waits and is refused with a 429 the client honours;
+  uploader's batch waits and is refused with a `429` the client honours;
   raise `max_inflight` for a store that can take more. A refusal
   mid-batch carries the same code and a
   message saying whether the results were indexed. Slowness is never a

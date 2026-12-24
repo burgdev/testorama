@@ -12,15 +12,14 @@ is read with `pipefail`, so an attempt fails whenever `curl` fails,
 whatever `tar` makes of the stream. Nothing else of the step changes:
 the pinned version, the install path, the step's name and its condition
 stay as they were. The pin is a grep, since no gate in the tree parses
-the workflows beyond their YAML: the retry's marker, its loop and its
-loud-failure line are present at every download site, the counts equal
-(at the change, thirteen sites in the CI and release workflows); the
-YAML parses. A site without the retry reds the pin; so does a download
-step added to a workflow without it. The same step in three more
-workflows (`docs.yml`, `docs-screenshots.yml`, `security.yml`, one site
-each) is outside the micro's named zone: the micro returns it to the
-master as a finding, and the gap it names is closed by the master's
-next word, never by a worker's own call.
+the workflows beyond their YAML: the retry's block stands whole at every
+download site — its marker, its loop, its `pipefail`, its `sleep 5` and
+its loud-failure line — the counts equal (sixteen sites over five
+workflows at the change: the CI and release workflows' thirteen, the
+docs, docs-screenshots and security workflows' one each); the YAML
+parses, which the CI's own `actionlint` step reads. A site without the
+retry reds the pin; so does a download step added to a workflow without
+it.
 
 #### Scenario: A release asset is not served for a moment
 - **WHEN** the `just` tarball's download fails on the first or the
