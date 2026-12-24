@@ -173,10 +173,10 @@ func (h *readLogCapture) count(level slog.Level, text string) int {
 // captured.
 type readEnv struct {
 	*env
-	fs     *storage.FS
-	cz     *storage.Compressed
-	fail   *readFailureStore
-	logs   *readLogCapture
+	fs   *storage.FS
+	cz   *storage.Compressed
+	fail *readFailureStore
+	logs *readLogCapture
 }
 
 // newReadEnv boots the server on the wrapped compressed store; cfgFn tunes
@@ -608,7 +608,7 @@ func corruptAtTheOpen(t *testing.T, e *readEnv, ref string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw[9] |= 1 << 3 // the frame header's reserved bit
+	raw[9] |= 1 << 3                                       // the frame header's reserved bit
 	if err := os.WriteFile(path, raw, 0o600); err != nil { //nolint:gosec // G703: the test's own storage root (the env's temp objects dir) joined with the attachment's sharded path (fix-lint-gosec, R-LG-4)
 		t.Fatal(err)
 	}
