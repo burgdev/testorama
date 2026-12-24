@@ -60,6 +60,11 @@ func TestExportWritesStaticReport(t *testing.T) {
 	// closed dialog and its script, the script bare (a static folder carries
 	// no CSP header), right after the guard's and before the bundle's.
 	assertExportTraceNotice(t, string(idx))
+	// D8's export leg (openspec fix-embedded-report-download-window, P24d):
+	// the attachment fetch guard rides into the export with the shell — its
+	// script, bare (no CSP header on a static folder), right after the
+	// notice's and before the bundle's; the shell's seven script tags.
+	assertExportAttachmentFetchGuard(t, string(idx))
 	// the vendored shell's entrypoints resolve through the manifest: main.js
 	// is required, main.css optional (the 3.34.1 manifest carries none — its
 	// CSS is injected at run time), brand.css is ours.
@@ -248,6 +253,63 @@ func assertExportTraceNotice(t *testing.T, page string) {
 	}
 	if strings.Count(page, " nonce=") != 0 {
 		t.Errorf("index.html: the export carries %d nonce attributes, want none", strings.Count(page, " nonce="))
+	}
+}
+
+// assertExportAttachmentFetchGuard is D8's export leg (openspec
+// fix-embedded-report-download-window, P24d): the export's index.html
+// carries the attachment fetch guard — the inline script whose body carries
+// the marker tor-attachment-fetch-guard — exactly once, WITHOUT a nonce
+// attribute, right after the trace notice's script and before the bundle's
+// <script src>; the document carries seven script tags (six inline: options,
+// base-href, the open guard, the trace notice, the attachment fetch guard,
+// data-ready — and the vendored bundle). Mutants MF1 (the script dropped)
+// and MF7 (it placed after the bundle) red here; the nonce'd leg is the
+// server's.
+func assertExportAttachmentFetchGuard(t *testing.T, page string) {
+	t.Helper()
+	re := regexp.MustCompile(`(?s)<script([^>]*)>(.*?)</script>`)
+	ms := re.FindAllStringSubmatchIndex(page, -1)
+	if len(ms) != strings.Count(page, "<script") {
+		t.Fatalf("index.html: script elements read = %d, <script tags = %d", len(ms), strings.Count(page, "<script"))
+	}
+	if len(ms) != 7 {
+		t.Errorf("index.html: script tags = %d, want 7 (6 inline + the vendored bundle; the attachment fetch guard dropped reds here — MF1)", len(ms))
+	}
+	notice, fetchGuard, bundle := -1, -1, -1
+	for i, m := range ms {
+		body := page[m[4]:m[5]]
+		if strings.Contains(body, "tor-trace-notice") {
+			notice = i
+		}
+		if strings.Contains(body, "tor-attachment-fetch-guard") {
+			if fetchGuard >= 0 {
+				t.Fatal("index.html: the attachment fetch guard's script appears twice")
+			}
+			fetchGuard = i
+		}
+		if strings.Contains(page[m[2]:m[3]], "src=") {
+			bundle = i
+		}
+	}
+	if notice < 0 {
+		t.Fatal("index.html: the export carries no trace notice script (D7)")
+	}
+	if fetchGuard < 0 {
+		t.Fatal("index.html: the export carries no attachment fetch guard script (D8, REQUIRED PRESENT — MF1)")
+	}
+	if bundle < 0 {
+		t.Fatal("index.html: the export carries no bundle <script src>")
+	}
+	if fetchGuard != notice+1 {
+		t.Errorf("index.html: the attachment fetch guard's script (script #%d) is not right after the trace notice's (script #%d)", fetchGuard, notice)
+	}
+	if fetchGuard > bundle {
+		t.Errorf("index.html: the attachment fetch guard's script (script #%d) follows the bundle (script #%d)", fetchGuard, bundle)
+	}
+	attrs := strings.TrimSpace(page[ms[fetchGuard][2]:ms[fetchGuard][3]])
+	if strings.Contains(attrs, "nonce=") {
+		t.Errorf("index.html: the export is served without our CSP header, yet the attachment fetch guard carries a nonce: <script %s>", attrs)
 	}
 }
 

@@ -324,9 +324,12 @@ func TestShellNoticeTokensSync(t *testing.T) {
 // class. The markup names the instance, the hosted viewer, the download and
 // show-trace, and a case-insensitive search for popup, retry, blocked, allow
 // and trace.playwright.dev finds nothing in it: the viewer's advice is never
-// written there (M12 the advice as the text, M21 "Allow popups"). Both copies
-// are read — the standing one and the no-download one — as design §2 records
-// them.
+// written there (M12 the advice as the text, M21 "Allow popups"). Every copy
+// is read — the standing one and the no-download one as add-trace-blocked-
+// notice's design §2 records them, and the refused and the failed one as
+// fix-embedded-report-download-window's design §4 records them (P24c: the
+// four new strings verbatim, the standing four unchanged; MF3 a refused copy
+// edited, MF10 a failed string dropped).
 func TestShellTraceNoticeWording(t *testing.T) {
 	t.Parallel()
 	page := string(reports.ShellHTML(reports.ShellOptions{ReportName: "wording", ReportUUID: "run-1"}))
@@ -351,9 +354,16 @@ func TestShellTraceNoticeWording(t *testing.T) {
 		`>Close</button>`,
 		`This trace is no longer on the instance`,
 		`The attachment was pruned from this instance by retention, so there is no file to download or open.`,
+		// fix-embedded-report-download-window, design §4: the notice's refused
+		// state (an error answer on the mount's attachment path) and its failed
+		// variant — the copy verbatim, static text the Go wording law reads
+		`This attachment is not available right now`,
+		`The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again; if the file was removed, the report shows it as not found after a reload (the browser keeps a finished test run's data for five minutes). To get it back, upload it again, or ask the test run's owner to.`,
+		`This attachment could not be loaded`,
+		`Nothing was saved. Try again; if it still fails, ask the test run's owner to.`,
 	} {
 		if !strings.Contains(markup, want) {
-			t.Errorf("the trace notice's <dialog> markup lacks the copy %q (design §2, verbatim)", want)
+			t.Errorf("the trace notice's <dialog> markup lacks the copy %q (verbatim, as the designs record it)", want)
 		}
 	}
 }

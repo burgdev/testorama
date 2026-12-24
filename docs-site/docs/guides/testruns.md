@@ -100,6 +100,12 @@ never yanked away.
   same download); open the downloaded file locally with
   `npx playwright show-trace trace.zip`. A trace attachment pruned by
   retention gets the notice's own wording: there is no file to download.
+  The same notice answers a download the storage cannot serve: an
+  attachment's file that was removed while the report still lists it, or
+  a storage that did not answer, saves no file (the viewer's own download
+  would save the error's body as the file) and shows the notice — *This
+  attachment is not available right now* — with the way out: reload the
+  page, upload the attachment again, or ask the test run's owner to.
 - Runs imported from a published report can carry a **report
   snapshot**: the run's report URL then serves the original report
   as-is (a zip download), never re-hosted HTML.

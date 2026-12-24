@@ -3,10 +3,14 @@
  * pins P10, P11 and P2; and, since its hardening fix-popup-guard-hardening,
  * P7, P8, P9 and P12 in the cell `guard-reads-what-the-call-names`; and, since
  * add-trace-blocked-notice, P13 to P18 in the cells `trace-blocked-notice`,
- * `trace-blocked-notice-missed` and `trace-blocked-notice-house-laws`; and,
- * since fix-trace-missed-journey-under-trust, the missed fixture's lazy
+ * `trace-blocked-notice-missed` and `trace-blocked-notice-house-laws`; and, since
+ * fix-trace-missed-journey-under-trust, the missed fixture's lazy
  * truth and its two lawful flags in `trace-blocked-notice-missed` and
- * `trace-blocked-notice-sweep`): the
+ * `trace-blocked-notice-sweep`; and, since fix-embedded-report-download-window,
+ * P20 to P26 — the shell's attachment fetch guard (D8) and the notice's refused
+ * state inside the lazy law's window — in the cells
+ * `attachment-download-refused`, `attachment-refused-in-modal` and
+ * `attachment-guard-scope`): the
  * shell's own open guard and the trace notice beside it, read by BEHAVIOUR on
  * the standalone mount against the file's own journey-trace fixtures (made
  * here, idempotent by ref, in a dedicated project).
@@ -153,6 +157,24 @@
  *                    tombstone stands, the cell re-asserts it and its
  *                    fresh-world legs (the make, the listing before the
  *                    door) are named in its log as skipped.
+ *   journey-trace#4  THE WINDOW FIXTURE (openspec fix-embedded-report-download-window;
+ *                    the lazy law's window, fix-storage-trust-registered-blobs):
+ *                    ONE failed result (`trace/window`) carrying TWO attachments —
+ *                    the trace-typed zip and a text file (`console.log`) — whose
+ *                    bytes are this fixture's ALONE (the store is content-addressed
+ *                    per org: a byte-identical attachment would be another
+ *                    fixture's blob, and a prune or a repair of one would be the
+ *                    other's), each at or above the pack ceiling. Both blobs are
+ *                    removed behind the ledger's back and both rows stand UNFLAGGED:
+ *                    inside the window a reader's press on EITHER row's download
+ *                    would, on the base, save the 404 envelope's bytes as the
+ *                    attachment's file, silently (the vendored download reads no
+ *                    status) — the harm the shell's attachment fetch guard (D8)
+ *                    cures: the refusal is a rejected fetch the shell consumes, and
+ *                    the trace notice shows its REFUSED copy. The sibling staging
+ *                    helper (`stageRemovedWindowFixture`) is the missed fixture's
+ *                    over two attachments; #2 and its helper are untouched (its
+ *                    shape check on a kept world would red the standing cells).
  *
  * THE MISSED FIXTURE's trace is ABOVE THE PACK CEILING on purpose (the
  * landing read's fix round): under the default world (64 KiB,
@@ -224,6 +246,37 @@
  *   M31 the run's tombstones dropped from the memo's stamp
  *      (`reports.store.attStamp`) → the memo serves the listing read
  *      BEFORE the door: present, the cached snapshot's word.
+ *
+ * THE MUTANTS of fix-embedded-report-download-window (the change's design §7;
+ *  the shell-side MF1, MF7, MF9 and MF3 by the Go pins of internal/reports, the
+ *  server and the export, and by the three window cells below), each red by its
+ *  named leg:
+ *   MF1 the guard's script dropped from the shell → `attachment-download-refused`:
+ *      the file is saved (`<hash>.log`, the envelope's bytes, recorded in the
+ *      log); the Go pins (P24a, P24b, the counts);
+ *   MF2 the scope narrowed to the trace's road (keyed on `.zip`, or raised only
+ *      when the notice armed the download) → `attachment-download-refused`'s text
+ *      road: the file is saved;
+ *   MF3 the refused copy edited, or the standing or missed copy shown for a
+ *      refusal → `attachment-download-refused`'s wording legs; the Go wording pin;
+ *   MF4 the guard resolves a marked response instead of rejecting → the file is
+ *      saved (or, with an erroring body, a PAGEERROR line: P25);
+ *   MF5 the shell's consumption removed (no `preventDefault` on the mark) → the
+ *      guard's list carries a PAGEERROR line in the first and the second cell;
+ *   MF6 the refused show hides or closes the vendored attachment modal →
+ *      `attachment-refused-in-modal`: the overlay styled or gone;
+ *   MF7 the guard placed after the bundle → the Go pins (a browser may stay
+ *      green: the bundle reads `globalThis.fetch` at call time);
+ *   MF8 the reader's not-found flag removed (`blobstore.Reader`) → the API still
+ *      lists the attachment present after the read (the reviewers', by mutation;
+ *      the landed unit pins hold it);
+ *   MF9 the event's name drifting between the two scripts → the Go coupling leg;
+ *      `attachment-download-refused`: no notice;
+ *   MF10 the failed copy never shown (every refusal in the refused copy) →
+ *      `attachment-download-refused`'s routed leg;
+ *   MF11 the scope keyed on the `?attachment` query, or on a substring of the
+ *      pathname → `attachment-guard-scope`: the query-less URL passes, the
+ *      longer path is refused.
  */
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -281,6 +334,22 @@ const MISSED_TRACE_PADDING_BYTES = 72 * 1024
 const TRACE_ZIP = storedZip({ 'trace.trace': '{"trace":"journey-trace-stub"}\n', 'trace.network': '[]\n' })
 const MISSED_TRACE_ZIP = storedZip({ 'trace.trace': '{"trace":"journey-trace-missed-stub"}\n', 'trace.network': '[]\n', 'padding.bin': 'x'.repeat(MISSED_TRACE_PADDING_BYTES) })
 const PACKED_TRACE_ZIP = storedZip({ 'trace.trace': '{"trace":"journey-trace-packed-stub"}\n', 'trace.network': '[]\n' })
+/** THE WINDOW FIXTURE (openspec fix-embedded-report-download-window, the design's
+ *  §7; the lazy law's window, fix-storage-trust-registered-blobs): its own ref and
+ *  result, in the file's project; its TWO attachments — the trace-typed zip and a
+ *  text file (`console.log`) — carry bytes of THIS fixture's alone (the store is
+ *  content-addressed per org: a byte-identical attachment would be another
+ *  fixture's blob, and a prune or a repair of one would be the other's), each at
+ *  or above the pack ceiling (a standalone blob object, the file a prune can
+ *  move; the staging pins both sizes against the knob as the missed fixture's
+ *  does) */
+const WINDOW_REF = 'journey-trace#4'
+const WINDOW_RESULT_NAME = 'trace/window'
+const WINDOW_PADDING_BYTES = 72 * 1024
+const WINDOW_TRACE_ZIP = storedZip({ 'trace.trace': '{"trace":"journey-trace-window-stub"}\n', 'trace.network': '[]\n', 'padding.bin': 'y'.repeat(WINDOW_PADDING_BYTES) })
+const WINDOW_CONSOLE_LOG = `a console log of the window fixture, nothing else\n${'w'.repeat(WINDOW_PADDING_BYTES)}`
+const WINDOW_TRACE_ATTACHMENT = { name: 'trace.zip', source: 'trace.zip', type: 'application/vnd.allure.playwright-trace' }
+const WINDOW_TEXT_ATTACHMENT = { name: 'console.log', source: 'console.log', type: 'text/plain' }
 /** the pack's magic (design §3: `TPK1\r\n`, the version riding the digit)
  *  — the first bytes of the pack object the packed staging reads back */
 const PACK_MAGIC = Buffer.from('TPK1\r\n', 'ascii')
@@ -314,6 +383,30 @@ const TEXT =
 const CMD = 'npx playwright show-trace <file>'
 const MISSED_TITLE = 'This trace is no longer on the instance'
 const MISSED_TEXT = 'The attachment was pruned from this instance by retention, so there is no file to download or open.'
+/** the notice's REFUSED copy (openspec fix-embedded-report-download-window, design
+ *  §4), as the shell writes it: the storage's not-found answer (a file removed, or
+ *  a storage that did not answer: the one envelope cannot tell them apart) and the
+ *  failed one for any other answer that is not ok */
+const REFUSED_TITLE = 'This attachment is not available right now'
+const REFUSED_TEXT =
+  "The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again; if the file was removed, the report shows it as not found after a reload (the browser keeps a finished test run's data for five minutes). To get it back, upload it again, or ask the test run's owner to."
+const FAILED_TITLE = 'This attachment could not be loaded'
+const FAILED_TEXT = "Nothing was saved. Try again; if it still fails, ask the test run's owner to."
+/** the vendored attachment modal's own failed-preview state (its preview loader's
+ *  catch: "Failed to load attachment", naming no cause and no way out — it stays
+ *  beneath the notice and after Close) */
+const VENDORED_FAILED_PREVIEW = 'Failed to load attachment'
+/** the file name's extension: the vendored viewer appends it to an attachment's
+ *  URL (`data/attachments/<id><ext>?attachment`) and to the file it saves
+ *  (`<id><ext>`); the fixture's names carry theirs (`trace.zip`, `console.log`) */
+const extOf = (name: string): string => name.slice(name.lastIndexOf('.'))
+/** the settle a press waits for a `download` event: the base's vendored download
+ *  saves the error's body well inside it; the cure saves nothing, and the wait
+ *  ends without one */
+const DOWNLOAD_SETTLE_MS = 3_000
+/** the mark of the modal's own download button (the row's action carries
+ *  ACTION_MARK; the focus reads tell the two apart) */
+const MODAL_DOWNLOAD_MARK = 'data-tor-probe-modal-download'
 /** the vendored package's own test ids — the notice's hooks and the legs' */
 const VENDORED_BLOCKED = 'pw-trace-popup-blocked'
 const VENDORED_OVERLAY = 'attachment-modal'
@@ -2063,4 +2156,683 @@ test("trace-blocked-notice-house-laws: opened from the keyboard the focused cont
     await context.close()
   }
   clean('the Awesome mount: the notice under the house laws')
+})
+
+/** the window fixture's two attachments, as the API's listing carries them (the
+ *  hash and the viewer URL: public doors both; the `missed` flag: the ledger's) */
+interface WindowAttachments {
+  trace: ListedAttachment
+  text: ListedAttachment
+}
+
+async function windowAttachments(page: Page, run: string): Promise<WindowAttachments> {
+  const atts = await resultAttachments(page, run, WINDOW_RESULT_NAME)
+  const trace = atts.find((a) => a.name === WINDOW_TRACE_ATTACHMENT.name)
+  const text = atts.find((a) => a.name === WINDOW_TEXT_ATTACHMENT.name)
+  expect(trace && text, `${WINDOW_REF}: the API lists the trace and the text attachments`).toBeTruthy()
+  return { trace: trace!, text: text! }
+}
+
+/** PRUNE, the missed fixture's `pruneTraceBlob` over either of the window
+ *  fixture's blobs (that helper stays as it is: the standing cells' staging is
+ *  the landed law's pin): the blob's file out of the journey store behind the
+ *  ledger's back — moved away under .journey/moved-blobs/ (the rename replaces
+ *  an earlier copy), read back: the store holds the file once before and none
+ *  after (MF- prune skipped reds at that read) */
+function pruneStoredBlob(hash: string, ref: string): void {
+  const stored = storedBlobPaths(hash)
+  expect(stored.length, `${ref}: the store holds the blob's file once (org_*/blobs/${hash.slice(0, 2)}/${hash}) — the fs store's layout this recipe reads`).toBe(1)
+  mkdirSync(MOVED_BLOBS, { recursive: true })
+  renameSync(stored[0]!, join(MOVED_BLOBS, hash))
+  expect(storedBlobPaths(hash), `${ref}: the prune, read back: the blob is gone from the store`).toEqual([])
+}
+
+/** STAGE the window fixture (openspec fix-embedded-report-download-window; the
+ *  missed fixture's staging over TWO attachments — a sibling helper,
+ *  `stageRemovedTraceFixture`'s steps and its laws, which stays as it is; a new
+ *  fixture, never #2 extended: its shape check on a kept world would red the
+ *  standing cells; idempotent by ref; ONE helper for the three window cells, so
+ *  each runs alone on a fresh and on a kept world): the state the cells need is
+ *  "BOTH blobs' files ABSENT from the journey store, BOTH the ledger's rows
+ *  UNFLAGGED” — two objects removed from storage behind the ledger's back —
+ *  reached through the PUBLIC DOORS, each step read back before the next:
+ *  1. MAKE, once by ref (a fresh world): the run, ONE failed result (`trace/window`)
+ *     carrying the trace-typed zip of WINDOW_TRACE_ZIP and the text file of
+ *     WINDOW_CONSOLE_LOG, every file `stored`, the explicit finish; then THE
+ *     PRUNE OF BOTH AT ONCE, BEFORE THE LISTING'S FIRST READ (the report
+ *     snapshot is built at its first read and memoized: the pin's teeth against
+ *     an eager probe need the first build to find the store EMPTY). The make's
+ *     response names both hashes for that prune; the listing is the authority
+ *     and must agree.
+ *  2. THE LISTING: both hashes (and, on a kept world, both flags); on a reuse
+ *     both sizes are the fixture's bytes (a stale fixture is a red naming the
+ *     remedy).
+ *  3. REPAIR, per attachment the listing says missed (a kept world: an earlier
+ *     cell's read flagged it): that attachment's own bytes re-sent ALONE to the
+ *     fixture's run — the ingest's repair (the `ingest` letter "Lone re-send of
+ *     linked attachment bytes is a blob-plane noop": the file reports noop, the
+ *     blob written once, the flag cleared; a finished run accepts it) — read
+ *     back: the store holds the file again and the API lists it not missed.
+ *  4. PRUNE, per attachment the store still holds (a kept world).
+ *  5. THE STAGED STATE, read back for both: the store holds no file and the API
+ *     STILL lists each not missed — the lazy truth (`web-ui-reports` "Missing
+ *     attachments follow the registry").
+ *  Returns the run id; the cells read the hashes and the viewer URLs from the
+ *  listing. Every message names WINDOW_REF and the state it reads. */
+async function stageRemovedWindowFixture(page: Page): Promise<string> {
+  const ref = WINDOW_REF
+  // THE FIXTURE IS TWO STANDALONE BLOBS under the default world (openspec
+  // add-ingest-batch-packs): each attachment sits at or above the pack ceiling,
+  // so the ingest keeps it as its own blob object — the file this staging
+  // prunes. A later ceiling change reds HERE, naming the knob.
+  expect(WINDOW_TRACE_ZIP.byteLength, `${ref}: the window fixture's trace zip stands at or above the pack ceiling (${PACK_CEILING_BYTES} bytes: limits.pack_ceiling_kb's default, ${PACK_CEILING_KB} KiB) — below it the trace is a member of its batch's pack, with no standalone file to prune; the zip: ${WINDOW_TRACE_ZIP.byteLength} bytes; remedy: raise WINDOW_PADDING_BYTES past the new ceiling`).toBeGreaterThanOrEqual(PACK_CEILING_BYTES)
+  expect(Buffer.byteLength(WINDOW_CONSOLE_LOG), `${ref}: the window fixture's text file stands at or above the pack ceiling (${PACK_CEILING_BYTES} bytes) — below it the file is a member of its batch's pack, with no standalone file to prune; the file: ${Buffer.byteLength(WINDOW_CONSOLE_LOG)} bytes; remedy: raise WINDOW_PADDING_BYTES past the new ceiling`).toBeGreaterThanOrEqual(PACK_CEILING_BYTES)
+  const base = `/api/v1/projects/${PROJECT}/testruns`
+  /** the window fixture's two attachments as the staging walks them: the part
+   *  name of the multipart, the file, the buffer of its own bytes */
+  const members = [
+    { key: 'trace' as const, part: 'trace', file: WINDOW_TRACE_ATTACHMENT, buffer: WINDOW_TRACE_ZIP, size: WINDOW_TRACE_ZIP.byteLength },
+    { key: 'text' as const, part: 'console', file: WINDOW_TEXT_ATTACHMENT, buffer: Buffer.from(WINDOW_CONSOLE_LOG), size: Buffer.byteLength(WINDOW_CONSOLE_LOG) },
+  ]
+  /** the hashes the make's response named (a fresh world; '' on a kept one) */
+  const madeHashes: Record<'trace' | 'text', string> = { trace: '', text: '' }
+  if (!(await runIdByRef(page, ref))) {
+    const created = await page.request.post(base, { data: { external_ref: ref, title: 'Journey trace window' } })
+    expect(created.ok(), `${ref}: the fixture run creates in project ${PROJECT}`).toBe(true)
+    const createdBody = (await created.json()) as { data?: { id: string }; id?: string }
+    const made = createdBody.data?.id ?? createdBody.id
+    const uploaded = await page.request.post(`${base}/${made}/results`, {
+      multipart: {
+        result: { name: 'journey-trace-window-result.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(failedResult(WINDOW_RESULT_NAME, [WINDOW_TRACE_ATTACHMENT, WINDOW_TEXT_ATTACHMENT], Date.now()))) },
+        trace: { name: WINDOW_TRACE_ATTACHMENT.name, mimeType: WINDOW_TRACE_ATTACHMENT.type, buffer: WINDOW_TRACE_ZIP },
+        console: { name: WINDOW_TEXT_ATTACHMENT.name, mimeType: WINDOW_TEXT_ATTACHMENT.type, buffer: Buffer.from(WINDOW_CONSOLE_LOG) },
+      },
+    })
+    expect(uploaded.ok(), `${ref}: the result uploads`).toBe(true)
+    const body = (await uploaded.json()) as { files?: { filename: string; status: string; hash?: string }[] }
+    expect((body.files ?? []).map((f) => `${f.filename}: ${f.status}`), `${ref}: every uploaded file is stored`).toEqual(['journey-trace-window-result.json: stored', 'trace.zip: stored', 'console.log: stored'])
+    for (const m of members) {
+      madeHashes[m.key] = body.files?.find((f) => f.filename === m.file.name)?.hash ?? ''
+      expect(madeHashes[m.key], `${ref}: the make's response names the stored ${m.file.name}'s content hash`).not.toBe('')
+    }
+    const finished = await page.request.post(`${base}/${made}/finish`, { data: { finish_reason: 'explicit' } })
+    expect(finished.ok(), `${ref}: the run finishes`).toBe(true)
+    // THE PRUNE of both, before the listing's first read (the helper's doc, step 1)
+    for (const m of members) pruneStoredBlob(madeHashes[m.key], ref)
+  }
+  const id = await runIdByRef(page, ref)
+  expect(id, `${ref}: the fixture run resolves by its ref`).toBeTruthy()
+  const run = id!
+
+  // 2. THE LISTING: both hashes, the public door
+  const listed = await windowAttachments(page, run)
+  const hashes: Record<'trace' | 'text', string> = { trace: listed.trace.hash ?? '', text: listed.text.hash ?? '' }
+  for (const m of members) {
+    expect(hashes[m.key], `${ref}: the API's listing carries the ${m.file.name}'s content hash`).not.toBe('')
+    if (madeHashes[m.key]) expect(hashes[m.key], `${ref}: the listing's ${m.file.name} hash is the one the make's response named`).toBe(madeHashes[m.key])
+    // THE SHAPE, read back on a reuse: the padded bytes (a fixture of another shape
+    // is a red naming the remedy)
+    else expect((m.key === 'trace' ? listed.trace.size : listed.text.size), `${ref}: the fixture's ${m.file.name} is the padded file, at or above the pack ceiling (a fixture of another shape predates this staging: just journey-clean, then the journey recipe)`).toBe(m.size)
+  }
+
+  // 3. REPAIR, per attachment the listing says missed (a kept world an earlier
+  // cell's read left flagged): the lone re-send of that attachment's own bytes
+  const repaired: string[] = []
+  if (!madeHashes.trace) {
+    for (const m of members) {
+      const missed = (await windowAttachments(page, run))[m.key].missed
+      if (!missed) continue
+      repaired.push(m.file.name)
+      const resent = await page.request.post(`${base}/${run}/results`, {
+        multipart: { [m.part]: { name: m.file.name, mimeType: m.file.type, buffer: m.buffer } },
+      })
+      expect(resent.ok(), `${ref}: the finished run accepts the lone re-send of the ${m.file.name}'s own bytes`).toBe(true)
+      const body = (await resent.json()) as { files?: { filename: string; status: string }[] }
+      expect((body.files ?? []).map((f) => `${f.filename}: ${f.status}`), `${ref}: the lone re-send of the ${m.file.name} reports noop (the ingest's repair: no raw copy, no registry row, the blob written once, the flag cleared)`).toEqual([`${m.file.name}: noop`])
+      expect({ stored: storedBlobPaths(hashes[m.key]), missed: (await windowAttachments(page, run))[m.key].missed }, `${ref}: the ${m.file.name}'s repair, read back: the store holds its file again and the API lists it not missed`).toEqual({ stored: [expect.any(String)], missed: false })
+    }
+  }
+
+  // 4. PRUNE, per attachment the store still holds (a kept world)
+  const pruned: string[] = madeHashes.trace ? members.map((m) => m.file.name) : []
+  for (const m of members) {
+    if (storedBlobPaths(hashes[m.key]).length > 0) {
+      if (!pruned.includes(m.file.name)) pruned.push(m.file.name)
+      pruneStoredBlob(hashes[m.key], ref)
+    }
+  }
+
+  // 5. THE STAGED STATE: the lazy truth — both the ledger's rows stand unflagged
+  const after = await windowAttachments(page, run)
+  for (const m of members) {
+    const read = { stored: storedBlobPaths(hashes[m.key]), missed: (m.key === 'trace' ? after.trace : after.text).missed }
+    expect(read, `${ref}: the staged state of the ${m.file.name}, read back: the store holds no file for the hash and the API STILL lists it not missed (the lazy truth: the ledger's row is unflagged)`).toEqual({ stored: [], missed: false })
+  }
+  console.log(`${ref}: staged through the public doors (made: ${madeHashes.trace !== ''}; repaired: ${JSON.stringify(repaired)}; pruned: ${JSON.stringify(pruned)}); the staged state read back for both: the store holds no file, the API lists each not missed`)
+  return run
+}
+
+/** THE NOTICE's refused state READ WHOLE (P20, P22 and the failed leg of the
+ *  first cell): the same dialog in its refused state — a modal alertdialog
+ *  carrying `is-refused` (never `is-missed`), the variant's title and text shown
+ *  verbatim and every other copy hidden, the command and the primary hidden,
+ *  Close the one control and the one holding the focus, described by the text
+ *  alone (the missed state's precedent); ONE alert dialog in the role query,
+ *  named by its title. MF3 (a refused copy edited, or the standing or the
+ *  missed copy shown for a refusal) and MF10 (the failed copy never shown) red
+ *  on the copy legs; MF9 (the event's name drifted: no notice) on the first. */
+async function expectRefusedNotice(page: Page, variant: 'refused' | 'failed', where: string): Promise<void> {
+  const ours = notice(page)
+  const [title, text] = variant === 'refused' ? [REFUSED_TITLE, REFUSED_TEXT] : [FAILED_TITLE, FAILED_TEXT]
+  await expect(ours, `${where}: the notice is a modal alert dialog`).toHaveAttribute('role', 'alertdialog')
+  await expect(ours, `${where}: the notice is modal`).toHaveAttribute('aria-modal', 'true')
+  await expect(ours, `${where}: the refused state: the notice carries the refused class`).toHaveClass(/(?:^|\s)is-refused(?:\s|$)/)
+  await expect(ours, `${where}: the refused state is never the missed one`).not.toHaveClass(/is-missed/)
+  if (variant === 'failed') await expect(ours, `${where}: the failed variant carries its class`).toHaveClass(/is-refused-failed/)
+  else await expect(ours, `${where}: the storage's not-found is the refused copy, never the failed one (MF10)`).not.toHaveClass(/is-refused-failed/)
+  await expect(page.getByRole('alertdialog'), `${where}: ONE alert dialog`).toHaveCount(1)
+  await expect(page.getByRole('alertdialog', { name: title }), `${where}: named by the ${variant} title`).toBeVisible()
+  await expect(ours, `${where}: described by the text alone`).toHaveAttribute('aria-describedby', 'tor-trace-notice-text')
+  await expect(ours.locator(`[data-notice-copy="${variant}-title"]`), `${where}: the ${variant} title shows, verbatim`).toHaveText(title)
+  await expect(ours.locator(`[data-notice-copy="${variant}-title"]`)).toBeVisible()
+  await expect(ours.locator(`[data-notice-copy="${variant}-text"]`), `${where}: the ${variant} text shows, verbatim`).toHaveText(text)
+  await expect(ours.locator(`[data-notice-copy="${variant}-text"]`)).toBeVisible()
+  for (const copy of ['title', 'text', 'missed-title', 'missed-text', 'refused-title', 'refused-text', 'failed-title', 'failed-text']) {
+    if (copy === `${variant}-title` || copy === `${variant}-text`) continue
+    await expect(ours.locator(`[data-notice-copy="${copy}"]`), `${where}: the ${copy} copy is hidden (MF3: the standing or the missed copy shown for a refusal)`).toBeHidden()
+  }
+  await expect(ours.locator('code'), `${where}: the command is hidden`).toBeHidden()
+  await expect(ours.getByRole('button', { name: 'Download trace' }), `${where}: the primary is hidden`).toBeHidden()
+  await expect(ours.getByRole('button'), `${where}: Close is the one control`).toHaveText(['Close'])
+  const focus = await readFocus(page)
+  expect(focus.noticeButton, `${where}: Close alone holds the focus (read: ${JSON.stringify(focus)})`).toBe('close')
+}
+
+/** the accessibility tree's alert dialog through CDP (Chromium), the notice's:
+ *  ONE, named by its title, described by its text alone, its buttons the list
+ *  given (the page behind a modal dialog is inert) */
+async function expectTreeAlert(context: BrowserContext, page: Page, where: string, title: string, description: string, buttons: string[]): Promise<void> {
+  const cdp = await context.newCDPSession(page)
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree')
+  const alerts = nodes.filter((n) => !n.ignored && n.role?.value === 'alertdialog')
+  expect(alerts.length, `${where}: the accessibility tree carries ONE alert dialog`).toBe(1)
+  expect(alerts[0]?.name?.value, `${where}: named by the title`).toBe(title)
+  expect(alerts[0]?.description?.value, `${where}: described by the text alone`).toBe(description)
+  expect(alerts[0]?.properties?.some((p) => p.name === 'modal' && p.value.value === true), `${where}: modal in the tree`).toBe(true)
+  const read = alerts[0] ? nodes.filter((n) => !n.ignored && n.role?.value === 'button').map((n) => n.name?.value) : []
+  expect(read, `${where}: the tree's buttons (the notice's alone: the page behind is inert)`).toEqual(buttons)
+  await cdp.detach()
+}
+
+/** the `data-tor-probe-*` marks the focused element carries (the element a leg
+ *  marked before the press: the same element, read after the close) */
+const focusMarks = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const a = document.activeElement
+    return a ? Array.from(a.attributes).map((at) => at.name).filter((n) => n.startsWith('data-tor-probe-')).sort() : []
+  })
+
+/** the row's state as the vendored row tells it: its missed marker and its
+ *  download's disabled flag (what the notice's script reads) */
+const readRowState = async (row: Locator): Promise<{ missedMarker: number; downloadDisabled: boolean }> => ({
+  missedMarker: await row.getByTestId('test-result-attachment-missed').count(),
+  downloadDisabled: await row.getByTestId(ROW_DOWNLOAD).isDisabled(),
+})
+
+/** THE BEFORE-FLAG CLIPS of the window fixture's two rows (the standing
+ *  `clipRowBeforeTheFlag`'s shape, over both rows; the evidence pair's before
+ *  side, and the idle mount's shot on both sides): the report as a reader sees
+ *  it while the ledger still says present — the trace row and the text row,
+ *  their downloads ENABLED — shot in a context of the cell's own, never the
+ *  cell's page (the mount opens there only once, before the flag; a second
+ *  open would else carry the present data file past the flag), closed before
+ *  any flag, its cache discarded with it. The rows' state is READ and logged. */
+async function clipWindowRowsBeforeTheFlag(browser: Browser, baseURL: string | undefined, run: string): Promise<void> {
+  const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } })
+  try {
+    await stubHost(context)
+    const counter = offOriginCounter(context)
+    const page = await context.newPage()
+    const failures = collectFetchFailures(page)
+    await openAwesomeMount(page, run, baseURL, counter)
+    await openAwesomeResult(page, WINDOW_RESULT_NAME)
+    const traceRow = await attachmentRow(page, WINDOW_TRACE_ATTACHMENT.name)
+    const textRow = page.locator(`[data-testid="${ATTACHMENT_ROW}"]`, { hasText: WINDOW_TEXT_ATTACHMENT.name })
+    await textRow.scrollIntoViewIfNeeded()
+    const reads = [
+      { name: WINDOW_TRACE_ATTACHMENT.name, ...(await readRowState(traceRow)) },
+      { name: WINDOW_TEXT_ATTACHMENT.name, ...(await readRowState(textRow)) },
+    ]
+    console.log(`${WINDOW_REF}: the rows BEFORE the flag, read: ${JSON.stringify(reads)}`)
+    await clip(page, 'window-before-flag-page')
+    await clip(traceRow, 'window-before-flag-trace-row')
+    await clip(textRow, 'window-before-flag-text-row')
+    expect(failures, 'the before-flag context: zero failed fetches').toEqual([])
+    expect(counter.left, 'the before-flag context: nothing left the instance').toEqual([])
+  } finally {
+    await context.close()
+  }
+}
+
+/** THE HARM's ROAD (openspec fix-embedded-report-download-window — P20, P21,
+ *  P23 and P25; the design's §7, cell 1): inside the lazy law's window — an
+ *  attachment removed from the storage behind the ledger's back, still listed
+ *  present by the report's data — the row's own download saves NO file and
+ *  shows the trace notice in its REFUSED state; the read is the lawful flag;
+ *  the notice's own primary road reaches the refused copy too; any other answer
+ *  that is not ok shows the FAILED copy. THE MOUNT OPENS BEFORE ANY FLAG: the
+ *  page's rows stay as the present data listed them for the whole cell (the
+ *  viewer fetches a result's data once; a finished run's data files are served
+ *  `private, max-age=300`), which is the reader's window itself.
+ *  THE HARM'S RECORD: the press is read by a `download` listener; every file
+ *  the page saves is logged with its name and its bytes' sha256 beside the
+ *  envelope's BEFORE the first assertion — on the base (no guard) the vendored
+ *  download saves `<hash>.log` with the 404 envelope's bytes and the cell reds
+ *  at that assertion, the record in its log (MF1 the guard's script dropped;
+ *  MF2 the scope narrowed to the trace's road; MF4 a marked response resolved:
+ *  the file saved; MF9: no notice).
+ *  THE GUARD'S LIST IS READ BY NAME (the `journey-battery` letter): exactly the
+ *  designed lines — each refused read's status, method and URL, and the routed
+ *  500 — never `clean` (MF5: with the shell's consumption removed the list
+ *  carries a PAGEERROR line). */
+test("attachment-download-refused: an attachment removed behind the ledger (listed present inside the window): the row's download of the TEXT attachment saves no file and shows the notice in its refused state (named by the refused title, described by the text alone, the other copies, the command and the primary hidden, Close focused, one alert dialog, axe clean, no vendored modal), Close returns the focus to the same download button, the API lists it missed and the trace not; the notice's own primary road reaches the refused copy (the standing copy first, Download trace, no file, the refused notice again, Escape, the focus on the row's download, the trace missed); a routed 500 shows the failed copy; three guard lines by name, no PAGEERROR, nothing leaves the instance", async ({ page, context, browser, baseURL, fetchFailures }) => {
+  test.setTimeout(150_000)
+  await stubHost(context)
+  const counter = offOriginCounter(context)
+  // THE WITNESS FIRST (M4): the counter is proven live, then reset
+  await witnessCounterLive(context, counter)
+  expect(counter.left, 'the counter is reset before the cell reads the mount').toEqual([])
+
+  const run = await stageRemovedWindowFixture(page)
+  const listed = await windowAttachments(page, run)
+  const hashes = { trace: listed.trace.hash!, text: listed.text.hash! }
+  expect(listed.text.url, `${WINDOW_REF}: the listing hands out the viewer URL for the text hash (the mount's own data/attachments door)`).toBe(`/testruns/${run}/report/awesome/data/attachments/${hashes.text}`)
+  expect(listed.trace.url, `${WINDOW_REF}: the listing hands out the viewer URL for the trace hash`).toBe(`/testruns/${run}/report/awesome/data/attachments/${hashes.trace}`)
+
+  // (a) THE LAZY TRUTH, read for both before any flag
+  expect({ text: { stored: storedBlobPaths(hashes.text), missed: listed.text.missed }, trace: { stored: storedBlobPaths(hashes.trace), missed: listed.trace.missed } }, '(a) THE LAZY TRUTH: the store holds no file for either hash and the API lists both not missed (the ledger\'s rows stand unflagged)').toEqual({ text: { stored: [], missed: false }, trace: { stored: [], missed: false } })
+
+  // THE BEFORE-FLAG CLIPS (evidence; the idle mount, both rows; a context of their own, closed here)
+  await clipWindowRowsBeforeTheFlag(browser, baseURL, run)
+
+  /** the road's URL as the vendored viewer builds it (`<id><ext>?attachment`,
+   *  resolved against the mount's base) and the guard's list line for it */
+  const road = (key: 'trace' | 'text'): string => `/testruns/${run}/report/awesome/data/attachments/${hashes[key]}${extOf(key === 'trace' ? WINDOW_TRACE_ATTACHMENT.name : WINDOW_TEXT_ATTACHMENT.name)}?attachment`
+  const mountOrigin = new URL(baseURL!).origin
+  const line = (status: number, url: string): string => `${status} GET ${mountOrigin}${url}`
+
+  // THE MOUNT, opened BEFORE any flag: both rows present, both downloads enabled
+  await openAwesomeMount(page, run, baseURL, counter)
+  await openAwesomeResult(page, WINDOW_RESULT_NAME)
+  const traceRow = await attachmentRow(page, WINDOW_TRACE_ATTACHMENT.name)
+  const textRow = page.locator(`[data-testid="${ATTACHMENT_ROW}"]`, { hasText: WINDOW_TEXT_ATTACHMENT.name })
+  await textRow.scrollIntoViewIfNeeded()
+  for (const [name, row] of [[WINDOW_TRACE_ATTACHMENT.name, traceRow], [WINDOW_TEXT_ATTACHMENT.name, textRow]] as const) {
+    await expect(row.getByTestId('test-result-attachment-missed'), `${WINDOW_REF}: the ${name} row, inside the window, carries no missed marker (the ledger says present)`).toHaveCount(0)
+    await expect(row.getByTestId(ROW_DOWNLOAD), `${WINDOW_REF}: the ${name} row's download is enabled inside the window`).toBeEnabled()
+  }
+
+  /** every download the page starts, in order */
+  const downloads: string[] = []
+  page.on('download', (d) => downloads.push(d.suggestedFilename()))
+  /** ONE PRESS, ONE READ: the download event waited for a settle (the base's
+   *  vendored download saves the error's body well inside it; the cure saves
+   *  nothing and the wait ends without one), every saved file recorded — its
+   *  name, its bytes and their sha256 beside the envelope's — BEFORE the
+   *  assertion that reads the list */
+  const pressForDownload = async (where: string, press: () => Promise<void>): Promise<void> => {
+    const started = page.waitForEvent('download', { timeout: DOWNLOAD_SETTLE_MS }).catch(() => null)
+    await press()
+    const d = await started
+    if (!d) {
+      console.log(`${where}: no download event within ${DOWNLOAD_SETTLE_MS}ms`)
+      return
+    }
+    const p = await d.path()
+    const bytes = p ? readFileSync(p) : Buffer.alloc(0)
+    let envelopeSha256: string | null = null
+    if (listed.text.url) {
+      const r = await page.request.get(listed.text.url)
+      if (r.status() === 404) envelopeSha256 = sha256(await r.body())
+    }
+    const record = { name: d.suggestedFilename(), bytes: bytes.length, sha256: sha256(bytes), envelopeSha256, equalsEnvelope: envelopeSha256 === sha256(bytes) }
+    console.log(`${where}: THE HARM'S RECORD — a file was saved: ${JSON.stringify(record)}`)
+  }
+
+  // P20 — THE TEXT ROW'S DOWNLOAD, pressed inside the window
+  const textDownload = textRow.getByTestId(ROW_DOWNLOAD)
+  await textDownload.evaluate((el, mark) => el.setAttribute(mark, ''), ACTION_MARK)
+  await pressForDownload("P20: the text row's download pressed inside the window", () => textDownload.click())
+  expect(downloads, `P20: NO download — the vendored download saved no file (the base, without the guard: the 404 envelope's bytes saved as ${hashes.text}${extOf(WINDOW_TEXT_ATTACHMENT.name)}, the record above; MF1 the guard dropped, MF2 the scope narrowed to the trace's road, MF4 a marked response resolved)`).toEqual([])
+  await expect(notice(page), 'P20: the refused download shows the notice').toBeVisible({ timeout: 5_000 })
+  await page.waitForTimeout(350)
+  await expectRefusedNotice(page, 'refused', 'P20')
+  await expect(vendoredOverlay(page), 'P20: no vendored modal is in the mount').toHaveCount(0)
+  await expect(page.getByTestId(VENDORED_BLOCKED), 'P20: no vendored blocked dialog is in the mount').toHaveCount(0)
+  // THE ARRIVAL CLIPS (the notice in its refused state, 1440 light), before the tree's read
+  await clip(page, 'window-refused-page-1440-light')
+  await clip(notice(page), 'window-refused-notice-1440-light')
+  await expectTreeAlert(context, page, 'P20', REFUSED_TITLE, REFUSED_TEXT, ['Close'])
+  const axeNotice = await new AxeBuilder({ page }).include(`[data-testid="${NOTICE}"]`).analyze()
+  expect(axeNotice.violations.map((v) => `${v.id} x${v.nodes.length}`), 'P20: axe on the notice').toEqual([])
+  // P25 — THE GUARD'S LIST, by name: exactly the one 404 line of the refused read
+  expect(fetchFailures, 'P25: the guard\'s list carries exactly the one 404 line of the refused read (no PAGEERROR: the shell consumes its own rejection — MF5), never clean').toEqual([line(404, road('text'))])
+  // P23 — THE READ IS THE FLAG: the API lists the text attachment missed, the trace not
+  const flagged = await windowAttachments(page, run)
+  expect({ text: flagged.text.missed, trace: flagged.trace.missed }, 'P23: the API lists the text attachment missed after the read and the trace not (the refused read is the lawful flag: blobstore.Reader; MF8, the reviewers\': the flag removed, still present)').toEqual({ text: true, trace: false })
+  expect(await readRowState(textRow), 'P23: the open page\'s row is unchanged (the viewer fetches a result\'s data once: no missed marker, the download enabled)').toEqual({ missedMarker: 0, downloadDisabled: false })
+  // CLOSE: the focus back on the same download button
+  await notice(page).getByRole('button', { name: 'Close' }).click()
+  await expect(notice(page), 'P20: Close closes the notice').toBeHidden({ timeout: 3_000 })
+  await page.waitForTimeout(150)
+  const back = await readFocus(page)
+  expect(back.isAction && back.testid === ROW_DOWNLOAD, `P20: Close returns the focus to the same download button the refusal was pressed on (read: ${JSON.stringify(back)})`).toBe(true)
+
+  // P21 — THE NOTICE'S OWN PRIMARY ROAD: the trace row's action (the standing copy
+  // shown first: the trace is listed present), "Download trace" pressed, no file,
+  // the notice AGAIN in its refused state; Escape returns the focus to the row's
+  // download button the notice's script pressed for the reader
+  const traceDownload = traceRow.getByTestId(ROW_DOWNLOAD)
+  await traceDownload.evaluate((el, mark) => el.setAttribute(mark, ''), ACTION_MARK)
+  const trace = await actionByTooltip(page, traceRow, TOOLTIP_TRACE)
+  await showNotice(page, trace)
+  await expect(notice(page), 'P21: the trace action shows the notice in its STANDING state (the row is listed present): no refused class').not.toHaveClass(/is-refused/)
+  await expect(notice(page).locator('[data-notice-copy="title"]'), 'P21: the standing title shows').toHaveText(TITLE)
+  await expect(notice(page).locator('[data-notice-copy="title"]'), 'P21: the standing title is visible').toBeVisible()
+  await expect(notice(page).locator('[data-notice-copy="refused-title"]'), 'P21: the refused title is hidden on the standing show').toBeHidden()
+  await expect(page.getByRole('alertdialog', { name: TITLE }), 'P21: named by the standing title').toBeVisible()
+  await expect(notice(page).getByRole('button', { name: 'Download trace' }), 'P21: the primary is offered').toBeVisible()
+  await pressForDownload('P21: "Download trace" pressed on the standing notice', () => notice(page).getByRole('button', { name: 'Download trace' }).click())
+  expect(downloads, 'P21: NO download through the notice\'s own primary either (MF1, MF2, MF4)').toEqual([])
+  await expect(notice(page), 'P21: the notice shows AGAIN after the primary road (the row\'s download was pressed for the reader and refused)').toBeVisible({ timeout: 5_000 })
+  await page.waitForTimeout(350)
+  await expectRefusedNotice(page, 'refused', 'P21')
+  await page.keyboard.press('Escape')
+  await expect(notice(page), 'P21: Escape closes the notice').toBeHidden({ timeout: 3_000 })
+  await page.waitForTimeout(150)
+  const backAgain = await readFocus(page)
+  expect(backAgain.isAction && backAgain.testid === ROW_DOWNLOAD, `P21: Escape returns the focus to the ROW's download button the notice's script pressed (read: ${JSON.stringify(backAgain)})`).toBe(true)
+  expect(((await windowAttachments(page, run)).trace.missed), 'P23: the API lists the trace attachment missed after its read').toBe(true)
+  expect(fetchFailures, 'P25: the guard\'s list carries the two 404 lines by name').toEqual([line(404, road('text')), line(404, road('trace'))])
+
+  // THE FAILED COPY — a routed 500 on the text attachment's road (an answer that
+  // is not ok and not the storage's envelope; the cell's own staged condition,
+  // read by name): the failed title and text, the refused copy hidden (MF10:
+  // every refusal in the refused copy)
+  const routedUrl = `${mountOrigin}${road('text')}`
+  const routedBody = JSON.stringify({ status: 500, error: 'internal-error', message: 'routed by the journey cell: an answer that is not ok and not the storage\'s envelope', guidance: 'none' })
+  const routed = (route: import('@playwright/test').Route) => route.fulfill({ status: 500, contentType: 'application/json; charset=utf-8', body: routedBody })
+  const routedMatch = (u: URL): boolean => u.href === routedUrl
+  await page.route(routedMatch, routed)
+  await textDownload.click()
+  await expect(notice(page), 'the routed 500 shows the notice in its FAILED state').toBeVisible({ timeout: 5_000 })
+  await page.waitForTimeout(350)
+  await expectRefusedNotice(page, 'failed', 'the routed 500')
+  await clip(page, 'window-failed-page-1440-light')
+  await clip(notice(page), 'window-failed-notice-1440-light')
+  await notice(page).getByRole('button', { name: 'Close' }).click()
+  await expect(notice(page), 'Close closes the failed notice').toBeHidden({ timeout: 3_000 })
+  await page.unroute(routedMatch, routed)
+  await page.waitForTimeout(DOWNLOAD_SETTLE_MS)
+  expect(downloads, 'the routed 500 saved no file either').toEqual([])
+
+  // THE END: nothing left the instance; the guard's list equals the three designed lines
+  expect(counter.left, 'nothing left the instance').toEqual([])
+  expect(fetchFailures, 'P25: the guard\'s list equals exactly the three designed lines (two refused reads\' 404s and the routed 500), no PAGEERROR, nothing else').toEqual([line(404, road('text')), line(404, road('trace')), line(500, road('text'))])
+
+  // THE PAIR'S OTHER WORLDS (A18, the design's §8): the house-laws cell's
+  // `noticeWorld` shape over the refused state — a context of its own, the
+  // mount booted, the refusal raised by a script's fetch of the text
+  // attachment's road (the answer is the storage's not-found whether the row is
+  // flagged or not: the store holds no file) — at 390 light and at 1440 dark:
+  // the shots, axe, the computed pairs RE-READ, the Close hit floor at 390
+  const refusedWorld = async (options: { colorScheme: 'light' | 'dark'; viewport?: { width: number; height: number }; hasTouch?: boolean; isMobile?: boolean; deviceScaleFactor?: number }, name: string) => {
+    const world = await browser.newContext({ baseURL, viewport: options.viewport ?? { width: 1440, height: 900 }, colorScheme: options.colorScheme, hasTouch: options.hasTouch, isMobile: options.isMobile, deviceScaleFactor: options.deviceScaleFactor })
+    try {
+      await stubHost(world)
+      const worldCounter = offOriginCounter(world)
+      await witnessCounterLive(world, worldCounter)
+      const p = await world.newPage()
+      const failures = collectFetchFailures(p)
+      await openAwesomeMount(p, run, baseURL, worldCounter)
+      const read = await p.evaluate(async (url) => {
+        try {
+          const r = await window.fetch(url)
+          return { settled: 'resolved', ok: r.ok, status: r.status }
+        } catch (e) {
+          return { settled: 'rejected', name: (e as Error).name, marked: Boolean((e as { 'tor-attachment-fetch-guard'?: boolean })['tor-attachment-fetch-guard']) }
+        }
+      }, routedUrl)
+      expect(read, `${name}: the script's fetch of the removed attachment's road is REFUSED (a rejected promise carrying the guard's mark)`).toEqual({ settled: 'rejected', name: 'Error', marked: true })
+      await expect(notice(p), `${name}: the refused fetch shows the notice`).toBeVisible({ timeout: 5_000 })
+      await p.waitForTimeout(400)
+      await expectRefusedNotice(p, 'refused', name)
+      const house = await readHouse(p)
+      const axe = await new AxeBuilder({ page: p }).include(`[data-testid="${NOTICE}"]`).analyze()
+      await clip(p, `window-refused-page-${name}`)
+      await clip(notice(p), `window-refused-notice-${name}`)
+      console.log(`${name}: the computed pairs re-read: ${JSON.stringify(house.contrast)}; the surface ${house.surface} (the binding's overlay slot ${house.slotsRgb.overlay}); the ring on Close: ${JSON.stringify(house.ring)}; axe: ${JSON.stringify(axe.violations.map((v) => v.id))}`)
+      for (const slot of ['title', 'text', 'close'] as const) {
+        expect(house.contrast[slot], `${name}: the ${slot} pair reads 4.5:1 or better (re-read: ${house.contrast[slot]})`).toBeGreaterThanOrEqual(4.5)
+      }
+      expect(house.surface, `${name}: the surface reads the binding's overlay slot`).toBe(house.slotsRgb.overlay)
+      expect(axe.violations.map((v) => `${v.id} x${v.nodes.length}`), `${name}: axe on the notice`).toEqual([])
+      if (options.hasTouch) {
+        // THE CLOSE BUTTON'S HIT FLOOR on a coarse pointer (the house-laws cell's
+        // probe): 44 tall, measured with elementFromPoint at the edges of the
+        // painted 28px control (a sweep out from the centre, never a computed
+        // style); then a real tap on it closes the notice (the interaction works)
+        const hits = await p.evaluate((noticeId) => {
+          const b = (document.getElementById(noticeId) as HTMLElement).querySelector('[data-notice="close"]') as HTMLElement
+          const r = b.getBoundingClientRect()
+          const at = (dy: number): string => {
+            const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2 + dy)
+            return el === b ? 'BUTTON' : el ? `${el.tagName}.${String(el.className).slice(0, 24)}` : 'null'
+          }
+          const box = (document.getElementById(noticeId) as HTMLElement).getBoundingClientRect()
+          return { coarse: matchMedia('(pointer: coarse)').matches, box: { left: box.left, right: box.right }, vw: document.documentElement.clientWidth, height: String(r.height), centre: at(0), '7 beyond the top': at(-(r.height / 2 + 7)), '7 beyond the bottom': at(r.height / 2 + 7), '9 beyond the top': at(-(r.height / 2 + 9)), '9 beyond the bottom': at(r.height / 2 + 9) }
+        }, NOTICE)
+        expect(hits.coarse, `${name}: the pointer is coarse`).toBe(true)
+        expect(hits.box.left, `${name}: the notice lies inside the 390 viewport (its left edge)`).toBeGreaterThanOrEqual(0)
+        expect(hits.box.right, `${name}: the notice lies inside the 390 viewport (its right edge)`).toBeLessThanOrEqual(hits.vw)
+        expect(hits.height, `${name}: Close's painted box is the 28px control`).toBe('28')
+        expect([hits.centre, hits['7 beyond the top'], hits['7 beyond the bottom']], `${name}: Close's hit area reaches 7px beyond its top and bottom (the 44 floor)`).toEqual(['BUTTON', 'BUTTON', 'BUTTON'])
+        expect([hits['9 beyond the top'], hits['9 beyond the bottom']], `${name}: Close's hit area ends inside 9px beyond (44 = 28 + 2 x 8)`).not.toContain('BUTTON')
+        console.log(`${name}: Close's hit floor measured: ${JSON.stringify(hits)}`)
+        await notice(p).getByRole('button', { name: 'Close' }).tap()
+        await expect(notice(p), `${name}: a tap on Close closes the notice`).toBeHidden({ timeout: 3_000 })
+      }
+      expect(failures, `${name}: the one designed 404 line`).toEqual([line(404, road('text'))])
+      expect(worldCounter.left, `${name}: nothing left the instance`).toEqual([])
+      return house
+    } finally {
+      await world.close()
+    }
+  }
+  const light390 = await refusedWorld({ colorScheme: 'light', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, '390-light')
+  expect(light390.theme, 'the 390 world reads the light theme').toBe('light')
+  expect(light390.coarse, 'the 390 world\'s pointer is coarse').toBe(true)
+  const dark1440 = await refusedWorld({ colorScheme: 'dark' }, '1440-dark')
+  expect(dark1440.theme, 'the dark world reads the dark theme').toBe('dark')
+  expect(dark1440.slotsRgb.overlay, 'the binding\'s overlay slot in the dark theme is the palette\'s (#212c2c)').toBe('rgb(33, 44, 44)')
+})
+
+/** THE VENDORED MODAL STAYS (openspec fix-embedded-report-download-window — P22
+ *  and P25; the design's §7, cell 2): inside the window the text row's expand
+ *  opens the viewer's OWN attachment modal and its preview's read is refused:
+ *  the notice rises ABOVE the modal (a modal dialog: the top layer) with the
+ *  overlay carrying no inline style; the modal keeps its own "Failed to load
+ *  attachment" state beneath and after the notice (the vendored words name no
+ *  cause and no way out: the notice does); Close returns the focus to the
+ *  element the refused action was pressed on — the expand button, then the
+ *  modal's own download button; the third refusal closed by Escape closes the
+ *  notice and the vendored modal together (the modal's own document key
+ *  listener answers the same key) and releases the scroll lock. MF6 (the
+ *  refused show hides or closes the vendored modal) reds on the overlay's
+ *  style and its presence; MF5 on the guard's list's PAGEERROR line. */
+test("attachment-refused-in-modal: inside the window the text row's expand opens the viewer's own attachment modal and its preview's read is refused: the notice above the modal (the overlay with no inline style), Close keeps the modal with its own Failed-to-load state and the focus on the expand button; the modal's own download refused the same, the focus on that button; Escape closes the notice and the vendored modal together and the scroll lock is released; three 404 lines by name, no download", async ({ page, context, baseURL, fetchFailures }) => {
+  test.setTimeout(120_000)
+  await stubHost(context)
+  const counter = offOriginCounter(context)
+  // THE WITNESS FIRST (M4): the counter is proven live, then reset
+  await witnessCounterLive(context, counter)
+  expect(counter.left, 'the counter is reset before the cell reads the mount').toEqual([])
+
+  const run = await stageRemovedWindowFixture(page)
+  const listed = await windowAttachments(page, run)
+  const textHash = listed.text.hash!
+  const mountOrigin = new URL(baseURL!).origin
+  const road = `/testruns/${run}/report/awesome/data/attachments/${textHash}${extOf(WINDOW_TEXT_ATTACHMENT.name)}?attachment`
+  const line = `404 GET ${mountOrigin}${road}`
+
+  await openAwesomeMount(page, run, baseURL, counter)
+  await openAwesomeResult(page, WINDOW_RESULT_NAME)
+  const textRow = await attachmentRow(page, WINDOW_TEXT_ATTACHMENT.name)
+  const downloads: string[] = []
+  page.on('download', (d) => downloads.push(d.suggestedFilename()))
+  /** one press, the download event waited for a settle: the cure saves nothing */
+  const pressWithoutDownload = async (where: string, press: () => Promise<void>): Promise<void> => {
+    const started = page.waitForEvent('download', { timeout: DOWNLOAD_SETTLE_MS }).catch(() => null)
+    await press()
+    const d = await started
+    if (d) console.log(`${where}: A FILE WAS SAVED: ${d.suggestedFilename()} (the harm: MF1, MF2, MF4)`)
+    expect(d, `${where}: no download event`).toBeNull()
+  }
+
+  // 1. THE EXPAND: the viewer's own modal opens; its preview's read is refused
+  const expand = textRow.getByTestId('attachment-expand-button')
+  await expand.evaluate((el, mark) => el.setAttribute(mark, ''), ACTION_MARK)
+  const previewDownload = page.waitForEvent('download', { timeout: DOWNLOAD_SETTLE_MS }).catch(() => null)
+  await expand.click()
+  await expect(vendoredOverlay(page), "P22: the expand opens the viewer's own attachment modal").toBeVisible({ timeout: 5_000 })
+  await expect(notice(page), 'P22: the preview\'s refused read raises the notice').toBeVisible({ timeout: 5_000 })
+  await page.waitForTimeout(350)
+  const above = await readNoticeState(page)
+  expect({ present: above.overlayPresent, display: above.overlayDisplay, inline: above.overlayInline }, 'P22: the notice is ABOVE the vendored modal: the overlay is in the DOM, painted, with NO inline style (MF6: the refused show hides or styles it)').toEqual({ present: true, display: 'flex', inline: null })
+  await expect(vendoredOverlay(page), 'P22: the overlay carries no inline style (MF6)').not.toHaveAttribute('style', /display/)
+  await expect(vendoredOverlay(page).getByText(VENDORED_FAILED_PREVIEW), "P22: the vendored modal's own failed-preview state is beneath the notice (the vendored words stay; the notice names the cause and the way out)").toBeVisible()
+  await expectRefusedNotice(page, 'refused', 'P22 (the preview\'s refusal)')
+  await clip(page, 'window-refused-in-modal-page-1440-light')
+  await clip(notice(page), 'window-refused-in-modal-notice-1440-light')
+  expect((await previewDownload), "P22: the preview's read saved no file").toBeNull()
+  expect(fetchFailures, "P25: the guard's list carries the preview's 404 line by name").toEqual([line])
+  // CLOSE: the modal stays with its own state; the focus on the expand button
+  await notice(page).getByRole('button', { name: 'Close' }).click()
+  await expect(notice(page), 'P22: Close closes the notice').toBeHidden({ timeout: 3_000 })
+  await page.waitForTimeout(150)
+  await expect(vendoredOverlay(page), 'P22: after Close the vendored modal is STILL OPEN (MF6: closed by the notice)').toBeVisible()
+  await expect(vendoredOverlay(page).getByText(VENDORED_FAILED_PREVIEW), 'P22: the modal keeps its own failed-preview state after Close').toBeVisible()
+  expect(await focusMarks(page), 'P22: the focus is on the EXPAND button the refused action was pressed on').toEqual([ACTION_MARK])
+
+  // 2. THE MODAL'S OWN DOWNLOAD, pressed: refused again; Close; the modal still
+  // open, the focus on that download button
+  const modalDownload = vendoredOverlay(page).getByTestId(ROW_DOWNLOAD)
+  await expect(modalDownload, "P22: the modal's own download is enabled (the row is listed present)").toBeEnabled()
+  await modalDownload.evaluate((el, mark) => el.setAttribute(mark, ''), MODAL_DOWNLOAD_MARK)
+  await pressWithoutDownload("P22: the modal's own download pressed", () => modalDownload.click())
+  await expect(notice(page), "P22: the modal's own download refused shows the notice again").toBeVisible({ timeout: 5_000 })
+  await page.waitForTimeout(350)
+  await expectRefusedNotice(page, 'refused', "P22 (the modal's download)")
+  await notice(page).getByRole('button', { name: 'Close' }).click()
+  await expect(notice(page), 'P22: the second Close').toBeHidden({ timeout: 3_000 })
+  await page.waitForTimeout(150)
+  await expect(vendoredOverlay(page), 'P22: after the second Close the vendored modal is still open').toBeVisible()
+  expect(await focusMarks(page), "P22: the focus is on the MODAL's download button the refused action was pressed on").toEqual([MODAL_DOWNLOAD_MARK])
+
+  // 3. THE THIRD REFUSAL and ESCAPE: the notice and the vendored modal close
+  // together (the modal's own document key listener answers the same key), the
+  // scroll lock released
+  expect((await readNoticeState(page)).bodyOverflow, 'P22: the vendored modal holds the scroll lock while open').toBe('hidden')
+  await pressWithoutDownload("P22: the modal's own download pressed a third time", () => modalDownload.click())
+  await expect(notice(page), 'P22: the third refusal shows the notice').toBeVisible({ timeout: 5_000 })
+  await page.waitForTimeout(350)
+  await page.keyboard.press('Escape')
+  await expect(notice(page), 'P22: Escape closes the notice').toBeHidden({ timeout: 3_000 })
+  await expect(vendoredOverlay(page), 'P22: Escape closes the vendored modal together with the notice (its own document key listener answers the same key)').toHaveCount(0)
+  expect((await readNoticeState(page)).bodyOverflow, 'P22: the scroll lock is released').not.toBe('hidden')
+
+  // THE END: no file ever, three 404 lines by name, the API's flag, nothing left
+  expect(downloads, 'P22: no download ever').toEqual([])
+  expect(fetchFailures, 'P25: three 404 lines by name (the preview, the modal\'s download twice), no PAGEERROR (MF5), nothing else').toEqual([line, line, line])
+  expect(((await windowAttachments(page, run)).text.missed), 'P23: the API lists the text attachment missed').toBe(true)
+  expect(counter.left, 'nothing left the instance').toEqual([])
+  await closeOtherPages(page, context)
+})
+
+/** THE GUARD READS WHAT THE CALL NAMES (openspec fix-embedded-report-download-window
+ *  — P26 and P25; the design's §7, cell 3): script-made calls through the mount's
+ *  own `window.fetch`, inside the window, each caught inside the page (no
+ *  unhandled rejection of the cell's own): the removed text attachment's URL
+ *  WITHOUT the `?attachment` query is in scope (refused: the notice, a 404 line
+ *  by name); a `data:` URL is out of scope, and the served mount's CSP
+ *  (`connect-src 'self'`) refuses it before any answer — a rejected promise the
+ *  cell's script catches, no notice, no line in the guard's list; the mount's
+ *  nonexistent data file and a path with a segment after the file pass to the
+ *  browser's own fetch with their own 404 and no notice (two 404 lines by
+ *  name). MF11 (the scope keyed on the query: the first passes; keyed on a
+ *  substring of the pathname: the last is refused) reds on the first and the
+ *  last leg. The guard's list is read by name; `clean` is never called. */
+test("attachment-guard-scope: the guard reads what the call names — inside the window a script's fetch of the removed attachment's URL without the query is refused (the notice, a 404 line); a data: URL is out of scope (the mount's CSP refuses it: a rejected promise caught in the page; no notice, no line); the mount's nonexistent data file and a path with a segment after the file pass with their own 404 and no notice", async ({ page, context, baseURL, fetchFailures }) => {
+  test.setTimeout(90_000)
+  await stubHost(context)
+  const counter = offOriginCounter(context)
+  // THE WITNESS FIRST (M4): the counter is proven live, then reset
+  await witnessCounterLive(context, counter)
+  expect(counter.left, 'the counter is reset before the cell reads the mount').toEqual([])
+
+  const run = await stageRemovedWindowFixture(page)
+  const listed = await windowAttachments(page, run)
+  const textHash = listed.text.hash!
+  const mountOrigin = new URL(baseURL!).origin
+  const mountPath = `/testruns/${run}/report/awesome/`
+  /** one script-made fetch, caught inside the page: how it settled */
+  const scriptFetch = (url: string): Promise<{ settled: 'resolved' | 'rejected'; status?: number; name?: string; marked?: boolean }> =>
+    page.evaluate(async (u) => {
+      try {
+        const r = await window.fetch(u)
+        return { settled: 'resolved' as const, status: r.status }
+      } catch (e) {
+        return { settled: 'rejected' as const, name: (e as Error).name, marked: Boolean((e as { 'tor-attachment-fetch-guard'?: boolean })['tor-attachment-fetch-guard']) }
+      }
+    }, url)
+  /** the notice's state after a call, after a settle */
+  const noticeOpen = async (): Promise<boolean | null> => {
+    await page.waitForTimeout(400)
+    return (await readNoticeState(page)).open
+  }
+
+  await openAwesomeMount(page, run, baseURL, counter)
+
+  // (1) THE REMOVED ATTACHMENT'S URL, WITHOUT THE QUERY: in scope — refused
+  const withoutQuery = `${mountOrigin}${mountPath}data/attachments/${textHash}${extOf(WINDOW_TEXT_ATTACHMENT.name)}`
+  expect(await scriptFetch(withoutQuery), 'P26: the removed attachment\'s URL WITHOUT the query is refused (a rejected promise carrying the guard\'s mark; MF11, the scope keyed on the query: it resolves)').toEqual({ settled: 'rejected', name: 'Error', marked: true })
+  expect(await noticeOpen(), 'P26: the refusal shows the notice').toBe(true)
+  await expectRefusedNotice(page, 'refused', 'P26 (the query-less road)')
+  await notice(page).getByRole('button', { name: 'Close' }).click()
+  await expect(notice(page), 'P26: Close closes the notice').toBeHidden({ timeout: 3_000 })
+  await page.waitForTimeout(150)
+  const first = `404 GET ${withoutQuery}`
+  expect(fetchFailures, 'P25: the guard\'s list carries the query-less road\'s 404 line by name').toEqual([first])
+
+  // (2) A data: URL — out of scope; the served mount's CSP refuses it before any
+  // answer (a rejected promise, caught in the page), no notice, no line
+  const data = await scriptFetch('data:text/plain,a%20data%20url%20of%20the%20window%20cell')
+  expect(data.settled, 'P26: a data: URL is out of scope, and the mount\'s CSP (connect-src \'self\') refuses it before any answer: a rejected promise').toBe('rejected')
+  expect(data.marked, 'P26: the data: rejection is the CSP\'s (TypeError: Failed to fetch), never the guard\'s mark').toBe(false)
+  expect(await noticeOpen(), 'P26: no notice for the data: URL').toBe(false)
+  expect(fetchFailures, 'P25: no line in the guard\'s list for the data: URL (no response, no request failed of the network\'s, no page error)').toEqual([first])
+
+  // (3) THE MOUNT'S NONEXISTENT DATA FILE: passes to the browser's own fetch,
+  // its own 404, no notice
+  const noFile = await scriptFetch(`${mountOrigin}${mountPath}data/no-such-file.json`)
+  expect(noFile, 'P26: the mount\'s nonexistent data file passes to the browser\'s own fetch (its own 404)').toEqual({ settled: 'resolved', status: 404 })
+  expect(await noticeOpen(), 'P26: no notice for the synthesized data door').toBe(false)
+  // (4) A PATH WITH A SEGMENT AFTER THE FILE: the same
+  const longer = await scriptFetch(`${mountOrigin}${mountPath}data/attachments/${textHash}/more`)
+  expect(longer, 'P26: a path with a segment after the file passes to the browser\'s own fetch (its own 404; MF11, the scope keyed on a substring of the pathname: it is refused)').toEqual({ settled: 'resolved', status: 404 })
+  expect(await noticeOpen(), 'P26: no notice for the longer path').toBe(false)
+
+  // THE END: nothing left the instance; the guard's list equals the three designed lines
+  expect(counter.left, 'nothing left the instance').toEqual([])
+  expect(fetchFailures, 'P25: the guard\'s list equals exactly the three designed 404 lines (the query-less road refused; the two passed doors), nothing else').toEqual([first, `404 GET ${mountOrigin}${mountPath}data/no-such-file.json`, `404 GET ${mountOrigin}${mountPath}data/attachments/${textHash}/more`])
 })
