@@ -32,7 +32,8 @@ sites.
 
 - [ ] 1.1 The migration (design §5.1) and its cells. K24.
 - [ ] 1.2 `Standing` carries the place; `Registered` is true for a hot row
-  only; `Landed` sets the place hot and `placed_at`, and matches a cold row. K15.
+  only; `Landed` sets the place hot and `placed_at`, and matches a cold row and a row with no
+  live reference. K15.
 - [ ] 1.3 Clearing a flag gets its own statement; `verifyBlobs` uses it. K16.
 
 ## 2. The roots

@@ -287,8 +287,8 @@ pack the root it was found in, hot when it is in both.
 
 ### Requirement: The cold storage root
 The server SHALL accept an optional second storage root beside the hot one (the
-capability config, "The cold storage settings"). Without it no object moves and
-no storage request or query is added. Both roots use the same key grammar, the
+capability config, "The cold storage settings"). Without it no object moves,
+no storage request is added, and no query but one look for cold rows at boot. Both roots use the same key grammar, the
 same compression settings and the same credentials. A cold backend that cannot
 write byte-exact and read by range SHALL turn the moves off with one warning;
 the check reads the backend itself, not the layer around it.
@@ -297,8 +297,9 @@ The cold root SHALL carry a marker object, written before the first move. While
 a row says cold and the marker is absent or the root is unset, the cold root is
 UNAVAILABLE: nothing moves, nothing is flagged, its objects' reads answer a
 storage error, and the server logs one error line at boot and at each sweep.
-The server SHALL still start. Before a pass moves anything it SHALL prove that
-the two roots are not one store under two names; if they are, nothing moves.
+The server SHALL still start. Before a sweep moves anything or removes a
+leftover copy it SHALL prove that the two roots are not one store under two names; if
+they are, it does neither.
 
 #### Scenario: An unmounted cold disk
 - **WHEN** the cold root's directory is empty after a reboot while rows say cold
@@ -307,8 +308,8 @@ the two roots are not one store under two names; if they are, nothing moves.
 
 #### Scenario: One store under two names
 - **WHEN** the two URLs spell the same bucket and prefix through two endpoints
-- **THEN** the pass finds its probe object in the hot root, moves nothing, logs
-  an error, and deletes no object but the probe
+- **THEN** the sweep finds its probe object in the hot root, moves nothing, logs
+  an error, and removes no copy as a leftover, also when nothing qualified to move
 
 ### Requirement: Unread objects move to the cold root
 The gc job SHALL move a blob or a pack from the hot to the cold root when it is
@@ -322,7 +323,8 @@ rows SHALL never move.
 A move SHALL copy the stored bytes unchanged to the same key, read the cold copy
 back and verify its hash, record the new place, and only then delete the hot
 copy. The record SHALL take effect only if the object still meets the condition;
-otherwise the cold copy is deleted and the object stays hot. A copy SHALL be
+otherwise the cold copy is deleted and the object stays hot. An object absent from the
+hot root SHALL be left to the object sweeps and no copy of it deleted. A copy SHALL be
 deleted only while the other root's copy is known to stand, so that a stop at
 any point loses no object and no reader misses one.
 
@@ -387,7 +389,8 @@ their conditions for deleting do not read the place. An object due for
 deletion SHALL be deleted in both roots before its row goes; a failed delete in
 either root keeps the row for the next sweep. A copy in the root its row does
 not name SHALL be deleted once it is older than the grace window and a probe
-confirms the copy in the named root. A row whose object stands only in the other
+confirms the copy in the named root (a pack's, when its run has a cold pack or when the
+pack is deleted). A row whose object stands only in the other
 root SHALL be corrected to that root; with the cold root unset or unavailable, a
 row that says cold becomes hot only when its object is in the hot root. A failed cold listing SHALL count one error
 and leave every cold row and object alone. A run's hard delete and the manual
