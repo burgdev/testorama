@@ -680,6 +680,23 @@ function patchProgress(testrunId: string, data: Record<string, unknown>) {
   }
 }
 
+/** testrun.pinned / testrun.unpinned (add-pin-to-cli-and-ui, ruling
+ *  4.3): the row's pinned state flips IN PLACE from the event's
+ *  payload (the frame carries the run id and the boolean) — the badge
+ *  appears or leaves, no refetch (the consumer's own grammar: a
+ *  boolean field patch is the cheapest honest form). Grouped rows
+ *  carry no badge (a group's pinned membership is not a statistic),
+ *  so the grouped view takes no action at all. */
+function onPinFlipped(testrunId: string, data: Record<string, unknown>) {
+  if (!liveActive.value || groupBy.value) return
+  const row = items.value.find((l) => l.id === testrunId)
+  if (!row) return
+  const pinned = typeof data.pinned === 'boolean' ? data.pinned : !row.pinned
+  if (row.pinned === pinned) return
+  row.pinned = pinned
+  flashRun(testrunId)
+}
+
 /** testrun.upload_started (add-upload-lease): an uploader session
  *  began on a run — flip the row to uploading in place; a run not yet
  *  in view arrives through the next refetch (same shape as
@@ -770,6 +787,7 @@ function liveConsumer(p: string) {
       if (ev.event === 'testrun.progress') patchProgress(testrunId, ev.data)
       else if (ev.event === 'testrun.finished') onFinished(testrunId, ev.data)
       else if (ev.event === 'testrun.upload_started') onUploadStarted(testrunId)
+      else if (ev.event === 'testrun.pinned' || ev.event === 'testrun.unpinned') onPinFlipped(testrunId, ev.data)
       else if (ev.event === 'testrun.started') scheduleRefetch()
     },
     onResume: scheduleRefetch, // connect established / polling fallback / resume:reset

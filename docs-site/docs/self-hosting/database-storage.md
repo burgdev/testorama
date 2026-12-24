@@ -214,8 +214,11 @@ and per-project overrides may only shorten a tier, never extend it.
 | Result rows | raw TTL + 30 d | `…_RESULT_GRACE_DAYS` |
 | Testrun rows | 365 d | `…_TESTRUN_DAYS` |
 
-- **Pin a run** to exempt it from the sweep and quota tiers:
-  `POST /api/v1/projects/{p}/testruns/{id}/pin`. Pins protect against
+- **Pin a run** to exempt it from the sweep and quota tiers: through
+  the API at `POST /api/v1/projects/{p}/testruns/{id}/pin`, from the
+  CLI with `testorama test runs pin <run>` (`unpin` restores the
+  ladder), or by opening the run's report and picking **Keep forever**
+  in the ⋮ menu. Pins protect against
   time, not against a human's delete; pinned bytes still count toward
   quota (both actions audited).
 - **The sweep guards itself**: `testo admin job run gc --dry-run`

@@ -98,6 +98,17 @@ func testoTestRunsCmd(args []string) error {
 	return nil
 }
 
+// pinWord is the detail's first-line pinned token (add-pin-to-cli-
+// and-ui, ruling 1.8): the word alone when the run is pinned (the
+// read-back road), "" otherwise — the line's own spacing stays the
+// unpinned shape.
+func pinWord(lv testRunFull) string {
+	if lv.Pinned {
+		return "   pinned"
+	}
+	return ""
+}
+
 // --- test runs <id> --------------------------------------------------------
 
 type runsDetailOpts struct {
@@ -188,8 +199,10 @@ func testoTestRunCmd(args []string) error {
 			return nil
 		}
 		ui.Header("test run "+truncate(id, 12), lv.ExternalRef)
-		ui.Line("verdict %s  lifecycle %s  %s", ui.Status(lv.Verdict), ui.Status(lv.Lifecycle),
-			ui.CountsLine(commands.CliCounts(lv.Counts)))
+		// the pinned word rides the first line when set (ruling 1.8: one
+		// token on a line that already carries state)
+		ui.Line("verdict %s  lifecycle %s  %s%s", ui.Status(lv.Verdict), ui.Status(lv.Lifecycle),
+			ui.CountsLine(commands.CliCounts(lv.Counts)), pinWord(lv))
 		ui.Meta("created %s · finished %s · finish_reason %s",
 			fmtAgo(lv.CreatedAt), fmtAgo(lv.FinishedAt), lv.FinishReason)
 		if len(lv.Properties) > 0 {
@@ -220,7 +233,7 @@ func testoTestRunCmd(args []string) error {
 		return nil
 	}
 	ui.Header("test run "+truncate(id, 12), lv.ExternalRef)
-	ui.Line("verdict %s   lifecycle %s", ui.Status(lv.Verdict), ui.Status(lv.Lifecycle))
+	ui.Line("verdict %s   lifecycle %s%s", ui.Status(lv.Verdict), ui.Status(lv.Lifecycle), pinWord(lv))
 	ui.Line("counters %s", ui.CountsLine(commands.CliCounts(lv.Counts)))
 	ui.Meta("created %s · first result %s · finished %s",
 		fmtAgo(lv.CreatedAt), fmtAgo(lv.StartedAt), fmtAgo(lv.FinishedAt))

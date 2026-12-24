@@ -211,6 +211,14 @@ type TestRunItem struct {
 	HiddenAt     int64  `json:"hiddenAt,omitempty"`
 	HiddenReason string `json:"hiddenReason,omitempty"`
 	Purge        bool   `json:"purge,omitempty"`
+	// Retention pin (openspec add-pin-to-cli-and-ui, ruling 2.1): the
+	// ladder's exemption flag, read-side only (the pin routes write it;
+	// the GC's guard consumes it) — populated on EVERY read like the
+	// hidden block's own law, so the report's control and tag and the
+	// runs list's badge read it off rows they already fetch. Grouped
+	// rows carry no field (a group's pinned membership is not a
+	// statistic).
+	Pinned bool `json:"pinned"`
 	// Upload lease (openspec add-upload-lease): uploading is DERIVED —
 	// live AND the lease was refreshed within the grace window (the
 	// heartbeat timeout) — so the runs list, report header and TUI render
@@ -234,7 +242,7 @@ const testRunCols = `l.id, l.project_id, l.external_ref, l.title, l.lifecycle, l
 	l.cnt_passed, l.cnt_failed, l.cnt_broken, l.cnt_skipped, l.cnt_unknown,
 	l.cnt_total, l.cnt_flaky, l.result_seq, l.cnt_known_fails, l.cnt_new_fails,
 	l.gate_outcome, l.gate_json,
-	l.hidden, l.hidden_by, l.hidden_at, l.hidden_reason, l.purge,
+	l.hidden, l.hidden_by, l.hidden_at, l.hidden_reason, l.purge, l.pinned,
 	l.lease_refreshed_at`
 
 func scanTestRunInto(scanner interface{ Scan(...any) error }, leaseGrace time.Duration, extra []any) (TestRunItem, error) {
@@ -249,7 +257,7 @@ func scanTestRunInto(scanner interface{ Scan(...any) error }, leaseGrace time.Du
 		&it.Counters.Passed, &it.Counters.Failed, &it.Counters.Broken, &it.Counters.Skipped,
 		&it.Counters.Unknown, &it.Counters.Total, &it.Counters.Flaky, &it.ResultSeq,
 		&it.Counters.KnownFails, &it.Counters.NewFails, &gateOutcome, &gateJSON,
-		&it.Hidden, &it.HiddenBy, &hiddenAt, &it.HiddenReason, &it.Purge, &leaseAt}
+		&it.Hidden, &it.HiddenBy, &hiddenAt, &it.HiddenReason, &it.Purge, &it.Pinned, &leaseAt}
 	targets = append(targets, extra...)
 	if err := scanner.Scan(targets...); err != nil {
 		return it, err

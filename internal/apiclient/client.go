@@ -49,6 +49,22 @@ type TestRunView struct {
 	CreatedAt   int64  `json:"createdAt"`
 }
 
+// PinOutcome mirrors the testrun pin/unpin routes' answer (the run's
+// resulting state under data): {data: {id, projectId, pinned}} — the
+// typed wire view the fat CLI's retention verbs decode (add-pin-to-
+// cli-and-ui); the routes write, the view reads.
+type PinOutcome struct {
+	Data PinOutcomeData `json:"data"`
+}
+
+// PinOutcomeData is the outcome row: the run id, its project, the
+// resulting pinned state (the retention ladder's exemption flag).
+type PinOutcomeData struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	Pinned    bool   `json:"pinned"`
+}
+
 // BatchResult mirrors the batch ack (spec 02 agent protocol).
 type BatchResult struct {
 	BatchID      string `json:"batchId"`

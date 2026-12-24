@@ -89,6 +89,36 @@ export function canTriageDefects(profile: MeProfile | null, project: string): bo
   return scopes.includes('defects:write') || scopes.includes('*') || scopes.includes('*:*')
 }
 
+/** the run-lifecycle write gate (add-pin-to-cli-and-ui, mirrors the
+ *  server's testruns:write on the pin/unpin routes — the same lane as
+ *  run close): can this reader keep a run forever? Admins and the
+ *  auth=none anonymous-admin inherit; a scoped principal needs the
+ *  scope ON THIS PROJECT (a project row's scopes or a flat principal's
+ *  scope set naming the project); a wildcard carries it only when
+ *  UNSCOPED (canMaintainProject's law — a scoped wildcard key holds
+ *  exactly its projects). Hidden, never disabled: a reader without it
+ *  never gets it from the server, so the UI does not offer it — the
+ *  server's 403 stays the final word on every click. */
+export function canPinRun(profile: MeProfile | null, project: string): boolean {
+  if (!profile) return false
+  if (profile.global_admin || profile.user?.is_admin) return true
+  if (profile.kind === 'admin' || profile.kind === 'anonymous') return true
+  const me = profile.projects?.find((x) => x.project === project)
+  if (me) return me.scopes.includes('testruns:write')
+  const scopes = profile.scopes ?? []
+  const scoped = (profile.projects ?? []) as unknown as (string | { project: string })[]
+  if (scopes.includes('testruns:write')) {
+    // flat-summary principals list their projects as bare ids; session
+    // rows carry the full MeProject — accept both shapes
+    return scoped.length === 0 || scoped.some((x) => (typeof x === 'string' ? x === project : x.project === project))
+  }
+  if (scopes.includes('*') || scopes.includes('*:*')) {
+    // a wildcard principal pins only when UNSCOPED (all projects)
+    return scoped.length === 0
+  }
+  return false
+}
+
 /** the user id behind the principal ('' for actor kinds without one —
  *  assign-me needs a real user row to reference) */
 export function myUserId(profile: MeProfile | null): string {

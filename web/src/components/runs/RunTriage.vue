@@ -10,7 +10,10 @@
  * EXCEPTIONS render: the live or uploading badge (the live grammar's
  * word for a warm-leased run, add-upload-lease), the `ended?` flag for
  * a row whose halves disagree (live, no warm lease, a stale end time),
- * the hidden or purge-pending flag, a non-explicit finish reason, and
+ * the hidden or purge-pending flag, the retention PIN (add-pin-to-cli-
+ * and-ui: a pinned run is the deliberate exception to the ladder every
+ * other row rides — glyph and word, the whole sentence in the title),
+ * a non-explicit finish reason, and
  * the run's STABILITY TAGS (add-analytics-foundations §4: new fails,
  * flaky, and the duration deviation against the window's median; glyph
  * plus label, never hue-only). The pure helpers live in
@@ -54,6 +57,11 @@ function tagsOf(l: TestRunItem): StabilityTag[] {
 function hiddenTitle(l: TestRunItem): string {
   return `hidden by ${l.hiddenBy || 'unknown'}${l.hiddenReason ? `: ${l.hiddenReason}` : ''}${l.purge ? ': purge pending (GC after the grace window)' : ''}`
 }
+
+/** the whole sentence behind the pinned chip (ruling 4.1): the
+ *  exemption and the quota law, the ladder's own words */
+const PINNED_TITLE =
+  'pinned: exempt from the retention sweep and quota tiers; pinned bytes still count toward quota'
 </script>
 
 <template>
@@ -79,8 +87,24 @@ function hiddenTitle(l: TestRunItem): string {
       class="lifecycle-flag hidden-flag"
       :title="hiddenTitle(run)"
     >{{ run.purge ? 'deleted†' : 'hidden' }}</span>
+    <!-- THE PINNED CHIP (add-pin-to-cli-and-ui, ruling 4.1): a pinned run
+         IS the deliberate exception to the ladder every other row rides —
+         after the hidden flag, before the finish reason (no existing
+         order moves; the hidden/finish-reason exclusivity keeps its
+         shape through the spelled-out condition below). Data, gated by
+         nothing: text and glyph together so the row's accessible name
+         carries it, the whole sentence in the title -->
     <span
-      v-else-if="run.finishReason && run.lifecycle !== 'live' && run.finishReason !== 'explicit'"
+      v-if="run.pinned"
+      class="lifecycle-flag pinned-flag"
+      :data-testid="`run-pinned-${run.id}`"
+      :title="PINNED_TITLE"
+    ><TorIcon
+       :name="'pin'"
+       :size="12"
+     /><span class="stag-label">pinned</span></span>
+    <span
+      v-if="!run.hidden && run.finishReason && run.lifecycle !== 'live' && run.finishReason !== 'explicit'"
       class="lifecycle-flag quiet"
       :title="`finished by ${run.finishReason}`"
     >{{ run.finishReason }}</span>
@@ -146,6 +170,21 @@ function hiddenTitle(l: TestRunItem): string {
 }
 .lifecycle-flag.hidden-flag {
   cursor: help;
+}
+/* THE PINNED CHIP (ruling 4.1): the stability tag's own box — a bordered
+ * chip at the 2xs rung, glyph beside word — in the NEUTRAL family (the
+ * pin is a deliberate keeper state, data not a verdict: never a status
+ * hue, the slow tag's own law) */
+.pinned-flag {
+  padding: 0 6px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  font-size: var(--tor-text-2xs);
+  color: var(--color-text-secondary);
+}
+.pinned-flag :deep(svg) {
+  display: inline-flex;
+  flex: none;
 }
 /* STABILITY TAGS (§4): glyph + label chips. New fails read the failed
  * family (they ARE failures needing triage), flaky the amber unstable
