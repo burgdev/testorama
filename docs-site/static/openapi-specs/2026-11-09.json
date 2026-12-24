@@ -31977,7 +31977,7 @@
     },
     "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments/{hash}": {
       "get": {
-        "description": "Stream one result attachment's bytes (content-addressed, scoped to the named result; ETag = blob hash, immutable cache; strict inline allowlist — active types download, never execute)",
+        "description": "Stream one result attachment's bytes (content-addressed, scoped to the named result; ETag = blob hash, immutable cache; strict inline allowlist — active types download, never execute). The read answers by cause: the bytes; an object the storage does not have (a frame its decoder rejects at the open, an unknown hash alike): the placeholder 404 report-attachment-unavailable; a storage that did not answer: 503 storage-slow with Retry-After (never a 500 for a slow storage)",
         "parameters": [
           {
             "in": "path",

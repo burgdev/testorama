@@ -90,7 +90,7 @@ func TestSynthesizedReportRoundTripsAsAllure3(t *testing.T) {
 		if strings.HasPrefix(p, "data/attachments/") {
 			base := path.Base(p)
 			hash := strings.TrimSuffix(base, path.Ext(base))
-			if rc, _, ok := syn.AttachmentLive(ctx, testRun, hash); ok {
+			if rc, _, err := syn.AttachmentLive(ctx, testRun, hash); err == nil {
 				defer rc.Close()
 				w.Header().Set("Content-Type", "application/octet-stream")
 				_, _ = io.Copy(w, rc)

@@ -24,7 +24,7 @@ retry word, the handbook's row).
 
 ## 1. The reads
 
-- [ ] 1.1 Read, whole: the proposal and both deltas; AGENTS.md; the
+- [x] 1.1 Read, whole: the proposal and both deltas; AGENTS.md; the
   lane-worker skill; `internal/reports/` (the synthesizer's attachment
   liveness: `Synthesizer.AttachmentLive`, `store.attachmentByHash`, and
   the error kinds today); `internal/blobstore/reader.go` (the reader's
@@ -55,14 +55,14 @@ retry word, the handbook's row).
   (`fix-embedded-report-download-window`: its clone is READ: the
   guard's two copies and what `unavailable` keys on).
   Record every read under the logs (`reads.md`, the symbols met).
-- [ ] 1.2 THE BASE, READ: is the window change's fetch guard on this
+- [x] 1.2 THE BASE, READ: is the window change's fetch guard on this
   lane's base? Grep the shell's source (`internal/reports/shell.go`) for
   the guard's event name, `tor:attachment-refused` (absent on `main`
   `cd7bd285` when this spec was written). ON: the mount's
   arrival shot is owed (task 7.4); OFF: it is not (the vendored download
   saves any error body as the file before the guard: the window's own
   item), and the handoff says so by name. Record the grep.
-- [ ] 1.3 THE SHARED FILES, READ: `internal/server/routes_reports.go`
+- [x] 1.3 THE SHARED FILES, READ: `internal/server/routes_reports.go`
   is the window lane's too (its hunk: `serveShell`'s comment; this
   lane's: `serveAttachment` and `serveAttachmentRow`, below it). At the
   handoff the diff of that file names this change's hunks alone. The
@@ -74,7 +74,7 @@ retry word, the handbook's row).
 
 ## 2. The hole, on record, BEFORE the cure
 
-- [ ] 2.1 Write C2's cell first (the staging of task 6.2, the assertion
+- [x] 2.1 Write C2's cell first (the staging of task 6.2, the assertion
   of the proposal's table) and run it on the base, the cure absent:
   `./devtool test <C2> ./internal/server` REDS on the status: the route
   answered 404 `report-attachment-unavailable` to a storage that did not
@@ -83,10 +83,10 @@ retry word, the handbook's row).
 
 ## 3. The synthesizer's contract (`internal/reports`)
 
-- [ ] 3.1 The sentinel: `reports.ErrAttachmentNotFound` ("reports: no
+- [x] 3.1 The sentinel: `reports.ErrAttachmentNotFound` ("reports: no
   attachment of this hash in the testrun"), beside `ErrResultNotFound`
   and `ErrNoArtifact`'s spellings.
-- [ ] 3.2 `(*Synthesizer).AttachmentLive` answers the store's error
+- [x] 3.2 `(*Synthesizer).AttachmentLive` answers the store's error
   WHOLE (wrapped with `%w`, so `errors.Is` and `errors.As` see
   `storage.ErrNotFound`, `storage.ErrCorrupt`, a `*storage.SlowError`,
   `storage.ErrPackVersion`, the caller's context error) and
@@ -95,7 +95,7 @@ retry word, the handbook's row).
   is folded into a not-found. The signature is the implementer's (a
   `(rc, row, err)` shape or a sibling function); its doc comment states
   the contract and the route's table.
-- [ ] 3.3 The call sites follow the signature: the fifteen test sites
+- [x] 3.3 The call sites follow the signature: the fifteen test sites
   (fourteen under `internal/reports`, one under
   `internal/importfmt/synthesize_roundtrip_test.go`), each assertion
   that read `ok` reading the typed answer (a not-found becomes
@@ -107,7 +107,7 @@ retry word, the handbook's row).
   placeholder until task 4.1 classifies: the hole stays on record; a
   sibling function leaves them compiling until 4.1 removes or converts
   the old one there).
-- [ ] 3.4 C6 (the contract's cell, `internal/reports`): through
+- [x] 3.4 C6 (the contract's cell, `internal/reports`): through
   `AttachmentLive`, the store's not-found, a verdict, a corrupt frame and
   an unknown hash are answered as themselves (`errors.Is`/`errors.As`);
   a row that exists is never answered not-found for a failing store.
@@ -115,7 +115,7 @@ retry word, the handbook's row).
 
 ## 4. The route (`internal/server/routes_reports.go`)
 
-- [ ] 4.1 `serveAttachment` and `serveAttachmentRow` classify by the
+- [x] 4.1 `serveAttachment` and `serveAttachmentRow` classify by the
   typed errors, in this order: `reports.ErrAttachmentNotFound`,
   `storage.ErrNotFound`, `storage.ErrCorrupt` answer
   `serveAttachmentMissing` (the placeholder, byte-identical: its four
@@ -125,45 +125,45 @@ retry word, the handbook's row).
   writer classifies the storage's verdict: 503 `storage-slow` with
   `Retry-After`; else the opaque 500 with one ERROR line). No status
   string, no message matching, no route-side verdict test.
-- [ ] 4.2 The doc comments of both entries and of `serveAttachmentMissing`
+- [x] 4.2 The doc comments of both entries and of `serveAttachmentMissing`
   say the table (the placeholder is for an absent object, a corrupt
   frame at the open and an unknown hash; the storage's verdict is the
   writer's; "pruned/missing blob" alone is no longer the whole truth of
   the 404). The placeholder's BYTES do not move (ruling 1 and the
   window's queued copy item).
-- [ ] 4.3 `handleResultDocumentAttachment`'s own 404s and
+- [x] 4.3 `handleResultDocumentAttachment`'s own 404s and
   `serveAttachment`'s content-plane decision are untouched: on the
   user-content plane the same table answers through the same two
   functions.
 
 ## 5. The OpenAPI
 
-- [ ] 5.1 `internal/server/openapi.go`: the result-scoped attachment
+- [x] 5.1 `internal/server/openapi.go`: the result-scoped attachment
   stream's description ("Stream an attachment") names the answers: the
   bytes; the placeholder 404 `report-attachment-unavailable` for an
   object the storage does not have; 503 `storage-slow` with
   `Retry-After` for a storage that did not answer (never a 500 for a
   slow storage). The globals artifact stream's and the comment
   attachment's entries do NOT move (returned items).
-- [ ] 5.2 `./devtool openapi` regenerates `api/openapi-v1.json`; copy
+- [x] 5.2 `./devtool openapi` regenerates `api/openapi-v1.json`; copy
   it over the dated docs copy
   (`docs-site/static/openapi-specs/2026-11-09.json`: the standing pin
   `TestDeleteGroupOpenAPIDeclaresFilterCascadeAndDocsMatch` holds the
   two equal). The diff of the artifact names this change's description
   lines alone.
-- [ ] 5.3 The description pin (`internal/server/openapi_test.go`, the
+- [x] 5.3 The description pin (`internal/server/openapi_test.go`, the
   house shape of the standing one): the generated artifact's description
   of the attachment stream carries the placeholder's code and
   `storage-slow` with `Retry-After`. GREEN; the sentence dropped reds it.
 
 ## 6. The cells and their mutants (`internal/server/it_reports_attachment_read_test.go` and its internal twin)
 
-- [ ] 6.1 C1, the absent object: the prune through the store, the
+- [x] 6.1 C1, the absent object: the prune through the store, the
   placeholder's four keys byte-identical to the base's (compare with
   the bytes recorded in task 2.1's log and the standing
   `TestReportViewerAttachments`), `no-store`; `blobs.missing_at` set by
   the read, a second read writes nothing.
-- [ ] 6.2 C2, the storage did not answer: the env's store wrapped BELOW
+- [x] 6.2 C2, the storage did not answer: the env's store wrapped BELOW
   the verifying reader (the store `blobstore.NewReader` wraps:
   `TestReaderOtherErrorsFlagNothing`'s `erroringStorage` pattern, so the
   reader's own switch meets the verdict and M2 can red), so the
@@ -183,16 +183,16 @@ retry word, the handbook's row).
   report status and the result's attachments list say present. Both
   planes: the mount, the API's result-scoped stream and the
   user-content plane's signed URL.
-- [ ] 6.3 C3, a corrupt object at the open: a stored frame the decoder
+- [x] 6.3 C3, a corrupt object at the open: a stored frame the decoder
   rejects at the open (the lazy law's stagings), the placeholder
   byte-identical to C1's, the row flagged.
-- [ ] 6.4 C4, another error: the store answers `storage.ErrPackVersion`
+- [x] 6.4 C4, another error: the store answers `storage.ErrPackVersion`
   (or an fs open error): 500 `internal`, the correlation sentence, one
   ERROR line, no flag.
-- [ ] 6.5 C5, the caller left: a request whose context is cancelled
+- [x] 6.5 C5, the caller left: a request whose context is cancelled
   while the store answers its context error: nothing written, no line at
   WARN or ERROR (the env's log capture).
-- [ ] 6.6 THE MUTANTS, each a byte-recorded edit (the patch under the
+- [x] 6.6 THE MUTANTS, each a byte-recorded edit (the patch under the
   logs, the sha256 of the site before and verified after the restore, or
   a scratch copy), each red by the CELL's own message:
   - M1 the kinds collapsed back into the placeholder (the classification
@@ -209,7 +209,7 @@ retry word, the handbook's row).
     written by hand): C2 reds on the header or the code.
   - M6 the `ok` fold restored in `AttachmentLive`: C6 reds.
   EVIDENCE: `mutants/<name>.patch`, the sha256 pairs, one log per run.
-- [ ] 6.7 The standing pins GREEN on the tree: `TestReportViewerAttachments`,
+- [x] 6.7 The standing pins GREEN on the tree: `TestReportViewerAttachments`,
   `TestTheErrorWriterClassifiesTheStorageVerdicts` (the writer untouched),
   `TestOpenAPIGolden`, `TestDeleteGroupOpenAPIDeclaresFilterCascadeAndDocsMatch`,
   the reports package's cells (`TestP10LiveReadFlagsOnceAndTheNextBuildMisses`

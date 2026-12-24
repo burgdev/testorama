@@ -134,3 +134,37 @@ func TestDeleteGroupOpenAPIDeclaresFilterCascadeAndDocsMatch(t *testing.T) {
 		t.Fatalf("docs-site/static/openapi-specs/2026-11-09.json drifted from generated OpenAPI")
 	}
 }
+
+// TestAttachmentStreamOpenAPIDeclaresTheReadsAnswers pins the api-platform
+// letter's added requirement (openspec fix-attachment-read-failure-distinction,
+// "The API reference states an attachment read's answers"): the generated
+// artifact's description of the result-scoped attachment stream names the
+// read's answers by cause — the placeholder 404 report-attachment-unavailable
+// for an object the storage does not have, and 503 storage-slow with
+// Retry-After for a storage that did not answer (never a 500 for a slow
+// storage). The description left at the bytes alone reds it.
+func TestAttachmentStreamOpenAPIDeclaresTheReadsAnswers(t *testing.T) {
+	t.Parallel()
+	doc, err := server.OpenAPIv1()
+	if err != nil {
+		t.Fatalf("render openapi: %v", err)
+	}
+	var spec struct {
+		Paths map[string]map[string]struct {
+			Description string `json:"description"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(doc, &spec); err != nil {
+		t.Fatal(err)
+	}
+	get, ok := spec.Paths["/api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments/{hash}"]["get"]
+	if !ok {
+		t.Fatal("GET /api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments/{hash} missing from OpenAPI")
+	}
+	desc := strings.ToLower(get.Description)
+	for _, want := range []string{"report-attachment-unavailable", "storage-slow", "retry-after", "never a 500 for a slow storage"} {
+		if !strings.Contains(desc, want) {
+			t.Errorf("the attachment stream's description does not name %q: %q", want, get.Description)
+		}
+	}
+}
